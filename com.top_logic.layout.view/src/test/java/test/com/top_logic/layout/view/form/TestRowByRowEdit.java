@@ -9,18 +9,24 @@ import static com.top_logic.model.security.I18NConstants.DELETE_PERMISSION_DENIE
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Deque;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.Function;
 
 import junit.framework.Test;
 
+import test.com.top_logic.basic.AssertNoErrorLogListener;
 import test.com.top_logic.layout.view.security.AbstractModelAccessTest;
 
 import com.top_logic.base.locking.LockService;
+import com.top_logic.base.locking.handler.NoTokenHandling;
 import com.top_logic.base.locking.token.LockInfo;
 import com.top_logic.base.locking.token.Token;
 import com.top_logic.base.locking.token.TokenService;
@@ -68,14 +74,20 @@ import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
+import com.top_logic.layout.view.channel.DirtyChannel;
 import com.top_logic.layout.view.element.AbstractTableElement;
 import com.top_logic.layout.view.element.TableElement;
 import com.top_logic.layout.view.element.TreeStructureConfig;
 import com.top_logic.layout.view.element.TreeTableElement;
+import com.top_logic.layout.view.form.AttributeFieldControl;
+import com.top_logic.layout.view.form.AttributeRowSetBinding;
 import com.top_logic.layout.view.form.BoundFieldModel;
 import com.top_logic.layout.view.form.CompositionRowModel;
 import com.top_logic.layout.view.form.FieldControlService;
+import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.layout.view.form.RowByRowEdit;
+import com.top_logic.layout.view.form.RowEditPolicy;
+import com.top_logic.layout.view.form.ObjectFieldsControl;
 import com.top_logic.layout.view.form.RowSetEditSession;
 import com.top_logic.layout.view.form.RowSetTableControl;
 import com.top_logic.layout.view.form.TLObjectOverlay;
@@ -86,8 +98,8 @@ import com.top_logic.model.listen.ModelScope;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.table.CellContent;
 import com.top_logic.table.Row;
-import com.top_logic.table.TableView;
 import com.top_logic.table.SelectionMode;
+import com.top_logic.table.TableView;
 import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
 
@@ -127,6 +139,9 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 	/** Name of the project composition of {@link #REPORT}s. */
 	private static final String REPORTS = "reports";
 
+	/** Name of the type whose {@link #NAME} is unique among all its instances. */
+	private static final String TAG = "Tag";
+
 	/** The error of an input the control of a field rejects. */
 	private static final ResKey REJECTED =
 		com.top_logic.layout.react.I18NConstants.ERROR_COMMAND_FAILED;
@@ -138,6 +153,14 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 	private TLObject _y;
 
 	private TLObject _z;
+
+	private TLObject _a;
+
+	private TLObject _b;
+
+	private TLObject _c;
+
+	private AssertNoErrorLogListener _log;
 
 	private final List<ReactControl> _controls = new ArrayList<>();
 
@@ -159,24 +182,33 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 			_project.tUpdateByName(STEPS, List.of(_step));
 			tx.commit();
 		}
+		_a = newTag("a");
+		_b = newTag("b");
+		_c = newTag("c");
+		// What fails after an interaction is logged only.
+		_log = new AssertNoErrorLogListener(false);
 	}
 
 	@Override
 	protected void tearDown() throws Exception {
-		for (ReactControl control : _controls) {
-			control.cleanupTree();
-		}
-		_controls.clear();
-		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
-			for (TLObject object : allItems()) {
-				if (object.tValid() && object.tContainer() == null) {
-					// A row created by a test, which no container deletes.
-					object.tDelete();
-				}
+		_log.deactivate();
+		try {
+			for (ReactControl control : _controls) {
+				control.cleanupTree();
 			}
-			tx.commit();
+			_controls.clear();
+			try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+				for (TLObject object : allItems()) {
+					if (object.tValid() && object.tContainer() == null) {
+						// A row created by a test, which no container deletes.
+						object.tDelete();
+					}
+				}
+				tx.commit();
+			}
+		} finally {
+			super.tearDown();
 		}
-		super.tearDown();
 	}
 
 	/**
@@ -810,6 +842,56 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * A row deleted elsewhere is not copied, neither before nor after an input was made in it, and
+	 * the other rows still are.
+	 */
+	public void testCopyDeletedRow() throws Exception {
+		for (boolean inForm : new boolean[] { false, true }) {
+			for (boolean changed : new boolean[] { false, true }) {
+				String message = (inForm ? "in a form" : "row by row") + (changed ? ", changed" : "");
+				TLObject deleted = newTag("deleted");
+				TLObject kept = newTag("kept");
+				TableElement table = tagTable(inForm ? "ALL" : "SELECTED");
+				Window w1 = inForm ? new Window(_project, context -> (RowSetTableControl) table.createControl(context))
+					: new Window(table);
+				if (inForm) {
+					assertTrue(w1._form.enterEditMode());
+				}
+				w1.click(deleted);
+				if (changed) {
+					w1.type(deleted, "changed");
+				}
+				TLObject row = w1.row(deleted);
+				TLObject keptRow = w1.row(kept);
+				delete(deleted);
+
+				TLObject[] copy = new TLObject[1];
+				w1.interaction(() -> copy[0] = w1._table.copyRow(row));
+				assertNull(message, copy[0]);
+
+				w1.interaction(() -> copy[0] = w1._table.copyRow(keptRow));
+				assertNotNull(message, copy[0]);
+				assertEquals(message, "kept", name(copy[0]));
+				// The name of a tag is unique.
+				w1.type(copy[0], "copy");
+				if (inForm) {
+					w1.interaction(w1._form::executeSave);
+					assertFalse(message, w1._form.isEditMode());
+				} else {
+					w1.commit(copy[0]);
+				}
+				_log.assertNoErrorLogged(message);
+				assertEquals(message, changed ? List.of(inputLost()) : List.of(), w1._messages.shown());
+				for (TLObject tag : MetaElementUtil.getAllInstancesOf(type(TAG), TLObject.class)) {
+					if (Set.of("kept", "copy").contains(name(tag))) {
+						delete(tag);
+					}
+				}
+			}
+		}
+	}
+
+	/**
 	 * The parts of a composition of a row are edited in a dialog and saved with the row.
 	 */
 	public void testCompositionCellSavedWithRow() throws Exception {
@@ -834,6 +916,163 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 		assertEquals(4, stored.size());
 		assertEquals("part", ((TLObject) stored.get(3)).tValueByName(NAME));
 		TestFormLocking.assertNotLocked(_step);
+	}
+
+	/**
+	 * Confirming the dialog of a row deleted elsewhere loses the parts changed in it, which is told
+	 * once, also when the row was edited before.
+	 */
+	public void testCompositionCellOfDeletedRow() throws Exception {
+		for (boolean edited : new boolean[] { false, true }) {
+			TLObject step = newObject(qualified(STEP), "step");
+			Window w1 = new Window(table("all(`" + qualified(STEP) + "`)", qualified(STEP), "SELECTED",
+				"<column attribute='" + NAME + "'/><column attribute='" + ITEMS + "'/>"));
+			w1.click(step);
+			if (edited) {
+				w1.type(step, "edited");
+			}
+			ReactControl cell = w1.cellControl(step, ITEMS);
+			w1.interaction(() -> buttons(cell).get(0).executeCommand(CLICK, Map.of()));
+			RowSetEditSession parts =
+				single(descendants(w1._dialogs._open.peek(), RowSetTableControl.class)).session();
+			w1.interaction(() -> parts.addRow(row -> row.tUpdateByName(NAME, "part")));
+			delete(step);
+			w1.interaction(() -> dialogActions(w1._dialogs._open.peek()).get(1).executeCommand(CLICK, Map.of()));
+			w1.nextRequest();
+			assertInputLost(w1, step);
+		}
+	}
+
+	/**
+	 * A table in a form keeps a row deleted elsewhere with its input until the form is saved, or
+	 * its own object is deleted. The user is told once.
+	 */
+	public void testRowInFormDeleted() throws Exception {
+		for (boolean formObjectDeleted : new boolean[] { false, true }) {
+			for (boolean together : new boolean[] { false, true }) {
+				TLObject holder = newObject("TestViewObjectFields:Holder", "holder");
+				TLObject detail = newObject("TestViewObjectFields:Detail", "detail");
+				TLObject step = newObject(qualified(STEP), "step");
+				try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+					holder.tUpdateByName("detail", detail);
+					tx.commit();
+				}
+				TableElement table = table("all(`" + qualified(STEP) + "`)", qualified(STEP), "ALL",
+					"<column attribute='" + NAME + "'/>");
+				Window w1 = new Window(holder, context -> (RowSetTableControl) table.createControl(context));
+				w1._form.setModelScope(w1._scope);
+				ObjectFieldsControl fields =
+					new ObjectFieldsControl(w1._context, w1._form, "detail", false, w1._scope);
+				_controls.add(fields);
+				w1._form.attach();
+				w1._table.attach();
+				fields.attach();
+				assertTrue(w1._form.enterEditMode());
+				w1.type(step, "lost");
+				w1._form.getOverlay().tUpdateByName(NAME, "changed");
+				fields.getCurrentObject().tUpdateByName(NAME, "changed");
+
+				if (!together) {
+					delete(step);
+					w1.nextRequest();
+					assertTrue(w1._form.isEditMode());
+					assertEquals("Told when the form is saved.", List.of(), w1._messages.shown());
+				}
+				if (formObjectDeleted) {
+					try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+						if (together) {
+							step.tDelete();
+						}
+						detail.tDelete();
+						holder.tDelete();
+						tx.commit();
+					}
+					w1.nextRequest();
+					assertEquals(List.of(inputLost()), w1._messages.shown());
+				} else if (together) {
+					delete(step);
+				}
+				w1.interaction(w1._form::executeSave);
+				w1.nextRequest();
+				assertFalse(w1._form.isEditMode());
+				assertEquals(List.of(inputLost()), w1._messages.shown());
+				if (!formObjectDeleted) {
+					assertEquals("changed", name(holder));
+					assertEquals("changed", name(detail));
+				}
+				_log.assertNoErrorLogged("Form with rows and referenced object.");
+			}
+		}
+	}
+
+	/** What the user does in the dialog of the parts of a row before a part is deleted elsewhere. */
+	private enum PartInput {
+		/** The deleted part is changed, nothing else. */
+		DELETED_PART,
+
+		/** Another part is changed, the deleted one is not. */
+		OTHER_PART,
+
+		/** The deleted part and another one are changed. */
+		BOTH_PARTS;
+	}
+
+	/**
+	 * A part changed in a confirmed dialog and deleted elsewhere takes no part in the save of the
+	 * row; the other changes of the row are saved, and the user is told once when input is lost.
+	 */
+	public void testPartOfRowDeleted() throws Exception {
+		for (boolean inForm : new boolean[] { false, true }) {
+			for (PartInput input : PartInput.values()) {
+				String message = input + (inForm ? " in a form" : " row by row");
+				TLObject step = newObject(qualified(STEP), "step");
+				TLObject deleted = newObject(qualified(ITEM), "deleted");
+				TLObject kept = newObject(qualified(ITEM), "kept");
+				try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+					step.tUpdateByName(ITEMS, List.of(deleted, kept));
+					tx.commit();
+				}
+				TableElement table = table("all(`" + qualified(STEP) + "`)", qualified(STEP),
+					inForm ? "ALL" : "SELECTED",
+					"<column attribute='" + NAME + "'/><column attribute='" + ITEMS + "'/>");
+				Window w1 = inForm ? new Window(_project, context -> (RowSetTableControl) table.createControl(context))
+					: new Window(table);
+				if (inForm) {
+					assertTrue(w1._form.enterEditMode());
+				}
+				w1.click(step);
+				ReactControl cell = w1.cellControl(step, ITEMS);
+				w1.interaction(() -> buttons(cell).get(0).executeCommand(CLICK, Map.of()));
+				RowSetEditSession parts =
+					single(descendants(w1._dialogs._open.peek(), RowSetTableControl.class)).session();
+				w1.interaction(() -> {
+					if (input != PartInput.OTHER_PART) {
+						parts.findRow(deleted).tUpdateByName(NAME, "deleted1");
+					}
+					if (input != PartInput.DELETED_PART) {
+						parts.findRow(kept).tUpdateByName(NAME, "kept1");
+					}
+				});
+				w1.interaction(() -> dialogActions(w1._dialogs._open.peek()).get(1).executeCommand(CLICK, Map.of()));
+				w1.type(step, "step1");
+
+				delete(deleted);
+				if (inForm) {
+					w1.interaction(w1._form::executeSave);
+					assertFalse(message, w1._form.isEditMode());
+				} else {
+					w1.commit(step);
+					assertFalse(message, w1.edit().isDirty());
+				}
+
+				_log.assertNoErrorLogged(message);
+				assertEquals(message, "step1", name(step));
+				assertEquals(message, List.of(kept), step.tValueByName(ITEMS));
+				assertEquals(message, input == PartInput.DELETED_PART ? "kept" : "kept1", name(kept));
+				assertEquals(message, input == PartInput.OTHER_PART ? List.of() : List.of(inputLost()),
+					w1._messages.shown());
+			}
+		}
 	}
 
 	/**
@@ -1252,6 +1491,795 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 		return element;
 	}
 
+	/**
+	 * A row deleted by code running in the window leaves the table, whichever of the selected rows
+	 * it is; the other selected row stays selected.
+	 */
+	public void testSelectedRowDeleted() throws Exception {
+		for (boolean firstSurvives : new boolean[] { true, false }) {
+			TLObject first = newTag("first");
+			TLObject second = newTag("second");
+			TLObject survivor = firstSurvives ? first : second;
+			TLObject deleted = firstSurvives ? second : first;
+
+			Window w1 = new Window(tagTable());
+			w1._table.attach();
+			w1.click(first);
+			w1.clickAlso(second);
+			assertEquals(Set.of(first, second), w1.selected());
+
+			w1.interaction(() -> delete(deleted));
+			w1.nextRequest();
+
+			_log.assertNoErrorLogged("Deleting a selected row.");
+			assertNull(w1._table.session().findRow(deleted));
+			assertNotNull(w1._table.session().findRow(survivor));
+			assertEquals(Set.of(survivor), w1.selected());
+			assertEquals("Nothing unsaved was lost.", List.of(), w1._messages.shown());
+
+			// The survivor is still edited.
+			w1.type(survivor, "edited");
+			w1.commit(survivor);
+			assertEquals("edited", name(survivor));
+			delete(survivor);
+		}
+	}
+
+	/**
+	 * A row deleted in another window leaves the table, the other selected row stays selected.
+	 */
+	public void testSelectedRowDeletedInOtherWindow() throws Exception {
+		for (boolean firstSurvives : new boolean[] { true, false }) {
+			TLObject first = newTag("first");
+			TLObject second = newTag("second");
+			TLObject survivor = firstSurvives ? first : second;
+			TLObject deleted = firstSurvives ? second : first;
+
+			Window w1 = new Window(tagTable());
+			w1._table.attach();
+			Window w2 = new Window(tagTable());
+			w1.click(first);
+			w1.clickAlso(second);
+
+			w2.interaction(() -> w2.edit().deleteNow(List.of(w2.row(deleted))));
+			assertFalse(deleted.tValid());
+			w1.nextRequest();
+
+			_log.assertNoErrorLogged("Deleting a row selected in another window.");
+			assertNull(w1._table.session().findRow(deleted));
+			assertEquals(Set.of(survivor), w1.selected());
+			assertEquals(List.of(), w1._messages.shown());
+			assertEquals(List.of(), w2._messages.shown());
+			delete(survivor);
+		}
+	}
+
+	/**
+	 * The unsaved input of a row deleted elsewhere is lost: the user is told once, nothing is
+	 * locked or unsaved any more, and the rows are read anew.
+	 */
+	public void testEditedRowDeleted() throws Exception {
+		Window w1 = new Window(tagTable());
+		DirtyChannel dirty = new DirtyChannel();
+		w1.edit().setDirtyChannel(dirty);
+		w1._table.attach();
+		w1.click(_a);
+		w1.clickAlso(_b);
+		w1.type(_a, "a1");
+		assertTrue(w1.edit().isDirty());
+		assertEquals(List.of(w1.edit()), dirty.getDirtyHandlers());
+		TestFormLocking.assertLocked(_a);
+
+		delete(_a);
+		w1.interaction(() -> assertFalse("A container hiding the table does not ask.", dirty.hasDirtyHandlers()));
+		w1.nextRequest();
+
+		assertInputLost(w1, _a);
+		assertEquals(Set.of(_b), w1.selected());
+
+		// The table goes on.
+		w1.type(_b, "b1");
+		w1.commit(_b);
+		assertEquals("b1", name(_b));
+		assertInputLost(w1, _a);
+	}
+
+	/**
+	 * An edited row deleted elsewhere is not saved, whatever the user does before the table learns
+	 * about the deletion: leaves the row, saves it, discards it, types on, or deletes another row.
+	 */
+	public void testDeletedRowIsNotSaved() throws Exception {
+		List<Consumer<Window>> actions = List.of(
+			w -> w.click(_b),
+			w -> w.commit(w.edit().editedRow()),
+			w -> w.interaction(w.edit()::executeSave),
+			w -> w.interaction(() -> w._table.getSaveRowCommand().executeCommand(w._context)),
+			w -> {
+				w.add();
+				w.nextRequest();
+				w.interaction(w.edit()::executeDiscard);
+			},
+			w -> w.interaction(() -> w.edit().deleteNow(List.of(w.row(_c)))));
+		int n = 0;
+		for (Consumer<Window> action : actions) {
+			// Not attached: the table does not learn about the deletion.
+			TLObject tag = newTag("tag" + n);
+			Window w1 = new Window(tagTable());
+			w1.click(tag);
+			w1.type(tag, "edited");
+			delete(tag);
+
+			assertFalse("There is nothing left to save.", w1.edit().isDirty());
+			assertFalse(w1.edit().hasErrors());
+			action.accept(w1);
+			w1.nextRequest();
+
+			_log.assertNoErrorLogged("Action " + n);
+			assertEquals("Action " + n, List.of(inputLost()), w1._messages.shown());
+			assertNull(w1._table.session().findRow(tag));
+			assertTrue(locksOf(tag).isEmpty());
+			n++;
+		}
+	}
+
+	/**
+	 * Discarding the input of a row deleted elsewhere drops what the user wanted to drop, there is
+	 * nothing to tell.
+	 */
+	public void testDiscardDeletedRow() throws Exception {
+		Window w1 = new Window(tagTable());
+		w1.click(_a);
+		w1.type(_a, "a1");
+		delete(_a);
+		w1.interaction(w1.edit()::executeDiscard);
+
+		_log.assertNoErrorLogged("Discarding a deleted row.");
+		assertEquals(List.of(), w1._messages.shown());
+		assertNull(w1._table.session().findRow(_a));
+		assertTrue(locksOf(_a).isEmpty());
+	}
+
+	/**
+	 * A further input into an edited row deleted elsewhere is lost with the one before, which is
+	 * told once.
+	 */
+	public void testFurtherInputInDeletedRow() throws Exception {
+		Window w1 = new Window(tagTable());
+		w1.click(_a);
+		FieldModel cell = w1.nameCell(w1.row(_a));
+		w1.type(_a, "a1");
+		delete(_a);
+
+		w1.interaction(() -> {
+			cell.setValue("a2");
+			((AbstractFieldModel) cell).setError(REJECTED);
+			((AbstractFieldModel) cell).setError(null);
+			cell.setValue("a3");
+		});
+		w1.nextRequest();
+		assertInputLost(w1, _a);
+	}
+
+	/**
+	 * The first input into a row deleted elsewhere locks and saves nothing; the user is told that
+	 * it is lost.
+	 */
+	public void testFirstInputInDeletedRow() throws Exception {
+		Window w1 = new Window(tagTable());
+		w1.click(_a);
+		FieldModel cell = w1.nameCell(w1.row(_a));
+		delete(_a);
+
+		w1.interaction(() -> {
+			cell.setValue("a1");
+			cell.setValue("a2");
+		});
+		assertEquals("Told at once.", List.of(inputLost()), w1._messages.shown());
+		w1.nextRequest();
+		assertInputLost(w1, _a);
+	}
+
+	/**
+	 * The first input being rejected in a row deleted elsewhere is lost like an accepted one.
+	 */
+	public void testFirstInputRejectedInDeletedRow() throws Exception {
+		Window w1 = new Window(tagTable());
+		w1.click(_a);
+		FieldModel cell = w1.nameCell(w1.row(_a));
+		delete(_a);
+
+		w1.interaction(() -> ((AbstractFieldModel) cell).setError(REJECTED));
+		w1.nextRequest();
+		assertInputLost(w1, _a);
+	}
+
+	/**
+	 * Showing the value a deleted row shows already is no input.
+	 */
+	public void testSameValueInDeletedRow() throws Exception {
+		Window w1 = new Window(tagTable());
+		w1.click(_a);
+		FieldModel cell = w1.nameCell(w1.row(_a));
+		delete(_a);
+
+		w1.interaction(() -> cell.setValue("a"));
+		w1.nextRequest();
+		assertEquals(List.of(), w1._messages.shown());
+		_log.assertNoErrorLogged("Writing the same value.");
+	}
+
+	/**
+	 * Entering a row deleted elsewhere reads the rows anew, there is nothing to tell.
+	 */
+	public void testEnterDeletedRow() throws Exception {
+		Window w1 = new Window(tagTable());
+		w1.click(_a);
+		delete(_b);
+		w1.click(_b);
+		w1.nextRequest();
+
+		_log.assertNoErrorLogged("Entering a deleted row.");
+		assertEquals(List.of(), w1._messages.shown());
+		assertNull(w1._table.session().findRow(_b));
+		assertEquals(Set.of(), w1.selected());
+		assertFalse(w1.edit().isDirty());
+	}
+
+	/**
+	 * Deleting the edited row through the table tells nothing: the user wanted it to be gone.
+	 */
+	public void testEditedRowDeletedThroughTable() throws Exception {
+		Window w1 = new Window(tagTable());
+		w1._table.attach();
+		w1.click(_a);
+		w1.type(_a, "a1");
+		w1.interaction(() -> w1.edit().deleteNow(List.of(w1.row(_a))));
+		w1.nextRequest();
+
+		_log.assertNoErrorLogged("Deleting the edited row.");
+		assertFalse(_a.tValid());
+		assertEquals(List.of(), w1._messages.shown());
+		assertFalse(w1.edit().isDirty());
+		assertNull(w1._table.session().findRow(_a));
+	}
+
+	/**
+	 * A constraint violated between the remaining rows is still reported and blocks the save after
+	 * another row was deleted, one violated by the deleted row alone does not.
+	 */
+	public void testConstraintBetweenRemainingRows() throws Exception {
+		Window w1 = new Window(tagTable());
+		w1._table.attach();
+		w1.click(_b);
+		w1.type(_b, "a");
+		assertTrue(w1.edit().hasErrors());
+
+		delete(_c);
+		w1.nextRequest();
+		for (Runnable save : List.<Runnable> of(() -> w1.commit(_b), () -> w1.click(_a))) {
+			try {
+				save.run();
+				fail("A row violating a constraint must not be saved.");
+			} catch (TopLogicException ex) {
+				assertEquals(com.top_logic.layout.view.command.I18NConstants.ERROR_ROW_HAS_VALIDATION_ERRORS,
+					ex.getErrorKey());
+			}
+			assertTrue(w1.edit().isDirty());
+			assertEquals("b", name(_b));
+		}
+
+		delete(_a);
+		w1.commit(_b);
+		assertEquals("a", name(_b));
+		_log.assertNoErrorLogged("Saving after a deletion.");
+		assertEquals(List.of(), w1._messages.shown());
+	}
+
+	/**
+	 * A row deleted by the commit that lets an approval rule refuse to modify it is told about as a
+	 * deleted one, once: no rule is asked about it.
+	 */
+	public void testRowDeletedWithVeto() throws Exception {
+		for (boolean inForm : new boolean[] { false, true }) {
+			TLObject step = newObject(qualified(STEP), "step");
+			TLObject deleted = newObject(qualified(ITEM), "deleted");
+			TLObject kept = newObject(qualified(ITEM), "kept");
+			set(step, ITEMS, List.of(deleted, kept));
+			Window w1 = inForm ? referenceForm(step, ITEMS) : displayed(itemTable("SELECTED"));
+			if (inForm) {
+				assertTrue(w1._form.enterEditMode());
+			} else {
+				w1.click(deleted);
+			}
+			w1.type(deleted, "lost");
+
+			try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+				step.tUpdateByName(NAME, LOCKED_STEP);
+				deleted.tDelete();
+				tx.commit();
+			}
+			w1.nextRequest();
+			w1.nextRequest();
+
+			_log.assertNoErrorLogged("In a form: " + inForm);
+			assertEquals(List.of(inputLost()), w1._messages.shown());
+			assertNull(w1._table.session().findRow(deleted));
+			assertNotNull(w1._table.session().findRow(kept));
+			if (inForm) {
+				w1.interaction(w1._form::executeSave);
+				assertFalse(w1._form.isEditMode());
+				assertEquals(List.of(inputLost()), w1._messages.shown());
+			}
+		}
+	}
+
+	/**
+	 * A row the user removed is deleted by the commit that takes the right to change the rows: the
+	 * removal has nothing left to do, so nothing is discarded, and the row does not come back.
+	 */
+	public void testRemovedRowDeletedWithVeto() throws Exception {
+		TLObject deleted = newObject(qualified(STEP), "deleted");
+		set(_project, STEPS, List.of(_step, deleted));
+		Window w1 = referenceForm(_project, STEPS);
+		assertTrue(w1._form.enterEditMode());
+		RowSetEditSession session = w1._table.session();
+		w1.interaction(() -> session.removeRow(session.findRow(deleted)));
+
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			_project.tUpdateByName(NAME, FROZEN);
+			deleted.tDelete();
+			tx.commit();
+		}
+		w1.nextRequest();
+
+		_log.assertNoErrorLogged("Removed row deleted.");
+		assertEquals(List.of(), w1._messages.shown());
+		assertNull(w1._table.session().findRow(deleted));
+		assertNotNull(w1._table.session().findRow(_step));
+	}
+
+	/**
+	 * When the object of a displayed form is deleted with the rows of a table in it, the input in the
+	 * rows is told as lost once, and no right is asked for.
+	 */
+	public void testFormObjectDeletedWithDisplayedRows() throws Exception {
+		TLObject step = newObject(qualified(STEP), "step");
+		TLObject item = newObject(qualified(ITEM), "item");
+		set(step, ITEMS, List.of(item));
+		Window w1 = referenceForm(step, ITEMS);
+		assertTrue(w1._form.enterEditMode());
+		w1.type(item, "changed");
+		w1.interaction(() -> w1._table.session().addRow(row -> row.tUpdateByName(NAME, "added")));
+
+		delete(step);
+		w1.nextRequest();
+
+		_log.assertNoErrorLogged("Form object deleted.");
+		assertFalse(w1._form.isEditMode());
+		assertEquals(List.of(inputLost()), w1._messages.shown());
+	}
+
+	/**
+	 * A row of which only a part was changed in a dialog stays the edited row when something else is
+	 * committed. When the part itself is deleted, the user is told that its input is lost.
+	 */
+	public void testOnlyPartChanged() throws Exception {
+		for (boolean partDeleted : new boolean[] { false, true }) {
+			String message = "Part deleted: " + partDeleted;
+			TLObject step = newObject(qualified(STEP), "step");
+			TLObject part = newObject(qualified(ITEM), "part");
+			set(step, ITEMS, List.of(part));
+			Window w1 = displayed(table("all(`" + qualified(STEP) + "`)", qualified(STEP), "SELECTED",
+				"<column attribute='" + NAME + "'/><column attribute='" + ITEMS + "'/>"));
+			w1.click(step);
+			ReactControl cell = w1.cellControl(step, ITEMS);
+			w1.interaction(() -> buttons(cell).get(0).executeCommand(CLICK, Map.of()));
+			RowSetEditSession parts =
+				single(descendants(w1._dialogs._open.peek(), RowSetTableControl.class)).session();
+			w1.interaction(() -> parts.findRow(part).tUpdateByName(NAME, "part1"));
+			w1.interaction(() -> dialogActions(w1._dialogs._open.peek()).get(1).executeCommand(CLICK, Map.of()));
+			assertTrue(message, w1.edit().isDirty());
+
+			if (partDeleted) {
+				delete(part);
+			} else {
+				rename(_a, "other");
+			}
+			w1.nextRequest();
+			assertTrue(message, w1.edit().isDirty());
+			TestFormLocking.assertLocked(step);
+
+			w1.commit(step);
+			_log.assertNoErrorLogged(message);
+			assertFalse(message, w1.edit().isDirty());
+			if (partDeleted) {
+				assertEquals(List.of(inputLost()), w1._messages.shown());
+			} else {
+				assertEquals("part1", name(part));
+				assertEquals(List.of(), w1._messages.shown());
+			}
+		}
+	}
+
+	/** What the user does in a row that is deleted elsewhere. */
+	private enum RowInput {
+		NONE, CHANGED, REJECTED, CHANGED_AFTER_DELETION;
+	}
+
+	/**
+	 * A form is saved when rows of a table in it were deleted elsewhere: nothing of the deleted rows
+	 * is stored, the other rows are. The user is told once per save when input is lost with the rows.
+	 */
+	public void testFormWithDeletedRow() throws Exception {
+		for (RowInput input : RowInput.values()) {
+			TLObject deleted1 = newTag("deleted1");
+			TLObject deleted2 = newTag("deleted2");
+			TLObject kept = newTag("kept");
+			TableElement table = tagTable("ALL");
+			Window w1 = new Window(_project, context -> (RowSetTableControl) table.createControl(context));
+			assertTrue(w1._form.enterEditMode());
+			FieldModel cell1 = w1.nameCell(w1.row(deleted1));
+			FieldModel cell2 = w1.nameCell(w1.row(deleted2));
+			if (input == RowInput.CHANGED) {
+				w1.type(deleted1, "changed1");
+				w1.type(deleted2, "changed2");
+			} else if (input == RowInput.REJECTED) {
+				w1.reject(deleted1);
+				w1.reject(deleted2);
+			}
+			delete(deleted1);
+			delete(deleted2);
+			if (input == RowInput.CHANGED_AFTER_DELETION) {
+				w1.interaction(() -> {
+					cell1.setValue("changed1");
+					cell2.setValue("changed2");
+				});
+			}
+			if (input != RowInput.REJECTED) {
+				assertFalse("There is nothing left to save.", w1._form.isDirty());
+			}
+			w1.type(kept, "kept1");
+			assertTrue(w1._form.isDirty());
+			w1.interaction(w1._form::executeSave);
+
+			_log.assertNoErrorLogged("Saving the form.");
+			assertFalse(w1._form.isEditMode());
+			assertEquals("kept1", name(kept));
+			assertEquals(input.name(), input == RowInput.NONE ? List.of() : List.of(inputLost()),
+				w1._messages.shown());
+			delete(kept);
+		}
+	}
+
+	/**
+	 * A form whose only input was made in a deleted row is left with the message, not as if the input
+	 * was saved.
+	 */
+	public void testFormWithInputInDeletedRowOnly() throws Exception {
+		TableElement table = tagTable("ALL");
+		Window w1 = new Window(_project, context -> (RowSetTableControl) table.createControl(context));
+		assertTrue(w1._form.enterEditMode());
+		w1.type(_a, "a1");
+		delete(_a);
+		w1.interaction(w1._form::executeSave);
+
+		_log.assertNoErrorLogged("Saving the form.");
+		assertFalse(w1._form.isEditMode());
+		assertEquals(List.of(inputLost()), w1._messages.shown());
+	}
+
+	/**
+	 * When the object of the form is deleted with the rows of a composition table in it, the input in
+	 * the rows is lost, which is told once.
+	 */
+	public void testFormObjectDeletedWithRows() throws Exception {
+		for (boolean changed : new boolean[] { false, true }) {
+			TLObject step = newObject(qualified(STEP), "step");
+			TLObject item = newObject(qualified(ITEM), "item");
+			try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+				step.tUpdateByName(ITEMS, List.of(item));
+				tx.commit();
+			}
+			Window w1 = itemsForm(step);
+			assertTrue(w1._form.enterEditMode());
+			if (changed) {
+				w1.type(item, "changed");
+			}
+			delete(step);
+			w1.interaction(w1._form::executeSave);
+
+			_log.assertNoErrorLogged("Saving the form.");
+			assertFalse(w1._form.isEditMode());
+			assertNull(w1._form.getCurrentObject());
+			assertEquals(changed ? List.of(inputLost()) : List.of(), w1._messages.shown());
+		}
+	}
+
+	/** A window displaying the items of the given step in a form over the step. */
+	private Window itemsForm(TLObject step) {
+		return new Window(step, context -> {
+			RowSetTableControl table = new RowSetTableControl(context, context.getFormModel(),
+				new AttributeRowSetBinding(ITEMS), List.of(), RowEditPolicy.ALL);
+			table.init();
+			return table;
+		});
+	}
+
+	/**
+	 * A form is saved when a part shown in a table over a composition of its object was deleted
+	 * elsewhere, unchanged or changed.
+	 */
+	public void testFormWithDeletedPart() throws Exception {
+		TLObject[] parts = { _x, _y };
+		for (int n = 0; n < parts.length; n++) {
+			TLObject deleted = parts[n];
+			boolean changed = n > 0;
+			Window w1 = itemsForm(_step);
+			assertTrue(w1._form.enterEditMode());
+			if (changed) {
+				w1.type(deleted, "deleted1");
+			}
+			delete(deleted);
+			w1.type(_z, "z" + n);
+			w1.interaction(w1._form::executeSave);
+
+			_log.assertNoErrorLogged("Saving the form.");
+			assertFalse(w1._form.isEditMode());
+			assertEquals("z" + n, name(_z));
+			List<?> stored = (List<?>) _step.tValueByName(ITEMS);
+			assertFalse(stored.contains(deleted));
+			assertTrue(stored.contains(_z));
+			assertEquals(changed ? List.of(inputLost()) : List.of(), w1._messages.shown());
+		}
+	}
+
+	/** How a window learns about a deletion made elsewhere. */
+	private enum Learned {
+		/** By the save of the form. */
+		ON_SAVE,
+
+		/** By the event of the change, before the form is saved. */
+		BY_EVENT;
+	}
+
+	/**
+	 * A part edited in a table over a composition of the form object is deleted elsewhere: it leaves
+	 * the table, and the user is told once that the input is lost, no matter whether the form learns
+	 * about the changed composition before it is saved.
+	 */
+	public void testDeletedPartInFollowingForm() throws Exception {
+		for (Learned learned : Learned.values()) {
+			for (RowInput input : List.of(RowInput.NONE, RowInput.CHANGED, RowInput.REJECTED)) {
+				for (int tables : new int[] { 1, 2 }) {
+					String message = learned + ", " + input + ", " + tables + " table(s)";
+					TLObject step = newObject(qualified(STEP), "step");
+					TLObject deleted = newObject(qualified(ITEM), "deleted");
+					TLObject kept = newObject(qualified(ITEM), "kept");
+					set(step, ITEMS, List.of(deleted, kept));
+					Window w1 = referenceForm(step, ITEMS);
+					assertTrue(w1._form.enterEditMode());
+					RowSetTableControl other = tables == 1 ? w1._table : referenceTable(w1, ITEMS);
+					if (input == RowInput.CHANGED) {
+						w1.type(deleted, "changed");
+					} else if (input == RowInput.REJECTED) {
+						w1.reject(deleted);
+					}
+
+					// The composition of the form object changes with the deletion of its part.
+					delete(deleted);
+					if (learned == Learned.BY_EVENT) {
+						w1.nextRequest();
+						for (RowSetTableControl table : List.of(w1._table, other)) {
+							assertNull(message, table.session().findRow(deleted));
+							assertFalse(message, table.session().isDirty());
+						}
+						assertFalse(message, w1._form.isDirty());
+						assertEquals(message, input == RowInput.NONE ? List.of() : List.of(inputLost()),
+							w1._messages.shown());
+					}
+					w1.type(kept, "kept1");
+					w1.interaction(w1._form::executeSave);
+
+					_log.assertNoErrorLogged(message);
+					assertFalse(message, w1._form.isEditMode());
+					assertEquals(message, "kept1", name(kept));
+					assertEquals(message, List.of(kept), step.tValueByName(ITEMS));
+					assertEquals(message, input == RowInput.NONE ? List.of() : List.of(inputLost()),
+						w1._messages.shown());
+				}
+			}
+		}
+	}
+
+	/**
+	 * Dropping a deleted row in one table of a composition is no change of the user in another table
+	 * of it.
+	 */
+	public void testDeletedPartInTwoTables() throws Exception {
+		Window w1 = referenceForm(_step, ITEMS);
+		assertTrue(w1._form.enterEditMode());
+		RowSetTableControl other = referenceTable(w1, ITEMS);
+		w1.type(_x, "changed");
+		delete(_x);
+
+		w1.interaction(() -> assertEquals(List.of(), w1._table.session().checkErrors()));
+
+		assertNull(w1._table.session().findRow(_x));
+		assertNull(other.session().findRow(_x));
+		assertFalse(w1._table.session().isDirty());
+		assertFalse(other.session().isDirty());
+		assertFalse(w1._form.isDirty());
+		assertEquals(List.of(inputLost()), w1._messages.shown());
+		_log.assertNoErrorLogged("Two tables.");
+	}
+
+	/** What the user does with the table of an ordinary reference before one of its objects is deleted. */
+	private enum ReferenceInput {
+		/** Nothing. */
+		NONE,
+
+		/** Another object is added. */
+		OTHER_CHOSEN,
+
+		/** Another object is removed. */
+		OTHER_REMOVED,
+
+		/** The object deleted later is removed. */
+		DELETED_REMOVED,
+
+		/** The object deleted later is added. */
+		DELETED_CHOSEN;
+	}
+
+	/**
+	 * The table of an ordinary reference drops an object deleted elsewhere like the one of a
+	 * composition does: the other changes of the reference are saved.
+	 */
+	public void testReferencedRowDeleted() throws Exception {
+		for (Learned learned : Learned.values()) {
+			for (boolean withField : new boolean[] { false, true }) {
+				for (ReferenceInput input : ReferenceInput.values()) {
+					String message = learned + ", " + input + (withField ? ", with field" : "");
+					TLObject deleted = newObject(qualified(CATEGORY), "deleted");
+					TLObject kept = newObject(qualified(CATEGORY), "kept");
+					TLObject other = newObject(qualified(CATEGORY), "other");
+					Set<TLObject> before = switch (input) {
+						case NONE, OTHER_CHOSEN, DELETED_REMOVED -> Set.of(deleted, kept);
+						case OTHER_REMOVED -> Set.of(deleted, kept, other);
+						case DELETED_CHOSEN -> Set.of(kept);
+					};
+					set(_project, CATEGORIES, before);
+					Window w1 = referenceForm(_project, CATEGORIES);
+					assertTrue(w1._form.enterEditMode());
+					if (withField) {
+						AttributeFieldControl field = new AttributeFieldControl(w1._context, w1._form, w1._form,
+							CATEGORIES, null, false, null);
+						ReactControl chrome = field.createChromeControl();
+						chrome.attach();
+						_controls.add(chrome);
+					}
+					RowSetEditSession session = w1._table.session();
+					w1.interaction(() -> {
+						switch (input) {
+							case NONE:
+								break;
+							case OTHER_CHOSEN:
+								session.chooseRows(List.of(other));
+								break;
+							case OTHER_REMOVED:
+								session.removeRow(session.findRow(other));
+								break;
+							case DELETED_REMOVED:
+								session.removeRow(session.findRow(deleted));
+								break;
+							case DELETED_CHOSEN:
+								session.chooseRows(List.of(deleted));
+								break;
+						}
+					});
+
+					delete(deleted);
+					if (learned == Learned.BY_EVENT) {
+						w1.nextRequest();
+					}
+					w1.interaction(w1._form::executeSave);
+
+					_log.assertNoErrorLogged(message);
+					assertFalse(message, w1._form.isEditMode());
+					assertEquals(message, input == ReferenceInput.OTHER_CHOSEN ? Set.of(kept, other) : Set.of(kept),
+						Set.copyOf((Collection<?>) _project.tValueByName(CATEGORIES)));
+					if (input != ReferenceInput.DELETED_CHOSEN) {
+						assertEquals("No input is lost: " + message, List.of(), w1._messages.shown());
+					}
+					set(_project, CATEGORIES, Set.of());
+				}
+			}
+		}
+	}
+
+	private void set(TLObject object, String attribute, Object value) {
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			object.tUpdateByName(attribute, value);
+			tx.commit();
+		}
+	}
+
+	/** A window displaying a form over the given object that follows changes, with the table of a reference. */
+	private Window referenceForm(TLObject object, String reference) {
+		Window result = new Window(object, context -> newReferenceTable(context, reference));
+		result._form.setModelScope(result._scope);
+		result._form.attach();
+		result._table.attach();
+		return result;
+	}
+
+	private static RowSetTableControl newReferenceTable(ViewContext context, String reference) {
+		RowSetTableControl result = new RowSetTableControl(context, context.getFormModel(),
+			new AttributeRowSetBinding(reference), List.of(), RowEditPolicy.ALL);
+		result.init();
+		return result;
+	}
+
+	/** A further table of a reference in the form of the given window. */
+	private RowSetTableControl referenceTable(Window window, String reference) {
+		RowSetTableControl result = newReferenceTable(window._context, reference);
+		result.attach();
+		_controls.add(result);
+		return result;
+	}
+
+	/**
+	 * In a form editing the selected row, a row deleted elsewhere is left like any other row, and an
+	 * input rejected in it does not block the save.
+	 */
+	public void testLeaveDeletedRowInForm() throws Exception {
+		TableElement table = tagTable("SELECTED");
+		Window w1 = new Window(_project, context -> (RowSetTableControl) table.createControl(context));
+		assertTrue(w1._form.enterEditMode());
+		w1.click(_a);
+		w1.reject(_a);
+		delete(_a);
+		w1.click(_b);
+		assertEquals(Set.of(_b), w1.selected());
+		w1.type(_b, "b1");
+		w1.interaction(w1._form::executeSave);
+
+		_log.assertNoErrorLogged("Saving the form.");
+		assertFalse(w1._form.isEditMode());
+		assertEquals("b1", name(_b));
+		assertEquals(List.of(inputLost()), w1._messages.shown());
+	}
+
+	/** Asserts that the window told once that the input of the given deleted row is lost. */
+	private void assertInputLost(Window window, TLObject deleted) {
+		_log.assertNoErrorLogged("Deleting the edited row.");
+		assertEquals(List.of(inputLost()), window._messages.shown());
+		assertFalse(window.edit().isDirty());
+		assertNull(window.edit().editedRow());
+		assertTrue(locksOf(deleted).isEmpty());
+		assertNull(window._table.session().findRow(deleted));
+	}
+
+	private static String inputLost() {
+		return "info: " + Resources.getInstance()
+			.getString(com.top_logic.layout.view.I18NConstants.INPUT_LOST_OBJECT_DELETED);
+	}
+
+	private TLObject newTag(String name) {
+		return newObject(qualified(TAG), name);
+	}
+
+	/** A table over all tags, several of which can be selected. */
+	private static TableElement tagTable() throws ConfigurationException {
+		return tagTable("SELECTED");
+	}
+
+	private static TableElement tagTable(String policy) throws ConfigurationException {
+		return table("all(`" + qualified(TAG) + "`)", qualified(TAG), policy,
+			"<column attribute='" + NAME + "'/>", null, null,
+			" " + AbstractTableElement.Config.SELECTION_MODE + "='" + SelectionMode.MULTI.getExternalName() + "'");
+	}
+
 	private List<LockInfo> locksOf(TLObject object) {
 		List<LockInfo> result = new ArrayList<>();
 		for (LockInfo info : TokenService.getInstance().getAllLocks()) {
@@ -1347,9 +2375,18 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 
 		final ViewContext _context;
 
+		/** The form the table is displayed in, {@code null} for a table editing its rows itself. */
+		final FormControl _form;
+
 		final RowSetTableControl _table;
 
 		Window(AbstractTableElement<?> element, DefaultViewChannel... channels) {
+			this(null, context -> (RowSetTableControl) element.createControl(context), channels);
+		}
+
+		/** A window displaying a table in a form over the given object, unless that is {@code null}. */
+		Window(TLObject formObject, Function<ViewContext, RowSetTableControl> tableFactory,
+				DefaultViewChannel... channels) {
 			SSEUpdateQueue queue = new SSEUpdateQueue();
 			queue.setDialogManager(_dialogs);
 			ReactContext react = new DefaultReactContext("", "test", queue, new ReactWindowRegistry("test")) {
@@ -1362,7 +2399,14 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 			for (DefaultViewChannel channel : channels) {
 				_context.registerChannel(channel.getName(), channel);
 			}
-			_table = (RowSetTableControl) element.createControl(_context);
+			if (formObject == null) {
+				_form = null;
+			} else {
+				_form = new FormControl(_context, formObject, "no model", NoTokenHandling.INSTANCE);
+				_context.setFormModel(_form);
+				_controls.add(_form);
+			}
+			_table = tableFactory.apply(_context);
 			_controls.add(_table);
 		}
 
@@ -1379,6 +2423,20 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 			} finally {
 				DeliveryScope.exit();
 			}
+		}
+
+		/** The stored objects of the selected rows. */
+		Set<TLObject> selected() {
+			TableView<TLObject> view = _table.getTableControl().getView();
+			Set<Object> keys = _table.getTableControl().getSelectedKeys();
+			Set<TLObject> result = new HashSet<>();
+			for (Row<TLObject> row : view.rows(0, view.rowCount())) {
+				if (keys.contains(row.key())) {
+					result.add(((TLObjectOverlay) row.data()).getBase());
+				}
+			}
+			assertEquals("Only displayed rows are selected.", keys.size(), result.size());
+			return result;
 		}
 
 		/** Begins another request, which delivers the changes the one before committed. */
@@ -1410,15 +2468,20 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 
 		/** Selects the row of the given stored object as the user's click does. */
 		void click(TLObject stored) {
-			select(row(stored));
+			select(row(stored), false);
 		}
 
-		void select(TLObject rowObject) {
+		/** Selects the row of the given stored object in addition, as a click with Ctrl does. */
+		void clickAlso(TLObject stored) {
+			select(row(stored), true);
+		}
+
+		private void select(TLObject rowObject, boolean add) {
 			TableViewControl<TLObject> control = _table.getTableControl();
 			String rowId = rowId(rowObject);
 			interaction(() -> control.executeClientCommand(TableViewControl.CMD_SELECT, Map.of(
 				SelectRowArguments.ROW_ID, rowId,
-				SelectRowArguments.CTRL_KEY, Boolean.FALSE,
+				SelectRowArguments.CTRL_KEY, Boolean.valueOf(add),
 				SelectRowArguments.SHIFT_KEY, Boolean.FALSE)));
 		}
 

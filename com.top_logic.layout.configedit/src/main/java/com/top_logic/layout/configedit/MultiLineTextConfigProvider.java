@@ -6,7 +6,6 @@
 package com.top_logic.layout.configedit;
 
 import com.top_logic.basic.config.PropertyDescriptor;
-import com.top_logic.layout.form.values.MultiLineText;
 import com.top_logic.layout.form.values.edit.annotation.CommonMark;
 import com.top_logic.layout.form.values.edit.annotation.Html;
 import com.top_logic.layout.form.values.edit.annotation.MultiLine;
@@ -56,7 +55,7 @@ public class MultiLineTextConfigProvider implements ConfigAnnotationControlProvi
 	 * The number of rows of a multi-line input for the text of the given property.
 	 *
 	 * <p>
-	 * The rows of a {@link MultiLine} annotation of the property, or {@link MultiLineText#DEFAULT_ROWS}
+	 * The rows of a {@link MultiLine} annotation of the property, or {@link MultiLine#DEFAULT_ROWS}
 	 * for a {@link CommonMark} or {@link Html} text without one - such a text spans several lines.
 	 * </p>
 	 *
@@ -69,7 +68,7 @@ public class MultiLineTextConfigProvider implements ConfigAnnotationControlProvi
 		}
 		if (ConfigControlService.annotation(property, CommonMark.class) != null
 			|| ConfigControlService.annotation(property, Html.class) != null) {
-			return MultiLineText.DEFAULT_ROWS;
+			return MultiLine.DEFAULT_ROWS;
 		}
 		return 0;
 	}

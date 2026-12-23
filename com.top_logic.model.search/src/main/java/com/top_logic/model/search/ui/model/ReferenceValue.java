@@ -8,10 +8,6 @@ package com.top_logic.model.search.ui.model;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.ReadOnly;
-import com.top_logic.layout.form.template.util.SpanResourceDisplay;
-import com.top_logic.layout.form.values.edit.annotation.PropertyEditor;
-import com.top_logic.layout.form.values.edit.annotation.UseTemplate;
-import com.top_logic.layout.form.values.edit.editor.ValueDisplay;
 import com.top_logic.model.TLType;
 import com.top_logic.model.format.TLObjectFormat;
 
@@ -28,7 +24,6 @@ import com.top_logic.model.format.TLObjectFormat;
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-@UseTemplate(SpanResourceDisplay.class)
 public interface ReferenceValue extends ValueContext {
 
 	/**
@@ -50,7 +45,6 @@ public interface ReferenceValue extends ValueContext {
 
 	@Override
 	@ReadOnly
-	@PropertyEditor(ValueDisplay.class)
 	@Format(TLObjectFormat.class)
 	TLType getValueType();
 

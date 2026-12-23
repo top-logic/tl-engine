@@ -11,12 +11,11 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 import com.top_logic.basic.xml.TagWriter;
-import com.top_logic.layout.Control;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.template.WithProperties;
 
 /**
- * Annotation of a {@link Control}'s getter method or render method that marks the method as
+ * Annotation of a control's getter method or render method that marks the method as
  * accessible through the {@link WithProperties} interface.
  */
 @Retention(RetentionPolicy.RUNTIME)

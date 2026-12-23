@@ -99,7 +99,7 @@ thread-safe, so a filter is created per change log request.
 
 ## Showing a change log
 
-- **Table**: `ChangeLogListModelBuilder` as model builder of a table. With a `TLObject` as model it
+- **Table of the classic UI**: `ChangeLogListModelBuilder` (module `tl-element-classic`) as model builder. With a `TLObject` as model it
   shows the change log of the object's subtree, without a model the change log of the whole
   application (`root-required="true"` keeps the table empty instead). `max-entries` (default
   `30`) limits the number of rows. Every row is restricted to what the current user may see, see
@@ -178,7 +178,7 @@ nothing (`ElementConf.config.xml`).
 
 ## Undo, redo and revert
 
-The commands interpret their target model as the subtree root (`null`: the whole application):
+The commands of the classic UI (module `tl-element-classic`) interpret their target model as the subtree root (`null`: the whole application):
 
 - `UndoCommandHandler` reverts the newest change set in the subtree that is neither an undo nor a
   redo and has not been undone yet (`ChangeSetReverter.findUndoCandidate`).

@@ -6,13 +6,12 @@
 package com.top_logic.layout;
 
 import java.io.IOException;
+import java.util.function.Function;
 
 import com.top_logic.base.context.TLInteractionContext;
 import com.top_logic.basic.xml.TagWriter;
-import com.top_logic.layout.basic.Command;
 import com.top_logic.mig.html.Media;
 import com.top_logic.mig.html.UserAgent;
-import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.util.Resources;
 
 /**
@@ -52,7 +51,7 @@ public interface DisplayContext extends TLInteractionContext, WindowScopeProvide
 	 * The scope which is currently being rendered or revalidated.
 	 * 
 	 * <p>
-	 * This scope must be used as scope of new {@link Control}s created during rendering or
+	 * This scope must be used as scope of new controls created during rendering or
 	 * revalidation.
 	 * </p>
 	 * 
@@ -106,23 +105,23 @@ public interface DisplayContext extends TLInteractionContext, WindowScopeProvide
 	public <T> void validateScoped(ControlScope scope, Validator<? super T> validator, UpdateQueue queue, T obj);
 	
 	/**
-	 * Executes the given command within the given scope.
+	 * Executes the given operation within the given scope.
 	 * 
 	 * <p>
 	 * The {@link #getExecutionScope() current scope} is switched to the given scope for only the
-	 * specified command execution. The {@link DisplayContext} implementation is responsible for
+	 * given operation. The {@link DisplayContext} implementation is responsible for
 	 * switching back to the original scope after this call returns.
 	 * </p>
 	 * 
 	 * @param executionScope
-	 *        The {@link ControlScope} to return in {@link #getExecutionScope()} during command
-	 *        execution.
-	 * @param command
-	 *        The command to execute.
+	 *        The {@link ControlScope} to return in {@link #getExecutionScope()} during the
+	 *        operation.
+	 * @param operation
+	 *        The operation to execute, receives this {@link DisplayContext}.
 	 * 
-	 * @return The result of the given command.
+	 * @return The result of the given operation.
 	 */
-	HandlerResult executeScoped(ControlScope executionScope, Command command);
+	<T> T executeScoped(ControlScope executionScope, Function<? super DisplayContext, ? extends T> operation);
 
 	/**
 	 * Returns the {@link WindowScope} of the currently processed request.

@@ -6,7 +6,6 @@
 package com.top_logic.model.form.definition;
 
 import com.top_logic.basic.config.annotation.TagName;
-import com.top_logic.model.form.implementation.EmptyCellDefinitionTemplateProvider;
 
 /**
  * A definition for a empty cell. {@link TagName} is "emptyCell".
@@ -14,6 +13,6 @@ import com.top_logic.model.form.implementation.EmptyCellDefinitionTemplateProvid
  * @author <a href="mailto:iwi@top-logic.com">Isabell Wittich</a>
  */
 @TagName("emptyCell")
-public interface EmptyCellDefinition extends FormElement<EmptyCellDefinitionTemplateProvider> {
+public interface EmptyCellDefinition extends FormElement<FormElementDisplay> {
 	// has no attributes yet
 }

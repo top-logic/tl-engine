@@ -48,7 +48,7 @@ public class Icons extends IconsBase {
 	/**
 	 * Template defining a user size adjustable control.
 	 */
-	@TemplateType(VerticalSizableControl.class)
+	@TemplateType(VerticalSizable.class)
 	public static ThemeVar<HTMLTemplateFragment> VERTICAL_SIZABLE_CONTROL_TEMPLATE;
 
 	/**

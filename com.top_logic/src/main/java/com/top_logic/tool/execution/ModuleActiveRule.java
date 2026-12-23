@@ -8,15 +8,15 @@ package com.top_logic.tool.execution;
 import java.util.Map;
 
 import com.top_logic.basic.module.BasicRuntimeModule;
-import com.top_logic.mig.html.layout.LayoutComponent;
+import com.top_logic.tool.execution.service.ApprovalContext;
 
 /**
- * {@link ExecutabilityRule} that returns the {@link ExecutableState} depending on the
+ * {@link ExecutabilityCheck} that returns the {@link ExecutableState} depending on the
  * {@link BasicRuntimeModule#isActive() active} state of a given {@link BasicRuntimeModule}.
  * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */
-public class ModuleActiveRule<T extends BasicRuntimeModule<?>> implements ExecutabilityRule {
+public class ModuleActiveRule<T extends BasicRuntimeModule<?>> implements ExecutabilityCheck {
 
 	/**
 	 * The {@link BasicRuntimeModule} whose {@link BasicRuntimeModule#isActive() active} state is
@@ -32,7 +32,7 @@ public class ModuleActiveRule<T extends BasicRuntimeModule<?>> implements Execut
 	}
 
 	@Override
-	public ExecutableState isExecutable(LayoutComponent aComponent, Object model, Map<String, Object> someValues) {
+	public final ExecutableState isExecutable(ApprovalContext context, Object model, Map<String, Object> someValues) {
 		if (_module.isActive()) {
 			return moduleActiveState(_module);
 		} else {
@@ -45,7 +45,7 @@ public class ModuleActiveRule<T extends BasicRuntimeModule<?>> implements Execut
 	 * 
 	 * @param module
 	 *        The active {@link BasicRuntimeModule}.
-	 * @return Actual result of {@link #isExecutable(LayoutComponent, Object, Map)}.
+	 * @return Actual result of {@link #isExecutable(ApprovalContext, Object, Map)}.
 	 * 
 	 * @see #moduleInactiveState(BasicRuntimeModule)
 	 */
@@ -58,7 +58,7 @@ public class ModuleActiveRule<T extends BasicRuntimeModule<?>> implements Execut
 	 * 
 	 * @param module
 	 *        The inactive {@link BasicRuntimeModule}.
-	 * @return Actual result of {@link #isExecutable(LayoutComponent, Object, Map)}.
+	 * @return Actual result of {@link #isExecutable(ApprovalContext, Object, Map)}.
 	 * 
 	 * @see #moduleActiveState(BasicRuntimeModule)
 	 */

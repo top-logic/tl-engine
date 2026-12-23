@@ -183,7 +183,7 @@ public class TestFormCommitsPendingEntries extends BasicTestCase {
 	 */
 	public void testIncompleteEntryStaysPendingAndRefusesTheSave() {
 		_form.enterEditMode();
-		addEntry();
+		addEntry(TLModuleDisplayGroup.class);
 
 		TopLogicException refusal = null;
 		try {

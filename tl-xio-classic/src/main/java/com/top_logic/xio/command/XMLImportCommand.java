@@ -34,6 +34,7 @@ import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.logging.Level;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.gui.layout.upload.AcceptedFileTypesConfig;
+import com.top_logic.knowledge.gui.layout.upload.FileNameConstraint;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
@@ -66,6 +67,7 @@ import com.top_logic.model.annotate.LabelPosition;
 import com.top_logic.tool.boundsec.AbstractCommandHandler;
 import com.top_logic.tool.boundsec.CommandGroupReference;
 import com.top_logic.tool.boundsec.CommandHandlerFactory;
+import com.top_logic.tool.boundsec.CommandHandlerUtil;
 import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.util.model.ModelService;
@@ -389,7 +391,7 @@ public class XMLImportCommand extends AbstractCommandHandler implements WithPost
 				_dataField = FormFactory.newDataField(INPUT_FIELD, false);
 				_dataField.setLabel(I18NConstants.UPLOAD_FIELD_LABEL);
 				_dataField.setMandatory(true);
-				config().applyAcceptedTypes(_dataField);
+				FileNameConstraint.applyAcceptedTypes(_dataField, config());
 				context.addMember(_dataField);
 			}
 
@@ -462,7 +464,7 @@ public class XMLImportCommand extends AbstractCommandHandler implements WithPost
 
 						try (Transaction tx =
 							kb.beginTransaction(
-								((Config) getConfig()).buildCommandMessage(component, XMLImportCommand.this, null))) {
+								CommandHandlerUtil.buildCommandMessage((Config) getConfig(), component, XMLImportCommand.this, null))) {
 							_result = importer.importModel(modelBinding, source, model);
 
 							if (_postProcessing != null) {

@@ -6,15 +6,14 @@
 package com.top_logic.layout.form.values.edit;
 
 import com.top_logic.basic.config.PropertyDescriptor;
-import com.top_logic.layout.form.model.SelectField;
 
 /**
  * Conversion from select options to {@link PropertyDescriptor} values and vice-versa.
  * 
  * <p>
  * An {@link OptionMapping} is typically used to converts an selected option of a
- * {@link SelectField} to a value of a {@link PropertyDescriptor} using {@link #toSelection(Object)}
- * and determine the selection of a {@link SelectField} from a {@link PropertyDescriptor} value
+ * select field to a value of a {@link PropertyDescriptor} using {@link #toSelection(Object)}
+ * and determine the selection of a select field from a {@link PropertyDescriptor} value
  * using {@link #asOption(Iterable, Object)}.
  * </p>
  * 

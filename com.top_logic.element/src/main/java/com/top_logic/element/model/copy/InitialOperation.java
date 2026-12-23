@@ -308,6 +308,9 @@ class InitialOperation extends CopyOperationImpl {
 	private Object rewriteCollection(HistoryType historyType, Collection<?> value) {
 		Collection<Object> result = allocateCopy(value);
 		for (Object orig : value) {
+			if (isDeleted(orig)) {
+				continue;
+			}
 			result.add(rewriteReference(historyType, orig));
 		}
 		return result;
@@ -321,8 +324,13 @@ class InitialOperation extends CopyOperationImpl {
 	 * object - an image a gallery has not stored yet, for instance - is passed on as it is: the
 	 * storage of the reference makes of it what it stores.
 	 * </p>
+	 *
+	 * @return {@code null} for an object that is deleted.
 	 */
 	private Object rewriteReference(HistoryType historyType, Object value) {
+		if (isDeleted(value)) {
+			return null;
+		}
 		if (!(value instanceof TLObject orig)) {
 			return value;
 		}

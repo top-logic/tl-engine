@@ -8,14 +8,14 @@ package com.top_logic.tool.execution;
 import java.util.Collection;
 import java.util.Map;
 
-import com.top_logic.mig.html.layout.LayoutComponent;
+import com.top_logic.tool.execution.service.ApprovalContext;
 
 /**
- * {@link ExecutabilityRule} that displays a command, if only one row is selected in its component.
+ * {@link ExecutabilityCheck} that displays a command, if only one row is selected in its component.
  * 
  * @author <a href=mailto:diana.pankratz@top-logic.com>dpa</a>
  */
-public class MultiSelectionHidden implements ExecutabilityRule {
+public final class MultiSelectionHidden implements ExecutabilityCheck {
 
 	/**
 	 * Singleton {@link MultiSelectionHidden} instance.
@@ -30,7 +30,7 @@ public class MultiSelectionHidden implements ExecutabilityRule {
 		ExecutableState.createDisabledState(I18NConstants.ERROR_EDIT_MULTI_SELECTION);
 
 	@Override
-	public ExecutableState isExecutable(LayoutComponent aComponent, Object model, Map<String, Object> someValues) {
+	public ExecutableState isExecutable(ApprovalContext context, Object model, Map<String, Object> someValues) {
 		if (model instanceof Collection && ((Collection<?>) model).size() > 1) {
 			return EXECUTABLE_NONE;
 		} else {

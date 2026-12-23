@@ -37,7 +37,15 @@ mvn test -DskipTests=false -pl com.top_logic.basic -Dtest=test.com.top_logic.bas
 
 The `-Dtest` value **must be the fully qualified class name** — a simple class name does not work because `tl-parent-core` configures Surefire with `<include>test/TestAll.java</include>`, which only an FQN overrides. Running a single method (`-Dtest=Class#method`) does **not** work for tests with a `suite()` method: the suite setup (XMLProperties init, service startup) is skipped and the test fails with "Cannot start configuration service".
 
-**Important**: Tests require database configuration. Many tests use H2 in-memory databases, but some require specific database drivers (MySQL, Oracle, PostgreSQL, DB2, MS SQL Server).
+**Local runs: only the default database.** Tests of the persistency layer run once per supported database (H2, MySQL, MSSQL, Oracle, PostgreSQL). Where a database server is not reachable, its runs fail (`Dropping tables in knowledge base 'Default' failed`, `Connection refused`) and hide real failures. Restrict them to the default database (H2):
+
+```bash
+mvn test -DskipTests=false -Dtl_test_onlyDefaultDB=true -pl com.top_logic.element -Dtest=<FQN>,...
+```
+
+- `tl_test_onlyDefaultDB` also works as an environment variable; `tl_test_defaultDB` selects another default database.
+- A test explicitly bound to another database still runs with that database.
+- A change of generated SQL, a `DBHelper` or the schema is not verified by H2 alone: say in the PR that the other databases are left to Jenkins.
 
 **Stale dependency jars**: If compilation fails with "cannot find symbol" for classes that DO exist in the source tree, the local Maven repository has outdated jars. Fix: run `mvn install` on the dependency modules, then recompile the failing module.
 
@@ -175,7 +183,7 @@ Whether a user may perform an operation on an object is decided by two independe
 
 ### Layout Components
 
-UI is assembled declaratively in `*.layout.xml` files under `WEB-INF/layouts/`. See the `tl-layout` skill for the template-call pattern, channel binding, and the component catalog.
+The classic UI is assembled declaratively in `*.layout.xml` files under `WEB-INF/layouts/`. Its components, commands and layouts are in `tl-core-classic`, `tl-element-classic` and `tl-model-search-classic` (see the section "Repository Structure"); the core modules contain no classic UI. See the `tl-layout` skill for the template-call pattern, channel binding, and the component catalog.
 
 ### React Controls (`com.top_logic.layout.react`)
 
@@ -269,8 +277,17 @@ For upgrading an application from TL 7.11 to 8.0, see [the upgrade runbook](com.
 
 ## Repository Structure
 
+- **tl-core-classic/, tl-element-classic/, tl-model-search-classic/** - The classic UI of the core
+  modules `com.top_logic`, `com.top_logic.element` and `com.top_logic.model.search`: components
+  (`LayoutComponent`), form fields, controls, commands (`CommandHandler`, `ExecutabilityRule`),
+  layouts, JSP pages, the `LayoutServlet`, the script recorder. Java packages are the same as in the
+  core module. Further classic UI is in the other modules named `*-classic`. A neutral module or a
+  module of the React UI never depends on one of them; the enforcer rule `bannedDependencies` in the
+  POMs of `com.top_logic.demo.react`, `tl-starter-ai` and `tl-starter-ai-search`, and `TestNoClassicUI`
+  in `com.top_logic.demo.react` check this.
 - **com.top_logic.demo/** - Demo application `tl-demo` with the classic layout UI only: no React
-  view layer and none of the services of `com.top_logic.layout.react` / `com.top_logic.layout.view`.
+  view layer and none of the services of `com.top_logic.layout.react` / `com.top_logic.layout.view`
+  (checked by the enforcer rule `bannedDependencies` in its POM).
   It depends on the legacy `graphic.blocks.*` diagram stack and serves its webapp resources.
 - **com.top_logic.demo.react/** - React-only demo application `tl-demo-react` on the `.view.xml`
   layer, the test bed for React UI features (see its `TRIAGE.md`). It does not depend on the legacy

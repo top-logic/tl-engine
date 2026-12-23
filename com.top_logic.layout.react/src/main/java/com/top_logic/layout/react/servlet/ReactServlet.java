@@ -50,9 +50,8 @@ import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.DynamicText;
 import com.top_logic.layout.UpdateWriter;
 import com.top_logic.layout.basic.DefaultDisplayContext;
-import com.top_logic.layout.basic.component.ControlSupport;
 import com.top_logic.layout.basic.fragments.Fragments;
-import com.top_logic.layout.internal.SubsessionHandler;
+import com.top_logic.layout.internal.SubsessionWindow;
 import com.top_logic.layout.react.DataProvider;
 import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.TooltipContent;
@@ -81,8 +80,6 @@ import com.top_logic.layout.react.routing.RouteManager;
 import com.top_logic.layout.react.window.ElementPicker;
 import com.top_logic.layout.react.window.Interaction;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
-import com.top_logic.mig.html.layout.MainLayout;
-import com.top_logic.mig.html.layout.RevalidationVisitor;
 import com.top_logic.util.Resources;
 import com.top_logic.util.TopLogicServlet;
 
@@ -100,7 +97,7 @@ import de.haumacher.msgbuf.data.DataObject;
  *
  * <p>
  * When a React command or upload modifies the model of a traditional (legacy) control, that
- * control's pending repaint is collected via the standard {@link RevalidationVisitor} and forwarded
+ * control's pending repaint is collected via {@link SubsessionWindow#revalidate} and forwarded
  * as SSE {@link com.top_logic.layout.react.protocol.ElementReplacement} events, so the browser DOM
  * is updated without an extra AJAX round-trip.
  * </p>
@@ -635,10 +632,10 @@ public class ReactServlet extends TopLogicServlet {
 	 * @param queue
 	 *        The window's update queue, or {@code null} if the session does not know the window.
 	 * @param rootHandler
-	 *        The window's {@link SubsessionHandler}, or {@code null} for a window that does not use
+	 *        The window's {@link SubsessionWindow}, or {@code null} for a window that does not use
 	 *        the traditional layout engine.
 	 */
-	private record WindowContext(DisplayContext displayContext, SSEUpdateQueue queue, SubsessionHandler rootHandler) {
+	private record WindowContext(DisplayContext displayContext, SSEUpdateQueue queue, SubsessionWindow rootHandler) {
 		// Pure value.
 	}
 
@@ -664,7 +661,7 @@ public class ReactServlet extends TopLogicServlet {
 	 */
 	private WindowContext resolveWindow(HttpServletRequest request, HttpSession session, String windowName) {
 		DisplayContext displayContext = DefaultDisplayContext.getDisplayContext(request);
-		SubsessionHandler rootHandler = installSubSession(displayContext, windowName);
+		SubsessionWindow rootHandler = installSubSession(displayContext, windowName);
 		return new WindowContext(displayContext, getWindowQueue(session, windowName), rootHandler);
 	}
 
@@ -775,7 +772,7 @@ public class ReactServlet extends TopLogicServlet {
 		}
 
 		DisplayContext displayContext = window.displayContext();
-		SubsessionHandler rootHandler = window.rootHandler();
+		SubsessionWindow rootHandler = window.rootHandler();
 		// Taken before the command runs: a command may end the session (e.g. by removing its
 		// account), which then can no longer be read.
 		ReactWindowRegistry registry = ReactWindowRegistry.forSession(session);
@@ -863,7 +860,7 @@ public class ReactServlet extends TopLogicServlet {
 	 *         {@link ReactCommandAnswer}.
 	 */
 	private String executeCommand(SSEUpdateQueue queue, ReactCommandTarget control, String commandName,
-			Map<String, Object> arguments, DisplayContext displayContext, SubsessionHandler rootHandler,
+			Map<String, Object> arguments, DisplayContext displayContext, SubsessionWindow rootHandler,
 			ReactWindowRegistry registry, String windowName) {
 		// Capture the step for the script recorder before the command runs: the address is computed
 		// against the current (pre-command) tree — exactly the state a replay resolves it against.
@@ -987,7 +984,7 @@ public class ReactServlet extends TopLogicServlet {
 		// without it a channel bound to a route parameter cannot look up the object the URL names -
 		// the update phase that lets the controls write their state, and the interaction that keeps a
 		// second request out of the tree meanwhile and delivers what the navigation changed.
-		SubsessionHandler rootHandler = window.rootHandler();
+		SubsessionWindow rootHandler = window.rootHandler();
 
 		ReactWindowRegistry registry = ReactWindowRegistry.forSession(session);
 		try (Interaction interaction = registry.beginInteraction()) {
@@ -1065,7 +1062,7 @@ public class ReactServlet extends TopLogicServlet {
 		}
 
 		String requesterWindowId = delivery.pick().requesterWindowId();
-		SubsessionHandler rootHandler = resolveWindow(request, session, requesterWindowId).rootHandler();
+		SubsessionWindow rootHandler = resolveWindow(request, session, requesterWindowId).rootHandler();
 
 		try (Interaction interaction = registry.beginInteraction()) {
 			boolean updateBefore = rootHandler != null ? rootHandler.enableUpdate(true) : false;
@@ -1154,7 +1151,7 @@ public class ReactServlet extends TopLogicServlet {
 		}
 
 		DisplayContext displayContext = window.displayContext();
-		SubsessionHandler rootHandler = window.rootHandler();
+		SubsessionWindow rootHandler = window.rootHandler();
 		ReactWindowRegistry registry = ReactWindowRegistry.forSession(session);
 
 		try (Interaction interaction = registry.beginInteraction()) {
@@ -1397,10 +1394,10 @@ public class ReactServlet extends TopLogicServlet {
 	 * of its controls.
 	 * </p>
 	 *
-	 * @return The {@link SubsessionHandler} if found, or {@code null}. The handler is only present
+	 * @return The {@link SubsessionWindow} if found, or {@code null}. The handler is only present
 	 *         for windows that use the traditional layout engine.
 	 */
-	private SubsessionHandler installSubSession(DisplayContext displayContext, String windowName) {
+	private SubsessionWindow installSubSession(DisplayContext displayContext, String windowName) {
 		return ReactWindowReplay.installSubSession(displayContext, windowName);
 	}
 
@@ -1413,7 +1410,7 @@ public class ReactServlet extends TopLogicServlet {
 	 * </p>
 	 */
 	@SuppressWarnings("unchecked")
-	private void forwardPendingUpdates(DisplayContext displayContext, SubsessionHandler rootHandler,
+	private void forwardPendingUpdates(DisplayContext displayContext, SubsessionWindow rootHandler,
 			SSEUpdateQueue queue, ReactCommandTarget control) {
 		// Forward InfoService messages.
 		if (displayContext.isSet(InfoService.INFO_SERVICE_ENTRIES)) {
@@ -1462,7 +1459,7 @@ public class ReactServlet extends TopLogicServlet {
 	}
 
 	/**
-	 * Runs the standard {@link RevalidationVisitor} to collect pending control repaints and
+	 * Collects the pending {@link SubsessionWindow#revalidate updates} of a window displaying layouts and
 	 * forwards them as SSE events.
 	 *
 	 * <p>
@@ -1470,24 +1467,20 @@ public class ReactServlet extends TopLogicServlet {
 	 * {@link SSEForwardingUpdateWriter#add(ClientAction)} callback, because at that point the
 	 * {@link DisplayContext#getExecutionScope() execution scope} is still set to the control's
 	 * {@link com.top_logic.layout.ControlScope} by
-	 * {@link ControlSupport#revalidate(DisplayContext, com.top_logic.layout.UpdateQueue)}.
+	 * {@link SubsessionWindow#revalidate(DisplayContext, UpdateWriter)}.
 	 * Rendering the fragment later (after the scope is restored) would cause an "already attached
 	 * to another scope" crash.
 	 * </p>
 	 */
-	private void forwardLegacyControlUpdates(DisplayContext displayContext, SubsessionHandler rootHandler,
+	private void forwardLegacyControlUpdates(DisplayContext displayContext, SubsessionWindow rootHandler,
 			SSEUpdateQueue queue) {
 		if (rootHandler == null) {
-			return;
-		}
-		MainLayout mainLayout = rootHandler.getMainLayout();
-		if (mainLayout == null) {
 			return;
 		}
 
 		SSEForwardingUpdateWriter forwarder =
 			new SSEForwardingUpdateWriter(displayContext, new TagWriter(new StringWriter()), "UTF-8", null, queue);
-		RevalidationVisitor.runValidation(mainLayout, forwarder);
+		rootHandler.revalidate(displayContext, forwarder);
 	}
 
 	private void sendSuccess(HttpServletResponse response) throws IOException {
@@ -1567,9 +1560,9 @@ public class ReactServlet extends TopLogicServlet {
 	 * <p>
 	 * This is critical for correctness: during {@code add()}, the {@link DisplayContext} still has
 	 * the correct {@link com.top_logic.layout.ControlScope execution scope} set by
-	 * {@link ControlSupport#revalidate(DisplayContext, com.top_logic.layout.UpdateQueue)}.
+	 * {@link SubsessionWindow#revalidate(DisplayContext, UpdateWriter)}.
 	 * Rendering a {@link DOMModification#getFragment() fragment} at this point calls
-	 * {@link com.top_logic.layout.basic.AbstractControlBase#attach attach(scope)} which sees the
+	 * attaching to a scope, which sees the
 	 * same scope the control is already attached to and returns without error. Deferring the
 	 * rendering to after revalidation would cause an "already attached to another scope" crash.
 	 * </p>

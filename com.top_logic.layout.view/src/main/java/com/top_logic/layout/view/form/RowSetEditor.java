@@ -66,7 +66,8 @@ import com.top_logic.model.annotate.ModeSelector;
  * <li>A hidden mode hides the control.</li>
  * <li>A mode that does not let the attribute be edited while the form is edited makes the running
  * session {@link RowSetEditSession#setEditable(boolean) view only}: no rows are added or removed and
- * the cells are displayed read-only.</li>
+ * the cells are displayed read-only. So does a control {@link #setReadOnly(boolean) set read-only},
+ * whatever the mode is.</li>
  * </ul>
  * <p>
  * A change of the mode while the form is edited keeps the session: the rows changed before stay
@@ -172,7 +173,8 @@ public final class RowSetEditor implements FormModelListener {
 		}
 
 		/**
-		 * Called after an input in a cell of the given row was rejected.
+		 * Called after an input in a cell of the given row was rejected, or dropped because the
+		 * object of the row is deleted.
 		 *
 		 * @param row
 		 *        The row object (the overlay it is edited in).
@@ -244,6 +246,9 @@ public final class RowSetEditor implements FormModelListener {
 	 * does not own or for a table editing its rows itself.
 	 */
 	private final AttributeModeTracker _modeTracker;
+
+	/** @see #setReadOnly(boolean) */
+	private boolean _readOnly;
 
 	/** Whether this editor has been {@link #dispose() disposed}. */
 	private boolean _disposed;
@@ -340,7 +345,8 @@ public final class RowSetEditor implements FormModelListener {
 	 * @param presentation
 	 *        What displays the rows.
 	 * @param owner
-	 *        The owner of the rows, see {@link RowSetOwner#ofTable(Runnable, Runnable, RightsRecheck)}.
+	 *        The owner of the rows, see
+	 *        {@link RowSetOwner#ofTable(Runnable, Runnable, Runnable, RightsRecheck)}.
 	 * @param binding
 	 *        The row-set semantics (row objects, create types, remove mode, commit).
 	 */
@@ -384,6 +390,25 @@ public final class RowSetEditor implements FormModelListener {
 		_modeTracker = null;
 		_session = session;
 		control.addCleanupAction(this::dispose);
+	}
+
+	/**
+	 * Sets whether an editor created for a form only displays the rows, also while the form is
+	 * edited.
+	 *
+	 * <p>
+	 * While the form is edited, the rows are displayed by a session that is
+	 * {@link RowSetEditSession#setEditable(boolean) view only}, as those of an attribute that may not
+	 * be edited are. So the control shows the changes other fields and tables of the form make to the
+	 * rows before they are saved.
+	 * </p>
+	 *
+	 * <p>
+	 * Must be called before {@link #init()}.
+	 * </p>
+	 */
+	public void setReadOnly(boolean readOnly) {
+		_readOnly = readOnly;
 	}
 
 	/**
@@ -635,15 +660,16 @@ public final class RowSetEditor implements FormModelListener {
 	/**
 	 * Computes the display mode of the bound attribute and shows or hides the control accordingly.
 	 *
-	 * @return Whether the mode lets the rows be changed while the form is edited; {@code true}
-	 *         without an attribute whose mode applies.
+	 * @return Whether the rows may be changed while the form is edited: the mode lets them be
+	 *         changed, or there is no attribute whose mode applies, and the control is not
+	 *         {@link #setReadOnly(boolean) read-only}.
 	 */
 	private boolean applyMode() {
 		if (_modeTracker.getPart() == null) {
-			return true;
+			return !_readOnly;
 		}
 		AttributeMode mode =
-			_modeTracker.computeMode(_formModel.getCurrentObject(), _formModel.isEditMode(), false);
+			_modeTracker.computeMode(_formModel.getCurrentObject(), _formModel.isEditMode(), _readOnly);
 		updateHidden(!mode.visible());
 		return mode.editable();
 	}

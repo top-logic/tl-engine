@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!-- Fixture of the classic UI tests, on top of the test configuration of tl-model-search, see metaConf.txt. -->
+<application>
+	<services>
+		<config service-class="com.top_logic.util.model.ModelService">
+			<instance>
+				<declarations>
+					<declaration file="/WEB-INF/model/TestValueListenerByExpression.model.xml"/>
+					<declaration file="/WEB-INF/model/TestFallbackFieldDisplay.model.xml"/>
+				</declarations>
+			</instance>
+		</config>
+	</services>
+</application>

@@ -9,12 +9,11 @@ import com.top_logic.basic.CalledByReflection;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.service.db2.KnowledgeItemImpl;
-import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.tool.boundsec.wrap.PersBoundComp;
 
 /**
- * Representation of a {@link LayoutComponent} in the TL model.
+ * Representation of a component in the TL model.
  * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */

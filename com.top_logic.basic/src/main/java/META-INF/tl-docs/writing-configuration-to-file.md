@@ -72,5 +72,5 @@ XMLPrettyPrinter.normalizeFile(file);  // Produces indented, readable XML
 
 ## Reference implementations
 
-- `LayoutUtils.writeConfiguration()` in `com.top_logic/src/main/java/com/top_logic/mig/html/layout/LayoutUtils.java`
+- `LayoutUtils.writeConfiguration()` in `tl-core-classic/src/main/java/com/top_logic/mig/html/layout/LayoutUtils.java`
 - `MigrationUtil.dumpMigrationConfig()` in `com.top_logic/src/main/java/com/top_logic/knowledge/service/migration/MigrationUtil.java`

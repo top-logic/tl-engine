@@ -7,14 +7,14 @@ package com.top_logic.tool.execution;
 
 import java.util.Map;
 
-import com.top_logic.mig.html.layout.LayoutComponent;
+import com.top_logic.tool.execution.service.ApprovalContext;
 
 /**
  * This class disables commands if the model of the component is null.
  * 
  * @author    <a href=mailto:fsc@top-logic.com>fsc</a>
  */
-public class NullModelDisabled implements ExecutabilityRule {
+public final class NullModelDisabled implements ExecutabilityCheck {
 
 	/** {@link ExecutableState#isDisabled() Disabled} rule that states "There is no model". */
 	public static final ExecutableState EXEC_STATE_DISABLED =
@@ -23,11 +23,8 @@ public class NullModelDisabled implements ExecutabilityRule {
 	/** Singleton instance of {@link NullModelDisabled}. */
 	public static final NullModelDisabled INSTANCE = new NullModelDisabled();
 	
-	/** 
-	 * @see com.top_logic.tool.execution.ExecutabilityRule#isExecutable(com.top_logic.mig.html.layout.LayoutComponent, Object, Map)
-	 */
 	@Override
-	public ExecutableState isExecutable(LayoutComponent component, Object model, Map<String, Object> someValues) {
+	public ExecutableState isExecutable(ApprovalContext context, Object model, Map<String, Object> someValues) {
 		if (model == null) {
 			return NullModelDisabled.EXEC_STATE_DISABLED;
 		}

@@ -12,7 +12,7 @@ import org.apache.kafka.clients.consumer.ConsumerRecord;
 import com.top_logic.basic.tools.NameBuilder;
 
 /**
- * Message from kafka in a format to be used by the {@link KafkaTopicAccessor}.
+ * Message from kafka in a format to be displayed to the user.
  * 
  * @author <a href="mailto:mga@top-logic.com">Michael Gänsler</a>
  */

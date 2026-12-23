@@ -12,9 +12,8 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.mig.html.layout.ComponentName;
-import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
-import com.top_logic.tool.boundsec.CommandHandler;
+import com.top_logic.tool.execution.service.ApprovalContext;
 
 /**
  * {@link ExecutionContextFilter} selecting a specific command of a specific component.
@@ -31,7 +30,7 @@ public class CommandOfComponent extends AbstractConfiguredInstance<CommandOfComp
 	public interface Config extends PolymorphicConfiguration<CommandOfComponent> {
 
 		/**
-		 * The ID of the {@link CommandHandler} to match.
+		 * The ID of the command to match.
 		 * 
 		 * <p>
 		 * If no command ID is given, all commands of the given {@link #getComponent()} match.
@@ -77,7 +76,7 @@ public class CommandOfComponent extends AbstractConfiguredInstance<CommandOfComp
 	}
 
 	@Override
-	public MatchResult matchesExecutionContext(LayoutComponent component, BoundCommandGroup commandGroup,
+	public MatchResult matchesExecutionContext(ApprovalContext component, BoundCommandGroup commandGroup,
 			String commandId) {
 		// An operation without command ID (null) is no command with an ID. Therefore, it does not
 		// match a configured command ID.
@@ -85,7 +84,7 @@ public class CommandOfComponent extends AbstractConfiguredInstance<CommandOfComp
 			&& (_componentName == null || _componentName.equals(componentName(component))));
 	}
 
-	private ComponentName componentName(LayoutComponent component) {
+	private ComponentName componentName(ApprovalContext component) {
 		return component == null ? null : component.getName();
 	}
 

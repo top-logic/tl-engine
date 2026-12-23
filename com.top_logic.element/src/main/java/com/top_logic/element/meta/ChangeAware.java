@@ -15,21 +15,8 @@ import com.top_logic.model.TLObject;
 public interface ChangeAware {
 
     /**
-	 * Set all updates for this attributed contained in the given update at once.
-	 * 
-	 * This allows for updates of attributes that have dependencies. Such attributes can not always
-	 * be set one after the other with the
-	 * {@link TLObject#tUpdate(com.top_logic.model.TLStructuredTypePart, Object)} method.
-	 * 
-	 * @param anAUC
-	 *        the updates to be performed
-	 */
-    public void updateValues(AttributeUpdateContainer anAUC);
-    
-    /**
 	 * Notify an object of a forthcoming change. The method should be called by implementations of
-	 * the {@link TLObject#tUpdate(com.top_logic.model.TLStructuredTypePart, Object)} and
-	 * {@link #updateValues(AttributeUpdateContainer)} methods.
+	 * the {@link TLObject#tUpdate(com.top_logic.model.TLStructuredTypePart, Object)} method.
 	 * 
 	 * @param anAttributeName
 	 *        the attribute whose value will be changed

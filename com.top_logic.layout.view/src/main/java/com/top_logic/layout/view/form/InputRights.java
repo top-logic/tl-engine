@@ -169,11 +169,12 @@ final class InputRights {
 	 * @param deletes
 	 *        Whether the save deletes an object removed from the set.
 	 * @return The objects without the changes the user may not save any longer, {@code null} if there
-	 *         is no such change. A change within an object is kept, and not checked.
+	 *         is no such change. A change within an object is kept, and not checked. An object deleted
+	 *         meanwhile is no change either: it stays as it is, and does not come back.
 	 */
 	List<TLObject> checkMembers(TLObject holder, TLStructuredTypePart part, List<TLObject> original,
 			List<TLObject> current, Function<TLClass, ResKey> createRefusal, boolean deletes) {
-		if (!TLObjectOverlay.isChange(part, editedObjects(original), editedObjects(current))) {
+		if (!TLObjectOverlay.isChange(part, existingObjects(original), existingObjects(current))) {
 			return null;
 		}
 		Map<TLObject, TLObject> currentByObject = new HashMap<>();
@@ -184,7 +185,13 @@ final class InputRights {
 			_dropped.addValue(holder, part);
 			List<TLObject> result = new ArrayList<>(original.size());
 			for (TLObject member : original) {
-				result.add(currentByObject.getOrDefault(TLFormObjectBase.editedObject(member), member));
+				TLObject object = TLFormObjectBase.editedObject(member);
+				TLObject present = currentByObject.get(object);
+				if (present != null) {
+					result.add(present);
+				} else if (object.tValid()) {
+					result.add(member);
+				}
 			}
 			return result;
 		}
@@ -192,8 +199,11 @@ final class InputRights {
 		Set<TLObject> notCreatable = Collections.newSetFromMap(new IdentityHashMap<>());
 		for (TLObject member : current) {
 			TLObject object = TLFormObjectBase.editedObject(member);
+			if (!object.tTransient()) {
+				continue;
+			}
 			TLClass type = (TLClass) object.tType();
-			if (object.tTransient() && isLost(holder, object, () -> createRefusal.apply(type) == null)) {
+			if (isLost(holder, object, () -> createRefusal.apply(type) == null)) {
 				_dropped.addCreation(type, createRefusal.apply(type));
 				notCreatable.add(object);
 			}
@@ -271,6 +281,9 @@ final class InputRights {
 	 * be deleted.
 	 */
 	private static boolean comesBack(TLObject object, Set<TLObject> notDeletable, Set<TLObject> deletable) {
+		if (!object.tValid()) {
+			return false;
+		}
 		for (TLObject ancestor = object; ancestor != null; ancestor = ancestor.tContainer()) {
 			TLObject checked = TLFormObjectBase.editedObject(ancestor);
 			if (notDeletable.contains(checked)) {
@@ -291,7 +304,8 @@ final class InputRights {
 	 * Whether one of the containers of the given object, at any depth, is one of the given objects.
 	 */
 	private static boolean isPartOf(TLObject object, Set<TLObject> containers) {
-		if (containers.isEmpty()) {
+		if (containers.isEmpty() || !object.tValid()) {
+			// A deleted object has no container any more.
 			return false;
 		}
 		for (TLObject container = object.tContainer(); container != null; container = container.tContainer()) {
@@ -302,8 +316,11 @@ final class InputRights {
 		return false;
 	}
 
-	private static List<TLObject> editedObjects(List<TLObject> members) {
-		return members.stream().map(TLFormObjectBase::editedObject).toList();
+	/**
+	 * The objects the given ones stand for, without those deleted meanwhile.
+	 */
+	private static List<TLObject> existingObjects(List<TLObject> members) {
+		return members.stream().map(TLFormObjectBase::editedObject).filter(TLObject::tValid).toList();
 	}
 
 	private static List<TLObject> objects(Object value) {

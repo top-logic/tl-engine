@@ -5,15 +5,9 @@
  */
 package com.top_logic.model.search.ui.model.operator;
 
-import static com.top_logic.layout.form.template.model.Templates.*;
 import static com.top_logic.model.search.expr.SearchExpressionFactory.*;
 
-import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.InstantiationContext;
-import com.top_logic.basic.util.ResKey;
-import com.top_logic.html.template.HTMLTemplateFragment;
-import com.top_logic.layout.form.values.edit.TemplateProvider;
-import com.top_logic.layout.form.values.edit.annotation.UseTemplate;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.ui.model.exec.ExpressionBuilder;
 
@@ -24,18 +18,7 @@ import com.top_logic.model.search.ui.model.exec.ExpressionBuilder;
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-@UseTemplate(Empty.Display.class)
 public interface Empty extends Operator<Empty.Impl> {
-
-	/**
-	 * {@link TemplateProvider} for {@link Empty} display.
-	 */
-	public class Display extends TemplateProvider {
-		@Override
-		public HTMLTemplateFragment get(ConfigurationItem model) {
-			return span(resource(ResKey.forClass(Empty.Impl.class)));
-		}
-	}
 
 	/**
 	 * {@link Operator.Impl} for {@link Empty}.

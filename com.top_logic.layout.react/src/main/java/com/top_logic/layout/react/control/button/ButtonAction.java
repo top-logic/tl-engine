@@ -12,7 +12,7 @@ import com.top_logic.util.error.TopLogicException;
  * A command action in the view system.
  *
  * <p>
- * Replaces the old-world {@link com.top_logic.layout.basic.Command} interface for view-system
+ * Replaces the command interface of the classic UI for view-system
  * buttons. Receives a {@link ReactContext} instead of a
  * {@link com.top_logic.layout.DisplayContext}.
  * </p>

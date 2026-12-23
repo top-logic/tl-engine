@@ -21,6 +21,7 @@ import com.top_logic.layout.scripting.action.ApplicationAction;
 import com.top_logic.layout.scripting.runtime.ActionContext;
 import com.top_logic.layout.scripting.runtime.Application;
 import com.top_logic.layout.scripting.runtime.ApplicationSession;
+import com.top_logic.layout.scripting.runtime.LayoutActionContext;
 import com.top_logic.layout.scripting.runtime.action.AbstractApplicationActionOp;
 import com.top_logic.mig.html.layout.ComponentName;
 import com.top_logic.mig.html.layout.LayoutComponent;
@@ -83,7 +84,7 @@ public class TestInitialNullModel extends AbstractLayoutTest {
 
 			@Override
 			protected Object processInternal(ActionContext context, Object argument) throws Throwable {
-				LayoutComponent component = context.getMainLayout()
+				LayoutComponent component = LayoutActionContext.of(context).getMainLayout()
 					.getComponentByName(ComponentName.newName(layoutName(), "testInitialNullModel"));
 				assertTrue(((TestingComponent) component).isOk());
 				return argument;

@@ -12,19 +12,7 @@ import com.top_logic.base.context.TLSessionContext;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.col.TypedAnnotatable;
 import com.top_logic.basic.col.TypedAnnotatable.Property;
-import com.top_logic.layout.scripting.action.ActionFactory;
-import com.top_logic.layout.scripting.action.GlobalVariableAction;
-import com.top_logic.layout.scripting.action.SetGlobalVariableAction;
-import com.top_logic.layout.scripting.action.assertion.CheckAction;
-import com.top_logic.layout.scripting.action.assertion.GlobalVariableExistenceAssertion;
-import com.top_logic.layout.scripting.check.EqualsCheck;
-import com.top_logic.layout.scripting.check.NullCheck;
-import com.top_logic.layout.scripting.recorder.ref.ReferenceInstantiator;
-import com.top_logic.layout.scripting.recorder.ref.value.object.GlobalVariableRef;
 import com.top_logic.layout.scripting.runtime.action.ApplicationAssertion;
-import com.top_logic.layout.scripting.runtime.action.DelGlobalVariableOp;
-import com.top_logic.layout.scripting.runtime.action.GlobalVariableActionOp;
-import com.top_logic.layout.scripting.runtime.action.SetGlobalVariableOp;
 import com.top_logic.util.TLContext;
 import com.top_logic.util.Utils;
 
@@ -35,30 +23,22 @@ import com.top_logic.util.Utils;
  * given to any method as variable name, an {@link NullPointerException} will be thrown. The empty
  * string is okay, but a bit pointless as a 'name'.<br/>
  * Global variables of the scripting framework can be accessed in scripts with
- * {@link GlobalVariableRef} and {@link SetGlobalVariableOp}.<br/>
+ * reference to a global variable and its assignment.<br/>
  * In addition to just referencing them in scripts, the following things can be done with the global
  * variables:
  * </p>
  * 
  * <ul>
- * <li>A global variable can be deleted with {@link DelGlobalVariableOp}.</li>
- * <li>A global variable can be set (and changed) with {@link SetGlobalVariableAction}.</li>
+ * <li>A global variable can be deleted with a delete action.</li>
+ * <li>A global variable can be set (and changed) with an assignment action.</li>
  * <li>It can be checked whether a global variable is set with
- * {@link GlobalVariableExistenceAssertion}.</li>
- * <li>With an {@link CheckAction}, the {@link GlobalVariableRef} and the {@link EqualsCheck},
+ * an assertion about its existence.</li>
+ * <li>With a check action, the reference to a global variable and the equals check,
  * equality can be checked.</li>
- * <li>With an {@link CheckAction}, the {@link GlobalVariableRef} and the {@link NullCheck}, it can
+ * <li>With a check action, the reference to a global variable and the null check, it can
  * be checked whether a value is <code>null</code>.</li>
  * </ul>
  * 
- * @see ReferenceInstantiator#globalVariableRef(String)
- * @see GlobalVariableAction
- * @see GlobalVariableActionOp
- * @see ActionFactory#setGlobalVariableAction(String,
- *      com.top_logic.layout.scripting.recorder.ref.ModelName)
- * @see ActionFactory#delGlobalVariableAction(String)
- * @see ActionFactory#clearGlobalVariablesAction()
- * @see ActionFactory#assertGlobalVariableExistence(String, boolean)
  * 
  * @author <a href="mailto:Jan Stolzenburg@top-logic.com">Jan Stolzenburg</a>
  */

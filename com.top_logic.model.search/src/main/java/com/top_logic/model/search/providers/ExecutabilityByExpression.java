@@ -13,17 +13,17 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.tool.execution.ExecutabilityRule;
+import com.top_logic.tool.execution.ExecutabilityCheck;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.tool.execution.I18NConstants;
+import com.top_logic.tool.execution.service.ApprovalContext;
 import com.top_logic.util.TLResKeyUtil;
 
 /**
- * {@link ExecutabilityRule} that can be parameterized with a TL-Script expression.
+ * {@link ExecutabilityCheck} that can be parameterized with a TL-Script expression.
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  *
@@ -43,7 +43,7 @@ import com.top_logic.util.TLResKeyUtil;
  */
 @Deprecated
 public class ExecutabilityByExpression extends AbstractConfiguredInstance<ExecutabilityByExpression.Config>
-		implements ExecutabilityRule {
+		implements ExecutabilityCheck {
 
 	/**
 	 * Configuration options for {@link ExecutabilityByExpression}.
@@ -104,7 +104,7 @@ public class ExecutabilityByExpression extends AbstractConfiguredInstance<Execut
 	 * </p>
 	 */
 	@Override
-	public ExecutableState isExecutable(LayoutComponent aComponent, Object model, Map<String, Object> someValues) {
+	public ExecutableState isExecutable(ApprovalContext context, Object model, Map<String, Object> arguments) {
 		Object result = _decision.executeOr(model, ReadDenied.INSTANCE.getErrorKey());
 		return toExecutabilityState(getConfig().getShowDisabled(), result);
 	}

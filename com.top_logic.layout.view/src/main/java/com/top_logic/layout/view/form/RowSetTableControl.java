@@ -183,13 +183,14 @@ import com.top_logic.util.error.TopLogicException;
  * A table over a bound attribute follows the display mode of the attribute, see
  * {@link RowSetEditor}: a hidden attribute hides the table with its title, an
  * attribute that may not be edited shows its rows view only while the form is edited, without
- * row commands, removal column and cell inputs.
+ * row commands, removal column and cell inputs. So does a table {@link #setReadOnly(boolean) set
+ * read-only}.
  * </p>
  */
 public class RowSetTableControl extends ReactPanelControl {
 
 	/** Column name for the detail-open action column. */
-	static final String COLUMN_DETAIL = "_detail";
+	public static final String COLUMN_DETAIL = "_detail";
 
 	/** Column name for the row-removal action column. */
 	public static final String COLUMN_DELETE = "_delete";
@@ -511,8 +512,8 @@ public class RowSetTableControl extends ReactPanelControl {
 	public static RowSetTableControl forTable(ViewContext context, LockHandler lockHandler, RowSetBinding binding,
 			List<ColumnDeclaration> columns, RowEditPolicy policy) {
 		RowByRowEdit rowEdit = new RowByRowEdit(context, lockHandler);
-		RowSetOwner owner =
-			RowSetOwner.ofTable(rowEdit::rowStateChanged, rowEdit::rowStateChanged, rowEdit.rights());
+		RowSetOwner owner = RowSetOwner.ofTable(rowEdit::rowStateChanged, rowEdit::rowStateChanged,
+			rowEdit::inputLost, rowEdit.rights());
 		return new RowSetTableControl(context, owner, rowEdit, binding, columns, policy);
 	}
 
@@ -801,6 +802,20 @@ public class RowSetTableControl extends ReactPanelControl {
 		if (_tableControl != null) {
 			_tableControl.setNaturalHeight(framed);
 		}
+	}
+
+	/**
+	 * Sets whether a table in a form only displays its rows, also while the form is edited: it offers
+	 * no command changing them, and none of its cells is an input.
+	 *
+	 * <p>
+	 * Must be called before {@link #init()}.
+	 * </p>
+	 *
+	 * @see RowSetEditor#setReadOnly(boolean)
+	 */
+	public void setReadOnly(boolean readOnly) {
+		_editor.setReadOnly(readOnly);
 	}
 
 	/**
@@ -1210,9 +1225,13 @@ public class RowSetTableControl extends ReactPanelControl {
 	 * {@link #setRowEditable(Predicate) row condition} accepts it, and the current user may remove
 	 * it. A table editing its rows itself deletes a removed row at once, see
 	 * {@link RowByRowEdit#mayDelete(Object)}; in a form, the remove semantics of the binding decide,
-	 * see {@link RowSetEditSession#mayRemove(TLObject)}.
+	 * see {@link RowSetEditSession#mayRemove(TLObject)}. Nothing is asked about a row whose object is
+	 * deleted already.
 	 */
 	public boolean isRemovable(Object row) {
+		if (DeletedObjects.isDeleted(row)) {
+			return true;
+		}
 		if (_rowEditable != null && !_rowEditable.test(row)) {
 			return false;
 		}
@@ -2785,7 +2804,7 @@ public class RowSetTableControl extends ReactPanelControl {
 	/**
 	 * Computes the CSS class or the color role of a row of the edited table, or of one of its cells, as the
 	 * objects are currently edited, so that it follows the values it is computed from and the rights
-	 * of the user to read them, see {@link #updateCells()}.
+	 * of the user to read them, see {@link #updateCells()}. The row of a deleted object has no style.
 	 *
 	 * @param styles
 	 *        Where the style is recorded.
@@ -2794,6 +2813,9 @@ public class RowSetTableControl extends ReactPanelControl {
 	 */
 	private <T> T styleAsEdited(TLObject row, Function<RowRecord, Map<String, Decision>> styles, String column,
 			Supplier<T> style) {
+		if (DeletedObjects.isDeleted(row)) {
+			return null;
+		}
 		RowRecord record = record(row);
 		return record == null ? style.get() : record.style(styles.apply(record), column).take(style);
 	}
@@ -2855,7 +2877,7 @@ public class RowSetTableControl extends ReactPanelControl {
 	private void observeVisible(TLObject row, String column, Supplier<?> value) {
 		RowRecord record = record(row);
 		if (record != null) {
-			record.cell(column)._visible.take(() -> isDeleted(row) ? new HashMultiSet<>() : visible(value.get()));
+			record.cell(column)._visible.take(() -> DeletedObjects.isDeleted(row) ? new HashMultiSet<>() : visible(value.get()));
 		}
 	}
 
@@ -2907,17 +2929,13 @@ public class RowSetTableControl extends ReactPanelControl {
 	 */
 	private CellContent renderGroupValue(String groupColumn, Object value, Supplier<CellContent> render) {
 		OverlayLookup overlays = editedOverlays();
-		if (overlays == null || isDeleted(value)) {
+		if (overlays == null || DeletedObjects.isDeleted(value)) {
 			return render.get();
 		}
 		CellRecord cell =
 			_groupValues.computeIfAbsent(new GroupValue(groupColumn, value), x -> new CellRecord(overlays));
 		cell._visible.take(() -> visible(value));
 		return renderAsEdited(cell, render);
-	}
-
-	private static boolean isDeleted(Object value) {
-		return value instanceof TLObject object && !object.tValid();
 	}
 
 	/**
@@ -2933,7 +2951,7 @@ public class RowSetTableControl extends ReactPanelControl {
 		Collection<?> elements = value instanceof Collection<?> collection ? collection : Collections.singletonList(value);
 		MultiSet<Object> result = new HashMultiSet<>();
 		for (Object element : elements) {
-			if (!isDeleted(element)) {
+			if (!DeletedObjects.isDeleted(element)) {
 				result.add(ColumnProviderService.isPlaceholder(element) ? new Withheld(element) : element);
 			}
 		}
@@ -3023,7 +3041,7 @@ public class RowSetTableControl extends ReactPanelControl {
 
 		/** Whether a row of the group was deleted, so that nothing can be computed over the rows. */
 		boolean isOutdated() {
-			return _members.stream().anyMatch(RowSetTableControl::isDeleted);
+			return _members.stream().anyMatch(DeletedObjects::isDeleted);
 		}
 	}
 
@@ -3227,7 +3245,8 @@ public class RowSetTableControl extends ReactPanelControl {
 
 	/**
 	 * An input rejected in a row of a table editing its rows itself is an input in that row like a
-	 * value written: the row is locked and has to be corrected or discarded.
+	 * value written: the row is locked and has to be corrected or discarded. So is one dropped with
+	 * the deleted object of the row, which {@link RowByRowEdit} reports as lost.
 	 */
 	private void inputRejected(TLObject row) {
 		if (_rowEdit != null) {
@@ -3254,7 +3273,7 @@ public class RowSetTableControl extends ReactPanelControl {
 		_rowRecords.keySet().removeIf(row -> !displayed.contains(_arrangement.key(row)));
 		_groupRecords.keySet().retainAll(displayed);
 		for (TLObject row : new ArrayList<>(_rowRecords.keySet())) {
-			if (!isDeleted(row)) {
+			if (!DeletedObjects.isDeleted(row)) {
 				session().updateCellRights(row);
 			}
 		}
@@ -3319,7 +3338,7 @@ public class RowSetTableControl extends ReactPanelControl {
 		Map<Object, Set<String>> staleCells = new HashMap<>();
 		List<Object> restyled = new ArrayList<>();
 		for (TLObject row : rows) {
-			if (isDeleted(row)) {
+			if (DeletedObjects.isDeleted(row)) {
 				continue;
 			}
 			Object key = _arrangement.key(row);
@@ -3376,7 +3395,7 @@ public class RowSetTableControl extends ReactPanelControl {
 
 		List<GroupValue> staleValues = new ArrayList<>();
 		for (Map.Entry<GroupValue, CellRecord> entry : _groupValues.entrySet()) {
-			if (!isDeleted(entry.getKey().value()) && entry.getValue().isStale(changed, decideAgain)) {
+			if (!DeletedObjects.isDeleted(entry.getKey().value()) && entry.getValue().isStale(changed, decideAgain)) {
 				staleValues.add(entry.getKey());
 			}
 		}
@@ -3548,6 +3567,10 @@ public class RowSetTableControl extends ReactPanelControl {
 
 		@Override
 		public CellContent renderCell(TLObject row) {
+			if (DeletedObjects.isDeleted(row)) {
+				// Deleted elsewhere, displayed only until the rows are replaced.
+				return CellContent.empty();
+			}
 			if (_editable && row != null && decide(row, name(), () -> isRowEditable(row) && offersEdit(row))) {
 				return new CellContent.Raw((CellControlFactory) context -> {
 					ReactControl editControl = buildEditCellControl(context, row, _setup);

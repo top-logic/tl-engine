@@ -47,6 +47,13 @@ import com.top_logic.model.util.Pointer;
  * Manages all overlay objects and their constraints. Created by the view
  * component that renders the form.
  * </p>
+ *
+ * <p>
+ * An overlay whose object was deleted - by another user, by a script - while it is registered has
+ * nothing left to check: its values can neither be read nor stored. It stays registered until it is
+ * {@link #removeOverlay(TLObject) removed}, but none of its constraints is evaluated, and it is
+ * {@link #getValidation(TLObject, TLStructuredTypePart) free of errors}.
+ * </p>
  */
 public class FormValidationModel implements OverlayLookup {
 
@@ -90,6 +97,10 @@ public class FormValidationModel implements OverlayLookup {
 		_allOverlays.add(overlay);
 		if (editedBase != null) {
 			_overlaysByEdited.put(editedBase, overlay);
+		}
+		if (!overlay.tValid()) {
+			// The object is deleted, there is nothing to check.
+			return;
 		}
 		deriveConstraints(overlay);
 		validateAllFor(overlay);
@@ -156,8 +167,12 @@ public class FormValidationModel implements OverlayLookup {
 	 *
 	 * @param attribute
 	 *        The attribute of the type of the overlay, or one it overrides.
+	 * @return {@link ValidationResult#VALID} for an overlay whose object was deleted.
 	 */
 	public ValidationResult getValidation(TLObject overlay, TLStructuredTypePart attribute) {
+		if (!overlay.tValid()) {
+			return ValidationResult.VALID;
+		}
 		ValidationResult result = _validationResults.get(new PointerKey(overlay, attribute));
 		return result != null ? result : ValidationResult.VALID;
 	}
@@ -167,6 +182,10 @@ public class FormValidationModel implements OverlayLookup {
 	 */
 	public boolean isValid() {
 		for (TLObject overlay : _allOverlays) {
+			if (!overlay.tValid()) {
+				// The object is deleted, not even its type can be asked for.
+				continue;
+			}
 			TLStructuredType type = (TLStructuredType) overlay.tType();
 			if (type == null) continue;
 			for (TLStructuredTypePart part : type.getAllParts()) {
@@ -312,6 +331,11 @@ public class FormValidationModel implements OverlayLookup {
 
 	/**
 	 * Re-validates a set of constraint entries using a fixed-point loop.
+	 *
+	 * <p>
+	 * An attribute of an object that was deleted becomes valid without being checked, so that an
+	 * error reported before is withdrawn from the {@link ConstraintValidationListener}s.
+	 * </p>
 	 */
 	private void revalidate(Set<ConstraintEntry> toCheck) {
 		Set<ConstraintEntry> evaluated = new HashSet<>();
@@ -333,45 +357,11 @@ public class FormValidationModel implements OverlayLookup {
 				TLObject object = entries.get(0).getObject();
 				TLStructuredTypePart attribute = entries.get(0).getAttribute();
 
-				List<ResKey> errors = new ArrayList<>();
-				List<ResKey> warnings = new ArrayList<>();
-				boolean mandatoryFailed = false;
-
-				for (ConstraintEntry entry : entries) {
-					evaluated.add(entry);
-
-					// Mandatory short-circuit: skip further checks if mandatory failed.
-					if (mandatoryFailed && !(entry.getCheck() instanceof MandatoryConstraintCheck)) {
-						continue;
-					}
-
-					// Execute check.
-					ResKey result = check(entry);
-
-					// Trace dependencies.
-					Set<Pointer> newDeps = traceDependencies(entry);
-					updateDependencies(entry, newDeps);
-
-					if (result != null) {
-						if (entry.getType() == ConstraintType.ERROR) {
-							errors.add(result);
-							if (entry.getCheck() instanceof MandatoryConstraintCheck) {
-								mandatoryFailed = true;
-							}
-						} else {
-							warnings.add(result);
-						}
-					}
-				}
+				evaluated.addAll(entries);
+				ValidationResult validationResult =
+					object.tValid() ? check(entries) : ValidationResult.VALID;
 
 				// Store result internally.
-				ValidationResult validationResult;
-				if (errors.isEmpty() && warnings.isEmpty()) {
-					validationResult = ValidationResult.VALID;
-				} else {
-					validationResult = new ValidationResult(errors, warnings);
-				}
-
 				PointerKey resultKey = new PointerKey(object, attribute);
 				ValidationResult previous = _validationResults.put(resultKey, validationResult);
 				if (previous == null) previous = ValidationResult.VALID;
@@ -392,6 +382,48 @@ public class FormValidationModel implements OverlayLookup {
 
 			current = next;
 		}
+	}
+
+	/**
+	 * Runs the given checks of an attribute and records what they depend on.
+	 *
+	 * @param entries
+	 *        The checks to run, all of them owned by the same attribute of the same object.
+	 */
+	private ValidationResult check(List<ConstraintEntry> entries) {
+		List<ResKey> errors = new ArrayList<>();
+		List<ResKey> warnings = new ArrayList<>();
+		boolean mandatoryFailed = false;
+
+		for (ConstraintEntry entry : entries) {
+			// Mandatory short-circuit: skip further checks if mandatory failed.
+			if (mandatoryFailed && !(entry.getCheck() instanceof MandatoryConstraintCheck)) {
+				continue;
+			}
+
+			// Execute check.
+			ResKey result = check(entry);
+
+			// Trace dependencies.
+			Set<Pointer> newDeps = traceDependencies(entry);
+			updateDependencies(entry, newDeps);
+
+			if (result != null) {
+				if (entry.getType() == ConstraintType.ERROR) {
+					errors.add(result);
+					if (entry.getCheck() instanceof MandatoryConstraintCheck) {
+						mandatoryFailed = true;
+					}
+				} else {
+					warnings.add(result);
+				}
+			}
+		}
+
+		if (errors.isEmpty() && warnings.isEmpty()) {
+			return ValidationResult.VALID;
+		}
+		return new ValidationResult(errors, warnings);
 	}
 
 	/**

@@ -17,6 +17,7 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.contact.business.Account;
 import com.top_logic.html.template.TagTemplate;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.DialogWindowScope;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.DisplayDimension;
 import com.top_logic.layout.DisplayUnit;
@@ -158,7 +159,7 @@ public class ForgotPasswordDialog extends AbstractVerificationCodeDialog {
 			LogoutView.logout(ctx.getWindowScope());
 			return HandlerResult.DEFAULT_RESULT;
 		});
-		context.getWindowScope().openDialog(dialog);
+		DialogWindowScope.of(context.getWindowScope()).openDialog(dialog);
 		return HandlerResult.DEFAULT_RESULT;
 
 	}

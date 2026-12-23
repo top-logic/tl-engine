@@ -22,6 +22,12 @@
     </dependency>
     <dependency>
 		<groupId>com.top-logic</groupId>
+		<artifactId>tl-core-classic</artifactId>
+		<type>test-jar</type>
+		<scope>test</scope>
+    </dependency>
+    <dependency>
+		<groupId>com.top-logic</groupId>
 		<artifactId>test-tl-kafka</artifactId>
 		<type>test-jar</type>
 		<scope>test</scope>

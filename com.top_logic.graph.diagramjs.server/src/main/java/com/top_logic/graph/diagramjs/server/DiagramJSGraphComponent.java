@@ -31,13 +31,12 @@ import com.top_logic.basic.listener.NoBubblingEventType;
 import com.top_logic.basic.shared.collection.CollectionUtilShared;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.common.remote.listener.AttributeListener;
-import com.top_logic.element.layout.meta.TLEnumerationFormBuilder;
-import com.top_logic.element.layout.meta.TLPropertyFormBuilder.PropertyModel;
-import com.top_logic.element.layout.meta.TLReferenceFormBuilder.ReferenceModel;
-import com.top_logic.element.layout.meta.TLStructuredTypeFormBuilder;
-import com.top_logic.element.layout.meta.TLStructuredTypePartFormBuilder;
-import com.top_logic.element.layout.meta.TLStructuredTypePartFormBuilder.EditModel;
-import com.top_logic.element.layout.meta.TLStructuredTypePartFormBuilder.PartModel;
+import com.top_logic.element.layout.meta.TLEnumerationEditModel;
+import com.top_logic.element.layout.meta.TLPropertyModel;
+import com.top_logic.element.layout.meta.TLReferenceModel;
+import com.top_logic.element.layout.meta.TLStructuredTypeEditModel;
+import com.top_logic.element.layout.meta.TLStructuredTypePartEditModel;
+import com.top_logic.element.layout.meta.TLStructuredTypePartModel;
 import com.top_logic.element.layout.meta.TypeHasNoConflictingAttributes;
 import com.top_logic.graph.common.model.Edge;
 import com.top_logic.graph.common.model.GraphModel;
@@ -459,8 +458,8 @@ public class DiagramJSGraphComponent extends AbstractGraphComponent implements D
 		OpenModalDialogCommandHandler.openDialog(dialog, Fragments.message(titleResKey));
 	}
 
-	private ReferenceModel createReferenceModel(String type, TLType target) {
-		ReferenceModel partModel = TypedConfiguration.newConfigItem(ReferenceModel.class);
+	private TLReferenceModel createReferenceModel(String type, TLType target) {
+		TLReferenceModel partModel = TypedConfiguration.newConfigItem(TLReferenceModel.class);
 
 		partModel.setTypeSpec(TLModelUtil.qualifiedName(target));
 
@@ -535,12 +534,12 @@ public class DiagramJSGraphComponent extends AbstractGraphComponent implements D
 		openDialog(dialog, I18NConstants.CREATE_CLASS_PROPERTY_TITLE);
 	}
 
-	private PropertyModel createAttributeModel() {
-		return TypedConfiguration.newConfigItem(PropertyModel.class);
+	private TLPropertyModel createAttributeModel() {
+		return TypedConfiguration.newConfigItem(TLPropertyModel.class);
 	}
 
-	private void setTypePartEditModel(FormComponent formComponent, PartModel partModel) {
-		TLStructuredTypePartFormBuilder.EditModel model = (EditModel) EditorFactory.getModel(formComponent);
+	private void setTypePartEditModel(FormComponent formComponent, TLStructuredTypePartModel partModel) {
+		TLStructuredTypePartEditModel model = (TLStructuredTypePartEditModel) EditorFactory.getModel(formComponent);
 
 		model.setPartModel(partModel);
 		model.setCreating(true);
@@ -573,8 +572,8 @@ public class DiagramJSGraphComponent extends AbstractGraphComponent implements D
 	}
 
 	private void setEnumerationEditModel(FormComponent formComponent) {
-		TLEnumerationFormBuilder.EditModel editModel =
-			(com.top_logic.element.layout.meta.TLEnumerationFormBuilder.EditModel) EditorFactory
+		TLEnumerationEditModel editModel =
+			(com.top_logic.element.layout.meta.TLEnumerationEditModel) EditorFactory
 				.getModel(formComponent);
 
 		editModel.setModule(_currentDisplayedModule);
@@ -582,8 +581,8 @@ public class DiagramJSGraphComponent extends AbstractGraphComponent implements D
 	}
 
 	private void setTypeEditModel(FormComponent formComponent) {
-		TLStructuredTypeFormBuilder.EditModel model =
-			(com.top_logic.element.layout.meta.TLStructuredTypeFormBuilder.EditModel) EditorFactory.getModel(formComponent);
+		TLStructuredTypeEditModel model =
+			(com.top_logic.element.layout.meta.TLStructuredTypeEditModel) EditorFactory.getModel(formComponent);
 
 		model.setModule(_currentDisplayedModule);
 		model.setCreate(true);

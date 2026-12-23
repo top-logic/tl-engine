@@ -262,7 +262,7 @@ removed without replacement: express the assignment as a configured rule.
   types are known; otherwise the profile editor offers every role/command-group cell (optional).
 - The defaults for "which component is the security master of a dialog" and "is a dialog button bar
   shown" changed (#29221): verify dialogs and mark the security master explicitly, see
-  [access checks of layouts](doc:access-layouts).
+  the article `access-layouts` of `tl-core-classic`.
 
 ### 3.5 Model-based access rights: ship a `<security-config>` (mandatory)
 

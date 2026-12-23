@@ -18,7 +18,6 @@ import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.tools.authoring.AgentAuthoringTool;
 import com.top_logic.ai.core.tools.authoring.FrameworkWiringTool;
 import com.top_logic.ai.core.tools.authoring.ScriptToolAuthoringTool;
-import com.top_logic.ai.core.tools.config.LayoutTemplateTool;
 import com.top_logic.ai.core.tools.context.ApplicationContextTool;
 import com.top_logic.ai.core.tools.memory.UserMemoryTool;
 import com.top_logic.ai.core.tools.model.ModelAnnotationEditorTool;
@@ -40,7 +39,7 @@ public class TestToolCommitMessages extends TestCase {
 	public void testEveryWritingToolDescribesItsCalls() {
 		int writing = 0;
 		for (Object provider : List.of(new AgentAuthoringTool(), new FrameworkWiringTool(),
-			new ScriptToolAuthoringTool(), new LayoutTemplateTool(), new ApplicationContextTool(),
+			new ScriptToolAuthoringTool(), new ApplicationContextTool(),
 			new UserMemoryTool(), new ModelAnnotationEditorTool(), new ModelEditorTool(), new ObjectEditTool(),
 			new ChangeDataTool(), new TextEditTool())) {
 			for (Tool tool : AnnotatedTools.from(provider)) {
@@ -54,6 +53,6 @@ public class TestToolCommitMessages extends TestCase {
 					I18NConstants.TOOL_CALL__TOOL.fill(tool.name()).equals(message));
 			}
 		}
-		assertTrue("Writing tools found: " + writing, writing >= 38);
+		assertTrue("Writing tools found: " + writing, writing >= 37);
 	}
 }

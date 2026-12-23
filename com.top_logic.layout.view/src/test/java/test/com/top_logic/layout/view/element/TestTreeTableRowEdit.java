@@ -875,6 +875,29 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * Neither a row deleted elsewhere nor a child of a deleted parent is copied, while the other
+	 * rows still are.
+	 */
+	public void testCopyDeletedRow() throws Exception {
+		becomeUser(_root);
+		FormControl form = newForm();
+		RowSetTableControl table = editableTable(form, RowEditPolicy.ALL, "", ADD_CHILD);
+		assertTrue(form.enterEditMode());
+		expand(table, _stepA);
+		TLObject stepA = table.session().findRow(_stepA);
+		TLObject itemA = table.session().findRow(_itemA);
+		TLObject stepB = table.session().findRow(_stepB);
+
+		delete(_itemA);
+		assertNull(table.copyRow(itemA));
+		delete(_stepA);
+		assertNull(table.copyRow(stepA));
+		assertNull(table.copyRow(itemA));
+
+		assertNotNull(table.copyRow(stepB));
+	}
+
+	/**
 	 * Cancelling the form discards a copy: nothing is stored and its row is gone.
 	 */
 	public void testCopyCancelled() throws Exception {

@@ -18,8 +18,6 @@ import com.top_logic.basic.util.ResKey1;
 import com.top_logic.layout.form.component.I18NConstants;
 import com.top_logic.layout.form.component.TransactionHandler;
 import com.top_logic.layout.provider.MetaLabelProvider;
-import com.top_logic.mig.html.layout.LayoutComponent;
-import com.top_logic.tool.boundsec.CommandHandler;
 
 /**
  * Configuration plug-in to configure a command commit message.
@@ -62,15 +60,6 @@ public interface WithCommitMessage extends ConfigurationItem {
 		Map<String, Object> enhancedArguments = new HashMap<>(arguments);
 		enhancedArguments.put(TransactionHandler.CUSTOM_COMMIT_MESSAGE, commitMessage);
 		return enhancedArguments;
-	}
-
-	/**
-	 * Resolves a commit message to use for the given command.
-	 * 
-	 * @see #buildCommitMessage(ResKey, Object)
-	 */
-	default ResKey buildCommandMessage(LayoutComponent component, CommandHandler handler, Object model) {
-		return buildCommitMessage(handler.getResourceKey(component), model);
 	}
 
 	/**

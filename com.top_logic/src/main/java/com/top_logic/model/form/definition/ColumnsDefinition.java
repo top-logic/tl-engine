@@ -8,7 +8,6 @@ package com.top_logic.model.form.definition;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
-import com.top_logic.model.form.implementation.ColumnsDefinitionTemplateProvider;
 
 /**
  * Definition of a columns layout. It can contain other {@link FormElement}s.
@@ -16,7 +15,7 @@ import com.top_logic.model.form.implementation.ColumnsDefinitionTemplateProvider
  * @author <a href="mailto:iwi@top-logic.com">Isabell Wittich</a>
  */
 @TagName("columnsLayout")
-public interface ColumnsDefinition extends ContainerDefinition<ColumnsDefinitionTemplateProvider> {
+public interface ColumnsDefinition extends ContainerDefinition<FormElementDisplay> {
 
 	/** Configuration name for the value of the {@link #getColumns()}. */
 	String COLUMNS = "columns";

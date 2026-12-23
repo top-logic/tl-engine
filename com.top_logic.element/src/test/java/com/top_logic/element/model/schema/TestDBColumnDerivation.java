@@ -93,6 +93,8 @@ public class TestDBColumnDerivation extends TestCase {
 
 	private DBHelper _dialect;
 
+	private List<DBHelper> _otherDialects = List.of();
+
 	private Map<String, MetaObjectConfig> _result;
 
 	@Override
@@ -898,6 +900,45 @@ public class TestDBColumnDerivation extends TestCase {
 		assertError("m:A#text", "definition of the table");
 	}
 
+	/** An index that another database cannot create is reported once. */
+	public void testIndexInOtherDatabases() throws Exception {
+		_otherDialects = ModelSchemaContributor.otherDialects(H2);
+		String model = type("A", TABLE, "", property("text", "String", ON_INDEX) + property("short", "String", ON_INDEX
+			+ size(248)) + property("number", "Integer", ON_INDEX))
+			+ type("B", TABLE, "", property("text", "String", ON_INDEX));
+		derive(model);
+		assertWarning("m:A#text", "m:B#text", "TEXT", TABLE, "1333 characters", "Db2 (5348 bytes required, 1008 bytes",
+			"SQL Server (2682 bytes required, 1700 bytes", "MySQL (", "PostgreSQL (", "<size-constraint>",
+			"at most 248 characters");
+		assertEquals(_log.getInfos().toString(), 1, _log.getInfos().size());
+		assertFalse(_log.getInfos().toString(), _log.getInfos().get(0).contains("Oracle"));
+		assertIndexes(TABLE, "number(number)", "short(short)", "text(text)");
+
+		// Some databases store such a text as CLOB.
+		derive(type("A", TABLE, "", property("text", "String", ON_INDEX + size(20000))));
+		assertWarning("m:A#text", "cannot be indexed", "at most 248 characters");
+
+		derive(type("A", TABLE, "", property("text", "String", ON_INDEX + size(249))));
+		assertWarning("Db2", "at most 248 characters");
+		assertFalse(_log.getInfos().toString(), _log.getInfos().get(0).contains("MySQL"));
+		derive(type("A", TABLE, "", property("text", "String", ON_INDEX + size(248))));
+		assertNoProblems();
+
+		// The index is not possible in the current database.
+		_dialect = DBHelper.createDefaultInstance(MySQLHelper.class);
+		_otherDialects = ModelSchemaContributor.otherDialects(_dialect);
+		derive(model);
+		assertError("m:A#text");
+		assertEquals(List.of(), _log.getInfos());
+
+		H2Helper.Config config = TypedConfiguration.newConfigItem(H2Helper.Config.class);
+		config.setMaxIndexSize(Long.valueOf(10000));
+		_dialect = new H2Helper(new DefaultInstantiationContext(new AssertProtocol()), config);
+		_otherDialects = ModelSchemaContributor.otherDialects(_dialect);
+		derive(model);
+		assertNoProblems();
+	}
+
 	/** The name of an index is unique in the database. */
 	public void testIndexNames() throws Exception {
 		// The name of another index of the table.
@@ -980,7 +1021,7 @@ public class TestDBColumnDerivation extends TestCase {
 		TLModel model = DynamicModelService.loadTransientModel(new AssertProtocol(), modelConfig);
 
 		_result = new TreeMap<>();
-		List<MetaObjectConfig> derived = DBColumnDerivation.derive(_log, model, _schema, _dialect);
+		List<MetaObjectConfig> derived = DBColumnDerivation.derive(_log, model, _schema, _dialect, _otherDialects);
 		for (MetaObjectConfig table : derived) {
 			_result.put(table.getObjectName(), table);
 		}

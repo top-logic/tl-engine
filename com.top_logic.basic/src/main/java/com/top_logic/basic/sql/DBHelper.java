@@ -273,6 +273,27 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
     }
 
 	/**
+	 * The {@link DBHelper} implementations for the current versions of the supported databases, with
+	 * all configuration set to its default values.
+	 *
+	 * <p>
+	 * The instances are not connected to a database. They answer questions about the capabilities and
+	 * limits of a database that the application does not use.
+	 * </p>
+	 *
+	 * @see #inspectDialect(Connection)
+	 */
+	public static List<DBHelper> supportedDialects() {
+		return List.of(
+			createDefaultInstance(DB2Helper.class),
+			createDefaultInstance(H2Helper.class),
+			createDefaultInstance(MSSQLHelper.class),
+			createDefaultInstance(MySQLHelper.class),
+			createDefaultInstance(Oracle12Helper.class),
+			createDefaultInstance(PostgreSQLHelper.class));
+	}
+
+	/**
 	 * Creates {@link DBHelper} implementation with all configuration set to its default values.
 	 * 
 	 * @param type
@@ -3074,6 +3095,13 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
     public String fromNoTable() {
         return "";
     }
+
+	/**
+	 * The name of the database system for messages to the administrator.
+	 */
+	public String getDatabaseName() {
+		return getClass().getSimpleName();
+	}
 
     /**
      * The maximum length of table and column names.

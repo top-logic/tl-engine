@@ -225,6 +225,11 @@ public class H2Helper extends DBHelper {
 	}
 
 	@Override
+	public String getDatabaseName() {
+		return "H2";
+	}
+
+	@Override
 	public int getMaxNameLength() {
 		return 256;
 	}

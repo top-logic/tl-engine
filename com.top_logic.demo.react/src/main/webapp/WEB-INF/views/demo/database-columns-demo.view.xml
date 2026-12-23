@@ -1,0 +1,292 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Books with their chapters, stored in columns of tables that are derived from the model
+	(WEB-INF/model/demo.library.model.xml): <with-db-columns/> requests the columns, <with-db-index/>
+	the index for the title. The tooltips of the fields say where a value is stored.
+	
+	The books are created in a dialog and edited in the detail. The chapters are created and edited in
+	dialogs; they are re-ordered by dragging their rows or with the commands "Move up" and "Move down".
+-->
+<view>
+	<channels>
+		<channel name="book"
+			type="demo.library:Book"
+		/>
+		<channel name="chapter"
+			type="demo.library:Chapter"
+		/>
+	</channels>
+	<adaptive-detail selection="book">
+		<home-label>
+			<en>Books</en>
+			<de>Bücher</de>
+		</home-label>
+		<selector
+			min-size="300"
+			size="45"
+			unit="%"
+		>
+			<panel>
+				<title>
+					<en>Books</en>
+					<de>Bücher</de>
+				</title>
+				<commands>
+					<generic-command
+						image="css:bi bi-plus-lg"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>New book</en>
+							<de>Neues Buch</de>
+						</label>
+						<create-transient type="demo.library:Book">
+							<with-result>
+								<open-dialog
+									bind-input-to="model"
+									dialog-view="demo/create-book.view.xml"
+								>
+									<bind
+										channel="selection"
+										to="book"
+									/>
+								</open-dialog>
+							</with-result>
+						</create-transient>
+					</generic-command>
+				</commands>
+				<table
+					observed-types="demo.library:Book"
+					selection="book"
+					types="demo.library:Book"
+				>
+					<columns>
+						<column
+							attribute="title"
+							sort="ASC"
+						/>
+						<column
+							attribute="shelfMark"
+							hide-when-compact="true"
+						/>
+						<column attribute="pages"/>
+						<column
+							attribute="published"
+							hide-when-compact="true"
+						/>
+					</columns>
+					<rows>all(`demo.library:Book`)</rows>
+				</table>
+			</panel>
+		</selector>
+		<detail
+			size="55"
+			unit="%"
+		>
+			<split-panel
+				orientation="vertical"
+				resizable="true"
+			>
+				<panes>
+					<pane
+						size="60"
+						unit="%"
+					>
+						<panel>
+							<title>
+								<en>Book</en>
+								<de>Buch</de>
+							</title>
+							<commands>
+								<generic-command
+									image="css:bi bi-trash"
+									inputs="book"
+									placement="TOOLBAR"
+								>
+									<label>
+										<en>Delete</en>
+										<de>Löschen</de>
+									</label>
+									<executability>
+										<null-input-disabled/>
+									</executability>
+									<confirm expr="if($book != null, #('Delete the selected book with its chapters?'@en, 'Das ausgewählte Buch mit seinen Kapiteln löschen?'@de), null)"/>
+									<delete-object/>
+									<write-channel name="book"
+										clear="true"
+									/>
+								</generic-command>
+							</commands>
+							<form
+								input="book"
+								with-inset="true"
+							>
+								<field attribute="title"/>
+								<field attribute="subtitle"/>
+								<field attribute="shelfMark"/>
+								<field attribute="pages"/>
+								<field attribute="published"/>
+								<field attribute="summary"/>
+								<field attribute="remark"/>
+								<field attribute="previousEdition"/>
+							</form>
+						</panel>
+					</pane>
+					<pane
+						size="40"
+						unit="%"
+					>
+						<panel>
+							<title>
+								<en>Chapters</en>
+								<de>Kapitel</de>
+							</title>
+							<commands>
+								<generic-command
+									image="css:bi bi-plus-lg"
+									inputs="book"
+									placement="TOOLBAR"
+								>
+									<label>
+										<en>New chapter</en>
+										<de>Neues Kapitel</de>
+									</label>
+									<executability>
+										<null-input-disabled/>
+									</executability>
+									<create-transient type="demo.library:Chapter">
+										<with-result>
+											<open-dialog
+												bind-input-to="model"
+												dialog-view="demo/create-chapter.view.xml"
+											>
+												<bind
+													channel="container"
+													to="book"
+												/>
+												<bind
+													channel="selection"
+													to="chapter"
+												/>
+											</open-dialog>
+										</with-result>
+									</create-transient>
+								</generic-command>
+								<generic-command
+									image="css:bi bi-pencil"
+									inputs="chapter"
+									placement="TOOLBAR"
+								>
+									<label>
+										<en>Edit</en>
+										<de>Bearbeiten</de>
+									</label>
+									<executability>
+										<null-input-disabled/>
+									</executability>
+									<open-dialog
+										bind-input-to="model"
+										dialog-view="demo/edit-chapter.view.xml"
+									/>
+								</generic-command>
+								<generic-command
+									image="css:bi bi-arrow-up"
+									inputs="chapter"
+									placement="TOOLBAR"
+								>
+									<label>
+										<en>Move up</en>
+										<de>Nach oben</de>
+									</label>
+									<executability>
+										<null-input-disabled/>
+										<disabled-if expr="if($chapter.container().get(`demo.library:Book#chapters`).firstElement() == $chapter, #('This is the first chapter.'@en, 'Das ist das erste Kapitel.'@de))"/>
+									</executability>
+									<with-transaction>
+										<execute-script>
+											<function>{ book = $chapter.container(); index = $book.get(`demo.library:Book#chapters`).elementIndex($chapter); $book.remove(`demo.library:Book#chapters`, $chapter); $book.add(`demo.library:Book#chapters`, $index - 1, $chapter); }</function>
+										</execute-script>
+									</with-transaction>
+								</generic-command>
+								<generic-command
+									image="css:bi bi-arrow-down"
+									inputs="chapter"
+									placement="TOOLBAR"
+								>
+									<label>
+										<en>Move down</en>
+										<de>Nach unten</de>
+									</label>
+									<executability>
+										<null-input-disabled/>
+										<disabled-if expr="if($chapter.container().get(`demo.library:Book#chapters`).lastElement() == $chapter, #('This is the last chapter.'@en, 'Das ist das letzte Kapitel.'@de))"/>
+									</executability>
+									<with-transaction>
+										<execute-script>
+											<function>{ book = $chapter.container(); index = $book.get(`demo.library:Book#chapters`).elementIndex($chapter); $book.remove(`demo.library:Book#chapters`, $chapter); $book.add(`demo.library:Book#chapters`, $index + 1, $chapter); }</function>
+										</execute-script>
+									</with-transaction>
+								</generic-command>
+								<generic-command
+									image="css:bi bi-trash"
+									inputs="chapter"
+									placement="TOOLBAR"
+								>
+									<label>
+										<en>Delete</en>
+										<de>Löschen</de>
+									</label>
+									<executability>
+										<null-input-disabled/>
+									</executability>
+									<confirm expr="if($chapter != null, #('Delete the selected chapter?'@en, 'Das ausgewählte Kapitel löschen?'@de), null)"/>
+									<delete-object/>
+									<write-channel name="chapter"
+										clear="true"
+									/>
+								</generic-command>
+							</commands>
+							<table
+								observed-types="demo.library:Book, demo.library:Chapter"
+								selection="chapter"
+								types="demo.library:Chapter"
+							>
+								<inputs>
+									<input channel="book"/>
+								</inputs>
+								<drag kind="chapter"/>
+								<drop
+									accept="chapter"
+									as="chapters"
+									target="ordered"
+								>
+									<refuse-if>if($chapters.containsElement($before), #('A chapter cannot be inserted before itself.'@en, 'Ein Kapitel kann nicht vor sich selbst eingefügt werden.'@de), null)</refuse-if>
+									<with-transaction>
+										<execute-script>
+											<inputs>
+												<input channel="book"/>
+											</inputs>
+											<function>{ $chapters.foreach(c -&gt; $book.remove(`demo.library:Book#chapters`, $c)); others = $book.get(`demo.library:Book#chapters`); $book.add(`demo.library:Book#chapters`, if($before == null, $others.size(), $others.elementIndex($before)), $chapters); }</function>
+										</execute-script>
+									</with-transaction>
+								</drop>
+								<columns>
+									<column
+										attribute="title"
+										sortable="false"
+									/>
+									<column
+										attribute="pages"
+										sortable="false"
+									/>
+								</columns>
+								<rows>if($book == null, [], $book.get(`demo.library:Book#chapters`))</rows>
+							</table>
+						</panel>
+					</pane>
+				</panes>
+			</split-panel>
+		</detail>
+	</adaptive-detail>
+</view>

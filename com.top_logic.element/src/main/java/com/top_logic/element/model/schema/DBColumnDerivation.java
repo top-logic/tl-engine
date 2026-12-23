@@ -238,6 +238,8 @@ public class DBColumnDerivation {
 
 	private final DBHelper _dialect;
 
+	private final Collection<DBHelper> _otherDialects;
+
 	private final Map<String, Table> _tables = new TreeMap<>();
 
 	private final Map<TLStructuredTypePart, ColumnType> _columnTypes = new HashMap<>();
@@ -245,12 +247,13 @@ public class DBColumnDerivation {
 	private final InlineReferenceDerivation _references;
 
 	private DBColumnDerivation(Log log, TLModel model, SchemaConfiguration schema, DBHelper dialect,
-			Map<String, Retained> retained) {
+			Collection<DBHelper> otherDialects, Map<String, Retained> retained) {
 		_log = log;
 		_model = model;
 		_schema = schema;
 		_repository = resolve(schema);
 		_dialect = dialect;
+		_otherDialects = otherDialects;
 		_references = new InlineReferenceDerivation(this, _repository, retained);
 	}
 
@@ -272,7 +275,21 @@ public class DBColumnDerivation {
 	 * @see #addTo(SchemaConfiguration, Collection)
 	 */
 	public static List<MetaObjectConfig> derive(Log log, TLModel model, SchemaConfiguration schema, DBHelper dialect) {
-		return derive(log, model, schema, dialect, Map.of());
+		return derive(log, model, schema, dialect, List.of());
+	}
+
+	/**
+	 * Computes the columns and indexes requested by the given model, and warns about indexes that
+	 * other databases do not support.
+	 *
+	 * @param otherDialects
+	 *        The databases that the application may use instead of the given one.
+	 *
+	 * @see #derive(Log, TLModel, SchemaConfiguration, DBHelper)
+	 */
+	static List<MetaObjectConfig> derive(Log log, TLModel model, SchemaConfiguration schema, DBHelper dialect,
+			Collection<DBHelper> otherDialects) {
+		return new DBColumnDerivation(log, model, schema, dialect, otherDialects, Map.of()).derive();
 	}
 
 	/**
@@ -286,7 +303,7 @@ public class DBColumnDerivation {
 	 */
 	static List<MetaObjectConfig> derive(Log log, TLModel model, SchemaConfiguration schema, DBHelper dialect,
 			Map<String, Retained> retained) {
-		return new DBColumnDerivation(log, model, schema, dialect, retained).derive();
+		return new DBColumnDerivation(log, model, schema, dialect, List.of(), retained).derive();
 	}
 
 	/**
@@ -403,7 +420,7 @@ public class DBColumnDerivation {
 		}
 		SchemaConfiguration schema = TypedConfiguration.copy(_schema);
 		addTo(schema, definitions);
-		new DBIndexDerivation(this, schema, _dialect).derive(concreteTypes).forEach((table, indexes) -> {
+		new DBIndexDerivation(this, schema, _dialect, _otherDialects).derive(concreteTypes).forEach((table, indexes) -> {
 			MetaObjectConfig definition = definitions.stream()
 				.filter(candidate -> table.equals(candidate.getObjectName())).findFirst().orElse(null);
 			if (definition == null) {

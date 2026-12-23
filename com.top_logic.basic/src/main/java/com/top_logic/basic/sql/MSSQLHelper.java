@@ -451,6 +451,11 @@ public class MSSQLHelper extends DBHelper {
 	}
 
 	@Override
+	public String getDatabaseName() {
+		return "SQL Server";
+	}
+
+	@Override
 	public int getMaxNameLength() {
 		return 128;
 	}

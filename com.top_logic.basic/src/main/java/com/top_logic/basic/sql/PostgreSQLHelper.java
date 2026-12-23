@@ -365,6 +365,11 @@ public class PostgreSQLHelper extends DBHelper {
 			+ ") COLLATE \"C\", '[^\\U00010000-\\U0010FFFF]', '', 'g')))";
 	}
 
+	@Override
+	public String getDatabaseName() {
+		return "PostgreSQL";
+	}
+
 	/**
 	 * @implNote The server truncates longer names without an error, see <code>NAMEDATALEN</code> in
 	 *           "Lexical Structure" of the <i>PostgreSQL</i> documentation.

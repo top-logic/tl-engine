@@ -19,6 +19,7 @@ import com.top_logic.basic.FileManager;
 import com.top_logic.basic.Log;
 import com.top_logic.basic.LogProtocol;
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.Settings;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationSchemaConstants;
@@ -28,6 +29,7 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.db.schema.setup.config.SchemaConfiguration;
 import com.top_logic.basic.db.schema.setup.config.SchemaContributor;
 import com.top_logic.basic.io.BinaryContent;
+import com.top_logic.basic.module.BasicRuntimeModule;
 import com.top_logic.basic.module.ModuleUtil;
 import com.top_logic.basic.sql.ConnectionPoolRegistry;
 import com.top_logic.basic.sql.DBHelper;
@@ -63,6 +65,16 @@ public class ModelSchemaContributor implements SchemaContributor {
 	/** The names of the annotations that change the tables. */
 	private static final Set<String> ANNOTATION_INTERFACES =
 		Set.of(WithDBColumns.class.getName(), WithDBIndex.class.getName());
+
+	/**
+	 * The services required to load the model.
+	 *
+	 * <p>
+	 * They are not active yet, when the tables of an empty database are created.
+	 * </p>
+	 */
+	static final BasicRuntimeModule<?>[] MODEL_SERVICES =
+		{ Settings.Module.INSTANCE, AttributeSettings.Module.INSTANCE, CompatibilityService.Module.INSTANCE };
 
 	/** The derived definitions, <code>null</code> before they are successfully computed. */
 	private List<MetaObjectConfig> _derived;
@@ -109,9 +121,10 @@ public class ModelSchemaContributor implements SchemaContributor {
 		}
 
 		BufferingProtocol problems = new BufferingProtocol(new LogProtocol(ModelSchemaContributor.class));
+		DBHelper dialect = dialect();
 		List<MetaObjectConfig> result = ModuleUtil.INSTANCE.inModuleContext(
-			() -> DBColumnDerivation.derive(problems, loadModel(modelService), schema, dialect()),
-			AttributeSettings.Module.INSTANCE, CompatibilityService.Module.INSTANCE);
+			() -> DBColumnDerivation.derive(problems, loadModel(modelService), schema, dialect, otherDialects(dialect)),
+			MODEL_SERVICES);
 		if (problems.hasErrors()) {
 			log.error("Cannot derive the database columns requested by the model: "
 				+ String.join(" ", problems.getErrors()));
@@ -159,6 +172,19 @@ public class ModelSchemaContributor implements SchemaContributor {
 		} catch (SQLException ex) {
 			throw new RuntimeException("Cannot access the default database.", ex);
 		}
+	}
+
+	/**
+	 * The databases to check the indexes for in addition to the given one.
+	 *
+	 * <p>
+	 * With an explicit {@link DBHelper.Config#getMaxIndexSize() limit}, the application is
+	 * adjusted to its database.
+	 * </p>
+	 */
+	static List<DBHelper> otherDialects(DBHelper dialect) {
+		return dialect == null || dialect.getConfig().getMaxIndexSize() != null ? List.of()
+			: DBHelper.supportedDialects();
 	}
 
 	/**

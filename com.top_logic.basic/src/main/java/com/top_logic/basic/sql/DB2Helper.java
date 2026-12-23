@@ -340,6 +340,11 @@ public class DB2Helper extends DBHelper
 	}
 
 	@Override
+	public String getDatabaseName() {
+		return "Db2";
+	}
+
+	@Override
 	public int getMaxNameLength() {
 		return 128;
 	}

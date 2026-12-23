@@ -101,7 +101,8 @@ class DBIndexDerivation {
 	 * @param size
 	 *        The size of the index in bytes, <code>null</code> if the column cannot be indexed at all.
 	 * @param maxTextSize
-	 *        The number of characters that would fit into the index.
+	 *        The number of characters that would fit into the index, <code>0</code> if the column does
+	 *        not contain a text with limited size.
 	 */
 	record OversizedIndex(String table, String attribute, DBAttribute column, Long size, long maxSize,
 			long maxTextSize) {
@@ -148,6 +149,8 @@ class DBIndexDerivation {
 	/** The names of the attributes with an added index by table. */
 	private final Map<String, Set<String>> _added = new HashMap<>();
 
+	private final Collection<DBHelper> _otherDialects;
+
 	/**
 	 * Creates a {@link DBIndexDerivation}.
 	 *
@@ -156,12 +159,17 @@ class DBIndexDerivation {
 	 *        schema.
 	 * @param dialect
 	 *        The database to check the limits for, <code>null</code> to skip the check.
+	 * @param otherDialects
+	 *        The databases to warn about, if one of them cannot create an index that is possible in the
+	 *        given database.
 	 */
-	DBIndexDerivation(DBColumnDerivation derivation, SchemaConfiguration schema, DBHelper dialect) {
+	DBIndexDerivation(DBColumnDerivation derivation, SchemaConfiguration schema, DBHelper dialect,
+			Collection<DBHelper> otherDialects) {
 		_derivation = derivation;
 		_schema = schema;
 		_types = DBColumnDerivation.resolve(schema);
 		_dialect = dialect;
+		_otherDialects = otherDialects;
 		for (MetaObjectConfig table : tables(schema)) {
 			for (InlineReference reference : ContributedAttributes.references(table)) {
 				_references.put(reference.getName(), reference);
@@ -218,11 +226,43 @@ class DBIndexDerivation {
 			}
 		}
 		if (!result.isEmpty()) {
-			for (OversizedIndex index : oversizedIndexes(_schema, DBColumnDerivation.resolve(_schema), _dialect)) {
-				_derivation.error(index.problem(users(index)) + " " + remedy(index));
+			MORepository resolved = DBColumnDerivation.resolve(_schema);
+			List<OversizedIndex> problems = oversizedIndexes(_schema, resolved, _dialect);
+			for (OversizedIndex index : problems) {
+				_derivation.error(index.problem(users(index)) + " " + remedy(index, index.maxTextSize()));
+			}
+			if (problems.isEmpty()) {
+				warnOtherDialects(resolved);
 			}
 		}
 		return result;
+	}
+
+	/**
+	 * Reports each index that is possible in the current database, but not in all other ones.
+	 */
+	private void warnOtherDialects(MORepository types) {
+		Map<String, List<OversizedIndex>> problems = new TreeMap<>();
+		Map<OversizedIndex, DBHelper> dialects = new HashMap<>();
+		for (DBHelper dialect : _otherDialects) {
+			for (OversizedIndex index : oversizedIndexes(_schema, types, dialect)) {
+				problems.computeIfAbsent(index.table() + '.' + index.attribute(), key -> new ArrayList<>()).add(index);
+				dialects.put(index, dialect);
+			}
+		}
+		for (List<OversizedIndex> problem : problems.values()) {
+			OversizedIndex index = problem.get(0);
+			String databases = problem.stream().map(other -> dialects.get(other).getDatabaseName() + " ("
+				+ (other.size() == null ? "a text of this size cannot be indexed"
+					: other.size() + " bytes required, " + other.maxSize() + " bytes allowed")
+				+ ")").collect(Collectors.joining(", "));
+			long maxTextSize = problem.stream().mapToLong(OversizedIndex::maxTextSize).min().getAsLong();
+			_derivation.warn("The index requested with " + ANNOTATION + " by " + users(index)
+				+ " is possible in the current database, but not in all supported ones: the column '"
+				+ index.column().getDBName() + "' of the table '" + index.table() + "' with "
+				+ index.column().getSQLSize() + " characters is too large for an index in " + databases
+				+ ". To support all databases: " + remedy(index, maxTextSize));
+		}
 	}
 
 	private void addPart(Request request, TLStructuredTypePart annotated, TLStructuredTypePart part, String table) {
@@ -450,14 +490,14 @@ class DBIndexDerivation {
 		return result.stream().map(DBColumnDerivation::quoted).collect(Collectors.joining(", "));
 	}
 
-	private String remedy(OversizedIndex index) {
+	private String remedy(OversizedIndex index, long maxTextSize) {
 		if (index.column().getSQLType() != DBType.STRING) {
 			return "Either the annotation must be removed, or the property needs a single value of a type with"
 				+ " limited size.";
 		}
 		AttributeConfig definition = ContributedAttributes.inheritedAttribute(_schema,
 			ContributedAttributes.type(_schema, index.table()), index.attribute());
-		String limit = "to at most " + index.maxTextSize() + " characters.";
+		String limit = "to at most " + maxTextSize + " characters.";
 		if (definition != null && !definition.isContributed()) {
 			return "The definition of the table must limit the size of the column " + limit;
 		}
@@ -511,7 +551,7 @@ class DBIndexDerivation {
 		OptionalLong columnSize = indexSize.apply(column);
 		if (columnSize.isEmpty()) {
 			long limit = dialect == null ? DBHelper.UNLIMITED_INDEX_SIZE : dialect.getMaxIndexSize();
-			return new OversizedIndex(table, attribute, column, null, limit, 0);
+			return new OversizedIndex(table, attribute, column, null, limit, maxTextSize(column, columns, dialect));
 		}
 		if (dialect == null) {
 			return null;
@@ -521,9 +561,32 @@ class DBIndexDerivation {
 		if (size <= maxSize) {
 			return null;
 		}
-		long available = maxSize - (size - columnSize.getAsLong());
 		return new OversizedIndex(table, attribute, column, Long.valueOf(size), maxSize,
-			available * column.getSQLSize() / columnSize.getAsLong());
+			maxTextSize(column, columns, dialect));
+	}
+
+	/**
+	 * The largest size of the given text column that allows an index with the given columns.
+	 */
+	private static long maxTextSize(DBAttribute column, List<DBAttribute> columns, DBHelper dialect) {
+		if (dialect == null || column.getSQLType() != DBType.STRING) {
+			return 0;
+		}
+		long available = dialect.getMaxIndexSize() - columns.stream().filter(other -> other != column)
+			.map(other -> indexSize(other, dialect)).mapToLong(OptionalLong::getAsLong).sum();
+		long fitting = 0;
+		long tooLarge = column.getSQLSize();
+		while (tooLarge - fitting > 1) {
+			long size = (fitting + tooLarge) / 2;
+			OptionalLong required =
+				dialect.getIndexSize(DBType.STRING, size, column.getSQLPrecision(), column.isBinary());
+			if (required.isPresent() && required.getAsLong() <= available) {
+				fitting = size;
+			} else {
+				tooLarge = size;
+			}
+		}
+		return fitting;
 	}
 
 	private static OptionalLong indexSize(DBAttribute column, DBHelper dialect) {

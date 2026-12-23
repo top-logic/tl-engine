@@ -587,6 +587,11 @@ public class MySQLHelper extends DBHelper {
 	}
 
 	@Override
+	public String getDatabaseName() {
+		return "MySQL";
+	}
+
+	@Override
 	public int getMaxNameLength() {
 		return 64;
 	}

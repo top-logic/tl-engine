@@ -471,6 +471,11 @@ public abstract class OracleHelper extends DBHelper {
 	}
 
 	@Override
+	public String getDatabaseName() {
+		return "Oracle";
+	}
+
+	@Override
 	public int getMaxNameLength() {
 		return 30;
 	}

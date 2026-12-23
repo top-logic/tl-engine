@@ -27,6 +27,7 @@
 					<bundle name="model.demo.temperature.messages"/>
 					<bundle name="model.demo.process.messages"/>
 					<bundle name="model.demo.assembly.messages"/>
+					<bundle name="model.demo.library.messages"/>
 				</bundles>
 			</instance>
 		</config>
@@ -388,6 +389,7 @@
 					<declaration file="/WEB-INF/model/demo.temperature.model.xml"/>
 					<declaration file="/WEB-INF/model/demo.process.model.xml"/>
 					<declaration file="/WEB-INF/model/demo.assembly.model.xml"/>
+					<declaration file="/WEB-INF/model/demo.library.model.xml"/>
 				</declarations>
 			</instance>
 		</config>
@@ -837,6 +839,28 @@
 						/>
 					</module>
 					<module name="demo.dnd">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Write"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Create"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Delete"
+							roles="demo.react.User"
+						/>
+					</module>
+					<module name="demo.library">
 						<grant
 							inherit="true"
 							operation="Read"
@@ -1626,6 +1650,13 @@
 						<rule id="DocumentsOfUsers"
 							inherit="true"
 							meta-element="demo.documents:Document"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="BooksOfUsers"
+							inherit="true"
+							meta-element="demo.library:Book"
 							role="demo.react.User"
 						>
 							<group-with-name name="user"/>

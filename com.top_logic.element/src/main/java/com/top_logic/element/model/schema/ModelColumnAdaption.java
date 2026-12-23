@@ -29,9 +29,7 @@ import com.top_logic.knowledge.service.migration.ContributedAttributes;
 import com.top_logic.knowledge.service.migration.MigrationContext;
 import com.top_logic.knowledge.service.migration.SchemaAdaption;
 import com.top_logic.model.TLModel;
-import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.config.annotation.WithDBColumns;
-import com.top_logic.util.model.CompatibilityService;
 
 /**
  * {@link SchemaAdaption} creating the columns that the {@link ModelSchemaContributor} derives from
@@ -140,7 +138,7 @@ public class ModelColumnAdaption implements SchemaAdaption {
 				failure[0] = ex;
 			}
 			return null;
-		}, AttributeSettings.Module.INSTANCE, CompatibilityService.Module.INSTANCE);
+		}, ModelSchemaContributor.MODEL_SERVICES);
 		if (failure[0] != null) {
 			throw failure[0];
 		}

@@ -630,6 +630,15 @@
 							<de>Drag and Drop</de>
 						</label>
 					</nav-item>
+					<nav-item id="database-columns-demo"
+						icon="css:bi bi-database"
+					>
+						<view-ref view="demo/database-columns-demo.view.xml"/>
+						<label>
+							<en>Database columns</en>
+							<de>Datenbankspalten</de>
+						</label>
+					</nav-item>
 					<nav-item id="temperature-demo"
 						icon="css:bi bi-thermometer-half"
 					>

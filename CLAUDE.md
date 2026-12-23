@@ -283,7 +283,8 @@ For upgrading an application from TL 7.11 to 8.0, see [the upgrade runbook](com.
   layouts, JSP pages, the `LayoutServlet`, the script recorder. Java packages are the same as in the
   core module. Further classic UI is in the other modules named `*-classic`. A neutral module or a
   module of the React UI never depends on one of them; the enforcer rule `bannedDependencies` in the
-  POM of `com.top_logic.demo.react` and its `TestNoClassicUI` check this.
+  POMs of `com.top_logic.demo.react`, `tl-starter-ai` and `tl-starter-ai-search`, and `TestNoClassicUI`
+  in `com.top_logic.demo.react` check this.
 - **com.top_logic.demo/** - Demo application `tl-demo` with the classic layout UI only: no React
   view layer and none of the services of `com.top_logic.layout.react` / `com.top_logic.layout.view`
   (checked by the enforcer rule `bannedDependencies` in its POM).

@@ -20,8 +20,8 @@ public interface ExcelCellRenderer {
 	/**
 	 * Description of a column being exported.
 	 *
-	 * @implNote The export of a {@link com.top_logic.layout.table.TableModel} passes a
-	 *           {@link TableColumnContext}, the export of a {@link com.top_logic.table.TableView}
+	 * @implNote The export of a table model passes a
+	 *           table column context, the export of a {@link com.top_logic.table.TableView}
 	 *           does not. A renderer that only needs the {@link RenderContext#getCellValue() cell
 	 *           value} works for both kinds of tables.
 	 */

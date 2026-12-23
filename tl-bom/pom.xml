@@ -216,6 +216,13 @@
 			</dependency>
 			<dependency>
 				<groupId>com.top-logic</groupId>
+				<artifactId>tl-core-classic</artifactId>
+				<version>${tl.version}</version>
+				<type>test-jar</type>
+				<scope>test</scope>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
 				<artifactId>tl-element</artifactId>
 				<version>${tl.version}</version>
 				<type>test-jar</type>
@@ -268,6 +275,11 @@
 			<dependency>
 				<groupId>com.top-logic</groupId>
 				<artifactId>tl-core</artifactId>
+				<version>${tl.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
+				<artifactId>tl-core-classic</artifactId>
 				<version>${tl.version}</version>
 			</dependency>
 			<dependency>

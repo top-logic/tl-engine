@@ -42,7 +42,7 @@ import com.top_logic.util.TLContextManager;
  * The class {@link ContentHandlersRegistry} is a registry to register top level
  * {@link ContentHandler}.
  * 
- * It is an {@link AbstractCompositeContentHandler} for technical reason, but does not handle any content.
+ * It is a composite content handler for technical reasons, but does not handle any content.
  * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */

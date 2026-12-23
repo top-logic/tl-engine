@@ -189,7 +189,7 @@ public class ConfigPropertyOptions extends LazyTypedAnnotatable implements Decla
 	 *
 	 * <p>
 	 * Built the way the classic declarative form builds it (see
-	 * {@link com.top_logic.layout.form.values.edit.EditorFactory#fieldMode(PropertyDescriptor, ConfigurationItem)}),
+	 * the editor factory of the classic UI),
 	 * so that a mode function written for that form works here unchanged.
 	 * </p>
 	 *

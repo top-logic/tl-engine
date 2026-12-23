@@ -607,12 +607,12 @@
 					<attribute-setting config-name="ICON_RESOURCE">
 						<field-provider>
 							<impl class="com.top_logic.element.meta.form.fieldprovider.ValueDisplayFieldProvider"
-								renderer="com.top_logic.layout.Resource$IconResourceRenderer"
+								renderer="com.top_logic.layout.IconResourceRenderer"
 							/>
 						</field-provider>
 						<tag-provider impl="com.top_logic.element.meta.form.tag.CustomInputTagProvider"/>
 						<column-info>
-							<renderer class="com.top_logic.layout.Resource$IconResourceRenderer"/>
+							<renderer class="com.top_logic.layout.IconResourceRenderer"/>
 						</column-info>
 					</attribute-setting>
 

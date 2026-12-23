@@ -20,7 +20,6 @@ import test.com.top_logic.basic.AssertProtocol;
 import test.com.top_logic.model.search.expr.AbstractSearchExpressionTest;
 
 import com.top_logic.basic.Protocol;
-import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.CommaSeparatedStrings;
 import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.ConfigurationException;
@@ -52,9 +51,7 @@ import com.top_logic.basic.func.IFunction1;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.layout.ScriptFunction1;
 import com.top_logic.layout.form.values.PropertyOptions;
-import com.top_logic.layout.form.values.edit.EditorFactory;
 import com.top_logic.layout.form.values.edit.annotation.Options;
-import com.top_logic.layout.form.values.edit.initializer.InitializerIndex;
 import com.top_logic.model.search.expr.EvalContext;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.query.Args;
@@ -595,9 +592,7 @@ public class TestScriptMechanisms extends AbstractSearchExpressionTest {
 	public void testFormattedValueOptions() throws Exception {
 		ScriptImplementationType type = ScriptImplementationType.of(WithFormat.class);
 		PropertyDescriptor property = type.getProperty(methodProperty(WithFormat.class, "names"));
-		EditorFactory.Config config = ApplicationConfig.getInstance().getConfig(EditorFactory.Config.class);
-		EditorFactory editorFactory = new EditorFactory(config, new InitializerIndex());
-		var provider = PropertyOptions.optionProvider(editorFactory.formOptions(property));
+		var provider = PropertyOptions.optionProvider(new PlainFormOptions(property));
 		assertNotNull("Options of the method.", provider);
 		List<Object> options = new ArrayList<>();
 		for (Object option : provider.get(type.newConfig())) {

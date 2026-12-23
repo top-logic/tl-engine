@@ -235,7 +235,7 @@ A feature starter is a POM bundling the TopLogic modules of a feature. It is dec
 | Starter | Modules |
 |---|---|
 | `tl-starter-react` | `tl-layout-view`, `tl-layout-view-contact`, `tl-layout-react-codeedit`, `tl-layout-react-wysiwyg`, `tl-model-wysiwyg-core`, `tl-model-search-react`, `tl-react-flow-server`, `tl-dev-tools` |
-| `tl-starter-classic` | `tl-themes-core`, `tl-layout-scripting-template`, `tl-layout-formeditor`, `tl-layout-themeedit`, `tl-graph-diagramjs-server`, `tl-graphic-blocks-server`, `tl-monitoring`, `tl-doc`, `tl-element-classic`, `tl-model-search`, `tl-model-search-classic`, `tl-contact`, `tl-contact-classic`, `tl-search-classic`, `tl-model-wysiwyg` |
+| `tl-starter-classic` | `tl-core-classic`, `tl-themes-core`, `tl-layout-scripting-template`, `tl-layout-formeditor`, `tl-layout-themeedit`, `tl-graph-diagramjs-server`, `tl-graphic-blocks-server`, `tl-monitoring`, `tl-doc`, `tl-element-classic`, `tl-model-search`, `tl-model-search-classic`, `tl-contact`, `tl-contact-classic`, `tl-search-classic`, `tl-model-wysiwyg` |
 | `tl-starter-ai` | `tl-ai-core`, `tl-chat`, `tl-ai-views`, `tl-ai-mcp-server`, `tl-ai-a2a`, `tl-layout-view-agent` |
 | `tl-starter-ai-search` | `tl-search`, `tl-ai-index`, `tl-ai-index-onnx` |
 
@@ -257,6 +257,7 @@ The remaining features are single modules, declared like any other dependency (w
 | Browser tools of the AI agents (a real Chromium through Playwright) | `tl-ai-browser` | `tl-ai-browser` |
 | Single sign-on (pac4j) | `tl-security-auth-pac4j` | `tl-security-auth-pac4j` |
 | OpenAPI client / server | `tl-service-openapi-client` / `tl-service-openapi-server` | `tl-service-openapi-client-classic` / `tl-service-openapi-server-classic` (with the import and export in the service administration) |
+| Components, layouts, commands and JSP pages, the `LayoutServlet` | (part of `tl-starter-react`) | `tl-core-classic` (part of `tl-starter-classic`) |
 | Forms, tables and structures of model objects, model editor, administration pages | (part of `tl-starter-react`) | `tl-element-classic` (part of `tl-starter-classic`) |
 | Commands, builders and tiles with TL-Script, search pages, TL-Script console | (part of `tl-starter-react`) | `tl-model-search-classic` (part of `tl-starter-classic`) |
 | Contacts | (part of `tl-starter-react`) | `tl-contact-classic` (part of `tl-starter-classic`) |

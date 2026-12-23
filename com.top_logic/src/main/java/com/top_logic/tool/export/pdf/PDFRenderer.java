@@ -9,7 +9,6 @@ import com.top_logic.basic.config.script.NoScriptImplementation;
 import java.io.IOException;
 
 import com.top_logic.basic.xml.TagWriter;
-import com.top_logic.layout.Control;
 import com.top_logic.layout.DisplayContext;
 
 /**
@@ -24,7 +23,7 @@ public interface PDFRenderer {
 	 * Writes HTML to export as PDF.
 	 * 
 	 * <p>
-	 * The given value is exported as PDF. It is not possible to renderer {@link Control}s.
+	 * The given value is exported as PDF. It is not possible to renderer controls.
 	 * </p>
 	 * 
 	 * @param out

@@ -30,8 +30,6 @@ public interface DebuggingConfig extends ConfigurationItem {
 
 	/**
 	 * Whether changing form elements should trigger dirty handling in general.
-	 * 
-	 * @see DirtyHandling
 	 */
 	@Name(DIRTY_HANDLING_DEBUG)
 	boolean getDirtyHandlingDebug();

@@ -8,10 +8,10 @@ package com.top_logic.tool.execution;
 import java.util.Map;
 
 import com.top_logic.base.operation.OperationMode;
-import com.top_logic.mig.html.layout.LayoutComponent;
+import com.top_logic.tool.execution.service.ApprovalContext;
 
 /**
- * {@link ExecutabilityRule} for a developer command that is reserved for administrators in a
+ * {@link ExecutabilityCheck} for a developer command that is reserved for administrators in a
  * {@link OperationMode#PRODUCTION production} install.
  *
  * <p>
@@ -23,7 +23,7 @@ import com.top_logic.mig.html.layout.LayoutComponent;
  *
  * @see IDEOnly
  */
-public class RootOnlyInProduction implements ExecutabilityRule {
+public final class RootOnlyInProduction implements ExecutabilityCheck {
 
 	/**
 	 * Singleton {@link RootOnlyInProduction} instance.
@@ -35,7 +35,7 @@ public class RootOnlyInProduction implements ExecutabilityRule {
 	}
 
 	@Override
-	public ExecutableState isExecutable(LayoutComponent aComponent, Object model, Map<String, Object> someValues) {
+	public ExecutableState isExecutable(ApprovalContext context, Object model, Map<String, Object> someValues) {
 		return DeveloperTools.isDeveloperCommandAllowed() ? ExecutableState.EXECUTABLE : ExecutableState.NOT_EXEC_HIDDEN;
 	}
 

@@ -78,6 +78,7 @@ def classicModules = [
 	"tl-layout-wysiwyg",
 	"tl-model-wysiwyg",
 	"ext-com-ckeditor",
+	"tl-core-classic",
 	"tl-element-classic",
 	"tl-model-search-classic",
 	"tl-layout-codeedit",

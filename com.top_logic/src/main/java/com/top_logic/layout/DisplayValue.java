@@ -9,7 +9,6 @@ import java.io.IOException;
 
 import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.basic.xml.TagWriter;
-import com.top_logic.layout.basic.ConstantDisplayValue;
 
 /**
  * A String value that depends on the current {@link com.top_logic.layout.DisplayContext}.
@@ -21,8 +20,6 @@ import com.top_logic.layout.basic.ConstantDisplayValue;
  * 
  * @see AbstractDisplayValue Implementing the common case that requires string concatenation for
  *      producing the output.
- * @see SimpleDisplayValue When only a value has been looked up.
- * @see ConstantDisplayValue When the value has already been created.
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */

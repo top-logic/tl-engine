@@ -9,8 +9,6 @@ import com.top_logic.basic.UnreachableAssertion;
 import com.top_logic.knowledge.service.HistoryManager;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Revision;
-import com.top_logic.layout.scripting.action.SetGlobalVariableAction;
-import com.top_logic.layout.scripting.recorder.ref.value.object.GlobalVariableRef;
 import com.top_logic.layout.scripting.runtime.ActionContext;
 
 /**
@@ -34,9 +32,9 @@ public class LastRevisionNamingScheme extends AbstractGlobalModelNamingScheme<Re
 	 * <p>
 	 * Note: The result of resolving this {@link ModelName} changes over time. The results depends
 	 * on the state of the {@link PersistencyLayer} of the system. It is recommended to use this
-	 * {@link ModelName} in combination with a {@link SetGlobalVariableAction}. This allows to refer
+	 * {@link ModelName} in combination with an assignment to a global variable. This allows to refer
 	 * to the state of the system at the time, the global variable was assigned. The concrete
-	 * Revision can then be referenced through a {@link GlobalVariableRef}.
+	 * Revision can then be referenced through a reference to it.
 	 * </p>
 	 * 
 	 * @see LastRevisionNamingScheme

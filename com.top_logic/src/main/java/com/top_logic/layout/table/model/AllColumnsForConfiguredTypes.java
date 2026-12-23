@@ -17,7 +17,6 @@ import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.func.Function0;
 import com.top_logic.layout.editor.config.TypeTemplateParameters;
-import com.top_logic.layout.editor.config.TypesTemplateParameters;
 import com.top_logic.layout.form.values.DeclarativeFormOptions;
 import com.top_logic.layout.table.provider.AllColumnOptions;
 import com.top_logic.layout.table.provider.ColumnOption;
@@ -26,16 +25,14 @@ import com.top_logic.model.util.TLModelPartRef;
 
 /**
  * Provides all {@link ColumnOption columns} for the configured
- * {@link TypesTemplateParameters#getTypes() types} given by its
+ * types given by its
  * {@link DeclarativeFormOptions#FORM_MODEL form model}.
  * 
  * <p>
  * Used as option provider for inapp dialogs to determine the basic set of columns for table like
- * structures. Highly connected to {@link TypesTemplateParameters#getTypes()}.
+ * structures. Highly connected to the types configured in the template.
  * </p>
  * 
- * @see TypesTemplateParameters
- * @see AllVisibleColumnsProvider
  * 
  * @author <a href="mailto:sfo@top-logic.com">sfo</a>
  */

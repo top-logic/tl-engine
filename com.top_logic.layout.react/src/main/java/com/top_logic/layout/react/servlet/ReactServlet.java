@@ -1562,7 +1562,7 @@ public class ReactServlet extends TopLogicServlet {
 	 * the correct {@link com.top_logic.layout.ControlScope execution scope} set by
 	 * {@link SubsessionWindow#revalidate(DisplayContext, UpdateWriter)}.
 	 * Rendering a {@link DOMModification#getFragment() fragment} at this point calls
-	 * {@link com.top_logic.layout.basic.AbstractControlBase#attach attach(scope)} which sees the
+	 * attaching to a scope, which sees the
 	 * same scope the control is already attached to and returns without error. Deferring the
 	 * rendering to after revalidation would cause an "already attached to another scope" crash.
 	 * </p>

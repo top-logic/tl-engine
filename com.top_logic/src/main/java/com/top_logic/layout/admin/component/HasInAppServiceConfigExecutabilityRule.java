@@ -9,9 +9,9 @@ import java.util.Map;
 
 import com.top_logic.basic.module.BasicRuntimeModule;
 import com.top_logic.basic.tooling.ModuleLayoutConstants;
-import com.top_logic.mig.html.layout.LayoutComponent;
-import com.top_logic.tool.execution.ExecutabilityRule;
+import com.top_logic.tool.execution.ExecutabilityCheck;
 import com.top_logic.tool.execution.ExecutableState;
+import com.top_logic.tool.execution.service.ApprovalContext;
 
 /**
  * Checks if a custom in app configuration exists in {@link ModuleLayoutConstants#AUTOCONF_PATH} for
@@ -19,10 +19,10 @@ import com.top_logic.tool.execution.ExecutableState;
  * 
  * @author <a href="mailto:sfo@top-logic.com">sfo</a>
  */
-public class HasInAppServiceConfigExecutabilityRule implements ExecutabilityRule {
+public final class HasInAppServiceConfigExecutabilityRule implements ExecutabilityCheck {
 
 	@Override
-	public ExecutableState isExecutable(LayoutComponent aComponent, Object model, Map<String, Object> someValues) {
+	public ExecutableState isExecutable(ApprovalContext context, Object model, Map<String, Object> someValues) {
 		if (model instanceof BasicRuntimeModule<?> module && TLServiceUtils.hasInAppConfiguration(module)) {
 			return ExecutableState.EXECUTABLE;
 		}

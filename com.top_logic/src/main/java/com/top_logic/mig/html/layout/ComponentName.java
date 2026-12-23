@@ -11,7 +11,7 @@ import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.annotation.Format;
 
 /**
- * Name of a {@link LayoutComponent}.
+ * Name of a component.
  * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */

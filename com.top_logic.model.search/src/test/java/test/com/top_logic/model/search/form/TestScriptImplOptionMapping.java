@@ -17,7 +17,6 @@ import junit.framework.TestCase;
 import test.com.top_logic.ModuleLicenceTestSetup;
 
 import com.top_logic.basic.col.Filter;
-import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.ConfigurationReader;
@@ -44,13 +43,12 @@ import com.top_logic.layout.form.values.ImplOptionMapping;
 import com.top_logic.layout.form.values.PropertyOptions;
 import com.top_logic.layout.form.values.ScriptImplOptionMapping;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
-import com.top_logic.layout.form.values.edit.EditorFactory;
 import com.top_logic.layout.form.values.edit.Labels;
 import com.top_logic.layout.form.values.edit.OptionMapping;
 import com.top_logic.layout.form.values.edit.ScriptImplementationLabels;
-import com.top_logic.layout.form.values.edit.initializer.InitializerIndex;
 import com.top_logic.model.search.expr.config.ExprFormat;
 import com.top_logic.model.search.expr.config.dom.Expr;
+import com.top_logic.model.search.script.PlainFormOptions;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.provider.DefaultProvider;
 import com.top_logic.model.TLStructuredTypePart;
@@ -490,9 +488,7 @@ public class TestScriptImplOptionMapping extends TestCase {
 	}
 
 	private static Object defaultOption(ConfigurationItem model, String propertyName) {
-		EditorFactory.Config config = ApplicationConfig.getInstance().getConfig(EditorFactory.Config.class);
-		EditorFactory editorFactory = new EditorFactory(config, new InitializerIndex());
-		var provider = PropertyOptions.optionProvider(editorFactory.formOptions(property(propertyName)));
+		var provider = PropertyOptions.optionProvider(new PlainFormOptions(property(propertyName)));
 		Iterable<?> options = provider.get(model);
 		assertTrue(propertyName, options instanceof OptionModel<?>);
 		return ((OptionModel<?>) options).getDefaultValue();
@@ -611,9 +607,7 @@ public class TestScriptImplOptionMapping extends TestCase {
 	}
 
 	private static Options options(ConfigurationItem model, String propertyName) {
-		EditorFactory.Config config = ApplicationConfig.getInstance().getConfig(EditorFactory.Config.class);
-		EditorFactory editorFactory = new EditorFactory(config, new InitializerIndex());
-		var provider = PropertyOptions.optionProvider(editorFactory.formOptions(property(propertyName)));
+		var provider = PropertyOptions.optionProvider(new PlainFormOptions(property(propertyName)));
 		assertNotNull("No options for '" + propertyName + "'.", provider);
 		List<Object> options = new ArrayList<>();
 		for (Object option : provider.get(model)) {

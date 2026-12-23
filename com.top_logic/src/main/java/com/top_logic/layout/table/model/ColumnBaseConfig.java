@@ -27,12 +27,7 @@ import com.top_logic.layout.Accessor;
 import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.Renderer;
 import com.top_logic.layout.ResourceProvider;
-import com.top_logic.layout.form.FormField;
-import com.top_logic.layout.form.template.ControlProvider;
 import com.top_logic.layout.provider.MetaLabelProvider;
-import com.top_logic.layout.table.CellRenderer;
-import com.top_logic.layout.table.TableFilter;
-import com.top_logic.layout.table.component.TableFilterProvider;
 import com.top_logic.layout.table.filter.CellExistenceTester;
 import com.top_logic.model.annotate.ui.ColumnCellRenderer;
 import com.top_logic.model.annotate.ui.ColumnControlProvider;
@@ -49,9 +44,9 @@ import com.top_logic.tool.export.pdf.PDFRenderer;
  * 
  * @implNote An implementation that only the tables of the classic user interface understand (such as
  *           a {@link #getCellRenderer() cell renderer} or a {@link #getFilterProvider() filter
- *           provider}) has no type restriction here. A {@link ColumnConfig} restricts the type of
- *           these properties. Otherwise, the type is checked, when the settings are applied to a
- *           table.
+ *           provider}) has no type restriction here. The column
+ *           configuration of the classic user interface restricts the type of these properties.
+ *           Otherwise, the type is checked, when the settings are applied to a table.
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
@@ -102,27 +97,27 @@ import com.top_logic.tool.export.pdf.PDFRenderer;
 public interface ColumnBaseConfig extends WithColumnCssClasses {
 
 	/**
-	 * Configuration option for {@link ColumnBase#isShowHeader()}.
+	 * Configuration option for {@link #isShowHeader()}.
 	 */
 	String SHOW_HEADER = "showHeader";
 
 	/**
-	 * Configuration option for {@link ColumnBase#getHeadStyle()}.
+	 * Configuration option for {@link #getHeadStyle()}.
 	 */
 	String HEAD_STYLE = "headStyle";
 
 	/**
-	 * Configuration option for {@link ColumnBase#getColumnLabel()}
+	 * Configuration option for {@link #getColumnLabel()}
 	 */
 	String COLUMN_LABEL = "columnLabel";
 
 	/**
-	 * Configuration option for {@link ColumnBase#getColumnLabelKey()}.
+	 * Configuration option for {@link #getLabelKey()}.
 	 */
 	String COLUMN_LABEL_KEY = "columnLabelKey";
 
 	/**
-	 * Configuration option for {@link ColumnBase#getHeadControlProvider()}.
+	 * Configuration option for {@link #getHeadControlProvider()}.
 	 */
 	String HEAD_CONTROL_PROVIDER = "headControlProvider";
 
@@ -210,7 +205,7 @@ public interface ColumnBaseConfig extends WithColumnCssClasses {
 	String EXCLUDE_FILTER_FROM_SIDEBAR = "excludeFilterFromSidebar";
 
 	/**
-	 * @see ColumnConfig#getExcelRenderer()
+	 * @see #getExcelRenderer()
 	 */
 	String EXCEL_RENDERER = "excelRenderer";
 
@@ -272,8 +267,6 @@ public interface ColumnBaseConfig extends WithColumnCssClasses {
 
 	/**
 	 * whether the header of the column should be shown.
-	 * 
-	 * @see ColumnConfiguration#isShowHeader()
 	 */
 	@Name(SHOW_HEADER)
 	@BooleanDefault(true)
@@ -286,8 +279,6 @@ public interface ColumnBaseConfig extends WithColumnCssClasses {
 
 	/**
 	 * The CSS style to annotate at the header of the column.
-	 * 
-	 * @see ColumnConfiguration#getHeadStyle()
 	 */
 	@Name(HEAD_STYLE)
 	@Nullable
@@ -299,10 +290,8 @@ public interface ColumnBaseConfig extends WithColumnCssClasses {
 	void setHeadStyle(String value);
 
 	/**
-	 * The {@link ControlProvider} to produce the control rendering the head of the column,
+	 * The control provider to produce the control rendering the head of the column,
 	 *         or <code>null</code> when none configured.
-	 * 
-	 * @see ColumnConfiguration#getHeadControlProvider()
 	 */
 	@Name(HEAD_CONTROL_PROVIDER)
 	PolymorphicConfiguration<? extends ColumnControlProvider> getHeadControlProvider();
@@ -314,8 +303,6 @@ public interface ColumnBaseConfig extends WithColumnCssClasses {
 
 	/**
 	 * Internationalised label for this column, or empty string if none configured.
-	 * 
-	 * @see ColumnConfiguration#getColumnLabel()
 	 */
 	@Name(COLUMN_LABEL)
 	String getColumnLabel();
@@ -327,8 +314,6 @@ public interface ColumnBaseConfig extends WithColumnCssClasses {
 
 	/**
 	 * I18N key to produce label for this column, or empty string if none configured.
-	 * 
-	 * @see ColumnConfiguration#getColumnLabelKey()
 	 */
 	@Name(COLUMN_LABEL_KEY)
 	@InstanceFormat
@@ -342,10 +327,8 @@ public interface ColumnBaseConfig extends WithColumnCssClasses {
 	/**
 	 * {@link Accessor} to access part of the row value that is displayed within the column,
 	 *         or <code>null</code> if none configured.
-	 * 
-	 * @see ColumnConfiguration#getAccessor()
 	 */
-	@Name(ColumnConfig.ACCESSOR)
+	@Name(ACCESSOR)
 	PolymorphicConfiguration<? extends Accessor<?>> getAccessor();
 
 	/**
@@ -354,11 +337,9 @@ public interface ColumnBaseConfig extends WithColumnCssClasses {
 	void setAccessor(PolymorphicConfiguration<? extends Accessor<?>> value);
 
 	/**
-	 * {@link CellRenderer} to render cell decorations, <code>null</code> for default rendering.
-	 * 
-	 * @see ColumnConfiguration#getCellRenderer()
+	 * cell renderer to render cell decorations, <code>null</code> for default rendering.
 	 */
-	@Name(ColumnConfig.CELL_RENDERER)
+	@Name(CELL_RENDERER)
 	PolymorphicConfiguration<? extends ColumnCellRenderer> getCellRenderer();
 
 	/**
@@ -369,10 +350,9 @@ public interface ColumnBaseConfig extends WithColumnCssClasses {
 	/**
 	 * {@link Renderer} for cell values, <code>null</code> to use default rendering.
 	 * 
-	 * @see ColumnConfig#getCellRenderer()
-	 * @see ColumnConfiguration#setRenderer(Renderer)
+	 * @see #getCellRenderer()
 	 */
-	@Name(ColumnConfig.RENDERER)
+	@Name(RENDERER)
 	PolymorphicConfiguration<? extends Renderer<?>> getRenderer();
 
 	/**
@@ -381,13 +361,12 @@ public interface ColumnBaseConfig extends WithColumnCssClasses {
 	void setRenderer(PolymorphicConfiguration<? extends Renderer<?>> value);
 
 	/**
-	 * {@link ResourceProvider} to create a {@link CellRenderer} from, or <code>null</code>
+	 * {@link ResourceProvider} to create a cell renderer from, or <code>null</code>
 	 *         if none configured.
 	 * 
-	 * @see ColumnConfig#getCellRenderer()
-	 * @see ColumnConfiguration#setResourceProvider(ResourceProvider)
+	 * @see #getCellRenderer()
 	 */
-	@Name(ColumnConfig.RESOURCE_PROVIDER)
+	@Name(RESOURCE_PROVIDER)
 	PolymorphicConfiguration<? extends ResourceProvider> getResourceProvider();
 
 	/**
@@ -396,13 +375,12 @@ public interface ColumnBaseConfig extends WithColumnCssClasses {
 	void setResourceProvider(PolymorphicConfiguration<? extends ResourceProvider> value);
 
 	/**
-	 * {@link LabelProvider} to create a {@link CellRenderer} from, or <code>null</code> if
+	 * {@link LabelProvider} to create a cell renderer from, or <code>null</code> if
 	 *         none configured.
 	 * 
-	 * @see ColumnConfig#getCellRenderer()
-	 * @see ColumnConfiguration#setLabelProvider(LabelProvider)
+	 * @see #getCellRenderer()
 	 */
-	@Name(ColumnConfig.LABEL_PROVIDER)
+	@Name(LABEL_PROVIDER)
 	PolymorphicConfiguration<? extends LabelProvider> getLabelProvider();
 
 	/**
@@ -423,10 +401,8 @@ public interface ColumnBaseConfig extends WithColumnCssClasses {
 	 * column has an {@link #getAccessor()}, the default for the full-text provider is
 	 * {@link MetaLabelProvider}.
 	 * </p>
-	 * 
-	 * @see ColumnConfiguration#setFullTextProvider(LabelProvider)
 	 */
-	@Name(ColumnConfig.FULL_TEXT_PROVIDER)
+	@Name(FULL_TEXT_PROVIDER)
 	PolymorphicConfiguration<? extends LabelProvider> getFullTextProvider();
 
 	/**
@@ -435,12 +411,10 @@ public interface ColumnBaseConfig extends WithColumnCssClasses {
 	void setFullTextProvider(PolymorphicConfiguration<? extends LabelProvider> value);
 
 	/**
-	 * {@link FieldProvider} to produce {@link FormField} for the value of the column, or
+	 * field provider to produce form field for the value of the column, or
 	 *         <code>null</code> if none configured.
-	 * 
-	 * @see ColumnConfiguration#getFieldProvider()
 	 */
-	@Name(ColumnConfig.FIELD_PROVIDER)
+	@Name(FIELD_PROVIDER)
 	PolymorphicConfiguration<? extends ColumnFieldProvider> getFieldProvider();
 
 	/**
@@ -449,13 +423,12 @@ public interface ColumnBaseConfig extends WithColumnCssClasses {
 	void setFieldProvider(PolymorphicConfiguration<? extends ColumnFieldProvider> value);
 
 	/**
-	 * {@link ControlProvider} to produce a {@link CellRenderer} from, or <code>null</code>
+	 * control provider to produce a cell renderer from, or <code>null</code>
 	 *         if none configured.
 	 * 
-	 * @see ColumnConfig#getCellRenderer()
-	 * @see ColumnConfiguration#setControlProvider(ControlProvider)
+	 * @see #getCellRenderer()
 	 */
-	@Name(ColumnConfig.CONTROL_PROVIDER)
+	@Name(CONTROL_PROVIDER)
 	PolymorphicConfiguration<? extends ColumnControlProvider> getControlProvider();
 
 	/**
@@ -468,11 +441,9 @@ public interface ColumnBaseConfig extends WithColumnCssClasses {
 	 * strings.
 	 * 
 	 * @return List of arbitrary markers for this column, or empty list if none are configured.
-	 * 
-	 * @see ColumnConfiguration#getClassifiers()
 	 */
 	@Format(CommaSeparatedStrings.class)
-	@Name(ColumnConfig.CLASSIFIER)
+	@Name(CLASSIFIER)
 	List<String> getClassifier();
 
 	/**
@@ -482,10 +453,8 @@ public interface ColumnBaseConfig extends WithColumnCssClasses {
 
 	/**
 	 * Whether the table can be sorted by the content of this column.
-	 * 
-	 * @see ColumnConfiguration#isSortable()
 	 */
-	@Name(ColumnConfig.SORTABLE)
+	@Name(SORTABLE)
 	boolean isSortable();
 
 	/**
@@ -495,10 +464,8 @@ public interface ColumnBaseConfig extends WithColumnCssClasses {
 
 	/**
 	 * Whether a click to this column selects the row.
-	 * 
-	 * @see ColumnConfiguration#isSelectable()
 	 */
-	@Name(ColumnConfig.SELECTABLE)
+	@Name(SELECTABLE)
 	@BooleanDefault(true)
 	boolean isSelectable();
 
@@ -509,10 +476,8 @@ public interface ColumnBaseConfig extends WithColumnCssClasses {
 
 	/**
 	 * Visibility mode of this column.
-	 * 
-	 * @see ColumnConfiguration#getVisibility()
 	 */
-	@Name(ColumnConfig.VISIBILITY)
+	@Name(VISIBILITY)
 	DisplayMode getVisibility();
 
 	/**
@@ -523,10 +488,9 @@ public interface ColumnBaseConfig extends WithColumnCssClasses {
 	/**
 	 * Whether the column is visible. Shortcut for {@link #getVisibility()}.
 	 * 
-	 * @see ColumnConfiguration#isVisible()
-	 * @see ColumnConfig#getVisibility()
+	 * @see #getVisibility()
 	 */
-	@Name(ColumnConfig.VISIBLE)
+	@Name(VISIBLE)
 	boolean isVisible();
 
 	/**
@@ -538,10 +502,9 @@ public interface ColumnBaseConfig extends WithColumnCssClasses {
 	 * Whether the column can not be removed from view. Shortcut for
 	 *         {@link #getVisibility()}
 	 * 
-	 * @see ColumnConfiguration#isMandatory()
-	 * @see ColumnConfig#getVisibility()
+	 * @see #getVisibility()
 	 */
-	@Name(ColumnConfig.MANDATORY)
+	@Name(MANDATORY)
 	boolean isMandatory();
 
 	/**
@@ -550,9 +513,9 @@ public interface ColumnBaseConfig extends WithColumnCssClasses {
 	void setMandatory(boolean value);
 
 	/**
-	 * @see ColumnConfiguration#getCommandGroup()
+	 * The command group that is required for editing the cells of this column.
 	 */
-	@Name(ColumnConfig.COMMAND_GROUP)
+	@Name(COMMAND_GROUP)
 	@Nullable
 	String getCommandGroup();
 
@@ -565,10 +528,9 @@ public interface ColumnBaseConfig extends WithColumnCssClasses {
 	 * {@link Comparator} to compare content of this column (ascending), or
 	 *         <code>null</code> if not configured.
 	 * 
-	 * @see ColumnConfiguration#getComparator()
-	 * @see ColumnConfig#getDescendingComparator()
+	 * @see #getDescendingComparator()
 	 */
-	@Name(ColumnConfig.COMPARATOR)
+	@Name(COMPARATOR)
 	@ItemDefault(ComparableComparator.class)
 	PolymorphicConfiguration<? extends Comparator<?>> getComparator();
 
@@ -581,10 +543,9 @@ public interface ColumnBaseConfig extends WithColumnCssClasses {
 	 * {@link Comparator} to compare content of this column (descending), or
 	 *         <code>null</code> if not configured.
 	 * 
-	 * @see ColumnConfiguration#getDescendingComparator()
-	 * @see ColumnConfig#getComparator()
+	 * @see #getComparator()
 	 */
-	@Name(ColumnConfig.DESCENDING_COMPARATOR)
+	@Name(DESCENDING_COMPARATOR)
 	PolymorphicConfiguration<? extends Comparator<?>> getDescendingComparator();
 
 	/**
@@ -595,10 +556,8 @@ public interface ColumnBaseConfig extends WithColumnCssClasses {
 	/**
 	 * true, if filter of this columns shall be not available in filter sidebar, false
 	 *         otherwise.
-	 * 
-	 * @see ColumnConfiguration#hasExcludedFilterFromSidebar()
 	 */
-	@Name(ColumnConfig.EXCLUDE_FILTER_FROM_SIDEBAR)
+	@Name(EXCLUDE_FILTER_FROM_SIDEBAR)
 	boolean hasExcludedFilterFromSidebar();
 
 	/**
@@ -607,12 +566,10 @@ public interface ColumnBaseConfig extends WithColumnCssClasses {
 	void setExcludedFilterFromSidebar(boolean excluded);
 
 	/**
-	 * {@link TableFilterProvider} to provide {@link TableFilter} for this column, or
+	 * table filter provider to provide table filter for this column, or
 	 *         <code>null</code> if none configured.
-	 * 
-	 * @see ColumnConfiguration#getFilterProvider()
 	 */
-	@Name(ColumnConfig.FILTER_PROVIDER)
+	@Name(FILTER_PROVIDER)
 	PolymorphicConfiguration<? extends ColumnFilterProvider> getFilterProvider();
 
 	/**
@@ -622,10 +579,8 @@ public interface ColumnBaseConfig extends WithColumnCssClasses {
 
 	/**
 	 * {@link CellExistenceTester} for this column, or <code>null</code> if none configured.
-	 * 
-	 * @see ColumnConfiguration#getCellExistenceTester()
 	 */
-	@Name(ColumnConfig.CELL_EXISTENCE_TESTER)
+	@Name(CELL_EXISTENCE_TESTER)
 	PolymorphicConfiguration<? extends CellExistenceTester> getCellExistenceTester();
 
 	/**
@@ -636,14 +591,12 @@ public interface ColumnBaseConfig extends WithColumnCssClasses {
 	/**
 	 * {@link ExcelCellRenderer} that is used when the value for this column is exported to
 	 *         excel, or <code>null</code> if none configured.
-	 * 
-	 * @see ColumnConfiguration#internalExcelRenderer()
 	 */
-	@Name(ColumnConfig.EXCEL_RENDERER)
+	@Name(EXCEL_RENDERER)
 	PolymorphicConfiguration<? extends ExcelCellRenderer> getExcelRenderer();
 
 	/**
-	 * @see ColumnConfig#getExcelRenderer()
+	 * @see #getExcelRenderer()
 	 */
 	void setExcelRenderer(PolymorphicConfiguration<? extends ExcelCellRenderer> value);
 
@@ -651,11 +604,10 @@ public interface ColumnBaseConfig extends WithColumnCssClasses {
 	 * {@link Mapping} that maps value of the column to something that can be compared by
 	 *         the {@link Comparator}, or <code>null</code> if none configured.
 	 * 
-	 * @see ColumnConfiguration#getSortKeyProvider()
-	 * @see ColumnConfig#getComparator()
+	 * @see #getComparator()
 	 */
 	@InstanceFormat
-	@Name(ColumnConfig.SORT_KEY_PROVIDER)
+	@Name(SORT_KEY_PROVIDER)
 	@ComplexDefault(Mappings.IdentityMappingDefaultProvider.class)
 	Mapping<?, ?> getSortKeyProvider();
 
@@ -665,9 +617,9 @@ public interface ColumnBaseConfig extends WithColumnCssClasses {
 	void setSortKeyProvider(Mapping<?, ?> value);
 
 	/**
-	 * @see ColumnConfiguration#getEditControlProvider()
+	 * The control provider to use, when a table cell is explicitly edited.
 	 */
-	@Name(ColumnConfig.EDIT_CONTROL_PROVIDER)
+	@Name(EDIT_CONTROL_PROVIDER)
 	PolymorphicConfiguration<? extends ColumnControlProvider> getEditControlProvider();
 
 	/**
@@ -676,10 +628,11 @@ public interface ColumnBaseConfig extends WithColumnCssClasses {
 	void setEditControlProvider(PolymorphicConfiguration<? extends ColumnControlProvider> value);
 
 	/**
-	 * @see ColumnConfiguration#getPreloadContribution()
+	 * The {@link PreloadContribution} loading the data required for displaying this column for many
+	 * row objects at once.
 	 */
 	@InstanceFormat
-	@Name(ColumnConfig.PRELOAD_CONTRIBUTION)
+	@Name(PRELOAD_CONTRIBUTION)
 	@ComplexDefault(EmptyPreloadContribution.EmptyDefault.class)
 	PreloadContribution getPreloadContribution();
 
@@ -690,10 +643,8 @@ public interface ColumnBaseConfig extends WithColumnCssClasses {
 
 	/**
 	 * The width of the column, or empty string when not configured.
-	 * 
-	 * @see ColumnConfiguration#getDefaultColumnWidth()
 	 */
-	@Name(ColumnConfig.COLUMN_WIDTH)
+	@Name(COLUMN_WIDTH)
 	@Nullable
 	String getColumnWidth();
 
@@ -704,10 +655,8 @@ public interface ColumnBaseConfig extends WithColumnCssClasses {
 
 	/**
 	 * CSS style for the content of this column, or empty string when not configured.
-	 * 
-	 * @see ColumnConfiguration#getCellStyle()
 	 */
-	@Name(ColumnConfig.CELL_STYLE)
+	@Name(CELL_STYLE)
 	@Nullable
 	String getCellStyle();
 
@@ -728,7 +677,7 @@ public interface ColumnBaseConfig extends WithColumnCssClasses {
 	 * empty.
 	 * </p>
 	 * <p>
-	 * An {@link AdditionalHeaderControlModel} is passed to
+	 * An additional header control model is passed to
 	 * {@link HTMLFragmentProvider#createFragment(Object, String) the create fragment method} as the
 	 * first (model) parameter.
 	 * </p>
@@ -740,8 +689,8 @@ public interface ColumnBaseConfig extends WithColumnCssClasses {
 	void setAdditionalHeaders(List<PolymorphicConfiguration<? extends HTMLFragmentProvider>> value);
 
 	/**
-	 * Additional code to be executed when a {@link ColumnConfig} is applied to a
-	 * {@link ColumnConfiguration}.
+	 * Additional code to be executed when the settings of a column are applied to a
+	 * column configuration.
 	 */
 	@Name(CONFIGURATORS)
 	List<PolymorphicConfiguration<? extends ColumnExtension>> getConfigurators();
@@ -749,8 +698,6 @@ public interface ColumnBaseConfig extends WithColumnCssClasses {
 	/**
 	 * The {@link PDFRenderer} producing the output when exporting value of the column to PDF, or
 	 * <code>null</code> when none configured.
-	 * 
-	 * @see ColumnConfiguration#getHeadControlProvider()
 	 */
 	@Name(PDF_RENDERER)
 	PolymorphicConfiguration<? extends PDFRenderer> getPDFRenderer();

@@ -17,16 +17,14 @@ import com.top_logic.tool.execution.NullModelDisabled;
 /**
  * {@link ExecutabilityRule} that checks for a currently selected {@link FlexReport}.
  */
-public class NullReportDisabled extends NullModelDisabled {
+public class NullReportDisabled implements ExecutabilityRule {
 
-	@SuppressWarnings("hiding")
 	private static final ExecutableState EXEC_STATE_DISABLED =
 		ExecutableState.createDisabledState(I18NConstants.NO_REPORT);
 
 	/**
 	 * Singleton <code>INSTANCE</code>
 	 */
-	@SuppressWarnings("hiding")
 	public static final ExecutabilityRule INSTANCE = new NullReportDisabled();
 
 	@Override
@@ -41,7 +39,7 @@ public class NullReportDisabled extends NullModelDisabled {
 			return ExecutableState.EXECUTABLE;
 		}
 		else {
-			return super.isExecutable(aComponent, model, someValues);
+			return NullModelDisabled.INSTANCE.isExecutable(aComponent, model, someValues);
 		}
 	}
 }

@@ -21,6 +21,10 @@
     </dependency>
     <dependency>
       <groupId>com.top-logic</groupId>
+      <artifactId>tl-core-classic</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
       <artifactId>tl-bpe-app</artifactId>
     </dependency>
     <dependency>
@@ -90,6 +94,12 @@
     <dependency>
       <groupId>com.top-logic</groupId>
       <artifactId>tl-service-openapi-client-classic</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-core-classic</artifactId>
+      <type>test-jar</type>
+      <scope>test</scope>
     </dependency>
     <dependency>
       <groupId>com.top-logic</groupId>

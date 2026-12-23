@@ -18,7 +18,7 @@ import com.top_logic.layout.react.control.ReactControl;
  * Renders as a {@code TLNoticeBar} React component. While {@link #hide() hidden} the component
  * renders nothing at all, so a notice area holding only hidden notices occupies no space. This is
  * the same mechanism the {@code TLSnackbar} uses, and it replaces the old-world
- * {@link com.top_logic.layout.structure.ConditionalViewLayout}, which had to reserve the bar's
+ * conditional view layout, which had to reserve the bar's
  * height in the surrounding layout.
  * </p>
  *

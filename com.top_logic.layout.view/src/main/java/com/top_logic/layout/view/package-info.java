@@ -9,7 +9,7 @@
  * <p>
  * A view is a tree of {@link com.top_logic.layout.view.UIElement} configurations parsed from
  * {@code .view.xml} files. The UIElement tree is shared across all sessions (stateless factory).
- * Each session gets its own {@link com.top_logic.layout.Control} tree by calling
+ * Each session gets its own control tree by calling
  * {@link com.top_logic.layout.view.UIElement#createControl(ViewContext)}.
  * </p>
  */

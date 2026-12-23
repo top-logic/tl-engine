@@ -28,7 +28,7 @@ import com.top_logic.util.Resources;
 /**
  * Adapter that looks up the polymorphic options for a {@link PropertyDescriptor} through
  * {@link ConfigPropertyOptions#optionProvider(PropertyDescriptor)} without requiring an
- * {@link com.top_logic.layout.form.values.edit.EditorFactory EditorFactory} / form context.
+ * form editor / form context.
  *
  * <p>
  * Produces the same option list and {@link OptionMapping} that the declarative form editor would

@@ -16,7 +16,7 @@ package com.top_logic.layout.tree.model;
  * 
  * <p>
  * Note: A {@link TreeUIModel} is always a {@link TLTreeModel} where each node object is unique
- * within the tree. Displaying a {@link TreeAspectModel} therefore requires additional intermediate
+ * within the tree. Displaying a tree aspect model therefore requires additional intermediate
  * node objects.
  * </p>
  * 

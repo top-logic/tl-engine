@@ -466,7 +466,7 @@ public final class ChangeSetReverter {
 	 *
 	 * <p>
 	 * Callers that need control over conflict handling (e.g. a
-	 * {@link com.top_logic.tool.boundsec.CommandHandler} asking the user) use this method to
+	 * command asking the user) use this method to
 	 * identify the target and revert it with {@link #revert(KnowledgeBase, ChangeSet, boolean)}.
 	 * For simple programmatic use cases, {@link #undoLast(TLObject, int, boolean)} wraps both
 	 * steps.

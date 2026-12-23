@@ -9,14 +9,14 @@ import java.util.Map;
 
 import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.knowledge.wrap.WrapperHistoryUtils;
-import com.top_logic.mig.html.layout.LayoutComponent;
+import com.top_logic.tool.execution.service.ApprovalContext;
 
 /**
  * Executable only if a current revision of the model exists.
  * 
  * @author <a href="mailto:fsc@top-logic.com">fsc</a>
  */
-public class HasCurrentRevisionRule implements ExecutabilityRule {
+public final class HasCurrentRevisionRule implements ExecutabilityCheck {
 
 	/**
 	 * Single instance of {@link HasCurrentRevisionRule}.
@@ -24,7 +24,7 @@ public class HasCurrentRevisionRule implements ExecutabilityRule {
 	public static final HasCurrentRevisionRule INSTANCE = new HasCurrentRevisionRule();
 
 	@Override
-	public ExecutableState isExecutable(LayoutComponent aComponent, Object model, Map<String, Object> someValues) {
+	public ExecutableState isExecutable(ApprovalContext context, Object model, Map<String, Object> someValues) {
 		if (!(model instanceof Wrapper)) {
 			// Not a Wrapper
 			return ExecutableState.NO_EXEC_NO_CURRENT_DATA;

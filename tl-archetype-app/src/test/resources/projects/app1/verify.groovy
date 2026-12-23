@@ -96,6 +96,7 @@ def classicOnly = [
 	"ext-org-chartjs",
 	"tl-ai-classic",
 	"tl-chat-classic",
+	"tl-core-classic",
 	"tl-element-classic",
 	"tl-model-search-classic",
 	"tl-layout-codeedit",

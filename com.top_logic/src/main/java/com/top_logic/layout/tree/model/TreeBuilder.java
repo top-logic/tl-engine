@@ -10,7 +10,6 @@ import java.util.List;
 /**
  * Algorithm for lazily building a nodes of an {@link AbstractMutableTLTreeModel}.
  * 
- * @see AbstractTLTreeNodeBuilder Generating {@link DefaultMutableTLTreeNode}s.
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */

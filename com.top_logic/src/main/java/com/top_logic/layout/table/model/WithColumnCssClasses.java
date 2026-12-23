@@ -82,7 +82,6 @@ public interface WithColumnCssClasses extends ConfigurationItem {
 	 * </p>
 	 * 
 	 * @see #getCssClassProvider()
-	 * @see ColumnConfiguration#getCssClass()
 	 */
 	@Name(CSS_CLASS)
 	@Nullable
@@ -130,8 +129,6 @@ public interface WithColumnCssClasses extends ConfigurationItem {
 	 * All these classes can be combined with the class <code>tl-lighter</code> to make the
 	 * highlighting less prominent.
 	 * </p>
-	 * 
-	 * @see ColumnConfiguration#getCssHeaderClass()
 	 */
 	@Name(CSS_HEADER_CLASS)
 	@Nullable
@@ -159,10 +156,8 @@ public interface WithColumnCssClasses extends ConfigurationItem {
 
 	/**
 	 * CSS class for this column if it is the first column in a column group.
-	 * 
-	 * @see ColumnConfiguration#getCssClassGroupFirst()
 	 */
-	@Name(ColumnConfig.CSS_CLASS_GROUP_FIRST)
+	@Name(CSS_CLASS_GROUP_FIRST)
 	@Nullable
 	String getCssClassGroupFirst();
 
@@ -173,10 +168,8 @@ public interface WithColumnCssClasses extends ConfigurationItem {
 
 	/**
 	 * CSS class for this column if it is the last column in a column group.
-	 * 
-	 * @see ColumnConfiguration#getCssClassGroupLast()
 	 */
-	@Name(ColumnConfig.CSS_CLASS_GROUP_LAST)
+	@Name(CSS_CLASS_GROUP_LAST)
 	@Nullable
 	String getCssClassGroupLast();
 

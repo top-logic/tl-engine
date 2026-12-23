@@ -21,9 +21,7 @@ import com.top_logic.basic.module.category.AccessControlCategory;
 import com.top_logic.model.TLObject;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.tool.boundsec.BoundObject;
-import com.top_logic.tool.boundsec.CommandHandler;
 import com.top_logic.tool.boundsec.simple.CommandGroupRegistry;
-import com.top_logic.tool.execution.ExecutabilityRule;
 import com.top_logic.tool.execution.ExecutableState;
 
 /**
@@ -31,8 +29,8 @@ import com.top_logic.tool.execution.ExecutableState;
  * group and the target model state.
  * 
  * <p>
- * Per command checks can be configured through {@link ExecutabilityRule}s, see
- * {@link com.top_logic.tool.boundsec.CommandHandler.Config#getExecutability()}. Global checks based
+ * Per command checks can be configured through executability rules
+ * in the configuration of the command. Global checks based
  * on the current state of a command's target model is more convenient to realize throug a
  * {@link CommandApprovalService} configuration. This does not require adjusting all commands of all
  * view where a certain model can be displayed or edited.
@@ -61,7 +59,7 @@ public abstract class CommandApprovalService extends ManagedClass {
 	};
 
 	/**
-	 * Classifier for {@link InApp} annotations of {@link ExecutabilityRule}s that are useful in
+	 * Classifier for {@link InApp} annotations of executability rules that are useful in
 	 * {@link CommandApprovalService} configurations.
 	 */
 	public static final String APPROVAL_SERVICE_CLASSIFIER = "approval-service";
@@ -83,16 +81,13 @@ public abstract class CommandApprovalService extends ManagedClass {
 	 * @param commandGroup
 	 *        The command group of the executed command.
 	 * @param commandId
-	 *        The concrete {@link CommandHandler#getID() ID} of the executed command. A value of
+	 *        The concrete ID of the executed command. A value of
 	 *        <code>null</code> means to check, if some command with the given command group can be
 	 *        executed.
 	 * @param model
 	 *        The target model that is passed to the command execution.
 	 * @param arguments
 	 *        The command arguments.
-	 * 
-	 * @see CommandHandler#handleCommand(com.top_logic.layout.DisplayContext, LayoutComponent,
-	 *      Object, Map)
 	 */
 	public abstract ExecutableState isExecutable(ApprovalContext component, BoundCommandGroup commandGroup,
 			String commandId, Object model, Map<String, Object> arguments);

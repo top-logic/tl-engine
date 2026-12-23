@@ -28,7 +28,7 @@ public class BooleanResourceProvider extends DefaultResourceProvider {
 	public static final String BOOLEAN_NULL_CSS_CLASS = BOOLEAN_CSS_CLASS + " " + "tBooleanNull";
 
 	/**
-	 * Singleton {@link BooleanResourceProviderNullAsFalse} instance.
+	 * Singleton {@link BooleanResourceProvider} instance.
 	 */
 	public static final BooleanResourceProvider INSTANCE = new BooleanResourceProvider();
 
@@ -39,7 +39,7 @@ public class BooleanResourceProvider extends DefaultResourceProvider {
     @Override
 	public ThemeImage getImage(Object anObject, Flavor aFlavor) {
         if (anObject instanceof Boolean) {
-			return ((Boolean) anObject).booleanValue() ? com.top_logic.layout.table.renderer.Icons.TRUE_DISABLED
+			return ((Boolean) anObject).booleanValue() ? Icons.TRUE_DISABLED
 				: Icons.FALSE_DISABLED;
         }
 		if (anObject == null) {

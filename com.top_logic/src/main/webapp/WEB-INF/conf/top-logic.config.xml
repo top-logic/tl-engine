@@ -11,19 +11,13 @@
 				   <module key="com.top_logic.base.operation.OperationModeService$Module" value="true"/>
 				   <module key="com.top_logic.basic.io.BasicFileLog$Module" value="true"/>
 				   <module key="com.top_logic.util.CachePolicy$Module" value="true"/>
-				   <module key="com.top_logic.layout.scripting.recorder.ScriptingRecorder$Module" value="true"/>
 				   <module key="com.top_logic.base.accesscontrol.Login$Module" value="true"/>
-			       <module key="com.top_logic.common.webfolder.ui.WebFolderUIFactory$Module" value="true" />
-			       <module key="com.top_logic.mig.html.layout.LayoutStorage$Module" value="true"/>
 			       <module key="com.top_logic.layout.provider.LabelProviderService$Module" value="true"/>
-			       <module key="com.top_logic.layout.table.model.TableConfigurationFactory$Module" value="true"/>
-			       <module key="com.top_logic.layout.table.provider.generic.TableConfigModelService$Module" value="true" />
 			       <module key="com.top_logic.model.cache.TLModelCacheService$Module" value="true" />
 			       <module key="com.top_logic.util.monitor.ApplicationMonitor$Module" value="true"/>
 			       <module key="com.top_logic.basic.thread.ThreadContextManager$Module" value="true"/>
 			       <module key="com.top_logic.basic.AliasManager$Module" value="true"/>
 			       <module key="com.top_logic.gui.ThemeFactory$Module" value="true"/>
-			       <module key="com.top_logic.base.services.simpleajax.RequestLockFactory$Module" value="true"/>
 			       <module key="com.top_logic.knowledge.service.KnowledgeBaseFactory$Module" value="true"/>
 			       <module key="com.top_logic.knowledge.service.PersistencyLayer$Module" value="true"/>
 			       <module key="com.top_logic.basic.XMLProperties$Module" value="true"/>
@@ -32,28 +26,19 @@
 			       <module key="com.top_logic.tool.boundsec.manager.AccessManager$Module" value="true"/>
 			       <module key="com.top_logic.base.security.util.CryptSupport$Module" value="true"/>
 			       <module key="com.top_logic.mig.html.ContainerDetector$Module" value="true"/>
-			       <module key="com.top_logic.tool.boundsec.CommandHandlerFactory$Module" value="true"/>
 			       <module key="com.top_logic.base.services.CurrencySystem$Module" value="true"/>
-			       <module key="com.top_logic.gui.JSFileCompiler$Module" value="true"/>
 			       <module key="com.top_logic.knowledge.journal.JournalManager$Module" value="true"/>
 			       <module key="com.top_logic.base.administration.LoggerAdminBean$Module" value="true"/>
 			       <module key="com.top_logic.knowledge.wrap.person.PersonManager$Module" value="true"/>
 			       <module key="com.top_logic.util.sched.Scheduler$Module" value="true"/>
-				   <module key="com.top_logic.tool.export.ExportHandlerRegistry$Module" value="false"/>
-			       <module key="com.top_logic.tool.export.ExportQueueManager$Module" value="true"/>
-			       <module key="com.top_logic.tool.export.ExportRegistryFactory$Module" value="true"/>
 			       <module key="com.top_logic.base.services.InitialGroupManager$Module" value="true" />
 			       <module key="com.top_logic.base.services.InitialRolesManager$Module" value="true" />
 			       <module key="com.top_logic.util.StartupHooks$Module" value="true" />
 			       <module key="com.top_logic.base.administration.MaintenanceWindowManager$Module" value="true"/>
 			       <module key="com.top_logic.base.accesscontrol.SessionService$Module" value="true"/>
 			       <module key="com.top_logic.layout.admin.component.PerformanceMonitor$Module" value="true" />
-			       <module key="com.top_logic.util.error.ErrorHandlingHelper$Module" value="true" />
-			       <module key="com.top_logic.layout.form.boxes.reactive_tag.BoxLayoutTag$ConfigService$Module" value="true" />
-			       <module key="com.top_logic.layout.form.boxes.tag.BoxLayoutTag$ConfigService$Module" value="true" />
 			       <module key="com.top_logic.tool.boundsec.BoundHelper$Module" value="true" />
 			       <module key="com.top_logic.tool.execution.service.CommandApprovalService$Module" value="true" />
-			       <module key="com.top_logic.tool.boundsec.SecurityObjectProviderManager$Module" value="true" />
 			       <module key="com.top_logic.layout.scripting.recorder.ref.ModelResolver$Module" value="true" />
 			       <module key="com.top_logic.util.sched.MemoryObserverThread$Module" value="true"/>
 			       <module key="com.top_logic.util.maintenance.MemoryObserver$Module" value="true"/>
@@ -62,9 +47,7 @@
 			       <module key="com.top_logic.tool.boundsec.wrap.SecurityComponentCache$Module" value="true" />
 			       <module key="com.top_logic.knowledge.service.ExtIDFactory$Module" value="true" />
 			       <module key="com.top_logic.knowledge.service.migration.MigrationService$Module" value="true" />
-			       <module key="com.top_logic.layout.editor.DynamicComponentService$Module" value="true" />
 			       <module key="com.top_logic.tool.boundsec.commandhandlers.BookmarkService$Module" value="true"/>
-			       <module key="com.top_logic.util.LayoutBasedSecurity$Module" value="true"/>
 			       <module key="com.top_logic.base.office.excel.handler.POITypeProvider$Module" value="true"/>
 			       <module key="com.top_logic.base.accesscontrol.LoginFailuresModule$Module" value="true"/>
 			       <module key="com.top_logic.model.security.SecurityConfigurationService$Module" value="true"/>
@@ -100,13 +83,6 @@
 			</instance>
 		</config>
 
-		<config service-class="com.top_logic.layout.scripting.recorder.ScriptingRecorder">
-			<instance class="com.top_logic.layout.scripting.recorder.DefaultScriptingRecorder"
-				enabled="%tl_enable_scripting%"
-				recordImplementationDetails="true"
-			/>
-		</config>
-		
 		<config service-class="com.top_logic.base.accesscontrol.SessionService">
 			<instance class="com.top_logic.base.accesscontrol.SessionService"
 				secureSessionCookie="true"
@@ -163,17 +139,14 @@
 		<config service-class="com.top_logic.layout.scripting.recorder.ref.ValueNamingSchemeRegistry">
 			<instance class="com.top_logic.layout.scripting.recorder.ref.ValueNamingSchemeRegistry">
 				<schemes>
-					<scheme type="com.top_logic.common.folder.model.FolderNode" provider="com.top_logic.common.folder.model.FolderNode$Naming" />
 					<scheme type="com.top_logic.knowledge.wrap.Document" provider="com.top_logic.knowledge.wrap.WrapperNaming" />
 					<scheme type="com.top_logic.knowledge.wrap.WebFolder" provider="com.top_logic.knowledge.wrap.WrapperNaming" />
 					<scheme type="com.top_logic.layout.tree.model.AbstractTLTreeNode" provider="com.top_logic.layout.tree.model.TLTreeNodeNaming" />
 					<scheme type="com.top_logic.util.sched.task.impl.TaskImpl" provider="com.top_logic.util.sched.task.TaskNamingScheme" />
 					<scheme type="com.top_logic.knowledge.wrap.TaskWrapper" provider="com.top_logic.util.sched.task.TaskNamingScheme" />
 					<scheme type="com.top_logic.knowledge.wrap.AbstractWrapper" provider="com.top_logic.layout.scripting.recorder.ref.WrapperByUnversionedIdentityNaming" />
-					<scheme type="com.top_logic.layout.form.decorator.CompareRowObject" provider="com.top_logic.layout.form.decorator.CompareRowObjectNamingScheme" />
 					<scheme type="com.top_logic.layout.image.gallery.TransientGalleryImage" provider="com.top_logic.layout.image.gallery.scripting.GalleryImageNaming" />
 					<scheme type="com.top_logic.knowledge.event.ChangeSet" provider="com.top_logic.layout.scripting.recorder.ref.ChangeSetValueNaming" />
-					<scheme type="com.top_logic.layout.Resource" provider="com.top_logic.layout.scripting.recorder.ref.ResourceValueNaming" />
 				</schemes>
 			</instance>
 		</config>
@@ -242,9 +215,6 @@
 		            <provider kind="CODE" type="com.top_logic.knowledge.objects.identifier.ObjectBranchId" implementation="com.top_logic.layout.provider.label.ObjectBranchIdLabelProvider" />
 		            <provider kind="CODE" type="com.top_logic.dob.meta.AbstractMetaObject" implementation="com.top_logic.layout.provider.MetaObjectResourceProvider" />
 		            <provider kind="CODE" type="com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup" implementation="com.top_logic.tool.boundsec.simple.CommandGroupResourceProvider" />
-		            <provider kind="CODE" type="com.top_logic.layout.table.CellObject" implementation="com.top_logic.layout.table.CellObjectLabelProvider" />
-		            <provider kind="CODE" type="com.top_logic.common.folder.model.FolderNode" implementation="com.top_logic.common.folder.ui.ContentDefinitionResourceProvider" />
-		            <provider kind="CODE" type="com.top_logic.common.folder.impl.FileFolderDefinition" implementation="com.top_logic.layout.provider.NamedLabelProvider" />
 		            <provider kind="CODE" type="com.top_logic.knowledge.wrap.currency.Amount" implementation="com.top_logic.knowledge.wrap.currency.AmountLabelProvider" />
 
 		            <provider kind="CODE" type="com.top_logic.tool.boundsec.wrap.BoundedRole" implementation="com.top_logic.knowledge.gui.BoundedRoleResourceProvider" />
@@ -259,7 +229,6 @@
 					<provider kind="CODE" type="com.top_logic.knowledge.wrap.unit.UnitWrapper" implementation="com.top_logic.layout.provider.UnitLabelProvider" />
 		            <provider kind="CODE" type="com.top_logic.base.user.douser.DOUser" implementation="com.top_logic.base.user.douser.DOUserResourceProvider"/>
 					<provider kind="CODE" type="com.top_logic.knowledge.wrap.DocumentVersion" implementation="com.top_logic.common.webfolder.ui.DocumentVersionResourceProvider" />
-					<provider kind="CODE" type="com.top_logic.layout.editor.DynamicComponentDefinition" implementation="com.top_logic.layout.editor.DynamicComponentDefinition$Labels" />
 					<provider kind="CODE" type="com.top_logic.gui.Theme" implementation="com.top_logic.layout.admin.component.ThemeLabelProvider" />
 		            <provider kind="CODE" type="java.awt.Color" implementation="com.top_logic.layout.form.control.ColorLabelProvider" />
 		        </label-providers>
@@ -284,7 +253,6 @@
 		            <provider kind="CODE" type="com.top_logic.knowledge.wrap.currency.Amount" implementation="com.top_logic.knowledge.wrap.currency.AmountLabelProvider" />
 		
 		            <provider kind="CODE" type="com.top_logic.model.TLObject" implementation="com.top_logic.knowledge.gui.WrapperResourceProvider"/>
-		            <provider kind="CODE" type="com.top_logic.layout.table.CellObject" implementation="com.top_logic.layout.table.CellObjectResourceProvider" />
 		
 		            <provider kind="CODE" type="com.top_logic.basic.config.PropertyDescriptorImpl" implementation="com.top_logic.layout.inspector.resources.PropertyDescriptorResourceProvider" />
 		
@@ -294,7 +262,6 @@
 				</resource-providers>
 				
 				<renderers>
-					<renderer kind="CODE" type="com.top_logic.knowledge.display.WrapperProperty" implementation="com.top_logic.knowledge.display.WrapperPropertyRendererProxy" />
 		            <renderer kind="CODE" type="com.top_logic.base.services.simpleajax.HTMLFragment" implementation="com.top_logic.layout.basic.FragmentRenderer" />
 		            <renderer kind="CODE" type="java.awt.Color" implementation="com.top_logic.layout.form.control.ColorRenderer" />
 				</renderers>
@@ -373,11 +340,6 @@
 						</strategies>
 					</operation>
 				</java>
-				<java impl="com.top_logic.mig.html.layout.TLLayout">
-					<operation name="editValues">
-						<global aspect="values" kind="exclusive"/>
-					</operation>
-				</java>
 				
 				<global>
 					<operation name="startup" lock-timeout="10min">
@@ -387,23 +349,6 @@
 						<global aspect="com.top_logic.knowledge.wrap.person.PersonManager"/>
 					</operation>
 				</global>
-			</instance>
-		</config>
-		
-		<config service-class="com.top_logic.common.webfolder.ui.WebFolderUIFactory">
-			<instance class="com.top_logic.common.webfolder.ui.WebFolderUIFactory"
-				max-upload-size="0"
-				provide-zip-download="true"
-				zip-download-file-name-provider="com.top_logic.common.webfolder.ui.commands.ZipDownloadLabelProvider"
-				zip-download-size-limit="1024"
-				zip-folder-name-provider="com.top_logic.common.webfolder.ui.commands.ZipFolderNameProvider"
-			>
-				<breadcrumb-renderer>
-					<contentRenderer resource-provider="com.top_logic.mig.html.NoImageResourceProvider"
-						write-menu="true"
-						separator-icon="theme:com.top_logic.knowledge.gui.layout.tree.Icons.PL"
-					/>
-				</breadcrumb-renderer>
 			</instance>
 		</config>
 		
@@ -439,19 +384,6 @@
 	
 		<config service-class="com.top_logic.knowledge.wrap.WebFolderFactory">
 			<instance class="com.top_logic.knowledge.wrap.WebFolderFactory"/>
-		</config>
-	
-		<config service-class="com.top_logic.tool.export.ExportQueueManager">
-			<instance class="com.top_logic.tool.export.ExportQueueManager"
-				activated="false"
-			>
-				<queue-managers>
-					<queue-manager key="Word" value="technology:WORD;duration:SHORT" />
-					<queue-manager key="Excel" value="technology:EXCEL;duration:SHORT" />
-					<queue-manager key="Powerpoint" value="technology:POWERPOINT;duration:SHORT" />
-					<queue-manager key="Other" value="technology:OTHER;duration:SHORT" />
-				</queue-managers>
-			</instance>
 		</config>
 	
 		<config service-class="com.top_logic.util.DeferredBootService">
@@ -508,41 +440,6 @@
 			</instance>
 		</config>
 
-		<config service-class="com.top_logic.gui.JSFileCompiler">
-			<instance class="com.top_logic.gui.JSFileCompiler"
-	            base-dir="/script/"
-				target="top-logic.js"
-				strip-file="false"
-				is-deployed="false"
-				check-interval="2000"
-				always-check="%tl_enable_debug%"
-				original-names="%tl_enable_debug%"
-			>
-				<files>
-					<file resource="tl/browser-utilities.js" />
-					<file resource="tl/soap.js" />
-					<file resource="tl/queuing.js" />
-					<file resource="tl/linkedMap.js" />
-					<file resource="tl/simpleajax.js" />
-					<file resource="clientsniffer.js" />
-					<file resource="tl/util.js" />
-					<file resource="tl/table.js" />
-					<file resource="tl/placeDialog.js" />
-					<file resource="webjar:org.webjars.npm/jquery:/webjars/jquery:dist/jquery.min.js" />
-					<file resource="tl/tl.js" />
-					<file resource="tl/dragAndDrop.js" />
-					<file resource="tl/viewport.js" />
-					<file resource="tl/keyboardNavigation.js" />
-					<file resource="tl/inspect.js" />
-					<file resource="webjar:org.webjars.bower/fotorama:/webjars/fotorama:fotorama.js" />
-					<file resource="password_strength_plugin.js" />
-					<file resource="mdtimepicker.js" />
-					<file resource="tl/DragAndDropFile.js" />
-					<file resource="tl/formEditor.js" />
-				</files>
-			</instance>
-		</config>
-
 		<config service-class="com.top_logic.dsa.DataAccessService">
 			<instance>
 				<adaptors>
@@ -555,28 +452,6 @@
 							home="%CONF_DATA_PATH%" />
 					</adaptor>
             	</adaptors>
-			</instance>
-		</config>
-
- 		<config service-class="com.top_logic.tool.boundsec.SecurityObjectProviderManager">
-			<instance class="com.top_logic.tool.boundsec.SecurityObjectProviderManager">
-				<providers>
-					<provider name="assistant" impl="com.top_logic.tool.boundsec.securityObjectProvider.AssistantSecurityObjectProvider" />
-					<provider name="dialogParent" impl="path:opener.currentobject" />
-					<provider name="dialogParentModel" impl="path:opener.model" />
-					<provider name="dialogParentSelection" impl="path:opener.selection" />
-					<provider name="master" impl="path:master.currentobject" />
-					<provider name="masterModel" impl="path:master.model" />
-					<provider name="masterSelection" impl="path:master.selection" />
-					<provider name="model" impl="path:model" />
-					<provider name="modelOrSecRoot"	impl="com.top_logic.tool.boundsec.securityObjectProvider.ModelOrSecurityRootSecurityObjectProvider" />
-					<provider name="null" impl="com.top_logic.tool.boundsec.securityObjectProvider.NullSecurityObjectProvider" />
-					<provider name="securityRoot" impl="com.top_logic.tool.boundsec.securityObjectProvider.SecurityRootObjectProvider" />
-					<provider name="selection" impl="path:selection" />
-					<provider name="windowParent" impl="path:window.opener.currentobject" />
-					<provider name="windowParentModel" impl="path:window.opener.model" />
-					<provider name="windowParentSelection" impl="path:window.opener.selection" />
-				</providers>
 			</instance>
 		</config>
 
@@ -632,49 +507,12 @@
 			</instance>
 		</config>
 
-        <config service-class="com.top_logic.layout.table.model.TableConfigurationFactory">
-			<instance class="com.top_logic.layout.table.model.TableConfigurationFactory">
-				<table-defaults columnCustomization="selection" multiSort="auto"
-					filterDisplayParents="true"
-					filterDisplayChildren="false"
-					>
-					<columns>
-						<!-- 
-							A dynamic theme dependent width of the selection column cannot be set here, because this table default 
-							configuration is used as base for all table configurations and is therefore theme independent.
-							To use a theme dependent width, the width, determined dynamically by the used theme via 
-							the variable "com.top_logic.layout.table.model.Icons.SELECTION_COLUMN_WIDTH", is only set when a new table configuration based on this default 
-							table is created. 
-						-->
-						<column name="_select"
-							cssClass="tblCenter"
-							sortable="false"
-							selectable="false"
-							fullTextProvider=""
-							columnLabelKey="tl.table._select"
-							filterProvider=""
-							classifier="suppressExport"
-							showHeader="false"
-						>
-							<cellRenderer class="com.top_logic.layout.table.control.TableSelectionColumnRenderer"/>
-						</column>
-					</columns>
-				</table-defaults>
-			</instance>
-		</config>
-				 
         <config service-class="com.top_logic.util.monitor.ApplicationMonitor">
 			<instance class="com.top_logic.util.monitor.ApplicationMonitor">
 				<components>
 					<component name="knowledgebase" class="com.top_logic.knowledge.service.monitor.DBKBMonitor" />
 				</components>
 			</instance>
-		</config>
-				 
-        <config service-class="com.top_logic.tool.export.ExportRegistryFactory">
-			<instance class="com.top_logic.tool.export.ExportRegistryFactory" 
-				export-registry="com.top_logic.tool.export.InMemoryExportRegistry"				
-			/>
 		</config>
 				 
         <config service-class="com.top_logic.basic.util.ResourcesModule">
@@ -813,699 +651,18 @@
 			</instance>
 		</config>
 
-		<config service-class="com.top_logic.tool.execution.ExecutabilityRuleManager">
-			<instance class="com.top_logic.tool.execution.ExecutabilityRuleManager">
-				<definitions>
-					<definition id="IDEOnly" executability="com.top_logic.tool.execution.IDEOnly"/>
-					<definition id="DebugOnly" executability="com.top_logic.layout.debug.DebugOnlyExecutability"/>
-					<definition id="InViewMode" executability="com.top_logic.tool.execution.InViewModeExecutable"/>
-					<definition id="MultiSelectionHidden" executability="com.top_logic.tool.execution.MultiSelectionHidden"/>
-					<definition id="InEditMode" executability="com.top_logic.tool.execution.InEditModeExecutable"/>
-					<definition id="Always" executability="com.top_logic.tool.execution.AlwaysExecutable"/>
-					<definition id="Disabled" executability="com.top_logic.tool.execution.AlwaysDisabled"/>
-					<definition id="Hidden" executability="com.top_logic.tool.execution.AlwaysHidden"/>
-					<definition id="NullModelDisabled" executability="com.top_logic.tool.execution.NullModelDisabled"/>
-					
-					<!-- Note: This rule subsumes NullModelDisabled. -->
-					<definition id="TransientObjectDisabled" executability="com.top_logic.tool.execution.TransientObjectDisabled"/>
-					
-					<definition id="HistoricModelDisabled" executability="com.top_logic.tool.execution.HistoricDataDisableHistoricRule"/>
-					<definition id="DeleteVetoDisabled" executability="com.top_logic.tool.execution.DeleteVetoDisabledRule"/>
-					<definition id="GeneralApply">
-						<executability>
-							<reference rule-id="InEditMode"/>
-						</executability>
-					</definition>
-					<definition id="GeneralSave">
-						<executability>
-							<reference rule-id="InEditMode"/>
-							<rule class="com.top_logic.layout.form.component.DefaultSaveCommandHandler$DelegateToApplyExecutability"/>
-						</executability>
-					</definition>
-					<definition id="GeneralCreate">
-						<executability>
-							<reference rule-id="InViewMode"/>
-						</executability>
-					</definition>
-					<definition id="GeneralDelete">
-						<executability>
-							<reference rule-id="TransientObjectDisabled"/>
-							<reference rule-id="HistoricModelDisabled"/>
-							<reference rule-id="DeleteVetoDisabled"/>
-						</executability>
-					</definition>
-					<definition id="SwitchToEditMode" executability="InViewMode, NullModelDisabled, HistoricModelDisabled"/>
-					<definition id="ExtendedNullModelDisabled">
-						<executability>
-							<rule class="com.top_logic.tool.execution.ExtendedNullModelDisabledRule"/>
-						</executability>
-					</definition>
-					<definition id="RootOnly">
-						<executability>
-							<rule class="com.top_logic.tool.execution.RootOnlyExecutabilityRule"/>
-						</executability>
-					</definition>
-					<definition id="RootOnlyInProduction" executability="com.top_logic.tool.execution.RootOnlyInProduction"/>
-					<definition id="ComponentIsVisible" executability="com.top_logic.tool.execution.ComponentIsVisibleRule" />
-					<definition id="InDesignModeExecutable" executability="com.top_logic.tool.execution.InDesignModeExecutable" />
-				</definitions>
-			</instance>
-		</config>
-		
 		<config service-class="com.top_logic.basic.i18n.I18NCheck">
 			<instance>
 				<dependencies>
-					<dependency key="com.top_logic.tool.boundsec.CommandHandlerFactory$Module" value="true" />
 					<dependency key="com.top_logic.util.model.ModelService$Module" value="true" />
 					<dependency key="com.top_logic.layout.provider.LabelProviderService$Module" value="true" />
 					<dependency key="com.top_logic.tool.boundsec.simple.CommandGroupRegistry$Module" value="true" />
 				</dependencies>
 				<checker config:operation="remove" class="com.top_logic.basic.i18n.I18NConstantsChecker" />
 				<checker class="com.top_logic.html.i18n.I18NConstantsChecker" />
-				<checker class="com.top_logic.util.resource.check.CommandHandlerI18NCheck" />
 				<checker class="com.top_logic.util.resource.check.ModelI18NCheck" />
 				<checker class="com.top_logic.tool.boundsec.simple.CommandGroupI18NCheck" />
 			</instance>
-		</config>
-		
-		<config service-class="com.top_logic.tool.boundsec.CommandHandlerFactory">
-			<instance class="com.top_logic.tool.boundsec.CommandHandlerFactory"
-				default-clique="default"
-			>
-				<cliques>
-					<clique name="main" display="commands"/>
-					
-					<group name="basic-edit" display="commands">
-						<cliques>
-							<clique name="edit"
-								image="theme:ICONS_BUTTON_EDIT"
-								disabledImage="theme:ICONS_BUTTON_EDIT_DISABLED"
-							/>
-							
-							<clique name="save"
-								image="theme:ICONS_BUTTON_OK"
-								disabledImage="theme:ICONS_BUTTON_OK_DISABLED"
-							/>
-							<clique name="apply"
-								image="theme:ICONS_BUTTON_SAVE"
-								disabledImage="theme:ICONS_BUTTON_SAVE_DISABLED"
-							/>
-							<clique name="cancel"
-								image="theme:ICONS_CANCEL_BUTTON"
-								disabledImage="theme:ICONS_CANCEL_BUTTON_DISABLED"
-							/>
-							<clique name="close"
-								image="theme:ICONS_BUTTON_CLOSE"
-								disabledImage="theme:ICONS_BUTTON_CLOSE_DISABLED"
-							/>
-							
-							<clique name="backward"
-								image="theme:ICONS_BUTTON_BACKWARD"
-								disabledImage="theme:ICONS_BUTTON_BACKWARD_DISABLED"
-							/>
-							<clique name="forward"
-								image="theme:ICONS_BUTTON_FORWARD"
-								disabledImage="theme:ICONS_BUTTON_FORWARD_DISABLED"
-							/>
-							<clique name="finish"
-								image="theme:ICONS_BUTTON_OK"
-								disabledImage="theme:ICONS_BUTTON_OK_DISABLED"
-							/>
-						</cliques>
-					</group>
-					<clique name="create" display="commands"
-						image="theme:ICONS_ADD_BUTTON"
-						disabledImage="theme:ICONS_ADD_BUTTON_DISABLED"
-					/>
-					
-					<clique name="default" display="commands"/>
-					<clique name="default-toolbar" display="toolbar"/>
-					
-					<group name="state-handling" display="toolbar">
-						<cliques>
-							<clique name="start"
-								image="theme:ICONS_BUTTON_START"
-								disabledImage="theme:ICONS_BUTTON_START_DISABLED"
-							/>
-							<clique name="stop"
-								image="theme:ICONS_BUTTON_STOP"
-								disabledImage="theme:ICONS_BUTTON_STOP_DISABLED"
-							/>
-						</cliques>
-					</group>
-					
-					<clique name="refresh" display="toolbar"
-						image="theme:ICONS_BUTTON_REFRESH"
-						disabledImage="theme:ICONS_BUTTON_REFRESH_DISABLED"					
-					/>
-					
-					<group name="historyNavigation" display="toolbar">
-						<cliques>
-							<clique name="historyBack"
-								image="theme:ICONS_HISTORY_BACK"
-								disabledImage="theme:ICONS_HISTORY_BACK_DISABLED"
-							/>
-							<clique name="historyForward"
-								image="theme:ICONS_HISTORY_FORWARD"
-								disabledImage="theme:ICONS_HISTORY_FORWARD_DISABLED"
-							/>
-						</cliques>
-					</group>
-					
-					<clique name="tableButtons" display="toolbar"/>
-					<clique name="chartTypes" display="toolbar"/>
-					<group name="order-commands" display="toolbar">
-						<cliques>
-							<clique name="moveUp"
-								image="theme:ICONS_MOVE_ROW_UP"
-								disabledImage="theme:ICONS_MOVE_ROW_UP_DISABLED"/>
-							<clique name="moveDown"
-								image="theme:ICONS_MOVE_ROW_DOWN"
-								disabledImage="theme:ICONS_MOVE_ROW_DOWN_DISABLED"/>
-						</cliques>
-					</group>
-					<group name="structure-commands" display="toolbar">
-						<cliques>
-							<clique name="moveLeft"
-								image="theme:ICONS_MOVE_ROW_LEFT"
-								disabledImage="theme:ICONS_MOVE_ROW_LEFT_DISABLED"/>
-							<clique name="moveRight"
-								image="theme:ICONS_MOVE_ROW_RIGHT"
-								disabledImage="theme:ICONS_MOVE_ROW_RIGHT_DISABLED"/>
-						</cliques>
-					</group>
-					<clique name="filterButtons" display="toolbar"/>
-					
-					<clique name="tile-navigation" display="toolbar"/>
-					
-					<clique name="exportButtons" display="menu"
-						image="theme:ICONS_EXPORT"
-						disabledImage="theme:ICONS_EXPORT_DISABLED"
-					/>
-					<clique name="importButtons" display="menu"
-						image="theme:ICONS_IMPORT"
-						disabledImage="theme:ICONS_IMPORT_DISABLED"/>
-
-					<group name="additional-edit" display="menu">
-						<cliques>
-							<clique name="additional-apply"
-								image="theme:ICONS_SAVE_BUTTON_ICON" 
-								disabledImage="theme:ICONS_SAVE_BUTTON_ICON_DISABLED"
-							/>
-							<clique name="reset"
-				            	image="theme:ICONS_GRID_CANCEL" 
-				            	disabledImage="theme:ICONS_GRID_CANCEL_DISABLED"
-							/>
-						</cliques>
-					</group>
-					
-					<clique name="createMenu" display="menu"
-						image="theme:TREE_NEW_ELEMENT"
-						disabledImage="theme:TREE_NEW_ELEMENT_DISABLED"
-					/>
-					<clique name="delete" display="menu"
-						image="theme:ICONS_DELETE_MENU"
-						disabledImage="theme:ICONS_DELETE_MENU_DISABLED"
-					/>
-					<clique name="clipboard" display="menu"
-						image="theme:ICONS_CLIPBOARD_BUTTON_ICON"
-						disabledImage="theme:ICONS_CLIPBOARD_BUTTON_ICON_DISABLED"
-					/>
-					<clique name="filterSelect" display="menu"/>
-					<group name="expand-collapse" display="menu">
-						<cliques>
-							<clique name="expand"
-								image="theme:ICONS_EXPAND_ALL"
-								disabledImage="theme:ICONS_EXPAND_ALL_DISABLED"/>
-							<clique name="collapse"
-								image="theme:ICONS_COLLAPSE"
-								disabledImage="theme:ICONS_COLLAPSE_DISABLED"
-							/>
-							<clique name="select"
-								image="theme:ICONS_SELECT_ALL"
-							/>
-							<clique name="deselect"
-								image="theme:ICONS_DESELECT_ALL"
-							/>
-						</cliques>
-					</group>
-					<clique name="componentButtons" display="menu"/>
-					<clique name="additional" display="menu"
-						image="theme:ICONS_ADD_BUTTON"
-						disabledImage="theme:ICONS_ADD_BUTTON_DISABLED"						
-					/>
-					<clique name="tableConfig" display="menu"/>
-					<clique name="settings" display="menu"
-						image="theme:ICONS_GEAR"
-						disabledImage="theme:ICONS_GEAR_DISABLED"
-					/>
-					<clique name="help" display="menu"
-						image="theme:ICONS_HELP"
-						disabledImage="theme:ICONS_HELP_DISABLED"
-					/>
-					<clique name="tile-settings" display="menu"
-						image="theme:ICONS_GEAR"
-						disabledImage="theme:ICONS_GEAR_DISABLED"
-					/>
-					
-					<group name="serviceClassCommands" display="menu"/>
-					<group name="layout-editor" display="menu">
-						<cliques>
-							<clique name="layout-editor-properties"
-								cssClasses="tlInApp"
-								image="theme:com.top_logic.layout.Icons.EDIT_COMPONENT_COMMAND"/>
-							<clique name="layout-editor-form"
-								cssClasses="tlInApp"
-							/>
-							<clique name="layout-editor-layout"
-								cssClasses="tlInApp"
-								image="theme:com.top_logic.layout.Icons.EDIT_LAYOUT_COMMAND"/>
-							<clique name="layout-editor-add"
-								cssClasses="tlInApp"
-								image="theme:com.top_logic.layout.Icons.ADD_DIALOG_COMMAND"/>
-						</cliques>
-					</group>
-					<group name="layout-editor-drop" display="menu">
-						<cliques>
-							<clique name="layout-editor-reset"
-								cssClasses="tlInApp"
-								image="theme:RESET_LAYOUT_CONFIGURATION_ICON" />
-							<clique name="layout-editor-delete"
-								cssClasses="tlInApp"
-								image="theme:com.top_logic.layout.Icons.DELETE_COMPONENT_COMMAND" />
-						</cliques>
-					</group>
-
-					<clique name="debugButtons" display="menu"
-						cssClasses="tlInApp"
-					/>
-
-					<clique name="internal" display="hidden"/>
-				</cliques>
-				<handlers>
-		            <handler id="applyRoleRights" class="com.top_logic.tool.boundsec.gui.profile.ApplyRolesCommandHandler"
-		            	clique="apply" group="System"
-		            />
-					<handler id="expandAll" class="com.top_logic.layout.tree.component.ExpandCollapseAll"
-						clique="expand"
-						disabledImage="theme:ICONS_EXPAND_ALL_DISABLED" 
-						expand="true"
-						image="theme:ICONS_EXPAND_ALL"
-					/>
-					<handler id="collapseAll" class="com.top_logic.layout.tree.component.ExpandCollapseAll"
-						clique="expand"
-						disabledImage="theme:ICONS_COLLAPSE_ALL_DISABLED"
-						expand="false"
-						image="theme:ICONS_COLLAPSE_ALL"
-					/>
-					<handler id="treeTableExpandAll" class="com.top_logic.layout.table.tree.TreeTableExpandCollapseAll"
-						clique="expand"
-						disabledImage="theme:ICONS_EXPAND_ALL_DISABLED" 
-						expand="true"
-						image="theme:ICONS_EXPAND_ALL"
-					/>
-					<handler id="treeTableCollapseAll" class="com.top_logic.layout.table.tree.TreeTableExpandCollapseAll"
-						clique="expand"
-						disabledImage="theme:ICONS_COLLAPSE_ALL_DISABLED"
-						expand="false"
-						image="theme:ICONS_COLLAPSE_ALL"
-					/>
-					<handler id="treeTableSelectSubtree" class="com.top_logic.layout.table.tree.SelectSubtree"
-						clique="select"
-						select="true"
-					/>
-					<handler id="treeTableDeselectSubtree" class="com.top_logic.layout.table.tree.SelectSubtree"
-						clique="deselect"
-						select="false"
-					/>
-		            <handler class="com.top_logic.layout.progress.AJAXProgressComponent$WriteFinishedProgressCommand" />
-		            <handler class="com.top_logic.layout.table.tree.UpdateTreeTableCommandHandler"
-		            	clique="refresh" 
-		            />
-		            <handler class="com.top_logic.layout.basic.component.ControlComponent$DispatchAction"
-						clique="internal"/> 
-		            <handler class="com.top_logic.mig.html.layout.MainLayout$NotifyUnload"
-						clique="internal"/> 
-		            <handler class="com.top_logic.layout.progress.AJAXProgressComponent$ProgressReplacement"
-						clique="internal"/> 
-		            <handler id="onWindowClose" class="com.top_logic.layout.window.WindowManager$OnCloseWindow"
-						clique="internal"/> 
-		            <handler id="update" class="com.top_logic.layout.component.UpdateCommandHandler"
-						clique="refresh"/> 
-					<handler id="genericDelete" class="com.top_logic.layout.component.GenericDeleteCommandHandler"
-						clique="delete"/>
-					<handler id="dispatchingDelete" class="com.top_logic.layout.form.component.DispatchingDeleteHandler"
-						confirmation="com.top_logic.tool.boundsec.confirm.DefaultConfirmation"
-						group="Delete"
-						resourceKey="tl.command.delete"
-						clique="delete"/>
-					<handler id="defaultSave" class="com.top_logic.layout.form.component.DefaultSaveCommandHandler"
-						clique="save" group="System"/>
-					<handler id="restrictedDefaultSave" class="com.top_logic.layout.form.component.RestrictedDefaultSaveCommandHandler"
-						clique="save" group="System"/>
-					<handler id="invalidate" class="com.top_logic.layout.form.component.InvalidateCommand"
-						clique="refresh"/>
-					
-					<handler id="createFolder" class="com.top_logic.knowledge.gui.layout.webfolder.CreateFolderHandler"/>
-					<handler id="upload" class="com.top_logic.tool.boundsec.commandhandlers.UploadHandler"
-						clique="internal"/>
-					<handler id="nonClosingUpload" class="com.top_logic.tool.boundsec.commandhandlers.NonClosingDialogUploadHandler"
-						clique="internal"/>
-					<handler id="download" class="com.top_logic.knowledge.gui.layout.webfolder.DownloadHandler"/>
-					<handler id="emptyFileUpload" class="com.top_logic.tool.boundsec.commandhandlers.EmptyFileUploadHandler"/>
-					<handler id="showClipboard" class="com.top_logic.common.webfolder.ui.clipboard.ShowClipboardCommandHandler"
-						clique="clipboard"
-						image="theme:ICONS_CLIPBOARD_BUTTON_ICON" disabledImage="theme:ICONS_CLIPBOARD_BUTTON_ICON_DISABLED"
-					/>
-					<handler id="addToClipboard" class="com.top_logic.knowledge.gui.layout.webfolder.AddToClipboardHandler"
-						clique="clipboard"
-						disabledImage="theme:ICONS_ADD2_CLIPBOARD_DISABLED"
-						image="theme:ICONS_ADD2_CLIPBOARD">
-						<executability>
-							<rule class="com.top_logic.knowledge.gui.layout.webfolder.AddToClipboardHandler$AddToClipboardRule" />
-						</executability>
-					</handler>
-					<handler id="clearClipboard" class="com.top_logic.knowledge.gui.layout.webfolder.ClearClipboardHandler"/>
-					
-					<handler id="nothing" class="com.top_logic.layout.form.component.EditComponent$CancelCommand"
-						clique="cancel"/>
-					<handler id="discard" class="com.top_logic.layout.form.component.EditComponent$DiscardCommand"
-						clique="reset"/>
-					<handler id="deleteObject" class="com.top_logic.knowledge.gui.layout.webfolder.DeleteHandler"
-						clique="delete"/>
-					<handler id="gotoCmd" class="com.top_logic.tool.boundsec.commandhandlers.stacked.StackedGotoHandler"
-						clique="internal"
-					/>
-					<handler class="com.top_logic.tool.boundsec.commandhandlers.OpenViewForModelCommand"/>
-					<handler class="com.top_logic.tool.boundsec.commandhandlers.SetComponentModelCommand"/>
-					<handler id="cancelCreate" class="com.top_logic.layout.form.component.AbstractCreateComponent$CancelHandler"
-						clique="cancel"/>
-					<handler id="setHomepage" class="com.top_logic.tool.boundsec.commandhandlers.SetHomepageHandler"
-						image="theme:HEAD_HOME"
-						resourceKey="menu.Home"
-					>
-						<confirmation class="com.top_logic.tool.boundsec.confirm.CustomConfirmation"
-							confirmMessage="main.homepageQuestion"
-						/>
-					</handler>
-					<handler id="logout" class="com.top_logic.layout.component.configuration.LogoutCommandHandler"
-						group="System"
-						image="theme:IMAGE_BUTTONS_LOGOUT22"
-						resourceKey="class.com.top_logic.layout.component.configuration.I18NConstants.LOGOUT"
-					/>
-					<handler id="exportPowerpoint" class="com.top_logic.tool.export.PowerpointExportHandler"
-						clique="exportButtons"/>
-					<handler id="exportExcel"
-						class="com.top_logic.layout.table.export.ExcelExportHandler"
-					/>
-					<handler id="exportWord" class="com.top_logic.tool.export.WordExportHandler"
-						clique="exportButtons"/>
-					
-					<handler id="choiceExportExcel" class="com.top_logic.knowledge.gui.layout.table.ExportModalDialogComponent$ChoiceExcelExportCommandHandler"
-						clique="main">
-						<executability>
-							<rule 
-								class="com.top_logic.tool.execution.DelegateRule"
-								delegate-mapping="com.top_logic.mig.html.layout.DialogParentMapping"
-							>
-								<executability>
-									<reference rule-id="InViewMode" />
-									<reference rule-id="ExtendedNullModelDisabled" />
-								</executability>
-							</rule>
-						</executability>
-					</handler>
-					
-					<handler id="simpleDialog" class="com.top_logic.tool.boundsec.SimpleOpenDialog"/>
-					<handler id="closeModalDialog" class="com.top_logic.tool.boundsec.CloseModalDialogCommandHandler"
-						clique="close"/>
-					<handler id="closeDialogInView" class="com.top_logic.layout.form.component.EditComponent$CloseDialogInViewCommandHandler"
-						clique="close"
-					/> 
-					<handler id="closeWithChangeCheck" class="com.top_logic.tool.boundsec.ChangeCheckDialogCloser"
-						clique="close"/>
-
-					<handler id="switchAssistentForward" class="com.top_logic.tool.boundsec.assistent.commandhandler.ForwardAssistentCommandHandler"
-						clique="forward"/>
-					<handler id="switchAssistentForwardInvalidate" class="com.top_logic.tool.boundsec.assistent.commandhandler.ForwardAssistantCommandHandlerInvalidate"
-						clique="forward"/>
-					<handler id="switchAssistentBackward" class="com.top_logic.tool.boundsec.assistent.commandhandler.BackwardAssistentCommandHandler"
-						clique="backward"/>
-					<handler id="assistentCancel" class="com.top_logic.tool.boundsec.assistent.commandhandler.CancelAssistentCommandHandler"
-						clique="cancel"/>
-					<handler id="confirmedAssistentCancel" class="com.top_logic.tool.boundsec.assistent.commandhandler.ConfirmedCancelAssistentCommandHandler"
-						clique="cancel"/>
-					<handler id="assistentFinish" class="com.top_logic.tool.boundsec.assistent.commandhandler.FinishAssistentCommandHandler"
-						clique="finish"/>
-
-					<handler id="switchAssistentShow" class="com.top_logic.tool.boundsec.assistent.commandhandler.ShowAssistentCommandHandler"/>
-					<handler id="resetPersonalConfiguration" 
-						class="com.top_logic.knowledge.gui.layout.person.ResetPersonalConfiguration"
-						image="theme:ICON_RESET_PERSONAL_CONFIGURATION"
-					/>
-					<handler id="newDGroup" class="com.top_logic.layout.admin.component.EditGroupComponent$NewGroupCommandHandler"
-						clique="create"/>
-					<handler id="deleteDGroup" class="com.top_logic.layout.admin.component.EditGroupComponent$DeleteGroupCommandHandler"
-						clique="delete"/>
-					<handler id="applyDGroup" class="com.top_logic.layout.admin.component.EditGroupComponent$ApplyGroupCommandHandler"
-						clique="apply" group="System"/>
-					<handler id="applyRole" class="com.top_logic.tool.boundsec.gui.EditRoleComponent$ApplyRoleCommand"
-						clique="apply" group="System"/>
-					<handler id="deleteRole" class="com.top_logic.tool.boundsec.gui.EditRoleComponent$DeleteRoleCommand"
-						clique="delete"/>
-					<handler id="newRole" class="com.top_logic.tool.boundsec.gui.EditRoleComponent$NewRoleCommand"
-						clique="create"/>
-					<handler id="applyPersonGroup" class="com.top_logic.knowledge.gui.layout.person.PersonGroupComponent$ApplyPersonGroupCommand"
-						clique="apply" group="System"/>
-					<handler id="savePersonGroup" class="com.top_logic.knowledge.gui.layout.person.PersonGroupComponent$SavePersonGroupCommand"
-						clique="save" group="System"/>
-					<handler id="switchToAJAXEdit" class="com.top_logic.layout.form.component.SwitchEditCommandHandler"
-						clique="edit"
-					>
-						<executability>
-							<reference rule-id="SwitchToEditMode" />
-						</executability>
-					</handler>
-					<handler id="editModeSwitch"
-						class="com.top_logic.layout.form.component.edit.EditModeSwitch"
-						clique="edit"
-						resourceKey="tl.command.switchToEdit"
-						activeImage="theme:ICONS_BUTTON_OK"
-						activeResourceKey="tl.command.save"
-					/>
-					<handler id="restrictedSwitchToAJAXEdit" class="com.top_logic.layout.form.component.RestrictedSwitchEditCommandHandler"
-						clique="edit"/>
-					<handler id="nullModelSwitchToAJAXEdit" class="com.top_logic.layout.form.component.NullModelSwitchEditCommandHandler"
-						clique="edit"/>
-					<handler id="listSwitchToAJAXEdit" class="com.top_logic.layout.form.component.SwitchEditCommandHandler"
-						clique="edit">
-						<executability>
-							<reference rule-id="SwitchToEditMode" />
-							<rule class="com.top_logic.layout.admin.component.EditListComponent$NonSystemListExecutabilityRule" />
-						</executability>
-					</handler>
-					<handler id="ApplyList" class="com.top_logic.layout.admin.component.EditListComponent$ListApplyCommandHandler"
-						clique="apply" group="System"/>
-					<handler id="ApplySimpleList" class="com.top_logic.layout.admin.component.SimpleEditListComponent$SimpleListApplyCommandHandler"
-						clique="apply" group="System"/>
-					<handler id="CreateNewList" class="com.top_logic.layout.admin.component.EditListComponent$NewListCommandHandler"
-						clique="create"/>
-					<handler id="DeleteList" class="com.top_logic.layout.admin.component.EditListComponent$DeleteListCommandHandler"
-						clique="delete"/>
-					
-					<handler id="EnterMaintenanceWindow" class="com.top_logic.layout.admin.component.MaintenanceWindowComponent$EnterMaintenanceWindowCommandHandler"
-						resourceKey="main.admin.maintenanceWindow.enterDialog.EnterMaintenanceWindow"
-					/>
-					<handler id="LeaveMaintenanceWindow" class="com.top_logic.layout.admin.component.MaintenanceWindowComponent$LeaveMaintenanceWindowCommandHandler"
-						resourceKey="main.admin.maintenanceWindow.exitDialog.LeaveMaintenanceWindow"
-					/>
-					<handler id="EnterMaintenanceWindowDelayed" class="com.top_logic.layout.admin.component.MaintenanceWindowComponent$EnterMaintenanceWindowDelayedCommandHandler"/>
-					
-					<handler id="sortConfigOpenForControlRepresentable" class="com.top_logic.layout.table.control.SortConfigDialog$OpenForControlRepresentable"/>
-					<handler id="sortConfigOpenForTableComponent" class="com.top_logic.layout.table.control.SortConfigDialog$OpenForTableComponent"/>
-					
-					<handler id="ChoiceChartCommand" class="com.top_logic.base.chart.component.ChoiceJFreeChartComponent$ChoiceChartCommand"/>
-					<handler id="refreshFilters" class="com.top_logic.base.chart.flex.control.FilterRefreshCommandHandler"
-						clique="refresh"/>
-					<handler id="DeleteSimpleWrapper" class="com.top_logic.knowledge.gui.layout.form.DeleteSimpleWrapperCommandHandler"
-						clique="delete"/>
-					<handler id="DeleteSimpleWrapperWithLogEvent" class="com.top_logic.knowledge.gui.layout.form.DeleteSimpleWrapperWithLogEventCommandHandler"
-						clique="delete"/>
-					
-					<handler id="signalStop" class="com.top_logic.layout.progress.AJAXProgressComponent$SignalStopProgress"/>
-					
-					<handler id="scheduleTask" class="com.top_logic.util.sched.layout.ScheduleTaskCommandHandler" 
-						group="Write" target="selection(self())" image="theme:START_SERVICE"
-					/>
-					<handler id="stopTask" class="com.top_logic.util.sched.layout.StopTaskCommand" 
-						group="Write" target="selection(self())" image="theme:STOP_SERVICE"
-					/>
-					<handler id="deactivateTask" class="com.top_logic.util.sched.layout.active.DeactivateTaskCommand"
-						group="Write" target="selection(self())" image="theme:PAUSE"
-					/>
-					<handler id="activateTask" class="com.top_logic.util.sched.layout.active.ActivateTaskCommand"
-						group="Write" target="selection(self())" image="theme:RESTART_SERVICE"
-					/>
-					<handler id="resetTaskActive" class="com.top_logic.util.sched.layout.active.ResetTaskActiveCommand"
-						group="Write" target="selection(self())" image="theme:ICON_UNDO"
-					/>
-					<handler id="releaseTaskClusterLock" class="com.top_logic.util.sched.layout.ReleaseTaskClusterLockCommand"
-						group="Write" 
-						confirmation="com.top_logic.tool.boundsec.confirm.DefaultConfirmation"
-						image="theme:ICONS_BUTTON_CLEAR"
-						target="selection(self())"
-					/>
-					
-					<handler id="newUnit" class="com.top_logic.layout.unit.NewUnitCommandHandler"
-						clique="create"/>
-					<handler id="applyUnit" class="com.top_logic.layout.unit.ApplyUnitCommandHandler"
-						clique="apply" group="System"/>
-					<handler id="deleteUnit" class="com.top_logic.layout.unit.DeleteUnitCommandHandler"
-						clique="delete"/>
-					         
-					<handler id="resolveBookmark" class="com.top_logic.tool.boundsec.commandhandlers.DefaultBookmarkHandler"/>
-					<handler id="showBookmarkLink"
-						clique="additional"
-						group="Read"
-						image="theme:BOOKMARK_LINK"
-						resourceKey="tl.command.showBookmarkLink"
-						class="com.top_logic.layout.bookmark.ShowBookmarkLinkCommandHandler"
-					/>
-					
-					<handler id="cancelProgress" class="com.top_logic.layout.progress.CancelProgressHandler"/>
-					<handler id="downloadExportData" class="com.top_logic.tool.export.progress.ExportDownloadComponent$Download"/>
-
-		            <handler id="startMemoryObserver" class="com.top_logic.knowledge.monitor.MemoryObserverTableComponent$StartMemoryObserverCommand"
-						clique="start"
-						resourceKey="admin.sys.memoryObserver.startMemoryObserver"
-					/>
-		            <handler id="stopMemoryObserver" class="com.top_logic.knowledge.monitor.MemoryObserverTableComponent$StopMemoryObserverCommand"
-						clique="stop"
-						resourceKey="admin.sys.memoryObserver.stopMemoryObserver"
-					/>
-		            <handler id="runGarbageCollection" class="com.top_logic.knowledge.monitor.MemoryObserverTableComponent$RunGarbargeCollectionCommand"
-						clique="additional"/>
-					
-					<handler id="openStructureEditCompareView" class="com.top_logic.layout.form.treetable.component.OpenStructureEditCompareViewCommand"/>
-					<handler id="switchToOverlayCompareView" class="com.top_logic.layout.table.tree.compare.OverlayCompareCommand"/>
-					<handler id="switchToSideBySideCompareView" class="com.top_logic.layout.table.tree.compare.SideBySideCompareCommand"/>
-					<handler id="showNextChange" class="com.top_logic.layout.table.tree.compare.ShowNextChangeCommand"/>
-					<handler id="showPreviousChange" class="com.top_logic.layout.table.tree.compare.ShowPreviousChangeCommand"/>
-
-					<handler id="reloadI18N"
-						class="com.top_logic.layout.debug.ReloadI18NCommand"
-						clique="debugButtons"
-						executability="DebugOnly, RootOnlyInProduction"
-						image="theme:IMAGE_BUTTONS_I18N_RELOAD22"
-					/>
-					<handler id="reloadTheme"
-						class="com.top_logic.layout.debug.ReloadThemeCommand"
-						clique="debugButtons"
-						executability="DebugOnly, RootOnlyInProduction"
-						image="theme:IMAGE_BUTTONS_THEME_RELOAD22"
-						resourceKey="debug.button.reloadTheme"
-					/>
-					<handler id="toggleAlwaysShowKeys"
-						activeCssClasses="active pushed"
-						activeImage="theme:IMAGE_BUTTONS_I18N_DEBUG_ACTIVE22"
-						class="com.top_logic.layout.debug.ToggleShowKeyCommand"
-						clique="debugButtons"
-						executability="DebugOnly, RootOnlyInProduction"
-						image="theme:IMAGE_BUTTONS_I18N_DEBUG22"
-						resourceKey="debug.button.toggleAlwaysShowKeys"
-					/>
-					<handler id="toggleShowAllCommands"
-						activeCssClasses="active pushed"
-						activeImage="theme:IMAGE_BUTTONS_TOGGLE_SHOW_ALL_COMMANDS_ACTIVE"
-						class="com.top_logic.layout.debug.ToggleShowAllCommands"
-						clique="debugButtons"
-						executability="DebugOnly, RootOnlyInProduction"
-						image="theme:IMAGE_BUTTONS_TOGGLE_SHOW_ALL_COMMANDS"
-						resourceKey="debug.button.toggleShowAllCommands"
-					/>
-
-		            <handler id="toggleDesignModeCommand" class="com.top_logic.layout.editor.commands.ToggleDesignModeCommand"
-		            	clique="layout-editor-reset"
-						image="theme:layouts.themes.default.toolrow.designModeButton.ToggleDesignModeCommand"
-						activeImage="theme:layouts.themes.default.toolrow.designModeButton.ToggleDesignModeCommand@active"
-						activeResourceKey="tl.command.toggleDesignModeCommand.active"
-		            >
-						<executability>
-	<!-- The toggle design mode button is currently just visible for the "root" 
-		user. A normal user which would add a new component would not see the component, 
-		because it would be hidden for security reasons. -->
-							<rule class="com.top_logic.tool.execution.RootOnlyExecutabilityRule" />
-						</executability>
-					</handler>
-					<handler id="configureTabs" class="com.top_logic.layout.editor.commands.ConfigureTabsCommand"
-						image="theme:CONFIGURE_TABS_ICON"
-						clique="layout-editor-properties"
-						group="System"
-					/>
-					<handler id="releaseLayout" class="com.top_logic.layout.editor.commands.ReleaseLayoutConfiguration"
-						image="theme:layouts.themes.default.toolrow.designModeButton.ReleaseLayout"
-						clique="layout-editor-reset"
-					>
-						<executability>
-							<rule class="com.top_logic.tool.execution.RootOnlyExecutabilityRule" />
-						</executability>
-					</handler>
-					<handler id="exportLayout" class="com.top_logic.layout.editor.commands.ExportLayoutCommandHandler"
-						image="theme:layouts.themes.default.toolrow.ExportLayout"
-						clique="layout-editor-reset"
-						executability="IDEOnly, RootOnlyInProduction"
-					/>
-					<handler id="resetLayoutConfig" class="com.top_logic.layout.editor.commands.ResetLayoutConfiguration"
-						group="System"
-						clique="layout-editor-reset"
-					/>
-					<handler id="editDialogCommand" class="com.top_logic.layout.editor.commands.EditComponentCommand"
-						clique="layout-editor-properties"
-						group="System"
-		            />
-					<handler id="deleteDialogCommand" class="com.top_logic.layout.editor.commands.DeleteComponentCommand"
-						clique="layout-editor-delete"
-						group="System"
-		            />
-					<handler id="addComponentCommand" class="com.top_logic.layout.editor.commands.AddComponentCommand"
-						clique="default-toolbar"
-						image="theme:com.top_logic.layout.Icons.ADD_COMPONENT_COMMAND"
-						group="System"
-		            />
-					<handler id="editComponentCommand" class="com.top_logic.layout.editor.commands.EditComponentCommand"
-						clique="layout-editor-properties"
-						group="System"
-		            />
-					<handler id="editLayoutCommand" class="com.top_logic.layout.editor.commands.EditLayoutCommand"
-						clique="layout-editor-layout"
-						group="System"
-						supported-templates="com.top_logic/layout.template.xml, com.top_logic/contentLayout.template.xml"
-		            />
-					<handler id="addDialogCommand" class="com.top_logic.layout.editor.commands.AddDialogCommand"
-						image="theme:com.top_logic.layout.Icons.ADD_DIALOG_COMMAND"
-						clique="layout-editor-add"
-						group="System"
-		            />
-					<handler id="addTabCommand" class="com.top_logic.layout.editor.commands.AddTabCommand"
-						image="theme:com.top_logic.layout.Icons.ADD_TAB_COMMAND"
-						clique="layout-editor-add"
-						group="System"
-		            />
-					<handler id="deleteComponentCommand" class="com.top_logic.layout.editor.commands.DeleteComponentCommand"
-						image="theme:com.top_logic.layout.Icons.DELETE_COMPONENT_COMMAND"
-						clique="layout-editor-delete"
-						group="System"
-		            />
-					<handler id="addTileCommand" class="com.top_logic.layout.editor.commands.AddTileCommand"
-						image="theme:com.top_logic.layout.Icons.ADD_TAB_COMMAND"
-						group="System"
-		            />
-					<handler id="stepOutTileCommand" class="com.top_logic.mig.html.layout.tiles.StepOutCommand"
-						clique="tile-navigation"
-						image="theme:TILES_STEP_OUT_TILE_ICON"
-					/>
-				</handlers>
-			</instance>		
 		</config>
 		
 		<config service-class="com.top_logic.tool.execution.service.CommandApprovalService">
@@ -1514,27 +671,11 @@
 			</instance>
 		</config>
 		
-		<config service-class="com.top_logic.base.services.simpleajax.RequestLockFactory">
-			<instance class="com.top_logic.base.services.simpleajax.DefaultRequestLockFactory">
-				<max-writers>5</max-writers>
-				<max-waiting-readers>3</max-waiting-readers>
-				<reorder-timeout>2500</reorder-timeout>
-				<writer-waiting-time>30000</writer-waiting-time>
-				<reader-waiting-time>15000</reader-waiting-time>
-				<seed-limit>10000</seed-limit>
-			</instance>
-		</config>
-		
 		<config service-class="com.top_logic.knowledge.wrap.person.PersonManager">
 			<instance class="com.top_logic.knowledge.wrap.person.PersonManager"
 					  super-user-name="root"
 					  person-name-pattern="[-_\p{L}\p{N}.@+~]+"
 					  >
-			</instance>
-		</config>
-		<config service-class="com.top_logic.util.error.ErrorHandlingHelper">
-			<instance class="com.top_logic.util.error.ErrorHandlingHelper">
-				<renderer class="com.top_logic.util.error.ErrorRenderer" />
 			</instance>
 		</config>
 		
@@ -1643,35 +784,6 @@
 			/>
 		</config>
 		
-		<config service-class="com.top_logic.layout.form.boxes.tag.BoxLayoutTag$ConfigService"
-			enabled="true">
-			<instance class="com.top_logic.layout.form.boxes.tag.BoxLayoutTag$ConfigService">
-				<layouts>
-					<layout name="horizontal" 
-						implementation="com.top_logic.layout.form.boxes.layout.HorizontalLayout">
-					</layout>
-					<layout name="vertical" 
-						implementation="com.top_logic.layout.form.boxes.layout.VerticalLayout">
-					</layout>
-					<layout name="twoColumns">
-						<implementation class="com.top_logic.layout.form.boxes.layout.ColumnsLayout"
-							columns="2"
-						/>
-					</layout>
-					<layout name="threeColumns">
-						<implementation class="com.top_logic.layout.form.boxes.layout.ColumnsLayout"
-							columns="3"
-						/>
-					</layout>
-					<layout name="fourColumns">
-						<implementation class="com.top_logic.layout.form.boxes.layout.ColumnsLayout"
-							columns="4"
-						/>
-					</layout>
-				</layouts>
-			</instance>
-		</config>
-
 		<config service-class="com.top_logic.layout.scripting.recorder.ref.ModelResolver">
 			<instance class="com.top_logic.layout.scripting.recorder.ref.ModelResolver">
 				<priorities>
@@ -1683,31 +795,14 @@
 				</priorities>
 				<schemes>
 					<!-- Only for resolving names, not useful for building names. -->
-					<scheme class="com.top_logic.layout.scripting.recorder.ref.value.form.FieldLabelNaming" priority="resolve-only"/>
-					<scheme class="com.top_logic.layout.scripting.recorder.ref.value.form.FieldValueNaming" priority="resolve-only"/>
-					<scheme class="com.top_logic.layout.scripting.recorder.ref.value.form.FieldRawValueNaming" priority="resolve-only"/>
-					<scheme class="com.top_logic.layout.scripting.recorder.ref.value.form.FieldOptionsNaming" priority="resolve-only"/>
-					<scheme class="com.top_logic.layout.scripting.recorder.ref.value.form.FieldOptionLabelsNaming" priority="resolve-only"/>
-					<scheme class="com.top_logic.layout.scripting.recorder.ref.value.form.FieldPlaceholderNaming" priority="resolve-only"/>
-					<scheme class="com.top_logic.layout.scripting.recorder.ref.ObjectAspectNaming" priority="resolve-only"/>
 					<scheme class="com.top_logic.layout.scripting.recorder.ref.ConfigValueNaming" priority="resolve-only"/>
-					<scheme class="com.top_logic.layout.component.ComponentModelNamingScheme" priority="resolve-only"/>
-					<scheme class="com.top_logic.layout.table.provider.ButtonColumnProvider$CommandInTableRowNaming" priority="resolve-only"/>
 
-					<!-- Top position to make sure, that these schemes are only the last resort. -->
-					<scheme class="com.top_logic.layout.scripting.recorder.ref.ValueRefNaming" priority="fallback" />
-					<scheme class="com.top_logic.layout.scripting.recorder.ref.ValueRefNamingDirect" priority="fallback" />
-					<scheme class="com.top_logic.layout.scripting.recorder.ref.value.DisplayedTableRowNaming" priority="fallback" />
 					<scheme class="com.top_logic.layout.scripting.recorder.ref.JavaConstantNaming"/>
 					<scheme class="com.top_logic.layout.scripting.recorder.ref.SingletonNaming"/>
 					<scheme class="com.top_logic.layout.scripting.recorder.ref.ValueInContextNamingScheme"/>
-					<scheme class="com.top_logic.layout.scripting.recorder.ref.UniqueDownloadNamingScheme"/>
 
 					<scheme class="com.top_logic.model.form.definition.FormDefinitionNaming"/>
 					<scheme class="com.top_logic.layout.scripting.recorder.ref.ConfigurationItemNaming"/>
-					<scheme class="com.top_logic.layout.scripting.recorder.ref.ui.form.ListFieldIndexNaming"/>
-					<scheme class="com.top_logic.layout.scripting.recorder.ref.ui.form.OptionByLabelNaming" priority="preferred" />
-					<scheme class="com.top_logic.layout.scripting.recorder.ref.ui.table.LabeledTableRowNaming" priority="preferred" />
 
 					<scheme class="com.top_logic.layout.scripting.recorder.ref.value.BooleanNaming" priority="preferred"/>
 					<scheme class="com.top_logic.layout.scripting.recorder.ref.value.IntNaming" priority="preferred"/>
@@ -1721,73 +816,21 @@
 					<scheme class="com.top_logic.layout.scripting.recorder.ref.value.MapNaming" priority="preferred"/>
 					<scheme class="com.top_logic.layout.scripting.recorder.ref.value.ClassNaming" priority="preferred"/>
 					<scheme class="com.top_logic.layout.scripting.recorder.ref.value.ResKeyNaming" priority="preferred"/>
-					<scheme class="com.top_logic.layout.scripting.recorder.ref.value.ComponentNameNaming" priority="preferred"/>
 					<scheme class="com.top_logic.layout.scripting.recorder.ref.value.AliasNaming" priority="resolve-only"/>
 					<scheme class="com.top_logic.model.util.scripting.TLModelPartNaming" priority="preferred"/>
 
-					<scheme class="com.top_logic.layout.scripting.recorder.ref.TreeObjectPathNaming"/>
-					<scheme class="com.top_logic.layout.scripting.recorder.ref.TreeLabelPathNaming" priority="preferred"/>
 					<scheme class="com.top_logic.layout.scripting.recorder.ref.value.object.IndexedObjectNaming" priority="fallback"/>
 
-					<scheme class="com.top_logic.layout.scripting.recorder.specialcases.PersonalizedExpandableNamingScheme"/>
-					<scheme class="com.top_logic.layout.component.ComponentNamingScheme"/>
-					<scheme class="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming"/>
-					<scheme class="com.top_logic.layout.tabbar.TabBarNamingScheme"/>
-					
-					<scheme class="com.top_logic.layout.form.FormMemberNamingScheme"/>
-					<scheme class="com.top_logic.layout.scripting.recorder.ref.ui.form.GlobalFormMemberNaming"/>
-					<scheme class="com.top_logic.layout.scripting.recorder.ref.ui.form.DefaultFormMemberNaming"/>
-					<scheme class="com.top_logic.layout.form.tag.DeckFieldNamingScheme"/>
-					<scheme class="com.top_logic.layout.form.FormDialogNamingScheme"/>
-					<scheme class="com.top_logic.layout.form.FuzzyFormMemberNaming"/>
-
-					<scheme class="com.top_logic.layout.table.DefaultTableDataNamingScheme"/>
-					<scheme class="com.top_logic.layout.table.GenericTableDataNaming" />
-					<scheme class="com.top_logic.layout.table.tree.TreeTableComponentNodeLabelNaming" />
-					<scheme class="com.top_logic.layout.table.control.FilterFormOwner$Naming"/>
 					<scheme class="com.top_logic.layout.scripting.recorder.ref.BranchNamingScheme"/>
 					<scheme class="com.top_logic.layout.scripting.recorder.ref.RevisionNamingScheme"/>
 					<scheme class="com.top_logic.layout.scripting.recorder.ref.LastRevisionNamingScheme"/>
 					<scheme class="com.top_logic.layout.scripting.recorder.ref.WrapperInRevisionNaming"/>
-					<scheme class="com.top_logic.layout.tree.breadcrumb.BreadcrumbDataNamingScheme"/>
-					<scheme class="com.top_logic.layout.tree.breadcrumb.GenericBreadcrumbDataOwnerNaming"/>
-					<scheme class="com.top_logic.layout.folder.FolderDataOwner$OwnedFolderDataNaming"/>
 					<scheme class="com.top_logic.util.CountryNamingScheme"/>
-					<scheme class="com.top_logic.layout.tree.renderer.TreeCellRenderer$ToggleNaming"/>
-					<scheme class="com.top_logic.layout.form.FormMemberBusinessObjectNamingScheme"/>
-					<scheme class="com.top_logic.mig.html.SelectionModelNaming" />
-					<scheme class="com.top_logic.layout.component.model.NoSelectionModelNaming" />
 					<scheme class="com.top_logic.tool.boundsec.BoundedRoleNamingScheme" />
-					<scheme class="com.top_logic.layout.tree.TreeDataNamingScheme"/>
 					<scheme class="com.top_logic.knowledge.wrap.list.FastListNaming"/>
-					<scheme class="com.top_logic.layout.form.decorator.CompareTableOwnerNamingScheme"/>
-					<scheme class="com.top_logic.layout.scripting.recorder.ref.ui.form.FormMemberTooltipNaming"/>
-					<scheme class="com.top_logic.layout.scripting.recorder.ref.ui.form.FormMemberTooltipCaptionNaming"/>
-					<scheme class="com.top_logic.layout.scripting.recorder.ref.ui.form.FormFieldMandatoryNaming"/>
-					<scheme class="com.top_logic.layout.scripting.recorder.ref.ui.form.SelectFieldOptionsNaming"/>
-					<scheme class="com.top_logic.layout.scripting.recorder.ref.ui.button.LabeledButtonNaming"/>
-					<scheme class="com.top_logic.layout.scripting.recorder.ref.ui.button.ButtonLabelNaming"/>
-					<scheme class="com.top_logic.layout.scripting.recorder.ref.ui.button.ButtonTooltipNaming"/>
-					<scheme class="com.top_logic.layout.scripting.recorder.ref.ui.button.ButtonTooltipCaptionNaming"/>
-					<scheme class="com.top_logic.layout.scripting.recorder.ref.ui.button.ButtonTooltipElseLabelNaming"/>
-					<scheme class="com.top_logic.layout.scripting.recorder.ref.ui.button.ButtonVisibilityNaming"/>
-					<scheme class="com.top_logic.layout.scripting.recorder.ref.ui.table.TableColumnFilterabilityNaming"/>
-					<scheme class="com.top_logic.layout.scripting.recorder.ref.ui.table.TableColumnSortabilityNaming"/>
-					<scheme class="com.top_logic.layout.scripting.recorder.ref.ui.table.TableColumnsNaming"/>
-					<scheme class="com.top_logic.layout.component.SelectableSelectionNaming"/>
-					<scheme class="com.top_logic.mig.html.GenericSelectionModelNaming" />
-					<scheme class="com.top_logic.mig.html.SelectionNaming" />
-					<scheme class="com.top_logic.mig.html.layout.tiles.scripting.InlinedTileComponentNaming" priority="resolve-only"/>
-					<scheme class="com.top_logic.layout.basic.CommandModelNaming" />
-					<scheme class="com.top_logic.layout.form.popupmenu.PopupCommandNaming" priority="preferred"/>
-					<scheme class="com.top_logic.layout.basic.contextmenu.ElementContextMenuNaming"/>
-					<scheme class="com.top_logic.layout.basic.GenericCommandModelNaming" />
-					<scheme class="com.top_logic.layout.image.gallery.scripting.GalleryNamingScheme"/>
 					<scheme class="com.top_logic.layout.scripting.recorder.ref.ChangeSetNaming"/>
-					<scheme class="com.top_logic.layout.scripting.recorder.ref.TLObjectTreeNaming"/>
 					<scheme class="com.top_logic.layout.scripting.recorder.ref.value.object.GlobalVariableNaming" priority="preferred" />
 					<scheme class="com.top_logic.gui.ThemeNaming"/>
-					<scheme class="com.top_logic.layout.scripting.recorder.ref.ResourceModelNaming"/>
 					<scheme class="com.top_logic.layout.scripting.recorder.ref.TransientTLObjectNaming" priority="resolve-only"/>
 				</schemes>
 			</instance>
@@ -1838,73 +881,15 @@
 		<config config:interface="com.top_logic.util.TopLogicServlet$Config"
 			maxServiceTime="2000"
 		/>
-		<!--  AjaxServlet should - in general - be somewhat faster -->
-		<config config:interface="com.top_logic.base.services.simpleajax.AJAXServlet$Config"
-			maxServiceTime="1000"
-		/>
-		<!--  The TLLayoutServlet can - in general - be somewhat slower -->
-		<config config:interface="com.top_logic.knowledge.gui.layout.TLLayoutServlet$Config"
-			maxServiceTime="2000"
-		/>
-		<config config:interface="com.top_logic.util.TopLogicJspBase$Config"
-			maxServiceTime="2000"
-		/>
 		
 		<config config:interface="com.top_logic.base.time.BusinessYearConfiguration$Config"
 			beginMonth="0"
 			beginDay="1"
 		/>
 		
-		<config config:interface="com.top_logic.tool.export.ExcelExportSupport$Config"
-			className="com.top_logic.tool.export.ExcelExportSupport"
-		/>
-		
-		<config config:interface="com.top_logic.base.administration.TLPerformanceTests$Config"
-			tempDir="%TMP_PATH%/tltest"
-		/>
-		
 		<config config:interface="com.top_logic.util.TLContext$Config"
 			personalConfiguration="com.top_logic.knowledge.wrap.person.TransientPersonalConfiguration"
 		/>
-		
-		<!-- These two default values must remain the same as in the SortConfigDialog$Config -->
-		<config config:interface="com.top_logic.layout.table.control.SortConfigDialog$Config"
-			width="400px"
-			height="350px"
-		/>
-		
-		<config config:interface="com.top_logic.layout.form.control.DataItemControl$Config"
-			forbidEmptyFiles="true"
-		/>
-		
-		<config config:interface="com.top_logic.mig.html.layout.MainLayout$GlobalConfig">
-			<!--
-                According to section 3.1.1. of the XHTML specification (see http://www.w3.org/TR/xhtml1/#docconf),
-                the system identifiers for the various XHTML document type definitions may be configured to point
-                to local copies "to reflect local conventions".
-
-                If no configuration is given, the normative default URLs are used. To use local references,
-                the configured values must point to a DTD relatively to the applications context path.
-
-                Changing this configuration is only necessary, if the clients accessing a TopLogic system
-                have no connection to the internet or/and lack a local XML catalog for resolving system
-                identifiers based on the XHTML public identifiers.
-
-                Note: Namespace URIs are part of the specification and must not be changed. Especially, the
-                XHTML namespace URI is defined to be "http://www.w3.org/1999/xhtml" and must not be changed
-                for any reasons.
-            -->
-               <!--
-                   An example for a system that uses local system identifiers follows.
-                -->
-			<docType dtd="xhtml1-transitional.dtd"
-				path="/xml/dtd/"
-				publicID="-//W3C//DTD XHTML 1.0 Transitional//EN"
-			/>
-			<login-hooks>
-				<login-hook class="com.top_logic.layout.component.configuration.OpenLoginDialogHook"/>
-			</login-hooks>
-		</config>
 		
 		<config config:interface="com.top_logic.dsa.file.DOImporter$Config">
 			<converters>
@@ -1965,17 +950,6 @@
 			</actions>
 		</config>
 		
-		<config config:interface="com.top_logic.layout.messagebox.MessageBox$GlobalConfig">
-		<!-- These two default values must remain the same as in the MessageBox$GlobalConfig -->
-			<width>500</width>
-			<height>250</height>
-			<resizable>true</resizable>
-		</config>
-		
-		<config config:interface="com.top_logic.tool.boundsec.AbstractDownloadHandler$GlobalConfig">
-			<max-direct-download-time>1500</max-direct-download-time>
-		</config>
-		
 		<config config:interface="com.top_logic.model.annotate.DisplayAnnotations$Config">
 			<default-display>checkbox</default-display>
 		</config>
@@ -2024,9 +998,6 @@
 		<config config:interface="com.top_logic.knowledge.service.db2.AbstractFlexDataManager$Config">
 			<fetch-size>10000</fetch-size>
 		</config>
-		<config config:interface="com.top_logic.layout.table.filter.TextFilterViewBuilder$Config">
-			<use-regular-expressions>true</use-regular-expressions>
-		</config>
 		
 		<config config:interface="com.top_logic.knowledge.gui.layout.LayoutConfig"
 			debug-headers-enabled="%tl_enable_debug%"
@@ -2047,26 +1018,6 @@
 			
 			<collection-separator>; </collection-separator>
 		</config>
-
-		<config config:interface="com.top_logic.layout.form.component.AbstractApplyCommandHandler$GlobalConfig">
-			<warnings-disabled>false</warnings-disabled>
-		</config>
-
-		<config config:interface="com.top_logic.common.webfolder.ui.commands.VersionDialog$Config">
-			<columns>_versionDownload, _versionDate, _versionAuthor, _versionSize, _clipboard</columns>
-		</config>
-
-		<config config:interface="com.top_logic.layout.form.model.SelectField$Config"
-				multi-selection-input-enabled="true"
-				substring-match-enabled="true"
-				multi-selection-separator=";"
-				multi-selection-separator-format="; ">
-		</config>
-		
-		<config 
-			config:interface="com.top_logic.layout.structure.KeyEventConfiguration"
-			no-default-action-on-enter="false"
-		/>
 
 		<config config:interface="com.top_logic.gui.config.ColorPaletteConfig">
 			<width>442</width>
@@ -2120,28 +1071,10 @@
 			</colors>
 		</config>
 
-		<config config:interface="com.top_logic.layout.structure.BrowserWindowControl$Config">
-			<!-- Time in milliseconds for which a download survives. -->
-			<download-surviving-time>180000</download-surviving-time>
-		</config>
-
-		<config config:interface="com.top_logic.layout.history.HistoryControl$Config">
-			<!-- numbers of stored history entries -->
-			<history-size>10</history-size>
-			<!-- possible values are "show-dialog" (shows dialog), "ignore-action" (ignores the browser back), or "continue-action" (automatic logout) -->
-            <logout-warn-mode>show-dialog</logout-warn-mode>
-            <!-- possible values are "show-dialog (shows dialog) and "ignore-action" (ignores the action without feedback) -->
-            <not-undoable-warn-mode>show-dialog</not-undoable-warn-mode>
-		</config>
-
 		<config config:interface="com.top_logic.layout.ErrorPage$Config">
 			<pages>
 				<!-- JSP displayed when a requested source could not be found.  -->
 	            <page name="srcNotFoundErrorPage" resource="/jsp/display/error/404ErrorPage.jsp" />
-            	<!-- JSP displayed when a requested dynamic content could not be found. This means ContentHandler that were removed before their content is requested. -->
-    	        <page name="dynamicContentNotFoundErrorPage" resource="/jsp/display/error/ContentNotAvailable.jsp" />
-    	        <!-- JSP displayed when a dwonload is not longer available. -->
-        	    <page name="downloadNotAvailable" resource="/jsp/display/error/DownloadNotAvailable.jsp" />
 			</pages>
 		</config>
 		<config config:interface="com.top_logic.gui.config.ApplicationCustomizations$Config">
@@ -2184,26 +1117,8 @@
 			</customizations>
 		</config>
 		
-		<config config:interface="com.top_logic.base.security.SecurityConfiguration">
-			<layout>
-				<collector class="com.top_logic.tool.boundsec.compound.CompoundSecurityLayoutCommandGroupCollector" />
-			</layout>
-		</config>
-		
 		<config config:interface="com.top_logic.base.office.excel.ExcelAccess$GlobalConfig">
 			<factory class="com.top_logic.base.office.excel.POIExcelAccess$Factory"/>
-		</config>
-		
-		<config config:interface="com.top_logic.base.office.ppt.Powerpoint$GlobalConfig">
-			<legacy-factory class="com.top_logic.base.office.ppt.POIPowerpoint$Factory"/>
-			<xml-factory class="com.top_logic.base.office.ppt.POIPowerpointX$Factory"/>
-		</config>
-		
-		<config config:interface="com.top_logic.layout.image.gallery.ImageSizeConfig">
-			<max-upload-size-megabyte>10</max-upload-size-megabyte>
-			<max-database-size-megabyte>5</max-database-size-megabyte>
-			<transformed-image-width>1920</transformed-image-width>
-			<transformed-image-height>1080</transformed-image-height>
 		</config>
 		
 		<config config:interface="com.top_logic.layout.scripting.recorder.ref.value.object.IndexedObjectNaming$GlobalConfig">
@@ -2218,40 +1133,14 @@
 			</types>
 		</config>
 		
-		<config config:interface="com.top_logic.layout.scripting.recorder.ref.ui.form.FieldAnalyzers">
-			<analyzers>
-				<analyzer class="com.top_logic.layout.scripting.recorder.ref.ui.form.FieldNameMatcher$Analyzer"/>
-				<analyzer class="com.top_logic.layout.scripting.recorder.ref.ui.form.BusinessObjectLabelFieldMatcher$Analyzer"/>
-				<analyzer class="com.top_logic.layout.scripting.recorder.ref.ui.form.BusinessObjectFieldMatcher$Analyzer"/>
-				<analyzer class="com.top_logic.layout.scripting.recorder.ref.ui.form.FormContextMatcher$Analyzer"/>
-				<analyzer class="com.top_logic.layout.scripting.recorder.ref.ui.form.FieldLabelMatcher$Analyzer"/>
-				<analyzer class="com.top_logic.layout.scripting.recorder.ref.ui.form.TreeFieldMatcher$Analyzer"/>
-			</analyzers>
-		</config>
-		
-		<config config:interface="com.top_logic.layout.form.component.LockTimeConfiguration$Config"
-			default-millis="14400000"
-			max-millis="14400000"
-			min-millis="1000"
-		/>
-		
 		<config config:interface="com.top_logic.event.infoservice.InfoService$Config">
 			<fade-out-timer-seconds>6</fade-out-timer-seconds>
 		</config>
-
-		<config config:interface="com.top_logic.layout.scripting.recorder.gui.ScriptingGuiConfig"
-			show-server-script-selector="%tl_enable_debug%"
-		/>
 
 		<config config:interface="com.top_logic.layout.basic.DebuggingConfig"
 			dirtyHandlingDebug="%tl_enable_debug%"
 			inspectEnabled="%tl_enable_debug%"
 			showDebugButtons="%tl_enable_debug%"
-		/>
-		
-		<config config:interface="com.top_logic.layout.form.model.FieldManagement"
-			ComplexField.date.year.min="1900"
-			ComplexField.date.year.max="2100"
 		/>
 		
 		<config config:interface="com.top_logic.base.accesscontrol.ExternalAuthentication"
@@ -2260,78 +1149,14 @@
 			reuseSession="false"
 		/>
 		
-		<config config:interface="com.top_logic.base.services.simpleajax.AJAX"
-			progressBarDelay="500ms"
-			useWaitPaneInFormula="false"
-			waitPaneDelay="1s"
-		/>
-		
-		<config config:interface="com.top_logic.layout.editor.AbstractComponentConfigurationDialogBuilder$GlobalConfig">
-			<customizations>
-				<type name="com.top_logic.mig.html.layout.LayoutInfo">
-					<annotations>
-						<annotation config:interface="com.top_logic.basic.config.annotation.defaults.ItemDefault"
-							value="com.top_logic.mig.html.layout.LayoutInfo"
-						/>
-					</annotations>
-				</type>
-				<property name="com.top_logic.tool.boundsec.CommandHandler$Config#resourceKey">
-					<annotations>
-						<non-nullable/>
-					</annotations>
-				</property>
-				<property name="com.top_logic.tool.boundsec.OpenModalDialogCommandHandler$Config#dialog-name">
-					<annotations>
-						<mandatory />
-					</annotations>
-				</property>
-			</customizations>
-		</config>
-		
-		<config config:interface="com.top_logic.layout.editor.ComponentConfigurationDialogBuilder$GlobalEditConfig">
-			<customizations>
-			</customizations>
-		</config>
-		
 		<config config:interface="com.top_logic.util.monitor.ProtectedNames$Config">
 			<protected-alias pattern="(?i)(_PASS|_CRED|_PWD|_API_KEY|_SECRET)[^_]*$" />
-		</config>
-
-		<config config:interface="com.top_logic.layout.admin.component.TLServicesCommandProvider$Config">
-			<commands-by-service-class service-class="com.top_logic.tool.boundsec.manager.AccessManager">
-				<command id="restartAndReload"
-					class="com.top_logic.layout.admin.component.RestartAndReload"
-					image="theme:ICON_RELOAD_ACCESSMANAGER"
-					resourceKey="class.com.top_logic.tool.boundsec.manager.I18NConstants.RESTART_AND_RELOAD_ACCESS_MANAGER"
-				>
-					<executability>
-						<reference rule-id="InViewMode"/>
-					</executability>
-				</command>
-			</commands-by-service-class>
 		</config>
 
 	</configs>
 	
 	<defaults>
-		<config interface="com.top_logic.layout.structure.LayoutControlFactory$Config">
-			<property name="automatic-toolbars" value="true"/>
-			<property name="automatic-toolbars-in-dialogs" value="true"/>
-			<property name="automatic-maximization-groups" value="true"/>
-		</config>
 		
-		<config interface="com.top_logic.mig.html.layout.Layout$Config">
-			<property name="resizable" value="true"/>
-		</config>
-		
-		<config interface="com.top_logic.layout.form.component.FormComponent$Config">
-			<property name="saveScrollPosition" value="true"/>
-		</config>
-		
-		<config interface="com.top_logic.layout.table.component.TableComponent$Config">
-			<property name="saveScrollPosition" value="true"/>
-		</config>
-
 		<config interface="com.top_logic.basic.sql.OracleHelper$Config">
 			<property name="varchar-limit" value="4000"/>
 			<property name="nvarchar-limit" value="4000"/>
@@ -2349,27 +1174,9 @@
 			<property name="nvarchar-limit" value="2000"/>
 		</config>
 		
-		<config interface="com.top_logic.layout.table.component.AbstractTableFilterProvider$Config">
-			<property name="show-option-entries" value="true"/>
-			<property name="separate-option-display-threshold" value="20"/>
-			<property name="show-non-matching-options" value="false"/>
-		</config>
-		
-		<config interface="com.top_logic.layout.structure.TableWithSidebar$Config">
-			<property name="initiallyMinimized" value="true"/>
-		</config>
-		
-		<config interface="com.top_logic.layout.structure.TableFilterLayoutControlProvider$Config">
-			<property name="initiallyMinimized" value="true"/>
-		</config>
-		
 		<config interface="com.top_logic.util.StartStopListenerConfig">
 			<property name="enterMaintenanceMode" value="false"/>
 			<property name="deferredBoot" value="false"/>
-		</config>
-		
-		<config interface="com.top_logic.layout.form.selection.TableSelectDialogConfig">
-			<property name="options-per-page" value="150"/>
 		</config>
 		
 	</defaults>

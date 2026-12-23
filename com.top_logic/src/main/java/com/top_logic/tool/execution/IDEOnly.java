@@ -8,10 +8,10 @@ package com.top_logic.tool.execution;
 import java.util.Map;
 
 import com.top_logic.base.operation.OperationMode;
-import com.top_logic.mig.html.layout.LayoutComponent;
+import com.top_logic.tool.execution.service.ApprovalContext;
 
 /**
- * {@link ExecutabilityRule} for a command that must only be shown when running the app outside of a
+ * {@link ExecutabilityCheck} for a command that must only be shown when running the app outside of a
  * real production install, i.e. on a developer workstation or in an automated test.
  *
  * <p>
@@ -25,10 +25,10 @@ import com.top_logic.mig.html.layout.LayoutComponent;
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class IDEOnly implements ExecutabilityRule {
+public final class IDEOnly implements ExecutabilityCheck {
 
 	@Override
-	public ExecutableState isExecutable(LayoutComponent aComponent, Object model, Map<String, Object> someValues) {
+	public ExecutableState isExecutable(ApprovalContext context, Object model, Map<String, Object> someValues) {
 		return DeveloperTools.isIDEToolingAllowed() ? ExecutableState.EXECUTABLE : ExecutableState.NOT_EXEC_HIDDEN;
 	}
 

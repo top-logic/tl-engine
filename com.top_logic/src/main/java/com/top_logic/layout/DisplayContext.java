@@ -51,7 +51,7 @@ public interface DisplayContext extends TLInteractionContext, WindowScopeProvide
 	 * The scope which is currently being rendered or revalidated.
 	 * 
 	 * <p>
-	 * This scope must be used as scope of new {@link Control}s created during rendering or
+	 * This scope must be used as scope of new controls created during rendering or
 	 * revalidation.
 	 * </p>
 	 * 

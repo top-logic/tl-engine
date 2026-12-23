@@ -756,7 +756,7 @@ public class TLDoclet implements Doclet {
 			List<? extends VariableElement> parameters) {
 		// Only class overrides:
 		// ExecutableElement overriddenMethod = methodDoc.overriddenMethod();
-		if (_wellKnown.hasOverrideAnnotation(methodDoc)) {
+		if (_wellKnown.hasOverrideAnnotation(methodDoc) || isInterfaceMethodWithoutSource(methodDoc)) {
 			// System.out.println("Searching override of " + signature(methodDoc.containingClass())
 			// + "." + signature);
 			ExecutableElement foundMethod =
@@ -764,6 +764,18 @@ public class TLDoclet implements Doclet {
 			return foundMethod;
 		}
 		return null;
+	}
+
+	/**
+	 * Whether the given method belongs to an interface of another module.
+	 *
+	 * <p>
+	 * The class file of the interface does not tell that the method overrides another one, since it
+	 * does not contain the {@link Override} annotation.
+	 * </p>
+	 */
+	private boolean isInterfaceMethodWithoutSource(ExecutableElement method) {
+		return containingClass(method).getKind() == ElementKind.INTERFACE && docTrees().getPath(method) == null;
 	}
 
 	private ExecutableElement searchOverriddenMethod(TypeElement clazz, Name simpleName,
@@ -1116,7 +1128,14 @@ public class TLDoclet implements Doclet {
 						// A category of services is shown by its label in the services administration.
 						collectType(type, type);
 					} else if (_wellKnown.hasInAppAnnotation(type)) {
-						collectType(type, type);
+						if (type.getKind() == ElementKind.INTERFACE) {
+							// Implemented in configuration properties of other modules.
+							if (isScriptImplementable(type)) {
+								implementableInterfaces.add(type);
+							}
+						} else {
+							collectType(type, type);
+						}
 					}
 				}
 			}
@@ -1137,6 +1156,11 @@ public class TLDoclet implements Doclet {
 		 * Only interfaces whose source is part of this doclet run are added, see
 		 * {@link #scriptImplementedInterface(ExecutableElement)} for the properties that accept a
 		 * TL-Script.
+		 * </p>
+		 *
+		 * <p>
+		 * An interface that is configured in the properties of other modules only is annotated
+		 * <code>@InApp</code> to export the documentation of its methods.
 		 * </p>
 		 */
 		private void collectImplementableInterfaces(TypeElement configType, Set<TypeElement> included,
@@ -1260,16 +1284,16 @@ public class TLDoclet implements Doclet {
 			if (result.getKind() != ElementKind.INTERFACE) {
 				return null;
 			}
-			if (!result.getTypeParameters().isEmpty()) {
-				return null;
-			}
-			if (isScriptExcluded(result)) {
-				return null;
-			}
-			if (hasOverloadedOrGenericAbstractMethod(result)) {
-				return null;
-			}
-			return result;
+			return isScriptImplementable(result) ? result : null;
+		}
+
+		/**
+		 * Whether a TL-Script can implement the given interface, see
+		 * {@link #scriptImplementedInterface(ExecutableElement)}.
+		 */
+		private boolean isScriptImplementable(TypeElement type) {
+			return type.getTypeParameters().isEmpty() && !isScriptExcluded(type)
+				&& !hasOverloadedOrGenericAbstractMethod(type);
 		}
 
 		/**

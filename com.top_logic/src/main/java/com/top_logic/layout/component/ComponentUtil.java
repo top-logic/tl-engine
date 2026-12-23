@@ -23,7 +23,7 @@ public class ComponentUtil {
 	 * 
 	 * <p>
 	 * If this method returns <code>false</code>, the user should be informed
-	 * through the error message {@link I18NConstants#ERROR_SELECTED_OBJECT_DELETED}.
+	 * through an error message.
 	 * </p>
 	 * 
 	 * @param obj

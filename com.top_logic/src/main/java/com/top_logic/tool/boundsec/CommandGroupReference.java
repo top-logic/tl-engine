@@ -17,7 +17,6 @@ import com.top_logic.tool.boundsec.simple.CommandGroupRegistry;
  * 
  * @see #resolve()
  * @see BoundCommandGroup
- * @see CommandHandler.Config#getGroup()
  * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */

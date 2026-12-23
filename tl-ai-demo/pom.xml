@@ -24,6 +24,10 @@
     <!-- The browser tools: the demo's agents read JavaScript-heavy pages and keep logins in cookie pools. -->
     <dependency>
       <groupId>com.top-logic</groupId>
+      <artifactId>tl-core-classic</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
       <artifactId>tl-ai-browser</artifactId>
     </dependency>
     <!-- pptDeck() for document scripts: Albert writes presentations as PowerPoint files. -->
@@ -135,6 +139,12 @@
     <dependency>
       <groupId>com.top-logic</groupId>
       <artifactId>tl-core</artifactId>
+      <type>test-jar</type>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-core-classic</artifactId>
       <type>test-jar</type>
       <scope>test</scope>
     </dependency>

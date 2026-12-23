@@ -22,10 +22,10 @@ public class UserObjectIndex<N extends AbstractMutableTLTreeNode<N>> {
 	 * Space optimized variant of <code>HashMap<Object, List<N>></code>.
 	 * 
 	 * <p>
-	 * As long as a user object is represented by exactly one {@link DefaultMutableTLTreeNode}, the
+	 * As long as a user object is represented by exactly one default mutable tree node, the
 	 * value of the {@link #nodesByUserObject} map is this unique node. Only if the same object
 	 * occurs more than once in this {@link TLTreeModel}, the object is mapped to a
-	 * {@link LocalList} of {@link DefaultMutableTLTreeNode}s.
+	 * {@link LocalList} of default mutable tree nodes.
 	 * </p>
 	 */
 	private final Map<Object, Object> nodesByUserObject = new HashMap<>();

@@ -7,7 +7,6 @@ package com.top_logic.tool.execution.service.filter;
 
 import com.top_logic.basic.UnreachableAssertion;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
-import com.top_logic.tool.boundsec.CommandHandler;
 import com.top_logic.tool.execution.service.ApprovalContext;
 
 /**
@@ -132,7 +131,7 @@ public interface ExecutionContextFilter {
 	 * @param commandGroup
 	 *        The command group of the executed command.
 	 * @param commandId
-	 *        The concrete {@link CommandHandler#getID() ID} of the executed command. A value of
+	 *        The concrete ID of the executed command. A value of
 	 *        <code>null</code> means to check, if some command with the given command group can be
 	 *        executed.
 	 * @return Whether the given context is relevant, see {@link MatchResult#fromBoolean(boolean)}.

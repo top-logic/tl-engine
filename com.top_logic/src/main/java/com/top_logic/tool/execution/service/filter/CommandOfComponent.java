@@ -13,7 +13,6 @@ import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.mig.html.layout.ComponentName;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
-import com.top_logic.tool.boundsec.CommandHandler;
 import com.top_logic.tool.execution.service.ApprovalContext;
 
 /**
@@ -31,7 +30,7 @@ public class CommandOfComponent extends AbstractConfiguredInstance<CommandOfComp
 	public interface Config extends PolymorphicConfiguration<CommandOfComponent> {
 
 		/**
-		 * The ID of the {@link CommandHandler} to match.
+		 * The ID of the command to match.
 		 * 
 		 * <p>
 		 * If no command ID is given, all commands of the given {@link #getComponent()} match.

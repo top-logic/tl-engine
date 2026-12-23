@@ -183,7 +183,7 @@ Whether a user may perform an operation on an object is decided by two independe
 
 ### Layout Components
 
-UI is assembled declaratively in `*.layout.xml` files under `WEB-INF/layouts/`. See the `tl-layout` skill for the template-call pattern, channel binding, and the component catalog.
+The classic UI is assembled declaratively in `*.layout.xml` files under `WEB-INF/layouts/`. Its components, commands and layouts are in `tl-core-classic`, `tl-element-classic` and `tl-model-search-classic` (see the section "Repository Structure"); the core modules contain no classic UI. See the `tl-layout` skill for the template-call pattern, channel binding, and the component catalog.
 
 ### React Controls (`com.top_logic.layout.react`)
 
@@ -277,6 +277,13 @@ For upgrading an application from TL 7.11 to 8.0, see [the upgrade runbook](com.
 
 ## Repository Structure
 
+- **tl-core-classic/, tl-element-classic/, tl-model-search-classic/** - The classic UI of the core
+  modules `com.top_logic`, `com.top_logic.element` and `com.top_logic.model.search`: components
+  (`LayoutComponent`), form fields, controls, commands (`CommandHandler`, `ExecutabilityRule`),
+  layouts, JSP pages, the `LayoutServlet`, the script recorder. Java packages are the same as in the
+  core module. Further classic UI is in the other modules named `*-classic`. A neutral module or a
+  module of the React UI never depends on one of them; `TestNoClassicUI` in
+  `com.top_logic.demo.react` checks this.
 - **com.top_logic.demo/** - Demo application `tl-demo` with the classic layout UI only: no React
   view layer and none of the services of `com.top_logic.layout.react` / `com.top_logic.layout.view`.
   It depends on the legacy `graphic.blocks.*` diagram stack and serves its webapp resources.

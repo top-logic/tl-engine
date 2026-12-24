@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { isTypeRole } from '../tools/resolve.mjs';
 
 const P = JSON.parse(readFileSync(new URL('../src/primitives.json', import.meta.url)));
 const T = JSON.parse(readFileSync(new URL('../src/tokens.json', import.meta.url)));
@@ -60,7 +61,7 @@ test('jede oberste Gruppe von tokens.json hat eine Regel, und die Untergruppen s
       for (const f of felder) {
         const v = def[f];
         assert.ok(typeof v === 'string' && NAME.test(v), `${gruppe}.${n}.${f} = ${v} — Rollenname ohne Präfix erwartet, kein Wert`);
-        assert.ok(Object.hasOwn(T.measure, `${ROLLE[f]}-${v}`), `${gruppe}.${n}.${f}: Rolle ${ROLLE[f]}-${v} fehlt in measure`);
+        assert.ok(isTypeRole(T, `${ROLLE[f]}-${v}`), `${gruppe}.${n}.${f}: Rolle ${ROLLE[f]}-${v} fehlt in measure und in den Dichten`);
       }
     }
   }
@@ -113,9 +114,12 @@ test('beide Modi belegen dieselben Rollen, nichts wird geerbt', () => {
   assert.deepEqual(Object.keys(T.derived.dark).sort(), Object.keys(T.derived.light).sort());
 });
 
-test('kompakt überschreibt dieselben Maße wie normal, und nie eine Schriftgröße', () => {
+test('kompakt überschreibt dieselben Maße wie normal; von der Schrift nur die des Fließtexts', () => {
   assert.deepEqual(Object.keys(T.density.compact).sort(), Object.keys(T.density.normal).sort());
-  for (const n of Object.keys(T.density.normal)) assert.ok(!n.startsWith('font-'), n);
+  const schrift = Object.keys(T.density.normal).filter((n) => n.startsWith('font-')).sort();
+  assert.deepEqual(schrift, ['font-line-height-body', 'font-size-body']);
+  // Eine Rolle steht entweder in measure oder in der Dichte, nie in beiden.
+  for (const n of Object.keys(T.density.normal)) assert.ok(!Object.hasOwn(T.measure, n), n);
 });
 
 test('Beschriftungen auf Flächen stehen nur unter derived, nie als Referenz', () => {

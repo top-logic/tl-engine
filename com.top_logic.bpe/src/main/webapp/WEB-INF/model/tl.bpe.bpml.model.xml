@@ -8,6 +8,7 @@
 				interface-package="com.top_logic.bpe.bpml.model"
 			/>
 			<factory value="com.top_logic.bpe.bpml.model.TlBpeBpmlFactory"/>
+			<fulltext-relevant value="false"/>
 		</annotations>
 		<datatype name="BPTimeGranularity"
 			db_type="string"

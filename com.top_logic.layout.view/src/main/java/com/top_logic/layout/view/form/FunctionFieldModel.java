@@ -162,6 +162,7 @@ public class FunctionFieldModel extends BoundFieldModel {
 	@Override
 	public void setValue(Object value) {
 		if (_valueRejected && isObjectDeleted()) {
+			dropEdit(value);
 			return;
 		}
 		Object shownValue = getValue();

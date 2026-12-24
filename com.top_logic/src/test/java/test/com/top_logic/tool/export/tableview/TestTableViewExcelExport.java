@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
+import java.util.function.Function;
 
 import junit.framework.Test;
 
@@ -40,8 +41,10 @@ import com.top_logic.basic.AbortExecutionException;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.provider.LabelProviderService;
+import com.top_logic.table.Aggregator;
 import com.top_logic.table.CellContent;
 import com.top_logic.table.Column;
+import com.top_logic.table.Group;
 import com.top_logic.table.GroupSpec;
 import com.top_logic.table.SortSpec;
 import com.top_logic.table.TreeStructure;
@@ -54,6 +57,7 @@ import com.top_logic.table.impl.ListRowSource;
 import com.top_logic.table.impl.TreeRowSource;
 import com.top_logic.tool.export.AbstractExcelCellRenderer;
 import com.top_logic.tool.export.ExcelCellRenderer;
+import com.top_logic.tool.export.FormattedValueExcelRenderer;
 import com.top_logic.tool.export.tableview.ExportMonitor;
 import com.top_logic.tool.export.tableview.TableViewExcelExport;
 import com.top_logic.tool.export.tableview.TableViewExcelExport.Snapshot;
@@ -66,6 +70,8 @@ public class TestTableViewExcelExport extends BasicTestCase {
 	private record Ticket(String name, String status, int effort, Date due, List<String> tags) {
 		// Test fixture.
 	}
+
+	private static final String AMOUNT = "#,##0.00##";
 
 	private static final Date DUE = new Date(1767225600000L);
 
@@ -271,6 +277,105 @@ public class TestTableViewExcelExport extends BasicTestCase {
 	}
 
 	/**
+	 * Writes the aggregates of a group into its header row, also those of nested groups: a number as
+	 * number by the renderer of the column, a number in a column of other values without that renderer,
+	 * a missing aggregate and a column without one as an empty cell.
+	 */
+	public void testGroupAggregates() throws IOException {
+		List<Column<Ticket, ?>> columns = new ArrayList<>();
+		columns.add(DefaultColumn.<Ticket, String> builder("name", Ticket::name)
+			.label(ResKey.text("Name"))
+			.build());
+		columns.add(DefaultColumn.<Ticket, String> builder("status", Ticket::status)
+			.label(ResKey.text("Status"))
+			.sort(() -> Comparator.naturalOrder())
+			.build());
+		columns.add(DefaultColumn.<Ticket, Integer> builder("effort", Ticket::effort)
+			.label(ResKey.text("Effort"))
+			// No sum for a group with the smallest ticket.
+			.aggregate(displayedByControl(group -> {
+				int sum = group.members().stream().mapToInt(Ticket::effort).sum();
+				return sum == 1 ? null : sum;
+			}))
+			.build());
+		columns.add(DefaultColumn.<Ticket, Date> builder("due", Ticket::due)
+			.label(ResKey.text("Due"))
+			.aggregate(displayedByControl(Group::size))
+			.build());
+		columns.add(DefaultColumn.<Ticket, List<String>> builder("tags", Ticket::tags)
+			.label(ResKey.text("Tags"))
+			.sort(() -> Comparator.comparing(List::toString))
+			.build());
+		DefaultTableView<Ticket> view = DefaultTableView.create(columns, new ListRowSource<>(tickets(), columns));
+		view.group(new GroupSpec(List.of("status", "tags")));
+
+		ExcelCellRenderer amount = new FormattedValueExcelRenderer(AMOUNT);
+		TableViewExcelExport export = new TableViewExcelExport(column -> switch (column) {
+			case "effort" -> amount;
+			case "due" -> new FormattedValueExcelRenderer("yyyy");
+			default -> null;
+		});
+		for (boolean streaming : new boolean[] { true, false }) {
+			Sheet sheet = sheet(export.setStreaming(streaming), view);
+
+			assertEquals("closed (2)", text(sheet, 1, 0));
+			assertEquals("", text(sheet, 1, 1));
+			assertAmount(4, sheet.getRow(1).getCell(2));
+			assertTrue(boldCell(sheet.getRow(1).getCell(2)));
+			assertEquals("", text(sheet, 1, 4));
+			Cell count = sheet.getRow(1).getCell(3);
+			assertEquals(CellType.NUMERIC, count.getCellType());
+			assertEquals(2.0, count.getNumericCellValue());
+			assertFalse("A count is no date.", DateUtil.isCellDateFormatted(count));
+
+			int empty = 0;
+			int inner = 0;
+			for (int n = 2; n <= sheet.getLastRowNum(); n++) {
+				Row row = sheet.getRow(n);
+				if (!boldCell(row.getCell(0))) {
+					assertAmount(row.getCell(2).getNumericCellValue(), row.getCell(2));
+					assertFalse(boldCell(row.getCell(2)));
+				} else if (row.getOutlineLevel() == 1) {
+					inner++;
+					if (row.getCell(2).getCellType() == CellType.NUMERIC) {
+						assertAmount(row.getCell(2).getNumericCellValue(), row.getCell(2));
+					} else {
+						assertEquals("", row.getCell(2).getStringCellValue());
+						empty++;
+					}
+				}
+			}
+			assertEquals(5, inner);
+			assertEquals(1, empty);
+		}
+	}
+
+	/** An aggregator whose content only its UI tier knows, as a table of a view displays it. */
+	private static <V> Aggregator<Ticket, V> displayedByControl(Function<Group<Ticket>, Object> value) {
+		return new Aggregator<>() {
+			@Override
+			public CellContent over(Group<Ticket> group) {
+				return new CellContent.Raw(value.apply(group));
+			}
+
+			@Override
+			public Object exportValue(Group<Ticket> group) {
+				return value.apply(group);
+			}
+		};
+	}
+
+	private static void assertAmount(double expected, Cell cell) {
+		assertEquals(CellType.NUMERIC, cell.getCellType());
+		assertEquals(expected, cell.getNumericCellValue());
+		assertEquals(AMOUNT, cell.getCellStyle().getDataFormatString());
+	}
+
+	private static boolean boldCell(Cell cell) {
+		return cell.getSheet().getWorkbook().getFontAt(cell.getCellStyle().getFontIndex()).getBold();
+	}
+
+	/**
 	 * Freezes the header row and the frozen columns, offers the filter on the header and, without
 	 * fitting, takes the widths the columns are displayed with.
 	 */
@@ -428,8 +533,7 @@ public class TestTableViewExcelExport extends BasicTestCase {
 		int[] contexts = { 0 };
 		ExcelCellRenderer counting = new AbstractExcelCellRenderer() {
 			@Override
-			public Object newCustomContext(com.top_logic.layout.table.TableModel model,
-					com.top_logic.layout.table.model.Column modelColumn) {
+			public Object newCustomContext(ColumnContext column) {
 				return Integer.valueOf(++contexts[0]);
 			}
 

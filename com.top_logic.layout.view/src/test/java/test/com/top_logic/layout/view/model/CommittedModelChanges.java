@@ -88,7 +88,19 @@ public class CommittedModelChanges {
 		 *        The scope the controls built in this context observe the model in.
 		 */
 		public ScopedReactContext(ModelScope scope) {
-			super("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test"));
+			this(scope, new SSEUpdateQueue());
+		}
+
+		/**
+		 * Creates a {@link ScopedReactContext}.
+		 *
+		 * @param scope
+		 *        The scope the controls built in this context observe the model in.
+		 * @param queue
+		 *        Receives the updates the controls send to the client.
+		 */
+		public ScopedReactContext(ModelScope scope, SSEUpdateQueue queue) {
+			super("", "test", queue, new ReactWindowRegistry("test"));
 			_scope = scope;
 		}
 

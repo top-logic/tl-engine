@@ -46,15 +46,6 @@
 				</meta-elements>
 			</instance>
 		</config>
-
-		<config service-class="com.top_logic.knowledge.indexing.DefaultIndexingService" >
-			<instance>
-				<meta-objects>
-					<meta-object value="DemoTypes" />
-					<meta-object value="DemoTypesC" />
-				</meta-objects>
-			</instance>
-		</config>
 		
         <config service-class="com.top_logic.layout.provider.LabelProviderService">
             <instance>
@@ -62,13 +53,18 @@
 		            <provider kind="MODEL" type="DemoTypes:A" implementation="com.top_logic.element.layout.meta.ConfiguredAttributedTooltipProvider" />
 		            <provider kind="MODEL" type="DemoTypes:C" implementation="com.top_logic.element.layout.meta.ConfiguredAttributedTooltipProvider" />
                 </resource-providers>
-               	<context-menus>
-               		<context-menu kind="MODEL" type="DemoTypes:A" >
-            			<command id="ShowInfo" class="com.top_logic.demo.layout.contextMenu.ShowInfoCommand" clique="help"/>
-               		</context-menu>
-               	</context-menus>
             </instance>
         </config>
+
+		<config service-class="com.top_logic.layout.basic.contextmenu.config.ContextMenuService">
+			<instance>
+				<context-menus>
+					<context-menu kind="MODEL" type="DemoTypes:A">
+						<command id="ShowInfo" class="com.top_logic.demo.layout.contextMenu.ShowInfoCommand" clique="help"/>
+					</context-menu>
+				</context-menus>
+			</instance>
+		</config>
         
 		<config service-class="com.top_logic.element.meta.kbbased.filtergen.FilterFactory">
 			<instance>

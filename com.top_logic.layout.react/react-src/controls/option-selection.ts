@@ -1,4 +1,4 @@
-import { React, isInteractiveWithin, ATTR_LONG_PRESS, LONG_PRESS_EVENT } from 'tl-react-bridge';
+import { React, isCommandKeyHeld, isInteractiveWithin, ATTR_LONG_PRESS, LONG_PRESS_EVENT } from 'tl-react-bridge';
 
 /**
  * The selection among the options of a list box - the items of a selectable container, the cards of
@@ -49,8 +49,8 @@ export interface OptionSelection {
  * @param containerRef
  *        The list box, the parent of the options. It receives the long press of an option.
  * @param select
- *        Selects the option with the given key: `toggle` for Ctrl, Cmd or a long press, `range` for
- *        Shift - the command of the control.
+ *        Selects the option with the given key: `toggle` for Ctrl (⌘ on an Apple platform) or a
+ *        long press, `range` for Shift - the command of the control.
  * @param multiSelect
  *        Whether several options may be selected; only then a long press toggles an option.
  */
@@ -91,14 +91,14 @@ export function useOptionSelection(
       },
       onClick: event => {
         if (key !== undefined && !onInner(event)) {
-          select(key, event.ctrlKey || event.metaKey, event.shiftKey);
+          select(key, isCommandKeyHeld(event), event.shiftKey);
         }
       },
       onKeyDown: event => {
         if (key !== undefined && event.target === event.currentTarget
           && (event.key === 'Enter' || event.key === ' ')) {
           event.preventDefault();
-          select(key, event.ctrlKey || event.metaKey, event.shiftKey);
+          select(key, isCommandKeyHeld(event), event.shiftKey);
         }
       },
     };

@@ -198,6 +198,23 @@ public interface TLReference extends TLReferenceBase, TLClassPart {
 	@FrameworkInternal
 	Set<? extends TLObject> getReferers(TLObject element);
 
+	/**
+	 * Whether the objects pointing to an object through this reference can be found with
+	 * {@link TLObject#tReferers(TLReference)}.
+	 *
+	 * <p>
+	 * This depends on the storage of the reference: A computed reference, for example, has no
+	 * backwards navigation, and neither has a reference of a transient model. An abstract reference
+	 * supports backwards navigation, if all its concrete overrides do.
+	 * </p>
+	 *
+	 * <p>
+	 * {@link TLObject#tReferers(TLReference)} fails for a reference that does not support
+	 * backwards navigation.
+	 * </p>
+	 */
+	boolean supportsReferers();
+
 	@Override
 	default ModelKind getModelKind() {
 		return ModelKind.REFERENCE;

@@ -53,7 +53,7 @@ public class ConfigFormatFieldModel extends ConfigFieldModel {
 		// Both the cached value and the default value live in the text domain from here on -
 		// ConfigFieldModel's constructor cached the raw typed value, which would otherwise never
 		// compare equal to the formatted text this class hands out (breaking isDirty()).
-		String text = format(config.value(property));
+		String text = format(super.getValue());
 		setValueInternal(text);
 		setDefaultValue(text);
 	}
@@ -128,7 +128,7 @@ public class ConfigFormatFieldModel extends ConfigFieldModel {
 		if (change.getKind() == Kind.SET) {
 			// The listener reports typed values, the control expects the formatted text.
 			String oldText = format(change.getOldValue());
-			String newText = format(change.getNewValue());
+			String newText = format(newValue(change));
 			setValueInternal(newText);
 			fireValueChanged(oldText, newText);
 		}

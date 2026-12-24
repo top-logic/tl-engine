@@ -31,6 +31,7 @@ import com.top_logic.layout.form.ValueListener;
 import com.top_logic.layout.form.constraints.StartEndDateOrderConstraint;
 import com.top_logic.layout.form.listener.AbstractValueListenerDependency;
 import com.top_logic.layout.form.listener.RadioButtonValueListenerDependency;
+import com.top_logic.layout.form.model.AbstractFormField;
 import com.top_logic.layout.form.model.BooleanField;
 import com.top_logic.layout.form.model.ComplexField;
 import com.top_logic.layout.form.model.FormContext;
@@ -370,7 +371,22 @@ public abstract class GanttChartFilterComponent extends AbstractGanttFilterCompo
 			}
 		});
 		properties.add(new StringListSelectorProperty(PROPERTY_SCALING_OPTION, getInitialScalingOption(),
-			getScalingOptions(), this));
+			getScalingOptions(), this) {
+			@Override
+			protected AbstractFormField createNewFormMember() {
+				AbstractFormField scalingField = super.createNewFormMember();
+				// The chart cannot be drawn without a scaling.
+				scalingField.setMandatory(true);
+				return scalingField;
+			}
+
+			@Override
+			protected Object getValueFromPersonalConfiguration(Object confValue) {
+				// Stored settings may lack the scaling.
+				return super.getValueFromPersonalConfiguration(
+					confValue == null ? getInitialScalingOption() : confValue);
+			}
+		});
 		properties.add(new GranularitySelectorProperty(PROPERTY_SCALING_GRANULARITY, getInitialTimeInterval(),
 			getTimeIntervals(), this));
 		return properties;

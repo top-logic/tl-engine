@@ -48,10 +48,13 @@ public final class OpenAIResponsesRequestBuilder {
 	public static String buildRequestJson(ProviderRequest request) throws ProviderException {
 		OpenAIResponsesRequest req = OpenAIResponsesRequest.create()
 			.setModel(request.model())
-			.setMaxOutputTokens(request.maxOutputTokens())
 			.setStream(true)
 			.setStore(true)
 			.setInput(buildInput(request));
+		// A request without limit leaves the field out: the model then answers as long as it allows.
+		if (request.hasOutputLimit()) {
+			req.setMaxOutputTokens(request.maxOutputTokens());
+		}
 
 		if (request.systemPrompt() != null && !request.systemPrompt().isEmpty()) {
 			req.setInstructions(request.systemPrompt());

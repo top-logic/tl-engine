@@ -26,7 +26,8 @@ The files are in `target/dependency-report`. The section *Problems* names module
   delivered.
 - **A module no other module requires** gets a dependency in the profile `dependency-report` of
   `tl-dependency-report/pom.xml`, see below. `TestDependencyReportModule` in `tl-maven-plugin` fails with the
-  names of the missing modules.
+  names of the missing modules. It also fails for a dependency of the profile on a module that is not part of the
+  build, since the release cannot resolve it.
 - **An execution of the goals `npm-libraries`, `gwt-libraries` or `overlay-libraries`** names its `<phase>`:
   `process-classes` for `gwt-libraries`, `process-resources` for the others. Without it, Maven loads the plugin to find
   out the default phase, even for `mvn validate`, which fails as long as the plugin itself is not built. The same test

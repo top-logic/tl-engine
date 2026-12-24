@@ -22,5 +22,9 @@
       <groupId>com.top-logic</groupId>
       <artifactId>tl-core</artifactId>
     </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-core-classic</artifactId>
+    </dependency>
   </dependencies>
 </project>

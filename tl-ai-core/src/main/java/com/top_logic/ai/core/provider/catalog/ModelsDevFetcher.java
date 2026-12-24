@@ -13,6 +13,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -24,7 +25,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.credential.HttpClients;
@@ -46,9 +46,15 @@ import de.haumacher.msgbuf.server.io.ReaderAdapter;
  * Fetches and parses model metadata from the models.dev catalog API.
  *
  * <p>
- * Given a map of catalog provider IDs to requested model IDs, this class fetches
- * the JSON catalog - or reads the bundled snapshot of it - and extracts only the requested entries
- * into {@link ModelInfo} records.
+ * Given a map of catalog provider IDs to requested model IDs, this class reads the JSON catalog -
+ * the bundled snapshot of it, or the entries of single providers - and extracts only the requested
+ * entries into {@link ModelInfo} records.
+ * </p>
+ *
+ * <p>
+ * The providers of the catalog are read into {@link CatalogProvider} records, see
+ * {@link #readProviders(InputStream)}: the API interface, base URL and credential variables of each
+ * provider, and the models it lists, without their metadata.
  * </p>
  *
  * <p>
@@ -61,7 +67,8 @@ import de.haumacher.msgbuf.server.io.ReaderAdapter;
  *
  * <p>
  * The catalog is read as a stream: providers and models that were not requested are skipped while
- * reading, so the catalog as a whole is never held in memory.
+ * reading, so the catalog as a whole is never held in memory. A downloaded catalog is written to a
+ * file, see {@link #download(String, Path, Duration)}.
  * </p>
  */
 public final class ModelsDevFetcher {
@@ -83,40 +90,71 @@ public final class ModelsDevFetcher {
 	 */
 	private static final String CONTEXT_TIER_TYPE = "context";
 
+	/** Field of a provider entry of the catalog: the ID of the provider. */
+	public static final String PROVIDER_ID = "id";
+
+	/** Field of a provider entry of the catalog: the display name of the provider. */
+	public static final String PROVIDER_NAME = "name";
+
+	/** Field of a provider entry of the catalog: the AI SDK package, the API interface. */
+	public static final String PROVIDER_NPM = "npm";
+
+	/** Field of a provider entry of the catalog: the base URL of the API. */
+	public static final String PROVIDER_API = "api";
+
+	/** Field of a provider entry of the catalog: the names of the credential variables, a list. */
+	public static final String PROVIDER_ENV = "env";
+
+	/** Field of a provider entry of the catalog: the URL of the documentation. */
+	public static final String PROVIDER_DOC = "doc";
+
+	/** Field of a provider entry of the catalog: the models by their IDs, an object. */
+	public static final String PROVIDER_MODELS = "models";
+
+	/** Field of a model entry of the catalog: the ID of the model. */
+	public static final String MODEL_ID = "id";
+
+	/** Field of a model entry of the catalog: the display name of the model. */
+	public static final String MODEL_NAME = "name";
+
+	/**
+	 * Field of a model entry of the catalog: the kind of model; absent for a chat model.
+	 *
+	 * @see CatalogModel#isChat()
+	 */
+	public static final String MODEL_TYPE = "type";
+
+	/**
+	 * The value of {@link #MODEL_TYPE} marking a chat model explicitly.
+	 */
+	public static final String CHAT_MODEL_TYPE = "chat";
+
 	private ModelsDevFetcher() {
 		// Utility class.
 	}
 
 	/**
-	 * Fetches model metadata from the given catalog URL.
+	 * Downloads the catalog from the given URL into the given file.
 	 *
 	 * <p>
 	 * The whole exchange - name resolution, connect, headers and body - must complete within the
-	 * given deadline. The JDK's request timeout ends when the headers arrive, so a server that
-	 * answers at once and then sends its body slowly would otherwise hold the caller for as long as
-	 * it likes. When the deadline passes, the request is cancelled or, once the headers have
-	 * arrived, the body stream is closed.
-	 * </p>
-	 *
-	 * <p>
-	 * The body is parsed while it arrives; the catalog as a whole is never held in memory.
+	 * given deadline. The body is written to the file while it arrives; it is never held in memory.
+	 * When the deadline passes, the request is cancelled.
 	 * </p>
 	 *
 	 * @param catalogUrl
 	 *        The URL to fetch (e.g. "https://models.dev/api.json").
-	 * @param requestedModels
-	 *        Map of catalog provider ID to the set of model IDs to extract.
+	 * @param target
+	 *        The file to write the catalog to; replaced if it exists.
 	 * @param deadline
-	 *        The time the whole fetch may take.
-	 * @return Map of model ID to parsed {@link ModelInfo}, for all successfully resolved models.
+	 *        The time the whole download may take.
 	 * @throws IOException
-	 *         If the catalog could not be fetched within the deadline; the message says why.
+	 *         If the catalog could not be downloaded within the deadline; the message says why.
 	 * @throws InterruptedException
 	 *         If the calling thread was interrupted while waiting; the request is cancelled.
 	 */
-	public static Map<String, ModelInfo> fetch(String catalogUrl, Map<String, Set<String>> requestedModels,
-			Duration deadline) throws IOException, InterruptedException {
-		long end = System.nanoTime() + deadline.toNanos();
+	public static void download(String catalogUrl, Path target, Duration deadline)
+			throws IOException, InterruptedException {
 		HttpRequest request;
 		try {
 			request = HttpRequest.newBuilder()
@@ -127,12 +165,15 @@ public final class ModelsDevFetcher {
 		} catch (IllegalArgumentException ex) {
 			throw new IOException("invalid catalog URL '" + catalogUrl + "'", ex);
 		}
-		// Ended with the fetch: the client is of no use to a later one.
+		// Ended with the download: the client is of no use to a later one.
 		HttpClient client = HttpClient.newBuilder().connectTimeout(deadline).build();
 		try {
-			CompletableFuture<HttpResponse<InputStream>> exchange =
-				client.sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());
-			HttpResponse<InputStream> response;
+			// The future completes when the last byte of the body is written, so that the deadline
+			// of the wait covers the body as well. The JDK's request timeout alone ends when the
+			// headers arrive.
+			CompletableFuture<HttpResponse<Path>> exchange =
+				client.sendAsync(request, HttpResponse.BodyHandlers.ofFile(target));
+			HttpResponse<Path> response;
 			try {
 				response = exchange.get(deadline.toMillis(), TimeUnit.MILLISECONDS);
 			} catch (TimeoutException ex) {
@@ -141,59 +182,16 @@ public final class ModelsDevFetcher {
 				Throwable cause = ex.getCause();
 				throw new IOException(cause.getMessage() != null ? cause.getMessage() : cause.toString(), cause);
 			} finally {
-				// Aborts the exchange when its headers did not arrive.
+				// Aborts an exchange that did not complete.
 				exchange.cancel(true);
 			}
-			try (InputStream body = response.body()) {
-				if (response.statusCode() != 200) {
-					throw new IOException("HTTP " + response.statusCode());
-				}
-				return readBody(body, requestedModels, deadline, end - System.nanoTime());
+			if (response.statusCode() != 200) {
+				throw new IOException("HTTP " + response.statusCode());
 			}
 		} finally {
 			// Not a plain close: that waits without bound for an exchange that ran into the
 			// deadline.
 			HttpClients.close(client);
-		}
-	}
-
-	/**
-	 * Parses the body of a catalog answer, closing it when the deadline passes.
-	 *
-	 * @param remainingNanos
-	 *        The time left until the deadline of the whole fetch.
-	 */
-	private static Map<String, ModelInfo> readBody(InputStream body, Map<String, Set<String>> requestedModels,
-			Duration deadline, long remainingNanos) throws IOException, InterruptedException {
-		AtomicBoolean expired = new AtomicBoolean();
-		CompletableFuture<Void> closer = CompletableFuture.runAsync(() -> {
-			expired.set(true);
-			try {
-				// Ends a read that waits for the next part of the body.
-				body.close();
-			} catch (IOException ex) {
-				Logger.info("Closing the catalog stream at its deadline failed: " + ex.getMessage(),
-					ModelsDevFetcher.class);
-			}
-		}, CompletableFuture.delayedExecutor(Math.max(0, remainingNanos), TimeUnit.NANOSECONDS));
-		Map<String, ModelInfo> result = new HashMap<>();
-		try {
-			parse(new ReaderAdapter(new InputStreamReader(body, StandardCharsets.UTF_8)), requestedModels, result);
-			return result;
-		} catch (IOException | RuntimeException ex) {
-			if (expired.get()) {
-				throw new IOException(noAnswerWithin(deadline), ex);
-			}
-			if (Thread.interrupted()) {
-				InterruptedException interrupted = new InterruptedException("catalog read interrupted");
-				interrupted.initCause(ex);
-				throw interrupted;
-			}
-			// Not swallowed as in parseJson(): an unreadable answer - a proxy's login page served
-			// with 200 - must not replace a catalog that is known to be good.
-			throw new IOException("unreadable catalog: " + ex.getMessage(), ex);
-		} finally {
-			closer.cancel(false);
 		}
 	}
 
@@ -298,12 +296,38 @@ public final class ModelsDevFetcher {
 		reader.endObject();
 	}
 
+	/**
+	 * Parses the entry of one provider of the catalog, extracting only the requested models.
+	 *
+	 * @param providerJson
+	 *        The JSON object the catalog lists under the ID of the provider.
+	 * @param wantedModels
+	 *        The model IDs to extract.
+	 * @return Map of model ID to parsed {@link ModelInfo}.
+	 * @throws IOException
+	 *         If the text is not a readable provider entry.
+	 */
+	public static Map<String, ModelInfo> parseProvider(String providerJson, Set<String> wantedModels)
+			throws IOException {
+		Map<String, ModelInfo> result = new HashMap<>();
+		try {
+			JsonReader reader = new JsonReader(new StringR(providerJson));
+			parseProvider(reader, wantedModels, result);
+			if (reader.peek() != JsonToken.END_DOCUMENT) {
+				throw new IOException("text after the provider entry");
+			}
+		} catch (RuntimeException ex) {
+			throw new IOException(ex.getMessage(), ex);
+		}
+		return result;
+	}
+
 	private static void parseProvider(JsonReader reader, Set<String> wantedModels, Map<String, ModelInfo> result)
 			throws IOException {
 		reader.beginObject();
 		while (reader.hasNext()) {
 			String field = reader.nextName();
-			if ("models".equals(field)) {
+			if (PROVIDER_MODELS.equals(field)) {
 				parseModelsObject(reader, wantedModels, result);
 			} else {
 				reader.skipValue();
@@ -347,6 +371,184 @@ public final class ModelsDevFetcher {
 	}
 
 	/**
+	 * Loads the providers of the bundled snapshot.
+	 *
+	 * <p>
+	 * A snapshot that cannot be read is reported as error and results in an empty list, see
+	 * {@link #loadSnapshot(Map)}.
+	 * </p>
+	 *
+	 * @return The providers of the snapshot, in the order of the catalog.
+	 */
+	public static List<CatalogProvider> loadSnapshotProviders() {
+		try (InputStream in = ModelsDevFetcher.class.getResourceAsStream(SNAPSHOT_RESOURCE)) {
+			if (in == null) {
+				Logger.error("Bundled models.dev snapshot not found on classpath.", ModelsDevFetcher.class);
+				return List.of();
+			}
+			return readProviders(in);
+		} catch (IOException | RuntimeException ex) {
+			Logger.error("Failed to read the providers of the bundled models.dev snapshot: " + ex.getMessage(), ex,
+				ModelsDevFetcher.class);
+			return List.of();
+		}
+	}
+
+	/**
+	 * Reads the providers of the given catalog.
+	 *
+	 * <p>
+	 * Of each model only what {@link CatalogModel} describes is read; the metadata of the models is
+	 * skipped.
+	 * </p>
+	 *
+	 * @param in
+	 *        The UTF-8 encoded models.dev JSON catalog. The stream is not closed.
+	 * @return The providers of the catalog, in its order.
+	 * @throws IOException
+	 *         If the text is not a readable catalog.
+	 */
+	public static List<CatalogProvider> readProviders(InputStream in) throws IOException {
+		List<CatalogProvider> result = new ArrayList<>();
+		try {
+			JsonReader reader = new JsonReader(new ReaderAdapter(new InputStreamReader(in, StandardCharsets.UTF_8)));
+			reader.beginObject();
+			while (reader.hasNext()) {
+				String providerId = reader.nextName();
+				result.add(parseCatalogProvider(reader, providerId));
+			}
+			reader.endObject();
+		} catch (RuntimeException ex) {
+			throw new IOException(ex.getMessage(), ex);
+		}
+		return result;
+	}
+
+	/**
+	 * Parses the entry of one provider of the catalog into a {@link CatalogProvider}.
+	 *
+	 * @param providerId
+	 *        The key the catalog lists the provider under.
+	 * @param providerJson
+	 *        The JSON object the catalog lists under the ID of the provider.
+	 * @return The provider.
+	 * @throws IOException
+	 *         If the text is not a readable provider entry.
+	 */
+	public static CatalogProvider parseCatalogProvider(String providerId, String providerJson) throws IOException {
+		try {
+			JsonReader reader = new JsonReader(new StringR(providerJson));
+			CatalogProvider result = parseCatalogProvider(reader, providerId);
+			if (reader.peek() != JsonToken.END_DOCUMENT) {
+				throw new IOException("text after the provider entry");
+			}
+			return result;
+		} catch (RuntimeException ex) {
+			throw new IOException(ex.getMessage(), ex);
+		}
+	}
+
+	/**
+	 * Parses the provider entry the given reader is positioned at.
+	 *
+	 * <p>
+	 * The provider is identified by the key the catalog lists it under; the field
+	 * {@link #PROVIDER_ID} repeats it and is not read.
+	 * </p>
+	 */
+	private static CatalogProvider parseCatalogProvider(JsonReader reader, String providerId) throws IOException {
+		String name = null;
+		String npm = null;
+		String api = null;
+		List<String> env = List.of();
+		String doc = null;
+		List<CatalogModel> models = List.of();
+
+		reader.beginObject();
+		while (reader.hasNext()) {
+			String field = reader.nextName();
+			switch (field) {
+				case PROVIDER_NAME:
+					name = nextStringOrNull(reader);
+					break;
+				case PROVIDER_NPM:
+					npm = nextStringOrNull(reader);
+					break;
+				case PROVIDER_API:
+					api = nextStringOrNull(reader);
+					break;
+				case PROVIDER_ENV:
+					env = parseStringArray(reader);
+					break;
+				case PROVIDER_DOC:
+					doc = nextStringOrNull(reader);
+					break;
+				case PROVIDER_MODELS:
+					models = parseCatalogModels(reader);
+					break;
+				default:
+					reader.skipValue();
+					break;
+			}
+		}
+		reader.endObject();
+		return new CatalogProvider(providerId, name, npm, api, env, doc, models);
+	}
+
+	private static List<CatalogModel> parseCatalogModels(JsonReader reader) throws IOException {
+		List<CatalogModel> result = new ArrayList<>();
+		reader.beginObject();
+		while (reader.hasNext()) {
+			String modelKey = reader.nextName();
+			result.add(parseCatalogModel(reader, modelKey));
+		}
+		reader.endObject();
+		return result;
+	}
+
+	/**
+	 * Parses the model entry the given reader is positioned at, identified by the key the provider
+	 * lists it under.
+	 */
+	private static CatalogModel parseCatalogModel(JsonReader reader, String modelKey) throws IOException {
+		String name = null;
+		String type = null;
+		reader.beginObject();
+		while (reader.hasNext()) {
+			String field = reader.nextName();
+			switch (field) {
+				case MODEL_NAME:
+					name = nextStringOrNull(reader);
+					break;
+				case MODEL_TYPE:
+					type = nextStringOrNull(reader);
+					break;
+				default:
+					reader.skipValue();
+					break;
+			}
+		}
+		reader.endObject();
+		return new CatalogModel(modelKey, name, type);
+	}
+
+	private static String nextStringOrNull(JsonReader reader) throws IOException {
+		if (reader.peek() == JsonToken.NULL) {
+			reader.nextNull();
+			return null;
+		}
+		return reader.nextString();
+	}
+
+	/**
+	 * The model name a provider configuration uses for the model the catalog lists under the given
+	 * key: the key without the {@link #DEFAULT_VERSION_SUFFIX}, if it has one.
+	 */
+	public static String modelNameOf(String modelKey) {
+		return modelKey.endsWith(DEFAULT_VERSION_SUFFIX) ? modelName(modelKey) : modelKey;
+	}
+
+	/**
 	 * The model name of a catalog key with the {@link #DEFAULT_VERSION_SUFFIX}.
 	 */
 	private static String modelName(String defaultVersionKey) {
@@ -385,7 +587,7 @@ public final class ModelsDevFetcher {
 		while (reader.hasNext()) {
 			String field = reader.nextName();
 			switch (field) {
-				case "id":
+				case MODEL_ID:
 					id = reader.nextString();
 					break;
 				case "family":

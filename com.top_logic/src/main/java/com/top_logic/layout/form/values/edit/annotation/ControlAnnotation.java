@@ -12,7 +12,6 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 import com.top_logic.layout.form.values.edit.ControlAnnotationFormat;
-import com.top_logic.layout.form.values.edit.EditorFactory;
 
 /**
  * Meta-annotation marking an annotation that states what the value of a configuration property
@@ -20,7 +19,7 @@ import com.top_logic.layout.form.values.edit.EditorFactory;
  *
  * <p>
  * The marked annotation names no control. Each form stack maps it to a control in its own
- * configuration, e.g. {@link EditorFactory.Config#getAnnotationControls()} for the classic UI. Only
+ * configuration, e.g. the editor factory for the classic UI. Only
  * marked annotations can be keys of these maps, see {@link ControlAnnotationFormat}.
  * </p>
  *

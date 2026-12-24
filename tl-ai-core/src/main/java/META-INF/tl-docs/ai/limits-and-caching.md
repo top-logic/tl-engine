@@ -1,5 +1,5 @@
 ---
-description: Read before changing what an agent run may cost or what its requests look like - the run limits (<capacity> on AgentRuntimeService with chat-workers, chat-queue, concurrent-runs-per-account, subagent-workers; the limits of the TL-Script of a tool call, script-time-limit, script-max-elements, script-max-total-elements and script-max-depth on AgentRuntimeService, ScriptLimitScope, EvalCancelScope; <budget> on AgentPolicyService with token-budget, money-budget, budget-window-hours; RunLimits, BudgetAllowance), cost accounting (RunCosts, CostCalculator, CostConversion), and the three rules that keep the providers' prompt caches hitting (system prompt fixed for a conversation, <turn-context>, stableToolCount).
+description: Read before changing what an agent run may cost or what its requests look like - the run limits (<capacity> on AgentRuntimeService with chat-workers, chat-queue, concurrent-runs-per-account, subagent-workers; the limits of the TL-Script of a tool call, script-time-limit, script-max-elements, script-max-total-elements and script-max-depth on AgentRuntimeService, ScriptLimitScope, EvalCancelScope; <budget> on AgentPolicyService with token-budget, money-budget, budget-window-hours and the <limits> with <usage-limit> per account, agent, model, role, installation, day or month; an own UsageLimit class; RunLimits, BudgetAllowance), before evaluating or billing what the accounts consumed (the usage ledger, tl.ai.execution:UsageRecord, tl_ai_usage_retention_days), cost accounting (RunCosts, CostCalculator, CostConversion), and the three rules that keep the providers' prompt caches hitting (system prompt fixed for a conversation, <turn-context>, stableToolCount).
 order: 63
 ---
 
@@ -22,6 +22,9 @@ The ceilings an administrator may put on what this installation carries and what
 			<role-budgets>
 				<role-budget name="tl.admin" tokens="0" money="0"/>
 			</role-budgets>
+			<limits>
+				<usage-limit per="account" window="day" tokens="2000000"/>
+			</limits>
 		</budget>
 	</instance>
 </config>
@@ -37,7 +40,8 @@ The ceilings an administrator may put on what this installation carries and what
 | `token-budget` | `0` = unlimited | tokens one account may spend in the window |
 | `money-budget` | `0` = unlimited | money one account may spend in the window, in the system currency; checked only while a rate of USD is valid, see [money](#money) |
 | `budget-window-hours` | `24` | how far back both budgets count - a rolling window |
-| `<role-budget name tokens money>` | none | a budget for the holders of one role, `0` unlimited; an unset attribute says nothing about that budget, and an entry that sets neither stops the start of `AgentPolicyService` |
+| `<role-budget name tokens money>` | none | a budget for the holders of one role, `0` unlimited; an unset attribute says nothing about that budget, and an entry that sets neither is refused |
+| `<limits>` | none | further ceilings: for a role, an agent, a model or the whole installation, over hours, a day or a month, see [usage limits](#usage-limits) |
 
 The settings are read through `RunLimitSettings` from the running services, so a changed ceiling takes effect when `AgentRuntimeService` is restarted and a changed budget when `AgentPolicyService` is; with the service not up, every accessor answers the shipped default. The pools (`BoundedWorkerPool`) read their size and queue on every use and build a new pool when they changed; the tasks the previous pool accepted end there.
 
@@ -58,7 +62,7 @@ Nothing is limited until a figure is set. An application that sets none gets the
 </config>
 ```
 
-Then the cap and the budget apply to each run of an account: each agent run (the chat, `aiAgentChat`, `aiAgentChatAsync`, a scheduled task, A2A) and each call of `aiChat`. A refused call of `aiAgentChat` or `aiChat` fails in the script with `RunLimitExceededException`. Its message is the line of the log: it names the account, the spent tokens and the budget.
+Then the cap and the budget apply to each run of an account: each agent run (the chat, `aiAgentChat`, `aiAgentChatAsync`, a scheduled task, A2A) and each call of `aiChat`. A refused call of `aiAgentChat` or `aiChat` fails in the script with `RunLimitExceededException`. Its message is the line of the log: it names the account, the budget or limit, what was spent and the ceiling.
 
 ### See them
 
@@ -66,7 +70,7 @@ With a budget that one call spends, the second call is refused. For example in `
 
 1. Add `<budget token-budget="10"/>` to `AgentPolicyService` in the configuration of the application and start it.
 2. As `root`, execute `aiChat("Answer only with the word hello.")` in *Administration > Development > Script console*. The model answers: an admitted call always gets its first turn, and this turn spends more than 10 tokens.
-3. Execute the same call again. The script fails with `Permission to run denied: account 'root' spent 341 tokens in the last 24h, which is its budget of 10.` (the figure of the spent tokens depends on the model). The model is not called. `aiAgentChat` with any agent is refused with the same text.
+3. Execute the same call again. The script fails with `Permission to run denied: account 'root', the budget of the last 24h is spent: 341 of 10 tokens.` (the figure of the spent tokens depends on the model). The model is not called. `aiAgentChat` with any agent is refused with the same text.
 4. The log `top-logic.tl-ai.log` has one INFO line of `RunLimits` for each refusal.
 
 ### The chat pool
@@ -94,15 +98,151 @@ A model may ask for several reading tool calls in one answer. `AgentLoop` runs s
 
 ### The per-account cap and the budgets
 
-`RunLimits.admit` in `AgentFactory.runAgent`, the choke point every agent run passes, enforces the per-account cap and both budgets. The TL-Script function `aiChat` builds its own loop without an agent and is admitted the same way: it is a run of the account, also when a script calls it inside another run, and it is refused at the limit before the model is called. The run holds a `RunLimits.Admission` and frees its slot when the loop returns. These **refuse** rather than queue: the account is already being served. The chat pre-checks the cap and the budget the same way it pre-checks the pool (`RunLimits.budgetRefusal` from `ChatProcessor.noRoomReason`), so the ordinary case is a 429 with a sentence rather than a run that writes no answer; the pre-check and the run start share one reading of the spend (`RunLimits.SpendReading`, `RunLimits.reuse`).
+`RunLimits.admit` in `AgentFactory.runAgent`, the choke point every agent run passes, enforces the per-account cap, both budgets and the [usage limits](#usage-limits). The TL-Script function `aiChat` builds its own loop without an agent and is admitted the same way: it is a run of the account, also when a script calls it inside another run, and it is refused at the limit before the model is called. The run holds a `RunLimits.Admission` and frees its slot when the loop returns. These **refuse** rather than queue: the account is already being served. The chat pre-checks the cap and the budget the same way it pre-checks the pool (`RunLimits.budgetRefusal` from `ChatProcessor.noRoomReason`), so the ordinary case is a 429 with a sentence rather than a run that writes no answer; the pre-check and the run start share one reading of the spend (`RunLimits.SpendReading`, `RunLimits.reuse`).
 
-Not counted are a run without a principal (a test context, a boot step) and a **delegated** run: it is part of the run that delegated it. A delegate spends its parent's budget because its `ToolContext` carries the parent's `BudgetAllowance` (`ToolContext.forDelegation`, `forDetachedSubagent`), which keeps delegation from multiplying the budget. The count is in memory, per node, keyed by the account.
+Neither the cap nor the budgets count a run without a principal (a test context, a boot step) and a **delegated** run: it is part of the run that delegated it. A delegate spends its parent's budget because its `ToolContext` carries the parent's `BudgetAllowance` (`ToolContext.forDelegation`, `forDetachedSubagent`), which keeps delegation from multiplying the budget. The count is in memory, per node, keyed by the account.
 
-**The token budget.** At run start `AgentExecutionStore.spentSince(owner, since)` sums every recorded run of the account that started within the window - prompt including its cached part, output including reasoning, every execution row once (delegated children carry their own usage). The read runs on the store's writer thread in a fresh interaction, because the calling thread's view is pinned to an older revision, and finds the rows through the session's owner, so it does not grow with the other accounts' runs; while no budget is configured, no read happens. `budget - spent` is the run's headroom; nothing left refuses the run (`RunLimitExceededException`). The headroom rides on `ToolContext.budgetAllowance()`; `AgentLoop` records every turn's usage and cost into it and stops with `StopReason.BUDGET_EXHAUSTED` (recorded as `ExecutionStatus.REJECTED`) at the end of the turn that spent it - never inside one, so the history stays whole and an admitted run always gets one turn. Without an `AgentExecutionStore` there is nothing to count: a budget that cannot be read admits the run and logs an error.
+**The token budget.** At run start `UsageLedger.spent(selection, since)` sums the [usage records](#the-usage-ledger) of the account within the window - prompt including its cached part, output including reasoning, every request once, whichever agent of the run made it. A record counts in full when its hour overlaps the window. The database does the summing, one row per hour, on the store's writer thread in a fresh interaction, because the calling thread's view is pinned to an older revision; while neither a budget nor a limit is configured, no read happens. `budget - spent` is the run's headroom; nothing left refuses the run (`RunLimitExceededException`). The headroom rides on `ToolContext.budgetAllowance()`; `AgentLoop` records every turn's usage and cost into it and stops with `StopReason.BUDGET_EXHAUSTED` (recorded as `ExecutionStatus.REJECTED`) at the end of the turn that spent it - never inside one, so the history stays whole and an admitted run always gets one turn. Without an `AgentExecutionStore` there is nothing to count: a budget that cannot be read admits the run and logs an error.
+
+**Runs that start together.** Each run sees what was left when it started, and what it spends itself. Several runs of an account, or of a whole installation, that go on at the same time may therefore exceed a budget or limit together. `concurrent-runs-per-account` bounds that.
 
 **Role budgets.** `RunLimitSettings.tokenBudget(heldRoleNames)` and `moneyBudget(heldRoleNames)` take the largest figure among the roles the account holds, a role's `0` being unlimited, and fall back to `token-budget` / `money-budget` for an account holding none of them. A role that sets only `tokens` does not change the money budget of its holders. A role grants headroom and never takes it away.
 
 **Background subagents** queue rather than refuse: a chat's `SubagentJobRegistry` runs at most four at once, and `subagent-workers` bounds them over the installation (`SubagentSlots`). A job beyond either stays `QUEUED`, starts in registration order, and the spawn answer says "queued, position N"; a job cancelled while queued ends `CANCELLED` without running. The turn limit of a run is `max-turns`, see [the agent loop](doc:ai/agent-loop#a-limit-ends-with-an-answer).
+
+### Usage limits
+
+`<limits>` in `<budget>` holds any number of further ceilings. All of them apply, together with the budgets above and independently of each other: the first one that is spent refuses the run or stops it. The element `<usage-limit>` (`ScopedUsageLimit`) is composed of:
+
+| Attribute | Default | What it says |
+|---|---|---|
+| `per` | empty | what has the ceiling for itself: any combination of `account`, `agent` and `model`, separated by commas; empty means one ceiling for everything the limit applies to |
+| `role` | every account | the limit applies to accounts that hold the role on the security root when the run starts; needs `per="account"` |
+| `agent`, `model` | every one | the limit applies to requests of this agent, or to this model whichever provider serves it, and sums only those |
+| `window` | `rolling` | `rolling` (the last `hours`), `day` or `month` (from midnight, in the system time zone of the application) |
+| `hours` | `24` | the length of a rolling window; no effect on a day or a month |
+| `tokens`, `money` | no ceiling | the ceilings, money in the system currency; at least one is needed |
+
+```xml
+<budget>
+	<limits>
+		<!-- Each account 2 million tokens a day. -->
+		<usage-limit per="account" window="day" tokens="2000000"/>
+		<!-- The holders of a role 5 EUR a month each. -->
+		<usage-limit per="account" role="guest" window="month" money="5"/>
+		<!-- One agent 100 EUR a month, across everybody. -->
+		<usage-limit agent="TL_SingleAgent" window="month" money="100"/>
+		<!-- An expensive model 1 million tokens a day for each account. -->
+		<usage-limit per="account" model="claude-opus-4-5" window="day" tokens="1000000"/>
+		<!-- The whole installation 500 EUR a month. -->
+		<usage-limit window="month" money="500"/>
+	</limits>
+</budget>
+```
+
+A limit is refused that has no ceiling, a ceiling that is not positive, a rolling window without a positive number of `hours`, or a `role` without `per="account"`. These rules are constraints of the configuration interfaces: the service editor reports a violation at its field and does not save, and an application with a violation in its configuration files does not start. A role without the account is refused because a usage record does not name the roles of its account: the sum over all holders of a role cannot be computed. A limit for a role reads "every holder of this role may spend that much".
+
+**A limit is asked for each request.** `BudgetAllowance` asks every limit with the account, agent and model of the request, so a limit holds wherever they change during a run:
+
+- **The start.** `RunLimits.admit` checks what applies whatever agent and model the run uses, `AgentLoop` the rest before the first request. The chat pre-checks both (`AgentFactory.budgetRefusal`).
+- **A delegated sub-agent** spends from the limits on its own agent and model. When nothing is left of one, the sub-agent is not started or stops, the agent that delegated to it is told so, and goes on.
+- **Failover** passes over a fallback whose limit is spent. The run ends when no other model is left. A run whose *own* model has a spent limit is refused, and does not fail over.
+- **The summary** of a long conversation is not requested from a model whose limit is spent; the conversation is truncated instead.
+- **Between two turns** the run stops at a spent limit that applies to its next request. A limit on a model it does not use does not matter.
+
+A limit that applies for the first time during a run reads the recorded usage at that moment. A run without a principal is bound by the limits that do not count per account.
+
+**An own limit.** An application implements `UsageLimit`, usually as subclass of `AbstractUsageLimit`, which brings the configuration of the ceilings. The class says which recorded usage a request counts against (`selection`, `null` for a request the limit does not apply to), since when, and how the window is called. Reading, refusing, stopping and the messages are the framework's.
+
+```java
+/** Bounds what the agents of the night jobs consume, each for itself, since midnight. */
+public class NightJobLimit extends AbstractUsageLimit<NightJobLimit.Config> {
+
+	@TagName("night-job-limit")
+	public interface Config extends AbstractUsageLimit.Config<NightJobLimit> {
+		@Mandatory
+		String getAgentPrefix();
+	}
+
+	@CalledByReflection
+	public NightJobLimit(InstantiationContext context, Config config) {
+		super(context, config);
+	}
+
+	@Override
+	public UsageSelection selection(UsageRequest request) {
+		String agent = request.agent();
+		return agent == null || !agent.startsWith(getConfig().getAgentPrefix()) ? null
+			: new UsageSelection(null, agent, null, null);
+	}
+
+	@Override
+	public Date since(Date now) {
+		return UsageWindow.DAY.since(now, 0);
+	}
+
+	@Override
+	public ResKey window() {
+		return UsageWindow.DAY.label(0);
+	}
+}
+```
+
+```xml
+<limits>
+	<night-job-limit agent-prefix="Night_" tokens="5000000"/>
+</limits>
+```
+
+The agent and the model of a `UsageRequest` are `null` while they are not known. A limit that needs them answers `null` then and is asked again. The selection has to include the request, because what the run spends is taken from it. A sentence of its own comes from overriding `refusal` and `stopNotice`.
+
+### The usage ledger
+
+What the accounts consume is recorded in the objects `tl.ai.execution:UsageRecord`, written by `UsageLedger` for every answered request. The budgets, the limits and the consumption shown in [the agent activity](doc:ai/recorded-conversations#evaluating-runs) read them, and an application can evaluate them. One record sums the requests of one hour that agree in account, conversation, subject of the conversation, agent, provider, model and purpose:
+
+| Attribute | Content |
+|---|---|
+| `startOfHour` | the hour |
+| `account`, `accountName` | who consumed it; the name stays when the account is deleted |
+| `session`, `subject` | the conversation and the object it is about, empty once they are deleted |
+| `agent`, `provider`, `model` | who asked, and what answered |
+| `purpose` | what the request was for, a classifier of `tl.ai.execution:UsagePurpose`: the answer of an agent, the summary of a long conversation, the title of a chat, the revision of a draft, the judgement of an evaluation |
+| `inputTokens`, `outputTokens`, `cacheReadTokens`, `cacheWriteTokens` | the tokens that count against a budget; `thinkingTokens` is a share of `outputTokens` |
+| `cost` | in US dollars |
+
+- **Deleting a chat, its runs or its account does not lower what was spent.** The records stay.
+- **The records are not versioned.** They have no history, and a change of one is not found in the change log.
+- **They are readable for administrators only.** A script that runs with the rights of another account sees none.
+- **They are deleted after `usage-retention-days`** of `AgentExecutionStore`, by default 365, set with the environment variable `tl_ai_usage_retention_days`; `0` keeps them forever. A record that a budget or a limit still counts is kept, however short that time is, also for a calendar month and for a limit of an application.
+- **In a cluster** two nodes may write a record each for the same hour. Always sum, never expect one record.
+
+**An upgrade carries the past over.** An application that recorded runs before it had the ledger books them once, with the migration to the version that brings it (`CarryOverUsageProcessor`): each stored run in the hour it started, on the owner of its session, with the purpose `SCRIPT` for a session a script started and `ANSWER` for every other. What was not stored cannot be booked: the runs of conversations deleted before the upgrade, answers that had been regenerated, and the requests for titles and drafts. A run without a recorded cost adds its tokens only, and the hour of a long run is that of its start.
+
+A script sums the tokens and the cost of each account in March 2026, as input of a billing:
+
+```tl-script
+{
+  from = dateTime(2026, 2, 1);
+  to = dateTime(2026, 3, 1);
+  all(`tl.ai.execution:UsageRecord`)
+    .filter(r -> {
+      hour = $r.get(`tl.ai.execution:UsageRecord#startOfHour`);
+      $hour >= $from && $hour < $to
+    })
+    .groupBy(
+      r -> $r.get(`tl.ai.execution:UsageRecord#accountName`),
+      records -> {
+        "tokens": $records.map(r ->
+          $r.get(`tl.ai.execution:UsageRecord#inputTokens`)
+            + $r.get(`tl.ai.execution:UsageRecord#outputTokens`)
+            + $r.get(`tl.ai.execution:UsageRecord#cacheReadTokens`)
+            + $r.get(`tl.ai.execution:UsageRecord#cacheWriteTokens`)).sum(),
+        "usd": $records.map(r -> $r.get(`tl.ai.execution:UsageRecord#cost`)).sum()
+      });
+}
+```
+
+The months of `dateTime` count from `0`. The result maps the name of each account to its sums; usage nobody is accountable for has an empty name. The function `aiActivityUsage` returns such sums by month, account, agent, provider, model and purpose, in the system currency.
 
 ### Money
 
@@ -124,25 +264,26 @@ Some models have further price lists for long prompts, each with its own thresho
 </model-overrides>
 ```
 
-A run records `cost` on its `AgentExecution` **in US dollars**, unconverted. A cost is converted only where it is shown or compared with `money-budget`: into the engine's system currency (`CurrencySystem`), at the rate of the engine's currency USD for the day the run started (`CostConversion`) - a dated exchange rate valid on that day (`Currency.getConversionFactor(Date)`, entered by a data import or a script, `Currency.saveExchangeRatio`), otherwise the conversion factor of USD (*Administration > Basic administration > Currencies*), unless it is the 1 every currency is created with. An amount is converted as amount × factor(own) / factor(target): with the system currency EUR, a factor of 0.92 makes one dollar 0.92 euro. A system currency in US dollars needs no rate.
+A run records `cost` on its `AgentExecution` **in US dollars**, unconverted. A cost is converted only where it is shown or compared with a ceiling on money: into the engine's system currency (`CurrencySystem`), at the rate of the engine's currency USD for the day the run started (`CostConversion`) - a dated exchange rate valid on that day (`Currency.getConversionFactor(Date)`, entered by a data import or a script, `Currency.saveExchangeRatio`), otherwise the conversion factor of USD (*Administration > Basic administration > Currencies*), unless it is the 1 every currency is created with. An amount is converted as amount × factor(own) / factor(target): with the system currency EUR, a factor of 0.92 makes one dollar 0.92 euro. A system currency in US dollars needs no rate.
 
-**Without a rate nobody is blocked**: costs are shown in USD and the money budget is not checked; the token budget still is. A WARN says so at the start of `AgentPolicyService` and, at most once an hour, when a check is skipped; the tile *Tokens* of the agent activity shows the same sentence (`aiCostWarning()`). `AgentExecutionStore.spentSince` converts each run's cost at the rate of its day; a run without a rate for its day leaves the money budget unchecked. The run that starts counts its own costs at today's rate (`MoneyBudget.usdRate` on its `BudgetAllowance`).
+**Without a rate nobody is blocked**: costs are shown in USD and neither the money budget nor the `money` of a limit is checked; the ceilings on tokens still are. A WARN says so at the start of the application, after the initial data import (startup hook `MoneyBudgetRateCheck`), and, at most once an hour, when a check is skipped; the tile *Tokens* of the agent activity shows the same sentence (`aiCostWarning()`). `UsageLedger` converts the cost of each hour at the rate of its day; usage without a rate for its day leaves the ceiling unchecked. The run that starts counts its own costs at today's rate (`MoneyBudget.usdRate` on its `BudgetAllowance`).
 
 ### What an administrator and a user see
 
-The agent activity shows the cost next to the tokens: per run `displayCost` / `displayCurrency` (converted at the rate of the run's day, or USD without one) and the recorded USD cost, per session the cost per currency, the cost of the period on the overview's token tile, and the ten accounts with the highest cost on the usage page. A run cut off by a budget is an ordinary row with `stopReason` `BUDGET_EXHAUSTED` and `status` `REJECTED`. A refused run leaves no row; `RunLimits` and `ChatProcessor` log every refusal at INFO, naming the account and the reason:
+The agent activity shows the cost next to the tokens: per run `displayCost` / `displayCurrency` (converted at the rate of the run's day, or USD without one) and the recorded USD cost, per session the cost per currency, the cost of the period on the overview's token tile, the cost over time and by model, agent and account on the page *Consumption*, and a table by month on *Consumption by month*. The sums of a period come from the usage ledger, so they match the budgets; what is shown for a run or a session is what is stored with it. A run cut off by a budget is an ordinary row with `stopReason` `BUDGET_EXHAUSTED` and `status` `REJECTED`. A refused run leaves no row; `RunLimits` and `ChatProcessor` log every refusal at INFO, naming the account and the reason:
 
 ```
 Permission to run denied: account 'jdoe' already has 3 agent runs in progress, which is this installation's limit.
-Permission to run denied: account 'jdoe' spent 2145300 tokens in the last 24h, which is its budget of 2000000.
+Permission to run denied: account 'jdoe', the budget of the last 24h is spent: 2145300 of 2000000 tokens.
+Permission to run denied: account 'jdoe', agent 'TL_SingleAgent', model 'claude-opus-4-5', <usage-limit per="account" model="claude-opus-4-5" window="day" tokens="1000000"/> is spent: 1000420 of 1000000 tokens.
 Chat run refused: all 32 chat workers are busy and the queue of 10 is full.
 ```
 
-The user reads one of six sentences (`com.top_logic.ai.core.limits.I18NConstants`): the pool is full, the account is at its cap, the token budget is spent at run start or ran out mid-run, the money budget is spent at run start or ran out mid-run. The token and run sentences do not name the configured figure; the money sentences name the spent amount and the budget, in the account's number format ("Budget used up: €12.40 of €15.00 in the last 24 hours."). After a stopped run the chat asks `RunLimits.budgetStopNotice` which budget ran out.
+A run that stops at a budget or limit logs the same description with `stops after turn n`. The user reads a sentence of `com.top_logic.ai.core.limits.I18NConstants`: the pool is full, the account is at its cap, the token budget is spent at run start or ran out mid-run, the money budget is spent at run start or ran out mid-run. The token and run sentences do not name the configured figure; the money sentences name the spent amount and the budget, in the account's number format ("Budget used up: €12.40 of €15.00 in the last 24 hours."). After a stopped run the chat asks `RunLimits.budgetStopNotice` which budget ran out. For a usage limit the sentence says what it is for and over which time, and with a ceiling on the user's own money the amounts ("Your budget is used up: €5.10 of €5.00 (for: All agents; period: This month)."). A limit that is not per account says "The budget all users share" and names no amount, so that nobody reads it as their own consumption. The notice of a limit that stopped a run is in `AgentResult.limitNotice()`.
 
 ### Boundaries
 
-- **Per node, not per cluster**: both per-account ceilings count what this server carries.
+- **The cap is per node, not per cluster**: `concurrent-runs-per-account` counts what this server carries. The budgets and limits read the records of all nodes.
 - **A detached subagent outlives its parent's slot**: the parent run ends and frees its slot while the child works on a pool thread of `SubagentJobRegistry`. It still spends the parent's allowance; what bounds it is the subagent ceiling, not the per-account cap.
 - **A queued send holds only a task**: it has started no run and spent no tokens, which is why the default queue needs no length; the user sees the composer busy.
 - **A cost is an estimate**: reported tokens times a public price list. Discounts, batch prices and price changes after the catalog snapshot do not show; audio tokens are not priced.

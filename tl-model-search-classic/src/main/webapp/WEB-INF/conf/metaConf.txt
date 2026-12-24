@@ -1,1 +1,2 @@
+tl-model-search-ui-classic.config.xml
 tl-model-search-classic.conf.xml

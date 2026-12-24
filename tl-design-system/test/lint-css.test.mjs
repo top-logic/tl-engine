@@ -218,12 +218,12 @@ test('dynamische Viewport-Einheiten (dvh, dvw, svh, lvw …) sind Maß-Literale'
 });
 
 test('ein Pseudo-Element des Browsers fällt unter dasselbe Gate wie seine Klasse', () => {
-  // Der Kalenderknopf (field.css) liegt hinter ::-webkit-calendar-picker-indicator: Literale dort brechen.
-  const sel = '.tl-field:enabled::-webkit-calendar-picker-indicator:hover';
+  // Auch hinter ::-webkit-search-cancel-button (field.css) brechen Literale.
+  const sel = '.tl-field:enabled::-webkit-search-cancel-button:hover';
   assert.deepEqual(lint(`${sel} { background-color: var(--tl-surface-interactive-strong); }`, { known, file: 'x.css' }), []);
   assert.equal(lint(`${sel} { background-color: #eee; }`, { known, file: 'x.css' }).length, 1, 'Farbliteral');
-  assert.equal(lint('.tl-field::-webkit-calendar-picker-indicator { width: 24px; }', { known, file: 'x.css' }).length, 1, 'Maß-Literal');
-  assert.equal(lint('.tlField::-webkit-calendar-picker-indicator { width: auto; }', { known, file: 'x.css' }).length, 1, 'BEM');
+  assert.equal(lint('.tl-field::-webkit-search-cancel-button { width: 24px; }', { known, file: 'x.css' }).length, 1, 'Maß-Literal');
+  assert.equal(lint('.tlField::-webkit-search-cancel-button { width: auto; }', { known, file: 'x.css' }).length, 1, 'BEM');
 });
 
 // Entscheidung 07.10. (Hendrik): der Auf-/Zuklapper steht auf jedem Zeilengrund (gezeigt, ausgewählt) und zeigt

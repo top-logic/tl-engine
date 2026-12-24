@@ -13,11 +13,11 @@
 	<description>Technical demo for Kafka bus communication.</description>
 	<url>https://github.com/top-logic/tl-engine/</url>
 
-	<properties>
-		<dependency-check.skip>true</dependency-check.skip>
-	</properties>
-
   <dependencies>
+  	<dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-core-classic</artifactId>
+  	</dependency>
   	<dependency>
       <groupId>com.top-logic</groupId>
       <artifactId>tl-themes-core</artifactId>
@@ -32,6 +32,10 @@
     </dependency>
     <dependency>
       <groupId>com.top-logic</groupId>
+      <artifactId>tl-kafka-classic</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
       <artifactId>tl-layout-formeditor</artifactId>
     </dependency>
     <dependency>
@@ -41,6 +45,10 @@
     <dependency>
       <groupId>com.top-logic</groupId>
       <artifactId>tl-layout-scripting-template</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-element-classic</artifactId>
     </dependency>
   </dependencies>
 </project>

@@ -299,7 +299,7 @@ public class TestRowSetTableValueTransfer extends AbstractModelAccessTest {
 
 		control.selectRows(List.of(row(table, _first).key()));
 		Object before = _selection.get();
-		assertSame(row(table, _first).data(), before);
+		assertSame(_first, before);
 
 		interaction(() -> table.getTransferValuesCommand().executeCommand(_reactContext));
 		assertTrue(table.getTransferValuesCommand().isActive());
@@ -317,7 +317,7 @@ public class TestRowSetTableValueTransfer extends AbstractModelAccessTest {
 
 		// The table follows its channel again.
 		control.selectRows(List.of(row(table, _second).key()));
-		assertSame(row(table, _second).data(), _selection.get());
+		assertSame(_second, _selection.get());
 	}
 
 	/**

@@ -225,6 +225,18 @@
   min-height: 0;
 }
 
+/* Ein füllender Inhalt ohne füllendes Kind (ein Dokument, ein Diagramm, ein Editor; Tabelle und Diagramm von Chart.js
+   setzen ihr eigenes Minimum) behält eine brauchbare Höhe, size-11 (#30940), höchstens die Höhe seines Behälters: die
+   Behälter der Füllkette sind so hoch wie der Rollbereich, den sie füllen, so steht der Inhalt nach dem Scrollen ganz
+   im Blick, auch wo der Rollbereich niedriger ist als size-11. Ist der Behälter dafür zu niedrig -
+   Formularzeilen über einem Dokument im Querformat eines Telefons -, scrollt der nächste Rollbereich (der Körper des
+   Panels, die begrenzte Region), statt den Inhalt auf nichts zu drücken. Die Behälter dazwischen geben weiter nach:
+   ein Panel behält so Kopf und Knopfleiste im Blick. Gewicht von tl-fill (:where): das eigene Minimum einer Tabelle
+   oder eines Diagramms geht vor. */
+.tl-fill:where(:not(:has(.tl-fill))) {
+  min-height: min(var(--tl-size-11), 100%);
+}
+
 .tl-item:has(> .tl-fill) {
   flex: 1;
 }

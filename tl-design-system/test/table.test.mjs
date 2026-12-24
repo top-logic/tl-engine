@@ -55,13 +55,13 @@ test('#30383: ein bearbeitbares Feld in der Zelle hat Fläche und Rahmen wie im 
   // Gemessen 17.11.: border-control hält hell 3,42 weiß / 3,10 Zebra, dunkel 3,69 / 3,29; auf gezeigter und
   // gewählter Zeile trägt border-emphasis (dunkel gray-36: 3,16–4,27). Das Blau bleibt Auswahl und Fokusring.
   const zelle = declarationsOf(css, '.tl-table__cell:has(.tl-field)') ?? '';
-  assert.match(zelle, /padding:\s*calc\(var\(--tl-space-2xs\) - var\(--tl-border-width-sm\)\) var\(--tl-space-2xs\) 0/);
+  assert.match(zelle, /padding:\s*calc\(var\(--tl-space-cell-inset\) - var\(--tl-border-width-sm\)\) var\(--tl-space-cell-inset\) 0/);
   assert.match(zelle, /align-items:\s*flex-start/);
   assert.match(declarationsOf(css, '.tl-table__cell:has(.tl-field) > :not([hidden])') ?? '',
-    /height:\s*calc\(var\(--tl-size-row\) - 2 \* var\(--tl-space-2xs\)\)/);
+    /height:\s*calc\(var\(--tl-size-row\) - 2 \* var\(--tl-space-cell-inset\)\)/);
   // Innenabstand an (0,2,0), damit field.css Platz für Endknopf und Icon behält (Plan-Review B1).
   assert.match(declarationsOf(css, '.tl-table__cell .tl-field') ?? '',
-    /padding-inline:\s*calc\(var\(--tl-space-control-x\) - var\(--tl-space-2xs\)\)/);
+    /padding-inline:\s*calc\(var\(--tl-space-control-x\) - var\(--tl-space-cell-inset\)\)/);
   assert.match(declarationsOf(css, '.tl-table__cell .tl-select') ?? '', /padding-block:\s*0/);
   const feld = '.tl-table__cell .tl-field:not(:disabled, [readonly], [aria-disabled="true"])';
   const d = declarationsOf(css, feld) ?? '';
@@ -79,9 +79,9 @@ test('#30383: ein bearbeitbares Feld in der Zelle hat Fläche und Rahmen wie im 
 });
 
 test('#30821: ein Werkzeug der Eingabe nimmt dem Wert in der Zelle in Ruhe keinen Platz, mit Zeiger oder Fokus steht es am Ende', () => {
-  const ruhe = '.tl-table__cell:not(:hover, :focus-within, :has(.tl-field[aria-expanded="true"]))';
+  const ruhe = '.tl-table__cell:not(:hover, :focus-within, :has(:is(.tl-field, .tl-field-group > .tl-button)[aria-expanded="true"]))';
   const regel = (teil) => rulesOf(css).filter(([sels]) => sels.startsWith(ruhe) && sels.includes(teil)).map(([, body]) => body).join(';');
-  for (const werkzeug of ['.tl-field-group > .tl-button', '.tl-select__controls', '.tl-compact-field__opener', '::-webkit-calendar-picker-indicator']) {
+  for (const werkzeug of ['.tl-field-group > .tl-button', '.tl-select__controls', '.tl-compact-field__opener']) {
     assert.match(regel(werkzeug), /(?<![-\w])width:\s*0/, werkzeug);
     // Mit Tab erreichbar: verborgen ist die Breite, nicht das Element.
     assert.doesNotMatch(regel(werkzeug), /display|visibility/, werkzeug);
@@ -90,13 +90,7 @@ test('#30821: ein Werkzeug der Eingabe nimmt dem Wert in der Zelle in Ruhe keine
   assert.match(ohneKommentar(css), /@media \(hover: none\) \{\s*\.tl-table__cell:not\(:focus-within\) [^{]*\.tl-field-group > \.tl-button[^{]*\{\s*pointer-events:\s*none/);
   // Die Regel gilt in der Zelle: keine nennt ein Werkzeug ohne sie.
   for (const [sels] of rulesOf(css))
-    if (/tl-select__controls|tl-compact-field__opener|calendar-picker/.test(sels)) assert.match(sels, /^\.tl-table__cell/, sels);
-});
-
-test('#30821: ein Datum in der Zelle lässt neben dem Wert Platz für den Kalenderknopf, nicht für einen zweiten', () => {
-  const datum = '.tl-field:is([type="date"], [type="datetime-local"], [type="time"])';
-  assert.match(declarationsOf(css, `.tl-table__cell .tl-field-group > ${datum} ~ .tl-button`) ?? '', /display:\s*none/);
-  assert.match(declarationsOfAll(css, '.tl-table__cell .tl-field::-webkit-calendar-picker-indicator'), /(?<![-\w])width:\s*var\(--tl-size-icon-sm\)/);
+    if (/tl-select__controls|tl-compact-field__opener/.test(sels)) assert.match(sels, /^\.tl-table__cell/, sels);
 });
 
 test('#30383: der Pflichtstern im Kopf und die Pflichtecke im Feld lesen status-error-text, die Ecke steht nicht an read-only', () => {
@@ -222,7 +216,7 @@ test('Tiefe: der Trichter ist ein tl-reveal-on-hover (layout.css), nur eine gefi
     if (/tl-table__filter/.test(sels)) assert.doesNotMatch(sels, /focus-within/, sels);
   // Ohne Zeigen regelt table.css nur Treffflächen (#30630), nie das Einblenden.
   for (const m of ohneKommentar(css).matchAll(/@media [^{]*hover: none[^{]*\{([\s\S]*?)\n\}/g))
-    assert.doesNotMatch(m[1], /opacity|tl-table__filter/);
+    assert.doesNotMatch(m[1], /opacity|tl-table__filter(?![-\w])/);
   const gefiltert = alleDeklarationen(css, '.tl-table__header-cell[data-tl-state~="filtered"] .tl-table__filter');
   assert.match(gefiltert, /opacity:\s*1/);
   assert.match(gefiltert, /color:\s*var\(--tl-text-link\)/); // Markenblau seit #29999

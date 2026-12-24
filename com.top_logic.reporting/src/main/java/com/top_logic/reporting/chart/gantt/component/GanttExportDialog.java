@@ -39,6 +39,7 @@ import com.top_logic.reporting.chart.gantt.ui.GraphicData;
 import com.top_logic.reporting.report.util.ScalingTypeListener;
 import com.top_logic.tool.boundsec.AbstractDownloadHandler;
 import com.top_logic.tool.boundsec.HandlerResult;
+import com.top_logic.tool.execution.ExecutabilityCheck;
 import com.top_logic.tool.execution.ExecutabilityRule;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.Resources;
@@ -146,7 +147,7 @@ public class GanttExportDialog extends FormComponent {
 
 			@Override
 			@ListDefault(ExportExecutability.class)
-			public List<PolymorphicConfiguration<? extends ExecutabilityRule>> getExecutability();
+			public List<PolymorphicConfiguration<? extends ExecutabilityCheck>> getExecutability();
 
 		}
 

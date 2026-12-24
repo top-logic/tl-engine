@@ -136,8 +136,8 @@ message ConversationFeaturesDto {
 }
 
 /**
- * The {@code prompt_improved} frame: the result of an improvement the {@code improvePrompt}
- * command of a chat control started.
+ * The result of an improvement the {@code improvePrompt} command of a chat control started, as
+ * that control states it ({@code promptImproved}).
  */
 message PromptImprovedEvent {
 	/**
@@ -180,34 +180,13 @@ message MessageFeedbackDto {
 }
 
 /**
- * SSE connected event payload.
+ * The run of the conversation a window shows, as the server sees it now.
  *
  * <p>
- * The state of the conversation's run follows in a {@link RunStateEvent} of its own.
- * </p>
- */
-message ConnectedEvent {
-	/**
-	 * Current message sequence number.
-	 */
-	int messageSeq;
-
-	/**
-	 * Current timeline sequence number.
-	 */
-	int timelineSeq;
-
-}
-
-/**
- * SSE run_state event payload: the run of the conversation a window shows, as the server sees it
- * now.
- *
- * <p>
- * The stream replays nothing, so this is what a window that attaches - a reloaded page, a second
- * tab, a stream that was attached again after a silence - and a window that opens another chat
- * learn the run from: whether the agent is still working, the progress it has made, the approvals
- * and questions waiting for the user, and the background subagents with what they spend from.
+ * Frames replay nothing, so this is what a chat element that mounts - a reloaded page, a second
+ * tab, a dock opened mid-run - and a window that opens another chat learn the run from: whether the
+ * agent is still working, the progress it has made, the approvals and questions waiting for the
+ * user, and the background subagents with what they spend from.
  * </p>
  */
 message RunStateEvent {
@@ -237,16 +216,6 @@ message RunStateEvent {
 
 	/** Where the chat's run waits for a free worker; absent when it does not wait. */
 	RunWaitingEvent waiting;
-}
-
-/**
- * SSE heartbeat event payload.
- */
-message HeartbeatEvent {
-	/**
-	 * Current server timestamp in milliseconds.
-	 */
-	long ts;
 }
 
 /**
@@ -438,20 +407,55 @@ message ChatSessionDetailResponse {
 	TokenUsageDto lastPromptUsage;
 
 	/**
-	 * Context window in tokens of the model that ran the session's last turn, or zero when that
-	 * model is no longer configured.
+	 * Context window in tokens of the {@link #promptModel}, or zero when that model is not
+	 * configured. For a conversation answered by a backend, the window the backend reports, zero
+	 * while it reports none.
 	 */
 	int contextWindow;
 
 	/**
-	 * Model that ran the session's last turn, empty when the session has not run one.
+	 * Model of the turn {@link #lastPromptUsage} was measured in; empty without a measured turn.
+	 *
+	 * <p>
+	 * Together with {@link #lastPromptUsage} and {@link #contextWindow} the figures of one request.
+	 * A later run that ended before it reached a model does not change them, but it does change
+	 * {@link #lastModel}.
+	 * </p>
+	 */
+	string promptModel;
+
+	/**
+	 * Agent of the last run of the session, which the composer selects when the session is opened;
+	 * empty when the session has not run one.
+	 *
+	 * <p>
+	 * The identifier of the agent, given whether or not the agent still exists and the account may
+	 * run it. The run of a subagent does not count. Empty for a conversation answered by a backend,
+	 * which runs no agent of this application.
+	 * </p>
+	 */
+	string lastAgent;
+
+	/**
+	 * Model chosen for the last run of the session, which the composer selects when the session is
+	 * opened; empty when the session has not run one.
+	 *
+	 * <p>
+	 * Given whether or not the model is still configured and the account may choose it, and also for
+	 * a run that failed before it consumed anything. A model the run switched to because the chosen
+	 * one was not available does not count. Empty for a conversation answered by a backend, which
+	 * runs no model of this application.
+	 * </p>
 	 */
 	string lastModel;
 
 	/** Answer ratings recorded in this session, so a reopened chat shows them again. */
 	repeated MessageFeedbackDto feedback;
 
-	/** Effort level last used in this session; empty when none was chosen. */
+	/**
+	 * Effort level last used in this session, which the composer selects when the session is opened;
+	 * empty when none was chosen, and for a conversation answered by a backend.
+	 */
 	string lastEffort;
 
 	/**
@@ -1372,33 +1376,51 @@ message McpServerOptionDto {
 }
 
 /**
- * Reply to the command of {@code ChatControl} that starts sending the conversation's frames to
- * the window's event stream.
+ * What a chat control shows of the conversation its window shows, as the full state of the control
+ * carries it: the conversation as it stands when the state is written, with the number of the last
+ * batch of frames the control delivered before.
+ *
+ * <p>
+ * The browser shows the snapshot and applies the batches that follow it; a batch it holds already
+ * (a number not above {@link #seq}) is in the snapshot.
+ * </p>
  */
-message StreamAttachReply {
-	/** Whether the stream was started. */
-	boolean attached;
+message ConversationSnapshot {
+	/** The id of the chat; empty for a conversation that is not stored yet. */
+	string sessionId;
+
+	/**
+	 * What names the conversation for the browser: the id of the chat, or a key of its own for a
+	 * conversation that is not stored yet; empty while the control shows no conversation.
+	 */
+	string key;
+
+	/** The text the account has written in the conversation and not sent yet. */
+	string draft;
+
+	/** The files the account has attached in the conversation and not sent yet. */
+	repeated DraftAttachmentDto draftAttachments;
+
+	/** The number of the last batch of frames delivered to the control before the snapshot was taken. */
+	long seq;
+
+	/** The transcript of the chat; absent for a control that shows none, and for no stored chat. */
+	ChatSessionDetailResponse transcript;
+
+	/** The run of the chat; absent where it could not be read. */
+	RunStateEvent runState;
 }
 
 /**
- * Reply to the command of {@code ChatControl} that opens a chat of the account in the window's
- * conversation.
+ * The {@code draft} frame: the text and the files the account has not sent yet in the conversation,
+ * changed in another place that shows it.
  */
-message SessionOpenReply {
-	/** Whether the chat was opened. */
-	boolean opened;
+message DraftEvent {
+	/** The unsent text. */
+	string text;
 
-	/**
-	 * The opened chat's run state, as the {@code run_state} frame of the stream carries it; absent
-	 * for a chat that was not opened.
-	 *
-	 * <p>
-	 * In the reply rather than on the stream, because the browser applies it once the transcript
-	 * it belongs to is on screen, which is after the command has been answered.
-	 * </p>
-	 */
-	@Nullable
-	RunStateEvent runState;
+	/** The unsent files. */
+	repeated DraftAttachmentDto attachments;
 }
 
 /**

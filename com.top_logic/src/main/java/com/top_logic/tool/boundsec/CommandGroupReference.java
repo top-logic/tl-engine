@@ -10,8 +10,6 @@ import java.util.Objects;
 import com.top_logic.basic.config.AbstractConfigurationValueProvider;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.layout.form.values.edit.annotation.Options;
-import com.top_logic.tool.boundsec.CommandHandler.Config.AllCommandGroups;
-import com.top_logic.tool.boundsec.CommandHandler.Config.ToCommandGroupReference;
 import com.top_logic.tool.boundsec.simple.CommandGroupRegistry;
 
 /**
@@ -19,7 +17,6 @@ import com.top_logic.tool.boundsec.simple.CommandGroupRegistry;
  * 
  * @see #resolve()
  * @see BoundCommandGroup
- * @see CommandHandler.Config#getGroup()
  * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */

@@ -75,8 +75,7 @@
 		<tl.version>8.1.0-SNAPSHOT</tl.version>
 		<jetty.version>12.1.16</jetty.version>
 		<poi.version>5.5.1</poi.version>
-		<kafka.version>3.9.2</kafka.version>
-		<zookeeper.version>3.10.0</zookeeper.version>
+		<kafka.version>4.2.2</kafka.version>
 		<slf4j.version>2.0.20</slf4j.version>
 		<log4j.version>2.26.1</log4j.version>
 		<fasterxml.version>2.23.1</fasterxml.version>
@@ -85,8 +84,6 @@
 		<!-- Also the version of the msgbuf generator plugin of the modules. -->
 		<msgbuf.version>1.3.0</msgbuf.version>
 		<mcp.sdk.version>2.2.1</mcp.sdk.version>
-		<langchain4j.version>1.24.1</langchain4j.version>
-		<langchain4j.beta.version>1.22.0-beta32</langchain4j.beta.version>
 		<bouncycastle.version>1.87</bouncycastle.version>
 		<!-- WebAuthn relying party library (passkeys), see tl-security-passkey. -->
 		<yubico-webauthn.version>2.10.1</yubico-webauthn.version>
@@ -218,6 +215,13 @@
 			</dependency>
 			<dependency>
 				<groupId>com.top-logic</groupId>
+				<artifactId>tl-core-classic</artifactId>
+				<version>${tl.version}</version>
+				<type>test-jar</type>
+				<scope>test</scope>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
 				<artifactId>tl-element</artifactId>
 				<version>${tl.version}</version>
 				<type>test-jar</type>
@@ -270,6 +274,11 @@
 			<dependency>
 				<groupId>com.top-logic</groupId>
 				<artifactId>tl-core</artifactId>
+				<version>${tl.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
+				<artifactId>tl-core-classic</artifactId>
 				<version>${tl.version}</version>
 			</dependency>
 			<dependency>
@@ -486,6 +495,11 @@
 			</dependency>
 			<dependency>
 				<groupId>com.top-logic</groupId>
+				<artifactId>tl-contact-classic</artifactId>
+				<version>${tl.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
 				<artifactId>tl-convert</artifactId>
 				<version>${tl.version}</version>
 			</dependency>
@@ -534,6 +548,11 @@
 			<dependency>
 				<groupId>com.top-logic</groupId>
 				<artifactId>tl-element</artifactId>
+				<version>${tl.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
+				<artifactId>tl-element-classic</artifactId>
 				<version>${tl.version}</version>
 			</dependency>
 			<dependency>
@@ -612,6 +631,11 @@
 			<dependency>
 				<groupId>com.top-logic</groupId>
 				<artifactId>tl-kafka</artifactId>
+				<version>${tl.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
+				<artifactId>tl-kafka-classic</artifactId>
 				<version>${tl.version}</version>
 			</dependency>
 			<dependency>
@@ -715,11 +739,6 @@
 			</dependency>
 			<dependency>
 				<groupId>com.top-logic</groupId>
-				<artifactId>tl-ai-vector-index</artifactId>
-				<version>${tl.version}</version>
-			</dependency>
-			<dependency>
-				<groupId>com.top-logic</groupId>
 				<artifactId>tl-ai-index</artifactId>
 				<version>${tl.version}</version>
 			</dependency>
@@ -788,6 +807,11 @@
 			</dependency>
 			<dependency>
 				<groupId>com.top-logic</groupId>
+				<artifactId>tl-mail-classic</artifactId>
+				<version>${tl.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
 				<artifactId>tl-mail-smtp</artifactId>
 				<version>${tl.version}</version>
 			</dependency>
@@ -800,6 +824,13 @@
 				<groupId>com.top-logic</groupId>
 				<artifactId>tl-model-search-classic</artifactId>
 				<version>${tl.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
+				<artifactId>tl-model-search-classic</artifactId>
+				<version>${tl.version}</version>
+				<type>test-jar</type>
+				<scope>test</scope>
 			</dependency>
 			<dependency>
 				<groupId>com.top-logic</groupId>
@@ -868,12 +899,23 @@
 			</dependency>
 			<dependency>
 				<groupId>com.top-logic</groupId>
-				<artifactId>tl-search-base</artifactId>
+				<artifactId>tl-search</artifactId>
 				<version>${tl.version}</version>
 			</dependency>
 			<dependency>
 				<groupId>com.top-logic</groupId>
-				<artifactId>tl-search-lucene</artifactId>
+				<artifactId>tl-search</artifactId>
+				<version>${tl.version}</version>
+				<type>test-jar</type>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
+				<artifactId>tl-search-classic</artifactId>
+				<version>${tl.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
+				<artifactId>tl-search-view</artifactId>
 				<version>${tl.version}</version>
 			</dependency>
 			<dependency>
@@ -936,6 +978,11 @@
 			</dependency>
 			<dependency>
 				<groupId>com.top-logic</groupId>
+				<artifactId>tl-service-openapi-common-classic</artifactId>
+				<version>${tl.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
 				<artifactId>tl-service-openapi-client</artifactId>
 				<version>${tl.version}</version>
 			</dependency>
@@ -948,6 +995,11 @@
 			</dependency>
 			<dependency>
 				<groupId>com.top-logic</groupId>
+				<artifactId>tl-service-openapi-client-classic</artifactId>
+				<version>${tl.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
 				<artifactId>tl-service-openapi-server</artifactId>
 				<version>${tl.version}</version>
 			</dependency>
@@ -957,6 +1009,11 @@
 				<version>${tl.version}</version>
 				<type>test-jar</type>
 				<scope>test</scope>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
+				<artifactId>tl-service-openapi-server-classic</artifactId>
+				<version>${tl.version}</version>
 			</dependency>
 			<dependency>
 				<groupId>com.top-logic</groupId>
@@ -991,6 +1048,11 @@
 			<dependency>
 				<groupId>com.top-logic</groupId>
 				<artifactId>tl-security-captcha</artifactId>
+				<version>${tl.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
+				<artifactId>tl-security-captcha-classic</artifactId>
 				<version>${tl.version}</version>
 			</dependency>
 			<dependency>
@@ -1228,7 +1290,7 @@
 			<dependency>
 			    <groupId>org.apache.httpcomponents.client5</groupId>
 			    <artifactId>httpclient5</artifactId>
-			    <version>5.6.6</version>
+			    <version>5.7</version>
 			</dependency>
 			<dependency>
 			    <groupId>org.apache.commons</groupId>
@@ -1262,6 +1324,21 @@
 			</dependency>
 			<dependency>
 			    <groupId>org.apache.kafka</groupId>
+			    <artifactId>kafka-metadata</artifactId>
+			    <version>${kafka.version}</version>
+			</dependency>
+			<dependency>
+			    <groupId>org.apache.kafka</groupId>
+			    <artifactId>kafka-raft</artifactId>
+			    <version>${kafka.version}</version>
+			</dependency>
+			<dependency>
+			    <groupId>org.apache.kafka</groupId>
+			    <artifactId>kafka-server</artifactId>
+			    <version>${kafka.version}</version>
+			</dependency>
+			<dependency>
+			    <groupId>org.apache.kafka</groupId>
 			    <artifactId>kafka-clients</artifactId>
 			    <version>${kafka.version}</version>
 			</dependency>
@@ -1279,32 +1356,23 @@
 			    <!-- Note: Overrides the vulnerable version requested by kafka-clients. -->
 			    <groupId>com.github.luben</groupId>
 			    <artifactId>zstd-jni</artifactId>
-			    <version>1.6.0-2</version>
+			    <version>1.6.0-3</version>
 			</dependency>
 			<dependency>
 			    <!-- Note: Overrides the vulnerable version requested by kafka-clients. -->
 			    <groupId>org.xerial.snappy</groupId>
 			    <artifactId>snappy-java</artifactId>
-			    <version>1.1.10.12</version>
+			    <version>1.1.10.13</version>
 			</dependency>
 			<dependency>
-				<groupId>org.apache.zookeeper</groupId>
-				<artifactId>zookeeper</artifactId>
-				<version>${zookeeper.version}</version>
+			    <!-- Note: Newer than the version requested by kafka-clients. -->
+			    <groupId>at.yawk.lz4</groupId>
+			    <artifactId>lz4-java</artifactId>
+			    <version>1.16.0</version>
 			</dependency>
 			<dependency>
 			    <groupId>org.apache.lucene</groupId>
 			    <artifactId>lucene-analysis-common</artifactId>
-			    <version>9.12.3</version>
-			</dependency>
-			<dependency>
-			    <groupId>org.apache.lucene</groupId>
-			    <artifactId>lucene-queryparser</artifactId>
-			    <version>9.12.3</version>
-			</dependency>
-			<dependency>
-			    <groupId>org.apache.lucene</groupId>
-			    <artifactId>lucene-backward-codecs</artifactId>
 			    <version>9.12.3</version>
 			</dependency>
 			<dependency>
@@ -1494,7 +1562,7 @@
 				<!-- Headless Chromium for the browser tools of tl-ai-browser. -->
 				<groupId>com.microsoft.playwright</groupId>
 				<artifactId>playwright</artifactId>
-				<version>1.65.2</version>
+				<version>1.66.1</version>
 			</dependency>
 			<dependency>
 				<!-- In-process embedder of tl-ai-index-onnx (MIT). -->
@@ -1509,36 +1577,10 @@
 				<version>0.41.0</version>
 			</dependency>
 			<dependency>
-				<!-- Qdrant vector store client of tl-ai-vector-index. -->
-				<groupId>io.qdrant</groupId>
-				<artifactId>client</artifactId>
-				<version>1.20.1</version>
-			</dependency>
-			<dependency>
-				<groupId>com.googlecode.json-simple</groupId>
-				<artifactId>json-simple</artifactId>
-				<version>1.1.1</version>
-			</dependency>
-			<dependency>
-				<groupId>io.grpc</groupId>
-				<artifactId>grpc-protobuf</artifactId>
-				<version>1.86.0</version>
-			</dependency>
-			<dependency>
-				<!-- LangChain4j: embedding models and vector stores of tl-ai-vector-index. -->
-				<groupId>dev.langchain4j</groupId>
-				<artifactId>langchain4j-mistral-ai</artifactId>
-				<version>${langchain4j.version}</version>
-			</dependency>
-			<dependency>
-				<groupId>dev.langchain4j</groupId>
-				<artifactId>langchain4j-qdrant</artifactId>
-				<version>${langchain4j.beta.version}</version>
-			</dependency>
-			<dependency>
-				<groupId>dev.langchain4j</groupId>
-				<artifactId>langchain4j-community-jvector</artifactId>
-				<version>${langchain4j.beta.version}</version>
+			    <!-- Note: Replaces the version range requested by the webjar of chart.js by the version its script bundles. -->
+			    <groupId>org.webjars.npm</groupId>
+			    <artifactId>kurkle__color</artifactId>
+			    <version>0.6.6</version>
 			</dependency>
 			<dependency>
 			    <groupId>org.yaml</groupId>

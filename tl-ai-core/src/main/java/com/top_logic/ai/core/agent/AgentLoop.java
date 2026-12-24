@@ -27,6 +27,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.ai.tool.api.ProgressReporter;
@@ -70,11 +71,16 @@ import com.top_logic.ai.core.cost.RunCosts;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.InteractionRecorder;
 import com.top_logic.ai.core.execution.RunFailure;
+import com.top_logic.ai.core.execution.UsageAttribution;
+import com.top_logic.ai.core.execution.UsageLedger;
+import com.top_logic.ai.core.execution.UsageLedger.Purpose;
 import com.top_logic.ai.core.limits.BoundedWorkerPool;
 import com.top_logic.ai.core.memory.ByteBasedTokenEstimator;
 import com.top_logic.ai.core.memory.CompactionResult;
 import com.top_logic.ai.core.memory.CompactionStrategy;
 import com.top_logic.ai.core.memory.ConversationMemory;
+import com.top_logic.ai.core.limits.LimitUsage;
+import com.top_logic.ai.core.memory.RequestUsageListener;
 import com.top_logic.ai.core.memory.SummarizingStrategy;
 import com.top_logic.ai.core.memory.TokenEstimator;
 import com.top_logic.ai.core.message.AssistantMessage;
@@ -93,6 +99,7 @@ import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.provider.ModelRef;
 import com.top_logic.ai.core.provider.MessageHistorySanitizer;
+import com.top_logic.ai.core.provider.OutputLimit;
 import com.top_logic.ai.core.provider.ProviderException;
 import com.top_logic.ai.core.provider.ProviderRequest;
 import com.top_logic.ai.core.provider.StreamEvent;
@@ -259,6 +266,12 @@ public class AgentLoop {
 	 * the cached prefix stays the same, but the model may call none of them.
 	 */
 	private boolean _finalTurn;
+
+	/**
+	 * The output limit of the last request this loop sent, {@link OutputLimit#NONE} for a request
+	 * without limit; reported with a run that ends at it, see {@link AgentResult#outputLimit()}.
+	 */
+	private int _lastOutputLimit = OutputLimit.NONE;
 
 	/** Ids of the messages {@link #logChangedPrefixes} has reported on info level. */
 	private final Set<String> _reportedChangedPrefixes = ConcurrentHashMap.newKeySet();
@@ -594,23 +607,56 @@ public class AgentLoop {
 	 * <p>
 	 * A reply without a tool call used to end every run as {@link StopReason#COMPLETE}, whatever it
 	 * held. A model that thinks and then stops - a local model, most of all - left the user a
-	 * finished turn with nothing in it (#677). Text that was cut off at the output limit is not an
-	 * answer the model chose to end either.
+	 * finished turn with nothing in it (#677). A reply that ended at the output limit is not an
+	 * answer the model chose to end either, whether its text was cut off or its thinking used up the
+	 * limit before any text.
 	 * </p>
 	 *
-	 * @return {@link StopReason#NO_ANSWER} for a reply without any text (only thinking, or nothing),
-	 *         {@link StopReason#OUTPUT_LIMIT} for text cut off at the output limit.
+	 * @return {@link StopReason#OUTPUT_LIMIT} for a reply that was cut off - at the output limit or
+	 *         by the context window of the model -, {@link StopReason#NO_ANSWER} for another reply
+	 *         without any text (only thinking, or nothing).
 	 */
 	static StopReason unfinished(AssistantMessage reply) {
-		boolean saysSomething = reply.content().stream()
-			.anyMatch(part -> part instanceof TextContent text && !text.text().isBlank());
-		if (!saysSomething) {
-			return StopReason.NO_ANSWER;
-		}
-		if (FINISH_MAX_TOKENS.equals(reply.finishReason())) {
+		if (cutOff(reply)) {
 			return StopReason.OUTPUT_LIMIT;
 		}
+		if (holdsNoText(reply)) {
+			return StopReason.NO_ANSWER;
+		}
 		return null;
+	}
+
+	/**
+	 * Whether the given reply was cut off by a limit: the output limit of its request, or the context
+	 * window of the model, which the input and the reply filled first.
+	 */
+	static boolean cutOff(AssistantMessage reply) {
+		String finish = reply.finishReason();
+		return AssistantMessage.FINISH_MAX_TOKENS.equals(finish)
+			|| AssistantMessage.FINISH_CONTEXT_WINDOW.equals(finish);
+	}
+
+	/**
+	 * The result of a run whose last reply called no tool, ending for the given reason.
+	 */
+	private AgentResult endWithReply(StopReason stopReason, int turn, TokenUsage totalUsage,
+			AssistantMessage reply) {
+		return new AgentResult(stopReason, turn, totalUsage, _lastOutputLimit,
+			stopReason == StopReason.OUTPUT_LIMIT
+				&& AssistantMessage.FINISH_CONTEXT_WINDOW.equals(reply.finishReason()));
+	}
+
+	/**
+	 * Whether the given reply holds no text: only thinking, or nothing.
+	 *
+	 * <p>
+	 * Such a reply is answered with one request to continue, see
+	 * {@link #askToContinue(Conversation, AssistantMessage, String, int)}, whatever ended it.
+	 * </p>
+	 */
+	static boolean holdsNoText(AssistantMessage reply) {
+		return reply.content().stream()
+			.noneMatch(part -> part instanceof TextContent text && !text.text().isBlank());
 	}
 
 	/**
@@ -625,7 +671,7 @@ public class AgentLoop {
 	 */
 	private static void askToContinue(Conversation conversation, AssistantMessage reply, String runId,
 			int turn) {
-		String text = FINISH_MAX_TOKENS.equals(reply.finishReason())
+		String text = cutOff(reply)
 			? CONTINUE_NOTICE_OUTPUT_LIMIT
 			: CONTINUE_NOTICE;
 		Logger.info("Run " + runId + " turn " + turn + ": the reply held no text and no tool call"
@@ -690,6 +736,7 @@ public class AgentLoop {
 		Objects.requireNonNull(listener, "Listener must not be null.");
 
 		beginRun();
+		context.budgetAllowance().refuseSpentLimit(agentName(context), providerId(), _config.model());
 
 		ToolContext runContext = securedContext(context);
 
@@ -896,7 +943,7 @@ public class AgentLoop {
 			if (toolCalls.isEmpty()) {
 				emit(listener, new AgentEvent.TurnCompleted(runId, turn, now(), assistantMsg.usage(), assistantMsg.content()));
 				StopReason unfinished = unfinished(assistantMsg);
-				if (unfinished == StopReason.NO_ANSWER && continuations < MAX_EMPTY_REPLY_CONTINUATIONS
+				if (holdsNoText(assistantMsg) && continuations < MAX_EMPTY_REPLY_CONTINUATIONS
 					&& turn < maxTurns) {
 					continuations++;
 					askToContinue(conversation, assistantMsg, runId, turn);
@@ -912,7 +959,7 @@ public class AgentLoop {
 						AgentLoop.class);
 				}
 				emit(listener, new AgentEvent.RunCompleted(runId, turn, now(), stopReason, totalUsage, totalCost));
-				return new AgentResult(stopReason, turn, totalUsage);
+				return endWithReply(stopReason, turn, totalUsage, assistantMsg);
 			}
 			continuations = 0;
 
@@ -928,10 +975,9 @@ public class AgentLoop {
 			// Between turns, never inside one: a turn that has begun is finished and its tool results
 			// are written, so the history the next run continues from is whole. The run was admitted,
 			// so it always gets at least this one turn.
-			if (context.budgetAllowance().exhausted()) {
-				StopReason stopReason = StopReason.BUDGET_EXHAUSTED;
-				emit(listener, new AgentEvent.RunCompleted(runId, turn, now(), stopReason, totalUsage, totalCost));
-				return new AgentResult(stopReason, turn, totalUsage);
+			LimitUsage spent = context.budgetAllowance().spent(agentName(context), providerId(), _config.model());
+			if (spent != null) {
+				return endAtBudget(spent, listener, runId, turn, totalUsage, totalCost);
 			}
 		}
 
@@ -972,6 +1018,7 @@ public class AgentLoop {
 		Objects.requireNonNull(listener, "Listener must not be null.");
 
 		beginRun();
+		context.budgetAllowance().refuseSpentLimit(agentName(context), providerId(), _config.model());
 
 		ToolContext runContext = securedContext(context);
 
@@ -1074,18 +1121,53 @@ public class AgentLoop {
 			// another price list, and a tiered price depends on this request's prompt alone.
 			Money turnCost = RunCosts.costOf(_config.model(), assistantMsg.usage());
 			totalCost = totalCost.plus(turnCost);
-			context.budgetAllowance().record(assistantMsg.usage(), turnCost);
+			recordUsage(context, () -> UsageAttribution.ofRun(context, providerId(), _config.model()),
+				assistantMsg.usage(), turnCost);
 			if (afterReply != null) {
 				afterReply.accept(assistantMsg);
 			}
 
-			if (!lastTurn || answerRequest != null || unfinished(assistantMsg) != StopReason.NO_ANSWER) {
+			if (!lastTurn || answerRequest != null || !holdsNoText(assistantMsg)) {
 				break;
 			}
 			answerRequest = askForFinalAnswer(conversation, runId, turn);
 			_finalTurn = true;
 		}
 		return new TurnReply(assistantMsg, totalUsage, totalCost, null);
+	}
+
+	/** Ends a run between two turns, because nothing is left of the given budget or limit. */
+	private static AgentResult endAtBudget(LimitUsage spent, AgentEventListener listener, String runId, int turn,
+			TokenUsage totalUsage, Money totalCost) {
+		Logger.info("Run " + runId + " stops after turn " + turn + ": " + spent.describe(), AgentLoop.class);
+		emit(listener,
+			new AgentEvent.RunCompleted(runId, turn, now(), StopReason.BUDGET_EXHAUSTED, totalUsage, totalCost));
+		return AgentResult.budgetExhausted(turn, totalUsage, spent.limitNotice());
+	}
+
+	/** The name of the agent the run of the given context serves, or <code>null</code>. */
+	private static String agentName(ToolContext context) {
+		return context.runInfo().agentName();
+	}
+
+	/**
+	 * Takes one answered request from the {@link ToolContext#budgetAllowance() budget} of the run and
+	 * books it in the {@link UsageLedger}. A failure to book is logged and does not disturb the run.
+	 */
+	private static void recordUsage(ToolContext context, Supplier<UsageAttribution> attribution, TokenUsage usage,
+			Money cost) {
+		UsageAttribution booked;
+		try {
+			booked = attribution.get();
+		} catch (RuntimeException ex) {
+			Logger.error("The usage of the run " + context.runInfo().runId() + " could not be recorded.", ex,
+				AgentLoop.class);
+			context.budgetAllowance().record(usage, cost);
+			return;
+		}
+		// Before it is booked, see BudgetAllowance.record().
+		context.budgetAllowance().record(booked, usage, cost);
+		UsageLedger.record(booked, usage, cost);
 	}
 
 	/**
@@ -1154,9 +1236,6 @@ public class AgentLoop {
 	/** How often in a row the model is asked to go on after a reply that said nothing. */
 	private static final int MAX_EMPTY_REPLY_CONTINUATIONS = AgentTuning.MAX_EMPTY_REPLY_CONTINUATIONS;
 
-	/** The finish reason every provider reports for a reply cut off at the output limit. */
-	private static final String FINISH_MAX_TOKENS = "max_tokens";
-
 	/**
 	 * What the model is told after a reply that held no text and called no tool.
 	 *
@@ -1170,7 +1249,10 @@ public class AgentLoop {
 		+ " the user and no tool call, so the user has received no answer yet. Continue the task now:"
 		+ " call the tool you need next, or write your answer to the user.";
 
-	/** {@link #CONTINUE_NOTICE} for a reply that was cut off at the output limit before it said anything. */
+	/**
+	 * {@link #CONTINUE_NOTICE} for a reply that was cut off - at the output limit or by the context
+	 * window - before it said anything.
+	 */
 	static final String CONTINUE_NOTICE_OUTPUT_LIMIT = "[Framework notice] Your last reply reached the"
 		+ " output limit before it contained any text for the user or a tool call, so the user has"
 		+ " received no answer yet. Keep your reasoning short and continue the task now: call the tool"
@@ -1251,7 +1333,7 @@ public class AgentLoop {
 			if (toolCalls.isEmpty()) {
 				emit(listener, new AgentEvent.TurnCompleted(runId, turn, now(), assistantMsg.usage(), assistantMsg.content()));
 				StopReason unfinished = unfinished(assistantMsg);
-				if (unfinished == StopReason.NO_ANSWER && continuations < MAX_EMPTY_REPLY_CONTINUATIONS
+				if (holdsNoText(assistantMsg) && continuations < MAX_EMPTY_REPLY_CONTINUATIONS
 					&& turn < maxTurns) {
 					continuations++;
 					askToContinue(conversation, assistantMsg, runId, turn);
@@ -1267,7 +1349,7 @@ public class AgentLoop {
 						AgentLoop.class);
 				}
 				emit(listener, new AgentEvent.RunCompleted(runId, turn, now(), stopReason, totalUsage, totalCost));
-				return new AgentResult(stopReason, turn, totalUsage);
+				return endWithReply(stopReason, turn, totalUsage, assistantMsg);
 			}
 			continuations = 0;
 
@@ -1283,10 +1365,9 @@ public class AgentLoop {
 			// Between turns, never inside one: a turn that has begun is finished and its tool results
 			// are written, so the history the next run continues from is whole. The run was admitted,
 			// so it always gets at least this one turn.
-			if (context.budgetAllowance().exhausted()) {
-				StopReason stopReason = StopReason.BUDGET_EXHAUSTED;
-				emit(listener, new AgentEvent.RunCompleted(runId, turn, now(), stopReason, totalUsage, totalCost));
-				return new AgentResult(stopReason, turn, totalUsage);
+			LimitUsage spent = context.budgetAllowance().spent(agentName(context), providerId(), _config.model());
+			if (spent != null) {
+				return endAtBudget(spent, listener, runId, turn, totalUsage, totalCost);
 			}
 		}
 
@@ -1332,9 +1413,8 @@ public class AgentLoop {
 		int tokensBefore = memory.estimateTokens();
 		emit(listener, new AgentEvent.CompactionStarted(runId, turn, now(), tokensBefore, "proactive"));
 		// Pass the same label used above, so CompactionResult.trigger() actually matches what
-		// CompactionStarted already reported - memory.compact()'s "auto" default is never read by
-		// anything that persists or displays it.
-		CompactionResult result = memory.compact("proactive");
+		// CompactionStarted already reported.
+		CompactionResult result = memory.compact("proactive", summaryUsage(context));
 		historyCompacted(context);
 		emit(listener, new AgentEvent.CompactionCompleted(runId, turn, now(), result));
 	}
@@ -1357,12 +1437,37 @@ public class AgentLoop {
 				}
 				int tokensBefore = memory.estimateTokens();
 				emit(listener, new AgentEvent.CompactionStarted(runId, turn, now(), tokensBefore, "reactive"));
-				CompactionResult result = memory.compact("reactive");
+				CompactionResult result = memory.compact("reactive", summaryUsage(context));
 				historyCompacted(context);
 				emit(listener, new AgentEvent.CompactionCompleted(runId, turn, now(), result));
 			}
 		}
 		throw new IllegalStateException("Unreachable");
+	}
+
+	/**
+	 * Accounts for the requests of a compaction: the run pays for the summary that lets it go on, at
+	 * the price of the model that wrote it. The totals the run reports are those of its own requests
+	 * and do not include it.
+	 */
+	private static RequestUsageListener summaryUsage(ToolContext context) {
+		return new RequestUsageListener() {
+			@Override
+			public boolean mayRequest(String provider, String model) {
+				LimitUsage spent = context.budgetAllowance().spentLimit(agentName(context), provider, model);
+				if (spent == null) {
+					return true;
+				}
+				Logger.info("No summary is requested: " + spent.describe(), AgentLoop.class);
+				return false;
+			}
+
+			@Override
+			public void requestAnswered(String provider, String model, TokenUsage usage) {
+				recordUsage(context, () -> UsageAttribution.ofRun(context, provider, model, Purpose.SUMMARY), usage,
+					RunCosts.costOf(model, usage));
+			}
+		};
 	}
 
 	/**
@@ -2565,8 +2670,8 @@ public class AgentLoop {
 	 */
 	private static void withdrawFinalAnswerRequest(Conversation conversation, UserMessage request,
 			ProviderException e, String runId) {
-		Logger.info("Run " + runId + ": asking once more for the answer failed (" + e.getMessage()
-			+ "); the run ends at its limit with its last reply.", AgentLoop.class);
+		Logger.warn("Run " + runId + ": asking once more for the answer failed;"
+			+ " the run ends at its limit with its last reply.", e, AgentLoop.class);
 		List<Message> messages = conversation.messages();
 		int last = messages.size() - 1;
 		if (last >= 0 && messages.get(last).id().equals(request.id())) {
@@ -2668,6 +2773,11 @@ public class AgentLoop {
 	 * provide.
 	 * </p>
 	 *
+	 * <p>
+	 * A fallback whose {@link com.top_logic.ai.core.limits.UsageLimit usage limit} is spent is passed
+	 * over in the same way. A run left with no model for that reason ends with the refusal of the limit.
+	 * </p>
+	 *
 	 * @param call
 	 *        Makes one attempt with whatever model is currently active - the retry-and-compact
 	 *        stack the run loop would otherwise have called directly.
@@ -2688,6 +2798,7 @@ public class AgentLoop {
 		int tried = 0;
 		ResKey unavailable = null;
 		int unavailableCount = 0;
+		LimitUsage spentLimit = null;
 		while (_chainIndex < chain.size()) {
 			ModelRef target = chain.get(_chainIndex);
 			tried++;
@@ -2701,6 +2812,17 @@ public class AgentLoop {
 				unavailableCount++;
 				skip(target, "its provider has no credentials", runId);
 				continue;
+			}
+			if (_chainIndex != _activeIndex) {
+				// The limits on the model the run is on were checked before the turn.
+				LimitUsage spent = context.budgetAllowance().spentLimit(agentName(context),
+					LLMProviderService.getInstance().getProviderId(target), target.model());
+				if (spent != null) {
+					spentLimit = spent;
+					Logger.info("Run " + runId + ": " + spent.describe(), AgentLoop.class);
+					skip(target, "its usage limit is spent", runId);
+					continue;
+				}
 			}
 			if (!health.claim(target.model(), turnToken)) {
 				ModelHealthMark mark = health.mark(target.model());
@@ -2736,6 +2858,10 @@ public class AgentLoop {
 		if (unavailable != null && unavailableCount == tried) {
 			// Nothing was called: the user is told which secret to provide, not that models failed.
 			throw noCredentials(unavailable);
+		}
+		if (spentLimit != null) {
+			// Nothing was called, and a limit is what kept the run from a model that could be.
+			throw new ProviderException(ProviderException.Kind.UNKNOWN, -1, spentLimit.refusal());
 		}
 		throw new ProviderException(ProviderException.Kind.UNKNOWN, -1, exhausted(chain));
 	}
@@ -2833,15 +2959,13 @@ public class AgentLoop {
 		String providerId = service.getProviderId(target);
 		String family = service.getApiFamily(target);
 		ModelInfo info = service.getModel(target.model());
-		int maxOutput = _config.maxOutputTokens();
 		int contextWindow = _config.contextWindowTokens();
 		if (info != null) {
-			// The lower of the two: an installation that asked for fewer tokens meant it, and a
-			// target that allows fewer cannot be asked for more.
-			maxOutput = Math.min(maxOutput, info.limits().maxOutput());
+			// The lower of the two: a target with a smaller window cannot be given more. The output
+			// limit of the target is applied to each request, see outputLimit().
 			contextWindow = Math.min(contextWindow, info.limits().contextWindow());
 		}
-		_config = _config.withModel(target.model(), maxOutput, contextWindow,
+		_config = _config.withModel(target.model(), contextWindow,
 			ModelOptions.forTarget(_config.modelOptions(), family, info));
 		_provider = provider;
 		_activeProviderName = target.provider();
@@ -2914,15 +3038,17 @@ public class AgentLoop {
 			providerId(), apiFamily(), systemPrompt, filteredTools, offer.deferred());
 		logChangedPrefixes(messages, sanitized.changedPrefixes(), runId, turn);
 		List<Message> history = sanitized.messages();
-		emit(listener, contextComposition(runId, turn, systemPrompt, offer.visible(history), history,
-			offer.loadedSkills()));
+		AgentEvent.ContextComposition composition = contextComposition(runId, turn, systemPrompt,
+			offer.visible(history), history, offer.loadedSkills());
+		emit(listener, composition);
+		_lastOutputLimit = outputLimit(composition);
 
 		ProviderRequest request = new ProviderRequest(
 			_config.model(),
 			systemPrompt,
 			history,
 			filteredTools,
-			_config.maxOutputTokens(),
+			_lastOutputLimit,
 			_config.modelOptions(),
 			_config.responseFormat(),
 			_finalTurn ? ToolChoice.NONE : _config.toolChoice(),
@@ -2947,6 +3073,32 @@ public class AgentLoop {
 			}
 		}
 		return sanitized.stamp(collector.toAssistantMessage());
+	}
+
+	/**
+	 * The output limit of the request about to be sent to the model the run is currently on.
+	 *
+	 * <p>
+	 * The explicit limit of the run and the output limit the catalog knows for the model, combined by
+	 * {@link OutputLimit#of(int, ModelInfo)}. A model whose limit is known from neither gets no limit
+	 * - unless the protocol of its provider {@link LLMProvider#requiresOutputLimit(String) requires one}:
+	 * then it is the {@link OutputLimit#room(int, int) room} the context window leaves beside the
+	 * estimated input.
+	 * </p>
+	 *
+	 * @param composition
+	 *        The estimated size of the request.
+	 */
+	private int outputLimit(AgentEvent.ContextComposition composition) {
+		LLMProviderService service = LLMProviderService.getInstance();
+		ModelInfo info = service == null ? null : service.getModel(_config.model());
+		int limit = OutputLimit.of(_config.maxOutputTokens(), info);
+		if (OutputLimit.isSet(limit) || !_provider.requiresOutputLimit(_config.model())) {
+			return limit;
+		}
+		int input = composition.systemPromptTokens() + composition.toolDefinitionTokens()
+			+ composition.messageTokens();
+		return OutputLimit.room(_config.contextWindowTokens(), input);
 	}
 
 	/**

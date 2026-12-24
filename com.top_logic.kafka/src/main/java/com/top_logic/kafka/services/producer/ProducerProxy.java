@@ -28,6 +28,7 @@ import org.apache.kafka.common.PartitionInfo;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.Uuid;
 import org.apache.kafka.common.errors.ProducerFencedException;
+import org.apache.kafka.common.metrics.KafkaMetric;
 
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.logging.LogUtil;
@@ -264,16 +265,6 @@ public abstract class ProducerProxy<K, V> implements Producer<K, V>, KafkaHeader
 		withLogMarkAndStateLogging(description, () -> getImpl().sendOffsetsToTransaction(offsets, groupMetadata));
 	}
 
-	@Override
-	@Deprecated
-	@SuppressWarnings("deprecation")
-	public void sendOffsetsToTransaction(Map<TopicPartition, OffsetAndMetadata> offsets, String consumerGroupId)
-			throws ProducerFencedException {
-		String description = "Sending offset to transaction. CunsumerGroupId: '"
-			+ consumerGroupId + "'. Offsets: " + offsets + ".";
-		withLogMarkAndStateLogging(description, () -> getImpl().sendOffsetsToTransaction(offsets, consumerGroupId));
-	}
-
 	private void withLogMarkAndStateLogging(String description, Runnable runnable) {
 		String hostAddress = KafkaLogUtil.getHostAddress();
 		String fullDescription = "Producer '" + getName() + "' on '" + hostAddress + "': " + description;
@@ -345,6 +336,16 @@ public abstract class ProducerProxy<K, V> implements Producer<K, V>, KafkaHeader
 	@Override
 	public Uuid clientInstanceId(Duration timeout) {
 		return getImpl().clientInstanceId(timeout);
+	}
+
+	@Override
+	public void registerMetricForSubscription(KafkaMetric metric) {
+		getImpl().registerMetricForSubscription(metric);
+	}
+
+	@Override
+	public void unregisterMetricFromSubscription(KafkaMetric metric) {
+		getImpl().unregisterMetricFromSubscription(metric);
 	}
 
 	/** A name for this producer, suitable for log messages. */

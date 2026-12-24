@@ -5,6 +5,10 @@
  */
 package test.com.top_logic.element.model.util;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -15,6 +19,8 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
 
 import com.top_logic.basic.io.binary.ClassRelativeBinaryContent;
+import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.element.meta.kbbased.ConfiguredAttributeImpl;
 import com.top_logic.element.model.DefaultModelFactory;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.I18NConstants;
@@ -23,11 +29,19 @@ import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Revision;
 import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.knowledge.wrap.WrapperHistoryUtils;
+import com.top_logic.knowledge.wrap.exceptions.WrapperRuntimeException;
+import com.top_logic.model.StorageDetail;
+import com.top_logic.model.TLAssociation;
+import com.top_logic.model.TLAssociationEnd;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModel;
+import com.top_logic.model.TLModule;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.cache.PartAccess;
 import com.top_logic.model.cache.TLModelCacheEntry;
 import com.top_logic.model.cache.TLModelCacheService;
 import com.top_logic.model.cache.TLModelOperations;
@@ -107,6 +121,24 @@ public class TestResolvePart extends TLModelTest {
 		assertEquals("The result for an unrelated type is computed again.", afterFirst, resolvedPartsCount());
 	}
 
+	/**
+	 * Tests that a thread accessing the shared cache does not wait for the lock of the cache.
+	 */
+	public void testReadWithoutLock() throws InterruptedException {
+		TLStructuredTypePart part = attr(base(), "a");
+		TLModelOperations cache = cache();
+		cache.getAttribute(base(), "a");
+
+		synchronized (cache) {
+			inParallel(() -> {
+				assertSame(part, cache().getAttribute(base(), "a"));
+				assertSame(part, cache().resolvePart(base(), part));
+				assertTrue(cache().getAllAttributes(base()).contains(part));
+				assertTrue(cache().getSuperClasses(sub()).contains(base()));
+			}).check(10_000);
+		}
+	}
+
 	public void testInvalidationOnModelChange() {
 		TLStructuredTypePart baseB = attr(base(), "b");
 		assertSame(baseB, cache().resolvePart(sub(), baseB));
@@ -129,6 +161,194 @@ public class TestResolvePart extends TLModelTest {
 			assertEquals("value", obj.tValue(attr(sub(), "a")));
 			tx.rollback();
 		}
+	}
+
+	public void testAccessOfOverride() {
+		PartAccess access = cache().getPartAccess(sub(), attr(base(), "a"));
+		assertTrue(access.isValid());
+		assertSame(attr(sub(), "a"), access.getPart());
+		assertSame(attr(sub(), "a").getStorageImplementation(), access.getStorage());
+		assertSame("The access is not cached.", access, cache().getPartAccess(sub(), attr(base(), "a")));
+	}
+
+	/**
+	 * Tests that an uncommitted override is only used in its transaction.
+	 */
+	public void testUncommittedOverride() throws InterruptedException {
+		TLStructuredTypePart baseB = attr(base(), "b");
+		PartAccess committed = cache().getPartAccess(sub(), baseB);
+		assertSame(baseB, committed.getPart());
+
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			TLObject obj = getFactory().createObject(sub());
+			obj.tUpdate(baseB, "value");
+			assertSame(baseB, cache().getPartAccess(sub(), baseB).getPart());
+
+			TLStructuredTypePart subB = TLModelUtil.addProperty(sub(), "b", baseB.getType());
+			assertSame(subB, cache().getPartAccess(sub(), baseB).getPart());
+			assertEquals("value", obj.tValue(baseB));
+			assertEquals("value", obj.tValueByName("b"));
+
+			inParallel(() -> assertSame(committed, cache().getPartAccess(sub(), baseB))).check(10_000);
+			tx.rollback();
+		}
+		assertSame(committed, cache().getPartAccess(sub(), baseB));
+	}
+
+	/**
+	 * Tests that accessing a deleted part fails, although its access was cached before.
+	 */
+	public void testDeletedPart() {
+		TLObject obj;
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			obj = getFactory().createObject(sub());
+			obj.tUpdate(attr(base(), "b"), "value");
+			tx.commit();
+		}
+		TLStructuredTypePart baseB = attr(base(), "b");
+		assertEquals("value", obj.tValue(baseB));
+
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			baseB.tDelete();
+			assertDeleted(obj, baseB);
+			tx.rollback();
+		}
+		assertEquals("value", obj.tValue(baseB));
+
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			baseB.tDelete();
+			tx.commit();
+		}
+		assertDeleted(obj, baseB);
+	}
+
+	private void assertDeleted(TLObject obj, TLStructuredTypePart part) {
+		try {
+			obj.tValue(part);
+		} catch (WrapperRuntimeException ex) {
+			assertContains("deleted", ex.getMessage());
+			return;
+		}
+		fail("Access to a deleted part must fail.");
+	}
+
+	/**
+	 * Tests that a value of a former version of an object is read with a part of the current model.
+	 */
+	public void testHistoricObject() {
+		TLStructuredTypePart baseA = attr(base(), "a");
+		TLObject obj;
+		Revision before;
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			obj = getFactory().createObject(sub());
+			obj.tUpdate(baseA, "before");
+			tx.commit();
+			before = tx.getCommitRevision();
+		}
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			obj.tUpdate(baseA, "after");
+			tx.commit();
+		}
+		TLObject historic = WrapperHistoryUtils.getWrapper(before, obj);
+		assertEquals("before", historic.tValue(baseA));
+		assertEquals("before", historic.tValueByName("a"));
+		assertEquals("after", obj.tValue(baseA));
+	}
+
+	/**
+	 * Tests that a discarded storage is not used any longer in the transaction that discards it.
+	 */
+	public void testDiscardedStorage() throws InterruptedException {
+		TLStructuredTypePart baseA = attr(base(), "a");
+		StorageDetail committed = cache().getPartAccess(base(), baseA).getStorage();
+
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			// Create the transaction-local cache.
+			getFactory().createObject(base());
+			assertSame(committed, cache().getPartAccess(base(), baseA).getStorage());
+
+			((ConfiguredAttributeImpl) baseA).discardStorageImplementation();
+			StorageDetail recomputed = cache().getPartAccess(base(), baseA).getStorage();
+			assertNotSame(committed, recomputed);
+			assertSame(baseA.getStorageImplementation(), recomputed);
+
+			inParallel(() -> assertSame(committed, cache().getPartAccess(base(), baseA).getStorage())).check(10_000);
+			tx.rollback();
+		}
+		assertSame(committed, cache().getPartAccess(base(), baseA).getStorage());
+	}
+
+	/**
+	 * Tests that a composition is found that is created in the same transaction after the containers
+	 * have been looked up.
+	 */
+	public void testCompositionCreatedAfterLookup() {
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			// Containers are only resolved in the application model.
+			TLModule module = TLModelUtil.addModule(ModelService.getApplicationModel(), MODULE + "Composition");
+			TLClass containerType = TLModelUtil.addClass(module, "Container");
+			TLClass contentType = TLModelUtil.addClass(module, "Content");
+			TLObject container = getFactory().createObject(containerType);
+			TLObject content = getFactory().createObject(contentType);
+			assertNull(content.tContainer());
+
+			TLAssociation association = TLModelUtil.addAssociation(module, "Contents");
+			TLModelUtil.addEnd(association, "container", containerType);
+			TLAssociationEnd end = TLModelUtil.addEnd(association, "contents", contentType);
+			end.setComposite(true);
+			TLReference contents = TLModelUtil.addReference(containerType, "contents", end);
+			container.tUpdate(contents, content);
+
+			assertSame(container, content.tContainer());
+			tx.rollback();
+		}
+	}
+
+	/**
+	 * Tests that threads always see the model of their revision, while overrides are created and
+	 * deleted.
+	 */
+	public void testReadDuringModelChanges() throws InterruptedException {
+		TLStructuredTypePart baseB = attr(base(), "b");
+		AtomicBoolean stop = new AtomicBoolean();
+		AtomicInteger reads = new AtomicInteger();
+		List<TestFuture> readers = new ArrayList<>();
+		for (int n = 0; n < 4; n++) {
+			readers.add(inParallel(() -> {
+				while (!stop.get()) {
+					ThreadContext.inSystemContext(TestResolvePart.class, () -> {
+						HistoryUtils.updateSessionRevision();
+						for (int r = 0; r < 10; r++) {
+							TLStructuredTypePart expected = TLModelOperations.INSTANCE.getAttribute(sub(), "b");
+							PartAccess access = cache().getPartAccess(sub(), baseB);
+							assertSame(expected, access.getPart());
+							// Threads may create equivalent storages for the same part.
+							assertSame(expected.getStorageImplementation().getClass(), access.getStorage().getClass());
+							reads.incrementAndGet();
+						}
+					});
+				}
+			}));
+		}
+		try {
+			for (int n = 0; n < 25; n++) {
+				try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+					TLStructuredTypePart subB = attr(sub(), "b");
+					if (subB == baseB) {
+						TLModelUtil.addProperty(sub(), "b", baseB.getType());
+					} else {
+						subB.tDelete();
+					}
+					tx.commit();
+				}
+			}
+		} finally {
+			stop.set(true);
+		}
+		for (TestFuture reader : readers) {
+			reader.check(10_000);
+		}
+		assertTrue("Nothing was read.", reads.get() > 0);
 	}
 
 	private int resolvedPartsCount() {

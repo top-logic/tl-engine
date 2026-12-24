@@ -5,9 +5,6 @@
  */
 package com.top_logic.util.sched.task.schedule;
 
-import static com.top_logic.layout.form.template.model.Templates.*;
-
-import java.text.DateFormat;
 import java.util.Calendar;
 import java.util.Date;
 
@@ -23,11 +20,6 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.order.DisplayOrder;
 import com.top_logic.basic.time.TimeOfDayAsDateValueProvider;
-import com.top_logic.html.template.HTMLTemplateFragment;
-import com.top_logic.layout.form.FormField;
-import com.top_logic.layout.form.model.FormFactory;
-import com.top_logic.layout.form.model.FormGroup;
-import com.top_logic.mig.html.HTMLFormatter;
 import com.top_logic.util.sched.task.Task;
 
 /**
@@ -73,21 +65,6 @@ public class DailySchedule<C extends DailySchedule.Config<?>>
 	}
 
 	/**
-	 * The common name prefix for all the {@link FormField}s created by this class.
-	 * <p>
-	 * Is used to avoid i18n clashes with other {@link SchedulingAlgorithm}s. The {@link FormField}s
-	 * created by the superclass and potential subclasses have no or other such prefixes, i.e. they
-	 * intentionally don't reuse this.
-	 * </p>
-	 */
-	public static final String NAME_FIELD_PREFIX = DailySchedule.class.getSimpleName();
-
-	/**
-	 * The name of the {@link FormField} presenting {@link Config#getTimeOfDay()}.
-	 */
-	public static final String NAME_FIELD_TIME_OF_DAY = NAME_FIELD_PREFIX + "TimeOfDay";
-
-	/**
 	 * Called by the {@link TypedConfiguration} for creating a {@link DailySchedule}.
 	 * 
 	 * @param context
@@ -108,28 +85,6 @@ public class DailySchedule<C extends DailySchedule.Config<?>>
 	@Override
 	protected void addPeriod(Calendar result, int period) {
 		result.add(Calendar.DAY_OF_YEAR, period);
-	}
-
-	@Override
-	protected HTMLTemplateFragment createTemplate() {
-		return fragment(
-			fieldBox(NAME_FIELD_STRATEGY),
-			fieldBox(NAME_FIELD_CLASS),
-			fieldBox(NAME_FIELD_TIME_OF_DAY),
-			fieldBox(NAME_FIELD_PERIOD));
-	}
-
-	@Override
-	public void fillFormGroup(FormGroup group) {
-		super.fillFormGroup(group);
-
-		DateFormat format = HTMLFormatter.getInstance().getShortTimeFormat();
-		Object value = getConfig().getTimeOfDay();
-		group.addMember(
-			transferPropertyLabel(Config.class, Config.PROPERTY_NAME_TIME_OF_DAY,
-				FormFactory.newComplexField(NAME_FIELD_TIME_OF_DAY, format, value, FormFactory.IMMUTABLE)));
-
-		addPeriodField(group);
 	}
 
 }

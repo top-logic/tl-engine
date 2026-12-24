@@ -5,17 +5,14 @@
  */
 package com.top_logic.layout.view.form;
 
-import java.util.Collections;
-import java.util.HashSet;
-import java.util.Set;
 import java.util.function.BooleanSupplier;
 
-import com.top_logic.basic.util.Utils;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.form.model.FieldModelListener;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.form.ReactFormFieldControl;
 import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
+import com.top_logic.layout.view.model.ReadValues;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.fallback.StorageWithFallback;
@@ -66,6 +63,11 @@ import com.top_logic.model.form.TracingScope;
  * </p>
  *
  * <p>
+ * An attribute that {@link StorageWithFallback#canInherit() cannot inherit} a value always counts as
+ * having an explicit value. Its field shows no inherited value and offers no reset.
+ * </p>
+ *
+ * <p>
  * A field of an attribute without a {@link StorageWithFallback} is left as it is.
  * </p>
  */
@@ -103,7 +105,7 @@ public class FallbackPlaceholder {
 	/**
 	 * The attributes the last computation of the fallback value read.
 	 */
-	private Set<TLStructuredTypePart> _dependencies = Collections.emptySet();
+	private ReadAttributes _dependencies = new ReadAttributes();
 
 	/**
 	 * Whether this instance has set the inherited value, the CSS class and the reset action of the
@@ -211,21 +213,22 @@ public class FallbackPlaceholder {
 		StorageWithFallback storage = storage(part);
 		TLObject object = _model.getObject();
 		if (storage == null || object == null || !object.tValid()) {
-			_dependencies = Collections.emptySet();
+			_dependencies = new ReadAttributes();
 			return null;
 		}
 
-		boolean explicit = !Utils.isEmpty(storage.getExplicitValue(object, part));
+		boolean inherits = storage.canInherit();
+		boolean explicit = !storage.usesFallback(storage.getExplicitValue(object, part));
 
 		Object fallback = null;
-		if (_model.isEditable()) {
-			Set<TLStructuredTypePart> dependencies = new HashSet<>();
+		if (inherits && _model.isEditable()) {
+			ReadAttributes dependencies = new ReadAttributes();
 			OverlayLookup overlays = _form == null ? null : _form.getValidationModel();
 			fallback = storage.traceFallbackValue(object, part, ObservedComputation.recordAttributes(dependencies),
 				overlays);
 			_dependencies = dependencies;
 		} else {
-			_dependencies = Collections.emptySet();
+			_dependencies = new ReadAttributes();
 		}
 		return new Fallback(storage, explicit, fallback);
 	}
@@ -239,7 +242,7 @@ public class FallbackPlaceholder {
 		StorageWithFallback storage = fallback.storage();
 		setFallbackValue(fallback.value());
 		_chrome.setStateCssClass(explicit ? storage.getCssExplicit() : storage.getCssFallback());
-		_chrome.setResetAction(explicit && _model.isEditable() ? this::reset : null);
+		_chrome.setResetAction(explicit && storage.canInherit() && _model.isEditable() ? this::reset : null);
 		_applied = true;
 	}
 
@@ -271,8 +274,9 @@ public class FallbackPlaceholder {
 	/**
 	 * Computes the fallback again when an attribute its last computation read has changed.
 	 */
-	private void onFieldChanged(TLStructuredTypePart changedPart) {
-		if (changedPart != _model.getPart() && _dependencies.contains(changedPart)) {
+	private void onFieldChanged(TLObject changedObject, TLStructuredTypePart changedPart) {
+		if (!ReadValues.sameValue(changedObject, changedPart, _model.getObject(), _model.getPart())
+			&& _dependencies.contains(changedPart)) {
 			update();
 		}
 	}
@@ -297,7 +301,7 @@ public class FallbackPlaceholder {
 	 *        Whether the attribute has an explicit value.
 	 * @param value
 	 *        The inherited value an editable field shows, {@code null} for a field that is not
-	 *        editable.
+	 *        editable or an attribute that cannot inherit a value.
 	 */
 	private record Fallback(StorageWithFallback storage, boolean explicit, Object value) {
 		// Pure data.

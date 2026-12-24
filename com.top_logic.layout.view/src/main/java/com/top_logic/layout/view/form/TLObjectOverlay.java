@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -18,7 +19,6 @@ import java.util.Set;
 import com.top_logic.basic.CollectionUtil;
 import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.knowledge.objects.KnowledgeItem;
-import com.top_logic.layout.form.FormMember;
 import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLReference;
@@ -31,6 +31,7 @@ import com.top_logic.model.form.TracingScope;
 import com.top_logic.model.impl.TypedObjectClasses;
 import com.top_logic.model.search.expr.Update;
 import com.top_logic.model.security.DiscoverRight;
+import com.top_logic.tool.execution.service.CommandApprovalService;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -92,6 +93,18 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 	 */
 	private final Map<TLStructuredTypePart, Object> _changes = new LinkedHashMap<>();
 
+	/**
+	 * The keys of {@link #_changes} whose value differed from the one of the base object when it was
+	 * written, see {@link #holdsInput()}.
+	 */
+	private final Set<TLStructuredTypePart> _inputs = new HashSet<>();
+
+	/**
+	 * Whether {@link #checkApply()} found the {@link #_changes} approved as they are now, so that
+	 * {@link #apply()} does not ask again after the save has written other objects.
+	 */
+	private boolean _approved;
+
 	private final List<ValueChangeListener> _valueChangeListeners = new ArrayList<>();
 
 	/**
@@ -151,6 +164,18 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 	 */
 	public static TLObjectOverlay newOverlay(TLObject base) {
 		return TypedObjectClasses.newInstance(TLObjectOverlay.class, base.tType(), CONSTRUCTOR_SIGNATURE, base);
+	}
+
+	/**
+	 * The object the given one stands for outside every edit: the object an overlay wraps - looking
+	 * through overlays over overlays -, any other object itself.
+	 */
+	public static Object originalObject(Object object) {
+		Object result = object;
+		while (result instanceof TLObjectOverlay overlay) {
+			result = overlay.getBase();
+		}
+		return result;
 	}
 
 	@Override
@@ -289,9 +314,26 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 		List<TLStructuredTypePart> withFallback = withFallbackToAnnounce(part);
 		Object oldValue = valueBeforeChange(part);
 		List<Object> oldFallbackValues = valuesBeforeChange(withFallback);
-		_changes.put(part.getDefinition(), value);
+		record(part, value);
 		fireValueChanged(part, oldValue);
 		fireValuesChanged(withFallback, oldFallbackValues);
+	}
+
+	private void record(TLStructuredTypePart part, Object value) {
+		TLStructuredTypePart definition = part.getDefinition();
+		_changes.put(definition, value);
+		_approved = false;
+		if (!tValid() || isChange(part, value, baseValue(part))) {
+			_inputs.add(definition);
+		} else {
+			_inputs.remove(definition);
+		}
+	}
+
+	private void clearChanges() {
+		_changes.clear();
+		_inputs.clear();
+		_approved = false;
 	}
 
 	/**
@@ -425,15 +467,6 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 		return baseValue(attribute);
 	}
 
-	/**
-	 * Always <code>null</code>, since a React form is not built from {@link FormMember}s but from
-	 * {@link AttributeFieldModel}s.
-	 */
-	@Override
-	public FormMember getField(TLStructuredTypePart attribute) {
-		return null;
-	}
-
 	@Override
 	public Object getBaseValue(TLStructuredTypePart attribute) {
 		return baseValue(attribute);
@@ -457,7 +490,45 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 	}
 
 	/**
+	 * Whether this overlay holds changes, no matter whether they can still be stored.
+	 *
+	 * <p>
+	 * The same as {@link #isDirty()} while the base object exists. An overlay of a deleted object is
+	 * not dirty, but may hold input that is lost with the object; whoever drops it tells the user.
+	 * </p>
+	 */
+	public boolean holdsInput() {
+		if (tValid()) {
+			return isDirty();
+		}
+		if (!_inputs.isEmpty()) {
+			return true;
+		}
+		// The buffers of changed parts stand for the parts the base object held.
+		for (Object value : _changes.values()) {
+			for (Object element : value instanceof Collection<?> values ? values : Collections.singletonList(value)) {
+				if (element instanceof TLObjectOverlay part && part.holdsInput()) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * The recorded changes that can be stored: none, once the base object is deleted.
+	 */
+	private Map<TLStructuredTypePart, Object> storableChanges() {
+		return _changes.isEmpty() || !tValid() ? Collections.emptyMap() : _changes;
+	}
+
+	/**
 	 * Whether any attribute holds a value that differs from the base object's value.
+	 *
+	 * <p>
+	 * An overlay of a deleted object is not {@link #tValid() valid} and holds no change: nothing of
+	 * it can be stored any more, see {@link #holdsInput()}.
+	 * </p>
 	 *
 	 * <p>
 	 * A stored value equal to the base value does not count as a change: writing back an unchanged
@@ -477,7 +548,7 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 	 * </p>
 	 */
 	public boolean isDirty() {
-		for (Map.Entry<TLStructuredTypePart, Object> entry : _changes.entrySet()) {
+		for (Map.Entry<TLStructuredTypePart, Object> entry : storableChanges().entrySet()) {
 			TLStructuredTypePart part = getOwnPart(entry.getKey());
 			if (isChange(part, entry.getValue(), baseValue(part))) {
 				return true;
@@ -543,13 +614,15 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 	}
 
 	/**
-	 * The attributes this overlay holds a value for, in the order they were first written.
+	 * The attributes this overlay holds a value for, in the order they were first written; none for
+	 * an overlay of a deleted object, see {@link #isDirty()}.
 	 *
 	 * @see #isChanged(TLStructuredTypePart)
 	 */
 	public List<TLStructuredTypePart> getChangedParts() {
-		List<TLStructuredTypePart> result = new ArrayList<>(_changes.size());
-		for (TLStructuredTypePart definition : _changes.keySet()) {
+		Map<TLStructuredTypePart, Object> changes = storableChanges();
+		List<TLStructuredTypePart> result = new ArrayList<>(changes.size());
+		for (TLStructuredTypePart definition : changes.keySet()) {
 			result.add(getOwnPart(definition));
 		}
 		return result;
@@ -588,7 +661,8 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 	 */
 	public boolean isModified(TLStructuredTypePart part) {
 		TLStructuredTypePart definition = part.getDefinition();
-		return _changes.containsKey(definition) && isChange(part, _changes.get(definition), baseValue(part));
+		Map<TLStructuredTypePart, Object> changes = storableChanges();
+		return changes.containsKey(definition) && isChange(part, changes.get(definition), baseValue(part));
 	}
 
 	/**
@@ -608,7 +682,7 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 			throw new IllegalStateException("The base of an overlay is no editing buffer: " + _base);
 		}
 		transferChanges();
-		_changes.clear();
+		clearChanges();
 	}
 
 	/**
@@ -629,7 +703,7 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 		TLObjectOverlay receiver = _base instanceof TLObjectOverlay overlay ? overlay : null;
 		boolean store = receiver == null && !_base.tTransient();
 		Map<TLStructuredTypePart, Object> values = new LinkedHashMap<>();
-		for (Map.Entry<TLStructuredTypePart, Object> entry : _changes.entrySet()) {
+		for (Map.Entry<TLStructuredTypePart, Object> entry : storableChanges().entrySet()) {
 			TLStructuredTypePart part = getOwnPart(entry.getKey());
 			if (!store || isModified(part)) {
 				values.put(part, entry.getValue());
@@ -682,16 +756,37 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 	 * </p>
 	 *
 	 * <p>
+	 * The {@link CommandApprovalService} must not refuse to modify the edited object in the state it
+	 * is stored in, see {@link StoreRights#checkModification(TLObject)}. It is asked once for all
+	 * changes, after the rights.
+	 * </p>
+	 *
+	 * <p>
 	 * A save writing several overlays checks all of them before the first one is applied, so a
 	 * refused save leaves every overlay with its changes.
 	 * </p>
 	 *
 	 * @throws TopLogicException
 	 *         If the current user is not allowed to modify one of the changed attributes, or a changed
-	 *         reference adds an object the user may not discover.
+	 *         reference adds an object the user may not discover, or an approval rule refuses to
+	 *         modify the object.
 	 */
 	public void checkApply() {
-		for (Map.Entry<TLStructuredTypePart, Object> entry : _changes.entrySet()) {
+		_approved = false;
+		if (checkRights()) {
+			StoreRights.checkModification(_base);
+		}
+		_approved = true;
+	}
+
+	/**
+	 * Checks the rights of the current user to make the changes, see {@link #checkApply()}.
+	 *
+	 * @return Whether there is a change.
+	 */
+	private boolean checkRights() {
+		boolean changed = false;
+		for (Map.Entry<TLStructuredTypePart, Object> entry : storableChanges().entrySet()) {
 			TLStructuredTypePart part = getOwnPart(entry.getKey());
 			Object value = entry.getValue();
 			if (isChange(part, value, baseValue(part))) {
@@ -699,8 +794,10 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 				// Rows of a composition are buffered in overlays, which stand for their objects.
 				DiscoverRight.checkNewTargets(_base, part,
 					value instanceof Collection<?> values ? resolveAll(values) : resolve(value));
+				changed = true;
 			}
 		}
+		return changed;
 	}
 
 	/**
@@ -708,18 +805,24 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 	 *
 	 * <p>
 	 * The changes are {@link #checkApply() checked} before the first value is written, so a refused
-	 * write leaves the base object and this overlay untouched.
+	 * write leaves the base object and this overlay untouched. A save writing several objects checks
+	 * all of them before: then only the rights are checked again, as an approval rule would see what
+	 * the save has written already.
 	 * </p>
 	 *
 	 * @throws TopLogicException
-	 *         If the current user is not allowed to modify one of the changed attributes.
+	 *         If one of the changes is refused, see {@link #checkApply()}.
 	 */
 	public void apply() {
-		checkApply();
+		if (_approved) {
+			checkRights();
+		} else {
+			checkApply();
+		}
 		transferChanges();
 		// The base now holds all values, so the overlay has no unsaved changes anymore. Reads
 		// delegate to the base, and dirty tracking reports a clean state.
-		_changes.clear();
+		clearChanges();
 	}
 
 	/**
@@ -752,6 +855,8 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 		Object oldValue = valueBeforeChange(part);
 		List<Object> oldFallbackValues = valuesBeforeChange(withFallback);
 		_changes.remove(definition);
+		_inputs.remove(definition);
+		_approved = false;
 		fireValueChanged(part, oldValue);
 		fireValuesChanged(withFallback, oldFallbackValues);
 	}
@@ -760,7 +865,7 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 	 * Discards all accumulated changes. After reset, all reads delegate to the base object again.
 	 */
 	public void reset() {
-		_changes.clear();
+		clearChanges();
 	}
 
 	/**

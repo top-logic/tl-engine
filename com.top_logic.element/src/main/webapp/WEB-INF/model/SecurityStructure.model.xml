@@ -8,6 +8,7 @@
 				<singletons>
 					<singleton type="Root"/>
 				</singletons>
+				<fulltext-relevant value="false"/>
 			</annotations>
 			<types>
 				<interface name="SecurityStructure.Root">

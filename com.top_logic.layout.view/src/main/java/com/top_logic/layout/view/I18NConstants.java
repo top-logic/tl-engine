@@ -7,6 +7,7 @@ package com.top_logic.layout.view;
 
 import com.top_logic.basic.util.ResKey1;
 import com.top_logic.basic.util.ResKey2;
+import com.top_logic.basic.util.ResKey3;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.I18NConstantsBase;
 
@@ -46,9 +47,34 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey FORM_SHOWN_READ_ONLY;
 
 	/**
+	 * @en Your input was discarded because you are not allowed to save it.
+	 */
+	public static ResKey INPUT_DISCARDED;
+
+	/**
+	 * @en {0}, {1}: {2}
+	 */
+	public static ResKey3 INPUT_DISCARDED_VALUES__OBJECT_ATTRIBUTES_REASON;
+
+	/**
+	 * @en New object of type "{0}": {1}
+	 */
+	public static ResKey2 INPUT_DISCARDED_CREATION__TYPE_REASON;
+
+	/**
+	 * @en Deletion of "{0}": {1}
+	 */
+	public static ResKey2 INPUT_DISCARDED_DELETION__OBJECT_REASON;
+
+	/**
 	 * @en The value was not saved.
 	 */
 	public static ResKey CELL_VALUE_NOT_SAVED;
+
+	/**
+	 * @en The unsaved input is lost, because the object was deleted.
+	 */
+	public static ResKey INPUT_LOST_OBJECT_DELETED;
 
 	/**
 	 * @en No configuration to edit.
@@ -58,22 +84,51 @@ public class I18NConstants extends I18NConstantsBase {
 	/**
 	 * @en Detail
 	 */
-	public static ResKey COMPOSITION_TABLE_DETAIL;
+	public static ResKey ATTRIBUTE_TABLE_DETAIL;
 
 	/**
 	 * @en Delete
 	 */
-	public static ResKey COMPOSITION_TABLE_DELETE;
+	public static ResKey ATTRIBUTE_TABLE_DELETE;
+
+	/**
+	 * @en Remove
+	 * @tooltip Removes the object from the table. The object itself is kept.
+	 */
+	public static ResKey ATTRIBUTE_TABLE_UNLINK;
+
+	/**
+	 * @en The rows are sorted or grouped by a column. Remove the sort and the grouping to change their order.
+	 */
+	public static ResKey ERROR_ROW_ORDER_HIDDEN_BY_SORT;
 
 	/**
 	 * @en Add
 	 */
-	public static ResKey COMPOSITION_TABLE_ADD;
+	public static ResKey ATTRIBUTE_TABLE_ADD;
+
+	/**
+	 * @en Copy
+	 * @tooltip Adds a copy of the row, with the values entered in it and copies of its parts.
+	 */
+	public static ResKey ATTRIBUTE_TABLE_COPY;
+
+	/**
+	 * @en The attribute "{0}" of the type "{1}" is no reference: its values cannot be the rows of a
+	 *     table.
+	 */
+	public static ResKey2 ERROR_ROW_ATTRIBUTE_NO_REFERENCE__ATTRIBUTE_TYPE;
 
 	/**
 	 * @en Delete selected
 	 */
 	public static ResKey TABLE_REMOVE_SELECTED_ROWS;
+
+	/**
+	 * @en Remove selected
+	 * @tooltip Removes the selected objects from the table. The objects themselves are kept.
+	 */
+	public static ResKey TABLE_UNLINK_SELECTED_ROWS;
 
 	/**
 	 * @en Transfer values

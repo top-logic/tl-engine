@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!-- The view of Plan#viewedTrips: the table of the trips, and a second one displaying them only. -->
+<view>
+	<fields>
+		<field attribute="viewedTrips"/>
+		<field
+			attribute="viewedTrips"
+			readonly="true"
+		/>
+	</fields>
+</view>

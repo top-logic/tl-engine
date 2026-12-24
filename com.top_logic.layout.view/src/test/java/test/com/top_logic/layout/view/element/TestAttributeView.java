@@ -124,8 +124,8 @@ public class TestAttributeView extends AbstractModelAccessTest {
 	private static final String UNDECLARED_VIEW = "test/attribute-view/undeclared.view.xml";
 
 	private static final String PARTS_TABLE =
-		"<composition-table attribute='" + PARTS + "'><columns><column attribute='" + NAME
-			+ "'/></columns></composition-table>";
+		"<attribute-table attribute='" + PARTS + "'><columns><column attribute='" + NAME
+			+ "'/></columns></attribute-table>";
 
 	private static final String FORM = "form";
 
@@ -380,7 +380,7 @@ public class TestAttributeView extends AbstractModelAccessTest {
 	 * Inside the view of a composition, the composition table of that composition shows no title:
 	 * the frame around the view names the attribute. Outside a view, the table is titled as before.
 	 */
-	public void testInnerCompositionTableWithoutTitle() throws Exception {
+	public void testInnerAttributeTableWithoutTitle() throws Exception {
 		_input.set(newObject(attributeViewType(OWNER), "owner"));
 
 		RowSetTableControl inner = find(display(field(PARTS, "")), RowSetTableControl.class);

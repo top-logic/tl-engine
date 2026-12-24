@@ -1,9 +1,10 @@
-import { BACKGROUND_COMMAND, BACKGROUND_REPORT, React, useTLState, useTLCommand, registerPendingFlush, unregisterPendingFlush, TLChild, useI18N, KeyboardScopeProvider, useKeyboardBinding, writeDragPayload, runningDrag, onDragEnd, afterDragImage, readDragPayload, dragKindAccepted, dragModes, flatZoneSplit, treeZoneSplit, dropZoneAt, startPointerDrag, useFill, useFlowRegion, rootClassName, stateAttr, tokenPx, useTokenPx, useListReorder, reorderState, usePendingValue, usePopover, ThemeIcon, tooltipProps, TOOLTIP_WHEN_CLIPPED, createPortal, isEditorTarget, useFocusAfterRemove, usePart, StateBadge, ICON_SORT_ASC, ICON_SORT_DESC, ICON_FILTER, ICON_GROUP, ICON_SAVE, ICON_CONFIRM, ICON_CANCEL, ICON_TRANSFER, useDisplayClass, separatorMove, separatorStep, movedSize, isInteractiveTarget, isOperableTarget, useTableViewPreferences, isCompositionKey, scrollingAncestor, useFocusEntry } from 'tl-react-bridge';
+import { BACKGROUND_COMMAND, BACKGROUND_REPORT, React, isCommandKeyHeld, useTLState, useTLCommand, registerPendingFlush, unregisterPendingFlush, TLChild, useI18N, KeyboardScopeProvider, useKeyboardBinding, writeDragPayload, runningDrag, onDragEnd, afterDragImage, readDragPayload, dragKindAccepted, dragModes, DROP_MODE_ORDERED, flatZoneSplit, treeZoneSplit, dropZoneAt, startPointerDrag, useFill, useFlowRegion, rootClassName, stateAttr, tokenPx, useTokenPx, useListReorder, reorderState, usePendingValue, usePopover, ThemeIcon, tooltipProps, TOOLTIP_WHEN_CLIPPED, createPortal, isEditorTarget, useFocusAfterRemove, usePart, StateBadge, ICON_SORT_ASC, ICON_SORT_DESC, ICON_FILTER, ICON_GROUP, ICON_SAVE, ICON_CONFIRM, ICON_CANCEL, ICON_TRANSFER, useDisplayClass, separatorMove, separatorStep, movedSize, isInteractiveTarget, isOperableTarget, useTableViewPreferences, isCompositionKey, scrollingAncestor, useFocusEntry } from 'tl-react-bridge';
 import { ButtonDefaults } from 'tl-react-bridge';
 import { FOCUSABLE_SELECTOR, editableInRow, focusTargetInRow, focusablesIn, rowCells } from './tableRowFocus';
 import type { TLCellProps, TLDropZone, TLDropMarker, TLRunningDrag } from 'tl-react-bridge';
 import { DropHint, NO_DRAG_IMAGE } from 'tl-react-bridge';
 import { fullCount as fullCountOf, fullIndex, shownColumns, shownCount } from './compactColumns';
+import { fixedLayout } from './fixedColumns';
 import type { HintAnchor, DropVerdict } from 'tl-react-bridge';
 import { Menu, MenuItem } from 'tl-react-bridge';
 import { SearchField } from './SearchField';
@@ -28,7 +29,16 @@ const TableKeyBindings: React.FC<{
   onExpand: (expanded: boolean) => void;
   onGrid: () => boolean;
   inEditor: () => boolean;
-}> = ({ isMulti, cursorIndex, onMove, onToggle, onSelectAll, onActivate, onExpand, onGrid, inEditor }) => {
+  /** Whether rows can be opened and closed (a tree, or grouped rows): the names of the left and right arrows. */
+  expandable: boolean;
+  /** Moves the cursor row one step; absent while the rows cannot be put into another order. */
+  onMoveRow?: (direction: string) => void;
+}> = ({ isMulti, cursorIndex, onMove, onToggle, onSelectAll, onActivate, onExpand, onGrid, inEditor, expandable, onMoveRow }) => {
+  // The names of the keys in the overview of the keyboard shortcuts; a key that does nothing of its
+  // own in this table (Shift and Ctrl in a single selection) is not listed.
+  const i18n = useI18N(TABLE_KEY_I18N);
+  const name = (key: keyof typeof TABLE_KEY_I18N, when = true) => () => (when ? i18n[key] : null);
+  const multi = (key: keyof typeof TABLE_KEY_I18N) => name(key, isMulti);
   // An editor in a cell - a text input, a dropdown, a checkbox, an editable text - keeps every key
   // it answers itself: the grid declines them, so the arrows move the caret or the option and Space
   // and Enter reach the editor.
@@ -43,41 +53,121 @@ const TableKeyBindings: React.FC<{
   // nothing to open or close, the arrows scroll the body sideways (the focus is on the grid, not on
   // the scrolling body). Only while the grid itself has the focus: a dropdown, a checkbox, a chip or
   // a button in the table keeps its arrows.
-  useKeyboardBinding('ArrowRight', () => { if (!onGrid()) { return false; } onExpand(true); return true; });
-  useKeyboardBinding('ArrowLeft', () => { if (!onGrid()) { return false; } onExpand(false); return true; });
-  useKeyboardBinding('ArrowUp', () => move(DIR_UP, false, false));
-  useKeyboardBinding('ArrowDown', () => move(DIR_DOWN, false, false));
-  useKeyboardBinding('Home', () => move('home', false, false));
-  useKeyboardBinding('End', () => move('end', false, false));
-  useKeyboardBinding('PageUp', () => move('pageUp', false, false));
-  useKeyboardBinding('PageDown', () => move('pageDown', false, false));
+  useKeyboardBinding('ArrowRight', () => { if (!onGrid()) { return false; } onExpand(true); return true; },
+    name(KEY_EXPAND, expandable));
+  useKeyboardBinding('ArrowLeft', () => { if (!onGrid()) { return false; } onExpand(false); return true; },
+    name(KEY_COLLAPSE, expandable));
+  useKeyboardBinding('ArrowUp', () => move(DIR_UP, false, false), name(KEY_ROW_UP));
+  useKeyboardBinding('ArrowDown', () => move(DIR_DOWN, false, false), name(KEY_ROW_DOWN));
+  useKeyboardBinding('Home', () => move('home', false, false), name(KEY_ROW_FIRST));
+  useKeyboardBinding('End', () => move('end', false, false), name(KEY_ROW_LAST));
+  useKeyboardBinding('PageUp', () => move('pageUp', false, false), name(KEY_PAGE_UP));
+  useKeyboardBinding('PageDown', () => move('pageDown', false, false), name(KEY_PAGE_DOWN));
   // Shift extends the range (multi only); in single selection it behaves like a plain move.
-  useKeyboardBinding('Shift+ArrowUp', () => move(DIR_UP, isMulti, false));
-  useKeyboardBinding('Shift+ArrowDown', () => move(DIR_DOWN, isMulti, false));
-  useKeyboardBinding('Shift+Home', () => move('home', isMulti, false));
-  useKeyboardBinding('Shift+End', () => move('end', isMulti, false));
-  useKeyboardBinding('Shift+PageUp', () => move('pageUp', isMulti, false));
-  useKeyboardBinding('Shift+PageDown', () => move('pageDown', isMulti, false));
+  useKeyboardBinding('Shift+ArrowUp', () => move(DIR_UP, isMulti, false), multi(KEY_EXTEND));
+  useKeyboardBinding('Shift+ArrowDown', () => move(DIR_DOWN, isMulti, false), multi(KEY_EXTEND));
+  useKeyboardBinding('Shift+Home', () => move('home', isMulti, false), multi(KEY_EXTEND));
+  useKeyboardBinding('Shift+End', () => move('end', isMulti, false), multi(KEY_EXTEND));
+  useKeyboardBinding('Shift+PageUp', () => move('pageUp', isMulti, false), multi(KEY_EXTEND));
+  useKeyboardBinding('Shift+PageDown', () => move('pageDown', isMulti, false), multi(KEY_EXTEND));
   // Ctrl moves the focus cursor without changing the selection (multi only).
-  useKeyboardBinding('Ctrl+ArrowUp', () => move(DIR_UP, false, isMulti));
-  useKeyboardBinding('Ctrl+ArrowDown', () => move(DIR_DOWN, false, isMulti));
+  useKeyboardBinding('Ctrl+ArrowUp', () => move(DIR_UP, false, isMulti), multi(KEY_CURSOR));
+  useKeyboardBinding('Ctrl+ArrowDown', () => move(DIR_DOWN, false, isMulti), multi(KEY_CURSOR));
   // Space toggles the cursor row - on the grid only: on a button or a checkbox in the table it is
   // that control's. Ctrl+A selects all (multi only).
-  useKeyboardBinding('Space', () => { if (cursorIndex < 0 || !onGrid()) { return false; } onToggle(); return true; });
-  useKeyboardBinding('Ctrl+A', () => { if (!isMulti || inEditor()) { return false; } onSelectAll(); return true; });
+  useKeyboardBinding('Space', () => { if (cursorIndex < 0 || !onGrid()) { return false; } onToggle(); return true; },
+    name(KEY_TOGGLE, cursorIndex >= 0));
+  useKeyboardBinding('Ctrl+A', () => { if (!isMulti || inEditor()) { return false; } onSelectAll(); return true; },
+    multi(KEY_SELECT_ALL));
+  // Alt+ArrowUp / Alt+ArrowDown move the cursor row before the row above or behind the row below,
+  // as dragging it there does - in a table whose rows are dragged into another order, and on the
+  // grid only, like the arrows of a reorderable list.
+  const moveRow = (direction: string) => {
+    if (!onMoveRow || cursorIndex < 0 || !onGrid()) {
+      return false;
+    }
+    onMoveRow(direction);
+    return true;
+  };
+  useKeyboardBinding('Alt+ArrowUp', () => moveRow(DIR_UP), name(KEY_MOVE_ROW, onMoveRow !== undefined));
+  useKeyboardBinding('Alt+ArrowDown', () => moveRow(DIR_DOWN), name(KEY_MOVE_ROW, onMoveRow !== undefined));
   // Enter opens the cursor row; it declines when there is nothing to open, so the gesture falls
   // through to an enclosing scope (a dialog's default button).
-  useKeyboardBinding('Enter', () => !inEditor() && onActivate());
+  useKeyboardBinding('Enter', () => !inEditor() && onActivate(), name(KEY_OPEN, cursorIndex >= 0));
   return null;
 };
 
+/** Key of the name of the right arrow in a table whose rows open, also the label of the button opening a row. */
+const KEY_EXPAND = 'js.treeView.expand';
+
+/** Key of the name of the left arrow in a table whose rows close, also the label of the button closing a row. */
+const KEY_COLLAPSE = 'js.treeView.collapse';
+
+/** Key of the name of Ctrl+A in a table, also the label of the checkbox selecting all rows. */
+const KEY_SELECT_ALL = 'js.table.selectAll';
+
+/** Key of the name of the key moving to the previous row in the overview of the keyboard shortcuts. */
+const KEY_ROW_UP = 'js.table.key.up';
+
+/** Key of the name of the key moving to the next row in the overview of the keyboard shortcuts. */
+const KEY_ROW_DOWN = 'js.table.key.down';
+
+/** Key of the name of the key moving to the first row in the overview of the keyboard shortcuts. */
+const KEY_ROW_FIRST = 'js.table.key.first';
+
+/** Key of the name of the key moving to the last row in the overview of the keyboard shortcuts. */
+const KEY_ROW_LAST = 'js.table.key.last';
+
+/** Key of the name of the key moving one page up in the overview of the keyboard shortcuts. */
+const KEY_PAGE_UP = 'js.table.key.pageUp';
+
+/** Key of the name of the key moving one page down in the overview of the keyboard shortcuts. */
+const KEY_PAGE_DOWN = 'js.table.key.pageDown';
+
+/** Key of the name of the keys extending the selection in the overview of the keyboard shortcuts. */
+const KEY_EXTEND = 'js.table.key.extend';
+
+/** Key of the name of the keys moving the cursor without selecting in the overview of the keyboard shortcuts. */
+const KEY_CURSOR = 'js.table.key.cursor';
+
+/** Key of the name of the key selecting or deselecting the cursor row in the overview of the keyboard shortcuts. */
+const KEY_TOGGLE = 'js.table.key.toggle';
+
+/** Key of the name of the key opening the cursor row in the overview of the keyboard shortcuts. */
+const KEY_OPEN = 'js.table.key.open';
+
+/** Key of the name of the keys moving the cursor row up or down in the overview of the keyboard shortcuts. */
+const KEY_MOVE_ROW = 'js.table.key.moveRow';
+
+/** The names of the keys of a table ({@link TableKeyBindings}) in the overview of the keyboard shortcuts. */
+const TABLE_KEY_I18N = {
+  [KEY_EXPAND]: 'Expand',
+  [KEY_COLLAPSE]: 'Collapse',
+  [KEY_SELECT_ALL]: 'Select all rows',
+  [KEY_ROW_UP]: 'Previous row',
+  [KEY_ROW_DOWN]: 'Next row',
+  [KEY_ROW_FIRST]: 'First row',
+  [KEY_ROW_LAST]: 'Last row',
+  [KEY_PAGE_UP]: 'One page up',
+  [KEY_PAGE_DOWN]: 'One page down',
+  [KEY_EXTEND]: 'Extend the selection',
+  [KEY_CURSOR]: 'Move without selecting',
+  [KEY_TOGGLE]: 'Select or deselect the row',
+  [KEY_OPEN]: 'Open the row',
+  [KEY_MOVE_ROW]: 'Move the row',
+};
+
+/** Key of the name of the table in the overview of the keyboard shortcuts. */
+const KEY_TABLE_LABEL = 'js.table.label';
+
 const I18N_KEYS = {
-  'js.table.selectAll': 'Select all rows',
+  [KEY_TABLE_LABEL]: 'Table',
+  [KEY_SELECT_ALL]: 'Select all rows',
   'js.table.selectRow': 'Select this row',
   'js.table.empty': 'No entries',
   'js.table.rows': 'Rows of the table',
-  'js.treeView.expand': 'Expand',
-  'js.treeView.collapse': 'Collapse',
+  [KEY_EXPAND]: 'Expand',
+  [KEY_COLLAPSE]: 'Collapse',
   'js.table.freezeUpTo': 'Freeze up to here',
   'js.table.columnMovedLocked': '{0}, frozen, position {1} of {2}',
   'js.table.columnMovedMovable': '{0}, movable, position {1} of {2}',
@@ -86,6 +176,7 @@ const I18N_KEYS = {
   'js.table.groupBy': 'Group by this column',
   'js.table.groupByAlso': 'Additionally group by this column',
   'js.table.ungroupColumn': 'Remove grouping by this column',
+  'js.table.unsortColumn': 'Remove sorting by this column',
   'js.table.ungroup': 'Remove grouping',
   'js.table.fitColumn': 'Fit width to content',
   'js.table.grouped': 'The rows are grouped by this column',
@@ -304,6 +395,12 @@ const ARG_ROW_ID = 'rowId';
 /** Command moving the keyboard cursor, resolved on the server relative to the cursor row. */
 const CMD_MOVE_SELECTION = 'moveSelection';
 
+/**
+ * Command moving the cursor row before the row above or behind the row below it
+ * (TableViewControl.CMD_MOVE_ROW), in the direction {@link DIR_UP} or {@link DIR_DOWN}.
+ */
+const CMD_MOVE_ROW = 'moveRow';
+
 /** Direction of a {@link CMD_MOVE_SELECTION} to the previous row. */
 const DIR_UP = 'up';
 
@@ -429,6 +526,12 @@ export function checkboxCommand(selected: boolean, subtree: SubtreeState | undef
   }
   return { command: CMD_SELECT, args: { [ARG_CTRL_KEY]: true, [ARG_SHIFT_KEY]: false } };
 }
+
+/** Command sorting the rows (TableViewControl.CMD_SORT) by a column. */
+const CMD_SORT = 'sort';
+
+/** The mode of {@link CMD_SORT} removing the column from the sort order (SortArguments.MODE_REMOVE). */
+const SORT_MODE_REMOVE = 'remove';
 
 /** Command grouping the rows (TableViewControl.CMD_GROUP) by the columns {@link ARG_COLUMNS} names. */
 const CMD_GROUP = 'group';
@@ -593,7 +696,8 @@ const FILTER_CHIP_ATTR = 'data-tl-filter-chip';
  * than one following its rows. Its containers fill in turn, up to the next bounded region. In a flow
  * region (the column of a stacked split panel, see FlowRegion) the table does not fill: it is as high
  * as all its rows, and the body renders the rows the scrolling column around it shows (see
- * visiblePart).
+ * visiblePart). A table the server marks with `naturalHeight` - one among the fields of a form - behaves so wherever
+ * it stands.
  *
  * The headings arrange the columns: dragging a heading or Alt + Left / Right sends `columnMove`, which sets the
  * place and the freezing in one step. A drop behind the last frozen column freezes the dragged one, a drop in front
@@ -603,9 +707,12 @@ const FILTER_CHIP_ATTR = 'data-tl-filter-chip';
  */
 const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState();
-  const fillClass = useFill(true, true);
+  // A table among the fields of a form (naturalHeight) is as high as all its rows, as in a flow region, whatever
+  // region it stands in: the form scrolls, and a short table leaves no blank space below its rows.
+  const naturalHeight = state.naturalHeight === true;
+  const fillClass = useFill(!naturalHeight, true);
   // In a flow region the table spans its container as it does filling it: the design system draws it flush.
-  const flowing = useFlowRegion();
+  const flowing = useFlowRegion() || naturalHeight;
   const sendCommand = useTLCommand();
   const i18n = useI18N(I18N_KEYS);
   const Button = usePart('Button');
@@ -642,7 +749,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   /** The first row of the window the body showed last, unlike the start of the rows sent. */
   const scrollStart = (state.scrollStart as number) ?? 0;
   // The client measures what the design system says (3b §3): a row is size-row high, so the table
-  // follows the density (36 px normal, 32 px compact). The server knows no height. The grid is
+  // follows the density (36 px normal, 24 px compact). The server knows no height. The grid is
   // rendered from the first layout on, so the token is read where the rows inherit it.
   // The look of the table - stripes, column lines - is the person's, the same for every table of the page. The
   // density is the page's, set in the user menu, and reaches the table through the tokens.
@@ -697,7 +804,9 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
       </span>
     );
   };
-  const frozenColumnCount = shownCount(allColumns, columns, (state.frozenColumnCount as number) ?? 0);
+  // The frozen columns the user chose. Where the table is too narrow for them, fewer are shown frozen
+  // (frozenColumnCount below); the menus and the gestures of the user work on this count.
+  const configuredFrozenCount = shownCount(allColumns, columns, (state.frozenColumnCount as number) ?? 0);
   const treeMode = (state.treeMode as boolean) ?? false;
   /** The columns the rows are grouped by, outermost group level first, empty when they are not grouped. */
   const grouping = groupingOf(state);
@@ -734,9 +843,9 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   );
 
   const isMulti = selectionMode === 'multi';
-  // The selection column is a square as high as the heading (size-bar); a tree level indents by the
-  // width of its toggle (size-control-sm), so a child stands under its parent's label; the column
-  // button is a control-sized square.
+  // The selection column is as wide as the heading is high under a mouse (size-bar); a tree level
+  // indents by the width of its toggle (size-control-sm), so a child stands under its parent's
+  // label; the column button is a control-sized square.
   const checkboxWidth = useTokenPx(gridRef, '--tl-size-bar', 40);
   const treeIndentWidth = useTokenPx(gridRef, '--tl-size-control-sm', 24);
   const columnsButtonWidth = useTokenPx(gridRef, '--tl-size-control', 32);
@@ -853,7 +962,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   //    command. --
   const isReorderable = (col: ColumnState | undefined) => col !== undefined && (col.reorderable ?? !col.pinnedEnd);
   // The frozen block never reaches into the pinned columns at the end.
-  const frozenBlock = Math.min(frozenColumnCount, columns.reduce((n, col) => (col.pinnedEnd ? n : n + 1), 0));
+  const frozenBlock = Math.min(configuredFrozenCount, columns.reduce((n, col) => (col.pinnedEnd ? n : n + 1), 0));
   // Leading columns outside the arrangement (a detail column) count into the frozen block whenever anything is
   // frozen; the first movable column is the one behind them.
   let leadingFixed = 0;
@@ -977,6 +1086,9 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   // platform, and it is zero for an overlay scrollbar or a table short enough not to scroll.
   const [scrollbarWidth, setScrollbarWidth] = React.useState(0);
 
+  // The width the body shows of the columns, which the fixed columns must leave room in (see fixedColumns).
+  const [viewWidth, setViewWidth] = React.useState(0);
+
   /** Re-measures whether columns run underneath the column button, see {@link columnsCovered}. */
   const measureCoveredRef = React.useRef<() => void>(() => {});
 
@@ -988,6 +1100,8 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
     const measure = () => {
       const width = body.offsetWidth - body.clientWidth;
       setScrollbarWidth((previous) => (previous === width ? previous : width));
+      const shown = body.clientWidth;
+      setViewWidth((previous) => (previous === shown ? previous : shown));
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -1007,15 +1121,27 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
     return columnWidthOverrides[col.name] ?? col.width;
   }, [columnWidthOverrides]);
 
+  // The selection column sticks to the start while the user froze columns, also where the table is too
+  // narrow to show them frozen.
+  const selectionFixedWidth = isMulti && configuredFrozenCount > 0 ? checkboxWidth : 0;
+
+  // The fixed columns shown fixed in the width of the table: in a narrow one, frozen and pinned columns
+  // are released so that the columns between them stay reachable.
+  const fixed = React.useMemo(
+    () => fixedLayout(columns.map((col) => ({ width: getColWidth(col), pinnedEnd: col.pinnedEnd })),
+      configuredFrozenCount, selectionFixedWidth, viewWidth),
+    [columns, getColWidth, configuredFrozenCount, selectionFixedWidth, viewWidth]);
+  const frozenColumnCount = fixed.frozenCount;
+
   const frozenOffsets = React.useMemo(() => {
     const offsets: number[] = [];
-    let left = isMulti && frozenColumnCount > 0 ? checkboxWidth : 0;
+    let left = selectionFixedWidth;
     for (let i = 0; i < frozenColumnCount && i < columns.length; i++) {
       offsets.push(left);
       left += getColWidth(columns[i]);
     }
     return offsets;
-  }, [columns, frozenColumnCount, isMulti, checkboxWidth, getColWidth]);
+  }, [columns, frozenColumnCount, selectionFixedWidth, getColWidth]);
 
   // The index of the last column the user arranges - the one that grows into the space left over,
   // since the pinned columns keep their width. -1 while every column is pinned.
@@ -1023,13 +1149,16 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
     () => columns.reduce((last, col, i) => (col.pinnedEnd ? last : i), -1),
     [columns]);
 
+  // The first column shown pinned: the pinned columns a narrow table releases scroll with the others.
+  const firstShownPinIdx = lastUnpinnedIdx + 1 + fixed.releasedPins;
+
   // How far the right edge of a pinned cell stays from the right edge of the table: the widths of
   // the pinned columns behind it. The reserve the row ends with is added where the cells are
   // rendered - it differs between the header and the body.
   const pinnedOffsets = React.useMemo(() => {
     const offsets = columns.map(() => 0);
     let right = 0;
-    for (let i = columns.length - 1; i >= 0; i--) {
+    for (let i = columns.length - 1; i >= firstShownPinIdx; i--) {
       if (!columns[i].pinnedEnd) {
         continue;
       }
@@ -1037,35 +1166,34 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
       right += getColWidth(columns[i]);
     }
     return offsets;
-  }, [columns, getColWidth]);
+  }, [columns, getColWidth, firstShownPinIdx]);
 
   // Where the frozen area ends, measured from the left edge of the table: the frozen cells stick to
   // that edge, so this is a fixed position independent of the horizontal scroll offset.
   const frozenWidth = React.useMemo(() => {
-    if (frozenColumnCount <= 0) {
-      return 0;
-    }
-    let width = isMulti ? checkboxWidth : 0;
+    let width = selectionFixedWidth;
     for (let i = 0; i < frozenColumnCount && i < columns.length; i++) {
       width += getColWidth(columns[i]);
     }
     return width;
-  }, [columns, frozenColumnCount, isMulti, checkboxWidth, getColWidth]);
+  }, [columns, frozenColumnCount, selectionFixedWidth, getColWidth]);
 
   const totalHeight = totalRowCount * rowHeight;
 
   // -- Resize handlers --
   const resizeAutoScrollRef = React.useRef<number | null>(null);
 
-  const handleResizeStart = React.useCallback((columnName: string, colWidth: number, event: React.PointerEvent) => {
+  const handleResizeStart = React.useCallback((columnName: string, colWidth: number, event: React.PointerEvent,
+    resizedHeading?: Element | null) => {
     // The default of the press is prevented, which keeps the heading - a drag source for column
     // reordering - from starting that drag on the resize handle, and the text selection with it.
     event.preventDefault();
     event.stopPropagation();
     // The rendered width, not the configured one: the last column grows into the space the others
     // leave over, and starting from its configured width would snap it back the moment the drag
-    // begins. The handle sits in the heading whose width is wanted.
-    const heading = (event.currentTarget as HTMLElement).parentElement;
+    // begins. The handle sits in the heading whose width is wanted; the start of the grip in the
+    // following heading names it.
+    const heading = resizedHeading ?? (event.currentTarget as HTMLElement).parentElement;
     const startWidth = heading ? Math.round(heading.getBoundingClientRect().width) : colWidth;
     resizeRef.current = { column: columnName, startX: event.clientX, startWidth };
 
@@ -1272,10 +1400,15 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   }, []);
 
   // -- Scroll handler --
+  /** The scroll position of the body at the row height in force, for a switch of the density. */
+  const scrollTopRef = React.useRef(0);
   const handleScroll = React.useCallback(() => {
     // Sync header horizontal scroll immediately.
     if (headerRef.current && scrollContainerRef.current) {
       headerRef.current.scrollLeft = scrollContainerRef.current.scrollLeft;
+    }
+    if (scrollContainerRef.current) {
+      scrollTopRef.current = scrollContainerRef.current.scrollTop;
     }
     measureWindow();
     measureCoveredRef.current();
@@ -1298,11 +1431,16 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
 
   // A density switch changes the row height: the rows the server sends for the viewport change with
   // it. Not for the first measurement - useTokenPx starts from its fallback (36) and reaches the
-  // token's value (32 in compact density) one render later; a scroll command then would only repeat
+  // token's value (24 in compact density) one render later; a scroll command then would only repeat
   // the window the server already sent. A height the hook has not caught up with yet is skipped, the
   // first one that matches the token is recorded without a command.
+  //
+  // A body scrolling itself keeps its first visible row: its scroll position is scaled by the new row
+  // height over the old one. It is done before the browser paints the rows at the new height, from the
+  // position the body had at the old height (the browser may already have cut it down to the lower
+  // height of all rows).
   const reportedRowHeightRef = React.useRef<number | null>(null);
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     if (rowHeight !== tokenPx(gridRef.current, '--tl-size-row', 36)) {
       return;
     }
@@ -1311,7 +1449,11 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
     if (previous === null || previous === rowHeight) {
       return;
     }
-    if (scrollContainerRef.current) {
+    const body = scrollContainerRef.current;
+    if (body) {
+      if (isBoundedBody(body)) {
+        body.scrollTop = Math.round(scrollTopRef.current * rowHeight / previous);
+      }
       handleScroll();
     }
   }, [rowHeight]);
@@ -1327,7 +1469,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
       newDirection = 'desc';
     }
     const mode = event.shiftKey ? 'add' : 'replace';
-    sendCommand('sort', { column: columnName, direction: newDirection, mode });
+    sendCommand(CMD_SORT, { column: columnName, direction: newDirection, mode });
   }, [sendCommand]);
 
   // -- Row drag-and-drop handlers --
@@ -1492,7 +1634,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
       gridRef.current?.focus({ preventScroll: true });
       // A plain selecting click enters the clicked cell for editing: once the row re-renders
       // editable, the focus effect moves the caret into that column's input.
-      if (!event.ctrlKey && !event.metaKey && !event.shiftKey) {
+      if (!isCommandKeyHeld(event) && !event.shiftKey) {
         const col = (event.target as Element)?.closest?.('[data-col]')?.getAttribute('data-col');
         pendingFocusRef.current = { index: row.index, col: col ?? undefined };
       }
@@ -1505,12 +1647,12 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
     // nothing with the click, which then selects the row as a click on its text would.
     // Where the focus of a control selects its row (see handleRowFocus), that focus has already
     // decided what a click on the control selects, also with a modifier key held.
-    if (isOperableTarget(event.target) && (selectOnEditorFocus || (!event.ctrlKey && !event.metaKey && !event.shiftKey))) {
+    if (isOperableTarget(event.target) && (selectOnEditorFocus || (!isCommandKeyHeld(event) && !event.shiftKey))) {
       return;
     }
     sendCommand('select', {
       [ARG_ROW_ID]: row.id,
-      ctrlKey: event.ctrlKey || event.metaKey,
+      ctrlKey: isCommandKeyHeld(event),
       shiftKey: event.shiftKey,
     });
   }, [sendCommand, selectOnEditorFocus]);
@@ -1548,6 +1690,15 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   // -- Keyboard navigation (server-resolved; see moveSelection) --
   const handleMove = React.useCallback((direction: string, extend: boolean, move: boolean) => {
     sendCommand(CMD_MOVE_SELECTION, { direction, extend, move });
+  }, [sendCommand]);
+
+  // The rows can be put into another order by the keyboard where they can be by the mouse: the table drags its rows
+  // and takes their kind back in an ordered drop (before or behind a row).
+  const rowsReorderable = dragEnabled && dragKind !== undefined
+    && (dropAcceptsAny || dropAccepts.includes(dragKind))
+    && (dropModesByKind[dragKind] ?? dropModes).includes(DROP_MODE_ORDERED);
+  const handleMoveRow = React.useCallback((direction: string) => {
+    sendCommand(CMD_MOVE_ROW, { direction });
   }, [sendCommand]);
 
   const handleToggleCursor = React.useCallback(() => {
@@ -1814,16 +1965,24 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   const columnMenuEntries = (colIdx: number): Array<{ key: string; label: string; onSelect: () => void }> => {
     const column = columns[colIdx];
     const entries: Array<{ key: string; label: string; onSelect: () => void }> = [];
-    if (colIdx + 1 !== frozenColumnCount && !column?.pinnedEnd) {
+    if (colIdx + 1 !== configuredFrozenCount && !column?.pinnedEnd) {
       entries.push({ key: 'freezeUpTo', label: i18n['js.table.freezeUpTo'], onSelect: handleFreezeUpTo });
     }
-    if (frozenColumnCount > 0) {
+    if (configuredFrozenCount > 0) {
       entries.push({ key: 'unfreezeAll', label: i18n['js.table.unfreezeAll'], onSelect: handleUnfreezeAll });
     }
     if (column && !column.pinnedEnd) {
       entries.push({
         key: 'fitColumn', label: i18n['js.table.fitColumn'],
         onSelect: () => { fitColumnToContent(column.name); setContextMenu(null); },
+      });
+    }
+    // A click on the heading only switches the direction, so the sort by a column is removed here: the column alone
+    // leaves the sort order; without a column left, the rows stand in the order the table is defined with.
+    if (column?.sortDirection) {
+      entries.push({
+        key: 'unsortColumn', label: i18n['js.table.unsortColumn'],
+        onSelect: () => { sendCommand(CMD_SORT, { column: column.name, mode: SORT_MODE_REMOVE }); setContextMenu(null); },
       });
     }
     // Grouping by a further column adds it as the innermost group level; removing the grouping by a column removes
@@ -1891,7 +2050,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
       }
     });
 
-    let target = { x: frozenWidth, count: frozenColumnCount };
+    let target = { x: frozenWidth, count: configuredFrozenCount };
     startPointerDrag(event, {
       cursor: 'col-resize',
 
@@ -1904,7 +2063,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
 
       onEnd: () => {
         setFrozenPreview(null);
-        if (target.count !== frozenColumnCount) {
+        if (target.count !== configuredFrozenCount) {
           sendCommand('setFrozenColumnCount', { count: fullCount(target.count) });
         }
       },
@@ -1914,7 +2073,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
         setFrozenPreview(null);
       },
     });
-  }, [columns, frozenWidth, frozenColumnCount, sendCommand, fullCount]);
+  }, [columns, frozenWidth, configuredFrozenCount, sendCommand, fullCount]);
 
   // -- Filter handler: open the server-side filter dialog for a column. --
   const handleOpenFilter = React.useCallback((columnName: string, event: React.MouseEvent) => {
@@ -2238,7 +2397,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   const placeOf = (colIdx: number) => {
     const col = columns[colIdx];
     const isFrozen = colIdx < frozenColumnCount;
-    const isPinned = !!col.pinnedEnd;
+    const isPinned = !!col.pinnedEnd && colIdx >= firstShownPinIdx;
     return {
       isFrozen,
       isPinned,
@@ -2246,7 +2405,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
         isFrozen && 'frozen',
         colIdx === frozenColumnCount - 1 && 'frozen-last',
         isPinned && 'pinned',
-        isPinned && colIdx === lastUnpinnedIdx + 1 && 'pinned-first',
+        isPinned && colIdx === firstShownPinIdx && 'pinned-first',
       ],
     };
   };
@@ -2295,7 +2454,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
     draggedRow && (row.id === draggedRow.id || (draggedRow.selection && isSelected(row))) ? 'dragging' : undefined;
 
   return (
-    <KeyboardScopeProvider active={isTableFocused}>
+    <KeyboardScopeProvider active={isTableFocused} label={i18n[KEY_TABLE_LABEL]}>
     <TableKeyBindings
       isMulti={isMulti}
       cursorIndex={cursorIndex}
@@ -2306,6 +2465,8 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
       onExpand={handleExpandCursor}
       onGrid={isGridFocused}
       inEditor={isEditorFocused}
+      expandable={treeMode || grouping.length > 0}
+      onMoveRow={rowsReorderable ? handleMoveRow : undefined}
     />
     <div ref={rootRef} id={controlId}
       className={rootClassName(state, 'tl-table', fillClass)}
@@ -2343,6 +2504,8 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
               onDelete={handleDeleteNamedFilter}
             />
           )}
+          {/* The search and its buttons after it wrap only as a whole. */}
+          <div className="tl-table__search-group">
           <SearchField
             className="tl-table__search"
             tooltip={i18n['js.table.searchHint']}
@@ -2394,6 +2557,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
               />
             </span>
           ))}
+          </div>
         </div>
       )}
 
@@ -2423,12 +2587,12 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
           {isMulti && (
             <div role="columnheader"
               className="tl-table__header-cell tl-table__select"
-              data-tl-state={stateAttr(frozenColumnCount > 0 && 'frozen', dropInto === true && frozenBlock > 0 && 'drop-target')}
-              style={{ width: checkboxWidth, minWidth: checkboxWidth, ...(frozenColumnCount > 0 ? { left: 0 } : {}) }}
+              data-tl-state={stateAttr(configuredFrozenCount > 0 && 'frozen', dropInto === true && frozenBlock > 0 && 'drop-target')}
+              style={{ width: checkboxWidth, minWidth: checkboxWidth, ...(configuredFrozenCount > 0 ? { left: 0 } : {}) }}
             >
               <Checkbox
                 small
-                aria-label={i18n['js.table.selectAll']}
+                aria-label={i18n[KEY_SELECT_ALL]}
                 checked={allSelected}
                 indeterminate={someSelected}
                 onChange={handleSelectAll}
@@ -2438,6 +2602,12 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
           {columns.map((col, colIdx) => {
             const w = getColWidth(col);
             const { isFrozen, isPinned, words } = placeOf(colIdx);
+            // On a touch screen the grip of the column before reaches into the start of this heading, where
+            // no control sits (tl-table__resize-lead): only between two columns that scroll together, so
+            // that the grip always stands at the border of the column it resizes.
+            const before = colIdx > 0 ? columns[colIdx - 1] : null;
+            const leadOf = before != null && !isPinned && !placeOf(colIdx - 1).isPinned
+              && placeOf(colIdx - 1).isFrozen === isFrozen ? before : null;
             const movable = isReorderable(col);
             // Alt + arrow works from the sort button, the filter button or the width handle (it rises to the cell).
             // The hook's label would replace the name of the sort button ("Move B" for "B"), so it is left out.
@@ -2547,6 +2717,19 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
                 {cogInHeaderCell && colIdx === columns.length - 1 && (
                   viewButton(true)
                 )}
+                {leadOf && (
+                  <div
+                    className="tl-table__resize-lead"
+                    aria-hidden="true"
+                    onPointerDown={(e) => handleResizeStart(leadOf.name, getColWidth(leadOf), e,
+                      e.currentTarget.parentElement?.previousElementSibling)}
+                    onClick={(e) => e.stopPropagation()}
+                    onDoubleClick={(e) => {
+                      e.stopPropagation();
+                      fitColumnToContent(leadOf.name);
+                    }}
+                  />
+                )}
                 {!isPinned && (
                   <div
                     className="tl-table__resize"
@@ -2650,7 +2833,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
                 // double-click); plain click-and-drag still selects cell text, and
                 // interactive cell elements keep their own mouse handling (e.g.
                 // double-click word selection in a text input).
-                if ((e.shiftKey || e.ctrlKey || e.metaKey || e.detail > 1) && !isInteractiveTarget(e.target)) {
+                if ((e.shiftKey || isCommandKeyHeld(e) || e.detail > 1) && !isInteractiveTarget(e.target)) {
                   e.preventDefault();
                 }
               }}
@@ -2663,8 +2846,8 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
               {isMulti && (
                 <div role="gridcell"
                   className="tl-table__cell tl-table__select"
-                  data-tl-state={stateAttr(frozenColumnCount > 0 && 'frozen')}
-                  style={{ width: checkboxWidth, minWidth: checkboxWidth, ...(frozenColumnCount > 0 ? { left: 0 } : {}) }}
+                  data-tl-state={stateAttr(configuredFrozenCount > 0 && 'frozen')}
+                  style={{ width: checkboxWidth, minWidth: checkboxWidth, ...(configuredFrozenCount > 0 ? { left: 0 } : {}) }}
                   onClick={(e) => e.stopPropagation()}>
                   {row.groupCount == null && (
                     // Space at the cursor selects; the box is no stop of its own in the tab order.
@@ -2695,7 +2878,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
                 // sits on the value, so the toggle and the group size stay out of it.
                 const cellTooltip = row.tooltips?.[col.name];
                 const cellTooltipProps = cellTooltip ? tooltipProps(cellTooltip) : TOOLTIP_WHEN_CLIPPED;
-                const toggleLabel = row.expanded ? i18n['js.treeView.collapse'] : i18n['js.treeView.expand'];
+                const toggleLabel = row.expanded ? i18n[KEY_COLLAPSE] : i18n[KEY_EXPAND];
                 return (
                   <div
                     key={col.name}

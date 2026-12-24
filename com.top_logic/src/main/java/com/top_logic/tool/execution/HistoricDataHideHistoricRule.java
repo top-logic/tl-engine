@@ -13,7 +13,7 @@ package com.top_logic.tool.execution;
  * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */
-public class HistoricDataHideHistoricRule extends HistoricDataExecRule {
+public final class HistoricDataHideHistoricRule extends HistoricDataExecRule {
 
 	/** Singleton {@link HistoricDataHideHistoricRule} instance. */
 	public static final HistoricDataHideHistoricRule INSTANCE = new HistoricDataHideHistoricRule();

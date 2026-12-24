@@ -18,7 +18,7 @@ import com.top_logic.layout.view.ViewRefFormat;
  *
  * <p>
  * The embedded view edits the object through the surrounding form: its
- * <code>&lt;field&gt;</code> and <code>&lt;composition-table attribute="..."&gt;</code> elements
+ * <code>&lt;field&gt;</code> and <code>&lt;attribute-table attribute="..."&gt;</code> elements
  * bind to the form without any declaration. Elements reading channels reach the object through the
  * {@link #getSelfChannel() self channel}.
  * </p>

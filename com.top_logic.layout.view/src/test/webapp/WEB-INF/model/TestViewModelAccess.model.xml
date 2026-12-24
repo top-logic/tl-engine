@@ -58,6 +58,13 @@
 								<free-entry/>
 							</annotations>
 						</property>
+						<property name="contract"
+							type="tl.core:Binary"
+						/>
+						<property name="photos"
+							multiple="true"
+							type="tl.core:Binary"
+						/>
 						<property name="count"
 							type="tl.core:Long"
 						>
@@ -194,6 +201,10 @@
 							composite="true"
 							multiple="true"
 							ordered="true"
+							type="Deliverable"
+						/>
+						<reference name="reviewedDeliverables"
+							multiple="true"
 							type="Deliverable"
 						/>
 						<reference name="archive"
@@ -449,6 +460,30 @@
 							mandatory="true"
 							type="tl.core:String"
 						/>
+					</attributes>
+				</class>
+
+				<!-- A type whose name is checked against the names of all its instances, see TestRowByRowEdit. -->
+				<class name="Tag">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+					<attributes>
+						<property name="name"
+							mandatory="true"
+							type="tl.core:String"
+						>
+							<annotations>
+								<constraints>
+									<constraint-by-expression>
+										<check><![CDATA[value -> object -> if($value != null && all(`TestViewModelAccess:Tag`).filter(tag -> $tag != $object && $tag.get(`TestViewModelAccess:Tag#name`) == $value).size() > 0, 'Name in use.')]]></check>
+									</constraint-by-expression>
+								</constraints>
+							</annotations>
+						</property>
 					</attributes>
 				</class>
 

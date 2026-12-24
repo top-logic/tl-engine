@@ -5,19 +5,19 @@
  */
 package com.top_logic.ai.chat.layout;
 
-import com.top_logic.ai.core.agent.subagent.SubagentJobRegistry;
-
 import junit.framework.TestCase;
 
+import com.top_logic.ai.core.agent.subagent.SubagentJobRegistry;
+
 /**
- * Tests for the per-session {@link SubagentJobRegistry} accessor on {@link ChatSessionManager}.
+ * Tests the {@link SubagentJobRegistry} accessor of {@link ConversationRuntime}.
  */
 public class TestSessionSubagentRegistry extends TestCase {
 
-	/** With no active session the accessor returns null (null-safe path). */
-	public void testNoActiveSessionReturnsNull() {
-		ChatSessionManager mgr = new ChatSessionManager();
-		SubagentJobRegistry result = mgr.getActiveSubagentRegistry();
-		assertNull("No active session — registry must be null", result);
+	/** A runtime that belongs to no stored conversation has no subagents. */
+	public void testNoStoredConversationHasNoRegistry() {
+		ConversationRuntime detached = ConversationRuntimes.detached();
+		assertNull("No stored conversation - no registry.", detached.subagentRegistry(null));
+		assertNull(detached.existingSubagentRegistry(null));
 	}
 }

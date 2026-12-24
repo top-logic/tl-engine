@@ -25,6 +25,7 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.List;
+import java.util.Objects;
 
 import junit.framework.AssertionFailedError;
 import junit.framework.Test;
@@ -41,6 +42,7 @@ import com.top_logic.basic.IdentifierUtil;
 import com.top_logic.basic.LongID;
 import com.top_logic.basic.Settings;
 import com.top_logic.basic.TLID;
+import com.top_logic.basic.io.binary.AbstractBinaryData;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.EmptyBinaryData;
 import com.top_logic.basic.io.binary.MemoryBinaryData;
@@ -486,7 +488,7 @@ public class TestDBHelper extends AbstractConnectionTest {
 						{
 							Object columnValue = sqlDialect.mapToJava(resultSet, 1, spec.type());
 							assertTrue("Missing result value '" + columnValue + "'.",
-								set(values).contains(columnValue));
+								containsValue(values, columnValue));
 						}
 					}
 				}
@@ -526,6 +528,30 @@ public class TestDBHelper extends AbstractConnectionTest {
 		} finally {
 			statement.close();
 		}
+	}
+
+	private static boolean containsValue(Object[] values, Object value) {
+		for (Object expected : values) {
+			if (sameValue(expected, value)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Whether a value read from a column is the expected one.
+	 * 
+	 * <p>
+	 * A BLOB column holds bytes only, without file name and content type, so a {@link BinaryData}
+	 * is compared by its content.
+	 * </p>
+	 */
+	private static boolean sameValue(Object expected, Object actual) {
+		if (expected instanceof BinaryData && actual instanceof BinaryData) {
+			return AbstractBinaryData.equalsContent((BinaryData) expected, (BinaryData) actual);
+		}
+		return Objects.equals(expected, actual);
 	}
 
 	private List<Object> nonNull(Object[] values) {

@@ -11,7 +11,6 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 import com.top_logic.basic.config.annotation.TagName;
-import com.top_logic.layout.form.values.MultiLineText;
 
 /**
  * States that the text of a configuration property spans several lines.
@@ -34,12 +33,15 @@ import com.top_logic.layout.form.values.MultiLineText;
 @ControlAnnotation
 public @interface MultiLine {
 
+	/** Default of {@link #rows()}. */
+	int DEFAULT_ROWS = 5;
+
 	/** Name of {@link #rows()}. */
 	String ROWS = "rows";
 
 	/**
 	 * The number of visible rows of the input.
 	 */
-	int rows() default MultiLineText.DEFAULT_ROWS;
+	int rows() default DEFAULT_ROWS;
 
 }

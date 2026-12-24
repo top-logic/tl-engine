@@ -24,6 +24,8 @@ import ProgressBarPart from './controls/progress/ProgressBarPart';
 import SpinnerPart from './controls/progress/SpinnerPart';
 import CopyButtonPart from './controls/button/CopyButtonPart';
 import ListboxPart from './controls/listbox/ListboxPart';
+import MonthGridPart from './controls/calendar/MonthGridPart';
+import TimeBandsPart from './controls/calendar/TimeBandsPart';
 import CardPart from './controls/card/CardPart';
 
 import TLTextInput from './controls/TLTextInput';
@@ -133,6 +135,8 @@ registerPart('ProgressBar', ProgressBarPart);
 registerPart('Spinner', SpinnerPart);
 registerPart('Listbox', ListboxPart);
 registerPart('CopyButton', CopyButtonPart);
+registerPart('MonthGrid', MonthGridPart);
+registerPart('TimeBands', TimeBandsPart);
 registerPart('Card', CardPart);
 
 register('TLButton', TLButton);
@@ -222,4 +226,6 @@ register('TLWizard', TLWizard);
 register('TLAdaptiveDetail', TLAdaptiveDetail);
 register('TLSlot', TLSlot);
 register('TLSlotContent', TLSlotContent);
+// Server-side helpers without display, see InvisibleReactControl.
+register('TLInvisible', () => null);
 register('TLDrawerToggle', TLDrawerToggle);

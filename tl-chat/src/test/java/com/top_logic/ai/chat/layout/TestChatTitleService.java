@@ -6,7 +6,10 @@
 package com.top_logic.ai.chat.layout;
 
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 
@@ -38,6 +41,9 @@ import com.top_logic.ai.core.agent.event.AgentEventListener;
 import com.top_logic.ai.core.cost.Money;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.model.AgentSession;
+import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
+import com.top_logic.ai.core.execution.model.UsagePurpose;
+import com.top_logic.ai.core.execution.model.UsageRecord;
 import com.top_logic.ai.core.limits.RunLimitExceededException;
 import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.Message;
@@ -55,6 +61,7 @@ import com.top_logic.basic.module.ModuleUtil;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
+import com.top_logic.model.TLClassifier;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.util.model.ModelService;
 
@@ -132,7 +139,7 @@ public class TestChatTitleService extends BasicTestCase {
 	/** The title is formulated from the first message and its answer; the conversation shows nothing of it. */
 	public void testTitledAfterTheFirstAnswer() throws Exception {
 		AgentSession chat = chat(ChatTitles.provisional(QUESTION));
-		TaskProgressTracker window = window(chat);
+		ConversationRuntime window = window(chat);
 
 		send(window, QUESTION);
 		awaitTitles();
@@ -141,18 +148,39 @@ public class TestChatTitleService extends BasicTestCase {
 		assertEquals(1, _titled.size());
 		assertTrue(_titled.get(0), _titled.get(0).contains(QUESTION));
 		assertTrue(_titled.get(0), _titled.get(0).contains(ANSWER));
-		assertEquals("The question and its answer: " + window.getChat().getMessages(), 2,
-			window.getChat().getMessages().size());
+		assertEquals("The question and its answer: " + window.chatState(_owner).chat().getMessages(), 2,
+			window.chatState(_owner).chat().getMessages().size());
 		assertEquals("The run of the answer alone is recorded.", 1,
 			AgentExecutionStore.getInstance().executionsOf(chat).size());
+	}
+
+	/** The title is booked as such on the chat it is for and on the owner, beside the answer. */
+	public void testTheTitleIsBookedOnTheChat() throws Exception {
+		AgentSession chat = chat(ChatTitles.provisional(QUESTION));
+
+		send(window(chat), QUESTION);
+		awaitTitles();
+
+		// Reads on the thread that writes the records, and hence after them.
+		AgentExecutionStore.getInstance().usageLedger().spentSince(_owner, null);
+		HistoryUtils.updateSessionRevision();
+		Map<TLClassifier, UsageRecord> booked = new HashMap<>();
+		for (Object record : chat.tReferers(TlAiExecutionFactory.getSessionUsageRecordAttr())) {
+			UsageRecord usage = (UsageRecord) record;
+			assertEquals(_owner, usage.getAccount());
+			assertNull("One record per purpose.", booked.put(usage.getPurpose(), usage));
+		}
+		assertEquals(Set.of(UsagePurpose.answerClassifier(), UsagePurpose.titleClassifier()), booked.keySet());
+		assertEquals(ChatTitleService.agent(), booked.get(UsagePurpose.titleClassifier()).getAgent());
+		assertEquals(AGENT, booked.get(UsagePurpose.answerClassifier()).getAgent());
 	}
 
 	/** The chat takes the next message while the title is being formulated. */
 	public void testChatIsNotBusyMeanwhile() throws Exception {
 		AgentSession chat = chat(ChatTitles.provisional(QUESTION));
-		TaskProgressTracker window = window(chat);
+		ConversationRuntime window = window(chat);
 		List<Boolean> busy = new CopyOnWriteArrayList<>();
-		_meanwhile = () -> busy.add(Boolean.valueOf(ChatProcessor.isProcessing(window)));
+		_meanwhile = () -> busy.add(Boolean.valueOf(window.isBusy()));
 
 		send(window, QUESTION);
 		awaitTitles();
@@ -187,7 +215,7 @@ public class TestChatTitleService extends BasicTestCase {
 	public void testSecondTurn() throws Exception {
 		switchTo("");
 		AgentSession chat = chat(ChatTitles.provisional(QUESTION));
-		TaskProgressTracker window = window(chat);
+		ConversationRuntime window = window(chat);
 		send(window, QUESTION);
 		awaitTitles();
 
@@ -216,10 +244,7 @@ public class TestChatTitleService extends BasicTestCase {
 	/** A run that a program started without a window belongs to a chat the program has named. */
 	public void testRunWithoutAWindow() throws Exception {
 		AgentSession chat = chat(ChatTitles.provisional(QUESTION));
-		TaskProgressTracker tracker = window(chat);
-		tracker.setWindowless(true);
-
-		send(tracker, QUESTION);
+		send(window(chat), RunOrigin.window(TLContextManager.getSubSession(), _owner).withWindowless(), QUESTION);
 		awaitTitles();
 
 		assertEquals(List.of(), _titled);
@@ -316,19 +341,21 @@ public class TestChatTitleService extends BasicTestCase {
 		return chat.getTitle();
 	}
 
-	private TaskProgressTracker window(AgentSession chat) {
-		TaskProgressTracker window = new TaskProgressTracker();
-		window.claim(_owner);
-		assertTrue(window.setActiveSessionId(chat.tHandle().getObjectName().toExternalForm(), _owner));
-		return window;
+	private static ConversationRuntime window(AgentSession chat) {
+		return ConversationRuntimes.of(chat);
 	}
 
-	/** Sends a message and waits for the run to end. */
-	private AIProcessingState send(TaskProgressTracker window, String message) throws Exception {
-		SendResult sent = ChatProcessor.sendMessage(window, TLContextManager.getSubSession(), _owner.getName(),
+	/** Sends a message in a window of the owner and waits for the run to end. */
+	private AIProcessingState send(ConversationRuntime window, String message) throws Exception {
+		return send(window, RunOrigin.window(TLContextManager.getSubSession(), _owner), message);
+	}
+
+	/** Sends a message from the given origin and waits for the run to end. */
+	private AIProcessingState send(ConversationRuntime window, RunOrigin origin, String message) throws Exception {
+		SendResult sent = ChatProcessor.sendMessage(window, origin, _owner.getName(),
 			message, List.<AttachmentDto> of(), new ChatRunOptions(AGENT, null, false, List.of()));
 		assertNotNull("The send was refused.", sent.getTaskId());
-		AIProcessingState run = window.getProcessingState(sent.getTaskId());
+		AIProcessingState run = window.run(sent.getTaskId());
 		run._backgroundTask.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
 		HistoryUtils.updateSessionRevision();
 		return run;
@@ -399,6 +426,7 @@ public class TestChatTitleService extends BasicTestCase {
 				new TestSuite(TestChatTitleService.class),
 				ModelService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE,
+				ConversationRuntimes.Module.INSTANCE,
 				ToolRegistryService.Module.INSTANCE,
 				TopLogicAgentDefinitions.Module.INSTANCE,
 				AiToolAccessService.Module.INSTANCE,

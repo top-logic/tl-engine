@@ -11,7 +11,6 @@ import java.io.IOException;
 /**
  * Base class for {@link DisplayValue} implementations that construct their value incrementally.
  * 
- * @see SimpleDisplayValue For trivial cases that do not require string concatenation.
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */

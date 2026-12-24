@@ -128,58 +128,6 @@
 			</instance>
 		</config>
 
-		<config service-class="com.top_logic.model.annotate.util.AttributeSettings">
-			<instance>
-				<attribute-settings>
-					<attribute-setting config-name="EXTERNAL_CONTACT">
-						<tag-provider impl="com.top_logic.element.meta.form.tag.PopupSelectTagProvider"/>
-						<filter-provider impl="com.top_logic.contact.external.meta.ExternalContactFilterProvider"/>
-						<field-provider>
-							<impl class="com.top_logic.contact.external.meta.ExternalContactFieldProvider"
-								multiple="true"
-							/>
-						</field-provider>
-					</attribute-setting>
-
-					<attribute-setting config-name="SINGLE_EXTERNAL_CONTACT">
-						<tag-provider impl="com.top_logic.element.meta.form.tag.PopupSelectTagProvider"/>
-						<filter-provider impl="com.top_logic.contact.external.meta.ExternalContactFilterProvider"/>
-						<field-provider impl="com.top_logic.contact.external.meta.ExternalContactFieldProvider"/>
-					</attribute-setting>
-				</attribute-settings>
-			</instance>
-		</config>
-
-		<config service-class="com.top_logic.tool.execution.ExecutabilityRuleManager">
-			<instance>
-				<definitions>
-		            <definition id="companyContactDelete">
-		            	<executability>
-							<rule class="com.top_logic.contact.layout.company.CompanyContactDeleteCommandHandler$CompanyContactDeleteRule"/>
-		            	</executability>
-					</definition>
-				</definitions>
-			</instance>
-		</config>
-        
-		<config service-class="com.top_logic.tool.boundsec.CommandHandlerFactory">
-			<instance>
-				<handlers>
-		            <handler id="resetStartPage" class="com.top_logic.contact.layout.person.related.ResetStartPageCommandHandler"
-		            	group="System"
-		            	image="theme:ICON_RESET_STARTPAGE" 
-		            />
-					<handler id="contactApply" class="com.top_logic.contact.layout.ContactApplyHandler" clique="apply" group="System"/>
-					<handler id="contactDelete" class="com.top_logic.contact.layout.ContactDeleteHandler" clique="delete"/>
-					<handler id="personContactApply" class="com.top_logic.contact.layout.person.PersonContactApplyHandler" clique="apply" group="System"/>
-					<handler id="personContactDelete" class="com.top_logic.contact.layout.person.PersonContactDeleteCommandHandler" clique="delete"/>
-					<handler id="personContactCreate" class="com.top_logic.contact.layout.person.PersonContactCreateHandler" clique="create"/>
-					<handler id="companyContactDelete" class="com.top_logic.contact.layout.company.CompanyContactDeleteCommandHandler" clique="delete"/>
-					<handler id="companyContactCreate" class="com.top_logic.contact.layout.company.CompanyContactCreateHandler" clique="create"/>
-				</handlers>
-			</instance>		
-		</config>
-		
 		<config service-class="com.top_logic.tool.execution.service.CommandApprovalService">
 			<instance class="com.top_logic.tool.execution.service.ConfiguredCommandApprovalService">
 				<check type="Contacts:PersonContact">

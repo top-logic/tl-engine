@@ -49,7 +49,7 @@ public class ChatThreads extends ConfiguredManagedClass<ChatThreads.Config<?>> {
 	public static final String RUN_THREAD_PREFIX = "ChatProcessor-AI-Worker-";
 
 	/** Prefix of the names of the threads writing the frames, followed by a running number. */
-	public static final String STREAM_THREAD_PREFIX = "ChatSSE-Worker-";
+	public static final String STREAM_THREAD_PREFIX = "ChatFrames-Worker-";
 
 	/** How long the agent runs in progress may take to end when the service shuts down, in seconds. */
 	private static final long STOP_WAIT_SECONDS = 10;

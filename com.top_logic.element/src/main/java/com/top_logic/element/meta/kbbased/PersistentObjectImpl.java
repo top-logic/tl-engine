@@ -338,7 +338,7 @@ public class PersistentObjectImpl {
 			return self.tGetData(anAttribute);
 		}
         
-		return getValue(self, part);
+		return AttributeOperations.getAttributeValue(self, type, part);
     }
 
 	/**

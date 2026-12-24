@@ -12,7 +12,7 @@ import com.top_logic.ai.core.provider.LLMProviderService;
 
 /**
  * An immutable snapshot of the model catalog of {@link LLMProviderService}: the metadata of every
- * model it knows, and the state of the catalog these were taken from.
+ * model it knows, and which catalog these were taken from.
  *
  * <p>
  * The service replaces its snapshot as a whole, so the models and the status of one snapshot always
@@ -43,12 +43,5 @@ public record ModelCatalog(Map<String, ResolvedModel> models, CatalogStatus stat
 	 */
 	public ResolvedModel get(String modelName) {
 		return modelName == null ? null : models.get(modelName);
-	}
-
-	/**
-	 * This catalog in the given state, with the same models.
-	 */
-	public ModelCatalog withState(CatalogStatus.State state, String failure) {
-		return new ModelCatalog(models, status.withState(state, failure));
 	}
 }

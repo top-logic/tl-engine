@@ -14,7 +14,7 @@ import com.top_logic.basic.shared.collection.CollectionUtilShared;
 
 /**
  * Adapter for a {@link CompositeContentHandler} that allows changing the identifier an
- * {@link AbstractScopedContentHandler} used in its call to
+ * scoped content handler used in its call to
  * {@link #registerContentHandler(String, ContentHandler)}.
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>

@@ -7,6 +7,7 @@
 				implementation-package="com.top_logic.oauth.server.model.impl"
 				interface-package="com.top_logic.oauth.server.model"
 			/>
+			<fulltext-relevant value="false"/>
 		</annotations>
 		<types>
 

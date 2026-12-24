@@ -14,10 +14,6 @@
   <description>Demo application of the AI modules: chat, MCP server, A2A, living views, hybrid search and AI-powered business logic.</description>
   <url>https://github.com/top-logic/tl-engine/</url>
 
-  <properties>
-    <dependency-check.skip>true</dependency-check.skip>
-  </properties>
-
   <dependencies>
     <!-- Chat, MCP server, A2A and Living Views (agents build and change the demo's views; see views-demo.config.xml). -->
     <dependency>
@@ -26,6 +22,10 @@
       <type>pom</type>
     </dependency>
     <!-- The browser tools: the demo's agents read JavaScript-heavy pages and keep logins in cookie pools. -->
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-core-classic</artifactId>
+    </dependency>
     <dependency>
       <groupId>com.top-logic</groupId>
       <artifactId>tl-ai-browser</artifactId>
@@ -49,15 +49,17 @@
       <artifactId>tl-starter-react</artifactId>
       <type>pom</type>
     </dependency>
-    <dependency>
-      <groupId>com.top-logic</groupId>
-      <artifactId>tl-ai-vector-index</artifactId>
-    </dependency>
     <!-- Hybrid search over the demo's events and sessions; see ai-index.config.xml. -->
     <dependency>
       <groupId>com.top-logic</groupId>
       <artifactId>tl-starter-ai-search</artifactId>
       <type>pom</type>
+    </dependency>
+    <!-- The status of the search index, its rebuild and the download of the model of its embedder on
+         the page of its service (Administration > System > Services > Search index). -->
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-search-view</artifactId>
     </dependency>
     <dependency>
       <groupId>com.top-logic</groupId>
@@ -84,22 +86,43 @@
       <groupId>com.top-logic</groupId>
       <artifactId>tl-service-openapi-client</artifactId>
     </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-service-openapi-client-classic</artifactId>
+    </dependency>
     <!-- Provide REST services through OpenAPI interface definitions. -->
     <dependency>
       <groupId>com.top-logic</groupId>
       <artifactId>tl-service-openapi-server</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-service-openapi-server-classic</artifactId>
     </dependency>
     <!-- OAuth authorization server with the consent page of the React UI: MCP clients sign the user in through the browser. -->
     <dependency>
       <groupId>com.top-logic</groupId>
       <artifactId>tl-oauth-server-view</artifactId>
     </dependency>
+    <!-- Client certificates: a client TLS entry in the authentication of an LLM provider. -->
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-credential-tls</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-element-classic</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-model-search-classic</artifactId>
+    </dependency>
 
     <!-- Tests -->
     <!--
-      The junit gates of tl-ai-core - the switches such as VectorIndexE2e - so that a test here which needs something the build may not have (an embedding key) reports as
-      skipped rather than failing in its setup. Test scope, and surefire's dependenciesToScan
-      names tl-basic only, so nothing of tl-ai-core's own test suite runs here.
+      The test support of tl-ai-core, such as the scripted model that stands in for a real LLM. Test
+      scope, and surefire's dependenciesToScan names tl-basic only, so nothing of tl-ai-core's own
+      test suite runs here.
     -->
     <dependency>
       <groupId>com.top-logic</groupId>
@@ -116,6 +139,12 @@
     <dependency>
       <groupId>com.top-logic</groupId>
       <artifactId>tl-core</artifactId>
+      <type>test-jar</type>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-core-classic</artifactId>
       <type>test-jar</type>
       <scope>test</scope>
     </dependency>

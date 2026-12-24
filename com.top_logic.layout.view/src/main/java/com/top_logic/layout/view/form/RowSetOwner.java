@@ -17,7 +17,8 @@ import com.top_logic.model.TLObject;
  * The owner is the object of a form ({@link #ofForm(FormModel)}) - a composition table within a
  * form, or within the fields of an object a reference of the form's object points to, whose rows
  * are saved with the form -, a table that edits its rows itself
- * ({@link #ofTable(Runnable, Runnable)}) - a row-editing table without a form, which saves each row
+ * ({@link #ofTable(Runnable, Runnable, Runnable, RightsRecheck)}) - a row-editing table without a form,
+ * which saves each row
  * on its own -, or a row of a row set edited by one of these ({@link #ofRow(RowSetOwner, TLObject)})
  * - the parts of a composition of a table row, edited in a dialog on a level of its own, see
  * {@link RowSetEditSession#isNested()}.
@@ -66,18 +67,19 @@ public interface RowSetOwner {
 	}
 
 	/**
-	 * The level the {@link #object() editing buffer} of the owner belongs to, which buffers the
-	 * rows of a session taking part in the edit of the owner as well.
+	 * The level that buffers the rows of the sessions taking part in the edit of the owner, shared
+	 * by all of them, see {@link FormControl#rowLevel()}.
 	 *
 	 * <p>
-	 * So for a form editing on top of the level of a row, in a dialog opened from the cell of the
-	 * row, see {@link FormControl#setParentLevel(EditLevel)}: the rows of its composition tables are
-	 * buffered on the level of the form, and confirming the form transfers them together with the
-	 * buffer of its object.
+	 * For a form editing on top of the level of a row, in a dialog opened from the cell of the row,
+	 * see {@link FormControl#setParentLevel(EditLevel)}, this is the level of the form: confirming
+	 * the form transfers the rows of its composition tables together with the buffer of its
+	 * object. For a form storing its object itself, it is a root level of the edit session, whose
+	 * buffers the sessions store with the owner.
 	 * </p>
 	 *
-	 * @return {@code null} for an owner that is stored on its own, whose sessions buffer their rows
-	 *         on a root level of their own and store them with the owner.
+	 * @return {@code null} for an owner whose sessions buffer their rows on a root level of their
+	 *         own.
 	 */
 	default EditLevel level() {
 		return null;
@@ -93,6 +95,12 @@ public interface RowSetOwner {
 	 * Calls the listeners of the attributes whose values are changed in the buffers of the rows.
 	 */
 	ValueListenerDispatch valueListenerDispatch();
+
+	/**
+	 * The checks of the rights the edit of the rows depends on, run after each commit while the rows
+	 * are displayed.
+	 */
+	RightsRecheck rights();
 
 	/**
 	 * Lets the given participant take part in the validation and the save of the owner.
@@ -115,6 +123,12 @@ public interface RowSetOwner {
 	 * Announces that the errors shown in the rows may have changed.
 	 */
 	void fireValidityChanged();
+
+	/**
+	 * Tells the user that input in the rows is lost, because an object it was entered for was
+	 * deleted.
+	 */
+	void inputLost();
 
 	/**
 	 * The owner of a row set held by the object of the given form model.
@@ -158,7 +172,7 @@ public interface RowSetOwner {
 
 			@Override
 			public EditLevel level() {
-				return form.editLevel();
+				return form.rowLevel();
 			}
 
 			@Override
@@ -169,6 +183,11 @@ public interface RowSetOwner {
 			@Override
 			public ValueListenerDispatch valueListenerDispatch() {
 				return form.getValueListenerDispatch();
+			}
+
+			@Override
+			public RightsRecheck rights() {
+				return form.rights();
 			}
 
 			@Override
@@ -190,6 +209,11 @@ public interface RowSetOwner {
 			public void fireValidityChanged() {
 				form.fireValidityChanged();
 			}
+
+			@Override
+			public void inputLost() {
+				form.inputLost();
+			}
 		};
 	}
 
@@ -206,8 +230,14 @@ public interface RowSetOwner {
 	 *        Called when the unsaved changes of the rows may have changed.
 	 * @param validityChanged
 	 *        Called when the errors shown in the rows may have changed.
+	 * @param inputLost
+	 *        Called when input is lost, because an object it was entered for was deleted.
+	 * @param rights
+	 *        The checks of the rights the edit of the rows depends on, which the table runs after each
+	 *        commit.
 	 */
-	static RowSetOwner ofTable(Runnable dirtyChanged, Runnable validityChanged) {
+	static RowSetOwner ofTable(Runnable dirtyChanged, Runnable validityChanged, Runnable inputLost,
+			RightsRecheck rights) {
 		FormValidationModel validation = new FormValidationModel();
 		ValueListenerDispatch dispatch = new ValueListenerDispatch();
 		return new RowSetOwner() {
@@ -232,6 +262,11 @@ public interface RowSetOwner {
 			}
 
 			@Override
+			public RightsRecheck rights() {
+				return rights;
+			}
+
+			@Override
 			public void join(FormParticipant participant) {
 				// The table saves its rows itself.
 			}
@@ -249,6 +284,11 @@ public interface RowSetOwner {
 			@Override
 			public void fireValidityChanged() {
 				validityChanged.run();
+			}
+
+			@Override
+			public void inputLost() {
+				inputLost.run();
 			}
 		};
 	}
@@ -287,6 +327,11 @@ public interface RowSetOwner {
 			}
 
 			@Override
+			public RightsRecheck rights() {
+				return rowsOwner.rights();
+			}
+
+			@Override
 			public void join(FormParticipant participant) {
 				rowsOwner.join(participant);
 			}
@@ -304,6 +349,11 @@ public interface RowSetOwner {
 			@Override
 			public void fireValidityChanged() {
 				rowsOwner.fireValidityChanged();
+			}
+
+			@Override
+			public void inputLost() {
+				rowsOwner.inputLost();
 			}
 		};
 	}

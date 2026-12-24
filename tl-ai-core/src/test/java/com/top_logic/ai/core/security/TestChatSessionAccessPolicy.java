@@ -10,7 +10,9 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -20,9 +22,18 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
+import com.top_logic.ai.core.agent.ToolContext;
+import com.top_logic.ai.core.agent.TopLogicSecurityContext;
+import com.top_logic.ai.core.agent.TransactionScope;
+import com.top_logic.ai.core.agent.approval.ApprovalCallback;
+import com.top_logic.ai.core.execution.model.AgentFile;
+import com.top_logic.ai.core.tools.model.ObjectEditTool;
+import com.top_logic.ai.tool.api.ToolResult;
+import com.top_logic.base.locking.LockService;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.element.meta.MetaElementUtil;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
@@ -32,11 +43,16 @@ import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.security.SecurityConfigurationService;
+import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.AgentExecutionStore.InteractionType;
 import com.top_logic.ai.core.execution.AgentExecutionStore.MemoryKind;
 import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
 import com.top_logic.ai.core.execution.AgentExecutionStore.TaskState;
+import com.top_logic.ai.core.execution.ExecutionRecorder;
+import com.top_logic.ai.core.execution.UsageAttribution;
+import com.top_logic.ai.core.execution.UsageLedger;
+import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.AgentTask;
@@ -46,10 +62,13 @@ import com.top_logic.ai.core.execution.model.GeneratedDocument;
 import com.top_logic.ai.core.execution.model.InteractionRequest;
 import com.top_logic.ai.core.execution.model.Turn;
 import com.top_logic.ai.core.session.persist.messages.PersistedTurn;
+import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.ai.core.execution.model.UserMemory;
 import com.top_logic.ai.core.tools.script.TLScriptExecutor;
 import com.top_logic.ai.core.tools.task.TaskStore;
+import com.top_logic.tool.boundsec.BoundHelper;
 import com.top_logic.tool.boundsec.manager.AccessManager;
+import com.top_logic.tool.boundsec.wrap.BoundedRole;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.util.model.ModelService;
 
@@ -75,6 +94,9 @@ public class TestChatSessionAccessPolicy extends BasicTestCase {
 
 	/** Every memory the acting user can see. */
 	private static final String ALL_MEMORIES = "all(`tl.ai.execution:UserMemory`)";
+
+	/** Every usage record the acting user can see. */
+	private static final String ALL_USAGE = "all(`tl.ai.execution:UsageRecord`)";
 
 	/** The chats of the acting user, as the chat lists of the shipped chat pages ask for them. */
 	private static final String OWN_CHATS =
@@ -103,6 +125,9 @@ public class TestChatSessionAccessPolicy extends BasicTestCase {
 
 	/** A script function returning the session it was given, as {@code chatStart} returns one. */
 	private static final String RENAME = "s -> aiSessionRename($s, 'renamed')";
+
+	/** The role of the test configuration that may create an {@link AgentFile}. */
+	private static final String FILE_CREATOR_ROLE = "TestFileCreator";
 
 	/** The accounts and objects, made once: no test here leaves them changed for another one. */
 	private static Person owner;
@@ -256,6 +281,23 @@ public class TestChatSessionAccessPolicy extends BasicTestCase {
 		assertFalse(rights(stranger).canRead(ownedTurn));
 	}
 
+	/** What an account consumed is read by administrators alone, and changed by no role. */
+	public void testUsageRecordsAreForAdministrators() {
+		UsageLedger.record(new UsageAttribution(owner, ExecutionRecorder.conversationIdOf(ownedSession), "agent", null,
+			"model", UsageLedger.Purpose.ANSWER), new TokenUsage(1, 1, 0, 0, 0), null);
+		// Read behind the queued write.
+		AgentExecutionStore.getInstance().usageLedger().spentSince(owner, null);
+		HistoryUtils.updateSessionRevision();
+
+		Set<Object> all = asSet(evalAs(administrator, ALL_USAGE));
+		assertFalse("An administrator sees the usage.", all.isEmpty());
+		TLObject usage = (TLObject) all.iterator().next();
+		assertEquals(Set.of(), asSet(evalAs(owner, ALL_USAGE)));
+		assertEquals(Set.of(), asSet(evalAs(stranger, ALL_USAGE)));
+		assertFalse(rights(owner).canRead(usage));
+		assertFalse(rights(stranger).canRead(usage));
+	}
+
 	/** A memory is its owner's. */
 	public void testAllKeepsOwnMemoriesOnly() {
 		Set<Object> visible = asSet(evalAs(owner, ALL_MEMORIES));
@@ -350,6 +392,128 @@ public class TestChatSessionAccessPolicy extends BasicTestCase {
 		assertTrue(ownedDocument.tValid());
 	}
 
+	/**
+	 * The agent of an owner cannot hand an object over to another account, while it still changes
+	 * what the owner may change.
+	 */
+	public void testOwnerCannotBeReassigned() {
+		AgentFile file;
+		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+			file = AgentFile.create(owner, "notes.txt", null, null);
+			tx.commit();
+		}
+
+		assertOwnerLocked(ownedBackgroundSession, AgentSession.OWNER_ATTR, AgentSession.TITLE_ATTR);
+		assertOwnerLocked(ownedMemory, UserMemory.OWNER_ATTR, UserMemory.TEXT_ATTR);
+		assertOwnerLocked(ownedDocument, GeneratedDocument.OWNER_ATTR, GeneratedDocument.TITLE_ATTR);
+		assertOwnerLocked(file, AgentFile.OWNER_ATTR, AgentFile.NAME_ATTR);
+	}
+
+	/**
+	 * An account with the right to create a file cannot set the attributes that the application
+	 * writes alone, so it cannot create a file for another account or with an upload address.
+	 */
+	public void testRightToCreateFileDoesNotCoverLockedAttributes() {
+		Person creator = TestPerson.createPerson("chat-policy-creator");
+		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+			BoundedRole.assignRole(BoundHelper.getInstance().getDefaultObject(), creator,
+				BoundedRole.getRoleByName(FILE_CREATOR_ROLE));
+			tx.commit();
+		}
+		HistoryUtils.updateSessionRevision();
+
+		assertInitialLocked(creator, AgentFile.OWNER_ATTR, ReadFilter.idOf(creator));
+		assertInitialLocked(creator, AgentFile.UPLOAD_SECRET_HASH_ATTR, "0123456789abcdef");
+
+		ToolResult created = createFile(creator, Map.of(AgentFile.NAME_ATTR, "created.txt"));
+		assertFalse(created.text(), created.failed());
+
+		ToolResult withoutRight = createFile(stranger, Map.of(AgentFile.NAME_ATTR, "created.txt"));
+		assertTrue(withoutRight.text(), withoutRight.failed());
+	}
+
+	private static void assertInitialLocked(Person creator, String attribute, Object value) {
+		int before = files();
+		ToolResult refused = createFile(creator, Map.of(AgentFile.NAME_ATTR, "locked.txt", attribute, value));
+		assertTrue(refused.text(), refused.failed());
+		assertTrue(refused.text(), refused.text().contains("'" + attribute + "'"));
+		assertTrue(refused.text(), refused.text().contains("Permission denied"));
+		assertEquals("Nothing is created.", before, files());
+	}
+
+	private static int files() {
+		return MetaElementUtil.getAllInstancesOf(TlAiExecutionFactory.getAgentFileType(), AgentFile.class).size();
+	}
+
+	private static ToolResult createFile(Person account, Map<String, Object> values) {
+		return callAs(account, context -> new ObjectEditTool()
+			.createObject(TLModelUtil.qualifiedName(TlAiExecutionFactory.getAgentFileType()), values, null, null, context));
+	}
+
+	/**
+	 * An agent stores a file of its own account in an attribute, the file of another account is
+	 * refused like one that does not exist.
+	 */
+	public void testFileOfAnotherAccountIsNoAttributeValue() {
+		AgentFile target;
+		AgentFile own;
+		AgentFile foreign;
+		AgentFile deleted;
+		BinaryData content = BinaryDataFactory.createBinaryData("Hello".getBytes(StandardCharsets.UTF_8),
+			"text/plain", "content.txt");
+		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+			target = AgentFile.create(owner, "target.txt", null, null);
+			own = AgentFile.create(owner, "own.txt", content, null);
+			foreign = AgentFile.create(stranger, "foreign.txt", content, null);
+			deleted = AgentFile.create(owner, "deleted.txt", content, null);
+			tx.commit();
+		}
+		String foreignId = ReadFilter.idOf(foreign);
+		String unknownId = ReadFilter.idOf(deleted);
+		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+			deleted.tDelete();
+			tx.commit();
+		}
+
+		ToolResult refused = updateAsOwner(target, Map.of(AgentFile.FILE_ATTR, foreignId));
+		ToolResult unknown = updateAsOwner(target, Map.of(AgentFile.FILE_ATTR, unknownId));
+		assertTrue(refused.text(), refused.failed());
+		assertTrue(unknown.text(), unknown.failed());
+		assertEquals(unknown.text().replace(unknownId, "ID"), refused.text().replace(foreignId, "ID"));
+		assertNull(target.getFile());
+
+		ToolResult changed = updateAsOwner(target, Map.of(AgentFile.FILE_ATTR, ReadFilter.idOf(own)));
+		assertFalse(changed.text(), changed.failed());
+		assertEquals("content.txt", target.getFile().getName());
+	}
+
+	private static void assertOwnerLocked(TLObject object, String ownerAttribute, String textAttribute) {
+		ToolResult handedOver = updateAsOwner(object, Map.of(ownerAttribute, ReadFilter.idOf(stranger)));
+		assertTrue(handedOver.text(), handedOver.failed());
+		assertTrue(handedOver.text(), handedOver.text().contains("may not change '" + ownerAttribute + "'"));
+		assertEquals(owner, object.tValueByName(ownerAttribute));
+
+		ToolResult changed = updateAsOwner(object, Map.of(textAttribute, "changed"));
+		assertFalse(changed.text(), changed.failed());
+		assertEquals("changed", object.tValueByName(textAttribute));
+	}
+
+	private static ToolResult updateAsOwner(TLObject object, Map<String, Object> values) {
+		return callAs(owner, context -> new ObjectEditTool().updateObject(ReadFilter.idOf(object), values, context));
+	}
+
+	private static ToolResult callAs(Person account, Function<ToolContext, ToolResult> call) {
+		ToolContext context = new ToolContext(TopLogicSecurityContext.forRun(account, false),
+			ApprovalCallback.AUTO_APPROVE, TransactionScope.NOOP);
+		return TLContextManager.<ToolResult, RuntimeException, RuntimeException> inPersonContext(account, () -> {
+			try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+				ToolResult result = call.apply(context);
+				tx.commit();
+				return result;
+			}
+		});
+	}
+
 	private static ModelSecurity rights(Person account) {
 		return new ModelAccessRightsSecurity(account);
 	}
@@ -386,6 +550,8 @@ public class TestChatSessionAccessPolicy extends BasicTestCase {
 				ModelService.Module.INSTANCE,
 				AccessManager.Module.INSTANCE,
 				SecurityConfigurationService.Module.INSTANCE,
+				AiToolAccessService.Module.INSTANCE,
+				LockService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE));
 	}
 }

@@ -234,7 +234,7 @@ public final class ExecutionHandle {
 		try {
 			return KBUtils.getWrappedObjectName(execution).toString();
 		} catch (RuntimeException ex) {
-			Logger.info("Could not derive the id of the run's execution row: " + ex.getMessage(),
+			Logger.error("Could not derive the id of the run's execution row.", ex,
 				ExecutionHandle.class);
 			return null;
 		}

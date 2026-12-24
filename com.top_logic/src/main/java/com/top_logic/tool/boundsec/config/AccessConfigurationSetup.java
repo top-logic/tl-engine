@@ -11,25 +11,20 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.sql.SQLException;
 import java.util.Base64;
-import java.util.Collection;
 
 import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.FileManager;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.ConfigurationException;
-import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.db.schema.properties.DBProperties;
 import com.top_logic.basic.io.BinaryContent;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.sql.ConnectionPool;
 import com.top_logic.basic.sql.PooledConnection;
-import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.migration.StartupAction;
-import com.top_logic.mig.html.layout.LayoutConfigTree;
-import com.top_logic.mig.html.layout.LayoutUtils;
 import com.top_logic.util.StartupHooks;
 
 /**
@@ -76,7 +71,7 @@ public class AccessConfigurationSetup implements StartupAction {
 			throw new ConfigurationError(ex);
 		}
 
-		new AccessImporter().importAccessConfig(config, loadLayoutTrees()).log();
+		new AccessImporter().importAccessConfig(config, getAccessViews()).log();
 
 		PooledConnection commitCon = KBUtils.getCurrentContext(kb).getConnection();
 		try {
@@ -86,10 +81,11 @@ public class AccessConfigurationSetup implements StartupAction {
 		}
 	}
 
-	private static Collection<LayoutConfigTree> loadLayoutTrees() {
-		return ThreadContext.inSystemContext(AccessConfigurationSetup.class,
-			() -> LayoutUtils.getLayoutConfigTreesByName(
-				new DefaultInstantiationContext(AccessConfigurationSetup.class)).values());
+	/**
+	 * The views of the application the imported rights are checked against.
+	 */
+	protected AccessViews getAccessViews() {
+		return AccessViews.UNKNOWN;
 	}
 
 	private static String storedHash(KnowledgeBase kb) {

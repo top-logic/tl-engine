@@ -49,7 +49,6 @@ import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.tool.boundsec.CommandGroupReference;
 import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
-import com.top_logic.tool.execution.AlwaysExecutable;
 import com.top_logic.tool.execution.ExecutabilityRule;
 
 /**
@@ -312,7 +311,7 @@ public class DemoOrderForm extends EditComponent implements ModelProvider {
 		@Override
 		@Deprecated
 		public ExecutabilityRule createExecutabilityRule() {
-			return AlwaysExecutable.INSTANCE;
+			return ExecutabilityRule.ALWAYS_EXECUTABLE;
 		}
 	}
 

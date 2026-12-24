@@ -462,6 +462,22 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 	}
 
 	/**
+	 * Begins or resumes the observation as {@link #attach(ModelScope)} does, for a display that has
+	 * just been built from the tree as it is now.
+	 *
+	 * <p>
+	 * Such a display shows every object as it is, so it is not told about changes it may have missed
+	 * while the observation was suspended. A display answering such a report by being built anew
+	 * would otherwise be told again each time it is built. Only a tree whose input names another root
+	 * object meanwhile is built anew.
+	 * </p>
+	 */
+	public void attachRebuilt(ModelScope scope) {
+		_suspended = false;
+		attach(scope);
+	}
+
+	/**
 	 * The observers of the objects held by the channels, one for each role a channel plays.
 	 */
 	private List<ChannelObjectObserver> channelObjectObservers() {

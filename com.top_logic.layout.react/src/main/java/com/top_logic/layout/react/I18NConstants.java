@@ -652,6 +652,23 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 ERROR_INVALID_DATE__VALUE;
 
 	/**
+	 * @en Invalid time of day: {0}
+	 */
+	public static ResKey1 ERROR_INVALID_TIME__VALUE;
+
+	/**
+	 * @en Invalid date and time: {0}
+	 */
+	public static ResKey1 ERROR_INVALID_DATE_TIME__VALUE;
+
+	/**
+	 * @en Invalid value: {0}
+	 *
+	 * @see com.top_logic.layout.react.control.table.ColumnFilterDialog
+	 */
+	public static ResKey1 ERROR_INVALID_FILTER_VALUE__VALUE;
+
+	/**
 	 * @en Invalid web address: {0}
 	 */
 	public static ResKey1 ERROR_INVALID_URL__VALUE;
@@ -674,6 +691,78 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	@CustomKey("js.clearButton.label")
 	public static ResKey JS_CLEAR_BUTTON_LABEL;
+
+	/**
+	 * @en Previous month
+	 */
+	@CustomKey("js.datePicker.previousMonth")
+	public static ResKey JS_DATE_PICKER_PREVIOUS_MONTH;
+
+	/**
+	 * @en Next month
+	 */
+	@CustomKey("js.datePicker.nextMonth")
+	public static ResKey JS_DATE_PICKER_NEXT_MONTH;
+
+	/**
+	 * @en Time
+	 */
+	@CustomKey("js.datePicker.time")
+	public static ResKey JS_DATE_PICKER_TIME;
+
+	/**
+	 * @en Hours
+	 */
+	@CustomKey("js.datePicker.hours")
+	public static ResKey JS_DATE_PICKER_HOURS;
+
+	/**
+	 * @en Minutes
+	 */
+	@CustomKey("js.datePicker.minutes")
+	public static ResKey JS_DATE_PICKER_MINUTES;
+
+	/**
+	 * @en Seconds
+	 */
+	@CustomKey("js.datePicker.seconds")
+	public static ResKey JS_DATE_PICKER_SECONDS;
+
+	/**
+	 * @en AM/PM
+	 */
+	@CustomKey("js.datePicker.period")
+	public static ResKey JS_DATE_PICKER_PERIOD;
+
+	/**
+	 * @en Cancel
+	 */
+	@CustomKey("js.datePicker.cancel")
+	public static ResKey JS_DATE_PICKER_CANCEL;
+
+	/**
+	 * @en Apply
+	 */
+	@CustomKey("js.datePicker.apply")
+	public static ResKey JS_DATE_PICKER_APPLY;
+
+	/**
+	 * @en Choose a date
+	 */
+	@CustomKey("js.datePicker.chooseDate")
+	public static ResKey JS_DATE_PICKER_CHOOSE_DATE;
+
+	/**
+	 * @en Choose a time
+	 */
+	@CustomKey("js.datePicker.chooseTime")
+	public static ResKey JS_DATE_PICKER_CHOOSE_TIME;
+
+	/**
+	 * @en Choose date and time
+	 */
+	@CustomKey("js.datePicker.chooseDateTime")
+	public static ResKey JS_DATE_PICKER_CHOOSE_DATE_TIME;
 
 	/**
 	 * @en Copy to clipboard
@@ -750,16 +839,6 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	@CustomKey("js.reorder.position")
 	public static ResKey JS_REORDER_POSITION;
-
-	/**
-	 * @en No value
-	 */
-	public static ResKey VALUE_NONE;
-
-	/**
-	 * @en Inherited: {0}
-	 */
-	public static ResKey1 VALUE_INHERITED__VALUE;
 
 	/**
 	 * @en Reset to inherited value
@@ -885,6 +964,228 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	@CustomKey("js.formGroup.expand")
 	public static ResKey JS_FORM_GROUP_EXPAND;
+
+	// -- Key names in the display of a keyboard shortcut (bridge/gesture-format.ts) --
+
+	/**
+	 * @en Ctrl
+	 */
+	@CustomKey("js.key.ctrl")
+	public static ResKey JS_KEY_CTRL;
+
+	/**
+	 * @en Alt
+	 */
+	@CustomKey("js.key.alt")
+	public static ResKey JS_KEY_ALT;
+
+	/**
+	 * @en Shift
+	 */
+	@CustomKey("js.key.shift")
+	public static ResKey JS_KEY_SHIFT;
+
+	/**
+	 * @en Meta
+	 */
+	@CustomKey("js.key.meta")
+	public static ResKey JS_KEY_META;
+
+	/**
+	 * @en Enter
+	 */
+	@CustomKey("js.key.enter")
+	public static ResKey JS_KEY_ENTER;
+
+	/**
+	 * @en Esc
+	 */
+	@CustomKey("js.key.escape")
+	public static ResKey JS_KEY_ESCAPE;
+
+	/**
+	 * @en Del
+	 */
+	@CustomKey("js.key.delete")
+	public static ResKey JS_KEY_DELETE;
+
+	/**
+	 * @en Backspace
+	 */
+	@CustomKey("js.key.backspace")
+	public static ResKey JS_KEY_BACKSPACE;
+
+	/**
+	 * @en Ins
+	 */
+	@CustomKey("js.key.insert")
+	public static ResKey JS_KEY_INSERT;
+
+	/**
+	 * @en Tab
+	 */
+	@CustomKey("js.key.tab")
+	public static ResKey JS_KEY_TAB;
+
+	/**
+	 * @en Space
+	 */
+	@CustomKey("js.key.space")
+	public static ResKey JS_KEY_SPACE;
+
+	/**
+	 * @en Up
+	 */
+	@CustomKey("js.key.arrowUp")
+	public static ResKey JS_KEY_ARROW_UP;
+
+	/**
+	 * @en Down
+	 */
+	@CustomKey("js.key.arrowDown")
+	public static ResKey JS_KEY_ARROW_DOWN;
+
+	/**
+	 * @en Left
+	 */
+	@CustomKey("js.key.arrowLeft")
+	public static ResKey JS_KEY_ARROW_LEFT;
+
+	/**
+	 * @en Right
+	 */
+	@CustomKey("js.key.arrowRight")
+	public static ResKey JS_KEY_ARROW_RIGHT;
+
+	/**
+	 * @en Page Up
+	 */
+	@CustomKey("js.key.pageUp")
+	public static ResKey JS_KEY_PAGE_UP;
+
+	/**
+	 * @en Page Down
+	 */
+	@CustomKey("js.key.pageDown")
+	public static ResKey JS_KEY_PAGE_DOWN;
+
+	/**
+	 * @en Home
+	 */
+	@CustomKey("js.key.home")
+	public static ResKey JS_KEY_HOME;
+
+	/**
+	 * @en End
+	 */
+	@CustomKey("js.key.end")
+	public static ResKey JS_KEY_END;
+
+	// -- Overview of the keyboard shortcuts (bridge/shortcuts-overview.tsx) --
+
+	/**
+	 * @en Keyboard shortcuts
+	 */
+	@CustomKey("js.shortcuts.title")
+	public static ResKey JS_SHORTCUTS_TITLE;
+
+	/**
+	 * @en Close
+	 */
+	@CustomKey("js.shortcuts.close")
+	public static ResKey JS_SHORTCUTS_CLOSE;
+
+	/**
+	 * @en There are no keyboard shortcuts on this page.
+	 */
+	@CustomKey("js.shortcuts.none")
+	public static ResKey JS_SHORTCUTS_NONE;
+
+	/**
+	 * @en Page
+	 */
+	@CustomKey("js.shortcuts.page")
+	public static ResKey JS_SHORTCUTS_PAGE;
+
+	/**
+	 * @en Everywhere
+	 */
+	@CustomKey("js.shortcuts.everywhere")
+	public static ResKey JS_SHORTCUTS_EVERYWHERE;
+
+	// -- Names of the keys of a table in the overview of the keyboard shortcuts --
+
+	/**
+	 * @en Table
+	 */
+	@CustomKey("js.table.label")
+	public static ResKey JS_TABLE_LABEL;
+
+	/**
+	 * @en Previous row
+	 */
+	@CustomKey("js.table.key.up")
+	public static ResKey JS_TABLE_KEY_UP;
+
+	/**
+	 * @en Next row
+	 */
+	@CustomKey("js.table.key.down")
+	public static ResKey JS_TABLE_KEY_DOWN;
+
+	/**
+	 * @en First row
+	 */
+	@CustomKey("js.table.key.first")
+	public static ResKey JS_TABLE_KEY_FIRST;
+
+	/**
+	 * @en Last row
+	 */
+	@CustomKey("js.table.key.last")
+	public static ResKey JS_TABLE_KEY_LAST;
+
+	/**
+	 * @en One page up
+	 */
+	@CustomKey("js.table.key.pageUp")
+	public static ResKey JS_TABLE_KEY_PAGE_UP;
+
+	/**
+	 * @en One page down
+	 */
+	@CustomKey("js.table.key.pageDown")
+	public static ResKey JS_TABLE_KEY_PAGE_DOWN;
+
+	/**
+	 * @en Extend the selection
+	 */
+	@CustomKey("js.table.key.extend")
+	public static ResKey JS_TABLE_KEY_EXTEND;
+
+	/**
+	 * @en Move without selecting
+	 */
+	@CustomKey("js.table.key.cursor")
+	public static ResKey JS_TABLE_KEY_CURSOR;
+
+	/**
+	 * @en Select or deselect the row
+	 */
+	@CustomKey("js.table.key.toggle")
+	public static ResKey JS_TABLE_KEY_TOGGLE;
+
+	/**
+	 * @en Open the row
+	 */
+	@CustomKey("js.table.key.open")
+	public static ResKey JS_TABLE_KEY_OPEN;
+
+	/**
+	 * @en Move the row
+	 */
+	@CustomKey("js.table.key.moveRow")
+	public static ResKey JS_TABLE_KEY_MOVE_ROW;
 
 	// -- Table client-side i18n keys --
 
@@ -1117,6 +1418,12 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey JS_TABLE_UNGROUP_COLUMN;
 
 	/**
+	 * @en Remove sorting by this column
+	 */
+	@CustomKey("js.table.unsortColumn")
+	public static ResKey JS_TABLE_UNSORT_COLUMN;
+
+	/**
 	 * @en The rows are grouped by this column
 	 */
 	@CustomKey("js.table.grouped")
@@ -1284,6 +1591,12 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey JS_DROPDOWN_SELECT_FILTER_PLACEHOLDER;
 
 	/**
+	 * @en Filter options
+	 */
+	@CustomKey("js.dropdownSelect.filterLabel")
+	public static ResKey JS_DROPDOWN_SELECT_FILTER_LABEL;
+
+	/**
 	 * @en Remove {0}
 	 */
 	@CustomKey("js.dropdownSelect.removeChip")
@@ -1312,6 +1625,12 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	@CustomKey("js.dropdownSelect.useText")
 	public static ResKey JS_DROPDOWN_SELECT_USE_TEXT;
+
+	/**
+	 * @en {0} marked
+	 */
+	@CustomKey("js.dropdownSelect.marked")
+	public static ResKey JS_DROPDOWN_SELECT_MARKED;
 
 	// -- Color input client-side i18n keys --
 
@@ -1770,6 +2089,27 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @see com.top_logic.layout.react.servlet.SSEUpdateQueue#offerRefusedUrl(String)
 	 */
 	public static ResKey NOTICE_OPEN_URL_REFUSED;
+
+	/**
+	 * @en Copied to the clipboard.
+	 *
+	 * @see com.top_logic.layout.react.servlet.SSEUpdateQueue#handleCopyOutcome(String, boolean)
+	 */
+	public static ResKey NOTICE_TEXT_COPIED;
+
+	/**
+	 * @en Copy to clipboard
+	 *
+	 * @see com.top_logic.layout.react.servlet.SSEUpdateQueue#handleCopyOutcome(String, boolean)
+	 */
+	public static ResKey COPY_TEXT_REFUSED_TITLE;
+
+	/**
+	 * @en The browser did not copy the text to the clipboard. Copy it with the button next to it:
+	 *
+	 * @see com.top_logic.layout.react.servlet.SSEUpdateQueue#handleCopyOutcome(String, boolean)
+	 */
+	public static ResKey COPY_TEXT_REFUSED_MESSAGE;
 
 	static {
 		initConstants(I18NConstants.class);

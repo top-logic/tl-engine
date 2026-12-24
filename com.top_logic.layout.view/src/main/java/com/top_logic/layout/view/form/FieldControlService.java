@@ -89,6 +89,7 @@ import com.top_logic.model.annotate.ui.TLAcceptedTypes;
 import com.top_logic.model.annotate.ui.TLDimensions;
 import com.top_logic.model.annotate.util.ValueCountConstraintCheck;
 import com.top_logic.model.annotate.util.ValueNormalizer;
+import com.top_logic.model.fallback.StorageWithFallback;
 import com.top_logic.model.form.OverlayLookup;
 import com.top_logic.model.form.TracingScope;
 import com.top_logic.model.search.expr.SearchExpression;
@@ -120,7 +121,7 @@ import com.top_logic.util.model.ModelService;
  * <li>Built-in fallback based on {@link com.top_logic.model.TLPrimitive.Kind}: e.g. the files of a
  * multi-valued binary value as file chips. A value of a class or an enumeration has no fallback: it
  * is chosen from options by a select, and the parts of a composition are edited in the table of
- * the parts (see {@link com.top_logic.layout.view.element.CompositionTableElement}), never by a
+ * the parts (see {@link com.top_logic.layout.view.element.AttributeTableElement}), never by a
  * text input.</li>
  * </ol>
  *
@@ -429,7 +430,9 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 * A group of radio buttons takes the room of all its options and does not fit the row of a
 	 * table, so a cell offers the options of a value chosen from options in a list that opens on
 	 * demand, even where the model annotations ask for radio buttons. A display configured
-	 * explicitly for the control still wins, as for every other field.
+	 * explicitly for the control still wins, as for every other field, and lays its options out in
+	 * the direction the model annotations state: radio buttons side by side fit the row, radio
+	 * buttons one below the other open in a dialog, see the next paragraph.
 	 * </p>
 	 *
 	 * <p>
@@ -445,8 +448,7 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 * @return The given description, adapted.
 	 */
 	public static FieldSpec cellSpec(FieldSpec field) {
-		return field.setSelectDisplay(SelectDisplay.DROPDOWN).setSelectOrientation(Orientation.VERTICAL)
-			.setCompact(true);
+		return field.setSelectDisplay(SelectDisplay.DROPDOWN).setCompact(true);
 	}
 
 	/**
@@ -657,8 +659,13 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 * <p>
 	 * An annotation at the attribute wins over the one of its type.
 	 * </p>
+	 *
+	 * @param annotations
+	 *        The attribute holding the value, may be {@code null}.
+	 * @param type
+	 *        The model type of the value.
 	 */
-	private static String acceptedTypes(AnnotationLookup annotations, TLType type) {
+	public static String acceptedTypes(AnnotationLookup annotations, TLType type) {
 		if (!isBinary(type)) {
 			return null;
 		}
@@ -674,8 +681,13 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 * <p>
 	 * An annotation at the attribute wins over the one of its type.
 	 * </p>
+	 *
+	 * @param annotations
+	 *        The attribute holding the value, may be {@code null}.
+	 * @param type
+	 *        The model type of the value.
 	 */
-	private static long maxUploadSize(AnnotationLookup annotations, TLType type) {
+	public static long maxUploadSize(AnnotationLookup annotations, TLType type) {
 		if (!isBinary(type)) {
 			return 0;
 		}
@@ -797,7 +809,7 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 * that names the control editing it.
 	 *
 	 * <p>
-	 * A boolean attribute with a {@link com.top_logic.model.fallback.StorageWithFallback} is
+	 * A boolean attribute that can {@link StorageWithFallback#canInherit() inherit} a value is
 	 * {@link FieldSpec#isTriState() tri-state}: its third state is "no explicit value", in which the
 	 * fallback applies, see {@link FallbackPlaceholder}.
 	 * </p>
@@ -812,7 +824,7 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 		FieldSpec spec =
 			fieldSpec(part.getType(), annotations, MetaLabelProvider.INSTANCE.getLabel(part), multiple, model);
 		return spec
-			.setTriState(spec.isTriState() || isBoolean(part.getType()) && FallbackPlaceholder.storage(part) != null)
+			.setTriState(spec.isTriState() || isInheritingBoolean(part))
 			.setOrdered(multiple && part.isOrdered())
 			.setOptionOrder(optionOrder(part, fieldControl))
 			.setValueOrder(valueOrder(part, fieldControl))
@@ -856,7 +868,7 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 			.setPreformatted(isPreformatted(annotations))
 			.setBooleanPresentation(booleanPresentation(annotations, type))
 			.setTriState(isTriState(type))
-			.setSelectDisplay(radio == null ? SelectDisplay.DROPDOWN : SelectDisplay.RADIO)
+			.setSelectDisplay(selectDisplay(annotations, type))
 			.setSelectOrientation(radio == null ? Orientation.VERTICAL : radio)
 			.setOptionOrder(AttributeOptions.orderFor(type))
 			.setValueOrder(AttributeOptions.valueOrderFor(type))
@@ -1192,6 +1204,44 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	}
 
 	/**
+	 * The shape the values of the given attribute are chosen in, as its annotations ask for: see
+	 * {@link #selectDisplay(AnnotationLookup, TLType)}.
+	 */
+	public static SelectDisplay selectDisplay(TLStructuredTypePart part) {
+		return selectDisplay(part, part.getType());
+	}
+
+	/**
+	 * The shape a value chosen from options is chosen in.
+	 *
+	 * <p>
+	 * Radio buttons where the annotations ask for them, see
+	 * {@link #radioOrientation(AnnotationLookup, TLType)}. A table where the
+	 * {@link ReferenceDisplay} of an object reference asks for
+	 * {@link ReferencePresentation#TABLE}: the field of the attribute is then the table of its
+	 * values, see {@link SelectDisplay#TABLE}. A list that opens on demand otherwise.
+	 * </p>
+	 *
+	 * @param annotations
+	 *        Where the annotations are read from first: the attribute holding the value, or the
+	 *        type itself where no attribute holds it. May be {@code null}.
+	 * @param type
+	 *        The model type of the value, consulted when the attribute says nothing.
+	 */
+	static SelectDisplay selectDisplay(AnnotationLookup annotations, TLType type) {
+		if (radioOrientation(annotations, type) != null) {
+			return SelectDisplay.RADIO;
+		}
+		if (!(type instanceof TLEnumeration)) {
+			ReferenceDisplay annotation = annotation(annotations, type, ReferenceDisplay.class);
+			if (annotation != null && annotation.getValue() == ReferencePresentation.TABLE) {
+				return SelectDisplay.TABLE;
+			}
+		}
+		return SelectDisplay.DROPDOWN;
+	}
+
+	/**
 	 * The direction of the radio buttons the options of a value chosen from options are offered
 	 * as, or {@code null} where the value asks for no radio buttons and its options are offered in
 	 * a list that opens on demand.
@@ -1252,6 +1302,22 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 			annotation = type.getAnnotation(annotationType);
 		}
 		return annotation;
+	}
+
+	/**
+	 * Whether the given attribute is a {@link #isBoolean(TLType) boolean} that can
+	 * {@link StorageWithFallback#canInherit() inherit} a value.
+	 *
+	 * <p>
+	 * Only a boolean attribute is asked for its storage.
+	 * </p>
+	 */
+	private static boolean isInheritingBoolean(TLStructuredTypePart part) {
+		if (!isBoolean(part.getType())) {
+			return false;
+		}
+		StorageWithFallback fallback = FallbackPlaceholder.storage(part);
+		return fallback != null && fallback.canInherit();
 	}
 
 	/**

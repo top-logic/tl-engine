@@ -26,7 +26,7 @@ import com.top_logic.base.context.TLSessionContext;
 import com.top_logic.base.services.simpleajax.RequestLock;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.json.JSON;
-import com.top_logic.layout.internal.SubsessionHandler;
+import com.top_logic.layout.internal.SubsessionWindow;
 
 /**
  * Serializes the React commands of a classic window with that window's classic AJAX requests.
@@ -123,7 +123,7 @@ public class ReactCommandLockFilter implements Filter {
 		if (session == null) {
 			return null;
 		}
-		SubsessionHandler handler = session.getHandlersRegistry().getContentHandler(windowName);
+		SubsessionWindow handler = session.getHandlersRegistry().getContentHandler(windowName);
 		return handler == null ? null : handler.getLock();
 	}
 

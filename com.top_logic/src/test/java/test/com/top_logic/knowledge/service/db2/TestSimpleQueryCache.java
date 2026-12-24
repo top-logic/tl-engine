@@ -9,8 +9,11 @@ import static com.top_logic.knowledge.search.ExpressionFactory.*;
 
 import java.lang.ref.SoftReference;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.BrokenBarrierException;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -19,12 +22,17 @@ import java.util.concurrent.atomic.AtomicReference;
 import test.com.top_logic.basic.ReflectionUtils;
 
 import com.top_logic.dob.DataObjectException;
+import com.top_logic.dob.MetaObject;
+import com.top_logic.dob.attr.MOPrimitive;
 import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.knowledge.service.UpdateEvent;
 import com.top_logic.knowledge.service.db2.AbstractKBCache;
+import com.top_logic.knowledge.service.db2.AbstractQueryCache;
 import com.top_logic.knowledge.service.db2.QueryCache;
 import com.top_logic.knowledge.service.db2.SimpleQuery;
 import com.top_logic.knowledge.service.db2.SimpleQueryCache;
+import com.top_logic.knowledge.service.db2.ValueQueryCache;
 import com.top_logic.knowledge.service.merge.MergeConflictException;
 
 /**
@@ -34,6 +42,8 @@ import com.top_logic.knowledge.service.merge.MergeConflictException;
  */
 @SuppressWarnings("javadoc")
 public abstract class TestSimpleQueryCache extends AbstractDBKnowledgeBaseTest {
+
+	private static final long LOCK_TIMEOUT = 10_000;
 
 	KnowledgeObject _b1;
 
@@ -234,6 +244,114 @@ public abstract class TestSimpleQueryCache extends AbstractDBKnowledgeBaseTest {
 		commit(tx2);
 
 		assertEquals(set(_b2, _b3), toSet(cache.getValue()));
+	}
+
+	/**
+	 * Tests that a session older than the cache gets the value for the arguments of the cache.
+	 */
+	public void testArgumentsInRevisionBeforeCreation() throws Exception {
+		SimpleQuery<KnowledgeObject> query =
+			SimpleQuery.queryUnresolved(type(B_NAME), eqBinary(attribute(B_NAME, A2_NAME), param("value")))
+				.setQueryParameters(params(paramDecl(MOPrimitive.STRING, "value")));
+		SimpleQueryCache<KnowledgeObject> cache =
+			AbstractQueryCache.newQueryCache(kb(), query, revisionArgs().setArguments("match"));
+		_installedCaches.add(cache);
+
+		// Initialize session revision.
+		assertEquals("match", _b2.getAttributeValue(A2_NAME));
+		inParallel(() -> {
+			Transaction tx = begin();
+			_b2.setAttributeValue(A2_NAME, "no match");
+			tx.commit();
+			assertEquals(set(_b1), toSet(cache.getValue()));
+		}).check();
+
+		assertEquals("Session was started before change. Expected old value.", set(_b1, _b2),
+			toSet(cache.getValue()));
+		updateSessionRevision();
+		assertEquals(set(_b1), toSet(cache.getValue()));
+	}
+
+	/**
+	 * Tests that a cached value can be adapted to a commit, while another session, that already sees
+	 * that commit, computes its value from the database.
+	 * 
+	 * <p>
+	 * If the session analyzes a query to compute the value, it is stopped at the first access to the
+	 * type system, until the cache has processed the commit.
+	 * </p>
+	 */
+	public void testUpdateDuringComputationOfValue() throws Exception {
+		CountDownLatch updating = new CountDownLatch(1);
+		CountDownLatch reading = new CountDownLatch(1);
+		CountDownLatch updated = new CountDownLatch(1);
+		AtomicReference<Thread> reader = new AtomicReference<>();
+
+		// Registered first, therefore updated before the cache under test.
+		ValueQueryCache<KnowledgeObject> blocker = new ValueQueryCache<>(kb(), _simpleQuery, revisionArgs()) {
+			@Override
+			protected List<KnowledgeObject> newGlobalCacheValue(List<KnowledgeObject> globalCacheValue,
+					UpdateEvent event) {
+				updating.countDown();
+				awaitLatch(reading);
+				return super.newGlobalCacheValue(globalCacheValue, event);
+			}
+		};
+		_installedCaches.add(blocker);
+		assertEquals(set(_b1, _b2), toSet(blocker.getValue()));
+		SimpleQueryCache<KnowledgeObject> cache = newSimpleQueryCache();
+		assertEquals(set(_b1, _b2), toSet(cache.getValue()));
+
+		Object typeRepository = kb().getMORepository();
+		@SuppressWarnings("unchecked")
+		Map<String, MetaObject> types = ReflectionUtils.getValue(typeRepository, "metaMap", Map.class);
+		ReflectionUtils.setValue(typeRepository, "metaMap", new HashMap<>(types) {
+			@Override
+			public MetaObject get(Object typeName) {
+				if (Thread.currentThread() == reader.get()) {
+					reading.countDown();
+					awaitLatch(updated);
+				}
+				return super.get(typeName);
+			}
+		});
+		try {
+			TestFuture commit = inParallel(() -> {
+				Transaction tx = begin();
+				_b3.setAttributeValue(A2_NAME, "match");
+				tx.commit();
+			});
+			TestFuture read;
+			try {
+				awaitLatch(updating);
+				read = inParallel(() -> {
+					reader.set(Thread.currentThread());
+					try {
+						assertEquals(set(_b1, _b2, _b3), toSet(cache.getValue()));
+					} finally {
+						reading.countDown();
+					}
+				});
+				commit.check(LOCK_TIMEOUT);
+			} finally {
+				reading.countDown();
+				updated.countDown();
+			}
+			read.check(LOCK_TIMEOUT);
+		} finally {
+			ReflectionUtils.setValue(typeRepository, "metaMap", types);
+		}
+
+		updateSessionRevision();
+		assertEquals(set(_b1, _b2, _b3), toSet(cache.getValue()));
+	}
+
+	static void awaitLatch(CountDownLatch latch) {
+		try {
+			assertTrue("Timeout.", latch.await(LOCK_TIMEOUT, TimeUnit.MILLISECONDS));
+		} catch (InterruptedException ex) {
+			throw new RuntimeException(ex);
+		}
 	}
 
 	private void resetCache(AbstractKBCache<?> cache) {

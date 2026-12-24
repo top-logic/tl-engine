@@ -35,7 +35,7 @@ import com.top_logic.layout.form.values.edit.ValueModel;
 import com.top_logic.layout.form.values.edit.editor.AbstractEditor;
 import com.top_logic.layout.form.values.edit.editor.EditorUtils;
 import com.top_logic.layout.form.values.edit.editor.InternationalizationEditor;
-import com.top_logic.layout.table.ConfigKey;
+import com.top_logic.layout.table.LayoutConfigKey;
 import com.top_logic.layout.wysiwyg.ui.StructuredText;
 import com.top_logic.layout.wysiwyg.ui.StructuredTextUtil;
 import com.top_logic.layout.wysiwyg.ui.i18n.I18NStructuredText;
@@ -61,7 +61,7 @@ public class HtmlResKeyEditor extends AbstractEditor {
 			fieldsetBox(
 				span(css(ITEM_TITLE_CSS_CLASS), label(), htmlTemplate(errorBlock)),
 				member(i18nField),
-				ConfigKey.field(group)).setInitiallyCollapsed(minimized)));
+				LayoutConfigKey.field(group)).setInitiallyCollapsed(minimized)));
 		return group;
 	}
 

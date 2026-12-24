@@ -1,7 +1,7 @@
 ---
 description: Der Reiter Dienste - die Dienste der Anwendung starten, stoppen und neu starten und ihre Konfiguration ändern.
 order: 10
-translated-from: f4b1f8e3d1258c01eb9b3635622784afd1387c31c7e0285ec1b9aa0d8a960dc0
+translated-from: 17996118e03a84909dc9a9ab6932eda2473ab3e6fec29d3dfa497f0c26cdce07
 ---
 
 # Dienste
@@ -33,8 +33,7 @@ Eine Konfiguration, die den Start des Dienstes verhindern würde, wird nicht ges
 
 Manche Dienste bieten zusätzliche Befehle für das, was sie pflegen:
 
-- *Index neu aufbauen* (Volltextindizierung) verwirft den Index und indiziert alles neu. Das kann Stunden dauern, in denen Suchen nichts finden. Aktivieren Sie vorher den [Wartungsmodus](doc:admin/system/maintenance) und stoppen Sie im Cluster den Index auf allen anderen Knoten.
-- *Typen neu indizieren* (Volltextindizierung) öffnet einen Dialog, in dem Sie die zu indizierenden *Objekttypen* wählen – keine Auswahl heißt alle – und ob *Nur noch nicht indizierte Objekte* indiziert werden. *Indizierung starten* führt das im Hintergrund aus und meldet die Zahl der indizierten Objekte.
+- *Neu aufbauen* (Suchindex) baut den Suchindex aus allen indizierten Objekten neu auf. Der bisherige Index beantwortet Suchen, bis der neue bereitsteht; die Seite zeigt, wie viele Objekte der neue Index schon enthält.
 - *Sicherheitsspeicher neu aufbauen* berechnet die Rollen aller Benutzer an allen Objekten neu, was einige Minuten dauern kann.
 - *Neu laden* liest die Konfiguration neu ein, die der Dienst ohne Neustart übernehmen kann, etwa die Übersetzungen der Oberfläche.
 

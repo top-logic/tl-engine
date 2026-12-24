@@ -5,7 +5,6 @@
  */
 package com.top_logic.util.sched.task.schedule.legacy;
 
-import static com.top_logic.layout.form.template.model.Templates.*;
 import static com.top_logic.util.sched.task.schedule.legacy.LegacySchedulesCommon.*;
 
 import java.util.Calendar;
@@ -19,10 +18,6 @@ import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.time.CalendarUtil;
-import com.top_logic.html.template.HTMLTemplateFragment;
-import com.top_logic.layout.form.FormField;
-import com.top_logic.layout.form.model.FormFactory;
-import com.top_logic.layout.form.model.FormGroup;
 import com.top_logic.util.sched.task.Task;
 import com.top_logic.util.sched.task.TaskCommon;
 import com.top_logic.util.sched.task.impl.TaskImpl;
@@ -83,17 +78,6 @@ public class LegacyDateSchedule extends AbstractSchedulingAlgorithm<LegacyDateSc
 		int getMinute();
 
 	}
-
-	/**
-	 * The name of the {@link FormField} presenting {@link Config#getWhen()}.
-	 */
-	public static final String NAME_FIELD_DATE = NAME_FIELD_PREFIX + "Date";
-
-	/**
-	 * The name of the {@link FormField} presenting {@link Config#getHour()} and
-	 * {@link Config#getMinute()}.
-	 */
-	public static final String NAME_FIELD_TIME = NAME_FIELD_PREFIX + "Time";
 
 	// Fields are only 'protected' and not 'private', because thats how they were in TaskImpl.
 	// This allows subclass of TaskImpl that use these fields to easily migrate by
@@ -166,23 +150,19 @@ public class LegacyDateSchedule extends AbstractSchedulingAlgorithm<LegacyDateSc
 		return Maybe.some(CalendarUtil.createCalendar(nextShed));
 	}
 
-	@Override
-	protected HTMLTemplateFragment createTemplate() {
-		return fragment(
-			fieldBox(NAME_FIELD_STRATEGY),
-			fieldBox(NAME_FIELD_CLASS),
-			fieldBox(NAME_FIELD_DATE),
-			fieldBox(NAME_FIELD_TIME));
+	/** Date of the run. */
+	public Date getDate() {
+		return date;
 	}
 
-	@Override
-	public void fillFormGroup(FormGroup group) {
-		super.fillFormGroup(group);
+	/** Hour of the (first) run. */
+	public int getHour() {
+		return hour;
+	}
 
-		group.addMember(FormFactory.newDateField(
-			NAME_FIELD_DATE, date, FormFactory.IMMUTABLE));
-		group.addMember(FormFactory.newStringField(
-			NAME_FIELD_TIME, formatTime(hour, minute), FormFactory.IMMUTABLE));
+	/** Minute of the (first) run. */
+	public int getMinute() {
+		return minute;
 	}
 
 }

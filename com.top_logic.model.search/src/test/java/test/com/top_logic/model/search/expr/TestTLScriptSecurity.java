@@ -68,11 +68,10 @@ import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.tool.boundsec.BoundHelper;
 import com.top_logic.tool.boundsec.BoundObject;
 import com.top_logic.tool.boundsec.BoundRole;
-import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.tool.boundsec.wrap.BoundedRole;
-import com.top_logic.util.error.ErrorHandlingHelper;
+import com.top_logic.util.error.ErrorReporting;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -324,7 +323,7 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 	 */
 	public void testNavigationLeakFixedForRestrictedUser() throws Exception {
 		becomeUser(_user);
-		assertEquals(set(), asSet(eval(PROJECTS_WITH_WELL_PAID_RESPONSIBLE)));
+		assertEquals(set(), evalAsSet(PROJECTS_WITH_WELL_PAID_RESPONSIBLE));
 	}
 
 	/**
@@ -332,7 +331,7 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 	 */
 	public void testNavigationVisibleForAdmin() throws Exception {
 		becomeUser(_root);
-		assertEquals(set(_p1), asSet(eval(PROJECTS_WITH_WELL_PAID_RESPONSIBLE)));
+		assertEquals(set(_p1), evalAsSet(PROJECTS_WITH_WELL_PAID_RESPONSIBLE));
 	}
 
 	/**
@@ -367,16 +366,16 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 	public void testSystemContextBypass() throws Exception {
 		becomeUser(_user);
 		// Sanity: restricted in person context.
-		assertEquals(set(), asSet(eval(PROJECTS_WITH_WELL_PAID_RESPONSIBLE)));
+		assertEquals(set(), evalAsSet(PROJECTS_WITH_WELL_PAID_RESPONSIBLE));
 
 		ThreadContext.<Void, ParseException, RuntimeException> inSystemContext(TestTLScriptSecurity.class, () -> {
 			assertTrue(ThreadContext.isSecurityBypassed());
-			assertEquals(set(_p1), asSet(eval(PROJECTS_WITH_WELL_PAID_RESPONSIBLE)));
+			assertEquals(set(_p1), evalAsSet(PROJECTS_WITH_WELL_PAID_RESPONSIBLE));
 			return null;
 		});
 
 		// The checks apply again after the system context.
-		assertEquals(set(), asSet(eval(PROJECTS_WITH_WELL_PAID_RESPONSIBLE)));
+		assertEquals(set(), evalAsSet(PROJECTS_WITH_WELL_PAID_RESPONSIBLE));
 	}
 
 	/**
@@ -562,8 +561,8 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 		becomeUser(_user);
 		// _user reads p1 and p2 but cannot discover their responsible employees, which are therefore
 		// null.
-		assertEquals(set(_p1, _p2), asSet(eval(
-			"all(`TestTLScriptSecurity:Project`).filter(p -> $p.get(`TestTLScriptSecurity:Project#responsible`) == null)")));
+		assertEquals(set(_p1, _p2), evalAsSet(
+			"all(`TestTLScriptSecurity:Project`).filter(p -> $p.get(`TestTLScriptSecurity:Project#responsible`) == null)"));
 	}
 
 	/**
@@ -654,8 +653,8 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 	public void testBudgetFilterCompiledToSql() throws Exception {
 		becomeUser(_root);
 		// budget: p1 = 100, p2 = 200; the SQL condition budget > 150 selects p2.
-		assertEquals(set(_p2), asSet(eval(
-			"all(`TestTLScriptSecurity:Project`).filter(p -> $p.get(`TestTLScriptSecurity:Project#budget`) > 150)")));
+		assertEquals(set(_p2), evalAsSet(
+			"all(`TestTLScriptSecurity:Project`).filter(p -> $p.get(`TestTLScriptSecurity:Project#budget`) > 150)"));
 	}
 
 	/**
@@ -677,13 +676,13 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 
 		// Administrator: budget > 50 matches p1 and p2 (SQL), salary > 1000 keeps only p1 (interpreted).
 		becomeUser(_root);
-		assertEquals(set(_p1), asSet(eval(mixed)));
+		assertEquals(set(_p1), evalAsSet(mixed));
 
 		// Restricted user: the SQL budget prefilter still runs, but the user must not discover the
 		// navigated employee, so the navigation yields null, the salary comparison fails and no
 		// project remains.
 		becomeUser(_user);
-		assertEquals(set(), asSet(eval(mixed)));
+		assertEquals(set(), evalAsSet(mixed));
 	}
 
 	/**
@@ -709,8 +708,8 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 		setConfidential(_p1, "s1");
 		becomeUser(_user);
 		// Was {p1, p2} with "empty when denied".
-		assertEquals(set(), asSet(eval(
-			"all(`TestTLScriptSecurity:Project`).filter(p -> $p.get(`TestTLScriptSecurity:Project#confidential`) == null)")));
+		assertEquals(set(), evalAsSet(
+			"all(`TestTLScriptSecurity:Project`).filter(p -> $p.get(`TestTLScriptSecurity:Project#confidential`) == null)"));
 	}
 
 	/**
@@ -719,8 +718,8 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 	public void testFilterOnDeniedNegationDropsObject() throws Exception {
 		setConfidential(_p1, "s1");
 		becomeUser(_user);
-		assertEquals(set(), asSet(eval(
-			"all(`TestTLScriptSecurity:Project`).filter(p -> !($p.get(`TestTLScriptSecurity:Project#confidential`) == \"s1\"))")));
+		assertEquals(set(), evalAsSet(
+			"all(`TestTLScriptSecurity:Project`).filter(p -> !($p.get(`TestTLScriptSecurity:Project#confidential`) == \"s1\"))"));
 	}
 
 	/**
@@ -730,10 +729,10 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 	public void testOrShortCircuitKeepsReadablePart() throws Exception {
 		setConfidential(_p1, "s1");
 		becomeUser(_user);
-		assertEquals(set(_p2), asSet(eval("all(`TestTLScriptSecurity:Project`).filter(p -> "
-			+ "$p.get(`TestTLScriptSecurity:Project#budget`) > 150 or $p.get(`TestTLScriptSecurity:Project#confidential`) == \"x\")")));
-		assertEquals(set(), asSet(eval("all(`TestTLScriptSecurity:Project`).filter(p -> "
-			+ "$p.get(`TestTLScriptSecurity:Project#confidential`) == \"x\" or $p.get(`TestTLScriptSecurity:Project#budget`) > 150)")));
+		assertEquals(set(_p2), evalAsSet("all(`TestTLScriptSecurity:Project`).filter(p -> "
+			+ "$p.get(`TestTLScriptSecurity:Project#budget`) > 150 or $p.get(`TestTLScriptSecurity:Project#confidential`) == \"x\")"));
+		assertEquals(set(), evalAsSet("all(`TestTLScriptSecurity:Project`).filter(p -> "
+			+ "$p.get(`TestTLScriptSecurity:Project#confidential`) == \"x\" or $p.get(`TestTLScriptSecurity:Project#budget`) > 150)"));
 	}
 
 	/**
@@ -742,8 +741,8 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 	public void testSuperUserReadsConfidential() throws Exception {
 		setConfidential(_p1, "s1");
 		becomeUser(_root);
-		assertEquals(set(_p1), asSet(eval(
-			"all(`TestTLScriptSecurity:Project`).filter(p -> $p.get(`TestTLScriptSecurity:Project#confidential`) == \"s1\")")));
+		assertEquals(set(_p1), evalAsSet(
+			"all(`TestTLScriptSecurity:Project`).filter(p -> $p.get(`TestTLScriptSecurity:Project#confidential`) == \"s1\")"));
 	}
 
 	/**
@@ -811,6 +810,58 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 			eval("all(`TestTLScriptSecurity:Project`).groupBy(" + CONFIDENTIAL_OF_P1 + ")"));
 		assertEquals(Map.of("p2", _p2),
 			eval("all(`TestTLScriptSecurity:Project`).indexBy(" + CONFIDENTIAL_OF_P1 + ")"));
+	}
+
+	/**
+	 * A function value reading a denied value is treated like a function written in place.
+	 */
+	public void testFunctionValueOnDenied() throws Exception {
+		setConfidential(_p1, "s1");
+		becomeUser(_user);
+		assertEquals(list("p2"),
+			eval("{f = " + CONFIDENTIAL_OF_P1 + "; all(`TestTLScriptSecurity:Project`).map($f)}"));
+		assertEquals(set(_p2), evalAsSet("{f = p -> (" + CONFIDENTIAL_OF_P1
+			+ ")($p) != 'x'; all(`TestTLScriptSecurity:Project`).filter($f)}"));
+
+		SearchExpression foreach =
+			search("{f = " + CONFIDENTIAL_OF_P1 + "; all(`TestTLScriptSecurity:Project`).foreach($f)}");
+		assertReadDenied(() -> execute(foreach));
+	}
+
+	/**
+	 * A filter of a database query, whose function is a value, has the same result as with the
+	 * function written in place, also between filters compiled into a query with a variant without
+	 * read checks.
+	 */
+	public void testFilterFunctionValueOnQuery() throws Exception {
+		setConfidential(_p1, "s1");
+
+		String withoutConfidential = "p -> " + CONFIDENTIAL + " == null";
+		String withoutResponsible = "p -> " + RESPONSIBLE + " == null";
+		String cheap = ".filter(p -> " + RESPONSIBLE + " != null and " + BUDGET + " < 150)";
+		String expensive = ".filter(p -> " + RESPONSIBLE + " == null and " + BUDGET + " > 150)";
+
+		becomeUser(_user);
+		assertFilterFunctionValue(set(), "", withoutConfidential, "");
+		assertFilterFunctionValue(set(_p1, _p2), "", withoutResponsible, "");
+		assertFilterFunctionValue(set(_p2), "", withoutResponsible, expensive);
+		assertFilterFunctionValue(set(_p2), expensive, withoutResponsible, "");
+		assertFilterFunctionValue(set(_p2), expensive, withoutResponsible, expensive);
+
+		becomeUser(_root);
+		assertFilterFunctionValue(set(_p2, _sp1), "", withoutConfidential, "");
+		assertFilterFunctionValue(set(), "", withoutResponsible, "");
+		assertFilterFunctionValue(set(_sp1), "", withoutConfidential, cheap);
+		assertFilterFunctionValue(set(_sp1), cheap, withoutConfidential, "");
+		assertFilterFunctionValue(set(_sp1), cheap, withoutConfidential, cheap);
+	}
+
+	private void assertFilterFunctionValue(Set<?> expected, String before, String function, String after)
+			throws ParseException {
+		String all = "all(`TestTLScriptSecurity:Project`)" + before;
+		assertEquals(expected, evalAsSet(all + ".filter(" + function + ")" + after));
+		assertEquals(expected, evalAsSet("{f = " + function + "; " + all + ".filter($f)" + after + "}"));
+		assertEquals(expected, evalAsSet("n -> " + all + ".filter({ y = $n; " + function + " })" + after, "n"));
 	}
 
 	/**
@@ -889,8 +940,8 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 	public void testCatchAllInFunctionDoesNotSwallow() throws Exception {
 		setConfidential(_p1, "s1");
 		becomeUser(_user);
-		assertEquals(set(), asSet(eval("all(`TestTLScriptSecurity:Project`).filter(p -> "
-			+ "objectResolve($p.get(`TestTLScriptSecurity:Project#confidential`), `TestTLScriptSecurity:Project`) == null)")));
+		assertEquals(set(), evalAsSet("all(`TestTLScriptSecurity:Project`).filter(p -> "
+			+ "objectResolve($p.get(`TestTLScriptSecurity:Project#confidential`), `TestTLScriptSecurity:Project`) == null)"));
 	}
 
 	/**
@@ -941,9 +992,9 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 
 		setConfidential(_p1, "s1");
 		becomeUser(_user);
-		assertEquals(set(), evalInterpretedAndCompiled(script));
+		assertEquals(set(), evalAsSet(script));
 		becomeUser(_root);
-		assertEquals(set(_p2, _sp1), evalInterpretedAndCompiled(script));
+		assertEquals(set(_p2, _sp1), evalAsSet(script));
 	}
 
 	/**
@@ -962,11 +1013,11 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 		assertFalse(hasDatabaseCondition(filterProjects(RESPONSIBLE_SALARY + " == null")));
 
 		becomeUser(_user);
-		assertEquals(set(), evalInterpretedAndCompiled(PROJECTS_WITH_WELL_PAID_RESPONSIBLE));
+		assertEquals(set(), evalAsSet(PROJECTS_WITH_WELL_PAID_RESPONSIBLE));
 		// The user may not discover the responsible employees, the navigation yields null.
-		assertEquals(set(_p1, _p2), evalInterpretedAndCompiled(filterProjects(RESPONSIBLE_SALARY + " == null")));
+		assertEquals(set(_p1, _p2), evalAsSet(filterProjects(RESPONSIBLE_SALARY + " == null")));
 		becomeUser(_root);
-		assertEquals(set(_p1), evalInterpretedAndCompiled(PROJECTS_WITH_WELL_PAID_RESPONSIBLE));
+		assertEquals(set(_p1), evalAsSet(PROJECTS_WITH_WELL_PAID_RESPONSIBLE));
 	}
 
 	/**
@@ -995,20 +1046,20 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 		assertTrue(hasDatabaseCondition(withResponsible));
 		becomeUser(_user);
 		// The user must not discover the responsible employees (null), the comparison is false.
-		assertEquals(set(), evalInterpretedAndCompiled(withResponsible));
+		assertEquals(set(), evalAsSet(withResponsible));
 		becomeUser(_root);
-		assertEquals(set(_p2, _sp1), evalInterpretedAndCompiled(withResponsible));
+		assertEquals(set(_p2, _sp1), evalAsSet(withResponsible));
 
 		String withoutResponsible = filterProjects(RESPONSIBLE + " == null and " + BUDGET + " > 150");
 		assertTrue(hasDatabaseCondition(withoutResponsible));
 		becomeUser(_user);
-		assertEquals(set(_p2), evalInterpretedAndCompiled(withoutResponsible));
+		assertEquals(set(_p2), evalAsSet(withoutResponsible));
 		becomeUser(_root);
-		assertEquals(set(), evalInterpretedAndCompiled(withoutResponsible));
+		assertEquals(set(), evalAsSet(withoutResponsible));
 
 		becomeUser(_user);
 		// The denied read in the variant with read checks drops the object.
-		assertEquals(set(), evalInterpretedAndCompiled(
+		assertEquals(set(), evalAsSet(
 			filterProjects(RESPONSIBLE + " == null and " + CONFIDENTIAL + " == null")));
 	}
 
@@ -1045,7 +1096,7 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 			becomeUser(person);
 			for (String script : scripts) {
 				try {
-					evalInterpretedAndCompiled(script);
+					evalAsSet(script);
 				} catch (AssertionError ex) {
 					throw new AssertionError("User " + person.getName() + ": " + ex.getMessage(), ex);
 				}
@@ -1071,8 +1122,8 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 		assertEquals(Boolean.TRUE, executeInterpreted(search("p -> " + condition), _p1));
 		assertEquals(Boolean.TRUE, execute(search("p -> " + condition), _p1));
 
-		assertEquals(set(_p1, _p2), evalInterpretedAndCompiled(filterProjects(condition)));
-		assertEquals(set(_p1, _p2), asSet(eval(filterProjects(condition))));
+		assertEquals(set(_p1, _p2), evalAsSet(filterProjects(condition)));
+		assertEquals(set(_p1, _p2), evalAsSet(filterProjects(condition)));
 	}
 
 	/**
@@ -1093,18 +1144,18 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 		assertTrue(hasDatabaseCondition(script));
 
 		becomeUser(_user);
-		assertEquals(set(_p2), evalInterpretedAndCompiled(script));
+		assertEquals(set(_p2), evalAsSet(script));
 
 		String readsDenied =
 			filterProjects("(" + BUDGET + " < 150 and " + CONFIDENTIAL + ".stringStartsWith('s')) or " + BUDGET + " > 150");
 		assertTrue(hasDatabaseCondition(readsDenied));
 		// p1 (budget 100) reads the denied value and is dropped; p2 (budget 200) does not read it and
 		// is kept by the right side.
-		assertEquals(set(_p2), evalInterpretedAndCompiled(readsDenied));
+		assertEquals(set(_p2), evalAsSet(readsDenied));
 
 		becomeUser(_root);
-		assertEquals(set(_p2), evalInterpretedAndCompiled(script));
-		assertEquals(set(_p1, _p2), evalInterpretedAndCompiled(readsDenied));
+		assertEquals(set(_p2), evalAsSet(script));
+		assertEquals(set(_p1, _p2), evalAsSet(readsDenied));
 	}
 
 	/**
@@ -1161,17 +1212,6 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 	}
 
 	/**
-	 * Evaluates the given script purely interpreted and compiled, asserts that both deliver the
-	 * same objects and returns them.
-	 */
-	private Set<?> evalInterpretedAndCompiled(String script) throws Exception {
-		Set<?> interpreted = asSet(executeInterpreted(search(script)));
-		Set<?> compiled = asSet(execute(search(script)));
-		assertEquals("Compiled and interpreted evaluation of '" + script + "' differ.", interpreted, compiled);
-		return compiled;
-	}
-
-	/**
 	 * Sets {@code Project#confidential} of the given project in a committed transaction of its own.
 	 */
 	private void setConfidential(TLObject project, String value) {
@@ -1225,13 +1265,10 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 		assertEquals(100, ((Number) _p1.tValueByName("budget")).intValue());
 		assertEquals(200, ((Number) _p2.tValueByName("budget")).intValue());
 
-		assertFalse(ErrorHandlingHelper.isInternalError(ReadDenied.INSTANCE));
-		I18NRuntimeException reported = ErrorHandlingHelper.toReportable(ReadDenied.INSTANCE);
-		assertFalse(ErrorHandlingHelper.isInternalError(reported));
-		HandlerResult result = new HandlerResult();
-		result.setException(reported);
-		assertFalse(result.isSuccess());
-		assertEquals(com.top_logic.model.search.expr.I18NConstants.ERROR_READ_DENIED, result.getErrorTitle());
+		assertFalse(ErrorReporting.isInternalError(ReadDenied.INSTANCE));
+		I18NRuntimeException reported = ErrorReporting.toReportable(ReadDenied.INSTANCE);
+		assertFalse(ErrorReporting.isInternalError(reported));
+		assertEquals(com.top_logic.model.search.expr.I18NConstants.ERROR_READ_DENIED, reported.getErrorKey());
 	}
 
 	/**

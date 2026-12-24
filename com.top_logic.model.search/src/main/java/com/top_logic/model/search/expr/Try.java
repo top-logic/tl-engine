@@ -109,7 +109,7 @@ public class Try extends SearchExpression {
 			}
 
 			// Execute the catch block with the error message and the thrown value as arguments.
-			return _catchBlock.eval(definitions, errorMessage, value);
+			return _catchBlock.evalFunction(definitions).eval(definitions, errorMessage, value);
 		}
 	}
 

@@ -16,16 +16,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
-import java.util.function.Predicate;
+import java.util.function.Function;
 
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredTypePart;
-import com.top_logic.model.security.DeleteRight;
-import com.top_logic.model.security.ModelAccessRights;
-import com.top_logic.util.TLContext;
 
 /**
  * The rights of the user on the inputs the buffers of a {@link RowSetEditSession} hold: the changed
@@ -33,7 +31,7 @@ import com.top_logic.util.TLContext;
  * and those removed from it.
  *
  * <p>
- * The right is asked for when an input is made, and again by a {@link #recheck(BooleanSupplier)}
+ * The right is asked for when an input is made, and again by a {@link #recheck(DroppedInputs, BooleanSupplier)}
  * after a commit that may have changed the rights. An input the user was allowed to make and may
  * not save any longer is dropped. An input that was refused from the start - the value a script has
  * written into an attribute the user may not write, say - stays, and the save refuses it.
@@ -42,6 +40,11 @@ import com.top_logic.util.TLContext;
  * <p>
  * The values of a new object are no inputs with a right of their own: the user needs the right to
  * create the object, see {@link BufferSave}.
+ * </p>
+ *
+ * <p>
+ * An approval rule refusing to write, to create or to delete the object takes the right as well, see
+ * {@link AttributeModeTracker#isWritable(TLObject, TLStructuredTypePart)} and {@link StoreRights}.
  * </p>
  */
 final class InputRights {
@@ -52,11 +55,14 @@ final class InputRights {
 	 */
 	private Map<TLObject, Map<Object, Boolean>> _known = new IdentityHashMap<>();
 
-	/** The rights found by the running {@link #recheck(BooleanSupplier)}, {@code null} while none runs. */
+	/** The rights found by the running {@link #recheck(DroppedInputs, BooleanSupplier)}, {@code null} while none runs. */
 	private Map<TLObject, Map<Object, Boolean>> _rechecked;
 
+	/** Receives the inputs dropped by the running {@link #recheck(DroppedInputs, BooleanSupplier)}. */
+	private DroppedInputs _dropped;
+
 	/**
-	 * Whether a {@link #recheck(BooleanSupplier)} is running.
+	 * Whether a {@link #recheck(DroppedInputs, BooleanSupplier)} is running.
 	 */
 	boolean isRechecking() {
 		return _rechecked != null;
@@ -66,16 +72,20 @@ final class InputRights {
 	 * Runs a check that asks for the right of each input again. Outside, only the rights of inputs
 	 * not seen before are asked for.
 	 *
+	 * @param dropped
+	 *        Receives the dropped inputs.
 	 * @param check
 	 *        Checks all inputs, and tells whether one was dropped.
 	 */
-	boolean recheck(BooleanSupplier check) {
+	boolean recheck(DroppedInputs dropped, BooleanSupplier check) {
 		_rechecked = new IdentityHashMap<>();
+		_dropped = dropped;
 		try {
 			return check.getAsBoolean();
 		} finally {
 			_known = _rechecked;
 			_rechecked = null;
+			_dropped = null;
 		}
 	}
 
@@ -108,7 +118,7 @@ final class InputRights {
 					dropped |= checkParts(overlay, stored, reference, rejected);
 				} else if (AttributeModeTracker.holdsInput(overlay, part)
 					&& isLost(overlay, part, () -> isWritable(overlay, part))) {
-					AttributeModeTracker.dropInput(overlay, part);
+					AttributeModeTracker.dropInput(overlay, part, _dropped);
 					dropped = true;
 				}
 			}
@@ -122,7 +132,7 @@ final class InputRights {
 		List<TLObject> parts = objects(value);
 		List<TLObject> permitted =
 			checkMembers(overlay, composition, objects(overlay.getBaseValue(composition)), parts,
-				type -> ModelAccessRights.getInstance().isAllowedCreate(TLContext.currentUser(), stored, composition, type),
+				type -> StoreRights.createRefusal(type, stored, composition),
 				true);
 		if (permitted == null) {
 			return false;
@@ -153,16 +163,18 @@ final class InputRights {
 	 *        The objects without any input.
 	 * @param current
 	 *        The objects as they are edited.
-	 * @param creatable
-	 *        Whether the user may create an object of a type in the set.
+	 * @param createRefusal
+	 *        Why the user may not create an object of a type in the set, {@code null} if the user
+	 *        may.
 	 * @param deletes
 	 *        Whether the save deletes an object removed from the set.
 	 * @return The objects without the changes the user may not save any longer, {@code null} if there
-	 *         is no such change. A change within an object is kept, and not checked.
+	 *         is no such change. A change within an object is kept, and not checked. An object deleted
+	 *         meanwhile is no change either: it stays as it is, and does not come back.
 	 */
 	List<TLObject> checkMembers(TLObject holder, TLStructuredTypePart part, List<TLObject> original,
-			List<TLObject> current, Predicate<TLClass> creatable, boolean deletes) {
-		if (!TLObjectOverlay.isChange(part, editedObjects(original), editedObjects(current))) {
+			List<TLObject> current, Function<TLClass, ResKey> createRefusal, boolean deletes) {
+		if (!TLObjectOverlay.isChange(part, existingObjects(original), existingObjects(current))) {
 			return null;
 		}
 		Map<TLObject, TLObject> currentByObject = new HashMap<>();
@@ -170,9 +182,16 @@ final class InputRights {
 			currentByObject.put(TLFormObjectBase.editedObject(member), member);
 		}
 		if (part != null && isLost(holder, part, () -> isWritable(holder, part))) {
+			_dropped.addValue(holder, part);
 			List<TLObject> result = new ArrayList<>(original.size());
 			for (TLObject member : original) {
-				result.add(currentByObject.getOrDefault(TLFormObjectBase.editedObject(member), member));
+				TLObject object = TLFormObjectBase.editedObject(member);
+				TLObject present = currentByObject.get(object);
+				if (present != null) {
+					result.add(present);
+				} else if (object.tValid()) {
+					result.add(member);
+				}
 			}
 			return result;
 		}
@@ -180,7 +199,12 @@ final class InputRights {
 		Set<TLObject> notCreatable = Collections.newSetFromMap(new IdentityHashMap<>());
 		for (TLObject member : current) {
 			TLObject object = TLFormObjectBase.editedObject(member);
-			if (object.tTransient() && isLost(holder, object, () -> creatable.test((TLClass) object.tType()))) {
+			if (!object.tTransient()) {
+				continue;
+			}
+			TLClass type = (TLClass) object.tType();
+			if (isLost(holder, object, () -> createRefusal.apply(type) == null)) {
+				_dropped.addCreation(type, createRefusal.apply(type));
 				notCreatable.add(object);
 			}
 		}
@@ -199,7 +223,8 @@ final class InputRights {
 				// A part removed together with its container is deleted with it without being checked
 				// itself.
 				if (isKnown(holder, object) || !isPartOf(object, removed)) {
-					if (isLost(holder, object, () -> DeleteRight.mayDelete(object))) {
+					if (isLost(holder, object, () -> StoreRights.mayDelete(object))) {
+						_dropped.addDeletion(object, StoreRights.deleteRefusal(object));
 						notDeletable.add(object);
 					} else {
 						deletable.add(object);
@@ -256,6 +281,9 @@ final class InputRights {
 	 * be deleted.
 	 */
 	private static boolean comesBack(TLObject object, Set<TLObject> notDeletable, Set<TLObject> deletable) {
+		if (!object.tValid()) {
+			return false;
+		}
 		for (TLObject ancestor = object; ancestor != null; ancestor = ancestor.tContainer()) {
 			TLObject checked = TLFormObjectBase.editedObject(ancestor);
 			if (notDeletable.contains(checked)) {
@@ -276,7 +304,8 @@ final class InputRights {
 	 * Whether one of the containers of the given object, at any depth, is one of the given objects.
 	 */
 	private static boolean isPartOf(TLObject object, Set<TLObject> containers) {
-		if (containers.isEmpty()) {
+		if (containers.isEmpty() || !object.tValid()) {
+			// A deleted object has no container any more.
 			return false;
 		}
 		for (TLObject container = object.tContainer(); container != null; container = container.tContainer()) {
@@ -287,8 +316,11 @@ final class InputRights {
 		return false;
 	}
 
-	private static List<TLObject> editedObjects(List<TLObject> members) {
-		return members.stream().map(TLFormObjectBase::editedObject).toList();
+	/**
+	 * The objects the given ones stand for, without those deleted meanwhile.
+	 */
+	private static List<TLObject> existingObjects(List<TLObject> members) {
+		return members.stream().map(TLFormObjectBase::editedObject).filter(TLObject::tValid).toList();
 	}
 
 	private static List<TLObject> objects(Object value) {

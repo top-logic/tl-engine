@@ -310,6 +310,62 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	public static final String UP_TURN_RATING_CLASSIFIER = TurnRating.UP_CLASSIFIER;
 
 	/**
+	 * Name of the enumeration <code>UsagePurpose</code> in module {@value #TL_AI_EXECUTION_MODULE}.
+	 * 
+	 * @deprecated Use {@link UsagePurpose#TYPE_NAME}.
+	 */
+	@Deprecated
+	public static final String USAGE_PURPOSE_ENUM = UsagePurpose.TYPE_NAME;
+
+	/**
+	 * Name of the classifier <code>ANSWER</code> in enumeration <code>UsagePurpose</code>.
+	 * 
+	 * @deprecated Use {@link UsagePurpose#ANSWER_CLASSIFIER}.
+	 */
+	@Deprecated
+	public static final String ANSWER_USAGE_PURPOSE_CLASSIFIER = UsagePurpose.ANSWER_CLASSIFIER;
+
+	/**
+	 * Name of the classifier <code>DRAFT</code> in enumeration <code>UsagePurpose</code>.
+	 * 
+	 * @deprecated Use {@link UsagePurpose#DRAFT_CLASSIFIER}.
+	 */
+	@Deprecated
+	public static final String DRAFT_USAGE_PURPOSE_CLASSIFIER = UsagePurpose.DRAFT_CLASSIFIER;
+
+	/**
+	 * Name of the classifier <code>EVALUATION</code> in enumeration <code>UsagePurpose</code>.
+	 * 
+	 * @deprecated Use {@link UsagePurpose#EVALUATION_CLASSIFIER}.
+	 */
+	@Deprecated
+	public static final String EVALUATION_USAGE_PURPOSE_CLASSIFIER = UsagePurpose.EVALUATION_CLASSIFIER;
+
+	/**
+	 * Name of the classifier <code>SCRIPT</code> in enumeration <code>UsagePurpose</code>.
+	 * 
+	 * @deprecated Use {@link UsagePurpose#SCRIPT_CLASSIFIER}.
+	 */
+	@Deprecated
+	public static final String SCRIPT_USAGE_PURPOSE_CLASSIFIER = UsagePurpose.SCRIPT_CLASSIFIER;
+
+	/**
+	 * Name of the classifier <code>SUMMARY</code> in enumeration <code>UsagePurpose</code>.
+	 * 
+	 * @deprecated Use {@link UsagePurpose#SUMMARY_CLASSIFIER}.
+	 */
+	@Deprecated
+	public static final String SUMMARY_USAGE_PURPOSE_CLASSIFIER = UsagePurpose.SUMMARY_CLASSIFIER;
+
+	/**
+	 * Name of the classifier <code>TITLE</code> in enumeration <code>UsagePurpose</code>.
+	 * 
+	 * @deprecated Use {@link UsagePurpose#TITLE_CLASSIFIER}.
+	 */
+	@Deprecated
+	public static final String TITLE_USAGE_PURPOSE_CLASSIFIER = UsagePurpose.TITLE_CLASSIFIER;
+
+	/**
 	 * Lookup {@link AgentSession} type.
 	 */
 	public static com.top_logic.model.TLClass getAgentSessionType() {
@@ -1052,6 +1108,174 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	}
 
 	/**
+	 * Lookup {@link AgentFile} type.
+	 */
+	public static com.top_logic.model.TLClass getAgentFileType() {
+		return (com.top_logic.model.TLClass) com.top_logic.util.model.ModelService.getApplicationModel().getModule(TL_AI_EXECUTION_MODULE).getType(AgentFile.AGENT_FILE_TYPE);
+	}
+
+	/**
+	 * Lookup {@link AgentFile#CREATED_AT_ATTR} of {@link AgentFile}.
+	 */
+	public static com.top_logic.model.TLProperty getCreatedAtAgentFileAttr() {
+		return (com.top_logic.model.TLProperty) getAgentFileType().getPart(AgentFile.CREATED_AT_ATTR);
+	}
+
+	/**
+	 * Lookup {@link AgentFile#EXPIRES_AT_ATTR} of {@link AgentFile}.
+	 */
+	public static com.top_logic.model.TLProperty getExpiresAtAgentFileAttr() {
+		return (com.top_logic.model.TLProperty) getAgentFileType().getPart(AgentFile.EXPIRES_AT_ATTR);
+	}
+
+	/**
+	 * Lookup {@link AgentFile#FILE_ATTR} of {@link AgentFile}.
+	 */
+	public static com.top_logic.model.TLProperty getFileAgentFileAttr() {
+		return (com.top_logic.model.TLProperty) getAgentFileType().getPart(AgentFile.FILE_ATTR);
+	}
+
+	/**
+	 * Lookup {@link AgentFile#NAME_ATTR} of {@link AgentFile}.
+	 */
+	public static com.top_logic.model.TLProperty getNameAgentFileAttr() {
+		return (com.top_logic.model.TLProperty) getAgentFileType().getPart(AgentFile.NAME_ATTR);
+	}
+
+	/**
+	 * Lookup {@link AgentFile#OWNER_ATTR} of {@link AgentFile}.
+	 */
+	public static com.top_logic.model.TLReference getOwnerAgentFileAttr() {
+		return (com.top_logic.model.TLReference) getAgentFileType().getPart(AgentFile.OWNER_ATTR);
+	}
+
+	/**
+	 * Lookup {@link AgentFile#UPLOAD_EXPIRES_AT_ATTR} of {@link AgentFile}.
+	 */
+	public static com.top_logic.model.TLProperty getUploadExpiresAtAgentFileAttr() {
+		return (com.top_logic.model.TLProperty) getAgentFileType().getPart(AgentFile.UPLOAD_EXPIRES_AT_ATTR);
+	}
+
+	/**
+	 * Lookup {@link AgentFile#UPLOAD_SECRET_HASH_ATTR} of {@link AgentFile}.
+	 */
+	public static com.top_logic.model.TLProperty getUploadSecretHashAgentFileAttr() {
+		return (com.top_logic.model.TLProperty) getAgentFileType().getPart(AgentFile.UPLOAD_SECRET_HASH_ATTR);
+	}
+
+	/**
+	 * Lookup {@link UsageRecord} type.
+	 */
+	public static com.top_logic.model.TLClass getUsageRecordType() {
+		return (com.top_logic.model.TLClass) com.top_logic.util.model.ModelService.getApplicationModel().getModule(TL_AI_EXECUTION_MODULE).getType(UsageRecord.USAGE_RECORD_TYPE);
+	}
+
+	/**
+	 * Lookup {@link UsageRecord#ACCOUNT_ATTR} of {@link UsageRecord}.
+	 */
+	public static com.top_logic.model.TLReference getAccountUsageRecordAttr() {
+		return (com.top_logic.model.TLReference) getUsageRecordType().getPart(UsageRecord.ACCOUNT_ATTR);
+	}
+
+	/**
+	 * Lookup {@link UsageRecord#ACCOUNT_NAME_ATTR} of {@link UsageRecord}.
+	 */
+	public static com.top_logic.model.TLProperty getAccountNameUsageRecordAttr() {
+		return (com.top_logic.model.TLProperty) getUsageRecordType().getPart(UsageRecord.ACCOUNT_NAME_ATTR);
+	}
+
+	/**
+	 * Lookup {@link UsageRecord#AGENT_ATTR} of {@link UsageRecord}.
+	 */
+	public static com.top_logic.model.TLProperty getAgentUsageRecordAttr() {
+		return (com.top_logic.model.TLProperty) getUsageRecordType().getPart(UsageRecord.AGENT_ATTR);
+	}
+
+	/**
+	 * Lookup {@link UsageRecord#CACHE_READ_TOKENS_ATTR} of {@link UsageRecord}.
+	 */
+	public static com.top_logic.model.TLProperty getCacheReadTokensUsageRecordAttr() {
+		return (com.top_logic.model.TLProperty) getUsageRecordType().getPart(UsageRecord.CACHE_READ_TOKENS_ATTR);
+	}
+
+	/**
+	 * Lookup {@link UsageRecord#CACHE_WRITE_TOKENS_ATTR} of {@link UsageRecord}.
+	 */
+	public static com.top_logic.model.TLProperty getCacheWriteTokensUsageRecordAttr() {
+		return (com.top_logic.model.TLProperty) getUsageRecordType().getPart(UsageRecord.CACHE_WRITE_TOKENS_ATTR);
+	}
+
+	/**
+	 * Lookup {@link UsageRecord#COST_ATTR} of {@link UsageRecord}.
+	 */
+	public static com.top_logic.model.TLProperty getCostUsageRecordAttr() {
+		return (com.top_logic.model.TLProperty) getUsageRecordType().getPart(UsageRecord.COST_ATTR);
+	}
+
+	/**
+	 * Lookup {@link UsageRecord#INPUT_TOKENS_ATTR} of {@link UsageRecord}.
+	 */
+	public static com.top_logic.model.TLProperty getInputTokensUsageRecordAttr() {
+		return (com.top_logic.model.TLProperty) getUsageRecordType().getPart(UsageRecord.INPUT_TOKENS_ATTR);
+	}
+
+	/**
+	 * Lookup {@link UsageRecord#MODEL_ATTR} of {@link UsageRecord}.
+	 */
+	public static com.top_logic.model.TLProperty getModelUsageRecordAttr() {
+		return (com.top_logic.model.TLProperty) getUsageRecordType().getPart(UsageRecord.MODEL_ATTR);
+	}
+
+	/**
+	 * Lookup {@link UsageRecord#OUTPUT_TOKENS_ATTR} of {@link UsageRecord}.
+	 */
+	public static com.top_logic.model.TLProperty getOutputTokensUsageRecordAttr() {
+		return (com.top_logic.model.TLProperty) getUsageRecordType().getPart(UsageRecord.OUTPUT_TOKENS_ATTR);
+	}
+
+	/**
+	 * Lookup {@link UsageRecord#PROVIDER_ATTR} of {@link UsageRecord}.
+	 */
+	public static com.top_logic.model.TLProperty getProviderUsageRecordAttr() {
+		return (com.top_logic.model.TLProperty) getUsageRecordType().getPart(UsageRecord.PROVIDER_ATTR);
+	}
+
+	/**
+	 * Lookup {@link UsageRecord#PURPOSE_ATTR} of {@link UsageRecord}.
+	 */
+	public static com.top_logic.model.TLReference getPurposeUsageRecordAttr() {
+		return (com.top_logic.model.TLReference) getUsageRecordType().getPart(UsageRecord.PURPOSE_ATTR);
+	}
+
+	/**
+	 * Lookup {@link UsageRecord#SESSION_ATTR} of {@link UsageRecord}.
+	 */
+	public static com.top_logic.model.TLReference getSessionUsageRecordAttr() {
+		return (com.top_logic.model.TLReference) getUsageRecordType().getPart(UsageRecord.SESSION_ATTR);
+	}
+
+	/**
+	 * Lookup {@link UsageRecord#START_OF_HOUR_ATTR} of {@link UsageRecord}.
+	 */
+	public static com.top_logic.model.TLProperty getStartOfHourUsageRecordAttr() {
+		return (com.top_logic.model.TLProperty) getUsageRecordType().getPart(UsageRecord.START_OF_HOUR_ATTR);
+	}
+
+	/**
+	 * Lookup {@link UsageRecord#SUBJECT_ATTR} of {@link UsageRecord}.
+	 */
+	public static com.top_logic.model.TLReference getSubjectUsageRecordAttr() {
+		return (com.top_logic.model.TLReference) getUsageRecordType().getPart(UsageRecord.SUBJECT_ATTR);
+	}
+
+	/**
+	 * Lookup {@link UsageRecord#THINKING_TOKENS_ATTR} of {@link UsageRecord}.
+	 */
+	public static com.top_logic.model.TLProperty getThinkingTokensUsageRecordAttr() {
+		return (com.top_logic.model.TLProperty) getUsageRecordType().getPart(UsageRecord.THINKING_TOKENS_ATTR);
+	}
+
+	/**
 	 * Lookup {@link UserMemory} type.
 	 */
 	public static com.top_logic.model.TLClass getUserMemoryType() {
@@ -1514,6 +1738,76 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	}
 
 	/**
+	 * Lookup the enumeration <code>UsagePurpose</code>.
+	 * 
+	 * @deprecated Use {@link UsagePurpose#type()}.
+	 */
+	@Deprecated
+	public static com.top_logic.model.TLEnumeration getUsagePurposeEnum() {
+		return UsagePurpose.type();
+	}
+
+	/**
+	 * Lookup classifier <code>ANSWER</code> of enumeration <code>UsagePurpose</code>.
+	 * 
+	 * @deprecated Use {@link UsagePurpose#answerClassifier()}.
+	 */
+	@Deprecated
+	public static com.top_logic.model.TLClassifier getANSWERUsagePurposeClassifier() {
+		return UsagePurpose.answerClassifier();
+	}
+
+	/**
+	 * Lookup classifier <code>DRAFT</code> of enumeration <code>UsagePurpose</code>.
+	 * 
+	 * @deprecated Use {@link UsagePurpose#draftClassifier()}.
+	 */
+	@Deprecated
+	public static com.top_logic.model.TLClassifier getDRAFTUsagePurposeClassifier() {
+		return UsagePurpose.draftClassifier();
+	}
+
+	/**
+	 * Lookup classifier <code>EVALUATION</code> of enumeration <code>UsagePurpose</code>.
+	 * 
+	 * @deprecated Use {@link UsagePurpose#evaluationClassifier()}.
+	 */
+	@Deprecated
+	public static com.top_logic.model.TLClassifier getEVALUATIONUsagePurposeClassifier() {
+		return UsagePurpose.evaluationClassifier();
+	}
+
+	/**
+	 * Lookup classifier <code>SCRIPT</code> of enumeration <code>UsagePurpose</code>.
+	 * 
+	 * @deprecated Use {@link UsagePurpose#scriptClassifier()}.
+	 */
+	@Deprecated
+	public static com.top_logic.model.TLClassifier getSCRIPTUsagePurposeClassifier() {
+		return UsagePurpose.scriptClassifier();
+	}
+
+	/**
+	 * Lookup classifier <code>SUMMARY</code> of enumeration <code>UsagePurpose</code>.
+	 * 
+	 * @deprecated Use {@link UsagePurpose#summaryClassifier()}.
+	 */
+	@Deprecated
+	public static com.top_logic.model.TLClassifier getSUMMARYUsagePurposeClassifier() {
+		return UsagePurpose.summaryClassifier();
+	}
+
+	/**
+	 * Lookup classifier <code>TITLE</code> of enumeration <code>UsagePurpose</code>.
+	 * 
+	 * @deprecated Use {@link UsagePurpose#titleClassifier()}.
+	 */
+	@Deprecated
+	public static com.top_logic.model.TLClassifier getTITLEUsagePurposeClassifier() {
+		return UsagePurpose.titleClassifier();
+	}
+
+	/**
 	 * Name of type <code>AgentSession</code> in module {@link #TL_AI_EXECUTION_MODULE}.
 	 * 
 	 * @deprecated Use {@link AgentSession#AGENT_SESSION_TYPE}.
@@ -1608,6 +1902,38 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	 */
 	@Deprecated
 	public static final String KO_NAME_GENERATED_DOCUMENT = com.top_logic.ai.core.execution.model.impl.GeneratedDocumentBase.TABLE_NAME;
+
+	/**
+	 * Name of type <code>AgentFile</code> in module {@link #TL_AI_EXECUTION_MODULE}.
+	 * 
+	 * @deprecated Use {@link AgentFile#AGENT_FILE_TYPE}.
+	 */
+	@Deprecated
+	public static final String AGENT_FILE_NODE = AgentFile.AGENT_FILE_TYPE;
+
+	/**
+	 * Storage table name of {@link #AGENT_FILE_NODE} objects.
+	 * 
+	 * @deprecated Use {@link com.top_logic.ai.core.execution.model.impl.AgentFileBase#TABLE_NAME}.
+	 */
+	@Deprecated
+	public static final String KO_NAME_AGENT_FILE = com.top_logic.ai.core.execution.model.impl.AgentFileBase.TABLE_NAME;
+
+	/**
+	 * Name of type <code>UsageRecord</code> in module {@link #TL_AI_EXECUTION_MODULE}.
+	 * 
+	 * @deprecated Use {@link UsageRecord#USAGE_RECORD_TYPE}.
+	 */
+	@Deprecated
+	public static final String USAGE_RECORD_NODE = UsageRecord.USAGE_RECORD_TYPE;
+
+	/**
+	 * Storage table name of {@link #USAGE_RECORD_NODE} objects.
+	 * 
+	 * @deprecated Use {@link com.top_logic.ai.core.execution.model.impl.UsageRecordBase#TABLE_NAME}.
+	 */
+	@Deprecated
+	public static final String KO_NAME_USAGE_RECORD = com.top_logic.ai.core.execution.model.impl.UsageRecordBase.TABLE_NAME;
 
 	/**
 	 * Name of type <code>UserMemory</code> in module {@link #TL_AI_EXECUTION_MODULE}.
@@ -1724,6 +2050,34 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	 */
 	public final GeneratedDocument createGeneratedDocument() {
 		return createGeneratedDocument(null);
+	}
+
+	/**
+	 * Create an instance of {@link AgentFile} type.
+	 */
+	public final AgentFile createAgentFile(com.top_logic.model.TLObject context) {
+		return (AgentFile) createObject(getAgentFileType(), context);
+	}
+
+	/**
+	 * Create an instance of {@link AgentFile} type.
+	 */
+	public final AgentFile createAgentFile() {
+		return createAgentFile(null);
+	}
+
+	/**
+	 * Create an instance of {@link UsageRecord} type.
+	 */
+	public final UsageRecord createUsageRecord(com.top_logic.model.TLObject context) {
+		return (UsageRecord) createObject(getUsageRecordType(), context);
+	}
+
+	/**
+	 * Create an instance of {@link UsageRecord} type.
+	 */
+	public final UsageRecord createUsageRecord() {
+		return createUsageRecord(null);
 	}
 
 	/**

@@ -1,5 +1,5 @@
 ---
-description: Read before configuring or changing how agent runs reach language models - the four configuration services LLMProviderService, AgentRuntimeService, AgentApplicationService and AgentPolicyService, the provider implementations (LLMProvider, Anthropic, OpenAI, Mistral, xAI, Bedrock, Google Vertex AI with VertexProviderConfig, chat completions, local), the API family that gives Claude its options on anthropic, bedrock and vertex, Claude on Amazon Bedrock (thinking as reasoningContent, effort, top_k and cache TTL in additionalModelRequestFields, catalog-provider-id amazon-bedrock), a provider that accepts only some tool choices (tool-choice), how the tools of skills get into the requests (tool-loading deferred, upfront or append, ToolLoading, defer_loading, an Anthropic-compatible server without deferred tools), how a PDF reaches the model (pdf-input file or convert, pdf-max-pages, PdfInput, the page-by-page conversion into text and images for a Chat Completions provider, PDF support of a model in ModelPerception), how the model learns the file names of attached PDFs and images (AttachmentNames, the line `Attachment "<name>":`) and the document names in a request to Amazon Bedrock, the providers tl-ai-core ships and when a provider without its key is inactive, model references written provider/model (ModelRef, ModelRefFormat) with the provider entry name as prefix and when a model name alone is enough, the default model of a run without one (defaultTarget), the model catalog, model health and failover (ModelAvailability, <failover> with <chains> and <fallbacks>, aiModelHealth, aiModelHealthReset), and migrating a configuration of the former LLMService.
+description: Read before configuring or changing how agent runs reach language models - the four configuration services LLMProviderService, AgentRuntimeService, AgentApplicationService and AgentPolicyService, the provider implementations (LLMProvider, Anthropic, OpenAI, Mistral, xAI, Bedrock, Google Vertex AI with VertexProviderConfig, chat completions, local), adding a provider from the model catalog (ProviderOptions, CatalogApi, CatalogProviderTemplate, the prefilled API key entry of the authentication and models), the models of a provider with an empty models list (discovered chat models, ModelDiscoveryHelper), the API family that gives Claude its options on anthropic, bedrock and vertex, Claude on Amazon Bedrock (thinking as reasoningContent, effort, top_k and cache TTL in additionalModelRequestFields, catalog-provider-id amazon-bedrock), the output limit of a request and the context window of a model (OutputLimit, LLMProvider requiresOutputLimit, which protocols send no limit, max-output and context-window in <model-overrides> left unset or for a model the catalog does not list, FINISH_MAX_TOKENS and FINISH_CONTEXT_WINDOW), a provider that accepts only some tool choices (tool-choice), how the tools of skills get into the requests (tool-loading deferred, upfront or append, ToolLoading, defer_loading, an Anthropic-compatible server without deferred tools), how a PDF reaches the model (pdf-input file or convert, pdf-max-pages, PdfInput, the page-by-page conversion into text and images for a Chat Completions provider, PDF support of a model in ModelPerception), how the model learns the file names of attached PDFs and images (AttachmentNames, the line `Attachment "<name>":`) and the document names in a request to Amazon Bedrock, the providers tl-ai-core ships and when a provider without its key is inactive, model references written provider/model (ModelRef, ModelRefFormat) with the provider entry name as prefix and when a model name alone is enough, the default model of a run without one (defaultTarget), the model catalog (the bundled copy of models.dev, model-overrides, the update an administrator stores in the database with aiModelCatalogUpdate or removes with aiModelCatalogReset, ModelCatalogStore, CatalogStatus), model health and failover (ModelAvailability, <failover> with <chains> and <fallbacks>, aiModelHealth, aiModelHealthReset), and migrating a configuration of the former LLMService.
 order: 62
 ---
 
@@ -25,16 +25,49 @@ A configuration that names the service `com.top_logic.ai.core.provider.LLMServic
 `LLMProvider` (package `com.top_logic.ai.core.provider`) is a streaming-first interface: every provider streams, there are no blocking request/response calls. Implementations, each with a `...ProviderConfig` that is a `<provider>` of `LLMProviderService`:
 
 - `anthropic/` - the Anthropic Messages API,
-- `openai/` - OpenAI,
-- `mistral/` - Mistral,
-- `xai/` - xAI,
+- `openai/` - the OpenAI Responses API (`ResponsesProviderConfig`, e.g. OpenAI and xAI), the OpenAI Chat Completions API (`ChatCompletionsProviderConfig`, for every server offering it: gateways, other providers, local models) and Azure OpenAI (`AzureOpenAIProviderConfig`),
+- `mistral/` - Mistral, the Chat Completions API with the deviations of Mistral,
 - `bedrock/` - Amazon Bedrock (Converse API), see [Claude on Amazon Bedrock](#claude-on-amazon-bedrock),
 - `vertex/` - Google Vertex AI, for Claude (publisher `anthropic`), see [Claude on Google Vertex AI](#claude-on-google-vertex-ai),
-- `chatcompletions/` and `local/` - OpenAI-compatible chat-completions endpoints, for local models and custom providers with a configurable base URL.
+- `chatcompletions/` - the client of the Chat Completions API, which the Chat Completions, Azure OpenAI and Mistral providers use.
 
-All use the Java `HttpClient` and msgbuf JSON (`AbstractStreamingProvider`, `SSEReader`, `StreamHandler`). A provider's models are discovered from its endpoint (`ModelDiscoveryHelper`) or listed in its `models` attribute. The model catalog (`<model-catalog/>`) supplies model metadata - context window, output limit, prices - from a bundled copy of models.dev, refreshed from the remote catalog (`catalog-url`) in the background only with `fetch-remote-catalog="true"`; `<model-overrides>` add what the catalog does not know. The resolved metadata is state of the running service, not part of its configuration: `LLMProviderService#catalog()` answers it as an immutable snapshot, each model with its origin (bundled, remote, override) and the state of the remote load (disabled, loading, loaded, failed). Each provider authenticates its requests through one `CredentialProvider` held by `AbstractStreamingProvider` and used by `ModelDiscoveryHelper`: the configured `<credentials>`, else its `api-key` (a `SecretSource`, usually the name of the secret) in the header of its API, else none. On HTTP 401 the provider calls `invalidate()` and repeats the request once - nothing has been streamed at that point. See [the chapter introduction](doc:ai#configuring-the-llm-providers) for the environment variables and examples.
+The configurations share their properties (authentication, timeouts, model list) and their code through `AbstractLLMProviderConfig`; a class adds only what its API needs.
+
+All use the Java `HttpClient` and msgbuf JSON (`AbstractStreamingProvider`, `SSEReader`, `StreamHandler`).
+
+The `base-url` of the OpenAI-style classes (`ChatCompletionsProviderConfig`, `ResponsesProviderConfig`, `MistralProviderConfig`) is the root of the API including its version, as the catalog and the OpenAI SDKs give it: `https://api.openai.com/v1`, `https://inference.hetzner.com/v1`, `https://open.bigmodel.cn/api/paas/v4`, `https://api.upstage.ai/v1/solar`. The class appends only the path of the operation: `/chat/completions`, `/responses`, and `/models` for the discovery. A `base-url` with a path is used as given (trailing slashes left out); one without path, e.g. `https://api.openai.com`, gets `/v1` (`ModelDiscoveryHelper#apiRoot(String)`). A gateway route in front of such an API therefore ends with the version, e.g. `https://gw.example.com/openai/v1`. `AnthropicProviderConfig` and `AzureOpenAIProviderConfig` keep the URL of the server without version (a trailing `/v1` is ignored) and append their versioned paths (`/v1/messages`, `/openai/deployments/{model}/chat/completions`); Bedrock and Vertex AI are described below. A provider offers the models listed in its `models` attribute, in that order; with an empty list it offers the models its endpoint lists (`LLMProviderConfig#discoverModels()`, `ModelDiscoveryHelper`), without those the catalog knows as models of another kind than chat for its `catalog-provider-id` (embedding, image, speech); a model the catalog does not know, e.g. one of a local server, is offered (`LLMProviderService#getModelsOf(String)`). The endpoint is asked only while the provider is available, within 5 s for the connection and 10 s for the answer, and every answer, also the empty one of an endpoint that cannot be reached, is kept for 5 minutes, so a failing endpoint is asked and logged once in that time. Azure OpenAI, Bedrock and Vertex AI list no models: with an empty list they offer none. `LLMProviderService#getModelNames()` is the union of all offered models (the chat's model picker, `aiModels()`), `getConfiguredModelNames()` only the listed ones; while a provider offers discovered models, the check of the access policy for unknown model names is skipped (`AiToolAccessService.knownNames`). The model catalog (`<model-catalog/>`) supplies model metadata - context window, output limit, prices, see [the model catalog](#the-model-catalog). Each provider takes its authentication as one list `<authentication>` (`AuthenticationConfig`, instantiated by `AbstractLLMProviderConfig` through `LLMProviderConfig.createAuthentication` and `Authentications.create`, see [the authentication list](doc:credentials/credential-providers#the-authentication-list)): an `<api-key>` entry is sent in the header of its API, every other entry in its own header, a `<client-tls>` entry secures the connection; an empty list sends no credentials. The credentials of all entries form one `CredentialProvider` held by `AbstractStreamingProvider` and used by `ModelDiscoveryHelper`, the client TLS configures their HTTP client. On HTTP 401 the provider calls `invalidate()` and repeats the request once - nothing has been streamed at that point. See [the chapter introduction](doc:ai#configuring-the-llm-providers) for the environment variables and examples.
 
 The catalog looks a model up in the entries of its provider's `catalog-provider-id` under the model name, then under the name with the suffix `@default` - the form in which models.dev lists the models of some providers (`claude-sonnet-5-5@default` on `google-vertex`). An entry under the plain name takes precedence; either way the metadata is stored under the configured model name. A provider without a `catalog-provider-id` (or with an empty one) gets no catalog data.
+
+### Adding a provider
+
+In the service editor, the "+" of `<providers>` offers the providers of the [model catalog](#the-model-catalog) that a provider class serves, labelled with their names, and for every provider class a provider configured from scratch ("Custom provider: OpenAI Chat Completions"); options whose name is already a provider are left out (`ProviderOptions`, `@Options` of `LLMProviderService.Config#getProviders()`). A provider class declares the API interfaces it serves with `@CatalogApi(npm = ...)`, the `npm` value of a catalog provider (`CatalogProvider`):
+
+| Class | API interfaces |
+|--|--|
+| `ChatCompletionsProviderConfig` | `@ai-sdk/openai-compatible` |
+| `ResponsesProviderConfig` | `@ai-sdk/openai` (without base URL in the catalog: `https://api.openai.com/v1`), `@ai-sdk/xai` (`https://api.x.ai/v1`) |
+| `AnthropicProviderConfig` | `@ai-sdk/anthropic` |
+| `MistralProviderConfig` | `@ai-sdk/mistral` |
+| `AzureOpenAIProviderConfig` | `@ai-sdk/azure` |
+| `BedrockConverseProviderConfig` | `@ai-sdk/amazon-bedrock` |
+| `VertexProviderConfig` | `@ai-sdk/google-vertex/anthropic` |
+
+A catalog provider is offered with the first class that serves it and knows its address (`CatalogProviderTemplate.of`): the catalog's `api`, stored unchanged as `base-url`, else the `url` the class declares for the interface, else none where the class needs no base URL (a default, or derived from the location). A catalog provider that has no `api` for a class with a mandatory `base-url` (Azure, Bedrock) is not offered: it is added as a custom provider.
+
+Picking a catalog provider creates its entry prefilled (`CatalogProviderTemplate#create()`): `name` and `catalog-provider-id` are the catalog ID, `base-url` the address, `authentication` one `<api-key>` entry with the named secret `<secret name="tl_<ID>_api_key"/>` (the ID in lower case, other characters than letters and digits as `_`; only where the catalog names a variable `*_API_KEY`), the form of the [shipped providers](#the-shipped-providers). `models` are the models the endpoint lists when asked without credentials, without the ones the catalog knows as models of another kind than chat; where the endpoint does not answer (it needs the key, or cannot be reached), the chat models of the catalog, without the suffix `@default`. The list stays editable text; an empty list offers the discovered models at runtime, see above. The editor decides which options to show from `OptionMapping#previewSelection(Object)`, which leaves the request out. `TestProviderOptions` pins the options, the prefill and the models at runtime.
+
+### The model catalog
+
+The metadata of a model comes from one of three sources, the first that knows the model winning:
+
+1. an entry of `<model-overrides>` in the `<model-catalog>` of the service configuration,
+2. the updated catalog, if an administrator has updated one,
+3. the copy of the [models.dev](https://models.dev) catalog bundled with the release (`ModelsDevFetcher#loadSnapshot`).
+
+A model the updated catalog does not list keeps the data of the bundled copy. No request leaves the application for the catalog on its own: the bundled copy applies until an administrator updates the catalog - *Update catalog* in the view *AI models* of the administration, the TL-Script function `aiModelCatalogUpdate()`, `LLMProviderService#updateCatalog()`. The update downloads the catalog from `catalog-url` (`https://models.dev/api.json` by default, about 7 MB, within at most a minute), which the operation of the installation must allow at that moment, checks it and only then stores it in the global properties of the database (`DBProperties`): one property per provider of the catalog under the key `tl.ai.model-catalog.provider.<provider ID>` and the property `tl.ai.model-catalog` telling when and from where the catalog was downloaded (`ModelCatalogStore`). A download that fails changes nothing and reports why. The service applies the updated catalog at once, and at every later start reads it from the database, for the providers it then has configured. *Use bundled catalog* (`aiModelCatalogReset()`, `LLMProviderService#resetCatalog()`) removes the stored catalog, so that the bundled copy applies again. Both are reserved to administrators. In a cluster, the other nodes apply a stored or removed catalog from the next start of their `LLMProviderService`.
+
+The resolved metadata is state of the running service, not part of its configuration: `LLMProviderService#catalog()` answers it as an immutable snapshot, each model with its origin (`ResolvedModel.Origin`: bundled, updated catalog, override), and `catalogStatus()` (TL-Script `aiModelCatalogStatus()`) tells which catalog applies (`CatalogStatus.Source`), when it was downloaded and from where.
 
 `ProviderException.Kind` classifies a failure (`ErrorClassifier`): `RATE_LIMITED`, `BILLING`, `OVERLOADED`, `CONTEXT_WINDOW_EXCEEDED`, `AUTHENTICATION` (credentials rejected), `NO_CREDENTIALS` (none available, the provider was not called), `INVALID_REQUEST`, `UNKNOWN`; the chat turns the kind into the message the user reads.
 
@@ -45,6 +78,28 @@ Which vendor-specific options a model is given is decided by its **API family** 
 A provider stamps the thinking blocks it produces with its configured `catalog-provider-id`; `MessageHistorySanitizer` replays a block to a provider of the same ID only, because its signature means nothing elsewhere.
 
 Anthropic also binds the signature to everything the request contained before the block: the system prompt, the tools, all earlier messages and their thinking. `AgentLoop` therefore stamps the thinking of each answer with the `PrefixFingerprint` of its request (`ThinkingContent#prefixFingerprint`, stored in the conversation log), and `MessageHistorySanitizer` gives a model of the family `anthropic` the thinking of an answer only where the fingerprint is the same. Thinking behind a changed tool list, system prompt or message is left out, and the conversation continues without it; the thinking of answers given since is kept. The log names the messages (`THINKING_LEFT_OUT`, see [logging](doc:ai/logging)). Loading a skill changes none of this, see [tool loading](#tool-loading), and neither does a new day, another model or an edited agent prompt, because [the system prompt is fixed for a conversation](doc:ai/environment#the-prompt-is-fixed-for-a-conversation).
+
+### Output limit and context window
+
+The output limit of a request - the most tokens the model may answer with, its thinking included - is decided by `OutputLimit.of`, the one rule `AgentFactory` (for an agent) and `aiChat` share, when `AgentLoop` builds the request:
+
+1. an explicit limit - `max-tokens` of the agent, or the argument `maxTokens` of `aiChat` - capped at the output limit of the model where the catalog knows one,
+2. else the output limit of the model in the catalog,
+3. else none (`OutputLimit.NONE`): the engine invents no number that would silently cut answers off.
+
+A request without limit is sent without the field where the protocol allows it - chat completions (neither `max_tokens` nor `max_completion_tokens`), OpenAI Responses (no `max_output_tokens`) and Bedrock Converse for a model other than Claude (no `maxTokens`). A provider whose protocol requires the field answers `LLMProvider#requiresOutputLimit(String)` with `true` - Anthropic Messages, and Bedrock Converse for Claude; for it the loop sends the context window of the model minus the estimated size of the request (system prompt, tools, messages), at least 1024 tokens. The thinking budget of a Claude model that takes one is computed from that limit and stays below it.
+
+The catalog knows both numbers for the models models.dev lists. For another one - a local model, a gateway's own name - `<model-overrides>` of `<model-catalog>` give them:
+
+```xml
+<model-overrides>
+	<model name="qwen3-32b" context-window="32000" max-output="8000"/>
+</model-overrides>
+```
+
+An attribute left out of an override keeps the catalog's value of a listed model. For a model the catalog does not list, a missing `context-window` is 128 000 tokens and a missing `max-output` an unknown output limit; the log warns once that the model is not in the catalog. A value of zero or less is a configuration error. A context window assumed too large matters for a protocol that requires a limit: the request asks for more than fits, and a strict Anthropic-compatible server refuses it until `context-window` is entered.
+
+How a run that reaches a limit ends - the stop reason `OUTPUT_LIMIT`, also for a reply cut off by the context window - is described in [the agent loop](doc:ai/agent-loop#the-end-at-the-output-limit). The providers report both ends under one name each: `AssistantMessage#FINISH_MAX_TOKENS` for the output limit (`max_tokens` of Anthropic and Bedrock, `length` of chat completions, an incomplete OpenAI response with reason `max_output_tokens`) and `AssistantMessage#FINISH_CONTEXT_WINDOW` for the context window (`model_context_window_exceeded` of Anthropic and Bedrock).
 
 ### Restricted tool choice
 
@@ -60,7 +115,11 @@ Anthropic also binds the signature to everything the request contained before th
 	base-url="https://bedrock-runtime.eu-central-1.amazonaws.com"
 	models="eu.anthropic.claude-opus-5-5,eu.anthropic.claude-sonnet-5-5"
 >
-	<api-key name="tl_bedrock_api_key"/>
+	<authentication>
+		<api-key>
+			<secret name="tl_bedrock_api_key"/>
+		</api-key>
+	</authentication>
 </provider>
 ```
 
@@ -83,7 +142,11 @@ The default `catalog-provider-id` is `amazon-bedrock`, under which models.dev li
 	tool-choice="auto"
 	models="claude-sonnet-5-5,claude-opus-5-5,claude-haiku-5-5"
 >
-	<api-key name="tl_vertex_api_key"/>
+	<authentication>
+		<api-key>
+			<secret name="tl_vertex_api_key"/>
+		</api-key>
+	</authentication>
 </provider>
 ```
 
@@ -92,7 +155,7 @@ The default `catalog-provider-id` is `amazon-bedrock`, under which models.dev li
 | `project` | - (mandatory) | the Google Cloud project |
 | `location` | `global` | `global`, a multi-region (`us`, `eu`) or a region (`europe-west4`) |
 | `base-url` | - | everything before `/projects/...`, including the API version, e.g. `https://gw.example.com/v1` for a gateway in front of Vertex AI. Without it, it follows from `location` with `/v1`: `https://aiplatform.googleapis.com/v1` for `global`, `https://aiplatform.{location}.rep.googleapis.com/v1` for `us` and `eu`, `https://{location}-aiplatform.googleapis.com/v1` for a region |
-| `api-key` / `credentials` | - | the key as `Authorization: Bearer`, or a `CredentialProvider`; a Google sign-in (service account, application default credentials) is not built in |
+| `<authentication>` | - | an `<api-key>` entry as `Authorization: Bearer`, or other entries such as a token provider; a Google sign-in (service account, application default credentials) is not built in |
 | `models` | - | the model names |
 | `catalog-provider-id` | `google-vertex` | where the catalog looks the models up |
 | `anthropic-version` | `vertex-2023-10-16` | the `anthropic_version` in the body of a Claude request |
@@ -128,7 +191,7 @@ A PDF attached to a chat message or returned by a tool (`PdfContent`) reaches th
 | `file` | the PDF itself, as a document of the request |
 | `convert` | the PDF page by page as text and images, for a server that takes only text and images |
 
-Without the attribute, the API of the provider decides (`LLMProviderConfig#pdfInput()`): the providers speaking the Chat Completions API (`LocalProviderConfig`, `OpenAICompatibleProviderConfig`, `AzureOpenAIProviderConfig`, `MistralProviderConfig`, and `XAIProviderConfig` with the Chat Completions `protocol`) convert, all others send the file. The shipped providers take the attribute from the variable `tl_<provider>_pdf_input` (`tl_anthropic_pdf_input`, `tl_openai_pdf_input`, `tl_mistral_pdf_input`, `tl_xai_pdf_input`), so `tl_anthropic_pdf_input=convert` switches the conversion on without a configuration of the application. `pdf-max-pages` (default 20) limits the pages of one PDF that are converted.
+Without the attribute, the API of the provider decides (`LLMProviderConfig#pdfInput()`): the providers speaking the Chat Completions API (`ChatCompletionsProviderConfig`, `AzureOpenAIProviderConfig`, `MistralProviderConfig`) convert, all others send the file. The shipped providers take the attribute from the variable `tl_<provider>_pdf_input` (`tl_anthropic_pdf_input`, `tl_openai_pdf_input`, `tl_mistral_pdf_input`, `tl_xai_pdf_input`), so `tl_anthropic_pdf_input=convert` switches the conversion on without a configuration of the application. `pdf-max-pages` (default 20) limits the pages of one PDF that are converted.
 
 With `convert`, the model receives for each page (`PdfPages`):
 
@@ -147,7 +210,11 @@ Whether a tool shows a PDF to the model (`ModelPerception#support(Modality)`, us
 	pdf-input="convert"
 	pdf-max-pages="40"
 >
-	<api-key name="tl_anthropic_gateway_api_key"/>
+	<authentication>
+		<api-key>
+			<secret name="tl_anthropic_gateway_api_key"/>
+		</api-key>
+	</authentication>
 </provider>
 ```
 
@@ -172,7 +239,11 @@ The attribute `tool-loading` of an `anthropic` or `vertex` provider entry sets t
 	models="claude-opus-5-5"
 	tool-loading="append"
 >
-	<api-key name="tl_anthropic_gateway_api_key"/>
+	<authentication>
+		<api-key>
+			<secret name="tl_anthropic_gateway_api_key"/>
+		</api-key>
+	</authentication>
 </provider>
 ```
 
@@ -190,14 +261,22 @@ Every setting that selects a model takes a **model reference** (`ModelRef`, conf
   		name="anthropic"
   		models="claude-opus-5-5"
   	>
-  		<api-key name="tl_anthropic_api_key"/>
+  		<authentication>
+  			<api-key>
+  				<secret name="tl_anthropic_api_key"/>
+  			</api-key>
+  		</authentication>
   	</provider>
   	<provider class="com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig"
   		name="anthropic-eu"
   		base-url="https://gateway-eu.example.com"
   		models="claude-opus-5-5"
   	>
-  		<api-key name="tl_anthropic_eu_api_key"/>
+  		<authentication>
+  			<api-key>
+  				<secret name="tl_anthropic_eu_api_key"/>
+  			</api-key>
+  		</authentication>
   	</provider>
   </providers>
   ```
@@ -210,7 +289,7 @@ Every setting that selects a model takes a **model reference** (`ModelRef`, conf
 
 ## The shipped providers
 
-`tl-ai-core.conf.config.xml` configures `anthropic`, `openai`, `mistral` and `xai`, in this order, each with its key as the named secret `tl_<provider>_api_key` and its models from the alias `%<PROVIDER>_MODELS%` (variable `tl_<provider>_models`, with a default list of `tl-ai-core.conf.xml`); `default-model` of `AgentRuntimeService` is the alias `%AI_DEFAULT_MODEL%` (variable `tl_ai_default_model`, empty by default). `fetch-remote-catalog` of the `<model-catalog/>` is the alias `%AI_FETCH_MODEL_CATALOG%` (variable `tl_ai_fetch_model_catalog`, `false` by default). [The chapter introduction](doc:ai#configuring-the-llm-providers) lists the defaults and shows how an application changes them. `TestShippedProviders` pins that every shipped model is in the bundled catalog and can call tools.
+`tl-ai-core.conf.config.xml` configures `anthropic`, `openai`, `mistral` and `xai`, in this order, each with its key as the named secret `tl_<provider>_api_key` and its models from the alias `%<PROVIDER>_MODELS%` (variable `tl_<provider>_models`, with a default list of `tl-ai-core.conf.xml`); `default-model` of `AgentRuntimeService` is the alias `%AI_DEFAULT_MODEL%` (variable `tl_ai_default_model`, empty by default). [The chapter introduction](doc:ai#configuring-the-llm-providers) lists the defaults and shows how an application changes them. `TestShippedProviders` pins that every shipped model is in the bundled catalog and can call tools.
 
 A provider is **available** when its credentials can authenticate now (`LLMProviderConfig#isAvailable()`, answered by `CredentialProvider#isAvailable()` from its secret sources, without a request). An unavailable provider is configured and exposes its models - routing, the startup checks and the access policy see them - but it is **inactive**: the chat's model picker leaves its models out (`LLMProviderService#isServable(String)`, asked for each request; a model of several providers is offered while one of them has its key), `AgentLoop` never calls it, failover passes over it without a mark, and a run left with no model of an available provider ends with a provider error of the kind `NO_CREDENTIALS` - distinct from `AUTHENTICATION`, a key the provider rejected - whose message is a resource key naming the secret to provide (`LLMProviderService#unavailableReason(ModelRef)`, or `#noProviderAvailable()` for a model several providers expose), shown in the user's language. `NO_CREDENTIALS` sets no health mark. A run assigned no model while no provider is available fails before it starts, with a `TopLogicException` naming the missing secrets (`AgentRuntimeService#defaultTarget()`). Availability is asked for each run, so a key provided later serves the next run without a restart.
 
@@ -258,7 +337,7 @@ A malformed request would fail on the next model too, and a context overflow is 
 
 ### What the run does
 
-`AgentLoop.callRouted` wraps the retry-and-compact stack: before each attempt it asks `ModelAvailability` whether the chain's current entry may be called, after a failure it reports it and moves one entry on. A chain of one calls the provider directly. **A switch lasts for the rest of the run**, not for the turn, because every provider caches by prefix; the next run starts at the configured model and is routed by the marks then in force. For the target, `LLMProviderService.buildProvider(ModelRef)` builds the provider, `maxOutputTokens` and `contextWindowTokens` become the lower of the run's and the target's, and `ModelOptions.forTarget` rebuilds the sampling options (`thinking_effort` does not reach an OpenAI model, `reasoning_effort` not an Anthropic one, a model without temperature gets none). Tool schemas and the response format travel unchanged - the target's request builder renders them. The conversation memory's budget is not changed: a run that fails over to a smaller context window relies on the reactive compaction of `callProviderWithReactiveCompaction`.
+`AgentLoop.callRouted` wraps the retry-and-compact stack: before each attempt it asks `ModelAvailability` whether the chain's current entry may be called - and passes over a fallback whose [usage limit](doc:ai/limits-and-caching#usage-limits) is spent - after a failure it reports it and moves one entry on. A chain of one calls the provider directly. **A switch lasts for the rest of the run**, not for the turn, because every provider caches by prefix; the next run starts at the configured model and is routed by the marks then in force. For the target, `LLMProviderService.buildProvider(ModelRef)` builds the provider, `maxOutputTokens` and `contextWindowTokens` become the lower of the run's and the target's, and `ModelOptions.forTarget` rebuilds the sampling options (`thinking_effort` does not reach an OpenAI model, `reasoning_effort` not an Anthropic one, a model without temperature gets none). Tool schemas and the response format travel unchanged - the target's request builder renders them. The conversation memory's budget is not changed: a run that fails over to a smaller context window relies on the reactive compaction of `callProviderWithReactiveCompaction`.
 
 | Where | What an operator sees |
 |---|---|
@@ -288,7 +367,7 @@ Releases of `tl-ai` before its split configured everything an agent run reads on
 | `<user-memory>` | `AgentPolicyService` `<user-memory>` |
 | `<environment user-preferences / max-preferences-length>` | `AgentPolicyService` `user-preferences`, `max-preferences-length` |
 
-Write one file per service, named as the service editor names it (`WEB-INF/autoconf/<service class>.config.xml`) and **without** `config:override`: every map of the four services is keyed and merges by key, so the application's file adds to what `tl-ai-core` ships. Name a provider's key as a secret (`<api-key name="tl_anthropic_api_key"/>`); `tl-ai-core` defines no alias for a key ([migration](doc:credentials/migration#aliases-referencing-a-key)).
+Write one file per service, named as the service editor names it (`WEB-INF/autoconf/<service class>.config.xml`) and **without** `config:override`: every map of the four services is keyed and merges by key, so the application's file adds to what `tl-ai-core` ships. Name a provider's key as a secret in an `<api-key>` entry of its `<authentication>` (`<secret name="tl_anthropic_api_key"/>`); `tl-ai-core` defines no alias for a key ([migration](doc:credentials/migration#aliases-referencing-a-key)).
 
 | Java API of `LLMService` | now |
 |---|---|

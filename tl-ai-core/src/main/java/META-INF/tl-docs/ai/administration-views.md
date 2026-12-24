@@ -1,5 +1,5 @@
 ---
-description: Read before extending or changing the AI administration of the React UI, or when looking for a screen of it - the section AI of the administration (admin.view.xml of tl-ai-core) with its views Agents, Skills, Activity, Security, AI models, MCP sign-ins and A2A, the ids a same-path overlay addresses (ai-views, ai-activity-views, ai-security-views, ai-activity-figures, ai-activity-usage, the groups of agent-form.view.xml), an example overlay adding a view and a field, the TL-Script functions behind the views (aiActivity..., aiToolAccess...), and what the classic UI shows instead.
+description: Read before extending or changing the AI administration of the React UI, or when looking for a screen of it - the section AI of the administration (admin.view.xml of tl-ai-core) with its views Agents, Skills, Activity, Security, AI models, MCP sign-ins and A2A, the ids a same-path overlay addresses (ai-views, ai-activity-views, ai-security-views, ai-activity-figures, ai-activity-usage, the table of usage-table.view.xml, the groups of agent-form.view.xml), an example overlay adding a view and a field, the TL-Script functions behind the views (aiActivity..., aiToolAccess...), and what the classic UI shows instead.
 order: 75
 ---
 
@@ -11,7 +11,7 @@ Everything an administrator looks at around the agents of an application is one 
 |---|---|---|
 | *Agents* | the stored agents (`tl.ai.core:Agent`): create, edit, delete | `tl-ai-core/admin/agents.view.xml` |
 | *Skills* | the stored skills (`tl.ai.core:Skill`): create, edit, delete | `tl-ai-core/admin/skills.view.xml` |
-| *Activity* | what the agents do and did in a period: *Overview*, *Sessions*, *Runs*, *Questions*, *Consumption* ([recorded conversations](doc:ai/recorded-conversations#in-the-administration)) | `tl-ai-core/admin/activity/activity.view.xml` |
+| *Activity* | what the agents do and did in a period: *Overview*, *Sessions*, *Runs*, *Questions*, *Consumption*, *Consumption by month* ([recorded conversations](doc:ai/recorded-conversations#in-the-administration)) | `tl-ai-core/admin/activity/activity.view.xml` |
 | *Security* | the *Tool catalog* and the *Effective rights* of an account or role ([the administration of the tool access policy](doc:ai/security/tool-access-editor)) | `tl-ai-core/admin/security/security.view.xml` |
 | *AI models* | the models of the configured providers with limits, prices and capabilities | `tl-ai-core/admin/model-catalog.view.xml` |
 | *MCP sign-ins* | the sign-ins of all persons at external MCP servers ([administration](doc:ai/mcp-sign-in#administration)) | `tl-ai-core/admin/mcp-sign-ins.view.xml` |
@@ -31,6 +31,7 @@ An application extends a view with a same-path overlay that addresses an element
 | `tl-ai-core/admin/activity/activity.view.xml` | `ai-activity-views` (tab bar), `period` (row of inputs) | a tab of the activity; its view takes the selected period from the channel `period` |
 | `tl-ai-core/admin/activity/overview/figures.view.xml` | `ai-activity-figures` (dashboard) | a tile of the overview |
 | `tl-ai-core/admin/activity/usage.view.xml` | `ai-activity-usage` (dashboard) | a chart of the consumption |
+| `tl-ai-core/admin/activity/usage-table.view.xml` | `panel`, `table` | a column of the consumption by month |
 | `tl-ai-core/admin/security/security.view.xml` | `ai-security-views` (tab bar) | a tab of the security view |
 | `tl-ai-core/admin/agent-form.view.xml`, `skill-form.view.xml` | `general`, `instructions`, `capabilities` (groups) | a field, in the detail and in the create dialog at once |
 | `agents.view.xml`, `skills.view.xml`, `activity/sessions.view.xml`, `activity/runs.view.xml`, `activity/requests.view.xml` in `tl-ai-core/admin/` | `main`, `list-panel`, `table`, `detail-panel`, `form` | a column of the table, a command of the list (the shipped ones have names) |
@@ -89,7 +90,7 @@ A specialization of `tl.ai.core:Agent` or `tl.ai.core:Skill` needs no overlay to
 
 The views compute nothing themselves. What they show comes from TL-Script functions of `tl-ai-core`, which an application can call in views of its own:
 
-- `aiActivity...` (`AgentActivityFunctions`, `ActivityPeriodFunctions`, package `com.top_logic.ai.core.activity`): runs, sessions, questions, figures and charts of a period, and the request to cancel a run, see [evaluating runs](doc:ai/recorded-conversations#evaluating-runs).
+- `aiActivity...` (`AgentActivityFunctions`, `ActivityPeriodFunctions`, package `com.top_logic.ai.core.activity`): runs, sessions, questions, the consumption, figures and charts of a period, and the request to cancel a run, see [evaluating runs](doc:ai/recorded-conversations#evaluating-runs).
 - `aiToolAccess...` (`ToolAccessReportFunctions`, package `com.top_logic.ai.core.security.report`): the rows of the tool catalog (`aiToolAccessCatalog()`) and the report on an account or role in a run mode (`aiToolAccessReport($subject, $mode)`).
 
 ## The classic UI

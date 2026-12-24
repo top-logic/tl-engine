@@ -19,6 +19,8 @@ public class DropdownSelectState_Impl extends com.top_logic.layout.react.state.i
 
 		private boolean _link = false;
 
+		private int _group = 0;
+
 		/**
 		 * Creates a {@link Option_Impl} instance.
 		 *
@@ -109,6 +111,22 @@ public class DropdownSelectState_Impl extends com.top_logic.layout.react.state.i
 		}
 
 		@Override
+		public final int getGroup() {
+			return _group;
+		}
+
+		@Override
+		public com.top_logic.layout.react.state.DropdownSelectState.Option setGroup(int value) {
+			internalSetGroup(value);
+			return this;
+		}
+
+		/** Internal setter for {@link #getGroup()} without chain call utility. */
+		protected final void internalSetGroup(int value) {
+			_group = value;
+		}
+
+		@Override
 		public final void writeTo(de.haumacher.msgbuf.json.JsonWriter out) throws java.io.IOException {
 			writeContent(out);
 		}
@@ -126,6 +144,8 @@ public class DropdownSelectState_Impl extends com.top_logic.layout.react.state.i
 			out.value(getColorRole());
 			out.name(LINK__PROP);
 			out.value(isLink());
+			out.name(GROUP__PROP);
+			out.value(getGroup());
 		}
 
 		@Override
@@ -136,6 +156,60 @@ public class DropdownSelectState_Impl extends com.top_logic.layout.react.state.i
 				case IMAGE__PROP: setImage(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 				case COLOR_ROLE__PROP: setColorRole(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 				case LINK__PROP: setLink(in.nextBoolean()); break;
+				case GROUP__PROP: setGroup(in.nextInt()); break;
+				default: super.readField(in, field);
+			}
+		}
+
+	}
+	/**
+	 * Implementation of {@link com.top_logic.layout.react.state.DropdownSelectState.OptionGroup}.
+	 */
+	public static class OptionGroup_Impl extends de.haumacher.msgbuf.data.AbstractDataObject implements com.top_logic.layout.react.state.DropdownSelectState.OptionGroup {
+
+		private String _label = "";
+
+		/**
+		 * Creates a {@link OptionGroup_Impl} instance.
+		 *
+		 * @see com.top_logic.layout.react.state.DropdownSelectState.OptionGroup#create()
+		 */
+		public OptionGroup_Impl() {
+			super();
+		}
+
+		@Override
+		public final String getLabel() {
+			return _label;
+		}
+
+		@Override
+		public com.top_logic.layout.react.state.DropdownSelectState.OptionGroup setLabel(String value) {
+			internalSetLabel(value);
+			return this;
+		}
+
+		/** Internal setter for {@link #getLabel()} without chain call utility. */
+		protected final void internalSetLabel(String value) {
+			_label = value;
+		}
+
+		@Override
+		public final void writeTo(de.haumacher.msgbuf.json.JsonWriter out) throws java.io.IOException {
+			writeContent(out);
+		}
+
+		@Override
+		protected void writeFields(de.haumacher.msgbuf.json.JsonWriter out) throws java.io.IOException {
+			super.writeFields(out);
+			out.name(LABEL__PROP);
+			out.value(getLabel());
+		}
+
+		@Override
+		protected void readField(de.haumacher.msgbuf.json.JsonReader in, String field) throws java.io.IOException {
+			switch (field) {
+				case LABEL__PROP: setLabel(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 				default: super.readField(in, field);
 			}
 		}
@@ -146,7 +220,13 @@ public class DropdownSelectState_Impl extends com.top_logic.layout.react.state.i
 
 	private com.top_logic.layout.react.state.DropdownSelectState.Orientation _orientation = com.top_logic.layout.react.state.DropdownSelectState.Orientation.HORIZONTAL;
 
+	private String _buttonImage = "";
+
+	private boolean _buttonLabelShown = false;
+
 	private final java.util.List<com.top_logic.layout.react.state.DropdownSelectState.Option> _options = new java.util.ArrayList<>();
+
+	private final java.util.List<com.top_logic.layout.react.state.DropdownSelectState.OptionGroup> _groups = new java.util.ArrayList<>();
 
 	private boolean _optionsLoaded = false;
 
@@ -206,6 +286,38 @@ public class DropdownSelectState_Impl extends com.top_logic.layout.react.state.i
 	}
 
 	@Override
+	public final String getButtonImage() {
+		return _buttonImage;
+	}
+
+	@Override
+	public com.top_logic.layout.react.state.DropdownSelectState setButtonImage(String value) {
+		internalSetButtonImage(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getButtonImage()} without chain call utility. */
+	protected final void internalSetButtonImage(String value) {
+		_buttonImage = value;
+	}
+
+	@Override
+	public final boolean isButtonLabelShown() {
+		return _buttonLabelShown;
+	}
+
+	@Override
+	public com.top_logic.layout.react.state.DropdownSelectState setButtonLabelShown(boolean value) {
+		internalSetButtonLabelShown(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #isButtonLabelShown()} without chain call utility. */
+	protected final void internalSetButtonLabelShown(boolean value) {
+		_buttonLabelShown = value;
+	}
+
+	@Override
 	public final java.util.List<com.top_logic.layout.react.state.DropdownSelectState.Option> getOptions() {
 		return _options;
 	}
@@ -237,6 +349,40 @@ public class DropdownSelectState_Impl extends com.top_logic.layout.react.state.i
 	@Override
 	public final void removeOption(com.top_logic.layout.react.state.DropdownSelectState.Option value) {
 		_options.remove(value);
+	}
+
+	@Override
+	public final java.util.List<com.top_logic.layout.react.state.DropdownSelectState.OptionGroup> getGroups() {
+		return _groups;
+	}
+
+	@Override
+	public com.top_logic.layout.react.state.DropdownSelectState setGroups(java.util.List<? extends com.top_logic.layout.react.state.DropdownSelectState.OptionGroup> value) {
+		internalSetGroups(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getGroups()} without chain call utility. */
+	protected final void internalSetGroups(java.util.List<? extends com.top_logic.layout.react.state.DropdownSelectState.OptionGroup> value) {
+		if (value == null) throw new IllegalArgumentException("Property 'groups' cannot be null.");
+		_groups.clear();
+		_groups.addAll(value);
+	}
+
+	@Override
+	public com.top_logic.layout.react.state.DropdownSelectState addGroup(com.top_logic.layout.react.state.DropdownSelectState.OptionGroup value) {
+		internalAddGroup(value);
+		return this;
+	}
+
+	/** Implementation of {@link #addGroup(com.top_logic.layout.react.state.DropdownSelectState.OptionGroup)} without chain call utility. */
+	protected final void internalAddGroup(com.top_logic.layout.react.state.DropdownSelectState.OptionGroup value) {
+		_groups.add(value);
+	}
+
+	@Override
+	public final void removeGroup(com.top_logic.layout.react.state.DropdownSelectState.OptionGroup value) {
+		_groups.remove(value);
 	}
 
 	@Override
@@ -459,9 +605,19 @@ public class DropdownSelectState_Impl extends com.top_logic.layout.react.state.i
 		getDisplay().writeTo(out);
 		out.name(ORIENTATION__PROP);
 		getOrientation().writeTo(out);
+		out.name(BUTTON_IMAGE__PROP);
+		out.value(getButtonImage());
+		out.name(BUTTON_LABEL_SHOWN__PROP);
+		out.value(isButtonLabelShown());
 		out.name(OPTIONS__PROP);
 		out.beginArray();
 		for (com.top_logic.layout.react.state.DropdownSelectState.Option x : getOptions()) {
+			x.writeTo(out);
+		}
+		out.endArray();
+		out.name(GROUPS__PROP);
+		out.beginArray();
+		for (com.top_logic.layout.react.state.DropdownSelectState.OptionGroup x : getGroups()) {
 			x.writeTo(out);
 		}
 		out.endArray();
@@ -486,6 +642,8 @@ public class DropdownSelectState_Impl extends com.top_logic.layout.react.state.i
 		switch (field) {
 			case DISPLAY__PROP: setDisplay(com.top_logic.layout.react.state.DropdownSelectState.Display.readDisplay(in)); break;
 			case ORIENTATION__PROP: setOrientation(com.top_logic.layout.react.state.DropdownSelectState.Orientation.readOrientation(in)); break;
+			case BUTTON_IMAGE__PROP: setButtonImage(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
+			case BUTTON_LABEL_SHOWN__PROP: setButtonLabelShown(in.nextBoolean()); break;
 			case OPTIONS__PROP: {
 				java.util.List<com.top_logic.layout.react.state.DropdownSelectState.Option> newValue = new java.util.ArrayList<>();
 				in.beginArray();
@@ -494,6 +652,16 @@ public class DropdownSelectState_Impl extends com.top_logic.layout.react.state.i
 				}
 				in.endArray();
 				setOptions(newValue);
+			}
+			break;
+			case GROUPS__PROP: {
+				java.util.List<com.top_logic.layout.react.state.DropdownSelectState.OptionGroup> newValue = new java.util.ArrayList<>();
+				in.beginArray();
+				while (in.hasNext()) {
+					newValue.add(com.top_logic.layout.react.state.DropdownSelectState.OptionGroup.readOptionGroup(in));
+				}
+				in.endArray();
+				setGroups(newValue);
 			}
 			break;
 			case OPTIONS_LOADED__PROP: setOptionsLoaded(in.nextBoolean()); break;

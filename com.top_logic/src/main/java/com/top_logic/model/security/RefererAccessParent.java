@@ -27,7 +27,7 @@ import com.top_logic.model.resources.TLPartInOwnerResourceProvider;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.boundsec.CommandGroupReference;
-import com.top_logic.tool.boundsec.CommandHandler.Config.ToCommandGroupReference;
+import com.top_logic.tool.boundsec.ToCommandGroupReference;
 
 /**
  * {@link AccessParentDefinition} delegating to the objects that point to an object through a

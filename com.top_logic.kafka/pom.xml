@@ -13,10 +13,6 @@
 	<description>Apache Kafka bus connectivity.</description>
 	<url>https://github.com/top-logic/tl-engine/</url>
 
-	<properties>
-		<dependency-check.skip>true</dependency-check.skip>
-	</properties>
-
   <dependencies>
     <dependency>
       <groupId>com.top-logic</groupId>
@@ -28,6 +24,17 @@
       <groupId>com.top-logic</groupId>
       <artifactId>tl-core</artifactId>
       <type>test-jar</type>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-core-classic</artifactId>
+      <type>test-jar</type>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-core-classic</artifactId>
       <scope>test</scope>
     </dependency>
 	<dependency>
@@ -49,18 +56,7 @@
 	<dependency>
 	    <groupId>org.apache.kafka</groupId>
 	    <artifactId>kafka-clients</artifactId>
-	    <exclusions>
-            <exclusion>
-                <groupId>org.lz4</groupId>
-                <artifactId>lz4-java</artifactId>
-            </exclusion>
-        </exclusions>
 	</dependency>
-	<dependency>
-        <groupId>at.yawk.lz4</groupId>
-            <artifactId>lz4-java</artifactId>
-            <version>1.16.0</version>
-    </dependency>
 	<dependency>
 	    <groupId>org.apache.kafka</groupId>
 	    <artifactId>connect-api</artifactId>

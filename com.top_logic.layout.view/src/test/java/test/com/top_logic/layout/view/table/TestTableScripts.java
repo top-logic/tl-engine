@@ -40,7 +40,7 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.layout.view.channel.ViewChannel;
-import com.top_logic.layout.view.element.CompositionTableElement;
+import com.top_logic.layout.view.element.AttributeTableElement;
 import com.top_logic.layout.view.element.ResourceDisplayByExpression;
 import com.top_logic.layout.view.element.TableElement;
 import com.top_logic.layout.view.element.TreeTableElement;
@@ -75,7 +75,7 @@ public class TestTableScripts extends BasicTestCase {
 
 	private static final String TABLE = "table";
 
-	private static final String COMPOSITION_TABLE = "composition-table";
+	private static final String ATTRIBUTE_TABLE = "attribute-table";
 
 	private static final String TREE_TABLE = "tree-table";
 
@@ -112,8 +112,8 @@ public class TestTableScripts extends BasicTestCase {
 		assertScope(List.of("f", "item"), table, RowClassConfig.ROW_CLASS);
 		assertEquals("rowf", RowFunction.rowClass(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, table).bind(List.of(_factor)).apply("row"));
 
-		CompositionTableElement.Config composition = (CompositionTableElement.Config) parse(COMPOSITION_TABLE,
-			"<composition-table attribute='parts' row-class='$row'/>");
+		AttributeTableElement.Config composition = (AttributeTableElement.Config) parse(ATTRIBUTE_TABLE,
+			"<attribute-table attribute='parts' row-class='$row'/>");
 		assertScope(List.of("row"), composition, RowClassConfig.ROW_CLASS);
 		assertEquals("part", RowFunction.rowClass(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, composition).bind(List.of()).apply("part"));
 
@@ -139,8 +139,8 @@ public class TestTableScripts extends BasicTestCase {
 		assertEquals(ValueColor.WARNING, RowFunction.rowRole(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, table).bind(List.of(_factor)).apply("f"));
 		assertNull(RowFunction.rowRole(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, table).bind(List.of(_factor)).apply("other"));
 
-		CompositionTableElement.Config composition = (CompositionTableElement.Config) parse(COMPOSITION_TABLE,
-			"<composition-table attribute='parts' row-role='$row'/>");
+		AttributeTableElement.Config composition = (AttributeTableElement.Config) parse(ATTRIBUTE_TABLE,
+			"<attribute-table attribute='parts' row-role='$row'/>");
 		assertScope(List.of("row"), composition, RowRoleConfig.ROW_ROLE);
 		assertEquals(ValueColor.CATEGORY_3, RowFunction.rowRole(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, composition).bind(List.of()).apply("category-3"));
 		assertNull("An empty text names no role.", RowFunction.rowRole(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, composition).bind(List.of()).apply(""));
@@ -695,7 +695,7 @@ public class TestTableScripts extends BasicTestCase {
 		DefaultInstantiationContext context = new DefaultInstantiationContext(TestTableScripts.class);
 		Map<String, ConfigurationDescriptor> descriptors = Map.of(
 			TABLE, TypedConfiguration.getConfigurationDescriptor(TableElement.Config.class),
-			COMPOSITION_TABLE, TypedConfiguration.getConfigurationDescriptor(CompositionTableElement.Config.class),
+			ATTRIBUTE_TABLE, TypedConfiguration.getConfigurationDescriptor(AttributeTableElement.Config.class),
 			TREE_TABLE, TypedConfiguration.getConfigurationDescriptor(TreeTableElement.Config.class));
 		ConfigurationReader reader =
 			new ConfigurationReader(context, Collections.singletonMap(tag, descriptors.get(tag)));

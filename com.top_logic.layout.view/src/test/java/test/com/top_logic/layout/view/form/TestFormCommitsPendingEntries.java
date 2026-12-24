@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 import junit.framework.Test;
 
@@ -30,13 +31,15 @@ import com.top_logic.element.config.ModuleConfig;
 import com.top_logic.element.meta.kbbased.storage.mappings.DirectMapping;
 import com.top_logic.layout.configedit.ConfigControlService;
 import com.top_logic.layout.configedit.ConfigFieldModel;
-import com.top_logic.layout.configedit.PolymorphicOptions;
+import com.top_logic.layout.configedit.ConfigTypeChoice;
 import com.top_logic.layout.form.model.FieldModel;
+import com.top_logic.layout.form.model.SelectFieldModel;
 import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
+import com.top_logic.layout.react.control.form.FieldValueArguments;
 import com.top_logic.layout.react.control.form.ReactFormFieldControl;
 import com.top_logic.layout.react.control.select.ReactDropdownSelectControl;
 import com.top_logic.layout.react.field.FieldSpec;
@@ -139,7 +142,7 @@ public class TestFormCommitsPendingEntries extends BasicTestCase {
 	 */
 	public void testUnconfirmedEntryIsSaved() {
 		_form.enterEditMode();
-		click(addButton());
+		addEntry();
 		fillMandatoryValues();
 		assertNotNull("The new entry must be pending.", button(confirmLabel()));
 		assertTrue("A pending entry is not yet part of the value.", storedAnnotations().isEmpty());
@@ -155,49 +158,23 @@ public class TestFormCommitsPendingEntries extends BasicTestCase {
 	}
 
 	/**
-	 * An entry whose confirmation is refused keeps the form from being saved, and stays pending, so
-	 * that nothing the user entered is lost.
+	 * A type an annotation already has, pending or confirmed, is not offered for a new one: the
+	 * annotations are keyed by their type, so its entry could never be confirmed.
 	 */
-	public void testRefusedEntryRefusesTheSave() {
+	public void testATypeInUseIsNotOfferedAgain() {
 		_form.enterEditMode();
-		// Two entries of the same kind: the annotations are keyed by their kind, so only the first
-		// can be confirmed.
-		click(addButton());
-		click(addButton());
+		addEntry(TLModuleDisplayGroup.class);
+		assertFalse("A pending entry's type is not offered again.", offeredTypes().contains(TLModuleDisplayGroup.class));
+		assertFalse("Other types are still offered.", offeredTypes().isEmpty());
+
 		fillMandatoryValues();
-		List<ReactDropdownSelectControl> selectors = typeSelectors();
-		FieldModel first = selectors.get(0).getFieldModel();
-		FieldModel second = selectors.get(selectors.size() - 1).getFieldModel();
-		assertFalse("A new entry is preselected with a type not yet used.",
-			first.getValue().equals(second.getValue()));
-		second.setValue(first.getValue());
+		click(button(confirmLabel()));
+		assertFalse("A confirmed entry's type is not offered again.",
+			offeredTypes().contains(TLModuleDisplayGroup.class));
 
-		TopLogicException refusal = null;
-		try {
-			_form.executeSave();
-		} catch (TopLogicException ex) {
-			refusal = ex;
-		}
-
-		assertNotNull("The save must be refused.", refusal);
-		assertEquals(com.top_logic.layout.configedit.I18NConstants.ERROR_ENTRY_NOT_TAKEN__REASON.getKey(),
-			refusal.getErrorKey().getKey());
-		assertTrue("The form must stay in edit mode.", _form.isEditMode());
-		assertTrue("Nothing must have been stored.", storedAnnotations().isEmpty());
-		assertEquals("The entry that could be confirmed is in the field's value.", 1, fieldValue().size());
-		assertNotNull("The refused entry must still be pending.", button(confirmLabel()));
-
-		String message = Resources.getInstance().getString(refusal.getErrorKey());
-		assertTrue("The type must be named as the type selector names it: " + message,
-			message.contains(PolymorphicOptions.labelFor(TLModuleDisplayGroup.class)));
-		assertFalse("The type must not be named by its class: " + message, message.contains("interface "));
-
-		selectors = typeSelectors();
-		assertNotNull("The refused entry's type selector must show the reason.",
-			selectors.get(selectors.size() - 1).getFieldModel().getError());
-
-		_form.executeCancel();
-		assertTrue(storedAnnotations().isEmpty());
+		_form.executeSave();
+		assertFalse("The save must have gone through.", _form.isEditMode());
+		assertEquals(1, storedAnnotations().size());
 	}
 
 	/**
@@ -206,7 +183,7 @@ public class TestFormCommitsPendingEntries extends BasicTestCase {
 	 */
 	public void testIncompleteEntryStaysPendingAndRefusesTheSave() {
 		_form.enterEditMode();
-		click(addButton());
+		addEntry(TLModuleDisplayGroup.class);
 
 		TopLogicException refusal = null;
 		try {
@@ -225,15 +202,15 @@ public class TestFormCommitsPendingEntries extends BasicTestCase {
 	}
 
 	/**
-	 * Accepting the preselected type of each new entry never leads into a duplicate: a new entry
-	 * is preselected with a type the list does not use yet.
+	 * Taking the first type offered for each new entry never leads into a duplicate: only types the
+	 * list does not use yet are offered.
 	 */
-	public void testNewEntriesArePreselectedWithUnusedTypes() {
+	public void testNewEntriesAreOfferedUnusedTypes() {
 		_form.enterEditMode();
-		click(addButton());
+		addEntry();
 		fillMandatoryValues();
 		click(button(confirmLabel()));
-		click(addButton());
+		addEntry();
 		fillMandatoryValues();
 
 		_form.executeSave();
@@ -267,7 +244,7 @@ public class TestFormCommitsPendingEntries extends BasicTestCase {
 	 */
 	public void testConfirmedEntryIsSaved() {
 		_form.enterEditMode();
-		click(addButton());
+		addEntry();
 		fillMandatoryValues();
 		click(button(confirmLabel()));
 		assertNull("Nothing is pending anymore.", button(confirmLabel()));
@@ -309,20 +286,44 @@ public class TestFormCommitsPendingEntries extends BasicTestCase {
 		}
 	}
 
-	/** The type selectors of the edited annotations, in display order. */
-	private List<ReactDropdownSelectControl> typeSelectors() {
-		List<ReactDropdownSelectControl> result = new ArrayList<>();
-		collectSelectors(_field.getInnerControl(), result);
+	/** The button offering the types of annotation to add. */
+	private ReactDropdownSelectControl chooser() {
+		ReactDropdownSelectControl result = findChooser(_field.getInnerControl());
+		assertNotNull("The types to add must be offered.", result);
 		return result;
 	}
 
-	private static void collectSelectors(ReactControl control, List<ReactDropdownSelectControl> result) {
-		if (control instanceof ReactDropdownSelectControl select) {
-			result.add(select);
+	private static ReactDropdownSelectControl findChooser(ReactControl control) {
+		if (ConfigTypeChoice.CHOOSE_BUTTON_NAME.equals(control.scriptingName())) {
+			return (ReactDropdownSelectControl) control;
 		}
 		for (ReactControl child : control.displayedChildren()) {
-			collectSelectors(child, result);
+			ReactDropdownSelectControl found = findChooser(child);
+			if (found != null) {
+				return found;
+			}
 		}
+		return null;
+	}
+
+	/** The types offered for a new annotation. */
+	private List<?> offeredTypes() {
+		return ((SelectFieldModel) chooser().getFieldModel()).getOptions();
+	}
+
+	/** Adds an annotation of the first type offered. */
+	private void addEntry() {
+		addEntry(offeredTypes().get(0));
+	}
+
+	/** Adds an annotation of the given type, as the user picks it in the list of types. */
+	private void addEntry(Object type) {
+		ReactDropdownSelectControl chooser = chooser();
+		chooser.executeClientCommand(ReactDropdownSelectControl.CMD_LOAD_OPTIONS, Collections.emptyMap());
+		String id = chooser.objectIdentities().idOf(type);
+		assertNotNull("Not offered: " + type, id);
+		chooser.executeClientCommand(ReactFormFieldControl.CMD_VALUE_CHANGED,
+			Map.of(FieldValueArguments.VALUE, List.of(id)));
 	}
 
 	private static void click(ReactButtonControl button) {
@@ -330,24 +331,20 @@ public class TestFormCommitsPendingEntries extends BasicTestCase {
 		button.executeCommand("click", Collections.emptyMap());
 	}
 
-	private ReactButtonControl addButton() {
-		return find(_field.getInnerControl(), true, null);
-	}
-
 	private ReactButtonControl button(String label) {
-		return find(_field.getInnerControl(), false, label);
+		return find(_field.getInnerControl(), label);
 	}
 
-	/** The first button below the given control with the given label, or starting with "+". */
-	private static ReactButtonControl find(ReactControl control, boolean add, String label) {
+	/** The first button below the given control with the given label. */
+	private static ReactButtonControl find(ReactControl control, String label) {
 		if (control instanceof ReactButtonControl button) {
 			String buttonLabel = String.valueOf(button.scriptingScalarState().get("label"));
-			if (add ? buttonLabel.startsWith("+") : buttonLabel.equals(label)) {
+			if (buttonLabel.equals(label)) {
 				return button;
 			}
 		}
 		for (ReactControl child : control.displayedChildren()) {
-			ReactButtonControl found = find(child, add, label);
+			ReactButtonControl found = find(child, label);
 			if (found != null) {
 				return found;
 			}

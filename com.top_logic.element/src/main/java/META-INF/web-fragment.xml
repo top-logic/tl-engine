@@ -10,11 +10,4 @@
 >
     <name>tl-element</name>
 
-    <jsp-config>
-	    <taglib>
-	        <taglib-uri>meta</taglib-uri>
-	        <taglib-location>/WEB-INF/tlds/meta.tld</taglib-location>
-	    </taglib>
-    </jsp-config>
-
 </web-fragment>

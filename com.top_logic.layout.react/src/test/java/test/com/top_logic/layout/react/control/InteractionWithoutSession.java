@@ -11,8 +11,8 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadContextManager;
+import com.top_logic.layout.DummyControlScope;
 import com.top_logic.layout.basic.DummyDisplayContext;
-import com.top_logic.layout.basic.component.ControlSupport;
 
 /**
  * The display context of an interaction whose request belongs to no session, as much of an
@@ -40,7 +40,7 @@ public final class InteractionWithoutSession extends DummyDisplayContext {
 	 * Creates an {@link InteractionWithoutSession}.
 	 */
 	public InteractionWithoutSession() {
-		initScope(new ControlSupport(null));
+		initScope(new DummyControlScope());
 	}
 
 	/**

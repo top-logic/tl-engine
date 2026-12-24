@@ -44,6 +44,12 @@
 							multiple="true"
 							type="Part"
 						/>
+						<reference name="looseParts"
+							composite="true"
+							kind="forwards"
+							multiple="true"
+							type="Part"
+						/>
 						<reference name="place"
 							kind="forwards"
 							type="Place"

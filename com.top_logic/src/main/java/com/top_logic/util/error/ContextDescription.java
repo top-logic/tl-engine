@@ -6,12 +6,10 @@
 package com.top_logic.util.error;
 
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.tool.boundsec.HandlerResult;
 
 /**
  * Provider for internationalized failure dialog context descriptions.
  * 
- * @see HandlerResult#init(ContextDescription)
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */

@@ -10,6 +10,9 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Function;
@@ -29,7 +32,7 @@ import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.model.annotate.ui.ValueColor;
-import com.top_logic.table.CellContent;
+import com.top_logic.table.Aggregator;
 import com.top_logic.table.Column;
 import com.top_logic.table.ColumnView;
 import com.top_logic.table.Group;
@@ -63,9 +66,11 @@ import com.top_logic.util.Resources;
  * <p>
  * The structure of the table is kept as an outline of the sheet: a group header row is written as a
  * bold row heading its members, which are grouped below it, and a tree node is grouped below its
- * parent at its depth. Nothing is left out for being collapsed: every row is written visible at its
- * outline level, also the rows a collapsed group or tree node hides in the table (see
- * {@link TableView#allRows()}); the reader folds them with the buttons of the outline.
+ * parent at its depth. The {@link Aggregator#exportValue(Group) aggregates} of the columns stand in
+ * the header row of the group as typed values in the format of their column. Nothing is left out for
+ * being collapsed: every row is written visible at its outline level, also the rows a collapsed group
+ * or tree node hides in the table (see {@link TableView#allRows()}); the reader folds them with the
+ * buttons of the outline.
  * </p>
  *
  * <p>
@@ -88,6 +93,10 @@ public class TableViewExcelExport {
 
 	/** Font size of the header row, matching the export of a classic table. */
 	private static final double HEADER_FONT_SIZE = 12.0;
+
+	/** The kinds of values a renderer tells apart, see {@link #sameKind(Object, Object)}. */
+	private static final List<Class<?>> VALUE_KINDS =
+		List.of(Number.class, Date.class, Boolean.class, Collection.class, String.class);
 
 	private final Function<String, ExcelCellRenderer> _renderers;
 
@@ -224,7 +233,7 @@ public class TableViewExcelExport {
 				// The custom context is the renderer's per-column state, created once per column as
 				// the export of a classic table does.
 				columns.add(new ExportColumn(label(columnView.label()), columnView.width(), renderer,
-					renderer.newCustomContext(null, null), columnView.headerRole()));
+					renderer.newCustomContext(ViewRenderContext.COLUMN), columnView.headerRole()));
 				if (index < frozenDisplayed) {
 					frozen++;
 				}
@@ -272,17 +281,19 @@ public class TableViewExcelExport {
 	}
 
 	/**
-	 * The texts of a group header or aggregation row: what the table displays in its cells, with
-	 * the group's value and size in the first exported column.
+	 * The cells of a group header or aggregation row: the {@link Aggregator#exportValue(Group) exported
+	 * aggregates} of the columns, with the group's value and size in the first exported column of a
+	 * group header.
 	 */
 	private static <R> List<Object> groupCells(TableView<R> view, com.top_logic.table.Row<R> row,
 			List<Column<R, ?>> columns) {
 		List<Object> result = new ArrayList<>(columns.size());
 		for (Column<R, ?> column : columns) {
-			result.add(text(view.cell(row, column.name())));
-		}
-		if (row.kind() == RowKind.GROUP_HEADER && !result.isEmpty()) {
-			result.set(0, groupLabel(view, row.group()));
+			if (row.kind() == RowKind.GROUP_HEADER && result.isEmpty()) {
+				result.add(groupLabel(view, row.group()));
+			} else {
+				result.add(column.aggregate().map(aggregator -> aggregator.exportValue(row.group())).orElse(null));
+			}
 		}
 		return result;
 	}
@@ -298,19 +309,6 @@ public class TableViewExcelExport {
 	 */
 	private static <R> String groupLabel(TableView<R> view, Group<R> group) {
 		return view.groupText(group) + " (" + group.size() + ")";
-	}
-
-	private static String text(CellContent content) {
-		if (content instanceof CellContent.Text text) {
-			return text.text();
-		}
-		if (content instanceof CellContent.Labeled labeled) {
-			return labeled.text();
-		}
-		if (content instanceof CellContent.Placeholder placeholder) {
-			return placeholder.text();
-		}
-		return "";
 	}
 
 	private static String label(ResKey key) {
@@ -353,6 +351,7 @@ public class TableViewExcelExport {
 		}
 
 		List<ExportRow> rows = snapshot.rows();
+		List<Object> samples = samples(rows, columns.size());
 		int total = rows.size();
 		boolean outline = false;
 		int done = 0;
@@ -361,7 +360,7 @@ public class TableViewExcelExport {
 			writer.newRow();
 			int excelRow = writer.currentRow();
 			if (row.header()) {
-				writeGroup(writer, row.cells());
+				writeGroup(writer, columns, contexts, samples, row, done, excelRow);
 			} else {
 				writeData(writer, columns, contexts, row, done, excelRow);
 			}
@@ -465,12 +464,78 @@ public class TableViewExcelExport {
 		return new ExcelValue(0, 0, cell, fill);
 	}
 
-	private static void writeGroup(ExcelWriter writer, List<Object> cells) throws IOException {
-		for (Object text : cells) {
-			ExcelValue cell = new ExcelValue(0, 0, text);
-			cell.setBold();
-			writer.write(cell);
+	/**
+	 * For each column, the first value of a data row, {@code null} for a column without a value.
+	 */
+	private static List<Object> samples(List<ExportRow> rows, int columnCount) {
+		Object[] result = new Object[columnCount];
+		int missing = columnCount;
+		for (ExportRow row : rows) {
+			if (missing == 0) {
+				break;
+			}
+			if (row.header()) {
+				continue;
+			}
+			for (int n = 0; n < columnCount; n++) {
+				if (result[n] == null && row.cells().get(n) != null) {
+					result[n] = row.cells().get(n);
+					missing--;
+				}
+			}
 		}
+		return Arrays.asList(result);
+	}
+
+	/**
+	 * Writes a group header or aggregation row in bold: a text as it is, any other aggregate as the
+	 * renderer of the column writes the values of the data rows.
+	 *
+	 * <p>
+	 * An aggregate of another kind than these values - the number of members in a column of accounts -
+	 * is written by the {@link DefaultExcelCellRenderer}, since the renderer of the column expects the
+	 * values of the column.
+	 * </p>
+	 */
+	private static void writeGroup(ExcelWriter writer, List<ExportColumn> columns, List<ViewRenderContext> contexts,
+			List<Object> samples, ExportRow row, int modelRow, int excelRow) throws IOException {
+		List<Object> values = row.cells();
+		for (int n = 0, size = columns.size(); n < size; n++) {
+			Object value = values.get(n);
+			Object cell;
+			if (value == null || value instanceof String) {
+				cell = value == null ? "" : value;
+			} else if (sameKind(value, samples.get(n))) {
+				ViewRenderContext context = contexts.get(n);
+				context.update(value, modelRow, excelRow, n);
+				cell = columns.get(n).renderer().renderCell(context);
+			} else {
+				ExcelCellRenderer renderer = DefaultExcelCellRenderer.INSTANCE;
+				ViewRenderContext context = new ViewRenderContext(renderer.newCustomContext(ViewRenderContext.COLUMN));
+				context.update(value, modelRow, excelRow, n);
+				cell = renderer.renderCell(context);
+			}
+			ExcelValue bold = cell instanceof ExcelValue excelValue ? excelValue : new ExcelValue(0, 0, cell);
+			bold.setBold();
+			writer.write(bold);
+		}
+	}
+
+	/**
+	 * Whether the given aggregate can be written like the given value of the column: numbers are of
+	 * one kind whatever their class, and so are dates, collections, and everything else that is no
+	 * text.
+	 */
+	private static boolean sameKind(Object aggregate, Object value) {
+		if (value == null) {
+			return false;
+		}
+		for (Class<?> kind : VALUE_KINDS) {
+			if (kind.isInstance(aggregate) || kind.isInstance(value)) {
+				return kind.isInstance(aggregate) && kind.isInstance(value);
+			}
+		}
+		return true;
 	}
 
 	/**
@@ -555,8 +620,7 @@ public class TableViewExcelExport {
 	 * @param renderer
 	 *        How a value of the column is written into a cell.
 	 * @param customContext
-	 *        The renderer's {@link ExcelCellRenderer#newCustomContext(com.top_logic.layout.table.TableModel,
-	 *        com.top_logic.layout.table.model.Column) context} of this column.
+	 *        The renderer's {@link ExcelCellRenderer#newCustomContext(ExcelCellRenderer.ColumnContext) context} of this column.
 	 * @param headerRole
 	 *        The {@link ColumnView#headerRole() color role} of the heading, {@code null} for none.
 	 */
@@ -569,9 +633,10 @@ public class TableViewExcelExport {
 	 * A row of an export.
 	 *
 	 * @param cells
-	 *        The cell values of a data row, or the cell texts of a group header, in column order.
+	 *        The cell values of a data row, or the heading and the aggregates of a group header, in
+	 *        column order.
 	 * @param header
-	 *        Whether the row is a group header (or aggregation row), written from texts.
+	 *        Whether the row is a group header (or aggregation row), written in bold.
 	 * @param level
 	 *        The outline level of the row.
 	 * @param roles

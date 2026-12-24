@@ -94,6 +94,7 @@ import com.top_logic.layout.view.table.ColumnsConfig;
 import com.top_logic.layout.view.table.DeclaredFilters;
 import com.top_logic.layout.view.table.FilterStateConfig;
 import com.top_logic.layout.view.table.FilterStateTemplate;
+import com.top_logic.layout.view.table.OfferColumnsConfig;
 import com.top_logic.layout.view.table.RowAsConfig;
 import com.top_logic.layout.view.table.RowCommandColumn;
 import com.top_logic.layout.view.table.RowFunction;
@@ -154,8 +155,8 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	 * selected, filtered, activated and dragged - whatever computes the rows.
 	 */
 	@TypeIcon("css:bi bi-table")
-	public interface Config extends UIElement.Config, Inputs, ActionScopeDefinition, RowAsConfig, LockHandlerOptions,
-			WithCommitMessage {
+	public interface Config extends UIElement.Config, Inputs, ActionScopeDefinition, RowAsConfig, OfferColumnsConfig,
+			LockHandlerOptions, WithCommitMessage {
 
 	/** Access to the default methods of this interface for the configuration proxy. */
 	Lookup LOOKUP = MethodHandles.lookup();
@@ -235,8 +236,15 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		 * <p>
 		 * The first type is the row type: the columns are resolved against it, and a table
 		 * declaring no columns shows its main properties. The attributes of all types that no
-		 * displayed column covers are offered in the column selection. The types are part of the
-		 * table's identity, under which its personalization is stored.
+		 * displayed column covers are offered in the column selection, unless
+		 * {@link #getOfferColumns()} switches the offer off; without types, nothing is offered. The
+		 * types are part of the table's identity, under which its personalization is stored.
+		 * </p>
+		 *
+		 * <p>
+		 * Where the rows can be of more than one concrete type - the types listed here and their
+		 * specializations taken together -, the column selection offers the type of the row as well.
+		 * A column of the attribute <code>tType</code> shows it from the start.
 		 * </p>
 		 *
 		 * <p>
@@ -255,10 +263,11 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		 * <p>
 		 * The computed types mean exactly what the same types configured in {@link #getTypes()}
 		 * mean: the first is the row type, the attributes of all of them are offered in the column
-		 * selection, and the table's identity, under which its personalization is stored, is built
-		 * from their names - with a {@link #getPersonalizationKey() personalization key}, too - so
-		 * the column choices of the user are kept per type. A result of nothing means no types, as
-		 * an unset {@link #getTypes()} does.
+		 * selection, as is the type of the row where it can be one of several, and the table's
+		 * identity, under which its personalization is stored, is built from their names - with a
+		 * {@link #getPersonalizationKey() personalization key}, too - so the column choices of the
+		 * user are kept per type. A result of nothing means no types, as an unset
+		 * {@link #getTypes()} does.
 		 * </p>
 		 *
 		 * <p>
@@ -415,6 +424,12 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 
 		/**
 		 * Optional {@link ViewChannel} to write the selected row object(s) to.
+		 *
+		 * <p>
+		 * A table editing its rows (see {@link #getRowEdit()}) writes the stored objects of the
+		 * selected rows, also while they hold unsaved changes. A new row is not on the channel
+		 * until it is saved.
+		 * </p>
 		 */
 		@Name(SELECTION)
 		@Format(ChannelRefFormat.class)
@@ -634,6 +649,11 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		 * collapsed one; a group header is no row object and is left out. The list follows every
 		 * change of the table - filtering, searching, sorting, expanding, collapsing and a refresh
 		 * of the rows - and is written only when the displayed objects or their order changed.
+		 * </p>
+		 *
+		 * <p>
+		 * While the table edits its rows, the list holds their stored objects, as the
+		 * {@link #getSelection() selection} does. A row being added is left out until it is saved.
 		 * </p>
 		 *
 		 * <p>
@@ -1269,7 +1289,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		if (createsRows) {
 			contribute(scope, lifetime, control.getAddRowCommand());
 		}
-		if (binding.getRemoveMode() != RowSetBinding.RemoveMode.NONE
+		if (binding.offersRemoval()
 			&& _config.getSelectionMode() == SelectionMode.MULTI) {
 			contribute(scope, lifetime, control.getRemoveSelectedRowsCommand());
 		}
@@ -2065,21 +2085,44 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	 *        The {@link #types(Object[]) types} of the rows for this build of the table.
 	 */
 	public TableId tableId(RowTypes types) {
-		String personalizationKey = _config.getPersonalizationKey();
+		return tableId(_config.getPersonalizationKey(), types.qualifiedNames(), types.isComputed(), _declaredNames);
+	}
+
+	/**
+	 * The stable identity of a table, under which its personalization and the user's saved filters
+	 * are stored: the given personalization key when there is one, else the structural signature
+	 * built from the given row sources and declared columns.
+	 *
+	 * @param personalizationKey
+	 *        The {@link com.top_logic.layout.view.UIElement.Config#getPersonalizationKey()
+	 *        configured personalization key}, {@code null} or empty for none.
+	 * @param sources
+	 *        The qualified names of what the rows come from - the row types of a table, the
+	 *        reference holding the rows of the table of an attribute.
+	 * @param computedSources
+	 *        Whether the sources are only known at runtime, so that they are part of the identity
+	 *        even with a personalization key: the table keeps a personalization of its own per
+	 *        source it is built for.
+	 * @param declaredNames
+	 *        The names of the columns the table declares.
+	 * @see #tableId(RowTypes)
+	 */
+	public static TableId tableId(String personalizationKey, Collection<String> sources, boolean computedSources,
+			Collection<String> declaredNames) {
 		if (!StringServices.isEmpty(personalizationKey)) {
 			// Namespaced, so that a short key cannot collide with the structural signature of some
 			// other table.
-			if (!types.isComputed()) {
+			if (!computedSources) {
 				return new TableId(KEY_PREFIX + personalizationKey);
 			}
-			return new TableId(KEY_PREFIX + personalizationKey + '|' + String.join(",", types.qualifiedNames()));
+			return new TableId(KEY_PREFIX + personalizationKey + '|' + String.join(",", sources));
 		}
 		StringBuilder key = new StringBuilder();
-		for (String type : types.qualifiedNames()) {
-			key.append(type).append(',');
+		for (String source : sources) {
+			key.append(source).append(',');
 		}
 		key.append('|');
-		for (String column : _declaredNames) {
+		for (String column : declaredNames) {
 			key.append(column).append(',');
 		}
 		return new TableId(key.toString());
@@ -2095,10 +2138,11 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	 * instances of that type are presented by - and everything else the type holds is offered, so
 	 * that a table without a column configuration of its own still starts with a set of columns
 	 * someone chose. A row type declaring no main properties shows all of its non-hidden attributes.
+	 * What is offered is described at {@link ColumnDeclarations#offeredColumns(Collection, List)}.
 	 * </p>
 	 *
 	 * <p>
-	 * A table that would have no column at all - one declaring nothing over rows of a type without
+	 * A table that would show no column at all - one declaring nothing over rows of a type without
 	 * attributes - shows the rows themselves in the {@link ColumnDeclarations#objectColumn(TLStructuredType)
 	 * object column}.
 	 * </p>
@@ -2110,26 +2154,25 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	 */
 	public List<ColumnDeclaration> columns(RowTypes types, TLStructuredType rowType) {
 		List<ColumnDeclaration> displayed =
-			_declarations.isEmpty() ? ColumnDeclarations.mainColumns(rowType) : _declarations;
+			_declarations.isEmpty() ? ColumnDeclarations.defaultColumns(rowType) : _declarations;
+		if (displayed.isEmpty()) {
+			throw new IllegalStateException(
+				"A table requires either explicit <column>s or a resolvable row type to derive them from.");
+		}
 		List<String> displayedNames =
 			_declarations.isEmpty() ? ColumnDeclarations.declaredNames(displayed) : _declaredNames;
 		List<ColumnDeclaration> result = new ArrayList<>(displayed);
 		result.addAll(offeredColumns(displayedNames, types, rowType));
-		if (result.isEmpty()) {
-			if (rowType == null) {
-				throw new IllegalStateException(
-					"A table requires either explicit <column>s or a resolvable row type to derive them from.");
-			}
-			return List.of(ColumnDeclarations.objectColumn(rowType));
-		}
 		return result;
 	}
 
 	/**
 	 * The columns this table <em>offers</em> in addition to the ones it shows: those of its
 	 * {@link #types(Object[]) types} that no displayed column covers and that a form would
-	 * display, too - so a user can add any attribute of the row type to the table through the
-	 * column selection, without the table having to enumerate them all.
+	 * display, too, and the type of the row where it can be one of several - so a user can add any
+	 * attribute of the row type to the table through the column selection, without the table having
+	 * to enumerate them all. Nothing is offered when the table switches the offer off with
+	 * {@link Config#getOfferColumns()}.
 	 *
 	 * @param covered
 	 *        The names of the displayed columns, which are not offered a second time.
@@ -2142,17 +2185,10 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 			TLStructuredType rowType) {
 		// Only explicitly stated types give a stable set of columns; a type guessed from the first
 		// row would offer different columns depending on the data at hand.
-		if (types.isEmpty()) {
+		if (!_config.getOfferColumns() || types.isEmpty()) {
 			return List.of();
 		}
-		Set<String> seen = new LinkedHashSet<>(covered);
-		List<ColumnDeclaration> result = new ArrayList<>();
-		for (TLStructuredType type : types.resolve(ColumnResolution.model(rowType))) {
-			List<ColumnDeclaration> offered = ColumnDeclarations.offeredColumns(seen, type);
-			seen.addAll(ColumnDeclarations.declaredNames(offered));
-			result.addAll(offered);
-		}
-		return result;
+		return ColumnDeclarations.offeredColumns(covered, types.resolve(ColumnResolution.model(rowType)));
 	}
 
 	/**

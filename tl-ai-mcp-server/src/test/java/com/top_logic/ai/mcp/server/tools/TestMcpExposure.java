@@ -12,6 +12,8 @@ import java.util.Map;
 
 import junit.framework.TestCase;
 
+import com.top_logic.ai.mcp.server.upload.FileUploadTool;
+import com.top_logic.ai.tool.api.AnnotatedTools;
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolExecutionContext;
 import com.top_logic.ai.tool.api.ToolGroups;
@@ -84,6 +86,19 @@ public class TestMcpExposure extends TestCase {
 	/** A tool the application does not have widens nothing and is skipped. */
 	public void testAnUnknownToolIsSkipped() {
 		assertEquals(List.of("data__search"), names(resolve(tool("no-such.tool"), tool("data.search"))));
+	}
+
+	/** The upload tool of the endpoint is published by its plain name or with the group it declares. */
+	public void testToolOfTheEndpoint() {
+		Tool upload = AnnotatedTools.from(new FileUploadTool()).get(0);
+		assertEquals(FileUploadTool.PREPARE_UPLOAD, upload.name());
+		assertEquals(ToolGroups.DATA_WRITE, upload.group());
+		_tools.put(upload.name(), upload);
+		_groups.put(upload.name(), upload.group());
+
+		assertEquals(List.of(FileUploadTool.PREPARE_UPLOAD), names(resolve(tool(FileUploadTool.PREPARE_UPLOAD))));
+		assertEquals(List.of(FileUploadTool.PREPARE_UPLOAD, "script-exec__changeData"),
+			names(resolve(group(ToolGroups.DATA_WRITE))).stream().sorted().toList());
 	}
 
 	/** An entry names a tool or a group: both, or neither, is refused. */

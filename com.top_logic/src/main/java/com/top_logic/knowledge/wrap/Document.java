@@ -8,11 +8,11 @@ package com.top_logic.knowledge.wrap;
 import java.io.IOError;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
-import java.util.Iterator;
 import java.util.List;
 
 import com.top_logic.basic.ConfigurationError;
@@ -29,14 +29,12 @@ import com.top_logic.dsa.util.MimeTypes;
 import com.top_logic.knowledge.analyze.AnalyzeException;
 import com.top_logic.knowledge.analyze.AnalyzeService;
 import com.top_logic.knowledge.analyze.DefaultAnalyzeService;
-import com.top_logic.knowledge.indexing.DefaultIndexingService;
-import com.top_logic.knowledge.indexing.IndexException;
-import com.top_logic.knowledge.indexing.IndexingService;
 import com.top_logic.knowledge.objects.DCMetaData;
 import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.Revision;
+import com.top_logic.knowledge.service.event.Modification;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLType;
@@ -328,17 +326,46 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
 	}
 
 	/**
-	 * Removes this document.
+	 * Removes this document together with its {@link DocumentVersion}s.
 	 * 
 	 * <p>
 	 * Since documents are versioned, the content of historic revisions stays accessible.
 	 * </p>
 	 * 
 	 * @return true, if removing succeeds.
+	 * 
+	 * @see #notifyUpcomingDeletion()
 	 */
 	public boolean delete() {
 		tHandle().delete();
 		return true;
+	}
+
+	/**
+	 * Deletes the {@link DocumentVersion}s of this document together with it.
+	 * 
+	 * <p>
+	 * A {@link DocumentVersion} references the historic state of its document. The knowledge base
+	 * therefore does not delete it when the document is deleted.
+	 * </p>
+	 */
+	@Override
+	public Modification notifyUpcomingDeletion() {
+		Modification result = super.notifyUpcomingDeletion();
+
+		List<? extends DocumentVersion> versions = DocumentVersion.getAllDocumentVersions(this);
+		if (versions.isEmpty()) {
+			return result;
+		}
+
+		List<DocumentVersion> toBeDeleted = new ArrayList<>(versions);
+		return result.andThen(() -> {
+			for (DocumentVersion version : toBeDeleted) {
+				if (version.tValid()) {
+					version.tDelete();
+				}
+			}
+		});
 	}
 
 	/**
@@ -379,85 +406,6 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
         return Collections.EMPTY_LIST;
     }
 
-    /**
-     * Get the keywords of this document.
-     * 
-     * @return    A collection of keywords for this document.
-     */
-	public String getKeywordsAsString() {
-        String       theString;
-        StringBuffer theResult = null;
-        Iterator     theIt     = this.getKeywords().iterator();
-
-        while (theIt.hasNext()) {
-            theString = (String) theIt.next();
-
-            if (theResult == null) {
-                theResult = new StringBuffer(theString);
-            }
-            else {
-                theResult.append(", ").append (theString);
-            }
-        }
-        
-        if (theResult != null) {
-            return (theResult.toString());
-        }
-        else {
-            return ("");
-        }
-    }
-
-    /**
-     * Get the keywords of this document.
-     * 
-     * @return    A collection of keywords for this document.
-     */
-	public Collection getKeywords() {
-        try {
-            AnalyzeService theAnalyzer = DefaultAnalyzeService.getAnalyzeService();
-
-            if (theAnalyzer != null) 
-                return theAnalyzer.extractKeywords(this.tHandle());
-            else
-                Logger.info("getKeywords(), no analyze service!", this);
-        } 
-        catch(AnalyzeException ex) {
-            Logger.info("Unable to find keywords in analyze service!", 
-                        ex, this);
-        } 
-        catch(UnsupportedOperationException ex) {
-            Logger.debug("findKeywords() not supported!", this);
-        }
-        return Collections.EMPTY_LIST;
-    }
-
-    /**
-     * Returns true, if this document is searchable within the search
-     * service.
-     * 
-     * If a document is searchable, the content can be found using a
-     * full text search. Moreover the system is able to find similar
-     * contents in the system (see {@link #getSimilar()}.
-     * 
-     * @return    true, if document is searchable.
-     * @see       #getSimilar()
-     */
-	public boolean isSearchable() {
-        try {
-            IndexingService theIndexService = DefaultIndexingService.getIndexingService();
-
-            if (theIndexService != null) {
-				return theIndexService.containsContent(this.tHandle().tId());
-            }
-        } 
-        catch(IndexException ex) {
-            Logger.info("Unable to find document in search service!", 
-                        ex, this);
-        } 
-        return false;
-    }
-    
 	/**
 	 * Create a new Document with the specified name and no content.
 	 * 

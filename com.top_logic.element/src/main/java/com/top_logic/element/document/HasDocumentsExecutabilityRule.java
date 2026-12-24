@@ -12,20 +12,20 @@ import com.top_logic.basic.Logger;
 import com.top_logic.element.meta.AttributeOperations;
 import com.top_logic.knowledge.wrap.WebFolder;
 import com.top_logic.knowledge.wrap.Wrapper;
-import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLTypePart;
-import com.top_logic.tool.execution.ExecutabilityRule;
+import com.top_logic.tool.execution.ExecutabilityCheck;
 import com.top_logic.tool.execution.ExecutableState;
+import com.top_logic.tool.execution.service.ApprovalContext;
 
 /**
  * Do not allow execution in case an {@link TLObject} contains non-empty {@link WebFolder}s.
  * 
  * @author <a href=mailto:klaus.halfmann@top-logic.com>Klaus Halfmann</a>
  */
-public class HasDocumentsExecutabilityRule implements ExecutabilityRule {
+public final class HasDocumentsExecutabilityRule implements ExecutabilityCheck {
 
     /** Singleton {@link HasDocumentsExecutabilityRule} instance. */
     public static final HasDocumentsExecutabilityRule INSTANCE = new HasDocumentsExecutabilityRule();
@@ -38,7 +38,7 @@ public class HasDocumentsExecutabilityRule implements ExecutabilityRule {
      * Allow only in case the underlying Model has only empty {@link WebFolder}.
      */
     @Override
-	public ExecutableState isExecutable(LayoutComponent component,  Object model, Map<String, Object> someValues) {
+	public ExecutableState isExecutable(ApprovalContext context, Object model, Map<String, Object> someValues) {
 		Wrapper attr = (Wrapper) model;
         if((attr == null) || !attr.tValid()) {
         	return ExecutableState.NO_EXEC_NO_MODEL;

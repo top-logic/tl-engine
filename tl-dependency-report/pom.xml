@@ -181,13 +181,6 @@
 				</dependency>
 				<dependency>
 					<groupId>com.top-logic</groupId>
-					<artifactId>tl-dob-persist</artifactId>
-					<version>${project.version}</version>
-					<type>pom</type>
-					<scope>test</scope>
-				</dependency>
-				<dependency>
-					<groupId>com.top-logic</groupId>
 					<artifactId>tl-demo-react-mui</artifactId>
 					<version>${project.version}</version>
 					<type>pom</type>

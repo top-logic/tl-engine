@@ -56,6 +56,7 @@ Einträge, Kopfzeilen, der Kopf mit der Identität und Trenner werden übersprun
 |---|---|
 | Fläche, Rand, Schatten, Ebene, Maße | die von `tl-popover` |
 | Eintrag, Höhe | `--tl-size-row` |
+| Eintrag, Höhe auf reinen Finger-Geräten (`hover: none` und `pointer: coarse`) | mindestens `--tl-size-touch-target` |
 | Eintrag, Abstände | `--tl-space-control-x` seitlich, `--tl-space-xs` zwischen Icon und Label |
 | Eintrag, Ecke | `--tl-radius-sm` |
 | Eintrag, Text | `--tl-text-primary`, deaktiviert `--tl-text-disabled` |
@@ -93,7 +94,7 @@ scrollt. In Kraft hat kein eigenes Gewicht im Stylesheet: es trägt die Typo-Kla
 | `tl-menu__item--back` | am Rückweg als erster Eintrag der Seite: `<button role="menuitem">` mit `tl-type-body`, davor `<i class="tl-menu__chevron tl-icon-sm …chevron-left…" aria-hidden="true">`, dann `<span class="tl-menu__label tl-type-body-strong">` mit dem Titel; darunter ein `tl-divider` |
 | `tl-menu__page` | an der Seite: ein `<div>` mit dem Rückweg, dem Trenner und den Einträgen der Ebene. Sie gleitet beim Ankommen ein |
 | `data-tl-state="backward"` | an `tl-menu__page`, wenn man zurück blättert; ohne das Wort kommt sie vorwärts. Nur die ankommende Ebene bewegt sich |
-| `tl-menu__value`, `tl-menu__chevron` | Wert und Chevron der Wahlzeile; der Chevron des Rückwegs trägt dieselbe Klasse. Einen Wert am Zeilenende (`tl-menu__value tl-type-body`, nach dem Label) trägt auch ein gewöhnlicher Eintrag |
+| `tl-menu__value`, `tl-menu__chevron` | Wert und Chevron der Wahlzeile; der Chevron des Rückwegs trägt dieselbe Klasse. Einen Wert am Zeilenende (`tl-menu__value tl-type-body`, nach dem Label) trägt auch ein gewöhnlicher Eintrag — die Taste eines Kommandos mit `keyHint`, dann mit `aria-hidden="true"`, denn `aria-keyshortcuts` nennt sie schon |
 | `disabled` | am Eintrag, der nicht gewählt werden kann |
 | `tl-menu__icon` | am Icon des Eintrags, zusammen mit `tl-icon-sm`; `aria-hidden="true"` |
 | `tl-menu__label` | am Text des Eintrags; er schneidet mit Ellipse ab |

@@ -258,6 +258,8 @@ public class ChatHistoryService {
 	/**
 	 * What the history of a conversation knows about one of its recorded runs.
 	 *
+	 * @param agentName
+	 *        The name of the agent that ran; <code>null</code> if not recorded.
 	 * @param startedAt
 	 *        When the run started - when its {@link com.top_logic.ai.core.agent.event.AgentEvent.RunStarted}
 	 *        was recorded, which is after whatever the run's producer did before (starting an
@@ -269,7 +271,7 @@ public class ChatHistoryService {
 	 * @param usage
 	 *        The tokens the run consumed; <code>null</code> if it reported no consumption.
 	 */
-	public record RecordedRun(Date startedAt, Date endedAt, Money cost, TokenUsage usage) {
+	public record RecordedRun(String agentName, Date startedAt, Date endedAt, Money cost, TokenUsage usage) {
 		// Pure data.
 	}
 
@@ -288,8 +290,8 @@ public class ChatHistoryService {
 				if (!turns.isEmpty()) {
 					Double cost = execution.getCost();
 					TokenUsage usage = AgentExecutionStore.usageOf(execution);
-					result.put(turns.get(turns.size() - 1).getTurnId(), new RecordedRun(execution.getStartedAt(),
-						execution.getEndedAt(), cost == null ? null : new Money(cost.doubleValue(), Money.USD),
+					result.put(turns.get(turns.size() - 1).getTurnId(), new RecordedRun(execution.getAgentName(),
+						execution.getStartedAt(), execution.getEndedAt(), cost == null ? null : new Money(cost.doubleValue(), Money.USD),
 						usage.equals(TokenUsage.EMPTY) ? null : usage));
 				}
 			}

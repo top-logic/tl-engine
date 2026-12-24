@@ -17,7 +17,17 @@
   <dependencies>
     <dependency>
       <groupId>com.top-logic</groupId>
+      <artifactId>tl-core-classic</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
       <artifactId>tl-ai-core</artifactId>
+    </dependency>
+
+    <!-- The generated answers of the layout tools (LayoutTemplateTool). -->
+    <dependency>
+      <groupId>de.haumacher.msgbuf</groupId>
+      <artifactId>msgbuf-api</artifactId>
     </dependency>
 
     <!-- The form layouts of the agent editor (form.template.xml, EditFormBuilder). -->
@@ -25,11 +35,19 @@
       <groupId>com.top-logic</groupId>
       <artifactId>tl-element</artifactId>
     </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-element-classic</artifactId>
+    </dependency>
 
     <!-- The TL-Script providers and the create dialog template the layouts are configured with. -->
     <dependency>
       <groupId>com.top-logic</groupId>
       <artifactId>tl-model-search</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-model-search-classic</artifactId>
     </dependency>
 
     <!-- The Chart.js component of the four charts of the agent activity monitor (admin/agentActivity). -->
@@ -51,5 +69,29 @@
       <type>test-jar</type>
       <scope>test</scope>
     </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-core-classic</artifactId>
+      <type>test-jar</type>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>de.haumacher.msgbuf</groupId>
+        <artifactId>msgbuf-generator-maven-plugin</artifactId>
+        <version>${msgbuf.version}</version>
+        <executions>
+          <execution>
+            <id>generate-protocols</id>
+            <goals>
+              <goal>generate</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
 </project>

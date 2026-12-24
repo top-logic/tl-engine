@@ -6,7 +6,8 @@ import { wrapRoot } from './root-wrapper';
 import { installTouchDrag } from './touch-drag';
 import { connect, subscribe, unsubscribe } from './sse-client';
 import { getApiBase, setMountContext } from './page-context';
-import { createScope, registerScope, addBinding, pageScope, isCompositionKey, type GestureHandler, type KeyboardScope } from './keyboard-dispatcher';
+import { createScope, registerScope, addBinding, pageScope, isCompositionKey, type BindingDescription, type GestureHandler, type KeyboardScope } from './keyboard-dispatcher';
+import { useI18N } from './i18n';
 import { pushTrap, firstFocusable } from './focus-trap';
 import { FOCUS_STATE, useFocusRequest } from './focus-request';
 import { CMD_COMMIT, CMD_SUBMIT, CMD_UPLOAD_REJECTED, CMD_VALUE_CHANGED, enqueueCommand, parseResponse, registerPendingFlush, unregisterPendingFlush } from './command-channel';
@@ -977,6 +978,12 @@ export interface TLTypingFieldOptions {
    * is still typing, where it would fight the cursor.
    */
   normalize?: (text: string) => string;
+
+  /**
+   * Called when the input is dropped by {@link revertPendingInput}, e.g. by Escape on a rejected
+   * one. For a field that keeps text of its own beyond the value and must drop it as well.
+   */
+  onRevert?: () => void;
 }
 
 /**
@@ -1002,7 +1009,7 @@ export interface TLTypingField {
   /**
    * Drops a value held back instead of sending it and ends the edit without a commit: the field
    * shows the value the server holds again. Returns that text, `''` for no value - for an input
-   * that keeps text of its own beyond the value (the segments of a native date input) and must be
+   * that keeps text of its own beyond the value (the segments of a date input) and must be
    * reset to it.
    */
   revert: () => string;
@@ -1054,10 +1061,14 @@ export function useTLTypingField(options?: TLTypingFieldOptions): TLTypingField 
   const sendCommand = useTLCommand();
   const dirtyRef = useRef(false);
   const sendOnBlur = state.sendValueOnBlur === true;
+  const onRevert = options?.onRevert;
   const [value, setValue, flush, revertValue] = useTLFieldValue({
     debounceMs: state.debounceMs ?? VALUE_DEBOUNCE_MS,
     sendOnBlur,
-    onRevert: () => { dirtyRef.current = false; },
+    onRevert: () => {
+      dirtyRef.current = false;
+      onRevert?.();
+    },
   });
   // Not `??`: a `null` given is the value asked for.
   const emptyValue = options?.emptyValue === null ? null : '';
@@ -1162,14 +1173,19 @@ const KeyboardScopeContext = createContext<KeyboardScope | null>(null);
  * @param modal
  *        When true, the scope traps all gestures: keys it does not bind do not fall through to
  *        scopes below (the page behind a dialog). Defaults to false.
+ * @param label
+ *        The name of the area of the scope (the title of a window, "Table"), which heads its keys in
+ *        the overview of the keyboard shortcuts; absent: none.
  */
-const KeyboardScopeProvider: React.FC<{ active?: () => boolean; modal?: boolean; children?: React.ReactNode }> =
-  ({ active, modal, children }) => {
-    // Keep the latest predicate without recreating the scope on every render.
+const KeyboardScopeProvider: React.FC<{ active?: () => boolean; modal?: boolean; label?: string; children?: React.ReactNode }> =
+  ({ active, modal, label, children }) => {
+    // Keep the latest predicate and label without recreating the scope on every render.
     const activeRef = React.useRef(active);
     activeRef.current = active;
+    const labelRef = React.useRef(label);
+    labelRef.current = label;
     const scope = React.useMemo(
-      () => createScope(() => (activeRef.current ? activeRef.current() : true), modal === true),
+      () => createScope(() => (activeRef.current ? activeRef.current() : true), modal === true, () => labelRef.current),
       []
     );
     React.useEffect(() => registerScope(scope), [scope]);
@@ -1182,21 +1198,30 @@ const KeyboardScopeProvider: React.FC<{ active?: () => boolean; modal?: boolean;
  * encloses (a page toolbar's button, a form on a page).
  *
  * <p>The handler runs when the gesture is pressed and this scope is the innermost
- * active scope binding it. Returning {@code false} from the handler declines, letting
- * the dispatcher continue to outer scopes (e.g. a disabled button declining Enter).
- * When several bindings in one scope share a gesture, the most recently mounted wins
- * (so a dialog's explicit Cancel action overrides the window's built-in Escape).</p>
+ * active scope binding it. When several bindings in one scope share a gesture, the most
+ * recently mounted is asked first (so a dialog's explicit Cancel action overrides the
+ * window's built-in Escape). Returning {@code false} from the handler declines, letting
+ * the dispatcher ask the binding mounted before it in the same scope, and after all of
+ * them the outer scopes (e.g. a disabled button declining Enter).</p>
  *
  * @param gesture
  *        A gesture spec ("ENTER", "ESCAPE", "Ctrl+S", "Shift+ArrowDown") or array
  *        thereof; {@code null}/empty disables the binding.
  * @param handler
  *        Invoked on the gesture. Need not be stable; the latest closure is always used.
+ * @param describe
+ *        The name of what the binding does, listed in the overview of the keyboard shortcuts; it
+ *        answers nothing while the binding is not in force (see {@link BindingDescription}). Need not
+ *        be stable; the latest closure is always used. Absent: the binding is not listed.
  */
-function useKeyboardBinding(gesture: string | string[] | null | undefined, handler: GestureHandler): void {
+function useKeyboardBinding(gesture: string | string[] | null | undefined, handler: GestureHandler,
+    describe?: BindingDescription): void {
   const scope = useContext(KeyboardScopeContext) ?? pageScope();
   const handlerRef = React.useRef(handler);
   handlerRef.current = handler;
+  const describeRef = React.useRef(describe);
+  describeRef.current = describe;
+  const described = describe !== undefined;
   const gestures = gesture == null ? [] : (Array.isArray(gesture) ? gesture : [gesture]);
   const key = gestures.join('|');
   React.useEffect(() => {
@@ -1204,10 +1229,11 @@ function useKeyboardBinding(gesture: string | string[] | null | undefined, handl
       return;
     }
     const stable: GestureHandler = () => handlerRef.current();
-    const removers = gestures.map(g => addBinding(scope, g, stable));
+    const stableDescribe: BindingDescription | undefined = described ? () => describeRef.current?.() : undefined;
+    const removers = gestures.map(g => addBinding(scope, g, stable, stableDescribe));
     return () => removers.forEach(r => r());
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scope, key]);
+  }, [scope, key, described]);
 }
 
 /**
@@ -1234,6 +1260,12 @@ function useStandaloneKeyboardScope(active: boolean, bindings: Record<string, Ge
   }, [active]);
 }
 
+/** The name of Escape closing a dialog or window, in the overview of the keyboard shortcuts. */
+const KEY_DIALOG_CLOSE = 'js.dialog.close';
+
+/** The translations {@link EscapeToClose} uses. */
+const ESCAPE_TO_CLOSE_I18N = { [KEY_DIALOG_CLOSE]: 'Close' };
+
 /**
  * Binds Escape to {@code onClose} in the enclosing keyboard scope.
  *
@@ -1241,12 +1273,15 @@ function useStandaloneKeyboardScope(active: boolean, bindings: Record<string, Ge
  * {@link KeyboardScopeProvider} and renders this as the provider's first child, so the binding lands
  * in that scope - a hook called by the same component would bind into the scope around it. Being the
  * first child, it is overridden by an explicit action bound to Escape that mounts later.</p>
+ *
+ * <p>The overview of the keyboard shortcuts lists the key as "Close".</p>
  */
 const EscapeToClose: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+  const i18n = useI18N(ESCAPE_TO_CLOSE_I18N);
   useKeyboardBinding('ESCAPE', () => {
     onClose();
     return true;
-  });
+  }, () => i18n[KEY_DIALOG_CLOSE]);
   return null;
 };
 

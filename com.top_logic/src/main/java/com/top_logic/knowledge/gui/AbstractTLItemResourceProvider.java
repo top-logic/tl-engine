@@ -6,13 +6,12 @@
 package com.top_logic.knowledge.gui;
 
 import com.top_logic.layout.DisplayContext;
+import com.top_logic.layout.LayoutContext;
 import com.top_logic.layout.ResourceProvider;
 import com.top_logic.mig.html.DefaultResourceProvider;
-import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLType;
 import com.top_logic.model.util.TLModelNamingConvention;
-import com.top_logic.tool.boundsec.commandhandlers.GotoHandler;
 import com.top_logic.util.Resources;
 
 /**
@@ -22,18 +21,15 @@ import com.top_logic.util.Resources;
  */
 public abstract class AbstractTLItemResourceProvider extends DefaultResourceProvider {
 
-	private final LayoutComponent _gotoComponent;
-
 	/**
-	 * Creates a {@link AbstractTLItemResourceProvider}.
+	 * The link showing the object in the window of the given interaction.
+	 * 
+	 * @see LayoutContext#getObjectLink(DisplayContext, Object)
 	 */
-	public AbstractTLItemResourceProvider(LayoutComponent gotoComponent) {
-		_gotoComponent = gotoComponent;
-	}
-
 	@Override
 	public String getLink(DisplayContext context, Object anObject) {
-		return GotoHandler.getJSCallStatement(context, _gotoComponent, anObject);
+		LayoutContext window = context.getLayoutContext();
+		return window == null ? null : window.getObjectLink(context, anObject);
 	}
 
 	/**

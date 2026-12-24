@@ -18,6 +18,11 @@ import de.haumacher.msgbuf.json.JsonReader;
 import de.haumacher.msgbuf.json.JsonToken;
 
 import com.top_logic.ai.tool.api.UntrustedEnvelope;
+import com.top_logic.ai.core.cost.RunCosts;
+import com.top_logic.ai.core.execution.ExecutionRecorder;
+import com.top_logic.ai.core.execution.UsageAttribution;
+import com.top_logic.ai.core.execution.UsageLedger;
+import com.top_logic.ai.core.execution.UsageLedger.Purpose;
 import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.UserMessage;
 import com.top_logic.ai.core.provider.LLMProvider;
@@ -28,6 +33,7 @@ import com.top_logic.ai.core.provider.ProviderRequest;
 import com.top_logic.ai.core.provider.ResponseFormat;
 import com.top_logic.ai.core.provider.StreamEvent;
 import com.top_logic.ai.core.session.Citation;
+import com.top_logic.knowledge.wrap.person.Person;
 
 /**
  * The model that decides a {@link JudgeExpectation}: one call per expectation, a rubric in, one
@@ -48,8 +54,13 @@ import com.top_logic.ai.core.session.Citation;
  *
  * @param model
  *        The judge model; <code>null</code> when the eval names none.
+ * @param account
+ *        The account the requests to the model are booked on, <code>null</code> for none.
+ * @param conversationId
+ *        The {@link ExecutionRecorder#conversationIdOf id} of the session of the judged run,
+ *        <code>null</code> when it has none.
  */
-public record Judge(ModelRef model) {
+public record Judge(ModelRef model, Person account, String conversationId) {
 
 	/** A judge for an eval that names none: every {@link JudgeExpectation} fails, saying so. */
 	public static final Judge NONE = new Judge(null);
@@ -72,6 +83,16 @@ public record Judge(ModelRef model) {
 
 		Reply with JSON only: {"criteria": [{"met": true or false, "reason": "one sentence"}, ...]},
 		one entry per criterion, in the order of the rubric.""";
+
+	/** A judge with the given model that does not belong to a run yet, see {@link #forRun}. */
+	public Judge(ModelRef model) {
+		this(model, null, null);
+	}
+
+	/** This judge, booking its requests on the account and the session of the run it judges. */
+	public Judge forRun(Person actor, String conversation) {
+		return new Judge(model, actor, conversation);
+	}
 
 	/** Builds the judge an eval file names. */
 	public static Judge of(EvalConfig config) {
@@ -184,6 +205,11 @@ public record Judge(ModelRef model) {
 		llm.stream(request, event -> {
 			if (event instanceof StreamEvent.TextDelta delta) {
 				reply.append(delta.text());
+			} else if (event instanceof StreamEvent.MessageComplete complete) {
+				UsageLedger.record(
+					new UsageAttribution(account, conversationId, null, service.getProviderId(target), target.model(),
+						Purpose.EVALUATION),
+					complete.usage(), RunCosts.costOf(target.model(), complete.usage()));
 			}
 		});
 		return reply.toString();

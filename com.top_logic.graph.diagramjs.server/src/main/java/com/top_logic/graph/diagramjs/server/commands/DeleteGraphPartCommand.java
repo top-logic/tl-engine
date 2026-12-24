@@ -156,7 +156,7 @@ public class DeleteGraphPartCommand extends ControlCommand {
 			GraphModelUtil.deleteInheritance((TLInheritance) model, control);
 		} else {
 			CommandHandler handler = CommandHandlerFactory.getInstance().getHandler(TLModelPartDeleteHandler.COMMAND);
-			MainLayout mainLayout = displayContext.getLayoutContext().getMainLayout();
+			MainLayout mainLayout = MainLayout.getMainLayout(displayContext.getLayoutContext());
 
 			return handler.handleCommand(displayContext, mainLayout, model, Collections.emptyMap());
 		}

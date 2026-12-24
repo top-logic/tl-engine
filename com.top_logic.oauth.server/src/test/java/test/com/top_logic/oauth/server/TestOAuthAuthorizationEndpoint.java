@@ -14,6 +14,8 @@ import java.util.Map;
 
 import junit.framework.Test;
 
+import test.com.top_logic.base.discovery.ApplicationHost;
+
 import com.meterware.httpunit.HttpUnitOptions;
 import com.meterware.httpunit.WebResponse;
 import com.nimbusds.oauth2.sdk.AuthorizationErrorResponse;
@@ -24,11 +26,13 @@ import com.nimbusds.oauth2.sdk.OAuth2Error;
 import com.nimbusds.oauth2.sdk.ResponseType;
 import com.nimbusds.oauth2.sdk.TokenResponse;
 import com.nimbusds.oauth2.sdk.id.ClientID;
+import com.nimbusds.oauth2.sdk.id.Issuer;
 import com.nimbusds.oauth2.sdk.id.State;
 import com.nimbusds.oauth2.sdk.pkce.CodeChallengeMethod;
 import com.nimbusds.oauth2.sdk.pkce.CodeVerifier;
 import com.nimbusds.oauth2.sdk.util.URLUtils;
 
+import com.top_logic.base.discovery.DiscoveryContext;
 import com.top_logic.basic.AliasManager;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.oauth.server.AuthorizationRefusal;
@@ -44,11 +48,6 @@ import com.top_logic.oauth.server.ValidatedAuthorization;
  * decision about a pending authorization on the consent page.
  */
 public class TestOAuthAuthorizationEndpoint extends AbstractOAuthServerTest {
-
-	/**
-	 * The variable the configured {@link AliasManager#HOST} alias is read from.
-	 */
-	private static final String HOST_VARIABLE = "tl_host";
 
 	/**
 	 * The address of the application on a network host, reached over plain HTTP.
@@ -107,19 +106,12 @@ public class TestOAuthAuthorizationEndpoint extends AbstractOAuthServerTest {
 		String path = authorizePath(request(clientId, REDIRECT_URI, new CodeVerifier(), resource(RESOURCE_PATH),
 			new State(), CodeChallengeMethod.S256));
 
-		String previous = System.getProperty(HOST_VARIABLE);
-		System.setProperty(HOST_VARIABLE, NETWORK_HOST);
-		AliasManager.getInstance().reload();
+		ApplicationHost.set(NETWORK_HOST);
 		try {
 			String detail = assertRefusalPage(get(path), AuthorizationRefusal.INSECURE_CONNECTION);
 			assertTrue(detail, detail.startsWith(NETWORK_HOST));
 		} finally {
-			if (previous == null) {
-				System.clearProperty(HOST_VARIABLE);
-			} else {
-				System.setProperty(HOST_VARIABLE, previous);
-			}
-			AliasManager.getInstance().reload();
+			ApplicationHost.set(BASE_URL);
 		}
 	}
 
@@ -261,6 +253,7 @@ public class TestOAuthAuthorizationEndpoint extends AbstractOAuthServerTest {
 		AuthorizationSuccessResponse success = response.toSuccessResponse();
 		assertEquals(state, success.getState());
 		assertEquals(REDIRECT_URI, success.getRedirectionURI());
+		assertEquals(issuer(), success.getIssuer());
 
 		TokenResponse tokens =
 			exchange(success.getAuthorizationCode().getValue(), clientId, REDIRECT_URI, verifier, resource);
@@ -285,8 +278,118 @@ public class TestOAuthAuthorizationEndpoint extends AbstractOAuthServerTest {
 		AuthorizationErrorResponse error = response.toErrorResponse();
 		assertEquals(OAuth2Error.ACCESS_DENIED.getCode(), error.getErrorObject().getCode());
 		assertEquals(state, error.getState());
+		assertEquals(issuer(), error.getIssuer());
 
 		assertRefused(I18NConstants.ERROR_UNKNOWN_PENDING_AUTHORIZATION, () -> server().approve(pending, root(), List.of()));
+	}
+
+	/**
+	 * Allowing a request of a native app sends the code and the unchanged state of the client to
+	 * the redirect URI with the private-use scheme of the app; denying sends
+	 * <code>access_denied</code> and the state there.
+	 */
+	public void testPrivateUseRedirectApproveAndDeny() throws Exception {
+		String clientId = register(APP_REDIRECT_URI);
+		URI resource = resource(RESOURCE_PATH);
+		CodeVerifier verifier = new CodeVerifier();
+		// The client carries its own data through the sign-in in the state, of any length.
+		State state = new State("{\"screen\":\"orders/42\",\"filler\":\"" + "x".repeat(2000) + "\"}");
+		String pending = pendingId(get(authorizePath(request(clientId, APP_REDIRECT_URI, verifier, resource, state,
+			CodeChallengeMethod.S256))));
+
+		URI answer = server().approve(pending, root(), List.of());
+		assertTrue(answer.toString(), answer.toString().startsWith(APP_REDIRECT_URI + "?"));
+		AuthorizationSuccessResponse success = AuthorizationResponse.parse(answer).toSuccessResponse();
+		assertEquals(APP_REDIRECT_URI, success.getRedirectionURI());
+		assertEquals(state, success.getState());
+		assertEquals(issuer(), success.getIssuer());
+		TokenResponse tokens =
+			exchange(success.getAuthorizationCode().getValue(), clientId, APP_REDIRECT_URI, verifier, resource);
+		assertTrue(String.valueOf(tokens), tokens.indicatesSuccess());
+
+		String denied = pendingId(get(authorizePath(request(clientId, APP_REDIRECT_URI, new CodeVerifier(),
+			resource, state, CodeChallengeMethod.S256))));
+		URI refusal = server().deny(denied);
+		assertTrue(refusal.toString(), refusal.toString().startsWith(APP_REDIRECT_URI + "?"));
+		AuthorizationErrorResponse error = AuthorizationResponse.parse(refusal).toErrorResponse();
+		assertEquals(OAuth2Error.ACCESS_DENIED.getCode(), error.getErrorObject().getCode());
+		assertEquals(state, error.getState());
+		assertEquals(issuer(), error.getIssuer());
+	}
+
+	/**
+	 * A request of a native app without PKCE challenge is sent back to the redirect URI with the
+	 * private-use scheme of the app, with the error and the state.
+	 */
+	public void testPrivateUseRedirectMissingCodeChallenge() throws Exception {
+		String clientId = register(APP_REDIRECT_URI);
+		State state = new State();
+		AuthorizationRequest request = new AuthorizationRequest.Builder(ResponseType.CODE, new ClientID(clientId))
+			.redirectionURI(APP_REDIRECT_URI)
+			.resource(resource(RESOURCE_PATH))
+			.state(state)
+			.build();
+
+		AuthorizationErrorResponse error = errorResponse(get(authorizePath(request)), APP_REDIRECT_URI);
+		assertEquals(OAuth2Error.INVALID_REQUEST.getCode(), error.getErrorObject().getCode());
+		assertEquals(state, error.getState());
+	}
+
+	/**
+	 * A redirect URI with a private-use scheme the client did not register is told the person,
+	 * never redirected to.
+	 */
+	public void testPrivateUseRedirectUnregisteredShowsPage() throws Exception {
+		String clientId = register(APP_REDIRECT_URI);
+		URI other = URI.create("com.example.app:/other");
+
+		String path = authorizePath(request(clientId, other, new CodeVerifier(), resource(RESOURCE_PATH),
+			new State(), CodeChallengeMethod.S256));
+
+		assertEquals(other.toString(), assertRefusalPage(get(path), AuthorizationRefusal.UNREGISTERED_REDIRECT_URI));
+
+		OAuthAuthorizationServer.Config config = server().getConfig();
+		PropertyDescriptor property = config.descriptor().getProperty(OAuthAuthorizationServer.Config.REFUSAL_PAGE);
+		Object refusalPage = config.value(property);
+		config.update(property, null);
+		try {
+			WebResponse response = get(path);
+			assertEquals(response.getText(), 400, response.getResponseCode());
+			assertNull(response.getHeaderField(LOCATION_HEADER));
+		} finally {
+			config.update(property, refusalPage);
+		}
+	}
+
+	/**
+	 * Outside of a request without a configured address of the application, the issuer of an
+	 * answer is unknown: deciding fails with an error naming the alias to configure, and the
+	 * request stays pending.
+	 */
+	public void testDecisionWithoutApplicationAddress() throws Exception {
+		String clientId = register(REDIRECT_URI);
+		String pending = pendingId(get(authorizePath(request(clientId, REDIRECT_URI, new CodeVerifier(),
+			resource(RESOURCE_PATH), new State(), CodeChallengeMethod.S256))));
+
+		ApplicationHost.set(null);
+		try {
+			assertUnknownAddress(() -> server().approve(pending, root(), List.of()));
+			assertUnknownAddress(() -> server().deny(pending));
+			assertUnknownAddress(() -> OAuthAuthorizationServer.issuer(new DiscoveryContext("/app")));
+		} finally {
+			ApplicationHost.set(BASE_URL);
+		}
+		assertNotNull(server().pendingAuthorization(pending));
+	}
+
+	private static void assertUnknownAddress(Refusable action) throws OAuthException {
+		try {
+			action.run();
+		} catch (IllegalStateException ex) {
+			assertTrue(ex.getMessage(), ex.getMessage().contains(AliasManager.HOST));
+			return;
+		}
+		fail("Expected an error naming the unknown address of the application.");
 	}
 
 	/**
@@ -347,11 +450,21 @@ public class TestOAuthAuthorizationEndpoint extends AbstractOAuthServerTest {
 		assertEquals(clientId, request.get(OAuthFunctions.CLIENT_ID_KEY));
 		assertNull(request.get(OAuthFunctions.CLIENT_HOST_KEY));
 		assertEquals(REDIRECT_URI.getHost(), request.get(OAuthFunctions.REDIRECT_HOST_KEY));
+		assertNull("No app on the device for a loopback redirect URI.",
+			request.get(OAuthFunctions.REDIRECT_SCHEME_KEY));
 		assertEquals(resource.toString(), request.get(OAuthFunctions.RESOURCE_KEY));
 
 		server().deny(pending);
 		assertEquals(I18NConstants.ERROR_UNKNOWN_PENDING_AUTHORIZATION, OAuthFunctions.refusal(pending));
 		assertNull(OAuthFunctions.request(pending));
+
+		String appClientId = register(APP_REDIRECT_URI);
+		String appPending = pendingId(get(authorizePath(request(appClientId, APP_REDIRECT_URI, new CodeVerifier(),
+			resource, new State(), CodeChallengeMethod.S256))));
+		Map<String, Object> appRequest = OAuthFunctions.request(appPending);
+		assertEquals(APP_REDIRECT_URI.getScheme(), appRequest.get(OAuthFunctions.REDIRECT_SCHEME_KEY));
+		assertEquals(APP_REDIRECT_URI.toString(), appRequest.get(OAuthFunctions.REDIRECT_URI_KEY));
+		assertNull(appRequest.get(OAuthFunctions.REDIRECT_HOST_KEY));
 	}
 
 	/**
@@ -393,6 +506,14 @@ public class TestOAuthAuthorizationEndpoint extends AbstractOAuthServerTest {
 			.build();
 	}
 
+	/**
+	 * The issuer the metadata of the server names, which every answer to a redirect URI carries
+	 * (RFC 9207).
+	 */
+	private Issuer issuer() throws Exception {
+		return metadata().getIssuer();
+	}
+
 	private static String authorizePath(AuthorizationRequest request) {
 		return OAuthAuthorizationServer.AUTHORIZATION_PATH + '?' + request.toQueryString();
 	}
@@ -414,13 +535,22 @@ public class TestOAuthAuthorizationEndpoint extends AbstractOAuthServerTest {
 		return result;
 	}
 
-	private static AuthorizationErrorResponse errorResponse(WebResponse response) throws Exception {
+	private AuthorizationErrorResponse errorResponse(WebResponse response) throws Exception {
+		return errorResponse(response, REDIRECT_URI);
+	}
+
+	/**
+	 * The error the given answer sends to the given redirect URI, with the issuer of the server.
+	 */
+	private AuthorizationErrorResponse errorResponse(WebResponse response, URI redirectUri)
+			throws Exception {
 		assertEquals(response.getText(), 302, response.getResponseCode());
-		URI location = URI.create(response.getHeaderField(LOCATION_HEADER));
-		assertEquals(REDIRECT_URI.getHost(), location.getHost());
-		assertEquals(REDIRECT_URI.getPath(), location.getPath());
+		String header = response.getHeaderField(LOCATION_HEADER);
+		assertTrue(header, header.startsWith(redirectUri + "?"));
+		URI location = URI.create(header);
 		AuthorizationResponse parsed = AuthorizationResponse.parse(location);
 		assertFalse(parsed.indicatesSuccess());
+		assertEquals(header, issuer(), parsed.getIssuer());
 		return parsed.toErrorResponse();
 	}
 

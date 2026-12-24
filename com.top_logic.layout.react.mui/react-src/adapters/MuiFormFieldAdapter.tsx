@@ -29,9 +29,10 @@ const ROOT_SX = { display: 'grid', '&[hidden]': { display: 'none' } } as const;
 
 /**
  * The height of an input in a table cell, the one the design system gives a field there (table.css):
- * a step lower than the row, so that neither the input nor its marker is cut off.
+ * lower than the row by the inset of a field in a cell on both sides, so that neither the input nor
+ * its marker is cut off.
  */
-const CELL_INPUT_HEIGHT = 'calc(var(--tl-size-row) - 2 * var(--tl-space-2xs))';
+const CELL_INPUT_HEIGHT = 'calc(var(--tl-size-row) - 2 * var(--tl-space-cell-inset))';
 
 /** The input part of a compact field, ahead of the styles MUI nests into its composed inputs. */
 const COMPACT_INPUT = '&.tl-form-field--compact > .tl-form-field__input';
@@ -81,10 +82,10 @@ const LINE_BOX = ':is(.MuiInputBase-root, .MuiPickersInputBase-root):not(.MuiInp
 const BOX_END = ':is(.MuiInputAdornment-positionEnd, .MuiAutocomplete-endAdornment)';
 
 /** The distance of a value from the border of its box, so that it stands as the values read beside it do. */
-const CELL_VALUE_INSET = 'calc(var(--tl-space-control-x) - var(--tl-space-2xs))';
+const CELL_VALUE_INSET = 'calc(var(--tl-space-control-x) - var(--tl-space-cell-inset))';
 
 /** How far the box reaches into the padding of the cell, the one the design system leaves beside a field. */
-const CELL_BOX_OVERHANG = 'calc(var(--tl-space-2xs) - var(--tl-space-control-x))';
+const CELL_BOX_OVERHANG = 'calc(var(--tl-space-cell-inset) - var(--tl-space-control-x))';
 
 /** The width of a button in the box: its icon and a little room around it. */
 const CELL_TOOL_WIDTH = 'var(--tl-size-icon-md)';

@@ -1,0 +1,234 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	What the accounts consumed in the period, one row for each month, account, agent, provider, model and
+	purpose (aiActivityUsage), as the usage records state it: with the usage of deleted conversations, and that
+	of titles, drafts and summaries. A group of rows shows the sums of its tokens, and of its cost as long as
+	all of it is in one currency.
+	
+	A same-path overlay addresses the panel "panel" and the table "table" by their ids.
+-->
+<view>
+	<channels>
+		<channel name="period"/>
+	</channels>
+	<panel id="panel"
+		fill="true"
+	>
+		<title>
+			<en>Consumption by month</en>
+			<de>Verbrauch nach Monat</de>
+		</title>
+		<title-content>
+			<text
+				input="period"
+				tone="helper"
+				value="aiActivityPeriodLabel($period)"
+			/>
+		</title-content>
+		<table id="table"
+			filter-bar="true"
+			inputs="period"
+			observed-types="tl.ai.execution:UsageRecord"
+			personalization-key="admin-ai-activity-usage"
+		>
+			<columns>
+				<computed-column name="month"
+					sort="DESC"
+					type="tl.core:String"
+					width="160"
+				>
+					<label>
+						<en>Month</en>
+						<de>Monat</de>
+					</label>
+					<value>$row['month']</value>
+				</computed-column>
+				<computed-column name="account"
+					type="tl.core:String"
+					width="110"
+				>
+					<label>
+						<en>Account</en>
+						<de>Konto</de>
+						<tooltip>
+							<en>The name of the account, also of one deleted since.</en>
+							<de>Der Name des Kontos, auch eines inzwischen gelöschten.</de>
+						</tooltip>
+					</label>
+					<value>$row['account']</value>
+				</computed-column>
+				<computed-column name="agent"
+					type="tl.core:String"
+					width="130"
+				>
+					<label>
+						<en>Agent</en>
+						<de>Agent</de>
+					</label>
+					<value>$row['agent']</value>
+				</computed-column>
+				<computed-column name="provider"
+					type="tl.core:String"
+					visible="false"
+					width="120"
+				>
+					<label>
+						<en>Provider</en>
+						<de>Anbieter</de>
+					</label>
+					<value>$row['provider']</value>
+				</computed-column>
+				<computed-column name="model"
+					type="tl.core:String"
+					width="150"
+				>
+					<label>
+						<en>Model</en>
+						<de>Modell</de>
+					</label>
+					<value>$row['model']</value>
+				</computed-column>
+				<computed-column name="purpose"
+					type="tl.ai.execution:UsagePurpose"
+					width="150"
+				>
+					<label>
+						<en>Purpose</en>
+						<de>Zweck</de>
+						<tooltip>
+							<en>What the model was asked for: the answer of an agent, the title of a conversation, a summary and so on.</en>
+							<de>Wofür das Modell gefragt wurde: die Antwort eines Agenten, der Titel einer Unterhaltung, eine Zusammenfassung und so weiter.</de>
+						</tooltip>
+					</label>
+					<value>$row['purpose']</value>
+				</computed-column>
+				<computed-column name="inputTokens"
+					type="tl.core:Long"
+					width="90"
+				>
+					<label>
+						<en>Input</en>
+						<de>Eingabe</de>
+						<tooltip>
+							<en>The input tokens: what the model read, without what was read from or written to the cache.</en>
+							<de>Die Eingabe-Token: was das Modell gelesen hat, ohne das aus dem Cache Gelesene und das in den Cache Geschriebene.</de>
+						</tooltip>
+					</label>
+					<value>$row['inputTokens']</value>
+					<aggregate>$members.map(r -&gt; $r['inputTokens']).sum()</aggregate>
+				</computed-column>
+				<computed-column name="outputTokens"
+					type="tl.core:Long"
+					width="90"
+				>
+					<label>
+						<en>Output</en>
+						<de>Ausgabe</de>
+						<tooltip>
+							<en>The output tokens: what the model wrote, the thinking tokens included.</en>
+							<de>Die Ausgabe-Token: was das Modell geschrieben hat, einschließlich der Denk-Token.</de>
+						</tooltip>
+					</label>
+					<value>$row['outputTokens']</value>
+					<aggregate>$members.map(r -&gt; $r['outputTokens']).sum()</aggregate>
+				</computed-column>
+				<computed-column name="thinkingTokens"
+					type="tl.core:Long"
+					visible="false"
+					width="90"
+				>
+					<label>
+						<en>Thinking</en>
+						<de>Denken</de>
+						<tooltip>
+							<en>The thinking tokens, a part of the output.</en>
+							<de>Die Denk-Token, ein Teil der Ausgabe.</de>
+						</tooltip>
+					</label>
+					<value>$row['thinkingTokens']</value>
+					<aggregate>$members.map(r -&gt; $r['thinkingTokens']).sum()</aggregate>
+				</computed-column>
+				<computed-column name="cacheReadTokens"
+					type="tl.core:Long"
+					width="130"
+				>
+					<label>
+						<en>Cache read</en>
+						<de>Cache gelesen</de>
+						<tooltip>
+							<en>The tokens read from the cache.</en>
+							<de>Die aus dem Cache gelesenen Token.</de>
+						</tooltip>
+					</label>
+					<value>$row['cacheReadTokens']</value>
+					<aggregate>$members.map(r -&gt; $r['cacheReadTokens']).sum()</aggregate>
+				</computed-column>
+				<computed-column name="cacheWriteTokens"
+					type="tl.core:Long"
+					visible="false"
+					width="165"
+				>
+					<label>
+						<en>Cache written</en>
+						<de>Cache geschrieben</de>
+						<tooltip>
+							<en>The tokens written to the cache.</en>
+							<de>Die in den Cache geschriebenen Token.</de>
+						</tooltip>
+					</label>
+					<value>$row['cacheWriteTokens']</value>
+					<aggregate>$members.map(r -&gt; $r['cacheWriteTokens']).sum()</aggregate>
+				</computed-column>
+				<computed-column name="tokens"
+					type="tl.core:Long"
+					width="95"
+				>
+					<label>
+						<en>Total</en>
+						<de>Gesamt</de>
+						<tooltip>
+							<en>The total tokens, as the budgets and limits count them: input, output, and the tokens read from and written to the cache.</en>
+							<de>Die Token insgesamt, wie die Budgets und Limits sie zählen: Eingabe, Ausgabe sowie die aus dem Cache gelesenen und in den Cache geschriebenen Token.</de>
+						</tooltip>
+					</label>
+					<value>$row['tokens']</value>
+					<aggregate>$members.map(r -&gt; $r['tokens']).sum()</aggregate>
+				</computed-column>
+				<computed-column name="cost"
+					type="tl.core:Double"
+					width="80"
+				>
+					<label>
+						<en>Cost</en>
+						<de>Kosten</de>
+						<tooltip>
+							<en>Converted at the rate of the day of the usage. Usage of a day without an exchange rate has a row of its own in US dollars.</en>
+							<de>Umgerechnet zum Kurs des Tages, an dem der Verbrauch entstand. Verbrauch eines Tages ohne Wechselkurs steht in einer eigenen Zeile in US-Dollar.</de>
+						</tooltip>
+					</label>
+					<annotations>
+						<format>
+							<decimal pattern="#,##0.00##"/>
+						</format>
+					</annotations>
+					<value>$row['cost']</value>
+					<aggregate>{ priced = $members.filter(r -&gt; $r['cost'] != null); if($priced.map(r -&gt; $r['currency']).toSet().size() == 1, $priced.map(r -&gt; $r['cost']).sum(), null) }</aggregate>
+				</computed-column>
+				<computed-column name="currency"
+					type="tl.core:String"
+					width="95"
+				>
+					<label>
+						<en>Currency</en>
+						<de>Währung</de>
+					</label>
+					<value>$row['currency']</value>
+					<aggregate>{ currencies = $members.map(r -&gt; $r['currency']).filter(c -&gt; $c != null).toSet(); if($currencies.size() == 1, $currencies.singleElement(), null) }</aggregate>
+				</computed-column>
+			</columns>
+			<rows>aiActivityUsage($period)</rows>
+			<export download-name="#('AI consumption by month'@en, 'KI-Verbrauch nach Monat'@de)"/>
+		</table>
+	</panel>
+</view>

@@ -16,7 +16,6 @@ import com.top_logic.basic.config.ConfigUtil;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.layout.table.SortConfig;
 import com.top_logic.layout.table.SortConfigFactory;
-import com.top_logic.layout.table.model.TableConfiguration.SortDirection;
 
 /**
  * {@link AbstractConfigurationValueProvider} to parse sort order of table configurations.
@@ -26,6 +25,19 @@ import com.top_logic.layout.table.model.TableConfiguration.SortDirection;
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */
 public class DefaultSortOrderFormat extends AbstractConfigurationValueProvider<Iterable<SortConfig>> {
+
+	/** Names of the sort directions in the textual format. */
+	private enum SortDirection {
+		/**
+		 * Sort in ascending order
+		 */
+		ascending,
+
+		/**
+		 * Sort in descending order
+		 */
+		descending
+	}
 
 	/** Singleton {@link DefaultSortOrderFormat} instance. */
 	public static final DefaultSortOrderFormat INSTANCE = new DefaultSortOrderFormat();
@@ -151,9 +163,9 @@ public class DefaultSortOrderFormat extends AbstractConfigurationValueProvider<I
 			result.append(config.getColumnName());
 			result.append(':');
 			if (config.getAscending()) {
-				result.append(EnumerationNameMapping.INSTANCE.map(TableConfiguration.SortDirection.ascending));
+				result.append(EnumerationNameMapping.INSTANCE.map(SortDirection.ascending));
 			} else {
-				result.append(EnumerationNameMapping.INSTANCE.map(TableConfiguration.SortDirection.descending));
+				result.append(EnumerationNameMapping.INSTANCE.map(SortDirection.descending));
 			}
 			writeSeparator = true;
 		}

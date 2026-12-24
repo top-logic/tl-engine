@@ -167,7 +167,7 @@ public final class ExecutionRecorder implements AgentEventListener {
 		try {
 			return KBUtils.getWrappedObjectName(session).toString();
 		} catch (RuntimeException ex) {
-			Logger.info("Could not derive a conversation id for the browser session key: " + ex.getMessage(),
+			Logger.error("Could not derive a conversation id for the browser session key.", ex,
 				ExecutionRecorder.class);
 			return null;
 		}
@@ -407,7 +407,14 @@ public final class ExecutionRecorder implements AgentEventListener {
 		return _runId;
 	}
 
-	/** The terminal {@link AgentResult}, or <code>null</code> before {@code RunCompleted}. */
+	/**
+	 * The terminal {@link AgentResult}, or <code>null</code> before {@code RunCompleted}.
+	 *
+	 * <p>
+	 * Rebuilt from the events of the run, which do not tell the limit its last reply ran into: the
+	 * result states none, see {@link AgentResult#withLimitOf(AgentResult)}.
+	 * </p>
+	 */
 	public AgentResult result() {
 		return _result;
 	}

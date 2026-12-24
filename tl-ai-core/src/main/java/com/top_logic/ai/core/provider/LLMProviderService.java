@@ -6,8 +6,12 @@
 package com.top_logic.ai.core.provider;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumSet;
@@ -32,7 +36,6 @@ import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.ReadOnly;
-import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.config.constraint.annotation.Constraint;
@@ -46,6 +49,7 @@ import com.top_logic.basic.module.ConfiguredManagedClass;
 import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
+import com.top_logic.basic.sql.ConnectionPoolRegistry;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResKeyUtil;
 import com.top_logic.basic.util.ResourcesModule;
@@ -53,14 +57,20 @@ import com.top_logic.ai.core.agent.AgentFactory;
 import com.top_logic.ai.core.agent.AgentRuntimeService;
 import com.top_logic.ai.core.agent.AgentTuning;
 import com.top_logic.ai.core.pdf.PdfPages;
+import com.top_logic.ai.core.provider.catalog.CatalogModel;
+import com.top_logic.ai.core.provider.catalog.CatalogProvider;
 import com.top_logic.ai.core.provider.catalog.CatalogStatus;
 import com.top_logic.ai.core.provider.catalog.ModelCatalog;
 import com.top_logic.ai.core.provider.catalog.ModelCatalogEntry;
+import com.top_logic.ai.core.provider.catalog.ModelCatalogStore;
 import com.top_logic.ai.core.provider.catalog.ModelInfo;
 import com.top_logic.ai.core.provider.catalog.ModelsDevFetcher;
+import com.top_logic.ai.core.provider.catalog.ProviderOptions;
 import com.top_logic.ai.core.provider.catalog.ResolvedModel;
 import com.top_logic.ai.core.provider.health.FailoverConfig;
 import com.top_logic.ai.core.provider.health.ModelAvailability;
+import com.top_logic.layout.form.values.edit.annotation.OptionLabels;
+import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -77,9 +87,9 @@ import com.top_logic.util.error.TopLogicException;
  * <li><b>Failover</b> - where a run goes when the model it was configured with cannot answer.</li>
  * <li><b>Model Catalog</b> - where the metadata describing each model's capabilities (tool
  * calling, reasoning, temperature support) and limits (context window, max output tokens) comes
- * from: the catalog bundled with the application at startup and the
- * <a href="https://models.dev">models.dev</a> remote catalog in the background after it, with
- * optional manual overrides for local or unlisted models.</li>
+ * from: the copy of the <a href="https://models.dev">models.dev</a> catalog bundled with the
+ * application, or the catalog an administrator {@link #updateCatalog() updated} from models.dev and
+ * stored in the database, with optional manual overrides for local or unlisted models.</li>
  * </ol>
  *
  * <p>
@@ -98,7 +108,7 @@ import com.top_logic.util.error.TopLogicException;
  * @see AgentFactory
  * @see #catalog()
  */
-@ServiceDependencies(SecretStoreService.Module.class)
+@ServiceDependencies({ SecretStoreService.Module.class, ConnectionPoolRegistry.Module.class })
 @Label("LLM providers")
 @ServiceCategory.Of(AICategory.class)
 public class LLMProviderService extends ConfiguredManagedClass<LLMProviderService.Config<?>> {
@@ -168,12 +178,17 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 		 * The configured LLM providers, keyed by provider name.
 		 *
 		 * <p>
-		 * Each entry carries provider-specific properties.
+		 * Each entry carries provider-specific properties. A provider is added either from the
+		 * model catalog, prefilled with its address, the reference to its API key and its models, or
+		 * as a provider of one of the provider classes, configured from scratch, see
+		 * {@link ProviderOptions}.
 		 * </p>
 		 */
 		@Name(PROVIDERS)
 		@EntryTag("provider")
 		@Key(NamedConfigMandatory.NAME_ATTRIBUTE)
+		@Options(fun = ProviderOptions.class, mapping = ProviderOptions.Mapping.class)
+		@OptionLabels(ProviderOptions.Labels.class)
 		Map<String, LLMProviderConfig.Config> getProviders();
 
 		/**
@@ -230,9 +245,10 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	 * <p>
 	 * Says where the metadata about each model's capabilities (tool calling, reasoning,
 	 * temperature support) and limits (context window, max output tokens) comes from, for all
-	 * models configured in the provider section. The service starts with the copy of the
-	 * <a href="https://models.dev">models.dev</a> catalog bundled with the application and loads
-	 * the current catalog in the background after its start. Models not found in the catalog
+	 * models configured in the provider section. The service uses the copy of the
+	 * <a href="https://models.dev">models.dev</a> catalog bundled with the application, until an
+	 * administrator {@link LLMProviderService#updateCatalog() updates} it from the
+	 * {@link #getCatalogUrl() catalog URL}. Models not found in the catalog
 	 * (e.g. locally hosted models) can be defined manually in the
 	 * {@link #getModelOverrides() model overrides}. The resolved metadata is not part of this
 	 * configuration.
@@ -248,14 +264,17 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 		/** @see #getCatalogUrl() */
 		String CATALOG_URL = "catalog-url";
 
-		/** @see #getFetchRemoteCatalog() */
-		String FETCH_REMOTE_CATALOG = "fetch-remote-catalog";
-
 		/** @see #getModelOverrides() */
 		String MODEL_OVERRIDES = "model-overrides";
 
 		/**
-		 * The URL of the remote model catalog.
+		 * The URL an {@link LLMProviderService#updateCatalog() update} downloads the model catalog
+		 * from.
+		 *
+		 * <p>
+		 * The request is made only when an administrator updates the catalog; the operation of the
+		 * installation must allow it.
+		 * </p>
 		 *
 		 * @see #CATALOG_URL
 		 */
@@ -265,23 +284,7 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 		String getCatalogUrl();
 
 		/**
-		 * Whether the current catalog is loaded from the catalog URL.
-		 *
-		 * <p>
-		 * Switched off, no request is made at all and the catalog bundled with the application is
-		 * used alone. Switched on, the service still never waits for the current catalog: it starts
-		 * with the bundled one and loads the current one in the background. The request goes to
-		 * the catalog URL, which the operation of the installation must allow.
-		 * </p>
-		 *
-		 * @see #FETCH_REMOTE_CATALOG
-		 */
-		@Name(FETCH_REMOTE_CATALOG)
-		@BooleanDefault(false)
-		boolean getFetchRemoteCatalog();
-
-		/**
-		 * Manually defined model metadata for models not in the remote catalog.
+		 * Manually defined model metadata for models not in the catalog.
 		 *
 		 * <p>
 		 * Use this for local models or <code>OpenAI</code>-compatible endpoints whose models are not listed
@@ -303,11 +306,11 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	}
 
 	/**
-	 * The time the remote catalog may take to load, from name resolution to the last byte.
+	 * The time the download of an {@link #updateCatalog() update} of the model catalog may take,
+	 * from name resolution to the last byte.
 	 *
 	 * <p>
-	 * Nobody waits for it, so it only bounds how long a stalled server holds a connection. The
-	 * catalog is about 6 MB, which a link of 1 Mbit/s still transfers within this time.
+	 * The catalog is about 7 MB, which a link of 1 Mbit/s still transfers within this time.
 	 * </p>
 	 */
 	private static final Duration CATALOG_DEADLINE = Duration.ofSeconds(60);
@@ -315,19 +318,6 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	private static volatile LLMProviderService _instance;
 
 	private final InstantiationContext _context;
-
-	/**
-	 * Index mapping each model name to the names of the providers exposing it, in configuration
-	 * order.
-	 *
-	 * <p>
-	 * A model exposed by two provider entries has both of them here - neither is dropped. Which of
-	 * them serves a reference is decided by the provider the {@link ModelRef} names, never by
-	 * iteration order; an abbreviated reference to such a model is {@link #refusal(ModelRef)
-	 * refused}.
-	 * </p>
-	 */
-	private Map<String, List<String>> _modelProviders;
 
 	/**
 	 * Named provider configs, keyed by the provider config name, in configuration order.
@@ -347,7 +337,7 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	private final PdfPages _pdfPages;
 
 	/**
-	 * The resolved model metadata together with the state of the catalog it was taken from, or
+	 * The resolved model metadata together with the status of the catalog it was taken from, or
 	 * <code>null</code> while the service is not running.
 	 *
 	 * <p>
@@ -358,10 +348,23 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	private volatile ModelCatalog _catalog;
 
 	/**
-	 * The thread loading the remote catalog, or <code>null</code> when none is loading for this
-	 * start. A loader that is no longer this thread installs nothing.
+	 * The entries of the bundled catalog for the models of the configured providers, each marked
+	 * as {@link ResolvedModel.Origin#BUNDLED bundled}; empty while the service is not running.
 	 */
-	private Thread _catalogLoader;
+	private volatile Map<String, ResolvedModel> _bundledCatalog = Map.of();
+
+	/**
+	 * The providers of the applied catalog, read when first asked for; <code>null</code> before and
+	 * whenever the applied catalog changes.
+	 *
+	 * @see #catalogProviders()
+	 */
+	private volatile CatalogProviders _catalogProviders;
+
+	/**
+	 * Serializes {@link #updateCatalog()} and {@link #resetCatalog()}.
+	 */
+	private final Object _catalogUpdateLock = new Object();
 
 	/**
 	 * What every model is currently known to be good for.
@@ -483,28 +486,12 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 		ModelDiscoveryHelper.clearCache();
 
 		Map<String, LLMProviderConfig> providerConfigs = new LinkedHashMap<>();
-		Map<String, List<String>> modelProviders = new LinkedHashMap<>();
-
 		for (Map.Entry<String, LLMProviderConfig.Config> entry : getConfig().getProviders().entrySet()) {
-			String providerName = entry.getKey();
-			LLMProviderConfig providerConfig = _context.getInstance(entry.getValue());
-			providerConfigs.put(providerName, providerConfig);
-
-			for (String model : providerConfig.getConfiguredModels()) {
-				List<String> exposedBy = modelProviders.computeIfAbsent(model, name -> new ArrayList<>());
-				if (!exposedBy.contains(providerName)) {
-					exposedBy.add(providerName);
-				}
-			}
+			providerConfigs.put(entry.getKey(), _context.getInstance(entry.getValue()));
 		}
 
 		// Not Map.copyOf(): the order of the providers decides which one serves the default model.
 		_providerConfigs = Collections.unmodifiableMap(providerConfigs);
-		Map<String, List<String>> index = new LinkedHashMap<>();
-		for (Map.Entry<String, List<String>> entry : modelProviders.entrySet()) {
-			index.put(entry.getKey(), List.copyOf(entry.getValue()));
-		}
-		_modelProviders = Map.copyOf(index);
 
 		refuseUnroutableReferences();
 
@@ -514,93 +501,191 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 
 		// --- Catalog phase ---
 		ModelCatalogConfig catalogConfig = getConfig().getModelCatalog();
-		Map<String, Set<String>> catalogRequested = buildCatalogProviderModels();
+		Map<String, Set<String>> catalogRequested = catalogRequest();
 
-		Map<String, ModelInfo> bundled;
-		if (catalogConfig == null || catalogRequested.isEmpty()) {
-			bundled = Map.of();
-		} else {
-			bundled = ModelsDevFetcher.loadSnapshot(catalogRequested);
-		}
-		boolean fetchRemote =
-			catalogConfig != null && !catalogRequested.isEmpty() && catalogConfig.getFetchRemoteCatalog();
-		Map<String, ResolvedModel> bundledEntries = withOrigin(bundled, ResolvedModel.Origin.BUNDLED);
-		installCatalog(bundledEntries,
-			fetchRemote ? CatalogStatus.State.LOADING : CatalogStatus.State.DISABLED);
+		Map<String, ModelInfo> bundled =
+			catalogRequested.isEmpty() ? Map.of() : ModelsDevFetcher.loadSnapshot(catalogRequested);
+		_bundledCatalog = Map.copyOf(withOrigin(bundled, ResolvedModel.Origin.BUNDLED));
+		ModelCatalogStore.StoredCatalog stored = readStoredCatalog(catalogRequested);
+		installCatalog(stored);
 
 		int overrideCount = catalogConfig == null ? 0 : catalogConfig.getModelOverrides().size();
 		Logger.info("LLMProviderService started with " +
 			getConfig().getProviders().size() + " provider(s), " +
 			bundled.size() + " model(s) from the bundled catalog" +
+			(stored == null ? "" : ", " + stored.models().size() + " model(s) from the catalog updated at "
+				+ stored.updatedAt()) +
 			(overrideCount > 0 ? ", " + overrideCount + " model override(s)" : "") + ".",
 			LLMProviderService.class);
+	}
 
-		if (fetchRemote) {
-			String url = catalogConfig.getCatalogUrl();
-			Thread loader =
-				new Thread(() -> loadRemoteCatalog(url, catalogRequested, bundledEntries), "Model catalog");
-			loader.setDaemon(true);
-			synchronized (this) {
-				_catalogLoader = loader;
-			}
-			loader.start();
+	/**
+	 * The models to look up in the catalog, by catalog provider ID; empty when the service has no
+	 * catalog configuration.
+	 */
+	private Map<String, Set<String>> catalogRequest() {
+		if (getConfig().getModelCatalog() == null) {
+			return Map.of();
+		}
+		return buildCatalogProviderModels();
+	}
+
+	/**
+	 * The store of the updated catalog, <code>null</code> when the application has no database.
+	 */
+	private static ModelCatalogStore catalogStore() {
+		if (!ConnectionPoolRegistry.Module.INSTANCE.isActive()) {
+			return null;
+		}
+		return new ModelCatalogStore(ConnectionPoolRegistry.getDefaultConnectionPool());
+	}
+
+	/**
+	 * The updated catalog stored in the database, <code>null</code> when none is stored or it
+	 * cannot be read.
+	 *
+	 * <p>
+	 * A stored catalog that cannot be read does not stop the start: the catalog is metadata, and
+	 * the bundled copy applies instead.
+	 * </p>
+	 */
+	private static ModelCatalogStore.StoredCatalog readStoredCatalog(Map<String, Set<String>> requested) {
+		if (requested.isEmpty()) {
+			return null;
+		}
+		ModelCatalogStore store = catalogStore();
+		if (store == null) {
+			return null;
+		}
+		try {
+			return store.read(requested);
+		} catch (SQLException | IOException | RuntimeException ex) {
+			Logger.warn("The updated model catalog stored in the database cannot be read ("
+				+ ExceptionUtil.reason(ex) + "); the bundled catalog applies.", ex, LLMProviderService.class);
+			return null;
 		}
 	}
 
 	/**
-	 * Loads the remote catalog and installs it over the bundled one, on the
-	 * {@link #_catalogLoader} thread.
+	 * Downloads the model catalog from the configured {@link ModelCatalogConfig#getCatalogUrl()
+	 * catalog URL}, stores it in the database and installs it in this service.
+	 *
+	 * <p>
+	 * From then on the downloaded catalog applies, also after a restart, completed by the bundled
+	 * copy for the models it does not list, and with the {@link ModelCatalogConfig#getModelOverrides()
+	 * model overrides} applied over it. The download is checked before anything is changed: a
+	 * catalog that cannot be downloaded or read leaves the stored and the applied catalog as they
+	 * are.
+	 * </p>
+	 *
+	 * @return The status of the catalog after the update.
+	 * @throws TopLogicException
+	 *         If the catalog cannot be downloaded, cannot be read, or cannot be stored.
+	 *
+	 * @see #resetCatalog()
 	 */
-	private void loadRemoteCatalog(String url, Map<String, Set<String>> requested,
-			Map<String, ResolvedModel> bundled) {
-		Map<String, ModelInfo> remote;
-		try {
-			remote = ModelsDevFetcher.fetch(url, requested, CATALOG_DEADLINE);
-		} catch (InterruptedException ex) {
-			// The service stopped.
-			return;
-		} catch (IOException ex) {
-			Logger.warn("Could not load the model catalog from " + url + " (" + ex.getMessage()
-				+ "); the bundled catalog stays in use.", LLMProviderService.class);
-			synchronized (this) {
-				if (_catalogLoader != Thread.currentThread()) {
-					// Stopped or restarted meanwhile.
-					return;
+	public CatalogStatus updateCatalog() {
+		ModelCatalogStore store = requireCatalogStore();
+		ModelCatalogConfig catalogConfig = getConfig().getModelCatalog();
+		String url = catalogConfig == null ? ModelCatalogConfig.DEFAULT_CATALOG_URL : catalogConfig.getCatalogUrl();
+		synchronized (_catalogUpdateLock) {
+			Path file;
+			try {
+				file = Files.createTempFile("model-catalog", ".json");
+			} catch (IOException ex) {
+				throw new TopLogicException(
+					I18NConstants.ERROR_MODEL_CATALOG_DOWNLOAD_FAILED__URL_REASON.fill(url, ExceptionUtil.reason(ex)),
+					ex);
+			}
+			try {
+				Instant updatedAt = Clock.systemUTC().instant();
+				try {
+					ModelsDevFetcher.download(url, file, CATALOG_DEADLINE);
+				} catch (IOException ex) {
+					throw new TopLogicException(
+						I18NConstants.ERROR_MODEL_CATALOG_DOWNLOAD_FAILED__URL_REASON.fill(url, ExceptionUtil.reason(ex)),
+						ex);
+				} catch (InterruptedException ex) {
+					Thread.currentThread().interrupt();
+					throw new TopLogicException(
+						I18NConstants.ERROR_MODEL_CATALOG_DOWNLOAD_FAILED__URL_REASON.fill(url, ExceptionUtil.reason(ex)),
+						ex);
 				}
-				_catalogLoader = null;
-				_catalog = _catalog.withState(CatalogStatus.State.FAILED, ExceptionUtil.reason(ex));
+				ModelCatalogStore.StoredCatalog stored;
+				try {
+					stored = store.store(file, url, updatedAt, catalogRequest());
+				} catch (IOException ex) {
+					throw new TopLogicException(
+						I18NConstants.ERROR_MODEL_CATALOG_UNREADABLE__URL_REASON.fill(url, ExceptionUtil.reason(ex)), ex);
+				} catch (SQLException ex) {
+					throw new TopLogicException(
+						I18NConstants.ERROR_MODEL_CATALOG_NOT_STORED__REASON.fill(ExceptionUtil.reason(ex)), ex);
+				}
+				installCatalog(stored);
+				Logger.info("Updated the model catalog from " + url + ": " + stored.models().size()
+					+ " model(s) of the configured providers.", LLMProviderService.class);
+			} finally {
+				try {
+					Files.deleteIfExists(file);
+				} catch (IOException ex) {
+					Logger.warn("Could not delete the downloaded model catalog " + file + ": " + ex.getMessage(),
+						LLMProviderService.class);
+				}
 			}
-			return;
 		}
+		return catalogStatus();
+	}
 
-		// A model the remote catalog does not list keeps what the bundled one knows about it.
-		Map<String, ResolvedModel> combined = new LinkedHashMap<>(bundled);
-		combined.putAll(withOrigin(remote, ResolvedModel.Origin.REMOTE));
-		synchronized (this) {
-			if (_catalogLoader != Thread.currentThread()) {
-				// Stopped or restarted meanwhile.
-				return;
+	/**
+	 * Removes the {@link #updateCatalog() updated} catalog from the database and installs the
+	 * catalog bundled with the application in this service, with the model overrides applied over
+	 * it.
+	 *
+	 * @return The status of the catalog after the reset.
+	 * @throws TopLogicException
+	 *         If the stored catalog cannot be removed.
+	 */
+	public CatalogStatus resetCatalog() {
+		ModelCatalogStore store = requireCatalogStore();
+		synchronized (_catalogUpdateLock) {
+			try {
+				store.clear();
+			} catch (SQLException ex) {
+				throw new TopLogicException(
+					I18NConstants.ERROR_MODEL_CATALOG_NOT_STORED__REASON.fill(ExceptionUtil.reason(ex)), ex);
 			}
-			_catalogLoader = null;
-			installCatalog(combined, CatalogStatus.State.LOADED);
+			installCatalog(null);
 		}
-		Logger.info("Loaded " + remote.size() + " model(s) from the model catalog at " + url + ".",
-			LLMProviderService.class);
+		Logger.info("Reset the model catalog to the bundled copy.", LLMProviderService.class);
+		return catalogStatus();
+	}
+
+	private static ModelCatalogStore requireCatalogStore() {
+		ModelCatalogStore store = catalogStore();
+		if (store == null) {
+			throw new TopLogicException(I18NConstants.ERROR_MODEL_CATALOG_NO_DATABASE);
+		}
+		return store;
 	}
 
 	/**
 	 * Makes the given catalog the one {@link #catalog()} and {@link #getModel(String)} answer from,
-	 * with the manual overrides applied over it.
+	 * completed by the bundled catalog for the models it does not list, with the manual overrides
+	 * applied over it.
 	 *
-	 * @param catalog
-	 *        The catalog entries by model name, each with its origin.
-	 * @param state
-	 *        Where loading the remote catalog stands after this installation.
+	 * @param stored
+	 *        The updated catalog; <code>null</code> for the bundled catalog alone.
 	 */
-	private synchronized void installCatalog(Map<String, ResolvedModel> catalog, CatalogStatus.State state) {
+	private synchronized void installCatalog(ModelCatalogStore.StoredCatalog stored) {
 		ModelCatalogConfig catalogConfig = getConfig().getModelCatalog();
 		Map<String, ModelCatalogEntry.OverrideConfig> overrides =
 			catalogConfig == null ? Map.of() : catalogConfig.getModelOverrides();
+
+		// A model the updated catalog does not list keeps what the bundled one knows about it.
+		Map<String, ResolvedModel> catalog = new LinkedHashMap<>(_bundledCatalog);
+		if (stored != null) {
+			catalog.putAll(withOrigin(stored.models(), ResolvedModel.Origin.REMOTE));
+		}
 
 		// Manual overrides take precedence over the catalog.
 		Map<String, ResolvedModel> merged = new LinkedHashMap<>(catalog);
@@ -611,9 +696,16 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 			merged.put(entry.getKey(), new ResolvedModel(info, ResolvedModel.Origin.OVERRIDE));
 		}
 
-		String url = catalogConfig == null ? null : catalogConfig.getCatalogUrl();
-		_catalog = new ModelCatalog(merged,
-			new CatalogStatus(state, url, Clock.systemUTC().instant(), null));
+		Instant now = Clock.systemUTC().instant();
+		CatalogStatus status;
+		if (stored == null) {
+			String url = catalogConfig == null ? null : catalogConfig.getCatalogUrl();
+			status = new CatalogStatus(CatalogStatus.Source.BUNDLED, null, url, now);
+		} else {
+			status = new CatalogStatus(CatalogStatus.Source.UPDATE, stored.updatedAt(), stored.url(), now);
+		}
+		_catalog = new ModelCatalog(merged, status);
+		_catalogProviders = null;
 	}
 
 	/**
@@ -631,18 +723,11 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	@Override
 	protected void shutDown() {
 		try {
-			Thread loader;
-			synchronized (this) {
-				loader = _catalogLoader;
-				_catalogLoader = null;
-			}
-			if (loader != null) {
-				loader.interrupt();
-			}
 			_instance = null;
-			_modelProviders = null;
 			_providerConfigs = null;
 			_catalog = null;
+			_catalogProviders = null;
+			_bundledCatalog = Map.of();
 		} finally {
 			try {
 				// Ends the clients of the providers that are still in use.
@@ -894,6 +979,46 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	}
 
 	/**
+	 * The names of the models all providers offer, each once, in configuration order.
+	 *
+	 * <p>
+	 * Besides the {@link #getConfiguredModelNames() configured} models, the models a provider
+	 * without configured models discovers, see {@link #getModelsOf(String)}.
+	 * </p>
+	 *
+	 * @return An immutable list of model names; empty while the service is not running.
+	 */
+	public List<String> getModelNames() {
+		if (_providerConfigs == null) {
+			return List.of();
+		}
+		Set<String> result = new LinkedHashSet<>();
+		for (String provider : _providerConfigs.keySet()) {
+			result.addAll(getModelsOf(provider));
+		}
+		return List.copyOf(result);
+	}
+
+	/**
+	 * Whether a provider offers the models it discovers, so that the models of this installation
+	 * are not known from the configuration alone: a provider without
+	 * {@link LLMProviderConfig#getConfiguredModels() configured models}.
+	 *
+	 * @see #getModelsOf(String)
+	 */
+	public boolean offersDiscoveredModels() {
+		if (_providerConfigs == null) {
+			return false;
+		}
+		for (LLMProviderConfig providerConfig : _providerConfigs.values()) {
+			if (providerConfig.getConfiguredModels().isEmpty()) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * The names of all configured providers, in configuration order.
 	 */
 	public List<String> getConfiguredProviderNames() {
@@ -937,10 +1062,16 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	 * @return The provider names; empty if no configured provider exposes the model.
 	 */
 	public List<String> getProvidersOf(String modelName) {
-		if (_modelProviders == null) {
+		if (_providerConfigs == null) {
 			return List.of();
 		}
-		return _modelProviders.getOrDefault(modelName, List.of());
+		List<String> result = new ArrayList<>();
+		for (String provider : _providerConfigs.keySet()) {
+			if (getModelsOf(provider).contains(modelName)) {
+				result.add(provider);
+			}
+		}
+		return result;
 	}
 
 	/**
@@ -981,6 +1112,17 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	 * serves, whether or not the {@link #catalog() catalog} describes that model.
 	 * </p>
 	 *
+	 * <p>
+	 * A provider without {@link LLMProviderConfig#getConfiguredModels() configured models} exposes
+	 * the models it {@link LLMProviderConfig#discoverModels() discovers}, in the order of the
+	 * discovery, without those the model catalog lists as models of another kind than
+	 * {@link CatalogModel#isChat() chat} (embedding, speech, ...) for its
+	 * {@link LLMProviderConfig#getCatalogProviderId() catalog provider}. A model the catalog does not
+	 * list, e.g. of a local server, is exposed. The discovery is asked only while the provider is
+	 * {@link LLMProviderConfig#isAvailable() available}, and its answer is kept for a while, see
+	 * {@link ModelDiscoveryHelper}; a provider that cannot be asked exposes no models.
+	 * </p>
+	 *
 	 * @param providerName
 	 *        The name of a configured provider.
 	 * @return The model names; empty if no provider of this name is configured.
@@ -990,7 +1132,27 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 		if (providerConfig == null) {
 			return List.of();
 		}
-		return List.copyOf(new LinkedHashSet<>(providerConfig.getConfiguredModels()));
+		List<String> configured = providerConfig.getConfiguredModels();
+		if (!configured.isEmpty()) {
+			return List.copyOf(new LinkedHashSet<>(configured));
+		}
+		return discoveredChatModels(providerConfig);
+	}
+
+	/**
+	 * The models the given provider discovers, without those the catalog lists as other models than
+	 * chat models of its catalog provider.
+	 */
+	private List<String> discoveredChatModels(LLMProviderConfig providerConfig) {
+		if (!providerConfig.isAvailable()) {
+			return List.of();
+		}
+		List<String> discovered = providerConfig.discoverModels();
+		CatalogProvider catalogProvider = getCatalogProvider(providerConfig.getCatalogProviderId());
+		if (catalogProvider == null) {
+			return List.copyOf(new LinkedHashSet<>(discovered));
+		}
+		return catalogProvider.chatModelsOf(discovered, true);
 	}
 
 	/**
@@ -1117,8 +1279,11 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 		}
 		for (Map.Entry<String, LLMProviderConfig> entry : _providerConfigs.entrySet()) {
 			LLMProviderConfig providerConfig = entry.getValue();
-			List<String> models = providerConfig.getConfiguredModels();
-			if (models == null || models.isEmpty() || !providerConfig.isAvailable()) {
+			if (!providerConfig.isAvailable()) {
+				continue;
+			}
+			List<String> models = getModelsOf(entry.getKey());
+			if (models.isEmpty()) {
 				continue;
 			}
 			return new ModelRef(entry.getKey(), models.get(0));
@@ -1135,11 +1300,8 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 		Set<ResKey> secrets = new LinkedHashSet<>();
 		if (_providerConfigs != null) {
 			for (LLMProviderConfig providerConfig : _providerConfigs.values()) {
-				List<String> models = providerConfig.getConfiguredModels();
-				if (models == null || models.isEmpty()) {
-					// Its secret would activate nothing.
-					continue;
-				}
+				// Also a provider without configured models: with its secret, it offers the models
+				// it discovers.
 				ResKey secret = providerConfig.credentialsReference();
 				if (secret != null) {
 					secrets.add(secret);
@@ -1193,10 +1355,11 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 
 	/**
 	 * The model catalog of this service: the metadata of every model it knows, each with its
-	 * origin, and the state of the catalog.
+	 * origin, and which catalog applies.
 	 *
 	 * <p>
-	 * An immutable snapshot, replaced as a whole when the remote catalog arrives or fails. A
+	 * An immutable snapshot, replaced as a whole when the catalog is {@link #updateCatalog() updated}
+	 * or {@link #resetCatalog() reset}. A
 	 * configured model the catalog does not list and no override describes has no entry; the
 	 * configured models are {@link #getModelsOf(String) listed per provider}.
 	 * </p>
@@ -1208,7 +1371,87 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	}
 
 	/**
-	 * The state of the model catalog of this service.
+	 * The providers of the model catalog this service applies: all providers the catalog lists,
+	 * whether configured or not.
+	 *
+	 * <p>
+	 * The providers come from the catalog {@link #updateCatalog() updated} from models.dev and
+	 * stored in the database, or from the copy bundled with the application when none is stored or
+	 * the stored one cannot be read. They are read when first asked for and again after an
+	 * {@link #updateCatalog() update} or {@link #resetCatalog() reset}.
+	 * </p>
+	 *
+	 * @return The providers in the order of the catalog, an immutable list.
+	 *
+	 * @see #getCatalogProvider(String)
+	 */
+	public List<CatalogProvider> catalogProviders() {
+		return catalogProviderIndex().list();
+	}
+
+	/**
+	 * The provider the applied catalog lists under the given ID.
+	 *
+	 * @param providerId
+	 *        The ID of the provider in the catalog (e.g. "hetzner").
+	 * @return The provider, <code>null</code> if the catalog lists none under this ID.
+	 *
+	 * @see #catalogProviders()
+	 */
+	public CatalogProvider getCatalogProvider(String providerId) {
+		return providerId == null ? null : catalogProviderIndex().byId().get(providerId);
+	}
+
+	private CatalogProviders catalogProviderIndex() {
+		CatalogProviders result = _catalogProviders;
+		if (result == null) {
+			synchronized (this) {
+				result = _catalogProviders;
+				if (result == null) {
+					result = CatalogProviders.of(readCatalogProviders());
+					_catalogProviders = result;
+				}
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * The providers of the stored catalog, or of the bundled one when none is stored or the stored
+	 * one cannot be read.
+	 */
+	private static List<CatalogProvider> readCatalogProviders() {
+		ModelCatalogStore store = catalogStore();
+		if (store != null) {
+			try {
+				List<CatalogProvider> stored = store.readProviders();
+				if (stored != null) {
+					return stored;
+				}
+			} catch (SQLException | IOException | RuntimeException ex) {
+				Logger.warn("The providers of the updated model catalog stored in the database cannot be read ("
+					+ ExceptionUtil.reason(ex) + "); the bundled catalog applies.", ex, LLMProviderService.class);
+			}
+		}
+		return ModelsDevFetcher.loadSnapshotProviders();
+	}
+
+	/**
+	 * The providers of a catalog, in its order and by their IDs.
+	 */
+	private record CatalogProviders(List<CatalogProvider> list, Map<String, CatalogProvider> byId) {
+
+		static CatalogProviders of(List<CatalogProvider> providers) {
+			Map<String, CatalogProvider> byId = new LinkedHashMap<>();
+			for (CatalogProvider provider : providers) {
+				byId.putIfAbsent(provider.id(), provider);
+			}
+			return new CatalogProviders(List.copyOf(providers), Collections.unmodifiableMap(byId));
+		}
+	}
+
+	/**
+	 * Which model catalog this service applies.
 	 *
 	 * @return The status, or {@code null} while the service is not running.
 	 *
@@ -1393,9 +1636,18 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 				continue;
 			}
 			// Every provider contributes its own allowlist: a model two providers expose is
-			// requested once per catalog ID, and neither provider's models go unrequested.
-			result.computeIfAbsent(catalogId, id -> new LinkedHashSet<>())
-				.addAll(providerConfig.getConfiguredModels());
+			// requested once per catalog ID, and neither provider's models go unrequested. A
+			// provider without allowlist may expose every chat model of its catalog provider.
+			List<String> configured = providerConfig.getConfiguredModels();
+			Set<String> requested = result.computeIfAbsent(catalogId, id -> new LinkedHashSet<>());
+			if (configured.isEmpty()) {
+				CatalogProvider catalogProvider = getCatalogProvider(catalogId);
+				if (catalogProvider != null) {
+					requested.addAll(catalogProvider.chatModelNames());
+				}
+			} else {
+				requested.addAll(configured);
+			}
 		}
 		return result;
 	}

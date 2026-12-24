@@ -7,8 +7,9 @@ package com.top_logic.ai.chat.api;
 
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ChatState;
+import com.top_logic.ai.chat.layout.ConversationRuntime;
+import com.top_logic.ai.chat.layout.ConversationRuntimes;
 import com.top_logic.ai.chat.layout.PendingInteractionRegistry;
-import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.basic.Logger;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonalConfiguration;
@@ -68,20 +69,26 @@ public final class ApprovalChoice {
 		}
 	}
 	/**
-	 * Sets the approval mode of the chat {@code sessionId}: on this window's copy, on the copies its
-	 * running runs hold, in the stored chat, and on the account's other windows showing it.
+	 * Sets the approval mode of the chat {@code sessionId}: on the state of the conversation, on the
+	 * copies its running runs hold, in the stored chat, and on the account's other places showing
+	 * it.
+	 *
+	 * @param origin
+	 *        The chat UI the switch was turned in, which is not told; <code>null</code> tells every
+	 *        one.
 	 */
-	public static void applyToChat(TaskProgressTracker tracker, Person person, String sessionId,
+	public static void applyToChat(ChatEventHandler origin, Person person, String sessionId,
 			ApprovalMode approvalMode) {
 		// The chat named, not the one the window shows, and without switching to it. The mode is
-		// stored below; a copy of the chat this window holds is brought in line here, and one it does
-		// not hold reads the stored mode when it is loaded.
-		ChatState held = tracker.getSessionManager().getChatState(sessionId);
+		// stored below; a state of the chat in memory is brought in line here, and one that is not
+		// in memory reads the stored mode when it is loaded.
+		ConversationRuntime runtime = ConversationRuntimes.find(sessionId);
+		ChatState held = runtime == null ? null : runtime.loadedChatState();
 		if (held != null) {
 			held.setApprovalMode(approvalMode);
 		}
-		// A run of the chat reads the switch at every approval, from the copy it was started with,
-		// which is another window's when another window started it (#943).
+		// A run of the chat reads the switch at every approval, from the state it was started with
+		// (#943).
 		for (ChatState running : PendingInteractionRegistry.chatsOf(person, sessionId)) {
 			running.setApprovalMode(approvalMode);
 		}
@@ -90,17 +97,18 @@ public final class ApprovalChoice {
 		ChatHistoryService.setApprovalMode(
 			ChatHistoryService.findAccessibleSession(sessionId, person, SimpleBoundCommandGroup.WRITE),
 			approvalMode);
-		for (ChatEventHandler other : ChatEventHandlerRegistry.findForSession(person, sessionId)) {
-			TaskProgressTracker window = other.getTracker();
-			if (window == tracker) {
+		if (runtime == null) {
+			return;
+		}
+		for (ChatEventHandler other : runtime.handlersOf(person)) {
+			if (other == origin) {
 				continue;
 			}
-			window.getSessionManager().markChangedElsewhere(sessionId);
 			try {
 				other.sendApprovalMode(approvalMode);
 			} catch (RuntimeException ex) {
-				Logger.info("Could not tell a window that the approval mode of chat " + sessionId
-					+ " changed: " + ex.getMessage(), ApprovalChoice.class);
+				Logger.error("Could not tell a window that the approval mode of chat " + sessionId
+					+ " changed.", ex, ApprovalChoice.class);
 			}
 		}
 	}

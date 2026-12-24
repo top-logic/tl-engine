@@ -53,6 +53,7 @@ one task, so that React renders what they change once.
 | `WindowOpenEvent`, `WindowCloseEvent`, `WindowFocusEvent` | manage windows the application opened |
 | `DownloadEvent` | fetches a file a command prepared (`react-api/download`) |
 | `OpenUrlEvent` | opens an address a command computed, in a window of its own or by leaving the page (`SSEUpdateQueue.openUrl`); a window the browser refuses is reported back with the command `openUrlRefused` and offered as a link (`SSEUpdateQueue.offerRefusedUrl`) |
+| `CopyTextEvent` | copies a text a command computed to the clipboard (`SSEUpdateQueue.copyText`); the client reports the outcome with the command `copyTextOutcome` (a success only if it is to be confirmed), and the server confirms a success with a notice and offers a text the browser refused to copy in a dialog with a copy button (`SSEUpdateQueue.handleCopyOutcome`) |
 | `PickEvent` | starts picking an element (UI inspector) |
 | `I18NCacheInvalidation` | drops the client's cache of translations |
 
@@ -67,6 +68,23 @@ merges a patch into one of the same control that is still waiting, so a control 
 per interaction, however often it changed; a `StateEvent` of the control ends the merging. A value
 that describes a change rather than a state is sent with `sendTransientState(key, value)`, whose
 patch is never merged.
+
+**Changes from another thread.** A control showing what a process on another thread does - an agent
+run streaming its answer, a long import reporting progress - gets each change from that thread with
+`sendTransientStateAsync(key, value)`. It needs no request of the window: the patch is enqueued
+separately (`SSEUpdateQueue.enqueueSeparately`, thread-safe) and, outside an interaction, written at
+once. It is sent only while the control is rendered and attached, and answers whether it was; a
+producer keeps what it could not send, or gives it up, and the next full state of the control must
+contain it. The value is serialized on the calling thread, so it holds plain data (maps, lists,
+strings, numbers, msgbuf messages), no model objects. The client must not read such values through
+`useTLState`: the patches a message brings are merged into the state before the component renders,
+so of two values under one key the component sees the last. It reads them from the patches of its
+control as they arrive, with `subscribe(controlId, listener)` / `unsubscribe` of `tl-react-bridge`
+(the listener gets every `StateEvent` and `PatchEvent` of the control, in order), subscribed in a
+layout effect so that no patch after the mounting render is missed. A change carrying a sequence
+number lets the client tell a gap - a value it missed while the control was not displayed - and
+wait for the full state, which the queue sends after a reconnect and the poll fallback after missed
+events.
 `putStateIfChanged(key, value)` sends nothing where the state already holds an equal value: for a
 value only the server sets (whether a control is hidden, the message a field shows), so that a
 control recomputing its whole display does not make the client render it again for nothing - not
@@ -106,8 +124,7 @@ which has a wait pane of its own - is never locked. A command the user does not 
 with the option `background` (`CommandOptions`, `BACKGROUND_COMMAND`): a query the user keeps
 typing beside (the suggestions of a text field, the objects of a mention), a report of what the
 client did on its own (the scroll position of a table, a size the user dragged, the display class),
-a load that shows a loading state of its own (the options of a drop-down), a tidy-up nobody waits
-for (the `detachStream` of a chat). It travels the FIFO chain like any other command but never
+a load that shows a loading state of its own (the options of a drop-down). It travels the FIFO chain like any other command but never
 starts the delay; a command the user waits for that is enqueued behind it counts from the moment it
 is enqueued.
 
@@ -138,9 +155,9 @@ machine-readable `errorCode` the command channel dispatches on:
 
 A `valueChanged` of a field whose control left the display is answered with success instead (the
 edit was abandoned, e.g. the dialog was cancelled). A command sent with the option `ignoreStaleUi`
-(`CommandOptions`) drops both answers silently and resolves with `undefined`: a command that only
-tidies up after something that is gone - the `detachStream` of a chat whose page was left - has
-nothing left to tidy.
+(`CommandOptions`) drops both answers silently and resolves with `undefined`: a report a control
+sends on its own about its own state (`BACKGROUND_REPORT` - the rows a table shows, the sizes of the
+panes of a split panel) means nothing once the control is gone.
 
 ## Answering a command
 
@@ -258,7 +275,7 @@ timeout (`SessionActivityFilter`); a poll by token does not.
 ## Classic controls in the same window
 
 `ReactServlet` runs a command inside the window's classic layout engine as well, when the window has
-one (`SubsessionHandler`). A classic control whose model the command changed is repainted, and the
+one (`SubsessionWindow`). A classic control whose model the command changed is repainted, and the
 repaint reaches the browser as one of the DOM events above, on the same stream - no separate AJAX
 round trip.
 
@@ -272,3 +289,13 @@ round trip.
   so that its updates are consistent with the display.
 - **A control the client never received cannot be addressed.** IDs are known to the client only
   through serialization; a control created but not put into any rendered state is not registered.
+- **Do not dispose a subtree from inside the notification of a channel its controls listen to.**
+  `ViewChannel.set()` notifies a snapshot of its listeners. A control that rebuilds its children in
+  a value listener and calls `cleanupTree()` on the old subtree at once lets the disposed children
+  still run their listeners on a torn-down control (no update queue, no model scope). Collect the
+  old subtree and dispose it after `set()` has returned.
+- **The acting user belongs to the window, not to the HTTP session.** One session can hold windows
+  of different users, so `TLSessionContext.getOriginalUser()` is not "the user of a request".
+  Deliver user-dependent content through a window-bound route - `react-api/data` with a
+  `DataProvider`, or a `ContentHandler` of the window - never through a default sub-session of the
+  session.

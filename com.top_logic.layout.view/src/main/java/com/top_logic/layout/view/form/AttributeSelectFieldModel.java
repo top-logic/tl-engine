@@ -8,7 +8,6 @@ package com.top_logic.layout.view.form;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -16,6 +15,7 @@ import java.util.Set;
 import com.top_logic.basic.col.Sink;
 import com.top_logic.layout.form.model.SelectFieldModel;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.view.model.ReadValues;
 import com.top_logic.layout.view.model.RowSourceObserver;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
@@ -84,7 +84,7 @@ public class AttributeSelectFieldModel extends AttributeFieldModel implements Se
 
 	private List<SelectOptionsListener> _optionsListeners = Collections.emptyList();
 
-	private Set<TLStructuredTypePart> _dependencies = Collections.emptySet();
+	private ReadAttributes _dependencies = new ReadAttributes();
 
 	private final FormControl.FieldChangeListener _fieldChangeListener = this::onFieldChanged;
 
@@ -184,10 +184,11 @@ public class AttributeSelectFieldModel extends AttributeFieldModel implements Se
 
 	@Override
 	public void setValue(Object selection) {
+		Object value = toAttributeValue(selection);
 		if (isObjectDeleted()) {
+			dropEdit(value);
 			return;
 		}
-		Object value = toAttributeValue(selection);
 		Object newValue = normalize(value);
 		Object oldValue = super.getValue();
 		if (Objects.equals(oldValue, newValue)) {
@@ -210,8 +211,8 @@ public class AttributeSelectFieldModel extends AttributeFieldModel implements Se
 		recomputeOptions();
 	}
 
-	private void onFieldChanged(TLStructuredTypePart changedPart) {
-		if (changedPart == getPart()) {
+	private void onFieldChanged(TLObject changedObject, TLStructuredTypePart changedPart) {
+		if (ReadValues.sameValue(changedObject, changedPart, getObject(), getPart())) {
 			// Changing this field does not affect its own options.
 			return;
 		}
@@ -257,10 +258,18 @@ public class AttributeSelectFieldModel extends AttributeFieldModel implements Se
 	/**
 	 * Computes the options for the object the field is bound to now, and records the fields they
 	 * depend on.
+	 *
+	 * <p>
+	 * There is nothing to choose for an object that is {@link #isObjectDeleted() deleted}: the field
+	 * keeps the options it last offered, as it keeps its value.
+	 * </p>
 	 */
 	private List<?> computeOptions() {
-		Set<TLStructuredTypePart> dependencies = new HashSet<>();
-		Sink<Pointer> sink = pointer -> dependencies.add(pointer.attribute());
+		if (isObjectDeleted()) {
+			return _options;
+		}
+		ReadAttributes dependencies = new ReadAttributes();
+		Sink<Pointer> sink = pointer -> dependencies.record(pointer.attribute());
 		OverlayLookup overlays = _formControl == null ? null : _formControl.getValidationModel();
 		List<?> options = _optionSource.compute(getObject(), overlays, sink);
 		_dependencies = dependencies;

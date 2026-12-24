@@ -250,6 +250,13 @@ export interface ButtonStateJson extends ControlStateJson {
 	keyGesture: string;
 
 	/**
+	 * Whether the button shows its {@link ButtonStateJson.keyGesture} to the user: in its tooltip, and in its menu
+	 * entry. Only a key configured for the command is shown, not a key a button gets by convention
+	 * (Enter for the default button of a dialog).
+	 */
+	keyHint: boolean;
+
+	/**
 	 * The badge of the button. Absent: none. Beside a visible label it is visible text of the
 	 * button; at a button showing its icon alone it is part of the accessible name.
 	 */
@@ -717,15 +724,16 @@ export namespace NumberInputStateJson {
 /**
  * State of a field for a date, a time of day, or both, the component `TLDatePicker`.
  *
- * The {@link FieldStateJson.value} is the ISO form of the value for the HTML input of the {@link DatePickerStateJson.inputType}, a
+ * The {@link FieldStateJson.value} is the ISO form of the value for the {@link DatePickerStateJson.inputType}, a
  * string (e.g. `2026-06-01`, `14:30`, `2026-06-01T14:30`). A time of day is
  * written with its seconds when the field has the {@link DatePickerStateJson.precision} of seconds (e.g.
- * `14:30:15`, `2026-06-01T14:30:15`).
+ * `14:30:15`, `2026-06-01T14:30:15`). The client sends a value in this form, or as the
+ * text the user has typed in the format of the {@link DatePickerStateJson.displayValue}.
  *
- * A value typed segment by segment is held back until the field is left or Enter is pressed
- * ({@link TypingFieldStateJson.sendValueOnBlur}); a value chosen in a picker is sent at once.
+ * A typed value is held back until the field is left or Enter is pressed
+ * ({@link TypingFieldStateJson.sendValueOnBlur}); a value chosen in the popover of the field is sent at once.
  *
- * The input is emptied segment by segment only, so a field that is not {@link FieldStateJson.mandatory} offers a
+ * A field that is not {@link FieldStateJson.mandatory} offers a
  * button that empties it at once while it is editable and holds a value.
  */
 export interface DatePickerStateJson extends TypingFieldStateJson {
@@ -743,15 +751,33 @@ export interface DatePickerStateJson extends TypingFieldStateJson {
 	precision: DatePickerStateJson.Precision;
 
 	/**
-	 * The value written in the display format of the current user, shown while the field is not
-	 * editable.
+	 * The text the field shows, whether it is editable or not: the value written in the display
+	 * format of the field, or the input the field has rejected, as the user has entered it. Absent:
+	 * the field is empty.
 	 */
 	displayValue: string;
+
+	/**
+	 * The language of the names of months and weekdays, the one of the current user, as a language
+	 * tag (e.g. `de-DE`).
+	 */
+	locale: string;
+
+	/**
+	 * The day a week starts with for the current user, from 0 (Sunday) to 6 (Saturday).
+	 */
+	firstDayOfWeek: number;
+
+	/**
+	 * How the hours of a time of day are counted, the way the display format of the field writes
+	 * them. A date without a time of day has `'h23'`.
+	 */
+	hourCycle: DatePickerStateJson.HourCycle;
 }
 
 export namespace DatePickerStateJson {
 	/**
-	 * The part of a point in time a field edits, the `type` of the HTML input.
+	 * The part of a point in time a field edits.
 	 */
 	export type InputType =
 		/**
@@ -779,6 +805,19 @@ export namespace DatePickerStateJson {
 		 * A time of day is edited in hours, minutes and seconds.
 		 */
 		| 'seconds';
+
+	/**
+	 * How a clock counts the hours.
+	 */
+	export type HourCycle =
+		/**
+		 * From 0 to 23.
+		 */
+		| 'h23'
+		/**
+		 * From 1 to 12 in each half of the day.
+		 */
+		| 'h12';
 }
 
 /**
@@ -830,16 +869,46 @@ export interface DropdownSelectStateJson extends FieldStateJson {
 	display: DropdownSelectStateJson.Display;
 
 	/**
-	 * The direction the options are laid out in. Only the shape `'radio'` reads it.
+	 * The direction the options are laid out in. The shape `'radio'` lays its options
+	 * out in it; where the options are grouped (see {@link DropdownSelectStateJson.groups}), the shapes `'radio'`,
+	 * `'chips'` and `'segmented'` lay the blocks of the groups out in it.
 	 * Absent means `'vertical'`, the options one below the other.
 	 */
 	orientation: DropdownSelectStateJson.Orientation;
 
 	/**
+	 * The icon of the button the shape `'button'` shows, the encoded form of a theme
+	 * image. Absent means the icon for adding an entry. The label of the field is the accessible
+	 * name and the tooltip of the button.
+	 */
+	buttonImage: string;
+
+	/**
+	 * Whether the button the shape `'button'` shows carries the label of the field beside
+	 * its icon, like a command button of a toolbar. Absent means the button shows its icon only.
+	 */
+	buttonLabelShown: boolean;
+
+	/**
 	 * The objects that can be chosen, valid while {@link DropdownSelectStateJson.optionsLoaded} is set. A list that opens
-	 * on demand asks for them with the command `loadOptions`.
+	 * on demand - the shapes `'dropdown'` and `'button'` - asks for them
+	 * with the command `loadOptions`.
 	 */
 	options: DropdownSelectStateJson.Option[];
+
+	/**
+	 * The groups the {@link DropdownSelectStateJson.options} and the chosen values are shown in, in the order they are
+	 * shown in. One list for both: an option and a chosen value name their group by
+	 * {@link DropdownSelectStateJson.Option.group}, an index into this list, so an option copied into the value keeps its
+	 * group. The options of a group stand next to each other in {@link DropdownSelectStateJson.options}, the groups
+	 * following each other in this order; within a group, the chosen values keep their order in the
+	 * value. The list covers the options the client holds and the chosen values, also a value that
+	 * is no option; while no options are loaded, it covers the chosen values only. The group of the
+	 * options and values that belong to no group comes last and has no label. A group may have
+	 * no option or no chosen value. Absent or empty for a field whose options are not grouped.
+	 * Sent together with the value.
+	 */
+	groups: DropdownSelectStateJson.OptionGroup[];
 
 	/**
 	 * Whether {@link DropdownSelectStateJson.options} is up to date.
@@ -860,7 +929,7 @@ export interface DropdownSelectStateJson extends FieldStateJson {
 	/**
 	 * Whether the list that opens on demand offers no input to filter its options by; absent means
 	 * it does. Without the input, typing the beginning of a label moves to the option it starts.
-	 * Only the shape `'dropdown'` reads it.
+	 * Only the shapes opening a list, `'dropdown'` and `'button'`, read it.
 	 */
 	noFilter: boolean;
 
@@ -868,8 +937,8 @@ export interface DropdownSelectStateJson extends FieldStateJson {
 	 * Whether the user may enter a text that is no option: the text becomes the value, or a value
 	 * created from it, and is sent with the command `enterText` as argument `text`.
 	 * A text matching the label of an option or of a value entered before, ignoring case, chooses
-	 * that one instead. Absent means the user only chooses among the options. Only the shape
-	 * `'dropdown'` reads it.
+	 * that one instead. Absent means the user only chooses among the options. Only the shapes
+	 * opening a list, `'dropdown'` and `'button'`, read it.
 	 */
 	freeEntry: boolean;
 
@@ -912,7 +981,13 @@ export namespace DropdownSelectStateJson {
 		 * A radio button for every option, or a checkbox for every option of a field choosing
 		 * several objects.
 		 */
-		| 'radio';
+		| 'radio'
+		/**
+		 * A button opening a list that filters as the user types, showing an icon, and the label of
+		 * the field where the state asks for it. Picking an option is the action the button stands
+		 * for: it closes the list, and the button never shows the value.
+		 */
+		| 'button';
 
 	/**
 	 * The direction the options of a group of radio buttons or checkboxes are laid out in.
@@ -962,6 +1037,24 @@ export namespace DropdownSelectStateJson {
 		 * Only set on the chosen options of a field that is not editable.
 		 */
 		link: boolean;
+
+		/**
+		 * The index of the group the option stands in, in {@link DropdownSelectStateJson.groups}, for an
+		 * entry of {@link DropdownSelectStateJson.options} as for a chosen value. Only set where the
+		 * options of the field are grouped.
+		 */
+		group: number;
+	}
+
+	/**
+	 * A group of options shown under a common heading.
+	 */
+	export interface OptionGroup {
+		/**
+		 * The heading of the group. Absent for the group of the options that belong to no group,
+		 * which is always the last one and is shown without heading.
+		 */
+		label: string;
 	}
 }
 

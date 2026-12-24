@@ -31,8 +31,13 @@ import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.event.AgentEvent;
 import com.top_logic.ai.core.agent.event.AgentEventListener;
+import com.top_logic.ai.core.execution.UsageAttribution;
+import com.top_logic.ai.core.execution.UsageLedger.Purpose;
+import com.top_logic.ai.core.limits.RunLimits;
+import com.top_logic.ai.core.limits.UsageLimitFixture;
 import com.top_logic.ai.core.message.Conversation;
 import com.top_logic.ai.core.message.TextContent;
+import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.message.UserMessage;
 import com.top_logic.ai.core.provider.ProviderException.Kind;
 import com.top_logic.ai.core.provider.ScriptedModel.Reply;
@@ -256,6 +261,48 @@ public class TestModelFailover extends TestCase {
 		assertEquals(StopReason.COMPLETE, second.result().stopReason());
 		assertEquals(List.of(PRIMARY, PRIMARY), calledModels(PRIMARY));
 		assertEquals(List.of(), second.switches());
+	}
+
+	/** A fallback whose usage limit is spent is passed over, and the next one of the chain serves. */
+	public void testAFallbackWithASpentLimitIsPassedOver() throws Exception {
+		start(failover(chain(PRIMARY, fallback(SECOND), fallback(THIRD))),
+			scripted(PRIMARY), scripted(SECOND), scripted(THIRD));
+		refuse(PRIMARY, Kind.OVERLOADED, "upstream 529");
+
+		Recording run = runWithSpentLimitOf(SECOND);
+
+		assertEquals(StopReason.COMPLETE, run.result().stopReason());
+		assertEquals(List.of(), calledModels(SECOND));
+		assertEquals(List.of(THIRD), calledModels(THIRD));
+	}
+
+	/** Without another model the run ends, and the model that is left out is named without figures. */
+	public void testNoModelIsLeftForASpentLimit() throws Exception {
+		start(failover(chain(PRIMARY, fallback(SECOND))), scripted(PRIMARY), scripted(SECOND));
+		refuse(PRIMARY, Kind.OVERLOADED, "upstream 529");
+
+		Recording run = runWithSpentLimitOf(SECOND);
+
+		assertEquals(StopReason.ERROR, run.result().stopReason());
+		assertEquals(List.of(), calledModels(SECOND));
+		assertContains(run.result().errorMessage(), "its usage limit is spent");
+	}
+
+	/** A run whose chain holds a model with a spent limit it does not use is not affected. */
+	public void testASpentLimitOfAnUnusedFallback() throws Exception {
+		start(failover(chain(PRIMARY, fallback(SECOND))), scripted(PRIMARY), scripted(SECOND));
+
+		assertEquals(StopReason.COMPLETE, runWithSpentLimitOf(SECOND).result().stopReason());
+	}
+
+	/** A run on {@link #PRIMARY} for which nothing is left of a limit on the given model. */
+	private Recording runWithSpentLimitOf(String model) throws Exception {
+		try (var limits = UsageLimitFixture.limits("<usage-limit model='" + model + "' window='day' tokens='10'/>");
+				RunLimits.Admission admission = RunLimits.admit(ToolContext.unrestricted())) {
+			admission.allowance().record(new UsageAttribution(null, null, null, null, model, Purpose.ANSWER),
+				new TokenUsage(10, 0, 0, 0, 0), null);
+			return run(loop(PRIMARY), ToolContext.unrestricted().withBudgetAllowance(admission.allowance()));
+		}
 	}
 
 	// ---- Fixture ----

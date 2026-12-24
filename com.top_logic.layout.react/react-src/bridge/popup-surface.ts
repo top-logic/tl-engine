@@ -55,8 +55,14 @@ export interface PopupSurfaceOptions {
   /** The side of the anchor the surface stands on, `bottom-start` if not given. */
   placement?: PopoverPlacement;
 
-  /** Closes the surface; called on Escape and on a press outside. */
+  /** Closes the surface; called on Escape and, without {@link onPressOutside}, on a press outside. */
   onClose: () => void;
+
+  /**
+   * Closes the surface on a press outside, for a surface that such a press leaves in another way than Escape: one
+   * holding a choice that the press applies and Escape drops. Absent: {@link onClose}.
+   */
+  onPressOutside?: () => void;
 
   /** Where the focus goes when the surface opens. */
   initialFocus: PopupInitialFocus;
@@ -109,7 +115,7 @@ function focusTarget(surface: HTMLElement, initialFocus: PopupInitialFocus): HTM
  * @returns The ref callback and the style for the root element of the surface, and a ref holding that element.
  */
 export function usePopupSurface<T extends HTMLElement = HTMLDivElement>(options: PopupSurfaceOptions): PopupSurface<T> {
-  const { open, anchor, placement, onClose, initialFocus, trapFocus = true, inside = [], layoutKey } = options;
+  const { open, anchor, placement, onClose, onPressOutside, initialFocus, trapFocus = true, inside = [], layoutKey } = options;
   const surfaceRef = useRef<T | null>(null);
   const { setFloating, style } = usePopover({ open, anchor, placement, fitHeight: true, layoutKey });
   // A plain callback rather than floating-ui's useMergeRefs: that one's return type comes from the React types of
@@ -134,7 +140,7 @@ export function usePopupSurface<T extends HTMLElement = HTMLDivElement>(options:
     return escapedRef.current && element instanceof HTMLElement ? element : null;
   }, []);
 
-  useCloseOnOutsidePress(open, [surfaceRef, ...inside], onClose);
+  useCloseOnOutsidePress(open, [surfaceRef, ...inside], onPressOutside ?? onClose);
   useStandaloneKeyboardScope(open, {
     ESCAPE: () => {
       escapedRef.current = true;

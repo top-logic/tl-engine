@@ -13,10 +13,6 @@
 	<description>Code for bootstrapping an Apache Kafka server for testing.</description>
 	<url>https://github.com/top-logic/tl-engine/</url>
 
-	<properties>
-		<dependency-check.skip>true</dependency-check.skip>
-	</properties>
-
   <dependencies>
     <dependency>
       <groupId>com.top-logic</groupId>
@@ -39,27 +35,24 @@
 	    </exclusions>
 	</dependency>
 	<dependency>
+	    <groupId>org.apache.kafka</groupId>
+	    <artifactId>kafka-metadata</artifactId>
+	</dependency>
+	<dependency>
+	    <groupId>org.apache.kafka</groupId>
+	    <artifactId>kafka-raft</artifactId>
+	</dependency>
+	<dependency>
+	    <groupId>org.apache.kafka</groupId>
+	    <artifactId>kafka-server</artifactId>
+	</dependency>
+	<dependency>
 	    <groupId>org.eclipse.jetty.ee11</groupId>
 	    <artifactId>jetty-ee11-webapp</artifactId>
 	</dependency>
 	<dependency>
 	    <groupId>org.apache.kafka</groupId>
 	    <artifactId>kafka-clients</artifactId>
-	    <exclusions>
-            <exclusion>
-                <groupId>org.lz4</groupId>
-                <artifactId>lz4-java</artifactId>
-            </exclusion>
-        </exclusions>
-	</dependency>
-	<dependency>
-        <groupId>at.yawk.lz4</groupId>
-            <artifactId>lz4-java</artifactId>
-            <version>1.16.0</version>
-    </dependency>
-	<dependency>
-		<groupId>org.apache.zookeeper</groupId>
-		<artifactId>zookeeper</artifactId>
 	</dependency>
   </dependencies>
 </project>

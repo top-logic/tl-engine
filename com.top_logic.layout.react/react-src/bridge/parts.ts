@@ -7,16 +7,17 @@ import type { ReorderItemProps } from './list-reorder';
 import type { PopoverPlacement } from './popover';
 import type { SurfaceLevel } from './surface';
 import { TOOLTIP_ATTR, TOOLTIP_WHEN_ATTR, WHEN_TRUNCATED } from './tooltip-host';
+import { ariaKeyShortcuts, formatGesture } from './gesture-format';
 
 // The parts (atoms) of the React UI: the presentational elements the controls draw themselves with
 // - a button, the trigger of a menu, the toggle disclosing content, a checkbox, a text box, the value
 // of a field, a chip, a badge, a divider, a placeholder for loading content, a progress bar, a spinner,
-// a list to pick from, a button copying a text, the frame of a card. A part has a typed props contract
-// and no server state: the control maps its state to the props of the part, sends its commands and
-// handles keyboard bindings and navigation, and the part only draws. The controls bundle registers a
-// default for every part (registerPart); a customer component library replaces a part (replacePart) and
-// so changes how the part looks wherever a control draws it - as a control of its own, in a toolbar or
-// in a table.
+// a list to pick from, a button copying a text, the days of a month, the bands of a time of day, the frame
+// of a card. A part has a typed props contract and no server state: the control maps its state to the
+// props of the part, sends its commands and handles keyboard bindings and navigation, and the part only
+// draws. The controls bundle registers a default for every part (registerPart); a customer component
+// library replaces a part (replacePart) and so changes how the part looks wherever a control draws it -
+// as a control of its own, in a toolbar or in a table.
 //
 // A part is added by a props interface, an entry in PartProps, a default registered by the controls
 // bundle and, where a library draws it, an adapter of that library.
@@ -152,6 +153,21 @@ export interface ButtonPartProps extends PartAttributes {
    * the button does not read it out.
    */
   tooltip?: string;
+
+  /**
+   * The key that triggers the button, as written in a binding (`F2`, `Ctrl+S`, `ENTER`; see
+   * {@link formatGesture}). It is announced as `aria-keyshortcuts` (see
+   * {@link buttonPartAttributes}); absent: none.
+   */
+  keyGesture?: string;
+
+  /**
+   * Whether the button shows its {@link keyGesture} to the user: at the end of its tooltip, which is
+   * then always shown, and in a menu entry (appearance `menu-item`) at the right of the label
+   * instead. A key the button gets by convention (Enter for the default button of a dialog) is not
+   * shown.
+   */
+  keyHint?: boolean;
 
   /**
    * The badge of the button, drawn through the part `Badge`: after the label, over the corner of
@@ -513,8 +529,8 @@ export interface TextInputPartProps extends PartAttributes {
   /**
    * The action at the end of the box, inside its frame - in a {@link multiline} box at the end of
    * its first line: a part `Button` drawn `icon-only`, `ghost` and `small`, e.g. the button emptying
-   * the box. It replaces the browser's own clear button of a `search` box, which the box then does
-   * not show. Absent: none.
+   * the box. Two such buttons in a fragment stand side by side. It replaces the browser's own clear
+   * button of a `search` box, which the box then does not show. Absent: none.
    */
   action?: React.ReactNode;
 
@@ -1220,6 +1236,169 @@ export interface CopyButtonPartProps extends PartAttributes {
 }
 
 /**
+ * The props of the part {@link PartProps.MonthGrid}: the days of one month, of which the user picks
+ * one - a month in the year view of the calendar, the popover of a date field.
+ *
+ * <p>A day is given by a time on it in milliseconds, on the local calendar of the browser; the days
+ * reported are the start of their day. The part shows the weeks of the {@link month}, filled up with
+ * the days of the neighboring months, each week starting at {@link firstDayOfWeek}. The names of the
+ * month and the weekdays are those of the {@link locale}.</p>
+ *
+ * <p>Every implementation guarantees:</p>
+ * <ul>
+ * <li>The days form a group named by the month and its year. Each day is a button named by its full
+ *     date; {@link today} is marked `aria-current="date"`. Where days can be selected
+ *     ({@link selectedDay} is given), each states by `aria-pressed` whether it is the selected one.</li>
+ * <li>The days are one tab stop: the selected day, else today, else the first of the month. The
+ *     arrows move from day to day and from week to week, Home and End to the first and last day of
+ *     the week, also where that day belongs to the neighboring month; Enter, Space or a click picks
+ *     the day ({@link onSelectDay}).</li>
+ * <li>With {@link onShowMonth}, two buttons beside the name of the month ask for the previous and the
+ *     next month. So does an arrow leading beyond the days shown, and PageUp and PageDown for the
+ *     same day of the previous and the next month; that day takes the focus once its month is shown.</li>
+ * </ul>
+ */
+export interface MonthGridPartProps {
+  /** A time in the month shown. */
+  month: number;
+
+  /** The language of the names, as a language tag (e.g. `de-DE`). */
+  locale: string;
+
+  /** The day each week starts with, from 0 (Sunday) to 6 (Saturday). */
+  firstDayOfWeek: number;
+
+  /** A time on the current day. */
+  today: number;
+
+  /** A time on the selected day; `null`: none is selected. Absent: the days have no selection. */
+  selectedDay?: number | null;
+
+  /** The days drawn with a mark, e.g. those with events, each by its start. Absent: none. */
+  markedDays?: ReadonlySet<number>;
+
+  /** Called with the start of the day the user picks, also one of a neighboring month. */
+  onSelectDay: (day: number) => void;
+
+  /**
+   * Called with the first day of the month when the user presses its name, which is then a button
+   * above the days, showing the month without the year. Absent: the name cannot be pressed.
+   */
+  onSelectMonth?: (month: number) => void;
+
+  /**
+   * Called with the first day of the month the user asks to see; the control answers by passing it as
+   * {@link month}. The name of the month, with its year, then stands between the buttons asking for
+   * the previous and the next one. Absent: the part shows only the given month.
+   */
+  onShowMonth?: (month: number) => void;
+
+  /** The name of the button asking for the previous month. Required with {@link onShowMonth}. */
+  previousLabel?: string;
+
+  /** The name of the button asking for the next month. Required with {@link onShowMonth}. */
+  nextLabel?: string;
+
+  /**
+   * Classes added to the outermost drawn element. They mark the part and carry no layout.
+   */
+  className?: string;
+}
+
+/** A time of day. */
+export interface TimeOfDay {
+  /** The hour, from 0 to 23. */
+  hours: number;
+
+  /** The minute, from 0 to 59. */
+  minutes: number;
+
+  /** The second, from 0 to 59. */
+  seconds: number;
+}
+
+/**
+ * How a clock counts the hours: from 0 to 23 (`h23`), or from 1 to 12 in each half of the day
+ * (`h12`).
+ */
+export type HourCycle = 'h23' | 'h12';
+
+/** The names of the elements of a {@link TimeBandsPartProps time}. */
+export interface TimeBandsLabels {
+  /** The name of the whole, e.g. "Time". */
+  time: string;
+
+  /** The name of the band of the hours. */
+  hours: string;
+
+  /** The name of the band of the minutes. */
+  minutes: string;
+
+  /** The name of the band of the seconds. */
+  seconds: string;
+
+  /** The name of the band of the halves of the day, e.g. "AM/PM". */
+  period: string;
+}
+
+/**
+ * The props of the part {@link PartProps.TimeBands}: a time of day, chosen without typing on one
+ * scrolling band each for the hours, the minutes and, where asked for, the seconds - the popover of
+ * a time field. The chosen entry of a band stands in its middle, its neighbors above and below it.
+ * A band of numbers has no end: its last entry is followed by the first one again, and passing from
+ * one to the other changes nothing but this number.
+ *
+ * <p>The part is controlled: it shows {@link value} and reports each choice as a complete time
+ * ({@link onChange}). The numbers passing by while a band is moved are not reported, only the one it
+ * comes to rest on. A {@link value} changed from outside moves the bands and is not reported. Without
+ * a time, the bands stand at {@link start}; the first choice keeps what the other bands show. A band
+ * that the focus leaves, or that is taken away, while it still moves reports the entry it is moving
+ * to.</p>
+ *
+ * <p>Every implementation guarantees:</p>
+ * <ul>
+ * <li>The bands form a group named by {@link TimeBandsLabels.time}; each is an element of the role
+ *     `listbox` with its name and one tab stop, which names the entry in its middle by
+ *     `aria-activedescendant`. The chosen entry is `aria-selected`, none without a time.</li>
+ * <li>A band is moved by the mouse wheel, by dragging it and by the keyboard: ArrowUp and ArrowDown
+ *     lead to the previous and the next entry, PageUp and PageDown further - on a band of numbers
+ *     from the first entry to the last one and back -, Home and End to the first and the last
+ *     number. A click on a visible entry chooses it at once, Space and Enter the one
+ *     in the middle. Enter also reaches the element around the part.</li>
+ * <li>On a 12-hour clock ({@link hourCycle} `h12`), the halves of the day are a band of their own,
+ *     named in the {@link locale} and ending at both of them; the hours start with 12.</li>
+ * <li>Nothing moves gradually where the user asks for reduced motion.</li>
+ * </ul>
+ */
+export interface TimeBandsPartProps {
+  /** The chosen time; `null`: none. */
+  value: TimeOfDay | null;
+
+  /** The time the bands stand at while there is none. */
+  start: TimeOfDay;
+
+  /** Whether the second can be chosen. Absent: it has no band. */
+  seconds?: boolean;
+
+  /** How the hours are counted. */
+  hourCycle: HourCycle;
+
+  /** The language of the halves of the day, as a language tag (e.g. `en-US`). */
+  locale: string;
+
+  /** The names of the elements. */
+  labels: TimeBandsLabels;
+
+  /** Called with the time after each choice. */
+  onChange: (value: TimeOfDay) => void;
+
+  /**
+   * Classes added to the outermost drawn element. They mark the part and carry no layout.
+   */
+  className?: string;
+}
+
+/**
  * The props of the part {@link PartProps.Card}: the frame of a card - its surface, its border or
  * shadow, its corners - around the content the control gives it, e.g. a panel drawn as a card with its
  * title bar, its body and its button bar.
@@ -1313,6 +1492,12 @@ export interface PartProps {
 
   /** A button copying a text to the clipboard: {@link CopyButtonPartProps}. */
   CopyButton: CopyButtonPartProps;
+
+  /** The days of a month, one to pick: {@link MonthGridPartProps}. */
+  MonthGrid: MonthGridPartProps;
+
+  /** The scrolling bands of a time of day: {@link TimeBandsPartProps}. */
+  TimeBands: TimeBandsPartProps;
 
   /** The frame of a card around its content: {@link CardPartProps}. */
   Card: CardPartProps;
@@ -1411,12 +1596,17 @@ export function buttonLinkAttributes(props: ButtonPartProps): {
  * <li>inside a menu the role and roving tabindex of an entry ({@link menuItemProps}),
  *     `aria-current` for the active entry and `aria-checked` for a toggle (a checkbox entry, or a radio entry, {@link ButtonPartProps.radio});</li>
  * <li>the tooltip: the explicit one, else the label - always for a button showing its icon alone,
- *     otherwise only while the label is clipped;</li>
+ *     otherwise only while the label is clipped. A button showing its
+ *     {@link ButtonPartProps.keyHint key} ends the tooltip with the key in parentheses
+ *     ({@link formatGesture}) and shows it always; a menu entry shows the key beside its label
+ *     instead (see {@link buttonKeyHint});</li>
+ * <li>`aria-keyshortcuts` for a button with a {@link ButtonPartProps.keyGesture key}
+ *     ({@link ariaKeyShortcuts});</li>
  * <li>`aria-disabled` and `aria-busy` for a {@link ButtonPartProps.busy busy} button.</li>
  * </ul>
  */
 export function buttonPartAttributes(props: ButtonPartProps): Record<string, string | number | boolean | undefined> {
-  const { label, image, display, appearance, active, checked, radio, tooltip, badge, busy } = props;
+  const { label, image, display, appearance, active, checked, radio, tooltip, badge, busy, keyGesture } = props;
   const asMenuItem = appearance === 'menu-item';
   const iconOnly = display === 'icon-only';
   const result: Record<string, string | number | boolean | undefined> = {
@@ -1428,13 +1618,41 @@ export function buttonPartAttributes(props: ButtonPartProps): Record<string, str
     'aria-label': image || iconOnly ? labelWithBadge(label, badge) : undefined,
     // Only when busy: an absent key keeps the aria-disabled of a disabled link (buttonLinkAttributes).
     ...(busy ? { 'aria-disabled': true, 'aria-busy': true } : {}),
+    'aria-keyshortcuts': keyGesture ? ariaKeyShortcuts(keyGesture) : undefined,
   };
   const tooltipText = tooltip ?? label;
-  if (tooltipText) {
+  // A menu entry shows its key beside the label (buttonKeyHint), not in its tooltip.
+  const keyText = asMenuItem ? null : buttonKeyHint(props);
+  if (keyText !== null) {
+    result[TOOLTIP_ATTR] = `text:${tooltipWithKey(tooltipText, keyText)}`;
+  } else if (tooltipText) {
     result[TOOLTIP_ATTR] = `text:${tooltipText}`;
     if (!tooltip && !iconOnly) {
       result[TOOLTIP_WHEN_ATTR] = WHEN_TRUNCATED;
     }
   }
   return result;
+}
+
+/**
+ * The tooltip of a button showing its key: the text of the tooltip followed by the key in
+ * parentheses ("Save (Ctrl+S)"), the key alone without a text.
+ *
+ * @param text The tooltip, else the label of the button.
+ * @param key The key as shown to the user ({@link buttonKeyHint}).
+ */
+export function tooltipWithKey(text: string | undefined, key: string): string {
+  return text ? `${text} (${key})` : key;
+}
+
+/**
+ * The key a button shows to the user ({@link ButtonPartProps.keyHint}) in the language of the user
+ * interface ({@link formatGesture}), `null` for a button showing none.
+ *
+ * <p>{@link buttonPartAttributes} puts it into the tooltip of a button; an implementation of the
+ * part draws it at the right of the label of a menu entry (appearance `menu-item`), in the design
+ * system with `tl-menu__value`.</p>
+ */
+export function buttonKeyHint(props: Pick<ButtonPartProps, 'keyGesture' | 'keyHint'>): string | null {
+  return props.keyHint && props.keyGesture ? formatGesture(props.keyGesture) : null;
 }

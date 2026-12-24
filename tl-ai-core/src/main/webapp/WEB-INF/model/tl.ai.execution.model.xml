@@ -7,6 +7,7 @@
 				implementation-package="com.top_logic.ai.core.execution.model.impl"
 				interface-package="com.top_logic.ai.core.execution.model"
 			/>
+			<fulltext-relevant value="false"/>
 		</annotations>
 		<types>
 
@@ -70,6 +71,16 @@
 			<enum name="TurnRating">
 				<classifier name="UP"/>
 				<classifier name="DOWN"/>
+			</enum>
+
+			<!-- What a request to a model was made for (UsageRecord#purpose). -->
+			<enum name="UsagePurpose">
+				<classifier name="ANSWER"/>
+				<classifier name="DRAFT"/>
+				<classifier name="EVALUATION"/>
+				<classifier name="SCRIPT"/>
+				<classifier name="SUMMARY"/>
+				<classifier name="TITLE"/>
 			</enum>
 
 			<!--
@@ -1120,6 +1131,237 @@
 							<visibility value="hidden"/>
 						</annotations>
 					</reference>
+				</attributes>
+			</class>
+
+			<!--
+				A file a user gives to the agent. Tools take it by the identifier of this object: a
+				parameter of type BinaryData receives its file. Read and written by its owner alone
+				(tl-ai-core.chatSecurity.config.xml). The table is not versioned, so that a deleted file
+				leaves no content behind.
+			-->
+			<class name="AgentFile">
+				<annotations>
+					<table name="AgentFile"/>
+					<id-column value="name"/>
+					<main-properties properties="name,createdAt,expiresAt"/>
+				</annotations>
+				<attributes>
+					<!-- The file name, with its extension. -->
+					<property name="name"
+						mandatory="true"
+						type="tl.core:String"
+					/>
+					<!-- The content; empty as long as an upload address is waiting for it. -->
+					<property name="file"
+						type="tl.core:Binary"
+					/>
+					<property name="createdAt"
+						type="tl.core:DateTime"
+					/>
+					<!-- From this moment on the file counts as deleted. Empty: it does not expire. -->
+					<property name="expiresAt"
+						type="tl.core:DateTime"
+					/>
+					<reference name="owner"
+						type="tl.accounts:Person"
+					>
+						<annotations>
+							<visibility value="hidden"/>
+						</annotations>
+					</reference>
+					<!--
+						Lower-case hex SHA-256 of the secret in the one-time upload address; empty when no
+						address is waiting for the file. Granted to no role.
+					-->
+					<property name="uploadSecretHash"
+						type="tl.core:Secret"
+					>
+						<annotations>
+							<visibility value="hidden"/>
+						</annotations>
+					</property>
+					<!-- From this moment on the upload address is refused. Granted to no role. -->
+					<property name="uploadExpiresAt"
+						type="tl.core:DateTime"
+					>
+						<annotations>
+							<visibility value="hidden"/>
+						</annotations>
+					</property>
+				</attributes>
+			</class>
+
+			<!--
+				What an account consumed in one hour with one model: the requests of one conversation, one
+				agent and one purpose together (UsageLedger). It holds no content of a conversation, and it
+				outlives the conversation, its subject and the account: a reference to a deleted object is
+				cleared. Two records may state the same account, conversation, agent, provider, model,
+				purpose and hour, because the nodes of a cluster write independently: a reader sums them.
+
+				Nothing versioned refers to it, since its table is not versioned. Read by administrators
+				alone, and written by the application alone (tl-ai-core.chatSecurity.config.xml).
+			-->
+			<class name="UsageRecord">
+				<annotations>
+					<table name="UsageRecord"/>
+					<id-column value="startOfHour"/>
+					<main-properties properties="startOfHour,accountName,agent,model,purpose,inputTokens,outputTokens,cost"/>
+				</annotations>
+				<attributes>
+					<!-- The start of the hour the requests were answered in. -->
+					<property name="startOfHour"
+						mandatory="true"
+						type="tl.core:DateTime"
+					>
+						<annotations>
+							<visibility value="read-only"/>
+						</annotations>
+					</property>
+					<!--
+						The account the requests were made for. Empty for a run without an account, and once the
+						account is deleted.
+					-->
+					<reference name="account"
+						type="tl.accounts:Person"
+					>
+						<annotations>
+							<visibility value="read-only"/>
+							<storage-algorithm>
+								<foreign-key-storage
+									storage-attribute="account"
+									storage-type="UsageRecord"
+								/>
+							</storage-algorithm>
+						</annotations>
+					</reference>
+					<!-- The name of the account, kept when the account is deleted. -->
+					<property name="accountName"
+						type="tl.core:String"
+					>
+						<annotations>
+							<visibility value="read-only"/>
+						</annotations>
+					</property>
+					<!--
+						The conversation the requests belong to. Empty for a run without a conversation, and once
+						the conversation is deleted.
+					-->
+					<reference name="session"
+						type="tl.ai.execution:AgentSession"
+					>
+						<annotations>
+							<visibility value="read-only"/>
+							<storage-algorithm>
+								<foreign-key-storage
+									storage-attribute="session"
+									storage-type="UsageRecord"
+								/>
+							</storage-algorithm>
+						</annotations>
+					</reference>
+					<!--
+						The object the conversation was about when the requests were answered. Empty once it is
+						deleted.
+					-->
+					<reference name="subject"
+						type="tl.model:TLObject"
+					>
+						<annotations>
+							<visibility value="read-only"/>
+						</annotations>
+					</reference>
+					<!-- The name of the agent that made the requests. -->
+					<property name="agent"
+						type="tl.core:String"
+					>
+						<annotations>
+							<visibility value="read-only"/>
+						</annotations>
+					</property>
+					<!-- The provider that served the model; empty when it is not known. -->
+					<property name="provider"
+						type="tl.core:String"
+					>
+						<annotations>
+							<visibility value="read-only"/>
+						</annotations>
+					</property>
+					<!-- The model that answered. -->
+					<property name="model"
+						type="tl.core:String"
+					>
+						<annotations>
+							<visibility value="read-only"/>
+						</annotations>
+					</property>
+					<reference name="purpose"
+						mandatory="true"
+						type="tl.ai.execution:UsagePurpose"
+					>
+						<annotations>
+							<visibility value="read-only"/>
+							<storage-algorithm>
+								<foreign-key-storage
+									storage-attribute="purpose"
+									storage-type="UsageRecord"
+								/>
+							</storage-algorithm>
+						</annotations>
+					</reference>
+					<property name="inputTokens"
+						mandatory="true"
+						type="tl.core:Long"
+					>
+						<annotations>
+							<visibility value="read-only"/>
+						</annotations>
+					</property>
+					<!-- The tokens the model wrote, the thinking tokens included. -->
+					<property name="outputTokens"
+						mandatory="true"
+						type="tl.core:Long"
+					>
+						<annotations>
+							<visibility value="read-only"/>
+						</annotations>
+					</property>
+					<property name="thinkingTokens"
+						mandatory="true"
+						type="tl.core:Long"
+					>
+						<annotations>
+							<visibility value="read-only"/>
+						</annotations>
+					</property>
+					<property name="cacheReadTokens"
+						mandatory="true"
+						type="tl.core:Long"
+					>
+						<annotations>
+							<visibility value="read-only"/>
+						</annotations>
+					</property>
+					<property name="cacheWriteTokens"
+						mandatory="true"
+						type="tl.core:Long"
+					>
+						<annotations>
+							<visibility value="read-only"/>
+						</annotations>
+					</property>
+					<!-- What the requests cost in US dollars, the currency of the prices. -->
+					<property name="cost"
+						mandatory="true"
+						type="tl.core:Double"
+					>
+						<annotations>
+							<format>
+								<decimal pattern="#,##0.00##"/>
+							</format>
+							<visibility value="read-only"/>
+						</annotations>
+					</property>
 				</attributes>
 			</class>
 

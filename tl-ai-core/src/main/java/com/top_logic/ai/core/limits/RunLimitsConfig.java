@@ -30,6 +30,7 @@ import com.top_logic.basic.config.order.DisplayOrder;
 	BudgetConfig.MONEY_BUDGET,
 	BudgetConfig.BUDGET_WINDOW_HOURS,
 	BudgetConfig.ROLE_BUDGETS,
+	BudgetConfig.LIMITS,
 })
 public interface RunLimitsConfig extends CapacityConfig, BudgetConfig {
 	// The union of both sections.

@@ -1,0 +1,707 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<application xmlns:config="http://www.top-logic.com/ns/config/6.0">
+	<services>
+		<config service-class="com.top_logic.basic.util.ResourcesModule">
+			<instance>
+				<bundles>
+					<bundle name="elementClassicMessages"/>
+				</bundles>
+			</instance>
+		</config>
+
+		<config service-class="com.top_logic.layout.table.provider.generic.TableConfigModelService">
+			<instance class="com.top_logic.layout.table.provider.generic.TableConfigModelService">
+				<model-info-provider>
+					<model-info-factory class="com.top_logic.element.layout.table.provider.generic.ElementTableConfigModelInfoFactory"/>
+				</model-info-provider>
+			</instance>
+		</config>
+
+		<config service-class="com.top_logic.layout.scripting.recorder.ref.ValueNamingSchemeRegistry">
+			<instance>
+				<schemes>
+					<scheme type="com.top_logic.element.layout.grid.NewObject" provider="com.top_logic.element.layout.grid.NewObject$Naming" />
+				</schemes>
+			</instance>
+		</config>
+
+		<config service-class="com.top_logic.layout.provider.LabelProviderService">
+			<instance>
+				<label-providers>
+					<provider kind="CODE" type="com.top_logic.element.layout.grid.GridTreeTableNode" implementation="com.top_logic.element.layout.grid.GridTreeTableNodeResourceProvider">
+						<!-- Is used by the scripting for creating and resolving CompactLabelPaths in the TreeGrid. -->
+					</provider>
+				</label-providers>
+				<resource-providers>
+					<provider kind="CODE" type="com.top_logic.element.layout.meta.MetaElementTreeModelBuilder$ModuleContainer" implementation="com.top_logic.element.layout.meta.ModuleContainerResourceProvider" />
+				</resource-providers>
+			</instance>
+		</config>
+
+		<config service-class="com.top_logic.common.webfolder.ui.WebFolderUIFactory">
+			<instance
+				zip-folder-name-provider="com.top_logic.element.layout.provider.ZipFolderNameProvider"
+			/>
+		</config>
+
+		<config service-class="com.top_logic.base.locking.LockService">
+			<instance>
+				<java impl="com.top_logic.element.layout.meta.MetaElementTreeModelBuilder$ModuleContainer">
+					<operation name="editValues">
+						<global aspect="values" kind="exclusive"/>
+					</operation>
+				</java>
+			</instance>
+		</config>
+
+		<config service-class="com.top_logic.tool.boundsec.SecurityObjectProviderManager">
+			<instance>
+				<providers>
+		            <provider name="searchSecurityObjectProvider">
+		             	<impl class="com.top_logic.tool.boundsec.DispatchingSecurityObjectProvider"
+		             		default="model"
+		             	>
+		             		<providers>
+		             			<provider command-group="publish" impl="securityRoot" />
+		             			<provider command-group="Read" impl="securityRoot" />
+		             			<provider command-group="Create" impl="securityRoot" />
+		             		</providers>
+		             	</impl>
+		            </provider>
+				</providers>
+			</instance>
+		</config>
+
+		<config service-class="com.top_logic.tool.execution.ExecutabilityRuleManager">
+			<instance>
+				<definitions>
+					<definition id="CreateElementRule">
+						<executability>
+							<rule class="com.top_logic.element.layout.structured.StructuredElementNoSubTypeRule"/>
+						</executability>
+					</definition>
+					<definition id="HasCustomizedForm" executability="com.top_logic.element.layout.formeditor.HasCustomizedForm" />
+				</definitions>
+			</instance>
+		</config>
+
+		<config service-class="com.top_logic.tool.boundsec.CommandHandlerFactory">
+			<instance>
+				<cliques>
+					<clique name="tableSelection" display="menu"/>
+				</cliques>
+			
+				<handlers>
+					<handler id="deleteTLModelPart" class="com.top_logic.element.layout.meta.TLModelPartDeleteHandler" 
+						clique="delete" resourceKey="tl.command.delete" group="Delete" 
+						confirmation="com.top_logic.tool.boundsec.confirm.DefaultConfirmation"
+					/>
+					<handler id="createAttributed" class="com.top_logic.element.meta.gui.DefaultCreateAttributedCommandHandler"
+						clique="create"/>
+		            <handler id="createElement" class="com.top_logic.element.layout.structured.CreateAttributedStructuredElementComponent$CreateAttributedStructuredElementCommandHandler"
+						clique="create"/>
+		            <handler id="createTag" class="com.top_logic.element.layout.version.CreateTagComponent$CreateTagCommandHandler"
+						clique="create"/>
+
+					<!-- DEPRECATED: Use "genericCreateStructure" -->
+		            <handler id="elementCreate" class="com.top_logic.element.layout.structured.StructuredElementCreateHandler"
+						clique="create"/>
+
+		            <handler id="genericCreateStructure" class="com.top_logic.element.layout.create.GenericStructureCreateHandler"/>
+		            <handler id="elementRemove" class="com.top_logic.element.layout.structured.StructuredElementRemoveHandler"
+						clique="delete"/>
+		            <handler id="elementApply" class="com.top_logic.element.layout.structured.StructuredElementApplyHandler"
+						clique="apply" group="System"/>
+		            <handler id="applyTLStructuredTypePart" class="com.top_logic.element.layout.meta.TLStructuredTypePartApplyHandler"
+						clique="additional-apply" group="System" resourceKey="tl.command.apply">
+						<executability>
+							<reference rule-id="InEditMode"/>
+						</executability>
+					</handler>
+		            <handler id="applyModuleContainer" class="com.top_logic.element.layout.meta.ModuleContainerApplyHandler"
+						clique="additional-apply" group="System" resourceKey="tl.command.apply">
+						<executability>
+							<reference rule-id="InEditMode"/>
+						</executability>
+					</handler>
+		            <handler id="applyTLModule" class="com.top_logic.element.layout.meta.TLModuleApplyHandler"
+						clique="additional-apply" group="System" resourceKey="tl.command.apply">
+						<executability>
+							<reference rule-id="InEditMode"/>
+						</executability>
+					</handler>
+		            <handler id="applyTLEnumeration" class="com.top_logic.element.layout.meta.TLEnumerationApplyHandler"
+						clique="additional-apply" group="System" resourceKey="tl.command.apply">
+						<executability>
+							<reference rule-id="InEditMode"/>
+						</executability>
+					</handler>
+		            <handler id="newMandator" class="com.top_logic.element.layout.structured.MandatorAdminComponent$NewMandatorCommandHandler"
+						clique="create"/>
+		            <handler id="touchMetaAttribute" class="com.top_logic.element.meta.form.component.TouchMetaAttributeCommandHandler"/>
+		            <handler id="touchAllMetaAttributes" class="com.top_logic.element.meta.form.component.TouchAllMetaAttributesCommandHandler"/>
+		            <handler id="storeAttributes" class="com.top_logic.element.meta.form.component.DefaultApplyAttributedCommandHandler"
+						clique="apply" group="System"/>
+		
+		            <handler id="searchAttributed" class="com.top_logic.element.layout.meta.search.SearchCommandHandler"
+						clique="main"
+						image="theme:ICONS_BUTTON_SEARCH"
+						/>
+		            <handler id="resetAttributedQuery" class="com.top_logic.element.layout.meta.search.ResetSearchCommandHandler"
+						clique="main"
+						image="theme:ICONS_BUTTON_CANCEL"
+					/>
+		            <handler id="switchAttributedSearchScope" class="com.top_logic.element.layout.meta.search.SwitchSearchScopeCommandHandler"
+		            	image="theme:ICONS_BUTTON_EXPERT"
+		            />
+		            <handler id="newAttributedQuery" class="com.top_logic.element.layout.meta.search.NewQueryComponent$NewQueryCommandHandler"
+						clique="create"/>
+		            <handler id="saveAttributedQuery" class="com.top_logic.element.layout.meta.search.SaveQueryCommandHandler"
+						clique="save" group="System"/>
+		            <handler id="publishableSaveAttributedQuery" class="com.top_logic.element.layout.meta.search.PublishableSaveQueryCommandHandler"
+						clique="save" group="System"/>
+		            <handler id="deleteAttributedQuery" class="com.top_logic.element.layout.meta.search.DeleteQueryCommandHandler"
+						clique="delete"/>
+		            <handler id="publishStoredQuery" class="com.top_logic.element.layout.meta.search.PublishableNewQueryComponent$PublishableNewQueryCommandHandler"
+						clique="create"
+						image="theme:ICONS_BUTTON_SAVE"
+					/>
+		
+		            <handler id="ElementSwitchEditCommand" class="com.top_logic.element.layout.structured.AdminElementComponent$StructuredElementSwitchEditCommandHandler"
+						clique="edit"/>
+		
+		            <handler id="addSelectedToClipboard" class="com.top_logic.element.layout.grid.GridComponent$AddSelectedToClipboard"
+						clique="clipboard"
+		            	image="theme:ICONS_ADD2_CLIPBOARD" disabledImage="theme:ICONS_ADD2_CLIPBOARD_DISABLED"
+		            />
+		            <handler id="gridApplyRowObject" class="com.top_logic.element.layout.grid.GridComponent$GridApplyCommandHandler"
+						clique="apply" group="System"
+						target="selection(self())"
+					/>
+					<handler id="gridDiscard" class="com.top_logic.layout.form.component.EditComponent$DiscardCommand"
+						resourceKey="tl.command.discard"
+						clique="reset"
+						target="selection(self())"
+					/>
+		            <handler id="gridEdit" class="com.top_logic.layout.form.component.SwitchEditCommandHandler"
+						group="Write"
+						clique="edit"
+						target="selection(self())"
+					>
+						<executability>
+							<reference rule-id="InViewMode"/>
+						</executability>
+					</handler>
+		            <handler id="gridSave" class="com.top_logic.element.layout.grid.DefaultGridSaveCommandHandler"
+						group="Write"
+						clique="save"
+						target="selection(self())"
+					>
+						<executability>
+							<reference rule-id="InEditMode"/>
+						</executability>
+					</handler>
+		            <handler id="gridCancelEdit" class="com.top_logic.layout.form.component.EditComponent$CancelCommand"
+						clique="cancel"
+						target="selection(self())"
+					/>
+		            <handler id="clearSelectedCheckboxes" class="com.top_logic.element.layout.grid.GridComponent$ClearSelectedCheckboxes"
+						clique="tableSelection"
+		            />
+		            <handler id="selectAllCheckboxes" class="com.top_logic.element.layout.grid.GridComponent$SelectAllCheckboxes"
+						clique="tableSelection"
+		            />
+		
+		            <handler id="attributeClassificationApply" class="com.top_logic.element.layout.security.AttributeSecurityEditComponent$AttributeClassificationApplyHandler"
+						clique="apply" group="System"/>
+		            <handler id="attributeClassifierRolesApply" class="com.top_logic.element.layout.security.AttributeClassifierRolesComponent$AttributeClassifirRolesApplyHandler"
+						clique="apply" group="System"/>
+		            <handler id="deleteMandator" class="com.top_logic.element.layout.structured.MandatorAdminComponent$MandatorDeleteCommandhandler"
+						clique="delete"/>
+					<handler id="configureCreateFormDefinitionCommand" class="com.top_logic.element.layout.formeditor.ConfigureCreateFormDefinitionCommand"
+						image="theme:com.top_logic.layout.Icons.CONFIGURE_FORM_DEFINITION_COMMAND"
+						disabledImage="theme:com.top_logic.element.layout.formeditor.DeleteFormDefinitionCommand.disabledImage"
+						clique="layout-editor-form"
+						group="System"
+		            >
+						<executability>
+							<reference rule-id="InDesignModeExecutable" />
+						</executability>
+					</handler>
+					<handler id="configureEditFormDefinitionCommand" class="com.top_logic.element.layout.formeditor.ConfigureEditFormDefinitionCommand"
+						image="theme:com.top_logic.layout.Icons.CONFIGURE_FORM_DEFINITION_COMMAND"
+						disabledImage="theme:com.top_logic.element.layout.formeditor.DeleteFormDefinitionCommand.disabledImage"
+						clique="layout-editor-form"
+						group="System"
+		            >
+						<executability>
+							<reference rule-id="InDesignModeExecutable" />
+						</executability>
+					</handler>
+					<handler id="deleteCreateFormDefinitionCommand" class="com.top_logic.element.layout.formeditor.DeleteFormDefinitionCommand"
+						image="theme:com.top_logic.layout.Icons.DELETE_FORM_DEFINITION_COMMAND"
+						disabledImage="theme:com.top_logic.element.layout.formeditor.DeleteFormDefinitionCommand.disabledImage"
+						clique="layout-editor-reset"
+						confirmation="com.top_logic.tool.boundsec.confirm.DefaultConfirmation"
+						group="System"
+						resourceKey="tl.command.deleteFormDefinitionCommand"
+		            >
+						<executability>
+							<reference rule-id="InDesignModeExecutable" />
+							<reference rule-id="HasCustomizedForm" />
+						</executability>
+					</handler>
+					<handler id="deleteEditFormDefinitionCommand" class="com.top_logic.element.layout.formeditor.DeleteFormDefinitionCommand"
+						image="theme:com.top_logic.layout.Icons.DELETE_FORM_DEFINITION_COMMAND"
+						disabledImage="theme:com.top_logic.element.layout.formeditor.DeleteFormDefinitionCommand.disabledImage"
+						clique="layout-editor-reset"
+						confirmation="com.top_logic.tool.boundsec.confirm.DefaultConfirmation"
+						group="System"
+						resourceKey="tl.command.deleteFormDefinitionCommand"
+		            >
+						<executability>
+							<rule class="com.top_logic.tool.execution.NullModelDisabled" />
+							<reference rule-id="InDesignModeExecutable" />
+							<reference rule-id="HasCustomizedForm" />
+						</executability>
+					</handler>
+				</handlers>
+			</instance>		
+		</config>
+
+		<config service-class="com.top_logic.layout.scripting.recorder.ref.ModelResolver">
+			<instance>
+				<schemes>
+					<scheme class="com.top_logic.element.meta.form.overlay.TLFormObjectNaming"/>
+					<scheme class="com.top_logic.element.layout.grid.GridTreeTableNode$GridTreeTableNodeNaming"/>
+					<scheme class="com.top_logic.element.layout.grid.GridTreeTableNodeLabelNaming"/>
+					<scheme class="com.top_logic.element.layout.grid.OpenDetailDialog$Naming"/>
+					<scheme class="com.top_logic.element.layout.scripting.ChildNamingScheme"/>
+					<scheme class="com.top_logic.element.layout.scripting.StructurePathNamingScheme"/>
+					<scheme class="com.top_logic.element.layout.scripting.MetaAttributeNaming"/>
+					<scheme class="com.top_logic.element.layout.scripting.StructuredElementNaming"/>
+					<scheme class="com.top_logic.element.layout.scripting.GridNewObjectNaming"/>
+					<scheme class="com.top_logic.element.layout.scripting.SearchResultNamingScheme"/>
+					<!-- Position the TLObjectByLabelNaming at the beginning
+					     to reduce its priority below that of the IndexedObjectNaming. -->
+					<scheme class="com.top_logic.element.layout.scripting.TLObjectByLabelNaming"
+						priority="fallback"
+						config:position="begin"/>
+
+					<scheme class="com.top_logic.element.layout.grid.GridBusinessObjectNaming" priority="resolve-only"/>
+					<scheme class="com.top_logic.element.meta.form.fieldprovider.CompositionFieldProvider$OpenDetailsCommand$Naming"/>
+				</schemes>
+			</instance>
+		</config>
+
+		<!-- The fields and input elements of the attribute types. -->
+		<config service-class="com.top_logic.model.annotate.util.AttributeSettings">
+			<instance>
+				<attribute-settings>
+					<attribute-setting config-name="STRING">
+						<field-provider impl="com.top_logic.element.meta.form.fieldprovider.StringFieldProvider"/>
+						<tag-provider impl="com.top_logic.element.meta.form.tag.StringTagProvider"/>
+					</attribute-setting>
+
+					<attribute-setting config-name="NAME">
+						<field-provider>
+							<impl class="com.top_logic.element.meta.form.fieldprovider.StringFieldProvider"
+								trim="true"
+							/>
+						</field-provider>
+						<tag-provider impl="com.top_logic.element.meta.form.tag.StringTagProvider"/>
+					</attribute-setting>
+
+					<attribute-setting config-name="PASSWORD">
+						<field-provider impl="com.top_logic.element.meta.form.fieldprovider.PasswordFieldProvider"/>
+						<tag-provider impl="com.top_logic.element.meta.form.tag.PasswordTagProvider"/>
+						<column-info>
+							<editControlProvider class="com.top_logic.element.meta.form.tag.PasswordTagProvider"/>
+						</column-info>
+					</attribute-setting>
+
+					<attribute-setting config-name="SECRET">
+						<field-provider>
+							<impl class="com.top_logic.element.meta.form.fieldprovider.ValueDisplayFieldProvider"
+								renderer="com.top_logic.layout.basic.ResourceRenderer"
+							/>
+						</field-provider>
+						<tag-provider impl="com.top_logic.element.meta.form.tag.CustomInputTagProvider"/>
+					</attribute-setting>
+
+					<attribute-setting config-name="DATE">
+						<field-provider impl="com.top_logic.element.meta.form.fieldprovider.DateFieldProvider"/>
+						<tag-provider impl="com.top_logic.element.meta.form.tag.DateTagProvider"/>
+					</attribute-setting>
+
+					<attribute-setting config-name="DATE_TIME">
+						<field-provider impl="com.top_logic.element.meta.form.fieldprovider.DateTimeFieldProvider"/>
+						<tag-provider impl="com.top_logic.element.meta.form.tag.CustomInputTagProvider"/>
+						<column-info>
+							<filterProvider class="com.top_logic.layout.table.filter.DateTimeTableFilterProvider"
+								separate-option-display-threshold="3"
+							/>
+							<configurators>
+								<configurator class="com.top_logic.layout.table.provider.generic.FormatLabelProviderConfigurator"/>
+							</configurators>
+						</column-info>
+					</attribute-setting>
+
+					<attribute-setting config-name="DAY">
+						<field-provider impl="com.top_logic.element.meta.form.fieldprovider.DateFieldProvider"/>
+						<tag-provider impl="com.top_logic.element.meta.form.tag.DateTagProvider"/>
+					</attribute-setting>
+
+					<attribute-setting config-name="TIME">
+						<field-provider impl="com.top_logic.element.meta.form.fieldprovider.TimeFieldProvider"/>
+						<tag-provider impl="com.top_logic.element.meta.form.tag.CustomInputTagProvider"/>
+						<column-info>
+							<filterProvider class="com.top_logic.layout.table.filter.TimeTableFilterProvider"
+								separate-option-display-threshold="3"
+							/>
+							<configurators>
+								<configurator class="com.top_logic.layout.table.provider.generic.FormatLabelProviderConfigurator"/>
+							</configurators>
+						</column-info>
+					</attribute-setting>
+
+					<attribute-setting config-name="LONG">
+						<field-provider impl="com.top_logic.element.meta.form.fieldprovider.LongFieldProvider"/>
+						<tag-provider>
+							<impl class="com.top_logic.element.meta.form.tag.StringTagProvider" 
+								columns="10"
+							/>
+						</tag-provider>
+					</attribute-setting>
+
+					<attribute-setting config-name="DURATION">
+						<field-provider impl="com.top_logic.element.meta.form.fieldprovider.DurationFieldProvider"/>
+						<tag-provider>
+							<impl class="com.top_logic.element.meta.form.tag.StringTagProvider" 
+								columns="20"
+							/>
+						</tag-provider>
+					</attribute-setting>
+
+					<attribute-setting config-name="FLOAT">
+						<field-provider impl="com.top_logic.element.meta.form.fieldprovider.FloatFieldProvider"/>
+						<tag-provider>
+							<impl class="com.top_logic.element.meta.form.tag.StringTagProvider" 
+								columns="10"
+							/>
+						</tag-provider>
+					</attribute-setting>
+
+					<attribute-setting config-name="BOOLEAN">
+						<field-provider impl="com.top_logic.element.meta.form.fieldprovider.BooleanFieldProvider"/>
+						<tag-provider impl="com.top_logic.element.meta.form.tag.BooleanTagProvider"/>
+					</attribute-setting>
+
+					<attribute-setting config-name="TRISTATE">
+						<field-provider impl="com.top_logic.element.meta.form.fieldprovider.BooleanFieldProvider"/>
+						<tag-provider>
+							<impl class="com.top_logic.element.meta.form.tag.BooleanTagProvider"
+								resetable="true"
+							/>
+						</tag-provider>
+					</attribute-setting>
+
+					<attribute-setting config-name="CONFIGURATION">
+						<field-provider impl="com.top_logic.element.meta.form.fieldprovider.ConfigurationFieldProvider"/>
+						<tag-provider impl="com.top_logic.element.meta.form.tag.CustomInputTagProvider"/>
+					</attribute-setting>
+
+					<attribute-setting config-name="FORM_DEFINITION">
+						<field-provider impl="com.top_logic.element.meta.form.fieldprovider.FormDefinitionFieldProvider"/>
+						<tag-provider impl="com.top_logic.element.meta.form.tag.CustomInputTagProvider"/>
+					</attribute-setting>
+
+					<attribute-setting config-name="ENUM">
+						<field-provider impl="com.top_logic.element.meta.form.fieldprovider.JavaEnumFieldProvider"/>
+						<tag-provider impl="com.top_logic.element.meta.form.tag.CustomInputTagProvider"/>
+					</attribute-setting>
+
+					<attribute-setting config-name="COLOR">
+						<field-provider impl="com.top_logic.element.meta.form.fieldprovider.ColorFieldProvider"/>
+						<tag-provider impl="com.top_logic.element.meta.form.tag.ColorTagProvider"/>
+					</attribute-setting>
+
+					<attribute-setting config-name="ICON">
+						<field-provider impl="com.top_logic.element.meta.form.fieldprovider.IconFieldProvider"/>
+						<tag-provider impl="com.top_logic.element.meta.form.tag.IconInputTagProvider"/>
+					</attribute-setting>
+
+					<attribute-setting config-name="COUNTRY">
+						<field-provider>
+							<impl class="com.top_logic.element.meta.form.fieldprovider.ComplexFieldProvider">
+								<option-provider class="com.top_logic.element.meta.complex.CountryOptionProvider"/>
+							</impl>
+						</field-provider>
+						<tag-provider impl="com.top_logic.element.meta.form.tag.PopupSelectTagProvider"/>
+					</attribute-setting>
+
+					<attribute-setting config-name="LANGUAGE">
+						<field-provider>
+							<impl class="com.top_logic.element.meta.form.fieldprovider.ComplexFieldProvider">
+								<option-provider class="com.top_logic.element.meta.complex.LanguageOptionProvider"/>
+							</impl>
+						</field-provider>
+						<tag-provider impl="com.top_logic.element.meta.form.tag.SelectTagProvider"/>
+					</attribute-setting>
+
+					<attribute-setting config-name="TIMEZONE">
+						<field-provider>
+							<impl class="com.top_logic.element.meta.form.fieldprovider.ComplexFieldProvider">
+								<option-provider class="com.top_logic.element.meta.complex.TimeZoneOptionProvider"/>
+							</impl>
+						</field-provider>
+						<tag-provider impl="com.top_logic.element.meta.form.tag.SelectTagProvider"/>
+					</attribute-setting>
+
+					<attribute-setting config-name="WRAPPER">
+						<field-provider impl="com.top_logic.element.meta.form.fieldprovider.WrapperFieldProvider"/>
+						<tag-provider impl="com.top_logic.element.meta.form.tag.ReferenceTagProvider"/>
+					</attribute-setting>
+
+					<attribute-setting config-name="REFERENCE">
+						<field-provider impl="com.top_logic.element.meta.form.fieldprovider.ReferenceFieldProvider"/>
+						<tag-provider impl="com.top_logic.element.meta.form.tag.ReferenceTagProvider"/>
+					</attribute-setting>
+
+					<attribute-setting config-name="CLASSIFICATION">
+						<field-provider impl="com.top_logic.element.meta.form.fieldprovider.ClassificationFieldProvider"/>
+						<tag-provider impl="com.top_logic.element.meta.form.tag.EnumerationTagProvider"/>
+					</attribute-setting>
+
+					<attribute-setting config-name="COLLECTION">
+						<field-provider impl="com.top_logic.element.meta.form.fieldprovider.WrapperFieldProvider"/>
+						<tag-provider impl="com.top_logic.element.meta.form.tag.ReferenceTagProvider"/>
+					</attribute-setting>
+
+					<attribute-setting config-name="ANY">
+						<field-provider impl="com.top_logic.element.meta.form.fieldprovider.CollectionFieldProvider"/>
+						<tag-provider impl="com.top_logic.element.meta.form.tag.SelectTagProvider"/>
+					</attribute-setting>
+
+					<attribute-setting config-name="LIST">
+						<field-provider impl="com.top_logic.element.meta.form.fieldprovider.WrapperFieldProvider"/>
+						<tag-provider impl="com.top_logic.element.meta.form.tag.ReferenceTagProvider"/>
+					</attribute-setting>
+
+					<attribute-setting config-name="COMPOSITION">
+						<field-provider impl="com.top_logic.element.meta.form.fieldprovider.CompositionFieldProvider"/>
+						<tag-provider impl="com.top_logic.element.meta.form.tag.CustomInputTagProvider"/>
+						<column-info>
+							<controlProvider class="com.top_logic.element.meta.form.controlprovider.CompositionControlProvider"/>
+						</column-info>
+					</attribute-setting>
+
+					<attribute-setting config-name="GALLERY">
+						<field-provider impl="com.top_logic.element.meta.form.fieldprovider.GalleryFieldProvider"/>
+						<tag-provider impl="com.top_logic.element.meta.form.tag.GalleryTagProvider"/>
+					</attribute-setting>
+
+					<attribute-setting config-name="TYPEDSET">
+						<field-provider impl="com.top_logic.element.meta.form.fieldprovider.WrapperFieldProvider"/>
+						<tag-provider impl="com.top_logic.element.meta.form.tag.ReferenceTagProvider"/>
+					</attribute-setting>
+
+					<attribute-setting config-name="SINGLEWRAPPER">
+						<field-provider impl="com.top_logic.element.meta.form.fieldprovider.WrapperFieldProvider"/>
+						<tag-provider impl="com.top_logic.element.meta.form.tag.ReferenceTagProvider"/>
+					</attribute-setting>
+
+					<attribute-setting config-name="SINGLE_REFERENCE">
+						<field-provider impl="com.top_logic.element.meta.form.fieldprovider.WrapperFieldProvider"/>
+						<tag-provider impl="com.top_logic.element.meta.form.tag.ReferenceTagProvider"/>
+					</attribute-setting>
+
+					<attribute-setting config-name="WEBFOLDER">
+						<field-provider impl="com.top_logic.element.meta.form.fieldprovider.FolderFieldProvider"/>
+						<tag-provider impl="com.top_logic.element.meta.form.tag.CustomInputTagProvider"/>
+						<column-info>
+							<filterProvider class="com.top_logic.layout.table.provider.WebFolderAttributeFilterProvider"/>
+							<cellRenderer class="com.top_logic.layout.table.provider.WebFolderAttributeRenderer"/>
+							<editControlProvider class="com.top_logic.layout.table.provider.WebFolderSizeControl$CP"/>
+						</column-info>
+					</attribute-setting>
+
+					<attribute-setting config-name="SINGLE_STRUCTURE">
+						<field-provider impl="com.top_logic.element.meta.form.fieldprovider.WrapperFieldProvider"/>
+						<tag-provider impl="com.top_logic.element.meta.form.tag.ReferenceTagProvider"/>
+					</attribute-setting>
+
+					<attribute-setting config-name="STRUCTURE">
+						<field-provider impl="com.top_logic.element.meta.form.fieldprovider.WrapperFieldProvider"/>
+						<tag-provider impl="com.top_logic.element.meta.form.tag.ReferenceTagProvider"/>
+					</attribute-setting>
+
+					<attribute-setting config-name="DAP">
+						<field-provider impl="com.top_logic.element.meta.form.fieldprovider.DAPFieldProvider"/>
+						<tag-provider impl="com.top_logic.element.meta.form.tag.DAPTagProvider"/>
+					</attribute-setting>
+
+					<attribute-setting config-name="DAP_COLLECTION">
+						<field-provider impl="com.top_logic.element.meta.form.fieldprovider.DAPCollectionFieldProvider"/>
+						<tag-provider impl="com.top_logic.element.meta.form.tag.DAPTagProvider"/>
+					</attribute-setting>
+
+					<attribute-setting config-name="STRING_SET">
+						<field-provider impl="com.top_logic.element.meta.form.fieldprovider.StringSetFieldProvider"/>
+						<tag-provider impl="com.top_logic.element.meta.form.tag.StringSetTagProvider"/>
+					</attribute-setting>
+
+					<attribute-setting config-name="DAP_FALLB">
+						<field-provider impl="com.top_logic.element.meta.form.fieldprovider.DAPFieldProvider"/>
+						<tag-provider impl="com.top_logic.element.meta.form.tag.DAPTagProvider"/>
+					</attribute-setting>
+
+					<attribute-setting config-name="DOCUMENT">
+						<field-provider impl="com.top_logic.element.meta.form.fieldprovider.DocumentFieldProvider"/>
+						<tag-provider impl="com.top_logic.element.meta.form.tag.CustomInputTagProvider"/>
+					</attribute-setting>
+
+					<attribute-setting config-name="COMPLEX">
+						<tag-provider impl="com.top_logic.element.meta.form.tag.SelectTagProvider"/>
+					</attribute-setting>
+
+					<attribute-setting config-name="BINARY">
+						<field-provider impl="com.top_logic.element.meta.form.fieldprovider.DataFieldProvider"/>
+						<tag-provider impl="com.top_logic.element.meta.form.tag.CustomInputTagProvider"/>
+						<column-info>
+							<renderer class="com.top_logic.knowledge.wrap.DocumentDownloadRenderer"/>
+						</column-info>
+					</attribute-setting>
+
+					<attribute-setting config-name="HISTORIC_WRAPPER">
+						<field-provider impl="com.top_logic.element.meta.form.fieldprovider.HistoricObjectFieldProvider"/>
+						<tag-provider impl="com.top_logic.element.meta.form.tag.ReferenceTagProvider"/>
+					</attribute-setting>
+
+					<attribute-setting config-name="URL">
+						<field-provider impl="com.top_logic.element.meta.form.fieldprovider.URLFieldProvider"/>
+						<tag-provider impl="com.top_logic.element.meta.form.tag.CustomInputTagProvider"/>
+						<column-info>
+							<renderer class="com.top_logic.element.meta.form.tag.URLRenderer"/>
+						</column-info>
+					</attribute-setting>
+
+					<attribute-setting config-name="JSON">
+						<field-provider>
+							<impl class="com.top_logic.element.meta.form.fieldprovider.format.FormattedFieldProvider"
+								format="com.top_logic.element.meta.form.fieldprovider.format.JSONFormatProvider"
+							/>
+						</field-provider>
+					</attribute-setting>
+
+					<attribute-setting config-name="RESOURCE">
+						<field-provider>
+							<impl class="com.top_logic.element.meta.form.fieldprovider.ValueDisplayFieldProvider"
+								renderer="com.top_logic.layout.basic.ResourceRenderer"
+							/>
+						</field-provider>
+						<tag-provider impl="com.top_logic.element.meta.form.tag.CustomInputTagProvider"/>
+					</attribute-setting>
+
+					<attribute-setting config-name="ICON_RESOURCE">
+						<field-provider>
+							<impl class="com.top_logic.element.meta.form.fieldprovider.ValueDisplayFieldProvider"
+								renderer="com.top_logic.layout.IconResourceRenderer"
+							/>
+						</field-provider>
+						<tag-provider impl="com.top_logic.element.meta.form.tag.CustomInputTagProvider"/>
+						<column-info>
+							<renderer class="com.top_logic.layout.IconResourceRenderer"/>
+						</column-info>
+					</attribute-setting>
+
+					<attribute-setting config-name="I18N_STRING">
+						<field-provider impl="com.top_logic.element.i18n.I18NStringFieldProvider"/>
+						<tag-provider impl="com.top_logic.element.i18n.I18NStringTagProvider"/>
+						<column-info>
+							<editControlProvider class="com.top_logic.element.i18n.I18NStringTextPopupControl$CP"/>
+						</column-info>
+					</attribute-setting>
+				</attribute-settings>
+			</instance>
+		</config>
+	</services>
+
+	<configs>
+		<config config:interface="com.top_logic.element.layout.formeditor.DisplayFormEditorBuilder$GlobalConfig">
+			<buttons>
+				<button value="com.top_logic.element.layout.formeditor.definition.GroupDefinition" />
+				<button value="com.top_logic.element.layout.formeditor.definition.TabbarDefinition" />
+				<button value="com.top_logic.element.layout.formeditor.definition.OtherAttributes" />
+				<button value="com.top_logic.model.form.definition.ColumnsDefinition" />
+				<button value="com.top_logic.model.form.definition.FrameDefinition" />
+				<button value="com.top_logic.element.layout.formeditor.definition.TitleDefinition" />
+				<button value="com.top_logic.model.form.definition.SeparatorDefinition" />
+				<button value="com.top_logic.model.form.definition.EmptyCellDefinition" />
+				<button value="com.top_logic.model.form.implementation.ProgrammaticFormDefinitionProvider$Config" />
+			</buttons>			
+		</config>
+
+		<config config:interface="com.top_logic.element.meta.form.fieldprovider.AbstractWrapperFieldProvider$Config">
+			<show-table-dialog>true</show-table-dialog>
+		</config>
+
+		<config config:interface="com.top_logic.layout.scripting.recorder.ref.ui.form.FieldAnalyzers">
+			<analyzers>
+				<!-- Use label matcher first. -->
+				<analyzer 
+					config:position="before"
+					config:reference="com.top_logic.layout.scripting.recorder.ref.ui.form.FieldLabelMatcher$Analyzer"
+					class="com.top_logic.element.layout.scripting.AttributeFieldMatcher$Analyzer"
+				/>
+			</analyzers>
+		</config>
+
+		<config config:interface="com.top_logic.gui.config.ApplicationCustomizations$Config">
+			<customizations>
+				<type name="com.top_logic.model.form.definition.FormDefinition">
+					<annotations>
+						<property-editor value="com.top_logic.element.layout.formeditor.FormDefinitionEditor"/>
+					</annotations>
+				</type>
+				<property name="com.top_logic.element.model.provider.EnumDefaultProvider$Config#value">
+					<annotations>
+						<property-editor value="com.top_logic.element.model.provider.ClassifierSelectionEditor"/>
+					</annotations>
+				</property>
+			</customizations>
+		</config>
+	</configs>
+
+	<defaults>
+		<config interface="com.top_logic.element.layout.grid.GridComponent$Config">
+			<property name="editCommand" value="gridEdit"/>
+			<property name="saveCommand" value="gridSave"/>
+			<property name="applyCommand" value="gridApplyRowObject"/>
+			<property name="discardCommand" value="gridDiscard"/>
+			<property name="cancelCommand" value="gridCancelEdit"/>
+			<property name="deleteCommand" value="dispatchingDelete"/>
+		</config>
+
+		<!-- The display of form definitions. -->
+		<config interface="com.top_logic.element.layout.formeditor.definition.FieldDefinition">
+			<property name="class" value="com.top_logic.element.layout.formeditor.implementation.FieldDefinitionTemplateProvider"/>
+		</config>
+		<config interface="com.top_logic.element.layout.formeditor.definition.GroupDefinition">
+			<property name="class" value="com.top_logic.element.layout.formeditor.implementation.GroupDefinitionTemplateProvider"/>
+		</config>
+		<config interface="com.top_logic.element.layout.formeditor.definition.OtherAttributes">
+			<property name="class" value="com.top_logic.element.layout.formeditor.implementation.OtherAttributesTemplateProvider"/>
+		</config>
+		<config interface="com.top_logic.element.layout.formeditor.definition.TabbarDefinition">
+			<property name="class" value="com.top_logic.element.layout.formeditor.implementation.TabbarDefinitionTemplateProvider"/>
+		</config>
+		<config interface="com.top_logic.element.layout.formeditor.definition.TabbarDefinition$TabDefinition">
+			<property name="class" value="com.top_logic.element.layout.formeditor.implementation.TabDefinitionTemplateProvider"/>
+		</config>
+		<config interface="com.top_logic.element.layout.formeditor.definition.TitleDefinition">
+			<property name="class" value="com.top_logic.element.layout.formeditor.implementation.TitleDefinitionTemplateProvider"/>
+		</config>
+	</defaults>
+</application>

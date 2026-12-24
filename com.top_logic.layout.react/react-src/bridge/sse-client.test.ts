@@ -432,3 +432,39 @@ describe('a message carrying the events the server had waiting', () => {
     expect(received).toEqual([{ value: 2 }]);
   });
 });
+
+describe('the event ShowShortcutsEvent', () => {
+  it('opens the overview of the keyboard shortcuts', async () => {
+    const { connect } = await load();
+    const shortcuts = await import('./shortcuts');
+    connect('/ctx/react-api/events?windowName=v1a2b');
+    heartbeat(sources[0]);
+    expect(shortcuts.shownShortcuts()).toBeNull();
+
+    sources[0].onmessage?.(new MessageEvent('message', {
+      data: JSON.stringify([['ShowShortcutsEvent', {}]]),
+      lastEventId: '3',
+    }));
+
+    expect(shortcuts.shownShortcuts()).not.toBeNull();
+    shortcuts.closeShortcuts();
+  });
+});
+
+describe('the event CopyTextEvent', () => {
+  it('copies its text to the clipboard', async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    vi.stubGlobal('isSecureContext', true);
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    const { connect } = await load();
+    connect('/ctx/react-api/events?windowName=v1a2b');
+    heartbeat(sources[0]);
+
+    sources[0].onmessage?.(new MessageEvent('message', {
+      data: JSON.stringify([['CopyTextEvent', { key: 'k1', text: 'a\n\tb', confirm: false }]]),
+      lastEventId: '3',
+    }));
+
+    expect(writeText).toHaveBeenCalledWith('a\n\tb');
+  });
+});

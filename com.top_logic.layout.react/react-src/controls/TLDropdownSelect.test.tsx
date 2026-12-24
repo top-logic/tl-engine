@@ -42,6 +42,7 @@ vi.mock('../bridge/sse-client', async (importOriginal) => ({
 import { MOUNT_ATTRIBUTE, findMountPoint, mount, unmount } from '../bridge/tl-react-bridge';
 import { register, registerPart } from 'tl-react-bridge';
 import TLDropdownSelect from './TLDropdownSelect';
+import { APPLE_PLATFORM_NAME, WINDOWS_PLATFORM_NAME, setPlatform } from '../bridge/platform-testing';
 import ButtonPart from './button/ButtonPart';
 import TextInputPart from './form/TextInputPart';
 import ProgressBarPart from './progress/ProgressBarPart';
@@ -230,7 +231,9 @@ describe('a select accepting free entry', () => {
     open();
     type('Al');
     expect(rows()).toEqual(['Alpha', 'Alpine', 'Use "Al"']);
-    key('ArrowUp');
+    key('ArrowDown');
+    key('ArrowDown');
+    key('ArrowDown');
     expect(highlighted()).toBe('Use "Al"');
     act(() => (document.querySelector('.tl-select__list [data-tl-state="highlighted"]') as HTMLElement).click());
     await settle();
@@ -651,5 +654,877 @@ describe('the explanation of an option', () => {
     act(() => {
       row.dispatchEvent(new MouseEvent('pointerout', { bubbles: true }));
     });
+  });
+});
+
+describe('marking options of a multi select', () => {
+  const GAMMA = { value: 'g', label: 'Gamma' };
+  const DELTA = { value: 'd', label: 'Delta' };
+  const MANY = { multiSelect: true, options: [ALPHA, ALPINE, BETA, GAMMA, DELTA] };
+
+  function row(label: string): HTMLElement {
+    return [...document.querySelectorAll<HTMLElement>('.tl-select__list [role="option"]')]
+      .find(r => r.textContent === label)!;
+  }
+
+  /** Clicks the row of the given label with the given modifier keys. */
+  function clickRow(label: string, modifiers: MouseEventInit = {}): void {
+    act(() => {
+      row(label).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...modifiers }));
+    });
+  }
+
+  /** Presses a key with modifiers at the given element, the search field by default. */
+  function keyWith(name: string, modifiers: KeyboardEventInit, target: HTMLElement = search()!): void {
+    act(() => {
+      target.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...modifiers }));
+    });
+  }
+
+  /** The labels of the marked rows of the open list. */
+  function markedRows(): string[] {
+    return [...document.querySelectorAll('.tl-select__list [role="option"][aria-selected="true"]')]
+      .map(r => r.textContent ?? '');
+  }
+
+  /** The line counting the marked options, `null` without one. */
+  function countLine(): string | null {
+    return document.querySelector('.tl-select__popup [role="status"]')?.textContent ?? null;
+  }
+
+  function listbox(): HTMLElement | null {
+    return document.querySelector<HTMLElement>('.tl-select__list');
+  }
+
+  function pressOutside(): void {
+    act(() => {
+      document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
+    });
+  }
+
+  function changed(...values: string[]): Sent {
+    return { command: CMD_VALUE_CHANGED, args: { value: values } };
+  }
+
+  it('toggles a mark with Ctrl + click, sending nothing and keeping the list and its search', async () => {
+    mountSelect(MANY);
+    open();
+    expect(listbox()!.getAttribute('aria-multiselectable')).toBe('true');
+    type('Al');
+    clickRow('Alpha', { ctrlKey: true });
+    clickRow('Alpine', { ctrlKey: true });
+    await settle();
+
+    expect(sent).toEqual([]);
+    expect(markedRows()).toEqual(['Alpha', 'Alpine']);
+    expect(search()!.value).toBe('Al');
+    expect(countLine()).toBe('2 marked');
+
+    clickRow('Alpha', { ctrlKey: true });
+    expect(markedRows()).toEqual(['Alpine']);
+  });
+
+  it.each([
+    ['an Apple platform', APPLE_PLATFORM_NAME, 'metaKey', 'ctrlKey'],
+    ['another platform', WINDOWS_PLATFORM_NAME, 'ctrlKey', 'metaKey'],
+  ])('toggles a mark with a click holding the command key of %s, not the other key', async (_, platform, commandKey, otherKey) => {
+    setPlatform(platform);
+    try {
+      mountSelect(MANY);
+      open();
+      clickRow('Alpha', { [commandKey]: true });
+      await settle();
+
+      expect(sent).toEqual([]);
+      expect(markedRows()).toEqual(['Alpha']);
+
+      // The other key makes a plain click, which chooses the option.
+      clickRow('Beta', { [otherKey]: true });
+      await settle();
+
+      expect(sent).not.toEqual([]);
+      expect(markedRows()).not.toContain('Beta');
+    } finally {
+      setPlatform(null);
+    }
+  });
+
+  it('marks the range from the option toggled last to the one clicked with Shift', async () => {
+    mountSelect(MANY);
+    open();
+    clickRow('Delta', { ctrlKey: true });
+    clickRow('Alpine', { shiftKey: true });
+    await settle();
+
+    expect(sent).toEqual([]);
+    expect(markedRows()).toEqual(['Alpine', 'Beta', 'Gamma', 'Delta']);
+  });
+
+  it('marks a range with Shift + arrow keys, and unmarks what the range marked when it shrinks', () => {
+    mountSelect(MANY);
+    open();
+    key('ArrowDown');
+    key('ArrowDown');
+    key('ArrowDown');
+    expect(highlighted()).toBe('Beta');
+
+    keyWith('ArrowDown', { shiftKey: true });
+    expect(markedRows()).toEqual(['Beta', 'Gamma']);
+    keyWith('ArrowUp', { shiftKey: true });
+    expect(markedRows()).toEqual(['Beta']);
+    keyWith('ArrowUp', { shiftKey: true });
+    expect(markedRows()).toEqual(['Alpine', 'Beta']);
+
+    // The arrow keys alone move the highlight and leave the marks.
+    key('ArrowDown');
+    key('ArrowDown');
+    expect(highlighted()).toBe('Gamma');
+    expect(markedRows()).toEqual(['Alpine', 'Beta']);
+
+    // A new range starts at the highlight, on top of the marks.
+    keyWith('ArrowDown', { shiftKey: true });
+    expect(markedRows()).toEqual(['Alpine', 'Beta', 'Gamma', 'Delta']);
+  });
+
+  it('toggles the mark of the highlighted option with Ctrl + Space; Space alone types into the search', () => {
+    mountSelect(MANY);
+    open();
+    key('ArrowDown');
+    keyWith(' ', { ctrlKey: true });
+    expect(markedRows()).toEqual(['Alpha']);
+
+    key(' ');
+    expect(markedRows()).toEqual(['Alpha']);
+
+    keyWith(' ', { ctrlKey: true });
+    expect(markedRows()).toEqual([]);
+  });
+
+  it('toggles the mark of the highlighted option with Space alone in a list without a search field', () => {
+    mountSelect({ ...MANY, noFilter: true });
+    open();
+    act(() => field().focus());
+    keyWith('ArrowDown', {}, field());
+    keyWith('ArrowDown', {}, field());
+    keyWith(' ', {}, field());
+    expect(markedRows()).toEqual(['Alpine']);
+    expect(listbox()).not.toBeNull();
+  });
+
+  it('takes all marked options with Enter in one change, after the chosen ones in the order of the options', async () => {
+    mountSelect({ ...MANY, value: [BETA] });
+    open();
+    clickRow('Gamma', { ctrlKey: true });
+    clickRow('Alpha', { ctrlKey: true });
+    key('Enter');
+    await settle();
+
+    expect(sent).toEqual([changed('b', 'a', 'g')]);
+    expect(search()?.value).toBe('');
+    expect(markedRows()).toEqual([]);
+    expect(countLine()).toBeNull();
+  });
+
+  it('keeps the marks while the search changes, counting the hidden ones, and takes them all', async () => {
+    mountSelect(MANY);
+    open();
+    type('Al');
+    clickRow('Alpine', { ctrlKey: true });
+    type('Ga');
+    clickRow('Gamma', { ctrlKey: true });
+    expect(rows()).toEqual(['Gamma']);
+    expect(countLine()).toBe('2 marked');
+
+    type('');
+    expect(markedRows()).toEqual(['Alpine', 'Gamma']);
+    key('Enter');
+    await settle();
+
+    expect(sent).toEqual([changed('p', 'g')]);
+  });
+
+  it('drops the marks with Escape, and closes the list with the next one', async () => {
+    mountSelect(MANY);
+    open();
+    clickRow('Alpha', { ctrlKey: true });
+    key('Escape');
+    expect(markedRows()).toEqual([]);
+    expect(listbox()).not.toBeNull();
+
+    key('Escape');
+    await settle();
+    expect(listbox()).toBeNull();
+    expect(sent).toEqual([]);
+  });
+
+  it('takes the marked options on a press outside', async () => {
+    mountSelect(MANY);
+    open();
+    clickRow('Beta', { ctrlKey: true });
+    clickRow('Alpha', { ctrlKey: true });
+    pressOutside();
+    await settle();
+
+    expect(sent).toEqual([changed('a', 'b')]);
+    expect(listbox()).toBeNull();
+  });
+
+  it('takes the marked options when the list is left with Tab or closed by a click on the field', async () => {
+    mountSelect(MANY);
+    open();
+    clickRow('Beta', { ctrlKey: true });
+    key('Tab');
+    await settle();
+    expect(sent).toEqual([changed('b')]);
+
+    act(() => sse.deliver(SELECT_ID, { value: [BETA] }));
+    open();
+    clickRow('Delta', { ctrlKey: true });
+    open();
+    await settle();
+    expect(sent).toEqual([changed('b'), changed('b', 'd')]);
+    expect(listbox()).toBeNull();
+  });
+
+  it('takes the marks and the typed text of a free entry when the list is left', async () => {
+    mountSelect({ ...MANY, freeEntry: true });
+    open();
+    clickRow('Alpha', { ctrlKey: true });
+    type('Zeta');
+    pressOutside();
+    await settle();
+
+    expect(sent).toEqual([changed('a'), entered('Zeta')]);
+  });
+
+  it('drops a mark of an option the server no longer offers', async () => {
+    mountSelect(MANY);
+    open();
+    clickRow('Alpha', { ctrlKey: true });
+    clickRow('Delta', { ctrlKey: true });
+    act(() => sse.deliver(SELECT_ID, { options: [ALPHA, ALPINE, BETA, GAMMA] }));
+    key('Enter');
+    await settle();
+
+    expect(sent).toEqual([changed('a')]);
+  });
+
+  it('takes only the option clicked without a modifier, the marks staying', async () => {
+    mountSelect(MANY);
+    open();
+    clickRow('Alpha', { ctrlKey: true });
+    clickRow('Beta');
+    await settle();
+
+    expect(sent).toEqual([changed('b')]);
+    expect(markedRows()).toEqual(['Alpha']);
+    expect(countLine()).toBe('1 marked');
+  });
+});
+
+describe('a single select clicked with a modifier', () => {
+  it.each([{ ctrlKey: true }, { shiftKey: true }])('chooses and closes as with a plain click (%o)', async (modifiers) => {
+    mountSelect({});
+    open();
+    expect(document.querySelector('.tl-select__list')!.hasAttribute('aria-multiselectable')).toBe(false);
+    act(() => {
+      [...document.querySelectorAll<HTMLElement>('.tl-select__list [role="option"]')]
+        .find(r => r.textContent === 'Beta')!
+        .dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...modifiers }));
+    });
+    await settle();
+
+    expect(sent).toEqual([{ command: CMD_VALUE_CHANGED, args: { value: ['b'] } }]);
+    expect(document.querySelector('.tl-select__list')).toBeNull();
+  });
+
+  it('marks nothing with Ctrl + Space and Shift + arrow keys', () => {
+    mountSelect({});
+    open();
+    act(() => {
+      search()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', shiftKey: true, bubbles: true, cancelable: true }));
+      search()!.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', ctrlKey: true, bubbles: true, cancelable: true }));
+    });
+    expect(document.querySelectorAll('.tl-select__list [aria-selected="true"]')).toHaveLength(0);
+    expect(document.querySelector('.tl-select__popup [role="status"]')).toBeNull();
+  });
+});
+
+describe('a multi select that cannot be edited', () => {
+  it.each([{ disabled: true }, { editable: false }])('opens no list to mark in (%o)', (state) => {
+    mountSelect({ multiSelect: true, value: [ALPHA], ...state });
+    act(() => (document.getElementById(SELECT_ID) as HTMLElement).click());
+    expect(document.querySelector('.tl-select__list')).toBeNull();
+  });
+});
+
+describe('the highlight of the open list', () => {
+  const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map(letter => ({ value: letter, label: `Option ${letter}` }));
+  const MANY = { multiSelect: true, options: LETTERS };
+
+  function keyWith(name: string, modifiers: KeyboardEventInit): void {
+    act(() => {
+      search()!.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...modifiers }));
+    });
+  }
+
+  function row(label: string): HTMLElement {
+    return [...document.querySelectorAll<HTMLElement>('.tl-select__list [role="option"]')]
+      .find(r => r.textContent === label)!;
+  }
+
+  function pointAt(label: string, clientX: number, clientY: number): void {
+    act(() => {
+      row(label).dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX, clientY }));
+    });
+  }
+
+  function markedRows(): string[] {
+    return [...document.querySelectorAll('.tl-select__list [role="option"][aria-selected="true"]')]
+      .map(r => r.textContent ?? '');
+  }
+
+  it('stops at the first and at the last option instead of wrapping around', () => {
+    mountSelect(MANY);
+    open();
+    key('ArrowDown');
+    expect(highlighted()).toBe('Option A');
+    key('ArrowUp');
+    expect(highlighted()).toBe('Option A');
+
+    key('End');
+    expect(highlighted()).toBe('Option Z');
+    key('ArrowDown');
+    expect(highlighted()).toBe('Option Z');
+    key('Home');
+    expect(highlighted()).toBe('Option A');
+  });
+
+  it('moves by a page with PageDown and PageUp, stopping at the ends', () => {
+    mountSelect(MANY);
+    open();
+    key('ArrowDown');
+    // The rows of the test DOM have no height: the page is the default of ten rows.
+    key('PageDown');
+    expect(highlighted()).toBe('Option K');
+    key('PageDown');
+    key('PageDown');
+    expect(highlighted()).toBe('Option Z');
+    key('PageUp');
+    expect(highlighted()).toBe('Option P');
+    key('PageUp');
+    key('PageUp');
+    expect(highlighted()).toBe('Option A');
+  });
+
+  it('marks the range a page key or End passes with Shift', () => {
+    mountSelect(MANY);
+    open();
+    key('End');
+    key('ArrowUp');
+    key('ArrowUp');
+    keyWith('End', { shiftKey: true });
+    expect(markedRows()).toEqual(['Option X', 'Option Y', 'Option Z']);
+    keyWith('PageUp', { shiftKey: true });
+    // The range shrinks back to where Shift was pressed and grows to the other side.
+    expect(markedRows().length).toBe(9);
+    expect(markedRows()[0]).toBe('Option P');
+    expect(markedRows()[8]).toBe('Option X');
+  });
+
+  it('leaves Home and End to the text of a field accepting free entry', () => {
+    mountSelect({ ...MANY, freeEntry: true });
+    open();
+    key('ArrowDown');
+    key('ArrowDown');
+    key('End');
+    expect(highlighted()).toBe('Option B');
+    key('Home');
+    expect(highlighted()).toBe('Option B');
+  });
+
+  it.each([
+    ['ArrowDown', 'Option A'],
+    ['ArrowUp', 'Option Z'],
+  ])('starts on the first or the last option when %s opens the list', (arrow, expected) => {
+    mountSelect(MANY);
+    act(() => field().dispatchEvent(new KeyboardEvent('keydown', { key: arrow, bubbles: true, cancelable: true })));
+    expect(highlighted()).toBe(expected);
+    key('ArrowDown');
+    expect(highlighted()).toBe(arrow === 'ArrowDown' ? 'Option B' : 'Option Z');
+  });
+
+  it('starts on the chosen option of a single select when an arrow key opens the list', () => {
+    mountSelect({ options: LETTERS, value: [{ value: 'C', label: 'Option C' }] });
+    act(() => field().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })));
+    expect(highlighted()).toBe('Option C');
+  });
+
+  it('starts on no option when a click opens the list of a multi select', () => {
+    mountSelect(MANY);
+    open();
+    expect(highlighted()).toBeNull();
+  });
+
+  it('follows the pointer when it is moved, not when the list is moved under it', () => {
+    mountSelect(MANY);
+    open();
+    // The pointer rests over an option while the list opens.
+    pointAt('Option E', 100, 100);
+    expect(highlighted()).toBeNull();
+
+    key('ArrowDown');
+    key('ArrowDown');
+    expect(highlighted()).toBe('Option B');
+    // The list scrolled: another option arrives under the resting pointer.
+    pointAt('Option H', 100, 100);
+    expect(highlighted()).toBe('Option B');
+
+    pointAt('Option H', 100, 103);
+    expect(highlighted()).toBe('Option H');
+  });
+});
+
+describe('grouped options', () => {
+  /** Alpha and Alpine in the group "Greek", Beta in the group "Latin", Gamma in the trailing group without heading. */
+  const GROUPED = {
+    groups: [{ label: 'Greek' }, { label: 'Latin' }, {}],
+    options: [
+      { ...ALPHA, group: 0 },
+      { ...ALPINE, group: 0 },
+      { ...BETA, group: 1 },
+      { value: 'g', label: 'Gamma', group: 2 },
+    ],
+  };
+
+  /** The headings and the option labels of the open list, in the order shown; headings in brackets. */
+  function listed(): string[] {
+    const list = document.querySelector('.tl-select__list')!;
+    return [...list.querySelectorAll('.tl-select__group-label, [role="option"]')].map(
+      (e) => (e.classList.contains('tl-select__group-label') ? `[${e.textContent}]` : e.textContent ?? ''));
+  }
+
+  it('shows a heading above the options of each named group, none above the trailing group', () => {
+    mountSelect(GROUPED);
+    open();
+    expect(listed()).toEqual(['[Greek]', 'Alpha', 'Alpine', '[Latin]', 'Beta', 'Gamma']);
+
+    const groups = [...document.querySelectorAll<HTMLElement>('.tl-select__list [role="group"]')];
+    expect(groups).toHaveLength(2);
+    const heading = document.getElementById(groups[0].getAttribute('aria-labelledby')!)!;
+    expect(heading.textContent).toBe('Greek');
+    expect(heading.getAttribute('role')).toBe('presentation');
+    expect(groups[0].querySelectorAll('[role="option"]')).toHaveLength(2);
+  });
+
+  it('moves the highlight over the headings with the arrow keys, Home and End', () => {
+    mountSelect(GROUPED);
+    open();
+    key('ArrowDown');
+    expect(highlighted()).toBe('Alpha');
+    key('ArrowDown');
+    key('ArrowDown');
+    expect(highlighted()).toBe('Beta');
+    key('ArrowDown');
+    expect(highlighted()).toBe('Gamma');
+    key('Home');
+    expect(highlighted()).toBe('Alpha');
+    key('End');
+    expect(highlighted()).toBe('Gamma');
+  });
+
+  it('hides the heading of a group the search leaves no option of', () => {
+    mountSelect(GROUPED);
+    open();
+    type('Bet');
+    expect(listed()).toEqual(['[Latin]', 'Beta']);
+    type('a');
+    expect(listed()).toEqual(['[Greek]', 'Alpha', 'Alpine', '[Latin]', 'Beta', 'Gamma']);
+  });
+
+  it('chooses an option of a group with Enter', async () => {
+    mountSelect(GROUPED);
+    open();
+    type('Bet');
+    key('Enter');
+    await settle();
+
+    expect(sent).toEqual([{ command: CMD_VALUE_CHANGED, args: { value: ['b'] } }]);
+  });
+
+  it('offers the entry taking a typed text after all groups', () => {
+    mountSelect({ ...GROUPED, freeEntry: true });
+    open();
+    type('Al');
+    expect(listed()).toEqual(['[Greek]', 'Alpha', 'Alpine', 'Use "Al"']);
+  });
+
+  it('lists the options without headings where the options are not grouped', () => {
+    mountSelect({});
+    open();
+    expect(document.querySelector('.tl-select__group-label')).toBeNull();
+    expect(document.querySelector('.tl-select__list [role="group"]')).toBeNull();
+    expect(rows()).toEqual(['Alpha', 'Alpine', 'Beta']);
+  });
+});
+
+describe('the chips of a multi select with grouped options', () => {
+  const GAMMA = { value: 'g', label: 'Gamma' };
+
+  /** Alpha and Alpine in the group "Greek", Beta in the group "Latin", Gamma in the trailing group without heading. */
+  const GROUPED = {
+    multiSelect: true,
+    groups: [{ label: 'Greek' }, { label: 'Latin' }, {}],
+    options: [
+      { ...ALPHA, group: 0 },
+      { ...ALPINE, group: 0 },
+      { ...BETA, group: 1 },
+      { ...GAMMA, group: 2 },
+    ],
+  };
+
+  /** The row of chips in the field: headings as they read, a break as "|", a chip by its label. */
+  function chipRow(): string[] {
+    const values = field().querySelector('.tl-select__values')!;
+    const items = [...values.children].flatMap((e) =>
+      (e.classList.contains('tl-select__values-lead') ? [...e.children] : [e]));
+    return items.map((e) => {
+      if (e.classList.contains('tl-select__values-heading')) return e.textContent ?? '';
+      if (e.classList.contains('tl-select__values-break')) return '|';
+      return e.querySelector('.tl-pill__label')?.textContent ?? '?';
+    });
+  }
+
+  /** Dispatches a key press at the focused element. */
+  function press(name: string, modifiers: KeyboardEventInit = {}): void {
+    act(() => {
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...modifiers }));
+    });
+  }
+
+  /** Focuses the drag handle of the chip with the given label. */
+  function focusHandle(label: string): void {
+    const chip = [...field().querySelectorAll<HTMLElement>('.tl-select__chip')]
+      .find((e) => e.querySelector('.tl-pill__label')?.textContent === label)!;
+    act(() => chip.querySelector<HTMLElement>('.tl-select__drag-handle')!.focus());
+  }
+
+  it('stand group by group, each group after its heading, the chips without group last', () => {
+    mountSelect({ ...GROUPED, value: [{ ...BETA, group: 1 }, { ...GAMMA, group: 2 }, { ...ALPHA, group: 0 }] });
+    expect(chipRow()).toEqual(['Greek: ', 'Alpha', '|', 'Latin: ', 'Beta', '|', 'Gamma']);
+  });
+
+  it('keep each heading together with the first chip of its group', () => {
+    mountSelect({ ...GROUPED, value: [{ ...BETA, group: 1 }, { ...GAMMA, group: 2 }, { ...ALPHA, group: 0 }, { ...ALPINE, group: 0 }] });
+    const leads = [...field().querySelectorAll('.tl-select__values > .tl-select__values-lead')];
+    expect(leads.map((lead) => [...lead.children].map((e) =>
+      (e.classList.contains('tl-select__values-heading') ? e.textContent : e.querySelector('.tl-pill__label')?.textContent))))
+      .toEqual([['Greek: ', 'Alpha'], ['Latin: ', 'Beta']]);
+    // The chips after the first and the chips without group stand on their own.
+    expect(field().querySelectorAll('.tl-select__values > .tl-select__chip')).toHaveLength(2);
+  });
+
+  it('stand in a row without headings where the options are not grouped', () => {
+    mountSelect({ multiSelect: true, value: [BETA, ALPHA] });
+    expect(chipRow()).toEqual(['Beta', 'Alpha']);
+  });
+
+  it('show an option just chosen in its group before the server answers', async () => {
+    mountSelect({ ...GROUPED, value: [{ ...BETA, group: 1 }] });
+    open();
+    act(() => [...document.querySelectorAll<HTMLElement>('.tl-select__list [role="option"]')]
+      .find((row) => row.textContent === 'Alpha')!.click());
+
+    expect(chipRow()).toEqual(['Greek: ', 'Alpha', '|', 'Latin: ', 'Beta']);
+    await settle();
+    expect(sent).toEqual([{ command: CMD_VALUE_CHANGED, args: { value: ['b', 'a'] } }]);
+  });
+
+  it('remove a value with the button of its chip', async () => {
+    mountSelect({ ...GROUPED, value: [{ ...BETA, group: 1 }, { ...ALPHA, group: 0 }] });
+    const alpha = [...field().querySelectorAll<HTMLElement>('.tl-select__chip')]
+      .find((e) => e.querySelector('.tl-pill__label')?.textContent === 'Alpha')!;
+    act(() => alpha.querySelector<HTMLElement>('button:not(.tl-select__drag-handle)')!.click());
+    await settle();
+
+    expect(sent).toEqual([{ command: CMD_VALUE_CHANGED, args: { value: ['b'] } }]);
+  });
+
+  it('move within their group in a field keeping the order of the user', async () => {
+    const value = [{ ...ALPHA, group: 0 }, { ...BETA, group: 1 }, { ...ALPINE, group: 0 }];
+    mountSelect({ ...GROUPED, customOrder: true, value });
+    expect(chipRow()).toEqual(['Greek: ', 'Alpha', 'Alpine', '|', 'Latin: ', 'Beta']);
+
+    focusHandle('Alpha');
+    press('ArrowRight', { altKey: true });
+    await settle();
+    expect(sent).toEqual([{ command: CMD_VALUE_CHANGED, args: { value: ['b', 'p', 'a'] } }]);
+  });
+
+  it('move back within their group in a field keeping the order of the user', async () => {
+    const value = [{ ...ALPHA, group: 0 }, { ...BETA, group: 1 }, { ...ALPINE, group: 0 }];
+    mountSelect({ ...GROUPED, customOrder: true, value });
+
+    focusHandle('Alpine');
+    press('ArrowLeft', { altKey: true });
+    await settle();
+    expect(sent).toEqual([{ command: CMD_VALUE_CHANGED, args: { value: ['p', 'a', 'b'] } }]);
+  });
+
+  it('do not move into another group', async () => {
+    const value = [{ ...ALPHA, group: 0 }, { ...BETA, group: 1 }, { ...ALPINE, group: 0 }];
+    mountSelect({ ...GROUPED, customOrder: true, value });
+
+    focusHandle('Alpine');
+    press('ArrowRight', { altKey: true });
+    focusHandle('Beta');
+    press('ArrowLeft', { altKey: true });
+    await settle();
+    expect(sent).toEqual([]);
+  });
+
+  it('show the values of the compact field on one line in their groups', () => {
+    mountSelect({ ...GROUPED, compact: true, value: [{ ...BETA, group: 1 }, { ...ALPHA, group: 0 }] });
+    expect(field().querySelector('.tl-select__values--line')!.textContent).toBe('Greek: Alpha; Latin: Beta');
+  });
+});
+
+describe('the focus of an open list', () => {
+  const GROUPED = {
+    multiSelect: true,
+    groups: [{ label: 'Greek' }, { label: 'Latin' }],
+    options: [{ ...ALPHA, group: 0 }, { ...ALPINE, group: 0 }, { ...BETA, group: 1 }],
+  };
+
+  /** Presses the mouse on the given element; whether the press keeps the focus where it is. */
+  function pressKeepsFocus(target: Element): boolean {
+    const event = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    act(() => { target.dispatchEvent(event); });
+    return event.defaultPrevented;
+  }
+
+  it.each([
+    ['grouped', GROUPED],
+    ['not grouped', { multiSelect: true }],
+  ])('stays in the search field on a press of an option (%s)', (_name, state) => {
+    mountSelect(state);
+    open();
+    const option = document.querySelector('.tl-select__list [role="option"]')!;
+    expect(pressKeepsFocus(option)).toBe(true);
+    expect(pressKeepsFocus(search()!)).toBe(false);
+  });
+
+  it('stays in the search field on a press of the heading of a group', () => {
+    mountSelect(GROUPED);
+    open();
+    expect(pressKeepsFocus(document.querySelector('.tl-select__group-label')!)).toBe(true);
+  });
+
+  it.each([
+    ['grouped', GROUPED],
+    ['not grouped', { multiSelect: true }],
+  ])('closes with Escape after an option is chosen by a click (%s)', (_name, state) => {
+    mountSelect(state);
+    open();
+    const alpha = [...document.querySelectorAll<HTMLElement>('.tl-select__list [role="option"]')]
+      .find((row) => row.textContent === 'Alpha')!;
+    pressKeepsFocus(alpha);
+    act(() => alpha.click());
+    expect(document.querySelector('.tl-select__popup')).not.toBeNull();
+    expect(document.activeElement).toBe(search());
+
+    key('Escape');
+    expect(document.querySelector('.tl-select__popup')).toBeNull();
+  });
+});
+
+describe('a select in the shape of a button', () => {
+  const BUTTON = { display: 'button', label: 'Add entry' };
+
+  /** The button opening the list. */
+  function trigger(): HTMLButtonElement {
+    return document.getElementById(SELECT_ID) as HTMLButtonElement;
+  }
+
+  it('is a button named by the label of the field, showing the icon for adding and no value', () => {
+    mountSelect({ ...BUTTON, value: [ALPHA] });
+
+    const button = trigger();
+    expect(button.tagName).toBe('BUTTON');
+    expect(button.getAttribute('aria-label')).toBe('Add entry');
+    expect(button.getAttribute('aria-haspopup')).toBe('listbox');
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(button.querySelector('.fa-plus')).not.toBeNull();
+    expect(button.textContent).not.toContain('Alpha');
+  });
+
+  it('shows the icon the server sends', () => {
+    mountSelect({ ...BUTTON, buttonImage: 'css:fa-solid fa-file-circle-plus' });
+
+    expect(trigger().querySelector('.fa-file-circle-plus')).not.toBeNull();
+    expect(trigger().querySelector('.fa-plus')).toBeNull();
+  });
+
+  it('opens the list with its filter focused, picks with the keyboard, and closes', async () => {
+    mountSelect(BUTTON);
+    act(() => trigger().click());
+
+    expect(trigger().getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(search());
+    expect(rows()).toEqual(['Alpha', 'Alpine', 'Beta']);
+    type('Bet');
+    expect(rows()).toEqual(['Beta']);
+    key('Enter');
+    await settle();
+
+    expect(sent).toEqual([{ command: CMD_VALUE_CHANGED, args: { value: ['b'] } }]);
+    expect(search()).toBeNull();
+    expect(document.activeElement).toBe(trigger());
+  });
+
+  it('loads the options when the list opens', async () => {
+    mountSelect({ ...BUTTON, optionsLoaded: false, options: [] });
+    act(() => trigger().click());
+    await settle();
+
+    expect(sent).toEqual([{ command: 'loadOptions', args: {} }]);
+  });
+
+  it('gives the list a width of its own instead of the width of the button', () => {
+    mountSelect(BUTTON);
+    act(() => trigger().click());
+
+    const popup = document.querySelector<HTMLElement>('.tl-select__popup')!;
+    expect(popup.style.width).toBe('');
+  });
+
+  it('closes the list with Escape, returning the focus to the button', () => {
+    mountSelect(BUTTON);
+    act(() => trigger().click());
+    key('Escape');
+
+    expect(search()).toBeNull();
+    expect(document.activeElement).toBe(trigger());
+  });
+
+  it('is disabled while the field is not editable', () => {
+    mountSelect({ ...BUTTON, editable: false, value: [ALPHA] });
+
+    expect(trigger().tagName).toBe('BUTTON');
+    expect(trigger().disabled).toBe(true);
+    act(() => trigger().click());
+    expect(search()).toBeNull();
+  });
+});
+
+describe('a multi select in the shape of a button showing its label', () => {
+  const TRIGGER = { display: 'button', label: 'Add', buttonLabelShown: true, multiSelect: true };
+
+  function button(): HTMLElement {
+    return document.getElementById(SELECT_ID)!;
+  }
+
+  it('shows the label instead of its value and announces the list it opens', () => {
+    mountSelect({ ...TRIGGER, value: [ALPHA] });
+    expect(button().tagName).toBe('BUTTON');
+    expect(button().textContent).toContain('Add');
+    expect(button().textContent).not.toContain('Alpha');
+    expect(button().getAttribute('aria-haspopup')).toBe('listbox');
+    expect(button().getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('opens the list of the options not chosen, named by its label', () => {
+    mountSelect({ ...TRIGGER, value: [ALPHA] });
+    act(() => button().click());
+    expect(button().getAttribute('aria-expanded')).toBe('true');
+    const list = document.getElementById(button().getAttribute('aria-controls')!)!;
+    expect(list.getAttribute('role')).toBe('listbox');
+    expect(list.getAttribute('aria-label')).toBe('Add');
+    expect(rows()).toEqual(['Alpine', 'Beta']);
+  });
+
+  function option(label: string): HTMLElement {
+    return [...document.querySelectorAll<HTMLElement>('.tl-select__list [role="option"]')]
+      .find(row => row.textContent === label)!;
+  }
+
+  it('takes the option chosen with Enter, closes the list and returns the focus to the button', async () => {
+    mountSelect(TRIGGER);
+    act(() => button().click());
+    type('Bet');
+    key('Enter');
+    await settle();
+    expect(sent).toEqual([{ command: CMD_VALUE_CHANGED, args: { value: ['b'] } }]);
+    expect(document.querySelector('.tl-select__list')).toBeNull();
+    expect(document.activeElement).toBe(button());
+  });
+
+  it('returns the focus to the button when Escape closes the list', () => {
+    mountSelect(TRIGGER);
+    act(() => button().click());
+    key('Escape');
+    expect(document.querySelector('.tl-select__list')).toBeNull();
+    expect(document.activeElement).toBe(button());
+  });
+
+  it.each(['ArrowDown', 'ArrowUp'])('opens the list with the key %o on the button', (name) => {
+    mountSelect(TRIGGER);
+    act(() => button().focus());
+    act(() => {
+      button().dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }));
+    });
+    expect(button().getAttribute('aria-expanded')).toBe('true');
+    expect(document.querySelector('.tl-select__list')).not.toBeNull();
+  });
+
+  it('shows its icon beside the label', () => {
+    mountSelect({ ...TRIGGER, buttonImage: 'css:fa-solid fa-file-circle-plus' });
+    expect(button().querySelector('.fa-file-circle-plus')).not.toBeNull();
+    expect(button().textContent).toContain('Add');
+  });
+
+  it('takes the option of a plain click and closes the list, as a command adding one object', async () => {
+    mountSelect({ ...TRIGGER, value: [ALPHA] });
+    act(() => button().click());
+    act(() => option('Beta').click());
+    await settle();
+    expect(sent).toEqual([{ command: CMD_VALUE_CHANGED, args: { value: ['a', 'b'] } }]);
+    expect(document.querySelector('.tl-select__list')).toBeNull();
+    expect(document.activeElement).toBe(button());
+  });
+
+  it('takes the marked options together with the one of a plain click and closes the list', async () => {
+    mountSelect(TRIGGER);
+    act(() => button().click());
+    act(() => option('Alpha').dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true })));
+    await settle();
+    expect(sent).toEqual([]);
+    expect(document.querySelector('.tl-select__list')).not.toBeNull();
+
+    act(() => option('Beta').click());
+    await settle();
+    expect(sent).toEqual([{ command: CMD_VALUE_CHANGED, args: { value: ['a', 'b'] } }]);
+    expect(document.querySelector('.tl-select__list')).toBeNull();
+  });
+
+  it('takes the marked options with Enter and closes the list', async () => {
+    mountSelect(TRIGGER);
+    act(() => button().click());
+    act(() => option('Alpha').dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true })));
+    act(() => option('Beta').dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true })));
+    key('Enter');
+    await settle();
+    expect(sent).toEqual([{ command: CMD_VALUE_CHANGED, args: { value: ['a', 'p', 'b'] } }]);
+    expect(document.querySelector('.tl-select__list')).toBeNull();
+    expect(document.activeElement).toBe(button());
+  });
+
+  it('removes nothing with Backspace in the empty search', async () => {
+    mountSelect({ ...TRIGGER, value: [ALPHA] });
+    act(() => button().click());
+    key('Backspace');
+    await settle();
+    expect(sent).toEqual([]);
   });
 });

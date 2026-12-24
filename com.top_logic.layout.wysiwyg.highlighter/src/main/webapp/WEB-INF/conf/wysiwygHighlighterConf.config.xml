@@ -11,7 +11,7 @@
 						highlightjs have to be loaded before or by using requirejs
 						https://github.com/highlightjs/highlight.js/issues/1288
 					-->
-					<file config:position="begin" resource="webjar:org.webjars/highlightjs:/webjars/highlightjs:highlight.min.js" />
+					<file config:position="begin" resource="webjar:org.webjars.npm/highlightjs__cdn-assets:/webjars/highlightjs__cdn-assets:highlight.min.js" />
 				</files>
 			</instance>
 		</config>

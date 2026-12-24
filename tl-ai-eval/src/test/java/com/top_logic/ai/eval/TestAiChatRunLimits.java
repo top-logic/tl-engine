@@ -30,10 +30,10 @@ import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
 import com.top_logic.ai.core.agent.TransactionScope;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
-import com.top_logic.ai.core.execution.AgentExecutionStore.ExecutionStatus;
 import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
-import com.top_logic.ai.core.execution.model.AgentExecution;
-import com.top_logic.ai.core.execution.model.AgentSession;
+import com.top_logic.ai.core.execution.UsageAttribution;
+import com.top_logic.ai.core.execution.UsageLedger;
+import com.top_logic.ai.core.execution.UsageLedger.Purpose;
 import com.top_logic.ai.core.limits.RunLimitExceededException;
 import com.top_logic.ai.core.limits.RunLimitSettings;
 import com.top_logic.ai.core.limits.RunLimits;
@@ -166,7 +166,7 @@ public class TestAiChatRunLimits extends BasicTestCase {
 	}
 
 	private static String aiChat(List<String> tools) {
-		return AIScriptFunctions.chat(List.of("Hello"), null, null, tools);
+		return AIScriptFunctions.chat(List.of("Hello"), null, null, tools, null);
 	}
 
 	private static String aiAgentChat() {
@@ -195,15 +195,11 @@ public class TestAiChatRunLimits extends BasicTestCase {
 		return TestPerson.createPerson("ai-chat-run-limits-" + (++_accounts));
 	}
 
-	/** Records a finished run of the account that spent the given number of tokens. */
+	/** Records that the account has just consumed the given number of tokens. */
 	private static void recordSpend(Person account, int tokens) {
-		AgentExecutionStore store = AgentExecutionStore.getInstance();
-		AgentSession session = store.createSession(SessionKind.CHAT, account, "earlier run");
-		AgentExecution execution =
-			store.beginExecution(session, "run-" + UUID.randomUUID(), AGENT, "eval-scripted", null, null);
-		store.finishExecution(execution, ExecutionStatus.COMPLETE, StopReason.COMPLETE, null,
-			new TokenUsage(tokens, 0, 0, 0, 0), null, null);
-		HistoryUtils.updateSessionRevision();
+		UsageLedger.record(
+			new UsageAttribution(account, null, "Earlier_Agent", "scripted", "eval-scripted", Purpose.ANSWER),
+			new TokenUsage(tokens, 0, 0, 0, 0), null);
 	}
 
 	private static RunLimitsConfig cap(int runs) {

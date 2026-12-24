@@ -8,21 +8,24 @@ package com.top_logic.ai.core.cost;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.util.Collection;
+import java.util.Date;
 import java.util.Locale;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 
+import com.top_logic.ai.core.execution.UsageSum;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 
 /**
- * What a number of runs cost together, one sum for each currency.
+ * What a number of runs, or the usage of a number of hours, cost together, one sum for each
+ * currency.
  *
  * <p>
- * A run counts with the cost it is {@link CostConversion#shown(Money, java.util.Date) shown} with:
- * in the system currency, or in US dollars while there is no rate for its day. Amounts in different
- * currencies are never added. A run that recorded no cost is not counted.
+ * A cost counts as it is {@link CostConversion#shown(Money, Date) shown}: in the system currency, or
+ * in US dollars while there is no rate for its day. Amounts in different currencies are never added.
+ * What recorded no cost is not counted.
  * </p>
  */
 public final class CostTotals {
@@ -45,18 +48,41 @@ public final class CostTotals {
 		CostTotals result = new CostTotals();
 		CostConversion.Rates rates = CostConversion.usdRates();
 		for (AgentExecution run : runs) {
-			Double usd = run.getCost();
-			if (usd != null) {
-				Money shown =
-					CostConversion.shown(new Money(usd.doubleValue(), Money.USD), run.getStartedAt(), rates);
-				result._amounts.merge(shown.currency(), Double.valueOf(shown.amount()), Double::sum);
+			if (run.getCost() != null) {
+				result.add(run.getCost().doubleValue(), run.getStartedAt(), rates);
 			}
 		}
 		return result;
 	}
 
 	/**
-	 * Whether none of the runs recorded a cost.
+	 * The total cost of the given usage.
+	 *
+	 * <p>
+	 * The ledger does not distinguish usage without a price from usage that was free of charge:
+	 * neither counts as a recorded cost.
+	 * </p>
+	 *
+	 * @param rates
+	 *        See {@link CostConversion#usdRates()}.
+	 */
+	public static CostTotals ofUsage(Collection<UsageSum> usage, CostConversion.Rates rates) {
+		CostTotals result = new CostTotals();
+		for (UsageSum sum : usage) {
+			if (sum.usd() > 0) {
+				result.add(sum.usd(), sum.startOfHour(), rates);
+			}
+		}
+		return result;
+	}
+
+	private void add(double usd, Date day, CostConversion.Rates rates) {
+		Money shown = CostConversion.shown(new Money(usd, Money.USD), day, rates);
+		_amounts.merge(shown.currency(), Double.valueOf(shown.amount()), Double::sum);
+	}
+
+	/**
+	 * Whether no cost was recorded.
 	 */
 	public boolean isEmpty() {
 		return _amounts.isEmpty();

@@ -3,5 +3,7 @@
 <!-- Main configuration file -->
 <root>
 	<alias>
+		<entry name="%SEARCH_EMBEDDER%" value="${env:tl_search_embedder:onnx}" comment="Name of the embedder of the search index (onnx, remote); empty for an index of words only."/>
+		<entry name="%SEARCH_MODEL_DIR%" value="${env:tl_search_model_dir:%VAR_PATH%/models/snowflake-arctic-embed-m-v2.0}" comment="Directory with model_int8.onnx and tokenizer.json of the embedder onnx."/>
 	</alias>
 </root>

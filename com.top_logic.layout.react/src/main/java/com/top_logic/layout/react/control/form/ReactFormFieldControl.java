@@ -15,7 +15,6 @@ import com.top_logic.basic.StringServices;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.form.model.FieldModelListener;
-import com.top_logic.layout.form.model.FormFieldAdapter;
 import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.I18NConstants;
@@ -115,6 +114,9 @@ public class ReactFormFieldControl extends ReactControl {
 	/** Whether the client was told the value of the field while its input was being applied. */
 	private boolean _valueSent;
 
+	/** See {@link #setScriptingName(String)}, {@code null} for none. */
+	private String _scriptingName;
+
 	/**
 	 * Creates a new {@link ReactFormFieldControl}.
 	 *
@@ -161,13 +163,6 @@ public class ReactFormFieldControl extends ReactControl {
 		setHasWarnings(_fieldModel.hasWarnings());
 		if (_fieldModel.hasError()) {
 			setErrorMessage(Resources.getInstance().getString(_fieldModel.getError()));
-		}
-		// Display properties from FormFieldAdapter.
-		if (_fieldModel instanceof FormFieldAdapter) {
-			FormFieldAdapter adapter = (FormFieldAdapter) _fieldModel;
-			putState(FieldState.LABEL__PROP, adapter.getLabel());
-			putState(FieldState.TOOLTIP__PROP, adapter.getTooltip());
-			putState(FieldState.HIDDEN__PROP, Boolean.valueOf(!adapter.isVisible()));
 		}
 	}
 
@@ -411,6 +406,47 @@ public class ReactFormFieldControl extends ReactControl {
 	public void setEditModeAdornment(ReactControl adornment) {
 		_editModeAdornment = adornment;
 		adornment.setHidden(!_fieldModel.isEditable());
+	}
+
+	/**
+	 * Sets the label of the field.
+	 *
+	 * <p>
+	 * A field drawn without a label of its own beside it is named by it: a field showing only a
+	 * button, such as a select in the shape
+	 * {@link com.top_logic.layout.react.control.select.SelectDisplay#BUTTON}, uses it as the tooltip
+	 * and accessible name of the button.
+	 * </p>
+	 *
+	 * @param label
+	 *        The label, {@code null} for none.
+	 */
+	public void setLabel(String label) {
+		putState(FieldState.LABEL__PROP, label);
+	}
+
+	/**
+	 * Sets the name the field is addressed by in recorded scripts and by agents, independent of the
+	 * language its label is shown in.
+	 *
+	 * <p>
+	 * A field inside a {@link com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl}
+	 * is addressed through the chrome, which carries a name of its own. A field standing on its own,
+	 * such as a select in the shape
+	 * {@link com.top_logic.layout.react.control.select.SelectDisplay#BUTTON} among the actions of a
+	 * group header, is otherwise addressed by its label, which changes with the language.
+	 * </p>
+	 *
+	 * @param scriptingName
+	 *        The name, {@code null} to address the field by its label.
+	 */
+	public void setScriptingName(String scriptingName) {
+		_scriptingName = scriptingName;
+	}
+
+	@Override
+	public String scriptingName() {
+		return _scriptingName != null ? _scriptingName : super.scriptingName();
 	}
 
 	/**

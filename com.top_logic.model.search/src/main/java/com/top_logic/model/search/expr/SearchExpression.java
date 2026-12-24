@@ -667,13 +667,53 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 	}
 
 	/**
-	 * Converts the given value to a {@link SearchExpression}.
+	 * Converts the given value to a function that can be applied to arguments.
+	 * 
+	 * <p>
+	 * A value that is no function is interpreted as constant function returning this value for all
+	 * arguments, in the same way as {@link Call} does. This includes <code>null</code>: A caller
+	 * with an optional function argument must check for <code>null</code> before.
+	 * </p>
+	 * 
+	 * @param value
+	 *        The result of evaluating a function expression.
+	 * @return The function to apply using {@link #evalWith(EvalContext, Args)}.
+	 * 
+	 * @see #evalFunction(EvalContext)
 	 */
 	public SearchExpression asSearchExpression(Object value) {
-		if (!(value instanceof SearchExpression)) {
-			throw new TopLogicException(I18NConstants.ERROR_NOT_A_FUNCTION__VAL_EXPR.fill(value, this));
+		if (value instanceof SearchExpression function) {
+			return function;
 		}
-		return (SearchExpression) value;
+		return SearchExpressionFactory.literal(value);
+	}
+
+	/**
+	 * Evaluates this expression to a function that can be applied to arguments.
+	 * 
+	 * <p>
+	 * An expression that receives a function as operand must not pass the arguments directly to the
+	 * operand using {@link #evalWith(EvalContext, Args)}: Only a {@link Lambda} written in place
+	 * consumes them. Any other expression, e.g. a {@link Var} access, ignores the arguments and
+	 * delivers the function itself. Therefore, the operand is evaluated once with this method and
+	 * the result is applied to the arguments, potentially multiple times.
+	 * </p>
+	 * 
+	 * <p>
+	 * A {@link Lambda} written in place is its own result and is applied in the given context. This
+	 * avoids copying the context for each application, and keeps the {@link EvalContext#getOut()
+	 * output} accessible to the function. A function value captured by evaluating a {@link Lambda}
+	 * has no access to the output.
+	 * </p>
+	 * 
+	 * @param definitions
+	 *        The context to evaluate this expression in. The resulting function must be applied in the
+	 *        same context.
+	 * @return The function to apply using {@link #evalWith(EvalContext, Args)}. A value that is no
+	 *         function is converted using {@link #asSearchExpression(Object)}.
+	 */
+	public SearchExpression evalFunction(EvalContext definitions) {
+		return asSearchExpression(eval(definitions));
 	}
 
 	/**

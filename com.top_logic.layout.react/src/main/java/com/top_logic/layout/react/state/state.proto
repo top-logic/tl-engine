@@ -323,6 +323,13 @@ message ButtonState extends ControlState {
 	string keyGesture;
 
 	/**
+	 * Whether the button shows its {@link #keyGesture} to the user: in its tooltip, and in its menu
+	 * entry. Only a key configured for the command is shown, not a key a button gets by convention
+	 * (Enter for the default button of a dialog).
+	 */
+	bool keyHint;
+
+	/**
 	 * The badge of the button. Absent: none. Beside a visible label it is visible text of the
 	 * button; at a button showing its icon alone it is part of the accessible name.
 	 */
@@ -713,21 +720,22 @@ message NumberInputState extends ClearableFieldState {
 /**
  * State of a field for a date, a time of day, or both, the component {@code TLDatePicker}.
  *
- * The {@link #value} is the ISO form of the value for the HTML input of the {@link #inputType}, a
+ * The {@link #value} is the ISO form of the value for the {@link #inputType}, a
  * string (e.g. {@code 2026-06-01}, {@code 14:30}, {@code 2026-06-01T14:30}). A time of day is
  * written with its seconds when the field has the {@link #precision} of seconds (e.g.
- * {@code 14:30:15}, {@code 2026-06-01T14:30:15}).
+ * {@code 14:30:15}, {@code 2026-06-01T14:30:15}). The client sends a value in this form, or as the
+ * text the user has typed in the format of the {@link #displayValue}.
  *
- * A value typed segment by segment is held back until the field is left or Enter is pressed
- * ({@link #sendValueOnBlur}); a value chosen in a picker is sent at once.
+ * A typed value is held back until the field is left or Enter is pressed
+ * ({@link #sendValueOnBlur}); a value chosen in the popover of the field is sent at once.
  *
- * The input is emptied segment by segment only, so a field that is not {@link #mandatory} offers a
+ * A field that is not {@link #mandatory} offers a
  * button that empties it at once while it is editable and holds a value.
  */
 message DatePickerState extends TypingFieldState {
 
 	/**
-	 * The part of a point in time a field edits, the {@code type} of the HTML input.
+	 * The part of a point in time a field edits.
 	 */
 	enum InputType {
 		/** A date without a time of day. */
@@ -770,10 +778,41 @@ message DatePickerState extends TypingFieldState {
 	Precision precision;
 
 	/**
-	 * The value written in the display format of the current user, shown while the field is not
-	 * editable.
+	 * The text the field shows, whether it is editable or not: the value written in the display
+	 * format of the field, or the input the field has rejected, as the user has entered it. Absent:
+	 * the field is empty.
 	 */
 	string displayValue;
+
+	/**
+	 * The language of the names of months and weekdays, the one of the current user, as a language
+	 * tag (e.g. {@code de-DE}).
+	 */
+	string locale;
+
+	/**
+	 * The day a week starts with for the current user, from 0 (Sunday) to 6 (Saturday).
+	 */
+	int32 firstDayOfWeek;
+
+	/**
+	 * How a clock counts the hours.
+	 */
+	enum HourCycle {
+		/** From 0 to 23. */
+		@Name("h23")
+		H_23;
+
+		/** From 1 to 12 in each half of the day. */
+		@Name("h12")
+		H_12;
+	}
+
+	/**
+	 * How the hours of a time of day are counted, the way the display format of the field writes
+	 * them. A date without a time of day has {@link HourCycle#H_23}.
+	 */
+	HourCycle hourCycle;
 }
 
 /**
@@ -843,6 +882,14 @@ message DropdownSelectState extends FieldState {
 		 */
 		@Name("radio")
 		RADIO;
+
+		/**
+		 * A button opening a list that filters as the user types, showing an icon, and the label of
+		 * the field where the state asks for it. Picking an option is the action the button stands
+		 * for: it closes the list, and the button never shows the value.
+		 */
+		@Name("button")
+		BUTTON;
 	}
 
 	/**
@@ -893,6 +940,24 @@ message DropdownSelectState extends FieldState {
 		 * Only set on the chosen options of a field that is not editable.
 		 */
 		bool link;
+
+		/**
+		 * The index of the group the option stands in, in {@link DropdownSelectState#groups}, for an
+		 * entry of {@link DropdownSelectState#options} as for a chosen value. Only set where the
+		 * options of the field are grouped.
+		 */
+		int group;
+	}
+
+	/**
+	 * A group of options shown under a common heading.
+	 */
+	message OptionGroup {
+		/**
+		 * The heading of the group. Absent for the group of the options that belong to no group,
+		 * which is always the last one and is shown without heading.
+		 */
+		string label;
 	}
 
 	/**
@@ -902,16 +967,46 @@ message DropdownSelectState extends FieldState {
 	Display display;
 
 	/**
-	 * The direction the options are laid out in. Only the shape {@link Display#RADIO} reads it.
+	 * The direction the options are laid out in. The shape {@link Display#RADIO} lays its options
+	 * out in it; where the options are grouped (see {@link #groups}), the shapes {@link Display#RADIO},
+	 * {@link Display#CHIPS} and {@link Display#SEGMENTED} lay the blocks of the groups out in it.
 	 * Absent means {@link Orientation#VERTICAL}, the options one below the other.
 	 */
 	Orientation orientation;
 
 	/**
+	 * The icon of the button the shape {@link Display#BUTTON} shows, the encoded form of a theme
+	 * image. Absent means the icon for adding an entry. The label of the field is the accessible
+	 * name and the tooltip of the button.
+	 */
+	string buttonImage;
+
+	/**
+	 * Whether the button the shape {@link Display#BUTTON} shows carries the label of the field beside
+	 * its icon, like a command button of a toolbar. Absent means the button shows its icon only.
+	 */
+	bool buttonLabelShown;
+
+	/**
 	 * The objects that can be chosen, valid while {@link #optionsLoaded} is set. A list that opens
-	 * on demand asks for them with the command {@code loadOptions}.
+	 * on demand - the shapes {@link Display#DROPDOWN} and {@link Display#BUTTON} - asks for them
+	 * with the command {@code loadOptions}.
 	 */
 	repeated Option options;
+
+	/**
+	 * The groups the {@link #options} and the chosen values are shown in, in the order they are
+	 * shown in. One list for both: an option and a chosen value name their group by
+	 * {@link Option#group}, an index into this list, so an option copied into the value keeps its
+	 * group. The options of a group stand next to each other in {@link #options}, the groups
+	 * following each other in this order; within a group, the chosen values keep their order in the
+	 * value. The list covers the options the client holds and the chosen values, also a value that
+	 * is no option; while no options are loaded, it covers the chosen values only. The group of the
+	 * options and values that belong to no group comes last and has no label. A group may have
+	 * no option or no chosen value. Absent or empty for a field whose options are not grouped.
+	 * Sent together with the value.
+	 */
+	repeated OptionGroup groups;
 
 	/**
 	 * Whether {@link #options} is up to date.
@@ -932,7 +1027,7 @@ message DropdownSelectState extends FieldState {
 	/**
 	 * Whether the list that opens on demand offers no input to filter its options by; absent means
 	 * it does. Without the input, typing the beginning of a label moves to the option it starts.
-	 * Only the shape {@link Display#DROPDOWN} reads it.
+	 * Only the shapes opening a list, {@link Display#DROPDOWN} and {@link Display#BUTTON}, read it.
 	 */
 	bool noFilter;
 
@@ -940,8 +1035,8 @@ message DropdownSelectState extends FieldState {
 	 * Whether the user may enter a text that is no option: the text becomes the value, or a value
 	 * created from it, and is sent with the command {@code enterText} as argument {@code text}.
 	 * A text matching the label of an option or of a value entered before, ignoring case, chooses
-	 * that one instead. Absent means the user only chooses among the options. Only the shape
-	 * {@link Display#DROPDOWN} reads it.
+	 * that one instead. Absent means the user only chooses among the options. Only the shapes
+	 * opening a list, {@link Display#DROPDOWN} and {@link Display#BUTTON}, read it.
 	 */
 	bool freeEntry;
 

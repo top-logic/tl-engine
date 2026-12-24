@@ -71,7 +71,7 @@
 						value="Hochladen"
 					/>
 				</t:invoke>
-				<action class="com.top_logic.knowledge.indexing.lucene.scripting.runtime.action.WaitForLuceneFinishedActionOp"
+				<action class="com.top_logic.search.scripting.WaitForSearchIndexActionOp"
 					max-sleep="60000"
 				/>
 			</actions>

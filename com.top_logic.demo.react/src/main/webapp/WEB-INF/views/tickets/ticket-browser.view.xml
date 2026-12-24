@@ -18,139 +18,140 @@
 		/>
 	</channels>
 
-	<split-panel
-		orientation="horizontal"
-		resizable="true"
-	>
-		<panes>
-			<pane
-				min-size="200"
-				size="35"
-				unit="%"
-			>
-				<panel>
-					<title>
-						<en>Tickets</en>
-						<de>Tickets</de>
-					</title>
-					<commands>
-						<generic-command
-							image="css:bi bi-plus-lg"
-							placement="TOOLBAR"
-						>
-							<label>
-								<en>New</en>
-								<de>Neu</de>
-							</label>
-							<create-transient type="demo.tickets:Ticket">
-								<with-result>
-									<open-dialog
-										bind-input-to="model"
-										dialog-view="tickets-create.view.xml"
-									>
-										<bind
-											channel="selection"
-											to="ticket"
-										/>
-									</open-dialog>
-								</with-result>
-							</create-transient>
-						</generic-command>
-						<generic-command
-							clique="delete"
-							image="css:bi bi-trash"
-							inputs="ticket"
-							placement="TOOLBAR"
-						>
-							<label>
-								<en>Delete</en>
-								<de>Löschen</de>
-							</label>
-							<confirm expr="#('Delete ticket {0}?'@en, 'Ticket {0} löschen?'@de).fill($ticket.get(`demo.tickets:Ticket#name`))"/>
-							<delete-object/>
-							<write-channel name="ticket"
-								clear="true"
-							/>
-						</generic-command>
-					</commands>
-					<table
-						observed-types="demo.tickets:Ticket"
-						selection="ticket"
-						types="demo.tickets:Ticket"
+	<adaptive-detail selection="ticket">
+		<home-label>
+			<en>Tickets</en>
+			<de>Tickets</de>
+		</home-label>
+		<selector
+			min-size="200"
+			size="35"
+			unit="%"
+		>
+			<panel>
+				<title>
+					<en>Tickets</en>
+					<de>Tickets</de>
+				</title>
+				<commands>
+					<generic-command
+						image="css:bi bi-plus-lg"
+						placement="TOOLBAR"
 					>
-						<columns>
-							<column
-								attribute="name"
-								sort="ASC"
-							/>
-							<column attribute="status"/>
-						</columns>
-						<rows>all(`demo.tickets:Ticket`)</rows>
-					</table>
-				</panel>
-			</pane>
-			<pane
-				min-size="300"
-				size="65"
-				unit="%"
-			>
-				<panel>
-					<title>
-						<en>Ticket</en>
-						<de>Ticket</de>
-					</title>
-					<tab-bar active-tab="overview">
-						<tab id="overview">
-							<label>
-								<en>Overview</en>
-								<de>Übersicht</de>
-							</label>
-							<form
-								input="ticket"
-								with-inset="true"
-							>
-								<field attribute="name"/>
-								<field attribute="status"/>
-							</form>
-						</tab>
-						<tab id="all-fields">
-							<label>
-								<en>All fields</en>
-								<de>Alle Felder</de>
-							</label>
-							<form
-								input="ticket"
-								with-inset="true"
-							>
-								<field attribute="name"/>
-								<field attribute="key"/>
-								<field attribute="status"/>
-								<field attribute="publicStatus"/>
-								<field attribute="headline"/>
-								<field attribute="resolution"/>
-								<field attribute="category"/>
-								<field attribute="tags"/>
-								<field attribute="keywords"/>
-								<field attribute="estimate"/>
-								<field attribute="channel"/>
-							</form>
-						</tab>
-						<tab id="resolution">
-							<label>
-								<en>Resolution</en>
-								<de>Lösung</de>
-							</label>
-							<form
-								input="ticket"
-								with-inset="true"
-							>
-								<field attribute="headline"/>
-								<field attribute="resolution"/>
-							</form>
-						</tab>
-					</tab-bar>
-				</panel>
-			</pane>
-		</panes>
-	</split-panel>
+						<label>
+							<en>New</en>
+							<de>Neu</de>
+						</label>
+						<create-transient type="demo.tickets:Ticket">
+							<with-result>
+								<open-dialog
+									bind-input-to="model"
+									dialog-view="tickets-create.view.xml"
+								>
+									<bind
+										channel="selection"
+										to="ticket"
+									/>
+								</open-dialog>
+							</with-result>
+						</create-transient>
+					</generic-command>
+				</commands>
+				<table
+					observed-types="demo.tickets:Ticket"
+					selection="ticket"
+					types="demo.tickets:Ticket"
+				>
+					<columns>
+						<column
+							attribute="name"
+							sort="ASC"
+						/>
+						<column attribute="status"/>
+					</columns>
+					<rows>all(`demo.tickets:Ticket`)</rows>
+				</table>
+			</panel>
+		</selector>
+		<detail
+			min-size="300"
+			size="65"
+			unit="%"
+		>
+			<panel>
+				<title>
+					<en>Ticket</en>
+					<de>Ticket</de>
+				</title>
+				<commands>
+					<generic-command
+						clique="delete"
+						image="css:bi bi-trash"
+						inputs="ticket"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Delete</en>
+							<de>Löschen</de>
+						</label>
+						<confirm expr="#('Delete ticket {0}?'@en, 'Ticket {0} löschen?'@de).fill($ticket.get(`demo.tickets:Ticket#name`))"/>
+						<delete-object/>
+						<write-channel name="ticket"
+							clear="true"
+						/>
+					</generic-command>
+				</commands>
+				<tab-bar active-tab="overview">
+					<tab id="overview">
+						<label>
+							<en>Overview</en>
+							<de>Übersicht</de>
+						</label>
+						<form
+							input="ticket"
+							with-inset="true"
+						>
+							<field attribute="name"/>
+							<field attribute="status"/>
+						</form>
+					</tab>
+					<tab id="all-fields">
+						<label>
+							<en>All fields</en>
+							<de>Alle Felder</de>
+						</label>
+						<form
+							input="ticket"
+							with-inset="true"
+						>
+							<field attribute="name"/>
+							<field attribute="key"/>
+							<field attribute="status"/>
+							<field attribute="publicStatus"/>
+							<field attribute="headline"/>
+							<field attribute="resolution"/>
+							<field attribute="category"/>
+							<field attribute="tags"/>
+							<field attribute="keywords"/>
+							<field attribute="estimate"/>
+							<field attribute="channel"/>
+						</form>
+					</tab>
+					<tab id="resolution">
+						<label>
+							<en>Resolution</en>
+							<de>Lösung</de>
+						</label>
+						<form
+							input="ticket"
+							with-inset="true"
+						>
+							<field attribute="headline"/>
+							<field attribute="resolution"/>
+						</form>
+					</tab>
+				</tab-bar>
+			</panel>
+		</detail>
+	</adaptive-detail>
 </view>

@@ -9,7 +9,7 @@ An application holds secrets - database passwords, API keys of LLM and translati
 
 - A **secret source** (`com.top_logic.basic.credential.SecretSource`) delivers one secret. Any configuration property holding a password or key is a secret source. Usually it only names the secret (`<api-key name="tl_openai_api_key"/>`).
 - A **secret store** (`com.top_logic.basic.credential.SecretStore`) holds the named secrets of an installation: environment variables, the files of a mounted directory, an Azure Key Vault. It is configured once per installation in the service `SecretStoreService` (also in the Service Editor), so the other service configurations are the same everywhere.
-- A **credential provider** (`com.top_logic.basic.credential.CredentialProvider`) authenticates an outgoing HTTP request: with a static key from a secret source in a header, with HTTP basic authentication, with a short-lived OAuth access token, with the token of an Azure managed identity, or not at all when a gateway adds the credentials. Every HTTP consumer of the engine (LLM providers, web search, MCP client, A2A client, embedder, DeepL, OpenAPI client, Gitea tool) takes a `<credentials>` element.
+- A **credential provider** (`com.top_logic.basic.credential.CredentialProvider`) authenticates an outgoing HTTP request: with a static key from a secret source in a header, with HTTP basic authentication, with a short-lived OAuth access token, with the token of an Azure managed identity, or not at all when a gateway adds the credentials. Every HTTP consumer of the engine (web search, MCP client, A2A client, embedder, DeepL, OpenAPI client, Gitea tool) takes a `<credentials>` element; the LLM providers take their whole authentication - API key, credential providers, client certificate - as one list `<authentication>` ([the authentication list](doc:credentials/credential-providers#the-authentication-list)).
   An MCP server can instead run in the context of the person: its transport has a `<sign-in>` in place of `<credentials>`, and each request carries the token of the person the agent works for (article `ai/mcp-sign-in` of tl-ai-core).
 
 A credential provider usually reads its own secrets from secret sources - the key of a `HeaderCredentials`, the client secret of a `ClientCredentialsProvider` - so one mechanism decides where every secret is kept.
@@ -21,13 +21,13 @@ A secret source is asked for the secret each time the consumer uses it; the cons
 - HTTP consumers read their credentials for each request.
 - The database pool reads a password for each new connection; the JMS clients and the mail receiver for each new connection to their server.
 - The OIDC client secret of pac4j is read when a login with the client starts and before each token request, not at startup: the application starts without it. While it is missing, the login page does not offer the client, and a login started through its URL returns to the login page; once the secret is provided, the client is offered again without a restart. pac4j derives the authentication of its token requests from the secret and keeps it, so a changed secret makes the client load the provider metadata once more.
-- A few consumers read the secret once when they start: the password pepper of `Argon2Hashing`, the Azure blob connection string and the key of the vector index. The documentation of each property says when it is read.
+- A few consumers read the secret once when they start: the password pepper of `Argon2Hashing` and the Azure blob connection string. The documentation of each property says when it is read.
 
 A credential provider that obtains tokens caches them until shortly before they expire. A request rejected with HTTP 401 makes the consumer drop the cached credentials and repeat the request once with fresh ones.
 
 ## Configuration forms
 
-A secret property (declared with the `SecretSourceFormat`, see [secret sources](doc:credentials/secret-sources)) accepts these forms. The examples use the `api-key` of an LLM provider; every secret property works the same way.
+A secret property (declared with the `SecretSourceFormat`, see [secret sources](doc:credentials/secret-sources)) accepts these forms. The examples use the `api-key` of the embedder of `tl-ai-index`; every secret property works the same way, e.g. the `<secret>` of an `<api-key>` entry of an LLM provider.
 
 | Form | Example | Secret kept |
 |---|---|---|

@@ -1,8 +1,10 @@
 /**
  * Focus trap for modal surfaces (dialogs/windows, popup menus).
  *
- * <p>While a trap is active and topmost, keyboard focus is confined to its container: a focus
- * landing outside is pulled back in. The hook {@code useFocusTrap} additionally moves focus into
+ * <p>While a trap is active and topmost, keyboard focus is confined to its container: Tab on its last
+ * tab stop leads to the first one and Shift+Tab on the first one to the last, without the focus ever
+ * reaching the page behind (which would scroll there and select what it finds). A focus landing
+ * outside by any other way is pulled back in. The hook {@code useFocusTrap} additionally moves focus into
  * the container when it opens and restores it to the previously focused element when it closes.
  * Combined with the keyboard dispatcher, this ensures gestures reach the intended surface (the
  * default focus is inside the dialog, not somewhere in the background) and that focus returns to
@@ -56,6 +58,19 @@ const FOCUSABLE = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(',');
 
+/** An element whose content the user edits; it takes the focus without stating a `tabindex`. */
+const EDITING_HOST = '[contenteditable]:not([contenteditable="false"])';
+
+/** The elements that can be a stop of the Tab key, see {@link tabStops}. */
+const TAB_STOP_CANDIDATE = [
+  FOCUSABLE,
+  EDITING_HOST,
+  'summary',
+  'iframe',
+  'audio[controls]',
+  'video[controls]',
+].join(',');
+
 /**
  * Form fields: the native ones, and the widgets drawn as an element with a field role that takes
  * the focus itself (a dropdown select is a focusable `role="combobox"` element, not an input).
@@ -81,18 +96,42 @@ export function firstFocusable(container: HTMLElement, fieldsOnly = false): HTML
   return null;
 }
 
+function isRadio(element: Element | null): element is HTMLInputElement {
+  return element instanceof HTMLInputElement && element.type === 'radio' && element.name !== '';
+}
+
+/** Whether both are radio buttons of one group, which is a single stop of the Tab key. */
+function sameRadioGroup(a: Element | null, b: Element): boolean {
+  return isRadio(a) && isRadio(b) && a.name === b.name && a.form === b.form;
+}
+
+/**
+ * The stops of the Tab key within the given root, in document order: the visible elements in the tab
+ * order. Of the items sharing a roving tab stop only the one holding it is a stop, and so is the
+ * checked button of a radio group.
+ */
+function tabStops(root: ParentNode): HTMLElement[] {
+  const stops = Array.from(root.querySelectorAll<HTMLElement>(TAB_STOP_CANDIDATE)).filter(el =>
+    (el.tabIndex >= 0 || (!el.hasAttribute('tabindex') && el.matches(EDITING_HOST)))
+    && el.getClientRects().length > 0
+    && getComputedStyle(el).visibility !== 'hidden'
+    && !el.matches(':disabled')
+    && el.closest('[inert]') === null);
+  return stops.filter(el =>
+    !isRadio(el) || el.checked || !stops.some(other => sameRadioGroup(el, other) && (other as HTMLInputElement).checked));
+}
+
 /**
  * Returns the visible element the Tab key leads to from behind the given container: the first one
  * after the container in document order that is in the tab order.
  */
 export function nextFocusable(container: HTMLElement): HTMLElement | null {
-  for (const el of document.querySelectorAll<HTMLElement>(FOCUSABLE)) {
-    const follows = (container.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
-    if (follows && !container.contains(el) && el.tabIndex >= 0 && el.getClientRects().length > 0) {
-      return el;
-    }
-  }
-  return null;
+  return tabStops(document).find(el => !container.contains(el) && follows(container, el)) ?? null;
+}
+
+/** Whether the element stands behind the given one in document order. */
+function follows(element: Node, other: Node): boolean {
+  return (element.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
 }
 
 function topmostTrap(): FocusTrap | null {
@@ -138,6 +177,33 @@ function onFocusIn(e: FocusEvent): void {
   }
 }
 
+/**
+ * Wraps the Tab key at the ends of the topmost trap: where the surface has no further tab stop in the
+ * direction of the key, the stop at its other end takes the focus. Between the stops of the surface the
+ * browser moves the focus.
+ *
+ * <p>A key consumed by what has the focus (an editor indenting with Tab) is left alone, and so is one
+ * pressed outside the surface, in an overlay anchored to one of its controls.</p>
+ */
+function onTabKey(e: KeyboardEvent): void {
+  if (e.key !== 'Tab' || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey) {
+    return;
+  }
+  const el = topmostTrap()?.getElement();
+  const focused = document.activeElement;
+  if (!el || !focused || !el.contains(focused)) {
+    return;
+  }
+  const stops = tabStops(el);
+  const further = stops.some(stop => stop !== focused && !sameRadioGroup(focused, stop)
+    && (e.shiftKey ? follows(stop, focused) : follows(focused, stop)));
+  if (further) {
+    return;
+  }
+  e.preventDefault();
+  (e.shiftKey ? stops[stops.length - 1] : stops[0])?.focus();
+}
+
 /** Registers a focus trap; returns an unregister function. Higher id == more recently opened == topmost. */
 export function pushTrap(
   getElement: () => HTMLElement | null,
@@ -181,11 +247,13 @@ export function onTrapReleased(listener: () => void): () => void {
   };
 }
 
-/** Installs the single document-level focusin listener (idempotent). */
+/** Installs the document-level listeners, one each (idempotent). */
 export function initFocusTrap(): void {
   if (_installed) {
     return;
   }
   _installed = true;
   document.addEventListener('focusin', onFocusIn, true);
+  // Bubbling: what has the focus decides first whether Tab is its own key.
+  document.addEventListener('keydown', onTabKey);
 }

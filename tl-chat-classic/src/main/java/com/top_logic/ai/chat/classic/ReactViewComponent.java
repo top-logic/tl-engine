@@ -119,7 +119,7 @@ public class ReactViewComponent extends LayoutComponent implements ControlRepres
 
 		/**
 		 * What connects channels of the {@link #getView() view} with state of the window outside of
-		 * the view, e.g. {@code <follow-chat>}.
+		 * the view, e.g. {@code <model-channel>}.
 		 *
 		 * <p>
 		 * A binding is in effect from the first display of the view on, also while the component is
@@ -199,9 +199,9 @@ public class ReactViewComponent extends LayoutComponent implements ControlRepres
 		// element, and so are the design tokens selected by these attributes.
 		out.writeAttribute(UIThemeService.THEME_ATTRIBUTE, themeId);
 		themes.writeModeAttribute(out, theme);
-		out.writeAttribute(UIThemeService.DS_DENSITY_ATTRIBUTE, UIThemeService.DS_DENSITY_NORMAL);
-		// The table view the user has chosen: stripes and column lines. The density is fixed to normal
-		// on this page, and tables follow it.
+		// The density the user has selected, which the tables follow.
+		themes.writeDensityAttribute(out);
+		// The table view the user has chosen: stripes and column lines.
 		TableViewPreferences.writeAttributes(out);
 		// Before the scoped stylesheets have arrived, the host already takes the cell's height.
 		out.writeAttribute(HTMLConstants.STYLE_ATTR, "height:100%");
@@ -315,7 +315,7 @@ public class ReactViewComponent extends LayoutComponent implements ControlRepres
 
 		// The channels of the view exist now. Disposed with the tree, whoever disposes it.
 		for (ViewBinding binding : _viewBindings) {
-			root.addCleanupAction(binding.bind(contentContext.get())::dispose);
+			root.addCleanupAction(binding.bind(this, contentContext.get())::dispose);
 		}
 		return root;
 	}

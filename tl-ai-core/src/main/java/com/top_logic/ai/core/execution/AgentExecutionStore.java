@@ -15,31 +15,40 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.OptionalDouble;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import com.top_logic.ai.tool.api.AICategory;
+import com.top_logic.basic.IdentifierUtil;
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.StringServices;
+import com.top_logic.basic.TLID;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Label;
+import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.module.ConfiguredManagedClass;
 import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
+import com.top_logic.basic.sched.SchedulerService;
 import com.top_logic.basic.thread.ExecutorShutdown;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.meta.MetaElementUtil;
+import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.service.PersistencyLayer;
@@ -47,11 +56,11 @@ import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.annotate.util.TLAnnotations;
 import com.top_logic.ai.core.agent.RunCancellationBinding;
 import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.agent.subagent.SubagentRegistries;
-import com.top_logic.ai.core.cost.CostConversion;
 import com.top_logic.ai.core.cost.Money;
 import com.top_logic.ai.core.document.DocumentContent;
 import com.top_logic.ai.core.document.GeneratedDocuments;
@@ -76,7 +85,8 @@ import com.top_logic.util.model.ModelService;
 /**
  * Service that persists and retrieves the <code>tl.ai.execution</code> model:
  * {@link AgentSession}, {@link AgentExecution}, {@link Turn}, {@link InteractionRequest},
- * {@link AgentTask} and {@link UserMemory}.
+ * {@link AgentTask} and {@link UserMemory}. What the runs consumed is kept by its
+ * {@link #usageLedger() usage ledger}.
  *
  * <p>
  * This is the single write path for agent-run persistence. Any entry point that runs an agent
@@ -109,6 +119,7 @@ import com.top_logic.util.model.ModelService;
  */
 @ServiceDependencies({
 	ModelService.Module.class,
+	SchedulerService.Module.class,
 })
 @ServiceCategory.Of(AICategory.class)
 public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionStore.Config<?>> {
@@ -234,7 +245,22 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * Configuration interface for {@link AgentExecutionStore}.
 	 */
 	public interface Config<I extends AgentExecutionStore> extends ConfiguredManagedClass.Config<I> {
-		// No configurable properties for v1.
+
+		/** Configuration property name for {@link #getUsageRetentionDays()}. */
+		String USAGE_RETENTION_DAYS = "usage-retention-days";
+
+		/**
+		 * How many days the record of what an account consumed of the models is kept.
+		 *
+		 * <p>
+		 * Older usage records are deleted once a day. A record that a token or money budget still
+		 * counts is kept in any case. With {@code 0}, usage records are never deleted.
+		 * </p>
+		 */
+		@Name(USAGE_RETENTION_DAYS)
+		@Label("Retention of usage records (days)")
+		@IntDefault(365)
+		int getUsageRetentionDays();
 	}
 
 	/**
@@ -306,6 +332,24 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	static final String ORPHANED_RUN_ERROR =
 		"The process ended before this run finished; no agent loop survives a restart.";
 
+	/**
+	 * How long after the start the expired usage records are deleted for the first time: late enough
+	 * for the service that configures the budgets, whose window extends the retention time, to run.
+	 */
+	private static final long USAGE_CLEANUP_DELAY_HOURS = 1;
+
+	private static final long USAGE_CLEANUP_PERIOD_HOURS = 24;
+
+	/**
+	 * The id of a session as {@link TLID#toString()} writes it, around its
+	 * {@link TLID#toExternalForm() external form}.
+	 */
+	private static final Pattern SESSION_ID = Pattern.compile("ID\\((\\d{1,19})\\)");
+
+	private final UsageLedger _usageLedger;
+
+	private ScheduledFuture<?> _usageCleanup;
+
 	private ThreadPoolExecutor _writer;
 
 	private volatile Thread _writerThread;
@@ -317,6 +361,14 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 */
 	public AgentExecutionStore(InstantiationContext context, Config<?> config) {
 		super(context, config);
+		_usageLedger = new UsageLedger(this, config.getUsageRetentionDays());
+	}
+
+	/**
+	 * What the accounts consumed, kept independently of the recorded runs.
+	 */
+	public UsageLedger usageLedger() {
+		return _usageLedger;
 	}
 
 	@Override
@@ -334,6 +386,8 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 			});
 		cancelOrphanedPendingInteractions();
 		failOrphanedRunningExecutions(bootTime);
+		_usageCleanup = SchedulerService.getInstance().scheduleWithFixedDelay(_usageLedger::deleteExpiredQuietly,
+			USAGE_CLEANUP_DELAY_HOURS, USAGE_CLEANUP_PERIOD_HOURS, TimeUnit.HOURS);
 	}
 
 	/**
@@ -513,27 +567,42 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 *         case {@code turns} is never asked.
 	 */
 	public boolean checkpointTurns(AgentExecution execution, Supplier<List<PersistedTurn>> turns) {
+		return enqueue(() -> {
+			try {
+				List<PersistedTurn> current = turns.get();
+				if (current == null || execution.getEndedAt() != null) {
+					return;
+				}
+				try (Transaction tx = beginTx("Checkpoint agent execution " + execution.getRunId())) {
+					if (syncTurns(execution, current)) {
+						tx.commit();
+					}
+				}
+			} catch (RuntimeException ex) {
+				Logger.warn("Failed to checkpoint the turns of agent run " + execution.getRunId()
+					+ ": " + ex.getMessage(), ex, AgentExecutionStore.class);
+			}
+		});
+	}
+
+	/**
+	 * Runs {@code work} on the dedicated writer thread inside a fresh system interaction, behind
+	 * everything queued there before, without waiting for it.
+	 *
+	 * @param work
+	 *        What to do; handles its failures itself.
+	 * @return Whether the work was queued; {@code false} when the store is not running, in which case
+	 *         {@code work} is never run.
+	 *
+	 * @see #onWriterThread(Supplier)
+	 */
+	boolean enqueue(Runnable work) {
 		ThreadPoolExecutor writer = _writer;
 		if (writer == null) {
 			return false;
 		}
 		try {
-			writer.execute(() -> ThreadContext.inSystemContext(AgentExecutionStore.class, () -> {
-				try {
-					List<PersistedTurn> current = turns.get();
-					if (current == null || execution.getEndedAt() != null) {
-						return;
-					}
-					try (Transaction tx = beginTx("Checkpoint agent execution " + execution.getRunId())) {
-						if (syncTurns(execution, current)) {
-							tx.commit();
-						}
-					}
-				} catch (RuntimeException ex) {
-					Logger.warn("Failed to checkpoint the turns of agent run " + execution.getRunId()
-						+ ": " + ex.getMessage(), ex, AgentExecutionStore.class);
-				}
-			}));
+			writer.execute(() -> ThreadContext.inSystemContext(AgentExecutionStore.class, work::run));
 			return true;
 		} catch (RejectedExecutionException ex) {
 			// The store is shutting down; the run is about to be cut off anyway.
@@ -604,6 +673,10 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 
 	@Override
 	protected void shutDown() {
+		if (_usageCleanup != null) {
+			_usageCleanup.cancel(false);
+			_usageCleanup = null;
+		}
 		if (_writer != null) {
 			ExecutorShutdown.stop(_writer, "agent data");
 			_writer = null;
@@ -644,7 +717,7 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * and cancellation behaviour - see {@link #write}.
 	 * </p>
 	 */
-	private <T> T onWriterThread(Supplier<T> work) {
+	<T> T onWriterThread(Supplier<T> work) {
 		if (Thread.currentThread() == _writerThread) {
 			// Defensive: no mutation currently calls another mutator, so this branch is
 			// unreachable. If future code makes it reachable, running directly avoids a
@@ -1100,22 +1173,29 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 *
 	 * <p>
 	 * Used to resolve the string handle returned by an async run
-	 * ({@code aiAgentChatAsync}) back to its session on a later polling request. Scans the session
-	 * instances; polling is infrequent, so a linear scan is acceptable and avoids assumptions about
-	 * the id's type-key encoding.
+	 * ({@code aiAgentChatAsync}) back to its session on a later polling request.
 	 * </p>
 	 */
 	public AgentSession findSessionById(String sessionId) {
-		if (sessionId == null || sessionId.isEmpty()) {
+		return sessionById(sessionId);
+	}
+
+	/** Implementation of {@link #findSessionById(String)}. */
+	static AgentSession sessionById(String sessionId) {
+		Matcher id = SESSION_ID.matcher(StringServices.nonNull(sessionId));
+		if (!id.matches()) {
 			return null;
 		}
-		for (TLObject obj : allInstances(TlAiExecutionFactory.getAgentSessionType())) {
-			AgentSession session = (AgentSession) obj;
-			if (sessionId.equals(KBUtils.getWrappedObjectName(session).toString())) {
-				return session;
-			}
+		TLID sessionName;
+		try {
+			sessionName = IdentifierUtil.fromExternalForm(id.group(1));
+		} catch (NumberFormatException ex) {
+			// Beyond the range of an id, so no session has it.
+			return null;
 		}
-		return null;
+		KnowledgeObject session = PersistencyLayer.getKnowledgeBase().getKnowledgeObject(
+			TLAnnotations.getTable(TlAiExecutionFactory.getAgentSessionType()), sessionName);
+		return session == null ? null : session.getWrapper();
 	}
 
 	/**
@@ -1348,7 +1428,7 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 				execution.setCacheWriteTokens((long) usage.cacheWriteTokens());
 			}
 			if (cost != null) {
-				execution.setCost(Double.valueOf(usd(cost, execution.getRunId())));
+				execution.setCost(Double.valueOf(usd(cost, "Run " + execution.getRunId())));
 			}
 			List<PersistedTurn> finalTurns = turns.get();
 			if (finalTurns != null) {
@@ -1393,14 +1473,15 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * @param execution
 	 *        The execution to cancel; must not be <code>null</code>.
 	 * @return <code>true</code> if a still-running execution was newly signalled to cancel;
-	 *         <code>false</code> if it was already terminal (or already signalled).
+	 *         <code>false</code> if it was already terminal (or already signalled), or if it is
+	 *         deleted, such as with its session.
 	 */
 	public boolean requestCancel(AgentExecution execution) {
 		// Read on the calling thread: the write runs in a system context, which has no account.
 		Person account = TLContext.currentUser();
 		String actor = account == null ? "(none)" : account.getName();
 		return write(() -> {
-			if (isTerminal(execution) || execution.getCancelRequested()) {
+			if (!execution.tValid() || isTerminal(execution) || execution.getCancelRequested()) {
 				return Boolean.FALSE;
 			}
 			try (Transaction tx = beginTx("Request cancel of agent execution " + execution.getRunId())) {
@@ -1494,132 +1575,25 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	}
 
 	/**
-	 * The given cost as the US dollars a run records.
+	 * The given cost as the US dollars that are recorded.
 	 *
 	 * <p>
-	 * A run prices every request in US dollars ({@code RunCosts}), so another currency here is a
+	 * Every request is priced in US dollars ({@code RunCosts}), so another currency here is a
 	 * caller's mistake; it is recorded as nothing rather than as a wrong amount.
 	 * </p>
+	 *
+	 * @param cost
+	 *        The cost to record.
+	 * @param origin
+	 *        What reported the cost, as the subject of the sentence in the log.
 	 */
-	private static double usd(Money cost, String runId) {
+	static double usd(Money cost, String origin) {
 		if (Money.USD.equals(cost.currency())) {
 			return cost.amount();
 		}
-		Logger.error("Run " + runId + " reported its cost in " + cost.currency() + ", not in USD; it is recorded as"
+		Logger.error(origin + " reported its cost in " + cost.currency() + ", not in USD; it is recorded as"
 			+ " costing nothing.", AgentExecutionStore.class);
 		return 0;
-	}
-
-	/**
-	 * What the given account's runs consumed since the given point in time: tokens, and what they
-	 * cost in the engine's system currency.
-	 *
-	 * <p>
-	 * The figures the budgets are enforced against: everything the provider was asked to read and
-	 * write - prompt including its cached part, and output including reasoning - and the recorded
-	 * cost of it, summed over every recorded run of that account which <em>started</em> within the
-	 * window. A run records its cost in US dollars; it is converted at the rate that was valid on
-	 * the day the run started ({@link CostConversion#usdRate(Date)}). A run with a cost and no rate
-	 * for its day adds its tokens and not its cost, and makes the sum {@link AccountSpend#complete()
-	 * incomplete}.
-	 * </p>
-	 *
-	 * <p>
-	 * Every execution row counts once, including the rows of delegated sub-agents. They carry their
-	 * own usage and belong to the same session as the run that delegated them, so summing the rows
-	 * is the account's true spend; a sum that walked one tree and added each parent's children to
-	 * the parent would count them twice here.
-	 * </p>
-	 *
-	 * <p>
-	 * Only the account's own rows are read: its sessions through their owner reference, and their
-	 * runs through the session reference - lookups the knowledge base answers from the association
-	 * index, so the cost grows with what this account recorded and not with every run of the
-	 * installation (#835). A session that was last updated before the window cannot hold a run that
-	 * started within it, so its runs are not read at all; and the currencies the cost is converted
-	 * with are {@link CostConversion#usdRates() looked up once} for the whole sum.
-	 * </p>
-	 *
-	 * <p>
-	 * Read {@link #onWriterThread(Supplier) on the writer thread}, in a fresh interaction at the
-	 * current revision: the caller is a run that is about to start, whose own thread reads at the
-	 * revision its interaction was opened with, and the rows that matter are the newest ones
-	 * (Gitea #405).
-	 * </p>
-	 *
-	 * @param owner
-	 *        The account whose runs are counted; <code>null</code> yields nothing spent.
-	 * @param since
-	 *        The start of the window; <code>null</code> counts every recorded run.
-	 * @return What was spent; never <code>null</code>.
-	 */
-	public AccountSpend spentSince(Person owner, Date since) {
-		if (owner == null) {
-			return new AccountSpend(0, 0, true);
-		}
-		return onWriterThread(() -> {
-			long tokens = 0;
-			double cost = 0;
-			boolean complete = true;
-			CostConversion.Rates rates = CostConversion.usdRates();
-			for (TLObject obj : owner.tReferers(TlAiExecutionFactory.getOwnerAgentSessionAttr())) {
-				AgentSession session = (AgentSession) obj;
-				if (since != null && quietSince(session, since)) {
-					continue;
-				}
-				for (TLObject run : session.tReferers(TlAiExecutionFactory.getSessionAgentExecutionAttr())) {
-					AgentExecution execution = (AgentExecution) run;
-					Date started = execution.getStartedAt();
-					if (since != null && (started == null || started.before(since))) {
-						continue;
-					}
-					tokens += usageOf(execution).totalTokens();
-					Double runCost = execution.getCost();
-					if (runCost != null && runCost.doubleValue() > 0) {
-						OptionalDouble rate = rates.usdRate(started);
-						if (rate.isPresent()) {
-							cost += runCost.doubleValue() * rate.getAsDouble();
-						} else {
-							complete = false;
-						}
-					}
-				}
-			}
-			return new AccountSpend(tokens, cost, complete);
-		});
-	}
-
-	/**
-	 * Whether no run of the given session can have started at or after the given point in time.
-	 *
-	 * <p>
-	 * {@link #beginExecution} stamps the session's {@link AgentSession#getLastUpdated() last update}
-	 * after the run's start, and nothing moves that stamp back, so a session last updated before
-	 * {@code since} started all its runs before it too. Skipping it spares the budget check the
-	 * runs of every conversation the account has not touched in the window - which, for an account
-	 * with a long history, is nearly all of them. A session without the stamp is not skipped.
-	 * </p>
-	 */
-	private static boolean quietSince(AgentSession session, Date since) {
-		Date lastUpdated = session.getLastUpdated();
-		return lastUpdated != null && lastUpdated.before(since);
-	}
-
-	/**
-	 * What an account's runs consumed in a window.
-	 *
-	 * @param tokens
-	 *        The tokens, never negative.
-	 * @param cost
-	 *        What they cost, in the system currency; never negative.
-	 * @param complete
-	 *        Whether {@code cost} counts every run: {@code false} when a run that cost something had
-	 *        no exchange rate for its day.
-	 *
-	 * @see AgentExecutionStore#spentSince(Person, Date)
-	 */
-	public record AccountSpend(long tokens, double cost, boolean complete) {
-		// Pure data.
 	}
 
 	/**
@@ -2610,7 +2584,7 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 		return classifier == null ? null : MemoryKind.byName(classifier.getName());
 	}
 
-	private static Transaction beginTx(String message) {
+	static Transaction beginTx(String message) {
 		return PersistencyLayer.getKnowledgeBase().beginTransaction(ResKey.text(message));
 	}
 

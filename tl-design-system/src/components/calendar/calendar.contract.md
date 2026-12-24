@@ -37,7 +37,9 @@ Ansage, nicht das Aussehen; wer ins Bild passen will, liest die Tokens.
 | `Tab` | Leiste (Knöpfe, Ansichtswahl), dann je Raster: Tagesköpfe, eine Termin-Liste je Raster (ein Tab-Halt); im Monat die Tage (ein Tab-Halt), die Termin-Liste, dann „+n weitere“ |
 | Pfeiltasten in einer Termin-Liste | nächster, vorheriger Termin in der Reihenfolge der Zeit (`useRovingFocus`, im Zeitraster `linear`) |
 | `Enter`, Leertaste am Termin | wählt ihn (`selectEvent`) |
+| `Home`, `End` im Mini-Monat | erster, letzter Tag der Woche, auch wenn er zum Nachbarmonat gehört |
 | Pfeiltasten in den Tagen des Monats und im Mini-Monat | nächster Tag, Woche darüber und darunter; die Tage sind ein Tab-Halt — heute, wo es zu sehen ist (im Mini-Monat nur im eigenen Monat), sonst der Erste des Monats |
+| Bild auf, Bild ab, Pfeil über den Rand in einem blätternden Mini-Monat | der Nachbarmonat; der Zieltag bekommt den Fokus |
 | `Enter` an einem Tag | öffnet ihn (`goto`) |
 | Pfeiltasten in der Ansichtswahl | wie `tl-segmented` (`choice.contract.md`) |
 | `Enter` im Anlegen-Feld | legt den Termin an (`createSlot`) |
@@ -52,7 +54,7 @@ Verschieben und Länge ändern sind Zeiger-Bedienung, nicht Tastatur (Spec 5c §
 
 | Element | Rolle und Attribute |
 |---|---|
-| Leiste | `tl-toolbar` mit `tl-calendar__toolbar`, `role="toolbar"`, Name `js.calendar.toolbar`; Heute, zurück, vor als Part `Button` (`toolbar.contract.md`); nach der Ansichtswahl in einer eigenen Gruppe „+“ (`js.calendar.newEvent`, nur `editable`) |
+| Leiste | `tl-toolbar` mit `tl-calendar__toolbar`, `role="toolbar"`, Name `js.calendar.toolbar`; Heute, zurück, vor als Part `Button` (`toolbar.contract.md`); nach der Ansichtswahl in einer eigenen Gruppe „+“ (`js.calendar.newEvent`, nur `editable`); kompakt (`data-tl-display~="compact"`) bricht die Leiste um: die Knöpfe in der ersten Zeile, darunter der Titel und die Ansichtswahl je in einer Zeile für sich |
 | Ansichtswahl | `tl-segmented` mit `role="radiogroup"`, Name `js.calendar.view`; je Ansicht `tl-segmented__segment` mit `aria-checked` |
 | Termin-Liste | `role="listbox"`, Name `js.calendar.events`; eine je Raster: `tl-calendar__events` in Ganztagszeile und Zeitraster, `tl-calendar__layer` im Monat. Sie enthält nur Termine — keine Tagesknöpfe, kein „+n weitere“, kein Anlegen-Feld |
 | Tage des Monats | `tl-calendar__days` mit `role="group"`, Name: Monat und Jahr (Intl, `locale`) |
@@ -79,7 +81,7 @@ Verschieben und Länge ändern sind Zeiger-Bedienung, nicht Tastatur (Spec 5c §
 | `tl-calendar__weekday` | Wochentag im Tageskopf, `tl-type-label`, Großbuchstaben |
 | `tl-calendar__day-number` | Tageszahl, `tl-type-heading-sm`; im Tageskopf `span`, im Monat `button` |
 | `tl-calendar__all-day` | die Ganztagszeile |
-| `tl-calendar__all-day-label` | „ganztägig“ in der Stundenspalte, mit `tl-calendar__gutter`, `tl-type-label` |
+| `tl-calendar__all-day-label` | „ganztägig“ in der Stundenspalte, mit `tl-calendar__gutter`, `tl-type-label`: rechtsbündig, `--tl-space-2xs` Abstand zu beiden Seiten; ein längeres Wort bricht nur an einer Trennstelle um (nach der Sprache des Dokuments oder an einem weichen Trennstrich der Übersetzung), nie mitten in einer Silbe |
 | `tl-calendar__all-day-days` | die Tage der Ganztagszeile: Raster, Spaltenzahl inline; Termine und Anlegen-Feld darin nach Tag und Zeile (inline), jede Zeile so hoch wie ihr Inhalt — reichen sie nicht, rollt die Ganztagszeile |
 | `tl-calendar__all-day-cell` | Zelle eines Tages in der Ganztagszeile: Rand und Klickfläche, in einer `tl-calendar__layer` unter den Terminen |
 | `tl-calendar__scroll` | der Rollbereich der Stunden |
@@ -108,9 +110,11 @@ Verschieben und Länge ändern sind Zeiger-Bedienung, nicht Tastatur (Spec 5c §
 | `tl-calendar__chip` | Termin mit Uhrzeit im Monat, nicht gefüllt, `tl-type-label`: Punkt, Titel (nimmt den Platz, „…“), Beginn leise rechtsbündig (wie macOS) |
 | `tl-calendar__chip-dot` | der Punkt in der Farbe des Termins |
 | `tl-calendar__more` | „+n weitere“, `button`, `tl-type-label` |
-| `tl-calendar__year` | das Jahr: Raster der Mini-Monate |
-| `tl-calendar__mini` | ein Mini-Monat |
-| `tl-calendar__mini-title` | sein Name, `button`, `tl-type-label-strong` |
+| `tl-calendar__year` | das Jahr: Raster der Mini-Monate, jeder mit Rahmen |
+| `tl-calendar__mini` | ein Mini-Monat: der Part `MonthGrid`, im Jahr und im Popover eines Datumsfelds |
+| `tl-calendar__mini-title` | sein Name im Jahr, `button`, `tl-type-label-strong` |
+| `tl-calendar__mini-head` | der Kopf eines blätternden Mini-Monats: zwei `tl-button` zum Nachbarmonat, dazwischen der Name |
+| `tl-calendar__mini-name` | der Name mit Jahr in diesem Kopf, `aria-live="polite"`, `tl-type-label-strong` |
 | `tl-calendar__mini-grid` | sein Raster, ein Tab-Halt; `role="group"` mit dem Monat als Name (ein Name braucht eine Rolle) |
 | `tl-calendar__mini-weekday` | Wochentag, `tl-type-label` |
 | `tl-calendar__mini-day` | Tag, `button`, `tl-type-label`; Termintag `tl-type-label-strong` |
@@ -123,6 +127,7 @@ Die Schrift setzen die Typo-Klassen im TSX; `calendar.css` setzt keine.
 |---|---|
 | `aria-current="date"` | heute: Tageskopf, Tageszahl des Monats, Tag des Mini-Monats |
 | `aria-selected="true"` | der gewählte Termin (`selected`) |
+| `aria-pressed` | Tag eines Mini-Monats, in dem ein Tag gewählt wird: `true` am gewählten |
 | `data-tl-role="category-N"` | Termin und Punkt einer Kategorie, `N` = `categoryOf(category)` (1–8); ohne Kategorie kein Attribut |
 | `data-tl-state~="nonworking"` | arbeitsfreier Tag: Tageskopf, Spalte, Tageszelle; der Mini-Monat markiert kein Wochenende (U93) |
 | `data-tl-state~="other"` | Tag eines anderen Monats (Monat, Mini-Monat) |
@@ -153,13 +158,15 @@ außerhalb des Pakets.
 | Ränder, Stundenlinien | `--tl-border-width-sm` in `--tl-border-separator` |
 | Tagesspalte, arbeitsfreier Tag | `--tl-surface-base` |
 | Arbeitszeit | `--tl-surface-layer` |
+| Tag im Monatsblatt (`__mini-day`) | auf reinen Finger-Geräten (`hover: none` und `pointer: coarse`) `--tl-size-touch-target` hoch und so breit, wie die Spalte es erlaubt |
 | Jetzt-Linie | `--tl-border-width-md` in `--tl-status-error-border`, Punkt `--tl-size-2` |
 | Wochentag, Stunde, anderer Monat, Zeit im Chip | `--tl-text-secondary` |
 | Termin | Ecke `--tl-radius-sm`, Innenabstand `--tl-space-2xs` `--tl-space-xs` |
 | Ausgewählt | Ring innen `--tl-border-width-md` auf `::after`, wie `tl-item`: am Termin in der Schriftfarbe (`currentColor`, hält gegen jede Füllung), am Chip in `--tl-border-selected`; die Fläche bleibt die Kategorie |
 | Vorschau | `--tl-surface-brand` mit Deckkraft 0,4 |
-| Heute | Kreis `--tl-size-icon-lg`, `--tl-radius-full`, `--tl-surface-brand`, `--tl-text-on-brand` |
-| Termintag im Mini-Monat | Punkt `--tl-size-1` in `--tl-surface-brand` (heute: `--tl-text-on-brand`) |
+| Heute | Kreis `--tl-size-icon-lg`, `--tl-radius-full`, `--tl-surface-brand`, `--tl-text-on-brand`. Im Mini-Monat mit Wahl (`aria-pressed` an jedem Tag) ein Ring `--tl-border-width-md` in `--tl-border-selected`: die volle Fläche gehört dort dem gewählten Tag |
+| Termintag im Mini-Monat | Punkt `--tl-size-1` in `--tl-surface-brand` (auf der Marke, heute oder gewählt: `--tl-text-on-brand`) |
+| Gewählter Tag im Mini-Monat | Kreis `--tl-surface-brand`, `--tl-text-on-brand`; ist er heute, darin ein Ring `--tl-border-width-sm` in `--tl-text-on-brand`, um `--tl-border-width-md` vom Rand abgesetzt |
 | Zeigen | `--tl-surface-interactive-hover` (Tageskopf, Chip, Tag des Mini-Monats) |
 | „+n weitere“ | `--tl-text-link`, gezeigt `--tl-text-link-hover` |
 | Stundenspalte | `--tl-size-9` |

@@ -21,7 +21,9 @@ import com.top_logic.ai.core.message.Message;
  * @param systemPrompt    system prompt, or {@code null} for none
  * @param messages        conversation history
  * @param tools           tool definitions the LLM may call (empty list for none)
- * @param maxOutputTokens maximum tokens in the response
+ * @param maxOutputTokens maximum tokens in the response, or {@link OutputLimit#NONE} for a request
+ *                        that states no limit; a request builder whose protocol requires a limit
+ *                        refuses such a request, see {@link LLMProvider#requiresOutputLimit(String)}
  * @param modelOptions    provider-specific options (temperature, {@code topP},
  *                        {@code thinkingBudgetTokens}, etc.)
  * @param responseFormat  desired response format, or {@code null} for provider default
@@ -79,8 +81,8 @@ public record ProviderRequest(
 		tools = List.copyOf(tools);
 		modelOptions = Map.copyOf(modelOptions);
 		deferredTools = Set.copyOf(deferredTools);
-		if (maxOutputTokens <= 0) {
-			throw new IllegalArgumentException("maxOutputTokens must be positive.");
+		if (maxOutputTokens < OutputLimit.NONE) {
+			throw new IllegalArgumentException("maxOutputTokens must not be negative.");
 		}
 		if (timeout != null && (timeout.isZero() || timeout.isNegative())) {
 			throw new IllegalArgumentException("timeout must be positive.");
@@ -137,6 +139,30 @@ public record ProviderRequest(
 	public ProviderRequest(String model, String systemPrompt, List<Message> messages,
 			List<ToolSchema> tools, int maxOutputTokens) {
 		this(model, systemPrompt, messages, tools, maxOutputTokens, Map.of(), null, null, null, 0);
+	}
+
+	/**
+	 * Whether this request states an output limit.
+	 *
+	 * @see #maxOutputTokens()
+	 */
+	public boolean hasOutputLimit() {
+		return OutputLimit.isSet(maxOutputTokens);
+	}
+
+	/**
+	 * The output limit of this request, for a protocol that requires one.
+	 *
+	 * @throws IllegalArgumentException
+	 *         If this request states none; whoever sends it to a provider that
+	 *         {@link LLMProvider#requiresOutputLimit(String) requires a limit} must give it one.
+	 */
+	public int requiredOutputLimit() {
+		if (!hasOutputLimit()) {
+			throw new IllegalArgumentException("The protocol of the provider requires an output limit, but the"
+				+ " request for model '" + model + "' states none.");
+		}
+		return maxOutputTokens;
 	}
 
 	/**

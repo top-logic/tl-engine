@@ -8,19 +8,19 @@ package com.top_logic.knowledge.gui.layout.person;
 import java.util.Map;
 
 import com.top_logic.knowledge.wrap.person.Person;
-import com.top_logic.mig.html.layout.LayoutComponent;
-import com.top_logic.tool.execution.ExecutabilityRule;
+import com.top_logic.tool.execution.ExecutabilityCheck;
 import com.top_logic.tool.execution.ExecutableState;
+import com.top_logic.tool.execution.service.ApprovalContext;
 
 /**
- * {@link ExecutabilityRule} to prevent deleting users with administrative rights.
+ * {@link ExecutabilityCheck} to prevent deleting users with administrative rights.
  * 
  * <p>
  * This rule is required to prevent users that have no administrative rights (but delete access to
  * the users table) from deleting (the last) root user.
  * </p>
  */
-public class DisallowRootDeleteRule implements ExecutabilityRule {
+public final class DisallowRootDeleteRule implements ExecutabilityCheck {
 
 	/** Singleton {@link DisallowRootDeleteRule} instance. */
 	public static final DisallowRootDeleteRule INSTANCE = new DisallowRootDeleteRule();
@@ -32,7 +32,7 @@ public class DisallowRootDeleteRule implements ExecutabilityRule {
 	}
 
 	@Override
-	public ExecutableState isExecutable(LayoutComponent aComponent, Object model, Map<String, Object> someValues) {
+	public ExecutableState isExecutable(ApprovalContext context, Object model, Map<String, Object> someValues) {
 		{
 			if (model instanceof Person && Person.isAdmin(((Person) model))) {
 				return ExecutableState.createDisabledState(I18NConstants.ERROR_CANNOT_DELETE_ADMIN_USER);

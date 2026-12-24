@@ -7,7 +7,6 @@ package test.com.top_logic.layout.view.element;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -95,6 +94,9 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 
 	/** Name of the selection channel. */
 	private static final String SELECTED = "selected";
+
+	/** Name of the channel of the displayed rows. */
+	private static final String DISPLAYED = "displayed";
 
 	/** Name of an attribute of a {@link #STEP} that an {@link #ITEM} lacks. */
 	private static final String NOTE = "note";
@@ -436,8 +438,8 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 
 	/**
 	 * Under {@link RowEditPolicy#SELECTED} exactly the selected row is edited; the selection channel
-	 * holds the row the session edits, as that of a flat row-editing table does, and the selection
-	 * survives the switches between view and edit mode.
+	 * holds its stored object in view and in edit mode, and the selection survives the switches
+	 * between them.
 	 */
 	public void testSelectedRowEdited() throws Exception {
 		becomeUser(_root);
@@ -451,6 +453,7 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 		assertTrue(form.enterEditMode());
 		TLObject substepRow = table.session().findRow(_substepA1);
 		assertNotNull(substepRow);
+		assertSame(_substepA1, _selected.get());
 		assertTrue("The selection survives the switch into edit mode.",
 			table.getTableControl().getSelectedKeys().contains(_substepA1));
 		assertTrue(isEdited(table, substepRow, NAME));
@@ -458,13 +461,14 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 
 		table.getTableControl().selectRow(_stepB);
 		TLObject stepRow = table.session().findRow(_stepB);
-		assertSame("In edit mode the channel holds the edited row.", stepRow, _selected.get());
+		assertSame("In edit mode the channel holds the stored object.", _stepB, _selected.get());
 		assertTrue(isEdited(table, stepRow, NAME));
 		assertFalse(isEdited(table, substepRow, NAME));
 
 		form.executeCancel();
 		assertTrue("The selection survives the switch into view mode.",
 			table.getTableControl().getSelectedKeys().contains(_stepB));
+		assertSame(_stepB, _selected.get());
 		table.getTableControl().selectRow(_stepA);
 		assertSame("In view mode the channel holds the stored object.", _stepA, _selected.get());
 	}
@@ -503,12 +507,10 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 		assertEquals(Set.of(_stepA, _substepA1), control.getSelectedKeys());
 		Object selected = _selected.get();
 		assertTrue("Several rows selected: " + selected, selected instanceof Set<?>);
-		Set<Object> stored = new HashSet<>();
-		for (Object row : (Set<?>) selected) {
-			assertTrue("The channel holds the edited rows: " + row, row instanceof TLObjectOverlay);
-			stored.add(((TLObjectOverlay) row).getBase());
+		for (Object object : (Set<?>) selected) {
+			assertFalse("The channel holds the stored objects: " + object, object instanceof TLObjectOverlay);
 		}
-		assertEquals(Set.of(_stepA, _substepA1), stored);
+		assertEquals(Set.of(_stepA, _substepA1), selected);
 		assertSubtreeState(control, 0, true, "all");
 		assertSubtreeState(control, 1, false, "none");
 
@@ -622,7 +624,7 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 			List.of(_stepA, _substepA1, _itemA, newItem, _stepB), rowKeys(table));
 		assertSame(row, rowData(table).get(3));
 		assertEquals(Set.of(newItem), table.getTableControl().getSelectedKeys());
-		assertSame("The channel holds the edited row.", row, _selected.get());
+		assertNull("The new row has no stored object yet.", _selected.get());
 		assertTrue("The new row is edited.", isEdited(table, row, NAME));
 		assertEquals("The insert is buffered.", List.of(_itemA), _stepA.tValueByName(ITEMS));
 		assertTrue(form.isDirty());
@@ -686,6 +688,53 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * Of several selected rows, the channel names the stored ones; the new child joins them when it
+	 * is saved.
+	 */
+	public void testNewChildAmongSeveral() throws Exception {
+		becomeUser(_root);
+		FormControl form = newForm();
+		RowSetTableControl table =
+			editableTable(form, RowEditPolicy.ALL, " selection-mode='multi'", ADD_CHILD);
+		assertTrue(form.enterEditMode());
+		table.getTableControl().selectRow(_stepA);
+		TLObject row = table.addRowOfType(type(ITEM));
+		TLObject newItem = ((TLObjectOverlay) row).getBase();
+
+		table.getTableControl().selectRows(List.of(_stepB, newItem));
+		assertSame(_stepB, _selected.get());
+		assertEquals(Set.of(_stepB, newItem), table.getTableControl().getSelectedKeys());
+
+		row.tUpdateByName(NAME, "new item");
+		form.executeSave();
+
+		TLObject stored = (TLObject) ((List<?>) _stepA.tValueByName(ITEMS)).get(1);
+		assertEquals(Set.of(_stepB, stored), table.getTableControl().getSelectedKeys());
+		assertEquals(Set.of(_stepB, stored), _selected.get());
+		for (Object object : (Set<?>) _selected.get()) {
+			assertFalse(object instanceof TLObjectOverlay);
+		}
+	}
+
+	/**
+	 * While the form is edited, a stored object or a buffer written to the channel selects its row,
+	 * and clearing the channel clears the selection.
+	 */
+	public void testChannelSelectsEditedRow() throws Exception {
+		becomeUser(_root);
+		FormControl form = newForm();
+		RowSetTableControl table = editableTable(form, RowEditPolicy.ALL);
+		assertTrue(form.enterEditMode());
+
+		_selected.set(_stepB);
+		assertEquals(Set.of(_stepB), table.getTableControl().getSelectedKeys());
+		_selected.set(null);
+		assertEquals(Set.of(), table.getTableControl().getSelectedKeys());
+		_selected.set(table.session().findRow(_stepA));
+		assertEquals(Set.of(_stepA), table.getTableControl().getSelectedKeys());
+	}
+
+	/**
 	 * Cancelling the form discards an added child: nothing is stored and its row is gone.
 	 */
 	public void testAddChildCancelled() throws Exception {
@@ -698,8 +747,12 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 		TLObject row = table.addRowOfType(type(ITEM));
 		assertNotNull(row);
 		assertEquals(4 + 1, rowKeys(table).size());
+		assertNull(_selected.get());
 
 		form.executeCancel();
+
+		assertNull(_selected.get());
+		assertEquals(Set.of(), table.getTableControl().getSelectedKeys());
 
 		assertEquals(List.of(_itemA), _stepA.tValueByName(ITEMS));
 		assertEquals(List.of(_stepA, _substepA1, _itemA, _stepB), rowKeys(table));
@@ -722,8 +775,227 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 		assertEquals(List.of(), table.createTypes());
 		assertFalse(table.getAddRowCommand().isExecutable());
 		assertTrue("Offered, though not for this row.", table.getAddRowCommand().isVisible());
+		assertNull("Nothing is refused.", table.getAddRowCommand().getTooltip());
 		assertNull(table.addRowOfType(type(ITEM)));
 		assertFalse(form.isDirty());
+	}
+
+	/**
+	 * A copied child is a sibling directly after its source, created and inserted as a new child of
+	 * the parent is: it holds the values typed into the source, is selected and edited, and is
+	 * stored with the form as part of the parent.
+	 */
+	public void testCopyChildSaved() throws Exception {
+		TLObject itemB;
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			itemB = newNamed(ITEM, "item B");
+			_stepA.tUpdateByName(ITEMS, List.of(_itemA, itemB));
+			tx.commit();
+		}
+		becomeUser(_root);
+		FormControl form = newForm();
+		RowSetTableControl table = editableTable(form, RowEditPolicy.ALL, "", ADD_CHILD);
+		assertTrue(form.enterEditMode());
+		expand(table, _stepA);
+		assertTrue(table.offersRowCopy());
+
+		TLObject source = table.session().findRow(_itemA);
+		source.tUpdateByName(NAME, "typed");
+		TLObject copy = table.copyRow(source);
+		assertNotNull(copy);
+		TLObject newItem = ((TLObjectOverlay) copy).getBase();
+		assertTrue("Nothing is stored before the save.", newItem.tTransient());
+		assertEquals("typed", copy.tValueByName(NAME));
+		assertEquals("The copy is a sibling directly after its source.",
+			List.of(_stepA, _substepA1, _itemA, newItem, itemB, _stepB), rowKeys(table));
+		assertEquals(Set.of(newItem), table.getTableControl().getSelectedKeys());
+		assertTrue("The copy is edited.", isEdited(table, copy, NAME));
+		assertEquals("The insert is buffered.", List.of(_itemA, itemB), _stepA.tValueByName(ITEMS));
+
+		copy.tUpdateByName(NAME, "copy");
+		form.executeSave();
+
+		List<?> items = (List<?>) _stepA.tValueByName(ITEMS);
+		assertEquals(3, items.size());
+		assertSame(_itemA, items.get(0));
+		TLObject stored = (TLObject) items.get(1);
+		assertFalse(stored.tTransient());
+		assertEquals("copy", stored.tValueByName(NAME));
+		assertSame(_stepA, stored.tContainer());
+		assertSame(itemB, items.get(2));
+		assertEquals("typed", _itemA.tValueByName(NAME));
+	}
+
+	/**
+	 * Copying a node copies its parts: the children found in a composition of the copied row are
+	 * copied with it as new objects, an object it refers to otherwise is referred to by the copy as
+	 * well. A copied top-level row is inserted into the object the tree is built from, directly
+	 * after its source.
+	 */
+	public void testCopyNodeWithParts() throws Exception {
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			_stepA.tUpdateByName(PREDECESSOR, _stepB);
+			tx.commit();
+		}
+		becomeUser(_root);
+		FormControl form = newForm();
+		RowSetTableControl table = editableTable(form, RowEditPolicy.ALL, "", ADD_CHILD);
+		assertTrue(form.enterEditMode());
+		expand(table, _stepA);
+
+		TLObject copy = table.copyRow(table.session().findRow(_stepA));
+		assertNotNull(copy);
+		TLObject newStep = ((TLObjectOverlay) copy).getBase();
+		List<Object> keys = rowKeys(table);
+		assertEquals("The copy follows its source and the children of the source.",
+			List.of(_stepA, _substepA1, _itemA, newStep), keys.subList(0, 4));
+		assertSame(_stepB, keys.get(keys.size() - 1));
+		assertEquals("The insert is buffered.", List.of(_stepA, _stepB), _project.tValueByName(STEPS));
+
+		form.executeSave();
+
+		List<?> steps = (List<?>) _project.tValueByName(STEPS);
+		assertEquals(3, steps.size());
+		TLObject stored = (TLObject) steps.get(1);
+		assertNotSame(_stepA, stored);
+		assertFalse(stored.tTransient());
+		assertEquals(STEP_A, stored.tValueByName(NAME));
+		assertEquals("note of A", stored.tValueByName(NOTE));
+		assertSame("A reference to another object is kept.", _stepB, stored.tValueByName(PREDECESSOR));
+		TLObject substep = single((List<?>) stored.tValueByName(SUBSTEPS));
+		assertNotSame("A part is copied.", _substepA1, substep);
+		assertFalse(substep.tTransient());
+		assertEquals(SUBSTEP_A1, substep.tValueByName(NAME));
+		assertSame(stored, substep.tContainer());
+		TLObject item = single((List<?>) stored.tValueByName(ITEMS));
+		assertNotSame(_itemA, item);
+		assertEquals(ITEM_A, item.tValueByName(NAME));
+		assertEquals("The source keeps its parts.", List.of(_substepA1), _stepA.tValueByName(SUBSTEPS));
+		assertEquals(List.of(_itemA), _stepA.tValueByName(ITEMS));
+	}
+
+	/**
+	 * Neither a row deleted elsewhere nor a child of a deleted parent is copied, while the other
+	 * rows still are.
+	 */
+	public void testCopyDeletedRow() throws Exception {
+		becomeUser(_root);
+		FormControl form = newForm();
+		RowSetTableControl table = editableTable(form, RowEditPolicy.ALL, "", ADD_CHILD);
+		assertTrue(form.enterEditMode());
+		expand(table, _stepA);
+		TLObject stepA = table.session().findRow(_stepA);
+		TLObject itemA = table.session().findRow(_itemA);
+		TLObject stepB = table.session().findRow(_stepB);
+
+		delete(_itemA);
+		assertNull(table.copyRow(itemA));
+		delete(_stepA);
+		assertNull(table.copyRow(stepA));
+		assertNull(table.copyRow(itemA));
+
+		assertNotNull(table.copyRow(stepB));
+	}
+
+	/**
+	 * Cancelling the form discards a copy: nothing is stored and its row is gone.
+	 */
+	public void testCopyCancelled() throws Exception {
+		becomeUser(_root);
+		FormControl form = newForm();
+		RowSetTableControl table = editableTable(form, RowEditPolicy.ALL, "", ADD_CHILD);
+		assertTrue(form.enterEditMode());
+		expand(table, _stepA);
+
+		assertNotNull(table.copyRow(table.session().findRow(_itemA)));
+		assertTrue(form.isDirty());
+
+		form.executeCancel();
+
+		assertEquals(List.of(_itemA), _stepA.tValueByName(ITEMS));
+		assertEquals(List.of(_stepA, _stepB), _project.tValueByName(STEPS));
+		assertEquals(List.of(_stepA, _substepA1, _itemA, _stepB), rowKeys(table));
+	}
+
+	/**
+	 * A row is copied only where its parent may get a new child of its type, by the rule the add
+	 * command offers types: a substep is no child the create type function computes for a step,
+	 * so it gets no copy, while an item of the same step does.
+	 */
+	public void testCopyFollowsCreateType() throws Exception {
+		becomeUser(_root);
+		FormControl form = newForm();
+		RowSetTableControl table = editableTable(form, RowEditPolicy.ALL, "", ADD_CHILD);
+		assertFalse("No copy in view mode.", table.offersRowCopy());
+		assertTrue(form.enterEditMode());
+		expand(table, _stepA);
+		assertTrue(table.offersRowCopy());
+
+		assertNull(table.copyRow(table.session().findRow(_substepA1)));
+		assertFalse(form.isDirty());
+		assertEquals(List.of(_stepA, _substepA1, _itemA, _stepB), rowKeys(table));
+		assertNotNull(table.copyRow(table.session().findRow(_itemA)));
+	}
+
+	/**
+	 * A row whose parent refuses to create in it by an approval rule is not copied, as the parent
+	 * gets no added child. A row of another parent of the tree still is.
+	 */
+	public void testCopyVetoed() throws Exception {
+		rename(_project, COMPLETED);
+		becomeUser(_root);
+		FormControl form = newForm();
+		RowSetTableControl table = editableTable(form, RowEditPolicy.ALL, "", ADD_CHILD);
+		assertTrue(form.enterEditMode());
+		expand(table, _stepA);
+
+		assertNull(table.copyRow(table.session().findRow(_stepA)));
+		assertFalse(form.isDirty());
+
+		TLObject copy = table.copyRow(table.session().findRow(_itemA));
+		assertNotNull(copy);
+		form.executeSave();
+		assertEquals(2, ((List<?>) _stepA.tValueByName(ITEMS)).size());
+		assertEquals(List.of(_stepA, _stepB), _project.tValueByName(STEPS));
+	}
+
+	/**
+	 * A tree table without {@code <add-child>} creates no rows and copies none.
+	 */
+	public void testNoCopyWithoutAddChild() throws Exception {
+		becomeUser(_root);
+		FormControl form = newForm();
+		RowSetTableControl table = editableTable(form, RowEditPolicy.ALL);
+		assertTrue(form.enterEditMode());
+		expand(table, _stepA);
+		assertFalse(table.offersRowCopy());
+		assertNull(table.copyRow(table.session().findRow(_itemA)));
+	}
+
+	/**
+	 * A parent whose approval rule refuses to create in it gets no child: the add command is not
+	 * executable for it, as the save would refuse the child. Another parent of the tree still gets one.
+	 */
+	public void testAddChildVetoed() throws Exception {
+		rename(_project, COMPLETED);
+		becomeUser(_root);
+		FormControl form = newForm();
+		RowSetTableControl table = editableTable(form, RowEditPolicy.ALL, "", ADD_CHILD);
+		assertTrue(form.enterEditMode());
+
+		assertEquals(List.of(), table.createTypes());
+		assertFalse(table.getAddRowCommand().isExecutable());
+		assertEquals("The project is completed.", table.getAddRowCommand().getTooltip());
+		assertNull(table.addRowOfType(type(STEP)));
+
+		table.getTableControl().selectRow(_stepA);
+		assertNull(table.getAddRowCommand().getTooltip());
+		assertEquals(List.of(type(ITEM)), table.createTypes());
+		TLObject row = table.addRowOfType(type(ITEM));
+		assertNotNull(row);
+		row.tUpdateByName(NAME, "new item");
+		form.executeSave();
+		assertEquals(2, ((List<?>) _stepA.tValueByName(ITEMS)).size());
 	}
 
 	/**
@@ -815,6 +1087,46 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 		assertEquals(List.of(_stepB), _project.tValueByName(STEPS));
 		assertEquals("The removed new row is not stored.", List.of(), _stepB.tValueByName(ITEMS));
 		assertEquals(List.of(_stepB), rowKeys(table));
+	}
+
+	/**
+	 * The displayed rows are on their channel as the stored objects, in tree order, in view and in
+	 * edit mode; a new child joins them when it is saved, a removed row leaves them at once.
+	 */
+	public void testDisplayedRows() throws Exception {
+		becomeUser(_root);
+		DefaultViewChannel displayed = new DefaultViewChannel(DISPLAYED);
+		_context.registerChannel(DISPLAYED, displayed);
+		FormControl form = newForm();
+		RowSetTableControl table = editableTable(form, RowEditPolicy.ALL,
+			" on-remove='DELETE' displayed-rows='" + DISPLAYED + "'", ADD_CHILD);
+		assertDisplayed(displayed, _stepA, _stepB);
+
+		assertTrue(form.enterEditMode());
+		assertDisplayed(displayed, _stepA, _stepB);
+		expand(table, _stepA);
+		assertDisplayed(displayed, _stepA, _substepA1, _itemA, _stepB);
+
+		table.getTableControl().selectRow(_stepA);
+		TLObject row = table.addRowOfType(type(ITEM));
+		assertEquals(4 + 1, rowKeys(table).size());
+		assertDisplayed(displayed, _stepA, _substepA1, _itemA, _stepB);
+		table.removeRow(table.session().findRow(_itemA));
+		assertDisplayed(displayed, _stepA, _substepA1, _stepB);
+
+		row.tUpdateByName(NAME, "new item");
+		form.executeSave();
+		TLObject stored = (TLObject) ((List<?>) _stepA.tValueByName(ITEMS)).get(0);
+		assertDisplayed(displayed, _stepA, _substepA1, stored, _stepB);
+	}
+
+	/** Asserts that the given channel holds a list of exactly the given objects: these instances. */
+	private static void assertDisplayed(DefaultViewChannel channel, TLObject... objects) {
+		List<?> displayed = (List<?>) channel.get();
+		assertEquals(List.of(objects), displayed);
+		for (int n = 0; n < objects.length; n++) {
+			assertSame(objects[n], displayed.get(n));
+		}
 	}
 
 	/**
@@ -1006,6 +1318,12 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 			assertTrue("Not a buffer: " + row, row instanceof TLObjectOverlay);
 			assertSame(expected.get(n), ((TLObjectOverlay) row).getBase());
 		}
+	}
+
+	/** The only element of the given list. */
+	private static TLObject single(List<?> list) {
+		assertEquals(1, list.size());
+		return (TLObject) list.get(0);
 	}
 
 	private static void expand(RowSetTableControl table, TLObject object) {

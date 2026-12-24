@@ -7,6 +7,7 @@ package com.top_logic.ai.mcp.server.authentication;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Set;
 
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
@@ -25,9 +26,10 @@ import com.top_logic.base.discovery.DiscoveryContext;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.ai.core.access.AgentEndpointAuthentication;
 import com.top_logic.service.openapi.server.authentication.AuthenticationFailure;
 import com.top_logic.service.openapi.server.authentication.Authenticator;
-import com.top_logic.ai.core.access.EndpointAuthentication;
+import com.top_logic.service.openapi.server.authentication.EndpointAuthentication;
 import com.top_logic.service.openapi.server.authentication.conf.EndpointCredential;
 import com.top_logic.util.Resources;
 import com.top_logic.util.TLContextManager;
@@ -66,7 +68,9 @@ import io.modelcontextprotocol.spec.HttpHeaders;
  * account is opened around the rest of the chain. The session-based MCP server is built with
  * {@code immediateExecution(true)}, and the stateless transport resolves a request blocking on the
  * calling thread, so on both paths the protocol handlers run on this very thread while the
- * transport blocks it - which is what makes a filter the right place for this.</li>
+ * transport blocks it - which is what makes a filter the right place for this. The interaction
+ * belongs to the request, so a tool finds the absolute address of the application in
+ * {@link DiscoveryContext#current()}.</li>
  * <li>The account that opened an MCP session owns it ({@link McpSessionPrincipals}). Without that,
  * two accounts holding valid credentials could take turns on one {@code mcp-session-id}. A request of
  * the stateless protocol revision ({@link MCPTransportServlet#isStatelessRequest(HttpServletRequest)})
@@ -81,9 +85,9 @@ import io.modelcontextprotocol.spec.HttpHeaders;
  * {@code user-id} on a secret as "process this in system context", which is the engine's super-user
  * bypass; for this endpoint that is never right, so it is refused rather than honoured.</li>
  * <li>A request for a session another account opened.</li>
- * <li>A request whose thread already carries a TopLogic interaction. {@code inPersonContext} would
- * then put the account on the sub-session of that interaction for the request, so the request would
- * run in a session that belongs to somebody else. Nothing in the shipped deployment produces this - {@code MCPTransportServlet} is a plain
+ * <li>A request whose thread already carries a TopLogic interaction. The request needs an
+ * interaction of its own: in the one of somebody else it would run in a session that belongs to
+ * them. Nothing in the shipped deployment produces this - {@code MCPTransportServlet} is a plain
  * {@code HttpServlet} - and the check is here because the failure it prevents is an identity
  * confusion that no test would catch by accident.</li>
  * </ul>
@@ -191,9 +195,10 @@ public class McpAuthenticationFilter implements Filter {
 	private static void serve(HttpServletRequest req, HttpServletResponse resp, FilterChain chain,
 			EndpointAuthentication.Caller caller, McpSessionPrincipals sessions, String requestedSession)
 			throws IOException, ServletException {
-		McpCallerContext.<Void, IOException, ServletException> withCaller(caller.account(), caller.toolGroups(),
+		Set<String> toolGroups = AgentEndpointAuthentication.toolGroups(caller.scopes());
+		McpCallerContext.<Void, IOException, ServletException> withCaller(caller.account(), toolGroups,
 			() -> TLContextManager.<Void, IOException, ServletException> inPersonContext(caller.account(),
-				() -> {
+				req.getServletContext(), req, resp, () -> {
 					chain.doFilter(req, resp);
 					return null;
 				}));

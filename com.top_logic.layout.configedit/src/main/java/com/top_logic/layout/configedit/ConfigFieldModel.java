@@ -5,12 +5,14 @@
  */
 package com.top_logic.layout.configedit;
 
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
+import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.ConfigurationChange;
 import com.top_logic.basic.config.ConfigurationChange.Kind;
 import com.top_logic.basic.config.ConfigurationItem;
@@ -18,7 +20,6 @@ import com.top_logic.basic.config.ConfigurationListener;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.PropertyKind;
 import com.top_logic.layout.form.model.AbstractFieldModel;
-import com.top_logic.layout.form.values.edit.editor.AbstractEditor;
 
 /**
  * A {@link AbstractFieldModel} that binds to a single {@link PropertyDescriptor} on a
@@ -38,6 +39,14 @@ import com.top_logic.layout.form.values.edit.editor.AbstractEditor;
  * (a fractional value for an integral property) is rejected as an {@link #getInputError() input
  * error} instead of being truncated silently.
  * </p>
+ *
+ * <p>
+ * A {@link PropertyDescriptor#isMandatory() mandatory} property without a value is an empty field:
+ * {@link #getValue()} is {@code null}, although {@link ConfigurationItem#value(PropertyDescriptor)}
+ * answers a substitute for it, e.g. the first constant of an enum. The substitute is no value
+ * anybody entered: {@link ConfigValidation} reports the property as missing. Entering just that
+ * value stores it like any other.
+ * </p>
  */
 public class ConfigFieldModel extends AbstractFieldModel implements ConfigurationListener {
 
@@ -56,7 +65,7 @@ public class ConfigFieldModel extends AbstractFieldModel implements Configuratio
 	 *        The property of the configuration item.
 	 */
 	public ConfigFieldModel(ConfigurationItem config, PropertyDescriptor property) {
-		super(config.value(property));
+		super(enteredValue(config, property));
 		_config = config;
 		_property = property;
 		setMandatory(property.isMandatory() || isTechnicallyMandatory(property));
@@ -70,7 +79,7 @@ public class ConfigFieldModel extends AbstractFieldModel implements Configuratio
 	 * hold {@code null}.
 	 *
 	 * <p>
-	 * Mirrors {@link AbstractEditor#isTechnicallyMandatory(PropertyDescriptor)}, the same rule the
+	 * Applies the rule of {@code AbstractEditor#isTechnicallyMandatory(PropertyDescriptor)} the
 	 * classic declarative form already applies: a {@link PropertyDescriptor#isNullable() non-nullable}
 	 * property must have a value, with the same exceptions - {@link String} (the empty string is
 	 * itself a legitimate empty input), {@code boolean} (cannot be entered empty), and a collection
@@ -98,9 +107,30 @@ public class ConfigFieldModel extends AbstractFieldModel implements Configuratio
 		}
 	}
 
+	/**
+	 * The value of the given property, {@code null} for a {@link PropertyDescriptor#isMandatory()
+	 * mandatory} property that is not {@link ConfigurationItem#valueSet(PropertyDescriptor) set}.
+	 *
+	 * <p>
+	 * Two kinds of properties have no {@code null} to show and answer the value of the configuration
+	 * also while they are not set: a {@code boolean}, whose checkbox is either checked or not, and a
+	 * collection, whose empty value is the empty collection.
+	 * </p>
+	 */
+	private static Object enteredValue(ConfigurationItem config, PropertyDescriptor property) {
+		Object value = config.value(property);
+		if (!property.isMandatory() || config.valueSet(property)) {
+			return value;
+		}
+		Class<?> type = property.getType();
+		boolean alwaysHasValue = type == boolean.class || type.isArray()
+			|| value instanceof Collection<?> || value instanceof Map<?, ?>;
+		return alwaysHasValue ? value : null;
+	}
+
 	@Override
 	public Object getValue() {
-		return _config.value(_property);
+		return enteredValue(_config, _property);
 	}
 
 	@Override
@@ -131,6 +161,10 @@ public class ConfigFieldModel extends AbstractFieldModel implements Configuratio
 
 		Object oldValue = getValue();
 		if (Objects.equals(oldValue, value)) {
+			return;
+		}
+		if (oldValue == null && _property.isMandatory() && StringServices.EMPTY_STRING.equals(value)) {
+			// An empty text entered into an empty mandatory field enters nothing.
 			return;
 		}
 		// A validation verdict describes the value it was passed. This is a different value, so the
@@ -260,8 +294,19 @@ public class ConfigFieldModel extends AbstractFieldModel implements Configuratio
 	@Override
 	public void onChange(ConfigurationChange change) {
 		if (change.getKind() == Kind.SET) {
-			fireValueChanged(change.getOldValue(), change.getNewValue());
+			fireValueChanged(change.getOldValue(), newValue(change));
 		}
+	}
+
+	/**
+	 * The value the property has after the given change, {@code null} if the change was a
+	 * {@link ConfigurationItem#reset(PropertyDescriptor) reset} that left a mandatory property
+	 * without a value.
+	 */
+	final Object newValue(ConfigurationChange change) {
+		return _property.isMandatory() && !_config.valueSet(_property)
+			? enteredValue(_config, _property)
+			: change.getNewValue();
 	}
 
 	/**

@@ -40,11 +40,10 @@ import com.top_logic.tool.boundsec.BoundCommandGroup;
  *
  * A {@link PersBoundComp} is a Helper Object for a
  * {@link com.top_logic.tool.boundsec.BoundChecker} (especially for the
- * {@link com.top_logic.tool.boundsec.BoundComponent}). {@link PersBoundComp}s are created
+ * bound component). {@link PersBoundComp}s are created
  * dynamically. They are used for Security reasons only and carry <em>no</em> Layout/HTML/User
  * specific information
  *
- * @see com.top_logic.tool.boundsec.BoundMainLayout#initPersBoundComps(KnowledgeBase, List)
  * @see SecurityComponentCache
  *
  * @author    <a href="mailto:kha@top-logic.com">Klaus Halfmann</a>

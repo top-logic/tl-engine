@@ -9,7 +9,6 @@ import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.util.InAppClassifierConstants;
 import com.top_logic.layout.table.model.SortColumnsConfig;
-import com.top_logic.layout.table.model.SortColumnsTableConfigurationProvider;
 import com.top_logic.model.annotate.TLAttributeAnnotation;
 import com.top_logic.model.annotate.TLTypeKind;
 import com.top_logic.model.annotate.TargetType;
@@ -19,7 +18,6 @@ import com.top_logic.model.config.TLTypeAnnotation;
  * Sets the sort order of tables representing objects of the annotated type.
  * 
  * @see SortColumnsConfig
- * @see SortColumnsTableConfigurationProvider
  * 
  * @author <a href="mailto:sfo@top-logic.com">sfo</a>
  */

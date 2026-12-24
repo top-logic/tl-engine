@@ -60,6 +60,12 @@ export interface ChoiceValue {
    */
   press(option: OptionDescriptor): void;
 
+  /**
+   * Adds the given options to the chosen ones of a field taking several, in their order and with one
+   * change of the value; those already chosen are left out, and without any other nothing is sent.
+   */
+  add(options: readonly OptionDescriptor[]): void;
+
   /** Moves the chosen option at the position `from` to the position `to`. */
   move(from: number, to: number): void;
 
@@ -119,6 +125,12 @@ export function useChoiceValue(): ChoiceValue {
     }
   }, [multiSelect, mandatory, current, choose]);
 
+  const add = useCallback((options: readonly OptionDescriptor[]) => {
+    const before = current();
+    const added = options.filter((option) => !contains(before, option));
+    if (added.length > 0) choose([...before, ...added]);
+  }, [current, choose]);
+
   const move = useCallback((from: number, to: number) => {
     if (locked) return;
     edit(CMD_VALUE_CHANGED, moveItem(current(), from, to, idOf), toArgs);
@@ -130,5 +142,5 @@ export function useChoiceValue(): ChoiceValue {
     editOnServer(CMD_ENTER_TEXT, { [ARG_TEXT]: entered });
   }, [locked, rejectedText, editOnServer]);
 
-  return { value, current, choose, press, move, rejectedText, enterText };
+  return { value, current, choose, press, add, move, rejectedText, enterText };
 }

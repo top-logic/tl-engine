@@ -1,5 +1,5 @@
 ---
-description: Read before calling a TL-Script expression from Java with arguments, or before configuring a script property whose arguments or variables come from its context - how positional arguments are bound (Args, QueryExecutor.execute/executeWith, lambda currying), what happens with surplus or missing arguments, and how to give a script implicitly defined variables (QueryExecutor.compile(Expr, List), Define.withVariables, ModelReferenceChecker.checkModelElements(Expr, List), @ScriptContextVariables, CheckExprWithAdditionalParams).
+description: Read before calling a TL-Script expression from Java with arguments, or before configuring a script property whose arguments or variables come from its context - how positional arguments are bound (Args, QueryExecutor.execute/executeWith, lambda currying), what happens with surplus or missing arguments, and how to give a script implicitly defined variables (QueryExecutor.compile(Expr, List), Define.withVariables, ModelReferences.checkModelElements(Expr, List), @ScriptContextVariables, CheckExprWithAdditionalParams).
 order: 40
 ---
 
@@ -74,7 +74,7 @@ values.
 
 - **Syntax check.** A configured expression with implicit variables does not compile on its own (its
   variables are undefined). Check it together with the names:
-  `ModelReferenceChecker.checkModelElements(expr, names)` applies the same wrapping as
+  `ModelReferences.checkModelElements(expr, names)` applies the same wrapping as
   `QueryExecutor.compile(expr, names)`. `CheckExprWithAdditionalParams` as a
   `@Constraint` on the `Expr` property, with the property holding the names (a list of
   `NamedConfiguration`) as its argument, wraps the expression and reports problems on the field. A

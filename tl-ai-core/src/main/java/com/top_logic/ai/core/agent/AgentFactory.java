@@ -21,6 +21,7 @@ import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.TLID;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
 import com.top_logic.util.TLContext;
@@ -36,6 +37,7 @@ import com.top_logic.ai.core.agent.environment.UserMemorySettings;
 import com.top_logic.ai.core.agent.event.AgentEventListener;
 import com.top_logic.ai.core.citation.ReadingListBinding;
 import com.top_logic.ai.core.agent.skills.Skill;
+import com.top_logic.ai.core.limits.RunLimitSettings;
 import com.top_logic.ai.core.limits.RunLimits;
 import com.top_logic.ai.core.mcp.McpServerRegistry;
 import com.top_logic.ai.core.mcp.McpSignInTool;
@@ -54,9 +56,12 @@ import com.top_logic.ai.core.provider.EffortLevels;
 import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.provider.ModelRef;
+import com.top_logic.ai.core.provider.OutputLimit;
 import com.top_logic.ai.core.provider.ProviderRequest;
 import com.top_logic.ai.core.provider.ToolChoice;
+import com.top_logic.ai.core.provider.catalog.ModelCatalogEntry;
 import com.top_logic.ai.core.provider.catalog.ModelInfo;
+import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.ai.core.security.RoleAccessPolicy.Decision;
@@ -543,6 +548,51 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 		return null;
 	}
 
+	/**
+	 * Why the budget of the account or a usage limit refuses this run, without starting anything.
+	 *
+	 * <p>
+	 * A limit may apply to one agent or model, so the agent and the model of the run are resolved as
+	 * the run would. Where that fails, only what applies to every run of the account is asked; the run
+	 * is checked again where it starts.
+	 * </p>
+	 *
+	 * @param principal
+	 *        The acting account, or <code>null</code> if the request has none.
+	 * @param reading
+	 *        The reading the checks of the request share, see {@link RunLimits#spendReading(Person)}.
+	 * @param agentName
+	 *        The requested agent; empty for the {@link #defaultAgentFor default} of the account.
+	 * @param chosenModel
+	 *        The requested model; empty for the one of the agent.
+	 * @return The refusal in the user's language, or <code>null</code> if nothing refuses.
+	 *
+	 * @see RunLimits#budgetRefusal(Person, RunLimits.SpendReading, String, ModelRef)
+	 */
+	public static ResKey budgetRefusal(Person principal, RunLimits.SpendReading reading, String agentName,
+			String chosenModel) {
+		if (principal == null || RunLimitSettings.limits().isEmpty()) {
+			return RunLimits.budgetRefusal(principal, reading);
+		}
+		String agent = null;
+		ModelRef model = null;
+		try {
+			agent = agentName != null && !agentName.isBlank() ? agentName.trim()
+				: defaultAgentFor(AiToolAccessService.effectiveRunAccessFor(principal),
+					ModelSecurity.forAccount(principal));
+			if (agent != null) {
+				model = AgentRuntimeService.getInstance().resolveModelAssignment(agent).model();
+				if (chosenModel != null && !chosenModel.isBlank()) {
+					model = chosenModel(model, chosenModel.trim());
+				}
+			}
+		} catch (RuntimeException ex) {
+			// A pre-check is a courtesy; a failure in it must not stop a request the run would accept.
+			Logger.warn("Could not pre-check the usage limits of agent '" + agent + "'.", ex, AgentFactory.class);
+		}
+		return RunLimits.budgetRefusal(principal, reading, agent, model);
+	}
+
 	/** The model the given agent is assigned, or <code>null</code> while that cannot be resolved. */
 	static String assignedModelOf(String agentName) {
 		try {
@@ -933,20 +983,13 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	}
 
 	private AgentParams buildConfig(AgentModelAssignment assignment, RunPrompt prompt) {
-		LLMProviderService llmRegistry = LLMProviderService.getInstance();
 		String model = assignment.model().model();
+		ModelInfo modelInfo = modelInfo(model);
 
-		ModelInfo modelInfo = llmRegistry.getModel(model);
-		if (modelInfo == null) {
-			Logger.warn("No catalog metadata for model '" + model + "'. "
-				+ "Using defaults — define the model in model-overrides for accurate limits.",
-				AgentFactory.class);
-			modelInfo = defaultModelInfo(model);
-		}
-
-		// maxOutputTokens: assignment override > catalog
+		// The explicit limit only: the loop combines it with the catalog's for each request, see
+		// OutputLimit.of().
 		Integer assignedMaxTokens = assignment.maxTokens();
-		int maxOutputTokens = assignedMaxTokens != null ? assignedMaxTokens : modelInfo.limits().maxOutput();
+		int maxOutputTokens = assignedMaxTokens != null ? assignedMaxTokens.intValue() : OutputLimit.NONE;
 
 		// contextWindowTokens: assignment override > catalog
 		Integer assignedContextWindow = assignment.contextWindow();
@@ -1161,18 +1204,42 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	}
 
 	/**
+	 * What a run assumes about the given model: its entry in the model catalog, or for a model the
+	 * catalog does not list, the defaults of {@link #defaultModelInfo(String)}.
+	 *
+	 * <p>
+	 * A model without entry is logged, so that an operator learns to describe it in
+	 * {@code <model-overrides>}.
+	 * </p>
+	 *
+	 * @param model
+	 *        The model name, as its provider knows it.
+	 */
+	public static ModelInfo modelInfo(String model) {
+		LLMProviderService service = LLMProviderService.getInstance();
+		ModelInfo info = service == null ? null : service.getModel(model);
+		if (info != null) {
+			return info;
+		}
+		Logger.warn("No catalog metadata for model '" + model + "'. "
+			+ "Using defaults — define the model in model-overrides for accurate limits.",
+			AgentFactory.class);
+		return defaultModelInfo(model);
+	}
+
+	/**
 	 * Creates a fallback {@link ModelInfo} for models without a catalog entry.
 	 *
 	 * <p>
-	 * Assumes conservative defaults: 128k context, 16k output, tool calls and temperature
-	 * enabled, reasoning disabled.
+	 * Assumes a context window of {@value ModelCatalogEntry.OverrideConfig#DEFAULT_CONTEXT_WINDOW}
+	 * tokens, no known output limit, tool calls and temperature enabled, reasoning disabled.
 	 * </p>
 	 */
 	private static ModelInfo defaultModelInfo(String model) {
 		return new ModelInfo(
 			model,
 			null,
-			new ModelInfo.ModelLimits(128_000, 16_384, 0),
+			new ModelInfo.ModelLimits(ModelCatalogEntry.OverrideConfig.DEFAULT_CONTEXT_WINDOW, OutputLimit.NONE, 0),
 			new ModelInfo.ModelCapabilities(false, true, true, false, false, null, null),
 			null, null, false, null);
 	}

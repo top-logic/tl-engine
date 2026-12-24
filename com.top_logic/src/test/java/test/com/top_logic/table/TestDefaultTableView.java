@@ -52,6 +52,7 @@ import com.top_logic.table.impl.DelegatingColumn;
 import com.top_logic.table.impl.ListRowSource;
 import com.top_logic.table.impl.NamedFilterCodec;
 import com.top_logic.table.impl.TableViewStateCodec;
+import com.top_logic.table.impl.TransientViewStateStore;
 
 /**
  * Test for {@link DefaultTableView}: column descriptors, cell rendering and the command
@@ -575,6 +576,91 @@ public class TestDefaultTableView extends TestCase {
 		assertEquals(1, view.frozenColumnCount());
 	}
 
+	private TableView<Person> newFrozenView(ViewStateStore store, TableId id, int configuredFrozen) {
+		List<Column<Person, ?>> columns = personColumns();
+		TableViewState initial = DefaultTableView.initialState(columns, SortSpec.NONE, List.of());
+		initial.setFrozenCount(configuredFrozen);
+		return new DefaultTableView<>(columns, new ListRowSource<>(people(), columns), initial, store, id,
+			List.of());
+	}
+
+	private static boolean storesFrozenCount(ViewStateStore store, TableId id) {
+		return store.load(id, FilterCodec.NONE).isFrozenCountPersonal();
+	}
+
+	/**
+	 * A stored state without a frozen count of the user keeps the configured count.
+	 */
+	public void testStoredStateWithoutFrozenCountKeepsConfigured() {
+		ViewStateStore store = new MapViewStateStore();
+		TableId id = new TableId("t-frozen-absent");
+
+		newFrozenView(store, id, 1).sort(SortSpec.ascending("name"));
+		assertFalse("The configured count is no choice of the user.", storesFrozenCount(store, id));
+
+		assertEquals(1, newFrozenView(store, id, 1).frozenColumnCount());
+	}
+
+	/**
+	 * A frozen count the user chose is stored and restored, also a deliberate unfreeze.
+	 */
+	public void testPersonalFrozenCountPersistedAndRestored() {
+		ViewStateStore store = new MapViewStateStore();
+		TableId id = new TableId("t-frozen-personal");
+
+		newFrozenView(store, id, 1).setFrozenColumnCount(0);
+		assertTrue(storesFrozenCount(store, id));
+		assertEquals(0, newFrozenView(store, id, 1).frozenColumnCount());
+
+		newFrozenView(store, id, 1).setFrozenColumnCount(2);
+		assertEquals(2, newFrozenView(store, id, 1).frozenColumnCount());
+	}
+
+	/**
+	 * Setting the frozen count back to the configured one removes it from the stored state.
+	 */
+	public void testFrozenCountBackToConfiguredIsNotStored() {
+		ViewStateStore store = new MapViewStateStore();
+		TableId id = new TableId("t-frozen-back");
+
+		TableView<Person> view = newFrozenView(store, id, 1);
+		view.setFrozenColumnCount(2);
+		assertTrue(storesFrozenCount(store, id));
+
+		view.setFrozenColumnCount(1);
+		assertFalse(storesFrozenCount(store, id));
+	}
+
+	/**
+	 * Resetting the arrangement drops the frozen count of the user.
+	 */
+	public void testResetDropsPersonalFrozenCount() {
+		ViewStateStore store = new MapViewStateStore();
+		TableId id = new TableId("t-frozen-reset");
+
+		TableView<Person> view = newFrozenView(store, id, 1);
+		view.setFrozenColumnCount(0);
+		view.resetToDefaults();
+		assertFalse(storesFrozenCount(store, id));
+		assertEquals(1, view.frozenColumnCount());
+	}
+
+	/**
+	 * A user without a frozen count of their own follows a configured count changed since the
+	 * state was stored; a user with one keeps it.
+	 */
+	public void testChangedConfigurationReachesUsersWithoutPersonalCount() {
+		ViewStateStore store = new MapViewStateStore();
+		TableId plain = new TableId("t-frozen-config-plain");
+		TableId personal = new TableId("t-frozen-config-personal");
+
+		newFrozenView(store, plain, 0).sort(SortSpec.ascending("name"));
+		newFrozenView(store, personal, 0).setFrozenColumnCount(2);
+
+		assertEquals(1, newFrozenView(store, plain, 1).frozenColumnCount());
+		assertEquals(2, newFrozenView(store, personal, 1).frozenColumnCount());
+	}
+
 	public void testFrozenAreaDoesNotEndBehindAnActionColumn() {
 		List<Column<Person, ?>> columns = new java.util.ArrayList<>();
 		columns.add(DefaultColumn.<Person, Person> builder("_detail", row -> row)
@@ -635,6 +721,24 @@ public class TestDefaultTableView extends TestCase {
 		assertEquals("restored sort re-applied to rows", List.of("Bob", "Charlie", "alice"), names(view2));
 	}
 
+	/**
+	 * Only the width of a resized column is stored, any other column follows its default width.
+	 */
+	public void testStoresWidthsOfResizedColumnsOnly() {
+		ViewStateStore store = new MapViewStateStore();
+		TableId id = new TableId("t-widths");
+
+		TableView<Person> view = newView(store, id);
+		view.sort(SortSpec.ascending("name"));
+		assertEquals(Map.of(), store.load(id, FilterCodec.NONE).getWidths());
+
+		view.resizeColumn("name", 222);
+		assertEquals(Map.of("name", 222), store.load(id, FilterCodec.NONE).getWidths());
+
+		view.resetToDefaults();
+		assertEquals(Map.of(), store.load(id, FilterCodec.NONE).getWidths());
+	}
+
 	public void testRestoreDropsStaleAndAppendsNewColumns() {
 		ViewStateStore store = new MapViewStateStore();
 		TableId id = new TableId("t2");
@@ -655,10 +759,34 @@ public class TestDefaultTableView extends TestCase {
 
 		TableViewState stored = new TableViewState();
 		stored.setFrozenCount(9);
+		stored.setFrozenCountPersonal(true);
 		store.save(id, stored, com.top_logic.table.FilterCodec.NONE);
 
 		TableView<Person> view = newView(store, id);
 		assertEquals("frozen count clamped to the available column count", 2, view.state().getFrozenCount());
+	}
+
+	/** A view restores its state from a transient store without counting as personalized. */
+	public void testTransientStoreHandsOverTheState() {
+		TransientViewStateStore store = new TransientViewStateStore();
+		TableId id = new TableId("t-transient");
+
+		TableView<Person> replaced = newView(store, id);
+		assertFalse(replaced.isPersonalized());
+		replaced.setColumnOrder(List.of("age"));
+		replaced.resizeColumn("age", 123);
+		replaced.sort(new SortSpec(List.of(new SortColumn("age", false))));
+
+		TableView<Person> view = newView(store, id);
+		assertFalse(view.isPersonalized());
+		assertEquals(List.of("age"), columnNames(view));
+		assertEquals(123, width(view, "age"));
+		assertEquals(replaced.state().getSort(), view.state().getSort());
+		assertEquals(names(replaced), names(view));
+
+		assertEquals("A state belongs to its table.", List.of("name", "age"),
+			columnNames(newView(store, new TableId("t-other"))));
+		assertTrue(newView(new MapViewStateStore(), id).isPersonalized());
 	}
 
 	public void testNoStoreLeavesDefaults() {
@@ -784,7 +912,8 @@ public class TestDefaultTableView extends TestCase {
 		assertEquals(view.state().getColumnOrder(), persisted.getColumnOrder());
 		assertEquals(view.state().getHiddenColumns(), persisted.getHiddenColumns());
 		assertEquals(view.state().getWidths(), persisted.getWidths());
-		assertEquals(view.state().getFrozenCount(), persisted.getFrozenCount());
+		assertFalse("The declared frozen count is no choice of the user and not stored.",
+			persisted.isFrozenCountPersonal());
 		assertEquals(view.state().getSort(), persisted.getSort());
 		assertEquals(view.state().getGrouping(), persisted.getGrouping());
 

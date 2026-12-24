@@ -23,7 +23,8 @@ public interface SelectFieldModel extends FieldModel {
 		 * @param source
 		 *        The model whose options changed.
 		 * @param newOptions
-		 *        The new options list.
+		 *        The new options list, {@code null} for a model that computes its options only
+		 *        when {@link SelectFieldModel#getOptions() asked} for them.
 		 */
 		void onOptionsChanged(SelectFieldModel source, List<?> newOptions);
 	}
@@ -56,4 +57,12 @@ public interface SelectFieldModel extends FieldModel {
 	 * Removes a previously added options listener.
 	 */
 	void removeOptionsListener(SelectOptionsListener listener);
+
+	/**
+	 * A buffer offering the options of this model, see {@link BufferedSelectFieldModel}.
+	 */
+	@Override
+	default AbstractFieldModel createBuffer(Object value) {
+		return new BufferedSelectFieldModel(this, value);
+	}
 }

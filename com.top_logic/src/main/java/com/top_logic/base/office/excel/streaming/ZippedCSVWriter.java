@@ -12,13 +12,13 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStreamWriter;
 import java.io.Writer;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
 import com.top_logic.basic.Settings;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.io.FileUtilities;
-import com.top_logic.mig.html.layout.LayoutConstants;
 import com.top_logic.util.Zipper;
 
 /**
@@ -97,7 +97,7 @@ public class ZippedCSVWriter extends AbstractCellStreamWriter {
 			File tmpFile = File.createTempFile(tablename, ".csv", Settings.getInstance().getTempDir());
 			Writer tmpWriter =
 				new BufferedWriter(
-					new OutputStreamWriter(new FileOutputStream(tmpFile), LayoutConstants.ISO_8859_1));
+					new OutputStreamWriter(new FileOutputStream(tmpFile), StandardCharsets.ISO_8859_1));
 			tablenames.add(tablename + ".csv");
 			files.add(tmpFile);
 			streams.add(tmpWriter);

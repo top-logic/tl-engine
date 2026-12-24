@@ -28,7 +28,7 @@ write one.
    makes the two update paths meet in one page:
    - A React command (`/react-api/command`) carries that window name. `ReactServlet` resolves it to
      the classic sub-session *and* to the classic `MainLayout` (`ReactWindowReplay.installSubSession`
-     returns its `SubsessionHandler`), so the classic repaints and `InfoService` messages a React
+     returns its `SubsessionWindow`), so the classic repaints and `InfoService` messages a React
      command causes are forwarded to the page over the React event stream (`/react-api/events`).
    - Classic commands keep going through the AJAX servlet, which re-renders this component - and
      with it the React root tag, with the tree's current state - when its tab is shown.
@@ -45,18 +45,22 @@ write one.
    window (`notifyRemoveFromMainLayout`). It is written inside the registry's `Interaction`, because
    the React servlet and the agent refresher change the same tree from other threads.
 6. `<view-bindings>` connects channels of the view with state of the window outside of it. Each entry
-   is a `ViewBinding`: `bind(ViewContext)` is called once for each tree, after it is built and before
+   is a `ViewBinding`: `bind(LayoutComponent, ViewContext)` is called once for each tree, after it is built and before
    it is displayed, and the returned `Registration` is disposed with the tree, not when the tab is
    hidden.
 
-**`<follow-chat>` opens a chat started by a classic command** (`FollowChatBinding`). A
-`<chat-conversation>` shows only the chat of its `input` channel, and a classic command that calls
-`chatStart("classic", …)` cannot write a channel of the view. The binding does it: it listens to the
-active session of the window's chat `chat-id` (`TaskProgressTracker.addActiveSessionListener`) and
-writes each chat the server starts to `channel`, at once, also while the tab is hidden; when the tree
-is built, it writes the chat that is active then. A chat the user opens in the view is not written by
-the binding, and a chat the window's person may not read is not opened. While the view holds unsaved
-changes that the channel switch would discard, the user is asked first.
+**`<model-channel>` connects the component's model with a channel of the view** (`ModelChannelBinding`),
+in both directions. A `<chat-conversation>` shows only the chat of its `input` channel, and a classic
+command cannot write a channel of the view; it can give the component a model. A model the classic UI
+gives the component (`<showComponent>` with `<input/>`, a goto, a classic channel wired to its model)
+is written to `channel` at once, also while the tab is hidden; a chat the user opens in the view
+becomes the component's model. When the tree is built, a model the component has already is written
+to the channel, otherwise the channel's value becomes the model. A listener of the channel that
+answers with another value wins, and the model follows it. While the view holds unsaved changes that
+the switch would discard, the user is asked first and the model stays with what the view shows. A
+classic command therefore starts a conversation with `chatStart(subject: …, text: …)` and shows it
+with `<showComponent><input/><global-target name="tl-chat/chat/agent.xml#AgentContent"/></showComponent>`
+(`tl-ai-demo`'s "Chat starten" tab does).
 
 ## The tab and the view
 
@@ -64,19 +68,18 @@ changes that the channel switch would discard, the user is asked first.
 |--|--|
 | `WEB-INF/layouts/mainTabbar.layout.overlay.xml` | Prepends the Albert tab to a host's `mainTabbar`. |
 | `WEB-INF/layouts/tl-chat/chat/tabLayout.layout.xml` | The tab. The reusable piece: a host that builds its own tab bar references it. |
-| `WEB-INF/layouts/tl-chat/chat/agent.xml` | The `ReactViewComponent`, `view="tl-chat-classic/chat.view.xml"` with `<follow-chat channel="chatSession" chat-id="classic"/>`, the only content of the tab. The tab is the one security node of the chat. |
+| `WEB-INF/layouts/tl-chat/chat/agent.xml` | The `ReactViewComponent`, `view="tl-chat-classic/chat.view.xml"` with `<model-channel channel="chatSession"/>`, the only content of the tab. The tab is the one security node of the chat. |
 | `WEB-INF/views/tl-chat-classic/chat.view.xml` | The default chat: the user's chats, the conversation, a rail with Progress, Sources and Documents (`tl-chat/chat-documents.view.xml`, shared with the React page), and the rail's pane, in which the agent's `present` shows a table, a chart, a form or a document (#649). Generic on purpose - no application facts. |
 
 The layout paths stay `tl-chat/chat/…`: they are how a host's persisted layouts and its
 `component-access` entries name these components (see `tl-ai-demo/src/main/webapp/WEB-INF/conf/secdemo.config.xml`).
 
 **An application configures its chat by its own view.** The agent (`<chat-conversation agent=…>`),
-the `chat-id`, facts about the situation (`<context>`, `<selection>`), the rail sections - everything
-`<chat>` offers - is written in a `.view.xml` of the application, and its tab points a
-`ReactViewComponent` at it. `chat.view.xml` here is the example to start from. The default view uses
-`chat-id="classic"`, so the classic tab is a conversation of its own, not the `default` one of the React pages.
-A layout of its own also needs the `<follow-chat>` entry, with the `chat-id` and the `input` channel
-of its view. Without it, a chat started by a classic command runs, but the tab does not open it.
+facts about the situation (`<context>`, `<selection>`), the rail sections - everything the chat
+elements offer - is written in a `.view.xml` of the application, and its tab points a
+`ReactViewComponent` at it. `chat.view.xml` here is the example to start from. A layout of its own
+also needs the `<model-channel>` entry with the `input` channel of its view. Without it, a chat
+started by a classic command runs, but the tab does not open it.
 
 **A copy keeps the pane's three parts together** (#649): the `paneObject` channel,
 `present="paneObject"` on `<chat-conversation>` and `<presentation-pane input="paneObject">` in a
@@ -129,9 +132,9 @@ Known limits of the workarounds:
 - `mvn -pl tl-chat-classic test -DskipTests=false` runs the engine's generic suite over this
   module's files (layout normalization among them), `TestReactCommandLockFilter` and
   `TestClassicHostConfig` (what a classic host gets with no configuration of its own: the chat bundle and the classic start pages, E5).
-- `TestFollowChatBinding` covers the binding (displayed and hidden tab, a chat started before the
-  first display, the user's own choice, read access, unsaved changes, the end of the tree), and
-  `TestAlbertTabFollowsChats` that the shipped tab configures it for the channel and the `chat-id` of
-  its view.
+- `TestModelChannelBinding` covers the binding (model to channel on a displayed and a hidden tab and
+  before the first display, channel to model, a correcting listener, unsaved changes, a conversation
+  started with `chatStart` and given as model, the end of the tree), and `TestAlbertTabModelChannel`
+  that the shipped tab binds a channel its view shows the conversation on.
 - The bridge itself is verified end to end in a browser against `tl-ai-demo`'s classic UI; there is
   no automated browser test of it in this repository.

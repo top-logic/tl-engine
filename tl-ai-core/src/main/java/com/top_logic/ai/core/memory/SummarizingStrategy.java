@@ -144,6 +144,8 @@ public class SummarizingStrategy implements CompactionStrategy {
 
 	private final LLMProvider _provider;
 
+	private final String _providerId;
+
 	private final String _model;
 
 	private final int _maxOutputTokens;
@@ -159,6 +161,17 @@ public class SummarizingStrategy implements CompactionStrategy {
 	 */
 	public SummarizingStrategy(LLMProvider provider, String model, int maxOutputTokens) {
 		this(provider, model, maxOutputTokens, DEFAULT_MIN_PRESERVE);
+	}
+
+	/**
+	 * @param provider        LLM provider for the summarization call
+	 * @param providerId      id of that provider, reported to the {@link RequestUsageListener}, or
+	 *                        <code>null</code> when it is not known
+	 * @param model           model to use for summarization
+	 * @param maxOutputTokens maximum output tokens for the summary
+	 */
+	public SummarizingStrategy(LLMProvider provider, String providerId, String model, int maxOutputTokens) {
+		this(provider, providerId, model, maxOutputTokens, DEFAULT_MIN_PRESERVE, DEFAULT_RECENT_TOKEN_FRACTION);
 	}
 
 	/**
@@ -183,7 +196,13 @@ public class SummarizingStrategy implements CompactionStrategy {
 	 */
 	public SummarizingStrategy(LLMProvider provider, String model, int maxOutputTokens,
 			int minPreserve, double recentTokenFraction) {
+		this(provider, null, model, maxOutputTokens, minPreserve, recentTokenFraction);
+	}
+
+	private SummarizingStrategy(LLMProvider provider, String providerId, String model, int maxOutputTokens,
+			int minPreserve, double recentTokenFraction) {
 		_provider = Objects.requireNonNull(provider, "Provider must not be null.");
+		_providerId = providerId;
 		_model = Objects.requireNonNull(model, "Model must not be null.");
 		_maxOutputTokens = maxOutputTokens;
 		if (minPreserve < 1) {
@@ -198,7 +217,7 @@ public class SummarizingStrategy implements CompactionStrategy {
 
 	@Override
 	public CompactionResult compact(List<Message> messages, int targetTokens,
-			TokenEstimator estimator, int tokensBefore) {
+			TokenEstimator estimator, int tokensBefore, RequestUsageListener usage) {
 		if (tokensBefore <= targetTokens) {
 			return unchanged(messages, tokensBefore);
 		}
@@ -224,12 +243,18 @@ public class SummarizingStrategy implements CompactionStrategy {
 			Logger.info("Summarization compaction would re-summarize its own output;"
 				+ " truncating instead.", SummarizingStrategy.class);
 			return new TruncatingStrategy(_minPreserve)
-				.compact(messages, targetTokens, estimator, tokensBefore);
+				.compact(messages, targetTokens, estimator, tokensBefore, usage);
+		}
+
+		if (!usage.mayRequest(_providerId, _model)) {
+			Logger.info("The summarizer may not be asked; truncating instead.", SummarizingStrategy.class);
+			return new TruncatingStrategy(_minPreserve)
+				.compact(messages, targetTokens, estimator, tokensBefore, usage);
 		}
 
 		String summaryText;
 		try {
-			summaryText = callSummarizer(summarizeZone);
+			summaryText = callSummarizer(summarizeZone, usage);
 		} catch (Exception e) {
 			// Covers both legitimate transient failures (network, rate limit, a summarize
 			// zone too large for the summarizer's own context window) and genuine bugs
@@ -240,7 +265,7 @@ public class SummarizingStrategy implements CompactionStrategy {
 			Logger.warn("Summarization compaction failed, falling back to truncation: "
 				+ e.getMessage(), e, SummarizingStrategy.class);
 			return new TruncatingStrategy(_minPreserve)
-				.compact(messages, targetTokens, estimator, tokensBefore);
+				.compact(messages, targetTokens, estimator, tokensBefore, usage);
 		}
 		if (summaryText.isBlank()) {
 			// The LLM can return an empty assistant message when the provider API
@@ -251,7 +276,7 @@ public class SummarizingStrategy implements CompactionStrategy {
 			Logger.warn("Summarization returned empty response, falling back to truncation.",
 				SummarizingStrategy.class);
 			return new TruncatingStrategy(_minPreserve)
-				.compact(messages, targetTokens, estimator, tokensBefore);
+				.compact(messages, targetTokens, estimator, tokensBefore, usage);
 		}
 
 		List<Message> replacement = new ArrayList<>();
@@ -381,7 +406,7 @@ public class SummarizingStrategy implements CompactionStrategy {
 		return false;
 	}
 
-	private String callSummarizer(List<Message> messagesToSummarize)
+	private String callSummarizer(List<Message> messagesToSummarize, RequestUsageListener usage)
 			throws com.top_logic.ai.core.provider.ProviderException {
 		List<Message> prepared = prepareForSummarization(messagesToSummarize);
 		prepared.add(new UserMessage(UUID.randomUUID().toString(), Instant.now(),
@@ -399,6 +424,8 @@ public class SummarizingStrategy implements CompactionStrategy {
 		_provider.stream(request, event -> {
 			if (event instanceof StreamEvent.TextDelta delta) {
 				summary.append(delta.text());
+			} else if (event instanceof StreamEvent.MessageComplete complete) {
+				usage.requestAnswered(_providerId, _model, complete.usage());
 			}
 		});
 

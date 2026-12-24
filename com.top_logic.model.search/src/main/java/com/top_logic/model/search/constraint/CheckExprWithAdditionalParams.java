@@ -13,7 +13,7 @@ import com.top_logic.basic.config.constraint.algorithm.GenericValueDependency;
 import com.top_logic.basic.config.constraint.algorithm.PropertyModel;
 import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.ui.ModelReferenceChecker;
+import com.top_logic.model.search.expr.query.ModelReferences;
 
 /**
  * {@link GenericValueDependency} that checks that a (partial) expression is valid, when a given
@@ -53,7 +53,7 @@ public class CheckExprWithAdditionalParams extends GenericValueDependency<Expr, 
 			.filter(name -> !name.isBlank())
 			.toList();
 		try {
-			ModelReferenceChecker.checkModelElements(testExpr, names);
+			ModelReferences.checkModelElements(testExpr, names);
 		} catch (I18NRuntimeException ex) {
 			self.setProblemDescription(ex.getErrorKey());
 		}

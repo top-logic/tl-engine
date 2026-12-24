@@ -39,6 +39,8 @@ public class TableViewState {
 
 	private int _frozenCount;
 
+	private boolean _frozenCountPersonal;
+
 	private List<SortColumn> _sort = new ArrayList<>();
 
 	private Map<String, FilterState> _filters = new LinkedHashMap<>();
@@ -91,7 +93,8 @@ public class TableViewState {
 	}
 
 	/**
-	 * Per-column display widths in pixels, keyed by column name.
+	 * The display widths in pixels of the columns the user has resized, keyed by column name. Any other
+	 * column has its {@link Column#defaultWidth() default width}.
 	 */
 	public Map<String, Integer> getWidths() {
 		return _widths;
@@ -116,6 +119,27 @@ public class TableViewState {
 	 */
 	public void setFrozenCount(int frozenCount) {
 		_frozenCount = frozenCount;
+	}
+
+	/**
+	 * Whether the {@link #getFrozenCount() frozen count} is a personal choice of the user that
+	 * deviates from the count the table is configured with.
+	 *
+	 * <p>
+	 * Only such a count is persisted. A table restoring a state without it keeps its configured
+	 * count, so a later change of that configuration reaches every user who has not chosen a count
+	 * of their own.
+	 * </p>
+	 */
+	public boolean isFrozenCountPersonal() {
+		return _frozenCountPersonal;
+	}
+
+	/**
+	 * @see #isFrozenCountPersonal()
+	 */
+	public void setFrozenCountPersonal(boolean personal) {
+		_frozenCountPersonal = personal;
 	}
 
 	/**
@@ -251,6 +275,7 @@ public class TableViewState {
 		result.setHiddenColumns(new LinkedHashSet<>(_hiddenColumns));
 		result.setWidths(new LinkedHashMap<>(_widths));
 		result.setFrozenCount(_frozenCount);
+		result.setFrozenCountPersonal(_frozenCountPersonal);
 		result.setSort(new ArrayList<>(_sort));
 		result.setFilters(new LinkedHashMap<>(_filters));
 		result.setSearch(_search);

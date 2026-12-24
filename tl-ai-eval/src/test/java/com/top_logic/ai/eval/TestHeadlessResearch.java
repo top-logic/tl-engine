@@ -22,26 +22,33 @@ import test.com.top_logic.knowledge.wrap.person.TestPerson;
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
 import com.top_logic.basic.sched.SchedulerService;
 import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.ai.core.agent.AgentApplicationService;
+import com.top_logic.ai.core.agent.AgentFactory;
 import com.top_logic.ai.core.agent.AgentPolicyService;
 import com.top_logic.ai.core.agent.AgentRuntimeService;
 import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
+import com.top_logic.ai.core.agent.environment.RunEnvironment;
 import com.top_logic.ai.core.agent.subagent.SubagentRegistries;
 import com.top_logic.ai.core.agent.subagent.SubagentWorkers;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.AgentExecutionStore.ExecutionStatus;
-import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
 import com.top_logic.ai.core.execution.ExecutionRecorder;
+import com.top_logic.ai.core.execution.UsageAttribution;
+import com.top_logic.ai.core.execution.UsageLedger;
+import com.top_logic.ai.core.execution.UsageLedger.Purpose;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.GeneratedDocument;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.ai.core.limits.RunLimitSettings;
+import com.top_logic.ai.core.limits.RunLimits;
 import com.top_logic.ai.core.limits.RunLimitsConfig;
+import com.top_logic.ai.core.limits.UsageLimitFixture;
 import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.message.ToolCall;
@@ -54,6 +61,7 @@ import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
 import com.top_logic.ai.core.tools.web.WebSearchHit;
 import com.top_logic.ai.core.tools.web.WebToolsService;
+import com.top_logic.util.Resources;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -184,6 +192,61 @@ public class TestHeadlessResearch extends BasicTestCase {
 			transcript(run).contains("Which heat pump") && transcript(run).contains("24"));
 	}
 
+	/**
+	 * A limit on the agent, spent by somebody else, refuses the run of everybody the same way, and the
+	 * sentence says that the budget is shared.
+	 */
+	public void testASpentLimitOfTheAgentRefusesTheResearch() throws Exception {
+		String agent = AgentRuntimeService.chatEntryPoint();
+		bookUsage(freshAccount(), agent, "any-model");
+
+		AgentExecution run;
+		try (RunLimitSettings.Overridden limits =
+			UsageLimitFixture.limits("<usage-limit agent='" + agent + "' window='day' tokens='5000'/>")) {
+			run = awaitEnd(startInSystemContext(QUESTION, null, freshAccount().getName()));
+		}
+
+		assertEquals("No model was asked.", 0, CALLS.get());
+		assertEquals(ExecutionStatus.REJECTED.name(), run.getStatus().getName());
+		assertEquals(StopReason.BUDGET_EXHAUSTED.name(), run.getStopReason());
+		assertTrue(run.getResponse(), run.getResponse().contains(
+			Resources.getInstance(RunEnvironment.localeOf(run.getSession().getOwner()))
+				.getString(com.top_logic.ai.core.limits.I18NConstants.SCOPE_AGENT)));
+	}
+
+	/**
+	 * The pre-check of a chat resolves the agent and the model the run would use, and asks the limits
+	 * on them.
+	 */
+	public void testThePreCheckAsksTheLimitsOfTheAgentAndItsModel() throws Exception {
+		Person account = freshAccount();
+		String agent = AgentRuntimeService.chatEntryPoint();
+		String model = AgentRuntimeService.getInstance().resolveModel(agent);
+		bookUsage(account, agent, model);
+
+		try (RunLimitSettings.Overridden limits =
+			UsageLimitFixture.limits("<usage-limit agent='" + agent + "' window='day' tokens='5000'/>")) {
+			assertNotNull("The default agent of the account.", preCheck(account, null, null));
+			assertNotNull(preCheck(account, agent, null));
+			assertNull(preCheck(account, WORKER, null));
+		}
+		try (RunLimitSettings.Overridden limits = UsageLimitFixture
+			.limits("<usage-limit per='account' model='" + model + "' window='day' tokens='5000'/>")) {
+			assertNotNull(preCheck(account, null, null));
+			assertNull("The user chose another model.", preCheck(account, null, "another-model"));
+			assertNull("Another account has its own.", preCheck(freshAccount(), null, null));
+		}
+	}
+
+	private static ResKey preCheck(Person account, String agent, String model) {
+		return AgentFactory.budgetRefusal(account, RunLimits.spendReading(account), agent, model);
+	}
+
+	private static void bookUsage(Person account, String agent, String model) {
+		UsageLedger.record(new UsageAttribution(account, null, agent, null, model, Purpose.ANSWER),
+			new TokenUsage(5000, 0, 0, 0, 0), null);
+	}
+
 	/** The recorded turns of the given run, as JSON. */
 	private static String transcript(AgentExecution run) {
 		return ConversationLogSerializer.dtosToJson(AgentExecutionStore.getInstance().readTurns(run));
@@ -226,15 +289,11 @@ public class TestHeadlessResearch extends BasicTestCase {
 		return TestPerson.createPerson("headless-research-" + (++_accounts));
 	}
 
-	/** Records a finished run of the account that spent the given number of tokens. */
+	/** Records that the account has just consumed the given number of tokens. */
 	private static void recordSpend(Person account, int tokens) {
-		AgentExecutionStore store = AgentExecutionStore.getInstance();
-		AgentSession session = store.createSession(SessionKind.CHAT, account, "earlier run");
-		AgentExecution execution =
-			store.beginExecution(session, "run-" + UUID.randomUUID(), "TL_SingleAgent", "test-model", null, null);
-		store.finishExecution(execution, ExecutionStatus.COMPLETE, StopReason.COMPLETE, null,
-			new TokenUsage(tokens, 0, 0, 0, 0), null, null);
-		HistoryUtils.updateSessionRevision();
+		UsageLedger.record(
+			new UsageAttribution(account, null, "Earlier_Agent", "scripted", "eval-scripted", Purpose.ANSWER),
+			new TokenUsage(tokens, 0, 0, 0, 0), null);
 	}
 
 	/** The lead loads the skill, spawns one worker, waits, keeps the report and writes; the worker searches and reads. */

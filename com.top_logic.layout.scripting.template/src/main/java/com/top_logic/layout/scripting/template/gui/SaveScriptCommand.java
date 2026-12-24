@@ -28,6 +28,7 @@ import com.top_logic.tool.boundsec.CommandHandler;
 import com.top_logic.tool.boundsec.CommandHandlerFactory;
 import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
+import com.top_logic.tool.execution.ExecutabilityCheck;
 import com.top_logic.tool.execution.ExecutabilityRule;
 import com.top_logic.tool.execution.ExecutableState;
 
@@ -87,7 +88,7 @@ public class SaveScriptCommand extends AbstractCommandHandler {
 
 		@ListDefault({ ServerScriptSelectorExecutability.class, Executability.class })
 		@Override
-		List<PolymorphicConfiguration<? extends ExecutabilityRule>> getExecutability();
+		List<PolymorphicConfiguration<? extends ExecutabilityCheck>> getExecutability();
 
 		@FormattedDefault(DEFAULT_IMAGE)
 		@Override

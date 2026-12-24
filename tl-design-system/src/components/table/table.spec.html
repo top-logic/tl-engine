@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="/dist/components.css">
 <link rel="stylesheet" href="/specimen/specimen.css">
 <style>
+  .at-min { height: 18rem; }
   /* Die Tabelle füllt ihren Behälter (Fill-Vertrag); im Specimen begrenzt ihn die Seite. Die Tabelle trägt ihren Rand
      und Schatten selbst; nur die füllende (tl-fill) bekommt den Rahmen vom Behälter. */
   .specimen__table { height: 24rem; }
@@ -71,10 +72,12 @@
             <span class="tl-chip tl-type-label"><button type="button" aria-pressed="true" class="tl-chip__toggle"><span class="tl-chip__label">Offen</span></button><button type="button" class="tl-chip__remove tl-button tl-button--ghost tl-button--sm tl-button--icon" aria-label="Filter Offen löschen" title="Diesen Filter löschen"><i class="tl-icon-sm bi bi-x-lg tl-button__icon" aria-hidden="true"></i></button></span>
             <span class="tl-chip tl-type-label"><button type="button" aria-pressed="false" class="tl-chip__toggle"><span class="tl-chip__label">Meine Aufträge</span></button></span>
           </div>
+          <div class="tl-table__search-group">
           <span class="tl-field-group tl-table__search"><span class="tl-field-group__icon" aria-hidden="true"><i class="tl-icon-sm bi bi-search"></i></span>
             <input class="tl-field tl-type-body" placeholder="Suchen" aria-label="Angezeigte Spalten durchsuchen">
           </span>
-          <span class="tl-table__save"><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon" aria-label="Diesen Filter speichern" title="Diesen Filter speichern"><i class="tl-icon-sm bi bi-floppy tl-button__icon" aria-hidden="true"></i></button></span>
+          <span class="tl-table__save"><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-type-body" aria-label="Diesen Filter speichern" title="Diesen Filter speichern"><i class="tl-icon-sm bi bi-floppy tl-button__icon" aria-hidden="true"></i></button></span>
+          </div>
         </div>
 
         <div class="tl-table__frame">
@@ -88,25 +91,28 @@
                 </div>
                 <div class="tl-table__header-cell" role="columnheader" data-tl-state="filtered" draggable="true">
                   <button type="button" class="tl-table__sort"><span class="tl-table__label tl-type-overline">Status</span></button>
-                  <button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-table__filter tl-reveal-on-hover" aria-label="Filter" title="Filter"><i class="tl-icon-sm bi bi-funnel-fill tl-button__icon" aria-hidden="true"></i></button>
+                  <button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-table__filter tl-reveal-on-hover tl-type-body" aria-label="Filter" title="Filter"><i class="tl-icon-sm bi bi-funnel-fill tl-button__icon" aria-hidden="true"></i></button>
                   <span class="tl-table__resize" role="separator" tabindex="0" aria-valuenow="160" aria-valuemin="50" aria-orientation="vertical" aria-label="Breite von Status ändern"></span>
                 </div>
                 <div class="tl-table__header-cell" role="columnheader" draggable="true">
+                  <span class="tl-table__resize-lead" aria-hidden="true"></span>
                   <button type="button" class="tl-table__sort"><span class="tl-table__label tl-type-overline">Region</span><i class="tl-icon-sm bi bi-arrow-down tl-table__mark" aria-hidden="true"></i><span class="tl-badge tl-type-label-strong tl-nums" role="img" aria-label="Sortierstufe 2">2</span></button>
-                  <button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-table__filter tl-reveal-on-hover" aria-label="Filter" title="Filter"><i class="tl-icon-sm bi bi-funnel tl-button__icon" aria-hidden="true"></i></button>
+                  <button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-table__filter tl-reveal-on-hover tl-type-body" aria-label="Filter" title="Filter"><i class="tl-icon-sm bi bi-funnel tl-button__icon" aria-hidden="true"></i></button>
                   <span class="tl-table__resize" role="separator" tabindex="0" aria-valuenow="160" aria-valuemin="50" aria-orientation="vertical" aria-label="Breite von Region ändern"></span>
                 </div>
                 <div class="tl-table__header-cell" role="columnheader" draggable="true">
+                  <span class="tl-table__resize-lead" aria-hidden="true"></span>
                   <button type="button" class="tl-table__sort"><span class="tl-table__label tl-type-overline">Betrag</span></button>
                   <span class="tl-table__resize" role="separator" tabindex="0" aria-valuenow="160" aria-valuemin="50" aria-orientation="vertical" aria-label="Breite von Betrag ändern"></span>
                 </div>
                 <div class="tl-table__header-cell" role="columnheader" draggable="true">
+                  <span class="tl-table__resize-lead" aria-hidden="true"></span>
                   <button type="button" class="tl-table__sort"><span class="tl-table__label tl-type-overline">Verantwortlich, eine Überschrift, die mit Ellipse endet</span></button>
                   <span class="tl-table__resize" role="separator" tabindex="0" aria-valuenow="160" aria-valuemin="50" aria-orientation="vertical" aria-label="Breite von Verantwortlich ändern"></span>
                 </div>
                 <div class="tl-table__header-cell" role="columnheader" data-tl-state="pinned pinned-first">
                   <span class="tl-visually-hidden">Aktion</span>
-                  <button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-table__columns" aria-label="Spalten" title="Spalten"><i class="tl-icon-sm bi bi-gear tl-button__icon" aria-hidden="true"></i></button>
+                  <button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-table__columns tl-type-body" aria-label="Spalten" title="Spalten"><i class="tl-icon-sm bi bi-gear tl-button__icon" aria-hidden="true"></i></button>
                 </div>
               </div>
             </div>
@@ -133,7 +139,7 @@
                   <div class="tl-table__cell" role="gridcell"><span>Nord</span></div>
                   <div class="tl-table__cell" role="gridcell"><span class="tl-text tl-nums">1.250,00</span></div>
                   <div class="tl-table__cell" role="gridcell"><span>A. Becker</span></div>
-                  <div class="tl-table__cell" role="gridcell" data-tl-state="pinned pinned-first"><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon" tabindex="-1" aria-label="Öffnen" title="Öffnen"><i class="tl-icon-sm bi bi-box-arrow-up-right tl-button__icon" aria-hidden="true"></i></button></div>
+                  <div class="tl-table__cell" role="gridcell" data-tl-state="pinned pinned-first"><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-type-body" tabindex="-1" aria-label="Öffnen" title="Öffnen"><i class="tl-icon-sm bi bi-box-arrow-up-right tl-button__icon" aria-hidden="true"></i></button></div>
                 </div>
                 <!-- ausgewählt -->
                 <div class="tl-table__row" role="row" id="tbl-row-2" aria-rowindex="4" aria-selected="true" aria-level="2" draggable="true">
@@ -143,7 +149,7 @@
                   <div class="tl-table__cell" role="gridcell"><span>Nord</span></div>
                   <div class="tl-table__cell" role="gridcell"><span class="tl-text tl-nums">980,50</span></div>
                   <div class="tl-table__cell" role="gridcell"><span>C. Dorn</span></div>
-                  <div class="tl-table__cell" role="gridcell" data-tl-state="pinned pinned-first"><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon" tabindex="-1" aria-label="Öffnen" title="Öffnen"><i class="tl-icon-sm bi bi-box-arrow-up-right tl-button__icon" aria-hidden="true"></i></button></div>
+                  <div class="tl-table__cell" role="gridcell" data-tl-state="pinned pinned-first"><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-type-body" tabindex="-1" aria-label="Öffnen" title="Öffnen"><i class="tl-icon-sm bi bi-box-arrow-up-right tl-button__icon" aria-hidden="true"></i></button></div>
                 </div>
                 <!-- Cursor (aria-activedescendant des Rasters), eine Zelle mit Feld im Fehler -->
                 <div class="tl-table__row" role="row" id="tbl-row-3" aria-rowindex="5" aria-selected="false" aria-level="2" draggable="true" data-tl-state="cursor">
@@ -153,7 +159,7 @@
                   <div class="tl-table__cell" role="gridcell"><span>Nord</span></div>
                   <div class="tl-table__cell" role="gridcell"><input class="tl-field tl-type-body tl-nums" tabindex="-1" value="-12,00" aria-label="Betrag" aria-invalid="true"></div>
                   <div class="tl-table__cell" role="gridcell"><span>E. Falk</span></div>
-                  <div class="tl-table__cell" role="gridcell" data-tl-state="pinned pinned-first"><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon" tabindex="-1" aria-label="Öffnen" title="Öffnen"><i class="tl-icon-sm bi bi-box-arrow-up-right tl-button__icon" aria-hidden="true"></i></button></div>
+                  <div class="tl-table__cell" role="gridcell" data-tl-state="pinned pinned-first"><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-type-body" tabindex="-1" aria-label="Öffnen" title="Öffnen"><i class="tl-icon-sm bi bi-box-arrow-up-right tl-button__icon" aria-hidden="true"></i></button></div>
                 </div>
                 <!-- Baumzeile, zugeklappt -->
                 <div class="tl-table__row" role="row" id="tbl-row-4" aria-rowindex="6" aria-selected="false" aria-level="2" aria-expanded="false" draggable="true">
@@ -163,7 +169,7 @@
                   <div class="tl-table__cell" role="gridcell"><span>Nord</span></div>
                   <div class="tl-table__cell" role="gridcell"><span class="tl-text tl-nums">14.000,00</span></div>
                   <div class="tl-table__cell" role="gridcell"><span class="tl-text tl-type-body" data-tl-tone="secondary">G. Hahn, in Vertretung durch A. Becker bis zum Quartalsende</span></div>
-                  <div class="tl-table__cell" role="gridcell" data-tl-state="pinned pinned-first"><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon" tabindex="-1" aria-label="Öffnen" title="Öffnen"><i class="tl-icon-sm bi bi-box-arrow-up-right tl-button__icon" aria-hidden="true"></i></button></div>
+                  <div class="tl-table__cell" role="gridcell" data-tl-state="pinned pinned-first"><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-type-body" tabindex="-1" aria-label="Öffnen" title="Öffnen"><i class="tl-icon-sm bi bi-box-arrow-up-right tl-button__icon" aria-hidden="true"></i></button></div>
                 </div>
                 <!-- noch nicht geschickt: Skeleton in Zeilenhöhe -->
                 <div class="tl-table__placeholder" aria-hidden="true"><span class="tl-skeleton tl-skeleton--text"></span></div>
@@ -193,8 +199,8 @@
       <div class="tl-table tl-type-body" data-tl-striped data-tl-column-lines>
         <div class="tl-table__filter-bar">
           <div class="tl-chip-group" role="group" aria-label="Gespeicherte Filter">
-            <span class="tl-chip tl-type-label tl-table__preset"><button type="button" aria-pressed="true" class="tl-chip__toggle"><span class="tl-chip__label">Offen</span></button></span>
-            <span class="tl-chip tl-type-label tl-table__preset"><button type="button" aria-pressed="false" class="tl-chip__toggle"><span class="tl-chip__label">Meine Aufträge</span></button></span>
+            <button type="button" aria-pressed="true" class="tl-chip tl-type-label tl-table__preset"><span class="tl-chip__label">Offen</span></button>
+            <button type="button" aria-pressed="false" class="tl-chip tl-type-label tl-table__preset"><span class="tl-chip__label">Meine Aufträge</span></button>
             <span class="tl-chip tl-type-label tl-table__preset"><button type="button" aria-pressed="false" class="tl-chip__toggle" title="Offene Aufträge der Region Nord mit Liefertermin im laufenden Quartal"><span class="tl-chip__label">Offene Aufträge der Region Nord mit Liefertermin im laufenden Quartal</span></button><button type="button" class="tl-chip__remove tl-button tl-button--ghost tl-button--sm tl-button--icon" aria-label="Diesen Filter löschen" title="Diesen Filter löschen"><i class="tl-icon-sm bi bi-x-lg" aria-hidden="true"></i></button></span>
             <button type="button" class="tl-chip tl-type-label tl-table__more" aria-haspopup="menu" aria-expanded="false"><span class="tl-chip__label">+ 3 weitere<i class="tl-icon-sm bi bi-chevron-down" aria-hidden="true"></i></span></button>
           </div>
@@ -206,19 +212,19 @@
               <div class="tl-table__header-row" role="row" aria-rowindex="1" data-tl-axis="horizontal">
                 <div class="tl-table__header-cell" role="columnheader">
                   <button type="button" class="tl-table__sort"><span class="tl-table__label tl-type-overline">Name</span></button>
-                  <button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-table__filter tl-reveal-on-hover" aria-label="Filter" title="Filter"><i class="tl-icon-sm bi bi-funnel tl-button__icon" aria-hidden="true"></i></button>
+                  <button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-table__filter tl-reveal-on-hover tl-type-body" aria-label="Filter" title="Filter"><i class="tl-icon-sm bi bi-funnel tl-button__icon" aria-hidden="true"></i></button>
                 </div>
                 <div class="tl-table__header-cell" role="columnheader" data-tl-state="filtered">
                   <button type="button" class="tl-table__sort"><span class="tl-table__label tl-type-overline">Status</span></button>
-                  <button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-table__filter tl-reveal-on-hover" aria-label="Filter aktiv" title="Filter aktiv"><i class="tl-icon-sm bi bi-funnel-fill tl-button__icon" aria-hidden="true"></i></button>
+                  <button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-table__filter tl-reveal-on-hover tl-type-body" aria-label="Filter aktiv" title="Filter aktiv"><i class="tl-icon-sm bi bi-funnel-fill tl-button__icon" aria-hidden="true"></i></button>
                 </div>
                 <div class="tl-table__header-cell" role="columnheader" aria-sort="ascending">
                   <button type="button" class="tl-table__sort"><span class="tl-table__label tl-type-overline">Region</span><i class="tl-icon-sm bi bi-arrow-up tl-table__mark" aria-hidden="true"></i></button>
-                  <button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-table__filter tl-reveal-on-hover" aria-label="Filter" title="Filter"><i class="tl-icon-sm bi bi-funnel tl-button__icon" aria-hidden="true"></i></button>
+                  <button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-table__filter tl-reveal-on-hover tl-type-body" aria-label="Filter" title="Filter"><i class="tl-icon-sm bi bi-funnel tl-button__icon" aria-hidden="true"></i></button>
                 </div>
                 <div class="tl-table__header-cell" role="columnheader" data-tl-align="end">
                   <button type="button" class="tl-table__sort"><span class="tl-table__label tl-type-overline">Betrag</span></button>
-                  <button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-table__filter tl-reveal-on-hover" aria-label="Filter" title="Filter"><i class="tl-icon-sm bi bi-funnel tl-button__icon" aria-hidden="true"></i></button>
+                  <button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-table__filter tl-reveal-on-hover tl-type-body" aria-label="Filter" title="Filter"><i class="tl-icon-sm bi bi-funnel tl-button__icon" aria-hidden="true"></i></button>
                 </div>
                 <div class="tl-table__header-cell" role="columnheader">
                   <button type="button" class="tl-table__sort"><span class="tl-table__label tl-type-overline">Datum</span></button>
@@ -311,7 +317,7 @@
               <div role="row" aria-rowindex="2"><div class="tl-status tl-type-body" role="gridcell">Keine Einträge</div></div>
             </div>
           </div>
-          <button type="button" class="tl-button tl-button--ghost tl-button--icon tl-table__columns" aria-label="Spalten" title="Spalten"><i class="tl-icon-sm bi bi-gear tl-button__icon" aria-hidden="true"></i></button>
+          <button type="button" class="tl-button tl-button--ghost tl-button--icon tl-table__columns tl-type-body" aria-label="Spalten" title="Spalten"><i class="tl-icon-sm bi bi-gear tl-button__icon" aria-hidden="true"></i></button>
         </div>
       </div>
     </div>
@@ -331,12 +337,12 @@
               <input class="tl-field tl-type-body" aria-label="Spalten filtern">
             </span>
             <ul class="tl-reorder-list tl-type-body" aria-label="Spalten">
-              <li class="tl-reorder-list__item"><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-reorder-list__handle tl-reveal-on-hover" aria-label="Name verschieben"><i class="tl-icon-sm bi bi-grip-vertical tl-button__icon" aria-hidden="true"></i></button><span class="tl-reorder-list__label">Name</span></li>
-              <li class="tl-reorder-list__item"><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-reorder-list__handle tl-reveal-on-hover" aria-label="Status verschieben"><i class="tl-icon-sm bi bi-grip-vertical tl-button__icon" aria-hidden="true"></i></button><span class="tl-reorder-list__label">Status</span></li>
-              <li class="tl-reorder-list__item"><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-reorder-list__handle tl-reveal-on-hover" aria-label="Region verschieben"><i class="tl-icon-sm bi bi-grip-vertical tl-button__icon" aria-hidden="true"></i></button><span class="tl-reorder-list__label">Region</span></li>
-              <li class="tl-reorder-list__item"><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-reorder-list__handle tl-reveal-on-hover" aria-label="Verantwortlich verschieben"><i class="tl-icon-sm bi bi-grip-vertical tl-button__icon" aria-hidden="true"></i></button><span class="tl-reorder-list__label">Verantwortlich</span></li>
-              <li class="tl-reorder-list__item"><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-reorder-list__handle tl-reveal-on-hover" aria-label="Fällig am verschieben"><i class="tl-icon-sm bi bi-grip-vertical tl-button__icon" aria-hidden="true"></i></button><span class="tl-reorder-list__label">Fällig am</span></li>
-              <li class="tl-reorder-list__item"><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-reorder-list__handle tl-reveal-on-hover" aria-label="Aufwand verschieben"><i class="tl-icon-sm bi bi-grip-vertical tl-button__icon" aria-hidden="true"></i></button><span class="tl-reorder-list__label">Aufwand</span></li>
+              <li class="tl-reorder-list__item"><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-reorder-list__handle tl-reveal-on-hover tl-type-body" aria-label="Name verschieben"><i class="tl-icon-sm bi bi-grip-vertical tl-button__icon" aria-hidden="true"></i></button><span class="tl-reorder-list__label">Name</span></li>
+              <li class="tl-reorder-list__item"><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-reorder-list__handle tl-reveal-on-hover tl-type-body" aria-label="Status verschieben"><i class="tl-icon-sm bi bi-grip-vertical tl-button__icon" aria-hidden="true"></i></button><span class="tl-reorder-list__label">Status</span></li>
+              <li class="tl-reorder-list__item"><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-reorder-list__handle tl-reveal-on-hover tl-type-body" aria-label="Region verschieben"><i class="tl-icon-sm bi bi-grip-vertical tl-button__icon" aria-hidden="true"></i></button><span class="tl-reorder-list__label">Region</span></li>
+              <li class="tl-reorder-list__item"><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-reorder-list__handle tl-reveal-on-hover tl-type-body" aria-label="Verantwortlich verschieben"><i class="tl-icon-sm bi bi-grip-vertical tl-button__icon" aria-hidden="true"></i></button><span class="tl-reorder-list__label">Verantwortlich</span></li>
+              <li class="tl-reorder-list__item"><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-reorder-list__handle tl-reveal-on-hover tl-type-body" aria-label="Fällig am verschieben"><i class="tl-icon-sm bi bi-grip-vertical tl-button__icon" aria-hidden="true"></i></button><span class="tl-reorder-list__label">Fällig am</span></li>
+              <li class="tl-reorder-list__item"><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-reorder-list__handle tl-reveal-on-hover tl-type-body" aria-label="Aufwand verschieben"><i class="tl-icon-sm bi bi-grip-vertical tl-button__icon" aria-hidden="true"></i></button><span class="tl-reorder-list__label">Aufwand</span></li>
             </ul>
           </div>
           <hr class="tl-divider">
@@ -355,7 +361,7 @@
     <p class="tl-type-label">Der Trichter bleibt sichtbar, solange sein Popover offen ist (aria-expanded). Das Popover ist die Werteliste
       (filter-list.spec.html); jede Zeile wirkt sofort.</p>
     <div class="specimen__filter-anchor">
-      <button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-table__filter tl-reveal-on-hover" aria-label="Filter" aria-haspopup="dialog" aria-expanded="true"><i class="tl-icon-sm bi bi-funnel tl-button__icon" aria-hidden="true"></i></button>
+      <button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-table__filter tl-reveal-on-hover tl-type-body" aria-label="Filter" aria-haspopup="dialog" aria-expanded="true"><i class="tl-icon-sm bi bi-funnel tl-button__icon" aria-hidden="true"></i></button>
       <div class="tl-popover tl-picker tl-filter-list" role="dialog" aria-label="Filter Status">
         <div class="tl-picker__scroll" role="menu" aria-label="Status">
           <button type="button" class="tl-menu__item tl-menu__item--check tl-filter-list__all tl-type-body" role="menuitemcheckbox" aria-checked="true" tabindex="0"><span class="tl-checkbox" aria-hidden="true"></span><span class="tl-menu__label">Alle</span></button>
@@ -405,21 +411,21 @@
                 </div>
                 <div class="tl-table__row" role="row" id="ed-sel" aria-rowindex="3" aria-selected="true">
                   <div class="tl-table__cell" role="gridcell" data-test="ed-sel-name" data-kind="feld"><div class="tl-form-field tl-form-field--hidden tl-form-field--compact"><div class="tl-form-field__input tl-type-body"><input class="tl-field tl-type-body" aria-required="true" tabindex="-1" value="Auftrag 1042" aria-label="Name"></div></div></div>
-                  <div class="tl-table__cell" role="gridcell" data-test="ed-sel-datum" data-kind="feld"><div class="tl-form-field tl-form-field--hidden tl-form-field--compact"><div class="tl-form-field__input tl-type-body"><span class="tl-field-group"><input class="tl-field tl-type-body" type="date" tabindex="-1" value="2026-11-17" aria-label="Lieferdatum"><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon" tabindex="-1" aria-label="Eingabe löschen" title="Eingabe löschen"><i class="tl-icon-sm bi bi-x-lg tl-button__icon" aria-hidden="true"></i></button></span></div></div></div>
-                  <div class="tl-table__cell" role="gridcell" data-test="ed-sel-status" data-kind="feld"><div class="tl-form-field tl-form-field--hidden tl-form-field--compact"><div class="tl-form-field__input tl-type-body"><div class="tl-field tl-select tl-type-body" aria-required="true" role="combobox" tabindex="-1" aria-expanded="false" aria-haspopup="listbox" aria-label="Status"><span class="tl-select__values"><span class="tl-select__value"><span class="tl-field-value__text">In Arbeit</span></span></span><span class="tl-select__controls"><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon" tabindex="-1" aria-label="Auswahl löschen" title="Auswahl löschen"><i class="tl-icon-sm bi bi-x-lg tl-button__icon" aria-hidden="true"></i></button><span class="tl-select__arrow" aria-hidden="true"><i class="tl-icon-sm bi bi-chevron-down"></i></span></span></div></div></div></div>
+                  <div class="tl-table__cell" role="gridcell" data-test="ed-sel-datum" data-kind="feld"><div class="tl-form-field tl-form-field--hidden tl-form-field--compact"><div class="tl-form-field__input tl-type-body"><span class="tl-field-group"><input class="tl-field tl-type-body" tabindex="-1" value="17.11.2026" aria-label="Lieferdatum"><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-type-body" tabindex="-1" aria-label="Eingabe löschen" title="Eingabe löschen"><i class="tl-icon-sm bi bi-x-lg tl-button__icon" aria-hidden="true"></i></button><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-type-body" tabindex="-1" aria-haspopup="dialog" aria-expanded="false" aria-label="Datum auswählen"><i class="tl-icon-sm bi bi-calendar tl-button__icon" aria-hidden="true"></i></button></span></div></div></div>
+                  <div class="tl-table__cell" role="gridcell" data-test="ed-sel-status" data-kind="feld"><div class="tl-form-field tl-form-field--hidden tl-form-field--compact"><div class="tl-form-field__input tl-type-body"><div class="tl-field tl-select tl-type-body" aria-required="true" role="combobox" tabindex="-1" aria-expanded="false" aria-haspopup="listbox" aria-label="Status"><span class="tl-select__values"><span class="tl-select__value"><span class="tl-field-value__text">In Arbeit</span></span></span><span class="tl-select__controls"><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-type-body" tabindex="-1" aria-label="Auswahl löschen" title="Auswahl löschen"><i class="tl-icon-sm bi bi-x-lg tl-button__icon" aria-hidden="true"></i></button><span class="tl-select__arrow" aria-hidden="true"><i class="tl-icon-sm bi bi-chevron-down"></i></span></span></div></div></div></div>
                   <div class="tl-table__cell" role="gridcell" data-tl-align="end" data-test="ed-sel-menge" data-kind="feld"><div class="tl-form-field tl-form-field--hidden tl-form-field--compact"><div class="tl-form-field__input tl-type-body"><input class="tl-field tl-type-body tl-nums" aria-required="true" tabindex="-1" value="12" aria-label="Menge"></div></div></div>
                   <div class="tl-table__cell" role="gridcell" data-tl-align="end" data-test="ed-sel-summe" data-kind="lese"><span class="tl-text tl-nums">1.250,00</span></div>
                 </div>
                 <div class="tl-table__row" role="row" id="ed-err" aria-rowindex="4" aria-selected="false">
-                  <div class="tl-table__cell" role="gridcell" data-test="ed-err-name" data-kind="feld"><div class="tl-form-field tl-form-field--hidden tl-form-field--compact"><div class="tl-form-field__input tl-type-body"><input class="tl-field tl-type-body" aria-required="true" tabindex="-1" value="" aria-label="Name" aria-invalid="true"></div><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-form-field__marker" data-tl-state="error" aria-label="Fehler anzeigen" aria-expanded="false"><i class="tl-button__icon tl-icon-sm bi bi-exclamation-circle" aria-hidden="true"></i></button></div></div>
-                  <div class="tl-table__cell" role="gridcell" data-test="ed-err-datum" data-kind="feld"><div class="tl-form-field tl-form-field--hidden tl-form-field--compact"><div class="tl-form-field__input tl-type-body"><span class="tl-field-group"><input class="tl-field tl-type-body" type="date" aria-required="true" tabindex="-1" value="2026-11-17" aria-label="Lieferdatum"><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon" tabindex="-1" aria-label="Eingabe löschen" title="Eingabe löschen"><i class="tl-icon-sm bi bi-x-lg tl-button__icon" aria-hidden="true"></i></button></span></div></div></div>
-                  <div class="tl-table__cell" role="gridcell" data-test="ed-err-status" data-kind="feld"><div class="tl-form-field tl-form-field--hidden tl-form-field--compact"><div class="tl-form-field__input tl-type-body"><div class="tl-field tl-select tl-type-body" role="combobox" tabindex="-1" aria-expanded="false" aria-haspopup="listbox" aria-label="Status"><span class="tl-select__values"><span class="tl-select__value"><span class="tl-field-value__text">In Arbeit</span></span></span><span class="tl-select__controls"><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon" tabindex="-1" aria-label="Auswahl löschen" title="Auswahl löschen"><i class="tl-icon-sm bi bi-x-lg tl-button__icon" aria-hidden="true"></i></button><span class="tl-select__arrow" aria-hidden="true"><i class="tl-icon-sm bi bi-chevron-down"></i></span></span></div></div></div></div>
+                  <div class="tl-table__cell" role="gridcell" data-test="ed-err-name" data-kind="feld"><div class="tl-form-field tl-form-field--hidden tl-form-field--compact"><div class="tl-form-field__input tl-type-body"><input class="tl-field tl-type-body" aria-required="true" tabindex="-1" value="" aria-label="Name" aria-invalid="true"></div><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-form-field__marker tl-type-body" data-tl-state="error" aria-label="Fehler anzeigen" aria-expanded="false"><i class="tl-button__icon tl-icon-sm bi bi-exclamation-circle" aria-hidden="true"></i></button></div></div>
+                  <div class="tl-table__cell" role="gridcell" data-test="ed-err-datum" data-kind="feld"><div class="tl-form-field tl-form-field--hidden tl-form-field--compact"><div class="tl-form-field__input tl-type-body"><span class="tl-field-group"><input class="tl-field tl-type-body" aria-required="true" tabindex="-1" value="17.11.2026" aria-label="Lieferdatum"><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-type-body" tabindex="-1" aria-label="Eingabe löschen" title="Eingabe löschen"><i class="tl-icon-sm bi bi-x-lg tl-button__icon" aria-hidden="true"></i></button><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-type-body" tabindex="-1" aria-haspopup="dialog" aria-expanded="false" aria-label="Datum auswählen"><i class="tl-icon-sm bi bi-calendar tl-button__icon" aria-hidden="true"></i></button></span></div></div></div>
+                  <div class="tl-table__cell" role="gridcell" data-test="ed-err-status" data-kind="feld"><div class="tl-form-field tl-form-field--hidden tl-form-field--compact"><div class="tl-form-field__input tl-type-body"><div class="tl-field tl-select tl-type-body" role="combobox" tabindex="-1" aria-expanded="false" aria-haspopup="listbox" aria-label="Status"><span class="tl-select__values"><span class="tl-select__value"><span class="tl-field-value__text">In Arbeit</span></span></span><span class="tl-select__controls"><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-type-body" tabindex="-1" aria-label="Auswahl löschen" title="Auswahl löschen"><i class="tl-icon-sm bi bi-x-lg tl-button__icon" aria-hidden="true"></i></button><span class="tl-select__arrow" aria-hidden="true"><i class="tl-icon-sm bi bi-chevron-down"></i></span></span></div></div></div></div>
                   <div class="tl-table__cell" role="gridcell" data-tl-align="end" data-test="ed-err-menge" data-kind="feld"><div class="tl-form-field tl-form-field--hidden tl-form-field--compact"><div class="tl-form-field__input tl-type-body"><input class="tl-field tl-type-body tl-nums" aria-required="true" tabindex="-1" value="12" aria-label="Menge"></div></div></div>
                   <div class="tl-table__cell" role="gridcell" data-tl-align="end" data-test="ed-err-summe" data-kind="lese"><span class="tl-text tl-nums">1.250,00</span></div>
                 </div>
                 <div class="tl-table__row" role="row" id="ed-ro" aria-rowindex="5" aria-selected="false">
                   <div class="tl-table__cell" role="gridcell" data-test="ed-ro-name" data-kind="feld"><div class="tl-form-field tl-form-field--hidden tl-form-field--compact"><div class="tl-form-field__input tl-type-body"><input class="tl-field tl-type-body" aria-required="true" tabindex="-1" value="Auftrag 1044" aria-label="Name" readonly></div></div></div>
-                  <div class="tl-table__cell" role="gridcell" data-test="ed-ro-datum" data-kind="feld"><div class="tl-form-field tl-form-field--hidden tl-form-field--compact"><div class="tl-form-field__input tl-type-body"><span class="tl-field-group"><input class="tl-field tl-type-body" type="date" tabindex="-1" value="2026-11-17" aria-label="Lieferdatum" readonly></span></div></div></div>
+                  <div class="tl-table__cell" role="gridcell" data-test="ed-ro-datum" data-kind="feld"><div class="tl-form-field tl-form-field--hidden tl-form-field--compact"><div class="tl-form-field__input tl-type-body"><span class="tl-field-group"><input class="tl-field tl-type-body" tabindex="-1" value="17.11.2026" aria-label="Lieferdatum" readonly></span></div></div></div>
                   <div class="tl-table__cell" role="gridcell" data-test="ed-ro-status" data-kind="feld"><div class="tl-form-field tl-form-field--hidden tl-form-field--compact"><div class="tl-form-field__input tl-type-body"><div class="tl-field tl-select tl-type-body" role="combobox" tabindex="-1" aria-expanded="false" aria-haspopup="listbox" aria-label="Status" aria-disabled="true"><span class="tl-select__values"><span class="tl-select__value"><span class="tl-field-value__text">In Arbeit</span></span></span><span class="tl-select__controls"><span class="tl-select__arrow" aria-hidden="true"><i class="tl-icon-sm bi bi-chevron-down"></i></span></span></div></div></div></div>
                   <div class="tl-table__cell" role="gridcell" data-tl-align="end" data-test="ed-ro-menge" data-kind="feld"><div class="tl-form-field tl-form-field--hidden tl-form-field--compact"><div class="tl-form-field__input tl-type-body"><input class="tl-field tl-type-body tl-nums" aria-required="true" tabindex="-1" value="12" aria-label="Menge" readonly></div></div></div>
                   <div class="tl-table__cell" role="gridcell" data-tl-align="end" data-test="ed-ro-summe" data-kind="lese"><span class="tl-text tl-nums">1.250,00</span></div>
@@ -472,6 +478,15 @@
     </div>
   </section>
 
+  <section class="specimen__base"><p class="tl-type-heading-sm">Füllende Tabelle an ihrem Minimum unter einer Zeile zum Hochladen, in einem niedrigen Panel (table-min.test.mjs misst): der Körper des Panels scrollt, die drei Zeilen passen ganz in die Tabelle - ein Rollbereich</p>
+    <div class="tl-panel at-min" id="table-at-min">
+      <div class="tl-titlebar"><h2 class="tl-titlebar__title tl-type-heading-sm">Dokumente</h2></div>
+      <div class="tl-panel__body">
+        <div class="tl-inset tl-inset--panel"><p class="tl-type-body">Laden Sie eine Datei hoch, um sie der Liste hinzuzufügen.</p><button type="button" class="tl-button tl-button--secondary"><span class="tl-button__label">Datei wählen...</span></button></div>
+        <div class="tl-table tl-type-body tl-fill"><div class="tl-table__frame"><div class="tl-table__grid" role="grid" aria-label="Dokumente" aria-rowcount="4" tabindex="0"><div class="tl-table__header" role="rowgroup"><div class="tl-table__header-row" role="row" aria-rowindex="1"><div class="tl-table__header-cell" role="columnheader"><span class="tl-table__label tl-type-overline">Name</span></div></div></div><div class="tl-table__body" role="rowgroup" tabindex="-1"><div class="tl-table__canvas"><div class="tl-table__row" role="row" aria-rowindex="2"><div class="tl-table__cell" role="gridcell">Dokument 1</div></div><div class="tl-table__row" role="row" aria-rowindex="3"><div class="tl-table__cell" role="gridcell">Dokument 2</div></div><div class="tl-table__row" role="row" aria-rowindex="4"><div class="tl-table__cell" role="gridcell">Dokument 3</div></div></div></div></div></div><div class="tl-table__footer tl-type-label" role="status"><span class="tl-table__row-count">3 Zeilen</span></div></div>
+      </div>
+    </div>
+  </section>
 </main>
 <script>
   // Breiten und Versätze sind Daten (Zustand columns[].width, frozenColumnCount): das TSX setzt sie inline, hier das Skript.

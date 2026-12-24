@@ -214,10 +214,9 @@ public class UserMemoryTool {
 	 * The memories that answer the query, best first.
 	 *
 	 * <p>
-	 * A word-count match, deliberately: it is the behaviour a reader can predict from the query,
-	 * and it is what the vector index is meant to replace later. A memory scores one per query word
-	 * it contains, and ties keep the newest first because {@code memoriesOf} already sorted them
-	 * that way.
+	 * A word-count match, deliberately: it is the behaviour a reader can predict from the query. A
+	 * memory scores one per query word it contains, and ties keep the newest first because
+	 * {@code memoriesOf} already sorted them that way.
 	 * </p>
 	 */
 	static List<Scored> rank(List<UserMemory> memories, String query) {

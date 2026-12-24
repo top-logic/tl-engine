@@ -136,6 +136,15 @@
 							<de>Abnahmestände</de>
 						</label>
 					</nav-item>
+					<nav-item id="search"
+						icon="css:bi bi-search"
+					>
+						<view-ref view="search.view.xml"/>
+						<label>
+							<en>Search</en>
+							<de>Suche</de>
+						</label>
+					</nav-item>
 				</section>
 				<!--
 					The technical demo pages, folded away under one heading. A group holds
@@ -432,6 +441,15 @@
 							<de>Reiterüberlauf</de>
 						</label>
 					</nav-item>
+					<nav-item id="commands-demo"
+						icon="css:bi bi-keyboard"
+					>
+						<view-ref view="demo/commands-demo.view.xml"/>
+						<label>
+							<en>Keyboard shortcuts</en>
+							<de>Tastenkürzel</de>
+						</label>
+					</nav-item>
 					<nav-item id="popover-demo"
 						icon="css:bi bi-chat-square-text"
 					>
@@ -540,6 +558,15 @@
 							<de>Leserecht in Skripten</de>
 						</label>
 					</nav-item>
+					<nav-item id="approval"
+						icon="css:bi bi-lock"
+					>
+						<view-ref view="demo/approval-demo.view.xml"/>
+						<label>
+							<en>Approval rules</en>
+							<de>Freigaberegeln</de>
+						</label>
+					</nav-item>
 					<nav-item id="long-job"
 						icon="css:bi bi-hourglass-split"
 					>
@@ -601,6 +628,15 @@
 						<label>
 							<en>Live options</en>
 							<de>Mitlaufende Auswahl</de>
+						</label>
+					</nav-item>
+					<nav-item id="document-templates"
+						icon="css:bi bi-file-earmark-text"
+					>
+						<view-ref view="demo/document-templates-demo.view.xml"/>
+						<label>
+							<en>Documents from templates</en>
+							<de>Dokumente aus Vorlagen</de>
 						</label>
 					</nav-item>
 					<nav-item id="dnd-demo"

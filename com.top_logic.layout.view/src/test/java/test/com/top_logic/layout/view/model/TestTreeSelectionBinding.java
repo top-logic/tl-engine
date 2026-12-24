@@ -105,7 +105,7 @@ public class TestTreeSelectionBinding extends TestCase {
 	/** How often a child list was computed, to see which parts of the tree were touched. */
 	private int _childListCalls;
 
-	private ViewChannel _channel;
+	private DroppingViewChannel _channel;
 
 	private DefaultTreeUINodeModel _tree;
 
@@ -131,7 +131,7 @@ public class TestTreeSelectionBinding extends TestCase {
 	protected void setUp() throws Exception {
 		super.setUp();
 
-		_channel = new DefaultViewChannel("selection");
+		_channel = new DroppingViewChannel("selection");
 		_input = new DefaultViewChannel("input");
 		_children.put(ROOT, new ArrayList<>(List.of(A, B, C)));
 		_children.put(A, new ArrayList<>(List.of(A1, A2)));
@@ -520,7 +520,7 @@ public class TestTreeSelectionBinding extends TestCase {
 		DefaultTreeUINode itemNode = node(item);
 
 		item.markDeleted();
-		_channel.set(null);
+		_channel.drop(null);
 
 		assertEquals("The announced deletion asks for no selection.", Set.of(itemNode),
 			_selectionModel.getSelection());
@@ -531,6 +531,31 @@ public class TestTreeSelectionBinding extends TestCase {
 		assertEquals("The node the deleted object hung in is the selection.", Set.of(node(A)),
 			_selectionModel.getSelection());
 		assertEquals("The tree answers the deletion with its next selection.", A, _channel.get());
+	}
+
+	/**
+	 * Tests that a command deleting the selected object and clearing the channel afterwards - before
+	 * the tree hears of the deletion - leaves nothing selected: the written <code>null</code> asks
+	 * for no selection, unlike the drop announcing the deletion, so the structure change removing the
+	 * node selects nothing in its place.
+	 */
+	public void testClearedAfterDeletionSelectsNothing() {
+		DeletableItem item = new DeletableItem("item");
+		_children.put(A, new ArrayList<>(List.of(item)));
+		bind(false, NodeLocator.SEARCHING);
+		_selectionModel.setSelected(node(item), true);
+
+		item.markDeleted();
+		_channel.set(null);
+
+		assertEquals("The cleared channel is displayed.", Set.of(), _selectionModel.getSelection());
+
+		removeChild(node(A), item);
+		_binding.structureChanged();
+
+		assertEquals("Nothing is selected in place of the deleted node.", Set.of(),
+			_selectionModel.getSelection());
+		assertNull(_channel.get());
 	}
 
 	/**
@@ -547,7 +572,7 @@ public class TestTreeSelectionBinding extends TestCase {
 		Set<Object> selectedNodes = Set.copyOf(_selectionModel.getSelection());
 
 		deleted.markDeleted();
-		_channel.set(Set.of(survivor));
+		_channel.drop(Set.of(survivor));
 
 		assertEquals("The announced deletion asks for no selection.", selectedNodes,
 			Set.copyOf(_selectionModel.getSelection()));

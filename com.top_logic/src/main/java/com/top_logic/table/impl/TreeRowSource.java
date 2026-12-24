@@ -12,7 +12,6 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -170,13 +169,13 @@ public class TreeRowSource<N, R> implements RowSource<R>, RowHierarchy<R> {
 	 * </p>
 	 */
 	@Override
-	public Set<Object> containedKeys(Collection<?> keys) {
-		Set<Object> result = new LinkedHashSet<>();
+	public Map<Object, R> containedData(Collection<?> keys) {
+		Map<Object, R> result = new LinkedHashMap<>();
 		if (keys.isEmpty()) {
 			return result;
 		}
 		Set<Object> missing = new HashSet<>(keys);
-		Map<Object, Object> found = new HashMap<>();
+		Map<Object, N> found = new HashMap<>();
 		boolean complete = _structure.isFinite();
 		for (N root : _structure.roots()) {
 			collectContained(root, missing, found, complete);
@@ -185,9 +184,10 @@ public class TreeRowSource<N, R> implements RowSource<R>, RowHierarchy<R> {
 			}
 		}
 		for (Object key : keys) {
-			Object own = found.get(key);
-			if (own != null) {
-				result.add(own);
+			N node = found.get(key);
+			if (node != null) {
+				// The key of the row itself, which may be another instance than the given one.
+				result.put(_structure.key(node), _structure.businessObject(node));
 			}
 		}
 		return result;
@@ -195,15 +195,15 @@ public class TreeRowSource<N, R> implements RowSource<R>, RowHierarchy<R> {
 
 	/**
 	 * Moves the keys of the given node and its searched descendants from the given missing keys to
-	 * the found ones, each found key mapped to the key of its node.
+	 * the found ones, each found key mapped to its node.
 	 *
 	 * @param complete
 	 *        Whether the descendants of collapsed nodes are searched, too.
 	 */
-	private void collectContained(N node, Set<Object> missing, Map<Object, Object> found, boolean complete) {
+	private void collectContained(N node, Set<Object> missing, Map<Object, N> found, boolean complete) {
 		Object key = _structure.key(node);
 		if (missing.remove(key)) {
-			found.put(key, key);
+			found.put(key, node);
 		}
 		if (missing.isEmpty() || _structure.isLeaf(node) || !(complete || _expanded.contains(key))) {
 			return;

@@ -9,7 +9,8 @@
    abgesetzt (UI-Durchgang 1, „Tiefe“): Fläche, Rundung, Rand und ein leichter Schatten — außer sie füllt eine ganze
    Fläche (tl-fill). Zebra und Spaltenlinien sind Attribute an tl-table (data-tl-striped, data-tl-column-lines; die
    Dichte erbt die Tabelle von der Seite), Zahlenspalten data-tl-align="end" an Kopf- und Datenzelle; beide Zeilenformen,
-   Gruppe und gerade Zeile, sind Wörter in data-tl-state der Zeile ("group", "even"). */
+   Gruppe und gerade Zeile, sind Wörter in data-tl-state der Zeile ("group", "even"), ebenso die Zeile, die sich nicht
+   auswählen lässt ("locked"). */
 
 /* isolation hält die Marke an der Wurzel (drop-onto, drop-refused: Fläche ::before auf layer-sticky,
    drag.css) im Stapel der Tabelle: sie liegt über Filterleiste, Kopf und Zeilen, nie über einem Nachbarn
@@ -661,7 +662,8 @@
   background: var(--tl-surface-layer-muted);
 }
 
-:where(.tl-table__row:hover) {
+/* Eine gesperrte Zeile ("locked") lässt sich nicht auswählen: Zeigen auf sie verspricht nichts, sie behält ihre Fläche. */
+:where(.tl-table__row:not([data-tl-state~="locked"]):hover) {
   background: var(--tl-surface-interactive-hover);
 }
 
@@ -669,7 +671,7 @@
    dieselbe Farbe (gray-4 auf gray-3, 1,01:1) — unter dem Zeiger geschah sichtbar nichts (U62). Sie zeigen darum eine
    Stufe kräftiger, surface-interactive-strong, wie der Tabellenkopf auf derselben Fläche (skalen.md „Der Tabellenkopf
    zeigt seine Spaltengrenzen“). Nach dem Zeigen, vor der Auswahl: gewählt vor gezeigt vor Zebra bleibt. */
-:where(.tl-table[data-tl-striped] .tl-table__row[data-tl-state~="even"]:hover, .tl-table__row[data-tl-state~="group"]:hover) {
+:where(.tl-table[data-tl-striped] .tl-table__row[data-tl-state~="even"]:not([data-tl-state~="locked"]):hover, .tl-table__row[data-tl-state~="group"]:hover) {
   background: var(--tl-surface-interactive-strong);
 }
 
@@ -688,6 +690,11 @@
 
 .tl-table__row[aria-selected="true"] > .tl-table__cell:first-child {
   box-shadow: inset var(--tl-border-width-accent) 0 0 0 var(--tl-border-selected);
+}
+
+/* Vor der ziehbaren Zeile: eine gesperrte Zeile, die sich ziehen lässt, zeigt den Griff. */
+.tl-table__row[data-tl-state~="locked"] {
+  cursor: default;
 }
 
 .tl-table__row[draggable="true"] {

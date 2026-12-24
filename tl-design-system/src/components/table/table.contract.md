@@ -41,13 +41,14 @@ rechnet sie aus `--tl-size-row` (`useTokenPx`).
 | `rows[].expanded` | boolean | `aria-expanded` an Zeile und Toggle. |
 | `rows[].groupCount` | number | Nur an einer Gruppenzeile: wie viele Zeilen die Gruppe hält (`tl-table__count`). |
 | `rows[].draggable` | boolean | Die Zeile lässt sich ziehen (`draggable="true"`). |
+| `rows[].locked` | boolean | Die Zeile lässt sich nicht auswählen (`TableViewControl#setSelectable`): `data-tl-state~="locked"`, kein `aria-selected`, in der Auswahlspalte kein Kästchen; fehlt an jeder anderen Zeile. |
 | `rows[].cssClass` | string | Klasse der Anwendung an der Zeile (`row-class`, #29815); ein freier Haken für ihre Stylesheets, das Design-System liest sie nicht. |
 | `rows[].cellClasses` | Objekt | Klasse der Anwendung je Spaltenname an einzelnen Zellen der Zeile, zusätzlich zur Klasse der Spalte. |
 | `rows[].colorRole` | string | Farbrolle der Zeile (`TableView#rowColor`): `data-tl-role` an `tl-table__row`; fehlt: keine Tönung. |
 | `rows[].cellRoles` | Objekt | Farbrolle je Spaltenname an einzelnen Zellen der Zeile (`TableView#cellColor`): `data-tl-role` an `tl-table__cell`. |
 | `rows[].transferCells` | Liste | Nur im Modus „Werte übertragen“ (#30790): die Spaltennamen der Zellen der Zeile, die ihren Wert übertragen. Eine solche Zelle trägt hinter ihrem Inhalt den Knopf `tl-table__transfer`; eine Zelle, die hier fehlt, hält keinen Platz dafür. |
 | `selectionMode` | `single` \| `multi` | Bei `multi` die Auswahlspalte mit `tl-checkbox` und `aria-multiselectable="true"`. |
-| `selectAllState` | `none` \| `some` \| `all` | Was das Kopf-Kästchen zeigt (leer, teilweise, gesetzt); der Server zählt die Zeilen, auf die „alle auswählen“ wirkt — die der Filter durchlässt, eingeklappte Gruppen eingeschlossen (#29757). |
+| `selectAllState` | `none` \| `some` \| `all` | Was das Kopf-Kästchen zeigt (leer, teilweise, gesetzt); der Server zählt die Zeilen, auf die „alle auswählen“ wirkt — die der Filter durchlässt, eingeklappte Gruppen eingeschlossen (#29757), gesperrte Zeilen (`rows[].locked`) nicht. |
 | `rowCount` | string | Zeilenzahl unter der Tabelle (`tl-table__row-count`), „von …“ solange gefiltert; leer: keine Zeilenzahl. |
 | `transferTargets` | number | Nur im Modus „Werte übertragen“: wie viele ausgewählte Zeilen der Filter durchlässt. Ziel eines Knopfs `tl-table__transfer` sind sie ohne die Zeile des Knopfs; ohne Ziel ist der Knopf deaktiviert. |
 | `rowCountSelected` | string | Ausgewählte Zeilen (`tl-table__selection-count`); leer, solange keine oder nur Einzelauswahl. |
@@ -256,7 +257,7 @@ zeichnet `drag.css` (`drag.contract.md`), den Cursor-Ring `base.css`.
 
 | Attribut | Wann |
 |---|---|
-| `aria-selected` | an jeder Zeile: `"true"` ausgewählt, sonst `"false"` |
+| `aria-selected` | an jeder Zeile, die sich auswählen lässt: `"true"` ausgewählt, sonst `"false"`; an einer gesperrten Zeile (`locked`) fehlt es, das heißt für Hilfstechnik: nicht auswählbar |
 | `aria-sort` | an der Kopfzelle der ersten Sortierstufe |
 | `aria-expanded` | an aufklappbaren Zeilen und ihrem `tl-toggle` |
 | `aria-busy` | am Raster, solange Zeilen nachgeladen werden |
@@ -264,6 +265,7 @@ zeichnet `drag.css` (`drag.contract.md`), den Cursor-Ring `base.css`.
 | `aria-colspan` | an der ersten Zelle einer Gruppenzeile, wenn ihr Wert über Nachbarspalten läuft: die Zahl der Spalten, die sie deckt; die gedeckten Zellen werden nicht gezeichnet, die Zelle behält `data-col` der ersten Spalte, steht sie links fixiert, bleibt sie haften |
 | `data-tl-state~="group"` | an einer Gruppenzeile: eigene Zeilenform auf `--tl-surface-layer-muted`, der Gruppenwert halbfett (`tl-type-body-strong`), die Anzahl als Kapsel (`tl-table__count`) |
 | `data-tl-state~="even"` | an jeder zweiten Zeile, gezählt aus `rows[].index` (nicht aus dem DOM: die Zeilen sind virtuell gerendert und absolut gelegt, `nth-child` zählte die Fenster-Position); sie liest nur mit `data-tl-striped` an der Tabelle |
+| `data-tl-state~="locked"` | an einer Zeile, die sich nicht auswählen lässt: gezeigt behält sie ihre Fläche, der Zeiger bleibt der gewöhnliche (`cursor: default`; ist sie ziehbar, der Griff) |
 | `data-tl-striped` | an `tl-table`, vorhanden = an: Zebra (die geraden Zeilen auf `--tl-surface-layer-muted`); ab Werk aus |
 | `data-tl-column-lines` | an `tl-table`, vorhanden = an: Linien zwischen den Spalten in Kopf und Zeilen; ab Werk aus |
 | `data-tl-align="end"` | an Kopf- und Datenzelle einer Zahlenspalte (`ColumnKind.NUMBER`): rechtsbündig, Ziffern gleich breit; fehlt es, steht die Spalte am Anfang |
@@ -278,7 +280,7 @@ zeichnet `drag.css` (`drag.contract.md`), den Cursor-Ring `base.css`.
 | `role="separator"` | an `tl-table__resize` mit `aria-label` `js.table.columnWidth` („Breite von {0} ändern“, {0} die Überschrift der Spalte) und an `tl-table__freeze` mit `aria-label` `js.table.freezeSplitter`; `aria-orientation="vertical"`, Zeigerbedienung; der Griff der Breite zusätzlich `tabindex="0"`, `aria-valuenow` (Breite in px), `aria-valuemin`; Pfeile links/rechts um `--tl-space-md`, Home an die Mindestbreite, End passt die Spalte an ihren Inhalt an (wie der Doppelklick); das Loslassen einer Pfeiltaste sendet `columnResize` |
 | `hidden` | an jedem Element, das gerade nicht steht |
 
-Cursor, Lage, Filter, Überdeckung und Ziehen sind Zustände: die Wörter `cursor`, `group`, `even`, `frozen`, `frozen-last`, `pinned`,
+Cursor, Lage, Filter, Überdeckung und Ziehen sind Zustände: die Wörter `cursor`, `group`, `even`, `locked`, `frozen`, `frozen-last`, `pinned`,
 `pinned-first`, `filtered`, `covered` und die des Ziehens (auch `drop-target`) stehen in `data-tl-state`, nie als Modifier (Klassen-Gate).
 
 Bauteile anderer Blöcke:

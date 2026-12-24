@@ -257,14 +257,6 @@ public class ListRowSource<R> implements RowSource<R> {
 	 * {@inheritDoc}
 	 *
 	 * <p>
-	 * The data rows are the ones for the {@link #elements() backing business objects}, whatever the
-	 * filter and the collapsed groups display of them.
-	 * </p>
-	 */
-	/**
-	 * {@inheritDoc}
-	 *
-	 * <p>
 	 * The members of a collapsed group follow its header, as those of an expanded one do.
 	 * </p>
 	 */
@@ -273,21 +265,33 @@ public class ListRowSource<R> implements RowSource<R> {
 		return _grouping.columns().isEmpty() ? List.copyOf(_displayed) : groupedRows(_matching, true);
 	}
 
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * The data rows are the ones for the {@link #elements() backing business objects}, whatever the
+	 * filter and the collapsed groups display of them.
+	 * </p>
+	 */
 	@Override
-	public Set<Object> containedKeys(Collection<?> keys) {
-		Set<Object> result = new LinkedHashSet<>();
+	public Map<Object, R> containedData(Collection<?> keys) {
+		Map<Object, R> result = new LinkedHashMap<>();
 		if (keys.isEmpty()) {
 			return result;
 		}
-		Map<Object, Object> existing = new HashMap<>();
+		Set<Object> wanted = new HashSet<>(keys);
+		Map<Object, R> found = new HashMap<>();
 		for (R element : _elements) {
 			Object key = _keyOf.apply(element);
-			existing.put(key, key);
+			if (wanted.contains(key)) {
+				found.put(key, element);
+			}
 		}
 		for (Object key : keys) {
-			Object own = existing.get(key);
-			if (own != null) {
-				result.add(own);
+			R element = found.get(key);
+			if (element != null) {
+				// The key of the row itself, which may be another instance than the given one.
+				result.put(_keyOf.apply(element), element);
 			}
 		}
 		return result;

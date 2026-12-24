@@ -377,11 +377,6 @@ public class Theme {
 
 	/**
 	 * Loads the {@link ThemeSettings} for the {@link Theme} with the given ID.
-	 * 
-	 * @param log
-	 *        For error reporting, also about a settings file that cannot be read.
-	 * @param themeId
-	 *        The {@link #getThemeID() ID} of the theme to load the settings for.
 	 */
 	public static ThemeSettings loadLocalSettings(Log log, String themeId) {
 		ThemeSettings settings = new ThemeSettings();
@@ -404,7 +399,7 @@ public class Theme {
 				}
 			}
 		} catch (ConfigurationException | IOException ex) {
-			log.error("Failed to load theme settings for theme '" + themeId + "'.", ex);
+			Logger.error("Failed to load theme settings for theme '" + themeId + "'.", ex, Theme.class);
 		}
 		return settings;
 	}

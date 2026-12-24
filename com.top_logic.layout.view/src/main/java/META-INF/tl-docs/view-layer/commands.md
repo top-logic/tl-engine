@@ -1,5 +1,5 @@
 ---
-description: Read before writing commands, drops or other action chains in a .view.xml - the named arguments of a chain (command inputs with as, the value names of triggers such as activate-as, submit-as, link-as), actions with a result and their follow-up actions in <with-result> (result, as), transactions with <with-transaction>, telling the user what model-level code (a ModificationListener) changed in a commit once it succeeded (CommitActions.afterCommit, AfterCommitAction receiving the UpdateEvent of the commit, InfoService), value= on single-value actions, scripts using the arguments as variables, <write-channel clear>, branching with <if> / <switch>, <notify>, writing a binary value back into a file of the development checkout with <write-resource>, opening a web address with <open-url>, copying a text to the clipboard with <copy-to-clipboard> (confirm, the text a browser refuses to copy), opening a window of a view with <open-window> (singleton-key, channel-values, the popup blocker), toolbar groups (command cliques), the key of a command (key: shown in the tooltip and the menu entry, keyHint, aria-keyshortcuts, Ctrl as the command key on the Mac, the Option key, the Shift rule for punctuation, keys typed into text fields) and the overview of the keyboard shortcuts (?, <show-shortcuts/>, ShowShortcutsEvent, the global scope, useKeyboardBinding with a description, KeyboardScopeProvider label, activeShortcuts), floating action buttons and speed dials with <floating-action>, the access a command declares (<access> with <operation> and <create>), <create-transient>, <persist-transient>, <delete-object>, moving the keyboard focus to an element of the view with <focus element> (its target, its scope, a request waiting for the element to be built, the load check of the id), intrinsic rules following further objects with TypeObservingRule, reverting a commit with <revert-change-set>, long-running jobs with <start-job> / <job-status> (the follow-up actions of a completed job in <with-result> and of a cancelled one in <on-cancel>, a point of no return with jobUncancelable / JobMonitor.uncancelable, closing the display of an ended job, closing a dialog from the follow-up of its job), and a command written in Java (ViewCommand) and how it fails or refuses with a TopLogicException.
+description: Read before writing commands, drops or other action chains in a .view.xml - the named arguments of a chain (command inputs with as, the value names of triggers such as activate-as, submit-as, link-as), actions with a result and their follow-up actions in <with-result> (result, as), transactions with <with-transaction>, telling the user what model-level code (a ModificationListener) changed in a commit once it succeeded (CommitActions.afterCommit, AfterCommitAction receiving the UpdateEvent of the commit, InfoService), value= on single-value actions, scripts using the arguments as variables, <write-channel clear>, branching with <if> / <switch>, <notify>, writing a binary value back into a file of the development checkout with <write-resource>, opening a web address with <open-url>, copying a text to the clipboard with <copy-to-clipboard> (confirm, the text a browser refuses to copy), opening a window of a view with <open-window> (singleton-key, channel-values, the popup blocker), context menus with <context-menu> (target-channel, clicked-channel: what the menu was opened on), toolbar groups (command cliques), the key of a command (key: shown in the tooltip and the menu entry, keyHint, aria-keyshortcuts, Ctrl as the command key on the Mac, the Option key, the Shift rule for punctuation, keys typed into text fields) and the overview of the keyboard shortcuts (?, <show-shortcuts/>, ShowShortcutsEvent, the global scope, useKeyboardBinding with a description, KeyboardScopeProvider label, activeShortcuts), floating action buttons and speed dials with <floating-action>, the access a command declares (<access> with <operation> and <create>), <create-transient>, <persist-transient>, <delete-object>, moving the keyboard focus to an element of the view with <focus element> (its target, its scope, a request waiting for the element to be built, the load check of the id), intrinsic rules following further objects with TypeObservingRule, reverting a commit with <revert-change-set>, long-running jobs with <start-job> / <job-status> (the follow-up actions of a completed job in <with-result> and of a cancelled one in <on-cancel>, a point of no return with jobUncancelable / JobMonitor.uncancelable, closing the display of an ended job, closing a dialog from the follow-up of its job), and a command written in Java (ViewCommand) and how it fails or refuses with a TopLogicException.
 order: 50
 ---
 
@@ -478,8 +478,8 @@ The value is copied as plain text. A text is copied as it is, with its white spa
 An entry in the context menu of a table, copying the e-mail address of the row clicked:
 
 ```xml
-<context-menu input="contact">
-  <table types="demo:Contact" selection="contact" ...>
+<context-menu clicked-channel="contact">
+  <table types="demo:Contact" selection="selected" ...>
     ...
   </table>
   <commands>
@@ -498,6 +498,44 @@ An entry in the context menu of a table, copying the e-mail address of the row c
 - The text is computed on the server and sent to the client as a `CopyTextEvent` (`SSEUpdateQueue#copyText`); the client reports back whether it was copied, so the confirmation appears only for a text that is in the clipboard. The chain does not wait for this report.
 - A chain running without a window (headless) copies nothing and goes on.
 - Demo: *List* (`demo/data-list-demo.view.xml` in `com.top_logic.demo.react`) — *Copy e-mail* in the context menu of a contact — and *Keyboard shortcuts* (`demo/commands-demo.view.xml`) — a text of several lines copied at once, and one copied after a wait that makes the browser refuse it.
+
+## Context menus: `<context-menu>`
+
+A `<context-menu>` offers its commands of `placement="CONTEXT_MENU"` on a right click into its content, and on the context menu key or `Shift+F10` for the element carrying the keyboard cursor. Two optional attributes each name a channel that tells the commands what the menu was opened on. The menu registers these channels itself, they are visible within it only, and a command reads them through its `inputs`:
+
+```xml
+<context-menu target-channel="targets" clicked-channel="node">
+  <commands>
+    <generic-command inputs="targets" placement="CONTEXT_MENU">
+      <label><en>Delete</en><de>Löschen</de></label>
+      <executability>
+        <null-input-disabled/>
+      </executability>
+      <with-transaction>
+        <delete-object/>
+      </with-transaction>
+    </generic-command>
+    <generic-command inputs="node, selected" placement="CONTEXT_MENU">
+      <label><en>Select subtree</en><de>Teilbaum auswählen</de></label>
+      ...
+    </generic-command>
+  </commands>
+  <tree-table selection="selected" selection-mode="multi" ...>...</tree-table>
+</context-menu>
+```
+
+| Opened on | `target-channel` | `clicked-channel` |
+|---|---|---|
+| a selected element | the whole selection | the object of this element |
+| an element outside the selection | the object of this element alone | the object of this element |
+| no element: the empty area, the header of a table, the header of a group | `null`; in a diagram, the object of its `empty-area-selection` | `null` |
+
+- **Most commands read the target channel**: they act on the selection where the user opened the menu on it, and on the clicked element otherwise. Its value has the form of a selection channel: one object as itself, several as a set (see [selecting rows and nodes](doc:view-layer/tables#selecting-rows-and-nodes)).
+- **A command relative to one element reads the clicked channel**: selecting the subtree of a node must not depend on what else is selected.
+- **Opening the menu never changes the selection.** The element the menu was opened on is framed while the menu is open, so the user sees what a command acts on. A command that is to change the selection writes the selection channel (`<write-channel>`).
+- `<table>`, `<tree-table>`, `<tree>`, [`<data-list>`](doc:view-layer/lists#context-menu) and `<flow-diagram>` (article `view-layer/flow-diagrams`) report their elements to the innermost `<context-menu>` around them. A control of its own does so with `ContextMenuSupport` on the server and `useMenuTarget` of the `tl-react-bridge` on the client.
+- The commands decide on their executability, label and icon anew each time the menu opens.
+- Demo: *Demos → Subtree selection* (`demo/subtree-selection-demo.view.xml` in `com.top_logic.demo.react`).
 
 ## Opening a window of a view: `<open-window>`
 

@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 import com.top_logic.layout.react.control.ScriptingModelKey;
@@ -43,9 +44,15 @@ import com.top_logic.table.SelectionMode;
  * </p>
  *
  * <p>
+ * A {@link #setSelectable(Predicate) condition} excludes single items from the selection: such a
+ * {@link #isLocked(Object) locked} item is displayed, but the user cannot select it.
+ * </p>
+ *
+ * <p>
  * The control owning a selection publishes it: it passes a {@link #ItemSelection(Supplier, Consumer)
  * publisher} receiving the selected keys whenever the selection changes, and publishes
- * {@link #selectedKeys()} itself after {@link #setItems(Collection) displaying other items}.
+ * {@link #selectedKeys()} and {@link #lockedKeys()} itself after {@link #setItems(Collection)
+ * displaying other items}.
  * </p>
  *
  * <p>
@@ -79,6 +86,9 @@ public class ItemSelection {
 	private Object _anchor;
 
 	private Consumer<Set<Object>> _listener;
+
+	/** @see #setSelectable(Predicate) */
+	private Predicate<Object> _selectable;
 
 	/**
 	 * Creates an {@link ItemSelection} displaying no items.
@@ -170,6 +180,65 @@ public class ItemSelection {
 	 */
 	public boolean isMulti() {
 		return _mode == SelectionMode.MULTI;
+	}
+
+	/**
+	 * Restricts which items the user can select.
+	 *
+	 * <p>
+	 * An item the condition refuses is {@link #isLocked(Object) locked}, whatever the
+	 * {@link #getMode() selection mode} is: a click on it leaves the selection as it is, and a range
+	 * leaves it out, but reaches the items behind it.
+	 * </p>
+	 *
+	 * <p>
+	 * A selected item that is locked by a change stays selected until the owner of the control
+	 * takes it out: a binding to a selection channel together with the value of the channel, a
+	 * control without one by {@link #dropLocked()}.
+	 * </p>
+	 *
+	 * @param selectable
+	 *        Accepts the objects that can be selected, {@code null} for all objects. Asked whenever
+	 *        it matters, so its answer may change; the owner then publishes the
+	 *        {@link #lockedKeys()} again.
+	 */
+	public void setSelectable(Predicate<Object> selectable) {
+		_selectable = selectable;
+	}
+
+	/**
+	 * Whether the given object is displayed, but cannot be {@link #setSelectable(Predicate)
+	 * selected}.
+	 */
+	public boolean isLocked(Object item) {
+		return _selectable != null && displays(item) && !_selectable.test(item);
+	}
+
+	/**
+	 * The client keys of the {@link #isLocked(Object) locked} items, in display order.
+	 */
+	public List<String> lockedKeys() {
+		if (_selectable == null) {
+			return List.of();
+		}
+		List<String> keys = new ArrayList<>();
+		for (Object item : _items) {
+			if (isLocked(item)) {
+				keys.add(_keys.idOf(item));
+			}
+		}
+		return keys;
+	}
+
+	/**
+	 * Takes the {@link #isLocked(Object) locked} items out of the selection, without reporting it
+	 * to the {@link #setListener(Consumer) listener}.
+	 */
+	public void dropLocked() {
+		List<Object> kept = new ArrayList<>(_selection);
+		if (kept.removeIf(this::isLocked)) {
+			setSelection(kept);
+		}
 	}
 
 	/**
@@ -354,6 +423,10 @@ public class ItemSelection {
 	 * {@link #setListener(Consumer) listener}.
 	 *
 	 * <p>
+	 * A {@link #isLocked(Object) locked} object changes nothing.
+	 * </p>
+	 *
+	 * <p>
 	 * A report the listener refuses by an exception - unsaved changes the selection would replace,
 	 * say - restores the selection before and propagates.
 	 * </p>
@@ -364,15 +437,21 @@ public class ItemSelection {
 	 *        a toggle of the selected object gives the selection up.
 	 * @param range
 	 *        Whether the objects from the one selected last up to the given one are added to the
-	 *        selection; only in the selection mode {@link SelectionMode#MULTI}.
+	 *        selection; only in the selection mode {@link SelectionMode#MULTI}. Locked objects in
+	 *        between are left out.
 	 */
 	public void select(Object item, boolean toggle, boolean range) {
+		if (isLocked(item)) {
+			return;
+		}
 		Set<Object> next = new LinkedHashSet<>();
 		Object anchor = _anchor;
 		if (isMulti()) {
 			if (range && anchor != null && displays(anchor)) {
 				next.addAll(_selection);
-				next.addAll(itemsBetween(anchor, item));
+				List<Object> added = itemsBetween(anchor, item);
+				added.removeIf(this::isLocked);
+				next.addAll(added);
 			} else if (toggle) {
 				next.addAll(_selection);
 				if (!next.remove(item)) {

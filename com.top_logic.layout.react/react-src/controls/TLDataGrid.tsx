@@ -43,6 +43,9 @@ const GRID_CARD_SELECTOR = [
     + ' > .tl-data-grid__cards > [role="option"]',
 ].join(', ');
 
+/** The word of `data-tl-state` of a card that cannot be selected. */
+const CARD_LOCKED = 'locked';
+
 /** A card as the server describes it. */
 interface CardDescriptor {
   /** Stable key of the card, kept while its object is displayed. */
@@ -53,6 +56,9 @@ interface CardDescriptor {
 
   /** Whether the card may be dragged; present while cards are draggable at all. */
   draggable?: boolean;
+
+  /** Present on a card that cannot be selected (ReactDataGridControl.CARD_LOCKED). */
+  locked?: boolean;
 }
 
 /** A column as the server describes it. */
@@ -240,7 +246,7 @@ interface GridCellProps {
   /** The `data-tl-state` of the cell in the running drag. */
   cellState: string | undefined;
 
-  /** The `data-tl-state` of the given card in the running drag. */
+  /** The `data-tl-state` of the given card: whether it is locked, and its state in the running drag. */
   cardState: (card: CardDescriptor) => string | undefined;
 
   onCardDragStart: (card: CardDescriptor, event: React.DragEvent) => void;
@@ -313,7 +319,7 @@ const GridCellView: React.FC<GridCellProps> = ({
           return (
             <div
               key={card.key}
-              {...selection.optionProps(card.key, isSelected)}
+              {...selection.optionProps(card.key, isSelected, card.locked === true)}
               tabIndex={roving.tabIndexOf(index)}
               className="tl-item tl-data-grid__card"
               draggable={draggable}
@@ -387,7 +393,8 @@ const GridHeader: React.FC<{ className: string; labelId: string; label: string; 
  * click or by Enter / Space while it has the focus; a click on an interactive element inside the
  * card is left to that element. With `Ctrl` (or `Cmd`) the card is toggled instead, with `Shift`
  * the selection is extended up to it; a long press on a touch screen toggles as well, where several
- * cards may be selected.
+ * cards may be selected. A locked card takes the focus, but none of these gestures selects it; it is
+ * dragged and moved like any other.
  *
  * Cards are dragged with the drag payload every drag source of the bridge writes, so they can be
  * dropped on any control accepting their type, and a cell accepts what such a control drags.
@@ -707,6 +714,7 @@ const TLDataGrid: React.FC<TLCellProps> = ({ controlId }) => {
         select={select}
         cellState={cellState}
         cardState={(card) => stateAttr(
+          card.locked === true && CARD_LOCKED,
           dragged !== null && dragged.has(card.key) && 'dragging',
           line !== null && line.target === card.key && (line.position === 'before' ? 'drop-before' : 'drop-after'),
         )}

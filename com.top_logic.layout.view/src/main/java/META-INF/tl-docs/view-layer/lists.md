@@ -1,5 +1,5 @@
 ---
-description: Read before showing a selectable list of objects in a .view.xml in the style of a contact or message list - <data-list> (DataListElement, client TLDataList, design system tl-list) with rows, inputs, observed-types, lines (attribute / value / emphasis), <leading> avatar or icon, <trailing> metadata text or badge or a template with element-channel (e.g. a status pill with a tooltip), group-by, selection and count channels, search, a list in a collapsible <side-rail>, header commands, row-commands / row-channel / row-actions, row-css-class, and a <context-menu> around the list.
+description: Read before showing a selectable list of objects in a .view.xml in the style of a contact or message list - <data-list> (DataListElement, client TLDataList, design system tl-list) with rows, inputs, observed-types, lines (attribute / value / emphasis), <leading> avatar or icon, <trailing> metadata text or badge or a template with element-channel (e.g. a status pill with a tooltip), group-by, selection and count channels, excluding rows from the selection with selectable, search, a list in a collapsible <side-rail>, header commands, row-commands / row-channel / row-actions, row-css-class, and a <context-menu> around the list.
 order: 62
 ---
 
@@ -158,6 +158,13 @@ A change of the row object recomputes the text, its color and the tooltip togeth
 - `selection` is a two-way channel holding the selected object: a click on an entry writes it, a
   value written from elsewhere is shown as selected. `count` is a channel receiving the number of
   entries whenever they change.
+- `selectable` excludes single entries from the selection: a function of the row, which takes the
+  values of the `<inputs>` as further arguments, in the order `rows` takes them:
+  ``selectable="row -> $row.get(`demo.tickets:Ticket#status`) != `demo.tickets:TicketStatus#closed`"``,
+  or `row -> project -> …` with an input. It follows the rules of
+  [rows that cannot be selected](doc:view-layer/tables#rows-that-cannot-be-selected-selectable). The
+  `<row-commands>` and the template of a locked entry stay available; a `<context-menu>` around the
+  list, which works on the selection, does not open on it.
 - `<commands>` are buttons above the entries, ordinary view commands rendered as command buttons:
   they follow their rules - hidden, or disabled with the reason as tooltip.
 - `<row-commands>` are offered on a single entry, in a menu opened by the trigger of the entry. The

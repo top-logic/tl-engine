@@ -78,13 +78,19 @@ import com.top_logic.table.SelectionMode;
  * </p>
  *
  * <p>
+ * A {@link #setSelectable(Predicate) condition} locks single cards: such a card is displayed, but
+ * cannot be selected.
+ * </p>
+ *
+ * <p>
  * State:
  * </p>
  * <ul>
  * <li>{@link #COLUMNS}: the columns, each a map of {@link #COLUMN_KEY}, {@link #COLUMN_LABEL} and
  * {@link #COLUMN_COUNT} (the number of cards in the column, over all rows). In a grid without rows,
  * a column also holds its cards under {@link #COLUMN_CARDS}, a list of maps of {@link #CARD_KEY} and
- * {@link #CARD_CONTENT} (the card's child control).</li>
+ * {@link #CARD_CONTENT} (the card's child control), and {@link #CARD_LOCKED} for a card that cannot
+ * be selected.</li>
  * <li>{@link #ROWS}: the rows of a grid with rows, empty for a grid without rows; each a map of
  * {@link #ROW_KEY}, {@link #ROW_LABEL}, {@link #ROW_COUNT} and {@link #ROW_CELLS}, the latter a
  * list of the row's cells in the order of the {@link #COLUMNS}, each a map of {@link #CELL_KEY} and
@@ -179,6 +185,13 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 
 	/** Key of a card descriptor telling whether the card may be dragged, present while cards are. */
 	public static final String CARD_DRAGGABLE = "draggable";
+
+	/**
+	 * Key of a card descriptor that is {@code true} for a card that cannot be
+	 * {@link #setSelectable(Predicate) selected}, and absent for every other card. The card in the
+	 * headless projection has the same entry.
+	 */
+	public static final String CARD_LOCKED = "locked";
 
 	/** @see DropSupport#DRAG_ENABLED */
 	public static final String DRAG_ENABLED = DropSupport.DRAG_ENABLED;
@@ -528,7 +541,14 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 		if (_dragEnabled) {
 			cardDescriptor.put(CARD_DRAGGABLE, Boolean.valueOf(isDraggable(card.item())));
 		}
+		addLocked(cardDescriptor, card.item());
 		return cardDescriptor;
+	}
+
+	private void addLocked(Map<String, Object> cardDescriptor, Object item) {
+		if (isLocked(item)) {
+			cardDescriptor.put(CARD_LOCKED, Boolean.TRUE);
+		}
 	}
 
 	/**
@@ -558,6 +578,54 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 	@Override
 	public boolean displays(Object item) {
 		return _cellOfItem.containsKey(item);
+	}
+
+	/**
+	 * Restricts which cards can be selected.
+	 *
+	 * <p>
+	 * A card the condition refuses is locked: a click on it leaves the selection as it is, and a
+	 * range leaves it out. The controls the card displays stay operable, and the card is dragged
+	 * like any other.
+	 * </p>
+	 *
+	 * <p>
+	 * A selected card that is locked by a change stays selected until the owner of the grid takes it
+	 * out: a binding to a selection channel together with the value of the channel, a grid without
+	 * one by {@link #dropLockedCards()}.
+	 * </p>
+	 *
+	 * @param selectable
+	 *        Accepts the objects of the cards that can be selected, {@code null} for all cards.
+	 *        Asked whenever cards are published or selected.
+	 *
+	 * @see ItemSelection#setSelectable(Predicate)
+	 */
+	public void setSelectable(Predicate<Object> selectable) {
+		_cards.setSelectable(selectable);
+		pushGrid();
+	}
+
+	/**
+	 * Whether the grid displays a card for the given object that cannot be
+	 * {@link #setSelectable(Predicate) selected}.
+	 */
+	@Override
+	public boolean isLocked(Object item) {
+		return _cards.isLocked(item);
+	}
+
+	/**
+	 * Takes the {@link #isLocked(Object) locked} cards out of the selection, without reporting it
+	 * to the {@link #setSelectionListener(Consumer) selection listener}.
+	 *
+	 * <p>
+	 * To be called after the displayed cards were refreshed, by the owner of a grid whose selection
+	 * nothing else keeps up to date.
+	 * </p>
+	 */
+	public void dropLockedCards() {
+		_cards.dropLocked();
 	}
 
 	/**
@@ -635,7 +703,7 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 	 *
 	 * <p>
 	 * A key that names no displayed card - the card left the grid while the click was on its way -
-	 * changes nothing. A report the {@link #setSelectionListener(Consumer) selection listener}
+	 * changes nothing, and neither does a {@link #isLocked(Object) locked} card. A report the {@link #setSelectionListener(Consumer) selection listener}
 	 * refuses - unsaved changes the selection would replace - restores the selection displayed
 	 * before and propagates.
 	 * </p>
@@ -1057,7 +1125,8 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 	 * The {@link #COLUMNS} and {@link #ROWS} hold the controls of the cards, which are projected as
 	 * nodes of their own; the projection lists the columns with their {@link #COLUMN_LABEL label}
 	 * and {@link #COLUMN_COUNT count} and - in a grid without rows - the {@link #COLUMN_CARDS cards}
-	 * of each column as entries identifying the card. In a grid with rows, it lists the rows with
+	 * of each column as entries identifying the card, a card that cannot be selected marked with
+	 * {@link #CARD_LOCKED}. In a grid with rows, it lists the rows with
 	 * their {@link #ROW_LABEL label}, {@link #ROW_COUNT count} and {@link #ROW_CELLS cells}, each
 	 * cell with the {@link #CELL_CARDS cards} identified like those of a column. In the
 	 * {@link ProjectionMode#AGENT agent projection}, a card is identified by the key
@@ -1084,7 +1153,9 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 				for (Card card : row.cells().get(n)) {
 					String cardKey = _cards.keyOf(card.item());
 					if (cardKey != null) {
-						cards.add(_cards.identifyItem(cardKey, mode, identities));
+						Map<String, Object> cardState = _cards.identifyItem(cardKey, mode, identities);
+						addLocked(cardState, card.item());
+						cards.add(cardState);
 					}
 				}
 				columnCounts[n] += cards.size();

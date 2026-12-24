@@ -9,8 +9,9 @@ Bild passen will, liest die Tokens.
 
 | Schlüssel | Typ | Bedeutung |
 |---|---|---|
-| `columns[]` | Liste | je Spalte `key`, `label`, `count` (Karten über alle Zeilen); ohne Zeilen auch `cards[]` (je Karte `key`, `content`, `draggable`) |
+| `columns[]` | Liste | je Spalte `key`, `label`, `count` (Karten über alle Zeilen); ohne Zeilen auch `cards[]` (je Karte `key`, `content`, `draggable`, `locked`) |
 | `rows[]` | Liste | je Zeile `key`, `label`, `count` und `cells[]` in der Folge der Spalten (je Zelle `key` und `cards[]`); leer ohne Zeilen |
+| `cards[].locked` | boolean | Die Karte lässt sich nicht auswählen (`<selectable>` am `<data-grid>`): `data-tl-state~="locked"`, kein `aria-selected`; fehlt an jeder anderen Karte. |
 | `selected` | Liste | die Schlüssel der gewählten Karten: `aria-selected="true"` |
 | `multiSelect` | boolean | mehrere Karten wählbar: `aria-multiselectable="true"` an der Karten-Liste |
 | `dragEnabled`, `dragKind` | boolean, string | Karten lassen sich ziehen; die Art der Nutzlast |
@@ -22,7 +23,7 @@ Bild passen will, liest die Tokens.
 
 | Aktion | Auslöser |
 |---|---|
-| `selectCard` | Klick auf eine Karte (`toggle` mit Strg/Cmd, `range` mit Umschalt), Enter oder Leertaste auf der fokussierten Karte, langes Drücken (Touch, mehrfach wählbar) |
+| `selectCard` | Klick auf eine Karte (`toggle` mit Strg/Cmd, `range` mit Umschalt), Enter oder Leertaste auf der fokussierten Karte, langes Drücken (Touch, mehrfach wählbar); nicht an einer gesperrten Karte |
 | `dropProbe` | Ziehen über einer Zelle: fragt, ob dort abgelegt werden darf (`targetKey` ist die Karte oder die Zelle, ohne Zeilen die Spalte) |
 | `drop` | Ablegen mit dem Zeiger; Alt+Pfeil auf der fokussierten Karte (derselbe Befehl, `selection: false`, die Schlüsselliste wie beim Ziehen) |
 
@@ -32,7 +33,7 @@ Bild passen will, liest die Tokens.
 |---|---|
 | `Tab` | je Zelle ein Halt: die Karten-Liste (`useRovingFocus`) |
 | Pfeil hoch, runter | vorige, nächste Karte der Zelle |
-| `Enter`, Leertaste | wählt die Karte wie ein Klick (`selectCard`); mit Strg/Cmd bzw. Umschalt wie beim Klick |
+| `Enter`, Leertaste | wählt die Karte wie ein Klick (`selectCard`); mit Strg/Cmd bzw. Umschalt wie beim Klick; an einer gesperrten nichts |
 | Alt+Pfeil hoch, runter | verschiebt die Karte (mit den gewählten der Zelle, wenn sie gewählt ist) eine Stelle früher bzw. später; nur mit `dragEnabled` und `reorder` |
 | Alt+Pfeil links, rechts | verschiebt sie in die Nachbarzelle ihrer Zeile an dieselbe Stelle, gibt es sie dort nicht, ans Ende; nur mit `dragEnabled` |
 
@@ -53,7 +54,7 @@ fokussiert, rollt nicht: das Rollen schöbe vor dem Ziehen eine andere Karte unt
 | Zeile | `section` mit `tl-data-grid__row`, Name über `aria-labelledby` auf das `tl-data-grid__label` ihres Kopfs |
 | Zelle | `tl-data-grid__cell`; ihre Karten-Liste heißt nach Spalte und Zeile (`aria-labelledby` auf beide Beschriftungen) |
 | Karten-Liste | `tl-data-grid__cards` mit `role="listbox"`, Name über `aria-labelledby`, `aria-multiselectable` bei `multiSelect` |
-| Karte | `tl-item` mit `tl-data-grid__card`, `role="option"`, `aria-selected`; gewählt mit `tl-item__check` (`aria-hidden`), Markup wie `useItems` |
+| Karte | `tl-item` mit `tl-data-grid__card`, `role="option"`, `aria-selected` (nicht an einer gesperrten Karte); gewählt mit `tl-item__check` (`aria-hidden`), Markup wie `useItems` |
 | Zähler | `tl-badge` (Part `Badge`) mit `tl-type-label-strong tl-nums` im Kopf |
 | Ansage | `tl-data-grid__live` mit `tl-visually-hidden`, `role="status"` |
 | Grund einer Ablehnung | `tl-popover` mit `tl-drop-hint`, `role="status"` (`DropHint`, `drag.contract.md`) |
@@ -86,6 +87,7 @@ Die Schrift setzen die Typo-Klassen im TSX; `data-grid.css` setzt keine.
 | Attribut | Wann |
 |---|---|
 | `aria-selected="true"` | an der gewählten Karte (Ring und Haken aus `layout.css`) |
+| `data-tl-state~="locked"` | an einer Karte, die sich nicht auswählen lässt: kein Hof beim Zeigen, der Zeiger bleibt der gewöhnliche (`cursor: default`; ist sie ziehbar, der Griff); `aria-selected` fehlt, das heißt für Hilfstechnik: nicht auswählbar. Den Fokus nimmt sie wie jede andere |
 | `draggable="true"` | an einer Karte, die sich ziehen lässt (Zeiger `grab`) |
 | `data-tl-state~="dragging"` | an der gezogenen Karte |
 | `data-tl-state~="drop-before"`, `~="drop-after"` | an der Karte, vor bzw. hinter der abgelegt wird (Einfügelinie) |
@@ -115,6 +117,6 @@ rollenden Liste.
 ## Konformität
 
 Ein Raster besteht den Vertrag, wenn jede Zelle (ohne Zeilen jede Spalte) eine Auswahlliste mit einem Tab-Halt ist, Karten `tl-item` mit
-`role="option"` und `aria-selected` sind, Alt+Pfeil denselben `drop` schickt wie das Ziehen, Ziehen und Ablegen allein
+`role="option"` und (außer an einer gesperrten) `aria-selected` sind, Alt+Pfeil denselben `drop` schickt wie das Ziehen, Ziehen und Ablegen allein
 über `data-tl-state` gezeichnet werden, eine Ablehnung `tl-drop-hint` zeigt und im Klassen-Gate keine Klasse ohne
 `tl-`-Präfix bleibt.

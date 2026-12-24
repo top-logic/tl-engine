@@ -55,7 +55,6 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelInputs;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ChannelRefFormat;
-import com.top_logic.layout.view.channel.DeletedObjects;
 import com.top_logic.layout.view.channel.InputFunction;
 import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.layout.view.channel.InputScript;
@@ -1135,7 +1134,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		_export = export == null ? null : TableExportCommand.forTable(context, export);
 
 		_rowEditable = RowFunction.compile(context, config, Config.ROW_EDITABLE, SearchExpression::isTrue);
-		_selectable = RowFunction.compile(context, config, Config.SELECTABLE, SearchExpression::isTrue);
+		_selectable = RowFunction.selectable(context, config, Config.SELECTABLE);
 
 		_inputNames = InputRef.names(config.getInputs());
 		_typesExpr = context.getInstance(config.getTypesExpr());
@@ -1289,27 +1288,9 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		control.setRowCssClass(rowCssClass);
 		control.setRowColor(rowColor);
 		control.setRowEditable(rowEditable(inputChannels));
-		control.setSelectable(selectable(inputChannels));
+		control.setSelectable(RowFunction.selectable(_selectable.bind(inputChannels)));
 		control.setRowInputs(inputChannels);
 		return control;
-	}
-
-	/**
-	 * Which rows can be selected, as the {@link Config#getSelectable() row condition of the
-	 * selection} says.
-	 *
-	 * <p>
-	 * The condition is not asked about the row of a deleted object: it leaves the selection when the
-	 * rows are refreshed.
-	 * </p>
-	 *
-	 * @param inputChannels
-	 *        The table's input channels, whose current values the condition sees.
-	 * @return The rows that can be selected, {@code null} for every row.
-	 */
-	private Predicate<Object> selectable(List<ViewChannel> inputChannels) {
-		Function<Object, Boolean> condition = _selectable.bind(inputChannels);
-		return condition == null ? null : row -> DeletedObjects.isDeleted(row) || condition.apply(row).booleanValue();
 	}
 
 	/**
@@ -1601,7 +1582,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 
 		// Before the selection is bound, which applies the value of the channel.
 		control.setActivationColumns(activationColumns(activation, rowCommands));
-		control.setSelectable(selectable(inputChannels));
+		control.setSelectable(RowFunction.selectable(_selectable.bind(inputChannels)));
 
 		ChannelRef selectionRef = _config.getSelection();
 		B selectionBinding =

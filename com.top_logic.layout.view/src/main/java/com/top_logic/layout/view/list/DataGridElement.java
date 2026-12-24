@@ -61,6 +61,7 @@ import com.top_logic.layout.view.dnd.DragSourceBinding;
 import com.top_logic.layout.view.element.ValueLabel;
 import com.top_logic.layout.view.model.ObservedTypes;
 import com.top_logic.layout.view.model.RowSourceObserver;
+import com.top_logic.layout.view.table.RowFunction;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.model.search.expr.ReadDenied;
@@ -211,6 +212,9 @@ public class DataGridElement implements UIElement {
 
 		/** Configuration name for {@link #getSelectionMode()}. */
 		String SELECTION_MODE = "selection-mode";
+
+		/** Configuration name for {@link #getSelectable()}. */
+		String SELECTABLE = "selectable";
 
 		/** Configuration name for {@link #getElementChannel()}. */
 		String ELEMENT_CHANNEL = "element-channel";
@@ -421,7 +425,8 @@ public class DataGridElement implements UIElement {
 		 * Optional {@link ViewChannel} the object of the selected card is written to.
 		 *
 		 * <p>
-		 * The card of the object the channel holds is displayed as selected.
+		 * The card of the object the channel holds is displayed as selected. The object of a card
+		 * that is not {@link #getSelectable() selectable} is taken off the channel again.
 		 * </p>
 		 */
 		@Name(SELECTION)
@@ -452,6 +457,45 @@ public class DataGridElement implements UIElement {
 		@Name(SELECTION_MODE)
 		@ComplexDefault(SelectionMode.SingleDefault.class)
 		SelectionMode getSelectionMode();
+
+		/**
+		 * Whether a card can be selected: an expression over the object of the card.
+		 *
+		 * <p>
+		 * The expression sees the object as the variable {@value ElementAsConfig#DEFAULT_ELEMENT_AS},
+		 * or by the name given with {@value ElementAsConfig#ELEMENT_AS}, and the values of the
+		 * {@link #getInputs() inputs}. A card for which it does not yield <code>true</code> is locked,
+		 * whether the user {@link #getSelectionMode() selects} one card or several: a click on it
+		 * leaves the selection as it is, and selecting a range skips it.
+		 * </p>
+		 *
+		 * <p>
+		 * The buttons, links and fields within a locked card stay available, and it can be
+		 * {@link #getDrag() dragged} like any other.
+		 * </p>
+		 *
+		 * <p>
+		 * A selected card that becomes locked when the data or an input changes leaves the selection
+		 * and the {@link #getSelection() selection channel}, and so does the object of a locked card
+		 * another writer puts on that channel. No other card is selected in its place.
+		 * </p>
+		 *
+		 * <p>
+		 * Unset (the default), every card can be selected.
+		 * </p>
+		 *
+		 * <p>
+		 * Example of a board whose closed tickets are only displayed:
+		 * </p>
+		 *
+		 * <pre>
+		 * &lt;selectable&gt;$element.get(`demo.tickets:Ticket#status`) != `demo.tickets:TicketStatus#closed`&lt;/selectable&gt;
+		 * </pre>
+		 */
+		@Name(SELECTABLE)
+		@Nullable
+		@Supplies(value = ElementAsConfig.DEFAULT_ELEMENT_AS, renamedBy = ElementAsConfig.ELEMENT_AS)
+		PolymorphicConfiguration<? extends ItemFunction> getSelectable();
 
 		/**
 		 * Name of the channel publishing a card's object to the card content.
@@ -608,6 +652,9 @@ public class DataGridElement implements UIElement {
 
 	private final ItemFunction _rowLabelExecutor;
 
+	/** Which cards can be selected, see {@link Config#getSelectable()}. */
+	private final RowFunction<Boolean> _selectable;
+
 	private final List<UIElement> _cardContent;
 
 	/** The declared {@link Config#getDrops() drops} with their actions, in declaration order. */
@@ -629,6 +676,7 @@ public class DataGridElement implements UIElement {
 		_rowsExecutor = context.getInstance(config.getRows());
 		_rowExecutor = context.getInstance(config.getRow());
 		_rowLabelExecutor = context.getInstance(config.getRowLabel());
+		_selectable = RowFunction.selectable(context, config, Config.SELECTABLE);
 		if ((_rowsExecutor == null) != (_rowExecutor == null)) {
 			context.error("A <" + TAG_NAME + "> with '" + Config.ROWS + "' needs '" + Config.ROW
 				+ "' and vice versa: '" + Config.ROWS + "' computes the rows, '" + Config.ROW
@@ -664,6 +712,8 @@ public class DataGridElement implements UIElement {
 				() -> rowExecutor.apply(inputValues(inputs), AliveValues.aliveOrNull(item))) : null,
 			hasRows ? row -> label(_rowLabelExecutor, inputs, row) : null);
 		cards.setHideEmpty(_config.getHideEmptyRows(), _config.getHideEmptyColumns());
+
+		cards.setSelectable(RowFunction.selectable(_selectable.bind(() -> inputValues(inputs))));
 
 		List<Object> initialItems = toList(_itemsExecutor, ChannelInputs.arguments(inputs));
 		show(cards, inputs, initialItems);

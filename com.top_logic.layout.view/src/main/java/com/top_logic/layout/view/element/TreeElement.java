@@ -48,7 +48,6 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelInputs;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ChannelRefFormat;
-import com.top_logic.layout.view.channel.DeletedObjects;
 import com.top_logic.layout.view.channel.Inputs;
 import com.top_logic.layout.view.channel.ItemFunction;
 import com.top_logic.layout.view.channel.Supplies;
@@ -72,7 +71,6 @@ import com.top_logic.mig.html.DefaultMultiSelectionModel;
 import com.top_logic.mig.html.DefaultSingleSelectionModel;
 import com.top_logic.mig.html.SelectionModelOwner;
 import com.top_logic.model.TLStructuredType;
-import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.table.SelectionMode;
 
@@ -440,7 +438,7 @@ public class TreeElement implements UIElement {
 
 		_functions = new TreeFunctions(context, config);
 
-		_selectable = RowFunction.compile(context, config, Config.SELECTABLE, SearchExpression::isTrue);
+		_selectable = RowFunction.selectable(context, config, Config.SELECTABLE);
 
 		_nodeContentProvider = context.getInstance(config.getNodeContent());
 
@@ -581,26 +579,16 @@ public class TreeElement implements UIElement {
 	}
 
 	/**
-	 * Which nodes can be selected, as the {@link Config#getSelectable() condition} says.
-	 *
-	 * <p>
-	 * The condition is not asked about the node of a deleted object: it leaves the selection when it
-	 * leaves the tree.
-	 * </p>
+	 * Which nodes can be selected, as the {@link Config#getSelectable() condition} over their
+	 * objects says.
 	 *
 	 * @param inputChannels
 	 *        The input channels of the tree, whose current values the condition sees.
 	 * @return The nodes that can be selected, {@code null} for every node.
 	 */
 	private Filter<Object> selectable(List<ViewChannel> inputChannels) {
-		Function<Object, Boolean> condition = _selectable.bind(inputChannels);
-		if (condition == null) {
-			return null;
-		}
-		return node -> {
-			Object object = TreeFunctions.businessObject(node);
-			return DeletedObjects.isDeleted(object) || condition.apply(object).booleanValue();
-		};
+		Predicate<Object> selectable = RowFunction.selectable(_selectable.bind(inputChannels));
+		return selectable == null ? null : node -> selectable.test(TreeFunctions.businessObject(node));
 	}
 
 	/**

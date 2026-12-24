@@ -13,36 +13,15 @@ import java.util.stream.IntStream;
 import junit.framework.Test;
 
 import test.com.top_logic.layout.view.command.ArgumentsProbe;
-import test.com.top_logic.layout.view.security.AbstractModelAccessTest;
-import test.com.top_logic.layout.view.form.RecordingScope;
 
-import com.top_logic.basic.config.DefaultInstantiationContext;
-import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.json.JSON;
-import com.top_logic.knowledge.service.Transaction;
-import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.control.tree.ActivateNodeArguments;
 import com.top_logic.layout.react.control.tree.CollapseNodeArguments;
 import com.top_logic.layout.react.control.tree.ExpandNodeArguments;
 import com.top_logic.layout.react.control.tree.ReactTreeControl;
 import com.top_logic.layout.react.control.tree.SelectNodeArguments;
-import com.top_logic.layout.react.servlet.SSEUpdateQueue;
-import com.top_logic.layout.react.window.ReactWindowRegistry;
-import com.top_logic.layout.view.DefaultViewContext;
-import com.top_logic.layout.view.ViewContext;
-import com.top_logic.layout.view.ViewElement;
-import com.top_logic.layout.view.ViewLoader;
-import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.command.GenericViewCommand;
 import com.top_logic.layout.view.element.TreeElement;
-import com.top_logic.gui.ThemeFactory;
-import com.top_logic.layout.provider.LabelProviderService;
-import com.top_logic.element.model.DynamicModelService;
-import com.top_logic.knowledge.service.I18NConstants;
-import com.top_logic.basic.util.ResourcesModule;
-import com.top_logic.model.listen.ModelScope;
-import com.top_logic.model.TLObject;
-import com.top_logic.model.search.expr.config.SearchBuilder;
 
 /**
  * Tests the {@link TreeElement.Config#getSelectable() condition} which nodes of a {@code <tree>} can
@@ -54,7 +33,7 @@ import com.top_logic.model.search.expr.config.SearchBuilder;
  * objects shows the project of the test model with its steps.
  * </p>
  */
-public class TestTreeSelectable extends AbstractModelAccessTest {
+public class TestTreeSelectable extends AbstractSelectableTest {
 
 	private static final String A = "a";
 
@@ -63,20 +42,6 @@ public class TestTreeSelectable extends AbstractModelAccessTest {
 	private static final String A2 = "a2";
 
 	private static final String B = "b";
-
-	private static final String FOREIGN = "foreign";
-
-	/** Name of the selection channel. */
-	private static final String SELECTED = "selected";
-
-	/** Name of the input the condition reads. */
-	private static final String LOCKED = "locked";
-
-	/** Name of the input holding the project. */
-	private static final String PROJECT_CHANNEL = "project";
-
-	/** Name of the views given inline. */
-	private static final String INLINE_VIEW = "inline-selectable.view.xml";
 
 	private static final String MULTI = "selection-mode=\"multi\"";
 
@@ -107,65 +72,6 @@ public class TestTreeSelectable extends AbstractModelAccessTest {
 		</view>
 		""".replace("PROJECT", qualified(PROJECT)).replace("STEPS", STEPS).replace("STEP", qualified(STEP))
 		.replace("NAME", NAME);
-
-	private RecordingScope _scope;
-
-	private ViewContext _context;
-
-	private DefaultViewChannel _selected;
-
-	private DefaultViewChannel _locked;
-
-	private TLObject _first;
-
-	private TLObject _second;
-
-	@Override
-	protected void setUp() throws Exception {
-		super.setUp();
-		ArgumentsProbe.reset();
-		_scope = new RecordingScope();
-		_context = new DefaultViewContext(
-			new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test")) {
-				@Override
-				public ModelScope getModelScope() {
-					return _scope;
-				}
-			});
-		_selected = register(SELECTED);
-		_locked = register(LOCKED);
-		register(PROJECT_CHANNEL).set(_project);
-		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
-			_first = newNamed("first");
-			_second = newNamed("second");
-			_project.tUpdateByName(STEPS, List.of(_first, _second));
-			tx.commit();
-		}
-	}
-
-	private static TLObject newNamed(String name) {
-		TLObject result = DynamicModelService.getFactoryFor(MODULE).createObject(type(STEP));
-		result.tUpdateByName(NAME, name);
-		return result;
-	}
-
-	private DefaultViewChannel register(String name) {
-		DefaultViewChannel channel = new DefaultViewChannel(name);
-		_context.registerChannel(name, channel);
-		return channel;
-	}
-
-	@Override
-	protected void tearDown() throws Exception {
-		ArgumentsProbe.reset();
-		_scope = null;
-		_context = null;
-		_selected = null;
-		_locked = null;
-		_first = null;
-		_second = null;
-		super.tearDown();
-	}
 
 	/** A locked node is neither selected nor activated, and leaves the selection as it is. */
 	public void testLockedNode() throws Exception {
@@ -283,11 +189,7 @@ public class TestTreeSelectable extends AbstractModelAccessTest {
 		ReactTreeControl tree = attached(OBJECTS, BOUND);
 		renameStep(_second, "closed");
 		select(tree, 0);
-		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
-			_project.tUpdateByName(STEPS, List.of(_second));
-			tx.commit();
-		}
-		_scope.reportUpdate(_project);
+		setSteps(List.of(_second));
 		assertNull(_selected.get());
 		assertEquals(List.of(), selectedNodes(tree));
 	}
@@ -308,14 +210,6 @@ public class TestTreeSelectable extends AbstractModelAccessTest {
 		}
 	}
 
-	private void renameStep(TLObject step, String name) throws Exception {
-		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
-			step.tUpdateByName(NAME, name);
-			tx.commit();
-		}
-		_scope.reportUpdate(step);
-	}
-
 	private static void select(ReactTreeControl tree, int index) throws Exception {
 		tree.executeClientCommand(ReactTreeControl.SELECT_COMMAND,
 			Map.of(SelectNodeArguments.NODE_ID, nodeId(tree, index)));
@@ -327,20 +221,7 @@ public class TestTreeSelectable extends AbstractModelAccessTest {
 	}
 
 	private ReactTreeControl attached(String view, String attributes) throws Exception {
-		becomeUser(_root);
-		ViewElement.Config config = ViewLoader
-			.parseConfig(List.of(CharacterContents.newContent(view.formatted(attributes), INLINE_VIEW)));
-		DefaultInstantiationContext instantiation = new DefaultInstantiationContext(TestTreeSelectable.class);
-		TreeElement element = (TreeElement) instantiation.getInstance(config.getContent());
-		instantiation.checkErrors();
-		ReactTreeControl result = (ReactTreeControl) element.createControl(_context);
-		result.attach();
-		return result;
-	}
-
-	private static void dispose(ReactTreeControl tree) {
-		tree.detach();
-		tree.cleanupTree();
+		return (ReactTreeControl) attachedControl(view.formatted(attributes));
 	}
 
 	private static String nodeId(ReactTreeControl tree, int index) throws Exception {
@@ -372,13 +253,9 @@ public class TestTreeSelectable extends AbstractModelAccessTest {
 		return (List<Map<?, ?>>) ((Map<?, ?>) JSON.fromString(tree.stateAsJSON())).get(ReactTreeControl.NODES);
 	}
 
-	/**
-	 * The test suite, starting the services displaying the nodes and the scripting computing the
-	 * tree.
-	 */
+	/** The test suite. */
 	public static Test suite() {
-		return suiteWith(TestTreeSelectable.class, ThemeFactory.Module.INSTANCE, ResourcesModule.Module.INSTANCE,
-			LabelProviderService.Module.INSTANCE, SearchBuilder.Module.INSTANCE);
+		return selectableSuite(TestTreeSelectable.class);
 	}
 
 }

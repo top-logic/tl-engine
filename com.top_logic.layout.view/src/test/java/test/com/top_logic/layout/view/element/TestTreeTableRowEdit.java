@@ -529,6 +529,36 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * The rules of the subtree selection follow an input they read while the rows are edited; an
+	 * input leaving their results as they are changes nothing.
+	 */
+	public void testSubtreeRulesFollowInput() throws Exception {
+		DefaultViewChannel skipped = new DefaultViewChannel("skipped");
+		_context.registerChannel("skipped", skipped);
+		becomeUser(_root);
+		FormControl form = newForm();
+		RowSetTableControl table = (RowSetTableControl) treeTable(RowEditPolicy.ALL, " selection-mode='multi'",
+			"<subtree-selection-filter>$skipped != 'all'</subtree-selection-filter>", true, PROJECT_CHANNEL + ",skipped")
+				.createControl(_context);
+		table.attach();
+		try {
+			assertTrue(form.enterEditMode());
+			TableViewControl<TLObject> control = table.getTableControl();
+			control.selectRow(_substepA1);
+			assertSubtreeState(control, 0, false, "some");
+
+			skipped.set("none");
+			assertSubtreeState(control, 0, false, "some");
+			skipped.set("all");
+			assertSame("The table stays.", control, table.getTableControl());
+			assertSubtreeState(control, 0, false, "none");
+			form.executeCancel();
+		} finally {
+			table.detach();
+		}
+	}
+
+	/**
 	 * Asserts what the client learns about the row at the given index to draw its checkbox: whether
 	 * the row is selected itself, and how completely the rows of its subtree below it are selected.
 	 *
@@ -1464,11 +1494,19 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 	 */
 	private static TreeTableElement treeTable(RowEditPolicy policy, String attributes, String content,
 			boolean selection) throws ConfigurationException {
+		return treeTable(policy, attributes, content, selection, PROJECT_CHANNEL);
+	}
+
+	/**
+	 * A row-editing tree table over the project reading the given comma-separated input channels.
+	 */
+	private static TreeTableElement treeTable(RowEditPolicy policy, String attributes, String content,
+			boolean selection, String inputs) throws ConfigurationException {
 		DefaultInstantiationContext context = new DefaultInstantiationContext(TestTreeTableRowEdit.class);
 		String start = TREE_TABLE + " row-edit='" + policy.name() + "'" + attributes
 			+ (selection ? " selection='" + SELECTED + "'" : "");
 		TreeTableElement result =
-			(TreeTableElement) context.getInstance((PolymorphicConfiguration<?>) parse(start, content));
+			(TreeTableElement) context.getInstance((PolymorphicConfiguration<?>) parse(start, content, inputs));
 		context.checkErrors();
 		return result;
 	}
@@ -1497,7 +1535,12 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 	 *        Further content in front of the columns.
 	 */
 	private static ConfigurationItem parse(String start, String content) throws ConfigurationException {
-		String xml = "<" + start + COLLAPSED + " inputs='" + PROJECT_CHANNEL + "' root='$" + PROJECT_CHANNEL + "'"
+		return parse(start, content, PROJECT_CHANNEL);
+	}
+
+	private static ConfigurationItem parse(String start, String content, String inputs)
+			throws ConfigurationException {
+		String xml = "<" + start + COLLAPSED + " inputs='" + inputs + "' root='$" + PROJECT_CHANNEL + "'"
 			+ " types='" + qualified(STEP) + "," + qualified(ITEM) + "'>"
 			+ "<children>" + CHILDREN + "</children>"
 			+ content

@@ -1289,7 +1289,8 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		control.setRowCssClass(rowCssClass);
 		control.setRowColor(rowColor);
 		control.setRowEditable(rowEditable(inputChannels));
-		control.setSelectable(selectable(inputChannels), inputChannels);
+		control.setSelectable(selectable(inputChannels));
+		control.setRowInputs(inputChannels);
 		return control;
 	}
 

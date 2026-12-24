@@ -569,16 +569,71 @@ public class TestRowSetTableSelection extends AbstractModelAccessTest {
 		}
 	}
 
-	/** Whether the row of the item with the given name has a button in the last column. */
-	private static boolean offersActivation(TableViewControl<TLObject> control, String name) throws Exception {
+	/**
+	 * The class and the color role of the rows follow the inputs they read, in view and in edit
+	 * mode, without a cell being built again. An input leaving their results as they are changes
+	 * nothing.
+	 */
+	public void testInputStylesRows() throws Exception {
+		DefaultViewChannel marked = new DefaultViewChannel("marked");
+		_context.registerChannel("marked", marked);
+		String name = "$row.get(`" + qualified(ITEM) + "#" + NAME + "`)";
+		Map<String, String> functions = Map.of(
+			"cssClass", "<row-class>if(" + name + " == $marked, 'my-marked', null)</row-class>",
+			"colorRole", "<row-role>if(" + name + " == $marked, 'warning', null)</row-role>");
+		for (Map.Entry<String, String> function : functions.entrySet()) {
+			for (String policy : List.of("ALL", "SELECTED")) {
+				for (boolean edit : new boolean[] { false, true }) {
+					marked.set(null);
+					RowSetTableControl table = table(policy, "multi",
+						"<inputs><input channel='marked'/></inputs>" + function.getValue());
+					table.attach();
+					try {
+						if (edit) {
+							assertTrue(_form.enterEditMode());
+						}
+						TableViewControl<TLObject> control = table.getTableControl();
+						Object cells = rowState(control, "x").get("cells");
+						assertNull(rowState(control, "x").get(function.getKey()));
+
+						interaction(() -> marked.set("x"));
+						String context = function.getKey() + ", " + policy + ", edit=" + edit;
+						assertNotNull(context, rowState(control, "x").get(function.getKey()));
+						assertNull(context, rowState(control, "y").get(function.getKey()));
+						assertSame("The table stays.", control, table.getTableControl());
+						assertEquals("The cells stay.", cells, rowState(control, "x").get("cells"));
+
+						interaction(() -> marked.set("nothing"));
+						assertNull(context, rowState(control, "x").get(function.getKey()));
+						if (edit) {
+							_form.executeCancel();
+						}
+					} finally {
+						table.detach();
+					}
+				}
+			}
+		}
+	}
+
+	/**
+	 * What the client receives of the row of the item with the given name.
+	 *
+	 * @implNote The keys of the state are private to the {@link TableViewControl}.
+	 */
+	private static Map<?, ?> rowState(TableViewControl<TLObject> control, String name) throws Exception {
 		List<Row<TLObject>> rows = control.getView().rows(0, control.getView().rowCount());
 		int index = 0;
 		while (!name.equals(rows.get(index).data().tValueByName(NAME))) {
 			index++;
 		}
 		Map<?, ?> state = (Map<?, ?>) JSON.fromString(control.stateAsJSON());
-		// The state keys are private to the control.
-		Map<?, ?> cells = (Map<?, ?>) ((Map<?, ?>) ((List<?>) state.get("rows")).get(index)).get("cells");
+		return (Map<?, ?>) ((List<?>) state.get("rows")).get(index);
+	}
+
+	/** Whether the row of the item with the given name has a button in the last column. */
+	private static boolean offersActivation(TableViewControl<TLObject> control, String name) throws Exception {
+		Map<?, ?> cells = (Map<?, ?>) rowState(control, name).get("cells");
 		String column = control.getView().columns().get(control.getView().columns().size() - 1).name();
 		Map<?, ?> cell = (Map<?, ?>) cells.get(column);
 		return "TLButton".equals(cell.get(ChildControl.MODULE__PROP));

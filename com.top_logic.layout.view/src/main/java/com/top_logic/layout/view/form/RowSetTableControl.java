@@ -353,17 +353,17 @@ public class RowSetTableControl extends ReactPanelControl {
 	/** @see #setRowEditable(Predicate) */
 	private Predicate<Object> _rowEditable;
 
-	/** @see #setSelectable(Predicate, List) */
+	/** @see #setSelectable(Predicate) */
 	private Predicate<Object> _selectable;
 
-	/** The channels the {@link #_selectable} condition reads. */
-	private List<ViewChannel> _selectableInputs = List.of();
+	/** @see #setRowInputs(List) */
+	private List<ViewChannel> _rowInputs = List.of();
 
-	/** The registration on the {@link #_selectableInputs}, while displayed. */
-	private Registration _selectableRegistration = Registration.NONE;
+	/** The registration on the {@link #_rowInputs}, while displayed. */
+	private Registration _rowInputRegistration = Registration.NONE;
 
-	/** Observes the objects on the {@link #_selectableInputs}, {@code null} without a condition. */
-	private ChannelObjectObserver _selectableObserver;
+	/** Observes the objects on the {@link #_rowInputs}, {@code null} without inputs. */
+	private ChannelObjectObserver _rowInputObserver;
 
 	/** @see #setSubtreeSelection(SubtreeSelection) */
 	private SubtreeSelection<TLObject> _subtreeSelection;
@@ -750,7 +750,7 @@ public class RowSetTableControl extends ReactPanelControl {
 	protected void onAttach() {
 		super.onAttach();
 		_arrangement.attach(_context.getModelScope());
-		observeSelectableInputs();
+		observeRowInputs();
 		if (formControl() != null) {
 			formControl().addFieldChangeListener(_formListener);
 		}
@@ -764,7 +764,7 @@ public class RowSetTableControl extends ReactPanelControl {
 		// displayed, and becoming displayed again resumes observing. Dropping it is reserved for a
 		// table rebuild and for disposal, where a new observation begins (or none at all).
 		_arrangement.detach();
-		stopObservingSelectableInputs();
+		stopObservingRowInputs();
 		if (formControl() != null) {
 			formControl().removeFieldChangeListener(_formListener);
 		}
@@ -1258,49 +1258,73 @@ public class RowSetTableControl extends ReactPanelControl {
 	 *
 	 * @param selectable
 	 *        Whether a row can be selected, {@code null} for every row.
-	 * @param inputs
-	 *        The channels the condition reads. They are followed also while the rows are edited in a
-	 *        form, where the rows themselves do not follow their inputs.
 	 */
-	public void setSelectable(Predicate<Object> selectable, List<ViewChannel> inputs) {
-		stopObservingSelectableInputs();
+	public void setSelectable(Predicate<Object> selectable) {
 		_selectable = selectable;
-		_selectableInputs = selectable == null ? List.of() : inputs;
-		_selectableObserver = _selectableInputs.isEmpty() ? null
-			: new ChannelObjectObserver(_selectableInputs, Set.of(), this::selectableInputChanged);
-		if (isAttached()) {
-			observeSelectableInputs();
-		}
-	}
-
-	private void observeSelectableInputs() {
-		if (_selectableObserver != null) {
-			_selectableRegistration = ChannelInputs.observe(_selectableInputs, this::selectableInputChanged);
-			_selectableObserver.attach(_context.getModelScope());
-		}
-	}
-
-	private void stopObservingSelectableInputs() {
-		_selectableRegistration.dispose();
-		_selectableRegistration = Registration.NONE;
-		if (_selectableObserver != null) {
-			_selectableObserver.detach();
-		}
 	}
 
 	/**
-	 * Follows an input of the {@link #setSelectable(Predicate, List) condition} while the rows are
-	 * edited. Otherwise, the {@link RowArrangement#observe(RowArrangement.Display) observation of the
-	 * rows} reports the change.
+	 * Names the channels read by the functions that are computed with every push of the rows: the
+	 * {@link #setRowCssClass(Function) CSS class} and the {@link #setRowColor(Function) color role}
+	 * of a row, the {@link #setSubtreeSelection(SubtreeSelection) rules of the subtree selection} and
+	 * the {@link #setSelectable(Predicate) condition of the selection}.
+	 *
+	 * <p>
+	 * A change of such a channel, or of an object it holds, pushes the rows again while they are
+	 * edited, where the rows themselves do not follow their inputs. Neither the rows nor their cells
+	 * are built again. Outside an edit session, the {@link #setRowArrangement(RowArrangement)
+	 * arrangement} observing the rows reports the change.
+	 * </p>
+	 *
+	 * @param inputs
+	 *        The channels, empty (the default) for functions reading none.
 	 */
-	private void selectableInputChanged() {
+	public void setRowInputs(List<ViewChannel> inputs) {
+		stopObservingRowInputs();
+		_rowInputs = inputs;
+		_rowInputObserver =
+			inputs.isEmpty() ? null : new ChannelObjectObserver(inputs, Set.of(), this::rowInputChanged);
+		if (isAttached()) {
+			observeRowInputs();
+		}
+	}
+
+	private void observeRowInputs() {
+		if (_rowInputObserver != null) {
+			_rowInputRegistration = ChannelInputs.observe(_rowInputs, this::rowInputChanged);
+			_rowInputObserver.attach(_context.getModelScope());
+		}
+	}
+
+	private void stopObservingRowInputs() {
+		_rowInputRegistration.dispose();
+		_rowInputRegistration = Registration.NONE;
+		if (_rowInputObserver != null) {
+			_rowInputObserver.detach();
+		}
+	}
+
+	private void rowInputChanged() {
 		if (isEditing() && _tableControl != null) {
-			updateSelectability();
+			repaintForInputs();
 		}
 	}
 
 	/**
-	 * Whether the given row can be selected now, see {@link #setSelectable(Predicate, List)}.
+	 * Pushes the rows again, if something computed with every push may read the
+	 * {@link #setRowInputs(List) inputs}.
+	 */
+	private void repaintForInputs() {
+		if (_selectable != null) {
+			// Pushes the rows as well.
+			updateSelectability();
+		} else if (_rowCssClass != null || _rowColor != null || _subtreeSelection != null) {
+			_tableControl.repaintRows();
+		}
+	}
+
+	/**
+	 * Whether the given row can be selected now, see {@link #setSelectable(Predicate)}.
 	 */
 	private boolean isSelectable(TLObject row) {
 		RowSetEditSession session = isEditing() ? session() : null;
@@ -2216,10 +2240,10 @@ public class RowSetTableControl extends ReactPanelControl {
 				if (refreshColumnsAndDeclaredFilters(existence, view, columns)) {
 					// Pushes the rows again as well, for their row class and role.
 					table.refreshFilters();
-				} else if (_rowCssClass != null || _rowColor != null || _subtreeSelection != null) {
-					table.repaintRows();
+					updateSelectability();
+				} else {
+					repaintForInputs();
 				}
-				updateSelectability();
 			}
 		};
 		if (isEditing()) {
@@ -2560,7 +2584,7 @@ public class RowSetTableControl extends ReactPanelControl {
 	}
 
 	/**
-	 * Asks again which rows {@link #setSelectable(Predicate, List) can be selected}, after a value or an
+	 * Asks again which rows {@link #setSelectable(Predicate) can be selected}, after a value or an
 	 * input the condition may read has changed, and lets the selection and its channel follow.
 	 */
 	private void updateSelectability() {
@@ -3472,7 +3496,7 @@ public class RowSetTableControl extends ReactPanelControl {
 	 * </p>
 	 *
 	 * <p>
-	 * Which rows {@link #setSelectable(Predicate, List) can be selected} is asked again.
+	 * Which rows {@link #setSelectable(Predicate) can be selected} is asked again.
 	 * </p>
 	 */
 	private void updateCells() {
@@ -3633,7 +3657,7 @@ public class RowSetTableControl extends ReactPanelControl {
 	@Override
 	protected void onCleanup() {
 		_arrangement.release();
-		stopObservingSelectableInputs();
+		stopObservingRowInputs();
 		disposeExistence();
 		disposeHeaders();
 		disposeFilterBinding();

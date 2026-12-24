@@ -18,7 +18,9 @@ import com.top_logic.table.SelectionMode;
  *
  * <p>
  * The keys of the binding are the {@link Row#key() row keys}, and a table displays several selected
- * rows in {@link SelectionMode#MULTI} only.
+ * rows in {@link SelectionMode#MULTI} only. A row the table does not let the user
+ * {@link TableViewControl#setSelectable(java.util.function.Predicate) select} is refused: its object
+ * is taken out of the channel value.
  * </p>
  *
  * <p>
@@ -75,6 +77,11 @@ public class TableSelectionBinding extends SelectionChannelBinding {
 	 * channel up to whatever is left of the selection. A selected row that a filter or a collapsed
 	 * group merely hides is still part of the data and keeps the channel value.
 	 * </p>
+	 *
+	 * <p>
+	 * To be called as well after {@link TableViewControl#repaintRows()}, when it may have dropped rows
+	 * from the selection that can no longer be selected.
+	 * </p>
 	 */
 	public void rowsRefreshed() {
 		refreshed();
@@ -93,6 +100,11 @@ public class TableSelectionBinding extends SelectionChannelBinding {
 	@Override
 	protected boolean canDisplaySeveral() {
 		return _table.getSelectionMode() == SelectionMode.MULTI;
+	}
+
+	@Override
+	protected Set<Object> refusedKeys(Set<Object> keys) {
+		return _table.lockedKeys(keys);
 	}
 
 	/**

@@ -19,7 +19,7 @@ import com.top_logic.layout.view.channel.ViewChannel;
  * <p>
  * The channel is the shared selection: several selectors, a detail panel and a command's
  * executability can all be bound to the same one. A selector is therefore only one of its writers,
- * and it writes it in exactly two situations:
+ * and it writes it in exactly three situations:
  * </p>
  *
  * <ul>
@@ -31,6 +31,10 @@ import com.top_logic.layout.view.channel.ViewChannel;
  * The value names something nobody can see any more, so the surviving selection is written in its
  * place: the one key that is left as that object, several as the {@link Set} of them, none as
  * <code>null</code>.</li>
+ * <li>The value names a key this selector has an element for, but {@link #refusedKeys(Set) refuses}
+ * to select - whoever wrote it, or because the selector refuses an element it displayed as selected
+ * since a change of its data or its inputs. The value is written again without exactly the refused
+ * objects, see below.</li>
  * </ul>
  *
  * <p>
@@ -63,6 +67,17 @@ import com.top_logic.layout.view.channel.ViewChannel;
  * here" like any other foreign value, and leaves the channel alone. A selector showing a single
  * selected element cannot display such a value at all: it shows no selection and leaves the channel
  * alone for the same reason.
+ * </p>
+ *
+ * <p>
+ * An element the selector {@link #refusedKeys(Set) refuses} to select is displayed as part of no
+ * selection, and its object is taken out of the channel value: a single one leaves
+ * <code>null</code>, one of several the others - also those the selector has no element for, which
+ * are not its to remove, and also where the selector shows a single selected element only. The
+ * channel is written once the notification telling about the value has completed, so that all its
+ * listeners end up with the reduced value. A channel that cannot be written, or refuses the write
+ * for unsaved changes, keeps its value; the selector displays it as if it did not name the refused
+ * elements.
  * </p>
  *
  * <p>
@@ -112,6 +127,8 @@ public abstract class SelectionChannelBinding {
 
 	private final ChannelObjects _channelObjects;
 
+	private final RefusedObjects _refused;
+
 	/** The registration on the {@link #_channel}, while {@link #attach() attached}. */
 	private Registration _channelRegistration = Registration.NONE;
 
@@ -145,6 +162,7 @@ public abstract class SelectionChannelBinding {
 	protected SelectionChannelBinding(ViewChannel channel, ChannelObjects channelObjects) {
 		_channel = channel;
 		_channelObjects = channelObjects;
+		_refused = new RefusedObjects(channel, channelObjects, this::refusedKeys);
 	}
 
 	/**
@@ -172,6 +190,11 @@ public abstract class SelectionChannelBinding {
 	 * longer among its elements, the surviving selection is written to the channel -
 	 * <code>null</code> when nothing of it is left.
 	 * </p>
+	 *
+	 * <p>
+	 * To be called as well after the answer of {@link #refusedKeys(Set)} may have changed: an
+	 * element that is refused now leaves the selection and the channel, which keeps everything else.
+	 * </p>
 	 */
 	public void refreshed() {
 		// The refresh has silently dropped vanished keys from the selector's selection, so what the
@@ -180,7 +203,14 @@ public abstract class SelectionChannelBinding {
 		// displayed before it.
 		Set<Object> displayedBefore = _displayedKeys;
 		Set<Object> survivors = new LinkedHashSet<>(getSelectedKeys());
-		boolean displayedElementGone = !displayedBefore.isEmpty() && !survivors.containsAll(displayedBefore);
+		if (survivors.removeAll(_refused.among(survivors))) {
+			display(survivors);
+		}
+		Set<Object> dropped = new LinkedHashSet<>(displayedBefore);
+		dropped.removeAll(survivors);
+		// An element still there, but refused, is taken out of the value when the value is applied.
+		dropped.removeAll(_refused.among(dropped));
+		boolean displayedElementGone = !dropped.isEmpty();
 		_displayedKeys = survivors;
 
 		// The part of the value this selector did not display before is not its to adjust, unless
@@ -221,6 +251,7 @@ public abstract class SelectionChannelBinding {
 	 */
 	public final void dispose() {
 		_channelRegistration.dispose();
+		_refused.dispose();
 
 		detach();
 	}
@@ -339,7 +370,7 @@ public abstract class SelectionChannelBinding {
 
 	/**
 	 * Displays the channel's current value as the selector's selection, showing nothing where the
-	 * selector has no such element.
+	 * selector has no such element, and takes the objects the selector refuses out of it.
 	 */
 	private void applyChannelValue() {
 		Object value = _channel.get();
@@ -354,9 +385,24 @@ public abstract class SelectionChannelBinding {
 			// scroll to the element the user just picked.
 			return;
 		}
+		Object accepted = _refused.accepted(value);
+		if (accepted == value) {
+			display(requestedKeys(value));
+		} else {
+			if (!_channelObjects.isDisplayed(getSelectedKeys(), accepted)) {
+				display(requestedKeys(accepted));
+			}
+			_refused.withdraw();
+		}
+	}
+
+	/**
+	 * Displays the given selection without writing the selector's echo to the channel.
+	 */
+	private void display(Set<?> keys) {
 		_applyingFromChannel = true;
 		try {
-			displaySelection(requestedKeys(value));
+			displaySelection(keys);
 		} finally {
 			_applyingFromChannel = false;
 		}
@@ -425,6 +471,21 @@ public abstract class SelectionChannelBinding {
 	 */
 	protected boolean hasElement(Object key) {
 		return true;
+	}
+
+	/**
+	 * Those of the given keys the selector has an element for, but refuses to select.
+	 *
+	 * <p>
+	 * A key without an element is not among them. By default, every element can be selected. When
+	 * the answer changes, the owner of the selector calls {@link #refreshed()}.
+	 * </p>
+	 *
+	 * @param keys
+	 *        The keys to look up, never empty and without the keys of deleted objects.
+	 */
+	protected Set<Object> refusedKeys(Set<Object> keys) {
+		return Set.of();
 	}
 
 }

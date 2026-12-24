@@ -7,6 +7,7 @@ package test.com.top_logic.layout.view.model;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -104,6 +105,9 @@ public class TestTreeSelectionBinding extends TestCase {
 
 	/** How often a child list was computed, to see which parts of the tree were touched. */
 	private int _childListCalls;
+
+	/** The objects whose rows cannot be selected in the table displaying the tree. */
+	private final Set<Object> _locked = new HashSet<>();
 
 	private DroppingViewChannel _channel;
 
@@ -892,6 +896,120 @@ public class TestTreeSelectionBinding extends TestCase {
 	}
 
 	/**
+	 * Tests that an object whose node cannot be selected is taken off the channel, without its node
+	 * being revealed, while objects the tree has no node for stay.
+	 */
+	public void testLockedNodeIsTakenOffTheChannel() {
+		bindTable(SelectionMode.MULTI);
+		_locked.add(A1);
+
+		_channel.set(A1);
+		assertNull(_channel.get());
+		assertFalse("A locked node is not revealed.", isVisible(A1));
+
+		_channel.set(Set.of(A1, B, FOREIGN));
+		assertEquals(Set.of(B, FOREIGN), _channel.get());
+		assertEquals(Set.of(B), _selectionDisplay.getSelectedObjects());
+		assertFalse(isVisible(A1));
+
+		_channel.set(A2);
+		assertEquals(A2, _channel.get());
+		assertTrue("A node that can be selected is revealed.", isVisible(A2));
+	}
+
+	/**
+	 * Tests that a selected node becoming locked leaves the selection and the channel without the
+	 * node above it taking its place, and that the other objects of the value stay.
+	 */
+	public void testNodeBecomingLocked() {
+		bindTable(SelectionMode.MULTI);
+		_channel.set(Set.of(A1, B, FOREIGN));
+		collapse(A);
+
+		// By a change of an input, leaving the tree as it is.
+		_locked.add(B);
+		_binding.selectabilityChanged();
+		assertEquals(Set.of(A1, FOREIGN), _channel.get());
+		assertEquals(Set.of(A1), _selectionDisplay.getSelectedObjects());
+		assertFalse("The remaining node is not revealed again.", isVisible(A1));
+
+		// By a change of the data coming along with one of the structure.
+		_locked.add(A1);
+		removeChild(root(), C);
+		_treeDisplay.nodesChanged();
+		_binding.structureChanged();
+		assertEquals(FOREIGN, _channel.get());
+		assertEquals(Set.of(), _selectionDisplay.getSelectedObjects());
+	}
+
+	/**
+	 * Tests that a vanished selected node hands the selection to the nearest node above it that can
+	 * be selected, and that nothing is selected where there is none.
+	 */
+	public void testVanishedNodeSkipsLockedAncestor() {
+		String leaf = "b1a";
+		for (boolean parentLocked : new boolean[] { true, false }) {
+			for (boolean outerLocked : new boolean[] { true, false }) {
+				_children.put(B, new ArrayList<>(List.of(B1)));
+				_children.put(B1, new ArrayList<>(List.of(leaf)));
+				_locked.clear();
+				_channel.set(null);
+				bindTable(SelectionMode.SINGLE);
+				_channel.set(leaf);
+				assertEquals(Set.of(leaf), _selectionDisplay.getSelectedObjects());
+
+				if (parentLocked) {
+					_locked.add(B1);
+				}
+				if (outerLocked) {
+					_locked.add(B);
+				}
+				removeChild(node(B1), leaf);
+				_treeDisplay.nodesChanged();
+				_binding.structureChanged();
+
+				Object expected = !parentLocked ? B1 : !outerLocked ? B : null;
+				assertEquals(expected, _channel.get());
+				assertEquals(expected == null ? Set.of() : Set.of(expected),
+					_selectionDisplay.getSelectedObjects());
+				_binding.dispose();
+			}
+		}
+	}
+
+	/**
+	 * Tests that a node locked and one vanished with the same change are told apart: the surviving
+	 * selection is written.
+	 */
+	public void testLockedAndVanishedNode() {
+		bindTable(SelectionMode.MULTI);
+		_channel.set(Set.of(A1, A2, B));
+
+		_locked.add(A1);
+		removeChild(node(A), A2);
+		_treeDisplay.nodesChanged();
+		_binding.selectabilityChanged();
+		_binding.structureChanged();
+		assertEquals(B, _channel.get());
+		assertEquals(Set.of(B), _selectionDisplay.getSelectedObjects());
+	}
+
+	/**
+	 * Tests that a tree built anew keeps the objects it holds no more on the channel, but takes out
+	 * the locked one it holds.
+	 */
+	public void testRebuiltTreeKeepsForeignValueOnly() {
+		bindTable(SelectionMode.MULTI);
+		_children.put(OTHER_ROOT, new ArrayList<>(List.of(D, B)));
+		_channel.set(Set.of(A1, B));
+
+		_locked.add(B);
+		_input.set(OTHER_ROOT);
+		assertEquals(A1, _channel.get());
+		assertEquals(Set.of(), _selectionDisplay.getSelectedObjects());
+	}
+
+	/**
 	 * Builds the tree, its tree control and the binding under test, observed for input changes.
 	 */
 	private void bindTree() {
@@ -904,6 +1022,14 @@ public class TestTreeSelectionBinding extends TestCase {
 	 * input changes.
 	 */
 	private void bindTable() {
+		bindTable(SelectionMode.SINGLE);
+	}
+
+	/**
+	 * Builds what {@link #bindTable()} builds, with a table selecting its rows in the given mode,
+	 * except the {@link #_locked} ones.
+	 */
+	private void bindTable(SelectionMode mode) {
 		_tree = new DefaultTreeUINodeModel(builder(), ROOT);
 		TreeStructure<DefaultTreeUINode, Object> structure = new TreeStructure<>() {
 			@Override
@@ -943,6 +1069,8 @@ public class TestTreeSelectionBinding extends TestCase {
 		TableViewControl<Object> table = new TableViewControl<>(
 			new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test")), _tableView,
 			true);
+		table.setSelectionMode(mode);
+		table.setSelectable(object -> !_locked.contains(object));
 
 		_selectionDisplay = TreeSelectionDisplay.of(table, () -> _tree);
 		_binding = new TreeSelectionBinding(_selectionDisplay, () -> _tree, NodeLocator.SEARCHING, _channel);

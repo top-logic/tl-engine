@@ -232,7 +232,8 @@ public class TreeTableElement extends AbstractTableElement<TreeTableElement.Conf
 		 * skipped by such a selection - it is not selected -, the rows below it are still
 		 * considered. It does not count for whether the subtree of a row above it is completely
 		 * selected, and it can still be selected on its own: by the first click on its checkbox, a
-		 * click into the row or the keyboard. Deselecting a subtree deselects it as well.
+		 * click into the row or the keyboard. Deselecting a subtree deselects it as well. A row that
+		 * must not be selected at all is excluded by {@link #getSelectable() selectable} instead.
 		 * </p>
 		 *
 		 * <p>
@@ -532,12 +533,11 @@ public class TreeTableElement extends AbstractTableElement<TreeTableElement.Conf
 			public void inputsChanged() {
 				// The rows and their cells stay; the existence of the columns, the criteria of the
 				// presets, the row class and the row role may read the inputs.
-				if (refreshColumnsAndPresets(table, ChannelInputs.arguments(inputChannels))) {
-					control.refreshFilters();
-				}
-				if (rowCssClass != null || rowColor != null || readsInputsForSubtrees()) {
-					control.repaintRows();
-				}
+				boolean filtersReplaced =
+					refreshColumnsAndPresets(table, ChannelInputs.arguments(inputChannels));
+				repaintForInputs(control, filtersReplaced,
+					rowCssClass != null || rowColor != null || readsInputsForSubtrees());
+				tree.selectabilityChanged();
 			}
 		}, ObservedTypes.resolve(_config.getObservedTypes()), roles.rowIndependent(), roles.columnOnly());
 

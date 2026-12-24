@@ -920,6 +920,9 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 */
 	private Predicate<? super R> _selectable;
 
+	/** @see #setActivationColumns(Collection) */
+	private Set<String> _activationColumns = Set.of();
+
 	/**
 	 * The number of {@link TableView#matchingKeys() matching rows} the {@link #_selectable}
 	 * condition accepts, {@link RowSource#UNKNOWN_COUNT} until it is asked for, and after a change
@@ -1498,6 +1501,53 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	}
 
 	/**
+	 * The condition restricting which rows can be selected, {@code null} for none.
+	 *
+	 * @see #setSelectable(Predicate)
+	 */
+	public Predicate<? super R> getSelectable() {
+		return _selectable;
+	}
+
+	/**
+	 * Those of the given keys that belong to a data row of the table, displayed or not, which the
+	 * {@link #setSelectable(Predicate) condition} refuses. A key without a row is not among them.
+	 *
+	 * @param keys
+	 *        The {@link Row#key() row keys} to look up.
+	 */
+	public Set<Object> lockedKeys(Collection<?> keys) {
+		if (_selectable == null || keys.isEmpty()) {
+			return Set.of();
+		}
+		Set<Object> result = new LinkedHashSet<>();
+		for (Map.Entry<Object, R> entry : _view.containedData(keys).entrySet()) {
+			if (!_selectable.test(entry.getValue())) {
+				result.add(entry.getKey());
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * Names the columns whose cells offer the activation of their row, e.g. a button calling
+	 * {@link #activate(Object)}.
+	 *
+	 * <p>
+	 * A row that is not {@link #setSelectable(Predicate) selectable} cannot be activated, so its
+	 * cells in these columns are empty. They are built again when the row becomes selectable or
+	 * ceases to be.
+	 * </p>
+	 *
+	 * @param columns
+	 *        The {@link Column#name() names} of the columns, empty for none. To be set before the
+	 *        rows are rendered.
+	 */
+	public void setActivationColumns(Collection<String> columns) {
+		_activationColumns = Set.copyOf(columns);
+	}
+
+	/**
 	 * Whether the given row can be selected: a data row the {@link #setSelectable(Predicate)
 	 * condition} accepts.
 	 */
@@ -1557,12 +1607,7 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		if (_selectable != null) {
 			Set<Object> candidates = new LinkedHashSet<>(_selectedKeys);
 			candidates.addAll(_committedKeys);
-			Set<Object> locked = new HashSet<>();
-			for (Map.Entry<Object, R> entry : _view.containedData(candidates).entrySet()) {
-				if (!_selectable.test(entry.getValue())) {
-					locked.add(entry.getKey());
-				}
-			}
+			Set<Object> locked = lockedKeys(candidates);
 			_committedKeys.removeAll(locked);
 			if (_selectedKeys.removeAll(locked)) {
 				selectInView(_selectedKeys);
@@ -2078,12 +2123,16 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		List<Map<String, Object>> rowStates = new ArrayList<>();
 		int index = bufferedStart;
 		for (Row<R> row : rows) {
+			boolean locked = isLocked(row);
 			RowCells cells = _cellCache.get(row.key());
+			if (cells != null && cells.locked() != locked && !_activationColumns.isEmpty()) {
+				_staleCells.computeIfAbsent(row.key(), x -> new HashSet<>()).addAll(_activationColumns);
+			}
 			if (cells == null) {
-				cells = createCells(row);
+				cells = createCells(row, locked);
 				_cellCache.put(row.key(), cells);
 			} else if (_staleCells.containsKey(row.key())) {
-				cells = rebuildCells(row, cells, _staleCells.get(row.key()));
+				cells = rebuildCells(row, locked, cells, _staleCells.get(row.key()));
 				_cellCache.put(row.key(), cells);
 			} else if (_staleCellStyling.contains(row.key())) {
 				cells = cells.withStyling(cellCssClasses(row), cellRoles(row));
@@ -2096,7 +2145,7 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 			if (_dragEnabled) {
 				rowState.put(ROW_DRAGGABLE, Boolean.valueOf(isDraggableRow(row)));
 			}
-			if (isLocked(row)) {
+			if (locked) {
 				rowState.put(ROW_LOCKED, Boolean.TRUE);
 			}
 			if (treeMode()) {
@@ -2531,13 +2580,13 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		return result;
 	}
 
-	private RowCells createCells(Row<R> row) {
+	private RowCells createCells(Row<R> row, boolean locked) {
 		Map<String, ReactControl> controls = new LinkedHashMap<>();
 		Map<String, String> tooltips = new LinkedHashMap<>();
 		for (ColumnView column : _view.columns()) {
-			createCell(row, column.name(), controls, tooltips);
+			createCell(row, locked, column.name(), controls, tooltips);
 		}
-		return new RowCells(controls, tooltips, cellCssClasses(row), cellRoles(row));
+		return new RowCells(controls, tooltips, cellCssClasses(row), cellRoles(row), locked);
 	}
 
 	/**
@@ -2567,7 +2616,7 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 			if (kept.isEmpty()) {
 				_cellCache.remove(row.key());
 			} else {
-				_cellCache.put(row.key(), new RowCells(kept, tooltips, Map.of(), Map.of()));
+				_cellCache.put(row.key(), new RowCells(kept, tooltips, Map.of(), Map.of(), cells.locked()));
 			}
 			cells.controls().forEach((column, control) -> {
 				if (!kept.containsKey(column)) {
@@ -2586,8 +2635,11 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	/**
 	 * The given cells of a row with those in the given columns built again and their former controls,
 	 * if any, disposed.
+	 *
+	 * @param locked
+	 *        See {@link #isLocked(Row)}.
 	 */
-	private RowCells rebuildCells(Row<R> row, RowCells cells, Set<String> columns) {
+	private RowCells rebuildCells(Row<R> row, boolean locked, RowCells cells, Set<String> columns) {
 		Map<String, ReactControl> controls = new LinkedHashMap<>();
 		Map<String, String> tooltips = new LinkedHashMap<>(cells.tooltips());
 		for (ColumnView columnView : _view.columns()) {
@@ -2597,21 +2649,25 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 				if (control != null) {
 					control.cleanupTree();
 				}
-				createCell(row, column, controls, tooltips);
+				createCell(row, locked, column, controls, tooltips);
 			} else if (control != null) {
 				controls.put(column, control);
 			}
 		}
-		return new RowCells(controls, tooltips, cellCssClasses(row), cellRoles(row));
+		return new RowCells(controls, tooltips, cellCssClasses(row), cellRoles(row), locked);
 	}
 
 	/**
 	 * Builds the cell of the given row in the given column, and enters it in the given maps of the
 	 * controls and the tooltips by column name.
+	 *
+	 * @param locked
+	 *        See {@link #isLocked(Row)}.
 	 */
-	private void createCell(Row<R> row, String column, Map<String, ReactControl> controls,
+	private void createCell(Row<R> row, boolean locked, String column, Map<String, ReactControl> controls,
 			Map<String, String> tooltips) {
-		CellContent content = _view.cell(row, column);
+		CellContent content =
+			locked && _activationColumns.contains(column) ? CellContent.EMPTY : _view.cell(row, column);
 		String typeClass = row.kind() == RowKind.GROUP_HEADER ? GROUP_HEADER_TYPE_CLASS : null;
 		controls.put(column, CellContentReactAdapter.toControl(getReactContext(), content, typeClass));
 		putTooltip(tooltips, column, content);
@@ -2687,13 +2743,16 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * @param roles
 	 *        The external name of the {@link TableView#cellColor(Row, String) color role} of a
 	 *        cell that has one, by column name; empty when no cell of the row has one.
+	 * @param locked
+	 *        Whether the row was {@link #isLocked(Row) locked} when its cells in the
+	 *        {@link #setActivationColumns(Collection) activation columns} were built.
 	 */
 	private record RowCells(Map<String, ReactControl> controls, Map<String, String> tooltips,
-			Map<String, String> cssClasses, Map<String, String> roles) {
+			Map<String, String> cssClasses, Map<String, String> roles, boolean locked) {
 
 		/** These cells with the given CSS classes and color roles in place of their own. */
 		RowCells withStyling(Map<String, String> newCssClasses, Map<String, String> newRoles) {
-			return new RowCells(controls(), tooltips(), newCssClasses, newRoles);
+			return new RowCells(controls(), tooltips(), newCssClasses, newRoles, locked());
 		}
 
 		/** Disposes the cell controls. */

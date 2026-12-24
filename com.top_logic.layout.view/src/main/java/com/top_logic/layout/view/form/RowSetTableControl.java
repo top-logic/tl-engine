@@ -27,6 +27,7 @@ import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import com.top_logic.layout.view.model.AnyChangeObserver;
+import com.top_logic.layout.view.model.ChannelObjectObserver;
 import com.top_logic.tool.execution.ExecutableState;
 import org.apache.commons.collections4.MultiSet;
 import org.apache.commons.collections4.multiset.HashMultiSet;
@@ -78,6 +79,7 @@ import com.top_logic.layout.view.ViewElement;
 import com.top_logic.layout.view.ViewLoader;
 import com.top_logic.layout.view.ViewMessages;
 import com.top_logic.layout.view.ViewUnitControl;
+import com.top_logic.layout.view.channel.ChannelInputs;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.DeletedObjects;
 import com.top_logic.layout.view.channel.ObservingChannels;
@@ -339,6 +341,9 @@ public class RowSetTableControl extends ReactPanelControl {
 	/** Columns appended behind the data and action columns, see {@link #setTrailingColumns(List)}. */
 	private List<? extends Column<TLObject, ?>> _trailingColumns = List.of();
 
+	/** @see #setActivationColumns(Collection) */
+	private Collection<String> _activationColumns = List.of();
+
 	/** @see #setRowCssClass(Function) */
 	private Function<? super TLObject, String> _rowCssClass;
 
@@ -347,6 +352,18 @@ public class RowSetTableControl extends ReactPanelControl {
 
 	/** @see #setRowEditable(Predicate) */
 	private Predicate<Object> _rowEditable;
+
+	/** @see #setSelectable(Predicate, List) */
+	private Predicate<Object> _selectable;
+
+	/** The channels the {@link #_selectable} condition reads. */
+	private List<ViewChannel> _selectableInputs = List.of();
+
+	/** The registration on the {@link #_selectableInputs}, while displayed. */
+	private Registration _selectableRegistration = Registration.NONE;
+
+	/** Observes the objects on the {@link #_selectableInputs}, {@code null} without a condition. */
+	private ChannelObjectObserver _selectableObserver;
 
 	/** @see #setSubtreeSelection(SubtreeSelection) */
 	private SubtreeSelection<TLObject> _subtreeSelection;
@@ -733,6 +750,7 @@ public class RowSetTableControl extends ReactPanelControl {
 	protected void onAttach() {
 		super.onAttach();
 		_arrangement.attach(_context.getModelScope());
+		observeSelectableInputs();
 		if (formControl() != null) {
 			formControl().addFieldChangeListener(_formListener);
 		}
@@ -746,6 +764,7 @@ public class RowSetTableControl extends ReactPanelControl {
 		// displayed, and becoming displayed again resumes observing. Dropping it is reserved for a
 		// table rebuild and for disposal, where a new observation begins (or none at all).
 		_arrangement.detach();
+		stopObservingSelectableInputs();
 		if (formControl() != null) {
 			formControl().removeFieldChangeListener(_formListener);
 		}
@@ -1137,6 +1156,18 @@ public class RowSetTableControl extends ReactPanelControl {
 	}
 
 	/**
+	 * Names the {@link #setTrailingColumns(List) trailing columns} offering the activation of their
+	 * row, see {@link TableViewControl#setActivationColumns(Collection)}. Takes effect when the table
+	 * is built next.
+	 *
+	 * @param columns
+	 *        The names of the columns, empty for none.
+	 */
+	public void setActivationColumns(Collection<String> columns) {
+		_activationColumns = columns;
+	}
+
+	/**
 	 * The renderers writing the values of the data columns into an Excel export, by column name; a
 	 * column without an entry is written by the default renderer.
 	 *
@@ -1201,6 +1232,85 @@ public class RowSetTableControl extends ReactPanelControl {
 	 */
 	public void setRowEditable(Predicate<Object> rowEditable) {
 		_rowEditable = rowEditable;
+	}
+
+	/**
+	 * Restricts which rows can be selected and activated, see
+	 * {@link TableViewControl#setSelectable(Predicate)}.
+	 *
+	 * <p>
+	 * The condition is asked for a row as it is currently edited, and asked again when an edited
+	 * value or an input of the table changes. A row it refuses then leaves the selection and the
+	 * {@link #setSelectionChannel(ViewChannel) selection channel}. Two kinds of rows can be selected
+	 * whatever the condition says:
+	 * </p>
+	 *
+	 * <ul>
+	 * <li>a row added while the rows are edited, until it is saved,</li>
+	 * <li>a row with unsaved changes, where the user edits a row by selecting it (see
+	 * {@link RowEditPolicy#SELECTED}), or the table saves a row when the user leaves it (see
+	 * {@link #getRowEdit()}): the user would otherwise lose the row by an input made in it.</li>
+	 * </ul>
+	 *
+	 * <p>
+	 * Takes effect when the table is built next.
+	 * </p>
+	 *
+	 * @param selectable
+	 *        Whether a row can be selected, {@code null} for every row.
+	 * @param inputs
+	 *        The channels the condition reads. They are followed also while the rows are edited in a
+	 *        form, where the rows themselves do not follow their inputs.
+	 */
+	public void setSelectable(Predicate<Object> selectable, List<ViewChannel> inputs) {
+		stopObservingSelectableInputs();
+		_selectable = selectable;
+		_selectableInputs = selectable == null ? List.of() : inputs;
+		_selectableObserver = _selectableInputs.isEmpty() ? null
+			: new ChannelObjectObserver(_selectableInputs, Set.of(), this::selectableInputChanged);
+		if (isAttached()) {
+			observeSelectableInputs();
+		}
+	}
+
+	private void observeSelectableInputs() {
+		if (_selectableObserver != null) {
+			_selectableRegistration = ChannelInputs.observe(_selectableInputs, this::selectableInputChanged);
+			_selectableObserver.attach(_context.getModelScope());
+		}
+	}
+
+	private void stopObservingSelectableInputs() {
+		_selectableRegistration.dispose();
+		_selectableRegistration = Registration.NONE;
+		if (_selectableObserver != null) {
+			_selectableObserver.detach();
+		}
+	}
+
+	/**
+	 * Follows an input of the {@link #setSelectable(Predicate, List) condition} while the rows are
+	 * edited. Otherwise, the {@link RowArrangement#observe(RowArrangement.Display) observation of the
+	 * rows} reports the change.
+	 */
+	private void selectableInputChanged() {
+		if (isEditing() && _tableControl != null) {
+			updateSelectability();
+		}
+	}
+
+	/**
+	 * Whether the given row can be selected now, see {@link #setSelectable(Predicate, List)}.
+	 */
+	private boolean isSelectable(TLObject row) {
+		RowSetEditSession session = isEditing() ? session() : null;
+		if (session != null && session.isAdded(row)) {
+			return true;
+		}
+		if (_selectable.test(row)) {
+			return true;
+		}
+		return session != null && (_policy == RowEditPolicy.SELECTED || _rowEdit != null) && session.isRowDirty(row);
 	}
 
 	/**
@@ -2050,6 +2160,10 @@ public class RowSetTableControl extends ReactPanelControl {
 		if (_subtreeSelection != null) {
 			_tableControl.setSubtreeSelection(_subtreeSelection);
 		}
+		if (_selectable != null) {
+			_tableControl.setActivationColumns(_activationColumns);
+			_tableControl.setSelectable(this::isSelectable);
+		}
 
 		setChild(_tableControl);
 
@@ -2092,6 +2206,7 @@ public class RowSetTableControl extends ReactPanelControl {
 				refreshColumnsAndDeclaredFilters(existence, view, columns);
 				clearRecords();
 				table.refreshData();
+				selectionReduced();
 			}
 
 			@Override
@@ -2104,6 +2219,7 @@ public class RowSetTableControl extends ReactPanelControl {
 				} else if (_rowCssClass != null || _rowColor != null || _subtreeSelection != null) {
 					table.repaintRows();
 				}
+				updateSelectability();
 			}
 		};
 		if (isEditing()) {
@@ -2417,8 +2533,7 @@ public class RowSetTableControl extends ReactPanelControl {
 			_columnRefresh.run();
 			clearRecords();
 			_tableControl.refreshData();
-			// The table gives up the selection of removed rows without reporting it.
-			_selectedKeys.retainAll(_tableControl.getSelectedKeys());
+			selectionReduced();
 		}
 		// A row set taking a limited number of rows offers a new row depending on the rows it holds.
 		_addRowCommand.fireStateChanged();
@@ -2432,8 +2547,39 @@ public class RowSetTableControl extends ReactPanelControl {
 	}
 
 	/**
-	 * Drops the rows that are gone from the {@link #_selectionBeforeTransfer}, which the selection
-	 * channel names while values are transferred, and lets the channel follow.
+	 * Follows a selection the table reduced without reporting it: it gives up the selection of rows
+	 * that are gone or cannot be selected any more, see {@link TableViewControl#refreshData()}.
+	 */
+	private void selectionReduced() {
+		Set<Object> selected = _tableControl.getSelectedKeys();
+		if (!selected.containsAll(_selectedKeys)) {
+			Set<Object> remaining = new LinkedHashSet<>(_selectedKeys);
+			remaining.retainAll(selected);
+			takeSelection(remaining);
+		}
+	}
+
+	/**
+	 * Asks again which rows {@link #setSelectable(Predicate, List) can be selected}, after a value or an
+	 * input the condition may read has changed, and lets the selection and its channel follow.
+	 */
+	private void updateSelectability() {
+		if (_selectable == null) {
+			return;
+		}
+		_tableControl.repaintRows();
+		selectionReduced();
+		if (_valueTransfer) {
+			dropRemovedBeforeTransfer();
+		} else {
+			_arrangement.selectabilityChanged();
+		}
+	}
+
+	/**
+	 * Drops the rows that are gone or cannot be selected any more from the
+	 * {@link #_selectionBeforeTransfer}, which the selection channel names while values are
+	 * transferred, and lets the channel follow.
 	 */
 	private void dropRemovedBeforeTransfer() {
 		if (_tableControl == null) {
@@ -2442,8 +2588,9 @@ public class RowSetTableControl extends ReactPanelControl {
 		ChannelObjects channelObjects = _arrangement.channelObjects();
 		boolean onChannel = _selectionChannel != null
 			&& channelObjects.isDisplayed(_selectionBeforeTransfer, _selectionChannel.get());
-		if (_selectionBeforeTransfer.retainAll(_tableControl.getView().containedKeys(_selectionBeforeTransfer))
-			&& onChannel) {
+		Set<Object> remaining = new HashSet<>(_tableControl.getView().containedKeys(_selectionBeforeTransfer));
+		remaining.removeAll(_tableControl.lockedKeys(_selectionBeforeTransfer));
+		if (_selectionBeforeTransfer.retainAll(remaining) && onChannel) {
 			_selectionChannel.set(channelObjects.toValue(_selectionBeforeTransfer));
 		}
 	}
@@ -2483,6 +2630,14 @@ public class RowSetTableControl extends ReactPanelControl {
 			}
 		}
 
+		takeSelection(selectedKeys);
+	}
+
+	/**
+	 * Takes the given keys as the selected rows, on which the commands act and which are edited under
+	 * the {@link RowEditPolicy#SELECTED} policy.
+	 */
+	private void takeSelection(Set<Object> selectedKeys) {
 		// Rows whose selection state flips change their editability under the SELECTED policy, so
 		// their cells must re-render.
 		Set<Object> flipped = new java.util.LinkedHashSet<>(_selectedKeys);
@@ -3315,6 +3470,10 @@ public class RowSetTableControl extends ReactPanelControl {
 	 * is not edited is built again as a whole. In the header row of a group, the subtotals and the
 	 * value of the group follow like read-only cells.
 	 * </p>
+	 *
+	 * <p>
+	 * Which rows {@link #setSelectable(Predicate, List) can be selected} is asked again.
+	 * </p>
 	 */
 	private void updateCells() {
 		_updateScheduled = false;
@@ -3370,6 +3529,7 @@ public class RowSetTableControl extends ReactPanelControl {
 		if (!staleRows.isEmpty()) {
 			_tableControl.invalidateRowCells(staleRows);
 		}
+		updateSelectability();
 	}
 
 	/**
@@ -3473,6 +3633,7 @@ public class RowSetTableControl extends ReactPanelControl {
 	@Override
 	protected void onCleanup() {
 		_arrangement.release();
+		stopObservingSelectableInputs();
 		disposeExistence();
 		disposeHeaders();
 		disposeFilterBinding();

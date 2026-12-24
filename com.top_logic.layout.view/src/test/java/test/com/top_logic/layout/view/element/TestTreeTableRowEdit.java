@@ -1256,6 +1256,62 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 			ADD_DELIVERABLE.replace("parent-as='p'", "parent-as='" + PROJECT_CHANNEL + "'")).isEmpty());
 	}
 
+	/**
+	 * A row that cannot be selected leaves the selection and the channel while the tree is edited;
+	 * a new row below it can be selected until it is saved.
+	 */
+	public void testLockedRow() throws Exception {
+		String locked = "locked";
+		String selectable = "<selectable>!$row.instanceOf(`" + qualified(ITEM) + "`) || $row.get(`" + qualified(ITEM)
+			+ "#" + NAME + "`) != '" + locked + "'</selectable>";
+		for (RowEditPolicy policy : List.of(RowEditPolicy.ALL, RowEditPolicy.SELECTED)) {
+			_selected.set(null);
+			becomeUser(_root);
+			FormControl form = newForm();
+			RowSetTableControl table = editableTable(form, policy, " selection-mode='multi'", ADD_CHILD + selectable);
+			assertTrue(form.enterEditMode());
+			table.getTableControl().selectRow(_stepA);
+			TLObject added = table.addRowOfType(type(ITEM));
+			added.tUpdateByName(NAME, locked);
+			Object key = ((TLObjectOverlay) added).getBase();
+			assertEquals(Set.of(key), table.getTableControl().getSelectedKeys());
+
+			form.executeSave();
+			assertNull(_selected.get());
+			assertEquals(Set.of(), table.getTableControl().getSelectedKeys());
+
+			List<?> items = (List<?>) _stepA.tValueByName(ITEMS);
+			_selected.set(Set.of(items.get(items.size() - 1), _stepB));
+			assertSame(_stepB, _selected.get());
+			assertEquals(Set.of(_stepB), table.getTableControl().getSelectedKeys());
+		}
+	}
+
+	/**
+	 * Removing the selected row hands the selection to the row above it, unless that one cannot be
+	 * selected.
+	 */
+	public void testRemovedRowBelowLockedRow() throws Exception {
+		for (boolean lockParent : new boolean[] { false, true }) {
+			_selected.set(null);
+			becomeUser(_root);
+			FormControl form = newForm();
+			String selectable = "<selectable>!$row.instanceOf(`" + qualified(STEP) + "`) || $row.get(`"
+				+ qualified(STEP) + "#" + NAME + "`) != '" + (lockParent ? STEP_A : "none") + "'</selectable>";
+			RowSetTableControl table =
+				editableTable(form, RowEditPolicy.ALL, " on-remove='DELETE'", ADD_CHILD + selectable);
+			assertTrue(form.enterEditMode());
+			expand(table, _stepA);
+			table.getTableControl().selectRow(_itemA);
+			assertSame(_itemA, _selected.get());
+
+			table.removeRow(table.session().findRow(_itemA));
+			assertSame(lockParent ? null : _stepA, _selected.get());
+			assertEquals(lockParent ? Set.of() : Set.of(_stepA), table.getTableControl().getSelectedKeys());
+			form.executeCancel();
+		}
+	}
+
 	private TLObject addStep(String name) {
 		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
 			TLObject step = newNamed(STEP, name);

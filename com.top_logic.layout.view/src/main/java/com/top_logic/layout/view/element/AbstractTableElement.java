@@ -55,6 +55,7 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelInputs;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ChannelRefFormat;
+import com.top_logic.layout.view.channel.DeletedObjects;
 import com.top_logic.layout.view.channel.InputFunction;
 import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.layout.view.channel.InputScript;
@@ -191,6 +192,9 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 
 		/** Configuration name for {@link #getRowEditable()}. */
 		String ROW_EDITABLE = "row-editable";
+
+		/** Configuration name for {@link #getSelectable()}. */
+		String SELECTABLE = "selectable";
 
 		/** Configuration name for {@link #getSelection()}. */
 		String SELECTION = "selection";
@@ -430,10 +434,60 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		 * selected rows, also while they hold unsaved changes. A new row is not on the channel
 		 * until it is saved.
 		 * </p>
+		 *
+		 * <p>
+		 * An object another writer puts there is taken off the channel again, if its row is not
+		 * {@link #getSelectable() selectable}. An object the table has no row for stays there.
+		 * </p>
 		 */
 		@Name(SELECTION)
 		@Format(ChannelRefFormat.class)
 		ChannelRef getSelection();
+
+		/**
+		 * Whether a row can be selected: an expression over the row.
+		 *
+		 * <p>
+		 * The expression sees the row object as the variable {@value RowAsConfig#DEFAULT_ROW_AS},
+		 * or by the name the table gives it with {@value RowAsConfig#ROW_AS}, and the values of the
+		 * table's inputs. A row for which it does not yield <code>true</code> is locked, whether the
+		 * user {@link #getSelectionMode() selects} one row or several: it has no checkbox, it is
+		 * selected neither by the mouse nor by the keyboard, and selecting all rows, a range or the
+		 * rows below another one skips it, while the selectable rows below it are reached.
+		 * </p>
+		 *
+		 * <p>
+		 * A locked row cannot be activated either: a double-click and {@code Enter} do nothing, and
+		 * its row shows no button of the {@link #getOnActivate() activation command}. The
+		 * {@link #getRowCommands() row commands} stay available, since they leave the selection as it
+		 * is and have executability rules of their own.
+		 * </p>
+		 *
+		 * <p>
+		 * A selected row that becomes locked when the data or an input changes leaves the selection
+		 * and the {@link #getSelection() selection channel}, and so does the object of a locked row
+		 * another writer puts on that channel. A new row of a table {@link #getRowEdit() editing its
+		 * rows} can be selected until it is saved, whatever the expression yields; so can a row with
+		 * unsaved changes, where only the selected row is edited or the table saves each row on its
+		 * own.
+		 * </p>
+		 *
+		 * <p>
+		 * Unset (the default), every row can be selected.
+		 * </p>
+		 *
+		 * <p>
+		 * Example selecting tickets that are not closed yet only:
+		 * </p>
+		 *
+		 * <pre>
+		 * &lt;selectable&gt;$row.get(`demo.tickets:Ticket#status`) != `demo.tickets:TicketStatus#closed`&lt;/selectable&gt;
+		 * </pre>
+		 */
+		@Name(SELECTABLE)
+		@Nullable
+		@Supplies(value = RowAsConfig.DEFAULT_ROW_AS, renamedBy = RowAsConfig.ROW_AS)
+		PolymorphicConfiguration<? extends ItemFunction> getSelectable();
 
 		/**
 		 * Whether the user may select one row at a time, or any number of them.
@@ -470,7 +524,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		 * as its main argument, named by {@link #getOnActivateAs() activate-as}. The command's own
 		 * executability rules decide over the row: activating a row the rules hide or disable the
 		 * command for only selects it, without a message. Without a command, activating a row only
-		 * selects it.
+		 * selects it. A row that is not {@link #getSelectable() selectable} cannot be activated.
 		 * </p>
 		 *
 		 * <p>
@@ -519,7 +573,8 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		 * touch device has neither. Pressing it activates its row as the gestures do: the row
 		 * becomes the selection, then the command runs. Each button follows the command's
 		 * executability for its own row, so a row the rules reject shows a disabled button and a
-		 * row they hide shows none.
+		 * row they hide shows none. Neither does a row that is not {@link #getSelectable()
+		 * selectable}.
 		 * </p>
 		 *
 		 * <p>
@@ -998,6 +1053,9 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	/** The compiled {@link Config#getRowEditable() row condition of the edit}. */
 	private final RowFunction<Boolean> _rowEditable;
 
+	/** The compiled {@link Config#getSelectable() row condition of the selection}. */
+	private final RowFunction<Boolean> _selectable;
+
 	/**
 	 * A {@link PresetConfig} with its criterion expressions compiled.
 	 *
@@ -1077,6 +1135,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		_export = export == null ? null : TableExportCommand.forTable(context, export);
 
 		_rowEditable = RowFunction.compile(context, config, Config.ROW_EDITABLE, SearchExpression::isTrue);
+		_selectable = RowFunction.compile(context, config, Config.SELECTABLE, SearchExpression::isTrue);
 
 		_inputNames = InputRef.names(config.getInputs());
 		_typesExpr = context.getInstance(config.getTypesExpr());
@@ -1224,11 +1283,67 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		control.setSelectionChannel(selectionChannel);
 		control.setSelectionMode(_config.getSelectionMode());
 		control.setActivationHandler(activationHandler(activation));
-		control.setTrailingColumns(this.<TLObject> rowCommandColumns(context, activation, control::activate));
+		List<Column<TLObject, TLObject>> rowCommands = rowCommandColumns(context, activation, control::activate);
+		control.setTrailingColumns(rowCommands);
+		control.setActivationColumns(activationColumns(activation, rowCommands));
 		control.setRowCssClass(rowCssClass);
 		control.setRowColor(rowColor);
 		control.setRowEditable(rowEditable(inputChannels));
+		control.setSelectable(selectable(inputChannels), inputChannels);
 		return control;
+	}
+
+	/**
+	 * Which rows can be selected, as the {@link Config#getSelectable() row condition of the
+	 * selection} says.
+	 *
+	 * <p>
+	 * The condition is not asked about the row of a deleted object: it leaves the selection when the
+	 * rows are refreshed.
+	 * </p>
+	 *
+	 * @param inputChannels
+	 *        The table's input channels, whose current values the condition sees.
+	 * @return The rows that can be selected, {@code null} for every row.
+	 */
+	private Predicate<Object> selectable(List<ViewChannel> inputChannels) {
+		Function<Object, Boolean> condition = _selectable.bind(inputChannels);
+		return condition == null ? null : row -> DeletedObjects.isDeleted(row) || condition.apply(row).booleanValue();
+	}
+
+	/**
+	 * Pushes the rows of a read-only table again after a change of its inputs that leaves its rows and
+	 * cells as they are, where something computed for the rows may read the inputs.
+	 *
+	 * <p>
+	 * A caller whose table {@link #restrictsSelection() restricts the selection} lets the selection
+	 * channel follow afterwards, since a selected row may be locked now.
+	 * </p>
+	 *
+	 * @param control
+	 *        The control displaying the table.
+	 * @param filtersReplaced
+	 *        See {@link #refreshColumnsAndPresets(ReadOnlyTable, Object[])}.
+	 * @param rowsReadInputs
+	 *        Whether something else computed with every push of the rows may read the inputs, e.g.
+	 *        the class of a row.
+	 */
+	protected final void repaintForInputs(TableViewControl<?> control, boolean filtersReplaced,
+			boolean rowsReadInputs) {
+		if (filtersReplaced) {
+			// Pushes the rows as well, but does not ask again which of them can be selected.
+			control.refreshFilters();
+		}
+		if (restrictsSelection() || (rowsReadInputs && !filtersReplaced)) {
+			control.repaintRows();
+		}
+	}
+
+	/**
+	 * Whether the table has a {@link Config#getSelectable() condition} which rows can be selected.
+	 */
+	protected final boolean restrictsSelection() {
+		return _selectable.isDefined();
 	}
 
 	/**
@@ -1420,6 +1535,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 			boolean treeMode, GroupSpec grouping, List<DeclaredDrop> drops, Function<Object, String> rowCssClass,
 			Function<Object, ValueColor> rowColor, Function<Object, Object> rowKey,
 			SelectionBinder<B> selectionBinder) {
+		List<ViewChannel> inputChannels = ChannelInputs.resolve(context, _config.getInputs());
 		ViewCommandModel activation = activationModel(context);
 
 		ColumnResolution resolution = new ColumnResolution(rowTypes, context);
@@ -1427,7 +1543,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		List<String> declaredNames = ColumnDeclarations.declaredNames(declarations);
 		TableId tableId = tableId(types);
 		List<ColumnSetup> setups = restrictedTo(ColumnDeclarations.resolve(declarations, resolution),
-			rowEditable(ChannelInputs.resolve(context, _config.getInputs())));
+			rowEditable(inputChannels));
 		// The activation button and the cells edited in place reach the table control through
 		// this holder, since the control is built from the view over these very columns.
 		ControlActivation activate = new ControlActivation();
@@ -1439,7 +1555,8 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 			columns.add(lockHandler != null ? setup.buildInPlaceColumn(activate::rowWritten, lockHandler, _config, rejections)
 				: setup.buildColumn());
 		}
-		columns.addAll(this.<Object> rowCommandColumns(context, activation, activate));
+		List<Column<Object, Object>> rowCommands = rowCommandColumns(context, activation, activate);
+		columns.addAll(rowCommands);
 		S source = sourceFactory.apply(columns);
 		Set<String> hiddenByDefault = ColumnDeclarations.hiddenByDefault(setups);
 		TableViewState initialState = DefaultTableView.initialState(columns, defaultSort(), hiddenByDefault);
@@ -1480,6 +1597,10 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		for (ColumnSetup setup : setups) {
 			setup.binding().installUI(setup, control);
 		}
+
+		// Before the selection is bound, which applies the value of the channel.
+		control.setActivationColumns(activationColumns(activation, rowCommands));
+		control.setSelectable(selectable(inputChannels));
 
 		ChannelRef selectionRef = _config.getSelection();
 		B selectionBinding =
@@ -1604,7 +1725,10 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	 * <p>
 	 * The inputs of a table with a {@link Config#getRowEditable() row condition} are cell inputs as
 	 * well, since the condition decides which cells are edited - except the table's own
-	 * {@link Config#getSelection() selection channel}, see below.
+	 * {@link Config#getSelection() selection channel}, see below. The {@link Config#getSelectable()
+	 * condition which rows can be selected} makes no input a cell input: the only cells depending on
+	 * it are the ones of the activation button, which the control builds again itself, see
+	 * {@link TableViewControl#setActivationColumns(Collection)}.
 	 * </p>
 	 *
 	 * <p>
@@ -1979,6 +2103,18 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 				I18NConstants.TABLE_ACTIVATE_ROW));
 		}
 		return RowCommandColumn.columns(commands);
+	}
+
+	/**
+	 * The names of those of the given {@link #rowCommandColumns(ViewContext, ViewCommandModel, Consumer)
+	 * row command columns} that hold the activation button, which a row that cannot be selected does
+	 * not show.
+	 */
+	private Set<String> activationColumns(ViewCommandModel activation, List<? extends Column<?, ?>> rowCommands) {
+		if (activation == null || !_config.getActivationButton()) {
+			return Set.of();
+		}
+		return Set.of(rowCommands.get(rowCommands.size() - 1).name());
 	}
 
 	/**

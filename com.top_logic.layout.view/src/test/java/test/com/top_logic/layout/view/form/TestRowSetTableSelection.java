@@ -8,6 +8,7 @@ package test.com.top_logic.layout.view.form;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import junit.framework.Test;
@@ -21,6 +22,7 @@ import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
+import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.element.meta.MetaElementUtil;
 import com.top_logic.element.model.DynamicModelService;
@@ -32,10 +34,13 @@ import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.table.TableViewControl;
+import com.top_logic.layout.react.servlet.DeliveryScope;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
+import com.top_logic.layout.react.state.ChildControl;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
+import com.top_logic.layout.view.command.GenericViewCommand;
 import com.top_logic.layout.view.element.TableElement;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.FormControl;
@@ -44,6 +49,7 @@ import com.top_logic.layout.view.form.TLObjectOverlay;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.search.expr.config.SearchBuilder;
+import com.top_logic.table.Row;
 import com.top_logic.table.SortColumn;
 import com.top_logic.table.SortSpec;
 
@@ -64,6 +70,9 @@ public class TestRowSetTableSelection extends AbstractModelAccessTest {
 	private static final String SELECTED = "selected";
 
 	private static final String DISPLAYED = "displayed";
+
+	/** The name of the items a {@link #selectableTable(String, String)} does not let select. */
+	private static final String LOCKED = "locked";
 
 	private DefaultViewContext _context;
 
@@ -379,6 +388,218 @@ public class TestRowSetTableSelection extends AbstractModelAccessTest {
 		assertSelected(table, row(table, _y));
 	}
 
+	/**
+	 * Without unsaved changes, a locked row is not selected, neither in view nor in edit mode, and
+	 * its object is taken off the channel.
+	 */
+	public void testLockedRow() throws Exception {
+		for (String policy : List.of("ALL", "SELECTED")) {
+			RowSetTableControl table = selectableTable(policy, "multi");
+			setName(_y, LOCKED);
+			_selected.set(Set.of(_x, _y));
+			assertSame(_x, _selected.get());
+			assertSelected(table, _x);
+
+			assertTrue(_form.enterEditMode());
+			assertSelected(table, row(table, _x));
+			_selected.set(Set.of(_x, _y));
+			assertSame(_x, _selected.get());
+			table.getTableControl().selectRow(row(table, _y));
+			assertNull(_selected.get());
+			assertSelected(table);
+			_form.executeCancel();
+			setName(_y, "y");
+		}
+	}
+
+	/**
+	 * A new row can be selected until it is saved, whatever the condition says; then it is locked.
+	 */
+	public void testNewRowSelectableUntilSaved() throws Exception {
+		for (String policy : List.of("ALL", "SELECTED")) {
+			for (String name : List.of(LOCKED, "added-" + policy)) {
+				RowSetTableControl table = selectableTable(policy, "single");
+				assertTrue(_form.enterEditMode());
+				TLObject added = table.addRow();
+				assertSelected(table, added);
+				interaction(() -> added.tUpdateByName(NAME, name));
+				assertSelected(table, added);
+				table.getTableControl().selectRow(row(table, _x));
+				table.getTableControl().selectRow(added);
+				assertSelected(table, added);
+
+				_form.executeSave();
+				TLObject stored = item(name);
+				if (name.equals(LOCKED)) {
+					assertNull(_selected.get());
+					assertSelected(table);
+					table.getTableControl().selectRow(stored);
+					assertSelected(table);
+				} else {
+					assertSame(stored, _selected.get());
+					assertSelected(table, stored);
+				}
+				_selected.set(null);
+			}
+		}
+	}
+
+	/**
+	 * Where all rows are edited, an edited value locking the selected row takes it out of the
+	 * selection and off the channel, and unlocking it lets it be selected again.
+	 */
+	public void testEditedValueLocksRow() throws Exception {
+		RowSetTableControl table = selectableTable("ALL", "multi");
+		assertTrue(_form.enterEditMode());
+		table.getTableControl().selectRows(List.of(row(table, _x), row(table, _y)));
+		assertTrue(table.getRemoveSelectedRowsCommand().isExecutable());
+
+		interaction(() -> row(table, _x).tUpdateByName(NAME, LOCKED));
+		assertSame(_y, _selected.get());
+		assertSelected(table, row(table, _y));
+
+		interaction(() -> row(table, _y).tUpdateByName(NAME, LOCKED));
+		assertNull(_selected.get());
+		assertSelected(table);
+		assertFalse("Nothing is selected.", table.getRemoveSelectedRowsCommand().isExecutable());
+
+		interaction(() -> row(table, _x).tUpdateByName(NAME, "x1"));
+		table.getTableControl().selectRow(row(table, _x));
+		assertSame(_x, _selected.get());
+	}
+
+	/**
+	 * Where only the selected row is edited, a row with unsaved changes stays selected, so that its
+	 * edit can be completed; it is locked once it is saved.
+	 */
+	public void testRowWithUnsavedChangesStaysSelected() throws Exception {
+		RowSetTableControl table = selectableTable("SELECTED", "single");
+		assertTrue(_form.enterEditMode());
+		table.getTableControl().selectRow(row(table, _x));
+
+		interaction(() -> row(table, _x).tUpdateByName(NAME, LOCKED));
+		assertSame(_x, _selected.get());
+		assertSelected(table, row(table, _x));
+
+		_form.executeSave();
+		assertNull(_selected.get());
+		assertSelected(table);
+	}
+
+	/**
+	 * A row locked while values are transferred is no target of the transfer, leaves the channel at
+	 * once and is not selected again afterwards.
+	 */
+	public void testRowLockedDuringValueTransfer() throws Exception {
+		RowSetTableControl table = selectableTable("ALL", "multi");
+		assertTrue(_form.enterEditMode());
+		table.getTableControl().selectRows(List.of(row(table, _x), row(table, _y)));
+		table.getTransferValuesCommand().executeCommand(_reactContext);
+
+		interaction(() -> row(table, _x).tUpdateByName(NAME, LOCKED));
+		assertSame(_y, _selected.get());
+		assertSelected(table, row(table, _y));
+
+		table.getTransferValuesCommand().executeCommand(_reactContext);
+		assertSame(_y, _selected.get());
+		assertSelected(table, row(table, _y));
+	}
+
+	/**
+	 * A copied row is selected, although its values lock it, until it is saved.
+	 */
+	public void testCopySelectableUntilSaved() throws Exception {
+		for (String policy : List.of("ALL", "SELECTED")) {
+			setName(_y, LOCKED);
+			RowSetTableControl table = selectableTable(policy, "single");
+			assertTrue(_form.enterEditMode());
+			TLObject copy = table.copyRow(row(table, _y));
+			assertNotNull(copy);
+			assertSelected(table, copy);
+
+			_form.executeSave();
+			assertNull(_selected.get());
+			assertSelected(table);
+		}
+	}
+
+	/**
+	 * A change of an input the condition reads locks the selected row in view and in edit mode, and
+	 * unlocks another one; the activation button of the rows follows.
+	 */
+	public void testInputLocksRow() throws Exception {
+		DefaultViewChannel locked = new DefaultViewChannel(LOCKED);
+		_context.registerChannel(LOCKED, locked);
+		for (String policy : List.of("ALL", "SELECTED")) {
+			for (boolean edit : new boolean[] { false, true }) {
+				locked.set(null);
+				_selected.set(null);
+				RowSetTableControl table = table(policy, "multi",
+					"<inputs><input channel='" + LOCKED + "'/></inputs>"
+						+ "<selectable>$row.get(`" + qualified(ITEM) + "#" + NAME + "`) != $" + LOCKED + "</selectable>"
+						+ "<on-activate class='" + GenericViewCommand.class.getName() + "'/>");
+				table.attach();
+				try {
+					if (edit) {
+						assertTrue(_form.enterEditMode());
+					}
+					TableViewControl<TLObject> control = table.getTableControl();
+					control.selectRows(control.getView().allRows().stream().map(Row::key).toList());
+					assertEquals(Set.of(_x, _y), _selected.get());
+					assertTrue(offersActivation(control, "x"));
+
+					interaction(() -> locked.set("x"));
+					assertSame(_y, _selected.get());
+					assertEquals(1, control.getSelectedKeys().size());
+					assertFalse(offersActivation(control, "x"));
+					assertTrue(offersActivation(control, "y"));
+
+					interaction(() -> locked.set("y"));
+					assertNull(_selected.get());
+					assertEquals(Set.of(), control.getSelectedKeys());
+					assertTrue(offersActivation(control, "x"));
+					assertFalse(offersActivation(control, "y"));
+					if (edit) {
+						_form.executeCancel();
+					}
+				} finally {
+					table.detach();
+				}
+			}
+		}
+	}
+
+	/** Whether the row of the item with the given name has a button in the last column. */
+	private static boolean offersActivation(TableViewControl<TLObject> control, String name) throws Exception {
+		List<Row<TLObject>> rows = control.getView().rows(0, control.getView().rowCount());
+		int index = 0;
+		while (!name.equals(rows.get(index).data().tValueByName(NAME))) {
+			index++;
+		}
+		Map<?, ?> state = (Map<?, ?>) JSON.fromString(control.stateAsJSON());
+		// The state keys are private to the control.
+		Map<?, ?> cells = (Map<?, ?>) ((Map<?, ?>) ((List<?>) state.get("rows")).get(index)).get("cells");
+		String column = control.getView().columns().get(control.getView().columns().size() - 1).name();
+		Map<?, ?> cell = (Map<?, ?>) cells.get(column);
+		return "TLButton".equals(cell.get(ChildControl.MODULE__PROP));
+	}
+
+	private static void interaction(Runnable change) {
+		DeliveryScope.enter();
+		try {
+			change.run();
+		} finally {
+			DeliveryScope.exit();
+		}
+	}
+
+	private void setName(TLObject item, String name) {
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			item.tUpdateByName(NAME, name);
+			tx.commit();
+		}
+	}
+
 	private static void sortDescending(RowSetTableControl table) {
 		table.getTableControl().getView().sort(new SortSpec(List.of(new SortColumn(NAME, false))));
 	}
@@ -426,10 +647,21 @@ public class TestRowSetTableSelection extends AbstractModelAccessTest {
 
 	/** A table over all items in the {@link #_form}, creating items. */
 	private RowSetTableControl table(String rowEdit, String selectionMode) throws ConfigurationException {
+		return table(rowEdit, selectionMode, "");
+	}
+
+	/** A {@link #table(String, String)} whose items named {@link #LOCKED} cannot be selected. */
+	private RowSetTableControl selectableTable(String rowEdit, String selectionMode) throws ConfigurationException {
+		return table(rowEdit, selectionMode,
+			"<selectable>$row.get(`" + qualified(ITEM) + "#" + NAME + "`) != '" + LOCKED + "'</selectable>");
+	}
+
+	private RowSetTableControl table(String rowEdit, String selectionMode, String elements)
+			throws ConfigurationException {
 		String xml = "<" + TABLE + " rows='all(`" + qualified(ITEM) + "`)' types='" + qualified(ITEM) + "'"
 			+ " create-type='" + qualified(ITEM) + "' on-remove='DELETE' row-edit='" + rowEdit + "'"
 			+ " selection='" + SELECTED + "' displayed-rows='" + DISPLAYED + "'"
-			+ " selection-mode='" + selectionMode + "'>"
+			+ " selection-mode='" + selectionMode + "'>" + elements
 			+ "<columns><column attribute='" + NAME + "'/></columns></" + TABLE + ">";
 		DefaultInstantiationContext context = new DefaultInstantiationContext(TestRowSetTableSelection.class);
 		ConfigurationReader reader = new ConfigurationReader(context,

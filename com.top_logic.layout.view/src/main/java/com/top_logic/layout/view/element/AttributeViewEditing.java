@@ -19,6 +19,7 @@ import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.form.ReactCompactFieldControl;
 import com.top_logic.layout.react.control.form.ReactCompactFieldControl.EditorSession;
 import com.top_logic.layout.react.control.layout.LabelPosition;
+import com.top_logic.layout.react.control.overlay.ContextMenuTargetSink;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.form.AttributeOptions;
@@ -189,7 +190,9 @@ public class AttributeViewEditing implements ReactCompactFieldControl.Editing {
 	 */
 	static FormControl createForm(ReactContext context, TLObject object, TLStructuredTypePart part,
 			TLAttributeView attributeView, Consumer<FormControl> setup) {
-		ViewContext dialogContext = new DefaultViewContext(context);
+		// The dialog is no part of the region of a context menu around the place it is opened from.
+		ViewContext dialogContext =
+			new DefaultViewContext(context).withScope(ContextMenuTargetSink.class, null);
 		// The edit of the dialog is held by the level it edits on, it locks nothing itself.
 		FormControl form = new FormControl(dialogContext, object, null, NoTokenHandling.INSTANCE);
 		form.setLayout(FORM_COLUMNS, LabelPosition.AUTO);

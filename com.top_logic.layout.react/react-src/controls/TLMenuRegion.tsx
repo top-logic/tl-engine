@@ -1,4 +1,4 @@
-import { React, useTLState, useTLCommand, TLChild, pressClosedSurface, rootClassName, useButtonDefaults, usePart } from 'tl-react-bridge';
+import { React, useTLState, useTLCommand, TLChild, pressClosedSurface, rootClassName, useButtonDefaults, usePart, useMenuTargetRegion } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import { isContextMenuKey } from './contextMenuKey';
 
@@ -12,7 +12,9 @@ const { useCallback, useRef } = React;
  * otherwise, whose menu hangs off the trigger itself and which reports whether that menu is open
  * ({@code aria-expanded}). Enter and Space reach it as the button's native click. {@code contextmenu} leaves the region a
  * pass-through without a box of its own: the menu stands at the pointer for the right mouse
- * button, and below the focused element for the context menu key and Shift+F10.</p>
+ * button, and for the context menu key and Shift+F10 below the element carrying the keyboard cursor:
+ * the active descendant of the focused element, or that element itself. The content learns through
+ * {@link useMenuTarget} which of its elements the open menu belongs to.</p>
  *
  * State:
  * - child: ChildDescriptor
@@ -34,6 +36,8 @@ const TLMenuRegion: React.FC<TLCellProps> = ({ controlId }) => {
   const trigger = (state.trigger as string | undefined) ?? 'contextmenu';
   const isClick = trigger === 'click';
   const menuOpen = state.menuOpen === true;
+  const menuTarget = useMenuTargetRegion(menuOpen);
+  const { reset: resetMenuTarget, open: openMenuTarget } = menuTarget;
   const hiddenStyle = state.hidden === true ? { display: 'none' } : undefined;
 
   // A drop-down hangs off the trigger itself, not off the point that was clicked: the menu stays
@@ -42,15 +46,21 @@ const TLMenuRegion: React.FC<TLCellProps> = ({ controlId }) => {
   const openAtRegion = useCallback(() => sendCommand('openMenu', { anchorId: controlId }), [sendCommand, controlId]);
 
   const openAtTarget = useCallback((target: Element) => {
-    const r = target.getBoundingClientRect();
-    sendCommand('openMenu', { x: Math.round(r.left), y: Math.round(r.bottom) });
-  }, [sendCommand]);
+    let at = openMenuTarget();
+    if (!at) {
+      const active = document.getElementById(target.getAttribute('aria-activedescendant') ?? '');
+      const r = (active && target.contains(active) ? active : target).getBoundingClientRect();
+      at = { x: r.left, y: r.bottom };
+    }
+    sendCommand('openMenu', { x: Math.round(at.x), y: Math.round(at.y) });
+  }, [sendCommand, openMenuTarget]);
 
   const handleContextMenu = useCallback((e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
+    openMenuTarget();
     sendCommand('openMenu', { x: e.clientX, y: e.clientY });
-  }, [sendCommand]);
+  }, [sendCommand, openMenuTarget]);
 
   const handleClick = useCallback((e: React.MouseEvent) => {
     e.preventDefault();
@@ -92,10 +102,12 @@ const TLMenuRegion: React.FC<TLCellProps> = ({ controlId }) => {
         data-tl-trigger="contextmenu"
         className={rootClassName(state, 'tl-menu-region')}
         style={hiddenStyle}
+        onContextMenuCapture={resetMenuTarget}
+        onKeyDownCapture={resetMenuTarget}
         onContextMenu={handleContextMenu}
         onKeyDown={handleContextKey}
       >
-        {!!child && <TLChild control={child} />}
+        {menuTarget.provide(!!child && <TLChild control={child} />)}
       </div>
     );
 };

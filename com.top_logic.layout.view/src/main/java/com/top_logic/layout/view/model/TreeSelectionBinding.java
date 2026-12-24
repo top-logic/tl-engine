@@ -17,6 +17,7 @@ import java.util.Set;
 import java.util.function.Supplier;
 
 import com.top_logic.basic.listener.Registration;
+import com.top_logic.layout.react.control.overlay.ContextMenuTarget;
 import com.top_logic.layout.tree.model.DefaultTreeUINodeModel;
 import com.top_logic.layout.tree.model.DefaultTreeUINodeModel.DefaultTreeUINode;
 import com.top_logic.layout.tree.model.TLTreeModelUtil;
@@ -211,6 +212,7 @@ public class TreeSelectionBinding {
 		_channelObjects = channelObjects;
 
 		_selectionRegistration = display.addSelectionListener(this::handleSelectionChanged);
+		display.setContextMenuTargets(this::contextMenuTarget);
 		_channelRegistration = channel.addListener((sender, oldValue, newValue) -> applyChannelValue());
 
 		applyChannelValue();
@@ -358,6 +360,15 @@ public class TreeSelectionBinding {
 	public void dispose() {
 		_channelRegistration.dispose();
 		_selectionRegistration.dispose();
+		_display.setContextMenuTargets(null);
+	}
+
+	/**
+	 * What a context menu opened on the node of the given business object acts on, see
+	 * {@link ChannelObjects#contextMenuTarget(Object, Set, Object)}.
+	 */
+	public ContextMenuTarget contextMenuTarget(Object object) {
+		return _channelObjects.contextMenuTarget(object, _display.getSelectedObjects(), _channel.get());
 	}
 
 	/**

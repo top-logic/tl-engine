@@ -18,6 +18,8 @@ die Tokens.
 | `nodes[].selected` | boolean | `aria-selected="true"`. |
 | `nodes[].content` | Server-Control | Inhalt des Knotens (`tl-tree__content`). |
 | `selectionMode` | `single` \| `multi` | Bei `multi` `aria-multiselectable="true"`. |
+| `reportsContextMenu` | boolean | Ein umgebendes Kontextmenü erfährt den Knoten, an dem es geöffnet wird. |
+| `ownContextMenu` | boolean | Der Baum öffnet am Knoten ein eigenes Kontextmenü statt des umgebenden. |
 | `dragEnabled` | boolean | Knoten lassen sich ziehen (`draggable="true"`). |
 | `dropEnabled` | boolean | Auf Knoten darf abgelegt werden. |
 | `dropIndicatorNodeId` | string | Knoten, an dem die Einfügemarke steht. |
@@ -31,7 +33,7 @@ die Tokens.
 | `collapse` | Toggle, Pfeil links an einem aufgeklappten Knoten |
 | `select` | Klick auf einen Knoten, Leertaste am Cursor |
 | `activate` | Doppelklick, Enter |
-| `contextMenu` | Kontextmenü eines Knotens |
+| `contextMenu` | Rechtsklick auf einen Knoten, `Shift+F10` und Kontextmenü-Taste am Cursor; nur wenn der Baum ein eigenes Kontextmenü hat (`ownContextMenu`) oder ein umgebendes den Knoten erfährt (`reportsContextMenu`), sonst öffnet das Menü des Browsers |
 | `dragOver` | Ziehen über einen Knoten |
 | `drop` | Ablegen auf, vor oder hinter einem Knoten |
 | `dragEnd` | Ziehen beendet oder abgebrochen |
@@ -91,6 +93,7 @@ die Zeilen oben. Ziehen und Ablegen zeichnet `drag.css` (`drag.contract.md`), de
 | `aria-expanded` | an aufklappbaren Knoten und ihrem `tl-toggle` |
 | `aria-busy` | am Knoten, dessen Kinder kommen |
 | `data-tl-state~="cursor"` | am Cursorknoten (genau einer, die Id aus `aria-activedescendant`) |
+| `data-tl-state~="menu-target"` | am Knoten, an dem ein umgebendes Kontextmenü offen ist (`menu.contract.md`) |
 | `data-tl-state~="dragging"`, `"drop-before"`, `"drop-after"`, `"drop-onto"` | am Knoten (`drag.contract.md`) |
 | `draggable="true"` | an ziehbaren Knoten |
 | `hidden` | an jedem Element, das gerade nicht steht |

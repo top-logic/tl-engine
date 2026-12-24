@@ -40,6 +40,7 @@ import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ObservingChannels;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.CommandGroupSource;
+import com.top_logic.layout.view.command.ContextMenuChannels;
 import com.top_logic.layout.view.command.MenuRegionControl;
 import com.top_logic.layout.view.command.MenuTrigger;
 import com.top_logic.layout.view.command.PageCommandSource;
@@ -280,6 +281,18 @@ public abstract class AbstractMenuElement extends CommandCarrierElement {
 	protected abstract List<CommandModel> menuCommands(List<ViewCommandModel> models);
 
 	/**
+	 * Creates the channels telling the commands of a menu what it was opened on, or answers
+	 * {@code null} for a menu that is opened on itself instead of on an element of its content.
+	 *
+	 * <p>
+	 * Called once for each control built.
+	 * </p>
+	 */
+	protected ContextMenuChannels createTargetChannels() {
+		return null;
+	}
+
+	/**
 	 * Whether the region built from this element's children is hidden while the menu has no entry
 	 * to offer.
 	 *
@@ -317,6 +330,11 @@ public abstract class AbstractMenuElement extends CommandCarrierElement {
 		} else {
 			context = outerContext;
 			targetChannel = context.resolveChannel(inputRef);
+		}
+
+		ContextMenuChannels targetChannels = createTargetChannels();
+		if (targetChannels != null) {
+			context = targetChannels.install(context);
 		}
 
 		List<ViewCommandModel> commandModels = buildCommandModels(context);
@@ -358,7 +376,7 @@ public abstract class AbstractMenuElement extends CommandCarrierElement {
 		contributions.add(new ContextMenuContribution(setter, menuCommands(commandModels)));
 
 		MenuRegionControl region = new MenuRegionControl(context, content, contributions, targetSupplier,
-			opener, getTrigger(), identityHeader(context), hideWhileEmpty());
+			opener, getTrigger(), identityHeader(context), targetChannels, hideWhileEmpty());
 		region.setCssClass(_config.getCssClass());
 
 		// Lazy attach on render, cleanup on dispose. The grouped entries are commands of this
@@ -371,6 +389,9 @@ public abstract class AbstractMenuElement extends CommandCarrierElement {
 			// The default target channel is the menu's own; a configured input belongs to the view
 			// declaring it.
 			ObservingChannels.observeWhileDisplayed(region, List.of(targetChannel), context);
+		}
+		if (targetChannels != null) {
+			ObservingChannels.observeWhileDisplayed(region, targetChannels.channels(), context);
 		}
 
 		return region;

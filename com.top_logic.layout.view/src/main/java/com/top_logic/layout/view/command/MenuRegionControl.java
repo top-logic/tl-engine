@@ -67,10 +67,10 @@ public class MenuRegionControl extends ReactControl {
 	public static final String CMD_OPEN_MENU = "openMenu";
 
 	/** Argument key for the viewport x coordinate the menu is placed at. */
-	private static final String ARG_X = "x";
+	public static final String ARG_X = "x";
 
 	/** Argument key for the viewport y coordinate the menu is placed at. */
-	private static final String ARG_Y = "y";
+	public static final String ARG_Y = "y";
 
 	/**
 	 * Argument key for the ID of the client-side element the menu hangs off; when given, it wins
@@ -86,6 +86,9 @@ public class MenuRegionControl extends ReactControl {
 	private final Supplier<Object> _targetSupplier;
 
 	private final ContextMenuOpener _opener;
+
+	/** Tells the commands what the menu is opened on, or {@code null} for a menu that does not. */
+	private final ContextMenuChannels _targetChannels;
 
 	/** Supplies the head of the menu, or is {@code null} for a menu without one. */
 	private final Supplier<MenuEntry> _header;
@@ -114,15 +117,19 @@ public class MenuRegionControl extends ReactControl {
 	 * @param header
 	 *        Supplies the head of the menu - who is logged in - when it opens, or {@code null} for a
 	 *        menu without one.
+	 * @param targetChannels
+	 *        The channels telling the commands what the menu is opened on, or {@code null} for none.
 	 * @param hideWhileEmpty
 	 *        Whether the region is hidden while none of its commands is visible, see
 	 *        {@link #offersEntry()}.
 	 */
 	public MenuRegionControl(ReactContext context, ReactControl child,
 			List<ContextMenuContribution> contributions, Supplier<Object> targetSupplier,
-			ContextMenuOpener opener, MenuTrigger trigger, Supplier<MenuEntry> header, boolean hideWhileEmpty) {
+			ContextMenuOpener opener, MenuTrigger trigger, Supplier<MenuEntry> header,
+			ContextMenuChannels targetChannels, boolean hideWhileEmpty) {
 		super(context, null, REACT_MODULE);
 		_header = header;
+		_targetChannels = targetChannels;
 		_contributions = List.copyOf(contributions);
 		_targetSupplier = targetSupplier;
 		_opener = opener;
@@ -184,6 +191,12 @@ public class MenuRegionControl extends ReactControl {
 	 * Opens the menu, using the current target supplier value as the selection target.
 	 *
 	 * <p>
+	 * What the menu is opened on is written to the {@link ContextMenuChannels channels} of the menu
+	 * first, and the commands decide anew for what they see now: a channel that holds the same object
+	 * already notifies nobody, however much the object has changed since.
+	 * </p>
+	 *
+	 * <p>
 	 * The menu hangs off the element the client names in {@link #ARG_ANCHOR}, or stands at the
 	 * viewport coordinates {@link #ARG_X}, {@link #ARG_Y} if it names none. While the menu is open,
 	 * the region's state {@link #MENU_OPEN} says so, so that a drop-down trigger reports itself as
@@ -192,6 +205,16 @@ public class MenuRegionControl extends ReactControl {
 	 */
 	@ReactCommandHandler(CMD_OPEN_MENU)
 	void handleOpen(Map<String, Object> arguments) {
+		if (_targetChannels != null) {
+			_targetChannels.publish();
+		}
+		for (ContextMenuContribution contribution : _contributions) {
+			for (CommandModel command : contribution.commands()) {
+				if (command instanceof ViewCommandModel model) {
+					model.revalidate();
+				}
+			}
+		}
 		Object target = _targetSupplier == null ? null : _targetSupplier.get();
 		List<Targeted> targeted = new ArrayList<>(_contributions.size());
 		for (ContextMenuContribution contribution : _contributions) {

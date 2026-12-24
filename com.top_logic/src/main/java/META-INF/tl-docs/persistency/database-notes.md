@@ -222,8 +222,7 @@ readers wait for writers, and each start logs a warning with the command above.
   changes it fails there.
 - **PostgreSQL and Oracle** compare non-binary strings case-insensitively only with preparation
   (the collation `tl_ci`, `NLS_COMP`/`NLS_SORT`); an existing PostgreSQL database needs the
-  `RecollateStringColumnsProcessor`, see
-  [the upgrade runbook](doc:upgrade-7.11-to-8.0#82-postgresql-and-oracle-case-insensitive-collation-mandatory-on-those-databases).
+  `RecollateStringColumnsProcessor`.
 - **MySQL** accepts at most 2^16 - 1 parameters per statement; `DBHelper` limits a batch to
   `max-number-batch-parameter` (default 60000).
 

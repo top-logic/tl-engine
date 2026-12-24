@@ -1,8 +1,7 @@
 import { BACKGROUND_COMMAND, React, isCommandKeyHeld, useTLState, useTLCommand, TLChild, rootClassName, stateAttr, useTokenPx, afterDragImage, useI18N, usePart, isEditorTarget, writeDragPayload, runningDrag, onDragEnd, readDragPayload, dragKindAccepted, dragModes, treeZoneSplit, dropZoneAt } from 'tl-react-bridge';
 import type { TLCellProps, TLDropZone, TLDropMarker } from 'tl-react-bridge';
 import { DropHint, NO_DRAG_IMAGE } from 'tl-react-bridge';
-import { useMenuTarget, REPORTS_CONTEXT_MENU, MENU_TARGET_STATE } from 'tl-react-bridge';
-import { isContextMenuKey } from './contextMenuKey';
+import { isContextMenuKey, useMenuTarget, REPORTS_CONTEXT_MENU, MENU_TARGET_STATE } from 'tl-react-bridge';
 import type { HintAnchor, DropVerdict } from 'tl-react-bridge';
 
 interface NodeState {

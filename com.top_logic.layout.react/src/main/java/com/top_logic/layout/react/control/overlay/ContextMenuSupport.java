@@ -84,4 +84,18 @@ public class ContextMenuSupport {
 		_sink.openingOn(_targets == null ? ContextMenuTarget.only(object) : _targets.apply(key));
 	}
 
+	/**
+	 * Tells the enclosing context menu that it is about to be opened beside the elements, on an area
+	 * standing for an object itself.
+	 *
+	 * @param areaObject
+	 *        The object the menu acts on, {@code null} for none.
+	 */
+	public void reportArea(Object areaObject) {
+		if (_sink == null) {
+			return;
+		}
+		_sink.openingOn(new ContextMenuTarget(null, areaObject));
+	}
+
 }

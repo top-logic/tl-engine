@@ -189,9 +189,9 @@
 }
 .tl-menu-region[hidden] { display: none; }
 
-/* Das Element, an dem ein Kontextmenü offen ist (Tabellenzeile, Baumknoten): ein innerer Rahmen, die Fläche des
-   Elements bleibt, denn sie zeigt seine Auswahl. Er liegt wie die Marken des Ziehens auf ::before über den Kindern und
-   haftenden Zellen; ::after ist der Cursor-Ring (base.css). :where: eine Lage, die der Block setzt, bleibt. */
+/* Das Element, an dem ein Kontextmenü offen ist (Tabellenzeile, Baumknoten, Listeneintrag): ein innerer Rahmen, die
+   Fläche des Elements bleibt, denn sie zeigt seine Auswahl. Er liegt wie die Marken des Ziehens auf ::before über den
+   Kindern und haftenden Zellen; ::after ist der Cursor-Ring (base.css). :where: eine Lage, die der Block setzt, bleibt. */
 :where([data-tl-state~="menu-target"]) {
   position: relative;
 }

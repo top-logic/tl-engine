@@ -17,7 +17,6 @@ import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.layout.react.control.button.CommandModel;
 import com.top_logic.layout.react.control.button.CommandPlacement;
-import com.top_logic.layout.react.control.overlay.ContextMenuContribution;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.command.ContextMenuChannels;
 import com.top_logic.layout.view.command.MenuTrigger;
@@ -28,12 +27,9 @@ import com.top_logic.layout.view.command.ViewCommandModel;
  *
  * <p>
  * Commands declared inside a {@code <context-menu>} element with
- * {@link CommandPlacement#CONTEXT_MENU placement="CONTEXT_MENU"} are collected into a single
- * {@link ContextMenuContribution} bound to an implicit
- * {@link AbstractMenuElement#DEFAULT_TARGET_CHANNEL} channel (or to the channel referenced via the
- * optional {@code input} attribute). The children are the region the user right-clicks, and they
- * may carry commands of their own placements, which is why only the context-menu ones become
- * entries.
+ * {@link CommandPlacement#CONTEXT_MENU placement="CONTEXT_MENU"} are the entries of the menu. The
+ * children are the region the user right-clicks, and they may carry commands of their own
+ * placements, which is why only the context-menu ones become entries.
  * </p>
  *
  * <p>
@@ -80,9 +76,10 @@ public class ContextMenuElement extends AbstractMenuElement {
 		 * <p>
 		 * Registered by the menu and visible within it only. A menu opened on a selected element acts
 		 * on the whole selection, a menu opened on an element outside the selection on that element
-		 * alone. The value has the form of the selection of the table or tree: a single object as
-		 * itself, several as a set. It is empty when the menu was opened on no element, such as the
-		 * empty area below the rows, the header of a table or the header of a group.
+		 * alone. The value has the form of the selection of the table, tree, list or diagram: a single
+		 * object as itself, several as a set. It is empty when the menu was opened on no element, such
+		 * as the empty area below the rows, the header of a table or the header of a group. For the
+		 * empty area of a diagram, it is the object that area stands for, if there is one.
 		 * </p>
 		 *
 		 * <p>

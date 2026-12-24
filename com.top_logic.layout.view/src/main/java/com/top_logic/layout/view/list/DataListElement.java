@@ -43,6 +43,7 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ChannelRefFormat;
 import com.top_logic.layout.view.command.ViewCommand;
+import com.top_logic.layout.view.element.ContextMenuElement;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.util.TLModelPartRef;
@@ -70,10 +71,10 @@ import com.top_logic.model.util.TLModelPartRef;
  * </p>
  *
  * <p>
- * Placed in a {@code <context-menu>} whose {@code input} is the {@link Config#getSelection()
- * selection} channel, the list offers the commands of the menu on a right click on a row: a row
- * outside the selection is selected first, a row inside it keeps the selection, so the menu acts on
- * the row clicked.
+ * Placed in a {@code <context-menu>}, the list tells the menu the row it is opened on - by a right
+ * click, or by the context menu key on the focused row. The commands of the menu read the row from
+ * the {@link ContextMenuElement.Config#getTargetChannel() target channel} of the menu; the
+ * {@link Config#getSelection() selection} stays as it is.
  * </p>
  *
  * <p>
@@ -326,9 +327,8 @@ public class DataListElement implements UIElement {
 		 * Name of the local channel a {@link #getRowCommands() row command} reads its row from.
 		 *
 		 * <p>
-		 * Registered by this list and visible only inside it, the way {@code <context-menu>}
-		 * registers its {@code contextTarget}. Rename it only to avoid a clash with a channel of the
-		 * enclosing view.
+		 * Registered by this list and visible only inside it. Rename it only to avoid a clash with a
+		 * channel of the enclosing view.
 		 * </p>
 		 */
 		@Name(ROW_CHANNEL)

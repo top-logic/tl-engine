@@ -265,6 +265,26 @@ public class TestContextMenuTarget extends TestCase {
 		assertNull(inside.inWindow(new PageContext()).getContextMenuTargetSink());
 	}
 
+	/** A menu takes no target from outside: naming a channel it should read one from is refused. */
+	public void testInputRefused() throws Exception {
+		assertRefused("<context-menu input='" + SELECTION + "'>" + probe(true) + "</context-menu>");
+		assertRefused("<menu input='" + SELECTION + "'><text/></menu>");
+	}
+
+	private void assertRefused(String elementXml) {
+		try {
+			show(elementXml);
+		} catch (ConfigurationException ex) {
+			assertContains("input", ex.getMessage());
+			return;
+		}
+		fail("Must be refused: " + elementXml);
+	}
+
+	private static void assertContains(String expected, String message) {
+		assertTrue("Expected '" + expected + "' in: " + message, message.contains(expected));
+	}
+
 	/** One name cannot serve both channels. */
 	public void testSameNameRefused() throws Exception {
 		try {

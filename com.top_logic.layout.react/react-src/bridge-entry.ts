@@ -69,6 +69,7 @@ export type { MenuProps, MenuPagesOptions, MenuPages } from './bridge/menu';
 export { ButtonDefaults, useButtonDefaults, menuItemProps } from './bridge/button-defaults';
 export type { ButtonAppearance, ButtonDefaultsValue } from './bridge/button-defaults';
 export { useMenuTarget, useMenuTargetRegion, REPORTS_CONTEXT_MENU, MENU_TARGET_STATE } from './bridge/menu-target';
+export { isContextMenuKey } from './bridge/context-menu-key';
 export type { MenuPoint, MenuTargetValue, MenuTargetRegion } from './bridge/menu-target';
 export { registerPart, replacePart, usePart, buttonPartAttributes, buttonLinkAttributes, buttonKeyHint, tooltipWithKey } from './bridge/parts';
 export { badgePartProps, badgeName, labelWithBadge } from './bridge/parts';

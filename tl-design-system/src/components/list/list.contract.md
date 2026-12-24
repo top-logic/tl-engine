@@ -11,7 +11,7 @@ passen will, liest die Tokens.
 | Schlüssel | Typ | Bedeutung |
 |---|---|---|
 | `rows` | Liste | Die Einträge in Reihenfolge, je Eintrag: |
-| `rows[].id` | string | Kennung; damit kommen `select` und `rowMenu` zurück. |
+| `rows[].id` | string | Kennung; damit kommen `select`, `rowMenu` und `contextMenu` zurück. |
 | `rows[].lines` | Liste | Die Zeilen, je Zeile `text` und `emphasis` (`primary` \| `secondary`); fehlt `emphasis`, ist die erste Zeile primär, jede weitere sekundär. Eine leere Zeile nach der ersten steht nicht. |
 | `rows[].leading` | optional | Was vorn im Eintrag steht; fehlt es, steht nichts: |
 | `rows[].leading.name` | string | Name, für den das Avatar steht (Initialen, Kategorie). |
@@ -29,6 +29,7 @@ passen will, liest die Tokens.
 | `search` | boolean | Die Suche steht; sie filtert auf dem Client über den Text aller Zeilen. |
 | `buttons` | Liste | Befehle der Liste, je ein Command-Button-Control. |
 | `hasRowMenu` | boolean | Es gibt Befehle je Eintrag. |
+| `reportsContextMenu` | boolean | Ein umgebendes Kontextmenü erfährt den Eintrag, an dem es geöffnet wird. |
 | `rowActions` | `hover` \| `always` \| `none` | Wann der Auslöser der Befehle eines Eintrags steht. |
 
 ## Aktionen
@@ -37,7 +38,7 @@ passen will, liest die Tokens.
 |---|---|
 | `select` | Klick auf einen Eintrag (`tl-list__main`), Enter oder Leertaste darauf |
 | `rowMenu` | der Auslöser der Befehle eines Eintrags; mit der Lage des Klicks |
-| `select` | Rechtsklick auf einen Eintrag außerhalb der Auswahl; das Ereignis läuft weiter zu einer Kontextmenü-Region (`tl-menu-region`) um die Liste, die danach ihr Menü öffnet. Ein Rechtsklick auf den gewählten Eintrag behält die Auswahl. |
+| `contextMenu` | Rechtsklick auf einen Eintrag, `Shift+F10` und Kontextmenü-Taste am fokussierten Eintrag; nur mit `reportsContextMenu`. Die Auswahl bleibt; das umgebende Menü (`tl-menu-region`) öffnet danach selbst |
 
 Suchen bleibt auf dem Client. Einklappen zu einem Streifen und die Schublade hat die Liste nicht selbst: eine
 einklappbare Liste steht in einer `tl-side-rail` mit einem Abschnitt (`side-rail.contract.md`).
@@ -45,6 +46,7 @@ einklappbare Liste steht in einer `tl-side-rail` mit einem Abschnitt (`side-rail
 ## Tastatur
 
 Jeder Eintrag ist ein Knopf und liegt in der Tab-Folge, dahinter sein Auslöser. Enter und Leertaste wählen.
+`Shift+F10` und die Kontextmenü-Taste öffnen ein umgebendes Kontextmenü am fokussierten Eintrag.
 
 ## Semantik
 
@@ -86,6 +88,7 @@ Ellipse. Die Liste setzt keine Fläche und keinen Rand: Breite, Fläche und Lini
 | Attribut | Wann |
 |---|---|
 | `aria-current="true"` | am `tl-list__main` des gewählten Eintrags |
+| `data-tl-state~="menu-target"` | am `tl-list__item`, an dem ein umgebendes Kontextmenü offen ist (`menu.contract.md`) |
 | `hidden` | an jedem Element, das gerade nicht steht |
 
 Gewählt ist ein Zustand: ein Attribut, nie ein Modifier (Klassen-Gate).

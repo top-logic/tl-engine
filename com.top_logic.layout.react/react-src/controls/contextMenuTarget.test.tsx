@@ -23,6 +23,8 @@ import type { TLCellProps } from 'tl-react-bridge';
 import TLMenuRegion from './TLMenuRegion';
 import TLTableView from './TLTableView';
 import TLTreeView from './TLTreeView';
+import TLDataList from './TLDataList';
+import AvatarPart from './AvatarPart';
 import ButtonPart from './button/ButtonPart';
 import DisclosureTogglePart from './button/DisclosureTogglePart';
 import MenuTriggerPart from './button/MenuTriggerPart';
@@ -44,6 +46,7 @@ type Sent = { controlId: string; command: string; args: Record<string, unknown> 
 const REGION = 'region';
 const TABLE = 'table';
 const TREE = 'tree';
+const LIST = 'list';
 
 const EditorCell: React.FC<TLCellProps> = ({ controlId }) => <input id={controlId} />;
 const PlainNode: React.FC<TLCellProps> = ({ controlId }) => <span id={controlId}>node</span>;
@@ -70,6 +73,8 @@ beforeAll(() => {
   register('TLMenuRegion', TLMenuRegion);
   register('TLTableView', TLTableView);
   register('TLTreeView', TLTreeView);
+  register('TLDataList', TLDataList);
+  registerPart('Avatar', AvatarPart);
   register('MenuTestEditor', EditorCell);
   register('MenuTestNode', PlainNode);
   initKeyboardDispatcher();
@@ -149,6 +154,15 @@ function tree(state: Record<string, unknown> = {}): Child {
     content: { controlId: 'content-' + id, module: 'MenuTestNode', state: {} },
   });
   return { controlId: TREE, module: 'TLTreeView', state: { nodes: [node('n1'), node('n2', true)], reportsContextMenu: true, ...state } };
+}
+
+function list(state: Record<string, unknown> = {}): Child {
+  const row = (id: string) => ({ id, lines: [{ text: id }] });
+  return {
+    controlId: LIST,
+    module: 'TLDataList',
+    state: { rows: [row('l1'), row('l2')], selectedId: 'l1', hasRowMenu: true, reportsContextMenu: true, ...state },
+  };
 }
 
 function update(controlId: string, state: Record<string, unknown>): void {
@@ -382,6 +396,74 @@ describe('a tree', () => {
 
     expect(rightClick(nodeOf('n1'))).toBe(true);
     expect(menuKey(document.getElementById(TREE)!)).toBe(true);
+    await settle();
+
+    expect(sent).toEqual([]);
+  });
+});
+
+describe('a list', () => {
+  const entry = (index: number) => document.querySelectorAll<HTMLElement>('.tl-list__item')[index];
+  const main = (index: number) => entry(index).querySelector<HTMLElement>('.tl-list__main')!;
+  const markedEntries = () => [...document.querySelectorAll<HTMLElement>('.tl-list__item')]
+    .map(element => element.dataset.tlState ?? null);
+
+  it('names the entry before the menu around it is opened, marks it, and selects nothing', async () => {
+    show(region(list()));
+
+    expect(rightClick(main(1))).toBe(false);
+    await settle();
+    update(REGION, { menuOpen: true });
+
+    expect(sent).toEqual([
+      { controlId: LIST, command: 'contextMenu', args: { id: 'l2' } },
+      { controlId: REGION, command: 'openMenu', args: { x: 10, y: 20 } },
+    ]);
+    expect(markedEntries()).toEqual([null, 'menu-target']);
+    expect(main(0).getAttribute('aria-current')).toBe('true');
+
+    update(REGION, { menuOpen: false });
+    expect(markedEntries()).toEqual([null, null]);
+  });
+
+  it('names no entry beside the entries', async () => {
+    show(region(list()));
+
+    rightClick(document.querySelector('.tl-list__body')!);
+    await settle();
+    update(REGION, { menuOpen: true });
+
+    expect(commands()).toEqual([REGION + '.openMenu']);
+    expect(markedEntries()).toEqual([null, null]);
+  });
+
+  it.each([{ key: 'ContextMenu' }, { key: 'F10', shiftKey: true }])('acts on the focused entry for $key', async (init) => {
+    show(region(list()));
+    main(1).getBoundingClientRect = () => new DOMRect(7, 40, 100, 30);
+
+    expect(menuKey(main(1), init)).toBe(false);
+    await settle();
+
+    expect(sent).toEqual([
+      { controlId: LIST, command: 'contextMenu', args: { id: 'l2' } },
+      { controlId: REGION, command: 'openMenu', args: { x: 7, y: 70 } },
+    ]);
+  });
+
+  it('keeps the menu of an entry behind its trigger', async () => {
+    show(region(list()));
+
+    act(() => entry(1).querySelector<HTMLElement>('.tl-button')!.click());
+    await settle();
+
+    expect(commands()).toEqual([LIST + '.rowMenu']);
+  });
+
+  it('without any menu leaves the gesture to the browser', async () => {
+    show(list({ reportsContextMenu: false }));
+
+    expect(rightClick(main(1))).toBe(true);
+    expect(menuKey(main(1))).toBe(true);
     await settle();
 
     expect(sent).toEqual([]);

@@ -1,6 +1,5 @@
-import { React, useTLState, useTLCommand, TLChild, pressClosedSurface, rootClassName, useButtonDefaults, usePart, useMenuTargetRegion } from 'tl-react-bridge';
+import { React, useTLState, useTLCommand, TLChild, pressClosedSurface, rootClassName, useButtonDefaults, usePart, useMenuTargetRegion, isContextMenuKey } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
-import { isContextMenuKey } from './contextMenuKey';
 
 const { useCallback, useRef } = React;
 

@@ -107,7 +107,7 @@ scrollt. In Kraft hat kein eigenes Gewicht im Stylesheet: es trägt die Typo-Kla
 | `tl-menu-region` | am Auslöser, immer mit `data-tl-trigger` |
 | `data-tl-trigger="click"` | der Auslöser ist ein `button.tl-button.tl-button--ghost` mit `aria-haspopup="menu"` und `aria-expanded` (`true` offen, `false` zu); seine Kinder sind nicht interaktiv (Avatar, Text) |
 | `data-tl-trigger="contextmenu"` | die Region ist reine Durchreiche ohne eigene Box; das Menü öffnet mit der rechten Maustaste, mit `Shift+F10` und mit der Kontextmenü-Taste am Element mit dem Tastatur-Cursor (`aria-activedescendant` des fokussierten Elements, sonst dieses selbst) |
-| `data-tl-state~="menu-target"` | am Element des Inhalts (Tabellenzeile, Baumknoten), an dem das Kontextmenü geöffnet wurde, solange es offen ist; höchstens eins je Region. Das Control setzt das Wort nach `useMenuTarget` der Bridge, gezeichnet wird es einmal in `menu.css` |
+| `data-tl-state~="menu-target"` | am Element des Inhalts (Tabellenzeile, Baumknoten, Listeneintrag), an dem das Kontextmenü geöffnet wurde, solange es offen ist; höchstens eins je Region. Das Control setzt das Wort nach `useMenuTarget` der Bridge, gezeichnet wird es einmal in `menu.css` |
 
 ## Konformität
 

@@ -13,12 +13,12 @@ import com.top_logic.knowledge.service.migration.StartupAction;
 import com.top_logic.util.StartupHooks;
 
 /**
- * Tells the log at the start when {@link AgentPolicyService} has a money budget that cannot be
- * checked today.
+ * Tells the log at the start when {@link AgentPolicyService} has a money budget, or a limit on
+ * money, that cannot be checked today.
  *
  * <p>
  * The money budget is stated in the system currency and runs record US dollars; without a rate of
- * the currency "USD" valid today the budget is not checked (see {@link CostConversion}). The start
+ * the currency "USD" valid today no ceiling on money is checked (see {@link CostConversion}). The start
  * does not fail over it - nobody is to be blocked for a rate nobody entered - but the administrator
  * learns it here and not only from the first run.
  * </p>
@@ -38,7 +38,8 @@ public class MoneyBudgetRateCheck implements StartupAction {
 			return;
 		}
 		BudgetConfig budget = policy.getBudget();
-		if (budget == null || !RunLimitSettings.namesMoney(budget)) {
+		if ((budget == null || !RunLimitSettings.namesMoney(budget))
+			&& !RunLimitSettings.limitsMoney(policy.getLimits())) {
 			return;
 		}
 		if (CostConversion.usdRate(null).isEmpty()) {

@@ -2,10 +2,11 @@
 
 <!--
 	What the agents did and consumed in the period as charts: the runs by their outcome, the busiest agents,
-	the tokens by kind, model and agent, and the cost by account.
+	the tokens by kind, model and agent, and the cost over time, by model, agent and account. Tokens and cost
+	are those of the usage records, like the budgets and limits count them; the runs are those still stored.
 	
 	Each chart is the result of a function aiActivity...Chart on a channel of its own, computed again when the
-	period changes and with every commit of a run. The functions name no colors, so the charts take those of
+	period changes and with every commit of a run or of a usage record. The functions name no colors, so the charts take those of
 	the theme; an outcome takes the color of its meaning, a failure that of an error. A user arranges and
 	hides the charts with the commands of the toolbar.
 	
@@ -27,22 +28,37 @@
 		<derived-channel name="tokensPerDay"
 			expr="aiActivityTokensPerDayChart($period)"
 			inputs="period"
-			observed-types="tl.ai.execution:AgentExecution"
+			observed-types="tl.ai.execution:UsageRecord"
 		/>
 		<derived-channel name="tokensByModel"
 			expr="aiActivityTokensByModelChart($period)"
 			inputs="period"
-			observed-types="tl.ai.execution:AgentExecution"
+			observed-types="tl.ai.execution:UsageRecord"
 		/>
 		<derived-channel name="tokensByAgent"
 			expr="aiActivityTokensByAgentChart($period)"
 			inputs="period"
-			observed-types="tl.ai.execution:AgentExecution"
+			observed-types="tl.ai.execution:UsageRecord"
+		/>
+		<derived-channel name="costPerDay"
+			expr="aiActivityCostPerDayChart($period)"
+			inputs="period"
+			observed-types="tl.ai.execution:UsageRecord"
+		/>
+		<derived-channel name="costByModel"
+			expr="aiActivityCostByModelChart($period)"
+			inputs="period"
+			observed-types="tl.ai.execution:UsageRecord"
+		/>
+		<derived-channel name="costByAgent"
+			expr="aiActivityCostByAgentChart($period)"
+			inputs="period"
+			observed-types="tl.ai.execution:UsageRecord"
 		/>
 		<derived-channel name="costByAccount"
 			expr="aiActivityCostByAccountChart($period)"
 			inputs="period"
-			observed-types="tl.ai.execution:AgentExecution"
+			observed-types="tl.ai.execution:UsageRecord"
 		/>
 	</channels>
 	<panel id="panel"
@@ -165,6 +181,27 @@
 					</chart>
 				</panel>
 			</tile>
+			<tile id="cost-per-day"
+				row-span="2"
+				width="half"
+			>
+				<label>
+					<en>Cost over time</en>
+					<de>Kosten im Zeitverlauf</de>
+				</label>
+				<panel
+					fill="true"
+					with-inset="true"
+				>
+					<title>
+						<en>Cost over time</en>
+						<de>Kosten im Zeitverlauf</de>
+					</title>
+					<chart inputs="costPerDay">
+						<data>$costPerDay</data>
+					</chart>
+				</panel>
+			</tile>
 			<tile id="cost-by-account"
 				row-span="2"
 				width="half"
@@ -183,6 +220,48 @@
 					</title>
 					<chart inputs="costByAccount">
 						<data>$costByAccount</data>
+					</chart>
+				</panel>
+			</tile>
+			<tile id="cost-by-model"
+				row-span="2"
+				width="half"
+			>
+				<label>
+					<en>Cost by model</en>
+					<de>Kosten nach Modell</de>
+				</label>
+				<panel
+					fill="true"
+					with-inset="true"
+				>
+					<title>
+						<en>Cost by model</en>
+						<de>Kosten nach Modell</de>
+					</title>
+					<chart inputs="costByModel">
+						<data>$costByModel</data>
+					</chart>
+				</panel>
+			</tile>
+			<tile id="cost-by-agent"
+				row-span="2"
+				width="half"
+			>
+				<label>
+					<en>Cost by agent</en>
+					<de>Kosten nach Agent</de>
+				</label>
+				<panel
+					fill="true"
+					with-inset="true"
+				>
+					<title>
+						<en>Cost by agent</en>
+						<de>Kosten nach Agent</de>
+					</title>
+					<chart inputs="costByAgent">
+						<data>$costByAgent</data>
 					</chart>
 				</panel>
 			</tile>

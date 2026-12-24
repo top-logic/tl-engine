@@ -49,6 +49,10 @@ import com.top_logic.ai.core.execution.AgentExecutionStore.InteractionType;
 import com.top_logic.ai.core.execution.AgentExecutionStore.MemoryKind;
 import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
 import com.top_logic.ai.core.execution.AgentExecutionStore.TaskState;
+import com.top_logic.ai.core.execution.ExecutionRecorder;
+import com.top_logic.ai.core.execution.UsageAttribution;
+import com.top_logic.ai.core.execution.UsageLedger;
+import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.AgentTask;
@@ -90,6 +94,9 @@ public class TestChatSessionAccessPolicy extends BasicTestCase {
 
 	/** Every memory the acting user can see. */
 	private static final String ALL_MEMORIES = "all(`tl.ai.execution:UserMemory`)";
+
+	/** Every usage record the acting user can see. */
+	private static final String ALL_USAGE = "all(`tl.ai.execution:UsageRecord`)";
 
 	/** The chats of the acting user, as the chat lists of the shipped chat pages ask for them. */
 	private static final String OWN_CHATS =
@@ -272,6 +279,23 @@ public class TestChatSessionAccessPolicy extends BasicTestCase {
 		assertEquals(Set.of(ownedTurn), asSet(evalAs(administrator, TURNS_OF, ownedExecution)));
 		assertTrue(rights(owner).canRead(ownedTurn));
 		assertFalse(rights(stranger).canRead(ownedTurn));
+	}
+
+	/** What an account consumed is read by administrators alone, and changed by no role. */
+	public void testUsageRecordsAreForAdministrators() {
+		UsageLedger.record(new UsageAttribution(owner, ExecutionRecorder.conversationIdOf(ownedSession), "agent", null,
+			"model", UsageLedger.Purpose.ANSWER), new TokenUsage(1, 1, 0, 0, 0), null);
+		// Read behind the queued write.
+		AgentExecutionStore.getInstance().usageLedger().spentSince(owner, null);
+		HistoryUtils.updateSessionRevision();
+
+		Set<Object> all = asSet(evalAs(administrator, ALL_USAGE));
+		assertFalse("An administrator sees the usage.", all.isEmpty());
+		TLObject usage = (TLObject) all.iterator().next();
+		assertEquals(Set.of(), asSet(evalAs(owner, ALL_USAGE)));
+		assertEquals(Set.of(), asSet(evalAs(stranger, ALL_USAGE)));
+		assertFalse(rights(owner).canRead(usage));
+		assertFalse(rights(stranger).canRead(usage));
 	}
 
 	/** A memory is its owner's. */

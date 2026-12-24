@@ -7,9 +7,12 @@ package com.top_logic.ai.core.agent;
 
 import java.util.Objects;
 
+import com.top_logic.ai.core.limits.RunLimits;
+import com.top_logic.ai.core.limits.UsageLimit;
 import com.top_logic.ai.core.message.AssistantMessage;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.provider.OutputLimit;
+import com.top_logic.basic.util.ResKey;
 
 /**
  * The result of an {@link AgentLoop#run} invocation.
@@ -28,11 +31,14 @@ import com.top_logic.ai.core.provider.OutputLimit;
  *                     {@link StopReason#OUTPUT_LIMIT} was cut off by the context window of the
  *                     model rather than by {@code outputLimit}: the input left no room for a longer
  *                     answer, see {@link AssistantMessage#FINISH_CONTEXT_WINDOW}
+ * @param limitNotice  what the user is told about the usage limit a run that ended with
+ *                     {@link StopReason#BUDGET_EXHAUSTED} spent, see {@link UsageLimit}; {@code null}
+ *                     when it spent the budget of its account, see {@link RunLimits#budgetStopNotice}
  *
  * @see AgentLoop
  */
 public record AgentResult(StopReason stopReason, int turnsUsed, TokenUsage totalUsage,
-		String errorKind, String errorMessage, int outputLimit, boolean contextWindowFull) {
+		String errorKind, String errorMessage, int outputLimit, boolean contextWindowFull, ResKey limitNotice) {
 
 	/** */
 	public AgentResult {
@@ -61,7 +67,7 @@ public record AgentResult(StopReason stopReason, int turnsUsed, TokenUsage total
 	 */
 	public AgentResult(StopReason stopReason, int turnsUsed, TokenUsage totalUsage, int outputLimit,
 			boolean contextWindowFull) {
-		this(stopReason, turnsUsed, totalUsage, null, null, outputLimit, contextWindowFull);
+		this(stopReason, turnsUsed, totalUsage, null, null, outputLimit, contextWindowFull, null);
 	}
 
 	/**
@@ -69,12 +75,18 @@ public record AgentResult(StopReason stopReason, int turnsUsed, TokenUsage total
 	 */
 	public AgentResult(StopReason stopReason, int turnsUsed, TokenUsage totalUsage, String errorKind,
 			String errorMessage) {
-		this(stopReason, turnsUsed, totalUsage, errorKind, errorMessage, OutputLimit.NONE, false);
+		this(stopReason, turnsUsed, totalUsage, errorKind, errorMessage, OutputLimit.NONE, false, null);
+	}
+
+	/** The result of a run that spent a budget, or the usage limit the given notice names. */
+	static AgentResult budgetExhausted(int turnsUsed, TokenUsage totalUsage, ResKey limitNotice) {
+		return new AgentResult(StopReason.BUDGET_EXHAUSTED, turnsUsed, totalUsage, null, null, OutputLimit.NONE, false,
+			limitNotice);
 	}
 
 	/**
-	 * This result with the limit the last reply of the given run ran into: {@link #outputLimit()}
-	 * and {@link #contextWindowFull()} of the given result.
+	 * This result with the limit the given run ran into: {@link #outputLimit()},
+	 * {@link #contextWindowFull()} and {@link #limitNotice()} of the given result.
 	 *
 	 * <p>
 	 * For a result rebuilt from the events of a run, which do not tell these, see
@@ -83,7 +95,7 @@ public record AgentResult(StopReason stopReason, int turnsUsed, TokenUsage total
 	 */
 	public AgentResult withLimitOf(AgentResult run) {
 		return new AgentResult(stopReason, turnsUsed, totalUsage, errorKind, errorMessage, run.outputLimit(),
-			run.contextWindowFull());
+			run.contextWindowFull(), run.limitNotice());
 	}
 
 	/** Whether the run reached its answer - anything else is a failure to report, not a reply. */

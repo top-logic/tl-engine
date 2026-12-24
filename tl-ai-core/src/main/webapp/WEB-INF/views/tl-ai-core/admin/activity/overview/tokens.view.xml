@@ -2,7 +2,8 @@
 
 <!--
 	The list behind the tile "Tokens" (see figures.view.xml): what each run started in the period consumed
-	and cost, the latest first.
+	and cost, the latest first. Only the runs still stored are listed, while the tile counts all usage; what
+	was consumed altogether is listed in ../usage-table.view.xml.
 	
 	Activating a row shows its object in the view of all of its kind, with its details.
 	

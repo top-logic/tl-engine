@@ -19,6 +19,8 @@ import com.top_logic.model.TLObject;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
 import com.top_logic.ai.core.citation.ReadingList;
 import com.top_logic.ai.core.execution.ExecutionHandle;
+import com.top_logic.ai.core.execution.UsageAttribution;
+import com.top_logic.ai.core.execution.UsageScope;
 import com.top_logic.ai.core.limits.BudgetAllowance;
 import com.top_logic.ai.core.security.CredentialScope;
 import com.top_logic.ai.core.security.ModelSecurity;
@@ -217,6 +219,8 @@ public class ToolContext implements ToolExecutionContext {
 
 	private final int _maxResultChars;
 
+	private final UsageScope _usageScope;
+
 	/**
 	 * Creates a context with the given security, approval callback, and transaction scope.
 	 *
@@ -302,7 +306,8 @@ public class ToolContext implements ToolExecutionContext {
 			ProgressReporter progressReporter) {
 		this(security, approval, transaction, sessionApprovedTools, delegationDepth, toolCallId,
 			cancellationToken, progressReporter, new ExecutionHandle(), new ReadingList(), new ReadingHelp(),
-			null, true, BudgetAllowance.UNLIMITED, UNLIMITED_RESULT_CHARS);
+			null, true, BudgetAllowance.UNLIMITED, UNLIMITED_RESULT_CHARS,
+			UsageScope.OF_RUN);
 	}
 
 	private ToolContext(SecurityContext security, ApprovalCallback approval,
@@ -310,7 +315,7 @@ public class ToolContext implements ToolExecutionContext {
 			int delegationDepth, String toolCallId, CancellationToken cancellationToken,
 			ProgressReporter progressReporter, ExecutionHandle executionHandle,
 			ReadingList readingList, ReadingHelp readingHelp, String model, boolean attended,
-			BudgetAllowance budgetAllowance, int maxResultChars) {
+			BudgetAllowance budgetAllowance, int maxResultChars, UsageScope usageScope) {
 		_security = Objects.requireNonNull(security, "Security context must not be null.");
 		_approval = Objects.requireNonNull(approval, "Approval callback must not be null.");
 		_transaction = Objects.requireNonNull(transaction, "Transaction scope must not be null.");
@@ -326,6 +331,7 @@ public class ToolContext implements ToolExecutionContext {
 		_attended = attended;
 		_budgetAllowance = Objects.requireNonNull(budgetAllowance, "Budget allowance must not be null.");
 		_maxResultChars = maxResultChars;
+		_usageScope = Objects.requireNonNull(usageScope, "Usage scope must not be null.");
 	}
 
 	/**
@@ -521,7 +527,7 @@ public class ToolContext implements ToolExecutionContext {
 	private ToolContext withReadingHelp(ReadingHelp readingHelp) {
 		return new ToolContext(_security, _approval, _transaction, _sessionApprovedTools,
 			_delegationDepth, _toolCallId, _cancellationToken, _progressReporter, _executionHandle,
-			_readingList, readingHelp, _model, _attended, _budgetAllowance, _maxResultChars);
+			_readingList, readingHelp, _model, _attended, _budgetAllowance, _maxResultChars, _usageScope);
 	}
 
 	/**
@@ -569,7 +575,7 @@ public class ToolContext implements ToolExecutionContext {
 	public ToolContext unattended() {
 		return new ToolContext(_security, _approval, _transaction, _sessionApprovedTools,
 			_delegationDepth, _toolCallId, _cancellationToken, _progressReporter, _executionHandle,
-			_readingList, _readingHelp, _model, false, _budgetAllowance, _maxResultChars);
+			_readingList, _readingHelp, _model, false, _budgetAllowance, _maxResultChars, _usageScope);
 	}
 
 	/**
@@ -579,7 +585,7 @@ public class ToolContext implements ToolExecutionContext {
 	 * <p>
 	 * {@link BudgetAllowance#UNLIMITED} unless the installation configured a budget and the run's
 	 * entry point resolved one - which is what {@code RunLimits.admit} does at every run start. The
-	 * loop records each assistant turn into it and stops with
+	 * loop records each answered request into it and stops with
 	 * {@link StopReason#BUDGET_EXHAUSTED} when it runs out.
 	 * </p>
 	 *
@@ -603,7 +609,32 @@ public class ToolContext implements ToolExecutionContext {
 	public ToolContext withBudgetAllowance(BudgetAllowance budgetAllowance) {
 		return new ToolContext(_security, _approval, _transaction, _sessionApprovedTools,
 			_delegationDepth, _toolCallId, _cancellationToken, _progressReporter, _executionHandle,
-			_readingList, _readingHelp, _model, _attended, budgetAllowance, _maxResultChars);
+			_readingList, _readingHelp, _model, _attended, budgetAllowance, _maxResultChars, _usageScope);
+	}
+
+	/**
+	 * What the starter of this run stated about it for the booking of its requests;
+	 * {@link UsageScope#OF_RUN} when nothing was stated.
+	 *
+	 * <p>
+	 * A {@link #forDelegation(TransactionScope) delegated} run works for the same end and shares it.
+	 * </p>
+	 *
+	 * @see UsageAttribution#ofRun(ToolContext, String, String)
+	 */
+	public UsageScope usageScope() {
+		return _usageScope;
+	}
+
+	/**
+	 * Returns a copy of this context whose requests are booked under the given scope.
+	 *
+	 * @see #usageScope()
+	 */
+	public ToolContext withUsageScope(UsageScope usageScope) {
+		return new ToolContext(_security, _approval, _transaction, _sessionApprovedTools,
+			_delegationDepth, _toolCallId, _cancellationToken, _progressReporter, _executionHandle,
+			_readingList, _readingHelp, _model, _attended, _budgetAllowance, _maxResultChars, usageScope);
 	}
 
 	/**
@@ -612,7 +643,7 @@ public class ToolContext implements ToolExecutionContext {
 	public ToolContext withModel(String model) {
 		return new ToolContext(_security, _approval, _transaction, _sessionApprovedTools,
 			_delegationDepth, _toolCallId, _cancellationToken, _progressReporter, _executionHandle,
-			_readingList, _readingHelp, model, _attended, _budgetAllowance, _maxResultChars);
+			_readingList, _readingHelp, model, _attended, _budgetAllowance, _maxResultChars, _usageScope);
 	}
 
 	/**
@@ -639,7 +670,7 @@ public class ToolContext implements ToolExecutionContext {
 	public ToolContext withMaxResultChars(int maxResultChars) {
 		return new ToolContext(_security, _approval, _transaction, _sessionApprovedTools,
 			_delegationDepth, _toolCallId, _cancellationToken, _progressReporter, _executionHandle,
-			_readingList, _readingHelp, _model, _attended, _budgetAllowance, maxResultChars);
+			_readingList, _readingHelp, _model, _attended, _budgetAllowance, maxResultChars, _usageScope);
 	}
 
 	/**
@@ -648,7 +679,7 @@ public class ToolContext implements ToolExecutionContext {
 	public ToolContext withToolCallId(String toolCallId) {
 		return new ToolContext(_security, _approval, _transaction, _sessionApprovedTools,
 			_delegationDepth, toolCallId, _cancellationToken, _progressReporter, _executionHandle,
-			_readingList, _readingHelp, _model, _attended, _budgetAllowance, _maxResultChars);
+			_readingList, _readingHelp, _model, _attended, _budgetAllowance, _maxResultChars, _usageScope);
 	}
 
 	/**
@@ -657,7 +688,7 @@ public class ToolContext implements ToolExecutionContext {
 	public ToolContext withProgressReporter(ProgressReporter progressReporter) {
 		return new ToolContext(_security, _approval, _transaction, _sessionApprovedTools,
 			_delegationDepth, _toolCallId, _cancellationToken, progressReporter, _executionHandle,
-			_readingList, _readingHelp, _model, _attended, _budgetAllowance, _maxResultChars);
+			_readingList, _readingHelp, _model, _attended, _budgetAllowance, _maxResultChars, _usageScope);
 	}
 
 	/**
@@ -683,7 +714,7 @@ public class ToolContext implements ToolExecutionContext {
 		return new ToolContext(_security, _approval, childTransaction, _sessionApprovedTools,
 			_delegationDepth + 1, null, _cancellationToken, ProgressReporter.NOOP,
 			waitedForExecutionHandle(), new ReadingList(), new ReadingHelp(), _model, _attended, _budgetAllowance,
-			_maxResultChars);
+			_maxResultChars, _usageScope);
 	}
 
 	/**
@@ -741,7 +772,7 @@ public class ToolContext implements ToolExecutionContext {
 		return new ToolContext(_security.withBackgroundCeiling(), _approval, childTransaction,
 			_sessionApprovedTools, _delegationDepth + 1, null, childToken, ProgressReporter.NOOP,
 			childExecutionHandle(), new ReadingList(), new ReadingHelp(), _model, _attended, _budgetAllowance,
-			_maxResultChars);
+			_maxResultChars, _usageScope);
 	}
 
 	/**

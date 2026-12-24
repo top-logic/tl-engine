@@ -20,6 +20,13 @@ import com.top_logic.basic.util.ResKey;
  */
 public class RunLimitExceededException extends RuntimeException {
 
+	/**
+	 * What an agent is told whose sub-agent was refused: enough to go on without it, and none of the
+	 * figures of the {@link #getMessage() message}.
+	 */
+	public static final String FOR_AGENTS = "The usage limit for this agent or its model is spent. Do not start it"
+		+ " again in this run; go on without it, or tell the user that it is not available for now.";
+
 	private final ResKey _reason;
 
 	private final boolean _temporary;

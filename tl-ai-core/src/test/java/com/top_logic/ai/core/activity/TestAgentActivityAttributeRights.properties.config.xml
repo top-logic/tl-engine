@@ -6,23 +6,39 @@
 
 	<services>
 
-		<!-- A role that nobody holds in the test. -->
+		<!-- Nobody holds the role ValueReader in the test, the owner of the run is given the role UsageReader. -->
 		<config service-class="com.top_logic.base.services.InitialRolesManager">
 			<instance>
 				<roles>
-					<role name="TestAgentActivity.CostReader"/>
+					<role name="TestAgentActivity.ValueReader"/>
+					<role name="TestAgentActivity.UsageReader"/>
 				</roles>
 			</instance>
 		</config>
 
-		<!-- The cost of a run is read by that role only, also not by the owner of the run. -->
+		<!--
+			The status of a run is read by the role ValueReader only, also not by the owner of the run. The
+			usage records are read by the role UsageReader, except for their cost.
+		-->
 		<config service-class="com.top_logic.model.security.SecurityConfigurationService">
 			<instance>
 				<security-config>
-					<part name="tl.ai.execution:AgentExecution#cost">
+					<part name="tl.ai.execution:AgentExecution#status">
 						<grant
 							operation="Read"
-							roles="TestAgentActivity.CostReader"
+							roles="TestAgentActivity.ValueReader"
+						/>
+					</part>
+					<class name="tl.ai.execution:UsageRecord">
+						<grant
+							operation="Read"
+							roles="TestAgentActivity.UsageReader"
+						/>
+					</class>
+					<part name="tl.ai.execution:UsageRecord#cost">
+						<grant
+							operation="Read"
+							roles="TestAgentActivity.ValueReader"
 						/>
 					</part>
 				</security-config>

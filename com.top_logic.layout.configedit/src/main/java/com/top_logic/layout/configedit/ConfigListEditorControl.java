@@ -894,8 +894,10 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 	 * Resolves the display label for a list element.
 	 *
 	 * <p>
-	 * Uses the title property value if available and non-empty. Otherwise marks the label as a
-	 * placeholder showing the type name plus an "(empty)" hint.
+	 * Uses the title property value if available and non-empty. An empty title is marked as a
+	 * placeholder showing the tag name plus an "(empty)" hint. An entry without a title property is
+	 * called by the label of its type, see {@link #typeHeadsEntry(ConfigurationItem)}, or by its tag
+	 * name in a collection that is not polymorphic.
 	 * </p>
 	 */
 	private Label resolveElementLabel(ConfigurationItem item) {
@@ -933,15 +935,16 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 	 * Whether the given entry is headed by the type it was created as.
 	 *
 	 * <p>
-	 * Where the entries {@link PolymorphicOptions.Choices#showsType() show their type} and the entry
-	 * has no title of its own, its header would otherwise show its tag name - see
-	 * {@link #resolveElementLabel(ConfigurationItem)}. The name of its type says more and takes the
-	 * place of the title. An entry with a title keeps it, and displays its type as the first of its
-	 * fields.
+	 * Where the collection {@link PolymorphicOptions.Choices#hasOptions() has types to create entries
+	 * as} - also where it is a single one - and the entry has no title of its own, its header would
+	 * otherwise show its tag name - see {@link #resolveElementLabel(ConfigurationItem)}. The name of
+	 * its type says more and takes the place of the title. An entry with a title keeps it, and
+	 * displays its type as the first of its fields, if the entries
+	 * {@link PolymorphicOptions.Choices#showsType() show their type}.
 	 * </p>
 	 */
 	private boolean typeHeadsEntry(ConfigurationItem item) {
-		return _choices.showsType()
+		return _choices.hasOptions()
 			&& !isTypeKeyed(item)
 			&& _value.entryTitle(item) == null
 			&& resolveTitleProperty(item) == null;

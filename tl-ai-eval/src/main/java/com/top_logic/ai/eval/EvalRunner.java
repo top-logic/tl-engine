@@ -101,6 +101,7 @@ public class EvalRunner {
 		RunAnswer answer = RunAnswer.none(scenario.getPrompt());
 		SubagentTotals subagents = SubagentTotals.NONE;
 		String registryKey = null;
+		String conversationId = null;
 		SubagentRegistries.Lease registry = null;
 		String error = null;
 		long startedAt = System.currentTimeMillis();
@@ -116,7 +117,8 @@ public class EvalRunner {
 				.createSession(SessionKind.SCRIPT, actor, sessionTitle(scenario, arm, repeat),
 					ApprovalMode.AUTO_APPROVE);
 
-			registryKey = SubagentRegistries.conversationKey(ExecutionRecorder.conversationIdOf(session));
+			conversationId = ExecutionRecorder.conversationIdOf(session);
+			registryKey = SubagentRegistries.conversationKey(conversationId);
 			// Borrowed for the whole run, so that what the subagents spent can still be read after the
 			// lead finished: the run's own lease lets an idle registry go when the run ends.
 			registry = SubagentRegistries.borrow(registryKey);
@@ -160,7 +162,8 @@ public class EvalRunner {
 		List<String> toolCalls = observation.toolCalls();
 		List<Verdict> verdicts = new ArrayList<>();
 		verdicts.add(completionVerdict(stopReason, error));
-		verdicts.addAll(Graders.grade(scenario, toolCalls, observation.calls(), answer, judge));
+		verdicts.addAll(Graders.grade(scenario, toolCalls, observation.calls(), answer,
+			judge.forRun(actor, conversationId)));
 		TokenUsage usage = observation.usage();
 		boolean passed = verdicts.stream().allMatch(Verdict::passed);
 		RunOutcome outcome = passed ? RunOutcome.PASS : (error != null ? RunOutcome.ERROR : RunOutcome.FAIL);

@@ -1,5 +1,5 @@
 ---
-description: Read before evaluating or changing what the application records of a conversation with an agent - the turn object tl.ai.execution:Turn with the user's rating (TurnRating UP/DOWN, ratingNote, ratedAt) and a TL-Script query over the rated answers, the session settings as typed attributes of tl.ai.execution:AgentSession (approvalMode, lastEffort, approvedTools, loadedSkills, newsSeen, lastTaskId), the task list of a conversation as tl.ai.execution:AgentTask objects (blockedBy, AgentTaskMirror), the functions evaluating recorded runs over a period (aiActivityRuns, aiActivityPeriodFigures, the charts aiActivity...Chart), and where the administration of the React UI (Administration > AI > Activity) and of the classic UI show the records.
+description: Read before evaluating or changing what the application records of a conversation with an agent - the turn object tl.ai.execution:Turn with the user's rating (TurnRating UP/DOWN, ratingNote, ratedAt) and a TL-Script query over the rated answers, the session settings as typed attributes of tl.ai.execution:AgentSession (approvalMode, lastEffort, approvedTools, loadedSkills, newsSeen, lastTaskId), the task list of a conversation as tl.ai.execution:AgentTask objects (blockedBy, AgentTaskMirror), the functions evaluating recorded runs and the recorded consumption over a period (aiActivityRuns, aiActivityPeriodFigures, aiActivityUsage, the charts aiActivity...Chart), and where the administration of the React UI (Administration > AI > Activity) and of the classic UI show the records.
 order: 67
 ---
 
@@ -67,7 +67,14 @@ The task list an agent keeps with its task tools is stored as `tl.ai.execution:A
 
 ## Evaluating runs
 
-The TL-Script functions `aiActivity...` (`AgentActivityFunctions`, module `tl-ai-core`) evaluate the recorded runs of a period: the runs, sessions and questions of the period, the key figures with tokens and cost (`aiActivityPeriodFigures`), and charts as Chart.js configurations for a classic `<chartjs>` as well as a React `<chart>`. In a script with access checks, the access rights on the runs, sessions and questions decide: a list contains only those the acting account may read, and figures and charts leave out every run the account may not read all values the result is computed from. An administrator and a script without access checks see all. The number of failed runs of the last 7 days:
+The TL-Script functions `aiActivity...` (`AgentActivityFunctions`, module `tl-ai-core`) evaluate a period, from two sources:
+
+- **The recorded runs** give the lists of runs, sessions and questions, the numbers of runs and failures in `aiActivityPeriodFigures`, and the charts of the runs by outcome (`aiActivityRunsPerDayChart`) and of the agents with the most runs (`aiActivityTopAgentsChart`). A deleted conversation takes its runs with it.
+- **[The usage ledger](doc:ai/limits-and-caching#the-usage-ledger)** gives everything about consumption: the figures `tokens`, `cachedTokens` and `cost` of `aiActivityPeriodFigures`, the charts of tokens (`aiActivityTokensPerDayChart`, `aiActivityTokensByModelChart`, `aiActivityTokensByAgentChart`) and cost (`aiActivityCostPerDayChart`, `aiActivityCostByModelChart`, `aiActivityCostByAgentChart`, `aiActivityCostByAccountChart`), and the rows of `aiActivityUsage`. It counts what the budgets count: also deleted conversations, regenerated answers, titles, drafts and summaries. The database sums the records, so a long period loads no objects.
+
+The charts are Chart.js configurations for a classic `<chartjs>` as well as a React `<chart>`. `aiActivityUsage` returns one dictionary for each month, account, agent, provider, model and purpose, with the keys `month` (such as `2026-03`), `account`, `agent`, `provider`, `model`, `purpose`, the five kinds of tokens, `tokens` as the budgets count them, `cost` and `currency`. A cost is converted at the rate of its day; days without a rate have a row of their own in US dollars.
+
+In a script with access checks, the access rights decide. A list contains only the runs, sessions and questions the acting account may read, and a figure or chart of the runs leaves out every run of which the account may not read a value it needs. The consumption is one sum over all accounts, so it takes the right to read `tl.ai.execution:UsageRecord` through a role on the security root; other accounts get no consumption at all, also not their own. The cost additionally follows a restriction of `UsageRecord#cost`. An administrator and a script without access checks see all. The number of failed runs of the last 7 days:
 
 ```
 aiActivityPeriodFigures(aiActivityPeriod(7))["failures"]
@@ -79,10 +86,11 @@ What belongs to one object is a derived attribute of it, e.g. `AgentExecution#du
 
 The React administration shows these records under *Administration > AI > Activity*, read-only but for the request to cancel a running run. One selection of the period applies to all tabs:
 
-- *Overview*: what is running and what waits for an answer now, and the failures, runs and tokens of the period, each figure with the list behind it.
+- *Overview*: what is running and what waits for an answer now, and the failures, runs, tokens and costs of the period, each figure with the list behind it. The list behind the tokens shows the runs that are still stored, so its sum can be lower than the figure.
 - *Sessions*: the sessions of the period; the details hold the data of the session, its settings and its runs.
 - *Runs*: the runs of the period; the details hold the data of the run with its [environment](doc:ai/environment#what-an-administrator-sees), its transcript, its turns with tokens, rating and rating note, and its sub-agents.
 - *Questions*: the questions the agents asked, with the person who is to answer and the waiting time.
 - *Consumption*: the runs, tokens and costs of the period as charts.
+- *Consumption by month*: the rows of `aiActivityUsage` as a table to filter, group and export, e.g. for a billing.
 
 [The AI administration](doc:ai/administration-views) describes the section and how an application extends it. The agent activity monitor of the classic UI (`tl-ai-classic`) shows the same records with the same functions.

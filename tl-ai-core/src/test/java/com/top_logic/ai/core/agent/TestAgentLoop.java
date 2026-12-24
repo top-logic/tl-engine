@@ -1767,7 +1767,7 @@ public class TestAgentLoop extends TestCase {
 	 */
 	public void testContextOverflowAfterCompactionRetries() {
 		// No-op compaction strategy: returns messages unchanged, so retries can never help
-		CompactionStrategy noOpStrategy = (messages, targetTokens, estimator, tokensBefore) ->
+		CompactionStrategy noOpStrategy = (messages, targetTokens, estimator, tokensBefore, usage) ->
 			new CompactionResult(messages, 0, tokensBefore, tokensBefore, "reactive");
 
 		ConversationMemory memory = new ConversationMemory(

@@ -188,7 +188,7 @@ public final class MailSenderService extends ConfiguredManagedClass<MailSenderSe
 		String getFromAddress();
 
 		/**
-		 * The port of the SMTP server.
+		 * The host name of the SMTP server.
 		 */
 		@Name(SERVER)
 		@DynamicMandatory(fun = IfTrue.class, args = @Ref(ACTIVATED))

@@ -52,6 +52,9 @@
 	and the two attributes of its upload address (uploadSecretHash, uploadExpiresAt) are neither read
 	nor written by any role.
 
+	What an account consumed (UsageRecord) is no part of a conversation and belongs to nobody who
+	holds the role: only administrators read it, and the AgentExecutionStore alone writes it.
+
 	Administrators and code in a system context bypass the check above all of this
 	(SecurityConfigurationService.isAllowedBypass); nothing here grants them anything.
 
@@ -208,6 +211,21 @@
 						<grant operation="Read"/>
 						<grant operation="Write"/>
 					</part>
+					<!--
+						The usage records: nobody but an administrator reads them, not even the account they
+						are about, and no role changes them. The revocations take back what an application
+						grants for all types (e.g. on tl.model:TLObject).
+					-->
+					<class name="tl.ai.execution:UsageRecord"
+						internal="true"
+					>
+						<revoke operation="Discover"/>
+						<revoke operation="Read"/>
+						<revoke operation="Write"/>
+						<revoke operation="Create"/>
+						<revoke operation="Delete"/>
+						<revoke operation="Export"/>
+					</class>
 					<class name="tl.ai.execution:AgentExecution">
 						<access-parent>
 							<any-of>

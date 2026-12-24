@@ -22,6 +22,8 @@ import com.top_logic.basic.logging.Level;
 import com.top_logic.basic.tools.CollectingLogListener;
 import com.top_logic.ai.core.agent.environment.EnvironmentSettings;
 import com.top_logic.ai.core.cost.CostConversion;
+import com.top_logic.ai.core.limits.BudgetConfig.RoleBudget;
+import com.top_logic.ai.core.limits.RunLimitSettings;
 
 /**
  * Tests that {@link AgentPolicyService} holds what a run may cost and what an agent may keep about a
@@ -90,8 +92,8 @@ public class TestAgentPolicyService extends TestCase {
 	}
 
 	/**
-	 * A role budget that names neither figure stops the start (#825): it used to exempt the role from
-	 * the token budget, and now it would say nothing, so the message says what to write instead.
+	 * A role budget that names neither figure says nothing about the role and stops the start (#825). The
+	 * message says how to exempt the role.
 	 */
 	public void testAnEmptyRoleBudgetStopsTheStart() throws Exception {
 		try {
@@ -105,10 +107,58 @@ public class TestAgentPolicyService extends TestCase {
 				</instance>"""));
 			fail("A role budget without tokens and money must stop the start.");
 		} catch (RuntimeException expected) {
-			assertTrue(expected.getMessage(), expected.getMessage().contains("\"tl.admin\""));
-			assertTrue(expected.getMessage(), expected.getMessage().contains("tokens=\"0\""));
+			String problem = String.valueOf(expected.getCause());
+			assertTrue(problem, problem.contains(RoleBudget.class.getName() + "." + RoleBudget.TOKENS));
+			assertTrue(problem, problem.contains("The value 0 exempts the role from the budget."));
 		}
 		assertNull("A service that refused to start is not the running one.", AgentPolicyService.getInstance());
+	}
+
+	/** The limits are created when the service starts, and are gone when it stops. */
+	public void testTheLimitsAreInEffectWhileTheServiceRuns() throws Exception {
+		start(limit("window=\"month\" money=\"500\""));
+
+		assertEquals("[<usage-limit window=\"month\" money=\"500.0\"/>]", _service.getLimits().toString());
+		assertEquals(_service.getLimits(), RunLimitSettings.limits());
+		assertTrue(RunLimitSettings.anyBudget());
+		assertTrue(RunLimitSettings.anyMoneyBudget());
+
+		_service.shutDown();
+		_service = null;
+		assertEquals(List.of(), RunLimitSettings.limits());
+	}
+
+	/** A limit without a ceiling stops the start. */
+	public void testALimitWithoutACeilingStopsTheStart() throws Exception {
+		try {
+			start(limit("per=\"account\" window=\"day\""));
+			fail("A limit without tokens and money must stop the start.");
+		} catch (RuntimeException expected) {
+			String problem = String.valueOf(expected.getCause());
+			assertTrue(problem, problem.contains("A limit needs a ceiling"));
+		}
+		assertNull(AgentPolicyService.getInstance());
+	}
+
+	/** A limit on money misses the rate like the money budget. */
+	public void testAMoneyLimitWithoutARateIsLogged() throws Exception {
+		start(limit("window=\"month\" money=\"500\""));
+		assertEquals(1, rateCheck(OptionalDouble.empty()).size());
+
+		_service.shutDown();
+		start(limit("window=\"month\" tokens=\"500\""));
+		assertEquals(List.of(), rateCheck(OptionalDouble.empty()));
+	}
+
+	private static String limit(String attributes) {
+		return ServiceConfigFixture.file(AgentPolicyService.class.getName(), """
+			<instance class="com.top_logic.ai.core.agent.AgentPolicyService">
+				<budget>
+					<limits>
+						<usage-limit %s/>
+					</limits>
+				</budget>
+			</instance>""".formatted(attributes));
 	}
 
 	/** A money budget without a rate of USD is not checked, which the log says at the start. */

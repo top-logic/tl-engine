@@ -78,7 +78,7 @@ public class TestDeleteRecordedSessions extends BasicTestCase {
 		HistoryUtils.updateSessionRevision();
 		assertEquals("Precondition: the memory came out of the session.", session, memory.getSession());
 
-		BufferingProtocol log = runPostProcessors();
+		BufferingProtocol log = runPostProcessors(VERSION);
 		log.checkErrors();
 		HistoryUtils.updateSessionRevision();
 
@@ -93,7 +93,7 @@ public class TestDeleteRecordedSessions extends BasicTestCase {
 		assertNull("The reference of the memory to the deleted session is cleared.", memory.getSession());
 
 		// Repeated, the migration finds nothing to delete and changes nothing.
-		runPostProcessors().checkErrors();
+		runPostProcessors(VERSION).checkErrors();
 		HistoryUtils.updateSessionRevision();
 		assertTrue(memory.tValid());
 	}
@@ -104,7 +104,7 @@ public class TestDeleteRecordedSessions extends BasicTestCase {
 	 * instead of reading the dropped attribute {@code transcript}.
 	 */
 	public void testTranscriptHtmlIsUpdatedToTheShippedDefinition() throws Exception {
-		MigrationConfig migration = readMigration();
+		MigrationConfig migration = readMigration(VERSION);
 		UpdateTLAnnotations.Config update = migration.getProcessors().stream()
 			.filter(UpdateTLAnnotations.Config.class::isInstance)
 			.map(UpdateTLAnnotations.Config.class::cast)
@@ -127,23 +127,28 @@ public class TestDeleteRecordedSessions extends BasicTestCase {
 		return xml.replaceAll("\\s+", " ").trim();
 	}
 
-	private static MigrationConfig readMigration() {
+	static MigrationConfig readMigration(String version) {
 		BufferingProtocol log = new BufferingProtocol();
-		MigrationConfig migration = MigrationUtil.readMigration(log, MODULE, VERSION + MigrationUtil.MIGRATION_FILE_SUFFIX);
+		MigrationConfig migration = MigrationUtil.readMigration(log, MODULE, version + MigrationUtil.MIGRATION_FILE_SUFFIX);
 		log.checkErrors();
-		assertNotNull("The migration must exist: " + VERSION, migration);
+		assertNotNull("The migration must exist: " + version, migration);
 		return migration;
 	}
 
-	/** Runs the post-processors of the migration, in a transaction, as the migration does. */
-	private static BufferingProtocol runPostProcessors() throws Exception {
+	/**
+	 * Runs the post-processors of the given migrations of the module, in one transaction, as the
+	 * migration does.
+	 */
+	static BufferingProtocol runPostProcessors(String... versions) throws Exception {
 		BufferingProtocol log = new BufferingProtocol();
-		MigrationConfig migration = readMigration();
 		KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
 		try (Transaction tx = kb.beginTransaction()) {
-			for (PolymorphicConfiguration<? extends MigrationPostProcessor> config : migration.getPostProcessors()) {
-				MigrationPostProcessor processor = TypedConfigUtil.createInstance(config);
-				processor.afterMigration(log, kb);
+			for (String version : versions) {
+				for (PolymorphicConfiguration<? extends MigrationPostProcessor> config : readMigration(version)
+					.getPostProcessors()) {
+					MigrationPostProcessor processor = TypedConfigUtil.createInstance(config);
+					processor.afterMigration(log, kb);
+				}
 			}
 			tx.commit();
 		}

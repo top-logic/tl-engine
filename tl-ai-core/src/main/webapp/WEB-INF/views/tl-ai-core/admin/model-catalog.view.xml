@@ -201,7 +201,7 @@
 						<de>Eingabe $/M</de>
 					</label>
 					<value>$row['inputPrice']</value>
-					<tooltip>#('US dollars per million input tokens'@en, 'US-Dollar pro Million Eingabe-Tokens'@de)</tooltip>
+					<tooltip>#('US dollars per million input tokens'@en, 'US-Dollar pro Million Eingabe-Token'@de)</tooltip>
 				</computed-column>
 				<computed-column name="outputPrice"
 					type="tl.core:Double"
@@ -212,7 +212,7 @@
 						<de>Ausgabe $/M</de>
 					</label>
 					<value>$row['outputPrice']</value>
-					<tooltip>#('US dollars per million output tokens'@en, 'US-Dollar pro Million Ausgabe-Tokens'@de)</tooltip>
+					<tooltip>#('US dollars per million output tokens'@en, 'US-Dollar pro Million Ausgabe-Token'@de)</tooltip>
 				</computed-column>
 				<computed-column name="cacheReadPrice"
 					type="tl.core:Double"
@@ -223,7 +223,7 @@
 						<de>Cache-Lesen $/M</de>
 					</label>
 					<value>$row['cacheReadPrice']</value>
-					<tooltip>#('US dollars per million tokens read from the prompt cache'@en, 'US-Dollar pro Million aus dem Prompt-Cache gelesener Tokens'@de)</tooltip>
+					<tooltip>#('US dollars per million tokens read from the prompt cache'@en, 'US-Dollar pro Million aus dem Prompt-Cache gelesener Token'@de)</tooltip>
 				</computed-column>
 				<computed-column name="cacheWritePrice"
 					type="tl.core:Double"
@@ -234,7 +234,7 @@
 						<de>Cache-Schreiben $/M</de>
 					</label>
 					<value>$row['cacheWritePrice']</value>
-					<tooltip>#('US dollars per million tokens written to the prompt cache'@en, 'US-Dollar pro Million in den Prompt-Cache geschriebener Tokens'@de)</tooltip>
+					<tooltip>#('US dollars per million tokens written to the prompt cache'@en, 'US-Dollar pro Million in den Prompt-Cache geschriebener Token'@de)</tooltip>
 				</computed-column>
 				<computed-column name="reasoning"
 					type="tl.core:Boolean"

@@ -12,7 +12,7 @@
 	>
 		<name key="dynamic.8aa81b61-93a0-48f1-aafd-7ef2820c4978">
 			<en>Changes</en>
-			<de>Anderungen</de>
+			<de>Änderungen</de>
 		</name>
 		<modelBuilder class="com.top_logic.model.search.providers.TreeModelByExpression"
 			nodePredicate="node->$node.instanceOf(`tl.changelog:ChangeSet`) || $node.instanceOf(`tl.changelog:Change`) || $node.instanceOf(`tl.changelog:Modification`)"

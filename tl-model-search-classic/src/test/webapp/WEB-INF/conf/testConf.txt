@@ -8,3 +8,4 @@ TestTLScriptSecurity-test.config.xml
 TestTLScriptSecurity-overlay.config.xml
 TestHistoricSecurity-test.config.xml
 TestRevertChangesInitializers-test.config.xml
+TestUnreadableChangeValues-test.config.xml

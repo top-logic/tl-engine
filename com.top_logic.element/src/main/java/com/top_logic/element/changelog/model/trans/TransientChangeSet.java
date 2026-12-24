@@ -9,6 +9,7 @@ import java.util.Collection;
 import java.util.Set;
 import java.util.function.Consumer;
 
+import com.top_logic.basic.Logger;
 import com.top_logic.element.changelog.model.ChangeSet;
 import com.top_logic.element.changelog.model.TlChangelogFactory;
 import com.top_logic.model.TLStructuredTypePart;
@@ -35,7 +36,11 @@ public class TransientChangeSet extends TransientTLObjectImpl implements ChangeS
 	 * 
 	 * @param initializer
 	 *        Initializer for this {@link ChangeSet}. The initializer is called when one of the
-	 *        attributes in <code>uninitialized</code> is accessed.
+	 *        attributes in <code>uninitialized</code> is accessed. It is called at most once: if it
+	 *        fails, the failure is logged and this {@link ChangeSet} is marked as
+	 *        {@link #getIncomplete() incomplete}. If {@value #INCOMPLETE_ATTR} is not among the
+	 *        attributes in <code>uninitialized</code>, the mark is therefore only reliable after the
+	 *        {@link #getChanges() changes} have been accessed.
 	 * @param uninitialized
 	 *        Names of the attributes whose access triggers the initializer call.
 	 */
@@ -64,9 +69,12 @@ public class TransientChangeSet extends TransientTLObjectImpl implements ChangeS
 			_initializer = null;
 			try {
 				initializer.accept(this);
-			} catch (Throwable ex) {
-				// Initializing failed. Retry?
-				_initializer = initializer;
+			} catch (RuntimeException ex) {
+				/* No further attempt: the initializer may have consumed a part of its input, and
+				 * would deliver the rest as if it were complete. */
+				Logger.error("Cannot determine the changes of revision '" + getRevision() + "'.", ex,
+					TransientChangeSet.class);
+				setIncomplete(true);
 			}
 		}
 		return super.tValue(part);

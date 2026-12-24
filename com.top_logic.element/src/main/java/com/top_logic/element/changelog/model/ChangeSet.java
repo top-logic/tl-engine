@@ -25,6 +25,7 @@ import com.top_logic.basic.col.diff.op.DiffOp;
 import com.top_logic.basic.col.diff.op.DiffOp.Visitor;
 import com.top_logic.basic.shared.collection.CollectionUtilShared;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.element.changelog.UnreadableValue;
 import com.top_logic.element.changelog.model.trans.TransientChangeSet;
 import com.top_logic.element.changelog.model.trans.TransientCreation;
 import com.top_logic.element.changelog.model.trans.TransientDeletion;
@@ -44,6 +45,7 @@ import com.top_logic.model.TLObject;
 import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.factory.TLFactory;
+import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -90,6 +92,8 @@ public interface ChangeSet extends com.top_logic.element.changelog.model.impl.Ch
 				undo.addChange(revert);
 			}
 		}
+		// Reliable only after the changes have been accessed.
+		undo.setIncomplete(getIncomplete());
 
 		return undo;
 	}
@@ -103,8 +107,16 @@ public interface ChangeSet extends com.top_logic.element.changelog.model.impl.Ch
 	 * set, the initializers of newly created objects do not run for it.
 	 * </p>
 	 * 
+	 * <p>
+	 * A value to set that cannot be read aborts the operation. A value to replace that cannot be
+	 * read is reported as problem and replaced.
+	 * </p>
+	 * 
 	 * @return A list of problems that were detected during execution.
 	 * 
+	 * @throws TopLogicException
+	 *         If a value to set cannot be read, see
+	 *         {@link UnreadableValue#readForRestore(TLObject, TLStructuredTypePart)}.
 	 * @throws IllegalStateException
 	 *         If there is no current transaction.
 	 */
@@ -243,16 +255,28 @@ public interface ChangeSet extends com.top_logic.element.changelog.model.impl.Ch
 					}
 
 					// The original value that was set before the original change.
-					Object oldBaseValue = oldBaseObject.tValue(part);
-
-					// The original value transformed to the current time frame.
-					Object baseValue = toCurrent(parentRev, part, oldBaseValue);
+					Object oldBaseValue = UnreadableValue.read(oldBaseObject, part);
 
 					// The current value of the property that will be changed.
-					Object currentValue = target.tValue(part);
+					Object currentValue = UnreadableValue.read(target, part);
 
 					// The value that is now set during re-do.
 					Object newValue = resolveNewValue(problems, rev, part, template, target);
+
+					UnreadableValue unreadable = firstUnreadable(oldBaseValue, currentValue);
+					if (unreadable != null) {
+						// Neither a conflict can be detected, nor can a difference be applied.
+						problems.add(I18NConstants.PROBLEM_UNREADABLE_VALUE_REPLACED__OBJ_PART_REASON_NEW
+							.fill(MetaLabelProvider.INSTANCE.getLabel(target),
+								MetaLabelProvider.INSTANCE.getLabel(part),
+								unreadable.getReason(),
+								MetaLabelProvider.INSTANCE.getLabel(newValue)));
+						target.tUpdate(part, newValue);
+						continue;
+					}
+
+					// The original value transformed to the current time frame.
+					Object baseValue = toCurrent(parentRev, part, oldBaseValue);
 
 					Object newValueMerged;
 					if (!Objects.equals(currentValue, baseValue)) {
@@ -320,6 +344,19 @@ public interface ChangeSet extends com.top_logic.element.changelog.model.impl.Ch
 	}
 
 	/**
+	 * The first of the given values that is an {@link UnreadableValue}, <code>null</code> if there is
+	 * none.
+	 */
+	private static UnreadableValue firstUnreadable(Object... values) {
+		for (Object value : values) {
+			if (value instanceof UnreadableValue unreadable) {
+				return unreadable;
+			}
+		}
+		return null;
+	}
+
+	/**
 	 * Whether a value of the given part is set when applying this change set.
 	 *
 	 * <p>
@@ -335,7 +372,7 @@ public interface ChangeSet extends com.top_logic.element.changelog.model.impl.Ch
 	private Object resolveNewValue(List<ResKey> problems, long rev, TLStructuredTypePart part, TLObject template,
 			TLObject target) {
 		// The value that was set in the original update.
-		Object templateValue = template.tValue(part);
+		Object templateValue = UnreadableValue.readForRestore(template, part);
 
 		// The value that is now set during re-do.
 		Object newValue = toCurrent(rev, part, templateValue);

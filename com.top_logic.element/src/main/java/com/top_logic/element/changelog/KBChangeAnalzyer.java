@@ -33,6 +33,7 @@ import com.top_logic.knowledge.service.UpdateEvent;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.util.TLAnnotations;
@@ -273,7 +274,12 @@ public class KBChangeAnalzyer {
 						// Part is created in the revision: The old value is not filled.
 						continue;
 					}
-					change.oldValues().put(part, object.tValue(part));
+					Object oldValue = oldValue(object, part);
+					if (oldValue instanceof UnreadableValue) {
+						// The old value cannot be reported, the change is given by the new value.
+						continue;
+					}
+					change.oldValues().put(part, oldValue);
 				}
 				return null;	
 			});
@@ -288,6 +294,19 @@ public class KBChangeAnalzyer {
 			registerChange(change);
 		}
 
+	}
+
+	/**
+	 * The value of the given attribute before the commit.
+	 *
+	 * <p>
+	 * An {@link UnreadableValue} must not prevent the commit that replaces it. The old value of a
+	 * reference is required to revoke the access rights derived from it, a failure to read it
+	 * therefore aborts the commit.
+	 * </p>
+	 */
+	private static Object oldValue(TLObject object, TLStructuredTypePart part) {
+		return part instanceof TLReference ? object.tValue(part) : UnreadableValue.read(object, part);
 	}
 
 	private void analyzeTechnicalCreation(Map<String, AssociationStorageDescriptor> descriptors, MetaObject table,

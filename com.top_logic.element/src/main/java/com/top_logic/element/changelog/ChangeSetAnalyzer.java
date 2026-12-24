@@ -220,8 +220,8 @@ public class ChangeSetAnalyzer {
 				TransientModification modification = new TransientModification();
 				modification.setPart(part);
 
-				modification.setOldValue((Collection<Object>) CollectionUtil.asList(oldObject.tValue(part)));
-				modification.setNewValue((Collection<Object>) CollectionUtil.asList(newObject.tValue(part)));
+				modification.setOldValue((Collection<Object>) CollectionUtil.asList(UnreadableValue.read(oldObject, part)));
+				modification.setNewValue((Collection<Object>) CollectionUtil.asList(UnreadableValue.read(newObject, part)));
 
 				change.addModification(modification);
 			}

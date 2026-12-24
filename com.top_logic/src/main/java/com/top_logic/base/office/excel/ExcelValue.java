@@ -6,6 +6,7 @@
 package com.top_logic.base.office.excel;
 
 import java.awt.Color;
+import java.time.LocalDateTime;
 import java.util.Calendar;
 import java.util.Collection;
 import java.util.Date;
@@ -34,6 +35,8 @@ public class ExcelValue extends StyledValue {
 	
 	/** Date format of type {@value #DATE_FORMAT_STANDARD}. */
 	public static final String DATE_FORMAT_STANDARD = "m/d/yy";
+	/** Format of type {@value #DATE_TIME_FORMAT_STANDARD} for a date with a time. */
+	public static final String DATE_TIME_FORMAT_STANDARD = "m/d/yy h:mm";
 	/** Date format of type {@value #DATE_FORMAT_D_MMM_YY}. */
 	public static final String DATE_FORMAT_D_MMM_YY = "d-mmm-yy";
 	/** Date format of type {@value #DATE_FORMAT_D_MMM}. */
@@ -536,14 +539,15 @@ public class ExcelValue extends StyledValue {
 	 */
 	public Object getStyleKey() {
 		// Must include the fact whether the value is a date value. In such case the format is never
-		// null (see #getDateFormat()).
+		// null (see #getDateFormat()) and depends on whether the value has a time.
 	    return TupleFactory.newTuple(new Object[] {
 			getBackgroundColor(), horizontalAlignment, verticalAlignment,
 			Short.valueOf(getRotation()),
 			getFontStyle(), isTextWrap(),
 			borderTop, borderLeft, borderRight, borderBottom,
 			getDataFormat(),
-			Boolean.valueOf(hasDateValue())
+			Boolean.valueOf(hasDateValue()),
+			Boolean.valueOf(hasTimeValue())
 	    });
 	}
 
@@ -919,12 +923,12 @@ public class ExcelValue extends StyledValue {
 
 	/**
 	 * returns the date format to be used. Never <code>null</code>. If none was set
-	 *         {@link #DATE_FORMAT_STANDARD} is returned.
-	 * 
+	 *         {@link #DATE_TIME_FORMAT_STANDARD} is returned for a {@link #hasTimeValue() date with a
+	 *         time}, {@link #DATE_FORMAT_STANDARD} otherwise.
 	 */
 	public String getDateFormat() {
 		if (!hasDataFormat()) {
-			return ExcelValue.DATE_FORMAT_STANDARD;
+			return hasTimeValue() ? DATE_TIME_FORMAT_STANDARD : DATE_FORMAT_STANDARD;
 		}
 		return getDataFormat();
 	}
@@ -954,6 +958,16 @@ public class ExcelValue extends StyledValue {
 	public boolean hasDateValue() {
 		Object value = getValue();
 		return value instanceof Date || value instanceof Calendar;
+	}
+
+	/**
+	 * Determines whether the value is a {@link #hasDateValue() date value} that is written with a
+	 * time.
+	 * 
+	 * @see ExcelDates#hasTime(LocalDateTime)
+	 */
+	public boolean hasTimeValue() {
+		return hasDateValue() && ExcelDates.hasTime(ExcelDates.toLocalDateTime(getValue()));
 	}
 
 	/**

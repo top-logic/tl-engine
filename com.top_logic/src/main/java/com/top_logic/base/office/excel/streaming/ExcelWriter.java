@@ -70,8 +70,6 @@ public class ExcelWriter extends AbstractCellStreamWriter implements POITypeSupp
 
 	private final POIExcelValueSetter _valueSetter;
 
-	private final CellStyle _dateStyle;
-
 	private final Map<Sheet, POIExcelTemplate> _templates;
 
 	private final POITypeProvider _handlerProvider;
@@ -91,7 +89,6 @@ public class ExcelWriter extends AbstractCellStreamWriter implements POITypeSupp
 		_sheetMap = new HashMap<>();
 		_valueSetter = new POIExcelValueSetter(workbook, _sheetMap);
 
-		_dateStyle = POIExcelValueSetter.createDateStyle(workbook);
 		_templates = POIExcelValueSetter.parseTemplate(workbook);
 		_handlerProvider = POITypeProvider.getInstance();
 	}
@@ -199,7 +196,12 @@ public class ExcelWriter extends AbstractCellStreamWriter implements POITypeSupp
 
 	@Override
 	public CellStyle getDateStyle() {
-		return _dateStyle;
+		return _valueSetter.getDateStyle();
+	}
+
+	@Override
+	public CellStyle getDateTimeStyle() {
+		return _valueSetter.getDateTimeStyle();
 	}
 
 	@Override

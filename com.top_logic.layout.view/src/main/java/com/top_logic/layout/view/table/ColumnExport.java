@@ -8,6 +8,7 @@ package com.top_logic.layout.view.table;
 import java.text.Format;
 import java.text.SimpleDateFormat;
 
+import com.top_logic.base.office.excel.ExcelValue;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationException;
@@ -40,7 +41,7 @@ public record ColumnExport(boolean exported, ExcelCellRenderer renderer) {
 	 * Excel's built-in format of a date with time, which Excel displays in the date and time order
 	 * of the reader's region.
 	 */
-	public static final String EXCEL_DATE_TIME_FORMAT = "m/d/yy h:mm";
+	public static final String EXCEL_DATE_TIME_FORMAT = ExcelValue.DATE_TIME_FORMAT_STANDARD;
 
 	/** Excel's built-in format of a time of day with hours and minutes. */
 	public static final String EXCEL_TIME_FORMAT = "h:mm";
@@ -130,12 +131,13 @@ public record ColumnExport(boolean exported, ExcelCellRenderer renderer) {
 
 	/**
 	 * The Excel format of a cell holding a date that is displayed with the given format, where the
-	 * default date format of an Excel cell would lose a part of it.
+	 * default date format of an Excel cell would not match it.
 	 *
 	 * <p>
-	 * A date is written to an Excel cell as a date without time of day, unless the cell states a
-	 * format of its own. A format showing the time of day is given an Excel format showing it as
-	 * well: {@link #EXCEL_DATE_TIME_FORMAT} where the format shows the date, too,
+	 * Without a format of its own, the format of an Excel cell depends on the single value: the time
+	 * of day is shown for a value that has one, see {@link ExcelValue#getDateFormat()}. A format
+	 * showing the time of day is given an Excel format showing it for all values of the column:
+	 * {@link #EXCEL_DATE_TIME_FORMAT} where the format shows the date, too,
 	 * {@link #EXCEL_TIME_FORMAT} or {@link #EXCEL_TIME_SECONDS_FORMAT} where it shows the time of day
 	 * only. These are built-in formats of Excel, which it displays in the order of the reader's
 	 * region, as it does the default date format.

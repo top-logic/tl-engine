@@ -11,13 +11,23 @@ test('tl-tree: Knoten size-row, positioniert für den Cursor-Ring, Auswahl als M
   assert.match(declarationsOf(css, ':where(.tl-tree__node[aria-selected="true"])') ?? '', /background:\s*var\(--tl-surface-selected\)/);
   assert.match(declarationsOf(css, ':where(.tl-tree__node[aria-selected="true"]:hover)') ?? '', /background:\s*var\(--tl-surface-selected-hover\)/);
   assert.ok(css.indexOf(':where(.tl-tree__node[aria-selected="true"]:hover)') > css.indexOf(':where(.tl-tree__node[aria-selected="true"]) {'));
-  assert.ok(css.indexOf(':where(.tl-tree__node[aria-selected="true"]) {') > css.indexOf(':where(.tl-tree__node:hover)'));
+  assert.ok(css.indexOf(':where(.tl-tree__node[aria-selected="true"]) {') > css.indexOf(':where(.tl-tree__node:not([data-tl-state~="locked"]):hover)'));
   assert.match(declarationsOf(css, '.tl-tree__node[aria-selected="true"]') ?? '',
     /box-shadow:\s*inset var\(--tl-border-width-accent\) 0 0 0 var\(--tl-border-selected\)/);
   assert.match(declarationsOf(css, '.tl-tree') ?? '', /isolation:\s*isolate/);
   assert.match(declarationsOf(css, '.tl-tree__spacer') ?? '', /width:\s*var\(--tl-size-control-sm\)/);
   assert.doesNotMatch(css.replace(/\/\*[\s\S]*?\*\//g, ''), /border-left|outline|--(selected|focused|cursor)\b|@keyframes/);
   assert.deepEqual(colorVarsOf(css), ['border-selected', 'surface-interactive-hover', 'surface-selected', 'surface-selected-hover', 'text-primary']);
+});
+
+test('tl-tree: ein gesperrter Knoten zeigt beim Zeigen nichts und den gewöhnlichen Zeiger, ziehbar den Griff', () => {
+  const css = readGenerated('tree', 'tree.css');
+  const gesperrt = '.tl-tree__node[data-tl-state~="locked"]';
+  assert.match(declarationsOf(css, ':where(.tl-tree__node:not([data-tl-state~="locked"]):hover)') ?? '', /surface-interactive-hover/);
+  assert.equal(declarationsOf(css, ':where(.tl-tree__node:hover)') ?? '', '');
+  assert.match(declarationsOf(css, gesperrt) ?? '', /cursor:\s*default/);
+  assert.match(declarationsOf(css, gesperrt + '[draggable="true"]') ?? '', /cursor:\s*grab\b/);
+  assert.deepEqual(missingInContract(readComponent('tree', 'tree.contract.md'), ['nodes[].locked', 'data-tl-state~="locked"']), []);
 });
 
 test('tl-tree: Knoten bricht nicht um und endet nicht mit Ellipse, der Baum rollt waagerecht', () => {

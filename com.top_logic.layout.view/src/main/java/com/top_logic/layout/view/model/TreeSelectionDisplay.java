@@ -14,6 +14,7 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
+import com.top_logic.basic.col.filter.FilterFactory;
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.layout.component.model.SelectionListener;
 import com.top_logic.layout.react.control.table.TableViewControl;
@@ -21,6 +22,7 @@ import com.top_logic.layout.react.control.tree.ReactTreeControl;
 import com.top_logic.layout.tree.model.DefaultTreeUINodeModel;
 import com.top_logic.layout.tree.model.DefaultTreeUINodeModel.DefaultTreeUINode;
 import com.top_logic.layout.tree.model.TLTreeModelUtil;
+import com.top_logic.mig.html.AbstractRestrainedSelectionModel;
 import com.top_logic.mig.html.SelectionModel;
 import com.top_logic.table.Row;
 import com.top_logic.table.SelectionMode;
@@ -115,7 +117,8 @@ public interface TreeSelectionDisplay {
 	 * @param tree
 	 *        The control displaying the tree, told to push a selection made here to the client.
 	 * @param selectionModel
-	 *        The selection of that tree, holding its nodes.
+	 *        The selection of that tree, holding its nodes. The nodes that can be selected are the
+	 *        ones it {@link SelectionModel#isSelectable(Object) accepts}.
 	 */
 	static TreeSelectionDisplay of(ReactTreeControl tree, SelectionModel<Object> selectionModel) {
 		return new TreeSelectionDisplay() {
@@ -145,6 +148,13 @@ public interface TreeSelectionDisplay {
 			@Override
 			public boolean isRevealed(DefaultTreeUINode node) {
 				return TreeNodes.isRevealed(node);
+			}
+
+			@Override
+			public Predicate<DefaultTreeUINode> selectable() {
+				boolean unrestricted = selectionModel instanceof AbstractRestrainedSelectionModel<?> restrained
+					&& FilterFactory.isTrue(restrained.getSelectionFilter());
+				return unrestricted ? null : selectionModel::isSelectable;
 			}
 
 			@Override

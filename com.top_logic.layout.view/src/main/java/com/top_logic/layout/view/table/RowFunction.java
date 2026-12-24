@@ -23,13 +23,13 @@ import com.top_logic.model.annotate.ui.ValueColor;
 import com.top_logic.model.search.expr.ReadDenied;
 
 /**
- * A compiled function of a table element computing something of a row from the row's object, such
- * as the {@link RowClassConfig#getRowClass() row class} or the {@link RowRoleConfig#getRowRole()
- * row role}.
+ * A compiled function of a table or tree element computing something of a row or node from its
+ * object, such as the {@link RowClassConfig#getRowClass() row class} or the
+ * {@link RowRoleConfig#getRowRole() row role}.
  *
  * <p>
- * Compiled once per element configuration, and bound to the input channels of each table the
- * element displays.
+ * Compiled once per element configuration, and bound to the input channels of each display the
+ * element creates.
  * </p>
  *
  * @param <T>

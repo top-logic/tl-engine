@@ -16,6 +16,7 @@ die Tokens.
 | `nodes[].expanded` | boolean | `aria-expanded` an Knoten und Toggle. |
 | `nodes[].loading` | boolean | Die Kinder kommen: `aria-busy="true"` am Knoten, darunter die Ladezeile. |
 | `nodes[].selected` | boolean | `aria-selected="true"`. |
+| `nodes[].locked` | boolean | Der Knoten lässt sich nicht auswählen (`<selectable>` am `<tree>`): `data-tl-state~="locked"`, kein `aria-selected`; fehlt an jedem anderen Knoten. |
 | `nodes[].content` | Server-Control | Inhalt des Knotens (`tl-tree__content`). |
 | `selectionMode` | `single` \| `multi` | Bei `multi` `aria-multiselectable="true"`. |
 | `dragEnabled` | boolean | Knoten lassen sich ziehen (`draggable="true"`). |
@@ -29,8 +30,8 @@ die Tokens.
 |---|---|
 | `expand` | Toggle, Pfeil rechts an einem zugeklappten Knoten |
 | `collapse` | Toggle, Pfeil links an einem aufgeklappten Knoten |
-| `select` | Klick auf einen Knoten, Leertaste am Cursor |
-| `activate` | Doppelklick, Enter |
+| `select` | Klick auf einen Knoten, Leertaste am Cursor, Cursorbewegung bei `single` (bei `multi` mit Umschalt); die Leertaste nicht an einem gesperrten Knoten, dort lässt der Server bei einem Klick die Auswahl stehen |
+| `activate` | Doppelklick, Enter; nicht an einem gesperrten Knoten |
 | `contextMenu` | Kontextmenü eines Knotens |
 | `dragOver` | Ziehen über einen Knoten |
 | `drop` | Ablegen auf, vor oder hinter einem Knoten |
@@ -47,15 +48,15 @@ Der Baum `tl-tree` ist fokussierbar (`tabindex="0"`) und hält den Fokus; der Cu
 | `ArrowRight` | klappt einen zugeklappten Knoten auf; an einem aufgeklappten springt der Cursor zum ersten Kind |
 | `ArrowLeft` | klappt einen aufgeklappten Knoten zu; an einem zugeklappten springt der Cursor zum Elternknoten |
 | `Home` / `End` | erster bzw. letzter Knoten |
-| `Enter` | öffnet den Cursorknoten (`activate`) |
-| `Space` | wählt den Cursorknoten |
+| `Enter` | öffnet den Cursorknoten (`activate`); an einem gesperrten nichts |
+| `Space` | wählt den Cursorknoten; an einem gesperrten nichts |
 
 ## Semantik
 
 | Element | Rolle und Attribute |
 |---|---|
 | `tl-tree` | `ul` mit `role="tree"`, `aria-label` = `js.tree.label`; `aria-multiselectable="true"` bei `multi`; `aria-activedescendant` = `<controlId>-node-<id>` |
-| `tl-tree__node` | `li` mit `role="treeitem"`, `id`, `aria-level`, `aria-selected`; an aufklappbaren Knoten `aria-expanded`; `aria-busy="true"`, solange die Kinder kommen |
+| `tl-tree__node` | `li` mit `role="treeitem"`, `id`, `aria-level`, `aria-selected` (nicht an einem gesperrten Knoten); an aufklappbaren Knoten `aria-expanded`; `aria-busy="true"`, solange die Kinder kommen |
 | Ladezeile | `li.tl-status` mit `role="treeitem"`, `aria-level` = `depth` + 2 des wartenden Knotens (`depth` zählt ab 0, sein `aria-level` ist `depth` + 1; die Ladezeile steht eine Ebene tiefer), `aria-label` = `js.tree.loading`, im Baum mit `aria-multiselectable` `aria-selected="false"` (nie wählbar, kein Cursorhalt); darin der unbestimmte `tl-progress` mit `aria-hidden="true"` und ohne eigenen Namen, damit nichts doppelt angesagt wird. Der Einzug der Ladezeile ist der ihres `aria-level`: (`aria-level` − 1) × `--tl-size-control-sm`. |
 
 **Cursor und Fokus (WCAG 2.4.7).** `tl-tree` setzt `aria-activedescendant` nur, solange ein Knoten mit
@@ -87,15 +88,16 @@ die Zeilen oben. Ziehen und Ablegen zeichnet `drag.css` (`drag.contract.md`), de
 
 | Attribut | Wann |
 |---|---|
-| `aria-selected` | an jedem Knoten: `"true"` ausgewählt, sonst `"false"` |
+| `aria-selected` | an jedem Knoten, der sich auswählen lässt: `"true"` ausgewählt, sonst `"false"`; an einem gesperrten Knoten (`locked`) fehlt es, das heißt für Hilfstechnik: nicht auswählbar |
 | `aria-expanded` | an aufklappbaren Knoten und ihrem `tl-toggle` |
 | `aria-busy` | am Knoten, dessen Kinder kommen |
 | `data-tl-state~="cursor"` | am Cursorknoten (genau einer, die Id aus `aria-activedescendant`) |
+| `data-tl-state~="locked"` | an einem Knoten, der sich nicht auswählen lässt: gezeigt behält er seine Fläche, der Zeiger bleibt der gewöhnliche (`cursor: default`; ist er ziehbar, der Griff) |
 | `data-tl-state~="dragging"`, `"drop-before"`, `"drop-after"`, `"drop-onto"` | am Knoten (`drag.contract.md`) |
 | `draggable="true"` | an ziehbaren Knoten |
 | `hidden` | an jedem Element, das gerade nicht steht |
 
-Cursor und Ziehen sind Zustände: das Wort `cursor` und die des Ziehens stehen in `data-tl-state`, nie als
+Cursor, Sperre und Ziehen sind Zustände: die Wörter `cursor` und `locked` und die des Ziehens stehen in `data-tl-state`, nie als
 Modifier (Klassen-Gate).
 
 Bauteile anderer Blöcke:

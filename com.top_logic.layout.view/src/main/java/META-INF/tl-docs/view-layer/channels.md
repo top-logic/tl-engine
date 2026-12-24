@@ -109,7 +109,7 @@ Every script of the view layer sees the values of its inputs (the `inputs` or `i
 | `<dynamic-columns>` `<column-name>`, `<column-label>`, `<column-type>`, `<column-visible>`, `width`; `<value>`, `<update>`, `<can-update>`, `<options>`, `<aggregate>`, `<tooltip>`, `cell-class` | `column`; with `row` / `value` / `members` as for the other columns | `column-as` on the dynamic columns |
 | column `<aggregate>` / `<comparator>` | `members` / `left`, `right` | — |
 | `<match>` of a scripted filter | `params`, `value`, `row` | `value-as`, `row-as` |
-| `<tree>` / `<tree-table>` `children`, `parents` | `node` | `node-as` on the tree |
+| `<tree>` / `<tree-table>` `children`, `parents`, `<tree>` `selectable` | `node` | `node-as` on the tree |
 | `<object-list>` `link`, `remove`; `<data-grid>` `column`, `row` | `element` | `element-as` on the list / grid |
 | `<data-grid>` `column-label` / `row-label` / `on-reorder` | `column` / `row` / `column`, `row`, `objects` | `column-as`, `row-as` on the grid |
 | `<calendar>` event `start`, `end`, `all-day`, `title`, `tooltip`, `category`, `color`, `movable`, `resizable` | `entry` | `entry-as` on the calendar |

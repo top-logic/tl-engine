@@ -14,6 +14,8 @@ interface NodeState {
   content: unknown;
   /** Whether the node may be dragged; present while the tree's nodes are draggable at all. */
   draggable?: boolean;
+  /** Set on a node that cannot be selected. */
+  locked?: boolean;
 }
 
 /** Where a running drag hovers the tree: a node and the zone within it, or beside the nodes. */
@@ -165,10 +167,12 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
   }, [sendCommand]);
 
   // A double-click opens the node: the server selects it and runs what the view configured for an
-  // activation.
-  const handleActivate = React.useCallback((nodeId: string) => {
-    setCursorNodeId(nodeId);
-    sendCommand(ACTIVATE_COMMAND, { nodeId });
+  // activation. A locked node cannot be opened.
+  const handleActivate = React.useCallback((node: NodeState) => {
+    setCursorNodeId(node.id);
+    if (!node.locked) {
+      sendCommand(ACTIVATE_COMMAND, { nodeId: node.id });
+    }
   }, [sendCommand]);
 
   const handleContextMenu = React.useCallback((nodeId: string, e: React.MouseEvent) => {
@@ -369,7 +373,8 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
   }, [dropAcceptsAny, dropAccepts, dropTargetAt, cancelAutoExpand, sendCommand]);
 
   // Moves the keyboard cursor onto the node at the given index, with the selection following it:
-  // in single selection the node the cursor lands on becomes the selection, in multi selection a
+  // in single selection the node the cursor lands on becomes the selection (a locked node leaves
+  // nothing selected, as the server decides), in multi selection a
   // plain move leaves the selection untouched and Shift grows the range from its anchor.
   const moveCursor = React.useCallback((index: number, extend: boolean) => {
     const node = nodes[index];
@@ -378,9 +383,9 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
     }
     setCursorNodeId(node.id);
     if (!isMulti) {
-      sendCommand(SELECT_COMMAND, { nodeId: node.id, ctrlKey: false, shiftKey: false });
+      sendCommand(SELECT_COMMAND, { nodeId: node.id, ctrlKey: false, shiftKey: false, cursorMove: true });
     } else if (extend) {
-      sendCommand(SELECT_COMMAND, { nodeId: node.id, ctrlKey: false, shiftKey: true });
+      sendCommand(SELECT_COMMAND, { nodeId: node.id, ctrlKey: false, shiftKey: true, cursorMove: true });
     }
   }, [nodes, isMulti, sendCommand]);
 
@@ -452,13 +457,13 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
         // Enter opens the cursor node.
         e.preventDefault();
         if (cursorNode != null) {
-          handleActivate(cursorNode.id);
+          handleActivate(cursorNode);
         }
         return;
       case ' ':
         // Space selects the cursor node, adding it to a multiple selection or taking it out again.
         e.preventDefault();
-        if (cursorNode != null) {
+        if (cursorNode != null && !cursorNode.locked) {
           sendCommand(SELECT_COMMAND, { nodeId: cursorNode.id, ctrlKey: isMulti, shiftKey: false });
         }
         return;
@@ -506,12 +511,13 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
             id={domId(node.id)}
             role="treeitem"
             aria-expanded={node.expandable ? node.expanded : undefined}
-            aria-selected={!!node.selected}
+            aria-selected={node.locked ? undefined : !!node.selected}
             aria-level={node.depth + 1}
             aria-busy={node.loading || undefined}
             className="tl-tree__node"
             data-tl-state={stateAttr(
               index === cursorIndex && 'cursor',
+              node.locked && 'locked',
               draggedNode && (node.id === draggedNode.id || (draggedNode.selection && node.selected)) && 'dragging',
               dropWord(node),
             )}
@@ -527,7 +533,7 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
               }
             }}
             onClick={(e) => handleSelect(node.id, e)}
-            onDoubleClick={() => handleActivate(node.id)}
+            onDoubleClick={() => handleActivate(node)}
             onContextMenu={(e) => handleContextMenu(node.id, e)}
             onDragStart={dragEnabled && node.draggable !== false ? (e) => handleDragStart(node, e) : undefined}
             onDragEnd={dragEnabled && node.draggable !== false ? () => setDropState(null) : undefined}

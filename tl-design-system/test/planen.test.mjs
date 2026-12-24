@@ -50,6 +50,20 @@ const KALENDER = (() => { try { return readGenerated('calendar', 'calendar.css')
 const kalenderQuelle = () => readComponent('calendar', 'calendar.css');
 const kalenderRegel = (sel) => declarationsOfAll(KALENDER, sel);
 
+test('calendar: ein gesperrter Termin zeigt keine Hand und als Chip kein Zeigen, ein verschiebbarer den Griff', () => {
+  for (const termin of ['.tl-calendar__event', '.tl-calendar__chip']) {
+    assert.match(declarationsOfAll(KALENDER, termin), /cursor:\s*pointer/, termin);
+    assert.match(kalenderRegel(`${termin}[data-tl-state~="locked"]`), /cursor:\s*default/, termin);
+    assert.match(kalenderRegel(`${termin}[data-tl-state~="locked"][data-tl-state~="movable"]`), /cursor:\s*grab/, termin);
+  }
+  assert.equal(declarationsOf(KALENDER, '.tl-calendar__chip:hover') ?? '', '');
+  assert.match(kalenderRegel('.tl-calendar__chip:not([data-tl-state~="locked"]):hover'), /surface-interactive-hover/);
+  const md = readComponent('calendar', 'calendar.contract.md');
+  for (const n of ['events[].locked', 'data-tl-state~="locked"', 'data-tl-state~="movable"']) {
+    assert.ok(md.includes(n), `calendar.contract.md nennt ${n}`);
+  }
+});
+
 test('calendar: Termin gefüllt in der Kategorie', () => {
   for (const k of KATEGORIEN) {
     const d = kalenderRegel(`.tl-calendar__event[data-tl-role="category-${k}"]`);

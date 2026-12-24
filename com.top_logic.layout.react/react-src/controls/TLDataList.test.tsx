@@ -417,6 +417,47 @@ describe('a right click on a row', () => {
   });
 });
 
+describe('a row that cannot be selected', () => {
+  const locked = (row: Record<string, unknown> = {}) => ({
+    rows: (listState().rows as Record<string, unknown>[]).map((r) => r.id === 'r2' ? { ...r, locked: true, ...row } : r),
+  });
+  const item = (index: number) => mains()[index].closest('.tl-list__item')!;
+
+  it('carries the state word, any other row does not', async () => {
+    await mountList(locked());
+    expect(item(1).getAttribute('data-tl-state')).toBe('locked');
+    expect(mains()[1].getAttribute('aria-disabled')).toBe('true');
+    expect(mains()[1].disabled).toBe(false);
+    expect(item(0).hasAttribute('data-tl-state')).toBe(false);
+    expect(mains()[0].hasAttribute('aria-disabled')).toBe(false);
+  });
+
+  it('is not selected by a click on its lines or beside the content of its template', async () => {
+    await mountList(locked({ trailing: { control: { controlId: 's2', module: 'TestStatus', state: {} } } }));
+    click(mains()[1]);
+    click(item(1).querySelector(':scope > .tl-list__trailing')!);
+    click(mains()[0]);
+    await settle();
+    expect(sent).toEqual([{ command: CMD_SELECT, args: { [ARG_ID]: 'r1' } }]);
+  });
+
+  it('opens its own menu, but not the one of a menu region around the list', async () => {
+    await mountList({ ...locked(), hasRowMenu: true, selectedId: 'r1' });
+    let reached = false;
+    const listener = () => { reached = true; };
+    document.body.addEventListener('contextmenu', listener);
+    try {
+      act(() => { mains()[1].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); });
+    } finally {
+      document.body.removeEventListener('contextmenu', listener);
+    }
+    expect(reached).toBe(false);
+    click(triggers()[1]);
+    await settle();
+    expect(sent.map((s) => [s.command, s.args[ARG_ID]])).toEqual([[CMD_ROW_MENU, 'r2']]);
+  });
+});
+
 describe('the row whose menu was open', () => {
   it('hands the focus to the trigger of its neighbour when it disappears, with the focus ring', async () => {
     await mountList({ hasRowMenu: true });

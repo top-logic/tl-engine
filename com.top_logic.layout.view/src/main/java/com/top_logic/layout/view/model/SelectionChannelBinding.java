@@ -65,8 +65,8 @@ import com.top_logic.layout.view.channel.ViewChannel;
  * {@link #canDisplaySeveral() can show several} selected elements displays the ones it has for
  * those keys and ignores the rest - a collection none of whose keys it has is "nothing selected
  * here" like any other foreign value, and leaves the channel alone. A selector showing a single
- * selected element cannot display such a value at all: it shows no selection and leaves the channel
- * alone for the same reason.
+ * selected element displays the element of a collection naming exactly one, but cannot display one
+ * naming several at all: it shows no selection and leaves the channel alone for the same reason.
  * </p>
  *
  * <p>
@@ -412,7 +412,7 @@ public abstract class SelectionChannelBinding {
 	 * The keys the given channel value asks the selector to display as selected.
 	 */
 	private Set<?> requestedKeys(Object value) {
-		if (value instanceof Collection<?> && !canDisplaySeveral()) {
+		if (value instanceof Collection<?> objects && objects.size() > 1 && !canDisplaySeveral()) {
 			// A selector showing one selected element at a time has no way of displaying a
 			// selection of several.
 			return Set.of();

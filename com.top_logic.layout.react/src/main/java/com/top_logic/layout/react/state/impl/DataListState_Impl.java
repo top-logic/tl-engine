@@ -293,6 +293,8 @@ public class DataListState_Impl extends com.top_logic.layout.react.state.impl.Co
 
 		private String _cssClass = "";
 
+		private boolean _locked = false;
+
 		/**
 		 * Creates a {@link Row_Impl} instance.
 		 *
@@ -427,6 +429,22 @@ public class DataListState_Impl extends com.top_logic.layout.react.state.impl.Co
 		}
 
 		@Override
+		public final boolean isLocked() {
+			return _locked;
+		}
+
+		@Override
+		public com.top_logic.layout.react.state.DataListState.Row setLocked(boolean value) {
+			internalSetLocked(value);
+			return this;
+		}
+
+		/** Internal setter for {@link #isLocked()} without chain call utility. */
+		protected final void internalSetLocked(boolean value) {
+			_locked = value;
+		}
+
+		@Override
 		public final void writeTo(de.haumacher.msgbuf.json.JsonWriter out) throws java.io.IOException {
 			writeContent(out);
 		}
@@ -454,6 +472,8 @@ public class DataListState_Impl extends com.top_logic.layout.react.state.impl.Co
 			}
 			out.name(CSS_CLASS__PROP);
 			out.value(getCssClass());
+			out.name(LOCKED__PROP);
+			out.value(isLocked());
 		}
 
 		@Override
@@ -474,6 +494,7 @@ public class DataListState_Impl extends com.top_logic.layout.react.state.impl.Co
 				case LEADING__PROP: setLeading(com.top_logic.layout.react.state.DataListState.Leading.readLeading(in)); break;
 				case TRAILING__PROP: setTrailing(com.top_logic.layout.react.state.DataListState.Trailing.readTrailing(in)); break;
 				case CSS_CLASS__PROP: setCssClass(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
+				case LOCKED__PROP: setLocked(in.nextBoolean()); break;
 				default: super.readField(in, field);
 			}
 		}

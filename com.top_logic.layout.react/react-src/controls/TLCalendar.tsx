@@ -62,7 +62,15 @@ interface Ev {
   movable: boolean;
   resizable: boolean;
   selected: boolean;
+  /** Whether the event cannot be selected. */
+  locked: boolean;
 }
+
+/** The state word of an event that cannot be selected. */
+const STATE_LOCKED = 'locked';
+
+/** The state word of a locked event the user can still drag. */
+const STATE_MOVABLE = 'movable';
 
 const HOUR_HEIGHT = 44;
 
@@ -115,6 +123,7 @@ function parseEvents(raw: unknown): Ev[] {
     movable: e.movable === true,
     resizable: e.resizable === true,
     selected: e.selected === true,
+    locked: e.locked === true,
   }));
 }
 
@@ -200,14 +209,26 @@ function eventName(ctx: Ctx, ev: Ev): string {
 }
 
 /**
+ * The state words of an event that cannot be selected: `locked`, and `movable` where the user may still
+ * drag it - its pointer then says that it is dragged, not that it is selected.
+ */
+function lockedState(ctx: Ctx, ev: Ev): (string | false)[] {
+  return [ev.locked && STATE_LOCKED, ev.locked && ctx.editable && ev.movable && STATE_MOVABLE];
+}
+
+/**
  * The attributes and handlers making an event an option of its list box: a click, Enter or Space
- * selects it.
+ * selects it, unless it is locked.
  */
 function optionProps(ctx: Ctx, ev: Ev, tabIndex: number) {
-  const select = () => ctx.send('selectEvent', { eventId: ev.id });
+  const select = () => {
+    if (!ev.locked) {
+      ctx.send('selectEvent', { eventId: ev.id });
+    }
+  };
   return {
     role: 'option',
-    'aria-selected': ev.selected,
+    'aria-selected': ev.locked ? undefined : ev.selected,
     'aria-label': eventName(ctx, ev),
     tabIndex,
     ...tooltipProps(ev.tooltip),
@@ -772,7 +793,9 @@ const TimeGrid: React.FC<{
           // browser's click at the grid, not at the event.
           clickedRef.current = d.id;
           setTimeout(() => { clickedRef.current = null; });
-          send('selectEvent', { eventId: d.id });
+          if (!events.find((ev) => ev.id === d.id)?.locked) {
+            send('selectEvent', { eventId: d.id });
+          }
           return;
         }
         if (d.mode === 'move') {
@@ -815,7 +838,7 @@ const TimeGrid: React.FC<{
     beginDrag(e, {
       mode: 'move', id: ev.id, grabMin: min - minutesOfDay(ev.start), dur, dayStart,
       startMin: minutesOfDay(ev.start), origStartMs: ev.start,
-    }, 'pointer');
+    }, ev.locked ? 'grabbing' : 'pointer');
   };
 
   const startResize = (e: React.PointerEvent, ev: Ev, dayStart: number) => {
@@ -980,6 +1003,7 @@ const TimeGrid: React.FC<{
               <div
                 key={day + ':' + ev.id}
                 className="tl-calendar__event tl-type-label"
+                data-tl-state={stateAttr(ev.locked && STATE_LOCKED)}
                 {...filledProps(ctx.paint(ev), { gridColumn: di + 1, gridRow: k + 1 + (di === allDayStub ? 1 : 0) })}
                 {...optionProps(ctx, ev, allDayRoving.tabIndexOf(allDayOffsets[di] + k))}
               >
@@ -1042,7 +1066,7 @@ const TimeGrid: React.FC<{
                         <div
                           key={p.ev.id}
                           className="tl-calendar__event tl-type-label"
-                          data-tl-state={stateAttr(dragging && 'dragging', narrow && 'narrow')}
+                          data-tl-state={stateAttr(dragging && 'dragging', narrow && 'narrow', ...lockedState(ctx, p.ev))}
                           {...filledProps(ctx.paint(p.ev), {
                             top,
                             height,
@@ -1052,7 +1076,7 @@ const TimeGrid: React.FC<{
                           {...optionProps(ctx, p.ev, timedRoving.tabIndexOf(timedOffsets[di] + k))}
                           onClick={() => {
                             // Selected already by the pointer gesture it ends (see beginDrag).
-                            if (clickedRef.current !== p.ev.id) {
+                            if (!p.ev.locked && clickedRef.current !== p.ev.id) {
                               send('selectEvent', { eventId: p.ev.id });
                             }
                           }}
@@ -1358,7 +1382,7 @@ const MonthView: React.FC<{
             const paint = ctx.paint(ev);
             const common = {
               ...optionProps(ctx, ev, roving.tabIndexOf(offsets[ri] + k)),
-              'data-tl-state': stateAttr(dragged === ev.id && 'dragging'),
+              'data-tl-state': stateAttr(dragged === ev.id && 'dragging', ...lockedState(ctx, ev)),
               draggable: editable && ev.movable,
               onDragStart: (e: React.DragEvent) => startDrag(e, ev),
               onDragEnd: endDrag,

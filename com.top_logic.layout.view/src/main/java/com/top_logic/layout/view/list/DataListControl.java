@@ -14,6 +14,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.util.ResKey;
@@ -26,11 +28,13 @@ import com.top_logic.layout.react.control.ReactParam;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.control.overlay.ContextMenuContribution;
 import com.top_logic.layout.react.control.overlay.ContextMenuOpener;
+import com.top_logic.layout.react.control.selection.ItemSelector;
 import com.top_logic.layout.react.state.DataListState;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
+import com.top_logic.layout.view.channel.DeletedObjects;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.ViewCommand;
 import com.top_logic.layout.view.command.ViewCommandModel;
@@ -43,10 +47,11 @@ import com.top_logic.layout.view.list.DataListElement.RowActions;
 import com.top_logic.layout.view.list.DataListElement.RowFunctions;
 import com.top_logic.layout.view.list.DataListElement.TrailingConfig;
 import com.top_logic.layout.view.list.DataListElement.TrailingDisplay;
-import com.top_logic.layout.view.model.ChannelObjectObserver;
+import com.top_logic.layout.view.model.ItemSelectionBinding;
 import com.top_logic.layout.view.model.ObservedTypes;
 import com.top_logic.layout.view.model.RowSourceObserver;
 import com.top_logic.layout.view.table.ColumnProviderService;
+import com.top_logic.layout.view.table.RowFunction;
 import com.top_logic.mig.html.HTMLFormatter;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
@@ -54,6 +59,7 @@ import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.query.QueryExecutor;
+import com.top_logic.table.SelectionMode;
 import com.top_logic.util.Resources;
 
 /**
@@ -63,9 +69,11 @@ import com.top_logic.util.Resources;
  * Runs the {@code rows} TL-Script expression, serialises each row as a {@link DataListState.Row}
  * and publishes them to the {@link #REACT_MODULE} component (state {@link DataListState}); re-runs
  * and re-publishes when observed model objects change. A row click arrives as the
- * {@link #CMD_SELECT} command carrying the row id; the control resolves it to the row object and
- * writes it to the two-way {@code selection} channel (and reflects an incoming channel value as the
- * selected id). The channel holds the {@link TLObject}, so a detail view reads the object directly.
+ * {@link #CMD_SELECT} command carrying the row id; the control resolves it to the row object, which
+ * the {@link ItemSelectionBinding} writes to the two-way {@code selection} channel (and reflects an
+ * incoming channel value as the selected id). The channel holds the {@link TLObject}, so a detail
+ * view reads the object directly. A {@link #isLocked(Object) locked} row is displayed, but cannot be
+ * selected.
  * The optional {@code count} channel receives the number of rows with every serialisation, so a
  * section around the list can show it without asking the browser.
  * </p>
@@ -87,7 +95,7 @@ import com.top_logic.util.Resources;
  * {@code <app-shell>} - no trigger is rendered.
  * </p>
  */
-public class DataListControl extends ReactControl {
+public class DataListControl extends ReactControl implements ItemSelector {
 
 	/** The client component rendering the list. */
 	public static final String REACT_MODULE = "TLDataList";
@@ -165,6 +173,12 @@ public class DataListControl extends ReactControl {
 
 	private final ViewChannel _selectionChannel;
 
+	/** The binding to the {@link #_selectionChannel}, {@code null} without one. */
+	private final ItemSelectionBinding _selectionBinding;
+
+	/** Accepts the rows that can be selected, {@code null} for all. */
+	private final Predicate<Object> _selectable;
+
 	private final ViewChannel _countChannel;
 
 	/** The commands of the header buttons, in config order. */
@@ -182,7 +196,11 @@ public class DataListControl extends ReactControl {
 	/** The frame's menu opener, or {@code null} outside an {@code <app-shell>}. */
 	private final ContextMenuOpener _menuOpener;
 
-	private final boolean[] _applyingFromChannel = { false };
+	/** The selected object, {@code null} for none. */
+	private Object _selected;
+
+	/** The listener informed when the user selects a row, {@code null} for none. */
+	private Consumer<Set<Object>> _selectionListener;
 
 	/** The row objects of the last serialisation, by their id, for the {@code select} lookup. */
 	private Map<String, TLObject> _rowsById = Map.of();
@@ -240,6 +258,7 @@ public class DataListControl extends ReactControl {
 		for (ChannelRef ref : config.getInputs()) {
 			_inputChannels.add(context.resolveChannel(ref));
 		}
+		_selectable = selectable(rowFunctions.selectable());
 
 		setCssClass(config.getCssClass());
 		putState(DataListState.SEARCH__PROP, Boolean.valueOf(config.getSearch()));
@@ -299,19 +318,16 @@ public class DataListControl extends ReactControl {
 		_countChannel = countRef == null ? null : context.resolveChannel(countRef);
 
 		ChannelRef selectionRef = config.getSelection();
-		if (selectionRef == null) {
-			_selectionChannel = null;
-			putState(DataListState.SELECTED_ID__PROP, "");
-		} else {
-			_selectionChannel = context.resolveChannel(selectionRef);
-			ViewChannel.ChannelListener listener = (sender, oldValue, newValue) -> applyFromChannel(newValue);
-			addCleanupAction(_selectionChannel.addListener(listener)::dispose);
-		}
+		_selectionChannel = selectionRef == null ? null : context.resolveChannel(selectionRef);
+		putState(DataListState.SELECTED_ID__PROP, "");
 
 		List<Object> initial = new ArrayList<>(executeRowsQuery(_rowsExecutor, readChannelValues(_inputChannels)));
 		serialize(initial);
-		if (_selectionChannel != null) {
-			applyFromChannel(_selectionChannel.get());
+		if (_selectionChannel == null) {
+			_selectionBinding = null;
+		} else {
+			_selectionBinding = new ItemSelectionBinding(this, _selectionChannel);
+			addCleanupAction(_selectionBinding::dispose);
 		}
 
 		RowSourceObserver<Object> observer = new RowSourceObserver<>(
@@ -319,9 +335,18 @@ public class DataListControl extends ReactControl {
 			args -> new ArrayList<>(executeRowsQuery(_rowsExecutor, args)),
 			_observedTypes,
 			_inputChannels,
-			this::serialize);
+			this::refresh);
 		addAttachListener(() -> observer.attach(context.getModelScope()));
 		addDetachListener(observer::detach);
+	}
+
+	/** Which rows can be selected, as the given condition over a row and the inputs says. */
+	private Predicate<Object> selectable(Config.RowCondition condition) {
+		return RowFunction.selectable(condition == null ? null
+			: row -> ReadDenied.orElse(
+				() -> Boolean.valueOf(
+					condition.test((TLObject) row, AliveValues.alive(readChannelValues(_inputChannels)))),
+				Boolean.FALSE));
 	}
 
 	/**
@@ -338,14 +363,19 @@ public class DataListControl extends ReactControl {
 		super.onAttach();
 		releaseDeleted(_rowChannel);
 		releaseDeleted(_selectionChannel);
-		if (_selectionChannel != null) {
-			applyFromChannel(_selectionChannel.get());
+		if (_selectionBinding != null) {
+			_selectionBinding.refreshed();
 		}
 	}
 
 	/**
-	 * Selects the row with the given id: resolves it to its object and writes it to the selection
-	 * channel.
+	 * Selects the row with the given id: resolves it to its object and reports it to the
+	 * {@link #setSelectionListener(Consumer) selection listener}.
+	 *
+	 * <p>
+	 * A {@link #isLocked(Object) locked} row, and an id that names no row - the row went away while
+	 * the click was on its way - change nothing.
+	 * </p>
 	 *
 	 * @param args
 	 *        {@code id} is the row id previously pushed in the {@code rows} state; empty clears the
@@ -355,17 +385,61 @@ public class DataListControl extends ReactControl {
 		@ReactParam(name = ARG_ID, type = "string", description = "Row id, or empty to clear.")
 	})
 	public void select(Map<String, Object> args) {
-		if (_applyingFromChannel[0]) {
-			return;
-		}
 		String id = stringArg(args, ARG_ID);
-		if (_selectionChannel == null) {
-			putState(DataListState.SELECTED_ID__PROP, id);
+		TLObject row = _rowsById.get(id);
+		if (!id.isEmpty() && (row == null || isLocked(row))) {
 			return;
 		}
-		TLObject object = id.isEmpty() ? null : _rowsById.get(id);
-		_selectionChannel.set(object);
-		putState(DataListState.SELECTED_ID__PROP, object == null ? "" : idOf(object));
+		Set<Object> before = getSelection();
+		setSelection(selection(row));
+		if (_selectionListener != null) {
+			try {
+				_selectionListener.accept(getSelection());
+			} catch (RuntimeException ex) {
+				setSelection(before);
+				throw ex;
+			}
+		}
+	}
+
+	@Override
+	public SelectionMode getSelectionMode() {
+		return SelectionMode.SINGLE;
+	}
+
+	@Override
+	public boolean displays(Object item) {
+		return item instanceof TLObject object && object.tValid() && object.equals(_rowsById.get(idOf(object)));
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * @see Config#getSelectable()
+	 */
+	@Override
+	public boolean isLocked(Object item) {
+		return _selectable != null && displays(item) && !_selectable.test(item);
+	}
+
+	@Override
+	public Set<Object> getSelection() {
+		return selection(_selected);
+	}
+
+	private static Set<Object> selection(Object item) {
+		return item == null ? Collections.emptySet() : Collections.singleton(item);
+	}
+
+	@Override
+	public void setSelection(Collection<?> items) {
+		_selected = items.isEmpty() ? null : items.iterator().next();
+		putState(DataListState.SELECTED_ID__PROP, displays(_selected) ? idOf((TLObject) _selected) : "");
+	}
+
+	@Override
+	public void setSelectionListener(Consumer<Set<Object>> listener) {
+		_selectionListener = listener;
 	}
 
 	/**
@@ -404,13 +478,13 @@ public class DataListControl extends ReactControl {
 			List.of(new ContextMenuOpener.Targeted(_rowMenu, row)));
 	}
 
-	private void applyFromChannel(Object value) {
-		_applyingFromChannel[0] = true;
-		try {
-			TLObject object = firstObject(value);
-			putState(DataListState.SELECTED_ID__PROP, object == null ? "" : idOf(object));
-		} finally {
-			_applyingFromChannel[0] = false;
+	/** Displays the given rows, and adjusts the selection to them. */
+	private void refresh(Collection<?> rows) {
+		serialize(rows);
+		if (_selectionBinding != null) {
+			_selectionBinding.refreshed();
+		} else {
+			setSelection(selection(isLocked(_selected) ? null : _selected));
 		}
 	}
 
@@ -427,6 +501,7 @@ public class DataListControl extends ReactControl {
 			}
 			byId.putIfAbsent(id, object);
 		}
+		_rowsById = byId;
 		List<TLObject> objects = new ArrayList<>(byId.values());
 		List<ReactControl> trailingControls =
 			_trailingTemplate == null ? null : _trailingTemplate.update(_context, objects);
@@ -455,11 +530,12 @@ public class DataListControl extends ReactControl {
 			if (trailing != null) {
 				entry.put(DataListState.Row.TRAILING__PROP, trailing);
 			}
+			if (isLocked(object)) {
+				entry.put(DataListState.Row.LOCKED__PROP, Boolean.TRUE);
+			}
 			out.add(entry);
 		}
-		_rowsById = byId;
 		releaseVanishedRow();
-		releaseDeleted(_selectionChannel);
 		putState(DataListState.ROWS__PROP, out);
 		if (_countChannel != null) {
 			_countChannel.set(Integer.valueOf(out.size()));
@@ -480,14 +556,14 @@ public class DataListControl extends ReactControl {
 		if (_rowChannel == null) {
 			return;
 		}
-		TLObject row = firstObject(_rowChannel.get());
-		if (row != null && (!row.tValid() || !row.equals(_rowsById.get(idOf(row))))) {
+		Object row = _rowChannel.get();
+		if (row != null && !displays(row)) {
 			_rowChannel.set(null);
 		}
 	}
 
 	/**
-	 * Empties the given channel when it holds a deleted object.
+	 * Takes the deleted objects off the given channel, unless it cannot be written.
 	 *
 	 * <p>
 	 * A deleted object cannot be asked anything - not even who refers to it - so every expression
@@ -499,15 +575,10 @@ public class DataListControl extends ReactControl {
 	 *        The channel to check; {@code null} where this list has no such channel.
 	 */
 	private static void releaseDeleted(ViewChannel channel) {
-		if (channel == null) {
+		if (channel == null || !channel.isWritable()) {
 			return;
 		}
-		for (TLObject object : ChannelObjectObserver.objects(channel.get())) {
-			if (!object.tValid()) {
-				channel.set(null);
-				return;
-			}
-		}
+		channel.set(DeletedObjects.withoutDeleted(channel.get()));
 	}
 
 	/** The CSS classes of a row as a plain token - a CSS class is not a value to format for display. */
@@ -524,18 +595,6 @@ public class DataListControl extends ReactControl {
 			return "";
 		}
 		return object.tHandle().getObjectName().toExternalForm();
-	}
-
-	/** The single {@link TLObject} a channel value names, or {@code null}. */
-	private static TLObject firstObject(Object value) {
-		if (value instanceof TLObject object) {
-			return object;
-		}
-		if (value instanceof Collection<?> many && many.size() == 1) {
-			Object only = many.iterator().next();
-			return only instanceof TLObject object ? object : null;
-		}
-		return null;
 	}
 
 	/**

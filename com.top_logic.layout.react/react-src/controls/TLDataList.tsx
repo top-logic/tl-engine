@@ -1,6 +1,6 @@
 import {
   React, useTLState, useTLCommand, useI18N, usePart, TLChild, rootClassName, ThemeIcon, ICON_ROW_MENU,
-  isInteractiveTarget,
+  isInteractiveTarget, stateAttr,
 } from 'tl-react-bridge';
 import type { TLCellProps, DataListStateJson, ChildControlJson } from 'tl-react-bridge';
 import { SearchField } from './SearchField';
@@ -73,6 +73,9 @@ function groupId(prefix: string, label: string): string {
   return `${prefix}-group-${label}`;
 }
 
+/** The word of the state attribute of an entry that cannot be selected. */
+const STATE_LOCKED = 'locked';
+
 /** What the parts of the list need. */
 interface ListPartsProps {
   /** Prefix of the IDs inside, unique per list. */
@@ -88,7 +91,7 @@ interface ListPartsProps {
   selectedId: string;
   onSelect: (row: Row) => void;
   /** A right click on a row, before the event goes on to a context menu region around the list. */
-  onRowContextMenu: (row: Row) => void;
+  onRowContextMenu: (row: Row, event: React.MouseEvent<HTMLElement>) => void;
   showRowMenu: boolean;
   revealRowMenu: boolean;
   onRowMenu: (row: Row, event: React.MouseEvent<HTMLElement>) => void;
@@ -156,12 +159,14 @@ function ListParts(props: ListPartsProps) {
                   <li
                     key={row.id}
                     className={['tl-list__item', row.cssClass].filter(Boolean).join(' ')}
-                    onContextMenu={() => props.onRowContextMenu(row)}
+                    data-tl-state={stateAttr(row.locked && STATE_LOCKED)}
+                    onContextMenu={(event) => props.onRowContextMenu(row, event)}
                   >
                     <button
                       type="button"
                       className="tl-list__main"
                       aria-current={row.id === props.selectedId ? 'true' : undefined}
+                      aria-disabled={row.locked ? 'true' : undefined}
                       title={firstText(row)}
                       onClick={() => props.onSelect(row)}
                     >
@@ -243,6 +248,10 @@ function ListParts(props: ListPartsProps) {
  * badge (part `Badge`), or the control of the application's template for the row, beside the button of
  * the entry. A right click on a row outside the selection selects it and lets the event
  * go on to a context menu region (`<context-menu>`) around the list.
+ *
+ * A locked row cannot be selected: a click on it does nothing, and a right click opens no menu of the
+ * region, whose commands work on the selection. Its own trigger and the control of its template stay
+ * available.
  */
 const TLDataList: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState<Partial<DataListStateJson>>();
@@ -314,16 +323,20 @@ const TLDataList: React.FC<TLCellProps> = ({ controlId }) => {
     emptyText,
     selectedId,
     onSelect: (row: Row) => {
+      if (row.locked) return;
       void command(CMD_SELECT, { [ARG_ID]: row.id });
     },
     /*
      * The rule of a context menu around the list: a right click on a row outside the selection
      * selects the row, on the selected row it keeps the selection. The event is left alone, so that
      * it reaches the menu region; the commands of the page go through one FIFO channel, so the
-     * selection reaches the server before the region asks for its menu.
+     * selection reaches the server before the region asks for its menu. A locked row cannot become the
+     * selection, so the event ends here: the menu would work on another row than the one pointed at.
      */
-    onRowContextMenu: (row: Row) => {
-      if (row.id !== selectedId) {
+    onRowContextMenu: (row: Row, event: React.MouseEvent<HTMLElement>) => {
+      if (row.locked) {
+        event.stopPropagation();
+      } else if (row.id !== selectedId) {
         void command(CMD_SELECT, { [ARG_ID]: row.id });
       }
     },

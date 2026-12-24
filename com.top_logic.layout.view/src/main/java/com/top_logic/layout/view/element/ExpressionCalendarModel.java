@@ -12,7 +12,9 @@ import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collection;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -129,6 +131,9 @@ public class ExpressionCalendarModel implements CalendarModel {
 
 	private final List<Object> _objects;
 
+	/** The {@link #_objects}, for {@link #hasObject(Object)}. */
+	private final Set<Object> _objectSet;
+
 	private final EventExprs _exprs;
 
 	private final CalendarElement.Config.MoveHandler _onMove;
@@ -169,6 +174,7 @@ public class ExpressionCalendarModel implements CalendarModel {
 		_inputNames = InputRef.names(inputRefs);
 		_inputValues = ChannelInputs.values(inputRefs, inputs);
 		_objects = new ArrayList<>(objects);
+		_objectSet = new HashSet<>(objects);
 		_exprs = exprs;
 		_onMove = onMove;
 		_onResize = onResize;
@@ -184,7 +190,17 @@ public class ExpressionCalendarModel implements CalendarModel {
 	public void setObjects(Collection<?> objects) {
 		_objects.clear();
 		_objects.addAll(objects);
+		_objectSet.clear();
+		_objectSet.addAll(objects);
 		fireChanged();
+	}
+
+	/**
+	 * Whether the given object is one of the rendered business objects, in whatever interval its
+	 * event lies.
+	 */
+	public boolean hasObject(Object object) {
+		return _objectSet.contains(object);
 	}
 
 	@Override
@@ -243,6 +259,7 @@ public class ExpressionCalendarModel implements CalendarModel {
 		});
 		if (created[0] != null) {
 			_objects.add(created[0]);
+			_objectSet.add(created[0]);
 		}
 		fireChanged();
 		return created[0] != null ? new WrappedEvent(snapshot(), created[0], _exprs) : null;

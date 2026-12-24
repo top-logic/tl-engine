@@ -11,6 +11,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -211,7 +212,29 @@ public class ModuleUtil {
 	 * The set of {@link BasicRuntimeModule} which were currently started.
 	 */
 	private Set<BasicRuntimeModule<?>> activeModules = new HashSet<>();
-	
+
+	/**
+	 * The modules that a failed {@link #restart(BasicRuntimeModule, Runnable) restart} has stopped
+	 * and not started again.
+	 * 
+	 * <p>
+	 * The value for a module is the set of all modules it (transitively) depended on while it was
+	 * running, including the module itself. This set is kept here, because neither
+	 * {@link #dependentModules} (cleared when {@link XMLProperties} is stopped), nor the declared
+	 * dependencies (computed from a configuration that may be the reason for the failure) are
+	 * reliable for a module that is not running.
+	 * </p>
+	 * 
+	 * <p>
+	 * A module is removed, when it is {@link #markStarted(BasicRuntimeModule) started}, or when it
+	 * or one of its dependencies is {@link #shutDown(BasicRuntimeModule) stopped} explicitly. A
+	 * restart of one of its dependencies keeps it.
+	 * </p>
+	 * 
+	 * @see #startUpWithInterruptedDependents(BasicRuntimeModule)
+	 */
+	private final Map<BasicRuntimeModule<?>, Set<BasicRuntimeModule<?>>> _interruptedModules = new LinkedHashMap<>();
+
 	private static Map<Class<? extends BasicRuntimeModule<?>>, BasicRuntimeModule<?>> _moduleByClass =
 		new ConcurrentHashMap<>();
 
@@ -462,12 +485,85 @@ public class ModuleUtil {
 	 *         if startup of some dependent of the given {@link BasicRuntimeModule} failed
 	 * 
 	 * @see #beginContext()
+	 * @see #startUpWithInterruptedDependents(BasicRuntimeModule)
 	 */
 	public void startUp(BasicRuntimeModule<?> module) throws IllegalArgumentException, ModuleException {
 		if (module.isActive()) {
 			return;
 		}
 		startModulesAndAdd(module, null);
+	}
+
+	/**
+	 * Starts the given module with all its dependencies and all modules depending on it that are
+	 * still stopped due to a failed {@link #restart(BasicRuntimeModule, Runnable) restart}.
+	 * 
+	 * <p>
+	 * A restart stops a module together with its started dependents. The dependents that a failed
+	 * restart could not start again are remembered until they are started, or until they or one of
+	 * their dependencies are {@link #shutDown(BasicRuntimeModule) stopped} explicitly. In contrast to
+	 * {@link #startUp(BasicRuntimeModule)}, this method also starts those of them that directly or
+	 * indirectly depend on the given module. Dependents that were not running before the failed
+	 * restart are not started.
+	 * </p>
+	 * 
+	 * <p>
+	 * If the given module is already active, only these dependents are started. The given module is
+	 * not restarted.
+	 * </p>
+	 * 
+	 * <p>
+	 * If one of the dependents cannot be started, the others are started nevertheless. The failed
+	 * ones stay remembered, so that the operation can be repeated.
+	 * </p>
+	 * 
+	 * <p>
+	 * All modules are started in a single {@link StartupPhase}.
+	 * </p>
+	 * 
+	 * @param module
+	 *        The {@link BasicRuntimeModule} to start.
+	 * 
+	 * @throws IllegalArgumentException
+	 *         If there is a cyclic dependency of the given module.
+	 * @throws ModuleException
+	 *         If the startup of the given module or one of its dependencies failed. In this case, no
+	 *         dependents are started. Or, if the given module is active, but the startup of at least
+	 *         one of its dependents failed. Further failures are
+	 *         {@link Throwable#getSuppressed() suppressed} exceptions of the first one.
+	 */
+	public void startUpWithInterruptedDependents(BasicRuntimeModule<?> module)
+			throws IllegalArgumentException, ModuleException {
+		try (StartupPhase phase = beginStartup()) {
+			startUp(module);
+
+			List<BasicRuntimeModule<?>> interruptedDependents = _interruptedModules.entrySet().stream()
+				.filter(entry -> entry.getValue().contains(module))
+				.map(Map.Entry::getKey)
+				.collect(Collectors.toList());
+
+			ModuleException problem = null;
+			for (BasicRuntimeModule<?> dependent : interruptedDependents) {
+				if (!_interruptedModules.containsKey(dependent)) {
+					// Started as dependency of another one.
+					continue;
+				}
+				try {
+					startUp(dependent);
+				} catch (Throwable ex) {
+					ModuleException failure = ex instanceof ModuleException moduleFailure ? moduleFailure
+						: new ModuleException("Unable to start '" + dependent + "'.", ex, dependent.getImplementation());
+					if (problem == null) {
+						problem = failure;
+					} else if (failure != problem) {
+						problem.addSuppressed(failure);
+					}
+				}
+			}
+			if (problem != null) {
+				throw problem;
+			}
+		}
 	}
 
 	/**
@@ -500,6 +596,7 @@ public class ModuleUtil {
 	@FrameworkInternal
 	public void markStarted(BasicRuntimeModule<?> module) {
 		activeModules.add(module);
+		_interruptedModules.remove(module);
 		_currentContext.started(module);
 
 		// Add module to direct dependents map
@@ -541,6 +638,13 @@ public class ModuleUtil {
 	 * 
 	 * If some dependent module of the given one is started, it is also shutdown and restarted.
 	 * 
+	 * <p>
+	 * If the restart fails, the dependents that are not running again are remembered. They can be
+	 * started with {@link #startUpWithInterruptedDependents(BasicRuntimeModule)}. A later restart
+	 * starts only the modules it has stopped itself: Dependents that are still stopped due to an
+	 * earlier failed restart stay stopped and remembered.
+	 * </p>
+	 * 
 	 * @param module
 	 *        the module to restart. must not be <code>null</code>
 	 * 
@@ -558,6 +662,13 @@ public class ModuleUtil {
 	 * If some dependent module of the given one is started, it is also shutdown
 	 * before the callback is executed, and will also restarted after callback
 	 * execution.
+	 * 
+	 * <p>
+	 * If the restart fails, the dependents that are not running again are remembered. They can be
+	 * started with {@link #startUpWithInterruptedDependents(BasicRuntimeModule)}. A later restart
+	 * starts only the modules it has stopped itself: Dependents that are still stopped due to an
+	 * earlier failed restart stay stopped and remembered.
+	 * </p>
 	 * 
 	 * @param module
 	 *        the module to restart. must not be <code>null</code>
@@ -592,9 +703,10 @@ public class ModuleUtil {
 		 * dependencies as it is possible that callback changes them.
 		 */
 		addStartedDependents(module, startedDependents);
+		Map<BasicRuntimeModule<?>, Set<BasicRuntimeModule<?>>> dependencies = activeDependencies(startedDependents);
 
-		shutDown(module);
 		try {
+			internalShutDown(module);
 			if (callback != null) {
 				callback.run();
 			}
@@ -608,10 +720,37 @@ public class ModuleUtil {
 				startUp(dependent);
 			}
 		} catch (Throwable ex) {
+			for (BasicRuntimeModule<?> dependent : startedDependents) {
+				if (!dependent.isActive()) {
+					_interruptedModules.put(dependent, dependencies.get(dependent));
+				}
+			}
 			throw new RestartException("Unable to restart '" + module + "'", ex, module.getImplementation(), startedDependents);
 		}
 	}
-	
+
+	/**
+	 * Determines for each of the given active modules all modules it (transitively) depends on,
+	 * including the module itself.
+	 */
+	private Map<BasicRuntimeModule<?>, Set<BasicRuntimeModule<?>>> activeDependencies(
+			Collection<BasicRuntimeModule<?>> modules) {
+		Map<BasicRuntimeModule<?>, Set<BasicRuntimeModule<?>>> result = new HashMap<>();
+		for (BasicRuntimeModule<?> module : modules) {
+			result.put(module, new HashSet<>());
+		}
+		for (BasicRuntimeModule<?> dependency : activeModules) {
+			Set<BasicRuntimeModule<?>> dependents = new LinkedHashSet<>();
+			addDependentModules(dependency, dependents);
+			for (BasicRuntimeModule<?> module : modules) {
+				if (dependents.contains(module)) {
+					result.get(module).add(dependency);
+				}
+			}
+		}
+		return result;
+	}
+
 	/**
 	 * Returns a subset of the given <code>modules</code> such that no two
 	 * elements in the returned set are dependent of each other, and each
@@ -709,10 +848,24 @@ public class ModuleUtil {
 	/**
 	 * Stop the given {@link BasicRuntimeModule} with all modules that depend on the given module.
 	 * 
+	 * <p>
+	 * If the module or modules depending on it are already stopped due to a failed
+	 * {@link #restart(BasicRuntimeModule, Runnable) restart}, they are no longer remembered for being
+	 * {@link #startUpWithInterruptedDependents(BasicRuntimeModule) started again}.
+	 * </p>
+	 * 
 	 * @param module
 	 *        The {@link BasicRuntimeModule} to stop.
 	 */
 	public void shutDown(BasicRuntimeModule<?> module) {
+		_interruptedModules.values().removeIf(dependencies -> dependencies.contains(module));
+		internalShutDown(module);
+	}
+
+	/**
+	 * Stops the given module and its dependents without touching the {@link #_interruptedModules}.
+	 */
+	private void internalShutDown(BasicRuntimeModule<?> module) {
 		if (!module.isActive()) {
 			// Nothing to do: already terminated. it is supposed that all
 			// dependents are also terminated
@@ -846,6 +999,7 @@ public class ModuleUtil {
 	 * Shuts down all active modules in reverse dependency order.
 	 */
 	public void shutDownAll() {
+		_interruptedModules.clear();
 		Collection<BasicRuntimeModule<?>> noDependenciesModules = dependentModules.get(null);
 		if (noDependenciesModules != null) {
 			for (BasicRuntimeModule<?> module : noDependenciesModules) {

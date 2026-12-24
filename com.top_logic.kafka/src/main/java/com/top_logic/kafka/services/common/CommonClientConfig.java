@@ -13,7 +13,6 @@ import java.util.Map;
 import java.util.Properties;
 
 import org.apache.kafka.clients.CommonClientConfigs;
-import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.Producer;
 import org.apache.kafka.clients.producer.ProducerRecord;
@@ -67,11 +66,6 @@ import com.top_logic.kafka.services.consumer.KafkaClientProperty;
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */
 public interface CommonClientConfig<V, T> extends NamedPolymorphicConfiguration<T> {
-
-	/** @see #getAutoIncludeJmxReporter() */
-	@SuppressWarnings("deprecation")
-	@Deprecated
-	String AUTO_INCLUDE_JMX_REPORTER_CONFIG = CommonClientConfigs.AUTO_INCLUDE_JMX_REPORTER_CONFIG;
 
 	/** @see #getSslTruststoreLocation() */
 	String SSL_TRUSTSTORE_LOCATION_CONFIG = SslConfigs.SSL_TRUSTSTORE_LOCATION_CONFIG;
@@ -285,16 +279,6 @@ public interface CommonClientConfig<V, T> extends NamedPolymorphicConfiguration<
 
 	/** @see com.top_logic.basic.reflect.DefaultMethodInvoker */
 	Lookup LOOKUP = MethodHandles.lookup();
-
-	/**
-	 * @see ConsumerConfig#AUTO_INCLUDE_JMX_REPORTER_CONFIG
-	 */
-	@Hidden
-	@Deprecated
-	@Name(AUTO_INCLUDE_JMX_REPORTER_CONFIG)
-	@BooleanDefault(true)
-	@KafkaClientProperty
-	boolean getAutoIncludeJmxReporter();
 
 	/**
 	 * @see CommonClientConfigs#BOOTSTRAP_SERVERS_DOC

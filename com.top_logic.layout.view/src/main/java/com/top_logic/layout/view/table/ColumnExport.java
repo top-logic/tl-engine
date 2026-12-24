@@ -5,19 +5,18 @@
  */
 package com.top_logic.layout.view.table;
 
-import java.text.Format;
-import java.text.SimpleDateFormat;
-
-import com.top_logic.base.office.excel.ExcelValue;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.layout.provider.LabelProviderService;
+import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.model.TLPrimitive;
+import com.top_logic.model.annotate.AnnotationLookup;
 import com.top_logic.model.annotate.DisplayAnnotations;
 import com.top_logic.model.annotate.ui.TLColumnInfo;
+import com.top_logic.tool.export.DateExcelCellRenderer;
 import com.top_logic.tool.export.ExcelCellRenderer;
 import com.top_logic.tool.export.FormattedValueExcelRenderer;
 
@@ -38,30 +37,6 @@ public record ColumnExport(boolean exported, ExcelCellRenderer renderer) {
 	public static final ColumnExport DEFAULT = new ColumnExport(true, null);
 
 	/**
-	 * Excel's built-in format of a date with time, which Excel displays in the date and time order
-	 * of the reader's region.
-	 */
-	public static final String EXCEL_DATE_TIME_FORMAT = ExcelValue.DATE_TIME_FORMAT_STANDARD;
-
-	/** Excel's built-in format of a time of day with hours and minutes. */
-	public static final String EXCEL_TIME_FORMAT = "h:mm";
-
-	/** Excel's built-in format of a time of day with hours, minutes and seconds. */
-	public static final String EXCEL_TIME_SECONDS_FORMAT = "h:mm:ss";
-
-	/** The letters of a {@link SimpleDateFormat} pattern standing for a part of the date. */
-	private static final String DATE_LETTERS = "GyYMLwWDdFEu";
-
-	/** The letters of a {@link SimpleDateFormat} pattern standing for a part of the time of day. */
-	private static final String TIME_LETTERS = "aHkKhmsS";
-
-	/** The letter of a {@link SimpleDateFormat} pattern standing for the seconds. */
-	private static final char SECONDS_LETTER = 's';
-
-	/** The quote of a literal in a {@link SimpleDateFormat} pattern. */
-	private static final char QUOTE = '\'';
-
-	/**
 	 * The export settings of the given declaration.
 	 */
 	public static ColumnExport of(InstantiationContext context, ColumnExportConfig config) {
@@ -78,10 +53,9 @@ public record ColumnExport(boolean exported, ExcelCellRenderer renderer) {
 	 * <p>
 	 * The {@link #renderer() configured} one, otherwise the one the type is configured with - in
 	 * the order the generic columns of a classic table look for it: a {@link TLColumnInfo}
-	 * annotation of the attribute or type, a format pattern annotated to a primitive value, the
-	 * Excel format a date format showing the time of day needs (see
-	 * {@link #excelDateFormat(Format)}), the renderer
-	 * {@link LabelProviderService#getExcelCellRendererForType(com.top_logic.model.TLType)
+	 * annotation of the attribute or type, the format a primitive value is displayed in (a date as
+	 * described at {@link DateExcelCellRenderer}, a number with an annotated format pattern), the
+	 * renderer {@link LabelProviderService#getExcelCellRendererForType(com.top_logic.model.TLType)
 	 * registered for the type}.
 	 * </p>
 	 *
@@ -105,86 +79,31 @@ public record ColumnExport(boolean exported, ExcelCellRenderer renderer) {
 				}
 			}
 		}
-		if (type.type() instanceof TLPrimitive && !type.multiple()) {
-			try {
-				String pattern = DisplayAnnotations.getFormatPattern(type.annotations());
-				if (pattern != null) {
-					return new FormattedValueExcelRenderer(pattern);
-				}
-			} catch (ConfigurationException ex) {
-				Logger.error("Invalid format annotation of " + type.type() + ".", ex, ColumnExport.class);
-			}
-		}
-		if (type.type() instanceof TLPrimitive primitive && primitive.getKind() == TLPrimitive.Kind.DATE
-			&& !type.multiple()) {
-			try {
-				String dateFormat = excelDateFormat(DisplayAnnotations.getConfiguredFormat(type.annotations()));
-				if (dateFormat != null) {
-					return new FormattedValueExcelRenderer(dateFormat);
-				}
-			} catch (ConfigurationException ex) {
-				Logger.error("Invalid format annotation of " + type.type() + ".", ex, ColumnExport.class);
+		if (type.type() instanceof TLPrimitive primitive && !type.multiple()) {
+			ExcelCellRenderer formatted = formattedRenderer(primitive, type.annotations());
+			if (formatted != null) {
+				return formatted;
 			}
 		}
 		return LabelProviderService.getInstance().getExcelCellRendererForType(type.type());
 	}
 
 	/**
-	 * The Excel format of a cell holding a date that is displayed with the given format, where the
-	 * default date format of an Excel cell would not match it.
-	 *
-	 * <p>
-	 * Without a format of its own, the format of an Excel cell depends on the single value: the time
-	 * of day is shown for a value that has one, see {@link ExcelValue#getDateFormat()}. A format
-	 * showing the time of day is given an Excel format showing it for all values of the column:
-	 * {@link #EXCEL_DATE_TIME_FORMAT} where the format shows the date, too,
-	 * {@link #EXCEL_TIME_FORMAT} or {@link #EXCEL_TIME_SECONDS_FORMAT} where it shows the time of day
-	 * only. These are built-in formats of Excel, which it displays in the order of the reader's
-	 * region, as it does the default date format.
-	 * </p>
-	 *
-	 * @param format
-	 *        The format the values are displayed with, {@code null} for none.
-	 * @return The Excel format for the cells, {@code null} for the default date format.
+	 * The renderer writing the single values of the given type in the format they are displayed in,
+	 * {@code null} if there is none.
 	 */
-	public static String excelDateFormat(Format format) {
-		if (!(format instanceof SimpleDateFormat dateFormat)) {
-			return null;
+	private static ExcelCellRenderer formattedRenderer(TLPrimitive type, AnnotationLookup annotations) {
+		String pattern;
+		try {
+			pattern = DisplayAnnotations.getFormatPattern(annotations);
+		} catch (ConfigurationException ex) {
+			Logger.error("Invalid format annotation of " + type + ".", ex, ColumnExport.class);
+			pattern = null;
 		}
-		String letters = withoutLiterals(dateFormat.toPattern());
-		if (!containsAny(letters, TIME_LETTERS)) {
-			return null;
+		if (type.getKind() == TLPrimitive.Kind.DATE) {
+			return DateExcelCellRenderer.forType(type, FieldControlService.dateFormat(annotations, type), pattern);
 		}
-		if (containsAny(letters, DATE_LETTERS)) {
-			return EXCEL_DATE_TIME_FORMAT;
-		}
-		return letters.indexOf(SECONDS_LETTER) >= 0 ? EXCEL_TIME_SECONDS_FORMAT : EXCEL_TIME_FORMAT;
-	}
-
-	/**
-	 * The given {@link SimpleDateFormat} pattern without its quoted literals.
-	 */
-	private static String withoutLiterals(String pattern) {
-		StringBuilder result = new StringBuilder();
-		boolean quoted = false;
-		for (int n = 0; n < pattern.length(); n++) {
-			char ch = pattern.charAt(n);
-			if (ch == QUOTE) {
-				quoted = !quoted;
-			} else if (!quoted) {
-				result.append(ch);
-			}
-		}
-		return result.toString();
-	}
-
-	private static boolean containsAny(String text, String characters) {
-		for (int n = 0; n < characters.length(); n++) {
-			if (text.indexOf(characters.charAt(n)) >= 0) {
-				return true;
-			}
-		}
-		return false;
+		return pattern == null ? null : new FormattedValueExcelRenderer(pattern);
 	}
 
 }

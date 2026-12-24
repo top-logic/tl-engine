@@ -89,9 +89,9 @@ public class ExcelDates {
 
 	private static LocalDateTime toExactLocalDateTime(Object value) {
 		if (value instanceof Date date) {
-			return pointInTime(date.getTime());
+			return pointInTime(date.getTime(), ThreadContext.getTimeZone());
 		} else if (value instanceof Instant instant) {
-			return pointInTime(instant.toEpochMilli());
+			return pointInTime(instant.toEpochMilli(), ThreadContext.getTimeZone());
 		} else if (value instanceof Calendar calendar) {
 			return inZone(calendar.getTimeInMillis(), calendar.getTimeZone());
 		} else if (value instanceof LocalDate day) {
@@ -106,7 +106,10 @@ public class ExcelDates {
 		return null;
 	}
 
-	private static LocalDateTime pointInTime(long millis) {
+	/**
+	 * The day for midnight in the system time zone, the local time in the given zone otherwise.
+	 */
+	private static LocalDateTime pointInTime(long millis, TimeZone zone) {
 		TimeZone systemZone = TimeZones.systemTimeZone();
 		LocalDateTime systemTime = inZone(millis, systemZone);
 		LocalDateTime day = systemTime.toLocalDate().atStartOfDay();
@@ -114,7 +117,23 @@ public class ExcelDates {
 		if (systemTime.equals(day) || millis == inZone(day, systemZone).getTime()) {
 			return day;
 		}
-		return inZone(millis, ThreadContext.getTimeZone());
+		return inZone(millis, zone);
+	}
+
+	/**
+	 * The day a point in time belongs to.
+	 * 
+	 * @param date
+	 *        The point in time.
+	 * @param zone
+	 *        The time zone deciding the day of a value that has a time.
+	 * @return The day as the application stores it, midnight in the {@link TimeZones#systemTimeZone()
+	 *         system time zone}. A value that already is such a day represents the same day in the
+	 *         result, independently of the given time zone.
+	 */
+	public static Date toDay(Date date, TimeZone zone) {
+		LocalDateTime local = pointInTime(date.getTime(), zone);
+		return toDate(local.toLocalDate().atStartOfDay());
 	}
 
 	/**

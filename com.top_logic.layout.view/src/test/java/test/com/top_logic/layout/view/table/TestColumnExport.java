@@ -5,50 +5,159 @@
  */
 package test.com.top_logic.layout.view.table;
 
-import java.text.DateFormat;
-import java.text.DecimalFormat;
-import java.text.SimpleDateFormat;
-import java.util.Locale;
+import java.time.LocalDateTime;
+import java.util.Date;
 
-import junit.framework.TestCase;
+import junit.framework.Test;
 
+import test.com.top_logic.base.office.DistinctTimeZones;
+import test.com.top_logic.basic.BasicTestCase;
+import test.com.top_logic.basic.ModuleTestSetup;
+import test.com.top_logic.basic.module.ServiceTestSetup;
+import test.com.top_logic.tool.export.ValueRenderContext;
+
+import com.top_logic.base.office.excel.ExcelDates;
+import com.top_logic.base.office.excel.ExcelValue;
+import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.format.PatternBasedFormatDefinition;
+import com.top_logic.basic.format.SimpleDateFormatDefinition;
+import com.top_logic.basic.format.configured.FormatterService;
+import com.top_logic.basic.time.TimeZones;
+import com.top_logic.basic.util.ResKey;
+import com.top_logic.element.config.annotation.ConfigType;
+import com.top_logic.layout.provider.LabelProviderService;
+import com.top_logic.layout.view.table.ColumnBinding;
 import com.top_logic.layout.view.table.ColumnExport;
+import com.top_logic.layout.view.table.ColumnProviderService;
+import com.top_logic.layout.view.table.ColumnSetup;
+import com.top_logic.layout.view.table.ColumnType;
+import com.top_logic.model.TLClass;
+import com.top_logic.model.TLModule;
+import com.top_logic.model.TLPrimitive;
+import com.top_logic.model.TLPrimitive.Kind;
+import com.top_logic.model.TLProperty;
+import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.annotate.ui.Format;
+import com.top_logic.model.annotate.ui.FormatBase;
+import com.top_logic.model.impl.TLModelImpl;
+import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.tool.export.DateExcelCellRenderer;
+import com.top_logic.tool.export.ExcelCellRenderer;
 
 /**
- * Test for {@link ColumnExport#excelDateFormat(java.text.Format)}: a date column displayed with
- * its time of day is exported with an Excel format showing the time of day as well.
+ * Test for {@link ColumnExport#rendererFor(ColumnType)}: a date is exported as the column displays
+ * it.
  */
 @SuppressWarnings("javadoc")
-public class TestColumnExport extends TestCase {
+public class TestColumnExport extends BasicTestCase {
 
-	public void testDateTimeFormat() {
-		for (Locale locale : new Locale[] { Locale.GERMANY, Locale.US }) {
-			assertEquals(locale.toString(), ColumnExport.EXCEL_DATE_TIME_FORMAT, ColumnExport
-				.excelDateFormat(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, locale)));
-		}
-		assertEquals(ColumnExport.EXCEL_DATE_TIME_FORMAT,
-			ColumnExport.excelDateFormat(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss")));
+	private static final LocalDateTime DAY = LocalDateTime.of(2026, 3, 15, 0, 0);
+
+	/** The evening of {@link #DAY}, when the user has the next day already. */
+	private static final LocalDateTime USER_TIME = LocalDateTime.of(2026, 3, 16, 2, 30);
+
+	private DistinctTimeZones _zones;
+
+	private TLPrimitive _type;
+
+	private TLProperty _attribute;
+
+	@Override
+	protected void setUp() throws Exception {
+		super.setUp();
+		_zones = new DistinctTimeZones();
+		TLModule module = TLModelUtil.addModule(new TLModelImpl(), "test.columnExport");
+		TLClass rowType = TLModelUtil.addClass(module, "Row");
+		_type = TLModelUtil.addDatatype(module, module, "Date", Kind.DATE, null);
+		_attribute = TLModelUtil.addProperty(rowType, "date", _type);
 	}
 
-	public void testDateOnlyKeepsTheDefault() {
-		assertNull(ColumnExport.excelDateFormat(DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.GERMANY)));
-		assertNull(ColumnExport.excelDateFormat(new SimpleDateFormat("dd.MM.yyyy")));
+	@Override
+	protected void tearDown() throws Exception {
+		_attribute = null;
+		_type = null;
+		_zones.restore();
+		super.tearDown();
 	}
 
-	public void testLiteralsAreNoFields() {
-		// The 'h' and 'm' of the literal are no hours and minutes.
-		assertNull(ColumnExport.excelDateFormat(new SimpleDateFormat("dd.MM.yyyy 'hm'")));
+	public void testDay() {
+		assertExport(DAY, ExcelValue.DATE_FORMAT_STANDARD);
 	}
 
-	public void testTimeOnly() {
-		assertEquals(ColumnExport.EXCEL_TIME_FORMAT, ColumnExport.excelDateFormat(new SimpleDateFormat("HH:mm")));
-		assertEquals(ColumnExport.EXCEL_TIME_SECONDS_FORMAT,
-			ColumnExport.excelDateFormat(new SimpleDateFormat("HH:mm:ss")));
+	public void testDateTime() {
+		annotateKind("DATE_TIME");
+		assertExport(USER_TIME, ExcelValue.DATE_TIME_FORMAT_STANDARD);
 	}
 
-	public void testNoDateFormat() {
-		assertNull(ColumnExport.excelDateFormat(null));
-		assertNull(ColumnExport.excelDateFormat(new DecimalFormat("#,##0.00")));
+	/** The settings of this kind of attribute contain a format showing hours and minutes. */
+	public void testTime() {
+		annotateKind("TIME");
+		assertExport(USER_TIME, DateExcelCellRenderer.TIME_FORMAT);
+	}
+
+	public void testPatternOfAttribute() {
+		_attribute.setAnnotation(pattern("d. MMMMM y"));
+		assertPattern();
+	}
+
+	public void testPatternOfType() {
+		_type.setAnnotation(pattern("d. MMMMM y"));
+		assertPattern();
+	}
+
+	private void assertPattern() {
+		ExcelValue value = export();
+		assertEquals(DAY, ExcelDates.toLocalDateTime(value.getValue()));
+		assertTrue(value.getDateFormat(), value.getDateFormat().endsWith("d. MMMM yyyy;@"));
+	}
+
+	/** Several values are joined by the renderer of the type or the default one. */
+	public void testMultipleValues() {
+		_attribute.setMultiple(true);
+		assertNull(renderer());
+	}
+
+	private void assertExport(LocalDateTime expected, String format) {
+		ExcelValue value = export();
+		assertEquals(expected, ExcelDates.toLocalDateTime(value.getValue()));
+		assertEquals(format, value.getDateFormat());
+	}
+
+	private ExcelValue export() {
+		Date evening = DistinctTimeZones.inSystemZone(DAY.withHour(22));
+		assertEquals(evening, DistinctTimeZones.inUserZone(USER_TIME));
+		return renderer().renderCell(new ValueRenderContext(evening));
+	}
+
+	private ExcelCellRenderer renderer() {
+		ColumnType type = ColumnType.of((TLStructuredTypePart) _attribute);
+		return new ColumnSetup("date", ResKey.forTest("date"), type, row -> row, null, ColumnBinding.TYPE_DERIVED, 0,
+			null, null, null, false, ColumnExport.DEFAULT).exportRenderer();
+	}
+
+	private void annotateKind(String kind) {
+		ConfigType annotation = TypedConfiguration.newConfigItem(ConfigType.class);
+		annotation.setValue(kind);
+		_type.setAnnotation(annotation);
+	}
+
+	private static Format pattern(String pattern) {
+		ConfigurationItem definition = TypedConfiguration.newConfigItem(SimpleDateFormatDefinition.Config.class);
+		definition.update(definition.descriptor().getProperty(PatternBasedFormatDefinition.Config.PATTERN), pattern);
+		Format annotation = TypedConfiguration.newConfigItem(Format.class);
+		annotation.update(annotation.descriptor().getProperty(FormatBase.DEFINITION), definition);
+		return annotation;
+	}
+
+	/** The suite with the services needed for displaying and exporting a column. */
+	public static Test suite() {
+		return ModuleTestSetup.setupModule(
+			ServiceTestSetup.createSetup(TestColumnExport.class,
+				TimeZones.Module.INSTANCE,
+				FormatterService.Module.INSTANCE,
+				LabelProviderService.Module.INSTANCE,
+				ColumnProviderService.Module.INSTANCE));
 	}
 
 }

@@ -2429,7 +2429,28 @@ public abstract class LayoutComponent extends ModelEventAdapter
 		if (!_observeAllTypes) {
 			registerListenersForModel(newModel);
 		}
+		invalidateForModel();
+	}
+
+	/**
+	 * Reacts to a change of this component's own {@link #getModel() model}: another model was set, or
+	 * the model was changed or deleted.
+	 *
+	 * <p>
+	 * By default, the component is {@link #invalidate() invalidated}, so that it is validated and
+	 * displayed anew. A component whose display follows its model by itself overrides this method to
+	 * keep what it displays. The model is set and observed in any case.
+	 * </p>
+	 *
+	 * @return Whether this component was invalidated.
+	 *
+	 * @see #afterModelSet(Object, Object)
+	 * @see #receiveMyModelChangeEvent(Object)
+	 * @see #receiveModelDeletedEvent(Set, Object)
+	 */
+	protected boolean invalidateForModel() {
 		invalidate();
+		return true;
 	}
 
 	/**
@@ -2450,8 +2471,7 @@ public abstract class LayoutComponent extends ModelEventAdapter
 				}
 
 			}
-			this.invalidate();
-			becameInvalid = true;
+			becameInvalid = invalidateForModel();
 		} else {
 			becameInvalid = false;
 		}
@@ -2497,9 +2517,7 @@ public abstract class LayoutComponent extends ModelEventAdapter
 	 * @see #receiveModelChangedEvent(Object, Object)
 	 */
 	protected boolean receiveMyModelChangeEvent(Object changedBy) {
-		this.invalidate();
-
-		return true;
+		return invalidateForModel();
 	}
 
 	@Override

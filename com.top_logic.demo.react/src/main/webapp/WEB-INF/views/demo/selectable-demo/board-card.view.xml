@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	A ticket as a card of the board: its name and its status.
+-->
+<view>
+	<channels>
+		<channel name="ticket"/>
+		<derived-channel name="name"
+			expr="$ticket.get(`demo.tickets:Ticket#name`)"
+			inputs="ticket"
+		/>
+		<derived-channel name="status"
+			expr="$ticket.get(`demo.tickets:Ticket#status`)"
+			inputs="ticket"
+		/>
+	</channels>
+	<stack gap="compact">
+		<text
+			input="name"
+			variant="body-strong"
+		/>
+		<text input="status"/>
+	</stack>
+</view>

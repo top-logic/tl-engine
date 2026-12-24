@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The selected tickets beside an element of the demo "Selectable objects": what the selection channel
+	holds, and a form editing the ticket while exactly one is selected. Saving the status "Closed" locks
+	the ticket, so it leaves the selection and the form is empty again.
+-->
+<view>
+	<channels>
+		<channel name="selection"/>
+		<derived-channel name="ticket"
+			expr="if($selection.size() == 1, $selection.singleElement(), null)"
+			inputs="selection"
+			type="demo.tickets:Ticket"
+		/>
+	</channels>
+	<panel>
+		<title>
+			<en>Selected tickets</en>
+			<de>Ausgewählte Tickets</de>
+		</title>
+		<commands>
+			<generic-command
+				image="css:bi bi-trash"
+				inputs="selection"
+				placement="TOOLBAR"
+			>
+				<label>
+					<en>Delete</en>
+					<de>Löschen</de>
+				</label>
+				<executability>
+					<null-input-disabled/>
+				</executability>
+				<confirm expr="#('Delete the selected objects ({0})?'@en, 'Ausgewählte Objekte löschen ({0})?'@de).fill($selection.size())"/>
+				<delete-object/>
+				<write-channel name="selection"
+					clear="true"
+				/>
+			</generic-command>
+		</commands>
+		<inset>
+			<view-ref view="demo/selectable-demo/selection.view.xml">
+				<bind
+					channel="selection"
+					to="selection"
+				/>
+			</view-ref>
+		</inset>
+		<form
+			input="ticket"
+			with-inset="true"
+		>
+			<field attribute="name"/>
+			<field attribute="status"/>
+			<field attribute="category"/>
+		</form>
+	</panel>
+</view>

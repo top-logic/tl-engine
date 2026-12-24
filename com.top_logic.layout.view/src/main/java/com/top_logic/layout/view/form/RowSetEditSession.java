@@ -3300,8 +3300,8 @@ public class RowSetEditSession implements FormParticipant {
 	}
 
 	/**
-	 * Announces changed rows to the validation, the dirty state of the form and the
-	 * {@link Listener}s.
+	 * Announces changed rows to the validation, the dirty state and the validity of the form and
+	 * the {@link Listener}s.
 	 */
 	private void rowsChanged() {
 		// Notify the validation model that the bound attribute changed, so that constraints on the
@@ -3318,6 +3318,9 @@ public class RowSetEditSession implements FormParticipant {
 		for (Listener listener : _listeners) {
 			listener.onRowsChanged(this);
 		}
+
+		// The errors shown in a removed row are gone with it.
+		_owner.fireValidityChanged();
 	}
 
 	private void fireValidationChanged() {

@@ -119,6 +119,11 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 	 * @return The evaluation result.
 	 */
 	public final Object evalWith(EvalContext context, Args args) {
+		if (context == null) {
+			// A constant applied as function while constants are folded at compile time, see
+			// GenericMethod.evalAtCompileTime(Object[]): there is no scope to check.
+			return internalCheckValue(internalEval(context, args));
+		}
 		context.enterNested();
 		try {
 			Object result = internalCheckValue(internalEval(context, args));

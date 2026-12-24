@@ -537,13 +537,8 @@ public class ModuleUtil {
 		try (StartupPhase phase = beginStartup()) {
 			startUp(module);
 
-			List<BasicRuntimeModule<?>> interruptedDependents = _interruptedModules.entrySet().stream()
-				.filter(entry -> entry.getValue().contains(module))
-				.map(Map.Entry::getKey)
-				.collect(Collectors.toList());
-
 			ModuleException problem = null;
-			for (BasicRuntimeModule<?> dependent : interruptedDependents) {
+			for (BasicRuntimeModule<?> dependent : getInterruptedDependents(module)) {
 				if (!_interruptedModules.containsKey(dependent)) {
 					// Started as dependency of another one.
 					continue;
@@ -564,6 +559,28 @@ public class ModuleUtil {
 				throw problem;
 			}
 		}
+	}
+
+	/**
+	 * The modules directly or indirectly depending on the given module that are still stopped due to
+	 * a failed {@link #restart(BasicRuntimeModule, Runnable) restart}.
+	 * 
+	 * <p>
+	 * Only the dependents are contained that had no running dependents themselves when they were
+	 * stopped. The modules between them and the given module are started together with them.
+	 * </p>
+	 * 
+	 * @param module
+	 *        The module whose dependents are requested. It may be active or not.
+	 * @return A copy of the remembered dependents, without the given module itself.
+	 * 
+	 * @see #startUpWithInterruptedDependents(BasicRuntimeModule)
+	 */
+	public List<BasicRuntimeModule<?>> getInterruptedDependents(BasicRuntimeModule<?> module) {
+		return _interruptedModules.entrySet().stream()
+			.filter(entry -> entry.getKey() != module && entry.getValue().contains(module))
+			.map(Map.Entry::getKey)
+			.collect(Collectors.toList());
 	}
 
 	/**

@@ -364,6 +364,47 @@ public class TestInterruptedModules extends AbstractModuleTest {
 		}
 	}
 
+	/**
+	 * {@link ModuleUtil#getInterruptedDependents(BasicRuntimeModule)} lists the remembered
+	 * dependents of a module until they are started or stopped explicitly.
+	 */
+	public void testGetInterruptedDependents() throws ModuleException {
+		start(LeftTop.INSTANCE, Right.INSTANCE, OtherTop.INSTANCE);
+		assertInterrupted(Base.INSTANCE);
+
+		failRestart(Base.INSTANCE);
+		assertInterrupted(Base.INSTANCE, LeftTop.INSTANCE, Right.INSTANCE);
+		assertInterrupted(Left.INSTANCE, LeftTop.INSTANCE);
+		// Remembered itself, but not its own dependent.
+		assertInterrupted(LeftTop.INSTANCE);
+		assertInterrupted(Other.INSTANCE);
+
+		moduleUtil.startUp(Base.INSTANCE);
+		assertInterrupted(Base.INSTANCE, LeftTop.INSTANCE, Right.INSTANCE);
+
+		moduleUtil.startUp(LeftTop.INSTANCE);
+		assertInterrupted(Base.INSTANCE, Right.INSTANCE);
+		assertInterrupted(Left.INSTANCE);
+
+		moduleUtil.shutDown(Right.INSTANCE);
+		assertInterrupted(Base.INSTANCE);
+
+		failRestart(Base.INSTANCE);
+		assertInterrupted(Base.INSTANCE, LeftTop.INSTANCE);
+		moduleUtil.startUpWithInterruptedDependents(Base.INSTANCE);
+		assertInterrupted(Base.INSTANCE);
+
+		failRestart(Base.INSTANCE);
+		moduleUtil.shutDown(Base.INSTANCE);
+		assertInterrupted(Base.INSTANCE);
+	}
+
+	private void assertInterrupted(ServiceModule module, ServiceModule... expected) {
+		List<BasicRuntimeModule<?>> actual = moduleUtil.getInterruptedDependents(module);
+		assertEquals(expected.length, actual.size());
+		assertEquals(Set.of(expected), Set.copyOf(actual));
+	}
+
 	private void start(ServiceModule... modules) throws ModuleException {
 		for (ServiceModule module : modules) {
 			moduleUtil.startUp(module);

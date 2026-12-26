@@ -169,7 +169,7 @@ existed in 7.11, so this is a convention you may adopt.
 
 ### 2.4 H2 developer databases
 
-H2 moved from 2.4 to 2.5. Recreating a local `tmp/` H2 database is the safe path.
+H2 moved from 2.4 to 2.6. Recreating a local `tmp/` H2 database is the safe path.
 
 ---
 

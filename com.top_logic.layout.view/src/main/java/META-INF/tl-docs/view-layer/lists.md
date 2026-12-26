@@ -163,8 +163,8 @@ A change of the row object recomputes the text, its color and the tooltip togeth
   ``selectable="row -> $row.get(`demo.tickets:Ticket#status`) != `demo.tickets:TicketStatus#closed`"``,
   or `row -> project -> …` with an input. It follows the rules of
   [rows that cannot be selected](doc:view-layer/tables#rows-that-cannot-be-selected-selectable). The
-  `<row-commands>` and the template of a locked entry stay available; a `<context-menu>` around the
-  list, which works on the selection, does not open on it.
+  `<row-commands>` and the template of a locked entry stay available, and a `<context-menu>` around the
+  list opens on it and acts on this entry alone.
 - `<commands>` are buttons above the entries, ordinary view commands rendered as command buttons:
   they follow their rules - hidden, or disabled with the reason as tooltip.
 - `<row-commands>` are offered on a single entry, in a menu opened by the trigger of the entry. The

@@ -441,8 +441,8 @@ describe('a row that cannot be selected', () => {
     expect(sent).toEqual([{ command: CMD_SELECT, args: { [ARG_ID]: 'r1' } }]);
   });
 
-  it('opens its own menu, but not the one of a menu region around the list', async () => {
-    await mountList({ ...locked(), hasRowMenu: true, selectedId: 'r1' });
+  it('opens its own menu and the one of a menu region around the list', async () => {
+    await mountList({ ...locked(), hasRowMenu: true, reportsContextMenu: true, selectedId: 'r1' });
     let reached = false;
     const listener = () => { reached = true; };
     document.body.addEventListener('contextmenu', listener);
@@ -451,10 +451,12 @@ describe('a row that cannot be selected', () => {
     } finally {
       document.body.removeEventListener('contextmenu', listener);
     }
-    expect(reached).toBe(false);
+    expect(reached).toBe(true);
     click(triggers()[1]);
     await settle();
-    expect(sent.map((s) => [s.command, s.args[ARG_ID]])).toEqual([[CMD_ROW_MENU, 'r2']]);
+    expect(sent.map((s) => [s.command, s.args[ARG_ID]])).toEqual([
+      [CMD_CONTEXT_MENU, 'r2'], [CMD_ROW_MENU, 'r2'],
+    ]);
   });
 });
 

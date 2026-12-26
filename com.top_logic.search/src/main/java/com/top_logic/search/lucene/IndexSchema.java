@@ -40,11 +40,11 @@ public final class IndexSchema {
 	 * The version of the document layout.
 	 *
 	 * <p>
-	 * Part of every generation's fingerprint: a change of a field or of an analyzer must raise it, so
-	 * that the index is built again rather than read with a layout it was not written with.
+	 * Part of every generation's fingerprint: a change of a field, of its content or of an analyzer
+	 * must raise it, so that the index is built again rather than read with a layout it was not written with.
 	 * </p>
 	 */
-	public static final int SCHEMA_VERSION = 5;
+	public static final int SCHEMA_VERSION = 6;
 
 	/** The object a chunk belongs to, as {@code ObjectKey.asString()}. Term of replace and delete. */
 	public static final String OBJECT = "object";

@@ -13,6 +13,7 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.search.SearchIndexService;
@@ -58,7 +59,7 @@ public class TestSearchScriptFunctionsWithoutService extends BasicTestCase {
 	public static Test suite() {
 		return PersonManagerSetup.createPersonManagerSetup(ServiceTestSetup.createSetup(
 			new TestSuite(TestSearchScriptFunctionsWithoutService.class), ModelService.Module.INSTANCE,
-			SecurityConfigurationService.Module.INSTANCE, SearchBuilder.Module.INSTANCE));
+			SecurityConfigurationService.Module.INSTANCE, LabelProviderService.Module.INSTANCE, SearchBuilder.Module.INSTANCE));
 	}
 
 }

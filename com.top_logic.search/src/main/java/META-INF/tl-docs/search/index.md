@@ -86,10 +86,13 @@ Only the text of a text-like attribute is embedded and found by meaning: one who
 primitive of the kind `String`, or one with an explicit `<full-text>` annotation at the attribute or its
 value type (formatted text, internationalized text, the content of a file) - unless the value is a
 number, a date or a truth value. All other texts (numbers, dates, the labels of referenced objects) are
-found by their words only. What is embedded starts with the label of the object's class and the
+found by their words only, a number and a date in the format of every language of the application, a
+number also without grouping. What is embedded starts with the label of the object's class and the
 object's label, both in the default language of the application (`Event: Hamburg Data Summit 2027`),
 followed by the chunk's text; the meaning side compares languages by itself, so one language
-suffices there.
+suffices there. An object without a name or a configured label contributes no label: only the label
+of its class precedes its text, and the text the application displays instead of a name ("Unnamed
+object of type ...") does not find it.
 
 ## Searching
 
@@ -106,6 +109,8 @@ suffices there.
   object whose type is restricted to some attributes (`search-attributes` of the quick search) is not
   found by its labels alone: a word must occur in the text of an allowed attribute, and only then its
   match in the labels counts as well.
+- **Punctuation inside a word.** The index keeps `8.0.12`, `9,137,531` or `report.pdf` as one word. A
+  query finds it as it is written; its parts (`report`, `pdf`) also find texts that hold them alone.
 - **Prefix search.** The last word of a query also matches as the beginning of a word, so a field that
   searches while the user types finds "Ticket" for "Tick" and "Dat" finds "Data Summit". Such a match
   counts half of a match of the whole word, so a text with the whole word ranks higher; a word before

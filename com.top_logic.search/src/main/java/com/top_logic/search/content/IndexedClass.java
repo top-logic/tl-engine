@@ -21,7 +21,7 @@ import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.knowledge.searching.FullTexts;
-import com.top_logic.layout.provider.MetaLabelProvider;
+import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLEnumeration;
 import com.top_logic.model.TLObject;
@@ -257,14 +257,16 @@ public final class IndexedClass {
 	}
 
 	/**
-	 * The label of the given object in the given locale, <code>null</code> for none.
+	 * The label of the given object in the given locale, <code>null</code> if the object has no label of its own.
+	 *
+	 * @see LabelProviderService#getOwnLabel(TLObject)
 	 */
 	public static String label(TLObject object, Locale locale) {
 		SubSessionContext subSession = ThreadContextManager.getSubSession();
 		if (subSession == null) {
 			return ThreadContext.inSystemContext(IndexedClass.class, () -> label(object, locale));
 		}
-		return subSession.withLocale(locale, () -> MetaLabelProvider.INSTANCE.getLabel(object));
+		return subSession.withLocale(locale, () -> LabelProviderService.getInstance().getOwnLabel(object));
 	}
 
 	private static Map<String, List<String>> byLanguage(Function<Locale, String> label) {

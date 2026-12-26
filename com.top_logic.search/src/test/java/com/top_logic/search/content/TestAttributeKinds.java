@@ -24,6 +24,7 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.security.SecurityConfigurationService;
@@ -173,19 +174,25 @@ public class TestAttributeKinds extends BasicTestCase {
 		assertTrue(seen.toString(), seen.containsAll(embedded));
 		assertTrue(seen.toString(), seen.containsAll(wordsOnly));
 
-		String label = MetaLabelProvider.INSTANCE.getLabel(risk);
 		List<String> texts = _embedder.embedded();
 		String typeLabel = _index.types().forObject(risk).defaultTypeLabel();
-		assertTrue(texts.toString(), texts.contains(typeLabel + ": " + label + "\n\n" + "The xenon valve may leak."));
+		assertTrue(texts.toString(), texts.contains(typeLabel + "\n\n" + "The xenon valve may leak."));
 		String budget = MetaLabelProvider.INSTANCE.getLabel(BUDGET);
 		for (String text : texts) {
 			assertFalse(text, text.contains(budget));
+			assertFalse(text, text.contains(BUDGET.toString()));
 		}
 	}
 
-	/** A number and the label of a referenced object still find the object by their words. */
+	/**
+	 * A number, with or without the grouping of any language, and the label of a referenced object still
+	 * find the object by their words.
+	 */
 	public void testWordsOfNotEmbeddedValues() {
 		assertEquals(List.of(id(risk)), words(MetaLabelProvider.INSTANCE.getLabel(BUDGET)));
+		assertEquals(List.of(id(risk)), words("9137531"));
+		assertEquals(List.of(id(risk)), words("9.137.531"));
+		assertEquals(List.of(id(risk)), words("9,137,531"));
 		String projectLabel = MetaLabelProvider.INSTANCE.getLabel(project);
 		assertTrue(projectLabel, words(projectLabel).contains(id(risk)));
 	}
@@ -222,7 +229,7 @@ public class TestAttributeKinds extends BasicTestCase {
 	public static Test suite() {
 		return PersonManagerSetup.createPersonManagerSetup(ServiceTestSetup.createSetup(
 			new TestSuite(TestAttributeKinds.class), ModelService.Module.INSTANCE,
-			SecurityConfigurationService.Module.INSTANCE));
+			SecurityConfigurationService.Module.INSTANCE, LabelProviderService.Module.INSTANCE));
 	}
 
 }

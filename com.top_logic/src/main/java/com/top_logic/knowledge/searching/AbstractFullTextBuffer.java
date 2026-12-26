@@ -6,8 +6,10 @@
 package com.top_logic.knowledge.searching;
 
 import java.util.Date;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 import com.top_logic.basic.time.TimeZones;
 import com.top_logic.basic.util.ResKey;
@@ -24,10 +26,26 @@ public abstract class AbstractFullTextBuffer implements FullTextBuBuffer {
 
 	@Override
 	public void genericAddLabel(Object value) {
+		if (value instanceof Number number) {
+			addNumber(number);
+			return;
+		}
 		String label = MetaLabelProvider.INSTANCE.getLabel(value);
 		if (label != null) {
 			add(label);
 		}
+	}
+
+	/**
+	 * Adds the given number without grouping and in the number format of every supported language.
+	 */
+	private void addNumber(Number value) {
+		Set<String> texts = new LinkedHashSet<>();
+		texts.add(value.toString());
+		for (Locale locale : ResourcesModule.getInstance().getSupportedLocales()) {
+			texts.add(HTMLFormatter.getInstance(locale).formatNumber(value));
+		}
+		texts.forEach(this::add);
 	}
 
 	@Override

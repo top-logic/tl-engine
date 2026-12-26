@@ -70,6 +70,13 @@ import com.top_logic.util.TLContextManager;
  * </p>
  *
  * <p>
+ * The tree is built when the visible component is {@link #doValidateModel(DisplayContext) validated},
+ * in the command phase that precedes the rendering: building it connects the view with the classic
+ * layout, which may change the {@link #getModel() model} of this component, and the state of the
+ * layout must not change while it is rendered. A component that was never visible has no tree.
+ * </p>
+ *
+ * <p>
  * <b>The React window is the classic window.</b> The tree is registered in the
  * {@link ReactWindowRegistry} under the name of the classic window's sub-session. That is what makes
  * the two update paths meet in one page: the React servlet resolves the window name of a React
@@ -161,6 +168,38 @@ public class ReactViewComponent extends LayoutComponent implements ControlRepres
 		return new FragmentControl(this::writeHost);
 	}
 
+	/**
+	 * Builds the tree of the window before the component is rendered, since a {@link ViewBinding} may
+	 * set the model of the component while the tree is built.
+	 *
+	 * <p>
+	 * A tree that takes the place of another one requires a repaint: the browser still shows the
+	 * controls of the tree that was released.
+	 * </p>
+	 */
+	@Override
+	protected boolean doValidateModel(DisplayContext context) {
+		ReactWindowRegistry registry = registry(context);
+		try (Interaction interaction = registry.beginInteraction()) {
+			ReactControl displayed = _root;
+			ReactControl root = root(context.getContextPath(), registry);
+			if (displayed != null && root != displayed) {
+				invalidate();
+			}
+		}
+		return super.doValidateModel(context);
+	}
+
+	/**
+	 * Keeps the display: the controls of the view follow the channels of the view, which
+	 * {@link Config#getViewBindings() view bindings} connect with the model. A repaint would mount the
+	 * whole view anew in the browser.
+	 */
+	@Override
+	protected boolean invalidateForModel() {
+		return false;
+	}
+
 	@Override
 	protected void becomingInvisible() {
 		super.becomingInvisible();
@@ -208,7 +247,7 @@ public class ReactViewComponent extends LayoutComponent implements ControlRepres
 		out.endBeginTag();
 		{
 			// The tree is shared with the threads of the React servlet and of the agent refresher.
-			ReactWindowRegistry registry = ReactWindowRegistry.forSession(context.asRequest().getSession());
+			ReactWindowRegistry registry = registry(context);
 			try (Interaction interaction = registry.beginInteraction()) {
 				root(context.getContextPath(), registry).write(out);
 			}
@@ -251,11 +290,19 @@ public class ReactViewComponent extends LayoutComponent implements ControlRepres
 		out.endScript();
 	}
 
+	/** The registry of the session the given request belongs to. */
+	private static ReactWindowRegistry registry(DisplayContext context) {
+		return ReactWindowRegistry.forSession(context.asRequest().getSession());
+	}
+
 	/**
 	 * The tree of the window, built when the window has none or has to build it anew.
 	 *
 	 * <p>
-	 * Called within an {@link Interaction} of the given registry.
+	 * Called within an {@link Interaction} of the given registry, by the
+	 * {@link #doValidateModel(DisplayContext) validation} of the visible component and by its
+	 * rendering. The rendering finds the validated tree, unless the registry has closed the window
+	 * or asked for a rebuild since: it then builds the tree itself.
 	 * </p>
 	 *
 	 * @param contextPath
@@ -284,7 +331,7 @@ public class ReactViewComponent extends LayoutComponent implements ControlRepres
 		LayoutContext window = subSession == null ? null : subSession.getLayoutContext();
 		String windowName = window == null ? null : window.getWindowId().getWindowName();
 		if (windowName == null) {
-			throw new IllegalStateException("Component '" + getName() + "' is rendered outside a classic window.");
+			throw new IllegalStateException("Component '" + getName() + "' is displayed outside a classic window.");
 		}
 		String viewPath = ((Config) getConfig()).getView().fullPath();
 		ViewElement view = loadView(viewPath);

@@ -15,13 +15,18 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 import junit.framework.TestCase;
 
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.control.overlay.ContextMenuSupport;
+import com.top_logic.layout.react.control.overlay.ContextMenuTarget;
+import com.top_logic.layout.react.control.overlay.ContextMenuTargetSink;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
+import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.react.flow.data.Diagram;
@@ -35,6 +40,7 @@ import com.top_logic.react.flow.operations.SelectionUtil;
 import com.top_logic.react.flow.operations.WidgetTraversal;
 import com.top_logic.react.flow.server.control.DiagramSelectionBinding;
 import com.top_logic.react.flow.server.control.FlowDiagramControl;
+import com.top_logic.tool.execution.ExecutableState;
 
 import de.haumacher.msgbuf.graph.DefaultScope;
 import de.haumacher.msgbuf.io.StringR;
@@ -65,6 +71,9 @@ public class TestDiagramSelectionBinding extends TestCase {
 	/** An object no node of the diagram carries. */
 	private static final String ELSEWHERE = "elsewhere";
 
+	/** The object the empty area of a diagram stands for. */
+	private static final String DISPLAYED = "displayed";
+
 	/** The object of an edge the user cannot select. */
 	private static final String FIXED_EDGE = "fixedEdge";
 
@@ -78,6 +87,9 @@ public class TestDiagramSelectionBinding extends TestCase {
 	/** The values the channel was notified about, in order. */
 	private List<Object> _notifiedValues;
 
+	/** What the diagram told the context menu around it, in order. */
+	private List<ContextMenuTarget> _menuTargets;
+
 	private DiagramControl _control;
 
 	private DiagramSelectionBinding _binding;
@@ -86,7 +98,10 @@ public class TestDiagramSelectionBinding extends TestCase {
 	protected void setUp() throws Exception {
 		super.setUp();
 
-		_context = new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test"));
+		_menuTargets = new ArrayList<>();
+		_context = new DefaultViewContext(
+			new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test")))
+				.withScope(ContextMenuTargetSink.class, _menuTargets::add);
 		_channel = new DefaultViewChannel("selection");
 		_notifiedValues = new ArrayList<>();
 		_channel.addListener((sender, oldValue, newValue) -> _notifiedValues.add(newValue));
@@ -399,29 +414,26 @@ public class TestDiagramSelectionBinding extends TestCase {
 	}
 
 	/**
-	 * Tests that a context menu opened on an element outside the selection selects that element
-	 * alone, also giving up the selected objects the diagram does not display.
+	 * Tests that a context menu opened on an element outside the selection acts on that element
+	 * alone, and that the selection stays, also the selected objects the diagram does not display.
 	 */
-	public void testContextMenuOnUnselectedElementSelectsItAlone() throws IOException {
+	public void testContextMenuOnUnselectedElement() throws IOException {
 		bind(diagram(true, NODE_A, NODE_B, NODE_C));
-		_channel.set(Set.of(NODE_A, NODE_B, ELSEWHERE));
+		Set<String> value = Set.of(NODE_A, NODE_B, ELSEWHERE);
+		_channel.set(value);
 		_notifiedValues.clear();
 
 		contextMenuOn(NODE_C);
 
-		assertEquals(Set.of(NODE_C), selectedUserObjects());
-		assertTrue(isMarked(NODE_C));
-		assertFalse(isMarked(NODE_A));
-		assertFalse(isMarked(NODE_B));
-		assertEquals("The menu targets the element it was opened on.", NODE_C, _channel.get());
-		assertEquals(List.of(NODE_C), _notifiedValues);
+		assertEquals(List.of(ContextMenuTarget.only(NODE_C)), _menuTargets);
+		assertSelectionUntouched(value);
 	}
 
 	/**
-	 * Tests that a context menu opened on an element of a selection of several elements keeps the
-	 * selection, so that the menu acts on all of them.
+	 * Tests that a context menu opened on an element of a selection of several elements acts on the
+	 * whole selection, also on the selected objects the diagram does not display.
 	 */
-	public void testContextMenuOnSelectedElementKeepsTheSelection() throws IOException {
+	public void testContextMenuOnSelectedElement() throws IOException {
 		bind(diagram(true, NODE_A, NODE_B, NODE_C));
 		Set<String> value = Set.of(NODE_A, NODE_B, ELSEWHERE);
 		_channel.set(value);
@@ -429,58 +441,115 @@ public class TestDiagramSelectionBinding extends TestCase {
 
 		contextMenuOn(NODE_B);
 
-		assertEquals(Set.of(NODE_A, NODE_B), selectedUserObjects());
-		assertTrue(isMarked(NODE_A));
-		assertTrue(isMarked(NODE_B));
-		assertFalse(isMarked(NODE_C));
-		assertEquals("The selection stays the target of the menu.", value, _channel.get());
-		assertEquals("Nothing is written.", List.of(), _notifiedValues);
+		assertEquals(List.of(new ContextMenuTarget(NODE_B, value)), _menuTargets);
+		assertSelectionUntouched(value);
 	}
 
 	/**
-	 * Tests that a context menu opened on the selected element of a single-select diagram keeps it
-	 * selected.
+	 * Tests that a context menu opened on the selected element of a single-select diagram acts on
+	 * its object as itself, and one opened on the other element leaves the selected one selected.
 	 */
-	public void testContextMenuOnSelectedElementOfSingleSelectKeepsIt() throws IOException {
+	public void testContextMenuOfSingleSelect() throws IOException {
 		_channel.set(NODE_A);
 		_notifiedValues.clear();
 
 		contextMenuOn(NODE_A);
+		contextMenuOn(NODE_B);
 
+		assertEquals(List.of(ContextMenuTarget.only(NODE_A), ContextMenuTarget.only(NODE_B)), _menuTargets);
 		assertEquals(Set.of(NODE_A), selectedUserObjects());
 		assertEquals(NODE_A, _channel.get());
 		assertEquals(List.of(), _notifiedValues);
 	}
 
 	/**
-	 * Tests that a context menu opened on the empty area of the diagram clears the selection, also
-	 * the selected objects the diagram does not display, so that the menu targets no object.
+	 * Tests that a context menu opened on the empty area of a diagram whose empty area stands for no
+	 * object acts on nothing, and that the selection stays.
 	 */
-	public void testContextMenuOnEmptyAreaClearsTheSelection() throws IOException {
+	public void testContextMenuOnEmptyArea() throws IOException {
 		bind(diagram(true, NODE_A, NODE_B, NODE_C));
-		_channel.set(Set.of(NODE_A, NODE_B, ELSEWHERE));
+		Set<String> value = Set.of(NODE_A, NODE_B, ELSEWHERE);
+		_channel.set(value);
 		_notifiedValues.clear();
 
 		contextMenuOn(null);
 
-		assertEquals(Set.of(), selectedUserObjects());
-		assertFalse(isMarked(NODE_A));
-		assertFalse(isMarked(NODE_B));
-		assertNull("The menu targets no object.", _channel.get());
-		assertEquals(Collections.singletonList(null), _notifiedValues);
+		assertEquals(List.of(ContextMenuTarget.only(null)), _menuTargets);
+		assertSelectionUntouched(value);
 	}
 
 	/**
-	 * Tests that the client marks the element a context menu selected, through the diagram the
-	 * control serves.
+	 * Tests that a context menu opened on the empty area acts on the object that area stands for,
+	 * although no element was clicked, and that the selection stays.
 	 */
-	public void testContextMenuSelectionReachesTheClient() throws IOException {
-		bind(diagram(true, NODE_A, NODE_B, NODE_C));
+	public void testContextMenuOnEmptyAreaStandingForAnObject() throws IOException {
+		bind(diagram(true, NODE_A, NODE_B, NODE_C), () -> DISPLAYED);
+		Set<String> value = Set.of(NODE_A, NODE_B, ELSEWHERE);
+		_channel.set(value);
+		_notifiedValues.clear();
+
+		contextMenuOn(null);
+
+		assertEquals(List.of(new ContextMenuTarget(null, DISPLAYED)), _menuTargets);
+		assertSelectionUntouched(value);
+	}
+
+	/**
+	 * Tests that an element of a diagram displayed no more, named by a late client, is no target.
+	 */
+	public void testContextMenuOnReplacedDiagram() throws IOException {
+		Map<String, Object> onA = contextMenuArguments(NODE_A);
+		_control.setModel(diagram(false, NODE_A, NODE_B));
+		_control.render();
+
+		_control.executeClientCommand(FlowDiagramControl.CMD_CONTEXT_MENU, onA);
+
+		assertEquals(List.of(), _menuTargets);
+	}
+
+	/**
+	 * Tests that a disposed binding computes no target any more: the menu acts on the element alone.
+	 */
+	public void testContextMenuAfterDispose() throws IOException {
+		bind(diagram(true, NODE_A, NODE_B));
 		_channel.set(Set.of(NODE_A, NODE_B));
+		_binding.dispose();
 
-		contextMenuOn(NODE_C);
+		contextMenuOn(NODE_A);
 
-		assertEquals(Set.of(NODE_C), markedCssClasses(readAsClient(_control.render())));
+		assertEquals(List.of(ContextMenuTarget.only(NODE_A)), _menuTargets);
+	}
+
+	/**
+	 * Tests that a diagram outside every context menu tells the client so and offers no command for
+	 * one.
+	 */
+	public void testNoContextMenu() {
+		assertEquals(ExecutableState.EXECUTABLE,
+			_control.scriptingCommandState(FlowDiagramControl.CMD_CONTEXT_MENU));
+		assertEquals(Boolean.TRUE, _control.reportsContextMenu());
+
+		DiagramControl alone = new DiagramControl(
+			new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test")),
+			diagram(false, NODE_A));
+
+		assertEquals(ExecutableState.NOT_EXEC_HIDDEN,
+			alone.scriptingCommandState(FlowDiagramControl.CMD_CONTEXT_MENU));
+		assertEquals(Boolean.FALSE, alone.reportsContextMenu());
+	}
+
+	/**
+	 * Asserts that the nodes {@link #NODE_A} and {@link #NODE_B} are still the selected ones on the
+	 * server and in the client, and that nothing was written to the channel holding the given value.
+	 */
+	private void assertSelectionUntouched(Object value) {
+		assertEquals(Set.of(NODE_A, NODE_B), selectedUserObjects());
+		assertTrue(isMarked(NODE_A));
+		assertTrue(isMarked(NODE_B));
+		assertFalse(isMarked(NODE_C));
+		assertEquals(Set.of(NODE_A, NODE_B), markedCssClasses(readAsClient(_control.render())));
+		assertEquals(value, _channel.get());
+		assertEquals("Nothing is written.", List.of(), _notifiedValues);
 	}
 
 	@Override
@@ -495,11 +564,18 @@ public class TestDiagramSelectionBinding extends TestCase {
 	 * bound before.
 	 */
 	private void bind(Diagram diagram) {
+		bind(diagram, () -> null);
+	}
+
+	/**
+	 * Like {@link #bind(Diagram)}, for a diagram whose empty area stands for the given object.
+	 */
+	private void bind(Diagram diagram, Supplier<?> emptyAreaSelection) {
 		if (_binding != null) {
 			_binding.dispose();
 		}
 		_control = new DiagramControl(_context, diagram);
-		_binding = new DiagramSelectionBinding(_control, _channel);
+		_binding = new DiagramSelectionBinding(_control, _channel, emptyAreaSelection);
 	}
 
 	/** The user objects of the nodes the diagram displays as selected. */
@@ -535,18 +611,18 @@ public class TestDiagramSelectionBinding extends TestCase {
 	 *        The user object of the node, or <code>null</code> for the empty area of the diagram.
 	 */
 	private void contextMenuOn(String userObject) throws IOException {
-		Map<String, Object> args;
+		_control.executeClientCommand(FlowDiagramControl.CMD_CONTEXT_MENU, contextMenuArguments(userObject));
+	}
+
+	private Map<String, Object> contextMenuArguments(String userObject) throws IOException {
 		if (userObject == null) {
-			args = Map.of();
-		} else {
-			DefaultScope clientScope = new DefaultScope(2, 1);
-			Diagram clientDiagram =
-				Diagram.readDiagram(clientScope, new JsonReader(new StringR(_control.render())));
-			Widget node = node(clientDiagram, widget -> userObject.equals(widget.getCssClass()));
-			assertNotNull("No node for '" + userObject + "' in the served diagram.", node);
-			args = Map.of(FlowDiagramControl.ARG_NODE_ID, Integer.valueOf(clientScope.id(node)));
+			return Map.of();
 		}
-		_control.executeClientCommand(FlowDiagramControl.CMD_CONTEXT_MENU, args);
+		DefaultScope clientScope = new DefaultScope(2, 1);
+		Diagram clientDiagram = Diagram.readDiagram(clientScope, new JsonReader(new StringR(_control.render())));
+		Widget node = node(clientDiagram, widget -> userObject.equals(widget.getCssClass()));
+		assertNotNull("No node for '" + userObject + "' in the served diagram.", node);
+		return Map.of(FlowDiagramControl.ARG_NODE_ID, Integer.valueOf(clientScope.id(node)));
 	}
 
 	/**
@@ -700,6 +776,11 @@ public class TestDiagramSelectionBinding extends TestCase {
 		String render() {
 			onBeforeWrite();
 			return (String) getState(DIAGRAM_STATE);
+		}
+
+		/** Whether the client is asked to report the element a context menu is opened on. */
+		Object reportsContextMenu() {
+			return getState(ContextMenuSupport.REPORTS_CONTEXT_MENU);
 		}
 	}
 

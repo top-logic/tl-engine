@@ -18,11 +18,14 @@ import junit.framework.TestCase;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.control.overlay.ContextMenuTarget;
+import com.top_logic.layout.react.control.overlay.ContextMenuTargetSink;
 import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.react.protocol.PatchEvent;
 import com.top_logic.layout.react.protocol.SSEEvent;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
+import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.form.StateHandler;
@@ -80,6 +83,9 @@ public class TestDiagramSelectionVeto extends TestCase {
 	/** How often the channel was asked whether it accepts a change. */
 	private int _vetoChecks;
 
+	/** What the diagram told the context menu around it, in order. */
+	private List<ContextMenuTarget> _menuTargets;
+
 	private DiagramControl _control;
 
 	private DiagramSelectionBinding _binding;
@@ -95,7 +101,10 @@ public class TestDiagramSelectionVeto extends TestCase {
 		super.setUp();
 
 		_queue = new CapturingQueue();
-		_context = new DefaultReactContext("", "test", _queue, new ReactWindowRegistry("test"));
+		_menuTargets = new ArrayList<>();
+		_context =
+			new DefaultViewContext(new DefaultReactContext("", "test", _queue, new ReactWindowRegistry("test")))
+				.withScope(ContextMenuTargetSink.class, _menuTargets::add);
 		_channel = new DefaultViewChannel("selection");
 		_unsavedChanges = new UnsavedChanges();
 		_channel.addVetoListener((sender, oldValue, newValue) -> {
@@ -183,36 +192,24 @@ public class TestDiagramSelectionVeto extends TestCase {
 	}
 
 	/**
-	 * Tests that the selection a context menu opened on another element makes is taken back when
-	 * the channel refuses it, and that the client marks the element selected before again.
+	 * Tests that opening a context menu asks nobody about unsaved changes: neither on an element
+	 * outside the selection nor on the empty area it changes the selection, and the client is sent
+	 * nothing.
 	 */
-	public void testRefusedContextMenuSelectionIsRestored() throws IOException {
+	public void testContextMenuIsNotRefused() throws IOException {
+		_emptyAreaSelection = DISPLAYED_OBJECT;
 		display(diagram(false, NODE_A, NODE_B), NODE_A);
+		int vetoChecks = _vetoChecks;
 
-		assertVetoed(_client.openContextMenu(NODE_B));
+		_client.openContextMenu(NODE_B).run();
+		_client.openContextMenu(null).run();
 
+		assertEquals(List.of(ContextMenuTarget.only(NODE_B), new ContextMenuTarget(null, DISPLAYED_OBJECT)),
+			_menuTargets);
+		assertEquals("The channel is not asked.", vetoChecks, _vetoChecks);
 		assertEquals(Set.of(NODE_A), _control.getSelectedUserObjects());
 		assertEquals("The channel keeps its value.", NODE_A, _channel.get());
-
-		_client.applyServerPatches();
-		assertEquals("The client marks the element selected before again.",
-			Set.of(NODE_A), _client.marked());
-	}
-
-	/**
-	 * Tests that a context menu opened on the empty area the channel refuses to clear keeps the
-	 * selection.
-	 */
-	public void testRefusedContextMenuClearingIsRestored() throws IOException {
-		display(diagram(false, NODE_A, NODE_B), NODE_A);
-
-		assertVetoed(_client.openContextMenu(null));
-
-		assertEquals(Set.of(NODE_A), _control.getSelectedUserObjects());
-		assertEquals(NODE_A, _channel.get());
-
-		_client.applyServerPatches();
-		assertEquals(Set.of(NODE_A), _client.marked());
+		assertEquals("The client keeps what it displays.", List.of(), _client.serverPatches());
 	}
 
 	/**
@@ -231,21 +228,6 @@ public class TestDiagramSelectionVeto extends TestCase {
 
 		_client.applyServerPatches();
 		assertEquals(Set.of(), _client.marked());
-	}
-
-	/**
-	 * Tests that a context menu opened on the empty area writes the object the empty area stands
-	 * for.
-	 */
-	public void testEmptyAreaContextMenuSelectsItsObject() throws IOException {
-		_emptyAreaSelection = DISPLAYED_OBJECT;
-		display(diagram(false, NODE_A, NODE_B), NODE_A);
-		_unsavedChanges.resolve();
-
-		_client.openContextMenu(null).run();
-
-		assertEquals(DISPLAYED_OBJECT, _channel.get());
-		assertEquals(Set.of(), _control.getSelectedUserObjects());
 	}
 
 	/**
@@ -301,9 +283,6 @@ public class TestDiagramSelectionVeto extends TestCase {
 		_client.selectOnly(NODE_B);
 		_client.sendUpdate().run();
 		assertEquals(NODE_B, _channel.get());
-
-		_client.openContextMenu(null).run();
-		assertNull(_channel.get());
 	}
 
 	/**
@@ -338,23 +317,6 @@ public class TestDiagramSelectionVeto extends TestCase {
 		assertEquals("The client marks the element selected before again.",
 			Set.of(NODE_A), _client.marked());
 		assertEquals(Set.of(NODE_A), _client.selection());
-	}
-
-	/**
-	 * Tests that a context menu on the empty area the channel refuses keeps the element selected
-	 * before.
-	 */
-	public void testRefusedEmptyAreaContextMenuIsRestored() throws IOException {
-		_emptyAreaSelection = DISPLAYED_OBJECT;
-		display(diagram(false, NODE_A, NODE_B), NODE_A);
-
-		assertVetoed(_client.openContextMenu(null));
-
-		assertEquals(Set.of(NODE_A), _control.getSelectedUserObjects());
-		assertEquals(NODE_A, _channel.get());
-
-		_client.applyServerPatches();
-		assertEquals(Set.of(NODE_A), _client.marked());
 	}
 
 	@Override

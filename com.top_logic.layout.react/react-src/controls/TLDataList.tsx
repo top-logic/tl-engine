@@ -1,6 +1,6 @@
 import {
   React, useTLState, useTLCommand, useI18N, usePart, TLChild, rootClassName, ThemeIcon, ICON_ROW_MENU,
-  isInteractiveTarget,
+  isInteractiveTarget, isContextMenuKey, stateAttr, useMenuTarget, MENU_TARGET_STATE, REPORTS_CONTEXT_MENU,
 } from 'tl-react-bridge';
 import type { TLCellProps, DataListStateJson, ChildControlJson } from 'tl-react-bridge';
 import { SearchField } from './SearchField';
@@ -13,7 +13,10 @@ export const CMD_SELECT = 'select';
 /** The command opening the commands of a row, see DataListStateJson. */
 export const CMD_ROW_MENU = 'rowMenu';
 
-/** Argument of {@link CMD_SELECT} and {@link CMD_ROW_MENU}: the ID of the row. */
+/** The command telling the context menu around the list the row it is opened on (`DataListControl.CMD_CONTEXT_MENU`). */
+export const CMD_CONTEXT_MENU = 'contextMenu';
+
+/** Argument of {@link CMD_SELECT}, {@link CMD_ROW_MENU} and {@link CMD_CONTEXT_MENU}: the ID of the row. */
 export const ARG_ID = 'id';
 
 /** Argument of {@link CMD_ROW_MENU}: the client x coordinate to open the menu at. */
@@ -87,8 +90,13 @@ interface ListPartsProps {
   emptyText: string;
   selectedId: string;
   onSelect: (row: Row) => void;
-  /** A right click on a row, before the event goes on to a context menu region around the list. */
-  onRowContextMenu: (row: Row) => void;
+  /**
+   * The menu requested on a row by the mouse or the keyboard, before the event goes on to a context menu region
+   * around the list.
+   */
+  onRowContextMenu: (row: Row, event: React.SyntheticEvent) => void;
+  /** Whether the context menu around the list is open on the row. */
+  isMenuTarget: (row: Row) => boolean;
   showRowMenu: boolean;
   revealRowMenu: boolean;
   onRowMenu: (row: Row, event: React.MouseEvent<HTMLElement>) => void;
@@ -156,7 +164,11 @@ function ListParts(props: ListPartsProps) {
                   <li
                     key={row.id}
                     className={['tl-list__item', row.cssClass].filter(Boolean).join(' ')}
-                    onContextMenu={() => props.onRowContextMenu(row)}
+                    data-tl-state={stateAttr(props.isMenuTarget(row) && MENU_TARGET_STATE)}
+                    onContextMenu={(event) => props.onRowContextMenu(row, event)}
+                    onKeyDown={(event) => {
+                      if (isContextMenuKey(event)) props.onRowContextMenu(row, event);
+                    }}
                   >
                     <button
                       type="button"
@@ -241,12 +253,13 @@ function ListParts(props: ListPartsProps) {
  * client-side, a row click sends {@link CMD_SELECT}, the trigger of a row {@link CMD_ROW_MENU}.
  * In front of the lines a row shows an icon or an avatar (part `Avatar`), after them metadata text, a
  * badge (part `Badge`), or the control of the application's template for the row, beside the button of
- * the entry. A right click on a row outside the selection selects it and lets the event
- * go on to a context menu region (`<context-menu>`) around the list.
+ * the entry. A right click or the context menu key on a row tells the row to a context menu region
+ * (`<context-menu>`) around the list ({@link CMD_CONTEXT_MENU}), which opens its menu then; the selection stays.
  */
 const TLDataList: React.FC<TLCellProps> = ({ controlId }) => {
-  const state = useTLState<Partial<DataListStateJson>>();
+  const state = useTLState<Partial<DataListStateJson> & { [REPORTS_CONTEXT_MENU]?: boolean }>();
   const command = useTLCommand();
+  const { openedOn: menuOpenedOn, announce: announceMenuTarget } = useMenuTarget();
   const labels = useI18N(I18N_KEYS) as Labels;
 
   const rows = useMemo(() => (Array.isArray(state.rows) ? state.rows : []), [state.rows]);
@@ -303,6 +316,8 @@ const TLDataList: React.FC<TLCellProps> = ({ controlId }) => {
     else body.current?.focus(FOCUS_VISIBLE);
   }, [rows]);
 
+  const menuTargetKey = (row: Row) => `${controlId}:${row.id}`;
+
   const shared = {
     labels,
     title,
@@ -317,16 +332,15 @@ const TLDataList: React.FC<TLCellProps> = ({ controlId }) => {
       void command(CMD_SELECT, { [ARG_ID]: row.id });
     },
     /*
-     * The rule of a context menu around the list: a right click on a row outside the selection
-     * selects the row, on the selected row it keeps the selection. The event is left alone, so that
-     * it reaches the menu region; the commands of the page go through one FIFO channel, so the
-     * selection reaches the server before the region asks for its menu.
+     * The event is left alone, so that it reaches the menu region; the commands of the page go
+     * through one FIFO channel, so the row reaches the server before the region asks for its menu.
      */
-    onRowContextMenu: (row: Row) => {
-      if (row.id !== selectedId) {
-        void command(CMD_SELECT, { [ARG_ID]: row.id });
-      }
+    onRowContextMenu: (row: Row, event: React.SyntheticEvent) => {
+      if (state[REPORTS_CONTEXT_MENU] !== true || !event.currentTarget.contains(event.target as Node)) return;
+      announceMenuTarget(menuTargetKey(row));
+      void command(CMD_CONTEXT_MENU, { [ARG_ID]: row.id });
     },
+    isMenuTarget: (row: Row) => menuOpenedOn === menuTargetKey(row),
     showRowMenu,
     revealRowMenu: rowActions !== 'always',
     onRowMenu: (row: Row, event: React.MouseEvent<HTMLElement>) => {

@@ -189,6 +189,22 @@
 }
 .tl-menu-region[hidden] { display: none; }
 
+/* Das Element, an dem ein Kontextmenü offen ist (Tabellenzeile, Baumknoten, Listeneintrag): ein innerer Rahmen, die
+   Fläche des Elements bleibt, denn sie zeigt seine Auswahl. Er liegt wie die Marken des Ziehens auf ::before über den
+   Kindern und haftenden Zellen; ::after ist der Cursor-Ring (base.css). :where: eine Lage, die der Block setzt, bleibt. */
+:where([data-tl-state~="menu-target"]) {
+  position: relative;
+}
+[data-tl-state~="menu-target"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: var(--tl-layer-sticky);
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 var(--tl-border-width-md) var(--tl-border-interactive);
+}
+
 /* Reine Finger-Geräte (#30940): ein Eintrag ist mindestens size-touch-target hoch. Die Einträge liegen ohne Lücke
    untereinander, eine unsichtbare Fläche reichte in den Nachbarn; darum wächst die Zeile selbst. */
 @media (hover: none) and (pointer: coarse) {

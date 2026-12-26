@@ -9,6 +9,7 @@ import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
+import com.top_logic.layout.react.control.overlay.ContextMenuTarget;
 import com.top_logic.layout.view.channel.DeletedObjects;
 import com.top_logic.layout.view.channel.ViewChannel;
 
@@ -138,6 +139,37 @@ public interface ChannelObjects {
 			}
 		}
 		return true;
+	}
+
+	/**
+	 * What a context menu opened on the element with the given key acts on where there is no
+	 * selection channel: the object standing for that element alone.
+	 */
+	default ContextMenuTarget contextMenuTarget(Object key) {
+		return ContextMenuTarget.only(toChannel(key));
+	}
+
+	/**
+	 * What a context menu opened on the element with the given key acts on: the whole selection when
+	 * the element is selected, the object standing for that element alone otherwise.
+	 *
+	 * <p>
+	 * The whole selection is the given value as it is, including objects the selector has no element
+	 * for.
+	 * </p>
+	 *
+	 * @param key
+	 *        The key of the element the menu is opened on.
+	 * @param selectedKeys
+	 *        The keys of the selected elements.
+	 * @param value
+	 *        The value of the channel holding the selection.
+	 */
+	default ContextMenuTarget contextMenuTarget(Object key, Set<?> selectedKeys, Object value) {
+		if (selectedKeys.contains(key) && (isUnpublished(key) || toKeys(value).contains(key))) {
+			return new ContextMenuTarget(toChannel(key), value);
+		}
+		return contextMenuTarget(key);
 	}
 
 	/**

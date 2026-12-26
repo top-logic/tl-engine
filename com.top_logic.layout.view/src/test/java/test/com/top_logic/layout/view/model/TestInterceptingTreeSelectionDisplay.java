@@ -10,10 +10,12 @@ import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Function;
 
 import junit.framework.TestCase;
 
 import com.top_logic.basic.listener.Registration;
+import com.top_logic.layout.react.control.overlay.ContextMenuTarget;
 import com.top_logic.layout.tree.model.DefaultTreeUINodeModel;
 import com.top_logic.layout.tree.model.DefaultTreeUINodeModel.DefaultTreeUIBuilder;
 import com.top_logic.layout.tree.model.DefaultTreeUINodeModel.DefaultTreeUINode;
@@ -67,6 +69,11 @@ public class TestInterceptingTreeSelectionDisplay extends TestCase {
 		@Override
 		public boolean isRevealed(DefaultTreeUINode node) {
 			return true;
+		}
+
+		@Override
+		public void setContextMenuTargets(Function<Object, ContextMenuTarget> targets) {
+			// No context menu.
 		}
 
 		@Override

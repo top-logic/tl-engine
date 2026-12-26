@@ -82,6 +82,24 @@ public final class ContextMenuContribution {
 	}
 
 	/**
+	 * Creates a {@link ContextMenuContribution} whose commands take no target from the opener: they
+	 * find what they act on themselves, e.g. on the channels they read.
+	 *
+	 * @param commands
+	 *        The commands to contribute. Copied defensively.
+	 * @param label
+	 *        See {@link #label()}.
+	 * @param page
+	 *        See {@link #page()}.
+	 */
+	public static ContextMenuContribution untargeted(Collection<? extends CommandModel> commands, String label,
+			MenuPage page) {
+		return new ContextMenuContribution(target -> {
+			// Nobody to tell.
+		}, commands, label, page);
+	}
+
+	/**
 	 * Sink for publishing the target object for this contribution's commands.
 	 */
 	public Consumer<Object> setTarget() {

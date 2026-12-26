@@ -61,6 +61,7 @@ public class TableSelectionBinding extends SelectionChannelBinding {
 		_table = table;
 
 		table.addSelectionListener(_selectionListener);
+		table.setContextMenuTargets(this::contextMenuTarget);
 
 		attach();
 	}
@@ -106,6 +107,7 @@ public class TableSelectionBinding extends SelectionChannelBinding {
 	@Override
 	protected void detach() {
 		_table.removeSelectionListener(_selectionListener);
+		_table.setContextMenuTargets(null);
 	}
 
 }

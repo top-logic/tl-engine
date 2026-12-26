@@ -32,6 +32,13 @@ public interface ItemSelector {
 	boolean displays(Object item);
 
 	/**
+	 * Whether an item is displayed for the given object, but the user cannot select it.
+	 *
+	 * @see ItemSelection#setSelectable(java.util.function.Predicate)
+	 */
+	boolean isLocked(Object item);
+
+	/**
 	 * The selected objects, empty if there are none.
 	 *
 	 * <p>

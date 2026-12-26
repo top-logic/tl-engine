@@ -379,6 +379,11 @@ interface RowState {
   /** Whether the row may be dragged; present while the table's rows are draggable at all. */
   draggable?: boolean;
   /**
+   * `true` for a row that cannot be selected (TableViewControl.ROW_LOCKED), absent for every other
+   * row. Such a row has no checkbox; a click on it moves the keyboard cursor only.
+   */
+  locked?: boolean;
+  /**
    * The columns whose cells of the row transfer their value to the selected rows; present only
    * while the table transfers values. Such a cell carries the transfer button behind its content.
    */
@@ -1705,12 +1710,13 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
     sendCommand(CMD_MOVE_ROW, { direction });
   }, [sendCommand]);
 
+  const cursorLocked = rows.some((row) => row.index === cursorIndex && row.locked);
   const handleToggleCursor = React.useCallback(() => {
-    if (!cursorId) {
+    if (!cursorId || cursorLocked) {
       return;
     }
     sendCommand('select', { [ARG_ROW_ID]: cursorId, ctrlKey: isMulti, shiftKey: false });
-  }, [sendCommand, cursorId, isMulti]);
+  }, [sendCommand, cursorId, cursorLocked, isMulti]);
 
   const handleSelectAllRows = React.useCallback(() => {
     sendCommand(CMD_SELECT_ALL, { [ARG_SELECTED]: true });
@@ -2852,7 +2858,8 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
               id={rowId(row.index)}
               role="row"
               aria-rowindex={row.index + 2}
-              aria-selected={isSelected(row)}
+              // Without the attribute, a row of a grid is one that cannot be selected.
+              aria-selected={row.locked ? undefined : isSelected(row)}
               aria-level={treegrid ? (row.treeDepth ?? 0) + 1 : undefined}
               aria-expanded={treegrid && row.expandable ? !!row.expanded : undefined}
               data-drop-row={row.id}
@@ -2863,7 +2870,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
               // `even` comes from the row's index, not its place in the DOM: the rows are virtualized, so the
               // stripes stay put while the window scrolls.
               data-tl-state={stateAttr(row.index === cursorIndex && 'cursor', row.groupCount != null && 'group',
-                row.index % 2 === 0 && 'even', draggedWord(row), dropWord(row),
+                row.locked && 'locked', row.index % 2 === 0 && 'even', draggedWord(row), dropWord(row),
                 menuOpenedOn === menuTargetKey(row.id) && MENU_TARGET_STATE)}
               style={{
                 position: 'absolute',
@@ -2905,7 +2912,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
                   data-tl-state={stateAttr(configuredFrozenCount > 0 && 'frozen')}
                   style={{ width: checkboxWidth, minWidth: checkboxWidth, ...(configuredFrozenCount > 0 ? { left: 0 } : {}) }}
                   onClick={(e) => e.stopPropagation()}>
-                  {row.groupCount == null && (
+                  {row.groupCount == null && !row.locked && (
                     // Space at the cursor selects; the box is no stop of its own in the tab order.
                     <Checkbox
                       small

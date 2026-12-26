@@ -94,6 +94,30 @@ public final class SubtreeSelection<R> {
 	}
 
 	/**
+	 * These rules with the additional condition that a row counts for a subtree only if the given
+	 * predicate accepts it.
+	 *
+	 * <p>
+	 * A row the predicate refuses is treated as one the filter rejects: it is not part of the
+	 * subtree, while the rows below it are reached nevertheless. The stop rows stay the same.
+	 * </p>
+	 *
+	 * @param condition
+	 *        Accepts the {@link Row#data() business objects} of the rows that may count for a
+	 *        subtree, {@code null} for every row.
+	 */
+	public SubtreeSelection<R> restrictedTo(Predicate<? super R> condition) {
+		if (condition == null) {
+			return this;
+		}
+		Predicate<? super R> filter = _filter;
+		if (filter == null) {
+			return new SubtreeSelection<>(condition, _stop);
+		}
+		return new SubtreeSelection<>(row -> filter.test(row) && condition.test(row), _stop);
+	}
+
+	/**
 	 * Whether the given row counts for a subtree it is reached in.
 	 */
 	public boolean counts(Row<R> row) {

@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	A <data-grid> with a column for each status, selecting several tickets. The cards of closed tickets are
+	locked, but can still be dragged: dragging one to another column reopens the ticket and unlocks it,
+	dragging a selected card to "Closed" takes it out of the selection.
+-->
+<view>
+	<channels>
+		<channel name="selected"/>
+	</channels>
+	<adaptive-detail selection="selected">
+		<home-label>
+			<en>Board</en>
+			<de>Board</de>
+		</home-label>
+		<selector
+			min-size="320"
+			size="65"
+			unit="%"
+		>
+			<panel>
+				<title>
+					<en>Board</en>
+					<de>Board</de>
+				</title>
+				<commands>
+					<generic-command
+						image="css:bi bi-plus-lg"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>New ticket</en>
+							<de>Neues Ticket</de>
+						</label>
+						<create-transient type="demo.tickets:Ticket">
+							<with-result>
+								<open-dialog
+									bind-input-to="model"
+									dialog-view="tickets-create.view.xml"
+								>
+									<bind
+										channel="selection"
+										to="selected"
+									/>
+								</open-dialog>
+							</with-result>
+						</create-transient>
+					</generic-command>
+				</commands>
+				<data-grid
+					column="$ticket.get(`demo.tickets:Ticket#status`)"
+					columns="all(`demo.tickets:TicketStatus`)"
+					element-as="ticket"
+					element-channel="ticket"
+					items="all(`demo.tickets:Ticket`).sort(comparator(t -> $t.get(`demo.tickets:Ticket#name`)))"
+					observed-types="demo.tickets:Ticket"
+					selection="selected"
+					selection-mode="multi"
+				>
+					<selectable>$ticket.get(`demo.tickets:Ticket#status`) != `demo.tickets:TicketStatus#closed`</selectable>
+					<card>
+						<view-ref view="demo/selectable-demo/board-card.view.xml">
+							<bind
+								channel="ticket"
+								to="ticket"
+							/>
+						</view-ref>
+					</card>
+					<drag kind="ticket"/>
+					<drop
+						accept="ticket"
+						as="tickets"
+					>
+						<with-transaction>
+							<execute-script function="$tickets.foreach(t -> $t.set(`demo.tickets:Ticket#status`, $column))"/>
+						</with-transaction>
+					</drop>
+				</data-grid>
+			</panel>
+		</selector>
+		<detail
+			min-size="260"
+			size="35"
+			unit="%"
+		>
+			<view-ref view="demo/selectable-demo/ticket-detail.view.xml">
+				<bind
+					channel="selection"
+					to="selected"
+				/>
+			</view-ref>
+		</detail>
+	</adaptive-detail>
+</view>

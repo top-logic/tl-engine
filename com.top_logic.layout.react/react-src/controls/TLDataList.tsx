@@ -76,6 +76,9 @@ function groupId(prefix: string, label: string): string {
   return `${prefix}-group-${label}`;
 }
 
+/** The word of the state attribute of an entry that cannot be selected. */
+const STATE_LOCKED = 'locked';
+
 /** What the parts of the list need. */
 interface ListPartsProps {
   /** Prefix of the IDs inside, unique per list. */
@@ -164,7 +167,7 @@ function ListParts(props: ListPartsProps) {
                   <li
                     key={row.id}
                     className={['tl-list__item', row.cssClass].filter(Boolean).join(' ')}
-                    data-tl-state={stateAttr(props.isMenuTarget(row) && MENU_TARGET_STATE)}
+                    data-tl-state={stateAttr(row.locked && STATE_LOCKED, props.isMenuTarget(row) && MENU_TARGET_STATE)}
                     onContextMenu={(event) => props.onRowContextMenu(row, event)}
                     onKeyDown={(event) => {
                       if (isContextMenuKey(event)) props.onRowContextMenu(row, event);
@@ -174,6 +177,7 @@ function ListParts(props: ListPartsProps) {
                       type="button"
                       className="tl-list__main"
                       aria-current={row.id === props.selectedId ? 'true' : undefined}
+                      aria-disabled={row.locked ? 'true' : undefined}
                       title={firstText(row)}
                       onClick={() => props.onSelect(row)}
                     >
@@ -255,6 +259,9 @@ function ListParts(props: ListPartsProps) {
  * badge (part `Badge`), or the control of the application's template for the row, beside the button of
  * the entry. A right click or the context menu key on a row tells the row to a context menu region
  * (`<context-menu>`) around the list ({@link CMD_CONTEXT_MENU}), which opens its menu then; the selection stays.
+ *
+ * A locked row cannot be selected: a click on it does nothing. Its own trigger, the control of its template
+ * and the menu of a region around the list stay available.
  */
 const TLDataList: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState<Partial<DataListStateJson> & { [REPORTS_CONTEXT_MENU]?: boolean }>();
@@ -329,6 +336,7 @@ const TLDataList: React.FC<TLCellProps> = ({ controlId }) => {
     emptyText,
     selectedId,
     onSelect: (row: Row) => {
+      if (row.locked) return;
       void command(CMD_SELECT, { [ARG_ID]: row.id });
     },
     /*

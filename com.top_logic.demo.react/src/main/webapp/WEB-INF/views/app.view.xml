@@ -196,6 +196,15 @@
 							<de>Teilbaum-Auswahl</de>
 						</label>
 					</nav-item>
+					<nav-item id="selectable-demo"
+						icon="css:bi bi-lock"
+					>
+						<view-ref view="demo/selectable-demo.view.xml"/>
+						<label>
+							<en>Selectable objects</en>
+							<de>Auswählbare Objekte</de>
+						</label>
+					</nav-item>
 					<nav-item id="tree-table-display-demo"
 						icon="css:bi bi-list-nested"
 					>

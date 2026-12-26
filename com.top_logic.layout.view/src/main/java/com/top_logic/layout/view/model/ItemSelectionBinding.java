@@ -17,12 +17,17 @@ import com.top_logic.table.SelectionMode;
 /**
  * {@link SelectionChannelBinding} for the selected items of an {@link ItemSelector}: the cards of a
  * {@link ReactDataGridControl}, or the items of a {@link ReactLayoutControl#isSelectable()
- * selectable} {@link ReactLayoutControl} such as the elements of an object list.
+ * selectable} {@link ReactLayoutControl} such as the elements of an object list, or the rows of a
+ * data list.
  *
  * <p>
  * The keys of the binding are the objects the items display. A selector in the selection mode
  * {@link SelectionMode#MULTI} displays several selected items, otherwise one at a time; an object
  * the selector displays no item for is no selection there.
+ * </p>
+ *
+ * <p>
+ * An object whose item is {@link ItemSelector#isLocked(Object) locked} is taken off the channel.
  * </p>
  *
  * <p>
@@ -87,6 +92,17 @@ public class ItemSelectionBinding extends SelectionChannelBinding {
 	@Override
 	protected boolean canDisplaySeveral() {
 		return _selector.getSelectionMode() == SelectionMode.MULTI;
+	}
+
+	@Override
+	protected Set<Object> refusedKeys(Set<Object> keys) {
+		Set<Object> result = new LinkedHashSet<>();
+		for (Object key : keys) {
+			if (_selector.isLocked(key)) {
+				result.add(key);
+			}
+		}
+		return result;
 	}
 
 	@Override

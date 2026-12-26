@@ -529,6 +529,36 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * The rules of the subtree selection follow an input they read while the rows are edited; an
+	 * input leaving their results as they are changes nothing.
+	 */
+	public void testSubtreeRulesFollowInput() throws Exception {
+		DefaultViewChannel skipped = new DefaultViewChannel("skipped");
+		_context.registerChannel("skipped", skipped);
+		becomeUser(_root);
+		FormControl form = newForm();
+		RowSetTableControl table = (RowSetTableControl) treeTable(RowEditPolicy.ALL, " selection-mode='multi'",
+			"<subtree-selection-filter>$skipped != 'all'</subtree-selection-filter>", true, PROJECT_CHANNEL + ",skipped")
+				.createControl(_context);
+		table.attach();
+		try {
+			assertTrue(form.enterEditMode());
+			TableViewControl<TLObject> control = table.getTableControl();
+			control.selectRow(_substepA1);
+			assertSubtreeState(control, 0, false, "some");
+
+			skipped.set("none");
+			assertSubtreeState(control, 0, false, "some");
+			skipped.set("all");
+			assertSame("The table stays.", control, table.getTableControl());
+			assertSubtreeState(control, 0, false, "none");
+			form.executeCancel();
+		} finally {
+			table.detach();
+		}
+	}
+
+	/**
 	 * Asserts what the client learns about the row at the given index to draw its checkbox: whether
 	 * the row is selected itself, and how completely the rows of its subtree below it are selected.
 	 *
@@ -1256,6 +1286,62 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 			ADD_DELIVERABLE.replace("parent-as='p'", "parent-as='" + PROJECT_CHANNEL + "'")).isEmpty());
 	}
 
+	/**
+	 * A row that cannot be selected leaves the selection and the channel while the tree is edited;
+	 * a new row below it can be selected until it is saved.
+	 */
+	public void testLockedRow() throws Exception {
+		String locked = "locked";
+		String selectable = "<selectable>!$row.instanceOf(`" + qualified(ITEM) + "`) || $row.get(`" + qualified(ITEM)
+			+ "#" + NAME + "`) != '" + locked + "'</selectable>";
+		for (RowEditPolicy policy : List.of(RowEditPolicy.ALL, RowEditPolicy.SELECTED)) {
+			_selected.set(null);
+			becomeUser(_root);
+			FormControl form = newForm();
+			RowSetTableControl table = editableTable(form, policy, " selection-mode='multi'", ADD_CHILD + selectable);
+			assertTrue(form.enterEditMode());
+			table.getTableControl().selectRow(_stepA);
+			TLObject added = table.addRowOfType(type(ITEM));
+			added.tUpdateByName(NAME, locked);
+			Object key = ((TLObjectOverlay) added).getBase();
+			assertEquals(Set.of(key), table.getTableControl().getSelectedKeys());
+
+			form.executeSave();
+			assertNull(_selected.get());
+			assertEquals(Set.of(), table.getTableControl().getSelectedKeys());
+
+			List<?> items = (List<?>) _stepA.tValueByName(ITEMS);
+			_selected.set(Set.of(items.get(items.size() - 1), _stepB));
+			assertSame(_stepB, _selected.get());
+			assertEquals(Set.of(_stepB), table.getTableControl().getSelectedKeys());
+		}
+	}
+
+	/**
+	 * Removing the selected row hands the selection to the row above it, unless that one cannot be
+	 * selected.
+	 */
+	public void testRemovedRowBelowLockedRow() throws Exception {
+		for (boolean lockParent : new boolean[] { false, true }) {
+			_selected.set(null);
+			becomeUser(_root);
+			FormControl form = newForm();
+			String selectable = "<selectable>!$row.instanceOf(`" + qualified(STEP) + "`) || $row.get(`"
+				+ qualified(STEP) + "#" + NAME + "`) != '" + (lockParent ? STEP_A : "none") + "'</selectable>";
+			RowSetTableControl table =
+				editableTable(form, RowEditPolicy.ALL, " on-remove='DELETE'", ADD_CHILD + selectable);
+			assertTrue(form.enterEditMode());
+			expand(table, _stepA);
+			table.getTableControl().selectRow(_itemA);
+			assertSame(_itemA, _selected.get());
+
+			table.removeRow(table.session().findRow(_itemA));
+			assertSame(lockParent ? null : _stepA, _selected.get());
+			assertEquals(lockParent ? Set.of() : Set.of(_stepA), table.getTableControl().getSelectedKeys());
+			form.executeCancel();
+		}
+	}
+
 	private TLObject addStep(String name) {
 		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
 			TLObject step = newNamed(STEP, name);
@@ -1408,11 +1494,19 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 	 */
 	private static TreeTableElement treeTable(RowEditPolicy policy, String attributes, String content,
 			boolean selection) throws ConfigurationException {
+		return treeTable(policy, attributes, content, selection, PROJECT_CHANNEL);
+	}
+
+	/**
+	 * A row-editing tree table over the project reading the given comma-separated input channels.
+	 */
+	private static TreeTableElement treeTable(RowEditPolicy policy, String attributes, String content,
+			boolean selection, String inputs) throws ConfigurationException {
 		DefaultInstantiationContext context = new DefaultInstantiationContext(TestTreeTableRowEdit.class);
 		String start = TREE_TABLE + " row-edit='" + policy.name() + "'" + attributes
 			+ (selection ? " selection='" + SELECTED + "'" : "");
 		TreeTableElement result =
-			(TreeTableElement) context.getInstance((PolymorphicConfiguration<?>) parse(start, content));
+			(TreeTableElement) context.getInstance((PolymorphicConfiguration<?>) parse(start, content, inputs));
 		context.checkErrors();
 		return result;
 	}
@@ -1441,7 +1535,12 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 	 *        Further content in front of the columns.
 	 */
 	private static ConfigurationItem parse(String start, String content) throws ConfigurationException {
-		String xml = "<" + start + COLLAPSED + " inputs='" + PROJECT_CHANNEL + "' root='$" + PROJECT_CHANNEL + "'"
+		return parse(start, content, PROJECT_CHANNEL);
+	}
+
+	private static ConfigurationItem parse(String start, String content, String inputs)
+			throws ConfigurationException {
+		String xml = "<" + start + COLLAPSED + " inputs='" + inputs + "' root='$" + PROJECT_CHANNEL + "'"
 			+ " types='" + qualified(STEP) + "," + qualified(ITEM) + "'>"
 			+ "<children>" + CHILDREN + "</children>"
 			+ content

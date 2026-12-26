@@ -13,18 +13,18 @@ test('tl-table: Zeile size-row, Kopf size-bar, Zustände als Attribute, keine Li
   for (const el of ['filter-bar', 'save', 'frame', 'grid', 'header-row', 'header-cell', 'sort', 'row', 'cell', 'tree', 'placeholder'])
     assert.match(declarationsOf(css, `.tl-table__${el}[hidden]`) ?? '', /display:\s*none/, el);
   assert.match(declarationsOf(css, '.tl-table__row') ?? '', /border-bottom:\s*var\(--tl-border-width-sm\) solid var\(--tl-border-separator\)/);
-  assert.match(declarationsOf(css, ':where(.tl-table__row:hover)') ?? '', /surface-interactive-hover/);
+  assert.match(declarationsOf(css, ':where(.tl-table__row:not([data-tl-state~="locked"]):hover)') ?? '', /surface-interactive-hover/);
   // Eine Auswahl-Form (UI-Durchgang 1, Prognose 26.10.): Markenton und Kante; Zeigen auf gewählt eine Stufe weiter.
   assert.match(declarationsOf(css, ':where(.tl-table__row[aria-selected="true"])') ?? '', /background:\s*var\(--tl-surface-selected\)/);
   assert.match(declarationsOf(css, ':where(.tl-table__row[aria-selected="true"]:hover)') ?? '', /background:\s*var\(--tl-surface-selected-hover\)/);
   // Die Hover-auf-gewählt-Regel steht nach dem Zeigen und nach der Auswahl (gleiche Spezifität: die Reihenfolge entscheidet).
   assert.ok(css.indexOf(':where(.tl-table__row[aria-selected="true"]:hover)') > css.indexOf(':where(.tl-table__row[aria-selected="true"]) {'));
-  assert.ok(css.indexOf(':where(.tl-table__row[aria-selected="true"]) {') > css.indexOf(':where(.tl-table__row:hover)'));
+  assert.ok(css.indexOf(':where(.tl-table__row[aria-selected="true"]) {') > css.indexOf(':where(.tl-table__row:not([data-tl-state~="locked"]):hover)'));
   // U62: Zebra- und Gruppenzeilen liegen auf surface-layer-muted; surface-interactive-hover ist dort im Hellen fast
   // dieselbe Farbe (gray-4 auf gray-3). Sie zeigen eine Stufe kräftiger — nach dem Zeigen, vor der Auswahl.
-  const gedaempftZeigen = ':where(.tl-table[data-tl-striped] .tl-table__row[data-tl-state~="even"]:hover, .tl-table__row[data-tl-state~="group"]:hover)';
+  const gedaempftZeigen = ':where(.tl-table[data-tl-striped] .tl-table__row[data-tl-state~="even"]:not([data-tl-state~="locked"]):hover, .tl-table__row[data-tl-state~="group"]:hover)';
   assert.match(declarationsOf(css, gedaempftZeigen) ?? '', /background:\s*var\(--tl-surface-interactive-strong\)/);
-  assert.ok(css.indexOf(gedaempftZeigen) > css.indexOf(':where(.tl-table__row:hover)'));
+  assert.ok(css.indexOf(gedaempftZeigen) > css.indexOf(':where(.tl-table__row:not([data-tl-state~="locked"]):hover)'));
   assert.ok(css.indexOf(':where(.tl-table__row[aria-selected="true"]) {') > css.indexOf(gedaempftZeigen));
   assert.match(declarationsOf(css, '.tl-table__row[aria-selected="true"] > .tl-table__cell:first-child') ?? '',
     /box-shadow:\s*inset var\(--tl-border-width-accent\) 0 0 0 var\(--tl-border-selected\)/);
@@ -281,7 +281,7 @@ test('Tiefe: Zebra als Attribut über das Zustandswort even — nie nth-child, u
   // Gleiche Spezifität (0,0,0) wie Zeigen und Auswahl: die Reihenfolge entscheidet. Zebra nach der Grundfläche, vor beiden.
   const i = (t) => css.indexOf(t);
   assert.ok(i(':where(.tl-table__row) {') < i(zebra));
-  assert.ok(i(zebra) < i(':where(.tl-table__row:hover)'));
+  assert.ok(i(zebra) < i(':where(.tl-table__row:not([data-tl-state~="locked"]):hover)'));
   assert.ok(i(zebra) < i(':where(.tl-table__row[aria-selected="true"]) {'));
   assert.ok(i(zebra) < i(':where(.tl-table__row[aria-selected="true"]:hover)'));
   // Alle drei in :where: eine Klasse stark (Ablegen, drag.css) übermalt sie weiterhin ohne Spezifitätskampf.
@@ -308,7 +308,7 @@ test('Tiefe: keine Spiegelung per row-reverse — sie dreht nur das Bild, der Fo
 test('Tiefe: die Gruppenzeile ist eine eigene Zeilenform, ihre Anzahl eine Kapsel', () => {
   assert.match(declarationsOf(css, ':where(.tl-table__row[data-tl-state~="group"])') ?? '', /background:\s*var\(--tl-surface-layer-muted\)/);
   const i = (t) => css.indexOf(t);
-  assert.ok(i(':where(.tl-table__row[data-tl-state~="group"])') < i(':where(.tl-table__row:hover)'), 'Zeigen und Auswahl gewinnen');
+  assert.ok(i(':where(.tl-table__row[data-tl-state~="group"])') < i(':where(.tl-table__row:not([data-tl-state~="locked"]):hover)'), 'Zeigen und Auswahl gewinnen');
   const k = declarationsOf(css, '.tl-table__count') ?? '';
   assert.match(k, /border-radius:\s*var\(--tl-radius-full\)/);
   assert.match(k, /background:\s*var\(--tl-surface-interactive-strong\)/);

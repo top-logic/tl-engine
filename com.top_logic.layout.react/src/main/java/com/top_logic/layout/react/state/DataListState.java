@@ -344,6 +344,9 @@ public interface DataListState extends com.top_logic.layout.react.state.ControlS
 		/** @see #getCssClass() */
 		String CSS_CLASS__PROP = "cssClass";
 
+		/** @see #isLocked() */
+		String LOCKED__PROP = "locked";
+
 		/**
 		 * The ID of the row, by which the client names it to the server.
 		 */
@@ -425,6 +428,17 @@ public interface DataListState extends com.top_logic.layout.react.state.ControlS
 		 * @see #getCssClass()
 		 */
 		com.top_logic.layout.react.state.DataListState.Row setCssClass(String value);
+
+		/**
+		 * Whether the row cannot be selected: a click on it leaves the selection as it is. Its
+		 * commands and the content of its template stay available. Absent: the row can be selected.
+		 */
+		boolean isLocked();
+
+		/**
+		 * @see #isLocked()
+		 */
+		com.top_logic.layout.react.state.DataListState.Row setLocked(boolean value);
 
 		/** Reads a new instance from the given reader. */
 		static com.top_logic.layout.react.state.DataListState.Row readRow(de.haumacher.msgbuf.json.JsonReader in) throws java.io.IOException {

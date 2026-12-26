@@ -6,6 +6,7 @@
 package test.com.top_logic.layout.view.model;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -23,6 +24,7 @@ import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.channel.ChannelVetoException;
+import com.top_logic.layout.view.channel.DerivedViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.form.StateHandler;
 import com.top_logic.layout.view.model.ChannelObjects;
@@ -543,6 +545,148 @@ public class TestTableSelectionBinding extends TestCase {
 		}
 		assertEquals(M1, _channel.get());
 		assertEquals(Set.of(M1), _tableM.getSelectedKeys());
+	}
+
+	/**
+	 * Tests that a single object whose row cannot be selected is taken off the channel, while one
+	 * whose row can be selected stays.
+	 */
+	public void testLockedSingleValueIsCleared() {
+		_tableA.setSelectable(row -> !A1.equals(row));
+		List<Object> told = new ArrayList<>();
+		_channel.addListener((sender, oldValue, newValue) -> told.add(newValue));
+
+		_channel.set(A1);
+		assertNull(_channel.get());
+		assertEquals(Set.of(), _tableA.getSelectedKeys());
+		assertNull("A listener is told about the reduced value last.", told.get(told.size() - 1));
+		assertEquals("Each value is announced once.", 2, told.size());
+
+		_channel.set(A2);
+		assertEquals(A2, _channel.get());
+		assertEquals(Set.of(A2), _tableA.getSelectedKeys());
+	}
+
+	/**
+	 * Tests that a set loses exactly the locked objects and keeps the ones the table has no row for.
+	 */
+	public void testLockedValueIsTakenOutOfASet() {
+		setUpMultiTable(M1, M2);
+		_tableM.setSelectable(row -> !M1.equals(row));
+
+		_channel.set(Set.of(M1, M2, ELSEWHERE));
+		assertEquals(Set.of(M2, ELSEWHERE), _channel.get());
+		assertEquals(Set.of(M2), _tableM.getSelectedKeys());
+
+		_channel.set(Set.of(M1, ELSEWHERE));
+		assertEquals("A single remaining object stands for itself.", ELSEWHERE, _channel.get());
+		assertEquals(Set.of(), _tableM.getSelectedKeys());
+	}
+
+	/**
+	 * Tests that a table selecting a single row takes the locked objects out of a set it cannot
+	 * display.
+	 */
+	public void testLockedValueIsTakenOutOfASetByATableSelectingOneRow() {
+		_tableA.setSelectable(row -> !A1.equals(row));
+
+		_channel.set(Set.of(A1, B1, ELSEWHERE));
+		assertEquals(Set.of(B1, ELSEWHERE), _channel.get());
+		assertEquals(Set.of(), _tableA.getSelectedKeys());
+
+		_channel.set(Set.of(A1, B1));
+		assertEquals(B1, _channel.get());
+		assertEquals("What is left is displayed.", Set.of(B1), _tableB.getSelectedKeys());
+	}
+
+	/**
+	 * Tests that several tables refusing different objects of one channel come to rest, each having
+	 * taken out its own.
+	 */
+	public void testTwoTablesReduceOneChannel() {
+		setUpMultiTable(M1, M2, A1);
+		_tableA.setSelectable(row -> !A1.equals(row));
+		_tableM.setSelectable(row -> !M1.equals(row));
+
+		_channel.set(Set.of(A1, M1, M2));
+		assertEquals("A row locked in one table is off the shared selection.", M2, _channel.get());
+		assertEquals(Set.of(M2), _tableM.getSelectedKeys());
+
+		_channel.set(A1);
+		assertNull(_channel.get());
+		assertEquals(Set.of(), _tableM.getSelectedKeys());
+	}
+
+	/**
+	 * Tests that a selected row becoming locked leaves selection and channel, while the other
+	 * selected rows and foreign objects stay, and that it can be selected again once it is unlocked.
+	 */
+	public void testRowBecomingLockedLeavesTheChannel() {
+		Set<String> locked = new HashSet<>();
+		setUpMultiTable(M1, M2);
+		_tableM.setSelectable(row -> !locked.contains(row));
+		_channel.set(Set.of(M1, M2, ELSEWHERE));
+		assertEquals(Set.of(M1, M2, ELSEWHERE), _channel.get());
+
+		// A change of an input, leaving the rows as they are.
+		locked.add(M1);
+		_tableM.repaintRows();
+		_bindingM.rowsRefreshed();
+		assertEquals(Set.of(M2, ELSEWHERE), _channel.get());
+		assertEquals(Set.of(M2), _tableM.getSelectedKeys());
+
+		// A change of the data.
+		locked.add(M2);
+		refreshM(M1, M2);
+		assertEquals(ELSEWHERE, _channel.get());
+		assertEquals(Set.of(), _tableM.getSelectedKeys());
+
+		locked.clear();
+		refreshM(M1, M2);
+		assertEquals(ELSEWHERE, _channel.get());
+		_tableM.selectRow(M1);
+		assertEquals(M1, _channel.get());
+	}
+
+	/**
+	 * Tests that a channel refusing to give up a locked object for unsaved changes keeps it, that the
+	 * table does not show it, and that a later refresh takes it off.
+	 */
+	public void testVetoKeepsLockedValue() {
+		Set<String> locked = new HashSet<>();
+		_tableA.setSelectable(row -> !locked.contains(row));
+		_channel.set(A1);
+		StubHandler handler = vetoWhileDirty(_channel);
+
+		locked.add(A1);
+		refreshA(A1, A2);
+		assertEquals(A1, _channel.get());
+		assertEquals(Set.of(), _tableA.getSelectedKeys());
+
+		handler.executeDiscard();
+		refreshA(A1, A2);
+		assertNull(_channel.get());
+	}
+
+	/**
+	 * Tests that a channel that cannot be written keeps a locked object, which the table does not
+	 * show.
+	 */
+	public void testReadOnlyChannelKeepsLockedValue() {
+		DerivedViewChannel derived = new DerivedViewChannel("derived");
+		derived.bind(List.of(_channel), values -> values[0]);
+		setUpMultiTable(M1, M2);
+		TableViewControl<String> table = table(rows(M1, M2), SelectionMode.MULTI);
+		table.setSelectable(row -> !M1.equals(row));
+		TableSelectionBinding binding = new TableSelectionBinding(table, derived);
+		try {
+			_channel.set(Set.of(M1, M2));
+			assertEquals(Set.of(M1, M2), derived.get());
+			assertEquals(Set.of(M2), table.getSelectedKeys());
+			assertEquals(Set.of(M1, M2), _tableM.getSelectedKeys());
+		} finally {
+			binding.dispose();
+		}
 	}
 
 	/**

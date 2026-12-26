@@ -193,8 +193,7 @@ public class TestTableSelectionState extends TestCase {
 	 * Tests that selecting all rows pushes the selection of the rows sent, not the rows.
 	 */
 	public void testSelectAllPushesNoRows() {
-		_table.executeClientCommand(CMD_SELECT_ALL,
-			Map.of(SelectAllArguments.SELECTED, Boolean.TRUE));
+		selectAll(true);
 
 		assertNoRows();
 		List<?> selected = selectedRows();
@@ -203,11 +202,33 @@ public class TestTableSelectionState extends TestCase {
 		assertEquals(Integer.valueOf(start), selected.get(0));
 
 		_table.clearPushed();
-		_table.executeClientCommand(CMD_SELECT_ALL,
-			Map.of(SelectAllArguments.SELECTED, Boolean.FALSE));
+		selectAll(false);
 
 		assertNoRows();
 		assertSelectedRows();
+	}
+
+	/**
+	 * Tests that selecting or deselecting all rows does nothing in a table selecting a single row,
+	 * while it selects every row in one selecting several.
+	 */
+	public void testSelectAllNeedsMultiSelection() {
+		_table.setSelectionMode(SelectionMode.SINGLE);
+		click(3, false, false);
+		_byUser.clear();
+
+		selectAll(true);
+		assertEquals(Set.of(name(3)), _table.getSelectedKeys());
+
+		selectAll(false);
+		assertEquals(Set.of(name(3)), _table.getSelectedKeys());
+		assertSelectedRows(3);
+		assertEquals("No listener is notified.", List.of(), _byUser);
+
+		_table.setSelectionMode(SelectionMode.MULTI);
+		selectAll(true);
+		assertEquals(ROW_COUNT, _table.getSelectedKeys().size());
+		assertEquals(List.of(Boolean.TRUE), _byUser);
 	}
 
 	/**
@@ -311,6 +332,11 @@ public class TestTableSelectionState extends TestCase {
 
 		assertEquals(List.of(Boolean.TRUE, Boolean.FALSE), _byUser);
 		assertFalse("Outside a notification.", _table.isUserSelectionChange());
+	}
+
+	private void selectAll(boolean selected) {
+		_table.executeClientCommand(CMD_SELECT_ALL,
+			Map.of(SelectAllArguments.SELECTED, Boolean.valueOf(selected)));
 	}
 
 	private void click(int rowIndex, boolean ctrl, boolean shift) {

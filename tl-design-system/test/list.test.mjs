@@ -16,13 +16,24 @@ const decl = (sel) => declarationsOf(css, sel) ?? '';
 const SELECTED = '.tl-list__item:has(> .tl-list__main[aria-current="true"])';
 
 test('tl-list: Eintrag gezeigt, gewählt (Markenton und Kante), gewählt und gezeigt — in dieser Reihenfolge', () => {
-  assert.match(decl('.tl-list__item:hover'), /background:\s*var\(--tl-surface-interactive-hover\)/);
+  assert.match(decl('.tl-list__item:not([data-tl-state~="locked"]):hover'), /background:\s*var\(--tl-surface-interactive-hover\)/);
   const gewaehlt = decl(SELECTED);
   assert.match(gewaehlt, /background:\s*var\(--tl-surface-selected\)/);
   assert.match(gewaehlt, /box-shadow:\s*inset var\(--tl-border-width-accent\) 0 0 0 var\(--tl-border-selected\)/);
   assert.match(decl(`${SELECTED}:hover`), /background:\s*var\(--tl-surface-selected-hover\)/);
   assert.ok(css.indexOf(`${SELECTED}:hover`) > css.indexOf(`${SELECTED} {`));
-  assert.ok(css.indexOf(`${SELECTED} {`) > css.indexOf('.tl-list__item:hover'));
+  assert.ok(css.indexOf(`${SELECTED} {`) > css.indexOf('.tl-list__item:not([data-tl-state~="locked"]):hover'));
+});
+
+test('tl-list: ein gesperrter Eintrag zeigt kein Zeigen und keine Hand', () => {
+  assert.equal(decl('.tl-list__item:hover'), '');
+  for (const teil of ['.tl-list__main', '.tl-list__trailing']) {
+    const gesperrt = `.tl-list__item[data-tl-state~="locked"] > ${teil}`;
+    assert.match(decl(gesperrt), /cursor:\s*default/, teil);
+  }
+  assert.match(decl('.tl-list__main'), /cursor:\s*pointer/);
+  assert.deepEqual(missingInContract(readComponent('list', 'list.contract.md'),
+    ['rows[].locked', 'data-tl-state~="locked"', 'aria-disabled="true"']), []);
 });
 
 test('tl-list: Zustände sind Attribute, die Liste setzt weder Fläche noch Schrift', () => {

@@ -10,6 +10,7 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -178,8 +179,29 @@ public interface RowSource<R> {
 	 *        The {@link Row#key() row keys} to check.
 	 * @return The keys of the data rows of this source equal to one of the given keys, in the order
 	 *         the given keys have.
+	 *
+	 * @see #containedData(Collection)
 	 */
-	Set<Object> containedKeys(Collection<?> keys);
+	default Set<Object> containedKeys(Collection<?> keys) {
+		return new LinkedHashSet<>(containedData(keys).keySet());
+	}
+
+	/**
+	 * The {@link Row#data() business objects} of the data rows of this source that have one of the
+	 * given keys.
+	 *
+	 * <p>
+	 * This finds the rows {@link #containedKeys(Collection)} answers for, displayed or not. All
+	 * given keys are looked up together, so that a caller having many keys asks once for all of
+	 * them.
+	 * </p>
+	 *
+	 * @param keys
+	 *        The {@link Row#key() row keys} to look up.
+	 * @return The business objects by the {@link #containedKeys(Collection) contained keys}, in the
+	 *         order the given keys have.
+	 */
+	Map<Object, R> containedData(Collection<?> keys);
 
 	/**
 	 * A view of this source with the given sort order applied.

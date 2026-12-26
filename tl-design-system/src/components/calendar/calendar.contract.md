@@ -17,7 +17,8 @@ Ansage, nicht das Aussehen; wer ins Bild passen will, liest die Tokens.
 | `nonWorkingDays` | Liste | Arbeitsfreie Wochentage: `data-tl-state~="nonworking"`. |
 | `locale` | string | Sprache für Datum, Uhrzeit und die Namen der Tage. |
 | `editable` | boolean | Termine lassen sich anlegen (Zeiger, „+“), verschieben und in der Länge ändern (Zeiger); ohne sie fehlt das „+“. |
-| `events[]` | Liste | je Termin `id`, `start`, `end`, `allDay`, `title`, `tooltip`, `category`, `color`, `selected`, `movable`, `resizable`. |
+| `events[]` | Liste | je Termin `id`, `start`, `end`, `allDay`, `title`, `tooltip`, `category`, `color`, `selected`, `movable`, `resizable`, `locked`. |
+| `events[].locked` | boolean | Der Termin lässt sich nicht auswählen (`<selectable>` am `<calendar>`): `data-tl-state~="locked"`, kein `aria-selected`; fehlt an jedem anderen Termin. Verschieben und Länge ändern folgen allein `movable` und `resizable`. |
 
 ## Aktionen
 
@@ -25,7 +26,7 @@ Ansage, nicht das Aussehen; wer ins Bild passen will, liest die Tokens.
 |---|---|
 | `navigate` | Heute, zurück, vor in der Leiste (`direction`: `TODAY`, `PREV`, `NEXT`) |
 | `switchGranularity` | Wahl einer Ansicht im `tl-segmented` |
-| `selectEvent` | Klick auf einen Termin; Enter oder Leertaste am fokussierten Termin |
+| `selectEvent` | Klick auf einen Termin; Enter oder Leertaste am fokussierten Termin; nicht an einem gesperrten Termin |
 | `goto` | Tageskopf, Tageszahl im Monat, „+n weitere“, Tag des Mini-Monats (`DAY`); Titel des Mini-Monats (`MONTH`) |
 | `moveEvent`, `resizeEvent` | Ziehen eines Termins bzw. seines Griffs (nur Zeiger) |
 | `createSlot` | Enter im Feld des Platzhalters nach Ziehen über freie Zeit, Klick auf einen Tag (Zeiger) oder „+“ in der Leiste (auch Tastatur); ebenso ein Druck daneben, wenn ein Titel eingegeben ist (ohne Titel verschwindet der Platzhalter). Ein Druck auf den Platzhalter selbst behält ihn und den Fokus im Feld (23.10.) |
@@ -36,7 +37,7 @@ Ansage, nicht das Aussehen; wer ins Bild passen will, liest die Tokens.
 |---|---|
 | `Tab` | Leiste (Knöpfe, Ansichtswahl), dann je Raster: Tagesköpfe, eine Termin-Liste je Raster (ein Tab-Halt); im Monat die Tage (ein Tab-Halt), die Termin-Liste, dann „+n weitere“ |
 | Pfeiltasten in einer Termin-Liste | nächster, vorheriger Termin in der Reihenfolge der Zeit (`useRovingFocus`, im Zeitraster `linear`) |
-| `Enter`, Leertaste am Termin | wählt ihn (`selectEvent`) |
+| `Enter`, Leertaste am Termin | wählt ihn (`selectEvent`); an einem gesperrten nichts |
 | `Home`, `End` im Mini-Monat | erster, letzter Tag der Woche, auch wenn er zum Nachbarmonat gehört |
 | Pfeiltasten in den Tagen des Monats und im Mini-Monat | nächster Tag, Woche darüber und darunter; die Tage sind ein Tab-Halt — heute, wo es zu sehen ist (im Mini-Monat nur im eigenen Monat), sonst der Erste des Monats |
 | Bild auf, Bild ab, Pfeil über den Rand in einem blätternden Mini-Monat | der Nachbarmonat; der Zieltag bekommt den Fokus |
@@ -59,7 +60,7 @@ Verschieben und Länge ändern sind Zeiger-Bedienung, nicht Tastatur (Spec 5c §
 | Termin-Liste | `role="listbox"`, Name `js.calendar.events`; eine je Raster: `tl-calendar__events` in Ganztagszeile und Zeitraster, `tl-calendar__layer` im Monat. Sie enthält nur Termine — keine Tagesknöpfe, kein „+n weitere“, kein Anlegen-Feld |
 | Tage des Monats | `tl-calendar__days` mit `role="group"`, Name: Monat und Jahr (Intl, `locale`) |
 | Titel im Zeitraster | `tl-calendar__event-title` bricht um und endet auf einer ganzen Zeile mit „…“: `-webkit-line-clamp` aus der Höhe des Termins, nach den Zeilen, die über der Uhrzeit hineinpassen (Maße aus Innenabstand und Zeilenhöhen der Tokens, bei Dichtewechsel neu gelesen); passt keine ganze Zeile oder fehlt die Messung, bleibt er ungekürzt; ein schmaler Termin (`narrow`) hält eine Zeile |
-| Termin | `tl-calendar__event` bzw. im Monat mit Uhrzeit `tl-calendar__chip`, `role="option"`, `aria-selected`; Name: Zeit und Titel, ganztägig Titel und `js.calendar.allDay` |
+| Termin | `tl-calendar__event` bzw. im Monat mit Uhrzeit `tl-calendar__chip`, `role="option"`, `aria-selected` (nicht an einem gesperrten Termin); Name: Zeit und Titel, ganztägig Titel und `js.calendar.allDay` |
 | Tageskopf, Tageszahl im Monat, Titel und Tag des Mini-Monats | `button`, Name: das volle Datum (Intl, `locale`) bzw. der Monat |
 | „+n weitere“ | `button`, Name: der sichtbare Text, dann „, “ und das volle Datum (der Name beginnt mit dem, was zu sehen ist) |
 | Heute | `aria-current="date"` am Tageskopf, an der Tageszahl des Monats, am Tag des Mini-Monats |
@@ -127,6 +128,8 @@ Die Schrift setzen die Typo-Klassen im TSX; `calendar.css` setzt keine.
 |---|---|
 | `aria-current="date"` | heute: Tageskopf, Tageszahl des Monats, Tag des Mini-Monats |
 | `aria-selected="true"` | der gewählte Termin (`selected`) |
+| `data-tl-state~="locked"` | ein Termin, der sich nicht auswählen lässt: der Chip zeigt beim Zeigen keine Fläche, der Zeiger bleibt der gewöhnliche (`cursor: default`); `aria-selected` fehlt, das heißt für Hilfstechnik: nicht auswählbar. Den Fokus nimmt er wie jeder andere |
+| `data-tl-state~="movable"` | neben `locked` an einem Termin, der sich hier verschieben lässt: der Zeiger ist der Griff (`grab`) |
 | `aria-pressed` | Tag eines Mini-Monats, in dem ein Tag gewählt wird: `true` am gewählten |
 | `data-tl-role="category-N"` | Termin und Punkt einer Kategorie, `N` = `categoryOf(category)` (1–8); ohne Kategorie kein Attribut |
 | `data-tl-state~="nonworking"` | arbeitsfreier Tag: Tageskopf, Spalte, Tageszelle; der Mini-Monat markiert kein Wochenende (U93) |

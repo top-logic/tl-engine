@@ -176,7 +176,7 @@ describe('a node that cannot be selected', () => {
   });
 
   it('is expanded and offers its context menu', async () => {
-    mountTree({});
+    mountTree({ ownContextMenu: true });
     act(() => nodeAt(LOCKED).querySelector('button')!.click());
     act(() => {
       nodeAt(LOCKED).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 1, clientY: 2 }));

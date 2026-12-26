@@ -12,9 +12,11 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.text.DateFormat;
 import java.text.ParseException;
+import java.time.LocalDateTime;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.Locale;
+import java.util.TimeZone;
 
 import junit.framework.Test;
 
@@ -23,16 +25,20 @@ import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 
+import test.com.top_logic.base.office.DistinctTimeZones;
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
 
 import com.top_logic.base.office.POIUtil;
+import com.top_logic.base.office.excel.ExcelDates;
 import com.top_logic.base.office.excel.ExcelValue;
 import com.top_logic.base.office.excel.handler.POITypeProvider;
 import com.top_logic.base.office.excel.streaming.ExcelWriter;
 import com.top_logic.basic.DateUtil;
+import com.top_logic.basic.format.configured.FormatterService;
 import com.top_logic.basic.time.CalendarUtil;
+import com.top_logic.basic.time.TimeZones;
 import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.provider.LabelProviderService;
 
@@ -187,7 +193,7 @@ public abstract class AbstractExcelWriterTest extends BasicTestCase {
 
 		Workbook workbook = getWorkbook(output);
 		Cell cell = workbook.getSheet(sheetName).getRow(0).getCell(0);
-		Date dateCellValue = cell.getDateCellValue();
+		Date dateCellValue = ExcelDates.getDate(cell);
 		// Check via formatted string instead of date, because toString of date does not contain
 		// milliseconds.
 		assertEquals(
@@ -214,6 +220,93 @@ public abstract class AbstractExcelWriterTest extends BasicTestCase {
 			sheet.getColumnWidth(1));
 	}
 
+	public void testDates() throws IOException {
+		DistinctTimeZones zones = new DistinctTimeZones();
+		try {
+			doTestDates();
+		} finally {
+			zones.restore();
+		}
+	}
+
+	private void doTestDates() throws IOException {
+		LocalDateTime dayValue = LocalDateTime.of(2026, 3, 15, 0, 0);
+		LocalDateTime timeValue = LocalDateTime.of(2026, 3, 15, 1, 30, 45);
+		Date day = DistinctTimeZones.inSystemZone(dayValue);
+		Date time = DistinctTimeZones.inUserZone(timeValue.plusNanos(999_000_000));
+		Calendar calendar = CalendarUtil.createCalendar(TimeZone.getTimeZone("GMT-03:00"));
+		calendar.clear();
+		calendar.set(2026, Calendar.MARCH, 15, 1, 30, 45);
+		calendar.set(Calendar.MILLISECOND, 999);
+		Calendar calendarCopy = CalendarUtil.clone(calendar);
+		LocalDateTime outside = LocalDateTime.of(1899, 12, 30, 0, 0);
+		Date outsideDate = DistinctTimeZones.inSystemZone(outside);
+
+		File output;
+		int styles;
+		int stylesAfterRepetition;
+		ExcelWriter writer = newExcelWriter();
+		try {
+			writer.newTable("dates");
+			writeDateRow(writer, day, time, calendar, outsideDate);
+			writer.newRow();
+			ExcelValue formattedDay = new ExcelValue(0, 0, day);
+			formattedDay.setDataFormat(ExcelValue.DATE_FORMAT_D_MMM_YY);
+			writer.write(formattedDay);
+			ExcelValue formattedTime = new ExcelValue(0, 0, time);
+			formattedTime.setDataFormat(ExcelValue.DATE_FORMAT_D_MMM_YY);
+			writer.write(formattedTime);
+
+			styles = writer.getWorkbook().getNumCellStyles();
+			for (int n = 0; n < 20; n++) {
+				writer.newRow();
+				writeDateRow(writer, day, time, calendar, outsideDate);
+			}
+			stylesAfterRepetition = writer.getWorkbook().getNumCellStyles();
+
+			writer.newTable("days");
+			writer.write(day);
+		} finally {
+			output = writer.close();
+		}
+		assertEquals("Styles are shared.", styles, stylesAfterRepetition);
+		assertEquals("Written value is not modified.", calendarCopy, calendar);
+
+		try (Workbook workbook = getWorkbook(output)) {
+			Sheet sheet = workbook.getSheet("dates");
+			for (int offset : new int[] { 0, 4 }) {
+				assertDateCell(sheet, 0, offset, dayValue, ExcelValue.DATE_FORMAT_STANDARD);
+				assertDateCell(sheet, 0, offset + 1, timeValue, ExcelValue.DATE_TIME_FORMAT_STANDARD);
+				assertDateCell(sheet, 0, offset + 2, timeValue, ExcelValue.DATE_TIME_FORMAT_STANDARD);
+
+				Cell text = sheet.getRow(0).getCell(offset + 3);
+				assertEquals(CellType.STRING, text.getCellType());
+				assertEquals(ExcelDates.toText(outside), text.getStringCellValue());
+
+				assertTrue("Column fits the time.",
+					sheet.getColumnWidth(offset + 1) > workbook.getSheet("days").getColumnWidth(0));
+			}
+			assertDateCell(sheet, 1, 0, dayValue, ExcelValue.DATE_FORMAT_D_MMM_YY);
+			assertDateCell(sheet, 1, 1, timeValue, ExcelValue.DATE_FORMAT_D_MMM_YY);
+		}
+	}
+
+	private static void writeDateRow(ExcelWriter writer, Object... values) throws IOException {
+		for (Object value : values) {
+			writer.write(value);
+		}
+		for (Object value : values) {
+			writer.write(new ExcelValue(0, 0, value));
+		}
+	}
+
+	private static void assertDateCell(Sheet sheet, int row, int col, LocalDateTime value, String format) {
+		Cell cell = sheet.getRow(row).getCell(col);
+		assertEquals(CellType.NUMERIC, cell.getCellType());
+		assertEquals(value, cell.getLocalDateTimeCellValue());
+		assertEquals(format, cell.getCellStyle().getDataFormatString());
+	}
+
 	private Workbook getWorkbook(File f) throws FileNotFoundException, IOException {
 		try (FileInputStream in = new FileInputStream(f)) {
 			return POIUtil.newWorkbook(f.getName(), in);
@@ -226,6 +319,8 @@ public abstract class AbstractExcelWriterTest extends BasicTestCase {
 	public static Test suite(Class<? extends AbstractExcelWriterTest> testClass) {
 		return KBSetup.getSingleKBTest(
 			ServiceTestSetup.createSetup(testClass,
+				TimeZones.Module.INSTANCE,
+				FormatterService.Module.INSTANCE,
 				LabelProviderService.Module.INSTANCE,
 				POITypeProvider.Module.INSTANCE));
 	}

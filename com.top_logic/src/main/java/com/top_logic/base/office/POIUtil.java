@@ -12,6 +12,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Collection;
+import java.util.Date;
 import java.util.Iterator;
 import java.util.Locale;
 import java.util.Map;
@@ -44,6 +45,7 @@ import org.apache.poi.xssf.usermodel.XSSFFormulaEvaluator;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 
 import com.top_logic.base.office.excel.ExcelAccess;
+import com.top_logic.base.office.excel.ExcelDates;
 import com.top_logic.base.office.excel.ExcelValue;
 import com.top_logic.base.office.style.FontProperties;
 import com.top_logic.base.office.style.TextOffset;
@@ -1171,8 +1173,14 @@ public class POIUtil {
 
 	/**
 	 * Ensures that POI uses the {@link TimeZone} of the <i>TopLogic</i> System
-	 * ({@link TimeZones#systemTimeZone()}) and the {@link Locale} of the current user for the
-	 * export and import.
+	 * ({@link TimeZones#systemTimeZone()}) and the {@link Locale} of the current user during an
+	 * export or import.
+	 * 
+	 * <p>
+	 * POI uses these settings when it formats and parses values, and for a {@link Date} passed
+	 * directly to a cell, e.g. by an application-defined {@link PoiTypeHandler}. The dates written
+	 * and read by the export and import itself do not depend on them, see {@link ExcelDates}.
+	 * </p>
 	 * 
 	 * <p>
 	 * This call must be reverted after successful export or import using

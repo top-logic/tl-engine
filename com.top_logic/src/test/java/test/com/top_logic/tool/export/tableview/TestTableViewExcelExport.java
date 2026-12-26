@@ -9,6 +9,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Date;
@@ -30,15 +31,18 @@ import org.apache.poi.ss.util.PaneInformation;
 import org.apache.poi.xssf.usermodel.XSSFRow;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 
+import test.com.top_logic.base.office.DistinctTimeZones;
 import test.com.top_logic.base.office.ZipGaps;
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
 
+import com.top_logic.base.office.excel.ExcelDates;
 import com.top_logic.base.office.excel.ExcelValue;
 import com.top_logic.base.office.excel.handler.POITypeProvider;
 import com.top_logic.basic.AbortExecutionException;
 import com.top_logic.basic.io.binary.BinaryData;
+import com.top_logic.basic.time.TimeZones;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.table.Aggregator;
@@ -179,8 +183,37 @@ public class TestTableViewExcelExport extends BasicTestCase {
 		Cell due = sheet.getRow(1).getCell(3);
 		assertEquals(CellType.NUMERIC, due.getCellType());
 		assertTrue(DateUtil.isCellDateFormatted(due));
-		assertEquals(DUE, due.getDateCellValue());
+		assertEquals(DUE, ExcelDates.getDate(due));
 		assertEquals("auth; bug", text(sheet, 1, 4));
+	}
+
+	/**
+	 * Writes a day as that day and a point in time in the time zone of the user, displayed with its
+	 * time.
+	 */
+	public void testDates() throws IOException {
+		DistinctTimeZones zones = new DistinctTimeZones();
+		try {
+			LocalDateTime day = LocalDateTime.of(2026, 3, 15, 0, 0);
+			LocalDateTime time = LocalDateTime.of(2026, 3, 15, 1, 30, 45);
+			List<Date> dates = List.of(DistinctTimeZones.inSystemZone(day), DistinctTimeZones.inUserZone(time));
+			List<Column<Date, ?>> columns = List.of(
+				DefaultColumn.<Date, Date> builder("date", d -> d).label(ResKey.text("Date")).build());
+			DefaultTableView<Date> view = DefaultTableView.create(columns, new ListRowSource<>(dates, columns));
+
+			for (boolean streaming : new boolean[] { true, false }) {
+				Sheet sheet = sheet(export().setStreaming(streaming), view);
+
+				Cell dayCell = sheet.getRow(1).getCell(0);
+				assertEquals(day, dayCell.getLocalDateTimeCellValue());
+				assertEquals(ExcelValue.DATE_FORMAT_STANDARD, dayCell.getCellStyle().getDataFormatString());
+				Cell timeCell = sheet.getRow(2).getCell(0);
+				assertEquals(time, timeCell.getLocalDateTimeCellValue());
+				assertEquals(ExcelValue.DATE_TIME_FORMAT_STANDARD, timeCell.getCellStyle().getDataFormatString());
+			}
+		} finally {
+			zones.restore();
+		}
 	}
 
 	/**
@@ -668,6 +701,7 @@ public class TestTableViewExcelExport extends BasicTestCase {
 	public static Test suite() {
 		return KBSetup.getSingleKBTest(
 			ServiceTestSetup.createSetup(TestTableViewExcelExport.class,
+				TimeZones.Module.INSTANCE,
 				LabelProviderService.Module.INSTANCE,
 				POITypeProvider.Module.INSTANCE));
 	}

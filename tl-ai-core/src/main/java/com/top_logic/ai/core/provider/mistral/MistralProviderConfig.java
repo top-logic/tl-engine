@@ -10,11 +10,14 @@ import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
+import com.top_logic.basic.config.order.DisplayOrder;
 import com.top_logic.ai.core.provider.AbstractLLMProviderConfig;
 import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderConfig;
 import com.top_logic.ai.core.provider.PdfInput;
 import com.top_logic.ai.core.provider.chatcompletions.ChatCompletionsProvider;
+import com.top_logic.ai.core.provider.chatcompletions.ReasoningOffConfig;
+import com.top_logic.ai.core.provider.chatcompletions.ReasoningOffParameters;
 import com.top_logic.ai.core.provider.catalog.CatalogApi;
 
 /**
@@ -33,7 +36,19 @@ public class MistralProviderConfig extends AbstractLLMProviderConfig<MistralProv
 	/**
 	 * Configuration for {@link MistralProviderConfig}.
 	 */
-	public interface Config extends AbstractLLMProviderConfig.Config {
+	@DisplayOrder({
+		LLMProviderConfig.Config.CATALOG_PROVIDER_ID,
+		LLMProviderConfig.Config.BASE_URL,
+		LLMProviderConfig.Config.AUTHENTICATION,
+		LLMProviderConfig.Config.MODELS,
+		LLMProviderConfig.Config.CONNECT_TIMEOUT,
+		LLMProviderConfig.Config.REQUEST_TIMEOUT,
+		LLMProviderConfig.Config.PDF_INPUT,
+		LLMProviderConfig.Config.PDF_MAX_PAGES,
+		ReasoningOffConfig.REASONING_OFF_PARAMETERS,
+		LLMProviderConfig.Config.CUSTOM_HEADERS,
+	})
+	public interface Config extends AbstractLLMProviderConfig.Config, ReasoningOffConfig {
 
 		/**
 		 * The root of the API including its version, in front of the path
@@ -72,6 +87,7 @@ public class MistralProviderConfig extends AbstractLLMProviderConfig<MistralProv
 		Config config = getConfig();
 		return new MistralProvider(
 			getCredentials(), getClientTLS(), apiRoot(),
-			config.getConnectTimeout(), config.getRequestTimeout(), config.getCustomHeaders());
+			config.getConnectTimeout(), config.getRequestTimeout(), config.getCustomHeaders())
+				.withReasoningOff(ReasoningOffParameters.of(config, getCatalogProviderId()));
 	}
 }

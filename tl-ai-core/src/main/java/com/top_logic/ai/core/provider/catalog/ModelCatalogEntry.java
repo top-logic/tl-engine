@@ -23,6 +23,7 @@ import com.top_logic.basic.config.constraint.impl.Positive;
 import com.top_logic.basic.config.order.DisplayOrder;
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.provider.OutputLimit;
+import com.top_logic.ai.core.provider.chatcompletions.ReasoningOffConfig;
 
 /**
  * Configuration of the model metadata an administrator gives the {@link LLMProviderService} in
@@ -142,7 +143,9 @@ public class ModelCatalogEntry {
 	 * <p>
 	 * <b>Reasoning.</b> The reasoning levels, the reasoning switch and the reasoning budget say how the
 	 * reasoning of the model can be controlled. An override that sets one of them replaces all three of
-	 * the catalog; one that sets none keeps them.
+	 * the catalog; one that sets none keeps them. An override that sets the parameters switching the
+	 * reasoning off has the reasoning switch, unless it denies it; if it sets none of the three, the
+	 * reasoning levels and the reasoning budget stay those of the catalog.
 	 * </p>
 	 */
 	@DisplayOrder({
@@ -153,6 +156,7 @@ public class ModelCatalogEntry {
 		OverrideConfig.REASONING_SWITCH,
 		OverrideConfig.REASONING_MIN_BUDGET,
 		OverrideConfig.REASONING_MAX_BUDGET,
+		OverrideConfig.REASONING_OFF_PARAMETERS,
 		OverrideConfig.TOOL_CALL,
 		OverrideConfig.TEMPERATURE,
 		OverrideConfig.INPUT_PRICE,
@@ -161,7 +165,7 @@ public class ModelCatalogEntry {
 		OverrideConfig.CACHE_WRITE_PRICE,
 		OverrideConfig.REASONING_PRICE,
 	})
-	public interface OverrideConfig extends NamedConfigMandatory, PriceProperties {
+	public interface OverrideConfig extends NamedConfigMandatory, PriceProperties, ReasoningOffConfig {
 
 		/** @see #getContextWindow() */
 		String CONTEXT_WINDOW = "context-window";
@@ -233,7 +237,7 @@ public class ModelCatalogEntry {
 		 *
 		 * <p>
 		 * Empty means yes if the override says how the reasoning can be controlled (reasoning levels,
-		 * reasoning switch or reasoning budget), and otherwise what the catalog says. A model the
+		 * reasoning switch, reasoning budget or the parameters switching the reasoning off), and otherwise what the catalog says. A model the
 		 * catalog does not list then does not reason.
 		 * </p>
 		 *
@@ -259,6 +263,10 @@ public class ModelCatalogEntry {
 
 		/**
 		 * Whether the reasoning of the model can be switched on and off.
+		 *
+		 * <p>
+		 * Empty means yes if the override sets the parameters switching the reasoning off.
+		 * </p>
 		 *
 		 * <p>
 		 * With "no" and without reasoning levels and reasoning budget, the reasoning of the model
@@ -372,7 +380,7 @@ public class ModelCatalogEntry {
 	private static ModelInfo.ModelCapabilities capabilitiesOf(OverrideConfig config,
 			ModelInfo.ModelCapabilities catalog) {
 		ModelInfo.ModelCapabilities inherited = catalog == null ? DEFAULT_CAPABILITIES : catalog;
-		ModelInfo.ReasoningOptions stated = reasoningOptionsOf(config);
+		ModelInfo.ReasoningOptions stated = reasoningOptionsOf(config, inherited.reasoningOptions());
 		boolean reasoning = valueOf(config.getReasoning(), stated != null || inherited.reasoning());
 		ModelInfo.ReasoningOptions options = stated != null ? stated : inherited.reasoningOptions();
 		return new ModelInfo.ModelCapabilities(
@@ -392,17 +400,29 @@ public class ModelCatalogEntry {
 	}
 
 	/**
-	 * The reasoning options an override states, <code>null</code> if it states none.
+	 * The reasoning options of a model whose override says something about them, <code>null</code> if
+	 * it says nothing.
+	 *
+	 * @param catalog
+	 *        The options the catalog lists for the model, <code>null</code> if they are not known. They
+	 *        apply to an override that only says how the reasoning is switched off.
 	 */
-	private static ModelInfo.ReasoningOptions reasoningOptionsOf(OverrideConfig config) {
+	private static ModelInfo.ReasoningOptions reasoningOptionsOf(OverrideConfig config,
+			ModelInfo.ReasoningOptions catalog) {
 		List<String> levels = config.getReasoningLevels();
 		Boolean toggle = config.getReasoningSwitch();
 		Integer min = config.getReasoningMinBudget();
 		Integer max = config.getReasoningMaxBudget();
+		// Whoever knows how the reasoning is switched off says that it can be.
+		boolean offKnown = config.getReasoningOffParameters() != null;
 		if (levels.isEmpty() && toggle == null && min == null && max == null) {
-			return null;
+			if (!offKnown) {
+				return null;
+			}
+			return catalog == null ? new ModelInfo.ReasoningOptions(List.of(), true, null)
+				: new ModelInfo.ReasoningOptions(catalog.levels(), true, catalog.budget());
 		}
-		return new ModelInfo.ReasoningOptions(levels, valueOf(toggle, false),
+		return new ModelInfo.ReasoningOptions(levels, valueOf(toggle, offKnown),
 			min == null && max == null ? null : new ModelInfo.TokenBudget(min, max));
 	}
 

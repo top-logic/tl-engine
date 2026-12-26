@@ -2945,7 +2945,7 @@ public class AgentLoop {
 			contextWindow = Math.min(contextWindow, info.limits().contextWindow());
 		}
 		_config = _config.withModel(target, contextWindow,
-			ModelOptions.forTarget(_config.modelOptions(), family, info));
+			ModelOptions.forTarget(_config.modelOptions(), family, target, info));
 		_provider = provider;
 		_activeIndex = _chainIndex;
 		context.executionHandle().setModel(target.model(), providerId);

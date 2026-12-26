@@ -38,7 +38,8 @@ public class TestApiFamily extends TestCase {
 	private static final String NOVA = "amazon.nova-pro-v1:0";
 
 	private static final Map<String, Object> RUN_OPTIONS = Map.of(
-		ProviderRequest.THINKING_EFFORT, "high",
+		ProviderRequest.REASONING,
+			new ReasoningSetting.Level(ReasoningEffort.HIGH, ReasoningEffort.HIGH, "high"),
 		ProviderRequest.TOP_K, Integer.valueOf(40),
 		ProviderRequest.CACHE_TTL, "1h");
 
@@ -92,9 +93,10 @@ public class TestApiFamily extends TestCase {
 	 */
 	public void testClaudeOnBedrockKeepsAnthropicOptions() {
 		Map<String, Object> options = ModelOptions.forTarget(RUN_OPTIONS,
-			_service.getApiFamily(ModelRef.of(BEDROCK, CLAUDE)), _service.getModel(CLAUDE));
+			_service.getApiFamily(ModelRef.of(BEDROCK, CLAUDE)), ModelRef.of(BEDROCK, CLAUDE), _service.getModel(CLAUDE));
 
-		assertEquals("high", options.get(ProviderRequest.THINKING_EFFORT));
+		assertEquals(new ReasoningSetting.Level(ReasoningEffort.HIGH, ReasoningEffort.HIGH, "high"),
+			options.get(ProviderRequest.REASONING));
 		assertEquals(Integer.valueOf(40), options.get(ProviderRequest.TOP_K));
 		assertEquals("1h", options.get(ProviderRequest.CACHE_TTL));
 	}
@@ -104,9 +106,9 @@ public class TestApiFamily extends TestCase {
 	 */
 	public void testOtherModelOnBedrockGetsNoAnthropicOptions() {
 		Map<String, Object> options = ModelOptions.forTarget(RUN_OPTIONS,
-			_service.getApiFamily(ModelRef.of(BEDROCK, NOVA)), _service.getModel(NOVA));
+			_service.getApiFamily(ModelRef.of(BEDROCK, NOVA)), ModelRef.of(BEDROCK, NOVA), _service.getModel(NOVA));
 
-		assertNull(options.get(ProviderRequest.THINKING_EFFORT));
+		assertEquals(new ReasoningSetting.Unset(ReasoningEffort.HIGH), options.get(ProviderRequest.REASONING));
 		assertNull(options.get(ProviderRequest.TOP_K));
 		assertNull(options.get(ProviderRequest.CACHE_TTL));
 	}

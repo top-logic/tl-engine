@@ -28,6 +28,8 @@ import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderConfig;
 import com.top_logic.ai.core.provider.PdfInput;
 import com.top_logic.ai.core.provider.chatcompletions.ChatCompletionsProvider;
+import com.top_logic.ai.core.provider.chatcompletions.ReasoningOffConfig;
+import com.top_logic.ai.core.provider.chatcompletions.ReasoningOffParameters;
 import com.top_logic.ai.core.provider.chatcompletions.TokenLimitParam;
 import com.top_logic.ai.core.provider.catalog.CatalogApi;
 
@@ -73,9 +75,10 @@ public class AzureOpenAIProviderConfig extends AbstractLLMProviderConfig<AzureOp
 		LLMProviderConfig.Config.REQUEST_TIMEOUT,
 		LLMProviderConfig.Config.PDF_INPUT,
 		LLMProviderConfig.Config.PDF_MAX_PAGES,
+		ReasoningOffConfig.REASONING_OFF_PARAMETERS,
 		LLMProviderConfig.Config.CUSTOM_HEADERS,
 	})
-	public interface Config extends AbstractLLMProviderConfig.Config {
+	public interface Config extends AbstractLLMProviderConfig.Config, ReasoningOffConfig {
 
 		/** Configuration property name for {@link #getApiVersion()}. */
 		String API_VERSION = "api-version";
@@ -163,7 +166,8 @@ public class AzureOpenAIProviderConfig extends AbstractLLMProviderConfig<AzureOp
 			getCredentials(), getClientTLS(), normalizedBaseUrl(), connectTimeout, requestTimeout, customHeaders,
 			"/openai/deployments/{model}/chat/completions",
 			Map.of("api-version", apiVersion),
-			TokenLimitParam.MAX_COMPLETION_TOKENS);
+			TokenLimitParam.MAX_COMPLETION_TOKENS)
+				.withReasoningOff(ReasoningOffParameters.of(config, getCatalogProviderId()));
 	}
 
 	@Override

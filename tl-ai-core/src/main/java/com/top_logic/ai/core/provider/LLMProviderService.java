@@ -67,6 +67,7 @@ import com.top_logic.ai.core.provider.catalog.ModelInfo;
 import com.top_logic.ai.core.provider.catalog.ModelsDevFetcher;
 import com.top_logic.ai.core.provider.catalog.ProviderOptions;
 import com.top_logic.ai.core.provider.catalog.ResolvedModel;
+import com.top_logic.ai.core.provider.chatcompletions.ReasoningOffParameters;
 import com.top_logic.ai.core.provider.health.FailoverConfig;
 import com.top_logic.ai.core.provider.health.ModelAvailability;
 import com.top_logic.layout.form.values.edit.annotation.OptionLabels;
@@ -1377,6 +1378,22 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	 */
 	public ModelInfo getModel(String modelId) {
 		return infoOf(getCatalogEntry(modelId));
+	}
+
+	/**
+	 * How the reasoning of the given model is switched off in the Chat Completions API according to its
+	 * {@link ModelCatalogConfig#getModelOverrides() model override}.
+	 *
+	 * @param model
+	 *        The model name.
+	 * @return The fields to add to the request, <code>null</code> if there is no model override or if
+	 *         it states none.
+	 */
+	public ReasoningOffParameters getReasoningOffParameters(String model) {
+		ModelCatalogConfig catalogConfig = getConfig().getModelCatalog();
+		ModelCatalogEntry.OverrideConfig override =
+			catalogConfig == null ? null : catalogConfig.getModelOverrides().get(model);
+		return override == null ? null : override.getReasoningOffParameters();
 	}
 
 	private static ModelInfo infoOf(ResolvedModel entry) {

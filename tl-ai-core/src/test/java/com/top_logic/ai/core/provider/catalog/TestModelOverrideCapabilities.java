@@ -78,6 +78,29 @@ public class TestModelOverrideCapabilities extends TestCase {
 			options("reasoning-max-budget='8000'", LISTED));
 	}
 
+	/** Who says how the reasoning is switched off says that it can be, and nothing else. */
+	public void testOffParametersImplyTheSwitch() throws ConfigurationException {
+		String off = "reasoning-off-parameters='{\"a\": false}' ";
+		ReasoningOptions onlySwitch = new ReasoningOptions(List.of(), true, null);
+
+		ModelCapabilities unlisted = resolve(off, null).capabilities();
+		assertTrue(unlisted.reasoning());
+		assertEquals(onlySwitch, unlisted.reasoningOptions());
+
+		TokenBudget budget = new TokenBudget(1024, 32000);
+		ModelInfo levels = new ModelInfo("m", "family", LISTED.limits(),
+			new ModelCapabilities(true, true, true, false, false, null, null,
+				new ReasoningOptions(List.of("low", "high"), false, budget)),
+			null, null, false, null);
+		assertEquals(new ReasoningOptions(List.of("low", "high"), true, budget), options(off, levels));
+
+		assertEquals("Other stated options replace the catalog.", new ReasoningOptions(List.of("max"), true, null),
+			options(off + "reasoning-levels='max'", levels));
+		assertEquals(ReasoningOptions.NONE, options(off + "reasoning-switch='false'", levels));
+		assertNull(options(off + "reasoning='false'", levels));
+		assertFalse(resolve(off + "reasoning='false'", null).capabilities().reasoning());
+	}
+
 	/** A model that does not reason has no reasoning options. */
 	public void testNoReasoning() throws ConfigurationException {
 		ModelCapabilities inherited = resolve("reasoning='false'", LISTED).capabilities();

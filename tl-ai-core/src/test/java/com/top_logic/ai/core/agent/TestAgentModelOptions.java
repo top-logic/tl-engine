@@ -14,6 +14,9 @@ import junit.framework.TestSuite;
 import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
+import com.top_logic.ai.core.provider.ProviderRequest;
+import com.top_logic.ai.core.provider.ReasoningEffort;
+import com.top_logic.ai.core.provider.ReasoningSetting;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
@@ -82,9 +85,9 @@ public class TestAgentModelOptions extends TestCase {
 		for (String provider : new String[] { PROVIDER, null }) {
 			Map<String, Object> options = AgentFactory.buildModelOptions(assignment(provider), info);
 
-			assertEquals("high", options.get("thinking_effort"));
+			assertEquals(new ReasoningSetting.Level(ReasoningEffort.HIGH, ReasoningEffort.HIGH, "high"),
+				options.get(ProviderRequest.REASONING));
 			assertEquals(Integer.valueOf(40), options.get("top_k"));
-			assertFalse(options.containsKey("reasoning_effort"));
 		}
 	}
 

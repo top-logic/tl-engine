@@ -12,6 +12,7 @@ import java.util.function.Predicate;
 import com.top_logic.ai.core.message.AssistantMessage;
 import com.top_logic.ai.core.provider.ModelRef;
 import com.top_logic.ai.core.provider.OutputLimit;
+import com.top_logic.ai.core.provider.ProviderRequest;
 import com.top_logic.ai.core.provider.ResponseFormat;
 import com.top_logic.ai.core.provider.ToolChoice;
 
@@ -28,7 +29,7 @@ import com.top_logic.ai.core.provider.ToolChoice;
  *                            output limit the catalog knows for the model, see
  *                            {@link OutputLimit#of(int, com.top_logic.ai.core.provider.catalog.ModelInfo)}
  * @param modelOptions        provider-specific options (temperature, {@code topP},
- *                            {@code thinking_effort}, etc.)
+ *                            {@link ProviderRequest#REASONING}, etc.)
  * @param contextWindowTokens total context window size in tokens (used for memory/compaction)
  * @param maxRetries          automatic retry attempts on transient provider errors (rate
  *                            limited, overloaded) before the run fails or moves on to a fallback

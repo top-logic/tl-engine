@@ -58,6 +58,8 @@ import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.provider.ModelRef;
 import com.top_logic.ai.core.provider.OutputLimit;
 import com.top_logic.ai.core.provider.ProviderRequest;
+import com.top_logic.ai.core.provider.ReasoningEffort;
+import com.top_logic.ai.core.provider.ReasoningSetting;
 import com.top_logic.ai.core.provider.ToolChoice;
 import com.top_logic.ai.core.provider.catalog.ModelCatalogEntry;
 import com.top_logic.ai.core.provider.catalog.ModelInfo;
@@ -1175,12 +1177,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 
 		// Anthropic-specific options
 		if (ApiFamilies.ANTHROPIC.equals(family)) {
-			if (modelInfo.capabilities().reasoning()) {
-				String thinkingEffort = assignment.thinkingEffort();
-				if (thinkingEffort != null) {
-					options.put(ProviderRequest.THINKING_EFFORT, thinkingEffort.toLowerCase());
-				}
-			}
+			putReasoning(options, assignment.thinkingEffort(), assignment.model(), modelInfo);
 			Integer topK = assignment.topK();
 			if (topK != null) {
 				options.put(ProviderRequest.TOP_K, topK);
@@ -1189,19 +1186,23 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 
 		// OpenAI/xAI-specific options
 		if (ApiFamilies.OPENAI.equals(family) || ApiFamilies.XAI.equals(family)) {
+			putReasoning(options, assignment.reasoningEffort(), assignment.model(), modelInfo);
 			if (modelInfo.capabilities().reasoning()) {
-				String reasoningEffort = assignment.reasoningEffort();
-				if (reasoningEffort != null) {
-					options.put("reasoning_effort", reasoningEffort.toLowerCase());
-				}
 				String reasoningSummary = assignment.reasoningSummary();
 				if (reasoningSummary != null) {
-					options.put("reasoning_summary", reasoningSummary.toLowerCase());
+					options.put(ProviderRequest.REASONING_SUMMARY, reasoningSummary.toLowerCase());
 				}
 			}
 		}
 
 		return options.isEmpty() ? Map.of() : Map.copyOf(options);
+	}
+
+	private static void putReasoning(Map<String, Object> options, String effort, ModelRef model, ModelInfo modelInfo) {
+		ReasoningEffort wish = ReasoningEffort.parse(effort);
+		if (wish != null) {
+			options.put(ProviderRequest.REASONING, ReasoningSetting.forModel(wish, model.toString(), modelInfo));
+		}
 	}
 
 	/**

@@ -27,11 +27,15 @@ import com.top_logic.ai.core.message.UserMessage;
 import com.top_logic.ai.core.provider.DataUris;
 import com.top_logic.ai.core.provider.ProviderException;
 import com.top_logic.ai.core.provider.ProviderRequest;
+import com.top_logic.ai.core.provider.ReasoningEffort;
+import com.top_logic.ai.core.provider.ReasoningLog;
+import com.top_logic.ai.core.provider.ReasoningSetting;
 import com.top_logic.ai.core.provider.ResponseFormat;
 import com.top_logic.ai.core.provider.ToolChoice;
 import com.top_logic.ai.core.provider.anthropic.AnthropicRequestBuilder;
 import com.top_logic.ai.core.provider.anthropic.AnthropicRequestBuilder.ThinkingParams;
 import com.top_logic.ai.core.provider.anthropic.messages.AnthropicRequest;
+import com.top_logic.ai.core.provider.chatcompletions.messages.ChatCompletionsRequest;
 import com.top_logic.ai.tool.api.ToolSchema;
 
 import de.haumacher.msgbuf.io.StringW;
@@ -91,6 +95,27 @@ public final class BedrockConverseRequestBuilder {
 	/** Field of a {@link #REASONING_CONTENT} with the opaque, base64 encoded content of redacted reasoning. */
 	static final String REDACTED_CONTENT = "redactedContent";
 
+	/** Part of the IDs of the Nova 2 models. */
+	private static final String NOVA_2 = "amazon.nova-2-";
+
+	/** Parts of the IDs of the GLM models that take an effort. */
+	private static final List<String> GLM_WITH_EFFORT = List.of("zai.glm-5.3", "zai.glm-5.4");
+
+	/** Additional field of Nova with its reasoning configuration. */
+	private static final String NOVA_REASONING = "reasoningConfig";
+
+	/** Field of {@link #NOVA_REASONING} that switches the reasoning. */
+	private static final String NOVA_REASONING_TYPE = "type";
+
+	/** {@link #NOVA_REASONING_TYPE} of a model that reasons. */
+	private static final String NOVA_ENABLED = "enabled";
+
+	/** {@link #NOVA_REASONING_TYPE} of a model that does not reason. */
+	private static final String NOVA_DISABLED = "disabled";
+
+	/** Field of {@link #NOVA_REASONING} with the effort level. */
+	private static final String NOVA_REASONING_EFFORT = "maxReasoningEffort";
+
 	private BedrockConverseRequestBuilder() {
 		// Static utility class.
 	}
@@ -129,7 +154,8 @@ public final class BedrockConverseRequestBuilder {
 		body.put("messages", messages);
 
 		// inferenceConfig: maxTokens, temperature and topP, each only if present
-		Map<String, Object> inferenceConfig = buildInferenceConfig(request);
+		Reasoning reasoning = claude ? claudeReasoning(request) : reasoning(request);
+		Map<String, Object> inferenceConfig = buildInferenceConfig(request, reasoning);
 		if (!inferenceConfig.isEmpty()) {
 			body.put("inferenceConfig", inferenceConfig);
 		}
@@ -139,11 +165,8 @@ public final class BedrockConverseRequestBuilder {
 			body.put("toolConfig", buildToolConfig(request, cacheTtl));
 		}
 
-		if (claude) {
-			Map<String, Object> additional = buildClaudeFields(request);
-			if (!additional.isEmpty()) {
-				body.put(ADDITIONAL_MODEL_REQUEST_FIELDS, additional);
-			}
+		if (!reasoning.fields().isEmpty()) {
+			body.put(ADDITIONAL_MODEL_REQUEST_FIELDS, reasoning.fields());
 		}
 
 		StringW buffer = new StringW();
@@ -187,22 +210,85 @@ public final class BedrockConverseRequestBuilder {
 	 * Anthropic API.
 	 * </p>
 	 */
-	private static Map<String, Object> buildClaudeFields(ProviderRequest request) {
+	private static Reasoning claudeReasoning(ProviderRequest request) {
 		Map<String, Object> fields = new LinkedHashMap<>();
-		ThinkingParams thinking = AnthropicRequestBuilder.thinkingParams(request.model(),
-			request.requiredOutputLimit(), request.modelOptions());
+		ThinkingParams thinking = AnthropicRequestBuilder.thinkingParams(request);
 		if (thinking != null) {
-			fields.put(AnthropicRequest.THINKING__PROP, thinking.thinking());
+			if (thinking.thinking() != null) {
+				fields.put(AnthropicRequest.THINKING__PROP, thinking.thinking());
+			}
 			if (thinking.effort() != null) {
 				fields.put(AnthropicRequest.OUTPUT_CONFIG__PROP,
 					Map.of(AnthropicRequestBuilder.OUTPUT_CONFIG_EFFORT, thinking.effort()));
 			}
 		}
-		Long topK = AnthropicRequestBuilder.topK(request.modelOptions());
+		Map<String, Object> options = AnthropicRequestBuilder.acceptedOptions(request, thinking);
+		Long topK = AnthropicRequestBuilder.topK(options);
 		if (topK != null) {
 			fields.put(AnthropicRequest.TOP_K__PROP, topK);
 		}
-		return fields;
+		return new Reasoning(fields, options, true);
+	}
+
+	/**
+	 * What the reasoning of a request means for its other parts.
+	 *
+	 * @param fields
+	 *        The {@link #ADDITIONAL_MODEL_REQUEST_FIELDS}, empty for none.
+	 * @param options
+	 *        The model options the model accepts together with the reasoning.
+	 * @param outputLimit
+	 *        Whether the model accepts an output limit together with the reasoning.
+	 */
+	private record Reasoning(Map<String, Object> fields, Map<String, Object> options, boolean outputLimit) {
+		// Only values.
+	}
+
+	/**
+	 * Translates the {@link ReasoningSetting} of a request to a model other than Claude.
+	 *
+	 * <p>
+	 * The Converse API has no field for the reasoning, each vendor has its own among the
+	 * {@link #ADDITIONAL_MODEL_REQUEST_FIELDS}. Known are those of the models whose documentation at
+	 * Amazon names one: Nova 2 and GLM 5.3 and 5.4.
+	 * </p>
+	 *
+	 * @see "https://docs.aws.amazon.com/nova/latest/nova2-userguide/extended-thinking.html"
+	 * @see "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-zai-glm-5-4.html"
+	 */
+	private static Reasoning reasoning(ProviderRequest request) {
+		Map<String, Object> options = request.modelOptions();
+		ReasoningSetting setting = ReasoningSetting.of(options);
+		if (setting == null || setting instanceof ReasoningSetting.Unset) {
+			return new Reasoning(Map.of(), options, true);
+		}
+		String model = request.model();
+		if (model.contains(NOVA_2)) {
+			if (setting.isOff()) {
+				return new Reasoning(Map.of(NOVA_REASONING, Map.of(NOVA_REASONING_TYPE, NOVA_DISABLED)), options,
+					true);
+			}
+			if (setting instanceof ReasoningSetting.Level level) {
+				Map<String, Object> fields = Map.of(NOVA_REASONING,
+					Map.of(NOVA_REASONING_TYPE, NOVA_ENABLED, NOVA_REASONING_EFFORT, level.name()));
+				if (level.effort().compareTo(ReasoningEffort.HIGH) < 0) {
+					return new Reasoning(fields, options, true);
+				}
+				// Nova refuses a request with high effort that limits the output or steers the sampling.
+				ReasoningLog.log("The output limit, the temperature and top_p are not sent to the model '" + model
+					+ "': it does not take them with the reasoning effort '" + level.name() + "'.");
+				return new Reasoning(fields, Map.of(), false);
+			}
+		} else if (GLM_WITH_EFFORT.stream().anyMatch(model::contains)) {
+			setting = setting.withoutSwitch(model, "Amazon Bedrock documents no switch for it.");
+			if (setting instanceof ReasoningSetting.Level level) {
+				return new Reasoning(Map.of(ChatCompletionsRequest.REASONING_EFFORT__PROP, level.name()), options,
+					true);
+			}
+		}
+		ReasoningLog.ignored(model, setting,
+			"Amazon Bedrock documents no field of the Converse API for it.");
+		return new Reasoning(Map.of(), options, true);
 	}
 
 	/**
@@ -490,18 +576,18 @@ public final class BedrockConverseRequestBuilder {
 		return block;
 	}
 
-	private static Map<String, Object> buildInferenceConfig(ProviderRequest request) {
+	private static Map<String, Object> buildInferenceConfig(ProviderRequest request, Reasoning reasoning) {
 		Map<String, Object> cfg = new LinkedHashMap<>();
 		if (BedrockConverseProviderConfig.isClaude(request.model())) {
 			// Claude is asked with a limit, as on the Anthropic API: its thinking budget is derived
 			// from it, see BedrockConverseProvider.requiresOutputLimit().
 			cfg.put("maxTokens", request.requiredOutputLimit());
-		} else if (request.hasOutputLimit()) {
+		} else if (request.hasOutputLimit() && reasoning.outputLimit()) {
 			// Another model without limit answers as long as it allows.
 			cfg.put("maxTokens", request.maxOutputTokens());
 		}
 
-		Map<String, Object> opts = request.modelOptions();
+		Map<String, Object> opts = reasoning.options();
 		Object temperature = opts.get("temperature");
 		if (temperature != null) {
 			cfg.put("temperature", Double.parseDouble(temperature.toString()));

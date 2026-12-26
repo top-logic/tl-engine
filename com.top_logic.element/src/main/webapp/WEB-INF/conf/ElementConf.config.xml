@@ -53,6 +53,7 @@
 					
 					<provider kind="CODE" type="com.top_logic.dob.schema.config.MetaObjectName" implementation="com.top_logic.element.util.dbadmin.MetaObjectConfigResourceProvider" />
 					<provider kind="CODE" type="com.top_logic.dob.schema.config.AttributeConfig" implementation="com.top_logic.element.util.dbadmin.AttributeConfigResourceProvider" />
+					<provider kind="CODE" type="com.top_logic.element.changelog.UnreadableValue" implementation="com.top_logic.element.changelog.UnreadableValueResourceProvider" />
                 </label-providers>
                 <resource-providers>
 					<provider kind="CODE" type="com.top_logic.element.structured.StructuredElement" implementation="com.top_logic.knowledge.gui.WrapperResourceProvider" />

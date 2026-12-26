@@ -110,8 +110,10 @@ public class ChangeSetRestriction {
 	}
 
 	private void copyChanges(ChangeSet changeSet, TransientChangeSet copy) {
+		// A failure to determine the changes marks the change set as incomplete.
+		Collection<? extends Change> changes = changeSet.getChanges();
 		Copy state = new Copy(changeSet.getIncomplete());
-		for (Change change : changeSet.getChanges()) {
+		for (Change change : changes) {
 			Change restricted = state.restrict(change);
 			if (restricted == null) {
 				state.removed();

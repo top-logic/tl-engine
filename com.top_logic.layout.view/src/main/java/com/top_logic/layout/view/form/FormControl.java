@@ -23,6 +23,7 @@ import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.service.UpdateEvent;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.CommandErrors;
+import com.top_logic.layout.react.control.CorrectableInput;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.layout.ReactFormLayoutControl;
@@ -94,7 +95,7 @@ import com.top_logic.util.Resources;
  * instead of writing anything to the knowledge base.
  * </p>
  */
-public class FormControl extends ReactFormLayoutControl implements FormModel, ModelListener, StateHandler {
+public class FormControl extends ReactFormLayoutControl implements FormModel, ModelListener, StateHandler, CorrectableInput {
 
 	/** State key for the current edit mode. */
 	private static final String EDIT_MODE = "editMode";
@@ -159,6 +160,9 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	private final List<FormParticipant> _participants = new ArrayList<>();
 
 	private final List<FieldChangeListener> _fieldChangeListeners = new ArrayList<>();
+
+	/** The actions waiting for the input to be correct, see {@link #whenCorrected(Runnable)}. */
+	private final List<Runnable> _whenCorrected = new ArrayList<>();
 
 	private final TLObjectOverlay.ValueChangeListener _overlayListener = this::onOverlayValueChanged;
 
@@ -2113,6 +2117,32 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 		for (FormModelListener listener : new ArrayList<>(_formModelListeners)) {
 			listener.onValidityChanged(this);
 		}
+		if (!hasVisibleErrors()) {
+			corrected();
+		}
+	}
+
+	/**
+	 * The action runs once no participant shows an error any more, at the latest when the edit
+	 * session ends or this form is disposed.
+	 *
+	 * @see #hasVisibleErrors()
+	 */
+	@Override
+	public void whenCorrected(Runnable action) {
+		_whenCorrected.add(action);
+	}
+
+	/**
+	 * Runs the actions waiting for the input to be correct, see {@link #whenCorrected(Runnable)}.
+	 */
+	private void corrected() {
+		if (_whenCorrected.isEmpty()) {
+			return;
+		}
+		List<Runnable> actions = new ArrayList<>(_whenCorrected);
+		_whenCorrected.clear();
+		actions.forEach(Runnable::run);
 	}
 
 	private void updateEditModeChannel() {
@@ -2185,6 +2215,7 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 		_modelScope = null;
 		_inputRegistration.dispose();
 		_editModeRegistration.dispose();
+		corrected();
 	}
 
 	/**

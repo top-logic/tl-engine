@@ -668,7 +668,7 @@
 											value="B"
 										/>
 										<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.DateNaming$Name"
-											value="2024-07-31T22:00:00.000Z"
+											value="2024-07-31T15:00:00.000Z"
 										/>
 									</value>
 									<value>
@@ -762,7 +762,7 @@
 											value="B"
 										/>
 										<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.DateNaming$Name"
-											value="2024-08-01T22:00:00.000Z"
+											value="2024-08-01T15:00:00.000Z"
 										/>
 									</value>
 									<value>
@@ -856,7 +856,7 @@
 											value="B"
 										/>
 										<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.DateNaming$Name"
-											value="2024-08-02T22:00:00.000Z"
+											value="2024-08-02T15:00:00.000Z"
 										/>
 									</value>
 									<value>
@@ -1361,7 +1361,7 @@
 											value="B"
 										/>
 										<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.DateNaming$Name"
-											value="2024-07-31T22:00:00.000Z"
+											value="2024-07-31T15:00:00.000Z"
 										/>
 									</value>
 									<value>
@@ -1455,7 +1455,7 @@
 											value="B"
 										/>
 										<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.DateNaming$Name"
-											value="2024-08-01T22:00:00.000Z"
+											value="2024-08-01T15:00:00.000Z"
 										/>
 									</value>
 									<value>
@@ -1549,7 +1549,7 @@
 											value="B"
 										/>
 										<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.DateNaming$Name"
-											value="2024-08-02T22:00:00.000Z"
+											value="2024-08-02T15:00:00.000Z"
 										/>
 									</value>
 									<value>
@@ -3520,7 +3520,7 @@ Jahre]]></value>
 											value="Date"
 										/>
 										<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.DateNaming$Name"
-											value="2024-07-31T22:00:00.000Z"
+											value="2024-07-31T15:00:00.000Z"
 										/>
 									</value>
 								</values>
@@ -3574,7 +3574,7 @@ Jahre]]></value>
 											value="Date"
 										/>
 										<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.DateNaming$Name"
-											value="2024-08-01T22:00:00.000Z"
+											value="2024-08-01T15:00:00.000Z"
 										/>
 									</value>
 								</values>
@@ -3628,7 +3628,7 @@ Jahre]]></value>
 											value="Date"
 										/>
 										<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.DateNaming$Name"
-											value="2024-08-02T22:00:00.000Z"
+											value="2024-08-02T15:00:00.000Z"
 										/>
 									</value>
 								</values>
@@ -3825,7 +3825,7 @@ Jahre]]></value>
 											value="Date"
 										/>
 										<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.DateNaming$Name"
-											value="2024-07-31T22:00:00.000Z"
+											value="2024-07-31T15:00:00.000Z"
 										/>
 									</value>
 								</values>
@@ -3879,7 +3879,7 @@ Jahre]]></value>
 											value="Date"
 										/>
 										<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.DateNaming$Name"
-											value="2024-08-01T22:00:00.000Z"
+											value="2024-08-01T15:00:00.000Z"
 										/>
 									</value>
 								</values>
@@ -3933,7 +3933,7 @@ Jahre]]></value>
 											value="Date"
 										/>
 										<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.DateNaming$Name"
-											value="2024-08-02T22:00:00.000Z"
+											value="2024-08-02T15:00:00.000Z"
 										/>
 									</value>
 								</values>

@@ -10,11 +10,13 @@ import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.layout.component.model.SelectionListener;
+import com.top_logic.layout.react.control.overlay.ContextMenuTarget;
 import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.react.control.tree.ReactTreeControl;
 import com.top_logic.layout.tree.model.DefaultTreeUINodeModel;
@@ -96,6 +98,16 @@ public interface TreeSelectionDisplay {
 	Registration addSelectionListener(Listener listener);
 
 	/**
+	 * Sets what a context menu opened on a node acts on.
+	 *
+	 * @param targets
+	 *        Computes the {@link ContextMenuTarget} from the
+	 *        {@link TLTreeModelUtil#getInnerBusinessObject(Object) business object} of the node,
+	 *        {@code null} for a menu acting on that object alone.
+	 */
+	void setContextMenuTargets(Function<Object, ContextMenuTarget> targets);
+
+	/**
 	 * The {@link TreeSelectionDisplay} of a tree control.
 	 *
 	 * @param tree
@@ -139,6 +151,12 @@ public interface TreeSelectionDisplay {
 					(model, event) -> listener.selectionChanged(nodes(event.getNewSelection()));
 				selectionModel.addSelectionListener(selectionListener);
 				return Registration.onDispose(() -> selectionModel.removeSelectionListener(selectionListener));
+			}
+
+			@Override
+			public void setContextMenuTargets(Function<Object, ContextMenuTarget> targets) {
+				tree.setContextMenuTargets(
+					targets == null ? null : node -> targets.apply(TLTreeModelUtil.getInnerBusinessObject(node)));
 			}
 		};
 	}
@@ -198,6 +216,11 @@ public interface TreeSelectionDisplay {
 					keys -> listener.selectionChanged(nodesOf(keys));
 				table.addSelectionListener(selectionListener);
 				return Registration.onDispose(() -> table.removeSelectionListener(selectionListener));
+			}
+
+			@Override
+			public void setContextMenuTargets(Function<Object, ContextMenuTarget> targets) {
+				table.setContextMenuTargets(targets);
 			}
 
 			/**
@@ -294,6 +317,11 @@ public interface TreeSelectionDisplay {
 			@Override
 			public boolean isRevealed(DefaultTreeUINode node) {
 				return display.isRevealed(node);
+			}
+
+			@Override
+			public void setContextMenuTargets(Function<Object, ContextMenuTarget> targets) {
+				display.setContextMenuTargets(targets);
 			}
 
 			@Override

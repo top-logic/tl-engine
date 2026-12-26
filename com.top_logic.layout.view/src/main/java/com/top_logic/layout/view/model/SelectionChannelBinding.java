@@ -10,6 +10,7 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 
 import com.top_logic.basic.listener.Registration;
+import com.top_logic.layout.react.control.overlay.ContextMenuTarget;
 import com.top_logic.layout.view.channel.DeletedObjects;
 import com.top_logic.layout.view.channel.ViewChannel;
 
@@ -210,6 +211,14 @@ public abstract class SelectionChannelBinding {
 		}
 
 		applyChannelValue();
+	}
+
+	/**
+	 * What a context menu opened on the element with the given key acts on, see
+	 * {@link ChannelObjects#contextMenuTarget(Object, Set, Object)}.
+	 */
+	public final ContextMenuTarget contextMenuTarget(Object key) {
+		return _channelObjects.contextMenuTarget(key, getSelectedKeys(), _channel.get());
 	}
 
 	/**

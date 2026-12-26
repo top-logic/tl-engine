@@ -14,6 +14,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Predicate;
 
 import com.top_logic.layout.component.model.SelectionEvent;
@@ -36,10 +37,13 @@ import com.top_logic.layout.react.control.dnd.TreeDropPlace;
 import com.top_logic.layout.react.control.identity.ObjectIdIndex;
 import com.top_logic.layout.react.control.identity.ObjectIdentities;
 import com.top_logic.layout.react.control.identity.ProjectionMode;
+import com.top_logic.layout.react.control.overlay.ContextMenuSupport;
+import com.top_logic.layout.react.control.overlay.ContextMenuTarget;
 import com.top_logic.layout.react.controlprovider.ReactControlProvider;
 import com.top_logic.layout.tree.model.TreeUIModel;
 import com.top_logic.mig.html.SelectionModel;
 import com.top_logic.table.SelectionMode;
+import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -109,6 +113,16 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl 
 
 	/** @see #setSelectionMode(SelectionMode) */
 	private static final String SELECTION_MODE = "selectionMode";
+
+	/** @see ContextMenuSupport#REPORTS_CONTEXT_MENU */
+	private static final String REPORTS_CONTEXT_MENU = ContextMenuSupport.REPORTS_CONTEXT_MENU;
+
+	/**
+	 * State key telling the client whether the tree opens a context menu of its own on a node, see
+	 * {@link #setContextMenuProvider(ContextMenuProvider)}. The gesture then ends at the tree instead
+	 * of reaching an enclosing menu.
+	 */
+	private static final String OWN_CONTEXT_MENU = "ownContextMenu";
 
 	/** @see DropSupport#DRAG_ENABLED */
 	private static final String DRAG_ENABLED = DropSupport.DRAG_ENABLED;
@@ -229,6 +243,9 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl 
 
 	private ContextMenuProvider _contextMenuProvider;
 
+	/** Tells an enclosing context menu the node it is opened on. */
+	private final ContextMenuSupport _contextMenuSupport;
+
 	/** What a node activation runs, {@code null} for a tree whose nodes cannot be opened. */
 	private ActivationHandler _activationHandler;
 
@@ -268,7 +285,9 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl 
 		_treeModel = (TreeUIModel<Object>) treeModel;
 		_selectionModel = selectionModel;
 		_contentProvider = contentProvider;
+		_contextMenuSupport = new ContextMenuSupport(context);
 
+		putState(REPORTS_CONTEXT_MENU, Boolean.valueOf(_contextMenuSupport.isEnclosed()));
 		setSelectionMode(_selectionMode);
 		putState(DRAG_ENABLED, Boolean.FALSE);
 		refreshDropTarget();
@@ -403,10 +422,31 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl 
 	}
 
 	/**
-	 * Sets the context menu provider.
+	 * Sets the provider opening a context menu of the tree's own on a node.
+	 *
+	 * <p>
+	 * Such a menu takes the place of an enclosing one on the nodes of the tree.
+	 * </p>
+	 *
+	 * @param provider
+	 *        The provider to call, {@code null} for a tree without a menu of its own.
 	 */
 	public void setContextMenuProvider(ContextMenuProvider provider) {
 		_contextMenuProvider = provider;
+		putState(OWN_CONTEXT_MENU, Boolean.valueOf(provider != null));
+	}
+
+	/**
+	 * Sets what an enclosing context menu opened on a node acts on.
+	 *
+	 * @param targets
+	 *        Computes the {@link ContextMenuTarget} from a node of the tree model, {@code null} for a
+	 *        menu acting on the business object of the node alone.
+	 *
+	 * @see ContextMenuSupport#setTargets(Function)
+	 */
+	public void setContextMenuTargets(Function<Object, ContextMenuTarget> targets) {
+		_contextMenuSupport.setTargets(targets);
 	}
 
 	/**
@@ -903,7 +943,9 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl 
 	}
 
 	/**
-	 * Opens a context menu at the given coordinates for a tree node.
+	 * Handles a request for a context menu on a tree node: opens the tree's
+	 * {@link #setContextMenuProvider(ContextMenuProvider) own menu} at the given coordinates, or tells
+	 * the enclosing menu, which is opened by a request of its own, the node.
 	 */
 	@ReactCommandHandler(CONTEXT_MENU_COMMAND)
 	void handleContextMenu(ContextMenuArguments args) {
@@ -911,9 +953,25 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl 
 	}
 
 	private void openContextMenu(Object node, int x, int y) {
-		if (node != null && _contextMenuProvider != null) {
-			_contextMenuProvider.openContextMenu(this, node, x, y);
+		if (node == null) {
+			return;
 		}
+		if (_contextMenuProvider != null) {
+			_contextMenuProvider.openContextMenu(this, node, x, y);
+		} else {
+			_contextMenuSupport.report(node, _treeModel.getBusinessObject(node));
+		}
+	}
+
+	/**
+	 * A context menu is requested on a node only where the tree or an element around it offers one.
+	 */
+	@Override
+	public ExecutableState scriptingCommandState(String command) {
+		if (CONTEXT_MENU_COMMAND.equals(command) && _contextMenuProvider == null && !_contextMenuSupport.isEnclosed()) {
+			return ExecutableState.NOT_EXEC_HIDDEN;
+		}
+		return super.scriptingCommandState(command);
 	}
 
 	// -- Drag and drop --
@@ -1063,11 +1121,13 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl 
 
 	/**
 	 * The answer to a drop probe names a node by its client-side id and is only of use to the client
-	 * rendering the drag, so it is left out of the headless projection.
+	 * rendering the drag, and who answers a request for a context menu only directs the gesture on
+	 * the client, so both are left out of the headless projection.
 	 */
 	@Override
 	protected Set<String> scriptingPresentationKeys() {
-		return presentationKeys(super.scriptingPresentationKeys(), DROP_VERDICTS);
+		return presentationKeys(super.scriptingPresentationKeys(), DROP_VERDICTS, REPORTS_CONTEXT_MENU,
+			OWN_CONTEXT_MENU);
 	}
 
 }

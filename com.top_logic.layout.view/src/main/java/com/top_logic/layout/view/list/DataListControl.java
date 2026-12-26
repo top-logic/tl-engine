@@ -26,6 +26,8 @@ import com.top_logic.layout.react.control.ReactParam;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.control.overlay.ContextMenuContribution;
 import com.top_logic.layout.react.control.overlay.ContextMenuOpener;
+import com.top_logic.layout.react.control.overlay.ContextMenuSupport;
+import com.top_logic.layout.react.control.overlay.ContextMenuTarget;
 import com.top_logic.layout.react.state.DataListState;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
@@ -44,6 +46,7 @@ import com.top_logic.layout.view.list.DataListElement.RowFunctions;
 import com.top_logic.layout.view.list.DataListElement.TrailingConfig;
 import com.top_logic.layout.view.list.DataListElement.TrailingDisplay;
 import com.top_logic.layout.view.model.ChannelObjectObserver;
+import com.top_logic.layout.view.model.ChannelObjects;
 import com.top_logic.layout.view.model.ObservedTypes;
 import com.top_logic.layout.view.model.RowSourceObserver;
 import com.top_logic.layout.view.table.ColumnProviderService;
@@ -54,6 +57,7 @@ import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.query.QueryExecutor;
+import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.Resources;
 
 /**
@@ -79,12 +83,17 @@ import com.top_logic.util.Resources;
  *
  * <p>
  * Configured {@code row-commands} are offered per row. The row a menu was opened on reaches its
- * commands through a local {@code row-channel} this control registers - the same set-then-execute
- * idiom {@code <context-menu>} uses - so an {@code <executability>} rule sees the row and
- * re-evaluates before the menu is composed. The menu itself is the application's: the {@link #CMD_ROW_MENU}
+ * commands through a local {@code row-channel} this control registers, so an
+ * {@code <executability>} rule sees the row and re-evaluates before the menu is composed. The menu
+ * itself is the application's: the {@link #CMD_ROW_MENU}
  * command hands a {@link ContextMenuContribution} to the enclosing frame's {@link ContextMenuOpener},
  * which renders, positions and keyboard-operates it. Where there is no opener - a list outside an
  * {@code <app-shell>} - no trigger is rendered.
+ * </p>
+ *
+ * <p>
+ * A context menu enclosing the list learns the row it is opened on through the command
+ * {@link #CMD_CONTEXT_MENU}. The selection stays as it is.
  * </p>
  */
 public class DataListControl extends ReactControl {
@@ -98,7 +107,16 @@ public class DataListControl extends ReactControl {
 	/** The command opening the commands of a row, see {@link #rowMenu(Map)}. */
 	public static final String CMD_ROW_MENU = "rowMenu";
 
-	/** Argument of {@link #CMD_SELECT} and {@link #CMD_ROW_MENU}: the {@link DataListState.Row#getId() row ID}. */
+	/**
+	 * The command telling the enclosing context menu the row it is about to be opened on, see
+	 * {@link #contextMenu(Map)}.
+	 */
+	public static final String CMD_CONTEXT_MENU = "contextMenu";
+
+	/**
+	 * Argument of {@link #CMD_SELECT}, {@link #CMD_ROW_MENU} and {@link #CMD_CONTEXT_MENU}: the
+	 * {@link DataListState.Row#getId() row ID}.
+	 */
 	public static final String ARG_ID = "id";
 
 	/** Argument of {@link #CMD_ROW_MENU}: the client x coordinate to open the menu at. */
@@ -181,6 +199,8 @@ public class DataListControl extends ReactControl {
 
 	/** The frame's menu opener, or {@code null} outside an {@code <app-shell>}. */
 	private final ContextMenuOpener _menuOpener;
+
+	private final ContextMenuSupport _contextMenuSupport;
 
 	private final boolean[] _applyingFromChannel = { false };
 
@@ -283,7 +303,7 @@ public class DataListControl extends ReactControl {
 			_rowChannel = new DefaultViewChannel(rowChannelName);
 			ViewContext rowContext = context.withLocalChannel(rowChannelName, _rowChannel);
 			// A row command names the row channel in its inputs, like a command of a <context-menu>
-			// names its target channel.
+			// names the target channel of the menu.
 			_rowCommandModels.addAll(ViewCommands.buildCommandModels(rowContext, rowCommands, rowCommandConfigs));
 			// Each command runs in the context holding the row channel, although the opener
 			// dispatches it with the frame's own context.
@@ -293,6 +313,10 @@ public class DataListControl extends ReactControl {
 		}
 		putState(DataListState.HAS_ROW_MENU__PROP, Boolean.valueOf(_rowMenu != null));
 		putState(DataListState.ROW_ACTIONS__PROP, rowActions.getExternalName());
+
+		_contextMenuSupport = new ContextMenuSupport(context);
+		_contextMenuSupport.setTargets(this::contextMenuTarget);
+		putState(ContextMenuSupport.REPORTS_CONTEXT_MENU, Boolean.valueOf(_contextMenuSupport.isEnclosed()));
 
 		ChannelRef countRef = config.getCount();
 		// Resolved before the first serialisation below, which is what writes the initial count.
@@ -402,6 +426,59 @@ public class DataListControl extends ReactControl {
 		_rowCommandModels.forEach(ViewCommandModel::revalidate);
 		_menuOpener.open(intArg(args, ARG_X), intArg(args, ARG_Y),
 			List.of(new ContextMenuOpener.Targeted(_rowMenu, row)));
+	}
+
+	/**
+	 * Tells the enclosing context menu the row it is about to be opened on.
+	 *
+	 * <p>
+	 * An id of no displayed row names nothing: the menu then opens on no object.
+	 * </p>
+	 *
+	 * @param args
+	 *        {@code id} is the row id previously pushed in the {@code rows} state.
+	 */
+	@ReactCommandHandler(value = CMD_CONTEXT_MENU, params = {
+		@ReactParam(name = ARG_ID, type = "string", description = "Row id the menu is opened on.")
+	})
+	public void contextMenu(Map<String, Object> args) {
+		TLObject row = _rowsById.get(stringArg(args, ARG_ID));
+		if (row != null) {
+			_contextMenuSupport.report(row, row);
+		}
+	}
+
+	/**
+	 * What a context menu opened on the given row acts on: the whole value of the selection channel
+	 * when it names the row, also among others written by another selector, the row alone otherwise.
+	 */
+	private ContextMenuTarget contextMenuTarget(Object row) {
+		ChannelObjects channelObjects = ChannelObjects.IDENTITY;
+		if (_selectionChannel == null) {
+			return channelObjects.contextMenuTarget(row);
+		}
+		Object value = _selectionChannel.get();
+		return channelObjects.contextMenuTarget(row, channelObjects.toKeys(value), value);
+	}
+
+	/**
+	 * A context menu is requested on a row only where an element around the list offers one.
+	 */
+	@Override
+	public ExecutableState scriptingCommandState(String command) {
+		if (CMD_CONTEXT_MENU.equals(command) && !_contextMenuSupport.isEnclosed()) {
+			return ExecutableState.NOT_EXEC_HIDDEN;
+		}
+		return super.scriptingCommandState(command);
+	}
+
+	/**
+	 * Whether the list reports to a context menu only wires the client, so it is left out of the
+	 * headless projection.
+	 */
+	@Override
+	protected Set<String> scriptingPresentationKeys() {
+		return presentationKeys(super.scriptingPresentationKeys(), ContextMenuSupport.REPORTS_CONTEXT_MENU);
 	}
 
 	private void applyFromChannel(Object value) {

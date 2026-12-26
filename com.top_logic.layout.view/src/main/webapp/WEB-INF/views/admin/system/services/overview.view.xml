@@ -20,7 +20,8 @@
 	the selection channel) and writes the refreshed snapshot to the services channel, which
 	recomputes the rows, the status and the active channel. Stop and Restart first ask for
 	confirmation when other services depend on the selected one, listing them
-	(serviceDependents), since they are stopped and started with it.
+	(serviceDependents), since they are stopped and started with it. Start and Restart also start
+	the services depending on the selected one that a failed restart left stopped.
 	- Activating a row - a double-click, Enter, or the row's chevron button - pushes the detail
 	frame of its service, with the module as its "module" channel.
 	- A titled <panel> is used (not the chrome-less <full-page>) because the view carries toolbar
@@ -52,6 +53,10 @@
 					<en>Start</en>
 					<de>Starten</de>
 				</label>
+				<tooltip>
+					<en>Starts the service and the services it needs with the stored configuration, as well as the services depending on it that a failed restart left stopped.</en>
+					<de>Startet den Dienst und die von ihm benötigten Dienste mit der gespeicherten Konfiguration, ebenso die von ihm abhängigen Dienste, die nach einem fehlgeschlagenen Neustart gestoppt blieben.</de>
+				</tooltip>
 				<executability>
 					<visible-if expr="$selection != null &amp;&amp; $active == false"/>
 				</executability>

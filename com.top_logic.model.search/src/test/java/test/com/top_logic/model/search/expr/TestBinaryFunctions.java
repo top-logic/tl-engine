@@ -8,9 +8,15 @@ package test.com.top_logic.model.search.expr;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.UnsupportedEncodingException;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.Map;
 import java.util.Random;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 
 import javax.imageio.ImageIO;
 
@@ -18,6 +24,7 @@ import junit.framework.Test;
 
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
+import com.top_logic.basic.sched.SchedulerService;
 import com.top_logic.element.model.DynamicModelService;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.layout.basic.ThemeImage;
@@ -45,6 +52,14 @@ public class TestBinaryFunctions extends AbstractSearchExpressionTest {
 	private static final String PICTURE = "picture";
 
 	private static final String ICON = "icon";
+
+	private static final long TIMEOUT_SECONDS = 10;
+
+	/**
+	 * Larger than any buffer in between, with a character missing in ISO-8859-1 and a surrogate
+	 * pair.
+	 */
+	private static final String LARGE_TEXT = "Grüße für 5 € \uD83D\uDE00\n".repeat(2000);
 
 	public void testContentType() throws Exception {
 		Object result =
@@ -74,6 +89,96 @@ public class TestBinaryFunctions extends AbstractSearchExpressionTest {
 
 		// The content type of a constructed text value carries the character encoding as parameter.
 		assertTrue("Unexpected content type: " + result, ((String) result).startsWith("image/svg+xml"));
+	}
+
+	public void testTextDocumentUtf8() throws Exception {
+		checkTextDocument("utf-8", LARGE_TEXT.getBytes(StandardCharsets.UTF_8));
+	}
+
+	public void testTextDocumentReplacesUnmappableCharacters() throws Exception {
+		checkTextDocument("ISO-8859-1",
+			LARGE_TEXT.replace("€", "?").replace("\uD83D\uDE00", "?").getBytes(StandardCharsets.ISO_8859_1));
+	}
+
+	public void testTextDocumentUtf16() throws Exception {
+		// Big endian with a single byte order mark at the start.
+		checkTextDocument("UTF-16", ("\uFEFF" + LARGE_TEXT).getBytes(StandardCharsets.UTF_16BE));
+	}
+
+	private void checkTextDocument(String encoding, byte[] expected) throws Exception {
+		assertTrue("Content too small: " + expected.length, expected.length > 8 * 1024);
+
+		BinaryData document = (BinaryData) eval(
+			"text -> binary(name: 'large.txt', data: $text, contentType: 'text/plain', encoding: '" + encoding + "')",
+			LARGE_TEXT);
+
+		ByteArrayOutputStream delivered = new ByteArrayOutputStream();
+		document.deliverTo(delivered);
+		assertTrue("Wrong bytes delivered.", Arrays.equals(expected, delivered.toByteArray()));
+
+		try (InputStream in = document.getStream()) {
+			assertTrue("Wrong bytes read.", Arrays.equals(expected, in.readAllBytes()));
+		}
+	}
+
+	public void testTextDocumentUnknownCharset() throws Exception {
+		// Not evaluated twice, since comparing the results requires a readable content.
+		BinaryData document = (BinaryData) execute(
+			search("binary(name: 'a.txt', data: 'x', contentType: 'text/plain', encoding: 'no-such-charset')"));
+
+		try {
+			document.deliverTo(new ByteArrayOutputStream());
+			fail("An unknown character encoding must be reported.");
+		} catch (UnsupportedEncodingException ex) {
+			// Expected.
+		}
+		try (InputStream in = document.getStream()) {
+			fail("An unknown character encoding must be reported.");
+		} catch (UnsupportedEncodingException ex) {
+			// Expected.
+		}
+	}
+
+	/**
+	 * Reading a text document does not depend on a free thread of the {@link SchedulerService}.
+	 */
+	public void testTextDocumentWithBusyScheduler() throws Exception {
+		BinaryData document = (BinaryData) eval(
+			"text -> binary(name: 'large.txt', data: $text, contentType: 'text/plain')", LARGE_TEXT);
+
+		SchedulerService scheduler = SchedulerService.getInstance();
+		int poolSize = scheduler.getConfig().getCorePoolSize();
+		CountDownLatch blockersRunning = new CountDownLatch(poolSize);
+		CountDownLatch releaseBlockers = new CountDownLatch(1);
+		try {
+			for (int n = 0; n < poolSize; n++) {
+				scheduler.execute(() -> {
+					blockersRunning.countDown();
+					try {
+						releaseBlockers.await();
+					} catch (InterruptedException ex) {
+						Thread.currentThread().interrupt();
+					}
+				});
+			}
+			assertTrue("Scheduler threads not occupied.", blockersRunning.await(TIMEOUT_SECONDS, TimeUnit.SECONDS));
+
+			FutureTask<byte[]> reading = new FutureTask<>(() -> {
+				document.hashCode();
+				try (InputStream in = document.getStream()) {
+					return in.readAllBytes();
+				}
+			});
+			Thread reader = new Thread(reading, "text-document-reader");
+			reader.setDaemon(true);
+			reader.start();
+
+			// Fails with a timeout, if the content is not available while the scheduler is busy.
+			byte[] content = reading.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+			assertTrue("Wrong bytes read.", Arrays.equals(LARGE_TEXT.getBytes(StandardCharsets.UTF_8), content));
+		} finally {
+			releaseBlockers.countDown();
+		}
 	}
 
 	public void testDistinguishesValues() throws Exception {
@@ -349,7 +454,7 @@ public class TestBinaryFunctions extends AbstractSearchExpressionTest {
 	}
 
 	public static Test suite() {
-		return suite(TestBinaryFunctions.class);
+		return suite(TestBinaryFunctions.class, SchedulerService.Module.INSTANCE);
 	}
 
 }

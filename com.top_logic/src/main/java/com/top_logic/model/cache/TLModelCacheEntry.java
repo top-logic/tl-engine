@@ -97,17 +97,23 @@ public class TLModelCacheEntry extends TLModelOperations implements AbstractTLMo
 	private final ConcurrentMap<TLStructuredType, List<PartDefault>> _defaultProviders =
 		new ConcurrentHashMap<>();
 
+	/** Results of {@link #getCompositionStorages(TLClass)}. */
+	private final ConcurrentMap<TLClass, CompositionStorages> _compositionStorages = new ConcurrentHashMap<>();
+
 	/**
 	 * <p>
-	 * Mapping from a {@link TLType} to the
+	 * For each {@link TLModel}, a mapping from a {@link TLType} to the
 	 * {@link com.top_logic.model.cache.TLModelOperations.CompositionStorages} defining in which
 	 * composite {@link TLReference}s store data.
 	 * </p>
 	 * <p>
-	 * The map is complete in the following sense: If a type <code>A</code> is the target type of a
-	 * composition reference, the map contains an entry for <code>A</code>. The map may not contain
-	 * an entry for a subtype <code>B</code> of <code>A</code> whereas the corresponding reference
-	 * may contain elements of type <code>B</code>.
+	 * Each branch has a {@link TLModel} of its own.
+	 * </p>
+	 * <p>
+	 * The map of a model is complete in the following sense: If a type <code>A</code> is the target
+	 * type of a composition reference, the map contains an entry for <code>A</code>. The map may not
+	 * contain an entry for a subtype <code>B</code> of <code>A</code> whereas the corresponding
+	 * reference may contain elements of type <code>B</code>.
 	 * </p>
 	 * 
 	 * <p>
@@ -115,7 +121,8 @@ public class TLModelCacheEntry extends TLModelOperations implements AbstractTLMo
 	 * because it is expected that this will not change over time.
 	 * </p>
 	 */
-	private volatile Map<ObjectBranchId, CompositionStorages> _compositionStorages = null;
+	private final ConcurrentMap<TLModel, Map<ObjectBranchId, CompositionStorages>> _compositionStoragesByTargetType =
+		new ConcurrentHashMap<>();
 
 	private final ConcurrentMap<TLType, IconProvider> _iconProviderByType = new ConcurrentHashMap<>();
 
@@ -466,17 +473,21 @@ public class TLModelCacheEntry extends TLModelOperations implements AbstractTLMo
 
 	@Override
 	public CompositionStorages getCompositionStorages(TLClass type) {
-		if (!WrapperHistoryUtils.isCurrent(type)) {
-			if (WrapperHistoryUtils.getCurrent(type) == null) {
-				// type is deleted in the meanwhile. Search for result
-				return super.getCompositionStorages(type);
-			}
+		TLClass currentType = WrapperHistoryUtils.isCurrent(type) ? type : WrapperHistoryUtils.getCurrent(type);
+		if (currentType == null) {
+			// type is deleted in the meanwhile. Search for result
+			return super.getCompositionStorages(type);
 		}
-		Map<ObjectBranchId, CompositionStorages> storages = _compositionStorages;
-		if (_compositionStorages == null) {
-			storages = compositionStoragesByTargetType();
-			_compositionStorages = storages;
+		return cached(_compositionStorages, currentType, this::canBeCached, this::computeCompositionStorages,
+			this::computeCompositionStorages);
+	}
+
+	private CompositionStorages computeCompositionStorages(TLClass type) {
+		if (!canModelPartBeCached(type)) {
+			return super.getCompositionStorages(type);
 		}
+		Map<ObjectBranchId, CompositionStorages> storages =
+			computeIfAbsent(_compositionStoragesByTargetType, type.getModel(), this::compositionStoragesByTargetType);
 		CompositionStoragesImpl result = new CompositionStoragesImpl();
 		for (TLClass c : getSuperClasses(type)) {
 			CompositionStorages storage = storages.get(ObjectBranchId.toObjectBranchId(c.tId()));
@@ -487,13 +498,14 @@ public class TLModelCacheEntry extends TLModelOperations implements AbstractTLMo
 			result.storedInSource().addAll(storage.storedInSource());
 			result.storedInTarget().addAll(storage.storedInTarget());
 		}
-		return result;
+		return CompositionStoragesImpl.newInstance(result.storedInLink(), result.storedInSource(),
+			result.storedInTarget());
 	}
 
-	private Map<ObjectBranchId, CompositionStorages> compositionStoragesByTargetType() {
+	private Map<ObjectBranchId, CompositionStorages> compositionStoragesByTargetType(TLModel model) {
 		Map<ObjectBranchId, CompositionStorages> result = new HashMap<>();
 
-		doForAllCompositionReferences(_appModel, reference -> {
+		doForAllCompositionReferences(model, reference -> {
 			TLType targetType = reference.getType();
 			ObjectBranchId key = ObjectBranchId.toObjectBranchId(targetType.tId());
 			
@@ -591,7 +603,8 @@ public class TLModelCacheEntry extends TLModelOperations implements AbstractTLMo
 		_labelProviderByType.clear();
 		_concreteOverridesByPart.clear();
 		_partAccess.clear();
-		_compositionStorages = null;
+		_compositionStorages.clear();
+		_compositionStoragesByTargetType.clear();
 		_initializers.clear();
 		_lifecycleHandlers.clear();
 		_fullTextExtractors.clear();

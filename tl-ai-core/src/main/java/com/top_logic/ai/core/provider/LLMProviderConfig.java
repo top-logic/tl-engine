@@ -243,7 +243,7 @@ public interface LLMProviderConfig {
 	default LLMProvider createProvider() {
 		LLMProvider provider = newProvider();
 		if (provider instanceof AbstractStreamingProvider streaming) {
-			streaming.withPdfInput(pdfInput(), getConfig().getPdfMaxPages());
+			streaming.withPdfInput(pdfInput(), getConfig().getPdfMaxPages()).withName(getConfig().getName());
 		}
 		return provider;
 	}

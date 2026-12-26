@@ -330,7 +330,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 			registry = buildToolCatalog(agentDef, capabilities);
 		}
 
-		validateToolCapability(name, coreConfig.model(), registry);
+		validateToolCapability(name, assignment.model(), registry);
 
 		int maxToolResultChars = resolveMaxToolResultChars(assignment);
 
@@ -706,7 +706,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 		String model = assignment.model().model();
 		LLMProviderService llm = LLMProviderService.getInstance();
 		String family = llm.getApiFamily(assignment.model());
-		ModelInfo info = llm.getModel(model);
+		ModelInfo info = llm.getModel(assignment.model());
 		String level = effort.trim().toLowerCase(Locale.ROOT);
 
 		if (!EffortLevels.isValid(family, info, level)) {
@@ -984,7 +984,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 
 	private AgentParams buildConfig(AgentModelAssignment assignment, RunPrompt prompt) {
 		String model = assignment.model().model();
-		ModelInfo modelInfo = modelInfo(model);
+		ModelInfo modelInfo = modelInfo(assignment.model());
 
 		// The explicit limit only: the loop combines it with the catalog's for each request, see
 		// OutputLimit.of().
@@ -1016,7 +1016,8 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 
 		return new AgentParams(model, prompt.systemPrompt(), maxTurns,
 			maxOutputTokens, modelOptions, contextWindowTokens,
-			maxRetries, timeoutSeconds, toolChoice, msg -> true, prompt.situation(), prompt.turnContext());
+			maxRetries, timeoutSeconds, toolChoice, msg -> true, prompt.situation(), prompt.turnContext())
+				.withProvider(assignment.model().provider());
 	}
 
 	/**
@@ -1131,7 +1132,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	/**
 	 * Validates that the model supports tool calls if the agent has tools assigned.
 	 */
-	private void validateToolCapability(String agentName, String model, ToolRegistry registry) {
+	private void validateToolCapability(String agentName, ModelRef model, ToolRegistry registry) {
 		if (registry.toolSchemas(t -> true).isEmpty()) {
 			return;
 		}
@@ -1213,9 +1214,9 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	 * </p>
 	 *
 	 * @param model
-	 *        The model name, as its provider knows it.
+	 *        The model, with the provider serving it.
 	 */
-	public static ModelInfo modelInfo(String model) {
+	public static ModelInfo modelInfo(ModelRef model) {
 		LLMProviderService service = LLMProviderService.getInstance();
 		ModelInfo info = service == null ? null : service.getModel(model);
 		if (info != null) {
@@ -1224,7 +1225,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 		Logger.warn("No catalog metadata for model '" + model + "'. "
 			+ "Using defaults — define the model in model-overrides for accurate limits.",
 			AgentFactory.class);
-		return defaultModelInfo(model);
+		return defaultModelInfo(model.model());
 	}
 
 	/**
@@ -1240,7 +1241,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 			model,
 			null,
 			new ModelInfo.ModelLimits(ModelCatalogEntry.OverrideConfig.DEFAULT_CONTEXT_WINDOW, OutputLimit.NONE, 0),
-			new ModelInfo.ModelCapabilities(false, true, true, false, false, null, null),
+			ModelCatalogEntry.DEFAULT_CAPABILITIES,
 			null, null, false, null);
 	}
 

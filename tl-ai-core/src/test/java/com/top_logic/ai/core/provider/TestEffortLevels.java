@@ -81,6 +81,6 @@ public class TestEffortLevels extends TestCase {
 
 	private static ModelInfo reasoning(boolean canReason) {
 		return new ModelInfo("some-model", "family", new ModelLimits(1000, 100, 0),
-			new ModelCapabilities(canReason, true, true, true, false, null, null), null, null, false, "");
+			new ModelCapabilities(canReason, true, true, true, false, null, null, null), null, null, false, "");
 	}
 }

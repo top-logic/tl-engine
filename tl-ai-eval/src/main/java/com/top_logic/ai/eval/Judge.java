@@ -209,7 +209,7 @@ public record Judge(ModelRef model, Person account, String conversationId) {
 				UsageLedger.record(
 					new UsageAttribution(account, conversationId, null, service.getProviderId(target), target.model(),
 						Purpose.EVALUATION),
-					complete.usage(), RunCosts.costOf(target.model(), complete.usage()));
+					complete.usage(), RunCosts.costOf(target, complete.usage()));
 			}
 		});
 		return reply.toString();

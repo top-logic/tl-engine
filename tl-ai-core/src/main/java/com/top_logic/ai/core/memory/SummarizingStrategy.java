@@ -28,6 +28,7 @@ import com.top_logic.ai.core.message.ToolResultMessage;
 import com.top_logic.ai.core.message.ToolState;
 import com.top_logic.ai.core.message.UserMessage;
 import com.top_logic.ai.core.provider.LLMProvider;
+import com.top_logic.ai.core.provider.ModelRef;
 import com.top_logic.ai.core.provider.ProviderRequest;
 import com.top_logic.ai.core.provider.StreamEvent;
 
@@ -146,7 +147,7 @@ public class SummarizingStrategy implements CompactionStrategy {
 
 	private final String _providerId;
 
-	private final String _model;
+	private final ModelRef _model;
 
 	private final int _maxOutputTokens;
 
@@ -165,12 +166,13 @@ public class SummarizingStrategy implements CompactionStrategy {
 
 	/**
 	 * @param provider        LLM provider for the summarization call
-	 * @param providerId      id of that provider, reported to the {@link RequestUsageListener}, or
-	 *                        <code>null</code> when it is not known
-	 * @param model           model to use for summarization
+	 * @param providerId      catalog provider ID of that provider, reported to the
+	 *                        {@link RequestUsageListener}, or <code>null</code> when it is not known
+	 * @param model           model to use for summarization, with the name of its configured provider if
+	 *                        that is known
 	 * @param maxOutputTokens maximum output tokens for the summary
 	 */
-	public SummarizingStrategy(LLMProvider provider, String providerId, String model, int maxOutputTokens) {
+	public SummarizingStrategy(LLMProvider provider, String providerId, ModelRef model, int maxOutputTokens) {
 		this(provider, providerId, model, maxOutputTokens, DEFAULT_MIN_PRESERVE, DEFAULT_RECENT_TOKEN_FRACTION);
 	}
 
@@ -196,10 +198,10 @@ public class SummarizingStrategy implements CompactionStrategy {
 	 */
 	public SummarizingStrategy(LLMProvider provider, String model, int maxOutputTokens,
 			int minPreserve, double recentTokenFraction) {
-		this(provider, null, model, maxOutputTokens, minPreserve, recentTokenFraction);
+		this(provider, null, new ModelRef(null, model), maxOutputTokens, minPreserve, recentTokenFraction);
 	}
 
-	private SummarizingStrategy(LLMProvider provider, String providerId, String model, int maxOutputTokens,
+	private SummarizingStrategy(LLMProvider provider, String providerId, ModelRef model, int maxOutputTokens,
 			int minPreserve, double recentTokenFraction) {
 		_provider = Objects.requireNonNull(provider, "Provider must not be null.");
 		_providerId = providerId;
@@ -417,7 +419,7 @@ public class SummarizingStrategy implements CompactionStrategy {
 		// conversation as the application's own text. The summarizer gets no tools, so it cannot be
 		// made to call one - but it can be told what to write, and that is what the rule answers.
 		ProviderRequest request = new ProviderRequest(
-			_model, UntrustedEnvelope.withStandingRule(SUMMARIZATION_PROMPT), prepared, List.of(),
+			_model.model(), UntrustedEnvelope.withStandingRule(SUMMARIZATION_PROMPT), prepared, List.of(),
 			_maxOutputTokens, Map.of());
 
 		StringBuilder summary = new StringBuilder();

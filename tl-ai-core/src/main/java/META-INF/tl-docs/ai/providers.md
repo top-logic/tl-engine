@@ -1,5 +1,5 @@
 ---
-description: Read before configuring or changing how agent runs reach language models - the four configuration services LLMProviderService, AgentRuntimeService, AgentApplicationService and AgentPolicyService, the provider implementations (LLMProvider, Anthropic, OpenAI, Mistral, xAI, Bedrock, Google Vertex AI with VertexProviderConfig, chat completions, local), adding a provider from the model catalog (ProviderOptions, CatalogApi, CatalogProviderTemplate, the prefilled API key entry of the authentication and models), the models of a provider with an empty models list (discovered chat models, ModelDiscoveryHelper), the API family that gives Claude its options on anthropic, bedrock and vertex, Claude on Amazon Bedrock (thinking as reasoningContent, effort, top_k and cache TTL in additionalModelRequestFields, catalog-provider-id amazon-bedrock), the output limit of a request and the context window of a model (OutputLimit, LLMProvider requiresOutputLimit, which protocols send no limit, max-output and context-window in <model-overrides> left unset or for a model the catalog does not list, FINISH_MAX_TOKENS and FINISH_CONTEXT_WINDOW), a provider that accepts only some tool choices (tool-choice), how the tools of skills get into the requests (tool-loading deferred, upfront or append, ToolLoading, defer_loading, an Anthropic-compatible server without deferred tools), how a PDF reaches the model (pdf-input file or convert, pdf-max-pages, PdfInput, the page-by-page conversion into text and images for a Chat Completions provider, PDF support of a model in ModelPerception), how the model learns the file names of attached PDFs and images (AttachmentNames, the line `Attachment "<name>":`) and the document names in a request to Amazon Bedrock, the providers tl-ai-core ships and when a provider without its key is inactive, model references written provider/model (ModelRef, ModelRefFormat) with the provider entry name as prefix and when a model name alone is enough, the default model of a run without one (defaultTarget), the model catalog (the bundled copy of models.dev, model-overrides, the update an administrator stores in the database with aiModelCatalogUpdate or removes with aiModelCatalogReset, ModelCatalogStore, CatalogStatus), model health and failover (ModelAvailability, <failover> with <chains> and <fallbacks>, aiModelHealth, aiModelHealthReset), and migrating a configuration of the former LLMService.
+description: Read before configuring or changing how agent runs reach language models - the four configuration services LLMProviderService, AgentRuntimeService, AgentApplicationService and AgentPolicyService, the provider implementations (LLMProvider, Anthropic, OpenAI, Mistral, xAI, Bedrock, Google Vertex AI with VertexProviderConfig, chat completions, local), adding a provider from the model catalog (ProviderOptions, CatalogApi, CatalogProviderTemplate, the prefilled API key entry of the authentication and models), the models of a provider with an empty models list (discovered chat models, ModelDiscoveryHelper), the API family that gives Claude its options on anthropic, bedrock and vertex, Claude on Amazon Bedrock (thinking as reasoningContent, effort, top_k and cache TTL in additionalModelRequestFields, catalog-provider-id amazon-bedrock), the output limit of a request and the context window of a model (OutputLimit, LLMProvider requiresOutputLimit, which protocols send no limit, max-output and context-window in <model-overrides> left unset or for a model the catalog does not list, FINISH_MAX_TOKENS and FINISH_CONTEXT_WINDOW), a provider that accepts only some tool choices (tool-choice), how the tools of skills get into the requests (tool-loading deferred, upfront or append, ToolLoading, defer_loading, an Anthropic-compatible server without deferred tools), how a PDF reaches the model (pdf-input file or convert, pdf-max-pages, PdfInput, the page-by-page conversion into text and images for a Chat Completions provider, PDF support of a model in ModelPerception), how the model learns the file names of attached PDFs and images (AttachmentNames, the line `Attachment "<name>":`) and the document names in a request to Amazon Bedrock, the providers tl-ai-core ships and when a provider without its key is inactive, model references written provider/model (ModelRef, ModelRefFormat) with the provider entry name as prefix and when a model name alone is enough, the default model of a run without one (defaultTarget), the model catalog (the bundled copy of models.dev, the metadata of a model per provider with getModel(ModelRef), getCatalogEntry(ModelRef) and aiModelCatalog, model-overrides, the reasoning options of a model with ReasoningOptions, reasoning-levels, reasoning-switch, reasoning-min-budget and reasoning-max-budget, the update an administrator stores in the database with aiModelCatalogUpdate or removes with aiModelCatalogReset, ModelCatalogStore, CatalogStatus), model health and failover (ModelAvailability, <failover> with <chains> and <fallbacks>, aiModelHealth, aiModelHealthReset), and migrating a configuration of the former LLMService.
 order: 62
 ---
 
@@ -59,17 +59,53 @@ Picking a catalog provider creates its entry prefilled (`CatalogProviderTemplate
 
 ### The model catalog
 
-The metadata of a model comes from one of three sources, the first that knows the model winning:
+The metadata of a model comes from three sources:
 
-1. an entry of `<model-overrides>` in the `<model-catalog>` of the service configuration,
+1. an entry of `<model-overrides>` in the `<model-catalog>` of the service configuration, see [overrides](#model-overrides),
 2. the updated catalog, if an administrator has updated one,
 3. the copy of the [models.dev](https://models.dev) catalog bundled with the release (`ModelsDevFetcher#loadSnapshot`).
 
-A model the updated catalog does not list keeps the data of the bundled copy. No request leaves the application for the catalog on its own: the bundled copy applies until an administrator updates the catalog - *Update catalog* in the view *AI models* of the administration, the TL-Script function `aiModelCatalogUpdate()`, `LLMProviderService#updateCatalog()`. The update downloads the catalog from `catalog-url` (`https://models.dev/api.json` by default, about 7 MB, within at most a minute), which the operation of the installation must allow at that moment, checks it and only then stores it in the global properties of the database (`DBProperties`): one property per provider of the catalog under the key `tl.ai.model-catalog.provider.<provider ID>` and the property `tl.ai.model-catalog` telling when and from where the catalog was downloaded (`ModelCatalogStore`). A download that fails changes nothing and reports why. The service applies the updated catalog at once, and at every later start reads it from the database, for the providers it then has configured. *Use bundled catalog* (`aiModelCatalogReset()`, `LLMProviderService#resetCatalog()`) removes the stored catalog, so that the bundled copy applies again. Both are reserved to administrators. In a cluster, the other nodes apply a stored or removed catalog from the next start of their `LLMProviderService`.
+What an override states wins. Everything else comes from the updated catalog, or from the bundled copy for a model the updated catalog does not list.
+
+**The metadata belongs to a model at a provider.** Two providers can serve a model of the same name with different limits, prices and reasoning options. `LLMProviderService#getModel(ModelRef)` and `#getCatalogEntry(ModelRef)` answer what the catalog says about the model at the provider of the reference, and `null` for a reference that does not [resolve](#model-references). They never answer with the data of another provider: a model of a provider without `catalog-provider-id` has the metadata of its override, or none. `#getModel(String)` and `#getCatalogEntry(String)` take a model name alone. They answer the entry of the first provider, in configuration order, that offers the model and whose catalog lists it. Code that knows the provider passes the `ModelRef`. `aiModelCatalog()` has one row per provider and model.
+
+No request leaves the application for the catalog on its own: the bundled copy applies until an administrator updates the catalog - *Update catalog* in the view *AI models* of the administration, the TL-Script function `aiModelCatalogUpdate()`, `LLMProviderService#updateCatalog()`. The update downloads the catalog from `catalog-url` (`https://models.dev/api.json` by default, about 7 MB, within at most a minute), which the operation of the installation must allow at that moment, checks it and only then stores it in the global properties of the database (`DBProperties`): one property per provider of the catalog under the key `tl.ai.model-catalog.provider.<provider ID>` and the property `tl.ai.model-catalog` telling when and from where the catalog was downloaded (`ModelCatalogStore`). A download that fails changes nothing and reports why. The service applies the updated catalog at once, and at every later start reads it from the database, for the providers it then has configured. *Use bundled catalog* (`aiModelCatalogReset()`, `LLMProviderService#resetCatalog()`) removes the stored catalog, so that the bundled copy applies again. Both are reserved to administrators. In a cluster, the other nodes apply a stored or removed catalog from the next start of their `LLMProviderService`.
 
 The resolved metadata is state of the running service, not part of its configuration: `LLMProviderService#catalog()` answers it as an immutable snapshot, each model with its origin (`ResolvedModel.Origin`: bundled, updated catalog, override), and `catalogStatus()` (TL-Script `aiModelCatalogStatus()`) tells which catalog applies (`CatalogStatus.Source`), when it was downloaded and from where.
 
 `ProviderException.Kind` classifies a failure (`ErrorClassifier`): `RATE_LIMITED`, `BILLING`, `OVERLOADED`, `CONTEXT_WINDOW_EXCEEDED`, `AUTHENTICATION` (credentials rejected), `NO_CREDENTIALS` (none available, the provider was not called), `INVALID_REQUEST`, `UNKNOWN`; the chat turns the kind into the message the user reads.
+
+#### Reasoning options
+
+`ModelCapabilities#reasoningOptions()` (`ReasoningOptions`) says how the reasoning of a model can be controlled at its provider, as the catalog states it in `reasoning_options`:
+
+| Component | Meaning | `reasoning_options` |
+|--|--|--|
+| `levels()` | the effort levels, spelled as the provider expects them, e.g. `none`, `low`, `xhigh`, `default` | `effort` with `values` |
+| `toggle()` | the reasoning can be switched on and off | `toggle` |
+| `budget()` | the model takes a number of tokens as budget (`TokenBudget`), each bound `null` where the catalog names none | `budget_tokens` with `min` and `max` |
+
+A model can offer several of them. `ReasoningOptions.NONE` means that the reasoning cannot be controlled, `null` that the options are not known. An option of a type the engine does not know is left out. The view *AI models* and `aiModelCatalog()` show the options.
+
+#### Model overrides
+
+An entry of `<model-overrides>` describes a model the catalog does not list, or corrects what the catalog says:
+
+```xml
+<model-overrides>
+	<model name="my-local-model"
+		context-window="32000"
+		reasoning-levels="none, low, high"
+	/>
+</model-overrides>
+```
+
+The entry is found by the model name and applies at every provider that serves the model. What it does not state is taken from the catalog entry of the respective provider. For a model without catalog entry, `tool-call` and `temperature` are then `true` and `reasoning` is `false`.
+
+- `reasoning-levels`, `reasoning-switch`, `reasoning-min-budget` and `reasoning-max-budget` state the reasoning options. An entry with one of them replaces all reasoning options of the catalog. `reasoning-switch="false"` alone says that the reasoning cannot be controlled.
+- An entry with reasoning options describes a reasoning model, unless it says `reasoning="false"`.
+- An entry with `input-price` or `output-price` replaces all prices of the catalog.
+- For `context-window` and `max-output` see [output limit and context window](#output-limit-and-context-window).
 
 ### The API family of a model
 

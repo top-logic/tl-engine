@@ -197,6 +197,30 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	public static final String MODEL_ATTACHMENT = "attachment";
 
 	/**
+	 * Key of a {@link #modelCatalog()} row: the reasoning effort levels the provider accepts for the
+	 * model, a {@link List} of {@link String}; absent if there are none.
+	 */
+	public static final String MODEL_REASONING_LEVELS = "reasoningLevels";
+
+	/**
+	 * Key of a {@link #modelCatalog()} row: whether the reasoning of the model can be switched on and
+	 * off, a {@link Boolean}.
+	 */
+	public static final String MODEL_REASONING_SWITCH = "reasoningSwitch";
+
+	/**
+	 * Key of a {@link #modelCatalog()} row: whether the model accepts a token budget for its
+	 * reasoning, a {@link Boolean}.
+	 */
+	public static final String MODEL_REASONING_BUDGET = "reasoningBudget";
+
+	/** Key of a {@link #modelCatalog()} row: the least reasoning budget in tokens, a {@link Long}. */
+	public static final String MODEL_REASONING_MIN_BUDGET = "reasoningMinBudget";
+
+	/** Key of a {@link #modelCatalog()} row: the greatest reasoning budget in tokens, a {@link Long}. */
+	public static final String MODEL_REASONING_MAX_BUDGET = "reasoningMaxBudget";
+
+	/**
 	 * Key of a {@link #modelCatalog()} row: whether the model answers in a requested JSON structure,
 	 * a {@link Boolean}.
 	 */
@@ -556,10 +580,10 @@ public class AIScriptFunctions extends TLScriptFunctions {
 					// The loop combines it with the output limit of the model, as for an agent.
 					outputLimit,
 					Map.of(),
-					AgentFactory.modelInfo(modelName).limits().contextWindow(),
+					AgentFactory.modelInfo(target).limits().contextWindow(),
 					AgentParams.DEFAULT_MAX_RETRIES, AgentParams.DEFAULT_TIMEOUT_SECONDS,
 					null, msg -> true, null, null,
-					format);
+					format).withProvider(target.provider());
 
 				AgentLoop loop = new AgentLoop(config, provider, toolRegistry);
 				int messageCountBefore = conversation.size();
@@ -1561,7 +1585,10 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * prices in US dollars per million tokens {@link #MODEL_INPUT_PRICE}, {@link #MODEL_OUTPUT_PRICE},
 	 * {@link #MODEL_CACHE_READ_PRICE} and {@link #MODEL_CACHE_WRITE_PRICE}, the capabilities
 	 * {@link #MODEL_REASONING}, {@link #MODEL_TOOL_CALL}, {@link #MODEL_ATTACHMENT} and
-	 * {@link #MODEL_STRUCTURED_OUTPUT}, and {@link #MODEL_KNOWLEDGE_CUTOFF},
+	 * {@link #MODEL_STRUCTURED_OUTPUT}, how the reasoning can be controlled
+	 * ({@link #MODEL_REASONING_LEVELS}, {@link #MODEL_REASONING_SWITCH},
+	 * {@link #MODEL_REASONING_BUDGET} with {@link #MODEL_REASONING_MIN_BUDGET} and
+	 * {@link #MODEL_REASONING_MAX_BUDGET}), and {@link #MODEL_KNOWLEDGE_CUTOFF},
 	 * {@link #MODEL_RELEASE_DATE} and {@link #MODEL_STATUS}. A value the catalog does not know is
 	 * absent. A model the catalog does not describe at all has only a provider and a name: the
 	 * service then works without limits and prices for it.
@@ -1595,7 +1622,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 				Map<String, Object> row = new LinkedHashMap<>();
 				row.put(MODEL_PROVIDER, provider);
 				row.put(MODEL_NAME, model);
-				ResolvedModel entry = service.getCatalogEntry(model);
+				ResolvedModel entry = service.getCatalogEntry(new ModelRef(provider, model));
 				if (entry != null) {
 					row.put(MODEL_ORIGIN, entry.origin());
 					putModelInfo(row, entry.info());
@@ -1625,6 +1652,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 			row.put(MODEL_TOOL_CALL, Boolean.valueOf(capabilities.toolCall()));
 			row.put(MODEL_ATTACHMENT, Boolean.valueOf(capabilities.attachment()));
 			row.put(MODEL_STRUCTURED_OUTPUT, Boolean.valueOf(capabilities.structuredOutput()));
+			putReasoningOptions(row, capabilities.reasoningOptions());
 		}
 		ModelInfo.ModelDates dates = info.dates();
 		if (dates != null) {
@@ -1632,6 +1660,26 @@ public class AIScriptFunctions extends TLScriptFunctions {
 			putPresent(row, MODEL_RELEASE_DATE, dates.releaseDate());
 		}
 		putPresent(row, MODEL_STATUS, info.status());
+	}
+
+	private static void putReasoningOptions(Map<String, Object> row, ModelInfo.ReasoningOptions options) {
+		if (options == null) {
+			return;
+		}
+		if (!options.levels().isEmpty()) {
+			row.put(MODEL_REASONING_LEVELS, options.levels());
+		}
+		row.put(MODEL_REASONING_SWITCH, Boolean.valueOf(options.toggle()));
+		ModelInfo.TokenBudget budget = options.budget();
+		row.put(MODEL_REASONING_BUDGET, Boolean.valueOf(budget != null));
+		if (budget != null) {
+			putPresent(row, MODEL_REASONING_MIN_BUDGET, toLong(budget.min()));
+			putPresent(row, MODEL_REASONING_MAX_BUDGET, toLong(budget.max()));
+		}
+	}
+
+	private static Long toLong(Integer value) {
+		return value == null ? null : Long.valueOf(value.longValue());
 	}
 
 	private static void putPositive(Map<String, Object> row, String key, int value) {

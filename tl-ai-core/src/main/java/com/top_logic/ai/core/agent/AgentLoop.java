@@ -184,9 +184,6 @@ public class AgentLoop {
 	/** The entry of {@link #_failoverChain} {@link #_config} and {@link #_provider} belong to. */
 	private volatile int _activeIndex;
 
-	/** The configured provider entry serving {@link #_config}, or <code>null</code>. */
-	private volatile String _activeProviderName;
-
 	/**
 	 * Every model this run passed over, one line each, in the order it passed them.
 	 *
@@ -791,7 +788,7 @@ public class AgentLoop {
 	 * </p>
 	 */
 	private ToolContext securedContext(ToolContext context) {
-		return context.withModel(_config.model()).withMaxResultChars(_maxResultChars);
+		return context.withModel(_config.modelRef()).withMaxResultChars(_maxResultChars);
 	}
 
 	/**
@@ -808,8 +805,8 @@ public class AgentLoop {
 			return null;
 		}
 		LLMProviderService service = LLMProviderService.getInstance();
-		return _activeProviderName == null ? service.getProviderId(_config.model())
-			: service.getProviderId(new ModelRef(_activeProviderName, _config.model()));
+		return _config.provider() == null ? service.getProviderId(_config.model())
+			: service.getProviderId(_config.modelRef());
 	}
 
 	/**
@@ -826,8 +823,8 @@ public class AgentLoop {
 			return null;
 		}
 		LLMProviderService service = LLMProviderService.getInstance();
-		return _activeProviderName == null ? service.getApiFamily(_config.model())
-			: service.getApiFamily(new ModelRef(_activeProviderName, _config.model()));
+		return _config.provider() == null ? service.getApiFamily(_config.model())
+			: service.getApiFamily(_config.modelRef());
 	}
 
 	/**
@@ -842,8 +839,8 @@ public class AgentLoop {
 			return ToolLoading.APPEND;
 		}
 		LLMProviderService service = LLMProviderService.getInstance();
-		return _activeProviderName == null ? service.getToolLoading(_config.model())
-			: service.getToolLoading(new ModelRef(_activeProviderName, _config.model()));
+		return _config.provider() == null ? service.getToolLoading(_config.model())
+			: service.getToolLoading(_config.modelRef());
 	}
 
 	/**
@@ -1119,7 +1116,7 @@ public class AgentLoop {
 			totalUsage = totalUsage.add(assistantMsg.usage());
 			// Priced per request and with the model that answered it: a failover moves the run to
 			// another price list, and a tiered price depends on this request's prompt alone.
-			Money turnCost = RunCosts.costOf(_config.model(), assistantMsg.usage());
+			Money turnCost = RunCosts.costOf(_config.modelRef(), assistantMsg.usage());
 			totalCost = totalCost.plus(turnCost);
 			recordUsage(context, () -> UsageAttribution.ofRun(context, providerId(), _config.model()),
 				assistantMsg.usage(), turnCost);
@@ -1453,8 +1450,8 @@ public class AgentLoop {
 	private static RequestUsageListener summaryUsage(ToolContext context) {
 		return new RequestUsageListener() {
 			@Override
-			public boolean mayRequest(String provider, String model) {
-				LimitUsage spent = context.budgetAllowance().spentLimit(agentName(context), provider, model);
+			public boolean mayRequest(String provider, ModelRef model) {
+				LimitUsage spent = context.budgetAllowance().spentLimit(agentName(context), provider, model.model());
 				if (spent == null) {
 					return true;
 				}
@@ -1463,8 +1460,8 @@ public class AgentLoop {
 			}
 
 			@Override
-			public void requestAnswered(String provider, String model, TokenUsage usage) {
-				recordUsage(context, () -> UsageAttribution.ofRun(context, provider, model, Purpose.SUMMARY), usage,
+			public void requestAnswered(String provider, ModelRef model, TokenUsage usage) {
+				recordUsage(context, () -> UsageAttribution.ofRun(context, provider, model.model(), Purpose.SUMMARY), usage,
 					RunCosts.costOf(model, usage));
 			}
 		};
@@ -2699,7 +2696,6 @@ public class AgentLoop {
 		_provider = _configuredProvider;
 		_chainIndex = 0;
 		_activeIndex = 0;
-		_activeProviderName = null;
 		_skipped.clear();
 		_announcedSkips = 0;
 		_failoverChain = resolveFailoverChain();
@@ -2720,7 +2716,7 @@ public class AgentLoop {
 		// this class asks the module, because the answer there is "is this application configured",
 		// not "is there a service".
 		LLMProviderService service = LLMProviderService.getInstance();
-		ModelRef configured = new ModelRef(null, _config.model());
+		ModelRef configured = _config.modelRef();
 		List<ModelRef> chain = service == null ? List.of() : service.failoverChain(configured);
 		return chain.isEmpty() ? List.of(configured) : chain;
 	}
@@ -2889,7 +2885,7 @@ public class AgentLoop {
 			return com.top_logic.ai.core.provider.I18NConstants.ERROR_NO_PROVIDER_CONFIGURED;
 		}
 		ResKey reason = service.unavailableReason(
-			_activeProviderName != null ? new ModelRef(_activeProviderName, target.model()) : target);
+			_config.provider() != null ? _config.modelRef() : target);
 		// A model several providers expose, referenced without one, names no single provider.
 		return reason != null ? reason : service.noProviderAvailable();
 	}
@@ -2941,17 +2937,16 @@ public class AgentLoop {
 		String from = _failoverChain.get(_activeIndex).toString();
 		String providerId = service.getProviderId(target);
 		String family = service.getApiFamily(target);
-		ModelInfo info = service.getModel(target.model());
+		ModelInfo info = service.getModel(target);
 		int contextWindow = _config.contextWindowTokens();
 		if (info != null) {
 			// The lower of the two: a target with a smaller window cannot be given more. The output
 			// limit of the target is applied to each request, see outputLimit().
 			contextWindow = Math.min(contextWindow, info.limits().contextWindow());
 		}
-		_config = _config.withModel(target.model(), contextWindow,
+		_config = _config.withModel(target, contextWindow,
 			ModelOptions.forTarget(_config.modelOptions(), family, info));
 		_provider = provider;
-		_activeProviderName = target.provider();
 		_activeIndex = _chainIndex;
 		context.executionHandle().setModel(target.model(), providerId);
 
@@ -3074,7 +3069,8 @@ public class AgentLoop {
 	 */
 	private int outputLimit(AgentEvent.ContextComposition composition) {
 		LLMProviderService service = LLMProviderService.getInstance();
-		ModelInfo info = service == null ? null : service.getModel(_config.model());
+		ModelInfo info = service == null ? null
+			: _config.provider() == null ? service.getModel(_config.model()) : service.getModel(_config.modelRef());
 		int limit = OutputLimit.of(_config.maxOutputTokens(), info);
 		if (OutputLimit.isSet(limit) || !_provider.requiresOutputLimit(_config.model())) {
 			return limit;

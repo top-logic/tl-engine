@@ -90,7 +90,7 @@ public class TestModelOptions extends TestCase {
 		return new ModelInfo("test", "Test",
 			new ModelInfo.ModelLimits(200_000, 8_192, 200_000),
 			new ModelInfo.ModelCapabilities(reasoning, true, temperature, false, false,
-				new ModelInfo.ModelModalities(List.of("text"), List.of("text")), null),
+				new ModelInfo.ModelModalities(List.of("text"), List.of("text")), null, null),
 			null, null, false, null);
 	}
 }

@@ -696,7 +696,7 @@ public final class ConversationRuntime {
 		} catch (TopLogicException ex) {
 			return DEFAULT_CONTEXT_WINDOW_TOKENS;
 		}
-		ModelInfo info = registry.getModel(target.model());
+		ModelInfo info = registry.getModel(target);
 		if (info == null) {
 			return DEFAULT_CONTEXT_WINDOW_TOKENS;
 		}

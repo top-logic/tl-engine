@@ -7,6 +7,7 @@ package com.top_logic.ai.core.provider;
 
 import java.util.Set;
 
+import com.top_logic.ai.core.provider.catalog.ModelInfo;
 import com.top_logic.basic.func.GenericFunction;
 import com.top_logic.layout.form.model.FieldMode;
 
@@ -80,8 +81,7 @@ public abstract class ProviderFieldMode extends GenericFunction<FieldMode> {
 	 * Shows field when the model supports temperature (i.e. is not a reasoning-only model).
 	 *
 	 * <p>
-	 * Asks the model catalog rather than the provider: which provider serves the model does not
-	 * change whether it accepts a temperature. Hence not a {@link ProviderFieldMode}.
+	 * Asks the metadata of the model rather than its API family. Hence not a {@link ProviderFieldMode}.
 	 * </p>
 	 */
 	public static class TemperatureFieldMode extends GenericFunction<FieldMode> {
@@ -95,11 +95,7 @@ public abstract class ProviderFieldMode extends GenericFunction<FieldMode> {
 			if (registry == null) {
 				return FieldMode.INVISIBLE;
 			}
-			ModelRef target = registry.tryResolve(model);
-			if (target == null) {
-				return FieldMode.INVISIBLE;
-			}
-			var info = registry.getModel(target.model());
+			ModelInfo info = registry.getModel(model);
 			if (info != null && info.capabilities().temperature()) {
 				return FieldMode.ACTIVE;
 			}

@@ -64,6 +64,7 @@ import com.top_logic.layout.react.control.dnd.DropVerdict;
 import com.top_logic.layout.react.control.layout.ReactPanelControl;
 import com.top_logic.layout.react.control.layout.ReactToolbarControl;
 import com.top_logic.layout.react.control.layout.ToolbarGroupDisplay;
+import com.top_logic.layout.react.control.overlay.ContextMenuTargetSink;
 import com.top_logic.layout.react.control.overlay.DialogManager;
 import com.top_logic.layout.react.control.select.ReactDropdownSelectControl;
 import com.top_logic.layout.react.control.select.SelectDisplay;
@@ -1704,6 +1705,14 @@ public class RowSetTableControl extends ReactPanelControl {
 	}
 
 	/**
+	 * Lets a context menu opened on a row of the given table act on the stored object of that row,
+	 * for as long as no selection channel is bound.
+	 */
+	private void offerRowsToContextMenu(TableViewControl<TLObject> table) {
+		table.setContextMenuTargets(key -> _arrangement.channelObjects().contextMenuTarget(key));
+	}
+
+	/**
 	 * Switches the {@link #getTransferValuesCommand() transfer of values} on or off.
 	 */
 	private void setValueTransfer(boolean on) {
@@ -1716,6 +1725,7 @@ public class RowSetTableControl extends ReactPanelControl {
 			_valueTransfer = true;
 			if (table != null) {
 				_arrangement.unbindSelection();
+				offerRowsToContextMenu(table);
 				table.setSelectOnEditorFocus(false);
 				table.setSelectionMode(SelectionMode.MULTI);
 				table.setValueTransferHandler(_valueTransferHandler);
@@ -2191,6 +2201,7 @@ public class RowSetTableControl extends ReactPanelControl {
 
 		setChild(_tableControl);
 
+		offerRowsToContextMenu(_tableControl);
 		_tableControl.addSelectionListener(this::handleSelectionChanged);
 		// The new table selects what the table before selected as far as it has these rows, so that
 		// the rows editable under the SELECTED policy are the ones displayed as selected. The
@@ -2906,7 +2917,9 @@ public class RowSetTableControl extends ReactPanelControl {
 		}
 
 		// Create a fresh ViewContext for the dialog scope.
-		ViewContext dialogContext = new DefaultViewContext(_context);
+		// The dialog is no part of the region of a context menu around the table.
+		ViewContext dialogContext =
+			new DefaultViewContext(_context).withScope(ContextMenuTargetSink.class, null);
 		List<ViewChannel> dialogChannels = new ArrayList<>();
 
 		// Inject the row object into the configured input channel.

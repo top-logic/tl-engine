@@ -24,12 +24,12 @@
 	modifier replaces the whole selection. Dragging with Ctrl held draws a rectangle and adds
 	every node inside it to the selection.
 	
-	The diagram lies in a <context-menu> whose input is the selectedNode channel, so its menu acts
-	on the selection, as the menu of a table does: a right-click on a node outside the selection
-	selects that node alone, a right-click on a selected node keeps the selection (also several
-	selected nodes), and a right-click on the empty area clears the selection. Edit needs exactly
-	one selected step, Delete deletes all selected steps, and New creates a step in the product the
-	diagram draws, with or without a selected step.
+	The diagram lies in a <context-menu> whose target-channel "targets" tells its commands what the menu
+	was opened on, as the menu of a table does: on a selected node all selected steps, also those of
+	other products, on another node its step alone, and on the empty area nothing. Opening the menu
+	leaves the selection as it is, and the node is framed while the menu is open. Edit needs exactly one
+	step, Delete deletes all steps the menu acts on, and New creates a step in the product the diagram
+	draws, wherever the menu was opened.
 	
 	The Details form shows the selected step through the derived channel detailNode, which
 	has a value only while exactly one step is selected.
@@ -177,7 +177,7 @@
 					<en>Construction Plan</en>
 					<de>Bauplan</de>
 				</title>
-				<context-menu input="selectedNode">
+				<context-menu target-channel="targets">
 					<flow-diagram
 						observed-types="test.flowchart:FlowNode"
 						selection="selectedNode"
@@ -318,7 +318,7 @@ if($steps.containsElement($step),
 					<commands>
 						<generic-command
 							image="css:bi bi-pencil"
-							inputs="detailNode"
+							inputs="targets"
 							placement="CONTEXT_MENU"
 						>
 							<label>
@@ -327,6 +327,7 @@ if($steps.containsElement($step),
 							</label>
 							<executability>
 								<null-input-disabled/>
+								<disabled-if expr="if($targets.size() > 1, #('Only a single build step can be edited.'@en, 'Nur ein einzelner Bauschritt kann bearbeitet werden.'@de), null)"/>
 							</executability>
 							<open-dialog
 								bind-input-to="model"
@@ -336,7 +337,7 @@ if($steps.containsElement($step),
 						</generic-command>
 						<generic-command
 							image="css:bi bi-trash"
-							inputs="selectedNode"
+							inputs="targets"
 							placement="CONTEXT_MENU"
 						>
 							<label>
@@ -344,11 +345,8 @@ if($steps.containsElement($step),
 								<de>Löschen</de>
 							</label>
 							<delete-object/>
-							<write-channel name="selectedNode"
-								clear="true"
-							/>
 						</generic-command>
-						<!-- Needs no selected step: a new step is created in the product the diagram draws. -->
+						<!-- Needs no step the menu was opened on: a new step is created in the product the diagram draws. -->
 						<generic-command
 							image="css:bi bi-plus-lg"
 							inputs="selectedProduct"

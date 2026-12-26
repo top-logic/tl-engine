@@ -20,7 +20,7 @@ The demo application shows it under *List* (`demo/data-list-demo.view.xml` of
 	<channel name="contact"/>
 </channels>
 
-<context-menu input="contact">
+<context-menu target-channel="target">
 	<data-list
 		observed-types="Contacts:PersonContact, my.module:Ticket"
 		selection="contact"
@@ -42,7 +42,7 @@ The demo application shows it under *List* (`demo/data-list-demo.view.xml` of
 		/>
 	</data-list>
 	<commands>
-		<generic-command inputs="contact" placement="CONTEXT_MENU">…</generic-command>
+		<generic-command inputs="target" placement="CONTEXT_MENU">…</generic-command>
 	</commands>
 </context-menu>
 
@@ -176,11 +176,10 @@ A change of the row object recomputes the text, its color and the tooltip togeth
 
 ## Context menu
 
-A `<context-menu input="…">` whose input is the `selection` channel of the list offers its commands
-(`placement="CONTEXT_MENU"`) on a right click on an entry. The rule is the one of a table and a flow
-diagram: a right click on an entry outside the selection selects it first, a right click on the
-selected entry keeps the selection - so the menu acts on the entry clicked. The selection reaches
-the server before the menu opens, since all commands of a page go through one ordered channel.
+A `<context-menu>` around the list offers its commands (`placement="CONTEXT_MENU"`) on a right click on
+an entry. Its `target-channel` and `clicked-channel` name the channels telling the commands the entry
+clicked, by the rule of [every context menu](doc:view-layer/commands#context-menus-context-menu); the
+selection of the list stays as it is.
 
 ## Styling
 

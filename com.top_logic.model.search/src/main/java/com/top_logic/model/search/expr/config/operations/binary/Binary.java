@@ -5,6 +5,7 @@
  */
 package com.top_logic.model.search.expr.config.operations.binary;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -180,9 +181,23 @@ public class Binary extends GenericMethod {
 		return new CustomData(name, contentType) {
 			@Override
 			public void deliverTo(OutputStream out) throws IOException {
-				try (Writer w = new OutputStreamWriter(out, charset)) {
-					w.write(asString(data));
+				byte[] content = content();
+				try (out) {
+					out.write(content);
 				}
+			}
+
+			/**
+			 * Reads directly from memory, since the text is completely available without producing it
+			 * in a separate thread.
+			 */
+			@Override
+			public InputStream getStream() throws IOException {
+				return new ByteArrayInputStream(content());
+			}
+
+			private byte[] content() throws IOException {
+				return asString(data).getBytes(charset);
 			}
 		};
 	}

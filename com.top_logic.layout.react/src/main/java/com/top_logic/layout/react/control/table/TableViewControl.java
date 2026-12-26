@@ -12,6 +12,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.LinkedHashSet;
@@ -51,6 +52,8 @@ import com.top_logic.layout.react.control.dnd.TreeDropPlace;
 import com.top_logic.layout.react.control.button.MessageButtons;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.control.layout.ReactInsetControl;
+import com.top_logic.layout.react.control.overlay.ContextMenuSupport;
+import com.top_logic.layout.react.control.overlay.ContextMenuTarget;
 import com.top_logic.layout.react.control.overlay.DialogManager;
 import com.top_logic.layout.react.control.overlay.DialogResult;
 import com.top_logic.layout.react.control.overlay.ReactWindowControl;
@@ -668,6 +671,9 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 */
 	private static final String SELECT_ON_EDITOR_FOCUS = "selectOnEditorFocus";
 
+	/** @see ContextMenuSupport#REPORTS_CONTEXT_MENU */
+	private static final String REPORTS_CONTEXT_MENU = ContextMenuSupport.REPORTS_CONTEXT_MENU;
+
 	/** State key holding the filters the table offers under a name, one map per filter. */
 	private static final String NAMED_FILTERS = "namedFilters";
 
@@ -749,6 +755,14 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * @see ActivateRowArguments
 	 */
 	public static final String CMD_ACTIVATE = "activate";
+
+	/**
+	 * The command the client sends when the user asks for the context menu enclosing the table on a
+	 * data row, by a right click or by the keyboard, before the menu itself is requested.
+	 *
+	 * @see RowContextMenuArguments
+	 */
+	public static final String CMD_CONTEXT_MENU = "contextMenu";
 
 	/**
 	 * The command the client sends when the user presses {@code Enter} in an editor of a row of a
@@ -1033,6 +1047,9 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 */
 	private Predicate<? super R> _draggable;
 
+	/** Tells an enclosing context menu the row it is opened on. */
+	private final ContextMenuSupport _contextMenuSupport;
+
 	/** The drop protocol shared with every control accepting drops. */
 	private final DropSupport _dropSupport = new DropSupport(this);
 
@@ -1067,11 +1084,13 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		_view = view;
 		_treeMode = treeMode;
 		_selectionMode = view.state().getSelection().mode();
+		_contextMenuSupport = new ContextMenuSupport(context);
 
 		putState(SELECTION_MODE, _selectionMode.getExternalName());
 		putState(COLUMN_SELECT, Boolean.valueOf(_columnSelect));
 		putState(FILTER_BAR, Boolean.valueOf(_filterBar));
 		putState(VIEW_OPTIONS, Boolean.valueOf(view.isPersonalized()));
+		putState(REPORTS_CONTEXT_MENU, Boolean.valueOf(_contextMenuSupport.isEnclosed()));
 		pushGrouping();
 		buildFullState();
 	}
@@ -1118,6 +1137,19 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 */
 	public void setActivationHandler(ActivationHandler<R> handler) {
 		_activationHandler = handler;
+	}
+
+	/**
+	 * Sets what an enclosing context menu opened on a row acts on.
+	 *
+	 * @param targets
+	 *        Computes the {@link ContextMenuTarget} from the {@link Row#key() key} of a data row,
+	 *        {@code null} for a menu acting on the business object of the row alone.
+	 *
+	 * @see ContextMenuSupport#setTargets(Function)
+	 */
+	public void setContextMenuTargets(Function<Object, ContextMenuTarget> targets) {
+		_contextMenuSupport.setTargets(targets);
 	}
 
 	/**
@@ -3342,6 +3374,19 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	}
 
 	/**
+	 * Tells the enclosing context menu, which is opened by a request of its own, the row it is opened
+	 * on. The selection stays what it is. An id of no displayed data row names nothing.
+	 */
+	@ReactCommandHandler(CMD_CONTEXT_MENU)
+	void handleContextMenu(RowContextMenuArguments args) {
+		Row<R> row = rowAt(rowIndexOfId(args.getRowId()));
+		if (row == null || row.kind() != RowKind.DATA) {
+			return;
+		}
+		_contextMenuSupport.report(row.key(), row.data());
+	}
+
+	/**
 	 * Saves a row the user pressed {@code Enter} in an editor of, see
 	 * {@link #setRowEditHandler(RowEditHandler)}. An id of no displayed data row saves nothing.
 	 */
@@ -4500,11 +4545,15 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	/**
 	 * Rows are expanded and collapsed only in a table displaying a tree or groups: only there do its
 	 * rows say whether they are {@link #TREE_EXPANDABLE expandable}, and {@link #CMD_EXPAND} takes
-	 * such a row by its {@link #ROW_ID}.
+	 * such a row by its {@link #ROW_ID}. A context menu is requested on a row only where one encloses
+	 * the table.
 	 */
 	@Override
 	public ExecutableState scriptingCommandState(String command) {
 		if (CMD_EXPAND.equals(command) && !treeMode()) {
+			return ExecutableState.NOT_EXEC_HIDDEN;
+		}
+		if (CMD_CONTEXT_MENU.equals(command) && !_contextMenuSupport.isEnclosed()) {
 			return ExecutableState.NOT_EXEC_HIDDEN;
 		}
 		return super.scriptingCommandState(command);
@@ -4513,13 +4562,14 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	/**
 	 * The answer to a drop probe names a row by its client-side id and is only of use to the client
 	 * rendering the drag, and the row carrying the keyboard focus - {@link #CURSOR_INDEX} and
-	 * {@link #CURSOR_ID} - is where the browser continues a keyboard navigation, so both are left
-	 * out of the headless projection.
+	 * {@link #CURSOR_ID} - is where the browser continues a keyboard navigation, and whether a
+	 * context menu is told its row only directs the gesture on the client, so they are left out of
+	 * the headless projection.
 	 */
 	@Override
 	protected Set<String> scriptingPresentationKeys() {
 		return presentationKeys(super.scriptingPresentationKeys(), DROP_VERDICTS, CURSOR_INDEX, CURSOR_ID,
-			NATURAL_HEIGHT);
+			NATURAL_HEIGHT, REPORTS_CONTEXT_MENU);
 	}
 
 }

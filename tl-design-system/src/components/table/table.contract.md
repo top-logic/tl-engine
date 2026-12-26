@@ -52,6 +52,7 @@ rechnet sie aus `--tl-size-row` (`useTokenPx`).
 | `rowCount` | string | Zeilenzahl unter der Tabelle (`tl-table__row-count`), „von …“ solange gefiltert; leer: keine Zeilenzahl. |
 | `transferTargets` | number | Nur im Modus „Werte übertragen“: wie viele ausgewählte Zeilen der Filter durchlässt. Ziel eines Knopfs `tl-table__transfer` sind sie ohne die Zeile des Knopfs; ohne Ziel ist der Knopf deaktiviert. |
 | `rowCountSelected` | string | Ausgewählte Zeilen (`tl-table__selection-count`); leer, solange keine oder nur Einzelauswahl. |
+| `reportsContextMenu` | boolean | Ein umgebendes Kontextmenü erfährt die Zeile, an der es geöffnet wird. |
 | `cursorIndex` | number | Zeile des Tastatur-Cursors; −1: kein Cursor. |
 | `frozenColumnCount` | number | Wie viele Spalten links fixiert sind (`frozen`, die letzte `frozen-last`). |
 | `treeMode` | boolean | Baum: `role="treegrid"`. |
@@ -75,6 +76,7 @@ rechnet sie aus `--tl-size-row` (`useTokenPx`).
 
 | Aktion | Auslöser |
 |---|---|
+| `contextMenu` | Rechtsklick auf eine Datenzeile, `Shift+F10` und Kontextmenü-Taste am Cursor; nur mit `reportsContextMenu`. Die Auswahl bleibt; das umgebende Menü öffnet danach selbst |
 | `select` | Klick auf eine Zeile oder ihr Kästchen, Leertaste am Cursor |
 | `selectAll` | Kopf-Kästchen, Strg + A |
 | `moveSelection` | Pfeile, Pos1/Ende, Bild auf/ab — mit Richtung, Umschalt (erweitern), Strg (nur Cursor) |
@@ -261,6 +263,7 @@ zeichnet `drag.css` (`drag.contract.md`), den Cursor-Ring `base.css`.
 | `aria-sort` | an der Kopfzelle der ersten Sortierstufe |
 | `aria-expanded` | an aufklappbaren Zeilen und ihrem `tl-toggle` |
 | `aria-busy` | am Raster, solange Zeilen nachgeladen werden |
+| `data-tl-state~="menu-target"` | an der Zeile, an der ein umgebendes Kontextmenü offen ist (`menu.contract.md`) |
 | `data-tl-state~="cursor"` | an der Cursorzeile (genau eine, die Id aus `aria-activedescendant`) |
 | `aria-colspan` | an der ersten Zelle einer Gruppenzeile, wenn ihr Wert über Nachbarspalten läuft: die Zahl der Spalten, die sie deckt; die gedeckten Zellen werden nicht gezeichnet, die Zelle behält `data-col` der ersten Spalte, steht sie links fixiert, bleibt sie haften |
 | `data-tl-state~="group"` | an einer Gruppenzeile: eigene Zeilenform auf `--tl-surface-layer-muted`, der Gruppenwert halbfett (`tl-type-body-strong`), die Anzahl als Kapsel (`tl-table__count`) |

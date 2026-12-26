@@ -46,6 +46,7 @@ public class StreamIOConverter {
 	 * the content produced so far, reading fails with an {@link IOException} that has the failure as
 	 * {@link Throwable#getCause() cause}. A reader that is not interested in the rest of the content
 	 * {@link InputStream#close() closes} the stream, which makes the source fail with its next write.
+	 * A write that is waiting for the reader fails immediately.
 	 * </p>
 	 */
 	public static InputStream convert(BinaryDataSource source) throws IOException {
@@ -186,7 +187,16 @@ public class StreamIOConverter {
 		@Override
 		public void close() throws IOException {
 			_closed = true;
-			super.close();
+			try {
+				super.close();
+			} finally {
+				// Closing a pipe does not notify a writer waiting for free space. Without waking it, it
+				// detects the closed pipe only after its wait period of one second. The pipe itself is
+				// the monitor the writer waits on.
+				synchronized (in) {
+					in.notifyAll();
+				}
+			}
 		}
 	}
 }

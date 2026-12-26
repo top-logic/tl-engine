@@ -76,7 +76,7 @@ What the subtree of a row is, two optional scripts decide. Both see the row as `
 - **"Completely selected"** refers to the subtree in this sense: a row whose subtree is selected completely is checked, so that the next click deselects. A row without counting rows below it is completely selected as soon as it is selected itself, and a row selected outside the subtree of a row - one the filter rejects, one below a stop row - does not change what the checkbox of that row shows.
 - **A tree whose nodes cannot all be enumerated** (`canExpandAll="false"`) is selected as far as it is loaded and opened: in it, a closed row counts as a leaf for a subtree selection, for the checkbox of a row and for the header, since the rows below it may be unbounded. Opening the row makes its children part of the subtree.
 - **Underneath**: the rules are `SubtreeSelection` (`com.top_logic.table`) over the `RowHierarchy` of the table; `TableViewControl` sends the state of each row as `subtreeSelection` and receives a subtree selection as `CMD_SELECT_SUBTREE`. A row-editing tree table selects subtrees in view and in edit mode.
-- Demo in `com.top_logic.demo.react`: *Demos → Subtree selection* (`demo/subtree-selection-demo.view.xml`) selects bicycle assemblies, with an excluded assembly and a packaged unit, and lists the selected objects beside the tree table.
+- Demo in `com.top_logic.demo.react`: *Demos → Subtree selection* (`demo/subtree-selection-demo.view.xml`) selects bicycle assemblies, with an excluded assembly and a packaged unit, and lists the selected objects beside the tree table. Its [context menu](doc:view-layer/commands#context-menus-context-menu) selects and deselects the subtree of the row it was opened on.
 
 ## Editing rows
 

@@ -25,7 +25,10 @@ import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.common.ReactTextControl;
+import com.top_logic.layout.react.control.overlay.ContextMenuTarget;
+import com.top_logic.layout.react.control.overlay.ContextMenuTargetSink;
 import com.top_logic.layout.react.control.table.TableViewControl;
+import com.top_logic.layout.react.control.tree.ContextMenuArguments;
 import com.top_logic.layout.react.control.tree.ReactTreeControl;
 import com.top_logic.layout.react.control.tree.SelectNodeArguments;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
@@ -119,6 +122,9 @@ public class TestTreeSelectionBinding extends TestCase {
 
 	private TreeSelectionBinding _binding;
 
+	/** What the tree control reported to the context menu around it. */
+	private ContextMenuTarget _menuTarget;
+
 	/** The display the binding drives, the tree control or the table. */
 	private TreeSelectionDisplay _selectionDisplay;
 
@@ -141,6 +147,49 @@ public class TestTreeSelectionBinding extends TestCase {
 		_children.put(A, new ArrayList<>(List.of(A1, A2)));
 		_children.put(B, new ArrayList<>(List.of(B1)));
 		_children.put(B1, new ArrayList<>(List.of("b1a")));
+	}
+
+	/**
+	 * Tests that a context menu acts on the business objects of the selected nodes when it is opened
+	 * on one of them, and on the object of the node alone otherwise, without changing the selection.
+	 */
+	public void testContextMenuTarget() {
+		bind(true, NodeLocator.SEARCHING);
+		Map<Object, String> ids = nodeIds();
+		_channel.set(Set.of(A, B));
+
+		requestMenu(ids.get(A));
+		assertEquals(new ContextMenuTarget(A, Set.of(A, B)), _menuTarget);
+
+		requestMenu(ids.get(C));
+		assertEquals(ContextMenuTarget.only(C), _menuTarget);
+		assertEquals(Set.of(A, B), _channel.get());
+
+		_binding.dispose();
+		requestMenu(ids.get(A));
+		assertEquals("Without a selection channel, the node is the target.", ContextMenuTarget.only(A), _menuTarget);
+	}
+
+	/**
+	 * Tests that a menu of the tree's own takes the place of the one around the tree.
+	 */
+	public void testOwnContextMenu() {
+		bind(false, NodeLocator.SEARCHING);
+		Map<Object, String> ids = nodeIds();
+		List<Object> opened = new ArrayList<>();
+		_treeControl.setContextMenuProvider(
+			(tree, node, x, y) -> opened.add(((DefaultTreeUINode) node).getBusinessObject()));
+
+		requestMenu(ids.get(B));
+
+		assertEquals(List.of(B), opened);
+		assertNull("The menu around the tree does not open.", _menuTarget);
+	}
+
+	/** Asks for a context menu on the node with the given id, as the client does. */
+	private void requestMenu(String nodeId) {
+		_treeControl.executeClientCommand(ReactTreeControl.CONTEXT_MENU_COMMAND, Map.of(
+			ContextMenuArguments.NODE_ID, nodeId, ContextMenuArguments.X, 1, ContextMenuArguments.Y, 2));
 	}
 
 	/**
@@ -1283,7 +1332,12 @@ public class TestTreeSelectionBinding extends TestCase {
 	 */
 	private void bind(boolean multi, NodeLocator locator) {
 		ReactContext reactContext =
-			new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test"));
+			new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test")) {
+				@Override
+				public ContextMenuTargetSink getContextMenuTargetSink() {
+					return target -> _menuTarget = target;
+				}
+			};
 		_tree = new DefaultTreeUINodeModel(builder(), ROOT);
 		_selectionModel = multi
 			? new DefaultMultiSelectionModel<>(SelectionModelOwner.NO_OWNER)

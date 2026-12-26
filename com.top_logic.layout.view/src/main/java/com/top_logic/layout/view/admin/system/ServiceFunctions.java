@@ -23,7 +23,6 @@ import com.top_logic.model.search.expr.config.operations.RequiresOperation;
 import com.top_logic.model.search.expr.config.operations.ScriptPrefix;
 import com.top_logic.model.search.expr.config.operations.TLScriptFunctions;
 import com.top_logic.util.Resources;
-import com.top_logic.util.TLCollator;
 
 /**
  * TL-Script functions about the application services (runtime modules): what a view administering
@@ -325,10 +324,7 @@ public class ServiceFunctions extends TLScriptFunctions {
 		if (module == null) {
 			return null;
 		}
-		List<String> labels = ModuleUtil.INSTANCE.getAllDependents(module, false).stream()
-			.map(ServiceSnapshot::label)
-			.sorted(new TLCollator())
-			.toList();
+		List<String> labels = ServiceSnapshot.labels(ModuleUtil.INSTANCE.getAllDependents(module, false));
 		if (labels.isEmpty()) {
 			return null;
 		}

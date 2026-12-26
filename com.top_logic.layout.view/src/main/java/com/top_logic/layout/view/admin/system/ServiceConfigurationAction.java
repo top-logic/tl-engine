@@ -13,6 +13,7 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.module.BasicRuntimeModule;
 import com.top_logic.basic.module.ManagedClass.ServiceConfiguration;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.admin.component.TLServiceUtils;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.view.ViewMessages;
@@ -58,8 +59,10 @@ public class ServiceConfigurationAction implements ViewAction {
 		RESET,
 
 		/**
-		 * Discard the changes of the configuration stored in the application made since the service
-		 * was started, so that the stored configuration is the one the service is running with.
+		 * Discard the changes of the configuration stored in the application made since the last
+		 * successful start of the service, so that the stored configuration is the one used by that
+		 * start: the one a running service is running with, or a stopped service was last running
+		 * with.
 		 *
 		 * @see TLServiceUtils#discardConfigurationChanges(BasicRuntimeModule)
 		 */
@@ -101,6 +104,43 @@ public class ServiceConfigurationAction implements ViewAction {
 		String getModule();
 	}
 
+	/**
+	 * What the user reads about a changed configuration: a running service has to be restarted to
+	 * apply it, a stopped one to be started.
+	 *
+	 * @param running
+	 *        The message for a running service.
+	 * @param stopped
+	 *        The message for a stopped service.
+	 */
+	private record Notice(ResKey running, ResKey stopped) {
+
+		static final Notice SAVED = new Notice(
+			I18NConstants.SERVICE_CONFIGURATION_SAVED,
+			I18NConstants.SERVICE_CONFIGURATION_SAVED_STOPPED);
+
+		static final Notice SAVED_UNCHANGED = new Notice(
+			I18NConstants.SERVICE_CONFIGURATION_SAVED_UNCHANGED,
+			I18NConstants.SERVICE_CONFIGURATION_SAVED_UNCHANGED_STOPPED);
+
+		static final Notice RESET = new Notice(
+			I18NConstants.SERVICE_CONFIGURATION_RESET,
+			I18NConstants.SERVICE_CONFIGURATION_RESET_STOPPED);
+
+		static final Notice RESET_UNCHANGED = new Notice(
+			I18NConstants.SERVICE_CONFIGURATION_RESET_UNCHANGED,
+			I18NConstants.SERVICE_CONFIGURATION_RESET_UNCHANGED_STOPPED);
+
+		static final Notice DISCARDED = new Notice(
+			I18NConstants.SERVICE_CONFIGURATION_DISCARDED,
+			I18NConstants.SERVICE_CONFIGURATION_DISCARDED_STOPPED);
+
+		/** Shows the message fitting the state of the given module. */
+		void show(ReactContext context, BasicRuntimeModule<?> module) {
+			ViewMessages.info(context, module.isActive() ? running : stopped);
+		}
+	}
+
 	private final Mode _mode;
 
 	private final String _moduleChannel;
@@ -135,20 +175,16 @@ public class ServiceConfigurationAction implements ViewAction {
 					throw new TopLogicException(I18NConstants.ERROR_NO_SERVICE_CONFIGURATION);
 				}
 				TLServiceUtils.storeServiceConfiguration(module, config);
-				ViewMessages.info(context, module.isConfigurationChanged()
-					? I18NConstants.SERVICE_CONFIGURATION_SAVED
-					: I18NConstants.SERVICE_CONFIGURATION_SAVED_UNCHANGED);
+				(module.isConfigurationChanged() ? Notice.SAVED : Notice.SAVED_UNCHANGED).show(context, module);
 				break;
 			case RESET:
 				if (TLServiceUtils.resetServiceConfiguration(module)) {
-					ViewMessages.info(context, module.isConfigurationChanged()
-						? I18NConstants.SERVICE_CONFIGURATION_RESET
-						: I18NConstants.SERVICE_CONFIGURATION_RESET_UNCHANGED);
+					(module.isConfigurationChanged() ? Notice.RESET : Notice.RESET_UNCHANGED).show(context, module);
 				}
 				break;
 			case DISCARD:
 				if (TLServiceUtils.discardConfigurationChanges(module)) {
-					ViewMessages.info(context, I18NConstants.SERVICE_CONFIGURATION_DISCARDED);
+					Notice.DISCARDED.show(context, module);
 				}
 				break;
 		}

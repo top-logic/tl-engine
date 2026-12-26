@@ -1,6 +1,7 @@
 import { BACKGROUND_COMMAND, React, isCommandKeyHeld, useTLState, useTLCommand, TLChild, rootClassName, stateAttr, useTokenPx, afterDragImage, useI18N, usePart, isEditorTarget, writeDragPayload, runningDrag, onDragEnd, readDragPayload, dragKindAccepted, dragModes, treeZoneSplit, dropZoneAt } from 'tl-react-bridge';
 import type { TLCellProps, TLDropZone, TLDropMarker } from 'tl-react-bridge';
 import { DropHint, NO_DRAG_IMAGE } from 'tl-react-bridge';
+import { isContextMenuKey, useMenuTarget, REPORTS_CONTEXT_MENU, MENU_TARGET_STATE } from 'tl-react-bridge';
 import type { HintAnchor, DropVerdict } from 'tl-react-bridge';
 
 interface NodeState {
@@ -59,6 +60,12 @@ const SELECT_COMMAND = 'select';
 const ACTIVATE_COMMAND = 'activate';
 const CONTEXT_MENU_COMMAND = 'contextMenu';
 
+/**
+ * State key telling that the tree opens a context menu of its own on a node (ReactTreeControl.OWN_CONTEXT_MENU),
+ * in place of an enclosing one.
+ */
+const STATE_OWN_CONTEXT_MENU = 'ownContextMenu';
+
 /** Command applying a drop (DropSupport.CMD_DROP). */
 const CMD_DROP = 'drop';
 
@@ -90,6 +97,10 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
   const dropModes = (state.dropModes as string[]) ?? [];
   const dropModesByKind = (state.dropModesByKind as Record<string, string[]>) ?? {};
   const dropVerdicts = (state.dropVerdicts as Record<string, DropVerdict>) ?? {};
+
+  const ownContextMenu = state[STATE_OWN_CONTEXT_MENU] === true;
+  const reportsContextMenu = state[REPORTS_CONTEXT_MENU] === true;
+  const { openedOn: menuOpenedOn, announce: announceMenuTarget } = useMenuTarget();
 
   const isMulti = selectionMode === MULTI_SELECTION;
 
@@ -175,10 +186,40 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
     }
   }, [sendCommand]);
 
-  const handleContextMenu = React.useCallback((nodeId: string, e: React.MouseEvent) => {
-    e.preventDefault();
-    sendCommand(CONTEXT_MENU_COMMAND, { nodeId, x: e.clientX, y: e.clientY });
-  }, [sendCommand]);
+  // A context menu is requested on a node: the tree's own menu takes the gesture, an enclosing one is told the node
+  // and gets the event itself afterwards. Without either, the menu of the browser opens.
+  const requestContextMenu = (nodeId: string, x: number, y: number, e: React.SyntheticEvent) => {
+    if (ownContextMenu) {
+      e.preventDefault();
+      e.stopPropagation();
+    } else if (reportsContextMenu) {
+      announceMenuTarget(domId(nodeId), { x, y });
+    } else {
+      return;
+    }
+    sendCommand(CONTEXT_MENU_COMMAND, { nodeId, x: Math.round(x), y: Math.round(y) });
+  };
+
+  const handleContextMenu = (nodeId: string, e: React.MouseEvent) => {
+    // An event of something portaled out of the node reaches it through the React tree only.
+    if (e.currentTarget.contains(e.target as Node)) {
+      requestContextMenu(nodeId, e.clientX, e.clientY, e);
+    }
+  };
+
+  // The key asks for the menu of the node the focus is in, or of the cursor node while the tree has the focus.
+  const handleContextKey = (e: React.KeyboardEvent) => {
+    if (!isContextMenuKey(e) || !e.currentTarget.contains(e.target as Node)) {
+      return;
+    }
+    const focused = (e.target as Element).closest<HTMLElement>('[data-drop-node]')?.dataset.dropNode;
+    const nodeId = focused ?? (cursorIndex >= 0 ? nodes[cursorIndex].id : undefined);
+    const element = nodeId === undefined ? null : document.getElementById(domId(nodeId));
+    if (nodeId !== undefined && element) {
+      const r = element.getBoundingClientRect();
+      requestContextMenu(nodeId, r.left, r.bottom, e);
+    }
+  };
 
   // -- Drag-and-drop --
 
@@ -496,7 +537,10 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
         ? (dropState.node === null ? 'drop-refused' : undefined)
         : (dropMarker === 'control' ? 'drop-onto' : undefined)) : undefined}
       tabIndex={0}
-      onKeyDown={handleKeyDown}
+      onKeyDown={(e) => {
+        handleContextKey(e);
+        handleKeyDown(e);
+      }}
       onDragOver={handleRootDragOver}
       onDragLeave={handleRootDragLeave}
       onDrop={handleRootDrop}
@@ -520,6 +564,7 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
               node.locked && 'locked',
               draggedNode && (node.id === draggedNode.id || (draggedNode.selection && node.selected)) && 'dragging',
               dropWord(node),
+              menuOpenedOn === domId(node.id) && MENU_TARGET_STATE,
             )}
             style={{ paddingInlineStart: node.depth * indent }}
             data-drop-node={node.id}

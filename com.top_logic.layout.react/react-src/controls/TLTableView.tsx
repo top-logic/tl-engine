@@ -1,5 +1,5 @@
 import { BACKGROUND_COMMAND, BACKGROUND_REPORT, React, isCommandKeyHeld, useTLState, useTLCommand, registerPendingFlush, unregisterPendingFlush, TLChild, useI18N, KeyboardScopeProvider, useKeyboardBinding, writeDragPayload, runningDrag, onDragEnd, afterDragImage, readDragPayload, dragKindAccepted, dragModes, DROP_MODE_ORDERED, flatZoneSplit, treeZoneSplit, dropZoneAt, startPointerDrag, useFill, useFlowRegion, rootClassName, stateAttr, tokenPx, useTokenPx, useListReorder, reorderState, usePendingValue, usePopover, ThemeIcon, tooltipProps, TOOLTIP_WHEN_CLIPPED, createPortal, isEditorTarget, useFocusAfterRemove, usePart, StateBadge, ICON_SORT_ASC, ICON_SORT_DESC, ICON_FILTER, ICON_GROUP, ICON_SAVE, ICON_CONFIRM, ICON_CANCEL, ICON_TRANSFER, useDisplayClass, separatorMove, separatorStep, movedSize, isInteractiveTarget, isOperableTarget, useTableViewPreferences, isCompositionKey, scrollingAncestor, useFocusEntry } from 'tl-react-bridge';
-import { ButtonDefaults } from 'tl-react-bridge';
+import { ButtonDefaults, isContextMenuKey, useMenuTarget, REPORTS_CONTEXT_MENU, MENU_TARGET_STATE } from 'tl-react-bridge';
 import { FOCUSABLE_SELECTOR, editableInRow, focusTargetInRow, focusablesIn, rowCells } from './tableRowFocus';
 import type { TLCellProps, TLDropZone, TLDropMarker, TLRunningDrag } from 'tl-react-bridge';
 import { DropHint, NO_DRAG_IMAGE } from 'tl-react-bridge';
@@ -8,7 +8,6 @@ import { fixedLayout } from './fixedColumns';
 import type { HintAnchor, DropVerdict } from 'tl-react-bridge';
 import { Menu, MenuItem } from 'tl-react-bridge';
 import { SearchField } from './SearchField';
-import { isContextMenuKey } from './contextMenuKey';
 import { chipFocusTargets } from './chip/chipFocus';
 import { TableViewButton } from './table/TableViewOptions';
 import { FilterPresets } from './table/FilterPresets';
@@ -397,6 +396,9 @@ const NO_ROWS: number[] = [];
 /** The argument of a command on a row naming the row by its {@link RowState.id}. */
 const ARG_ROW_ID = 'rowId';
 
+/** Command telling the enclosing context menu the row it is requested on (TableViewControl.CMD_CONTEXT_MENU). */
+const CMD_CONTEXT_MENU = 'contextMenu';
+
 /** Command moving the keyboard cursor, resolved on the server relative to the cursor row. */
 const CMD_MOVE_SELECTION = 'moveSelection';
 
@@ -770,6 +772,8 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   const cursorIndex = (state.cursorIndex as number) ?? -1;
   /** The id of the row at the cursor, empty when no row has keyboard focus. */
   const cursorId = (state.cursorId as string) ?? '';
+  const reportsContextMenu = state[REPORTS_CONTEXT_MENU] === true;
+  const { openedOn: menuOpenedOn, announce: announceMenuTarget } = useMenuTarget();
   /**
    * The indexes of the selected rows among the rows sent. The selection is a state of its own, not a
    * flag of each row, so a change of it reaches the client without the rows.
@@ -1742,7 +1746,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   // all its rows does not scroll itself: the scroller around it brings the row into view. Only the
   // vertical position changes: a row is wider than the visible part of a table whose columns do not
   // fit, and the horizontal position stays where the user has scrolled it.
-  React.useEffect(() => {
+  const revealCursorRow = React.useCallback(() => {
     if (cursorIndex < 0) {
       return;
     }
@@ -1773,6 +1777,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
       scroller.scrollTop += top + rowHeight - scroller.clientHeight;
     }
   }, [cursorIndex, rowHeight]);
+  React.useEffect(revealCursorRow, [revealCursorRow]);
 
   // Once a row has re-rendered as editable (selected via cell-click or reached via Tab-wrap), move
   // the caret into the intended cell. Runs on every server state update; a no-op until the target
@@ -1923,6 +1928,45 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
     }
   }, [rows, cursorIndex, sendCommand, columnsButtonWidth]);
 
+  // -- Context menu enclosing the table --
+
+  // The menu is told the row it is requested on, and gets the event itself afterwards. A group row stands for no
+  // object, so the menu opens on it as on the empty area. Without such a menu, nothing is sent.
+  const menuTargetKey = (id: string) => controlId + ':' + id;
+  const reportMenuRow = (id: string, at: { x: number; y: number }) => {
+    if (rows.find((r) => r.id === id)?.groupCount != null) {
+      return;
+    }
+    announceMenuTarget(menuTargetKey(id), at);
+    sendCommand(CMD_CONTEXT_MENU, { [ARG_ROW_ID]: id });
+  };
+
+  const handleRowContextMenu = (row: RowState, event: React.MouseEvent) => {
+    // An event of something portaled out of the row reaches it through the React tree only.
+    if (reportsContextMenu && event.currentTarget.contains(event.target as Node)) {
+      reportMenuRow(row.id, { x: event.clientX, y: event.clientY });
+    }
+  };
+
+  // The key asks for the menu of the row the focus is in, or of the cursor row while the grid has the focus. That
+  // row may be scrolled away: it is brought back first, and the menu stands where it lies.
+  const handleContextKey = (event: React.KeyboardEvent) => {
+    const target = event.target as Element;
+    const body = scrollContainerRef.current;
+    if (!reportsContextMenu || !isContextMenuKey(event) || !body) {
+      return;
+    }
+    const focused = body.contains(target) ? target.closest<HTMLElement>('[data-drop-row]') : null;
+    if (focused) {
+      const r = focused.getBoundingClientRect();
+      reportMenuRow(focused.dataset.dropRow!, { x: Math.max(r.left, body.getBoundingClientRect().left), y: r.bottom });
+    } else if (cursorId && (target === event.currentTarget || target === body)) {
+      revealCursorRow();
+      const r = body.getBoundingClientRect();
+      reportMenuRow(cursorId, { x: r.left, y: r.top + body.clientTop + (cursorIndex + 1) * rowHeight - body.scrollTop });
+    }
+  };
+
   // -- Column context menu handlers --
 
   // Whether an event reaching a heading is a request for the menu of its column. An event of something portaled out
@@ -1948,6 +1992,8 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
     if (columnMenuEntries(colIdx).length === 0) {
       return;
     }
+    // The heading has a menu of its own: one enclosing the table stays closed.
+    event.stopPropagation();
     setContextMenu({ x: event.clientX, y: event.clientY, colIdx });
   };
 
@@ -2581,6 +2627,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
         aria-busy={missing.length > 0 || undefined}
         aria-activedescendant={cursorRendered ? rowId(cursorIndex) : undefined}
         tabIndex={0}
+        onKeyDown={handleContextKey}
       >
       <div className="tl-table__header" ref={headerRef} role="rowgroup" onScroll={handleHeaderScroll}
         data-tl-state={stateAttr(columnsCovered && 'covered')}>
@@ -2823,7 +2870,8 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
               // `even` comes from the row's index, not its place in the DOM: the rows are virtualized, so the
               // stripes stay put while the window scrolls.
               data-tl-state={stateAttr(row.index === cursorIndex && 'cursor', row.groupCount != null && 'group',
-                row.locked && 'locked', row.index % 2 === 0 && 'even', draggedWord(row), dropWord(row))}
+                row.locked && 'locked', row.index % 2 === 0 && 'even', draggedWord(row), dropWord(row),
+                menuOpenedOn === menuTargetKey(row.id) && MENU_TARGET_STATE)}
               style={{
                 position: 'absolute',
                 top: row.index * rowHeight,
@@ -2843,7 +2891,15 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
                 if ((e.shiftKey || isCommandKeyHeld(e) || e.detail > 1) && !isInteractiveTarget(e.target)) {
                   e.preventDefault();
                 }
+                // Opening a context menu changes no selection: the press asking for it - the right button, or
+                // Ctrl with the left one where Ctrl is no command key - gives an editor of another row no focus,
+                // which would select that row.
+                if (reportsContextMenu && selectOnEditorFocus && !isSelected(row)
+                  && (e.button === 2 || (e.ctrlKey && !isCommandKeyHeld(e)))) {
+                  e.preventDefault();
+                }
               }}
+              onContextMenu={(e) => handleRowContextMenu(row, e)}
               onClick={(e) => handleRowClick(row, e)}
               onFocus={(e) => handleRowFocus(row, e)}
               onDragStart={dragEnabled && row.draggable !== false ? (e) => handleRowDragStart(row, isSelected(row), e) : undefined}

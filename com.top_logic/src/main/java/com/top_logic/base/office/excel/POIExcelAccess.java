@@ -452,7 +452,7 @@ public class POIExcelAccess extends ExcelAccess {
                 return Double.valueOf(getNumericValue(aCell));
 			case FORMULA:
                 /* Evaluate the formula. */
-                CellValue theValue = this.formularEvaluator.evaluate(aCell);
+                CellValue theValue = ExcelDates.evaluate(() -> this.formularEvaluator.evaluate(aCell));
                 /* Get the result in the appropriate format. For this we have to
                  * set the cell type to the value format, otherwise we would
                  * get a ClassCastException. */
@@ -528,11 +528,13 @@ public class POIExcelAccess extends ExcelAccess {
     /** 
      * Returns the value from the cell as a date.
      * 
+     * @see ExcelDates#getDate(Cell)
+     * 
      * @param aCell the cell to read the value from
      * @return the cell value as a date
      */
     protected Date getDateValue(Cell aCell) {
-        return aCell.getDateCellValue();
+        return ExcelDates.getDate(aCell);
     }
     
     /**

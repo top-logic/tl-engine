@@ -115,6 +115,19 @@ public interface ReactContext {
 	}
 
 	/**
+	 * The {@link com.top_logic.layout.react.control.overlay.ContextMenuTargetSink} of the innermost
+	 * context menu enclosing the content built in this context, or {@code null} if there is none that
+	 * wants to know the element it is opened on.
+	 *
+	 * <p>
+	 * Content displayed outside the DOM of the menu's region, such as a dialog, has no enclosing menu.
+	 * </p>
+	 */
+	default com.top_logic.layout.react.control.overlay.ContextMenuTargetSink getContextMenuTargetSink() {
+		return null;
+	}
+
+	/**
 	 * The {@link RouteManager} for URL routing coordination in the view system, or {@code null} if
 	 * routing is not available.
 	 */

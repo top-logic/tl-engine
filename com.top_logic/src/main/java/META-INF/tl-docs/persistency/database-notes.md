@@ -29,7 +29,7 @@ name and database version (`DBHelper.inspectDialect`). With `adjust-from-connect
 `true`) a configured dialect adjusts its settings from the connection; `MySQLHelper` also picks its
 variant from the `sql_mode` there.
 
-## H2: an IN list seeks an index only on its first column
+## H2: an IN list of row values seeks only the first index column
 
 **Symptom.** Deleting a few hundred objects in one transaction takes many seconds on H2, and the
 time grows with the size of the tables that reference the deleted type, not with the number of
@@ -56,24 +56,24 @@ The reference index exists, but with the default `DefaultIndexColumnsStrategy` o
 branches every index starts with `BRANCH`:
 `HAS_STRUCTURE_CHILD_SOURCE (BRANCH, SOURCE_ID, META_ATTRIBUTE_ID, REV_MAX)`.
 
-**DBMS rule.** H2 (2.5.252, `org.h2.index.IndexCursor.canUseIndexFor`) uses a single-column IN
-list for an index seek only if the column is the first column of the index:
+**DBMS rule.** H2 (2.6.260, `org.h2.index.IndexCursor.getInColumnPosition`) uses a single-column IN
+list for an index seek only if
 
-> The first column of the index must match this column, or it must be a VIEW index (where the column
-> is null).
+- the column is the first column of the index, or
+- all index columns before it are fixed by an equality condition (`X = ?`).
 
-A row-value IN list is used only if its columns are exactly the columns of the index, in order.
-Here H2 seeks `BRANCH IN (1, 1, ...)`, which matches every row, and checks the IN set row by row:
-`scanCount` equals the table size. Splitting the condition into `BRANCH = 1 AND SOURCE_ID IN (...)`
-does not help either, the seek stays on `BRANCH = 1`. With an index `(SOURCE_ID, BRANCH)` the same
-generated statement seeks on `SOURCE_ID IN (...)`. The cost multiplies: the deletion cascades level
-by level, and each level runs these queries again for every referrer type.
+A row-value IN list as a whole is used only if its columns are exactly the columns of the index, in
+order (`IndexCursor.canUseIndexForIn`). Otherwise H2 derives a single-column IN list for each of its
+columns. Here `BRANCH` is given by such a list and not by an equality, so H2 seeks
+`BRANCH IN (1, 1, ...)`, which matches every row, and checks the IN set row by row: `scanCount`
+equals the table size. With an index `(SOURCE_ID, BRANCH)` the same generated statement seeks on
+`SOURCE_ID IN (...)`. The cost multiplies: the deletion cascades level by level, and each level runs
+these queries again for every referrer type.
 
-By the same rule, the bulk load of flex attributes cannot seek on its IN list: `AbstractFlexDataManager`
-selects `IDENTIFIER IN (...)` after equality conditions on `BRANCH` and `TYPE`, and `IDENTIFIER` is
-not the first column of the `FLEX_DATA` primary key `(BRANCH, IDENTIFIER, ATTR, REV_MAX)`. The bulk
-load of objects by their identifiers and the navigation of associations for a list of objects meet
-the same limit on the primary key `(BRANCH, IDENTIFIER, REV_MAX)` and the reference indexes.
+Queries within a single branch are not affected. The bulk load of objects by their identifiers, the
+navigation of associations for a list of objects and the bulk load of flex attributes
+(`AbstractFlexDataManager`) select `BRANCH = ?` and `IDENTIFIER IN (...)` or `<REF>_ID IN (...)`. H2
+seeks each value of the list together with the branch, also in an index that starts with `BRANCH`.
 
 **What an application can do.** Take `BRANCH` out of the front of the keys:
 
@@ -81,8 +81,7 @@ the same limit on the primary key `(BRANCH, IDENTIFIER, REV_MAX)` and the refere
   keys, reference indexes, declared indexes and `FLEX_DATA`, e.g. `HAS_STRUCTURE_CHILD_SOURCE
   (SOURCE_ID, META_ATTRIBUTE_ID, BRANCH, REV_MAX)`, see [table layout](doc:persistency/table-layout).
   H2 then seeks on the IN list: in `TestBranchLastH2IndexUsage`, the referrer search for 20 of 300
-  objects reads 21 instead of 301 rows of the association table, and the bulk loads by identifier
-  read only the requested rows. On H2 the option is on by default: without a configured value,
+  objects reads 21 instead of 301 rows of the association table. On H2 the option is on by default: without a configured value,
   `H2Helper.seeksInListOnFirstIndexColumnOnly()` decides, and an existing H2 database is converted
   at its next start.
 - An application that does not use branches runs single-branch

@@ -12,7 +12,8 @@
 	Beside the list, the selected ticket: the same pill on its own, and a form to edit the ticket.
 	Changing the status there - or in the generic instance editor - recolours the pill in the list
 	and above the form and changes their tooltips. "New ticket" above the list creates a ticket, a
-	right click on an entry offers to delete it.
+	right click on an entry offers to delete it. The menu tells its command the ticket clicked in the
+	channel "target" (target-channel); the selected ticket stays selected, unless it is the one deleted.
 -->
 <view>
 	<channels>
@@ -31,7 +32,7 @@
 			direction="row"
 			fill="true"
 		>
-			<context-menu input="ticket">
+			<context-menu target-channel="target">
 				<data-list
 					css-class="tlDemoMasterList"
 					observed-types="demo.tickets:Ticket"
@@ -91,7 +92,7 @@
 				<commands>
 					<generic-command
 						image="css:bi bi-trash"
-						inputs="ticket"
+						inputs="target"
 						placement="CONTEXT_MENU"
 					>
 						<label>
@@ -99,12 +100,9 @@
 							<de>Löschen</de>
 						</label>
 						<confirm>
-							<expr><![CDATA[#("Delete {0}?"@en, "{0} löschen?"@de).fill($ticket)]]></expr>
+							<expr><![CDATA[#("Delete {0}?"@en, "{0} löschen?"@de).fill($target)]]></expr>
 						</confirm>
 						<delete-object/>
-						<write-channel name="ticket"
-							clear="true"
-						/>
 					</generic-command>
 				</commands>
 			</context-menu>

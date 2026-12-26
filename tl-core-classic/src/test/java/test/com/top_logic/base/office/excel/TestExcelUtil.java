@@ -51,6 +51,7 @@ import com.top_logic.base.office.excel.POIExcelTemplate;
 import com.top_logic.base.office.excel.POIExcelTemplate.POITemplateEntry;
 import com.top_logic.base.office.excel.POIExcelUtil;
 import com.top_logic.base.office.excel.POITableExport;
+import com.top_logic.basic.DateUtil;
 import com.top_logic.basic.io.StreamUtilities;
 import com.top_logic.basic.time.CalendarUtil;
 import com.top_logic.dsa.DataAccessProxy;
@@ -892,7 +893,8 @@ public class TestExcelUtil extends AbstractPOIExcelTest {
 		final boolean bool = true;
 		final double number = 42;
 		final String string = "string";
-		final Date date = new Date();
+		// Without milliseconds, they are not written to a cell.
+		final Date date = DateUtil.createDate(2026, Calendar.MARCH, 15, 1, 30, 45);
 
 		context.value(bool);
 		assertEquals(bool, (boolean) context.value());

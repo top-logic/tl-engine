@@ -284,7 +284,6 @@ public class TestResolvePart extends TLModelTest {
 	 */
 	public void testCompositionCreatedAfterLookup() {
 		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
-			// Containers are only resolved in the application model.
 			TLModule module = TLModelUtil.addModule(ModelService.getApplicationModel(), MODULE + "Composition");
 			TLClass containerType = TLModelUtil.addClass(module, "Container");
 			TLClass contentType = TLModelUtil.addClass(module, "Content");

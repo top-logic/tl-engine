@@ -63,6 +63,19 @@ g.tlSelected > path[stroke]:not([stroke="transparent"]) { stroke: var(--tl-borde
 .tlSelected .tlSelectionMarker { display: initial; }
 
 /*
+ * The element a context menu is open on: a frame around it, for an edge its line drawn stronger than
+ * a selected one. Unlike the selection, the frame lies beside the element, so that both show at once.
+ */
+.tl-flow-menu-target:not(:has(> path[stroke])) {
+	outline: var(--tl-border-width-md) solid var(--tl-border-interactive);
+	outline-offset: var(--tl-border-width-md);
+}
+g.tl-flow-menu-target > path[stroke]:not([stroke="transparent"]) {
+	stroke: var(--tl-border-interactive);
+	stroke-width: calc(2 * var(--tl-border-width-md));
+}
+
+/*
  * The rectangle drawn while dragging with Ctrl held, selecting the elements inside it. Only shown
  * on the screen, it never takes a pointer event itself.
  */

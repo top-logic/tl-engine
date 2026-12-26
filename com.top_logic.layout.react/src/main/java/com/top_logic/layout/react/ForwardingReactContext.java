@@ -91,6 +91,11 @@ public class ForwardingReactContext implements ReactContext {
 	}
 
 	@Override
+	public com.top_logic.layout.react.control.overlay.ContextMenuTargetSink getContextMenuTargetSink() {
+		return _delegate.getContextMenuTargetSink();
+	}
+
+	@Override
 	public RouteManager getRouteManager() {
 		return _delegate.getRouteManager();
 	}

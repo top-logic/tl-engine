@@ -11,6 +11,7 @@ import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.BiConsumer;
 
 import jakarta.servlet.http.Part;
 
@@ -30,6 +31,7 @@ import com.top_logic.layout.react.UploadHandler;
 import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ErrorSink;
 import com.top_logic.layout.react.control.ReactCommandTarget;
+import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
 
 import de.haumacher.msgbuf.data.DataObject;
@@ -39,6 +41,12 @@ import de.haumacher.msgbuf.data.DataObject;
  * {@link BinaryData}.
  */
 public class UploadSupport {
+
+	/**
+	 * The failures of the {@link #upload(ReactCommandTarget, UploadArguments) upload} the current
+	 * thread is handling, {@code null} while it handles none.
+	 */
+	private static final ThreadLocal<List<RuntimeException>> FAILURES = new ThreadLocal<>();
 
 	/** The multipart field name used for uploaded files. */
 	public static final String FILE_PART = "file";
@@ -227,7 +235,7 @@ public class UploadSupport {
 
 	/**
 	 * Reports a file that could not be processed: the summary names the file, the reasons are listed
-	 * below it as details.
+	 * below it as details. The failure is {@link #addFailure(RuntimeException) noted}.
 	 *
 	 * @param sink
 	 *        Where the message is shown.
@@ -237,9 +245,42 @@ public class UploadSupport {
 	 *        Why it was not processed.
 	 */
 	public static void reportFailure(ErrorSink sink, BinaryData file, RuntimeException failure) {
-		CommandErrors.report(sink,
-			com.top_logic.layout.react.I18NConstants.ERROR_UPLOAD_FAILED__FILE.fill(file.getName()), failure,
-			"Upload of '" + file.getName() + "'", UploadSupport.class);
+		ResKey title = com.top_logic.layout.react.I18NConstants.ERROR_UPLOAD_FAILED__FILE.fill(file.getName());
+		CommandErrors.report(sink, title, failure, "Upload of '" + file.getName() + "'", UploadSupport.class);
+		addFailure(CommandErrors.error(title, failure));
+	}
+
+	/**
+	 * Notes that a file of the running upload was refused or failed, after the user was told.
+	 *
+	 * <p>
+	 * An {@link UploadHandler} that tells the user about a failure by itself instead of throwing it
+	 * calls this, so that {@link #upload(ReactCommandTarget, UploadArguments)} fails. In an upload from
+	 * the browser, this does nothing.
+	 * </p>
+	 *
+	 * @param failure
+	 *        What went wrong.
+	 */
+	public static void addFailure(RuntimeException failure) {
+		List<RuntimeException> failures = FAILURES.get();
+		if (failures != null) {
+			failures.add(failure);
+		}
+	}
+
+	/**
+	 * Shows the given reason an upload is refused with in the {@link #ERROR} state of a control, and
+	 * {@link #addFailure(RuntimeException) notes} the failure.
+	 *
+	 * @param state
+	 *        Sets a value of the state of the control.
+	 * @param reason
+	 *        Why the upload is refused or failed.
+	 */
+	public static void showFailure(BiConsumer<String, Object> state, ResKey reason) {
+		state.accept(ERROR, Resources.getInstance().getString(reason));
+		addFailure(new TopLogicException(reason));
 	}
 
 	/**
@@ -282,7 +323,9 @@ public class UploadSupport {
 	 *
 	 * <p>
 	 * A refusal and a failure of the handler are shown in the window of the handler, as for an upload
-	 * from the browser, and are thrown to the caller.
+	 * from the browser, and are thrown to the caller. This includes a file that is refused while the
+	 * others are processed: after all files are through, the call fails naming each such file. Only a
+	 * file that waits for an answer of the user is not waited for.
 	 * </p>
 	 *
 	 * @param target
@@ -293,24 +336,55 @@ public class UploadSupport {
 	 * @return See {@link UploadHandler#handleUpload(DisplayContext, Collection)}.
 	 */
 	public static DataObject upload(ReactCommandTarget target, UploadArguments arguments) {
-		UploadHandler handler = (UploadHandler) target;
+		List<RuntimeException> failures = new ArrayList<>();
+		List<RuntimeException> outer = FAILURES.get();
+		FAILURES.set(failures);
+		DataObject result = null;
 		try {
-			for (UploadedFile file : arguments.getFiles()) {
-				ResKey refusal = UploadSecurityService.checkUpload(file.getContent());
-				if (refusal != null) {
-					throw new TopLogicException(refusal);
-				}
-			}
-			List<Part> parts = UploadParts.toParts(arguments);
-			if (oversizedPart(handler, parts) != null) {
-				throw new TopLogicException(tooLarge(handler.maxUploadSize()));
-			}
-			return handler.handleUpload(DefaultDisplayContext.getDisplayContext(), parts);
+			result = handleUpload((UploadHandler) target, arguments);
 		} catch (RuntimeException ex) {
 			CommandErrors.report(CommandErrors.errorSink(target), ex, "Upload on " + target.getClass().getName(),
 				UploadSupport.class);
-			throw ex;
+			failures.add(ex);
+		} finally {
+			if (outer == null) {
+				FAILURES.remove();
+			} else {
+				FAILURES.set(outer);
+			}
 		}
+		if (!failures.isEmpty()) {
+			throw joined(failures);
+		}
+		return result;
+	}
+
+	private static DataObject handleUpload(UploadHandler handler, UploadArguments arguments) {
+		for (UploadedFile file : arguments.getFiles()) {
+			ResKey refusal = UploadSecurityService.checkUpload(file.getContent());
+			if (refusal != null) {
+				throw new TopLogicException(refusal);
+			}
+		}
+		List<Part> parts = UploadParts.toParts(arguments);
+		if (oversizedPart(handler, parts) != null) {
+			throw new TopLogicException(tooLarge(handler.maxUploadSize()));
+		}
+		return handler.handleUpload(DefaultDisplayContext.getDisplayContext(), parts);
+	}
+
+	/**
+	 * The given failures as one: the only one itself, several with their messages as details.
+	 */
+	private static RuntimeException joined(List<RuntimeException> failures) {
+		if (failures.size() == 1) {
+			return failures.get(0);
+		}
+		List<ResKey> details = failures.stream().flatMap(failure -> CommandErrors.messages(failure).stream()).toList();
+		TopLogicException result = CommandErrors.error(
+			com.top_logic.layout.react.I18NConstants.ERROR_UPLOADS_FAILED__COUNT.fill(failures.size()), details);
+		failures.forEach(result::addSuppressed);
+		return result;
 	}
 
 	/**

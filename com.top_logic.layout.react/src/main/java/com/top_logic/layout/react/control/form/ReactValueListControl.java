@@ -25,6 +25,7 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.form.model.FieldModelListener;
+import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.UploadHandler;
 import com.top_logic.layout.react.control.ReactCommandHandler;
@@ -605,6 +606,7 @@ public class ReactValueListControl extends ReactFormFieldControl implements Uplo
 			files = UploadSupport.toBinaryData(parts);
 		} catch (IOException ex) {
 			Logger.error("Failed to process file upload.", ex, ReactValueListControl.class);
+			UploadSupport.addFailure(new TopLogicException(I18NConstants.FILE_UPLOAD_FAILED));
 			return null;
 		}
 		if (files.isEmpty()) {

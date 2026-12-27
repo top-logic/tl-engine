@@ -620,11 +620,13 @@ public final class DropSupport {
 	/**
 	 * Whether files can currently be dropped on the owner: its state of the command
 	 * {@link UploadArguments#COMMAND_NAME}, see {@link ReactControl#scriptingCommandState(String)}.
+	 *
+	 * @see DropTarget#fileDropState()
 	 */
 	public ExecutableState uploadState() {
-		return _target == null || _target.fileDrops().isEmpty()
+		return _target == null
 			? ExecutableState.createDisabledState(I18NConstants.ERROR_FILE_DROP_NOT_ACCEPTED)
-			: ExecutableState.EXECUTABLE;
+			: _target.fileDropState();
 	}
 
 	/**

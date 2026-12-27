@@ -76,7 +76,8 @@ public interface FileDropConfig extends DropOperationConfig {
 	 * Whether several files may be dropped at once.
 	 *
 	 * <p>
-	 * If not, several files dropped at once are all refused.
+	 * If not, this drop refuses several files dropped at once. Another drop or upload command of the
+	 * element that takes several files may take them.
 	 * </p>
 	 */
 	@Name(MULTIPLE)

@@ -126,7 +126,7 @@ Where targets are nested - a tree with a `<file-drop target="node">` in a panel 
 ## File types and size
 
 - **`accept`** lists the accepted types of a `<file-drop>` as of an [upload command](doc:view-layer/commands#uploading-files-upload-command): MIME types, MIME patterns and file extensions, separated by commas; the default `*` accepts every file. While dragging, the browser tells the MIME type of the files, but not their names. Files that cannot be of an accepted type are refused at the pointer; where the type leaves it open - it is unknown, and the list names extensions -, the file is checked after the drop.
-- **`multiple="false"`** takes a single file. Several files dropped at once are refused as a whole.
+- **`multiple="false"`** takes a single file. This operation refuses several files dropped at once, each of them. Another operation of the element that takes several files may take them; a file it refuses is reported with the reason of that operation. Where no operation takes several files, the drop is refused with one message.
 - **The size** of each file is limited by `max-upload-size` of the application configuration, by default 50 MB, `0` for no limit. A drop holding a larger file is refused as a whole with a message naming the limit:
 
 ```xml

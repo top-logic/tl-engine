@@ -10,6 +10,7 @@ import java.util.Set;
 
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.layout.react.I18NConstants;
+import com.top_logic.tool.execution.ExecutableState;
 
 /**
  * What a control does with objects dropped on it, and what it accepts a drop of.
@@ -171,6 +172,22 @@ public interface DropTarget {
 	 */
 	default List<FileDropOffer> fileDrops() {
 		return List.of();
+	}
+
+	/**
+	 * Whether any of the {@link #fileDrops()} can currently take files, wherever they are dropped.
+	 *
+	 * <p>
+	 * An operation may be offered to the client only to tell the user why it takes no files. A target
+	 * offering such operations answers their reason here, if there is no other.
+	 * </p>
+	 *
+	 * @return By default, executable if there are {@link #fileDrops()}.
+	 */
+	default ExecutableState fileDropState() {
+		return fileDrops().isEmpty()
+			? ExecutableState.createDisabledState(I18NConstants.ERROR_FILE_DROP_NOT_ACCEPTED)
+			: ExecutableState.EXECUTABLE;
 	}
 
 	/**

@@ -199,18 +199,12 @@ public class DropBinding implements DropTarget {
 		/**
 		 * Why this drop refuses a file dropped at the given location, {@code null} if it accepts it.
 		 *
-		 * @param count
-		 *        The number of files dropped together.
 		 * @param typeRefusal
 		 *        Why the file is not of an {@link #accept() accepted type}, {@code null} if it is.
 		 * @param file
 		 *        The file, {@code null} while it is dragged.
 		 */
-		ResKey refusal(DropLocation location, int count, Supplier<ResKey> typeRefusal, BinaryData file) {
-			ResKey countRefusal = UploadSupport.checkCount(multiple, count);
-			if (countRefusal != null) {
-				return countRefusal;
-			}
+		ResKey refusal(DropLocation location, Supplier<ResKey> typeRefusal, BinaryData file) {
 			ResKey refusal = targetRefusal(location);
 			if (refusal == null) {
 				refusal = typeRefusal.get();
@@ -228,9 +222,16 @@ public class DropBinding implements DropTarget {
 	 *        The location {@code drop} accepts the drop at, {@code null} if none does.
 	 * @param refusal
 	 *        The first refusal met on the way, {@code null} if there was none.
+	 * @param countRefusal
+	 *        Whether {@code refusal} is about the number of files only.
 	 */
-	private record Match<D extends DropOperation<?>>(D drop, DropLocation location, ResKey refusal) {
-		// Pure data.
+	private record Match<D extends DropOperation<?>>(D drop, DropLocation location, ResKey refusal,
+			boolean countRefusal) {
+
+		/** A match without a refusal about the number of files. */
+		Match(D drop, DropLocation location, ResKey refusal) {
+			this(drop, location, refusal, false);
+		}
 	}
 
 	private final ReactContext _context;
@@ -441,8 +442,8 @@ public class DropBinding implements DropTarget {
 	@Override
 	public DropVerdict checkFiles(FileDropRequest request) {
 		List<String> types = request.types();
-		Match<FileDrop> match = matchFile(request.locations(), (drop, location) -> drop.refusal(location,
-			types.size(), () -> UploadSupport.checkAcceptedTypes(drop.accept(), types), null));
+		Match<FileDrop> match = matchFile(request.locations(), types.size(), (drop, location) -> drop.refusal(location,
+			() -> UploadSupport.checkAcceptedTypes(drop.accept(), types), null));
 		return verdict(match);
 	}
 
@@ -455,12 +456,15 @@ public class DropBinding implements DropTarget {
 		if (match.drop() != null) {
 			return DropVerdict.accepted(match.location());
 		}
+		if (match.countRefusal()) {
+			return DropVerdict.refusedCount(match.refusal());
+		}
 		return match.refusal() != null ? DropVerdict.refused(match.refusal())
 			: DropVerdict.notOffered(com.top_logic.layout.react.I18NConstants.ERROR_FILE_DROP_NOT_ACCEPTED);
 	}
 
 	private Match<FileDrop> match(FileDropEvent event, BinaryData file) {
-		return matchFile(event::location, (drop, location) -> drop.refusal(location, event.count(),
+		return matchFile(event::location, event.count(), (drop, location) -> drop.refusal(location,
 			() -> UploadSupport.checkAccepted(drop.accept(), file), file));
 	}
 
@@ -471,7 +475,8 @@ public class DropBinding implements DropTarget {
 	 * <p>
 	 * A drop that is {@link DropOperation#isEnabled() disabled}, or finds no location for its mode, is
 	 * skipped silently. Of the others, the first one accepting the file takes it; where none does, the
-	 * first refusal is reported for the file. The decision on a file is made when its turn comes, so
+	 * first refusal is reported for the file, that of a drop taking a single file only after those
+	 * about the file itself. The decision on a file is made when its turn comes, so
 	 * it sees what the files before it changed. The channels of the references are written before the
 	 * action chain runs for a file.
 	 * </p>
@@ -525,17 +530,25 @@ public class DropBinding implements DropTarget {
 	/**
 	 * Matches a file against the declared drops of files in declaration order.
 	 *
+	 * @param count
+	 *        The number of files dropped together.
 	 * @param refusal
-	 *        Why the given drop refuses the file at the given location, {@code null} if it accepts
-	 *        it.
+	 *        Why the given drop refuses the file at the given location, whatever the number of files,
+	 *        {@code null} if it accepts it.
 	 * @return The match, without a drop and a refusal if no enabled drop has a location.
 	 */
-	private Match<FileDrop> matchFile(Function<DropMode, DropLocation> locations,
+	private Match<FileDrop> matchFile(Function<DropMode, DropLocation> locations, int count,
 			BiFunction<FileDrop, DropLocation, ResKey> refusal) {
 		ResKey firstRefusal = null;
+		ResKey countRefusal = null;
 		for (FileDrop drop : _fileDrops) {
 			DropLocation location = drop.isEnabled() ? locations.apply(drop.mode()) : null;
 			if (location == null) {
+				continue;
+			}
+			ResKey tooMany = UploadSupport.checkCount(drop.multiple(), count);
+			if (tooMany != null) {
+				countRefusal = tooMany;
 				continue;
 			}
 			ResKey reason = refusal.apply(drop, location);
@@ -546,7 +559,8 @@ public class DropBinding implements DropTarget {
 				firstRefusal = reason;
 			}
 		}
-		return new Match<>(null, null, firstRefusal);
+		return firstRefusal != null ? new Match<>(null, null, firstRefusal)
+			: new Match<>(null, null, countRefusal, countRefusal != null);
 	}
 
 }

@@ -105,12 +105,28 @@ public final class UploadDropTarget implements DropTarget {
 	 * @param refusal
 	 *        The reason to show where no operation takes the files, {@code null} if there is no
 	 *        visible command.
-	 * @param disabled
-	 *        Whether {@code refusal} is the reason of a disabled command that would take files of
-	 *        this type.
+	 * @param cause
+	 *        What {@code refusal} is about, {@code null} if there is none.
 	 */
-	private record Match(UploadCommandModel command, ResKey refusal, boolean disabled) {
+	private record Match(UploadCommandModel command, ResKey refusal, Cause cause) {
 		// Pure data.
+	}
+
+	/**
+	 * What a command refuses files for, in the order the reasons are worth telling the user.
+	 */
+	private enum Cause {
+		/** The command would take files of this type, but is disabled. */
+		DISABLED,
+
+		/** The files are not of an accepted type. */
+		TYPE,
+
+		/** The command is disabled, and the files are not of an accepted type. */
+		DISABLED_TYPE,
+
+		/** The command takes a single file only. */
+		COUNT;
 	}
 
 	private final ReactContext _context;
@@ -221,6 +237,21 @@ public final class UploadDropTarget implements DropTarget {
 		return result;
 	}
 
+	/**
+	 * Disabled with the reason of the first command, if there is no declared drop of files and every
+	 * visible command is disabled.
+	 */
+	@Override
+	public ExecutableState fileDropState() {
+		ExecutableState declared = _declared.fileDropState();
+		List<Offered> commands = offeredCommands();
+		if (declared.isExecutable() || commands.isEmpty()) {
+			return declared;
+		}
+		return commands.stream().map(Offered::state).filter(ExecutableState::isExecutable).findFirst()
+			.orElseGet(() -> ExecutableState.createDisabledState(commands.get(0).reason(1)));
+	}
+
 	@Override
 	public DropVerdict checkFiles(FileDropRequest request) {
 		List<String> types = request.types();
@@ -240,7 +271,9 @@ public final class UploadDropTarget implements DropTarget {
 	 *
 	 * <p>
 	 * Where both refuse, the reason of a disabled command that would otherwise take the files tells
-	 * the user more than that the drops declared for something else do not take them.
+	 * the user more than that the drops declared for something else do not take them. That an
+	 * operation takes a single file only is told where no operation refuses the files for what they
+	 * are.
 	 * </p>
 	 */
 	private static DropVerdict combine(DropVerdict declared, Match match, Function<DropMode, DropLocation> locations) {
@@ -250,10 +283,22 @@ public final class UploadDropTarget implements DropTarget {
 		if (match.command() != null) {
 			return DropVerdict.accepted(locations.apply(DropMode.CONTROL));
 		}
-		if (match.refusal() == null || (declared.isOffered() && !match.disabled())) {
+		if (match.refusal() == null || (declared.isOffered() && !isTold(match.cause(), declared))) {
 			return declared;
 		}
-		return DropVerdict.refused(match.refusal());
+		return match.cause() == Cause.COUNT ? DropVerdict.refusedCount(match.refusal())
+			: DropVerdict.refused(match.refusal());
+	}
+
+	/**
+	 * Whether a refusal of the commands with the given cause goes before that of the declared drops.
+	 */
+	private static boolean isTold(Cause cause, DropVerdict declared) {
+		return switch (cause) {
+			case DISABLED -> true;
+			case TYPE, DISABLED_TYPE -> declared.isCountRefusal();
+			case COUNT -> false;
+		};
 	}
 
 	private static Match match(List<Offered> commands, FileDropEvent event, BinaryData file) {
@@ -269,23 +314,24 @@ public final class UploadDropTarget implements DropTarget {
 	 *        Why the files are not of a type the given command accepts, {@code null} if they are.
 	 */
 	private static Match match(List<Offered> commands, int count, Function<UploadCommandModel, ResKey> typeRefusal) {
-		ResKey disabledRefusal = null;
-		ResKey firstRefusal = null;
+		Match result = new Match(null, null, null);
 		for (Offered offered : commands) {
 			ResKey refusal = offered.reason(count);
 			ResKey type = typeRefusal.apply(offered.command());
 			if (refusal == null && type == null) {
-				return new Match(offered.command(), null, false);
+				return new Match(offered.command(), null, null);
 			}
-			ResKey reason = refusal == null ? type : refusal;
-			if (disabledRefusal == null && type == null && !offered.state().isExecutable()) {
-				disabledRefusal = reason;
+			Cause cause;
+			if (offered.state().isExecutable()) {
+				cause = refusal == null ? Cause.TYPE : Cause.COUNT;
+			} else {
+				cause = type == null ? Cause.DISABLED : Cause.DISABLED_TYPE;
 			}
-			if (firstRefusal == null) {
-				firstRefusal = reason;
+			if (result.cause() == null || cause.compareTo(result.cause()) < 0) {
+				result = new Match(null, refusal == null ? type : refusal, cause);
 			}
 		}
-		return new Match(null, disabledRefusal != null ? disabledRefusal : firstRefusal, disabledRefusal != null);
+		return result;
 	}
 
 	@Override
@@ -307,8 +353,8 @@ public final class UploadDropTarget implements DropTarget {
 	@Override
 	public void onFileDrop(FileDropEvent event, Runnable onSettled) {
 		List<Offered> commands = offeredCommands();
-		boolean declaredApplies =
-			_declared.fileDrops().stream().anyMatch(offer -> event.location(offer.mode()) != null);
+		boolean declaredApplies = _declared.fileDrops().stream().anyMatch(offer -> event.location(offer.mode()) != null
+			&& UploadSupport.checkCount(offer.multiple(), event.count()) == null);
 		if (commands.isEmpty()) {
 			_declared.onFileDrop(event, onSettled);
 			return;
@@ -388,6 +434,7 @@ public final class UploadDropTarget implements DropTarget {
 			upload.accept(() -> runNext(uploads, onSettled));
 		} catch (RuntimeException ex) {
 			CommandErrors.report(_context.getErrorSink(), ex, "Drop of files", UploadDropTarget.class);
+			UploadSupport.addFailure(ex);
 			runNext(uploads, onSettled);
 		}
 	}

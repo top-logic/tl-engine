@@ -1859,6 +1859,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 			ResKey refusal = attachments.add(fileName, part.getContentType(), content, policy);
 			if (refusal != null) {
 				refused.add(Resources.getInstance().getString(refusal));
+				UploadSupport.addFailure(new TopLogicException(refusal));
 			}
 		}
 		return AttachmentUploadReply.create().setReason(refused);

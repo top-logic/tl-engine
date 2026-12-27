@@ -223,7 +223,17 @@ public final class CommandErrors {
 	 */
 	public static void report(ErrorSink sink, ResKey title, Throwable ex, String description, Class<?> caller) {
 		log(ex, description, caller);
-		show(sink, error(title, reasons(ex, Resources.getInstance())));
+		show(sink, error(title, ex));
+	}
+
+	/**
+	 * The failure with the given summary, whose details are what the given exception gives as
+	 * {@link #reason(Throwable) reason}.
+	 *
+	 * @see #error(ResKey, List)
+	 */
+	public static TopLogicException error(ResKey title, Throwable ex) {
+		return error(title, reasons(ex, Resources.getInstance()));
 	}
 
 	/**

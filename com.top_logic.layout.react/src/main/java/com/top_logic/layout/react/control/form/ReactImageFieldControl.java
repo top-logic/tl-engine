@@ -32,7 +32,6 @@ import com.top_logic.layout.react.control.upload.UploadArguments;
 import com.top_logic.layout.react.control.upload.UploadParts;
 import com.top_logic.layout.react.control.upload.UploadSupport;
 import com.top_logic.layout.react.state.FieldState;
-import com.top_logic.util.Resources;
 
 import de.haumacher.msgbuf.data.DataObject;
 
@@ -391,7 +390,7 @@ public class ReactImageFieldControl extends ReactFormFieldControl implements Upl
 			place = UploadParts.readParameters(ImageUploadArguments.class, parts);
 		} catch (IOException ex) {
 			Logger.error("Failed to process image upload.", ex, ReactImageFieldControl.class);
-			putState(UploadSupport.ERROR, Resources.getInstance().getString(I18NConstants.FILE_UPLOAD_FAILED));
+			UploadSupport.showFailure(this::putState, I18NConstants.FILE_UPLOAD_FAILED);
 			return null;
 		}
 		if (files.isEmpty()) {
@@ -408,7 +407,7 @@ public class ReactImageFieldControl extends ReactFormFieldControl implements Upl
 		if (replaced < 0) {
 			ResKey tooMany = _maxCount.checkAdd(values.size(), files.size());
 			if (tooMany != null) {
-				putState(UploadSupport.ERROR, Resources.getInstance().getString(tooMany));
+				UploadSupport.showFailure(this::putState, tooMany);
 				return null;
 			}
 		}

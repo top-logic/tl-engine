@@ -40,6 +40,7 @@ import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ForwardingReactContext;
 import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ErrorSink;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.upload.FileRequest;
@@ -374,7 +375,8 @@ public class TestViewUploadCommandModel extends AbstractModelAccessTest {
 			new TextPart(UploadSupport.FILE_PART, OTHER_FILE, "content")));
 		assertEquals("Recording runs nothing.", List.of(), ArgumentsProbe.SEEN);
 
-		assertNull(UploadRecording.replay(button(".txt"), step));
+		TopLogicException failure = UploadRecording.replay(button(".txt"), step);
+		assertTrue("The refused file fails the step.", CommandErrors.text(failure).contains("image.png"));
 
 		assertEquals(1, ArgumentsProbe.SEEN.size());
 		assertEquals(OTHER_FILE, ((BinaryData) ArgumentsProbe.SEEN.get(0).value()).getName());

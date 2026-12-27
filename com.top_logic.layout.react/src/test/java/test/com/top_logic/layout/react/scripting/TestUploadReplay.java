@@ -92,6 +92,7 @@ import com.top_logic.table.Column;
 import com.top_logic.table.impl.DefaultColumn;
 import com.top_logic.table.impl.DefaultTableView;
 import com.top_logic.table.impl.ListRowSource;
+import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -490,6 +491,23 @@ public class TestUploadReplay extends TestCase {
 			failure.getErrorKey());
 		assertEquals("The refusal is shown.", 1, fresh._errors.size());
 		assertEquals("Nothing is uploaded.", List.of(), fresh._files.getValue());
+	}
+
+	/** A field that shows a refusal by itself lets the step fail with it. */
+	public void testTooManyFilesOfField() {
+		Screen recording = new Screen("r1");
+		UploadArguments step = UploadRecording.record(recording._root, recording._field,
+			List.of(text("a.txt", "A"), text("b.txt", "B")));
+
+		Screen fresh = new Screen("r1");
+		fresh._field.setMaxCount(1);
+		TopLogicException failure = UploadRecording.replay(fresh._root, step);
+
+		assertNotNull(failure);
+		assertEquals("The message is shown in the field only.", 0, fresh._errors.size());
+		String state = fresh._field.stateAsJSON();
+		assertTrue(state, state.contains(Resources.getInstance().getString(failure.getErrorKey())));
+		assertEquals(List.of(), fresh._files.getValue());
 	}
 
 	/** A control taking no files offers no upload and refuses one. */

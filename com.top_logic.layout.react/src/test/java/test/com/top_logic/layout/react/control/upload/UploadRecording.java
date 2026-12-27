@@ -20,6 +20,7 @@ import test.com.top_logic.layout.react.control.InteractionWithoutSession;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.io.binary.BinaryDataPart;
 import com.top_logic.basic.json.JSON;
+import com.top_logic.basic.util.ComputationEx2;
 import com.top_logic.layout.react.UploadHandler;
 import com.top_logic.layout.react.control.ReactCommand;
 import com.top_logic.layout.react.control.ReactCommandTarget;
@@ -43,7 +44,8 @@ public final class UploadRecording {
 	}
 
 	/**
-	 * Records the given upload through the {@link ScriptRecorder}, without handling it.
+	 * Records the given upload through the {@link ScriptRecorder} within an interaction, without
+	 * handling it.
 	 *
 	 * @param root
 	 *        The root control of the window the files are uploaded in.
@@ -57,7 +59,9 @@ public final class UploadRecording {
 		ScriptRecorder recorder = new ScriptRecorder();
 		recorder.start();
 		try {
-			Collection<Part> handled = recorder.captureUpload(root, target, List.copyOf(parts));
+			Collection<Part> handled = new InteractionWithoutSession().runWithContext(
+				(ComputationEx2<Collection<Part>, IOException, RuntimeException>) () -> recorder
+					.captureUpload(root, target, List.copyOf(parts)));
 			assertEquals("The handler gets all parts.", parts.size(), handled.size());
 		} catch (IOException ex) {
 			throw new AssertionError(ex);

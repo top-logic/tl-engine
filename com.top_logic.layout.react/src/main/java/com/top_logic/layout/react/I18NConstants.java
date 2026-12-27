@@ -1929,7 +1929,12 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 ERROR_UPLOAD_FAILED__FILE;
 
 	/**
-	 * @en Only a single file can be uploaded here, but {0} files were selected. No file was uploaded.
+	 * @en {0} uploads failed.
+	 */
+	public static ResKey1 ERROR_UPLOADS_FAILED__COUNT;
+
+	/**
+	 * @en Only a single file can be uploaded here, but {0} files were selected.
 	 */
 	public static ResKey1 ERROR_SINGLE_FILE_EXPECTED__COUNT;
 

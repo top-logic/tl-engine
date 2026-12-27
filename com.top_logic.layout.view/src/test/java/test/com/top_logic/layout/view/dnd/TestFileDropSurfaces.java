@@ -14,9 +14,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import jakarta.servlet.http.Part;
+
 import junit.framework.Test;
 
 import test.com.top_logic.layout.react.control.CommandFailures;
+import test.com.top_logic.layout.react.control.TextPart;
+import test.com.top_logic.layout.react.control.upload.UploadRecording;
 import test.com.top_logic.layout.view.command.ArgumentsProbe;
 import test.com.top_logic.layout.view.element.AbstractSelectableTest;
 
@@ -29,12 +33,15 @@ import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.dsa.util.MimeTypes;
+import com.top_logic.element.layout.scripting.TLObjectByLabelNaming.TLObjectByLabelName;
 import com.top_logic.gui.ThemeFactory;
 import com.top_logic.layout.basic.DummyDisplayContext;
+import com.top_logic.layout.form.values.edit.editor.AcceptedTypesChecker;
 import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ForwardingReactContext;
 import com.top_logic.layout.react.I18NConstants;
+import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ErrorSink;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.ReactControl;
@@ -42,15 +49,21 @@ import com.top_logic.layout.react.control.button.CommandModel;
 import com.top_logic.layout.react.control.button.ReactUploadButtonControl;
 import com.top_logic.layout.react.control.dnd.DropMarker;
 import com.top_logic.layout.react.control.dnd.DropMode;
+import com.top_logic.layout.react.control.dnd.DropPlaceArguments;
 import com.top_logic.layout.react.control.dnd.DropSupport;
+import com.top_logic.layout.react.control.dnd.DropUploadArguments;
 import com.top_logic.layout.react.control.dnd.DropZone;
+import com.top_logic.layout.react.control.identity.ObjectIdTranslation;
 import com.top_logic.layout.react.control.layout.ReactPanelControl;
 import com.top_logic.layout.react.control.layout.ReactStackControl;
 import com.top_logic.layout.react.control.overlay.ReactWindowControl;
 import com.top_logic.layout.react.control.tree.ReactTreeControl;
+import com.top_logic.layout.react.control.upload.UploadArguments;
+import com.top_logic.layout.react.control.upload.UploadSupport;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.state.DataListState;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
+import com.top_logic.layout.scripting.recorder.ref.ModelResolver;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
@@ -61,7 +74,10 @@ import com.top_logic.layout.view.command.CommandCliqueService;
 import com.top_logic.layout.view.command.CommandScope;
 import com.top_logic.layout.view.command.UploadCommand;
 import com.top_logic.layout.view.list.DataListControl;
+import com.top_logic.model.TLObject;
 import com.top_logic.model.search.expr.config.SearchBuilder;
+import com.top_logic.tool.execution.ExecutableState;
+import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -100,6 +116,11 @@ public class TestFileDropSurfaces extends AbstractSelectableTest {
 
 	private List<String> _shown;
 
+	private ErrorSink _sink;
+
+	/** The number of sessions, to give the controls of each other ids. */
+	private int _sessions;
+
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
@@ -121,6 +142,15 @@ public class TestFileDropSurfaces extends AbstractSelectableTest {
 				_shown.add(render(content));
 			}
 		};
+		_sink = sink;
+		_allowed = new DefaultViewChannel(ALLOWED);
+		_target = new DefaultViewChannel("target");
+		newSession();
+	}
+
+	/** Displays the controls created from now on in the window of another session, with other ids. */
+	private void newSession() {
+		ErrorSink sink = _sink;
 		_surfaceContext = new DefaultViewContext(new ForwardingReactContext(
 			new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test"))) {
 			@Override
@@ -128,8 +158,9 @@ public class TestFileDropSurfaces extends AbstractSelectableTest {
 				return sink;
 			}
 		});
-		_allowed = new DefaultViewChannel(ALLOWED);
-		_target = new DefaultViewChannel("target");
+		for (int n = 0, cnt = ++_sessions * 100; n < cnt; n++) {
+			_surfaceContext.allocateId();
+		}
 		_surfaceContext.registerChannel(ALLOWED, _allowed);
 		_surfaceContext.registerChannel("target", _target);
 		DefaultViewChannel project = new DefaultViewChannel(PROJECT_CHANNEL);
@@ -144,6 +175,7 @@ public class TestFileDropSurfaces extends AbstractSelectableTest {
 		_allowed = null;
 		_target = null;
 		_shown = null;
+		_sink = null;
 		_scope = null;
 		super.tearDown();
 	}
@@ -295,6 +327,171 @@ public class TestFileDropSurfaces extends AbstractSelectableTest {
 		TopLogicException refusal = CommandFailures.failure(() -> dropWhole(panel, "one.pdf", "two.pdf"));
 		assertEquals(I18NConstants.ERROR_SINGLE_FILE_EXPECTED__COUNT.fill(2), refusal.getErrorKey());
 		assertEquals(List.of(), processed());
+	}
+
+	/**
+	 * A row taking a single file refuses two of them, those the list takes are uploaded, and the
+	 * other is refused for its type.
+	 */
+	public void testSingleFileRowInListForSeveral() throws Exception {
+		ReactControl list = control(list("<file-drop target='row' accept='image/*' multiple='false'>" + PROBE
+			+ "</file-drop>", upload("accept='image/*'")));
+		String first = rowId(list, 0);
+
+		assertAccepted(probeAt(list, first, DropZone.MIDDLE, PNG, TEXT));
+		assertTypeRefused((String) probeAt(list, first, DropZone.MIDDLE, TEXT, TEXT).get(DropSupport.VERDICT_REASON));
+
+		dropAt(list, first, DropZone.MIDDLE, "one.png", "two.txt");
+		assertEquals(List.of("one.png"), processed());
+		assertEquals(1, _shown.size());
+		assertShown("two.txt");
+		assertTypeRefused(_shown.get(0));
+	}
+
+	/** Among several declared drops, too, the refusal of the type goes before that of the number. */
+	public void testSingleFileDropBesideSeveral() throws Exception {
+		ReactControl panel = control("<panel><drops><file-drop accept='image/*' multiple='false'>" + PROBE
+			+ "</file-drop><file-drop accept='image/*'>" + PROBE + "</file-drop></drops></panel>");
+		assertTypeRefused((String) probeWhole(panel, TEXT, TEXT).get(DropSupport.VERDICT_REASON));
+		dropWhole(panel, "one.png", "two.txt");
+		assertEquals(List.of("one.png"), processed());
+		assertEquals(1, _shown.size());
+		assertTypeRefused(_shown.get(0));
+	}
+
+	/** Operations that all take a single file refuse several of them with one message. */
+	public void testOnlySingleFileOperations() throws Exception {
+		ReactControl list = control(list("<file-drop target='row' accept='image/*' multiple='false'>" + PROBE
+			+ "</file-drop>", upload("multiple='false'")));
+		TopLogicException refusal =
+			CommandFailures.failure(() -> dropAt(list, rowId(list, 0), DropZone.MIDDLE, "one.png", "two.png"));
+		assertEquals(I18NConstants.ERROR_SINGLE_FILE_EXPECTED__COUNT.fill(2), refusal.getErrorKey());
+		assertEquals(List.of(), _shown);
+		assertEquals(List.of(), processed());
+	}
+
+	private static void assertTypeRefused(String message) {
+		String accepted = String.join(", ", AcceptedTypesChecker.typeNames(Set.of("image/*")));
+		assertTrue(message, message.contains(accepted));
+		assertFalse(message, message.contains(
+			Resources.getInstance().getString(I18NConstants.ERROR_SINGLE_FILE_EXPECTED__COUNT.fill(2))));
+	}
+
+	// ----- recorded and replayed
+
+	/** The surface offers the upload to an agent only while an operation takes files. */
+	public void testUploadState() throws Exception {
+		String disabled = "<upload-command name='up' drop='true'>" + INPUT + disabledRule() + PROBE + "</upload-command>";
+		_allowed.set("yes");
+		ReactControl panel = control("<panel><commands>" + disabled + "</commands></panel>");
+		ReactControl other = control("<panel><commands>" + disabled + upload("") + "</commands></panel>");
+		ReactControl list = control(list("<file-drop target='row'>" + PROBE + "</file-drop>", disabled));
+		assertTrue(uploadState(panel).isExecutable());
+
+		_allowed.set(null);
+		assertFalse(uploadState(panel).isExecutable());
+		assertEquals(CLOSED, Resources.getInstance().getString(uploadState(panel).getI18NReasonKey()));
+		assertTrue(uploadState(other).isExecutable());
+		assertTrue(uploadState(list).isExecutable());
+		assertEquals("The browser still asks for the reason.", 1, offers(panel).size());
+	}
+
+	private static ExecutableState uploadState(ReactControl control) {
+		return control.scriptingCommandState(UploadArguments.COMMAND_NAME);
+	}
+
+	/**
+	 * Files dropped on a persistent object are recorded with its key, and drop on it in another
+	 * session.
+	 */
+	public void testReplayOnObject() throws Exception {
+		ReactTreeControl recorded = stepTree();
+		UploadArguments step = recordOnStep(recorded, _second, "one.pdf");
+		String key = ((DropUploadArguments) step).getTargetKey();
+		assertTrue(key, ObjectIdTranslation.parseKey(key) instanceof TLObjectByLabelName);
+
+		newSession();
+		ReactTreeControl fresh = stepTree();
+		assertFalse(nodeId(fresh, _second).equals(nodeId(recorded, _second)));
+		assertNull(UploadRecording.replay(fresh, step));
+		assertEquals(List.of("one.pdf"), processed());
+		assertEquals(_second, ArgumentsProbe.SEEN.get(0).get("step"));
+	}
+
+	/** An object that shares its label with another of its type is recorded by its id. */
+	public void testAmbiguousObject() throws Exception {
+		rename(_second, "first");
+		ReactTreeControl recorded = stepTree();
+		UploadArguments step = recordOnStep(recorded, _second, "one.pdf");
+		assertEquals(nodeId(recorded, _second), ((DropUploadArguments) step).getTargetKey());
+
+		assertNull(UploadRecording.replay(recorded, step));
+		assertEquals(_second, ArgumentsProbe.SEEN.get(0).get("step"));
+	}
+
+	/** A replay fails if a file is refused, naming it, and processes the other files. */
+	public void testReplayOfRefusedFiles() throws Exception {
+		String refused = PROBE.replace("<action", "<refuse-if>if($file == null, null, 'Never.')</refuse-if><action");
+		ReactTreeControl tree = stepTree();
+		UploadArguments all = recordOnStep(tree, _second, "one.pdf");
+		UploadArguments partly = recordOnStep(tree, _second, "one.pdf", "two.txt", "three.pdf");
+		UploadArguments several = recordOnStep(tree, _second, "one.txt", "two.txt");
+
+		TopLogicException failure = UploadRecording.replay(stepTree("", refused), all);
+		assertFailure(failure, "one.pdf", "Never.");
+		assertEquals("The refusal is shown once.", 1, _shown.size());
+		assertEquals(List.of(), processed());
+
+		_shown.clear();
+		failure = UploadRecording.replay(stepTree("accept='.pdf'", PROBE), partly);
+		assertFailure(failure, "two.txt");
+		assertEquals(1, _shown.size());
+		assertEquals(List.of("one.pdf", "three.pdf"), processed());
+
+		_shown.clear();
+		ArgumentsProbe.reset();
+		failure = UploadRecording.replay(stepTree("accept='.pdf'", PROBE), several);
+		assertFailure(failure, "one.txt", "two.txt");
+		assertEquals("One message for each file.", 2, _shown.size());
+
+		_shown.clear();
+		assertNull(UploadRecording.replay(stepTree(), several));
+		assertEquals(List.of("one.txt", "two.txt"), processed());
+		assertEquals(List.of(), _shown);
+	}
+
+	private static void assertFailure(TopLogicException failure, String... parts) {
+		assertNotNull(failure);
+		String text = CommandErrors.text(failure);
+		for (String part : parts) {
+			assertTrue(text, text.contains(part));
+		}
+	}
+
+	private ReactTreeControl stepTree() throws Exception {
+		return stepTree("", PROBE);
+	}
+
+	/** A tree of the steps of the project, files dropped on a step being processed by the given drop. */
+	private ReactTreeControl stepTree(String attributes, String content) throws Exception {
+		return (ReactTreeControl) control("<tree><inputs><input channel='" + PROJECT_CHANNEL + "'/></inputs>"
+			+ "<root>$" + PROJECT_CHANNEL + "</root><children>if($node == $" + PROJECT_CHANNEL + ", $node.get(`"
+			+ qualified(PROJECT) + "#" + STEPS + "`), [])</children>"
+			+ "<file-drop target='node' target-as='step' " + attributes + ">" + content + "</file-drop></tree>");
+	}
+
+	private static String nodeId(ReactTreeControl tree, TLObject step) {
+		return tree.objectIdentities().idOf(step);
+	}
+
+	private static UploadArguments recordOnStep(ReactTreeControl tree, TLObject step, String... names) {
+		List<Part> parts = new ArrayList<>();
+		parts.add(new TextPart(DropPlaceArguments.TARGET_KEY, null, nodeId(tree, step)));
+		parts.add(new TextPart(DropPlaceArguments.ZONE, null, DropZone.MIDDLE.wireName()));
+		for (String name : names) {
+			parts.add(new TextPart(UploadSupport.FILE_PART, name, "content"));
+		}
+		return UploadRecording.record(tree, tree, parts);
 	}
 
 	/** A question of the action chain is asked for each file, the next one waiting for its answer. */
@@ -506,7 +703,7 @@ public class TestFileDropSurfaces extends AbstractSelectableTest {
 	public static Test suite() {
 		return suiteWith(TestFileDropSurfaces.class, ThemeFactory.Module.INSTANCE, ResourcesModule.Module.INSTANCE,
 			LabelProviderService.Module.INSTANCE, SearchBuilder.Module.INSTANCE, MimeTypes.Module.INSTANCE,
-			CommandCliqueService.Module.INSTANCE);
+			CommandCliqueService.Module.INSTANCE, ModelResolver.Module.INSTANCE);
 	}
 
 }

@@ -32,8 +32,9 @@ import com.top_logic.util.error.TopLogicException;
  * <p>
  * A recorded step carries, in each property marked {@link DisplayedObjectId}, the key of the
  * object in place of its id: the {@link ModelName} serialized as JSON, see
- * {@link ScriptingModelKey#toJson(ModelName)}. An id whose object has no key stays as it is, so the
- * step replays in the session it was recorded in only.
+ * {@link ScriptingModelKey#toJson(ModelName)}. An id whose object has no key, or a key that does not
+ * designate it unambiguously, stays as it is, so the step replays in the session it was recorded in
+ * only.
  * </p>
  *
  * <p>
@@ -167,8 +168,16 @@ public final class ObjectIdTranslation {
 		return controls.controlOf(reference);
 	}
 
+	/**
+	 * The key of the object with the given id, the id itself if the object has no key the control
+	 * finds an object by, e.g. because several objects of its type have the same label.
+	 */
 	private static String keyOrId(ObjectIdentities identities, String id) {
-		String key = ScriptingModelKey.toJson(identities.keyOf(id));
+		ModelName name = identities.keyOf(id);
+		if (name == null || identities.idOfKey(name) == null) {
+			return id;
+		}
+		String key = ScriptingModelKey.toJson(name);
 		return key != null ? key : id;
 	}
 

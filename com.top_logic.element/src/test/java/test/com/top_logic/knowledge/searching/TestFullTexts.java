@@ -7,6 +7,7 @@ package test.com.top_logic.knowledge.searching;
 
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -100,11 +101,18 @@ public class TestFullTexts extends TLModelTest {
 	}
 
 	/**
-	 * An attribute whose type has no annotation contributes the label of its value.
+	 * A number contributes its digits without grouping and its format in every supported language.
 	 */
-	public void testDefaultLabel() {
+	public void testNumber() {
 		Integer count = 4711;
-		assertEquals(MetaLabelProvider.INSTANCE.getLabel(count), fullText("count", count));
+
+		Set<String> expected = new LinkedHashSet<>();
+		expected.add("4711");
+		for (Locale locale : ResourcesModule.getInstance().getSupportedLocales()) {
+			expected.add(HTMLFormatter.getInstance(locale).formatNumber(count));
+		}
+		assertTrue(expected.toString(), expected.size() > 1);
+		assertEquals(String.join(" ", expected), fullText("count", count));
 	}
 
 	/**

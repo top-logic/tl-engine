@@ -1,5 +1,5 @@
 ---
-description: Read before driving a React view window without a browser (ScriptingSession observe / resolve / act / addressOf, what the observation contains), before writing or changing a ReactControl or a @ReactCommandHandler so that it is well-addressable for the script recorder, replay and agents (scriptingName, scriptingRole, scriptingTransparent, scriptingChildSlot, scriptingVisible, scriptingItems, scriptingCommandState, scriptingPresentationKeys, technical commands, typed ReactCommand arguments, recordCommand, ScriptingModelKey), or when working on the ScriptRecorder, AssertCommand and ReactWindowReplay.
+description: Read before driving a React view window without a browser (ScriptingSession observe / resolve / act / addressOf, what the observation contains), before writing or changing a ReactControl or a @ReactCommandHandler so that it is well-addressable for the script recorder, replay and agents (scriptingName, scriptingRole, scriptingTransparent, scriptingChildSlot, scriptingVisible, scriptingItems, scriptingCommandState, scriptingPresentationKeys, technical commands, typed ReactCommand arguments, recordCommand, ScriptingModelKey), before uploading files without a browser (the command upload, the node /fileRequest, openedBy), or when working on the ScriptRecorder, AssertCommand and ReactWindowReplay.
 order: 110
 ---
 
@@ -118,6 +118,30 @@ An **assertion** is a step, too: `ScriptRecorder.recordAssertion(address, expect
 The recorder is observable (`addListener`): the listener is called after every start, stop and capture, outside the recorder's monitor. A recorder side-window reflects the steps of the recorder of its opener window this way, live over its own SSE connection.
 
 A recording lives in memory, in the window it was recorded in. It is a list of `ReactCommand` items; the description, the arguments for dispatch (`ReactCommands.arguments`) and the wire form of the agent endpoint are computed from the item.
+
+## Uploads
+
+An upload is the command `upload` of the control taking the files (`UploadArguments`), whether they are picked with a button, chosen in a field or dropped. The files are part of the arguments, each with its name, its content type and its content in Base64:
+
+```json
+{
+  "files": [
+    {"content": {"name": "Minutes.txt", "content-type": "text/plain", "data": "SGVsbG8="}}
+  ]
+}
+```
+
+- **A drop** (`DropUploadArguments`) additionally has the place as a drop of objects has it: `targetKey`, `zone`, and on a diagram `x` and `y`. An agent names the item by its id, a recorded step by its key.
+- **The same checks apply** as for an upload from the browser: the file types, the `max-upload-size`, the `UploadSecurityService` and the rules of the command. A control offers `upload` only while it takes files, so a panel with a disabled upload command does not list it.
+- **A step is recorded with the content of its files**, so that it replays without them. The recording grows by four thirds of their size; record with small files.
+
+**The file chooser of a command.** An upload command started from a menu, a tile or a row opens the file chooser of the browser. In the observation, this is the node `/fileRequest` (`ScriptingSession.FILE_REQUEST`), which exists while a request is open. Its state tells the accepted types, whether several files may be chosen, and the size limit; its actions are `upload` and `cancel`. An agent therefore runs the menu entry first and then uploads to the node:
+
+```json
+{"address": "/fileRequest", "command": "upload", "arguments": {"files": [...]}}
+```
+
+Where several requests are open, the latest one is served. The argument `openedBy` (`FileRequestUploadArguments`) names the address of the control whose command opened the request; a recorded step carries it, so that a replay serves the request of the same command.
 
 ## Making a control well-addressable
 

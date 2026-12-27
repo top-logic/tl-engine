@@ -1,5 +1,5 @@
 ---
-description: Read before writing commands, drops or other action chains in a .view.xml - the named arguments of a chain (command inputs with as, the value names of triggers such as activate-as, submit-as, link-as), actions with a result and their follow-up actions in <with-result> (result, as), transactions with <with-transaction>, telling the user what model-level code (a ModificationListener) changed in a commit once it succeeded (CommitActions.afterCommit, AfterCommitAction receiving the UpdateEvent of the commit, InfoService), value= on single-value actions, scripts using the arguments as variables, <write-channel clear>, branching with <if> / <switch>, <notify>, writing a binary value back into a file of the development checkout with <write-resource>, opening a web address with <open-url>, copying a text to the clipboard with <copy-to-clipboard> (confirm, the text a browser refuses to copy), opening a window of a view with <open-window> (singleton-key, channel-values, the popup blocker), context menus with <context-menu> (target-channel, clicked-channel: what the menu was opened on), toolbar groups (command cliques), the key of a command (key: shown in the tooltip and the menu entry, keyHint, aria-keyshortcuts, Ctrl as the command key on the Mac, the Option key, the Shift rule for punctuation, keys typed into text fields) and the overview of the keyboard shortcuts (?, <show-shortcuts/>, ShowShortcutsEvent, the global scope, useKeyboardBinding with a description, KeyboardScopeProvider label, activeShortcuts), floating action buttons and speed dials with <floating-action>, the access a command declares (<access> with <operation> and <create>), <create-transient>, <persist-transient>, <delete-object>, moving the keyboard focus to an element of the view with <focus element> (its target, its scope, a request waiting for the element to be built, the load check of the id), intrinsic rules following further objects with TypeObservingRule, reverting a commit with <revert-change-set>, long-running jobs with <start-job> / <job-status> (the follow-up actions of a completed job in <with-result> and of a cancelled one in <on-cancel>, a point of no return with jobUncancelable / JobMonitor.uncancelable, closing the display of an ended job, closing a dialog from the follow-up of its job), and a command written in Java (ViewCommand) and how it fails or refuses with a TopLogicException.
+description: Read before writing commands, drops or other action chains in a .view.xml - the named arguments of a chain (command inputs with as, the value names of triggers such as activate-as, submit-as, link-as), actions with a result and their follow-up actions in <with-result> (result, as), transactions with <with-transaction>, telling the user what model-level code (a ModificationListener) changed in a commit once it succeeded (CommitActions.afterCommit, AfterCommitAction receiving the UpdateEvent of the commit, InfoService), value= on single-value actions, scripts using the arguments as variables, <write-channel clear>, branching with <if> / <switch>, <notify>, uploading files with <upload-command> (accept, multiple, drop, as entry of a menu or on a row), writing a binary value back into a file of the development checkout with <write-resource>, opening a web address with <open-url>, copying a text to the clipboard with <copy-to-clipboard> (confirm, the text a browser refuses to copy), opening a window of a view with <open-window> (singleton-key, channel-values, the popup blocker), context menus with <context-menu> (target-channel, clicked-channel: what the menu was opened on), toolbar groups (command cliques), the key of a command (key: shown in the tooltip and the menu entry, keyHint, aria-keyshortcuts, Ctrl as the command key on the Mac, the Option key, the Shift rule for punctuation, keys typed into text fields) and the overview of the keyboard shortcuts (?, <show-shortcuts/>, ShowShortcutsEvent, the global scope, useKeyboardBinding with a description, KeyboardScopeProvider label, activeShortcuts), floating action buttons and speed dials with <floating-action>, the access a command declares (<access> with <operation> and <create>), <create-transient>, <persist-transient>, <delete-object>, moving the keyboard focus to an element of the view with <focus element> (its target, its scope, a request waiting for the element to be built, the load check of the id), intrinsic rules following further objects with TypeObservingRule, reverting a commit with <revert-change-set>, long-running jobs with <start-job> / <job-status> (the follow-up actions of a completed job in <with-result> and of a cancelled one in <on-cancel>, a point of no return with jobUncancelable / JobMonitor.uncancelable, closing the display of an ended job, closing a dialog from the follow-up of its job), and a command written in Java (ViewCommand) and how it fails or refuses with a TopLogicException.
 order: 50
 ---
 
@@ -21,7 +21,8 @@ order: 50
   | `<on-submit>` of a `<value-input>` | `value` | `submit-as` on the value input |
   | `<on-link>` of an `<html>` element | `link` | `link-as` on the element |
   | click into a chart (`ClickHandlerConfig`) | `element` | `as` on the click handler |
-  | upload command (`UploadCommand`) | `file` | `as` on the command |
+  | upload command (`UploadCommand`) | `file`, beside the value of the trigger that started it (`row`, …) | `as` on the command |
+  | `<file-drop>` | `file` plus the references of a `<drop>` | `as`, and those of a `<drop>` (see [dropping files](doc:view-layer/file-drop)) |
   | `<drop>` | `objects` plus its references `target` / `parent` / `before` | `as`, `target-as`, `parent-as`, `before-as` (see [drag and drop](doc:view-layer/tables#drag-and-drop-of-table-rows)) |
 
 - **A command with neither inputs nor a trigger value** has the single argument `input`, whose value is `null` (`CommandArguments.DEFAULT_ARGUMENT`).
@@ -43,6 +44,38 @@ An `<upload-command>` (`UploadCommand`) opens the file chooser of the browser an
 - **`accept`** lists the accepted file types, separated by commas: MIME types (`application/pdf`), MIME patterns (`image/*`) and file extensions (`.pdf`). The default `*` accepts every file. The file chooser offers matching files, and the server checks every uploaded file: a file matches by its name or by the content type the browser declared for it, regardless of case. The generic type `application/octet-stream` as declared type proves nothing, then the name decides. The content of the file is not inspected, so actions that depend on it must check it themselves.
 - **A file that is not accepted is reported like a file whose actions fail**: the message names the file and the reason, no action runs for it, and the remaining files are processed.
 - **`multiple="false"`** (default `true`) accepts a single file: an upload of several files is refused as a whole with one message.
+- **`drop="true"`** (default `false`) lets the user also drop files on the surface carrying the command - its panel, dialog or data list, or its button where there is no such surface. They are processed like files picked with the button; see [dropping files from the desktop](doc:view-layer/file-drop).
+- **The rules** of the command (`<executability>`, `<access>`) decide whether files may be uploaded at all, before there is a file. They see the `inputs` and the value of the trigger, never the file.
+
+### An upload in a menu, on a row or a tile
+
+An upload command stands wherever a command does: as entry of a [context menu](#context-menus-context-menu), among the `<row-commands>` of a table or a data list, on a tile, as `<on-activate>` of a double click. Triggered there, it opens the file chooser. What it was triggered on is an argument beside the file, and the default argument of its rules. This entry in the menu of a table replaces the file of the row the menu was opened on:
+
+```xml
+<context-menu target-channel="target">
+	<commands>
+		<upload-command
+			inputs="target as document"
+			multiple="false"
+			placement="CONTEXT_MENU"
+		>
+			<label>
+				<en>Replace file</en>
+				<de>Datei ersetzen</de>
+			</label>
+			<executability>
+				<null-input-disabled/>
+			</executability>
+			<with-transaction>
+				<execute-script function="$document.set(`demo.files:Document#data`, $file)"/>
+			</with-transaction>
+		</upload-command>
+	</commands>
+	<table>…</table>
+</context-menu>
+```
+
+A trigger supplying the object itself, such as the row command column of a `<table>`, hands it over under its own name (`row`, or the name given by `activate-as`) without an entry in `inputs`.
 
 ## Actions with a result: `<with-result>`
 

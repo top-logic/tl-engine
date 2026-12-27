@@ -83,6 +83,9 @@ public abstract class AbstractStreamingProvider implements LLMProvider {
 	/** The most pages of one PDF that are converted, see {@link PdfInput#CONVERT}. */
 	private int _pdfMaxPages = PdfPages.Options.DEFAULT_MAX_PAGES;
 
+	/** The name of the configured provider, see {@link #withName(String)}. */
+	private String _name;
+
 	/** The converter of PDFs, see {@link #convertingWith(PdfPages)}. */
 	private PdfPages _pdfPages = new PdfPages();
 
@@ -278,10 +281,11 @@ public abstract class AbstractStreamingProvider implements LLMProvider {
 	}
 
 	/**
-	 * Whether the given model may read images: unless the model catalog says it reads none.
+	 * Whether the given model of this provider may read images: unless the model catalog says it reads
+	 * none.
 	 */
-	private static boolean readsImages(String model) {
-		ModelPerception perception = ModelPerception.forModel(model);
+	private boolean readsImages(String model) {
+		ModelPerception perception = ModelPerception.forModel(ModelRef.of(_name, model));
 		return perception == null || perception.support(Modality.IMAGE) != PerceptionSupport.UNSUPPORTED;
 	}
 
@@ -317,6 +321,24 @@ public abstract class AbstractStreamingProvider implements LLMProvider {
 		}
 		_pdfInput = Objects.requireNonNull(pdfInput, "PDF input must not be null.");
 		_pdfMaxPages = maxPages;
+		return this;
+	}
+
+	/**
+	 * Tells this provider the name it is configured with, under which the {@link LLMProviderService}
+	 * knows the metadata of its models.
+	 *
+	 * <p>
+	 * Called before the provider is used.
+	 * </p>
+	 *
+	 * @param name
+	 *        The {@link LLMProviderConfig.Config#getName() name}, <code>null</code> for a provider that
+	 *        is not set up from a configuration.
+	 * @return This provider.
+	 */
+	public AbstractStreamingProvider withName(String name) {
+		_name = name;
 		return this;
 	}
 

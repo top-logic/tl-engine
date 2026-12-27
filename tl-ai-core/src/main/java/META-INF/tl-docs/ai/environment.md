@@ -386,7 +386,7 @@ A section of `AgentPolicyService` (*Agent policy* in the service editor). `enabl
 
 ## What an administrator sees
 
-The filled block, with the [instructions by subject type](#instructions) in front of it, is written onto the run as `tl.ai.execution:AgentExecution#environment` when the run starts (`AgentEvent.EnvironmentComposed`, recorded by `ExecutionRecorder`), so it is there for a run still going and for one that never finished. It is what was sent: in a later run of a conversation the block of the first one, while the values that changed stand in the `<turn-context>` block of the turn. The details of a run show it in the group *Environment*, in the [AI administration](doc:ai/administration-views) of the React UI and in the agent activity monitor of the classic UI.
+The filled block, with the [instructions by subject type](#instructions) in front of it, is written onto the run as `tl.ai.execution:AgentExecution#environment` when the run starts (`AgentEvent.EnvironmentComposed`, recorded by `ExecutionRecorder`), so it is there for a run still going and for one that never finished. It is what was sent: in a later run of a conversation the block of the first one, while the values that changed stand in the `<turn-context>` block of the turn. A call of `aiChat` has no such block; its run records the system message of the call there. The details of a run show it in the group *Environment*, in the [AI administration](doc:ai/administration-views) of the React UI and in the agent activity monitor of the classic UI.
 
 ## Where the code is
 

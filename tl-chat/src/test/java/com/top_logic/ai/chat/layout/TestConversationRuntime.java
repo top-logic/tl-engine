@@ -205,6 +205,8 @@ public class TestConversationRuntime extends BasicTestCase {
 		assertEquals("Other's", stored.draft(other));
 		assertEquals(1, stored.attachments(owner).entries().size());
 		assertEquals("high", stored.chatState(owner).effort());
+		stored.chatState(owner).setEffort("enormous");
+		assertNull("No turn runs with a value outside the scale.", stored.chatState(owner).effort());
 		assertEquals("", transientRuntime.draft(owner));
 		assertEquals(List.of(), transientRuntime.attachments(owner).entries());
 	}

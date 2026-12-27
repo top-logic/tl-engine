@@ -312,6 +312,8 @@ export interface AgentOption {
   summary?: string
   mcpServers?: string[]
   model?: string
+  /** The effort set for this agent, which a turn without a chosen one runs with; empty for none. */
+  reasoningEffort?: string
 }
 
 /** Whether a notice above the composer reports a failure or merely says what happened. */
@@ -331,13 +333,10 @@ export interface ModelOption {
   contextWindow?: number
   maxOutput?: number
   /**
-   * How hard this model may be asked to think, in increasing order; empty when it offers no such
-   * setting. A UI must check this before offering the choice: the providers reject a level their
-   * model does not know.
+   * The efforts to offer for this model, in increasing order; empty when its reasoning cannot be
+   * controlled.
    */
   effortLevels?: string[]
-  /** The level in force when none is chosen. */
-  defaultEffort?: string
 }
 
 /** What the user thought of an answer; `null` means they said nothing. */

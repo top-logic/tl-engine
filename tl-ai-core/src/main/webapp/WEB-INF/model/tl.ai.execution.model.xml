@@ -385,7 +385,7 @@
 					<!--
 						What this run told the model about the situation it happened in: the
 						instructions by subject type and the filled <environment> block, written as
-						the run starts.
+						the run starts. For a run without an agent, a call of aiChat, its system message.
 
 						It is a field of its own rather than a slice of the transcript because it is
 						not part of the conversation: it sits in the system prompt, which nothing else

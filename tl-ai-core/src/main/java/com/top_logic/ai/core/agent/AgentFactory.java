@@ -10,7 +10,6 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
@@ -52,12 +51,13 @@ import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.ToolCall;
 import com.top_logic.ai.core.provider.AgentModelAssignment;
 import com.top_logic.ai.core.provider.ApiFamilies;
-import com.top_logic.ai.core.provider.EffortLevels;
 import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.provider.ModelRef;
 import com.top_logic.ai.core.provider.OutputLimit;
 import com.top_logic.ai.core.provider.ProviderRequest;
+import com.top_logic.ai.core.provider.ReasoningEffort;
+import com.top_logic.ai.core.provider.ReasoningSetting;
 import com.top_logic.ai.core.provider.ToolChoice;
 import com.top_logic.ai.core.provider.catalog.ModelCatalogEntry;
 import com.top_logic.ai.core.provider.catalog.ModelInfo;
@@ -330,7 +330,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 			registry = buildToolCatalog(agentDef, capabilities);
 		}
 
-		validateToolCapability(name, coreConfig.model(), registry);
+		validateToolCapability(name, assignment.model(), registry);
 
 		int maxToolResultChars = resolveMaxToolResultChars(assignment);
 
@@ -379,8 +379,9 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	 * @param mcpServers
 	 *        MCP server names for this run, or {@code null} to keep the agent's configured list
 	 * @param effort
-	 *        How hard the model may think, one of the levels the model offers, or {@code null} to
-	 *        keep the agent's assignment
+	 *        How much the model is wished to reason, the {@link ReasoningEffort#getExternalName() name}
+	 *        of a {@link ReasoningEffort}, or {@code null} to keep the agent's assignment. Another
+	 *        value is ignored.
 	 */
 	public record RunOverrides(String model, List<String> mcpServers, String effort) {
 
@@ -694,31 +695,22 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	}
 
 	/**
-	 * Puts an effort level into whichever field the model's provider reads it from.
+	 * Replaces the reasoning effort of the assignment by the one a client chose.
 	 *
 	 * <p>
-	 * A level the model does not offer is dropped with a warning rather than passed on: the two
-	 * providers reject an unknown value, and failing the whole run over a UI setting the user can
-	 * see but the model cannot use would be the worse answer.
+	 * A value outside the {@link ReasoningEffort scale} is dropped with a warning: a stored
+	 * conversation or a client may name any value, and that must not fail the turn. What the effort
+	 * means for the model is decided with the other {@link #buildModelOptions model options}.
 	 * </p>
 	 */
-	private static AgentModelAssignment applyEffort(AgentModelAssignment assignment, String effort) {
-		String model = assignment.model().model();
-		LLMProviderService llm = LLMProviderService.getInstance();
-		String family = llm.getApiFamily(assignment.model());
-		ModelInfo info = llm.getModel(model);
-		String level = effort.trim().toLowerCase(Locale.ROOT);
-
-		if (!EffortLevels.isValid(family, info, level)) {
-			Logger.warn("Ignoring effort '" + effort + "' for model '" + model
-				+ "': it offers " + EffortLevels.forModel(family, info) + ".", AgentFactory.class);
+	static AgentModelAssignment applyEffort(AgentModelAssignment assignment, String effort) {
+		ReasoningEffort wish = ReasoningEffort.lookup(effort);
+		if (wish == null) {
+			Logger.warn("Ignoring the unknown reasoning effort '" + effort + "' chosen for model '"
+				+ assignment.model() + "'.", AgentFactory.class);
 			return assignment;
 		}
-		return switch (EffortLevels.kindOf(family, info)) {
-			case THINKING_EFFORT -> assignment.withThinkingEffort(level);
-			case REASONING_EFFORT -> assignment.withReasoningEffort(level);
-			case NONE -> assignment;
-		};
+		return assignment.withReasoningEffort(wish);
 	}
 
 	/**
@@ -984,7 +976,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 
 	private AgentParams buildConfig(AgentModelAssignment assignment, RunPrompt prompt) {
 		String model = assignment.model().model();
-		ModelInfo modelInfo = modelInfo(model);
+		ModelInfo modelInfo = modelInfo(assignment.model());
 
 		// The explicit limit only: the loop combines it with the catalog's for each request, see
 		// OutputLimit.of().
@@ -1016,7 +1008,8 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 
 		return new AgentParams(model, prompt.systemPrompt(), maxTurns,
 			maxOutputTokens, modelOptions, contextWindowTokens,
-			maxRetries, timeoutSeconds, toolChoice, msg -> true, prompt.situation(), prompt.turnContext());
+			maxRetries, timeoutSeconds, toolChoice, msg -> true, prompt.situation(), prompt.turnContext())
+				.withProvider(assignment.model().provider());
 	}
 
 	/**
@@ -1131,7 +1124,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	/**
 	 * Validates that the model supports tool calls if the agent has tools assigned.
 	 */
-	private void validateToolCapability(String agentName, String model, ToolRegistry registry) {
+	private void validateToolCapability(String agentName, ModelRef model, ToolRegistry registry) {
 		if (registry.toolSchemas(t -> true).isEmpty()) {
 			return;
 		}
@@ -1148,8 +1141,8 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	}
 
 	/**
-	 * Builds vendor-specific model options from the model assignment, gated on the model's
-	 * {@link LLMProviderService#getApiFamily(ModelRef) API family} and capabilities.
+	 * Builds the model options from the model assignment, gated on the capabilities of the model, and
+	 * for vendor-specific options on its {@link LLMProviderService#getApiFamily(ModelRef) API family}.
 	 *
 	 * @param assignment
 	 *        The model and the options assigned to the agent.
@@ -1172,14 +1165,14 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 			}
 		}
 
+		ReasoningEffort effort = assignment.reasoningEffort();
+		if (effort != null) {
+			options.put(ProviderRequest.REASONING,
+				ReasoningSetting.forModel(effort, assignment.model().toString(), modelInfo));
+		}
+
 		// Anthropic-specific options
 		if (ApiFamilies.ANTHROPIC.equals(family)) {
-			if (modelInfo.capabilities().reasoning()) {
-				String thinkingEffort = assignment.thinkingEffort();
-				if (thinkingEffort != null) {
-					options.put(ProviderRequest.THINKING_EFFORT, thinkingEffort.toLowerCase());
-				}
-			}
 			Integer topK = assignment.topK();
 			if (topK != null) {
 				options.put(ProviderRequest.TOP_K, topK);
@@ -1189,13 +1182,9 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 		// OpenAI/xAI-specific options
 		if (ApiFamilies.OPENAI.equals(family) || ApiFamilies.XAI.equals(family)) {
 			if (modelInfo.capabilities().reasoning()) {
-				String reasoningEffort = assignment.reasoningEffort();
-				if (reasoningEffort != null) {
-					options.put("reasoning_effort", reasoningEffort.toLowerCase());
-				}
 				String reasoningSummary = assignment.reasoningSummary();
 				if (reasoningSummary != null) {
-					options.put("reasoning_summary", reasoningSummary.toLowerCase());
+					options.put(ProviderRequest.REASONING_SUMMARY, reasoningSummary.toLowerCase());
 				}
 			}
 		}
@@ -1213,9 +1202,9 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	 * </p>
 	 *
 	 * @param model
-	 *        The model name, as its provider knows it.
+	 *        The model, with the provider serving it.
 	 */
-	public static ModelInfo modelInfo(String model) {
+	public static ModelInfo modelInfo(ModelRef model) {
 		LLMProviderService service = LLMProviderService.getInstance();
 		ModelInfo info = service == null ? null : service.getModel(model);
 		if (info != null) {
@@ -1224,7 +1213,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 		Logger.warn("No catalog metadata for model '" + model + "'. "
 			+ "Using defaults — define the model in model-overrides for accurate limits.",
 			AgentFactory.class);
-		return defaultModelInfo(model);
+		return defaultModelInfo(model.model());
 	}
 
 	/**
@@ -1240,7 +1229,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 			model,
 			null,
 			new ModelInfo.ModelLimits(ModelCatalogEntry.OverrideConfig.DEFAULT_CONTEXT_WINDOW, OutputLimit.NONE, 0),
-			new ModelInfo.ModelCapabilities(false, true, true, false, false, null, null),
+			ModelCatalogEntry.DEFAULT_CAPABILITIES,
 			null, null, false, null);
 	}
 

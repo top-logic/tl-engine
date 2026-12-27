@@ -13,6 +13,7 @@ import com.top_logic.basic.Logger;
 import com.top_logic.ai.core.limits.RunLimitSettings;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.provider.LLMProviderService;
+import com.top_logic.ai.core.provider.ModelRef;
 import com.top_logic.ai.core.provider.catalog.ModelInfo;
 import com.top_logic.ai.core.provider.catalog.ModelInfo.ModelCost;
 
@@ -48,14 +49,24 @@ public final class RunCosts {
 	}
 
 	/**
+	 * What one request to a model of which only the name is known cost, in US dollars.
+	 *
+	 * @see #costOf(ModelRef, TokenUsage)
+	 */
+	public static Money costOf(String model, TokenUsage usage) {
+		return costOf(ModelRef.of(null, model), usage);
+	}
+
+	/**
 	 * What one request to the given model cost, in US dollars.
 	 *
 	 * @param model
-	 *        The model that answered the request; {@code null} costs nothing.
+	 *        The model that answered the request, without provider if only its name is known;
+	 *        {@code null} costs nothing.
 	 * @param usage
 	 *        What the request used; {@code null} counts as nothing.
 	 */
-	public static Money costOf(String model, TokenUsage usage) {
+	public static Money costOf(ModelRef model, TokenUsage usage) {
 		if (usage == null || usage.totalTokens() == 0) {
 			return zero();
 		}
@@ -68,28 +79,29 @@ public final class RunCosts {
 	}
 
 	/**
-	 * The prices of the given model, or {@code null} when it has none.
+	 * The prices of the given model at the provider the reference names, or {@code null} when it has
+	 * none. For a reference without provider, the metadata known for the model name decides.
 	 *
 	 * <p>
 	 * {@code null} also while {@link LLMProviderService} is not running: a unit test or a boot step
 	 * that runs a model without the service costs nothing rather than failing.
 	 * </p>
 	 */
-	public static ModelCost priceOf(String model) {
+	public static ModelCost priceOf(ModelRef model) {
 		if (model == null) {
 			return null;
 		}
 		Function<String, ModelCost> overridden = _override;
 		if (overridden != null) {
-			return overridden.apply(model);
+			return overridden.apply(model.model());
 		}
 		LLMProviderService service = LLMProviderService.getInstance();
 		if (service == null) {
 			return null;
 		}
-		ModelInfo info = service.getModel(model);
+		ModelInfo info = model.isQualified() ? service.getModel(model) : service.getModel(model.model());
 		ModelCost price = info == null ? null : info.cost();
-		if (price == null && UNPRICED.add(model)) {
+		if (price == null && UNPRICED.add(model.toString())) {
 			Logger.info("Model '" + model + "' has no price; its runs count as costing nothing. Set a price"
 				+ " on its entry in the model overrides of LLMProviderService to count them.", RunCosts.class);
 		}
@@ -97,7 +109,7 @@ public final class RunCosts {
 	}
 
 	/**
-	 * Answers {@link #priceOf(String)} from the given function until the handle is closed.
+	 * Answers {@link #priceOf(ModelRef)} from the given function until the handle is closed.
 	 *
 	 * <p>
 	 * <b>A test seam</b>, the counterpart of {@link RunLimitSettings#override}: a test that wants a
@@ -106,7 +118,7 @@ public final class RunCosts {
 	 * </p>
 	 *
 	 * @param prices
-	 *        The price of a model, {@code null} for one without a price.
+	 *        The price of a model by its name, {@code null} for one without a price.
 	 */
 	public static RunLimitSettings.Overridden overridePrices(Function<String, ModelCost> prices) {
 		Function<String, ModelCost> before = _override;

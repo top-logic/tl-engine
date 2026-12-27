@@ -59,6 +59,9 @@ public record ModelInfo(
 	 * @param structuredOutput supports structured (JSON) output
 	 * @param modalities       supported input/output modalities (nullable — informational)
 	 * @param interleaved      interleaved reasoning support (nullable — absent means unsupported)
+	 * @param reasoningOptions how the reasoning of the model can be controlled (nullable — absent
+	 *                         means not known); {@link ReasoningOptions#NONE} for a model whose
+	 *                         reasoning is known not to be controllable
 	 */
 	public record ModelCapabilities(
 			boolean reasoning,
@@ -67,7 +70,68 @@ public record ModelInfo(
 			boolean attachment,
 			boolean structuredOutput,
 			ModelModalities modalities,
-			InterleavedConfig interleaved) {}
+			InterleavedConfig interleaved,
+			ReasoningOptions reasoningOptions) {}
+
+	/**
+	 * What a provider offers for controlling how much a model reasons.
+	 *
+	 * <p>
+	 * A model may offer several of the controls, e.g. a {@link #toggle() switch} and {@link #levels()
+	 * levels}. The same model may offer different ones at different providers.
+	 * </p>
+	 *
+	 * @param levels the effort levels the model accepts, exactly as the catalog writes them and in its
+	 *               order (e.g. "none", "low", "high"); empty if the model takes no level. May contain
+	 *               values this application does not know.
+	 * @param toggle whether the reasoning can be switched on and off
+	 * @param budget the token budget the model accepts for its reasoning ({@code null} if it takes
+	 *               none)
+	 */
+	public record ReasoningOptions(List<String> levels, boolean toggle, TokenBudget budget) {
+
+		/**
+		 * The options of a model whose reasoning cannot be controlled.
+		 */
+		public static final ReasoningOptions NONE = new ReasoningOptions(List.of(), false, null);
+
+		/**
+		 * Creates {@link ReasoningOptions}, keeping each level once.
+		 */
+		public ReasoningOptions {
+			levels = levels.stream().distinct().toList();
+		}
+
+		/**
+		 * Whether the reasoning of the model cannot be controlled in any way.
+		 */
+		public boolean isEmpty() {
+			return levels.isEmpty() && !toggle && budget == null;
+		}
+
+		/**
+		 * These options without the {@link #toggle() switch}.
+		 */
+		public ReasoningOptions withoutToggle() {
+			return new ReasoningOptions(levels, false, budget);
+		}
+
+		/**
+		 * These options without the token {@link #budget() budget}.
+		 */
+		public ReasoningOptions withoutBudget() {
+			return new ReasoningOptions(levels, toggle, null);
+		}
+	}
+
+	/**
+	 * The range of token budgets a model accepts for its reasoning.
+	 *
+	 * @param min the least budget as stated by the catalog ({@code null} if not stated). A provider
+	 *            may give a value a special meaning, e.g. {@code -1}.
+	 * @param max the greatest budget ({@code null} if not stated)
+	 */
+	public record TokenBudget(Integer min, Integer max) {}
 
 	/**
 	 * Interleaved reasoning configuration.

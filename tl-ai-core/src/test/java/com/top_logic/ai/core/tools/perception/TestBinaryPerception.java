@@ -419,6 +419,6 @@ public class TestBinaryPerception extends TestCase {
 	}
 
 	private static ModelCapabilities capabilities(ModelModalities modalities, boolean attachment) {
-		return new ModelCapabilities(false, true, true, attachment, false, modalities, null);
+		return new ModelCapabilities(false, true, true, attachment, false, modalities, null, null);
 	}
 }

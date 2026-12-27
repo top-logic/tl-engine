@@ -114,11 +114,12 @@ public final class ModelCatalogStore {
 			}
 			Map<String, String> entries = DBProperties.getProperties(connection, DBProperties.GLOBAL_PROPERTY,
 				keys.toArray(new String[keys.size()]));
-			Map<String, ModelInfo> models = new HashMap<>();
+			Map<String, Map<String, ModelInfo>> models = new HashMap<>();
 			for (Map.Entry<String, Set<String>> request : requestedModels.entrySet()) {
 				String providerJson = entries.get(providerKey(request.getKey()));
 				if (providerJson != null) {
-					models.putAll(ModelsDevFetcher.parseProvider(providerJson, request.getValue()));
+					models.put(request.getKey(),
+						ModelsDevFetcher.parseProvider(providerJson, request.getValue()));
 				}
 			}
 			return new StoredCatalog(meta.updatedAt(), meta.url(), models);
@@ -207,7 +208,7 @@ public final class ModelCatalogStore {
 		try {
 			Set<String> previous = storedProviders(connection);
 			Set<String> stored = new LinkedHashSet<>();
-			Map<String, ModelInfo> models = new HashMap<>();
+			Map<String, Map<String, ModelInfo>> models = new HashMap<>();
 			try (InputStreamReader in = new InputStreamReader(Files.newInputStream(catalogFile), StandardCharsets.UTF_8)) {
 				JsonReader reader = new JsonReader(new ReaderAdapter(in));
 				reader.beginObject();
@@ -224,7 +225,7 @@ public final class ModelCatalogStore {
 					}
 					Set<String> wanted = requestedModels.get(providerId);
 					if (wanted != null) {
-						models.putAll(ModelsDevFetcher.parseProvider(providerJson, wanted));
+						models.put(providerId, ModelsDevFetcher.parseProvider(providerJson, wanted));
 					}
 					DBProperties.setProperty(connection, DBProperties.GLOBAL_PROPERTY, providerKey(providerId),
 						providerJson);
@@ -344,9 +345,9 @@ public final class ModelCatalogStore {
 	 * @param url
 	 *        Where it was downloaded from.
 	 * @param models
-	 *        The requested models it lists, by model ID.
+	 *        The requested models it lists, by catalog provider ID and model ID.
 	 */
-	public record StoredCatalog(Instant updatedAt, String url, Map<String, ModelInfo> models) {
+	public record StoredCatalog(Instant updatedAt, String url, Map<String, Map<String, ModelInfo>> models) {
 
 		/**
 		 * Creates a {@link StoredCatalog}.

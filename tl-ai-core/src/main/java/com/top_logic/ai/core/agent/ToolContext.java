@@ -28,6 +28,7 @@ import com.top_logic.ai.core.security.RunEntryPoint;
 import com.top_logic.ai.core.security.RunPrincipal;
 import com.top_logic.ai.core.security.RunSecurity;
 import com.top_logic.ai.core.tools.ToolExecutor;
+import com.top_logic.ai.core.provider.ModelRef;
 import com.top_logic.ai.core.tools.model.TidResolver;
 import com.top_logic.ai.core.tools.script.ReadingHelp;
 import com.top_logic.util.TLContext;
@@ -211,7 +212,7 @@ public class ToolContext implements ToolExecutionContext {
 
 	private final ReadingHelp _readingHelp;
 
-	private final String _model;
+	private final ModelRef _model;
 
 	private final boolean _attended;
 
@@ -314,7 +315,7 @@ public class ToolContext implements ToolExecutionContext {
 			TransactionScope transaction, Set<String> sessionApprovedTools,
 			int delegationDepth, String toolCallId, CancellationToken cancellationToken,
 			ProgressReporter progressReporter, ExecutionHandle executionHandle,
-			ReadingList readingList, ReadingHelp readingHelp, String model, boolean attended,
+			ReadingList readingList, ReadingHelp readingHelp, ModelRef model, boolean attended,
 			BudgetAllowance budgetAllowance, int maxResultChars, UsageScope usageScope) {
 		_security = Objects.requireNonNull(security, "Security context must not be null.");
 		_approval = Objects.requireNonNull(approval, "Approval callback must not be null.");
@@ -531,7 +532,17 @@ public class ToolContext implements ToolExecutionContext {
 	}
 
 	/**
-	 * The model of the run this tool executes in, or {@code null} outside an agent loop.
+	 * The name of the model of the run this tool executes in, or {@code null} outside an agent loop.
+	 *
+	 * @see #modelRef()
+	 */
+	public String model() {
+		return _model == null ? null : _model.model();
+	}
+
+	/**
+	 * The model of the run this tool executes in, with the provider serving it if that is known;
+	 * {@code null} outside an agent loop.
 	 *
 	 * <p>
 	 * Set by the {@link AgentLoop} from its configuration. A tool that produces content the model
@@ -540,7 +551,7 @@ public class ToolContext implements ToolExecutionContext {
 	 * explanation when it cannot.
 	 * </p>
 	 */
-	public String model() {
+	public ModelRef modelRef() {
 		return _model;
 	}
 
@@ -640,7 +651,7 @@ public class ToolContext implements ToolExecutionContext {
 	/**
 	 * Returns a copy of this context bound to the given model.
 	 */
-	public ToolContext withModel(String model) {
+	public ToolContext withModel(ModelRef model) {
 		return new ToolContext(_security, _approval, _transaction, _sessionApprovedTools,
 			_delegationDepth, _toolCallId, _cancellationToken, _progressReporter, _executionHandle,
 			_readingList, _readingHelp, model, _attended, _budgetAllowance, _maxResultChars, _usageScope);

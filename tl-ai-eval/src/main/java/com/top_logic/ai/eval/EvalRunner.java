@@ -242,8 +242,7 @@ public class EvalRunner {
 	 * reference does not resolve or the catalog does not describe the model.
 	 */
 	private static ModelInfo catalogEntry(LLMProviderService service, ModelRef ref) {
-		ModelRef target = service.tryResolve(ref);
-		return target == null ? null : service.getModel(target.model());
+		return service.getModel(ref);
 	}
 
 	/**

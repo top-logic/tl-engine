@@ -166,6 +166,30 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey ERROR_MODEL_CATALOG_NO_DATABASE;
 
+	/**
+	 * Error of a reasoning effort that is not on the scale.
+	 *
+	 * @en The reasoning effort "{0}" does not exist. Allowed values: {1}.
+	 * @de Den Reasoning-Aufwand "{0}" gibt es nicht. Erlaubte Werte: {1}.
+	 */
+	public static ResKey2 ERROR_INVALID_REASONING_EFFORT__VALUE_ALLOWED;
+
+	/**
+	 * Error of a configuration value that must be a JSON object.
+	 *
+	 * @en A JSON object is expected, not: {0}
+	 * @de Erwartet wird ein JSON-Objekt, nicht: {0}
+	 */
+	public static ResKey1 ERROR_NO_JSON_OBJECT__VALUE;
+
+	/**
+	 * Error of parameters switching the reasoning off that contain fields the application writes.
+	 *
+	 * @en The application writes these fields of the request itself: {0}
+	 * @de Diese Felder der Anfrage schreibt die Anwendung selbst: {0}
+	 */
+	public static ResKey1 ERROR_REASONING_OFF_RESERVED_FIELDS__NAMES;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

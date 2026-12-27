@@ -16,8 +16,10 @@ import junit.framework.TestSuite;
 import test.com.top_logic.basic.ModuleTestSetup;
 
 import com.top_logic.ai.core.provider.LLMProviderService;
+import com.top_logic.ai.core.provider.ModelRef;
 import com.top_logic.ai.core.provider.TestModelCatalogLoad;
 import com.top_logic.ai.core.provider.catalog.CatalogStatus;
+import com.top_logic.ai.core.provider.catalog.ModelInfo;
 import com.top_logic.ai.core.provider.catalog.ResolvedModel;
 import com.top_logic.util.error.TopLogicException;
 
@@ -96,6 +98,21 @@ public class TestModelCatalogScriptFunctions extends TestCase {
 		assertEquals(Double.valueOf(BUNDLED_INPUT_PRICE), row.get(AIScriptFunctions.MODEL_INPUT_PRICE));
 		assertEquals(Boolean.TRUE, row.get(AIScriptFunctions.MODEL_TOOL_CALL));
 		assertNotNull(row.get(AIScriptFunctions.MODEL_RELEASE_DATE));
+	}
+
+	/**
+	 * A row tells how the reasoning of the model can be controlled at its provider.
+	 */
+	public void testReasoningOptions() {
+		ModelInfo.ReasoningOptions options =
+			_service.getModel(new ModelRef(PROVIDER, BUNDLED_MODEL)).capabilities().reasoningOptions();
+		assertFalse("The bundled catalog lists levels for the test model.", options.levels().isEmpty());
+
+		Map<String, Object> row = row(BUNDLED_MODEL);
+
+		assertEquals(options.levels(), row.get(AIScriptFunctions.MODEL_REASONING_LEVELS));
+		assertEquals(Boolean.valueOf(options.toggle()), row.get(AIScriptFunctions.MODEL_REASONING_SWITCH));
+		assertEquals(Boolean.valueOf(options.budget() != null), row.get(AIScriptFunctions.MODEL_REASONING_BUDGET));
 	}
 
 	/**

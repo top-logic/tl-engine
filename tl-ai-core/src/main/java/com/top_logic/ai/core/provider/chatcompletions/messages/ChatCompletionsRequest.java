@@ -36,6 +36,9 @@ public class ChatCompletionsRequest extends de.haumacher.msgbuf.data.AbstractDat
 	/** @see #getTopP() */
 	public static final String TOP_P__PROP = "top_p";
 
+	/** @see #getReasoningEffort() */
+	public static final String REASONING_EFFORT__PROP = "reasoning_effort";
+
 	/** @see #getMessages() */
 	public static final String MESSAGES__PROP = "messages";
 
@@ -61,6 +64,8 @@ public class ChatCompletionsRequest extends de.haumacher.msgbuf.data.AbstractDat
 	private Object _temperature = null;
 
 	private Object _topP = null;
+
+	private Object _reasoningEffort = null;
 
 	private Object _messages = null;
 
@@ -255,6 +260,33 @@ public class ChatCompletionsRequest extends de.haumacher.msgbuf.data.AbstractDat
 	}
 
 	/**
+	 * How much a reasoning model reasons, one of the levels it accepts.
+	 */
+	public final Object getReasoningEffort() {
+		return _reasoningEffort;
+	}
+
+	/**
+	 * @see #getReasoningEffort()
+	 */
+	public com.top_logic.ai.core.provider.chatcompletions.messages.ChatCompletionsRequest setReasoningEffort(Object value) {
+		internalSetReasoningEffort(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getReasoningEffort()} without chain call utility. */
+	protected final void internalSetReasoningEffort(Object value) {
+		_reasoningEffort = value;
+	}
+
+	/**
+	 * Checks, whether {@link #getReasoningEffort()} has a value.
+	 */
+	public final boolean hasReasoningEffort() {
+		return _reasoningEffort != null;
+	}
+
+	/**
 	 * The conversation messages.
 	 */
 	public final Object getMessages() {
@@ -377,6 +409,7 @@ public class ChatCompletionsRequest extends de.haumacher.msgbuf.data.AbstractDat
 			STREAM_OPTIONS__PROP, 
 			TEMPERATURE__PROP, 
 			TOP_P__PROP, 
+			REASONING_EFFORT__PROP, 
 			MESSAGES__PROP, 
 			TOOLS__PROP, 
 			RESPONSE_FORMAT__PROP, 
@@ -412,6 +445,7 @@ public class ChatCompletionsRequest extends de.haumacher.msgbuf.data.AbstractDat
 			case STREAM_OPTIONS__PROP: return getStreamOptions();
 			case TEMPERATURE__PROP: return getTemperature();
 			case TOP_P__PROP: return getTopP();
+			case REASONING_EFFORT__PROP: return getReasoningEffort();
 			case MESSAGES__PROP: return getMessages();
 			case TOOLS__PROP: return getTools();
 			case RESPONSE_FORMAT__PROP: return getResponseFormat();
@@ -430,6 +464,7 @@ public class ChatCompletionsRequest extends de.haumacher.msgbuf.data.AbstractDat
 			case STREAM_OPTIONS__PROP: internalSetStreamOptions((Object) value); break;
 			case TEMPERATURE__PROP: internalSetTemperature((Object) value); break;
 			case TOP_P__PROP: internalSetTopP((Object) value); break;
+			case REASONING_EFFORT__PROP: internalSetReasoningEffort((Object) value); break;
 			case MESSAGES__PROP: internalSetMessages((Object) value); break;
 			case TOOLS__PROP: internalSetTools((Object) value); break;
 			case RESPONSE_FORMAT__PROP: internalSetResponseFormat((Object) value); break;
@@ -476,6 +511,10 @@ public class ChatCompletionsRequest extends de.haumacher.msgbuf.data.AbstractDat
 			out.name(TOP_P__PROP);
 			de.haumacher.msgbuf.json.JsonUtil.writeJsonValue(out, getTopP());
 		}
+		if (hasReasoningEffort()) {
+			out.name(REASONING_EFFORT__PROP);
+			de.haumacher.msgbuf.json.JsonUtil.writeJsonValue(out, getReasoningEffort());
+		}
 		if (hasMessages()) {
 			out.name(MESSAGES__PROP);
 			de.haumacher.msgbuf.json.JsonUtil.writeJsonValue(out, getMessages());
@@ -504,6 +543,7 @@ public class ChatCompletionsRequest extends de.haumacher.msgbuf.data.AbstractDat
 			case STREAM_OPTIONS__PROP: setStreamOptions(de.haumacher.msgbuf.json.JsonUtil.nextJsonValue(in)); break;
 			case TEMPERATURE__PROP: setTemperature(de.haumacher.msgbuf.json.JsonUtil.nextJsonValue(in)); break;
 			case TOP_P__PROP: setTopP(de.haumacher.msgbuf.json.JsonUtil.nextJsonValue(in)); break;
+			case REASONING_EFFORT__PROP: setReasoningEffort(de.haumacher.msgbuf.json.JsonUtil.nextJsonValue(in)); break;
 			case MESSAGES__PROP: setMessages(de.haumacher.msgbuf.json.JsonUtil.nextJsonValue(in)); break;
 			case TOOLS__PROP: setTools(de.haumacher.msgbuf.json.JsonUtil.nextJsonValue(in)); break;
 			case RESPONSE_FORMAT__PROP: setResponseFormat(de.haumacher.msgbuf.json.JsonUtil.nextJsonValue(in)); break;

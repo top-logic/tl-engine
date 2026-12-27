@@ -15,6 +15,9 @@ import java.util.Set;
 
 import junit.framework.TestCase;
 
+import com.top_logic.ai.core.provider.catalog.ModelInfo.ReasoningOptions;
+import com.top_logic.ai.core.provider.catalog.ModelInfo.TokenBudget;
+
 /**
  * Tests for {@link ModelsDevFetcher}.
  */
@@ -60,7 +63,7 @@ public class TestModelsDevFetcher extends TestCase {
 			""";
 
 		Map<String, Set<String>> requested = Map.of("anthropic", Set.of("claude-opus-4-7"));
-		Map<String, ModelInfo> result = ModelsDevFetcher.parseJson(json, requested);
+		Map<String, ModelInfo> result = ModelsDevFetcher.parseJson(json, requested).get("anthropic");
 
 		assertEquals(1, result.size());
 		ModelInfo info = result.get("claude-opus-4-7");
@@ -143,7 +146,7 @@ public class TestModelsDevFetcher extends TestCase {
 			""";
 
 		Map<String, Set<String>> requested = Map.of("deepseek", Set.of("deepseek-r1"));
-		Map<String, ModelInfo> result = ModelsDevFetcher.parseJson(json, requested);
+		Map<String, ModelInfo> result = ModelsDevFetcher.parseJson(json, requested).get("deepseek");
 
 		ModelInfo info = result.get("deepseek-r1");
 		assertNotNull(info);
@@ -174,7 +177,7 @@ public class TestModelsDevFetcher extends TestCase {
 			""";
 
 		Map<String, Set<String>> requested = Map.of("openai", Set.of("gpt-4o"));
-		Map<String, ModelInfo> result = ModelsDevFetcher.parseJson(json, requested);
+		Map<String, ModelInfo> result = ModelsDevFetcher.parseJson(json, requested).get("openai");
 
 		ModelInfo info = result.get("gpt-4o");
 		assertNotNull(info);
@@ -203,7 +206,7 @@ public class TestModelsDevFetcher extends TestCase {
 			""";
 
 		Map<String, Set<String>> requested = Map.of("openai", Set.of("gpt-4o"));
-		Map<String, ModelInfo> result = ModelsDevFetcher.parseJson(json, requested);
+		Map<String, ModelInfo> result = ModelsDevFetcher.parseJson(json, requested).get("openai");
 
 		ModelInfo info = result.get("gpt-4o");
 		assertNotNull(info);
@@ -233,7 +236,7 @@ public class TestModelsDevFetcher extends TestCase {
 			""";
 
 		Map<String, Set<String>> requested = Map.of("openai", Set.of("gpt-3.5-turbo"));
-		Map<String, ModelInfo> result = ModelsDevFetcher.parseJson(json, requested);
+		Map<String, ModelInfo> result = ModelsDevFetcher.parseJson(json, requested).get("openai");
 
 		ModelInfo info = result.get("gpt-3.5-turbo");
 		assertNotNull(info);
@@ -266,7 +269,7 @@ public class TestModelsDevFetcher extends TestCase {
 			""";
 
 		Map<String, Set<String>> requested = Map.of("openai", Set.of("gpt-4o-audio"));
-		Map<String, ModelInfo> result = ModelsDevFetcher.parseJson(json, requested);
+		Map<String, ModelInfo> result = ModelsDevFetcher.parseJson(json, requested).get("openai");
 
 		ModelInfo info = result.get("gpt-4o-audio");
 		assertNotNull(info);
@@ -303,7 +306,7 @@ public class TestModelsDevFetcher extends TestCase {
 			""";
 
 		Map<String, Set<String>> requested = Map.of("anthropic", Set.of("claude-sonnet-4-20250514"));
-		Map<String, ModelInfo> result = ModelsDevFetcher.parseJson(json, requested);
+		Map<String, ModelInfo> result = ModelsDevFetcher.parseJson(json, requested).get("anthropic");
 
 		assertEquals(1, result.size());
 		assertNotNull(result.get("claude-sonnet-4-20250514"));
@@ -338,7 +341,7 @@ public class TestModelsDevFetcher extends TestCase {
 			""";
 
 		Map<String, Set<String>> requested = Map.of("openai", Set.of("gpt-4o"));
-		Map<String, ModelInfo> result = ModelsDevFetcher.parseJson(json, requested);
+		Map<String, ModelInfo> result = ModelsDevFetcher.parseJson(json, requested).get("openai");
 
 		assertEquals(1, result.size());
 		assertNotNull(result.get("gpt-4o"));
@@ -367,7 +370,7 @@ public class TestModelsDevFetcher extends TestCase {
 			""";
 
 		Map<String, Set<String>> requested = Map.of("openai", Set.of("gpt-4o-mini"));
-		Map<String, ModelInfo> result = ModelsDevFetcher.parseJson(json, requested);
+		Map<String, ModelInfo> result = ModelsDevFetcher.parseJson(json, requested).get("openai");
 
 		assertEquals(1, result.size());
 		ModelInfo info = result.get("gpt-4o-mini");
@@ -417,7 +420,7 @@ public class TestModelsDevFetcher extends TestCase {
 			""";
 
 		ModelInfo info = ModelsDevFetcher.parseJson(json, Map.of("anthropic", Set.of("claude-haiku-5-5")))
-			.get("claude-haiku-5-5");
+			.get("anthropic").get("claude-haiku-5-5");
 
 		List<ModelInfo.TieredCost> tiers = info.cost().tiers();
 		assertEquals(List.of(
@@ -445,7 +448,8 @@ public class TestModelsDevFetcher extends TestCase {
 			}
 			""";
 
-		ModelInfo info = ModelsDevFetcher.parseJson(json, Map.of("openai", Set.of("gpt-test"))).get("gpt-test");
+		ModelInfo info = ModelsDevFetcher.parseJson(json, Map.of("openai", Set.of("gpt-test")))
+			.get("openai").get("gpt-test");
 
 		assertEquals(List.of(new ModelInfo.TieredCost(200_000, 5, 6, null, null)), info.cost().tiers());
 	}
@@ -457,7 +461,7 @@ public class TestModelsDevFetcher extends TestCase {
 	public void testSnapshotKnowsTheDefaultClaudeModels() {
 		Set<String> defaults = Set.of("claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5");
 
-		Map<String, ModelInfo> result = ModelsDevFetcher.loadSnapshot(Map.of("anthropic", defaults));
+		Map<String, ModelInfo> result = ModelsDevFetcher.loadSnapshot(Map.of("anthropic", defaults)).get("anthropic");
 
 		assertEquals(defaults, result.keySet());
 		for (ModelInfo info : result.values()) {
@@ -486,7 +490,7 @@ public class TestModelsDevFetcher extends TestCase {
 			""";
 
 		Map<String, Set<String>> requested = Map.of("anthropic", Set.of("broken-model"));
-		Map<String, ModelInfo> result = ModelsDevFetcher.parseJson(json, requested);
+		Map<String, Map<String, ModelInfo>> result = ModelsDevFetcher.parseJson(json, requested);
 
 		assertTrue(result.isEmpty());
 	}
@@ -508,7 +512,7 @@ public class TestModelsDevFetcher extends TestCase {
 			""";
 
 		Map<String, Set<String>> requested = Map.of("anthropic", Set.of("no-id-model"));
-		Map<String, ModelInfo> result = ModelsDevFetcher.parseJson(json, requested);
+		Map<String, Map<String, ModelInfo>> result = ModelsDevFetcher.parseJson(json, requested);
 
 		assertTrue(result.isEmpty());
 	}
@@ -531,7 +535,8 @@ public class TestModelsDevFetcher extends TestCase {
 			""";
 
 		Map<String, ModelInfo> result =
-			ModelsDevFetcher.parseJson(json, Map.of("google-vertex", Set.of("claude-sonnet-5-5")));
+			ModelsDevFetcher.parseJson(json, Map.of("google-vertex", Set.of("claude-sonnet-5-5")))
+				.get("google-vertex");
 
 		ModelInfo info = result.get("claude-sonnet-5-5");
 		assertNotNull(info);
@@ -566,7 +571,7 @@ public class TestModelsDevFetcher extends TestCase {
 			""";
 
 		for (String json : List.of(exactFirst, defaultFirst)) {
-			Map<String, ModelInfo> result = ModelsDevFetcher.parseJson(json, Map.of("p", Set.of("m")));
+			Map<String, ModelInfo> result = ModelsDevFetcher.parseJson(json, Map.of("p", Set.of("m"))).get("p");
 			assertEquals(1000, result.get("m").limits().contextWindow());
 			assertEquals(1, result.size());
 		}
@@ -577,10 +582,70 @@ public class TestModelsDevFetcher extends TestCase {
 	 */
 	public void testBundledVertexClaude() {
 		ModelInfo info = ModelsDevFetcher.loadSnapshot(Map.of("google-vertex", Set.of("claude-sonnet-5-5")))
-			.get("claude-sonnet-5-5");
+			.get("google-vertex").get("claude-sonnet-5-5");
 
 		assertNotNull(info);
 		assertEquals(1_000_000, info.limits().contextWindow());
+	}
+
+	/** Each form of the reasoning options of the catalog is read, alone and in combination. */
+	public void testReasoningOptions() {
+		assertEquals(ReasoningOptions.NONE, reasoningOptions("[]"));
+		assertEquals(new ReasoningOptions(List.of(), true, null), reasoningOptions("[{'type': 'toggle'}]"));
+		assertEquals(new ReasoningOptions(List.of("none", "low", "high", "xhigh"), false, null),
+			reasoningOptions("[{'type': 'effort', 'values': ['none', 'low', 'high', 'xhigh']}]"));
+		assertEquals(new ReasoningOptions(List.of(), false, new TokenBudget(1024, 262144)),
+			reasoningOptions("[{'type': 'budget_tokens', 'min': 1024, 'max': 262144}]"));
+		assertEquals(new ReasoningOptions(List.of(), false, new TokenBudget(null, null)),
+			reasoningOptions("[{'type': 'budget_tokens'}]"));
+		assertEquals(new ReasoningOptions(List.of("low", "high"), true, new TokenBudget(-1, null)),
+			reasoningOptions("[{'type': 'toggle'}, {'values': ['low', 'high'], 'type': 'effort'},"
+				+ " {'type': 'budget_tokens', 'min': -1}]"));
+	}
+
+	/** A model entry without reasoning options says nothing about them. */
+	public void testReasoningOptionsNotStated() {
+		assertNull(reasoningOptions(null));
+		assertNull(reasoningOptions("null"));
+	}
+
+	/** Levels are kept as they are, also those with a name of their own. */
+	public void testUnknownReasoningLevel() {
+		assertEquals(new ReasoningOptions(List.of("default", "Low"), false, null),
+			reasoningOptions("[{'type': 'effort', 'values': ['default', 'Low', 'default']}]"));
+	}
+
+	/** An option this version does not know leaves the entry and its other options readable. */
+	public void testUnknownReasoningOption() {
+		assertEquals(new ReasoningOptions(List.of("low"), false, null),
+			reasoningOptions("[{'type': 'future', 'values': {'a': [1, 2]}, 'min': 'x', 'other': [{}]}, 'text',"
+				+ " {'type': 'effort', 'values': [null, 'low', 3]}]"));
+		assertNull("Only an unknown option: what the model offers is not known.",
+			reasoningOptions("[{'type': 'future'}]"));
+		assertNull(reasoningOptions("{'type': 'toggle'}"));
+	}
+
+	/** The reasoning options of a model entry with the given options, with single quotes. */
+	private static ReasoningOptions reasoningOptions(String options) {
+		String json = "{'p': {'models': {'m': {'id': 'm', 'reasoning': true, "
+			+ (options == null ? "" : "'reasoning_options': " + options + ", ")
+			+ "'limit': {'context': 1000, 'output': 10}}}}}";
+		ModelInfo info =
+			ModelsDevFetcher.parseJson(json.replace('\'', '"'), Map.of("p", Set.of("m"))).get("p").get("m");
+		assertEquals("What follows the options is read.", 1000, info.limits().contextWindow());
+		return info.capabilities().reasoningOptions();
+	}
+
+	/** A model two providers list has the metadata of each of them. */
+	public void testSameModelAtTwoProviders() {
+		String model = "qwen/qwen4-35b-a3b";
+		Map<String, Map<String, ModelInfo>> result =
+			ModelsDevFetcher.loadSnapshot(Map.of("nvidia", Set.of(model), "openrouter", Set.of(model)));
+
+		assertEquals(new ReasoningOptions(List.of(), true, null),
+			result.get("nvidia").get(model).capabilities().reasoningOptions());
+		assertEquals(List.of("none", "low", "high", "xhigh"),
+			result.get("openrouter").get(model).capabilities().reasoningOptions().levels());
 	}
 
 	/**
@@ -602,7 +667,7 @@ public class TestModelsDevFetcher extends TestCase {
 		CatalogStream in = new CatalogStream(skippedProviders, "anthropic", "claude-wanted");
 
 		Map<String, ModelInfo> result =
-			ModelsDevFetcher.loadSnapshot(in, Map.of("anthropic", Set.of("claude-wanted")));
+			ModelsDevFetcher.loadSnapshot(in, Map.of("anthropic", Set.of("claude-wanted"))).get("anthropic");
 
 		assertEquals(Set.of("claude-wanted"), result.keySet());
 		assertEquals(4096, result.get("claude-wanted").limits().contextWindow());

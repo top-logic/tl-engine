@@ -17,6 +17,8 @@ import java.util.UUID;
 
 import junit.framework.TestCase;
 
+import com.top_logic.ai.core.provider.ReasoningEffort;
+import com.top_logic.ai.core.provider.ReasoningSetting;
 import com.top_logic.ai.core.junit.TestResources;
 import com.top_logic.ai.core.message.AssistantMessage;
 import com.top_logic.ai.core.message.ContentPart;
@@ -55,7 +57,7 @@ public class TestBedrockClaudeOptions extends TestCase {
 	private static final String NOVA = "amazon.nova-pro-v1:0";
 
 	private static final Map<String, Object> CLAUDE_OPTIONS =
-		Map.of(ProviderRequest.THINKING_EFFORT, "high", ProviderRequest.TOP_K, Integer.valueOf(40),
+		Map.of(ProviderRequest.REASONING, new ReasoningSetting.Level(ReasoningEffort.HIGH, ReasoningEffort.HIGH, "high"), ProviderRequest.TOP_K, Integer.valueOf(40),
 			ProviderRequest.CACHE_TTL, "1h");
 
 	/**
@@ -96,11 +98,55 @@ public class TestBedrockClaudeOptions extends TestCase {
 		assertNull(map(map(system.get(system.size() - 1)).get("cachePoint")).get("ttl"));
 	}
 
+	/** Nova 2 takes its reasoning configuration, with a high effort neither limit nor sampling. */
+	public void testNova2() throws Exception {
+		String nova2 = "eu.amazon.nova-2-lite-v1:0";
+
+		Map<String, Object> low = build(nova2, Map.of(ProviderRequest.REASONING, new ReasoningSetting.Level(ReasoningEffort.LOW, ReasoningEffort.LOW, "low"), "temperature", 0.5),
+			List.of(user("Hello.")));
+		assertEquals(Map.of("reasoningConfig", Map.of("type", "enabled", "maxReasoningEffort", "low")),
+			low.get("additionalModelRequestFields"));
+		assertEquals(0.5, map(low.get("inferenceConfig")).get("temperature"));
+		assertNotNull(map(low.get("inferenceConfig")).get("maxTokens"));
+
+		Map<String, Object> high = build(nova2, Map.of(ProviderRequest.REASONING, new ReasoningSetting.Level(ReasoningEffort.HIGH, ReasoningEffort.HIGH, "high"), "temperature", 0.5),
+			List.of(user("Hello.")));
+		assertEquals(Map.of("reasoningConfig", Map.of("type", "enabled", "maxReasoningEffort", "high")),
+			high.get("additionalModelRequestFields"));
+		assertNull(high.get("inferenceConfig"));
+
+		Map<String, Object> off =
+			build(nova2, Map.of(ProviderRequest.REASONING, new ReasoningSetting.Off(new ReasoningSetting.Level(ReasoningEffort.NONE, ReasoningEffort.LOW, "low"))), List.of(user("Hello.")));
+		assertEquals(Map.of("reasoningConfig", Map.of("type", "disabled")), off.get("additionalModelRequestFields"));
+	}
+
+	/** GLM takes the effort level; a model without documented field gets the request without the wish. */
+	public void testOtherModels() throws Exception {
+		Map<String, Object> options = Map.of(ProviderRequest.REASONING, new ReasoningSetting.Level(ReasoningEffort.HIGH, ReasoningEffort.HIGH, "high"));
+		assertEquals(Map.of("reasoning_effort", "high"),
+			build("us.zai.glm-5.4", options, List.of(user("Hello."))).get("additionalModelRequestFields"));
+		assertEquals("Without a switch, the least level is sent.", Map.of("reasoning_effort", "low"),
+			build("us.zai.glm-5.4", Map.of(ProviderRequest.REASONING, new ReasoningSetting.Off(new ReasoningSetting.Level(ReasoningEffort.NONE, ReasoningEffort.LOW, "low"))),
+				List.of(user("Hello."))).get("additionalModelRequestFields"));
+
+		for (String model : List.of("openai.gpt-6-sol", NOVA)) {
+			UserMessage hello = user("Hello.");
+			assertEquals(build(model, Map.of(), List.of(hello)), build(model, options, List.of(hello)));
+		}
+	}
+
+	/** Thinking of Claude is switched off as on the Anthropic API. */
+	public void testClaudeOff() throws Exception {
+		Map<String, Object> root = build("eu.anthropic.claude-sonnet-4-6",
+			Map.of(ProviderRequest.REASONING, new ReasoningSetting.Off(new ReasoningSetting.Level(ReasoningEffort.NONE, ReasoningEffort.LOW, "low"))), List.of(user("Hello.")));
+		assertEquals(Map.of("thinking", Map.of("type", "disabled")), root.get("additionalModelRequestFields"));
+	}
+
 	/**
 	 * Without a cache lifetime, the cache points carry none.
 	 */
 	public void testNoTtlWithoutCacheTtl() throws Exception {
-		Map<String, Object> root = build(CLAUDE, Map.of(ProviderRequest.THINKING_EFFORT, "low"), List.of(user("Hello.")));
+		Map<String, Object> root = build(CLAUDE, Map.of(ProviderRequest.REASONING, new ReasoningSetting.Level(ReasoningEffort.LOW, ReasoningEffort.LOW, "low")), List.of(user("Hello.")));
 
 		List<Object> system = list(root.get("system"));
 		assertEquals(Map.of("type", "default"), map(system.get(system.size() - 1)).get("cachePoint"));
@@ -307,7 +353,8 @@ public class TestBedrockClaudeOptions extends TestCase {
 			List.of(new TextContent("Think about it.")));
 		try {
 			BedrockConverseRequestBuilder.buildRequestJson(new ProviderRequest("eu.anthropic.claude-haiku-4-5",
-				null, List.<Message> of(user), List.of(), OutputLimit.NONE, Map.of("thinking_effort", "max")));
+				null, List.<Message> of(user), List.of(), OutputLimit.NONE, Map.of(ProviderRequest.REASONING,
+					new ReasoningSetting.Budget(ReasoningEffort.MAX, 1024, null))));
 			fail("A Claude request without output limit must be refused.");
 		} catch (IllegalArgumentException ex) {
 			// Expected.
@@ -316,7 +363,8 @@ public class TestBedrockClaudeOptions extends TestCase {
 		@SuppressWarnings("unchecked")
 		Map<String, Object> body = (Map<String, Object>) JsonUtil.parseJsonValue(
 			BedrockConverseRequestBuilder.buildRequestJson(new ProviderRequest("eu.anthropic.claude-haiku-4-5",
-				null, List.<Message> of(user), List.of(), 40_000, Map.of("thinking_effort", "max"))));
+				null, List.<Message> of(user), List.of(), 40_000, Map.of(ProviderRequest.REASONING,
+					new ReasoningSetting.Budget(ReasoningEffort.MAX, 1024, null)))));
 		@SuppressWarnings("unchecked")
 		Map<String, Object> inference = (Map<String, Object>) body.get("inferenceConfig");
 		assertEquals(40_000, ((Number) inference.get("maxTokens")).intValue());

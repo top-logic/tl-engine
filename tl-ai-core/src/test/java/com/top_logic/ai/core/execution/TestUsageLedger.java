@@ -69,6 +69,7 @@ import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.message.ToolCall;
 import com.top_logic.ai.core.message.UserMessage;
+import com.top_logic.ai.core.provider.ModelRef;
 import com.top_logic.ai.core.provider.ScriptedModel.Reply;
 import com.top_logic.ai.core.provider.ScriptedModel;
 import com.top_logic.ai.core.provider.catalog.ModelInfo.ModelCost;
@@ -857,7 +858,7 @@ public class TestUsageLedger extends BasicTestCase {
 
 	private static RunCompleted runCompacting(ToolContext context, int turns, ScriptedModel summarizer) {
 		ConversationMemory memory = new ConversationMemory(new Conversation(), new ByteBasedTokenEstimator(),
-			new SummarizingStrategy(summarizer, PROVIDER, SUMMARY_MODEL, 512), 100_000, 50_000);
+			new SummarizingStrategy(summarizer, PROVIDER, new ModelRef(null, SUMMARY_MODEL), 512), 100_000, 50_000);
 		memory.add(userMessage("x".repeat(400_000)));
 		for (int n = 0; n < 5; n++) {
 			memory.add(userMessage("Keep going."));

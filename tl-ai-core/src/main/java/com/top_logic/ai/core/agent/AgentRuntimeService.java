@@ -28,6 +28,7 @@ import com.top_logic.basic.config.annotation.Ref;
 import com.top_logic.basic.config.annotation.defaults.ImplementationClassDefault;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.config.annotation.defaults.ItemDefault;
+import com.top_logic.basic.config.annotation.defaults.NullDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.config.constraint.annotation.Bound;
 import com.top_logic.basic.config.constraint.annotation.Comparision;
@@ -55,6 +56,7 @@ import com.top_logic.ai.core.provider.ModelRef;
 import com.top_logic.ai.core.provider.ModelRefConstraint;
 import com.top_logic.ai.core.provider.ModelRefFormat;
 import com.top_logic.ai.core.provider.ProviderFieldMode;
+import com.top_logic.ai.core.provider.ReasoningEffort;
 import com.top_logic.ai.core.security.DefaultSecurityContextFactory;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.SecurityContextFactory;
@@ -127,9 +129,8 @@ public class AgentRuntimeService extends ConfiguredManagedClass<AgentRuntimeServ
 		AgentOverride.MAX_RETRIES,
 		AgentOverride.TEMPERATURE,
 		AgentOverride.TOP_P,
-		AgentOverride.THINKING_EFFORT,
-		AgentOverride.TOP_K,
 		AgentOverride.REASONING_EFFORT,
+		AgentOverride.TOP_K,
 		AgentOverride.REASONING_SUMMARY,
 	})
 	public interface AgentOverride extends NamedConfigMandatory, ConfigPart {
@@ -150,9 +151,6 @@ public class AgentRuntimeService extends ConfiguredManagedClass<AgentRuntimeServ
 
 		/** @see #getTopP() */
 		String TOP_P = "top-p";
-
-		/** @see #getThinkingEffort() */
-		String THINKING_EFFORT = "thinking-effort";
 
 		/** @see #getTopK() */
 		String TOP_K = "top-k";
@@ -252,14 +250,20 @@ public class AgentRuntimeService extends ConfiguredManagedClass<AgentRuntimeServ
 		Double getTopP();
 
 		/**
-		 * Anthropic thinking effort (low/medium/high/max), or {@code null}.
+		 * How much the model is wished to reason before it answers, or {@code null} to leave it to
+		 * the model.
 		 *
-		 * @see #THINKING_EFFORT
+		 * <p>
+		 * The scale is the same for every model. A model that does not offer the wished effort gets
+		 * the nearest one it offers. Nothing is sent to a model whose reasoning cannot be controlled.
+		 * </p>
+		 *
+		 * @see #REASONING_EFFORT
 		 */
-		@Name(THINKING_EFFORT)
+		@Name(REASONING_EFFORT)
 		@Nullable
-		@DynamicMode(fun = ProviderFieldMode.AnthropicFieldMode.class, args = @Ref(MODEL))
-		String getThinkingEffort();
+		@NullDefault
+		ReasoningEffort getReasoningEffort();
 
 		/**
 		 * Anthropic top-k parameter, or {@code null}.
@@ -271,16 +275,6 @@ public class AgentRuntimeService extends ConfiguredManagedClass<AgentRuntimeServ
 		@Nullable
 		@DynamicMode(fun = ProviderFieldMode.AnthropicFieldMode.class, args = @Ref(MODEL))
 		Integer getTopK();
-
-		/**
-		 * <code>OpenAI</code>/<code>xAI</code> reasoning effort (low/medium/high), or {@code null}.
-		 *
-		 * @see #REASONING_EFFORT
-		 */
-		@Name(REASONING_EFFORT)
-		@Nullable
-		@DynamicMode(fun = ProviderFieldMode.OpenAIFieldMode.class, args = @Ref(MODEL))
-		String getReasoningEffort();
 
 		/**
 		 * <code>OpenAI</code>/<code>xAI</code> reasoning summary (auto/detailed), or {@code null}.
@@ -754,15 +748,14 @@ public class AgentRuntimeService extends ConfiguredManagedClass<AgentRuntimeServ
 		if (perAgent != null) {
 			return new AgentModelAssignment(ref,
 				perAgent.getMaxTokens(), perAgent.getContextWindow(), perAgent.getMaxTurns(),
-				perAgent.getTemperature(), perAgent.getTopP(),
-				perAgent.getThinkingEffort(), perAgent.getTopK(),
+				perAgent.getTemperature(), perAgent.getTopP(), perAgent.getTopK(),
 				perAgent.getReasoningEffort(), perAgent.getReasoningSummary(),
 				perAgent.getToolChoice(),
 				perAgent.getTimeoutSeconds(), perAgent.getMaxRetries(),
 				perAgent.getMaxToolResultChars());
 		}
 		return new AgentModelAssignment(ref,
-			null, null, null, null, null, null, null, null, null, null, null, null, null);
+			null, null, null, null, null, null, null, null, null, null, null, null);
 	}
 
 	/**

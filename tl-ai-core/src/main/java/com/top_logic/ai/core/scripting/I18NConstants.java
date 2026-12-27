@@ -96,6 +96,23 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 ERROR_OUTPUT_LIMIT_REACHED__TOKENS;
 
 	/**
+	 * A run of a script function ended at the output limit of its last request, and the provider
+	 * reported how much of the last answer was thinking.
+	 *
+	 * @en The answer was cut off at the output limit of {0} tokens, {1} of them were used for
+	 *     thinking. A lower reasoning effort leaves more for the answer (the argument
+	 *     reasoningEffort of aiChat or the setting "Reasoning effort" of the agent). The limit comes
+	 *     from the argument maxTokens or the setting "Max. Tokens" of the agent, otherwise from the
+	 *     model catalog (max-output in model-overrides).
+	 * @de Die Antwort wurde an der Ausgabegrenze von {0} Token abgeschnitten, davon wurden {1} für das
+	 *     Nachdenken verbraucht. Ein geringerer Reasoning-Aufwand lässt mehr für die Antwort übrig
+	 *     (das Argument reasoningEffort von aiChat oder die Einstellung „Reasoning-Aufwand“ des
+	 *     Agenten). Die Grenze kommt aus dem Argument maxTokens oder der Einstellung „Max. Tokens“
+	 *     des Agenten, sonst aus dem Modellkatalog (max-output in model-overrides).
+	 */
+	public static ResKey2 ERROR_OUTPUT_LIMIT_REACHED__TOKENS_THINKING;
+
+	/**
 	 * A run of a script function whose request stated no output limit ended at the output limit of
 	 * the model, so that its answer is cut off or missing.
 	 *
@@ -107,6 +124,24 @@ public class I18NConstants extends I18NConstantsBase {
 	 *     „Max. Tokens“ des Agenten, oder geben Sie dem Modell max-output in model-overrides.
 	 */
 	public static ResKey ERROR_MODEL_OUTPUT_LIMIT_REACHED;
+
+	/**
+	 * A run of a script function whose request stated no output limit ended at the output limit of
+	 * the model, and the provider reported how much of the last answer was thinking.
+	 *
+	 * @en The answer was cut off at the output limit of the model, which the model catalog does not
+	 *     know. {0} tokens were used for thinking. A lower reasoning effort leaves more for the answer
+	 *     (the argument reasoningEffort of aiChat or the setting "Reasoning effort" of the agent). Set
+	 *     a limit with the argument maxTokens or the setting "Max. Tokens" of the agent, or give the
+	 *     model max-output in model-overrides.
+	 * @de Die Antwort wurde an der Ausgabegrenze des Modells abgeschnitten, die der Modellkatalog
+	 *     nicht kennt. {0} Token wurden für das Nachdenken verbraucht. Ein geringerer
+	 *     Reasoning-Aufwand lässt mehr für die Antwort übrig (das Argument reasoningEffort von aiChat
+	 *     oder die Einstellung „Reasoning-Aufwand“ des Agenten). Setzen Sie eine Grenze mit dem
+	 *     Argument maxTokens oder der Einstellung „Max. Tokens“ des Agenten, oder geben Sie dem
+	 *     Modell max-output in model-overrides.
+	 */
+	public static ResKey1 ERROR_MODEL_OUTPUT_LIMIT_REACHED__THINKING;
 
 	/**
 	 * A run of a script function ended because its input and the answer filled the context window

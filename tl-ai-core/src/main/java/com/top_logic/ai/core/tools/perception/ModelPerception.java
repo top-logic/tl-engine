@@ -10,6 +10,7 @@ import java.util.Objects;
 
 import com.top_logic.ai.core.provider.LLMProviderConfig;
 import com.top_logic.ai.core.provider.LLMProviderService;
+import com.top_logic.ai.core.provider.ModelRef;
 import com.top_logic.ai.core.provider.PdfInput;
 import com.top_logic.ai.core.provider.catalog.ModelInfo;
 
@@ -52,6 +53,20 @@ public record ModelPerception(String model, ModelInfo modelInfo, PdfInput pdfInp
 
 	/**
 	 * Looks up the given model in the catalogue and its provider configuration via
+	 * {@link LLMProviderService}, when only the name of the model is known.
+	 *
+	 * @param model
+	 *        The model the run talks to, or {@code null} when the caller runs outside an agent loop.
+	 * @return The lookup, or {@code null} when no model is known.
+	 *
+	 * @see #forModel(ModelRef)
+	 */
+	public static ModelPerception forModel(String model) {
+		return forModel(ModelRef.of(null, model));
+	}
+
+	/**
+	 * Looks up the given model in the catalogue and its provider configuration via
 	 * {@link LLMProviderService}.
 	 *
 	 * <p>
@@ -60,20 +75,26 @@ public record ModelPerception(String model, ModelInfo modelInfo, PdfInput pdfInp
 	 * </p>
 	 *
 	 * @param model
-	 *        The model the run talks to, or {@code null} when the caller runs outside an agent loop.
+	 *        The model the run talks to, without provider if only its name is known; {@code null} when
+	 *        the caller runs outside an agent loop.
 	 * @return The lookup, or {@code null} when no model is known.
 	 *
-	 * @see LLMProviderService#getPdfInput(String)
+	 * @see LLMProviderService#getModel(ModelRef)
+	 * @see LLMProviderService#getPdfInput(ModelRef)
 	 */
-	public static ModelPerception forModel(String model) {
-		if (model == null || model.isBlank()) {
+	public static ModelPerception forModel(ModelRef model) {
+		if (model == null) {
 			return null;
 		}
+		String name = model.model();
 		LLMProviderService service = LLMProviderService.getInstance();
 		if (service == null) {
-			return new ModelPerception(model, null, null);
+			return new ModelPerception(name, null, null);
 		}
-		return new ModelPerception(model, service.getModel(model), service.getPdfInput(model));
+		if (!model.isQualified()) {
+			return new ModelPerception(name, service.getModel(name), service.getPdfInput(name));
+		}
+		return new ModelPerception(name, service.getModel(model), service.getPdfInput(model));
 	}
 
 	/**

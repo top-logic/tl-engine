@@ -648,11 +648,11 @@ public class ChatConversationElement implements UIElement {
 		ChannelRef getModel();
 
 		/**
-		 * Optional two-way channel holding how hard the model may be asked to think.
+		 * Optional two-way channel holding how much the model is wished to reason.
 		 *
-		 * One of the levels the selected model offers, empty for none. Written and followed like
+		 * One of the levels the selected model offers, empty for the default of the agent. Written and followed like
 		 * {@link #getAgent()}; a level the model does not know is dropped by the composer, as the
-		 * thinking picker's own choice is.
+		 * effort picker's own choice is.
 		 */
 		@Name(EFFORT)
 		@Label("Effort")

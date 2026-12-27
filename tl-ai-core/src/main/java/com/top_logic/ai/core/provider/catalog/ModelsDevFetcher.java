@@ -34,7 +34,9 @@ import com.top_logic.ai.core.provider.catalog.ModelInfo.ModelCost;
 import com.top_logic.ai.core.provider.catalog.ModelInfo.ModelDates;
 import com.top_logic.ai.core.provider.catalog.ModelInfo.ModelLimits;
 import com.top_logic.ai.core.provider.catalog.ModelInfo.ModelModalities;
+import com.top_logic.ai.core.provider.catalog.ModelInfo.ReasoningOptions;
 import com.top_logic.ai.core.provider.catalog.ModelInfo.TieredCost;
+import com.top_logic.ai.core.provider.catalog.ModelInfo.TokenBudget;
 
 import de.haumacher.msgbuf.io.Reader;
 import de.haumacher.msgbuf.io.StringR;
@@ -48,7 +50,8 @@ import de.haumacher.msgbuf.server.io.ReaderAdapter;
  * <p>
  * Given a map of catalog provider IDs to requested model IDs, this class reads the JSON catalog -
  * the bundled snapshot of it, or the entries of single providers - and extracts only the requested
- * entries into {@link ModelInfo} records.
+ * entries into {@link ModelInfo} records. The entries are kept by provider: the same model may have
+ * other limits, prices and options at another provider.
  * </p>
  *
  * <p>
@@ -128,6 +131,35 @@ public final class ModelsDevFetcher {
 	 * The value of {@link #MODEL_TYPE} marking a chat model explicitly.
 	 */
 	public static final String CHAT_MODEL_TYPE = "chat";
+
+	/**
+	 * Field of a model entry of the catalog: how the reasoning of the model can be controlled, a list
+	 * of objects with a {@link #REASONING_OPTION_TYPE}.
+	 *
+	 * @see ReasoningOptions
+	 */
+	private static final String REASONING_OPTIONS = "reasoning_options";
+
+	/** Field of an entry of {@link #REASONING_OPTIONS}: the kind of control. */
+	private static final String REASONING_OPTION_TYPE = "type";
+
+	/** Field of an entry of {@link #REASONING_OPTIONS}: the levels of an {@link #EFFORT_OPTION}. */
+	private static final String REASONING_OPTION_VALUES = "values";
+
+	/** Field of an entry of {@link #REASONING_OPTIONS}: the least budget of a {@link #BUDGET_OPTION}. */
+	private static final String REASONING_OPTION_MIN = "min";
+
+	/** Field of an entry of {@link #REASONING_OPTIONS}: the greatest budget of a {@link #BUDGET_OPTION}. */
+	private static final String REASONING_OPTION_MAX = "max";
+
+	/** {@link #REASONING_OPTION_TYPE} of a model whose reasoning can be switched on and off. */
+	private static final String TOGGLE_OPTION = "toggle";
+
+	/** {@link #REASONING_OPTION_TYPE} of a model that accepts effort levels. */
+	private static final String EFFORT_OPTION = "effort";
+
+	/** {@link #REASONING_OPTION_TYPE} of a model that accepts a token budget for its reasoning. */
+	private static final String BUDGET_OPTION = "budget_tokens";
 
 	private ModelsDevFetcher() {
 		// Utility class.
@@ -209,9 +241,10 @@ public final class ModelsDevFetcher {
 	 *
 	 * @param requestedModels
 	 *        Map of catalog provider ID to the set of model IDs to extract.
-	 * @return Map of model ID to parsed {@link ModelInfo}, for all models the snapshot knows.
+	 * @return The parsed {@link ModelInfo}s by catalog provider ID and model ID, for all requested
+	 *         models the snapshot knows.
 	 */
-	public static Map<String, ModelInfo> loadSnapshot(Map<String, Set<String>> requestedModels) {
+	public static Map<String, Map<String, ModelInfo>> loadSnapshot(Map<String, Set<String>> requestedModels) {
 		try (InputStream in = ModelsDevFetcher.class.getResourceAsStream(SNAPSHOT_RESOURCE)) {
 			if (in == null) {
 				Logger.error("Bundled models.dev snapshot not found on classpath.", ModelsDevFetcher.class);
@@ -236,11 +269,12 @@ public final class ModelsDevFetcher {
 	 *        The UTF-8 encoded models.dev JSON catalog. The stream is not closed.
 	 * @param requestedModels
 	 *        Map of catalog provider ID to the set of model IDs to extract.
-	 * @return Map of model ID to parsed {@link ModelInfo}, or an empty map if the catalog could not
-	 *         be read.
+	 * @return The parsed {@link ModelInfo}s by catalog provider ID and model ID, or an empty map if
+	 *         the catalog could not be read.
 	 */
-	static Map<String, ModelInfo> loadSnapshot(InputStream in, Map<String, Set<String>> requestedModels) {
-		Map<String, ModelInfo> result = new HashMap<>();
+	static Map<String, Map<String, ModelInfo>> loadSnapshot(InputStream in,
+			Map<String, Set<String>> requestedModels) {
+		Map<String, Map<String, ModelInfo>> result = new HashMap<>();
 		try {
 			parse(new ReaderAdapter(new InputStreamReader(in, StandardCharsets.UTF_8)), requestedModels, result);
 			return result;
@@ -258,10 +292,11 @@ public final class ModelsDevFetcher {
 	 *        The raw JSON string from models.dev.
 	 * @param requestedModels
 	 *        Map of catalog provider ID to the set of model IDs to extract.
-	 * @return Map of model ID to parsed {@link ModelInfo}.
+	 * @return The parsed {@link ModelInfo}s by catalog provider ID and model ID.
 	 */
-	public static Map<String, ModelInfo> parseJson(String json, Map<String, Set<String>> requestedModels) {
-		Map<String, ModelInfo> result = new HashMap<>();
+	public static Map<String, Map<String, ModelInfo>> parseJson(String json,
+			Map<String, Set<String>> requestedModels) {
+		Map<String, Map<String, ModelInfo>> result = new HashMap<>();
 		try {
 			parse(new StringR(json), requestedModels, result);
 		} catch (Exception ex) {
@@ -280,8 +315,8 @@ public final class ModelsDevFetcher {
 	 * @param in
 	 *        The JSON catalog. Not closed, the caller owns it.
 	 */
-	private static void parse(Reader in, Map<String, Set<String>> requestedModels, Map<String, ModelInfo> result)
-			throws IOException {
+	private static void parse(Reader in, Map<String, Set<String>> requestedModels,
+			Map<String, Map<String, ModelInfo>> result) throws IOException {
 		JsonReader reader = new JsonReader(in);
 		reader.beginObject();
 		while (reader.hasNext()) {
@@ -291,7 +326,11 @@ public final class ModelsDevFetcher {
 				reader.skipValue();
 				continue;
 			}
-			parseProvider(reader, wantedModels, result);
+			Map<String, ModelInfo> models = new HashMap<>();
+			parseProvider(reader, wantedModels, models);
+			if (!models.isEmpty()) {
+				result.put(providerId, models);
+			}
 		}
 		reader.endObject();
 	}
@@ -567,6 +606,7 @@ public final class ModelsDevFetcher {
 		boolean openWeights = false;
 		ModelModalities modalities = null;
 		InterleavedConfig interleaved = null;
+		ReasoningOptions reasoningOptions = null;
 
 		double costInput = 0;
 		double costOutput = 0;
@@ -617,6 +657,9 @@ public final class ModelsDevFetcher {
 				case "interleaved":
 					interleaved = parseInterleaved(reader);
 					break;
+				case REASONING_OPTIONS:
+					reasoningOptions = parseReasoningOptions(reader);
+					break;
 				case "knowledge":
 					knowledgeCutoff = reader.nextString();
 					break;
@@ -664,7 +707,7 @@ public final class ModelsDevFetcher {
 			family,
 			limits,
 			new ModelCapabilities(reasoning, toolCall, temperature, attachment, structuredOutput, modalities,
-				interleaved),
+				interleaved, reasoningOptions),
 			new ModelCost(costInput, costOutput, cacheRead, cacheWrite, costReasoning, inputAudio, outputAudio,
 				tiers),
 			dates,
@@ -893,6 +936,113 @@ public final class ModelsDevFetcher {
 		}
 		reader.endObject();
 		return new InterleavedConfig(field);
+	}
+
+	/**
+	 * Parses the field {@link #REASONING_OPTIONS}.
+	 *
+	 * <p>
+	 * An option of an unknown type, and a value that is not of the expected form, say nothing about the
+	 * controls this application knows and are skipped, so that an extension of the catalog does not
+	 * make the entry unreadable.
+	 * </p>
+	 *
+	 * @return The options, {@link ReasoningOptions#NONE} for an empty list; <code>null</code> if the
+	 *         value is not a list, or if it lists only options that are skipped.
+	 */
+	private static ReasoningOptions parseReasoningOptions(JsonReader reader) throws IOException {
+		if (reader.peek() != JsonToken.BEGIN_ARRAY) {
+			reader.skipValue();
+			return null;
+		}
+		List<String> levels = new ArrayList<>();
+		boolean toggle = false;
+		TokenBudget budget = null;
+		boolean listed = false;
+
+		reader.beginArray();
+		while (reader.hasNext()) {
+			listed = true;
+			if (reader.peek() != JsonToken.BEGIN_OBJECT) {
+				reader.skipValue();
+				continue;
+			}
+			String type = null;
+			List<String> values = List.of();
+			Integer min = null;
+			Integer max = null;
+			reader.beginObject();
+			while (reader.hasNext()) {
+				switch (reader.nextName()) {
+					case REASONING_OPTION_TYPE:
+						type = stringOrSkip(reader);
+						break;
+					case REASONING_OPTION_VALUES:
+						values = stringsOrSkip(reader);
+						break;
+					case REASONING_OPTION_MIN:
+						min = intOrSkip(reader);
+						break;
+					case REASONING_OPTION_MAX:
+						max = intOrSkip(reader);
+						break;
+					default:
+						reader.skipValue();
+						break;
+				}
+			}
+			reader.endObject();
+
+			if (EFFORT_OPTION.equals(type)) {
+				levels.addAll(values);
+			} else if (TOGGLE_OPTION.equals(type)) {
+				toggle = true;
+			} else if (BUDGET_OPTION.equals(type)) {
+				budget = new TokenBudget(min, max);
+			}
+		}
+		reader.endArray();
+		ReasoningOptions result = new ReasoningOptions(levels, toggle, budget);
+		return listed && result.isEmpty() ? null : result;
+	}
+
+	/** The next value if it is a string, <code>null</code> for any other value, which is skipped. */
+	private static String stringOrSkip(JsonReader reader) throws IOException {
+		if (reader.peek() == JsonToken.STRING) {
+			return reader.nextString();
+		}
+		reader.skipValue();
+		return null;
+	}
+
+	/** The strings of the next value if it is a list; everything else is skipped. */
+	private static List<String> stringsOrSkip(JsonReader reader) throws IOException {
+		if (reader.peek() != JsonToken.BEGIN_ARRAY) {
+			reader.skipValue();
+			return List.of();
+		}
+		List<String> result = new ArrayList<>();
+		reader.beginArray();
+		while (reader.hasNext()) {
+			String value = stringOrSkip(reader);
+			if (value != null) {
+				result.add(value);
+			}
+		}
+		reader.endArray();
+		return result;
+	}
+
+	/**
+	 * The next value if it is a number, limited to the range of <code>int</code>; <code>null</code> for
+	 * any other value, which is skipped.
+	 */
+	private static Integer intOrSkip(JsonReader reader) throws IOException {
+		if (reader.peek() == JsonToken.NUMBER) {
+			return Integer.valueOf((int) reader.nextDouble());
+		}
+		reader.skipValue();
+		return null;
 	}
 
 	private static ModelModalities parseModalities(JsonReader reader) throws IOException {

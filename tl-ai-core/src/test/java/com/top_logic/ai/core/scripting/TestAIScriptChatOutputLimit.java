@@ -7,6 +7,7 @@ package com.top_logic.ai.core.scripting;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Parameter;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 
@@ -21,6 +22,7 @@ import com.top_logic.ai.core.agent.AgentRuntimeService;
 import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.message.AssistantMessage;
 import com.top_logic.ai.core.message.ThinkingContent;
+import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.provider.OutputLimit;
 import com.top_logic.ai.core.provider.ProviderRequest;
@@ -161,6 +163,21 @@ public class TestAIScriptChatOutputLimit extends BasicTestCase {
 	}
 
 	/**
+	 * The failure names how much of the limit the thinking took, if the provider reports it, with and
+	 * without a known limit.
+	 */
+	public void testThinkingTokensAreNamed() {
+		ScriptedProvider.install((request, turn) -> new Reply(
+			List.of(new ThinkingContent("Thinking at length", null)), ScriptedModel.MAX_TOKENS,
+			new TokenUsage(100, 500, 480, 0, 0)));
+
+		assertFailure(I18NConstants.ERROR_OUTPUT_LIMIT_REACHED__TOKENS_THINKING.fill(Integer.valueOf(500),
+			Integer.valueOf(480)), "aiChat(['Hello'], maxTokens: 500)");
+		assertFailure(I18NConstants.ERROR_MODEL_OUTPUT_LIMIT_REACHED__THINKING.fill(Integer.valueOf(480)),
+			"aiChat(['Hello'], '" + UNKNOWN_MODEL + "')");
+	}
+
+	/**
 	 * An answer the context window cut off fails with what the user can change: the input or the
 	 * model, not the output limit.
 	 */
@@ -189,12 +206,13 @@ public class TestAIScriptChatOutputLimit extends BasicTestCase {
 		}
 	}
 
-	/** TL-Script takes the name of the argument from the Java parameter, which the constant names. */
+	/** TL-Script takes the names of the arguments from the Java parameters, which the constants name. */
 	public void testArgumentName() throws NoSuchMethodException {
 		Method chat = AIScriptFunctions.class.getMethod("chat", List.class, String.class, Object.class,
-			Collection.class, Integer.class);
-		Parameter[] parameters = chat.getParameters();
-		assertEquals(AIScriptFunctions.MAX_TOKENS_ARGUMENT, parameters[parameters.length - 1].getName());
+			Collection.class, Integer.class, String.class);
+		List<String> names = Arrays.stream(chat.getParameters()).map(Parameter::getName).toList();
+		assertEquals(List.of(AIScriptFunctions.MAX_TOKENS_ARGUMENT, AIScriptFunctions.REASONING_EFFORT_ARGUMENT),
+			names.subList(names.size() - 2, names.size()));
 	}
 
 	/** The output limits of the requests that reached the scripted provider since {@link #setUp()}. */

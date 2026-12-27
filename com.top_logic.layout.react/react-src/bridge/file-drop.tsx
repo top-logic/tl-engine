@@ -81,6 +81,9 @@ export interface FileDropPlace {
  */
 export type FileDropPlaceAt = (event: React.DragEvent, modes: readonly string[]) => FileDropPlace | null;
 
+/** The {@link FileDropPlaceAt} of a control that takes files as a whole only: anywhere on it. */
+export const WHOLE_CONTROL: FileDropPlaceAt = () => ({ key: null, zone: 'none' });
+
 /** What {@link useFileDrop} gives a control to connect. */
 export interface FileDrop {
   /** Handlers of the root element of the control. They leave every drag alone that carries no files. */
@@ -126,7 +129,8 @@ const UploadStatus: React.FC<{ target: Element }> = ({ target }) => {
  * state offers operations for them ({@link FILE_DROPS}).
  *
  * <p>While files hover the control, the server is asked once for each place of a drag whether it
- * accepts them there; until it answers, they count as accepted. A place that accepts the files or
+ * accepts them there, and again when it announces its operations anew; until it answers, they count
+ * as accepted. A place that accepts the files or
  * refuses them with a reason has the final say: the event's default is prevented, which tells the
  * enclosing targets to leave it alone. Likewise, this control leaves alone an event an element within
  * it has handled. An event is left to the enclosing targets where no operation applies: the server
@@ -141,7 +145,8 @@ export function useFileDrop(placeAt: FileDropPlaceAt): FileDrop {
   const sendCommand = useTLCommand();
   const upload = useTLUpload();
   const rejectUpload = useUploadRejection();
-  const modes = ((state[FILE_DROPS] as FileDropOffer[] | undefined) ?? []).map((offer) => offer.mode);
+  const offers = state[FILE_DROPS] as FileDropOffer[] | undefined;
+  const modes = (offers ?? []).map((offer) => offer.mode);
   // A control taking no files is not rendered for a drag of them.
   const drag = React.useSyncExternalStore(subscribeFileDrag, () => (modes.length > 0 ? runningFileDrag() : null));
   const verdicts = (state[FILE_DROP_VERDICTS] as Record<string, DropVerdict> | undefined) ?? {};
@@ -158,7 +163,7 @@ export function useFileDrop(placeAt: FileDropPlaceAt): FileDrop {
   const hover = hoverState !== null && hoverState.drag === drag ? hoverState : null;
 
   /** The probes sent for the drag they belong to. */
-  const probesRef = React.useRef<{ drag: string; sent: Set<string> } | null>(null);
+  const probesRef = React.useRef<{ drag: string; offers: typeof offers; sent: Set<string> } | null>(null);
 
   const verdict = hover ? verdicts[hover.probe] : undefined;
   const refused = verdict !== undefined && !verdict.accepted && !verdict.notOffered;
@@ -206,8 +211,9 @@ export function useFileDrop(placeAt: FileDropPlaceAt): FileDrop {
       return;
     }
     let probes = probesRef.current;
-    if (probes === null || probes.drag !== next.drag) {
-      probes = { drag: next.drag, sent: new Set() };
+    // Announcing its offers again, the server says that its answers may have changed.
+    if (probes === null || probes.drag !== next.drag || probes.offers !== offers) {
+      probes = { drag: next.drag, offers, sent: new Set() };
       probesRef.current = probes;
     }
     if (!probes.sent.has(next.probe)) {

@@ -81,11 +81,25 @@ test('tl-reorder-list: mit Suche davor füllt sie den Behälter, keine feste Hö
 // Pseudo-Klasse oder Attribut darüber und verdeckte das Ziel unter dem Zeiger (drag.contract.md „Bild“).
 // Jede Regel eines Blocks, dessen Ziele drag.css bedient, die dem Ziel selbst eine Fläche gibt, steht darum
 // ganz in :where.
+/** Die Selektoren einer Liste, getrennt an den Kommas außerhalb von Klammern. */
+function selektoren(liste) {
+  const teile = [''];
+  let tiefe = 0;
+  for (const zeichen of liste) {
+    if (zeichen === '(') tiefe++;
+    if (zeichen === ')') tiefe--;
+    if (zeichen === ',' && tiefe === 0) teile.push('');
+    else teile[teile.length - 1] += zeichen;
+  }
+  return teile.map((x) => x.trim());
+}
+
 test('jede Fläche eines Ablage-Ziels steht in :where, Ablegen darauf übermalt sie', () => {
   const ziele = [
     ['table', 'table.css', 'tl-table__row'],
     ['tree', 'tree.css', 'tl-tree__node'],
     ['reorder-list', 'reorder-list.css', 'tl-reorder-list__item'],
+    ['list', 'list.css', 'tl-list__item'],
   ];
   const offen = [];
   for (const [komp, datei, ziel] of ziele) {
@@ -94,9 +108,12 @@ test('jede Fläche eines Ablage-Ziels steht in :where, Ablegen darauf übermalt 
     let gesehen = 0;
     for (const m of ohne.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
       if (!/(^|;)\s*background(-color)?\s*:/.test(m[2])) continue;
-      for (const sel of m[1].split(',').map((x) => x.trim())) {
-        // Das Ziel selbst ist das Subjekt: kein Kombinator hinter seiner Klasse.
-        if (!subjekt.test(sel.replace(/^:where\((.*)\)$/, '$1'))) continue;
+      for (const sel of selektoren(m[1])) {
+        // Das Ziel selbst ist das Subjekt: kein Kombinator hinter seiner Klasse. Was in Klammern steht
+        // (:has(> …), [… ~= …]), sagt nur, wann.
+        const subjekte = selektoren(sel.replace(/^:where\((.*)\)$/s, '$1'))
+          .map((x) => x.replace(/\[[^\]]*\]/g, '').replace(/\([^()]*\)/g, ''));
+        if (!subjekte.some((x) => subjekt.test(x))) continue;
         gesehen++;
         if (!/^:where\(.*\)$/.test(sel)) offen.push(`${datei}: ${sel}`);
       }

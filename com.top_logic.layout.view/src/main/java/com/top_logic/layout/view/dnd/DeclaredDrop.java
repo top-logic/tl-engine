@@ -13,6 +13,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BiFunction;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 import com.top_logic.basic.config.InstantiationContext;
@@ -92,6 +93,22 @@ public record DeclaredDrop(DropOperationConfig config, DropSignature signature, 
 		return new DeclaredDrop(config, signature, actions,
 			ImplicitVariables.compileOptional(refuseIf, DropArguments.names(config, signature),
 				com.top_logic.layout.view.channel.I18NConstants.HINT_DECLARE_INPUT));
+	}
+
+	/**
+	 * {@link #compile(InstantiationContext, DropOperationConfig, DropSignature) Compiles} the drops
+	 * declared for an element, in declaration order.
+	 *
+	 * @param signature
+	 *        The {@link DropSignature} the element applies a drop of the given configuration with.
+	 */
+	public static <D extends DropOperationConfig> List<DeclaredDrop> compileAll(InstantiationContext context,
+			List<D> configs, Function<? super D, DropSignature> signature) {
+		List<DeclaredDrop> result = new ArrayList<>(configs.size());
+		for (D config : configs) {
+			result.add(compile(context, config, signature.apply(config)));
+		}
+		return result;
 	}
 
 	/**

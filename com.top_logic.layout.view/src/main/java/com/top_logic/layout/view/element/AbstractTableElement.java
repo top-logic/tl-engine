@@ -72,8 +72,6 @@ import com.top_logic.layout.view.command.ViewCommands;
 import com.top_logic.layout.view.dnd.DeclaredDrop;
 import com.top_logic.layout.view.dnd.DragSourceBinding;
 import com.top_logic.layout.view.dnd.DropConfig;
-import com.top_logic.layout.view.dnd.DropOperationConfig;
-import com.top_logic.layout.view.dnd.DropSignature;
 import com.top_logic.layout.view.dnd.FileDropConfig;
 import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.layout.view.form.FormModel;
@@ -1144,24 +1142,6 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 			context.error("A <" + tagName() + "> states its types either as fixed types ('" + Config.TYPES
 				+ "') or by an expression ('" + Config.TYPES_EXPR + "'), not both.");
 		}
-	}
-
-	/**
-	 * Instantiates the action chains of the given drops, so that applying one only has to run them.
-	 *
-	 * @param signature
-	 *        The {@link DropSignature} the element applies a drop of the given configuration with.
-	 */
-	protected static <D extends DropOperationConfig> List<DeclaredDrop> compileDrops(InstantiationContext context,
-			List<D> dropConfigs, Function<? super D, DropSignature> signature) {
-		if (dropConfigs.isEmpty()) {
-			return List.of();
-		}
-		List<DeclaredDrop> result = new ArrayList<>(dropConfigs.size());
-		for (D dropConfig : dropConfigs) {
-			result.add(DeclaredDrop.compile(context, dropConfig, signature.apply(dropConfig)));
-		}
-		return result;
 	}
 
 	/**

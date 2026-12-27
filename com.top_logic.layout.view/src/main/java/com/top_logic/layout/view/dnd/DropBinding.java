@@ -207,8 +207,9 @@ public class DropBinding implements DropTarget {
 		 *        The file, {@code null} while it is dragged.
 		 */
 		ResKey refusal(DropLocation location, int count, Supplier<ResKey> typeRefusal, BinaryData file) {
-			if (count > 1 && !multiple) {
-				return singleFileExpected(count);
+			ResKey countRefusal = UploadSupport.checkCount(multiple, count);
+			if (countRefusal != null) {
+				return countRefusal;
 			}
 			ResKey refusal = targetRefusal(location);
 			if (refusal == null) {
@@ -442,11 +443,25 @@ public class DropBinding implements DropTarget {
 		List<String> types = request.types();
 		Match<FileDrop> match = matchFile(request.locations(), (drop, location) -> drop.refusal(location,
 			types.size(), () -> UploadSupport.checkAcceptedTypes(drop.accept(), types), null));
+		return verdict(match);
+	}
+
+	@Override
+	public DropVerdict checkFile(FileDropEvent event, BinaryData file) {
+		return verdict(match(event, file));
+	}
+
+	private static DropVerdict verdict(Match<FileDrop> match) {
 		if (match.drop() != null) {
 			return DropVerdict.accepted(match.location());
 		}
 		return match.refusal() != null ? DropVerdict.refused(match.refusal())
 			: DropVerdict.notOffered(com.top_logic.layout.react.I18NConstants.ERROR_FILE_DROP_NOT_ACCEPTED);
+	}
+
+	private Match<FileDrop> match(FileDropEvent event, BinaryData file) {
+		return matchFile(event::location, (drop, location) -> drop.refusal(location, event.count(),
+			() -> UploadSupport.checkAccepted(drop.accept(), file), file));
 	}
 
 	/**
@@ -469,17 +484,25 @@ public class DropBinding implements DropTarget {
 	 */
 	@Override
 	public void onFileDrop(FileDropEvent event) {
+		onFileDrop(event, () -> {
+			// Nothing to follow.
+		});
+	}
+
+	@Override
+	public void onFileDrop(FileDropEvent event, Runnable onSettled) {
 		List<FileDrop> candidates = _fileDrops.stream()
 			.filter(drop -> drop.isEnabled() && event.location(drop.mode()) != null)
 			.toList();
 		if (candidates.isEmpty()) {
 			throw DropSupport.refused(com.top_logic.layout.react.I18NConstants.ERROR_FILE_DROP_NOT_ACCEPTED);
 		}
-		int count = event.files().size();
-		if (count > 1 && candidates.stream().noneMatch(FileDrop::multiple)) {
-			throw new TopLogicException(singleFileExpected(count));
+		ResKey countRefusal =
+			UploadSupport.checkCount(candidates.stream().anyMatch(FileDrop::multiple), event.count());
+		if (countRefusal != null) {
+			throw new TopLogicException(countRefusal);
 		}
-		UploadSequence.run(_context, event.files(), file -> processing(event, file));
+		UploadSequence.run(_context, event.files(), file -> processing(event, file), onSettled);
 	}
 
 	/**
@@ -489,8 +512,7 @@ public class DropBinding implements DropTarget {
 	 *         If no declared drop accepts the file.
 	 */
 	private UploadSequence.Processing processing(FileDropEvent event, BinaryData file) {
-		Match<FileDrop> match = matchFile(event::location, (drop, location) -> drop.refusal(location,
-			event.files().size(), () -> UploadSupport.checkAccepted(drop.accept(), file), file));
+		Match<FileDrop> match = match(event, file);
 		FileDrop drop = match.drop();
 		if (drop == null) {
 			throw new TopLogicException(match.refusal() != null ? match.refusal()
@@ -525,10 +547,6 @@ public class DropBinding implements DropTarget {
 			}
 		}
 		return new Match<>(null, null, firstRefusal);
-	}
-
-	static ResKey singleFileExpected(int count) {
-		return com.top_logic.layout.view.command.I18NConstants.ERROR_SINGLE_FILE_EXPECTED__COUNT.fill(count);
 	}
 
 }

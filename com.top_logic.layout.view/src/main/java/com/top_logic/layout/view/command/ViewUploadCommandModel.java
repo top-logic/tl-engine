@@ -82,6 +82,18 @@ public class ViewUploadCommandModel extends ViewCommandModel implements UploadCo
 		return _uploadCommand.isMultiple();
 	}
 
+	@Override
+	public boolean isDrop() {
+		return _uploadCommand.isDrop();
+	}
+
+	@Override
+	public void uploadFiles(ReactContext context, List<BinaryData> files) {
+		uploadFiles(context, files, () -> {
+			// Nothing to follow.
+		});
+	}
+
 	/**
 	 * {@inheritDoc}
 	 *
@@ -104,15 +116,16 @@ public class ViewUploadCommandModel extends ViewCommandModel implements UploadCo
 	 *         {@link #isMultiple() multiple} files; none of them is processed then.
 	 */
 	@Override
-	public void uploadFiles(ReactContext context, List<BinaryData> files) {
+	public void uploadFiles(ReactContext context, List<BinaryData> files, Runnable onSettled) {
 		ExecutableState state = executability(resolveInput());
 		if (!state.isExecutable()) {
 			throw CommandErrors.notExecutable(state);
 		}
-		if (files.size() > 1 && !isMultiple()) {
-			throw new TopLogicException(I18NConstants.ERROR_SINGLE_FILE_EXPECTED__COUNT.fill(files.size()));
+		ResKey countRefusal = UploadSupport.checkCount(isMultiple(), files.size());
+		if (countRefusal != null) {
+			throw new TopLogicException(countRefusal);
 		}
-		UploadSequence.run(getContext(), files, this::processing);
+		UploadSequence.run(getContext(), files, this::processing, onSettled);
 	}
 
 	/**

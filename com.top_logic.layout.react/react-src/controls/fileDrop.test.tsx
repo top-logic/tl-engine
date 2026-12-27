@@ -1,7 +1,8 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 
-// Files dragged from outside the browser onto a tree, a table and a data grid, alone and within an enclosing
+// Files dragged from outside the browser onto a tree, a table, a data grid, a panel, a
+// window, a data list and an upload button, alone and within an enclosing
 // target, and what the window does with files nobody takes.
 
 /** The listener of each mounted control for the updates the server sends, by control ID. */
@@ -21,6 +22,11 @@ import type { TLCellProps } from 'tl-react-bridge';
 import TLTreeView from './TLTreeView';
 import TLTableView from './TLTableView';
 import TLDataGrid from './TLDataGrid';
+import TLPanel from './TLPanel';
+import TLWindow from './TLWindow';
+import TLDataList from './TLDataList';
+import TLUploadButton from './TLUploadButton';
+import CardPart from './card/CardPart';
 import TLFileUpload from './TLFileUpload';
 import TLImageField from './TLImageField';
 import TLValueList from './TLValueList';
@@ -76,6 +82,8 @@ beforeAll(() => {
   }
   Element.prototype.scrollIntoView = () => {};
   registerPart('Button', ButtonPart);
+  registerPart('Card', CardPart);
+  registerPart('Avatar', () => null);
   registerPart('DisclosureToggle', DisclosureTogglePart);
   registerPart('Checkbox', CheckboxPart);
   registerPart('TextInput', TextInputPart);
@@ -90,6 +98,10 @@ beforeAll(() => {
   register('TLTreeView', TLTreeView);
   register('TLTableView', TLTableView);
   register('TLDataGrid', TLDataGrid);
+  register('TLPanel', TLPanel);
+  register('TLWindow', TLWindow);
+  register('TLDataList', TLDataList);
+  register('TLUploadButton', TLUploadButton);
   register('TLFileUpload', TLFileUpload);
   register('TLImageField', TLImageField);
   register('TLValueList', TLValueList);
@@ -399,6 +411,123 @@ describe.each(KINDS)('files over a $name', ({ module, state, item }) => {
     drag('dragover', document.body, files);
     act(() => { window.dispatchEvent(new Event('pointermove')); });
     expect(words(INNER_ID)).not.toContain('drop-possible');
+  });
+});
+
+const listState = (extra: Record<string, unknown>) => ({
+  rows: [0, 1].map((index) => ({ id: 'n' + index, label: 'Row ' + index })),
+  ...extra,
+});
+
+/** The controls taking files as a whole. */
+const SURFACES = [
+  { name: 'panel', module: 'TLPanel', state: { title: 'Panel', child: { controlId: 'body', module: 'FileDropText', state: {} } } },
+  { name: 'panel without content', module: 'TLPanel', state: { title: 'Panel' } },
+  { name: 'minimized panel', module: 'TLPanel', state: { title: 'Panel', showMinimize: true, expansionState: 'MINIMIZED' } },
+  { name: 'maximized panel', module: 'TLPanel', state: { title: 'Panel', showMaximize: true, expansionState: 'MAXIMIZED' } },
+  { name: 'card panel', module: 'TLPanel', state: { title: 'Panel', appearance: 'card' } },
+  { name: 'window', module: 'TLWindow', state: { title: 'Window', child: { controlId: 'body', module: 'FileDropText', state: {} } } },
+  { name: 'data list', module: 'TLDataList', state: listState({}) },
+  { name: 'button', module: 'TLUploadButton', state: { label: 'Upload' } },
+  { name: 'disabled button', module: 'TLUploadButton', state: { label: 'Upload', disabled: true } },
+];
+
+describe.each(SURFACES)('files over a $name', ({ module, state }) => {
+  /** The innermost element at the start of the control. */
+  const inside = () => {
+    let element: Element = document.getElementById(INNER_ID)!;
+    while (element.lastElementChild) element = element.lastElementChild;
+    return element;
+  };
+
+  it('are dropped on it as a whole', async () => {
+    mountControl(INNER_ID, module, { ...state, fileDrops: [offer('control')] });
+    drag('dragover', inside(), transfer([PNG]));
+    expect(words(INNER_ID)).toContain('drop-possible');
+    await settle();
+    expect(probes()).toHaveLength(1);
+    expect(probes()[0].args.zone).toBe('none');
+    answer({ accepted: true, marker: 'control' });
+    expect(words(INNER_ID)).toContain('drop-onto');
+
+    drag('drop', inside(), transfer([PNG]));
+    await settle();
+    expect(uploads.map((upload) => [upload.get('controlId'), upload.has('targetKey')])).toEqual([[INNER_ID, false]]);
+    expect(words(INNER_ID)).not.toContain('drop-possible');
+  });
+
+  it('are refused with the reason, and asked for again when the server announces its operations anew', async () => {
+    mountControl(INNER_ID, module, { ...state, fileDrops: [offer('control')] });
+    drag('dragover', inside(), transfer([PNG]));
+    await settle();
+    answer({ accepted: false, reason: 'Closed' });
+    expect(words(INNER_ID)).toContain('drop-refused');
+    expect(find('.tl-drop-hint').textContent).toBe('Closed');
+
+    act(() => listeners.get(INNER_ID)!({ fileDrops: [offer('control')] }));
+    drag('dragover', inside(), transfer([PNG]));
+    await settle();
+    expect(probes()).toHaveLength(2);
+    answer({ accepted: true, marker: 'control' });
+    expect(words(INNER_ID)).toContain('drop-onto');
+  });
+
+  it('do nothing without an offer', async () => {
+    mountControl(INNER_ID, module, state);
+    drag('dragover', inside(), transfer([PNG]));
+    drag('drop', inside(), transfer([PNG]));
+    await settle();
+    expect(sent).toEqual([]);
+    expect(uploads).toEqual([]);
+    expect(document.getElementById(INNER_ID)!.getAttribute('data-tl-state') ?? '').not.toContain('drop-');
+  });
+});
+
+describe('files over a row of a data list', () => {
+  it('are dropped on the row, and beside the rows on the list', async () => {
+    mountControl(INNER_ID, 'TLDataList', listState({ fileDrops: [offer('onto'), offer('control')] }));
+    const row = find('[data-drop-row="n1"]');
+    drag('dragover', row, transfer([PNG]));
+    await settle();
+    expect(probes()[0].args).toMatchObject({ targetKey: 'n1', zone: 'middle' });
+    answer({ accepted: true, marker: 'into', markerKey: 'n1' });
+    expect(row.getAttribute('data-tl-state')).toContain('drop-onto');
+    drag('drop', row, transfer([PNG]));
+    drag('dragover', document.getElementById(INNER_ID)!, transfer([PNG]));
+    drag('drop', document.getElementById(INNER_ID)!, transfer([PNG]));
+    await settle();
+    expect(uploads.map((upload) => upload.get('targetKey'))).toEqual(['n1', null]);
+  });
+});
+
+describe('files over a tree in a panel', () => {
+  it('go to the panel beside the nodes, and only there', async () => {
+    mountControl(OUTER_ID, 'TLPanel', {
+      title: 'Panel', fileDrops: [offer('control')],
+      child: { controlId: INNER_ID, module: 'TLTreeView', state: treeState({ fileDrops: [offer('onto')] }) },
+    });
+    const tree = document.getElementById(INNER_ID)!;
+    const node = find('[data-drop-node="n0"]');
+    drag('dragover', tree, transfer([PNG]));
+    await settle();
+    expect(probes()).toHaveLength(0);
+    answer({ accepted: true, marker: 'control' }, OUTER_ID);
+    expect(words(OUTER_ID)).toContain('drop-onto');
+    expect(words(INNER_ID)).toContain('drop-possible');
+
+    drag('dragover', node, transfer([PNG]));
+    await settle();
+    answer({ accepted: false, reason: 'No' });
+    expect(words(OUTER_ID)).toContain('drop-possible');
+    expect(words(OUTER_ID)).not.toContain('drop-onto');
+    drag('drop', node, transfer([PNG]));
+    await settle();
+    expect(uploads).toEqual([]);
+
+    drag('dragover', tree, transfer([PNG]));
+    drag('drop', tree, transfer([PNG]));
+    await settle();
+    expect(uploads.map((upload) => upload.get('controlId'))).toEqual([OUTER_ID]);
   });
 });
 

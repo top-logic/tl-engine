@@ -14,6 +14,7 @@ import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.button.ButtonTone;
+import com.top_logic.layout.react.control.upload.UploadSupport;
 
 /**
  * Runs an action chain for each of several uploaded files, one file after the other.
@@ -52,6 +53,8 @@ public final class UploadSequence {
 
 	private final Function<BinaryData, Processing> _processing;
 
+	private final Runnable _onSettled;
+
 	/** Index of the next file to process. */
 	private int _next;
 
@@ -62,10 +65,12 @@ public final class UploadSequence {
 	 */
 	private final AtomicInteger _requests = new AtomicInteger();
 
-	private UploadSequence(ReactContext context, List<BinaryData> files, Function<BinaryData, Processing> processing) {
+	private UploadSequence(ReactContext context, List<BinaryData> files, Function<BinaryData, Processing> processing,
+			Runnable onSettled) {
 		_context = context;
 		_files = files;
 		_processing = processing;
+		_onSettled = onSettled;
 	}
 
 	/**
@@ -78,9 +83,12 @@ public final class UploadSequence {
 	 * @param processing
 	 *        Decides how a file is processed, asked when the turn of the file comes. Refuses the file
 	 *        by throwing a {@link com.top_logic.util.error.TopLogicException} with the reason.
+	 * @param onSettled
+	 *        Runs once, after the last file has settled.
 	 */
-	public static void run(ReactContext context, List<BinaryData> files, Function<BinaryData, Processing> processing) {
-		new UploadSequence(context, List.copyOf(files), processing).advance();
+	public static void run(ReactContext context, List<BinaryData> files, Function<BinaryData, Processing> processing,
+			Runnable onSettled) {
+		new UploadSequence(context, List.copyOf(files), processing, onSettled).advance();
 	}
 
 	private void advance() {
@@ -90,6 +98,8 @@ public final class UploadSequence {
 		do {
 			if (_next < _files.size()) {
 				process(_files.get(_next++));
+			} else {
+				_onSettled.run();
 			}
 		} while (_requests.decrementAndGet() > 0);
 	}
@@ -118,13 +128,8 @@ public final class UploadSequence {
 			});
 	}
 
-	/**
-	 * Reports a file that could not be processed: the summary names the file, the reasons are listed
-	 * below it as details.
-	 */
 	private void report(BinaryData file, RuntimeException failure) {
-		CommandErrors.report(_context.getErrorSink(), I18NConstants.ERROR_UPLOAD_FAILED__FILE.fill(file.getName()),
-			failure, "Upload of '" + file.getName() + "'", UploadSequence.class);
+		UploadSupport.reportFailure(_context.getErrorSink(), file, failure);
 	}
 
 }

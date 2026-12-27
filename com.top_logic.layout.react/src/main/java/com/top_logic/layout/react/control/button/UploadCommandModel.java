@@ -49,6 +49,21 @@ public interface UploadCommandModel extends CommandModel {
 	boolean isMultiple();
 
 	/**
+	 * Whether the command also takes files dropped from outside the browser on the surface carrying
+	 * the command: the panel, window or list around its button, otherwise the button itself.
+	 *
+	 * <p>
+	 * Dropped files are handed to {@link #upload(ReactContext, List, Runnable)}, like those picked by
+	 * the button.
+	 * </p>
+	 *
+	 * @see com.top_logic.layout.react.control.dnd.FileDropSurface
+	 */
+	default boolean isDrop() {
+		return false;
+	}
+
+	/**
 	 * {@inheritDoc}
 	 *
 	 * <p>
@@ -81,11 +96,42 @@ public interface UploadCommandModel extends CommandModel {
 	 *         act on.
 	 */
 	default void upload(ReactContext context, List<BinaryData> files) {
+		upload(context, files, () -> {
+			// Nothing to follow.
+		});
+	}
+
+	/**
+	 * Processes the uploaded files as {@link #upload(ReactContext, List)}, and runs the given
+	 * follow-up once the last file is settled.
+	 *
+	 * @param onSettled
+	 *        Runs once each file is processed, abandoned by the user, or reported as failed. Not run
+	 *        if the upload is refused with an exception.
+	 */
+	default void upload(ReactContext context, List<BinaryData> files, Runnable onSettled) {
 		ExecutableState state = getExecutableState();
 		if (!state.isExecutable()) {
 			throw CommandErrors.notExecutable(state);
 		}
+		uploadFiles(context, files, onSettled);
+	}
+
+	/**
+	 * Processes the uploaded files as {@link #uploadFiles(ReactContext, List)}, and runs the given
+	 * follow-up once the last file is settled.
+	 *
+	 * <p>
+	 * By default, the follow-up runs right after {@link #uploadFiles(ReactContext, List)}. A command
+	 * that asks the user while processing a file runs it later.
+	 * </p>
+	 *
+	 * @param onSettled
+	 *        See {@link #upload(ReactContext, List, Runnable)}.
+	 */
+	default void uploadFiles(ReactContext context, List<BinaryData> files, Runnable onSettled) {
 		uploadFiles(context, files);
+		onSettled.run();
 	}
 
 	/**

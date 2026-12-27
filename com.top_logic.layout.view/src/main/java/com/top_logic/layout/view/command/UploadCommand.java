@@ -74,6 +74,9 @@ public class UploadCommand implements ViewCommand {
 		/** Configuration name for {@link #getAs()}. */
 		String AS = "as";
 
+		/** Configuration name for {@link #isDrop()}. */
+		String DROP = "drop";
+
 		/**
 		 * The chain of actions to execute once per uploaded file.
 		 *
@@ -118,6 +121,36 @@ public class UploadCommand implements ViewCommand {
 		boolean isMultiple();
 
 		/**
+		 * Whether files can also be dropped on the surface carrying the command, dragged from
+		 * outside the browser.
+		 *
+		 * <p>
+		 * The surface is what the command is a command of: the {@code <panel>}, the {@code <window>}
+		 * or the {@code <data-list>}, on which files can be dropped anywhere, also on its header
+		 * and where it is empty. A command its content contributes belongs to it as well. Without such
+		 * a surface - as the action of a {@code <button>} - the button of the command itself takes the
+		 * files. An entry of a menu has no surface.
+		 * </p>
+		 *
+		 * <p>
+		 * Dropped files are processed exactly like files picked with the button: the same actions
+		 * for each file, the same {@link #getAccept() accepted types}, and the same
+		 * {@link #getExecutability() executability}. While the command is disabled, files dragged over
+		 * the surface are refused with the reason; while it is hidden, it does not take files.
+		 * </p>
+		 *
+		 * <p>
+		 * Where the surface has several such commands, the first one accepting a file gets it, so
+		 * commands of different {@link #getAccept() types} share the files of one drop. A
+		 * {@code <file-drop>} declared by the same element comes before the commands. An element
+		 * within the surface that takes the files at the pointer, or refuses them with a reason,
+		 * comes before the surface.
+		 * </p>
+		 */
+		@Name(DROP)
+		boolean isDrop();
+
+		/**
 		 * The name of the argument holding the uploaded file.
 		 */
 		@Name(AS)
@@ -157,6 +190,8 @@ public class UploadCommand implements ViewCommand {
 
 	private final boolean _multiple;
 
+	private final boolean _drop;
+
 	private final ResKey _label;
 
 	private final ButtonTone _tone;
@@ -170,6 +205,7 @@ public class UploadCommand implements ViewCommand {
 		_actions = ViewActions.instantiate(context, config.getActions(), _arguments.scope());
 		_accept = config.getAccept();
 		_multiple = config.isMultiple();
+		_drop = config.isDrop();
 		_label = config.getLabel();
 		_tone = CommandCliques.tone(config);
 	}
@@ -228,6 +264,13 @@ public class UploadCommand implements ViewCommand {
 	 */
 	public boolean isMultiple() {
 		return _multiple;
+	}
+
+	/**
+	 * Whether files can also be {@link Config#isDrop() dropped on the surface} carrying the command.
+	 */
+	public boolean isDrop() {
+		return _drop;
 	}
 
 	@Override

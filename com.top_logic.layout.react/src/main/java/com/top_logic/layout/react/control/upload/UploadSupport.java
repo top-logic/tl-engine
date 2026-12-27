@@ -24,6 +24,8 @@ import com.top_logic.layout.form.values.edit.editor.AcceptedTypesChecker;
 import com.top_logic.layout.form.values.edit.editor.I18NConstants;
 import com.top_logic.layout.provider.label.FileSizeLabelProvider;
 import com.top_logic.layout.react.UploadHandler;
+import com.top_logic.layout.react.control.CommandErrors;
+import com.top_logic.layout.react.control.ErrorSink;
 
 /**
  * Helpers shared by {@link UploadHandler} controls for turning multipart upload {@link Part}s into
@@ -200,6 +202,37 @@ public class UploadSupport {
 		}
 		return com.top_logic.layout.react.I18NConstants.ERROR_FILE_TYPE_NOT_ACCEPTED__TYPES
 			.fill(String.join(", ", AcceptedTypesChecker.typeNames(types)));
+	}
+
+	/**
+	 * Checks the number of files uploaded at once.
+	 *
+	 * @param multiple
+	 *        Whether several files are accepted.
+	 * @param count
+	 *        The number of files.
+	 * @return The message for the user, <code>null</code> if the number of files is accepted.
+	 */
+	public static ResKey checkCount(boolean multiple, int count) {
+		return multiple || count <= 1 ? null
+			: com.top_logic.layout.react.I18NConstants.ERROR_SINGLE_FILE_EXPECTED__COUNT.fill(count);
+	}
+
+	/**
+	 * Reports a file that could not be processed: the summary names the file, the reasons are listed
+	 * below it as details.
+	 *
+	 * @param sink
+	 *        Where the message is shown.
+	 * @param file
+	 *        The file.
+	 * @param failure
+	 *        Why it was not processed.
+	 */
+	public static void reportFailure(ErrorSink sink, BinaryData file, RuntimeException failure) {
+		CommandErrors.report(sink,
+			com.top_logic.layout.react.I18NConstants.ERROR_UPLOAD_FAILED__FILE.fill(file.getName()), failure,
+			"Upload of '" + file.getName() + "'", UploadSupport.class);
 	}
 
 	/**

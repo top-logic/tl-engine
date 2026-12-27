@@ -27,6 +27,11 @@ Leser auch: `TLDataGrid` (`data-grid.contract.md`): die Karte trägt `drop-befor
 Spalte) `drop-onto` (ans Ende) bzw. `drop-refused`, die gezogene Karte `dragging`. `TLDashboard` (`dashboard.contract.md`): das Raster trägt
 `data-tl-axis="horizontal"`, die Kachel `drop-before`/`drop-after` und `dragging`.
 
+Leser auch, für Dateien von außerhalb des Browsers: `TLPanel` und `TLWindow` (die Wurzel: Kopf und Inhalt, auch minimiert oder
+maximiert), `TLDataList` (die Wurzel; ein Eintrag trägt `drop-onto` bzw. `drop-refused`) und `TLUploadButton` (die Hülle
+`tl-upload`, wenn nichts um den Knopf die Dateien annimmt). Ihre Wurzel rollt nicht, der Rahmen liegt fest auf `::before`. Liegen
+mögliche Ziele ineinander, zeigt jedes seinen leisen Rahmen; `drop-onto` oder `drop-refused` trägt nur das Ziel unter dem Zeiger.
+
 Leser auch: `TLCalendar` (`calendar.contract.md`). Der gezogene Termin trägt `dragging`; im Monat trägt die
 Tageszelle `drop-onto`, solange ein Termin darüber gezogen wird. Die Vorschau am Zielort im Zeitraster ist kein
 Ziehen-Zustand, sondern `data-tl-state~="preview"` des Kalender-Blocks.

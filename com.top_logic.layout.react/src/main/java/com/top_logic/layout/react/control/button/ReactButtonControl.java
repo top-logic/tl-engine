@@ -134,6 +134,19 @@ public class ReactButtonControl extends ReactControl {
 	}
 
 	/**
+	 * Tells this button that nothing around it takes files dropped for its command, so that the
+	 * button itself does, if its command takes dropped files.
+	 *
+	 * <p>
+	 * Not called by a panel, window or list, which takes the files anywhere on it for all of its
+	 * commands.
+	 * </p>
+	 */
+	public void setDropSurface() {
+		// A command that is no upload takes no files.
+	}
+
+	/**
 	 * The given display mode, corrected to one the button can actually render.
 	 *
 	 * <p>

@@ -1,4 +1,4 @@
-import { React, useTLState, useTLUpload, rootClassName, usePart } from 'tl-react-bridge';
+import { React, useTLState, useTLUpload, rootClassName, usePart, useFileDrop, WHOLE_CONTROL } from 'tl-react-bridge';
 import type { TLCellProps, ButtonStateJson } from 'tl-react-bridge';
 import { useButtonPresentation } from './button/useButtonPresentation';
 
@@ -28,6 +28,9 @@ interface UploadButtonState extends Partial<ButtonStateJson> {
  * {@code ReactUploadButtonControl} processes them. While the upload runs, the button is busy: it
  * ignores presses but keeps the focus.</p>
  *
+ * <p>Where nothing around the button takes files dropped for its command, the button does
+ * ({@link useFileDrop}).</p>
+ *
  * <p>A hidden button renders nothing.</p>
  */
 const TLUploadButton: React.FC<TLCellProps> = ({ controlId }) => {
@@ -35,6 +38,8 @@ const TLUploadButton: React.FC<TLCellProps> = ({ controlId }) => {
   const upload = useTLUpload();
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
   const [uploading, setUploading] = React.useState(false);
+  const fileDrop = useFileDrop(WHOLE_CONTROL);
+  const dropping = fileDrop.busy;
 
   const image = state.image;
   const disabled = state.disabled === true;
@@ -47,9 +52,9 @@ const TLUploadButton: React.FC<TLCellProps> = ({ controlId }) => {
   });
 
   const handleClick = React.useCallback(() => {
-    if (disabled || uploading) return;
+    if (disabled || uploading || dropping) return;
     fileInputRef.current?.click();
-  }, [disabled, uploading]);
+  }, [disabled, uploading, dropping]);
 
   const handleChange = React.useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
@@ -76,7 +81,9 @@ const TLUploadButton: React.FC<TLCellProps> = ({ controlId }) => {
   }
 
   return (
-    <span id={controlId} className="tl-upload">
+    <span id={controlId} className="tl-upload" data-tl-state={fileDrop.rootState}
+      onDragOver={fileDrop.onDragOver} onDragLeave={fileDrop.onDragLeave} onDrop={fileDrop.onDrop}>
+      {fileDrop.overlay}
       <input
         ref={fileInputRef}
         type="file"
@@ -93,7 +100,7 @@ const TLUploadButton: React.FC<TLCellProps> = ({ controlId }) => {
         danger={state.tone === 'danger'}
         small={state.size === 'small'}
         disabled={disabled}
-        busy={uploading}
+        busy={uploading || dropping}
         tooltip={state.tooltip}
         className={rootClassName(state, state.cssClasses)}
         onClick={handleClick}

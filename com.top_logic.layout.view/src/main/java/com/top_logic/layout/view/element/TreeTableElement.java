@@ -448,7 +448,7 @@ public class TreeTableElement extends AbstractTableElement<TreeTableElement.Conf
 	public TreeTableElement(InstantiationContext context, Config config) {
 		super(context, config);
 		_functions = new TreeFunctions(context, config);
-		_drops = compileDrops(context, config.getDrops(), dropConfig -> dropConfig.getTarget().treeSignature());
+		_drops = DeclaredDrop.compileAll(context, config.getDrops(), dropConfig -> dropConfig.getTarget().treeSignature());
 		_rowClass = RowFunction.rowClass(context, config);
 		_rowRole = RowFunction.rowRole(context, config);
 		_subtreeFilter =

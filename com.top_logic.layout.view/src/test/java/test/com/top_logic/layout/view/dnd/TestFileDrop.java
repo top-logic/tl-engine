@@ -5,6 +5,8 @@
  */
 package test.com.top_logic.layout.view.dnd;
 
+import static test.com.top_logic.layout.view.dnd.FileDrops.*;
+
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -12,7 +14,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import jakarta.servlet.http.Part;
 
 import junit.framework.Test;
 
@@ -30,9 +31,7 @@ import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationReader;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
-import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.character.CharacterContents;
-import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.dsa.util.MimeTypes;
@@ -40,6 +39,7 @@ import com.top_logic.layout.basic.DummyDisplayContext;
 import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ForwardingReactContext;
+import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.UploadHandler;
 import com.top_logic.layout.react.control.ErrorSink;
 import com.top_logic.layout.react.control.ReactControl;
@@ -50,7 +50,6 @@ import com.top_logic.layout.react.control.dnd.DropMode;
 import com.top_logic.layout.react.control.dnd.DropPlaceArguments;
 import com.top_logic.layout.react.control.dnd.DropSupport;
 import com.top_logic.layout.react.control.dnd.DropZone;
-import com.top_logic.layout.react.control.dnd.FileDropProbeArguments;
 import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.react.control.tree.ReactTreeControl;
 import com.top_logic.layout.react.control.upload.UploadSupport;
@@ -63,7 +62,6 @@ import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.ActionArguments;
 import com.top_logic.layout.view.command.ActionScopes;
-import com.top_logic.layout.view.command.I18NConstants;
 import com.top_logic.layout.view.dnd.DropConfig;
 import com.top_logic.layout.view.dnd.DropOperationConfig;
 import com.top_logic.layout.view.dnd.FileDropConfig;
@@ -120,8 +118,6 @@ public class TestFileDrop extends BasicTestCase {
 
 	/** The messages shown to the user. */
 	private List<String> _shown;
-
-	private int _probes;
 
 	@Override
 	protected void setUp() throws Exception {
@@ -613,19 +609,9 @@ public class TestFileDrop extends BasicTestCase {
 			_shown.stream().anyMatch(message -> List.of(parts).stream().allMatch(message::contains)));
 	}
 
-	private static void assertNotOffered(Map<?, ?> verdict) {
-		assertEquals(Boolean.FALSE, verdict.get(DropSupport.VERDICT_ACCEPTED));
-		assertEquals(Boolean.TRUE, verdict.get(DropSupport.VERDICT_NOT_OFFERED));
-	}
-
 	private void assertRefused(ReactControl control, String target, String file) {
 		CommandFailures.failure(() -> drop(control, target, DropZone.MIDDLE, file));
 		assertEquals(List.of(), processed());
-	}
-
-	/** The names of the files the recording action was run with. */
-	private static List<String> processed() {
-		return ArgumentsProbe.SEEN.stream().map(arguments -> ((BinaryData) arguments.value()).getName()).toList();
 	}
 
 	private Map<?, ?> probe(ReactControl control, String target, String... types) {
@@ -638,39 +624,9 @@ public class TestFileDrop extends BasicTestCase {
 			types);
 	}
 
-	/** The verdict on files of the given types hovering the item with the given client-side key. */
-	private Map<?, ?> probeAt(ReactControl control, String key, DropZone zone, String... types) {
-		String id = "p" + _probes++;
-		Map<String, Object> arguments = new HashMap<>();
-		if (key != null) {
-			arguments.put(DropPlaceArguments.TARGET_KEY, key);
-		}
-		arguments.put(DropPlaceArguments.ZONE, zone.wireName());
-		arguments.put(FileDropProbeArguments.DRAG, "drag");
-		arguments.put(FileDropProbeArguments.PROBE, id);
-		arguments.put(FileDropProbeArguments.TYPES, List.of(types));
-		control.executeClientCommand(DropSupport.CMD_FILE_DROP_PROBE, arguments);
-		Map<?, ?> verdicts = (Map<?, ?>) state(control).get(DropSupport.FILE_DROP_VERDICTS);
-		assertEquals("The verdicts of a drag accumulate.", _probes, verdicts.size());
-		return (Map<?, ?>) verdicts.get(id);
-	}
-
 	/** Drops files of the given names on the given object, {@code null} for a drop beside them. */
 	private static void drop(ReactControl control, String target, DropZone zone, String... names) {
 		dropAt(control, target == null ? null : key(control, target), target == null ? DropZone.NONE : zone, names);
-	}
-
-	/** Drops files of the given names on the item with the given client-side key. */
-	private static void dropAt(ReactControl control, String key, DropZone zone, String... names) {
-		List<Part> parts = new ArrayList<>();
-		if (key != null) {
-			parts.add(new TextPart(DropPlaceArguments.TARGET_KEY, null, key));
-		}
-		parts.add(new TextPart(DropPlaceArguments.ZONE, null, zone.wireName()));
-		for (String name : names) {
-			parts.add(new TextPart(UploadSupport.FILE_PART, name, "content"));
-		}
-		((UploadHandler) control).handleUpload(new DummyDisplayContext(), parts);
 	}
 
 	/** The client-side key of the given one of the displayed objects {@link #A} and {@link #B}. */
@@ -716,15 +672,6 @@ public class TestFileDrop extends BasicTestCase {
 		C result = type.cast(reader.read());
 		context.checkErrors();
 		return result;
-	}
-
-	private static Map<?, ?> state(ReactControl control) {
-		String json = control.stateAsJSON();
-		try {
-			return (Map<?, ?>) JSON.fromString(json);
-		} catch (JSON.ParseException ex) {
-			throw new AssertionError("Not the JSON state of a control: " + json, ex);
-		}
 	}
 
 	private static String render(HTMLFragment message) {

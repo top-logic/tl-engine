@@ -7,7 +7,6 @@ package com.top_logic.layout.view.element;
 
 import java.lang.invoke.MethodHandles.Lookup;
 import java.lang.invoke.MethodHandles;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Function;
@@ -448,19 +447,7 @@ public class TreeElement implements UIElement {
 		_onActivateConfig = onActivate instanceof ViewCommand.Config activateConfig ? activateConfig : null;
 		_onActivate = ViewCommands.instantiate(context, onActivate, config.getOnActivateAs());
 
-		_drops = compileDrops(context, config.getDrops());
-	}
-
-	/**
-	 * Instantiates the action chains of the declared drops, so that applying one only has to run
-	 * them.
-	 */
-	private static List<DeclaredDrop> compileDrops(InstantiationContext context, List<TreeDropOperationConfig> dropConfigs) {
-		List<DeclaredDrop> result = new ArrayList<>(dropConfigs.size());
-		for (TreeDropOperationConfig dropConfig : dropConfigs) {
-			result.add(DeclaredDrop.compile(context, dropConfig, dropConfig.getTarget().signature()));
-		}
-		return result;
+		_drops = DeclaredDrop.compileAll(context, config.getDrops(), drop -> drop.getTarget().signature());
 	}
 
 	/**

@@ -36,6 +36,7 @@ import com.top_logic.layout.basic.DummyDisplayContext;
 import com.top_logic.layout.form.values.edit.editor.AcceptedTypesChecker;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ForwardingReactContext;
+import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ErrorSink;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
@@ -45,7 +46,6 @@ import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.ActionArguments;
 import com.top_logic.layout.view.command.DisabledIf;
-import com.top_logic.layout.view.command.I18NConstants;
 import com.top_logic.layout.view.command.UploadCommand;
 import com.top_logic.layout.view.command.ViewAction;
 import com.top_logic.layout.view.command.ViewCommandModel;
@@ -234,7 +234,7 @@ public class TestViewUploadCommandModel extends AbstractModelAccessTest {
 		assertTrue("The message gives the text of the exception: " + message, message.contains("No space left."));
 		assertFalse("The summary naming the file is the only general message: " + message,
 			message.contains(Resources.getInstance().getString(
-				com.top_logic.layout.react.I18NConstants.ERROR_COMMAND_FAILED)));
+				I18NConstants.ERROR_COMMAND_FAILED)));
 		assertEquals("The upload continues with the files after the failed one.", List.of(OTHER_FILE), _uploaded);
 	}
 

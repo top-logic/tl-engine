@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 
 import jakarta.servlet.http.Part;
 
@@ -17,6 +18,11 @@ import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.UploadHandler;
 import com.top_logic.layout.react.control.CommandErrors;
+import com.top_logic.layout.react.control.ReactCommandHandler;
+import com.top_logic.layout.react.control.dnd.DropSupport;
+import com.top_logic.layout.react.control.dnd.FileDropProbeArguments;
+import com.top_logic.layout.react.control.dnd.FileDropSurface;
+import com.top_logic.layout.react.control.dnd.ItemDropPlace;
 import com.top_logic.layout.react.control.upload.UploadSupport;
 import com.top_logic.tool.execution.ExecutableState;
 
@@ -44,6 +50,9 @@ public class ReactUploadButtonControl extends ReactButtonControl implements Uplo
 
 	private final ReactContext _context;
 
+	/** Takes files dropped on this button, {@code null} while it is no {@link #setDropSurface() surface}. */
+	private FileDropSurface _fileDrops;
+
 	/**
 	 * Creates a new {@link ReactUploadButtonControl}.
 	 *
@@ -60,6 +69,47 @@ public class ReactUploadButtonControl extends ReactButtonControl implements Uplo
 		putState(ACCEPT, UploadSupport.acceptAttribute(model.getAccept()));
 		putState(MULTIPLE, model.isMultiple());
 		putState(UploadSupport.MAX_UPLOAD_SIZE, UploadSupport.maxUploadSize());
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * Dropped files are uploaded like picked ones.
+	 * </p>
+	 *
+	 * @see UploadCommandModel#isDrop()
+	 */
+	@Override
+	public void setDropSurface() {
+		if (_fileDrops == null && _uploadModel.isDrop()) {
+			_fileDrops = new FileDropSurface(this, _context, this::putState,
+				(itemKey, zone) -> ItemDropPlace.CONTROL, command -> getOfferedState());
+			_fileDrops.setCommands(() -> List.of(_uploadModel));
+		}
+	}
+
+	/**
+	 * Answers whether files hovering this button from outside the browser would be accepted.
+	 */
+	@ReactCommandHandler(value = DropSupport.CMD_FILE_DROP_PROBE, technical = true)
+	void handleFileDropProbe(FileDropProbeArguments args) {
+		if (_fileDrops != null) {
+			_fileDrops.probe(args);
+		}
+	}
+
+	@Override
+	protected void onCleanup() {
+		if (_fileDrops != null) {
+			_fileDrops.cleanup();
+		}
+		super.onCleanup();
+	}
+
+	@Override
+	protected Set<String> scriptingPresentationKeys() {
+		return presentationKeys(super.scriptingPresentationKeys(), DropSupport.FILE_DROP_VERDICTS);
 	}
 
 	/**

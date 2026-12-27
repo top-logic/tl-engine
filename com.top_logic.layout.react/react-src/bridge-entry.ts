@@ -133,7 +133,7 @@ export type { TLDragPayload, TLDropZone, TLDropMarker, TLZoneSplit, TLRunningDra
 export { DropHint, NO_DRAG_IMAGE } from './bridge/drop-hint';
 export type { DropVerdict, HintAnchor } from './bridge/drop-hint';
 // Files dragged from outside the browser: the hook connecting a control as their target.
-export { useFileDrop } from './bridge/file-drop';
+export { useFileDrop, WHOLE_CONTROL } from './bridge/file-drop';
 export type { FileDrop, FileDropPlace, FileDropPlaceAt } from './bridge/file-drop';
 export { FILES_TRANSFER_TYPE } from './bridge/file-drag';
 export { startPointerDrag, DRAG_SHIELD_CLASS } from './bridge/pointer-drag';

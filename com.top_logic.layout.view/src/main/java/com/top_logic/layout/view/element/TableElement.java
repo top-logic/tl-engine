@@ -301,7 +301,7 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 		_rowClass = RowFunction.rowClass(context, config);
 		_rowRole = RowFunction.rowRole(context, config);
 		_rowKey = RowFunction.rowKey(context, config);
-		_drops = compileDrops(context, config.getDrops(), dropConfig -> dropConfig.getTarget().signature());
+		_drops = DeclaredDrop.compileAll(context, config.getDrops(), dropConfig -> dropConfig.getTarget().signature());
 		checkRowEdit(context, _drops);
 	}
 

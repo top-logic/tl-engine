@@ -1924,6 +1924,16 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 ERROR_FILE_TYPE_NOT_ACCEPTED__TYPES;
 
 	/**
+	 * @en Upload of "{0}" failed.
+	 */
+	public static ResKey1 ERROR_UPLOAD_FAILED__FILE;
+
+	/**
+	 * @en Only a single file can be uploaded here, but {0} files were selected. No file was uploaded.
+	 */
+	public static ResKey1 ERROR_SINGLE_FILE_EXPECTED__COUNT;
+
+	/**
 	 * @en Assertion at ''{0}'' failed: mismatching state keys {1}
 	 */
 	public static ResKey2 ERROR_ASSERTION_FAILED__ADDRESS_KEYS;

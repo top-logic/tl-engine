@@ -8,6 +8,7 @@ package com.top_logic.layout.react.control.dnd;
 import java.util.List;
 import java.util.Set;
 
+import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.layout.react.I18NConstants;
 
 /**
@@ -206,6 +207,45 @@ public interface DropTarget {
 	 */
 	default void onFileDrop(FileDropEvent event) {
 		throw DropSupport.refused(I18NConstants.ERROR_FILE_DROP_NOT_ACCEPTED);
+	}
+
+	/**
+	 * Applies a drop of files, and runs the given follow-up once the last file has been settled:
+	 * processed, abandoned by the user, or reported as failed.
+	 *
+	 * <p>
+	 * By default, the files are applied by {@link #onFileDrop(FileDropEvent)} and the follow-up runs
+	 * right after it. A target that asks the user while processing a file runs it later. A drop
+	 * refused with an exception does not run it.
+	 * </p>
+	 *
+	 * @param event
+	 *        The files and the location of the drop for each mode.
+	 * @param onSettled
+	 *        Runs once all files are settled.
+	 */
+	default void onFileDrop(FileDropEvent event, Runnable onSettled) {
+		onFileDrop(event);
+		onSettled.run();
+	}
+
+	/**
+	 * Whether this target takes the given one of the dropped files, and at which location.
+	 *
+	 * <p>
+	 * Allows distributing the files of one drop to several targets. The decision is the one
+	 * {@link #onFileDrop(FileDropEvent)} makes for the file in the current situation. Must not modify
+	 * anything.
+	 * </p>
+	 *
+	 * @param event
+	 *        The drop.
+	 * @param file
+	 *        One of the {@link FileDropEvent#files() files} of the drop.
+	 * @return As for {@link #checkFiles(FileDropRequest)}, not offered by default.
+	 */
+	default DropVerdict checkFile(FileDropEvent event, BinaryData file) {
+		return DropVerdict.notOffered(I18NConstants.ERROR_FILE_DROP_NOT_ACCEPTED);
 	}
 
 }

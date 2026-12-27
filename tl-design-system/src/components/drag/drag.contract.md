@@ -40,8 +40,8 @@ Spezifität, eine Lage, die der Block setzt (absolute Zeile, haftende Kopfzelle)
 `drop-onto` steht am Ziel selbst; ein Block, dessen eigene Fläche sie übermalen würde, stellt diese in
 `:where`.
 
-Ein Drop-Ziel ist kein Fokus: kein `outline`, kein `--tl-focus-ring`. Die eine Ausnahme ist `drop-possible` am Baum: er rollt
-selbst, `::before` rollte mit, darum ist sein Rahmen ein gestrichelter `outline`, um `--tl-focus-offset` nach innen gerückt, der dem Fokusring weicht. Fokus und Ziel können zugleich
+Ein Drop-Ziel ist kein Fokus: kein `outline`, kein `--tl-focus-ring`. Die eine Ausnahme ist `drop-possible` an Baum und Raster: sie rollen
+selbst, `::before` rollte mit, darum ist ihr Rahmen ein gestrichelter `outline`, um `--tl-focus-offset` nach innen gerückt, der dem Fokusring weicht. Fokus und Ziel können zugleich
 an einem Element stehen und bleiben unterscheidbar.
 
 ## Ablehnungshinweis

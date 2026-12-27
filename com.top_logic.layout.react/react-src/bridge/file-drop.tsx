@@ -65,13 +65,21 @@ export interface FileDropPlace {
   zone: TLDropZone;
   /** The point of the drop, for a control displaying its items on a surface. */
   point?: TLDropPoint;
+  /**
+   * What tells this place from others of the same key and zone, for a control where the answer of the
+   * server depends on more than these two: the server is asked once for each value. A control
+   * reporting a {@link point} names the square of a grid it lies in ({@link dropSquareOf}), so that
+   * not every move of the pointer asks.
+   */
+  part?: string;
 }
 
 /**
  * The hit test of a control: the place the event points at, with an item split into zones as the
- * given drop modes need.
+ * given drop modes need, `null` where the control takes no files and leaves them to the enclosing
+ * targets.
  */
-export type FileDropPlaceAt = (event: React.DragEvent, modes: readonly string[]) => FileDropPlace;
+export type FileDropPlaceAt = (event: React.DragEvent, modes: readonly string[]) => FileDropPlace | null;
 
 /** What {@link useFileDrop} gives a control to connect. */
 export interface FileDrop {
@@ -85,7 +93,10 @@ export interface FileDrop {
   itemState(key: string): string | undefined;
   /** Whether dropped files are being uploaded, the `aria-busy` of the root element. */
   busy: boolean;
-  /** The place under the pointer, `null` while no files hover the control. Stable for one place. */
+  /**
+   * The place under the pointer, `null` while no files hover the control. Stable for one place: its
+   * {@link FileDropPlace.point} is the one the place was entered at.
+   */
   place: FileDropPlace | null;
   /** The refusal hint and the display of a running upload, to be rendered anywhere in the control. */
   overlay: React.ReactNode;
@@ -180,10 +191,11 @@ export function useFileDrop(placeAt: FileDropPlaceAt): FileDrop {
       return null;
     }
     const place = placeAt(event, modes);
-    if (place.zone === 'none' && modes.every((mode) => mode === DROP_MODE_ONTO)) {
+    if (place === null || (place.zone === 'none' && modes.every((mode) => mode === DROP_MODE_ONTO))) {
       return null;
     }
-    return { drag: dragId, probe: dragId + '|' + (place.key ?? '') + '|' + place.zone, place };
+    const probe = [dragId, place.key ?? '', place.zone, place.part ?? ''].join('|');
+    return { drag: dragId, probe, place };
   };
 
   const onDragOver = (event: React.DragEvent) => {

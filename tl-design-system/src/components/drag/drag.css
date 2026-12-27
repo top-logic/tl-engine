@@ -66,12 +66,12 @@
   border: var(--tl-border-width-sm) dashed var(--tl-border-interactive);
 }
 
-/* Der Baum rollt selbst, und ::before rollte mit: sein Rahmen liegt als outline fest am Kasten. Mit Fokus bleibt der Ring. */
-.tl-tree[data-tl-state~="drop-possible"]::before {
+/* Baum und Raster rollen selbst, und ::before rollte mit: ihr Rahmen liegt als outline fest am Kasten. Mit Fokus bleibt der Ring. */
+:is(.tl-tree, .tl-data-grid)[data-tl-state~="drop-possible"]::before {
   border: 0;
 }
 
-.tl-tree[data-tl-state~="drop-possible"]:not([data-tl-state~="drop-onto"], [data-tl-state~="drop-refused"], :focus-visible) {
+:is(.tl-tree, .tl-data-grid)[data-tl-state~="drop-possible"]:not([data-tl-state~="drop-onto"], [data-tl-state~="drop-refused"], :focus-visible) {
   outline: var(--tl-border-width-sm) dashed var(--tl-border-interactive);
   outline-offset: calc(-1 * var(--tl-focus-offset));
 }

@@ -8,6 +8,7 @@ package com.top_logic.react.flow.server.control;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -19,8 +20,12 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
+import jakarta.servlet.http.Part;
+
 import com.top_logic.basic.Logger;
+import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.UploadHandler;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.dnd.DropArguments;
@@ -32,6 +37,7 @@ import com.top_logic.layout.react.control.dnd.DropProbeArguments;
 import com.top_logic.layout.react.control.dnd.DropSupport;
 import com.top_logic.layout.react.control.dnd.DropTarget;
 import com.top_logic.layout.react.control.dnd.DropZone;
+import com.top_logic.layout.react.control.dnd.FileDropProbeArguments;
 import com.top_logic.layout.react.control.identity.ObjectIdentities;
 import com.top_logic.layout.react.control.overlay.ContextMenuSupport;
 import com.top_logic.layout.react.control.overlay.ContextMenuTarget;
@@ -46,6 +52,7 @@ import com.top_logic.react.flow.operations.SelectionUtil;
 import com.top_logic.react.flow.operations.WidgetTraversal;
 import com.top_logic.tool.execution.ExecutableState;
 
+import de.haumacher.msgbuf.data.DataObject;
 import de.haumacher.msgbuf.graph.DefaultScope;
 import de.haumacher.msgbuf.graph.SharedGraphNode;
 import de.haumacher.msgbuf.io.StringR;
@@ -72,7 +79,8 @@ import de.haumacher.msgbuf.observer.Listener;
  * or on a drop region without a user object, is a {@link DropMode#CONTROL} drop on the diagram as a
  * whole. The client reports the point of the drop in the coordinate system of the target: relative
  * to the upper left corner of the element dropped onto, or to the origin of the diagram, in diagram
- * units.
+ * units. Files dragged from outside the browser are dropped on the same places, by an
+ * {@link #handleUpload(DisplayContext, Collection) upload} to the control.
  * </p>
  *
  * <p>
@@ -83,7 +91,7 @@ import de.haumacher.msgbuf.observer.Listener;
  * menu never changes the selection.
  * </p>
  */
-public class FlowDiagramControl extends ReactControl implements FlowControlCommon {
+public class FlowDiagramControl extends ReactControl implements FlowControlCommon, UploadHandler {
 
 	/** The React module identifier for the flow diagram component. */
 	public static final String REACT_MODULE = "TLFlowDiagram";
@@ -102,6 +110,12 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 
 	/** @see DropSupport#DROP_VERDICTS */
 	public static final String DROP_VERDICTS = DropSupport.DROP_VERDICTS;
+
+	/** @see DropSupport#CMD_FILE_DROP_PROBE */
+	public static final String CMD_FILE_DROP_PROBE = DropSupport.CMD_FILE_DROP_PROBE;
+
+	/** @see DropSupport#FILE_DROP_VERDICTS */
+	public static final String FILE_DROP_VERDICTS = DropSupport.FILE_DROP_VERDICTS;
 
 	/**
 	 * State key holding whether the client shows the diagram of the {@link #DIAGRAM_STATE} in the
@@ -209,11 +223,11 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 	}
 
 	/**
-	 * Makes the diagram accept a drop of the objects the given target accepts, and applies such a
-	 * drop through it.
+	 * Makes the diagram accept a drop of the objects and files the given target accepts, and applies
+	 * such a drop through it.
 	 *
 	 * @param dropTarget
-	 *        What dropped objects are done with, or {@code null} to accept no drop again.
+	 *        What dropped objects and files are done with, or {@code null} to accept no drop again.
 	 */
 	public void setDropTarget(DropTarget dropTarget) {
 		_dropSupport.setTarget(dropTarget);
@@ -221,8 +235,9 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 	}
 
 	/**
-	 * Announces the {@link DropTarget#acceptedKinds() accepted kinds} and the
-	 * {@link DropTarget#dropModes() modes} of the drop operations to the client again, after the
+	 * Announces the {@link DropTarget#acceptedKinds() accepted kinds}, the
+	 * {@link DropTarget#dropModes() modes} of the drop operations and the
+	 * {@link DropTarget#fileDrops() file drops} to the client again, after the
 	 * {@link #setDropTarget(DropTarget) drop target's} answers changed.
 	 */
 	public void refreshDropTarget() {
@@ -661,6 +676,29 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 	}
 
 	/**
+	 * Answers whether files hovering this diagram from outside the browser would be accepted, see
+	 * {@link DropSupport#probeFiles(FileDropProbeArguments, DropPlace.Resolver)}.
+	 */
+	@ReactCommandHandler(value = CMD_FILE_DROP_PROBE, technical = true)
+	void handleFileDropProbe(FileDropProbeArguments args) {
+		putState(FILE_DROP_VERDICTS, _dropSupport.probeFiles(args, this::dropPlace));
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * The upload is a drop of files on this diagram, see
+	 * {@link DropSupport#upload(Collection, DropPlace.Resolver)}.
+	 * </p>
+	 */
+	@Override
+	public DataObject handleUpload(DisplayContext context, Collection<Part> parts) {
+		_dropSupport.upload(parts, this::dropPlace);
+		return null;
+	}
+
+	/**
 	 * The place of a drop made onto the element with the given client-side ID, or on the diagram as
 	 * a whole.
 	 *
@@ -864,7 +902,7 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 	 */
 	@Override
 	protected Set<String> scriptingPresentationKeys() {
-		return presentationKeys(super.scriptingPresentationKeys(), DROP_VERDICTS,
+		return presentationKeys(super.scriptingPresentationKeys(), DROP_VERDICTS, FILE_DROP_VERDICTS,
 			ContextMenuSupport.REPORTS_CONTEXT_MENU);
 	}
 

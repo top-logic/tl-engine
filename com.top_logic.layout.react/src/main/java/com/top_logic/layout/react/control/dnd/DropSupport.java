@@ -396,8 +396,7 @@ public final class DropSupport {
 	/**
 	 * The state announcing the {@link #setTarget(DropTarget) target} to the client: the values of
 	 * {@link #DROP_ACCEPTS_ANY}, {@link #DROP_ACCEPTS}, {@link #DROP_MODES},
-	 * {@link #DROP_MODES_BY_KIND} and {@link #FILE_DROPS}, by state key; with file drops offered also
-	 * the {@link UploadSupport#MAX_UPLOAD_SIZE}.
+	 * {@link #DROP_MODES_BY_KIND}, and those of {@link #fileTargetState()}, by state key.
 	 *
 	 * <p>
 	 * The owner puts them into its state whenever the target or its answers change.
@@ -417,8 +416,19 @@ public final class DropSupport {
 			}
 		}
 		result.put(DROP_MODES_BY_KIND, modesByKind);
+		result.putAll(fileTargetState());
+		return result;
+	}
 
+	/**
+	 * The part of {@link #targetState()} about files, for an owner announcing by itself which dragged
+	 * objects it accepts: the value of {@link #FILE_DROPS}, and with file drops offered also the
+	 * {@link UploadSupport#MAX_UPLOAD_SIZE}, by state key.
+	 */
+	public Map<String, Object> fileTargetState() {
+		DropTarget target = _target;
 		List<FileDropOffer> offers = target == null ? List.of() : target.fileDrops();
+		Map<String, Object> result = new LinkedHashMap<>();
 		result.put(FILE_DROPS, offers.stream().map(DropSupport::fileDropState).toList());
 		if (!offers.isEmpty()) {
 			result.put(UploadSupport.MAX_UPLOAD_SIZE, Long.valueOf(UploadSupport.maxUploadSize()));

@@ -43,6 +43,7 @@ import com.top_logic.layout.react.ForwardingReactContext;
 import com.top_logic.layout.react.UploadHandler;
 import com.top_logic.layout.react.control.ErrorSink;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.datagrid.ReactDataGridControl;
 import com.top_logic.layout.react.control.dnd.DropArguments;
 import com.top_logic.layout.react.control.dnd.DropMarker;
 import com.top_logic.layout.react.control.dnd.DropMode;
@@ -73,14 +74,18 @@ import com.top_logic.layout.view.element.TreeElement;
 import com.top_logic.layout.view.element.TreeFileDropConfig;
 import com.top_logic.layout.view.element.TreeTableElement;
 import com.top_logic.layout.view.form.FieldControlService;
+import com.top_logic.layout.view.list.DataGridDropConfig;
+import com.top_logic.layout.view.list.DataGridDropOperationConfig;
+import com.top_logic.layout.view.list.DataGridElement;
+import com.top_logic.layout.view.list.DataGridFileDropConfig;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
 
 /**
- * Tests the {@code <file-drop>} of a {@code <tree>}, a {@code <table>} and a {@code <tree-table>} on
- * the controls the elements are built as: what is announced to the client, the answers to probes,
+ * Tests the {@code <file-drop>} of a {@code <tree>}, a {@code <table>}, a {@code <tree-table>} and a
+ * {@code <data-grid>} on the controls the elements are built as: what is announced to the client, the answers to probes,
  * and the uploads that drop files.
  */
 public class TestFileDrop extends BasicTestCase {
@@ -497,6 +502,109 @@ public class TestFileDrop extends BasicTestCase {
 		assertEquals(B, ArgumentsProbe.SEEN.get(0).get("folder"));
 	}
 
+	/** Both kinds of drops stand in the list of a data grid, each with the arguments of a cell. */
+	public void testDataGridDrops() throws Exception {
+		List<DataGridDropOperationConfig> drops = read("data-grid", DataGridElement.Config.class, gridXml("",
+			"<drop column-as='lane'>" + PROBE + "</drop><file-drop row-as='line'>" + PROBE + "</file-drop>")).getDrops();
+
+		assertInstanceof(drops.get(0), DataGridDropConfig.class);
+		assertInstanceof(drops.get(1), DataGridFileDropConfig.class);
+		assertEquals(List.of("objects", "lane", "row", "x", "y"), names(drops.get(0)));
+		assertEquals(List.of("file", "column", "line", "x", "y"), names(drops.get(1)));
+	}
+
+	/**
+	 * Files are dropped on a column of a data grid without rows, also where the drop names a card of
+	 * it.
+	 */
+	public void testDataGrid() throws Exception {
+		ReactControl grid = grid("", "<file-drop accept='.pdf' column-channel='" + TARGET + "' "
+			+ "refuse-if=\"if($column == 'b', 'No files in b.')\">" + PROBE + "</file-drop>");
+		String column = (String) columnState(grid, 0).get(ReactDataGridControl.COLUMN_KEY);
+
+		assertEquals(1, ((List<?>) state(grid).get(DropSupport.FILE_DROPS)).size());
+		assertTrue(state(grid).containsKey(UploadSupport.MAX_UPLOAD_SIZE));
+		assertEquals(List.of(), state(grid).get(DropSupport.DROP_ACCEPTS));
+		assertEquals(Boolean.FALSE, state(grid).get(DropSupport.DROP_ACCEPTS_ANY));
+
+		for (String key : List.of(column, cardKey(grid, 0))) {
+			Map<?, ?> verdict = probeAt(grid, key, DropZone.MIDDLE, PDF);
+			assertEquals(DropMarker.INTO.wireName(), verdict.get(DropSupport.VERDICT_MARKER));
+			assertEquals("The cell is marked.", column, verdict.get(DropSupport.VERDICT_MARKER_KEY));
+		}
+		Map<?, ?> refused =
+			probeAt(grid, (String) columnState(grid, 1).get(ReactDataGridControl.COLUMN_KEY), DropZone.MIDDLE, PDF);
+		assertEquals("No files in b.", refused.get(DropSupport.VERDICT_REASON));
+		assertNotOffered(probeAt(grid, null, DropZone.NONE, PDF));
+
+		dropAt(grid, column, DropZone.MIDDLE, "one.pdf", "two.xyz");
+		dropAt(grid, cardKey(grid, 0), DropZone.MIDDLE, "three.pdf");
+		assertEquals(List.of("one.pdf", "three.pdf"), processed());
+		for (ActionArguments seen : ArgumentsProbe.SEEN) {
+			assertEquals(A, seen.get("column"));
+			assertNull(seen.get("row"));
+		}
+		assertEquals(A, _target.get());
+		assertEquals(1, _shown.size());
+
+		dropAt(grid, cardKey(grid, 1), DropZone.MIDDLE, "four.pdf");
+		assertShown("four.pdf", "No files in b.");
+		CommandFailures.failure(() -> dropAt(grid, "unknown", DropZone.MIDDLE, "five.pdf"));
+		assertEquals(2, processed().size());
+	}
+
+	/** Files dropped on a cell of a data grid with rows refer to its column and its row. */
+	public void testDataGridWithRows() throws Exception {
+		ReactControl grid = grid("rows=\"['r', 's']\" row=\"if($element == 'a', 'r', 's')\"",
+			"<file-drop>" + PROBE + "</file-drop>");
+		Map<?, ?> row = (Map<?, ?>) ((List<?>) state(grid).get(ReactDataGridControl.ROWS)).get(1);
+		Map<?, ?> cell = (Map<?, ?>) ((List<?>) row.get(ReactDataGridControl.ROW_CELLS)).get(0);
+
+		dropAt(grid, (String) cell.get(ReactDataGridControl.CELL_KEY), DropZone.MIDDLE, "one.pdf");
+		assertEquals(A, ArgumentsProbe.SEEN.get(0).get("column"));
+		assertEquals("s", ArgumentsProbe.SEEN.get(0).get("row"));
+	}
+
+	/** A data grid with a drop of objects only takes no files, and the drop is applied as before. */
+	public void testDataGridObjects() throws Exception {
+		ReactControl grid = grid("", "<drag kind='card'/><drop accept='card'>" + PROBE + "</drop>");
+		String target = (String) columnState(grid, 1).get(ReactDataGridControl.COLUMN_KEY);
+
+		assertEquals(List.of(), state(grid).get(DropSupport.FILE_DROPS));
+		assertNotOffered(probeAt(grid, target, DropZone.MIDDLE, PDF));
+		CommandFailures.failure(() -> dropAt(grid, target, DropZone.MIDDLE, "one.pdf"));
+		assertEquals(List.of(), ArgumentsProbe.SEEN);
+
+		Map<String, Object> arguments = new HashMap<>();
+		arguments.put(DropArguments.SOURCE, grid.getID());
+		arguments.put(DropArguments.KEYS, List.of(cardKey(grid, 0)));
+		arguments.put(DropPlaceArguments.TARGET_KEY, target);
+		arguments.put(DropPlaceArguments.ZONE, DropZone.NONE.wireName());
+		grid.executeClientCommand(DropSupport.CMD_DROP, arguments);
+		assertEquals(List.of(A), ArgumentsProbe.SEEN.get(0).value());
+		assertEquals(B, ArgumentsProbe.SEEN.get(0).get("column"));
+	}
+
+	/** A displayed data grid of the columns and cards {@link #A} and {@link #B} with the given drops. */
+	private ReactControl grid(String attributes, String drops) throws ConfigurationException {
+		return control("data-grid", DataGridElement.Config.class, gridXml(attributes, drops));
+	}
+
+	private static String gridXml(String attributes, String drops) {
+		return "<data-grid columns=\"['a', 'b']\" items=\"['a', 'b']\" column=\"$element\" " + attributes + "><card><text input='element'/></card>" + drops
+			+ "</data-grid>";
+	}
+
+	private static Map<?, ?> columnState(ReactControl grid, int index) {
+		return (Map<?, ?>) ((List<?>) state(grid).get(ReactDataGridControl.COLUMNS)).get(index);
+	}
+
+	/** The client-side key of the only card of the given column of a grid without rows. */
+	private static String cardKey(ReactControl grid, int column) {
+		Map<?, ?> card = (Map<?, ?>) ((List<?>) columnState(grid, column).get(ReactDataGridControl.COLUMN_CARDS)).get(0);
+		return (String) card.get(ReactDataGridControl.CARD_KEY);
+	}
+
 	private static final String COLUMNS = "<columns><computed-column name='value' type='tl.core:String'>"
 		+ "<value>$row</value></computed-column></columns>";
 
@@ -526,12 +634,18 @@ public class TestFileDrop extends BasicTestCase {
 
 	/** The verdict on files of the given types hovering the given object. */
 	private Map<?, ?> probe(ReactControl control, String target, DropZone zone, String... types) {
+		return probeAt(control, target == null ? null : key(control, target), target == null ? DropZone.NONE : zone,
+			types);
+	}
+
+	/** The verdict on files of the given types hovering the item with the given client-side key. */
+	private Map<?, ?> probeAt(ReactControl control, String key, DropZone zone, String... types) {
 		String id = "p" + _probes++;
 		Map<String, Object> arguments = new HashMap<>();
-		if (target != null) {
-			arguments.put(DropPlaceArguments.TARGET_KEY, key(control, target));
+		if (key != null) {
+			arguments.put(DropPlaceArguments.TARGET_KEY, key);
 		}
-		arguments.put(DropPlaceArguments.ZONE, (target == null ? DropZone.NONE : zone).wireName());
+		arguments.put(DropPlaceArguments.ZONE, zone.wireName());
 		arguments.put(FileDropProbeArguments.DRAG, "drag");
 		arguments.put(FileDropProbeArguments.PROBE, id);
 		arguments.put(FileDropProbeArguments.TYPES, List.of(types));
@@ -543,11 +657,16 @@ public class TestFileDrop extends BasicTestCase {
 
 	/** Drops files of the given names on the given object, {@code null} for a drop beside them. */
 	private static void drop(ReactControl control, String target, DropZone zone, String... names) {
+		dropAt(control, target == null ? null : key(control, target), target == null ? DropZone.NONE : zone, names);
+	}
+
+	/** Drops files of the given names on the item with the given client-side key. */
+	private static void dropAt(ReactControl control, String key, DropZone zone, String... names) {
 		List<Part> parts = new ArrayList<>();
-		if (target != null) {
-			parts.add(new TextPart(DropPlaceArguments.TARGET_KEY, null, key(control, target)));
+		if (key != null) {
+			parts.add(new TextPart(DropPlaceArguments.TARGET_KEY, null, key));
 		}
-		parts.add(new TextPart(DropPlaceArguments.ZONE, null, (target == null ? DropZone.NONE : zone).wireName()));
+		parts.add(new TextPart(DropPlaceArguments.ZONE, null, zone.wireName()));
 		for (String name : names) {
 			parts.add(new TextPart(UploadSupport.FILE_PART, name, "content"));
 		}

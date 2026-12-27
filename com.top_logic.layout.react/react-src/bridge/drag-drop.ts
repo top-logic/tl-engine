@@ -100,6 +100,20 @@ export function putDropPoint(
   return args;
 }
 
+/**
+ * Edge length, in the units of the surface, of the squares {@link dropSquareOf} tells apart.
+ */
+const DROP_SQUARE_SIZE = 10;
+
+/**
+ * Names the square of a grid over the surface of a control the given point lies in. A probe stands for
+ * such a square: the server is asked once per drag, item and square, not on every move of the pointer,
+ * also where its answer depends on the point.
+ */
+export function dropSquareOf(point: TLDropPoint): string {
+  return Math.floor(point.x / DROP_SQUARE_SIZE) + '|' + Math.floor(point.y / DROP_SQUARE_SIZE);
+}
+
 /** What a drag carries from the control it started in to the control it is dropped on. */
 export interface TLDragPayload {
   /** Id of the control the drag started in. */

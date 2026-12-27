@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 
-// Files dragged from outside the browser onto a tree and a table, alone and within an enclosing
+// Files dragged from outside the browser onto a tree, a table and a data grid, alone and within an enclosing
 // target, and what the window does with files nobody takes.
 
 /** The listener of each mounted control for the updates the server sends, by control ID. */
@@ -20,6 +20,7 @@ import { React, TLChild, register, registerPart, useFileDrop, useTLState } from 
 import type { TLCellProps } from 'tl-react-bridge';
 import TLTreeView from './TLTreeView';
 import TLTableView from './TLTableView';
+import TLDataGrid from './TLDataGrid';
 import TLFileUpload from './TLFileUpload';
 import TLImageField from './TLImageField';
 import TLValueList from './TLValueList';
@@ -88,6 +89,7 @@ beforeAll(() => {
   register('FileDropText', Text);
   register('TLTreeView', TLTreeView);
   register('TLTableView', TLTableView);
+  register('TLDataGrid', TLDataGrid);
   register('TLFileUpload', TLFileUpload);
   register('TLImageField', TLImageField);
   register('TLValueList', TLValueList);
@@ -171,10 +173,23 @@ const tableState = (extra: Record<string, unknown>) => ({
   ...extra,
 });
 
+const card = (key: string) => ({ key, content: { controlId: 'text-' + key, module: 'FileDropText', state: {} } });
+
+const gridState = (extra: Record<string, unknown>) => ({
+  columns: [
+    { key: 'n0', label: 'Open', count: 2, cards: [card('c0'), card('c1')] },
+    { key: 'n1', label: 'Done', count: 0, cards: [] },
+  ],
+  rows: [],
+  selected: [],
+  ...extra,
+});
+
 /** The controls whose items are targets: their module, state and the selector of an item. */
 const KINDS = [
   { name: 'tree', module: 'TLTreeView', state: treeState, item: '[data-drop-node="n0"]' },
   { name: 'table', module: 'TLTableView', state: tableState, item: '[data-drop-row="n0"]' },
+  { name: 'data grid', module: 'TLDataGrid', state: gridState, item: '[data-drop-cell="n0"]' },
 ];
 
 function mountNested(module: string, state: Record<string, unknown>, outerModes: string[] = ['control']): void {
@@ -384,6 +399,52 @@ describe.each(KINDS)('files over a $name', ({ module, state, item }) => {
     drag('dragover', document.body, files);
     act(() => { window.dispatchEvent(new Event('pointermove')); });
     expect(words(INNER_ID)).not.toContain('drop-possible');
+  });
+});
+
+describe('files over a data grid', () => {
+  const cardElement = (key: string) => find(`[data-tl-item="${key}"]`);
+
+  it('are dropped on the cell of the card they are over', async () => {
+    mountControl(INNER_ID, 'TLDataGrid', gridState({ fileDrops: [offer('onto')] }));
+    for (const target of [cardElement('c0'), cardElement('c1'), find('[data-drop-cell="n0"]')]) {
+      drag('dragover', target, transfer([PNG]));
+    }
+    await settle();
+    expect(probes().map((probe) => [probe.args.targetKey, probe.args.zone])).toEqual([['n0', 'middle']]);
+    answer({ accepted: true, marker: 'into', markerKey: 'n0' });
+    expect(find('[data-drop-cell="n0"]').getAttribute('data-tl-state')).toBe('drop-onto');
+    expect(cardElement('c1').getAttribute('data-tl-state')).toBeNull();
+
+    drag('drop', cardElement('c1'), transfer([PNG]));
+    await settle();
+    expect(uploads.map((upload) => upload.get('targetKey'))).toEqual(['n0']);
+  });
+
+  it('are dropped on a cell of a row', async () => {
+    mountControl(INNER_ID, 'TLDataGrid', {
+      ...gridState({ fileDrops: [offer('onto')] }),
+      columns: [{ key: 'open', label: 'Open', count: 1 }],
+      rows: [{ key: 'r0', label: 'Bugs', count: 1, cells: [{ key: 'x0', cards: [card('c0')] }] }],
+    });
+    drag('dragover', cardElement('c0'), transfer([PNG]));
+    drag('dragover', find('.tl-data-grid__row-header'), transfer([PNG]));
+    await settle();
+    expect(probes().map((probe) => probe.args.targetKey)).toEqual(['x0']);
+  });
+
+  it('are inserted at the nearest card where the target asks for a place in the order', async () => {
+    mountControl(INNER_ID, 'TLDataGrid', gridState({ fileDrops: [offer('ordered')] }));
+    // Without a layout, the pointer is below the cards.
+    drag('dragover', cardElement('c0'), transfer([PNG]));
+    await settle();
+    expect(probes()[0].args).toMatchObject({ targetKey: 'c1', zone: 'lower' });
+    answer({ accepted: true, marker: 'after', markerKey: 'c1' });
+    expect(cardElement('c1').getAttribute('data-tl-state')).toBe('drop-after');
+
+    drag('dragover', find('[data-drop-cell="n1"]'), transfer([PNG]));
+    await settle();
+    expect(probes()[1].args).toMatchObject({ targetKey: 'n1', zone: 'none' });
   });
 });
 

@@ -7,7 +7,6 @@ package com.top_logic.layout.react.control.dnd;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumMap;
@@ -19,15 +18,13 @@ import java.util.function.Function;
 
 import jakarta.servlet.http.Part;
 
-import com.top_logic.basic.config.ConfigurationDescriptor;
-import com.top_logic.basic.config.ConfigurationException;
-import com.top_logic.basic.config.PropertyDescriptor;
-import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.upload.UploadArguments;
+import com.top_logic.layout.react.control.upload.UploadParts;
 import com.top_logic.layout.react.control.upload.UploadSupport;
 import com.top_logic.layout.react.scripting.ScriptingSession;
 import com.top_logic.tool.execution.ExecutableState;
@@ -192,13 +189,6 @@ public final class DropSupport {
 	 * @see FileDropProbeArguments
 	 */
 	public static final String CMD_FILE_DROP_PROBE = "fileDropProbe";
-
-	/**
-	 * The {@link DropPlaceArguments} the {@link #upload(Collection, DropPlace.Resolver) upload} of
-	 * dropped files transmits, each as a text part of the name of the argument.
-	 */
-	private static final List<String> PLACE_PARTS = List.of(DropPlaceArguments.TARGET_KEY,
-		DropPlaceArguments.ZONE, DropPlaceArguments.X, DropPlaceArguments.Y);
 
 	/** The command applying a drop the client made, see {@link DropArguments}. */
 	public static final String CMD_DROP = "drop";
@@ -628,6 +618,16 @@ public final class DropSupport {
 	}
 
 	/**
+	 * Whether files can currently be dropped on the owner: its state of the command
+	 * {@link UploadArguments#COMMAND_NAME}, see {@link ReactControl#scriptingCommandState(String)}.
+	 */
+	public ExecutableState uploadState() {
+		return _target == null || _target.fileDrops().isEmpty()
+			? ExecutableState.createDisabledState(I18NConstants.ERROR_FILE_DROP_NOT_ACCEPTED)
+			: ExecutableState.EXECUTABLE;
+	}
+
+	/**
 	 * Applies the upload a client drops files with: the files, and the place of the drop as text
 	 * parts named like the {@link DropPlaceArguments}.
 	 *
@@ -643,31 +643,12 @@ public final class DropSupport {
 		DropPlaceArguments args;
 		List<BinaryData> files;
 		try {
-			args = placeArguments(parts);
+			args = UploadParts.readParameters(DropPlaceArguments.class, parts);
 			files = UploadSupport.toBinaryData(parts);
 		} catch (IOException ex) {
 			throw new UncheckedIOException("Reading the dropped files failed.", ex);
 		}
 		dropFiles(args, files, places);
-	}
-
-	private static DropPlaceArguments placeArguments(Collection<Part> parts) throws IOException {
-		DropPlaceArguments result = TypedConfiguration.newConfigItem(DropPlaceArguments.class);
-		ConfigurationDescriptor descriptor = result.descriptor();
-		for (Part part : parts) {
-			String name = part.getName();
-			if (!PLACE_PARTS.contains(name)) {
-				continue;
-			}
-			String value = new String(part.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-			PropertyDescriptor property = descriptor.getProperty(name);
-			try {
-				result.update(property, property.getValueProvider().getValue(name, value));
-			} catch (ConfigurationException ex) {
-				throw new IllegalArgumentException("Invalid value of '" + name + "' in a drop of files: " + value, ex);
-			}
-		}
-		return result;
 	}
 
 	/**

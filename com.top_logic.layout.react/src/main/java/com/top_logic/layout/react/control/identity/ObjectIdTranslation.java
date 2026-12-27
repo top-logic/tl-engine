@@ -189,9 +189,20 @@ public final class ObjectIdTranslation {
 	 *         If a key designates no object the control displaying it has at hand.
 	 */
 	public static Map<String, Object> keysToIds(ReactCommand step, ReactControl target, ControlReferences controls) {
+		return ReactCommands.arguments(withIds(step, target, controls));
+	}
+
+	/**
+	 * The given recorded step in the form it is dispatched in, see
+	 * {@link #keysToIds(ReactCommand, ReactControl, ControlReferences)}.
+	 *
+	 * @return A copy with ids in place of keys, the step itself if it has no
+	 *         {@link DisplayedObjectId} properties.
+	 */
+	public static ReactCommand withIds(ReactCommand step, ReactControl target, ControlReferences controls) {
 		List<IdGroup> groups = idGroups(step.descriptor());
 		if (groups.isEmpty()) {
-			return ReactCommands.arguments(step);
+			return step;
 		}
 		ReactCommand resolved = TypedConfiguration.copy(step);
 		for (IdGroup group : groups) {
@@ -217,7 +228,7 @@ public final class ObjectIdTranslation {
 				}
 			}
 		}
-		return ReactCommands.arguments(resolved);
+		return resolved;
 	}
 
 	private static String idOf(ObjectIdentities identities, String recorded) {

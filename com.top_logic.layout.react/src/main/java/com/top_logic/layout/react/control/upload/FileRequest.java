@@ -102,11 +102,26 @@ public final class FileRequest implements ReactCommandTarget, UploadHandler {
 
 		private Surroundings _surroundings;
 
+		private final String _opener;
+
+		/**
+		 * Creates a {@link Collector} for a command whose opener needs not be known.
+		 *
+		 * @see #Collector(String)
+		 */
+		public Collector() {
+			this(null);
+		}
+
 		/**
 		 * Creates a {@link Collector} for the commands the current thread executes until it is
 		 * {@link #close() closed}.
+		 *
+		 * @param opener
+		 *        See {@link FileRequest#getOpener()}.
 		 */
-		public Collector() {
+		public Collector(String opener) {
+			_opener = opener;
 			CURRENT.set(this);
 		}
 
@@ -149,14 +164,17 @@ public final class FileRequest implements ReactCommandTarget, UploadHandler {
 
 	private final Surroundings _surroundings;
 
+	private final String _opener;
+
 	private FileRequest(ReactContext context, FileChooserDisplay chooser, Receiver receiver,
-			Surroundings surroundings) {
+			Surroundings surroundings, String opener) {
 		_context = context;
 		_queue = context.getSSEQueue();
 		_id = _queue.allocateId();
 		_chooser = chooser;
 		_receiver = receiver;
 		_surroundings = surroundings;
+		_opener = opener;
 	}
 
 	/**
@@ -170,9 +188,11 @@ public final class FileRequest implements ReactCommandTarget, UploadHandler {
 	 *        Processes the files. The offer of the chooser is a help for the user only; the receiver
 	 *        checks the files.
 	 * @throws TopLogicException
-	 *         If the command is not executed for a client command. Only the browser of a user can
-	 *         open a file chooser: there is none for a command an agent, a script or a background
-	 *         job executes.
+	 *         If nobody can serve the request. The browser of the user serves the request of a
+	 *         client command, an agent or a replayed script the one of a command it dispatches
+	 *         through the headless interface, see
+	 *         {@link com.top_logic.layout.react.scripting.ScriptingSession#FILE_REQUEST}. There is
+	 *         nobody to serve one of a background job.
 	 */
 	public static void open(ReactContext context, FileChooserDisplay chooser, Receiver receiver) {
 		Collector collector = CURRENT.get();
@@ -181,7 +201,7 @@ public final class FileRequest implements ReactCommandTarget, UploadHandler {
 		}
 		// The client opens a single file chooser per command.
 		collector.discard();
-		FileRequest request = new FileRequest(context, chooser, receiver, collector._surroundings);
+		FileRequest request = new FileRequest(context, chooser, receiver, collector._surroundings, collector._opener);
 		request._queue.openFileRequest(request);
 		collector._request = request;
 	}
@@ -221,6 +241,20 @@ public final class FileRequest implements ReactCommandTarget, UploadHandler {
 	}
 
 	/**
+	 * The semantic address of the control whose command opened this request, <code>null</code> if
+	 * it is not known.
+	 *
+	 * <p>
+	 * The address is known for a command that is recorded, and for one dispatched through the
+	 * headless interface. It identifies the request in another session, where it has another
+	 * {@link #getID() ID}.
+	 * </p>
+	 */
+	public String getOpener() {
+		return _opener;
+	}
+
+	/**
 	 * What the file chooser offers.
 	 */
 	public FileChooserDisplay getChooser() {
@@ -254,6 +288,16 @@ public final class FileRequest implements ReactCommandTarget, UploadHandler {
 			_surroundings.run(onSettled -> _receiver.receive(files, onSettled));
 		}
 		return null;
+	}
+
+	@Override
+	public Class<? extends UploadArguments> uploadArgumentsType() {
+		return FileRequestUploadArguments.class;
+	}
+
+	@Override
+	public void recordUpload(UploadArguments arguments) {
+		((FileRequestUploadArguments) arguments).setOpenedBy(_opener);
 	}
 
 	@Override

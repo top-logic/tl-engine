@@ -23,6 +23,7 @@ import com.top_logic.layout.react.control.dnd.DropSupport;
 import com.top_logic.layout.react.control.dnd.FileDropProbeArguments;
 import com.top_logic.layout.react.control.dnd.FileDropSurface;
 import com.top_logic.layout.react.control.dnd.ItemDropPlace;
+import com.top_logic.layout.react.control.upload.UploadArguments;
 import com.top_logic.layout.react.control.upload.UploadSupport;
 import com.top_logic.tool.execution.ExecutableState;
 
@@ -137,4 +138,13 @@ public class ReactUploadButtonControl extends ReactButtonControl implements Uplo
 		}
 		return null;
 	}
+
+	@Override
+	public ExecutableState scriptingCommandState(String command) {
+		if (UploadArguments.COMMAND_NAME.equals(command)) {
+			return getOfferedState();
+		}
+		return super.scriptingCommandState(command);
+	}
+
 }

@@ -19,13 +19,20 @@ import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
+import com.top_logic.basic.io.binary.scan.UploadSecurityService;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.DisplayContext;
+import com.top_logic.layout.basic.DefaultDisplayContext;
 import com.top_logic.layout.form.values.edit.editor.AcceptedTypesChecker;
 import com.top_logic.layout.form.values.edit.editor.I18NConstants;
 import com.top_logic.layout.provider.label.FileSizeLabelProvider;
 import com.top_logic.layout.react.UploadHandler;
 import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ErrorSink;
+import com.top_logic.layout.react.control.ReactCommandTarget;
+import com.top_logic.util.error.TopLogicException;
+
+import de.haumacher.msgbuf.data.DataObject;
 
 /**
  * Helpers shared by {@link UploadHandler} controls for turning multipart upload {@link Part}s into
@@ -243,6 +250,67 @@ public class UploadSupport {
 		Set<String> result = new LinkedHashSet<>();
 		StringServices.addStringsToCollection(acceptedTypes, ',', result);
 		return result;
+	}
+
+	/**
+	 * The first of the given parts whose size exceeds the {@link UploadHandler#maxUploadSize() limit}
+	 * of the given handler, <code>null</code> if all of them stay within it.
+	 */
+	public static Part oversizedPart(UploadHandler handler, Collection<Part> parts) {
+		long limit = handler.maxUploadSize();
+		if (limit > 0) {
+			for (Part part : parts) {
+				if (part.getSize() > limit) {
+					return part;
+				}
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * The message telling the user that a file exceeds the given size limit in bytes.
+	 */
+	public static ResKey tooLarge(long limit) {
+		return com.top_logic.layout.react.I18NConstants.ERROR_UPLOAD_TOO_LARGE__LIMIT.fill(sizeLabel(limit));
+	}
+
+	/**
+	 * Hands an upload that no servlet container has received to its handler, checked like one from
+	 * the browser: each file must pass the {@link UploadSecurityService} and stay within the
+	 * {@link UploadHandler#maxUploadSize() size limit}.
+	 *
+	 * <p>
+	 * A refusal and a failure of the handler are shown in the window of the handler, as for an upload
+	 * from the browser, and are thrown to the caller.
+	 * </p>
+	 *
+	 * @param target
+	 *        The control or {@link FileRequest} taking the files, an {@link UploadHandler}.
+	 * @param arguments
+	 *        The files and texts to upload. Objects are named by the ids the handler displays them
+	 *        under.
+	 * @return See {@link UploadHandler#handleUpload(DisplayContext, Collection)}.
+	 */
+	public static DataObject upload(ReactCommandTarget target, UploadArguments arguments) {
+		UploadHandler handler = (UploadHandler) target;
+		try {
+			for (UploadedFile file : arguments.getFiles()) {
+				ResKey refusal = UploadSecurityService.checkUpload(file.getContent());
+				if (refusal != null) {
+					throw new TopLogicException(refusal);
+				}
+			}
+			List<Part> parts = UploadParts.toParts(arguments);
+			if (oversizedPart(handler, parts) != null) {
+				throw new TopLogicException(tooLarge(handler.maxUploadSize()));
+			}
+			return handler.handleUpload(DefaultDisplayContext.getDisplayContext(), parts);
+		} catch (RuntimeException ex) {
+			CommandErrors.report(CommandErrors.errorSink(target), ex, "Upload on " + target.getClass().getName(),
+				UploadSupport.class);
+			throw ex;
+		}
 	}
 
 	/**

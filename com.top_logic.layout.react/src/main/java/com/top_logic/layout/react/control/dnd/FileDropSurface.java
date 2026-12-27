@@ -163,6 +163,15 @@ public final class FileDropSurface {
 	}
 
 	/**
+	 * Whether files can currently be dropped on the control.
+	 *
+	 * @see DropSupport#uploadState()
+	 */
+	public ExecutableState uploadState() {
+		return _support.uploadState();
+	}
+
+	/**
 	 * Applies the upload of files dropped on the control.
 	 *
 	 * @see DropSupport#upload(Collection, DropPlace.Resolver)

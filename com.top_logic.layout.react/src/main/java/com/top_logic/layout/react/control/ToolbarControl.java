@@ -18,9 +18,12 @@ import com.top_logic.layout.react.UploadHandler;
 import com.top_logic.layout.react.control.button.CommandModel;
 import com.top_logic.layout.react.control.dnd.DropSupport;
 import com.top_logic.layout.react.control.dnd.DropTarget;
+import com.top_logic.layout.react.control.dnd.DropUploadArguments;
 import com.top_logic.layout.react.control.dnd.FileDropProbeArguments;
 import com.top_logic.layout.react.control.dnd.FileDropSurface;
+import com.top_logic.layout.react.control.upload.UploadArguments;
 import com.top_logic.layout.react.state.WindowState;
+import com.top_logic.tool.execution.ExecutableState;
 
 import de.haumacher.msgbuf.data.DataObject;
 
@@ -131,6 +134,19 @@ public abstract class ToolbarControl extends ReactControl implements UploadHandl
 	public DataObject handleUpload(DisplayContext context, Collection<Part> parts) {
 		_fileDrops.upload(parts);
 		return null;
+	}
+
+	@Override
+	public Class<? extends UploadArguments> uploadArgumentsType() {
+		return DropUploadArguments.class;
+	}
+
+	@Override
+	public ExecutableState scriptingCommandState(String command) {
+		if (UploadArguments.COMMAND_NAME.equals(command)) {
+			return _fileDrops.uploadState();
+		}
+		return super.scriptingCommandState(command);
 	}
 
 	@Override

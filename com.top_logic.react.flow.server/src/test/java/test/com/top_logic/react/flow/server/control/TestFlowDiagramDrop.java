@@ -20,24 +20,29 @@ import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.layout.react.control.CommandFailures;
 import test.com.top_logic.layout.react.control.TextPart;
+import test.com.top_logic.layout.react.control.upload.UploadRecording;
 
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.mime.MimeTypesModule;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.control.ScriptingModelKey;
 import com.top_logic.layout.react.control.dnd.AcceptedKinds;
 import com.top_logic.layout.react.control.dnd.DropArguments;
 import com.top_logic.layout.react.control.dnd.DropMarker;
 import com.top_logic.layout.react.control.dnd.DropPlaceArguments;
 import com.top_logic.layout.react.control.dnd.DropProbeArguments;
 import com.top_logic.layout.react.control.dnd.DropSupport;
+import com.top_logic.layout.react.control.dnd.DropUploadArguments;
 import com.top_logic.layout.react.control.dnd.DropZone;
 import com.top_logic.layout.react.control.dnd.FileDropProbeArguments;
 import com.top_logic.layout.react.control.table.TableViewControl;
+import com.top_logic.layout.react.control.upload.UploadArguments;
 import com.top_logic.layout.react.control.upload.UploadSupport;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
+import com.top_logic.layout.scripting.recorder.ref.ModelResolver;
 import com.top_logic.layout.view.command.ActionArguments;
 import com.top_logic.layout.view.command.ArgumentsViewAction;
 import com.top_logic.layout.view.command.Continuation;
@@ -307,6 +312,35 @@ public class TestFlowDiagramDrop extends TestCase {
 		assertNull("A probe applies nothing.", _onDiagram._arguments);
 	}
 
+	/**
+	 * Files dropped at a point of a node are recorded with the key of its user object, and replay in
+	 * a fresh session onto the node of the same object at the same point.
+	 */
+	public void testFileDropReplays() throws Exception {
+		_context.getSSEQueue().setRootControl(_diagram);
+		String node = idOf(_diagram.render(), NODE);
+		UploadArguments step = UploadRecording.record(_diagram, _diagram, fileParts("one.pdf", node, 3.5, 4.0));
+		assertEquals(ScriptingModelKey.toJson(null, NODE), ((DropUploadArguments) step).getTargetKey());
+		UploadArguments whole = UploadRecording.record(_diagram, _diagram, fileParts("two.pdf", null, 120.25, 80.0));
+		assertNull(_fileOnNode._arguments);
+
+		// A fresh window.
+		setUp();
+		_context.getSSEQueue().setRootControl(_diagram);
+		_diagram.render();
+		assertNull(UploadRecording.replay(_diagram, step));
+		assertNull(UploadRecording.replay(_diagram, whole));
+
+		ActionArguments onNode = _fileOnNode._arguments;
+		assertEquals("one.pdf", ((BinaryData) onNode.get(FILE)).getName());
+		assertEquals(NODE, onNode.get(com.top_logic.layout.view.dnd.DropArguments.TARGET));
+		assertEquals(Double.valueOf(3.5), onNode.get(com.top_logic.layout.view.dnd.DropArguments.X));
+		assertEquals(Double.valueOf(4.0), onNode.get(com.top_logic.layout.view.dnd.DropArguments.Y));
+		ActionArguments onDiagram = _fileOnDiagram._arguments;
+		assertEquals(Double.valueOf(120.25), onDiagram.get(com.top_logic.layout.view.dnd.DropArguments.X));
+		assertEquals(Double.valueOf(80), onDiagram.get(com.top_logic.layout.view.dnd.DropArguments.Y));
+	}
+
 	/** The client is told about the drops of files, beside those of objects. */
 	public void testFileDropsAnnounced() {
 		assertEquals(2, ((List<?>) _diagram.state(DropSupport.FILE_DROPS)).size());
@@ -401,6 +435,10 @@ public class TestFlowDiagramDrop extends TestCase {
 	}
 
 	private void upload(String name, String targetKey, double x, double y) {
+		_diagram.handleUpload(null, fileParts(name, targetKey, x, y));
+	}
+
+	private static List<Part> fileParts(String name, String targetKey, double x, double y) {
 		List<Part> parts = new ArrayList<>();
 		if (targetKey != null) {
 			parts.add(new TextPart(DropPlaceArguments.TARGET_KEY, null, targetKey));
@@ -409,7 +447,7 @@ public class TestFlowDiagramDrop extends TestCase {
 		parts.add(new TextPart(DropPlaceArguments.X, null, Double.toString(x)));
 		parts.add(new TextPart(DropPlaceArguments.Y, null, Double.toString(y)));
 		parts.add(new TextPart(UploadSupport.FILE_PART, name, "content"));
-		_diagram.handleUpload(null, parts);
+		return parts;
 	}
 
 	private static DropZone zone(String targetKey) {
@@ -545,12 +583,12 @@ public class TestFlowDiagramDrop extends TestCase {
 
 	/**
 	 * The test suite, started with the resource bundles a table's column labels and the reasons of a
-	 * refusal need, and with the file types.
+	 * refusal need, with the file types, and with the {@link ModelResolver} recorded keys need.
 	 */
 	public static Test suite() {
 		return ModuleTestSetup.setupModule(
 			ServiceTestSetup.createSetup(TestFlowDiagramDrop.class, ResourcesModule.Module.INSTANCE,
-				MimeTypesModule.Module.INSTANCE));
+				MimeTypesModule.Module.INSTANCE, ModelResolver.Module.INSTANCE));
 	}
 
 }

@@ -56,12 +56,14 @@ import com.top_logic.layout.react.control.dnd.FileDropProbeArguments;
 import com.top_logic.layout.react.control.dnd.TreeDropPlace;
 import com.top_logic.layout.react.control.button.MessageButtons;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
+import com.top_logic.layout.react.control.dnd.DropUploadArguments;
 import com.top_logic.layout.react.control.layout.ReactInsetControl;
 import com.top_logic.layout.react.control.overlay.ContextMenuSupport;
 import com.top_logic.layout.react.control.overlay.ContextMenuTarget;
 import com.top_logic.layout.react.control.overlay.DialogManager;
 import com.top_logic.layout.react.control.overlay.DialogResult;
 import com.top_logic.layout.react.control.overlay.ReactWindowControl;
+import com.top_logic.layout.react.control.upload.UploadArguments;
 import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.model.annotate.ui.ValueColor;
 import com.top_logic.table.CellContent;
@@ -4123,6 +4125,11 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		return null;
 	}
 
+	@Override
+	public Class<? extends UploadArguments> uploadArgumentsType() {
+		return DropUploadArguments.class;
+	}
+
 	/**
 	 * The place of a drop made in the given zone of the row with the given client-side key, or
 	 * beside the rows.
@@ -4587,6 +4594,9 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 */
 	@Override
 	public ExecutableState scriptingCommandState(String command) {
+		if (UploadArguments.COMMAND_NAME.equals(command)) {
+			return _dropSupport.uploadState();
+		}
 		if (CMD_EXPAND.equals(command) && !treeMode()) {
 			return ExecutableState.NOT_EXEC_HIDDEN;
 		}

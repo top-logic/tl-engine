@@ -32,6 +32,7 @@ import com.top_logic.layout.react.control.ReactParam;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.control.dnd.DropPlace;
 import com.top_logic.layout.react.control.dnd.DropSupport;
+import com.top_logic.layout.react.control.dnd.DropUploadArguments;
 import com.top_logic.layout.react.control.dnd.DropZone;
 import com.top_logic.layout.react.control.dnd.FileDropProbeArguments;
 import com.top_logic.layout.react.control.dnd.FileDropSurface;
@@ -42,6 +43,7 @@ import com.top_logic.layout.react.control.overlay.ContextMenuOpener;
 import com.top_logic.layout.react.control.overlay.ContextMenuSupport;
 import com.top_logic.layout.react.control.overlay.ContextMenuTarget;
 import com.top_logic.layout.react.control.selection.ItemSelector;
+import com.top_logic.layout.react.control.upload.UploadArguments;
 import com.top_logic.layout.react.state.DataListState;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
@@ -488,6 +490,11 @@ public class DataListControl extends ReactControl implements ItemSelector, Uploa
 	}
 
 	@Override
+	public Class<? extends UploadArguments> uploadArgumentsType() {
+		return DropUploadArguments.class;
+	}
+
+	@Override
 	public SelectionMode getSelectionMode() {
 		return SelectionMode.SINGLE;
 	}
@@ -601,6 +608,9 @@ public class DataListControl extends ReactControl implements ItemSelector, Uploa
 	 */
 	@Override
 	public ExecutableState scriptingCommandState(String command) {
+		if (UploadArguments.COMMAND_NAME.equals(command)) {
+			return _fileDrops.uploadState();
+		}
 		if (CMD_CONTEXT_MENU.equals(command) && !_contextMenuSupport.isEnclosed()) {
 			return ExecutableState.NOT_EXEC_HIDDEN;
 		}

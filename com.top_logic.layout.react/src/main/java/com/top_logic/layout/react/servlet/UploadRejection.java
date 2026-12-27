@@ -25,7 +25,7 @@ enum UploadRejection {
 	TOO_LARGE("tooLarge") {
 		@Override
 		public ResKey message(List<String> names, long limit) {
-			return I18NConstants.ERROR_UPLOAD_TOO_LARGE__LIMIT.fill(UploadSupport.sizeLabel(limit));
+			return UploadSupport.tooLarge(limit);
 		}
 	},
 

@@ -142,7 +142,7 @@ public interface ScriptingControl extends ReactCommandTarget {
 	 * does not offer (the click of a disabled button, the input into a read-only field) is not part
 	 * of what the user can do. A headless dispatch of a command that is not executable is refused
 	 * with this state, see
-	 * {@link com.top_logic.layout.react.scripting.ScriptingSession#execute(ReactControl, String, String, Map)}.
+	 * {@link com.top_logic.layout.react.scripting.ScriptingSession#execute(ReactCommandTarget, String, String, Map)}.
 	 * </p>
 	 *
 	 * @param command

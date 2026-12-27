@@ -19,6 +19,7 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.layout.basic.fragments.Fragments;
 import com.top_logic.layout.react.I18NConstants;
+import com.top_logic.layout.react.ReactContext;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.Resources;
 import com.top_logic.util.error.ErrorReporting;
@@ -176,6 +177,15 @@ public final class CommandErrors {
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * The {@link ErrorSink} of the window the given command target lives in, <code>null</code> if the
+	 * target {@link ReactCommandTarget#getReactContext() belongs to no window}.
+	 */
+	public static ErrorSink errorSink(ReactCommandTarget target) {
+		ReactContext context = target == null ? null : target.getReactContext();
+		return context == null ? null : context.getErrorSink();
 	}
 
 	/**

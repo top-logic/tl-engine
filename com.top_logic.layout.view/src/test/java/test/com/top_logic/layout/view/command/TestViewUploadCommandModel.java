@@ -17,6 +17,7 @@ import junit.framework.Test;
 
 import test.com.top_logic.layout.react.control.CommandFailures;
 import test.com.top_logic.layout.react.control.TextPart;
+import test.com.top_logic.layout.react.control.upload.UploadRecording;
 import test.com.top_logic.layout.view.security.AbstractModelAccessTest;
 
 import com.top_logic.base.services.simpleajax.HTMLFragment;
@@ -40,7 +41,9 @@ import com.top_logic.layout.react.ForwardingReactContext;
 import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ErrorSink;
+import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.upload.FileRequest;
+import com.top_logic.layout.react.control.upload.UploadArguments;
 import com.top_logic.layout.react.control.upload.UploadSupport;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
@@ -358,6 +361,36 @@ public class TestViewUploadCommandModel extends AbstractModelAccessTest {
 
 		assertEquals(I18NConstants.ERROR_FILE_REQUEST_WITHOUT_USER,
 			CommandFailures.failure(() -> model.executeCommand(reactContext(sink()))).getErrorKey());
+	}
+
+	/**
+	 * Files uploaded by the button of the command are recorded and replay in a fresh window, where a
+	 * file of a refused type is reported to the user as in the browser.
+	 */
+	public void testButtonReplay() throws Exception {
+		ReactControl recorded = button(".txt");
+		UploadArguments step = UploadRecording.record(recorded, recorded, List.of(
+			new TextPart(UploadSupport.FILE_PART, "image.png", "content"),
+			new TextPart(UploadSupport.FILE_PART, OTHER_FILE, "content")));
+		assertEquals("Recording runs nothing.", List.of(), ArgumentsProbe.SEEN);
+
+		assertNull(UploadRecording.replay(button(".txt"), step));
+
+		assertEquals(1, ArgumentsProbe.SEEN.size());
+		assertEquals(OTHER_FILE, ((BinaryData) ArgumentsProbe.SEEN.get(0).value()).getName());
+		assertEquals(1, _shown.size());
+		assertTrue(render(_shown.get(0)).contains("image.png"));
+	}
+
+	/** The button of an upload command accepting the given types, as only content of a fresh window. */
+	private ReactControl button(String accept) throws ConfigurationException {
+		DefaultViewContext context = new DefaultViewContext(reactContext(sink()));
+		ReactControl button =
+			model(context, "<upload-command accept='" + accept + "'>" + PROBE + "</upload-command>")
+				.createButton(context);
+		context.getSSEQueue().setRootControl(button);
+		button.attach();
+		return button;
 	}
 
 	/** The configuration of an upload command accepting the given types. */

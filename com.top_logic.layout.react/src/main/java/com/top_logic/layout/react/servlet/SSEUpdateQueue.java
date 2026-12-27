@@ -19,6 +19,7 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.IdentityHashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -665,6 +666,26 @@ public class SSEUpdateQueue {
 		synchronized (_fileRequests) {
 			_fileRequests.remove(request);
 			unregisterControl(request);
+		}
+	}
+
+	/**
+	 * The most recently opened request that is still open.
+	 *
+	 * @param opener
+	 *        The {@link FileRequest#getOpener() opener} of the request, <code>null</code> for the
+	 *        request of any opener.
+	 * @return <code>null</code> if there is no such request.
+	 */
+	public FileRequest getFileRequest(String opener) {
+		synchronized (_fileRequests) {
+			for (Iterator<FileRequest> requests = _fileRequests.descendingIterator(); requests.hasNext();) {
+				FileRequest request = requests.next();
+				if (opener == null || opener.equals(request.getOpener())) {
+					return request;
+				}
+			}
+			return null;
 		}
 	}
 

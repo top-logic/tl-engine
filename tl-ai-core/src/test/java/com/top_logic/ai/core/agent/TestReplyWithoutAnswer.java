@@ -117,6 +117,18 @@ public class TestReplyWithoutAnswer extends TestCase {
 		assertEquals("Revenue is 28,288.", AgentFactory.extractResponseText(conversation, 0));
 	}
 
+	/** The result names the thinking of the last reply, not of the whole run. */
+	public void testThinkingTokensOfTheLastReply() {
+		ScriptedModel provider = scripted(thinkingCutOff().withUsage(new TokenUsage(10, 500, 490, 0, 0)),
+			thinkingCutOff().withUsage(new TokenUsage(10, 300, 290, 0, 0)));
+
+		AgentResult result = loop(provider).run(asked("What is the revenue?"), NONE);
+
+		assertEquals(StopReason.OUTPUT_LIMIT, result.stopReason());
+		assertEquals(290, result.replyThinkingTokens());
+		assertEquals(780, result.totalUsage().thinkingTokens());
+	}
+
 	/** A model that still says nothing ends the run with a reason of its own, after one request. */
 	public void testSecondEmptyReplyEndsWithoutAnswer() {
 		ScriptedModel provider = scripted(thinkingOnly(), thinkingOnly(),

@@ -152,6 +152,11 @@ public class TestAIScriptRunFailure extends TestCase {
 		assertEquals(I18NConstants.ERROR_OUTPUT_LIMIT_REACHED__TOKENS.fill(Integer.valueOf(1234)),
 			failureOf(withLimit).getErrorKey());
 
+		AgentResult withThinking =
+			recorded.withLimitOf(new AgentResult(StopReason.OUTPUT_LIMIT, 1, TokenUsage.EMPTY, 1234, false, 1200));
+		assertEquals(I18NConstants.ERROR_OUTPUT_LIMIT_REACHED__TOKENS_THINKING.fill(Integer.valueOf(1234),
+			Integer.valueOf(1200)), failureOf(withThinking).getErrorKey());
+
 		AgentResult windowFull =
 			recorded.withLimitOf(new AgentResult(StopReason.OUTPUT_LIMIT, 1, TokenUsage.EMPTY, 1234, true));
 		assertEquals(I18NConstants.ERROR_CONTEXT_WINDOW_FULL, failureOf(windowFull).getErrorKey());

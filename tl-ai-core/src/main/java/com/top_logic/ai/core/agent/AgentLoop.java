@@ -640,7 +640,8 @@ public class AgentLoop {
 			AssistantMessage reply) {
 		return new AgentResult(stopReason, turn, totalUsage, _lastOutputLimit,
 			stopReason == StopReason.OUTPUT_LIMIT
-				&& AssistantMessage.FINISH_CONTEXT_WINDOW.equals(reply.finishReason()));
+				&& AssistantMessage.FINISH_CONTEXT_WINDOW.equals(reply.finishReason()),
+			reply.usage().thinkingTokens());
 	}
 
 	/**
@@ -3175,8 +3176,7 @@ public class AgentLoop {
 	 * subject type, for the run record.
 	 *
 	 * <p>
-	 * Nothing is emitted for a run that composed none - every caller that builds an
-	 * {@link AgentParams} directly rather than through {@code AgentFactory}.
+	 * Nothing is emitted for a run whose {@link AgentParams#environment() parameters} state none.
 	 * </p>
 	 */
 	private void emitEnvironment(AgentEventListener listener, String runId) {

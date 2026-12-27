@@ -1,5 +1,5 @@
 ---
-description: Read before running models or agents from TL-Script, on a schedule or from Java without a chat window, or before passing a run's approvals and questions to a person by the application's own way - aiChat with files in a message (binary data, images, PDFs), its tools, its output limit maxTokens and its responseFormat (text, json, a JSON schema) and how each provider sends it, how a failed run is reported, also one cut off at the output limit (TopLogicException, aiAgentRunStatus, aiAgentRunResult, aiAgentRunError), the asynchronous handle of aiAgentChatAsync, the subject argument of aiAgentChat and aiAgentChatAsync, the scheduler task com.top_logic.ai.chat.sched.AgentTask of tl-chat (agent, prompt, prompt-expression, subject-expression, run-as, approval-mode, record-session, session-title) with its results and what an unattended run has and lacks, HeadlessChatRun, the chat run without a window as an account (start with its CompletionStage, run for a caller that waits, HeadlessChatRequest, SessionRecord, HeadlessChatOutcome) and its cancellation token after the end, and an application's own way to the person (a messaging system, e-mail) - the listener component of HeadlessChatRequest, InteractionListener (approvalAsked, questionAsked, ended, InteractionAnswer), the answer through AccountRuns.respond with its result, the thread and context of the listener calls and of the end callbacks, subagents after the end, and the limit in a cluster.
+description: Read before running models or agents from TL-Script, on a schedule or from Java without a chat window, or before passing a run's approvals and questions to a person by the application's own way - aiChat with files in a message (binary data, images, PDFs), its tools, its output limit maxTokens, how much the model thinks (reasoningEffort), what the call records and its responseFormat (text, json, a JSON schema) and how each provider sends it, how a failed run is reported, also one cut off at the output limit (TopLogicException, aiAgentRunStatus, aiAgentRunResult, aiAgentRunError), the asynchronous handle of aiAgentChatAsync, the subject argument of aiAgentChat and aiAgentChatAsync, the scheduler task com.top_logic.ai.chat.sched.AgentTask of tl-chat (agent, prompt, prompt-expression, subject-expression, run-as, approval-mode, record-session, session-title) with its results and what an unattended run has and lacks, HeadlessChatRun, the chat run without a window as an account (start with its CompletionStage, run for a caller that waits, HeadlessChatRequest, SessionRecord, HeadlessChatOutcome) and its cancellation token after the end, and an application's own way to the person (a messaging system, e-mail) - the listener component of HeadlessChatRequest, InteractionListener (approvalAsked, questionAsked, ended, InteractionAnswer), the answer through AccountRuns.respond with its result, the thread and context of the listener calls and of the end callbacks, subagents after the end, and the limit in a cluster.
 order: 69
 ---
 
@@ -7,13 +7,21 @@ order: 69
 
 ## `aiChat`: one exchange with a model
 
-`aiChat(messages, model, responseFormat, tools, maxTokens)` runs one exchange with a model. `model` is a [model reference](doc:ai/providers#model-references), `provider/model` or only `model`, or `null` for the default model. A call without tools is one turn; a call that passes tools gets the default turn limit, because the answer comes after the tool results.
+`aiChat(messages, model, responseFormat, tools, maxTokens, reasoningEffort)` runs one exchange with a model. `model` is a [model reference](doc:ai/providers#model-references), `provider/model` or only `model`, or `null` for the default model. A call without tools is one turn; a call that passes tools gets the default turn limit, because the answer comes after the tool results.
 
 `maxTokens` is the most tokens the model may answer with, its thinking included. Without it the call has the output limit of the model from the model catalog, like an agent; a larger value is cut to that limit, zero or less is refused before a request is sent. A model whose output limit the catalog does not know is asked without limit, or for what its context window leaves where the protocol requires a limit ([output limit and context window](doc:ai/providers#output-limit-and-context-window)):
 
 ```
 aiChat(["Transcribe the document as JSON.", $document], responseFormat: "json", maxTokens: 20000)
 ```
+
+`reasoningEffort` is how much the model thinks before it answers: `none`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max`. A classification or an extraction often needs no thinking, and answers faster and cheaper without it:
+
+```
+aiChat(["Is this message a complaint? Answer only with yes or no.", $text], reasoningEffort: "none")
+```
+
+The scale is the same for every model. A model that does not offer the wished effort gets the nearest one it offers, and for a model whose reasoning cannot be controlled the call runs without the setting; the log tells both ([reasoning effort](doc:ai/providers#reasoning-effort)). A value outside the scale is refused before a request is sent. Without the argument, the request does not mention the reasoning, and the model decides. `aiAgentChat` has no such argument: an agent has its property `reasoning-effort`.
 
 `tools` names the tools the model may call, by their qualified names: `{factory}.{tool}`, or `{factory}__{tool}` as `aiTools()` lists them. Unknown names fail the call before a request is sent, with an error that names all of them. A tool that exists but that the account may not use is no such error: the tool access policy withholds it from the model and refuses a call of it ([tool authorization](doc:ai/security/tool-authorization)):
 
@@ -22,6 +30,19 @@ aiChat(["Which modules does the model have?"], tools: ["model-browser.listModule
 ```
 
 The call acts as the account that executed the script, and `<model-access>` decides which models this account may name: the default model needs no grant, another model does ([run access](doc:ai/security/run-access)). A refused call sends no request and records no run; only the audit log gets a warning. A call without an account, from a system context or a scheduled `ScriptTask`, is refused: a run that names no principal cannot be authorized.
+
+### What the call records
+
+A call is recorded as a run with the agent name `ai.chat`, in a session of its own that belongs to the acting account. The record holds:
+
+- the messages of the call: each user message with the assistant message that follows it is a turn, and the last turn holds the answer;
+- the system message, as the [environment](doc:ai/environment#what-an-administrator-sees) of the run;
+- the thinking, as far as the provider reports it, the tool calls with their results, and the answer;
+- the tokens, the thinking tokens among them, and the cost.
+
+The record is also written when the call fails or its answer is cut off. An attachment is recorded by its name and content type, never with its content; the same holds for `aiAgentChat` and `aiAgentChatAsync`. A call that is refused before the model is asked records nothing.
+
+An administrator reads the record under *Administration > AI > Activity > Runs*. The owner of the session has the rights of [the shipped access policy](doc:ai/security/administration#the-shipped-access-policy-for-conversations). The record is kept until its session is deleted (`aiSessionDelete`); no time limit applies, as for the runs of agents.
 
 ### Attachments in a message
 
@@ -61,7 +82,7 @@ A refusal is a `ProviderException` of kind `INVALID_REQUEST`, raised while the r
 
 `aiChat` and `aiAgentChat` throw a `TopLogicException` carrying the provider's error kind and message for every stop reason but `COMPLETE` - a rejected key, a stream error, an exhausted turn limit, a model that answered nothing - after the run has been recorded. The failed run is a row an administrator can look at and an error the caller cannot mistake for an answer.
 
-An answer cut off at the output limit is a failure too, also when it holds text: the message names the limit and where it comes from (`maxTokens`, *Max. Tokens* of the agent, `max-output` in `<model-overrides>`). An answer cut off because input and answer fill the context window says so instead, since a higher limit does not help there ([the end at the output limit](doc:ai/agent-loop#the-end-at-the-output-limit)).
+An answer cut off at the output limit is a failure too, also when it holds text: the message names the limit and where it comes from (`maxTokens`, *Max. Tokens* of the agent, `max-output` in `<model-overrides>`). If the provider reports how many tokens the cut-off answer spent on thinking, the message names them as well: a lower reasoning effort leaves more for the answer. An answer cut off because input and answer fill the context window says so instead, since a higher limit does not help there ([the end at the output limit](doc:ai/agent-loop#the-end-at-the-output-limit)).
 
 Both functions are runs of the acting account under its [run limits](doc:ai/limits-and-caching#run-limits). An account at its limit of concurrent runs, or with a spent budget, gets a `RunLimitExceededException` (a `RuntimeException`) before the model is called.
 

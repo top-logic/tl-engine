@@ -43,7 +43,8 @@ import com.top_logic.ai.core.provider.ToolChoice;
  * @param environment         the instructions by subject type, if any, and the composed
  *                            {@code <environment>} block, both part of {@link #systemPrompt()},
  *                            kept separately so a run can show an administrator what it told the
- *                            model about the situation; {@code null} for a run that composed none
+ *                            model about the situation; a run without an agent states its whole
+ *                            system prompt here; {@code null} for a run that composed none
  * @param turnContext         the composed {@code <turn-context>} block this run's turn carries
  *                            beside the user's text - the facts that change while the conversation
  *                            runs, which must stay out of {@link #systemPrompt()};

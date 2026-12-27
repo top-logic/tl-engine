@@ -1,5 +1,5 @@
 ---
-description: Read before changing how an agent run executes in tl-ai-core - AgentFactory.runAgent, AgentLoop (turns, tool calls, StopReason, the final turn at max-turns, the end at the output limit or a full context window - OUTPUT_LIMIT, NO_ANSWER, AgentResult outputLimit and contextWindowFull and the messages of chat and aiChat -, the knowledge-base view of a turn, the one commit per turn and its rollback - rollbackTurn, a commit the application refuses), where the <environment> block is composed, and the event system (AgentEvent, AgentEventListener, RunObserver, ObserverQueue).
+description: Read before changing how an agent run executes in tl-ai-core - AgentFactory.runAgent, AgentLoop (turns, tool calls, StopReason, the final turn at max-turns, the end at the output limit or a full context window - OUTPUT_LIMIT, NO_ANSWER, AgentResult outputLimit, contextWindowFull and replyThinkingTokens and the messages of chat and aiChat -, the knowledge-base view of a turn, the one commit per turn and its rollback - rollbackTurn, a commit the application refuses), where the <environment> block is composed, and the event system (AgentEvent, AgentEventListener, RunObserver, ObserverQueue).
 order: 60
 ---
 
@@ -31,7 +31,7 @@ A reply that calls no tool ends the run unless it is cut off or empty (`AgentLoo
 | Surface | Output limit | Context window |
 |---|---|---|
 | chat (notice appended to the answer) | `RUN_STOPPED_OUTPUT_LIMIT`: write "Please continue" | `RUN_STOPPED_CONTEXT_WINDOW`: start a new conversation or choose a model with a larger context window |
-| `aiChat`, `aiAgentChat` (`TopLogicException`) | `ERROR_OUTPUT_LIMIT_REACHED__TOKENS` with the limit and where it comes from (`maxTokens`, the agent's *Max. Tokens*, `max-output`); `ERROR_MODEL_OUTPUT_LIMIT_REACHED` for a request without limit | `ERROR_CONTEXT_WINDOW_FULL`: shorten the input or choose a model with a larger context window |
+| `aiChat`, `aiAgentChat` (`TopLogicException`) | `ERROR_OUTPUT_LIMIT_REACHED__TOKENS` with the limit and where it comes from (`maxTokens`, the agent's *Max. Tokens*, `max-output`); `ERROR_MODEL_OUTPUT_LIMIT_REACHED` for a request without limit; `ERROR_OUTPUT_LIMIT_REACHED__TOKENS_THINKING` and `ERROR_MODEL_OUTPUT_LIMIT_REACHED__THINKING` also name the thinking tokens of the last reply (`AgentResult#replyThinkingTokens`), if it has any | `ERROR_CONTEXT_WINDOW_FULL`: shorten the input or choose a model with a larger context window |
 | subagent result | "its last answer reached the output limit and is cut off" | the same |
 
 Where the limit of a request comes from is described in [providers](doc:ai/providers#output-limit-and-context-window). `TestReplyWithoutAnswer` pins the loop, `TestAIScriptChatOutputLimit` the messages of `aiChat`, `TestChatStopNotice` the notices of the chat.

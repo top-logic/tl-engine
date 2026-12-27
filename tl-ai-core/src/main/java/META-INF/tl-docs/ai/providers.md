@@ -95,9 +95,15 @@ An agent states its wish with `reasoning-effort` in the agent overrides, whichev
 <agent name="TL_SingleAgent" model="claude-opus-5-5" reasoning-effort="high"/>
 ```
 
-In the chat, the user can choose another effort for the next turns. Without `reasoning-effort` and without a choice, the request does not mention the reasoning, and the model decides. The picker offers this as *Default*, followed by the efforts of the model (`LLMProviderService#getSelectableEfforts`): its levels, or `low`, `medium`, `high` and `max` for a Claude model with a token budget, and `none` if it is a level or the reasoning can be switched off. What a request to the provider cannot express is not offered (`LLMProviderConfig#expressibleReasoning`): for a model with a switch, `none` is missing with OpenAI Responses, with GLM on Bedrock, and with Chat Completions as long as the [fields for it](#switching-the-reasoning-off-in-chat-completions) are not known. For a model whose reasoning cannot be controlled, there is no picker. A choice the selected model does not offer goes back to the default.
+A call of `aiChat` states its wish with the argument `reasoningEffort` ([`aiChat`](doc:ai/script-and-scheduled-runs#aichat-one-exchange-with-a-model)):
 
-How much a model reasons is wished on a scale that is the same for every model (`ReasoningEffort`): `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`. A value outside the scale is a configuration error at an agent; a chat client that sends one is treated as having chosen nothing. `ReasoningSetting#forModel` decides what the wish means for a model by its reasoning options. A wish never makes a request fail, and the log says when a model does not get exactly what is wished.
+```
+aiChat(["Is this message a complaint? Answer only with yes or no.", $text], reasoningEffort: "none")
+```
+
+In the chat, the user can choose another effort for the next turns. Without a wish, the request does not mention the reasoning, and the model decides. The picker offers this as *Default*, followed by the efforts of the model (`LLMProviderService#getSelectableEfforts`): its levels, or `low`, `medium`, `high` and `max` for a Claude model with a token budget, and `none` if it is a level or the reasoning can be switched off. What a request to the provider cannot express is not offered (`LLMProviderConfig#expressibleReasoning`): for a model with a switch, `none` is missing with OpenAI Responses, with GLM on Bedrock, and with Chat Completions as long as the [fields for it](#switching-the-reasoning-off-in-chat-completions) are not known. For a model whose reasoning cannot be controlled, there is no picker. A choice the selected model does not offer goes back to the default.
+
+How much a model reasons is wished on a scale that is the same for every model (`ReasoningEffort`): `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`. A value outside the scale is a configuration error at an agent and an error of the call in `aiChat`; a chat client that sends one is treated as having chosen nothing. `ReasoningSetting#forModel` decides what the wish means for a model by its reasoning options. A wish never makes a request fail, and the log says when a model does not get exactly what is wished.
 
 | The model offers | `none` | another wish |
 |--|--|--|

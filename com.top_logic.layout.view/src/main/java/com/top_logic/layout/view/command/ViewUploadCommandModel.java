@@ -23,17 +23,9 @@ import com.top_logic.util.error.TopLogicException;
  * uploaded file, sequentially.
  *
  * <p>
- * Files are processed one at a time - the next file starts only after the current file's chain has
- * fully settled (resumed past its last action <em>or</em> aborted). This serializes any per-file
- * {@code <confirm>} dialog, and makes each file independent: aborting one file's confirmation skips
- * only that file.
- * </p>
- *
- * <p>
- * A file whose chain fails is reported to the user through the window's snackbar - naming the file
- * and all reasons the chain gave - and the remaining files are processed regardless, see
- * {@link CommandErrors}. A file that is not of an {@link #getAccept() accepted type} is reported in
- * the same way, without running the chain for it.
+ * The files are processed as an {@link UploadSequence}: independently of each other, a failing one
+ * being reported to the user. A file that is not of an {@link #getAccept() accepted type} is reported
+ * in the same way, without running the chain for it.
  * </p>
  *
  * <p>
@@ -120,32 +112,21 @@ public class ViewUploadCommandModel extends ViewCommandModel implements UploadCo
 		if (files.size() > 1 && !isMultiple()) {
 			throw new TopLogicException(I18NConstants.ERROR_SINGLE_FILE_EXPECTED__COUNT.fill(files.size()));
 		}
-		processFile(getContext(), files, 0);
+		UploadSequence.run(getContext(), files, this::processing);
 	}
 
-	private void processFile(ReactContext context, List<BinaryData> files, int index) {
-		if (index >= files.size()) {
-			return;
+	/**
+	 * How the given file is processed.
+	 *
+	 * @throws TopLogicException
+	 *         If the file is not of an {@link #getAccept() accepted type}.
+	 */
+	private UploadSequence.Processing processing(BinaryData file) {
+		ResKey refusal = UploadSupport.checkAccepted(getAccept(), file);
+		if (refusal != null) {
+			throw new TopLogicException(refusal);
 		}
-		BinaryData file = files.get(index);
-		try {
-			ResKey refusal = UploadSupport.checkAccepted(getAccept(), file);
-			if (refusal != null) {
-				throw new TopLogicException(refusal);
-			}
-
-			// onComplete advances to the next file once this file's chain settles (success or
-			// abort), so a suspended <confirm> dialog resolves before the next file is processed.
-			ViewActionChain.run(context, _uploadCommand.getActions(),
-				_uploadCommand.getArguments().arguments(file, inputValues()), _uploadCommand.getChainTone(),
-				result -> processFile(context, files, index + 1), null);
-		} catch (RuntimeException ex) {
-			// The summary names the file that could not be uploaded, the reasons the chain gave are
-			// listed below it as details.
-			CommandErrors.report(context.getErrorSink(), I18NConstants.ERROR_UPLOAD_FAILED__FILE.fill(file.getName()),
-				ex, "Upload of '" + file.getName() + "'", ViewUploadCommandModel.class);
-
-			processFile(context, files, index + 1);
-		}
+		return new UploadSequence.Processing(_uploadCommand.getActions(),
+			_uploadCommand.getArguments().arguments(file, inputValues()), _uploadCommand.getChainTone());
 	}
 }

@@ -372,13 +372,15 @@ public class TreeElement implements UIElement {
 		 * <p>
 		 * A drop is applied by the first declared entry that accepts it, so a tree can accept
 		 * several kinds of object - and insert one of them among its nodes while dropping another
-		 * onto a node. Empty (default) leaves the tree accepting no drop.
+		 * onto a node. Beside a {@code <drop>} taking objects dragged out of another element, the
+		 * entries may be a {@code <file-drop>} taking files dragged from outside the browser. Empty
+		 * (default) leaves the tree accepting no drop.
 		 * </p>
 		 */
 		@Name(DROPS)
 		@DefaultContainer
 		@TreeProperty
-		List<TreeDropConfig> getDrops();
+		List<TreeDropOperationConfig> getDrops();
 	}
 
 	/**
@@ -453,9 +455,9 @@ public class TreeElement implements UIElement {
 	 * Instantiates the action chains of the declared drops, so that applying one only has to run
 	 * them.
 	 */
-	private static List<DeclaredDrop> compileDrops(InstantiationContext context, List<TreeDropConfig> dropConfigs) {
+	private static List<DeclaredDrop> compileDrops(InstantiationContext context, List<TreeDropOperationConfig> dropConfigs) {
 		List<DeclaredDrop> result = new ArrayList<>(dropConfigs.size());
-		for (TreeDropConfig dropConfig : dropConfigs) {
+		for (TreeDropOperationConfig dropConfig : dropConfigs) {
 			result.add(DeclaredDrop.compile(context, dropConfig, dropConfig.getTarget().signature()));
 		}
 		return result;

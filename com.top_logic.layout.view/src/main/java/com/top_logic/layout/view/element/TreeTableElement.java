@@ -59,7 +59,7 @@ import com.top_logic.layout.view.table.RowClassConfig;
 import com.top_logic.layout.view.table.RowAsConfig;
 import com.top_logic.layout.view.table.RowFunction;
 import com.top_logic.layout.view.table.RowRoleConfig;
-import com.top_logic.layout.view.table.TableDropConfig;
+import com.top_logic.layout.view.table.TableDropOperationConfig;
 import com.top_logic.model.annotate.ui.ValueColor;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.script.ScriptEnvironment;
@@ -198,14 +198,15 @@ public class TreeTableElement extends AbstractTableElement<TreeTableElement.Conf
 		 * <p>
 		 * A drop is applied by the first declared entry that accepts it. A drop on the table as a
 		 * whole and one onto a row are those of a table; an insertion among the rows is made under
-		 * a row - or among the top-level rows - before one of its children, and publishes both. Empty
-		 * (default) leaves the tree table accepting no drop.
+		 * a row - or among the top-level rows - before one of its children, and publishes both. Beside a
+		 * {@code <drop>} taking objects dragged out of another element, the entries may be a
+		 * {@code <file-drop>} taking files dragged from outside the browser. Empty (default) leaves the tree table accepting no drop.
 		 * </p>
 		 */
 		@Name(DROPS)
 		@DefaultContainer
 		@TreeProperty
-		List<TableDropConfig> getDrops();
+		List<TableDropOperationConfig> getDrops();
 
 		/**
 		 * How a row is added while the tree table edits its {@link #getRowEdit() rows}: the type of

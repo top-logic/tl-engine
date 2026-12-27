@@ -1909,6 +1909,16 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey ERROR_DROP_NOT_DRAGGABLE;
 
 	/**
+	 * @en Files cannot be dropped here.
+	 */
+	public static ResKey ERROR_FILE_DROP_NOT_ACCEPTED;
+
+	/**
+	 * @en Only files of the following types are accepted here: {0}
+	 */
+	public static ResKey1 ERROR_FILE_TYPE_NOT_ACCEPTED__TYPES;
+
+	/**
 	 * @en Assertion at ''{0}'' failed: mismatching state keys {1}
 	 */
 	public static ResKey2 ERROR_ASSERTION_FAILED__ADDRESS_KEYS;

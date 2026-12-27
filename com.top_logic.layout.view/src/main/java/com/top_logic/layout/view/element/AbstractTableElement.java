@@ -72,7 +72,9 @@ import com.top_logic.layout.view.command.ViewCommands;
 import com.top_logic.layout.view.dnd.DeclaredDrop;
 import com.top_logic.layout.view.dnd.DragSourceBinding;
 import com.top_logic.layout.view.dnd.DropConfig;
+import com.top_logic.layout.view.dnd.DropOperationConfig;
 import com.top_logic.layout.view.dnd.DropSignature;
+import com.top_logic.layout.view.dnd.FileDropConfig;
 import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.layout.view.form.FormModel;
 import com.top_logic.layout.view.form.RowEditPolicy;
@@ -1150,7 +1152,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	 * @param signature
 	 *        The {@link DropSignature} the element applies a drop of the given configuration with.
 	 */
-	protected static <D extends DropConfig> List<DeclaredDrop> compileDrops(InstantiationContext context,
+	protected static <D extends DropOperationConfig> List<DeclaredDrop> compileDrops(InstantiationContext context,
 			List<D> dropConfigs, Function<? super D, DropSignature> signature) {
 		if (dropConfigs.isEmpty()) {
 			return List.of();
@@ -1180,7 +1182,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		}
 		if (_config.getDrag() != null || !drops.isEmpty()) {
 			context.error("A <" + tagName() + "> with '" + Config.ROW_EDIT + "' offers neither <" + Config.DRAG
-				+ "> nor <" + DropConfig.TAG_NAME + ">.");
+				+ "> nor <" + DropConfig.TAG_NAME + "> or <" + FileDropConfig.TAG_NAME + ">.");
 		}
 		if (_config.getEditInPlace()) {
 			context.error("A <" + tagName() + "> with '" + Config.ROW_EDIT + "' is not edited in place ('"

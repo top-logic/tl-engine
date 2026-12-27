@@ -14,7 +14,7 @@ import com.top_logic.layout.react.control.dnd.DropMode;
 
 /**
  * What a declared drop is: its {@link DropMode}, and the {@link DropReference objects} its location
- * refers to, in the order of their values after the dragged objects (see {@link DropArguments}).
+ * refers to, in the order of their values after what is dropped (see {@link DropArguments}).
  *
  * <p>
  * The element declaring a drop assigns its signature: the mode decides where the drop applies, the

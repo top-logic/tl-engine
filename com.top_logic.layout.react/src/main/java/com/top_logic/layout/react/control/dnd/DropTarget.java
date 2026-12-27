@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.react.control.dnd;
 
+import java.util.List;
 import java.util.Set;
 
 import com.top_logic.layout.react.I18NConstants;
@@ -39,7 +40,14 @@ import com.top_logic.layout.react.I18NConstants;
  * </p>
  *
  * <p>
- * A target whose {@link #acceptedKinds()} or {@link #dropModes()} answer changes over its life
+ * Files dragged from outside the browser are no objects of a {@link DragSourceControl}: they are
+ * taken by operations of their own, announced as {@link #fileDrops()}, probed with
+ * {@link #checkFiles(FileDropRequest)} and applied by {@link #onFileDrop(FileDropEvent)}. By default,
+ * a target takes no files.
+ * </p>
+ *
+ * <p>
+ * A target whose {@link #acceptedKinds()}, {@link #dropModes()} or {@link #fileDrops()} answer changes over its life
  * tells the control displaying it to announce the change to the client again (for a table:
  * {@link com.top_logic.layout.react.control.table.TableViewControl#refreshDropTarget()}).
  * </p>
@@ -149,6 +157,55 @@ public interface DropTarget {
 	default void onDrop(DropEvent event, Runnable onApplied) {
 		onDrop(event);
 		onApplied.run();
+	}
+
+	/**
+	 * The operations this target currently offers for files dragged from outside the browser, in the
+	 * order they are tried.
+	 *
+	 * <p>
+	 * They are independent of the {@link #acceptedKinds()} and the {@link #dropModes()}, which are
+	 * those of the operations taking objects.
+	 * </p>
+	 */
+	default List<FileDropOffer> fileDrops() {
+		return List.of();
+	}
+
+	/**
+	 * Whether this target accepts the given files, and at which location.
+	 *
+	 * <p>
+	 * Asked while the files are dragged, when only their number and content types are known; the
+	 * files themselves are decided on by {@link #onFileDrop(FileDropEvent)}. A check that depends on
+	 * more than that must accept. Must not modify anything.
+	 * </p>
+	 *
+	 * @param request
+	 *        What is known of the files, and the location of the drop for each mode.
+	 * @return The acceptance at the location of the operation taking the files, a refusal naming the
+	 *         reason the user is shown, or a verdict that is {@link DropVerdict#isOffered() not
+	 *         offered} where none of the {@link #fileDrops()} applies at the place. The latter by
+	 *         default.
+	 */
+	default DropVerdict checkFiles(FileDropRequest request) {
+		return DropVerdict.notOffered(I18NConstants.ERROR_FILE_DROP_NOT_ACCEPTED);
+	}
+
+	/**
+	 * Applies a drop of files.
+	 *
+	 * <p>
+	 * The target decides on each file with the file at hand and reports a refused one to the user,
+	 * the others are applied regardless. A drop that is refused as a whole is answered with an
+	 * exception, as it is by default.
+	 * </p>
+	 *
+	 * @param event
+	 *        The files and the location of the drop for each mode.
+	 */
+	default void onFileDrop(FileDropEvent event) {
+		throw DropSupport.refused(I18NConstants.ERROR_FILE_DROP_NOT_ACCEPTED);
 	}
 
 }

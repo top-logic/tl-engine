@@ -9,6 +9,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 import junit.framework.Test;
 
@@ -118,6 +119,34 @@ public class TestAcceptedTypesChecker extends BasicTestCase {
 			new AcceptedTypesChecker(Collections.singleton("application/*")).acceptsFile(file("foo.png", octetStream)));
 		assertFalse(
 			new AcceptedTypesChecker(Collections.singleton(octetStream)).acceptsFile(file("foo.png", octetStream)));
+	}
+
+	public void testContentTypeThatMayBeAccepted() {
+		AcceptedTypesChecker mixed = new AcceptedTypesChecker(Set.of("image/*", ".pdf"));
+		assertTrue(mixed.mayAcceptContentType("image/png"));
+		assertTrue(mixed.mayAcceptContentType("application/pdf"));
+		assertFalse(mixed.mayAcceptContentType("text/plain"));
+		assertTrue(mixed.mayAcceptContentType(""));
+		assertTrue(mixed.mayAcceptContentType(null));
+		assertTrue(mixed.mayAcceptContentType(BinaryData.CONTENT_TYPE_OCTET_STREAM));
+
+		assertTrue("An unknown extension may be that of any file.",
+			new AcceptedTypesChecker(Set.of(".myext")).mayAcceptContentType("text/plain"));
+		assertTrue("A client may take a CSV file for an Excel file.",
+			new AcceptedTypesChecker(Set.of(".csv")).mayAcceptContentType("application/vnd.ms-excel"));
+		assertTrue(new AcceptedTypesChecker(Set.of("*")).mayAcceptContentType("text/plain"));
+	}
+
+	public void testOtherNamesOfContentType() {
+		assertTrue(new AcceptedTypesChecker(Set.of(".wav")).mayAcceptContentType("audio/wav"));
+		assertTrue(new AcceptedTypesChecker(Set.of("audio/x-wav")).mayAcceptContentType("audio/wav"));
+		assertTrue(new AcceptedTypesChecker(Set.of(".mp3")).mayAcceptContentType("audio/mp3"));
+		assertTrue(new AcceptedTypesChecker(Set.of("text/xml")).mayAcceptContentType("application/xml"));
+		assertTrue(new AcceptedTypesChecker(Set.of("application/rtf")).mayAcceptContentType("text/rtf"));
+
+		assertFalse(new AcceptedTypesChecker(Set.of(".png")).mayAcceptContentType("image/jpeg"));
+		assertFalse(new AcceptedTypesChecker(Set.of(".xml")).mayAcceptContentType("application/pdf"));
+		assertFalse(new AcceptedTypesChecker(Set.of("audio/*")).mayAcceptContentType("video/mp4"));
 	}
 
 	private static BinaryData file(String name, String contentType) {

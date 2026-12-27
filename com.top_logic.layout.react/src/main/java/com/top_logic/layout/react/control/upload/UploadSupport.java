@@ -178,6 +178,31 @@ public class UploadSupport {
 	}
 
 	/**
+	 * Checks files of which only the content types are known against the accepted file types.
+	 *
+	 * @param acceptedTypes
+	 *        The accepted file types, see {@link #checkAccepted(String, BinaryData)}.
+	 * @param contentTypes
+	 *        The content types the client declares for the files, the empty string for a file whose
+	 *        type is unknown.
+	 * @return The message for the user naming the accepted types, if none of the files can be of an
+	 *         accepted type, see {@link AcceptedTypesChecker#mayAcceptContentType(String)};
+	 *         <code>null</code> otherwise.
+	 */
+	public static ResKey checkAcceptedTypes(String acceptedTypes, Collection<String> contentTypes) {
+		Set<String> types = acceptedTypes(acceptedTypes);
+		if (contentTypes.isEmpty() || types.isEmpty() || AcceptedTypesChecker.acceptsAll(types)) {
+			return null;
+		}
+		AcceptedTypesChecker checker = new AcceptedTypesChecker(types);
+		if (contentTypes.stream().anyMatch(checker::mayAcceptContentType)) {
+			return null;
+		}
+		return com.top_logic.layout.react.I18NConstants.ERROR_FILE_TYPE_NOT_ACCEPTED__TYPES
+			.fill(String.join(", ", AcceptedTypesChecker.typeNames(types)));
+	}
+
+	/**
 	 * The trimmed entries of the given comma separated list in their order, empty for
 	 * <code>null</code>.
 	 */

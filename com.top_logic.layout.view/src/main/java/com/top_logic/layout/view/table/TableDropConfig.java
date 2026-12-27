@@ -5,7 +5,6 @@
  */
 package com.top_logic.layout.view.table;
 
-import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.layout.view.dnd.DropConfig;
 import com.top_logic.layout.view.element.TableElement;
@@ -25,16 +24,8 @@ import com.top_logic.layout.view.element.TreeTableElement;
  * </p>
  */
 @TagName(DropConfig.TAG_NAME)
-public interface TableDropConfig extends DropConfig {
+public interface TableDropConfig extends DropConfig, TableDropOperationConfig {
 
-	/** Configuration name for {@link #getTarget()}. */
-	String TARGET = "target";
-
-	/**
-	 * Whether the table as a whole, a single row, or a place between two rows is the target of this
-	 * drop.
-	 */
-	@Name(TARGET)
-	DropTargetMode getTarget();
+	// Pure combination of a drop and the targets of the element.
 
 }

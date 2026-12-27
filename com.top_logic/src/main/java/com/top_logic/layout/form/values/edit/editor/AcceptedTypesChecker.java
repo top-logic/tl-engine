@@ -46,6 +46,14 @@ public class AcceptedTypesChecker implements FileNameStrategy {
 	/** Bare wildcard, the file pattern every file name ends with. */
 	private static final String ANY_NAME = "*";
 
+	/**
+	 * Content types that do not tell the format of a file: the generic type, and the types clients
+	 * declare for files of another format (a CSV file is an Excel file for a system with Excel
+	 * installed).
+	 */
+	private static final Set<String> VAGUE_TYPES = Set.of(BinaryData.CONTENT_TYPE_OCTET_STREAM,
+		"application/vnd.ms-excel", "application/x-zip-compressed");
+
 	private Set<String> _acceptedMimeTypes = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
 
 	private List<String> _acceptedFilePattern = new ArrayList<>();
@@ -117,6 +125,67 @@ public class AcceptedTypesChecker implements FileNameStrategy {
 		String declaredType = baseType(file.getContentType());
 		return declaredType != null && !BinaryData.CONTENT_TYPE_OCTET_STREAM.equalsIgnoreCase(declaredType)
 			&& acceptsMimeType(declaredType);
+	}
+
+	/**
+	 * Whether a file of the given content type can be an accepted one, as long as nothing but its
+	 * content type is known.
+	 *
+	 * <p>
+	 * The answer is <code>false</code> only for a content type that tells the format of the file and
+	 * differs from every accepted type, including the types of the accepted file extensions. An
+	 * accepted extension without a known content type may be that of any file.
+	 * </p>
+	 *
+	 * @param contentType
+	 *        The content type a client declares for the file, empty or <code>null</code> if it is
+	 *        unknown.
+	 */
+	public boolean mayAcceptContentType(String contentType) {
+		if (_acceptedMimeTypes.isEmpty() && _acceptedFilePattern.isEmpty()) {
+			return true;
+		}
+		String declaredType = baseType(contentType);
+		if (declaredType == null || VAGUE_TYPES.contains(declaredType.toLowerCase(Locale.ROOT))
+			|| acceptsMimeType(declaredType)) {
+			return true;
+		}
+		for (String filePattern : _acceptedFilePattern) {
+			String suffix = suffix(filePattern);
+			String patternType = _mimeTypes.getMimeType(suffix == null ? filePattern : "x" + suffix);
+			if (BinaryData.CONTENT_TYPE_OCTET_STREAM.equals(patternType) || mayBeSameFormat(patternType, declaredType)) {
+				return true;
+			}
+		}
+		return _acceptedMimeTypes.stream().anyMatch(type -> mayBeSameFormat(type, declaredType));
+	}
+
+	/**
+	 * Whether the given content types can be names of the same format.
+	 *
+	 * <p>
+	 * Many formats have several names, which differ in the main type (<code>text/rtf</code> and
+	 * <code>application/rtf</code>) or in the prefix <code>x-</code> (<code>audio/x-wav</code> and
+	 * <code>audio/wav</code>). The names of audio and video formats vary so much that only the main
+	 * type is compared.
+	 * </p>
+	 */
+	private static boolean mayBeSameFormat(String type1, String type2) {
+		String main1 = mainType(type1);
+		if (main1.equals(mainType(type2)) && (main1.equals("audio") || main1.equals("video"))) {
+			return true;
+		}
+		return formatName(type1).equals(formatName(type2));
+	}
+
+	private static String mainType(String mimeType) {
+		return mimeType.substring(0, mimeType.indexOf('/')).toLowerCase(Locale.ROOT);
+	}
+
+	/** The part of the given MIME type after the main type, without the prefix <code>x-</code>. */
+	private static String formatName(String mimeType) {
+		String subType = mimeType.substring(mimeType.indexOf('/') + 1).toLowerCase(Locale.ROOT);
+		return subType.startsWith("x-") ? subType.substring(2) : subType;
 	}
 
 	private boolean acceptsMimeType(String mimeType) {

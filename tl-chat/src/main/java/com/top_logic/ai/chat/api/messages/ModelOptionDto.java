@@ -33,9 +33,6 @@ public class ModelOptionDto extends de.haumacher.msgbuf.data.AbstractDataObject 
 	/** @see #getEffortLevels() */
 	public static final String EFFORT_LEVELS__PROP = "effortLevels";
 
-	/** @see #getDefaultEffort() */
-	public static final String DEFAULT_EFFORT__PROP = "defaultEffort";
-
 	private String _id = "";
 
 	private boolean _grantedToRole = false;
@@ -47,8 +44,6 @@ public class ModelOptionDto extends de.haumacher.msgbuf.data.AbstractDataObject 
 	private int _maxOutput = 0;
 
 	private final java.util.List<String> _effortLevels = new java.util.ArrayList<>();
-
-	private String _defaultEffort = "";
 
 	/**
 	 * Creates a {@link ModelOptionDto} instance.
@@ -165,11 +160,10 @@ public class ModelOptionDto extends de.haumacher.msgbuf.data.AbstractDataObject 
 	}
 
 	/**
-	 * How hard this model may be asked to think, in increasing order.
+	 * The reasoning efforts to offer for this model, in increasing order.
 	 *
 	 * <p>
-	 * Empty when the model offers no such setting, which is what a UI must check before offering
-	 * one: the providers reject a level their model does not know.
+	 * Empty when the reasoning of the model cannot be controlled; a UI then offers no choice.
 	 * </p>
 	 */
 	public final java.util.List<String> getEffortLevels() {
@@ -210,26 +204,6 @@ public class ModelOptionDto extends de.haumacher.msgbuf.data.AbstractDataObject 
 		_effortLevels.remove(value);
 	}
 
-	/**
-	 * The level in force when the caller names none; empty when the model has no levels.
-	 */
-	public final String getDefaultEffort() {
-		return _defaultEffort;
-	}
-
-	/**
-	 * @see #getDefaultEffort()
-	 */
-	public com.top_logic.ai.chat.api.messages.ModelOptionDto setDefaultEffort(String value) {
-		internalSetDefaultEffort(value);
-		return this;
-	}
-
-	/** Internal setter for {@link #getDefaultEffort()} without chain call utility. */
-	protected final void internalSetDefaultEffort(String value) {
-		_defaultEffort = value;
-	}
-
 	@Override
 	public String jsonType() {
 		return MODEL_OPTION_DTO__TYPE;
@@ -243,8 +217,7 @@ public class ModelOptionDto extends de.haumacher.msgbuf.data.AbstractDataObject 
 			PROVIDER__PROP, 
 			CONTEXT_WINDOW__PROP, 
 			MAX_OUTPUT__PROP, 
-			EFFORT_LEVELS__PROP, 
-			DEFAULT_EFFORT__PROP);
+			EFFORT_LEVELS__PROP);
 		PROPERTIES = java.util.Collections.unmodifiableList(local);
 	}
 
@@ -275,7 +248,6 @@ public class ModelOptionDto extends de.haumacher.msgbuf.data.AbstractDataObject 
 			case CONTEXT_WINDOW__PROP: return getContextWindow();
 			case MAX_OUTPUT__PROP: return getMaxOutput();
 			case EFFORT_LEVELS__PROP: return getEffortLevels();
-			case DEFAULT_EFFORT__PROP: return getDefaultEffort();
 			default: return null;
 		}
 	}
@@ -289,7 +261,6 @@ public class ModelOptionDto extends de.haumacher.msgbuf.data.AbstractDataObject 
 			case CONTEXT_WINDOW__PROP: internalSetContextWindow((int) value); break;
 			case MAX_OUTPUT__PROP: internalSetMaxOutput((int) value); break;
 			case EFFORT_LEVELS__PROP: internalSetEffortLevels(de.haumacher.msgbuf.util.Conversions.asList(String.class, value)); break;
-			case DEFAULT_EFFORT__PROP: internalSetDefaultEffort((String) value); break;
 		}
 	}
 
@@ -324,8 +295,6 @@ public class ModelOptionDto extends de.haumacher.msgbuf.data.AbstractDataObject 
 			out.value(x);
 		}
 		out.endArray();
-		out.name(DEFAULT_EFFORT__PROP);
-		out.value(getDefaultEffort());
 	}
 
 	@Override
@@ -346,7 +315,6 @@ public class ModelOptionDto extends de.haumacher.msgbuf.data.AbstractDataObject 
 				setEffortLevels(newValue);
 			}
 			break;
-			case DEFAULT_EFFORT__PROP: setDefaultEffort(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			default: super.readField(in, field);
 		}
 	}

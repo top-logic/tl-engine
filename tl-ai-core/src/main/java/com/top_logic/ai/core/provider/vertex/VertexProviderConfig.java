@@ -35,6 +35,7 @@ import com.top_logic.ai.core.provider.ToolChoice;
 import com.top_logic.ai.core.provider.ToolLoading;
 import com.top_logic.ai.core.provider.anthropic.ToolLoadingConfig;
 import com.top_logic.ai.core.provider.catalog.CatalogApi;
+import com.top_logic.ai.core.provider.catalog.ModelInfo.ReasoningOptions;
 
 /**
  * {@link LLMProviderConfig} for models on Google Vertex AI, reached directly or through a gateway.
@@ -367,6 +368,14 @@ public class VertexProviderConfig extends AbstractLLMProviderConfig<VertexProvid
 	@Override
 	public ToolLoading getToolLoading(String model) {
 		return ToolLoadingConfig.toolLoading(getConfig(), model);
+	}
+
+	/**
+	 * Everything: the protocol of Claude has levels, a switch and a token budget.
+	 */
+	@Override
+	public ReasoningOptions expressibleReasoning(String model, ReasoningOptions options) {
+		return options;
 	}
 
 	/**

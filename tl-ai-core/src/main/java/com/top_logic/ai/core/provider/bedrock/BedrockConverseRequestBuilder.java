@@ -37,6 +37,7 @@ import com.top_logic.ai.core.provider.anthropic.AnthropicRequestBuilder.Thinking
 import com.top_logic.ai.core.provider.anthropic.messages.AnthropicRequest;
 import com.top_logic.ai.core.provider.chatcompletions.messages.ChatCompletionsRequest;
 import com.top_logic.ai.tool.api.ToolSchema;
+import com.top_logic.ai.core.provider.catalog.ModelInfo.ReasoningOptions;
 
 import de.haumacher.msgbuf.io.StringW;
 import de.haumacher.msgbuf.json.JsonUtil;
@@ -245,6 +246,25 @@ public final class BedrockConverseRequestBuilder {
 	}
 
 	/**
+	 * The reasoning options a request to the given model, which is not Claude, can express: the levels
+	 * and the switch of Nova 2, the levels of GLM, and nothing for any other model.
+	 */
+	static ReasoningOptions expressibleReasoning(String model, ReasoningOptions options) {
+		if (takesNovaReasoning(model)) {
+			return options.withoutBudget();
+		}
+		return takesGlmEffort(model) ? options.withoutBudget().withoutToggle() : ReasoningOptions.NONE;
+	}
+
+	private static boolean takesNovaReasoning(String model) {
+		return model.contains(NOVA_2);
+	}
+
+	private static boolean takesGlmEffort(String model) {
+		return GLM_WITH_EFFORT.stream().anyMatch(model::contains);
+	}
+
+	/**
 	 * Translates the {@link ReasoningSetting} of a request to a model other than Claude.
 	 *
 	 * <p>
@@ -263,7 +283,7 @@ public final class BedrockConverseRequestBuilder {
 			return new Reasoning(Map.of(), options, true);
 		}
 		String model = request.model();
-		if (model.contains(NOVA_2)) {
+		if (takesNovaReasoning(model)) {
 			if (setting.isOff()) {
 				return new Reasoning(Map.of(NOVA_REASONING, Map.of(NOVA_REASONING_TYPE, NOVA_DISABLED)), options,
 					true);
@@ -279,7 +299,7 @@ public final class BedrockConverseRequestBuilder {
 					+ "': it does not take them with the reasoning effort '" + level.name() + "'.");
 				return new Reasoning(fields, Map.of(), false);
 			}
-		} else if (GLM_WITH_EFFORT.stream().anyMatch(model::contains)) {
+		} else if (takesGlmEffort(model)) {
 			setting = setting.withoutSwitch(model, "Amazon Bedrock documents no switch for it.");
 			if (setting instanceof ReasoningSetting.Level level) {
 				return new Reasoning(Map.of(ChatCompletionsRequest.REASONING_EFFORT__PROP, level.name()), options,

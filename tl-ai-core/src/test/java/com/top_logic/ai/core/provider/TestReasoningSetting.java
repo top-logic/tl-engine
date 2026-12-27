@@ -6,6 +6,7 @@
 package com.top_logic.ai.core.provider;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
 import junit.framework.TestCase;
 
@@ -13,6 +14,7 @@ import com.top_logic.ai.core.provider.ReasoningSetting.Budget;
 import com.top_logic.ai.core.provider.ReasoningSetting.Level;
 import com.top_logic.ai.core.provider.ReasoningSetting.Off;
 import com.top_logic.ai.core.provider.ReasoningSetting.Unset;
+import com.top_logic.ai.core.provider.catalog.ModelInfo;
 import com.top_logic.ai.core.provider.catalog.ModelInfo.ReasoningOptions;
 import com.top_logic.ai.core.provider.catalog.ModelInfo.TokenBudget;
 import com.top_logic.util.error.TopLogicException;
@@ -106,6 +108,53 @@ public class TestReasoningSetting extends TestCase {
 		}
 		assertEquals("none", level(ReasoningEffort.NONE, levels("none")));
 		assertUnsetExceptNone(levels("none"));
+	}
+
+	/** The levels on the scale are offered in its order, and {@code none} where there is a switch. */
+	public void testSelectableLevels() {
+		assertSelectable("low medium high max", levels("max", "high", "default", "low", "medium"));
+		assertSelectable("none low high", levels("none", "low", "high"));
+		assertSelectable("none low high", new ReasoningOptions(List.of("low", "high"), true, null));
+		assertSelectable("low", new ReasoningOptions(List.of("low"), false, BUDGET));
+		assertSelectable("none", new ReasoningOptions(List.of(), true, null));
+	}
+
+	/** A budget is offered as levels. */
+	public void testSelectableBudget() {
+		assertSelectable("low medium high max", new ReasoningOptions(List.of(), false, BUDGET));
+		assertSelectable("none low medium high max", new ReasoningOptions(List.of(), true, BUDGET));
+		assertSelectable("none low medium high max", new ReasoningOptions(List.of("none"), false, BUDGET));
+	}
+
+	/** Nothing is offered for a model whose reasoning cannot be controlled. */
+	public void testNothingSelectable() {
+		assertSelectable("", ReasoningOptions.NONE);
+		assertSelectable("", levels("default"));
+		assertSelectable("", null);
+		assertNull(ReasoningSetting.optionsOf(null));
+		assertNull(ReasoningSetting.optionsOf(model(false, levels("low", "high"))));
+	}
+
+	/** Checks the offered efforts, and that each of them takes effect as chosen. */
+	private static void assertSelectable(String expected, ReasoningOptions options) {
+		List<ReasoningEffort> selectable = ReasoningSetting.selectable(options);
+		assertEquals(expected,
+			selectable.stream().map(ReasoningEffort::getExternalName).collect(Collectors.joining(" ")));
+		for (ReasoningEffort effort : selectable) {
+			ReasoningSetting setting = resolve(effort, options);
+			assertFalse(effort + " has no effect", setting instanceof Unset);
+			assertEquals(effort == ReasoningEffort.NONE, setting.isOff());
+			if (setting instanceof Level level) {
+				assertSame(effort, level.effort());
+			}
+		}
+	}
+
+	private static ModelInfo model(boolean reasoning, ReasoningOptions options) {
+		return new ModelInfo("test", "Test", new ModelInfo.ModelLimits(200_000, 8_192, 200_000),
+			new ModelInfo.ModelCapabilities(reasoning, true, true, false, false,
+				new ModelInfo.ModelModalities(List.of("text"), List.of("text")), null, options),
+			null, null, false, null);
 	}
 
 	/** Names are read without case and surrounding space, an unknown one is an error. */

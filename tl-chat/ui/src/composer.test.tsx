@@ -1117,6 +1117,40 @@ describe('the focus in a menu of the composer', () => {
     await eventually(() => expect(menuEntry('Lang')).not.toBeNull())
   })
 
+  it('offers the default of the agent in front of the levels, and marks it while nothing is chosen', async () => {
+    const onEffort = vi.fn()
+    const labels = bundle('en')
+    await mount({
+      labels,
+      agents: [{ name: 'assistant', reasoningEffort: 'xhigh' }],
+      effortLevels: ['none', 'minimal', 'xhigh'],
+      onEffort,
+    })
+    await openMenu(plusTrigger())
+    expect(menuEntry('Off')).toBeNull()
+    type(searchField(), 'def')
+    await eventually(() => expect(menuEntry('Default')).not.toBeNull())
+    expect(menuEntry('Default')!.textContent).toContain(labels.effortOfAgent('Very high'))
+    expect(menuEntry('Default')!.getAttribute('aria-current')).toBe('true')
+
+    click(menuEntry('Default')!)
+    expect(onEffort).toHaveBeenCalledWith('')
+  })
+
+  it('names the default of the model where the agent has none, and marks the chosen level', async () => {
+    const labels = bundle('en')
+    await mount({ labels, effortLevels: ['none', 'xhigh'], effort: 'xhigh' })
+    await openMenu(plusTrigger())
+    type(searchField(), 'def')
+    await eventually(() => expect(menuEntry('Default')).not.toBeNull())
+    expect(menuEntry('Default')!.textContent).toContain(labels.effortOfModel)
+    expect(menuEntry('Default')!.getAttribute('aria-current')).not.toBe('true')
+
+    type(searchField(), 'very')
+    await eventually(() => expect(menuEntry('Very high')).not.toBeNull())
+    expect(menuEntry('Very high')!.getAttribute('aria-current')).toBe('true')
+  })
+
   it('says that nothing matches a term no entry has', async () => {
     await mount({ labels: bundle('de'), effortLevels: ['low', 'medium', 'high'], effort: 'medium' })
     await openMenu(plusTrigger())

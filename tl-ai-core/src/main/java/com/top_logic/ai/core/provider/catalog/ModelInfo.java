@@ -108,6 +108,20 @@ public record ModelInfo(
 		public boolean isEmpty() {
 			return levels.isEmpty() && !toggle && budget == null;
 		}
+
+		/**
+		 * These options without the {@link #toggle() switch}.
+		 */
+		public ReasoningOptions withoutToggle() {
+			return new ReasoningOptions(levels, false, budget);
+		}
+
+		/**
+		 * These options without the token {@link #budget() budget}.
+		 */
+		public ReasoningOptions withoutBudget() {
+			return new ReasoningOptions(levels, toggle, null);
+		}
 	}
 
 	/**

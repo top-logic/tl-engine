@@ -2872,6 +2872,18 @@ describe('the turn settings of an opened chat', () => {
     release()
   })
 
+  it('names no effort in a turn while none is chosen', async () => {
+    const capabilities = {
+      ...CAPABILITIES,
+      agents: [{ name: 'Albert', model: 'm1', reasoningEffort: 'high' }],
+    }
+    const { store, release } = await mounted({ ...BOOT, capabilities })
+    await store.actions.send('hello')
+    expect(sentBodies[0].effort).toBeUndefined()
+
+    release()
+  })
+
   it('drops an effort the selected model does not offer', async () => {
     const { store, release } = await mounted({
       ...BOOT,

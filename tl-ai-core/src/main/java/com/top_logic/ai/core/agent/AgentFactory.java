@@ -10,7 +10,6 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
@@ -52,7 +51,6 @@ import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.ToolCall;
 import com.top_logic.ai.core.provider.AgentModelAssignment;
 import com.top_logic.ai.core.provider.ApiFamilies;
-import com.top_logic.ai.core.provider.EffortLevels;
 import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.provider.ModelRef;
@@ -381,8 +379,9 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	 * @param mcpServers
 	 *        MCP server names for this run, or {@code null} to keep the agent's configured list
 	 * @param effort
-	 *        How hard the model may think, one of the levels the model offers, or {@code null} to
-	 *        keep the agent's assignment
+	 *        How much the model is wished to reason, the {@link ReasoningEffort#getExternalName() name}
+	 *        of a {@link ReasoningEffort}, or {@code null} to keep the agent's assignment. Another
+	 *        value is ignored.
 	 */
 	public record RunOverrides(String model, List<String> mcpServers, String effort) {
 
@@ -696,31 +695,22 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	}
 
 	/**
-	 * Puts an effort level into whichever field the model's provider reads it from.
+	 * Replaces the reasoning effort of the assignment by the one a client chose.
 	 *
 	 * <p>
-	 * A level the model does not offer is dropped with a warning rather than passed on: the two
-	 * providers reject an unknown value, and failing the whole run over a UI setting the user can
-	 * see but the model cannot use would be the worse answer.
+	 * A value outside the {@link ReasoningEffort scale} is dropped with a warning: a stored
+	 * conversation or a client may name any value, and that must not fail the turn. What the effort
+	 * means for the model is decided with the other {@link #buildModelOptions model options}.
 	 * </p>
 	 */
-	private static AgentModelAssignment applyEffort(AgentModelAssignment assignment, String effort) {
-		String model = assignment.model().model();
-		LLMProviderService llm = LLMProviderService.getInstance();
-		String family = llm.getApiFamily(assignment.model());
-		ModelInfo info = llm.getModel(assignment.model());
-		String level = effort.trim().toLowerCase(Locale.ROOT);
-
-		if (!EffortLevels.isValid(family, info, level)) {
-			Logger.warn("Ignoring effort '" + effort + "' for model '" + model
-				+ "': it offers " + EffortLevels.forModel(family, info) + ".", AgentFactory.class);
+	static AgentModelAssignment applyEffort(AgentModelAssignment assignment, String effort) {
+		ReasoningEffort wish = ReasoningEffort.lookup(effort);
+		if (wish == null) {
+			Logger.warn("Ignoring the unknown reasoning effort '" + effort + "' chosen for model '"
+				+ assignment.model() + "'.", AgentFactory.class);
 			return assignment;
 		}
-		return switch (EffortLevels.kindOf(family, info)) {
-			case THINKING_EFFORT -> assignment.withThinkingEffort(level);
-			case REASONING_EFFORT -> assignment.withReasoningEffort(level);
-			case NONE -> assignment;
-		};
+		return assignment.withReasoningEffort(wish);
 	}
 
 	/**
@@ -1151,8 +1141,8 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	}
 
 	/**
-	 * Builds vendor-specific model options from the model assignment, gated on the model's
-	 * {@link LLMProviderService#getApiFamily(ModelRef) API family} and capabilities.
+	 * Builds the model options from the model assignment, gated on the capabilities of the model, and
+	 * for vendor-specific options on its {@link LLMProviderService#getApiFamily(ModelRef) API family}.
 	 *
 	 * @param assignment
 	 *        The model and the options assigned to the agent.
@@ -1175,9 +1165,14 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 			}
 		}
 
+		ReasoningEffort effort = assignment.reasoningEffort();
+		if (effort != null) {
+			options.put(ProviderRequest.REASONING,
+				ReasoningSetting.forModel(effort, assignment.model().toString(), modelInfo));
+		}
+
 		// Anthropic-specific options
 		if (ApiFamilies.ANTHROPIC.equals(family)) {
-			putReasoning(options, assignment.thinkingEffort(), assignment.model(), modelInfo);
 			Integer topK = assignment.topK();
 			if (topK != null) {
 				options.put(ProviderRequest.TOP_K, topK);
@@ -1186,7 +1181,6 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 
 		// OpenAI/xAI-specific options
 		if (ApiFamilies.OPENAI.equals(family) || ApiFamilies.XAI.equals(family)) {
-			putReasoning(options, assignment.reasoningEffort(), assignment.model(), modelInfo);
 			if (modelInfo.capabilities().reasoning()) {
 				String reasoningSummary = assignment.reasoningSummary();
 				if (reasoningSummary != null) {
@@ -1196,13 +1190,6 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 		}
 
 		return options.isEmpty() ? Map.of() : Map.copyOf(options);
-	}
-
-	private static void putReasoning(Map<String, Object> options, String effort, ModelRef model, ModelInfo modelInfo) {
-		ReasoningEffort wish = ReasoningEffort.parse(effort);
-		if (wish != null) {
-			options.put(ProviderRequest.REASONING, ReasoningSetting.forModel(wish, model.toString(), modelInfo));
-		}
 	}
 
 	/**

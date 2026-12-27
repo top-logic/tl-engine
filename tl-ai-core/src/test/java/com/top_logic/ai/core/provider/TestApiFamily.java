@@ -23,6 +23,8 @@ import com.top_logic.basic.credential.ApiKey;
 import com.top_logic.ai.core.provider.LLMProviderService.ModelCatalogConfig;
 import com.top_logic.ai.core.provider.bedrock.BedrockConverseProviderConfig;
 import com.top_logic.ai.core.provider.catalog.ModelInfo;
+import com.top_logic.ai.core.provider.catalog.ModelInfo.ReasoningOptions;
+import com.top_logic.ai.core.provider.catalog.ModelInfo.TokenBudget;
 import com.top_logic.ai.core.provider.health.ModelOptions;
 
 /**
@@ -114,11 +116,23 @@ public class TestApiFamily extends TestCase {
 	}
 
 	/**
-	 * The effort levels offered for Claude on Bedrock are the thinking levels.
+	 * Only Claude gets a token budget, and only models with a field in the Converse API get anything.
 	 */
-	public void testEffortLevelsOfClaudeOnBedrock() {
-		assertEquals(EffortLevels.THINKING,
-			EffortLevels.forModel(_service.getApiFamily(ModelRef.of(BEDROCK, CLAUDE)), _service.getModel(CLAUDE)));
+	public void testExpressibleReasoningOnBedrock() {
+		LLMProviderConfig bedrock = _service.getProvider(BEDROCK);
+		ReasoningOptions options = new ReasoningOptions(List.of("low", "high"), true, new TokenBudget(1024, null));
+
+		assertEquals(options, bedrock.expressibleReasoning(CLAUDE, options));
+		assertEquals(new ReasoningOptions(List.of("low", "high"), true, null),
+			bedrock.expressibleReasoning("eu.amazon.nova-2-lite-v1:0", options));
+		assertEquals("Amazon Bedrock documents no switch for GLM.",
+			new ReasoningOptions(List.of("low", "high"), false, null),
+			bedrock.expressibleReasoning("zai.glm-5.4", options));
+		assertEquals(ReasoningOptions.NONE, bedrock.expressibleReasoning("openai.gpt-oss-120b-1:0", options));
+
+		assertEquals(List.of("low", "medium", "high", "xhigh", "max"),
+			_service.getSelectableEfforts(CLAUDE).stream().map(ReasoningEffort::getExternalName).toList());
+		assertEquals(List.of(), _service.getSelectableEfforts(NOVA));
 	}
 
 	private static LLMProviderService.Config<?> serviceConfig(LLMProviderConfig.Config... providers) {

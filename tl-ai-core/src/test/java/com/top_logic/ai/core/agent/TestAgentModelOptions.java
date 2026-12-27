@@ -91,9 +91,25 @@ public class TestAgentModelOptions extends TestCase {
 		}
 	}
 
+	/** Without a wish, the options do not mention the reasoning. */
+	public void testNoWish() {
+		Map<String, Object> options = AgentFactory.buildModelOptions(
+			assignment(PROVIDER).withReasoningEffort(null), _service.getModel(MODEL));
+
+		assertFalse(options.containsKey(ProviderRequest.REASONING));
+	}
+
+	/** The choice of a client replaces the wish of the agent, a value outside the scale does not. */
+	public void testChosenEffort() {
+		AgentModelAssignment assignment = assignment(PROVIDER);
+
+		assertSame(ReasoningEffort.XHIGH, AgentFactory.applyEffort(assignment, " XHigh ").reasoningEffort());
+		assertSame(assignment, AgentFactory.applyEffort(assignment, "enormous"));
+	}
+
 	private static AgentModelAssignment assignment(String provider) {
-		return new AgentModelAssignment(new ModelRef(provider, MODEL), null, null, null, null, null, "HIGH", Integer.valueOf(40),
-			"high", null, null, null, null, null);
+		return new AgentModelAssignment(new ModelRef(provider, MODEL), null, null, null, null, null,
+			Integer.valueOf(40), ReasoningEffort.HIGH, null, null, null, null, null);
 	}
 
 	private static LLMProviderConfig.Config vertex() throws ConfigurationException {

@@ -27,7 +27,6 @@ import com.top_logic.ai.core.provider.AbstractStreamingProvider;
 import com.top_logic.ai.core.provider.ContentBlockAccumulator;
 import com.top_logic.ai.core.provider.ErrorClassifier;
 import com.top_logic.ai.core.provider.LLMProviderConfig;
-import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.provider.PdfInput;
 import com.top_logic.ai.core.provider.ProviderException;
 import com.top_logic.ai.core.provider.ProviderRequest;
@@ -221,15 +220,6 @@ public class ChatCompletionsProvider extends AbstractStreamingProvider {
 		return this;
 	}
 
-	/**
-	 * How the reasoning of the given model is switched off, <code>null</code> if not known.
-	 */
-	private ReasoningOffParameters reasoningOff(String model) {
-		LLMProviderService service = LLMProviderService.getInstance();
-		ReasoningOffParameters ofModel = service == null ? null : service.getReasoningOffParameters(model);
-		return ofModel != null ? ofModel : _reasoningOff;
-	}
-
 	@Override
 	protected String endpointPath(ProviderRequest request) {
 		// URLEncoder is form-encoding (space -> '+'), which is technically not RFC 3986 path
@@ -257,7 +247,8 @@ public class ChatCompletionsProvider extends AbstractStreamingProvider {
 	@Override
 	protected String buildRequestJson(ProviderRequest request) throws ProviderException {
 		return ChatCompletionsRequestBuilder.buildRequestJson(
-			request, toolChoiceOverride(request), _tokenLimitParam, includeUsage(), reasoningOff(request.model()));
+			request, toolChoiceOverride(request), _tokenLimitParam, includeUsage(),
+			ReasoningOffParameters.forModel(request.model(), _reasoningOff));
 	}
 
 	/**

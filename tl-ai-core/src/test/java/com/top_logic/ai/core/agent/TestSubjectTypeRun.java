@@ -50,7 +50,7 @@ public class TestSubjectTypeRun extends BasicTestCase {
 		"Greet {{user}}.", List.of(), List.of(), List.of(), List.of(), AgentSource.CONFIG);
 
 	private static final AgentModelAssignment ASSIGNMENT = new AgentModelAssignment(new ModelRef(null, "test-model"),
-		null, null, null, null, null, null, null, null, null, null, null, null, null);
+		null, null, null, null, null, null, null, null, null, null, null, null);
 
 	private static final String KNOWLEDGE = ServiceConfigFixture.file(AgentApplicationService.class.getName(), """
 		<instance class="com.top_logic.ai.core.agent.AgentApplicationService">

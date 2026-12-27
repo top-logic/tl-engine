@@ -1326,6 +1326,14 @@ message AgentOptionDto {
 
 	/** Resolved default model for this agent. */
 	string model;
+
+	/**
+	 * How much this agent wishes its model to reason, a name of the scale of {@link ModelOptionDto#effortLevels}.
+	 *
+	 * What a turn runs with whose sender chooses no effort. Empty when nothing is set for the agent; the
+	 * reasoning is then left to the model. The model a turn runs on may not offer exactly this effort.
+	 */
+	string reasoningEffort;
 }
 
 /** One selectable model. */
@@ -1353,17 +1361,13 @@ message ModelOptionDto {
 	int maxOutput;
 
 	/**
-	 * How hard this model may be asked to think, in increasing order.
+	 * The reasoning efforts to offer for this model, in increasing order.
 	 *
 	 * <p>
-	 * Empty when the model offers no such setting, which is what a UI must check before offering
-	 * one: the providers reject a level their model does not know.
+	 * Empty when the reasoning of the model cannot be controlled; a UI then offers no choice.
 	 * </p>
 	 */
 	repeated string effortLevels;
-
-	/** The level in force when the caller names none; empty when the model has no levels. */
-	string defaultEffort;
 }
 
 /** One selectable MCP server. */

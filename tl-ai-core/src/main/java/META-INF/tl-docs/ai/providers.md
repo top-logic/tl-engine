@@ -89,7 +89,15 @@ A model can offer several of them. `ReasoningOptions.NONE` means that the reason
 
 #### Reasoning effort
 
-How much a model reasons is wished on a scale that is the same for every model (`ReasoningEffort`): `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`. A value outside the scale is an error (`ReasoningEffort#parse`). `ReasoningSetting#forModel` decides what the wish means for a model by its reasoning options. A wish never makes a request fail, and the log says when a model does not get exactly what is wished.
+An agent states its wish with `reasoning-effort` in the agent overrides, whichever provider serves its model:
+
+```xml
+<agent name="TL_SingleAgent" model="claude-opus-5-5" reasoning-effort="high"/>
+```
+
+In the chat, the user can choose another effort for the next turns. Without `reasoning-effort` and without a choice, the request does not mention the reasoning, and the model decides. The picker offers this as *Default*, followed by the efforts of the model (`LLMProviderService#getSelectableEfforts`): its levels, or `low`, `medium`, `high` and `max` for a Claude model with a token budget, and `none` if it is a level or the reasoning can be switched off. What a request to the provider cannot express is not offered (`LLMProviderConfig#expressibleReasoning`): for a model with a switch, `none` is missing with OpenAI Responses, with GLM on Bedrock, and with Chat Completions as long as the [fields for it](#switching-the-reasoning-off-in-chat-completions) are not known. For a model whose reasoning cannot be controlled, there is no picker. A choice the selected model does not offer goes back to the default.
+
+How much a model reasons is wished on a scale that is the same for every model (`ReasoningEffort`): `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`. A value outside the scale is a configuration error at an agent; a chat client that sends one is treated as having chosen nothing. `ReasoningSetting#forModel` decides what the wish means for a model by its reasoning options. A wish never makes a request fail, and the log says when a model does not get exactly what is wished.
 
 | The model offers | `none` | another wish |
 |--|--|--|
@@ -137,7 +145,7 @@ A value that is no JSON object, or that contains a field the engine writes itsel
 | `alibaba`, `alibaba-cn` | `{"enable_thinking": false}` |
 | `openrouter` | `{"reasoning": {"effort": "none"}}` |
 
-For another provider, the wish `none` becomes the least level of the model until the property is configured; on a model with only a switch it is not sent.
+For another provider, the wish `none` of an agent becomes the least level of the model until the property is configured; on a model with only a switch it is not sent. The chat does not offer `none` until then, unless it is a level of the model.
 
 #### Reasoning tokens
 
@@ -166,7 +174,7 @@ The entry is found by the model name and applies at every provider that serves t
 
 ### The API family of a model
 
-Which vendor-specific options a model is given is decided by its **API family** (`LLMProviderConfig#getApiFamily(String)`, constants in `ApiFamilies`), not by the provider that serves it: a provider of one vendor answers its `catalog-provider-id`, `bedrock` answers `anthropic` for a model ID containing `claude`, `vertex` answers `anthropic` for a model of the publisher `anthropic`. Claude therefore gets `top_k` and `cacheTtl` on `anthropic`, `bedrock` and `vertex` alike (`AgentFactory`, `ModelOptions.forTarget`, `EffortLevels`, the provider-specific fields of the agent override).
+Which vendor-specific options a model is given is decided by its **API family** (`LLMProviderConfig#getApiFamily(String)`, constants in `ApiFamilies`), not by the provider that serves it: a provider of one vendor answers its `catalog-provider-id`, `bedrock` answers `anthropic` for a model ID containing `claude`, `vertex` answers `anthropic` for a model of the publisher `anthropic`. Claude therefore gets `top_k` and `cacheTtl` on `anthropic`, `bedrock` and `vertex` alike (`AgentFactory`, `ModelOptions.forTarget`, the provider-specific fields of the agent override).
 
 A provider stamps the thinking blocks it produces with its configured `catalog-provider-id`; `MessageHistorySanitizer` replays a block to a provider of the same ID only, because its signature means nothing elsewhere.
 

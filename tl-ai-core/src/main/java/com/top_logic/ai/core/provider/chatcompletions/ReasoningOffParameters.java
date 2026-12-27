@@ -9,6 +9,10 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import com.top_logic.ai.core.provider.LLMProviderConfig;
+import com.top_logic.ai.core.provider.LLMProviderService;
+import com.top_logic.ai.core.provider.catalog.ModelInfo.ReasoningOptions;
+
 /**
  * Fields added to a Chat Completions request to switch the reasoning of a model off.
  *
@@ -77,5 +81,42 @@ public record ReasoningOffParameters(Map<String, Object> fields) {
 			return configured;
 		}
 		return catalogProviderId == null ? null : DEFAULTS.get(catalogProviderId);
+	}
+
+	/**
+	 * The parameters for a model: the ones of its
+	 * {@link LLMProviderService#getReasoningOffParameters(String) model override}, else the ones of the
+	 * provider.
+	 *
+	 * @param model
+	 *        The name of the model.
+	 * @param ofProvider
+	 *        The {@link #of(ReasoningOffConfig, String) parameters of the provider}, may be
+	 *        <code>null</code>.
+	 * @return The parameters, <code>null</code> if none are known.
+	 */
+	public static ReasoningOffParameters forModel(String model, ReasoningOffParameters ofProvider) {
+		LLMProviderService service = LLMProviderService.getInstance();
+		ReasoningOffParameters ofModel = service == null ? null : service.getReasoningOffParameters(model);
+		return ofModel != null ? ofModel : ofProvider;
+	}
+
+	/**
+	 * The reasoning options a request of the Chat Completions API can express: the levels, and the
+	 * switch if the {@link #forModel(String, ReasoningOffParameters) parameters} for it are known.
+	 *
+	 * @param model
+	 *        The name of the model.
+	 * @param options
+	 *        What the model offers.
+	 * @param ofProvider
+	 *        The {@link #of(ReasoningOffConfig, String) parameters of the provider}, may be
+	 *        <code>null</code>.
+	 * @see LLMProviderConfig#expressibleReasoning(String, ReasoningOptions)
+	 */
+	public static ReasoningOptions expressibleReasoning(String model, ReasoningOptions options,
+			ReasoningOffParameters ofProvider) {
+		ReasoningOptions result = options.withoutBudget();
+		return forModel(model, ofProvider) == null ? result.withoutToggle() : result;
 	}
 }

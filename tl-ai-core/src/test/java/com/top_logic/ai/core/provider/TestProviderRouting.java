@@ -335,7 +335,7 @@ public class TestProviderRouting extends TestCase {
 				}
 			}
 		}
-		assertEquals("All six provider-specific fields must be covered.", 6, checked);
+		assertEquals("All four provider-specific fields must be covered.", 4, checked);
 	}
 
 	// ---- Fixture ----

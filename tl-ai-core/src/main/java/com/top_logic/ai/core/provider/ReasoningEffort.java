@@ -96,8 +96,14 @@ public enum ReasoningEffort implements ExternallyNamed {
 	/**
 	 * The effort of the given name, ignoring case and surrounding white space, or <code>null</code>
 	 * if the scale has none of that name.
+	 *
+	 * @param name
+	 *        The {@link #getExternalName() external name}, may be <code>null</code>.
 	 */
-	static ReasoningEffort lookup(String name) {
+	public static ReasoningEffort lookup(String name) {
+		if (name == null) {
+			return null;
+		}
 		String normalized = name.trim().toLowerCase(Locale.ROOT);
 		for (ReasoningEffort effort : values()) {
 			if (effort._externalName.equals(normalized)) {

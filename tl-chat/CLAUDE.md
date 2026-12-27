@@ -959,7 +959,7 @@ flags as render guards on the existing `Thread` and `Composer` props.
 | `busy` | out | `Boolean`, `true` while the agent works. |
 | `agent` | two-way | The agent's **name** (`String`). |
 | `model` | two-way | The model's **name** (`String`). |
-| `effort` | two-way | The effort level (`String`), one of the levels the selected model offers; empty for none. |
+| `effort` | two-way | The effort level (`String`), one of the levels the selected model offers; empty for the default of the agent. |
 | `mcp-servers` | two-way | The attached servers' **names**, a `Collection<String>` (one name on its own is read as a set of one). |
 | `reference` | in | A model object, inserted into the unsent text as one atomic reference token. |
 | `quote` | in | A marked passage *of* an object, as the token itself: `{id, text}` and optionally `{label, location, kind}`. |

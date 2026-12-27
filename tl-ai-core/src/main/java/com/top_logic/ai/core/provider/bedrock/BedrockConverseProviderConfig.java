@@ -17,6 +17,7 @@ import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.ai.core.provider.AbstractLLMProviderConfig;
 import com.top_logic.ai.core.provider.ApiFamilies;
+import com.top_logic.ai.core.provider.catalog.ModelInfo.ReasoningOptions;
 import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderConfig;
 import com.top_logic.ai.core.provider.ToolLoading;
@@ -106,6 +107,16 @@ public class BedrockConverseProviderConfig extends AbstractLLMProviderConfig<Bed
 	@Override
 	public String getApiFamily(String model) {
 		return isClaude(model) ? ApiFamilies.ANTHROPIC : getCatalogProviderId();
+	}
+
+	/**
+	 * Everything for a Claude model, otherwise what the vendor has a documented field for.
+	 *
+	 * @see #isClaude(String)
+	 */
+	@Override
+	public ReasoningOptions expressibleReasoning(String model, ReasoningOptions options) {
+		return isClaude(model) ? options : BedrockConverseRequestBuilder.expressibleReasoning(model, options);
 	}
 
 	/**

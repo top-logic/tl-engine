@@ -30,6 +30,9 @@ public class AgentOptionDto extends de.haumacher.msgbuf.data.AbstractDataObject 
 	/** @see #getModel() */
 	public static final String MODEL__PROP = "model";
 
+	/** @see #getReasoningEffort() */
+	public static final String REASONING_EFFORT__PROP = "reasoningEffort";
+
 	private String _name = "";
 
 	private String _label = "";
@@ -39,6 +42,8 @@ public class AgentOptionDto extends de.haumacher.msgbuf.data.AbstractDataObject 
 	private final java.util.List<String> _mcpServers = new java.util.ArrayList<>();
 
 	private String _model = "";
+
+	private String _reasoningEffort = "";
 
 	/**
 	 * Creates a {@link AgentOptionDto} instance.
@@ -177,6 +182,29 @@ public class AgentOptionDto extends de.haumacher.msgbuf.data.AbstractDataObject 
 		_model = value;
 	}
 
+	/**
+	 * How much this agent wishes its model to reason, a name of the scale of {@link ModelOptionDto#getEffortLevels()}.
+	 *
+	 * What a turn runs with whose sender chooses no effort. Empty when nothing is set for the agent; the
+	 * reasoning is then left to the model. The model a turn runs on may not offer exactly this effort.
+	 */
+	public final String getReasoningEffort() {
+		return _reasoningEffort;
+	}
+
+	/**
+	 * @see #getReasoningEffort()
+	 */
+	public com.top_logic.ai.chat.api.messages.AgentOptionDto setReasoningEffort(String value) {
+		internalSetReasoningEffort(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getReasoningEffort()} without chain call utility. */
+	protected final void internalSetReasoningEffort(String value) {
+		_reasoningEffort = value;
+	}
+
 	@Override
 	public String jsonType() {
 		return AGENT_OPTION_DTO__TYPE;
@@ -189,7 +217,8 @@ public class AgentOptionDto extends de.haumacher.msgbuf.data.AbstractDataObject 
 			LABEL__PROP, 
 			SUMMARY__PROP, 
 			MCP_SERVERS__PROP, 
-			MODEL__PROP);
+			MODEL__PROP, 
+			REASONING_EFFORT__PROP);
 		PROPERTIES = java.util.Collections.unmodifiableList(local);
 	}
 
@@ -219,6 +248,7 @@ public class AgentOptionDto extends de.haumacher.msgbuf.data.AbstractDataObject 
 			case SUMMARY__PROP: return getSummary();
 			case MCP_SERVERS__PROP: return getMcpServers();
 			case MODEL__PROP: return getModel();
+			case REASONING_EFFORT__PROP: return getReasoningEffort();
 			default: return null;
 		}
 	}
@@ -231,6 +261,7 @@ public class AgentOptionDto extends de.haumacher.msgbuf.data.AbstractDataObject 
 			case SUMMARY__PROP: internalSetSummary((String) value); break;
 			case MCP_SERVERS__PROP: internalSetMcpServers(de.haumacher.msgbuf.util.Conversions.asList(String.class, value)); break;
 			case MODEL__PROP: internalSetModel((String) value); break;
+			case REASONING_EFFORT__PROP: internalSetReasoningEffort((String) value); break;
 		}
 	}
 
@@ -263,6 +294,8 @@ public class AgentOptionDto extends de.haumacher.msgbuf.data.AbstractDataObject 
 		out.endArray();
 		out.name(MODEL__PROP);
 		out.value(getModel());
+		out.name(REASONING_EFFORT__PROP);
+		out.value(getReasoningEffort());
 	}
 
 	@Override
@@ -282,6 +315,7 @@ public class AgentOptionDto extends de.haumacher.msgbuf.data.AbstractDataObject 
 			}
 			break;
 			case MODEL__PROP: setModel(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
+			case REASONING_EFFORT__PROP: setReasoningEffort(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			default: super.readField(in, field);
 		}
 	}

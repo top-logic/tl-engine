@@ -1386,8 +1386,8 @@ export class ChatStore {
           if (!this.measuredFigures) this.showSelectedWindow()
         },
       },
-      // A model that cannot be asked to think harder must not carry a level: the provider would
-      // reject it. Switching to such a model drops the choice; switching back leaves the user to
+      // The composer must not show a level the model does not offer, because the turn would run with
+      // another one. Switching to such a model drops the choice; switching back leaves the user to
       // pick again. A model the catalogue does not list says nothing about its levels, so the choice
       // stays: the catalogue may not have arrived, or an opened chat selects a model it does not offer.
       {

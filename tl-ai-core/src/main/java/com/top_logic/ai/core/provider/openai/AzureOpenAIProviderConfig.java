@@ -32,6 +32,7 @@ import com.top_logic.ai.core.provider.chatcompletions.ReasoningOffConfig;
 import com.top_logic.ai.core.provider.chatcompletions.ReasoningOffParameters;
 import com.top_logic.ai.core.provider.chatcompletions.TokenLimitParam;
 import com.top_logic.ai.core.provider.catalog.CatalogApi;
+import com.top_logic.ai.core.provider.catalog.ModelInfo.ReasoningOptions;
 
 /**
  * {@link LLMProviderConfig} preset for Azure <code>OpenAI</code> Chat Completions deployment endpoints.
@@ -154,6 +155,24 @@ public class AzureOpenAIProviderConfig extends AbstractLLMProviderConfig<AzureOp
 		return ChatCompletionsProvider.DEFAULT_PDF_INPUT;
 	}
 
+	/**
+	 * The switch only if the fields for it are known.
+	 *
+	 * @see ReasoningOffParameters#expressibleReasoning(String, ReasoningOptions,
+	 *      ReasoningOffParameters)
+	 */
+	@Override
+	public ReasoningOptions expressibleReasoning(String model, ReasoningOptions options) {
+		return ReasoningOffParameters.expressibleReasoning(model, options, reasoningOff());
+	}
+
+	/**
+	 * How the reasoning is switched off for a model whose model override states nothing about it.
+	 */
+	private ReasoningOffParameters reasoningOff() {
+		return ReasoningOffParameters.of(getConfig(), getCatalogProviderId());
+	}
+
 	@Override
 	public LLMProvider newProvider() {
 		Config config = getConfig();
@@ -167,7 +186,7 @@ public class AzureOpenAIProviderConfig extends AbstractLLMProviderConfig<AzureOp
 			"/openai/deployments/{model}/chat/completions",
 			Map.of("api-version", apiVersion),
 			TokenLimitParam.MAX_COMPLETION_TOKENS)
-				.withReasoningOff(ReasoningOffParameters.of(config, getCatalogProviderId()));
+				.withReasoningOff(reasoningOff());
 	}
 
 	@Override

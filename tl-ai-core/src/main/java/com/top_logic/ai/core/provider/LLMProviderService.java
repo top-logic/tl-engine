@@ -64,6 +64,7 @@ import com.top_logic.ai.core.provider.catalog.ModelCatalog;
 import com.top_logic.ai.core.provider.catalog.ModelCatalogEntry;
 import com.top_logic.ai.core.provider.catalog.ModelCatalogStore;
 import com.top_logic.ai.core.provider.catalog.ModelInfo;
+import com.top_logic.ai.core.provider.catalog.ModelInfo.ReasoningOptions;
 import com.top_logic.ai.core.provider.catalog.ModelsDevFetcher;
 import com.top_logic.ai.core.provider.catalog.ProviderOptions;
 import com.top_logic.ai.core.provider.catalog.ResolvedModel;
@@ -1378,6 +1379,32 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	 */
 	public ModelInfo getModel(String modelId) {
 		return infoOf(getCatalogEntry(modelId));
+	}
+
+	/**
+	 * The reasoning efforts to offer for a model of which only the name is known.
+	 *
+	 * <p>
+	 * If several providers expose the model, these are the efforts that every one of them offers.
+	 * </p>
+	 *
+	 * @param modelName
+	 *        The model name.
+	 * @return The efforts in increasing order, empty if the reasoning of the model cannot be
+	 *         controlled.
+	 * @see ReasoningSetting#selectable(ReasoningOptions)
+	 */
+	public List<ReasoningEffort> getSelectableEfforts(String modelName) {
+		List<ReasoningEffort> result = null;
+		for (String providerName : getProvidersOf(modelName)) {
+			ReasoningOptions options =
+				ReasoningSetting.optionsOf(getModel(new ModelRef(providerName, modelName)));
+			List<ReasoningEffort> offered = options == null ? List.of()
+				: ReasoningSetting
+					.selectable(_providerConfigs.get(providerName).expressibleReasoning(modelName, options));
+			result = result == null ? offered : result.stream().filter(offered::contains).toList();
+		}
+		return result == null ? List.of() : result;
 	}
 
 	/**

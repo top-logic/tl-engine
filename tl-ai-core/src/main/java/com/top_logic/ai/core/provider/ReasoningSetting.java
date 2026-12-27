@@ -5,9 +5,11 @@
  */
 package com.top_logic.ai.core.provider;
 
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 import com.top_logic.ai.core.provider.catalog.ModelInfo;
 import com.top_logic.ai.core.provider.catalog.ModelInfo.ReasoningOptions;
@@ -23,6 +25,13 @@ import com.top_logic.ai.core.provider.catalog.ModelInfo.TokenBudget;
  * </p>
  */
 public sealed interface ReasoningSetting {
+
+	/**
+	 * The efforts {@link #selectable(ReasoningOptions) offered} for a model that takes a token budget
+	 * instead of levels.
+	 */
+	List<ReasoningEffort> BUDGET_EFFORTS =
+		List.of(ReasoningEffort.LOW, ReasoningEffort.MEDIUM, ReasoningEffort.HIGH, ReasoningEffort.MAX);
 
 	/**
 	 * The effort that was asked for. A switch to another model resolves it again.
@@ -151,8 +160,7 @@ public sealed interface ReasoningSetting {
 	 *        The metadata of the model at the provider serving it, <code>null</code> if not known.
 	 */
 	static ReasoningSetting forModel(ReasoningEffort wish, String model, ModelInfo info) {
-		boolean reasoning = info != null && info.capabilities() != null && info.capabilities().reasoning();
-		ReasoningSetting result = resolve(wish, reasoning ? info.capabilities().reasoningOptions() : null);
+		ReasoningSetting result = resolve(wish, optionsOf(info));
 		ReasoningLog.resolved(model, result);
 		return result;
 	}
@@ -197,6 +205,54 @@ public sealed interface ReasoningSetting {
 			}
 		}
 		return reasoning(wish, levels, options.budget());
+	}
+
+	/**
+	 * The efforts worth offering for a model, in increasing order.
+	 *
+	 * <p>
+	 * These are the levels of the model that are on the {@link ReasoningEffort scale}. A model without
+	 * such a level, but with a token budget, offers {@link #BUDGET_EFFORTS}.
+	 * {@link ReasoningEffort#NONE} is offered as well if the reasoning can be switched off.
+	 * {@link #resolve(ReasoningEffort, ReasoningOptions) Resolving} one of them results in exactly that
+	 * effort.
+	 * </p>
+	 *
+	 * @param options
+	 *        What the model offers, as far as a request can
+	 *        {@link LLMProviderConfig#expressibleReasoning(String, ReasoningOptions) express} it;
+	 *        <code>null</code> if not known.
+	 * @return Empty if there is nothing to choose.
+	 * @see LLMProviderService#getSelectableEfforts(String)
+	 */
+	static List<ReasoningEffort> selectable(ReasoningOptions options) {
+		if (options == null) {
+			return List.of();
+		}
+		Set<ReasoningEffort> result = EnumSet.noneOf(ReasoningEffort.class);
+		for (String name : options.levels()) {
+			ReasoningEffort effort = ReasoningEffort.lookup(name);
+			if (effort != null) {
+				result.add(effort);
+			}
+		}
+		boolean reasoningLevels = result.stream().anyMatch(effort -> effort != ReasoningEffort.NONE);
+		if (!reasoningLevels && options.budget() != null) {
+			result.addAll(BUDGET_EFFORTS);
+		}
+		if (options.toggle()) {
+			result.add(ReasoningEffort.NONE);
+		}
+		return List.copyOf(result);
+	}
+
+	/**
+	 * The reasoning options of the given model, <code>null</code> if it does not reason or they are not
+	 * known.
+	 */
+	static ReasoningOptions optionsOf(ModelInfo info) {
+		boolean reasoning = info != null && info.capabilities() != null && info.capabilities().reasoning();
+		return reasoning ? info.capabilities().reasoningOptions() : null;
 	}
 
 	/**

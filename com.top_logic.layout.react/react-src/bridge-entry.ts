@@ -128,10 +128,14 @@ export { moveItem, usePendingValue } from './bridge/pending-value';
 export type { PendingValue } from './bridge/pending-value';
 export { ARG_TEXT, CMD_ENTER_TEXT, useChoiceValue } from './bridge/choice-value';
 export type { ChoiceValue } from './bridge/choice-value';
-export { writeDragPayload, runningDrag, onDragEnd, afterDragImage, readDragPayload, dragKindAccepted, kindAccepted, dragModes, flatZoneSplit, treeZoneSplit, dropZoneAt, boundaryAt, DROP_MODE_ORDERED, DROP_MODE_ONTO, DROP_MODE_CONTROL, DROP_ARG_X, DROP_ARG_Y, putDropPoint } from './bridge/drag-drop';
+export { writeDragPayload, runningDrag, onDragEnd, afterDragImage, readDragPayload, dragKindAccepted, kindAccepted, dragModes, flatZoneSplit, treeZoneSplit, dropItemAt, dropZoneAt, boundaryAt, DROP_MODE_ORDERED, DROP_MODE_ONTO, DROP_MODE_CONTROL, DROP_ARG_X, DROP_ARG_Y, DROP_MARKER_STATE, putDropPoint } from './bridge/drag-drop';
 export type { TLDragPayload, TLDropZone, TLDropMarker, TLZoneSplit, TLRunningDrag, TLDragStart, TLDropPoint } from './bridge/drag-drop';
 export { DropHint, NO_DRAG_IMAGE } from './bridge/drop-hint';
 export type { DropVerdict, HintAnchor } from './bridge/drop-hint';
+// Files dragged from outside the browser: the hook connecting a control as their target.
+export { useFileDrop } from './bridge/file-drop';
+export type { FileDrop, FileDropPlace, FileDropPlaceAt } from './bridge/file-drop';
+export { FILES_TRANSFER_TYPE } from './bridge/file-drag';
 export { startPointerDrag, DRAG_SHIELD_CLASS } from './bridge/pointer-drag';
 export {
   ACTIVATABLE_CLASS, ACTIVATION_ACTION_CLASS, ActivationButton, ActivationOpenButton, activationProps,

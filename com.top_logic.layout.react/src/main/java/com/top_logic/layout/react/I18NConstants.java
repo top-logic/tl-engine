@@ -43,6 +43,11 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 ERROR_UPLOAD_TOO_LARGE__LIMIT;
 
 	/**
+	 * @en Folders cannot be uploaded: {0}
+	 */
+	public static ResKey1 ERROR_UPLOAD_FOLDER__NAMES;
+
+	/**
 	 * @en React button clicked.
 	 */
 	public static ResKey REACT_BUTTON_CLICK;

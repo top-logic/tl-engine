@@ -1,4 +1,4 @@
-import { React, useTLState, useUpload, useI18N, useListReorder, reorderState, usePendingValue, moveItem, useFocusAfterRemove, TLChild, rootClassName, stateAttr, useFieldLabelProps, useElementLabel, FieldLabelContext, ICON_ADD, ICON_REMOVE, ICON_HANDLE, usePart } from 'tl-react-bridge';
+import { React, FILES_TRANSFER_TYPE, useTLState, useUpload, useI18N, useListReorder, reorderState, usePendingValue, moveItem, useFocusAfterRemove, TLChild, rootClassName, stateAttr, useFieldLabelProps, useElementLabel, FieldLabelContext, ICON_ADD, ICON_REMOVE, ICON_HANDLE, usePart } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import { showsValueOnly } from './form/fieldState';
 import { isFull } from './form/valueCount';
@@ -33,9 +33,6 @@ const ARG_TARGET_INDEX = 'targetIndex';
 
 /** The multipart field name of an uploaded file, see `UploadSupport#FILE_PART`. */
 const FILE_PART = 'file';
-
-/** The data transfer type of a drag carrying files from outside the browser. */
-const FILES_TRANSFER_TYPE = 'Files';
 
 /**
  * The text between two values. It is written out rather than drawn by the style sheet, so that the
@@ -135,8 +132,9 @@ const TLValueList: React.FC<TLCellProps> = ({ controlId }) => {
   };
 
   // Files are dropped while the list takes uploads; a value of the list dragged to another position
-  // is no file drag and goes to the arranging gesture.
-  const takesFileDrop = uploads && editable && !disabled && !uploading && !full;
+  // is no file drag and goes to the arranging gesture. While an upload runs, the list refuses files
+  // itself: a drop target enclosing it must not take what was meant for the list.
+  const takesFileDrop = uploads && editable && !disabled && !full;
   const isFileDrag = (event: React.DragEvent) => event.dataTransfer.types.includes(FILES_TRANSFER_TYPE);
 
   const cls = block ? 'tl-value-list tl-value-list--block' : 'tl-value-list';
@@ -190,8 +188,8 @@ const TLValueList: React.FC<TLCellProps> = ({ controlId }) => {
     }
     event.preventDefault();
     event.stopPropagation();
-    event.dataTransfer.dropEffect = 'copy';
-    setFileDragOver(true);
+    event.dataTransfer.dropEffect = uploading ? 'none' : 'copy';
+    setFileDragOver(!uploading);
   };
 
   const handleDragLeave = (event: React.DragEvent) => {
@@ -208,7 +206,9 @@ const TLValueList: React.FC<TLCellProps> = ({ controlId }) => {
       event.preventDefault();
       event.stopPropagation();
       setFileDragOver(false);
-      doUpload(event.dataTransfer.files);
+      if (!uploading) {
+        doUpload(event.dataTransfer.files);
+      }
       return;
     }
     reorder.containerProps.onDrop?.(event);

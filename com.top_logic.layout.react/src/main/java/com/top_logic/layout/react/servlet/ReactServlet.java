@@ -53,7 +53,6 @@ import com.top_logic.layout.basic.DefaultDisplayContext;
 import com.top_logic.layout.basic.fragments.Fragments;
 import com.top_logic.layout.internal.SubsessionWindow;
 import com.top_logic.layout.react.DataProvider;
-import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.TooltipContent;
 import com.top_logic.layout.react.TooltipProvider;
 import com.top_logic.layout.react.UploadHandler;
@@ -211,8 +210,8 @@ public class ReactServlet extends TopLogicServlet {
 	private static final String ARG_PAGE_LOAD = "pageLoad";
 
 	/**
-	 * Name of the global command the client sends when it refused a selected file because it
-	 * exceeds the {@link UploadHandler#maxUploadSize() size limit} of the addressed control.
+	 * Name of the global command the client sends when it did not transmit files the user chose for
+	 * the addressed control, see {@link UploadRejection}.
 	 */
 	private static final String CMD_UPLOAD_REJECTED = "uploadRejected";
 
@@ -244,11 +243,17 @@ public class ReactServlet extends TopLogicServlet {
 	 */
 	private static final String ARG_COPIED = "copied";
 
-	/** Name of the {@link #CMD_UPLOAD_REJECTED} argument holding the name of the refused file. */
-	private static final String ARG_FILE_NAME = "fileName";
+	/**
+	 * Name of the {@link #CMD_UPLOAD_REJECTED} argument holding the
+	 * {@link UploadRejection#wireName() reason}.
+	 */
+	private static final String ARG_REASON = "reason";
 
-	/** Name of the {@link #CMD_UPLOAD_REJECTED} argument holding the size of the refused file. */
-	private static final String ARG_SIZE = "size";
+	/**
+	 * Name of the {@link #CMD_UPLOAD_REJECTED} argument listing the names of the refused files or
+	 * folders.
+	 */
+	private static final String ARG_FILE_NAMES = "fileNames";
 
 	/** Name of the HTTP header controlling the caching of a response. */
 	private static final String HEADER_CACHE_CONTROL = "Cache-Control";
@@ -1245,7 +1250,8 @@ public class ReactServlet extends TopLogicServlet {
 	 */
 	private void rejectTooLarge(HttpServletResponse response, ReactCommandTarget control, long limit, String cause)
 			throws IOException {
-		rejectUpload(response, control, HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE, uploadTooLarge(limit),
+		rejectUpload(response, control, HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE,
+			UploadRejection.TOO_LARGE.message(List.of(), limit),
 			"larger than the configured limit of " + limit + " bytes: " + cause);
 	}
 
@@ -1275,16 +1281,6 @@ public class ReactServlet extends TopLogicServlet {
 	}
 
 	/**
-	 * The message naming the upload size limit that was exceeded.
-	 *
-	 * @param limit
-	 *        The limit in bytes that was exceeded.
-	 */
-	private static ResKey uploadTooLarge(long limit) {
-		return I18NConstants.ERROR_UPLOAD_TOO_LARGE__LIMIT.fill(UploadSupport.sizeLabel(limit));
-	}
-
-	/**
 	 * Shows the given notice about a refused upload in the window of the given control.
 	 *
 	 * @param control
@@ -1302,9 +1298,8 @@ public class ReactServlet extends TopLogicServlet {
 	}
 
 	/**
-	 * Handles the {@link #CMD_UPLOAD_REJECTED} global command: the client refused a selected file
-	 * as larger than the {@link UploadHandler#maxUploadSize() size limit} of the addressed control
-	 * and did not transmit it, so the notice the user must see is produced here.
+	 * Handles the {@link #CMD_UPLOAD_REJECTED} global command: the client did not transmit files the
+	 * user chose for the addressed control, so the notice the user must see is produced here.
 	 */
 	private void handleUploadRejected(HttpServletRequest request, HttpServletResponse response,
 			HttpSession session, String windowName, String controlId, Map<String, Object> arguments)
@@ -1315,14 +1310,20 @@ public class ReactServlet extends TopLogicServlet {
 			return;
 		}
 		ReactCommandTarget control = controlId != null ? window.queue().getControl(controlId) : null;
-		Object fileName = arguments != null ? arguments.get(ARG_FILE_NAME) : null;
-		Object size = arguments != null ? arguments.get(ARG_SIZE) : null;
-		Logger.info("Upload of '" + fileName + "' (" + size + " bytes) refused by the client, larger than the "
-			+ "upload limit.", ReactServlet.class);
+		Object reason = arguments != null ? arguments.get(ARG_REASON) : null;
+		UploadRejection rejection = UploadRejection.fromWire(reason);
+		if (rejection == null) {
+			sendError(response, HttpServletResponse.SC_BAD_REQUEST, "Unknown reason of a refused upload: " + reason);
+			return;
+		}
+		List<String> names = arguments.get(ARG_FILE_NAMES) instanceof Collection<?> values
+			? values.stream().map(String::valueOf).toList()
+			: List.of();
+		Logger.info("Upload of " + names + " refused by the client: " + rejection.wireName(), ReactServlet.class);
 
 		long limit = control instanceof UploadHandler handler ? handler.maxUploadSize() : UploadSupport.maxUploadSize();
 		try (Interaction interaction = ReactWindowRegistry.forSession(session).beginInteraction()) {
-			showUploadNotice(control, uploadTooLarge(limit));
+			showUploadNotice(control, rejection.message(names, limit));
 		}
 		sendSuccess(response);
 	}

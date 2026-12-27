@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { getComponent } from './registry';
 import { wrapRoot } from './root-wrapper';
+import { installFileDrag } from './file-drag';
 import { installTouchDrag } from './touch-drag';
 import { connect, subscribe, unsubscribe } from './sse-client';
 import { getApiBase, setMountContext } from './page-context';
@@ -646,6 +647,41 @@ export function useGuardedCommand(): (
 const STATE_MAX_UPLOAD_SIZE = 'maxUploadSize';
 
 /**
+ * Reason of a {@link CMD_UPLOAD_REJECTED}: a file exceeds the size limit. Must match
+ * {@code UploadRejection#TOO_LARGE}.
+ */
+const UPLOAD_REJECTED_TOO_LARGE = 'tooLarge';
+
+/**
+ * Reason of a {@link CMD_UPLOAD_REJECTED}: a folder was dropped, which is no file. Must match
+ * {@code UploadRejection#FOLDER}.
+ */
+export const UPLOAD_REJECTED_FOLDER = 'folder';
+
+/** Argument of {@link CMD_UPLOAD_REJECTED} holding the reason. Must match {@code ReactServlet#ARG_REASON}. */
+const ARG_REASON = 'reason';
+
+/**
+ * Argument of {@link CMD_UPLOAD_REJECTED} listing the names of what was refused. Must match
+ * {@code ReactServlet#ARG_FILE_NAMES}.
+ */
+const ARG_FILE_NAMES = 'fileNames';
+
+/**
+ * Returns a function telling the server that the client did not upload the files (or folders) of the
+ * given names for the given reason, one of the {@code UPLOAD_REJECTED} constants. The server shows the
+ * reason to the user.
+ */
+export function useUploadRejection(): (reason: string, fileNames: string[]) => Promise<CommandResponse | undefined> {
+  const sendCommand = useTLCommand();
+  return useCallback(
+    (reason: string, fileNames: string[]) =>
+      sendCommand(CMD_UPLOAD_REJECTED, { [ARG_REASON]: reason, [ARG_FILE_NAMES]: fileNames }),
+    [sendCommand]
+  );
+}
+
+/**
  * The first file in the given form data that is larger than the given limit, `null` if all of them
  * stay within it.
  */
@@ -684,6 +720,7 @@ export function useTLUpload(): (formData: FormData) => Promise<CommandResponse |
   const controlId = ctx.controlId;
   const windowName = ctx.windowName;
   const store = ctx.store;
+  const rejectUpload = useUploadRejection();
 
   return useCallback(
     async (formData: FormData): Promise<CommandResponse | undefined> => {
@@ -691,15 +728,7 @@ export function useTLUpload(): (formData: FormData) => Promise<CommandResponse |
       if (limit > 0) {
         const oversized = oversizedFile(formData, limit);
         if (oversized !== null) {
-          await enqueueCommand(getApiBase() + 'react-api/command', {
-            controlId,
-            command: CMD_UPLOAD_REJECTED,
-            windowName,
-            arguments: {
-              fileName: oversized.name,
-              size: oversized.size,
-            },
-          });
+          await rejectUpload(UPLOAD_REJECTED_TOO_LARGE, [oversized.name]);
           return undefined;
         }
       }
@@ -722,7 +751,7 @@ export function useTLUpload(): (formData: FormData) => Promise<CommandResponse |
         return undefined;
       }
     },
-    [controlId, windowName, store]
+    [controlId, windowName, store, rejectUpload]
   );
 }
 
@@ -1487,6 +1516,9 @@ function setupDOMObserver(): void {
 
 // Drag sources and drop targets work by touch as well.
 installTouchDrag();
+
+// Files dragged over the window are followed for the drop targets, and never replace the page.
+installFileDrag();
 
 // Start the DOM observer as soon as the DOM is ready.
 if (document.readyState === 'loading') {

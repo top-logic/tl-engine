@@ -43,8 +43,8 @@ export const CMD_SUBMIT = 'submit';
 export const CMD_COMMIT = 'commit';
 
 /**
- * Command name for reporting a file the client refused to upload because it exceeds the configured
- * size limit. Must match {@code ReactServlet#CMD_UPLOAD_REJECTED}.
+ * Command name for reporting files the client refused to upload, with the reason. Must match
+ * {@code ReactServlet#CMD_UPLOAD_REJECTED}.
  */
 export const CMD_UPLOAD_REJECTED = 'uploadRejected';
 

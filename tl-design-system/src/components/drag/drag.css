@@ -18,6 +18,7 @@
 :where([data-tl-state~="drop-before"]),
 :where([data-tl-state~="drop-after"]),
 :where([data-tl-state~="drop-onto"]),
+:where([data-tl-state~="drop-possible"]),
 :where([data-tl-state~="drop-refused"]) {
   position: relative;
 }
@@ -25,6 +26,7 @@
 [data-tl-state~="drop-before"]::before,
 [data-tl-state~="drop-after"]::before,
 [data-tl-state~="drop-onto"]::before,
+[data-tl-state~="drop-possible"]::before,
 [data-tl-state~="drop-refused"]::before {
   content: "";
   position: absolute;
@@ -56,6 +58,22 @@
 
 [data-tl-state~="drop-onto"]::before {
   box-shadow: inset 0 0 0 var(--tl-border-width-md) var(--tl-border-interactive);
+}
+
+/* Möglich: das Ziel nimmt an, was gerade gezogen wird, wo immer der Zeiger steht. Leise und gestrichelt wie die Drop-Zonen
+   der Datei-Felder (upload.css), aber dünn; steht der Zeiger darauf, gilt die Marke oder die Ablehnung am Ziel. */
+[data-tl-state~="drop-possible"]:not([data-tl-state~="drop-onto"], [data-tl-state~="drop-refused"])::before {
+  border: var(--tl-border-width-sm) dashed var(--tl-border-interactive);
+}
+
+/* Der Baum rollt selbst, und ::before rollte mit: sein Rahmen liegt als outline fest am Kasten. Mit Fokus bleibt der Ring. */
+.tl-tree[data-tl-state~="drop-possible"]::before {
+  border: 0;
+}
+
+.tl-tree[data-tl-state~="drop-possible"]:not([data-tl-state~="drop-onto"], [data-tl-state~="drop-refused"], :focus-visible) {
+  outline: var(--tl-border-width-sm) dashed var(--tl-border-interactive);
+  outline-offset: calc(-1 * var(--tl-focus-offset));
 }
 
 /* Der Zielabschnitt (Spaltenwahl, tl-reorder-list): Überschrift, Zeilen und Platzhalter eines Abschnitts tragen die Fläche von

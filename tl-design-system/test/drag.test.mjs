@@ -15,7 +15,7 @@ const alle = (sel) => [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+
 // Kopf und Zeilen an der Tabellenwurzel; haftende Zellen an einer Zeile). Marke und Rahmen liegen darum
 // auf einer Fläche ::before über dem Ziel; ::after ist der Cursor-Ring (base.css).
 test('drag.css: Einfügemarke, Ablegen darauf, Ablehnung auf einer Fläche über dem Ziel, gezogene Quelle blass', () => {
-  for (const z of ['drop-before', 'drop-after', 'drop-onto', 'drop-refused']) {
+  for (const z of ['drop-before', 'drop-after', 'drop-onto', 'drop-possible', 'drop-refused']) {
     const flaeche = alle(`[data-tl-state~="${z}"]::before`);
     for (const d of [/content:\s*""/, /position:\s*absolute/, /inset:\s*0/, /z-index:\s*var\(--tl-layer-sticky\)/, /pointer-events:\s*none/])
       assert.match(flaeche, d, z);
@@ -37,6 +37,7 @@ test('drag.css: Einfügemarke, Ablegen darauf, Ablehnung auf einer Fläche über
     /box-shadow:\s*inset 0 0 0 var\(--tl-border-width-md\) var\(--tl-border-interactive\)/);
   assert.match(alle('[data-tl-state~="drop-refused"]::before'),
     /box-shadow:\s*inset 0 0 0 var\(--tl-border-width-md\) var\(--tl-status-error-border\)/);
+  assert.match(css, /drop-possible"\]:not\([^{]*\)::before \{\s*border:\s*var\(--tl-border-width-sm\) dashed var\(--tl-border-interactive\)/);
   assert.match(alle('[data-tl-state~="dragging"]'), /opacity:\s*0\.4/);
 });
 

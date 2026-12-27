@@ -9,13 +9,14 @@ garantiert Funktion und Zugänglichkeit, nicht das Aussehen; wer ins Bild passen
 
 Ein Rechner: `dropPositionAt` (Drittel: davor, darauf, danach) für Ablageziele — Tabellenzeile,
 Baumknoten; `useListReorder` (Hälften) für Reihenfolgen — Spaltenwahl, Spaltenköpfe, Select-Chips,
-`TLValueList`. Der Rechner setzt am Ziel bzw. an der Quelle einen der sechs Zustände:
+`TLValueList`. Der Rechner setzt am Ziel bzw. an der Quelle einen der sieben Zustände:
 
 | `data-tl-state~=` | Wort | Bild | Token |
 |---|---|---|---|
 | `drop-before` | landet davor | Linie innen oben (waagerecht: links) | `--tl-border-width-accent` in `--tl-border-interactive` |
 | `drop-after` | landet danach | Linie innen unten (waagerecht: rechts) | `--tl-border-width-accent` in `--tl-border-interactive` |
 | `drop-onto` | landet darauf | Fläche und innerer Rahmen | Fläche `--tl-surface-interactive-strong`, Rahmen `--tl-border-width-md` in `--tl-border-interactive` |
+| `drop-possible` | nimmt es an | leiser gestrichelter Rahmen am Ziel als Ganzem, solange etwas gezogen wird, das es annimmt, wo immer der Zeiger steht (Dateien von außerhalb des Browsers über dem Fenster); weicht `drop-onto` und `drop-refused` am selben Element | `--tl-border-width-sm` gestrichelt in `--tl-border-interactive` |
 | `drop-target` | Zielabschnitt | Fläche an Überschrift, Zeilen und Platzhalter eines Abschnitts (Spaltenwahl: „Ausgeblendet“ oder ein leerer), Kopfzellen des Zielblocks (Tabelle) — kein Rahmen je Element | Fläche `--tl-surface-interactive-strong` |
 | `drop-refused` | hier nicht | innerer Rahmen | `--tl-border-width-md` in `--tl-status-error-border` |
 | `dragging` | wird gezogen | die Quelle wird blass | `opacity: 0.4` — ein Anteil, kein Maß; steht einmal hier statt in jedem Block |
@@ -39,7 +40,8 @@ Spezifität, eine Lage, die der Block setzt (absolute Zeile, haftende Kopfzelle)
 `drop-onto` steht am Ziel selbst; ein Block, dessen eigene Fläche sie übermalen würde, stellt diese in
 `:where`.
 
-Ein Drop-Ziel ist kein Fokus: kein `outline`, kein `--tl-focus-ring`. Fokus und Ziel können zugleich
+Ein Drop-Ziel ist kein Fokus: kein `outline`, kein `--tl-focus-ring`. Die eine Ausnahme ist `drop-possible` am Baum: er rollt
+selbst, `::before` rollte mit, darum ist sein Rahmen ein gestrichelter `outline`, um `--tl-focus-offset` nach innen gerückt, der dem Fokusring weicht. Fokus und Ziel können zugleich
 an einem Element stehen und bleiben unterscheidbar.
 
 ## Ablehnungshinweis

@@ -370,7 +370,7 @@ public class TestHybridQuery extends TestCase {
 	private static ChunkDocument chunk(String object, int number, String attribute, String text) {
 		return new ChunkDocument(object, attribute, new Locator(number, 0, text.length(), 0), List.of(), Map.of(), Map.of(),
 			Map.of(), 1,
-			text, null, null, null);
+			text, List.of(), null, null, null);
 	}
 
 	private HybridSearch.Result meaningOnly(float minSimilarity) throws IOException {

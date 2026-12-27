@@ -116,16 +116,34 @@ public class TestFullTexts extends TLModelTest {
 	}
 
 	/**
+	 * A floating-point number contributes its digits without exponent and without an empty fraction.
+	 */
+	public void testFloatingPointNumber() {
+		assertPlain("4711", 4711.0);
+		assertPlain("12500000", 12500000.0);
+		assertPlain("3.14159", 3.14159);
+		assertPlain("0.00001", 0.00001);
+		assertPlain("0", 0.0);
+	}
+
+	private void assertPlain(String expected, Double value) {
+		String fullText = fullText("amount", value);
+		assertEquals(fullText, expected, fullText.split(" ")[0]);
+	}
+
+	/**
 	 * A date contributes its date in the format of every supported language.
 	 */
 	public void testDate() {
 		Date date = new Date(1_700_000_000_000L);
 
-		List<String> expected = new ArrayList<>();
+		Set<String> expected = new LinkedHashSet<>();
+		expected.add(HTMLFormatter
+			.getInstance(TimeZones.defaultUserTimeZone(), ResourcesModule.getInstance().getDefaultLocale())
+			.formatDate(date));
 		for (Locale locale : ResourcesModule.getInstance().getSupportedLocales()) {
 			expected.add(HTMLFormatter.getInstance(TimeZones.defaultUserTimeZone(), locale).formatDate(date));
 		}
-		assertFalse(expected.isEmpty());
 		assertEquals(String.join(" ", expected), fullText("date", date));
 	}
 
@@ -194,7 +212,7 @@ public class TestFullTexts extends TLModelTest {
 		for (TLStructuredTypePart part : FullTexts.getFullTextParts(type(MODULE + ":Item"))) {
 			names.add(part.getName());
 		}
-		assertEquals(Set.of("name", "count", "date", "code", "rawCode", "tags", "password", "other"), Set.copyOf(names));
+		assertEquals(Set.of("name", "count", "amount", "date", "code", "rawCode", "tags", "password", "other"), Set.copyOf(names));
 	}
 
 	/**

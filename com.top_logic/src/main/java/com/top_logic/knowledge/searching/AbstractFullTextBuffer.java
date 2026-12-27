@@ -5,9 +5,10 @@
  */
 package com.top_logic.knowledge.searching;
 
+import java.math.BigDecimal;
+import java.util.Collection;
 import java.util.Date;
 import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
@@ -40,20 +41,60 @@ public abstract class AbstractFullTextBuffer implements FullTextBuBuffer {
 	 * Adds the given number without grouping and in the number format of every supported language.
 	 */
 	private void addNumber(Number value) {
-		Set<String> texts = new LinkedHashSet<>();
-		texts.add(value.toString());
+		Set<String> formats = new LinkedHashSet<>();
 		for (Locale locale : ResourcesModule.getInstance().getSupportedLocales()) {
-			texts.add(HTMLFormatter.getInstance(locale).formatNumber(value));
+			formats.add(HTMLFormatter.getInstance(locale).formatNumber(value));
 		}
-		texts.forEach(this::add);
+		String plain = plainNumber(value);
+		formats.remove(plain);
+		addSpellings(plain, formats);
+	}
+
+	/**
+	 * The digits of the given number without grouping, exponent and trailing zeros of the fraction.
+	 */
+	private static String plainNumber(Number value) {
+		String text = value.toString();
+		try {
+			return new BigDecimal(text).stripTrailingZeros().toPlainString();
+		} catch (NumberFormatException ex) {
+			// Not a finite decimal number, e.g. Double.NaN.
+			return text;
+		}
 	}
 
 	@Override
 	public void add(Date value) {
-		List<Locale> locales = ResourcesModule.getInstance().getSupportedLocales();
-		for (Locale locale : locales) {
-			add(HTMLFormatter.getInstance(TimeZones.defaultUserTimeZone(), locale).formatDate(value));
+		ResourcesModule resources = ResourcesModule.getInstance();
+		String main = formatDate(value, resources.getDefaultLocale());
+		Set<String> formats = new LinkedHashSet<>();
+		for (Locale locale : resources.getSupportedLocales()) {
+			formats.add(formatDate(value, locale));
 		}
+		formats.remove(main);
+		addSpellings(main, formats);
+	}
+
+	private static String formatDate(Date value, Locale locale) {
+		return HTMLFormatter.getInstance(TimeZones.defaultUserTimeZone(), locale).formatDate(value);
+	}
+
+	/**
+	 * Adds a single value that can be written in several ways.
+	 *
+	 * <p>
+	 * All spellings become part of the full text. A buffer whose text is also displayed overrides this method to
+	 * display only the main spelling.
+	 * </p>
+	 *
+	 * @param main
+	 *        The spelling that represents the value.
+	 * @param others
+	 *        The other spellings the value is found by, without the main one.
+	 */
+	protected void addSpellings(String main, Collection<String> others) {
+		add(main);
+		others.forEach(this::add);
 	}
 
 	@Override

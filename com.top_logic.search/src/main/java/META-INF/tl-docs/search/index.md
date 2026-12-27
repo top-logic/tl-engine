@@ -87,7 +87,8 @@ primitive of the kind `String`, or one with an explicit `<full-text>` annotation
 value type (formatted text, internationalized text, the content of a file) - unless the value is a
 number, a date or a truth value. All other texts (numbers, dates, the labels of referenced objects) are
 found by their words only, a number and a date in the format of every language of the application, a
-number also without grouping. What is embedded starts with the label of the object's class and the
+number also without grouping. The text a hit shows holds only one of these spellings: a number without
+grouping (`9137531`), a date in the default language of the application. What is embedded starts with the label of the object's class and the
 object's label, both in the default language of the application (`Event: Hamburg Data Summit 2027`),
 followed by the chunk's text; the meaning side compares languages by itself, so one language
 suffices there. An object without a name or a configured label contributes no label: only the label

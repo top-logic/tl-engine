@@ -31,6 +31,8 @@ import com.top_logic.model.TLType;
 import com.top_logic.model.annotate.TLFullText;
 import com.top_logic.model.util.TLModelNamingConvention;
 import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.search.lucene.ChunkDocument;
+import com.top_logic.search.lucene.Locator;
 import com.top_logic.search.text.Chunker;
 import com.top_logic.search.text.IndexTextBuffer;
 import com.top_logic.util.Resources;
@@ -84,8 +86,10 @@ public final class IndexedClass {
 	 * @param embeddingText
 	 *        What is embedded: the label of the class and the object's label, followed by the
 	 *        chunk's text; <code>null</code> when the chunk is found by its words only.
+	 * @param spellings
+	 *        Other spellings of the values in the chunk's text, see {@link ChunkDocument#spellings()}.
 	 */
-	public record PendingChunk(String part, Chunker.Chunk chunk, String embeddingText) {
+	public record PendingChunk(String part, Chunker.Chunk chunk, String embeddingText, List<String> spellings) {
 		// A plain carrier.
 	}
 
@@ -342,10 +346,11 @@ public final class IndexedClass {
 		List<PendingChunk> chunks = new ArrayList<>();
 		for (TLStructuredTypePart part : parts()) {
 			boolean embedded = isEmbedded(part);
-			String text = text(object, part, maxTextChars);
-			for (Chunker.Chunk chunk : chunker.chunk(text)) {
+			IndexTextBuffer text = text(object, part, maxTextChars);
+			for (Chunker.Chunk chunk : chunker.chunk(text.toString())) {
 				String embeddingText = embedded ? heading + "\n\n" + chunk.text() : null;
-				chunks.add(new PendingChunk(part.getName(), chunk, embeddingText));
+				chunks.add(new PendingChunk(part.getName(), chunk, embeddingText,
+					spellings(text, chunk.locator())));
 			}
 		}
 		Map<String, List<String>> keywords = new LinkedHashMap<>();
@@ -362,10 +367,20 @@ public final class IndexedClass {
 	/**
 	 * The text of the given attribute of the given object, at most {@code maxChars} long.
 	 */
-	public static String text(TLObject object, TLStructuredTypePart part, int maxChars) {
+	private static IndexTextBuffer text(TLObject object, TLStructuredTypePart part, int maxChars) {
 		IndexTextBuffer buffer = new IndexTextBuffer(maxChars);
 		FullTexts.addValue(part, value(object, part), buffer);
-		return buffer.toString();
+		return buffer;
+	}
+
+	/**
+	 * The other spellings of the values that start in the chunk at the given place.
+	 */
+	private static List<String> spellings(IndexTextBuffer text, Locator chunk) {
+		return text.spellings().stream()
+			.filter(spelling -> chunk.start() <= spelling.position() && spelling.position() < chunk.end())
+			.map(IndexTextBuffer.Spelling::text)
+			.toList();
 	}
 
 	/**

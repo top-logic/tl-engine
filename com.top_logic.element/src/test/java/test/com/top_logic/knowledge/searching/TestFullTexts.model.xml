@@ -24,6 +24,9 @@
 				<property name="count"
 					type="tl.core:Integer"
 				/>
+				<property name="amount"
+					type="tl.core:Double"
+				/>
 				<property name="date"
 					type="tl.core:Date"
 				/>

@@ -91,10 +91,10 @@ public final class IndexSchema {
 	/** The embedding model that computed the chunk's vector. */
 	public static final String MODEL = "model";
 
-	/** The chunk text, analysed for German. */
+	/** The chunk text and its {@link ChunkDocument#spellings() other spellings}, analysed for German. */
 	public static final String TEXT_DE = "text_de";
 
-	/** The chunk text, analysed for English. */
+	/** The chunk text and its {@link ChunkDocument#spellings() other spellings}, analysed for English. */
 	public static final String TEXT_EN = "text_en";
 
 	/** The normalized embedding of a vector document, see {@link #VECTOR_KEY}. */

@@ -57,7 +57,7 @@ public class ReactUploadButtonControl extends ReactButtonControl implements Uplo
 		super(context, model, "TLUploadButton");
 		_context = context;
 		_uploadModel = model;
-		putState(ACCEPT, model.getAccept());
+		putState(ACCEPT, UploadSupport.acceptAttribute(model.getAccept()));
 		putState(MULTIPLE, model.isMultiple());
 		putState(UploadSupport.MAX_UPLOAD_SIZE, UploadSupport.maxUploadSize());
 	}

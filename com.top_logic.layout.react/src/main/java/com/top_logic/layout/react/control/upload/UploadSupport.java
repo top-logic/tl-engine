@@ -14,11 +14,14 @@ import java.util.Set;
 
 import jakarta.servlet.http.Part;
 
+import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.form.values.edit.editor.AcceptedTypesChecker;
+import com.top_logic.layout.form.values.edit.editor.I18NConstants;
 import com.top_logic.layout.provider.label.FileSizeLabelProvider;
 import com.top_logic.layout.react.UploadHandler;
 
@@ -127,19 +130,13 @@ public class UploadSupport {
 	 * @see AcceptedTypesChecker
 	 */
 	public static String acceptAttribute(String acceptedTypes) {
-		if (acceptedTypes == null) {
+		Set<String> types = acceptedTypes(acceptedTypes);
+		if (AcceptedTypesChecker.acceptsAll(types)) {
 			return null;
 		}
 		Set<String> mimeTypes = new LinkedHashSet<>();
 		Set<String> extensions = new LinkedHashSet<>();
-		for (String entry : acceptedTypes.split(",")) {
-			String type = entry.trim();
-			if (type.isEmpty()) {
-				continue;
-			}
-			if (AcceptedTypesChecker.acceptsAll(List.of(type))) {
-				return null;
-			}
+		for (String type : types) {
 			if (type.indexOf('/') >= 0) {
 				mimeTypes.add(type);
 			} else {
@@ -149,6 +146,45 @@ public class UploadSupport {
 		List<String> result = new ArrayList<>(mimeTypes);
 		result.addAll(extensions);
 		return result.isEmpty() ? null : String.join(",", result);
+	}
+
+	/**
+	 * Checks an uploaded file against the accepted file types.
+	 *
+	 * <p>
+	 * The file is accepted by its name or by the content type the client declared for it, see
+	 * {@link AcceptedTypesChecker#acceptsFile(BinaryData)}.
+	 * </p>
+	 *
+	 * @param acceptedTypes
+	 *        Comma separated list of MIME types like <code>image/jpeg</code>, MIME patterns like
+	 *        <code>image/*</code>, file patterns like <code>*.xml</code> and file extensions like
+	 *        <code>.xml</code>. Every file is accepted, if the list is <code>null</code> or empty or
+	 *        contains a pattern {@link AcceptedTypesChecker#acceptsAll(Collection) accepting every
+	 *        file}.
+	 * @param file
+	 *        The uploaded file.
+	 * @return The message for the user naming the refused file and the accepted types,
+	 *         <code>null</code> if the file is accepted.
+	 */
+	public static ResKey checkAccepted(String acceptedTypes, BinaryData file) {
+		Set<String> types = acceptedTypes(acceptedTypes);
+		if (types.isEmpty() || AcceptedTypesChecker.acceptsAll(types)
+			|| new AcceptedTypesChecker(types).acceptsFile(file)) {
+			return null;
+		}
+		return I18NConstants.ILLEGAL_FILE_TYPE__FILENAME__ALLOWED_TYPES.fill(file.getName(),
+			String.join(", ", AcceptedTypesChecker.typeNames(types)));
+	}
+
+	/**
+	 * The trimmed entries of the given comma separated list in their order, empty for
+	 * <code>null</code>.
+	 */
+	private static Set<String> acceptedTypes(String acceptedTypes) {
+		Set<String> result = new LinkedHashSet<>();
+		StringServices.addStringsToCollection(acceptedTypes, ',', result);
+		return result;
 	}
 
 	/**

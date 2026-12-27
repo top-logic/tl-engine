@@ -16,6 +16,8 @@ import test.com.top_logic.TLTestSetup;
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
+import com.top_logic.basic.io.binary.BinaryData;
+import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.mime.MimeTypesModule;
 import com.top_logic.layout.form.values.edit.editor.AcceptedTypesChecker;
 
@@ -67,6 +69,61 @@ public class TestAcceptedTypesChecker extends BasicTestCase {
 		assertNotNull(jpg.checkFileName("foo.ext"));
 	}
 
+	public void testHtmlExtension() {
+		AcceptedTypesChecker pdf = new AcceptedTypesChecker(Collections.singleton(".pdf"));
+		assertNull(pdf.checkFileName("foo.pdf"));
+		assertNull(pdf.checkFileName("foo.bar.PDF"));
+		assertNotNull(pdf.checkFileName("foo.xml"));
+		assertNotNull(pdf.checkFileName("foopdf"));
+		assertNotNull(pdf.checkFileName("foo.pdf.exe"));
+		assertNull(new AcceptedTypesChecker(Collections.singleton(".PDF")).checkFileName("foo.pdf"));
+	}
+
+	public void testCompleteFileName() {
+		AcceptedTypesChecker report = new AcceptedTypesChecker(Collections.singleton("report.pdf"));
+		assertNull(report.checkFileName("Report.PDF"));
+		assertNotNull(report.checkFileName("other-report.pdf"));
+	}
+
+	public void testMimetypeIgnoresCase() {
+		assertNull(new AcceptedTypesChecker(Collections.singleton("Image/JPEG")).checkFileName("foo.jpg"));
+		assertNull(new AcceptedTypesChecker(Collections.singleton("IMAGE/*")).checkFileName("foo.jpg"));
+		assertNotNull(new AcceptedTypesChecker(Collections.singleton("IMAGE/*")).checkFileName("foo.pdf"));
+	}
+
+	public void testFileAcceptedByName() {
+		AcceptedTypesChecker pdf = new AcceptedTypesChecker(Collections.singleton(".pdf"));
+		assertTrue(pdf.acceptsFile(file("foo.PDF", BinaryData.CONTENT_TYPE_OCTET_STREAM)));
+		assertTrue(pdf.acceptsFile(file("foo.pdf", "text/plain")));
+		// An extension says nothing about content types.
+		assertFalse(pdf.acceptsFile(file("foo", "application/pdf")));
+	}
+
+	public void testFileAcceptedByDeclaredType() {
+		AcceptedTypesChecker images = new AcceptedTypesChecker(Collections.singleton("image/*"));
+		assertTrue(images.acceptsFile(file("scan", "image/png")));
+		assertTrue(images.acceptsFile(file("scan", "IMAGE/PNG")));
+		assertFalse(images.acceptsFile(file("scan", "application/pdf")));
+		assertFalse(images.acceptsFile(file("scan", "image")));
+
+		AcceptedTypesChecker html = new AcceptedTypesChecker(Collections.singleton("text/html"));
+		assertTrue(html.acceptsFile(file("page", "text/html; charset=utf-8")));
+		assertFalse(html.acceptsFile(file("page", "text/plain")));
+	}
+
+	public void testGenericDeclaredTypeProvesNothing() {
+		String octetStream = BinaryData.CONTENT_TYPE_OCTET_STREAM;
+		assertFalse(new AcceptedTypesChecker(Collections.singleton("image/*")).acceptsFile(file("scan", octetStream)));
+		assertFalse(
+			new AcceptedTypesChecker(Collections.singleton("application/*")).acceptsFile(file("foo.png", octetStream)));
+		assertFalse(
+			new AcceptedTypesChecker(Collections.singleton(octetStream)).acceptsFile(file("foo.png", octetStream)));
+	}
+
+	private static BinaryData file(String name, String contentType) {
+		return BinaryDataFactory.createBinaryData(new byte[0], contentType, name);
+	}
+
 	public void testTypeNames() throws Exception {
 		assertTypeNames(Locale.ENGLISH, List.of("PDF"), "application/pdf");
 		assertTypeNames(Locale.GERMAN, List.of("PDF"), "application/pdf");
@@ -84,6 +141,8 @@ public class TestAcceptedTypesChecker extends BasicTestCase {
 	public void testTypeNamesOfFilePatterns() throws Exception {
 		assertTypeNames(Locale.ENGLISH, List.of("ZIP"), "*.zip");
 		assertTypeNames(Locale.ENGLISH, List.of("MS Word"), "*.doc");
+		assertTypeNames(Locale.ENGLISH, List.of("ZIP", "MS Word", "MYEXT"), ".zip", ".doc", ".myext");
+		assertTypeNames(Locale.ENGLISH, List.of("PDF"), ".pdf", "*.pdf", "application/pdf");
 		// An unknown extension is named by itself, not as binary data.
 		assertTypeNames(Locale.ENGLISH, List.of("MYEXT"), "*.myext");
 		// A type without a name.

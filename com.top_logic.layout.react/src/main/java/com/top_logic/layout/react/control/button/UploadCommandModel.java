@@ -10,6 +10,7 @@ import java.util.List;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.CommandErrors;
+import com.top_logic.layout.react.control.upload.UploadSupport;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.error.TopLogicException;
 
@@ -26,13 +27,24 @@ import com.top_logic.util.error.TopLogicException;
 public interface UploadCommandModel extends CommandModel {
 
 	/**
-	 * The {@code accept} filter passed to the native file input (e.g. {@code "image/*,.pdf"}), or
-	 * {@code null}/{@code "*"} for no restriction.
+	 * The file types the command accepts (e.g. {@code "image/*,.pdf"}), or {@code null}/{@code "*"}
+	 * for no restriction.
+	 *
+	 * <p>
+	 * The file chooser offers files of these types. Since the user can select others there
+	 * nevertheless, {@link #uploadFiles(ReactContext, List)} refuses a file of another type, see
+	 * {@link UploadSupport#checkAccepted(String, BinaryData)}.
+	 * </p>
 	 */
 	String getAccept();
 
 	/**
-	 * Whether the file chooser allows selecting multiple files.
+	 * Whether several files can be uploaded at once.
+	 *
+	 * <p>
+	 * If not, the file chooser allows selecting a single file only, and
+	 * {@link #uploadFiles(ReactContext, List)} refuses several files as a whole.
+	 * </p>
 	 */
 	boolean isMultiple();
 
@@ -82,6 +94,11 @@ public interface UploadCommandModel extends CommandModel {
 	 * <p>
 	 * Called by {@link #upload(ReactContext, List)} after the command has been found executable; an
 	 * upload button hands its files to {@link #upload(ReactContext, List)}, never to this method.
+	 * </p>
+	 *
+	 * <p>
+	 * The implementation enforces {@link #getAccept()} and {@link #isMultiple()}, so that they hold
+	 * for the files of every trigger.
 	 * </p>
 	 *
 	 * @param context

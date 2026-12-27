@@ -8,9 +8,11 @@ package com.top_logic.layout.view.command;
 import java.util.List;
 
 import com.top_logic.basic.io.binary.BinaryData;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.button.UploadCommandModel;
+import com.top_logic.layout.react.control.upload.UploadSupport;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.tool.execution.ExecutableState;
@@ -30,7 +32,8 @@ import com.top_logic.util.error.TopLogicException;
  * <p>
  * A file whose chain fails is reported to the user through the window's snackbar - naming the file
  * and all reasons the chain gave - and the remaining files are processed regardless, see
- * {@link CommandErrors}.
+ * {@link CommandErrors}. A file that is not of an {@link #getAccept() accepted type} is reported in
+ * the same way, without running the chain for it.
  * </p>
  *
  * <p>
@@ -97,20 +100,25 @@ public class ViewUploadCommandModel extends ViewCommandModel implements UploadCo
 	 * </p>
 	 *
 	 * <p>
-	 * The files are processed one after the other, and a file whose processing fails is reported
-	 * on its own. The actions run in {@link #getContext() the context the model was created with},
-	 * not in the given one, which is also where failures are reported.
+	 * The files are processed one after the other, and a file that is not {@link #getAccept()
+	 * accepted} or whose processing fails is reported on its own. The actions run in
+	 * {@link #getContext() the context the model was created with}, not in the given one, which is
+	 * also where failures are reported.
 	 * </p>
 	 *
 	 * @throws TopLogicException
 	 *         The {@link CommandErrors#notExecutable(ExecutableState) refusal}, if the rules reject
-	 *         the current input.
+	 *         the current input. Also if several files are given to a command that does not accept
+	 *         {@link #isMultiple() multiple} files; none of them is processed then.
 	 */
 	@Override
 	public void uploadFiles(ReactContext context, List<BinaryData> files) {
 		ExecutableState state = executability(resolveInput());
 		if (!state.isExecutable()) {
 			throw CommandErrors.notExecutable(state);
+		}
+		if (files.size() > 1 && !isMultiple()) {
+			throw new TopLogicException(I18NConstants.ERROR_SINGLE_FILE_EXPECTED__COUNT.fill(files.size()));
 		}
 		processFile(getContext(), files, 0);
 	}
@@ -121,6 +129,11 @@ public class ViewUploadCommandModel extends ViewCommandModel implements UploadCo
 		}
 		BinaryData file = files.get(index);
 		try {
+			ResKey refusal = UploadSupport.checkAccepted(getAccept(), file);
+			if (refusal != null) {
+				throw new TopLogicException(refusal);
+			}
+
 			// onComplete advances to the next file once this file's chain settles (success or
 			// abort), so a suspended <confirm> dialog resolves before the next file is processed.
 			ViewActionChain.run(context, _uploadCommand.getActions(),

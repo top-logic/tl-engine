@@ -88,10 +88,18 @@ public class UploadCommand implements ViewCommand {
 		List<PolymorphicConfiguration<? extends ViewAction>> getActions();
 
 		/**
-		 * The {@code accept} filter for the native file input (e.g. {@code "image/*,.pdf"}).
+		 * The file types the command accepts, as comma separated list (e.g. {@code "image/*,.pdf"}).
 		 *
 		 * <p>
-		 * Defaults to {@code "*"} (no restriction). Client-side hint only.
+		 * An entry is a MIME type ({@code application/pdf}), a MIME pattern ({@code image/*}) or a
+		 * file extension ({@code .pdf}). Defaults to {@code "*"} (no restriction).
+		 * </p>
+		 *
+		 * <p>
+		 * The file chooser offers files of these types. An uploaded file of another type is refused
+		 * with a message before the actions run for it, the other files are processed. The name of
+		 * the file or the content type declared by the browser must match one of the entries; the
+		 * content of the file is not inspected.
 		 * </p>
 		 */
 		@Name("accept")
@@ -99,7 +107,11 @@ public class UploadCommand implements ViewCommand {
 		String getAccept();
 
 		/**
-		 * Whether multiple files may be selected at once.
+		 * Whether multiple files may be uploaded at once.
+		 *
+		 * <p>
+		 * If not, an upload of several files is refused as a whole.
+		 * </p>
 		 */
 		@Name("multiple")
 		@BooleanDefault(true)
@@ -205,14 +217,14 @@ public class UploadCommand implements ViewCommand {
 	}
 
 	/**
-	 * The {@code accept} filter for the native file input.
+	 * The {@link Config#getAccept() file types} this command accepts.
 	 */
 	public String getAccept() {
 		return _accept;
 	}
 
 	/**
-	 * Whether multiple files may be selected at once.
+	 * Whether multiple files may be {@link Config#isMultiple() uploaded at once}.
 	 */
 	public boolean isMultiple() {
 		return _multiple;

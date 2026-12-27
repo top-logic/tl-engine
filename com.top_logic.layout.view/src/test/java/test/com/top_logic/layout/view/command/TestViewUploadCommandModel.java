@@ -33,6 +33,7 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.basic.DummyDisplayContext;
+import com.top_logic.layout.form.values.edit.editor.AcceptedTypesChecker;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ForwardingReactContext;
 import com.top_logic.layout.react.ReactContext;
@@ -44,6 +45,7 @@ import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.ActionArguments;
 import com.top_logic.layout.view.command.DisabledIf;
+import com.top_logic.layout.view.command.I18NConstants;
 import com.top_logic.layout.view.command.UploadCommand;
 import com.top_logic.layout.view.command.ViewAction;
 import com.top_logic.layout.view.command.ViewCommandModel;
@@ -56,8 +58,9 @@ import com.top_logic.util.error.TopLogicException;
 
 /**
  * Tests the upload of files through an {@link UploadCommand}: that uploading a file whose action
- * chain fails reports the failure to the user and continues with the files that follow, and that
- * the configured rules of the command decide over its inputs before any file exists.
+ * chain fails or whose type is not accepted reports the failure to the user and continues with the
+ * files that follow, that several files are refused by a command for a single one, and that the
+ * configured rules of the command decide over its inputs before any file exists.
  */
 public class TestViewUploadCommandModel extends AbstractModelAccessTest {
 
@@ -267,6 +270,64 @@ public class TestViewUploadCommandModel extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * Tests that a file of a type that is not accepted is reported with its name and the accepted
+	 * types without running the actions, while the files around it are uploaded.
+	 */
+	public void testFileOfOtherTypeIsRefused() throws IOException {
+		upload(acceptConfig("image/*, .pdf"),
+			file("first.PDF"), file("notes.txt"), file("last.png"));
+
+		assertEquals("The files around the refused one are uploaded.", List.of("first.PDF", "last.png"), _uploaded);
+		assertEquals("Exactly the refused file is reported.", 1, _shown.size());
+		String message = render(_shown.get(0));
+		assertTrue("The message names the refused file: " + message, message.contains("notes.txt"));
+		String types = String.join(", ", AcceptedTypesChecker.typeNames(List.of("image/*", ".pdf")));
+		assertTrue("The message names the accepted types: " + message, message.contains(types));
+	}
+
+	/**
+	 * Tests that the content type the browser declares lets a file pass whose name says nothing,
+	 * unless it is the generic one.
+	 */
+	public void testDeclaredTypeIsChecked() {
+		upload(acceptConfig("image/*"), file("scan", "image/png"), file("unknown"), file("text", "text/plain"));
+
+		assertEquals(List.of("scan"), _uploaded);
+		assertEquals("Each refused file is reported.", 2, _shown.size());
+	}
+
+	/**
+	 * Tests that a command for a single file refuses several files with one message and processes
+	 * none of them, but accepts a single one.
+	 */
+	public void testSeveralFilesAreRefused() {
+		UploadCommand.Config config = TypedConfiguration.newConfigItem(UploadCommand.Config.class);
+		config.update(config.descriptor().getProperty("multiple"), false);
+
+		TopLogicException refusal = CommandFailures.failure("Several files are refused.",
+			() -> upload(config, file(FAILING_FILE), file(OTHER_FILE)));
+		assertEquals(I18NConstants.ERROR_SINGLE_FILE_EXPECTED__COUNT.fill(2), refusal.getErrorKey());
+		assertEquals("No file is processed.", List.of(), _uploaded);
+		assertEquals("The refusal is the only message.", List.of(), _shown);
+
+		upload(config, file(OTHER_FILE));
+		assertEquals(List.of(OTHER_FILE), _uploaded);
+	}
+
+	/** The configuration of an upload command accepting the given types. */
+	private static UploadCommand.Config acceptConfig(String accept) {
+		UploadCommand.Config config = TypedConfiguration.newConfigItem(UploadCommand.Config.class);
+		config.update(config.descriptor().getProperty("accept"), accept);
+		return config;
+	}
+
+	/** Uploads the given files through a command of the given configuration recording each file. */
+	private void upload(UploadCommand.Config config, BinaryData... files) {
+		upload(config, reactContext(sink()), (context, input) -> record(input),
+			ViewExecutabilityRule.ALWAYS_EXECUTABLE, files);
+	}
+
+	/**
 	 * The model of the upload command of the given configuration, displayed in the given context.
 	 */
 	private static ViewUploadCommandModel model(DefaultViewContext context, String xml)
@@ -309,6 +370,15 @@ public class TestViewUploadCommandModel extends AbstractModelAccessTest {
 	/**
 	 * Uploads {@link #FAILING_FILE} and {@link #OTHER_FILE} through a chain of the given action,
 	 * for a command deciding by the given rule.
+	 */
+	private void upload(ReactContext context, ViewAction action, ViewExecutabilityRule rule) {
+		upload(TypedConfiguration.newConfigItem(UploadCommand.Config.class), context, action, rule,
+			file(FAILING_FILE), file(OTHER_FILE));
+	}
+
+	/**
+	 * Uploads the given files through a chain of the given action, for a command of the given
+	 * configuration deciding by the given rule.
 	 *
 	 * <p>
 	 * The model is created in a view over the given context, and the button hands the files over
@@ -316,8 +386,8 @@ public class TestViewUploadCommandModel extends AbstractModelAccessTest {
 	 * context the command was created in.
 	 * </p>
 	 */
-	private void upload(ReactContext context, ViewAction action, ViewExecutabilityRule rule) {
-		UploadCommand.Config config = TypedConfiguration.newConfigItem(UploadCommand.Config.class);
+	private void upload(UploadCommand.Config config, ReactContext context, ViewAction action,
+			ViewExecutabilityRule rule, BinaryData... files) {
 		UploadCommand command =
 			new UploadCommand(new DefaultInstantiationContext(TestViewUploadCommandModel.class), config) {
 				@Override
@@ -329,7 +399,7 @@ public class TestViewUploadCommandModel extends AbstractModelAccessTest {
 		ViewUploadCommandModel model =
 			new ViewUploadCommandModel(new DefaultViewContext(context), command, config, (ViewChannel) null, rule);
 
-		model.upload(reactContext(null), List.of(file(FAILING_FILE), file(OTHER_FILE)));
+		model.upload(reactContext(null), List.of(files));
 	}
 
 	/** An action that fails for {@link #FAILING_FILE} and records every other file. */
@@ -380,7 +450,12 @@ public class TestViewUploadCommandModel extends AbstractModelAccessTest {
 
 	/** An uploaded file of the given name. */
 	private static BinaryData file(String name) {
-		return BinaryDataFactory.createBinaryData(name.getBytes(), BinaryData.CONTENT_TYPE_OCTET_STREAM, name);
+		return file(name, BinaryData.CONTENT_TYPE_OCTET_STREAM);
+	}
+
+	/** An uploaded file of the given name, for which the browser declared the given content type. */
+	private static BinaryData file(String name, String contentType) {
+		return BinaryDataFactory.createBinaryData(name.getBytes(), contentType, name);
 	}
 
 	/** The text of a message shown to the user. */

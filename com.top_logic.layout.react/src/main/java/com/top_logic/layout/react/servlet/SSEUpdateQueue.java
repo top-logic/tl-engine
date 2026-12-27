@@ -54,6 +54,7 @@ import com.top_logic.layout.react.control.VisibleTree;
 import com.top_logic.layout.react.control.form.ReactTextInputControl;
 import com.top_logic.layout.react.control.overlay.DialogManager;
 import com.top_logic.layout.react.control.overlay.MessageDialogControl;
+import com.top_logic.layout.react.control.upload.FileRequest;
 import com.top_logic.layout.react.scripting.ScriptRecorder;
 import com.top_logic.layout.react.protocol.CopyTextEvent;
 import com.top_logic.layout.react.protocol.DownloadEvent;
@@ -270,6 +271,12 @@ public class SSEUpdateQueue {
 	private final Map<String, ReactCommandTarget> _controls = new ConcurrentHashMap<>();
 
 	/**
+	 * The open file requests, the oldest first. Each of them is one of the {@link #_controls}. Guarded
+	 * by itself.
+	 */
+	private final Deque<FileRequest> _fileRequests = new ArrayDeque<>();
+
+	/**
 	 * The link types of a link opening a page outside the application in a window of its own: the
 	 * page gets no access to the application's window, and learns nothing of its address.
 	 */
@@ -302,6 +309,11 @@ public class SSEUpdateQueue {
 	 * client at most, the oldest one is given up first.
 	 */
 	public static final int MAX_PENDING_COPIES = 10;
+
+	/**
+	 * The maximum number of open {@link FileRequest}s of a window.
+	 */
+	public static final int MAX_FILE_REQUESTS = 10;
 
 	/** The number of rows of the field showing a text the browser refused to copy. */
 	private static final int REFUSED_TEXT_ROWS = 10;
@@ -620,7 +632,48 @@ public class SSEUpdateQueue {
 	 * </p>
 	 */
 	public boolean hasControls() {
-		return !_controls.isEmpty();
+		synchronized (_fileRequests) {
+			// An open file request is addressed like a control, but displays nothing.
+			return _controls.size() > _fileRequests.size();
+		}
+	}
+
+	/**
+	 * Makes the given request addressable by the files uploaded for it.
+	 *
+	 * <p>
+	 * A client that neither uploads files nor cancels its request leaves it open; therefore only the
+	 * {@link #MAX_FILE_REQUESTS} most recent requests are kept.
+	 * </p>
+	 *
+	 * @see #closeFileRequest(FileRequest)
+	 */
+	public void openFileRequest(FileRequest request) {
+		synchronized (_fileRequests) {
+			while (_fileRequests.size() >= MAX_FILE_REQUESTS) {
+				unregisterControl(_fileRequests.removeFirst());
+			}
+			_fileRequests.addLast(request);
+			registerControl(request);
+		}
+	}
+
+	/**
+	 * Ends the given request, see {@link #openFileRequest(FileRequest)}.
+	 */
+	public void closeFileRequest(FileRequest request) {
+		synchronized (_fileRequests) {
+			_fileRequests.remove(request);
+			unregisterControl(request);
+		}
+	}
+
+	/** Ends all open file requests: the page whose user was asked for the files is gone. */
+	private void closeFileRequests() {
+		synchronized (_fileRequests) {
+			_fileRequests.forEach(this::unregisterControl);
+			_fileRequests.clear();
+		}
 	}
 
 	/**
@@ -1181,6 +1234,7 @@ public class SSEUpdateQueue {
 			// After forgetting what was written, the previous page's poll ends empty.
 			answerWaitingPoll(true);
 		}
+		closeFileRequests();
 		if (previous != null) {
 			previous.close();
 		}
@@ -1851,6 +1905,7 @@ public class SSEUpdateQueue {
 			conn.close();
 		}
 		clearPending();
+		closeFileRequests();
 		_controls.clear();
 		_outsidePageRoots.clear();
 		_rootControl = null;

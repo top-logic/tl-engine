@@ -8,6 +8,7 @@ package com.top_logic.layout.view.command;
 import java.lang.invoke.MethodHandles.Lookup;
 import java.lang.invoke.MethodHandles;
 import java.util.List;
+import java.util.function.Function;
 
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
@@ -22,13 +23,24 @@ import com.top_logic.basic.config.annotation.TreeProperty;
 import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
+import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.button.ButtonTone;
+import com.top_logic.layout.react.control.upload.FileChooserDisplay;
+import com.top_logic.layout.react.control.upload.FileRequest;
+import com.top_logic.layout.react.control.upload.UploadSupport;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * A {@link ViewCommand} rendered as a toolbar button that, on click, opens a native file picker and
  * uploads the selected file(s) directly - without an intermediate dialog.
+ *
+ * <p>
+ * Every other trigger of the command - an entry of a menu, a tile, the activation of a row - opens the
+ * file chooser as well, see {@link FileRequest}. A value supplied by the trigger, the row, is an
+ * argument of the actions and the rules beside the file, under the name the trigger gives it.
+ * </p>
  *
  * <p>
  * The configured action chain (e.g. {@code <confirm>} + {@code <with-transaction><execute-script>})
@@ -42,18 +54,15 @@ import com.top_logic.layout.react.control.button.ButtonTone;
  * <p>
  * The configured {@link Config#getExecutability() executability} and {@link Config#getAccess()
  * access} rules decide whether files may be uploaded at all: they see the {@link Config#getInputs()
- * inputs} only, the first input being their default argument (see
- * {@link Config#ruleScope(ActionScope)}). The rules the actions bring of their own decide over the
+ * inputs} and the value of the trigger only, that value or the first input being their default
+ * argument (see {@link Config#ruleScope(ActionScope)}). The rules the actions bring of their own decide over the
  * arguments of a run, the uploaded file included.
  * </p>
  *
  * <p>
- * The per-file orchestration lives in {@link ViewUploadCommandModel}; the click itself does not
- * dispatch a server command.
+ * {@link #execute(ReactContext, ActionArguments) Executing} the command asks the user for the files.
+ * Its button uploads them on its own, see {@link ViewUploadCommandModel}.
  * </p>
- *
- * @implNote {@link #execute(ReactContext, Object)} is a no-op, since the click does not dispatch a
- *           server command.
  */
 @InApp
 public class UploadCommand implements ViewCommand {
@@ -129,7 +138,8 @@ public class UploadCommand implements ViewCommand {
 		 * or the {@code <data-list>}, on which files can be dropped anywhere, also on its header
 		 * and where it is empty. A command its content contributes belongs to it as well. Without such
 		 * a surface - as the action of a {@code <button>} - the button of the command itself takes the
-		 * files. An entry of a menu has no surface.
+		 * files. As an entry of a menu, the command uploads the files picked after choosing the entry;
+		 * the menu itself is no surface to drop files on.
 		 * </p>
 		 *
 		 * <p>
@@ -158,21 +168,27 @@ public class UploadCommand implements ViewCommand {
 		String getAs();
 
 		/**
-		 * The uploaded file is the value the trigger of this command supplies.
+		 * The uploaded file.
 		 */
 		@Override
-		default String triggerName(ActionScope trigger) {
+		default List<String> parameterNames() {
+			return List.of(getAs());
+		}
+
+		@Override
+		default String mainParameter() {
 			return getAs();
 		}
 
 		/**
-		 * The configured rules decide over the {@link #getInputs() inputs} alone, the first input
-		 * being their default argument: they decide whether files may be uploaded at all, before
-		 * any file exists.
+		 * The configured rules decide over the {@link #getInputs() inputs} and the value of the
+		 * trigger alone: they decide whether files may be uploaded at all, before any file exists.
+		 * Their default argument is the value of the trigger, the first input without one.
 		 */
 		@Override
 		default ActionScope ruleScope(ActionScope trigger) {
-			return new CommandArguments(getInputs(), null).inputScope();
+			CommandArguments arguments = new CommandArguments(getInputs(), trigger.defaultName());
+			return arguments.getTrigger() == null ? arguments.inputScope() : arguments.scope();
 		}
 	}
 
@@ -275,7 +291,51 @@ public class UploadCommand implements ViewCommand {
 
 	@Override
 	public void execute(ReactContext context, Object input) {
-		// The work happens per uploaded file via ViewUploadCommandModel.uploadFiles(...); a plain
-		// click does not dispatch a server command for an upload button.
+		execute(context, _arguments.arguments(context, input));
+	}
+
+	/**
+	 * Asks the user for the files, and runs the actions for each file picked.
+	 *
+	 * @param arguments
+	 *        The arguments the actions run with, in addition to the file.
+	 */
+	@Override
+	public void execute(ReactContext context, ActionArguments arguments) {
+		ActionArguments given = arguments == null ? ActionArguments.NONE : arguments;
+		FileRequest.open(context, FileChooserDisplay.of(getAccept(), isMultiple()),
+			(files, onSettled) -> processFiles(context, files, file -> given.with(_arguments.mainName(), file),
+				onSettled));
+	}
+
+	/**
+	 * Runs the actions for each of the given files, one after the other, and reports each file that is
+	 * not of an {@link #getAccept() accepted type}.
+	 *
+	 * @param context
+	 *        The context the actions run in, and where failures are reported.
+	 * @param files
+	 *        The uploaded files.
+	 * @param arguments
+	 *        The arguments for a file, asked when its turn comes.
+	 * @param onSettled
+	 *        Runs after the last file has settled.
+	 * @throws TopLogicException
+	 *         If several files are given to a command that does not accept {@link #isMultiple()
+	 *         multiple} files; none of them is processed then.
+	 */
+	void processFiles(ReactContext context, List<BinaryData> files, Function<BinaryData, ActionArguments> arguments,
+			Runnable onSettled) {
+		ResKey countRefusal = UploadSupport.checkCount(isMultiple(), files.size());
+		if (countRefusal != null) {
+			throw new TopLogicException(countRefusal);
+		}
+		UploadSequence.run(context, files, file -> {
+			ResKey refusal = UploadSupport.checkAccepted(getAccept(), file);
+			if (refusal != null) {
+				throw new TopLogicException(refusal);
+			}
+			return new UploadSequence.Processing(getActions(), arguments.apply(file), getChainTone());
+		}, onSettled);
 	}
 }

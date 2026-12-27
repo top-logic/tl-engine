@@ -9,6 +9,8 @@ import java.util.Map;
 
 import de.haumacher.msgbuf.data.DataObject;
 
+import com.top_logic.layout.react.ReactContext;
+
 /**
  * Lean interface for controls that can receive commands from the React client.
  *
@@ -24,6 +26,17 @@ public interface ReactCommandTarget {
 	 * The unique control ID used for command routing.
 	 */
 	String getID();
+
+	/**
+	 * The context of the window this target belongs to, {@code null} if it belongs to none.
+	 *
+	 * <p>
+	 * What a command or an upload has to tell the user is shown in that window.
+	 * </p>
+	 */
+	default ReactContext getReactContext() {
+		return null;
+	}
 
 	/**
 	 * Dispatches a command programmatically (headless interface, script replay, server-side code).

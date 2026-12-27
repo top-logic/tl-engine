@@ -11,8 +11,9 @@ import { createScope, registerScope, addBinding, pageScope, isCompositionKey, ty
 import { useI18N } from './i18n';
 import { pushTrap, firstFocusable } from './focus-trap';
 import { FOCUS_STATE, useFocusRequest } from './focus-request';
-import { CMD_COMMIT, CMD_SUBMIT, CMD_UPLOAD_REJECTED, CMD_VALUE_CHANGED, enqueueCommand, parseResponse, registerPendingFlush, unregisterPendingFlush } from './command-channel';
+import { CMD_COMMIT, CMD_SUBMIT, CMD_UPLOAD_REJECTED, CMD_VALUE_CHANGED, enqueueCommand, registerPendingFlush, unregisterPendingFlush } from './command-channel';
 import type { CommandArguments, CommandOptions, CommandResponse } from './command-channel';
+import { ARG_FILE_NAMES, ARG_REASON, sendUpload } from './upload-request';
 import type { ChildControlJson } from '../state/control-state';
 
 /**
@@ -647,25 +648,10 @@ export function useGuardedCommand(): (
 const STATE_MAX_UPLOAD_SIZE = 'maxUploadSize';
 
 /**
- * Reason of a {@link CMD_UPLOAD_REJECTED}: a file exceeds the size limit. Must match
- * {@code UploadRejection#TOO_LARGE}.
- */
-const UPLOAD_REJECTED_TOO_LARGE = 'tooLarge';
-
-/**
  * Reason of a {@link CMD_UPLOAD_REJECTED}: a folder was dropped, which is no file. Must match
  * {@code UploadRejection#FOLDER}.
  */
 export const UPLOAD_REJECTED_FOLDER = 'folder';
-
-/** Argument of {@link CMD_UPLOAD_REJECTED} holding the reason. Must match {@code ReactServlet#ARG_REASON}. */
-const ARG_REASON = 'reason';
-
-/**
- * Argument of {@link CMD_UPLOAD_REJECTED} listing the names of what was refused. Must match
- * {@code ReactServlet#ARG_FILE_NAMES}.
- */
-const ARG_FILE_NAMES = 'fileNames';
 
 /**
  * Returns a function telling the server that the client did not upload the files (or folders) of the
@@ -679,19 +665,6 @@ export function useUploadRejection(): (reason: string, fileNames: string[]) => P
       sendCommand(CMD_UPLOAD_REJECTED, { [ARG_REASON]: reason, [ARG_FILE_NAMES]: fileNames }),
     [sendCommand]
   );
-}
-
-/**
- * The first file in the given form data that is larger than the given limit, `null` if all of them
- * stay within it.
- */
-function oversizedFile(formData: FormData, limit: number): File | null {
-  for (const value of formData.values()) {
-    if (value instanceof File && value.size > limit) {
-      return value;
-    }
-  }
-  return null;
 }
 
 /**
@@ -723,34 +696,12 @@ export function useTLUpload(): (formData: FormData) => Promise<CommandResponse |
   const rejectUpload = useUploadRejection();
 
   return useCallback(
-    async (formData: FormData): Promise<CommandResponse | undefined> => {
-      const limit = Number(store.getSnapshot()[STATE_MAX_UPLOAD_SIZE] ?? 0);
-      if (limit > 0) {
-        const oversized = oversizedFile(formData, limit);
-        if (oversized !== null) {
-          await rejectUpload(UPLOAD_REJECTED_TOO_LARGE, [oversized.name]);
-          return undefined;
-        }
-      }
-
-      formData.append('controlId', controlId);
-      formData.append('windowName', windowName);
-      try {
-        const resp = await fetch(getApiBase() + 'react-api/upload', {
-          method: 'POST',
-          body: formData,
-        });
-        const body = await resp.text();
-        if (!resp.ok) {
-          console.error('[TLReact] Upload failed:', resp.status, body);
-          return undefined;
-        }
-        return parseResponse(body);
-      } catch (e) {
-        console.error('[TLReact] Upload error:', e);
-        return undefined;
-      }
-    },
+    (formData: FormData): Promise<CommandResponse | undefined> => sendUpload(formData, {
+      controlId,
+      windowName,
+      limit: Number(store.getSnapshot()[STATE_MAX_UPLOAD_SIZE] ?? 0),
+      reject: rejectUpload,
+    }),
     [controlId, windowName, store, rejectUpload]
   );
 }

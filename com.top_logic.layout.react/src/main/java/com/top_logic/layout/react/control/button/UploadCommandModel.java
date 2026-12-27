@@ -10,18 +10,27 @@ import java.util.List;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.CommandErrors;
+import com.top_logic.layout.react.control.upload.FileChooserDisplay;
+import com.top_logic.layout.react.control.upload.FileRequest;
 import com.top_logic.layout.react.control.upload.UploadSupport;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.error.TopLogicException;
 
 /**
- * A {@link CommandModel} for a button that triggers a client-side file picker and processes the
- * selected file(s) directly, instead of dispatching a server command on click.
+ * A {@link CommandModel} that processes files the user picks in the file chooser of the browser.
  *
  * <p>
- * Rendered by a {@link ReactUploadButtonControl}: clicking the button opens the native file chooser;
+ * The button of the command is a {@link ReactUploadButtonControl}: clicking it opens the file chooser;
  * on selection the files are uploaded and handed to {@link #upload(ReactContext, List)}, which
  * runs the configured behavior once per file.
+ * </p>
+ *
+ * <p>
+ * Every other trigger - an entry of a menu, a tile, an item of a sidebar - executes the command like
+ * any other: {@link #perform(ReactContext) performing} it {@link FileRequest asks the user for the
+ * files}, which are handed to {@link #upload(ReactContext, List, Runnable)}. A trigger passes the
+ * {@link FileChooserDisplay#of(CommandModel) description of the file chooser} to its client component,
+ * so that it opens as part of the user's gesture.
  * </p>
  */
 public interface UploadCommandModel extends CommandModel {
@@ -61,6 +70,20 @@ public interface UploadCommandModel extends CommandModel {
 	 */
 	default boolean isDrop() {
 		return false;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * Asks the user for the files and {@link #upload(ReactContext, List, Runnable) uploads} those
+	 * picked, if the command is still executable then.
+	 * </p>
+	 */
+	@Override
+	default void perform(ReactContext context) {
+		FileRequest.open(context, FileChooserDisplay.of(this),
+			(files, onSettled) -> upload(context, files, onSettled));
 	}
 
 	/**

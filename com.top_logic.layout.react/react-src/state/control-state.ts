@@ -261,6 +261,12 @@ export interface ButtonStateJson extends ControlStateJson {
 	 * button; at a button showing its icon alone it is part of the accessible name.
 	 */
 	badge?: BadgeJson;
+
+	/**
+	 * The file chooser a click opens, together with sending its command, for a button whose command
+	 * uploads files. Absent: a click opens none.
+	 */
+	fileChooser?: FileChooserJson;
 }
 
 export namespace ButtonStateJson {
@@ -333,6 +339,24 @@ export namespace ButtonStateJson {
 		 * A compact button, e.g. for a secondary inline action.
 		 */
 		| 'small';
+}
+
+/**
+ * What the file chooser of the browser offers that an element opens whose command uploads files.
+ *
+ * The element passes it with the command it sends (option `fileChooser` of the command
+ * functions of 'tl-react-bridge'), which opens the chooser and uploads the files the user picks.
+ */
+export interface FileChooserJson {
+	/**
+	 * The file types the chooser offers, the `accept` attribute of a file input. Absent: all.
+	 */
+	accept: string;
+
+	/**
+	 * Whether several files can be picked at once.
+	 */
+	multiple: boolean;
 }
 
 /**
@@ -1564,6 +1588,12 @@ export namespace MenuStateJson {
 		 * dark appearance. Absent: {@link MenuStateJson.Entry.description} in both appearances.
 		 */
 		descriptionDark: string;
+
+		/**
+		 * The file chooser opened when the item is chosen, for an item whose command uploads files.
+		 * Absent: choosing the item opens none.
+		 */
+		fileChooser?: FileChooserJson;
 	}
 }
 

@@ -2136,6 +2136,20 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey COPY_TEXT_REFUSED_MESSAGE;
 
+	/**
+	 * @en This command asks for files, which only a user can choose in the browser.
+	 *
+	 * @see com.top_logic.layout.react.control.upload.FileRequest
+	 */
+	public static ResKey ERROR_FILE_REQUEST_WITHOUT_USER;
+
+	/**
+	 * @en The browser did not open the file chooser. Please run the command again.
+	 *
+	 * @see com.top_logic.layout.react.control.upload.FileRequest#ARG_BLOCKED
+	 */
+	public static ResKey ERROR_FILE_CHOOSER_BLOCKED;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

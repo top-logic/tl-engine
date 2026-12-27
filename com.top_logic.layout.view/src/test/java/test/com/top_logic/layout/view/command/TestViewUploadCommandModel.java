@@ -16,6 +16,7 @@ import java.util.Map;
 import junit.framework.Test;
 
 import test.com.top_logic.layout.react.control.CommandFailures;
+import test.com.top_logic.layout.react.control.TextPart;
 import test.com.top_logic.layout.view.security.AbstractModelAccessTest;
 
 import com.top_logic.base.services.simpleajax.HTMLFragment;
@@ -39,6 +40,8 @@ import com.top_logic.layout.react.ForwardingReactContext;
 import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ErrorSink;
+import com.top_logic.layout.react.control.upload.FileRequest;
+import com.top_logic.layout.react.control.upload.UploadSupport;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
@@ -314,6 +317,49 @@ public class TestViewUploadCommandModel extends AbstractModelAccessTest {
 		assertEquals(List.of(OTHER_FILE), _uploaded);
 	}
 
+	/**
+	 * Tests that a trigger supplying a value - the row of a table - uploads files for that value: it is
+	 * an argument beside the file and the default argument of the rules, also when the files arrive.
+	 */
+	public void testTriggerValue() throws Exception {
+		DefaultViewContext context = new DefaultViewContext(reactContext(sink()));
+		ViewUploadCommandModel model = model(context,
+			"<upload-command>"
+				+ "<executability><disabled-if expr=\"$row == 'locked'\"/></executability>"
+				+ PROBE
+				+ "</upload-command>",
+			"row");
+
+		assertFalse(model.executability("locked").isExecutable());
+		assertTrue(model.executability("free").isExecutable());
+
+		FileRequest request;
+		try (FileRequest.Collector collector = new FileRequest.Collector()) {
+			model.execute("free");
+			request = collector.getRequest();
+		}
+		assertEquals(List.of(), ArgumentsProbe.SEEN);
+		request.handleUpload(new DummyDisplayContext(),
+			List.of(new TextPart(UploadSupport.FILE_PART, OTHER_FILE, "content")));
+
+		assertEquals(1, ArgumentsProbe.SEEN.size());
+		ActionArguments seen = ArgumentsProbe.SEEN.get(0);
+		assertEquals("free", seen.get("row"));
+		assertEquals(UploadCommand.FILE_ARGUMENT, seen.defaultName());
+		assertEquals(OTHER_FILE, ((BinaryData) seen.value()).getName());
+	}
+
+	/**
+	 * Tests that executing the command where no browser can open a file chooser fails.
+	 */
+	public void testExecutionWithoutUser() throws Exception {
+		ViewUploadCommandModel model =
+			model(new DefaultViewContext(reactContext(sink())), "<upload-command>" + PROBE + "</upload-command>");
+
+		assertEquals(I18NConstants.ERROR_FILE_REQUEST_WITHOUT_USER,
+			CommandFailures.failure(() -> model.executeCommand(reactContext(sink()))).getErrorKey());
+	}
+
 	/** The configuration of an upload command accepting the given types. */
 	private static UploadCommand.Config acceptConfig(String accept) {
 		UploadCommand.Config config = TypedConfiguration.newConfigItem(UploadCommand.Config.class);
@@ -332,11 +378,17 @@ public class TestViewUploadCommandModel extends AbstractModelAccessTest {
 	 */
 	private static ViewUploadCommandModel model(DefaultViewContext context, String xml)
 			throws ConfigurationException {
+		return model(context, xml, null);
+	}
+
+	/** The model of the given command, run by a trigger supplying a value of the given name. */
+	private static ViewUploadCommandModel model(DefaultViewContext context, String xml, String trigger)
+			throws ConfigurationException {
 		DefaultInstantiationContext instantiation = new DefaultInstantiationContext(TestViewUploadCommandModel.class);
 		UploadCommand.Config config = parse(instantiation, xml);
 		UploadCommand command = (UploadCommand) instantiation.getInstance(config);
 		instantiation.checkErrors();
-		ViewCommandModel model = ViewCommandModel.forCommand(context, command, config);
+		ViewCommandModel model = ViewCommandModel.forCommand(context, command, config, trigger);
 		assertTrue(model instanceof ViewUploadCommandModel);
 		return (ViewUploadCommandModel) model;
 	}

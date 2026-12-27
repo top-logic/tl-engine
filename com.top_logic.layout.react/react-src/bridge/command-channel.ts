@@ -26,6 +26,9 @@ import { ERROR_CODE_STALE_UI, readErrorCode, reloadWhenReachable, reportReachabl
 import { isPageLeaving, leavePage, reloadForStaleUi, unlessClosingWithOpener } from './page-leave';
 import { focusFirstInvalidField } from './focus-invalid';
 import { eventsDelivered, expectEvents } from './sse-client';
+import { openFileChooser, serveFileRequest } from './file-request';
+import { ARG_FILE_NAMES, ARG_REASON } from './upload-request';
+import type { FileChooserJson } from '../state/control-state';
 
 /** Command name for transmitting a form-field value to the server. */
 export const CMD_VALUE_CHANGED = 'valueChanged';
@@ -257,6 +260,13 @@ export interface CommandOptions {
    * waits for that is enqueued behind it counts from the moment it is enqueued.
    */
   background?: boolean;
+
+  /**
+   * The file chooser to open together with sending the command; absent: none. An element whose
+   * command uploads files finds it in its state and passes it from the handler of the user's gesture.
+   * The files picked are uploaded for the command, see {@link serveFileRequest}.
+   */
+  fileChooser?: Partial<FileChooserJson> | null;
 }
 
 /** The {@link CommandOptions} of a {@link CommandOptions.background background} command. */
@@ -271,6 +281,9 @@ export const BACKGROUND_COMMAND: Readonly<CommandOptions> = Object.freeze({ back
  */
 export const BACKGROUND_REPORT: Readonly<CommandOptions> = Object.freeze({ background: true, ignoreStaleUi: true });
 
+/** The options of the command ending a file request, which reads nothing of the form. */
+const TIDY_UP: Readonly<CommandOptions> = Object.freeze({ ...BACKGROUND_REPORT, flushFields: false });
+
 /**
  * Enqueues a command into the strict FIFO chain.
  *
@@ -278,6 +291,9 @@ export const BACKGROUND_REPORT: Readonly<CommandOptions> = Object.freeze({ backg
  * values are flushed first, unless {@link CommandOptions.flushFields} says otherwise. The flushes
  * enqueue their {@link CMD_VALUE_CHANGED} sends synchronously, so they precede the action in the
  * chain and are processed by the server before the action runs.</p>
+ *
+ * <p>A command whose answer asks for files gets them uploaded, see {@link serveFileRequest}; the
+ * returned promise does not wait for that.</p>
  *
  * <p>Unless it is a {@link CommandOptions.background background} command, the command counts as one
  * the user waits for from now until its answer has arrived (see {@link busyCommandEnqueued}).</p>
@@ -298,6 +314,7 @@ export function enqueueCommand(
   payload: DeferrableCommand,
   options?: CommandOptions,
 ): Promise<CommandResponse | undefined> {
+  const chooser = options?.fileChooser ? openFileChooser(options.fileChooser) : undefined;
   if (payload.command !== CMD_VALUE_CHANGED && options?.flushFields !== false) {
     void flushPendingFieldValues();
   }
@@ -311,6 +328,16 @@ export function enqueueCommand(
     // post() never rejects, so the answer always arrives here.
     void result.then(busyCommandAnswered);
   }
+  const { windowName } = payload;
+  void result.then(answer => serveFileRequest(answer, chooser, {
+    windowName,
+    cancel: (controlId, command, args) =>
+      void enqueueCommand(url, { controlId, command, windowName, arguments: args }, TIDY_UP),
+    reject: (controlId, reason, fileNames) => enqueueCommand(url, {
+      controlId, command: CMD_UPLOAD_REJECTED, windowName,
+      arguments: { [ARG_REASON]: reason, [ARG_FILE_NAMES]: fileNames },
+    }),
+  }));
   return result;
 }
 

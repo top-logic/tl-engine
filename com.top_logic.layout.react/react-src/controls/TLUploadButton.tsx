@@ -1,4 +1,4 @@
-import { React, useTLState, useTLUpload, rootClassName, usePart, useFileDrop, WHOLE_CONTROL } from 'tl-react-bridge';
+import { React, useTLState, useTLUpload, rootClassName, usePart, useFileDrop, filesFormData, useKeyboardBinding, useKeyNames, WHOLE_CONTROL } from 'tl-react-bridge';
 import type { TLCellProps, ButtonStateJson } from 'tl-react-bridge';
 import { useButtonPresentation } from './button/useButtonPresentation';
 
@@ -59,10 +59,7 @@ const TLUploadButton: React.FC<TLCellProps> = ({ controlId }) => {
   const handleChange = React.useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
-    const formData = new FormData();
-    for (let i = 0; i < files.length; i++) {
-      formData.append('file', files[i], files[i].name);
-    }
+    const formData = filesFormData(Array.from(files));
     // Reset so picking the same file(s) again still fires a change event.
     e.target.value = '';
     setUploading(true);
@@ -73,7 +70,18 @@ const TLUploadButton: React.FC<TLCellProps> = ({ controlId }) => {
     }
   }, [upload]);
 
+  // The keyboard gesture of the command opens the file chooser, as it presses any other button.
+  useKeyboardBinding(state.keyGesture, () => {
+    if (disabled || state.hidden === true) {
+      return false;
+    }
+    handleClick();
+    return true;
+  }, () => (disabled || state.hidden === true ? null : state.label || state.tooltip));
+
   const Button = usePart('Button');
+  // The button renders again when the names of the keys arrive, which its key hint shows.
+  useKeyNames();
 
   // A hidden button renders nothing: its empty wrapper (e.g. a toolbar item) can then collapse.
   if (state.hidden === true) {
@@ -102,6 +110,8 @@ const TLUploadButton: React.FC<TLCellProps> = ({ controlId }) => {
         disabled={disabled}
         busy={uploading || dropping}
         tooltip={state.tooltip}
+        keyGesture={state.keyGesture || undefined}
+        keyHint={state.keyHint === true}
         className={rootClassName(state, state.cssClasses)}
         onClick={handleClick}
       />

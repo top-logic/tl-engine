@@ -147,7 +147,8 @@ function availableHeight(anchor: PopoverAnchor): number {
  *     className; a separator → `Divider`; a header → `ListSubheader` on the background of the menu
  *     surface, which can neither be chosen nor focused;</li>
  * <li>choosing an item → the command `selectItem` with the argument `itemId`, sent through
- *     `useGuardedCommand`, so that choosing again while the choice awaits its answer is ignored; the
+ *     `useGuardedCommand`, so that choosing again while the choice awaits its answer is ignored, with the
+ *     `fileChooser` of an item whose command uploads files, which opens the file chooser; the
  *     server closes the menu (not for a toggle, nor for an item on a page);</li>
  * <li>closing without a choice (Escape, a press outside) → the command `close`;</li>
  * <li>hidden → the menu is not shown; the configured CSS class → className of the `MenuList`,
@@ -353,7 +354,7 @@ const MuiMenuAdapter: React.FC<TLCellProps> = ({ controlId }) => {
               aria-checked={toggle ? item.active === true : undefined}
               className={item.cssClasses}
               sx={item.tone === 'danger' ? DANGER_SX : undefined}
-              onClick={() => selectItem(CMD_SELECT_ITEM, { [ARG_ITEM_ID]: item.id })}
+              onClick={() => selectItem(CMD_SELECT_ITEM, { [ARG_ITEM_ID]: item.id }, { fileChooser: item.fileChooser })}
             >
               {item.icon && (
                 <ListItemIcon><ThemeIcon encoded={item.icon} className={ICON_CLASS} /></ListItemIcon>

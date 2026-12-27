@@ -188,6 +188,7 @@ export type {
 export type { TLCellProps } from './bridge/types';
 export { useImageSrc } from './bridge/image-source';
 export { useUpload } from './bridge/upload';
+export { filesFormData } from './bridge/upload-request';
 export type { UploadState, UploadPart } from './bridge/upload';
 export { downloadBlob } from './bridge/download-blob';
 export { avatarInitials } from './bridge/avatar';
@@ -201,6 +202,7 @@ export type {
   TypingFieldStateJson,
   ChildControlJson,
   BadgeJson,
+  FileChooserJson,
   ButtonStateJson,
   ToggleButtonStateJson,
   CheckboxStateJson,

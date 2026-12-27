@@ -52,6 +52,7 @@ import com.top_logic.layout.UpdateWriter;
 import com.top_logic.layout.basic.DefaultDisplayContext;
 import com.top_logic.layout.basic.fragments.Fragments;
 import com.top_logic.layout.internal.SubsessionWindow;
+import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.DataProvider;
 import com.top_logic.layout.react.TooltipContent;
 import com.top_logic.layout.react.TooltipProvider;
@@ -61,6 +62,7 @@ import com.top_logic.layout.react.control.ErrorSink;
 import com.top_logic.layout.react.control.ReactCommandAnswer;
 import com.top_logic.layout.react.control.ReactCommandTarget;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.upload.FileRequest;
 import com.top_logic.layout.react.control.upload.UploadSupport;
 import com.top_logic.layout.react.protocol.RouteRefusal;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue.PendingDownload;
@@ -873,11 +875,16 @@ public class ReactServlet extends TopLogicServlet {
 
 		DataObject reply = null;
 		Throwable failure = null;
+		FileRequest fileRequest = null;
 		boolean updateBefore = rootHandler != null ? rootHandler.enableUpdate(true) : false;
-		try {
-			reply = control.executeClientCommand(commandName, arguments);
-		} catch (RuntimeException | Error ex) {
-			failure = ex;
+		try (FileRequest.Collector files = new FileRequest.Collector()) {
+			try {
+				reply = control.executeClientCommand(commandName, arguments);
+			} catch (RuntimeException | Error ex) {
+				failure = ex;
+				files.discard();
+			}
+			fileRequest = files.getRequest();
 		} finally {
 			if (rootHandler != null) {
 				rootHandler.enableUpdate(updateBefore);
@@ -891,7 +898,7 @@ public class ReactServlet extends TopLogicServlet {
 		// from this command before the interaction delivers its updates.
 		registry.synthesizeModelEvents(windowName);
 
-		return answer(control, failure, reply,
+		return answer(control, failure, reply, fileRequest,
 			"@ReactCommandHandler(\"" + commandName + "\") on " + control.getClass().getName());
 	}
 
@@ -903,17 +910,19 @@ public class ReactServlet extends TopLogicServlet {
 	 *        What the control threw, <code>null</code> if it processed the request.
 	 * @param reply
 	 *        The reply of the control, <code>null</code> for none.
+	 * @param fileRequest
+	 *        The files the processing asks the user for, <code>null</code> for none.
 	 * @param description
 	 *        Names the operation for the log entry of a failure.
 	 */
 	private static String answer(ReactCommandTarget control, Throwable failure, DataObject reply,
-			String description) {
+			FileRequest fileRequest, String description) {
 		if (failure != null) {
 			CommandErrors.report(errorSink(control), failure, description, ReactServlet.class);
 			return ReactCommandAnswer.failure(CommandErrors.errorCode(failure), CommandErrors.text(failure),
 				CommandErrors.invalidInputScope(failure));
 		}
-		return ReactCommandAnswer.success(reply);
+		return ReactCommandAnswer.success(reply, fileRequest);
 	}
 
 	/**
@@ -1220,7 +1229,7 @@ public class ReactServlet extends TopLogicServlet {
 			// delivers its updates - otherwise the upload's effect only shows after a later rebuild.
 			registry.synthesizeModelEvents(windowName);
 
-			sendJson(response, answer(control, failure, reply, "Upload on " + control.getClass().getName()));
+			sendJson(response, answer(control, failure, reply, null, "Upload on " + control.getClass().getName()));
 		}
 	}
 
@@ -1433,10 +1442,11 @@ public class ReactServlet extends TopLogicServlet {
 
 	/**
 	 * The {@link ErrorSink} of the window the given command target lives in, or <code>null</code>
-	 * if the target is not a {@link ReactControl}.
+	 * if the target {@link ReactCommandTarget#getReactContext() belongs to no window}.
 	 */
 	private static ErrorSink errorSink(ReactCommandTarget control) {
-		return control instanceof ReactControl rc ? rc.getReactContext().getErrorSink() : null;
+		ReactContext context = control == null ? null : control.getReactContext();
+		return context == null ? null : context.getErrorSink();
 	}
 
 	private void forwardToErrorSink(List<HTMLFragment> entries, ErrorSink errorSink) {

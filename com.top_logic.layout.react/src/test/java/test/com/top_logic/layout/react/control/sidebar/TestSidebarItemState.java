@@ -18,6 +18,7 @@ import com.top_logic.layout.react.control.sidebar.CommandItem;
 import com.top_logic.layout.react.control.sidebar.ExecuteCommandArguments;
 import com.top_logic.layout.react.control.sidebar.ReactSidebarControl;
 import com.top_logic.layout.react.control.sidebar.SidebarItem;
+import com.top_logic.layout.react.control.upload.FileChooserDisplay;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.tool.execution.ExecutableState;
@@ -212,6 +213,17 @@ public class TestSidebarItemState extends TestCase {
 
 		assertNull(result);
 		assertEquals(1, _executions);
+	}
+
+	/** The client learns which file chooser an item uploading files opens, and only for such an item. */
+	public void testFileChooser() {
+		assertFalse(commandState(sidebar(commandItem())).containsKey(CommandItem.FILE_CHOOSER));
+
+		CommandItem item = commandItem();
+		item.setFileChooser(FileChooserDisplay.of(".pdf", true));
+
+		assertEquals(Map.of("accept", ".pdf", "multiple", Boolean.TRUE),
+			commandState(sidebar(item)).get(CommandItem.FILE_CHOOSER));
 	}
 
 	private TopLogicException execute(ReactSidebarControl sidebar) {

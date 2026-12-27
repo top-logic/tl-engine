@@ -15,6 +15,11 @@ import de.haumacher.msgbuf.data.ReflectiveDataObject;
 import de.haumacher.msgbuf.io.StringW;
 import de.haumacher.msgbuf.json.JsonWriter;
 
+import com.top_logic.layout.react.control.upload.FileChooserDisplay;
+import com.top_logic.layout.react.control.upload.FileRequest;
+import com.top_logic.layout.react.control.upload.UploadSupport;
+import com.top_logic.layout.react.state.FileChooser;
+
 /**
  * The JSON answer of a command (or an upload) the React client sent.
  *
@@ -90,9 +95,28 @@ public final class ReactCommandAnswer {
 	public static final String FIELD_INVALID_INPUT_SCOPE = "invalidInputScope";
 
 	/**
+	 * Name of the answer field describing the {@link FileRequest files} the command asks the user for.
+	 *
+	 * <p>
+	 * The value is an object of the fields {@link #FIELD_FILE_REQUEST_ID},
+	 * {@link UploadSupport#MAX_UPLOAD_SIZE} and those of the state of the
+	 * {@link FileChooserDisplay#toState() file chooser}. Must match {@code FIELD_FILE_REQUEST} in
+	 * {@code file-request.ts}.
+	 * </p>
+	 */
+	public static final String FIELD_FILE_REQUEST = "fileRequest";
+
+	/**
+	 * Name of the field of {@link #FIELD_FILE_REQUEST} holding the ID the files are uploaded to, see
+	 * {@link FileRequest#getID()}.
+	 */
+	public static final String FIELD_FILE_REQUEST_ID = "id";
+
+	/**
 	 * The names of the fields the answer itself consists of, which a reply must not use.
 	 */
-	private static final Set<String> RESERVED_FIELDS = Set.of(FIELD_SUCCESS, FIELD_ERROR, FIELD_ERROR_CODE, FIELD_INVALID_INPUT_SCOPE);
+	private static final Set<String> RESERVED_FIELDS = Set.of(FIELD_SUCCESS, FIELD_ERROR, FIELD_ERROR_CODE, FIELD_INVALID_INPUT_SCOPE,
+		FIELD_FILE_REQUEST);
 
 	/**
 	 * Suffix of the constants a msgbuf message class declares for the names of its properties.
@@ -147,9 +171,26 @@ public final class ReactCommandAnswer {
 	 *        The reply to the request, <code>null</code> for none.
 	 */
 	public static String success(DataObject reply) {
+		return success(reply, null);
+	}
+
+	/**
+	 * The answer of a processed request that may ask the user for files.
+	 *
+	 * @param reply
+	 *        The reply to the request, <code>null</code> for none.
+	 * @param fileRequest
+	 *        The files the user is asked for, <code>null</code> for none, see
+	 *        {@link #FIELD_FILE_REQUEST}.
+	 */
+	public static String success(DataObject reply, FileRequest fileRequest) {
 		String head = object(json -> {
 			json.name(FIELD_SUCCESS);
 			json.value(true);
+			if (fileRequest != null) {
+				json.name(FIELD_FILE_REQUEST);
+				writeFileRequest(json, fileRequest);
+			}
 		});
 		if (reply == null) {
 			return head;
@@ -232,6 +273,22 @@ public final class ReactCommandAnswer {
 		}
 		String json = toJson(reply).trim();
 		return json.substring(1, json.length() - 1).trim();
+	}
+
+	private static void writeFileRequest(JsonWriter json, FileRequest request) throws IOException {
+		FileChooserDisplay chooser = request.getChooser();
+		json.beginObject();
+		json.name(FIELD_FILE_REQUEST_ID);
+		json.value(request.getID());
+		if (chooser.accept() != null) {
+			json.name(FileChooser.ACCEPT__PROP);
+			json.value(chooser.accept());
+		}
+		json.name(FileChooser.MULTIPLE__PROP);
+		json.value(chooser.multiple());
+		json.name(UploadSupport.MAX_UPLOAD_SIZE);
+		json.value(request.maxUploadSize());
+		json.endObject();
 	}
 
 	private static String object(JsonContent content) {

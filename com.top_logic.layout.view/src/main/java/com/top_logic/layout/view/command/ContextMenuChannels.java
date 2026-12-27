@@ -20,7 +20,7 @@ import com.top_logic.layout.view.channel.ViewChannel;
  * <p>
  * The channels are visible to the menu and its content only, see {@link #install(ViewContext)}. The
  * content reports the element the user asked the menu for through the {@link ContextMenuTargetSink},
- * the menu {@link #publish() publishes} the report when it opens. A report counts for one opening:
+ * the menu {@link #publish(ContextMenuTarget) publishes} the report when it opens. A report counts for one opening:
  * a menu opened without one was opened on no element, and both channels are empty.
  * </p>
  */
@@ -92,16 +92,23 @@ public class ContextMenuChannels implements ContextMenuTargetSink {
 	}
 
 	/**
-	 * Writes what the opening of the menu was requested on to the channels, and forgets it.
+	 * What the opening of the menu was requested on. Counts for one opening only.
 	 */
-	public void publish() {
+	public ContextMenuTarget takeReported() {
 		ContextMenuTarget reported = _reported;
 		_reported = NOTHING;
+		return reported;
+	}
+
+	/**
+	 * Writes the given target to the channels.
+	 */
+	public void publish(ContextMenuTarget target) {
 		if (_target != null) {
-			_target.set(reported.target());
+			_target.set(target.target());
 		}
 		if (_clicked != null) {
-			_clicked.set(reported.clicked());
+			_clicked.set(target.clicked());
 		}
 	}
 

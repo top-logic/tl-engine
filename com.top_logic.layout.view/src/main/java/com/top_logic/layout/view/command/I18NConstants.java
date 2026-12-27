@@ -238,6 +238,13 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey1 REVERTED_DESPITE_CONFLICTS__REV;
 
+	/**
+	 * @en The files were not uploaded, because the page they were chosen on is no longer displayed.
+	 *
+	 * @see ViewUploadCommandModel
+	 */
+	public static ResKey ERROR_UPLOAD_NOT_DISPLAYED;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

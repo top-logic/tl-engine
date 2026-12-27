@@ -15,6 +15,7 @@ import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.RecordedCommand;
 import com.top_logic.layout.react.control.common.BadgeDisplay;
+import com.top_logic.layout.react.control.upload.FileChooserDisplay;
 import com.top_logic.layout.react.state.ButtonState;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.error.TopLogicException;
@@ -77,6 +78,7 @@ public class ReactButtonControl extends ReactControl {
 	 */
 	public ReactButtonControl(ReactContext context, CommandModel model) {
 		this(context, model, "TLButton");
+		setFileChooser(FileChooserDisplay.of(model));
 	}
 
 	/**
@@ -353,6 +355,19 @@ public class ReactButtonControl extends ReactControl {
 	 */
 	public void setNavigateNewWindow(boolean newWindow) {
 		putState(ButtonState.NAVIGATE_NEW_WINDOW__PROP, newWindow ? Boolean.TRUE : null);
+	}
+
+	/**
+	 * Sets the file chooser a click on this button opens, for a button whose action uploads files;
+	 * {@code null} for none.
+	 *
+	 * @see com.top_logic.layout.react.control.upload.FileRequest
+	 */
+	public void setFileChooser(FileChooserDisplay chooser) {
+		if (chooser == null && getState(ButtonState.FILE_CHOOSER__PROP) == null) {
+			return;
+		}
+		putState(ButtonState.FILE_CHOOSER__PROP, chooser == null ? null : chooser.toState());
 	}
 
 	private void putImageState(ThemeImage image) {

@@ -30,6 +30,7 @@ import com.top_logic.base.locking.handler.NoTokenHandling;
 import com.top_logic.base.locking.token.LockInfo;
 import com.top_logic.base.locking.token.Token;
 import com.top_logic.base.locking.token.TokenService;
+import com.top_logic.basic.BufferingProtocol;
 import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationReader;
@@ -94,6 +95,7 @@ import com.top_logic.layout.view.form.TLObjectOverlay;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.mig.html.layout.GlobalModelEventForwarder;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.impl.TransientObjectFactory;
 import com.top_logic.model.listen.ModelScope;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.table.CellContent;
@@ -141,6 +143,9 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 
 	/** Name of the type whose {@link #NAME} is unique among all its instances. */
 	private static final String TAG = "Tag";
+
+	/** Name of the {@link #STEP} composition holding a single {@link #ITEM}. */
+	private static final String MAIN_ITEM = "mainItem";
 
 	/** The error of an input the control of a field rejects. */
 	private static final ResKey REJECTED =
@@ -1073,6 +1078,410 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 					w1._messages.shown());
 			}
 		}
+	}
+
+	/**
+	 * A new row of a table with a container is stored at the end of the reference of the container, and
+	 * is a row of the table afterwards. Until it is saved, and when it is discarded, the container
+	 * stays unchanged.
+	 */
+	public void testRowCreatedInContainer() throws Exception {
+		DefaultViewChannel step = stepChannel(_step);
+		Window w1 = new Window(containerTable(STEP, ITEMS, ITEM), step);
+
+		TLObject discarded = w1.add();
+		assertSame("The new row knows its container.", _step, discarded.tContainer());
+		w1.type(discarded, "discarded");
+		w1.discard(discarded);
+		assertEquals(List.of(_x, _y, _z), _step.tValueByName(ITEMS));
+		assertNull(w1.rowNamed("discarded"));
+
+		TLObject added = w1.add();
+		w1.type(added, "added");
+		assertEquals("Not stored before the save.", List.of(_x, _y, _z), _step.tValueByName(ITEMS));
+		w1.commit(added);
+
+		assertEquals(List.of("x", "y", "z", "added"), names(_step, ITEMS));
+		assertSame(_step, storedItem("added").tContainer());
+		assertNotNull("The saved row stays in the table.", w1.rowNamed("added"));
+		assertEquals("Created once.", 4, allItems().size());
+	}
+
+	/**
+	 * A copy of a row goes where a new row goes.
+	 */
+	public void testRowCopiedInContainer() throws Exception {
+		Window w1 = new Window(containerTable(STEP, ITEMS, ITEM), stepChannel(_step));
+
+		TLObject[] copy = new TLObject[1];
+		w1.interaction(() -> copy[0] = w1._table.copyRow(w1.row(_x)));
+		w1.type(copy[0], "copy");
+		w1.commit(copy[0]);
+
+		assertEquals(List.of("x", "y", "z", "copy"), names(_step, ITEMS));
+		assertNotNull(w1.rowNamed("copy"));
+	}
+
+	/**
+	 * A row can be created also in a reference that is no composition.
+	 */
+	public void testRowCreatedInPlainReference() throws Exception {
+		DefaultViewChannel project = new DefaultViewChannel(PROJECT_CHANNEL);
+		project.set(_project);
+		Window w1 = new Window(containerTable(PROJECT_CHANNEL, PROJECT, CATEGORIES, CATEGORY), project);
+
+		TLObject added = w1.add();
+		w1.type(added, "added");
+		w1.commit(added);
+		assertEquals(List.of("added"), names(_project, CATEGORIES));
+		delete((TLObject) ((Collection<?>) _project.tValueByName(CATEGORIES)).iterator().next());
+	}
+
+	/**
+	 * The container a row was added for receives the row, also when the channel holds another one, or
+	 * none, by the time the row is saved.
+	 */
+	public void testContainerKeptUntilSave() throws Exception {
+		for (boolean cleared : new boolean[] { false, true }) {
+			String name = cleared ? "cleared" : "other";
+			TLObject other = newObject(qualified(STEP), "other");
+			DefaultViewChannel step = stepChannel(_step);
+			Window w1 = new Window(containerTable(STEP, ITEMS, ITEM), step);
+			w1._table.attach();
+			int before = names(_step, ITEMS).size();
+
+			TLObject added = w1.add();
+			w1.type(added, name);
+			w1.interaction(() -> step.set(cleared ? null : other));
+			assertSame("The row stays in the edit.", added, w1.edit().editedRow());
+			w1.commit(added);
+
+			assertEquals(before + 1, names(_step, ITEMS).size());
+			assertTrue(names(_step, ITEMS).contains(name));
+			assertEquals(List.of(), names(other, ITEMS));
+			assertEquals("The table shows the rows of the new input.", 0, w1._table.session().currentRows().size());
+			_log.assertNoErrorLogged("");
+		}
+	}
+
+	/**
+	 * A row whose container was deleted before the row is saved cannot be saved: it is dropped, and
+	 * the user is told that the input is lost.
+	 */
+	public void testContainerDeletedBeforeSave() throws Exception {
+		for (boolean furtherInput : new boolean[] { false, true }) {
+			TLObject other = newObject(qualified(STEP), "other");
+			int count = allItems().size();
+			Window w1 = new Window(containerTable(STEP, ITEMS, ITEM), stepChannel(other));
+
+			TLObject added = w1.add();
+			w1.type(added, "lost");
+			FieldModel cell = w1.nameCell(added);
+			delete(other);
+			if (furtherInput) {
+				w1.interaction(() -> {
+					cell.setValue("lost1");
+					cell.setValue("lost2");
+				});
+			} else {
+				w1.interaction(() -> w1.edit().saveEditedRow());
+			}
+
+			assertEquals(List.of(inputLost()), w1._messages.shown());
+			assertNull(w1.edit().editedRow());
+			assertFalse(w1.edit().isDirty());
+			assertEquals("Nothing is created.", count, allItems().size());
+			assertFalse("Nothing can be added any more.", w1._table.getAddRowCommand().isVisible());
+			_log.assertNoErrorLogged("");
+		}
+	}
+
+	/**
+	 * Adding a row is offered only while the channel holds an object that has the reference; it follows
+	 * the channel while the table is displayed.
+	 */
+	public void testNoRowWithoutContainer() throws Exception {
+		DefaultViewChannel step = stepChannel(null);
+		// The rows do not depend on the container.
+		Window w1 = new Window(table("all(`" + qualified(ITEM) + "`)", qualified(ITEM), "SELECTED",
+			"<column attribute='" + NAME + "'/>", null, null, container(STEP_CHANNEL, STEP, ITEMS)), step);
+		w1._table.attach();
+		CommandModel add = w1._table.getAddRowCommand();
+		boolean[] announced = new boolean[1];
+		add.addStateChangeListener(() -> announced[0] = true);
+		assertFalse(add.isVisible());
+		assertNull(w1._table.addRow());
+		assertFalse(w1._table.offersRowCopy());
+
+		w1.interaction(() -> step.set(_step));
+		assertTrue("The button follows the channel.", announced[0]);
+		assertTrue(add.isExecutable());
+		assertNotNull("The copy is offered as well.",
+			w1._table.getTableControl().getView().column(RowSetTableControl.COLUMN_COPY));
+
+		w1.interaction(() -> step.set(_project));
+		assertFalse("An object without the reference.", add.isVisible());
+		w1.interaction(() -> step.set(null));
+		assertFalse(add.isVisible());
+	}
+
+	/**
+	 * A user who may not create in the container is offered no new row there. The right taken away
+	 * after the row was added refuses the save, which then creates nothing.
+	 */
+	public void testRowInContainerWithoutRight() throws Exception {
+		TLObject own = newOwnProject("own");
+		becomeUser(_responsible);
+		DefaultViewChannel project = new DefaultViewChannel(PROJECT_CHANNEL);
+		project.set(_otherProject);
+		Window w1 = new Window(containerTable(PROJECT_CHANNEL, PROJECT, TASKS, TASK), project);
+		w1._table.attach();
+		assertFalse(w1._table.getAddRowCommand().isVisible());
+		assertNull(w1._table.addRow());
+
+		w1.interaction(() -> project.set(own));
+		assertTrue("The right in the container decides, not the one to create a top-level object.",
+			w1._table.getAddRowCommand().isExecutable());
+		TLObject dropped = w1.add();
+		w1.type(dropped, "dropped");
+		w1.interaction(() -> project.set(_otherProject));
+		assertSame("The right in the container of the row counts, not in the one on the channel.", dropped,
+			w1.edit().editedRow());
+		rename(own, COMPLETED);
+		w1.nextRequest();
+		assertNull("A displayed table drops the row the user may not save any longer.", w1.edit().editedRow());
+
+		// A table that has not noticed the change yet.
+		rename(own, "own");
+		project.set(own);
+		Window w2 = new Window(containerTable(PROJECT_CHANNEL, PROJECT, TASKS, TASK), project);
+		TLObject added = w2.add();
+		w2.type(added, "added");
+		rename(own, COMPLETED);
+		assertVetoed("The project is completed.", () -> w2.interaction(() -> w2.edit().saveEditedRow()));
+		assertEquals(List.of(), names(own, TASKS));
+
+		rename(own, "own");
+		w2.commit(added);
+		assertEquals(List.of("added"), names(own, TASKS));
+	}
+
+	/**
+	 * A single-valued reference receives a row only while it is empty. A value set after the row was
+	 * added is not replaced: the save fails as a whole, and the row stays in the edit.
+	 */
+	public void testRowInSingleValuedReference() throws Exception {
+		Window w1 = new Window(containerTable(STEP, MAIN_ITEM, ITEM), stepChannel(_step));
+		int count = allItems().size();
+
+		TLObject added = w1.add();
+		w1.type(added, "main");
+		TLObject other = newPartOf(_step, "other");
+		assertRefused(com.top_logic.layout.view.I18NConstants.ERROR_ROW_REFERENCE_HAS_VALUE__REFERENCE_CONTAINER,
+			() -> w1.interaction(() -> w1.edit().saveEditedRow()));
+		assertSame(other, _step.tValueByName(MAIN_ITEM));
+		assertEquals("The object is not created without its entry.", count + 1, allItems().size());
+		assertSame(added, w1.edit().editedRow());
+
+		delete(other);
+		w1.commit(added);
+		assertEquals("main", name((TLObject) _step.tValueByName(MAIN_ITEM)));
+		assertFalse("The reference holds a value.", w1._table.getAddRowCommand().isVisible());
+		assertNull(w1._table.addRow());
+	}
+
+	/**
+	 * The object of the row and its entry in the container are stored in the same transaction: a
+	 * transaction that is rolled back leaves neither.
+	 */
+	public void testRowAndEntryInOneTransaction() throws Exception {
+		Window w1 = new Window(containerTable(STEP, ITEMS, ITEM), stepChannel(_step));
+		TLObject added = w1.add();
+		w1.type(added, "added");
+		Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE);
+		try {
+			w1._table.session().saveRow(added, null);
+			assertEquals(List.of("x", "y", "z", "added"), names(_step, ITEMS));
+		} finally {
+			tx.rollback();
+		}
+		assertEquals(List.of("x", "y", "z"), names(_step, ITEMS));
+		assertEquals(3, allItems().size());
+
+		w1.commit(added);
+		assertEquals(List.of("x", "y", "z", "added"), names(_step, ITEMS));
+		assertEquals(4, allItems().size());
+	}
+
+	/**
+	 * In a form, the row is stored with the form in the container: in the object of the form, whose
+	 * other changes are saved as well, and in another object. Cancelling the form creates nothing.
+	 */
+	public void testRowInContainerOfForm() throws Exception {
+		for (boolean ownObject : new boolean[] { true, false }) {
+			String name = ownObject ? "own" : "other";
+			TLObject container = newObject(qualified(STEP), "container");
+			TableElement table = containerTable(STEP, ITEMS, ITEM);
+			Window w1 = new Window(ownObject ? container : _project,
+				context -> (RowSetTableControl) table.createControl(context), stepChannel(container));
+
+			assertTrue(w1._form.enterEditMode());
+			w1.type(w1.add(), "cancelled");
+			w1.interaction(w1._form::executeCancel);
+			assertEquals(name, List.of(), names(container, ITEMS));
+
+			assertTrue(w1._form.enterEditMode());
+			TLObject first = w1.add();
+			w1.type(first, "first");
+			TLObject removed = w1.add();
+			w1.type(removed, "removed");
+			w1.interaction(() -> w1._table.removeRow(removed));
+			w1.type(w1.add(), "second");
+			w1._form.getOverlay().tUpdateByName(NAME, name);
+			assertEquals("Not stored before the save.", List.of(), names(container, ITEMS));
+			w1.interaction(w1._form::executeSave);
+
+			assertFalse(w1._form.isEditMode());
+			assertEquals(name, List.of("first", "second"), names(container, ITEMS));
+			assertEquals(name, name(ownObject ? container : _project));
+			_log.assertNoErrorLogged(name);
+		}
+	}
+
+	/**
+	 * In a form, the only row a single-valued reference takes may replace a row removed in the same
+	 * edit.
+	 */
+	public void testReplaceSingleRowInForm() throws Exception {
+		for (boolean ownObject : new boolean[] { true, false }) {
+			TLObject container = newObject(qualified(STEP), "container");
+			TLObject old = newPartOf(container, "old");
+			TableElement table = containerTable(STEP, MAIN_ITEM, ITEM);
+			Window w1 = new Window(ownObject ? container : _project,
+				context -> (RowSetTableControl) table.createControl(context), stepChannel(container));
+			assertTrue(w1._form.enterEditMode());
+			assertNull("The reference holds a value.", w1._table.addRow());
+
+			w1.interaction(() -> w1._table.removeRow(w1.row(old)));
+			w1.type(w1.add(), "new");
+			assertNull("Only one row fits.", w1._table.addRow());
+			w1.interaction(w1._form::executeSave);
+
+			assertFalse(old.tValid());
+			assertEquals("new", name((TLObject) container.tValueByName(MAIN_ITEM)));
+		}
+	}
+
+	/**
+	 * In a form, a container deleted before the save takes the new row with it: the form saves its
+	 * other changes and tells that input is lost.
+	 */
+	public void testContainerDeletedBeforeSaveOfForm() throws Exception {
+		TLObject container = newObject(qualified(STEP), "container");
+		int count = allItems().size();
+		TableElement table = containerTable(STEP, ITEMS, ITEM);
+		Window w1 = new Window(_project, context -> (RowSetTableControl) table.createControl(context),
+			stepChannel(container));
+		assertTrue(w1._form.enterEditMode());
+		w1.type(w1.add(), "lost");
+		w1._form.getOverlay().tUpdateByName(NAME, "changed");
+		delete(container);
+		w1.interaction(w1._form::executeSave);
+
+		assertFalse(w1._form.isEditMode());
+		assertEquals("changed", name(_project));
+		assertEquals(count, allItems().size());
+		assertEquals(List.of(inputLost()), w1._messages.shown());
+	}
+
+	/**
+	 * A row added in a form over an object that is not stored yet is a part of that object.
+	 */
+	public void testRowInTransientContainer() throws Exception {
+		TLObject container = TransientObjectFactory.INSTANCE.createObject(type(STEP), null);
+		TableElement table = containerTable(STEP, ITEMS, ITEM);
+		Window w1 = new Window(container, context -> (RowSetTableControl) table.createControl(context),
+			stepChannel(container));
+		assertTrue(w1._form.enterEditMode());
+		w1.type(w1.add(), "added");
+		w1._form.getOverlay().tUpdateByName(NAME, "container");
+		w1.interaction(w1._form::executeSave);
+		assertEquals(List.of("added"), names(container, ITEMS));
+
+		// Nothing receives the row of a table saving each row on its own.
+		Window w2 = new Window(containerTable(STEP, ITEMS, ITEM), stepChannel(container));
+		assertFalse(w2._table.getAddRowCommand().isVisible());
+	}
+
+	/**
+	 * The configurations that cannot create a row in a container are reported.
+	 */
+	public void testContainerConfigurationErrors() throws Exception {
+		String item = qualified(ITEM);
+		String reference = qualified(STEP) + "#" + ITEMS;
+		assertConfigError("only with both", item, " create-container='" + STEP_CHANNEL + "'");
+		assertConfigError("only with both", item, " create-reference='" + reference + "'");
+		// A table over several types has no create type here.
+		assertConfigError("creates rows only with a", item + "," + qualified(STEP), createIn(reference));
+		assertConfigError("cannot hold", qualified(TASK), createIn(reference));
+		assertConfigError("is no reference", item, createIn(qualified(STEP) + "#" + NAME));
+		assertConfigError("does not exist", item, createIn(qualified(STEP) + "#missing"));
+		assertConfigError("is computed", "TestViewComputedField:Part", createIn("TestViewComputedField:Order#openParts"));
+		assertConfigError("is computed", "TestViewObjectFields:Holder", createIn("TestViewObjectFields:Detail#holder"));
+	}
+
+	private static void assertConfigError(String expected, String type, String attributes) throws Exception {
+		BufferingProtocol protocol = new BufferingProtocol();
+		DefaultInstantiationContext context = new DefaultInstantiationContext(protocol);
+		context.getInstance(readTable(context,
+			tableXml("null", type, "SELECTED", "<column attribute='" + NAME + "'/>", null, null, attributes)));
+		assertEquals(protocol.getErrors().toString(), 1, protocol.getErrors().size());
+		String error = protocol.getErrors().get(0);
+		assertTrue(error, error.contains(expected));
+	}
+
+	private static DefaultViewChannel stepChannel(TLObject step) {
+		DefaultViewChannel result = new DefaultViewChannel(STEP_CHANNEL);
+		result.set(step);
+		return result;
+	}
+
+	/** A table over the given reference of the step in the channel, creating its rows there. */
+	private static TableElement containerTable(String type, String reference, String rowType)
+			throws ConfigurationException {
+		return containerTable(STEP_CHANNEL, type, reference, rowType);
+	}
+
+	private static TableElement containerTable(String channel, String type, String reference, String rowType)
+			throws ConfigurationException {
+		return table("$" + channel + ".get(`" + qualified(type) + "#" + reference + "`)", qualified(rowType),
+			"SELECTED", "<column attribute='" + NAME + "'/>", channel, null, container(channel, type, reference));
+	}
+
+	private static String container(String channel, String type, String reference) {
+		return createIn(channel, qualified(type) + "#" + reference);
+	}
+
+	private static String createIn(String qualifiedReference) {
+		return createIn(STEP_CHANNEL, qualifiedReference);
+	}
+
+	private static String createIn(String channel, String qualifiedReference) {
+		return " create-container='" + channel + "' create-reference='" + qualifiedReference + "'";
+	}
+
+	/** Stores a new item in the {@link #MAIN_ITEM} of the given step. */
+	private TLObject newPartOf(TLObject step, String name) {
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			TLObject result = named(ITEM, name);
+			step.tUpdateByName(MAIN_ITEM, result);
+			tx.commit();
+			return result;
+		}
+	}
+
+	private static List<String> names(TLObject object, String reference) {
+		return ((Collection<?>) object.tValueByName(reference)).stream().map(part -> name((TLObject) part)).toList();
 	}
 
 	/**
@@ -2395,21 +2804,30 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 
 	private static TableElement table(String rows, String type, String policy, String columns, String input,
 			ResKey1 commitMessage, String attributes) throws ConfigurationException {
-		String xml = "<table" + attributes
+		DefaultInstantiationContext context = new DefaultInstantiationContext(TestRowByRowEdit.class);
+		TableElement element = (TableElement) context.getInstance(
+			readTable(context, tableXml(rows, type, policy, columns, input, commitMessage, attributes)));
+		context.checkErrors();
+		return element;
+	}
+
+	private static String tableXml(String rows, String type, String policy, String columns, String input,
+			ResKey1 commitMessage, String attributes) {
+		return "<table" + attributes
 			+ (commitMessage == null ? ""
 				: " " + WithCommitMessage.COMMIT_MESSAGE + "='" + commitMessage.getKey() + "'")
 			+ (input == null ? "" : " inputs='" + input + "'") + " rows='" + rows + "'"
 			+ " types='" + type + "' observed-types='" + type + "' row-edit='" + policy + "'"
 			+ (type.contains(",") ? "" : " create-type='" + type + "'") + " on-remove='DELETE'>"
 			+ "<columns>" + columns + "</columns></table>";
-		DefaultInstantiationContext context = new DefaultInstantiationContext(TestRowByRowEdit.class);
+	}
+
+	private static TableElement.Config readTable(DefaultInstantiationContext context, String xml)
+			throws ConfigurationException {
 		ConfigurationDescriptor descriptor = TypedConfiguration.getConfigurationDescriptor(TableElement.Config.class);
 		ConfigurationReader reader = new ConfigurationReader(context, Collections.singletonMap(TABLE, descriptor));
 		reader.setSource(CharacterContents.newContent(xml));
-		TableElement.Config config = (TableElement.Config) reader.read();
-		TableElement element = (TableElement) context.getInstance(config);
-		context.checkErrors();
-		return element;
+		return (TableElement.Config) reader.read();
 	}
 
 	/**

@@ -156,6 +156,28 @@ public interface RowSetBinding {
 	List<TLClass> getCreateTypes();
 
 	/**
+	 * Where a row added now is created.
+	 *
+	 * <p>
+	 * A row keeps the place it was added at until it is saved, whatever the binding answers later.
+	 * </p>
+	 *
+	 * <p>
+	 * The rows of a binding with a {@link #getBoundPart() bound attribute} become part of the owner
+	 * through {@link #updateMembership(TLObject, List)}. A row of any other binding is inserted into
+	 * the reference of its place when it is saved.
+	 * </p>
+	 *
+	 * @param owner
+	 *        The object holding the rows (no editing buffer), {@code null} if there is none.
+	 * @return {@link RowPlace#NONE} for a row created without a container, {@code null} while no row
+	 *         can be created, because the object to create it in is missing.
+	 */
+	default RowPlace getRowPlace(TLObject owner) {
+		return RowPlace.NONE;
+	}
+
+	/**
 	 * The remove semantics of this binding.
 	 */
 	RemoveMode getRemoveMode();

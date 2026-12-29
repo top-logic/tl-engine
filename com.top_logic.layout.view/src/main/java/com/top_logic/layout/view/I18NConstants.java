@@ -120,6 +120,11 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey2 ERROR_ROW_ATTRIBUTE_NO_REFERENCE__ATTRIBUTE_TYPE;
 
 	/**
+	 * @en The new row cannot be saved: "{0}" of "{1}" already has a value.
+	 */
+	public static ResKey2 ERROR_ROW_REFERENCE_HAS_VALUE__REFERENCE_CONTAINER;
+
+	/**
 	 * @en Delete selected
 	 */
 	public static ResKey TABLE_REMOVE_SELECTED_ROWS;

@@ -144,7 +144,8 @@ public class RowByRowEdit implements StateHandler {
 
 	/**
 	 * The stored objects of the rows someone else holds a lock on, shown read-only; kept by the
-	 * stored object, so that a new session shows them read-only as well.
+	 * stored object, so that a new session shows them read-only as well. Also the object of a row
+	 * whose input was given up, until the rows are read anew.
 	 */
 	private final Set<TLObject> _readOnly = new HashSet<>();
 
@@ -252,8 +253,7 @@ public class RowByRowEdit implements StateHandler {
 	 * Whether the given row is shown read-only because someone else holds a lock on its object.
 	 */
 	public boolean isReadOnly(TLObject row) {
-		TLObject stored = storedObject(row);
-		return stored != null && _readOnly.contains(stored);
+		return _readOnly.contains(baseObject(row));
 	}
 
 	/**
@@ -317,8 +317,8 @@ public class RowByRowEdit implements StateHandler {
 			saveEditedRow();
 		}
 		TLObject stored = storedObject(row);
-		if (stored != null && !stored.tValid()) {
-			inputLost(stored);
+		if (!row.tValid()) {
+			inputLost(row);
 			return;
 		}
 		try {
@@ -532,12 +532,11 @@ public class RowByRowEdit implements StateHandler {
 	}
 
 	/**
-	 * Whether the stored object of the {@link #editedRow() edited row} was deleted, so that the
-	 * input in the row cannot be saved any more.
+	 * Whether the object of the {@link #editedRow() edited row}, or the one a new row is to be created
+	 * in, was deleted, so that the input in the row cannot be saved any more.
 	 */
 	private boolean isEditedRowDeleted() {
-		TLObject stored = _editedRow == null ? null : storedObject(_editedRow);
-		return stored != null && !stored.tValid();
+		return _editedRow != null && !_editedRow.tValid();
 	}
 
 	/**
@@ -545,7 +544,7 @@ public class RowByRowEdit implements StateHandler {
 	 */
 	private void dropDeletedRow() {
 		if (isEditedRowDeleted()) {
-			inputLost(storedObject(_editedRow));
+			inputLost(_editedRow);
 		}
 	}
 
@@ -568,11 +567,11 @@ public class RowByRowEdit implements StateHandler {
 	}
 
 	/**
-	 * Drops the input in the row of the given deleted object, and tells the user.
+	 * Drops the input in the given row, whose object was deleted, and tells the user.
 	 */
-	private void inputLost(TLObject deleted) {
+	private void inputLost(TLObject deletedRow) {
 		// Further values written by the same input are no input of their own.
-		_readOnly.add(deleted);
+		_readOnly.add(baseObject(deletedRow));
 		if (_editedRow != null) {
 			discardEditedRow();
 		} else {
@@ -728,7 +727,7 @@ public class RowByRowEdit implements StateHandler {
 			return;
 		}
 		_restartPending = false;
-		_readOnly.removeIf(object -> !object.tValid());
+		_readOnly.removeIf(object -> !object.tValid() || object.tTransient());
 		Focus focus = _focus;
 		_focus = null;
 		_display.restart(focus);
@@ -807,8 +806,15 @@ public class RowByRowEdit implements StateHandler {
 	 * The stored object the given row edits, {@code null} for a new row.
 	 */
 	private static TLObject storedObject(TLObject row) {
-		TLObject base = row instanceof TLObjectOverlay overlay ? overlay.getBase() : row;
+		TLObject base = baseObject(row);
 		return base == null || base.tTransient() ? null : base;
+	}
+
+	/**
+	 * The object the given row edits: the stored one, or the new object of a new row.
+	 */
+	private static TLObject baseObject(TLObject row) {
+		return row instanceof TLObjectOverlay overlay ? overlay.getBase() : row;
 	}
 
 }

@@ -366,6 +366,18 @@ public class RowSetTableControl extends ReactPanelControl {
 	/** Observes the objects on the {@link #_rowInputs}, {@code null} without inputs. */
 	private ChannelObjectObserver _rowInputObserver;
 
+	/** @see #setCreationInputs(List) */
+	private List<ViewChannel> _creationInputs = List.of();
+
+	/** The registration on the {@link #_creationInputs}, while displayed. */
+	private Registration _creationInputRegistration = Registration.NONE;
+
+	/** Observes the objects on the {@link #_creationInputs}, {@code null} without inputs. */
+	private ChannelObjectObserver _creationInputObserver;
+
+	/** Whether the current {@link #_tableControl} has a {@link #COLUMN_COPY copy column}. */
+	private boolean _hasCopyColumn;
+
 	/** @see #setSubtreeSelection(SubtreeSelection) */
 	private SubtreeSelection<TLObject> _subtreeSelection;
 
@@ -752,6 +764,7 @@ public class RowSetTableControl extends ReactPanelControl {
 		super.onAttach();
 		_arrangement.attach(_context.getModelScope());
 		observeRowInputs();
+		observeCreationInputs();
 		if (formControl() != null) {
 			formControl().addFieldChangeListener(_formListener);
 		}
@@ -766,6 +779,7 @@ public class RowSetTableControl extends ReactPanelControl {
 		// table rebuild and for disposal, where a new observation begins (or none at all).
 		_arrangement.detach();
 		stopObservingRowInputs();
+		stopObservingCreationInputs();
 		if (formControl() != null) {
 			formControl().removeFieldChangeListener(_formListener);
 		}
@@ -1302,6 +1316,69 @@ public class RowSetTableControl extends ReactPanelControl {
 		_rowInputRegistration = Registration.NONE;
 		if (_rowInputObserver != null) {
 			_rowInputObserver.detach();
+		}
+	}
+
+	/**
+	 * Names the channels that decide where a new row is created, see
+	 * {@link RowSetBinding#getRowPlace(TLObject)}.
+	 *
+	 * <p>
+	 * A change of such a channel, or of an object it holds, decides again whether adding and copying
+	 * a row is offered. The rows and their cells stay.
+	 * </p>
+	 *
+	 * @param inputs
+	 *        The channels, empty (the default) where no channel decides about it.
+	 */
+	public void setCreationInputs(List<ViewChannel> inputs) {
+		stopObservingCreationInputs();
+		_creationInputs = inputs;
+		_creationInputObserver =
+			inputs.isEmpty() ? null : new ChannelObjectObserver(inputs, Set.of(), this::creationInputChanged);
+		if (isAttached()) {
+			observeCreationInputs();
+		}
+	}
+
+	private void observeCreationInputs() {
+		if (_creationInputObserver != null) {
+			_creationInputRegistration = ChannelInputs.observe(_creationInputs, this::creationInputChanged);
+			_creationInputObserver.attach(_context.getModelScope());
+			// The channels may have changed while the table was not displayed.
+			creationInputChanged();
+		}
+	}
+
+	private void stopObservingCreationInputs() {
+		_creationInputRegistration.dispose();
+		_creationInputRegistration = Registration.NONE;
+		if (_creationInputObserver != null) {
+			_creationInputObserver.detach();
+		}
+	}
+
+	private void creationInputChanged() {
+		_addRowCommand.fireStateChanged();
+		if (isEditing()) {
+			// Which rows are copied is decided with their cells.
+			allValuesChanged();
+			DeliveryScope.afterInteraction(this::updateCopyColumn);
+		}
+	}
+
+	/**
+	 * Builds the table again, if copying a row is offered now and was not before, or the other way
+	 * round.
+	 */
+	private void updateCopyColumn() {
+		if (_tableControl == null || !isEditing() || !session().isEditable() || _hasCopyColumn == offersRowCopy()) {
+			return;
+		}
+		if (_rowEdit != null) {
+			_rowEdit.rowsOutdated();
+		} else {
+			buildContent(session().currentRows(), true);
 		}
 	}
 
@@ -2071,7 +2148,8 @@ public class RowSetTableControl extends ReactPanelControl {
 		// Copy action column (edit mode only, when rows are copied, no header label - see detail
 		// column). Like every per-row command column it is pinned to the end of the table: it keeps
 		// its width, and the last data column takes the room the columns leave.
-		if (editMode && offersRowCopy()) {
+		_hasCopyColumn = editMode && offersRowCopy();
+		if (_hasCopyColumn) {
 			columns.add(DefaultColumn.<TLObject, TLObject> builder(COLUMN_COPY, row -> row)
 				.label(ResKey.text(""))
 				.renderer(row -> decide(row, COLUMN_COPY, () -> isCopyable(row))
@@ -3671,6 +3749,7 @@ public class RowSetTableControl extends ReactPanelControl {
 	protected void onCleanup() {
 		_arrangement.release();
 		stopObservingRowInputs();
+		stopObservingCreationInputs();
 		disposeExistence();
 		disposeHeaders();
 		disposeFilterBinding();

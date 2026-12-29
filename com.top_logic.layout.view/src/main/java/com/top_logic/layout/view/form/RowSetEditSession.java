@@ -44,6 +44,7 @@ import com.top_logic.model.form.OverlayLookup;
 import com.top_logic.model.form.ValidationResult;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.util.TLModelI18N;
+import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.util.error.TopLogicException;
 
@@ -285,6 +286,12 @@ public class RowSetEditSession implements FormParticipant {
 	 * The new objects of the new rows removed in this session, see {@link #isRemoved(TLObject)}.
 	 */
 	private final Set<TLObject> _removedNewObjects = Collections.newSetFromMap(new IdentityHashMap<>());
+
+	/**
+	 * Where each new row is created, by the new object of the row: the place the binding named when
+	 * the row was added. Without an entry, a row is created where the binding says now.
+	 */
+	private final Map<TLObject, RowPlace> _places = new IdentityHashMap<>();
 
 	/**
 	 * The buffers of the objects edited with the rows that are no rows, see
@@ -1096,6 +1103,7 @@ public class RowSetEditSession implements FormParticipant {
 		_unpublished.clear();
 		_removedObjects.clear();
 		_removedNewObjects.clear();
+		_places.clear();
 		if (_level != null) {
 			_level.removeListener(_levelListener);
 		}
@@ -1548,7 +1556,8 @@ public class RowSetEditSession implements FormParticipant {
 	private boolean dropRows(List<CompositionRowModel> deleted) {
 		boolean inputLost = false;
 		for (CompositionRowModel rowModel : deleted) {
-			inputLost |= rowModel.holdsInput();
+			// Adding a row is an input: a new row is lost with the object it was to be created in.
+			inputLost |= rowModel.isNew() || rowModel.holdsInput();
 			// Another table of the same attribute shares the buffer: the input is reported once.
 			rowModel.getRowOverlay().reset();
 		}
@@ -1758,34 +1767,39 @@ public class RowSetEditSession implements FormParticipant {
 		if (!ownsRows()) {
 			return;
 		}
-		Set<TLClass> checked = new HashSet<>();
+		Map<RowPlace, Set<TLClass>> checked = new HashMap<>();
 		for (TLObject row : _fieldModel.getCurrentList()) {
 			if (!EditLevel.isNew(row)) {
 				continue;
 			}
 			TLClass type = (TLClass) row.tType();
-			if (checked.add(type)) {
-				checkCreate(type);
+			if (checked.computeIfAbsent(placeOf(row), place -> new HashSet<>()).add(type)) {
+				checkCreate(row);
 			}
 		}
 	}
 
 	/**
-	 * Checks that the current user {@link #isCreateAllowed(TLClass) may create} a row of the given
-	 * type.
+	 * Checks that the current user may create the given new row in its {@link #placeOf(TLObject)
+	 * place}.
 	 */
-	private void checkCreate(TLClass type) {
-		TLObject container = rowContainer();
-		StoreRights.checkCreate(type, container, container == null ? null : _binding.getBoundPart());
+	private void checkCreate(TLObject row) {
+		RowPlace place = placeOf(row);
+		StoreRights.checkCreate((TLClass) row.tType(), place.container(), place.reference());
 	}
 
 	/**
-	 * Whether the current user may create a row of the given type in the owner of this session.
-	 *
-	 * <p>
-	 * A row of a bound reference is created in the reference of the owner, a row of a binding
-	 * without bound attribute independent of a context.
-	 * </p>
+	 * Why the current user may not create the given new row in its {@link #placeOf(TLObject) place},
+	 * {@code null} if the user may.
+	 */
+	private ResKey rowCreateRefusal(TLObject row) {
+		RowPlace place = placeOf(row);
+		return StoreRights.createRefusal((TLClass) row.tType(), place.container(), place.reference());
+	}
+
+	/**
+	 * Whether the current user may create a row of the given type where a row added now is created,
+	 * see {@link RowSetBinding#getRowPlace(TLObject)}.
 	 */
 	private boolean isCreateAllowed(TLClass type) {
 		return createRefusal(type) == null;
@@ -1796,38 +1810,168 @@ public class RowSetEditSession implements FormParticipant {
 	 * {@code null} if the user may.
 	 */
 	public ResKey createRefusal(TLClass type) {
-		TLObject container = rowContainer();
-		return StoreRights.createRefusal(type, container, container == null ? null : _binding.getBoundPart());
+		RowPlace place = currentPlace();
+		return place == null ? null : StoreRights.createRefusal(type, place.container(), place.reference());
 	}
 
 	/**
-	 * The object a new row is created in when it is stored, {@code null} for a row of a binding
-	 * without bound attribute.
+	 * Where a row added now is created, {@code null} while no row can be created, see
+	 * {@link RowSetBinding#getRowPlace(TLObject)}.
 	 */
-	private TLObject rowContainer() {
-		return _binding.getBoundPart() == null ? null : _owner.base();
+	private RowPlace currentPlace() {
+		return _binding.getRowPlace(_owner.base());
+	}
+
+	/**
+	 * Where the given new row is created when it is stored: the place it was added at.
+	 */
+	private RowPlace placeOf(TLObject row) {
+		RowPlace place = _places.get(baseObject(row));
+		if (place != null) {
+			return place;
+		}
+		RowPlace current = _binding.getBoundPart() == null ? null : currentPlace();
+		return current == null ? RowPlace.NONE : current;
+	}
+
+	/**
+	 * Whether this session inserts the row created at the given place into its reference: a binding
+	 * with a bound attribute writes its rows itself, see
+	 * {@link RowSetBinding#updateMembership(TLObject, List)}.
+	 */
+	private boolean insertsAt(RowPlace place) {
+		return place.container() != null && _binding.getBoundPart() == null;
+	}
+
+	/**
+	 * Whether the given place takes a further row.
+	 *
+	 * <p>
+	 * An object that was deleted takes none, neither does one that is not stored yet, unless the form
+	 * edits it. A single-valued reference takes a row only while it holds no value: adding a row never
+	 * replaces an object. A value the save deletes does not count.
+	 * </p>
+	 */
+	private boolean takesRow(RowPlace place) {
+		if (!insertsAt(place)) {
+			return true;
+		}
+		TLObject container = place.container();
+		if (!container.tValid() || isRemoved(container)) {
+			return false;
+		}
+		TLObject buffer = formBuffer(container);
+		if (buffer == null && container.tTransient()) {
+			return false;
+		}
+		TLReference reference = place.reference();
+		if (reference.isMultiple()) {
+			return true;
+		}
+		Object value = (buffer == null ? container : buffer).tValue(reference);
+		if (value instanceof TLObject held
+			&& !(_binding.getRemoveMode() == RowSetBinding.RemoveMode.DELETE && isRemoved(held))) {
+			return false;
+		}
+		return currentRows().stream().noneMatch(row -> EditLevel.isNew(row) && place.equals(placeOf(row)));
+	}
+
+	/**
+	 * The buffer the form edits the given object in, {@code null} for an object the form does not edit
+	 * and for a session without form, which saves each row on its own.
+	 */
+	private TLObject formBuffer(TLObject object) {
+		if (_owner.form() == null) {
+			return null;
+		}
+		if (object == _owner.base()) {
+			return _owner.object();
+		}
+		TLObject buffer = _validationModel == null ? null : _validationModel.getExistingOverlay(object);
+		return buffer == object ? null : buffer;
+	}
+
+	/**
+	 * Inserts the given new row into the buffer of the object it is created in, if the form edits that
+	 * object: the save of the form writes the reference from the buffer, and the constraints of the
+	 * reference see the row.
+	 */
+	private void insertIntoBuffer(TLObject row) {
+		RowPlace place = placeOf(row);
+		if (!insertsAt(place) || formBuffer(place.container()) == null) {
+			return;
+		}
+		TLObject buffer = editObject(place.container());
+		TLReference reference = place.reference();
+		if (reference.isMultiple()) {
+			Object value = buffer.tValue(reference);
+			Collection<Object> values = value instanceof Set<?> ? new LinkedHashSet<>() : new ArrayList<>();
+			values.addAll(SearchExpression.asList(value));
+			values.add(row);
+			buffer.tUpdate(reference, values);
+		} else {
+			buffer.tUpdate(reference, row);
+		}
+	}
+
+	/**
+	 * Inserts the object the given new row was stored as into the reference it was created in, at the
+	 * end of an ordered one, unless the save of the form writes the reference.
+	 *
+	 * @throws TopLogicException
+	 *         If the reference is single-valued and has got a value since the row was added.
+	 */
+	private void insertStored(TLObject row, TLObject stored) {
+		RowPlace place = placeOf(row);
+		if (!insertsAt(place)) {
+			return;
+		}
+		TLObject container = place.container();
+		TLReference reference = place.reference();
+		TLObject buffer = formBuffer(container);
+		if (buffer != null && SearchExpression.asList(buffer.tValue(reference)).contains(row)) {
+			return;
+		}
+		List<?> values = SearchExpression.asList(container.tValue(reference));
+		if (values.contains(stored)) {
+			return;
+		}
+		if (reference.isMultiple()) {
+			container.tAdd(reference, stored);
+		} else {
+			if (!values.isEmpty()) {
+				throw new TopLogicException(com.top_logic.layout.view.I18NConstants.ERROR_ROW_REFERENCE_HAS_VALUE__REFERENCE_CONTAINER
+					.fill(TLModelI18N.getI18NKey(reference), MetaLabelProvider.INSTANCE.getLabel(container)));
+			}
+			container.tUpdate(reference, stored);
+		}
 	}
 
 	/**
 	 * The ones of the given types the current user may choose for a new row.
 	 *
 	 * <p>
-	 * In a persistent owner, the user must be allowed to create the type there, as the save checks
-	 * it. The rows of a transient owner become persistent together with the owner, where that
+	 * In a persistent container, the user must be allowed to create the type there, as the save
+	 * checks it. The rows of a transient container become persistent together with it, where that
 	 * creation is checked; until then, a type is offered when its creation is offered to the user
 	 * at all.
 	 * </p>
 	 */
-	private List<TLClass> offeredTypes(Collection<TLClass> candidates) {
-		if (_owner.isTransient()) {
+	private List<TLClass> offeredTypes(Collection<TLClass> candidates, RowPlace place) {
+		TLObject container = place.container();
+		if (insertsAt(place)) {
+			// The type of the container may narrow the type of the reference.
+			candidates = candidates.stream()
+				.filter(type -> TLModelUtil.isCompatibleType(place.reference().getType(), type)).toList();
+		}
+		if (container == null ? _owner.isTransient() : container.tTransient()) {
 			return candidates.stream()
 				.filter(type -> ModelAccessPolicy.isOffered(SimpleBoundCommandGroup.CREATE, type)).toList();
 		}
-		TLObject container = rowContainer();
 		if (container == null) {
 			return candidates.stream().filter(this::isCreateAllowed).toList();
 		}
-		return ModelAccessPolicy.creatableTypes(container, _binding.getBoundPart(), candidates, null);
+		return ModelAccessPolicy.creatableTypes(container, place.reference(), candidates, null);
 	}
 
 	/**
@@ -1892,7 +2036,24 @@ public class RowSetEditSession implements FormParticipant {
 			return;
 		}
 		publishMembership(_fieldModel.getCurrentList());
+		for (TLObject row : _fieldModel.getCurrentList()) {
+			announcePlace(save, row);
+		}
 		save.add(storedBuffers(), createContext(), createReference());
+	}
+
+	/**
+	 * Lets the save create the given row in its {@link #placeOf(TLObject) place}, if it is a new one
+	 * this session inserts there.
+	 */
+	private void announcePlace(BufferSave save, TLObject row) {
+		if (!EditLevel.isNew(row)) {
+			return;
+		}
+		RowPlace place = placeOf(row);
+		if (insertsAt(place)) {
+			save.add(List.of(row), place.container(), place.reference());
+		}
 	}
 
 	/**
@@ -1942,6 +2103,14 @@ public class RowSetEditSession implements FormParticipant {
 
 		// Apply the binding's remove semantics to orphaned objects.
 		_binding.commit(_owner.object(), persistedList, _originalPersistentObjects);
+
+		// A deleted row makes room for a new one in a single-valued reference.
+		for (int n = 0; n < currentList.size(); n++) {
+			TLObject row = currentList.get(n);
+			if (EditLevel.isNew(row)) {
+				insertStored(row, persistedList.get(n));
+			}
+		}
 	}
 
 	/**
@@ -2232,7 +2401,9 @@ public class RowSetEditSession implements FormParticipant {
 	 * This is for a session whose rows are saved one by one - those of a table editing its rows
 	 * without a form, see
 	 * {@link RowSetOwner#ofTable(Runnable, Runnable, Runnable, RightsRecheck)} -, so the row set itself
-	 * is not written: a binding over a computed row set has no attribute to write it to.
+	 * is not written: a binding over a computed row set has no attribute to write it to. A new row is
+	 * created and inserted, in the same transaction, where the binding said when the row was added,
+	 * see {@link RowSetBinding#getRowPlace(TLObject)}.
 	 * </p>
 	 *
 	 * <p>
@@ -2265,7 +2436,7 @@ public class RowSetEditSession implements FormParticipant {
 		}
 		TLObjectOverlay overlay = rowModel.getRowOverlay();
 		if (rowModel.isNew()) {
-			checkCreate((TLClass) overlay.tType());
+			checkCreate(overlay);
 		} else {
 			overlay.checkApply();
 		}
@@ -2279,7 +2450,12 @@ public class RowSetEditSession implements FormParticipant {
 			Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction(
 				ViewCommitMessage.forEdit(commitMessage, named));
 			try {
-				TLObject result = new BufferSave().store(buffers, null, null).get(0);
+				BufferSave save = new BufferSave();
+				announcePlace(save, row);
+				TLObject result = save.store(buffers, null, null).get(0);
+				if (rowModel.isNew()) {
+					insertStored(row, result);
+				}
 				tx.afterCommit(changes -> _rowSaved = true);
 				if (rowModel.isNew()) {
 					// The row is saved when the outermost transaction is committed.
@@ -2314,7 +2490,8 @@ public class RowSetEditSession implements FormParticipant {
 	 * The ones of the given types the user may choose from for a new row, sorted by their labels.
 	 *
 	 * <p>
-	 * These are the types the current user may create in the owner of this session; empty while the
+	 * These are the types the current user may create where a new row is created, see
+	 * {@link RowSetBinding#getRowPlace(TLObject)}; empty while there is no such place, while the
 	 * session's rows may not be changed, while the row set takes no further row, see
 	 * {@link RowSetBinding#acceptsNewRow(TLObject, List)}, and where the binding offers no new row,
 	 * see {@link RowSetBinding#offersCreation()}.
@@ -2332,15 +2509,20 @@ public class RowSetEditSession implements FormParticipant {
 	}
 
 	/**
-	 * The ones of the given types the current user may create a new row of in the owner of this
-	 * session, sorted by their labels; empty while the session's rows may not be changed, and while
-	 * the row set takes no further row, see {@link RowSetBinding#acceptsNewRow(TLObject, List)}.
+	 * The ones of the given types the current user may create a new row of, sorted by their labels;
+	 * empty while the session's rows may not be changed, while there is no
+	 * {@link RowSetBinding#getRowPlace(TLObject) place} to create a row in, and while the row set
+	 * takes no further row, see {@link RowSetBinding#acceptsNewRow(TLObject, List)}.
 	 */
 	private List<TLClass> creatableTypes(Collection<TLClass> candidates) {
 		if (!_editable || isOwnerDeleted() || !_binding.acceptsNewRow(_owner.object(), currentRows())) {
 			return List.of();
 		}
-		List<TLClass> result = new ArrayList<>(offeredTypes(candidates));
+		RowPlace place = currentPlace();
+		if (place == null || !takesRow(place)) {
+			return List.of();
+		}
+		List<TLClass> result = new ArrayList<>(offeredTypes(candidates, place));
 		result.sort(LabelComparator.newCachingInstance(MetaLabelProvider.INSTANCE));
 		return result;
 	}
@@ -2370,8 +2552,9 @@ public class RowSetEditSession implements FormParticipant {
 	 *
 	 * <p>
 	 * Creates a transient object of the given type and appends it to the current list. Publishes the
-	 * membership change and notifies the listeners. The object of a row bound to an attribute of the
-	 * owner is created within the owner; the object of a row of a query has no container.
+	 * membership change and notifies the listeners. The object is created within the container the
+	 * binding names now, see {@link RowSetBinding#getRowPlace(TLObject)}, and is stored there, also
+	 * when the binding names another one until then.
 	 * </p>
 	 *
 	 * <p>
@@ -2393,20 +2576,21 @@ public class RowSetEditSession implements FormParticipant {
 		if (_fieldModel == null || !createTypes().contains(type)) {
 			return null;
 		}
-		return createRow(type, newRowContainer(), initializer);
+		RowPlace place = currentPlace();
+		return createRow(type, newRowContainer(place), place, initializer);
 	}
 
 	/**
-	 * The object a new row is created within.
+	 * The object a new row of the given place is created within, so that it navigates to its
+	 * container (e.g. in an options expression) before it is stored.
 	 *
 	 * <p>
-	 * A row of an attribute of the owner is created within the owner, so that it navigates to its
-	 * owner (e.g. in an options expression) before it is stored. A row of a query belongs to no
-	 * object of the form and is created without a container, as it is stored.
+	 * A nested session creates the rows of its owner within the editing buffer of the owner. A row
+	 * without a place is created without a container, as it is stored.
 	 * </p>
 	 */
-	private TLObject newRowContainer() {
-		return _binding.getBoundPart() == null ? null : isNested() ? _owner.object() : _owner.base();
+	private TLObject newRowContainer(RowPlace place) {
+		return isNested() && _binding.getBoundPart() != null ? _owner.object() : place.container();
 	}
 
 	/**
@@ -2503,10 +2687,10 @@ public class RowSetEditSession implements FormParticipant {
 			return null;
 		}
 		TLStructuredTypePart part = _binding.getBoundPart();
-		TLObjectOverlay copy =
-			createCopy(rowObject, newRowContainer(), part instanceof TLReference reference ? reference : null);
+		RowPlace place = currentPlace();
+		TLObjectOverlay copy = createCopy(rowObject, newRowContainer(place), place.reference());
 		int index = part != null && part.isOrdered() ? indexOfRow(rowObject) + 1 : -1;
-		return insertRow(copy, index);
+		return insertRow(copy, place, index);
 	}
 
 	/**
@@ -2533,7 +2717,7 @@ public class RowSetEditSession implements FormParticipant {
 		if (!offersCopy(rowObject, candidates)) {
 			return null;
 		}
-		return insertRow(createCopy(rowObject, container, null), -1);
+		return insertRow(createCopy(rowObject, container, null), RowPlace.NONE, -1);
 	}
 
 	/**
@@ -2606,7 +2790,7 @@ public class RowSetEditSession implements FormParticipant {
 		if (_fieldModel == null || createTypes(List.of(type)).isEmpty()) {
 			return null;
 		}
-		return createRow(type, container, initializer);
+		return createRow(type, container, RowPlace.NONE, initializer);
 	}
 
 	/**
@@ -2719,13 +2903,13 @@ public class RowSetEditSession implements FormParticipant {
 		return false;
 	}
 
-	private TLObject createRow(TLClass type, TLObject container, Consumer<TLObject> initializer) {
+	private TLObject createRow(TLClass type, TLObject container, RowPlace place, Consumer<TLObject> initializer) {
 		TLObjectOverlay row = _level.create(type, container);
 		if (initializer != null) {
 			// The initial values are values of the new object, not changes of the row.
 			initializer.accept(row.getBase());
 		}
-		return insertRow(row, -1);
+		return insertRow(row, place, -1);
 	}
 
 	/**
@@ -2733,11 +2917,17 @@ public class RowSetEditSession implements FormParticipant {
 	 *
 	 * @param row
 	 *        The buffer of the new object, see {@link EditLevel#create(TLClass, TLObject)}.
+	 * @param place
+	 *        Where the row is created when it is stored; kept until then.
 	 * @param index
 	 *        The position of the new row in the current rows, {@code -1} for the end.
 	 * @return The new row.
 	 */
-	private TLObject insertRow(TLObjectOverlay row, int index) {
+	private TLObject insertRow(TLObjectOverlay row, RowPlace place, int index) {
+		if (insertsAt(place)) {
+			_places.put(row.getBase(), place);
+		}
+
 		// Register with validation model so constraints are evaluated.
 		watchValidation(row, row.getBase());
 
@@ -2759,6 +2949,7 @@ public class RowSetEditSession implements FormParticipant {
 		// A change of the rows is an input in the row set: its errors are shown from now on.
 		_fieldModel.setRevealed(true);
 
+		insertIntoBuffer(row);
 		membershipChanged(currentList);
 		return row;
 	}
@@ -3034,7 +3225,7 @@ public class RowSetEditSession implements FormParticipant {
 		}
 		List<TLObject> permitted = _inputRights.checkMembers(_owner.object(), _binding.getBoundPart(),
 			_fieldModel.getOriginalList(), _fieldModel.getCurrentList(),
-			ownsRows() ? this::createRefusal : type -> null,
+			ownsRows() ? this::rowCreateRefusal : row -> null,
 			_binding.getRemoveMode() == RowSetBinding.RemoveMode.DELETE);
 		if (permitted == null) {
 			return false;

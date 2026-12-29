@@ -42,6 +42,21 @@ A script that applies the access rights of the acting account sees only the turn
 
 **The token count of a chat** is the sum over its top-level runs (`ChatHistoryService.tokenUsage`), computed from the runs rather than stored on the session, so it stays right after a truncation.
 
+## The status of a run
+
+`AgentExecution#status` (`tl.ai.execution:ExecutionStatus`):
+
+| Status | Meaning |
+|---|---|
+| `WAITING` | the message of a chat is recorded, its run waits for a worker ([the chat pool](doc:ai/limits-and-caching#the-chat-pool)). `startedAt` is the time of the send until the run starts, `durationSeconds` is empty |
+| `RUNNING` | the agent works |
+| `COMPLETE` | the agent answered |
+| `ERROR` | the run failed, or the process ended while it ran or waited |
+| `CANCELLED` | somebody stopped the run, also while it waited |
+| `REJECTED` | a limit refused or ended the run, or its answer was refused |
+
+A run that ended without having started has its end as `startedAt`, so the time it waited is no duration.
+
 ## The session settings
 
 What the user chose for a conversation in the chat is stored as typed attributes of the session, so that the chat restores it when the conversation is opened again:
@@ -84,7 +99,7 @@ What belongs to one object is a derived attribute of it, e.g. `AgentExecution#du
 
 ## In the administration
 
-The React administration shows these records under *Administration > AI > Activity*, read-only but for the request to cancel a running run. One selection of the period applies to all tabs:
+The React administration shows these records under *Administration > AI > Activity*, read-only but for the request to cancel a run that works or waits. One selection of the period applies to all tabs:
 
 - *Overview*: what is running and what waits for an answer now, and the failures, runs, tokens and costs of the period, each figure with the list behind it. The list behind the tokens shows the runs that are still stored, so its sum can be lower than the figure.
 - *Sessions*: the sessions of the period; the details hold the data of the session, its settings and its runs.

@@ -118,6 +118,14 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	public static final String RUNNING_EXECUTION_STATUS_CLASSIFIER = ExecutionStatus.RUNNING_CLASSIFIER;
 
 	/**
+	 * Name of the classifier <code>WAITING</code> in enumeration <code>ExecutionStatus</code>.
+	 * 
+	 * @deprecated Use {@link ExecutionStatus#WAITING_CLASSIFIER}.
+	 */
+	@Deprecated
+	public static final String WAITING_EXECUTION_STATUS_CLASSIFIER = ExecutionStatus.WAITING_CLASSIFIER;
+
+	/**
 	 * Name of the enumeration <code>InteractionType</code> in module {@value #TL_AI_EXECUTION_MODULE}.
 	 * 
 	 * @deprecated Use {@link InteractionType#TYPE_NAME}.
@@ -1502,6 +1510,16 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	@Deprecated
 	public static com.top_logic.model.TLClassifier getRUNNINGExecutionStatusClassifier() {
 		return ExecutionStatus.runningClassifier();
+	}
+
+	/**
+	 * Lookup classifier <code>WAITING</code> of enumeration <code>ExecutionStatus</code>.
+	 * 
+	 * @deprecated Use {@link ExecutionStatus#waitingClassifier()}.
+	 */
+	@Deprecated
+	public static com.top_logic.model.TLClassifier getWAITINGExecutionStatusClassifier() {
+		return ExecutionStatus.waitingClassifier();
 	}
 
 	/**

@@ -7,14 +7,15 @@ package com.top_logic.ai.chat.layout;
 
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
 
 import junit.framework.Test;
 
 import com.top_logic.ai.chat.view.AbstractChatFilesTest;
 import com.top_logic.ai.chat.view.ChatControl;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
+import com.top_logic.ai.core.execution.AgentExecutionStore;
+import com.top_logic.ai.core.execution.model.AgentExecution;
+import com.top_logic.ai.core.execution.model.ExecutionStatus;
 import com.top_logic.ai.core.limits.CapacityConfig;
 import com.top_logic.ai.core.limits.RunLimitSettings;
 import com.top_logic.ai.core.limits.RunLimits;
@@ -24,6 +25,7 @@ import com.top_logic.ai.core.session.Part;
 import com.top_logic.ai.core.session.Turn;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.TransactionScope;
+import com.top_logic.knowledge.service.HistoryUtils;
 
 /**
  * A message is not lost when there is no capacity for its run: without a worker nothing is sent and
@@ -39,23 +41,16 @@ public class TestRefusedRunKeepsTheMessage extends AbstractChatFilesTest {
 		attachCsv("2.csv");
 		List<Turn> turns = List.copyOf(turns());
 		List<String> before = storedIds();
-		CountDownLatch release = new CountDownLatch(1);
-		RunLimitsConfig noQueue = limits(0);
+		RunLimitsConfig noQueue = BusyWorker.limits(0);
 		noQueue.update(noQueue.descriptor().getProperty(CapacityConfig.CHAT_QUEUE),
 			Integer.valueOf(RunLimitSettings.NO_QUEUE));
-		try (RunLimitSettings.Overridden oneWorker = RunLimitSettings.override(noQueue)) {
-			ChatRunExecutor.resetForTest();
-			ChatRunExecutor.submit(() -> await(release));
-
+		try (BusyWorker worker = new BusyWorker(noQueue)) {
 			assertStatus(ChatControl.STATUS_REJECTED,
 				command(ChatControl.CMD_SEND, Map.of(ChatControl.ARG_TEXT, "Next")));
 			assertStatus(ChatControl.STATUS_REJECTED, command(ChatControl.CMD_EDIT_SEND, Map.of(
 				ChatControl.ARG_TEXT, "Other", ChatControl.ARG_FROM_TURN, Integer.valueOf(0),
 				ChatControl.ARG_KEEP_FILES, List.of())));
 			assertStatus(ChatControl.STATUS_REJECTED, command(ChatControl.CMD_REGENERATE, Map.of()));
-		} finally {
-			release.countDown();
-			ChatRunExecutor.resetForTest();
 		}
 
 		assertEquals(turns, turns());
@@ -66,26 +61,27 @@ public class TestRefusedRunKeepsTheMessage extends AbstractChatFilesTest {
 
 	/** The account reaches its limit of runs while its message waits. */
 	public void testRefusedStart() throws Exception {
-		CountDownLatch release = new CountDownLatch(1);
-		try (RunLimitSettings.Overridden oneWorker = RunLimitSettings.override(limits(0))) {
-			ChatRunExecutor.resetForTest();
-			ChatRunExecutor.submit(() -> await(release));
+		try (BusyWorker worker = new BusyWorker()) {
 			attachCsv("1.csv");
 			assertStatus(ChatControl.STATUS_PROCESSING,
 				command(ChatControl.CMD_SEND, Map.of(ChatControl.ARG_TEXT, "Look")));
 
 			ToolContext other = new ToolContext(TopLogicSecurityContext.forRun(_anna, false),
 				ApprovalCallback.AUTO_APPROVE, TransactionScope.NOOP);
-			try (RunLimitSettings.Overridden oneRun = RunLimitSettings.override(limits(1));
+			try (RunLimitSettings.Overridden oneRun = RunLimitSettings.override(BusyWorker.limits(1));
 					RunLimits.Admission running = RunLimits.admit(other)) {
-				release.countDown();
+				worker.release();
 				awaitIdle();
 			}
-		} finally {
-			release.countDown();
-			ChatRunExecutor.resetForTest();
 		}
 		assertEquals("The model was not asked.", 0, _requests.size());
+
+		HistoryUtils.updateSessionRevision();
+		List<AgentExecution> runs = AgentExecutionStore.getInstance().executionsOf(_chat);
+		assertEquals("The refusal ends the record of the message.", 1, runs.size());
+		assertEquals(ExecutionStatus.rejectedClassifier(), runs.get(0).getStatus());
+		assertEquals("It waited, it did not run.", Long.valueOf(0), runs.get(0).getDurationSeconds());
+		assertEquals(1, AgentExecutionStore.getInstance().conversationTurns(_chat).size());
 
 		String refusal = answer();
 		reload();
@@ -102,22 +98,6 @@ public class TestRefusedRunKeepsTheMessage extends AbstractChatFilesTest {
 	/** The text the only turn answers. */
 	private String answer() {
 		return ((Part.TextPart) turns().get(0).assistantParts().get(0)).text();
-	}
-
-	private static RunLimitsConfig limits(int runsPerAccount) {
-		RunLimitsConfig config = RunLimitSettings.newConfig();
-		config.update(config.descriptor().getProperty(CapacityConfig.CHAT_WORKERS), Integer.valueOf(1));
-		config.update(config.descriptor().getProperty(CapacityConfig.CONCURRENT_RUNS_PER_ACCOUNT),
-			Integer.valueOf(runsPerAccount));
-		return config;
-	}
-
-	private static void await(CountDownLatch latch) {
-		try {
-			assertTrue(latch.await(60, TimeUnit.SECONDS));
-		} catch (InterruptedException ex) {
-			Thread.currentThread().interrupt();
-		}
 	}
 
 	/** The suite, on the services a chat request and its run pass through. */

@@ -231,7 +231,7 @@ Without `writable`, Write alone decides an existing conversation, and everybody 
 
 ### Attachments
 
-A message may carry files - uploaded to the chat control, held on the server for the message being written, and stored with the message when it is sent. Which files, is decided by whoever answers the conversation, as an `AttachmentPolicy` (`com.top_logic.ai.chat.backend`):
+A message may carry files - uploaded to the chat control, held on the server for the message being written, and stored with the message when it is sent, in one transaction, also when its run has to wait for a worker. Which files, is decided by whoever answers the conversation, as an `AttachmentPolicy` (`com.top_logic.ai.chat.backend`):
 
 - `acceptedTypes` - the allowed types in the syntax of `accepted-types` everywhere in TopLogic: MIME types (`text/csv`), MIME patterns (`text/*`) and file patterns (`*.zip`), comma separated; `*/*`, `*.*`, `*` or an empty list allow every type. A file's type is checked by its name (`AcceptedTypesChecker`).
 - `maxFiles` - how many files one message may carry; `0` for none.

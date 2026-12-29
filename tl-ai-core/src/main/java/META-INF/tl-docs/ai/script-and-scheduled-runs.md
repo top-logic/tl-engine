@@ -102,7 +102,7 @@ In a script that a run executes, for example the script of a tool, the nested ru
 
 `aiAgentChatAsync(agent, message)` starts a run on a background thread and returns a handle at once. The run re-enters the caller's sub-session, so it acts as the calling account, marked as a background run: nobody answers an approval prompt for it, and the `<background-allowlist>` bounds its tools ([tool authorization](doc:ai/security/tool-authorization#background-and-delegated-runs)). It refuses to start from a system context.
 
-- `aiAgentRunStatus($handle)` - `RUNNING`, `COMPLETE`, `ERROR`, `CANCELLED`, `REJECTED`;
+- `aiAgentRunStatus($handle)` - `RUNNING`, `COMPLETE`, `ERROR`, `CANCELLED`, `REJECTED`; a chat run whose message waits for a worker (`ExecutionStatus#WAITING`) answers `RUNNING`, too;
 - `aiAgentRunResult($handle)` - the answer of a `COMPLETE` run, `null` while it is not finished, and the same exception as `aiChat` for a run that ended otherwise;
 - `aiAgentRunError($handle)` - the recorded message without raising it, for a script that stores or shows the failure;
 - `aiAgentRunCancel($handle)` - stops the run and its background subagents. It stops every recorded run: also a chat run and a scheduled run (`AgentTask`, below), given the `AgentSession` of its chat, and one background subagent, given the run id of its execution. A task with `record-session="false"` records no execution, so `aiAgentRunCancel` cannot reach its run.

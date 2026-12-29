@@ -161,11 +161,12 @@
 
 /*
  * Something going on behind a row that its secondary line names (#744 - in the chat list, a chat
- * whose agent works, waits for the user, or has a result the user has not seen). A dot before the
- * line says the same at a glance; the line is the text a screen reader reads. Named after no domain,
- * like the three states above.
+ * whose agent works, whose message waits for its run, that waits for the user, or has a result the
+ * user has not seen). A dot before the line says the same at a glance; the line is the text a screen
+ * reader reads. Named after no domain, like the three states above.
  */
 .tl-list__item.is-working .tl-list__secondary,
+.tl-list__item.is-queued .tl-list__secondary,
 .tl-list__item.is-waiting .tl-list__secondary,
 .tl-list__item.has-news .tl-list__secondary {
   display: flex;
@@ -174,6 +175,7 @@
 }
 
 .tl-list__item.is-working .tl-list__secondary::before,
+.tl-list__item.is-queued .tl-list__secondary::before,
 .tl-list__item.is-waiting .tl-list__secondary::before,
 .tl-list__item.has-news .tl-list__secondary::before {
   content: '';

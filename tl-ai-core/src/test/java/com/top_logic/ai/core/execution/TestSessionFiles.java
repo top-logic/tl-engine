@@ -23,9 +23,11 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
+import com.top_logic.ai.core.execution.AgentExecutionStore.WaitingMessage;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentFile;
 import com.top_logic.ai.core.execution.model.AgentSession;
+import com.top_logic.ai.core.execution.model.ExecutionStatus;
 import com.top_logic.ai.core.message.AttachmentNames;
 import com.top_logic.ai.core.message.Conversation;
 import com.top_logic.ai.core.message.ContentPart;
@@ -37,6 +39,7 @@ import com.top_logic.ai.core.session.ConversationFiles;
 import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.ConversationLogReplay;
 import com.top_logic.ai.core.session.Part;
+import com.top_logic.ai.core.session.Turn;
 import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
 import com.top_logic.ai.core.session.persist.messages.PersistedTurn;
 import com.top_logic.basic.io.StreamUtilities;
@@ -264,53 +267,157 @@ public class TestSessionFiles extends BasicTestCase {
 	}
 
 	/**
-	 * The files of a message are stored together: when one of them cannot be stored, none is, and the
-	 * conversation is unchanged.
+	 * A message is recorded in one piece with its files and its waiting run: when a file cannot be
+	 * stored, nothing is recorded, and what the message replaces stays.
 	 */
-	public void testAddFiles() {
+	public void testRecordWaitingRun() {
 		AgentSession session = session();
-		HistoryUtils.updateSessionRevision();
+		AgentFile replaced = file(session, "replaced.pdf");
+		AgentFile kept = file(session, "kept.pdf");
+		run(session, "waiting-1", turn(1), turn(2, replaced, kept));
 		BinaryData valid = BinaryDataFactory.createBinaryData(PDF, "application/pdf", "1.pdf");
 
-		List<Part.FilePart> parts = _store.addFiles(session, _owner,
-			List.of(valid, BinaryDataFactory.createBinaryData(new byte[] { 1, 2 }, "text/csv", "2.csv")));
-		HistoryUtils.updateSessionRevision();
-
-		assertEquals(List.of("1.pdf", "2.csv"), parts.stream().map(Part.FilePart::name).toList());
-		assertEquals(List.of("application/pdf", "text/csv"), parts.stream().map(Part.FilePart::mediaType).toList());
-		assertEquals(parts.stream().map(Part.FilePart::fileId).toList(),
-			session.getFiles().stream().map(TestSessionFiles::id).toList());
-		assertEquals(_owner, session.getFiles().get(0).getOwner());
-		assertNull(session.getFiles().get(0).getExpiresAt());
-
 		try {
-			_store.addFiles(session, _owner,
-				List.of(valid, BinaryDataFactory.createBinaryData(PDF, "application/pdf", "x".repeat(5000))));
+			record(session, 1, Set.of(id(kept)), valid,
+				BinaryDataFactory.createBinaryData(PDF, "application/pdf", "x".repeat(5000)));
 			fail("The name is too long.");
 		} catch (RuntimeException ex) {
 			// Expected.
 		}
 		HistoryUtils.updateSessionRevision();
-		assertEquals(2, session.getFiles().size());
+		assertEquals(List.of(replaced, kept), session.getFiles());
+		assertEquals(2, _store.conversationTurns(session).size());
+		assertEquals(1, _store.executionsOf(session).size());
+
+		AgentExecution run = record(session, 1, Set.of(id(kept)), valid,
+			BinaryDataFactory.createBinaryData(new byte[] { 1, 2 }, "text/csv", "2.csv"));
+		HistoryUtils.updateSessionRevision();
+
+		assertEquals(List.of("kept.pdf", "1.pdf", "2.csv"),
+			session.getFiles().stream().map(AgentFile::getName).toList());
+		AgentFile stored = session.getFiles().get(1);
+		assertEquals(_owner, stored.getOwner());
+		assertNull(stored.getExpiresAt());
+		assertEquals(2, _store.conversationTurns(session).size());
+		assertEquals(session.getFiles().subList(1, 3).stream().map(TestSessionFiles::id).toList(),
+			ConversationLogSerializer.fileIds(_store.readTurns(run).get(0)).stream().toList());
+
+		assertEquals(ExecutionStatus.waitingClassifier(), run.getStatus());
+		assertNotNull("The time of the send.", run.getStartedAt());
+		assertNull(run.getEndedAt());
+		assertNull("Waiting is no duration.", run.tValueByName(AgentExecution.DURATION_SECONDS_ATTR));
+		assertTrue(_store.isWaiting(run));
 	}
 
-	/** The message of a run that did not start is recorded once, and its files belong to it. */
-	public void testRecordUnstartedRun() {
+	/** The run that starts continues the record of its message: one run and one turn. */
+	public void testStartWaitingRun() throws Exception {
 		AgentSession session = session();
-		AgentFile file = file(session, "1.pdf");
-		PersistedTurn turn = turn(1, file);
+		AgentExecution run = record(session, WaitingMessage.KEEP_ALL, Set.of());
+		HistoryUtils.updateSessionRevision();
+		Date sent = run.getStartedAt();
+		Thread.sleep(5);
 
-		assertTrue(_store.recordUnstartedRun(session, "agent", turn, StopReason.BUDGET_EXHAUSTED, "Spent."));
-		assertFalse(_store.recordUnstartedRun(session, "agent", turn, StopReason.BUDGET_EXHAUSTED, "Spent."));
+		_store.startWaitingRun(run, "started", "other-agent", "model", "provider");
+		HistoryUtils.updateSessionRevision();
+
+		assertEquals(List.of(run), _store.executionsOf(session));
+		assertEquals(1, _store.conversationTurns(session).size());
+		assertEquals("started", run.getRunId());
+		assertEquals("other-agent", run.getAgentName());
+		assertEquals("model", run.getModel());
+		assertEquals("provider", run.getProvider());
+		assertEquals(ExecutionStatus.runningClassifier(), run.getStatus());
+		assertTrue("The start, not the send.", run.getStartedAt().after(sent));
+		assertNotNull(run.tValueByName(AgentExecution.DURATION_SECONDS_ATTR));
+
+		assertFalse(_store.isWaiting(run));
+		assertFalse("A run at work is ended by its recording.", _store.endWaitingRun(run,
+			AgentExecutionStore.ExecutionStatus.ERROR, StopReason.ERROR, "Failed.", turn(1)));
+		try {
+			_store.startWaitingRun(run, "again", "agent", null, null);
+			fail("It has started.");
+		} catch (IllegalStateException ex) {
+			// Expected.
+		}
+	}
+
+	/** A run that does not start ends the record of its message, once, and its files belong to it. */
+	public void testEndWaitingRun() throws Exception {
+		AgentSession session = session();
+		AgentExecution run = record(session, WaitingMessage.KEEP_ALL, Set.of(),
+			BinaryDataFactory.createBinaryData(PDF, "application/pdf", "1.pdf"));
+		HistoryUtils.updateSessionRevision();
+		PersistedTurn turn = _store.readTurns(run).get(0);
+		Thread.sleep(5);
+
+		assertTrue(_store.endWaitingRun(run, AgentExecutionStore.ExecutionStatus.REJECTED,
+			StopReason.BUDGET_EXHAUSTED, "Spent.", turn));
+		assertFalse(_store.endWaitingRun(run, AgentExecutionStore.ExecutionStatus.ERROR, StopReason.ERROR,
+			"Failed.", turn));
 		HistoryUtils.updateSessionRevision();
 
 		assertEquals(1, _store.conversationTurns(session).size());
-		AgentExecution run = _store.executionsOf(session).get(0);
+		assertEquals(List.of(run), _store.executionsOf(session));
+		assertEquals(ExecutionStatus.rejectedClassifier(), run.getStatus());
 		assertEquals("Spent.", run.getErrorMessage());
 		assertNotNull(run.getEndedAt());
+		assertEquals("The time it waited is no duration.", run.getEndedAt(), run.getStartedAt());
 		assertEquals(1, _store.truncateConversation(session, 0));
 		HistoryUtils.updateSessionRevision();
 		assertEquals(List.of(), session.getFiles());
+	}
+
+	/** The process ended while the message waited: the next startup closes the record as interrupted. */
+	public void testWaitingRunIsClosedAtStartup() throws Exception {
+		AgentSession session = session();
+		AgentExecution run = record(session, WaitingMessage.KEEP_ALL, Set.of(),
+			BinaryDataFactory.createBinaryData(PDF, "application/pdf", "1.pdf"));
+		HistoryUtils.updateSessionRevision();
+		_store.failOrphanedRunningExecutions(run.getStartedAt());
+		assertTrue("A message of this process waits on.", _store.isWaiting(run));
+
+		_store.failOrphanedRunningExecutions(new Date(run.getStartedAt().getTime() + 1));
+		HistoryUtils.updateSessionRevision();
+
+		assertEquals(ExecutionStatus.errorClassifier(), run.getStatus());
+		assertEquals(AgentExecutionStore.ORPHANED_RUN_ERROR, run.getErrorMessage());
+		assertEquals(run.getEndedAt(), run.getStartedAt());
+		assertEquals(1, session.getFiles().size());
+		Turn turn = ConversationLogSerializer.fromDtos(_store.readTurns(run)).turns().get(0);
+		assertEquals(2, turn.userParts().size());
+		assertEquals(Part.SystemEventType.INTERRUPTED,
+			((Part.SystemPart) turn.assistantParts().get(0)).eventType());
+	}
+
+	/** A waiting run is stopped by the cancel marker, and by the deletion of its session. */
+	public void testWaitingRunIsStopped() {
+		AgentSession session = session();
+		AgentExecution run = record(session, WaitingMessage.KEEP_ALL, Set.of());
+		HistoryUtils.updateSessionRevision();
+		assertFalse(_store.isCancelRequested(run));
+
+		assertEquals(1, _store.cancelRunningExecutions(session));
+		assertTrue(_store.isCancelRequested(run));
+
+		AgentSession deleted = session();
+		AgentExecution lost = record(deleted, WaitingMessage.KEEP_ALL, Set.of());
+		HistoryUtils.updateSessionRevision();
+		_store.deleteSession(deleted);
+		assertFalse(_store.isWaiting(lost));
+		assertTrue("Nobody is left to answer.", _store.isCancelRequested(lost));
+	}
+
+	/** Records a message with a text and the given files. */
+	private AgentExecution record(AgentSession session, int keepTurns, Set<String> keepFiles, BinaryData... files) {
+		HistoryUtils.updateSessionRevision();
+		return _store.recordWaitingRun(session, "agent", new WaitingMessage(_owner, List.of(files), parts -> {
+			ConversationLog log = new ConversationLog();
+			List<Part> message = new ArrayList<>();
+			message.add(new Part.TextPart("text", Instant.now(), "Question"));
+			message.addAll(parts);
+			log.startTurn().setUserParts(message);
+			return ConversationLogSerializer.toDtos(log.turns()).get(0).setTurnNumber(Math.max(keepTurns, 0) + 1);
+		}, keepTurns, keepFiles));
 	}
 
 	private AgentSession session() {

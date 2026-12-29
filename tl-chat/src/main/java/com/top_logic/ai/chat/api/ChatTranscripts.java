@@ -367,9 +367,9 @@ public final class ChatTranscripts {
 	 * composer selects when the conversation is opened.
 	 *
 	 * <p>
-	 * A run in flight is asked first: it knows what its sender chose before anything of it is
+	 * A run in flight is asked first: it knows what its sender chose before the model of its turn is
 	 * recorded. A model it was sent without is read from its own turn only - the last one, unless that
-	 * belongs to a recorded run - so that the choices of two runs are never mixed. Without a run in
+	 * belongs to a run that has ended - so that the choices of two runs are never mixed. Without a run in
 	 * flight, the agent is the one of the last recorded run and the model the one of the last turn that
 	 * has one: {@link PersistedTurn#getModel()} is the model the run was started with, which a failover
 	 * does not change.
@@ -390,7 +390,8 @@ public final class ChatTranscripts {
 			agent = StringServices.nonEmpty(chosen.agent());
 			model = StringServices.nonEmpty(chosen.model());
 			PersistedTurn last = turns.isEmpty() ? null : turns.get(turns.size() - 1);
-			if (model == null && last != null && !runs.containsKey(last.getId())) {
+			ChatHistoryService.RecordedRun record = last == null ? null : runs.get(last.getId());
+			if (model == null && last != null && (record == null || record.endedAt() == null)) {
 				model = StringServices.nonEmpty(last.getModel());
 			}
 		} else {

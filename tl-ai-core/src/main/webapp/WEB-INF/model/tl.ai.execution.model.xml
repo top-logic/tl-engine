@@ -24,6 +24,8 @@
 				<classifier name="ERROR"/>
 				<classifier name="CANCELLED"/>
 				<classifier name="REJECTED"/>
+				<!-- The message is on record, the run waits for a free worker. -->
+				<classifier name="WAITING"/>
 			</enum>
 
 			<enum name="InteractionType">
@@ -751,6 +753,11 @@
 					<property name="cancelRequested"
 						type="tl.core:Boolean"
 					/>
+					<!--
+						When the run started. While the run waits for a free worker (status WAITING), this is the
+						time its message was sent; the start of the run replaces it. A run that ends without having
+						started has the time of its end here.
+					-->
 					<property name="startedAt"
 						mandatory="true"
 						type="tl.core:DateTime"
@@ -760,7 +767,7 @@
 					/>
 					<!--
 						Seconds between start and end. A run that is still going has no end, so its duration is
-						measured against the moment the value is read.
+						measured against the moment the value is read. A run that waits for a free worker has none.
 					-->
 					<property name="durationSeconds"
 						type="tl.core:Long"
@@ -772,7 +779,8 @@
 										e -> {
 											started = $e.get(`tl.ai.execution:AgentExecution#startedAt`);
 											ended = $e.get(`tl.ai.execution:AgentExecution#endedAt`);
-											isEmpty($started) ? null
+											waits = $e.get(`tl.ai.execution:AgentExecution#status`) == `tl.ai.execution:ExecutionStatus#WAITING`;
+											isEmpty($started) || $waits ? null
 												: (ifElse(isEmpty($ended), now(), $ended).toMillis() - $started.toMillis()) / 1000;
 										}
 									]]></expr>

@@ -49,6 +49,7 @@ import com.top_logic.ai.core.execution.AgentExecutionStore.InteractionType;
 import com.top_logic.ai.core.execution.AgentExecutionStore.MemoryKind;
 import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
 import com.top_logic.ai.core.execution.AgentExecutionStore.TaskState;
+import com.top_logic.ai.core.execution.AgentExecutionStore.WaitingMessage;
 import com.top_logic.ai.core.execution.ExecutionRecorder;
 import com.top_logic.ai.core.execution.UsageAttribution;
 import com.top_logic.ai.core.execution.UsageLedger;
@@ -61,6 +62,8 @@ import com.top_logic.ai.core.execution.model.DocumentKind;
 import com.top_logic.ai.core.execution.model.GeneratedDocument;
 import com.top_logic.ai.core.execution.model.InteractionRequest;
 import com.top_logic.ai.core.execution.model.Turn;
+import com.top_logic.ai.core.session.ConversationLog;
+import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
 import com.top_logic.ai.core.session.persist.messages.PersistedTurn;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.ai.core.execution.model.UserMemory;
@@ -412,7 +415,12 @@ public class TestChatSessionAccessPolicy extends BasicTestCase {
 		Person writer = TestPerson.createPerson("chat-policy-writer");
 		AgentSession chat = AgentExecutionStore.getInstance().createSession(SessionKind.CHAT, owner, "shared");
 		HistoryUtils.updateSessionRevision();
-		String fileId = AgentExecutionStore.getInstance().addFiles(chat, owner, List.of(notes())).get(0).fileId();
+		AgentExecutionStore.getInstance().recordWaitingRun(chat, "agent",
+			new WaitingMessage(owner, List.of(notes()), parts -> {
+				ConversationLog log = new ConversationLog();
+				log.startTurn().setUserParts(List.copyOf(parts));
+				return ConversationLogSerializer.toDtos(log.turns()).get(0);
+			}, WaitingMessage.KEEP_ALL, Set.of()));
 		HistoryUtils.updateSessionRevision();
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
 			BoundedRole.assignRole(chat, reader, BoundedRole.getRoleByName(CHAT_READER_ROLE));
@@ -421,7 +429,7 @@ public class TestChatSessionAccessPolicy extends BasicTestCase {
 		}
 		HistoryUtils.updateSessionRevision();
 		AgentFile file = chat.getFiles().get(0);
-		assertEquals(fileId, ReadFilter.idOf(file));
+		String fileId = ReadFilter.idOf(file);
 		TLStructuredTypePart content = file.tType().getPart(AgentFile.FILE_ATTR);
 
 		assertTrue(rights(writer).canWrite(chat));

@@ -5,6 +5,7 @@
  */
 package com.top_logic.ai.chat.view;
 
+import java.sql.Statement;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
@@ -46,7 +47,12 @@ import com.top_logic.ai.core.message.UserMessage;
 import com.top_logic.ai.core.session.Part;
 import com.top_logic.ai.core.session.Turn;
 import com.top_logic.ai.tool.api.CancellationToken;
+import com.top_logic.basic.sql.ConnectionPool;
+import com.top_logic.basic.sql.PooledConnection;
+import com.top_logic.dob.meta.MOStructure;
+import com.top_logic.knowledge.service.BasicTypes;
 import com.top_logic.knowledge.service.HistoryUtils;
+import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
@@ -354,6 +360,52 @@ public class TestChatMessageFiles extends AbstractChatFilesTest {
 		assertEquals(List.of("2.csv"), stored());
 		assertEquals(1, AgentExecutionStore.getInstance().conversationTurns(_chat).size());
 		assertFalse(runtime().isBusy());
+	}
+
+	/**
+	 * A database error while the replaced turns are removed removes nothing, neither from the live
+	 * conversation nor from what is recorded.
+	 */
+	public void testDatabaseErrorDuringTheTruncation() throws Exception {
+		attachCsv("1.csv");
+		attachCsv("2.csv");
+		send("Look");
+		send("Second");
+		List<Turn> turns = List.copyOf(turns());
+		List<String> before = storedIds();
+
+		ConnectionPool pool = KBUtils.getConnectionPool(PersistencyLayer.getKnowledgeBase());
+		PooledConnection connection = pool.borrowWriteConnection();
+		try {
+			// The rows of the runs are locked by another transaction, so that they cannot be deleted.
+			String table = ((MOStructure) AgentExecutionStore.getInstance().executionsOf(_chat).get(0).tTable())
+				.getDBMapping().getDBName();
+			try (Statement lock = connection.createStatement()) {
+				lock.executeUpdate("UPDATE " + pool.getSQLDialect().tableRef(table) + " SET "
+					+ pool.getSQLDialect().columnRef(BasicTypes.IDENTIFIER_DB_NAME) + " = "
+					+ pool.getSQLDialect().columnRef(BasicTypes.IDENTIFIER_DB_NAME));
+			}
+
+			assertStatus(ChatControl.STATUS_ERROR, command(ChatControl.CMD_EDIT_SEND, edit("Other", List.of())));
+			assertStatus(ChatControl.STATUS_ERROR, command(ChatControl.CMD_REGENERATE, Map.of()));
+		} finally {
+			connection.rollback();
+			pool.releaseWriteConnection(connection);
+		}
+
+		assertFalse(runtime().isBusy());
+		assertEquals(turns, turns());
+		assertEquals(before, storedIds());
+		assertEquals(2, AgentExecutionStore.getInstance().conversationTurns(_chat).size());
+		assertEquals(2, _requests.size());
+
+		reload();
+		assertEquals(2, turns().size());
+		assertEquals(before, ids(filesOf(0)));
+
+		run(ChatControl.CMD_EDIT_SEND, edit("Other", List.of(before.get(0))));
+		assertEquals(List.of(before.get(0)), storedIds());
+		assertEquals(1, turns().size());
 	}
 
 	/** A message whose run fails before it starts is on record with its files, and can be answered again. */

@@ -5,7 +5,11 @@
  */
 package com.top_logic.ai.core.migration;
 
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -17,13 +21,17 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.model.AgentFile;
 import com.top_logic.ai.core.execution.model.AgentSession;
+import com.top_logic.ai.core.execution.model.ExecutionStatus;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.basic.BufferingProtocol;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.basic.sql.ConnectionPool;
+import com.top_logic.basic.sql.DBHelper;
 import com.top_logic.basic.sql.PooledConnection;
+import com.top_logic.basic.sql.SQLH;
+import com.top_logic.dob.meta.BasicTypes;
 import com.top_logic.element.config.annotation.TLStorage;
 import com.top_logic.element.model.migration.model.CreateTLReferenceProcessor;
 import com.top_logic.element.model.migration.model.DeleteTLReferenceProcessor;
@@ -32,17 +40,22 @@ import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.migration.MigrationContext;
 import com.top_logic.knowledge.service.migration.MigrationProcessor;
+import com.top_logic.knowledge.wrap.list.FastListElement;
+import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLReference;
+import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.migration.Util;
 import com.top_logic.model.migration.data.QualifiedPartName;
 import com.top_logic.model.migration.data.Type;
 import com.top_logic.model.migration.data.TypePart;
+import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.TLContext;
 import com.top_logic.util.model.ModelService;
 
 /**
- * Tests the migration {@value #VERSION}: it creates the reference {@link AgentSession#getFiles()} in a
- * database without it, and sets the definition of the derived transcript to the one the model ships.
+ * Tests the migration {@value #VERSION}: it creates the reference {@link AgentSession#getFiles()} and the
+ * status {@value ExecutionStatus#WAITING_CLASSIFIER} in a database without them, and sets the definitions of
+ * the derived transcript and of the duration to the ones the model ships.
  */
 public class TestAgentSessionFiles extends BasicTestCase {
 
@@ -119,6 +132,80 @@ public class TestAgentSessionFiles extends BasicTestCase {
 			TestDeleteRecordedSessions.normalized(TypedConfiguration.toString(
 				TlAiExecutionFactory.getTranscriptHtmlAgentExecutionAttr().getAnnotation(TLStorage.class))),
 			TestDeleteRecordedSessions.normalized(TypedConfiguration.toString(update.getAnnotation(TLStorage.class))));
+	}
+
+	/** The same for the derived attribute {@code durationSeconds}. */
+	public void testDurationIsUpdatedToTheShippedDefinition() {
+		TLStructuredTypePart shipped = TlAiExecutionFactory.getDurationSecondsAgentExecutionAttr();
+		UpdateTLAnnotations.Config update = processors().stream()
+			.filter(UpdateTLAnnotations.Config.class::isInstance)
+			.map(UpdateTLAnnotations.Config.class::cast)
+			.filter(config -> TLModelUtil.qualifiedName(shipped).equals(config.getName()))
+			.findFirst().get();
+
+		assertEquals(
+			TestDeleteRecordedSessions.normalized(TypedConfiguration.toString(shipped.getAnnotation(TLStorage.class))),
+			TestDeleteRecordedSessions.normalized(TypedConfiguration.toString(update.getAnnotation(TLStorage.class))));
+	}
+
+	/**
+	 * In a database without the status of a waiting run, the migration creates it as the last one, which
+	 * is its place in the model; repeated, it changes nothing.
+	 */
+	public void testWaitingStatusIsCreated() throws Exception {
+		List<String> shipped = ExecutionStatus.type().getClassifiers().stream().map(TLClassifier::getName).toList();
+		assertEquals(ExecutionStatus.WAITING_CLASSIFIER, shipped.get(shipped.size() - 1));
+
+		inRevertedMigration((context, log, connection) -> {
+			assertEquals("Precondition: a new database.", shipped, storedStatuses(context, connection, shipped));
+			TypePart waiting = storedStatus(context, connection, ExecutionStatus.WAITING_CLASSIFIER);
+			try (PreparedStatement delete = connection.prepareStatement("DELETE" + fromStatus(waiting, connection))) {
+				delete.setLong(1, ((Number) waiting.getID().toStorageValue()).longValue());
+				assertEquals(1, delete.executeUpdate());
+			}
+			assertEquals(shipped.subList(0, shipped.size() - 1), storedStatuses(context, connection, shipped));
+
+			runProcessors(context, log, connection);
+			assertEquals(shipped, storedStatuses(context, connection, shipped));
+
+			runProcessors(context, log, connection);
+			assertEquals(shipped, storedStatuses(context, connection, shipped));
+		});
+	}
+
+	/** The given statuses the database has, in their stored order. */
+	private static List<String> storedStatuses(MigrationContext context, PooledConnection connection,
+			List<String> names) throws Exception {
+		Map<Integer, String> result = new TreeMap<>();
+		for (String name : names) {
+			TypePart status = storedStatus(context, connection, name);
+			if (status == null) {
+				continue;
+			}
+			try (PreparedStatement select = connection.prepareStatement("SELECT "
+				+ connection.getSQLDialect().columnRef(FastListElement.ORDER_DB_NAME) + fromStatus(status, connection))) {
+				select.setLong(1, ((Number) status.getID().toStorageValue()).longValue());
+				try (ResultSet row = select.executeQuery()) {
+					assertTrue(row.next());
+					assertNull("Each status has a place of its own.", result.put(Integer.valueOf(row.getInt(1)), name));
+				}
+			}
+		}
+		return List.copyOf(result.values());
+	}
+
+	private static String fromStatus(TypePart status, PooledConnection connection) throws Exception {
+		DBHelper sql = connection.getSQLDialect();
+		return " FROM " + sql.tableRef(SQLH.mangleDBName(status.getTable())) + " WHERE "
+			+ sql.columnRef(BasicTypes.IDENTIFIER_DB_NAME) + " = ?";
+	}
+
+	private static TypePart storedStatus(MigrationContext context, PooledConnection connection, String name)
+			throws Exception {
+		Util util = context.getSQLUtils();
+		Type type = util.getTLTypeOrFail(connection, TLContext.TRUNK_ID, TlAiExecutionFactory.TL_AI_EXECUTION_MODULE,
+			ExecutionStatus.TYPE_NAME);
+		return util.getTLTypePart(connection, type, name);
 	}
 
 	private static List<PolymorphicConfiguration<? extends MigrationProcessor>> processors() {

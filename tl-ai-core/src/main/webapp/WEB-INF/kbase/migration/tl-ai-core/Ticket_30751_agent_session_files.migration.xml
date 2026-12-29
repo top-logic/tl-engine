@@ -5,6 +5,10 @@
 	messages of a conversation, and sets the definition of the derived attribute transcriptHtml, which
 	shows them.
 	
+	Creates the status WAITING of a run whose message is on record and that waits for a free worker, as
+	the last one like in the model, and sets the definition of the derived attribute durationSeconds,
+	which is empty for such a run.
+	
 	The links to the files are stored in the table "hasStructureChildUnversioned", because AgentFile has
 	no history. The processors skip what already exists. The files of messages that were sent without
 	being stored are lost, so there are no data to migrate.
@@ -301,6 +305,24 @@
 										}
 									]]></expr>
 					</macro>
+				</storage-algorithm>
+			</annotations>
+		</update-annotations>
+		<create-classifier name="tl.ai.execution:ExecutionStatus#WAITING"/>
+		<update-annotations name="tl.ai.execution:AgentExecution#durationSeconds">
+			<annotations>
+				<storage-algorithm>
+					<query>
+						<expr><![CDATA[
+										e -> {
+											started = $e.get(`tl.ai.execution:AgentExecution#startedAt`);
+											ended = $e.get(`tl.ai.execution:AgentExecution#endedAt`);
+											waits = $e.get(`tl.ai.execution:AgentExecution#status`) == `tl.ai.execution:ExecutionStatus#WAITING`;
+											isEmpty($started) || $waits ? null
+												: (ifElse(isEmpty($ended), now(), $ended).toMillis() - $started.toMillis()) / 1000;
+										}
+									]]></expr>
+					</query>
 				</storage-algorithm>
 			</annotations>
 		</update-annotations>

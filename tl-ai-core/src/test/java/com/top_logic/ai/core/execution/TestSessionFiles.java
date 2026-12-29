@@ -40,6 +40,8 @@ import com.top_logic.ai.core.session.Part;
 import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
 import com.top_logic.ai.core.session.persist.messages.PersistedTurn;
 import com.top_logic.basic.io.StreamUtilities;
+import com.top_logic.basic.io.binary.BinaryData;
+import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.PersistencyLayer;
@@ -259,6 +261,56 @@ public class TestSessionFiles extends BasicTestCase {
 		assertFalse(html, html.contains("<img"));
 		assertTrue(html, html.contains("&lt;img src=x onerror=alert(1)"));
 		assertTrue(html, html.contains("application/pdf") && html.contains(id(file)));
+	}
+
+	/**
+	 * The files of a message are stored together: when one of them cannot be stored, none is, and the
+	 * conversation is unchanged.
+	 */
+	public void testAddFiles() {
+		AgentSession session = session();
+		HistoryUtils.updateSessionRevision();
+		BinaryData valid = BinaryDataFactory.createBinaryData(PDF, "application/pdf", "1.pdf");
+
+		List<Part.FilePart> parts = _store.addFiles(session, _owner,
+			List.of(valid, BinaryDataFactory.createBinaryData(new byte[] { 1, 2 }, "text/csv", "2.csv")));
+		HistoryUtils.updateSessionRevision();
+
+		assertEquals(List.of("1.pdf", "2.csv"), parts.stream().map(Part.FilePart::name).toList());
+		assertEquals(List.of("application/pdf", "text/csv"), parts.stream().map(Part.FilePart::mediaType).toList());
+		assertEquals(parts.stream().map(Part.FilePart::fileId).toList(),
+			session.getFiles().stream().map(TestSessionFiles::id).toList());
+		assertEquals(_owner, session.getFiles().get(0).getOwner());
+		assertNull(session.getFiles().get(0).getExpiresAt());
+
+		try {
+			_store.addFiles(session, _owner,
+				List.of(valid, BinaryDataFactory.createBinaryData(PDF, "application/pdf", "x".repeat(5000))));
+			fail("The name is too long.");
+		} catch (RuntimeException ex) {
+			// Expected.
+		}
+		HistoryUtils.updateSessionRevision();
+		assertEquals(2, session.getFiles().size());
+	}
+
+	/** The message of a run that did not start is recorded once, and its files belong to it. */
+	public void testRecordUnstartedRun() {
+		AgentSession session = session();
+		AgentFile file = file(session, "1.pdf");
+		PersistedTurn turn = turn(1, file);
+
+		assertTrue(_store.recordUnstartedRun(session, "agent", turn, StopReason.BUDGET_EXHAUSTED, "Spent."));
+		assertFalse(_store.recordUnstartedRun(session, "agent", turn, StopReason.BUDGET_EXHAUSTED, "Spent."));
+		HistoryUtils.updateSessionRevision();
+
+		assertEquals(1, _store.conversationTurns(session).size());
+		AgentExecution run = _store.executionsOf(session).get(0);
+		assertEquals("Spent.", run.getErrorMessage());
+		assertNotNull(run.getEndedAt());
+		assertEquals(1, _store.truncateConversation(session, 0));
+		HistoryUtils.updateSessionRevision();
+		assertEquals(List.of(), session.getFiles());
 	}
 
 	private AgentSession session() {

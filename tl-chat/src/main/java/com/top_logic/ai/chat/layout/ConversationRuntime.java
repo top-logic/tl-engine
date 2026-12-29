@@ -630,9 +630,12 @@ public final class ConversationRuntime {
 				ChatHistoryService.findAccessibleSession(sessionId, reader, SimpleBoundCommandGroup.READ);
 			if (session instanceof AgentSession chat) {
 				String json = ChatHistoryService.loadConversationJson(chat);
-				if (json != null && !json.isEmpty()) {
+				boolean recorded = json != null && !json.isEmpty();
+				if (recorded) {
 					convLog = ConversationLogSerializer.fromJson(json);
-					convLog.setFiles(AgentExecutionStore.filesOf(chat));
+				}
+				convLog.setFiles(AgentExecutionStore.filesOf(chat));
+				if (recorded) {
 					InterruptedTranscript.endInterruptedSubagents(convLog, PROCESS_START);
 					ConversationLogReplay.rebuildMemory(convLog, memory);
 				}

@@ -12,6 +12,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import com.top_logic.ai.chat.api.messages.MessageFeedbackDto;
 import com.top_logic.basic.Logger;
@@ -243,16 +244,16 @@ public class ChatHistoryService {
 	 *        the session to truncate
 	 * @param keepTurns
 	 *        how many turns to keep, counted from the start
+	 * @param keepFiles
+	 *        the identifiers of the files of removed messages that are not deleted, because the
+	 *        message that takes the place of a removed one has them
 	 * @return how many turns were removed
-	 * @see com.top_logic.ai.core.execution.AgentExecutionStore#truncateConversation
+	 * @throws RuntimeException
+	 *         if the conversation could not be truncated; nothing is removed then
+	 * @see com.top_logic.ai.core.execution.AgentExecutionStore#truncateConversation(AgentSession, int, Set)
 	 */
-	public static int truncateConversation(TLObject session, int keepTurns) {
-		try {
-			return store().truncateConversation((AgentSession) session, keepTurns);
-		} catch (RuntimeException ex) {
-			Logger.error("Failed to truncate chat session: " + ex.getMessage(), ex, ChatHistoryService.class);
-			return 0;
-		}
+	public static int truncateConversation(TLObject session, int keepTurns, Set<String> keepFiles) {
+		return store().truncateConversation((AgentSession) session, keepTurns, keepFiles);
 	}
 
 	/**

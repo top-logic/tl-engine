@@ -280,6 +280,12 @@ export const CMD_REMOVE_ATTACHMENT = 'removeAttachment'
 /** Argument: the message. Must match `ChatControl#ARG_TEXT`. */
 export const ARG_TEXT = 'text'
 
+/**
+ * Argument: the identifiers of the files of an edited message that stay; without it, all stay. Must
+ * match `ChatControl#ARG_KEEP_FILES`.
+ */
+export const ARG_KEEP_FILES = 'keepFiles'
+
 /** Argument: the agent of the turn. Must match `ChatControl#ARG_AGENT`. */
 export const ARG_AGENT = 'agent'
 
@@ -511,14 +517,18 @@ export function sendMessage(command: ChatCommand, request: SendRequest): Promise
 /**
  * Drops turn `fromTurn` and everything after it and sends the edited message in its place, in one
  * command: nothing is dropped from an edit that is refused.
+ *
+ * @param keepFiles The identifiers of the files of the message that stay; `undefined` keeps all.
  */
 export function editSend(
   command: ChatCommand,
   fromTurn: number,
   request: SendRequest,
+  keepFiles?: string[],
 ): Promise<TurnAnswer> {
   return turn(command, CMD_EDIT_SEND, {
     [ARG_TEXT]: request.text,
+    ...(keepFiles ? { [ARG_KEEP_FILES]: keepFiles } : {}),
     [ARG_SESSION_ID]: request.sessionId,
     [ARG_FROM_TURN]: fromTurn,
     [ARG_APPROVAL_MODE]: request.approvalMode,

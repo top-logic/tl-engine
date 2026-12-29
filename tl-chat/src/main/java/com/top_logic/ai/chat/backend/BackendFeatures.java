@@ -54,8 +54,7 @@ public record BackendFeatures(boolean regenerate, boolean editMessages, boolean 
 	}
 
 	/**
-	 * Every function: what the framework's own agent supports, with the files the language model
-	 * reads.
+	 * Every function: what the framework's own agent supports, with files of every type.
 	 *
 	 * <p>
 	 * The files the framework's own agent takes are those of
@@ -63,7 +62,7 @@ public record BackendFeatures(boolean regenerate, boolean editMessages, boolean 
 	 * </p>
 	 */
 	public static final BackendFeatures INTERNAL =
-		new BackendFeatures(true, true, true, true, true, true, AttachmentPolicy.MODEL_READABLE, true);
+		new BackendFeatures(true, true, true, true, true, true, AttachmentPolicy.ALL_FILES, true);
 
 	/**
 	 * These features with the given files a message may carry.

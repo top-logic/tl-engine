@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
@@ -34,6 +35,7 @@ import com.top_logic.ai.tool.api.AICategory;
 import com.top_logic.basic.IdentifierUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.StringServices;
+import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.TLID;
 import com.top_logic.basic.config.InstantiationContext;
@@ -79,6 +81,7 @@ import com.top_logic.ai.core.screenshots.ScreenshotService;
 import com.top_logic.ai.core.screenshots.model.Screenshot;
 import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.ai.core.session.ConversationFiles;
+import com.top_logic.ai.core.session.AttachedFiles;
 import com.top_logic.ai.core.session.Part;
 import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
 import com.top_logic.ai.core.session.persist.InterruptedTranscript;
@@ -723,9 +726,8 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 */
 	<T> T onWriterThread(Supplier<T> work) {
 		if (Thread.currentThread() == _writerThread) {
-			// Defensive: no mutation currently calls another mutator, so this branch is
-			// unreachable. If future code makes it reachable, running directly avoids a
-			// self-submit deadlock (single writer thread waiting on its own queue).
+			// A mutation that calls another one: running it directly avoids a self-submit
+			// deadlock (single writer thread waiting on its own queue).
 			return work.get();
 		}
 		ThreadPoolExecutor writer = _writer;
@@ -1773,6 +1775,72 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 				file.tDelete();
 			}
 		}
+	}
+
+	/**
+	 * Stores the files of a message in the session of its conversation, all of them or none.
+	 *
+	 * <p>
+	 * The files do not expire: they are deleted with their message or with the session.
+	 * </p>
+	 *
+	 * @param session
+	 *        The session of the conversation; must not be <code>null</code>.
+	 * @param owner
+	 *        Who sends the message, the {@link AgentFile#getOwner() owner} of the files.
+	 * @param files
+	 *        The files, each with its name and media type.
+	 * @return The entries for the message in the conversation log, in the order of the files.
+	 */
+	public List<Part.FilePart> addFiles(AgentSession session, Person owner, List<BinaryData> files) {
+		if (files.isEmpty()) {
+			return List.of();
+		}
+		return write(() -> {
+			try (Transaction tx = beginTx("Store files of a message")) {
+				List<AgentFile> stored = new ArrayList<>(files.size());
+				for (BinaryData file : files) {
+					AgentFile created = AgentFile.create(owner, file.getName(), file, null);
+					session.addFile(created);
+					stored.add(created);
+				}
+				tx.commit();
+				return stored.stream().map(AttachedFiles::part).toList();
+			}
+		});
+	}
+
+	/**
+	 * Records the turn of a run that ended before it started - it was refused, or failed while it was
+	 * prepared -, so that the message of the user and its files stay in the conversation. Does nothing
+	 * for a turn that is recorded already.
+	 *
+	 * @param session
+	 *        The session of the conversation; must not be <code>null</code>.
+	 * @param agentName
+	 *        The agent that was to answer; must not be <code>null</code>.
+	 * @param turn
+	 *        The turn with the message and what the user was told instead of an answer.
+	 * @param stopReason
+	 *        Why there is no answer.
+	 * @param message
+	 *        What went wrong.
+	 * @return Whether the turn was recorded now.
+	 */
+	public boolean recordUnstartedRun(AgentSession session, String agentName, PersistedTurn turn,
+			StopReason stopReason, String message) {
+		return write(() -> {
+			for (Turn recorded : conversationTurns(session)) {
+				if (turn.getId().equals(recorded.getTurnId())) {
+					return Boolean.FALSE;
+				}
+			}
+			AgentExecution execution =
+				beginExecution(session, UUID.randomUUID().toString(), agentName, null, null, null);
+			finishExecution(execution, ExecutionStatus.ERROR, stopReason, message, TokenUsage.EMPTY, List.of(turn),
+				null);
+			return Boolean.TRUE;
+		}).booleanValue();
 	}
 
 	/**

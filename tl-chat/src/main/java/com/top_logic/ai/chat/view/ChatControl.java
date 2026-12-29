@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.function.BiConsumer;
 
 import com.top_logic.ai.chat.api.AccountRuns;
@@ -293,8 +294,9 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 * its place - in one command, so that no other command of the window can come between the two.
 	 *
 	 * <p>
-	 * Takes {@link #ARG_SESSION_ID}, {@link #ARG_FROM_TURN} and the arguments of {@link #CMD_SEND}.
-	 * Nothing is dropped from a send that is refused. Answered like {@link #CMD_SEND}, plus the
+	 * Takes {@link #ARG_SESSION_ID}, {@link #ARG_FROM_TURN}, {@link #ARG_KEEP_FILES} and the arguments
+	 * of {@link #CMD_SEND}. The text may be empty when the message keeps a file. Nothing is dropped from
+	 * a send that is refused or fails. Answered like {@link #CMD_SEND}, plus the
 	 * number of {@link ChatSendReply#getRemovedTurns() dropped turns}.
 	 * </p>
 	 */
@@ -302,12 +304,12 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 
 	/**
 	 * Command that answers the last message of a chat again: the last turn is dropped and its message
-	 * sent once more.
+	 * sent once more, with its files.
 	 *
 	 * <p>
 	 * Takes {@link #ARG_SESSION_ID} and the turn settings of {@link #CMD_SEND}. Answered with a
 	 * {@link ChatSendReply}, which carries the number of dropped turns and the message sent again.
-	 * A regenerate that is refused drops nothing.
+	 * A regenerate that is refused or fails drops nothing.
 	 * </p>
 	 */
 	public static final String CMD_REGENERATE = "regenerate";
@@ -355,6 +357,13 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 
 	/** Argument of {@link #CMD_EDIT_SEND}: the zero-based index of the first turn to drop. */
 	public static final String ARG_FROM_TURN = "fromTurn";
+
+	/**
+	 * Argument of {@link #CMD_EDIT_SEND}: the {@link Part.FilePart#fileId() identifiers} of the files of
+	 * the edited message that stay with it, the others are deleted. Without the argument, all files stay.
+	 * An identifier of anything but a file of this message refuses the command.
+	 */
+	public static final String ARG_KEEP_FILES = "keepFiles";
 
 	/** Argument of {@link #CMD_REMOVE_ATTACHMENT}: the id of the file. */
 	public static final String ARG_ATTACHMENT_ID = "attachmentId";
@@ -1146,6 +1155,8 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		@ReactParam(name = ARG_SESSION_ID, type = "string", description = "The chat whose turn is edited."),
 		@ReactParam(name = ARG_FROM_TURN, type = "number", description = "The first turn to drop."),
 		@ReactParam(name = ARG_TEXT, type = "string", description = "The edited message."),
+		@ReactParam(name = ARG_KEEP_FILES, type = "array",
+			description = "The identifiers of the files of the message that stay; all of them when missing."),
 		@ReactParam(name = ARG_AGENT, type = "string", description = "The agent of the turn."),
 		@ReactParam(name = ARG_MODEL, type = "string", description = "The model of the turn."),
 		@ReactParam(name = ARG_MCP_OVERRIDE, type = "boolean",
@@ -1182,22 +1193,55 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		if (refusal != null) {
 			return refused(refusal);
 		}
-		return sendTurn(args, Integer.valueOf(fromTurn.intValue()));
+		Turn edited = turnAt(ConversationRuntimes.of(sessionId).chatState(person), fromTurn.intValue());
+		List<Part.FilePart> files = keptFiles(args, edited);
+		if (files == null) {
+			return status(STATUS_FORBIDDEN);
+		}
+		return sendTurn(args, new ChatProcessor.Replacement(edited, files, true));
+	}
+
+	/** The turn with the given index, <code>null</code> when the chat has none. */
+	private static Turn turnAt(ChatState chat, int index) {
+		List<Turn> turns = chat.log().turns();
+		return index < 0 || index >= turns.size() ? null : turns.get(index);
 	}
 
 	/**
-	 * Sends a message, after dropping the turns from {@code fromTurn} on.
+	 * The files of the given message that {@link #ARG_KEEP_FILES} names, in their order; all of them when
+	 * the argument is missing.
 	 *
-	 * @param fromTurn
-	 *        The first turn to drop, <code>null</code> for a plain send. An edited message carries no
-	 *        files: the files attached to the message being written stay for it.
+	 * @return <code>null</code> when the argument names anything but files of the message.
 	 */
-	private ChatSendReply sendTurn(Map<String, Object> args, Integer fromTurn) {
+	private static List<Part.FilePart> keptFiles(Map<String, Object> args, Turn message) {
+		List<Part.FilePart> files = message == null ? List.of() : userFilesOf(message);
+		Object value = args.get(ARG_KEEP_FILES);
+		if (value == null) {
+			return files;
+		}
+		if (!(value instanceof Collection<?> named)) {
+			return null;
+		}
+		Set<String> known = files.stream().map(Part.FilePart::fileId).collect(Collectors.toSet());
+		if (!known.containsAll(named)) {
+			return null;
+		}
+		return files.stream().filter(file -> named.contains(file.fileId())).toList();
+	}
+
+	/**
+	 * Sends a message, in the place of an earlier one if there is a replacement.
+	 *
+	 * @param replacement
+	 *        What the message replaces, <code>null</code> for a plain send. An edited message carries
+	 *        the files it keeps: the files attached to the message being written stay for that one.
+	 */
+	private ChatSendReply sendTurn(Map<String, Object> args, ChatProcessor.Replacement replacement) {
 		Person person = actingPerson();
 		if (person == null) {
 			return status(STATUS_FORBIDDEN);
 		}
-		boolean edit = fromTurn != null;
+		boolean edit = replacement != null;
 		// The conversation the send goes to: the named chat, else the new conversation the control
 		// shows, whose files and text the chat the send creates takes over.
 		ConversationRuntime target = runtimeFor(blankToNull(stringArg(args, ARG_SESSION_ID)));
@@ -1208,7 +1252,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		List<ChatAttachments.Entry> attached = edit ? List.of() : draft.entries();
 		String text = stringArg(args, ARG_TEXT);
 		String message = text == null ? "" : text.trim();
-		if (message.isEmpty() && attached.isEmpty()) {
+		if (message.isEmpty() && attached.isEmpty() && (!edit || replacement.files().isEmpty())) {
 			return status(STATUS_ERROR);
 		}
 		ApprovalMode shown;
@@ -1290,7 +1334,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		boolean sent = false;
 		try {
 			ChatSendReply reply =
-				sendInto(runtime, person, sessionId, message, attached, shown, args, fromTurn, spendReading);
+				sendInto(runtime, person, sessionId, message, attached, shown, args, replacement, spendReading);
 			sent = STATUS_PROCESSING.equals(reply.getStatus());
 			if (sent) {
 				runtime.attachments(person).removeAll(attached);
@@ -1353,7 +1397,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	private static ChatSendReply firstSendRefusal(Person person,
 			BackendFeatures features, ChatProcessor.ChatRunOptions options, List<ChatAttachments.Entry> attached,
 			RunLimits.SpendReading spendReading) {
-		SendRefusal refusal = sendRefusal(features, person, options, attached);
+		SendRefusal refusal = sendRefusal(features, person, options, ChatAttachments.filesOf(attached));
 		if (refusal != null) {
 			return refused(refusal);
 		}
@@ -1373,7 +1417,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 *        framework's own agent.
 	 */
 	private static SendRefusal sendRefusal(BackendFeatures features, Person person,
-			ChatProcessor.ChatRunOptions options, List<ChatAttachments.Entry> attached) {
+			ChatProcessor.ChatRunOptions options, List<AttachmentPolicy.MessageFile> files) {
 		// A conversation a backend answers runs no agent of this application, so what the agent policy
 		// says about the account's agents does not apply to it; what the backend supports does.
 		if (features == null) {
@@ -1384,7 +1428,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		}
 		// The files were checked against the same policy when they were attached; the answerer of the
 		// conversation may have changed since.
-		ResKey notCarried = ChatAttachments.refusal(attached, ConversationBackendService.attachmentPolicy(features));
+		ResKey notCarried = ConversationBackendService.attachmentPolicy(features).check(files);
 		return notCarried == null ? null : SendRefusal.forbidden(Resources.getInstance().getString(notCarried));
 	}
 
@@ -1397,7 +1441,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 */
 	private ChatSendReply sendInto(ConversationRuntime runtime, Person person, String sessionId,
 			String message, List<ChatAttachments.Entry> attached, ApprovalMode shown, Map<String, Object> args,
-			Integer fromTurn, RunLimits.SpendReading spendReading) {
+			ChatProcessor.Replacement replacement, RunLimits.SpendReading spendReading) {
 		// The turn runs with the mode the switch shows at the send, whatever reached the server
 		// before: a switch still on its way must not make the turn ask while the browser answers by
 		// itself, or approve while the person sees the switch off.
@@ -1411,28 +1455,20 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		ChatProcessor.ChatRunOptions options = runOptions(args, effort);
 		ConversationBackend backend =
 			ChatTranscripts.backendOf(ChatSessionIds.accessibleSession(sessionId, person, SimpleBoundCommandGroup.WRITE));
-		SendRefusal refusal = sendRefusal(featuresOf(backend), person, options, attached);
+		SendRefusal refusal = sendRefusal(featuresOf(backend), person, options,
+			replacement == null ? ChatAttachments.filesOf(attached) : filesOf(replacement));
 		if (refusal != null) {
 			return refused(refusal);
 		}
-		int removedTurns = 0;
-		if (fromTurn != null) {
-			// Before the turns are dropped: an edit refused afterwards would have removed what the
-			// user still has and given them nothing in its place.
-			String noRoom = ChatProcessor.noRoomReason(person, spendReading, backend == null ? options : null);
-			if (noRoom != null) {
-				return status(STATUS_REJECTED).setReason(noRoom);
-			}
-			ChatState chat = runtime.chatState(person);
-			removedTurns = removeTurnsFrom(chat, person, fromTurn.intValue()).turns();
-		}
 		runtime.chatState(person).setEffort(effort);
-		ChatProcessor.SendResult result = ChatProcessor.sendMessage(runtime, origin(person),
-			userName(person), message, ChatAttachments.contentOf(attached), options, _offers.facts(),
-			spendReading, fromTurn != null);
+		ChatProcessor.SendResult result = replacement == null
+			? ChatProcessor.sendMessage(runtime, origin(person), userName(person), message,
+				ChatAttachments.contentOf(attached), options, _offers.facts(), spendReading)
+			: ChatProcessor.resendMessage(runtime, origin(person), userName(person), message, replacement, options,
+				_offers.facts(), spendReading);
 		ChatSendReply reply = sendResult(result);
-		if (fromTurn != null) {
-			reply.setRemovedTurns(Integer.valueOf(removedTurns));
+		if (replacement != null) {
+			reply.setRemovedTurns(Integer.valueOf(result.getRemovedTurns()));
 		}
 		if (result.getTaskId() != null) {
 			reply.setSessionId(sessionId).setFeatures(ChatTranscripts.featuresDto(backend));
@@ -1479,15 +1515,28 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		}
 		String effort = blankToNull(stringArg(args, ARG_EFFORT));
 		ChatProcessor.ChatRunOptions options = runOptions(args, effort);
-		// Before the turn is removed, not after: a regenerate that is refused must leave the answer it
-		// was going to replace where it is.
+		// Everything that refuses is asked before the turn is removed: a regenerate that is refused must
+		// leave the answer it was going to replace where it is.
 		ConversationBackend backend = ChatTranscripts.backendOf(session);
-		SendRefusal refusal = backend == null
-			? SendRefusal.forRun(person, options)
+		SendRefusal unsupported = backend == null ? null
 			: SendRefusal.unsupported(backend.features().regenerate(),
 				com.top_logic.ai.chat.backend.I18NConstants.REGENERATE_NOT_SUPPORTED);
+		if (unsupported != null) {
+			return refused(unsupported);
+		}
+		ChatState chat = runtime.chatState(person);
+		Turn last = turnAt(chat, chat.log().turnCount() - 1);
+		String message = last == null ? "" : userTextOf(last);
+		ChatProcessor.Replacement replacement = new ChatProcessor.Replacement(last,
+			last == null ? List.of() : userFilesOf(last), last != null && last.edited());
+		SendRefusal refusal = sendRefusal(featuresOf(backend), person, options, filesOf(replacement));
 		if (refusal != null) {
 			return refused(refusal);
+		}
+		if (message.isBlank() && replacement.files().isEmpty()) {
+			// There is no message, or the last turn is none that a message of the user opened, e.g. one
+			// for the news of subagents.
+			return status(STATUS_ERROR);
 		}
 		// One reading of the account's spend for the pre-check here, the send's and the run's (#835).
 		RunLimits.SpendReading spendReading = RunLimits.spendReading(person);
@@ -1495,22 +1544,12 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		if (noRoom != null) {
 			return status(STATUS_REJECTED).setReason(noRoom);
 		}
-		ChatState chat = runtime.chatState(person);
-		int turnCount = chat.log().turnCount();
-		if (turnCount == 0) {
-			return status(STATUS_ERROR);
-		}
-		Removed removed = removeTurnsFrom(chat, person, turnCount - 1);
-		if (removed.text().isEmpty()) {
-			return status(STATUS_ERROR);
-		}
 		chat.setEffort(effort);
-		ChatProcessor.SendResult result = ChatProcessor.sendMessage(runtime, origin(person),
-			userName(person), removed.text(), List.of(), options, _offers.facts(), spendReading,
-			removed.edited());
+		ChatProcessor.SendResult result = ChatProcessor.resendMessage(runtime, origin(person),
+			userName(person), message, replacement, options, _offers.facts(), spendReading);
 		return sendResult(result)
-			.setRemovedTurns(Integer.valueOf(removed.turns()))
-			.setText(removed.text());
+			.setRemovedTurns(Integer.valueOf(result.getRemovedTurns()))
+			.setText(message);
 	}
 
 	/**
@@ -1944,55 +1983,16 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		return name == null ? ANONYMOUS_NAME : name;
 	}
 
-	/**
-	 * What a truncation took away.
-	 *
-	 * @param turns
-	 *        How many turns went.
-	 * @param text
-	 *        The user text of the first of them.
-	 * @param edited
-	 *        Whether that text was an {@link Turn#edited() edited} message.
-	 */
-	private record Removed(int turns, String text, boolean edited) {
-		// Pure data.
+	/** The files a message takes over from the one it replaces, as an {@link AttachmentPolicy} looks at them. */
+	private static List<AttachmentPolicy.MessageFile> filesOf(ChatProcessor.Replacement replacement) {
+		return replacement.files().stream()
+			.map(file -> new AttachmentPolicy.MessageFile(file.name(), file.size())).toList();
 	}
 
-	/**
-	 * Removes turn {@code fromTurn} and everything after it from the live session and from what is
-	 * recorded for it.
-	 *
-	 * <p>
-	 * Three things hold a copy of a conversation and all three have to forget it: the conversation
-	 * memory the model is given, the conversation log the UI is rebuilt from, and the recorded turns
-	 * in the knowledge base. Ratings of removed turns go with them - they describe answers that no
-	 * longer exist - and the chat's token total drops by the runs that went.
-	 * </p>
-	 *
-	 * @param chat
-	 *        The chat to remove the turns from.
-	 */
-	private Removed removeTurnsFrom(ChatState chat, Person person, int fromTurn) {
-		List<Turn> turns = chat.log().turns();
-		if (fromTurn < 0 || fromTurn >= turns.size()) {
-			return new Removed(0, "", false);
-		}
-		Turn first = turns.get(fromTurn);
-		int removed = chat.removeTurnsFrom(fromTurn);
-		String sessionId = chat.sessionId();
-		if (sessionId != null) {
-			// Guarded again here, not only in the handler: this is the call that deletes, and it must
-			// be impossible to reach it through a path that forgot to ask whether it may.
-			TLObject session =
-				ChatHistoryService.findAccessibleSession(sessionId, person, SimpleBoundCommandGroup.WRITE);
-			if (session != null && isWritable(session)) {
-				ChatHistoryService.truncateConversation(session, fromTurn);
-				// The truncation was committed on the store's writer thread.
-				HistoryUtils.updateSessionRevision();
-				chat.setTokenUsage(ChatHistoryService.tokenUsage(session));
-			}
-		}
-		return new Removed(removed, userTextOf(first), first.edited());
+	/** The files the user sent with the message of a turn. */
+	private static List<Part.FilePart> userFilesOf(Turn turn) {
+		return turn.userParts().stream()
+			.filter(Part.FilePart.class::isInstance).map(Part.FilePart.class::cast).toList();
 	}
 
 	/** The text the user contributed to a turn, joined over its parts. */

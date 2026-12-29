@@ -112,6 +112,20 @@ public class ConversationLogReplay {
 		return replay(log, partId);
 	}
 
+	/**
+	 * The messages of the user a turn opens with, as every later replay of the turn gives them to the
+	 * model: what a run adds to its conversation before it starts.
+	 *
+	 * @param log
+	 *        The log of the turn, which knows the {@link ConversationLog#files() files} of the
+	 *        conversation.
+	 */
+	public static List<Message> userMessages(ConversationLog log, Turn turn) {
+		ConversationLogReplay replay = new ConversationLogReplay(log.files(), null);
+		replay.replayUserParts(turn);
+		return replay._messages;
+	}
+
 	private static List<Message> replay(ConversationLog log, String stopPartId) {
 		ConversationLogReplay replay = new ConversationLogReplay(log.files(), stopPartId);
 		for (Turn turn : log.turns()) {

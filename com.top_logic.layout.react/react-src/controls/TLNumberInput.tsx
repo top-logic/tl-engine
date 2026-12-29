@@ -3,7 +3,7 @@ import {
   useTLState,
   useTLTypingField,
   rootClassName,
-  useFieldLabelProps,
+  useFieldLabelProps, useFieldOffersReset,
   fieldInputId,
   usePart,
 } from 'tl-react-bridge';
@@ -58,6 +58,7 @@ const TLNumberInput: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState<Partial<NumberInputStateJson>>();
   const inputId = fieldInputId(controlId);
   const labelProps = useFieldLabelProps(controlId, inputId);
+  const offersReset = useFieldOffersReset(controlId);
   const { text, setText, commit, onBlur, onKeyDown } = useTLTypingField({ emptyValue: null });
   const TextInput = usePart('TextInput');
   const FieldValue = usePart('FieldValue');
@@ -96,7 +97,7 @@ const TLNumberInput: React.FC<TLCellProps> = ({ controlId }) => {
         tooltip={state.hasError === true ? state.errorMessage : undefined}
         className={rootClassName(state) || undefined}
         suffix={unit}
-        action={offersClearOnRequest(state, text !== '') ? <ClearButton onClick={handleClear} /> : undefined}
+        action={offersClearOnRequest(state, text !== '', offersReset) ? <ClearButton onClick={handleClear} /> : undefined}
         onChange={setText}
         onBlur={onBlur}
         onKeyDown={onKeyDown}

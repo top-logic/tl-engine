@@ -21,11 +21,13 @@ import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.Format;
+import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.layout.configedit.ConfigSelectFieldModel;
 import com.top_logic.layout.form.model.SelectFieldModel;
+import com.top_logic.layout.form.values.edit.IdentityOptionMapping;
 import com.top_logic.layout.form.values.edit.OptionMapping;
 
 /**
@@ -115,6 +117,49 @@ public class TestConfigSelectFieldModel extends TestCase {
 
 		/** @see #getShapes() */
 		void setShapes(List<String> value);
+
+		/** Property name for {@link #getRequiredColor()}. */
+		String REQUIRED_COLOR = "requiredColor";
+
+		/** A color that must be chosen. */
+		@Name(REQUIRED_COLOR)
+		@Mandatory
+		Color getRequiredColor();
+	}
+
+	/**
+	 * Nothing is selected for an unset mandatory property, and its first constant can be picked,
+	 * whether or not the options are translated.
+	 */
+	public void testUnsetMandatoryEnum() {
+		OptionMapping byName = new OptionMapping() {
+			@Override
+			public Object toSelection(Object option) {
+				return Color.valueOf((String) option);
+			}
+
+			@Override
+			public Object asOption(Iterable<?> allOptions, Object selection) {
+				return ((Color) selection).name();
+			}
+		};
+		assertFirstPickIsStored(Arrays.asList(Color.values()), IdentityOptionMapping.INSTANCE);
+		assertFirstPickIsStored(Arrays.asList("RED", "GREEN", "BLUE"), byName);
+	}
+
+	private void assertFirstPickIsStored(List<?> options, OptionMapping mapping) {
+		TestConfig config = TypedConfiguration.newConfigItem(TestConfig.class);
+		PropertyDescriptor property = config.descriptor().getProperty(TestConfig.REQUIRED_COLOR);
+		ConfigSelectFieldModel model = new ConfigSelectFieldModel(config, property, options, false, mapping);
+		assertNull(model.getValue());
+		assertFalse(model.isDirty());
+
+		// A select control hands back a list.
+		model.setValue(Arrays.asList(options.get(0)));
+
+		assertEquals(options.get(0), model.getValue());
+		assertTrue(config.valueSet(property));
+		assertEquals(Color.RED, config.getRequiredColor());
 	}
 
 	/**

@@ -5,6 +5,8 @@
  */
 package com.top_logic.ai.core.agent;
 
+import java.util.List;
+
 import junit.framework.Test;
 import junit.framework.TestCase;
 import junit.framework.TestSuite;
@@ -20,6 +22,9 @@ import com.top_logic.ai.core.provider.I18NConstants;
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.provider.LLMProviderServiceFixture;
 import com.top_logic.ai.core.provider.ModelRef;
+import com.top_logic.ai.core.provider.ProviderRequest;
+import com.top_logic.ai.core.provider.ReasoningEffort;
+import com.top_logic.ai.core.provider.ReasoningSetting;
 import com.top_logic.ai.core.provider.vertex.VertexAnthropicProvider;
 import com.top_logic.ai.core.provider.vertex.VertexProviderConfig;
 import com.top_logic.ai.core.security.DefaultSecurityContextFactory;
@@ -137,6 +142,58 @@ public class TestAgentRuntimeService extends TestCase {
 								</authentication>
 							</provider>
 						</providers>
+					</instance>""");
+
+	/** A provider of each protocol, whose models offer different reasoning levels. */
+	private static final String PROTOCOLS = ServiceConfigFixture.file(LLMProviderService.class.getName(), """
+					<instance class="com.top_logic.ai.core.provider.LLMProviderService">
+						<providers>
+							<provider class="com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig"
+								catalog-provider-id=""
+								models="claude-model"
+								name="claude"
+							>
+								<authentication>
+									<api-key>
+										<secret class="test.com.top_logic.basic.credential.FixedSecretSource"
+											value="test"/>
+									</api-key>
+								</authentication>
+							</provider>
+							<provider class="com.top_logic.ai.core.provider.openai.ResponsesProviderConfig"
+								base-url="https://responses.example.com"
+								catalog-provider-id=""
+								models="responses-model"
+								name="responses"
+							>
+								<authentication>
+									<api-key>
+										<secret class="test.com.top_logic.basic.credential.FixedSecretSource"
+											value="test"/>
+									</api-key>
+								</authentication>
+							</provider>
+							<provider class="com.top_logic.ai.core.provider.openai.ChatCompletionsProviderConfig"
+								base-url="https://completions.example.com"
+								catalog-provider-id=""
+								models="completions-model"
+								name="completions"
+							>
+								<authentication>
+									<api-key>
+										<secret class="test.com.top_logic.basic.credential.FixedSecretSource"
+											value="test"/>
+									</api-key>
+								</authentication>
+							</provider>
+						</providers>
+						<model-catalog>
+							<model-overrides>
+								<model name="claude-model" reasoning-levels="low, medium, high, max"/>
+								<model name="responses-model" reasoning-levels="none, low, high"/>
+								<model name="completions-model" reasoning-levels="high, xhigh"/>
+							</model-overrides>
+						</model-catalog>
 					</instance>""");
 
 	private LLMProviderService _providers;
@@ -289,6 +346,55 @@ public class TestAgentRuntimeService extends TestCase {
 			assertTrue(message, message.contains("vertex/" + OPUS));
 		}
 		assertFalse(AgentRuntimeService.isRunning());
+	}
+
+	/** The reasoning effort of an agent reaches the model options, whatever protocol serves its model. */
+	public void testReasoningEffortOfAnyProvider() throws Exception {
+		startOn(PROTOCOLS, agents("""
+			<agent name="Claude" model="claude-model" reasoning-effort="max"/>
+			<agent name="Responses" model="responses-model" reasoning-effort="max"/>
+			<agent name="Completions" model="completions-model" reasoning-effort="low"/>
+			<agent name="Unset" model="claude-model"/>
+			"""));
+
+		assertReasoning("Claude", new ReasoningSetting.Level(ReasoningEffort.MAX, ReasoningEffort.MAX, "max"));
+		assertReasoning("Responses", new ReasoningSetting.Level(ReasoningEffort.MAX, ReasoningEffort.HIGH, "high"));
+		assertReasoning("Completions", new ReasoningSetting.Level(ReasoningEffort.LOW, ReasoningEffort.HIGH, "high"));
+		assertReasoning("Unset", null);
+	}
+
+	/** The case of an effort in the configuration does not matter. */
+	public void testReasoningEffortIgnoresCase() throws Exception {
+		startOn(PROTOCOLS, agents("<agent name=\"Claude\" model=\"claude-model\" reasoning-effort=\"HIGH\"/>"));
+
+		assertReasoning("Claude", new ReasoningSetting.Level(ReasoningEffort.HIGH, ReasoningEffort.HIGH, "high"));
+	}
+
+	/** A value outside the scale and an unknown property are errors of the configuration. */
+	public void testInvalidReasoningEffort() {
+		for (String attribute : List.of("reasoning-effort=\"enormous\"", "thinking-effort=\"high\"")) {
+			try {
+				ServiceConfigFixture.read(AgentRuntimeService.class,
+					agents("<agent name=\"App_Agent\" " + attribute + "/>"));
+				fail("Must be refused: " + attribute);
+			} catch (ConfigurationException | ConfigurationError ex) {
+				String name = attribute.substring(0, attribute.indexOf('='));
+				assertTrue(ex.getMessage(), ex.getMessage().contains(name) || ex.getMessage().contains("enormous"));
+			}
+		}
+	}
+
+	private void assertReasoning(String agent, ReasoningSetting expected) {
+		AgentModelAssignment assignment = _runtime.resolveModelAssignment(agent);
+		assertEquals(expected,
+			AgentFactory.buildModelOptions(assignment, _providers.getModel(assignment.model()))
+				.get(ProviderRequest.REASONING));
+	}
+
+	private static String agents(String agents) {
+		return ServiceConfigFixture.file(AgentRuntimeService.class.getName(),
+			"<instance class=\"com.top_logic.ai.core.agent.AgentRuntimeService\"><agent-overrides>" + agents
+				+ "</agent-overrides></instance>");
 	}
 
 	private static String defaultModel(String model) {

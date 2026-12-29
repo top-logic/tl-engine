@@ -6,7 +6,10 @@
 package com.top_logic.ai.chat.layout;
 
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 
@@ -38,6 +41,9 @@ import com.top_logic.ai.core.agent.event.AgentEventListener;
 import com.top_logic.ai.core.cost.Money;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.model.AgentSession;
+import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
+import com.top_logic.ai.core.execution.model.UsagePurpose;
+import com.top_logic.ai.core.execution.model.UsageRecord;
 import com.top_logic.ai.core.limits.RunLimitExceededException;
 import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.Message;
@@ -55,6 +61,7 @@ import com.top_logic.basic.module.ModuleUtil;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
+import com.top_logic.model.TLClassifier;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.util.model.ModelService;
 
@@ -145,6 +152,27 @@ public class TestChatTitleService extends BasicTestCase {
 			window.chatState(_owner).chat().getMessages().size());
 		assertEquals("The run of the answer alone is recorded.", 1,
 			AgentExecutionStore.getInstance().executionsOf(chat).size());
+	}
+
+	/** The title is booked as such on the chat it is for and on the owner, beside the answer. */
+	public void testTheTitleIsBookedOnTheChat() throws Exception {
+		AgentSession chat = chat(ChatTitles.provisional(QUESTION));
+
+		send(window(chat), QUESTION);
+		awaitTitles();
+
+		// Reads on the thread that writes the records, and hence after them.
+		AgentExecutionStore.getInstance().usageLedger().spentSince(_owner, null);
+		HistoryUtils.updateSessionRevision();
+		Map<TLClassifier, UsageRecord> booked = new HashMap<>();
+		for (Object record : chat.tReferers(TlAiExecutionFactory.getSessionUsageRecordAttr())) {
+			UsageRecord usage = (UsageRecord) record;
+			assertEquals(_owner, usage.getAccount());
+			assertNull("One record per purpose.", booked.put(usage.getPurpose(), usage));
+		}
+		assertEquals(Set.of(UsagePurpose.answerClassifier(), UsagePurpose.titleClassifier()), booked.keySet());
+		assertEquals(ChatTitleService.agent(), booked.get(UsagePurpose.titleClassifier()).getAgent());
+		assertEquals(AGENT, booked.get(UsagePurpose.answerClassifier()).getAgent());
 	}
 
 	/** The chat takes the next message while the title is being formulated. */

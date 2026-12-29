@@ -21,9 +21,8 @@ package com.top_logic.ai.core.provider;
  * @param maxTurns           max agent loop turns, or {@code null} for default
  * @param temperature        temperature, or {@code null} for default
  * @param topP               top-p sampling, or {@code null} for default
- * @param thinkingEffort     Anthropic thinking effort (low/medium/high/max), or {@code null}
  * @param topK               Anthropic top-k, or {@code null}
- * @param reasoningEffort    <code>OpenAI</code>/<code>xAI</code> reasoning effort (low/medium/high), or {@code null}
+ * @param reasoningEffort    how much the model is wished to reason, or {@code null} to leave it to the model
  * @param reasoningSummary   <code>OpenAI</code>/<code>xAI</code> reasoning summary (auto/detailed), or {@code null}
  * @param toolChoice         tool choice (AUTO/REQUIRED/NONE), or {@code null} for provider default
  * @param timeoutSeconds     request timeout, or {@code null} for default
@@ -39,9 +38,8 @@ public record AgentModelAssignment(
 		Integer maxTurns,
 		Double temperature,
 		Double topP,
-		String thinkingEffort,
 		Integer topK,
-		String reasoningEffort,
+		ReasoningEffort reasoningEffort,
 		String reasoningSummary,
 		String toolChoice,
 		Integer timeoutSeconds,
@@ -52,41 +50,18 @@ public record AgentModelAssignment(
 	 * Returns a copy of this assignment using a different model, keeping all tuning parameters.
 	 */
 	public AgentModelAssignment withModel(ModelRef newModel) {
-		return new AgentModelAssignment(newModel, maxTokens, contextWindow, maxTurns, temperature, topP,
-			thinkingEffort, topK, reasoningEffort, reasoningSummary, toolChoice, timeoutSeconds, maxRetries,
-			maxToolResultChars);
+		return new AgentModelAssignment(newModel, maxTokens, contextWindow, maxTurns, temperature, topP, topK,
+			reasoningEffort, reasoningSummary, toolChoice, timeoutSeconds, maxRetries, maxToolResultChars);
 	}
 
 	/**
-	 * Returns a copy of this assignment with a different Anthropic thinking effort.
+	 * Returns a copy of this assignment with a different wish for the reasoning of the model.
 	 *
 	 * @param newEffort
-	 *        one of {@link EffortLevels#THINKING}, or {@code null} for the catalog default
+	 *        See {@link #reasoningEffort()}, or {@code null} to leave it to the model.
 	 */
-	public AgentModelAssignment withThinkingEffort(String newEffort) {
-		return new AgentModelAssignment(model, maxTokens, contextWindow, maxTurns, temperature, topP,
-			newEffort, topK, reasoningEffort, reasoningSummary, toolChoice, timeoutSeconds, maxRetries,
-			maxToolResultChars);
-	}
-
-	/**
-	 * Returns a copy of this assignment with a different {@code OpenAI}/{@code xAI} reasoning effort.
-	 *
-	 * @param newEffort
-	 *        one of {@link EffortLevels#REASONING}, or {@code null} for the catalog default
-	 */
-	public AgentModelAssignment withReasoningEffort(String newEffort) {
-		return new AgentModelAssignment(model, maxTokens, contextWindow, maxTurns, temperature, topP,
-			thinkingEffort, topK, newEffort, reasoningSummary, toolChoice, timeoutSeconds, maxRetries,
-			maxToolResultChars);
-	}
-
-	/**
-	 * The effort actually in force, whichever of the two fields carries it.
-	 *
-	 * @return {@code null} when neither is set
-	 */
-	public String effectiveEffort() {
-		return thinkingEffort != null ? thinkingEffort : reasoningEffort;
+	public AgentModelAssignment withReasoningEffort(ReasoningEffort newEffort) {
+		return new AgentModelAssignment(model, maxTokens, contextWindow, maxTurns, temperature, topP, topK,
+			newEffort, reasoningSummary, toolChoice, timeoutSeconds, maxRetries, maxToolResultChars);
 	}
 }

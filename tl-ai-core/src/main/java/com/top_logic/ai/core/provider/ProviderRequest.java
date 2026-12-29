@@ -54,10 +54,17 @@ public record ProviderRequest(
 		Set<String> deferredTools) {
 
 	/**
-	 * Key of the {@link #modelOptions() model option} with the thinking effort of a model of the
-	 * family {@link ApiFamilies#ANTHROPIC} ({@code low}, {@code medium}, {@code high}, {@code max}).
+	 * Key of the {@link #modelOptions() model option} with the {@link ReasoningSetting} of the model,
+	 * the same for every provider. Without this option, the reasoning is left to the model.
 	 */
-	public static final String THINKING_EFFORT = "thinking_effort";
+	public static final String REASONING = "reasoning";
+
+	/**
+	 * Key of the {@link #modelOptions() model option} with the kind of summary of its reasoning a model
+	 * of the family {@link ApiFamilies#OPENAI} or {@link ApiFamilies#XAI} gives ({@code auto},
+	 * {@code detailed}).
+	 */
+	public static final String REASONING_SUMMARY = "reasoning_summary";
 
 	/**
 	 * Key of the {@link #modelOptions() model option} with the {@code top_k} sampling parameter of a

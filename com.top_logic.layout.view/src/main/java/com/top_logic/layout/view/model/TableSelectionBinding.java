@@ -18,7 +18,9 @@ import com.top_logic.table.SelectionMode;
  *
  * <p>
  * The keys of the binding are the {@link Row#key() row keys}, and a table displays several selected
- * rows in {@link SelectionMode#MULTI} only.
+ * rows in {@link SelectionMode#MULTI} only. A row the table does not let the user
+ * {@link TableViewControl#setSelectable(java.util.function.Predicate) select} is refused: its object
+ * is taken out of the channel value.
  * </p>
  *
  * <p>
@@ -61,6 +63,7 @@ public class TableSelectionBinding extends SelectionChannelBinding {
 		_table = table;
 
 		table.addSelectionListener(_selectionListener);
+		table.setContextMenuTargets(this::contextMenuTarget);
 
 		attach();
 	}
@@ -74,6 +77,11 @@ public class TableSelectionBinding extends SelectionChannelBinding {
 	 * and scrolled into view, and a selected row whose object is gone from the table's data gives the
 	 * channel up to whatever is left of the selection. A selected row that a filter or a collapsed
 	 * group merely hides is still part of the data and keeps the channel value.
+	 * </p>
+	 *
+	 * <p>
+	 * To be called as well after {@link TableViewControl#repaintRows()}, when it may have dropped rows
+	 * from the selection that can no longer be selected.
 	 * </p>
 	 */
 	public void rowsRefreshed() {
@@ -95,6 +103,11 @@ public class TableSelectionBinding extends SelectionChannelBinding {
 		return _table.getSelectionMode() == SelectionMode.MULTI;
 	}
 
+	@Override
+	protected Set<Object> refusedKeys(Set<Object> keys) {
+		return _table.lockedKeys(keys);
+	}
+
 	/**
 	 * {@inheritDoc}
 	 *
@@ -106,6 +119,7 @@ public class TableSelectionBinding extends SelectionChannelBinding {
 	@Override
 	protected void detach() {
 		_table.removeSelectionListener(_selectionListener);
+		_table.setContextMenuTargets(null);
 	}
 
 }

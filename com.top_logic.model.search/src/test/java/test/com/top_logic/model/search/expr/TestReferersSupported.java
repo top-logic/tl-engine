@@ -173,6 +173,13 @@ public class TestReferersSupported extends AbstractSearchExpressionTest {
 	 * Adds the test model to the application model.
 	 */
 	static Test setupModel(Test test) {
+		return setupModel(test, TestReferersSupported.class);
+	}
+
+	/**
+	 * Adds the model that is stored next to the given test class to the application model.
+	 */
+	static Test setupModel(Test test, Class<?> testClass) {
 		return new ThreadContextSetup(test) {
 			@Override
 			protected void doSetUp() throws Exception {
@@ -180,7 +187,7 @@ public class TestReferersSupported extends AbstractSearchExpressionTest {
 					.beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE)) {
 					DynamicModelService.extendModel(new AssertProtocol(), ModelService.getApplicationModel(),
 						ModelService.getInstance().getFactory(),
-						ClassRelativeBinaryContent.withSuffix(TestReferersSupported.class, "model.xml"));
+						ClassRelativeBinaryContent.withSuffix(testClass, "model.xml"));
 					tx.commit();
 				}
 			}

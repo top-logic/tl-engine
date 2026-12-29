@@ -10,7 +10,11 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -162,6 +166,67 @@ public class TestTurnRecording extends BasicTestCase {
 				&& html.contains("Today is Wednesday.") && html.contains("search"));
 		assertEquals("Thinking without text is not shown: " + html, 2, html.split("aiTrThinking", -1).length);
 		assertFalse(html, html.contains("opaque"));
+	}
+
+	/** The transcript names a background subagent and shows its task, state and answer, all as text. */
+	public void testTranscriptShowsSubagents() {
+		String html = transcriptOf(new Part.SubagentPart("sa-part", Instant.now(), "sa-<7>", "<b>worker</b>",
+			"<img src=x onerror=alert(1)>", "call-3", "run-sa-1", Part.SubagentStatus.DONE, "<script>alert(2)</script>"));
+
+		assertFalse(html, html.contains("errorFragmentContainer"));
+		assertFalse(html, html.contains("<img") || html.contains("<script") || html.contains("<b>worker"));
+		assertTrue(html, html.contains("&lt;b>worker") || html.contains("&lt;b&gt;worker"));
+		assertTrue(html, html.contains("&lt;img src=x onerror=alert(1)"));
+		assertTrue(html, html.contains("&lt;script"));
+		assertTrue(html, html.contains("sa-&lt;7") && html.contains("aiTrState-DONE"));
+	}
+
+	/**
+	 * Every kind of part a run records has a name and a rendering in the transcript: a part of a new
+	 * kind needs an entry here, and with it one in the macro.
+	 */
+	public void testTranscriptShowsEveryKindOfPart() {
+		Instant now = Instant.now();
+		Map<Part, String> parts = new LinkedHashMap<>();
+		parts.put(new Part.TextPart("p-text", now, "SHOWN"), "text");
+		parts.put(new Part.FilePart("p-file", now, "AgentFile:1", "SHOWN", "text/csv", 3), "file");
+		parts.put(new Part.ThinkingPart("p-thinking", now, "SHOWN", null), "thinking");
+		parts.put(Part.ToolCallPart.started("p-call", now, "SHOWN", "{}", ToolMode.READ), "tool_call");
+		parts.put(new Part.ApprovalPart("p-approval", now, "p-call", "SHOWN", "{}", "", ToolMode.READ, "", null, null,
+			null, null), "approval");
+		parts.put(new Part.InteractionPart("p-interaction", now, "QUESTION", "SHOWN", "", List.of(), false, null, null),
+			"interaction");
+		parts.put(new Part.SystemPart("p-system", now, Part.SystemEventType.USER_MESSAGE, "SHOWN"), "system");
+		parts.put(Part.DelegationPart.started("p-delegation", now, "lead", "SHOWN", "", "call"), "delegation");
+		parts.put(new Part.SubagentPart("p-subagent", now, "sa-1", "SHOWN", "", "call", "",
+			Part.SubagentStatus.RUNNING, ""), "subagent");
+		parts.put(new Part.CompactionPart("p-compaction", now, 100, 10, "SHOWN", null), "compaction");
+		parts.put(new Part.ErrorPart("p-error", now, "kind", "SHOWN"), "error");
+		parts.put(new Part.TransactionPart("p-transaction", now, Part.TransactionType.COMMITTED, 1, "SHOWN", null),
+			"transaction");
+
+		assertEquals(Set.of(Part.class.getPermittedSubclasses()),
+			parts.keySet().stream().map(Object::getClass).collect(Collectors.toSet()));
+		parts.forEach((part, type) -> {
+			String html = transcriptOf(part);
+			assertFalse(html, html.contains("errorFragmentContainer"));
+			assertTrue(type + " is not rendered: " + html, html.contains("SHOWN"));
+			assertTrue(html, html.contains("aiTrKind"));
+			assertFalse(type + " has no name: " + html, html.contains("aiTrKind\">" + type + "<"));
+		});
+	}
+
+	/** The transcript of a run whose only turn holds the given part. */
+	private static String transcriptOf(Part part) {
+		AgentExecutionStore store = AgentExecutionStore.getInstance();
+		AgentExecution run = newRun(store, "turns-transcript-" + part.id());
+		ConversationLog log = new ConversationLog();
+		com.top_logic.ai.core.session.Turn turn = log.startTurn();
+		turn.setUserParts(List.of());
+		turn.addAssistantPart(part);
+		log.completeTurn();
+		store.writeTurns(run, ConversationLogSerializer.toDtos(log.turns()));
+		return transcriptHtml(reread(run));
 	}
 
 	/** The derived attribute {@code transcriptHtml} of the given run, as the agent activity monitor shows it. */

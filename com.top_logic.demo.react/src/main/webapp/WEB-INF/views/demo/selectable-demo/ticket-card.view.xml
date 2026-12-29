@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	A ticket as a card of the object list: its name, its status and a button closing or reopening it. The
+	button belongs to the content of the card, so it stays available while the card is locked.
+-->
+<view>
+	<channels>
+		<channel name="ticket"/>
+		<derived-channel name="name"
+			expr="$ticket.get(`demo.tickets:Ticket#name`)"
+			inputs="ticket"
+		/>
+		<derived-channel name="status"
+			expr="$ticket.get(`demo.tickets:Ticket#status`)"
+			inputs="ticket"
+		/>
+	</channels>
+	<panel
+		appearance="card"
+		with-inset="true"
+	>
+		<text
+			input="name"
+			variant="body-strong"
+		/>
+		<stack
+			align="center"
+			direction="row"
+			justify="space-between"
+		>
+			<text input="status"/>
+			<stack direction="row">
+				<button
+					appearance="ghost"
+					size="small"
+				>
+					<action class="com.top_logic.layout.view.command.GenericViewCommand"
+						image="css:bi bi-arrow-counterclockwise"
+						inputs="ticket"
+					>
+						<label>
+							<en>Reopen</en>
+							<de>Wiedereröffnen</de>
+						</label>
+						<executability>
+							<visible-if expr="$ticket.get(`demo.tickets:Ticket#status`) == `demo.tickets:TicketStatus#closed`"/>
+						</executability>
+						<with-transaction>
+							<execute-script function="$ticket.set(`demo.tickets:Ticket#status`, `demo.tickets:TicketStatus#open`)"/>
+						</with-transaction>
+					</action>
+				</button>
+				<button
+					appearance="ghost"
+					size="small"
+				>
+					<action class="com.top_logic.layout.view.command.GenericViewCommand"
+						image="css:bi bi-check2-circle"
+						inputs="ticket"
+					>
+						<label>
+							<en>Close</en>
+							<de>Schließen</de>
+						</label>
+						<executability>
+							<visible-if expr="$ticket != null &amp;&amp; $ticket.get(`demo.tickets:Ticket#status`) != `demo.tickets:TicketStatus#closed`"/>
+						</executability>
+						<with-transaction>
+							<execute-script function="$ticket.set(`demo.tickets:Ticket#status`, `demo.tickets:TicketStatus#closed`)"/>
+						</with-transaction>
+					</action>
+				</button>
+			</stack>
+		</stack>
+	</panel>
+</view>

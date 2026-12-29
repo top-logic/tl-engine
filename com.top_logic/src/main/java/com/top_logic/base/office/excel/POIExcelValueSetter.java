@@ -53,6 +53,9 @@ public class POIExcelValueSetter implements POITypeSupporter {
 	/** The cell style for date fields. */
 	private final CellStyle dateStyle;
 
+	/** The cell style for date fields with a time, created on demand. */
+	private CellStyle _dateTimeStyle;
+
 	/**  A holder for all shapes of a sheet, used to render comments. */
 	private Drawing patriarch;
 
@@ -83,6 +86,14 @@ public class POIExcelValueSetter implements POITypeSupporter {
 	@Override
 	public CellStyle getDateStyle() {
 		return this.dateStyle;
+	}
+
+	@Override
+	public CellStyle getDateTimeStyle() {
+		if (_dateTimeStyle == null) {
+			_dateTimeStyle = createDateTimeStyle(this.workbook);
+		}
+		return _dateTimeStyle;
 	}
 
 	@Override
@@ -354,12 +365,26 @@ public class POIExcelValueSetter implements POITypeSupporter {
 	 * @see      ExcelValue#DATE_FORMAT_STANDARD
 	 */
 	public static CellStyle createDateStyle(Workbook aWorkbook) {
-        CellStyle theDateStyle = aWorkbook.createCellStyle();
+		return createBuiltinStyle(aWorkbook, ExcelValue.DATE_FORMAT_STANDARD);
+	}
 
-        theDateStyle.setDataFormat((short) BuiltinFormats.getBuiltinFormat(ExcelValue.DATE_FORMAT_STANDARD));
+	/**
+	 * Create the default style for dates with a time for the given workbook.
+	 * 
+	 * @param workbook
+	 *        The workbook to get the cell style for.
+	 * @return The requested style, never <code>null</code>.
+	 * @see ExcelValue#DATE_TIME_FORMAT_STANDARD
+	 */
+	public static CellStyle createDateTimeStyle(Workbook workbook) {
+		return createBuiltinStyle(workbook, ExcelValue.DATE_TIME_FORMAT_STANDARD);
+	}
 
-        return theDateStyle;
-    }
+	private static CellStyle createBuiltinStyle(Workbook workbook, String format) {
+		CellStyle style = workbook.createCellStyle();
+		style.setDataFormat((short) BuiltinFormats.getBuiltinFormat(format));
+		return style;
+	}
 
 	/** 
 	 * Parse the {@link POIExcelTemplate}s for the given workbook.

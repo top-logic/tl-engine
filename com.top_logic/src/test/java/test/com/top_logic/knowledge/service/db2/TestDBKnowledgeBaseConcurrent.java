@@ -262,6 +262,31 @@ public class TestDBKnowledgeBaseConcurrent extends AbstractDBKnowledgeBaseCluste
 	}
 
 	/**
+	 * Tests that a session, in which the revision was not requested before, can load newer values of
+	 * an object that is already in the cache.
+	 */
+	public void testUpdateCachedObjectWithoutSessionRevision() throws Exception {
+		Transaction createTx = begin();
+		KnowledgeObject b = newB("0");
+		commit(createTx);
+		refetchNode2();
+		KnowledgeItem b2 = node2Item(b);
+		assertEquals("0", b2.getAttributeValue(A1_NAME));
+
+		Transaction tx = begin();
+		setA1(b, "1");
+		commit(tx);
+		Transaction secondTx = begin();
+		setA1(b, "2");
+		commit(secondTx);
+
+		inThread(() -> kbNode2().refetch());
+
+		updateSessionRevisionNode2();
+		assertEquals("2", b2.getAttributeValue(A1_NAME));
+	}
+
+	/**
 	 * Tests that readers on both nodes only see complete states of an object that is modified
 	 * concurrently.
 	 */

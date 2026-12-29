@@ -34,9 +34,13 @@ import com.top_logic.ai.core.agent.TransactionScope;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
 import com.top_logic.ai.core.agent.skills.Skill;
 import com.top_logic.ai.core.message.AssistantMessage;
+import com.top_logic.ai.core.message.AttachmentNames;
 import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.Conversation;
+import com.top_logic.ai.core.message.FileContent;
+import com.top_logic.ai.core.message.ImageContent;
 import com.top_logic.ai.core.message.Message;
+import com.top_logic.ai.core.message.PdfContent;
 import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.ThinkingContent;
 import com.top_logic.ai.core.message.ToolCall;
@@ -90,6 +94,8 @@ public class TestReplayEqualsLive extends TestCase {
 	private final ConversationLogListener _recorder = new ConversationLogListener(_log);
 
 	private final Conversation _live = new Conversation();
+
+	private final StoredTestFiles _files = new StoredTestFiles();
 
 	private final CancellationToken _token = new CancellationToken();
 
@@ -400,11 +406,59 @@ public class TestReplayEqualsLive extends TestCase {
 			"ASSISTANT: text[Done.]"), describe(replayed()));
 	}
 
+	/** An image, a PDF and a file no model reads are given back with the message they were sent with. */
+	public void testAttachments() {
+		run("Compare them.", "<turn-context>\nTurn: 1\n</turn-context>", 5, scripted(
+			Reply.of(thinking("Look.", "sig-1"), call("c1", "read", "{}")), Reply.text("Done.")),
+			_files.add("chart.png", "image/png", StoredTestFiles.PNG),
+			_files.add("offer.pdf", "application/pdf", StoredTestFiles.PDF),
+			_files.add("data.csv", "text/csv", new byte[] { 'a', ';', 'b' }));
+		run("And now?", null, 5, scripted(Reply.text("Done again.")));
+
+		String sent = describe(_live.messages()).get(0);
+		assertTrue(sent, sent.contains("image[") && sent.contains("pdf[") && sent.contains("file["));
+		assertReplayed();
+	}
+
+	/** So are those of a message without a text. */
+	public void testAttachmentsOnly() {
+		run("", null, 5, scripted(Reply.text("A chart.")),
+			_files.add("chart.png", "image/png", StoredTestFiles.PNG));
+
+		assertTrue(describe(_live.messages()).get(0).contains(UserMessage.ATTACHMENTS_ONLY));
+		assertReplayed();
+	}
+
+	/** If a file was deleted since, only its place differs, and it says so. */
+	public void testDeletedAttachment() {
+		Part.FilePart deleted = _files.add("chart.png", "image/png", StoredTestFiles.PNG);
+		run("Compare them.", null, 5, scripted(Reply.text("Done.")), deleted,
+			_files.add("offer.pdf", "application/pdf", StoredTestFiles.PDF));
+		List<ContentPart> live = ((UserMessage) _live.messages().get(0)).content();
+
+		_files.delete(deleted);
+
+		List<Message> replayed = replayed();
+		assertEquals(_live.size(), replayed.size());
+		List<ContentPart> content = ((UserMessage) replayed.get(0)).content();
+		assertEquals(List.of(live.get(0),
+			new TextContent(AttachmentNames.unavailable("chart.png", deleted.fileId())), live.get(2)), content);
+	}
+
 	/** Sends a message and answers it, as a chat does. */
-	private AgentResult run(String message, String turnContext, int maxTurns, LLMProvider model) {
+	private AgentResult run(String message, String turnContext, int maxTurns, LLMProvider model,
+			Part.FilePart... attachments) {
 		Turn turn = _log.startTurn();
-		turn.setUserParts(List.of(new Part.TextPart(UUID.randomUUID().toString(), Instant.now(), message)));
-		_live.add(new UserMessage(UUID.randomUUID().toString(), Instant.now(), List.of(new TextContent(message))));
+		List<Part> userParts = new ArrayList<>();
+		userParts.add(new Part.TextPart(UUID.randomUUID().toString(), Instant.now(), message));
+		userParts.addAll(List.of(attachments));
+		turn.setUserParts(userParts);
+		List<ContentPart> content = new ArrayList<>();
+		content.add(new TextContent(message.isEmpty() ? UserMessage.ATTACHMENTS_ONLY : message));
+		for (Part.FilePart attachment : attachments) {
+			content.add(AttachedFiles.content(_files, attachment));
+		}
+		_live.add(new UserMessage(UUID.randomUUID().toString(), Instant.now(), content));
 		AgentParams params = new AgentParams(MODEL, "You are a test assistant.", maxTurns,
 			AgentParams.DEFAULT_MAX_OUTPUT_TOKENS, Map.of(), AgentParams.DEFAULT_CONTEXT_WINDOW_TOKENS, 1,
 			AgentParams.DEFAULT_TIMEOUT_SECONDS, null, answer -> true, null, turnContext);
@@ -422,8 +476,9 @@ public class TestReplayEqualsLive extends TestCase {
 	/** The conversation rebuilt from the stored form of the log. */
 	private List<Message> replayed() {
 		Conversation conversation = new Conversation();
-		ConversationLogReplay.appendHistory(
-			ConversationLogSerializer.fromJson(ConversationLogSerializer.toJson(_log)), conversation);
+		ConversationLog stored = ConversationLogSerializer.fromJson(ConversationLogSerializer.toJson(_log));
+		stored.setFiles(_files);
+		ConversationLogReplay.appendHistory(stored, conversation);
 		return conversation.messages();
 	}
 
@@ -478,6 +533,12 @@ public class TestReplayEqualsLive extends TestCase {
 				result.add("call[" + call.id() + "|" + call.name() + "|" + call.arguments() + "]");
 			} else if (part instanceof ToolReferenceContent reference) {
 				result.add("reference[" + reference.toolName() + "]");
+			} else if (part instanceof ImageContent image) {
+				result.add("image[" + image + "]");
+			} else if (part instanceof PdfContent pdf) {
+				result.add("pdf[" + pdf + "]");
+			} else if (part instanceof FileContent file) {
+				result.add("file[" + file + "]");
 			} else {
 				fail("Unexpected content: " + part);
 			}

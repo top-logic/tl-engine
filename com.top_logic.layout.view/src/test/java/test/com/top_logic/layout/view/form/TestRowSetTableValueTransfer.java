@@ -40,7 +40,10 @@ import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.button.CommandModel;
 import com.top_logic.layout.react.control.form.ReactCompactFieldControl.EditorSession;
+import com.top_logic.layout.react.control.overlay.ContextMenuTarget;
+import com.top_logic.layout.react.control.overlay.ContextMenuTargetSink;
 import com.top_logic.layout.react.control.table.CellControlFactory;
+import com.top_logic.layout.react.control.table.RowContextMenuArguments;
 import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.react.control.table.TransferValueArguments;
 import com.top_logic.layout.react.servlet.DeliveryScope;
@@ -510,6 +513,44 @@ public class TestRowSetTableValueTransfer extends AbstractModelAccessTest {
 		assertTrue(form.enterEditMode());
 		assertFalse("Not stored.", table.getTransferValuesCommand().isActive());
 		assertEquals(SelectionMode.SINGLE, table.getTableControl().getSelectionMode());
+	}
+
+	/**
+	 * A context menu opened on a row acts on the stored object of the row, not on the one the row
+	 * edits, with and without a selection channel being bound.
+	 */
+	public void testContextMenuTarget() throws Exception {
+		List<ContextMenuTarget> reported = new ArrayList<>();
+		_context = _context.withScope(ContextMenuTargetSink.class, reported::add);
+		FormControl form = newForm();
+		RowSetTableControl table = table(form, "ALL", "MULTI");
+		assertTrue(form.enterEditMode());
+		select(table, _first, _second);
+
+		requestMenu(table, _first);
+		assertEquals(new ContextMenuTarget(_first, Set.of(_first, _second)), reported.get(0));
+		requestMenu(table, _third);
+		assertEquals(ContextMenuTarget.only(_third), reported.get(1));
+
+		switchOn(table);
+		requestMenu(table, _first);
+		assertEquals("While values are transferred, the selection is not that of the channel.",
+			ContextMenuTarget.only(_first), reported.get(2));
+
+		FormControl otherForm = newForm();
+		RowSetTableControl unbound = table(otherForm, "ALL", "MULTI", "");
+		assertTrue(otherForm.enterEditMode());
+		requestMenu(unbound, _second);
+		assertEquals(ContextMenuTarget.only(_second), reported.get(3));
+	}
+
+	/** Asks for a context menu on the row of the given entry, as the client does. */
+	private void requestMenu(RowSetTableControl table, TLObject entry) {
+		TableViewControl<TLObject> control = table.getTableControl();
+		TableView<TLObject> view = control.getView();
+		int index = view.rows(0, view.rowCount()).indexOf(row(table, entry));
+		interaction(() -> control.executeClientCommand(TableViewControl.CMD_CONTEXT_MENU,
+			Map.of(RowContextMenuArguments.ROW_ID, control.rowIdAt(index))));
 	}
 
 	/**

@@ -21,7 +21,7 @@ import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.Resources;
 
 /**
- * A range of whole days the agent activity monitor counts runs in.
+ * A range of whole days the agent activity monitor counts runs and their consumption in.
  *
  * <p>
  * The days are calendar days in the time zone of the current user. The views of the monitor exchange
@@ -41,7 +41,7 @@ import com.top_logic.util.Resources;
  */
 public record ActivityPeriod(int preset, LocalDate first, LocalDate last, ZoneId zone) {
 
-	/** The {@link #preset()} of the period spanning all recorded runs. */
+	/** The {@link #preset()} of the period spanning all recorded runs and usage. */
 	public static final int ALL = 0;
 
 	/** The {@link #preset()} of a period whose days were entered by hand. */

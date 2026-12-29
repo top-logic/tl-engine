@@ -29,6 +29,7 @@ import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ErrorSink;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.overlay.ContextMenuTargetSink;
 import com.top_logic.layout.react.control.overlay.DialogHandle;
 import com.top_logic.layout.react.control.overlay.DialogManager;
 import com.top_logic.layout.react.control.overlay.DialogResultHandler;
@@ -312,6 +313,9 @@ public class OpenDialogAction extends InterruptibleViewAction {
 		ViewContext dialogContext = new DefaultViewContext(context)
 			.childContext(DIALOG_SEGMENT)
 			.childContext(ViewLoader.viewRef(dialogViewPath));
+
+		// The dialog is no part of the region of a context menu around the place it is opened from.
+		dialogContext = dialogContext.withScope(ContextMenuTargetSink.class, null);
 
 		// A dialog is displayed on top of everything, so its content sits one step below whatever
 		// opened it - a step no configured container accounts for.

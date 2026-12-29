@@ -119,10 +119,28 @@
 				</form-definition>
 			</annotations>
 			<attributes>
+				<!--
+					Milestones of different projects legitimately share a name such as "M1", so the check
+					over the names of the other milestones only warns.
+				-->
 				<property name="name"
 					mandatory="true"
 					type="tl.core:String"
-				/>
+				>
+					<annotations>
+						<constraints>
+							<constraint type="warning">
+								<check><![CDATA[milestone -> attribute -> {
+	name = $milestone.get($attribute);
+	if ($name != null and !all(`tl.demo.projectManagement:Milestone`)
+			.filter(other -> $other != $milestone and $other.get($attribute) == $name).isEmpty(),
+		#"demo.milestone.warning.nameInUse".fill($name),
+		null)
+}]]></check>
+							</constraint>
+						</constraints>
+					</annotations>
+				</property>
 				<property name="dueDate"
 					type="tl.core:Date"
 				/>

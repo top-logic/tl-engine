@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!-- Model of TestUnreadableChangeValues: an item storing a script, which may reference a type the test deletes. -->
+<model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
+	<modules>
+		<module name="TestUnreadableChangeValues">
+			<types>
+				<class name="Item">
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<property name="script"
+							type="tl.model.search:Expr"
+						/>
+					</attributes>
+				</class>
+			</types>
+		</module>
+	</modules>
+</model>

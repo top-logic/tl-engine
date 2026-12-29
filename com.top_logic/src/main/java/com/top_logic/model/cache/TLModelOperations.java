@@ -343,6 +343,19 @@ public class TLModelOperations {
 	}
 
 	/**
+	 * Describes how the given part is accessed on an object of the given type.
+	 * 
+	 * @param actualType
+	 *        The concrete type of the accessed object, must not be <code>null</code>.
+	 * @param accessedPart
+	 *        See {@link #resolvePart(TLStructuredType, TLStructuredTypePart)}.
+	 * @return The access to the given part, never <code>null</code>.
+	 */
+	public PartAccess getPartAccess(TLStructuredType actualType, TLStructuredTypePart accessedPart) {
+		return new PartAccess(resolvePart(actualType, accessedPart), accessedPart.tValid());
+	}
+
+	/**
 	 * The global {@link TLClass}es in the given {@link TLModel}.
 	 * <p>
 	 * "Global" means, it is either defined directly in the scope of a {@link TLModule} or

@@ -106,6 +106,15 @@ public class CompositionRowModel {
 	}
 
 	/**
+	 * Whether the user has entered something in the row, no matter whether it can still be saved:
+	 * the object of the row may be deleted, see {@link TLObjectOverlay#holdsInput()}.
+	 */
+	boolean holdsInput() {
+		return _rowOverlay.holdsInput() || holdsRejectedInput()
+			|| _columnModels.values().stream().anyMatch(BoundFieldModel::isEditDropped);
+	}
+
+	/**
 	 * Re-reads all column model values from the underlying row object.
 	 *
 	 * <p>

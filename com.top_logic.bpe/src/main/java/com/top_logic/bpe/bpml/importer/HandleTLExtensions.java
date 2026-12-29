@@ -7,8 +7,11 @@ package com.top_logic.bpe.bpml.importer;
 
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Map.Entry;
+import java.util.function.Predicate;
 
 import javax.xml.stream.Location;
 import javax.xml.stream.XMLStreamConstants;
@@ -44,6 +47,7 @@ import com.top_logic.model.TLModelPart;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.fallback.StorageWithFallback;
 import com.top_logic.model.form.definition.FormDefinition;
 import com.top_logic.model.io.AttributeValueBinding;
 import com.top_logic.model.util.TLModelUtil;
@@ -73,12 +77,13 @@ public class HandleTLExtensions implements Handler {
 
 	@Override
 	public Object importXml(ImportContext context, XMLStreamReader in) throws XMLStreamException {
+		Map<TLStructuredTypePart, Object> values = new LinkedHashMap<>();
 		readExtensions:
 		while (true) {
 			switch (in.next()) {
 				case XMLStreamConstants.START_ELEMENT: {
 					if (BPMLExporter.TL_EXTENSIONS_NS.equals(in.getNamespaceURI())) {
-						importTLExtension(context, in);
+						importTLExtension(context, in, values);
 					} else {
 						XMLStreamUtil.skipUpToMatchingEndTag(in);
 					}
@@ -90,10 +95,38 @@ public class HandleTLExtensions implements Handler {
 				}
 			}
 		}
+		storeValues((TLObject) context.getVar(ImportContext.THIS_VAR), values);
 		return null;
 	}
 
-	private void importTLExtension(ImportContext context, XMLStreamReader in) throws XMLStreamException {
+	/**
+	 * Stores the given values.
+	 *
+	 * <p>
+	 * The value of an attribute with fallback is not stored, if there is also a value for its storage
+	 * attribute: it may be inherited, see
+	 * {@link StorageWithFallback#isStorageDescribed(TLStructuredType, TLStructuredTypePart, Predicate)}.
+	 * </p>
+	 */
+	private static void storeValues(TLObject self, Map<TLStructuredTypePart, Object> values) {
+		for (Entry<TLStructuredTypePart, Object> entry : values.entrySet()) {
+			TLStructuredTypePart attribute = entry.getKey();
+			if (StorageWithFallback.isStorageDescribed(self.tType(), attribute,
+				name -> values.containsKey(self.tType().getPart(name)))) {
+				continue;
+			}
+			self.tUpdate(attribute, entry.getValue());
+		}
+	}
+
+	/**
+	 * Reads the value of a single extension.
+	 *
+	 * @param values
+	 *        Receives the value.
+	 */
+	private void importTLExtension(ImportContext context, XMLStreamReader in,
+			Map<TLStructuredTypePart, Object> values) throws XMLStreamException {
 		String localName = in.getLocalName();
 
 		TLObject self = (TLObject) context.getVar(ImportContext.THIS_VAR);
@@ -113,8 +146,7 @@ public class HandleTLExtensions implements Handler {
 				context.error(in.getLocation(), I18NConstants.INVALID_BPML_EXTENSION__NAME.fill(localName));
 				XMLStreamUtil.skipUpToMatchingEndTag(in);
 			} else {
-				Object value = binding.loadValue(context, in, attribute);
-				self.tUpdate(attribute, value);
+				values.put(attribute, binding.loadValue(context, in, attribute));
 			}
 		}
 

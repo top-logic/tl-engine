@@ -41,7 +41,12 @@ public abstract class BoundFieldModel extends AbstractFieldModel {
 
 	private final List<Runnable> _visibilityListeners = new ArrayList<>();
 
+	private final List<Runnable> _droppedEditListeners = new ArrayList<>();
+
 	private boolean _visible = true;
+
+	/** See {@link #isEditDropped()}. */
+	private boolean _editDropped;
 
 	/**
 	 * Whether the value change currently reported to the listeners makes the field show a stored
@@ -100,12 +105,14 @@ public abstract class BoundFieldModel extends AbstractFieldModel {
 	 *
 	 * <p>
 	 * When the bound object is {@link #isObjectDeleted() deleted}, the edit is dropped: there is no
-	 * object left to hold it, so neither the object nor the value of the field changes.
+	 * object left to hold it, so neither the object nor the value of the field changes. The
+	 * {@link #addDroppedEditListener(Runnable) dropped-edit listeners} learn about it.
 	 * </p>
 	 */
 	@Override
 	public void setValue(Object value) {
 		if (isObjectDeleted()) {
+			dropEdit(value);
 			return;
 		}
 		Object newValue = normalize(value);
@@ -117,6 +124,46 @@ public abstract class BoundFieldModel extends AbstractFieldModel {
 		writeValue(newValue);
 		setValueInternal(newValue);
 		fireValueChanged(oldValue, newValue);
+	}
+
+	/**
+	 * Drops an edit of a field whose bound object is {@link #isObjectDeleted() deleted}, and tells
+	 * the {@link #addDroppedEditListener(Runnable) listeners}. A value the field shows already is no
+	 * edit.
+	 *
+	 * @param value
+	 *        The value that would have been written.
+	 */
+	protected final void dropEdit(Object value) {
+		if (Objects.equals(getCachedValue(), value)) {
+			return;
+		}
+		_editDropped = true;
+		for (Runnable listener : new ArrayList<>(_droppedEditListeners)) {
+			listener.run();
+		}
+	}
+
+	/**
+	 * Whether an edit was dropped, because the bound object is deleted.
+	 */
+	public final boolean isEditDropped() {
+		return _editDropped;
+	}
+
+	/**
+	 * Registers an action to run when an edit is {@link #isEditDropped() dropped}: the user entered
+	 * something that no {@link com.top_logic.layout.form.model.FieldModelListener} learns about.
+	 */
+	public void addDroppedEditListener(Runnable listener) {
+		_droppedEditListeners.add(listener);
+	}
+
+	/**
+	 * Removes an action added by {@link #addDroppedEditListener(Runnable)}.
+	 */
+	public void removeDroppedEditListener(Runnable listener) {
+		_droppedEditListeners.remove(listener);
 	}
 
 	/**

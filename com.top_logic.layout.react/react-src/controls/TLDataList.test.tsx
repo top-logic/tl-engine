@@ -16,7 +16,7 @@ vi.mock('../bridge/sse-client', async (importOriginal) => ({
 import { MOUNT_ATTRIBUTE, findMountPoint, mount, unmount } from '../bridge/tl-react-bridge';
 import { React, register, registerPart } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
-import TLDataList, { ARG_ID, ARG_X, ARG_Y, CMD_ROW_MENU, CMD_SELECT } from './TLDataList';
+import TLDataList, { ARG_ID, ARG_X, ARG_Y, CMD_CONTEXT_MENU, CMD_ROW_MENU, CMD_SELECT } from './TLDataList';
 import ButtonPart from './button/ButtonPart';
 import DisclosureTogglePart from './button/DisclosureTogglePart';
 import MenuTriggerPart from './button/MenuTriggerPart';
@@ -393,15 +393,15 @@ describe('a right click on a row', () => {
     return event;
   }
 
-  it('selects a row outside the selection and lets the event go on to a menu region', async () => {
-    await mountList({ selectedId: 'r1' });
+  it('tells the row and lets the event go on to a menu region, without selecting it', async () => {
+    await mountList({ selectedId: 'r1', reportsContextMenu: true });
     let reached = false;
     const listener = () => { reached = true; };
     document.body.addEventListener('contextmenu', listener);
     try {
       const event = rightClick(mains()[2]);
       await settle();
-      expect(sent).toEqual([{ command: CMD_SELECT, args: { [ARG_ID]: 'r3' } }]);
+      expect(sent).toEqual([{ command: CMD_CONTEXT_MENU, args: { [ARG_ID]: 'r3' } }]);
       expect(event.defaultPrevented).toBe(false);
       expect(reached).toBe(true);
     } finally {
@@ -409,11 +409,54 @@ describe('a right click on a row', () => {
     }
   });
 
-  it('keeps the selection on the selected row', async () => {
-    await mountList({ selectedId: 'r2' });
-    rightClick(mains()[1]);
+  it('is left to the browser without a context menu around the list', async () => {
+    await mountList({ selectedId: 'r1' });
+    expect(rightClick(mains()[2]).defaultPrevented).toBe(false);
     await settle();
     expect(sent).toEqual([]);
+  });
+});
+
+describe('a row that cannot be selected', () => {
+  const locked = (row: Record<string, unknown> = {}) => ({
+    rows: (listState().rows as Record<string, unknown>[]).map((r) => r.id === 'r2' ? { ...r, locked: true, ...row } : r),
+  });
+  const item = (index: number) => mains()[index].closest('.tl-list__item')!;
+
+  it('carries the state word, any other row does not', async () => {
+    await mountList(locked());
+    expect(item(1).getAttribute('data-tl-state')).toBe('locked');
+    expect(mains()[1].getAttribute('aria-disabled')).toBe('true');
+    expect(mains()[1].disabled).toBe(false);
+    expect(item(0).hasAttribute('data-tl-state')).toBe(false);
+    expect(mains()[0].hasAttribute('aria-disabled')).toBe(false);
+  });
+
+  it('is not selected by a click on its lines or beside the content of its template', async () => {
+    await mountList(locked({ trailing: { control: { controlId: 's2', module: 'TestStatus', state: {} } } }));
+    click(mains()[1]);
+    click(item(1).querySelector(':scope > .tl-list__trailing')!);
+    click(mains()[0]);
+    await settle();
+    expect(sent).toEqual([{ command: CMD_SELECT, args: { [ARG_ID]: 'r1' } }]);
+  });
+
+  it('opens its own menu and the one of a menu region around the list', async () => {
+    await mountList({ ...locked(), hasRowMenu: true, reportsContextMenu: true, selectedId: 'r1' });
+    let reached = false;
+    const listener = () => { reached = true; };
+    document.body.addEventListener('contextmenu', listener);
+    try {
+      act(() => { mains()[1].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); });
+    } finally {
+      document.body.removeEventListener('contextmenu', listener);
+    }
+    expect(reached).toBe(true);
+    click(triggers()[1]);
+    await settle();
+    expect(sent.map((s) => [s.command, s.args[ARG_ID]])).toEqual([
+      [CMD_CONTEXT_MENU, 'r2'], [CMD_ROW_MENU, 'r2'],
+    ]);
   });
 });
 

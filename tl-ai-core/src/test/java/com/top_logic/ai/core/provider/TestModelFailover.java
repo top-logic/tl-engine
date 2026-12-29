@@ -31,12 +31,19 @@ import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.event.AgentEvent;
 import com.top_logic.ai.core.agent.event.AgentEventListener;
+import com.top_logic.ai.core.execution.UsageAttribution;
+import com.top_logic.ai.core.execution.UsageLedger.Purpose;
+import com.top_logic.ai.core.limits.RunLimits;
+import com.top_logic.ai.core.limits.UsageLimitFixture;
 import com.top_logic.ai.core.message.Conversation;
 import com.top_logic.ai.core.message.TextContent;
+import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.message.UserMessage;
+import com.top_logic.ai.core.provider.LLMProviderService.ModelCatalogConfig;
 import com.top_logic.ai.core.provider.ProviderException.Kind;
 import com.top_logic.ai.core.provider.ScriptedModel.Reply;
 import com.top_logic.ai.core.provider.ScriptedModel.Script;
+import com.top_logic.ai.core.provider.catalog.ModelCatalogEntry;
 import com.top_logic.ai.core.provider.health.FailoverConfig;
 import com.top_logic.ai.core.tools.ToolCatalog;
 
@@ -258,6 +265,96 @@ public class TestModelFailover extends TestCase {
 		assertEquals(List.of(), second.switches());
 	}
 
+	/** A fallback whose usage limit is spent is passed over, and the next one of the chain serves. */
+	public void testAFallbackWithASpentLimitIsPassedOver() throws Exception {
+		start(failover(chain(PRIMARY, fallback(SECOND), fallback(THIRD))),
+			scripted(PRIMARY), scripted(SECOND), scripted(THIRD));
+		refuse(PRIMARY, Kind.OVERLOADED, "upstream 529");
+
+		Recording run = runWithSpentLimitOf(SECOND);
+
+		assertEquals(StopReason.COMPLETE, run.result().stopReason());
+		assertEquals(List.of(), calledModels(SECOND));
+		assertEquals(List.of(THIRD), calledModels(THIRD));
+	}
+
+	/** Without another model the run ends, and the model that is left out is named without figures. */
+	public void testNoModelIsLeftForASpentLimit() throws Exception {
+		start(failover(chain(PRIMARY, fallback(SECOND))), scripted(PRIMARY), scripted(SECOND));
+		refuse(PRIMARY, Kind.OVERLOADED, "upstream 529");
+
+		Recording run = runWithSpentLimitOf(SECOND);
+
+		assertEquals(StopReason.ERROR, run.result().stopReason());
+		assertEquals(List.of(), calledModels(SECOND));
+		assertContains(run.result().errorMessage(), "its usage limit is spent");
+	}
+
+	/** A run whose chain holds a model with a spent limit it does not use is not affected. */
+	public void testASpentLimitOfAnUnusedFallback() throws Exception {
+		start(failover(chain(PRIMARY, fallback(SECOND))), scripted(PRIMARY), scripted(SECOND));
+
+		assertEquals(StopReason.COMPLETE, runWithSpentLimitOf(SECOND).result().stopReason());
+	}
+
+	/** Each model gets the effort nearest to the wish, also after a model that offers nothing. */
+	public void testReasoningEffortFollowsTheModel() {
+		assertReasoning(ReasoningEffort.MAX, ReasoningEffort.MAX, ReasoningEffort.HIGH);
+	}
+
+	/** Between two equally near efforts, the lower one is taken, and the wish stays the original one. */
+	public void testTiedReasoningEffortFollowsTheModel() {
+		assertReasoning(ReasoningEffort.MEDIUM, ReasoningEffort.MEDIUM, ReasoningEffort.LOW);
+	}
+
+	/**
+	 * Lets a loop go from {@link #PRIMARY} over {@link #SECOND} to {@link #THIRD}, whose options are not
+	 * known, and in its next run back to {@link #PRIMARY}.
+	 */
+	private void assertReasoning(ReasoningEffort wish, ReasoningEffort primary, ReasoningEffort second) {
+		ModelCatalogConfig catalog = TypedConfiguration.newConfigItem(ModelCatalogConfig.class);
+		describe(catalog, PRIMARY, "low", "medium", "high", "xhigh", "max");
+		describe(catalog, SECOND, "none", "low", "high");
+		start(failover(chain(PRIMARY, fallback(SECOND), fallback(THIRD))), catalog,
+			scripted(PRIMARY), scripted(SECOND), scripted(THIRD));
+		refuse(PRIMARY, Kind.OVERLOADED, "upstream 529");
+		refuse(SECOND, Kind.OVERLOADED, "upstream 529");
+		answer(THIRD, "ok");
+
+		AgentLoop loop = loop(PRIMARY, Map.of(ProviderRequest.REASONING,
+			ReasoningSetting.forModel(wish, PRIMARY, _service.getModel(ModelRef.parse(PRIMARY)))));
+		run(loop);
+		answer(PRIMARY, "recovered");
+		assertTrue(_service.modelHealth().reset(PRIMARY));
+		run(loop);
+
+		ReasoningSetting onPrimary = new ReasoningSetting.Level(wish, primary, primary.getExternalName());
+		List<ProviderRequest> requests = ScriptedProvider.requests();
+		assertEquals(List.of(PRIMARY, SECOND, THIRD, PRIMARY), requests.stream().map(ProviderRequest::model).toList());
+		assertEquals(List.of(onPrimary, new ReasoningSetting.Level(wish, second, second.getExternalName()),
+			new ReasoningSetting.Unset(wish), onPrimary),
+			requests.stream().map(request -> ReasoningSetting.of(request.modelOptions())).toList());
+	}
+
+	/** Adds a model with the given reasoning levels to the catalog. */
+	private static void describe(ModelCatalogConfig catalog, String model, String... levels) {
+		ModelCatalogEntry.OverrideConfig override =
+			TypedConfiguration.newConfigItem(ModelCatalogEntry.OverrideConfig.class);
+		set(override, ModelCatalogEntry.OverrideConfig.NAME_ATTRIBUTE, model);
+		set(override, ModelCatalogEntry.OverrideConfig.REASONING_LEVELS, List.of(levels));
+		catalog.getModelOverrides().put(model, override);
+	}
+
+	/** A run on {@link #PRIMARY} for which nothing is left of a limit on the given model. */
+	private Recording runWithSpentLimitOf(String model) throws Exception {
+		try (var limits = UsageLimitFixture.limits("<usage-limit model='" + model + "' window='day' tokens='10'/>");
+				RunLimits.Admission admission = RunLimits.admit(ToolContext.unrestricted())) {
+			admission.allowance().record(new UsageAttribution(null, null, null, null, model, Purpose.ANSWER),
+				new TokenUsage(10, 0, 0, 0, 0), null);
+			return run(loop(PRIMARY), ToolContext.unrestricted().withBudgetAllowance(admission.allowance()));
+		}
+	}
+
 	// ---- Fixture ----
 
 	/** What one run produced: its result and the switches it reported. */
@@ -288,10 +385,14 @@ public class TestModelFailover extends TestCase {
 	}
 
 	private AgentLoop loop(String model) {
+		return loop(model, Map.of());
+	}
+
+	private AgentLoop loop(String model, Map<String, Object> modelOptions) {
 		// No retries: the loop's own backoff for a transient error would make every case here wait
 		// out a real sleep, and what is under test starts where those retries stop.
 		AgentParams config = new AgentParams(model, "You are a test assistant.", 4,
-			1024, Map.of(), 200_000, 0, 30, null, msg -> true);
+			1024, modelOptions, 200_000, 0, 30, null, msg -> true);
 		return new AgentLoop(config, _service.buildProvider(ModelRef.parse(model)), emptyRegistry());
 	}
 
@@ -319,6 +420,12 @@ public class TestModelFailover extends TestCase {
 	}
 
 	private void start(FailoverConfig failover, LLMProviderConfig.Config... providers) {
+		// No model catalog: most cases are about routing, and a catalog would send the start
+		// looking for model metadata none of these invented models has.
+		start(failover, null, providers);
+	}
+
+	private void start(FailoverConfig failover, ModelCatalogConfig catalog, LLMProviderConfig.Config... providers) {
 		@SuppressWarnings("unchecked")
 		LLMProviderService.Config<LLMProviderService> config =
 			(LLMProviderService.Config<LLMProviderService>) TypedConfiguration.newConfigItem(
@@ -327,9 +434,7 @@ public class TestModelFailover extends TestCase {
 			config.getProviders().put(provider.getName(), provider);
 		}
 		set(config, LLMProviderService.Config.FAILOVER, failover);
-		// No model catalog: these cases are about routing, and a catalog would send the start
-		// looking for model metadata none of these invented models has.
-		set(config, LLMProviderService.Config.MODEL_CATALOG, null);
+		set(config, LLMProviderService.Config.MODEL_CATALOG, catalog);
 
 		LLMProviderService service =
 			new LLMProviderService(new DefaultInstantiationContext(TestModelFailover.class), config);

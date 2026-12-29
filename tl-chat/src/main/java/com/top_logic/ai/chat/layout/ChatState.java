@@ -16,6 +16,7 @@ import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.agent.event.AgentEvent;
 import com.top_logic.ai.core.memory.ConversationMemory;
 import com.top_logic.ai.core.message.TokenUsage;
+import com.top_logic.ai.core.provider.ReasoningEffort;
 import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.ConversationLogReplay;
 import com.top_logic.ai.core.session.Turn;
@@ -212,16 +213,24 @@ public class ChatState {
 		}
 	}
 
-	/** The effort level last chosen in this chat, or {@code null} when none was. */
+	/**
+	 * The {@link ReasoningEffort#getExternalName() name} of the reasoning effort last chosen in this
+	 * chat, or {@code null} when none was.
+	 */
 	public String effort() {
 		return _effort;
 	}
 
 	/**
 	 * @see #effort()
+	 *
+	 * @param effort
+	 *        The chosen effort. A value outside the {@link ReasoningEffort scale} counts as no choice,
+	 *        because no turn runs with it.
 	 */
 	public void setEffort(String effort) {
-		_effort = effort == null || effort.isBlank() ? null : effort.trim();
+		ReasoningEffort choice = ReasoningEffort.lookup(effort);
+		_effort = choice == null ? null : choice.getExternalName();
 	}
 
 	/** What the runs of this chat have spent together. */

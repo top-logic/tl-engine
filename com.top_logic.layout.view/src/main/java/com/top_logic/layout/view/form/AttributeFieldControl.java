@@ -340,7 +340,8 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 	}
 
 	private FallbackPlaceholder createFallback() {
-		return new FallbackPlaceholder(_formControl, _model, _innerControl, _chrome, this::checkDisplayable);
+		return new FallbackPlaceholder(_model, _innerControl, _chrome, _formControl::getModelScope,
+			this::checkDisplayable);
 	}
 
 	/**
@@ -657,6 +658,11 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 	@Override
 	public boolean isDirty() {
 		return _model != null && _model.isDirty();
+	}
+
+	@Override
+	public boolean holdsInput() {
+		return isDirty() || (_model != null && _model.isEditDropped());
 	}
 
 	@Override

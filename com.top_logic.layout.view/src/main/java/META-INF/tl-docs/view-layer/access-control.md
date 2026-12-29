@@ -514,7 +514,9 @@ object by themselves; a view configures nothing for it (`ModelAccessPolicy.onAtt
   and approval rules again after every commit (`RightsRecheck`). An input that was made while it was
   allowed, and that the save would refuse now, is dropped: the field shows the stored value read-only,
   an added or removed row is taken back. A warning tells the user once which inputs were discarded
-  and why. An input the user may still save stays.
+  and why. An input the user may still save stays. Nothing is asked about an object that was deleted
+  meanwhile: its input is not discarded for a missing right but
+  [lost with the object](doc:view-layer/tables#without-a-form-row-by-row).
 - **New objects.** The attributes of a draft - the transient object of a create dialog - are decided
   by `ModelAccessRights.isAllowedInitial` (see [checking access](doc:access-checks#the-api-modelaccessrights)): for a
   type with an access parent on the roles at the end of the draft's access-parent chain, while

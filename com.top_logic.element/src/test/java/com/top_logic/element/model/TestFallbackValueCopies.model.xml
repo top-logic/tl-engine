@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
+	<modules>
+		<module name="com.top_logic.element.model.TestFallbackValueCopies">
+			<types>
+				<class name="Target">
+					<annotations>
+						<table name="TestObject"/>
+					</annotations>
+					<attributes>
+						<property name="label"
+							type="tl.core:String"
+						/>
+					</attributes>
+				</class>
+				<class name="Holder">
+					<annotations>
+						<table name="TestObject"/>
+					</annotations>
+					<attributes>
+						<property name="firstStorage"
+							type="tl.core:String"
+						/>
+						<property name="first"
+							type="tl.core:String"
+						>
+							<annotations>
+								<storage-algorithm>
+									<fallback-storage
+										fallback-attribute="firstFallback"
+										storage-attribute="firstStorage"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</property>
+						<property name="firstFallback"
+							type="tl.core:String"
+						/>
+						<property name="last"
+							type="tl.core:String"
+						>
+							<annotations>
+								<storage-algorithm>
+									<fallback-storage
+										fallback-attribute="lastFallback"
+										storage-attribute="lastStorage"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</property>
+						<property name="lastStorage"
+							type="tl.core:String"
+						/>
+						<property name="lastFallback"
+							type="tl.core:String"
+						/>
+						<property name="innerStorage"
+							type="tl.core:String"
+						/>
+						<property name="nestedStorage"
+							type="tl.core:String"
+						>
+							<annotations>
+								<storage-algorithm>
+									<fallback-storage
+										fallback-attribute="innerFallback"
+										storage-attribute="innerStorage"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</property>
+						<property name="outer"
+							type="tl.core:String"
+						>
+							<annotations>
+								<storage-algorithm>
+									<fallback-storage
+										fallback-attribute="outerFallback"
+										storage-attribute="nestedStorage"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</property>
+						<property name="innerFallback"
+							type="tl.core:String"
+						/>
+						<property name="outerFallback"
+							type="tl.core:String"
+						/>
+						<reference name="refsStorage"
+							multiple="true"
+							type="Target"
+						/>
+						<reference name="refs"
+							multiple="true"
+							type="Target"
+						>
+							<annotations>
+								<storage-algorithm>
+									<fallback-storage
+										fallback-attribute="refsFallback"
+										storage-attribute="refsStorage"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</reference>
+						<reference name="refsFallback"
+							multiple="true"
+							type="Target"
+						/>
+					</attributes>
+				</class>
+			</types>
+		</module>
+	</modules>
+</model>

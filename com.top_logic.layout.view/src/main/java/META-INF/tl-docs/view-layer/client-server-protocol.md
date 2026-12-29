@@ -225,7 +225,7 @@ const id = answer?.[FIELD_ID] as string | undefined;
 |---|---|
 | `POST react-api/state?controlId=…&windowName=…` | the current full state of one control as JSON |
 | `POST react-api/upload` | multipart upload to a control implementing `UploadHandler`, answered like a command (including its [reply](#answering-a-command)); a file over its `maxUploadSize()` or refused by a content checker is answered with an error and a message in the window |
-| `GET react-api/data?controlId=…` | binary data served by a control implementing `DataProvider` (images, audio) - the window-bound way to deliver user-dependent content |
+| `GET react-api/data?controlId=…` | binary data served by a control implementing `DataProvider` (images, audio) - the window-bound way to deliver user-dependent content; `DataProvider.isAttachment` has the browser save an item instead of displaying it, e.g. an HTML page a user uploaded |
 | `GET react-api/download?key=…` | a file a command handed out with `SSEUpdateQueue.deliverDownload(BinaryData)`; served once |
 | `GET react-api/tooltip`, `GET react-api/i18n` | lazy tooltips, translations of the window's locale |
 

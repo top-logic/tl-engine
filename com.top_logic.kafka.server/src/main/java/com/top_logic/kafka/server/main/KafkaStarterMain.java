@@ -14,8 +14,6 @@ import kafka.Kafka;
 /**
  * Main program to start {@link Kafka}.
  * 
- * @see ZooKeeperStarterMain
- * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */
 public class KafkaStarterMain extends AbstractStarterMain {

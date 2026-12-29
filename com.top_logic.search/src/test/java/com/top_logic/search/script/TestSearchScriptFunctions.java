@@ -21,6 +21,7 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.knowledge.wrap.person.PersonManager;
+import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.search.expr.config.ExprFormat;
 import com.top_logic.model.search.expr.config.SearchBuilder;
@@ -155,7 +156,7 @@ public class TestSearchScriptFunctions extends BasicTestCase {
 	public static Test suite() {
 		return PersonManagerSetup.createPersonManagerSetup(SearchFixture.withEmptyServiceIndex(
 			ServiceTestSetup.createSetup(new TestSuite(TestSearchScriptFunctions.class), ModelService.Module.INSTANCE,
-			SecurityConfigurationService.Module.INSTANCE, SearchBuilder.Module.INSTANCE,
+			SecurityConfigurationService.Module.INSTANCE, LabelProviderService.Module.INSTANCE, SearchBuilder.Module.INSTANCE,
 			SearchIndexService.Module.INSTANCE)));
 	}
 

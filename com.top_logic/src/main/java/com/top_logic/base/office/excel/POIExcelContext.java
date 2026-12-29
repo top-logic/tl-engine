@@ -6,9 +6,12 @@
 package com.top_logic.base.office.excel;
 
 import java.text.DateFormat;
+import java.text.SimpleDateFormat;
+import java.time.LocalDateTime;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellPropertyType;
@@ -50,6 +53,15 @@ public class POIExcelContext extends ExcelContext {
 	 */
 	public static final String EXCEL_DATE_ID = "excelDate";
 
+	/** Appended to the pattern of a day to display the time, too. */
+	private static final String TIME_SUFFIX = " HH:mm";
+
+	/** A quoted literal in a pattern of a {@link SimpleDateFormat}. */
+	private static final Pattern QUOTED_LITERAL = Pattern.compile("'[^']*'");
+
+	/** A letter for a time field in a pattern of a {@link SimpleDateFormat}. */
+	private static final Pattern TIME_FIELD = Pattern.compile("[HkKhmsS]");
+
 	/**
 	 * @see #sheet()
 	 */
@@ -87,7 +99,7 @@ public class POIExcelContext extends ExcelContext {
 		final CellType cellType;
 		if (CellType.FORMULA == cell.getCellType()) {
 			try {
-				cellType = _evaluator.evaluateFormulaCell(cell);
+				cellType = ExcelDates.evaluate(() -> _evaluator.evaluateFormulaCell(cell));
 			} catch (RuntimeException ex) {
 				Logger.info(String.format("Failed to evaluate formula in %s:%s.",
 					sheet().getSheetName(), new CellReference(cell).formatAsString()),
@@ -104,7 +116,7 @@ public class POIExcelContext extends ExcelContext {
 			case BOOLEAN:
 				return (T) Boolean.valueOf(cell.getBooleanCellValue());
 			case NUMERIC:
-				return (T) (DateUtil.isCellDateFormatted(cell) ? cell.getDateCellValue() : cell.getNumericCellValue());
+				return (T) (DateUtil.isCellDateFormatted(cell) ? ExcelDates.getDate(cell) : cell.getNumericCellValue());
 			case STRING:
 				return (T) cell.getStringCellValue();
 			default:
@@ -125,24 +137,8 @@ public class POIExcelContext extends ExcelContext {
 	    }
 	    
 	    // Date implementation formats the cell with a date format if necessary
-	    else if(value instanceof Date) {
-	        final Cell cell = getCell(true);
-	
-	        // apply date format to the cell if necessary
-			if(!isDateFormatted(cell)) {
-				final Workbook workbook = cell.getSheet().getWorkbook();
-				final short formatIndex = workbook.createDataFormat().getFormat(getDateFormatString());
-	            
-				CellUtil.setCellStyleProperty(cell, CellPropertyType.DATA_FORMAT, formatIndex);
-	        }
-	        
-	        // apply the cell value
-	        cell.setCellValue((Date) value);
-	    }
-	    
-	    // Calendar implementation uses Date implementation for consistency
-	    else if(value instanceof Calendar) {
-	        value(((Calendar) value).getTime());
+		else if (value instanceof Date || value instanceof Calendar) {
+			dateValue(ExcelDates.toLocalDateTime(value));
 	    }
 	    
 	    // String implementation is always unformatted
@@ -168,6 +164,29 @@ public class POIExcelContext extends ExcelContext {
 	    return this;
 	}
 
+	private void dateValue(LocalDateTime date) {
+		if (!ExcelDates.isInRange(date)) {
+			value(ExcelDates.toText(date));
+			return;
+		}
+
+		final Cell cell = getCell(true);
+
+		// A date format the cell already has, e.g. from a template, is kept.
+		if (!isDateFormatted(cell)) {
+			final Workbook workbook = cell.getSheet().getWorkbook();
+			final String format = ExcelDates.hasTime(date) ? getDateTimeFormatString() : getDateFormatString();
+			final short formatIndex = workbook.createDataFormat().getFormat(format);
+
+			CellUtil.setCellStyleProperty(cell, CellPropertyType.DATA_FORMAT, formatIndex);
+		}
+
+		cell.setCellValue(date);
+	}
+
+	/**
+	 * The Excel format for a day: the {@link #EXCEL_DATE_ID configured} one.
+	 */
 	private String getDateFormatString() {
 		FormatDefinition<?> dateFormat = FormatterService.getInstance().getFormatDefinition(EXCEL_DATE_ID);
 		String pattern = dateFormat.getPattern();
@@ -175,6 +194,27 @@ public class POIExcelContext extends ExcelContext {
 		if (pattern != null) {
 			return DateFormatConverter.convert(currentLocale, pattern);
 		}
+		return getJavaDatePattern(dateFormat, currentLocale);
+	}
+
+	/**
+	 * The Excel format for a date with a time: the {@link #EXCEL_DATE_ID configured} format for a
+	 * day, followed by the time, unless the configured format already contains one.
+	 */
+	private String getDateTimeFormatString() {
+		FormatDefinition<?> dateFormat = FormatterService.getInstance().getFormatDefinition(EXCEL_DATE_ID);
+		Locale currentLocale = TLContext.getLocale();
+		String pattern = dateFormat.getPattern();
+		if (pattern == null) {
+			pattern = getJavaDatePattern(dateFormat, currentLocale);
+		}
+		if (!TIME_FIELD.matcher(QUOTED_LITERAL.matcher(pattern).replaceAll("")).find()) {
+			pattern = pattern + TIME_SUFFIX;
+		}
+		return DateFormatConverter.convert(currentLocale, pattern);
+	}
+
+	private static String getJavaDatePattern(FormatDefinition<?> dateFormat, Locale currentLocale) {
 		Config<?> config = dateFormat.getConfig();
 		int dateFormatStyle;
 		if (config instanceof DateFormatDefinition.Config) {

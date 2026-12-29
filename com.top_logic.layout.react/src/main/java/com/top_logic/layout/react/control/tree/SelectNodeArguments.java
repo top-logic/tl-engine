@@ -34,6 +34,9 @@ public interface SelectNodeArguments extends ReactCommand {
 	/** @see #isShiftKey() */
 	String SHIFT_KEY = "shiftKey";
 
+	/** @see #isCursorMove() */
+	String CURSOR_MOVE = "cursorMove";
+
 	/**
 	 * The id of the tree node to select, as the tree published it in its
 	 * {@link ReactTreeControl#NODES}.
@@ -55,5 +58,17 @@ public interface SelectNodeArguments extends ReactCommand {
 	 */
 	@Name(SHIFT_KEY)
 	boolean isShiftKey();
+
+	/**
+	 * Whether the selection follows the keyboard cursor that moved to the node, instead of a click.
+	 *
+	 * <p>
+	 * It makes a difference for a node that cannot be selected: a click on it leaves the selection as
+	 * it is, while the selection following the cursor there becomes empty - or, with
+	 * {@link #isShiftKey()}, the range up to the node without the node itself.
+	 * </p>
+	 */
+	@Name(CURSOR_MOVE)
+	boolean isCursorMove();
 
 }

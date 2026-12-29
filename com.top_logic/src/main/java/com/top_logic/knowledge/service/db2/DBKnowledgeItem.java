@@ -219,6 +219,9 @@ public abstract class DBKnowledgeItem extends AbstractDBKnowledgeItem implements
 		checkLocallyModifiable(context);
 		Object[] localValues = getLocalValues(context, IN_SESSION_REVISION, true);
 		((CachedComputedAttributeStorage) attribute.getStorage()).discardCacheValue(attribute, localValues);
+
+		// The value is computed on demand, neither the old nor the new value is known here.
+		context.notifyAttributeValueChange(this, attribute, null, null);
 	}
 
 	@Override
@@ -287,11 +290,25 @@ public abstract class DBKnowledgeItem extends AbstractDBKnowledgeItem implements
 
 	Object getAttributeValue(DBContext modificationContext, MOAttribute attribute, long revision,
 			ObjectContext objectContext) {
-		Object[] localValues;
-		checkAlive(modificationContext, revision);
-		localValues = getLocalValues(modificationContext, revision, false);
-		return lookupValue(attribute, localValues, objectContext);
+		return lookupValue(attribute, getAliveValues(modificationContext, revision), objectContext);
     }
+
+	/**
+	 * The values of this item for reading, after checking that this item is
+	 * {@link #checkAlive(DBContext, long) alive}.
+	 */
+	private Object[] getAliveValues(DBContext modificationContext, long revision) {
+		if (modificationContext == null && isPersistent()) {
+			/* Without local changes, the values in the revision also decide, whether the item is alive.
+			 * Search them only once. */
+			Values values = findValues(getRevision(revision));
+			if (values.isAlive()) {
+				return values.getData();
+			}
+		}
+		checkAlive(modificationContext, revision);
+		return getLocalValues(modificationContext, revision, false);
+	}
 
 	@Override
 	public Object setAttributeValue(String attributeName, Object newValue)

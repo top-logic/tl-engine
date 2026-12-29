@@ -41,6 +41,7 @@ import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.DisplayAnnotations;
+import com.top_logic.model.fallback.StorageWithFallback;
 import com.top_logic.model.form.implementation.FormEditorContext;
 import com.top_logic.model.form.implementation.FormMode;
 
@@ -265,7 +266,7 @@ public class CreateFormBuilder extends ConfiguredDynamicFormBuilder {
 	 * Moves already entered values from the old object to the new object, when the user changes the
 	 * type to create after he already started filling out the form.
 	 */
-	private void moveValues(TLFormObject oldCreation, TLFormObject newCreation) {
+	static void moveValues(TLFormObject oldCreation, TLFormObject newCreation) {
 		if (oldCreation != null) {
 			for (TLStructuredTypePart part : oldCreation.tType().getAllParts()) {
 				if (part.isDerived()) {
@@ -287,7 +288,8 @@ public class CreateFormBuilder extends ConfiguredDynamicFormBuilder {
 					continue;
 				}
 
-				Object existingValue = oldCreation.tValue(part);
+				// An inherited value is no entered one.
+				Object existingValue = StorageWithFallback.getStoredValue(oldCreation, part);
 				if (existingValue == null
 					|| (existingValue instanceof Collection<?> && ((Collection<?>) existingValue).isEmpty())) {
 					// Do not copy empty values, those are most likely not entered explicitly.

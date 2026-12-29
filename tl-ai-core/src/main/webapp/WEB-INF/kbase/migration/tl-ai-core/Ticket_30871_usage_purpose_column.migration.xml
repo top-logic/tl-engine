@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Gives the table "UsageRecord" its column for the reference purpose, by which the evaluations of the
+	usage group, and moves the purposes stored in the generic association storage to it.
+	
+	A database whose table was created with the column keeps it: the processors skip what already
+	exists, and the post-processor finds no links.
+-->
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_30871_usage_purpose_column"
+		module="tl-ai-core"
+	/>
+	<dependencies>
+		<dependency name="Ticket_29721_widen_flex_varchar"
+			module="tl"
+		/>
+		<dependency name="Ticket_30712_fulltext_relevant"
+			module="tl-element"
+		/>
+		<dependency name="Ticket_30712_fulltext_relevant"
+			module="tl-model-search"
+		/>
+		<dependency name="Ticket_27736_Upgrade_layout"
+			module="tl-monitoring"
+		/>
+		<dependency name="Ticket_30712_delete_reindexing"
+			module="tl-layout-view"
+		/>
+		<dependency name="Ticket_30084_direct_script_annotations"
+			module="tl-contact"
+		/>
+		<dependency name="Ticket_30712_fulltext_relevant"
+			module="tl-security-auth-pac4j"
+		/>
+		<dependency name="Ticket_29715_binary_inline"
+			module="tl-model-wysiwyg"
+		/>
+		<dependency name="Ticket_30871_create_usage_record"
+			module="tl-ai-core"
+		/>
+	</dependencies>
+	<processors>
+		<create-classifier name="tl.ai.execution:UsagePurpose#EVALUATION"/>
+		<add-mo-reference
+			before="inputTokens"
+			table="UsageRecord"
+		>
+			<reference
+				att_name="purpose"
+				branch-global="false"
+				deletion-policy="clear-reference"
+				history-type="current"
+				mandatory="false"
+				monomorphic="true"
+				target-type="FastListElt"
+			/>
+		</add-mo-reference>
+		<add-annotations name="tl.ai.execution:UsageRecord#purpose">
+			<annotations>
+				<storage-algorithm>
+					<foreign-key-storage
+						storage-attribute="purpose"
+						storage-type="UsageRecord"
+					/>
+				</storage-algorithm>
+			</annotations>
+		</add-annotations>
+	</processors>
+	<post-processors>
+		<post-processor class="com.top_logic.ai.core.migration.MoveLinksToColumnProcessor"
+			module="tl.ai.execution"
+			reference="purpose"
+			type="UsageRecord"
+		/>
+	</post-processors>
+</migration>

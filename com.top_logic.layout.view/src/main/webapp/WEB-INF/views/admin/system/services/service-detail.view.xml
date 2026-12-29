@@ -15,11 +15,13 @@
 	shows the stored copy.
 	- The service counts as changed (serviceConfigurationChanged) while the configuration stored in
 	the application differs from its state when the service was started; storing the start state
-	again makes it unchanged. While changed, a notice asks to restart the service; Restart
-	(offered while the service runs) applies the stored configuration. "Discard changes" in the
-	notice restores the stored configuration to its start state instead.
+	again makes it unchanged. While changed, a notice asks to restart a running service, or to start
+	a stopped one. Start (while stopped) and Restart (while running) are mutually exclusive; both
+	apply the stored configuration and also start the services depending on this one that a failed
+	restart left stopped. "Discard changes" in the notice restores the stored configuration to its
+	start state instead.
 	- "Remove in-app configuration" removes the stored configuration, so that the configuration of
-	the application's configuration files applies after a restart.
+	the application's configuration files applies from the next start of the service on.
 	- Discard and Remove write the configuration that is stored afterwards to the config channel.
 	- A service without settings - no configuration, or none with a property a configuration form
 	displays (serviceHasSettings) - shows a message instead of an empty form. A service whose
@@ -113,6 +115,31 @@
 				<navigate-pop/>
 			</generic-command>
 			<generic-command
+				image="css:bi bi-play"
+				inputs="active, module"
+				placement="TOOLBAR"
+			>
+				<label>
+					<en>Start</en>
+					<de>Starten</de>
+				</label>
+				<tooltip>
+					<en>Starts the service and the services it needs with the stored configuration, as well as the services depending on it that a failed restart left stopped.</en>
+					<de>Startet den Dienst und die von ihm benötigten Dienste mit der gespeicherten Konfiguration, ebenso die von ihm abhängigen Dienste, die nach einem fehlgeschlagenen Neustart gestoppt blieben.</de>
+				</tooltip>
+				<executability>
+					<visible-if expr="$active == false"/>
+				</executability>
+				<action class="com.top_logic.layout.view.admin.system.ServiceLifecycleAction"
+					mode="START"
+					selection="module"
+				>
+					<with-result>
+						<write-channel name="services"/>
+					</with-result>
+				</action>
+			</generic-command>
+			<generic-command
 				image="css:bi bi-arrow-repeat"
 				inputs="active, module"
 				placement="TOOLBAR"
@@ -152,13 +179,13 @@
 					<de>In-App-Konfiguration entfernen</de>
 				</label>
 				<tooltip>
-					<en>Removes the configuration stored in the application, so that the configuration of the application's configuration files applies again after a restart of the service.</en>
-					<de>Entfernt die in der Anwendung gespeicherte Konfiguration, sodass nach einem Neustart des Dienstes wieder die Konfiguration aus den Konfigurationsdateien der Anwendung gilt.</de>
+					<en>Removes the configuration stored in the application, so that the configuration of the application's configuration files applies again from the next start or restart of the service on.</en>
+					<de>Entfernt die in der Anwendung gespeicherte Konfiguration, sodass ab dem nächsten Start oder Neustart des Dienstes wieder die Konfiguration aus den Konfigurationsdateien der Anwendung gilt.</de>
 				</tooltip>
 				<executability>
 					<visible-if expr="$stored == true"/>
 				</executability>
-				<confirm expr="#('Remove the configuration stored in the application? After a restart of the service, the configuration from the configuration files of the application applies.'@en, 'Die in der Anwendung gespeicherte Konfiguration entfernen? Nach einem Neustart des Dienstes gilt die Konfiguration aus den Konfigurationsdateien der Anwendung.'@de)"/>
+				<confirm expr="#('Remove the configuration stored in the application? From the next start or restart of the service on, the configuration from the configuration files of the application applies.'@en, 'Die in der Anwendung gespeicherte Konfiguration entfernen? Ab dem nächsten Start oder Neustart des Dienstes gilt die Konfiguration aus den Konfigurationsdateien der Anwendung.'@de)"/>
 				<action class="com.top_logic.layout.view.admin.system.ServiceConfigurationAction"
 					mode="RESET"
 					module="module"
@@ -238,14 +265,11 @@
 			</generic-command>
 		</commands>
 		<alert
-			inputs="changed"
+			inputs="changed, active"
+			message-expr="if($active, #('The stored configuration differs from the running one. Restart the service to apply it.'@en, 'Die gespeicherte Konfiguration weicht von der laufenden ab. Starten Sie den Dienst neu, um sie zu übernehmen.'@de), #('The stored configuration differs from the one last used. Start the service to apply it.'@en, 'Die gespeicherte Konfiguration weicht von der zuletzt verwendeten ab. Starten Sie den Dienst, um sie zu übernehmen.'@de))"
 			severity="warning"
 			visible-if="$changed == true"
 		>
-			<message>
-				<en>The stored configuration differs from the running one. Restart the service to apply it.</en>
-				<de>Die gespeicherte Konfiguration weicht von der laufenden ab. Starten Sie den Dienst neu, um sie zu übernehmen.</de>
-			</message>
 			<generic-command
 				image="css:bi bi-x-circle"
 				inputs="changed, module"
@@ -255,13 +279,13 @@
 					<de>Änderungen verwerfen</de>
 				</label>
 				<tooltip>
-					<en>Restores the configuration the service is running with, dropping the changes stored since its start. No restart is necessary.</en>
-					<de>Stellt die Konfiguration wieder her, mit der der Dienst läuft, und verwirft die seit seinem Start gespeicherten Änderungen. Ein Neustart ist nicht nötig.</de>
+					<en>Drops the changes stored since the last successful start of the service and restores the configuration used by that start. A running service needs no restart.</en>
+					<de>Verwirft die seit dem letzten erfolgreichen Start des Dienstes gespeicherten Änderungen und stellt die dabei verwendete Konfiguration wieder her. Ein laufender Dienst muss nicht neu gestartet werden.</de>
 				</tooltip>
 				<executability>
 					<visible-if expr="$changed == true"/>
 				</executability>
-				<confirm expr="#('Discard the configuration changes stored since the start of the service?'@en, 'Die seit dem Start des Dienstes gespeicherten Konfigurationsänderungen verwerfen?'@de)"/>
+				<confirm expr="#('Discard the configuration changes stored since the last successful start of the service?'@en, 'Die seit dem letzten erfolgreichen Start des Dienstes gespeicherten Konfigurationsänderungen verwerfen?'@de)"/>
 				<action class="com.top_logic.layout.view.admin.system.ServiceConfigurationAction"
 					mode="DISCARD"
 					module="module"

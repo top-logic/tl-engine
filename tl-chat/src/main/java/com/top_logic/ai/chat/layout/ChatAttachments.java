@@ -101,33 +101,19 @@ public final class ChatAttachments {
 	}
 
 	/**
-	 * Why a message may not carry the given files, or <code>null</code> if it may.
+	 * The given files, as an {@link AttachmentPolicy} looks at them.
 	 *
 	 * <p>
-	 * Asked when the message is sent: the answerer the files were checked against when they were
-	 * attached need not be the one the message reaches - the subject of a chat not created yet may
-	 * have changed since.
+	 * They are checked again when the message is sent: the answerer the files were checked against when
+	 * they were attached need not be the one the message reaches - the subject of a chat not created yet
+	 * may have changed since.
 	 * </p>
 	 *
-	 * @param entries
-	 *        The files of the message, in the order they were attached.
-	 * @param policy
-	 *        Which files the answerer of the message's conversation takes.
-	 * @return The reason of the refusal of the first file the message may not carry.
+	 * @see AttachmentPolicy#check(List)
 	 */
-	public static ResKey refusal(List<Entry> entries, AttachmentPolicy policy) {
-		int count = 0;
-		long size = 0;
-		for (Entry entry : entries) {
-			AttachmentDto attachment = entry.attachment();
-			ResKey refusal = policy.check(attachment.getFileName(), attachment.getSize(), count, size);
-			if (refusal != null) {
-				return refusal;
-			}
-			count++;
-			size += attachment.getSize();
-		}
-		return null;
+	public static List<AttachmentPolicy.MessageFile> filesOf(List<Entry> entries) {
+		return entries.stream().map(Entry::attachment)
+			.map(file -> new AttachmentPolicy.MessageFile(file.getFileName(), file.getSize())).toList();
 	}
 
 	private static long sizeOf(List<Entry> entries) {

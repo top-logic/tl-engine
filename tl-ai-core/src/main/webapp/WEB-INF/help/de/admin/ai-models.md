@@ -36,9 +36,9 @@ Die Tabelle hat eine Zeile je konfiguriertem Modell, gruppiert nach Anbieter. Di
 |--------|---------|
 | *Modell* | Der Name des Modells. |
 | *Herkunft* | Woher die Metadaten stammen: *Ausgelieferter Katalog*, *Aktualisierter Katalog* oder *Modellüberschreibung*. |
-| *Kontextfenster*, *Max. Ausgabe* | Wie viele Tokens das Modell höchstens liest und wie viele es in einer Antwort höchstens schreibt. |
-| *Eingabe $/M*, *Ausgabe $/M* | US-Dollar pro Million Eingabe- bzw. Ausgabe-Tokens. |
-| *Cache-Lesen $/M*, *Cache-Schreiben $/M* | US-Dollar pro Million Tokens, die aus dem Prompt-Cache gelesen bzw. in ihn geschrieben werden. |
+| *Kontextfenster*, *Max. Ausgabe* | Wie viele Token das Modell höchstens liest und wie viele es in einer Antwort höchstens schreibt. |
+| *Eingabe $/M*, *Ausgabe $/M* | US-Dollar pro Million Eingabe- bzw. Ausgabe-Token. |
+| *Cache-Lesen $/M*, *Cache-Schreiben $/M* | US-Dollar pro Million Token, die aus dem Prompt-Cache gelesen bzw. in ihn geschrieben werden. |
 | *Reasoning*, *Tool-Aufrufe*, *Anhänge*, *Strukturierte Ausgabe* | Was das Modell unterstützt. |
 | *Wissensstand*, *Veröffentlicht*, *Status* | Daten und Status des Modells laut Katalog. |
 

@@ -112,10 +112,10 @@ The `DefaultIndexColumnsStrategy` turns it into these database columns:
 Every branch-local query carries a condition `BRANCH = ?`. In an application that only has the
 trunk, the column has a single value: it does not narrow the search, and a DBMS that judges an
 index by its first column may decide not to use an index whose first column has so few distinct
-values. On H2 the effect is severe: an `IN` list is matched only against the first index column,
-so a query such as the search for objects referring to deleted objects (`ReferenceDeletionHelper`,
-`DBKnowledgeBase.anyRefereesQuery`) scans the whole association table instead of using the index
-on `SOURCE_ID`. In an application on H2, the same deletion took 21 s with and 2.3 s without the
+values. On H2 the effect is severe for the search for objects referring to deleted objects
+(`ReferenceDeletionHelper`, `DBKnowledgeBase.anyRefereesQuery`): it has the branch within the row
+values of an `IN` list, which H2 matches only against the first index column, so the search scans the
+whole association table instead of using the index on `SOURCE_ID`. In an application on H2, the same deletion took 21 s with and 2.3 s without the
 branch column (Trac #29876). An application that keeps its branches avoids the scan with
 `branch-last`, which moves `BRANCH` behind the identifying columns and is on by default on H2, see
 [table layout](doc:persistency/table-layout). The

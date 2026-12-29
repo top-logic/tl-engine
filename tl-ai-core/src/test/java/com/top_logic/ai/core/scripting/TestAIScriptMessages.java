@@ -347,12 +347,24 @@ public class TestAIScriptMessages extends TestCase {
 
 	/** The transcript records the text as sent and names an attachment instead of inlining it. */
 	public void testTranscriptNamesAttachmentsInsteadOfInliningThem() {
-		UserMessage message = AIScriptFunctions.createUserMessage(List.of(
+		assertEquals("Extract the price.\n[PDF document: application/pdf]", transcriptText(List.of(
 			new TextContent("Extract the price."),
-			new PdfContent("JVBERi0xLjcK", "application/pdf")));
+			new PdfContent("JVBERi0xLjcK", "application/pdf"))));
+	}
 
-		assertEquals("Extract the price.\n[PDF document: application/pdf]",
-			AIScriptFunctions.transcriptText(message));
+	/** Binary data is recorded by its name and content type, also a text that the message inlines. */
+	public void testTranscriptNamesFiles() {
+		BinaryData pdf = BinaryDataFactory.createBinaryData(PDF_BYTES, "application/pdf", "invoice.pdf");
+		BinaryData notes = BinaryDataFactory.createBinaryData("The secret notes.".getBytes(StandardCharsets.UTF_8),
+			"text/plain; charset=utf-8", "notes.txt");
+
+		assertEquals("[PDF document: invoice.pdf, application/pdf]\n[Text document: notes.txt, text/plain]",
+			transcriptText(List.of(pdf, notes)));
+		assertEquals("[Text document: notes.txt, text/plain]", transcriptText(notes));
+	}
+
+	private static String transcriptText(Object content) {
+		return AIScriptFunctions.transcriptText(content, AIScriptFunctions.createUserMessage(content));
 	}
 
 	/**
@@ -361,13 +373,10 @@ public class TestAIScriptMessages extends TestCase {
 	 * a transcript that does not say anything was sent.
 	 */
 	public void testTranscriptNamesAnUnrecognisedPart() {
-		UserMessage message = AIScriptFunctions.createUserMessage(List.of(
+		assertEquals("Before.\n[Attachment: ThinkingContent]\nAfter.", transcriptText(List.of(
 			new TextContent("Before."),
 			new ThinkingContent("reasoning", null),
-			new TextContent("After.")));
-
-		assertEquals("Before.\n[Attachment: ThinkingContent]\nAfter.",
-			AIScriptFunctions.transcriptText(message));
+			new TextContent("After."))));
 	}
 
 	/**

@@ -16,6 +16,7 @@ import java.util.function.BiConsumer;
 
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.CollectionUtil;
+import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.TagName;
@@ -28,6 +29,7 @@ import com.top_logic.element.meta.AssociationStorage;
 import com.top_logic.element.meta.AssociationStorageDescriptor;
 import com.top_logic.element.meta.AttributeException;
 import com.top_logic.element.meta.AttributeOperations;
+import com.top_logic.element.meta.AttributePreload;
 import com.top_logic.element.meta.AttributeUpdate;
 import com.top_logic.element.meta.ChangeLocator;
 import com.top_logic.element.meta.StorageImplementation;
@@ -43,10 +45,8 @@ import com.top_logic.model.TLObject;
 import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
-import com.top_logic.model.export.NoPreload;
 import com.top_logic.model.export.PreloadContribution;
 import com.top_logic.model.util.TLModelUtil;
-import com.top_logic.model.v5.AssociationNavigationPreload;
 
 /**
  * {@link StorageImplementation} for an attribute representing the inverse navigation of another
@@ -66,10 +66,6 @@ public class ReverseStorage<C extends ReverseStorage.Config<?>> extends Abstract
 	private boolean _monomorphic;
 
 	private Map<String, ?> _linkFilter = Collections.emptyMap();
-
-	private PreloadContribution _preload = NoPreload.INSTANCE;
-
-	private PreloadContribution _reversePreload = NoPreload.INSTANCE;
 
 	/**
 	 * Configuration options for {@link ReverseStorage}.
@@ -190,12 +186,6 @@ public class ReverseStorage<C extends ReverseStorage.Config<?>> extends Abstract
 					_table,
 					_outgoingQuery.getAttributeQuery());
 			}
-
-			_preload = new AssociationNavigationPreload(_outgoingQuery);
-			_reversePreload = new AssociationNavigationPreload(_incomingQuery);
-		} else {
-			_preload = forwardStorage.getReversePreload();
-			_reversePreload = forwardStorage.getPreload();
 		}
 
 		super.init(attribute);
@@ -215,27 +205,27 @@ public class ReverseStorage<C extends ReverseStorage.Config<?>> extends Abstract
 	@Override
 	public void addChangeLocators(TLStructuredTypePart attribute,
 			BiConsumer<? super MetaObject, ? super ChangeLocator> locators) {
-		TLStructuredTypePart forwardRef = TLModelUtil.getOtherEnd(((TLReference) attribute).getEnd()).getReference();
-		if (forwardRef == null || !(forwardRef.getOwner() instanceof TLClass forwardOwner)) {
-			return;
-		}
-		Set<TLStructuredTypePart> forwardParts = new LinkedHashSet<>();
-		for (Set<TLClass> types : AttributeOperations.typesByTableName(forwardOwner).values()) {
-			for (TLClass type : types) {
-				TLStructuredTypePart forwardPart = type.getPart(forwardRef.getName());
-				if (forwardPart != null) {
-					forwardParts.add(forwardPart);
-				}
-			}
-		}
-		for (TLStructuredTypePart forwardPart : forwardParts) {
+		for (TLStructuredTypePart forwardPart : getForwardParts()) {
 			StorageImplementation forwardStorage = AttributeOperations.getStorageImplementation(forwardPart);
 			forwardStorage.addChangeLocators(forwardPart,
 				(table, forwardLocator) -> locators.accept(table, reverseLocator(forwardPart, forwardLocator)));
 		}
 	}
 
-	private static ChangeLocator reverseLocator(TLStructuredTypePart forwardPart, ChangeLocator forwardLocator) {
+	/**
+	 * Locator for the objects whose reverse reference may have changed.
+	 *
+	 * <p>
+	 * This is internal to the storages of the engine. An application must not use it.
+	 * </p>
+	 *
+	 * @param forwardPart
+	 *        The forward reference.
+	 * @param forwardLocator
+	 *        Finds the objects whose forward reference may have changed.
+	 */
+	@FrameworkInternal
+	public static ChangeLocator reverseLocator(TLStructuredTypePart forwardPart, ChangeLocator forwardLocator) {
 		return (changes, objects) -> {
 			KnowledgeBase kb = forwardPart.tKnowledgeBase();
 			Set<ObjectKey> seen = new HashSet<>();
@@ -294,19 +284,61 @@ public class ReverseStorage<C extends ReverseStorage.Config<?>> extends Abstract
 		return CollectionUtilShared.singletonOrEmptySet((TLObject) value);
 	}
 
+	/**
+	 * Whether the changes of the forward reference are detected.
+	 */
 	@Override
 	public boolean canDetectValueChanges() {
-		return true;
+		return getForwardParts().stream()
+			// The values of an abstract reference are those of its overrides.
+			.filter(part -> !part.isAbstract())
+			.allMatch(part -> AttributeOperations.getStorageImplementation(part).canDetectValueChanges());
 	}
 
+	/**
+	 * The reference that this storage navigates backwards.
+	 */
+	public TLReference getForwardReference() {
+		return TLModelUtil.getOtherEnd(((TLReference) getAttribute()).getEnd()).getReference();
+	}
+
+	/**
+	 * The {@link #getForwardReference() forward reference} and its overrides, as they are defined
+	 * in the types of the referring objects.
+	 */
+	public Set<TLStructuredTypePart> getForwardParts() {
+		TLReference forwardRef = getForwardReference();
+		if (forwardRef == null || !(forwardRef.getOwner() instanceof TLClass forwardOwner)) {
+			return Collections.emptySet();
+		}
+		Set<TLStructuredTypePart> result = new LinkedHashSet<>();
+		result.add(forwardRef);
+		for (Set<TLClass> types : AttributeOperations.typesByTableName(forwardOwner).values()) {
+			for (TLClass type : types) {
+				TLStructuredTypePart forwardPart = type.getPart(forwardRef.getName());
+				if (forwardPart != null) {
+					result.add(forwardPart);
+				}
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * Loads the objects referring to given objects through the {@link #getForwardReference() forward
+	 * reference}.
+	 */
 	@Override
 	public PreloadContribution getPreload() {
-		return _preload;
+		return AttributePreload.preload(getAttribute());
 	}
 
+	/**
+	 * Loads the values of the {@link #getForwardReference() forward reference}.
+	 */
 	@Override
 	public PreloadContribution getReversePreload() {
-		return _reversePreload;
+		return AttributePreload.reversePreload(getAttribute());
 	}
 
 	@Override

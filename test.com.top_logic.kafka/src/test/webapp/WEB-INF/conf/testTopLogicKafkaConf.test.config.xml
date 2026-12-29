@@ -55,10 +55,6 @@
 			<instance class="test.com.top_logic.kafka.server.module.TestKafkaModule" />
 		</config>
 
-		<config service-class="com.top_logic.kafka.server.module.ZooKeeperModule">
-			<instance class="test.com.top_logic.kafka.server.module.TestZooKeeperModule" />
-		</config>
-
 		<config service-class="com.top_logic.util.sched.Scheduler">
 			<instance>
 				<tasks>

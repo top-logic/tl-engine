@@ -22,10 +22,20 @@ import test.com.top_logic.element.structured.model.Part;
 import test.com.top_logic.element.structured.model.TestTypesFactory;
 import test.com.top_logic.knowledge.KBSetup;
 
+import com.top_logic.knowledge.service.Branch;
+import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.KnowledgeBaseException;
 import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.knowledge.service.Revision;
 import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.knowledge.wrap.WrapperHistoryUtils;
+import com.top_logic.model.TLAssociation;
+import com.top_logic.model.TLAssociationEnd;
+import com.top_logic.model.TLClass;
+import com.top_logic.model.TLObject;
+import com.top_logic.model.TLReference;
+import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -442,6 +452,121 @@ public class TestCompositeMetaAttribute extends BasicTestCase {
 		assertEquals(p1, aNode.getComposite());
 		assertEquals(aNode, p1.tContainer());
 		assertEquals(TestTypesFactory.getCompositeANodeAttr(), p1.tContainerReference());
+	}
+
+	/**
+	 * An object in a branch has the container of the same branch, for each kind of storage of the
+	 * composition.
+	 */
+	public void testContainerInBranch() {
+		CNode linkContainer;
+		CContent inLink;
+		ANode aNode;
+		Part inTarget;
+		Part inSource;
+		Part withoutContainer;
+		Revision revision;
+		try (Transaction tx = kb().beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE)) {
+			linkContainer = newC(TestTypesFactory.getInstance().getRootSingleton(), "branched");
+			inLink = newCContent();
+			linkContainer.getCompositeReferenceMultiModifiable().add(inLink);
+			aNode = newANode();
+			inTarget = newPart("inTarget");
+			aNode.setCompositeList1(list(inTarget));
+			inSource = newPart("inSource");
+			aNode.setComposite(inSource);
+			withoutContainer = newPart("withoutContainer");
+			tx.commit();
+			revision = tx.getCommitRevision();
+		}
+
+		Branch branch = HistoryUtils.createBranch(HistoryUtils.getTrunk(), revision);
+
+		assertBranchContainer(branch, linkContainer, inLink);
+		assertBranchContainer(branch, aNode, inTarget);
+		assertBranchContainer(branch, aNode, inSource);
+		assertNull(inBranch(branch, withoutContainer).tContainer());
+		assertNull(inBranch(branch, withoutContainer).tContainerReference());
+
+		Revision branched = HistoryUtils.getLastRevision();
+		inContextBranch(branch, () -> {
+			try (Transaction tx =
+				kb().beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE)) {
+				inBranch(branch, aNode).setCompositeList1(list(inBranch(branch, withoutContainer)));
+				tx.commit();
+			}
+		});
+
+		assertBranchContainer(branch, aNode, withoutContainer, inTarget.tContainerReference());
+		assertNull(inBranch(branch, inTarget).tContainer());
+		assertEquals("The trunk is unchanged.", aNode, inTarget.tContainer());
+		assertNull("The trunk is unchanged.", withoutContainer.tContainer());
+		assertEquals("The history of the branch is unchanged.",
+			WrapperHistoryUtils.getWrapper(branch, branched, aNode),
+			WrapperHistoryUtils.getWrapper(branch, branched, inTarget).tContainer());
+	}
+
+	/** A composition that exists only in the model of a branch is considered there. */
+	public void testContainerInCompositionOfBranch() {
+		Part part;
+		ANode aNode;
+		Revision revision;
+		try (Transaction tx = kb().beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE)) {
+			aNode = newANode();
+			part = newPart("part");
+			tx.commit();
+			revision = tx.getCommitRevision();
+		}
+		Branch branch = HistoryUtils.createBranch(HistoryUtils.getTrunk(), revision);
+		ANode branchNode = inBranch(branch, aNode);
+		Part branchPart = inBranch(branch, part);
+		assertNull(branchPart.tContainer());
+
+		inContextBranch(branch, () -> {
+			try (Transaction tx =
+				kb().beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE)) {
+				TLClass containerType = (TLClass) branchNode.tType();
+				TLAssociation association = TLModelUtil.addAssociation(containerType.getModule(), "BranchParts");
+				TLModelUtil.addEnd(association, "container", containerType);
+				TLAssociationEnd end = TLModelUtil.addEnd(association, "branchParts", branchPart.tType());
+				end.setComposite(true);
+				TLReference reference = TLModelUtil.addReference(containerType, "branchParts", end);
+				branchNode.tUpdate(reference, branchPart);
+
+				assertEquals(branchNode, branchPart.tContainer());
+				assertEquals(reference, branchPart.tContainerReference());
+				tx.commit();
+			}
+		});
+
+		assertEquals(branchNode, branchPart.tContainer());
+		assertNull(part.tContainer());
+	}
+
+	private static void assertBranchContainer(Branch branch, TLObject container, TLObject part) {
+		assertBranchContainer(branch, container, part, part.tContainerReference());
+	}
+
+	private static void assertBranchContainer(Branch branch, TLObject container, TLObject part,
+			TLReference reference) {
+		assertNotNull(reference);
+		TLObject branchPart = inBranch(branch, part);
+		assertNotSame(part, branchPart);
+		assertEquals(inBranch(branch, container), branchPart.tContainer());
+		assertEquals(inBranch(branch, reference), branchPart.tContainerReference());
+	}
+
+	private static <T extends TLObject> T inBranch(Branch branch, T object) {
+		return WrapperHistoryUtils.getWrapper(branch, object);
+	}
+
+	private static void inContextBranch(Branch branch, Runnable action) {
+		Branch before = HistoryUtils.setContextBranch(branch);
+		try {
+			action.run();
+		} finally {
+			HistoryUtils.setContextBranch(before);
+		}
 	}
 
 	private static KnowledgeBase kb() {

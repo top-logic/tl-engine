@@ -14,9 +14,9 @@
 	so the label states the selected period and follows it. The table title behind the tile cannot,
 	and no longer tries to name a window.
 	
-	The cost of the period is the second line under the number (#722): what the runs cost in the
-	system currency, each at the rate of USD valid on its day, summed per currency, so that a period
-	with runs no rate converts shows their US dollars beside the converted amount rather than one
+	The cost of the period is the second line under the number (#722): what was consumed in the
+	system currency, at the rate of USD valid on the day, summed per currency, so that a period
+	with days no rate converts shows their US dollars beside the converted amount rather than one
 	wrong sum. While no rate is valid today, a third line says so - and that a money budget is then
 	not checked (aiCostWarning). A token count stays the headline, because it is what every provider
 	reports, while a cost is only as good as the price list behind it.

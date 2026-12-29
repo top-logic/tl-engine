@@ -12,6 +12,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -85,7 +86,9 @@ import com.top_logic.ai.core.limits.RunLimits;
 import com.top_logic.ai.core.message.AssistantMessage;
 import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.Conversation;
+import com.top_logic.ai.core.message.FileContent;
 import com.top_logic.ai.core.message.ImageContent;
+import com.top_logic.ai.core.message.Message;
 import com.top_logic.ai.core.message.PdfContent;
 import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.UserMessage;
@@ -93,6 +96,9 @@ import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.provider.ModelRef;
 import com.top_logic.ai.core.provider.OutputLimit;
+import com.top_logic.ai.core.provider.ProviderRequest;
+import com.top_logic.ai.core.provider.ReasoningEffort;
+import com.top_logic.ai.core.provider.ReasoningSetting;
 import com.top_logic.ai.core.provider.ResponseFormat;
 import com.top_logic.ai.core.provider.catalog.CatalogStatus;
 import com.top_logic.ai.core.provider.catalog.ModelInfo;
@@ -152,10 +158,19 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	};
 
 	/**
-	 * Name of the argument of {@link #chat(List, String, Object, Collection, Integer)} that sets the
+	 * Name of the argument of {@link #chat(List, String, Object, Collection, Integer, String)} that sets the
 	 * output limit of the call; the name of its Java parameter, from which TL-Script takes it.
 	 */
 	public static final String MAX_TOKENS_ARGUMENT = "maxTokens";
+
+	/**
+	 * Name of the argument of {@link #chat(List, String, Object, Collection, Integer, String)} that
+	 * sets how much the model reasons; the name of its Java parameter, from which TL-Script takes it.
+	 */
+	public static final String REASONING_EFFORT_ARGUMENT = "reasoningEffort";
+
+	/** The agent name a run of {@link #chat(List, String, Object, Collection, Integer, String)} is recorded with. */
+	static final String CHAT_AGENT_NAME = "ai.chat";
 
 	/** Key of a {@link #modelCatalog()} row: the name of the configured provider. */
 	public static final String MODEL_PROVIDER = "provider";
@@ -195,6 +210,30 @@ public class AIScriptFunctions extends TLScriptFunctions {
 
 	/** Key of a {@link #modelCatalog()} row: whether the model accepts attachments, a {@link Boolean}. */
 	public static final String MODEL_ATTACHMENT = "attachment";
+
+	/**
+	 * Key of a {@link #modelCatalog()} row: the reasoning effort levels the provider accepts for the
+	 * model, a {@link List} of {@link String}; absent if there are none.
+	 */
+	public static final String MODEL_REASONING_LEVELS = "reasoningLevels";
+
+	/**
+	 * Key of a {@link #modelCatalog()} row: whether the reasoning of the model can be switched on and
+	 * off, a {@link Boolean}.
+	 */
+	public static final String MODEL_REASONING_SWITCH = "reasoningSwitch";
+
+	/**
+	 * Key of a {@link #modelCatalog()} row: whether the model accepts a token budget for its
+	 * reasoning, a {@link Boolean}.
+	 */
+	public static final String MODEL_REASONING_BUDGET = "reasoningBudget";
+
+	/** Key of a {@link #modelCatalog()} row: the least reasoning budget in tokens, a {@link Long}. */
+	public static final String MODEL_REASONING_MIN_BUDGET = "reasoningMinBudget";
+
+	/** Key of a {@link #modelCatalog()} row: the greatest reasoning budget in tokens, a {@link Long}. */
+	public static final String MODEL_REASONING_MAX_BUDGET = "reasoningMaxBudget";
 
 	/**
 	 * Key of a {@link #modelCatalog()} row: whether the model answers in a requested JSON structure,
@@ -257,7 +296,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * Returns a list of all available model names from the {@link LLMProviderService}.
 	 *
 	 * <p>
-	 * Model names can be passed to the {@link #chat(List, String, Object, Collection, Integer)} function to
+	 * Model names can be passed to the {@link #chat(List, String, Object, Collection, Integer, String)} function to
 	 * select which AI model to use. The returned list maintains a consistent order across calls.
 	 * </p>
 	 *
@@ -275,7 +314,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * <p>
 	 * Tool names are in the qualified format {@code factory-name__tool-name}. These names, like the
 	 * form {@code factory-name.tool-name} used in the configuration, can be passed to
-	 * the {@link #chat(List, String, Object, Collection, Integer)} function to make tools available
+	 * the {@link #chat(List, String, Object, Collection, Integer, String)} function to make tools available
 	 * to the AI agent.
 	 * </p>
 	 *
@@ -426,6 +465,20 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * of a message can refer to a file by its name.
 	 * </p>
 	 *
+	 * <p>
+	 * The call is recorded as a run of the acting account: the messages, the thinking the provider
+	 * reports, the tool calls and the answer, also when the call fails or its answer is cut off. An
+	 * attachment is recorded by its name and content type, without its content.
+	 * </p>
+	 *
+	 * <p>
+	 * Example usage in TL-Script, a classification that needs no thinking:
+	 * </p>
+	 *
+	 * <pre>
+	 * aiChat(["Is this message a complaint? Answer only with yes or no.", $text], reasoningEffort: "none")
+	 * </pre>
+	 *
 	 * @param messages
 	 *        A list of messages. Each message can be:
 	 *        <ul>
@@ -470,16 +523,25 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 *        a model the catalog does not list; a model without known output limit is asked without
 	 *        limit where the protocol of its provider allows that, and otherwise for what its context
 	 *        window leaves beside the input.
+	 * @param reasoningEffort
+	 *        How much the model is wished to reason before it answers: {@code "none"},
+	 *        {@code "minimal"}, {@code "low"}, {@code "medium"}, {@code "high"}, {@code "xhigh"} or
+	 *        {@code "max"}. The scale is the same for every model. A model that does not offer the
+	 *        wished effort gets the nearest one it offers. For a model whose reasoning cannot be
+	 *        controlled, the call runs without the setting. The log tells both. Without this
+	 *        argument or with {@code null}, the request does not mention the reasoning, and the model
+	 *        decides.
 	 * @return The assistant's response text.
 	 * @throws TopLogicException
-	 *         If {@code maxTokens} is zero or negative, if {@code responseFormat} is none of the
+	 *         If {@code maxTokens} is zero or negative, if {@code reasoningEffort} is not on the
+	 *         scale, if {@code responseFormat} is none of the
 	 *         listed formats, if {@code tools} contains unknown names, naming all of them, or if the
 	 *         acting account may not use the model, with the reason of the policy, before any request
 	 *         is sent. If the run did not
 	 *         reach an answer - an HTTP error, a stream error, a refusal, a cancellation or an
 	 *         exhausted turn budget - carrying the provider's error kind and message. If the answer
-	 *         was cut off at the output limit, also after some text, naming the limit and where it
-	 *         comes from; if it was cut off because input and answer fill the context window of the
+	 *         was cut off at the output limit, also after some text, naming the limit, where it
+	 *         comes from and how many tokens went into thinking, if the provider reports it; if it was cut off because input and answer fill the context window of the
 	 *         model, saying so, since a higher limit does not help there. It never returns the empty
 	 *         string for a failed call: a caller cannot tell that apart from a model that answered
 	 *         nothing. A call with tools whose turn
@@ -492,8 +554,9 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 *         it is made inside another run. The model is not called.
 	 */
 	public static String chat(List<Object> messages, String model, Object responseFormat,
-			Collection<String> tools, Integer maxTokens) {
+			Collection<String> tools, Integer maxTokens, String reasoningEffort) {
 		int outputLimit = outputLimit(maxTokens);
+		ReasoningEffort effort = ReasoningEffort.parse(reasoningEffort);
 		ResponseFormat format = toResponseFormat(responseFormat);
 		ToolCatalog toolRegistry = toToolCatalog(tools);
 		LLMProviderService registry = LLMProviderService.getInstance();
@@ -510,7 +573,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 
 		// Build system prompt and user messages from the input
 		String systemPrompt = null;
-		Conversation conversation = new Conversation();
+		List<InputMessage> input = new ArrayList<>();
 
 		for (Object message : messages) {
 			if (message instanceof Map<?, ?> map) {
@@ -522,19 +585,21 @@ public class AIScriptFunctions extends TLScriptFunctions {
 						systemPrompt = toString(content);
 						break;
 					case "user":
-						conversation.add(createUserMessage(content));
+						input.add(userInput(content));
 						break;
 					case "assistant":
-						conversation.add(createAssistantMessage(content));
+						input.add(assistantInput(content));
 						break;
 					default:
 						throw new IllegalArgumentException(
 							"Unknown role: " + role + ". Must be 'system', 'user', or 'assistant'.");
 				}
 			} else {
-				conversation.add(createUserMessage(message));
+				input.add(userInput(message));
 			}
 		}
+		Conversation conversation = new Conversation();
+		input.forEach(message -> conversation.add(message.message()));
 
 		ToolContext context = ToolContext.forCurrentUser();
 		try (AgentEnvironment env = AgentEnvironment.openEphemeral()) {
@@ -546,6 +611,10 @@ public class AIScriptFunctions extends TLScriptFunctions {
 			try (RunLimits.Admission admission = RunLimits.admit(context)) {
 				ToolContext admitted = context.withBudgetAllowance(admission.allowance());
 				LLMProvider provider = registry.buildProvider(target);
+				ModelInfo modelInfo = AgentFactory.modelInfo(target);
+				Map<String, Object> modelOptions = effort == null ? Map.of()
+					: Map.of(ProviderRequest.REASONING,
+						ReasoningSetting.forModel(effort, target.toString(), modelInfo));
 
 				AgentParams config = new AgentParams(
 					modelName, systemPrompt != null ? systemPrompt : "",
@@ -555,18 +624,23 @@ public class AIScriptFunctions extends TLScriptFunctions {
 					toolRegistry.tools().isEmpty() ? 1 : AgentRuntimeService.maxTurns(),
 					// The loop combines it with the output limit of the model, as for an agent.
 					outputLimit,
-					Map.of(),
-					AgentFactory.modelInfo(modelName).limits().contextWindow(),
+					modelOptions,
+					modelInfo.limits().contextWindow(),
 					AgentParams.DEFAULT_MAX_RETRIES, AgentParams.DEFAULT_TIMEOUT_SECONDS,
-					null, msg -> true, null, null,
-					format);
+					// The system prompt is stated as the environment as well, which is recorded with the
+					// run: it is no part of the conversation, so the transcript does not hold it.
+					null, msg -> true, systemPrompt, null,
+					format).withProvider(target.provider());
 
 				AgentLoop loop = new AgentLoop(config, provider, toolRegistry);
 				int messageCountBefore = conversation.size();
 
-				AgentSession session = createScriptSession("ai.chat (" + target + ")");
-				RunRecording recording = RunRecording.open("ai.chat", session, null, admitted.executionHandle(),
-					() -> scriptTranscript(env), NO_LISTENER);
+				recordInput(env.logListener().log(), input);
+				AgentSession session = createScriptSession(CHAT_AGENT_NAME + " (" + target + ")");
+				// The transcript is the whole log: the earlier turns of the input are part of the question
+				// of this run, and no other run records them.
+				RunRecording recording = RunRecording.open(CHAT_AGENT_NAME, session, null, admitted.executionHandle(),
+					() -> scriptTranscript(env), env.logListener());
 				AgentResult result;
 				try {
 					result = loop.run(conversation, admitted, recording);
@@ -574,11 +648,12 @@ public class AIScriptFunctions extends TLScriptFunctions {
 					recording.fail(ex);
 					throw ex;
 				}
-				recording.finish(null);
+				String response = AgentFactory.extractResponseText(conversation, messageCountBefore);
+				recording.finish(response);
 				// The run is recorded before this throws: a failed run is a row an administrator can
 				// look at, and an exception the script cannot mistake for an empty answer.
 				checkRunSucceeded(result);
-				return AgentFactory.extractResponseText(conversation, messageCountBefore);
+				return response;
 			}
 		} finally {
 			context.transaction().close();
@@ -586,7 +661,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * The explicit output limit of a call of {@link #chat(List, String, Object, Collection, Integer)}.
+	 * The explicit output limit of a call of {@link #chat(List, String, Object, Collection, Integer, String)}.
 	 *
 	 * @param maxTokens
 	 *        The argument {@value #MAX_TOKENS_ARGUMENT}, <code>null</code> if not given.
@@ -606,7 +681,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * The tools a call of {@link #chat(List, String, Object, Collection, Integer)} names.
+	 * The tools a call of {@link #chat(List, String, Object, Collection, Integer, String)} names.
 	 *
 	 * @param toolNames
 	 *        The qualified names of the tools, in one of the forms
@@ -638,7 +713,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Refuses a call of {@link #chat(List, String, Object, Collection, Integer)} on a model the acting account
+	 * Refuses a call of {@link #chat(List, String, Object, Collection, Integer, String)} on a model the acting account
 	 * may not use.
 	 *
 	 * <p>
@@ -672,7 +747,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Translates the {@code responseFormat} argument of {@link #chat(List, String, Object, Collection, Integer)}
+	 * Translates the {@code responseFormat} argument of {@link #chat(List, String, Object, Collection, Integer, String)}
 	 * into the typed {@link ResponseFormat} the provider request carries.
 	 *
 	 * @param responseFormat
@@ -732,7 +807,8 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * such a run is the empty string, which a script cannot tell apart from a model that answered
 	 * nothing - so the failure is raised, with the provider's own kind and message where there is
 	 * one (Gitea #389). A run that ended at the output limit names the limit of its last request,
-	 * also when the model wrote some text before; a run whose input and answer filled the context
+	 * also when the model wrote some text before, and the tokens its last answer spent on thinking,
+	 * if the provider reported them; a run whose input and answer filled the context
 	 * window says so instead.
 	 * </p>
 	 *
@@ -749,9 +825,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 				// A higher output limit would not help: the input is what has to shrink.
 				throw new TopLogicException(I18NConstants.ERROR_CONTEXT_WINDOW_FULL);
 			}
-			throw new TopLogicException(OutputLimit.isSet(result.outputLimit())
-				? I18NConstants.ERROR_OUTPUT_LIMIT_REACHED__TOKENS.fill(Integer.valueOf(result.outputLimit()))
-				: I18NConstants.ERROR_MODEL_OUTPUT_LIMIT_REACHED);
+			throw new TopLogicException(outputLimitReached(result.outputLimit(), result.replyThinkingTokens()));
 		}
 		String kind = result.errorKind() != null ? result.errorKind() : result.stopReason().name();
 		if (result.errorMessage() != null && !result.errorMessage().isBlank()) {
@@ -759,6 +833,26 @@ public class AIScriptFunctions extends TLScriptFunctions {
 				I18NConstants.ERROR_RUN_FAILED__KIND_MESSAGE.fill(kind, result.errorMessage()));
 		}
 		throw new TopLogicException(I18NConstants.ERROR_RUN_WITHOUT_ANSWER__REASON.fill(kind));
+	}
+
+	/**
+	 * What is wrong with an answer that was cut off at the output limit.
+	 *
+	 * @param outputLimit
+	 *        The limit of the request, {@link OutputLimit#NONE} if it stated none.
+	 * @param thinkingTokens
+	 *        The tokens the answer spent on thinking, 0 if there were none or they are not known.
+	 */
+	private static ResKey outputLimitReached(int outputLimit, int thinkingTokens) {
+		if (OutputLimit.isSet(outputLimit)) {
+			return thinkingTokens > 0
+				? I18NConstants.ERROR_OUTPUT_LIMIT_REACHED__TOKENS_THINKING.fill(Integer.valueOf(outputLimit),
+					Integer.valueOf(thinkingTokens))
+				: I18NConstants.ERROR_OUTPUT_LIMIT_REACHED__TOKENS.fill(Integer.valueOf(outputLimit));
+		}
+		return thinkingTokens > 0
+			? I18NConstants.ERROR_MODEL_OUTPUT_LIMIT_REACHED__THINKING.fill(Integer.valueOf(thinkingTokens))
+			: I18NConstants.ERROR_MODEL_OUTPUT_LIMIT_REACHED;
 	}
 
 	/**
@@ -826,28 +920,28 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 *        The agent name as configured in the knowledge base.
 	 * @param userMessage
 	 *        The user message to send to the agent: a text, binary data, or a list of both, as in
-	 *        {@link #chat(List, String, Object, Collection, Integer)}.
+	 *        {@link #chat(List, String, Object, Collection, Integer, String)}.
 	 * @param subject
 	 *        The object the run is about; optional. Without Read on it, the run has no subject.
 	 * @return The agent's final text response.
 	 * @throws TopLogicException
 	 *         If the run did not reach an answer, carrying the provider's error kind and message -
-	 *         as {@link #chat(List, String, Object, Collection, Integer)} does, and for the same reason.
+	 *         as {@link #chat(List, String, Object, Collection, Integer, String)} does, and for the same reason.
 	 * @see #agentChatAsync(String, Object, TLObject)
 	 * @see ToolContext#forCurrentUser(TLObject)
 	 */
 	public static String agentChat(String agentName, Object userMessage, TLObject subject) {
 		AgentFactory factory = AgentFactory.getInstance();
-		UserMessage request = createUserMessage(userMessage);
+		InputMessage request = userInput(userMessage);
 		Conversation conversation = new Conversation();
-		conversation.add(request);
+		conversation.add(request.message());
 
 		// Acts as the account that executed the script, and refuses if the thread has none: a run that
 		// cannot name its principal cannot be authorized.
 		ToolContext context = ToolContext.forCurrentUser(subject);
 
 		try (AgentEnvironment env = AgentEnvironment.openEphemeral()) {
-			recordUserTurn(env.logListener().log(), request);
+			recordInput(env.logListener().log(), List.of(request));
 			AgentSession session = createScriptSession("ai.agentChat: " + agentName);
 			AgentRunner.RecordedRun run = AgentRunner.run(agentName, conversation, null, context,
 				NO_LISTENER, null, env.logListener().log(), session, null);
@@ -943,7 +1037,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 *        The agent name as configured in the knowledge base.
 	 * @param userMessage
 	 *        The user message to send to the agent: a text, binary data, or a list of both, as in
-	 *        {@link #chat(List, String, Object, Collection, Integer)}.
+	 *        {@link #chat(List, String, Object, Collection, Integer, String)}.
 	 * @param subject
 	 *        The object the run is about; optional. Without Read on it, the run has no subject.
 	 * @return The session's persistent id as a {@link String} handle to poll for status and result.
@@ -1016,9 +1110,9 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 */
 	private static void runAsync(String agentName, Object userMessage, TLObject subject, AgentSession session,
 			SecurityContext outer) {
-		UserMessage request = createUserMessage(userMessage);
+		InputMessage request = userInput(userMessage);
 		Conversation conversation = new Conversation();
-		conversation.add(request);
+		conversation.add(request.message());
 
 		// Own transaction lifecycle on the background thread, detached from any caller transaction.
 		// Auto-approve every tool call: a background run has no human to answer approval prompts.
@@ -1038,7 +1132,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 			new TransactionScope(cancellationToken), cancellationToken);
 
 		try (AgentEnvironment env = AgentEnvironment.openEphemeral()) {
-			recordUserTurn(env.logListener().log(), request);
+			recordInput(env.logListener().log(), List.of(request));
 			AgentRunner.run(agentName, conversation, null, context, NO_LISTENER, null,
 				env.logListener().log(), session, null);
 		} catch (Throwable ex) {
@@ -1144,8 +1238,9 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * The status is one of the
 	 * {@link com.top_logic.ai.core.execution.AgentExecutionStore.ExecutionStatus} names
 	 * ({@code RUNNING}, {@code COMPLETE}, {@code ERROR}, {@code CANCELLED}, {@code REJECTED}).
-	 * While the run is still queued or its recording has not yet become visible on the calling
-	 * thread, {@code RUNNING} is returned.
+	 * While the run is still queued - a chat run that waits for a free worker has the status
+	 * {@code WAITING} on record - or its recording has not yet become visible on the calling thread,
+	 * {@code RUNNING} is returned.
 	 * </p>
 	 *
 	 * <p>
@@ -1178,14 +1273,20 @@ public class AIScriptFunctions extends TLScriptFunctions {
 		TLObject run = resolveRun(handle, usesSecurity, SimpleBoundCommandGroup.READ, RUN_STATUS_FUNCTION,
 			TlAiExecutionFactory.getStatusAgentExecutionAttr());
 		if (run instanceof AgentExecution execution) {
-			com.top_logic.model.TLClassifier status = execution.getStatus();
-			return status != null ? status.getName() : null;
+			String status = statusName(execution);
+			return AgentExecutionStore.ExecutionStatus.WAITING.name().equals(status)
+				? AgentExecutionStore.ExecutionStatus.RUNNING.name() : status;
 		}
 		// A session with no visible execution yet: the run is queued or its recording has not yet
 		// propagated to this thread's revision view. This also covers the string session id returned
 		// by agentChatAsync, whose background execution only becomes visible in a later request's
 		// revision.
 		return run != null ? AgentExecutionStore.ExecutionStatus.RUNNING.name() : null;
+	}
+
+	private static String statusName(AgentExecution execution) {
+		com.top_logic.model.TLClassifier status = execution.getStatus();
+		return status != null ? status.getName() : null;
 	}
 
 	/**
@@ -1242,9 +1343,9 @@ public class AIScriptFunctions extends TLScriptFunctions {
 		if (execution == null) {
 			return null;
 		}
-		com.top_logic.model.TLClassifier status = execution.getStatus();
-		String statusName = status != null ? status.getName() : null;
+		String statusName = statusName(execution);
 		if (statusName == null
+			|| AgentExecutionStore.ExecutionStatus.WAITING.name().equals(statusName)
 			|| AgentExecutionStore.ExecutionStatus.RUNNING.name().equals(statusName)) {
 			return null;
 		}
@@ -1561,7 +1662,10 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * prices in US dollars per million tokens {@link #MODEL_INPUT_PRICE}, {@link #MODEL_OUTPUT_PRICE},
 	 * {@link #MODEL_CACHE_READ_PRICE} and {@link #MODEL_CACHE_WRITE_PRICE}, the capabilities
 	 * {@link #MODEL_REASONING}, {@link #MODEL_TOOL_CALL}, {@link #MODEL_ATTACHMENT} and
-	 * {@link #MODEL_STRUCTURED_OUTPUT}, and {@link #MODEL_KNOWLEDGE_CUTOFF},
+	 * {@link #MODEL_STRUCTURED_OUTPUT}, how the reasoning can be controlled
+	 * ({@link #MODEL_REASONING_LEVELS}, {@link #MODEL_REASONING_SWITCH},
+	 * {@link #MODEL_REASONING_BUDGET} with {@link #MODEL_REASONING_MIN_BUDGET} and
+	 * {@link #MODEL_REASONING_MAX_BUDGET}), and {@link #MODEL_KNOWLEDGE_CUTOFF},
 	 * {@link #MODEL_RELEASE_DATE} and {@link #MODEL_STATUS}. A value the catalog does not know is
 	 * absent. A model the catalog does not describe at all has only a provider and a name: the
 	 * service then works without limits and prices for it.
@@ -1595,7 +1699,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 				Map<String, Object> row = new LinkedHashMap<>();
 				row.put(MODEL_PROVIDER, provider);
 				row.put(MODEL_NAME, model);
-				ResolvedModel entry = service.getCatalogEntry(model);
+				ResolvedModel entry = service.getCatalogEntry(new ModelRef(provider, model));
 				if (entry != null) {
 					row.put(MODEL_ORIGIN, entry.origin());
 					putModelInfo(row, entry.info());
@@ -1625,6 +1729,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 			row.put(MODEL_TOOL_CALL, Boolean.valueOf(capabilities.toolCall()));
 			row.put(MODEL_ATTACHMENT, Boolean.valueOf(capabilities.attachment()));
 			row.put(MODEL_STRUCTURED_OUTPUT, Boolean.valueOf(capabilities.structuredOutput()));
+			putReasoningOptions(row, capabilities.reasoningOptions());
 		}
 		ModelInfo.ModelDates dates = info.dates();
 		if (dates != null) {
@@ -1632,6 +1737,26 @@ public class AIScriptFunctions extends TLScriptFunctions {
 			putPresent(row, MODEL_RELEASE_DATE, dates.releaseDate());
 		}
 		putPresent(row, MODEL_STATUS, info.status());
+	}
+
+	private static void putReasoningOptions(Map<String, Object> row, ModelInfo.ReasoningOptions options) {
+		if (options == null) {
+			return;
+		}
+		if (!options.levels().isEmpty()) {
+			row.put(MODEL_REASONING_LEVELS, options.levels());
+		}
+		row.put(MODEL_REASONING_SWITCH, Boolean.valueOf(options.toggle()));
+		ModelInfo.TokenBudget budget = options.budget();
+		row.put(MODEL_REASONING_BUDGET, Boolean.valueOf(budget != null));
+		if (budget != null) {
+			putPresent(row, MODEL_REASONING_MIN_BUDGET, toLong(budget.min()));
+			putPresent(row, MODEL_REASONING_MAX_BUDGET, toLong(budget.max()));
+		}
+	}
+
+	private static Long toLong(Integer value) {
+		return value == null ? null : Long.valueOf(value.longValue());
 	}
 
 	private static void putPositive(Map<String, Object> row, String key, int value) {
@@ -2156,7 +2281,35 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Opens the transcript turn for a script-initiated run and records the user's message on it.
+	 * A message a script passes to a model.
+	 *
+	 * @param message
+	 *        The message as the model gets it.
+	 * @param transcript
+	 *        The text the transcript records for it.
+	 */
+	private record InputMessage(Message message, String transcript) {
+		// Pure data.
+	}
+
+	private static InputMessage userInput(Object content) {
+		UserMessage message = createUserMessage(content);
+		return new InputMessage(message, transcriptText(content, message));
+	}
+
+	private static InputMessage assistantInput(Object content) {
+		return new InputMessage(createAssistantMessage(content), assistantText(content));
+	}
+
+	/**
+	 * Opens the transcript turn for a script-initiated run and records the messages of the script on
+	 * it.
+	 *
+	 * <p>
+	 * A turn is a question and its answer. So a user message after an assistant message starts
+	 * another turn, and user messages that follow each other are parts of the same question. The last
+	 * turn stays open for the answer of the run.
+	 * </p>
 	 *
 	 * <p>
 	 * {@link AgentRunner} serializes this run's turns as the execution transcript. The chat UI
@@ -2166,10 +2319,27 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * {@link AgentRunner}.
 	 * </p>
 	 */
-	private static void recordUserTurn(ConversationLog log, UserMessage request) {
-		Turn turn = log.startTurn();
-		turn.setUserParts(List.of(new Part.TextPart(
-			UUID.randomUUID().toString(), Instant.now(), transcriptText(request))));
+	private static void recordInput(ConversationLog log, List<InputMessage> input) {
+		for (InputMessage entry : input) {
+			Part.TextPart part =
+				new Part.TextPart(UUID.randomUUID().toString(), Instant.now(), entry.transcript());
+			Turn turn = log.currentTurn();
+			if (entry.message() instanceof UserMessage) {
+				if (turn == null || !turn.assistantParts().isEmpty()) {
+					log.completeTurn();
+					turn = log.startTurn();
+				}
+				List<Part> question = new ArrayList<>(turn.userParts());
+				question.add(part);
+				turn.setUserParts(question);
+			} else {
+				if (turn == null) {
+					turn = log.startTurn();
+				}
+				turn.addAssistantPart(part);
+				turn.addAnswer(List.of(part.id()));
+			}
+		}
 	}
 
 	/**
@@ -2184,11 +2354,17 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * <p>
 	 * Package-visible for testing.
 	 * </p>
+	 *
+	 * @param content
+	 *        What the script passed.
+	 * @param request
+	 *        The message {@link #createUserMessage(Object)} made of the content, one part per element.
 	 */
-	static String transcriptText(UserMessage request) {
+	static String transcriptText(Object content, UserMessage request) {
+		List<?> elements = elements(content);
 		StringBuilder text = new StringBuilder();
-		for (ContentPart part : request.content()) {
-			String rendered = transcriptText(part);
+		for (int i = 0; i < elements.size(); i++) {
+			String rendered = transcriptText(elements.get(i), request.content().get(i));
 			if (rendered.isEmpty()) {
 				continue;
 			}
@@ -2209,26 +2385,44 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * leave a transcript that does not say anything was sent at all.
 	 * </p>
 	 */
-	private static String transcriptText(ContentPart part) {
+	private static String transcriptText(Object element, ContentPart part) {
 		if (part instanceof TextContent content) {
-			return content.text();
+			// The message carries the text of a file as any other text, only the element tells.
+			return element instanceof BinaryDataSource file
+				? "[Text document: " + nameAndType(file.getName(), textType(file)) + "]"
+				: content.text();
 		}
 		if (part instanceof ImageContent image) {
-			return "[Image: " + image.mediaType() + "]";
+			return "[Image: " + nameAndType(image.name(), image.mediaType()) + "]";
 		}
 		if (part instanceof PdfContent pdf) {
-			return "[PDF document: " + pdf.mediaType() + "]";
+			return "[PDF document: " + nameAndType(pdf.name(), pdf.mediaType()) + "]";
+		}
+		if (part instanceof FileContent file) {
+			return "[File: " + nameAndType(file.name(), file.mediaType()) + "]";
 		}
 		return "[Attachment: " + part.getClass().getSimpleName() + "]";
 	}
 
+	private static String textType(BinaryDataSource file) {
+		String contentType = file.getContentType();
+		return StringServices.isEmpty(contentType) ? "text/plain" : bareMediaType(contentType);
+	}
+
+	private static String nameAndType(String name, String mediaType) {
+		return StringServices.isEmpty(name) ? mediaType : name + ", " + mediaType;
+	}
+
 	/**
-	 * The turns of the invocation's ephemeral conversation log, as the execution records them.
+	 * The turns of the invocation's ephemeral conversation log, as the execution records them, or
+	 * <code>null</code> if they cannot be serialized.
 	 */
 	private static List<PersistedTurn> scriptTranscript(AgentEnvironment env) {
 		try {
 			return ConversationLogSerializer.toDtos(env.logListener().log().turns());
 		} catch (RuntimeException ex) {
+			Logger.warn("Failed to serialize the transcript of a script call: " + ex.getMessage(), ex,
+				AIScriptFunctions.class);
 			return null;
 		}
 	}
@@ -2251,14 +2445,15 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 */
 	static UserMessage createUserMessage(Object content) {
 		List<ContentPart> parts = new ArrayList<>();
-		if (content instanceof List<?> list) {
-			for (Object item : list) {
-				parts.add(createContentPart(item));
-			}
-		} else {
-			parts.add(createContentPart(content));
+		for (Object element : elements(content)) {
+			parts.add(createContentPart(element));
 		}
 		return new UserMessage(UUID.randomUUID().toString(), Instant.now(), parts);
+	}
+
+	/** The elements of the content of a message, each of which becomes one part of it. */
+	private static List<?> elements(Object content) {
+		return content instanceof List<?> list ? list : Collections.singletonList(content);
 	}
 
 	/**

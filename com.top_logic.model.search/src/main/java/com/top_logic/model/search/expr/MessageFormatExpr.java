@@ -50,6 +50,14 @@ public class MessageFormatExpr extends GenericMethod {
 	}
 
 	/**
+	 * The format depends on the locale of the user, so it cannot be evaluated at compile time.
+	 */
+	@Override
+	public boolean canEvaluateAtCompileTime(Object[] arguments) {
+		return false;
+	}
+
+	/**
 	 * {@link MethodBuilder} for {@link MessageFormatExpr}.
 	 */
 	public static class Builder extends AbstractSimpleMethodBuilder<MessageFormatExpr> {

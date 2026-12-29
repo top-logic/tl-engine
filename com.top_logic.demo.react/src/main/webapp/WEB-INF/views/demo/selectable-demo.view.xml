@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Selectable objects demo: the expression selectable of the elements displaying objects decides which of them can
+	be selected. An object it does not yield true for is locked: it is displayed, but neither selected
+	nor activated, and a selection channel never keeps it.
+	
+	Each tab shows one element, and beside it what its selection channel holds: <table>, a <table> editing
+	its rows, <tree-table>, <tree>, <object-list>, <data-grid>, <data-list> and <calendar>. A closed ticket,
+	an excluded assembly and an appointment that is over are locked. The demo data has a closed ticket
+	("Import ignores the encoding") and excluded assemblies ("Accessories", "Cable ties"); the calendar
+	creates its appointments with "Create samples".
+	
+	What to try:
+	- Click a locked object, reach it with the keyboard, or select a range or everything around it: it is
+	never selected. A double-click does not open it either.
+	- Lock a selected object, by closing the ticket, excluding the assembly or moving the appointment into
+	the past: it leaves the selection and the channel at once.
+	- Unlock an object with the commands that stay available on it: it can be selected again, but is not
+	selected by itself.
+	- "Table": switch "Closed tickets can be selected" on, select a closed ticket and switch it off again.
+	"Select a locked object" writes a closed and an open ticket to the channel, only the open one stays.
+	- "Editable table": set the selected row or a new one to "Closed". It stays selected until it is saved.
+-->
+<view>
+	<tab-bar active-tab="table">
+		<tabs>
+			<tab id="table"
+				icon="css:bi bi-table"
+			>
+				<label>
+					<en>Table</en>
+					<de>Tabelle</de>
+				</label>
+				<view-ref view="demo/selectable-demo/table.view.xml"/>
+			</tab>
+			<tab id="editable-table"
+				icon="css:bi bi-pencil"
+			>
+				<label>
+					<en>Editable table</en>
+					<de>Bearbeitbare Tabelle</de>
+				</label>
+				<view-ref view="demo/selectable-demo/editable-table.view.xml"/>
+			</tab>
+			<tab id="tree-table"
+				icon="css:bi bi-list-nested"
+			>
+				<label>
+					<en>Tree table</en>
+					<de>Baumtabelle</de>
+				</label>
+				<view-ref view="demo/selectable-demo/tree-table.view.xml"/>
+			</tab>
+			<tab id="tree"
+				icon="css:bi bi-diagram-2"
+			>
+				<label>
+					<en>Tree</en>
+					<de>Baum</de>
+				</label>
+				<view-ref view="demo/selectable-demo/tree.view.xml"/>
+			</tab>
+			<tab id="object-list"
+				icon="css:bi bi-grid"
+			>
+				<label>
+					<en>Object list</en>
+					<de>Objektliste</de>
+				</label>
+				<view-ref view="demo/selectable-demo/object-list.view.xml"/>
+			</tab>
+			<tab id="data-grid"
+				icon="css:bi bi-kanban"
+			>
+				<label>
+					<en>Board</en>
+					<de>Board</de>
+				</label>
+				<view-ref view="demo/selectable-demo/data-grid.view.xml"/>
+			</tab>
+			<tab id="data-list"
+				icon="css:bi bi-list-ul"
+			>
+				<label>
+					<en>List</en>
+					<de>Liste</de>
+				</label>
+				<view-ref view="demo/selectable-demo/data-list.view.xml"/>
+			</tab>
+			<tab id="calendar"
+				icon="css:bi bi-calendar3"
+			>
+				<label>
+					<en>Calendar</en>
+					<de>Kalender</de>
+				</label>
+				<view-ref view="demo/selectable-demo/calendar.view.xml"/>
+			</tab>
+		</tabs>
+	</tab-bar>
+</view>

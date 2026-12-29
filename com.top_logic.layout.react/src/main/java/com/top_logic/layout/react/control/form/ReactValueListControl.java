@@ -19,6 +19,7 @@ import java.util.stream.Collectors;
 
 import jakarta.servlet.http.Part;
 
+import com.top_logic.basic.StringServices;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.util.ResKey;
@@ -287,6 +288,15 @@ public class ReactValueListControl extends ReactFormFieldControl implements Uplo
 		reconcile();
 		updateInputError();
 		listModel.addListener(_listListener);
+	}
+
+	/**
+	 * The values as the control of a single value previews them, separated by commas.
+	 */
+	@Override
+	public String formatValue(Object value) {
+		String text = FieldControlRegistry.previewText(_fieldSpec, _elementProvider, value);
+		return StringServices.isEmpty(text) ? null : text;
 	}
 
 	@Override

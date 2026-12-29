@@ -5,23 +5,17 @@
  */
 package com.top_logic.layout.view.element;
 
-import java.util.Date;
-import java.util.function.Function;
-import com.top_logic.layout.view.channel.InputScript;
-import com.top_logic.model.search.script.ScriptEnvironment;
-import com.top_logic.layout.view.channel.InputEnvironment;
-import com.top_logic.layout.view.channel.InputValues;
-import com.top_logic.layout.view.channel.ItemFunction;
-import com.top_logic.layout.view.channel.InputFunction;
-import com.top_logic.basic.config.PolymorphicConfiguration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Date;
 import java.util.List;
+import java.util.function.Function;
+import java.util.function.Predicate;
 
 import com.top_logic.basic.CalledByReflection;
-import com.top_logic.basic.config.container.ConfigPart;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
@@ -32,7 +26,7 @@ import com.top_logic.basic.config.annotation.TypeIcon;
 import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
-import com.top_logic.basic.listener.Registration;
+import com.top_logic.basic.config.container.ConfigPart;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.calendar.CalendarViewControl;
 import com.top_logic.layout.react.control.calendar.CalendarViewControl.Granularity;
@@ -41,12 +35,20 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelInputs;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ChannelRefFormat;
+import com.top_logic.layout.view.channel.InputEnvironment;
+import com.top_logic.layout.view.channel.InputFunction;
+import com.top_logic.layout.view.channel.InputScript;
+import com.top_logic.layout.view.channel.InputValues;
 import com.top_logic.layout.view.channel.Inputs;
+import com.top_logic.layout.view.channel.ItemFunction;
 import com.top_logic.layout.view.channel.Supplies;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.element.ExpressionCalendarModel.EventExprs;
+import com.top_logic.layout.view.model.CalendarSelectionBinding;
 import com.top_logic.layout.view.model.ObservedTypes;
 import com.top_logic.layout.view.model.RowSourceObserver;
+import com.top_logic.layout.view.table.RowFunction;
+import com.top_logic.model.search.script.ScriptEnvironment;
 import com.top_logic.model.util.TLModelPartRef;
 
 /**
@@ -58,7 +60,8 @@ import com.top_logic.model.util.TLModelPartRef;
  * {@link ViewChannel}s; each object's event fields (start, end, title, …) are derived by the
  * per-field expressions of the {@code <event>} sub-element. Drag edits run the configured
  * {@code on-move} / {@code on-resize} / {@code on-create} write-back expressions inside a
- * transaction. The selected event's business object is written to the {@code selection} channel.
+ * transaction. The selected event's business object is written to the {@code selection} channel;
+ * {@code selectable} excludes single events from the selection.
  * </p>
  */
 public class CalendarElement implements UIElement {
@@ -82,6 +85,9 @@ public class CalendarElement implements UIElement {
 
 		/** Configuration name for {@link #getSelection()}. */
 		String SELECTION = "selection";
+
+		/** Configuration name for {@link #getSelectable()}. */
+		String SELECTABLE = "selectable";
 
 		/** Configuration name for {@link #getRangeStart()}. */
 		String RANGE_START = "range-start";
@@ -154,8 +160,9 @@ public class CalendarElement implements UIElement {
 
 		/**
 		 * The name of the variable holding the business object of an event in the scripts evaluated
-		 * for an event: the fields of the {@link #getEvent() event} and the write-back expressions
-		 * {@link #getOnMove()} and {@link #getOnResize()}.
+		 * for an event: the fields of the {@link #getEvent() event}, the condition
+		 * {@link #getSelectable()} and the write-back expressions {@link #getOnMove()} and
+		 * {@link #getOnResize()}.
 		 *
 		 * <p>
 		 * Unset, the variable is named {@value #DEFAULT_ENTRY_AS}. With
@@ -170,10 +177,50 @@ public class CalendarElement implements UIElement {
 
 		/**
 		 * Optional {@link ViewChannel} to write the selected event's business object to.
+		 *
+		 * <p>
+		 * The object of an event that cannot be {@link #getSelectable() selected} is taken off it
+		 * again.
+		 * </p>
 		 */
 		@Name(SELECTION)
 		@Format(ChannelRefFormat.class)
 		ChannelRef getSelection();
+
+		/**
+		 * Whether an event can be selected: an expression over its business object.
+		 *
+		 * <p>
+		 * The expression sees the values of the {@link #getInputs() inputs} as variables named after
+		 * their channels, or by their {@code as} names, and the business object of the event as the
+		 * variable {@value #DEFAULT_ENTRY_AS} (or by the name given with {@value #ENTRY_AS}). An event
+		 * it does not yield <code>true</code> for is displayed, but a click on it leaves the selection
+		 * as it is. Whether it can be moved and resized is decided by the fields of the
+		 * {@link #getEvent() event} alone.
+		 * </p>
+		 *
+		 * <p>
+		 * Evaluated again whenever an input, a displayed object or an object of the
+		 * {@link #getObservedTypes() observed types} changes. A selected event that cannot be selected
+		 * any more is taken out of the selection and off the {@link #getSelection() selection}
+		 * channel, as is one another element writes to the channel. No other event is selected in its
+		 * place.
+		 * </p>
+		 *
+		 * <p>
+		 * Example: <code>$entry.get(`demo.tickets:Ticket#status`) !=
+		 * `demo.tickets:TicketStatus#closed`</code> leaves the events of closed tickets out of the
+		 * selection.
+		 * </p>
+		 *
+		 * <p>
+		 * Unset (the default), every event can be selected.
+		 * </p>
+		 */
+		@Name(SELECTABLE)
+		@Nullable
+		@Supplies(value = DEFAULT_ENTRY_AS, renamedBy = ENTRY_AS)
+		PolymorphicConfiguration<? extends ItemFunction> getSelectable();
 
 		/**
 		 * Optional {@link ViewChannel} the control writes the displayed interval's inclusive start to,
@@ -488,6 +535,8 @@ public class CalendarElement implements UIElement {
 
 	private final EventExprs _eventExprs;
 
+	private final RowFunction<Boolean> _selectable;
+
 	private final Config.MoveHandler _onMove;
 
 	private final Config.ResizeHandler _onResize;
@@ -514,6 +563,7 @@ public class CalendarElement implements UIElement {
 			context.getInstance(event.getMovable()),
 			context.getInstance(event.getResizable()));
 
+		_selectable = RowFunction.selectable(context, config, Config.SELECTABLE);
 		_onMove = context.getInstance(config.getOnMove());
 		_onResize = context.getInstance(config.getOnResize());
 		_onCreate = context.getInstance(config.getOnCreate());
@@ -535,33 +585,20 @@ public class CalendarElement implements UIElement {
 		control.setWorkingHours(_config.getDayStartHour(), _config.getDayEndHour());
 		control.setCssClass(_config.getCssClass());
 
-		// Reflects the selection channel's current value as the calendar's selection; re-applied after
-		// data refreshes so a just-created object still gets selected.
-		Runnable[] reapplySelection = {null};
+		Predicate<Object> selectable = RowFunction.selectable(_selectable.bind(inputChannels));
+		if (selectable != null) {
+			// An object of another display is not the calendar's to refuse, and the condition is not
+			// made for it.
+			control.setSelectable(object -> !model.hasObject(object) || selectable.test(object));
+		}
 
+		CalendarSelectionBinding selectionBinding;
 		ChannelRef selectionRef = _config.getSelection();
 		if (selectionRef != null) {
-			ViewChannel selectionChannel = context.resolveChannel(selectionRef);
-			boolean[] applyingFromChannel = {false};
-			control.setSelectionListener(businessObject -> {
-				if (applyingFromChannel[0]) {
-					return;
-				}
-				selectionChannel.set(businessObject);
-			});
-			reapplySelection[0] = () -> {
-				Object value = selectionChannel.get();
-				applyingFromChannel[0] = true;
-				try {
-					control.setSelectedBusinessObject(value);
-				} finally {
-					applyingFromChannel[0] = false;
-				}
-			};
-			ViewChannel.ChannelListener channelListener = (sender, oldValue, newValue) -> reapplySelection[0].run();
-			Registration channelRegistration = selectionChannel.addListener(channelListener);
-			control.addCleanupAction(channelRegistration::dispose);
-			reapplySelection[0].run();
+			selectionBinding = new CalendarSelectionBinding(control, context.resolveChannel(selectionRef));
+			control.addCleanupAction(selectionBinding::dispose);
+		} else {
+			selectionBinding = null;
 		}
 
 		// Refresh the objects when observed objects change or an input channel changes.
@@ -573,8 +610,10 @@ public class CalendarElement implements UIElement {
 			inputChannels,
 			elements -> {
 				model.setObjects(elements);
-				if (reapplySelection[0] != null) {
-					reapplySelection[0].run();
+				if (selectionBinding != null) {
+					selectionBinding.refreshed();
+				} else if (control.isLocked(control.getSelectedBusinessObject())) {
+					control.setSelectedBusinessObject(null);
 				}
 			});
 		// Observe the model only while the calendar is displayed: a calendar that is not attached - the

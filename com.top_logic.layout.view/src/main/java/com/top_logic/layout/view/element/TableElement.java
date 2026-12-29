@@ -351,11 +351,10 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 		// computed from the inputs apart from the rows, and which columns exist.
 		InputRoles roles = inputRoles(context, inputChannels);
 		Runnable inputsChanged = () -> {
-			if (refreshColumnsAndPresets(table, ChannelInputs.arguments(inputChannels))) {
-				// Pushes the rows again as well, for their row class and role.
-				control.refreshFilters();
-			} else if (rowCssClass != null || rowColor != null) {
-				control.repaintRows();
+			repaintForInputs(control, refreshColumnsAndPresets(table, ChannelInputs.arguments(inputChannels)),
+				rowCssClass != null || rowColor != null);
+			if (restrictsSelection() && table.selectionBinding() != null) {
+				table.selectionBinding().rowsRefreshed();
 			}
 		};
 		RowSourceObserver<Object> observer = new RowSourceObserver<>(

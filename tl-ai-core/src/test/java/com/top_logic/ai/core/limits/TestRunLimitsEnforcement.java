@@ -34,8 +34,14 @@ import com.top_logic.ai.core.cost.Money;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.AgentExecutionStore.ExecutionStatus;
 import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
+import com.top_logic.ai.core.execution.ExecutionRecorder;
+import com.top_logic.ai.core.execution.UsageAttribution;
+import com.top_logic.ai.core.execution.UsageLedger;
+import com.top_logic.ai.core.execution.UsageLedger.AccountSpend;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
+import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
+import com.top_logic.ai.core.execution.model.UsageRecord;
 import com.top_logic.ai.core.limits.BudgetConfig.RoleBudget;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.message.ToolCall;
@@ -47,8 +53,8 @@ import com.top_logic.util.model.ModelService;
  * <p>
  * Against a real {@link com.top_logic.knowledge.service.KnowledgeBase} with a booted
  * {@link AgentExecutionStore}, because half of this is about rows: the token budget is computed from
- * the account's recorded runs, and the store writes those on its own writer thread at a revision
- * this thread cannot see - which is the whole reason {@code spentSince} runs there too.
+ * the account's usage records, and the store writes those on its own writer thread at a revision
+ * this thread cannot see - which is the whole reason {@link UsageLedger#spentSince} runs there too.
  * </p>
  *
  * <p>
@@ -73,6 +79,10 @@ public class TestRunLimitsEnforcement extends BasicTestCase {
 
 	/** Makes every {@link #freshAccount()} name unique within the suite. */
 	private static int _accounts;
+
+	private static final String MODEL = "test-model";
+
+	private static final String PROVIDER = "test-provider";
 
 	/** Makes every recorded run's id unique within the suite. */
 	private static int _runs;
@@ -208,8 +218,8 @@ public class TestRunLimitsEnforcement extends BasicTestCase {
 		}
 	}
 
-	/** The headroom a run gets is its budget minus what the account's recorded runs already cost. */
-	public void testTheHeadroomComesFromTheRecordedRuns() {
+	/** The headroom a run gets is its budget minus what the account's recorded usage already cost. */
+	public void testTheHeadroomComesFromTheRecordedUsage() {
 		Person mine = freshAccount();
 		Person other = freshAccount();
 		record(mine, new TokenUsage(300, 150, 50, 20, 30));
@@ -241,10 +251,10 @@ public class TestRunLimitsEnforcement extends BasicTestCase {
 		}
 	}
 
-	/** Runs older than the window do not count against it. */
+	/** Usage older than the window does not count against it. */
 	public void testOnlyTheWindowCounts() {
 		Person account = freshAccount();
-		AgentExecution old = record(account, new TokenUsage(5000, 0, 0, 0, 0));
+		UsageRecord old = record(account, new TokenUsage(5000, 0, 0, 0, 0));
 		backdate(old, 48);
 
 		try (RunLimitSettings.Overridden config = RunLimitSettings.override(budget(1000))) {
@@ -281,24 +291,23 @@ public class TestRunLimitsEnforcement extends BasicTestCase {
 		}
 	}
 
-	/** What a child run cost counts against the account too - its row is the account's as well. */
+	/** What a child run cost counts against the account too - its usage is the account's as well. */
 	public void testAChildRunsSpendCountsForTheAccount() {
 		Person account = freshAccount();
 		AgentSession session = _store.createSession(SessionKind.CHAT, account, "child-spend");
 		AgentExecution parent = finished(session, "parent", null, new TokenUsage(200, 0, 0, 0, 0));
 		finished(session, "child", parent, new TokenUsage(300, 0, 0, 0, 0));
-		advance();
 
 		try (RunLimitSettings.Overridden config = RunLimitSettings.override(budget(1000))) {
 			try (RunLimits.Admission admission = RunLimits.admit(runOf(account))) {
-				assertEquals("Parent and child are two rows and count once each.",
+				assertEquals("Parent and child are two runs and count once each.",
 					500, admission.allowance().tokenHeadroom());
 			}
 		}
 	}
 
 	/**
-	 * The money headroom is the money budget minus what the account's recorded runs cost, converted
+	 * The money headroom is the money budget minus what the account's recorded usage cost, converted
 	 * from the US dollars they record into the system currency.
 	 */
 	public void testTheMoneyHeadroomComesFromTheRecordedCost() {
@@ -352,10 +361,10 @@ public class TestRunLimitsEnforcement extends BasicTestCase {
 	}
 
 	/**
-	 * Every run counts at the rate of the day it started: a rate entered later does not change what
-	 * an earlier run cost.
+	 * Usage counts at the rate of its day: a rate entered later does not change what an earlier
+	 * request cost.
 	 */
-	public void testEachRunCountsAtTheRateOfItsDay() {
+	public void testUsageCountsAtTheRateOfItsDay() {
 		Person account = freshAccount();
 		backdate(record(account, TokenUsage.EMPTY, usd(10)), 48);
 		record(account, TokenUsage.EMPTY, usd(10));
@@ -374,32 +383,27 @@ public class TestRunLimitsEnforcement extends BasicTestCase {
 	}
 
 	/**
-	 * The sum reads only what can lie in the window - not the runs of a conversation nobody touched
-	 * since, nor those of an active conversation that started before it - and comes out as the sum
-	 * over every run that started in it, each at the rate of its day.
+	 * The sum counts the usage of the window alone - not that of a conversation nobody touched since,
+	 * nor the earlier usage of an active conversation - each record at the rate of its day.
 	 */
-	public void testTheSpendCountsOnlyRunsThatStartedInTheWindow() {
+	public void testTheSpendCountsOnlyTheUsageOfTheWindow() {
 		Person account = freshAccount();
-		AgentExecution quiet = record(account, new TokenUsage(1000, 0, 0, 0, 0), usd(1));
-		backdate(quiet, 48);
-		backdateSession(quiet.getSession(), 48);
+		backdate(record(account, new TokenUsage(1000, 0, 0, 0, 0), usd(1)), 48);
 		AgentSession active = _store.createSession(SessionKind.CHAT, account, "budget-test");
-		AgentExecution before = finished(active, "test-agent", null, new TokenUsage(2000, 0, 0, 0, 0), usd(2));
-		advance();
-		backdate(before, 48);
+		finished(active, "test-agent", null, new TokenUsage(2000, 0, 0, 0, 0), usd(2));
+		backdate(usageOf(active, "test-agent"), 48);
 		finished(active, "test-agent", null, new TokenUsage(300, 0, 0, 0, 0), usd(3));
-		advance();
 
 		Date yesterday = new Date(System.currentTimeMillis() - 24 * 3600_000L);
 		try (RunLimitSettings.Overridden rates = CostConversion.override("EUR",
 			day -> OptionalDouble.of(day.before(yesterday) ? 0.5 : 0.9))) {
-			AgentExecutionStore.AccountSpend window = _store.spentSince(account, yesterday);
-			assertEquals("Only the run of today counts.", 300, window.tokens());
+			AccountSpend window = _store.usageLedger().spentSince(account, yesterday);
+			assertEquals("Only the usage of today counts.", 300, window.tokens());
 			assertEquals("3 USD at today's 0.9.", 2.7, window.cost(), 1e-9);
 			assertTrue(window.complete());
 
-			AgentExecutionStore.AccountSpend all = _store.spentSince(account, null);
-			assertEquals("Without a window every run counts, the quiet conversation's too.", 3300, all.tokens());
+			AccountSpend all = _store.usageLedger().spentSince(account, null);
+			assertEquals("Without a window everything counts, the quiet conversation's usage too.", 3300, all.tokens());
 			assertEquals("1 and 2 USD at the old 0.5, 3 USD at today's 0.9.", 4.2, all.cost(), 1e-9);
 			assertTrue(all.complete());
 		}
@@ -585,15 +589,15 @@ public class TestRunLimitsEnforcement extends BasicTestCase {
 		return TestPerson.createPerson("run-limits-" + (++_accounts));
 	}
 
-	private AgentExecution record(Person owner, TokenUsage usage) {
+	private UsageRecord record(Person owner, TokenUsage usage) {
 		return record(owner, usage, null);
 	}
 
-	private AgentExecution record(Person owner, TokenUsage usage, Money cost) {
+	/** Records a run in a conversation of its own, and returns what the ledger holds of it. */
+	private UsageRecord record(Person owner, TokenUsage usage, Money cost) {
 		AgentSession session = _store.createSession(SessionKind.CHAT, owner, "budget-test");
-		AgentExecution execution = finished(session, "test-agent", null, usage, cost);
-		advance();
-		return execution;
+		finished(session, "test-agent", null, usage, cost);
+		return usageOf(session, "test-agent");
 	}
 
 	private AgentExecution finished(AgentSession session, String agent, AgentExecution parent,
@@ -601,33 +605,38 @@ public class TestRunLimitsEnforcement extends BasicTestCase {
 		return finished(session, agent, parent, usage, null);
 	}
 
+	/**
+	 * Records a run the way an agent does: the execution with its totals, and its one request in the
+	 * {@link UsageLedger}.
+	 */
 	private AgentExecution finished(AgentSession session, String agent, AgentExecution parent,
 			TokenUsage usage, Money cost) {
 		AgentExecution execution = _store.beginExecution(session,
 			"run-" + agent + "-" + usage.totalTokens() + "-" + (++_runs),
-			agent, "test-model", "test-provider", parent);
+			agent, MODEL, PROVIDER, parent);
+		advance();
+		UsageLedger.record(new UsageAttribution(session.getOwner(), ExecutionRecorder.conversationIdOf(session),
+			agent, PROVIDER, MODEL, UsageLedger.Purpose.ANSWER), usage, cost);
 		_store.finishExecutionWithLatestTurns(execution, ExecutionStatus.COMPLETE, null, null, usage, cost,
 			() -> null, null);
+		advance();
 		return execution;
 	}
 
-	/** Moves a recorded run's start out of the window. */
-	private void backdate(AgentExecution execution, int hours) {
-		Date then = new Date(System.currentTimeMillis() - hours * 3600_000L);
-		try (com.top_logic.knowledge.service.Transaction tx =
-			execution.tKnowledgeBase().beginTransaction()) {
-			execution.setStartedAt(then);
-			tx.commit();
-		}
-		advance();
+	/** The usage of the given agent in the given conversation. */
+	private static UsageRecord usageOf(AgentSession session, String agent) {
+		return session.tReferers(TlAiExecutionFactory.getSessionUsageRecordAttr()).stream()
+			.map(UsageRecord.class::cast)
+			.filter(usage -> agent.equals(usage.getAgent()))
+			.findFirst().get();
 	}
 
-	/** Moves a conversation's last activity out of the window, as if nobody had touched it since. */
-	private void backdateSession(AgentSession session, int hours) {
+	/** Moves recorded usage into the past. */
+	private void backdate(UsageRecord usage, int hours) {
 		Date then = new Date(System.currentTimeMillis() - hours * 3600_000L);
 		try (com.top_logic.knowledge.service.Transaction tx =
-			session.tKnowledgeBase().beginTransaction()) {
-			session.setLastUpdated(then);
+			usage.tKnowledgeBase().beginTransaction()) {
+			usage.setStartOfHour(then);
 			tx.commit();
 		}
 		advance();

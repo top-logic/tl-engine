@@ -2592,6 +2592,12 @@ message DataListState extends ControlState {
 		 * application. Absent: none.
 		 */
 		string cssClass;
+
+		/**
+		 * Whether the row cannot be selected: a click on it leaves the selection as it is. Its
+		 * commands and the content of its template stay available. Absent: the row can be selected.
+		 */
+		bool locked;
 	}
 
 	/**

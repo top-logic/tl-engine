@@ -17,6 +17,8 @@ import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.thread.ThreadContextManager;
+import com.top_logic.ai.core.execution.UsageLedger.Purpose;
+import com.top_logic.ai.core.execution.UsageScope;
 import com.top_logic.ai.core.security.ToolSecurityException;
 import com.top_logic.util.Resources;
 
@@ -151,6 +153,10 @@ public final class PromptImprovementProcessor {
 		"verbesserter prompt", "hier ist der",
 	};
 
+	/** Runs the agent that revises a draft. */
+	private static final InfrastructureAgent.Invocation IMPROVER =
+		InfrastructureAgent.bookedOn(new UsageScope(Purpose.DRAFT, null));
+
 	private PromptImprovementProcessor() {
 		// Static utility.
 	}
@@ -168,7 +174,7 @@ public final class PromptImprovementProcessor {
 	 */
 	public static Result improve(PromptImprovements improvements, String requestId, String draft) {
 		return improve(improvements, requestId, draft, InfrastructureAgent::exists,
-			InfrastructureAgent::run);
+			IMPROVER);
 	}
 
 	static Result improve(PromptImprovements improvements, String requestId, String draft,
@@ -196,7 +202,7 @@ public final class PromptImprovementProcessor {
 	public static void start(PromptImprovements improvements, String requestId, String draft,
 			TLSubSessionContext subSession, Consumer<Result> done) {
 		start(improvements, requestId, draft, subSession, done, InfrastructureAgent::exists,
-			InfrastructureAgent::run);
+			IMPROVER);
 	}
 
 	static void start(PromptImprovements improvements, String requestId, String draft, TLSubSessionContext subSession,

@@ -15,6 +15,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiPredicate;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 
@@ -23,7 +24,9 @@ import com.top_logic.model.TLClass;
 import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLReference;
+import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.fallback.StorageWithFallback;
 
 /**
  * The rights of the user on the inputs the buffers of a {@link RowSetEditSession} hold: the changed
@@ -60,6 +63,18 @@ final class InputRights {
 
 	/** Receives the inputs dropped by the running {@link #recheck(DroppedInputs, BooleanSupplier)}. */
 	private DroppedInputs _dropped;
+
+	private final BiPredicate<TLObject, TLStructuredTypePart> _displayed;
+
+	/**
+	 * Creates a {@link InputRights}.
+	 *
+	 * @param displayed
+	 *        Whether the user sees the given attribute of the given object.
+	 */
+	InputRights(BiPredicate<TLObject, TLStructuredTypePart> displayed) {
+		_displayed = displayed;
+	}
 
 	/**
 	 * Whether a {@link #recheck(DroppedInputs, BooleanSupplier)} is running.
@@ -118,12 +133,45 @@ final class InputRights {
 					dropped |= checkParts(overlay, stored, reference, rejected);
 				} else if (AttributeModeTracker.holdsInput(overlay, part)
 					&& isLost(overlay, part, () -> isWritable(overlay, part))) {
-					AttributeModeTracker.dropInput(overlay, part, _dropped);
+					AttributeModeTracker.dropInput(overlay, part, enteredPart(overlay, part), _dropped);
 					dropped = true;
 				}
 			}
 		}
 		return dropped;
+	}
+
+	/**
+	 * The attribute the user knows the input in the given attribute by.
+	 *
+	 * <p>
+	 * The value entered for an attribute with fallback is held by its storage attribute, see
+	 * {@link StorageWithFallback#getStorageAttributes(TLStructuredType, TLStructuredTypePart)}. It is
+	 * known by the attribute with fallback, unless the storage attribute is displayed itself. Of
+	 * several attributes with the same storage attribute, a displayed one is chosen.
+	 * </p>
+	 */
+	private TLStructuredTypePart enteredPart(TLObjectOverlay overlay, TLStructuredTypePart part) {
+		if (_displayed.test(overlay, part)) {
+			return part;
+		}
+		TLStructuredTypePart result = null;
+		int depth = 0;
+		for (TLStructuredTypePart candidate : overlay.tType().getAllParts()) {
+			if (!FallbackPlaceholder.isStorageAttribute(overlay.tType(), part, candidate)) {
+				continue;
+			}
+			if (_displayed.test(overlay, candidate)) {
+				return candidate;
+			}
+			// The other candidates are storage attributes themselves.
+			int candidateDepth = StorageWithFallback.getStorageAttributes(overlay.tType(), candidate).size();
+			if (candidateDepth > depth) {
+				result = candidate;
+				depth = candidateDepth;
+			}
+		}
+		return result == null ? part : result;
 	}
 
 	private boolean checkParts(TLObjectOverlay overlay, TLObject stored, TLReference composition,
@@ -169,11 +217,12 @@ final class InputRights {
 	 * @param deletes
 	 *        Whether the save deletes an object removed from the set.
 	 * @return The objects without the changes the user may not save any longer, {@code null} if there
-	 *         is no such change. A change within an object is kept, and not checked.
+	 *         is no such change. A change within an object is kept, and not checked. An object deleted
+	 *         meanwhile is no change either: it stays as it is, and does not come back.
 	 */
 	List<TLObject> checkMembers(TLObject holder, TLStructuredTypePart part, List<TLObject> original,
 			List<TLObject> current, Function<TLClass, ResKey> createRefusal, boolean deletes) {
-		if (!TLObjectOverlay.isChange(part, editedObjects(original), editedObjects(current))) {
+		if (!TLObjectOverlay.isChange(part, existingObjects(original), existingObjects(current))) {
 			return null;
 		}
 		Map<TLObject, TLObject> currentByObject = new HashMap<>();
@@ -184,7 +233,13 @@ final class InputRights {
 			_dropped.addValue(holder, part);
 			List<TLObject> result = new ArrayList<>(original.size());
 			for (TLObject member : original) {
-				result.add(currentByObject.getOrDefault(TLFormObjectBase.editedObject(member), member));
+				TLObject object = TLFormObjectBase.editedObject(member);
+				TLObject present = currentByObject.get(object);
+				if (present != null) {
+					result.add(present);
+				} else if (object.tValid()) {
+					result.add(member);
+				}
 			}
 			return result;
 		}
@@ -192,8 +247,11 @@ final class InputRights {
 		Set<TLObject> notCreatable = Collections.newSetFromMap(new IdentityHashMap<>());
 		for (TLObject member : current) {
 			TLObject object = TLFormObjectBase.editedObject(member);
+			if (!object.tTransient()) {
+				continue;
+			}
 			TLClass type = (TLClass) object.tType();
-			if (object.tTransient() && isLost(holder, object, () -> createRefusal.apply(type) == null)) {
+			if (isLost(holder, object, () -> createRefusal.apply(type) == null)) {
 				_dropped.addCreation(type, createRefusal.apply(type));
 				notCreatable.add(object);
 			}
@@ -271,6 +329,9 @@ final class InputRights {
 	 * be deleted.
 	 */
 	private static boolean comesBack(TLObject object, Set<TLObject> notDeletable, Set<TLObject> deletable) {
+		if (!object.tValid()) {
+			return false;
+		}
 		for (TLObject ancestor = object; ancestor != null; ancestor = ancestor.tContainer()) {
 			TLObject checked = TLFormObjectBase.editedObject(ancestor);
 			if (notDeletable.contains(checked)) {
@@ -291,7 +352,8 @@ final class InputRights {
 	 * Whether one of the containers of the given object, at any depth, is one of the given objects.
 	 */
 	private static boolean isPartOf(TLObject object, Set<TLObject> containers) {
-		if (containers.isEmpty()) {
+		if (containers.isEmpty() || !object.tValid()) {
+			// A deleted object has no container any more.
 			return false;
 		}
 		for (TLObject container = object.tContainer(); container != null; container = container.tContainer()) {
@@ -302,8 +364,11 @@ final class InputRights {
 		return false;
 	}
 
-	private static List<TLObject> editedObjects(List<TLObject> members) {
-		return members.stream().map(TLFormObjectBase::editedObject).toList();
+	/**
+	 * The objects the given ones stand for, without those deleted meanwhile.
+	 */
+	private static List<TLObject> existingObjects(List<TLObject> members) {
+		return members.stream().map(TLFormObjectBase::editedObject).filter(TLObject::tValid).toList();
 	}
 
 	private static List<TLObject> objects(Object value) {

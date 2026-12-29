@@ -40,7 +40,8 @@ public class TestModelPrices extends TestCase {
 			  }
 			}
 			""";
-		ModelInfo info = ModelsDevFetcher.parseJson(json, Map.of("openai", Set.of("gpt-test"))).get("gpt-test");
+		ModelInfo info = ModelsDevFetcher.parseJson(json, Map.of("openai", Set.of("gpt-test")))
+			.get("openai").get("gpt-test");
 
 		double cost = CostCalculator.costOf(info.cost(), new TokenUsage(200_000, 100_000, 0, 800_000, 0)).total();
 		assertEquals("0.2 M at 1.25 + 0.1 M at 10 + 0.8 M cached at 0.125.", 0.25 + 1.0 + 0.1, cost, DELTA);
@@ -65,7 +66,7 @@ public class TestModelPrices extends TestCase {
 			  }
 			}
 			""";
-		ModelInfo info = ModelsDevFetcher.parseJson(json, Map.of("anthropic", Set.of("claude-haiku-5-5")))
+		ModelInfo info = ModelsDevFetcher.parseJson(json, Map.of("anthropic", Set.of("claude-haiku-5-5"))).get("anthropic")
 			.get("claude-haiku-5-5");
 
 		assertEquals("0.1 M at 0.1 + 0.1 M output at 0.5.", 0.01 + 0.05,
@@ -137,7 +138,8 @@ public class TestModelPrices extends TestCase {
 			}
 			""";
 		ModelInfo info =
-			ModelsDevFetcher.parseJson(json, Map.of("anthropic", Set.of("claude-test"))).get("claude-test");
+			ModelsDevFetcher.parseJson(json, Map.of("anthropic", Set.of("claude-test")))
+				.get("anthropic").get("claude-test");
 
 		ModelCost price = info.cost();
 		assertEquals(3.0, price.input(), DELTA);

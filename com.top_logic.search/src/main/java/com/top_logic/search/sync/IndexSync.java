@@ -679,9 +679,9 @@ public final class IndexSync {
 	private boolean followModel() throws IOException {
 		Content previous = _content;
 		Content next = content(_settings.types().get());
-		_content = next;
 		String fingerprint = next.fingerprint();
 		if (fingerprint.equals(previous.fingerprint())) {
+			_content = next;
 			return false;
 		}
 		boolean worked = false;
@@ -701,6 +701,9 @@ public final class IndexSync {
 			_building = new Gen(number, IndexGeneration.open(_generations.path(number)));
 			worked = true;
 		}
+		// Only now, so that whoever sees the new fingerprint also sees the build, and a failure to
+		// create the generation is repeated.
+		_content = next;
 		if (worked) {
 			Logger.info("The indexed classes of the model changed, " + (_building == null
 				? "the serving generation of the index " + _settings.root() + " holds them."

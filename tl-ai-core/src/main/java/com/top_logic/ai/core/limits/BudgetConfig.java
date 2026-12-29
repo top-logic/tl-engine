@@ -5,23 +5,28 @@
  */
 package com.top_logic.ai.core.limits;
 
+import java.util.List;
 import java.util.Map;
 
 import com.top_logic.basic.config.NamedConfigMandatory;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.EntryTag;
 import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
+import com.top_logic.basic.config.annotation.Ref;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.defaults.DoubleDefault;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.config.annotation.defaults.LongDefault;
+import com.top_logic.basic.config.constraint.annotation.Constraint;
 import com.top_logic.basic.config.container.ConfigPart;
 import com.top_logic.basic.config.order.DisplayOrder;
 
 /**
- * How many tokens, and how much money, one account may spend in a rolling window.
+ * How many tokens, and how much money, one account may spend in a rolling window, and further limits
+ * on the usage of the models.
  *
  * <p>
  * The agent runs against metered provider APIs. With nothing configured here, no run is ever told to
@@ -43,6 +48,7 @@ import com.top_logic.basic.config.order.DisplayOrder;
 	BudgetConfig.MONEY_BUDGET,
 	BudgetConfig.BUDGET_WINDOW_HOURS,
 	BudgetConfig.ROLE_BUDGETS,
+	BudgetConfig.LIMITS,
 })
 public interface BudgetConfig extends ConfigPart {
 
@@ -58,6 +64,9 @@ public interface BudgetConfig extends ConfigPart {
 	/** Configuration property name for {@link #getRoleBudgets()}. */
 	String ROLE_BUDGETS = "role-budgets";
 
+	/** Configuration property name for {@link #getLimits()}. */
+	String LIMITS = "limits";
+
 	/**
 	 * How many tokens one account may spend within {@link #getBudgetWindowHours() the window}.
 	 *
@@ -70,15 +79,13 @@ public interface BudgetConfig extends ConfigPart {
 	 *
 	 * <p>
 	 * The figure counted is everything the provider was asked to read and write - prompt including
-	 * its cached part, and output including reasoning - summed over the account's recorded runs. It
-	 * therefore needs run recording to be on; an installation that records nothing has nothing to
-	 * count and this limit does nothing.
+	 * its cached part, and output including reasoning - summed over the account's usage records. They
+	 * stay when a chat is deleted, so that deleting one does not give any of the budget back.
 	 * </p>
 	 *
 	 * <p>
-	 * <b>What it costs.</b> The figure is read from the account's recorded runs once for every
-	 * message sent, which is one pass over that account's execution rows. That is why it is off
-	 * unless an administrator asks for it.
+	 * <b>What it costs.</b> The figure is read once for every message sent, from the account's usage
+	 * records of the window.
 	 * </p>
 	 *
 	 * @see #TOKEN_BUDGET
@@ -101,14 +108,14 @@ public interface BudgetConfig extends ConfigPart {
 	 * <p>
 	 * The money a run cost is computed per model request, as its tokens times the prices of the
 	 * model that answered - input, output, reasoning, cache read and cache write each at its own
-	 * price - and is recorded on the run. The prices come from the model catalog; a model without a
+	 * price - and is recorded with the tokens. The prices come from the model catalog; a model without a
 	 * price there, a local model for example, costs nothing unless its model override in the LLM
-	 * providers names one. Like the token budget, it needs run recording to be on.
+	 * providers names one.
 	 * </p>
 	 *
 	 * <p>
-	 * A run records its cost in US dollars, the currency of the prices. It is converted into the
-	 * system currency at the exchange rate of the currency "USD" for the day the run started: a dated
+	 * The cost is recorded in US dollars, the currency of the prices. It is converted into the
+	 * system currency at the exchange rate of the currency "USD" for the day of the request: a dated
 	 * rate valid on that day, else the conversion factor of the currency "USD" under Administration
 	 * &gt; Basisadministration &gt; Currencies, unless it is the 1 every currency is created with.
 	 * While there is no rate for today this budget is not enforced, and the log and the agent
@@ -128,7 +135,8 @@ public interface BudgetConfig extends ConfigPart {
 	 *
 	 * <p>
 	 * A rolling window, not a calendar day: a run started now is measured against everything the
-	 * account spent since this many hours ago. 24 hours is the default.
+	 * account spent since this many hours ago. The usage is recorded per hour, and an hour that lies
+	 * partly in the window counts in full. 24 hours is the default.
 	 * </p>
 	 *
 	 * @see #BUDGET_WINDOW_HOURS
@@ -151,8 +159,8 @@ public interface BudgetConfig extends ConfigPart {
 	 * </p>
 	 *
 	 * <p>
-	 * Deliberately this small. It is a table of numbers, not a place to express when a budget
-	 * applies; a rule that needs more than "who gets how much" belongs in the roles themselves.
+	 * It is a table of numbers. A rule that needs more than "who gets how much" is one of the
+	 * {@link #getLimits() limits}.
 	 * </p>
 	 *
 	 * @see #ROLE_BUDGETS
@@ -164,11 +172,32 @@ public interface BudgetConfig extends ConfigPart {
 	Map<String, RoleBudget> getRoleBudgets();
 
 	/**
+	 * Further limits on what is consumed: for one role, agent or model, for the whole installation, or
+	 * over a calendar day or month.
+	 *
+	 * <p>
+	 * Each limit applies on its own, beside the budgets above. The first one that is spent refuses or
+	 * stops the run. The usage records are kept as long as one of the limits counts them.
+	 * </p>
+	 *
+	 * <p>
+	 * Several runs that start at the same time each see what was left at their start, so that together
+	 * they may exceed a limit.
+	 * </p>
+	 *
+	 * @see #LIMITS
+	 * @see ScopedUsageLimit
+	 */
+	@Name(LIMITS)
+	@Label("Further limits")
+	List<PolymorphicConfiguration<? extends UsageLimit>> getLimits();
+
+	/**
 	 * What the holders of one role may spend.
 	 *
 	 * <p>
-	 * An entry names at least one of the two figures. One that names neither says nothing about the
-	 * role, and the service that holds the budget does not start with it.
+	 * An entry has to name at least one of the two figures. One that names neither would say nothing
+	 * about the role.
 	 * </p>
 	 *
 	 * @see BudgetConfig#getRoleBudgets()
@@ -205,6 +234,7 @@ public interface BudgetConfig extends ConfigPart {
 		@Name(TOKENS)
 		@Label("Tokens")
 		@Nullable
+		@Constraint(value = FigureGiven.class, args = @Ref(MONEY))
 		Long getTokens();
 
 		/**
@@ -223,5 +253,14 @@ public interface BudgetConfig extends ConfigPart {
 		@Label("Money")
 		@Nullable
 		Double getMoney();
+
+		/** Refuses a {@link RoleBudget} that names neither figure, and says how to exempt a role. */
+		class FigureGiven extends TokensOrMoneyGiven {
+
+			/** Creates a {@link FigureGiven}. */
+			public FigureGiven() {
+				super(I18NConstants.ERROR_ROLE_BUDGET_WITHOUT_FIGURE);
+			}
+		}
 	}
 }

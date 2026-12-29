@@ -10,7 +10,9 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import com.top_logic.basic.Logger;
@@ -43,6 +45,7 @@ import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.export.PreloadContext;
 import com.top_logic.model.export.PreloadContribution;
 import com.top_logic.model.export.Preloader;
+import com.top_logic.model.fallback.StorageWithFallback;
 import com.top_logic.model.impl.util.TLCharacteristicsCopier;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.error.TopLogicException;
@@ -93,7 +96,9 @@ public class MetaElementUtil {
 	 * Copies all attribute values from the given source object to the given target object. Only
 	 * attributes, which are existing in both objects are copied (only name matching, not type
 	 * matching). Attributes in the given {@code excludeAttributeNames} list and technical
-	 * attributes (see {@link KBUtils#KA_SYSTEM_ATTRIBUTES}) are not copied.
+	 * attributes (see {@link KBUtils#KA_SYSTEM_ATTRIBUTES}) are not copied. Of an attribute with
+	 * fallback, the {@link StorageWithFallback#getStoredValue(TLObject, TLStructuredTypePart) stored
+	 * value} is copied.
 	 * 
 	 * @param aSource
 	 *        the source object to copy attribute values from
@@ -119,7 +124,7 @@ public class MetaElementUtil {
 			if (excludeAttributeNames.contains(attributeName)) {
 				continue;
             }
-			aTarget.tUpdateByName(attributeName, aSource.tValueByName(attributeName));
+			aTarget.tUpdateByName(attributeName, StorageWithFallback.getStoredValue(aSource, metaAttribute));
         }
     }
 
@@ -433,17 +438,24 @@ public class MetaElementUtil {
 		if (baseObjects.isEmpty()) {
 			return;
 		}
-		TLObject example = baseObjects.get(0);
-		TLClass type = (TLClass) example.tType();
-		TLStructuredTypePart attribute = type.getPart(attrName);
-		if (attribute == null) {
-			return;
+		// Unrelated types can define different attributes with the same name.
+		Map<TLStructuredTypePart, List<TLObject>> objectsByDefinition = new LinkedHashMap<>();
+		for (TLObject object : baseObjects) {
+			TLStructuredType type = object.tValid() ? object.tType() : null;
+			TLStructuredTypePart attribute = type == null ? null : type.getPart(attrName);
+			if (attribute != null) {
+				objectsByDefinition.computeIfAbsent(attribute.getDefinition(), x -> new ArrayList<>()).add(object);
+			}
 		}
-		preloadAttribute(context, baseObjects, attribute);
+		objectsByDefinition.forEach((attribute, objects) -> preloadAttribute(context, objects, attribute));
 	}
 
 	/**
 	 * Loads values of the given {@link TLStructuredTypePart} for the given {@link TLObject}s.
+	 * 
+	 * <p>
+	 * An object whose type overrides the attribute is loaded with the storage of the override.
+	 * </p>
 	 * 
 	 * @param baseObjects
 	 *        The wrapper to load the attribute. Must not be <code>null</code>.
@@ -461,7 +473,7 @@ public class MetaElementUtil {
 				MetaElementUtil.class);
 			return;
 		}
-		PreloadContribution contribution = storageImplementation.getPreload();
+		PreloadContribution contribution = AttributePreload.preload(attribute);
 		Preloader preloader = new Preloader();
 		contribution.contribute(preloader);
 		preloader.prepare(context, baseObjects);
@@ -487,7 +499,7 @@ public class MetaElementUtil {
 				MetaElementUtil.class);
 			return;
 		}
-		PreloadContribution contribution = storageImplementation.getReversePreload();
+		PreloadContribution contribution = AttributePreload.reversePreload(attribute);
 		Preloader preloader = new Preloader();
 		contribution.contribute(preloader);
 		preloader.prepare(context, baseObjects);

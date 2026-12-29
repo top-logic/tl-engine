@@ -1,5 +1,5 @@
 import {
-  React, useTLState, useTLTypingField, useI18N, rootClassName, useFieldLabelProps, fieldInputId, usePart,
+  React, useTLState, useTLTypingField, useI18N, rootClassName, useFieldLabelProps, useFieldOffersReset, fieldInputId, usePart,
   usePopupTrigger, ICON_CALENDAR, ICON_CLOCK,
 } from 'tl-react-bridge';
 import type { TLCellProps, DatePickerStateJson, MenuTriggerPartProps } from 'tl-react-bridge';
@@ -62,6 +62,7 @@ const TLDatePicker: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState<Partial<DatePickerStateJson>>();
   const inputId = fieldInputId(controlId);
   const labelProps = useFieldLabelProps(controlId, inputId);
+  const offersReset = useFieldOffersReset(controlId);
   const i18n = useI18N(I18N_KEYS);
   const FieldValue = usePart('FieldValue');
   const TextInput = usePart('TextInput');
@@ -152,7 +153,7 @@ const TLDatePicker: React.FC<TLCellProps> = ({ controlId }) => {
   const action = active
     ? (
       <>
-        {offersClearByModel(state, shown !== '') && <ClearButton onClick={handleClear} />}
+        {offersClearByModel(state, shown !== '', offersReset) && <ClearButton onClick={handleClear} />}
         <PopoverButton
           label={chooseLabel}
           icon={hasDay(kind) ? ICON_CALENDAR : ICON_CLOCK}

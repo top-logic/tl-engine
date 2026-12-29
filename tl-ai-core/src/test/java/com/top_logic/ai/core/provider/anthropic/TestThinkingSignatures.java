@@ -224,7 +224,7 @@ public class TestThinkingSignatures extends TestCase {
 
 		_server.answer(thinking("C"), text("Goes on."));
 		CompactionStrategy summarizeFirstTurn =
-			(messages, target, estimator, before) -> summarized(messages, 4, before);
+			(messages, target, estimator, before, usage) -> summarized(messages, 4, before);
 		run("Go on.", summarizeFirstTurn);
 		assertEquals(List.of(), _server.lastRequest().thinking());
 		assertTrue("Compacted.", _conversation.messages().get(0) instanceof CompactionMarker);
@@ -552,7 +552,7 @@ public class TestThinkingSignatures extends TestCase {
 	/** Replaces the given number of first messages by a summary once, 0 for all but the last. */
 	private static CompactionStrategy summarizeOnce(int count) {
 		boolean[] done = { false };
-		return (messages, target, estimator, before) -> {
+		return (messages, target, estimator, before, usage) -> {
 			if (done[0]) {
 				return new CompactionResult(messages, 0, before, before, "auto");
 			}

@@ -14,7 +14,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import com.top_logic.basic.Logger;
@@ -31,6 +33,8 @@ import com.top_logic.layout.react.control.dnd.DropSupport;
 import com.top_logic.layout.react.control.dnd.DropTarget;
 import com.top_logic.layout.react.control.dnd.DropZone;
 import com.top_logic.layout.react.control.identity.ObjectIdentities;
+import com.top_logic.layout.react.control.overlay.ContextMenuSupport;
+import com.top_logic.layout.react.control.overlay.ContextMenuTarget;
 import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.react.flow.callback.ClickHandler;
 import com.top_logic.react.flow.control.FlowControlCommon;
@@ -40,6 +44,7 @@ import com.top_logic.react.flow.data.MouseButton;
 import com.top_logic.react.flow.data.Widget;
 import com.top_logic.react.flow.operations.SelectionUtil;
 import com.top_logic.react.flow.operations.WidgetTraversal;
+import com.top_logic.tool.execution.ExecutableState;
 
 import de.haumacher.msgbuf.graph.DefaultScope;
 import de.haumacher.msgbuf.graph.SharedGraphNode;
@@ -73,8 +78,9 @@ import de.haumacher.msgbuf.observer.Listener;
  * <p>
  * The diagram has no context menu of its own: a diagram inside a <code>&lt;context-menu&gt;</code>
  * of the view layer shows the commands of that element. Before the menu opens, the client reports
- * the element the menu was opened on ({@link FlowControlCommon#CMD_CONTEXT_MENU}), and the control
- * adjusts the selection the menu targets, see {@link #selectForContextMenu(Number)}.
+ * the element the menu is opened on ({@link FlowControlCommon#CMD_CONTEXT_MENU}), and the control
+ * tells the menu what it acts on, see {@link #setContextMenuTargets(Function, Supplier)}. Opening a
+ * menu never changes the selection.
  * </p>
  */
 public class FlowDiagramControl extends ReactControl implements FlowControlCommon {
@@ -177,6 +183,14 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 
 	private final DropSupport _dropSupport = new DropSupport(this);
 
+	private final ContextMenuSupport _contextMenuSupport;
+
+	/**
+	 * The object the empty area of the diagram stands for, {@code null} for an area that never stands
+	 * for one.
+	 */
+	private Supplier<?> _emptyAreaTarget;
+
 	/**
 	 * Creates a {@link FlowDiagramControl}.
 	 *
@@ -189,6 +203,8 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 		super(context, diagram, REACT_MODULE);
 
 		_diagram = diagram;
+		_contextMenuSupport = new ContextMenuSupport(context);
+		putState(ContextMenuSupport.REPORTS_CONTEXT_MENU, Boolean.valueOf(_contextMenuSupport.isEnclosed()));
 		refreshDropTarget();
 	}
 
@@ -704,72 +720,63 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 	}
 
 	/**
-	 * Handles the report of the client that a context menu is about to open on the diagram.
+	 * Sets what a context menu opened on the diagram acts on.
 	 *
-	 * @see #selectForContextMenu(Number)
+	 * @param elementTargets
+	 *        Computes the {@link ContextMenuTarget} from the user object of an element, typically by
+	 *        the binding of the selection. {@code null} lets the menu act on that object alone.
+	 * @param emptyAreaTarget
+	 *        The object the empty area of the diagram stands for, asked for each opening; it may
+	 *        answer {@code null} for no object. {@code null} for an area that never stands for one.
+	 *
+	 * @see ContextMenuSupport#setTargets(Function)
 	 */
-	@ReactCommandHandler(CMD_CONTEXT_MENU)
-	public void handleContextMenu(ReactContext context, Map<String, Object> args) {
-		selectForContextMenu((Number) args.get(ARG_NODE_ID));
+	public void setContextMenuTargets(Function<Object, ContextMenuTarget> elementTargets,
+			Supplier<?> emptyAreaTarget) {
+		_contextMenuSupport.setTargets(elementTargets);
+		_emptyAreaTarget = emptyAreaTarget;
 	}
 
 	/**
-	 * Makes the selection the target of a context menu opened on the given element.
+	 * Tells the enclosing context menu the element it is about to be opened on.
 	 *
 	 * <p>
-	 * The menu acts on the selection, as for a table:
-	 * </p>
-	 * <ul>
-	 * <li>An element that is not selected is selected alone, replacing the whole selection - also
-	 * the selected objects the diagram does not display.</li>
-	 * <li>An element that is selected keeps the selection, also a selection of several elements,
-	 * and the menu acts on all of them.</li>
-	 * <li>The empty area of the diagram (no element) clears the selection of the diagram. The
-	 * {@link SelectionListener}s learn that the user left no element selected, as for a click on
-	 * the empty area: a selection channel bound through a {@link DiagramSelectionBinding} then
-	 * receives the object the empty area stands for, or no value if there is none, so that only
-	 * commands without an object apply.</li>
-	 * </ul>
-	 *
-	 * <p>
-	 * A changed selection is shown in the client and reported to the {@link SelectionListener}s like
-	 * a plain click. A change they refuse with a {@link ChannelVetoException} is taken back, in the
-	 * control and in the client, and the veto is rethrown.
+	 * The argument {@link #ARG_NODE_ID} names the selectable element, its user object is the clicked
+	 * one. Without the argument, the menu is opened on the empty area of the diagram and acts on the
+	 * object that area stands for. The selection of the diagram stays as it is.
 	 * </p>
 	 *
-	 * @param nodeId
-	 *        The ID of the selectable element the menu was opened on, <code>null</code> for the
-	 *        empty area of the diagram.
+	 * @see #setContextMenuTargets(Function, Supplier)
 	 */
-	public void selectForContextMenu(Number nodeId) {
+	@ReactCommandHandler(CMD_CONTEXT_MENU)
+	public void handleContextMenu(ReactContext context, Map<String, Object> args) {
 		if (_diagram == null) {
 			return;
 		}
-		List<Widget> selection;
+		Number nodeId = (Number) args.get(ARG_NODE_ID);
 		if (nodeId == null) {
-			selection = List.of();
-		} else {
-			if (!(resolve(nodeId.intValue()) instanceof Widget node) || !SelectionUtil.isSelectable(node)) {
-				// The menu was opened in a diagram the control no longer displays.
-				return;
-			}
-			if (SelectionUtil.isSelected(node)) {
-				// The menu acts on the selection the element is part of.
-				return;
-			}
-			selection = List.of(node);
+			_contextMenuSupport.reportArea(_emptyAreaTarget == null ? null : _emptyAreaTarget.get());
+			return;
 		}
+		if (!(resolve(nodeId.intValue()) instanceof Widget node) || !SelectionUtil.isSelectable(node)) {
+			// The menu was opened in a diagram the control no longer displays.
+			return;
+		}
+		Object userObject = node.getUserObject();
+		if (userObject != null) {
+			_contextMenuSupport.report(userObject, userObject);
+		}
+	}
 
-		List<Widget> selectionBefore = new ArrayList<>(_diagram.getSelection());
-		selectExactly(selection);
-		pushDiagramChanges();
-		try {
-			notifySelectionChanged(true);
-		} catch (ChannelVetoException ex) {
-			selectExactly(selectionBefore);
-			pushDiagramChanges();
-			throw ex;
+	/**
+	 * A context menu is requested on the diagram only where an element around it offers one.
+	 */
+	@Override
+	public ExecutableState scriptingCommandState(String command) {
+		if (CMD_CONTEXT_MENU.equals(command) && !_contextMenuSupport.isEnclosed()) {
+			return ExecutableState.NOT_EXEC_HIDDEN;
 		}
+		return super.scriptingCommandState(command);
 	}
 
 	/**
@@ -852,11 +859,13 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 
 	/**
 	 * The answer to a drop probe names an element by its client-side ID and is only of use to the
-	 * client rendering the drag, so it is left out of the headless projection.
+	 * client rendering the drag, and whether the diagram reports to a context menu only wires the
+	 * client, so both are left out of the headless projection.
 	 */
 	@Override
 	protected Set<String> scriptingPresentationKeys() {
-		return presentationKeys(super.scriptingPresentationKeys(), DROP_VERDICTS);
+		return presentationKeys(super.scriptingPresentationKeys(), DROP_VERDICTS,
+			ContextMenuSupport.REPORTS_CONTEXT_MENU);
 	}
 
 	/**

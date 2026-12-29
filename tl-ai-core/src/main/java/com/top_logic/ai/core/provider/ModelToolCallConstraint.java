@@ -44,7 +44,7 @@ public class ModelToolCallConstraint extends GenericValueDependency<ModelRef, St
 			return;
 		}
 		String model = target.model();
-		ModelInfo info = registry.getModel(model);
+		ModelInfo info = registry.getModel(target);
 		if (info == null) {
 			return;
 		}

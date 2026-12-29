@@ -12,6 +12,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.LinkedHashSet;
@@ -51,6 +52,8 @@ import com.top_logic.layout.react.control.dnd.TreeDropPlace;
 import com.top_logic.layout.react.control.button.MessageButtons;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.control.layout.ReactInsetControl;
+import com.top_logic.layout.react.control.overlay.ContextMenuSupport;
+import com.top_logic.layout.react.control.overlay.ContextMenuTarget;
 import com.top_logic.layout.react.control.overlay.DialogManager;
 import com.top_logic.layout.react.control.overlay.DialogResult;
 import com.top_logic.layout.react.control.overlay.ReactWindowControl;
@@ -217,7 +220,8 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 
 		/**
 		 * Called after the activated row became the table's selection - whether the row was
-		 * activated by the gesture or through {@link TableViewControl#activate(Object)}.
+		 * activated by the gesture or through {@link TableViewControl#activate(Object)}. Not called
+		 * for a row that is not {@link TableViewControl#setSelectable(Predicate) selectable}.
 		 *
 		 * @param row
 		 *        The business object of the activated row.
@@ -315,7 +319,8 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * not by the size of the selection: a selected row the filter hides takes no part in it, and a
 	 * group header is no row. In a table with {@link #hasSubtreeSelection() subtree selection}, by
 	 * how completely the subtrees of the top-level rows are selected, see
-	 * {@link SubtreeSelection.Evaluation#tree()}.
+	 * {@link SubtreeSelection.Evaluation#tree()}. A row that is not
+	 * {@link #setSelectable(Predicate) selectable} is not counted.
 	 * </p>
 	 */
 	private static final String SELECT_ALL_STATE = "selectAllState";
@@ -429,6 +434,17 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * {@link #setDragSource(String, Predicate) draggable} at all.
 	 */
 	private static final String ROW_DRAGGABLE = "draggable";
+
+	/**
+	 * Row entry that is {@code true} for a data row that is not {@link #setSelectable(Predicate)
+	 * selectable}, and absent for every other row. The client shows such a row without a checkbox.
+	 *
+	 * <p>
+	 * The agent projection of the rows (see {@link #scriptingScalarState(ProjectionMode)}) has the
+	 * same entry.
+	 * </p>
+	 */
+	private static final String ROW_LOCKED = "locked";
 
 	private static final String ROW_CELLS = "cells";
 
@@ -655,6 +671,9 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 */
 	private static final String SELECT_ON_EDITOR_FOCUS = "selectOnEditorFocus";
 
+	/** @see ContextMenuSupport#REPORTS_CONTEXT_MENU */
+	private static final String REPORTS_CONTEXT_MENU = ContextMenuSupport.REPORTS_CONTEXT_MENU;
+
 	/** State key holding the filters the table offers under a name, one map per filter. */
 	private static final String NAMED_FILTERS = "namedFilters";
 
@@ -736,6 +755,14 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * @see ActivateRowArguments
 	 */
 	public static final String CMD_ACTIVATE = "activate";
+
+	/**
+	 * The command the client sends when the user asks for the context menu enclosing the table on a
+	 * data row, by a right click or by the keyboard, before the menu itself is requested.
+	 *
+	 * @see RowContextMenuArguments
+	 */
+	public static final String CMD_CONTEXT_MENU = "contextMenu";
 
 	/**
 	 * The command the client sends when the user presses {@code Enter} in an editor of a row of a
@@ -900,6 +927,36 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 */
 	private SubtreeSelection<R>.Evaluation _subtreeEvaluation;
 
+	/**
+	 * Which rows can be selected, {@code null} for all of them.
+	 *
+	 * @see #setSelectable(Predicate)
+	 */
+	private Predicate<? super R> _selectable;
+
+	/** @see #setActivationColumns(Collection) */
+	private Set<String> _activationColumns = Set.of();
+
+	/**
+	 * The number of {@link TableView#matchingKeys() matching rows} the {@link #_selectable}
+	 * condition accepts, {@link RowSource#UNKNOWN_COUNT} until it is asked for, and after a change
+	 * of the rows or the condition.
+	 *
+	 * @see #selectableMatchCount()
+	 */
+	private int _selectableMatches = RowSource.UNKNOWN_COUNT;
+
+	/**
+	 * The row index a range selection starts at, {@code -1} for none.
+	 *
+	 * <p>
+	 * A click that leaves the selection as it is - on a group header or on a row that is not
+	 * {@link #setSelectable(Predicate) selectable} - leaves the anchor, too: the next click with
+	 * {@code Shift} still selects the range from the row the user selected last. A keyboard move
+	 * without {@code Shift} takes the anchor along onto such a row; a range starting there leaves
+	 * the row itself out.
+	 * </p>
+	 */
 	private int _selectionAnchor = -1;
 
 	/** The keyboard focus/lead row index; {@code -1} when no row has keyboard focus. */
@@ -990,6 +1047,9 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 */
 	private Predicate<? super R> _draggable;
 
+	/** Tells an enclosing context menu the row it is opened on. */
+	private final ContextMenuSupport _contextMenuSupport;
+
 	/** The drop protocol shared with every control accepting drops. */
 	private final DropSupport _dropSupport = new DropSupport(this);
 
@@ -1024,11 +1084,13 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		_view = view;
 		_treeMode = treeMode;
 		_selectionMode = view.state().getSelection().mode();
+		_contextMenuSupport = new ContextMenuSupport(context);
 
 		putState(SELECTION_MODE, _selectionMode.getExternalName());
 		putState(COLUMN_SELECT, Boolean.valueOf(_columnSelect));
 		putState(FILTER_BAR, Boolean.valueOf(_filterBar));
 		putState(VIEW_OPTIONS, Boolean.valueOf(view.isPersonalized()));
+		putState(REPORTS_CONTEXT_MENU, Boolean.valueOf(_contextMenuSupport.isEnclosed()));
 		pushGrouping();
 		buildFullState();
 	}
@@ -1075,6 +1137,19 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 */
 	public void setActivationHandler(ActivationHandler<R> handler) {
 		_activationHandler = handler;
+	}
+
+	/**
+	 * Sets what an enclosing context menu opened on a row acts on.
+	 *
+	 * @param targets
+	 *        Computes the {@link ContextMenuTarget} from the {@link Row#key() key} of a data row,
+	 *        {@code null} for a menu acting on the business object of the row alone.
+	 *
+	 * @see ContextMenuSupport#setTargets(Function)
+	 */
+	public void setContextMenuTargets(Function<Object, ContextMenuTarget> targets) {
+		_contextMenuSupport.setTargets(targets);
 	}
 
 	/**
@@ -1415,9 +1490,162 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 */
 	public void setSubtreeSelection(SubtreeSelection<R> subtreeSelection) {
 		_subtreeSelection = Objects.requireNonNull(subtreeSelection);
-		_subtreeEvaluation = null;
+		resetSelectionEvaluation();
 		refreshSelectionCounts();
 		pushSelectionState();
+	}
+
+	/**
+	 * Restricts which rows can be selected.
+	 *
+	 * <p>
+	 * A row the condition refuses is locked, in both {@link SelectionMode}s: it has no checkbox,
+	 * and it is part of no selection, neither one the user makes nor one made by
+	 * {@link #selectRows(Collection)}. A click on it moves the keyboard cursor there and leaves the
+	 * selection as it is; moving the cursor onto it with an arrow key alone leaves an empty
+	 * selection, as on a group header. A range, "select all" and the selection of a subtree leave
+	 * it out, but reach the selectable rows below it. It cannot be {@link #activate(Object)
+	 * activated} either.
+	 * </p>
+	 *
+	 * <p>
+	 * A selected row the condition refuses leaves the selection without the
+	 * {@link #addSelectionListener(SelectionListener) selection listeners} being notified, exactly
+	 * as {@link #refreshData()} drops a row that is gone from the data: the caller, who knows about
+	 * the change, reads what is left from {@link #getSelectedKeys()}.
+	 * </p>
+	 *
+	 * @param selectable
+	 *        Accepts the {@link Row#data() business objects} of the rows that can be selected,
+	 *        {@code null} for all rows. Asked whenever rows are rendered or selected; when its
+	 *        answer changes for other reasons than a {@link #refreshData() change of the data},
+	 *        call {@link #repaintRows()}.
+	 */
+	public void setSelectable(Predicate<? super R> selectable) {
+		Object update = beginUpdate();
+		try {
+			_selectable = selectable;
+			reevaluateSelection();
+			updateViewport(_viewportStart, _viewportCount);
+		} finally {
+			commitUpdate(update);
+		}
+	}
+
+	/**
+	 * The condition restricting which rows can be selected, {@code null} for none.
+	 *
+	 * @see #setSelectable(Predicate)
+	 */
+	public Predicate<? super R> getSelectable() {
+		return _selectable;
+	}
+
+	/**
+	 * Those of the given keys that belong to a data row of the table, displayed or not, which the
+	 * {@link #setSelectable(Predicate) condition} refuses. A key without a row is not among them.
+	 *
+	 * @param keys
+	 *        The {@link Row#key() row keys} to look up.
+	 */
+	public Set<Object> lockedKeys(Collection<?> keys) {
+		if (_selectable == null || keys.isEmpty()) {
+			return Set.of();
+		}
+		Set<Object> result = new LinkedHashSet<>();
+		for (Map.Entry<Object, R> entry : _view.containedData(keys).entrySet()) {
+			if (!_selectable.test(entry.getValue())) {
+				result.add(entry.getKey());
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * Names the columns whose cells offer the activation of their row, e.g. a button calling
+	 * {@link #activate(Object)}.
+	 *
+	 * <p>
+	 * A row that is not {@link #setSelectable(Predicate) selectable} cannot be activated, so its
+	 * cells in these columns are empty. They are built again when the row becomes selectable or
+	 * ceases to be.
+	 * </p>
+	 *
+	 * @param columns
+	 *        The {@link Column#name() names} of the columns, empty for none. To be set before the
+	 *        rows are rendered.
+	 */
+	public void setActivationColumns(Collection<String> columns) {
+		_activationColumns = Set.copyOf(columns);
+	}
+
+	/**
+	 * Whether the given row can be selected: a data row the {@link #setSelectable(Predicate)
+	 * condition} accepts.
+	 */
+	private boolean isSelectable(Row<R> row) {
+		return row.kind() == RowKind.DATA && (_selectable == null || _selectable.test(row.data()));
+	}
+
+	/**
+	 * Whether the given row is a data row the {@link #setSelectable(Predicate) condition} refuses.
+	 */
+	private boolean isLocked(Row<R> row) {
+		return row.kind() == RowKind.DATA && !isSelectable(row);
+	}
+
+	/**
+	 * The given keys that belong to a data row of the table that can be selected, displayed or not.
+	 */
+	private Set<Object> selectableKeys(Collection<?> keys) {
+		if (_selectable == null) {
+			return _view.containedKeys(keys);
+		}
+		Set<Object> result = new LinkedHashSet<>();
+		for (Map.Entry<Object, R> entry : _view.containedData(keys).entrySet()) {
+			if (_selectable.test(entry.getValue())) {
+				result.add(entry.getKey());
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * The rules of the {@link #setSubtreeSelection(SubtreeSelection) subtree selection}, in which
+	 * only rows that can be selected count.
+	 */
+	private SubtreeSelection<R> subtreeRules() {
+		return _subtreeSelection.restrictedTo(_selectable);
+	}
+
+	/**
+	 * Forgets what was computed about the selection from the rows and the rules of the selection.
+	 */
+	private void resetSelectionEvaluation() {
+		_subtreeEvaluation = null;
+		_selectableMatches = RowSource.UNKNOWN_COUNT;
+	}
+
+	/**
+	 * Brings the selection up to date after the answers of its rules may have changed, the rows
+	 * being the same: drops the rows that are locked and pushes the counts.
+	 *
+	 * @implNote Drops the locked rows from the {@link #_committedKeys accepted selection}, too, so
+	 *           that no refused change restores them, but accepts nothing else: a listener may call
+	 *           this while it is notified of a change another listener still refuses.
+	 */
+	private void reevaluateSelection() {
+		resetSelectionEvaluation();
+		if (_selectable != null) {
+			Set<Object> candidates = new LinkedHashSet<>(_selectedKeys);
+			candidates.addAll(_committedKeys);
+			Set<Object> locked = lockedKeys(candidates);
+			_committedKeys.removeAll(locked);
+			if (_selectedKeys.removeAll(locked)) {
+				selectInView(_selectedKeys);
+			}
+		}
+		refreshSelectionCounts();
 	}
 
 	/**
@@ -1452,7 +1680,7 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		}
 		SubtreeSelection<R>.Evaluation result = _subtreeEvaluation;
 		if (result == null || !result.selection().equals(_selectedKeys)) {
-			result = _subtreeSelection.evaluate(rowTree(), new HashSet<>(_selectedKeys));
+			result = subtreeRules().evaluate(rowTree(), new HashSet<>(_selectedKeys));
 			_subtreeEvaluation = result;
 		}
 		return result;
@@ -1584,19 +1812,24 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * {@link TableView#rowColor(Row) row color}: no cell
 	 * control is built again, in contrast to {@link #refreshData()}.
 	 * </p>
+	 *
+	 * <p>
+	 * The {@link #setSelectable(Predicate) selectable condition} is asked again as well: a selected
+	 * row it refuses leaves the selection, without the selection listeners being notified.
+	 * </p>
 	 */
 	public void repaintRows() {
-		if (hasSubtreeSelection()) {
-			// The rules of the subtree selection may read what changed.
-			_subtreeEvaluation = null;
-			refreshSelectionCounts();
+		if (_selectable != null || hasSubtreeSelection()) {
+			// The rules of the selection may read what changed.
+			reevaluateSelection();
 		}
 		updateViewport(_viewportStart, _viewportCount);
 	}
 
 	/**
 	 * Selects exactly the row with the given {@link Row#key() row key} (clearing any other selection),
-	 * or clears the selection when {@code key} is {@code null} or names no row of the table's data.
+	 * or clears the selection when {@code key} is {@code null} or names no row of the table's data
+	 * that is {@link #setSelectable(Predicate) selectable}.
 	 * Pushes the change to the client, scrolls the row into view and notifies the
 	 * {@link #addSelectionListener(SelectionListener) selection listeners}.
 	 *
@@ -1611,8 +1844,9 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 
 	/**
 	 * Selects exactly the rows whose {@link Row#key() row key} is among the given ones (clearing any
-	 * other selection), leaving out the keys the table's data has no row for. Pushes the change to
-	 * the client, scrolls the first displayed selected row into view and notifies the
+	 * other selection), leaving out the keys the table's data has no row for and the rows that are
+	 * not {@link #setSelectable(Predicate) selectable}. Pushes the change to the client, scrolls the
+	 * first displayed selected row into view and notifies the
 	 * {@link #addSelectionListener(SelectionListener) selection listeners}.
 	 *
 	 * <p>
@@ -1633,7 +1867,7 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	public void selectRows(Collection<?> keys) {
 		_selectedKeys.clear();
 		if (!keys.isEmpty()) {
-			_selectedKeys.addAll(_view.containedKeys(keys));
+			_selectedKeys.addAll(selectableKeys(keys));
 		}
 		// The first displayed selected row carries the cursor and is the range anchor, so a
 		// keyboard range extension continues from where the selection starts.
@@ -1722,7 +1956,7 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	// -- State building --
 
 	private void buildFullState() {
-		_subtreeEvaluation = null;
+		resetSelectionEvaluation();
 		refreshColumns();
 		refreshFilterBar();
 		putState(TOTAL_ROW_COUNT, Integer.valueOf(_view.rowCount()));
@@ -1921,12 +2155,16 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		List<Map<String, Object>> rowStates = new ArrayList<>();
 		int index = bufferedStart;
 		for (Row<R> row : rows) {
+			boolean locked = isLocked(row);
 			RowCells cells = _cellCache.get(row.key());
+			if (cells != null && cells.locked() != locked && !_activationColumns.isEmpty()) {
+				_staleCells.computeIfAbsent(row.key(), x -> new HashSet<>()).addAll(_activationColumns);
+			}
 			if (cells == null) {
-				cells = createCells(row);
+				cells = createCells(row, locked);
 				_cellCache.put(row.key(), cells);
 			} else if (_staleCells.containsKey(row.key())) {
-				cells = rebuildCells(row, cells, _staleCells.get(row.key()));
+				cells = rebuildCells(row, locked, cells, _staleCells.get(row.key()));
 				_cellCache.put(row.key(), cells);
 			} else if (_staleCellStyling.contains(row.key())) {
 				cells = cells.withStyling(cellCssClasses(row), cellRoles(row));
@@ -1938,6 +2176,9 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 			rowState.put(ROW_INDEX, Integer.valueOf(index));
 			if (_dragEnabled) {
 				rowState.put(ROW_DRAGGABLE, Boolean.valueOf(isDraggableRow(row)));
+			}
+			if (locked) {
+				rowState.put(ROW_LOCKED, Boolean.TRUE);
 			}
 			if (treeMode()) {
 				rowState.put(TREE_DEPTH, Integer.valueOf(row.depth()));
@@ -2064,7 +2305,8 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * </p>
 	 *
 	 * @implNote Checking the selection against the filter costs a lookup per selected key; an empty
-	 *           selection costs nothing.
+	 *           selection costs nothing. In a table with a {@link #setSelectable(Predicate)
+	 *           condition}, the selectable rows are counted once for the current rows.
 	 */
 	private void refreshSelectionCounts() {
 		int selectedCount = _selectedKeys.size();
@@ -2080,11 +2322,7 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		} else if (selectedMatching == 0) {
 			selectAll = SELECT_ALL_NONE;
 		} else {
-			int matching = _view.matchCount();
-			if (matching == RowSource.UNKNOWN_COUNT) {
-				matching = _view.matchingKeys().size();
-			}
-			selectAll = selectedMatching == matching ? SELECT_ALL_ALL : SELECT_ALL_SOME;
+			selectAll = selectedMatching == selectableMatchCount() ? SELECT_ALL_ALL : SELECT_ALL_SOME;
 		}
 		putChangedState(SELECT_ALL_STATE, selectAll);
 
@@ -2113,6 +2351,21 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		putChangedState(ROW_COUNT_SELECTED, selected);
 		putChangedState(TRANSFER_TARGETS,
 			_valueTransferHandler == null ? null : Integer.valueOf(selectedMatching));
+	}
+
+	/**
+	 * The number of rows a "select all" selects in a table without {@link #hasSubtreeSelection()
+	 * subtree selection}: the rows the filter lets pass that can be selected.
+	 */
+	private int selectableMatchCount() {
+		if (_selectable == null) {
+			int matching = _view.matchCount();
+			return matching == RowSource.UNKNOWN_COUNT ? _view.matchingKeys().size() : matching;
+		}
+		if (_selectableMatches == RowSource.UNKNOWN_COUNT) {
+			_selectableMatches = selectableKeys(_view.matchingKeys()).size();
+		}
+		return _selectableMatches;
 	}
 
 	/**
@@ -2158,7 +2411,8 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * projection, which omits control-bearing state). Here each row of the current viewport is
 	 * projected as plain text - its identity, {@link #ROW_SELECTED} and the per-column cell text -
 	 * so an agent can read the table and pick a row for {@link #CMD_SELECT}, {@link #CMD_ACTIVATE}
-	 * or {@link #CMD_EXPAND}. In a table displaying a tree or groups, a row also tells its
+	 * or {@link #CMD_EXPAND}. A row that can neither be selected nor activated is marked with
+	 * {@link #ROW_LOCKED}. In a table displaying a tree or groups, a row also tells its
 	 * {@link #ROW_DEPTH}, whether it is {@link #TREE_EXPANDABLE expandable} and, if so, whether it
 	 * is {@link #TREE_EXPANDED expanded}. A group header has the
 	 * {@link TableView#groupText(com.top_logic.table.Group) value of its group} as the text of its
@@ -2260,6 +2514,9 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 				rowState.put(ROW_ID, rowId(row));
 			}
 			rowState.put(ROW_SELECTED, Boolean.valueOf(_selectedKeys.contains(row.key())));
+			if (isLocked(row)) {
+				rowState.put(ROW_LOCKED, Boolean.TRUE);
+			}
 			if (treeMode()) {
 				rowState.put(ROW_DEPTH, Integer.valueOf(row.depth()));
 				rowState.put(TREE_EXPANDABLE, Boolean.valueOf(row.expandable()));
@@ -2355,13 +2612,13 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		return result;
 	}
 
-	private RowCells createCells(Row<R> row) {
+	private RowCells createCells(Row<R> row, boolean locked) {
 		Map<String, ReactControl> controls = new LinkedHashMap<>();
 		Map<String, String> tooltips = new LinkedHashMap<>();
 		for (ColumnView column : _view.columns()) {
-			createCell(row, column.name(), controls, tooltips);
+			createCell(row, locked, column.name(), controls, tooltips);
 		}
-		return new RowCells(controls, tooltips, cellCssClasses(row), cellRoles(row));
+		return new RowCells(controls, tooltips, cellCssClasses(row), cellRoles(row), locked);
 	}
 
 	/**
@@ -2391,7 +2648,7 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 			if (kept.isEmpty()) {
 				_cellCache.remove(row.key());
 			} else {
-				_cellCache.put(row.key(), new RowCells(kept, tooltips, Map.of(), Map.of()));
+				_cellCache.put(row.key(), new RowCells(kept, tooltips, Map.of(), Map.of(), cells.locked()));
 			}
 			cells.controls().forEach((column, control) -> {
 				if (!kept.containsKey(column)) {
@@ -2410,8 +2667,11 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	/**
 	 * The given cells of a row with those in the given columns built again and their former controls,
 	 * if any, disposed.
+	 *
+	 * @param locked
+	 *        See {@link #isLocked(Row)}.
 	 */
-	private RowCells rebuildCells(Row<R> row, RowCells cells, Set<String> columns) {
+	private RowCells rebuildCells(Row<R> row, boolean locked, RowCells cells, Set<String> columns) {
 		Map<String, ReactControl> controls = new LinkedHashMap<>();
 		Map<String, String> tooltips = new LinkedHashMap<>(cells.tooltips());
 		for (ColumnView columnView : _view.columns()) {
@@ -2421,21 +2681,25 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 				if (control != null) {
 					control.cleanupTree();
 				}
-				createCell(row, column, controls, tooltips);
+				createCell(row, locked, column, controls, tooltips);
 			} else if (control != null) {
 				controls.put(column, control);
 			}
 		}
-		return new RowCells(controls, tooltips, cellCssClasses(row), cellRoles(row));
+		return new RowCells(controls, tooltips, cellCssClasses(row), cellRoles(row), locked);
 	}
 
 	/**
 	 * Builds the cell of the given row in the given column, and enters it in the given maps of the
 	 * controls and the tooltips by column name.
+	 *
+	 * @param locked
+	 *        See {@link #isLocked(Row)}.
 	 */
-	private void createCell(Row<R> row, String column, Map<String, ReactControl> controls,
+	private void createCell(Row<R> row, boolean locked, String column, Map<String, ReactControl> controls,
 			Map<String, String> tooltips) {
-		CellContent content = _view.cell(row, column);
+		CellContent content =
+			locked && _activationColumns.contains(column) ? CellContent.EMPTY : _view.cell(row, column);
 		String typeClass = row.kind() == RowKind.GROUP_HEADER ? GROUP_HEADER_TYPE_CLASS : null;
 		controls.put(column, CellContentReactAdapter.toControl(getReactContext(), content, typeClass));
 		putTooltip(tooltips, column, content);
@@ -2511,13 +2775,16 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * @param roles
 	 *        The external name of the {@link TableView#cellColor(Row, String) color role} of a
 	 *        cell that has one, by column name; empty when no cell of the row has one.
+	 * @param locked
+	 *        Whether the row was {@link #isLocked(Row) locked} when its cells in the
+	 *        {@link #setActivationColumns(Collection) activation columns} were built.
 	 */
 	private record RowCells(Map<String, ReactControl> controls, Map<String, String> tooltips,
-			Map<String, String> cssClasses, Map<String, String> roles) {
+			Map<String, String> cssClasses, Map<String, String> roles, boolean locked) {
 
 		/** These cells with the given CSS classes and color roles in place of their own. */
 		RowCells withStyling(Map<String, String> newCssClasses, Map<String, String> newRoles) {
-			return new RowCells(controls(), tooltips(), newCssClasses, newRoles);
+			return new RowCells(controls(), tooltips(), newCssClasses, newRoles, locked());
 		}
 
 		/** Disposes the cell controls. */
@@ -2812,7 +3079,8 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * A selected key whose object is gone from the data is dropped from the selection. A selected
 	 * row the table merely does not display - hidden by a filter, or inside a collapsed group or
 	 * tree node - is still part of the data and stays selected (see
-	 * {@link TableView#containedKeys(Collection)}).
+	 * {@link TableView#containedKeys(Collection)}). A selected row that is no longer
+	 * {@link #setSelectable(Predicate) selectable} is dropped as well.
 	 * </p>
 	 *
 	 * <p>
@@ -2821,8 +3089,10 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * </p>
 	 */
 	public void refreshData() {
-		_subtreeEvaluation = null;
-		_selectedKeys.retainAll(_view.containedKeys(_selectedKeys));
+		resetSelectionEvaluation();
+		if (_selectedKeys.retainAll(selectableKeys(_selectedKeys))) {
+			selectInView(_selectedKeys);
+		}
 		commitSelection();
 		rebuildAfterRowChange();
 	}
@@ -3010,7 +3280,8 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * Handles a row selection (single / ctrl-toggle / shift-range).
 	 *
 	 * <p>
-	 * An id of no displayed row selects nothing.
+	 * An id of no displayed row selects nothing. A row that is not {@link #setSelectable(Predicate)
+	 * selectable} takes the cursor, whichever key is held, and the selection stays as it is.
 	 * </p>
 	 */
 	@ReactCommandHandler(CMD_SELECT)
@@ -3030,6 +3301,11 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 			toggleExpansion(clicked);
 			return;
 		}
+		if (clicked != null && isLocked(clicked)) {
+			_cursorIndex = rowIndex;
+			commitSelection();
+			return;
+		}
 		Set<Object> selection = clickSelection(rowIndex, ctrlKey, shiftKey);
 		_cursorIndex = rowIndex;
 		if (multiSelection() && !(shiftKey && _selectionAnchor >= 0)) {
@@ -3042,8 +3318,8 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	}
 
 	/**
-	 * The {@link Row#key() keys} of the rows a click on the data row at the given index selects,
-	 * without changing the selection.
+	 * The {@link Row#key() keys} of the rows a click on the selectable row at the given index
+	 * selects, without changing the selection.
 	 *
 	 * <p>
 	 * In {@link SelectionMode#MULTI}, a click with {@code Shift} adds the rows from the range
@@ -3061,7 +3337,7 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 				int from = Math.min(_selectionAnchor, rowIndex);
 				int to = Math.max(_selectionAnchor, rowIndex);
 				for (Row<R> row : _view.rows(from, to + 1)) {
-					if (row.kind() == RowKind.DATA) {
+					if (isSelectable(row)) {
 						result.add(row.key());
 					}
 				}
@@ -3088,12 +3364,26 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 *
 	 * <p>
 	 * This is what a double-click on the row and {@code Enter} on the cursor row send. An id of no
-	 * displayed row activates nothing.
+	 * displayed row activates nothing, and neither does a row that is not
+	 * {@link #setSelectable(Predicate) selectable}.
 	 * </p>
 	 */
 	@ReactCommandHandler(CMD_ACTIVATE)
 	void handleActivate(ActivateRowArguments args) {
 		activateRow(rowIndexOfId(args.getRowId()));
+	}
+
+	/**
+	 * Tells the enclosing context menu, which is opened by a request of its own, the row it is opened
+	 * on. The selection stays what it is. An id of no displayed data row names nothing.
+	 */
+	@ReactCommandHandler(CMD_CONTEXT_MENU)
+	void handleContextMenu(RowContextMenuArguments args) {
+		Row<R> row = rowAt(rowIndexOfId(args.getRowId()));
+		if (row == null || row.kind() != RowKind.DATA) {
+			return;
+		}
+		_contextMenuSupport.report(row.key(), row.data());
 	}
 
 	/**
@@ -3147,7 +3437,8 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * <p>
 	 * This is the entry for a control acting on behalf of a row - a button the row carries, say -
 	 * so that whatever reads the table's selection while the activation runs sees that row. An
-	 * object the table currently displays in no row activates nothing.
+	 * object the table currently displays in no row activates nothing, and neither does the object
+	 * of a row that is not {@link #setSelectable(Predicate) selectable}.
 	 * </p>
 	 *
 	 * @param row
@@ -3172,6 +3463,9 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 			_cursorIndex = rowIndex;
 			commitSelection();
 			toggleExpansion(row);
+			return;
+		}
+		if (isLocked(row)) {
 			return;
 		}
 		selectOnly(rowIndex);
@@ -3327,15 +3621,16 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 			int lo = Math.min(anchor, target);
 			int hi = Math.max(anchor, target);
 			for (Row<R> row : _view.rows(lo, hi + 1)) {
-				if (row.kind() == RowKind.DATA) {
+				if (isSelectable(row)) {
 					selection.add(row.key());
 				}
 			}
 		} else {
 			// Plain move (and the single-selection case): selection follows the cursor - onto a
-			// group header, which stands for no object, it follows as an empty selection.
+			// group header, which stands for no object, and onto a locked row, it follows as an
+			// empty selection.
 			Row<R> row = rowAt(target);
-			if (key != null && row != null && row.kind() == RowKind.DATA) {
+			if (key != null && row != null && isSelectable(row)) {
 				selection.add(key);
 			}
 			anchor = target;
@@ -3348,14 +3643,23 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 *
 	 * <p>
 	 * Acts on the rows the filter lets pass, the members of a collapsed group included - the rows
-	 * {@link #SELECT_ALL_STATE} reports on. In a table with {@link #hasSubtreeSelection() subtree
+	 * {@link #SELECT_ALL_STATE} reports on; a row that is not {@link #setSelectable(Predicate)
+	 * selectable} is not selected. In a table with {@link #hasSubtreeSelection() subtree
 	 * selection}, selecting adds the subtrees of the top-level rows, and deselecting takes every
-	 * row of the tree out of the selection, the rows below collapsed ones included. A selected row the filter hides is beyond the gesture:
-	 * it stays selected either way, exactly as it stays selected while the filter hides it.
+	 * row of the tree out of the selection, the rows below collapsed ones included. A selected row
+	 * the filter hides is beyond the gesture: it stays selected either way, exactly as it stays
+	 * selected while the filter hides it.
+	 * </p>
+	 *
+	 * <p>
+	 * In a table selecting a {@link SelectionMode#SINGLE single row}, the command does nothing.
 	 * </p>
 	 */
 	@ReactCommandHandler(CMD_SELECT_ALL)
 	void handleSelectAll(SelectAllArguments args) {
+		if (!multiSelection()) {
+			return;
+		}
 		Set<Object> selection = selectAllSelection(args.isSelected());
 		_selectedKeys.clear();
 		_selectedKeys.addAll(selection);
@@ -3375,7 +3679,8 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 *
 	 * <p>
 	 * An id of no displayed data row, and a table without {@link #hasSubtreeSelection() subtree
-	 * selection}, select nothing.
+	 * selection}, select nothing. The gesture is that of the checkbox of the row, so a row that is
+	 * not {@link #setSelectable(Predicate) selectable} and has none takes no part in it.
 	 * </p>
 	 */
 	@ReactCommandHandler(CMD_SELECT_SUBTREE)
@@ -3385,12 +3690,12 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		}
 		int rowIndex = rowIndexOfId(args.getRowId());
 		Row<R> row = rowAt(rowIndex);
-		if (row == null || row.kind() != RowKind.DATA) {
+		if (row == null || !isSelectable(row)) {
 			return;
 		}
 		RowHierarchy<R> tree = rowTree();
 		if (args.isSelected()) {
-			_selectedKeys.addAll(_subtreeSelection.subtreeKeys(tree, row));
+			_selectedKeys.addAll(subtreeRules().subtreeKeys(tree, row));
 		} else {
 			_selectedKeys.removeAll(_subtreeSelection.allKeys(tree, row));
 		}
@@ -3412,7 +3717,7 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 			// The subtrees of the top-level rows, the rows below collapsed ones included.
 			RowHierarchy<R> tree = rowTree();
 			if (selected) {
-				result.addAll(_subtreeSelection.treeKeys(tree));
+				result.addAll(subtreeRules().treeKeys(tree));
 			} else {
 				result.removeAll(_subtreeSelection.allTreeKeys(tree));
 			}
@@ -3420,7 +3725,7 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		}
 		List<Object> matching = _view.matchingKeys();
 		if (selected) {
-			result.addAll(matching);
+			result.addAll(_selectable == null ? matching : selectableKeys(matching));
 		} else {
 			matching.forEach(result::remove);
 		}
@@ -4240,11 +4545,15 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	/**
 	 * Rows are expanded and collapsed only in a table displaying a tree or groups: only there do its
 	 * rows say whether they are {@link #TREE_EXPANDABLE expandable}, and {@link #CMD_EXPAND} takes
-	 * such a row by its {@link #ROW_ID}.
+	 * such a row by its {@link #ROW_ID}. A context menu is requested on a row only where one encloses
+	 * the table.
 	 */
 	@Override
 	public ExecutableState scriptingCommandState(String command) {
 		if (CMD_EXPAND.equals(command) && !treeMode()) {
+			return ExecutableState.NOT_EXEC_HIDDEN;
+		}
+		if (CMD_CONTEXT_MENU.equals(command) && !_contextMenuSupport.isEnclosed()) {
 			return ExecutableState.NOT_EXEC_HIDDEN;
 		}
 		return super.scriptingCommandState(command);
@@ -4253,13 +4562,14 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	/**
 	 * The answer to a drop probe names a row by its client-side id and is only of use to the client
 	 * rendering the drag, and the row carrying the keyboard focus - {@link #CURSOR_INDEX} and
-	 * {@link #CURSOR_ID} - is where the browser continues a keyboard navigation, so both are left
-	 * out of the headless projection.
+	 * {@link #CURSOR_ID} - is where the browser continues a keyboard navigation, and whether a
+	 * context menu is told its row only directs the gesture on the client, so they are left out of
+	 * the headless projection.
 	 */
 	@Override
 	protected Set<String> scriptingPresentationKeys() {
 		return presentationKeys(super.scriptingPresentationKeys(), DROP_VERDICTS, CURSOR_INDEX, CURSOR_ID,
-			NATURAL_HEIGHT);
+			NATURAL_HEIGHT, REPORTS_CONTEXT_MENU);
 	}
 
 }

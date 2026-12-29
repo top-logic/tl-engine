@@ -8,15 +8,8 @@ package com.top_logic.model.search.expr.config.operations.binary;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.time.Instant;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.LocalTime;
-import java.time.OffsetDateTime;
-import java.time.ZonedDateTime;
 import java.util.ArrayList;
-import java.util.Calendar;
-import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -41,11 +34,10 @@ import org.apache.poi.xssf.usermodel.XSSFFont;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 
 import com.top_logic.base.office.POIUtil;
+import com.top_logic.base.office.excel.ExcelDates;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
-import com.top_logic.basic.thread.ThreadContext;
-import com.top_logic.basic.time.TimeZones;
 import com.top_logic.element.meta.TypeSpec;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.model.TLType;
@@ -548,10 +540,10 @@ public class ExcelFile extends GenericMethod {
 
 		Cell cell = row.createCell(colNum);
 
-		LocalDateTime date = inExcelRange(asExcelDate(value));
+		LocalDateTime date = toCellDate(value);
 		if (date != null && !hasNumberFormat(styleProps)) {
 			styleProps = withNumberFormat(styleProps,
-				date.toLocalTime().equals(LocalTime.MIDNIGHT) ? DEFAULT_DATE_FORMAT : DEFAULT_DATE_TIME_FORMAT);
+				ExcelDates.hasTime(date) ? DEFAULT_DATE_TIME_FORMAT : DEFAULT_DATE_FORMAT);
 		}
 
 		// Apply styling if provided
@@ -605,49 +597,14 @@ public class ExcelFile extends GenericMethod {
 	}
 
 	/**
-	 * The date and time of a cell with the given value, or <code>null</code> if the value is no
-	 * date.
+	 * The date and time of a cell with the given value, or <code>null</code> if the value is no date
+	 * or Excel cannot represent it.
 	 *
-	 * <p>
-	 * An Excel date has no time zone, so a point in time is shown as the application shows it: a
-	 * {@link Date} or {@link Instant} at midnight of the {@link TimeZones#systemTimeZone() system
-	 * time zone} is a day (that is how a date without a time is stored), any other in the
-	 * {@link ThreadContext#getTimeZone() time zone of the user}. A value that carries its own time
-	 * zone is shown in that zone.
-	 * </p>
+	 * @see ExcelDates#toLocalDateTime(Object)
 	 */
-	private static LocalDateTime asExcelDate(Object value) {
-		if (value instanceof Date date) {
-			return asExcelDate(Instant.ofEpochMilli(date.getTime()));
-		} else if (value instanceof Instant instant) {
-			ZonedDateTime systemTime = instant.atZone(TimeZones.systemTimeZone().toZoneId());
-			if (systemTime.toLocalTime().equals(LocalTime.MIDNIGHT)) {
-				return systemTime.toLocalDateTime();
-			}
-			return LocalDateTime.ofInstant(instant, ThreadContext.getTimeZone().toZoneId());
-		} else if (value instanceof Calendar calendar) {
-			return LocalDateTime.ofInstant(calendar.toInstant(), calendar.getTimeZone().toZoneId());
-		} else if (value instanceof LocalDate day) {
-			return day.atStartOfDay();
-		} else if (value instanceof LocalDateTime dateTime) {
-			return dateTime;
-		} else if (value instanceof ZonedDateTime zoned) {
-			return zoned.toLocalDateTime();
-		} else if (value instanceof OffsetDateTime offset) {
-			return offset.toLocalDateTime();
-		}
-		return null;
-	}
-
-	/**
-	 * The given date if Excel can show it: Excel has no date before 1900 or after 9999, a date
-	 * outside is written as text.
-	 */
-	private static LocalDateTime inExcelRange(LocalDateTime date) {
-		if (date == null || date.getYear() < 1900 || date.getYear() > 9999) {
-			return null;
-		}
-		return date;
+	private static LocalDateTime toCellDate(Object value) {
+		LocalDateTime date = ExcelDates.toLocalDateTime(value);
+		return date != null && ExcelDates.isInRange(date) ? date : null;
 	}
 
 	private static boolean hasNumberFormat(Map<String, Object> styleProps) {

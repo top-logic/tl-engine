@@ -25,8 +25,7 @@ import com.top_logic.layout.react.control.overlay.ReactMenuControl.MenuEntry;
  *
  * <p>
  * Wraps a single child content control and forwards {@link #CMD_OPEN_MENU} requests from the client
- * to the {@link ContextMenuOpener} of the enclosing frame, reading the current target value from
- * the injected target supplier before opening the menu. The {@link MenuTrigger} decides which
+ * to the {@link ContextMenuOpener} of the enclosing frame. The {@link MenuTrigger} decides which
  * gesture the client listens for, and thus where the menu appears: at the pointer for
  * {@link MenuTrigger#CONTEXT_MENU}, hanging off the region for {@link MenuTrigger#CLICK}. The client
  * sends either the viewport coordinates or the ID of the element the menu is placed at, so the
@@ -67,10 +66,10 @@ public class MenuRegionControl extends ReactControl {
 	public static final String CMD_OPEN_MENU = "openMenu";
 
 	/** Argument key for the viewport x coordinate the menu is placed at. */
-	private static final String ARG_X = "x";
+	public static final String ARG_X = "x";
 
 	/** Argument key for the viewport y coordinate the menu is placed at. */
-	private static final String ARG_Y = "y";
+	public static final String ARG_Y = "y";
 
 	/**
 	 * Argument key for the ID of the client-side element the menu hangs off; when given, it wins
@@ -83,9 +82,10 @@ public class MenuRegionControl extends ReactControl {
 
 	private final List<ContextMenuContribution> _contributions;
 
-	private final Supplier<Object> _targetSupplier;
-
 	private final ContextMenuOpener _opener;
+
+	/** Tells the commands what the menu is opened on, or {@code null} for a menu that does not. */
+	private final ContextMenuChannels _targetChannels;
 
 	/** Supplies the head of the menu, or is {@code null} for a menu without one. */
 	private final Supplier<MenuEntry> _header;
@@ -105,8 +105,6 @@ public class MenuRegionControl extends ReactControl {
 	 *        The child content control whose DOM region carries the trigger gesture.
 	 * @param contributions
 	 *        The groups of commands to offer, in order; the opener draws a separator between them.
-	 * @param targetSupplier
-	 *        Supplier for the current target value at trigger time.
 	 * @param opener
 	 *        The frame's context menu opener.
 	 * @param trigger
@@ -114,17 +112,20 @@ public class MenuRegionControl extends ReactControl {
 	 * @param header
 	 *        Supplies the head of the menu - who is logged in - when it opens, or {@code null} for a
 	 *        menu without one.
+	 * @param targetChannels
+	 *        The channels telling the commands what the menu is opened on, or {@code null} for none.
 	 * @param hideWhileEmpty
 	 *        Whether the region is hidden while none of its commands is visible, see
 	 *        {@link #offersEntry()}.
 	 */
 	public MenuRegionControl(ReactContext context, ReactControl child,
-			List<ContextMenuContribution> contributions, Supplier<Object> targetSupplier,
-			ContextMenuOpener opener, MenuTrigger trigger, Supplier<MenuEntry> header, boolean hideWhileEmpty) {
+			List<ContextMenuContribution> contributions, ContextMenuOpener opener,
+			MenuTrigger trigger, Supplier<MenuEntry> header, ContextMenuChannels targetChannels,
+			boolean hideWhileEmpty) {
 		super(context, null, REACT_MODULE);
 		_header = header;
+		_targetChannels = targetChannels;
 		_contributions = List.copyOf(contributions);
-		_targetSupplier = targetSupplier;
 		_opener = opener;
 
 		putState(CHILD, child);
@@ -181,7 +182,13 @@ public class MenuRegionControl extends ReactControl {
 	}
 
 	/**
-	 * Opens the menu, using the current target supplier value as the selection target.
+	 * Opens the menu.
+	 *
+	 * <p>
+	 * What the menu is opened on is written to the {@link ContextMenuChannels channels} of the menu
+	 * first, and the commands decide anew for what they see now: a channel that holds the same object
+	 * already notifies nobody, however much the object has changed since.
+	 * </p>
 	 *
 	 * <p>
 	 * The menu hangs off the element the client names in {@link #ARG_ANCHOR}, or stands at the
@@ -192,10 +199,19 @@ public class MenuRegionControl extends ReactControl {
 	 */
 	@ReactCommandHandler(CMD_OPEN_MENU)
 	void handleOpen(Map<String, Object> arguments) {
-		Object target = _targetSupplier == null ? null : _targetSupplier.get();
+		if (_targetChannels != null) {
+			_targetChannels.publish();
+		}
+		for (ContextMenuContribution contribution : _contributions) {
+			for (CommandModel command : contribution.commands()) {
+				if (command instanceof ViewCommandModel model) {
+					model.revalidate();
+				}
+			}
+		}
 		List<Targeted> targeted = new ArrayList<>(_contributions.size());
 		for (ContextMenuContribution contribution : _contributions) {
-			targeted.add(new Targeted(contribution, target));
+			targeted.add(new Targeted(contribution, null));
 		}
 		Runnable closed = () -> putState(MENU_OPEN, false);
 		Object anchor = arguments.get(ARG_ANCHOR);

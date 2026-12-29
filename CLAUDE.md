@@ -271,10 +271,6 @@ mvn exec:java@normalize-layouts
 
 This runs `com.top_logic.basic.xml.XMLPrettyPrinter` on layout directories.
 
-### Migration Tools
-
-For upgrading an application from TL 7.11 to 8.0, see [the upgrade runbook](com.top_logic/src/main/java/META-INF/tl-docs/upgrade-7.11-to-8.0.md).
-
 ## Repository Structure
 
 - **tl-core-classic/, tl-element-classic/, tl-model-search-classic/** - The classic UI of the core

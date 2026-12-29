@@ -590,6 +590,41 @@ public class TestConfigEditorControl extends TestCase {
 		java.util.List<HandlerConfig> getHandlersByType();
 	}
 
+	/** Service interface with a single implementation, {@link OnlyRule}. */
+	public interface Rule {
+		// Marker interface.
+	}
+
+	/** Configuration of a {@link Rule}, without a property giving an entry a title. */
+	public interface RuleConfig extends PolymorphicConfiguration<Rule> {
+
+		/** Property name for {@link #getLimit()}. */
+		String LIMIT = "limit";
+
+		/** Some value of the rule. */
+		@Name(LIMIT)
+		int getLimit();
+	}
+
+	/** The only {@link Rule} implementation. */
+	public static class OnlyRule implements Rule {
+		/** Creates a {@link OnlyRule} from configuration. */
+		public OnlyRule(InstantiationContext context, RuleConfig config) {
+			// No state required for the test.
+		}
+	}
+
+	/** Configuration with a polymorphic list whose entries can only have a single type. */
+	public interface SingleTypeTestConfig extends ConfigurationItem {
+
+		/** Property name for {@link #getRules()}. */
+		String RULES = "rules";
+
+		/** The rules, all of them {@link OnlyRule}s. */
+		@Name(RULES)
+		java.util.List<RuleConfig> getRules();
+	}
+
 	/**
 	 * Options of {@link TemplateTestConfig}: fruits that stand for a prefilled {@link ListItem}
 	 * rather than for a type.
@@ -1074,6 +1109,26 @@ public class TestConfigEditorControl extends TestCase {
 		assertEquals(2, config.getHandlersByType().size());
 		assertEquals(HandlerBConfig.class,
 			config.getHandlersByType().get(1).descriptor().getConfigurationInterface());
+	}
+
+	/**
+	 * An entry without a title is headed by the label of its type, also where the type is the only
+	 * one and therefore not displayed as a field.
+	 */
+	public void testTheOnlyTypeHeadsAnEntryWithoutTitle() {
+		SingleTypeTestConfig config = TypedConfiguration.newConfigItem(SingleTypeTestConfig.class);
+		PropertyDescriptor property = config.descriptor().getProperty(SingleTypeTestConfig.RULES);
+		PolymorphicOptions.Choices choices = PolymorphicOptions.compute(config, property);
+		assertEquals(java.util.List.of(OnlyRule.class), choices.options());
+		assertFalse("There is no choice.", choices.showsType());
+		config.getRules().add((RuleConfig) choices.create(OnlyRule.class));
+
+		TestableConfigListEditorControl editor =
+			new TestableConfigListEditorControl(createTestContext(), config, property);
+
+		ReactControl entry = elementGroups(editor).get(0);
+		assertEquals(choices.labelOf(OnlyRule.class), headerOf(entry));
+		assertNull("A single type is not displayed as a field.", typeDisplayOf(entry));
 	}
 
 	/**

@@ -139,6 +139,40 @@
 									deletable="false"/>
 							</annotations>
 						</reference>
+						<reference name="viewedTrips"
+							composite="true"
+							multiple="true"
+							ordered="true"
+							type="Trip"
+						>
+							<annotations>
+								<attribute-view view="test/attribute-table/viewed-trips.view.xml"/>
+							</annotations>
+						</reference>
+						<reference name="fixedFavorites"
+							multiple="true"
+							ordered="true"
+							type="Trip"
+						>
+							<annotations>
+								<visibility value="read-only"/>
+								<reference-display value="table"/>
+							</annotations>
+						</reference>
+						<reference name="lockableTrips"
+							composite="true"
+							multiple="true"
+							ordered="true"
+							type="Trip"
+						>
+							<annotations>
+								<dynamic-visibility>
+									<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
+										function="p -> if($p.get(`TestViewRowCommands:Plan#name`) == &quot;locked&quot;, &quot;read-only&quot;, &quot;default&quot;)"
+									/>
+								</dynamic-visibility>
+							</annotations>
+						</reference>
 						<reference name="favorites"
 							multiple="true"
 							ordered="true"

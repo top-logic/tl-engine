@@ -181,6 +181,9 @@ message PersistedPart {
 	/** Text content data. */
 	TextPartDto textData;
 
+	/** Data of a file the user attached to the message. */
+	FilePartDto fileData;
+
 	/** Thinking/reasoning data. */
 	ThinkingPartDto thinkingData;
 
@@ -315,6 +318,21 @@ message TextPartDto {
 	 * are the same.
 	 */
 	string modelText;
+}
+
+/** A stored file that belongs to a message; see {@code Part.FilePart}. Its content is not part of the transcript. */
+message FilePartDto {
+	/** The identifier of the stored file, as the tools accept it. */
+	string fileId;
+
+	/** The file name; empty when it is not known. */
+	string name;
+
+	/** The MIME type of the file. */
+	string mediaType;
+
+	/** The number of bytes of the file. */
+	long size;
 }
 
 /** Thinking/reasoning content part. */
@@ -637,11 +655,17 @@ message PersistedContent {
 	/** The base64-encoded document, for PDF content. */
 	string data;
 
-	/** The media type, for image and PDF content. */
+	/** The media type, for image, PDF and file content. */
 	string mediaType;
 
-	/** The file name, for image and PDF content. Empty when it is not known. */
+	/** The file name, for image, PDF and file content. Empty when it is not known. */
 	string name;
+
+	/** The identifier of the stored file, for file content. */
+	string fileId;
+
+	/** The number of bytes of the file, for file content; negative when it is not known. */
+	long size;
 }
 
 /** The lifecycle state of a tool call. */

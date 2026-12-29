@@ -50,12 +50,12 @@ import com.top_logic.layout.table.model.ColumnConfiguration;
 import com.top_logic.layout.table.model.DisplayMode;
 import com.top_logic.model.TLPrimitive;
 import com.top_logic.model.TLPrimitive.Kind;
-import com.top_logic.model.annotate.AnnotationLookup;
 import com.top_logic.model.annotate.DisplayAnnotations;
 import com.top_logic.model.annotate.TLAnnotation;
 import com.top_logic.model.annotate.ui.BooleanPresentation;
 import com.top_logic.model.annotate.ui.MultiLine;
 import com.top_logic.model.util.TLTypeContext;
+import com.top_logic.tool.export.DateExcelCellRenderer;
 import com.top_logic.tool.export.ExcelCellRenderer;
 import com.top_logic.tool.export.FormattedValueExcelRenderer;
 import com.top_logic.util.TLCollator;
@@ -95,19 +95,41 @@ public class PrimitiveColumn extends ColumnInfo {
 
 	@Override
 	protected void setExcelRenderer(ColumnConfiguration column) {
-		String pattern;
+		ExcelCellRenderer excelRenderer;
 		try {
-			pattern = getFormatPattern(_primitiveType);
+			excelRenderer = createExcelRenderer();
 		} catch (ConfigurationException ex) {
 			Logger.error("Type " + _primitiveKind + " has invalid format annotation.", ex, PrimitiveColumn.class);
-			pattern = null;
+			excelRenderer = null;
 		}
-		if (pattern != null) {
-			ExcelCellRenderer excelRenderer = new FormattedValueExcelRenderer(pattern);
+		if (excelRenderer != null) {
 			column.setExcelRenderer(excelRenderer);
 		} else {
 			super.setExcelRenderer(column);
 		}
+	}
+
+	/**
+	 * The renderer exporting the values in the format they are displayed in, <code>null</code> if
+	 * there is none.
+	 */
+	private ExcelCellRenderer createExcelRenderer() throws ConfigurationException {
+		switch (_primitiveKind) {
+			case DATE:
+				return DateExcelCellRenderer.forType(_primitiveType.getType(),
+					DisplayAnnotations.getDateFormat(_primitiveType),
+					DisplayAnnotations.getDateFormatPattern(_primitiveType));
+			case INT:
+				return createNumberExcelRenderer(DisplayAnnotations.getLongFormatPattern(_primitiveType));
+			case FLOAT:
+				return createNumberExcelRenderer(DisplayAnnotations.getFloatFormatPattern(_primitiveType));
+			default:
+				return null;
+		}
+	}
+
+	private static ExcelCellRenderer createNumberExcelRenderer(String pattern) {
+		return pattern == null ? null : new FormattedValueExcelRenderer(pattern);
 	}
 
 	@Override
@@ -166,19 +188,6 @@ public class PrimitiveColumn extends ColumnInfo {
 
 	private void setFormatLabelProvider(ColumnConfiguration column) {
 		column.setLabelProvider(new FormatLabelProvider(GenericFormatProvider.INSTANCE.getFormat(column)));
-	}
-
-	private String getFormatPattern(AnnotationLookup modelPart) throws ConfigurationException {
-		switch (_primitiveKind) {
-			case INT:
-				return DisplayAnnotations.getLongFormatPattern(modelPart);
-			case FLOAT:
-				return DisplayAnnotations.getFloatFormatPattern(modelPart);
-			case DATE:
-				return DisplayAnnotations.getDateFormatPattern(modelPart);
-			default:
-				return null;
-		}
 	}
 
 	@Override

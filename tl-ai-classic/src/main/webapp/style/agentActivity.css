@@ -219,6 +219,7 @@
  * chip: a status this panel does not know about must not be painted as if it were understood.
  */
 .aiTrState-COMPLETED,
+.aiTrState-DONE,
 .aiTrState-APPROVED,
 .aiTrState-COMMIT {
 	background-color: #e3f4f1;

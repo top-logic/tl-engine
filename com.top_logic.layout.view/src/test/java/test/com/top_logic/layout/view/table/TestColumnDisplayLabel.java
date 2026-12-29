@@ -27,11 +27,17 @@ import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.knowledge.service.I18NConstants;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.form.ReactFormFieldControl;
 import com.top_logic.layout.react.control.table.CellControlFactory;
 import com.top_logic.layout.react.controlprovider.ReactControlProvider;
+import com.top_logic.layout.react.servlet.SSEUpdateQueue;
+import com.top_logic.layout.react.state.FieldState;
+import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.element.ResourceDisplayByExpression;
+import com.top_logic.layout.view.form.AttributeFieldModel;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.table.ColumnDeclaration;
 import com.top_logic.layout.view.table.ColumnDeclarations;
@@ -44,6 +50,7 @@ import com.top_logic.layout.view.table.ScriptedCell;
 import com.top_logic.layout.view.table.ScriptedFilter;
 import com.top_logic.layout.view.table.ScriptedFilterState;
 import com.top_logic.layout.view.table.ScriptedFilterUI;
+import com.top_logic.model.TLObject;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.table.CellContent;
 import com.top_logic.table.Column;
@@ -85,6 +92,9 @@ public class TestColumnDisplayLabel extends AbstractModelAccessTest {
 	/** The column showing the {@link #HEIGHT} of a project, filtered by a script. */
 	private static final String SCRIPTED_HEIGHT_COLUMN = "scriptedHeight";
 
+	/** The column filtered by a script with the parameters {@code Section}. */
+	private static final String SECTION_FILTER_COLUMN = "sectionFilter";
+
 	/** The label of the filter of the {@link #SCRIPTED_COLUMN}. */
 	private static final String SCRIPTED_FILTER_LABEL = "Projects named project";
 
@@ -125,6 +135,9 @@ public class TestColumnDisplayLabel extends AbstractModelAccessTest {
 		+ "<display class='" + ResourceDisplayByExpression.class.getName() + "' label=\"'#' + $value\"/>"
 		+ "<filter class='" + ScriptedFilter.class.getName() + "' model='" + MODULE + ":" + PROJECT
 		+ "' match='true'/>"
+		+ "</computed-column>"
+		+ "<computed-column name='" + SECTION_FILTER_COLUMN + "' value='$row'>"
+		+ "<filter class='" + ScriptedFilter.class.getName() + "' model='" + MODULE + ":Section' match='true'/>"
 		+ "</computed-column>"
 		+ "</columns>";
 
@@ -219,6 +232,78 @@ public class TestColumnDisplayLabel extends AbstractModelAccessTest {
 		ScriptedFilter unlabelled = (ScriptedFilter) setup(SCRIPTED_HEIGHT_COLUMN).binding();
 		assertNull("Without a label, the dialog keeps the title of every filter dialog.",
 			new ScriptedFilterUI(unlabelled, List.of()).title());
+	}
+
+	/**
+	 * A parameter of a filter with fallback keeps the value it inherits as an inherited one, and an
+	 * entered value as its own.
+	 */
+	public void testScriptedFilterWithFallback() throws ConfigurationException {
+		ScriptedFilterUI ui = new ScriptedFilterUI((ScriptedFilter) setup(SECTION_FILTER_COLUMN).binding(), List.of());
+		ReactControl form = ui.buildForm(
+			new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test")));
+		input(form, "defaultHeading").setValue("inherited");
+		input(form, "defaultFooter").setValue("inherited");
+
+		TLObject inheriting = (TLObject) ((ScriptedFilterState) ui.read()).params();
+		assertEquals("inherited", inheriting.tValueByName("heading"));
+		assertEquals("inherited", inheriting.tValueByName("footer"));
+		assertNull(inheriting.tValueByName("ownHeading"));
+		assertNull(inheriting.tValueByName("ownFooter"));
+
+		input(form, "heading").setValue("own");
+		TLObject explicit = (TLObject) ((ScriptedFilterState) ui.read()).params();
+		assertEquals("own", explicit.tValueByName("heading"));
+		assertEquals("own", explicit.tValueByName("ownHeading"));
+		assertNull("The applied filter is not changed.", inheriting.tValueByName("ownHeading"));
+	}
+
+	/**
+	 * The input of a parameter with fallback shows the value it inherits, as entered in the form of the
+	 * filter; an input without fallback shows none.
+	 */
+	public void testScriptedFilterShowsInheritedValue() throws ConfigurationException {
+		ScriptedFilterUI ui = new ScriptedFilterUI((ScriptedFilter) setup(SECTION_FILTER_COLUMN).binding(), List.of());
+		ReactControl form = ui.buildForm(
+			new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test")));
+		ReactFormFieldControl heading = field(form, "heading");
+		assertNull(placeholder(heading));
+
+		input(form, "defaultHeading").setValue("inherited");
+		assertEquals("inherited", placeholder(heading));
+		assertNull(placeholder(field(form, "defaultHeading")));
+
+		input(form, "defaultHeading").setValue("changed");
+		assertEquals("changed", placeholder(heading));
+		input(form, "heading").setValue("own");
+		input(form, "heading").setValue(null);
+		assertEquals("changed", placeholder(heading));
+
+		form.cleanupTree();
+		input(form, "defaultHeading").setValue("later");
+		assertFalse("Not updated any longer.", "later".equals(placeholder(heading)));
+	}
+
+	private static Object placeholder(ReactFormFieldControl field) {
+		return field.scriptingScalarState().get(FieldState.PLACEHOLDER__PROP);
+	}
+
+	private static AttributeFieldModel input(ReactControl control, String attribute) {
+		return (AttributeFieldModel) field(control, attribute).getFieldModel();
+	}
+
+	private static ReactFormFieldControl field(ReactControl control, String attribute) {
+		if (control instanceof ReactFormFieldControl field && field.getFieldModel() instanceof AttributeFieldModel model
+			&& model.getPart().getName().equals(attribute)) {
+			return field;
+		}
+		for (ReactControl child : control.visibleChildren()) {
+			ReactFormFieldControl result = field(child, attribute);
+			if (result != null) {
+				return result;
+			}
+		}
+		return null;
 	}
 
 	/**

@@ -64,9 +64,11 @@ import com.top_logic.ai.core.provider.catalog.ModelCatalog;
 import com.top_logic.ai.core.provider.catalog.ModelCatalogEntry;
 import com.top_logic.ai.core.provider.catalog.ModelCatalogStore;
 import com.top_logic.ai.core.provider.catalog.ModelInfo;
+import com.top_logic.ai.core.provider.catalog.ModelInfo.ReasoningOptions;
 import com.top_logic.ai.core.provider.catalog.ModelsDevFetcher;
 import com.top_logic.ai.core.provider.catalog.ProviderOptions;
 import com.top_logic.ai.core.provider.catalog.ResolvedModel;
+import com.top_logic.ai.core.provider.chatcompletions.ReasoningOffParameters;
 import com.top_logic.ai.core.provider.health.FailoverConfig;
 import com.top_logic.ai.core.provider.health.ModelAvailability;
 import com.top_logic.layout.form.values.edit.annotation.OptionLabels;
@@ -89,7 +91,8 @@ import com.top_logic.util.error.TopLogicException;
  * calling, reasoning, temperature support) and limits (context window, max output tokens) comes
  * from: the copy of the <a href="https://models.dev">models.dev</a> catalog bundled with the
  * application, or the catalog an administrator {@link #updateCatalog() updated} from models.dev and
- * stored in the database, with optional manual overrides for local or unlisted models.</li>
+ * stored in the database, with optional manual overrides for local or unlisted models. The metadata
+ * of a model is that of the provider serving it.</li>
  * </ol>
  *
  * <p>
@@ -107,6 +110,7 @@ import com.top_logic.util.error.TopLogicException;
  * @see LLMProviderConfig
  * @see AgentFactory
  * @see #catalog()
+ * @see #getModel(ModelRef)
  */
 @ServiceDependencies({ SecretStoreService.Module.class, ConnectionPoolRegistry.Module.class })
 @Label("LLM providers")
@@ -288,7 +292,8 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 		 *
 		 * <p>
 		 * Use this for local models or <code>OpenAI</code>-compatible endpoints whose models are not listed
-		 * on models.dev. Entries here take precedence over catalog entries with the same name.
+		 * on models.dev. Entries here take precedence over catalog entries with the same name, at every
+		 * provider serving the model; what an entry does not state is taken from the catalog.
 		 * </p>
 		 *
 		 * <p>
@@ -348,10 +353,11 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	private volatile ModelCatalog _catalog;
 
 	/**
-	 * The entries of the bundled catalog for the models of the configured providers, each marked
-	 * as {@link ResolvedModel.Origin#BUNDLED bundled}; empty while the service is not running.
+	 * The entries of the bundled catalog for the models of the configured providers, by catalog
+	 * provider ID and model name, each marked as {@link ResolvedModel.Origin#BUNDLED bundled}; empty
+	 * while the service is not running.
 	 */
-	private volatile Map<String, ResolvedModel> _bundledCatalog = Map.of();
+	private volatile Map<String, Map<String, ResolvedModel>> _bundledCatalog = Map.of();
 
 	/**
 	 * The providers of the applied catalog, read when first asked for; <code>null</code> before and
@@ -503,20 +509,24 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 		ModelCatalogConfig catalogConfig = getConfig().getModelCatalog();
 		Map<String, Set<String>> catalogRequested = catalogRequest();
 
-		Map<String, ModelInfo> bundled =
+		Map<String, Map<String, ModelInfo>> bundled =
 			catalogRequested.isEmpty() ? Map.of() : ModelsDevFetcher.loadSnapshot(catalogRequested);
-		_bundledCatalog = Map.copyOf(withOrigin(bundled, ResolvedModel.Origin.BUNDLED));
+		_bundledCatalog = withOrigin(bundled, ResolvedModel.Origin.BUNDLED);
 		ModelCatalogStore.StoredCatalog stored = readStoredCatalog(catalogRequested);
 		installCatalog(stored);
 
 		int overrideCount = catalogConfig == null ? 0 : catalogConfig.getModelOverrides().size();
 		Logger.info("LLMProviderService started with " +
 			getConfig().getProviders().size() + " provider(s), " +
-			bundled.size() + " model(s) from the bundled catalog" +
-			(stored == null ? "" : ", " + stored.models().size() + " model(s) from the catalog updated at "
+			sizeOf(bundled) + " model(s) from the bundled catalog" +
+			(stored == null ? "" : ", " + sizeOf(stored.models()) + " model(s) from the catalog updated at "
 				+ stored.updatedAt()) +
 			(overrideCount > 0 ? ", " + overrideCount + " model override(s)" : "") + ".",
 			LLMProviderService.class);
+	}
+
+	private static int sizeOf(Map<String, Map<String, ModelInfo>> models) {
+		return models.values().stream().mapToInt(Map::size).sum();
 	}
 
 	/**
@@ -622,7 +632,7 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 						I18NConstants.ERROR_MODEL_CATALOG_NOT_STORED__REASON.fill(ExceptionUtil.reason(ex)), ex);
 				}
 				installCatalog(stored);
-				Logger.info("Updated the model catalog from " + url + ": " + stored.models().size()
+				Logger.info("Updated the model catalog from " + url + ": " + sizeOf(stored.models())
 					+ " model(s) of the configured providers.", LLMProviderService.class);
 			} finally {
 				try {
@@ -669,7 +679,7 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	}
 
 	/**
-	 * Makes the given catalog the one {@link #catalog()} and {@link #getModel(String)} answer from,
+	 * Makes the given catalog the one {@link #catalog()} and {@link #getModel(ModelRef)} answer from,
 	 * completed by the bundled catalog for the models it does not list, with the manual overrides
 	 * applied over it.
 	 *
@@ -681,19 +691,22 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 		Map<String, ModelCatalogEntry.OverrideConfig> overrides =
 			catalogConfig == null ? Map.of() : catalogConfig.getModelOverrides();
 
-		// A model the updated catalog does not list keeps what the bundled one knows about it.
-		Map<String, ResolvedModel> catalog = new LinkedHashMap<>(_bundledCatalog);
+		// A model the updated catalog does not list for a provider keeps what the bundled one knows.
+		Map<String, Map<String, ResolvedModel>> catalog = new LinkedHashMap<>();
+		addAll(catalog, _bundledCatalog);
 		if (stored != null) {
-			catalog.putAll(withOrigin(stored.models(), ResolvedModel.Origin.REMOTE));
+			addAll(catalog, withOrigin(stored.models(), ResolvedModel.Origin.REMOTE));
 		}
 
-		// Manual overrides take precedence over the catalog.
-		Map<String, ResolvedModel> merged = new LinkedHashMap<>(catalog);
+		// Manual overrides take precedence over the catalog, at every provider.
+		Map<String, ResolvedModel> unlisted = new LinkedHashMap<>();
 		for (Map.Entry<String, ModelCatalogEntry.OverrideConfig> entry : overrides.entrySet()) {
-			ResolvedModel listed = catalog.get(entry.getKey());
-			ModelInfo info =
-				ModelCatalogEntry.overrideToModelInfo(entry.getValue(), listed == null ? null : listed.info());
-			merged.put(entry.getKey(), new ResolvedModel(info, ResolvedModel.Origin.OVERRIDE));
+			String model = entry.getKey();
+			ModelCatalogEntry.OverrideConfig override = entry.getValue();
+			for (Map<String, ResolvedModel> models : catalog.values()) {
+				models.computeIfPresent(model, (name, listed) -> overridden(override, listed.info()));
+			}
+			unlisted.put(model, overridden(override, null));
 		}
 
 		Instant now = Clock.systemUTC().instant();
@@ -704,18 +717,38 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 		} else {
 			status = new CatalogStatus(CatalogStatus.Source.UPDATE, stored.updatedAt(), stored.url(), now);
 		}
-		_catalog = new ModelCatalog(merged, status);
+		_catalog = new ModelCatalog(catalog, unlisted, status);
 		_catalogProviders = null;
+	}
+
+	private static ResolvedModel overridden(ModelCatalogEntry.OverrideConfig override, ModelInfo listed) {
+		return new ResolvedModel(ModelCatalogEntry.overrideToModelInfo(override, listed),
+			ResolvedModel.Origin.OVERRIDE);
+	}
+
+	/**
+	 * Adds the given entries, by catalog provider ID and model name, replacing entries of the same
+	 * provider and model.
+	 */
+	private static void addAll(Map<String, Map<String, ResolvedModel>> result,
+			Map<String, Map<String, ResolvedModel>> added) {
+		for (Map.Entry<String, Map<String, ResolvedModel>> entry : added.entrySet()) {
+			result.computeIfAbsent(entry.getKey(), id -> new LinkedHashMap<>()).putAll(entry.getValue());
+		}
 	}
 
 	/**
 	 * The given catalog metadata, each entry marked with the given origin.
 	 */
-	private static Map<String, ResolvedModel> withOrigin(Map<String, ModelInfo> catalog,
+	private static Map<String, Map<String, ResolvedModel>> withOrigin(Map<String, Map<String, ModelInfo>> catalog,
 			ResolvedModel.Origin origin) {
-		Map<String, ResolvedModel> result = new LinkedHashMap<>();
-		for (Map.Entry<String, ModelInfo> entry : catalog.entrySet()) {
-			result.put(entry.getKey(), new ResolvedModel(entry.getValue(), origin));
+		Map<String, Map<String, ResolvedModel>> result = new LinkedHashMap<>();
+		for (Map.Entry<String, Map<String, ModelInfo>> provider : catalog.entrySet()) {
+			Map<String, ResolvedModel> models = new LinkedHashMap<>();
+			for (Map.Entry<String, ModelInfo> entry : provider.getValue().entrySet()) {
+				models.put(entry.getKey(), new ResolvedModel(entry.getValue(), origin));
+			}
+			result.put(provider.getKey(), models);
 		}
 		return result;
 	}
@@ -1330,27 +1363,129 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	}
 
 	/**
-	 * Returns metadata for the given model, or {@code null} if unknown.
+	 * The metadata of the given model at the provider serving it, or <code>null</code> if there is
+	 * none.
+	 *
+	 * @see #getCatalogEntry(ModelRef)
+	 */
+	public ModelInfo getModel(ModelRef ref) {
+		return infoOf(getCatalogEntry(ref));
+	}
+
+	/**
+	 * The metadata of a model of which only the name is known, or <code>null</code> if there is none.
 	 *
 	 * @see #getCatalogEntry(String)
 	 */
 	public ModelInfo getModel(String modelId) {
-		ResolvedModel entry = getCatalogEntry(modelId);
+		return infoOf(getCatalogEntry(modelId));
+	}
+
+	/**
+	 * The reasoning efforts to offer for a model of which only the name is known.
+	 *
+	 * <p>
+	 * If several providers expose the model, these are the efforts that every one of them offers.
+	 * </p>
+	 *
+	 * @param modelName
+	 *        The model name.
+	 * @return The efforts in increasing order, empty if the reasoning of the model cannot be
+	 *         controlled.
+	 * @see ReasoningSetting#selectable(ReasoningOptions)
+	 */
+	public List<ReasoningEffort> getSelectableEfforts(String modelName) {
+		List<ReasoningEffort> result = null;
+		for (String providerName : getProvidersOf(modelName)) {
+			ReasoningOptions options =
+				ReasoningSetting.optionsOf(getModel(new ModelRef(providerName, modelName)));
+			List<ReasoningEffort> offered = options == null ? List.of()
+				: ReasoningSetting
+					.selectable(_providerConfigs.get(providerName).expressibleReasoning(modelName, options));
+			result = result == null ? offered : result.stream().filter(offered::contains).toList();
+		}
+		return result == null ? List.of() : result;
+	}
+
+	/**
+	 * How the reasoning of the given model is switched off in the Chat Completions API according to its
+	 * {@link ModelCatalogConfig#getModelOverrides() model override}.
+	 *
+	 * @param model
+	 *        The model name.
+	 * @return The fields to add to the request, <code>null</code> if there is no model override or if
+	 *         it states none.
+	 */
+	public ReasoningOffParameters getReasoningOffParameters(String model) {
+		ModelCatalogConfig catalogConfig = getConfig().getModelCatalog();
+		ModelCatalogEntry.OverrideConfig override =
+			catalogConfig == null ? null : catalogConfig.getModelOverrides().get(model);
+		return override == null ? null : override.getReasoningOffParameters();
+	}
+
+	private static ModelInfo infoOf(ResolvedModel entry) {
 		return entry == null ? null : entry.info();
 	}
 
 	/**
-	 * The metadata of the given model together with its origin, or {@code null} if the catalog
-	 * has none for it.
+	 * The metadata of the given model at the provider serving it, together with its origin.
+	 *
+	 * <p>
+	 * The same model may have other limits, prices and reasoning options at another provider. The
+	 * metadata is that of the {@link LLMProviderConfig#getCatalogProviderId() catalog provider} of the
+	 * provider the reference resolves to, with the {@link ModelCatalogConfig#getModelOverrides() model
+	 * override} of the model applied; what other providers offer is never taken for it.
+	 * </p>
+	 *
+	 * @param ref
+	 *        The model reference to look up; may be <code>null</code>.
+	 * @return The metadata; <code>null</code> if the reference does not {@link #resolve(ModelRef)
+	 *         resolve} to exactly one provider, or if neither the catalog lists the model for that
+	 *         provider nor a model override describes it.
+	 *
+	 * @see #catalog()
+	 */
+	public ResolvedModel getCatalogEntry(ModelRef ref) {
+		ModelCatalog catalog = _catalog;
+		ModelRef target = tryResolve(ref);
+		if (catalog == null || target == null) {
+			return null;
+		}
+		return catalog.get(_providerConfigs.get(target.provider()).getCatalogProviderId(), target.model());
+	}
+
+	/**
+	 * The metadata of a model of which only the name is known, together with its origin.
+	 *
+	 * <p>
+	 * When several providers serve the model, this is the metadata of the first one in configuration
+	 * order for which the catalog lists the model. A caller that knows the provider uses
+	 * {@link #getCatalogEntry(ModelRef)} instead.
+	 * </p>
 	 *
 	 * @param modelId
 	 *        The model name.
+	 * @return The metadata, or <code>null</code> if there is none for the model.
 	 *
 	 * @see #catalog()
 	 */
 	public ResolvedModel getCatalogEntry(String modelId) {
 		ModelCatalog catalog = _catalog;
-		return catalog == null ? null : catalog.get(modelId);
+		Map<String, LLMProviderConfig> providerConfigs = _providerConfigs;
+		if (catalog == null || providerConfigs == null || modelId == null) {
+			return null;
+		}
+		// The providers serving the model first. The others follow for a provider that offers the
+		// models it discovers, but cannot be asked now.
+		Set<String> candidates = new LinkedHashSet<>(getProvidersOf(modelId));
+		candidates.addAll(providerConfigs.keySet());
+		for (String provider : candidates) {
+			ResolvedModel listed = catalog.getListed(providerConfigs.get(provider).getCatalogProviderId(), modelId);
+			if (listed != null) {
+				return listed;
+			}
+		}
+		return catalog.overrides().get(modelId);
 	}
 
 	/**
@@ -1526,6 +1661,19 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	 */
 	public PdfInput getPdfInput(String modelName) {
 		return agreedValue(modelName, LLMProviderConfig::pdfInput);
+	}
+
+	/**
+	 * The {@link LLMProviderConfig#pdfInput() PDF input} of the provider serving the given model.
+	 *
+	 * @param ref
+	 *        The model reference to look up.
+	 * @return How a PDF reaches the model, <code>null</code> if the reference does not resolve to
+	 *         exactly one provider.
+	 */
+	public PdfInput getPdfInput(ModelRef ref) {
+		ModelRef target = tryResolve(ref);
+		return target == null ? null : _providerConfigs.get(target.provider()).pdfInput();
 	}
 
 	/**

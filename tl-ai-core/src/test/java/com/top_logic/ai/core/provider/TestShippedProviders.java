@@ -158,7 +158,8 @@ public class TestShippedProviders extends TestCase {
 			String catalogId = provider.getCatalogProviderId();
 			assertNotNull(provider.getName(), catalogId);
 			Map<String, ModelInfo> known =
-				ModelsDevFetcher.loadSnapshot(Map.of(catalogId, Set.copyOf(provider.getModels())));
+				ModelsDevFetcher.loadSnapshot(Map.of(catalogId, Set.copyOf(provider.getModels())))
+					.getOrDefault(catalogId, Map.of());
 			for (String model : provider.getModels()) {
 				ModelInfo info = known.get(model);
 				assertNotNull("Model '" + model + "' of provider '" + provider.getName()

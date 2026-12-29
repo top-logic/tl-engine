@@ -12,12 +12,14 @@ const I18N_KEYS = {
  *
  * @param state the control state with the keys of ReactFormFieldControl
  * @param hasValue whether the field holds a value
+ * @param reset whether the form field offers to reset the value, which does the same (useFieldOffersReset)
  */
 export function offersClearByModel(
   state: { editable?: unknown; disabled?: unknown; mandatory?: unknown },
   hasValue: boolean,
+  reset: boolean,
 ): boolean {
-  return hasValue && state.mandatory !== true && state.disabled !== true && !showsValueOnly(state);
+  return hasValue && !reset && state.mandatory !== true && state.disabled !== true && !showsValueOnly(state);
 }
 
 /**
@@ -27,12 +29,14 @@ export function offersClearByModel(
  *
  * @param state the control state with the keys of ReactFormFieldControl and `clearable`
  * @param hasValue whether the field holds a value
+ * @param reset whether the form field offers to reset the value, which does the same (useFieldOffersReset)
  */
 export function offersClearOnRequest(
   state: { editable?: unknown; disabled?: unknown; clearable?: unknown },
   hasValue: boolean,
+  reset: boolean,
 ): boolean {
-  return hasValue && state.clearable === true && state.disabled !== true && !showsValueOnly(state);
+  return hasValue && !reset && state.clearable === true && state.disabled !== true && !showsValueOnly(state);
 }
 
 /**

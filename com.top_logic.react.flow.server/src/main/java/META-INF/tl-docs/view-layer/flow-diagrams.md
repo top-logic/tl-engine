@@ -88,7 +88,7 @@ By default, a click on the empty area of the diagram clears the selection: the c
 </flow-diagram>
 ```
 
-The script sees the same variables as `createChart` (the inputs, followed by the handlers) and is evaluated at the moment of the click. Its result is written whenever the user leaves no element of the diagram selected: a plain click on the empty area, a right-click on it (see [context menu](#context-menu)), and a ctrl-click giving up the last selected element. A result of `null` clears the selection as without the option. A form with unsaved input bound to the channel is asked about its changes first, and a refusal keeps the selected element, as for a click on a node. Only the user's action writes the object: a rebuilt diagram that no longer contains the selected element writes no value, as described above. The object usually has no element in the diagram, so the diagram shows no selection while the channel holds it (`DiagramSelectionBinding.noSelectionValue()`, `SelectionChannelBinding.noSelectionValue()`).
+The script sees the same variables as `createChart` (the inputs, followed by the handlers) and is evaluated at the moment of the click. Its result is written whenever the user leaves no element of the diagram selected: a plain click on the empty area and a ctrl-click giving up the last selected element. A result of `null` clears the selection as without the option. A form with unsaved input bound to the channel is asked about its changes first, and a refusal keeps the selected element, as for a click on a node. Only the user's action writes the object: a rebuilt diagram that no longer contains the selected element writes no value, as described above. The object usually has no element in the diagram, so the diagram shows no selection while the channel holds it (`DiagramSelectionBinding.noSelectionValue()`, `SelectionChannelBinding.noSelectionValue()`).
 
 Rebuilding the diagram drops its selection, so a form with unsaved input bound to the selection channel is asked about its changes before an input of the diagram is written (see [unsaved changes](doc:view-layer/forms#unsaved-changes-are-asked-before-a-channel-write-transitively)).
 
@@ -96,24 +96,22 @@ The stylesheet of the module (`/style/tl-react-flow.css`) marks the selection by
 
 ## Context menu
 
-A diagram has no menu of its own. Put it into a `<context-menu>` whose `input` is the diagram's `selection` channel, and its `CONTEXT_MENU` commands open on a right-click, as for a table:
+A diagram has no menu of its own. Put it into a `<context-menu>`, and its `CONTEXT_MENU` commands open on a right-click, as for a table. The `target-channel` and the `clicked-channel` of the menu tell them what it was opened on, by the rule of [every context menu](doc:view-layer/commands#context-menus-context-menu):
 
 ```xml
-<context-menu input="selection">
+<context-menu target-channel="targets">
   <flow-diagram selection="selection" selection-mode="multi"> ... </flow-diagram>
   <commands>
-    <generic-command inputs="selection" placement="CONTEXT_MENU"> ... </generic-command>
+    <generic-command inputs="targets" placement="CONTEXT_MENU"> ... </generic-command>
   </commands>
 </context-menu>
 ```
 
-Before the menu opens, the right-click adjusts the selection the menu acts on (`FlowDiagramControl.selectForContextMenu()`):
+- On a selected element, the target is the whole selection, including the selected objects the diagram does not display.
+- On an element outside the selection, the target is the user object of that element alone.
+- On the empty area, the target is the object the empty area stands for (`empty-area-selection`), and nothing without that option: commands that need an object are not executable, commands without one are. The clicked channel is empty.
 
-- On an element outside the selection, that element is selected alone - like a click without a modifier, so the selected objects the diagram does not display are given up as well.
-- On a selected element, the selection stays as it is, also a selection of several elements, and the menu acts on all of them.
-- On the empty area, the selection is cleared: commands that need an object are not executable, commands without one are. With `empty-area-selection`, the channel receives the object the empty area stands for instead, and the menu acts on it.
-
-A modifier key does not change this: a right-click never adds to the selection. A form with unsaved input bound to the selection channel is asked about its changes before the selection changes, as for a click. The client reports the right-click before the menu region asks for the menu, both through the command channel of the page, so the menu always opens on the adjusted selection.
+A right-click never changes the selection, so a form with unsaved input bound to the selection channel is not asked about its changes.
 
 ## Drag and drop onto a diagram
 

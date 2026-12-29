@@ -42,6 +42,7 @@ import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.Conversation;
 import com.top_logic.ai.core.message.Message;
 import com.top_logic.ai.core.message.TextContent;
+import com.top_logic.ai.core.limits.RunLimitExceededException;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.message.UserMessage;
 import com.top_logic.ai.core.session.ConversationLogListener;
@@ -256,13 +257,18 @@ public class DelegationTool implements Tool {
 				childContext.readingList())
 				+ formatDelegationMeta(result));
 		} catch (Exception e) {
+			boolean refused = e instanceof RunLimitExceededException;
+			String message = refused ? RunLimitExceededException.FOR_AGENTS : e.getMessage();
 			if (logListener != null && delegationId != null) {
 				long durationMs = Duration.between(startTime, Instant.now()).toMillis();
-				logListener.resolveDelegation(delegationId, "ERROR: " + e.getMessage(), durationMs,
-					new AgentResult(StopReason.ERROR, 0, TokenUsage.EMPTY));
+				logListener.resolveDelegation(delegationId, "ERROR: " + message, durationMs,
+					new AgentResult(refused ? StopReason.BUDGET_EXHAUSTED : StopReason.ERROR, 0, TokenUsage.EMPTY));
 			}
-			Logger.error("Delegation to " + _targetAgentName + " failed.", e, DelegationTool.class);
-			return ToolResult.of("ERROR: Delegation to " + _targetAgentName + " failed: " + e.getMessage());
+			if (!refused) {
+				// A refusal is no failure, and has its line in the log.
+				Logger.error("Delegation to " + _targetAgentName + " failed.", e, DelegationTool.class);
+			}
+			return ToolResult.of("ERROR: Delegation to " + _targetAgentName + " failed: " + message);
 		}
 	}
 

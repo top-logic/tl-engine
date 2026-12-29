@@ -8,6 +8,7 @@ package com.top_logic.element.changelog;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResKey1;
 import com.top_logic.basic.util.ResKey2;
+import com.top_logic.basic.util.ResKey3;
 import com.top_logic.layout.I18NConstantsBase;
 
 /**
@@ -32,8 +33,8 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey ERROR_CANNOT_REDO_CHAIN_BROKEN;
 
 	/**
-	 * @en The change of {0} cannot be reverted, because it contains changes you are not allowed to
-	 *     see.
+	 * @en The change of {0} cannot be reverted, because it contains changes that you are not allowed
+	 *     to see or that cannot be read.
 	 */
 	public static ResKey1 ERROR_REVERT_INCOMPLETE_CHANGE_SET__DATE;
 
@@ -53,6 +54,17 @@ public class I18NConstants extends I18NConstantsBase {
 	 *     again.
 	 */
 	public static ResKey2 ERROR_REVERT_NO_CREATE_ACCESS__OBJECT_TYPE;
+
+	/**
+	 * @en The change cannot be reverted, because the original value of the attribute "{1}" of "{0}"
+	 *     cannot be read: {2}
+	 */
+	public static ResKey3 ERROR_REVERT_UNREADABLE_VALUE__OBJECT_ATTRIBUTE_REASON;
+
+	/**
+	 * @en Value cannot be read: {0}
+	 */
+	public static ResKey1 UNREADABLE_VALUE__REASON;
 
 	static {
 		initConstants(I18NConstants.class);

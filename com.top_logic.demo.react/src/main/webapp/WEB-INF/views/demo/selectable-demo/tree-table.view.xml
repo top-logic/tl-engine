@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	A <tree-table> selecting several assemblies. An excluded assembly is locked: it has no checkbox, and
+	selecting the subtree of the assembly above it, by the second click on its checkbox, skips it but
+	reaches the parts below it. The row command at the end of a row excludes the assembly or includes it
+	again.
+-->
+<view>
+	<channels>
+		<channel name="selected"/>
+		<derived-channel name="assembly"
+			expr="if($selected.size() == 1, $selected.singleElement(), null)"
+			inputs="selected"
+			type="demo.assembly:Assembly"
+		/>
+	</channels>
+	<adaptive-detail selection="selected">
+		<home-label>
+			<en>Assemblies</en>
+			<de>Baugruppen</de>
+		</home-label>
+		<selector
+			min-size="320"
+			size="65"
+			unit="%"
+		>
+			<panel>
+				<title>
+					<en>Assemblies</en>
+					<de>Baugruppen</de>
+				</title>
+				<commands>
+					<generic-command
+						image="css:bi bi-plus-lg"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>New assembly</en>
+							<de>Neue Baugruppe</de>
+						</label>
+						<access>
+							<create type="demo.assembly:Assembly"/>
+						</access>
+						<with-transaction>
+							<execute-script function="new(`demo.assembly:Assembly`, transient: false)..set(`demo.assembly:Assembly#name`, 'New assembly')"/>
+							<with-result>
+								<write-channel name="selected"/>
+							</with-result>
+						</with-transaction>
+					</generic-command>
+					<generic-command
+						image="css:bi bi-node-plus"
+						inputs="assembly"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>New part</en>
+							<de>Neues Teil</de>
+						</label>
+						<access>
+							<create
+								in="$assembly"
+								reference="demo.assembly:Assembly#parts"
+							/>
+						</access>
+						<executability>
+							<null-input-disabled/>
+						</executability>
+						<with-transaction>
+							<execute-script function="{ part = new(`demo.assembly:Assembly`, context: $assembly, transient: false); $part.set(`demo.assembly:Assembly#name`, 'New part'); $assembly.add(`demo.assembly:Assembly#parts`, $part); $part; }"/>
+							<with-result>
+								<write-channel name="selected"/>
+							</with-result>
+						</with-transaction>
+					</generic-command>
+				</commands>
+				<tree-table
+					activate-as="assembly"
+					initial-expansion-depth="3"
+					observed-types="demo.assembly:Assembly"
+					personalization-key="selectable-demo-tree-table"
+					selection="selected"
+					selection-mode="multi"
+					types="demo.assembly:Assembly"
+				>
+					<root>`demo.assembly:Assembly`</root>
+					<children>if($node == `demo.assembly:Assembly`, all(`demo.assembly:Assembly`).filter(a -&gt; $a.container() == null), $node.get(`demo.assembly:Assembly#parts`))</children>
+					<parents>if($node == `demo.assembly:Assembly`, null, if($node.container() == null, `demo.assembly:Assembly`, $node.container()))</parents>
+					<selectable>$row.get(`demo.assembly:Assembly#excluded`) != true</selectable>
+					<columns>
+						<column
+							attribute="name"
+							width="280"
+						/>
+						<column attribute="excluded"/>
+						<column attribute="packaged"/>
+					</columns>
+					<row-commands>
+						<command class="com.top_logic.layout.view.command.GenericViewCommand"
+							image="css:bi bi-lock"
+						>
+							<label>
+								<en>Exclude</en>
+								<de>Ausnehmen</de>
+							</label>
+							<executability>
+								<visible-if expr="$assembly.get(`demo.assembly:Assembly#excluded`) != true"/>
+							</executability>
+							<with-transaction>
+								<execute-script function="$assembly.set(`demo.assembly:Assembly#excluded`, true)"/>
+							</with-transaction>
+						</command>
+						<command class="com.top_logic.layout.view.command.GenericViewCommand"
+							image="css:bi bi-unlock"
+						>
+							<label>
+								<en>Include</en>
+								<de>Einbeziehen</de>
+							</label>
+							<executability>
+								<visible-if expr="$assembly.get(`demo.assembly:Assembly#excluded`) == true"/>
+							</executability>
+							<with-transaction>
+								<execute-script function="$assembly.set(`demo.assembly:Assembly#excluded`, false)"/>
+							</with-transaction>
+						</command>
+					</row-commands>
+				</tree-table>
+			</panel>
+		</selector>
+		<detail
+			min-size="260"
+			size="35"
+			unit="%"
+		>
+			<view-ref view="demo/selectable-demo/assembly-detail.view.xml">
+				<bind
+					channel="selection"
+					to="selected"
+				/>
+			</view-ref>
+		</detail>
+	</adaptive-detail>
+</view>

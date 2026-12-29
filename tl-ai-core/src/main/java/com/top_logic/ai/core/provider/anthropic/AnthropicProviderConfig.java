@@ -24,6 +24,7 @@ import com.top_logic.ai.core.provider.LLMProviderConfig;
 import com.top_logic.ai.core.provider.ModelDiscoveryHelper;
 import com.top_logic.ai.core.provider.ToolLoading;
 import com.top_logic.ai.core.provider.catalog.CatalogApi;
+import com.top_logic.ai.core.provider.catalog.ModelInfo.ReasoningOptions;
 
 /**
  * {@link LLMProviderConfig} for the Anthropic Messages API.
@@ -112,6 +113,14 @@ public class AnthropicProviderConfig extends AbstractLLMProviderConfig<Anthropic
 		return ModelDiscoveryHelper.fetchModels(getCredentials(), getClientTLS(),
 			normalizedBaseUrl() + ModelDiscoveryHelper.API_VERSION_PATH,
 			Map.of(AnthropicMessagesProvider.VERSION_HEADER, getConfig().getVersion()));
+	}
+
+	/**
+	 * Everything: the protocol of Claude has levels, a switch and a token budget.
+	 */
+	@Override
+	public ReasoningOptions expressibleReasoning(String model, ReasoningOptions options) {
+		return options;
 	}
 
 	/**

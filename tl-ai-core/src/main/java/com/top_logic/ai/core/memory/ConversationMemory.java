@@ -142,7 +142,7 @@ public class ConversationMemory {
 
 	/**
 	 * Whether the conversation should be compacted: the next request reaches the usable budget, and
-	 * the messages reach the size {@link #compact()} would bring them below.
+	 * the messages reach the size {@link #compact(String, RequestUsageListener)} would bring them below.
 	 *
 	 * <p>
 	 * As long as the system prompt and the tool definitions leave room in the budget, the one implies
@@ -164,15 +164,6 @@ public class ConversationMemory {
 	}
 
 	/**
-	 * Run compaction with "auto" trigger.
-	 *
-	 * @return the compaction result
-	 */
-	public CompactionResult compact() {
-		return compact("auto");
-	}
-
-	/**
 	 * Run compaction with the specified trigger label.
 	 *
 	 * <p>
@@ -181,10 +172,11 @@ public class ConversationMemory {
 	 * a {@link #MIN_MESSAGE_SHARE_DIVISOR quarter} of it.
 	 * </p>
 	 *
-	 * @param trigger "auto" or "manual"
+	 * @param trigger what triggered the compaction, reported back on the result
+	 * @param usage   is told what the requests consumed that the compaction sends to a model
 	 * @return the compaction result
 	 */
-	public CompactionResult compact(String trigger) {
+	public CompactionResult compact(String trigger, RequestUsageListener usage) {
 		List<Message> messages = _conversation.messages();
 		// The size of the whole request, not of the messages alone: it is what decided that a
 		// compaction is needed.
@@ -192,7 +184,7 @@ public class ConversationMemory {
 
 		// The strategy measures messages only, so its target is what is left for them.
 		int targetTokens = messageTarget();
-		CompactionResult result = _strategy.compact(messages, targetTokens, _estimator, tokensBefore);
+		CompactionResult result = _strategy.compact(messages, targetTokens, _estimator, tokensBefore, usage);
 
 		replaceAll(result.replacementMessages());
 

@@ -1,5 +1,5 @@
 import {
-  BACKGROUND_COMMAND, React, useTLCommand, getRegisteredComponent, useFieldLabelProps, fieldInputId, rootClassName, anchoredOverlayOf, useI18N, usePart,
+  BACKGROUND_COMMAND, React, useTLCommand, getRegisteredComponent, useFieldLabelProps, useFieldOffersReset, fieldInputId, rootClassName, anchoredOverlayOf, useI18N, usePart,
   OptionValues, labelMatches, optionTooltipProps, useListMarking, markGestureOf, usePointerMoved, isCompositionKey, ThemeIcon, ICON_CONFIRM,
   ICON_ADD, useButtonDefaults, useTLState, usePopover, useMergeRefs, useCloseOnOutsidePress, createPortal,
 } from 'tl-react-bridge';
@@ -299,8 +299,8 @@ function MuiSelectButton({ controlId }: TLCellProps) {
  * marks, and only once there are none closes the list; closing the list otherwise - leaving the
  * field, the button of the list - takes them. A field choosing one option marks nothing.</p>
  *
- * <p>A field that is not mandatory offers MUI's clear button, which sends the empty choice; while
- * nothing is chosen, emptyOptionLabel is the placeholder. An option → its icon and label, the
+ * <p>A field that is not mandatory offers MUI's clear button, which sends the empty choice, unless the
+ * form field around it offers to reset the value ({@link useFieldOffersReset}); while nothing is chosen, emptyOptionLabel is the placeholder. An option → its icon and label, the
  * part `Chip` of its color role where it has one ({@link OptionContent}); a chip of a chosen option
  * takes the icon and the color role of its option.</p>
  *
@@ -351,6 +351,7 @@ const MuiDropdownSelectField: React.FC<TLCellProps> = ({ controlId }) => {
   const sendCommand = useTLCommand();
   const inputId = fieldInputId(controlId);
   const labelProps = useFieldLabelProps(controlId, inputId);
+  const offersReset = useFieldOffersReset(controlId);
   const [open, setOpen] = useState(false);
   // The text in the input, and the one the user typed and has not taken yet, null while there is none.
   const [inputText, setInputText] = useState<string | undefined>(undefined);
@@ -594,7 +595,7 @@ const MuiDropdownSelectField: React.FC<TLCellProps> = ({ controlId }) => {
           onInputChange={handleInputChange}
           filterOptions={filterOptions}
           filterSelectedOptions={multiSelect && !singleLine}
-          disableClearable={state.mandatory === true}
+          disableClearable={state.mandatory === true || offersReset}
           disabled={state.disabled === true}
           isOptionEqualToValue={sameOption}
           getOptionLabel={option => (typeof option === 'string' ? option : option.entryText ?? option.label)}

@@ -22,4 +22,20 @@ public interface Aggregator<R, V> {
 	 */
 	CellContent over(Group<R> group);
 
+	/**
+	 * The aggregate of the given group as an export writes it: a number as {@link Number}, a date as
+	 * {@link java.util.Date}, {@code null} for no aggregate.
+	 *
+	 * <p>
+	 * This is to {@link #over(Group)} what {@link Column#exportValue(Object)} is to
+	 * {@link Column#renderCell(Object)}. The default is the {@link CellContent#plainText() text} the
+	 * aggregate is displayed with. An aggregator whose content has no text or stands for a typed value
+	 * overrides this method, otherwise an export leaves its cell empty or writes a number as text.
+	 * </p>
+	 */
+	default Object exportValue(Group<R> group) {
+		CellContent content = over(group);
+		return content == null ? null : content.plainText();
+	}
+
 }

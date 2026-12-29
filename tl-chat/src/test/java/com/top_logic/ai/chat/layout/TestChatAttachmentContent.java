@@ -5,87 +5,92 @@
  */
 package com.top_logic.ai.chat.layout;
 
-import junit.framework.TestCase;
+import java.util.Base64;
+import java.util.List;
 
-import com.top_logic.ai.chat.api.messages.AttachmentDto;
+import junit.framework.Test;
+
+import com.top_logic.ai.chat.view.AbstractChatFilesTest;
 import com.top_logic.ai.core.message.ContentPart;
+import com.top_logic.ai.core.message.FileContent;
 import com.top_logic.ai.core.message.ImageContent;
 import com.top_logic.ai.core.message.PdfContent;
 import com.top_logic.ai.core.message.TextContent;
+import com.top_logic.ai.core.message.UserMessage;
+import com.top_logic.ai.core.session.Part;
 
 /**
- * Tests that a chat attachment becomes a payload the providers can actually carry.
- *
- * <p>
- * The upload of an attachment ({@code ChatAttachments}) bounds what may arrive, but the conversion is what builds
- * the payload, so it decides for itself rather than trusting a check that ran elsewhere.
- * </p>
+ * What the model is given of the files of a message: the content of the types a provider carries, the
+ * description of any other - the same when the message is sent and when its conversation is loaded
+ * again.
  */
-public class TestChatAttachmentContent extends TestCase {
+public class TestChatAttachmentContent extends AbstractChatFilesTest {
 
-	private static final String BASE64 = "iVBORw0KGgoAAAANSUhEUg==";
+	private static final byte[] BMP = { 'B', 'M', 0, 0 };
 
-	/** Every accepted image type becomes an {@link ImageContent} data URI stating that type. */
-	public void testAcceptedImageTypesBecomeImageContent() {
-		for (String mediaType : ImageContent.ACCEPTED_MEDIA_TYPES) {
-			ImageContent image = (ImageContent) ChatProcessor.toContentPart(attachment("shot", mediaType));
+	/** Images and PDF documents go with their content, other files with their description. */
+	public void testContentByType() throws Exception {
+		attach("shot.png", "image/png", PNG);
+		attach("invoice.pdf", "application/pdf", PDF);
+		attach("scan.bmp", "image/bmp", BMP);
+		attachCsv("data.csv");
+		send("Look");
 
-			assertEquals(mediaType, image.mediaType());
-			assertEquals("data:" + mediaType + ";base64," + BASE64, image.url());
-		}
+		List<Part.FilePart> files = filesOf(0);
+		assertEquals(List.of(new TextContent("Look"),
+			new ImageContent("data:image/png;base64," + base64(PNG), "image/png", "shot.png", files.get(0).fileId()),
+			new PdfContent(base64(PDF), "application/pdf", "invoice.pdf", files.get(1).fileId()),
+			new FileContent(files.get(2).fileId(), "scan.bmp", "image/bmp", BMP.length),
+			new FileContent(files.get(3).fileId(), "data.csv", "text/csv", CSV.length)),
+			lastRequest().get(0));
 	}
 
-	/** An image type no provider accepts becomes the unsupported-attachment marker, naming it. */
-	public void testUnacceptedImageTypeBecomesTheUnsupportedMarker() {
-		ContentPart part = ChatProcessor.toContentPart(attachment("scan.bmp", "image/bmp"));
+	/** {@code image/jpg} is a spelling no provider takes, so the model is given the canonical one. */
+	public void testJpgSpellingIsNormalized() throws Exception {
+		byte[] jpeg = { (byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0 };
+		attach("photo.jpg", "image/jpg", jpeg);
+		send("Look");
 
-		String text = ((TextContent) part).text();
-		assertTrue("The file must be named: " + text, text.contains("scan.bmp"));
-		assertTrue("The type must be named: " + text, text.contains("image/bmp"));
-		assertTrue("The accepted types must be stated: " + text,
-			text.contains("image/png, image/jpeg, image/gif, image/webp"));
-	}
-
-	/** {@code image/jpg} is a spelling no provider takes, so the payload states the canonical one. */
-	public void testJpgSpellingIsNormalized() {
-		ImageContent image = (ImageContent) ChatProcessor.toContentPart(attachment("photo", "image/jpg"));
-
+		assertEquals("image/jpeg", filesOf(0).get(0).mediaType());
+		ImageContent image = (ImageContent) lastRequest().get(0).get(1);
 		assertEquals("image/jpeg", image.mediaType());
-		assertEquals("data:image/jpeg;base64," + BASE64, image.url());
+		assertEquals("data:image/jpeg;base64," + base64(jpeg), image.url());
 	}
 
-	/** A PDF is unaffected by the image narrowing. */
-	public void testPdfStaysAPdf() {
-		PdfContent pdf = (PdfContent) ChatProcessor.toContentPart(attachment("invoice.pdf", "application/pdf"));
+	/** A file sent without a text goes with the text saying so, because a provider takes no empty one. */
+	public void testFileWithoutText() throws Exception {
+		attach("invoice.pdf", "application/pdf", PDF);
+		send("");
 
-		assertEquals("application/pdf", pdf.mediaType());
-		assertEquals(BASE64, pdf.data());
+		assertEquals(List.of("invoice.pdf"), stored());
+		List<ContentPart> content = lastRequest().get(0);
+		assertEquals(content.toString(), 2, content.size());
+		assertEquals(new TextContent(UserMessage.ATTACHMENTS_ONLY), content.get(0));
+		assertEquals("invoice.pdf", ((PdfContent) content.get(1)).name());
 	}
 
-	/** The payload carries the file name of the attachment. */
-	public void testFileNameIsKept() {
-		assertEquals("invoice.pdf",
-			((PdfContent) ChatProcessor.toContentPart(attachment("invoice.pdf", "application/pdf"))).name());
-		assertEquals("shot.png",
-			((ImageContent) ChatProcessor.toContentPart(attachment("shot.png", "image/png"))).name());
+	/** A conversation loaded again gives the model what it was given when the messages were sent. */
+	public void testReloadedConversationGivesTheSameContent() throws Exception {
+		attach("shot.png", "image/png", PNG);
+		attach("invoice.pdf", "application/pdf", PDF);
+		attachCsv("data.csv");
+		send("Look");
+		attachCsv("other.csv");
+		send("");
+		List<List<ContentPart>> live = List.of(lastRequest().get(0), lastRequest().get(1));
+
+		reload();
+		send("Next");
+
+		assertEquals(List.of(live.get(0), live.get(1), List.of(new TextContent("Next"))), lastRequest());
 	}
 
-	/** An attachment without a file name becomes a payload without one. */
-	public void testMissingFileName() {
-		assertNull(((PdfContent) ChatProcessor.toContentPart(
-			AttachmentDto.create().setMimeType("application/pdf").setBase64Data(BASE64))).name());
-		assertNull(((ImageContent) ChatProcessor.toContentPart(
-			AttachmentDto.create().setMimeType("image/png").setBase64Data(BASE64))).name());
+	private static String base64(byte[] content) {
+		return Base64.getEncoder().encodeToString(content);
 	}
 
-	/** An attachment with no declared type is not guessed at. */
-	public void testMissingMimeTypeBecomesTheUnsupportedMarker() {
-		ContentPart part = ChatProcessor.toContentPart(attachment("mystery", null));
-
-		assertTrue(((TextContent) part).text().contains("mystery"));
-	}
-
-	private static AttachmentDto attachment(String fileName, String mimeType) {
-		return AttachmentDto.create().setFileName(fileName).setMimeType(mimeType).setBase64Data(BASE64);
+	/** The suite, on the services a chat request and its run pass through. */
+	public static Test suite() {
+		return suite(TestChatAttachmentContent.class);
 	}
 }

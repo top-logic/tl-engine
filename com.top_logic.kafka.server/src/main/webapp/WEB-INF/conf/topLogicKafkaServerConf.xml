@@ -4,7 +4,7 @@
 <root>
 	<alias>
 		<entry name="%KAFKA_PORT%" value="${env:kafka_port:9092}" />
-		<entry name="%ZOO_KEEPER_PORT%" value="${env:zoo_keeper_port:2181}" />
+		<entry name="%KAFKA_CONTROLLER_PORT%" value="${env:kafka_controller_port:9093}" />
 	</alias>
 
 	<properties>

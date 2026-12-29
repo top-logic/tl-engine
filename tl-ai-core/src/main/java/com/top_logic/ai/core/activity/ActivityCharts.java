@@ -12,32 +12,24 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.SortedSet;
 import java.util.TreeMap;
-import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.function.ToDoubleFunction;
 import java.util.function.ToLongFunction;
 
-import com.top_logic.ai.core.cost.CostTotals;
-import com.top_logic.ai.core.cost.Money;
-import com.top_logic.ai.core.execution.model.AgentExecution;
-import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.model.TLClassifier;
-import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.ui.ValueColor;
-import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.util.Resources;
 
 /**
- * The charts of the agent activity monitor, as configurations of Chart.js.
+ * Charts of the agent activity monitor, as configurations of Chart.js.
  *
  * <p>
  * A configuration consists of nested maps and lists with localized texts, which the chart component
@@ -52,13 +44,19 @@ import com.top_logic.util.Resources;
  * A chart that has nothing to show says so in its title, and whether that is because nothing
  * happened or because the period has not started yet.
  * </p>
+ *
+ * @param <T>
+ *        What the charts count: runs, or the usage of an hour.
+ *
+ * @see RunCharts
+ * @see UsageCharts
  */
-class ActivityCharts {
+abstract class ActivityCharts<T> {
 
 	/** Beyond this number of days between the first and the last one, a bar stands for a month. */
 	private static final int MAX_DAILY_SPAN = 120;
 
-	/** How many bars a ranking shows at most; what is behind is the business of the table of runs. */
+	/** How many bars a ranking shows at most; what is behind is the business of the tables. */
 	private static final int MAX_RANKED = 10;
 
 	private static final int MAX_BAR_THICKNESS = 26;
@@ -67,22 +65,22 @@ class ActivityCharts {
 
 	private static final String MONTH_PATTERN = "MM.yyyy";
 
-	private static final String GREEN = "#04a38d";
+	static final String GREEN = "#04a38d";
 
-	private static final String RED = "#d3181b";
+	static final String RED = "#d3181b";
 
-	private static final String YELLOW = "#d3a118";
+	static final String YELLOW = "#d3a118";
 
-	private static final String GRAY = "#8a8a8a";
+	static final String GRAY = "#8a8a8a";
 
-	private static final String BLUE = "#2968c8";
+	static final String BLUE = "#2968c8";
 
-	private static final String PINK = "#c82968";
+	static final String PINK = "#c82968";
 
-	private static final String PURPLE = "#6829c8";
+	static final String PURPLE = "#6829c8";
 
 	/** The color of dollars, which tells them apart from the system currency at a glance. */
-	private static final String VIOLET = "#8a3ffc";
+	static final String VIOLET = "#8a3ffc";
 
 	/** Keys of a configuration of Chart.js. */
 	static final String TYPE = "type";
@@ -124,9 +122,9 @@ class ActivityCharts {
 
 	private static final String COLOR = "color";
 
-	private static final String SCALES = "scales";
+	static final String SCALES = "scales";
 
-	private static final String X = "x";
+	static final String X = "x";
 
 	private static final String Y = "y";
 
@@ -134,158 +132,99 @@ class ActivityCharts {
 
 	private static final String BEGIN_AT_ZERO = "beginAtZero";
 
-	private static final String TICKS = "ticks";
+	static final String TICKS = "ticks";
 
 	private static final String PRECISION = "precision";
 
+	private static final String FORMAT = "format";
+
+	private static final String MINIMUM_FRACTION_DIGITS = "minimumFractionDigits";
+
+	private static final String MAXIMUM_FRACTION_DIGITS = "maximumFractionDigits";
+
 	private final ActivityPeriod _period;
 
-	private final List<AgentExecution> _runs;
+	private final List<T> _items;
+
+	private final Function<T, Date> _time;
+
+	private final ResKey _emptyText;
 
 	private final boolean _colors;
-
-	private final boolean _usesSecurity;
 
 	/**
 	 * Creates {@link ActivityCharts}.
 	 *
 	 * @param period
 	 *        The period the charts show.
-	 * @param runs
-	 *        The runs started in the period.
+	 * @param items
+	 *        What happened in the period.
+	 * @param time
+	 *        When it happened.
+	 * @param emptyText
+	 *        What a chart says when nothing happened.
 	 * @param colors
 	 *        Whether the configurations name the colors of the series and the title.
-	 * @param usesSecurity
-	 *        Whether an account is named only if the current user may discover it.
 	 */
-	ActivityCharts(ActivityPeriod period, List<AgentExecution> runs, boolean colors, boolean usesSecurity) {
+	ActivityCharts(ActivityPeriod period, List<T> items, Function<T, Date> time, ResKey emptyText, boolean colors) {
 		_period = period;
-		_runs = runs;
+		_items = items;
+		_time = time;
+		_emptyText = emptyText;
 		_colors = colors;
-		_usesSecurity = usesSecurity;
 	}
 
-	/** The number of runs over time, stacked by their status. */
-	Map<String, Object> runsPerDay() {
-		return AgentActivity.withLoaded(_runs, () -> overTime(List.of(
-			byStatus(TlAiExecutionFactory.getCOMPLETEExecutionStatusClassifier(), GREEN, ValueColor.SUCCESS),
-			byStatus(TlAiExecutionFactory.getERRORExecutionStatusClassifier(), RED, ValueColor.ERROR),
-			byStatus(TlAiExecutionFactory.getREJECTEDExecutionStatusClassifier(), YELLOW, ValueColor.WARNING),
-			byStatus(TlAiExecutionFactory.getCANCELLEDExecutionStatusClassifier(), GRAY, ValueColor.NEUTRAL),
-			byStatus(TlAiExecutionFactory.getRUNNINGExecutionStatusClassifier(), BLUE, ValueColor.BRAND))),
-			TlAiExecutionFactory.getStatusAgentExecutionAttr());
+	/** What happened in the period. */
+	final List<T> items() {
+		return _items;
 	}
 
 	/**
-	 * The tokens over time, stacked by the kinds that are billed separately.
+	 * One of the parts the bars of a chart over time are stacked of.
 	 *
-	 * @implNote The thinking tokens are part of the output tokens. Stacked on all of them, they would
-	 *           count twice.
-	 */
-	Map<String, Object> tokensPerDay() {
-		return overTime(List.of(
-			byCount(TlAiExecutionFactory.getInputTokensAgentExecutionAttr(), AgentExecution::getInputTokens, BLUE),
-			new TimeSeries(text(I18NConstants.CHART_OUTPUT_WITHOUT_THINKING),
-				run -> AgentActivity.count(run.getOutputTokens()) - AgentActivity.count(run.getThinkingTokens()),
-				YELLOW, null),
-			byCount(TlAiExecutionFactory.getThinkingTokensAgentExecutionAttr(), AgentExecution::getThinkingTokens,
-				GREEN),
-			byCount(TlAiExecutionFactory.getCacheReadTokensAgentExecutionAttr(), AgentExecution::getCacheReadTokens,
-				PINK),
-			byCount(TlAiExecutionFactory.getCacheWriteTokensAgentExecutionAttr(),
-				AgentExecution::getCacheWriteTokens, PURPLE)));
-	}
-
-	/** The agents with the most runs. */
-	Map<String, Object> topAgents() {
-		return ranking(AgentExecution::getAgentName, run -> 1, I18NConstants.CHART_RUNS);
-	}
-
-	/** The billable tokens of the models using the most. */
-	Map<String, Object> tokensByModel() {
-		return ranking(AgentExecution::getModel, AgentActivity::billableTokens, I18NConstants.CHART_BILLABLE_TOKENS);
-	}
-
-	/** The billable tokens of the agents using the most. */
-	Map<String, Object> tokensByAgent() {
-		return ranking(AgentExecution::getAgentName, AgentActivity::billableTokens,
-			I18NConstants.CHART_BILLABLE_TOKENS);
-	}
-
-	/**
-	 * The cost of the accounts whose runs cost most, one series for each currency.
-	 */
-	Map<String, Object> costByAccount() {
-		return AgentActivity.withLoaded(_runs, () -> {
-			List<AgentExecution> priced = _runs.stream().filter(run -> run.getCost() != null).toList();
-			Map<String, CostTotals> costs = new HashMap<>();
-			SortedSet<String> currencies = new TreeSet<>();
-			groups(priced, this::accountName).forEach((account, runs) -> {
-				CostTotals totals = CostTotals.of(runs);
-				costs.put(account, totals);
-				currencies.addAll(totals.currencies());
-			});
-			List<String> accounts = ranked(costs, CostTotals::rank);
-
-			List<Object> datasets = new ArrayList<>();
-			for (String currency : currencies) {
-				datasets.add(rankedDataset(currency,
-					accounts.stream().map(account -> Double.valueOf(costs.get(account).amount(currency))).toList(),
-					Money.USD.equals(currency) ? VIOLET : BLUE));
-			}
-			// The currency is the legend: with one currency, it names the unit of the axis.
-			return ranking(accounts, datasets, !currencies.isEmpty(), priced.isEmpty(), I18NConstants.CHART_NO_COSTS,
-				map());
-		}, TlAiExecutionFactory.getSessionAgentExecutionAttr(), TlAiExecutionFactory.getCostAgentExecutionAttr());
-	}
-
-	private String accountName(AgentExecution run) {
-		Object owner = run.getSession() == null ? null : run.getSession().getOwner();
-		if (owner == null) {
-			return Resources.getInstance().getString(I18NConstants.CHART_NO_ACCOUNT);
-		}
-		Object visible = SearchExpression.discoverable(owner, _usesSecurity);
-		return visible == null ? Resources.getInstance().getString(I18NConstants.CHART_OTHER_ACCOUNTS)
-			: AgentActivity.label(visible);
-	}
-
-	/**
+	 * @param value
+	 *        The height of the part in a bar standing for the given items.
 	 * @param color
 	 *        The color where the configuration names colors.
 	 * @param role
 	 *        The color role where the theme decides about the color, <code>null</code> for a series
 	 *        whose color has no meaning.
 	 */
-	private record TimeSeries(String label, ToLongFunction<AgentExecution> value, String color, ValueColor role) {
-		// Pure data.
+	record TimeSeries<T>(String label, Function<List<T>, Number> value, String color, ValueColor role) {
+
+		/** The series adding up the given number of each item. */
+		static <T> TimeSeries<T> sum(String label, ToLongFunction<T> count, String color, ValueColor role) {
+			return new TimeSeries<>(label, items -> Long.valueOf(items.stream().mapToLong(count).sum()), color,
+				role);
+		}
 	}
 
-	private static TimeSeries byStatus(TLClassifier status, String color, ValueColor role) {
-		return new TimeSeries(AgentActivity.label(status), run -> status.equals(run.getStatus()) ? 1 : 0, color,
-			role);
-	}
-
-	private static TimeSeries byCount(TLStructuredTypePart attribute, Function<AgentExecution, Long> count,
-			String color) {
-		return new TimeSeries(AgentActivity.label(attribute), run -> AgentActivity.count(count.apply(run)), color,
-			null);
+	/** A chart over time of numbers that are counted. */
+	final Map<String, Object> countsOverTime(List<TimeSeries<T>> allSeries) {
+		return overTime(allSeries, _items.isEmpty(), _emptyText, wholeNumbers());
 	}
 
 	/**
 	 * A chart with a bar for each day of the period, or for each month of a long one.
 	 *
 	 * <p>
-	 * A day without runs keeps its place: a gap is as much of a finding as a peak.
+	 * A day on which nothing happened keeps its place: a gap is as much of a finding as a peak.
 	 * </p>
+	 *
+	 * @param empty
+	 *        Whether the chart shows nothing but the given text.
+	 * @param ticks
+	 *        How the axis of the values is divided.
 	 */
-	private Map<String, Object> overTime(List<TimeSeries> allSeries) {
-		// A period without start begins with its oldest run.
+	final Map<String, Object> overTime(List<TimeSeries<T>> allSeries, boolean empty, ResKey emptyText,
+			Map<String, Object> ticks) {
+		// A period without start begins with the oldest item.
 		LocalDate first = _period.first() != null ? _period.first()
-			: _runs.stream().map(this::day).min(Comparator.naturalOrder()).orElse(_period.last());
+			: _items.stream().map(this::day).min(Comparator.naturalOrder()).orElse(_period.last());
 		LocalDate last = _period.last();
 		boolean monthly = ChronoUnit.DAYS.between(first, last) > MAX_DAILY_SPAN;
 
-		Map<LocalDate, List<AgentExecution>> buckets = new TreeMap<>();
+		Map<LocalDate, List<T>> buckets = new TreeMap<>();
 		if (monthly) {
 			YearMonth lastMonth = YearMonth.from(last);
 			for (YearMonth month = YearMonth.from(first); !month.isAfter(lastMonth); month = month.plusMonths(1)) {
@@ -296,18 +235,16 @@ class ActivityCharts {
 				buckets.put(day, new ArrayList<>());
 			}
 		}
-		for (AgentExecution run : _runs) {
-			LocalDate day = day(run);
-			buckets.get(monthly ? day.withDayOfMonth(1) : day).add(run);
+		for (T item : _items) {
+			LocalDate day = day(item);
+			buckets.get(monthly ? day.withDayOfMonth(1) : day).add(item);
 		}
 
 		DateTimeFormatter format =
 			DateTimeFormatter.ofPattern(monthly ? MONTH_PATTERN : DAY_PATTERN, ThreadContext.getLocale());
 		List<Object> datasets = new ArrayList<>();
-		for (TimeSeries series : allSeries) {
-			datasets.add(dataset(series.label(),
-				buckets.values().stream().map(runs -> Long.valueOf(runs.stream().mapToLong(series.value()).sum()))
-					.toList(),
+		for (TimeSeries<T> series : allSeries) {
+			datasets.add(dataset(series.label(), buckets.values().stream().map(series.value()).toList(),
 				series.color(), series.role()));
 		}
 		return chart(buckets.keySet().stream().map(format::format).toList(), datasets,
@@ -315,25 +252,24 @@ class ActivityCharts {
 				MAINTAIN_ASPECT_RATIO, Boolean.FALSE,
 				PLUGINS, map(
 					LEGEND, map(POSITION, "bottom"),
-					TITLE, emptyTitle(_runs.isEmpty(), I18NConstants.CHART_NO_RUNS)),
+					TITLE, emptyTitle(empty, emptyText)),
 				SCALES, map(
 					X, map(STACKED, Boolean.TRUE),
-					Y, map(STACKED, Boolean.TRUE, BEGIN_AT_ZERO, Boolean.TRUE, TICKS, wholeNumbers()))));
+					Y, map(STACKED, Boolean.TRUE, BEGIN_AT_ZERO, Boolean.TRUE, TICKS, ticks))));
 	}
 
-	private LocalDate day(AgentExecution run) {
-		return _period.dayOf(run.getStartedAt());
+	private LocalDate day(T item) {
+		return _period.dayOf(_time.apply(item));
 	}
 
-	/** A chart of the groups of runs with the highest sums. */
-	private Map<String, Object> ranking(Function<AgentExecution, String> group, ToLongFunction<AgentExecution> value,
-			ResKey seriesLabel) {
+	/** A chart of the groups of items with the highest sums. */
+	final Map<String, Object> ranking(Function<T, String> group, ToLongFunction<T> value, ResKey seriesLabel) {
 		Map<String, Long> sums = new HashMap<>();
-		groups(_runs, group).forEach(
-			(name, runs) -> sums.put(name, Long.valueOf(runs.stream().mapToLong(value).sum())));
+		groups(_items, group).forEach(
+			(name, items) -> sums.put(name, Long.valueOf(items.stream().mapToLong(value).sum())));
 		List<String> names = ranked(sums, Long::doubleValue);
 		return ranking(names, List.of(rankedDataset(text(seriesLabel), names.stream().map(sums::get).toList(), BLUE)),
-			false, _runs.isEmpty(), I18NConstants.CHART_NO_RUNS, wholeNumbers());
+			false, _items.isEmpty(), _emptyText, wholeNumbers());
 	}
 
 	/**
@@ -343,7 +279,7 @@ class ActivityCharts {
 	 * @param ticks
 	 *        How the axis of the values is divided.
 	 */
-	private Map<String, Object> ranking(List<String> names, List<Object> datasets, boolean legend, boolean empty,
+	final Map<String, Object> ranking(List<String> names, List<Object> datasets, boolean legend, boolean empty,
 			ResKey emptyText, Map<String, Object> ticks) {
 		return chart(names, datasets,
 			map(
@@ -355,25 +291,34 @@ class ActivityCharts {
 				SCALES, map(X, map(BEGIN_AT_ZERO, Boolean.TRUE, TICKS, ticks))));
 	}
 
-	/** The ticks of an axis that counts: there is no half run. */
+	/** The ticks of an axis that counts: there is no half run or token. */
 	private static Map<String, Object> wholeNumbers() {
 		return map(PRECISION, Integer.valueOf(0));
 	}
 
-	private static Map<String, List<AgentExecution>> groups(List<AgentExecution> runs,
-			Function<AgentExecution, String> group) {
-		Map<String, List<AgentExecution>> result = new HashMap<>();
-		for (AgentExecution run : runs) {
-			result.computeIfAbsent(StringServices.nonNull(group.apply(run)), name -> new ArrayList<>()).add(run);
+	/**
+	 * The ticks of an axis of amounts of money, written with two to four decimals like the cost of a
+	 * run. Chart.js writes the values of a tooltip in the format of the ticks, too.
+	 */
+	static Map<String, Object> amounts() {
+		return map(FORMAT, map(
+			MINIMUM_FRACTION_DIGITS, Integer.valueOf(2),
+			MAXIMUM_FRACTION_DIGITS, Integer.valueOf(4)));
+	}
+
+	static <T> Map<String, List<T>> groups(List<T> items, Function<T, String> group) {
+		Map<String, List<T>> result = new HashMap<>();
+		for (T item : items) {
+			result.computeIfAbsent(StringServices.nonNull(group.apply(item)), name -> new ArrayList<>()).add(item);
 		}
 		return result;
 	}
 
 	/** The names with the highest values, the highest first, those with the same value by name. */
-	private static <T> List<String> ranked(Map<String, T> values, ToDoubleFunction<T> value) {
+	static <V> List<String> ranked(Map<String, V> values, ToDoubleFunction<V> value) {
 		return values.entrySet().stream()
 			.sorted(Comparator
-				.comparing((Map.Entry<String, T> entry) -> Double.valueOf(value.applyAsDouble(entry.getValue())),
+				.comparing((Map.Entry<String, V> entry) -> Double.valueOf(value.applyAsDouble(entry.getValue())),
 					Collections.reverseOrder())
 				.thenComparing(Map.Entry::getKey))
 			.limit(MAX_RANKED)
@@ -381,7 +326,7 @@ class ActivityCharts {
 			.toList();
 	}
 
-	private Map<String, Object> rankedDataset(String label, List<?> values, String color) {
+	final Map<String, Object> rankedDataset(String label, List<?> values, String color) {
 		Map<String, Object> result = dataset(label, values, color, null);
 		result.put(MAX_BAR_THICKNESS_KEY, Integer.valueOf(MAX_BAR_THICKNESS));
 		return result;
@@ -412,11 +357,11 @@ class ActivityCharts {
 		return map(TYPE, BAR, DATA, map(LABELS, labels, DATASETS, datasets), OPTIONS, options);
 	}
 
-	private static String text(ResKey key) {
+	static String text(ResKey key) {
 		return Resources.getInstance().getString(key);
 	}
 
-	private static Map<String, Object> map(Object... keysAndValues) {
+	static Map<String, Object> map(Object... keysAndValues) {
 		Map<String, Object> result = new LinkedHashMap<>();
 		for (int n = 0; n < keysAndValues.length; n += 2) {
 			result.put((String) keysAndValues[n], keysAndValues[n + 1]);

@@ -59,10 +59,14 @@
 				</providers>
 				<model-catalog>
 					<model-overrides>
+						<model name="test-assigned-model"
+							reasoning-levels="high, default, low, medium"
+							reasoning-switch="true"
+						/>
 						<model name="test-scripted-model"
 							context-window="200000"
 							max-output="8192"
-							reasoning="false"
+							reasoning-levels="none, low, high"
 							temperature="false"
 							tool-call="true"
 						/>

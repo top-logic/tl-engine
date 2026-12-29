@@ -12,6 +12,7 @@ import junit.framework.TestCase;
 
 import com.top_logic.ai.core.message.AssistantMessage;
 import com.top_logic.ai.core.message.CompactionMarker;
+import com.top_logic.ai.core.message.FileContent;
 import com.top_logic.ai.core.message.ImageContent;
 import com.top_logic.ai.core.message.PdfContent;
 import com.top_logic.ai.core.message.SystemMessage;
@@ -164,5 +165,13 @@ public class TestByteBasedTokenEstimator extends TestCase {
 	/** Empty message list is 0 tokens (no priming). */
 	public void testEmptyList() {
 		assertEquals(0, _estimator.estimateTokens(List.of()));
+	}
+
+	/** A file no model reads costs the text about it, however large the file is. */
+	public void testUnreadableFileCostsItsDescription() {
+		FileContent file = new FileContent("AgentFile:1", "data.xlsx", "application/vnd.ms-excel", 10_000_000);
+		UserMessage msg = new UserMessage("u1", T0, List.of(file));
+
+		assertEquals(_estimator.estimateText(file.text()) + 4, _estimator.estimateTokens(msg));
 	}
 }

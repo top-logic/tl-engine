@@ -102,12 +102,9 @@ abstract class DynamicKnowledgeItem extends DBKnowledgeItem implements DynamicAt
 	@Override
 	Object getAttributeValue(DBContext modificationContext, String attributeName, long revision,
 			ObjectContext objectContext) throws NoSuchAttributeException {
-		if (isStaticAttribute(attributeName)) {
-			try {
-				return super.getAttributeValue(modificationContext, attributeName, revision, objectContext);
-			} catch (NoSuchAttributeException ex) {
-				throw new UnreachableAssertion("Attribute '" + attributeName + "' is a KO attribute", ex);
-			}
+		MOAttribute staticAttribute = tTable().getAttributeOrNull(attributeName);
+		if (staticAttribute != null) {
+			return getAttributeValue(modificationContext, staticAttribute, revision, objectContext);
 		} else {
 			checkAlive(modificationContext, revision);
 			return getDynamicValue(modificationContext, attributeName, revision);

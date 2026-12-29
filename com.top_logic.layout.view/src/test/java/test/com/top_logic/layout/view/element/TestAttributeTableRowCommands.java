@@ -353,6 +353,35 @@ public class TestAttributeTableRowCommands extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * The copy of a row holds no object that was deleted elsewhere, neither a part of the row nor
+	 * an object it refers to, although the values entered in the row still name it.
+	 */
+	public void testCopyWithoutDeletedObjects() throws Exception {
+		FormControl form = display(TRIPS);
+		assertTrue(form.enterEditMode());
+		RowSetTableControl table = find(form, RowSetTableControl.class);
+		TLObject source = table.session().currentRows().get(0);
+		TLObject stop = single(source.tValueByName(STOPS));
+		TLObject deletedStop;
+		TLObject deletedTraveler = newObject(qualifiedType(TRAVELER), "deleted");
+		try (Transaction tx = kb().beginTransaction()) {
+			deletedStop = create(STOP, _plan);
+			deletedStop.tUpdateByName(NAME, "deleted");
+			tx.commit();
+		}
+		source.tUpdateByName(STOPS, List.of(deletedStop, stop));
+		source.tUpdateByName(TRAVELERS, List.of(deletedTraveler, _traveler));
+		delete(deletedStop);
+		delete(deletedTraveler);
+
+		TLObject copy = table.copyRow(source);
+
+		assertNotNull(copy);
+		assertEquals("a-stop", single(copy.tValueByName(STOPS)).tValueByName(NAME));
+		assertEquals(List.of(_traveler), SearchExpression.asList(copy.tValueByName(TRAVELERS)));
+	}
+
+	/**
 	 * Cancelling the edit drops the copy.
 	 */
 	public void testCopyCancelled() throws Exception {
@@ -364,6 +393,31 @@ public class TestAttributeTableRowCommands extends AbstractModelAccessTest {
 
 		form.executeCancel();
 		assertEquals(List.of("a", "b"), names(stored(TRIPS)));
+	}
+
+	/**
+	 * Removing a copy again leaves the row after it as it is: it can still be edited, its errors are
+	 * reported, and a change of it is saved.
+	 */
+	public void testCopyRemoved() throws Exception {
+		FormControl form = display(TRIPS);
+		assertTrue(form.enterEditMode());
+		RowSetTableControl table = find(form, RowSetTableControl.class);
+		RowSetEditSession session = table.session();
+		TLObject copy = table.copyRow(session.currentRows().get(0));
+		assertNotNull(session.findRowModel(copy));
+
+		table.removeRow(copy);
+
+		TLObject last = session.currentRows().get(1);
+		assertNull(session.findRowModel(copy));
+		assertNotNull("The row is still edited.", session.findRowModel(last));
+		last.tUpdateByName(NAME, null);
+		assertFalse(session.checkValid());
+		last.tUpdateByName(NAME, "changed");
+		assertTrue(session.checkValid());
+		form.executeSave();
+		assertEquals(List.of("a", "changed"), names(stored(TRIPS)));
 	}
 
 	/**

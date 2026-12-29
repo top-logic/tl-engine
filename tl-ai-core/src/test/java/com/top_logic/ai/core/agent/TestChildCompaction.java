@@ -19,6 +19,7 @@ import junit.framework.TestSuite;
 import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
+import com.top_logic.ai.core.provider.ModelRef;
 import com.top_logic.ai.tool.api.ToolResult;
 import com.top_logic.ai.core.agent.event.AgentEvent;
 import com.top_logic.ai.core.agent.subagent.SubagentJob;
@@ -163,7 +164,7 @@ public class TestChildCompaction extends TestCase {
 			.execute((args, context) -> ToolResult.of("Page " + args.get("page") + ": " + PAGE)).build());
 		tools.freeze();
 		AgentParams params = new AgentParams(MODEL, "worker", AgentParams.DEFAULT_MAX_TURNS,
-			AgentParams.DEFAULT_MAX_OUTPUT_TOKENS).withModel(MODEL, CONTEXT_WINDOW, Map.of());
+			AgentParams.DEFAULT_MAX_OUTPUT_TOKENS).withModel(new ModelRef(null, MODEL), CONTEXT_WINDOW, Map.of());
 		return new AgentLoop(params, provider, tools);
 	}
 

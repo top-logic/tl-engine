@@ -7,6 +7,7 @@ package com.top_logic.kafka.services.consumer;
 
 import static java.util.Objects.*;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -14,10 +15,13 @@ import java.util.Map;
 import java.util.Set;
 
 import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.clients.consumer.ConsumerRebalanceListener;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.producer.KafkaProducer;
+import org.apache.kafka.common.KafkaException;
+import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.errors.InterruptException;
 import org.apache.kafka.common.errors.WakeupException;
 import org.apache.kafka.common.serialization.Deserializer;
@@ -114,6 +118,16 @@ public class ConsumerDispatcher<K, V> extends Thread
 	private final KafkaLogWriter<? super V> _logWriter;
 
 	private ExponentialBackoff _exponentialBackoff;
+
+	/**
+	 * Whether the {@link KafkaConsumer} has joined its consumer group and got its (possibly empty) set
+	 * of partitions.
+	 * 
+	 * <p>
+	 * Only accessed by this thread.
+	 * </p>
+	 */
+	private boolean _partitionsAssigned;
 
 	/**
 	 * Create a {@link ConsumerDispatcher}.
@@ -304,9 +318,23 @@ public class ConsumerDispatcher<K, V> extends Thread
 		poll(ConsumerState.POLLING, ConsumerState.PROCESSING);
 	}
 
+	/**
+	 * Polls until the {@link KafkaConsumer} receives all messages sent from now on.
+	 * 
+	 * <p>
+	 * {@link KafkaConsumer#poll(Duration)} returns after the timeout, even if the consumer has not yet
+	 * joined its group. A message sent before the consumer knows its position in the topic would be
+	 * lost with the {@link ConsumerDispatcherConfiguration#getAutoOffsetReset() offset reset}
+	 * "latest". {@link ConsumerState#POLLING} must therefore not be reported before.
+	 * </p>
+	 */
 	private void initialPoll() {
-		// Do not switch state during initial polling
-		int processedRecords = poll(ConsumerState.STARTING, ConsumerState.STARTING);
+		int processedRecords = 0;
+		while (!_partitionsAssigned && _consumerState.get() != ConsumerState.TERMINATED) {
+			// Do not switch state during initial polling
+			processedRecords += poll(ConsumerState.STARTING, ConsumerState.STARTING);
+		}
+		fetchPositions();
 		if (processedRecords != 0) {
 			StringBuilder msg = new StringBuilder();
 			msg.append("Processed ");
@@ -316,13 +344,30 @@ public class ConsumerDispatcher<K, V> extends Thread
 		}
 	}
 
+	/**
+	 * Waits until the position in all assigned partitions is known.
+	 */
+	private void fetchPositions() {
+		try {
+			for (TopicPartition partition : _consumer.assignment()) {
+				_consumer.position(partition);
+			}
+		} catch (WakeupException ex) {
+			Logger.info(String.format(INFO_EXECUTE, getConfig().getName()), ex, ConsumerDispatcher.class);
+		} catch (KafkaException ex) {
+			// The regular polling tries again.
+			logError("Cannot determine the position in the assigned partitions.", ex);
+			setLastRunError(ex);
+		}
+	}
+
 	private int poll(int pollingState, int processingState) {
 		if (isLoggingDebug()) {
 			logDebug("Polling: Begin");
 		}
 		try {
 			_consumerState.set(pollingState);
-			final ConsumerRecords<K, V> records = _consumer.poll(getConfig().getPollingTimeout());
+			final ConsumerRecords<K, V> records = _consumer.poll(Duration.ofMillis(getConfig().getPollingTimeout()));
 			if (records.isEmpty()) {
 				if (isLoggingDebug()) {
 					/* As this can happen once per second, it is only logged on level DEBUG, not INFO. */
@@ -397,7 +442,17 @@ public class ConsumerDispatcher<K, V> extends Thread
 	 * Subscribes the {@link KafkaConsumer} to the topic.
 	 */
 	private void subscribe() {
-		_consumer.subscribe(this.getTopics(_consumer));
+		_consumer.subscribe(this.getTopics(_consumer), new ConsumerRebalanceListener() {
+			@Override
+			public void onPartitionsAssigned(Collection<TopicPartition> partitions) {
+				_partitionsAssigned = true;
+			}
+
+			@Override
+			public void onPartitionsRevoked(Collection<TopicPartition> partitions) {
+				// Nothing to clean up.
+			}
+		});
 	}
 
 	/**

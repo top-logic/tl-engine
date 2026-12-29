@@ -9,7 +9,7 @@ import { React, isCommandKeyHeld, isInteractiveWithin, ATTR_LONG_PRESS, LONG_PRE
  * or by Enter or Space on the focused option. A Shift-press does not start a text selection. A click
  * on an interactive element inside an option - a button, a link, the option of a nested list - is
  * that element's; the option itself, interactive by its role, is not counted (see
- * {@link isInteractiveWithin}).
+ * {@link isInteractiveWithin}). An option that is locked takes the focus, but none of these gestures.
  *
  * The options are the direct children of the container; the focus among them is not part of this
  * hook (see useRovingFocus).
@@ -21,10 +21,11 @@ export const ATTR_OPTION_KEY = 'data-tl-item';
 /** Attributes and handlers an option spreads onto its element. */
 export interface OptionProps {
   role: 'option';
-  'aria-selected': boolean;
+  /** Absent on a locked option: it cannot be selected. */
+  'aria-selected': boolean | undefined;
   /** The key of the option, see {@link ATTR_OPTION_KEY}. */
   'data-tl-item': string | undefined;
-  /** Present where several options may be selected: a long press then toggles the option. */
+  /** Present on an option that is not locked where several may be selected: a long press then toggles the option. */
   [ATTR_LONG_PRESS]?: '';
   onMouseDown: (event: React.MouseEvent) => void;
   onClick: (event: React.MouseEvent) => void;
@@ -39,8 +40,9 @@ export interface OptionSelection {
    * @param key The key of the object the option displays; `undefined` for an option without one,
    *        which is drawn as an option but cannot be selected.
    * @param selected Whether the option is selected.
+   * @param locked Whether the option cannot be selected.
    */
-  optionProps(key: string | undefined, selected: boolean): OptionProps;
+  optionProps(key: string | undefined, selected: boolean, locked: boolean): OptionProps;
 }
 
 /**
@@ -68,7 +70,7 @@ export function useOptionSelection(
     const handleLongPress = (event: Event) => {
       const option = event.target as HTMLElement | null;
       const key = option?.getAttribute(ATTR_OPTION_KEY);
-      if (key && option!.parentElement === container) {
+      if (key && option!.hasAttribute(ATTR_LONG_PRESS) && option!.parentElement === container) {
         select(key, true, false);
       }
     };
@@ -76,13 +78,13 @@ export function useOptionSelection(
     return () => container.removeEventListener(LONG_PRESS_EVENT, handleLongPress);
   }, [containerRef, multiSelect, select]);
 
-  const optionProps = React.useCallback((key: string | undefined, selected: boolean): OptionProps => {
+  const optionProps = React.useCallback((key: string | undefined, selected: boolean, locked: boolean): OptionProps => {
     const onInner = (event: React.SyntheticEvent) => isInteractiveWithin(event.target, event.currentTarget);
     return {
       role: 'option',
-      'aria-selected': selected,
+      'aria-selected': locked ? undefined : selected,
       [ATTR_OPTION_KEY]: key,
-      ...(multiSelect ? { [ATTR_LONG_PRESS]: '' as const } : {}),
+      ...(multiSelect && !locked ? { [ATTR_LONG_PRESS]: '' as const } : {}),
       onMouseDown: event => {
         if (event.shiftKey && !onInner(event)) {
           // A Shift-click extends the selection, not a text selection.
@@ -90,15 +92,18 @@ export function useOptionSelection(
         }
       },
       onClick: event => {
-        if (key !== undefined && !onInner(event)) {
+        if (key !== undefined && !locked && !onInner(event)) {
           select(key, isCommandKeyHeld(event), event.shiftKey);
         }
       },
       onKeyDown: event => {
         if (key !== undefined && event.target === event.currentTarget
           && (event.key === 'Enter' || event.key === ' ')) {
+          // Also on a locked option: Space does not scroll the list box.
           event.preventDefault();
-          select(key, isCommandKeyHeld(event), event.shiftKey);
+          if (!locked) {
+            select(key, isCommandKeyHeld(event), event.shiftKey);
+          }
         }
       },
     };

@@ -102,6 +102,8 @@
 	<li>If only one sheet is parsed, then only the corresponding list is returned (no map with an entry)</li>
 </ol>
 
+<p>A number cell yields a number, a cell formatted as date yields a date. This also holds for the result of an evaluated formula. A date without a time (00:00) is read as a day, a date with a time as a point in time in the time zone of the user.</p>
+
 <h2>Notes on the behavior</h2>
 
 <p>The priority of the parameters is as follows:</p>

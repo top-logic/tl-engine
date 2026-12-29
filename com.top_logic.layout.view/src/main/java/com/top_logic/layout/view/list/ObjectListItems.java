@@ -8,6 +8,7 @@ package com.top_logic.layout.view.list;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.function.Predicate;
 
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.react.control.ReactControl;
@@ -191,6 +192,23 @@ public class ObjectListItems {
 	 */
 	public ReactLayoutControl display() {
 		return _display;
+	}
+
+	/**
+	 * Restricts which elements can be selected and activated, see
+	 * {@link ObjectListElement.Config#getSelectable()}.
+	 *
+	 * <p>
+	 * To be called before the elements are {@link #bindSelection(SelectionMode, ViewChannel) bound to
+	 * a channel}, whose value is applied then.
+	 * </p>
+	 *
+	 * @param selectable
+	 *        Accepts the elements that can be selected and activated, {@code null} for all elements.
+	 *        Asked again whenever the elements are {@link #showElements(List) shown}.
+	 */
+	public void setSelectable(Predicate<Object> selectable) {
+		_elements.setSelectable(selectable);
 	}
 
 	/**

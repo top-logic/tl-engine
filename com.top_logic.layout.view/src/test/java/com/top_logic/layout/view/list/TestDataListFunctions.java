@@ -38,6 +38,8 @@ public class TestDataListFunctions extends AbstractConfiguredFunctionTest {
 
 	private static final String LINE_SCRIPT = "c -> list('a', 'b').join(' ')";
 
+	private static final String SELECTABLE_SCRIPT = "row -> name -> $row.get(`tl.accounts:Person#name`) != $name";
+
 	/**
 	 * {@link Config.RowValue} configured by its class name.
 	 */
@@ -67,6 +69,9 @@ public class TestDataListFunctions extends AbstractConfiguredFunctionTest {
 		assertNull(instance(config.getLeading().getImage()).getImage(null));
 		assertEquals(3, ((Number) instance(config.getTrailing().getValue()).getValue(root)).intValue());
 		assertEquals("a b", instance(config.getLines().getLines().get(0).getValue()).getValue(root));
+		Config.RowCondition selectable = instance(config.getSelectable());
+		assertTrue(selectable.test(root, "other"));
+		assertFalse("The input follows the row.", selectable.test(root, "root"));
 		assertNull("A line without value.", config.getLines().getLines().get(1).getValue());
 
 		assertNotNull("The element instantiates its functions.", instance(config));
@@ -87,11 +92,25 @@ public class TestDataListFunctions extends AbstractConfiguredFunctionTest {
 		String xml = toXML(TAG, Config.class, config);
 		assertAttribute(xml, Config.GROUP_BY, GROUP_BY_SCRIPT);
 		assertAttribute(xml, Config.ROW_CSS_CLASS, CSS_CLASS_SCRIPT);
+		assertAttribute(xml, Config.SELECTABLE, SELECTABLE_SCRIPT);
 		assertAttribute(xml, DataListElement.LeadingConfig.NAME, NAME_SCRIPT);
 		assertAttribute(xml, DataListElement.LeadingConfig.IMAGE, IMAGE_SCRIPT);
 		assertAttribute(xml, DataListElement.TrailingConfig.VALUE, TRAILING_SCRIPT);
 		assertAttribute(xml, DataListElement.LineConfig.VALUE, LINE_SCRIPT);
 		assertEquals(config, read(TAG, Config.class, xml));
+	}
+
+	/**
+	 * A condition on the row alone ignores the inputs; no result is not fulfilled.
+	 */
+	public void testSelectable() throws ConfigurationException {
+		assertTrue(instance(readSelectable("row -> true").getSelectable()).test(root(), "a", "b"));
+		assertFalse(instance(readSelectable("row -> null").getSelectable()).test(root()));
+		assertNull(readList("", "").getSelectable());
+	}
+
+	private static Config readSelectable(String script) throws ConfigurationException {
+		return readList(attribute(Config.SELECTABLE, script), "");
 	}
 
 	public void testJavaImplementation() throws Exception {
@@ -122,7 +141,8 @@ public class TestDataListFunctions extends AbstractConfiguredFunctionTest {
 	}
 
 	private static Config readAllFunctions() throws ConfigurationException {
-		return readList(attribute(Config.GROUP_BY, GROUP_BY_SCRIPT) + attribute(Config.ROW_CSS_CLASS, CSS_CLASS_SCRIPT),
+		return readList(attribute(Config.GROUP_BY, GROUP_BY_SCRIPT) + attribute(Config.ROW_CSS_CLASS, CSS_CLASS_SCRIPT)
+			+ attribute(Config.SELECTABLE, SELECTABLE_SCRIPT),
 			"<" + Config.LEADING
 				+ attribute(DataListElement.LeadingConfig.NAME, NAME_SCRIPT)
 				+ attribute(DataListElement.LeadingConfig.IMAGE, IMAGE_SCRIPT) + "/>"

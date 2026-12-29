@@ -6,6 +6,7 @@
 package com.top_logic.layout.view.admin.system;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -15,6 +16,7 @@ import com.top_logic.basic.module.BasicRuntimeModule;
 import com.top_logic.basic.module.ModuleUtil;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.provider.label.I18NClassNameProvider;
+import com.top_logic.util.TLCollator;
 
 /**
  * The application services (runtime modules) and their status, as read at one point in time - the
@@ -115,6 +117,16 @@ public final class ServiceSnapshot {
 	 */
 	public static String label(BasicRuntimeModule<?> module) {
 		return I18NClassNameProvider.INSTANCE.getLabel(module.getImplementation());
+	}
+
+	/**
+	 * The {@link #label(BasicRuntimeModule) labels} of the given modules in alphabetical order.
+	 */
+	static List<String> labels(Collection<? extends BasicRuntimeModule<?>> modules) {
+		return modules.stream()
+			.map(ServiceSnapshot::label)
+			.sorted(new TLCollator())
+			.toList();
 	}
 
 	@Override

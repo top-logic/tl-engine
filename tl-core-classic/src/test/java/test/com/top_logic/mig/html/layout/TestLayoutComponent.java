@@ -79,6 +79,7 @@ import com.top_logic.mig.html.layout.Layout;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.mig.html.layout.LayoutStorage;
 import com.top_logic.mig.html.layout.MainLayout;
+import com.top_logic.mig.html.layout.ModelEventListener;
 import com.top_logic.mig.html.layout.SimpleCommandRegistry;
 import com.top_logic.mig.html.layout.SimpleComponent;
 import com.top_logic.mig.html.layout.TLLayout;
@@ -156,6 +157,30 @@ public class TestLayoutComponent extends BasicTestCase {
 			assertEquals("Component resets the model to initial model.", initialModel, sc.getModel());
 			assertEquals("Model and listeners are updated synchronously.", sc.getModel(), receivedNewModel.get());
 		});
+	}
+
+	/** Another model and a change of the model object invalidate a component. */
+	public void testModelChangeInvalidates() {
+		MainLayout ml = newMainLayout();
+		LayoutComponent component = newSimpleComponent("header", "content");
+		ml.addComponent(component);
+		SubsessionHandler layoutContext = ml.getLayoutContext();
+		boolean before = layoutContext.enableUpdate(true);
+		try {
+			component.markAsValid();
+			component.setModel(initialModel);
+			assertTrue("Another model invalidates.", component.isInvalid());
+			assertEquals(initialModel, component.getModel());
+
+			component.markAsValid();
+			component.handleModelEvent(new NamedConstant("other"), null, ModelEventListener.MODEL_MODIFIED);
+			assertFalse("The change of another object does not invalidate.", component.isInvalid());
+
+			component.handleModelEvent(initialModel, null, ModelEventListener.MODEL_MODIFIED);
+			assertTrue("A change of the model object invalidates.", component.isInvalid());
+		} finally {
+			layoutContext.enableUpdate(before);
+		}
 	}
 
 	public void testIntrinsicCommands() throws ConfigurationException, IOException {

@@ -17,7 +17,8 @@ import com.top_logic.model.TLObject;
  * The owner is the object of a form ({@link #ofForm(FormModel)}) - a composition table within a
  * form, or within the fields of an object a reference of the form's object points to, whose rows
  * are saved with the form -, a table that edits its rows itself
- * ({@link #ofTable(Runnable, Runnable, RightsRecheck)}) - a row-editing table without a form, which saves each row
+ * ({@link #ofTable(Runnable, Runnable, Runnable, RightsRecheck)}) - a row-editing table without a form,
+ * which saves each row
  * on its own -, or a row of a row set edited by one of these ({@link #ofRow(RowSetOwner, TLObject)})
  * - the parts of a composition of a table row, edited in a dialog on a level of its own, see
  * {@link RowSetEditSession#isNested()}.
@@ -124,6 +125,12 @@ public interface RowSetOwner {
 	void fireValidityChanged();
 
 	/**
+	 * Tells the user that input in the rows is lost, because an object it was entered for was
+	 * deleted.
+	 */
+	void inputLost();
+
+	/**
 	 * The owner of a row set held by the object of the given form model.
 	 *
 	 * @param model
@@ -202,6 +209,11 @@ public interface RowSetOwner {
 			public void fireValidityChanged() {
 				form.fireValidityChanged();
 			}
+
+			@Override
+			public void inputLost() {
+				form.inputLost();
+			}
 		};
 	}
 
@@ -218,11 +230,14 @@ public interface RowSetOwner {
 	 *        Called when the unsaved changes of the rows may have changed.
 	 * @param validityChanged
 	 *        Called when the errors shown in the rows may have changed.
+	 * @param inputLost
+	 *        Called when input is lost, because an object it was entered for was deleted.
 	 * @param rights
 	 *        The checks of the rights the edit of the rows depends on, which the table runs after each
 	 *        commit.
 	 */
-	static RowSetOwner ofTable(Runnable dirtyChanged, Runnable validityChanged, RightsRecheck rights) {
+	static RowSetOwner ofTable(Runnable dirtyChanged, Runnable validityChanged, Runnable inputLost,
+			RightsRecheck rights) {
 		FormValidationModel validation = new FormValidationModel();
 		ValueListenerDispatch dispatch = new ValueListenerDispatch();
 		return new RowSetOwner() {
@@ -269,6 +284,11 @@ public interface RowSetOwner {
 			@Override
 			public void fireValidityChanged() {
 				validityChanged.run();
+			}
+
+			@Override
+			public void inputLost() {
+				inputLost.run();
 			}
 		};
 	}
@@ -329,6 +349,11 @@ public interface RowSetOwner {
 			@Override
 			public void fireValidityChanged() {
 				rowsOwner.fireValidityChanged();
+			}
+
+			@Override
+			public void inputLost() {
+				rowsOwner.inputLost();
 			}
 		};
 	}

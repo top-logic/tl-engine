@@ -6,9 +6,16 @@
 package com.top_logic.ai.core.limits;
 
 import java.util.Collection;
+import java.util.Date;
+import java.util.List;
 import java.util.function.Function;
 
+import com.top_logic.basic.ConfigurationError;
+import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.config.DefaultInstantiationContext;
+import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.config.constraint.check.ConstraintChecker;
 import com.top_logic.ai.core.agent.AgentPolicyService;
 import com.top_logic.ai.core.agent.AgentRuntimeService;
 import com.top_logic.ai.core.limits.BudgetConfig.RoleBudget;
@@ -66,6 +73,9 @@ public class RunLimitSettings {
 	 */
 	private static volatile RunLimitsConfig _override;
 
+	/** The limits of {@link #_override}. */
+	private static volatile List<UsageLimit> _overrideLimits = List.of();
+
 	/** The configured capacity, or the shipped defaults when the service is not running. */
 	private static CapacityConfig capacity() {
 		RunLimitsConfig overridden = _override;
@@ -121,8 +131,13 @@ public class RunLimitSettings {
 	 */
 	public static Overridden override(RunLimitsConfig config) {
 		RunLimitsConfig before = _override;
+		List<UsageLimit> limitsBefore = _overrideLimits;
+		_overrideLimits = config == null ? List.of() : createLimits(config);
 		_override = config;
-		return () -> _override = before;
+		return () -> {
+			_override = before;
+			_overrideLimits = limitsBefore;
+		};
 	}
 
 	/**
@@ -210,8 +225,8 @@ public class RunLimitSettings {
 	}
 
 	/**
-	 * Whether any budget is configured at all: a token or money budget of the section, or a role
-	 * budget.
+	 * Whether any budget is configured at all: a token or money budget of the section, a role budget,
+	 * or a limit.
 	 *
 	 * <p>
 	 * Answers without reading a role or a recorded run, for a caller that wants to skip the whole
@@ -220,12 +235,88 @@ public class RunLimitSettings {
 	 */
 	public static boolean anyBudget() {
 		BudgetConfig config = budget();
-		return config.getTokenBudget() > 0 || config.getMoneyBudget() > 0 || !config.getRoleBudgets().isEmpty();
+		return config.getTokenBudget() > 0 || config.getMoneyBudget() > 0 || !config.getRoleBudgets().isEmpty()
+			|| !limits().isEmpty();
 	}
 
-	/** Whether the configured budget limits money for anybody. */
+	/** Whether the configured budget or a limit limits money for anybody. */
 	public static boolean anyMoneyBudget() {
-		return namesMoney(budget());
+		return namesMoney(budget()) || limitsMoney(limits());
+	}
+
+	/** Whether one of the given limits has a ceiling on money. */
+	public static boolean limitsMoney(List<UsageLimit> limits) {
+		return limits.stream().anyMatch(limit -> limit.money() > 0);
+	}
+
+	/**
+	 * The configured limits; empty when there are none, or the service that holds them is not running.
+	 *
+	 * @see BudgetConfig#getLimits()
+	 */
+	public static List<UsageLimit> limits() {
+		if (_override != null) {
+			return _overrideLimits;
+		}
+		AgentPolicyService policy = AgentPolicyService.getInstance();
+		return policy == null ? List.of() : policy.getLimits();
+	}
+
+	/**
+	 * Creates the limits of the given budget section.
+	 *
+	 * <p>
+	 * What the section may contain is declared by the constraints of its properties, which the editor of
+	 * the configuration checks, too. Only the ceilings a class computes itself are checked here.
+	 * </p>
+	 *
+	 * @throws RuntimeException
+	 *         If the section violates a constraint, a limit cannot be created, or a limit has no ceiling.
+	 *         The log and the cause name the problem and its location.
+	 */
+	public static List<UsageLimit> createLimits(BudgetConfig config) {
+		InstantiationContext context = new DefaultInstantiationContext(RunLimitSettings.class);
+		new ConstraintChecker().check(context, config);
+		checkErrors(context);
+
+		List<UsageLimit> limits = TypedConfiguration.getInstanceList(context, config.getLimits());
+		for (UsageLimit limit : limits) {
+			if (limit != null && limit.tokens() <= 0 && limit.money() <= 0) {
+				context.error("The limit " + limit + " of the AI usage has no ceiling, so it limits nothing."
+					+ " Give it tokens or money, or delete the entry.");
+			}
+		}
+		checkErrors(context);
+		return List.copyOf(limits);
+	}
+
+	private static void checkErrors(InstantiationContext context) {
+		try {
+			context.checkErrors();
+		} catch (ConfigurationException ex) {
+			throw new ConfigurationError(ex);
+		}
+	}
+
+	/**
+	 * The start of the time whose usage the budgets and limits count at the given time.
+	 *
+	 * @param now
+	 *        The current time.
+	 * @return The start, or <code>null</code> when a limit counts all recorded usage.
+	 */
+	public static Date countedSince(Date now) {
+		Date earliest = UsageWindow.ROLLING.since(now, budgetWindowHours());
+		for (UsageLimit limit : limits()) {
+			Date since = limit.since(now);
+			if (since == null) {
+				return null;
+			}
+			if (since.before(earliest)) {
+				earliest = since;
+			}
+		}
+		return earliest;
 	}
 
 	/**

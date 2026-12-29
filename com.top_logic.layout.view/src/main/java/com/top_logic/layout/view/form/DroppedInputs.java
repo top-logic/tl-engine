@@ -51,14 +51,28 @@ final class DroppedInputs {
 	/**
 	 * An input in the given attribute is dropped, because the user may not write the attribute.
 	 *
-	 * @param object
-	 *        The object holding the attribute, or the buffer editing it.
+	 * @see #addValue(TLObject, TLStructuredTypePart, TLStructuredTypePart)
 	 */
 	void addValue(TLObject object, TLStructuredTypePart part) {
+		addValue(object, part, part);
+	}
+
+	/**
+	 * An input in the given attribute is dropped, because the user may not write the attribute.
+	 *
+	 * @param object
+	 *        The object holding the attribute, or the buffer editing it.
+	 * @param part
+	 *        The attribute holding the input, which the user may not write.
+	 * @param enteredPart
+	 *        The attribute the user knows the input by, which the message names.
+	 */
+	void addValue(TLObject object, TLStructuredTypePart part, TLStructuredTypePart enteredPart) {
 		TLObject stored = TLFormObjectBase.editedObject(object);
 		ResKey reason = StoreRights.writeRefusal(stored, part);
 		if (reason != null) {
-			_values.computeIfAbsent(new Values(stored, reason), x -> new LinkedHashSet<>()).add(part.getDefinition());
+			_values.computeIfAbsent(new Values(stored, reason), x -> new LinkedHashSet<>())
+				.add(enteredPart.getDefinition());
 		}
 	}
 

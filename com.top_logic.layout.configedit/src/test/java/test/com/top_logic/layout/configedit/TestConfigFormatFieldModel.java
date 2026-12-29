@@ -117,6 +117,29 @@ public class TestConfigFormatFieldModel extends TestCase {
 
 		/** @see #getMandatoryTags() */
 		void setMandatoryTags(List<String> value);
+
+		/** Property name for {@link #getMandatoryDuration()}. */
+		String MANDATORY_DURATION = "mandatoryDuration";
+
+		/** A duration that must be entered. */
+		@Name(MANDATORY_DURATION)
+		@Mandatory
+		@Format(MillisFormat.class)
+		long getMandatoryDuration();
+	}
+
+	/** An unset mandatory property shows no text, and the text of its substitute can be entered. */
+	public void testUnsetMandatoryProperty() {
+		ConfigFormatFieldModel model = model(TestConfig.MANDATORY_DURATION);
+		assertNull(model.getValue());
+		assertFalse(model.isDirty());
+
+		model.setValue("0ms");
+
+		assertNull(model.getInputError());
+		assertTrue(_config.valueSet(model.getProperty()));
+		assertEquals(0, _config.getMandatoryDuration());
+		assertNotNull(model.getValue());
 	}
 
 	/**

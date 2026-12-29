@@ -19,9 +19,12 @@
 	the menu, or anywhere else - and a ticket assigned to a contact or taken from it change the list.
 	
 	"New contact" above the list creates a contact in a dialog and selects it. A right click on an
-	entry opens the menu of the <context-menu> around the list: it selects the entry first (an entry
-	outside the selection), so its commands act on the contact clicked. "Copy e-mail" copies the
-	address of the contact to the clipboard; it is disabled for a contact without an e-mail.
+	entry opens the menu of the <context-menu> around the list. It leaves the selection as it is, so the
+	form keeps its contact; the entry is marked while the menu is open, and the commands read the
+	contact clicked from the channel "target" (target-channel). "Copy e-mail" copies the address of the
+	contact to the clipboard; it is disabled for a contact without an e-mail. "Delete" deletes the
+	contact; the selection changes only when the deleted contact was the selected one, since a channel
+	drops an object that is deleted.
 -->
 <view>
 	<channels>
@@ -40,7 +43,7 @@
 			direction="row"
 			fill="true"
 		>
-			<context-menu input="contact">
+			<context-menu target-channel="target">
 				<data-list
 					css-class="tlDemoMasterList"
 					observed-types="Contacts:PersonContact, tl.demo.projectManagement:Ticket"
@@ -101,7 +104,7 @@
 				<commands>
 					<generic-command
 						image="css:bi bi-envelope"
-						inputs="contact"
+						inputs="target"
 						placement="CONTEXT_MENU"
 					>
 						<label>
@@ -111,11 +114,11 @@
 						<executability>
 							<null-input-disabled/>
 						</executability>
-						<open-url url="'mailto:' + $contact.get(`Contacts:PersonContact#email`)"/>
+						<open-url url="'mailto:' + $target.get(`Contacts:PersonContact#email`)"/>
 					</generic-command>
 					<generic-command
 						image="css:bi bi-copy"
-						inputs="contact"
+						inputs="target"
 						placement="CONTEXT_MENU"
 					>
 						<label>
@@ -124,13 +127,13 @@
 						</label>
 						<executability>
 							<null-input-disabled/>
-							<disabled-if expr="if(isEmpty($contact.get(`Contacts:PersonContact#email`)), #('The contact has no e-mail address.'@en, 'Der Kontakt hat keine E-Mail-Adresse.'@de), null)"/>
+							<disabled-if expr="if(isEmpty($target.get(`Contacts:PersonContact#email`)), #('The contact has no e-mail address.'@en, 'Der Kontakt hat keine E-Mail-Adresse.'@de), null)"/>
 						</executability>
-						<copy-to-clipboard expr="$contact.get(`Contacts:PersonContact#email`)"/>
+						<copy-to-clipboard expr="$target.get(`Contacts:PersonContact#email`)"/>
 					</generic-command>
 					<generic-command
 						image="css:bi bi-trash"
-						inputs="contact"
+						inputs="target"
 						placement="CONTEXT_MENU"
 					>
 						<label>
@@ -138,12 +141,9 @@
 							<de>Löschen</de>
 						</label>
 						<confirm>
-							<expr><![CDATA[#("Delete {0}?"@en, "{0} löschen?"@de).fill($contact)]]></expr>
+							<expr><![CDATA[#("Delete {0}?"@en, "{0} löschen?"@de).fill($target)]]></expr>
 						</confirm>
 						<delete-object/>
-						<write-channel name="contact"
-							clear="true"
-						/>
 					</generic-command>
 				</commands>
 			</context-menu>

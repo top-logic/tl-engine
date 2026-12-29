@@ -8,6 +8,8 @@ package test.com.top_logic.ai.chat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.stream.Collectors;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -20,11 +22,14 @@ import test.com.top_logic.knowledge.wrap.person.TestPerson;
 import com.top_logic.ai.chat.api.ChatCapabilities;
 import com.top_logic.ai.chat.api.ChatTranscripts;
 import com.top_logic.ai.chat.api.DtoMapper;
+import com.top_logic.ai.chat.api.messages.AgentOptionDto;
+import com.top_logic.ai.chat.api.messages.ChatCapabilitiesResponse;
 import com.top_logic.ai.chat.api.messages.ChatSendReply;
 import com.top_logic.ai.chat.api.messages.ChatSessionDto;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ChatThreads;
 import com.top_logic.ai.chat.layout.ConversationRuntimes;
+import com.top_logic.ai.chat.layout.ScriptedModel;
 import com.top_logic.ai.chat.view.ChatCommandDriver;
 import com.top_logic.ai.chat.view.ChatControl;
 import com.top_logic.ai.chat.view.ChatConversationControl;
@@ -46,7 +51,11 @@ import com.top_logic.ai.core.agent.AgentApplicationService;
 import com.top_logic.ai.core.agent.AgentPolicyService;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.agent.AgentRuntimeService;
+import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.provider.LLMProviderService;
+import com.top_logic.ai.core.provider.ProviderRequest;
+import com.top_logic.ai.core.provider.ReasoningEffort;
+import com.top_logic.ai.core.provider.ReasoningSetting;
 import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.model.security.SecurityConfigurationService;
@@ -88,6 +97,15 @@ public class TestChatRunAccess extends BasicTestCase {
 
 	/** The model of a provider whose key is the secret {@link #GATED_KEY}. */
 	private static final String GATED_MODEL = "test-gated-model";
+
+	/** An agent on the scripted model without a reasoning effort of its own. */
+	private static final String SCRIPTED_AGENT = "TestChatPlanner";
+
+	/** An agent on the scripted model that is assigned the reasoning effort {@code max}. */
+	private static final String AGENT_WITH_EFFORT = "TestTurnLimitedAgent";
+
+	/** Part of the system prompt of {@link #SCRIPTED_AGENT} and {@link #AGENT_WITH_EFFORT}. */
+	private static final String TEST_AGENT_PROMPT = "You are a test agent.";
 
 	/** The secret holding the key of the provider of {@link #GATED_MODEL}, set only by a test. */
 	private static final String GATED_KEY = "test_chat_gated_api_key";
@@ -600,6 +618,69 @@ public class TestChatRunAccess extends BasicTestCase {
 
 		assertTrue("The button must not go away with the persona: " + body,
 			body.contains("\"promptImproverAvailable\":true"));
+	}
+
+	/** The reasoning levels of a model are offered as the catalog states them, in the order of the scale. */
+	public void testCapabilitiesOffersTheEffortsOfAModel() {
+		System.setProperty(GATED_KEY, "sk-test-gated");
+		try {
+			ChatCapabilitiesResponse offered = ChatCapabilities.build(anna, null);
+
+			assertEquals(List.of("none", "low", "medium", "high"), efforts(offered, ASSIGNED_MODEL));
+			assertEquals("Nothing is known about the reasoning of this model.",
+				List.of(), efforts(offered, GATED_MODEL));
+		} finally {
+			System.clearProperty(GATED_KEY);
+		}
+	}
+
+	/** The effort an agent is assigned is named with the agent; without one, nothing is made up. */
+	public void testCapabilitiesNamesTheEffortOfAnAgent() {
+		Map<String, String> efforts = ChatCapabilities.build(anna, null).getAgents().stream()
+			.collect(Collectors.toMap(AgentOptionDto::getName, AgentOptionDto::getReasoningEffort));
+
+		assertEquals("max", efforts.get(AGENT_WITH_EFFORT));
+		assertEquals("", efforts.get(SCRIPTED_AGENT));
+	}
+
+	private static List<String> efforts(ChatCapabilitiesResponse offered, String model) {
+		return offered.getModels().stream().filter(option -> option.getId().equals(model)).findFirst()
+			.orElseThrow().getEffortLevels();
+	}
+
+	/**
+	 * A turn runs with the effort chosen for it, else with the one of its agent. Without either, the
+	 * request says nothing about the reasoning. A value outside the scale counts as no choice.
+	 */
+	public void testTheEffortOfATurn() throws Exception {
+		assertNull(reasoningOfTurn(SCRIPTED_AGENT, ""));
+		assertNull(reasoningOfTurn(SCRIPTED_AGENT, "enormous"));
+		assertEquals(level(ReasoningEffort.LOW, ReasoningEffort.LOW), reasoningOfTurn(SCRIPTED_AGENT, "low"));
+
+		assertEquals(level(ReasoningEffort.MAX, ReasoningEffort.HIGH), reasoningOfTurn(AGENT_WITH_EFFORT, ""));
+		assertEquals(level(ReasoningEffort.NONE, ReasoningEffort.NONE), reasoningOfTurn(AGENT_WITH_EFFORT, "none"));
+	}
+
+	private static ReasoningSetting level(ReasoningEffort wish, ReasoningEffort effort) {
+		return new ReasoningSetting.Level(wish, effort, effort.getExternalName());
+	}
+
+	/** The reasoning setting of the request a sent message results in. */
+	private ReasoningSetting reasoningOfTurn(String agent, String effort) throws Exception {
+		String question = "Question " + agent + " " + effort;
+		List<ProviderRequest> requests = new CopyOnWriteArrayList<>();
+		ScriptedModel.install((request, turn) -> {
+			// The titler of a chat runs on the same model with a prompt of its own.
+			if (request.systemPrompt().contains(TEST_AGENT_PROMPT)) {
+				requests.add(request);
+			}
+			return List.of(new TextContent("Done."));
+		});
+		Reply reply = send(anna, JSON.toString(Map.of(ChatControl.ARG_TEXT, question, ChatControl.ARG_AGENT, agent,
+			ChatControl.ARG_EFFORT, effort)));
+		assertEquals(reply.body(), ChatControl.STATUS_PROCESSING, reply.status());
+		assertEquals("Exactly one request of the agent", 1, requests.size());
+		return ReasoningSetting.of(requests.get(0).modelOptions());
 	}
 
 	/** The capabilities payload of the acting account, as JSON, in the account's own language. */

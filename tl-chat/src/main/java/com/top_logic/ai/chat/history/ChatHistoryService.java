@@ -237,25 +237,6 @@ public class ChatHistoryService {
 	}
 
 	/**
-	 * Drops the recorded tail of a session's conversation.
-	 *
-	 * @param session
-	 *        the session to truncate
-	 * @param keepTurns
-	 *        how many turns to keep, counted from the start
-	 * @return how many turns were removed
-	 * @see com.top_logic.ai.core.execution.AgentExecutionStore#truncateConversation
-	 */
-	public static int truncateConversation(TLObject session, int keepTurns) {
-		try {
-			return store().truncateConversation((AgentSession) session, keepTurns);
-		} catch (RuntimeException ex) {
-			Logger.error("Failed to truncate chat session: " + ex.getMessage(), ex, ChatHistoryService.class);
-			return 0;
-		}
-	}
-
-	/**
 	 * What the history of a conversation knows about one of its recorded runs.
 	 *
 	 * @param agentName

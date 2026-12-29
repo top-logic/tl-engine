@@ -33,6 +33,7 @@ import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.form.values.edit.AuthenticationImplementations;
 import com.top_logic.layout.form.values.edit.annotation.Options;
+import com.top_logic.ai.core.provider.catalog.ModelInfo.ReasoningOptions;
 
 /**
  * Factory contract for LLM provider instances.
@@ -243,7 +244,7 @@ public interface LLMProviderConfig {
 	default LLMProvider createProvider() {
 		LLMProvider provider = newProvider();
 		if (provider instanceof AbstractStreamingProvider streaming) {
-			streaming.withPdfInput(pdfInput(), getConfig().getPdfMaxPages());
+			streaming.withPdfInput(pdfInput(), getConfig().getPdfMaxPages()).withName(getConfig().getName());
 		}
 		return provider;
 	}
@@ -378,6 +379,24 @@ public interface LLMProviderConfig {
 	 */
 	default String getApiFamily(String model) {
 		return getCatalogProviderId();
+	}
+
+	/**
+	 * The part of the reasoning options of a model that a request of this provider can express.
+	 *
+	 * <p>
+	 * By default the {@link ReasoningOptions#levels() levels}: a switch or a token budget is only
+	 * expressed by a protocol that has a field for it. An option that is not part of the result is not
+	 * {@link LLMProviderService#getSelectableEfforts(String) offered} to the user.
+	 * </p>
+	 *
+	 * @param model
+	 *        A model of this provider.
+	 * @param options
+	 *        What the model offers.
+	 */
+	default ReasoningOptions expressibleReasoning(String model, ReasoningOptions options) {
+		return options.withoutToggle().withoutBudget();
 	}
 
 	/**

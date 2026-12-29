@@ -77,7 +77,8 @@ public class TestTruncatingStrategy extends TestCase {
 		// Deliberately wrong on purpose: if this were ignored and recomputed from the
 		// message list, tokensBefore in the result would differ from this value.
 		int deliberatelyWrongTokensBefore = 999_999;
-		CompactionResult result = strategy.compact(messages, 50, _estimator, deliberatelyWrongTokensBefore);
+		CompactionResult result = strategy.compact(messages, 50, _estimator, deliberatelyWrongTokensBefore,
+			RequestUsageListener.NONE);
 
 		assertEquals(deliberatelyWrongTokensBefore, result.tokensBefore());
 	}

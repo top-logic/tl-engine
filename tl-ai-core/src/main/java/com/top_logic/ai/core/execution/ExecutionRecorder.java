@@ -268,8 +268,17 @@ public final class ExecutionRecorder implements AgentEventListener {
 			return;
 		}
 		try {
-			_execution = AgentExecutionStore.getInstance()
-				.beginExecution(_session, runId, _agentName, model, provider.get(), _parent);
+			AgentExecutionStore store = AgentExecutionStore.getInstance();
+			AgentExecution waiting = _handle == null ? null : _handle.takeWaiting();
+			if (waiting == null) {
+				_execution = store.beginExecution(_session, runId, _agentName, model, provider.get(), _parent);
+			} else {
+				// Known to the observer of the cancel marker also if the record is gone by now, because the
+				// conversation was deleted: that stops the run.
+				_handle.set(waiting);
+				store.startWaitingRun(waiting, runId, _agentName, model, provider.get());
+				_execution = waiting;
+			}
 			if (_handle != null) {
 				_handle.set(_execution);
 			}

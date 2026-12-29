@@ -13,13 +13,10 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
-import com.top_logic.layout.view.command.ViewCommands;
-import com.top_logic.layout.view.command.ActionScopeDefinition;
-import com.top_logic.layout.view.command.ActionScope;
-import com.top_logic.basic.config.annotation.defaults.StringDefault;
-import com.top_logic.basic.config.ConfigurationItem;
-import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.annotation.InApp;
+import com.top_logic.basic.col.Filter;
+import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.DefaultContainer;
@@ -34,6 +31,7 @@ import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.config.annotation.defaults.ComplexDefault;
 import com.top_logic.basic.config.annotation.defaults.ItemDefault;
+import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.config.constraint.annotation.Constraint;
 import com.top_logic.basic.config.constraint.impl.MandatoryIfSet;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
@@ -52,20 +50,25 @@ import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ChannelRefFormat;
 import com.top_logic.layout.view.channel.Inputs;
 import com.top_logic.layout.view.channel.ItemFunction;
+import com.top_logic.layout.view.channel.Supplies;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.command.ActionScope;
+import com.top_logic.layout.view.command.ActionScopeDefinition;
 import com.top_logic.layout.view.command.ViewCommand;
 import com.top_logic.layout.view.command.ViewCommandModel;
-import com.top_logic.layout.view.dnd.DropArguments;
+import com.top_logic.layout.view.command.ViewCommands;
 import com.top_logic.layout.view.dnd.DeclaredDrop;
 import com.top_logic.layout.view.dnd.DragSourceBinding;
+import com.top_logic.layout.view.dnd.DropArguments;
 import com.top_logic.layout.view.model.ObservableTreeModel;
 import com.top_logic.layout.view.model.ObservedTypes;
+import com.top_logic.layout.view.model.TreeNodes;
 import com.top_logic.layout.view.model.TreeSelectionBinding;
 import com.top_logic.layout.view.model.TreeSelectionDisplay;
-import com.top_logic.layout.view.model.TreeNodes;
+import com.top_logic.layout.view.table.RowFunction;
+import com.top_logic.mig.html.AbstractRestrainedSelectionModel;
 import com.top_logic.mig.html.DefaultMultiSelectionModel;
 import com.top_logic.mig.html.DefaultSingleSelectionModel;
-import com.top_logic.mig.html.SelectionModel;
 import com.top_logic.mig.html.SelectionModelOwner;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.util.TLModelPartRef;
@@ -131,6 +134,9 @@ public class TreeElement implements UIElement {
 
 		/** Configuration name for {@link #getSelectionMode()}. */
 		String SELECTION_MODE = "selection-mode";
+
+		/** Configuration name for {@link #getSelectable()}. */
+		String SELECTABLE = "selectable";
 
 		/** Configuration name for {@link #getNodeContent()}. */
 		String NODE_CONTENT = "nodeContent";
@@ -202,12 +208,54 @@ public class TreeElement implements UIElement {
 		 * <p>
 		 * The business object of the selected node is written to it, and an object another writer
 		 * puts on it is revealed and selected in the tree - an object the tree has no node for
-		 * leaves both the channel and the selection alone.
+		 * leaves both the channel and the selection alone. An object whose node is not
+		 * {@link #getSelectable() selectable} is taken off the channel again.
 		 * </p>
 		 */
 		@Name(SELECTION)
 		@Format(ChannelRefFormat.class)
 		ChannelRef getSelection();
+
+		/**
+		 * Whether a node can be selected: an expression over the object of the node.
+		 *
+		 * <p>
+		 * The expression sees the business object of the node as the variable
+		 * {@value NodeAsConfig#DEFAULT_NODE_AS}, or by the name the tree gives it with
+		 * {@value NodeAsConfig#NODE_AS}, and the values of the tree's inputs. A node for which it does
+		 * not yield <code>true</code> is locked, whether the user {@link #getSelectionMode() selects}
+		 * one node or several: it is selected neither by the mouse nor by the keyboard, and selecting
+		 * a range skips it. It cannot be {@link #getOnActivate() activated} either.
+		 * </p>
+		 *
+		 * <p>
+		 * A locked node can still be opened and closed, dragged, and asked for its context menu. The
+		 * keyboard cursor reaches it; in a tree selecting a single node, nothing is selected while the
+		 * arrow keys rest on it.
+		 * </p>
+		 *
+		 * <p>
+		 * A selected node that becomes locked when the data or an input changes leaves the selection
+		 * and the {@link #getSelection() selection channel}, and so does the object of a locked node
+		 * another writer puts on that channel. No other node is selected in its place.
+		 * </p>
+		 *
+		 * <p>
+		 * Unset (the default), every node can be selected.
+		 * </p>
+		 *
+		 * <p>
+		 * Example of a tree of folders and tickets selecting tickets only:
+		 * </p>
+		 *
+		 * <pre>
+		 * &lt;selectable&gt;$node.instanceOf(`demo.tickets:Ticket`)&lt;/selectable&gt;
+		 * </pre>
+		 */
+		@Name(SELECTABLE)
+		@Nullable
+		@Supplies(value = NodeAsConfig.DEFAULT_NODE_AS, renamedBy = NodeAsConfig.NODE_AS)
+		PolymorphicConfiguration<? extends ItemFunction> getSelectable();
 
 		/**
 		 * Whether the user may select one node at a time, or any number of them.
@@ -245,7 +293,8 @@ public class TreeElement implements UIElement {
 		 * The activated node becomes the tree's selection first, then the command runs with that
 		 * node's business object as its input. The command's own executability rules decide over
 		 * that object: activating a node the rules hide or disable the command for only selects it,
-		 * without a message. Without a command, activating a node only selects it.
+		 * without a message. Without a command, activating a node only selects it. A node that is
+		 * not {@link #getSelectable() selectable} cannot be activated.
 		 * </p>
 		 *
 		 * <p>
@@ -363,6 +412,9 @@ public class TreeElement implements UIElement {
 
 	private final ReactControlProvider _nodeContentProvider;
 
+	/** The compiled {@link Config#getSelectable() condition}. */
+	private final RowFunction<Boolean> _selectable;
+
 	/** The instantiated {@link Config#getOnActivate()} command, {@code null} without one. */
 	private final ViewCommand _onActivate;
 
@@ -385,6 +437,8 @@ public class TreeElement implements UIElement {
 		_config = config;
 
 		_functions = new TreeFunctions(context, config);
+
+		_selectable = RowFunction.selectable(context, config, Config.SELECTABLE);
 
 		_nodeContentProvider = context.getInstance(config.getNodeContent());
 
@@ -451,9 +505,11 @@ public class TreeElement implements UIElement {
 
 		// 4. Create the selection model for the configured selection mode.
 		SelectionMode selectionMode = _config.getSelectionMode();
-		SelectionModel<Object> selectionModel = selectionMode == SelectionMode.MULTI
+		AbstractRestrainedSelectionModel<Object> selectionModel = selectionMode == SelectionMode.MULTI
 			? new DefaultMultiSelectionModel<>(SelectionModelOwner.NO_OWNER)
 			: new DefaultSingleSelectionModel<>(SelectionModelOwner.NO_OWNER);
+		Filter<Object> selectable = selectable(inputChannels);
+		selectionModel.setSelectionFilter(selectable);
 
 		// 5. Create ReactTreeControl.
 		ReactTreeControl treeControl = new ReactTreeControl(context, treeModel, selectionModel, _nodeContentProvider);
@@ -466,8 +522,9 @@ public class TreeElement implements UIElement {
 		//    the channel has).
 		Function<Object, Object> parentFunction = _functions.parentFunction(inputChannels);
 		Set<TLStructuredType> observedTypes = ObservedTypes.resolve(_config.getObservedTypes());
+		SelectableDisplay display = new SelectableDisplay(ObservableTreeModel.Display.of(treeControl));
 		ObservableTreeModel observableModel = new ObservableTreeModel(
-			ObservableTreeModel.Display.of(treeControl),
+			display,
 			treeModel,
 			_functions::root,
 			builder,
@@ -487,11 +544,14 @@ public class TreeElement implements UIElement {
 				TreeFunctions.nodeLocator(parentFunction), selectionChannel);
 			observableModel.addRebuildListener(selectionBinding::beforeRebuild);
 			observableModel.addStructureListener(selectionBinding::structureChanged);
+			display.setSelectabilityListener(selectionBinding::selectabilityChanged);
 
 			// The channel and the selection outlive the control, so the binding is dropped with it.
 			// It survives an attach/detach cycle, which only suspends the observation of the model:
 			// a selection written while the tree is off screen is displayed when it returns.
 			treeControl.addCleanupAction(selectionBinding::dispose);
+		} else if (selectable != null) {
+			display.setSelectabilityListener(treeControl::dropLockedNodes);
 		}
 
 		// 8. Wire the activation command, which runs with the activated node's business object.
@@ -516,6 +576,66 @@ public class TreeElement implements UIElement {
 		treeControl.addDetachListener(observableModel::detach);
 
 		return treeControl;
+	}
+
+	/**
+	 * Which nodes can be selected, as the {@link Config#getSelectable() condition} over their
+	 * objects says.
+	 *
+	 * @param inputChannels
+	 *        The input channels of the tree, whose current values the condition sees.
+	 * @return The nodes that can be selected, {@code null} for every node.
+	 */
+	private Filter<Object> selectable(List<ViewChannel> inputChannels) {
+		Predicate<Object> selectable = RowFunction.selectable(_selectable.bind(inputChannels));
+		return selectable == null ? null : node -> selectable.test(TreeFunctions.businessObject(node));
+	}
+
+	/**
+	 * The display of the tree, which lets the selection follow a change of its nodes: a node may be
+	 * locked or unlocked by it, see {@link Config#getSelectable()}.
+	 */
+	private static final class SelectableDisplay implements ObservableTreeModel.Display {
+
+		private final ObservableTreeModel.Display _tree;
+
+		private Runnable _selectabilityListener = () -> {
+			// Nothing depends on which nodes can be selected.
+		};
+
+		SelectableDisplay(ObservableTreeModel.Display tree) {
+			_tree = tree;
+		}
+
+		/**
+		 * Sets what to run after a change that may have locked or unlocked a node of the tree.
+		 *
+		 * <p>
+		 * It is not run for a tree built anew, which has other nodes: the selection is expressed on
+		 * these by what listens to the {@link ObservableTreeModel#addStructureListener(Runnable)
+		 * structure} of the tree.
+		 * </p>
+		 */
+		void setSelectabilityListener(Runnable listener) {
+			_selectabilityListener = listener;
+		}
+
+		@Override
+		public void invalidateNode(DefaultTreeUINode node) {
+			_tree.invalidateNode(node);
+		}
+
+		@Override
+		public void nodesChanged() {
+			_tree.nodesChanged();
+			_selectabilityListener.run();
+		}
+
+		@Override
+		public void treeReplaced(DefaultTreeUINodeModel treeModel, List<DefaultTreeUINode> opened,
+				boolean rootChanged) {
+			_tree.treeReplaced(treeModel, opened, rootChanged);
+		}
 	}
 
 }

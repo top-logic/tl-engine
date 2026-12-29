@@ -25,9 +25,11 @@ import com.top_logic.layout.react.control.layout.ReactStackControl;
 import com.top_logic.layout.react.control.common.ReactAlertControl;
 import com.top_logic.layout.react.control.overlay.ReactSnackbarControl.Variant;
 import com.top_logic.layout.react.field.FieldSpec;
+import com.top_logic.layout.view.form.AttributeFieldModel;
 import com.top_logic.layout.view.form.AttributeOptions;
 import com.top_logic.layout.view.form.BoundFieldModel;
 import com.top_logic.layout.view.form.CompositionFieldModel;
+import com.top_logic.layout.view.form.FallbackPlaceholder;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.FormModel;
 import com.top_logic.layout.view.form.RowSetBinding;
@@ -461,6 +463,9 @@ public class DemoSelectionPerCategoryControl extends ReactStackControl {
 			// The chrome shows the error of the model below the input.
 			_chrome.setFieldModel(model);
 			_chrome.setRequired(model.isMandatory());
+			if (model instanceof AttributeFieldModel attributeModel) {
+				FallbackPlaceholder.display(attributeModel, input, _chrome);
+			}
 		}
 
 		/**

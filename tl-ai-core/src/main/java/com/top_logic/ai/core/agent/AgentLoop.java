@@ -27,6 +27,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.ai.tool.api.ProgressReporter;
@@ -70,11 +71,16 @@ import com.top_logic.ai.core.cost.RunCosts;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.InteractionRecorder;
 import com.top_logic.ai.core.execution.RunFailure;
+import com.top_logic.ai.core.execution.UsageAttribution;
+import com.top_logic.ai.core.execution.UsageLedger;
+import com.top_logic.ai.core.execution.UsageLedger.Purpose;
 import com.top_logic.ai.core.limits.BoundedWorkerPool;
 import com.top_logic.ai.core.memory.ByteBasedTokenEstimator;
 import com.top_logic.ai.core.memory.CompactionResult;
 import com.top_logic.ai.core.memory.CompactionStrategy;
 import com.top_logic.ai.core.memory.ConversationMemory;
+import com.top_logic.ai.core.limits.LimitUsage;
+import com.top_logic.ai.core.memory.RequestUsageListener;
 import com.top_logic.ai.core.memory.SummarizingStrategy;
 import com.top_logic.ai.core.memory.TokenEstimator;
 import com.top_logic.ai.core.message.AssistantMessage;
@@ -177,9 +183,6 @@ public class AgentLoop {
 
 	/** The entry of {@link #_failoverChain} {@link #_config} and {@link #_provider} belong to. */
 	private volatile int _activeIndex;
-
-	/** The configured provider entry serving {@link #_config}, or <code>null</code>. */
-	private volatile String _activeProviderName;
 
 	/**
 	 * Every model this run passed over, one line each, in the order it passed them.
@@ -637,7 +640,8 @@ public class AgentLoop {
 			AssistantMessage reply) {
 		return new AgentResult(stopReason, turn, totalUsage, _lastOutputLimit,
 			stopReason == StopReason.OUTPUT_LIMIT
-				&& AssistantMessage.FINISH_CONTEXT_WINDOW.equals(reply.finishReason()));
+				&& AssistantMessage.FINISH_CONTEXT_WINDOW.equals(reply.finishReason()),
+			reply.usage().thinkingTokens());
 	}
 
 	/**
@@ -730,6 +734,7 @@ public class AgentLoop {
 		Objects.requireNonNull(listener, "Listener must not be null.");
 
 		beginRun();
+		context.budgetAllowance().refuseSpentLimit(agentName(context), providerId(), _config.model());
 
 		ToolContext runContext = securedContext(context);
 
@@ -784,7 +789,7 @@ public class AgentLoop {
 	 * </p>
 	 */
 	private ToolContext securedContext(ToolContext context) {
-		return context.withModel(_config.model()).withMaxResultChars(_maxResultChars);
+		return context.withModel(_config.modelRef()).withMaxResultChars(_maxResultChars);
 	}
 
 	/**
@@ -801,8 +806,8 @@ public class AgentLoop {
 			return null;
 		}
 		LLMProviderService service = LLMProviderService.getInstance();
-		return _activeProviderName == null ? service.getProviderId(_config.model())
-			: service.getProviderId(new ModelRef(_activeProviderName, _config.model()));
+		return _config.provider() == null ? service.getProviderId(_config.model())
+			: service.getProviderId(_config.modelRef());
 	}
 
 	/**
@@ -819,8 +824,8 @@ public class AgentLoop {
 			return null;
 		}
 		LLMProviderService service = LLMProviderService.getInstance();
-		return _activeProviderName == null ? service.getApiFamily(_config.model())
-			: service.getApiFamily(new ModelRef(_activeProviderName, _config.model()));
+		return _config.provider() == null ? service.getApiFamily(_config.model())
+			: service.getApiFamily(_config.modelRef());
 	}
 
 	/**
@@ -835,8 +840,8 @@ public class AgentLoop {
 			return ToolLoading.APPEND;
 		}
 		LLMProviderService service = LLMProviderService.getInstance();
-		return _activeProviderName == null ? service.getToolLoading(_config.model())
-			: service.getToolLoading(new ModelRef(_activeProviderName, _config.model()));
+		return _config.provider() == null ? service.getToolLoading(_config.model())
+			: service.getToolLoading(_config.modelRef());
 	}
 
 	/**
@@ -968,10 +973,9 @@ public class AgentLoop {
 			// Between turns, never inside one: a turn that has begun is finished and its tool results
 			// are written, so the history the next run continues from is whole. The run was admitted,
 			// so it always gets at least this one turn.
-			if (context.budgetAllowance().exhausted()) {
-				StopReason stopReason = StopReason.BUDGET_EXHAUSTED;
-				emit(listener, new AgentEvent.RunCompleted(runId, turn, now(), stopReason, totalUsage, totalCost));
-				return new AgentResult(stopReason, turn, totalUsage);
+			LimitUsage spent = context.budgetAllowance().spent(agentName(context), providerId(), _config.model());
+			if (spent != null) {
+				return endAtBudget(spent, listener, runId, turn, totalUsage, totalCost);
 			}
 		}
 
@@ -1012,6 +1016,7 @@ public class AgentLoop {
 		Objects.requireNonNull(listener, "Listener must not be null.");
 
 		beginRun();
+		context.budgetAllowance().refuseSpentLimit(agentName(context), providerId(), _config.model());
 
 		ToolContext runContext = securedContext(context);
 
@@ -1112,9 +1117,10 @@ public class AgentLoop {
 			totalUsage = totalUsage.add(assistantMsg.usage());
 			// Priced per request and with the model that answered it: a failover moves the run to
 			// another price list, and a tiered price depends on this request's prompt alone.
-			Money turnCost = RunCosts.costOf(_config.model(), assistantMsg.usage());
+			Money turnCost = RunCosts.costOf(_config.modelRef(), assistantMsg.usage());
 			totalCost = totalCost.plus(turnCost);
-			context.budgetAllowance().record(assistantMsg.usage(), turnCost);
+			recordUsage(context, () -> UsageAttribution.ofRun(context, providerId(), _config.model()),
+				assistantMsg.usage(), turnCost);
 			if (afterReply != null) {
 				afterReply.accept(assistantMsg);
 			}
@@ -1126,6 +1132,40 @@ public class AgentLoop {
 			_finalTurn = true;
 		}
 		return new TurnReply(assistantMsg, totalUsage, totalCost, null);
+	}
+
+	/** Ends a run between two turns, because nothing is left of the given budget or limit. */
+	private static AgentResult endAtBudget(LimitUsage spent, AgentEventListener listener, String runId, int turn,
+			TokenUsage totalUsage, Money totalCost) {
+		Logger.info("Run " + runId + " stops after turn " + turn + ": " + spent.describe(), AgentLoop.class);
+		emit(listener,
+			new AgentEvent.RunCompleted(runId, turn, now(), StopReason.BUDGET_EXHAUSTED, totalUsage, totalCost));
+		return AgentResult.budgetExhausted(turn, totalUsage, spent.limitNotice());
+	}
+
+	/** The name of the agent the run of the given context serves, or <code>null</code>. */
+	private static String agentName(ToolContext context) {
+		return context.runInfo().agentName();
+	}
+
+	/**
+	 * Takes one answered request from the {@link ToolContext#budgetAllowance() budget} of the run and
+	 * books it in the {@link UsageLedger}. A failure to book is logged and does not disturb the run.
+	 */
+	private static void recordUsage(ToolContext context, Supplier<UsageAttribution> attribution, TokenUsage usage,
+			Money cost) {
+		UsageAttribution booked;
+		try {
+			booked = attribution.get();
+		} catch (RuntimeException ex) {
+			Logger.error("The usage of the run " + context.runInfo().runId() + " could not be recorded.", ex,
+				AgentLoop.class);
+			context.budgetAllowance().record(usage, cost);
+			return;
+		}
+		// Before it is booked, see BudgetAllowance.record().
+		context.budgetAllowance().record(booked, usage, cost);
+		UsageLedger.record(booked, usage, cost);
 	}
 
 	/**
@@ -1323,10 +1363,9 @@ public class AgentLoop {
 			// Between turns, never inside one: a turn that has begun is finished and its tool results
 			// are written, so the history the next run continues from is whole. The run was admitted,
 			// so it always gets at least this one turn.
-			if (context.budgetAllowance().exhausted()) {
-				StopReason stopReason = StopReason.BUDGET_EXHAUSTED;
-				emit(listener, new AgentEvent.RunCompleted(runId, turn, now(), stopReason, totalUsage, totalCost));
-				return new AgentResult(stopReason, turn, totalUsage);
+			LimitUsage spent = context.budgetAllowance().spent(agentName(context), providerId(), _config.model());
+			if (spent != null) {
+				return endAtBudget(spent, listener, runId, turn, totalUsage, totalCost);
 			}
 		}
 
@@ -1372,9 +1411,8 @@ public class AgentLoop {
 		int tokensBefore = memory.estimateTokens();
 		emit(listener, new AgentEvent.CompactionStarted(runId, turn, now(), tokensBefore, "proactive"));
 		// Pass the same label used above, so CompactionResult.trigger() actually matches what
-		// CompactionStarted already reported - memory.compact()'s "auto" default is never read by
-		// anything that persists or displays it.
-		CompactionResult result = memory.compact("proactive");
+		// CompactionStarted already reported.
+		CompactionResult result = memory.compact("proactive", summaryUsage(context));
 		historyCompacted(context);
 		emit(listener, new AgentEvent.CompactionCompleted(runId, turn, now(), result));
 	}
@@ -1397,12 +1435,37 @@ public class AgentLoop {
 				}
 				int tokensBefore = memory.estimateTokens();
 				emit(listener, new AgentEvent.CompactionStarted(runId, turn, now(), tokensBefore, "reactive"));
-				CompactionResult result = memory.compact("reactive");
+				CompactionResult result = memory.compact("reactive", summaryUsage(context));
 				historyCompacted(context);
 				emit(listener, new AgentEvent.CompactionCompleted(runId, turn, now(), result));
 			}
 		}
 		throw new IllegalStateException("Unreachable");
+	}
+
+	/**
+	 * Accounts for the requests of a compaction: the run pays for the summary that lets it go on, at
+	 * the price of the model that wrote it. The totals the run reports are those of its own requests
+	 * and do not include it.
+	 */
+	private static RequestUsageListener summaryUsage(ToolContext context) {
+		return new RequestUsageListener() {
+			@Override
+			public boolean mayRequest(String provider, ModelRef model) {
+				LimitUsage spent = context.budgetAllowance().spentLimit(agentName(context), provider, model.model());
+				if (spent == null) {
+					return true;
+				}
+				Logger.info("No summary is requested: " + spent.describe(), AgentLoop.class);
+				return false;
+			}
+
+			@Override
+			public void requestAnswered(String provider, ModelRef model, TokenUsage usage) {
+				recordUsage(context, () -> UsageAttribution.ofRun(context, provider, model.model(), Purpose.SUMMARY), usage,
+					RunCosts.costOf(model, usage));
+			}
+		};
 	}
 
 	/**
@@ -2634,7 +2697,6 @@ public class AgentLoop {
 		_provider = _configuredProvider;
 		_chainIndex = 0;
 		_activeIndex = 0;
-		_activeProviderName = null;
 		_skipped.clear();
 		_announcedSkips = 0;
 		_failoverChain = resolveFailoverChain();
@@ -2655,7 +2717,7 @@ public class AgentLoop {
 		// this class asks the module, because the answer there is "is this application configured",
 		// not "is there a service".
 		LLMProviderService service = LLMProviderService.getInstance();
-		ModelRef configured = new ModelRef(null, _config.model());
+		ModelRef configured = _config.modelRef();
 		List<ModelRef> chain = service == null ? List.of() : service.failoverChain(configured);
 		return chain.isEmpty() ? List.of(configured) : chain;
 	}
@@ -2691,6 +2753,11 @@ public class AgentLoop {
 	 * provide.
 	 * </p>
 	 *
+	 * <p>
+	 * A fallback whose {@link com.top_logic.ai.core.limits.UsageLimit usage limit} is spent is passed
+	 * over in the same way. A run left with no model for that reason ends with the refusal of the limit.
+	 * </p>
+	 *
 	 * @param call
 	 *        Makes one attempt with whatever model is currently active - the retry-and-compact
 	 *        stack the run loop would otherwise have called directly.
@@ -2711,6 +2778,7 @@ public class AgentLoop {
 		int tried = 0;
 		ResKey unavailable = null;
 		int unavailableCount = 0;
+		LimitUsage spentLimit = null;
 		while (_chainIndex < chain.size()) {
 			ModelRef target = chain.get(_chainIndex);
 			tried++;
@@ -2724,6 +2792,17 @@ public class AgentLoop {
 				unavailableCount++;
 				skip(target, "its provider has no credentials", runId);
 				continue;
+			}
+			if (_chainIndex != _activeIndex) {
+				// The limits on the model the run is on were checked before the turn.
+				LimitUsage spent = context.budgetAllowance().spentLimit(agentName(context),
+					LLMProviderService.getInstance().getProviderId(target), target.model());
+				if (spent != null) {
+					spentLimit = spent;
+					Logger.info("Run " + runId + ": " + spent.describe(), AgentLoop.class);
+					skip(target, "its usage limit is spent", runId);
+					continue;
+				}
 			}
 			if (!health.claim(target.model(), turnToken)) {
 				ModelHealthMark mark = health.mark(target.model());
@@ -2759,6 +2838,10 @@ public class AgentLoop {
 		if (unavailable != null && unavailableCount == tried) {
 			// Nothing was called: the user is told which secret to provide, not that models failed.
 			throw noCredentials(unavailable);
+		}
+		if (spentLimit != null) {
+			// Nothing was called, and a limit is what kept the run from a model that could be.
+			throw new ProviderException(ProviderException.Kind.UNKNOWN, -1, spentLimit.refusal());
 		}
 		throw new ProviderException(ProviderException.Kind.UNKNOWN, -1, exhausted(chain));
 	}
@@ -2803,7 +2886,7 @@ public class AgentLoop {
 			return com.top_logic.ai.core.provider.I18NConstants.ERROR_NO_PROVIDER_CONFIGURED;
 		}
 		ResKey reason = service.unavailableReason(
-			_activeProviderName != null ? new ModelRef(_activeProviderName, target.model()) : target);
+			_config.provider() != null ? _config.modelRef() : target);
 		// A model several providers expose, referenced without one, names no single provider.
 		return reason != null ? reason : service.noProviderAvailable();
 	}
@@ -2855,17 +2938,16 @@ public class AgentLoop {
 		String from = _failoverChain.get(_activeIndex).toString();
 		String providerId = service.getProviderId(target);
 		String family = service.getApiFamily(target);
-		ModelInfo info = service.getModel(target.model());
+		ModelInfo info = service.getModel(target);
 		int contextWindow = _config.contextWindowTokens();
 		if (info != null) {
 			// The lower of the two: a target with a smaller window cannot be given more. The output
 			// limit of the target is applied to each request, see outputLimit().
 			contextWindow = Math.min(contextWindow, info.limits().contextWindow());
 		}
-		_config = _config.withModel(target.model(), contextWindow,
-			ModelOptions.forTarget(_config.modelOptions(), family, info));
+		_config = _config.withModel(target, contextWindow,
+			ModelOptions.forTarget(_config.modelOptions(), family, target, info));
 		_provider = provider;
-		_activeProviderName = target.provider();
 		_activeIndex = _chainIndex;
 		context.executionHandle().setModel(target.model(), providerId);
 
@@ -2988,7 +3070,8 @@ public class AgentLoop {
 	 */
 	private int outputLimit(AgentEvent.ContextComposition composition) {
 		LLMProviderService service = LLMProviderService.getInstance();
-		ModelInfo info = service == null ? null : service.getModel(_config.model());
+		ModelInfo info = service == null ? null
+			: _config.provider() == null ? service.getModel(_config.model()) : service.getModel(_config.modelRef());
 		int limit = OutputLimit.of(_config.maxOutputTokens(), info);
 		if (OutputLimit.isSet(limit) || !_provider.requiresOutputLimit(_config.model())) {
 			return limit;
@@ -3093,8 +3176,7 @@ public class AgentLoop {
 	 * subject type, for the run record.
 	 *
 	 * <p>
-	 * Nothing is emitted for a run that composed none - every caller that builds an
-	 * {@link AgentParams} directly rather than through {@code AgentFactory}.
+	 * Nothing is emitted for a run whose {@link AgentParams#environment() parameters} state none.
 	 * </p>
 	 */
 	private void emitEnvironment(AgentEventListener listener, String runId) {

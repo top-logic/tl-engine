@@ -18,6 +18,7 @@ import com.top_logic.base.office.excel.handler.CalendarPOIType;
  * 
  * <ul>
  *   <li>{@link #getDateStyle()}: For {@link CalendarPOIType}</li>
+ *   <li>{@link #getDateTimeStyle()}: For {@link CalendarPOIType}</li>
  *   <li>{@link #getTemplate(Cell)}: For {@link AbstractImagePOIType}</li>
  *   <li>{@link #getDrawingManager()}: For {@link AbstractImagePOIType}</li>
  * </ul>
@@ -27,11 +28,21 @@ import com.top_logic.base.office.excel.handler.CalendarPOIType;
 public interface POITypeSupporter {
 
 	/** 
-	 * Return the cell style to be used for date cells.
+	 * Return the cell style to be used for cells containing a day.
 	 * 
 	 * @return    The requested style, never <code>null</code>.
 	 */
 	public CellStyle getDateStyle();
+
+	/**
+	 * Return the cell style to be used for cells containing a date with a time.
+	 * 
+	 * @return The requested style, never <code>null</code>. All calls return the same style, since
+	 *         the number of styles in a workbook is limited.
+	 * 
+	 * @see ExcelDates#hasTime(java.time.LocalDateTime)
+	 */
+	public CellStyle getDateTimeStyle();
 
 	/** 
 	 * Return an entry from the excel template for the given cell.

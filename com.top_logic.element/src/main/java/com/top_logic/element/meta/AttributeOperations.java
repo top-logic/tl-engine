@@ -122,6 +122,7 @@ import com.top_logic.model.annotate.ui.OptionsPresentation;
 import com.top_logic.model.annotate.ui.ReferenceDisplay;
 import com.top_logic.model.annotate.ui.ReferencePresentation;
 import com.top_logic.model.annotate.util.TLAnnotations;
+import com.top_logic.model.cache.PartAccess;
 import com.top_logic.model.cache.TLModelCacheService;
 import com.top_logic.model.export.EmptyPreloadContribution;
 import com.top_logic.model.export.PreloadContext;
@@ -270,8 +271,51 @@ public class AttributeOperations {
 				return overlayValue;
 			}
 		}
-		checkAlive(object, attribute);
-		return getStorageImplementation(object, attribute).getAttributeValue(object, attribute);
+		if (object == null) {
+			// Happens during create.
+			checkAlive(object, attribute);
+			return getStorageImplementation(attribute).getAttributeValue(object, attribute);
+		}
+		checkAlive(object);
+		TLStructuredType type = object.tType();
+		if (type == null) {
+			checkAlive(attribute);
+			return NO_STORAGE.getAttributeValue(object, attribute);
+		}
+		return getStorageValue(object, type, attribute);
+	}
+
+	/**
+	 * Reads the value of the given attribute of an object whose type is already known.
+	 * 
+	 * @param object
+	 *        The object to read from.
+	 * @param type
+	 *        The current {@link TLObject#tType() type} of the given object.
+	 * @param attribute
+	 *        See {@link #getAttributeValue(TLObject, TLStructuredTypePart)}.
+	 * 
+	 * @see #getAttributeValue(TLObject, TLStructuredTypePart)
+	 */
+	public static Object getAttributeValue(TLObject object, TLStructuredType type, TLStructuredTypePart attribute)
+			throws AttributeException {
+		TracingScope scope = TracingScope.current();
+		if (scope != null) {
+			Object overlayValue = scope.read(object, attribute);
+			if (overlayValue != TracingScope.PLAIN) {
+				return overlayValue;
+			}
+		}
+		checkAlive(object);
+		return getStorageValue(object, type, attribute);
+	}
+
+	private static Object getStorageValue(TLObject object, TLStructuredType type, TLStructuredTypePart attribute) {
+		PartAccess access = TLModelCacheService.getOperations().getPartAccess(type, attribute);
+		if (!access.isValid()) {
+			throw errorDeleted(attribute);
+		}
+		return getStorageImplementation(object, access).getAttributeValue(object, attribute);
 	}
 
 	/**
@@ -363,12 +407,26 @@ public class AttributeOperations {
 	 */
 	public static void checkAlive(TLObject self, TLStructuredTypePart attribute) {
 		// Note: During create, the target object may be null.
-		if (self != null && !self.tValid()) {
+		if (self != null) {
+			checkAlive(self);
+		}
+		checkAlive(attribute);
+	}
+
+	private static void checkAlive(TLObject self) {
+		if (!self.tValid()) {
 			throw new WrapperRuntimeException("Target object is deleted: " + self);
 		}
+	}
+
+	private static void checkAlive(TLStructuredTypePart attribute) {
 		if (!attribute.tValid()) {
-			throw new WrapperRuntimeException("Attribute is deleted: " + attribute);
+			throw errorDeleted(attribute);
 		}
+	}
+
+	private static WrapperRuntimeException errorDeleted(TLStructuredTypePart attribute) {
+		return new WrapperRuntimeException("Attribute is deleted: " + attribute);
 	}
 
 	/**
@@ -1629,17 +1687,24 @@ public class AttributeOperations {
 	 *         context considering potential attribute overrides.
 	 */
 	public static StorageImplementation getStorageImplementation(TLObject object, TLStructuredTypePart attribute) {
-		TLStructuredTypePart matchingOverride = getAttributeOverride(object, attribute);
-		if (matchingOverride == null) {
+		if (object == null) {
+			return getStorageImplementation(attribute);
+		}
+		TLStructuredType type = object.tType();
+		if (type == null) {
 			return NO_STORAGE;
 		}
+		return getStorageImplementation(object, TLModelCacheService.getOperations().getPartAccess(type, attribute));
+	}
 
-		if (object != null && object.tTransient()) {
+	private static StorageImplementation getStorageImplementation(TLObject object, PartAccess access) {
+		if (access.getPart() == null) {
+			return NO_STORAGE;
+		}
+		if (object.tTransient()) {
 			return TransientStorage.INSTANCE;
 		}
-
-		StorageImplementation result = AttributeOperations.getStorageImplementation(matchingOverride);
-		return result;
+		return (StorageImplementation) access.getStorage();
 	}
 
 	/**

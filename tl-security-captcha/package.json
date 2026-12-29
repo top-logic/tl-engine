@@ -6,6 +6,6 @@
     "build": "node copy-altcha.mjs"
   },
   "dependencies": {
-    "altcha": "3.9.1"
+    "altcha": "3.9.2"
   }
 }

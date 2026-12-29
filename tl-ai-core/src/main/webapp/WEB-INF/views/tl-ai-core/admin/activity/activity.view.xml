@@ -2,7 +2,7 @@
 
 <!--
 	What the agents of the application have done and are doing: the key figures, the sessions, the runs,
-	the questions they asked, and what they consumed, each in a view of its own (the other files of this
+	the questions they asked, and what they consumed as charts and as a table, each in a view of its own (the other files of this
 	directory).
 	
 	All of them count in the period selected above the tabs. The channel "period" holds it, a transient
@@ -176,6 +176,19 @@
 					</label>
 					<access-control operation="Administration"/>
 					<view-ref view="tl-ai-core/admin/activity/usage.view.xml">
+						<bind
+							channel="period"
+							to="period"
+						/>
+					</view-ref>
+				</tab>
+				<tab id="usage-table">
+					<label>
+						<en>Consumption by month</en>
+						<de>Verbrauch nach Monat</de>
+					</label>
+					<access-control operation="Administration"/>
+					<view-ref view="tl-ai-core/admin/activity/usage-table.view.xml">
 						<bind
 							channel="period"
 							to="period"

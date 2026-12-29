@@ -45,20 +45,20 @@ public interface FlowControlCommon {
 	String ARG_MOUSE_BUTTONS = "mouseButtons";
 
 	/**
-	 * Name of the command the client sends before the context menu of the diagram opens, so that
-	 * the menu targets the selection the context menu was opened on.
+	 * Name of the command the client sends before the context menu around the diagram opens, so that
+	 * the menu learns the element it is opened on. The selection stays as it is.
 	 *
 	 * <p>
-	 * Its {@link #ARG_NODE_ID} names the selectable element under the pointer, and is missing for
-	 * the empty area of the diagram.
+	 * Its {@link #ARG_NODE_ID} names the selectable element under the pointer, or the one containing
+	 * the focused element for a menu requested by the keyboard. It is missing for the empty area of
+	 * the diagram. Without a context menu around the diagram, the command is not sent.
 	 * </p>
 	 */
 	String CMD_CONTEXT_MENU = "contextMenu";
 
 	/**
 	 * Name of the argument holding the ID of the diagram element a command of the client refers
-	 * to, see {@link #CMD_DISPATCH_CLICK} and
-	 * {@link #CMD_CONTEXT_MENU}.
+	 * to, see {@link #CMD_DISPATCH_CLICK} and {@link #CMD_CONTEXT_MENU}.
 	 */
 	String ARG_NODE_ID = "nodeId";
 

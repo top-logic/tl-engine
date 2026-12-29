@@ -49,7 +49,8 @@
    sie, wie in der Tabelle. Gewählt heißt Markenton und Kante (innerer Schatten links am Knoten (Anfangsseite in LTR), wie in der Tabelle);
    Zeigen auf einen gewählten Knoten steht danach. Die Kante steht nicht in :where: der Ring des Cursors (::after) ist
    ein eigenes Element, der Schatten übermalt nichts, was Ablegen setzt (drag.css setzt Fläche und Rahmen). */
-:where(.tl-tree__node:hover) {
+/* Ein gesperrter Knoten ("locked") lässt sich nicht auswählen: Zeigen auf ihn verspricht nichts, er behält seine Fläche. */
+:where(.tl-tree__node:not([data-tl-state~="locked"]):hover) {
   background: var(--tl-surface-interactive-hover);
 }
 
@@ -63,6 +64,19 @@
 
 .tl-tree__node[aria-selected="true"] {
   box-shadow: inset var(--tl-border-width-accent) 0 0 0 var(--tl-border-selected);
+}
+
+.tl-tree__node[data-tl-state~="locked"] {
+  cursor: default;
+}
+
+/* Lässt sich ein gesperrter Knoten ziehen, zeigt er den Griff, wie in der Tabelle. */
+.tl-tree__node[data-tl-state~="locked"][draggable="true"] {
+  cursor: grab;
+}
+
+.tl-tree__node[data-tl-state~="locked"][draggable="true"]:active {
+  cursor: grabbing;
 }
 
 .tl-tree__spacer {

@@ -97,9 +97,16 @@
   transition: box-shadow var(--tl-duration-fast) var(--tl-easing-standard);
 }
 
-.tl-item[role="option"]:hover,
-.tl-columns__column[role="option"]:hover {
+/* Ein gesperrter Eintrag ("locked") lässt sich nicht auswählen: Zeigen auf ihn verspricht nichts. */
+.tl-item[role="option"]:not([data-tl-state~="locked"]):hover,
+.tl-columns__column[role="option"]:not([data-tl-state~="locked"]):hover {
   box-shadow: 0 0 0 var(--tl-space-2xs) var(--tl-surface-state-hover-strong);
+}
+
+/* So schwer wie die Regel der Option oben: eine Karte, die sich ziehen lässt, behält ihren Griff (data-grid.css). */
+:where(.tl-item)[role="option"][data-tl-state~="locked"],
+:where(.tl-columns__column)[role="option"][data-tl-state~="locked"] {
+  cursor: default;
 }
 
 .tl-item[aria-selected="true"]::after,

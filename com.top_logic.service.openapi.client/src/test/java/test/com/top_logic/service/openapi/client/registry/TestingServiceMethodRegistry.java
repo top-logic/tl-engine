@@ -5,20 +5,10 @@
  */
 package test.com.top_logic.service.openapi.client.registry;
 
-import org.apache.hc.client5.http.SystemDefaultDnsResolver;
-import org.apache.hc.client5.http.impl.DefaultSchemePortResolver;
 import org.apache.hc.client5.http.impl.classic.HttpClientBuilder;
 import org.apache.hc.client5.http.impl.classic.HttpClients;
-import org.apache.hc.client5.http.impl.io.DefaultHttpClientConnectionOperator;
-import org.apache.hc.client5.http.impl.io.ManagedHttpClientConnectionFactory;
-import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManager;
+import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
 import org.apache.hc.client5.http.io.HttpClientConnectionManager;
-import org.apache.hc.client5.http.io.HttpClientConnectionOperator;
-import org.apache.hc.client5.http.ssl.TlsSocketStrategy;
-import org.apache.hc.core5.http.config.RegistryBuilder;
-import org.apache.hc.core5.pool.PoolConcurrencyPolicy;
-import org.apache.hc.core5.pool.PoolReusePolicy;
-import org.apache.hc.core5.util.TimeValue;
 
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.InstantiationContext;
@@ -54,13 +44,9 @@ public class TestingServiceMethodRegistry extends ServiceMethodRegistry {
 	 * network connection.
 	 */
 	private static HttpClientConnectionManager newConnectionManager() {
-		HttpClientConnectionOperator operator = new DefaultHttpClientConnectionOperator(
-			HttpUnitConnectionSocketFactory.getSocketFactory(),
-			DefaultSchemePortResolver.INSTANCE,
-			SystemDefaultDnsResolver.INSTANCE,
-			RegistryBuilder.<TlsSocketStrategy> create().build());
-		return new PoolingHttpClientConnectionManager(operator, PoolConcurrencyPolicy.STRICT, PoolReusePolicy.LIFO,
-			TimeValue.NEG_ONE_MILLISECOND, ManagedHttpClientConnectionFactory.INSTANCE);
+		return PoolingHttpClientConnectionManagerBuilder.create()
+			.setDetachedSocketFactory(HttpUnitConnectionSocketFactory.getSocketFactory())
+			.build();
 	}
 
 }

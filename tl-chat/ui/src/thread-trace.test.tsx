@@ -6,7 +6,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { Thread } from './thread'
 import { chatReducer, type ChatAction } from './reducer'
 import { bundle, type Language } from './i18n'
-import type { ChatMessage } from './types'
+import type { ApprovalOutcome, ChatMessage } from './types'
 import { buttonName } from '../test/buttons'
 
 /**
@@ -116,6 +116,35 @@ describe('the recorded approval', () => {
       { type: 'END_RUN', runId: 'r1' },
     ]
     expect(await openTrace(denied, 'de')).toContain('abgelehnt')
+  })
+})
+
+/** The summary is the commit message of the call, which words the change as done. */
+describe('the change of a recorded approval', () => {
+  const asked = APPROVED.slice(0, -2).map((action) =>
+    action.type === 'ADD_APPROVAL' ? { ...action, summary: 'Rechnung angelegt' } : action,
+  )
+  const ended = (outcome: ApprovalOutcome): ChatAction[] => [
+    ...asked,
+    { type: 'RESOLVE_APPROVAL', approvalRequestId: 'p1', outcome },
+    { type: 'END_RUN', runId: 'r1' },
+  ]
+
+  it('reads as planned while the approval waits', async () => {
+    expect(await openTrace(asked, 'de', false)).toContain('Geplant: Rechnung angelegt')
+  })
+
+  it.each(['REJECTED', 'TIMED_OUT', 'CANCELLED', 'INTERRUPTED'] as const)('reads as not done after %s', async (outcome) => {
+    const html = await openTrace(ended(outcome), 'de', false)
+    expect(html).toContain('Nicht ausgeführt: Rechnung angelegt')
+    expect(html).not.toContain('Geplant')
+  })
+
+  it('stands alone once the call was approved', async () => {
+    const html = await openTrace(ended('APPROVED'), 'de', false)
+    expect(html).toContain('Rechnung angelegt')
+    expect(html).not.toContain('Geplant')
+    expect(html).not.toContain('Nicht ausgeführt')
   })
 })
 

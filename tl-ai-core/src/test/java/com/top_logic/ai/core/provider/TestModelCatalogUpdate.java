@@ -211,7 +211,8 @@ public class TestModelCatalogUpdate extends BasicTestCase {
 	 * A reset removes the stored catalog, and the bundled copy applies at once and after a restart.
 	 */
 	public void testResetAppliesTheBundledCatalog() {
-		ModelInfo bundled = ModelsDevFetcher.loadSnapshot(Map.of(PROVIDER_ID, Set.of(MODEL))).get(MODEL);
+		ModelInfo bundled = ModelsDevFetcher.loadSnapshot(Map.of(PROVIDER_ID, Set.of(MODEL)))
+				.get(PROVIDER_ID).get(MODEL);
 		_service = start(url(), null);
 		_service.updateCatalog();
 
@@ -237,7 +238,8 @@ public class TestModelCatalogUpdate extends BasicTestCase {
 	 */
 	public void testModelMissingInTheUpdateKeepsTheBundledMetadata() {
 		ModelInfo bundled =
-			ModelsDevFetcher.loadSnapshot(Map.of(PROVIDER_ID, Set.of(BUNDLED_ONLY_MODEL))).get(BUNDLED_ONLY_MODEL);
+			ModelsDevFetcher.loadSnapshot(Map.of(PROVIDER_ID, Set.of(BUNDLED_ONLY_MODEL)))
+				.get(PROVIDER_ID).get(BUNDLED_ONLY_MODEL);
 		assertNotNull("The bundled catalog lists the test model.", bundled);
 		_service = start(url(), null);
 		_service.updateCatalog();

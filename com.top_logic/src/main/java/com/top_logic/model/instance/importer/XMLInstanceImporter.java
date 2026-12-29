@@ -19,6 +19,8 @@ import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 import org.apache.commons.codec.binary.Base64;
 
@@ -62,6 +64,7 @@ import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
 import com.top_logic.model.access.StorageMapping;
 import com.top_logic.model.factory.TLFactory;
+import com.top_logic.model.fallback.StorageWithFallback;
 import com.top_logic.model.instance.exporter.Resolvers;
 import com.top_logic.model.instance.exporter.XMLInstanceExporter;
 import com.top_logic.model.instance.importer.resolver.InstanceResolver;
@@ -598,15 +601,26 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 
 	/**
 	 * Stores the values of the given description to the given object.
+	 *
+	 * <p>
+	 * The value of an attribute with fallback is not stored, if the description also contains its
+	 * storage attribute: it may be inherited, see
+	 * {@link StorageWithFallback#isStorageDescribed(TLStructuredType, TLStructuredTypePart, Predicate)}.
+	 * </p>
 	 */
 	private TLObject importObject(ObjectConf config, TLObject obj) {
 		addObject(config.getId(), obj);
 		TLClass type = (TLClass) obj.tType();
+		Set<String> described =
+			config.getAttributes().stream().map(AttributeValueConf::getName).collect(Collectors.toSet());
 		for (AttributeValueConf valueConf : config.getAttributes()) {
 			String attrName = valueConf.getName();
 			TLStructuredTypePart part = type.getPart(attrName);
 			if (part == null) {
 				_log.error(I18NConstants.NO_SUCH_PART__ATTR_TYPE_LOC.fill(attrName, type, valueConf.location()));
+				continue;
+			}
+			if (StorageWithFallback.isStorageDescribed(type, part, described::contains)) {
 				continue;
 			}
 

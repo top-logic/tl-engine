@@ -78,6 +78,17 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey3 ERROR_ATTACHMENT_REFUSED__PLACE_FILE_PROBLEM;
 
 	/**
+	 * @en The issue tracker of "{0}" did not confirm that it attached the file "{1}": {2} Check the
+	 *     issue before attaching the file again.
+	 */
+	public static ResKey3 ERROR_ATTACHMENT_NOT_CONFIRMED__PLACE_FILE_PROBLEM;
+
+	/**
+	 * @en The issue tracker {0} answers in an unexpected way: {1}
+	 */
+	public static ResKey2 ERROR_UNEXPECTED_ANSWER__TRACKER_PROBLEM;
+
+	/**
 	 * @en "{0}" is not a known type of issue tracker. The known types are: {1}.
 	 */
 	public static ResKey2 ERROR_UNKNOWN_PROVIDER_TYPE__TYPE_KNOWN;
@@ -113,31 +124,6 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @en The user name must not contain a colon.
 	 */
 	public static ResKey ERROR_INVALID_USER;
-
-	/**
-	 * @en The host name is unknown.
-	 */
-	public static ResKey REASON_UNKNOWN_HOST;
-
-	/**
-	 * @en No connection to this address can be established.
-	 */
-	public static ResKey REASON_CONNECTION_REFUSED;
-
-	/**
-	 * @en There was no answer in time.
-	 */
-	public static ResKey REASON_TIMEOUT;
-
-	/**
-	 * @en The secure connection (TLS) could not be established.
-	 */
-	public static ResKey REASON_NO_SECURE_CONNECTION;
-
-	/**
-	 * @en The secure connection (TLS) could not be established: {0}
-	 */
-	public static ResKey1 REASON_NO_SECURE_CONNECTION__DETAIL;
 
 	static {
 		initConstants(I18NConstants.class);

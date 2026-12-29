@@ -1,0 +1,179 @@
+<?xml version="1.0"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+	<modelVersion>4.0.0</modelVersion>
+
+	<parent>
+		<relativePath>../tl-parent-core/internal</relativePath>
+		<groupId>com.top-logic</groupId>
+		<artifactId>tl-parent-core-internal</artifactId>
+		<version>8.1.0-SNAPSHOT</version>
+	</parent>
+
+	<artifactId>tl-tracker-jira</artifactId>
+	<name>${project.artifactId}</name>
+	<description>Issue tracker connection to Jira Cloud and Jira Data Center: the issues of a project, through clients generated from the OpenAPI descriptions of Atlassian.</description>
+	<url>https://github.com/top-logic/tl-engine/</url>
+
+	<properties>
+		<!--
+			The day the descriptions src/main/openapi/jira-cloud-platform-v<2|3>.<day>.trimmed.json were
+			downloaded: Atlassian publishes them without a version. The client for Jira Data Center is
+			generated from version 2 of the REST API of Jira Cloud, see corrections-datacenter.json. For an
+			update see the article issue-trackers of tl-tracker.
+		-->
+		<jira.description.date>2026-12-29</jira.description.date>
+		<jira.cloud.client.package>com.top_logic.tracker.jira.cloud.client</jira.cloud.client.package>
+		<jira.datacenter.client.package>com.top_logic.tracker.jira.datacenter.client</jira.datacenter.client.package>
+	</properties>
+
+	<dependencies>
+		<dependency>
+			<groupId>com.top-logic</groupId>
+			<artifactId>tl-tracker</artifactId>
+		</dependency>
+		<!-- Runtime of the generated clients. -->
+		<dependency>
+			<groupId>com.fasterxml.jackson.core</groupId>
+			<artifactId>jackson-databind</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>com.fasterxml.jackson.core</groupId>
+			<artifactId>jackson-annotations</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>com.fasterxml.jackson.datatype</groupId>
+			<artifactId>jackson-datatype-jsr310</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>jakarta.annotation</groupId>
+			<artifactId>jakarta.annotation-api</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.commonmark</groupId>
+			<artifactId>commonmark</artifactId>
+		</dependency>
+
+		<dependency>
+			<groupId>com.top-logic</groupId>
+			<artifactId>tl-basic</artifactId>
+			<type>test-jar</type>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>com.top-logic</groupId>
+			<artifactId>tl-core</artifactId>
+			<type>test-jar</type>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>com.top-logic</groupId>
+			<artifactId>tl-tracker</artifactId>
+			<type>test-jar</type>
+			<scope>test</scope>
+		</dependency>
+	</dependencies>
+
+	<build>
+		<plugins>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-enforcer-plugin</artifactId>
+				<executions>
+					<execution>
+						<id>api-description</id>
+						<phase>validate</phase>
+						<goals>
+							<goal>enforce</goal>
+						</goals>
+						<configuration>
+							<rules>
+								<requireFilesExist>
+									<files>
+										<file>${project.basedir}/src/main/openapi/jira-cloud-platform-v2.${jira.description.date}.trimmed.json</file>
+										<file>${project.basedir}/src/main/openapi/jira-cloud-platform-v3.${jira.description.date}.trimmed.json</file>
+									</files>
+									<message>A description of the API is missing: src/main/openapi/jira-cloud-platform-v&lt;2|3&gt;.${jira.description.date}.trimmed.json. For an update see the article issue-trackers of tl-tracker, section "Updating the generated clients".</message>
+								</requireFilesExist>
+							</rules>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
+			<plugin>
+				<groupId>org.openapitools</groupId>
+				<artifactId>openapi-generator-maven-plugin</artifactId>
+				<executions>
+					<execution>
+						<?m2e execute onConfiguration?>
+						<id>jira-cloud-client</id>
+						<goals>
+							<goal>generate</goal>
+						</goals>
+						<configuration>
+							<inputSpec>${project.basedir}/src/main/openapi/jira-cloud-platform-v3.${jira.description.date}.trimmed.json</inputSpec>
+							<apiPackage>${jira.cloud.client.package}.api</apiPackage>
+							<modelPackage>${jira.cloud.client.package}.model</modelPackage>
+							<invokerPackage>${jira.cloud.client.package}</invokerPackage>
+						</configuration>
+					</execution>
+					<execution>
+						<?m2e execute onConfiguration?>
+						<id>jira-datacenter-client</id>
+						<goals>
+							<goal>generate</goal>
+						</goals>
+						<configuration>
+							<inputSpec>${project.basedir}/src/main/openapi/jira-cloud-platform-v2.${jira.description.date}.trimmed.json</inputSpec>
+							<apiPackage>${jira.datacenter.client.package}.api</apiPackage>
+							<modelPackage>${jira.datacenter.client.package}.model</modelPackage>
+							<invokerPackage>${jira.datacenter.client.package}</invokerPackage>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-checkstyle-plugin</artifactId>
+				<executions>
+					<execution>
+						<id>unused-imports</id>
+						<configuration>
+							<!-- Without the generated clients. -->
+							<sourceDirectories>
+								<sourceDirectory>${project.build.sourceDirectory}</sourceDirectory>
+							</sourceDirectories>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
+			<plugin>
+				<artifactId>maven-compiler-plugin</artifactId>
+				<configuration>
+					<compilerArgs combine.children="append">
+						<!-- The JavaDoc of the generated clients is not checked. -->
+						<arg>-Xdoclint/package:-${jira.cloud.client.package},-${jira.cloud.client.package}.*,-${jira.datacenter.client.package},-${jira.datacenter.client.package}.*</arg>
+					</compilerArgs>
+				</configuration>
+			</plugin>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-javadoc-plugin</artifactId>
+				<configuration>
+					<!-- No JavaDoc and no messages for the generated clients. -->
+					<excludePackageNames>${jira.cloud.client.package}:${jira.cloud.client.package}.*:${jira.datacenter.client.package}:${jira.datacenter.client.package}.*</excludePackageNames>
+				</configuration>
+			</plugin>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-surefire-plugin</artifactId>
+				<configuration>
+					<systemPropertyVariables>
+						<!-- The test server answers with the examples of the descriptions. -->
+						<tl.tracker.jira.cloud.description>${project.basedir}/src/main/openapi/jira-cloud-platform-v3.${jira.description.date}.trimmed.json</tl.tracker.jira.cloud.description>
+						<tl.tracker.jira.datacenter.description>${project.basedir}/src/main/openapi/jira-cloud-platform-v2.${jira.description.date}.trimmed.json</tl.tracker.jira.datacenter.description>
+					</systemPropertyVariables>
+				</configuration>
+			</plugin>
+		</plugins>
+	</build>
+</project>

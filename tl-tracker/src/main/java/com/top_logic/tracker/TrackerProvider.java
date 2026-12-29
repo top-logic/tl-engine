@@ -47,6 +47,8 @@ public interface TrackerProvider {
 	 * @param place
 	 *        The name of the place, one of the {@link #places()}.
 	 * @return The issues of the place.
+	 * @throws TopLogicException
+	 *         If the text cannot be the name of a place of the tracker.
 	 */
 	IssueTracker tracker(String place);
 

@@ -256,6 +256,7 @@ The remaining features are single modules, declared like any other dependency (w
 | Chat tab of the AI agents | (part of `tl-starter-ai`) | `tl-chat-classic` |
 | Browser tools of the AI agents (a real Chromium through Playwright) | `tl-ai-browser` | `tl-ai-browser` |
 | Single sign-on (pac4j) | `tl-security-auth-pac4j` | `tl-security-auth-pac4j` |
+| Issues of an external issue tracker (article `issue-trackers`) | `tl-tracker-trac`, `tl-tracker-jira`, `tl-tracker-gitea`, `tl-tracker-github` | (the same, without user interface) |
 | OpenAPI client / server | `tl-service-openapi-client` / `tl-service-openapi-server` | `tl-service-openapi-client-classic` / `tl-service-openapi-server-classic` (with the import and export in the service administration) |
 | Components, layouts, commands and JSP pages, the `LayoutServlet` | (part of `tl-starter-react`) | `tl-core-classic` (part of `tl-starter-classic`) |
 | Forms, tables and structures of model objects, model editor, administration pages | (part of `tl-starter-react`) | `tl-element-classic` (part of `tl-starter-classic`) |

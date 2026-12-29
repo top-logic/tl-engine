@@ -1,5 +1,5 @@
 ---
-description: Read before letting an application read, search, file, comment on or change issues (tickets) in an external issue tracker or attach files to them, or before connecting a further kind of tracker - the module tl-tracker with TrackerService, createProvider for a configured connection, TrackerConnectionKey and places for connections managed by users, TrackerProviderType and provider-types, TrackerProvider, IssueTracker (search, attach, acceptsAttachments), AttachmentException, TrackerConnectionSettings, TrackerFailures, the credentials of a connection and the in-memory tracker for tests.
+description: Read before letting an application read, search, file, comment on or change issues (tickets) in an external issue tracker or attach files to them, or before connecting a further kind of tracker - the module tl-tracker with TrackerService, createProvider for a configured connection, TrackerConnectionKey and places for connections managed by users, TrackerProviderType and provider-types, TrackerProvider, IssueTracker (search, attach, acceptsAttachments), AttachmentException, TrackerConnectionSettings, the credentials of a connection, the connectors tl-tracker-trac, tl-tracker-jira, tl-tracker-gitea and tl-tracker-github with the permissions they need, the base classes of a connector (TrackerClient, FileUpload, AbstractTrackerProviderType), updating the clients generated from OpenAPI descriptions (tools/trim-openapi.py), and the in-memory tracker for tests.
 order: 75
 ---
 
@@ -7,7 +7,8 @@ order: 75
 
 The module `tl-tracker` gives an application uniform access to the issues of external issue trackers.
 It contains the contract and the service; each kind of tracker is connected by a module of its own,
-which registers a `TrackerProviderType`.
+which registers a `TrackerProviderType`. An application depends on the modules of the trackers it
+uses, see [Connectors](#connectors).
 
 | Class | Role |
 |---|---|
@@ -15,6 +16,39 @@ which registers a `TrackerProviderType`.
 | `TrackerProviderType` | A kind of tracker. Creates the provider of a connection and says how its credentials are sent. |
 | `TrackerProvider` | One connection: a server with credentials. Lists the places of the server and gives access to their issues. |
 | `IssueTracker` | The issues of one place, e.g. of a repository, a project or a component. |
+
+## Connectors
+
+| Module | Type | Place | URL | Credentials |
+|---|---|---|---|---|
+| `tl-tracker-trac` | `trac` | component | the Trac environment; it needs the plugin TracXMLRPC | user name and password |
+| `tl-tracker-jira` | `jira-cloud` | key of a project | the site, e.g. `https://example.atlassian.net` | e-mail address of the account as user name, and API token |
+| `tl-tracker-jira` | `jira-datacenter` | key of a project | the Jira with its context path | personal access token |
+| `tl-tracker-gitea` | `gitea` | `owner/repository` | the server | access token |
+| `tl-tracker-github` | `github` | `owner/repository` | empty for github.com, or a GitHub Enterprise Server | personal access token |
+
+The user of the connection needs these permissions:
+
+- **Trac**: `XML_RPC`, `TICKET_VIEW`, `TICKET_CREATE`, `TICKET_APPEND` (comments and attachments),
+  `TICKET_MODIFY`, and what the workflow requires for closing a ticket.
+- **Jira**: browse the project; create, edit, comment on and transition its issues; create
+  attachments.
+- **Gitea**: a token with the scopes `write:issue`, `read:repository` and `read:user`; write access to
+  the repository for labels and for changing issues of other users.
+- **GitHub**: a classic token with the scope `repo`, or a fine-grained one with the repository
+  permission *Issues* (read and write).
+
+What differs between them:
+
+| | Labels | Search | Attachments |
+|---|---|---|---|
+| Trac | the keywords of a ticket, free text | the text as it stands | yes. Trac does not check its size limit here, only a web server in front of it does. |
+| Jira | free text without white space | all words in the title, or all in the description | if switched on in Jira |
+| Gitea | those of the repository | the index of the server, with comments | if switched on for the server |
+| GitHub | those of the repository | the text as it stands, up to 256 characters; only the first 1000 hits | no |
+
+Trac and Jira close an issue through their workflow. If the workflow offers no fitting transition, the
+change is refused with the transitions there are.
 
 ## Opening a connection
 
@@ -64,9 +98,11 @@ Not every tracker takes attachments. Ask `acceptsAttachments()` before offering 
 | `TOO_LARGE` | A smaller file may be accepted. |
 | `PERMISSION_DENIED` | The credentials of the connection may not attach files. |
 | `FILE_REFUSED` | The tracker does not accept this file for the reason given in the message, e.g. its type. |
+| `NOT_CONFIRMED` | The tracker did not answer, or answered with an internal error. The file may be attached nevertheless: look at the issue before attaching it again. |
 
-Any other `TopLogicException` is not about the file, e.g. an unreachable server or a missing issue. In
-all cases the issue itself is unchanged.
+With any other reason the file is not attached. A file that is already attached under the same name is
+kept. Any other `TopLogicException` is not about the file, e.g. rejected
+credentials or a missing issue.
 
 ## Connecting a further kind of tracker
 
@@ -89,12 +125,59 @@ register the type in the configuration of the module:
   `usesUser()` is `true`. Override `credentials` for anything else.
 - Authenticate each request with `TrackerConnectionSettings.authenticate`, which reports a missing
   secret. The URL in the settings is already checked: it ends with a slash and contains no credentials.
-- Report a request without answer with `TrackerFailures.unreachable`, and refused attachments with the
-  factory methods of `AttachmentException`.
-- Send requests with the client library of the tracker or a generated client, see also
+- Send requests with the client library of the tracker or a client generated from its OpenAPI
+  description, see also
   [an HTTP consumer](doc:credentials/credential-providers#a-consumer-of-an-http-service).
+
+The base classes of the existing connectors make all trackers report the same situation in the same
+way:
+
+- `TrackerClient` adds the credentials to the requests of the client library, repeats a request with
+  fresh credentials after a 401, and translates a failed request with `refusal` and
+  `attachmentRefusal`.
+- `FileUpload` writes a file as `multipart/form-data` body. Generated clients damage a file name with
+  umlauts.
+- `AbstractTrackerProviderType` has the configuration of the timeout.
+- `RepositoryPlace` reads a place `owner/repository`.
+
+## Updating the generated clients
+
+The clients of Jira, Gitea and GitHub are generated in the build by the `openapi-generator` from a
+description of the API in `src/main/openapi/` of the module. The folder contains:
+
+- `*.trimmed.json`: the description of the vendor, reduced to the operations used.
+- `operations*.txt`: these operations. An operation used additionally is added here.
+- `corrections*.json`: what is changed in the description, each entry with its reason.
+
+To update a description or the list of operations, download the original and run, in the folder of the
+module:
+
+```bash
+python3 ../tools/trim-openapi.py <original.json> src/main/openapi/<name>.trimmed.json \
+	src/main/openapi/operations.txt src/main/openapi/corrections.json
+```
+
+| Module | Original |
+|---|---|
+| `tl-tracker-gitea` | `<server>/swagger.v1.json` of a Gitea of the new version |
+| `tl-tracker-github` | `descriptions/api.github.com/api.github.com.2022-11-28.json` in the repository `github/rest-api-description` |
+| `tl-tracker-jira`, Cloud | `https://developer.atlassian.com/cloud/jira/platform/swagger-v3.v3.json` |
+| `tl-tracker-jira`, Data Center | `https://developer.atlassian.com/cloud/jira/platform/swagger.v3.json` |
+
+Delete the previous file, set the version in the properties of the `pom.xml` and in
+`META-INF/tl-libraries/api-description.cdx.json`, check that the license has not changed, and run the
+tests of the module.
+
+The client for Jira Data Center is generated from the description of version 2 of the API of Jira
+*Cloud*: it has the same operations, and Atlassian publishes the one of Data Center without a license.
+`corrections-datacenter.json` contains the differences. If Atlassian removes one of these operations
+from version 2, keep the present description.
 
 ## Tests
 
-The test jar of `tl-tracker` contains the `InMemoryTrackerType`. Its trackers keep issues, comments and
+The test jar of `tl-tracker` contains `TrackerTestCase`, the base class for the tests of a connector,
+which fails if a secret appears in the log or in an error, and `TrackerContainerSetup`, which runs a
+tracker in a container and skips the tests on a machine without Docker.
+
+It also contains the `InMemoryTrackerType`. Its trackers keep issues, comments and
 attachments in memory; a test sets their size limit for attachments, missing permissions and failures.

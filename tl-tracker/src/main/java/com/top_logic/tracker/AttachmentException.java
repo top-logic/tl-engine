@@ -48,7 +48,14 @@ public class AttachmentException extends TopLogicException {
 		 * The tracker does not accept this file for another reason, which the message names, e.g.
 		 * its type.
 		 */
-		FILE_REFUSED;
+		FILE_REFUSED,
+
+		/**
+		 * The tracker did not confirm that it attached the file, e.g. because it did not answer in time.
+		 * The file may be attached nevertheless, which a look at the issue shows. With any other reason,
+		 * the file is not attached.
+		 */
+		NOT_CONFIRMED;
 
 	}
 
@@ -116,6 +123,21 @@ public class AttachmentException extends TopLogicException {
 	public static AttachmentException fileRefused(String tracker, String file, String problem) {
 		return new AttachmentException(Reason.FILE_REFUSED,
 			I18NConstants.ERROR_ATTACHMENT_REFUSED__PLACE_FILE_PROBLEM.fill(tracker, file, problem));
+	}
+
+	/**
+	 * The error of a tracker that did not tell whether it attached the file.
+	 *
+	 * @param tracker
+	 *        The {@link IssueTracker#name() name} of the tracker.
+	 * @param file
+	 *        The name of the file.
+	 * @param problem
+	 *        What happened instead: a text or a {@link ResKey}.
+	 */
+	public static AttachmentException notConfirmed(String tracker, String file, Object problem) {
+		return new AttachmentException(Reason.NOT_CONFIRMED,
+			I18NConstants.ERROR_ATTACHMENT_NOT_CONFIRMED__PLACE_FILE_PROBLEM.fill(tracker, file, problem));
 	}
 
 }

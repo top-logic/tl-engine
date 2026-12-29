@@ -19,6 +19,16 @@
 			<groupId>com.top-logic</groupId>
 			<artifactId>tl-core</artifactId>
 		</dependency>
+		<dependency>
+			<!-- Writes the body of an uploaded file. -->
+			<groupId>org.apache.httpcomponents.client5</groupId>
+			<artifactId>httpclient5</artifactId>
+		</dependency>
+		<dependency>
+			<!-- Tells an answer that is no JSON. -->
+			<groupId>com.fasterxml.jackson.core</groupId>
+			<artifactId>jackson-core</artifactId>
+		</dependency>
 
 		<dependency>
 			<groupId>com.top-logic</groupId>
@@ -30,6 +40,12 @@
 			<groupId>com.top-logic</groupId>
 			<artifactId>tl-core</artifactId>
 			<type>test-jar</type>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<!-- For the tests of the modules connecting a tracker. -->
+			<groupId>org.testcontainers</groupId>
+			<artifactId>testcontainers</artifactId>
 			<scope>test</scope>
 		</dependency>
 	</dependencies>

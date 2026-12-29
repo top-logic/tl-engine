@@ -1,0 +1,152 @@
+<?xml version="1.0"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+	<modelVersion>4.0.0</modelVersion>
+
+	<parent>
+		<relativePath>../tl-parent-core/internal</relativePath>
+		<groupId>com.top-logic</groupId>
+		<artifactId>tl-parent-core-internal</artifactId>
+		<version>8.1.0-SNAPSHOT</version>
+	</parent>
+
+	<artifactId>tl-tracker-github</artifactId>
+	<name>${project.artifactId}</name>
+	<description>Issue tracker connection to GitHub: the issues of a repository, through a client generated from the OpenAPI description of the GitHub REST API.</description>
+	<url>https://github.com/top-logic/tl-engine/</url>
+
+	<properties>
+		<!--
+			The version of the GitHub REST API the client is generated from and names in its requests. Its
+			description is src/main/openapi/api.github.com.<version>.trimmed.json: the one of the repository
+			github/rest-api-description at the given commit, trimmed to the operations used. For an update
+			see the article issue-trackers of tl-tracker.
+		-->
+		<github.api.version>2022-11-28</github.api.version>
+		<github.description.commit>99b1432b55b9a71d0881fd792a87f1807cf4c8f2</github.description.commit>
+		<github.client.package>com.top_logic.tracker.github.client</github.client.package>
+	</properties>
+
+	<dependencies>
+		<dependency>
+			<groupId>com.top-logic</groupId>
+			<artifactId>tl-tracker</artifactId>
+		</dependency>
+		<!-- Runtime of the generated client. -->
+		<dependency>
+			<groupId>com.fasterxml.jackson.core</groupId>
+			<artifactId>jackson-databind</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>com.fasterxml.jackson.core</groupId>
+			<artifactId>jackson-annotations</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>com.fasterxml.jackson.datatype</groupId>
+			<artifactId>jackson-datatype-jsr310</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>jakarta.annotation</groupId>
+			<artifactId>jakarta.annotation-api</artifactId>
+		</dependency>
+
+		<dependency>
+			<groupId>com.top-logic</groupId>
+			<artifactId>tl-basic</artifactId>
+			<type>test-jar</type>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>com.top-logic</groupId>
+			<artifactId>tl-core</artifactId>
+			<type>test-jar</type>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>com.top-logic</groupId>
+			<artifactId>tl-tracker</artifactId>
+			<type>test-jar</type>
+			<scope>test</scope>
+		</dependency>
+	</dependencies>
+
+	<build>
+		<plugins>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-enforcer-plugin</artifactId>
+				<executions>
+					<execution>
+						<id>api-description</id>
+						<phase>validate</phase>
+						<goals>
+							<goal>enforce</goal>
+						</goals>
+						<configuration>
+							<rules>
+								<requireFilesExist>
+									<files>
+										<file>${project.basedir}/src/main/openapi/api.github.com.${github.api.version}.trimmed.json</file>
+									</files>
+									<message>The description of the API is missing: src/main/openapi/api.github.com.${github.api.version}.trimmed.json. For an update see the article issue-trackers of tl-tracker, section "Updating the generated clients".</message>
+								</requireFilesExist>
+							</rules>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
+			<plugin>
+				<groupId>org.openapitools</groupId>
+				<artifactId>openapi-generator-maven-plugin</artifactId>
+				<executions>
+					<execution>
+						<?m2e execute onConfiguration?>
+						<id>github-client</id>
+						<goals>
+							<goal>generate</goal>
+						</goals>
+						<configuration>
+							<inputSpec>${project.basedir}/src/main/openapi/api.github.com.${github.api.version}.trimmed.json</inputSpec>
+							<apiPackage>${github.client.package}.api</apiPackage>
+							<modelPackage>${github.client.package}.model</modelPackage>
+							<invokerPackage>${github.client.package}</invokerPackage>
+							<!-- An integer without format is a long: identifiers of GitHub exceed the range of an int. -->
+							<typeMappings>integer=Long</typeMappings>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-checkstyle-plugin</artifactId>
+				<executions>
+					<execution>
+						<id>unused-imports</id>
+						<configuration>
+							<!-- Without the generated client. -->
+							<sourceDirectories>
+								<sourceDirectory>${project.build.sourceDirectory}</sourceDirectory>
+							</sourceDirectories>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
+			<plugin>
+				<artifactId>maven-compiler-plugin</artifactId>
+				<configuration>
+					<compilerArgs combine.children="append">
+						<!-- The JavaDoc of the generated client is not checked. -->
+						<arg>-Xdoclint/package:-${github.client.package},-${github.client.package}.*</arg>
+					</compilerArgs>
+				</configuration>
+			</plugin>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-javadoc-plugin</artifactId>
+				<configuration>
+					<!-- No JavaDoc and no messages for the generated client. -->
+					<excludePackageNames>${github.client.package}:${github.client.package}.*</excludePackageNames>
+				</configuration>
+			</plugin>
+		</plugins>
+	</build>
+</project>

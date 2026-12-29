@@ -133,8 +133,9 @@ public interface IssueTracker {
 	 * The text is not case-sensitive and has no syntax: a character with a meaning in the query
 	 * language of the tracker, e.g. a quote, is part of the text or separates its words, but never
 	 * changes the query. A tracker with a word index finds the issues containing all words of the
-	 * text, also if they are not next to each other. The order of the issues is up to the tracker,
-	 * e.g. by relevance; it is the same for all pages.
+	 * text, also if they are not next to each other. It may need them all in the title or all in the
+	 * description, and may find an issue by its comments. The order of the issues is up to the
+	 * tracker, e.g. by relevance; it is the same for all pages.
 	 * </p>
 	 *
 	 * @param text
@@ -207,8 +208,8 @@ public interface IssueTracker {
 	 *        The content with its name and content type.
 	 * @return The attachment, with the name the tracker keeps it under.
 	 * @throws AttachmentException
-	 *         If the tracker takes no attachments, or refuses this file; see
-	 *         {@link AttachmentException#getReason()}.
+	 *         If the tracker takes no attachments, refuses this file, or does not confirm that it
+	 *         attached it; see {@link AttachmentException#getReason()}.
 	 */
 	IssueAttachment attach(int number, BinaryData file);
 

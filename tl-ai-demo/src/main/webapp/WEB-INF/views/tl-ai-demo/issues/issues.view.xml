@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Issues: what the demo's own issue tracker holds (com.top_logic.ai.demo.issues.DemoTracker), the
+	list on the left, the selected issue on the right (issue-detail.view.xml).
+	
+	The agent files an issue or writes a comment when a user reports a problem in the chat and
+	confirms the card (developer article ai/feedback). Nothing is changed here. If the variables
+	tl_feedback_* select another issue tracker, the reports go there and this page keeps what it has.
+	
+	The number of the selected issue stands in the address bar (issue/<number>), which is the link the
+	tracker gives the agent.
+-->
+<view>
+	<channels>
+		<channel name="selectedIssue"/>
+		<derived-channel name="issueNumber"
+			expr="if($issue == null, null, toString($issue.get(`demo.issues:Issue#number`)))"
+			inputs="selectedIssue as issue"
+			reverse="all(`demo.issues:Issue`).filter(i -> toString($i.get(`demo.issues:Issue#number`)) == $value).firstElement()"
+		/>
+	</channels>
+	<param-bindings>
+		<bind
+			channel="issueNumber"
+			prefix="issue"
+			route-param="issue"
+		/>
+	</param-bindings>
+	<adaptive-detail selection="selectedIssue">
+		<home-label>
+			<en>Issues</en>
+			<de>Issues</de>
+		</home-label>
+		<selector>
+			<panel>
+				<title>
+					<en>Issues</en>
+					<de>Issues</de>
+				</title>
+				<table
+					observed-types="demo.issues:Issue"
+					selection="selectedIssue"
+					types="demo.issues:Issue"
+				>
+					<columns>
+						<column
+							attribute="number"
+							sort="DESC"
+						/>
+						<column attribute="title"/>
+						<column attribute="state"/>
+						<column attribute="updatedAt"/>
+					</columns>
+					<rows>all(`demo.issues:Issue`)</rows>
+				</table>
+			</panel>
+		</selector>
+		<detail>
+			<view-ref view="tl-ai-demo/issues/issue-detail.view.xml">
+				<bind
+					channel="issue"
+					to="selectedIssue"
+				/>
+			</view-ref>
+		</detail>
+	</adaptive-detail>
+</view>

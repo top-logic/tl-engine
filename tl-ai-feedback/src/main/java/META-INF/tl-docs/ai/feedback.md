@@ -28,11 +28,13 @@ The application depends on the module and on the one that connects its kind of i
 | `tl_feedback_url` | `%FEEDBACK_URL%` | the address of the server, if the kind has no public one |
 | `tl_feedback_place` | `%FEEDBACK_PLACE%` | the repository, project or component the issues are filed in |
 | `tl_feedback_user` | `%FEEDBACK_USER%` | the user name, if the kind signs in with one |
-| `tl_feedback_token` | (secret) | the access token or password |
+| `tl_feedback_token` | (secret) | the access token or password, if the kind needs credentials |
 
 All issues are filed with this one account, so it needs the right to search, create, comment and attach, and no other. The access token is a [secret](doc:credentials/secret-stores) of the installation and is looked up at each use.
 
 `FeedbackService.problem()` says what is missing. As long as there is a problem, the skill is not offered (`<offered-if class="com.top_logic.ai.feedback.FeedbackCondition"/>`), the tools are left out, and both name the reason to an agent that is asked for them. Incomplete settings are also logged when the application starts.
+
+A kind of issue tracker of the application's own, a [`TrackerProviderType`](doc:issue-trackers) whose issues are objects of the application, needs no token: its `usesCredentials()` returns `false`. The demo application `tl-ai-demo` has one of the name `demo`.
 
 The skill `tl-feedback` belongs to `TL_SingleAgent`. An agent of the application names it in its `<skills>`. The tools are in the group `feedback`, which a [tool access policy](doc:ai/security/tool-access-configuration) has to grant.
 
@@ -53,3 +55,8 @@ The skill `tl-feedback` belongs to `TL_SingleAgent`. An agent of the application
 - `attachSessionLog` attaches the log of the chat as HTML for reading and as JSON with everything recorded, including the runs of subagents and the results of tools. It is read with the rights of the user: without the right to read the turns of a run (`tl.ai.execution:AgentExecution#transcriptHtml`), that run is missing. The card says what the log contains, and the skill asks for consent first.
 - If a file cannot be attached, the issue stays and the answer names the file and the reason. If the issue tracker did not confirm a file, the agent asks the user to look at the issue instead of sending it again.
 - A kind of issue tracker without attachments (GitHub) refuses the call before the user is asked; the agent offers to send the text alone.
+
+## Trying and testing it
+
+- `tl-ai-demo` files the issues in its own model, without a server and an account: tell Albert about a problem and look at the page *Issues*. The variables above select a real issue tracker instead.
+- `tl-ai-eval` holds conversations that test the skill, see [testing](doc:ai/testing#conversations-on-reporting-a-problem).

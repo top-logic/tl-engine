@@ -27,6 +27,7 @@ import com.top_logic.ai.core.message.ToolResultMessage;
 import com.top_logic.ai.core.message.ToolState;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.tools.ToolRegistry;
+import com.top_logic.ai.feedback.FeedbackService;
 
 /**
  * What a persona is told when {@code loadSkill} cannot hand over the skill it asked for.
@@ -367,7 +368,8 @@ public class SecDemoSkillAbsenceTest extends SecDemoPersonaTest {
 	 * Creates the test suite.
 	 */
 	public static Test suite() {
-		return suite(SecDemoSkillAbsenceTest.class, TopLogicAgentDefinitions.Module.INSTANCE);
+		return suite(SecDemoSkillAbsenceTest.class, TopLogicAgentDefinitions.Module.INSTANCE,
+			FeedbackService.Module.INSTANCE);
 	}
 
 }

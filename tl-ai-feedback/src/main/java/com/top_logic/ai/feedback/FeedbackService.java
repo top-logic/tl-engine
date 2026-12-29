@@ -104,6 +104,10 @@ public class FeedbackService extends ConfiguredManagedClass<FeedbackService.Conf
 		 * The access token or password of the account that files the issues.
 		 *
 		 * <p>
+		 * Not read for a kind of tracker that needs no credentials.
+		 * </p>
+		 *
+		 * <p>
 		 * The configuration names the secret, which lives in the secret storage of the installation.
 		 * </p>
 		 */
@@ -184,6 +188,9 @@ public class FeedbackService extends ConfiguredManagedClass<FeedbackService.Conf
 	}
 
 	private ResKey tokenProblem() {
+		if (!_type.usesCredentials()) {
+			return null;
+		}
 		String token;
 		try {
 			token = _token == null ? null : _token.lookup();

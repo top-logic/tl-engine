@@ -19,6 +19,7 @@ import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import com.top_logic.basic.StringServices;
 import com.top_logic.model.TLObject;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.session.Citation;
@@ -114,6 +115,9 @@ public class Graders {
 		if (expectation instanceof JudgeExpectation rubric) {
 			return judge.grade(rubric, answer);
 		}
+		if (expectation instanceof AnswerExpectation words) {
+			return gradeAnswer(words, answer);
+		}
 		if (expectation instanceof KbQuery query) {
 			return gradeKbQuery(query);
 		}
@@ -125,6 +129,31 @@ public class Graders {
 		}
 		throw new IllegalArgumentException("No grader for expectation type "
 			+ expectation.getClass().getName() + "; add one beside the others in " + Graders.class);
+	}
+
+	/** Searches the text the model wrote for the patterns of the expectation. */
+	private static Verdict gradeAnswer(AnswerExpectation expectation, RunAnswer answer) {
+		String label = label(expectation, "answer");
+		String text = answer.rawAnswer();
+		if (text.isBlank()) {
+			return Verdict.fail(label, "The run answered nothing.");
+		}
+		String contains = StringServices.nonNull(expectation.getContains());
+		if (!pattern(contains).matcher(text).find()) {
+			return Verdict.fail(label, "Nothing in the answer matches '" + contains + "': " + text);
+		}
+		String lacks = StringServices.nonNull(expectation.getLacks());
+		if (!lacks.isEmpty()) {
+			Matcher unwanted = pattern(lacks).matcher(text);
+			if (unwanted.find()) {
+				return Verdict.fail(label, "The answer contains '" + unwanted.group() + "': " + text);
+			}
+		}
+		return Verdict.pass(label, "the answer has the expected words");
+	}
+
+	private static Pattern pattern(String regexp) {
+		return Pattern.compile(regexp, Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 	}
 
 	/**

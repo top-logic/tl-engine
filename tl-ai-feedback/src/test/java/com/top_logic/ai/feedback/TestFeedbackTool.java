@@ -105,7 +105,7 @@ public class TestFeedbackTool extends BasicTestCase {
 
 	private static final byte[] PICTURE = { 1, 2, 3, 4 };
 
-	private FeedbackTrackerType.Tracker _tracker;
+	private FeedbackTracker _tracker;
 
 	private FeedbackService _service;
 
@@ -135,10 +135,10 @@ public class TestFeedbackTool extends BasicTestCase {
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
-		_tracker = FeedbackTrackerType.reset();
+		_tracker = FeedbackTracker.reset();
 		System.setProperty(TestFeedbackService.SECRET_NAME, TOKEN);
-		_service = TestFeedbackService.service(FeedbackTrackerType.NAME, "https://issues.test/",
-			FeedbackTrackerType.PLACE, "");
+		_service = TestFeedbackService.service(FeedbackTracker.NAME, "https://issues.test/",
+			FeedbackTracker.PLACE, "");
 		_user = TestPerson.createPerson("feedback-user");
 		_session = session();
 	}

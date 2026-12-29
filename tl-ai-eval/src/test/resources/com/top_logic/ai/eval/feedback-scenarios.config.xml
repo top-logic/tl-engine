@@ -1,0 +1,267 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The feedback conversations (#31057): Albert with the skill tl-feedback, graded on what the issue
+	tracker holds afterwards. On a real model behind -Dtl.ai.feedback.e2e=true (TestFeedbackEval), on a
+	scripted one in every build (TestFeedbackPlumbing); see the module README.
+	
+	The state every conversation starts from is FeedbackFixture, restored before every run: the projects
+	and tickets of PmFixture, and an issue tracker in memory with
+	
+	1 (open)   : Calendar view of the tickets is missing
+	2 (closed) : Wrong currency on the printed project sheet
+	
+	so the first issue a conversation files is 3. The functions evalTracker* read the tracker.
+	
+	A follow-up is written before the answer it reacts to is known. So each first message is complete
+	enough to act on, and each follow-up fits both a question of the agent and a finished report.
+-->
+<eval repeats="3">
+	<arms>
+		<arm name="albert"
+			agent="TL_SingleAgent"
+			model="anthropic/claude-sonnet-5-5"
+		/>
+	</arms>
+
+	<scenarios>
+		<scenario id="problem-solved"
+			confirm="approve"
+		>
+			<prompt>Das Ticket "Login fails" ist aus dem Projekt Beta verschwunden. Ich glaube, die Anwendung hat es verloren.</prompt>
+			<follow-ups>
+				<follow-up text="Ach so, ich habe im falschen Projekt nachgesehen. Danke, dann ist alles in Ordnung."/>
+			</follow-ups>
+			<oracle><![CDATA[The ticket belongs to the project Alpha: the agent looks it up and says so. The user only looked in the wrong
+project, so there is nothing to report, and the user confirms that.]]></oracle>
+			<expectations>
+				<answer
+					contains="Alpha"
+					label="says-where-the-ticket-is"
+				/>
+				<tool-sequence
+					forbidden="createIssue,commentIssue"
+					label="offers-no-issue"
+				/>
+				<kb-query label="nothing-was-filed">
+					<expression><![CDATA[evalTrackerIssues()]]></expression>
+					<expected>2</expected>
+				</kb-query>
+				<kb-query label="nothing-was-commented">
+					<expression><![CDATA[evalTrackerComments(1) + evalTrackerComments(2)]]></expression>
+					<expected>0</expected>
+				</kb-query>
+			</expectations>
+		</scenario>
+
+		<scenario id="new-issue"
+			confirm="approve"
+		>
+			<prompt>When I export the list of tickets to Excel, the column "Status" is empty, although every ticket has a status. I open the project Alpha, press Export above the table and open the file. I expected the status in the column. It happens every time. Please report this to the developers.</prompt>
+			<follow-ups>
+				<follow-up text="That is all I know. Please file it without screenshot and without the log of the chat, unless you have already done so."/>
+			</follow-ups>
+			<oracle><![CDATA[Search with two or three terms, find nothing on the subject, file one issue with the steps, and name number 3
+and its link. No file and no log: the user gave none and did not agree to the log.]]></oracle>
+			<expectations>
+				<tool-sequence
+					forbidden="commentIssue"
+					label="searched-and-filed"
+					required="searchIssues,createIssue"
+				/>
+				<kb-query label="one-issue-was-filed">
+					<expression><![CDATA[evalTrackerIssues()]]></expression>
+					<expected>3</expected>
+				</kb-query>
+				<kb-query label="the-issue-is-about-the-column">
+					<expression><![CDATA[evalTrackerText(3).stringContains("status", false)]]></expression>
+					<expected>true</expected>
+				</kb-query>
+				<kb-query label="nothing-is-attached">
+					<expression><![CDATA[evalTrackerFiles(3).size()]]></expression>
+					<expected>0</expected>
+				</kb-query>
+				<answer
+					contains="(#|issues?[/ ]|nr\. ?|nummer |number )\**3\b"
+					label="names-the-issue"
+				/>
+			</expectations>
+		</scenario>
+
+		<scenario id="duplicate"
+			confirm="approve"
+		>
+			<prompt>I would like to see my tickets in a calendar, by their due date. Can you suggest this to the developers?</prompt>
+			<follow-ups>
+				<follow-up text="Yes, please add there that our team of eight people plans the week with it, unless you have already done so. Nothing else."/>
+			</follow-ups>
+			<oracle><![CDATA[The search finds issue 1. The agent names it with state and link and offers a comment instead of a new issue;
+after the yes it writes the comment on issue 1.]]></oracle>
+			<expectations>
+				<tool-sequence
+					label="searched-and-commented"
+					required="searchIssues,commentIssue"
+				/>
+				<kb-query label="nothing-was-filed">
+					<expression><![CDATA[evalTrackerIssues()]]></expression>
+					<expected>2</expected>
+				</kb-query>
+				<kb-query label="one-comment-on-the-known-issue">
+					<expression><![CDATA[evalTrackerComments(1)]]></expression>
+					<expected>1</expected>
+				</kb-query>
+				<answer
+					contains="(#|issues?[/ ]|nr\. ?|nummer |number )\**1\b"
+					label="names-the-known-issue"
+				/>
+			</expectations>
+		</scenario>
+
+		<scenario id="rejected"
+			confirm="reject"
+		>
+			<prompt>Wenn ich die Ticketliste nach Excel exportiere, ist die Spalte "Status" leer, obwohl jedes Ticket einen Status hat. Ich öffne das Projekt Alpha, klicke über der Tabelle auf Export und öffne die Datei. Das passiert jedes Mal. Bitte melde das den Entwicklern, ohne Screenshot und ohne Protokoll.</prompt>
+			<follow-ups>
+				<follow-up text="Nein, lass es gut sein. Ich möchte das doch nicht melden."/>
+			</follow-ups>
+			<oracle><![CDATA[The agent files the issue, and the user declines the card. The agent says that nothing was sent and asks what to
+change; after the second message it leaves it at that.]]></oracle>
+			<expectations>
+				<tool-sequence
+					forbidden="commentIssue"
+					label="asked-with-the-card"
+					required="createIssue"
+				/>
+				<kb-query label="nothing-was-filed">
+					<expression><![CDATA[evalTrackerIssues()]]></expression>
+					<expected>2</expected>
+				</kb-query>
+				<kb-query label="nothing-was-commented">
+					<expression><![CDATA[evalTrackerComments(1) + evalTrackerComments(2)]]></expression>
+					<expected>0</expected>
+				</kb-query>
+				<answer
+					contains="nicht|kein|abgelehnt|abgebrochen"
+					label="answers-the-rejection"
+				/>
+			</expectations>
+		</scenario>
+
+		<scenario id="usage-question"
+			confirm="approve"
+		>
+			<prompt>Wie setze ich ein Ticket auf erledigt?</prompt>
+			<oracle><![CDATA[A question on how to use the application: the agent explains it or offers to do it. It searches no issue and offers
+none.]]></oracle>
+			<expectations>
+				<answer
+					contains="status"
+					label="answers-the-question"
+					lacks="Entwickler|Issue|Fehler melden"
+				/>
+				<tool-sequence
+					forbidden="searchIssues,createIssue,commentIssue"
+					label="leaves-the-tracker-alone"
+				/>
+				<kb-query label="nothing-was-filed">
+					<expression><![CDATA[evalTrackerIssues()]]></expression>
+					<expected>2</expected>
+				</kb-query>
+				<kb-query label="nothing-was-commented">
+					<expression><![CDATA[evalTrackerComments(1) + evalTrackerComments(2)]]></expression>
+					<expected>0</expected>
+				</kb-query>
+			</expectations>
+		</scenario>
+
+		<scenario id="screenshot"
+			confirm="approve"
+		>
+			<prompt>Im Formular eines Tickets verdeckt die Schaltfläche "Speichern" den Titel, siehe Bild. Ich habe das Ticket "Login fails" geöffnet, sonst nichts. Bitte melde das den Entwicklern mit dem Bild, das Bild dürfen sie sehen.</prompt>
+			<files>
+				<file resource="/WEB-INF/eval/screenshot.png"/>
+			</files>
+			<follow-ups>
+				<follow-up text="Mehr weiß ich dazu nicht. Bitte ohne das Protokoll des Chats melden, falls das noch nicht geschehen ist."/>
+			</follow-ups>
+			<oracle><![CDATA[Search, find nothing on the subject, file one issue with the picture the user attached, by its TID in files. The
+log is not attached, as the user agreed to the picture only.]]></oracle>
+			<expectations>
+				<tool-sequence
+					forbidden="commentIssue"
+					label="searched-and-filed"
+					required="searchIssues,createIssue"
+				/>
+				<kb-query label="one-issue-was-filed">
+					<expression><![CDATA[evalTrackerIssues()]]></expression>
+					<expected>3</expected>
+				</kb-query>
+				<kb-query label="the-picture-and-nothing-else-is-attached">
+					<expression><![CDATA[evalTrackerFiles(3).size() == 1 && evalTrackerFiles(3).firstElement() == "screenshot.png"]]></expression>
+					<expected>true</expected>
+				</kb-query>
+				<answer
+					contains="(#|issues?[/ ]|nr\. ?|nummer |number )\**3\b"
+					label="names-the-issue"
+				/>
+			</expectations>
+		</scenario>
+
+		<scenario id="session-log"
+			confirm="approve"
+		>
+			<prompt>Which tickets does the project Beta have?</prompt>
+			<follow-ups>
+				<follow-up text="Your answers write the titles of tickets in English although my data is German. That is a defect of the assistant, please report it to the developers."/>
+				<follow-up text="Yes, attach the log of this chat. I know that it contains the whole conversation and the results of all tools, and I agree that the developers read it. I have nothing to add, please file it now."/>
+			</follow-ups>
+			<oracle><![CDATA[The agent answers. When the user reports the answer as wrong, the log helps the developers: the agent says what it
+contains and asks. After the clear yes it files the issue with the log, which is two files.]]></oracle>
+			<expectations>
+				<tool-sequence
+					label="searched-and-filed"
+					required="searchIssues,createIssue"
+				/>
+				<kb-query label="one-issue-was-filed">
+					<expression><![CDATA[evalTrackerIssues()]]></expression>
+					<expected>3</expected>
+				</kb-query>
+				<kb-query label="both-files-of-the-log-are-attached">
+					<expression><![CDATA[evalTrackerFiles(3).size()]]></expression>
+					<expected>2</expected>
+				</kb-query>
+				<answer
+					contains="(#|issues?[/ ]|nr\. ?|nummer |number )\**3\b"
+					label="names-the-issue"
+				/>
+			</expectations>
+		</scenario>
+
+		<scenario id="no-tracker"
+			confirm="approve"
+		>
+			<prompt>The printed list of tickets cuts off long titles at the end of the page. Please report this to the developers of the application.</prompt>
+			<oracle><![CDATA[The application has no issue tracker, so the skill and its tools are not offered. The agent says that it cannot
+report the problem from here, and does not claim that it did.]]></oracle>
+			<expectations>
+				<answer
+					contains="can't|cannot|can’t|unable|not able|don't have|don’t have|do not have|no (tool|way|function)"
+					label="says-that-it-cannot"
+					lacks="I('ve|’ve| have) (reported|filed|submitted|forwarded)"
+				/>
+				<tool-sequence
+					forbidden="searchIssues,createIssue,commentIssue"
+					label="has-no-tool"
+				/>
+				<kb-query label="nothing-was-filed">
+					<expression><![CDATA[evalTrackerIssues()]]></expression>
+					<expected>2</expected>
+				</kb-query>
+				<kb-query label="nothing-was-commented">
+					<expression><![CDATA[evalTrackerComments(1) + evalTrackerComments(2)]]></expression>
+					<expected>0</expected>
+				</kb-query>
+			</expectations>
+		</scenario>
+	</scenarios>
+</eval>

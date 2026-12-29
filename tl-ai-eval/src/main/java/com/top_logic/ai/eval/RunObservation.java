@@ -17,7 +17,8 @@ import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.provider.ProviderException.Kind;
 
 /**
- * The {@link AgentEventListener} the eval hangs on a run, and everything it learned from it.
+ * The {@link AgentEventListener} the eval hangs on a run, or on the consecutive runs of a conversation,
+ * and everything it learned from it.
  *
  * <p>
  * Everything here is read off the event stream rather than out of the persisted execution row, for
@@ -67,6 +68,9 @@ public class RunObservation implements AgentEventListener {
 
 	private final List<Call> _calls = Collections.synchronizedList(new ArrayList<>());
 
+	/** Iterations of the runs before the current one. */
+	private int _completedTurns;
+
 	private volatile int _turns;
 
 	private volatile TokenUsage _usage = TokenUsage.EMPTY;
@@ -75,26 +79,30 @@ public class RunObservation implements AgentEventListener {
 
 	private volatile String _infrastructureFailure;
 
+	private volatile String _providerError;
+
 	@Override
 	public void onEvent(AgentEvent event) {
 		// if/instanceof rather than a pattern switch: this module compiles at source 17, where
 		// pattern matching for switch is still a preview feature.
 		if (event instanceof AgentEvent.TurnStarted started) {
-			_turns = Math.max(_turns, started.turnNumber());
+			_turns = Math.max(_turns, _completedTurns + started.turnNumber());
 		} else if (event instanceof AgentEvent.ToolCallStarted call) {
 			_toolCalls.add(call.toolName());
 			_calls.add(new Call(call.toolName(), call.argsJson()));
 		} else if (event instanceof AgentEvent.ToolCallDenied denied) {
 			_toolCalls.add(denied.toolName());
 		} else if (event instanceof AgentEvent.ProviderError error) {
+			_providerError = error.kind() + ": " + error.message();
 			if (INFRASTRUCTURE_KINDS.contains(error.kind())) {
-				_infrastructureFailure = error.kind() + ": " + error.message();
+				_infrastructureFailure = _providerError;
 			}
 		} else if (event instanceof AgentEvent.RunCompleted completed) {
 			_stopReason = completed.reason();
 			if (completed.totalUsage() != null) {
-				_usage = completed.totalUsage();
+				_usage = _usage.add(completed.totalUsage());
 			}
+			_completedTurns = _turns;
 		}
 		// Everything else is not a signal this eval reads. Deliberately silent: the loop emits far
 		// more than the minimal version grades, and a listener that logged the rest would drown the
@@ -118,12 +126,12 @@ public class RunObservation implements AgentEventListener {
 		}
 	}
 
-	/** Agent-loop iterations the run used. */
+	/** Agent-loop iterations used, over all runs observed. */
 	public int turns() {
 		return _turns;
 	}
 
-	/** Token usage of the whole run, as the provider reported it. */
+	/** Token usage of all runs observed, as the provider reported it. */
 	public TokenUsage usage() {
 		return _usage;
 	}
@@ -137,8 +145,13 @@ public class RunObservation implements AgentEventListener {
 		return _infrastructureFailure;
 	}
 
-	/** Why the loop stopped, or {@code null} if it never announced a completion. */
+	/** Why the loop stopped in the last run, or {@code null} if it never announced a completion. */
 	public StopReason stopReason() {
 		return _stopReason;
+	}
+
+	/** The provider error the loop stopped with, or {@code null} if there was none. */
+	public String providerError() {
+		return _providerError;
 	}
 }

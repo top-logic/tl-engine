@@ -65,6 +65,18 @@ public interface TrackerProviderType {
 	}
 
 	/**
+	 * Whether a connection of this type needs credentials.
+	 *
+	 * <p>
+	 * By default <code>true</code>. A tracker inside the application itself, for example, needs none; its
+	 * {@link #createProvider(TrackerConnectionSettings) provider} reads no secret.
+	 * </p>
+	 */
+	default boolean usesCredentials() {
+		return true;
+	}
+
+	/**
 	 * Whether the credentials of a connection of this type are a user name and an access token or
 	 * password, rather than an access token alone.
 	 *

@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The issues of the demo's own issue tracker (com.top_logic.ai.demo.issues.DemoTracker), which the
+	agent files problems and wishes of the users in as long as no other tracker is configured
+	(variables tl_feedback_*). The page "Issues" shows them. The tracker writes them with an account
+	of its own; nobody else creates or changes them.
+-->
+<model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
+	<module name="demo.issues">
+		<enum name="IssueState">
+			<classifier name="OPEN"/>
+			<classifier name="CLOSED"/>
+		</enum>
+		<class name="Issue">
+			<annotations>
+				<label>
+					<label-provider without-security="true">
+						<get-label><![CDATA[i -> "#" + $i.get(`demo.issues:Issue#number`) + " " + $i.get(`demo.issues:Issue#title`)]]></get-label>
+					</label-provider>
+				</label>
+			</annotations>
+			<attributes>
+				<property name="number"
+					mandatory="true"
+					type="tl.core:Integer"
+				/>
+				<property name="title"
+					mandatory="true"
+					type="tl.core:String"
+				/>
+				<property name="text"
+					type="tl.core:Text"
+				/>
+				<reference name="state"
+					kind="forwards"
+					mandatory="true"
+					navigate="true"
+					type="IssueState"
+				/>
+				<property name="labels"
+					multiple="true"
+					ordered="true"
+					type="tl.core:String"
+				/>
+				<property name="author"
+					type="tl.core:String"
+				/>
+				<property name="createdAt"
+					type="tl.core:DateTime"
+				/>
+				<property name="updatedAt"
+					type="tl.core:DateTime"
+				/>
+				<reference name="comments"
+					composite="true"
+					kind="forwards"
+					multiple="true"
+					navigate="true"
+					ordered="true"
+					type="Comment"
+				/>
+				<reference name="attachments"
+					composite="true"
+					kind="forwards"
+					multiple="true"
+					navigate="true"
+					ordered="true"
+					type="Attachment"
+				/>
+			</attributes>
+		</class>
+		<class name="Comment">
+			<attributes>
+				<property name="text"
+					mandatory="true"
+					type="tl.core:Text"
+				/>
+				<property name="author"
+					type="tl.core:String"
+				/>
+				<property name="createdAt"
+					type="tl.core:DateTime"
+				/>
+			</attributes>
+		</class>
+		<class name="Attachment">
+			<annotations>
+				<label>
+					<label-provider without-security="true">
+						<get-label><![CDATA[a -> $a.get(`demo.issues:Attachment#name`)]]></get-label>
+					</label-provider>
+				</label>
+			</annotations>
+			<attributes>
+				<property name="name"
+					mandatory="true"
+					type="tl.core:String"
+				/>
+				<property name="file"
+					mandatory="true"
+					type="tl.core:Binary"
+				/>
+				<property name="attachedAt"
+					type="tl.core:DateTime"
+				/>
+			</attributes>
+		</class>
+	</module>
+</model>

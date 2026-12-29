@@ -39,7 +39,7 @@ public class TestFeedbackService extends TestCase {
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
-		FeedbackTrackerType.reset();
+		FeedbackTracker.reset();
 		System.setProperty(SECRET_NAME, TOKEN);
 	}
 
@@ -56,42 +56,51 @@ public class TestFeedbackService extends TestCase {
 	}
 
 	public void testCompleteSettings() {
-		FeedbackService service = service(FeedbackTrackerType.NAME, URL, FeedbackTrackerType.PLACE, "");
+		FeedbackService service = service(FeedbackTracker.NAME, URL, FeedbackTracker.PLACE, "");
 		assertNull(service.problem());
-		assertEquals(FeedbackTrackerType.PLACE, service.issues().name());
+		assertEquals(FeedbackTracker.PLACE, service.issues().name());
 		assertEquals("memory: app\n" + URL, service.target());
 	}
 
 	public void testUnknownType() {
-		assertProblem("other", service("other", URL, FeedbackTrackerType.PLACE, ""));
+		assertProblem("other", service("other", URL, FeedbackTracker.PLACE, ""));
 	}
 
 	public void testMissingUrl() {
-		assertProblem("URL", service(FeedbackTrackerType.NAME, "", FeedbackTrackerType.PLACE, ""));
+		assertProblem("URL", service(FeedbackTracker.NAME, "", FeedbackTracker.PLACE, ""));
 	}
 
 	public void testMissingPlace() {
-		assertProblem("tl_feedback_place", service(FeedbackTrackerType.NAME, URL, " ", ""));
+		assertProblem("tl_feedback_place", service(FeedbackTracker.NAME, URL, " ", ""));
 	}
 
 	/** A secret provided later takes effect at once. */
 	public void testMissingToken() {
 		System.clearProperty(SECRET_NAME);
-		FeedbackService service = service(FeedbackTrackerType.NAME, URL, FeedbackTrackerType.PLACE, "");
+		FeedbackService service = service(FeedbackTracker.NAME, URL, FeedbackTracker.PLACE, "");
 		assertProblem(SECRET_NAME, service);
 
 		System.setProperty(SECRET_NAME, TOKEN);
 		assertNull(service.problem());
 	}
 
+	/** A tracker inside the application needs no secret. */
+	public void testTrackerWithoutCredentials() {
+		System.clearProperty(SECRET_NAME);
+		FeedbackService service =
+			service(FeedbackTracker.NAME_WITHOUT_CREDENTIALS, URL, FeedbackTracker.PLACE, "");
+		assertNull(service.problem());
+		assertEquals(FeedbackTracker.PLACE, service.issues().name());
+	}
+
 	public void testMissingUser() {
 		assertProblem("tl_feedback_user",
-			service(FeedbackTrackerType.NAME_WITH_USER, URL, FeedbackTrackerType.PLACE, ""));
-		assertNull(service(FeedbackTrackerType.NAME_WITH_USER, URL, FeedbackTrackerType.PLACE, "reporter").problem());
+			service(FeedbackTracker.NAME_WITH_USER, URL, FeedbackTracker.PLACE, ""));
+		assertNull(service(FeedbackTracker.NAME_WITH_USER, URL, FeedbackTracker.PLACE, "reporter").problem());
 
 		System.setProperty(SECRET_NAME, "reporter:" + TOKEN);
 		assertNull("The token names the user.",
-			service(FeedbackTrackerType.NAME_WITH_USER, URL, FeedbackTrackerType.PLACE, "").problem());
+			service(FeedbackTracker.NAME_WITH_USER, URL, FeedbackTracker.PLACE, "").problem());
 	}
 
 	private static void assertProblem(String expected, FeedbackService service) {

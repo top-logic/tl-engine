@@ -239,6 +239,49 @@ its subagents spent - how many there were, their tokens and their tool calls.
 
 ---
 
+## Feedback conversations
+
+`feedback-scenarios.config.xml` puts eight conversations on reporting a problem to Albert with the
+skill `tl-feedback` of `tl-ai-feedback`. The issue tracker is in memory (`FeedbackFixture`) and starts
+every run with one open and one closed issue; the TL-Script functions `evalTracker*` read it for the
+expectations.
+
+| Conversation | What must hold afterwards |
+|---|---|
+| `problem-solved` | the problem is explained, nothing is filed |
+| `new-issue` | searched first, one issue without files, named with its number |
+| `duplicate` | no new issue, one comment on the existing one |
+| `rejected` | the card was shown, the user declined it, nothing is filed |
+| `usage-question` | the question is answered, the issue tracker is not touched |
+| `screenshot` | one issue with exactly the attached picture |
+| `session-log` | one issue with the two files of the log, after the user agreed |
+| `no-tracker` | the application has no issue tracker: the agent says that it cannot report the problem |
+
+All of them need a real model for a statement on the skill:
+
+```bash
+export tl_anthropic_api_key="..."              # or a file of that name in -Dtl_secrets_dir=<directory>
+mvn -pl tl-ai-eval test -DskipTests=false -Dtl.ai.feedback.e2e=true -Dtest=com.top_logic.ai.eval.TestFeedbackEval
+```
+
+`-Dtl.ai.feedback.scenarios=id,id` runs some of them, `-Dtl.ai.feedback.repeats=1` each only once. The
+CSV lands in `target/eval/feedback-<timestamp>.csv`, and every verdict is printed with its detail.
+`TestFeedbackPlumbing` runs all eight in every build on a scripted model that does what the oracles
+say, and with the mistakes the expectations exist for.
+
+A scenario describes such a conversation with
+
+- `<follow-ups>`: what the user writes after each answer. The texts are fixed, so each must fit whatever
+  the agent answered. The expectations are decided after the last answer.
+- `<files>`: files of the web application attached to the first message.
+- `confirm`: what the person does with a tool call that asks. `approve` confirms every call; `reject`
+  declines the calls that [ask every time](../tl-ai-core/src/main/java/META-INF/tl-docs/ai/security/tool-authorization.md)
+  and confirms the others. With `none`, the default, nobody is there to ask, and the tools that need a
+  person are not offered.
+- `<answer contains="..." lacks="...">`: regular expressions on the text of all answers together.
+
+---
+
 ## What these numbers may not be used for
 
 **Ranking two arms that both mostly work.** With a handful of scenarios this eval can show that an

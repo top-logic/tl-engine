@@ -47,5 +47,17 @@
       <type>test-jar</type>
       <scope>test</scope>
     </dependency>
+    <!-- The feedback conversations: the skill and tools under measurement, and a tracker in memory. -->
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-ai-feedback</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-tracker</artifactId>
+      <type>test-jar</type>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
 </project>

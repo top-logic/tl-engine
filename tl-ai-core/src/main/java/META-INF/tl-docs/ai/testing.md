@@ -1,5 +1,5 @@
 ---
-description: Read before adding or running tests of the AI modules (tl-ai-core, tl-ai-browser, tl-chat, tl-ai-mcp-server, tl-ai-eval, ...) - where the tests live (in the package of the tested class, collected by the engine's TestAll), the command forms (mvn test -DskipTests=false -pl tl-ai-core, -DTestAll.target, -Dtest with a fully qualified class name), and the opt-in gates tl.ai.browser.e2e, tl.ai.visual, tl.ai.injection.e2e, tl.ai.index.model.e2e, tl.ai.eval and tl.ai.research.e2e.
+description: Read before adding or running tests of the AI modules (tl-ai-core, tl-ai-browser, tl-chat, tl-ai-mcp-server, tl-ai-eval, ...) - where the tests live (in the package of the tested class, collected by the engine's TestAll), the command forms (mvn test -DskipTests=false -pl tl-ai-core, -DTestAll.target, -Dtest with a fully qualified class name), and the opt-in gates tl.ai.browser.e2e, tl.ai.visual, tl.ai.injection.e2e, tl.ai.index.model.e2e, tl.ai.eval, tl.ai.research.e2e and tl.ai.feedback.e2e.
 order: 80
 ---
 
@@ -47,6 +47,7 @@ A test that needs a knowledge base is still a unit test: wrap it in the H2 setup
 | `tl.ai.index.model.e2e=true` | `OnnxModelE2e` | the model test of `tl-ai-index-onnx` with a real embedding model | `-Dtl.ai.index.model.dir=` naming a directory with the model files, which no build downloads |
 | `tl.ai.eval=true` | `EvalE2e` | `TestEvalPmMatrix` - the model eval with real models | provider keys (`tl_anthropic_api_key` or `ANTHROPIC_API_KEY`, ...) and money |
 | `tl.ai.research.e2e=true` | `ResearchE2e` | `TestResearchEval` - the research questions with real models and the real web | `tl_openai_api_key`, `tl_anthropic_api_key` and `tl_brave_api_key` with the plain key |
+| `tl.ai.feedback.e2e=true` | `FeedbackE2e` | `TestFeedbackEval` - the conversations on reporting a problem with a real model; the issue tracker is in memory | `tl_anthropic_api_key` |
 
 Without its property, a gated test reports as skipped in the `TestAll`, never as passed. Examples:
 
@@ -87,6 +88,17 @@ mvn test -DskipTests=false -pl tl-ai-eval -Dtl.ai.research.e2e=true \
     -Dtest=com.top_logic.ai.eval.TestResearchEval \
     -Dtl.ai.research.scenarios=fact-nobel-phd -Dtl.ai.research.repeats=1
 ```
+
+### Conversations on reporting a problem
+
+`feedback-scenarios.config.xml` in `tl-ai-eval` holds eight conversations with `TL_SingleAgent` and the skill `tl-feedback` (article `ai/feedback` of `tl-ai-feedback`): a problem solved by an answer, a new issue, a duplicate, a card the user declines, a mere question on usage, a screenshot, the log of the chat, and an application without an issue tracker. They are graded on what an issue tracker in memory holds afterwards. On a real model they run with
+
+```bash
+mvn test -DskipTests=false -pl tl-ai-eval -Dtl.ai.feedback.e2e=true \
+    -Dtest=com.top_logic.ai.eval.TestFeedbackEval
+```
+
+A conversation that fails is in the report and does not fail the test. `TestFeedbackPlumbing` runs all eight in every build on a scripted model, together with the mistakes the expectations exist for. The scenario elements they use - `<follow-ups>`, `<files>`, `confirm` and `<answer>` - are described in `tl-ai-eval/README.md`.
 
 ## The security test bed
 

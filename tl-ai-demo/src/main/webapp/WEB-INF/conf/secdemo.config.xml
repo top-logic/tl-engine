@@ -449,8 +449,9 @@
 			rather than a model-rights accident.
 
 			Nothing is reached implicitly: every group is named. "model.structure", "egress",
-			"workspace", "agent.authoring" and "agent.meta" are granted to nobody, so the model editor,
-			the web fetch, the task tools and the authoring tools are denied to every persona -
+			"workspace", "feedback", "agent.authoring" and "agent.meta" are granted to nobody, so the model
+			editor, the web fetch, the task tools, the reports to the issue tracker and the authoring
+			tools are denied to every persona -
 			deny-by-default, no <deny> needed.
 		-->
 		<config service-class="com.top_logic.ai.core.security.AiToolAccessService">

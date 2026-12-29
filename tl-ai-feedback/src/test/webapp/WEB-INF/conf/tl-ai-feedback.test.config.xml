@@ -6,12 +6,16 @@
 		<config service-class="com.top_logic.tracker.TrackerService">
 			<instance>
 				<provider-types>
-					<provider-type class="com.top_logic.ai.feedback.FeedbackTrackerType"
+					<provider-type class="test.com.top_logic.tracker.FixedTrackerType"
 						name="memory"
 					/>
-					<provider-type class="com.top_logic.ai.feedback.FeedbackTrackerType"
+					<provider-type class="test.com.top_logic.tracker.FixedTrackerType"
 						name="memory-user"
 						uses-user="true"
+					/>
+					<provider-type class="test.com.top_logic.tracker.FixedTrackerType"
+						name="memory-open"
+						uses-credentials="false"
 					/>
 				</provider-types>
 			</instance>

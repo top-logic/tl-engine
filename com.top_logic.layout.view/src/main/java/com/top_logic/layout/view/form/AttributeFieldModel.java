@@ -320,7 +320,7 @@ public class AttributeFieldModel extends BoundFieldModel implements ModelDisplay
 			return;
 		}
 		boolean ownPart = part.getDefinition() == _part.getDefinition();
-		boolean storagePart = !ownPart && FallbackPlaceholder.isStorageAttribute(part, _part);
+		boolean storagePart = !ownPart && FallbackPlaceholder.isStorageAttribute(overlay.tType(), part, _part);
 		if (!ownPart && !storagePart) {
 			return;
 		}

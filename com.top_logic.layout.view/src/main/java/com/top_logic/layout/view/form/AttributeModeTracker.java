@@ -480,7 +480,7 @@ public class AttributeModeTracker {
 			return;
 		}
 		if (ReadValues.sameObject(changedObject, _object) && (ReadValues.sameAttribute(changedPart, _part)
-			|| FallbackPlaceholder.isStorageAttribute(changedPart, _part))) {
+			|| FallbackPlaceholder.isStorageAttribute(_object.tType(), changedPart, _part))) {
 			// The own input does not change the mode of its field, which could lock it while typing.
 			return;
 		}

@@ -728,6 +728,80 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 		assertEquals(List.of(), _messages.shown());
 	}
 
+	/**
+	 * The value entered in an attribute with fallback is dropped with a message naming the attribute,
+	 * when the user may not write it any longer. The field shows the inherited value again.
+	 */
+	public void testFallbackWriteLost() {
+		editProject();
+		AttributeFieldControl title = field(_form, TITLE);
+		enter(title, ENTERED);
+		assertEquals(ENTERED, _form.getOverlay().tValueByName(TITLE));
+
+		setRoles(_outsider, _responsible);
+		assertFalse("Nothing is left to save.", _form.isDirty());
+		assertFalse(model(title).isEditable());
+		assertEquals("project", model(title).getValue());
+		assertDiscardedFallback(TITLE, EXPLICIT_TITLE);
+
+		_form.executeSave();
+		assertNull(_project.tValueByName(EXPLICIT_TITLE));
+	}
+
+	/**
+	 * Like {@link #testFallbackWriteLost()} for a reference with fallback.
+	 */
+	public void testFallbackReferenceWriteLost() {
+		set(_project, CATEGORIES, List.of(_otherCategory));
+		editProject();
+		AttributeFieldControl categories = field(_form, INHERITED_CATEGORIES);
+		enter(categories, List.of(_category));
+		assertEquals(Set.of(_category), values(_form.getOverlay(), INHERITED_CATEGORIES));
+
+		setRoles(_outsider, _responsible);
+		assertFalse("Nothing is left to save.", _form.isDirty());
+		assertFalse(model(categories).isEditable());
+		assertEquals(Set.of(_otherCategory), values(_form.getOverlay(), INHERITED_CATEGORIES));
+		assertDiscardedFallback(INHERITED_CATEGORIES, EXPLICIT_CATEGORIES);
+
+		_form.executeSave();
+		assertEquals(Set.of(), values(_project, EXPLICIT_CATEGORIES));
+	}
+
+	/**
+	 * Losing the right to write attributes with fallback is not reported, if nothing was entered or
+	 * the stored value was entered again.
+	 */
+	public void testFallbackWriteLostWithoutInput() {
+		editProject();
+		AttributeFieldControl title = field(_form, TITLE);
+		AttributeFieldControl categories = field(_form, INHERITED_CATEGORIES);
+		setRoles(_outsider, _responsible);
+		assertFalse(model(title).isEditable());
+		assertFalse(model(categories).isEditable());
+		assertEquals(List.of(), _messages.shown());
+
+		setRoles(_responsible, null);
+		enter(title, ENTERED);
+		enter(title, null);
+		enter(categories, List.of(_category));
+		enter(categories, List.of());
+		setRoles(_outsider, _responsible);
+		assertFalse(model(title).isEditable());
+		assertEquals(List.of(), _messages.shown());
+	}
+
+	/** Checks that the message names the attribute with fallback, not its storage attribute. */
+	private void assertDiscardedFallback(String attribute, String storageAttribute) {
+		String message = String.join("", _messages.shown());
+		assertDiscarded(label(attribute));
+		assertFalse(message, message.contains(label(storageAttribute)));
+	}
+
+	private static Set<Object> values(TLObject object, String attribute) {
+		return Set.copyOf((Collection<?>) object.tValueByName(attribute));
+	}
+
 	private static String label(String attribute) {
 		return MetaLabelProvider.INSTANCE.getLabel(part(PROJECT, attribute));
 	}

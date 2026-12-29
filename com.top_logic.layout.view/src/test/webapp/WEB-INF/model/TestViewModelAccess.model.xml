@@ -126,6 +126,21 @@
 							multiple="true"
 							type="Category"
 						/>
+						<property name="title"
+							type="tl.core:String"
+						>
+							<annotations>
+								<storage-algorithm>
+									<fallback-storage
+										fallback-attribute="name"
+										storage-attribute="explicitTitle"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</property>
+						<property name="explicitTitle"
+							type="tl.core:String"
+						/>
 						<reference name="explicitCategories"
 							multiple="true"
 							type="Category"

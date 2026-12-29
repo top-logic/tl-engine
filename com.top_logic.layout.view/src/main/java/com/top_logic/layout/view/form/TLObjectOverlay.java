@@ -348,17 +348,8 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 		if (_withFallback == null) {
 			Map<TLStructuredTypePart, List<TLStructuredTypePart>> index = new HashMap<>();
 			for (TLStructuredTypePart part : tType().getAllParts()) {
-				// The storage attribute can have a fallback itself.
-				TLStructuredTypePart current = part;
-				while (current.getStorageImplementation() instanceof StorageWithFallback fallback) {
-					current = getOwnPart(fallback.getStorageAttr());
-					List<TLStructuredTypePart> stored =
-						index.computeIfAbsent(current.getDefinition(), x -> new ArrayList<>());
-					if (stored.contains(part)) {
-						// Storage attributes that refer to each other.
-						break;
-					}
-					stored.add(part);
+				for (TLStructuredTypePart storage : FallbackPlaceholder.storageAttributes(tType(), part)) {
+					index.computeIfAbsent(storage, x -> new ArrayList<>()).add(part);
 				}
 			}
 			_withFallback = index;
@@ -650,8 +641,16 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 	 * </p>
 	 */
 	public TLStructuredTypePart getOwnPart(TLStructuredTypePart part) {
+		return getOwnPart(tType(), part);
+	}
+
+	/**
+	 * The attribute of the given type sharing its value with the given attribute, see
+	 * {@link #getOwnPart(TLStructuredTypePart)}.
+	 */
+	static TLStructuredTypePart getOwnPart(TLStructuredType type, TLStructuredTypePart part) {
 		TLStructuredTypePart definition = part.getDefinition();
-		TLStructuredTypePart own = tType().getPart(definition.getName());
+		TLStructuredTypePart own = type.getPart(definition.getName());
 		if (own != null && own.getDefinition().equals(definition)) {
 			return own;
 		}
@@ -667,9 +666,17 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 	 * changed is within the referenced objects, which their own overlays hold.
 	 * </p>
 	 *
+	 * <p>
+	 * An attribute with a {@link StorageWithFallback} is modified, if its explicit value is: the value
+	 * of its {@link StorageWithFallback#getStorageAttr() storage attribute}.
+	 * </p>
+	 *
 	 * @see #isDirty()
 	 */
 	public boolean isModified(TLStructuredTypePart part) {
+		if (part.getStorageImplementation() instanceof StorageWithFallback fallback) {
+			return isModified(getOwnPart(fallback.getStorageAttr()));
+		}
 		TLStructuredTypePart definition = part.getDefinition();
 		Map<TLStructuredTypePart, Object> changes = storableChanges();
 		return changes.containsKey(definition) && isChange(part, changes.get(definition), baseValue(part));

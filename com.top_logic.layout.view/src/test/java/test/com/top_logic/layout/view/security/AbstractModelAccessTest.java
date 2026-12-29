@@ -246,6 +246,18 @@ public abstract class AbstractModelAccessTest extends AbstractSearchExpressionTe
 	 */
 	protected static final String INHERITED_CATEGORIES = "inheritedCategories";
 
+	/** Name of the {@link #PROJECT} reference holding the {@link #INHERITED_CATEGORIES} of its own. */
+	protected static final String EXPLICIT_CATEGORIES = "explicitCategories";
+
+	/**
+	 * Name of the {@link #PROJECT} attribute that inherits the value of {@link #NAME} while it has none
+	 * of its own.
+	 */
+	protected static final String TITLE = "title";
+
+	/** Name of the {@link #PROJECT} attribute holding the {@link #TITLE} of its own. */
+	protected static final String EXPLICIT_TITLE = "explicitTitle";
+
 	/** Name of the {@link #PROJECT} composition of {@link #TASK}s. */
 	protected static final String TASKS = "tasks";
 

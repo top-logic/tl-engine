@@ -5,6 +5,9 @@
  */
 package com.top_logic.layout.view.form;
 
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 
 import com.top_logic.layout.form.model.FieldModel;
@@ -156,16 +159,44 @@ public class FallbackPlaceholder {
 
 	/**
 	 * Whether an attribute holds the explicit value of an attribute with a
-	 * {@link StorageWithFallback}, see {@link StorageWithFallback#getStorageAttr()}.
+	 * {@link StorageWithFallback}, see {@link #storageAttributes(TLStructuredType, TLStructuredTypePart)}.
 	 *
+	 * @param type
+	 *        The type of the object having the attributes.
 	 * @param candidate
 	 *        The attribute that may be the storage attribute.
 	 * @param part
 	 *        The attribute that may have a fallback.
 	 */
-	static boolean isStorageAttribute(TLStructuredTypePart candidate, TLStructuredTypePart part) {
+	static boolean isStorageAttribute(TLStructuredType type, TLStructuredTypePart candidate,
+			TLStructuredTypePart part) {
+		return storageAttributes(type, part).contains(candidate.getDefinition());
+	}
+
+	/**
+	 * The {@link TLStructuredTypePart#getDefinition() definitions} of the attributes holding the
+	 * explicit value of the given attribute in objects of the given type.
+	 *
+	 * <p>
+	 * These are the {@link StorageWithFallback#getStorageAttr() storage attribute} of an attribute
+	 * with a {@link StorageWithFallback}, and the storage attribute of a storage attribute that has a
+	 * fallback itself. Each attribute is contained once, also if storage attributes refer to each
+	 * other.
+	 * </p>
+	 *
+	 * @return Empty for an attribute without fallback.
+	 */
+	static Set<TLStructuredTypePart> storageAttributes(TLStructuredType type, TLStructuredTypePart part) {
 		StorageWithFallback storage = storage(part);
-		return storage != null && candidate.getDefinition() == storage.getStorageAttr().getDefinition();
+		if (storage == null) {
+			return Collections.emptySet();
+		}
+		Set<TLStructuredTypePart> result = new LinkedHashSet<>();
+		while (storage != null) {
+			TLStructuredTypePart storageAttr = TLObjectOverlay.getOwnPart(type, storage.getStorageAttr());
+			storage = result.add(storageAttr.getDefinition()) ? storage(storageAttr) : null;
+		}
+		return result;
 	}
 
 	/**

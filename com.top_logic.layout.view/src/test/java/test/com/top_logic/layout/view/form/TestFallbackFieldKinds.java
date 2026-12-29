@@ -11,13 +11,17 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import junit.framework.Test;
 
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
 
+import com.top_logic.basic.col.Sink;
+import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.reflect.TypeIndex;
@@ -40,6 +44,7 @@ import com.top_logic.layout.react.state.DropdownSelectState;
 import com.top_logic.layout.react.state.FieldState;
 import com.top_logic.layout.react.state.FormFieldState;
 import com.top_logic.layout.view.form.AttributeFieldControl;
+import com.top_logic.layout.view.form.AttributeModeTracker;
 import com.top_logic.layout.view.form.FallbackPlaceholder;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.TLObjectOverlay;
@@ -47,13 +52,19 @@ import com.top_logic.model.TLClass;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLEnumeration;
 import com.top_logic.model.TLModule;
+import com.top_logic.model.TLObject;
 import com.top_logic.model.TLPrimitive;
 import com.top_logic.model.TLPrimitive.Kind;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
+import com.top_logic.model.annotate.ModeSelector;
+import com.top_logic.model.annotate.TLDynamicVisibility;
+import com.top_logic.model.form.OverlayLookup;
+import com.top_logic.model.form.definition.FormVisibility;
 import com.top_logic.model.search.expr.config.ExprFormat;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.search.providers.OptionsByExpression;
+import com.top_logic.model.util.Pointer;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.Resources;
 import com.top_logic.util.model.ModelService;
@@ -98,6 +109,15 @@ public class TestFallbackFieldKinds extends AbstractTicketFormTest {
 	 * with an attribute that has a fallback itself.
 	 */
 	private static final String NOTE = "note";
+
+	/** An attribute keeping its explicit value in {@link #SECOND}. */
+	private static final String FIRST = "first";
+
+	/** An attribute keeping its explicit value in {@link #FIRST}. */
+	private static final String SECOND = "second";
+
+	/** Name of the property {@link TLDynamicVisibility#getModeSelector()}. */
+	private static final String MODE_SELECTOR = "mode-selector";
 
 	private static final String CUSTOM = "custom";
 
@@ -146,6 +166,7 @@ public class TestFallbackFieldKinds extends AbstractTicketFormTest {
 			general.getPart(custom(PINNED)).setAbstract(true);
 			TLModelUtil.addProperty(_ticketType, custom(PINNED), tristate);
 			addWithFallback(general, NOTE, text, text, false);
+			general.getPart(NOTE).setAnnotation(modeByStorage());
 			general.getPart(custom(NOTE)).setAbstract(true);
 			addWithFallback(custom(NOTE), text, false);
 		} catch (Exception ex) {
@@ -176,7 +197,11 @@ public class TestFallbackFieldKinds extends AbstractTicketFormTest {
 		TLStructuredTypePart part = TLModelUtil.addProperty(owner, name, type);
 		part.setMultiple(multiple);
 		part.setAnnotation(fallbackStorage(custom(name), fallback(name)));
-		// A part of a transient model does not initialize its storage.
+		initStorage(part);
+	}
+
+	/** Initializes the storage of the given part, which a part of a transient model does not. */
+	private static void initStorage(TLStructuredTypePart part) {
 		((StorageImplementation) part.getStorageImplementation()).init(part);
 	}
 
@@ -395,6 +420,91 @@ public class TestFallbackFieldKinds extends AbstractTicketFormTest {
 	}
 
 	/**
+	 * An attribute with fallback is modified while its explicit value differs from the one of the
+	 * edited object.
+	 */
+	public void testModified() {
+		_ticket.tUpdateByName(fallback(COUNT), 1200L);
+		_ticket.tUpdateByName(custom(COUNT), 3L);
+		checkModified(COUNT, custom(COUNT), 3L, 7L);
+	}
+
+	/**
+	 * Like {@link #testModified()} for an attribute whose storage attribute has a fallback itself.
+	 */
+	public void testModifiedStorageAttributeWithFallback() {
+		_ticket.tUpdateByName(fallback(NOTE), "inherited");
+		_ticket.tUpdateByName(custom(custom(NOTE)), "own");
+		checkModified(NOTE, custom(custom(NOTE)), "own", "other");
+	}
+
+	private void checkModified(String attribute, String storageAttribute, Object stored, Object entered) {
+		TLStructuredTypePart part = _ticketType.getPart(attribute);
+		TLStructuredTypePart storage = _ticketType.getPart(storageAttribute);
+		TLObjectOverlay overlay = TLObjectOverlay.newOverlay(_ticket);
+		assertFalse(overlay.isModified(part));
+
+		overlay.tUpdate(part, entered);
+		assertTrue(overlay.isModified(part));
+		assertTrue(overlay.isModified(storage));
+
+		overlay.tUpdate(part, stored);
+		assertTrue("The value is buffered.", overlay.isChanged(part));
+		assertFalse("The original value is no modification.", overlay.isModified(part));
+
+		overlay.tUpdate(part, null);
+		assertTrue("Without explicit value, the fallback applies.", overlay.isModified(part));
+
+		overlay.revert(part);
+		assertFalse(overlay.isModified(part));
+	}
+
+	/**
+	 * An input in a field does not change the mode of the field, also where the mode depends on the
+	 * storage attribute of its storage attribute.
+	 */
+	public void testOwnInputInStorageAttributeWithFallback() {
+		_form.enterEditMode();
+		TLObjectOverlay overlay = _form.getOverlay();
+		AtomicInteger notified = new AtomicInteger();
+		AttributeModeTracker tracker = new AttributeModeTracker(_form, notified::incrementAndGet);
+		tracker.attach(_ticketType.getPart(NOTE));
+		tracker.computeMode(overlay, true, false);
+
+		overlay.tUpdateByName(NOTE, "own");
+		assertEquals(0, notified.get());
+
+		overlay.tUpdateByName(TITLE, "other");
+		assertEquals("The mode depends on the title.", 1, notified.get());
+		tracker.detach();
+	}
+
+	/**
+	 * Attributes storing their explicit values in each other do not keep an overlay from announcing
+	 * the changes of the other attributes.
+	 */
+	public void testStorageAttributesReferringToEachOther() {
+		TLStructuredTypePart first = addStoredIn(FIRST, SECOND);
+		TLStructuredTypePart second = addStoredIn(SECOND, FIRST);
+		initStorage(first);
+		initStorage(second);
+		TLObjectOverlay overlay = TLObjectOverlay.newOverlay(_ticket);
+		List<String> changes = new ArrayList<>();
+		overlay.addValueChangeListener((source, part, oldValue, newValue) -> changes.add(part.getName()));
+
+		overlay.tUpdateByName(TITLE, "other");
+		assertEquals(List.of(TITLE), changes);
+	}
+
+	/** Adds a text attribute with a fallback that keeps its explicit value in the given attribute. */
+	private TLStructuredTypePart addStoredIn(String name, String storageAttribute) {
+		TLStructuredTypePart result =
+			TLModelUtil.addProperty(_ticketType, name, _ticketType.getPart(TITLE).getType());
+		result.setAnnotation(fallbackStorage(storageAttribute, STATUS));
+		return result;
+	}
+
+	/**
 	 * A boolean attribute with a boolean storage has an explicit value in each stored object. Its
 	 * field is a plain checkbox that shows no inherited value and offers no reset.
 	 */
@@ -473,6 +583,47 @@ public class TestFallbackFieldKinds extends AbstractTicketFormTest {
 		TLOptions result = TypedConfiguration.newConfigItem(TLOptions.class);
 		result.setGenerator((PolymorphicConfiguration) generator);
 		return result;
+	}
+
+	private static TLDynamicVisibility modeByStorage() {
+		TLDynamicVisibility annotation = TypedConfiguration.newConfigItem(TLDynamicVisibility.class);
+		annotation.update(annotation.descriptor().getProperty(MODE_SELECTOR),
+			TypedConfiguration.newConfigItem(ModeByStorage.Config.class));
+		return annotation;
+	}
+
+	/**
+	 * {@link ModeSelector} depending on the attribute that finally stores the explicit value of
+	 * {@link #NOTE}, and on the title.
+	 */
+	public static class ModeByStorage extends AbstractConfiguredInstance<ModeByStorage.Config<?>>
+			implements ModeSelector {
+
+		/**
+		 * Configuration options for {@link ModeByStorage}.
+		 */
+		public interface Config<I extends ModeByStorage> extends PolymorphicConfiguration<I> {
+			// No options.
+		}
+
+		/**
+		 * Creates a {@link ModeByStorage} from configuration.
+		 */
+		public ModeByStorage(InstantiationContext context, Config<?> config) {
+			super(context, config);
+		}
+
+		@Override
+		public FormVisibility getMode(TLObject object, TLStructuredTypePart attribute, boolean editMode) {
+			return FormVisibility.EDITABLE;
+		}
+
+		@Override
+		public void traceDependencies(TLObject object, TLStructuredTypePart attribute, boolean editMode,
+				Sink<Pointer> trace, OverlayLookup overlays) {
+			trace.add(Pointer.create(object, object.tType().getPart(custom(custom(NOTE)))));
+			trace.add(Pointer.create(object, object.tType().getPart(TITLE)));
+		}
 	}
 
 	/**

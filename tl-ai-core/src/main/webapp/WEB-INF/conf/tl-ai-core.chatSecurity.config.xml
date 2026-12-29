@@ -43,13 +43,21 @@
 	A memory decides through its own owner, not through its session: the session reference is
 	optional, and a memory outlives the conversation it came out of. A document decides through its
 	own owner as well, the owner of the conversation when it was written, so that a reader the
-	application admits to a conversation does not get its documents with it. A file a user gave to an
-	agent (AgentFile) decides through the account that gave it.
+	application admits to a conversation does not get its documents with it.
+
+	A file a user gave to an agent (AgentFile) decides through the account that gave it, and a file
+	attached to a message of a conversation is also readable for everybody who may read the
+	conversation (AgentSession#files). Only Read comes from the conversation: changing and deleting the
+	file stay with the account that gave it. A file without a conversation, e.g. one of an MCP client,
+	is its owner's alone.
 
 	What the owner does not decide is locked. The owner reference of all four types, which the role is
 	derived from, is written by the application alone: with the Write right on it, an agent acting for
-	the owner could hand the object over to another account. The same holds for the expiry of a file,
-	and the two attributes of its upload address (uploadSecretHash, uploadExpiresAt) are neither read
+	the owner could hand the object over to another account. The same holds for the files of a
+	conversation (AgentSession#files), which make a file readable for others and are deleted with the
+	conversation: an account that only reads a file must not take it into a conversation of its own. It
+	holds for the expiry of a file as well, and the two attributes of its upload address
+	(uploadSecretHash, uploadExpiresAt) are neither read
 	nor written by any role.
 
 	What an account consumed (UsageRecord) is no part of a conversation and belongs to nobody who
@@ -187,8 +195,21 @@
 							operation="Write"
 							roles="AiChatOwner"
 						/>
+						<access-parent>
+							<any-of>
+								<!-- The owner of the file, also of one that belongs to no conversation. -->
+								<self/>
+								<referer
+									operations="Read"
+									reference="tl.ai.execution:AgentSession#files"
+								/>
+							</any-of>
+						</access-parent>
 					</class>
 					<part name="tl.ai.execution:AgentSession#owner">
+						<grant operation="Write"/>
+					</part>
+					<part name="tl.ai.execution:AgentSession#files">
 						<grant operation="Write"/>
 					</part>
 					<part name="tl.ai.execution:UserMemory#owner">

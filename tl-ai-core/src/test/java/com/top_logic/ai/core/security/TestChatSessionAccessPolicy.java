@@ -66,7 +66,11 @@ import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.ai.core.execution.model.UserMemory;
 import com.top_logic.ai.core.tools.script.TLScriptExecutor;
 import com.top_logic.ai.core.tools.task.TaskStore;
+import com.top_logic.ai.core.tools.model.TidResolver;
+import com.top_logic.model.security.ModelAccessRights;
+import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.tool.boundsec.BoundHelper;
+import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.tool.boundsec.wrap.BoundedRole;
 import com.top_logic.util.TLContextManager;
@@ -128,6 +132,12 @@ public class TestChatSessionAccessPolicy extends BasicTestCase {
 
 	/** The role of the test configuration that may create an {@link AgentFile}. */
 	private static final String FILE_CREATOR_ROLE = "TestFileCreator";
+
+	/** The role of the test configuration that may read a conversation. */
+	private static final String CHAT_READER_ROLE = "TestChatReader";
+
+	/** The role of the test configuration that may read and write a conversation. */
+	private static final String CHAT_WRITER_ROLE = "TestChatWriter";
 
 	/** The accounts and objects, made once: no test here leaves them changed for another one. */
 	private static Person owner;
@@ -390,6 +400,98 @@ public class TestChatSessionAccessPolicy extends BasicTestCase {
 			// Expected: the refusal, possibly wrapped by the script evaluation.
 		}
 		assertTrue(ownedDocument.tValid());
+	}
+
+	/**
+	 * Whoever may read a conversation reads its files and their content, but may neither change nor
+	 * delete them - not even with the right to write the conversation - and does not see the upload
+	 * address. Whoever may not read the conversation does not read its files.
+	 */
+	public void testReaderOfAConversationReadsItsFiles() {
+		Person reader = TestPerson.createPerson("chat-policy-reader");
+		Person writer = TestPerson.createPerson("chat-policy-writer");
+		AgentSession chat = AgentExecutionStore.getInstance().createSession(SessionKind.CHAT, owner, "shared");
+		HistoryUtils.updateSessionRevision();
+		String fileId = AgentExecutionStore.getInstance().addFiles(chat, owner, List.of(notes())).get(0).fileId();
+		HistoryUtils.updateSessionRevision();
+		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+			BoundedRole.assignRole(chat, reader, BoundedRole.getRoleByName(CHAT_READER_ROLE));
+			BoundedRole.assignRole(chat, writer, BoundedRole.getRoleByName(CHAT_WRITER_ROLE));
+			tx.commit();
+		}
+		HistoryUtils.updateSessionRevision();
+		AgentFile file = chat.getFiles().get(0);
+		assertEquals(fileId, ReadFilter.idOf(file));
+		TLStructuredTypePart content = file.tType().getPart(AgentFile.FILE_ATTR);
+
+		assertTrue(rights(writer).canWrite(chat));
+		for (Person participant : List.of(reader, writer)) {
+			assertTrue(rights(participant).canRead(file));
+			assertTrue(rights(participant).canRead(file, content));
+			assertNotNull(TidResolver.resolveFile(fileId, rights(participant)));
+
+			assertFalse("Only Read comes from the conversation.", rights(participant).canWrite(file));
+			assertFalse(rights(participant).canWrite(file, content));
+			assertFalse(allowed(participant, file, SimpleBoundCommandGroup.DELETE));
+			assertUploadAddressHidden(participant, file);
+		}
+
+		assertTrue(rights(owner).canWrite(file, content));
+		assertUploadAddressHidden(owner, file);
+
+		assertFalse(rights(stranger).canRead(file));
+		assertFalse(rights(stranger).canRead(file, content));
+		try {
+			TidResolver.resolveFile(fileId, rights(stranger));
+			fail("A stranger must not get the file.");
+		} catch (IllegalArgumentException ex) {
+			// Expected: refused like an identifier that does not exist.
+		}
+
+		AgentExecutionStore.getInstance().deleteSession(chat);
+		HistoryUtils.updateSessionRevision();
+		assertFalse("The file goes with the conversation.", file.tValid());
+	}
+
+	/** A file that belongs to no conversation is read by its owner alone. */
+	public void testFileWithoutConversationIsItsOwners() {
+		AgentFile file;
+		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+			file = AgentFile.create(owner, "notes.txt", notes(), null);
+			tx.commit();
+		}
+		HistoryUtils.updateSessionRevision();
+
+		assertTrue(rights(owner).canRead(file));
+		assertTrue(rights(owner).canWrite(file));
+		assertFalse(rights(stranger).canRead(file));
+	}
+
+	/**
+	 * An account cannot take a file into a conversation: it would open the file to the readers of that
+	 * conversation and delete it with the conversation.
+	 */
+	public void testFilesOfAConversationAreLocked() {
+		TLStructuredTypePart files = ownedSession.tType().getPart(AgentSession.FILES_ATTR);
+
+		assertTrue(rights(owner).canWrite(ownedSession));
+		assertTrue(rights(owner).canRead(ownedSession, files));
+		assertFalse(rights(owner).canWrite(ownedSession, files));
+	}
+
+	private static void assertUploadAddressHidden(Person account, AgentFile file) {
+		for (String attribute : List.of(AgentFile.UPLOAD_SECRET_HASH_ATTR, AgentFile.UPLOAD_EXPIRES_AT_ATTR)) {
+			assertFalse(attribute, rights(account).canRead(file, file.tType().getPart(attribute)));
+			assertFalse(attribute, rights(account).canWrite(file, file.tType().getPart(attribute)));
+		}
+	}
+
+	private static boolean allowed(Person account, TLObject object, BoundCommandGroup operation) {
+		return ModelAccessRights.getInstance().isAllowed(account, object, operation);
+	}
+
+	private static BinaryData notes() {
+		return BinaryDataFactory.createBinaryData("Hello".getBytes(StandardCharsets.UTF_8), "text/plain", "notes.txt");
 	}
 
 	/**

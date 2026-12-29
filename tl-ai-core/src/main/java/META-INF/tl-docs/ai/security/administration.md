@@ -209,15 +209,15 @@ An installation that wants a wider rule adds its own role to the grants, or a ro
 
 ## The shipped access policy for conversations
 
-The chat sessions (`tl.ai.execution:AgentSession`), the memories (`tl.ai.execution:UserMemory`), the documents an agent wrote (`tl.ai.execution:GeneratedDocument`) and the files a user gave to the agent (`tl.ai.execution:AgentFile`) are their owner's. In an application with model-based security, TL-Script hides every object the acting user may not discover ([R4](doc:access-discover-spec)), so without a policy a user who is no administrator would find none of their own chats - not through `referers` on the subject, not through `all(...)`, and not as the result of a script function such as `chatStart(...)`, and a `<chat-conversation>` bound by such an expression would never show the user's session. `tl-ai-core/src/main/webapp/WEB-INF/conf/tl-ai-core.chatSecurity.config.xml` ships the policy, built like the one for perceivable binaries:
+The chat sessions (`tl.ai.execution:AgentSession`), the memories (`tl.ai.execution:UserMemory`), the documents an agent wrote (`tl.ai.execution:GeneratedDocument`) and the files a user gave to the agent (`tl.ai.execution:AgentFile`) are their owner's. A file attached to a message is also readable for everybody who may read the conversation (`AgentSession#files`), but changed and deleted by its owner only. In an application with model-based security, TL-Script hides every object the acting user may not discover ([R4](doc:access-discover-spec)), so without a policy a user who is no administrator would find none of their own chats - not through `referers` on the subject, not through `all(...)`, and not as the result of a script function such as `chatStart(...)`, and a `<chat-conversation>` bound by such an expression would never show the user's session. `tl-ai-core/src/main/webapp/WEB-INF/conf/tl-ai-core.chatSecurity.config.xml` ships the policy, built like the one for perceivable binaries:
 
 | Piece | What it does |
 |---|---|
 | `InitialRolesManager` role `AiChatOwner` | a technical role meaning "this conversation, memory, document or file is yours"; nobody holds it globally |
 | `<role-rules>` of `type="reference"` | derive it, per object, from `AgentSession#owner`, `UserMemory#owner`, `GeneratedDocument#owner` and `AgentFile#owner`. A session without an owner - of a background job, a schedule - has no holder |
 | `<security-config>` grants | `Read` and `Write` on a session, a memory, a document and a file |
-| `<part>` grants | `owner` of a session, a memory, a document and a file is written by no role: it is what the role is derived from, so an agent acting for the owner cannot hand the object over to another account. On a file, `expiresAt` is written by no role either, so that the agent cannot extend its time; `uploadSecretHash` and `uploadExpiresAt` are neither read nor written by any role |
-| `<access-parent>` `<target>` | a run (`AgentExecution#session`) and a plan item (`AgentTask#session`) decide through their session, a question (`InteractionRequest#execution`) and a turn (`Turn#execution`) through its run |
+| `<part>` grants | `owner` of a session, a memory, a document and a file is written by no role: it is what the role is derived from, so an agent acting for the owner cannot hand the object over to another account. `files` of a session is written by no role, so that nobody takes a file they may only read into a conversation of their own. On a file, `expiresAt` is written by no role either, so that the agent cannot extend its time; `uploadSecretHash` and `uploadExpiresAt` are neither read nor written by any role |
+| `<access-parent>` `<target>` | a run (`AgentExecution#session`) and a plan item (`AgentTask#session`) decide through their session, a question (`InteractionRequest#execution`) and a turn (`Turn#execution`) through its run. A file (`AgentFile`) decides for `Read` through the conversation it belongs to as well (`<referer>` of `AgentSession#files`), next to its own owner |
 
 `tl-ai-a2a` delegates its records the same way (`tl-ai-a2a.conf.config.xml`): a served A2A context (`tl.ai.a2a:ServedContext#session`) decides through its session, a served task (`tl.ai.a2a:ServedTask#context`) through its context. The subject a context names grants nothing.
 
@@ -229,7 +229,7 @@ The attribute `tl.ai.execution:AgentSession#conversationPrompt`, the system prom
 
 | Right on `tl.ai.execution:AgentSession` | What it allows |
 |---|---|
-| `Read` | open the session in a `<chat-conversation>` and see its history, the history of its subagents and its run state; take it over from the element's `input` channel; follow a running run live |
+| `Read` | open the session in a `<chat-conversation>` and see its history, the history of its subagents and its run state; read the files of its messages; take it over from the element's `input` channel; follow a running run live |
 | `Write` | send, edit and resend, regenerate, rate, answer approvals and questions, stop a run, change the approval mode, attach files, improve a prompt, rename (`aiSessionRename`), delete (`aiSessionDelete`), mark as seen, and every other change of the session's data |
 
 `Write` on a `tl.ai.execution:UserMemory` is what `aiMemoryDelete` asks for. The shipped policy gives both rights to the owner only, so without further configuration a chat is its owner's. A session somebody may read but not write shows no input line.

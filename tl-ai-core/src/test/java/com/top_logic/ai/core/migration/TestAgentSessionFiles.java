@@ -102,6 +102,13 @@ public class TestAgentSessionFiles extends BasicTestCase {
 	}
 
 	/**
+	 * The conversation of a file is found from the file, which the right to read the file depends on.
+	 */
+	public void testConversationIsFoundFromTheFile() {
+		assertTrue(TlAiExecutionFactory.getFilesAgentSessionAttr().supportsReferers());
+	}
+
+	/**
 	 * The migration sets the definition of the derived attribute {@code transcriptHtml} to the one the
 	 * model ships, so that an application without the automatic model upgrade shows the files, too.
 	 */

@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -40,6 +41,8 @@ import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.misc.DescendingConfigurationItemVisitor;
+import com.top_logic.basic.format.configured.FormatterService;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
@@ -223,8 +226,39 @@ public abstract class AbstractChatPageRowsTest extends SecurityCheckedTestCase {
 		return distinct;
 	}
 
+	/**
+	 * The text of the only computed line of a row, as the given account sees it in the given language.
+	 *
+	 * @param viewPath
+	 *        The path of the view with the list, see {@link #viewPath()}.
+	 * @param listId
+	 *        The id of the {@code <data-list>}.
+	 */
+	protected final String computedLine(String viewPath, String listId, Person account, Locale locale, TLObject row)
+			throws Exception {
+		DataListElement.LineConfig line = only(configs(list(viewPath, listId), DataListElement.LineConfig.class)
+			.stream().filter(candidate -> candidate.getValue() != null).toList());
+		InstantiationContext context = new DefaultInstantiationContext(AbstractChatPageRowsTest.class);
+		DataListElement.Config.RowValue value = context.getInstance(line.getValue());
+		context.checkErrors();
+		return TLContextManager.<String, RuntimeException, RuntimeException> inPersonContext(account, () -> {
+			ThreadContext thread = ThreadContext.getThreadContext();
+			Locale before = thread.getCurrentLocale();
+			thread.setCurrentLocale(locale);
+			try {
+				return String.valueOf(value.getValue(row));
+			} finally {
+				thread.setCurrentLocale(before);
+			}
+		});
+	}
+
 	private DataListElement.Config list(String id) throws Exception {
-		return only(configs(ViewLoader.loadConfig(viewPath()), DataListElement.Config.class).stream()
+		return list(viewPath(), id);
+	}
+
+	private DataListElement.Config list(String viewPath, String id) throws Exception {
+		return only(configs(ViewLoader.loadConfig(viewPath), DataListElement.Config.class).stream()
 			.filter(list -> id.equals(list.getId())).toList());
 	}
 
@@ -273,7 +307,8 @@ public abstract class AbstractChatPageRowsTest extends SecurityCheckedTestCase {
 				AccessManager.Module.INSTANCE,
 				SecurityConfigurationService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE,
-				ConversationRuntimes.Module.INSTANCE));
+				ConversationRuntimes.Module.INSTANCE,
+				FormatterService.Module.INSTANCE));
 	}
 
 }

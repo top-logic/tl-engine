@@ -58,9 +58,9 @@ The start page is `/view/` - the React view layer. `WEB-INF/views/app.view.xml` 
 
 **A message takes files:** paste a screenshot or attach a file with the plus menu. Both stay at the
 message, an image as a preview, any other file with name and size to save it, also after the
-application was started again. Attach a screenshot and a CSV file: Albert describes the image and says
-that it cannot read the table. Edit the message and take the image off with its cross, and Albert no
-longer knows it.
+application was started again. Attach a screenshot and a CSV file: Albert describes the image and reads
+the table with the tool `viewDocument`; of an Excel file it says that it cannot read it. Edit the
+message and take the image off with its cross, and Albert no longer knows it.
 
 **The dock is a second place for one conversation, not a second conversation.** It shows the
 conversation on the shell's `chatSession`, the Albert page's own, so the dock opens what that page

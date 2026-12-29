@@ -41,7 +41,8 @@ public class TestAttachmentNames extends TestCase {
 	public void testDescriptionOfAFile() {
 		String text = new FileContent("AgentFile:7", "a\n\"b\".csv", "Text/CSV; charset=utf-8", 12).text();
 		assertTrue(text, text.startsWith(
-			"Attachment \"a 'b'.csv\" (AgentFile:7): a file of type text/csv with 12 bytes. You cannot see its content."));
+			"Attachment \"a 'b'.csv\" (AgentFile:7): a file of type text/csv with 12 bytes. Its content is not part of this message. "
+				+ "To read it, pass the identifier to a tool that takes a file."));
 		assertFalse(text, text.contains("\n"));
 
 		assertEquals(FileContent.UNKNOWN_MEDIA_TYPE,

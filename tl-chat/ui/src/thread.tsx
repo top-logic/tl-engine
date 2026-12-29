@@ -7,6 +7,7 @@ import {
   React,
   isCompositionKey,
   tooltipProps,
+  useElementHeight,
   usePart,
 } from 'tl-react-bridge'
 import {
@@ -31,7 +32,7 @@ import { TokenInput, type TokenInputHandle } from './token-input'
 import { groupTurns, type RunTurn } from './turns'
 import { bundle, formatTimestamp, providerErrorText, type Language } from './i18n'
 import { effortLabel } from './models'
-import { approvalOutcomeText, approvalReason, parseArguments, ToolArguments, valueText } from './prompts'
+import { approvalChange, approvalOutcomeText, approvalReason, parseArguments, ToolArguments, valueText } from './prompts'
 import { WorkingIndicator, type WorkingIndicatorForm } from './working-indicator'
 import type {
   ApprovalRequest,
@@ -55,7 +56,7 @@ import type {
   WokenSubagent,
 } from './types'
 
-const { useEffect, useMemo, useRef, useState } = React
+const { useEffect, useLayoutEffect, useMemo, useRef, useState } = React
 
 function formatDuration(ms?: number): string {
   if (ms == null) return ''
@@ -707,7 +708,7 @@ function interactionPreview(item: InteractionRequest): string {
  * data." under a card that had said "Ändert gemeinsame Anwendungsdaten." (#512).
  */
 function approvalPreview(item: ApprovalRequest, labels: Labels): string {
-  return (item.summary || approvalReason(item, labels)).replace(/\s+/g, ' ').slice(0, 80)
+  return (approvalChange(item, labels) || approvalReason(item, labels)).replace(/\s+/g, ' ').slice(0, 80)
 }
 
 function TraceEvent({
@@ -1445,7 +1446,15 @@ function sameTurn(a: RunTurn, b: RunTurn): boolean {
   return a.id === b.id && a.index === b.index && a.user === b.user && sameItems(a.events, b.events)
 }
 
+/** How far above its end, in pixels, a transcript still counts as showing it. */
+const END_TOLERANCE = 80
+
+function showsEnd(scroller: HTMLElement): boolean {
+  return scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < END_TOLERANCE
+}
+
 export const Thread = React.memo(function Thread({
+  conversationId,
   messages,
   traceMode,
   welcomeName,
@@ -1480,6 +1489,8 @@ export const Thread = React.memo(function Thread({
   onCancelSubagent,
   leadName,
 }: {
+  /** The conversation shown, empty for a new one. */
+  conversationId?: string | null
   messages: ChatMessage[]
   traceMode: TraceMode
   welcomeName: string
@@ -1526,6 +1537,7 @@ export const Thread = React.memo(function Thread({
 }) {
   const scroller = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
+  const column = useRef<HTMLDivElement>(null)
   const [showJump, setShowJump] = useState(false)
   const Button = usePart('Button')
   // Kept while no result changed, so a streamed word does not hand every turn a new map.
@@ -1553,6 +1565,25 @@ export const Thread = React.memo(function Thread({
   /** The message being edited in place, if any; editing one closes an edit open on another. */
   const [editingId, setEditingId] = useState<string | null>(null)
 
+  // Another conversation opens at its end, wherever the former one was scrolled to.
+  useLayoutEffect(() => {
+    stick.current = true
+    setShowJump(false)
+    setEditingId(null)
+  }, [conversationId])
+
+  // The end can come into view without a scroll event: the content becomes shorter, e.g. when an edit
+  // is cancelled, or the room larger. Both heights render the thread again.
+  useElementHeight(column)
+  useElementHeight(scroller)
+  useLayoutEffect(() => {
+    const el = scroller.current
+    if (el && showsEnd(el)) {
+      stick.current = true
+      setShowJump(false)
+    }
+  })
+
   useEffect(() => {
     const el = scroller.current
     if (el && stick.current) el.scrollTop = el.scrollHeight
@@ -1577,13 +1608,12 @@ export const Thread = React.memo(function Thread({
         className="thread"
         ref={scroller}
         onScroll={(event) => {
-          const el = event.currentTarget
-          const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+          const atBottom = showsEnd(event.currentTarget)
           stick.current = atBottom
           setShowJump(!atBottom)
         }}
       >
-        <div className="thread-column">
+        <div className="thread-column" ref={column}>
           {messages.length === 0 ? (
             <div className="welcome">
               <h2>{labels.greeting(welcomeName)}</h2>

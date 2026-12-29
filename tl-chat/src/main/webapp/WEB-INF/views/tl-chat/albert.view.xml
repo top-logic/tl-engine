@@ -635,7 +635,7 @@
 													created = $m.get(`tl.ai.execution:UserMemory#createdAt`);
 													ifElse(isEmpty($kind), "", $kind.label())
 														+ ifElse(isEmpty($created), "",
-															" - " + dateFormat("yyyy-MM-dd").format($created));
+															" - " + configuredFormat("date").format($created));
 												}]]></value>
 										</line>
 									</lines>

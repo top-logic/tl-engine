@@ -887,14 +887,17 @@
   margin-top: 0.5rem;
 }
 
+/* The width limit is the frame's: a percentage in the limit of a picture does not count for the width
+   of what surrounds it, so the frame would become as wide as the picture at its full height. */
 .message-picture {
   position: relative;
   display: inline-flex;
-  max-width: 100%;
+  max-width: min(100%, var(--chat-thumbnail-width));
 }
 
 .message-picture-open {
   display: block;
+  min-width: 0;
   max-width: 100%;
   padding: 0;
   border: 0;
@@ -904,7 +907,7 @@
 
 .message-picture-open img {
   display: block;
-  max-width: min(100%, var(--chat-thumbnail-width));
+  max-width: 100%;
   max-height: var(--chat-thumbnail-height);
   object-fit: contain;
 }

@@ -226,6 +226,10 @@ const EN = {
   thinking: 'Thinking',
   output: 'Output',
   argumentsLabel: 'Arguments',
+  /** What a call would change that waits for its approval; the change is worded as done. */
+  approvalPlanned: (change: string) => `Planned: ${change}`,
+  /** What a call would have changed that was not approved. */
+  approvalNotDone: (change: string) => `Not done: ${change}`,
   /** Opens what stands behind an approval's summary: why it is asked, and the call's arguments. */
   approvalDetails: 'Details',
   result: 'Result',
@@ -576,6 +580,8 @@ const DE: Bundle = {
   thinking: 'Nachdenken',
   output: 'Ausgabe',
   argumentsLabel: 'Argumente',
+  approvalPlanned: (change: string) => `Geplant: ${change}`,
+  approvalNotDone: (change: string) => `Nicht ausgeführt: ${change}`,
   approvalDetails: 'Details',
   result: 'Ergebnis',
   error: 'Fehler',

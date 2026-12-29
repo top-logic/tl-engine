@@ -192,6 +192,9 @@ declare module 'tl-react-bridge' {
     badge: Partial<BadgeJson> | null | undefined,
   ): string | undefined
 
+  /** The visible height of the element in pixels; its component renders again whenever it changes. */
+  export function useElementHeight(ref: ReactTypes.RefObject<HTMLElement | null>, active?: boolean): number
+
   /** The encoded theme image of the "previous" arrow, e.g. of a back button. */
   export const ICON_PREVIOUS: string
 

@@ -52,13 +52,18 @@ public record FileContent(String fileId, String name, String mediaType, long siz
 	}
 
 	/**
-	 * What the model is told about the file: its name, identifier, type and size, and that its content
-	 * is not visible.
+	 * What the model is told about the file: its name, identifier, type and size, that its content is
+	 * not part of the message, and that a tool may read it.
+	 *
+	 * <p>
+	 * The text names no tool, since the tools of the run are not known here.
+	 * </p>
 	 */
 	public String text() {
 		return AttachmentNames.line(name, fileId) + " a file of type " + mediaType
 			+ (size == UNKNOWN_SIZE ? "" : " with " + size + " bytes")
-			+ ". You cannot see its content. If the answer needs the content, tell the user that you cannot read"
-			+ " this file. You can pass the file to a tool that accepts a file by its identifier.";
+			+ ". Its content is not part of this message. To read it, pass the identifier to a tool that takes a"
+			+ " file. Only if you have no such tool, or the tool refuses this type of file, tell the user that you"
+			+ " cannot read the content.";
 	}
 }

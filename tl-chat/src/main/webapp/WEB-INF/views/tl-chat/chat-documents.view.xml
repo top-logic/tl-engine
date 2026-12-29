@@ -37,7 +37,7 @@
 				<value><![CDATA[d -> {
 					format = aiDocumentFormatLabel($d);
 					created = $d.get(`tl.ai.execution:GeneratedDocument#createdAt`);
-					date = ifElse(isEmpty($created), "", dateFormat("yyyy-MM-dd").format($created));
+					date = ifElse(isEmpty($created), "", configuredFormat("date").format($created));
 					list($format, $date).filter(t -> !isEmpty($t)).join(" - ");
 				}]]></value>
 			</line>

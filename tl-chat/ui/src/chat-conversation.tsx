@@ -508,6 +508,7 @@ export function TLChatConversation({ controlId }: TLCellProps) {
     <div id={controlId} className={rootClassName(state, 'tl-chat-conversation')}>
       <div className={`stage${chat.messages.length === 0 ? ' is-empty' : ''}`}>
         <Thread
+          conversationId={chat.sessionId}
           messages={chat.messages}
           traceMode={chat.traceMode}
           welcomeName={chat.welcomeName || chat.userName}

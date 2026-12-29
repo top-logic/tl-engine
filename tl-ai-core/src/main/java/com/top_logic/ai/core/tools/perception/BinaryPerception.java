@@ -7,6 +7,8 @@ package com.top_logic.ai.core.tools.perception;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
 import java.nio.charset.IllegalCharsetNameException;
 import java.nio.charset.StandardCharsets;
@@ -95,6 +97,9 @@ public final class BinaryPerception {
 	/** How many bytes of a file are enough to {@link #sniff(byte[]) recognize} its type. */
 	private static final int HEADER_BYTES = 16;
 
+	/** The character set of a text that is not UTF-8, e.g. of a CSV file saved by a spreadsheet program. */
+	private static final Charset WESTERN = Charset.forName("windows-1252");
+
 	private BinaryPerception() {
 		// Static utility.
 	}
@@ -149,9 +154,29 @@ public final class BinaryPerception {
 		if (normalized.startsWith("application/pdf")) {
 			return planPdf(label, data, model);
 		}
-		return new Plan("Cannot show " + label + ": content type " + contentType
-			+ " is not something a model can perceive. Only images, PDFs and text are supported.",
+		if (isText(data)) {
+			// The type comes from whoever uploaded the file: a browser states application/vnd.ms-excel
+			// for a CSV file on a computer with a spreadsheet program, and no type for many text files.
+			return planText(label, data, contentType);
+		}
+		return new Plan("Cannot show " + label + ": it is a binary file of content type " + contentType
+			+ ". Only images, PDFs and text files can be shown to you. Calling this tool again for the file "
+			+ "gives the same answer. Unless another tool reads this type, tell the user that you cannot read "
+			+ "the content of the file.",
 			null);
+	}
+
+	/**
+	 * Whether the given content is text, whatever type was declared for it: it has no control
+	 * characters but those that structure a text, which practically every binary format has.
+	 */
+	private static boolean isText(byte[] data) {
+		for (byte b : data) {
+			if (b >= 0 && b < ' ' && b != '\t' && b != '\n' && b != '\r' && b != '\f') {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/**
@@ -166,7 +191,7 @@ public final class BinaryPerception {
 	 * </p>
 	 */
 	private static Plan planText(String label, byte[] data, String contentType) {
-		String text = new String(data, charsetOf(contentType));
+		String text = new String(data, charsetOf(contentType, data));
 		String body = UntrustedEnvelope.DOCUMENT_CONTENT.wrap(label, text, MAX_TEXT_CHARS);
 		return new Plan("Content of " + label + " (" + contentType + ", " + data.length
 			+ " bytes):\n\n" + body, null);
@@ -355,10 +380,14 @@ public final class BinaryPerception {
 		return (semicolon < 0 ? contentType : contentType.substring(0, semicolon)).trim();
 	}
 
-	private static Charset charsetOf(String contentType) {
+	/**
+	 * The character set the content type declares; without one, UTF-8 if the content is valid in it, and
+	 * {@link #WESTERN} otherwise.
+	 */
+	private static Charset charsetOf(String contentType, byte[] data) {
 		int semicolon = contentType.indexOf(';');
 		if (semicolon < 0) {
-			return StandardCharsets.UTF_8;
+			return undeclaredCharset(data);
 		}
 		for (String parameter : contentType.substring(semicolon + 1).split(";")) {
 			String[] pair = parameter.split("=", 2);
@@ -367,10 +396,20 @@ public final class BinaryPerception {
 				try {
 					return Charset.forName(name);
 				} catch (IllegalCharsetNameException | UnsupportedCharsetException ex) {
-					return StandardCharsets.UTF_8;
+					return undeclaredCharset(data);
 				}
 			}
 		}
-		return StandardCharsets.UTF_8;
+		return undeclaredCharset(data);
+	}
+
+	private static Charset undeclaredCharset(byte[] data) {
+		try {
+			// Unlike the constructor of a String, a decoder reports malformed input.
+			StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(data));
+			return StandardCharsets.UTF_8;
+		} catch (CharacterCodingException ex) {
+			return WESTERN;
+		}
 	}
 }

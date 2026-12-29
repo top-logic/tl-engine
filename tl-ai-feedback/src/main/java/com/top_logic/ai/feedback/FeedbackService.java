@@ -14,6 +14,8 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.credential.BasicCredentials;
+import com.top_logic.basic.credential.ClientTLS;
+import com.top_logic.basic.credential.ClientTLSConfig;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretSourceFormat;
 import com.top_logic.basic.credential.SecretStoreService;
@@ -45,7 +47,7 @@ public class FeedbackService extends ConfiguredManagedClass<FeedbackService.Conf
 	/**
 	 * Configuration of {@link FeedbackService}.
 	 */
-	public interface Config<I extends FeedbackService> extends ConfiguredManagedClass.Config<I> {
+	public interface Config<I extends FeedbackService> extends ConfiguredManagedClass.Config<I>, ClientTLSConfig {
 
 		/** @see #getTracker() */
 		String TRACKER = "tracker";
@@ -126,6 +128,9 @@ public class FeedbackService extends ConfiguredManagedClass<FeedbackService.Conf
 
 	private final SecretSource _token;
 
+	/** The client TLS of the connection, <code>null</code> for the default TLS settings of the JVM. */
+	private final ClientTLS _tls;
+
 	/**
 	 * Creates a {@link FeedbackService} from configuration.
 	 *
@@ -137,6 +142,7 @@ public class FeedbackService extends ConfiguredManagedClass<FeedbackService.Conf
 	public FeedbackService(InstantiationContext context, Config<?> config) {
 		super(context, config);
 		_token = context.getInstance(config.getToken());
+		_tls = context.getInstance(config.getTls());
 		TrackerProviderType type = null;
 		TrackerProvider provider = null;
 		ResKey problem = null;
@@ -149,7 +155,7 @@ public class FeedbackService extends ConfiguredManagedClass<FeedbackService.Conf
 				TrackerService trackers = TrackerService.getInstance();
 				type = trackers.getProviderType(config.getTracker());
 				provider =
-					trackers.createProvider(config.getTracker(), config.getUrl(), config.getUser(), config.getToken());
+					trackers.createProvider(config.getTracker(), config.getUrl(), config.getUser(), config.getToken(), _tls);
 			} catch (TopLogicException ex) {
 				problem = I18NConstants.ERROR_SETTINGS__REASON.fill(ex.getErrorKey());
 			}
@@ -183,7 +189,7 @@ public class FeedbackService extends ConfiguredManagedClass<FeedbackService.Conf
 		if (_settingsProblem != null) {
 			return _settingsProblem;
 		}
-		ResKey problem = tokenProblem();
+		ResKey problem = _tls == null || _tls.isAvailable() ? tokenProblem() : I18NConstants.ERROR_MISSING_TLS;
 		return problem == null ? null : I18NConstants.ERROR_SETTINGS__REASON.fill(problem);
 	}
 

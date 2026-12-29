@@ -1,5 +1,5 @@
 ---
-description: Read before letting an application read, search, file, comment on or change issues (tickets) in an external issue tracker or attach files to them, or before connecting a further kind of tracker - the module tl-tracker with TrackerService, createProvider for a configured connection, TrackerConnectionKey and places for connections managed by users, TrackerProviderType and provider-types, TrackerProvider, IssueTracker (search, attach, acceptsAttachments), AttachmentException, TrackerConnectionSettings, the credentials of a connection, the connectors tl-tracker-trac, tl-tracker-jira, tl-tracker-gitea and tl-tracker-github with the permissions they need, the base classes of a connector (TrackerClient, FileUpload, AbstractTrackerProviderType), updating the clients generated from OpenAPI descriptions (tools/trim-openapi.py), and the in-memory tracker for tests.
+description: Read before letting an application read, search, file, comment on or change issues (tickets) in an external issue tracker or attach files to them, or before connecting a further kind of tracker - the module tl-tracker with TrackerService, createProvider for a configured connection, TrackerConnectionKey and places for connections managed by users, TrackerProviderType and provider-types, TrackerProvider, IssueTracker (search, attach, acceptsAttachments), AttachmentException, TrackerConnectionSettings, the credentials and the client TLS (own CA, client certificate) of a connection, the connectors tl-tracker-trac, tl-tracker-jira, tl-tracker-gitea and tl-tracker-github with the permissions they need, the base classes of a connector (TrackerClient, FileUpload, AbstractTrackerProviderType), updating the clients generated from OpenAPI descriptions (tools/trim-openapi.py), and the in-memory tracker for tests.
 order: 75
 ---
 
@@ -56,7 +56,8 @@ A service with one configured connection opens it with `createProvider` and keep
 
 ```java
 TrackerProvider provider = TrackerService.getInstance()
-	.createProvider(config.getTracker(), config.getUrl(), config.getUser(), config.getToken());
+	.createProvider(config.getTracker(), config.getUrl(), config.getUser(), config.getToken(),
+		context.getInstance(config.getTls()));
 IssueTracker issues = provider.tracker(config.getPlace());
 ```
 
@@ -65,6 +66,10 @@ IssueTracker issues = provider.tracker(config.getPlace());
 - The user name is only needed for a tracker that authenticates with user name and password
   (`TrackerProviderType.usesUser()`). If it is empty, the secret holds both in the form
   `<user>:<password>`.
+- The last argument is the [client TLS](doc:credentials/client-tls) of the connection, for a server
+  whose certificate is issued by an own CA or that requires a client certificate. The service
+  configuration gets the property `<tls>` by extending `ClientTLSConfig`. `null`, or leaving out the
+  argument, selects the default TLS settings of the JVM.
 - An empty URL selects the public service of the type, if there is one.
 - Opening a connection fails only for an unknown type or an invalid URL or user name. It does not
   contact the server: a missing secret or an unreachable server is reported by the first operation, or
@@ -72,7 +77,8 @@ IssueTracker issues = provider.tracker(config.getPlace());
 - The service declares a dependency on `TrackerService.Module`.
 
 If the users of an application manage connections, the application describes each one with a
-`TrackerConnectionKey`, which names the secret. `TrackerService.provider(key)` keeps one provider per
+`TrackerConnectionKey`, which names the secret and optionally holds the configuration of the client
+TLS. `TrackerService.provider(key)` keeps one provider per
 key. `places(key)` keeps the places for 30 seconds, and a failure for 5, so a form can ask for them
 in each of its evaluations. Call `forget(connection)` when a connection is deleted.
 
@@ -125,6 +131,8 @@ register the type in the configuration of the module:
   `usesUser()` is `true`. Override `credentials` for anything else.
 - Authenticate each request with `TrackerConnectionSettings.authenticate`, which reports a missing
   secret. The URL in the settings is already checked: it ends with a slash and contains no credentials.
+- Open the connections with `TrackerConnectionSettings.tls()`, see
+  [an own consumer](doc:credentials/client-tls#an-own-consumer).
 - Send requests with the client library of the tracker or a client generated from its OpenAPI
   description, see also
   [an HTTP consumer](doc:credentials/credential-providers#a-consumer-of-an-http-service).
@@ -132,7 +140,8 @@ register the type in the configuration of the module:
 The base classes of the existing connectors make all trackers report the same situation in the same
 way:
 
-- `TrackerClient` adds the credentials to the requests of the client library, repeats a request with
+- `TrackerClient` creates the HTTP client with the client TLS of the connection, adds the credentials
+  to the requests of the client library, repeats a request with
   fresh credentials after a 401, and translates a failed request with `refusal` and
   `attachmentRefusal`.
 - `FileUpload` writes a file as `multipart/form-data` body. Generated clients damage a file name with
@@ -176,8 +185,10 @@ from version 2, keep the present description.
 ## Tests
 
 The test jar of `tl-tracker` contains `TrackerTestCase`, the base class for the tests of a connector,
-which fails if a secret appears in the log or in an error, and `TrackerContainerSetup`, which runs a
-tracker in a container and skips the tests on a machine without Docker.
+which fails if a secret appears in the log or in an error, `TrackerTLSTestCase`, the base class for the
+test of its client TLS (the module needs `tl-credential-tls` and its test jar in the scope `test`), and
+`TrackerContainerSetup`, which runs a tracker in a container and skips the tests on a machine without
+Docker.
 
 It also contains the `InMemoryTrackerType`. Its trackers keep issues, comments and
 attachments in memory; a test sets their size limit for attachments, missing permissions and failures.

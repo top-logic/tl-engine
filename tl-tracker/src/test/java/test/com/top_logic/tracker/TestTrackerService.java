@@ -21,6 +21,7 @@ import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.basic.credential.BasicCredentials;
 import com.top_logic.basic.credential.NoCredentials;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.credential.tls.SecretClientTLS;
 import com.top_logic.tracker.I18NConstants;
 import com.top_logic.tracker.TrackerConnectionKey;
 import com.top_logic.tracker.TrackerConnectionSettings;
@@ -92,6 +93,27 @@ public class TestTrackerService extends TestCase {
 		assertSame(provider, provider(KEY));
 		_service.forget(CONNECTION);
 		assertNotSame(provider, provider(KEY));
+	}
+
+	/** The client TLS of a connection reaches its provider and tells connections apart. */
+	public void testClientTLS() {
+		assertNull(provider(KEY).settings().tls());
+
+		InMemoryTrackerProvider provider = provider(key("ca-1"));
+		SecretClientTLS tls = (SecretClientTLS) provider.settings().tls();
+		assertEquals("ca-1", ((FixedSecretSource.Config) tls.getConfig().getCa()).getValue());
+
+		assertEquals(key("ca-1"), key("ca-1"));
+		assertEquals(key("ca-1").hashCode(), key("ca-1").hashCode());
+		assertSame("An equal configuration.", provider, provider(key("ca-1")));
+		assertNotSame("Another CA.", provider, provider(key("ca-2")));
+		assertNotSame("No client TLS.", provider, provider(KEY));
+	}
+
+	private static TrackerConnectionKey key(String ca) {
+		SecretClientTLS.Config tls = TypedConfiguration.newConfigItem(SecretClientTLS.Config.class);
+		tls.setCa(FixedSecretSource.config(ca));
+		return new TrackerConnectionKey(CONNECTION, InMemoryTrackerType.NAME, URL, SECRET_NAME, tls);
 	}
 
 	public void testPlacesKept() {

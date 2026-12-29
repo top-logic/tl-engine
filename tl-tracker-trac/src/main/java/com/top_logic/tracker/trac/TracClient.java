@@ -117,7 +117,7 @@ final class TracClient extends TrackerClient {
 		config.setReplyTimeout((int) timeout.toMillis());
 		_client = new XmlRpcClient();
 		_client.setConfig(config);
-		_client.setTransportFactory(new TracTransportFactory(_client, this::prepare, timeout));
+		_client.setTransportFactory(new TracTransportFactory(_client, httpClient(timeout), this::prepare, timeout));
 	}
 
 	private static URL rpcUrl(String url) {

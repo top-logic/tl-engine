@@ -123,6 +123,14 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey LOG_TITLE;
 
+	/**
+	 * Problem of the settings whose client TLS names secrets that are not provided.
+	 *
+	 * @en A certificate or key for the TLS connection to the issue tracker is not provided.
+	 * @de Ein Zertifikat oder Schlüssel für die TLS-Verbindung zum Issue-Tracker ist nicht hinterlegt.
+	 */
+	public static ResKey ERROR_MISSING_TLS;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

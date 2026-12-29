@@ -9,6 +9,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.Objects;
 
+import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.credential.RequestAuthentication;
 import com.top_logic.basic.exception.I18NRuntimeException;
@@ -22,8 +23,10 @@ import com.top_logic.util.error.TopLogicException;
  *        can be shown to a user and written to the log.
  * @param credentials
  *        The credentials of the connection. A provider sends requests from any thread.
+ * @param tls
+ *        The client TLS of the connection, <code>null</code> for the default TLS settings of the JVM.
  */
-public record TrackerConnectionSettings(String url, CredentialProvider credentials) {
+public record TrackerConnectionSettings(String url, CredentialProvider credentials, ClientTLS tls) {
 
 	private static final String HTTP = "http";
 
@@ -47,6 +50,13 @@ public record TrackerConnectionSettings(String url, CredentialProvider credentia
 		Objects.requireNonNull(url, "url");
 		Objects.requireNonNull(credentials, "credentials");
 		url = serverUrl(url);
+	}
+
+	/**
+	 * Creates {@link TrackerConnectionSettings} with the default TLS settings of the JVM.
+	 */
+	public TrackerConnectionSettings(String url, CredentialProvider credentials) {
+		this(url, credentials, null);
 	}
 
 	private static String serverUrl(String input) {

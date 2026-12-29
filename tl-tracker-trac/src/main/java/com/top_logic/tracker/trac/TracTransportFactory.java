@@ -37,8 +37,6 @@ import org.xml.sax.InputSource;
 import org.xml.sax.SAXException;
 import org.xml.sax.XMLReader;
 
-import com.top_logic.tracker.TrackerClient;
-
 /**
  * Transport of the XML-RPC client of a Trac over {@link HttpClient}, with the credentials of the
  * connection added to every request. The answer of the server, which is not trusted, is read
@@ -82,6 +80,8 @@ final class TracTransportFactory extends XmlRpcTransportFactoryImpl {
 
 	private static final int LAST_SUCCESS = 299;
 
+	private final HttpClient.Builder _clients;
+
 	private final Consumer<HttpRequest.Builder> _authentication;
 
 	private final Duration _timeout;
@@ -93,27 +93,27 @@ final class TracTransportFactory extends XmlRpcTransportFactoryImpl {
 	 *
 	 * @param client
 	 *        The client using the transports.
+	 * @param http
+	 *        Creates the clients sending the requests.
 	 * @param authentication
 	 *        Adds the credentials to a request.
 	 * @param timeout
 	 *        How long connecting and answering a request may take.
 	 */
-	TracTransportFactory(XmlRpcClient client, Consumer<HttpRequest.Builder> authentication, Duration timeout) {
+	TracTransportFactory(XmlRpcClient client, HttpClient.Builder http, Consumer<HttpRequest.Builder> authentication,
+			Duration timeout) {
 		super(client);
+		_clients = http;
 		_authentication = authentication;
 		_timeout = timeout;
-		_http.set(newHttpClient());
-	}
-
-	private HttpClient newHttpClient() {
-		return TrackerClient.httpClient(_timeout).build();
+		_http.set(_clients.build());
 	}
 
 	/**
 	 * Replaces the given client, whose connections may be unusable, by a new one.
 	 */
 	private void discard(HttpClient used) {
-		if (_http.compareAndSet(used, newHttpClient())) {
+		if (_http.compareAndSet(used, _clients.build())) {
 			used.shutdown();
 		}
 	}

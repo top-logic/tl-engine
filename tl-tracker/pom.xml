@@ -43,6 +43,17 @@
 			<scope>test</scope>
 		</dependency>
 		<dependency>
+			<groupId>com.top-logic</groupId>
+			<artifactId>tl-credential-tls</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>com.top-logic</groupId>
+			<artifactId>tl-credential-tls</artifactId>
+			<type>test-jar</type>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
 			<!-- For the tests of the modules connecting a tracker. -->
 			<groupId>org.testcontainers</groupId>
 			<artifactId>testcontainers</artifactId>

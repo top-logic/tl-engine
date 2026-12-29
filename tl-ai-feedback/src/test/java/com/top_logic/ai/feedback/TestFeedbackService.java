@@ -13,12 +13,16 @@ import junit.framework.TestSuite;
 
 import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
+import test.com.top_logic.tracker.FixedTrackerType;
 
+import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.basic.credential.NamedSecretSource;
 import com.top_logic.basic.credential.SecretStoreService;
+import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.credential.tls.SecretClientTLS;
 import com.top_logic.tracker.TrackerService;
 import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
@@ -33,6 +37,8 @@ public class TestFeedbackService extends TestCase {
 	static final String SECRET_NAME = "tl_feedback_token";
 
 	private static final String TOKEN = "s3cr3t-token";
+
+	private static final String CA_NAME = "test_feedback_ca";
 
 	private static final String URL = "https://issues.test/";
 
@@ -101,6 +107,32 @@ public class TestFeedbackService extends TestCase {
 		System.setProperty(SECRET_NAME, "reporter:" + TOKEN);
 		assertNull("The token names the user.",
 			service(FeedbackTracker.NAME_WITH_USER, URL, FeedbackTracker.PLACE, "").problem());
+	}
+
+	/** The configured client TLS is the one of the connection; its secrets are looked up at each use. */
+	public void testClientTLS() throws ConfigurationException {
+		service(FeedbackTracker.NAME, URL, FeedbackTracker.PLACE, "");
+		assertNull(FixedTrackerType.lastSettings().tls());
+
+		FeedbackService service = (FeedbackService) TypedConfigUtil.createInstance(
+			(FeedbackService.Config<?>) TypedConfiguration.parse(CharacterContents.newContent(
+				"<instance xmlns:config='http://www.top-logic.com/ns/config/6.0'"
+					+ " config:interface='" + FeedbackService.Config.class.getName() + "'"
+					+ " class='" + FeedbackService.class.getName() + "'"
+					+ " tracker='" + FeedbackTracker.NAME + "' url='" + URL + "' place='" + FeedbackTracker.PLACE + "'>"
+					+ "<token name='" + SECRET_NAME + "'/>"
+					+ "<tls class='" + SecretClientTLS.class.getName() + "'><ca name='" + CA_NAME + "'/></tls>"
+					+ "</instance>")));
+		SecretClientTLS tls = (SecretClientTLS) FixedTrackerType.lastSettings().tls();
+		assertEquals(CA_NAME, ((NamedSecretSource.Config) tls.getConfig().getCa()).getName());
+
+		assertProblem("certificate", service);
+		System.setProperty(CA_NAME, "the certificate");
+		try {
+			assertNull(service.problem());
+		} finally {
+			System.clearProperty(CA_NAME);
+		}
 	}
 
 	private static void assertProblem(String expected, FeedbackService service) {

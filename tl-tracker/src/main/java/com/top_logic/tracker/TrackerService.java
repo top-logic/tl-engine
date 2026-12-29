@@ -19,6 +19,8 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.config.misc.TypedConfigUtil;
+import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.NamedSecretSource;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretStoreService;
@@ -40,7 +42,7 @@ import com.top_logic.util.error.TopLogicException;
  *
  * @implNote A connection is a server of a {@link TrackerProviderType registered type} and its
  *           credentials. The service does not know the connections, it only opens them.
- *           {@link #createProvider(String, String, String, PolymorphicConfiguration)} is for a
+ *           {@link #createProvider(String, String, String, PolymorphicConfiguration, ClientTLS)} is for a
  *           caller with a configured connection, which keeps the {@link TrackerProvider} itself.
  *           {@link #provider(TrackerConnectionKey)} is for an application whose users manage
  *           connections: the service keeps one provider per connection until its settings change,
@@ -165,12 +167,15 @@ public class TrackerService extends ConfiguredManagedClass<TrackerService.Config
 	 * @param secret
 	 *        The access token or password. It is read for each request; a missing one is reported by
 	 *        the operations of the provider.
+	 * @param tls
+	 *        The client TLS of the connection, <code>null</code> for the default TLS settings of the
+	 *        JVM.
 	 * @return The provider.
 	 * @throws TopLogicException
 	 *         If the type is not registered, or the URL or the user name is missing or invalid.
 	 */
 	public TrackerProvider createProvider(String providerType, String url, String user,
-			PolymorphicConfiguration<? extends SecretSource> secret) {
+			PolymorphicConfiguration<? extends SecretSource> secret, ClientTLS tls) {
 		TrackerProviderType type = getProviderType(providerType);
 		if (type == null) {
 			throw new TopLogicException(I18NConstants.ERROR_UNKNOWN_PROVIDER_TYPE__TYPE_KNOWN.fill(providerType,
@@ -180,7 +185,16 @@ public class TrackerService extends ConfiguredManagedClass<TrackerService.Config
 		if (serverUrl == null) {
 			throw new TopLogicException(I18NConstants.ERROR_MISSING_URL);
 		}
-		return type.createProvider(new TrackerConnectionSettings(serverUrl, type.credentials(user, secret)));
+		return type.createProvider(new TrackerConnectionSettings(serverUrl, type.credentials(user, secret), tls));
+	}
+
+	/**
+	 * {@link #createProvider(String, String, String, PolymorphicConfiguration, ClientTLS)} with the
+	 * default TLS settings of the JVM.
+	 */
+	public TrackerProvider createProvider(String providerType, String url, String user,
+			PolymorphicConfiguration<? extends SecretSource> secret) {
+		return createProvider(providerType, url, user, secret, null);
 	}
 
 	/**
@@ -197,7 +211,8 @@ public class TrackerService extends ConfiguredManagedClass<TrackerService.Config
 		}
 		NamedSecretSource.Config secret = TypedConfiguration.newConfigItem(NamedSecretSource.Config.class);
 		secret.setName(key.secretName());
-		TrackerProvider created = createProvider(key.providerType(), key.url(), null, secret);
+		TrackerProvider created = createProvider(key.providerType(), key.url(), null, secret,
+			TypedConfigUtil.createInstance(key.tls()));
 		TrackerProvider concurrent = _providers.putIfAbsent(key, created);
 		return concurrent == null ? created : concurrent;
 	}

@@ -16,6 +16,7 @@ import test.com.top_logic.basic.credential.FixedSecretSource;
 import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.Logger.LogEntry;
+import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.listener.Listener;
@@ -77,8 +78,22 @@ public abstract class TrackerTestCase extends TestCase {
 	 * The provider of a connection of the configured type of the given name.
 	 */
 	protected final TrackerProvider provider(String type, String url, String user, String secret) {
+		return provider(type, url, user, secret, null);
+	}
+
+	/**
+	 * The provider of a connection of the configured type of the given name with the given client TLS.
+	 */
+	protected final TrackerProvider provider(String type, String url, String user, String secret, ClientTLS tls) {
+		addSecret(secret);
+		return TrackerService.getInstance().createProvider(type, url, user, FixedSecretSource.config(secret), tls);
+	}
+
+	/**
+	 * Adds a text that must not appear in the log or in an error.
+	 */
+	protected final void addSecret(String secret) {
 		_secrets.add(secret);
-		return TrackerService.getInstance().createProvider(type, url, user, FixedSecretSource.config(secret));
 	}
 
 	/**

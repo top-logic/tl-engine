@@ -83,7 +83,7 @@ public class GitHubProviderType extends AbstractTrackerProviderType<GitHubProvid
 	public TrackerProvider createProvider(TrackerConnectionSettings settings) {
 		String host = URI.create(settings.url()).getHost();
 		return new GitHubProvider(GITHUB_HOSTS.contains(host.toLowerCase(Locale.ROOT))
-			? new TrackerConnectionSettings(GITHUB_URL, settings.credentials()) : settings, timeout());
+			? new TrackerConnectionSettings(GITHUB_URL, settings.credentials(), settings.tls()) : settings, timeout());
 	}
 
 }

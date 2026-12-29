@@ -36,6 +36,8 @@ public class FixedTrackerType extends InMemoryTrackerType {
 
 	private static volatile InMemoryTracker _tracker;
 
+	private static volatile TrackerConnectionSettings _settings;
+
 	/**
 	 * Creates a {@link FixedTrackerType} from configuration.
 	 *
@@ -55,6 +57,13 @@ public class FixedTrackerType extends InMemoryTrackerType {
 		_tracker = tracker;
 	}
 
+	/**
+	 * The settings of the connection opened last.
+	 */
+	public static TrackerConnectionSettings lastSettings() {
+		return _settings;
+	}
+
 	@Override
 	public boolean usesCredentials() {
 		return ((Config) getConfig()).getUsesCredentials();
@@ -62,6 +71,7 @@ public class FixedTrackerType extends InMemoryTrackerType {
 
 	@Override
 	public InMemoryTrackerProvider createProvider(TrackerConnectionSettings settings) {
+		_settings = settings;
 		return new InMemoryTrackerProvider(settings) {
 			@Override
 			public InMemoryTracker tracker(String place) {

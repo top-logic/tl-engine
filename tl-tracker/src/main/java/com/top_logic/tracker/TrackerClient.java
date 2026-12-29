@@ -13,6 +13,7 @@ import java.time.Duration;
 import com.fasterxml.jackson.core.JacksonException;
 
 import com.top_logic.basic.ExceptionUtil;
+import com.top_logic.basic.credential.HttpClients;
 import com.top_logic.basic.credential.RequestAuthentication;
 import com.top_logic.util.error.TopLogicException;
 
@@ -28,8 +29,8 @@ import com.top_logic.util.error.TopLogicException;
  *
  * @implNote A subclass passes {@link #prepare(java.net.http.HttpRequest.Builder)} to the client
  *           library as interceptor of its requests, builds the library's HTTP client from
- *           {@link #httpClient(Duration)}, and performs every request within
- *           {@link #call(Request)}.
+ *           {@link #httpClient(Duration)}, which has the client TLS of the connection, and performs
+ *           every request within {@link #call(Request)}.
  */
 public abstract class TrackerClient {
 
@@ -83,14 +84,15 @@ public abstract class TrackerClient {
 	 * The HTTP client of the client library.
 	 *
 	 * <p>
-	 * It follows no redirect: the credentials go to the server of the connection only.
+	 * It uses the {@link TrackerConnectionSettings#tls() client TLS} of the connection. It follows no
+	 * redirect: the credentials go to the server of the connection only.
 	 * </p>
 	 *
 	 * @param timeout
 	 *        How long connecting to the server may take.
 	 */
-	public static HttpClient.Builder httpClient(Duration timeout) {
-		return HttpClient.newBuilder().connectTimeout(timeout).followRedirects(HttpClient.Redirect.NEVER);
+	protected final HttpClient.Builder httpClient(Duration timeout) {
+		return HttpClients.newBuilder(_settings.tls()).connectTimeout(timeout).followRedirects(HttpClient.Redirect.NEVER);
 	}
 
 	/**

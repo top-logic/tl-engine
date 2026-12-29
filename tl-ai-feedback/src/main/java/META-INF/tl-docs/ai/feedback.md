@@ -1,5 +1,5 @@
 ---
-description: Read before letting users report problems and wishes to an issue tracker through the AI agents - the module tl-ai-feedback with the skill tl-feedback, the tools feedback.searchIssues, feedback.createIssue and feedback.commentIssue, the FeedbackService with its variables (tl_feedback_tracker, tl_feedback_url, tl_feedback_place, tl_feedback_user) and the secret tl_feedback_token, the card that shows what is sent, the mandatory search for duplicates, attached files and the log of the chat.
+description: Read before letting users report problems and wishes to an issue tracker through the AI agents - the module tl-ai-feedback with the skill tl-feedback, the tools feedback.searchIssues, feedback.createIssue and feedback.commentIssue, the FeedbackService with its variables (tl_feedback_tracker, tl_feedback_url, tl_feedback_place, tl_feedback_user), the secret tl_feedback_token and the client TLS (tls) for a server with an own CA or a client certificate, the card that shows what is sent, the mandatory search for duplicates, attached files and the log of the chat.
 order: 68
 ---
 
@@ -32,7 +32,21 @@ The application depends on the module and on the one that connects its kind of i
 
 All issues are filed with this one account, so it needs the right to search, create, comment and attach, and no other. The access token is a [secret](doc:credentials/secret-stores) of the installation and is looked up at each use.
 
-`FeedbackService.problem()` says what is missing. As long as there is a problem, the skill is not offered (`<offered-if class="com.top_logic.ai.feedback.FeedbackCondition"/>`), the tools are left out, and both name the reason to an agent that is asked for them. Incomplete settings are also logged when the application starts.
+For a server whose certificate is issued by an own CA, or that requires a client certificate, the application adds the module `tl-credential-tls` and configures the [client TLS](doc:credentials/client-tls) of the connection. Leave out the elements that are not needed:
+
+```xml
+<config service-class="com.top_logic.ai.feedback.FeedbackService">
+	<instance class="com.top_logic.ai.feedback.FeedbackService">
+		<tls class="com.top_logic.credential.tls.SecretClientTLS">
+			<ca name="my_tracker_ca"/>
+			<cert name="my_tracker_cert"/>
+			<key name="my_tracker_key"/>
+		</tls>
+	</instance>
+</config>
+```
+
+`FeedbackService.problem()` says what is missing, also a secret of the client TLS. As long as there is a problem, the skill is not offered (`<offered-if class="com.top_logic.ai.feedback.FeedbackCondition"/>`), the tools are left out, and both name the reason to an agent that is asked for them. Incomplete settings are also logged when the application starts.
 
 A kind of issue tracker of the application's own, a [`TrackerProviderType`](doc:issue-trackers) whose issues are objects of the application, needs no token: its `usesCredentials()` returns `false`. The demo application `tl-ai-demo` has one of the name `demo`.
 

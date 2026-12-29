@@ -44,6 +44,13 @@ public class InMemoryTrackerProvider implements TrackerProvider {
 	}
 
 	/**
+	 * The settings of the connection.
+	 */
+	public TrackerConnectionSettings settings() {
+		return _settings;
+	}
+
+	/**
 	 * Adds the given place unless it exists.
 	 *
 	 * @return The tracker of the place.

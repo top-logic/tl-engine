@@ -49,6 +49,11 @@
       <type>test-jar</type>
       <scope>test</scope>
     </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-credential-tls</artifactId>
+      <scope>test</scope>
+    </dependency>
     <!-- The issue tracker in memory. -->
     <dependency>
       <groupId>com.top-logic</groupId>

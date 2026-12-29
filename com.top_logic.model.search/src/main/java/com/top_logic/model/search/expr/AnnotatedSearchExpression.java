@@ -5,11 +5,19 @@
  */
 package com.top_logic.model.search.expr;
 
+import java.util.Objects;
+
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.visit.Visitor;
 
 /**
  * {@link SearchExpression} annotated with source code.
+ *
+ * <p>
+ * Two {@link AnnotatedSearchExpression}s are equal, if they have the same {@link #getSource()
+ * source code}. The value of an attribute storing a script is compiled whenever it is read, so that
+ * reading an unchanged value twice results in different but equal expressions.
+ * </p>
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
@@ -54,6 +62,19 @@ public class AnnotatedSearchExpression extends SearchExpression {
 	@Override
 	protected Object internalEval(EvalContext definitions, Args args) {
 		return _code.evalWith(definitions, args);
+	}
+
+	@Override
+	public int hashCode() {
+		return Objects.hashCode(_source);
+	}
+
+	@Override
+	public boolean equals(Object obj) {
+		if (this == obj) {
+			return true;
+		}
+		return obj instanceof AnnotatedSearchExpression other && Objects.equals(_source, other._source);
 	}
 
 	@Override

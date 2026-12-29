@@ -29,6 +29,7 @@ import com.top_logic.ai.tool.api.ReadSource;
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.security.SecurityConfigurationService;
@@ -374,7 +375,7 @@ public class TestIndexTools extends BasicTestCase {
 	public static Test suite() {
 		return PersonManagerSetup.createPersonManagerSetup(ServiceTestSetup.createSetup(
 			new TestSuite(TestIndexTools.class), ModelService.Module.INSTANCE,
-			SecurityConfigurationService.Module.INSTANCE));
+			SecurityConfigurationService.Module.INSTANCE, LabelProviderService.Module.INSTANCE));
 	}
 
 }

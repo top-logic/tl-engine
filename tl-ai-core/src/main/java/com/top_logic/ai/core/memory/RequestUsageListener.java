@@ -6,6 +6,7 @@
 package com.top_logic.ai.core.memory;
 
 import com.top_logic.ai.core.message.TokenUsage;
+import com.top_logic.ai.core.provider.ModelRef;
 
 /**
  * Is told what the requests consumed that a {@link CompactionStrategy} sends to a model.
@@ -28,11 +29,11 @@ public interface RequestUsageListener {
 	 * conversation without a model.
 	 *
 	 * @param provider
-	 *        The id of the provider that serves the model, or <code>null</code> when it is not known.
+	 *        The catalog provider ID of the provider that serves the model, or <code>null</code> when it is not known.
 	 * @param model
-	 *        The model that would be asked.
+	 *        The model that would be asked, with the name of its configured provider if that is known.
 	 */
-	default boolean mayRequest(String provider, String model) {
+	default boolean mayRequest(String provider, ModelRef model) {
 		return true;
 	}
 
@@ -41,12 +42,12 @@ public interface RequestUsageListener {
 	 * answer is of any use.
 	 *
 	 * @param provider
-	 *        The id of the provider that served the model, or <code>null</code> when it is not known.
+	 *        The catalog provider ID of the provider that served the model, or <code>null</code> when it is not known.
 	 * @param model
-	 *        The model that answered.
+	 *        The model that answered, with the name of its configured provider if that is known.
 	 * @param usage
 	 *        The tokens the provider reported.
 	 */
-	void requestAnswered(String provider, String model, TokenUsage usage);
+	void requestAnswered(String provider, ModelRef model, TokenUsage usage);
 
 }

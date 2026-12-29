@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The value of a selection channel: the number and the labels of the selected objects, or that nothing
+	is selected. The channel holds nothing, a single object or a set of objects.
+-->
+<view>
+	<channels>
+		<channel name="selection"/>
+		<derived-channel name="selectedNames"
+			inputs="selection"
+		>
+			<expr><![CDATA[if($selection.size() == 0,
+	#('Nothing selected'@en, 'Nichts ausgewählt'@de),
+	#('{0} selected: {1}'@en, '{0} ausgewählt: {1}'@de).fill($selection.size(), $selection.map(x -> label($x)).sort().join(', ')))]]></expr>
+		</derived-channel>
+	</channels>
+	<stack gap="compact">
+		<text variant="label">
+			<label>
+				<en>Selection channel</en>
+				<de>Auswahl-Channel</de>
+			</label>
+		</text>
+		<text input="selectedNames"/>
+	</stack>
+</view>

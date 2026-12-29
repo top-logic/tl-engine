@@ -1,5 +1,5 @@
 ---
-description: Read before showing, undoing or reverting the changes of an object and the objects belonging to it - the change subtree of a root object (SubtreeFilter), the <change-subtree> annotation (TLChangeSubtree) on reference ends, the change log table (ChangeLogListModelBuilder, ChangeLogOptions), the commands UndoCommandHandler, RedoCommandHandler and RevertCommandHandler, ChangeSetReverter and the TL-Script functions changeLog, changeSetRestrict and revertChanges, and the access rights on the change log (ChangeSetRestriction, ChangeSet#incomplete).
+description: Read before showing, undoing or reverting the changes of an object and the objects belonging to it - the change subtree of a root object (SubtreeFilter), the <change-subtree> annotation (TLChangeSubtree) on reference ends, the change log table (ChangeLogListModelBuilder, ChangeLogOptions), the commands UndoCommandHandler, RedoCommandHandler and RevertCommandHandler, ChangeSetReverter and the TL-Script functions changeLog, changeSetRestrict and revertChanges, the access rights on the change log (ChangeSetRestriction, ChangeSet#incomplete), and old or new values that cannot be read, e.g. a stored TL-Script referencing a deleted type (UnreadableValue).
 ---
 
 # Change log of an object and its subtree
@@ -123,6 +123,19 @@ The options shared by every configuration inspecting the change log are `ChangeL
 Configure a table and the undo/redo commands operating on it with the same options, so that the
 commands consider exactly the changes the table shows.
 
+## Values that cannot be read
+
+Some stored values depend on the current model, although they were stored in an earlier revision: a
+TL-Script (`tl.model.search:Expr`) is compiled whenever it is read, which fails if it references a
+type that has been deleted since. The change log still lists such a change. The old and the new
+value of a modification are read separately; in place of a value that cannot be read,
+`tl.changelog:Modification#oldValue` or `#newValue` holds an `UnreadableValue` as single element. Its
+label is "Value cannot be read: ..." with the reason (`UnreadableValue#getReason()`), in both user
+interfaces and in TL-Script.
+
+What this means for a revert is described in
+[Reverting values that cannot be read](#reverting-values-that-cannot-be-read).
+
 ## Access rights
 
 A change set holds the old and new values of every changed attribute, regardless of whether the
@@ -137,6 +150,8 @@ a user who holds the operation `Administration` on the security root:
   keeping the creations, deletions and modifications the user may read, and in the values only
   the objects the user may discover. A hidden author is removed. A copy that lost a change, a
   modification or a value object is marked `tl.changelog:ChangeSet#incomplete`.
+- A change set whose changes cannot be determined because of an error (see the log) has no changes
+  and is marked `incomplete`, too. A script reads `#changes` before `#incomplete` to rely on it.
 - An incomplete change set is not reverted: `ChangeSetReverter.revert` and `revertAll`, the
   TL-Script function `revertChanges` and the revert commands of the user interfaces refuse it with
   an error message, nothing is reverted.
@@ -224,6 +239,18 @@ Options of undo and redo besides the `ChangeLogOptions`:
 	target="selection(self())"
 />
 ```
+
+### Reverting values that cannot be read
+
+- **The value to restore cannot be read** (the old value of a modification, or an attribute of an
+  object whose deletion is reverted): the revert is refused with an error message naming the object,
+  the attribute and the reason, before anything is changed. If several change sets are reverted
+  together, none of them is reverted. `ChangeSetReverter.checkRestorable(changeSets)` performs this
+  check; `revert`, `revertAll` and `checkWritable` call it.
+- **Only the value to replace cannot be read** (the new value of the modification or the current
+  value of the attribute): the revert is possible. It reports a conflict, because it cannot decide
+  whether the value was changed in between, and sets the old value. A user confirms it like any other
+  conflict (`check-conflicts`).
 
 ### Reverting in code and TL-Script
 

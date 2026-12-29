@@ -59,7 +59,7 @@ public class DialogCellModel extends AttributeFieldModel {
 		_valueEditable = editable;
 		FormControl form = owner == null ? null : owner.form();
 		if (form != null) {
-			followLabels(AttributeChanges.of(form));
+			followEdit(AttributeChanges.of(form));
 		}
 	}
 

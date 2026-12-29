@@ -24,7 +24,10 @@ The toolbar acts on the selected service:
 - *Refresh* - reads the list again, e.g. after a colleague changed something in another session.
 
 Services depend on each other. When others depend on the selected one, *Stop* and *Restart* first
-list them and ask: they are stopped and started along with it. Stopping a service the application
+list them and ask: they are stopped and started along with it. When a restart fails, the service
+and those depending on it may stay stopped. Once the cause is fixed, *Start* - or *Restart*, if the
+service itself is running - also brings back the dependent services the failed restart left stopped.
+Stopping a service the application
 needs right now is a reliable way to learn which features depend on it - not the recommended way.
 
 Starting, stopping and restarting act on the server you are logged in to only.
@@ -34,15 +37,17 @@ Starting, stopping and restarting act on the server you are logged in to only.
 A double-click on a service (or its arrow button) opens its configuration; *Back* returns to the
 list. The form is read-only until you press *Edit*; *Save* stores your changes in the application.
 A saved configuration does not change the running service - a notice says so, and *Restart*
-applies it. *Discard changes* in that notice drops everything saved since the service was started,
-without a restart.
+applies it. For a stopped service, *Start* takes the place of *Restart*: when a restart failed because
+of a wrong configuration, correct it, save it and start the service right here. *Discard changes* in
+the notice drops everything saved since the last successful start of the service; a running service
+needs no restart for that.
 
 A configuration that would prevent the service from starting is not saved. A message shows the
 reasons, and the form stays open so that you can correct it.
 
 *Remove in-app configuration* is shown once a configuration has been saved here. It removes it, so
-that after the next restart of the service the configuration delivered with the application applies
-again. A service without settings says so instead of showing an empty form.
+that from the next start or restart of the service on the configuration delivered with the application
+applies again. A service without settings says so instead of showing an empty form.
 
 Some services offer additional commands for what they maintain:
 

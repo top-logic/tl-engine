@@ -5,32 +5,35 @@
  */
 package com.top_logic.base.office.excel.handler;
 
-import java.text.DateFormat;
+import java.time.LocalDateTime;
 import java.util.Calendar;
-import java.util.Locale;
 
 import org.apache.poi.ss.usermodel.Cell;
-import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.Workbook;
 
 import com.top_logic.base.office.PoiTypeHandler;
+import com.top_logic.base.office.excel.ExcelDates;
 import com.top_logic.base.office.excel.POITypeSupporter;
-import com.top_logic.basic.time.CalendarUtil;
 
 /**
  * Set calendar values to excel cells via POI.
  * 
  * <p>
- * <strong style="color: red;">Note: </strong>Excel doesn't support milliseconds so these will be removed in here. 
- * If a date was adjusted to day end with the methods in {@link com.top_logic.basic.DateUtil}, 
- * excel rounds the date to next day (e.g. 01.01.2009 23:59:59:999 -> 02.01.2009 00:00:00).
+ * See {@link ExcelDates} for the date and time that is written. A date Excel cannot represent is
+ * written as text.
  * </p>
  *
  * @author    <a href="mailto:mga@top-logic.com">Michael Gänsler</a>
  */
 public class CalendarPOIType implements PoiTypeHandler {
 
-	private DateFormat dateFormat = CalendarUtil.newSimpleDateFormat("dd.MM.yyyy", Locale.GERMAN);
+	/** Number of characters Excel needs to display a day. */
+	private static final int DATE_LENGTH = "dd.MM.yyyy".length();
+
+	/** Number of characters Excel needs to display a day with its time. */
+	private static final int DATE_TIME_LENGTH = "dd.MM.yyyy HH:mm".length();
+
+	private static final StringPOIType TEXT_TYPE = new StringPOIType();
 
 	@Override
 	public Class<?> getHandlerClass() {
@@ -39,15 +42,16 @@ public class CalendarPOIType implements PoiTypeHandler {
 
 	@Override
 	public int setValue(Cell aCell, Workbook aWorkbook, Object aValue, POITypeSupporter aSupport) {
-		CellStyle theStyle    = aSupport.getDateStyle();
-		Calendar  theCalendar = (Calendar) aValue;
+		LocalDateTime date = ExcelDates.toLocalDateTime(aValue);
+		if (!ExcelDates.isInRange(date)) {
+			return TEXT_TYPE.setValue(aCell, aWorkbook, ExcelDates.toText(date), aSupport);
+		}
 
-		theCalendar.set(Calendar.MILLISECOND, 0);
+		boolean hasTime = ExcelDates.hasTime(date);
+		aCell.setCellValue(date);
+		aCell.setCellStyle(hasTime ? aSupport.getDateTimeStyle() : aSupport.getDateStyle());
 
-    	aCell.setCellValue(theCalendar);
-		aCell.setCellStyle(theStyle);
-
-		return this.dateFormat.format(theCalendar.getTime()).length();
+		return hasTime ? DATE_TIME_LENGTH : DATE_LENGTH;
 	}
 }
 

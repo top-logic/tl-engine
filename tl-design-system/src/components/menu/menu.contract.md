@@ -73,6 +73,7 @@ Einträge, Kopfzeilen, der Kopf mit der Identität und Trenner werden übersprun
 | Kopfzeile | `--tl-text-secondary`, Abstände `--tl-space-2xs` und `--tl-space-control-x` |
 | Kopf mit Identität | Abstände `--tl-space-xs` oben und unten, `--tl-space-control-x` seitlich (der Avatar beginnt auf der Kante der Icons), `--tl-space-sm` zwischen Avatar und Text, Text `--tl-text-primary` |
 | Login-Name im Kopf | wie die Beschreibung; der Name darüber schneidet mit Ellipse ab |
+| Element, an dem ein Kontextmenü offen ist | innerer Rahmen `--tl-border-width-md` in `--tl-border-interactive`, auf `--tl-layer-sticky` über den Kindern des Elements; seine Fläche bleibt |
 | Trenner | `--tl-space-2xs` darüber und darunter; die Linie trägt `tl-divider` |
 
 Den Fokusring liefert `base.css` über `:focus-visible`; im Menü liegt er innen, weil der Behälter
@@ -105,7 +106,8 @@ scrollt. In Kraft hat kein eigenes Gewicht im Stylesheet: es trägt die Typo-Kla
 | `tl-divider` | am Trenner zwischen Gruppen (`<hr>`) |
 | `tl-menu-region` | am Auslöser, immer mit `data-tl-trigger` |
 | `data-tl-trigger="click"` | der Auslöser ist ein `button.tl-button.tl-button--ghost` mit `aria-haspopup="menu"` und `aria-expanded` (`true` offen, `false` zu); seine Kinder sind nicht interaktiv (Avatar, Text) |
-| `data-tl-trigger="contextmenu"` | die Region ist reine Durchreiche ohne eigene Box; das Menü öffnet mit der rechten Maustaste, mit `Shift+F10` und mit der Kontextmenü-Taste am fokussierten Element |
+| `data-tl-trigger="contextmenu"` | die Region ist reine Durchreiche ohne eigene Box; das Menü öffnet mit der rechten Maustaste, mit `Shift+F10` und mit der Kontextmenü-Taste am Element mit dem Tastatur-Cursor (`aria-activedescendant` des fokussierten Elements, sonst dieses selbst) |
+| `data-tl-state~="menu-target"` | am Element des Inhalts (Tabellenzeile, Baumknoten, Listeneintrag), an dem das Kontextmenü geöffnet wurde, solange es offen ist; höchstens eins je Region. Das Control setzt das Wort nach `useMenuTarget` der Bridge, gezeichnet wird es einmal in `menu.css` |
 
 ## Konformität
 

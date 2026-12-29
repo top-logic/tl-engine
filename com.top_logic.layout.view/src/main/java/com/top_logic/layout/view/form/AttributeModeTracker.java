@@ -253,13 +253,13 @@ public class AttributeModeTracker {
 		boolean displayed = Boolean.TRUE.equals(readable);
 		if (forbidden != null && displayed) {
 			// The owner displays the stored value.
-			dropInput(forbidden, part, _dropped);
+			dropInput(forbidden, part, part, _dropped);
 		}
 		_onModeDependencyChanged.run();
 		if (forbidden != null && !displayed) {
 			// Only now that the owner displays no value any longer, the stored value may take the place
 			// of the input.
-			dropInput(forbidden, part, _dropped);
+			dropInput(forbidden, part, part, _dropped);
 		}
 		return true;
 	}
@@ -267,13 +267,17 @@ public class AttributeModeTracker {
 	/**
 	 * Drops the input the given overlay holds for the given attribute, as the user may not write it.
 	 *
+	 * @param enteredPart
+	 *        The attribute the user knows the input by, the given one or the attribute with fallback
+	 *        whose explicit value it holds.
 	 * @param dropped
 	 *        Receives the input, if its value is not the stored one.
 	 */
-	static void dropInput(TLObjectOverlay overlay, TLStructuredTypePart part, DroppedInputs dropped) {
+	static void dropInput(TLObjectOverlay overlay, TLStructuredTypePart part, TLStructuredTypePart enteredPart,
+			DroppedInputs dropped) {
 		if (holdsInput(overlay, part)) {
 			if (overlay.isModified(part)) {
-				dropped.addValue(overlay, part);
+				dropped.addValue(overlay, part, enteredPart);
 			}
 			overlay.revert(part);
 		}
@@ -480,7 +484,7 @@ public class AttributeModeTracker {
 			return;
 		}
 		if (ReadValues.sameObject(changedObject, _object) && (ReadValues.sameAttribute(changedPart, _part)
-			|| FallbackPlaceholder.isStorageAttribute(changedPart, _part))) {
+			|| FallbackPlaceholder.isStorageAttribute(_object.tType(), changedPart, _part))) {
 			// The own input does not change the mode of its field, which could lock it while typing.
 			return;
 		}

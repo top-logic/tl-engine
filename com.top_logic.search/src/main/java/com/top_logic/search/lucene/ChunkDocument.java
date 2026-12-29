@@ -43,6 +43,9 @@ import org.apache.lucene.util.BytesRef;
  *        The revision of the object that was indexed.
  * @param text
  *        The chunk's text: what the word fields analyse and what a hit shows.
+ * @param spellings
+ *        Other spellings of the values in the text, e.g. a number in the format of each language: the
+ *        word fields analyse them, a hit does not show them.
  * @param textHash
  *        Hash of the text that was embedded (which may carry a prefix the chunk text does not).
  * @param model
@@ -55,7 +58,7 @@ import org.apache.lucene.util.BytesRef;
 public record ChunkDocument(String object, String attribute, Locator locator, Collection<String> types,
 		Map<String, ? extends Collection<String>> keywords, Map<String, ? extends Collection<String>> labels,
 		Map<String, ? extends Collection<String>> typeLabels,
-		long revision, String text,
+		long revision, String text, Collection<String> spellings,
 		String textHash, String model, float[] vector) {
 
 	/**
@@ -87,8 +90,12 @@ public record ChunkDocument(String object, String attribute, Locator locator, Co
 		doc.add(new NumericDocValuesField(IndexSchema.REVISION, revision));
 		doc.add(new StoredField(IndexSchema.REVISION, revision));
 		doc.add(new StoredField(IndexSchema.TEXT, text));
-		doc.add(new TextField(IndexSchema.TEXT_DE, text, Store.NO));
-		doc.add(new TextField(IndexSchema.TEXT_EN, text, Store.NO));
+		for (String field : IndexSchema.WORD_FIELDS) {
+			doc.add(new TextField(field, text, Store.NO));
+			for (String spelling : spellings) {
+				doc.add(new TextField(field, spelling, Store.NO));
+			}
+		}
 		for (Map.Entry<String, ? extends Collection<String>> language : labels.entrySet()) {
 			addLabels(doc, IndexSchema.labelField(language.getKey()), language.getValue());
 		}

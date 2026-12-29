@@ -1,5 +1,5 @@
 ---
-description: Read before configuring or changing how agent runs reach language models - the four configuration services LLMProviderService, AgentRuntimeService, AgentApplicationService and AgentPolicyService, the provider implementations (LLMProvider, Anthropic, OpenAI, Mistral, xAI, Bedrock, Google Vertex AI with VertexProviderConfig, chat completions, local), adding a provider from the model catalog (ProviderOptions, CatalogApi, CatalogProviderTemplate, the prefilled API key entry of the authentication and models), the models of a provider with an empty models list (discovered chat models, ModelDiscoveryHelper), the API family that gives Claude its options on anthropic, bedrock and vertex, Claude on Amazon Bedrock (thinking as reasoningContent, effort, top_k and cache TTL in additionalModelRequestFields, catalog-provider-id amazon-bedrock), the output limit of a request and the context window of a model (OutputLimit, LLMProvider requiresOutputLimit, which protocols send no limit, max-output and context-window in <model-overrides> left unset or for a model the catalog does not list, FINISH_MAX_TOKENS and FINISH_CONTEXT_WINDOW), a provider that accepts only some tool choices (tool-choice), how the tools of skills get into the requests (tool-loading deferred, upfront or append, ToolLoading, defer_loading, an Anthropic-compatible server without deferred tools), how a PDF reaches the model (pdf-input file or convert, pdf-max-pages, PdfInput, the page-by-page conversion into text and images for a Chat Completions provider, PDF support of a model in ModelPerception), how the model learns the file names of attached PDFs and images (AttachmentNames, the line `Attachment "<name>":`) and the document names in a request to Amazon Bedrock, the providers tl-ai-core ships and when a provider without its key is inactive, model references written provider/model (ModelRef, ModelRefFormat) with the provider entry name as prefix and when a model name alone is enough, the default model of a run without one (defaultTarget), the model catalog (the bundled copy of models.dev, model-overrides, the update an administrator stores in the database with aiModelCatalogUpdate or removes with aiModelCatalogReset, ModelCatalogStore, CatalogStatus), model health and failover (ModelAvailability, <failover> with <chains> and <fallbacks>, aiModelHealth, aiModelHealthReset), and migrating a configuration of the former LLMService.
+description: Read before configuring or changing how agent runs reach language models - the four configuration services LLMProviderService, AgentRuntimeService, AgentApplicationService and AgentPolicyService, the provider implementations (LLMProvider, Anthropic, OpenAI, Mistral, xAI, Bedrock, Google Vertex AI with VertexProviderConfig, chat completions, local), adding a provider from the model catalog (ProviderOptions, CatalogApi, CatalogProviderTemplate, the prefilled API key entry of the authentication and models), the models of a provider with an empty models list (discovered chat models, ModelDiscoveryHelper), the API family that gives Claude its options on anthropic, bedrock and vertex, Claude on Amazon Bedrock (thinking as reasoningContent, effort, top_k and cache TTL in additionalModelRequestFields, catalog-provider-id amazon-bedrock), the output limit of a request and the context window of a model (OutputLimit, LLMProvider requiresOutputLimit, which protocols send no limit, max-output and context-window in <model-overrides> left unset or for a model the catalog does not list, FINISH_MAX_TOKENS and FINISH_CONTEXT_WINDOW), a provider that accepts only some tool choices (tool-choice), how the tools of skills get into the requests (tool-loading deferred, upfront or append, ToolLoading, defer_loading, an Anthropic-compatible server without deferred tools), how a PDF reaches the model (pdf-input file or convert, pdf-max-pages, PdfInput, the page-by-page conversion into text and images for a Chat Completions provider, PDF support of a model in ModelPerception), how the model learns the file names of attached PDFs and images (AttachmentNames, the line `Attachment "<name>":`) and the document names in a request to Amazon Bedrock, the providers tl-ai-core ships and when a provider without its key is inactive, model references written provider/model (ModelRef, ModelRefFormat) with the provider entry name as prefix and when a model name alone is enough, the default model of a run without one (defaultTarget), the model catalog (the bundled copy of models.dev, the metadata of a model per provider with getModel(ModelRef), getCatalogEntry(ModelRef) and aiModelCatalog, model-overrides, the reasoning options of a model with ReasoningOptions, reasoning-levels, reasoning-switch, reasoning-min-budget and reasoning-max-budget, the reasoning effort of a request with ReasoningEffort and ReasoningSetting, switching the reasoning off in Chat Completions with reasoning-off-parameters, the update an administrator stores in the database with aiModelCatalogUpdate or removes with aiModelCatalogReset, ModelCatalogStore, CatalogStatus), model health and failover (ModelAvailability, <failover> with <chains> and <fallbacks>, aiModelHealth, aiModelHealthReset), and migrating a configuration of the former LLMService.
 order: 62
 ---
 
@@ -59,21 +59,128 @@ Picking a catalog provider creates its entry prefilled (`CatalogProviderTemplate
 
 ### The model catalog
 
-The metadata of a model comes from one of three sources, the first that knows the model winning:
+The metadata of a model comes from three sources:
 
-1. an entry of `<model-overrides>` in the `<model-catalog>` of the service configuration,
+1. an entry of `<model-overrides>` in the `<model-catalog>` of the service configuration, see [overrides](#model-overrides),
 2. the updated catalog, if an administrator has updated one,
 3. the copy of the [models.dev](https://models.dev) catalog bundled with the release (`ModelsDevFetcher#loadSnapshot`).
 
-A model the updated catalog does not list keeps the data of the bundled copy. No request leaves the application for the catalog on its own: the bundled copy applies until an administrator updates the catalog - *Update catalog* in the view *AI models* of the administration, the TL-Script function `aiModelCatalogUpdate()`, `LLMProviderService#updateCatalog()`. The update downloads the catalog from `catalog-url` (`https://models.dev/api.json` by default, about 7 MB, within at most a minute), which the operation of the installation must allow at that moment, checks it and only then stores it in the global properties of the database (`DBProperties`): one property per provider of the catalog under the key `tl.ai.model-catalog.provider.<provider ID>` and the property `tl.ai.model-catalog` telling when and from where the catalog was downloaded (`ModelCatalogStore`). A download that fails changes nothing and reports why. The service applies the updated catalog at once, and at every later start reads it from the database, for the providers it then has configured. *Use bundled catalog* (`aiModelCatalogReset()`, `LLMProviderService#resetCatalog()`) removes the stored catalog, so that the bundled copy applies again. Both are reserved to administrators. In a cluster, the other nodes apply a stored or removed catalog from the next start of their `LLMProviderService`.
+What an override states wins. Everything else comes from the updated catalog, or from the bundled copy for a model the updated catalog does not list.
+
+**The metadata belongs to a model at a provider.** Two providers can serve a model of the same name with different limits, prices and reasoning options. `LLMProviderService#getModel(ModelRef)` and `#getCatalogEntry(ModelRef)` answer what the catalog says about the model at the provider of the reference, and `null` for a reference that does not [resolve](#model-references). They never answer with the data of another provider: a model of a provider without `catalog-provider-id` has the metadata of its override, or none. `#getModel(String)` and `#getCatalogEntry(String)` take a model name alone. They answer the entry of the first provider, in configuration order, that offers the model and whose catalog lists it. Code that knows the provider passes the `ModelRef`. `aiModelCatalog()` has one row per provider and model.
+
+No request leaves the application for the catalog on its own: the bundled copy applies until an administrator updates the catalog - *Update catalog* in the view *AI models* of the administration, the TL-Script function `aiModelCatalogUpdate()`, `LLMProviderService#updateCatalog()`. The update downloads the catalog from `catalog-url` (`https://models.dev/api.json` by default, about 7 MB, within at most a minute), which the operation of the installation must allow at that moment, checks it and only then stores it in the global properties of the database (`DBProperties`): one property per provider of the catalog under the key `tl.ai.model-catalog.provider.<provider ID>` and the property `tl.ai.model-catalog` telling when and from where the catalog was downloaded (`ModelCatalogStore`). A download that fails changes nothing and reports why. The service applies the updated catalog at once, and at every later start reads it from the database, for the providers it then has configured. *Use bundled catalog* (`aiModelCatalogReset()`, `LLMProviderService#resetCatalog()`) removes the stored catalog, so that the bundled copy applies again. Both are reserved to administrators. In a cluster, the other nodes apply a stored or removed catalog from the next start of their `LLMProviderService`.
 
 The resolved metadata is state of the running service, not part of its configuration: `LLMProviderService#catalog()` answers it as an immutable snapshot, each model with its origin (`ResolvedModel.Origin`: bundled, updated catalog, override), and `catalogStatus()` (TL-Script `aiModelCatalogStatus()`) tells which catalog applies (`CatalogStatus.Source`), when it was downloaded and from where.
 
 `ProviderException.Kind` classifies a failure (`ErrorClassifier`): `RATE_LIMITED`, `BILLING`, `OVERLOADED`, `CONTEXT_WINDOW_EXCEEDED`, `AUTHENTICATION` (credentials rejected), `NO_CREDENTIALS` (none available, the provider was not called), `INVALID_REQUEST`, `UNKNOWN`; the chat turns the kind into the message the user reads.
 
+#### Reasoning options
+
+`ModelCapabilities#reasoningOptions()` (`ReasoningOptions`) says how the reasoning of a model can be controlled at its provider, as the catalog states it in `reasoning_options`:
+
+| Component | Meaning | `reasoning_options` |
+|--|--|--|
+| `levels()` | the effort levels, spelled as the provider expects them, e.g. `none`, `low`, `xhigh`, `default` | `effort` with `values` |
+| `toggle()` | the reasoning can be switched on and off | `toggle` |
+| `budget()` | the model takes a number of tokens as budget (`TokenBudget`), each bound `null` where the catalog names none | `budget_tokens` with `min` and `max` |
+
+A model can offer several of them. `ReasoningOptions.NONE` means that the reasoning cannot be controlled, `null` that the options are not known. An option of a type the engine does not know is left out. The view *AI models* and `aiModelCatalog()` show the options.
+
+#### Reasoning effort
+
+An agent states its wish with `reasoning-effort` in the agent overrides, whichever provider serves its model:
+
+```xml
+<agent name="TL_SingleAgent" model="claude-opus-5-5" reasoning-effort="high"/>
+```
+
+A call of `aiChat` states its wish with the argument `reasoningEffort` ([`aiChat`](doc:ai/script-and-scheduled-runs#aichat-one-exchange-with-a-model)):
+
+```
+aiChat(["Is this message a complaint? Answer only with yes or no.", $text], reasoningEffort: "none")
+```
+
+In the chat, the user can choose another effort for the next turns. Without a wish, the request does not mention the reasoning, and the model decides. The picker offers this as *Default*, followed by the efforts of the model (`LLMProviderService#getSelectableEfforts`): its levels, or `low`, `medium`, `high` and `max` for a Claude model with a token budget, and `none` if it is a level or the reasoning can be switched off. What a request to the provider cannot express is not offered (`LLMProviderConfig#expressibleReasoning`): for a model with a switch, `none` is missing with OpenAI Responses, with GLM on Bedrock, and with Chat Completions as long as the [fields for it](#switching-the-reasoning-off-in-chat-completions) are not known. For a model whose reasoning cannot be controlled, there is no picker. A choice the selected model does not offer goes back to the default.
+
+How much a model reasons is wished on a scale that is the same for every model (`ReasoningEffort`): `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`. A value outside the scale is a configuration error at an agent and an error of the call in `aiChat`; a chat client that sends one is treated as having chosen nothing. `ReasoningSetting#forModel` decides what the wish means for a model by its reasoning options. A wish never makes a request fail, and the log says when a model does not get exactly what is wished.
+
+| The model offers | `none` | another wish |
+|--|--|--|
+| effort levels | the level `none`, else the switch if there is one, else the least level; also the least level if the request cannot express the switch | the nearest level, of two equally near ones the lower, never `none` |
+| only a switch | switched off | nothing is sent, the model decides |
+| a token budget | the switch if there is one, else the least budget; also the least budget if the request cannot express the switch | a share of the output limit of the request: 10 % for `minimal`, 25 % for `low`, 50 % for `medium`, 75 % for `high`, 90 % for `xhigh`, all for `max`, within the bounds of the model and below the limit |
+| nothing, or the options are not known | nothing is sent | nothing is sent |
+
+Levels outside the scale, such as `default`, are not used. The result is the model option `ProviderRequest#REASONING` of the request; a request without it leaves the reasoning to the model. A switch to a [fallback model](#the-chain) resolves the wish again (`ModelOptions#forTarget`).
+
+Each protocol expresses the result in its own way:
+
+| Protocol | Level | Switched off | Budget |
+|--|--|--|--|
+| Chat Completions | `reasoning_effort` | the [fields of the vendor](#switching-the-reasoning-off-in-chat-completions), else the least level | not sent |
+| OpenAI Responses | `reasoning.effort` | the least level | not sent |
+| Claude on every provider | `thinking` of type `adaptive` and `output_config.effort`; before version 4.6 `thinking` of type `enabled` with a budget, on Opus 4.5 with the effort beside it | `thinking` of type `disabled` | `thinking` of type `enabled` with `budget_tokens`, at least 1024 |
+| Bedrock Converse, Nova 2 | `reasoningConfig` with `maxReasoningEffort` | `reasoningConfig` of type `disabled` | not sent |
+| Bedrock Converse, GLM 5.3 and 5.4 | `reasoning_effort` | the least level | not sent |
+| Bedrock Converse, other models | not sent | not sent | not sent |
+
+Where a request cannot express the switch, `ReasoningSetting#withoutSwitch` decides what applies instead (`Off#otherwise`), and the log names the level used. What cannot be sent is left out and logged once. Some models refuse other settings while they reason, which are then left out too:
+
+- Claude takes no `temperature`, `top_p` and `top_k` when the wish switches the thinking on. A Claude model that thinks unasked gets them as configured.
+- Claude takes no thinking budget with an output limit up to the least budget, nor with a forced tool call. The request is then sent without the budget.
+- Nova 2 takes no output limit, `temperature` and `top_p` with the level `high`.
+
+#### Switching the reasoning off in Chat Completions
+
+The Chat Completions API has no common field to switch the reasoning of a model off. `reasoning-off-parameters` states the fields as a JSON object, which is added to the request body. It can be set on a provider that speaks Chat Completions (`ChatCompletionsProviderConfig`, `AzureOpenAIProviderConfig`, `MistralProviderConfig`) and on an entry of `<model-overrides>`, which wins:
+
+```xml
+<model name="my-local-model"
+	reasoning-off-parameters='{"chat_template_kwargs": {"enable_thinking": false}}'
+/>
+```
+
+An entry of `<model-overrides>` with this property says that the reasoning of the model can be switched off: it needs no `reasoning-switch="true"`. If it states no other reasoning option, the levels and the budget of the catalog stay.
+
+A value that is no JSON object, or that contains a field the engine writes itself (`model`, `messages`, `max_tokens`, `reasoning_effort` and so on), is a configuration error. Without the property, the fields the vendor documents apply, by the `catalog-provider-id` of the provider (`ReasoningOffParameters`):
+
+| `catalog-provider-id` | Fields |
+|--|--|
+| `zai`, `zhipuai`, `deepseek`, `moonshotai`, `moonshotai-cn` | `{"thinking": {"type": "disabled"}}` |
+| `alibaba`, `alibaba-cn` | `{"enable_thinking": false}` |
+| `openrouter` | `{"reasoning": {"effort": "none"}}` |
+
+For another provider, the wish `none` of an agent becomes the least level of the model until the property is configured; on a model with only a switch it is not sent. The chat does not offer `none` until then, unless it is a level of the model.
+
+#### Reasoning tokens
+
+`TokenUsage#thinkingTokens` is a share of `outputTokens`. Chat Completions reports it as `completion_tokens_details.reasoning_tokens`. Where a provider counts the reasoning beside `completion_tokens`, which its `total_tokens` shows, it is added to the output tokens.
+
+#### Model overrides
+
+An entry of `<model-overrides>` describes a model the catalog does not list, or corrects what the catalog says:
+
+```xml
+<model-overrides>
+	<model name="my-local-model"
+		context-window="32000"
+		reasoning-levels="none, low, high"
+	/>
+</model-overrides>
+```
+
+The entry is found by the model name and applies at every provider that serves the model. What it does not state is taken from the catalog entry of the respective provider. For a model without catalog entry, `tool-call` and `temperature` are then `true` and `reasoning` is `false`.
+
+- `reasoning-levels`, `reasoning-switch`, `reasoning-min-budget` and `reasoning-max-budget` state the reasoning options. An entry with one of them replaces all reasoning options of the catalog. `reasoning-switch="false"` alone says that the reasoning cannot be controlled.
+- `reasoning-off-parameters` states how the reasoning is [switched off in Chat Completions](#switching-the-reasoning-off-in-chat-completions) and implies `reasoning-switch="true"`, unless the entry says `reasoning-switch="false"`. Alone, it keeps the other reasoning options of the catalog.
+- An entry with reasoning options or `reasoning-off-parameters` describes a reasoning model, unless it says `reasoning="false"`.
+- An entry with `input-price` or `output-price` replaces all prices of the catalog.
+- For `context-window` and `max-output` see [output limit and context window](#output-limit-and-context-window).
+
 ### The API family of a model
 
-Which vendor-specific options a model is given is decided by its **API family** (`LLMProviderConfig#getApiFamily(String)`, constants in `ApiFamilies`), not by the provider that serves it: a provider of one vendor answers its `catalog-provider-id`, `bedrock` answers `anthropic` for a model ID containing `claude`, `vertex` answers `anthropic` for a model of the publisher `anthropic`. Claude therefore gets `thinking_effort`, `top_k` and `cacheTtl` on `anthropic`, `bedrock` and `vertex` alike (`AgentFactory`, `ModelOptions.forTarget`, `EffortLevels`, the provider-specific fields of the agent override).
+Which vendor-specific options a model is given is decided by its **API family** (`LLMProviderConfig#getApiFamily(String)`, constants in `ApiFamilies`), not by the provider that serves it: a provider of one vendor answers its `catalog-provider-id`, `bedrock` answers `anthropic` for a model ID containing `claude`, `vertex` answers `anthropic` for a model of the publisher `anthropic`. Claude therefore gets `top_k` and `cacheTtl` on `anthropic`, `bedrock` and `vertex` alike (`AgentFactory`, `ModelOptions.forTarget`, the provider-specific fields of the agent override).
 
 A provider stamps the thinking blocks it produces with its configured `catalog-provider-id`; `MessageHistorySanitizer` replays a block to a provider of the same ID only, because its signature means nothing elsewhere.
 
@@ -123,7 +230,7 @@ How a run that reaches a limit ends - the stop reason `OUTPUT_LIMIT`, also for a
 </provider>
 ```
 
-A model whose ID contains `claude` is of the API family `anthropic` (`BedrockConverseProviderConfig#isClaude`) and is asked as the Anthropic API asks it (`BedrockConverseRequestBuilder`): the thinking configuration, the effort and `top_k` travel in `additionalModelRequestFields` in the Messages API's spelling (`thinking`, `output_config.effort`, `top_k`), decided by the same rules as on `anthropic` (`AnthropicRequestBuilder#thinkingParams`) - a Claude model that thinks unasked thinks on Bedrock too -, and `cacheTtl` becomes the `ttl` of every `cachePoint`. Another model gets none of these fields.
+A model whose ID contains `claude` is of the API family `anthropic` (`BedrockConverseProviderConfig#isClaude`) and is asked as the Anthropic API asks it (`BedrockConverseRequestBuilder`): the thinking configuration, the effort and `top_k` travel in `additionalModelRequestFields` in the Messages API's spelling (`thinking`, `output_config.effort`, `top_k`), decided by the same rules as on `anthropic` (`AnthropicRequestBuilder#thinkingParams`) - a Claude model that thinks unasked thinks on Bedrock too -, and `cacheTtl` becomes the `ttl` of every `cachePoint`. Another model gets none of these fields; how its [reasoning effort](#reasoning-effort) is sent depends on the model.
 
 Bedrock streams Claude's thinking as `reasoningContent` deltas (text and signature); the response carries it as a thinking block, which is sent back in the next request as a `reasoningContent` block (`reasoningText` with text and signature) in front of the text and tool calls of its message. Reasoning the provider keeps to itself (`redactedContent`, a `redacted_thinking` block of the Anthropic API) becomes a thinking block without text (`ThinkingContent#redacted`): it is recorded and sent back unchanged at its position in the answer under the same rules as other thinking, no stream event announces it, and no transcript shows it.
 
@@ -337,7 +444,7 @@ A malformed request would fail on the next model too, and a context overflow is 
 
 ### What the run does
 
-`AgentLoop.callRouted` wraps the retry-and-compact stack: before each attempt it asks `ModelAvailability` whether the chain's current entry may be called - and passes over a fallback whose [usage limit](doc:ai/limits-and-caching#usage-limits) is spent - after a failure it reports it and moves one entry on. A chain of one calls the provider directly. **A switch lasts for the rest of the run**, not for the turn, because every provider caches by prefix; the next run starts at the configured model and is routed by the marks then in force. For the target, `LLMProviderService.buildProvider(ModelRef)` builds the provider, `maxOutputTokens` and `contextWindowTokens` become the lower of the run's and the target's, and `ModelOptions.forTarget` rebuilds the sampling options (`thinking_effort` does not reach an OpenAI model, `reasoning_effort` not an Anthropic one, a model without temperature gets none). Tool schemas and the response format travel unchanged - the target's request builder renders them. The conversation memory's budget is not changed: a run that fails over to a smaller context window relies on the reactive compaction of `callProviderWithReactiveCompaction`.
+`AgentLoop.callRouted` wraps the retry-and-compact stack: before each attempt it asks `ModelAvailability` whether the chain's current entry may be called - and passes over a fallback whose [usage limit](doc:ai/limits-and-caching#usage-limits) is spent - after a failure it reports it and moves one entry on. A chain of one calls the provider directly. **A switch lasts for the rest of the run**, not for the turn, because every provider caches by prefix; the next run starts at the configured model and is routed by the marks then in force. For the target, `LLMProviderService.buildProvider(ModelRef)` builds the provider, `maxOutputTokens` and `contextWindowTokens` become the lower of the run's and the target's, and `ModelOptions.forTarget` rebuilds the model options (the wished [reasoning effort](#reasoning-effort) is resolved for the target, `top_k` reaches only Claude, a model without temperature gets none). Tool schemas and the response format travel unchanged - the target's request builder renders them. The conversation memory's budget is not changed: a run that fails over to a smaller context window relies on the reactive compaction of `callProviderWithReactiveCompaction`.
 
 | Where | What an operator sees |
 |---|---|

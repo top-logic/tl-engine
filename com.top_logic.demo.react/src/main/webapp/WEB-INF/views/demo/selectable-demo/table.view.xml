@@ -1,0 +1,189 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	A <table> selecting several tickets. A closed ticket is locked: it has no checkbox and no activation
+	button, while its row commands stay. "Reopen" among them unlocks it, "Close" locks a ticket and takes
+	it out of the selection.
+	
+	The switch above the table is an input of the condition: while it is on, closed tickets can be selected
+	as well. Switching it off takes the closed tickets out of the selection and off its channel.
+	
+	"Select a locked object" writes a closed and an open ticket to the selection channel. The table takes the closed
+	one off again, so only the open one stays, as long as the switch is off.
+-->
+<view>
+	<channels>
+		<channel name="selected"/>
+		<channel name="closedSelectable"
+			init="false"
+		/>
+	</channels>
+	<adaptive-detail selection="selected">
+		<home-label>
+			<en>Tickets</en>
+			<de>Tickets</de>
+		</home-label>
+		<selector
+			min-size="320"
+			size="65"
+			unit="%"
+		>
+			<panel>
+				<title>
+					<en>Tickets</en>
+					<de>Tickets</de>
+				</title>
+				<commands>
+					<generic-command
+						image="css:bi bi-plus-lg"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>New ticket</en>
+							<de>Neues Ticket</de>
+						</label>
+						<create-transient type="demo.tickets:Ticket">
+							<with-result>
+								<open-dialog
+									bind-input-to="model"
+									dialog-view="tickets-create.view.xml"
+								>
+									<bind
+										channel="selection"
+										to="selected"
+									/>
+								</open-dialog>
+							</with-result>
+						</create-transient>
+					</generic-command>
+					<generic-command
+						image="css:bi bi-lock"
+						observed-types="demo.tickets:Ticket"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Select a locked object</en>
+							<de>Gesperrtes Objekt auswählen</de>
+						</label>
+						<executability>
+							<disabled-if expr="if(all(`demo.tickets:Ticket`).filter(t -> $t.get(`demo.tickets:Ticket#status`) == `demo.tickets:TicketStatus#closed`).isEmpty(), #('There is no closed ticket.'@en, 'Es gibt kein geschlossenes Ticket.'@de), null)"/>
+						</executability>
+						<execute-script>
+							<function><![CDATA[{
+	tickets = all(`demo.tickets:Ticket`).sort(comparator(t -> $t.get(`demo.tickets:Ticket#name`)));
+	closed = $tickets.filter(t -> $t.get(`demo.tickets:Ticket#status`) == `demo.tickets:TicketStatus#closed`).firstElement();
+	open = $tickets.filter(t -> $t.get(`demo.tickets:Ticket#status`) != `demo.tickets:TicketStatus#closed`).firstElement();
+	[$closed, $open].filter(t -> $t != null).toSet();
+}]]></function>
+							<with-result>
+								<write-channel name="selected"/>
+							</with-result>
+						</execute-script>
+					</generic-command>
+				</commands>
+				<inset>
+					<fields>
+						<value-input
+							type="tl.core:Boolean"
+							value="closedSelectable"
+						>
+							<label>
+								<en>Closed tickets can be selected</en>
+								<de>Geschlossene Tickets sind auswählbar</de>
+							</label>
+							<input-control class="com.top_logic.layout.view.form.BooleanControlProvider"
+								display="switch"
+							/>
+						</value-input>
+					</fields>
+				</inset>
+				<table
+					activate-as="ticket"
+					inputs="closedSelectable"
+					observed-types="demo.tickets:Ticket"
+					personalization-key="selectable-demo-table"
+					selection="selected"
+					selection-mode="multi"
+					types="demo.tickets:Ticket"
+				>
+					<selectable>$closedSelectable == true || $row.get(`demo.tickets:Ticket#status`) != `demo.tickets:TicketStatus#closed`</selectable>
+					<columns>
+						<column
+							attribute="name"
+							sort="ASC"
+							width="280"
+						/>
+						<column attribute="status"/>
+						<column attribute="category"/>
+					</columns>
+					<rows>all(`demo.tickets:Ticket`)</rows>
+					<on-activate class="com.top_logic.layout.view.command.GenericViewCommand"
+						image="css:bi bi-box-arrow-up-right"
+					>
+						<label>
+							<en>Open</en>
+							<de>Öffnen</de>
+						</label>
+						<open-dialog
+							bind-input-to="ticket"
+							close-on-backdrop="true"
+							dialog-view="board/ticket-detail.view.xml"
+						/>
+					</on-activate>
+					<row-commands>
+						<command class="com.top_logic.layout.view.command.GenericViewCommand"
+							image="css:bi bi-arrow-counterclockwise"
+						>
+							<label>
+								<en>Reopen</en>
+								<de>Wiedereröffnen</de>
+							</label>
+							<executability>
+								<visible-if expr="$ticket.get(`demo.tickets:Ticket#status`) == `demo.tickets:TicketStatus#closed`"/>
+							</executability>
+							<with-transaction>
+								<execute-script function="$ticket.set(`demo.tickets:Ticket#status`, `demo.tickets:TicketStatus#open`)"/>
+							</with-transaction>
+						</command>
+						<command class="com.top_logic.layout.view.command.GenericViewCommand"
+							image="css:bi bi-check2-circle"
+						>
+							<label>
+								<en>Close</en>
+								<de>Schließen</de>
+							</label>
+							<executability>
+								<visible-if expr="$ticket != null &amp;&amp; $ticket.get(`demo.tickets:Ticket#status`) != `demo.tickets:TicketStatus#closed`"/>
+							</executability>
+							<with-transaction>
+								<execute-script function="$ticket.set(`demo.tickets:Ticket#status`, `demo.tickets:TicketStatus#closed`)"/>
+							</with-transaction>
+						</command>
+						<command class="com.top_logic.layout.view.command.GenericViewCommand"
+							image="css:bi bi-trash"
+						>
+							<label>
+								<en>Delete</en>
+								<de>Löschen</de>
+							</label>
+							<confirm expr="#('Delete {0}?'@en, '{0} löschen?'@de).fill($ticket)"/>
+							<delete-object/>
+						</command>
+					</row-commands>
+				</table>
+			</panel>
+		</selector>
+		<detail
+			min-size="260"
+			size="35"
+			unit="%"
+		>
+			<view-ref view="demo/selectable-demo/ticket-detail.view.xml">
+				<bind
+					channel="selection"
+					to="selected"
+				/>
+			</view-ref>
+		</detail>
+	</adaptive-detail>
+</view>

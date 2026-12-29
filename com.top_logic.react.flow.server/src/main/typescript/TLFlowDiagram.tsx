@@ -1,5 +1,6 @@
 import {
     BACKGROUND_COMMAND, React, createPortal, rootClassName, stateAttr, subscribe, unsubscribe, useFill, useTLCommand,
+    isContextMenuKey, useMenuTarget, REPORTS_CONTEXT_MENU,
     DROP_MODE_ONTO, DropHint, NO_DRAG_IMAGE, dragKindAccepted, dragModes, onDragEnd, putDropPoint, readDragPayload,
     runningDrag,
 } from 'tl-react-bridge';
@@ -24,6 +25,18 @@ const CMD_DROP = 'drop';
 
 /** The command asking whether a drop where the drag hovers would be accepted (`DropSupport.CMD_DROP_PROBE`). */
 const CMD_DROP_PROBE = 'dropProbe';
+
+/**
+ * The command telling the context menu around the diagram the element it is opened on
+ * (`FlowControlCommon.CMD_CONTEXT_MENU`).
+ */
+const CMD_CONTEXT_MENU = 'contextMenu';
+
+/**
+ * Argument of {@link CMD_CONTEXT_MENU}: the ID of the element, missing for the empty area of the diagram
+ * (`FlowControlCommon.ARG_NODE_ID`).
+ */
+const ARG_NODE_ID = 'nodeId';
 
 /** Arguments of a drop and a drop probe (`DropArguments`, `DropProbeArguments`). */
 const ARG_SOURCE = 'source';
@@ -121,8 +134,12 @@ function sameRect(a: ScreenRect | null, b: ScreenRect | null): boolean {
  * while the GWT module is still loading are kept and handed to the control once it is mounted.
  *
  * The control sends its commands through the command channel of the page (useTLCommand), so that a
- * command of the diagram - e.g. the selection a right-click makes before the context menu around
- * the diagram opens - reaches the server before a command the user triggers afterwards.
+ * command of the diagram - e.g. the selection a click makes - reaches the server before a command
+ * the user triggers afterwards.
+ *
+ * A right click or the context menu key tells the element to the context menu around the diagram
+ * ({@link CMD_CONTEXT_MENU}), which opens its menu then. The GWT control finds the element (`selectableAt`) and marks
+ * it while the menu is open (`setMenuTarget`); the selection stays.
  *
  * A drag of the view layer's drag and drop is dropped onto the diagram as onto a table or a data grid: the GWT control
  * tells the node under the pointer and the point in diagram units (`nodeAt`), this component asks the server whether
@@ -359,6 +376,30 @@ function TLFlowDiagram({ controlId, state }: TLFlowDiagramProps) {
         }
     }, [dropAcceptsAny, dropAccepts, hitAt]);
 
+    // -- The context menu around the diagram: it learns the element before it opens, and names the element to mark
+    //    while it is open. --
+    const { openedOn: menuOpenedOn, announce: announceMenuTarget } = useMenuTarget();
+    const reportsContextMenu = state[REPORTS_CONTEXT_MENU] === true;
+    const menuKeyPrefix = controlId + ':';
+
+    /** Tells the element the running event requests the menu on. The event is left to the menu. */
+    const reportMenuTarget = (event: React.SyntheticEvent) => {
+        const control = controlRef.current;
+        if (!reportsContextMenu || !control || !event.currentTarget.contains(event.target as Node)) {
+            return;
+        }
+        const node = control.selectableAt(event.target) as string | null;
+        if (node !== null) {
+            announceMenuTarget(menuKeyPrefix + node);
+        }
+        void sendCommand(CMD_CONTEXT_MENU, node === null ? {} : { [ARG_NODE_ID]: Number(node) });
+    };
+
+    const menuTarget = menuOpenedOn?.startsWith(menuKeyPrefix) ? menuOpenedOn.substring(menuKeyPrefix.length) : null;
+    React.useLayoutEffect(() => {
+        controlRef.current?.setMenuTarget(menuTarget);
+    }, [menuTarget]);
+
     // The diagram as a whole is marked where the drag points beside the nodes, a node by a frame drawn over it.
     const onDiagram = dropState !== null && dropState.node === null;
     const dropWord = dropRefused ? 'drop-refused' : 'drop-onto';
@@ -370,6 +411,10 @@ function TLFlowDiagram({ controlId, state }: TLFlowDiagramProps) {
             onDragOver={handleDragOver}
             onDragLeave={handleDragLeave}
             onDrop={handleDrop}
+            onContextMenu={reportMenuTarget}
+            onKeyDown={(event) => {
+                if (isContextMenuKey(event)) reportMenuTarget(event);
+            }}
         >
             {markerRect !== null && createPortal(
                 <div className={DROP_MARKER_CLASS} data-tl-state={dropWord}

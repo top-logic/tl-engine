@@ -246,6 +246,39 @@
 					</label>
 					<value>$row['reasoning']</value>
 				</computed-column>
+				<computed-column name="reasoningLevels"
+					type="tl.core:String"
+					width="180"
+				>
+					<label>
+						<en>Reasoning levels</en>
+						<de>Reasoning-Stufen</de>
+					</label>
+					<value>$row['reasoningLevels'].join(', ')</value>
+					<tooltip>#('The effort levels the provider accepts for the model'@en, 'Die Stufen des Reasoning-Aufwands, die der Anbieter für das Modell annimmt'@de)</tooltip>
+				</computed-column>
+				<computed-column name="reasoningSwitch"
+					type="tl.core:Boolean"
+					width="120"
+				>
+					<label>
+						<en>Reasoning switch</en>
+						<de>Reasoning-Schalter</de>
+					</label>
+					<value>$row['reasoningSwitch']</value>
+					<tooltip>#('Whether the reasoning of the model can be switched on and off'@en, 'Ob sich das Reasoning des Modells ein- und ausschalten lässt'@de)</tooltip>
+				</computed-column>
+				<computed-column name="reasoningBudget"
+					type="tl.core:Boolean"
+					width="120"
+				>
+					<label>
+						<en>Reasoning budget</en>
+						<de>Reasoning-Budget</de>
+					</label>
+					<value>$row['reasoningBudget']</value>
+					<tooltip>#('Whether the model accepts a number of tokens as budget for its reasoning'@en, 'Ob das Modell eine Anzahl Token als Budget für das Reasoning annimmt'@de)</tooltip>
+				</computed-column>
 				<computed-column name="toolCall"
 					type="tl.core:Boolean"
 					width="100"

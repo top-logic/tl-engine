@@ -288,6 +288,16 @@
   cursor: pointer;
 }
 
+/* Gesperrt: der Termin lässt sich nicht auswählen — keine Hand; ist er verschiebbar, der Griff. */
+.tl-calendar__event[data-tl-state~="locked"],
+.tl-calendar__chip[data-tl-state~="locked"] {
+  cursor: default;
+}
+.tl-calendar__event[data-tl-state~="locked"][data-tl-state~="movable"],
+.tl-calendar__chip[data-tl-state~="locked"][data-tl-state~="movable"] {
+  cursor: grab;
+}
+
 /* @tl-roles: category-surface .tl-calendar__event */
 
 .tl-calendar__column .tl-calendar__event,
@@ -551,7 +561,7 @@
 }
 .tl-calendar__chip[hidden] { display: none; }
 
-.tl-calendar__chip:hover {
+.tl-calendar__chip:not([data-tl-state~="locked"]):hover {
   background: var(--tl-surface-interactive-hover);
 }
 

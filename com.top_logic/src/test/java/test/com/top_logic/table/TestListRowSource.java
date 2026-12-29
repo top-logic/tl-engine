@@ -265,6 +265,23 @@ public class TestListRowSource extends TestCase {
 	}
 
 	/**
+	 * Tests that {@link RowSource#containedData(Collection)} leads from keys to the elements, for a
+	 * filtered element as well, in the order of the keys, and leaves out a key no element has.
+	 */
+	public void testContainedDataFindsTheElements() {
+		List<Person> people = people();
+		RowSource<Person> source = new ListRowSource<>(people, columns(), Person::name);
+		source.withFilter(new FilterSpec(java.util.Map.of("name", new Contains("Bob"))));
+
+		java.util.Map<Object, Person> data = source.containedData(List.of("Charlie", "nobody", "Bob"));
+
+		assertEquals(List.of("Charlie", "Bob"), List.copyOf(data.keySet()));
+		assertEquals("Charlie", data.get("Charlie").name());
+		assertEquals("Bob", data.get("Bob").name());
+		assertTrue(source.containedData(List.of()).isEmpty());
+	}
+
+	/**
 	 * Tests that {@link RowSource#matchCount()} counts the elements the filter lets pass and
 	 * {@link RowSource#dataCount()} all elements, and that both follow a change of the elements.
 	 */
@@ -375,8 +392,8 @@ public class TestListRowSource extends TestCase {
 			}
 
 			@Override
-			public java.util.Set<Object> containedKeys(Collection<?> keys) {
-				return counting.containedKeys(keys);
+			public java.util.Map<Object, Person> containedData(Collection<?> keys) {
+				return counting.containedData(keys);
 			}
 
 			@Override

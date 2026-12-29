@@ -8,7 +8,10 @@ package com.top_logic.ai.core.provider.health;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import com.top_logic.ai.core.provider.ApiFamilies;
+import com.top_logic.ai.core.provider.ModelRef;
 import com.top_logic.ai.core.provider.ProviderRequest;
+import com.top_logic.ai.core.provider.ReasoningSetting;
 import com.top_logic.ai.core.provider.catalog.ModelInfo;
 
 /**
@@ -17,9 +20,9 @@ import com.top_logic.ai.core.provider.catalog.ModelInfo;
  * <p>
  * The options a run was built with are the ones
  * {@code AgentFactory.buildModelOptions} produced for the model it was configured with, and they
- * are provider-specific: {@code thinking_effort} is Anthropic's word for it, {@code
- * reasoning_effort} is what {@code OpenAI} calls it, and a model that takes no temperature is sent
- * none. A request builder reads only the keys it knows, so a stale key is not an error - but it is a silently
+ * are specific to that model: the {@link ReasoningSetting} is one of the options it offers,
+ * {@code top_k} is only known to Claude, and a model that takes no temperature is sent none. A
+ * request builder reads only the keys it knows, so a stale key is not an error - but it is a silently
  * dropped setting, and a temperature sent to a model that refuses one <em>is</em> an error. So the
  * map is rebuilt for the target rather than carried over.
  * </p>
@@ -43,6 +46,8 @@ public final class ModelOptions {
 	 *        {@code "anthropic"}, {@code "openai"}, ...), or
 	 *        <code>null</code> when it could not be determined - then only the vendor-neutral keys
 	 *        survive.
+	 * @param model
+	 *        The target model, for the log.
 	 * @param target
 	 *        The target model's catalog metadata, or <code>null</code> when the catalog does not
 	 *        know it. An unknown model is given the vendor-neutral keys, which is what the
@@ -50,7 +55,7 @@ public final class ModelOptions {
 	 * @return An immutable map; never <code>null</code>.
 	 */
 	public static Map<String, Object> forTarget(Map<String, Object> options, String catalogProviderId,
-			ModelInfo target) {
+			ModelRef model, ModelInfo target) {
 		Map<String, Object> result = new LinkedHashMap<>();
 		boolean temperature = target == null || target.capabilities().temperature();
 		if (temperature) {
@@ -58,15 +63,16 @@ public final class ModelOptions {
 			copy(options, result, "topP");
 		}
 		boolean reasoning = target == null || target.capabilities().reasoning();
-		if ("anthropic".equals(catalogProviderId)) {
+		if (ApiFamilies.ANTHROPIC.equals(catalogProviderId)) {
 			copy(options, result, ProviderRequest.CACHE_TTL);
 			copy(options, result, ProviderRequest.TOP_K);
-			if (reasoning) {
-				copy(options, result, ProviderRequest.THINKING_EFFORT);
-			}
-		} else if ("openai".equals(catalogProviderId) && reasoning) {
-			copy(options, result, "reasoning_effort");
-			copy(options, result, "reasoning_summary");
+		} else if (reasoning
+			&& (ApiFamilies.OPENAI.equals(catalogProviderId) || ApiFamilies.XAI.equals(catalogProviderId))) {
+			copy(options, result, ProviderRequest.REASONING_SUMMARY);
+		}
+		ReasoningSetting setting = ReasoningSetting.of(options);
+		if (setting != null) {
+			result.put(ProviderRequest.REASONING, ReasoningSetting.forModel(setting.wish(), model.toString(), target));
 		}
 		return Map.copyOf(result);
 	}

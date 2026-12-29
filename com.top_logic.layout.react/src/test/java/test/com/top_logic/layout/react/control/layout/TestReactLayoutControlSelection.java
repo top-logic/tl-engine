@@ -6,6 +6,7 @@
 package test.com.top_logic.layout.react.control.layout;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -23,6 +24,9 @@ import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.common.ReactTextControl;
+import com.top_logic.layout.react.control.layout.ActivateItemArguments;
+import com.top_logic.layout.react.control.layout.ItemAction;
+import com.top_logic.layout.react.control.layout.ItemActivation;
 import com.top_logic.layout.react.control.layout.ReactGridControl;
 import com.top_logic.layout.react.control.layout.ReactLayoutControl;
 import com.top_logic.layout.react.control.layout.ReactLayoutControl.Item;
@@ -176,6 +180,54 @@ public class TestReactLayoutControlSelection extends TestCase {
 		assertEquals(before.get(0), after.get(2));
 		assertFalse(before.contains(after.get(0)));
 		assertEquals(List.of(before.get(1)), _grid.state(ReactLayoutControl.SELECTED));
+	}
+
+	/**
+	 * The keys of the locked items are published while the container has a condition, and a locked
+	 * item has no action.
+	 */
+	public void testLockedItems() {
+		List<Object> activated = new ArrayList<>();
+		_grid.setItems(List.of(new Item("A", text("a")), new Item("B", text("b"))));
+		_grid.setActivation(new ItemActivation() {
+			@Override
+			public ItemAction action(Object item) {
+				return new ItemAction("Open", false, null);
+			}
+
+			@Override
+			public void activate(Object item) {
+				activated.add(item);
+			}
+		}, true);
+		assertNull("No condition.", _grid.state(ReactLayoutControl.LOCKED));
+
+		Set<Object> locked = new HashSet<>(Set.of("B"));
+		_grid.setSelectable(item -> !locked.contains(item));
+		assertEquals(List.of(itemKeys().get(1)), _grid.state(ReactLayoutControl.LOCKED));
+		assertTrue(_grid.isLocked("B"));
+		assertFalse(_grid.isLocked("A"));
+		List<?> actions = (List<?>) _grid.state(ReactLayoutControl.ITEM_ACTIONS);
+		assertNotNull(actions.get(0));
+		assertNull(actions.get(1));
+
+		click(itemKeys().get(1), false);
+		activate(itemKeys().get(1));
+		assertEquals(Set.of(), _grid.getSelection());
+		assertEquals(List.of(), activated);
+		activate(itemKeys().get(0));
+		assertEquals(Set.of("A"), _grid.getSelection());
+		assertEquals(List.of("A"), activated);
+
+		locked.clear();
+		_grid.setItems(List.of(new Item("A", text("a")), new Item("B", text("b"))));
+		assertEquals(List.of(), _grid.state(ReactLayoutControl.LOCKED));
+		click(itemKeys().get(1), false);
+		assertEquals(Set.of("B"), _grid.getSelection());
+	}
+
+	private void activate(String key) {
+		_grid.executeCommand(ReactLayoutControl.CMD_ACTIVATE_ITEM, Map.of(ActivateItemArguments.KEY, key));
 	}
 
 	/**

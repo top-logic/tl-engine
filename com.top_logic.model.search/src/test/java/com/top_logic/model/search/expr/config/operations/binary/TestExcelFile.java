@@ -9,16 +9,15 @@ import java.io.InputStream;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.GregorianCalendar;
 import java.util.List;
 import java.util.TimeZone;
-import java.util.concurrent.TimeUnit;
 
 import junit.framework.Test;
 
+import test.com.top_logic.base.office.DistinctTimeZones;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
 import test.com.top_logic.model.search.expr.AbstractSearchExpressionTest;
@@ -30,7 +29,6 @@ import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 
 import com.top_logic.basic.io.binary.BinaryData;
-import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.time.TimeZones;
 import com.top_logic.model.search.expr.config.ExprFormat;
 import com.top_logic.model.search.expr.config.dom.Expr;
@@ -45,32 +43,25 @@ public class TestExcelFile extends AbstractSearchExpressionTest {
 
 	private static final Instant POINT_IN_TIME = Instant.parse("2026-03-15T10:30:00Z");
 
-	private TimeZone _userTimeZoneBefore;
+	/** The time of {@link #POINT_IN_TIME} the user sees. */
+	private static final LocalDateTime USER_TIME = LocalDateTime.of(2026, 3, 15, 16, 0);
 
-	private ZoneId _userZone;
+	private DistinctTimeZones _zones;
 
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
-		ThreadContext context = ThreadContext.getThreadContext();
-		_userTimeZoneBefore = context.getCurrentTimeZone();
-		// A user time zone other than the system time zone, so that a conversion in the wrong zone
-		// shows.
-		int systemOffset = TimeZones.systemTimeZone().getRawOffset();
-		TimeZone userTimeZone =
-			TimeZone.getTimeZone(systemOffset == TimeUnit.HOURS.toMillis(5) ? "GMT-05:00" : "GMT+05:00");
-		context.setCurrentTimeZone(userTimeZone);
-		_userZone = userTimeZone.toZoneId();
+		_zones = new DistinctTimeZones();
 	}
 
 	@Override
 	protected void tearDown() throws Exception {
-		ThreadContext.getThreadContext().setCurrentTimeZone(_userTimeZoneBefore);
+		_zones.restore();
 		super.tearDown();
 	}
 
 	public void testDayIsDateCell() throws Exception {
-		Date systemMidnight = Date.from(DAY.atStartOfDay(TimeZones.systemTimeZone().toZoneId()).toInstant());
+		Date systemMidnight = DistinctTimeZones.inSystemZone(DAY.atStartOfDay());
 		Row row = writeRow("values -> excelFile([excelSheet([$values])])", List.of(DAY, systemMidnight));
 
 		assertDateCell(row.getCell(0), "yyyy-mm-dd", DAY.atStartOfDay());
@@ -78,17 +69,26 @@ public class TestExcelFile extends AbstractSearchExpressionTest {
 	}
 
 	public void testPointInTimeIsDateCellInUserTimeZone() throws Exception {
-		LocalDateTime userTime = LocalDateTime.ofInstant(POINT_IN_TIME, _userZone);
+		assertEquals(Date.from(POINT_IN_TIME), DistinctTimeZones.inUserZone(USER_TIME));
 		LocalDateTime localDateTime = LocalDateTime.of(2026, 3, 15, 8, 45);
 		Calendar calendar = new GregorianCalendar(TimeZone.getTimeZone("GMT+01:00"));
 		calendar.setTime(Date.from(POINT_IN_TIME));
 		Row row = writeRow("values -> excelFile([excelSheet([$values])])",
 			List.of(Date.from(POINT_IN_TIME), POINT_IN_TIME, localDateTime, calendar));
 
-		assertDateCell(row.getCell(0), "yyyy-mm-dd hh:mm", userTime);
-		assertDateCell(row.getCell(1), "yyyy-mm-dd hh:mm", userTime);
+		assertDateCell(row.getCell(0), "yyyy-mm-dd hh:mm", USER_TIME);
+		assertDateCell(row.getCell(1), "yyyy-mm-dd hh:mm", USER_TIME);
 		assertDateCell(row.getCell(2), "yyyy-mm-dd hh:mm", localDateTime);
 		assertDateCell(row.getCell(3), "yyyy-mm-dd hh:mm", LocalDateTime.of(2026, 3, 15, 11, 30));
+	}
+
+	public void testMillisecondsAreCutOff() throws Exception {
+		LocalDateTime lastMilli = LocalDateTime.of(2026, 3, 15, 23, 59, 59, 999_000_000);
+		Row row = writeRow("values -> excelFile([excelSheet([$values])])",
+			List.of(Date.from(POINT_IN_TIME.plusMillis(789)), lastMilli));
+
+		assertDateCell(row.getCell(0), "yyyy-mm-dd hh:mm", USER_TIME);
+		assertDateCell(row.getCell(1), "yyyy-mm-dd hh:mm", LocalDateTime.of(2026, 3, 15, 23, 59, 59));
 	}
 
 	public void testExplicitNumberFormatWins() throws Exception {
@@ -140,7 +140,7 @@ public class TestExcelFile extends AbstractSearchExpressionTest {
 	 */
 	public static Test suite() {
 		return KBSetup.getSingleKBTest(TestExcelFile.class,
-			ServiceTestSetup.createStarterFactoryForModules(getModules()));
+			ServiceTestSetup.createStarterFactoryForModules(getModules(TimeZones.Module.INSTANCE)));
 	}
 
 }

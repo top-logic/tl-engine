@@ -126,6 +126,21 @@
 							multiple="true"
 							type="Category"
 						/>
+						<property name="title"
+							type="tl.core:String"
+						>
+							<annotations>
+								<storage-algorithm>
+									<fallback-storage
+										fallback-attribute="name"
+										storage-attribute="explicitTitle"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</property>
+						<property name="explicitTitle"
+							type="tl.core:String"
+						/>
 						<reference name="explicitCategories"
 							multiple="true"
 							type="Category"
@@ -224,6 +239,18 @@
 							multiple="true"
 							ordered="true"
 							type="Milestone"
+						/>
+						<reference name="sections"
+							composite="true"
+							multiple="true"
+							ordered="true"
+							type="Section"
+						/>
+						<reference name="paragraphs"
+							composite="true"
+							multiple="true"
+							ordered="true"
+							type="Paragraph"
 						/>
 						<reference name="hiddenMilestones"
 							composite="true"
@@ -582,6 +609,210 @@
 					<attributes>
 						<property name="name"
 							type="tl.core:String"
+						/>
+					</attributes>
+				</class>
+
+				<class name="Section">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<property name="ownHeading"
+							type="tl.core:String"
+						/>
+						<property name="heading"
+							type="tl.core:String"
+						>
+							<annotations>
+								<storage-algorithm>
+									<fallback-storage
+										fallback-attribute="defaultHeading"
+										storage-attribute="ownHeading"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</property>
+						<property name="defaultHeading"
+							type="tl.core:String"
+						/>
+						<property name="footer"
+							type="tl.core:String"
+						>
+							<annotations>
+								<storage-algorithm>
+									<fallback-storage
+										fallback-attribute="defaultFooter"
+										storage-attribute="ownFooter"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</property>
+						<property name="ownFooter"
+							type="tl.core:String"
+						/>
+						<property name="defaultFooter"
+							type="tl.core:String"
+						/>
+						<property name="innerSummary"
+							type="tl.core:String"
+						/>
+						<property name="ownSummary"
+							type="tl.core:String"
+						>
+							<annotations>
+								<storage-algorithm>
+									<fallback-storage
+										fallback-attribute="innerDefaultSummary"
+										storage-attribute="innerSummary"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</property>
+						<property name="summary"
+							type="tl.core:String"
+						>
+							<annotations>
+								<storage-algorithm>
+									<fallback-storage
+										fallback-attribute="defaultSummary"
+										storage-attribute="ownSummary"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</property>
+						<property name="innerDefaultSummary"
+							type="tl.core:String"
+						/>
+						<property name="defaultSummary"
+							type="tl.core:String"
+						/>
+					</attributes>
+				</class>
+
+				<class name="Paragraph">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="Section"/>
+					</generalizations>
+					<attributes>
+						<property name="ownCode"
+							type="tl.core:String"
+						/>
+						<property name="code"
+							mandatory="true"
+							type="tl.core:String"
+						>
+							<annotations>
+								<storage-algorithm>
+									<fallback-storage
+										fallback-attribute="defaultCode"
+										storage-attribute="ownCode"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</property>
+						<property name="defaultCode"
+							type="tl.core:String"
+						/>
+						<property name="ownText"
+							type="tl.core:String"
+						>
+							<annotations>
+								<multi-line value="true"/>
+							</annotations>
+						</property>
+						<property name="text"
+							mandatory="true"
+							type="tl.core:String"
+						>
+							<annotations>
+								<multi-line value="true"/>
+								<storage-algorithm>
+									<fallback-storage
+										fallback-attribute="defaultText"
+										storage-attribute="ownText"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</property>
+						<property name="defaultText"
+							type="tl.core:String"
+						>
+							<annotations>
+								<multi-line value="true"/>
+							</annotations>
+						</property>
+						<property name="ownLabels"
+							multiple="true"
+							type="tl.core:String"
+						/>
+						<property name="labels"
+							multiple="true"
+							type="tl.core:String"
+						>
+							<annotations>
+								<storage-algorithm>
+									<fallback-storage
+										fallback-attribute="defaultLabels"
+										storage-attribute="ownLabels"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</property>
+						<property name="defaultLabels"
+							multiple="true"
+							type="tl.core:String"
+						/>
+						<reference name="ownSponsor"
+							type="Category"
+						/>
+						<reference name="sponsor"
+							type="Category"
+						>
+							<annotations>
+								<storage-algorithm>
+									<fallback-storage
+										fallback-attribute="defaultSponsor"
+										storage-attribute="ownSponsor"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</reference>
+						<reference name="defaultSponsor"
+							type="Category"
+						/>
+						<property name="ownFlag"
+							type="tl.core:Boolean"
+						/>
+						<property name="flag"
+							type="tl.core:Boolean"
+						>
+							<annotations>
+								<storage-algorithm>
+									<fallback-storage
+										fallback-attribute="defaultFlag"
+										storage-attribute="ownFlag"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</property>
+						<property name="defaultFlag"
+							type="tl.core:Boolean"
+						/>
+						<reference name="parts"
+							composite="true"
+							multiple="true"
+							ordered="true"
+							type="Paragraph"
 						/>
 					</attributes>
 				</class>

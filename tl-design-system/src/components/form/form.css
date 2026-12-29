@@ -122,6 +122,12 @@
   min-width: 0;
 }
 
+/* Im kompakten Feld nimmt die Eingabe auch neben dem Knopf die Höhe, auf die ein Behälter das Feld streckt (unten):
+   mittig gestellt wäre ein Textfeld in der Tabellenzelle nur so hoch wie sein Text. Ein Kästchen bleibt mittig. */
+.tl-form-field--compact > .tl-form-field__input--resettable > :is(.tl-field, .tl-field-group, :has(.tl-field)) {
+  align-self: stretch;
+}
+
 /* Das Info-Icon steht für die versteckte Beschriftung: ein Hilfeknopf (tl-form-field__help) im
    Bearbeiten-Modus, sonst nur die Glyphe, in derselben Trefferfläche size-control-sm. */
 .tl-form-field__info {

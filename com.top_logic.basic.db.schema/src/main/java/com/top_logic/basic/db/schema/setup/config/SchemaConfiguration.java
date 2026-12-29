@@ -139,9 +139,10 @@ public interface SchemaConfiguration extends PolymorphicConfiguration<SchemaSetu
 	 * 
 	 * <p>
 	 * This is meant for database systems that use an index for a condition with an
-	 * <code>IN</code> list only if the list values are given for the first column of the index
-	 * (H2). With the branch column in front, loading objects by a list of identifiers and searching
-	 * the referrers of a list of objects scan the whole table on such a system.
+	 * <code>IN</code> list only if the list values are given for the first column of the index, or
+	 * if all index columns before are fixed by equality conditions (H2). With the branch column in
+	 * front, searching the referrers of a list of objects scans the whole table on such a system,
+	 * because the branch is part of the list values.
 	 * </p>
 	 * 
 	 * <p>

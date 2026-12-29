@@ -26,6 +26,7 @@ import test.com.top_logic.knowledge.KBSetup;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.knowledge.service.KnowledgeBaseException;
 import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModelPart;
@@ -756,7 +757,7 @@ public class TestIndexSync extends BasicTestCase {
 	/** The knowledge base with the test model and its access configuration. */
 	public static Test suite() {
 		return KBSetup.getSingleKBTest(ServiceTestSetup.createSetup(new TestSuite(TestIndexSync.class),
-			ModelService.Module.INSTANCE, SecurityConfigurationService.Module.INSTANCE));
+			ModelService.Module.INSTANCE, SecurityConfigurationService.Module.INSTANCE, LabelProviderService.Module.INSTANCE));
 	}
 
 }

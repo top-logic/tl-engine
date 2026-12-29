@@ -2633,6 +2633,12 @@ export namespace DataListStateJson {
 		 * application. Absent: none.
 		 */
 		cssClass: string;
+
+		/**
+		 * Whether the row cannot be selected: a click on it leaves the selection as it is. Its
+		 * commands and the content of its template stay available. Absent: the row can be selected.
+		 */
+		locked: boolean;
 	}
 }
 

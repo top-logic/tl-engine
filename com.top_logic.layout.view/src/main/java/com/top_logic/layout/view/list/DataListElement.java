@@ -43,6 +43,7 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ChannelRefFormat;
 import com.top_logic.layout.view.command.ViewCommand;
+import com.top_logic.layout.view.element.ContextMenuElement;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.util.TLModelPartRef;
@@ -70,10 +71,10 @@ import com.top_logic.model.util.TLModelPartRef;
  * </p>
  *
  * <p>
- * Placed in a {@code <context-menu>} whose {@code input} is the {@link Config#getSelection()
- * selection} channel, the list offers the commands of the menu on a right click on a row: a row
- * outside the selection is selected first, a row inside it keeps the selection, so the menu acts on
- * the row clicked.
+ * Placed in a {@code <context-menu>}, the list tells the menu the row it is opened on - by a right
+ * click, or by the context menu key on the focused row. The commands of the menu read the row from
+ * the {@link ContextMenuElement.Config#getTargetChannel() target channel} of the menu; the
+ * {@link Config#getSelection() selection} stays as it is.
  * </p>
  *
  * <p>
@@ -155,6 +156,9 @@ public class DataListElement implements UIElement {
 
 		/** Configuration property name for {@link #getSelection()}. */
 		String SELECTION = "selection";
+
+		/** Configuration property name for {@link #getSelectable()}. */
+		String SELECTABLE = "selectable";
 
 		/** Configuration property name for {@link #getCount()}. */
 		String COUNT = "count";
@@ -245,12 +249,49 @@ public class DataListElement implements UIElement {
 
 		/**
 		 * Optional two-way channel holding the selected row object.
+		 *
+		 * <p>
+		 * A row that cannot be {@link #getSelectable() selected} is taken off it again.
+		 * </p>
 		 */
 		@Name(SELECTION)
 		@Label("Selection")
 		@Format(ChannelRefFormat.class)
 		@Nullable
 		ChannelRef getSelection();
+
+		/**
+		 * Whether a row can be selected: a function of the row.
+		 *
+		 * <p>
+		 * The values of the {@link #getInputs() inputs} follow the row as further arguments, in the
+		 * order {@link #getRows()} takes them: <code>row -&gt; ...</code> decides on the row alone,
+		 * <code>row -&gt; project -&gt; ...</code> also on the first input. A row the function does
+		 * not yield <code>true</code> for is displayed, but a click on it leaves the selection as it
+		 * is. The commands of the row and the content of its {@link #getTrailing() template} stay
+		 * available.
+		 * </p>
+		 *
+		 * <p>
+		 * Evaluated again whenever an input, the row object or an object of the
+		 * {@link #getObservedTypes() observed types} changes. A selected row that cannot be selected
+		 * any more is taken out of the selection and off the {@link #getSelection() selection}
+		 * channel, as is one another element writes to the channel. No other row is selected in its
+		 * place.
+		 * </p>
+		 *
+		 * <p>
+		 * Example: <code>row -&gt; $row.get(`demo.tickets:Ticket#status`) !=
+		 * `demo.tickets:TicketStatus#closed`</code> leaves closed tickets out of the selection.
+		 * </p>
+		 *
+		 * <p>
+		 * Unset (the default), every row can be selected.
+		 * </p>
+		 */
+		@Name(SELECTABLE)
+		@Nullable
+		PolymorphicConfiguration<? extends RowCondition> getSelectable();
 
 		/**
 		 * Optional channel receiving how many rows the list shows, written whenever the rows change.
@@ -326,9 +367,8 @@ public class DataListElement implements UIElement {
 		 * Name of the local channel a {@link #getRowCommands() row command} reads its row from.
 		 *
 		 * <p>
-		 * Registered by this list and visible only inside it, the way {@code <context-menu>}
-		 * registers its {@code contextTarget}. Rename it only to avoid a clash with a channel of the
-		 * enclosing view.
+		 * Registered by this list and visible only inside it. Rename it only to avoid a clash with a
+		 * channel of the enclosing view.
 		 * </p>
 		 */
 		@Name(ROW_CHANNEL)
@@ -425,6 +465,25 @@ public class DataListElement implements UIElement {
 			 * @return The CSS classes, several separated by space, <code>null</code> for none.
 			 */
 			String getCssClass(TLObject row);
+
+		}
+
+		/**
+		 * A condition on a row of a {@link DataListElement}.
+		 *
+		 * @see Config#getSelectable()
+		 */
+		interface RowCondition {
+
+			/**
+			 * Whether the given row fulfills the condition.
+			 *
+			 * @param row
+			 *        The row object.
+			 * @param inputs
+			 *        The values of the {@link Config#getInputs() inputs} of the list, in their order.
+			 */
+			boolean test(TLObject row, Object... inputs);
 
 		}
 
@@ -689,7 +748,8 @@ public class DataListElement implements UIElement {
 	private final RowFunctions _rowFunctions;
 
 	/**
-	 * The functions of a {@link DataListElement} computing what a row shows.
+	 * The functions of a {@link DataListElement} computing what a row shows and whether it can be
+	 * selected.
 	 *
 	 * @param groupBy
 	 *        See {@link Config#getGroupBy()}, <code>null</code> for none.
@@ -704,9 +764,12 @@ public class DataListElement implements UIElement {
 	 * @param lineValues
 	 *        The {@link LineConfig#getValue() values} of the configured lines, in the order of the
 	 *        lines, <code>null</code> for a line without value.
+	 * @param selectable
+	 *        See {@link Config#getSelectable()}, <code>null</code> for none.
 	 */
 	record RowFunctions(Config.RowValue groupBy, Config.RowCssClass cssClass, Config.RowValue leadingName,
-			Config.RowImage leadingImage, Config.RowValue trailingValue, List<Config.RowValue> lineValues) {
+			Config.RowImage leadingImage, Config.RowValue trailingValue, List<Config.RowValue> lineValues,
+			Config.RowCondition selectable) {
 
 		/**
 		 * Instantiates the functions of the given configuration.
@@ -727,7 +790,8 @@ public class DataListElement implements UIElement {
 				leading == null ? null : context.getInstance(leading.getName()),
 				leading == null ? null : context.getInstance(leading.getImage()),
 				trailing == null ? null : context.getInstance(trailing.getValue()),
-				lineValues);
+				lineValues,
+				context.getInstance(config.getSelectable()));
 		}
 
 	}

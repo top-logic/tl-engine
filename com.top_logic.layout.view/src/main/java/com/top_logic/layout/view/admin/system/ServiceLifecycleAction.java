@@ -5,6 +5,8 @@
  */
 package com.top_logic.layout.view.admin.system;
 
+import java.util.List;
+
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
@@ -15,6 +17,8 @@ import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.module.BasicRuntimeModule;
 import com.top_logic.basic.module.ModuleException;
 import com.top_logic.basic.module.ModuleUtil;
+import com.top_logic.basic.module.ModuleUtil.StartupPhase;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.view.ViewContext;
@@ -28,11 +32,13 @@ import com.top_logic.layout.view.command.WithResultActions;
  * <p>
  * The returned {@link ServiceSnapshot} is meant to be written to the channel feeding the table of
  * the services. The service to act on is read from the configured
- * {@link Config#getSelection() selection channel} when the action runs. Dependent services are started / stopped / restarted automatically.
+ * {@link Config#getSelection() selection channel} when the action runs. The services it depends on
+ * and the services depending on it are included as described at the {@link Mode modes}.
  * </p>
  *
  * @implNote Enumeration uses {@link ModuleUtil#getAllModules()}; lifecycle delegates to
- *           {@link ModuleUtil#startUp(BasicRuntimeModule)}, {@link ModuleUtil#shutDown(BasicRuntimeModule)}
+ *           {@link ModuleUtil#startUpWithInterruptedDependents(BasicRuntimeModule)},
+ *           {@link ModuleUtil#shutDown(BasicRuntimeModule)}
  *           and {@link ModuleUtil#restart(BasicRuntimeModule)}.
  */
 public class ServiceLifecycleAction implements ViewAction {
@@ -44,13 +50,25 @@ public class ServiceLifecycleAction implements ViewAction {
 		/** Just return the current service snapshot. */
 		REFRESH,
 
-		/** Start the selected service (and its dependencies). */
+		/**
+		 * Start the selected service with the services it depends on, and the services depending on
+		 * it that a failed restart left stopped.
+		 *
+		 * @see ModuleUtil#startUpWithInterruptedDependents(BasicRuntimeModule)
+		 */
 		START,
 
 		/** Stop the selected service (and its dependents). */
 		STOP,
 
-		/** Restart the selected service (and its dependents). */
+		/**
+		 * Restart the selected service with the running services depending on it. When this
+		 * succeeds, also start the services depending on it that an earlier failed restart left
+		 * stopped.
+		 *
+		 * @see ModuleUtil#restart(BasicRuntimeModule)
+		 * @see ModuleUtil#startUpWithInterruptedDependents(BasicRuntimeModule)
+		 */
 		RESTART;
 	}
 
@@ -122,21 +140,48 @@ public class ServiceLifecycleAction implements ViewAction {
 		try {
 			switch (_mode) {
 				case START:
-					ModuleUtil.INSTANCE.startUp(module);
+					ModuleUtil.INSTANCE.startUpWithInterruptedDependents(module);
 					break;
 				case STOP:
 					ModuleUtil.INSTANCE.shutDown(module);
 					break;
 				case RESTART:
-					ModuleUtil.INSTANCE.restart(module);
+					restart(module);
 					break;
 				case REFRESH:
 					break;
 			}
 		} catch (ModuleException | RuntimeException ex) {
 			String name = ModuleUtil.INSTANCE.getModuleName(module);
-			CommandErrors.report(context.getErrorSink(), I18NConstants.ERROR_SERVICE_LIFECYCLE__NAME.fill(name), ex,
+			CommandErrors.report(context.getErrorSink(), failureTitle(module), ex,
 				"Operation '" + _mode + "' on service '" + name + "'", ServiceLifecycleAction.class);
+		}
+	}
+
+	/**
+	 * The summary of a failed operation: that the operation failed, or, if the service is running
+	 * nevertheless, which services depending on it a failed restart left stopped.
+	 */
+	private static ResKey failureTitle(BasicRuntimeModule<?> module) {
+		String label = ServiceSnapshot.label(module);
+		if (module.isActive()) {
+			List<BasicRuntimeModule<?>> stopped = ModuleUtil.INSTANCE.getInterruptedDependents(module);
+			if (!stopped.isEmpty()) {
+				return I18NConstants.ERROR_DEPENDENTS_STOPPED__NAME_DEPENDENTS.fill(label,
+					String.join(", ", ServiceSnapshot.labels(stopped)));
+			}
+		}
+		return I18NConstants.ERROR_SERVICE_LIFECYCLE__NAME.fill(label);
+	}
+
+	/**
+	 * Restarts the given module and starts the dependents an earlier failed restart left stopped, in
+	 * a single {@link StartupPhase}.
+	 */
+	private static void restart(BasicRuntimeModule<?> module) throws ModuleException {
+		try (StartupPhase phase = ModuleUtil.INSTANCE.beginStartup()) {
+			ModuleUtil.INSTANCE.restart(module);
+			ModuleUtil.INSTANCE.startUpWithInterruptedDependents(module);
 		}
 	}
 

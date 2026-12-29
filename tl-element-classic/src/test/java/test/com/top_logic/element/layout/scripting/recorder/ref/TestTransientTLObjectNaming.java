@@ -511,6 +511,56 @@ public class TestTransientTLObjectNaming extends TestWithModelExtension {
 		assertSame(locatedB, a.tValueByName("transientRef"));
 	}
 
+	/**
+	 * The object created from a name inherits the values the described object inherits.
+	 */
+	public void testInheritedValue() {
+		for (Name name : list((Name) createName(newC(null)), withoutOwnValue())) {
+			TLObject located = (TLObject) ModelResolver.locateModel(actionContext(), name);
+			for (String attribute : list("first", "last")) {
+				assertNull(attribute, located.tValueByName(attribute + "Storage"));
+				assertEquals("inherited", located.tValueByName(attribute));
+			}
+			assertTrue(matcher(name).matches(newC(null)));
+			assertFalse(matcher(name).matches(newC("own")));
+			assertFalse("The value is an explicit one.", matcher(name).matches(newC("inherited")));
+		}
+		assertNotNull(TransientTLObjectNaming.buildCompleteName(newC(null)));
+	}
+
+	/**
+	 * The object created from a name has the explicit values of the described object.
+	 */
+	public void testExplicitValue() {
+		Name name = (Name) createName(newC("own"));
+		TLObject located = (TLObject) ModelResolver.locateModel(actionContext(), name);
+		for (String attribute : list("first", "last")) {
+			assertEquals("own", located.tValueByName(attribute + "Storage"));
+			assertEquals("own", located.tValueByName(attribute));
+		}
+		assertTrue(matcher(name).matches(newC("own")));
+		assertFalse(matcher(name).matches(newC(null)));
+	}
+
+	/** A name that gives the inherited value for the attributes with fallback. */
+	private Name withoutOwnValue() {
+		Name result = (Name) createName(newC(null));
+		for (String attribute : list("first", "last")) {
+			result.getAttributes().get(attribute)
+				.setValue(result.getAttributes().get(attribute + "Fallback").getValue());
+		}
+		return result;
+	}
+
+	private TLObject newC(String explicitValue) {
+		TLObject result = TransientModelFactory.createTransientObject((TLClass) module().getType("C"));
+		for (String attribute : list("first", "last")) {
+			result.tUpdateByName(attribute + "Fallback", "inherited");
+			result.tUpdateByName(attribute, explicitValue);
+		}
+		return result;
+	}
+
 	private TLClass getAType() {
 		return (TLClass) module().getType("A");
 	}

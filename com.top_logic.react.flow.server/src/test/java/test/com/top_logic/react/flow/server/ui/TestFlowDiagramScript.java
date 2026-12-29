@@ -5,8 +5,10 @@
  */
 package test.com.top_logic.react.flow.server.ui;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 import junit.framework.Test;
 
@@ -25,6 +27,8 @@ import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.layout.form.values.edit.DefaultValueModel;
 import com.top_logic.layout.react.DefaultReactContext;
+import com.top_logic.layout.react.control.overlay.ContextMenuTarget;
+import com.top_logic.layout.react.control.overlay.ContextMenuTargetSink;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
@@ -77,11 +81,23 @@ public class TestFlowDiagramScript extends BasicTestCase {
 	}
 
 	/**
-	 * Tests that the empty area of the diagram selects the object its script computes from the
-	 * inputs, and clears the selection where the script computes <code>null</code>.
+	 * Tests that a context menu opened on the empty area of the diagram acts on the object the script
+	 * of that area computes from the inputs, on nothing where the script computes <code>null</code>,
+	 * and leaves the selection as it is.
 	 */
 	public void testEmptyAreaSelection() throws Exception {
-		FlowDiagramElement.Config config = parse("<flow-diagram inputs='shown as product' selection='selection'"
+		assertEmptyAreaTarget("selection='selection'");
+	}
+
+	/**
+	 * Tests that the empty area stands for its object also in a diagram without a selection channel.
+	 */
+	public void testEmptyAreaWithoutSelectionChannel() throws Exception {
+		assertEmptyAreaTarget("");
+	}
+
+	private void assertEmptyAreaTarget(String selectionAttribute) throws Exception {
+		FlowDiagramElement.Config config = parse("<flow-diagram inputs='shown as product' " + selectionAttribute
 			+ " empty-area-selection=\"if($product == 'none', null, $product)\">"
 			+ "<createChart>reactFlowText($product)</createChart>"
 			+ "</flow-diagram>");
@@ -89,29 +105,33 @@ public class TestFlowDiagramScript extends BasicTestCase {
 			new DefaultValueModel(config,
 				config.descriptor().getProperty(FlowDiagramElement.Config.EMPTY_AREA_SELECTION))));
 
+		List<ContextMenuTarget> menuTargets = new ArrayList<>();
 		ViewContext context = new DefaultViewContext(
-			new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test")));
+			new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test")))
+				.withScope(ContextMenuTargetSink.class, menuTargets::add);
 		DefaultViewChannel shown = new DefaultViewChannel("shown");
 		context.registerChannel("shown", shown);
 		DefaultViewChannel selection = new DefaultViewChannel("selection");
 		context.registerChannel("selection", selection);
 		shown.set("p1");
+		selection.set("other");
 
 		DefaultInstantiationContext instantiation = new DefaultInstantiationContext(TestFlowDiagramScript.class);
 		FlowDiagramElement element = (FlowDiagramElement) instantiation.getInstance(config);
 		instantiation.checkErrors();
 		FlowDiagramControl control = (FlowDiagramControl) element.createControl(context);
 
-		control.selectForContextMenu(null);
-		assertEquals("The empty area selects the displayed object.", "p1", selection.get());
-
+		control.executeClientCommand(FlowDiagramControl.CMD_CONTEXT_MENU, Map.of());
 		shown.set("p2");
-		control.selectForContextMenu(null);
-		assertEquals("The object is computed from the current inputs.", "p2", selection.get());
-
+		control.executeClientCommand(FlowDiagramControl.CMD_CONTEXT_MENU, Map.of());
 		shown.set("none");
-		control.selectForContextMenu(null);
-		assertNull("No object clears the selection.", selection.get());
+		control.executeClientCommand(FlowDiagramControl.CMD_CONTEXT_MENU, Map.of());
+
+		assertEquals("The object is computed from the current inputs.",
+			List.of(new ContextMenuTarget(null, "p1"), new ContextMenuTarget(null, "p2"),
+				new ContextMenuTarget(null, null)),
+			menuTargets);
+		assertEquals("Opening a menu selects nothing.", "other", selection.get());
 	}
 
 	/**

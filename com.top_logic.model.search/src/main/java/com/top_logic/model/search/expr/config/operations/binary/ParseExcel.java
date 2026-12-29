@@ -20,7 +20,7 @@ import jakarta.activation.MimeType;
 import jakarta.activation.MimeTypeParseException;
 
 import org.apache.poi.ss.usermodel.Cell;
-import org.apache.poi.ss.usermodel.CellValue;
+import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.DateUtil;
 import org.apache.poi.ss.usermodel.FormulaEvaluator;
 import org.apache.poi.ss.usermodel.Row;
@@ -28,6 +28,7 @@ import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
 
+import com.top_logic.base.office.excel.ExcelDates;
 import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
@@ -495,23 +496,20 @@ public class ParseExcel extends GenericMethod {
 				case STRING:
 					return cell.getRichStringCellValue().getString();
 				case NUMERIC:
-					if (DateUtil.isCellDateFormatted(cell)) {
-						return cell.getDateCellValue();
-					} else {
-						return cell.getNumericCellValue();
-					}
+					return getNumberOrDate(cell);
 				case BOOLEAN:
 					return cell.getBooleanCellValue();
 				case FORMULA:
 					if (EVALUATE_FORMULAS) {
-						CellValue result = _evaluator.evaluate(cell);
-						switch (result.getCellType()) {
+						// Stores the result in the cell, where it is read like a plain value.
+						CellType resultType = ExcelDates.evaluate(() -> _evaluator.evaluateFormulaCell(cell));
+						switch (resultType) {
 							case STRING:
-								return result.getStringValue();
+								return cell.getRichStringCellValue().getString();
 							case NUMERIC:
-								return result.getNumberValue();
+								return getNumberOrDate(cell);
 							case BOOLEAN:
-								return result.getBooleanValue();
+								return cell.getBooleanCellValue();
 							default:
 								return cell.getCellFormula();
 						}
@@ -525,7 +523,22 @@ public class ParseExcel extends GenericMethod {
 			return "";
 		}
 	}
-	
+
+	/**
+	 * The value of a cell with a number or with a formula that has a number as result.
+	 *
+	 * @return The date if the cell is formatted as date, the number otherwise.
+	 *
+	 * @see ExcelDates#getDate(Cell)
+	 */
+	private static Object getNumberOrDate(Cell cell) {
+		if (DateUtil.isCellDateFormatted(cell)) {
+			return ExcelDates.getDate(cell);
+		} else {
+			return cell.getNumericCellValue();
+		}
+	}
+
 	@SuppressWarnings("unchecked")
 	private Map<Object, List<Object>> getHeaderMap(Object[] arguments) {
 		Map<Object, List<Object>> result = new HashMap<>();

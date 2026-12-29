@@ -160,7 +160,7 @@ public class TestToolResultAttachment extends TestCase {
 
 	private static ModelInfo modelInfo(ModelModalities modalities, boolean attachment) {
 		return new ModelInfo("test-model", null, null,
-			new ModelCapabilities(false, true, true, attachment, false, modalities, null),
+			new ModelCapabilities(false, true, true, attachment, false, modalities, null, null),
 			null, null, false, null);
 	}
 

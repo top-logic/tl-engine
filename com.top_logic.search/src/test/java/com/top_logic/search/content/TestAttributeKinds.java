@@ -11,7 +11,9 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -23,8 +25,12 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
+import com.top_logic.basic.time.TimeZones;
+import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.layout.provider.MetaLabelProvider;
+import com.top_logic.mig.html.HTMLFormatter;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.search.ObjectIds;
@@ -52,6 +58,8 @@ public class TestAttributeKinds extends BasicTestCase {
 
 	/** A number found nowhere else. */
 	private static final Integer BUDGET = 9137531;
+
+	private static final Date DUE = new Date(1_700_000_000_000L);
 
 	private static Person reader;
 
@@ -81,9 +89,10 @@ public class TestAttributeKinds extends BasicTestCase {
 				other = create(PROJECT, Map.of("name", "Kinds other"));
 				risk = create(STATEMENT, Map.of("text", "The xenon valve may leak.", "kind", kind("RISK"),
 					"hiddenKind", kind("RISK"), "project", project, "related", List.of(project, other),
-					"urgent", Boolean.TRUE, "budget", BUDGET, "due", new Date(1_700_000_000_000L)));
+					"urgent", Boolean.TRUE, "budget", BUDGET, "due", DUE));
 				requirement = create(STATEMENT, Map.of("text", "The xenon valve must hold ten bar.", "kind",
-					kind("REQUIREMENT"), "project", other, "related", List.of(other), "urgent", Boolean.FALSE));
+					kind("REQUIREMENT"), "project", other, "related", List.of(other), "urgent", Boolean.FALSE,
+					"amount", 12500000.0));
 				return null;
 			});
 			all = List.of(project, other, risk, requirement);
@@ -173,21 +182,46 @@ public class TestAttributeKinds extends BasicTestCase {
 		assertTrue(seen.toString(), seen.containsAll(embedded));
 		assertTrue(seen.toString(), seen.containsAll(wordsOnly));
 
-		String label = MetaLabelProvider.INSTANCE.getLabel(risk);
 		List<String> texts = _embedder.embedded();
 		String typeLabel = _index.types().forObject(risk).defaultTypeLabel();
-		assertTrue(texts.toString(), texts.contains(typeLabel + ": " + label + "\n\n" + "The xenon valve may leak."));
+		assertTrue(texts.toString(), texts.contains(typeLabel + "\n\n" + "The xenon valve may leak."));
 		String budget = MetaLabelProvider.INSTANCE.getLabel(BUDGET);
 		for (String text : texts) {
 			assertFalse(text, text.contains(budget));
+			assertFalse(text, text.contains(BUDGET.toString()));
 		}
 	}
 
-	/** A number and the label of a referenced object still find the object by their words. */
+	/**
+	 * A number, with or without the grouping of any language, and the label of a referenced object still
+	 * find the object by their words.
+	 */
 	public void testWordsOfNotEmbeddedValues() {
 		assertEquals(List.of(id(risk)), words(MetaLabelProvider.INSTANCE.getLabel(BUDGET)));
+		assertEquals(List.of(id(risk)), words("9137531"));
+		assertEquals(List.of(id(risk)), words("9.137.531"));
+		assertEquals(List.of(id(risk)), words("9,137,531"));
+		assertEquals(List.of(id(requirement)), words("12500000"));
+		assertEquals(List.of(id(requirement)), words("12.500.000"));
+		assertEquals(List.of(id(requirement)), words("12,500,000"));
 		String projectLabel = MetaLabelProvider.INSTANCE.getLabel(project);
 		assertTrue(projectLabel, words(projectLabel).contains(id(risk)));
+	}
+
+	/** A hit shows a number and a date once, not in the format of every language it is found by. */
+	public void testHitShowsOneSpelling() throws IOException {
+		Map<String, String> texts = new HashMap<>();
+		for (StoredChunk chunk : _index.sync().withServing(serving -> serving.index().chunksOf(id(risk)))) {
+			texts.put(chunk.attribute(), chunk.text());
+		}
+		assertEquals("9137531", texts.get("budget"));
+		Locale defaultLocale = ResourcesModule.getInstance().getDefaultLocale();
+		assertEquals(HTMLFormatter.getInstance(TimeZones.defaultUserTimeZone(), defaultLocale).formatDate(DUE),
+			texts.get("due"));
+		for (Locale locale : ResourcesModule.getInstance().getSupportedLocales()) {
+			String format = HTMLFormatter.getInstance(TimeZones.defaultUserTimeZone(), locale).formatDate(DUE);
+			assertTrue(format, words(format).contains(id(risk)));
+		}
 	}
 
 	private SearchFixture.Rights readAll() {
@@ -222,7 +256,7 @@ public class TestAttributeKinds extends BasicTestCase {
 	public static Test suite() {
 		return PersonManagerSetup.createPersonManagerSetup(ServiceTestSetup.createSetup(
 			new TestSuite(TestAttributeKinds.class), ModelService.Module.INSTANCE,
-			SecurityConfigurationService.Module.INSTANCE));
+			SecurityConfigurationService.Module.INSTANCE, LabelProviderService.Module.INSTANCE));
 	}
 
 }

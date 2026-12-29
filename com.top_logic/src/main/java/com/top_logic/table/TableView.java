@@ -10,6 +10,7 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import com.top_logic.layout.provider.MetaLabelProvider;
@@ -217,6 +218,20 @@ public interface TableView<R> {
 	 * @see RowSource#containedKeys(Collection)
 	 */
 	Set<Object> containedKeys(Collection<?> keys);
+
+	/**
+	 * The {@link Row#data() business objects} of the data rows of this table that have one of the
+	 * given keys, whether the row is displayed or hidden by a filter, a collapsed group or a
+	 * collapsed tree node.
+	 *
+	 * @param keys
+	 *        The {@link Row#key() row keys} to look up.
+	 * @return The business objects by the {@link #containedKeys(Collection) contained keys}, in the
+	 *         order the given keys have.
+	 *
+	 * @see RowSource#containedData(Collection)
+	 */
+	Map<Object, R> containedData(Collection<?> keys);
 
 	/**
 	 * The content of the given row's cell in the named column.

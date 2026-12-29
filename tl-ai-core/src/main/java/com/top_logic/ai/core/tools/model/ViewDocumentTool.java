@@ -191,7 +191,7 @@ public class ViewDocumentTool {
 	 */
 	private static ModelPerception perception(ToolExecutionContext context) {
 		return context instanceof ToolContext toolContext
-			? ModelPerception.forModel(toolContext.model())
+			? ModelPerception.forModel(toolContext.modelRef())
 			: null;
 	}
 

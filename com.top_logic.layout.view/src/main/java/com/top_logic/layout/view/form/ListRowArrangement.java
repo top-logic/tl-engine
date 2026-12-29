@@ -220,6 +220,11 @@ public class ListRowArrangement implements RowArrangement {
 	}
 
 	@Override
+	public void selectabilityChanged() {
+		rowsRefreshed();
+	}
+
+	@Override
 	public Object key(TLObject row) {
 		// The row source keys rows by identity.
 		return row;

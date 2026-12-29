@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	A <calendar> of the appointments. An appointment that is over is locked. It can still be moved: dragging
+	it into the future unlocks it, dragging the selected appointment into the past takes it out of the
+	selection, and so does saving an end in the past in the form.
+	
+	Dragging over an empty slot creates an appointment. "Create samples" creates two appointments that are over and
+	two to come, around the current time.
+-->
+<view>
+	<channels>
+		<channel name="selected"
+			type="demo.calendar:Appointment"
+		/>
+		<!-- The displayed interval, published by the calendar and read by its objects. -->
+		<channel name="from"/>
+		<channel name="to"/>
+	</channels>
+	<adaptive-detail selection="selected">
+		<home-label>
+			<en>Calendar</en>
+			<de>Kalender</de>
+		</home-label>
+		<selector
+			min-size="320"
+			size="72"
+			unit="%"
+		>
+			<panel>
+				<title>
+					<en>Calendar</en>
+					<de>Kalender</de>
+				</title>
+				<commands>
+					<generic-command
+						image="css:bi bi-magic"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Create samples</en>
+							<de>Beispiele erzeugen</de>
+						</label>
+						<access>
+							<create type="demo.calendar:Appointment"/>
+						</access>
+						<with-transaction>
+							<execute-script>
+								<function><![CDATA[{
+	hour = now().toUserCalendar().withMinute(0).withSecond(0).withMillisecond(0);
+	category = all(`demo.calendar:AppointmentCategory`).firstElement();
+	[['Retrospective', -24], ['Support call', -3], ['Planning', 2], ['Customer visit', 24]].foreach(sample -> {
+		start = $hour.withHourAdded($sample[1]);
+		appointment = new(`demo.calendar:Appointment`, transient: false);
+		$appointment.set(`demo.calendar:Appointment#name`, $sample[0]);
+		$appointment.set(`demo.calendar:Appointment#start`, $start.toDate());
+		$appointment.set(`demo.calendar:Appointment#end`, $start.withHourAdded(1).toDate());
+		$appointment.set(`demo.calendar:Appointment#category`, $category);
+	});
+}]]></function>
+							</execute-script>
+						</with-transaction>
+					</generic-command>
+				</commands>
+				<calendar
+					day-end-hour="18"
+					day-start-hour="8"
+					entry-as="appointment"
+					granularity="WEEK"
+					observed-types="demo.calendar:Appointment"
+					range-end="to"
+					range-start="from"
+					selection="selected"
+				>
+					<inputs>
+						<input channel="from"/>
+						<input channel="to"/>
+					</inputs>
+					<selectable>{ end = $appointment.get(`demo.calendar:Appointment#end`); if($end == null, $appointment.get(`demo.calendar:Appointment#start`), $end) &gt; now(); }</selectable>
+					<objects>if($from == null || $to == null, list(), all(`demo.calendar:Appointment`).filter(a -&gt; { s = $a.get(`demo.calendar:Appointment#start`); e = $a.get(`demo.calendar:Appointment#end`); $s != null &amp;&amp; $s &lt; $to &amp;&amp; if($e == null, $s, $e) &gt; $from; }))</objects>
+					<event>
+						<start>$appointment.get(`demo.calendar:Appointment#start`)</start>
+						<end>$appointment.get(`demo.calendar:Appointment#end`)</end>
+						<all-day>$appointment.get(`demo.calendar:Appointment#allDay`)</all-day>
+						<title>$appointment.get(`demo.calendar:Appointment#name`)</title>
+						<category>$appointment.get(`demo.calendar:Appointment#category`).get(`demo.calendar:AppointmentCategory#name`)</category>
+						<color>$appointment.get(`demo.calendar:Appointment#category`).get(`demo.calendar:AppointmentCategory#color`)</color>
+					</event>
+					<on-move>{ $appointment.set(`demo.calendar:Appointment#start`, $start); $appointment.set(`demo.calendar:Appointment#end`, $end); }</on-move>
+					<on-resize>$appointment.set(`demo.calendar:Appointment#end`, $end)</on-resize>
+					<on-create>{ appt = new(`demo.calendar:Appointment`); $appt.set(`demo.calendar:Appointment#name`, if($title == null || $title == "", "New appointment", $title)); $appt.set(`demo.calendar:Appointment#start`, $start); $appt.set(`demo.calendar:Appointment#end`, $end); $appt.set(`demo.calendar:Appointment#allDay`, $allDay); $appt; }</on-create>
+				</calendar>
+			</panel>
+		</selector>
+		<detail
+			min-size="260"
+			size="28"
+			unit="%"
+		>
+			<panel>
+				<title>
+					<en>Selected appointment</en>
+					<de>Ausgewählter Termin</de>
+				</title>
+				<commands>
+					<generic-command
+						image="css:bi bi-trash"
+						inputs="selected"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Delete</en>
+							<de>Löschen</de>
+						</label>
+						<executability>
+							<null-input-disabled/>
+						</executability>
+						<confirm expr="#('Delete {0}?'@en, '{0} löschen?'@de).fill($selected)"/>
+						<delete-object/>
+						<write-channel name="selected"
+							clear="true"
+						/>
+					</generic-command>
+				</commands>
+				<inset>
+					<view-ref view="demo/selectable-demo/selection.view.xml">
+						<bind
+							channel="selection"
+							to="selected"
+						/>
+					</view-ref>
+				</inset>
+				<form
+					input="selected"
+					with-inset="true"
+				>
+					<field attribute="name"/>
+					<field attribute="start"/>
+					<field attribute="end"/>
+					<field attribute="allDay"/>
+					<field attribute="category"/>
+				</form>
+			</panel>
+		</detail>
+	</adaptive-detail>
+</view>

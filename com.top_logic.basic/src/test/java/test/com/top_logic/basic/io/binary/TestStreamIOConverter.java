@@ -15,6 +15,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import jakarta.servlet.ServletContext;
 
@@ -44,6 +45,12 @@ import com.top_logic.basic.thread.ThreadContextManager;
 public class TestStreamIOConverter extends TestCase {
 
 	private static final long TIMEOUT_SECONDS = 30;
+
+	/**
+	 * Upper limit for ending a producer whose reader is gone, well below the second a writer waits in
+	 * a full pipe before it checks the state of the pipe again.
+	 */
+	private static final long MAX_CLOSE_MILLIS = 500;
 
 	private static final String CONTENT = "Produced content";
 
@@ -208,6 +215,55 @@ public class TestStreamIOConverter extends TestCase {
 
 			LogEntry entry = log.next();
 			assertEquals(entry.getMessage(), Level.DEBUG, entry.getPriority());
+		}
+	}
+
+	/**
+	 * Closing the stream wakes a producer that waits for free space in the pipe.
+	 */
+	public void testCloseWakesBlockedProducer() throws Exception {
+		// A single round could succeed by chance, if the wait period of the producer ends just after
+		// closing.
+		for (int round = 0; round < 3; round++) {
+			checkCloseWakesBlockedProducer();
+		}
+	}
+
+	private static void checkCloseWakesBlockedProducer() throws Exception {
+		AtomicReference<Thread> producer = new AtomicReference<>();
+		CountDownLatch done = new CountDownLatch(1);
+		InputStream in = StreamIOConverter.convert(new CallbackSource(out -> {
+			producer.set(Thread.currentThread());
+			try {
+				// Much more than fits into the pipe.
+				out.write(new byte[1024 * 1024]);
+			} finally {
+				done.countDown();
+			}
+		}));
+		long start;
+		try {
+			assertEquals(16, in.readNBytes(16).length);
+			awaitTimedWaiting(producer.get());
+		} finally {
+			start = System.nanoTime();
+			in.close();
+		}
+
+		assertTrue("Producer did not end.", done.await(TIMEOUT_SECONDS, TimeUnit.SECONDS));
+		long elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+		assertTrue("Producer ended only " + elapsedMillis + " ms after closing the stream.",
+			elapsedMillis < MAX_CLOSE_MILLIS);
+	}
+
+	/**
+	 * Waits until the given producer thread is blocked in the full pipe.
+	 */
+	private static void awaitTimedWaiting(Thread producer) throws InterruptedException {
+		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(TIMEOUT_SECONDS);
+		while (producer.getState() != Thread.State.TIMED_WAITING) {
+			assertTrue("Producer is not blocked: " + producer.getState(), System.nanoTime() - deadline < 0);
+			Thread.sleep(1);
 		}
 	}
 

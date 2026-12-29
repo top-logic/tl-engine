@@ -224,6 +224,14 @@ public interface RowArrangement {
 	}
 
 	/**
+	 * Lets the {@link #bindSelection(TableViewControl, ViewChannel) selection channel} follow after
+	 * the table asked again which rows can be selected, see
+	 * {@link TableViewControl#setSelectable(java.util.function.Predicate)}: the object of a row that
+	 * cannot be selected any more leaves the channel.
+	 */
+	void selectabilityChanged();
+
+	/**
 	 * The {@link Row#key() key} of the row displaying the given row object.
 	 */
 	Object key(TLObject row);

@@ -41,16 +41,18 @@ rechnet sie aus `--tl-size-row` (`useTokenPx`).
 | `rows[].expanded` | boolean | `aria-expanded` an Zeile und Toggle. |
 | `rows[].groupCount` | number | Nur an einer Gruppenzeile: wie viele Zeilen die Gruppe hält (`tl-table__count`). |
 | `rows[].draggable` | boolean | Die Zeile lässt sich ziehen (`draggable="true"`). |
+| `rows[].locked` | boolean | Die Zeile lässt sich nicht auswählen (`TableViewControl#setSelectable`): `data-tl-state~="locked"`, kein `aria-selected`, in der Auswahlspalte kein Kästchen; fehlt an jeder anderen Zeile. |
 | `rows[].cssClass` | string | Klasse der Anwendung an der Zeile (`row-class`, #29815); ein freier Haken für ihre Stylesheets, das Design-System liest sie nicht. |
 | `rows[].cellClasses` | Objekt | Klasse der Anwendung je Spaltenname an einzelnen Zellen der Zeile, zusätzlich zur Klasse der Spalte. |
 | `rows[].colorRole` | string | Farbrolle der Zeile (`TableView#rowColor`): `data-tl-role` an `tl-table__row`; fehlt: keine Tönung. |
 | `rows[].cellRoles` | Objekt | Farbrolle je Spaltenname an einzelnen Zellen der Zeile (`TableView#cellColor`): `data-tl-role` an `tl-table__cell`. |
 | `rows[].transferCells` | Liste | Nur im Modus „Werte übertragen“ (#30790): die Spaltennamen der Zellen der Zeile, die ihren Wert übertragen. Eine solche Zelle trägt hinter ihrem Inhalt den Knopf `tl-table__transfer`; eine Zelle, die hier fehlt, hält keinen Platz dafür. |
 | `selectionMode` | `single` \| `multi` | Bei `multi` die Auswahlspalte mit `tl-checkbox` und `aria-multiselectable="true"`. |
-| `selectAllState` | `none` \| `some` \| `all` | Was das Kopf-Kästchen zeigt (leer, teilweise, gesetzt); der Server zählt die Zeilen, auf die „alle auswählen“ wirkt — die der Filter durchlässt, eingeklappte Gruppen eingeschlossen (#29757). |
+| `selectAllState` | `none` \| `some` \| `all` | Was das Kopf-Kästchen zeigt (leer, teilweise, gesetzt); der Server zählt die Zeilen, auf die „alle auswählen“ wirkt — die der Filter durchlässt, eingeklappte Gruppen eingeschlossen (#29757), gesperrte Zeilen (`rows[].locked`) nicht. |
 | `rowCount` | string | Zeilenzahl unter der Tabelle (`tl-table__row-count`), „von …“ solange gefiltert; leer: keine Zeilenzahl. |
 | `transferTargets` | number | Nur im Modus „Werte übertragen“: wie viele ausgewählte Zeilen der Filter durchlässt. Ziel eines Knopfs `tl-table__transfer` sind sie ohne die Zeile des Knopfs; ohne Ziel ist der Knopf deaktiviert. |
 | `rowCountSelected` | string | Ausgewählte Zeilen (`tl-table__selection-count`); leer, solange keine oder nur Einzelauswahl. |
+| `reportsContextMenu` | boolean | Ein umgebendes Kontextmenü erfährt die Zeile, an der es geöffnet wird. |
 | `cursorIndex` | number | Zeile des Tastatur-Cursors; −1: kein Cursor. |
 | `frozenColumnCount` | number | Wie viele Spalten links fixiert sind (`frozen`, die letzte `frozen-last`). |
 | `treeMode` | boolean | Baum: `role="treegrid"`. |
@@ -74,6 +76,7 @@ rechnet sie aus `--tl-size-row` (`useTokenPx`).
 
 | Aktion | Auslöser |
 |---|---|
+| `contextMenu` | Rechtsklick auf eine Datenzeile, `Shift+F10` und Kontextmenü-Taste am Cursor; nur mit `reportsContextMenu`. Die Auswahl bleibt; das umgebende Menü öffnet danach selbst |
 | `select` | Klick auf eine Zeile oder ihr Kästchen, Leertaste am Cursor |
 | `selectAll` | Kopf-Kästchen, Strg + A |
 | `moveSelection` | Pfeile, Pos1/Ende, Bild auf/ab — mit Richtung, Umschalt (erweitern), Strg (nur Cursor) |
@@ -238,7 +241,7 @@ Cursorzeile ändert nur die senkrechte Lage; die waagerechte bleibt, wie der Ben
 | Zelle | Innenabstand `--tl-space-control-x`; ohne Trennlinie, mit `data-tl-column-lines` rechts `--tl-border-width-sm` in `--tl-border-separator` (die letzte Zelle nie; die Kante von `frozen-last` bleibt `--tl-border-emphasis`). Zahlenspalte (`data-tl-align="end"`): rechtsbündig, `justify-content: flex-end`, `font-variant-numeric: tabular-nums`; der Kopf einer solchen Spalte behält die Folge Titel, Sortiermarke, Gruppenmarke, Trichter wie jede Spalte, nur sein Inhalt rückt ans Ende der Zelle; der Titel endet bündig mit den Ziffern, weil der verborgene Trichter keine Breite hält (`test/table-align.test.mjs`) |
 | Kante zur scrollenden Fläche | `frozen-last` rechts, `pinned-first` links: `--tl-border-width-sm` in `--tl-border-emphasis` |
 | Feld in der Zelle | wie im Formular, eine Stufe niedriger (#30383): Fläche `--tl-surface-field`, voller Rahmen `--tl-border-width-sm` in `--tl-border-control`, auf gezeigter und ausgewählter Zeile `--tl-border-emphasis`, Radius `--tl-radius-sm`; Höhe `--tl-size-row` − 2 × `--tl-space-cell-inset` (die Zeile behält ihre Höhe; 28 px normal, 20 px kompakt), oben `--tl-space-cell-inset` − `--tl-border-width-sm`, seitlich `--tl-space-cell-inset`, Innenabstand `--tl-space-control-x` − `--tl-space-cell-inset` (der Text steht wie beim Lesen); `disabled`, `readonly` und `aria-disabled` ohne Fläche und Rahmen; Knöpfe im Feld (Leeren, Pfeil, Öffner des kompakten Felds) eine Rahmenbreite kürzer als das Feld; Fokusring innen (`outline-offset` −`--tl-focus-offset`); Warnung innere Linie `--tl-border-width-md` in `--tl-status-warning-border`, Fehler in `--tl-status-error-border` |
-| Werkzeug der Eingabe in der Zelle | was nur Werkzeug ist (Leeren, Pfeil der Auswahl, Öffner des kompakten Felds und des Datums-Popovers, Link öffnen), nimmt dem Wert keinen Platz: in Ruhe hat es die Breite 0 und der Wert die Breite der Zelle; beim Zeigen auf die Zelle, bei Fokus in ihr und bei offener Auswahl oder offenem Popover steht es am Ende des Felds. Der Anfang des Werts und die Höhe der Zeile bleiben dabei, mit Tab bleibt jeder Knopf erreichbar; ohne Zeigen (Touch) bringt ihn der Fokus. Ein schmales Datumsfeld zeigt nur den Öffner seines Popovers (`field.contract.md`); es leert das Löschen des Texts. Fehler- und Warnmarke sind kein Werkzeug und stehen immer |
+| Werkzeug der Eingabe in der Zelle | was nur Werkzeug ist (Leeren, Pfeil der Auswahl, Öffner des kompakten Felds und des Datums-Popovers, Link öffnen), nimmt dem Wert keinen Platz: in Ruhe hat es die Breite 0 und der Wert die Breite der Zelle; beim Zeigen auf die Zelle, bei Fokus in ihr und bei offener Auswahl oder offenem Popover steht es am Ende des Felds. Der Anfang des Werts und die Höhe der Zeile bleiben dabei, mit Tab bleibt jeder Knopf erreichbar. Ohne Zeigen (Touch) bringt ihn nur der Fokus, nach dem Tipp, der ihn setzt: dieser Tipp trifft immer die Eingabe, auch wo danach ein Knopf steht. Öffner und Zurücksetzknopf des kompakten Felds stehen dort immer, weil das Feld selbst keinen Fokus nimmt. Ein schmales Datumsfeld zeigt nur den Öffner seines Popovers (`field.contract.md`); es leert das Löschen des Texts. Fehler- und Warnmarke sind kein Werkzeug und stehen immer |
 | Pflicht in der bearbeiteten Zeile | Stern im Kopf: `--tl-status-error-text` hinter dem Titel (Symbol, 3:1 gegen `--tl-surface-layer-muted` und `--tl-surface-interactive-strong`, in `pairs.mjs`); Pflichtfeld in der bearbeiteten Zeile: Ecke `--tl-status-error-text`, `--tl-space-xs` breit, oben rechts im Feld, an `[aria-required="true"]`, am kompakten Feld (`role="group"`, das `aria-required` nicht erlaubt) an `[data-tl-state~="required"]`; mit Fokusring (`:focus-visible`) um `--tl-focus-width` größer, weil der Ring nach innen über ihr liegt (3:1 gegen `--tl-surface-field`); nicht an read-only oder inaktiven Feldern |
 | Baum | Toggle und Einzug je Ebene `--tl-size-control-sm` (Platzhalter `tl-table__spacer`); Abstand der Anzahl `--tl-space-xs` |
 | Zelle mit Feldmarke | am Ende eine halbe Markenbreite frei: `--tl-size-icon-sm` / 2; der Fokusring der Marke liegt innen (`outline-offset` −`--tl-focus-offset`) |
@@ -256,14 +259,16 @@ zeichnet `drag.css` (`drag.contract.md`), den Cursor-Ring `base.css`.
 
 | Attribut | Wann |
 |---|---|
-| `aria-selected` | an jeder Zeile: `"true"` ausgewählt, sonst `"false"` |
+| `aria-selected` | an jeder Zeile, die sich auswählen lässt: `"true"` ausgewählt, sonst `"false"`; an einer gesperrten Zeile (`locked`) fehlt es, das heißt für Hilfstechnik: nicht auswählbar |
 | `aria-sort` | an der Kopfzelle der ersten Sortierstufe |
 | `aria-expanded` | an aufklappbaren Zeilen und ihrem `tl-toggle` |
 | `aria-busy` | am Raster, solange Zeilen nachgeladen werden |
+| `data-tl-state~="menu-target"` | an der Zeile, an der ein umgebendes Kontextmenü offen ist (`menu.contract.md`) |
 | `data-tl-state~="cursor"` | an der Cursorzeile (genau eine, die Id aus `aria-activedescendant`) |
 | `aria-colspan` | an der ersten Zelle einer Gruppenzeile, wenn ihr Wert über Nachbarspalten läuft: die Zahl der Spalten, die sie deckt; die gedeckten Zellen werden nicht gezeichnet, die Zelle behält `data-col` der ersten Spalte, steht sie links fixiert, bleibt sie haften |
 | `data-tl-state~="group"` | an einer Gruppenzeile: eigene Zeilenform auf `--tl-surface-layer-muted`, der Gruppenwert halbfett (`tl-type-body-strong`), die Anzahl als Kapsel (`tl-table__count`) |
 | `data-tl-state~="even"` | an jeder zweiten Zeile, gezählt aus `rows[].index` (nicht aus dem DOM: die Zeilen sind virtuell gerendert und absolut gelegt, `nth-child` zählte die Fenster-Position); sie liest nur mit `data-tl-striped` an der Tabelle |
+| `data-tl-state~="locked"` | an einer Zeile, die sich nicht auswählen lässt: gezeigt behält sie ihre Fläche, der Zeiger bleibt der gewöhnliche (`cursor: default`; ist sie ziehbar, der Griff) |
 | `data-tl-striped` | an `tl-table`, vorhanden = an: Zebra (die geraden Zeilen auf `--tl-surface-layer-muted`); ab Werk aus |
 | `data-tl-column-lines` | an `tl-table`, vorhanden = an: Linien zwischen den Spalten in Kopf und Zeilen; ab Werk aus |
 | `data-tl-align="end"` | an Kopf- und Datenzelle einer Zahlenspalte (`ColumnKind.NUMBER`): rechtsbündig, Ziffern gleich breit; fehlt es, steht die Spalte am Anfang |
@@ -278,7 +283,7 @@ zeichnet `drag.css` (`drag.contract.md`), den Cursor-Ring `base.css`.
 | `role="separator"` | an `tl-table__resize` mit `aria-label` `js.table.columnWidth` („Breite von {0} ändern“, {0} die Überschrift der Spalte) und an `tl-table__freeze` mit `aria-label` `js.table.freezeSplitter`; `aria-orientation="vertical"`, Zeigerbedienung; der Griff der Breite zusätzlich `tabindex="0"`, `aria-valuenow` (Breite in px), `aria-valuemin`; Pfeile links/rechts um `--tl-space-md`, Home an die Mindestbreite, End passt die Spalte an ihren Inhalt an (wie der Doppelklick); das Loslassen einer Pfeiltaste sendet `columnResize` |
 | `hidden` | an jedem Element, das gerade nicht steht |
 
-Cursor, Lage, Filter, Überdeckung und Ziehen sind Zustände: die Wörter `cursor`, `group`, `even`, `frozen`, `frozen-last`, `pinned`,
+Cursor, Lage, Filter, Überdeckung und Ziehen sind Zustände: die Wörter `cursor`, `group`, `even`, `locked`, `frozen`, `frozen-last`, `pinned`,
 `pinned-first`, `filtered`, `covered` und die des Ziehens (auch `drop-target`) stehen in `data-tl-state`, nie als Modifier (Klassen-Gate).
 
 Bauteile anderer Blöcke:
@@ -364,6 +369,7 @@ Kopfzelle, die Datenzellen tragen sie nicht.
 | `tl-value-list` (lesend, `span`) | ein Lesewert wie ein Text: füllt die Zelle als Block, eine Zeile, endet mit Ellipse; die Variante `tl-value-list--block` steht in der Zelle in einer Zeile, Einträge und Trenner im Fluss (`value-list.contract.md`). Spezifität (0,2,0), `hidden` blendet aus. |
 | `tl-stack--row` (Wert mit Zusatzknopf, etwa dem Sprachknopf eines mehrsprachigen Texts) | eine Reihe in Spaltenbreite; mit `tl-stack--grow-first` nimmt der Wert den Platz und endet mit Ellipse. |
 | `tl-field`, `tl-field-group` | steht in der Zelle als Feld eine Stufe niedriger als die Zeile (siehe Tokens, „Feld in der Zelle“). Eine Auswahl mehrerer Werte zeigt sie darin als eine Zeile mit Ellipse, die Wert-Chips stehen in ihrem Popup (`compact`, `select.contract.md`). |
+| `tl-form-field__reset` | der Zurücksetzknopf eines Felds mit geerbtem Wert (`form.contract.md`), neben dem Feld; in der Zelle so hoch wie die anderen Werkzeuge der Eingabe und wie sie nur beim Zeigen auf die Zelle und bei Fokus in ihr zu sehen, per Tab immer erreichbar; steht er, hat die Eingabe keinen Löschknopf |
 
 Breiten, Versätze haftender Zellen, Einzug und die Lage der Zeilen sind Daten und stehen inline
 (`style`), alles andere in `table.css`. Inline wird nichts im Namensraum `--tl` definiert.

@@ -397,6 +397,11 @@ public class TreeRowArrangement implements RowArrangement {
 	}
 
 	@Override
+	public void selectabilityChanged() {
+		_tree.selectabilityChanged();
+	}
+
+	@Override
 	public void observe(Display display) {
 		_display = display;
 		if (_observing) {

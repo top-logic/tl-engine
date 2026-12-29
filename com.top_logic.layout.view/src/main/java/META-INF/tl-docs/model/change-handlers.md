@@ -62,7 +62,9 @@ The handlers of an attribute include those of the attributes it overrides, unles
 
 A change is detected from the rows the transaction changes, so the attribute's values must be stored in the database: a property or reference stored in a column of the object's table, a reference stored in a link table or in the rows of the referenced objects, the reverse of such a reference, or a formatted text. A handler on a reverse reference is called for the referenced object when a forward reference to it is set or removed. An abstract attribute is accepted, its handlers are inherited by the attributes overriding it.
 
-A derived (query), transient or otherwise computed attribute cannot have change handlers: loading the model rejects the annotation with "Changes of the values of '...' cannot be detected, since its values are not stored in the database."
+An attribute with a `<fallback-storage>` can have change handlers, if the changes of its storage attribute and of its fallback attribute are detected. A handler reacts to a change of the value in force: it is called when the explicit value changes, and when the fallback value changes while no explicit value is set. A change of a fallback value hidden by an explicit value calls no handler.
+
+A derived (query), transient or otherwise computed attribute, an attribute whose fallback is computed, and the reverse of such a reference cannot have change handlers: loading the model rejects the annotation with "Changes of the values of '...' cannot be detected, since not all of its values are stored in the database."
 
 ## Lifecycle handlers on a type
 

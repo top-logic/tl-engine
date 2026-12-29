@@ -16,6 +16,7 @@ import com.top_logic.ai.core.agent.TransactionScope;
 import com.top_logic.ai.core.cost.Money;
 import com.top_logic.ai.core.limits.BudgetAllowance.MoneyBudget;
 import com.top_logic.ai.core.message.TokenUsage;
+import com.top_logic.ai.core.provider.ModelRef;
 
 /**
  * What a run's remaining budget counts, and who shares it.
@@ -158,7 +159,7 @@ public class TestBudgetAllowance extends TestCase {
 	public void testTheCopiesCarryIt() {
 		BudgetAllowance allowance = BudgetAllowance.of(100);
 		ToolContext context = ToolContext.unrestricted().withBudgetAllowance(allowance);
-		assertSame(allowance, context.withModel("some-model").budgetAllowance());
+		assertSame(allowance, context.withModel(new ModelRef(null, "some-model")).budgetAllowance());
 		assertSame(allowance, context.withToolCallId("call-1").budgetAllowance());
 		assertSame(allowance,
 			context.withProgressReporter(com.top_logic.ai.tool.api.ProgressReporter.NOOP).budgetAllowance());

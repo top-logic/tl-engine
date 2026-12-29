@@ -15,6 +15,7 @@ import java.util.Set;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ErrorSink;
 import com.top_logic.layout.react.control.overlay.ContextMenuOpener;
+import com.top_logic.layout.react.control.overlay.ContextMenuTargetSink;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.responsive.DisplayClassModel;
@@ -221,6 +222,23 @@ public class DefaultViewContext implements ViewContext {
 		return _reactContext == null ? null : _reactContext.getContextMenuOpener();
 	}
 
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * A context menu registers itself for its content as {@link #withScope(Class, Object) scope} of
+	 * the type {@link ContextMenuTargetSink}, the scope {@code null} shields the content from a menu
+	 * further out.
+	 * </p>
+	 */
+	@Override
+	public ContextMenuTargetSink getContextMenuTargetSink() {
+		if (_scopes.containsKey(ContextMenuTargetSink.class)) {
+			return getScope(ContextMenuTargetSink.class);
+		}
+		return _reactContext == null ? null : _reactContext.getContextMenuTargetSink();
+	}
+
 	@Override
 	public ViewContext withContextMenuOpener(ContextMenuOpener opener) {
 		return new DefaultViewContext(_reactContext, _personalizationPath, _channels,
@@ -273,9 +291,12 @@ public class DefaultViewContext implements ViewContext {
 
 	@Override
 	public ViewContext inWindow(ReactContext windowContext) {
+		// The region of an enclosing context menu stays in the window of this context.
+		Map<Class<?>, Object> scopes = new HashMap<>(_scopes);
+		scopes.remove(ContextMenuTargetSink.class);
 		return new DefaultViewContext(windowContext, _personalizationPath, _channels,
 			_formModel, null, new DirtyChannel(_dirtyChannel), _reloadListeners, null,
-			_slotPath, new SlotRegistry(), new RevealRegistry(null), _scopes);
+			_slotPath, new SlotRegistry(), new RevealRegistry(null), scopes);
 	}
 
 	@Override

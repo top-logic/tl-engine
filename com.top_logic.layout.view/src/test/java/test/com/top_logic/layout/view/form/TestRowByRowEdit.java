@@ -2280,6 +2280,57 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 			" " + AbstractTableElement.Config.SELECTION_MODE + "='" + SelectionMode.MULTI.getExternalName() + "'");
 	}
 
+	/**
+	 * A table saving each row on its own lets a new row and a row with unsaved changes be selected
+	 * whatever the condition says; saving the row locks it.
+	 */
+	public void testSelectableUntilSaved() throws Exception {
+		DefaultViewChannel channel = new DefaultViewChannel(SELECTION_CHANNEL);
+		String locked = "locked";
+		for (String policy : List.of("SELECTED", "ALL")) {
+			TableElement element = table("all(`" + qualified(ITEM) + "`)", qualified(ITEM), policy,
+				"<column attribute='" + NAME + "'/>", null, null, " selection='" + SELECTION_CHANNEL
+					+ "' selectable=\"$row.get(`" + qualified(ITEM) + "#" + NAME + "`) != '" + locked + "'\"");
+			Window window = new Window(element, channel);
+			window._table.attach();
+			try {
+				TLObject added = window.add();
+				window.type(added, locked);
+				assertSelected(window, added);
+				window.commit(added);
+				window.nextRequest();
+				TLObject stored = storedItem(locked);
+				assertNotNull(stored);
+				assertNull(channel.get());
+				assertSelected(window);
+				window.click(stored);
+				assertSelected(window);
+
+				TLObject other = window.add();
+				window.type(other, "other");
+				window.commit(other);
+				window.nextRequest();
+				TLObject otherStored = storedItem("other");
+				assertSame(otherStored, channel.get());
+
+				window.type(otherStored, locked);
+				assertSelected(window, window.row(otherStored));
+				window.commit(otherStored);
+				window.nextRequest();
+				assertNull(channel.get());
+				assertSelected(window);
+			} finally {
+				window._table.detach();
+			}
+			try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+				for (TLObject item : new ArrayList<>(allItems())) {
+					item.tDelete();
+				}
+				tx.commit();
+			}
+		}
+	}
+
 	private List<LockInfo> locksOf(TLObject object) {
 		List<LockInfo> result = new ArrayList<>();
 		for (LockInfo info : TokenService.getInstance().getAllLocks()) {

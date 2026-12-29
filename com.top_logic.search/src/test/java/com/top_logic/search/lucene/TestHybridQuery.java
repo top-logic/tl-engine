@@ -91,6 +91,70 @@ public class TestHybridQuery extends TestCase {
 	}
 
 	/**
+	 * The near chunks are found among many equally far ones, wherever they are in the vector graph: with
+	 * and without a filter, the search compares all vectors.
+	 */
+	public void testNearChunksAreFoundAmongEquallyFarOnes() throws IOException {
+		int far = 900;
+		int dimensions = 256;
+		float[] query = new float[dimensions];
+		query[0] = 1;
+		IndexFilter filter = group(Set.of("A"));
+		for (int seed = 0; seed < 10; seed++) {
+			Path dir = IndexFixture.tempDir("tl-search-near");
+			try (IndexGeneration index = IndexGeneration.open(dir)) {
+				Random random = new Random(seed);
+				int near = random.nextInt(far);
+				for (int i = 0; i < far; i++) {
+					index.replace("Far:" + i, List.of(IndexFixture.chunk("Far:" + i, 0, List.of(),
+						Map.of(GROUP, List.of("A")), "far " + i, sparse(random, dimensions, 0))));
+					if (i == near) {
+						index.replace("Near:1", List.of(IndexFixture.chunk("Near:1", 0, List.of(),
+							Map.of(GROUP, List.of("A")), "near", sparse(random, dimensions, 2))));
+					}
+				}
+				index.refresh();
+				for (IndexFilter restriction : List.of(filter, IndexFilter.NONE)) {
+					HybridSearch.Result result = index.search(searcher -> HybridSearch.search(searcher,
+						new HybridSearch.Request(null, query, restriction, 50, 2_000, 4, Rrf.DEFAULT, 0.1f)));
+					assertEquals("Seed " + seed + ", filter " + restriction, List.of("Near:1"), objects(result.hits()));
+					assertTrue("All vectors are compared, so the search is done.", result.exhausted());
+				}
+			} finally {
+				IndexFixture.deleteRecursively(dir);
+			}
+		}
+	}
+
+	/** A normalized vector with a few components, and the given value in the first dimension. */
+	private static float[] sparse(Random random, int dimensions, float first) {
+		float[] result = new float[dimensions];
+		for (int n = 0; n < 6; n++) {
+			result[1 + random.nextInt(dimensions - 1)] += random.nextBoolean() ? 1 : -1;
+		}
+		result[1 + random.nextInt(dimensions - 1)] += 0.5f;
+		result[0] = first;
+		return Vectors.normalized(result);
+	}
+
+	/**
+	 * A word the index keeps with its punctuation is found first as it is written, by its beginning and,
+	 * where all words are required, as each of its parts; a part alone is found, too.
+	 */
+	public void testWordWithPunctuation() throws IOException {
+		_index.replace("P:1", List.of(chunk("P:1", 0, "text", "Release 8.0.12 of the module")));
+		_index.replace("P:2", List.of(chunk("P:2", 0, "text", "See quarterly.report for foo_bar")));
+		_index.replace("P:3", List.of(chunk("P:3", 0, "text", "The quarterly result")));
+		_index.refresh();
+
+		assertEquals("P:1", objects(words("8.0.12", true)).get(0));
+		assertEquals("P:1", objects(words("8.0.1", false)).get(0));
+		assertEquals(List.of("P:2"), objects(words("foo_bar", true)));
+		assertEquals(Set.of("P:2", "P:3"), Set.copyOf(objects(words("quarterly.report", true))));
+		assertEquals(Set.of("P:1"), covering("module 8.0.12", true).keySet());
+	}
+
+	/**
 	 * An object both sides find ranks above objects only one side finds.
 	 */
 	public void testAgreementRanksFirst() throws IOException {
@@ -306,7 +370,7 @@ public class TestHybridQuery extends TestCase {
 	private static ChunkDocument chunk(String object, int number, String attribute, String text) {
 		return new ChunkDocument(object, attribute, new Locator(number, 0, text.length(), 0), List.of(), Map.of(), Map.of(),
 			Map.of(), 1,
-			text, null, null, null);
+			text, List.of(), null, null, null);
 	}
 
 	private HybridSearch.Result meaningOnly(float minSimilarity) throws IOException {

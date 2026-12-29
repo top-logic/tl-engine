@@ -74,6 +74,7 @@ import com.top_logic.bpe.bpml.model.visit.EventDefinitionVisitor;
 import com.top_logic.bpe.bpml.model.visit.NodeVisitor;
 import com.top_logic.element.meta.AttributeSettings;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.fallback.StorageWithFallback;
 import com.top_logic.model.io.AttributeValueBinding;
 
 /**
@@ -326,7 +327,8 @@ public class BPMLExporter
 		if (binding != null) {
 			hasExtensions = startExtensions(hasExtensions);
 
-			Object value = obj.tValue(attribute);
+			// An inherited value would become an explicit one by the import.
+			Object value = StorageWithFallback.getStoredValue(obj, attribute);
 			boolean emptyElement = binding.useEmptyElement(attribute, value);
 			if (emptyElement) {
 				_out.writeEmptyElement(TL_EXTENSIONS_NS, attribute.getName());

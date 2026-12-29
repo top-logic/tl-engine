@@ -32,7 +32,22 @@ Two consequences follow:
 - **A module with persistent types is a migration module from its first release on.** Its first migration may change nothing; it records the version of the module, so that every later migration of its data reaches the databases created with it. A module that becomes a migration module only when its first data migration is needed finds no stored version on the existing databases, and that migration is skipped there. Such a module ships its first data migration in another migration module whose version every affected database stores, usually a module it depends on, see [First data migration of a late migration module](#first-data-migration-of-a-late-migration-module).
 - **A migration only reaches databases of applications that contain its module.** A migration that has to change the data of an application without a certain module must be part of a module that this application still contains.
 
-An application whose database already exists when it gets its own migration folder lists its module in `minimum-modules` of the `MigrationService`, see [the upgrade guide](doc:upgrade-7.11-to-8.0#83-own-migrations).
+### Migration folder added to an existing application
+
+An application whose database was created before it had its folder `WEB-INF/kbase/migration/<module>/` has data, but no stored version of its module. It lists the module in `minimum-modules` of the `MigrationService`, so that its migrations are applied:
+
+```xml
+<config service-class="com.top_logic.knowledge.service.migration.MigrationService">
+	<instance minimum-modules="tl, tl-element, my-app">
+		<modules>
+			<module name="my-app"/>
+		</modules>
+	</instance>
+</config>
+```
+
+- The entry must come in the same release as the first migration. A start without it skips the migration and stores the latest version of the module; the migration then counts as applied, and adding the entry later has no effect.
+- The value replaces the list inherited from the configurations of the modules the application depends on. It must therefore repeat the inherited entries (`tl, tl-element` in the example).
 
 ### First data migration of a late migration module
 

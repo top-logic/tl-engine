@@ -44,6 +44,11 @@ public interface FullTextBuBuffer {
 
 	/**
 	 * Adds the label of the given value to this full-text representation.
+	 *
+	 * <p>
+	 * A number is added without grouping, exponent and trailing zeros of its fraction, and in
+	 * the number format of every supported language.
+	 * </p>
 	 */
 	void genericAddLabel(Object value);
 

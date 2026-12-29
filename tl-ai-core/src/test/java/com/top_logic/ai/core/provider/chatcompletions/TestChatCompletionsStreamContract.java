@@ -197,6 +197,43 @@ public class TestChatCompletionsStreamContract extends AbstractProviderStreamTes
 	}
 
 	/**
+	 * The reasoning tokens are a share of the output tokens, in a stream with and without
+	 * {@code [DONE]}; missing and {@code null} details are none.
+	 */
+	public void testReasoningTokensParsed() throws Exception {
+		assertReasoning(50, 30, "\"completion_tokens\":50,\"total_tokens\":61,"
+			+ "\"completion_tokens_details\":{\"accepted_prediction_tokens\":0,\"reasoning_tokens\":30}");
+		assertReasoning(50, 0, "\"completion_tokens\":50");
+		assertReasoning(50, 0, "\"completion_tokens\":50,\"prompt_tokens_details\":null,"
+			+ "\"completion_tokens_details\":null");
+		assertReasoning(50, 0, "\"completion_tokens\":50,\"prompt_tokens_details\":{\"cached_tokens\":null},"
+			+ "\"completion_tokens_details\":{\"reasoning_tokens\":null}");
+	}
+
+	/** Reasoning tokens the provider counts beside the completion tokens are added to the output. */
+	public void testSeparateReasoningTokens() throws Exception {
+		assertReasoning(598, 594, "\"completion_tokens\":4,\"total_tokens\":609,"
+			+ "\"completion_tokens_details\":{\"reasoning_tokens\":594}");
+		assertReasoning(80, 30, "\"completion_tokens\":50,\"total_tokens\":91,"
+			+ "\"completion_tokens_details\":{\"reasoning_tokens\":30}");
+	}
+
+	private void assertReasoning(int output, int thinking, String usage) throws Exception {
+		for (String end : new String[] { "data: [DONE]\n\n", "" }) {
+			String sse = "data: {\"id\":\"chatcmpl-07\",\"model\":\"m\","
+				+ "\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Hi\"},\"finish_reason\":\"stop\"}],"
+				+ "\"usage\":{\"prompt_tokens\":11," + usage + "}}\n\n" + end;
+			StreamEvent.MessageComplete complete = _provider.parse(toStream(sse)).stream()
+				.filter(StreamEvent.MessageComplete.class::isInstance)
+				.map(StreamEvent.MessageComplete.class::cast)
+				.findFirst().orElseThrow();
+			assertEquals(usage, 11, complete.usage().inputTokens());
+			assertEquals(usage, output, complete.usage().outputTokens());
+			assertEquals(usage, thinking, complete.usage().thinkingTokens());
+		}
+	}
+
+	/**
 	 * OpenAI/Azure automatic prompt caching reports cache hits in
 	 * {@code usage.prompt_tokens_details.cached_tokens}; this must round-trip into the
 	 * {@link com.top_logic.ai.core.message.TokenUsage} cache-read field.

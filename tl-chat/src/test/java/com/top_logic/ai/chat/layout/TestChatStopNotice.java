@@ -54,7 +54,7 @@ public class TestChatStopNotice extends TestCase {
 	public void testUsageLimit() {
 		ResKey notice = com.top_logic.ai.core.limits.I18NConstants.SCOPE_AGENT;
 		assertEquals(notice, ChatProcessor.stopNotice(new AgentResult(StopReason.BUDGET_EXHAUSTED, 1,
-			TokenUsage.EMPTY, null, null, OutputLimit.NONE, false, notice), null));
+			TokenUsage.EMPTY, null, null, OutputLimit.NONE, false, 0, notice), null));
 	}
 
 	/** A complete run, and a call that ran no loop, get no notice. */

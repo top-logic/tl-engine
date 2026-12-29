@@ -1,5 +1,5 @@
 ---
-description: Read before showing a selectable list of objects in a .view.xml in the style of a contact or message list - <data-list> (DataListElement, client TLDataList, design system tl-list) with rows, inputs, observed-types, lines (attribute / value / emphasis), <leading> avatar or icon, <trailing> metadata text or badge or a template with element-channel (e.g. a status pill with a tooltip), group-by, selection and count channels, search, a list in a collapsible <side-rail>, header commands, row-commands / row-channel / row-actions, row-css-class, and a <context-menu> around the list.
+description: Read before showing a selectable list of objects in a .view.xml in the style of a contact or message list - <data-list> (DataListElement, client TLDataList, design system tl-list) with rows, inputs, observed-types, lines (attribute / value / emphasis), <leading> avatar or icon, <trailing> metadata text or badge or a template with element-channel (e.g. a status pill with a tooltip), group-by, selection and count channels, excluding rows from the selection with selectable, search, a list in a collapsible <side-rail>, header commands, row-commands / row-channel / row-actions, row-css-class, and a <context-menu> around the list.
 order: 62
 ---
 
@@ -20,7 +20,7 @@ The demo application shows it under *List* (`demo/data-list-demo.view.xml` of
 	<channel name="contact"/>
 </channels>
 
-<context-menu input="contact">
+<context-menu target-channel="target">
 	<data-list
 		observed-types="Contacts:PersonContact, my.module:Ticket"
 		selection="contact"
@@ -42,7 +42,7 @@ The demo application shows it under *List* (`demo/data-list-demo.view.xml` of
 		/>
 	</data-list>
 	<commands>
-		<generic-command inputs="contact" placement="CONTEXT_MENU">…</generic-command>
+		<generic-command inputs="target" placement="CONTEXT_MENU">…</generic-command>
 	</commands>
 </context-menu>
 
@@ -158,6 +158,13 @@ A change of the row object recomputes the text, its color and the tooltip togeth
 - `selection` is a two-way channel holding the selected object: a click on an entry writes it, a
   value written from elsewhere is shown as selected. `count` is a channel receiving the number of
   entries whenever they change.
+- `selectable` excludes single entries from the selection: a function of the row, which takes the
+  values of the `<inputs>` as further arguments, in the order `rows` takes them:
+  ``selectable="row -> $row.get(`demo.tickets:Ticket#status`) != `demo.tickets:TicketStatus#closed`"``,
+  or `row -> project -> …` with an input. It follows the rules of
+  [rows that cannot be selected](doc:view-layer/tables#rows-that-cannot-be-selected-selectable). The
+  `<row-commands>` and the template of a locked entry stay available, and a `<context-menu>` around the
+  list opens on it and acts on this entry alone.
 - `<commands>` are buttons above the entries, ordinary view commands rendered as command buttons:
   they follow their rules - hidden, or disabled with the reason as tooltip.
 - `<row-commands>` are offered on a single entry, in a menu opened by the trigger of the entry. The
@@ -169,11 +176,10 @@ A change of the row object recomputes the text, its color and the tooltip togeth
 
 ## Context menu
 
-A `<context-menu input="…">` whose input is the `selection` channel of the list offers its commands
-(`placement="CONTEXT_MENU"`) on a right click on an entry. The rule is the one of a table and a flow
-diagram: a right click on an entry outside the selection selects it first, a right click on the
-selected entry keeps the selection - so the menu acts on the entry clicked. The selection reaches
-the server before the menu opens, since all commands of a page go through one ordered channel.
+A `<context-menu>` around the list offers its commands (`placement="CONTEXT_MENU"`) on a right click on
+an entry. Its `target-channel` and `clicked-channel` name the channels telling the commands the entry
+clicked, by the rule of [every context menu](doc:view-layer/commands#context-menus-context-menu); the
+selection of the list stays as it is.
 
 ## Styling
 

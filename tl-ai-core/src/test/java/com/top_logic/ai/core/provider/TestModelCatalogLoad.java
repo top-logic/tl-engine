@@ -217,7 +217,7 @@ public class TestModelCatalogLoad extends TestCase {
 	 */
 	public void testBundledCatalogApplies() {
 		ModelInfo snapshot =
-			ModelsDevFetcher.loadSnapshot(Map.of("anthropic", Set.of(MODEL))).get(MODEL);
+			ModelsDevFetcher.loadSnapshot(Map.of("anthropic", Set.of(MODEL))).get("anthropic").get(MODEL);
 		assertNotNull("The bundled catalog lists the test model.", snapshot);
 
 		_service = start(url("/catalog.json"), List.of(MODEL), null);

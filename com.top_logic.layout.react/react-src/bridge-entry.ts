@@ -50,6 +50,7 @@ export { pushLocalStep } from './bridge/route-sync';
 export { isPageLeaving, leavePage, onPageLeave, reloadForStaleUi } from './bridge/page-leave';
 export { FieldLabelContext, fieldLabel, fieldInputId, useFieldLabelProps, useElementLabel, focusFieldInput } from './bridge/field-label';
 export type { FieldLabel, FieldLabelProps } from './bridge/field-label';
+export { FieldResetContext, useFieldOffersReset } from './bridge/field-reset';
 export { FieldExplanation, explanationTooltip, EXPLANATION_ICON } from './bridge/field-explanation';
 export type { FieldExplanationProps } from './bridge/field-explanation';
 export { CompactFieldMessages } from './bridge/field-messages';
@@ -68,6 +69,9 @@ export { Menu, MenuItem, MenuHeader, MenuIdentity, MenuSeparator, useEscapeClose
 export type { MenuProps, MenuPagesOptions, MenuPages } from './bridge/menu';
 export { ButtonDefaults, useButtonDefaults, menuItemProps } from './bridge/button-defaults';
 export type { ButtonAppearance, ButtonDefaultsValue } from './bridge/button-defaults';
+export { useMenuTarget, useMenuTargetRegion, REPORTS_CONTEXT_MENU, MENU_TARGET_STATE } from './bridge/menu-target';
+export { isContextMenuKey } from './bridge/context-menu-key';
+export type { MenuPoint, MenuTargetValue, MenuTargetRegion } from './bridge/menu-target';
 export { registerPart, replacePart, usePart, buttonPartAttributes, buttonLinkAttributes, buttonKeyHint, tooltipWithKey } from './bridge/parts';
 export { badgePartProps, badgeName, labelWithBadge } from './bridge/parts';
 export { StateBadge } from './bridge/StateBadge';

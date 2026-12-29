@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	A <tree> selecting a single assembly. An excluded assembly is locked, but can still be opened and
+	closed. The keyboard cursor reaches it: nothing is selected while the arrow keys rest on it, a click on
+	it leaves the selection as it is. The root of the tree is the type of the assemblies and no assembly,
+	so the condition locks it as well.
+-->
+<view>
+	<channels>
+		<channel name="selected"/>
+		<derived-channel name="assembly"
+			expr="if($selected.size() == 1, $selected.singleElement(), null)"
+			inputs="selected"
+			type="demo.assembly:Assembly"
+		/>
+	</channels>
+	<adaptive-detail selection="selected">
+		<home-label>
+			<en>Assemblies</en>
+			<de>Baugruppen</de>
+		</home-label>
+		<selector
+			min-size="320"
+			size="65"
+			unit="%"
+		>
+			<panel>
+				<title>
+					<en>Assemblies</en>
+					<de>Baugruppen</de>
+				</title>
+				<commands>
+					<generic-command
+						image="css:bi bi-plus-lg"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>New assembly</en>
+							<de>Neue Baugruppe</de>
+						</label>
+						<access>
+							<create type="demo.assembly:Assembly"/>
+						</access>
+						<with-transaction>
+							<execute-script function="new(`demo.assembly:Assembly`, transient: false)..set(`demo.assembly:Assembly#name`, 'New assembly')"/>
+							<with-result>
+								<write-channel name="selected"/>
+							</with-result>
+						</with-transaction>
+					</generic-command>
+					<generic-command
+						image="css:bi bi-node-plus"
+						inputs="assembly"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>New part</en>
+							<de>Neues Teil</de>
+						</label>
+						<access>
+							<create
+								in="$assembly"
+								reference="demo.assembly:Assembly#parts"
+							/>
+						</access>
+						<executability>
+							<null-input-disabled/>
+						</executability>
+						<with-transaction>
+							<execute-script function="{ part = new(`demo.assembly:Assembly`, context: $assembly, transient: false); $part.set(`demo.assembly:Assembly#name`, 'New part'); $assembly.add(`demo.assembly:Assembly#parts`, $part); $part; }"/>
+							<with-result>
+								<write-channel name="selected"/>
+							</with-result>
+						</with-transaction>
+					</generic-command>
+				</commands>
+				<tree
+					observed-types="demo.assembly:Assembly"
+					selection="selected"
+				>
+					<root>`demo.assembly:Assembly`</root>
+					<children>if($node == `demo.assembly:Assembly`, all(`demo.assembly:Assembly`).filter(a -&gt; $a.container() == null), $node.get(`demo.assembly:Assembly#parts`))</children>
+					<parents>if($node == `demo.assembly:Assembly`, null, if($node.container() == null, `demo.assembly:Assembly`, $node.container()))</parents>
+					<selectable>$node.instanceOf(`demo.assembly:Assembly`) &amp;&amp; $node.get(`demo.assembly:Assembly#excluded`) != true</selectable>
+				</tree>
+			</panel>
+		</selector>
+		<detail
+			min-size="260"
+			size="35"
+			unit="%"
+		>
+			<view-ref view="demo/selectable-demo/assembly-detail.view.xml">
+				<bind
+					channel="selection"
+					to="selected"
+				/>
+			</view-ref>
+		</detail>
+	</adaptive-detail>
+</view>

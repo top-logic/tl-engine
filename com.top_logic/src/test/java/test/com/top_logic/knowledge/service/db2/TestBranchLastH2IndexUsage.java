@@ -33,15 +33,17 @@ import com.top_logic.knowledge.service.Revision;
 import com.top_logic.knowledge.service.Transaction;
 
 /**
- * Test that H2 uses an index for the queries of the knowledge base that search with a list of
- * identifiers, if {@link SchemaConfiguration#getBranchLast()} is set.
+ * Test which queries of the knowledge base that search with a list of identifiers use an index on
+ * H2, depending on {@link SchemaConfiguration#getBranchLast()}.
  *
  * <p>
  * H2 uses an <code>IN</code> list for an index lookup only if the list values are given for the
- * first column of the index. The test captures the SQL the knowledge base generates (from H2's
- * query statistics) and analyzes its execution with <code>EXPLAIN ANALYZE</code>: with the branch
- * column in front of the index, the whole table is scanned, with the branch last, only the matching
- * rows are read.
+ * first column of the index, or if all index columns before it are fixed by an equality condition.
+ * The test captures the SQL the knowledge base generates (from H2's query statistics) and analyzes
+ * its execution with <code>EXPLAIN ANALYZE</code>: with the branch last, only the matching rows are
+ * read. With the branch column in front of the index, this holds only for a query that compares the
+ * branch with a single value. A query that has the branch within the row values of the
+ * <code>IN</code> list scans the whole table.
  * </p>
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
@@ -143,7 +145,8 @@ public class TestBranchLastH2IndexUsage extends AbstractDBKnowledgeBaseTest {
 		assertTrue("No scan count in plan: " + plan, scanMatcher.find());
 		int scanCount = Integer.parseInt(scanMatcher.group(1));
 
-		if (kb().getMORepository().branchLast()) {
+		boolean branchFixed = plan.contains("(\"BRANCH\" = ");
+		if (kb().getMORepository().branchLast() || branchFixed) {
 			assertTrue("Identifier list not used as index condition: " + plan,
 				indexCondition.contains(listColumn + " IN("));
 			assertTrue("Table scanned instead of index lookup (scan count " + scanCount + "): " + plan,

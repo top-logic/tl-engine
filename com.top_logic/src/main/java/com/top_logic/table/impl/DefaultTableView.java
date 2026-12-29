@@ -693,6 +693,11 @@ public class DefaultTableView<R> implements TableView<R> {
 	}
 
 	@Override
+	public Map<Object, R> containedData(Collection<?> keys) {
+		return _source.containedData(keys);
+	}
+
+	@Override
 	public RowHierarchy<R> hierarchy() {
 		return _source.hierarchy();
 	}

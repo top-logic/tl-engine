@@ -60,22 +60,20 @@ the tables have no `BRANCH` column, so the option changes none of these keys.
 
 A DBMS with index prefix compression (Oracle) stores a leading column only once per index block;
 a `BRANCH` column in front costs almost nothing there, which is why it stays the default. Other
-DBMS use an `IN` list only on the first column of an index. H2 is one of them: with `BRANCH` in
-front, a query with a list of identifiers seeks on `BRANCH = 1`, matches every row of the trunk
-and checks the list row by row. This hits
-
-- the search for the referrers of deleted objects (`ReferenceDeletionHelper`,
-  `DBKnowledgeBase.anyRefereesQuery`),
-- the bulk load of objects by their identifiers,
-- the navigation of associations for a list of objects,
-- the bulk load of flex attributes from `FLEX_DATA`.
+DBMS use an `IN` list only on the first column of an index, or behind columns that the query fixes by
+an equality condition. H2 is one of them. This hits the search for the referrers of deleted objects
+(`ReferenceDeletionHelper`, `DBKnowledgeBase.anyRefereesQuery`): it searches with a list of row values
+that contain the branch. With `BRANCH` in front, H2 seeks on the branch alone, matches every row of
+the trunk and checks the list row by row. Queries that select a single branch with `BRANCH = ?` and a
+list of identifiers (the bulk load of objects and of flex attributes, the navigation of associations
+for a list of objects) use the index with both column orders.
 
 With `branch-last="true"`, the identifier is the first index column and H2 seeks on the `IN` list.
 `TestBranchLastH2IndexUsage` shows the effect: the referrer search for 20 of 300 objects reads
 301 rows of the association table with the branch in front and 21 rows with the branch last.
 The mechanism and the measured deletion times are described in the
-[database notes](doc:persistency/database-notes#h2-an-in-list-seeks-an-index-only-on-its-first-column).
-Since H2 is unusable for larger data without the option, `H2Helper` switches it on by default; no
+[database notes](doc:persistency/database-notes#h2-an-in-list-of-row-values-seeks-only-the-first-index-column).
+Since deleting objects from larger tables is slow on H2 without the option, `H2Helper` switches it on by default; no
 configuration is needed. Because the default follows the database and not a configuration file,
 the knowledge base tests of the engine, which run on H2 by default, use the branch-last layout,
 while the same tests on the other databases use the branch-first layout.

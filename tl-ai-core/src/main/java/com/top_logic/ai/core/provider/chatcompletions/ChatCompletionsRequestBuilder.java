@@ -25,6 +25,8 @@ import com.top_logic.ai.core.message.ToolState;
 import com.top_logic.ai.core.message.UserMessage;
 import com.top_logic.ai.core.provider.DataUris;
 import com.top_logic.ai.core.provider.ProviderRequest;
+import com.top_logic.ai.core.provider.ReasoningLog;
+import com.top_logic.ai.core.provider.ReasoningSetting;
 import com.top_logic.ai.core.provider.ResponseFormat;
 import com.top_logic.ai.core.provider.chatcompletions.messages.ChatCompletionsRequest;
 
@@ -117,6 +119,20 @@ public class ChatCompletionsRequestBuilder {
 	 */
 	public static String buildRequestJson(ProviderRequest request, String toolChoiceOverride,
 			TokenLimitParam tokenLimitParam, boolean includeUsage) {
+		return buildRequestJson(request, toolChoiceOverride, tokenLimitParam, includeUsage, null);
+	}
+
+	/**
+	 * Builds the JSON request body, additionally switching the reasoning of the model off where the
+	 * {@link ReasoningSetting} of the request asks for it.
+	 *
+	 * @param reasoningOff
+	 *        The fields that switch the reasoning of the model off, <code>null</code> if not known. The
+	 *        request then contains what applies {@link ReasoningSetting.Off#otherwise() otherwise}. Other parameters are as documented on the
+	 *        four-argument overload.
+	 */
+	public static String buildRequestJson(ProviderRequest request, String toolChoiceOverride,
+			TokenLimitParam tokenLimitParam, boolean includeUsage, ReasoningOffParameters reasoningOff) {
 		ChatCompletionsRequest req = ChatCompletionsRequest.create()
 			.setModel(request.model())
 			.setStream(true)
@@ -137,6 +153,7 @@ public class ChatCompletionsRequestBuilder {
 		}
 
 		writeSamplingParams(req, request.modelOptions());
+		Map<String, Object> additionalFields = writeReasoning(req, request, reasoningOff);
 
 		if (!request.tools().isEmpty()) {
 			List<Object> tools = new ArrayList<>();
@@ -171,6 +188,50 @@ public class ChatCompletionsRequestBuilder {
 			req.writeTo(json);
 		} catch (IOException e) {
 			throw new RuntimeException("Failed to serialize ProviderRequest to JSON", e);
+		}
+		return withFields(buffer.toString(), additionalFields);
+	}
+
+	/**
+	 * Writes the {@link ReasoningSetting} of the request.
+	 *
+	 * @return The fields to add to the request body, empty for none.
+	 */
+	private static Map<String, Object> writeReasoning(ChatCompletionsRequest req, ProviderRequest request,
+			ReasoningOffParameters reasoningOff) {
+		ReasoningSetting setting = ReasoningSetting.of(request.modelOptions());
+		if (setting instanceof ReasoningSetting.Off) {
+			if (reasoningOff != null) {
+				return reasoningOff.fields();
+			}
+			setting = setting.withoutSwitch(request.model(), "the fields for it are not known, see '"
+				+ ReasoningOffConfig.REASONING_OFF_PARAMETERS + "' of the provider or the model override.");
+		}
+		if (setting instanceof ReasoningSetting.Level level) {
+			req.setReasoningEffort(level.name());
+		} else if (setting instanceof ReasoningSetting.Budget) {
+			ReasoningLog.ignored(request.model(), setting,
+				"the Chat Completions API takes no token budget for the reasoning.");
+		}
+		return Map.of();
+	}
+
+	/**
+	 * Adds the given fields to a JSON object.
+	 */
+	private static String withFields(String object, Map<String, Object> fields) {
+		if (fields.isEmpty()) {
+			return object;
+		}
+		Map<String, Object> result = new LinkedHashMap<>();
+		((Map<?, ?>) parseJson(object)).forEach((name, value) -> result.put((String) name, value));
+		result.putAll(fields);
+
+		StringW buffer = new StringW();
+		try (JsonWriter json = new JsonWriter(buffer)) {
+			JsonUtil.writeJsonValue(json, result);
+		} catch (IOException ex) {
+			throw new UncheckedIOException(ex);
 		}
 		return buffer.toString();
 	}

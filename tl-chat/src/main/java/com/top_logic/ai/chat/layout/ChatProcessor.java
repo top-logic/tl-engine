@@ -116,8 +116,7 @@ public class ChatProcessor {
 	 * @param mcpServers
 	 *        MCP server names used when {@code mcpOverride} is {@code true}; never {@code null}.
 	 * @param effort
-	 *        Thinking / reasoning effort chosen for this turn, or {@code null} to leave the model's
-	 *        own setting alone.
+	 *        Reasoning effort chosen for this turn, or {@code null} to keep the agent's assignment.
 	 * @param subject
 	 *        The object the run is about, or {@code null} for the subject of the chat session. A chat
 	 *        page states its subject on the session when it creates it; a sender that may have no

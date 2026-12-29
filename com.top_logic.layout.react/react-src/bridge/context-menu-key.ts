@@ -1,4 +1,4 @@
-import type { React } from 'tl-react-bridge';
+import type React from 'react';
 
 /**
  * Whether the key asks for the context menu of the focused element: the ContextMenu key, or Shift+F10 where a

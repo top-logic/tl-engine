@@ -12,6 +12,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.datagrid.ReactDataGridControl;
@@ -132,6 +133,17 @@ public class DataGridCards {
 	}
 
 	/**
+	 * Restricts which cards can be selected, see {@link DataGridElement.Config#getSelectable()}.
+	 *
+	 * @param selectable
+	 *        Accepts the objects of the cards that can be selected, {@code null} for all cards.
+	 *        Asked again whenever the grid is {@link #show(List, List, List) shown}.
+	 */
+	public void setSelectable(Predicate<Object> selectable) {
+		_grid.setSelectable(selectable);
+	}
+
+	/**
 	 * Binds the grid's selected card to the given channel: selecting a card writes its object to
 	 * the channel, and the card of the object the channel holds is displayed as selected.
 	 *
@@ -239,6 +251,8 @@ public class DataGridCards {
 
 		if (_selectionBinding != null) {
 			_selectionBinding.refreshed();
+		} else {
+			_grid.dropLockedCards();
 		}
 	}
 

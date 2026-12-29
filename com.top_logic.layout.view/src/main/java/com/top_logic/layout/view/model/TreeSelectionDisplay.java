@@ -10,16 +10,20 @@ import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
+import com.top_logic.basic.col.filter.FilterFactory;
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.layout.component.model.SelectionListener;
+import com.top_logic.layout.react.control.overlay.ContextMenuTarget;
 import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.react.control.tree.ReactTreeControl;
 import com.top_logic.layout.tree.model.DefaultTreeUINodeModel;
 import com.top_logic.layout.tree.model.DefaultTreeUINodeModel.DefaultTreeUINode;
 import com.top_logic.layout.tree.model.TLTreeModelUtil;
+import com.top_logic.mig.html.AbstractRestrainedSelectionModel;
 import com.top_logic.mig.html.SelectionModel;
 import com.top_logic.table.Row;
 import com.top_logic.table.SelectionMode;
@@ -89,6 +93,19 @@ public interface TreeSelectionDisplay {
 	boolean isRevealed(DefaultTreeUINode node);
 
 	/**
+	 * The nodes that can be selected, {@code null} where every node can.
+	 *
+	 * <p>
+	 * The display shows a node refused here as part of no selection. When the answer of the
+	 * condition for a node changes, the {@link TreeSelectionBinding} is told by
+	 * {@link TreeSelectionBinding#selectabilityChanged()}.
+	 * </p>
+	 */
+	default Predicate<DefaultTreeUINode> selectable() {
+		return null;
+	}
+
+	/**
 	 * Registers a listener for every change of the selection.
 	 *
 	 * @return The registration that drops the listener again.
@@ -96,12 +113,23 @@ public interface TreeSelectionDisplay {
 	Registration addSelectionListener(Listener listener);
 
 	/**
+	 * Sets what a context menu opened on a node acts on.
+	 *
+	 * @param targets
+	 *        Computes the {@link ContextMenuTarget} from the
+	 *        {@link TLTreeModelUtil#getInnerBusinessObject(Object) business object} of the node,
+	 *        {@code null} for a menu acting on that object alone.
+	 */
+	void setContextMenuTargets(Function<Object, ContextMenuTarget> targets);
+
+	/**
 	 * The {@link TreeSelectionDisplay} of a tree control.
 	 *
 	 * @param tree
 	 *        The control displaying the tree, told to push a selection made here to the client.
 	 * @param selectionModel
-	 *        The selection of that tree, holding its nodes.
+	 *        The selection of that tree, holding its nodes. The nodes that can be selected are the
+	 *        ones it {@link SelectionModel#isSelectable(Object) accepts}.
 	 */
 	static TreeSelectionDisplay of(ReactTreeControl tree, SelectionModel<Object> selectionModel) {
 		return new TreeSelectionDisplay() {
@@ -134,11 +162,24 @@ public interface TreeSelectionDisplay {
 			}
 
 			@Override
+			public Predicate<DefaultTreeUINode> selectable() {
+				boolean unrestricted = selectionModel instanceof AbstractRestrainedSelectionModel<?> restrained
+					&& FilterFactory.isTrue(restrained.getSelectionFilter());
+				return unrestricted ? null : selectionModel::isSelectable;
+			}
+
+			@Override
 			public Registration addSelectionListener(Listener listener) {
 				SelectionListener<Object> selectionListener =
 					(model, event) -> listener.selectionChanged(nodes(event.getNewSelection()));
 				selectionModel.addSelectionListener(selectionListener);
 				return Registration.onDispose(() -> selectionModel.removeSelectionListener(selectionListener));
+			}
+
+			@Override
+			public void setContextMenuTargets(Function<Object, ContextMenuTarget> targets) {
+				tree.setContextMenuTargets(
+					targets == null ? null : node -> targets.apply(TLTreeModelUtil.getInnerBusinessObject(node)));
 			}
 		};
 	}
@@ -157,6 +198,32 @@ public interface TreeSelectionDisplay {
 	 *        The tree the table displays now, which is another one after the tree was built anew.
 	 */
 	static TreeSelectionDisplay of(TableViewControl<?> table, Supplier<DefaultTreeUINodeModel> treeModel) {
+		return ofUntyped(table, treeModel);
+	}
+
+	@SuppressWarnings("unchecked")
+	private static TreeSelectionDisplay ofUntyped(TableViewControl<?> table,
+			Supplier<DefaultTreeUINodeModel> treeModel) {
+		// The row objects are the business objects.
+		return of((TableViewControl<Object>) table, treeModel, Function.identity());
+	}
+
+	/**
+	 * The {@link TreeSelectionDisplay} of a table displaying a tree as its rows, whose row objects
+	 * are computed from the business objects of the nodes.
+	 *
+	 * @param table
+	 *        The table displaying the tree. The nodes that can be selected are the ones whose row
+	 *        the table lets the user {@link TableViewControl#setSelectable(Predicate) select}.
+	 * @param treeModel
+	 *        The tree the table displays now, which is another one after the tree was built anew.
+	 * @param rowObject
+	 *        Computes the {@link Row#data() row object} of a node from its business object.
+	 *
+	 * @see #of(TableViewControl, Supplier)
+	 */
+	static <R> TreeSelectionDisplay of(TableViewControl<R> table, Supplier<DefaultTreeUINodeModel> treeModel,
+			Function<Object, ? extends R> rowObject) {
 		return new TreeSelectionDisplay() {
 			@Override
 			public Set<Object> getSelectedObjects() {
@@ -198,6 +265,20 @@ public interface TreeSelectionDisplay {
 					keys -> listener.selectionChanged(nodesOf(keys));
 				table.addSelectionListener(selectionListener);
 				return Registration.onDispose(() -> table.removeSelectionListener(selectionListener));
+			}
+
+			@Override
+			public Predicate<DefaultTreeUINode> selectable() {
+				Predicate<? super R> condition = table.getSelectable();
+				if (condition == null) {
+					return null;
+				}
+				return node -> condition.test(rowObject.apply(TLTreeModelUtil.getInnerBusinessObject(node)));
+			}
+
+			@Override
+			public void setContextMenuTargets(Function<Object, ContextMenuTarget> targets) {
+				table.setContextMenuTargets(targets);
 			}
 
 			/**
@@ -294,6 +375,16 @@ public interface TreeSelectionDisplay {
 			@Override
 			public boolean isRevealed(DefaultTreeUINode node) {
 				return display.isRevealed(node);
+			}
+
+			@Override
+			public Predicate<DefaultTreeUINode> selectable() {
+				return display.selectable();
+			}
+
+			@Override
+			public void setContextMenuTargets(Function<Object, ContextMenuTarget> targets) {
+				display.setContextMenuTargets(targets);
 			}
 
 			@Override

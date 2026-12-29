@@ -6,6 +6,7 @@
 package com.top_logic.base.office.excel;
 
 import java.lang.reflect.Field;
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 
@@ -400,6 +401,8 @@ public class POIExcelUtil {
 
 			private CellStyle _dateStyle;
 
+			private CellStyle _dateTimeStyle;
+
 			@Override
 			public POITemplateEntry getTemplate(Cell aCell) {
 				return template;
@@ -417,6 +420,15 @@ public class POIExcelUtil {
 				}
 
 				return _dateStyle;
+			}
+
+			@Override
+			public CellStyle getDateTimeStyle() {
+				if (_dateTimeStyle == null) {
+					_dateTimeStyle = POIExcelValueSetter.createDateTimeStyle(workbook);
+				}
+
+				return _dateTimeStyle;
 			}
 		};
 	}
@@ -998,7 +1010,8 @@ public class POIExcelUtil {
 		if (template.getBoolean(POITemplateEntry.ATTRIBUTE_REPLACE, false)) {
 			final Object templateValue = getCellValue(template.getCell());
 			final String stringValue = templateValue != null ? String.valueOf(templateValue) : "";
-			final String replacer = value != null ? String.valueOf(value) : "";
+			final LocalDateTime date = ExcelDates.toLocalDateTime(value);
+			final String replacer = date != null ? ExcelDates.toText(date) : value != null ? String.valueOf(value) : "";
 
 			// now replace the cell values
 			newValue = POIExcelTemplate.replaceTemplate(stringValue, replacer);

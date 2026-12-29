@@ -499,6 +499,42 @@ describe('The input of a compact TLFormField', () => {
 
   const CLEARABLE_CHOICE = { value: [OPTION], options: [OPTION], optionsLoaded: true, editable: true };
 
+  /** The rules of the cell in the media block with the given condition that take the width from a tool. */
+  function hidingRules(condition: string): string[] {
+    return styleRules()
+      .filter(rule => rule.parentRule instanceof CSSMediaRule && rule.parentRule.conditionText === condition)
+      .filter(rule => rule.selectorText.includes('.tl-table__cell') && rule.style.getPropertyValue('width').startsWith('0'))
+      .map(rule => rule.selectorText);
+  }
+
+  it('brings the tools by pointing at the cell only where the device can hover', () => {
+    mountInput('CellDropdown', CLEARABLE_CHOICE, true);
+
+    const hovering = hidingRules('(hover: hover)');
+    expect(hovering.some(selector => selector.includes('.MuiIconButton-root'))).toBe(true);
+    expect(hovering.every(selector => selector.includes(':hover'))).toBe(true);
+
+    const touching = hidingRules('(hover: none)');
+    expect(touching.some(selector => selector.includes('.MuiIconButton-root'))).toBe(true);
+    expect(touching.some(selector => selector.includes(':hover'))).toBe(false);
+    // The press that gives the focus does not bring them either.
+    expect(touching.every(selector => selector.includes(':active'))).toBe(true);
+  });
+
+  it.each([
+    ['CellDate', { value: '2026-06-01', inputType: 'date' }, '.clearButton'],
+    ['CellDropdown', CLEARABLE_CHOICE, '.MuiAutocomplete-clearIndicator'],
+  ])('%s has no clear button while the field offers to reset the value', (module, state, clear) => {
+    for (const compact of [false, true]) {
+      mountInput(module, state, compact);
+      expect(root().querySelector(clear)).not.toBeNull();
+      patchState({ resetLabel: 'Zurücksetzen' });
+      expect(root().querySelector(clear)).toBeNull();
+      expect(root().querySelector('.tl-form-field__reset')).not.toBeNull();
+      cleanup();
+    }
+  });
+
   const TOOLS: [string, Record<string, unknown>, string, string][] = [
     ['CellText', {}, '.MuiIconButton-root', 'var(--tl-size-icon-md)'],
     ['CellDate', { value: '2026-06-01', inputType: 'date' }, '.MuiIconButton-edgeEnd', 'var(--tl-size-icon-sm)'],

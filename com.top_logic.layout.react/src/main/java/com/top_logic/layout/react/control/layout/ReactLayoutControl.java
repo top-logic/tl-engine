@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactCommandHandler;
@@ -59,6 +60,11 @@ import com.top_logic.table.SelectionMode;
  * </p>
  *
  * <p>
+ * A {@link #setSelectable(Predicate) condition} locks single items: such an item is displayed, but
+ * can be neither selected nor activated.
+ * </p>
+ *
+ * <p>
  * State:
  * </p>
  * <ul>
@@ -85,6 +91,12 @@ import com.top_logic.table.SelectionMode;
  * <li>{@link #ACTIVATION_BUTTON}: whether the items of a selectable container show an open
  * button.</li>
  * </ul>
+ * <p>
+ * A container with a {@link #setSelectable(Predicate) condition} in addition:
+ * </p>
+ * <ul>
+ * <li>{@link #LOCKED}: the keys of the displayed locked items.</li>
+ * </ul>
  */
 public abstract class ReactLayoutControl extends ReactControl implements ItemSelector {
 
@@ -108,6 +120,12 @@ public abstract class ReactLayoutControl extends ReactControl implements ItemSel
 
 	/** State key of the list of the keys of the selected items. */
 	public static final String SELECTED = "selected";
+
+	/**
+	 * State key of the list of the keys of the items that can be neither selected nor activated, see
+	 * {@link #setSelectable(Predicate)}; present while the container has such a condition.
+	 */
+	public static final String LOCKED = "locked";
 
 	/** State key telling the client whether several items may be selected. */
 	public static final String MULTI_SELECT = "multiSelect";
@@ -154,6 +172,9 @@ public abstract class ReactLayoutControl extends ReactControl implements ItemSel
 
 	/** Whether the items are selected by a click, see {@link #setItems(List)}. */
 	private boolean _selectable;
+
+	/** @see #setSelectable(Predicate) */
+	private Predicate<Object> _selectableItems;
 
 	/** What activating an item runs, {@code null} for a container whose items are not activatable. */
 	private ItemActivation _activation;
@@ -292,7 +313,43 @@ public abstract class ReactLayoutControl extends ReactControl implements ItemSel
 		if (_selectable) {
 			putState(SELECTED, selection.selectedKeys());
 		}
+		if (_selectableItems != null) {
+			putState(LOCKED, selection.lockedKeys());
+		}
 		publishActions();
+	}
+
+	/**
+	 * Restricts which items of this container can be selected and activated.
+	 *
+	 * <p>
+	 * An item the condition refuses is locked. In a {@link #isSelectable() selectable} container, a
+	 * click on it leaves the selection as it is, and a range leaves it out. In an
+	 * {@link #isActivatable() activatable} container, selectable or not, it cannot be opened and
+	 * shows no open button. The controls the item displays stay operable.
+	 * </p>
+	 *
+	 * <p>
+	 * A selected item that is locked by a change is taken out of the selection by the binding of
+	 * the selection to its channel.
+	 * </p>
+	 *
+	 * @param selectable
+	 *        Accepts the objects of the items that can be selected and activated, {@code null} for
+	 *        all items. Asked whenever items are displayed, selected or activated.
+	 *
+	 * @see ItemSelection#setSelectable(Predicate)
+	 */
+	public void setSelectable(Predicate<Object> selectable) {
+		boolean restricted = selectable != null || _selectableItems != null;
+		_selectableItems = selectable;
+		if (_selection != null) {
+			_selection.setSelectable(selectable);
+			if (restricted) {
+				putState(LOCKED, _selection.lockedKeys());
+			}
+			publishActions();
+		}
 	}
 
 	/**
@@ -357,15 +414,23 @@ public abstract class ReactLayoutControl extends ReactControl implements ItemSel
 		List<Object> values = _selection.getItems();
 		List<Map<String, Object>> actions = new ArrayList<>(values.size());
 		for (Object value : values) {
-			ItemAction action = _activation.action(value);
+			ItemAction action = action(value);
 			actions.add(action == null ? null : action.toState());
 		}
 		putState(ITEM_ACTIONS, actions);
 	}
 
+	/**
+	 * What activating the given item offers, {@code null} if it cannot be activated.
+	 */
+	private ItemAction action(Object item) {
+		return isLocked(item) ? null : _activation.action(item);
+	}
+
 	private ItemSelection selection() {
 		if (_selection == null) {
 			_selection = new ItemSelection(getReactContext()::allocateId, keys -> putState(SELECTED, keys));
+			_selection.setSelectable(_selectableItems);
 		}
 		return _selection;
 	}
@@ -421,6 +486,15 @@ public abstract class ReactLayoutControl extends ReactControl implements ItemSel
 	}
 
 	/**
+	 * Whether the container displays an item for the given object that can be neither selected nor
+	 * activated, see {@link #setSelectable(Predicate)}.
+	 */
+	@Override
+	public boolean isLocked(Object item) {
+		return _selection != null && _selection.isLocked(item);
+	}
+
+	/**
 	 * Highlights the items of the given objects, without reporting them to the
 	 * {@link #setSelectionListener(Consumer) selection listener}.
 	 *
@@ -454,7 +528,7 @@ public abstract class ReactLayoutControl extends ReactControl implements ItemSel
 	 * <p>
 	 * A key that names no displayed item - the item went away while the click was on its way -
 	 * changes nothing, and so does a click on a container that is not {@link #isSelectable()
-	 * selectable}. A report the {@link #setSelectionListener(Consumer) selection listener} refuses -
+	 * selectable} and one on a {@link #isLocked(Object) locked} item. A report the {@link #setSelectionListener(Consumer) selection listener} refuses -
 	 * unsaved changes the selection would replace - restores the selection displayed before and
 	 * propagates.
 	 * </p>
@@ -480,8 +554,8 @@ public abstract class ReactLayoutControl extends ReactControl implements ItemSel
 	 * </p>
 	 *
 	 * <p>
-	 * An item the activation offers no action for is not activatable: its activation changes
-	 * nothing, neither the selection. A key that names no displayed item - the item went away while
+	 * An item the activation offers no action for is not activatable, and neither is a
+	 * {@link #isLocked(Object) locked} one: its activation changes nothing, neither the selection. A key that names no displayed item - the item went away while
 	 * the gesture was on its way - changes nothing, and so does an activation in a container that
 	 * is not {@link #isActivatable() activatable}.
 	 * </p>
@@ -494,7 +568,7 @@ public abstract class ReactLayoutControl extends ReactControl implements ItemSel
 			return;
 		}
 		Object item = _selection.item(args.getKey());
-		if (item == null || _activation.action(item) == null) {
+		if (item == null || action(item) == null) {
 			return;
 		}
 		if (_selectable) {
@@ -592,7 +666,7 @@ public abstract class ReactLayoutControl extends ReactControl implements ItemSel
 	 * {@link ScriptingModelKey#LABEL}; in the {@link ProjectionMode#KEY key projection} by the
 	 * business key of the object under {@link ScriptingModelKey#KEY}. The
 	 * {@link #SELECTED} keys are the client keys in the agent projection and the business keys in
-	 * the key projection.
+	 * the key projection, and so are the {@link #LOCKED} ones.
 	 * </p>
 	 */
 	@Override
@@ -601,6 +675,7 @@ public abstract class ReactLayoutControl extends ReactControl implements ItemSel
 		if (_selection != null) {
 			ObjectIdentities identities = objectIdentities();
 			_selection.identifyItems(result, mode, identities, ITEM_KEYS);
+			_selection.identifyKeys(result, mode, identities, LOCKED);
 			if (_selectable) {
 				_selection.identifyKeys(result, mode, identities, SELECTED);
 			}

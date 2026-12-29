@@ -14,6 +14,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Predicate;
 
 import com.top_logic.layout.component.model.SelectionEvent;
@@ -36,10 +37,13 @@ import com.top_logic.layout.react.control.dnd.TreeDropPlace;
 import com.top_logic.layout.react.control.identity.ObjectIdIndex;
 import com.top_logic.layout.react.control.identity.ObjectIdentities;
 import com.top_logic.layout.react.control.identity.ProjectionMode;
+import com.top_logic.layout.react.control.overlay.ContextMenuSupport;
+import com.top_logic.layout.react.control.overlay.ContextMenuTarget;
 import com.top_logic.layout.react.controlprovider.ReactControlProvider;
 import com.top_logic.layout.tree.model.TreeUIModel;
 import com.top_logic.mig.html.SelectionModel;
 import com.top_logic.table.SelectionMode;
+import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -110,6 +114,16 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl 
 	/** @see #setSelectionMode(SelectionMode) */
 	private static final String SELECTION_MODE = "selectionMode";
 
+	/** @see ContextMenuSupport#REPORTS_CONTEXT_MENU */
+	private static final String REPORTS_CONTEXT_MENU = ContextMenuSupport.REPORTS_CONTEXT_MENU;
+
+	/**
+	 * State key telling the client whether the tree opens a context menu of its own on a node, see
+	 * {@link #setContextMenuProvider(ContextMenuProvider)}. The gesture then ends at the tree instead
+	 * of reaching an enclosing menu.
+	 */
+	private static final String OWN_CONTEXT_MENU = "ownContextMenu";
+
 	/** @see DropSupport#DRAG_ENABLED */
 	private static final String DRAG_ENABLED = DropSupport.DRAG_ENABLED;
 
@@ -156,6 +170,12 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl 
 	 * {@link #setDragSource(String, Predicate) draggable} at all.
 	 */
 	private static final String NODE_DRAGGABLE = "draggable";
+
+	/**
+	 * Present with the value {@code true} on a node the selection model does not
+	 * {@link SelectionModel#isSelectable(Object) let be selected}.
+	 */
+	public static final String NODE_LOCKED = "locked";
 
 	// -- Nested interfaces --
 
@@ -229,6 +249,9 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl 
 
 	private ContextMenuProvider _contextMenuProvider;
 
+	/** Tells an enclosing context menu the node it is opened on. */
+	private final ContextMenuSupport _contextMenuSupport;
+
 	/** What a node activation runs, {@code null} for a tree whose nodes cannot be opened. */
 	private ActivationHandler _activationHandler;
 
@@ -268,7 +291,9 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl 
 		_treeModel = (TreeUIModel<Object>) treeModel;
 		_selectionModel = selectionModel;
 		_contentProvider = contentProvider;
+		_contextMenuSupport = new ContextMenuSupport(context);
 
+		putState(REPORTS_CONTEXT_MENU, Boolean.valueOf(_contextMenuSupport.isEnclosed()));
 		setSelectionMode(_selectionMode);
 		putState(DRAG_ENABLED, Boolean.FALSE);
 		refreshDropTarget();
@@ -403,10 +428,31 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl 
 	}
 
 	/**
-	 * Sets the context menu provider.
+	 * Sets the provider opening a context menu of the tree's own on a node.
+	 *
+	 * <p>
+	 * Such a menu takes the place of an enclosing one on the nodes of the tree.
+	 * </p>
+	 *
+	 * @param provider
+	 *        The provider to call, {@code null} for a tree without a menu of its own.
 	 */
 	public void setContextMenuProvider(ContextMenuProvider provider) {
 		_contextMenuProvider = provider;
+		putState(OWN_CONTEXT_MENU, Boolean.valueOf(provider != null));
+	}
+
+	/**
+	 * Sets what an enclosing context menu opened on a node acts on.
+	 *
+	 * @param targets
+	 *        Computes the {@link ContextMenuTarget} from a node of the tree model, {@code null} for a
+	 *        menu acting on the business object of the node alone.
+	 *
+	 * @see ContextMenuSupport#setTargets(Function)
+	 */
+	public void setContextMenuTargets(Function<Object, ContextMenuTarget> targets) {
+		_contextMenuSupport.setTargets(targets);
 	}
 
 	/**
@@ -453,6 +499,24 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl 
 	 */
 	public void updateVisibleState() {
 		buildFullState();
+	}
+
+	/**
+	 * Takes the nodes out of the selection that the selection model does not
+	 * {@link SelectionModel#isSelectable(Object) let be selected} any more.
+	 *
+	 * <p>
+	 * To be called when the answer of the selection model for a node may have changed, by the owner of
+	 * a tree whose selection nothing else keeps up to date.
+	 * </p>
+	 */
+	@SuppressWarnings("unchecked")
+	public void dropLockedNodes() {
+		Set<Object> kept = new LinkedHashSet<>(_selectionModel.getSelection());
+		if (kept.removeIf(node -> !_selectionModel.isSelectable(node))) {
+			_selectionModel.setSelection(kept);
+			buildFullState();
+		}
 	}
 
 	// -- Rendering --
@@ -533,8 +597,16 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl 
 		if (_dragEnabled) {
 			nodeState.put(NODE_DRAGGABLE, Boolean.valueOf(isDraggable(_treeModel.getBusinessObject(node))));
 		}
+		addLocked(nodeState, node);
 
 		nodeStates.add(nodeState);
+	}
+
+	@SuppressWarnings("unchecked")
+	private void addLocked(Map<String, Object> nodeState, Object node) {
+		if (!_selectionModel.isSelectable(node)) {
+			nodeState.put(NODE_LOCKED, Boolean.TRUE);
+		}
 	}
 
 	private ReactControl getOrCreateNodeControl(Object node) {
@@ -600,7 +672,7 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl 
 	 * left out of the projection, which omits control-bearing state; the content controls are
 	 * projected as {@link #scriptingItems() items} where the user can operate them. Here each displayed node is projected in display order with
 	 * its {@link #NODE_DEPTH}, {@link #NODE_EXPANDABLE}, {@link #NODE_EXPANDED},
-	 * {@link #NODE_SELECTED} and its identity: in {@link ProjectionMode#AGENT} the {@link #NODE_ID}
+	 * {@link #NODE_SELECTED}, {@link #NODE_LOCKED} and its identity: in {@link ProjectionMode#AGENT} the {@link #NODE_ID}
 	 * the commands take the node by, with the label of its object; in {@link ProjectionMode#KEY} the
 	 * {@link #NODE_KEY business identity} of its object, or its {@link #NODE_ID} if the object has
 	 * none. See
@@ -626,6 +698,7 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl 
 			nodeState.put(NODE_EXPANDABLE, Boolean.valueOf(hasChildren));
 			nodeState.put(NODE_EXPANDED, Boolean.valueOf(hasChildren && _treeModel.isExpanded(node)));
 			nodeState.put(NODE_SELECTED, Boolean.valueOf(_selectionModel.isSelected(node)));
+			addLocked(nodeState, node);
 			nodes.add(nodeState);
 		}
 		result.put(NODES, nodes);
@@ -782,6 +855,12 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl 
 
 	/**
 	 * Selects a tree node. Supports single, toggle (Ctrl), and range (Shift) selection.
+	 *
+	 * <p>
+	 * A click on a node that is not {@link SelectionModel#isSelectable(Object) selectable} leaves the
+	 * selection as it is. The selection following the keyboard cursor onto such a node, see
+	 * {@link SelectNodeArguments#isCursorMove()}, does not contain the node.
+	 * </p>
 	 */
 	@SuppressWarnings("unchecked")
 	@ReactCommandHandler(SELECT_COMMAND)
@@ -790,14 +869,18 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl 
 		boolean shiftKey = args.isShiftKey();
 
 		Object node = findNodeById(args.getNodeId());
-		if (node == null || !_selectionModel.isSelectable(node)) {
+		if (node == null) {
+			return;
+		}
+		boolean selectable = _selectionModel.isSelectable(node);
+		if (!selectable && !args.isCursorMove()) {
 			return;
 		}
 
 		Set<Object> selection = clickSelection(node, ctrlKey, shiftKey);
 		if (multiSelection() && !(shiftKey && _selectionAnchor >= 0)) {
 			// A click without a range sets the anchor - a toggle to the side it toggled the node to.
-			_anchorAdded = selection.contains(node);
+			_anchorAdded = !selectable || selection.contains(node);
 			_selectionAnchor = collectVisibleNodes().indexOf(node);
 		} else if (!multiSelection()) {
 			_anchorAdded = true;
@@ -818,13 +901,14 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl 
 	 * range anchor up to the clicked one to the selection - or takes them out of it, when the click
 	 * setting the anchor took its node out -, a click with {@code Ctrl} toggles the clicked node,
 	 * and a plain click selects the clicked node only. In {@link SelectionMode#SINGLE}, a click
-	 * selects the clicked node only.
+	 * selects the clicked node only. A node that cannot be selected is never part of the result.
 	 * </p>
 	 */
 	@SuppressWarnings("unchecked")
 	private Set<Object> clickSelection(Object node, boolean ctrlKey, boolean shiftKey) {
+		Set<Object> nodeOnly = _selectionModel.isSelectable(node) ? Set.of(node) : Set.of();
 		if (!multiSelection()) {
-			return Set.of(node);
+			return nodeOnly;
 		}
 		if (shiftKey && _selectionAnchor >= 0) {
 			Set<Object> result = new LinkedHashSet<>(_selectionModel.getSelection());
@@ -853,7 +937,7 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl 
 			}
 			return result;
 		}
-		return Set.of(node);
+		return nodeOnly;
 	}
 
 	/**
@@ -903,7 +987,9 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl 
 	}
 
 	/**
-	 * Opens a context menu at the given coordinates for a tree node.
+	 * Handles a request for a context menu on a tree node: opens the tree's
+	 * {@link #setContextMenuProvider(ContextMenuProvider) own menu} at the given coordinates, or tells
+	 * the enclosing menu, which is opened by a request of its own, the node.
 	 */
 	@ReactCommandHandler(CONTEXT_MENU_COMMAND)
 	void handleContextMenu(ContextMenuArguments args) {
@@ -911,9 +997,25 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl 
 	}
 
 	private void openContextMenu(Object node, int x, int y) {
-		if (node != null && _contextMenuProvider != null) {
-			_contextMenuProvider.openContextMenu(this, node, x, y);
+		if (node == null) {
+			return;
 		}
+		if (_contextMenuProvider != null) {
+			_contextMenuProvider.openContextMenu(this, node, x, y);
+		} else {
+			_contextMenuSupport.report(node, _treeModel.getBusinessObject(node));
+		}
+	}
+
+	/**
+	 * A context menu is requested on a node only where the tree or an element around it offers one.
+	 */
+	@Override
+	public ExecutableState scriptingCommandState(String command) {
+		if (CONTEXT_MENU_COMMAND.equals(command) && _contextMenuProvider == null && !_contextMenuSupport.isEnclosed()) {
+			return ExecutableState.NOT_EXEC_HIDDEN;
+		}
+		return super.scriptingCommandState(command);
 	}
 
 	// -- Drag and drop --
@@ -1063,11 +1165,13 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl 
 
 	/**
 	 * The answer to a drop probe names a node by its client-side id and is only of use to the client
-	 * rendering the drag, so it is left out of the headless projection.
+	 * rendering the drag, and who answers a request for a context menu only directs the gesture on
+	 * the client, so both are left out of the headless projection.
 	 */
 	@Override
 	protected Set<String> scriptingPresentationKeys() {
-		return presentationKeys(super.scriptingPresentationKeys(), DROP_VERDICTS);
+		return presentationKeys(super.scriptingPresentationKeys(), DROP_VERDICTS, REPORTS_CONTEXT_MENU,
+			OWN_CONTEXT_MENU);
 	}
 
 }

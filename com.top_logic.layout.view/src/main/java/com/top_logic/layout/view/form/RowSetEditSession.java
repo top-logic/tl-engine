@@ -257,7 +257,7 @@ public class RowSetEditSession implements FormParticipant {
 	private boolean _followsOwner;
 
 	/** The rights of the user on the inputs of this session, see {@link #recheckRights()}. */
-	private final InputRights _inputRights = new InputRights();
+	private final InputRights _inputRights = new InputRights(this::displays);
 
 	/**
 	 * Ends the {@link RowSetOwner#rights() checks} calling {@link #recheckRights()}, {@code null}
@@ -3300,8 +3300,8 @@ public class RowSetEditSession implements FormParticipant {
 	}
 
 	/**
-	 * Announces changed rows to the validation, the dirty state of the form and the
-	 * {@link Listener}s.
+	 * Announces changed rows to the validation, the dirty state and the validity of the form and
+	 * the {@link Listener}s.
 	 */
 	private void rowsChanged() {
 		// Notify the validation model that the bound attribute changed, so that constraints on the
@@ -3318,6 +3318,9 @@ public class RowSetEditSession implements FormParticipant {
 		for (Listener listener : _listeners) {
 			listener.onRowsChanged(this);
 		}
+
+		// The errors shown in a removed row are gone with it.
+		_owner.fireValidityChanged();
 	}
 
 	private void fireValidationChanged() {
@@ -3422,7 +3425,7 @@ public class RowSetEditSession implements FormParticipant {
 			cellFieldModel instanceof AttributeFieldModel attributeModel ? attributeModel.getPart() : null;
 		if (part != null) {
 			if (_owner.form() == null) {
-				((AttributeFieldModel) cellFieldModel).followLabels(allChanges());
+				((AttributeFieldModel) cellFieldModel).followEdit(allChanges());
 			}
 			wireCellValidation(cellFieldModel, row, part);
 		}

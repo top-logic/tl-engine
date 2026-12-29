@@ -17,6 +17,7 @@ import com.top_logic.model.TLObject;
 import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.factory.TLFactory;
+import com.top_logic.model.fallback.StorageWithFallback;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -105,7 +106,7 @@ public class DeepCopy {
 					continue;
 				}
 
-				copy.tUpdate(part, copyValue(value));
+				copy.tUpdate(part, copyValue(StorageWithFallback.getStoredValue(orig, part)));
 			}
 		}
 	}

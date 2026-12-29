@@ -7,6 +7,7 @@ package test.com.top_logic.layout.view.model;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,7 +25,10 @@ import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.common.ReactTextControl;
+import com.top_logic.layout.react.control.overlay.ContextMenuTarget;
+import com.top_logic.layout.react.control.overlay.ContextMenuTargetSink;
 import com.top_logic.layout.react.control.table.TableViewControl;
+import com.top_logic.layout.react.control.tree.ContextMenuArguments;
 import com.top_logic.layout.react.control.tree.ReactTreeControl;
 import com.top_logic.layout.react.control.tree.SelectNodeArguments;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
@@ -105,6 +109,9 @@ public class TestTreeSelectionBinding extends TestCase {
 	/** How often a child list was computed, to see which parts of the tree were touched. */
 	private int _childListCalls;
 
+	/** The objects whose rows cannot be selected in the table displaying the tree. */
+	private final Set<Object> _locked = new HashSet<>();
+
 	private DroppingViewChannel _channel;
 
 	private DefaultTreeUINodeModel _tree;
@@ -114,6 +121,9 @@ public class TestTreeSelectionBinding extends TestCase {
 	private SelectionModel<Object> _selectionModel;
 
 	private TreeSelectionBinding _binding;
+
+	/** What the tree control reported to the context menu around it. */
+	private ContextMenuTarget _menuTarget;
 
 	/** The display the binding drives, the tree control or the table. */
 	private TreeSelectionDisplay _selectionDisplay;
@@ -137,6 +147,49 @@ public class TestTreeSelectionBinding extends TestCase {
 		_children.put(A, new ArrayList<>(List.of(A1, A2)));
 		_children.put(B, new ArrayList<>(List.of(B1)));
 		_children.put(B1, new ArrayList<>(List.of("b1a")));
+	}
+
+	/**
+	 * Tests that a context menu acts on the business objects of the selected nodes when it is opened
+	 * on one of them, and on the object of the node alone otherwise, without changing the selection.
+	 */
+	public void testContextMenuTarget() {
+		bind(true, NodeLocator.SEARCHING);
+		Map<Object, String> ids = nodeIds();
+		_channel.set(Set.of(A, B));
+
+		requestMenu(ids.get(A));
+		assertEquals(new ContextMenuTarget(A, Set.of(A, B)), _menuTarget);
+
+		requestMenu(ids.get(C));
+		assertEquals(ContextMenuTarget.only(C), _menuTarget);
+		assertEquals(Set.of(A, B), _channel.get());
+
+		_binding.dispose();
+		requestMenu(ids.get(A));
+		assertEquals("Without a selection channel, the node is the target.", ContextMenuTarget.only(A), _menuTarget);
+	}
+
+	/**
+	 * Tests that a menu of the tree's own takes the place of the one around the tree.
+	 */
+	public void testOwnContextMenu() {
+		bind(false, NodeLocator.SEARCHING);
+		Map<Object, String> ids = nodeIds();
+		List<Object> opened = new ArrayList<>();
+		_treeControl.setContextMenuProvider(
+			(tree, node, x, y) -> opened.add(((DefaultTreeUINode) node).getBusinessObject()));
+
+		requestMenu(ids.get(B));
+
+		assertEquals(List.of(B), opened);
+		assertNull("The menu around the tree does not open.", _menuTarget);
+	}
+
+	/** Asks for a context menu on the node with the given id, as the client does. */
+	private void requestMenu(String nodeId) {
+		_treeControl.executeClientCommand(ReactTreeControl.CONTEXT_MENU_COMMAND, Map.of(
+			ContextMenuArguments.NODE_ID, nodeId, ContextMenuArguments.X, 1, ContextMenuArguments.Y, 2));
 	}
 
 	/**
@@ -892,6 +945,120 @@ public class TestTreeSelectionBinding extends TestCase {
 	}
 
 	/**
+	 * Tests that an object whose node cannot be selected is taken off the channel, without its node
+	 * being revealed, while objects the tree has no node for stay.
+	 */
+	public void testLockedNodeIsTakenOffTheChannel() {
+		bindTable(SelectionMode.MULTI);
+		_locked.add(A1);
+
+		_channel.set(A1);
+		assertNull(_channel.get());
+		assertFalse("A locked node is not revealed.", isVisible(A1));
+
+		_channel.set(Set.of(A1, B, FOREIGN));
+		assertEquals(Set.of(B, FOREIGN), _channel.get());
+		assertEquals(Set.of(B), _selectionDisplay.getSelectedObjects());
+		assertFalse(isVisible(A1));
+
+		_channel.set(A2);
+		assertEquals(A2, _channel.get());
+		assertTrue("A node that can be selected is revealed.", isVisible(A2));
+	}
+
+	/**
+	 * Tests that a selected node becoming locked leaves the selection and the channel without the
+	 * node above it taking its place, and that the other objects of the value stay.
+	 */
+	public void testNodeBecomingLocked() {
+		bindTable(SelectionMode.MULTI);
+		_channel.set(Set.of(A1, B, FOREIGN));
+		collapse(A);
+
+		// By a change of an input, leaving the tree as it is.
+		_locked.add(B);
+		_binding.selectabilityChanged();
+		assertEquals(Set.of(A1, FOREIGN), _channel.get());
+		assertEquals(Set.of(A1), _selectionDisplay.getSelectedObjects());
+		assertFalse("The remaining node is not revealed again.", isVisible(A1));
+
+		// By a change of the data coming along with one of the structure.
+		_locked.add(A1);
+		removeChild(root(), C);
+		_treeDisplay.nodesChanged();
+		_binding.structureChanged();
+		assertEquals(FOREIGN, _channel.get());
+		assertEquals(Set.of(), _selectionDisplay.getSelectedObjects());
+	}
+
+	/**
+	 * Tests that a vanished selected node hands the selection to the nearest node above it that can
+	 * be selected, and that nothing is selected where there is none.
+	 */
+	public void testVanishedNodeSkipsLockedAncestor() {
+		String leaf = "b1a";
+		for (boolean parentLocked : new boolean[] { true, false }) {
+			for (boolean outerLocked : new boolean[] { true, false }) {
+				_children.put(B, new ArrayList<>(List.of(B1)));
+				_children.put(B1, new ArrayList<>(List.of(leaf)));
+				_locked.clear();
+				_channel.set(null);
+				bindTable(SelectionMode.SINGLE);
+				_channel.set(leaf);
+				assertEquals(Set.of(leaf), _selectionDisplay.getSelectedObjects());
+
+				if (parentLocked) {
+					_locked.add(B1);
+				}
+				if (outerLocked) {
+					_locked.add(B);
+				}
+				removeChild(node(B1), leaf);
+				_treeDisplay.nodesChanged();
+				_binding.structureChanged();
+
+				Object expected = !parentLocked ? B1 : !outerLocked ? B : null;
+				assertEquals(expected, _channel.get());
+				assertEquals(expected == null ? Set.of() : Set.of(expected),
+					_selectionDisplay.getSelectedObjects());
+				_binding.dispose();
+			}
+		}
+	}
+
+	/**
+	 * Tests that a node locked and one vanished with the same change are told apart: the surviving
+	 * selection is written.
+	 */
+	public void testLockedAndVanishedNode() {
+		bindTable(SelectionMode.MULTI);
+		_channel.set(Set.of(A1, A2, B));
+
+		_locked.add(A1);
+		removeChild(node(A), A2);
+		_treeDisplay.nodesChanged();
+		_binding.selectabilityChanged();
+		_binding.structureChanged();
+		assertEquals(B, _channel.get());
+		assertEquals(Set.of(B), _selectionDisplay.getSelectedObjects());
+	}
+
+	/**
+	 * Tests that a tree built anew keeps the objects it holds no more on the channel, but takes out
+	 * the locked one it holds.
+	 */
+	public void testRebuiltTreeKeepsForeignValueOnly() {
+		bindTable(SelectionMode.MULTI);
+		_children.put(OTHER_ROOT, new ArrayList<>(List.of(D, B)));
+		_channel.set(Set.of(A1, B));
+
+		_locked.add(B);
+		_input.set(OTHER_ROOT);
+		assertEquals(A1, _channel.get());
+		assertEquals(Set.of(), _selectionDisplay.getSelectedObjects());
+	}
+
+	/**
 	 * Builds the tree, its tree control and the binding under test, observed for input changes.
 	 */
 	private void bindTree() {
@@ -904,6 +1071,14 @@ public class TestTreeSelectionBinding extends TestCase {
 	 * input changes.
 	 */
 	private void bindTable() {
+		bindTable(SelectionMode.SINGLE);
+	}
+
+	/**
+	 * Builds what {@link #bindTable()} builds, with a table selecting its rows in the given mode,
+	 * except the {@link #_locked} ones.
+	 */
+	private void bindTable(SelectionMode mode) {
 		_tree = new DefaultTreeUINodeModel(builder(), ROOT);
 		TreeStructure<DefaultTreeUINode, Object> structure = new TreeStructure<>() {
 			@Override
@@ -943,6 +1118,8 @@ public class TestTreeSelectionBinding extends TestCase {
 		TableViewControl<Object> table = new TableViewControl<>(
 			new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test")), _tableView,
 			true);
+		table.setSelectionMode(mode);
+		table.setSelectable(object -> !_locked.contains(object));
 
 		_selectionDisplay = TreeSelectionDisplay.of(table, () -> _tree);
 		_binding = new TreeSelectionBinding(_selectionDisplay, () -> _tree, NodeLocator.SEARCHING, _channel);
@@ -1155,7 +1332,12 @@ public class TestTreeSelectionBinding extends TestCase {
 	 */
 	private void bind(boolean multi, NodeLocator locator) {
 		ReactContext reactContext =
-			new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test"));
+			new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test")) {
+				@Override
+				public ContextMenuTargetSink getContextMenuTargetSink() {
+					return target -> _menuTarget = target;
+				}
+			};
 		_tree = new DefaultTreeUINodeModel(builder(), ROOT);
 		_selectionModel = multi
 			? new DefaultMultiSelectionModel<>(SelectionModelOwner.NO_OWNER)

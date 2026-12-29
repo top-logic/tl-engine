@@ -20,8 +20,11 @@ React bridge renders the rest on the client from the control's state. So a class
 write one.
 
 1. `ReactViewComponent` (`com.top_logic.ai.chat.classic`) is a `LayoutComponent implements
-   ControlRepresentable`. Its `view` attribute names a `.view.xml` below `/WEB-INF/views/`. On its
-   first rendering in a window it builds that view's control tree, as `ViewServlet` would.
+   ControlRepresentable`. Its `view` attribute names a `.view.xml` below `/WEB-INF/views/`. When
+   it is first validated as a visible component of a window (`doValidateModel`), it builds that view's
+   control tree, as `ViewServlet` would. Validation is part of the command phase that precedes the
+   rendering: building the tree may set the component's model (item 6), and a state change during
+   rendering is an error ("State modification during rendering").
 2. **The React window is the classic window.** The tree is registered in `ReactWindowRegistry`
    under the name of the classic window, which its sub-session is registered under in the session
    (`LayoutContext.getWindowId().getWindowName()` of the sub-session). That is what
@@ -41,7 +44,11 @@ write one.
    `script/tl-react-host.js` once per page. That script installs the React client resources and
    mounts the controls (E1, E3).
 5. Lifecycle: the tree is built once per window and kept, so a tab switch or F5 of the classic page
-   shows the same conversation. It is detached while the component is invisible and closed with the
+   shows the same conversation. A tab that was never shown has no tree. Each validation of the visible
+   component checks the tree: if the registry closed the window or requested a rebuild
+   (`WindowEntry.requestRebuild()`), it builds another one and invalidates the component, so that the
+   page is repainted. The rendering builds a tree only if the window was closed or marked for a rebuild
+   after the validation. The tree is detached while the component is invisible and closed with the
    window (`notifyRemoveFromMainLayout`). It is written inside the registry's `Interaction`, because
    the React servlet and the agent refresher change the same tree from other threads.
 6. `<view-bindings>` connects channels of the view with state of the window outside of it. Each entry
@@ -54,10 +61,14 @@ in both directions. A `<chat-conversation>` shows only the chat of its `input` c
 command cannot write a channel of the view; it can give the component a model. A model the classic UI
 gives the component (`<showComponent>` with `<input/>`, a goto, a classic channel wired to its model)
 is written to `channel` at once, also while the tab is hidden; a chat the user opens in the view
-becomes the component's model. When the tree is built, a model the component has already is written
-to the channel, otherwise the channel's value becomes the model. A listener of the channel that
+becomes the component's model. When the tree is built (item 1), a model the component has already is
+written to the channel, otherwise the channel's value becomes the model (the new conversation the
+shipped view opens with). A listener of the channel that
 answers with another value wins, and the model follows it. While the view holds unsaved changes that
 the switch would discard, the user is asked first and the model stays with what the view shows. A
+change of the model - another model, a change or the deletion of the model object - does not repaint
+the component (`invalidateForModel`): the view's controls follow the channels themselves, and a
+repaint would mount the whole chat anew. A
 classic command therefore starts a conversation with `chatStart(subject: …, text: …)` and shows it
 with `<showComponent><input/><global-target name="tl-chat/chat/agent.xml#AgentContent"/></showComponent>`
 (`tl-ai-demo`'s "Chat starten" tab does).
@@ -136,5 +147,8 @@ Known limits of the workarounds:
   before the first display, channel to model, a correcting listener, unsaved changes, a conversation
   started with `chatStart` and given as model, the end of the tree), and `TestAlbertTabModelChannel`
   that the shipped tab binds a channel its view shows the conversation on.
+- `TestReactViewComponentValidation` validates and renders a real `MainLayout` with the shipped tab: the
+  tree is built by the validation, not by the rendering, and only for a visible tab; a requested
+  rebuild repaints it, a change of the model does not.
 - The bridge itself is verified end to end in a browser against `tl-ai-demo`'s classic UI; there is
   no automated browser test of it in this repository.

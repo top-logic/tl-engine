@@ -221,6 +221,26 @@
 						type="tl.ai.execution:GeneratedDocument"
 					/>
 					<!--
+						The files the user attached to the messages of this conversation. A part of the
+						session: deleting the session deletes them, and so does deleting their message
+						(AgentExecutionStore). The recorded message refers to them by their identifier.
+						AgentFile has no history, so the links to it are stored without one, too.
+					-->
+					<reference name="files"
+						composite="true"
+						kind="forwards"
+						multiple="true"
+						navigate="true"
+						ordered="true"
+						type="tl.ai.execution:AgentFile"
+					>
+						<annotations>
+							<storage-algorithm>
+								<list-storage table="hasStructureChildUnversioned"/>
+							</storage-algorithm>
+						</annotations>
+					</reference>
+					<!--
 						The system prompt every run of this conversation sends, composed with its first
 						run, and the values it was composed from: a ConversationPromptDto as JSON. It
 						holds the name, the preferences and the memories of the account it was composed
@@ -494,6 +514,7 @@
 											// The discriminator of a part is a JSON token; the panel names the kind.
 											kindLabels = {
 												'text': #('Text'@en, 'Text'@de),
+												'file': #('File'@en, 'Datei'@de),
 												'thinking': #('Thinking'@en, 'Denken'@de),
 												'tool_call': #('Tool call'@en, 'Tool-Aufruf'@de),
 												'approval': #('Approval'@en, 'Freigabe'@de),
@@ -516,6 +537,7 @@
 											// parts, so a tool call looks the same wherever it appears.
 											body = p -> {
 												text = $p['textData'];
+												file = $p['fileData'];
 												thinking = $p['thinkingData'];
 												call = $p['toolCallData'];
 												approval = $p['approvalData'];
@@ -532,6 +554,14 @@
 													</div>
 													{ isEmpty($text) ? "" : {{{
 														<div class="aiTrText">{$text['text']}</div>
+													}}} }
+													{ isEmpty($file) ? "" : {{{
+														<div class="aiTrLine">
+															<b>{$file['name']}</b>
+															{$file['mediaType']}
+															<span class="aiTrTime">{#('{0} bytes'@en, '{0} Byte'@de).fill($file['size'])}</span>
+															<code class="aiTrName">{$file['fileId']}</code>
+														</div>
 													}}} }
 													{ isEmpty($thinking) ? "" : {{{
 														<div class="aiTrThinking">{$thinking['text']}</div>

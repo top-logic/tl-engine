@@ -632,6 +632,7 @@ public final class ConversationRuntime {
 				String json = ChatHistoryService.loadConversationJson(chat);
 				if (json != null && !json.isEmpty()) {
 					convLog = ConversationLogSerializer.fromJson(json);
+					convLog.setFiles(AgentExecutionStore.filesOf(chat));
 					InterruptedTranscript.endInterruptedSubagents(convLog, PROCESS_START);
 					ConversationLogReplay.rebuildMemory(convLog, memory);
 				}

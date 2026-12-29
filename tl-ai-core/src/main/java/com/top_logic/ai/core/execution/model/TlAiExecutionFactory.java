@@ -429,6 +429,13 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	}
 
 	/**
+	 * Lookup {@link AgentSession#FILES_ATTR} of {@link AgentSession}.
+	 */
+	public static com.top_logic.model.TLReference getFilesAgentSessionAttr() {
+		return (com.top_logic.model.TLReference) getAgentSessionType().getPart(AgentSession.FILES_ATTR);
+	}
+
+	/**
 	 * Lookup {@link AgentSession#KIND_ATTR} of {@link AgentSession}.
 	 */
 	public static com.top_logic.model.TLReference getKindAgentSessionAttr() {

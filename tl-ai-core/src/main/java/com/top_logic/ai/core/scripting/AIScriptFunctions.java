@@ -86,6 +86,7 @@ import com.top_logic.ai.core.limits.RunLimits;
 import com.top_logic.ai.core.message.AssistantMessage;
 import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.Conversation;
+import com.top_logic.ai.core.message.FileContent;
 import com.top_logic.ai.core.message.ImageContent;
 import com.top_logic.ai.core.message.Message;
 import com.top_logic.ai.core.message.PdfContent;
@@ -2389,6 +2390,9 @@ public class AIScriptFunctions extends TLScriptFunctions {
 		}
 		if (part instanceof PdfContent pdf) {
 			return "[PDF document: " + nameAndType(pdf.name(), pdf.mediaType()) + "]";
+		}
+		if (part instanceof FileContent file) {
+			return "[File: " + nameAndType(file.name(), file.mediaType()) + "]";
 		}
 		return "[Attachment: " + part.getClass().getSimpleName() + "]";
 	}

@@ -27,6 +27,9 @@ public class PersistedPart extends de.haumacher.msgbuf.data.AbstractDataObject i
 	/** @see #getTextData() */
 	public static final String TEXT_DATA__PROP = "textData";
 
+	/** @see #getFileData() */
+	public static final String FILE_DATA__PROP = "fileData";
+
 	/** @see #getThinkingData() */
 	public static final String THINKING_DATA__PROP = "thinkingData";
 
@@ -64,6 +67,8 @@ public class PersistedPart extends de.haumacher.msgbuf.data.AbstractDataObject i
 	private String _type = "";
 
 	private com.top_logic.ai.core.session.persist.messages.TextPartDto _textData = null;
+
+	private com.top_logic.ai.core.session.persist.messages.FilePartDto _fileData = null;
 
 	private com.top_logic.ai.core.session.persist.messages.ThinkingPartDto _thinkingData = null;
 
@@ -179,6 +184,33 @@ public class PersistedPart extends de.haumacher.msgbuf.data.AbstractDataObject i
 	 */
 	public final boolean hasTextData() {
 		return _textData != null;
+	}
+
+	/**
+	 * Data of a file the user attached to the message.
+	 */
+	public final com.top_logic.ai.core.session.persist.messages.FilePartDto getFileData() {
+		return _fileData;
+	}
+
+	/**
+	 * @see #getFileData()
+	 */
+	public com.top_logic.ai.core.session.persist.messages.PersistedPart setFileData(com.top_logic.ai.core.session.persist.messages.FilePartDto value) {
+		internalSetFileData(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getFileData()} without chain call utility. */
+	protected final void internalSetFileData(com.top_logic.ai.core.session.persist.messages.FilePartDto value) {
+		_fileData = value;
+	}
+
+	/**
+	 * Checks, whether {@link #getFileData()} has a value.
+	 */
+	public final boolean hasFileData() {
+		return _fileData != null;
 	}
 
 	/**
@@ -463,6 +495,7 @@ public class PersistedPart extends de.haumacher.msgbuf.data.AbstractDataObject i
 			TIMESTAMP__PROP, 
 			TYPE__PROP, 
 			TEXT_DATA__PROP, 
+			FILE_DATA__PROP, 
 			THINKING_DATA__PROP, 
 			TOOL_CALL_DATA__PROP, 
 			APPROVAL_DATA__PROP, 
@@ -501,6 +534,7 @@ public class PersistedPart extends de.haumacher.msgbuf.data.AbstractDataObject i
 			case TIMESTAMP__PROP: return getTimestamp();
 			case TYPE__PROP: return getType();
 			case TEXT_DATA__PROP: return getTextData();
+			case FILE_DATA__PROP: return getFileData();
 			case THINKING_DATA__PROP: return getThinkingData();
 			case TOOL_CALL_DATA__PROP: return getToolCallData();
 			case APPROVAL_DATA__PROP: return getApprovalData();
@@ -522,6 +556,7 @@ public class PersistedPart extends de.haumacher.msgbuf.data.AbstractDataObject i
 			case TIMESTAMP__PROP: internalSetTimestamp((long) value); break;
 			case TYPE__PROP: internalSetType((String) value); break;
 			case TEXT_DATA__PROP: internalSetTextData((com.top_logic.ai.core.session.persist.messages.TextPartDto) value); break;
+			case FILE_DATA__PROP: internalSetFileData((com.top_logic.ai.core.session.persist.messages.FilePartDto) value); break;
 			case THINKING_DATA__PROP: internalSetThinkingData((com.top_logic.ai.core.session.persist.messages.ThinkingPartDto) value); break;
 			case TOOL_CALL_DATA__PROP: internalSetToolCallData((com.top_logic.ai.core.session.persist.messages.ToolCallPartDto) value); break;
 			case APPROVAL_DATA__PROP: internalSetApprovalData((com.top_logic.ai.core.session.persist.messages.ApprovalPartDto) value); break;
@@ -559,6 +594,10 @@ public class PersistedPart extends de.haumacher.msgbuf.data.AbstractDataObject i
 		if (hasTextData()) {
 			out.name(TEXT_DATA__PROP);
 			getTextData().writeTo(out);
+		}
+		if (hasFileData()) {
+			out.name(FILE_DATA__PROP);
+			getFileData().writeTo(out);
 		}
 		if (hasThinkingData()) {
 			out.name(THINKING_DATA__PROP);
@@ -609,6 +648,7 @@ public class PersistedPart extends de.haumacher.msgbuf.data.AbstractDataObject i
 			case TIMESTAMP__PROP: setTimestamp(in.nextLong()); break;
 			case TYPE__PROP: setType(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case TEXT_DATA__PROP: setTextData(com.top_logic.ai.core.session.persist.messages.TextPartDto.readTextPartDto(in)); break;
+			case FILE_DATA__PROP: setFileData(com.top_logic.ai.core.session.persist.messages.FilePartDto.readFilePartDto(in)); break;
 			case THINKING_DATA__PROP: setThinkingData(com.top_logic.ai.core.session.persist.messages.ThinkingPartDto.readThinkingPartDto(in)); break;
 			case TOOL_CALL_DATA__PROP: setToolCallData(com.top_logic.ai.core.session.persist.messages.ToolCallPartDto.readToolCallPartDto(in)); break;
 			case APPROVAL_DATA__PROP: setApprovalData(com.top_logic.ai.core.session.persist.messages.ApprovalPartDto.readApprovalPartDto(in)); break;

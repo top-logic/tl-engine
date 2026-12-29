@@ -1,0 +1,175 @@
+/*
+ * SPDX-FileCopyrightText: 2026 (c) Business Operation Systems GmbH <info@top-logic.com>
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
+ */
+package com.top_logic.ai.core.migration;
+
+import java.util.List;
+
+import junit.framework.Test;
+import junit.framework.TestSuite;
+
+import test.com.top_logic.PersonManagerSetup;
+import test.com.top_logic.basic.BasicTestCase;
+import test.com.top_logic.basic.module.ServiceTestSetup;
+
+import com.top_logic.ai.core.execution.AgentExecutionStore;
+import com.top_logic.ai.core.execution.model.AgentFile;
+import com.top_logic.ai.core.execution.model.AgentSession;
+import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
+import com.top_logic.basic.BufferingProtocol;
+import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.config.misc.TypedConfigUtil;
+import com.top_logic.basic.sql.ConnectionPool;
+import com.top_logic.basic.sql.PooledConnection;
+import com.top_logic.element.config.annotation.TLStorage;
+import com.top_logic.element.model.migration.model.CreateTLReferenceProcessor;
+import com.top_logic.element.model.migration.model.DeleteTLReferenceProcessor;
+import com.top_logic.element.model.migration.model.UpdateTLAnnotations;
+import com.top_logic.knowledge.service.KBUtils;
+import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.knowledge.service.migration.MigrationContext;
+import com.top_logic.knowledge.service.migration.MigrationProcessor;
+import com.top_logic.model.TLReference;
+import com.top_logic.model.migration.Util;
+import com.top_logic.model.migration.data.QualifiedPartName;
+import com.top_logic.model.migration.data.Type;
+import com.top_logic.model.migration.data.TypePart;
+import com.top_logic.util.TLContext;
+import com.top_logic.util.model.ModelService;
+
+/**
+ * Tests the migration {@value #VERSION}: it creates the reference {@link AgentSession#getFiles()} in a
+ * database without it, and sets the definition of the derived transcript to the one the model ships.
+ */
+public class TestAgentSessionFiles extends BasicTestCase {
+
+	private static final String VERSION = "Ticket_30751_agent_session_files";
+
+	private static final String FILES =
+		TlAiExecutionFactory.TL_AI_EXECUTION_MODULE + ":" + AgentSession.AGENT_SESSION_TYPE + "#" + AgentSession.FILES_ATTR;
+
+	/**
+	 * In a database without the reference, the migration creates it, with the type it refers to;
+	 * repeated, it changes nothing.
+	 */
+	public void testReferenceIsCreated() throws Exception {
+		inRevertedMigration((context, log, connection) -> {
+			DeleteTLReferenceProcessor.Config delete =
+				TypedConfiguration.newConfigItem(DeleteTLReferenceProcessor.Config.class);
+			delete.setName((QualifiedPartName) createReference().getName());
+			run(delete, context, log, connection);
+			assertNull("Precondition: the database has no such reference.", storedReference(context, connection));
+
+			runProcessors(context, log, connection);
+			TypePart created = storedReference(context, connection);
+			assertNotNull("The reference is created.", created);
+
+			runProcessors(context, log, connection);
+			assertEquals(created.getID(), storedReference(context, connection).getID());
+		});
+	}
+
+	/** On a database whose model is upgraded already, the migration leaves the reference alone. */
+	public void testExistingReferenceIsKept() throws Exception {
+		inRevertedMigration((context, log, connection) -> {
+			TypePart existing = storedReference(context, connection);
+			assertNotNull(existing);
+
+			runProcessors(context, log, connection);
+
+			assertEquals(existing.getID(), storedReference(context, connection).getID());
+		});
+	}
+
+	/** The migration creates the reference the model ships, stored the same way. */
+	public void testReferenceIsTheShippedOne() throws Exception {
+		CreateTLReferenceProcessor.Config migrated = createReference();
+		TLReference shipped = TlAiExecutionFactory.getFilesAgentSessionAttr();
+
+		assertEquals(FILES, migrated.getName().getName());
+		assertEquals(TlAiExecutionFactory.TL_AI_EXECUTION_MODULE + ":" + AgentFile.AGENT_FILE_TYPE,
+			migrated.getType().getName());
+		assertEquals(shipped.isComposite(), migrated.isComposite());
+		assertEquals(shipped.isMultiple(), migrated.isMultiple());
+		assertEquals(shipped.isOrdered(), migrated.isOrdered());
+		assertEquals(shipped.isMandatory(), migrated.isMandatory());
+		assertEquals(shipped.getEnd().canNavigate(), migrated.canNavigate());
+		assertEquals(TypedConfiguration.toString(shipped.getAnnotation(TLStorage.class)),
+			TypedConfiguration.toString(migrated.getAnnotation(TLStorage.class)));
+	}
+
+	/**
+	 * The migration sets the definition of the derived attribute {@code transcriptHtml} to the one the
+	 * model ships, so that an application without the automatic model upgrade shows the files, too.
+	 */
+	public void testTranscriptHtmlIsUpdatedToTheShippedDefinition() throws Exception {
+		UpdateTLAnnotations.Config update = TestDeleteRecordedSessions.transcriptHtmlUpdate(VERSION);
+
+		assertEquals("The migration writes the definition the model ships (whitespace aside).",
+			TestDeleteRecordedSessions.normalized(TypedConfiguration.toString(
+				TlAiExecutionFactory.getTranscriptHtmlAgentExecutionAttr().getAnnotation(TLStorage.class))),
+			TestDeleteRecordedSessions.normalized(TypedConfiguration.toString(update.getAnnotation(TLStorage.class))));
+	}
+
+	private static List<PolymorphicConfiguration<? extends MigrationProcessor>> processors() {
+		return TestDeleteRecordedSessions.readMigration(VERSION).getProcessors();
+	}
+
+	private static CreateTLReferenceProcessor.Config createReference() {
+		return processors().stream()
+			.filter(CreateTLReferenceProcessor.Config.class::isInstance)
+			.map(CreateTLReferenceProcessor.Config.class::cast)
+			.findFirst().get();
+	}
+
+	private static TypePart storedReference(MigrationContext context, PooledConnection connection) throws Exception {
+		Util util = context.getSQLUtils();
+		Type session = util.getTLTypeOrFail(connection, TLContext.TRUNK_ID,
+			TlAiExecutionFactory.TL_AI_EXECUTION_MODULE, AgentSession.AGENT_SESSION_TYPE);
+		return util.getTLTypePart(connection, session, AgentSession.FILES_ATTR);
+	}
+
+	private static void runProcessors(MigrationContext context, BufferingProtocol log, PooledConnection connection) {
+		for (PolymorphicConfiguration<? extends MigrationProcessor> config : processors()) {
+			run(config, context, log, connection);
+		}
+	}
+
+	private static void run(PolymorphicConfiguration<? extends MigrationProcessor> config, MigrationContext context,
+			BufferingProtocol log, PooledConnection connection) {
+		TypedConfigUtil.createInstance(config).doMigration(context, log, connection);
+		log.checkErrors();
+	}
+
+	/** A step of a migration. */
+	private interface Step {
+		void run(MigrationContext context, BufferingProtocol log, PooledConnection connection) throws Exception;
+	}
+
+	/** Runs the step on the database of the test and takes its changes back. */
+	private static void inRevertedMigration(Step step) throws Exception {
+		ConnectionPool pool = KBUtils.getConnectionPool(PersistencyLayer.getKnowledgeBase());
+		PooledConnection connection = pool.borrowWriteConnection();
+		try {
+			BufferingProtocol log = new BufferingProtocol();
+			step.run(new MigrationContext(log, connection), log, connection);
+		} finally {
+			connection.rollback();
+			pool.releaseWriteConnection(connection);
+		}
+	}
+
+	/**
+	 * The suite, against a knowledge base with the model.
+	 */
+	public static Test suite() {
+		return PersonManagerSetup.createPersonManagerSetup(
+			ServiceTestSetup.createSetup(
+				new TestSuite(TestAgentSessionFiles.class),
+				ModelService.Module.INSTANCE,
+				AgentExecutionStore.Module.INSTANCE));
+	}
+}

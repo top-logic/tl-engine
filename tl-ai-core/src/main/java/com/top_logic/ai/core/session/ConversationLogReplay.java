@@ -45,7 +45,10 @@ public class ConversationLogReplay {
 	/** Whether the turn being replayed has brought an answer of the model already. */
 	private boolean _requested;
 
-	private ConversationLogReplay(String stopPartId) {
+	private final ConversationFiles _files;
+
+	private ConversationLogReplay(ConversationFiles files, String stopPartId) {
+		_files = files;
 		_stopPartId = stopPartId;
 	}
 
@@ -65,7 +68,8 @@ public class ConversationLogReplay {
 	 *
 	 * <p>The replayed messages are the ones the model was given and answered live - for a provider that
 	 * signs its thinking, a history that differs from them is refused. User text parts become
-	 * {@link UserMessage}s. Each of the {@link Turn#answers() answers} becomes one
+	 * {@link UserMessage}s, each with the files that follow it, read from the
+	 * {@link ConversationLog#files() files} of the conversation. Each of the {@link Turn#answers() answers} becomes one
 	 * {@link AssistantMessage}, followed by the results of its tool calls; in a log that records no
 	 * answers, the assistant text, thinking, and tool call parts are accumulated and flushed as
 	 * {@link AssistantMessage}s. Completed, failed, denied and rolled-back tool calls produce
@@ -109,7 +113,7 @@ public class ConversationLogReplay {
 	}
 
 	private static List<Message> replay(ConversationLog log, String stopPartId) {
-		ConversationLogReplay replay = new ConversationLogReplay(stopPartId);
+		ConversationLogReplay replay = new ConversationLogReplay(log.files(), stopPartId);
 		for (Turn turn : log.turns()) {
 			replay.replayTurn(turn);
 			if (replay._stopped) {
@@ -123,14 +127,8 @@ public class ConversationLogReplay {
 		_requested = false;
 
 		// 1. Replay user parts.
-		for (Part userPart : turn.userParts()) {
-			if (stopAt(userPart, turn)) {
-				return;
-			}
-			if (userPart instanceof Part.TextPart tp) {
-				String text = tp.text() == null || tp.text().isBlank() ? UserMessage.ATTACHMENTS_ONLY : tp.text();
-				_messages.add(new UserMessage(tp.id(), tp.timestamp(), List.of(new TextContent(text))));
-			}
+		if (!replayUserParts(turn)) {
+			return;
 		}
 
 		// 2. Process assistant parts. The parts of a recorded answer form one message, followed by
@@ -197,6 +195,41 @@ public class ConversationLogReplay {
 			// A turn whose only request failed: the block was placed when it was sent.
 			TurnContext.place(_messages, turn.turnContext());
 		}
+	}
+
+	/**
+	 * Adds the messages of the user: one per text, with the files that follow the text. Files without a
+	 * text before them are a message of attachments only.
+	 *
+	 * @return Whether the replay goes on after them.
+	 */
+	private boolean replayUserParts(Turn turn) {
+		// Position of the message that takes the next file.
+		int current = -1;
+		for (Part part : turn.userParts()) {
+			if (stopAt(part, turn)) {
+				return false;
+			}
+			if (part instanceof Part.TextPart text) {
+				current = _messages.size();
+				_messages.add(userMessage(text, text.text()));
+			} else if (part instanceof Part.FilePart file) {
+				if (current < 0) {
+					current = _messages.size();
+					_messages.add(userMessage(file, null));
+				}
+				UserMessage message = (UserMessage) _messages.get(current);
+				List<ContentPart> content = new ArrayList<>(message.content());
+				content.add(AttachedFiles.content(_files, file));
+				_messages.set(current, new UserMessage(message.id(), message.timestamp(), content, message.origin()));
+			}
+		}
+		return true;
+	}
+
+	private static UserMessage userMessage(Part part, String text) {
+		return new UserMessage(part.id(), part.timestamp(),
+			List.of(new TextContent(text == null || text.isBlank() ? UserMessage.ATTACHMENTS_ONLY : text)));
 	}
 
 	/**
@@ -318,7 +351,7 @@ public class ConversationLogReplay {
 			return;
 		}
 		_messages.clear();
-		_messages.addAll(sidecar.replacementMessages());
+		_messages.addAll(AttachedFiles.resolve(_files, sidecar.replacementMessages()));
 	}
 
 	private void flushAssistantMessage(Turn turn) {

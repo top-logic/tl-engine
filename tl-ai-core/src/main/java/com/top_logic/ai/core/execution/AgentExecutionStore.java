@@ -34,6 +34,7 @@ import com.top_logic.ai.tool.api.AICategory;
 import com.top_logic.basic.IdentifierUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.StringServices;
+import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.TLID;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Label;
@@ -65,6 +66,7 @@ import com.top_logic.ai.core.cost.Money;
 import com.top_logic.ai.core.document.DocumentContent;
 import com.top_logic.ai.core.document.GeneratedDocuments;
 import com.top_logic.ai.core.execution.model.AgentExecution;
+import com.top_logic.ai.core.execution.model.AgentFile;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.AgentTask;
 import com.top_logic.ai.core.execution.model.GeneratedDocument;
@@ -75,6 +77,8 @@ import com.top_logic.ai.core.execution.model.UserMemory;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.screenshots.ScreenshotService;
 import com.top_logic.ai.core.screenshots.model.Screenshot;
+import com.top_logic.ai.core.security.ReadFilter;
+import com.top_logic.ai.core.session.ConversationFiles;
 import com.top_logic.ai.core.session.Part;
 import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
 import com.top_logic.ai.core.session.persist.InterruptedTranscript;
@@ -1644,6 +1648,11 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * prompt again.
 	 * </p>
 	 *
+	 * <p>
+	 * The files of the removed messages are deleted, see
+	 * {@link #truncateConversation(AgentSession, int, Set)} for keeping some of them.
+	 * </p>
+	 *
 	 * @param session
 	 *        the session to truncate; {@code null} is a no-op
 	 * @param keepTurns
@@ -1651,6 +1660,24 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * @return how many turns were removed
 	 */
 	public int truncateConversation(AgentSession session, int keepTurns) {
+		return truncateConversation(session, keepTurns, Set.of());
+	}
+
+	/**
+	 * Drops the tail of a session's recorded conversation as
+	 * {@link #truncateConversation(AgentSession, int)} does, but keeps some files of the removed
+	 * messages.
+	 *
+	 * @param session
+	 *        the session to truncate; {@code null} is a no-op
+	 * @param keepTurns
+	 *        how many turns to keep, counted from the start of the session
+	 * @param keepFiles
+	 *        the {@link Part.FilePart#fileId() identifiers} of the files
+	 *        that are not deleted, because the message that takes the place of a removed one has them
+	 * @return how many turns were removed
+	 */
+	public int truncateConversation(AgentSession session, int keepTurns, Set<String> keepFiles) {
 		if (session == null || keepTurns < 0) {
 			return 0;
 		}
@@ -1659,6 +1686,7 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 			int seen = 0;
 			int removed = 0;
 			List<AgentExecution> doomed = new ArrayList<>();
+			List<Turn> dropped = new ArrayList<>();
 			for (AgentExecution execution : executionsOf(session)) {
 				if (execution.getParentExecution() != null) {
 					// A sub-agent run is not part of the chat stream; it goes with its parent.
@@ -1675,13 +1703,14 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 					continue;
 				}
 				removed += count - keepHere;
+				dropped.addAll(rows.subList(keepHere, count));
 				if (keepHere == 0) {
 					doomed.add(execution);
-					continue;
 				}
-				for (Turn row : rows.subList(keepHere, count)) {
-					row.tDelete();
-				}
+			}
+			deleteFiles(session, dropped, keepFiles);
+			for (Turn row : dropped) {
+				row.tDelete();
 			}
 			if (!doomed.isEmpty()) {
 				deleteExecutions(doomed);
@@ -1696,6 +1725,80 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 			return Integer.valueOf(removed);
 		}
 		}).intValue();
+	}
+
+	/**
+	 * The identifiers of the files that belong to the messages of the given turns.
+	 *
+	 * <p>
+	 * A turn whose content cannot be read is skipped and logged. Its files stay until the session is
+	 * deleted.
+	 * </p>
+	 */
+	private static Set<String> fileIdsOf(List<Turn> rows) {
+		Set<String> result = new LinkedHashSet<>();
+		for (Turn row : rows) {
+			try {
+				result.addAll(ConversationLogSerializer.fileIds(TurnRecords.read(row)));
+			} catch (IOException | RuntimeException ex) {
+				Logger.warn("Cannot look for files in the unreadable turn " + row.getTurnId() + ": "
+					+ ex.getMessage(), AgentExecutionStore.class);
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * Deletes the files of the given turns inside the caller's transaction, before the turns are deleted
+	 * themselves. A file that another turn of the conversation has as well stays.
+	 *
+	 * @param session
+	 *        The session of the turns.
+	 * @param dropped
+	 *        The turns that are about to be deleted.
+	 * @param keepFiles
+	 *        The identifiers of the files that stay although no remaining turn has them.
+	 */
+	private void deleteFiles(AgentSession session, List<Turn> dropped, Set<String> keepFiles) {
+		Set<String> obsolete = fileIdsOf(dropped);
+		obsolete.removeAll(keepFiles);
+		if (obsolete.isEmpty()) {
+			return;
+		}
+		List<Turn> remaining = new ArrayList<>(conversationTurns(session));
+		remaining.removeAll(dropped);
+		obsolete.removeAll(fileIdsOf(remaining));
+		for (AgentFile file : List.copyOf(session.getFiles())) {
+			if (obsolete.contains(ReadFilter.idOf(file))) {
+				file.tDelete();
+			}
+		}
+	}
+
+	/**
+	 * The files that belong to the given session, for the replay of its conversation.
+	 *
+	 * <p>
+	 * They are read by the application, not with the rights of the current account. An identifier of a
+	 * file that does not belong to the session yields nothing.
+	 * </p>
+	 *
+	 * @param session
+	 *        The session; must not be <code>null</code>.
+	 */
+	public static ConversationFiles filesOf(AgentSession session) {
+		return fileId -> getInstance().onWriterThread(() -> {
+			if (!session.tValid()) {
+				return null;
+			}
+			for (AgentFile file : session.getFiles()) {
+				if (fileId.equals(ReadFilter.idOf(file))) {
+					BinaryDataSource content = file.isExpired() ? null : file.getFile();
+					return content == null ? null : content.toData();
+				}
+			}
+			return null;
+		});
 	}
 
 	/** Deletes runs together with everything recorded under them. */
@@ -1743,8 +1846,8 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	/**
 	 * Deletes the given session with everything recorded under it: tasks, the interaction
 	 * requests of its executions, the executions themselves, and finally the session. Its
-	 * {@link AgentSession#getScreenshots() screenshots} are parts of the session and are deleted with
-	 * it.
+	 * {@link AgentSession#getScreenshots() screenshots}, {@link AgentSession#getDocuments() documents}
+	 * and {@link AgentSession#getFiles() files} are deleted with it.
 	 *
 	 * <p>
 	 * A run that is still live is asked to stop first. Cancellation is asynchronous - the loop
@@ -1783,6 +1886,9 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 			}
 			for (AgentExecution execution : executions) {
 				execution.tDelete();
+			}
+			for (AgentFile file : List.copyOf(session.getFiles())) {
+				file.tDelete();
 			}
 			session.tDelete();
 			tx.commit();
@@ -1824,7 +1930,8 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * <p>
 	 * A turn is matched by its ID: a missing one is created, a differing one updated, and a recorded
 	 * turn that {@code turns} no longer holds is deleted. The rating of a turn that stays is kept:
-	 * it is the user's, not the run's. Writing the same turns again writes nothing.
+	 * it is the user's, not the run's. The files of the message of a deleted turn are deleted with it.
+	 * Writing the same turns again writes nothing.
 	 * </p>
 	 *
 	 * @param execution
@@ -1866,8 +1973,11 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 			changed |= TurnRecords.apply(row, turn);
 		}
 		obsolete.addAll(existing.values());
-		for (Turn row : obsolete) {
-			row.tDelete();
+		if (!obsolete.isEmpty()) {
+			deleteFiles(execution.getSession(), obsolete, Set.of());
+			for (Turn row : obsolete) {
+				row.tDelete();
+			}
 			changed = true;
 		}
 		return changed;

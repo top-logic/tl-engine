@@ -8,6 +8,7 @@ package com.top_logic.ai.core.session;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -52,6 +53,8 @@ public class ConversationLog {
 	private final AtomicInteger _turnCounter = new AtomicInteger(0);
 
 	private volatile Turn _currentTurn;
+
+	private volatile ConversationFiles _files = ConversationFiles.NONE;
 
 	private final Turn.Observer _partForwarder = new Turn.Observer() {
 		@Override
@@ -134,7 +137,23 @@ public class ConversationLog {
 		return _turns.size();
 	}
 
-	/** Registers an observer for turn lifecycle events. */
+	/**
+	 * The files the {@link Part.FilePart}s of this log refer to.
+	 */
+	public ConversationFiles files() {
+		return _files;
+	}
+
+	/**
+	 * Sets the {@link #files()}.
+	 *
+	 * @param files
+	 *        The files of the conversation this log records; must not be <code>null</code>.
+	 */
+	public void setFiles(ConversationFiles files) {
+		_files = Objects.requireNonNull(files, "Files must not be null.");
+	}
+
 	/**
 	 * Removes the turn at the given index and every turn after it.
 	 *

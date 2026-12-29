@@ -1368,7 +1368,7 @@
 			    <!-- Note: Newer than the version requested by kafka-clients. -->
 			    <groupId>at.yawk.lz4</groupId>
 			    <artifactId>lz4-java</artifactId>
-			    <version>1.16.0</version>
+			    <version>1.17.1</version>
 			</dependency>
 			<dependency>
 			    <groupId>org.apache.lucene</groupId>

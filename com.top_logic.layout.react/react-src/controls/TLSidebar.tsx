@@ -6,7 +6,7 @@ import {
 import type { TLCellProps } from 'tl-react-bridge';
 import { Menu, MenuItem, MenuHeader, MenuSeparator, menuItemClassName } from 'tl-react-bridge';
 
-import { childrenOf, drawnItems, flyoutEntries, hasDividerBefore } from './sidebarItems';
+import { childrenOf, drawnItems, findCommandItem, flyoutEntries, hasDividerBefore } from './sidebarItems';
 import type {
   NavItem, CommandItemInfo, GroupItemInfo, SectionItemInfo, SidebarItemData,
 } from './sidebarItems';
@@ -432,8 +432,8 @@ const TLSidebar: React.FC<TLCellProps> = ({ controlId }) => {
   }, [sendCommand, activeItemId, drawerVisible]);
 
   const handleExecute = useCallback((itemId: string) => {
-    sendCommand('executeCommand', { itemId });
-  }, [sendCommand]);
+    sendCommand('executeCommand', { itemId }, { fileChooser: findCommandItem(items, itemId)?.fileChooser });
+  }, [sendCommand, items]);
 
   const handleToggleCollapse = useCallback(() => {
     sendCommand('toggleCollapse', {});

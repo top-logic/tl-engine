@@ -217,7 +217,7 @@ public class LiveExecutability {
 	 * trigger supplying the main argument, without inputs, or for a channel without declared type.
 	 */
 	private TLClass mainValueType() {
-		if (_arguments.getTrigger() != null || _inputChannels.isEmpty()) {
+		if (_arguments.getTrigger() != null || _arguments.getMainParameter() != null || _inputChannels.isEmpty()) {
 			return null;
 		}
 		return _inputChannels.get(0).getValueType();

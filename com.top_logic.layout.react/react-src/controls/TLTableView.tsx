@@ -1,8 +1,8 @@
-import { BACKGROUND_COMMAND, BACKGROUND_REPORT, React, isCommandKeyHeld, useTLState, useTLCommand, registerPendingFlush, unregisterPendingFlush, TLChild, useI18N, KeyboardScopeProvider, useKeyboardBinding, writeDragPayload, runningDrag, onDragEnd, afterDragImage, readDragPayload, dragKindAccepted, dragModes, DROP_MODE_ORDERED, flatZoneSplit, treeZoneSplit, dropZoneAt, startPointerDrag, useFill, useFlowRegion, rootClassName, stateAttr, tokenPx, useTokenPx, useListReorder, reorderState, usePendingValue, usePopover, ThemeIcon, tooltipProps, TOOLTIP_WHEN_CLIPPED, createPortal, isEditorTarget, useFocusAfterRemove, usePart, StateBadge, ICON_SORT_ASC, ICON_SORT_DESC, ICON_FILTER, ICON_GROUP, ICON_SAVE, ICON_CONFIRM, ICON_CANCEL, ICON_TRANSFER, useDisplayClass, separatorMove, separatorStep, movedSize, isInteractiveTarget, isOperableTarget, useTableViewPreferences, isCompositionKey, scrollingAncestor, useFocusEntry } from 'tl-react-bridge';
+import { BACKGROUND_COMMAND, BACKGROUND_REPORT, React, isCommandKeyHeld, useTLState, useTLCommand, registerPendingFlush, unregisterPendingFlush, TLChild, useI18N, KeyboardScopeProvider, useKeyboardBinding, writeDragPayload, runningDrag, onDragEnd, afterDragImage, readDragPayload, dragKindAccepted, dragModes, DROP_MODE_ORDERED, flatZoneSplit, treeZoneSplit, dropItemAt, dropZoneAt, startPointerDrag, useFill, useFlowRegion, rootClassName, stateAttr, tokenPx, useTokenPx, useListReorder, reorderState, usePendingValue, usePopover, ThemeIcon, tooltipProps, TOOLTIP_WHEN_CLIPPED, createPortal, isEditorTarget, useFocusAfterRemove, usePart, StateBadge, ICON_SORT_ASC, ICON_SORT_DESC, ICON_FILTER, ICON_GROUP, ICON_SAVE, ICON_CONFIRM, ICON_CANCEL, ICON_TRANSFER, useDisplayClass, separatorMove, separatorStep, movedSize, isInteractiveTarget, isOperableTarget, useTableViewPreferences, isCompositionKey, scrollingAncestor, useFocusEntry } from 'tl-react-bridge';
 import { ButtonDefaults, isContextMenuKey, useMenuTarget, REPORTS_CONTEXT_MENU, MENU_TARGET_STATE } from 'tl-react-bridge';
 import { FOCUSABLE_SELECTOR, editableInRow, focusTargetInRow, focusablesIn, rowCells } from './tableRowFocus';
-import type { TLCellProps, TLDropZone, TLDropMarker, TLRunningDrag } from 'tl-react-bridge';
-import { DropHint, NO_DRAG_IMAGE } from 'tl-react-bridge';
+import type { FileDropPlace, TLCellProps, TLDropZone, TLRunningDrag } from 'tl-react-bridge';
+import { DropHint, DROP_MARKER_STATE, NO_DRAG_IMAGE, useFileDrop } from 'tl-react-bridge';
 import { fullCount as fullCountOf, fullIndex, shownColumns, shownCount } from './compactColumns';
 import { fixedLayout } from './fixedColumns';
 import type { HintAnchor, DropVerdict } from 'tl-react-bridge';
@@ -613,12 +613,23 @@ const CMD_TRANSFER_VALUE = 'transferValue';
  */
 const TRANSFER_TARGETS = 'transferTargets';
 
-/** State word (drag.css) of each marker drawn at a row. */
-const ROW_MARKER_STATE: Record<Exclude<TLDropMarker, 'control'>, string> = {
-  before: 'drop-before',
-  after: 'drop-after',
-  into: 'drop-onto',
-};
+/**
+ * Which row an event points at and the zone within it, split as the given drop modes need, or no row
+ * where the pointer is beside the rows or the rows have no zones.
+ *
+ * @param treeZones Whether a row is split like a node of a tree.
+ */
+function placeAt(event: React.DragEvent, modes: readonly string[], treeZones: boolean): FileDropPlace {
+  const zoneSplit = treeZones ? treeZoneSplit(modes) : flatZoneSplit(modes);
+  if (zoneSplit !== 'none') {
+    const rowElement = dropItemAt(event, '.tl-table__row', '.tl-table');
+    const key = rowElement?.dataset.dropRow;
+    if (rowElement && key) {
+      return { key, zone: dropZoneAt(event.clientY, rowElement, zoneSplit) };
+    }
+  }
+  return { key: null, zone: 'none' };
+}
 
 /** Where a running drag hovers the table: a row and the zone within it, or beside the rows. */
 interface DropState {
@@ -1504,22 +1515,14 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
     afterDragImage(() => { if (runningDrag()) setDraggedRow(dragged); });
   }, [controlId, dragKind]);
 
-  /**
-   * Which row an event points at and the zone within it, split as the drop modes announced for the
-   * dragged kind need, or no row where the pointer is beside the rows or the rows have no zones.
-   */
+  // Files dragged from outside the browser, by operations of their own.
+  const fileDrop = useFileDrop((event, modes) => placeAt(event, modes, dropTreeZones));
+
+  /** Where a dragged object is, see {@link placeAt}, by the drop modes announced for its kind. */
   const dropTargetAt = React.useCallback(
     (event: React.DragEvent): { row: string | null; zone: TLDropZone } => {
-      const modes = dragModes(event.dataTransfer, dropModes, dropModesByKind);
-      const zoneSplit = dropTreeZones ? treeZoneSplit(modes) : flatZoneSplit(modes);
-      if (zoneSplit !== 'none' && event.target instanceof Element) {
-        const rowElement = event.target.closest('.tl-table__row') as HTMLElement | null;
-        const key = rowElement?.dataset.dropRow;
-        if (rowElement && key) {
-          return { row: key, zone: dropZoneAt(event.clientY, rowElement, zoneSplit) };
-        }
-      }
-      return { row: null, zone: 'none' };
+      const { key, zone } = placeAt(event, dragModes(event.dataTransfer, dropModes, dropModesByKind), dropTreeZones);
+      return { row: key, zone };
     }, [dropModes, dropModesByKind, dropTreeZones]);
 
   const handleRootDragOver = React.useCallback((event: React.DragEvent) => {
@@ -2498,9 +2501,9 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
 
   // The marker the server's verdict names, at the row it names; a refusal at the hovered row.
   const dropWord = (row: RowState) => {
-    if (!dropState) return undefined;
+    if (!dropState) return fileDrop.itemState(row.id);
     if (dropRefused) return dropState.row === row.id ? 'drop-refused' : undefined;
-    return dropMarker && dropMarker !== 'control' && dropMarkerKey === row.id ? ROW_MARKER_STATE[dropMarker] : undefined;
+    return dropMarker && dropMarker !== 'control' && dropMarkerKey === row.id ? DROP_MARKER_STATE[dropMarker] : undefined;
   };
   const draggedWord = (row: RowState) =>
     draggedRow && (row.id === draggedRow.id || (draggedRow.selection && isSelected(row))) ? 'dragging' : undefined;
@@ -2528,11 +2531,22 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
       data-tl-column-lines={viewColumnLines ? '' : undefined}
       data-tl-state={stateAttr(flowing && 'flowing', dropState && (dropRefused
           ? dropState.row === null && 'drop-refused'
-          : dropMarker === 'control' && 'drop-onto'))}
-      onDragOver={handleRootDragOver}
-      onDragLeave={handleRootDragLeave}
-      onDrop={handleRootDrop}
+          : dropMarker === 'control' && 'drop-onto'), fileDrop.rootState)}
+      aria-busy={fileDrop.busy || undefined}
+      onDragOver={(event) => {
+        fileDrop.onDragOver(event);
+        handleRootDragOver(event);
+      }}
+      onDragLeave={(event) => {
+        fileDrop.onDragLeave(event);
+        handleRootDragLeave(event);
+      }}
+      onDrop={(event) => {
+        fileDrop.onDrop(event);
+        handleRootDrop(event);
+      }}
     >
+      {fileDrop.overlay}
       {/* Why the target under the running drag refuses it: a tl-popover in the document body, so that
           neither the table's scrolling nor its clipping can hide it. */}
       {dropRefused && dropVerdict?.reason && (

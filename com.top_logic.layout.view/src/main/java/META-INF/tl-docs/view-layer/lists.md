@@ -1,5 +1,5 @@
 ---
-description: Read before showing a selectable list of objects in a .view.xml in the style of a contact or message list - <data-list> (DataListElement, client TLDataList, design system tl-list) with rows, inputs, observed-types, lines (attribute / value / emphasis), <leading> avatar or icon, <trailing> metadata text or badge or a template with element-channel (e.g. a status pill with a tooltip), group-by, selection and count channels, excluding rows from the selection with selectable, search, a list in a collapsible <side-rail>, header commands, row-commands / row-channel / row-actions, row-css-class, and a <context-menu> around the list.
+description: Read before showing a selectable list of objects in a .view.xml in the style of a contact or message list - <data-list> (DataListElement, client TLDataList, design system tl-list) with rows, inputs, observed-types, lines (attribute / value / emphasis), <leading> avatar or icon, <trailing> metadata text or badge or a template with element-channel (e.g. a status pill with a tooltip), group-by, selection and count channels, excluding rows from the selection with selectable, search, a list in a collapsible <side-rail>, header commands, row-commands / row-channel / row-actions, files dropped on the list or an entry (<drops> with <file-drop>), row-css-class, and a <context-menu> around the list.
 order: 62
 ---
 
@@ -173,6 +173,9 @@ A change of the row object recomputes the text, its color and the tooltip togeth
   `row-actions` says when the trigger shows: `hover` (default, on pointing at the entry and on
   keyboard focus in it, always on a touch device), `always` or `none`. The menu is the frame's, so
   a list outside an `<app-shell>` shows no trigger.
+- **Files from the desktop** are dropped on the list as a whole, or on an entry: `<drops>` holds
+  `<file-drop>` elements with the `target` `list` or `row`, and an `<upload-command drop="true">` among
+  the `<commands>` makes the list its surface. See [dropping files](doc:view-layer/file-drop).
 
 ## Context menu
 

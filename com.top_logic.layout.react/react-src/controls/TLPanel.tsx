@@ -3,7 +3,7 @@ import {
   rootClassName, stateAttr,
   ThemeIcon, ButtonDefaults, useStandaloneKeyboardScope, usePart, SurfaceProvider, useSurface, panelSurface,
   isInteractiveWithin, useFloatingFrame, FloatingFrame, FloatingRail, FieldExplanation, explanationTooltip, tooltipProps,
-  useDisplayClass,
+  useDisplayClass, useFileDrop, WHOLE_CONTROL,
 } from 'tl-react-bridge';
 import type { TLCellProps, Surface } from 'tl-react-bridge';
 import { ToolbarKeepsLabels } from './TLToolbar';
@@ -77,6 +77,9 @@ function ownedByHead(event: React.MouseEvent<HTMLElement>): boolean {
  * - child: ChildDescriptor (absent while the panel is shown in a browser window of its own)
  * - errorMessage: string (validation error displayed below the content, may be absent)
  * - errorIcon: string (encoded theme icon displayed in front of the error message)
+ *
+ * - fileDrops, fileDropVerdicts: files dragged from outside the browser that can be dropped anywhere on the panel,
+ *     see useFileDrop
  *
  * The panel is a frame for floating elements (useFloatingFrame): an element floating in its content - a floating
  * action button - is placed against the edges of its body and stays there while the body scrolls.
@@ -178,6 +181,8 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
   const floating = useFloatingFrame();
   const Button = usePart('Button');
   const Card = usePart('Card');
+  // Minimized, the head is the target; maximized, the panel as it covers its container.
+  const fileDrop = useFileDrop(WHOLE_CONTROL);
 
   if (isHidden) {
     return null;
@@ -237,10 +242,11 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
 
   const className = rootClassName(state, 'tl-panel', fullLine && 'tl-panel--full-line',
     hoverActions && 'tl-panel--hover-actions', fillClass);
-  const stateWords = stateAttr(isMinimized && 'minimized', isMaximized && 'maximized');
+  const stateWords = stateAttr(isMinimized && 'minimized', isMaximized && 'maximized', fileDrop.rootState);
 
   const content = (
     <>
+      {fileDrop.overlay}
       {hasHeader && (
         <div className="tl-titlebar" onDoubleClick={handleHeadDoubleClick} onClick={handleHeadClick}>
           {hasTitle && <h2 className="tl-titlebar__title tl-type-heading-sm" {...tooltipProps(explanation)}>{title}</h2>}
@@ -345,11 +351,13 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
   // panel, so its content stays mounted.
   return card ? (
     <Card id={controlId} level={surface.level} elevated={appearance === 'elevated-card'} className={className}
-      data-tl-state={stateWords} style={panelStyle}>
+      data-tl-state={stateWords} aria-busy={fileDrop.busy || undefined} style={panelStyle}
+      onDragOver={fileDrop.onDragOver} onDragLeave={fileDrop.onDragLeave} onDrop={fileDrop.onDrop}>
       {content}
     </Card>
   ) : (
-    <div id={controlId} className={className} data-tl-state={stateWords} style={panelStyle}>
+    <div id={controlId} className={className} data-tl-state={stateWords} aria-busy={fileDrop.busy || undefined}
+      style={panelStyle} onDragOver={fileDrop.onDragOver} onDragLeave={fileDrop.onDragLeave} onDrop={fileDrop.onDrop}>
       {content}
     </div>
   );

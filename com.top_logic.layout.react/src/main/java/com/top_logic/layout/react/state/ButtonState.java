@@ -305,6 +305,9 @@ public interface ButtonState extends com.top_logic.layout.react.state.ControlSta
 	/** @see #getBadge() */
 	String BADGE__PROP = "badge";
 
+	/** @see #getFileChooser() */
+	String FILE_CHOOSER__PROP = "fileChooser";
+
 	/**
 	 * The label of the button.
 	 */
@@ -481,6 +484,22 @@ public interface ButtonState extends com.top_logic.layout.react.state.ControlSta
 	 * Checks, whether {@link #getBadge()} has a value.
 	 */
 	boolean hasBadge();
+
+	/**
+	 * The file chooser a click opens, together with sending its command, for a button whose command
+	 * uploads files. Absent: a click opens none.
+	 */
+	com.top_logic.layout.react.state.FileChooser getFileChooser();
+
+	/**
+	 * @see #getFileChooser()
+	 */
+	com.top_logic.layout.react.state.ButtonState setFileChooser(com.top_logic.layout.react.state.FileChooser value);
+
+	/**
+	 * Checks, whether {@link #getFileChooser()} has a value.
+	 */
+	boolean hasFileChooser();
 
 	@Override
 	com.top_logic.layout.react.state.ButtonState setHidden(boolean value);

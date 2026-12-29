@@ -72,6 +72,10 @@ public abstract class RenderExpression extends SearchExpression {
 				throw new UncheckedIOException(inner);
 			}
 		} catch (Throwable ex) {
+			if (definitions.isCancelled()) {
+				// The cancellation ends the evaluation, it is no failure to render.
+				throw ex;
+			}
 			try {
 				RenderErrorUtil.produceErrorOutput(context, out, I18NConstants.ERROR_VIEW_CREATION, "Rendering dynamic contents failed.", ex,
 					HtmlMacro.class);

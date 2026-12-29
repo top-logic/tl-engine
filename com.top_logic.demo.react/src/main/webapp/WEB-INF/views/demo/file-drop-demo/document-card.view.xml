@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!-- A document as a card of the board of the file drop demo: its name and its content type. -->
+<view>
+	<channels>
+		<channel name="document"/>
+		<derived-channel name="name"
+			expr="$document.get(`demo.files:Document#name`)"
+			inputs="document"
+		/>
+		<derived-channel name="contentType"
+			expr="$document.get(`demo.files:Document#contentType`)"
+			inputs="document"
+		/>
+	</channels>
+	<stack gap="compact">
+		<text
+			input="name"
+			variant="label"
+		/>
+		<text input="contentType"/>
+	</stack>
+</view>

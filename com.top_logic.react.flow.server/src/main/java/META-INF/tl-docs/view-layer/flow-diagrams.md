@@ -1,5 +1,5 @@
 ---
-description: Read before putting a <flow-diagram> into a .view.xml or adding a diagram element type - the createChart script and its inputs, the reactFlow* functions, the size of a diagram and its view (layout to the offered space, Gantt viewport, reactFlowChart fixedView), the selection channel shared with tables and forms (reactFlowSelection, selectable reactFlowGraphEdge, selection-mode for multiple selection, the ctrl+drag selection rectangle, empty-area-selection for the object a click on the empty area selects), the context menu of a diagram through <context-menu input="..."> on the selection channel, dropping table rows or tree nodes onto a diagram (<drop target="node|diagram"> with x / y / x-as / y-as, reactFlowDropRegion, FlowDiagramControl.setDropTarget, Widget.dropTarget, nodeAt), and the drawing rule for widgets (one top-level SVG element carrying the widget's id).
+description: Read before putting a <flow-diagram> into a .view.xml or adding a diagram element type - the createChart script and its inputs, the reactFlow* functions, the size of a diagram and its view (layout to the offered space, Gantt viewport, reactFlowChart fixedView), the selection channel shared with tables and forms (reactFlowSelection, selectable reactFlowGraphEdge, selection-mode for multiple selection, the ctrl+drag selection rectangle, empty-area-selection for the object a click on the empty area selects), the context menu of a diagram through <context-menu input="..."> on the selection channel, dropping table rows or tree nodes onto a diagram (<drop target="node|diagram"> with x / y / x-as / y-as) or files from the desktop (<file-drop>, reactFlowDropRegion, FlowDiagramControl.setDropTarget, Widget.dropTarget, nodeAt), and the drawing rule for widgets (one top-level SVG element carrying the widget's id).
 order: 75
 ---
 
@@ -136,6 +136,16 @@ A `<flow-diagram>` declares `<drop>` exactly as a [table](doc:view-layer/tables#
     </with-transaction>
   </drop>
 </flow-diagram>
+```
+
+**Files from the desktop.** A `<file-drop>` takes files on the free area of the diagram or on a node, with the same `target`s and the point as `x` and `y`; see [dropping files](doc:view-layer/file-drop). Here a dropped picture is pinned where it was dropped:
+
+```xml
+<file-drop accept="image/*" target="diagram">
+  <with-transaction>
+    <execute-script function="{ pin = new(`demo.files:Pin`); $pin.set(`demo.files:Pin#name`, label($file)); $pin.set(`demo.files:Pin#picture`, $file); $pin.set(`demo.files:Pin#x`, $x); $pin.set(`demo.files:Pin#y`, $y); $pin; }"/>
+  </with-transaction>
+</file-drop>
 ```
 
 **Underneath**: the user object of a widget never reaches the client, so the server tells it which widgets have one - the derived flag `Widget.dropTarget`, which `FlowDiagramControl` brings up to date before it serializes the diagram and before it sends a patch, so a user object set later reaches the client. The GWT control answers `nodeAt(clientX, clientY, findNode)` - the client-side ID of the node, the point through the inverse `getScreenCTM()` of the SVG minus the origin of the node, and the node's place on the screen - and knows no drag and drop otherwise; `TLFlowDiagram.tsx` handles `dragover` and `drop` with the helpers of `tl-react-bridge` (`dragKindAccepted`, `dragModes`, `putDropPoint`, `DropHint`) and sends `drop` / `dropProbe` with the node as `targetKey` and the point as `x` / `y`. `FlowDiagramControl.setDropTarget(…)` takes any `DropTarget`; a recorded drop names its node by the key of the node's user object.

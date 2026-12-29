@@ -17,20 +17,33 @@ import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
+import jakarta.servlet.http.Part;
+
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.basic.ThemeImage;
 import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.react.ReactImages;
+import com.top_logic.layout.react.UploadHandler;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.ReactParam;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
+import com.top_logic.layout.react.control.dnd.DropPlace;
+import com.top_logic.layout.react.control.dnd.DropSupport;
+import com.top_logic.layout.react.control.dnd.DropUploadArguments;
+import com.top_logic.layout.react.control.dnd.DropZone;
+import com.top_logic.layout.react.control.dnd.FileDropProbeArguments;
+import com.top_logic.layout.react.control.dnd.FileDropSurface;
+import com.top_logic.layout.react.control.dnd.ItemDropPlace;
+import com.top_logic.layout.react.control.dnd.UploadDropTarget;
 import com.top_logic.layout.react.control.overlay.ContextMenuContribution;
 import com.top_logic.layout.react.control.overlay.ContextMenuOpener;
 import com.top_logic.layout.react.control.overlay.ContextMenuSupport;
 import com.top_logic.layout.react.control.overlay.ContextMenuTarget;
 import com.top_logic.layout.react.control.selection.ItemSelector;
+import com.top_logic.layout.react.control.upload.UploadArguments;
 import com.top_logic.layout.react.state.DataListState;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
@@ -41,6 +54,7 @@ import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.ViewCommand;
 import com.top_logic.layout.view.command.ViewCommandModel;
 import com.top_logic.layout.view.command.ViewCommands;
+import com.top_logic.layout.view.dnd.DeclaredDrop;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.list.DataListElement.Config;
 import com.top_logic.layout.view.list.DataListElement.LineConfig;
@@ -65,6 +79,8 @@ import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.table.SelectionMode;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.Resources;
+
+import de.haumacher.msgbuf.data.DataObject;
 
 /**
  * React control for {@code <data-list>}.
@@ -104,7 +120,7 @@ import com.top_logic.util.Resources;
  * {@link #CMD_CONTEXT_MENU}. The selection stays as it is.
  * </p>
  */
-public class DataListControl extends ReactControl implements ItemSelector {
+public class DataListControl extends ReactControl implements ItemSelector, UploadHandler {
 
 	/** The client component rendering the list. */
 	public static final String REACT_MODULE = "TLDataList";
@@ -225,6 +241,9 @@ public class DataListControl extends ReactControl implements ItemSelector {
 	/** The row objects of the last serialisation, by their id, for the {@code select} lookup. */
 	private Map<String, TLObject> _rowsById = Map.of();
 
+	/** Takes files dropped on the list, for its declared drops and its header commands. */
+	private final FileDropSurface _fileDrops;
+
 	/**
 	 * Creates a {@link DataListControl}.
 	 *
@@ -233,10 +252,13 @@ public class DataListControl extends ReactControl implements ItemSelector {
 	 * @param trailingContent
 	 *        The {@link TrailingConfig#getContent() template} instantiated after the lines of each
 	 *        row, empty for none.
+	 * @param drops
+	 *        The declared drops, in declaration order.
 	 */
 	DataListControl(ViewContext context, Config config, RowFunctions rowFunctions, List<ViewCommand> commands,
 			List<ViewCommand.Config> commandConfigs, List<ViewCommand> rowCommands,
-			List<ViewCommand.Config> rowCommandConfigs, List<UIElement> trailingContent) {
+			List<ViewCommand.Config> rowCommandConfigs, List<UIElement> trailingContent,
+			List<DeclaredDrop> drops) {
 		super(context, null, REACT_MODULE);
 		_context = context;
 
@@ -299,6 +321,13 @@ public class DataListControl extends ReactControl implements ItemSelector {
 		if (!_commandModels.isEmpty()) {
 			addAttachListener(() -> _commandModels.forEach(model -> model.attach(context.getModelScope())));
 			addDetachListener(() -> _commandModels.forEach(ViewCommandModel::detach));
+		}
+
+		_fileDrops = new FileDropSurface(this, context, this::putState, this::dropPlace, UploadDropTarget::offeredState);
+		_fileDrops.setCommands(() -> _commandModels);
+		addCleanupAction(_fileDrops::cleanup);
+		if (!drops.isEmpty()) {
+			_fileDrops.setDeclared(DeclaredDrop.bind(context, this, _fileDrops::refresh, drops));
 		}
 
 		// Row commands. The row reaches them through a channel visible only to them: a
@@ -426,6 +455,45 @@ public class DataListControl extends ReactControl implements ItemSelector {
 		}
 	}
 
+	/**
+	 * The place of a drop made on the row of the given id, or beside the rows.
+	 *
+	 * @see DropPlace.Resolver#place(String, DropZone)
+	 */
+	private DropPlace dropPlace(String rowId, DropZone zone) {
+		if (rowId == null || zone == DropZone.NONE) {
+			return ItemDropPlace.CONTROL;
+		}
+		TLObject row = _rowsById.get(rowId);
+		return row == null ? null : new ItemDropPlace(rowId, row);
+	}
+
+	/**
+	 * Answers whether files hovering this list from outside the browser would be accepted.
+	 */
+	@ReactCommandHandler(value = DropSupport.CMD_FILE_DROP_PROBE, technical = true)
+	void handleFileDropProbe(FileDropProbeArguments args) {
+		_fileDrops.probe(args);
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * Applies a drop of files made on this list.
+	 * </p>
+	 */
+	@Override
+	public DataObject handleUpload(DisplayContext context, Collection<Part> parts) {
+		_fileDrops.upload(parts);
+		return null;
+	}
+
+	@Override
+	public Class<? extends UploadArguments> uploadArgumentsType() {
+		return DropUploadArguments.class;
+	}
+
 	@Override
 	public SelectionMode getSelectionMode() {
 		return SelectionMode.SINGLE;
@@ -540,6 +608,9 @@ public class DataListControl extends ReactControl implements ItemSelector {
 	 */
 	@Override
 	public ExecutableState scriptingCommandState(String command) {
+		if (UploadArguments.COMMAND_NAME.equals(command)) {
+			return _fileDrops.uploadState();
+		}
 		if (CMD_CONTEXT_MENU.equals(command) && !_contextMenuSupport.isEnclosed()) {
 			return ExecutableState.NOT_EXEC_HIDDEN;
 		}
@@ -552,7 +623,8 @@ public class DataListControl extends ReactControl implements ItemSelector {
 	 */
 	@Override
 	protected Set<String> scriptingPresentationKeys() {
-		return presentationKeys(super.scriptingPresentationKeys(), ContextMenuSupport.REPORTS_CONTEXT_MENU);
+		return presentationKeys(super.scriptingPresentationKeys(), ContextMenuSupport.REPORTS_CONTEXT_MENU,
+			DropSupport.FILE_DROP_VERDICTS);
 	}
 
 	/** Displays the given rows, and adjusts the selection to them. */

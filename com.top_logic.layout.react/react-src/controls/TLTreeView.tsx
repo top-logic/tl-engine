@@ -1,6 +1,6 @@
-import { BACKGROUND_COMMAND, React, isCommandKeyHeld, useTLState, useTLCommand, TLChild, rootClassName, stateAttr, useTokenPx, afterDragImage, useI18N, usePart, isEditorTarget, writeDragPayload, runningDrag, onDragEnd, readDragPayload, dragKindAccepted, dragModes, treeZoneSplit, dropZoneAt } from 'tl-react-bridge';
-import type { TLCellProps, TLDropZone, TLDropMarker } from 'tl-react-bridge';
-import { DropHint, NO_DRAG_IMAGE } from 'tl-react-bridge';
+import { BACKGROUND_COMMAND, React, isCommandKeyHeld, useTLState, useTLCommand, TLChild, rootClassName, stateAttr, useTokenPx, afterDragImage, useI18N, usePart, isEditorTarget, writeDragPayload, runningDrag, onDragEnd, readDragPayload, dragKindAccepted, dragModes, treeZoneSplit, dropItemAt, dropZoneAt } from 'tl-react-bridge';
+import type { FileDropPlace, TLCellProps, TLDropZone } from 'tl-react-bridge';
+import { DropHint, DROP_MARKER_STATE, NO_DRAG_IMAGE, useFileDrop } from 'tl-react-bridge';
 import { isContextMenuKey, useMenuTarget, REPORTS_CONTEXT_MENU, MENU_TARGET_STATE } from 'tl-react-bridge';
 import type { HintAnchor, DropVerdict } from 'tl-react-bridge';
 
@@ -28,13 +28,6 @@ interface DropState {
   probe: string | null;
 }
 
-/** State word (drag.css) of each marker drawn at a node. */
-const NODE_MARKER_STATE: Record<Exclude<TLDropMarker, 'control'>, string> = {
-  before: 'drop-before',
-  after: 'drop-after',
-  into: 'drop-onto',
-};
-
 /** How long a drag hovers the middle of a collapsed node before the node is expanded, in ms. */
 const AUTO_EXPAND_DELAY = 700;
 
@@ -47,6 +40,22 @@ const I18N_KEYS = {
 
 /** The indent of a level until the token is read: the toggle's width, size-control-sm. */
 const INDENT_FALLBACK_PX = 24;
+
+/**
+ * Which node an event points at and the zone within it, split as the given drop modes need, or no
+ * node where the pointer is beside the nodes or the nodes have no zones.
+ */
+function placeAt(e: React.DragEvent, modes: readonly string[]): FileDropPlace {
+  const zoneSplit = treeZoneSplit(modes);
+  if (zoneSplit !== 'none') {
+    const nodeElement = dropItemAt(e, '.tl-tree__node', '.tl-tree');
+    const key = nodeElement?.dataset.dropNode;
+    if (nodeElement && key) {
+      return { key, zone: dropZoneAt(e.clientY, nodeElement, zoneSplit) };
+    }
+  }
+  return { key: null, zone: 'none' };
+}
 
 /** What the expansion toggle of a node in the given state does. */
 function toggleLabel(i18n: Record<string, string>, expanded: boolean): string {
@@ -255,9 +264,13 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
     }
   }, []);
 
+  // Files dragged from outside the browser, by operations of their own.
+  const fileDrop = useFileDrop(placeAt);
+  const filePlace = fileDrop.place;
+
   // A drag hovering this tree may end without any event reaching it: a refused drop is not
   // dispatched here, and the source's dragend reaches the source's control only.
-  const dragHovers = dropState !== null;
+  const dragHovers = dropState !== null || filePlace !== null;
   React.useEffect(() => {
     if (!dragHovers) {
       cancelAutoExpand();
@@ -288,21 +301,11 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
     afterDragImage(() => { if (runningDrag()) setDraggedNode(dragged); });
   }, [controlId, dragKind]);
 
-  /**
-   * Which node an event points at and the zone within it, split as the drop modes announced for the
-   * dragged kind need, or no node where the pointer is beside the nodes or the nodes have no zones.
-   */
+  /** Where a dragged object is, see {@link placeAt}, by the drop modes announced for its kind. */
   const dropTargetAt = React.useCallback(
     (e: React.DragEvent): { node: string | null; zone: TLDropZone } => {
-      const zoneSplit = treeZoneSplit(dragModes(e.dataTransfer, dropModes, dropModesByKind));
-      if (zoneSplit !== 'none' && e.target instanceof Element) {
-        const nodeElement = e.target.closest('.tl-tree__node') as HTMLElement | null;
-        const key = nodeElement?.dataset.dropNode;
-        if (nodeElement && key) {
-          return { node: key, zone: dropZoneAt(e.clientY, nodeElement, zoneSplit) };
-        }
-      }
-      return { node: null, zone: 'none' };
+      const { key, zone } = placeAt(e, dragModes(e.dataTransfer, dropModes, dropModesByKind));
+      return { node: key, zone };
     }, [dropModes, dropModesByKind]);
 
   /** Expands a collapsed node once the drag rests on its middle for a while; cancels otherwise. */
@@ -325,6 +328,12 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
       }, AUTO_EXPAND_DELAY),
     };
   }, [nodes, cancelAutoExpand, sendCommand]);
+
+  React.useEffect(() => {
+    if (filePlace !== null) {
+      scheduleAutoExpand({ node: filePlace.key, zone: filePlace.zone });
+    }
+  }, [filePlace, scheduleAutoExpand]);
 
   const handleRootDragOver = React.useCallback((e: React.DragEvent) => {
     // Coarse acceptance from the payload's kind alone: during a drag the payload itself is
@@ -519,9 +528,9 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
 
   // The marker the server's verdict names, at the node it names; a refusal at the hovered node.
   const dropWord = (node: NodeState) => {
-    if (!dropState) return undefined;
+    if (!dropState) return fileDrop.itemState(node.id);
     if (dropRefused) return dropState.node === node.id ? 'drop-refused' : undefined;
-    return dropMarker && dropMarker !== 'control' && dropMarkerKey === node.id ? NODE_MARKER_STATE[dropMarker] : undefined;
+    return dropMarker && dropMarker !== 'control' && dropMarkerKey === node.id ? DROP_MARKER_STATE[dropMarker] : undefined;
   };
 
   return (
@@ -533,18 +542,29 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
       aria-multiselectable={isMulti || undefined}
       aria-activedescendant={cursorNode ? domId(cursorNode.id) : undefined}
       className={rootClassName(state, 'tl-tree', 'tl-type-body')}
-      data-tl-state={dropState ? (dropRefused
-        ? (dropState.node === null ? 'drop-refused' : undefined)
-        : (dropMarker === 'control' ? 'drop-onto' : undefined)) : undefined}
+      aria-busy={fileDrop.busy || undefined}
+      data-tl-state={stateAttr(dropState && (dropRefused
+        ? dropState.node === null && 'drop-refused'
+        : dropMarker === 'control' && 'drop-onto'), fileDrop.rootState)}
       tabIndex={0}
       onKeyDown={(e) => {
         handleContextKey(e);
         handleKeyDown(e);
       }}
-      onDragOver={handleRootDragOver}
-      onDragLeave={handleRootDragLeave}
-      onDrop={handleRootDrop}
+      onDragOver={(e) => {
+        fileDrop.onDragOver(e);
+        handleRootDragOver(e);
+      }}
+      onDragLeave={(e) => {
+        fileDrop.onDragLeave(e);
+        handleRootDragLeave(e);
+      }}
+      onDrop={(e) => {
+        fileDrop.onDrop(e);
+        handleRootDrop(e);
+      }}
     >
+      {fileDrop.overlay}
       {/* Why the target under the running drag refuses it, beside the pointer (DropHint). */}
       {dropRefused && dropVerdict?.reason && (
         <DropHint reason={dropVerdict.reason} start={hintAnchorRef.current} moveRef={hintMoveRef} />

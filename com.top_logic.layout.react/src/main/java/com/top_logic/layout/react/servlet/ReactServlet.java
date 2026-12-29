@@ -53,15 +53,17 @@ import com.top_logic.layout.basic.DefaultDisplayContext;
 import com.top_logic.layout.basic.fragments.Fragments;
 import com.top_logic.layout.internal.SubsessionWindow;
 import com.top_logic.layout.react.DataProvider;
-import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.TooltipContent;
 import com.top_logic.layout.react.TooltipProvider;
 import com.top_logic.layout.react.UploadHandler;
 import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ErrorSink;
+import com.top_logic.layout.react.control.ReactCommand;
 import com.top_logic.layout.react.control.ReactCommandAnswer;
 import com.top_logic.layout.react.control.ReactCommandTarget;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.upload.FileRequest;
+import com.top_logic.layout.react.control.upload.UploadParts;
 import com.top_logic.layout.react.control.upload.UploadSupport;
 import com.top_logic.layout.react.protocol.RouteRefusal;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue.PendingDownload;
@@ -224,8 +226,8 @@ public class ReactServlet extends TopLogicServlet {
 	private static final String ARG_PAGE_LOAD = "pageLoad";
 
 	/**
-	 * Name of the global command the client sends when it refused a selected file because it
-	 * exceeds the {@link UploadHandler#maxUploadSize() size limit} of the addressed control.
+	 * Name of the global command the client sends when it did not transmit files the user chose for
+	 * the addressed control, see {@link UploadRejection}.
 	 */
 	private static final String CMD_UPLOAD_REJECTED = "uploadRejected";
 
@@ -257,11 +259,17 @@ public class ReactServlet extends TopLogicServlet {
 	 */
 	private static final String ARG_COPIED = "copied";
 
-	/** Name of the {@link #CMD_UPLOAD_REJECTED} argument holding the name of the refused file. */
-	private static final String ARG_FILE_NAME = "fileName";
+	/**
+	 * Name of the {@link #CMD_UPLOAD_REJECTED} argument holding the
+	 * {@link UploadRejection#wireName() reason}.
+	 */
+	private static final String ARG_REASON = "reason";
 
-	/** Name of the {@link #CMD_UPLOAD_REJECTED} argument holding the size of the refused file. */
-	private static final String ARG_SIZE = "size";
+	/**
+	 * Name of the {@link #CMD_UPLOAD_REJECTED} argument listing the names of the refused files or
+	 * folders.
+	 */
+	private static final String ARG_FILE_NAMES = "fileNames";
 
 	/** Name of the HTTP header controlling the caching of a response. */
 	private static final String HEADER_CACHE_CONTROL = "Cache-Control";
@@ -893,15 +901,20 @@ public class ReactServlet extends TopLogicServlet {
 			ReactWindowRegistry registry, String windowName) {
 		// Capture the step for the script recorder before the command runs: the address is computed
 		// against the current (pre-command) tree — exactly the state a replay resolves it against.
-		recordCommand(queue, control, commandName, arguments);
+		ReactCommand step = recordCommand(queue, control, commandName, arguments);
 
 		DataObject reply = null;
 		Throwable failure = null;
+		FileRequest fileRequest = null;
 		boolean updateBefore = rootHandler != null ? rootHandler.enableUpdate(true) : false;
-		try {
-			reply = control.executeClientCommand(commandName, arguments);
-		} catch (RuntimeException | Error ex) {
-			failure = ex;
+		try (FileRequest.Collector files = new FileRequest.Collector(step == null ? null : step.getAddress())) {
+			try {
+				reply = control.executeClientCommand(commandName, arguments);
+			} catch (RuntimeException | Error ex) {
+				failure = ex;
+				files.discard();
+			}
+			fileRequest = files.getRequest();
 		} finally {
 			if (rootHandler != null) {
 				rootHandler.enableUpdate(updateBefore);
@@ -915,7 +928,7 @@ public class ReactServlet extends TopLogicServlet {
 		// from this command before the interaction delivers its updates.
 		registry.synthesizeModelEvents(windowName);
 
-		return answer(control, failure, reply,
+		return answer(control, failure, reply, fileRequest,
 			"@ReactCommandHandler(\"" + commandName + "\") on " + control.getClass().getName());
 	}
 
@@ -927,28 +940,33 @@ public class ReactServlet extends TopLogicServlet {
 	 *        What the control threw, <code>null</code> if it processed the request.
 	 * @param reply
 	 *        The reply of the control, <code>null</code> for none.
+	 * @param fileRequest
+	 *        The files the processing asks the user for, <code>null</code> for none.
 	 * @param description
 	 *        Names the operation for the log entry of a failure.
 	 */
 	private static String answer(ReactCommandTarget control, Throwable failure, DataObject reply,
-			String description) {
+			FileRequest fileRequest, String description) {
 		if (failure != null) {
-			CommandErrors.report(errorSink(control), failure, description, ReactServlet.class);
+			CommandErrors.report(CommandErrors.errorSink(control), failure, description, ReactServlet.class);
 			return ReactCommandAnswer.failure(CommandErrors.errorCode(failure), CommandErrors.text(failure),
 				CommandErrors.invalidInputScope(failure));
 		}
-		return ReactCommandAnswer.success(reply);
+		return ReactCommandAnswer.success(reply, fileRequest);
 	}
 
 	/**
 	 * Captures the command in the window's {@link ScriptRecorder}, see
 	 * {@link ScriptRecorder#capture(ReactControl, ReactControl, String, Map)}.
+	 *
+	 * @return The captured step, <code>null</code> if the command is not recorded.
 	 */
-	private void recordCommand(SSEUpdateQueue queue, ReactCommandTarget control, String commandName,
+	private ReactCommand recordCommand(SSEUpdateQueue queue, ReactCommandTarget control, String commandName,
 			Map<String, Object> arguments) {
 		if (control instanceof ReactControl reactControl) {
-			queue.getRecorder().capture(queue.getRootControl(), reactControl, commandName, arguments);
+			return queue.getRecorder().capture(queue.getRootControl(), reactControl, commandName, arguments);
 		}
+		return null;
 	}
 
 	/**
@@ -1150,8 +1168,8 @@ public class ReactServlet extends TopLogicServlet {
 	 */
 	private void handleUpload(HttpServletRequest request, HttpServletResponse response, HttpSession session)
 			throws IOException, ServletException {
-		String controlId = request.getParameter("controlId");
-		String windowName = request.getParameter("windowName");
+		String controlId = request.getParameter(UploadParts.CONTROL_ID_PART);
+		String windowName = request.getParameter(UploadParts.WINDOW_NAME_PART);
 		if (controlId == null) {
 			sendError(response, HttpServletResponse.SC_BAD_REQUEST, "Missing controlId parameter.");
 			return;
@@ -1217,16 +1235,16 @@ public class ReactServlet extends TopLogicServlet {
 					rejectTooLarge(response, control, limit, ex.getMessage());
 					return;
 				}
-				if (limit > 0) {
-					// A container that ignores the multipart configuration attribute has not checked
-					// the file sizes while parsing the body.
-					Part oversized = oversizedPart(parts, limit);
-					if (oversized != null) {
-						rejectTooLarge(response, control, limit,
-							"file '" + oversized.getSubmittedFileName() + "' of " + oversized.getSize() + " bytes");
-						return;
-					}
+				// A container that ignores the multipart configuration attribute has not checked the
+				// file sizes while parsing the body.
+				Part oversized = UploadSupport.oversizedPart((UploadHandler) control, parts);
+				if (oversized != null) {
+					rejectTooLarge(response, control, limit,
+						"file '" + oversized.getSubmittedFileName() + "' of " + oversized.getSize() + " bytes");
+					return;
 				}
+				// Captured before the upload is handled, like a command, see executeCommand(...).
+				parts = queue.getRecorder().captureUpload(queue.getRootControl(), control, parts);
 				reply = ((UploadHandler) control).handleUpload(displayContext, parts);
 			} catch (Throwable ex) {
 				failure = ex;
@@ -1244,21 +1262,8 @@ public class ReactServlet extends TopLogicServlet {
 			// delivers its updates - otherwise the upload's effect only shows after a later rebuild.
 			registry.synthesizeModelEvents(windowName);
 
-			sendJson(response, answer(control, failure, reply, "Upload on " + control.getClass().getName()));
+			sendJson(response, answer(control, failure, reply, null, "Upload on " + control.getClass().getName()));
 		}
-	}
-
-	/**
-	 * The first of the given parts whose size exceeds the given limit, <code>null</code> if all of
-	 * them stay within it.
-	 */
-	private static Part oversizedPart(Collection<Part> parts, long limit) {
-		for (Part part : parts) {
-			if (part.getSize() > limit) {
-				return part;
-			}
-		}
-		return null;
 	}
 
 	/**
@@ -1274,7 +1279,8 @@ public class ReactServlet extends TopLogicServlet {
 	 */
 	private void rejectTooLarge(HttpServletResponse response, ReactCommandTarget control, long limit, String cause)
 			throws IOException {
-		rejectUpload(response, control, HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE, uploadTooLarge(limit),
+		rejectUpload(response, control, HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE,
+			UploadRejection.TOO_LARGE.message(List.of(), limit),
 			"larger than the configured limit of " + limit + " bytes: " + cause);
 	}
 
@@ -1304,16 +1310,6 @@ public class ReactServlet extends TopLogicServlet {
 	}
 
 	/**
-	 * The message naming the upload size limit that was exceeded.
-	 *
-	 * @param limit
-	 *        The limit in bytes that was exceeded.
-	 */
-	private static ResKey uploadTooLarge(long limit) {
-		return I18NConstants.ERROR_UPLOAD_TOO_LARGE__LIMIT.fill(UploadSupport.sizeLabel(limit));
-	}
-
-	/**
 	 * Shows the given notice about a refused upload in the window of the given control.
 	 *
 	 * @param control
@@ -1322,7 +1318,7 @@ public class ReactServlet extends TopLogicServlet {
 	 *        Why the upload was refused.
 	 */
 	private void showUploadNotice(ReactCommandTarget control, ResKey message) {
-		ErrorSink sink = errorSink(control);
+		ErrorSink sink = CommandErrors.errorSink(control);
 		if (sink == null) {
 			Logger.warn("No ErrorSink available to show upload notice: " + message, ReactServlet.class);
 			return;
@@ -1331,9 +1327,8 @@ public class ReactServlet extends TopLogicServlet {
 	}
 
 	/**
-	 * Handles the {@link #CMD_UPLOAD_REJECTED} global command: the client refused a selected file
-	 * as larger than the {@link UploadHandler#maxUploadSize() size limit} of the addressed control
-	 * and did not transmit it, so the notice the user must see is produced here.
+	 * Handles the {@link #CMD_UPLOAD_REJECTED} global command: the client did not transmit files the
+	 * user chose for the addressed control, so the notice the user must see is produced here.
 	 */
 	private void handleUploadRejected(HttpServletRequest request, HttpServletResponse response,
 			HttpSession session, String windowName, String controlId, Map<String, Object> arguments)
@@ -1344,14 +1339,20 @@ public class ReactServlet extends TopLogicServlet {
 			return;
 		}
 		ReactCommandTarget control = controlId != null ? window.queue().getControl(controlId) : null;
-		Object fileName = arguments != null ? arguments.get(ARG_FILE_NAME) : null;
-		Object size = arguments != null ? arguments.get(ARG_SIZE) : null;
-		Logger.info("Upload of '" + fileName + "' (" + size + " bytes) refused by the client, larger than the "
-			+ "upload limit.", ReactServlet.class);
+		Object reason = arguments != null ? arguments.get(ARG_REASON) : null;
+		UploadRejection rejection = UploadRejection.fromWire(reason);
+		if (rejection == null) {
+			sendError(response, HttpServletResponse.SC_BAD_REQUEST, "Unknown reason of a refused upload: " + reason);
+			return;
+		}
+		List<String> names = arguments.get(ARG_FILE_NAMES) instanceof Collection<?> values
+			? values.stream().map(String::valueOf).toList()
+			: List.of();
+		Logger.info("Upload of " + names + " refused by the client: " + rejection.wireName(), ReactServlet.class);
 
 		long limit = control instanceof UploadHandler handler ? handler.maxUploadSize() : UploadSupport.maxUploadSize();
 		try (Interaction interaction = ReactWindowRegistry.forSession(session).beginInteraction()) {
-			showUploadNotice(control, uploadTooLarge(limit));
+			showUploadNotice(control, rejection.message(names, limit));
 		}
 		sendSuccess(response);
 	}
@@ -1445,7 +1446,7 @@ public class ReactServlet extends TopLogicServlet {
 		if (displayContext.isSet(InfoService.INFO_SERVICE_ENTRIES)) {
 			List<HTMLFragment> entries = displayContext.get(InfoService.INFO_SERVICE_ENTRIES);
 			if (!entries.isEmpty()) {
-				ErrorSink errorSink = errorSink(control);
+				ErrorSink errorSink = CommandErrors.errorSink(control);
 				if (errorSink != null) {
 					forwardToErrorSink(entries, errorSink);
 				} else {
@@ -1457,14 +1458,6 @@ public class ReactServlet extends TopLogicServlet {
 
 		// Collect and forward pending legacy control repaints.
 		forwardLegacyControlUpdates(displayContext, rootHandler, queue);
-	}
-
-	/**
-	 * The {@link ErrorSink} of the window the given command target lives in, or <code>null</code>
-	 * if the target is not a {@link ReactControl}.
-	 */
-	private static ErrorSink errorSink(ReactCommandTarget control) {
-		return control instanceof ReactControl rc ? rc.getReactContext().getErrorSink() : null;
 	}
 
 	private void forwardToErrorSink(List<HTMLFragment> entries, ErrorSink errorSink) {

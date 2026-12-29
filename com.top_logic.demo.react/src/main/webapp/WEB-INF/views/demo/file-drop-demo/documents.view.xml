@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The documents of the folder the including view binds to "folder", the selected one in "document".
+	
+	The panel is the surface of its "Upload" command (drop="true"): files are dropped anywhere on it,
+	also on its title bar and below the rows, and processed as if they were picked with the button. While
+	no folder is selected, or a locked one, the command is disabled, and the dragged files are refused with
+	the same reason as the tooltip of the button names.
+	
+	The menu of a document replaces its file: "Replace file" is an <upload-command> as well, which asks
+	for the file and gets the document of the row as argument beside it. The buttons of a row download and
+	delete the document, a double click downloads it.
+-->
+<view>
+	<channels>
+		<channel name="folder"
+			type="demo.files:Folder"
+		/>
+		<channel name="document"
+			type="demo.files:Document"
+		/>
+	</channels>
+	<panel>
+		<title>
+			<en>Documents</en>
+			<de>Dokumente</de>
+		</title>
+		<title-content>
+			<text input="folder"/>
+		</title-content>
+		<commands>
+			<upload-command
+				drop="true"
+				image="css:bi bi-upload"
+				inputs="folder"
+				placement="TOOLBAR"
+			>
+				<label>
+					<en>Upload</en>
+					<de>Hochladen</de>
+				</label>
+				<access>
+					<create
+						in="$folder"
+						reference="demo.files:Folder#documents"
+					/>
+				</access>
+				<executability>
+					<disabled-if expr="if($folder == null, #&quot;demo.fileDrop.noFolder&quot;, if($folder.get(`demo.files:Folder#locked`) == true, #&quot;demo.fileDrop.folderLocked&quot;.fill($folder.get(`demo.files:Folder#name`)), null))"/>
+				</executability>
+				<with-transaction>
+					<commitMessage>
+						<en>Uploaded document {0}.</en>
+						<de>Dokument {0} hochgeladen.</de>
+					</commitMessage>
+					<execute-script>
+						<function><![CDATA[{ document = new(`demo.files:Document`, $folder); $document.set(`demo.files:Document#name`, label($file)); $document.set(`demo.files:Document#data`, $file); $folder.add(`demo.files:Folder#documents`, $document); $document; }]]></function>
+					</execute-script>
+					<with-result>
+						<write-channel name="document"/>
+					</with-result>
+				</with-transaction>
+			</upload-command>
+		</commands>
+		<inset>
+			<text>
+				<label>
+					<en>Drop files anywhere on this panel to add them to the selected folder.</en>
+					<de>Legen Sie Dateien irgendwo auf diesem Bereich ab, um sie dem gewählten Ordner hinzuzufügen.</de>
+				</label>
+			</text>
+		</inset>
+		<context-menu target-channel="target">
+			<commands>
+				<upload-command
+					image="css:bi bi-arrow-repeat"
+					inputs="target as document"
+					multiple="false"
+					placement="CONTEXT_MENU"
+				>
+					<label>
+						<en>Replace file</en>
+						<de>Datei ersetzen</de>
+					</label>
+					<access>
+						<operation name="Write"
+							object="$document"
+							type="demo.files:Document"
+						/>
+					</access>
+					<executability>
+						<null-input-disabled/>
+						<disabled-if expr="if($document.container().get(`demo.files:Folder#locked`) == true, #&quot;demo.fileDrop.folderLocked&quot;.fill($document.container().get(`demo.files:Folder#name`)), null)"/>
+					</executability>
+					<with-transaction>
+						<execute-script>
+							<function><![CDATA[{ $document.set(`demo.files:Document#data`, $file); $document; }]]></function>
+						</execute-script>
+					</with-transaction>
+				</upload-command>
+			</commands>
+			<table
+				activate-as="document"
+				observed-types="demo.files:Document,demo.files:Folder"
+				selection="document"
+				types="demo.files:Document"
+			>
+				<inputs>
+					<input channel="folder"/>
+				</inputs>
+				<drag kind="document"/>
+				<columns>
+					<column attribute="name"/>
+					<column attribute="status"/>
+					<column attribute="contentType"/>
+				</columns>
+				<rows>if($folder == null, [], $folder.get(`demo.files:Folder#documents`))</rows>
+				<row-commands>
+					<command class="com.top_logic.layout.view.command.GenericViewCommand"
+						image="css:bi bi-trash"
+					>
+						<label>
+							<en>Delete</en>
+							<de>Löschen</de>
+						</label>
+						<executability>
+							<disabled-if expr="if($document.container().get(`demo.files:Folder#locked`) == true, #&quot;demo.fileDrop.folderLocked&quot;.fill($document.container().get(`demo.files:Folder#name`)), null)"/>
+						</executability>
+						<confirm expr="#('Delete {0}?'@en, '{0} löschen?'@de).fill($document.get(`demo.files:Document#name`))"/>
+						<delete-object/>
+					</command>
+				</row-commands>
+				<on-activate class="com.top_logic.layout.view.command.GenericViewCommand"
+					image="css:bi bi-download"
+				>
+					<label>
+						<en>Download</en>
+						<de>Herunterladen</de>
+					</label>
+					<execute-script function="$document.get(`demo.files:Document#data`)">
+						<with-result>
+							<download/>
+						</with-result>
+					</execute-script>
+				</on-activate>
+			</table>
+		</context-menu>
+	</panel>
+</view>

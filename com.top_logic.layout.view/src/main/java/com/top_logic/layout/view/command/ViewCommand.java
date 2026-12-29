@@ -377,15 +377,13 @@ public interface ViewCommand {
 		}
 
 		/**
-		 * The name of the value the trigger of this command supplies.
+		 * The {@link #parameterNames() parameter} that is the main argument of this command, in place
+		 * of the value of its trigger or its first input.
 		 *
-		 * @param trigger
-		 *        The scope the trigger supplies, {@link ActionScope#NONE} for a trigger supplying no
-		 *        value of its own.
-		 * @return The name of the trigger's value, {@code null} for none.
+		 * @return One of the {@link #parameterNames()}, {@code null} for none.
 		 */
-		default String triggerName(ActionScope trigger) {
-			return trigger.defaultName();
+		default String mainParameter() {
+			return null;
 		}
 
 		/**

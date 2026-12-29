@@ -20,6 +20,8 @@ import com.top_logic.layout.react.ReactImages;
 import com.top_logic.layout.react.control.button.CommandModel;
 import com.top_logic.layout.react.control.button.CommandTrigger;
 import com.top_logic.layout.react.control.overlay.ReactMenuControl.MenuEntry;
+import com.top_logic.layout.react.control.upload.FileChooserDisplay;
+import com.top_logic.layout.react.control.upload.FileRequest;
 import com.top_logic.layout.react.state.MenuState.EntryType;
 
 /**
@@ -166,6 +168,12 @@ public class ContextMenuOpener {
 	/** Whether a command chosen from the menu is being dispatched. */
 	private boolean _dispatching;
 
+	/**
+	 * Where the menu was placed from which the command was chosen whose files are being processed,
+	 * {@code null} while none are.
+	 */
+	private Place _uploadPlace;
+
 	/** The head of the menu currently shown, or {@code null} for none. */
 	private Supplier<MenuEntry> _header;
 
@@ -309,8 +317,9 @@ public class ContextMenuOpener {
 		if (triggerId != null) {
 			return open(triggerId, contributions, closed);
 		}
-		if (_dispatching && _place.anchorId() == null) {
-			return open(_place.x(), _place.y(), contributions, closed);
+		Place chosenAt = _dispatching ? _place : _uploadPlace;
+		if (chosenAt != null && chosenAt.anchorId() == null) {
+			return open(chosenAt.x(), chosenAt.y(), contributions, closed);
 		}
 		if (fallbackAnchorId != null) {
 			return open(fallbackAnchorId, contributions, closed);
@@ -505,6 +514,10 @@ public class ContextMenuOpener {
 			if (cmd.getDescription() != null) {
 				entry = entry.withDescription(cmd.getDescription(), cmd.getDescriptionDark());
 			}
+			FileChooserDisplay chooser = FileChooserDisplay.of(cmd);
+			if (chooser != null) {
+				entry = entry.withFileChooser(chooser);
+			}
 			out.add(onPage(entry, pageId));
 			currentClique = clique;
 			first = false;
@@ -524,7 +537,7 @@ public class ContextMenuOpener {
 
 		if (cmd != null && keepsMenuOpen(itemId)) {
 			// A choice on a page and a switch leave the menu open, showing the new state.
-			cmd.executeCommand(currentReactContext());
+			execute(cmd, _active.get(contributionIdx), _place);
 			Assembly menu = assemble(currentReactContext(), _active, _header);
 			if (menu == null) {
 				close();
@@ -544,17 +557,64 @@ public class ContextMenuOpener {
 			close();
 			return;
 		}
+		Targeted chosen = _active.get(contributionIdx);
+		Place place = _place;
 		_dispatching = true;
 		try {
 			close();
-			if (_place != null && _place.anchorId() != null) {
-				// A menu the command opens hangs off the element this one did.
-				CommandTrigger.runTriggeredBy(_place.anchorId(), () -> cmd.executeCommand(currentReactContext()));
-			} else {
-				cmd.executeCommand(currentReactContext());
-			}
+			// A menu the command opens hangs off the element this one did.
+			runTriggered(place, () -> execute(cmd, chosen, place));
 		} finally {
 			_dispatching = false;
+		}
+	}
+
+	/**
+	 * Executes a command chosen from a menu. Files it asks for are processed for the target the menu
+	 * was opened on, also if the menu is closed or shows another target when they arrive.
+	 *
+	 * @param chosen
+	 *        The contribution offering the command, with its target.
+	 * @param place
+	 *        Where the menu is placed.
+	 */
+	private void execute(CommandModel cmd, Targeted chosen, Place place) {
+		FileRequest.runIn(processing -> processFiles(chosen, place, processing),
+			() -> cmd.executeCommand(currentReactContext()));
+	}
+
+	/**
+	 * Processes the files of a command with the target it was chosen for, and gives the menu open
+	 * meanwhile its own targets back once they are settled.
+	 */
+	private void processFiles(Targeted chosen, Place place, Consumer<Runnable> processing) {
+		chosen.contribution().setTarget().accept(chosen.target());
+		Place before = _uploadPlace;
+		_uploadPlace = place;
+		try {
+			runTriggered(place, () -> processing.accept(this::publishTargets));
+		} catch (RuntimeException | Error ex) {
+			publishTargets();
+			throw ex;
+		} finally {
+			_uploadPlace = before;
+		}
+	}
+
+	private static void runTriggered(Place place, Runnable execution) {
+		if (place != null && place.anchorId() != null) {
+			CommandTrigger.runTriggeredBy(place.anchorId(), execution);
+		} else {
+			execution.run();
+		}
+	}
+
+	/**
+	 * Publishes the targets of the menu currently shown.
+	 */
+	private void publishTargets() {
+		for (Targeted t : _active) {
+			t.contribution().setTarget().accept(t.target());
 		}
 	}
 

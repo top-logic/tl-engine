@@ -330,6 +330,22 @@ describe('TLWindow as MUI dialog surface', () => {
     expect(windowElement().style.top).toBe('0px');
   });
 
+  it('shows that files can be dropped on it, once they are over the window', () => {
+    mountWindow({ fileDrops: [{ mode: 'control', accept: null, multiple: true }] } as Partial<WindowStateJson>);
+    expect(windowElement().getAttribute('data-tl-state')).toBeNull();
+
+    const over = new MouseEvent('dragover', { bubbles: true, cancelable: true });
+    Object.defineProperty(over, 'dataTransfer', {
+      value: { types: ['Files'], items: [{ kind: 'file', type: 'image/png' }], files: [], dropEffect: 'move' },
+    });
+    act(() => {
+      within(windowElement()).getByText('Bearbeiten').dispatchEvent(over);
+    });
+
+    expect(over.defaultPrevented).toBe(true);
+    expect(windowElement().getAttribute('data-tl-state')).toContain('drop-possible');
+  });
+
   it('renders nothing while hidden', () => {
     mountWindow({ hidden: true });
 

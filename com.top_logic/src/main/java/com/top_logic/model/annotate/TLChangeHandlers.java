@@ -40,9 +40,10 @@ import com.top_logic.model.util.TLModelUtil;
  * <p>
  * Only an attribute whose storage {@link StorageDetail#canDetectValueChanges() detects value
  * changes} can have change handlers, e.g. an attribute stored in a column of the object's table,
- * a reference stored in a link table or in the rows of the referenced objects, or the reverse of
- * such a reference. When a model is loaded, the annotation is rejected for a derived, transient,
- * or computed attribute (see {@link TLAnnotationTargetCheck}).
+ * a reference stored in a link table or in the rows of the referenced objects, the reverse of such
+ * a reference, or an attribute with a fallback, if the changes of the storage attribute and of the
+ * fallback attribute are detected. When a model is loaded, the annotation is rejected for a derived,
+ * transient, or computed attribute (see {@link TLAnnotationTargetCheck}).
  * </p>
  */
 @InApp
@@ -115,7 +116,7 @@ public interface TLChangeHandlers extends TLAttributeAnnotation, TLAnnotationTar
 			return null;
 		}
 		return "Changes of the values of '" + TLModelUtil.qualifiedName(part)
-			+ "' cannot be detected, since its values are not stored in the database.";
+			+ "' cannot be detected, since not all of its values are stored in the database.";
 	}
 
 }

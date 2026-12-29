@@ -16,6 +16,7 @@ import java.util.function.BiConsumer;
 
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.CollectionUtil;
+import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.TagName;
@@ -218,27 +219,27 @@ public class ReverseStorage<C extends ReverseStorage.Config<?>> extends Abstract
 	@Override
 	public void addChangeLocators(TLStructuredTypePart attribute,
 			BiConsumer<? super MetaObject, ? super ChangeLocator> locators) {
-		TLStructuredTypePart forwardRef = TLModelUtil.getOtherEnd(((TLReference) attribute).getEnd()).getReference();
-		if (forwardRef == null || !(forwardRef.getOwner() instanceof TLClass forwardOwner)) {
-			return;
-		}
-		Set<TLStructuredTypePart> forwardParts = new LinkedHashSet<>();
-		for (Set<TLClass> types : AttributeOperations.typesByTableName(forwardOwner).values()) {
-			for (TLClass type : types) {
-				TLStructuredTypePart forwardPart = type.getPart(forwardRef.getName());
-				if (forwardPart != null) {
-					forwardParts.add(forwardPart);
-				}
-			}
-		}
-		for (TLStructuredTypePart forwardPart : forwardParts) {
+		for (TLStructuredTypePart forwardPart : getForwardParts()) {
 			StorageImplementation forwardStorage = AttributeOperations.getStorageImplementation(forwardPart);
 			forwardStorage.addChangeLocators(forwardPart,
 				(table, forwardLocator) -> locators.accept(table, reverseLocator(forwardPart, forwardLocator)));
 		}
 	}
 
-	private static ChangeLocator reverseLocator(TLStructuredTypePart forwardPart, ChangeLocator forwardLocator) {
+	/**
+	 * Locator for the objects whose reverse reference may have changed.
+	 *
+	 * <p>
+	 * This is internal to the storages of the engine. An application must not use it.
+	 * </p>
+	 *
+	 * @param forwardPart
+	 *        The forward reference.
+	 * @param forwardLocator
+	 *        Finds the objects whose forward reference may have changed.
+	 */
+	@FrameworkInternal
+	public static ChangeLocator reverseLocator(TLStructuredTypePart forwardPart, ChangeLocator forwardLocator) {
 		return (changes, objects) -> {
 			KnowledgeBase kb = forwardPart.tKnowledgeBase();
 			Set<ObjectKey> seen = new HashSet<>();
@@ -297,9 +298,15 @@ public class ReverseStorage<C extends ReverseStorage.Config<?>> extends Abstract
 		return CollectionUtilShared.singletonOrEmptySet((TLObject) value);
 	}
 
+	/**
+	 * Whether the changes of the forward reference are detected.
+	 */
 	@Override
 	public boolean canDetectValueChanges() {
-		return true;
+		return getForwardParts().stream()
+			// The values of an abstract reference are those of its overrides.
+			.filter(part -> !part.isAbstract())
+			.allMatch(part -> AttributeOperations.getStorageImplementation(part).canDetectValueChanges());
 	}
 
 	/**
@@ -307,6 +314,28 @@ public class ReverseStorage<C extends ReverseStorage.Config<?>> extends Abstract
 	 */
 	public TLReference getForwardReference() {
 		return TLModelUtil.getOtherEnd(((TLReference) getAttribute()).getEnd()).getReference();
+	}
+
+	/**
+	 * The {@link #getForwardReference() forward reference} and its overrides, as they are defined
+	 * in the types of the referring objects.
+	 */
+	public Set<TLStructuredTypePart> getForwardParts() {
+		TLReference forwardRef = getForwardReference();
+		if (forwardRef == null || !(forwardRef.getOwner() instanceof TLClass forwardOwner)) {
+			return Collections.emptySet();
+		}
+		Set<TLStructuredTypePart> result = new LinkedHashSet<>();
+		result.add(forwardRef);
+		for (Set<TLClass> types : AttributeOperations.typesByTableName(forwardOwner).values()) {
+			for (TLClass type : types) {
+				TLStructuredTypePart forwardPart = type.getPart(forwardRef.getName());
+				if (forwardPart != null) {
+					result.add(forwardPart);
+				}
+			}
+		}
+		return result;
 	}
 
 	/**

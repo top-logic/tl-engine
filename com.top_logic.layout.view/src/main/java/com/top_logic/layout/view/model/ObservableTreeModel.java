@@ -61,11 +61,12 @@ import com.top_logic.model.listen.ModelScope;
  * <p>
  * An object the tree has no node for is followed only where its type is observed. Such an object
  * that is created or changed is placed through the function saying what holds an object: the child
- * list of the node of what holds it now is reconciled, and the object appears there. Where nothing
- * holds it, or the node of what holds it has no computed children, nothing is done - that child
- * list is computed when somebody opens the node. A deleted object the tree has no node for was in
- * no displayed child list and needs nothing. The tree is never reconciled as a whole in answer to a
- * change, since that computes every open child list of a tree that may be large.
+ * lists of the nodes of everything that holds it now are reconciled, and the object appears at each
+ * of these places. Where nothing holds it, or the node of a holder has no computed children, nothing
+ * is done - that child list is computed when somebody opens the node. A deleted object the tree has
+ * no node for was in no displayed child list and needs nothing. The tree is never reconciled as a
+ * whole in answer to a change, since that computes every open child list of a tree that may be
+ * large.
  * </p>
  *
  * <p>
@@ -257,8 +258,9 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 	 * @param builder
 	 *        Computes the children of a node, and creates the nodes of the tree.
 	 * @param parentFunction
-	 *        What holds a business object in the tree, {@code null} where the tree does not say. It
-	 *        is what tells where an object that moved went, see {@link NodeLocator#byParents(Function)},
+	 *        What holds a business object in the tree - a single object or a {@link Collection} of all
+	 *        holders -, {@code null} where the tree does not say. It is what tells where an object
+	 *        that moved went, see {@link NodeLocator#byParents(Function)},
 	 *        and where an object of an observed type the tree has no node for belongs.
 	 * @param observedTypes
 	 *        Types whose created or changed objects are placed through the given parent function
@@ -748,8 +750,8 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 	}
 
 	/**
-	 * Collects the nodes of what holds the given object now, so that an object that moved or
-	 * appeared is displayed where it belongs.
+	 * Collects the nodes of everything that holds the given object now, so that an object that moved
+	 * or appeared is displayed at each place it belongs to.
 	 */
 	private void collectHolder(TLObject object, Set<DefaultTreeUINode> toReconcile) {
 		if (_parentFunction == null) {
@@ -757,11 +759,9 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 			// came from loses it, and the place it went to is computed when somebody opens it.
 			return;
 		}
-		Object parentObject = _parentFunction.apply(object);
-		if (parentObject == null) {
-			return;
+		for (Object holder : HolderLocator.holders(_parentFunction, object)) {
+			toReconcile.addAll(TreeNodes.findComputedNodes(_treeModel.getRoot(), holder));
 		}
-		toReconcile.addAll(TreeNodes.findComputedNodes(_treeModel.getRoot(), parentObject));
 	}
 
 	/**

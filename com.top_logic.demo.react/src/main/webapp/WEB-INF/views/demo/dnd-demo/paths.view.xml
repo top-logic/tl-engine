@@ -80,7 +80,10 @@
 								attribute="name"
 								width="260"
 							/>
-							<column attribute="sealed"/>
+							<column
+								attribute="sealed"
+								width="130"
+							/>
 						</columns>
 					</tree-table>
 				</panel>

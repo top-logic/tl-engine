@@ -146,9 +146,17 @@ declare module 'tl-react-bridge' {
   /**
    * Fetches data a control serves and saves it as a file of the user.
    *
+   * @param onFailure Learns why the download failed: the server answered that there is no such data
+   *        (`not-found`), or the data could not be fetched for another reason (`error`).
    * @returns Whether the data was fetched; `false` on an HTTP or network error.
    */
-  export function downloadBlob(url: string, fileName: string): Promise<boolean>
+  export function downloadBlob(
+    url: string,
+    fileName: string,
+    onFailure?: (failure: DownloadFailure) => void,
+  ): Promise<boolean>
+
+  export type DownloadFailure = 'not-found' | 'error'
 
   /**
    * The state of a badge: a count or short text, or a dot, in a color role, with the name a screen

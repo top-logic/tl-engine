@@ -1596,7 +1596,7 @@
   padding: 0 1.25rem 0.75rem;
 }
 
-.read-only-note span {
+.read-only-label {
   display: block;
   padding: 0.5rem 0.75rem;
   border: 1px solid var(--border-subtle);

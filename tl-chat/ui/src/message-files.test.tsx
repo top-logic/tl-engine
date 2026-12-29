@@ -141,12 +141,28 @@ describe('the files of a message', () => {
   })
 
   it('takes the link off a file that turns out to be gone', async () => {
-    resetTLDownloads(false)
-    await show([TABLE], '', { canEdit: false })
+    resetTLDownloads('not-found')
+    const onDownloadFailed = vi.fn()
+    await show([TABLE], '', { canEdit: false, onDownloadFailed })
     await act(() => buttons().find((item) => item.textContent?.includes('data.csv'))!.click())
 
     expect(container.textContent).toContain('data.csv')
     expect(buttons().filter((item) => item.textContent?.includes('data.csv'))).toEqual([])
+    expect(onDownloadFailed).not.toHaveBeenCalled()
+  })
+
+  it('keeps the link of a file whose download failed, and reports the failure', async () => {
+    resetTLDownloads('error')
+    const onDownloadFailed = vi.fn()
+    await show([TABLE], '', { canEdit: false, onDownloadFailed })
+    const chip = () => buttons().find((item) => item.textContent?.includes('data.csv'))!
+    await act(() => chip().click())
+    expect(onDownloadFailed.mock.calls).toEqual([['data.csv']])
+    expect(tlSavedFiles()).toEqual([])
+
+    resetTLDownloads()
+    await act(() => chip().click())
+    expect(tlSavedFiles()).toEqual([{ url: href('AgentFile:2'), fileName: 'data.csv' }])
   })
 
   it('shows a file the server has not named yet without a link', async () => {

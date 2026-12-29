@@ -243,6 +243,18 @@
 						</annotations>
 					</reference>
 					<!--
+						The archived copies of the web pages read in the runs of this conversation. No part of
+						the session: a copy can belong to several conversations, and PageArchive deletes it
+						after its retention time, which takes it out of this reference. Set when a page is
+						read (AgentExecutionStore.addArchivedPage).
+					-->
+					<reference name="archivedPages"
+						kind="forwards"
+						multiple="true"
+						navigate="true"
+						type="tl.ai.execution:ArchivedPage"
+					/>
+					<!--
 						The system prompt every run of this conversation sends, composed with its first
 						run, and the values it was composed from: a ConversationPromptDto as JSON. It
 						holds the name, the preferences and the memories of the account it was composed
@@ -1492,7 +1504,9 @@
 				extracted, its title, address and fetch time. Stored when the page enters a run's
 				reading list, so that a citation of it still shows what it said after the page changed
 				or disappeared, and a quote can be checked against it. Readable by the account whose
-				run fetched it, and by administrators - a fetched page can be an intranet page.
+				run fetched it, by whoever may read a conversation it was read in
+				(AgentSession#archivedPages), and by administrators - a fetched page can be an intranet
+				page.
 
 				The text is a Binary on purpose: it is the attribute kind the engine's blob store will
 				take over, so moving the archive there is a storage change, not a model change.

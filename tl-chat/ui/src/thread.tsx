@@ -260,6 +260,7 @@ function UserTurn({
   onStartEdit,
   onCancelEdit,
   onSubmitEdit,
+  onDownloadFailed,
 }: {
   text: string
   files?: MessageFile[]
@@ -270,6 +271,7 @@ function UserTurn({
   onCancelEdit: () => void
   /** Sends the edited message with those of its files that stay. */
   onSubmitEdit: (text: string, files: MessageFile[]) => void
+  onDownloadFailed?: (name: string) => void
 }) {
   const own = withoutContextPrefix(text)
   const [draft, setDraft] = useState(own)
@@ -320,6 +322,7 @@ function UserTurn({
           <MessageFiles
             files={kept}
             labels={labels}
+            onDownloadFailed={onDownloadFailed}
             onRemove={(file) => {
               if (file.fileId !== undefined) setRemoved([...removed, file.fileId])
               // The pressed cross is gone; the edit goes on in the text.
@@ -346,7 +349,7 @@ function UserTurn({
       <div className="bubble-user">
         <div className="bubble-user-text">
           <UserText text={own} />
-          <MessageFiles files={files} labels={labels} />
+          <MessageFiles files={files} labels={labels} onDownloadFailed={onDownloadFailed} />
         </div>
         {edited ? <span className="bubble-user-edited">{labels.editedMarker}</span> : null}
         {onStartEdit ? (
@@ -1461,6 +1464,7 @@ export const Thread = React.memo(function Thread({
   renderAnnotation,
   extraActions,
   onOpenSource,
+  onDownloadFailed,
   canCopy = true,
   canRate = true,
   canRegenerate = true,
@@ -1495,6 +1499,8 @@ export const Thread = React.memo(function Thread({
   renderAnnotation?: CitationRender
   extraActions?: MessageAction[]
   onOpenSource?: (citation: Citation) => void
+  /** Tells the user that the file of the given name could not be fetched. */
+  onDownloadFailed?: (name: string) => void
   canCopy?: boolean
   canRate?: boolean
   canRegenerate?: boolean
@@ -1602,6 +1608,7 @@ export const Thread = React.memo(function Thread({
                         setEditingId(null)
                         void onEditSend(user.id, turn.index, text, keepFiles(user.files, files))
                       }}
+                      onDownloadFailed={onDownloadFailed}
                     />
                   ) : null}
                   <TurnRun

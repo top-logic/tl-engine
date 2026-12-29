@@ -33,9 +33,6 @@ import com.top_logic.tool.boundsec.wrap.BoundedRole;
  */
 public class TestMessageFileDelivery extends AbstractChatFilesTest {
 
-	/** The role of the test configuration that may read a conversation but not write it. */
-	private static final String READER_ROLE = "TestChatReader";
-
 	private static final byte[] HTML = "<html><script>alert(1)</script></html>".getBytes(StandardCharsets.US_ASCII);
 
 	private static final byte[] SVG =
@@ -174,18 +171,6 @@ public class TestMessageFileDelivery extends AbstractChatFilesTest {
 			ChatControl.DATA_SESSION + ChatControl.DATA_KEY_SEPARATOR + id(_chat));
 		String json = new String(StreamUtilities.readStreamContents(transcript), StandardCharsets.UTF_8);
 		return (List<?>) ((Map<?, ?>) JSON.fromString(json)).get(ChatSessionDetailResponse.MISSING_FILES__PROP);
-	}
-
-	/** What the given account gets in a window of its own. */
-	private BinaryData readAs(Person account, String key) throws Exception {
-		ChatCommandDriver window = ChatCommandDriver.ownWindow("window-" + System.nanoTime());
-		ChatCommandDriver.Conversation conversation = window.conversation(account);
-		try {
-			return window.data(conversation, key);
-		} finally {
-			conversation.cleanupTree();
-			window.close();
-		}
 	}
 
 	private static String key(String fileId) {

@@ -88,6 +88,7 @@ Every page that enters a reading list is archived by `PageArchive` as a `tl.ai.e
 - in its own transaction on its own thread, so a copy is never rolled back with a turn;
 - **what the run read, not more**: a long document read in windows (`webFetch` with `offset`) is kept as every window read, in document order, with `[...]` for a part left out - the same text the reading list checks a quoted passage against; each further window extends the same copy under the same handle;
 - bounded by `max-chars` per copy (default 1 000 000, also the bound of the reading list's text), `retention-days` (default 90, 0 keeps all, purged daily) and `enabled`; the same page with the same text read again by the same account is stored once per process;
+- a part of every conversation that read it (`AgentSession#archivedPages`), so that the readers of the conversation read the copy; a copy that belongs to a second conversation is not extended by further windows, the run gets a copy of its own. Deleting a conversation keeps the copy until `retention-days` have passed; a run without a recorded session leaves a copy without a conversation, readable for its account;
 - shown in the chat window only, under the data key `archived-page/<handle>` of the chat control; the citation carries the reference `/archived-page/<handle>` as `archiveUrl` ([screenshots and archived pages](doc:ai/chat-ui#files-screenshots-and-archived-pages-in-the-chat)).
 
 ### Wire and rendering

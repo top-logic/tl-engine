@@ -33,6 +33,7 @@ import com.top_logic.ai.core.agent.AgentPolicyService;
 import com.top_logic.ai.core.agent.AgentRuntimeService;
 import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
+import com.top_logic.ai.core.citation.PageArchive;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.model.AgentFile;
 import com.top_logic.ai.core.execution.model.AgentSession;
@@ -42,6 +43,7 @@ import com.top_logic.ai.core.message.Message;
 import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.UserMessage;
 import com.top_logic.ai.core.provider.LLMProviderService;
+import com.top_logic.ai.core.screenshots.ScreenshotService;
 import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.ai.core.session.Part;
@@ -49,6 +51,7 @@ import com.top_logic.ai.core.session.Turn;
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
 import com.top_logic.base.accesscontrol.Login;
 import com.top_logic.base.accesscontrol.SessionService;
+import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.element.meta.MetaElementUtil;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
@@ -68,6 +71,9 @@ public abstract class AbstractChatFilesTest extends SecurityCheckedTestCase {
 
 	/** The agent whose only tool is {@link FileReadingTool}. */
 	protected static final String AGENT = "TestFileReader";
+
+	/** The role of the test configuration that may read a conversation but not write it. */
+	protected static final String READER_ROLE = "TestChatReader";
 
 	/** The content of an image, as far as its type is recognized by it. */
 	protected static final byte[] PNG = { (byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A };
@@ -147,6 +153,18 @@ public abstract class AbstractChatFilesTest extends SecurityCheckedTestCase {
 			_requests.add(request.messages());
 			return List.<ContentPart> of(new TextContent("Answer " + _requests.size()));
 		});
+	}
+
+	/** What the given account gets in a window of its own. */
+	protected static BinaryData readAs(Person account, String key) throws Exception {
+		ChatCommandDriver window = ChatCommandDriver.ownWindow("window-" + System.nanoTime());
+		ChatCommandDriver.Conversation conversation = window.conversation(account);
+		try {
+			return window.data(conversation, key);
+		} finally {
+			conversation.cleanupTree();
+			window.close();
+		}
 	}
 
 	/** The identifier of the given chat. */
@@ -272,6 +290,8 @@ public abstract class AbstractChatFilesTest extends SecurityCheckedTestCase {
 				AccessManager.Module.INSTANCE,
 				SecurityConfigurationService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE,
+				ScreenshotService.Module.INSTANCE,
+				PageArchive.Module.INSTANCE,
 				ConversationRuntimes.Module.INSTANCE,
 				ToolRegistryService.Module.INSTANCE,
 				TopLogicAgentDefinitions.Module.INSTANCE,

@@ -26,6 +26,7 @@ import com.top_logic.model.TLObject;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.screenshots.model.Screenshot;
 import com.top_logic.ai.core.screenshots.model.TlAiScreenshotsFactory;
+import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -117,8 +118,8 @@ public class ScreenshotService extends ConfiguredManagedClass<ScreenshotService.
 	 * The caller must have an active KB transaction; this method does not begin or commit one, so
 	 * the created object is committed with the caller's transaction. The screenshot's
 	 * {@link Screenshot#getOwner() owner} is the session's owner, which is what
-	 * {@link #mayRead(Screenshot, Person)} and the shipped read policy decide by; a screenshot of a
-	 * session without an owner (an unattended run) is readable by administrators only.
+	 * the shipped read policy decides by, next to the right to read the session. A screenshot of a
+	 * session without an owner (an unattended run) has none.
 	 * </p>
 	 *
 	 * @param session
@@ -188,28 +189,11 @@ public class ScreenshotService extends ConfiguredManagedClass<ScreenshotService.
 	 * Whether the given account may look at the given screenshot.
 	 *
 	 * <p>
-	 * <b>The owner, or an administrator.</b> A screenshot is a picture of a page somebody drove a
-	 * browser to while logged in somewhere; it can show another system's inbox, another system's
-	 * customer record, or a login form with a name in it. That is the capturing user's own
-	 * material, so nobody else reads it, and an installation that wants a wider rule states one
-	 * rather than inherits it.
-	 * </p>
-	 *
-	 * <p>
-	 * A screenshot captured by an unattended run belongs to a session without an owner and so has
-	 * no owner itself. It is readable by an administrator only - the safe direction, not an
-	 * oversight.
-	 * </p>
-	 *
-	 * <p>
-	 * <b>The same rule is the shipped model policy</b> since #227: the {@code <security-config>} of
-	 * {@code tl-ai-core.binarySecurity.config.xml} grants Read on a screenshot to the account its
-	 * {@code owner} names, which is what {@code viewDocument} asks about through
-	 * {@code ModelSecurity.canRead}. This method is the same statement for the chat window, which
-	 * hands the bytes to a browser rather than to a model and is therefore not asked through a run's
-	 * security context. The two agree by construction; an installation that <em>widens</em> the model
-	 * grant does not widen what the chat window shows, which is the conservative direction of the
-	 * two.
+	 * The read right of the model decides, as for a tool that reads the screenshot. As shipped
+	 * ({@code tl-ai-core.binarySecurity.config.xml}), the account its {@link Screenshot#getOwner()
+	 * owner} names, whoever may read the conversation it is a part of, and administrators have it. A
+	 * screenshot of an unattended run has no owner, and neither has its session, so that without a
+	 * further grant only an administrator reads it.
 	 * </p>
 	 *
 	 * @param screenshot
@@ -221,10 +205,8 @@ public class ScreenshotService extends ConfiguredManagedClass<ScreenshotService.
 		if (screenshot == null || account == null) {
 			return false;
 		}
-		if (Person.isAdmin(account)) {
-			return true;
-		}
-		return account.equals(screenshot.getOwner());
+		ModelSecurity security = ModelSecurity.forAccount(account);
+		return security.canRead(screenshot) && security.canRead(screenshot, screenshot.tType().getPartOrFail(Screenshot.IMAGE_ATTR));
 	}
 
 	/**

@@ -5,7 +5,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { noConversation, readOnlyConversation, STATE_NONE_CHOSEN, STATE_READ_ONLY, TLChatConversation } from './chat-conversation'
 import { STATE_CONVERSATION } from './conversation-frames'
 import { bundle } from './i18n'
-import { answerCommands, resetTLBridge, setTLState } from '../test/tl-react-bridge'
+import { answerCommands, resetTLBridge, resetTLDownloads, setTLState } from '../test/tl-react-bridge'
 import { eventually } from '../test/eventually'
 
 /**
@@ -77,6 +77,28 @@ describe('a read-only conversation', () => {
     expect(buttons()).not.toContain(LABELS.badAnswer)
     expect(buttons()).not.toContain(LABELS.regenerate)
     expect(buttons()).not.toContain(LABELS.editAndSendAgain)
+  })
+
+  it.each([true, false])('says that a download failed (read only: %s)', async (readOnly) => {
+    resetTLDownloads('error')
+    const turns = JSON.parse(TRANSCRIPT)
+    turns[0].userParts.push({
+      id: 'f1',
+      type: 'file',
+      timestamp: 1000,
+      fileData: { fileId: 'AgentFile:2', name: 'data.csv', mediaType: 'text/csv', size: 10 },
+    })
+    const transcript = { ...SHARED.transcript, turnsJson: JSON.stringify(turns) }
+    render({ [STATE_CONVERSATION]: { ...SHARED, transcript }, [STATE_READ_ONLY]: readOnly })
+
+    const chip = () => [...container!.querySelectorAll('button')].find((item) => item.textContent?.includes('data.csv'))
+    await eventually(() => expect(chip()).toBeDefined())
+    chip()!.click()
+
+    const notice = LABELS.downloadFailed('data.csv')
+    await eventually(() => expect(container!.querySelector('.composer-notice')?.textContent).toContain(notice))
+    expect(chip()).toBeDefined()
+    resetTLDownloads()
   })
 
   it('offers the composer and the actions that change the chat when it may be written', async () => {

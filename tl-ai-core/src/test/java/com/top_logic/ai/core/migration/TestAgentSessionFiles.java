@@ -7,6 +7,7 @@ package com.top_logic.ai.core.migration;
 
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -19,7 +20,6 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.ai.core.execution.AgentExecutionStore;
-import com.top_logic.ai.core.execution.model.AgentFile;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.ExecutionStatus;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
@@ -53,72 +53,80 @@ import com.top_logic.util.TLContext;
 import com.top_logic.util.model.ModelService;
 
 /**
- * Tests the migration {@value #VERSION}: it creates the reference {@link AgentSession#getFiles()} and the
- * status {@value ExecutionStatus#WAITING_CLASSIFIER} in a database without them, and sets the definitions of
+ * Tests the migration {@value #VERSION}: it creates the references {@link AgentSession#getFiles()} and
+ * {@link AgentSession#getArchivedPages()} and the status {@value ExecutionStatus#WAITING_CLASSIFIER} in a
+ * database without them, and sets the definitions of
  * the derived transcript and of the duration to the ones the model ships.
  */
 public class TestAgentSessionFiles extends BasicTestCase {
 
 	private static final String VERSION = "Ticket_30751_agent_session_files";
 
-	private static final String FILES =
-		TlAiExecutionFactory.TL_AI_EXECUTION_MODULE + ":" + AgentSession.AGENT_SESSION_TYPE + "#" + AgentSession.FILES_ATTR;
-
 	/**
-	 * In a database without the reference, the migration creates it, with the type it refers to;
+	 * In a database without the references, the migration creates them, with the types they refer to;
 	 * repeated, it changes nothing.
 	 */
-	public void testReferenceIsCreated() throws Exception {
+	public void testReferencesAreCreated() throws Exception {
 		inRevertedMigration((context, log, connection) -> {
-			DeleteTLReferenceProcessor.Config delete =
-				TypedConfiguration.newConfigItem(DeleteTLReferenceProcessor.Config.class);
-			delete.setName((QualifiedPartName) createReference().getName());
-			run(delete, context, log, connection);
-			assertNull("Precondition: the database has no such reference.", storedReference(context, connection));
+			for (CreateTLReferenceProcessor.Config reference : createReferences()) {
+				DeleteTLReferenceProcessor.Config delete =
+					TypedConfiguration.newConfigItem(DeleteTLReferenceProcessor.Config.class);
+				delete.setName((QualifiedPartName) reference.getName());
+				run(delete, context, log, connection);
+			}
+			for (TLReference reference : references()) {
+				assertNull("Precondition: the database has no such reference.",
+					storedReference(context, connection, reference));
+			}
 
 			runProcessors(context, log, connection);
-			TypePart created = storedReference(context, connection);
-			assertNotNull("The reference is created.", created);
+			List<TypePart> created = storedReferences(context, connection);
 
 			runProcessors(context, log, connection);
-			assertEquals(created.getID(), storedReference(context, connection).getID());
+			assertSameIds(created, storedReferences(context, connection));
 		});
 	}
 
-	/** On a database whose model is upgraded already, the migration leaves the reference alone. */
-	public void testExistingReferenceIsKept() throws Exception {
+	/** On a database whose model is upgraded already, the migration leaves the references alone. */
+	public void testExistingReferencesAreKept() throws Exception {
 		inRevertedMigration((context, log, connection) -> {
-			TypePart existing = storedReference(context, connection);
-			assertNotNull(existing);
+			List<TypePart> existing = storedReferences(context, connection);
 
 			runProcessors(context, log, connection);
 
-			assertEquals(existing.getID(), storedReference(context, connection).getID());
+			assertSameIds(existing, storedReferences(context, connection));
 		});
 	}
 
-	/** The migration creates the reference the model ships, stored the same way. */
-	public void testReferenceIsTheShippedOne() throws Exception {
-		CreateTLReferenceProcessor.Config migrated = createReference();
-		TLReference shipped = TlAiExecutionFactory.getFilesAgentSessionAttr();
+	/** The migration creates the references the model ships, stored the same way. */
+	public void testReferencesAreTheShippedOnes() throws Exception {
+		List<CreateTLReferenceProcessor.Config> migrations = createReferences();
+		List<TLReference> references = references();
+		assertEquals(references.size(), migrations.size());
+		for (int n = 0; n < references.size(); n++) {
+			TLReference shipped = references.get(n);
+			CreateTLReferenceProcessor.Config migrated = migrations.get(n);
+			String name = TLModelUtil.qualifiedName(shipped);
 
-		assertEquals(FILES, migrated.getName().getName());
-		assertEquals(TlAiExecutionFactory.TL_AI_EXECUTION_MODULE + ":" + AgentFile.AGENT_FILE_TYPE,
-			migrated.getType().getName());
-		assertEquals(shipped.isComposite(), migrated.isComposite());
-		assertEquals(shipped.isMultiple(), migrated.isMultiple());
-		assertEquals(shipped.isOrdered(), migrated.isOrdered());
-		assertEquals(shipped.isMandatory(), migrated.isMandatory());
-		assertEquals(shipped.getEnd().canNavigate(), migrated.canNavigate());
-		assertEquals(TypedConfiguration.toString(shipped.getAnnotation(TLStorage.class)),
-			TypedConfiguration.toString(migrated.getAnnotation(TLStorage.class)));
+			assertEquals(name, migrated.getName().getName());
+			assertEquals(name, TLModelUtil.qualifiedName(shipped.getType()), migrated.getType().getName());
+			assertEquals(name, shipped.isComposite(), migrated.isComposite());
+			assertEquals(name, shipped.isMultiple(), migrated.isMultiple());
+			assertEquals(name, shipped.isOrdered(), migrated.isOrdered());
+			assertEquals(name, shipped.isMandatory(), migrated.isMandatory());
+			assertEquals(name, shipped.getEnd().canNavigate(), migrated.canNavigate());
+			assertEquals(name, TypedConfiguration.toString(shipped.getAnnotation(TLStorage.class)),
+				TypedConfiguration.toString(migrated.getAnnotation(TLStorage.class)));
+		}
 	}
 
 	/**
-	 * The conversation of a file is found from the file, which the right to read the file depends on.
+	 * The conversation is found from a file or a page, which the right to read it depends on.
 	 */
-	public void testConversationIsFoundFromTheFile() {
-		assertTrue(TlAiExecutionFactory.getFilesAgentSessionAttr().supportsReferers());
+	public void testConversationIsFoundFromItsObjects() {
+		for (TLReference reference : references()) {
+			assertTrue(TLModelUtil.qualifiedName(reference), reference.supportsReferers());
+		}
 	}
 
 	/**
@@ -212,18 +220,40 @@ public class TestAgentSessionFiles extends BasicTestCase {
 		return TestDeleteRecordedSessions.readMigration(VERSION).getProcessors();
 	}
 
-	private static CreateTLReferenceProcessor.Config createReference() {
+	/** The references the migration creates, in the order of {@link #createReferences()}. */
+	private static List<TLReference> references() {
+		return List.of(TlAiExecutionFactory.getFilesAgentSessionAttr(),
+			TlAiExecutionFactory.getArchivedPagesAgentSessionAttr());
+	}
+
+	private static List<CreateTLReferenceProcessor.Config> createReferences() {
 		return processors().stream()
 			.filter(CreateTLReferenceProcessor.Config.class::isInstance)
 			.map(CreateTLReferenceProcessor.Config.class::cast)
-			.findFirst().get();
+			.toList();
 	}
 
-	private static TypePart storedReference(MigrationContext context, PooledConnection connection) throws Exception {
+	private static List<TypePart> storedReferences(MigrationContext context, PooledConnection connection)
+			throws Exception {
+		List<TypePart> result = new ArrayList<>();
+		for (TLReference reference : references()) {
+			TypePart stored = storedReference(context, connection, reference);
+			assertNotNull(TLModelUtil.qualifiedName(reference), stored);
+			result.add(stored);
+		}
+		return result;
+	}
+
+	private static void assertSameIds(List<TypePart> expected, List<TypePart> actual) {
+		assertEquals(expected.stream().map(TypePart::getID).toList(), actual.stream().map(TypePart::getID).toList());
+	}
+
+	private static TypePart storedReference(MigrationContext context, PooledConnection connection,
+			TLReference reference) throws Exception {
 		Util util = context.getSQLUtils();
 		Type session = util.getTLTypeOrFail(connection, TLContext.TRUNK_ID,
 			TlAiExecutionFactory.TL_AI_EXECUTION_MODULE, AgentSession.AGENT_SESSION_TYPE);
-		return util.getTLTypePart(connection, session, AgentSession.FILES_ATTR);
+		return util.getTLTypePart(connection, session, reference.getName());
 	}
 
 	private static void runProcessors(MigrationContext context, BufferingProtocol log, PooledConnection connection) {

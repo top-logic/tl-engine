@@ -7,6 +7,7 @@ import { Composer, plusMenuVisible } from './composer'
 import { conversationTotals } from './context-usage'
 import type { ComposerApi, ReferenceCandidate } from './extensions'
 import { bundle } from './i18n'
+import { ComposerNotice } from './notice'
 import { agentLabel } from './models'
 import type { ReferenceToken } from './reference'
 import {
@@ -540,13 +541,23 @@ export function TLChatConversation({ controlId }: TLCellProps) {
           onCancelSubagent={readOnly ? undefined : actions.cancelSubagent}
           headerEnd={state[HEADER_COMMANDS] ? <TLChild control={state[HEADER_COMMANDS]} /> : null}
           onOpenSource={OPEN_NO_SOURCE}
+          onDownloadFailed={(name) => actions.showNotice(labels.downloadFailed(name), '', { tone: 'warn' })}
         />
         {!readOnly && promptCards.length > 0 && promptCardsVisible(chat.sessionId, chat.messages.length) ? (
           <PromptCards cards={promptCards} label={labels.promptCards} onPick={onPickPrompt} />
         ) : null}
         {readOnly ? (
-          <div className="read-only-note" role="status">
-            <span>{labels.readOnly}</span>
+          <div className="read-only-note">
+            <ComposerNotice
+              text={chat.notice}
+              detail={chat.noticeDetail}
+              tone={chat.noticeTone}
+              labels={labels}
+              onDismiss={() => actions.showNotice('')}
+            />
+            <span className="read-only-label" role="status">
+              {labels.readOnly}
+            </span>
           </div>
         ) : (
           <Composer

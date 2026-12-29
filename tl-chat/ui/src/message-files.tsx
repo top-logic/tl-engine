@@ -19,15 +19,19 @@ const PICTURE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/we
  * The files of a message of the user: a picture as a thumbnail that opens in full size, any other
  * file with its name and size, pressed to save it.
  *
+ * @param onDownloadFailed Reports that the file of the given name could not be fetched, though it may
+ *        still exist: it keeps its link for a further attempt.
  * @param onRemove Takes a file off the message being edited; without it the files offer no cross.
  */
 export function MessageFiles({
   files,
   labels,
+  onDownloadFailed,
   onRemove,
 }: {
   files: MessageFile[]
   labels: Labels
+  onDownloadFailed?: (name: string) => void
   onRemove?: (file: MessageFile) => void
 }) {
   if (files.length === 0) return null
@@ -39,6 +43,7 @@ export function MessageFiles({
           key={file.fileId ?? `sent-${index}`}
           file={file}
           labels={labels}
+          onDownloadFailed={onDownloadFailed}
           onRemove={onRemove ? () => onRemove(file) : undefined}
         />
       ))}
@@ -49,10 +54,12 @@ export function MessageFiles({
 function MessageFileView({
   file,
   labels,
+  onDownloadFailed,
   onRemove,
 }: {
   file: MessageFile
   labels: Labels
+  onDownloadFailed?: (name: string) => void
   onRemove?: () => void
 }) {
   const dataUrl = useTLDataUrl()
@@ -60,7 +67,7 @@ function MessageFileView({
   const Button = usePart('Button')
   /** Whether the browser cannot show the file as the picture it was declared to be. */
   const [noPicture, setNoPicture] = useState(false)
-  /** Whether the file could not be read when it was asked for. */
+  /** Whether the server answered that the file is gone when it was asked for. */
   const [unreadable, setUnreadable] = useState(false)
   const [preview, setPreview] = useState<PreviewImage | null>(null)
   /** The thumbnail the open preview came from, which gets the focus back once the dialog is gone. */
@@ -116,8 +123,9 @@ function MessageFileView({
       onClick={
         href
           ? () => {
-              void downloadBlob(href, name).then((saved) => {
-                if (!saved) setUnreadable(true)
+              void downloadBlob(href, name, (failure) => {
+                if (failure === 'not-found') setUnreadable(true)
+                else onDownloadFailed?.(name)
               })
             }
           : undefined

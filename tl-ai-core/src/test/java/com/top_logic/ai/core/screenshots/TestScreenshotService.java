@@ -26,12 +26,17 @@ import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.screenshots.model.Screenshot;
+import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.model.security.SecurityConfigurationService;
+import com.top_logic.tool.boundsec.manager.AccessManager;
+import com.top_logic.tool.boundsec.wrap.BoundedRole;
 import com.top_logic.util.model.ModelService;
 
 /**
  * Tests for {@link ScreenshotService}: a {@link Screenshot} is persisted with the right binary,
  * name, source URL and content type, carries the unguessable id its reference is built from, is
- * readable by its owner only, and is a part of the session it was taken in - deleted with it.
+ * readable by its owner and by whoever may read the session it was taken in, and is a part of that session -
+ * deleted with it.
  */
 public class TestScreenshotService extends BasicTestCase {
 
@@ -68,6 +73,15 @@ public class TestScreenshotService extends BasicTestCase {
 		_store.deleteSession(_background);
 		advance();
 		super.tearDown();
+	}
+
+	/** Runs each test with the security checks on, so that the rights are decided for the account asked for. */
+	@Override
+	protected void runTest() throws Throwable {
+		ThreadContext.<Void, Throwable, RuntimeException> withSecurityChecks(true, () -> {
+			super.runTest();
+			return null;
+		});
 	}
 
 	public void testCreatePersistsBinaryAndMetadata() throws Exception {
@@ -130,12 +144,13 @@ public class TestScreenshotService extends BasicTestCase {
 	}
 
 	/**
-	 * The read rule: the owner, an administrator, nobody else - and an owner-less capture only an
-	 * administrator.
+	 * The read rule: the owner, a reader of the session, an administrator, nobody else - and an
+	 * owner-less capture only an administrator.
 	 */
-	public void testOnlyTheOwnerAndAnAdministratorMayRead() throws Exception {
+	public void testWhoMayRead() throws Exception {
 		Person owner = TestPerson.createPerson("screenshot-owner");
 		Person stranger = TestPerson.createPerson("screenshot-stranger");
+		Person reader = TestPerson.createPerson("screenshot-reader");
 		Person admin = TestPerson.createPerson("screenshot-admin");
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
 			admin.setAdmin(true);
@@ -148,15 +163,18 @@ public class TestScreenshotService extends BasicTestCase {
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
 			owned = _service.createScreenshot(chat, "owned.png", PNG_BYTES, "https://example.com/");
 			unattended = _service.createScreenshot(_background, "unattended.png", PNG_BYTES, "https://example.com/");
+			BoundedRole.assignRole(chat, reader, BoundedRole.getRoleByName("TestChatReader"));
 			tx.commit();
 		}
 
 		assertTrue("the owner reads their own capture", ScreenshotService.mayRead(owned, owner));
 		assertTrue("an administrator reads any capture", ScreenshotService.mayRead(owned, admin));
+		assertTrue("a reader of the session as well", ScreenshotService.mayRead(owned, reader));
 		assertFalse("a colleague does not", ScreenshotService.mayRead(owned, stranger));
 		assertFalse("and nobody is not a reader", ScreenshotService.mayRead(owned, null));
 
 		assertFalse("an owner-less capture is not everybody's", ScreenshotService.mayRead(unattended, owner));
+		assertFalse(ScreenshotService.mayRead(unattended, reader));
 		assertTrue("an administrator still reads it", ScreenshotService.mayRead(unattended, admin));
 
 		assertEquals("the owner of a capture is the owner of its session", owner, owned.getOwner());
@@ -263,6 +281,8 @@ public class TestScreenshotService extends BasicTestCase {
 			ServiceTestSetup.createSetup(
 				new TestSuite(TestScreenshotService.class),
 				ModelService.Module.INSTANCE,
+				AccessManager.Module.INSTANCE,
+				SecurityConfigurationService.Module.INSTANCE,
 				ScreenshotService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE));
 	}

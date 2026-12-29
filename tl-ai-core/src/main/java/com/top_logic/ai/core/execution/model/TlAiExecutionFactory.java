@@ -395,6 +395,13 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	}
 
 	/**
+	 * Lookup {@link AgentSession#ARCHIVED_PAGES_ATTR} of {@link AgentSession}.
+	 */
+	public static com.top_logic.model.TLReference getArchivedPagesAgentSessionAttr() {
+		return (com.top_logic.model.TLReference) getAgentSessionType().getPart(AgentSession.ARCHIVED_PAGES_ATTR);
+	}
+
+	/**
 	 * Lookup {@link AgentSession#CONVERSATION_PROMPT_ATTR} of {@link AgentSession}.
 	 */
 	public static com.top_logic.model.TLProperty getConversationPromptAgentSessionAttr() {

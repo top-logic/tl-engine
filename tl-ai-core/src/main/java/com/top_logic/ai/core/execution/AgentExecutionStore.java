@@ -65,6 +65,7 @@ import com.top_logic.ai.core.agent.RunCancellationBinding;
 import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.agent.subagent.SubagentRegistries;
+import com.top_logic.ai.core.citation.PageArchive;
 import com.top_logic.ai.core.cost.Money;
 import com.top_logic.ai.core.document.DocumentContent;
 import com.top_logic.ai.core.document.GeneratedDocuments;
@@ -72,6 +73,7 @@ import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentFile;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.AgentTask;
+import com.top_logic.ai.core.execution.model.ArchivedPage;
 import com.top_logic.ai.core.execution.model.GeneratedDocument;
 import com.top_logic.ai.core.execution.model.InteractionRequest;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
@@ -2059,7 +2061,8 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * Deletes the given session with everything recorded under it: tasks, the interaction
 	 * requests of its executions, the executions themselves, and finally the session. Its
 	 * {@link AgentSession#getScreenshots() screenshots}, {@link AgentSession#getDocuments() documents}
-	 * and {@link AgentSession#getFiles() files} are deleted with it.
+	 * and {@link AgentSession#getFiles() files} are deleted with it. The
+	 * {@link AgentSession#getArchivedPages() archived pages} it read stay.
 	 *
 	 * <p>
 	 * A run that is still live is asked to stop first. Cancellation is asynchronous - the loop
@@ -2686,6 +2689,43 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 				tx.commit();
 				return new ScreenshotService.Saved(screenshot.getId(), screenshot.tId().asString());
 			}
+		});
+	}
+
+	// ---- ArchivedPage ----
+
+	/**
+	 * Records that the page with the given archived copy was read in the given conversation, so that
+	 * whoever may read the conversation may read the copy.
+	 *
+	 * <p>
+	 * Written on the writer thread, in a transaction of its own, like
+	 * {@link #createScreenshot(AgentExecution, String, byte[], String) a screenshot}. A copy the
+	 * conversation has already is not written again.
+	 * </p>
+	 *
+	 * @param conversationId
+	 *        The conversation of the run that read the page, see
+	 *        {@link com.top_logic.ai.tool.api.RunInfo#conversationId()}. Without a recorded session of
+	 *        that id, nothing is written.
+	 * @param handle
+	 *        The {@link ArchivedPage#getHandle() handle} of the copy.
+	 */
+	public void addArchivedPage(String conversationId, String handle) {
+		if (conversationId == null) {
+			return;
+		}
+		write(() -> {
+			AgentSession session = sessionById(conversationId);
+			ArchivedPage page = PageArchive.find(handle).orElse(null);
+			if (session == null || page == null || session.getArchivedPages().contains(page)) {
+				return null;
+			}
+			try (Transaction tx = beginTx("Add archived web page to agent session")) {
+				session.addArchivedPage(page);
+				tx.commit();
+			}
+			return null;
 		});
 	}
 

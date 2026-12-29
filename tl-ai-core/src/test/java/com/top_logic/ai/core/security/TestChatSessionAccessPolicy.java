@@ -5,6 +5,7 @@
  */
 package com.top_logic.ai.core.security;
 
+import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -12,6 +13,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 
 import junit.framework.Test;
@@ -30,6 +32,10 @@ import com.top_logic.ai.core.execution.model.AgentFile;
 import com.top_logic.ai.core.tools.model.ObjectEditTool;
 import com.top_logic.ai.tool.api.ToolResult;
 import com.top_logic.base.locking.LockService;
+import com.top_logic.basic.BufferingProtocol;
+import com.top_logic.basic.config.ApplicationConfig;
+import com.top_logic.basic.config.DefaultInstantiationContext;
+import com.top_logic.basic.io.FileUtilities;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.thread.ThreadContext;
@@ -57,11 +63,15 @@ import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.AgentTask;
+import com.top_logic.ai.core.execution.model.ArchivedPage;
+import com.top_logic.ai.core.citation.PageArchive;
 import com.top_logic.ai.core.document.DocumentContent;
 import com.top_logic.ai.core.execution.model.DocumentKind;
 import com.top_logic.ai.core.execution.model.GeneratedDocument;
 import com.top_logic.ai.core.execution.model.InteractionRequest;
 import com.top_logic.ai.core.execution.model.Turn;
+import com.top_logic.ai.core.screenshots.ScreenshotService;
+import com.top_logic.ai.core.screenshots.model.Screenshot;
 import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
 import com.top_logic.ai.core.session.persist.messages.PersistedTurn;
@@ -77,11 +87,13 @@ import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.tool.boundsec.wrap.BoundedRole;
 import com.top_logic.util.TLContextManager;
+import com.top_logic.util.autoconf.InAppServiceConfigStore;
 import com.top_logic.util.model.ModelService;
 
 /**
  * The shipped access policy for the conversations of the agents (Ticket #30144): <b>the owner, plus
- * administrators</b>, in an application with model-based security.
+ * administrators</b>, in an application with model-based security, and what belongs to a conversation
+ * read by whoever the application lets read the conversation.
  *
  * <p>
  * Asked the way a view asks: TL-Script evaluated for a user who is no administrator, which hides
@@ -129,6 +141,12 @@ public class TestChatSessionAccessPolicy extends BasicTestCase {
 
 	/** The turns of a run. */
 	private static final String TURNS_OF = "e -> $e.referers(`tl.ai.execution:Turn#execution`)";
+
+	/** The documents of a session, as the document list of the shipped chat page asks for them. */
+	private static final String DOCUMENTS_OF = "s -> $s.get(`tl.ai.execution:AgentSession#documents`)";
+
+	/** What the delete button of a document runs. */
+	private static final String DELETE_DOCUMENT = "d -> aiDocumentDelete($d)";
 
 	/** A script function returning the session it was given, as {@code chatStart} returns one. */
 	private static final String RENAME = "s -> aiSessionRename($s, 'renamed')";
@@ -377,8 +395,8 @@ public class TestChatSessionAccessPolicy extends BasicTestCase {
 	}
 
 	/**
-	 * A document an agent wrote is the conversation owner's alone: the owner reads it and edits its
-	 * source, nobody else reads it or the file stored with it, and the delete function refuses
+	 * A document of a conversation nobody else may read is the owner's alone: the owner reads it and
+	 * edits its source, nobody else reads it or the file stored with it, and the delete function refuses
 	 * anybody else.
 	 */
 	public void testDocumentIsItsOwnersOnly() {
@@ -397,7 +415,7 @@ public class TestChatSessionAccessPolicy extends BasicTestCase {
 		assertFalse(rights(stranger).canWrite(ownedDocument, file));
 
 		try {
-			evalAs(stranger, "d -> aiDocumentDelete($d)", ownedDocument);
+			evalAs(stranger, DELETE_DOCUMENT, ownedDocument);
 			fail("A stranger must not delete the document.");
 		} catch (RuntimeException ex) {
 			// Expected: the refusal, possibly wrapped by the script evaluation.
@@ -461,6 +479,146 @@ public class TestChatSessionAccessPolicy extends BasicTestCase {
 		assertFalse("The file goes with the conversation.", file.tValid());
 	}
 
+	/**
+	 * Whoever may read a conversation reads its documents and their content, as the document list of
+	 * the chat asks for them, but may neither change nor delete them - not even with the right to write
+	 * the conversation.
+	 */
+	public void testReaderOfAConversationReadsItsDocuments() {
+		Person reader = TestPerson.createPerson("chat-policy-document-reader");
+		Person writer = TestPerson.createPerson("chat-policy-document-writer");
+		AgentSession chat = sharedChat(reader, writer);
+		GeneratedDocument document;
+		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+			document = GeneratedDocument.create(chat, "Notes", DocumentKind.scriptClassifier(),
+				new DocumentContent("binary(name: \"notes.txt\", data: \"Hello\")", notes()));
+			tx.commit();
+		}
+		HistoryUtils.updateSessionRevision();
+		TLStructuredTypePart file = document.tType().getPart(GeneratedDocument.FILE_ATTR);
+		TLStructuredTypePart source = document.tType().getPart(GeneratedDocument.SOURCE_ATTR);
+
+		assertTrue(rights(writer).canWrite(chat));
+		for (Person participant : List.of(reader, writer)) {
+			assertEquals(Set.of(document), asSet(evalAs(participant, DOCUMENTS_OF, chat)));
+			assertTrue(rights(participant).canRead(document));
+			assertTrue(rights(participant).canRead(document, file));
+			assertTrue(rights(participant).canRead(document, source));
+
+			assertFalse("Only Read comes from the conversation.", rights(participant).canWrite(document));
+			assertFalse(rights(participant).canWrite(document, source));
+			assertFalse(allowed(participant, document, SimpleBoundCommandGroup.DELETE));
+			ToolResult changed = callAs(participant, context -> new ObjectEditTool()
+				.updateObject(ReadFilter.idOf(document), Map.of(GeneratedDocument.TITLE_ATTR, "changed"), context));
+			assertTrue(changed.text(), changed.failed());
+			try {
+				evalAs(participant, DELETE_DOCUMENT, document);
+				fail("A reader must not delete the document.");
+			} catch (RuntimeException ex) {
+				// Expected: the refusal, possibly wrapped by the script evaluation.
+			}
+			assertTrue(document.tValid());
+			assertEquals("Notes", document.getTitle());
+		}
+		assertTrue(rights(owner).canWrite(document, source));
+
+		assertFalse(rights(stranger).canRead(document));
+		assertFalse(rights(stranger).canRead(document, file));
+		AgentExecutionStore.getInstance().deleteSession(chat);
+	}
+
+	/** A chat of the {@link #owner} a reader may read and a writer may read and write. */
+	private static AgentSession sharedChat(Person reader, Person writer) {
+		AgentSession chat = AgentExecutionStore.getInstance().createSession(SessionKind.CHAT, owner, "shared");
+		HistoryUtils.updateSessionRevision();
+		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+			BoundedRole.assignRole(chat, reader, BoundedRole.getRoleByName(CHAT_READER_ROLE));
+			BoundedRole.assignRole(chat, writer, BoundedRole.getRoleByName(CHAT_WRITER_ROLE));
+			tx.commit();
+		}
+		HistoryUtils.updateSessionRevision();
+		return chat;
+	}
+
+	/** An application keeps documents and files for their owner with an access parent of its own. */
+	public void testApplicationKeepsTypesForTheirOwner() throws Exception {
+		Person reader = TestPerson.createPerson("chat-policy-excluded-reader");
+		Person writer = TestPerson.createPerson("chat-policy-excluded-writer");
+		AgentSession chat = sharedChat(reader, writer);
+		GeneratedDocument document;
+		AgentFile file;
+		Screenshot screenshot;
+		ArchivedPage page;
+		PageArchive.Copy copy = PageArchive.getInstance().archive("https://example.com/kept", "Kept", "Kept text.", owner,
+			null, ExecutionRecorder.conversationIdOf(chat));
+		HistoryUtils.updateSessionRevision();
+		page = PageArchive.find(copy.handle()).get();
+		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+			document = GeneratedDocument.create(chat, "Notes", DocumentKind.scriptClassifier(),
+				new DocumentContent("binary(name: \"notes.txt\", data: \"Hello\")", notes()));
+			file = AgentFile.create(owner, "notes.txt", notes(), null);
+			chat.addFile(file);
+			screenshot = ScreenshotService.getInstance().createScreenshot(chat, "page.png", new byte[] { 1 },
+				"https://example.com/");
+			tx.commit();
+		}
+		HistoryUtils.updateSessionRevision();
+
+		for (TLObject object : List.of(document, file, screenshot, page)) {
+			String type = TLModelUtil.qualifiedName(object.tType());
+			assertTrue(type, rights(reader).canRead(object));
+
+			ModelAccessRights configured = rightsWithAccessParent(type, "<self config:override='true'/>");
+			assertTrue(type, mayRead(configured, owner, object));
+			assertFalse(type, mayRead(configured, reader, object));
+			assertFalse(type, mayRead(configured, writer, object));
+			assertTrue("The other rights stay as shipped.", mayRead(configured, reader, chat));
+		}
+		AgentExecutionStore.getInstance().deleteSession(chat);
+	}
+
+	/**
+	 * Decided on a thread without an interaction, and so in one of its own: an interaction keeps the
+	 * decisions made in it, also those of other rights.
+	 */
+	private static boolean mayRead(ModelAccessRights configured, Person account, TLObject object) {
+		return CompletableFuture.supplyAsync(
+			() -> TLContextManager.<Boolean, RuntimeException, RuntimeException> inPersonContext(account,
+				() -> Boolean.valueOf(new ModelAccessRightsSecurity(account, configured).canRead(object))))
+			.join().booleanValue();
+	}
+
+	/**
+	 * The rights of an application whose configuration, layered onto the shipped one, sets the access
+	 * parent of the given type.
+	 */
+	private static ModelAccessRights rightsWithAccessParent(String type, String accessParent) throws Exception {
+		File file = File.createTempFile("access-parent", ".config.xml", BasicTestCase.createdCleanTestDir("accessParent"));
+		FileUtilities.writeStringToFile("""
+			<application xmlns:config="http://www.top-logic.com/ns/config/6.0">
+				<services>
+					<config service-class="com.top_logic.model.security.SecurityConfigurationService">
+						<instance>
+							<security-config>
+								<class name="%s">
+									<access-parent>%s</access-parent>
+								</class>
+							</security-config>
+						</instance>
+					</config>
+				</services>
+			</application>
+			""".formatted(type, accessParent), file);
+		ApplicationConfig.Config effective =
+			InAppServiceConfigStore.readOnto(InAppServiceConfigStore.readBase(file), file);
+		BufferingProtocol log = new BufferingProtocol();
+		SecurityConfigurationService result = new SecurityConfigurationService(new DefaultInstantiationContext(log),
+			(SecurityConfigurationService.Config) effective.getServices().get(SecurityConfigurationService.class)
+				.getInstance());
+		log.checkErrors();
+		return result;
+	}
+
 	/** A file that belongs to no conversation is read by its owner alone. */
 	public void testFileWithoutConversationIsItsOwners() {
 		AgentFile file;
@@ -476,15 +634,35 @@ public class TestChatSessionAccessPolicy extends BasicTestCase {
 	}
 
 	/**
-	 * An account cannot take a file into a conversation: it would open the file to the readers of that
-	 * conversation and delete it with the conversation.
+	 * An account cannot take an object into a conversation: it would open the object to the readers of
+	 * that conversation, and delete a part of it with the conversation. That also holds for an object
+	 * the account may read as a reader of another conversation.
 	 */
-	public void testFilesOfAConversationAreLocked() {
-		TLStructuredTypePart files = ownedSession.tType().getPart(AgentSession.FILES_ATTR);
+	public void testObjectsOfAConversationAreLocked() {
+		Person reader = TestPerson.createPerson("chat-policy-taker");
+		AgentSession chat = sharedChat(reader, reader);
+		PageArchive.Copy copy = PageArchive.getInstance().archive("https://example.com/foreign", "Foreign", "Foreign text.",
+			owner, null, ExecutionRecorder.conversationIdOf(chat));
+		AgentSession own = AgentExecutionStore.getInstance().createSession(SessionKind.CHAT, reader, "own");
+		HistoryUtils.updateSessionRevision();
+		ArchivedPage foreign = PageArchive.find(copy.handle()).get();
+		assertTrue(rights(reader).canRead(foreign));
+		assertTrue(rights(reader).canWrite(own));
 
-		assertTrue(rights(owner).canWrite(ownedSession));
-		assertTrue(rights(owner).canRead(ownedSession, files));
-		assertFalse(rights(owner).canWrite(ownedSession, files));
+		for (String attribute : List.of(AgentSession.FILES_ATTR, AgentSession.DOCUMENTS_ATTR,
+			AgentSession.SCREENSHOTS_ATTR, AgentSession.ARCHIVED_PAGES_ATTR)) {
+			TLStructuredTypePart part = own.tType().getPart(attribute);
+			assertTrue(attribute, rights(reader).canRead(own, part));
+			assertFalse(attribute, rights(reader).canWrite(own, part));
+		}
+		ToolResult taken = callAs(reader, context -> new ObjectEditTool().updateObject(ReadFilter.idOf(own),
+			Map.of(AgentSession.ARCHIVED_PAGES_ATTR, List.of(ReadFilter.idOf(foreign))), context));
+		assertTrue(taken.text(), taken.failed());
+		assertTrue(taken.text(), taken.text().contains("may not change '" + AgentSession.ARCHIVED_PAGES_ATTR + "'"));
+		assertEquals(Set.of(), own.getArchivedPages());
+
+		AgentExecutionStore.getInstance().deleteSession(own);
+		AgentExecutionStore.getInstance().deleteSession(chat);
 	}
 
 	private static void assertUploadAddressHidden(Person account, AgentFile file) {
@@ -662,6 +840,8 @@ public class TestChatSessionAccessPolicy extends BasicTestCase {
 				SecurityConfigurationService.Module.INSTANCE,
 				AiToolAccessService.Module.INSTANCE,
 				LockService.Module.INSTANCE,
+				ScreenshotService.Module.INSTANCE,
+				PageArchive.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE));
 	}
 }

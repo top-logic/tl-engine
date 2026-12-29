@@ -35,6 +35,9 @@ import com.top_logic.basic.Logger;
 import com.top_logic.basic.StringServices;
 import com.top_logic.layout.react.control.upload.UploadSupport;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
+import com.top_logic.element.meta.MetaElementUtil;
+import com.top_logic.model.export.PreloadContext;
 import com.top_logic.model.TLObject;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.ai.core.agent.subagent.SubagentJob;
@@ -99,6 +102,22 @@ public final class ChatTranscripts {
 	}
 
 	/**
+	 * Finds at once that the pictures, documents and files of the chat belong to it, which decides
+	 * whether an account may read them. Otherwise, each of them would be looked up on its own when the
+	 * browser reads the pictures of the transcript.
+	 */
+	private static void preloadMembership(AgentSession chat) {
+		try (PreloadContext context = new PreloadContext()) {
+			MetaElementUtil.reversePreloadAttribute(context, chat.getScreenshots(),
+				TlAiExecutionFactory.getScreenshotsAgentSessionAttr());
+			MetaElementUtil.reversePreloadAttribute(context, chat.getDocuments(),
+				TlAiExecutionFactory.getDocumentsAgentSessionAttr());
+			MetaElementUtil.reversePreloadAttribute(context, chat.getFiles(),
+				TlAiExecutionFactory.getFilesAgentSessionAttr());
+		}
+	}
+
+	/**
 	 * One chat of the given account as the window shows it when it opens the chat.
 	 *
 	 * <p>
@@ -147,6 +166,10 @@ public final class ChatTranscripts {
 		TLObject session = ChatHistoryService.findAccessibleSession(sessionId, person, SimpleBoundCommandGroup.READ);
 		if (session == null) {
 			return null;
+		}
+
+		if (session instanceof AgentSession chat) {
+			preloadMembership(chat);
 		}
 
 		ConversationBackend backend = backendOf(session);

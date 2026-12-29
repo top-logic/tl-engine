@@ -85,6 +85,18 @@ public class TestSendData extends TestCase {
 		assertEquals("nosniff", _recorder.header("X-Content-Type-Options"));
 	}
 
+	/**
+	 * A missing item is answered with an error code of its own, which tells it from any other
+	 * {@code 404}.
+	 */
+	public void testNoData() throws IOException {
+		ReactServlet.sendItem(_recorder.response(), key -> null, KEY);
+
+		assertEquals(HttpServletResponse.SC_NOT_FOUND, _recorder.status());
+		String body = new String(_recorder.body(), StandardCharsets.UTF_8);
+		assertTrue(body, body.contains('"' + ReactServlet.ERROR_CODE_NO_DATA + '"'));
+	}
+
 	private static DataProvider provider(BinaryData data, boolean attachment) {
 		return new DataProvider() {
 			@Override

@@ -154,6 +154,19 @@ public class ReactServlet extends TopLogicServlet {
 	public static final String ERROR_CODE_CONTROL_GONE = "control-gone";
 
 	/**
+	 * Machine-readable error code signaling that the control has no data under the requested key,
+	 * e.g. because the file was deleted or the user may not read it.
+	 *
+	 * <p>
+	 * It tells this answer from a {@code 404} for another reason: a control that left the display, or
+	 * an answer of the servlet container or a proxy while the application does not run. The
+	 * client-side counterpart of this constant is {@code ERROR_CODE_NO_DATA} in
+	 * {@code download-blob.ts}.
+	 * </p>
+	 */
+	public static final String ERROR_CODE_NO_DATA = "no-data";
+
+	/**
 	 * Field of a command's payload declaring that the command only tidies up: when its control is
 	 * not displayed any more, there is nothing left to tidy, and the command is answered with
 	 * success instead of {@link #ERROR_CODE_CONTROL_GONE} or {@link #ERROR_CODE_STALE_UI}.
@@ -353,11 +366,15 @@ public class ReactServlet extends TopLogicServlet {
 	/**
 	 * Sends the item of the given control with the given key, as an attachment if the control
 	 * {@link DataProvider#isAttachment(String, BinaryData) demands} it.
+	 *
+	 * <p>
+	 * Without such an item, the answer carries {@link #ERROR_CODE_NO_DATA}.
+	 * </p>
 	 */
 	static void sendItem(HttpServletResponse response, DataProvider control, String key) throws IOException {
 		BinaryData data = control.getDownloadData(key);
 		if (data == null) {
-			response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+			sendError(response, HttpServletResponse.SC_NOT_FOUND, ERROR_CODE_NO_DATA, "No data for the requested key.");
 			return;
 		}
 

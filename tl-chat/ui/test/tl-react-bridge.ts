@@ -391,24 +391,32 @@ export function useTLDataUrl(): string {
 /** The files saved with `downloadBlob`, in order. */
 const savedFiles: { url: string; fileName: string }[] = []
 
-/** Whether `downloadBlob` gets the data. */
-let downloads = true
+/** Why `downloadBlob` does not get the data; `null` if it does. */
+let downloadFailure: 'not-found' | 'error' | null = null
 
 /** The files saved so far. */
 export function tlSavedFiles(): { url: string; fileName: string }[] {
   return savedFiles
 }
 
-/** Forgets the saved files and sets whether the server answers the next ones. */
-export function resetTLDownloads(answers = true): void {
+/** Forgets the saved files and sets why the next ones fail, if they do. */
+export function resetTLDownloads(failure: 'not-found' | 'error' | null = null): void {
   savedFiles.length = 0
-  downloads = answers
+  downloadFailure = failure
 }
 
 /** See `downloadBlob` of the real bridge; records the file instead of saving it. */
-export async function downloadBlob(url: string, fileName: string): Promise<boolean> {
-  if (downloads) savedFiles.push({ url, fileName })
-  return downloads
+export async function downloadBlob(
+  url: string,
+  fileName: string,
+  onFailure?: (failure: 'not-found' | 'error') => void,
+): Promise<boolean> {
+  if (downloadFailure) {
+    onFailure?.(downloadFailure)
+    return false
+  }
+  savedFiles.push({ url, fileName })
+  return true
 }
 
 /** Ends the fill chain, which a test has no layout for: renders the children as they are. */

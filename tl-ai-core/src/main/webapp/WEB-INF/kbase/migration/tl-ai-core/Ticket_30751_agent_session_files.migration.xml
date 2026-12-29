@@ -5,6 +5,10 @@
 	messages of a conversation, and sets the definition of the derived attribute transcriptHtml, which
 	shows them.
 	
+	Creates the reference tl.ai.execution:AgentSession#archivedPages to the archived copies of the web
+	pages read in a conversation. It is stored in the table every such reference uses. For the pages
+	archived before, no conversation is on record, so they stay readable for their owner only.
+	
 	Creates the status WAITING of a run whose message is on record and that waits for a free worker, as
 	the last one like in the model, and sets the definition of the derived attribute durationSeconds,
 	which is empty for such a run.
@@ -62,6 +66,11 @@
 				</storage-algorithm>
 			</annotations>
 		</create-reference>
+		<create-reference name="tl.ai.execution:AgentSession#archivedPages"
+			multiple="true"
+			navigate="true"
+			type="tl.ai.execution:ArchivedPage"
+		/>
 		<update-annotations name="tl.ai.execution:AgentExecution#transcriptHtml">
 			<annotations>
 				<storage-algorithm>

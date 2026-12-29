@@ -62,6 +62,11 @@ public class DropColumnProcessor extends AbstractConfiguredInstance<DropColumnPr
 		String getTable();
 
 		/**
+		 * Setter for {@link #getTable()}.
+		 */
+		void setTable(String value);
+
+		/**
 		 * The column to drop.
 		 * 
 		 * <p>
@@ -70,6 +75,11 @@ public class DropColumnProcessor extends AbstractConfiguredInstance<DropColumnPr
 		 * </p>
 		 */
 		String getColumn();
+
+		/**
+		 * Setter for {@link #getColumn()}.
+		 */
+		void setColumn(String value);
 
 		/**
 		 * Whether to adjust the persistent schema stored in the database.

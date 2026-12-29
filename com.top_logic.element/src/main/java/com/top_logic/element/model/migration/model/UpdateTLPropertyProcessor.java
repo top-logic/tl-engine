@@ -197,7 +197,7 @@ public class UpdateTLPropertyProcessor extends TLModelBaseLineMigrationProcessor
 		} else {
 			newLocalName = newName.getPartName();
 		}
-		return PropertyStorageRename.perform(context, log, connection, part, tlModel, partName,
+		return PropertyStorageMigration.perform(context, log, connection, part, partName,
 			newName == null ? partName : newName, () -> {
 				_util.updateTLProperty(connection, part,
 					newType, newOwner, newLocalName,

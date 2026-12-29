@@ -1,5 +1,5 @@
 ---
-description: Read before writing a data migration (*.migration.xml) of a module, making a module a migration module (<module> in the modules of MigrationService, WEB-INF/kbase/migration/<module>/), moving persistent types (tables, model classes) from one module to another or handing them over to an optional module, removing a module with persistent types from an application (<if-tables-undeclared> around <delete-class>, <delete-table>, <delete-module>), switching a table between versioned and unversioned, renaming a property or a reference without losing its values (<update-property new-name>, <update-reference new-name>, the startup warning about a possible rename), deleting a reference or type whose values are stored in columns, or making an attribute unique in an existing database (<merge-duplicate-objects> before the unique <mo_index> and <align-indexes>; <remove-duplicates> for duplicate links, <delete-objects>). Also explains the migration lock (migration.lock), the progress record (migration.progress), how an interrupted migration is resumed, and when the startup-actions of a migration run.
+description: Read before writing a data migration (*.migration.xml) of a module, making a module a migration module (<module> in the modules of MigrationService, WEB-INF/kbase/migration/<module>/), moving persistent types (tables, model classes) from one module to another or handing them over to an optional module, removing a module with persistent types from an application (<if-tables-undeclared> around <delete-class>, <delete-table>, <delete-module>), switching a table between versioned and unversioned, renaming a property or a reference without losing its values (<update-property new-name>, <update-reference new-name>, the startup warning about a possible rename), deleting a property with its values (<delete-property>), deleting a reference or type whose values are stored in columns, or making an attribute unique in an existing database (<merge-duplicate-objects> before the unique <mo_index> and <align-indexes>; <remove-duplicates> for duplicate links, <delete-objects>). Also explains the migration lock (migration.lock), the progress record (migration.progress), how an interrupted migration is resumed, and when the startup-actions of a migration run.
 order: 15
 ---
 
@@ -167,7 +167,26 @@ The processors `<add-annotations>`, `<update-annotations>` and `<remove-annotati
 
 The values of a reference are independent of its name, in a link table as well as in [columns](doc:persistency/type-systems#references-in-columns). `<update-reference>` with `new-name` keeps them, and `<update-class>` with `new-name` keeps those of all references of the type. Columns without an explicit name are renamed at the end of the migration. `<delete-reference>`, `<delete-class>` and `<delete-module>` clear the columns of the deleted references and of the references to deleted objects.
 
+### Warning about a possible rename
+
 If the model upgrade removes a property and adds one with the same type to the same class, it logs a warning with the matching `<update-property>`. The warning can be ignored, if the properties have nothing to do with each other.
+
+## Deleting a property
+
+```xml
+<processors>
+	<delete-property name="my.module:MyType#title"/>
+</processors>
+```
+
+`<delete-property>` removes the property from the model and deletes its values of all instances of the owner and its specializations in all revisions:
+
+- The values are deleted from `FLEX_DATA` and `FLEX_BINARY`. A property of the same name in an unrelated type keeps its values, also if both types use the same table.
+- A column [derived from the model](doc:persistency/type-systems#columns-derived-from-the-model) is dropped. If another property uses the column, too, only the values of the deleted property are cleared.
+- A column declared in a `*Meta.xml` file stays with its values. Remove the declaration and drop the column with `<drop-column>`.
+- Deleting an override keeps the values, since they belong to the overridden property.
+
+The name of the deleted property is available for another one afterwards, e.g. for an `<update-property>` with this `new-name` in the same migration.
 
 ## Making an attribute unique
 

@@ -149,7 +149,7 @@ public class RemoveTLAnnotations extends TLModelBaseLineMigrationProcessor<Remov
 			return updateModelBaseline;
 		}
 
-		return PropertyStorageRename.perform(context, log, connection, tlModel, name,
+		return PropertyStorageMigration.perform(context, log, connection, name,
 			() -> migratePart(log, connection, tlModel, module, name, moduleTypeSepIdx, typePartSepIdx,
 				toRemove));
 	}

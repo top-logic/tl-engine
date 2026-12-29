@@ -5,26 +5,16 @@
  */
 package com.top_logic.element.model.migration.model;
 
-import static com.top_logic.basic.db.sql.SQLFactory.*;
-
-import java.sql.SQLException;
-import java.util.List;
-
 import org.w3c.dom.Document;
 
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.Log;
 import com.top_logic.basic.UnreachableAssertion;
-import com.top_logic.basic.config.CommaSeparatedStrings;
 import com.top_logic.basic.config.InstantiationContext;
-import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.TagName;
-import com.top_logic.basic.db.sql.CompiledStatement;
-import com.top_logic.basic.sql.DBType;
 import com.top_logic.basic.sql.PooledConnection;
-import com.top_logic.dob.MetaObject;
-import com.top_logic.knowledge.service.db2.AbstractFlexDataManager;
+import com.top_logic.knowledge.service.migration.DropColumnProcessor;
 import com.top_logic.knowledge.service.migration.MigrationContext;
 import com.top_logic.knowledge.service.migration.MigrationProcessor;
 import com.top_logic.model.TLProperty;
@@ -35,6 +25,13 @@ import com.top_logic.model.migration.data.TypePart;
 
 /**
  * {@link MigrationProcessor} deleting no longer used {@link TLProperty}.
+ * 
+ * <p>
+ * The values of all instances of the owner and its specializations are deleted in all revisions. A
+ * database column derived from the model is dropped, if no other property uses it. A declared column
+ * is not changed, it is removed with a {@link DropColumnProcessor}. Deleting an override keeps the
+ * values.
+ * </p>
  * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */
@@ -57,18 +54,6 @@ public class DeleteTLPropertyProcessor extends TLModelBaseLineMigrationProcessor
 		 */
 		void setName(QualifiedPartName value);
 
-		/**
-		 * The list of {@link MetaObject tables} in which the the owner type of {@link #getName()}
-		 * stores the data.
-		 * 
-		 * <p>
-		 * When the attribute is deleted, data in the {@link AbstractFlexDataManager#FLEX_DATA}
-		 * table are deleted for elements storing in one of the given tables.
-		 * </p>
-		 */
-		@Format(CommaSeparatedStrings.class)
-		List<String> getTypeTables();
-
 	}
 
 	private Util _util;
@@ -86,7 +71,8 @@ public class DeleteTLPropertyProcessor extends TLModelBaseLineMigrationProcessor
 		super(context, config);
 	}
 
-	private boolean internalDoMigration(Log log, PooledConnection connection, Document tlModel) throws SQLException {
+	private boolean internalDoMigration(MigrationContext context, Log log, PooledConnection connection,
+			Document tlModel) throws Exception {
 		QualifiedPartName partToDelete = getConfig().getName();
 
 		TypePart typePart;
@@ -100,38 +86,13 @@ public class DeleteTLPropertyProcessor extends TLModelBaseLineMigrationProcessor
 			return false;
 		}
 
-		_util.deleteModelPart(connection, typePart);
-		boolean updateModelBaseline =
-			tlModel == null ? false : deleteTypePartFromModelBaseline(log, tlModel, partToDelete, typePart);
-		log.info("Deleted model part " + _util.toString(typePart));
-
-		if (!typePart.getID().equals(typePart.getDefinition())) {
-			// attribute is an overridden attribute. Nothing to do more.
+		return PropertyStorageMigration.delete(context, log, connection, typePart, partToDelete, () -> {
+			_util.deleteModelPart(connection, typePart);
+			boolean updateModelBaseline =
+				tlModel == null ? false : deleteTypePartFromModelBaseline(log, tlModel, partToDelete, typePart);
+			log.info("Deleted model part " + _util.toString(typePart));
 			return updateModelBaseline;
-		}
-		if (!getConfig().getTypeTables().isEmpty()) {
-			CompiledStatement delete = query(
-				parameters(
-					_util.branchParamDef(),
-					parameterDef(DBType.STRING, "attr"),
-					setParameterDef("types", DBType.STRING)),
-				delete(
-					table(AbstractFlexDataManager.FLEX_DATA_DB_NAME),
-					and(
-						_util.eqBranch(),
-						eqSQL(
-							column(AbstractFlexDataManager.ATTRIBUTE_DBNAME),
-							parameter(DBType.STRING, "attr")),
-						inSet(
-							column(AbstractFlexDataManager.TYPE_DBNAME),
-							setParameter("types", DBType.STRING))))).toSql(connection.getSQLDialect());
-
-			int deletedRows =
-				delete.executeUpdate(connection, typePart.getBranch(), partToDelete.getPartName(),
-					getConfig().getTypeTables());
-			log.info("Deleted " + deletedRows + " assignments for deleted part " + _util.toString(typePart));
-		}
-		return updateModelBaseline;
+		});
 	}
 
 	private boolean deleteTypePartFromModelBaseline(Log log, Document tlModel, QualifiedPartName partName,
@@ -152,7 +113,7 @@ public class DeleteTLPropertyProcessor extends TLModelBaseLineMigrationProcessor
 	public boolean migrateTLModel(MigrationContext context, Log log, PooledConnection connection, Document tlModel) {
 		try {
 			_util = context.getSQLUtils();
-			return internalDoMigration(log, connection, tlModel);
+			return internalDoMigration(context, log, connection, tlModel);
 		} catch (Exception ex) {
 			log.error("Delete tl property migration failed at " + getConfig().location(), ex);
 			return false;

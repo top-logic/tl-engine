@@ -31,12 +31,9 @@ import com.top_logic.basic.time.TimeZones;
 import com.top_logic.element.meta.MetaElementUtil;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.KBUtils;
-import com.top_logic.knowledge.objects.KnowledgeAssociation;
-import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
-import com.top_logic.layout.scripting.recorder.ref.ApplicationObjectUtil;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.util.model.ModelService;
@@ -76,12 +73,11 @@ public class TestCarryOverUsage extends BasicTestCase {
 	}
 
 	/**
-	 * Runs with the same characteristics in the same hour share a record, others have their own. A run
-	 * refers to its session through its column, or through a link until that is moved to the column.
+	 * Runs with the same characteristics in the same hour share a record, others have their own.
 	 */
 	public void testStoredRunsAreBooked() throws Exception {
 		AgentSession session = session(SessionKind.CHAT, _owner, _owner);
-		link(run(null, "agent", at(1), 2.0), session);
+		run(session, "agent", at(1), 2.0);
 		run(session, "agent", at(HOUR - 1), 3.0);
 		run(session, "other", at(1), 1.0);
 		run(session, "agent", at(-1), 1.0);
@@ -140,9 +136,8 @@ public class TestCarryOverUsage extends BasicTestCase {
 			records().stream().map(UsageRecord::getPurpose).toList());
 	}
 
-	/** A run without a session, an account or a cost is booked with what is known. */
+	/** A run without an account or a cost is booked with what is known. */
 	public void testMissingValues() throws Exception {
-		run(null, "no-session", at(1), 1.0);
 		run(session(SessionKind.BACKGROUND, null, null), "no-account", at(1), 2.0);
 		run(session(SessionKind.CHAT, _owner, null), "no-cost", at(1), null);
 		inTransaction(run(session(SessionKind.CHAT, _owner, null), "no-usage", at(1), null), run -> {
@@ -156,15 +151,13 @@ public class TestCarryOverUsage extends BasicTestCase {
 		migrate(CREATE_USAGE);
 
 		List<UsageRecord> records = records();
-		assertEquals(List.of("no-cost", "no-session", "no-account"),
+		assertEquals(List.of("no-cost", "no-account"),
 			records.stream().map(UsageRecord::getAgent).toList());
 		assertEquals(_owner, records.get(0).getAccount());
-		assertNull(records.get(1).getSession());
+		assertNotNull(records.get(1).getSession());
 		assertNull(records.get(1).getAccount());
 		assertNull(records.get(1).getAccountName());
-		assertNotNull(records.get(2).getSession());
-		assertNull(records.get(2).getAccount());
-		assertNull(records.get(2).getSubject());
+		assertNull(records.get(1).getSubject());
 	}
 
 	/**
@@ -207,9 +200,7 @@ public class TestCarryOverUsage extends BasicTestCase {
 		AgentExecution result;
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
 			result = TlAiExecutionFactory.getInstance().createAgentExecution();
-			if (session != null) {
-				session.addExecution(result);
-			}
+			session.addExecution(result);
 			result.setRunId("migration-30871-run");
 			result.setAgentName(agent);
 			result.setProvider("provider");
@@ -225,20 +216,6 @@ public class TestCarryOverUsage extends BasicTestCase {
 			tx.commit();
 		}
 		return result;
-	}
-
-	/** Lets the run refer to its session in the generic association storage. */
-	private static void link(AgentExecution run, AgentSession session) {
-		HistoryUtils.updateSessionRevision();
-		KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
-		try (Transaction tx = kb.beginTransaction()) {
-			KnowledgeAssociation link = kb.createAssociation(run.tHandle(), session.tHandle(),
-				ApplicationObjectUtil.WRAPPER_ATTRIBUTE_ASSOCIATION);
-			link.setAttributeValue(ApplicationObjectUtil.META_ATTRIBUTE_ATTR,
-				TlAiExecutionFactory.getSessionAgentExecutionAttr().tHandle());
-			tx.commit();
-		}
-		assertNull(run.getSession());
 	}
 
 	private static <T> void inTransaction(T object, Consumer<T> change) {

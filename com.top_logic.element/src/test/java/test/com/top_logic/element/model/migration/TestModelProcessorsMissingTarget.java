@@ -134,6 +134,41 @@ public class TestModelProcessorsMissingTarget extends AbstractLinkTableMigration
 	}
 
 	/**
+	 * Deleting a reference that is an inverse one in the stored model is skipped, because it has no
+	 * association of its own to delete. A repeated migration that replaces a reference by an
+	 * inverse one relies on this.
+	 */
+	public void testDeleteReferenceReplacedByInverse() throws Exception {
+		String baseline = readBaseline();
+		String base = BASE + "#" + REF;
+		String targets = TARGET + "#" + NAME;
+		try {
+			migrate(processors(migration(
+				"<create-module name=\"" + MODEL_MODULE + "\"/>"
+					+ "<create-class name=\"" + BASE + "\" primary-generalization=\"" + TL_OBJECT + "\"/>"
+					+ "<create-class name=\"" + TARGET + "\" primary-generalization=\"" + TL_OBJECT + "\"/>"
+					+ "<create-reference name=\"" + base + "\" type=\"" + TARGET + "\"/>"
+					+ "<create-inverse-reference name=\"" + targets + "\" inverse-reference=\"" + base + "\"/>")),
+				null);
+			String moduleBaseline = readBaseline();
+
+			BufferingProtocol log =
+				migrate(processors(migration("<delete-reference name=\"" + targets + "\"/>")), null);
+
+			assertWarning(log.getInfos(), "Reference '" + targets + "' is an inverse reference");
+			assertNotNull(part(type(TARGET_CLASS), NAME));
+			assertEquals(moduleBaseline, readBaseline());
+
+			migrate(processors(migration("<delete-inverse-reference name=\"" + targets + "\"/>"
+				+ "<delete-reference name=\"" + base + "\"/>")), null);
+			assertNull(part(type(TARGET_CLASS), NAME));
+			assertNull(part(type(BASE_CLASS), REF));
+		} finally {
+			deleteModule(baseline);
+		}
+	}
+
+	/**
 	 * The steps of the five processors changing {@link #TARGET}, as the migration of a module
 	 * enforced by {@link MigrationService.Config#getMinimumModules()} does.
 	 */

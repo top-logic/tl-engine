@@ -1927,8 +1927,9 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 		for (Turn row : dropped) {
 			row.tDelete();
 		}
-		if (!doomed.isEmpty()) {
-			deleteExecutions(doomed);
+		for (AgentExecution execution : doomed) {
+			// Takes the runs of the sub-agents along.
+			execution.tDelete();
 		}
 		if (keepTurns == 0) {
 			session.setConversationPrompt(null);
@@ -2026,24 +2027,6 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 			}
 			return null;
 		});
-	}
-
-	/** Deletes runs together with the runs of the sub-agents they started. */
-	private static void deleteExecutions(List<AgentExecution> executions) {
-		Set<AgentExecution> family = new LinkedHashSet<>();
-		executions.forEach(execution -> addFamily(family, execution));
-		for (AgentExecution execution : family) {
-			execution.tDelete();
-		}
-	}
-
-	private static void addFamily(Set<AgentExecution> family, AgentExecution execution) {
-		if (!family.add(execution)) {
-			return;
-		}
-		for (TLObject child : execution.tReferers(TlAiExecutionFactory.getParentExecutionAgentExecutionAttr())) {
-			addFamily(family, (AgentExecution) child);
-		}
 	}
 
 	/**

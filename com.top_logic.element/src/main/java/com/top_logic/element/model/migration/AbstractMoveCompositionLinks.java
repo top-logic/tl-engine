@@ -12,10 +12,13 @@ import java.sql.SQLException;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
 
+import com.top_logic.basic.CollectionUtil;
 import com.top_logic.basic.Log;
 import com.top_logic.basic.LongID;
 import com.top_logic.basic.TLID;
@@ -111,11 +114,19 @@ public abstract class AbstractMoveCompositionLinks<C extends AbstractMoveComposi
 	}
 
 	/**
+	 * The name of the {@link TLReference} the links to move are stored for.
+	 */
+	protected QualifiedPartName getLinkReference() {
+		return getConfig().getReference();
+	}
+
+	/**
 	 * Migrates the actual data.
 	 */
 	protected void migrateData(Log log, PooledConnection connection) throws SQLException, MigrationException {
-		TypePart composition = _util.getTLTypePartOrFail(connection, getConfig().getReference());
-		Set<TLID> specializations = _util.getTransitiveSpecializations(connection, composition.getOwner());
+		QualifiedPartName referenceName = getLinkReference();
+		TypePart reference = _util.getTLTypePartOrFail(connection, referenceName);
+		Set<TLID> specializations = _util.getTransitiveSpecializations(connection, reference.getOwner());
 		DBHelper sql = connection.getSQLDialect();
 
 		CompiledStatement sourceTablesQ = query(
@@ -131,13 +142,13 @@ public abstract class AbstractMoveCompositionLinks<C extends AbstractMoveComposi
 						parameter(DBType.ID, "reference"))))).toSql(sql);
 
 		Collection<String> tables = new HashSet<>();
-		try (ResultSet sourceTable = sourceTablesQ.executeQuery(connection, composition.getDefinition())) {
+		try (ResultSet sourceTable = sourceTablesQ.executeQuery(connection, reference.getDefinition())) {
 			while (sourceTable.next()) {
 				tables.add(sourceTable.getString(1));
 			}
 		}
 		if (tables.isEmpty()) {
-			log.info("No links found for reference '" + getConfig().getReference().getName() + "' in '"
+			log.info("No links found for reference '" + referenceName.getName() + "' in '"
 					+ getConfig().getSourceTable() + "'.");
 			return;
 		}
@@ -179,7 +190,10 @@ public abstract class AbstractMoveCompositionLinks<C extends AbstractMoveComposi
 			Long branch = e.getKey();
 			for (Entry<String, Set<TLID>> f : e.getValue().entrySet()) {
 				String table = f.getKey();
-				moveLinks(log, connection, branch, composition.getDefinition(), table, f.getValue());
+				Iterator<List<TLID>> chunks = CollectionUtil.chunk(sql.getMaxSetSize(), f.getValue().iterator());
+				while (chunks.hasNext()) {
+					moveLinks(log, connection, branch, reference.getDefinition(), table, new HashSet<>(chunks.next()));
+				}
 			}
 		}
 	}
@@ -188,7 +202,8 @@ public abstract class AbstractMoveCompositionLinks<C extends AbstractMoveComposi
 	 * Moves the links from the {@link Config#getSourceTable() source table} to the target table.
 	 *
 	 * @param refId
-	 *        ID of the {@link TLReference#getDefinition() definition} of the composition reference.
+	 *        ID of the {@link TLReference#getDefinition() definition} of the
+	 *        {@link #getLinkReference() reference} the links are stored for.
 	 * @param sourceTable
 	 *        Name of the {@link MOClass table} containing the elements with the given ids.
 	 * @param sourceElements
@@ -201,7 +216,8 @@ public abstract class AbstractMoveCompositionLinks<C extends AbstractMoveComposi
 	 * Deletes links from the source table.
 	 * 
 	 * @param refId
-	 *        ID of the {@link TLReference#getDefinition() definition} of the composition reference.
+	 *        ID of the {@link TLReference#getDefinition() definition} of the
+	 *        {@link #getLinkReference() reference} the links are stored for.
 	 * @param sourceTable
 	 *        Name of the {@link MOClass table} containing the elements with the given ids.
 	 * @param sourceElements

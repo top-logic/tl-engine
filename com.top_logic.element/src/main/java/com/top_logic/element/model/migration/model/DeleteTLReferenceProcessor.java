@@ -37,6 +37,7 @@ import com.top_logic.model.migration.data.MigrationException;
 import com.top_logic.model.migration.data.QualifiedPartName;
 import com.top_logic.model.migration.data.Reference;
 import com.top_logic.model.migration.data.Type;
+import com.top_logic.util.TLContext;
 
 /**
  * {@link MigrationProcessor} deleting no longer used {@link TLReference}.
@@ -135,6 +136,18 @@ public class DeleteTLReferenceProcessor extends TLModelBaseLineMigrationProcesso
 				Log.WARN);
 			return false;
 		}
+		Type association = null;
+		if (!getConfig().isInverse() && typePart.getID().equals(typePart.getDefinition())) {
+			association = _util.getTLTypeOrNull(connection, TLContext.TRUNK_ID, partToDelete.getModuleName(),
+				TLStructuredTypeColumns.syntheticAssociationName(typePart.getOwner().getTypeName(),
+					typePart.getPartName()));
+			if (association == null) {
+				log.info("Reference '" + _util.qualifiedName(partToDelete)
+					+ "' is an inverse reference without an association of its own, it is not deleted at "
+					+ getConfig().location(), Log.WARN);
+				return false;
+			}
+		}
 		_util.deleteModelPart(connection, typePart);
 		boolean updateModelBaseline;
 		if (tlModel == null) {
@@ -149,8 +162,6 @@ public class DeleteTLReferenceProcessor extends TLModelBaseLineMigrationProcesso
 			return updateModelBaseline;
 		}
 		if (!getConfig().isInverse()) {
-			Type association = _util.getTLTypeOrFail(connection, typePart.getOwner().getModule(),
-				TLStructuredTypeColumns.syntheticAssociationName(typePart.getOwner().getTypeName(), typePart.getPartName()));
 			_util.deleteTLType(connection, association, false);
 			if (getConfig().getAssociationTable() != null) {
 				CompiledStatement delete = query(

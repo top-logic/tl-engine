@@ -7,6 +7,7 @@ package com.top_logic.ai.core.execution;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -29,6 +30,7 @@ import com.top_logic.ai.core.execution.AgentExecutionStore.WaitingMessage;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.AgentTask;
+import com.top_logic.ai.core.execution.model.ExecutionStatus;
 import com.top_logic.ai.core.execution.model.InteractionRequest;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.ai.core.execution.model.Turn;
@@ -39,8 +41,10 @@ import com.top_logic.ai.core.session.persist.messages.PersistedTurn;
 import com.top_logic.ai.core.tools.task.TaskStore;
 import com.top_logic.ai.core.tools.script.TLScriptExecutor;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
+import com.top_logic.basic.sql.SQLH;
 import com.top_logic.element.meta.MetaElementUtil;
 import com.top_logic.knowledge.service.HistoryUtils;
+import com.top_logic.knowledge.service.KnowledgeBaseException;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
@@ -215,11 +219,17 @@ public class TestSessionParts extends BasicTestCase {
 		assertDeletedWithSession(session -> deleteWithScript(parent));
 	}
 
-	/** Deleting a run deletes its questions and turns, and leaves the rest of the conversation. */
+	/**
+	 * Deleting a run deletes its questions and turns and the runs of its sub-agents, and leaves the rest
+	 * of the conversation.
+	 */
 	public void testDeleteRun() {
-		List<TLObject> parts = new ArrayList<>(_run.getTurns());
-		parts.addAll(_run.getInteractions());
-		assertEquals(3, parts.size());
+		List<TLObject> parts = new ArrayList<>(List.of(_subagentRun));
+		for (AgentExecution run : List.of(_run, _subagentRun)) {
+			parts.addAll(run.getTurns());
+			parts.addAll(run.getInteractions());
+		}
+		assertEquals(7, parts.size());
 
 		deleteWithScript(_run);
 
@@ -227,12 +237,76 @@ public class TestSessionParts extends BasicTestCase {
 			assertFalse(part.tValid());
 		}
 		assertTrue(_session.tValid());
-		assertEquals(Set.of(_subagentRun, _waiting), Set.copyOf(_session.getExecutions()));
-		assertEquals(2, _subagentRun.getTurns().size());
+		assertEquals(Set.of(_waiting), Set.copyOf(_session.getExecutions()));
 		assertEquals(2, _session.getTasks().size());
 		for (AgentTask task : _session.getTasks()) {
 			assertNull(task.getLastTouchedByExecution());
 		}
+	}
+
+	/** Deleting the run of a sub-agent leaves the run that started it. */
+	public void testDeleteSubagentRun() {
+		deleteWithScript(_subagentRun);
+
+		assertTrue(_run.tValid());
+		assertEquals(2, _run.getTurns().size());
+		assertEquals(Set.of(_run, _waiting), Set.copyOf(_session.getExecutions()));
+	}
+
+	/** A part cannot be stored without its whole. */
+	public void testPartWithoutWhole() {
+		TlAiExecutionFactory factory = TlAiExecutionFactory.getInstance();
+		assertNotStored("session", () -> {
+			AgentExecution run = factory.createAgentExecution();
+			run.setRunId("parts-without-session");
+			run.setAgentName("agent");
+			run.setStatus(ExecutionStatus.completeClassifier());
+			run.setStartedAt(new Date());
+			return run;
+		}, run -> _session.addExecution((AgentExecution) run));
+		assertNotStored("session", () -> {
+			AgentTask task = factory.createAgentTask();
+			task.setTaskId("7");
+			return task;
+		}, task -> _session.addTask((AgentTask) task));
+		assertNotStored("execution", () -> {
+			InteractionRequest request = factory.createInteractionRequest();
+			request.setRequestId("parts-without-run");
+			InteractionRequest template = _run.getInteractions().iterator().next();
+			request.setType(template.getType());
+			request.setState(template.getState());
+			request.setCreatedAt(new Date());
+			return request;
+		}, request -> _run.addInteraction((InteractionRequest) request));
+		assertNotStored("execution", () -> {
+			Turn turn = factory.createTurn();
+			turn.setTurnId("parts-without-run");
+			return turn;
+		}, turn -> _run.addTurn((Turn) turn));
+	}
+
+	/**
+	 * Without its whole, storing the part fails because of the given column; with it, the part is stored.
+	 */
+	private static void assertNotStored(String column, Supplier<TLObject> part, Consumer<TLObject> addToWhole) {
+		try {
+			TLObject stored = inTransaction(part);
+			fail("Stored without its whole: " + stored);
+		} catch (KnowledgeBaseException ex) {
+			Throwable cause = ex;
+			while (cause.getCause() != null) {
+				cause = cause.getCause();
+			}
+			String message = cause.getMessage();
+			assertTrue(message, message.contains(SQLH.mangleDBName(column)));
+		}
+		HistoryUtils.updateSessionRevision();
+		assertTrue(inTransaction(() -> {
+			TLObject result = part.get();
+			addToWhole.accept(result);
+			return result;
+		}).tValid());
+		HistoryUtils.updateSessionRevision();
 	}
 
 	/** Cutting the conversation back removes a run together with the runs of its sub-agents. */

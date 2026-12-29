@@ -8,6 +8,7 @@ package test.com.top_logic.element.model.migration;
 import static com.top_logic.layout.scripting.recorder.ref.ApplicationObjectUtil.*;
 
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
@@ -85,6 +86,8 @@ public class TestModelDataCleanup extends AbstractLinkTableMigrationTest {
 		insertObject(OBJECT_TABLE, other, otherType);
 		insertFlexData(OBJECT_TABLE, deleted);
 		insertFlexData(OBJECT_TABLE, other);
+		insertFlexBinaryData(OBJECT_TABLE, deleted);
+		insertFlexBinaryData(OBJECT_TABLE, other);
 
 		String metaElement = META_ELEMENT_OBJECT_TYPE;
 		insertLink(WRAPPER_ATTRIBUTE_ASSOCIATION, FIRST_ID + 10, 1, MAX, OBJECT_TABLE, deleted, attribute,
@@ -110,8 +113,43 @@ public class TestModelDataCleanup extends AbstractLinkTableMigrationTest {
 		assertEquals(1, deletedObjects[0]);
 		assertEquals(List.of(row(other, 1, MAX)), rows(OBJECT_TABLE));
 		assertEquals(List.of(row(other, 1, MAX)), rows(AbstractFlexDataManager.FLEX_DATA));
+		assertEquals(List.of(row(other, 1, MAX)), rows(AbstractFlexDataManager.FLEX_BINARY_DATA));
 		assertEquals(List.of(row(FIRST_ID + 13, 1, MAX)), rows(WRAPPER_ATTRIBUTE_ASSOCIATION));
-		assertInfo(log, "Deleted 1 flex attribute values of objects in table '" + OBJECT_TABLE + "'.");
+		assertInfo(log, "Deleted 2 flex attribute values of objects in table '" + OBJECT_TABLE + "'.");
+	}
+
+	/** Only the objects with the given identifiers are deleted, more than fit into one set. */
+	public void testDeleteObjects() throws Exception {
+		long type = FIRST_ID + 500;
+		long other = FIRST_ID + 1;
+		int cnt = pool().getSQLDialect().getMaxSetSize() + 5;
+		insertObject(OBJECT_TABLE, other, type);
+		insertFlexData(OBJECT_TABLE, other);
+		List<TLID> ids = new ArrayList<>();
+		for (int n = 0; n < cnt; n++) {
+			long id = FIRST_ID + 1000 + n;
+			insertObject(OBJECT_TABLE, id, type);
+			ids.add(LongID.valueOf(id));
+		}
+		long last = FIRST_ID + 1000 + cnt - 1;
+		insertFlexData(OBJECT_TABLE, last);
+		insertLink(WRAPPER_ATTRIBUTE_ASSOCIATION, FIRST_ID + 10, 1, MAX, OBJECT_TABLE, other, FIRST_ID + 600,
+			OBJECT_TABLE, last, 0);
+
+		int[] deletedObjects = { -1 };
+		migrate((context, contextLog, connection) -> {
+			try {
+				deletedObjects[0] = new ModelDataCleanup(context, contextLog, connection)
+					.deleteObjects(TRUNK, table(OBJECT_TABLE), ids);
+			} catch (SQLException ex) {
+				throw new RuntimeException(ex);
+			}
+		}, TestModelDataCleanup::revalidate);
+
+		assertEquals(cnt, deletedObjects[0]);
+		assertEquals(List.of(row(other, 1, MAX)), rows(OBJECT_TABLE));
+		assertEquals(List.of(row(other, 1, MAX)), rows(AbstractFlexDataManager.FLEX_DATA));
+		assertEquals(List.of(), rows(WRAPPER_ATTRIBUTE_ASSOCIATION));
 	}
 
 	public void testDeleteInstancesOfMissingTable() throws Exception {

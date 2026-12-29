@@ -76,7 +76,10 @@
 	<!-- tl.ai.execution model. The whole a part belongs to (the session of a run and of a task, the
 	     run of a request and of a turn) is a column of the part, which the composition of the whole
 	     reads (AgentSession#executions, #tasks, AgentExecution#interactions, #turns). Deleting the
-	     whole deletes the part (deletion-policy). All other references (kind, owner,
+	     whole deletes the part (deletion-policy). A part without its whole cannot be stored: the
+	     column is mandatory, and it is polymorphic, because the database enforces this with the
+	     column of the target type. A run and a request are looked up by their ID, which has an index.
+	     All other references (kind, owner,
 	     parentExecution, status, ...) and date attributes use generic flex/association storage. -->
 
 	<metaobject
@@ -106,8 +109,8 @@
 			branch-global="false"
 			deletion-policy="delete-referer"
 			history-type="current"
-			mandatory="false"
-			monomorphic="true"
+			mandatory="true"
+			monomorphic="false"
 			target-type="AgentSession"
 		/>
 		<mo_attribute
@@ -172,6 +175,15 @@
 			att_type="Long"
 			mandatory="false"
 		/>
+		<index>
+			<mo_index name="runId"
+				unique="false"
+			>
+				<index-parts>
+					<index_part name="runId"/>
+				</index-parts>
+			</mo_index>
+		</index>
 	</metaobject>
 
 	<metaobject
@@ -183,8 +195,8 @@
 			branch-global="false"
 			deletion-policy="delete-referer"
 			history-type="current"
-			mandatory="false"
-			monomorphic="true"
+			mandatory="true"
+			monomorphic="false"
 			target-type="AgentExecution"
 		/>
 		<mo_attribute
@@ -220,6 +232,15 @@
 			db_type="clob"
 			mandatory="false"
 		/>
+		<index>
+			<mo_index name="requestId"
+				unique="false"
+			>
+				<index-parts>
+					<index_part name="requestId"/>
+				</index-parts>
+			</mo_index>
+		</index>
 	</metaobject>
 
 	<!-- The turns of a run (tl.ai.execution:Turn). The scalar values an evaluation filters by
@@ -234,8 +255,8 @@
 			branch-global="false"
 			deletion-policy="delete-referer"
 			history-type="current"
-			mandatory="false"
-			monomorphic="true"
+			mandatory="true"
+			monomorphic="false"
 			target-type="AgentExecution"
 		/>
 		<mo_attribute
@@ -325,8 +346,8 @@
 			branch-global="false"
 			deletion-policy="delete-referer"
 			history-type="current"
-			mandatory="false"
-			monomorphic="true"
+			mandatory="true"
+			monomorphic="false"
 			target-type="AgentSession"
 		/>
 		<mo_attribute

@@ -125,10 +125,8 @@ public class CarryOverUsageProcessor implements MigrationPostProcessor {
 		}
 
 		StoredModel model = new StoredModel(kb, TlAiExecutionFactory.TL_AI_EXECUTION_MODULE);
-		KnowledgeItem runType = model.type(AgentExecution.AGENT_EXECUTION_TYPE);
 		KnowledgeItem sessionType = model.type(AgentSession.AGENT_SESSION_TYPE);
 		KnowledgeItem recordType = model.type(UsageRecord.USAGE_RECORD_TYPE);
-		Map<KnowledgeItem, KnowledgeItem> sessions = model.values(runType, AgentExecution.SESSION_ATTR);
 		Map<KnowledgeItem, KnowledgeItem> owners = model.values(sessionType, AgentSession.OWNER_ATTR);
 		Map<KnowledgeItem, KnowledgeItem> subjects = model.values(sessionType, AgentSession.SUBJECT_ATTR);
 		Map<KnowledgeItem, KnowledgeItem> kinds = model.values(sessionType, AgentSession.KIND_ATTR);
@@ -147,10 +145,7 @@ public class CarryOverUsageProcessor implements MigrationPostProcessor {
 				withoutStart++;
 				continue;
 			}
-			// The column holds the session once the references to the sessions were moved to it.
-			KnowledgeItem session = run.getAttributeValue(AgentExecution.SESSION_ATTR) instanceof KnowledgeItem stored
-				? stored
-				: sessions.get(run);
+			KnowledgeItem session = (KnowledgeItem) run.getAttributeValue(AgentExecution.SESSION_ATTR);
 			Key key = new Key(UsageLedger.startOfHour(started, zone).getTime(), owners.get(session), session,
 				subjects.get(session), name(run, AgentExecution.AGENT_NAME_ATTR),
 				name(run, AgentExecution.PROVIDER_ATTR), name(run, AgentExecution.MODEL_ATTR),

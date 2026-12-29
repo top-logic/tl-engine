@@ -455,7 +455,11 @@
 							</storage-algorithm>
 						</annotations>
 					</reference>
+					<!--
+						The run that started this one as a sub-agent. Deleting it deletes this run.
+					-->
 					<reference name="parentExecution"
+						deletion-policy="delete-referer"
 						type="tl.ai.execution:AgentExecution"
 					/>
 					<property name="runId"

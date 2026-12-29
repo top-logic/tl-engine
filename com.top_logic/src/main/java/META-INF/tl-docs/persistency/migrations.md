@@ -1,5 +1,5 @@
 ---
-description: Read before writing a data migration (*.migration.xml) of a module, making a module a migration module (<module> in the modules of MigrationService, WEB-INF/kbase/migration/<module>/), moving persistent types (tables, model classes) from one module to another or handing them over to an optional module, removing a module with persistent types from an application (<if-tables-undeclared> around <delete-class>, <delete-table>, <delete-module>), switching a table between versioned and unversioned, or making an attribute unique in an existing database (<merge-duplicate-objects> before the unique <mo_index> and <align-indexes>; <remove-duplicates> for duplicate links, <delete-objects>). Also explains the migration lock (migration.lock), the progress record (migration.progress), how an interrupted migration is resumed, and when the startup-actions of a migration run.
+description: Read before writing a data migration (*.migration.xml) of a module, making a module a migration module (<module> in the modules of MigrationService, WEB-INF/kbase/migration/<module>/), moving persistent types (tables, model classes) from one module to another or handing them over to an optional module, removing a module with persistent types from an application (<if-tables-undeclared> around <delete-class>, <delete-table>, <delete-module>), switching a table between versioned and unversioned, or making an attribute unique in an existing database (<merge-duplicate-objects> before the unique <mo_index> and <align-indexes>; <remove-duplicates> for duplicate links, <delete-objects>), or turning a reference from a part to its whole into a composition stored in a column of the part (<add-mo-reference>, <inline-composition-links part-reference>, <delete-parts-without-container>). Also explains the migration lock (migration.lock), the progress record (migration.progress), how an interrupted migration is resumed, and when the startup-actions of a migration run.
 order: 15
 ---
 
@@ -181,3 +181,57 @@ Two related processors do not replace it:
 
 - `<remove-duplicates>` removes duplicate *links* of a link table, i.e. the same value assigned more than once to the same owner in a reference. It prepares a unique index of a link table and does not touch objects.
 - `<delete-objects>` deletes the rows of the objects of a type and nothing else: their generic attribute values and the links from or to them stay behind, and no reference is redirected. It is no way to drop duplicates that are still referenced.
+
+## Turning a reference to the whole into a composition
+
+If the objects of a type refer to the object they belong to (`Part#whole`), nothing deletes them with it. As parts of a composition (`Whole#parts`) they are deleted on every way their whole is deleted. An existing database keeps the parts with their history, if the migration moves the links of the reference to the column of the composition. In the model, `Part#whole` becomes the inverse reference of the composition, so that code reading it stays unchanged:
+
+```xml
+<processors>
+	<add-mo-reference table="MyPart">
+		<reference
+			att_name="whole"
+			branch-global="false"
+			deletion-policy="delete-referer"
+			history-type="current"
+			mandatory="true"
+			monomorphic="false"
+			target-type="MyWhole"
+		/>
+	</add-mo-reference>
+	<create-reference name="my.module:Whole#parts"
+		composite="true"
+		multiple="true"
+		navigate="true"
+		type="my.module:Part"
+	>
+		<annotations>
+			<storage-algorithm>
+				<inline-set-storage container-column="whole"/>
+			</storage-algorithm>
+		</annotations>
+	</create-reference>
+	<inline-composition-links
+		container="whole"
+		part-reference="my.module:Part#whole"
+		reference="my.module:Whole#parts"
+		source-table="hasWrapperAttValue"
+	/>
+	<delete-parts-without-container
+		container="whole"
+		table="MyPart"
+		type="my.module:Part"
+	/>
+	<delete-reference name="my.module:Part#whole"
+		association-table="hasWrapperAttValue"
+	/>
+	<create-inverse-reference name="my.module:Part#whole"
+		inverse-reference="my.module:Whole#parts"
+	/>
+</processors>
+```
+
+- `<add-mo-reference>` adds the column the `<metaobject>` of the part declares. With `mandatory="true"` and `monomorphic="false"` the database refuses to store a part without its whole.
+- `<inline-composition-links>` writes the links to the column, in every revision the whole the part had in it. With `part-reference`, the links of this reference are taken, which point from the part to its whole; without it, the links of the composition itself. `source-table` is the table of the links: `hasWrapperAttValue`, or `hasWrapperDeleteReferer` for a reference with the deletion policy `delete-referer`.
+- `<delete-parts-without-container>` deletes the living parts whose column is empty or refers to a deleted object, with their generic attribute values and links. If the parts have parts themselves, migrate the outer composition first.
+- `<delete-reference>` skips a reference that is an inverse one already, so the migration can be repeated.

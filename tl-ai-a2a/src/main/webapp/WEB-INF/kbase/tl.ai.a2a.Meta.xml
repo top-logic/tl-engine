@@ -8,7 +8,7 @@
 
 		<!--
 			The A2A contexts this application serves (tl.ai.a2a:ServedContext). A context is looked up
-			by its identifier, so the identifier gets a column; the references to the session and the
+			by its identifier, so the identifier gets a column with an index; the references to the session and the
 			subject use generic storage.
 		-->
 		<metaobject
@@ -22,11 +22,18 @@
 				<mo_attribute att_name="caller" att_type="String" db_size="255" mandatory="false" />
 				<mo_attribute att_name="peer" att_type="String" db_size="255" mandatory="false" />
 			</attributes>
+			<index>
+				<mo_index name="contextId" unique="false">
+					<index-parts>
+						<index_part name="contextId"/>
+					</index-parts>
+				</mo_index>
+			</index>
 		</metaobject>
 
 		<!--
 			The tasks of the served A2A contexts (tl.ai.a2a:ServedTask). GetTask looks a task up by its
-			identifier, so the identifier gets a column; the task object is a large text.
+			identifier, so the identifier gets a column with an index; the task object is a large text.
 		-->
 		<metaobject
 			object_type="MOKnowledgeObject"
@@ -38,6 +45,13 @@
 				<mo_attribute att_name="owner" att_type="String" db_size="255" mandatory="false" />
 				<mo_attribute att_name="task" att_type="String" db_size="1000000" db_type="clob" mandatory="false" />
 			</attributes>
+			<index>
+				<mo_index name="taskId" unique="false">
+					<index-parts>
+						<index_part name="taskId"/>
+					</index-parts>
+				</mo_index>
+			</index>
 		</metaobject>
 
 	</metaobjects>

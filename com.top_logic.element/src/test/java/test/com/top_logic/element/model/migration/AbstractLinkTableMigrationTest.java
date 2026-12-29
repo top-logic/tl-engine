@@ -245,6 +245,21 @@ public abstract class AbstractLinkTableMigrationTest extends BasicTestCase {
 	}
 
 	/**
+	 * Writes a {@link AbstractFlexDataManager#FLEX_BINARY_DATA binary flex attribute} value of the
+	 * object with the given identifier in the given table.
+	 */
+	protected void insertFlexBinaryData(String typeName, long id) throws SQLException {
+		Map<String, Object> values = new LinkedHashMap<>();
+		values.put(AbstractFlexDataManager.BRANCH_DBNAME, 1L);
+		values.put(AbstractFlexDataManager.TYPE_DBNAME, typeName);
+		values.put(AbstractFlexDataManager.IDENTIFIER_DBNAME, id);
+		values.put(BasicTypes.REV_MIN_DB_NAME, 1L);
+		values.put(BasicTypes.REV_MAX_DB_NAME, MAX);
+		values.put(AbstractFlexDataManager.ATTRIBUTE_DBNAME, "content");
+		insertRow(AbstractFlexDataManager.FLEX_BINARY_DATA, values);
+	}
+
+	/**
 	 * Puts the columns of the given reference pointing to the given object into the given values.
 	 */
 	protected static void putReference(Map<String, Object> values, MOReference reference, String type, long id,

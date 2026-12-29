@@ -10,13 +10,16 @@ import static com.top_logic.basic.db.sql.SQLFactory.*;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import com.top_logic.basic.CollectionUtil;
 import com.top_logic.basic.Log;
 import com.top_logic.basic.TLID;
+import com.top_logic.basic.db.model.util.DBSchemaUtils;
 import com.top_logic.basic.db.sql.CompiledStatement;
 import com.top_logic.basic.db.sql.SQLExpression;
 import com.top_logic.basic.db.sql.SQLSelect;
@@ -160,19 +163,58 @@ public class ModelDataCleanup {
 			column(idColumn),
 			selectInstances(branch, typeTableDBName, typeColumn, types));
 
+		return deleteObjects(branch, typeTable, objectMatch,
+			inSet(column(typeColumn), setLiteral(types, DBType.ID)));
+	}
+
+	/**
+	 * Deletes the objects with the given identifiers from the given table in all their revisions,
+	 * together with their {@link AbstractFlexDataManager#FLEX_DATA flex attributes} and all links
+	 * from or to these objects.
+	 *
+	 * @param branch
+	 *        The branch in which the objects are deleted.
+	 * @param table
+	 *        The table in which the objects are stored.
+	 * @param ids
+	 *        Identifiers of the objects to delete.
+	 * @return The number of deleted rows in the given table.
+	 */
+	public int deleteObjects(long branch, MOClass table, Collection<TLID> ids) throws SQLException {
+		int result = 0;
+		Iterator<List<TLID>> chunks =
+			CollectionUtil.chunk(_connection.getSQLDialect().getMaxSetSize(), ids.iterator());
+		while (chunks.hasNext()) {
+			List<TLID> chunk = chunks.next();
+			Function<String, SQLExpression> objectMatch =
+				idColumn -> inSet(column(idColumn), setLiteral(chunk, DBType.ID));
+			result += deleteObjects(branch, table, objectMatch, objectMatch.apply(BasicTypes.IDENTIFIER_DB_NAME));
+		}
+		return result;
+	}
+
+	/**
+	 * Deletes objects with their flex attributes and links.
+	 *
+	 * @param objectMatch
+	 *        Function creating the condition selecting the objects, given the name of a column with
+	 *        their identifier.
+	 * @param rowMatch
+	 *        The condition selecting the rows of the objects in the given table.
+	 */
+	private int deleteObjects(long branch, MOClass typeTable, Function<String, SQLExpression> objectMatch,
+			SQLExpression rowMatch) throws SQLException {
 		// Flex attributes and links must be deleted before the objects, because the objects to
-		// delete are selected through the table of the objects.
-		deleteFlexData(branch, typeTableName, objectMatch);
-		deleteLinks(branch, typeTable, typeTableName, objectMatch);
+		// delete may be selected through the table of the objects.
+		deleteFlexData(branch, typeTable.getName(), objectMatch);
+		deleteLinks(branch, typeTable, typeTable.getName(), objectMatch);
 
 		CompiledStatement deleteObjects = query(
 			delete(
-				table(typeTableDBName),
+				table(typeTable.getDBMapping().getDBName()),
 				and(
 					eqBranch(branch),
-					inSet(
-						column(typeColumn),
-						setLiteral(types, DBType.ID))))).toSql(_connection.getSQLDialect());
+					rowMatch))).toSql(_connection.getSQLDialect());
 		int deletedObjects = deleteObjects.executeUpdate(_connection);
 		if (deletedObjects > 0) {
 			_context.invalidateXRef(typeTable);
@@ -203,9 +245,22 @@ public class ModelDataCleanup {
 	 */
 	private int deleteFlexData(long branch, String typeTableName, Function<String, SQLExpression> objectMatch)
 			throws SQLException {
+		int deletedFlexData =
+			deleteFlexData(branch, AbstractFlexDataManager.FLEX_DATA_DB_NAME, typeTableName, objectMatch);
+		if (DBSchemaUtils.exists(_connection, AbstractFlexDataManager.FLEX_BINARY_DATA_DB_NAME)) {
+			deletedFlexData +=
+				deleteFlexData(branch, AbstractFlexDataManager.FLEX_BINARY_DATA_DB_NAME, typeTableName, objectMatch);
+		}
+		_log.info("Deleted " + deletedFlexData + " flex attribute values of objects in table '" + typeTableName
+			+ "'.");
+		return deletedFlexData;
+	}
+
+	private int deleteFlexData(long branch, String flexTable, String typeTableName,
+			Function<String, SQLExpression> objectMatch) throws SQLException {
 		CompiledStatement deleteFlexData = query(
 			delete(
-				table(AbstractFlexDataManager.FLEX_DATA_DB_NAME),
+				table(flexTable),
 				and(
 					eqBranch(AbstractFlexDataManager.BRANCH_DBNAME, branch),
 					eqSQL(
@@ -213,10 +268,7 @@ public class ModelDataCleanup {
 						literal(DBType.STRING, typeTableName)),
 					objectMatch.apply(AbstractFlexDataManager.IDENTIFIER_DBNAME))))
 						.toSql(_connection.getSQLDialect());
-		int deletedFlexData = deleteFlexData.executeUpdate(_connection);
-		_log.info("Deleted " + deletedFlexData + " flex attribute values of objects in table '" + typeTableName
-			+ "'.");
-		return deletedFlexData;
+		return deleteFlexData.executeUpdate(_connection);
 	}
 
 	/**

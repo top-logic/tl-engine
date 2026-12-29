@@ -27,6 +27,7 @@ import com.top_logic.basic.TLID;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Mandatory;
+import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.db.sql.CompiledStatement;
@@ -49,11 +50,25 @@ import com.top_logic.knowledge.service.db2.RevisionXref;
 import com.top_logic.knowledge.service.migration.MigrationContext;
 import com.top_logic.knowledge.service.migration.MigrationProcessor;
 import com.top_logic.layout.scripting.recorder.ref.ApplicationObjectUtil;
+import com.top_logic.model.TLReference;
 import com.top_logic.model.migration.Util;
 import com.top_logic.model.migration.data.MigrationException;
+import com.top_logic.model.migration.data.QualifiedPartName;
 
 /**
- * {@link MigrationProcessor} inlining composition links from a link table to the target table.
+ * {@link MigrationProcessor} inlining the links between containers and their parts from a link table
+ * to the table of the parts.
+ * 
+ * <p>
+ * The links to inline are either values of the composition itself (they point from the container to
+ * the part), or values of a reference of the part to its container, see
+ * {@link Config#getPartReference()}.
+ * </p>
+ * 
+ * <p>
+ * The history of the links is kept: a part whose container changed over time refers in each revision
+ * to the container it had in this revision.
+ * </p>
  * 
  * @see MoveCompositionLinks
  *
@@ -76,6 +91,23 @@ public class InlineCompositionLinks extends AbstractMoveCompositionLinks<InlineC
 		String getContainer();
 
 		/**
+		 * Name of the reference of the part to its container, whose links are inlined.
+		 * 
+		 * <p>
+		 * Set this property to turn a reference from a part to its container into a composition: The
+		 * links of the given reference are taken, instead of the links of {@link #getReference()}.
+		 * The given reference has no values afterwards, it is typically deleted and created again as
+		 * inverse reference of the composition.
+		 * </p>
+		 * 
+		 * <p>
+		 * If not set, the links of the composition {@link #getReference()} are inlined.
+		 * </p>
+		 */
+		@Name("part-reference")
+		QualifiedPartName getPartReference();
+
+		/**
 		 * Name of the {@link MOReference} that contains the composition reference.
 		 */
 		@Nullable
@@ -91,6 +123,12 @@ public class InlineCompositionLinks extends AbstractMoveCompositionLinks<InlineC
 	}
 
 	private MORepository _allTypes;
+
+	/**
+	 * ID of the {@link TLReference#getDefinition() definition} of the composition, the value of
+	 * {@link Config#getContainerReference()}.
+	 */
+	private TLID _compositionId;
 
 	/**
 	 * Creates a new {@link InlineCompositionLinks} from the given configuration.
@@ -115,9 +153,19 @@ public class InlineCompositionLinks extends AbstractMoveCompositionLinks<InlineC
 	}
 
 	@Override
+	protected QualifiedPartName getLinkReference() {
+		return linksPointToContainer() ? getConfig().getPartReference() : super.getLinkReference();
+	}
+
+	private boolean linksPointToContainer() {
+		return getConfig().getPartReference() != null;
+	}
+
+	@Override
 	protected void migrateData(Log log, PooledConnection connection) throws SQLException, MigrationException {
 		log.info("Inline composition links from '" + getConfig().getSourceTable() + "' for reference '"
-				+ getConfig().getReference().getName() + "' into target tables.");
+			+ getLinkReference().getName() + "' into the tables of the parts.");
+		_compositionId = util().getTLTypePartOrFail(connection, getConfig().getReference()).getDefinition();
 		super.migrateData(log, connection);
 	}
 
@@ -132,13 +180,19 @@ public class InlineCompositionLinks extends AbstractMoveCompositionLinks<InlineC
 		String destTypeColumn = Util.refType(DBKnowledgeAssociation.REFERENCE_DEST_NAME);
 		String attrIdColumn = Util.refID(ApplicationObjectUtil.META_ATTRIBUTE_ATTR);
 
+		boolean toContainer = linksPointToContainer();
+		String partIdColumn = toContainer ? srcIdColumn : destIdColumn;
+		String partTypeColumn = toContainer ? srcTypeColumn : destTypeColumn;
+		String containerIdColumn = toContainer ? destIdColumn : srcIdColumn;
+		String containerTypeColumn = toContainer ? destTypeColumn : srcTypeColumn;
+
 		List<SQLOrder> orders = new ArrayList<>();
-		orders.add(order(column(destTypeColumn)));
+		orders.add(order(column(partTypeColumn)));
 		String branchColumn = util().branchColumnOrNull();
 		if (branchColumn != null) {
 			orders.add(order(column(branchColumn)));
 		}
-		orders.add(order(column(destIdColumn)));
+		orders.add(order(column(partIdColumn)));
 		orders.add(order(column(BasicTypes.REV_MIN_DB_NAME)));
 		CompiledStatement sourceLinksQ = query(
 			parameters(
@@ -148,13 +202,12 @@ public class InlineCompositionLinks extends AbstractMoveCompositionLinks<InlineC
 				setParameterDef("sourceElements", DBType.ID)),
 			select(
 				Util.listWithoutNull(
-					columnDef(BasicTypes.IDENTIFIER_DB_NAME),
 					columnDef(BasicTypes.REV_MIN_DB_NAME),
 					columnDef(BasicTypes.REV_MAX_DB_NAME),
-					columnDef(BasicTypes.REV_CREATE_DB_NAME),
-					columnDef(srcIdColumn),
-					columnDef(destIdColumn),
-					columnDef(destTypeColumn),
+					columnDef(containerIdColumn),
+					columnDef(containerTypeColumn),
+					columnDef(partIdColumn),
+					columnDef(partTypeColumn),
 					columnDef(SQLH.mangleDBName(LinkStorage.SORT_ORDER))),
 				table(SQLH.mangleDBName(getConfig().getSourceTable())),
 				and(
@@ -170,30 +223,24 @@ public class InlineCompositionLinks extends AbstractMoveCompositionLinks<InlineC
 						setParameter("sourceElements", DBType.ID))),
 				orders)).toSql(sql);
 
-		Map<String, List<Link>> linksDestType = new HashMap<>();
+		Map<String, List<Link>> linksByPartType = new HashMap<>();
 		try (ResultSet sourceLinks = sourceLinksQ.executeQuery(connection, branch, refId, sourceTable, sourceElements)) {
 			while (sourceLinks.next()) {
-				long id = sourceLinks.getLong(1);
-				long revMin = sourceLinks.getLong(2);
-				long revMax = sourceLinks.getLong(3);
-				long revCreate = sourceLinks.getLong(4);
-				long srcId = sourceLinks.getLong(5);
-				long destId = sourceLinks.getLong(6);
-				String destType = sourceLinks.getString(7);
-				int sortOrder = sourceLinks.getInt(8);
-				List<Link> links = linksDestType.get(destType);
-				if (links == null) {
-					links = new ArrayList<>();
-					linksDestType.put(destType, links);
-				}
-				links.add(new Link(branch, id, revMin, revMax, revCreate, srcId, sourceTable, destId, destType, sortOrder));
+				long revMin = sourceLinks.getLong(1);
+				long revMax = sourceLinks.getLong(2);
+				long containerId = sourceLinks.getLong(3);
+				String containerType = sourceLinks.getString(4);
+				long partId = sourceLinks.getLong(5);
+				String partType = sourceLinks.getString(6);
+				int sortOrder = sourceLinks.getInt(7);
+				linksByPartType.computeIfAbsent(partType, x -> new ArrayList<>())
+					.add(new Link(revMin, revMax, containerId, containerType, partId, sortOrder));
 			}
 		}
 
 		Map<String, Set<Long>> modifiedRevisions = new HashMap<>();
-		for (Entry<String, List<Link>> entry : linksDestType.entrySet()) {
+		for (Entry<String, List<Link>> entry : linksByPartType.entrySet()) {
 			String destTable = entry.getKey();
-			List<Link> links = entry.getValue();
 			Set<Long> newRevMins = new HashSet<>();
 			modifiedRevisions.put(destTable, newRevMins);
 
@@ -221,9 +268,6 @@ public class InlineCompositionLinks extends AbstractMoveCompositionLinks<InlineC
 				columns.add(columnDef(dbAttr.getDBName(), NO_TABLE_ALIAS, dbAttr.getDBName()));
 			}
 			List<SQLOrder> targetTableorders = new ArrayList<>();
-			if (branchColumn != null) {
-				orders.add(order(column(branchColumn)));
-			}
 			targetTableorders.add(order(column(BasicTypes.IDENTIFIER_DB_NAME)));
 			targetTableorders.add(order(column(BasicTypes.REV_MIN_DB_NAME)));
 
@@ -242,111 +286,145 @@ public class InlineCompositionLinks extends AbstractMoveCompositionLinks<InlineC
 					targetTableorders)).toSql(sql);
 			destObjectsQ.setResultSetConfiguration(ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_UPDATABLE);
 
-			List<NewRow> newRows = new ArrayList<>();
-			try (ResultSet rows = destObjectsQ.executeQuery(connection, branch, allDestIds(links))) {
-				int i = 0;
-				while (rows.next()) {
-					boolean rowUpdated = false;
-					long rowMin = rows.getLong(BasicTypes.REV_MIN_DB_NAME);
-					long rowMax = rows.getLong(BasicTypes.REV_MAX_DB_NAME);
-					assert rowMin <= rowMax;
+			for (List<Link> links : chunksByPart(entry.getValue(), sql.getMaxSetSize())) {
+				List<NewRow> newRows = new ArrayList<>();
+				try (ResultSet rows = destObjectsQ.executeQuery(connection, branch, allPartIds(links))) {
+					int i = 0;
+					while (rows.next()) {
+						boolean rowUpdated = false;
+						long rowMin = rows.getLong(BasicTypes.REV_MIN_DB_NAME);
+						long rowMax = rows.getLong(BasicTypes.REV_MAX_DB_NAME);
+						assert rowMin <= rowMax;
 
-					while (i < links.size()) {
-						Link currentLink = links.get(i);
-						long linkDestID = currentLink.getDestId();
-						long elementID = rows.getLong(BasicTypes.IDENTIFIER_DB_NAME);
-						if (elementID != linkDestID) {
-							// Element is not target of the link
-							break;
-						}
-						long linkMin = currentLink.getRevMin();
-						long linkMax = currentLink.getRevMax();
-						assert linkMin <= linkMax;
-
-						if (rowMax < linkMin) {
-							/* link was created after lifetime of row */
-							break;
-						}
-						if (linkMin <= rowMin) {
-							if (linkMax < rowMin) {
-								/* link was dropped before lifetime of row; try next link */
+						while (i < links.size()) {
+							Link currentLink = links.get(i);
+							long linkPartID = currentLink.getPartId();
+							long elementID = rows.getLong(BasicTypes.IDENTIFIER_DB_NAME);
+							if (linkPartID < elementID) {
+								/* link exceeds the life time of its part, or its part does not exist; try
+								 * next link */
 								i++;
 								continue;
-							} else if (linkMax < rowMax) {
-								/* link is valid in [rowMin,linkMax] */
-								NewRow newRow = newRowCopy(rows, dbMapping, rowMin, linkMax);
-								copyLinkDataToNewRow(newRow, currentLink, refId, containerType, containerName,
-									containerReference, containerOrder);
-								newRows.add(newRow);
-								rows.updateLong(BasicTypes.REV_MIN_DB_NAME, linkMax + 1);
-								rowMin = linkMax + 1;
-								newRevMins.add(linkMax + 1);
-								rowUpdated = true;
-								i++;
-								continue;
-							} else {
-								/* Link is valid for the whole row lifetime. */
-								copyLinkDataToRow(rows, currentLink, refId, containerType, containerName,
-									containerReference, containerOrder);
-								rowUpdated = true;
-								if (linkMax == rowMax) {
-									i++;
-								}
+							}
+							if (elementID != linkPartID) {
+								// Element is not target of the link
 								break;
 							}
-						} else if (linkMin <= rowMax) {
-							/* rowMin < linkMin <= rowMax : create new row with data from row before
-							 * linkMin */
-							newRows.add(newRowCopy(rows, dbMapping, rowMin, linkMin - 1));
+							long linkMin = currentLink.getRevMin();
+							long linkMax = currentLink.getRevMax();
+							assert linkMin <= linkMax;
 
-							if (linkMax < rowMax) {
-								NewRow newRow = newRowCopy(rows, dbMapping, linkMax, linkMax);
-								copyLinkDataToNewRow(newRow, currentLink, refId, containerType, containerName,
-									containerReference, containerOrder);
-								newRows.add(newRow);
-								i++;
-								rows.updateLong(BasicTypes.REV_MIN_DB_NAME, linkMax + 1);
-								rowMin = linkMax + 1;
-								rowUpdated = true;
-								newRevMins.add(linkMax + 1);
-								continue;
-							} else {
-								/* rowMax<=linkMax */
-								copyLinkDataToRow(rows, currentLink, refId, containerType, containerName,
-									containerReference, containerOrder);
-								rows.updateLong(BasicTypes.REV_MIN_DB_NAME, linkMin);
-								rowMin = linkMin;
-								rowUpdated = true;
-								newRevMins.add(linkMin);
-								if (rowMax == linkMax) {
-									i++;
-								}
+							if (rowMax < linkMin) {
+								/* link was created after lifetime of row */
 								break;
 							}
-						} else {
-							break;
+							if (linkMin <= rowMin) {
+								if (linkMax < rowMin) {
+									/* link was dropped before lifetime of row; try next link */
+									i++;
+									continue;
+								} else if (linkMax < rowMax) {
+									/* link is valid in [rowMin,linkMax] */
+									NewRow newRow = newRowCopy(rows, dbMapping, rowMin, linkMax);
+									copyLinkDataToNewRow(newRow, currentLink, containerType, containerName,
+										containerReference, containerOrder);
+									newRows.add(newRow);
+									rows.updateLong(BasicTypes.REV_MIN_DB_NAME, linkMax + 1);
+									rowMin = linkMax + 1;
+									newRevMins.add(linkMax + 1);
+									rowUpdated = true;
+									i++;
+									continue;
+								} else {
+									/* Link is valid for the whole row lifetime. */
+									copyLinkDataToRow(rows, currentLink, containerType, containerName,
+										containerReference, containerOrder);
+									rowUpdated = true;
+									if (linkMax == rowMax) {
+										i++;
+									}
+									break;
+								}
+							} else if (linkMin <= rowMax) {
+								/* rowMin < linkMin <= rowMax : create new row with data from row before
+								 * linkMin */
+								newRows.add(newRowCopy(rows, dbMapping, rowMin, linkMin - 1));
+
+								if (linkMax < rowMax) {
+									NewRow newRow = newRowCopy(rows, dbMapping, linkMin, linkMax);
+									copyLinkDataToNewRow(newRow, currentLink, containerType, containerName,
+										containerReference, containerOrder);
+									newRows.add(newRow);
+									newRevMins.add(linkMin);
+									i++;
+									rows.updateLong(BasicTypes.REV_MIN_DB_NAME, linkMax + 1);
+									rowMin = linkMax + 1;
+									rowUpdated = true;
+									newRevMins.add(linkMax + 1);
+									continue;
+								} else {
+									/* rowMax<=linkMax */
+									copyLinkDataToRow(rows, currentLink, containerType, containerName,
+										containerReference, containerOrder);
+									rows.updateLong(BasicTypes.REV_MIN_DB_NAME, linkMin);
+									rowMin = linkMin;
+									rowUpdated = true;
+									newRevMins.add(linkMin);
+									if (rowMax == linkMax) {
+										i++;
+									}
+									break;
+								}
+							} else {
+								break;
+							}
+						}
+						if (rowUpdated) {
+							rows.updateRow();
 						}
 					}
-					if (rowUpdated) {
-						rows.updateRow();
+					for (int k = 0; k < newRows.size(); k++) {
+						rows.moveToInsertRow();
+						NewRow newRow = newRows.get(k);
+						addData(rows, newRow);
+						rows.insertRow();
 					}
-				}
-				for (int k = 0; k < newRows.size(); k++) {
-					rows.moveToInsertRow();
-					NewRow newRow = newRows.get(k);
-					addData(rows, newRow);
-					rows.insertRow();
 				}
 			}
-
 		}
 		updateXRefTable(connection, sql, branch, modifiedRevisions);
 		
 		deleteLinks(connection, branch, refId, sourceTable, sourceElements);
 	}
 
-	private Set<Object> allDestIds(List<Link> links) {
-		return links.stream().map(Link::getDestId).distinct().map(LongID::valueOf).collect(Collectors.toSet());
+	/**
+	 * Splits the given links into lists with the links of at most the given number of parts.
+	 * 
+	 * @param links
+	 *        The links, those of the same part one after another.
+	 */
+	private static List<List<Link>> chunksByPart(List<Link> links, int maxParts) {
+		List<List<Link>> result = new ArrayList<>();
+		List<Link> chunk = null;
+		int parts = 0;
+		Link last = null;
+		for (Link link : links) {
+			if (last == null || last.getPartId() != link.getPartId()) {
+				if (chunk == null || parts == maxParts) {
+					chunk = new ArrayList<>();
+					result.add(chunk);
+					parts = 0;
+				}
+				parts++;
+			}
+			chunk.add(link);
+			last = link;
+		}
+		return result;
+	}
+
+	private Set<Object> allPartIds(List<Link> links) {
+		return links.stream().map(Link::getPartId).distinct().map(LongID::valueOf).collect(Collectors.toSet());
 	}
 
 	private void addData(ResultSet rows, NewRow newRow) throws SQLException {
@@ -356,7 +434,7 @@ public class InlineCompositionLinks extends AbstractMoveCompositionLinks<InlineC
 		}
 	}
 
-	private void copyLinkDataToRow(ResultSet rows, Link link, TLID refId, DBAttribute containerType,
+	private void copyLinkDataToRow(ResultSet rows, Link link, DBAttribute containerType,
 			DBAttribute containerName, DBAttribute containerReference, DBAttribute containerOrder) throws SQLException {
 		if (link == null) {
 			if (containerType != null) {
@@ -371,11 +449,11 @@ public class InlineCompositionLinks extends AbstractMoveCompositionLinks<InlineC
 			}
 		} else {
 			if (containerType != null) {
-				rows.updateString(containerType.getDBName(), link.getSrcType());
+				rows.updateString(containerType.getDBName(), link.getContainerType());
 			}
-			rows.updateLong(containerName.getDBName(), link.getSrcId());
+			rows.updateLong(containerName.getDBName(), link.getContainerId());
 			if (containerReference != null) {
-				rows.updateLong(containerReference.getDBName(), ((LongID) refId).longValue());
+				rows.updateLong(containerReference.getDBName(), ((LongID) _compositionId).longValue());
 			}
 			if (containerOrder != null) {
 				rows.updateInt(containerOrder.getDBName(), link.getSortOrder());
@@ -387,7 +465,7 @@ public class InlineCompositionLinks extends AbstractMoveCompositionLinks<InlineC
 		return ((LongID) IdentifierUtil.nullIdForMandatoryDatabaseColumns()).longValue();
 	}
 
-	private void copyLinkDataToNewRow(NewRow newRow, Link link, TLID refId, DBAttribute containerType,
+	private void copyLinkDataToNewRow(NewRow newRow, Link link, DBAttribute containerType,
 			DBAttribute containerName, DBAttribute containerReference, DBAttribute containerOrder) {
 		NewRowImpl values = (NewRowImpl) newRow;
 		if (link == null) {
@@ -403,11 +481,11 @@ public class InlineCompositionLinks extends AbstractMoveCompositionLinks<InlineC
 			}
 		} else {
 			if (containerType != null) {
-				values.put(containerType.getDBName(), link.getSrcType());
+				values.put(containerType.getDBName(), link.getContainerType());
 			}
-			values.put(containerName.getDBName(), link.getSrcId());
+			values.put(containerName.getDBName(), link.getContainerId());
 			if (containerReference != null) {
-				values.put(containerReference.getDBName(), ((LongID) refId).longValue());
+				values.put(containerReference.getDBName(), ((LongID) _compositionId).longValue());
 			}
 			if (containerOrder != null) {
 				values.put(containerOrder.getDBName(), link.getSortOrder());
@@ -518,121 +596,55 @@ public class InlineCompositionLinks extends AbstractMoveCompositionLinks<InlineC
 		// No additional here
 	}
 
+	/**
+	 * The membership of a part in a container during a range of revisions.
+	 */
 	private static class Link {
-		private long _branch;
 
-		private long _id;
+		private final long _revMin;
 
-		private long _revMin;
+		private final long _revMax;
 
-		private long _revMax;
+		private final long _containerId;
 
-		private long _revCreate;
+		private final String _containerType;
 
-		private long _srcId;
+		private final long _partId;
 
-		private String _srcType;
+		private final int _sortOrder;
 
-		private long _destId;
-
-		private String _destType;
-
-		private int _sortOrder;
-
-		Link(long branch, long id, long revMin, long revMax, long revCreate, long srcId, String srcType,
-				long destId, String destType, int sortOrder) {
-			_branch = branch;
-			_id = id;
+		Link(long revMin, long revMax, long containerId, String containerType, long partId, int sortOrder) {
 			_revMin = revMin;
 			_revMax = revMax;
-			_revCreate = revCreate;
-			_srcId = srcId;
-			_srcType = srcType;
-			_destId = destId;
-			_destType = destType;
+			_containerId = containerId;
+			_containerType = containerType;
+			_partId = partId;
 			_sortOrder = sortOrder;
-		}
-
-		long getBranch() {
-			return _branch;
-		}
-
-		void setBranch(long branch) {
-			_branch = branch;
-		}
-
-		long getId() {
-			return _id;
-		}
-
-		void setId(long id) {
-			_id = id;
 		}
 
 		long getRevMin() {
 			return _revMin;
 		}
 
-		void setRevMin(long revMin) {
-			_revMin = revMin;
-		}
-
 		long getRevMax() {
 			return _revMax;
 		}
 
-		void setRevMax(long revMax) {
-			_revMax = revMax;
+		long getContainerId() {
+			return _containerId;
 		}
 
-		long getRevCreate() {
-			return _revCreate;
+		String getContainerType() {
+			return _containerType;
 		}
 
-		void setRevCreate(long revCreate) {
-			_revCreate = revCreate;
-		}
-
-		long getSrcId() {
-			return _srcId;
-		}
-
-		void setSrcId(long srcId) {
-			_srcId = srcId;
-		}
-
-		String getSrcType() {
-			return _srcType;
-		}
-
-		void setSrcType(String srcType) {
-			_srcType = srcType;
-		}
-
-		long getDestId() {
-			return _destId;
-		}
-
-		void setDestId(long destId) {
-			_destId = destId;
-		}
-
-		String getDestType() {
-			return _destType;
-		}
-
-		void setDestType(String destType) {
-			_destType = destType;
+		long getPartId() {
+			return _partId;
 		}
 
 		int getSortOrder() {
 			return _sortOrder;
 		}
-
-		void setSortOrder(int sortOrder) {
-			_sortOrder = sortOrder;
-		}
 	}
-
 
 }

@@ -57,7 +57,9 @@ import com.top_logic.model.migration.data.Type;
  * The container of a part is stored in a reference column of the table of the part, see
  * {@link Config#getContainer()}. A living part is deleted, if this column is empty or refers to an
  * object that does not exist any more. The part is deleted in all revisions, together with its
- * generic attribute values and the links from and to it.
+ * generic attribute values and the links from and to it. A column of another table that refers to it is
+ * cleared, or the referring object is deleted, if the deletion policy of the column demands it. A
+ * mandatory column without this policy is an error.
  * </p>
  *
  * <p>

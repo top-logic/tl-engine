@@ -245,7 +245,7 @@ public class InlineSetStorage<C extends InlineSetStorage.Config<?>> extends Inli
 				_base.add(cast(o));
 				throw ex;
 			}
-			return false;
+			return true;
 		}
 
 		@SuppressWarnings("unchecked")

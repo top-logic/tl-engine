@@ -69,6 +69,12 @@
       <type>test-jar</type>
       <scope>test</scope>
     </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-ai-core</artifactId>
+      <type>test-jar</type>
+      <scope>test</scope>
+    </dependency>
     <!-- The JSON mapper the MCP client transport looks up, for the test of the sign-in at a local
          MCP server (as in tl-ai-core). -->
     <dependency>

@@ -358,12 +358,10 @@ public class TestSessionParts extends BasicTestCase {
 		assertTrue("A run in progress is to stop.", _store.isCancelRequested(_run));
 		assertFalse(_store.isWaiting(_waiting));
 		assertTrue(_store.isCancelRequested(_waiting));
-		try {
-			_store.startWaitingRun(_waiting, "parts-late", "agent", null, null);
-			fail("A waiting run of a deleted session must not start.");
-		} catch (RuntimeException ex) {
-			assertNull(_store.findExecutionByRunId("parts-late"));
-		}
+		_store.startWaitingRun(_waiting, "parts-late", "agent", null, null);
+		assertNull("A waiting run of a deleted session is not recorded as started.",
+			_store.findExecutionByRunId("parts-late"));
+		assertEquals(List.of(), remaining());
 	}
 
 	/** The stored parts of the conversation of this test, whether they still belong to it or not. */

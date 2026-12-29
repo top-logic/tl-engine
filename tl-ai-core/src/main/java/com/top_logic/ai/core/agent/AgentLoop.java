@@ -2191,6 +2191,10 @@ public class AgentLoop {
 							AgentExecutionStore.InteractionType.APPROVAL, approvalRequestId,
 							tool.name(), needsApproval.displayReason(), toolCall.arguments());
 						approvalResult = wait.await();
+						if (context.executionHandle().isStopRequested()) {
+							// Stopped from elsewhere, or its conversation deleted, before the answer came.
+							approvalResult = new ApprovalResult.Cancelled();
+						}
 					}
 					if (approvalResult instanceof ApprovalResult.Approved approved) {
 						InteractionRecorder.resolve(interactionId,

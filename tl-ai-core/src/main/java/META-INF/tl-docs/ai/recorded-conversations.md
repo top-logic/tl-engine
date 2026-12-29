@@ -19,7 +19,15 @@ A conversation with an agent is a session (`tl.ai.execution:AgentSession`). Each
 
 A part is created by adding it to its whole; the reference back is read-only. A set has no order: sort the runs by `startedAt`, the tasks by `ordinal`, the turns by `turnNumber`, or call `executionsOf`, `tasksOf` and `turnsOf` of the `AgentExecutionStore`.
 
-**Deleting.** The parts are deleted with their whole, on whatever way it is deleted: through the store or the chat, with TL-Script (`$session.delete()`), or as a part of an application object that has the session in a composition of its own. A run takes the runs of its sub-agents along (`AgentExecution#parentExecution` has the deletion policy `delete-referer`), also when a single run is deleted. A part cannot be stored without its whole: the column of the whole is mandatory in the table of the part. A memory (`UserMemory`), the usage records and the archived web pages are no parts: they stay, and their reference to the session is cleared. The chat and `aiSessionDelete` call `AgentExecutionStore.deleteSession`, which in addition stops the background subagents of the conversation and tells the open chat windows. A run still in progress finds its record deleted when it looks for a cancel request (`AgentExecutionStore.isCancelRequested`) and stops; a run that waits for a worker does not start.
+**Deleting.** The parts are deleted with their whole, on whatever way it is deleted: through the store or the chat, with TL-Script (`$session.delete()`), or as a part of an application object that has the session in a composition of its own. A run takes the runs of its sub-agents along (`AgentExecution#parentExecution` has the deletion policy `delete-referer`), also when a single run is deleted. A part cannot be stored without its whole: the column of the whole is mandatory in the table of the part. A memory (`UserMemory`), the usage records and the archived web pages are no parts: they stay, and their reference to the session is cleared.
+
+**Deleting a conversation that is in use.** The chat and `aiSessionDelete` call `AgentExecutionStore.deleteSession`, which after the commit also stops the background subagents of the conversation and lets the chat drop what it holds in memory (`ChangeListener.onSessionDeleted`). A deletion on another way is not observed: a run finds out by itself. It looks for its record about once a second, before each request to the model and after each answer of a person (`CancelSignalObserver`), and counts a deleted one as a request to stop, also while it waits for a worker or for a person:
+
+- The run and its subagents end. An open approval, question or sign-in is taken back in every window, and an answer given after the deletion executes nothing.
+- What a run still records after the deletion is dropped without an error. A run that starts after the deletion ends before its first request to the model.
+- The run that ends this way stops the other subagents of the conversation and drops what the process holds of it. A subagent that ends does not start a turn of its lead any more, and no other conversation is created.
+
+A deletion that is not committed yet, or is rolled back, changes nothing for the run. What a chat without a run or subagent at work holds in memory stays until the chat is dropped as idle.
 
 ## The turn
 

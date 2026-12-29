@@ -27,9 +27,11 @@ import com.top_logic.ai.chat.view.AbstractChatFilesTest;
 import com.top_logic.ai.chat.view.ChatControl;
 import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.event.AgentEvent;
+import com.top_logic.ai.chat.view.ChatSessionIds;
 import com.top_logic.ai.core.agent.event.AgentEventListener;
 import com.top_logic.ai.core.cost.RunCosts;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
+import com.top_logic.ai.core.execution.ScriptDeletion;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentFile;
 import com.top_logic.ai.core.execution.model.ExecutionStatus;
@@ -39,8 +41,6 @@ import com.top_logic.ai.core.session.Turn;
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.basic.module.ModuleUtil;
 import com.top_logic.knowledge.service.HistoryUtils;
-import com.top_logic.knowledge.service.PersistencyLayer;
-import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.model.TLClassifier;
 
 /**
@@ -265,14 +265,12 @@ public class TestWaitingRun extends AbstractChatFilesTest {
 			AgentFile file = _chat.getFiles().get(0);
 			ConversationRuntime runtime = runtime();
 
-			HistoryUtils.updateSessionRevision();
-			try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
-				_chat.tDelete();
-				tx.commit();
-			}
+			String chatId = ChatSessionIds.idOf(_chat);
+			ScriptDeletion.delete(_chat);
 			awaitIdle(runtime);
 			worker.assertBusy();
 			HistoryUtils.updateSessionRevision();
+			assertNull("The chat is still in memory.", ConversationRuntimes.find(chatId));
 
 			assertFalse(waiting.tValid());
 			assertFalse(file.tValid());

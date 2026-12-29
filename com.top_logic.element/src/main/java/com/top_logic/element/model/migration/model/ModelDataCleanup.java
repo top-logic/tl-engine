@@ -7,16 +7,22 @@ package com.top_logic.element.model.migration.model;
 
 import static com.top_logic.basic.db.sql.SQLFactory.*;
 
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Map.Entry;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import com.top_logic.basic.CollectionUtil;
+import com.top_logic.basic.IdentifierUtil;
 import com.top_logic.basic.Log;
 import com.top_logic.basic.TLID;
 import com.top_logic.basic.db.model.util.DBSchemaUtils;
@@ -29,11 +35,14 @@ import com.top_logic.dob.MetaObject;
 import com.top_logic.dob.meta.BasicTypes;
 import com.top_logic.dob.meta.MOClass;
 import com.top_logic.dob.meta.MOReference;
+import com.top_logic.dob.meta.MOReference.DeletionPolicy;
 import com.top_logic.dob.meta.MOReference.ReferencePart;
 import com.top_logic.dob.meta.MORepository;
 import com.top_logic.dob.sql.DBAttribute;
 import com.top_logic.knowledge.service.db2.AbstractFlexDataManager;
 import com.top_logic.knowledge.service.db2.DBKnowledgeAssociation;
+import com.top_logic.knowledge.service.db2.ItemTables;
+import com.top_logic.knowledge.service.db2.NullReference;
 import com.top_logic.knowledge.service.db2.PersistentObject;
 import com.top_logic.knowledge.service.migration.MigrationContext;
 import com.top_logic.layout.scripting.recorder.ref.ApplicationObjectUtil;
@@ -64,6 +73,8 @@ public class ModelDataCleanup {
 	private MORepository _repository;
 
 	private List<MOClass> _linkTables;
+
+	private ItemTables _itemTables;
 
 	/**
 	 * Creates a {@link ModelDataCleanup}.
@@ -128,14 +139,16 @@ public class ModelDataCleanup {
 	/**
 	 * Deletes the objects of the given types stored in the given table, together with their
 	 * {@link AbstractFlexDataManager#FLEX_DATA flex attributes} and all links from or to these
-	 * objects.
+	 * objects. The columns of other tables that refer to them are treated as described at
+	 * {@link #deleteObjects(long, MOClass, Collection)}.
 	 *
 	 * <p>
 	 * If the {@link MigrationContext#getPersistentRepository() stored schema} has no table with the
 	 * given name, no object of this table exists. Then all
 	 * {@link AbstractFlexDataManager#FLEX_DATA flex attributes} stored for this table and all links
 	 * whose polymorphic end points to this table are deleted, because they belong to no existing
-	 * object.
+	 * object. The polymorphic columns of other tables that point to this table are treated in the
+	 * same way as those pointing to deleted objects.
 	 * </p>
 	 *
 	 * @param branch
@@ -171,6 +184,18 @@ public class ModelDataCleanup {
 	 * Deletes the objects with the given identifiers from the given table in all their revisions,
 	 * together with their {@link AbstractFlexDataManager#FLEX_DATA flex attributes} and all links
 	 * from or to these objects.
+	 *
+	 * <p>
+	 * A column of another table that refers to a deleted object is cleared. If the column has the
+	 * {@link DeletionPolicy#DELETE_REFERER deletion policy "delete-referer"}, the referring object is
+	 * deleted as well, provided that its last state refers to the deleted object. If only former states
+	 * do, the object stays: In these states, the column is cleared, or the state is deleted, if the
+	 * column is mandatory.
+	 * </p>
+	 *
+	 * <p>
+	 * It is an error, if a mandatory column without this deletion policy refers to a deleted object.
+	 * </p>
 	 *
 	 * @param branch
 	 *        The branch in which the objects are deleted.
@@ -208,6 +233,7 @@ public class ModelDataCleanup {
 		// delete may be selected through the table of the objects.
 		deleteFlexData(branch, typeTable.getName(), objectMatch);
 		deleteLinks(branch, typeTable, typeTable.getName(), objectMatch);
+		Map<MOClass, Set<TLID>> referers = clearReferences(branch, typeTable, typeTable.getName(), objectMatch);
 
 		CompiledStatement deleteObjects = query(
 			delete(
@@ -219,7 +245,142 @@ public class ModelDataCleanup {
 		if (deletedObjects > 0) {
 			_context.invalidateXRef(typeTable);
 		}
+
+		// The rows of the objects are gone, therefore objects referring to each other are no problem.
+		deleteReferers(branch, typeTable.getName(), referers);
 		return deletedObjects;
+	}
+
+	private void deleteReferers(long branch, String typeTableName, Map<MOClass, Set<TLID>> referers)
+			throws SQLException {
+		for (Entry<MOClass, Set<TLID>> entry : referers.entrySet()) {
+			MOClass refererTable = entry.getKey();
+			_log.info("Deleting " + entry.getValue().size() + " objects of table '" + refererTable.getName()
+				+ "' that refer to a deleted object of table '" + typeTableName + "'.");
+			deleteObjects(branch, refererTable, entry.getValue());
+		}
+	}
+
+	/**
+	 * Clears the columns that refer to objects that are about to be deleted.
+	 *
+	 * <p>
+	 * The {@link #linkTables() link tables} are not considered.
+	 * </p>
+	 *
+	 * @param typeTable
+	 *        The table of the objects, <code>null</code> if the stored schema has no such table.
+	 * @param objectMatch
+	 *        Function creating the condition selecting the objects, given the name of the column
+	 *        referencing the object.
+	 * @return The objects to delete together with the referenced objects, by their table.
+	 */
+	private Map<MOClass, Set<TLID>> clearReferences(long branch, MOClass typeTable, String typeTableName,
+			Function<String, SQLExpression> objectMatch) throws SQLException {
+		Map<MOClass, Set<TLID>> result = new LinkedHashMap<>();
+		for (ItemTables.Table table : itemTables().getItemTables()) {
+			if (linkTables().contains(table.getType())) {
+				continue;
+			}
+			for (ItemTables.Reference reference : table.getReferences()) {
+				SQLExpression typeMatch = typeMatch(reference.getReference(), typeTable, typeTableName);
+				if (typeMatch == null) {
+					continue;
+				}
+				SQLExpression rowMatch = and(
+					eqBranch(branch),
+					typeMatch,
+					objectMatch.apply(reference.getIdColumn().getDBName()));
+				Map<TLID, Long> referers = lastRevisions(table, rowMatch);
+				if (referers.isEmpty()) {
+					continue;
+				}
+				if (reference.getReference().getDeletionPolicy() == DeletionPolicy.DELETE_REFERER) {
+					Set<TLID> toDelete = lastStateMatches(branch, table, referers);
+					if (!toDelete.isEmpty()) {
+						result.computeIfAbsent(table.getType(), x -> new LinkedHashSet<>()).addAll(toDelete);
+					}
+					if (toDelete.size() == referers.size()) {
+						continue;
+					}
+					if (reference.isMandatory()) {
+						deleteStates(table, reference, typeTableName, rowMatch);
+						continue;
+					}
+				} else if (reference.isMandatory()) {
+					_log.error("Cannot delete objects of table '" + typeTableName + "': The mandatory column '"
+						+ reference.getName() + "' of table '" + table.getType().getName() + "' refers to them in "
+						+ referers.size() + " objects.");
+					continue;
+				}
+				clearColumn(table, reference, typeTableName, rowMatch);
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * The last revision of the matching rows of each object in the given table.
+	 */
+	private Map<TLID, Long> lastRevisions(ItemTables.Table table, SQLExpression rowMatch) throws SQLException {
+		CompiledStatement select = query(
+			select(
+				columns(
+					columnDef(table.getIdentifier().getDBName()),
+					columnDef(table.getRevMax().getDBName())),
+				table(table.getDBName()),
+				rowMatch)).toSql(_connection.getSQLDialect());
+		Map<TLID, Long> result = new LinkedHashMap<>();
+		try (ResultSet rows = select.executeQuery(_connection)) {
+			while (rows.next()) {
+				result.merge(IdentifierUtil.getId(rows, 1), Long.valueOf(rows.getLong(2)), Math::max);
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * The objects that have no row after the given revision.
+	 *
+	 * @param revisions
+	 *        A revision for each object to check.
+	 */
+	private Set<TLID> lastStateMatches(long branch, ItemTables.Table table, Map<TLID, Long> revisions)
+			throws SQLException {
+		Set<TLID> result = new LinkedHashSet<>();
+		Iterator<List<TLID>> chunks =
+			CollectionUtil.chunk(_connection.getSQLDialect().getMaxSetSize(), revisions.keySet().iterator());
+		while (chunks.hasNext()) {
+			lastRevisions(table, and(
+				eqBranch(branch),
+				inSet(column(table.getIdentifier().getDBName()), setLiteral(chunks.next(), DBType.ID))))
+					.forEach((id, last) -> {
+						if (last.equals(revisions.get(id))) {
+							result.add(id);
+						}
+					});
+		}
+		return result;
+	}
+
+	private void deleteStates(ItemTables.Table table, ItemTables.Reference reference, String typeTableName,
+			SQLExpression rowMatch) throws SQLException {
+		int deletedRows = query(delete(table(table.getDBName()), rowMatch))
+			.toSql(_connection.getSQLDialect()).executeUpdate(_connection);
+		_context.invalidateXRef(table.getType());
+		_log.info("Deleted " + deletedRows + " states in table '" + table.getType().getName()
+			+ "' whose mandatory column '" + reference.getName() + "' refers to a deleted object of table '"
+			+ typeTableName + "'.");
+	}
+
+	private void clearColumn(ItemTables.Table table, ItemTables.Reference reference, String typeTableName,
+			SQLExpression rowMatch) throws SQLException {
+		NullReference noValue = NullReference.create(reference);
+		int clearedRows =
+			query(update(table(table.getDBName()), rowMatch, noValue.getColumnNames(), noValue.getValues()))
+				.toSql(_connection.getSQLDialect()).executeUpdate(_connection);
+		_log.info("Cleared column '" + reference.getName() + "' in " + clearedRows + " rows of table '"
+			+ table.getType().getName() + "' that refer to a deleted object of table '" + typeTableName + "'.");
 	}
 
 	/**
@@ -230,6 +391,7 @@ public class ModelDataCleanup {
 		Function<String, SQLExpression> anyObject = idColumn -> literalTrueLogical();
 		int deletedFlexData = deleteFlexData(branch, typeTableName, anyObject);
 		int deletedLinks = deleteLinks(branch, null, typeTableName, anyObject);
+		deleteReferers(branch, typeTableName, clearReferences(branch, null, typeTableName, anyObject));
 		_log.info("No table '" + typeTableName + "' in the stored schema, deleted " + deletedFlexData
 			+ " flex attribute values and " + deletedLinks + " links of its objects.");
 	}
@@ -296,19 +458,9 @@ public class ModelDataCleanup {
 
 	private int deleteLinks(long branch, MOClass linkTable, MOReference end, MOClass typeTable,
 			String typeTableName, Function<String, SQLExpression> objectMatch) throws SQLException {
-		DBAttribute endTypeColumn = end.getColumn(ReferencePart.type);
-		SQLExpression typeMatch;
-		if (endTypeColumn == null) {
-			// Monomorphic end.
-			if (typeTable == null || !typeTable.isSubtypeOf(end.getMetaObject())) {
-				// End can not point to the objects to delete.
-				return 0;
-			}
-			typeMatch = literalTrueLogical();
-		} else {
-			typeMatch = eqSQL(
-				column(endTypeColumn.getDBName()),
-				literal(DBType.STRING, typeTableName));
+		SQLExpression typeMatch = typeMatch(end, typeTable, typeTableName);
+		if (typeMatch == null) {
+			return 0;
 		}
 
 		CompiledStatement delete = query(
@@ -326,6 +478,27 @@ public class ModelDataCleanup {
 				+ end.getName() + "' is a deleted object of table '" + typeTableName + "'.");
 		}
 		return deletedRows;
+	}
+
+	/**
+	 * The condition that the given reference points to the given table.
+	 *
+	 * @param typeTable
+	 *        The table, <code>null</code> if the stored schema has no table with the given name.
+	 * @return <code>null</code>, if the reference can not point to the given table.
+	 */
+	private static SQLExpression typeMatch(MOReference reference, MOClass typeTable, String typeTableName) {
+		DBAttribute typeColumn = reference.getColumn(ReferencePart.type);
+		if (typeColumn == null) {
+			// Monomorphic reference.
+			if (typeTable == null || !typeTable.isSubtypeOf(reference.getMetaObject())) {
+				return null;
+			}
+			return literalTrueLogical();
+		}
+		return eqSQL(
+			column(typeColumn.getDBName()),
+			literal(DBType.STRING, typeTableName));
 	}
 
 	private SQLSelect selectInstances(long branch, String typeTableDBName, String typeColumn,
@@ -356,6 +529,13 @@ public class ModelDataCleanup {
 			_repository = _context.getPersistentRepository();
 		}
 		return _repository;
+	}
+
+	private ItemTables itemTables() {
+		if (_itemTables == null) {
+			_itemTables = new ItemTables(repository());
+		}
+		return _itemTables;
 	}
 
 	/**

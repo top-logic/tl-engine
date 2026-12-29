@@ -1203,7 +1203,8 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * <p>
 	 * This is for an action that changed the rows on behalf of the user - a saved or added row, say
 	 * - so that the user continues where the row is. The keyboard cursor goes to the row as well.
-	 * An object the table displays in no row moves nothing.
+	 * Of several rows displaying the object, the selected one gets the focus. An object the table
+	 * displays in no row moves nothing.
 	 * </p>
 	 *
 	 * @param row
@@ -3510,16 +3511,22 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 
 	/**
 	 * The index of the row whose business object is the given one, or {@code -1} when no row
-	 * displays it.
+	 * displays it. Of several rows displaying the object, the selected one is preferred.
 	 */
 	private int rowIndexOfData(Object target) {
 		List<Row<R>> rows = _view.rows(0, _view.rowCount());
+		int result = -1;
 		for (int i = 0; i < rows.size(); i++) {
 			if (target.equals(rows.get(i).data())) {
-				return i;
+				if (_selectedKeys.contains(rows.get(i).key())) {
+					return i;
+				}
+				if (result < 0) {
+					result = i;
+				}
 			}
 		}
-		return -1;
+		return result;
 	}
 
 	/**

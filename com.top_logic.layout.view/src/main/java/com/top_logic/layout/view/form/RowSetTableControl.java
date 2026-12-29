@@ -12,6 +12,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -19,7 +20,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiFunction;
-import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -91,6 +91,7 @@ import com.top_logic.layout.view.model.ChannelObjects;
 import com.top_logic.layout.view.model.DisplayedRowsBinding;
 import com.top_logic.layout.view.model.ReadValues;
 import com.top_logic.layout.view.model.TableFilterBinding;
+import com.top_logic.layout.view.model.TreePlaces;
 import com.top_logic.layout.view.table.AttributeColumn;
 import com.top_logic.layout.view.table.CellEditing;
 import com.top_logic.layout.view.table.ColumnDeclaration;
@@ -126,6 +127,7 @@ import com.top_logic.table.SelectionMode;
 import com.top_logic.table.Sort;
 import com.top_logic.table.NamedFilter;
 import com.top_logic.table.NamedFilterStore;
+import com.top_logic.table.Row;
 import com.top_logic.table.RowSource;
 import com.top_logic.table.SortColumn;
 import com.top_logic.table.SortSpec;
@@ -135,6 +137,7 @@ import com.top_logic.table.TableViewState;
 import com.top_logic.table.ViewStateStore;
 import com.top_logic.table.impl.DefaultColumn;
 import com.top_logic.table.impl.DefaultTableView;
+import com.top_logic.table.impl.DelegatingColumn;
 import com.top_logic.table.impl.TransientViewStateStore;
 import com.top_logic.tool.export.ExcelCellRenderer;
 import com.top_logic.util.Resources;
@@ -1431,7 +1434,7 @@ public class RowSetTableControl extends ReactPanelControl {
 	 * a row of that type. With several, it opens a menu listing the types by their labels, placed
 	 * at the button the command was triggered from (see {@link CommandTrigger}), and adds a row of
 	 * the type the user chooses. The new row is selected and displayed: the rows holding it are
-	 * expanded, see {@link RowArrangement#ancestorKeys(TLObject)}.
+	 * expanded, see {@link RowArrangement#ancestorKeys(Object)}.
 	 * </p>
 	 *
 	 * <p>
@@ -1464,14 +1467,34 @@ public class RowSetTableControl extends ReactPanelControl {
 	 * The row objects of the selected rows, in the order of their selection.
 	 */
 	private List<TLObject> selectedRows() {
-		List<TLObject> rows = new ArrayList<>(_selectedKeys.size());
-		for (Object selected : _selectedKeys) {
-			TLObject row = _arrangement.row(selected);
-			if (row != null) {
+		return rowsOf(_selectedKeys);
+	}
+
+	/**
+	 * The row objects of the rows with the given keys, each once: a tree may hold an object at
+	 * several places.
+	 */
+	private List<TLObject> rowsOf(Collection<?> keys) {
+		List<TLObject> rows = new ArrayList<>(keys.size());
+		Set<TLObject> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+		for (Object key : keys) {
+			TLObject row = _arrangement.row(key);
+			if (row != null && seen.add(row)) {
 				rows.add(row);
 			}
 		}
 		return rows;
+	}
+
+	/**
+	 * Those of the given rows that are displayed in none of the rows with the given other keys.
+	 */
+	private List<TLObject> rowsWithout(Collection<?> keys, Collection<?> otherKeys) {
+		Set<TLObject> others = Collections.newSetFromMap(new IdentityHashMap<>());
+		others.addAll(rowsOf(otherKeys));
+		List<TLObject> result = new ArrayList<>(rowsOf(keys));
+		result.removeIf(others::contains);
+		return result;
 	}
 
 	/**
@@ -1532,7 +1555,7 @@ public class RowSetTableControl extends ReactPanelControl {
 		List<Object> keys = new ArrayList<>(rows.size());
 		for (TLObject row : rows) {
 			_rowRecords.remove(row);
-			keys.add(_arrangement.key(row));
+			keys.addAll(_arrangement.keys(row));
 		}
 		_tableControl.invalidateRowCells(keys);
 	}
@@ -1861,9 +1884,8 @@ public class RowSetTableControl extends ReactPanelControl {
 		if (_tableControl == null) {
 			return result;
 		}
-		for (Object key : _tableControl.getView().matchingKeys(_selectedKeys)) {
-			TLObject row = _arrangement.row(key);
-			if (row != null && row != source) {
+		for (TLObject row : rowsOf(_tableControl.getView().matchingKeys(_selectedKeys))) {
+			if (row != source) {
 				result.add(row);
 			}
 		}
@@ -1922,16 +1944,17 @@ public class RowSetTableControl extends ReactPanelControl {
 		}
 		// The new row is selected, which leaves the edited row: the row must not be added if it
 		// cannot be selected.
-		checkLeaving(_selectedKeys);
+		checkLeaving(selectedRows());
 		if (_rowEdit != null) {
 			// A row left without selecting another one, the focus having moved on, say.
 			_rowEdit.saveEditedRow();
 		}
+		Object origin = _selectedKeys.isEmpty() ? null : _selectedKeys.iterator().next();
 		TLObject newRow = _creation.addRow(session(), type, selectedRows());
 		if (newRow != null && _rowEdit != null) {
 			_rowEdit.added(newRow);
 		}
-		selected(newRow);
+		selected(newRow, origin);
 		// The user goes on with the new row: typing right away enters its first value.
 		focusRow(newRow, null);
 		return newRow;
@@ -1947,46 +1970,82 @@ public class RowSetTableControl extends ReactPanelControl {
 
 	/**
 	 * Whether the given row can be copied now, see
-	 * {@link RowCreation#offersCopy(RowSetEditSession, TLObject)}.
+	 * {@link RowCreation#offersCopy(RowSetEditSession, TLObject, Object)}.
 	 */
-	private boolean isCopyable(TLObject row) {
-		return offersRowCopy() && _creation.offersCopy(session(), row);
+	private boolean isCopyable(TLObject row, Object rowKey) {
+		return offersRowCopy() && _creation.offersCopy(session(), row, rowKey);
+	}
+
+	/**
+	 * The keys of the rows displaying the given row object that {@link #isCopyable(TLObject, Object)
+	 * can be copied}: it depends on where the row is.
+	 */
+	private Set<Object> copyableKeys(TLObject row) {
+		Set<Object> result = new HashSet<>();
+		for (Object key : _arrangement.keys(row)) {
+			if (isCopyable(row, key)) {
+				result.add(key);
+			}
+		}
+		return result;
 	}
 
 	/**
 	 * Adds a copy of the given row to the table where a new row of its type goes, see
-	 * {@link RowCreation#copyRow(RowSetEditSession, TLObject)}, and selects it, as
+	 * {@link RowCreation#copyRow(RowSetEditSession, TLObject, Object)}, and selects it, as
 	 * {@link #addRowOfType(TLClass)} does with a new row.
+	 *
+	 * <p>
+	 * Of several rows displaying the object, the first one is copied.
+	 * </p>
 	 *
 	 * @param rowObject
 	 *        The row object (the overlay it is edited in) to copy.
 	 * @return The copy, {@code null} if the row is not copied.
 	 */
 	public TLObject copyRow(TLObject rowObject) {
-		if (!isCopyable(rowObject)) {
+		Iterator<Object> keys = _arrangement.keys(rowObject).iterator();
+		return keys.hasNext() ? copyRow(rowObject, keys.next()) : null;
+	}
+
+	/**
+	 * Adds a copy of the row with the given key, see {@link #copyRow(TLObject)}.
+	 *
+	 * @param rowObject
+	 *        The row object (the overlay it is edited in) to copy.
+	 * @param rowKey
+	 *        The {@link Row#key() key} of the row displaying it.
+	 * @return The copy, {@code null} if the row is not copied.
+	 */
+	public TLObject copyRow(TLObject rowObject, Object rowKey) {
+		if (!isCopyable(rowObject, rowKey)) {
 			return null;
 		}
 		// The copy is selected, which leaves the edited row: the copy must not be added if it
 		// cannot be selected.
-		checkLeaving(_selectedKeys);
+		checkLeaving(selectedRows());
 		if (_rowEdit != null) {
 			_rowEdit.saveEditedRow();
 		}
-		TLObject newRow = _creation.copyRow(session(), rowObject);
+		Object origin = _arrangement.currentKey(rowKey);
+		TLObject newRow = _creation.copyRow(session(), rowObject, origin);
 		if (newRow != null && _rowEdit != null) {
 			_rowEdit.added(newRow);
 		}
-		selected(newRow);
+		selected(newRow, origin);
 		focusRow(newRow, null);
 		return newRow;
 	}
 
-	private TLObject selected(TLObject newRow) {
+	/**
+	 * Displays and selects an added row, see {@link RowArrangement#addedKey(TLObject, Object)}.
+	 */
+	private void selected(TLObject newRow, Object origin) {
 		if (newRow != null && _tableControl != null) {
-			_tableControl.expandRows(_arrangement.ancestorKeys(newRow));
-			_tableControl.selectRow(_arrangement.key(newRow));
+			Object key = _arrangement.addedKey(newRow, origin);
+			_tableControl.expandRows(_arrangement.ancestorKeys(key));
+			_tableControl.selectRow(key);
 		}
-		return newRow;
 	}
 
 	/**
@@ -2072,14 +2131,25 @@ public class RowSetTableControl extends ReactPanelControl {
 		// column). Like every per-row command column it is pinned to the end of the table: it keeps
 		// its width, and the last data column takes the room the columns leave.
 		if (editMode && offersRowCopy()) {
-			columns.add(DefaultColumn.<TLObject, TLObject> builder(COLUMN_COPY, row -> row)
+			columns.add(new DelegatingColumn<>(DefaultColumn.<TLObject, TLObject> builder(COLUMN_COPY, row -> row)
 				.label(ResKey.text(""))
-				.renderer(row -> decide(row, COLUMN_COPY, () -> isCopyable(row))
-					? new CellContent.Raw((CellControlFactory) (ctx -> createCopyButton(ctx, row)))
-					: CellContent.empty())
 				.width(ACTION_COLUMN_WIDTH)
 				.pinnedEnd(true)
-				.build());
+				.build()) {
+				@Override
+				public CellContent renderCell(TLObject row) {
+					return CellContent.empty();
+				}
+
+				@Override
+				public CellContent renderRowCell(Row<TLObject> tableRow) {
+					TLObject row = tableRow.data();
+					Object key = tableRow.key();
+					return decide(row, COLUMN_COPY, () -> copyableKeys(row)).contains(key)
+						? new CellContent.Raw((CellControlFactory) (ctx -> createCopyButton(ctx, row, key)))
+						: CellContent.empty();
+				}
+			});
 		}
 
 		// Removal action column (edit mode only, when the binding supports removal).
@@ -2101,6 +2171,8 @@ public class RowSetTableControl extends ReactPanelControl {
 		// Create or replace the row source and table control (column set may change between
 		// edit/view mode).
 		clearRecords();
+		Set<Object> newRowsBefore = new HashSet<>(_selectedKeys);
+		newRowsBefore.removeIf(key -> !(TreePlaces.object(key) instanceof TLObject object && EditLevel.isNew(object)));
 		RowSource<TLObject> source =
 			_arrangement.createSource(rowObjects, isEditing() ? session() : null, columns);
 		TableViewState initialState =
@@ -2212,7 +2284,7 @@ public class RowSetTableControl extends ReactPanelControl {
 			// The selection is decoupled from the channel while values are transferred.
 			_tableControl.setValueTransferHandler(_valueTransferHandler);
 		} else {
-			bindSelection(selectedBefore);
+			bindSelection(newRowsBefore);
 		}
 		if (_activePresetChannel != null || _searchTermChannel != null) {
 			_filterBinding =
@@ -2301,21 +2373,17 @@ public class RowSetTableControl extends ReactPanelControl {
 	 * row is selected again, which writes its stored object to the channel.
 	 * </p>
 	 *
-	 * @param selectedBefore
-	 *        The keys of the rows selected in the table before.
+	 * @param newRowsBefore
+	 *        The keys of the new rows selected in the table before.
 	 */
-	private void bindSelection(List<Object> selectedBefore) {
+	private void bindSelection(Set<Object> newRowsBefore) {
 		Set<Object> selected = new LinkedHashSet<>(_tableControl.getSelectedKeys());
 		_arrangement.bindSelection(_tableControl, _selectionChannel);
 		if (_selectionChannel == null) {
 			return;
 		}
 		Set<Object> published = new LinkedHashSet<>(selected);
-		for (Object key : selectedBefore) {
-			if (key instanceof TLObject object && EditLevel.isNew(object)) {
-				published.remove(_arrangement.currentKey(key));
-			}
-		}
+		published.removeAll(currentKeys(newRowsBefore));
 		if (published.size() < selected.size() && published.equals(_tableControl.getSelectedKeys())) {
 			_tableControl.selectRows(selected);
 		}
@@ -2622,7 +2690,7 @@ public class RowSetTableControl extends ReactPanelControl {
 		}
 		ChannelObjects channelObjects = _arrangement.channelObjects();
 		boolean onChannel = _selectionChannel != null
-			&& channelObjects.isDisplayed(_selectionBeforeTransfer, _selectionChannel.get());
+			&& channelObjects.isDisplayed(TreePlaces.objects(_selectionBeforeTransfer), _selectionChannel.get());
 		Set<Object> remaining = new HashSet<>(_tableControl.getView().containedKeys(_selectionBeforeTransfer));
 		remaining.removeAll(_tableControl.lockedKeys(_selectionBeforeTransfer));
 		if (_selectionBeforeTransfer.retainAll(remaining) && onChannel) {
@@ -2632,8 +2700,8 @@ public class RowSetTableControl extends ReactPanelControl {
 
 	/**
 	 * Whether the given row is currently editable: in edit mode, all rows under
-	 * {@link RowEditPolicy#ALL}, exactly the selected row under {@link RowEditPolicy#SELECTED}; no
-	 * row of a binding that {@link RowSetBinding.AddMode#CHOOSE chooses} its rows.
+	 * {@link RowEditPolicy#ALL}, exactly the selected row under {@link RowEditPolicy#SELECTED} -
+	 * at every place a tree displays its object, since all are edited through one buffer; no row of a binding that {@link RowSetBinding.AddMode#CHOOSE chooses} its rows.
 	 */
 	private boolean isRowEditable(TLObject row) {
 		if (!ownsRows()) {
@@ -2643,25 +2711,18 @@ public class RowSetTableControl extends ReactPanelControl {
 			return false;
 		}
 		if (_policy == RowEditPolicy.SELECTED) {
-			return _selectedKeys.contains(_arrangement.key(row));
+			return _arrangement.keys(row).stream().anyMatch(_selectedKeys::contains);
 		}
 		return true;
 	}
 
 	private void handleSelectionChanged(Set<Object> selectedKeys) {
 		if (_tableControl != null && _tableControl.isUserSelectionChange()) {
-			Set<Object> left = new java.util.LinkedHashSet<>(_selectedKeys);
-			left.removeAll(selectedKeys);
-			checkLeaving(left);
+			checkLeaving(rowsWithout(_selectedKeys, selectedKeys));
 		}
 		if (_rowEdit != null && isEditing()) {
-			for (Object key : selectedKeys) {
-				if (!_selectedKeys.contains(key)) {
-					TLObject row = _arrangement.row(key);
-					if (row != null) {
-						_rowEdit.enter(row);
-					}
-				}
+			for (TLObject row : rowsWithout(selectedKeys, _selectedKeys)) {
+				_rowEdit.enter(row);
 			}
 		}
 
@@ -2682,7 +2743,16 @@ public class RowSetTableControl extends ReactPanelControl {
 		flipped.removeAll(unchanged);
 		// The row of a deleted object keeps its cells until the rows are read anew: nothing can be
 		// displayed of an object that is gone.
-		flipped.removeIf(DeletedObjects::isDeleted);
+		flipped.removeIf(key -> DeletedObjects.isDeleted(TreePlaces.object(key)));
+		// A tree edits the rows of an object together, wherever one of them is selected.
+		for (TLObject row : rowsOf(flipped)) {
+			Collection<Object> keys = _arrangement.keys(row);
+			if (keys.stream().anyMatch(_selectedKeys::contains) == keys.stream().anyMatch(selectedKeys::contains)) {
+				flipped.removeAll(keys);
+			} else {
+				flipped.addAll(keys);
+			}
+		}
 
 		_selectedKeys.clear();
 		_selectedKeys.addAll(selectedKeys);
@@ -2711,18 +2781,15 @@ public class RowSetTableControl extends ReactPanelControl {
 	 * checked.
 	 * </p>
 	 *
-	 * @param leftKeys
-	 *        The keys of the rows that are no longer selected after the change.
+	 * @param leftRows
+	 *        The row objects that are no longer selected after the change.
 	 * @throws TopLogicException
 	 *         If a row has errors.
 	 */
-	private void checkLeaving(Collection<Object> leftKeys) {
+	private void checkLeaving(Collection<TLObject> leftRows) {
 		if (_rowEdit != null && isEditing()) {
-			for (Object key : leftKeys) {
-				TLObject row = _arrangement.row(key);
-				if (row != null) {
-					_rowEdit.leave(row);
-				}
+			for (TLObject row : leftRows) {
+				_rowEdit.leave(row);
 			}
 			return;
 		}
@@ -2730,11 +2797,7 @@ public class RowSetTableControl extends ReactPanelControl {
 			return;
 		}
 		RowSetEditSession session = session();
-		for (Object key : leftKeys) {
-			TLObject row = _arrangement.row(key);
-			if (row == null) {
-				continue;
-			}
+		for (TLObject row : leftRows) {
 			List<ResKey> errors = session.checkRowErrors(row);
 			if (!errors.isEmpty()) {
 				throw ValidationErrors.refusal(
@@ -3046,12 +3109,9 @@ public class RowSetTableControl extends ReactPanelControl {
 	 *        Takes the decision.
 	 * @return The decision taken.
 	 */
-	private boolean decide(TLObject row, String column, BooleanSupplier decision) {
+	private <T> T decide(TLObject row, String column, Supplier<T> decision) {
 		RowRecord record = record(row);
-		if (record == null) {
-			return decision.getAsBoolean();
-		}
-		return record.cell(column)._edited.take(decision::getAsBoolean).booleanValue();
+		return record == null ? decision.get() : record.cell(column)._edited.take(decision);
 	}
 
 	/**
@@ -3462,7 +3522,7 @@ public class RowSetTableControl extends ReactPanelControl {
 			return;
 		}
 		Set<Object> displayed = _tableControl.rowsWithCells();
-		_rowRecords.keySet().removeIf(row -> !displayed.contains(_arrangement.key(row)));
+		_rowRecords.keySet().removeIf(row -> _arrangement.keys(row).stream().noneMatch(displayed::contains));
 		_groupRecords.keySet().retainAll(displayed);
 		for (TLObject row : new ArrayList<>(_rowRecords.keySet())) {
 			if (!DeletedObjects.isDeleted(row)) {
@@ -3537,23 +3597,23 @@ public class RowSetTableControl extends ReactPanelControl {
 			if (DeletedObjects.isDeleted(row)) {
 				continue;
 			}
-			Object key = _arrangement.key(row);
+			Collection<Object> keys = _arrangement.keys(row);
 			RowRecord record = _rowRecords.get(row);
 			Set<String> columns = record == null ? Set.of() : record.staleColumns(changed, all);
 			if (!isRowEditable(row)) {
 				if (!columns.isEmpty() || changedRows.contains(row)) {
 					// Recorded anew when the cells are built again.
 					_rowRecords.remove(row);
-					staleRows.add(key);
+					staleRows.addAll(keys);
 					continue;
 				}
 			} else if (!columns.isEmpty()) {
 				record._cells.keySet().removeAll(columns);
-				staleCells.put(key, columns);
+				keys.forEach(key -> staleCells.put(key, columns));
 				continue;
 			}
 			if (changedRows.contains(row) || (record != null && record.isStylingStale(changed, all))) {
-				restyled.add(key);
+				restyled.addAll(keys);
 			}
 		}
 		addStaleHeaderCells(staleCells, changed, all);
@@ -3626,16 +3686,12 @@ public class RowSetTableControl extends ReactPanelControl {
 	}
 
 	/**
-	 * The button adding a copy of the given row, see {@link #copyRow(TLObject)}.
+	 * The button adding a copy of the given row, see {@link #copyRow(TLObject, Object)}.
 	 */
-	private ReactButtonControl createCopyButton(ReactContext ctx, Object rowObject) {
+	private ReactButtonControl createCopyButton(ReactContext ctx, TLObject row, Object rowKey) {
 		Resources resources = Resources.getInstance();
 		ReactButtonControl button = new ReactButtonControl(ctx, resources.getString(I18NConstants.ATTRIBUTE_TABLE_COPY),
-			context -> {
-				if (rowObject instanceof TLObject row) {
-					copyRow(row);
-				}
-			});
+			context -> copyRow(row, rowKey));
 		button.setTooltip(resources.getString(I18NConstants.ATTRIBUTE_TABLE_COPY.tooltip()));
 		button.setImage(Icons.ATTRIBUTE_TABLE_COPY);
 		button.setDisplayMode(ButtonDisplayMode.ICON_ONLY);

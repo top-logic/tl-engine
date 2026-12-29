@@ -240,6 +240,42 @@ public class TreeNodes {
 	}
 
 	/**
+	 * All nodes of the given subtree standing for the given business object, looked for like
+	 * {@link #findComputedNode(DefaultTreeUINode, Object)} does, in the order of the tree.
+	 */
+	public static List<DefaultTreeUINode> findComputedNodes(DefaultTreeUINode root, Object businessObject) {
+		List<DefaultTreeUINode> result = new ArrayList<>();
+		collectComputedNodes(root, businessObject, result);
+		return result;
+	}
+
+	private static void collectComputedNodes(DefaultTreeUINode node, Object businessObject,
+			List<DefaultTreeUINode> result) {
+		if (Objects.equals(node.getBusinessObject(), businessObject)) {
+			result.add(node);
+		}
+		if (!node.isInitialized()) {
+			return;
+		}
+		for (DefaultTreeUINode child : node.getChildren()) {
+			collectComputedNodes(child, businessObject, result);
+		}
+	}
+
+	/**
+	 * Whether the given node is the given root or a node below it: a node taken out of the tree is
+	 * not, nor is one of a tree that was replaced.
+	 */
+	public static boolean isBelow(DefaultTreeUINode node, DefaultTreeUINode root) {
+		for (DefaultTreeUINode current = node; current != null; current = current.getParent()) {
+			if (current == root) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * Opens the ancestors of the given node, so that it is displayed, leaving the node itself as it
 	 * is.
 	 *

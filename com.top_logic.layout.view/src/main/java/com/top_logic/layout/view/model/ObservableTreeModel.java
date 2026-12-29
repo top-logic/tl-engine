@@ -671,21 +671,20 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 	private boolean removeDeleted(ModelChangeEvent event, Set<DefaultTreeUINode> toReconcile) {
 		boolean changed = false;
 		for (TLObject deleted : observedObjects(event.getDeleted())) {
-			DefaultTreeUINode node = TreeNodes.findComputedNode(_treeModel.getRoot(), deleted);
-			if (node == null) {
-				continue;
+			for (DefaultTreeUINode node : TreeNodes.findComputedNodes(_treeModel.getRoot(), deleted)) {
+				DefaultTreeUINode parent = node.getParent();
+				if (parent == null || !TreeNodes.isBelow(parent, _treeModel.getRoot())) {
+					// The root itself is gone, the tree is rebuilt when the input names another root;
+					// or the node hung below another one that was just removed.
+					continue;
+				}
+				int index = parent.getChildren().indexOf(node);
+				if (index >= 0) {
+					parent.removeChild(index);
+					changed = true;
+				}
+				toReconcile.add(parent);
 			}
-			DefaultTreeUINode parent = node.getParent();
-			if (parent == null) {
-				// The root itself is gone. The tree is rebuilt when the input names another root.
-				continue;
-			}
-			int index = parent.getChildren().indexOf(node);
-			if (index >= 0) {
-				parent.removeChild(index);
-				changed = true;
-			}
-			toReconcile.add(parent);
 		}
 		return changed;
 	}
@@ -709,19 +708,21 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 				// and nothing can be computed over it any more.
 				continue;
 			}
-			DefaultTreeUINode node = TreeNodes.findComputedNode(_treeModel.getRoot(), updated);
-			if (node == null) {
+			List<DefaultTreeUINode> nodes = TreeNodes.findComputedNodes(_treeModel.getRoot(), updated);
+			if (nodes.isEmpty()) {
 				continue;
 			}
-			_display.invalidateNode(node);
-			toReconcile.add(node);
+			for (DefaultTreeUINode node : nodes) {
+				_display.invalidateNode(node);
+				toReconcile.add(node);
 
-			DefaultTreeUINode parent = node.getParent();
-			if (parent != null) {
-				// The change may have taken the object out of the list it hung in, or moved it
-				// inside that list - the list of the node it hangs in is the only thing that says
-				// so, and nobody reports that node as changed.
-				toReconcile.add(parent);
+				DefaultTreeUINode parent = node.getParent();
+				if (parent != null) {
+					// The change may have taken the object out of the list it hung in, or moved it
+					// inside that list - the list of the node it hangs in is the only thing that says
+					// so, and nobody reports that node as changed.
+					toReconcile.add(parent);
+				}
 			}
 			collectHolder(updated, toReconcile);
 			changed = true;
@@ -747,7 +748,7 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 	}
 
 	/**
-	 * Collects the node of what holds the given object now, so that an object that moved or
+	 * Collects the nodes of what holds the given object now, so that an object that moved or
 	 * appeared is displayed where it belongs.
 	 */
 	private void collectHolder(TLObject object, Set<DefaultTreeUINode> toReconcile) {
@@ -760,10 +761,7 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 		if (parentObject == null) {
 			return;
 		}
-		DefaultTreeUINode parentNode = TreeNodes.findComputedNode(_treeModel.getRoot(), parentObject);
-		if (parentNode != null) {
-			toReconcile.add(parentNode);
-		}
+		toReconcile.addAll(TreeNodes.findComputedNodes(_treeModel.getRoot(), parentObject));
 	}
 
 	/**

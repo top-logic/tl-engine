@@ -53,7 +53,7 @@ import com.top_logic.tool.execution.ExecutableState;
  * <p>
  * A copy of a row is created the same way, as a new child of the parent of the row: where the type
  * function offers the type of the row for that parent, see
- * {@link #copyRow(RowSetEditSession, TLObject)}.
+ * {@link #copyRow(RowSetEditSession, TLObject, Object)}.
  * </p>
  *
  * <p>
@@ -233,7 +233,7 @@ public class ChildRowCreation implements RowCreation {
 
 	/**
 	 * Rows are copied while the rows of the session may be copied; which ones depends on their
-	 * parents, see {@link #offersCopy(RowSetEditSession, TLObject)}.
+	 * parents, see {@link #offersCopy(RowSetEditSession, TLObject, Object)}.
 	 */
 	@Override
 	public boolean offersCopy(RowSetEditSession session) {
@@ -246,8 +246,8 @@ public class ChildRowCreation implements RowCreation {
 	 * parent: the access rights and the approval rules of the parent must allow the creation.
 	 */
 	@Override
-	public boolean offersCopy(RowSetEditSession session, TLObject row) {
-		return session.offersCopy(row, copyTypes(session, row, copyParent(session, row)));
+	public boolean offersCopy(RowSetEditSession session, TLObject row, Object rowKey) {
+		return session.offersCopy(row, copyTypes(session, row, copyParent(session, rowKey)));
 	}
 
 	/**
@@ -264,8 +264,8 @@ public class ChildRowCreation implements RowCreation {
 	 * </p>
 	 */
 	@Override
-	public TLObject copyRow(RowSetEditSession session, TLObject row) {
-		Object parent = copyParent(session, row);
+	public TLObject copyRow(RowSetEditSession session, TLObject row, Object rowKey) {
+		Object parent = copyParent(session, rowKey);
 		Collection<TLClass> candidates = copyTypes(session, row, parent);
 		if (candidates.isEmpty()) {
 			return null;
@@ -303,8 +303,8 @@ public class ChildRowCreation implements RowCreation {
 	 * child in, with the parent selected or, for a top-level row, without a selection;
 	 * {@code null} if the row has no node or its parent is no row of the session.
 	 */
-	private Object copyParent(RowSetEditSession session, TLObject row) {
-		Object parent = _arrangement.parentObject(row);
+	private Object copyParent(RowSetEditSession session, Object rowKey) {
+		Object parent = _arrangement.parentObject(rowKey);
 		if (parent == null || parent == _arrangement.rootObject() || !(parent instanceof TLObject parentObject)) {
 			return parent;
 		}

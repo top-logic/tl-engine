@@ -9,9 +9,11 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 
 import junit.framework.Test;
 import junit.framework.TestCase;
@@ -42,6 +44,7 @@ import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.model.NodeLocator;
 import com.top_logic.layout.view.model.ObservableTreeModel;
 import com.top_logic.layout.view.model.TreeNodes;
+import com.top_logic.layout.view.model.TreePlaces;
 import com.top_logic.layout.view.model.TreeSelectionBinding;
 import com.top_logic.layout.view.model.TreeSelectionDisplay;
 import com.top_logic.mig.html.DefaultMultiSelectionModel;
@@ -1059,6 +1062,77 @@ public class TestTreeSelectionBinding extends TestCase {
 	}
 
 	/**
+	 * Tests that the selected one of two nodes of an object stays the selected one when the tree
+	 * changes elsewhere and when it is built anew, in a tree and in a table displaying one.
+	 */
+	public void testSecondNodeOfAnObjectStaysSelected() {
+		_children.get(B).add(A1);
+		for (boolean table : new boolean[] { false, true }) {
+			if (table) {
+				bindTable();
+			} else {
+				bindTree();
+			}
+			_channel.set(null);
+			selectNode(findChild(node(B), A1));
+			assertEquals(A1, _channel.get());
+
+			_treeDisplay.nodesChanged();
+			_binding.structureChanged();
+			assertEquals(List.of(findChild(node(B), A1)), List.copyOf(_selectionDisplay.getSelectedNodes()));
+
+			_input.set("built anew " + table);
+			assertEquals(List.of(findChild(node(B), A1)), List.copyOf(_selectionDisplay.getSelectedNodes()));
+			assertEquals(A1, _channel.get());
+
+			_binding.dispose();
+		}
+	}
+
+	/**
+	 * Tests that both nodes of an object can be selected, that the channel holds the object once, and
+	 * that the other one stays selected when one of them is gone.
+	 */
+	public void testBothNodesOfAnObjectSelected() {
+		_children.get(B).add(A1);
+		bindTable(SelectionMode.MULTI);
+		DefaultTreeUINode first = findChild(node(A), A1);
+		DefaultTreeUINode second = findChild(node(B), A1);
+
+		_selectionDisplay.showSelection(new LinkedHashSet<>(List.of(first, second)), Set.of(first, second));
+		assertEquals(A1, _channel.get());
+		_binding.structureChanged();
+		assertEquals(Set.of(first, second), Set.copyOf(_selectionDisplay.getSelectedNodes()));
+
+		_children.get(A).remove(A1);
+		removeChild(node(A), A1);
+		_treeDisplay.nodesChanged();
+		_binding.structureChanged();
+		assertEquals(List.of(second), List.copyOf(_selectionDisplay.getSelectedNodes()));
+		assertEquals(A1, _channel.get());
+	}
+
+	/**
+	 * Tests that a context menu opened on a node that is not selected acts on its object alone, also
+	 * where another node of the object is selected.
+	 */
+	public void testContextMenuOnOtherNodeOfASelectedObject() {
+		_children.get(ROOT).add(A1);
+		bind(true, NodeLocator.SEARCHING);
+		Map<Object, String> ids = nodeIds();
+		_selectionModel.setSelection(Set.of(node(A).getChildAt(0), node(B)));
+		assertEquals(Set.of(A1, B), _channel.get());
+
+		requestMenu(ids.get(A1));
+
+		assertEquals(ContextMenuTarget.only(A1), _menuTarget);
+	}
+
+	private void selectNode(DefaultTreeUINode node) {
+		_selectionDisplay.showSelection(Set.of(node), Set.of(node));
+	}
+
+	/**
 	 * Builds the tree, its tree control and the binding under test, observed for input changes.
 	 */
 	private void bindTree() {
@@ -1080,6 +1154,7 @@ public class TestTreeSelectionBinding extends TestCase {
 	 */
 	private void bindTable(SelectionMode mode) {
 		_tree = new DefaultTreeUINodeModel(builder(), ROOT);
+		TreePlaces places = new TreePlaces(() -> _tree);
 		TreeStructure<DefaultTreeUINode, Object> structure = new TreeStructure<>() {
 			@Override
 			public List<DefaultTreeUINode> roots() {
@@ -1103,7 +1178,7 @@ public class TestTreeSelectionBinding extends TestCase {
 
 			@Override
 			public Object key(DefaultTreeUINode node) {
-				return node.getBusinessObject();
+				return places.key(node);
 			}
 
 			@Override
@@ -1121,7 +1196,7 @@ public class TestTreeSelectionBinding extends TestCase {
 		table.setSelectionMode(mode);
 		table.setSelectable(object -> !_locked.contains(object));
 
-		_selectionDisplay = TreeSelectionDisplay.of(table, () -> _tree);
+		_selectionDisplay = TreeSelectionDisplay.of(table, places, Function.identity());
 		_binding = new TreeSelectionBinding(_selectionDisplay, () -> _tree, NodeLocator.SEARCHING, _channel);
 		observe(new ObservableTreeModel.Display() {
 			@Override

@@ -321,6 +321,31 @@ public class TestObservableTreeModel extends TestCase {
 	}
 
 	/**
+	 * Tests that a deleted object displayed at several places loses all its nodes, also where one of
+	 * them hangs below another one, and that a changed one is updated at all of them.
+	 */
+	public void testObjectAtSeveralPlaces() {
+		_children.put(_b, new ArrayList<>(List.of(_a1)));
+		startTree(Set.of());
+		DefaultTreeUINode nodeA = expand(_a);
+		DefaultTreeUINode nodeB = expand(_b);
+		DefaultTreeUINode second = nodeB.getChildAt(0);
+		nodeA.getChildAt(0).setExpanded(true);
+		second.setExpanded(true);
+
+		_children.put(_a1, new ArrayList<>(List.of(_a2)));
+		_scope.report(ModelChangeEvent.ChangeType.UPDATED, _a1);
+		assertEquals(List.of(_a2), childObjects(nodeA.getChildAt(0)));
+		assertEquals(List.of(_a2), childObjects(second));
+
+		_children.get(_a).remove(_a1);
+		_children.get(_b).remove(_a1);
+		_scope.report(ModelChangeEvent.ChangeType.DELETED, _a1);
+		assertEquals(List.of(_a2), childObjects(nodeA));
+		assertEquals(List.of(), childObjects(nodeB));
+	}
+
+	/**
 	 * Tests that a deleted object loses its node, and that the node it hung in stays open.
 	 */
 	public void testDeletedObjectDisappears() {

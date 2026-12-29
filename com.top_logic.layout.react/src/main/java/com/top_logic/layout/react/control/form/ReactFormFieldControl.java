@@ -46,7 +46,7 @@ import com.top_logic.util.error.TopLogicException;
  * tooltip) is sent as JSON. Subsequent field changes are delivered as incremental patches via SSE.
  * </p>
  */
-public class ReactFormFieldControl extends ReactControl {
+public class ReactFormFieldControl extends ReactControl implements InheritedValueDisplay {
 
 	/**
 	 * The state of an input command of a field that does not {@link #acceptsClientValue() accept
@@ -476,6 +476,7 @@ public class ReactFormFieldControl extends ReactControl {
 	 *        The inherited value, {@code null} for none: the input shows its
 	 *        {@link #setPlaceholder(String) placeholder} again.
 	 */
+	@Override
 	public void setFallbackValue(Object fallback) {
 		setFallbackText(formatValue(fallback));
 	}

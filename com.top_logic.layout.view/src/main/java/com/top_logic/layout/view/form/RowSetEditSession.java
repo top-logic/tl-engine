@@ -3425,7 +3425,7 @@ public class RowSetEditSession implements FormParticipant {
 			cellFieldModel instanceof AttributeFieldModel attributeModel ? attributeModel.getPart() : null;
 		if (part != null) {
 			if (_owner.form() == null) {
-				((AttributeFieldModel) cellFieldModel).followLabels(allChanges());
+				((AttributeFieldModel) cellFieldModel).followEdit(allChanges());
 			}
 			wireCellValidation(cellFieldModel, row, part);
 		}

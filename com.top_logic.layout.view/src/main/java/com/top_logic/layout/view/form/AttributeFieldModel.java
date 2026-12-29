@@ -78,6 +78,9 @@ public class AttributeFieldModel extends BoundFieldModel implements ModelDisplay
 	/** See {@link #getModelDisplay()}. */
 	private ModelDisplay _modelDisplay;
 
+	/** See {@link #getEdit()}. */
+	private AttributeChanges _edit;
+
 	private ReadAttributes _dependencies = new ReadAttributes();
 
 	private final FormControl.FieldChangeListener _dependencyListener = this::onFieldChanged;
@@ -141,7 +144,7 @@ public class AttributeFieldModel extends BoundFieldModel implements ModelDisplay
 		_part = part;
 		_form = form;
 		if (form != null) {
-			followLabels(AttributeChanges.of(form));
+			followEdit(AttributeChanges.of(form));
 		}
 		setNormalizer(ValueNormalizer.annotated(part));
 		setMandatory(part.isMandatory());
@@ -570,16 +573,25 @@ public class AttributeFieldModel extends BoundFieldModel implements ModelDisplay
 	}
 
 	/**
-	 * Makes the controls of the field show the objects in its value as they are edited in the given
-	 * edit, and follow the changes of what they show of them.
+	 * Makes what the controls of the field show beside its value follow the given edit: the objects
+	 * in the value are shown as they are edited there, and the value the field inherits is computed
+	 * over the values entered there, see {@link FallbackPlaceholder}.
 	 *
 	 * <p>
 	 * To be called before the control of the field is created. A field of a form follows the edit of
 	 * its form.
 	 * </p>
 	 */
-	final void followLabels(AttributeChanges changes) {
-		_modelDisplay = new EditedModelDisplay(changes, this::isReadable);
+	public final void followEdit(AttributeChanges edit) {
+		_edit = edit;
+		_modelDisplay = new EditedModelDisplay(edit, this::isReadable);
+	}
+
+	/**
+	 * The edit the field {@link #followEdit(AttributeChanges) follows}, {@code null} for none.
+	 */
+	final AttributeChanges getEdit() {
+		return _edit;
 	}
 
 	@Override

@@ -989,13 +989,15 @@
    schneidet die Zelle ihn oben und unten (B3, focus-clip). */
 .tl-table__cell .tl-field-group > .tl-button,
 .tl-table__cell .tl-select__controls > .tl-button,
-.tl-table__cell .tl-compact-field > .tl-button {
+.tl-table__cell .tl-compact-field > .tl-button,
+.tl-table__cell .tl-form-field__input > .tl-form-field__reset {
   min-height: 0;
   max-height: calc(var(--tl-size-row) - 2 * var(--tl-space-cell-inset) - 2 * var(--tl-border-width-sm));
 }
 
 .tl-table__cell .tl-field-group > .tl-button:focus-visible,
-.tl-table__cell .tl-select__controls > .tl-button:focus-visible {
+.tl-table__cell .tl-select__controls > .tl-button:focus-visible,
+.tl-table__cell .tl-form-field__input > .tl-form-field__reset:focus-visible {
   outline-offset: calc(-1 * var(--tl-focus-offset));
 }
 
@@ -1018,10 +1020,21 @@
   padding-inline-end: calc(var(--tl-space-control-x) - var(--tl-space-cell-inset));
 }
 
+/* Der Zurücksetzknopf eines geerbten Werts steht neben dem Feld, in der Reihe tl-form-field__input--resettable mit
+   deren engerem gap. */
+.tl-table__cell:not(:hover, :focus-within, :has(:is(.tl-field, .tl-field-group > .tl-button)[aria-expanded="true"])) .tl-form-field__input > .tl-form-field__reset {
+  width: 0;
+  min-width: 0;
+  padding-inline: 0;
+  border-width: 0;
+  margin-inline-start: calc(-1 * var(--tl-space-2xs));
+  overflow: hidden;
+}
+
 /* Ohne Zeigen (Touch) bringt erst der Fokus die Werkzeuge: der Finger, der den Wert antippt, trifft nicht den Knopf,
    der in diesem Moment unter ihm erscheint. */
 @media (hover: none) {
-  .tl-table__cell:not(:focus-within) :is(.tl-field-group > .tl-button, .tl-select__controls, .tl-compact-field__opener) {
+  .tl-table__cell:not(:focus-within) :is(.tl-field-group > .tl-button, .tl-select__controls, .tl-compact-field__opener, .tl-form-field__reset) {
     pointer-events: none;
   }
 }

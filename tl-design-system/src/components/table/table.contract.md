@@ -369,6 +369,7 @@ Kopfzelle, die Datenzellen tragen sie nicht.
 | `tl-value-list` (lesend, `span`) | ein Lesewert wie ein Text: füllt die Zelle als Block, eine Zeile, endet mit Ellipse; die Variante `tl-value-list--block` steht in der Zelle in einer Zeile, Einträge und Trenner im Fluss (`value-list.contract.md`). Spezifität (0,2,0), `hidden` blendet aus. |
 | `tl-stack--row` (Wert mit Zusatzknopf, etwa dem Sprachknopf eines mehrsprachigen Texts) | eine Reihe in Spaltenbreite; mit `tl-stack--grow-first` nimmt der Wert den Platz und endet mit Ellipse. |
 | `tl-field`, `tl-field-group` | steht in der Zelle als Feld eine Stufe niedriger als die Zeile (siehe Tokens, „Feld in der Zelle“). Eine Auswahl mehrerer Werte zeigt sie darin als eine Zeile mit Ellipse, die Wert-Chips stehen in ihrem Popup (`compact`, `select.contract.md`). |
+| `tl-form-field__reset` | der Zurücksetzknopf eines Felds mit geerbtem Wert (`form.contract.md`), neben dem Feld; in der Zelle so hoch wie die anderen Werkzeuge der Eingabe und wie sie nur beim Zeigen auf die Zelle und bei Fokus in ihr zu sehen, per Tab immer erreichbar |
 
 Breiten, Versätze haftender Zellen, Einzug und die Lage der Zeilen sind Daten und stehen inline
 (`style`), alles andere in `table.css`. Inline wird nichts im Namensraum `--tl` definiert.

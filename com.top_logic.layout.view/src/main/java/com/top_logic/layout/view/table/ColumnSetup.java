@@ -36,7 +36,9 @@ import com.top_logic.layout.react.field.FieldSpec;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelCondition;
 import com.top_logic.layout.view.form.AttributeOptions;
+import com.top_logic.layout.view.form.AttributeFieldModel;
 import com.top_logic.layout.view.form.BoundFieldModel;
+import com.top_logic.layout.view.form.FallbackPlaceholder;
 import com.top_logic.layout.view.form.FunctionFieldModel;
 import com.top_logic.model.annotate.ui.ValueColor;
 import com.top_logic.model.TLStructuredTypePart;
@@ -524,7 +526,8 @@ public record ColumnSetup(
 	 * shows the error or the warnings of the given model as a marker at the corner of the cell. It
 	 * is named by the {@link #label()} of the column, addressed by its {@link #name()}, follows the
 	 * model itself, whatever control enters the value, and is shown only while the field is
-	 * {@link BoundFieldModel#isVisible() visible}.
+	 * {@link BoundFieldModel#isVisible() visible}. An input of an attribute with a fallback shows the
+	 * inherited value while it is empty, as in a form, see {@link FallbackPlaceholder}.
 	 * </p>
 	 *
 	 * @param context
@@ -541,6 +544,9 @@ public record ColumnSetup(
 		chrome.setAgentName(name);
 		chrome.setCompact(true);
 		chrome.setFieldModel(model);
+		if (model instanceof AttributeFieldModel attributeModel) {
+			FallbackPlaceholder.display(attributeModel, input, chrome);
+		}
 		Runnable followVisibility = () -> chrome.setVisible(model.isVisible());
 		followVisibility.run();
 		model.addVisibilityListener(followVisibility);

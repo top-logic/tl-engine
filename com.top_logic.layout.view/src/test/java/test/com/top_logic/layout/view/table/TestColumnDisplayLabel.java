@@ -34,6 +34,7 @@ import com.top_logic.layout.react.control.form.ReactFormFieldControl;
 import com.top_logic.layout.react.control.table.CellControlFactory;
 import com.top_logic.layout.react.controlprovider.ReactControlProvider;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
+import com.top_logic.layout.react.state.FieldState;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.element.ResourceDisplayByExpression;
 import com.top_logic.layout.view.form.AttributeFieldModel;
@@ -257,13 +258,47 @@ public class TestColumnDisplayLabel extends AbstractModelAccessTest {
 		assertNull("The applied filter is not changed.", inheriting.tValueByName("ownHeading"));
 	}
 
+	/**
+	 * The input of a parameter with fallback shows the value it inherits, as entered in the form of the
+	 * filter; an input without fallback shows none.
+	 */
+	public void testScriptedFilterShowsInheritedValue() throws ConfigurationException {
+		ScriptedFilterUI ui = new ScriptedFilterUI((ScriptedFilter) setup(SECTION_FILTER_COLUMN).binding(), List.of());
+		ReactControl form = ui.buildForm(
+			new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test")));
+		ReactFormFieldControl heading = field(form, "heading");
+		assertNull(placeholder(heading));
+
+		input(form, "defaultHeading").setValue("inherited");
+		assertEquals("inherited", placeholder(heading));
+		assertNull(placeholder(field(form, "defaultHeading")));
+
+		input(form, "defaultHeading").setValue("changed");
+		assertEquals("changed", placeholder(heading));
+		input(form, "heading").setValue("own");
+		input(form, "heading").setValue(null);
+		assertEquals("changed", placeholder(heading));
+
+		form.cleanupTree();
+		input(form, "defaultHeading").setValue("later");
+		assertFalse("Not updated any longer.", "later".equals(placeholder(heading)));
+	}
+
+	private static Object placeholder(ReactFormFieldControl field) {
+		return field.scriptingScalarState().get(FieldState.PLACEHOLDER__PROP);
+	}
+
 	private static AttributeFieldModel input(ReactControl control, String attribute) {
+		return (AttributeFieldModel) field(control, attribute).getFieldModel();
+	}
+
+	private static ReactFormFieldControl field(ReactControl control, String attribute) {
 		if (control instanceof ReactFormFieldControl field && field.getFieldModel() instanceof AttributeFieldModel model
 			&& model.getPart().getName().equals(attribute)) {
-			return model;
+			return field;
 		}
 		for (ReactControl child : control.visibleChildren()) {
-			AttributeFieldModel result = input(child, attribute);
+			ReactFormFieldControl result = field(child, attribute);
 			if (result != null) {
 				return result;
 			}

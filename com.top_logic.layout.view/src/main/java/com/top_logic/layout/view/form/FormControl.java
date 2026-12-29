@@ -1691,6 +1691,21 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	}
 
 	/**
+	 * Whether the form stores its changes itself.
+	 *
+	 * <p>
+	 * A form editing an object that is not stored yet - the draft of a create dialog - does not: its
+	 * input reaches the draft only, which the command creating the object stores. Leaving the form
+	 * without that command drops the draft together with the input, so there is nothing a save could
+	 * keep. A form editing on top of another level hands its input to that level.
+	 * </p>
+	 */
+	@Override
+	public boolean canSave() {
+		return _currentObject == null || _parentLevel != null || !_currentObject.tTransient();
+	}
+
+	/**
 	 * Saves changes: stores them as {@link #executeStoreState()} does and leaves the edit mode.
 	 *
 	 * <p>

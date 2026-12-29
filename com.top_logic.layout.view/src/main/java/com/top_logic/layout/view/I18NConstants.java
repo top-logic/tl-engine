@@ -167,6 +167,21 @@ public class I18NConstants extends I18NConstantsBase {
 	/**
 	 * @en Delete {0}?
 	 */
+	public static ResKey1 TABLE_DELETE_ROW__ROW;
+
+	/**
+	 * @en Delete the new row?
+	 */
+	public static ResKey TABLE_DELETE_NEW_ROW;
+
+	/**
+	 * @en Delete the row without a name?
+	 */
+	public static ResKey TABLE_DELETE_UNNAMED_ROW;
+
+	/**
+	 * @en Delete the following rows: {0}?
+	 */
 	public static ResKey1 TABLE_DELETE_ROWS__ROWS;
 
 	/**

@@ -11,13 +11,17 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.function.Predicate;
 
 import com.top_logic.base.locking.Lock;
 import com.top_logic.base.locking.handler.LockHandler;
 import com.top_logic.base.locking.token.LockInfo;
 import com.top_logic.base.locking.token.TokenService;
 import com.top_logic.basic.StringServices;
+import com.top_logic.basic.SubSessionContext;
 import com.top_logic.basic.listener.Registration;
+import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
@@ -178,10 +182,16 @@ public class RowByRowEdit implements StateHandler {
 	/** See {@link #addInput(ViewChannel)}. */
 	private final Set<ViewChannel> _inputs = new LinkedHashSet<>();
 
-	/** Ends what {@link #addInput(ViewChannel)} registered. */
+	/** Ends the observation of the channels. */
 	private final List<Registration> _inputRegistrations = new ArrayList<>();
 
 	private Registration _lockObservation = Registration.NONE;
+
+	/**
+	 * The sub-session of the window displaying the table, while it {@link #observeLocks() observes
+	 * the locks}; {@code null} without one.
+	 */
+	private SubSessionContext _window;
 
 	/** Whether the locks of the entered rows are checked once the interaction has completed. */
 	private boolean _lockCheckScheduled;
@@ -291,24 +301,67 @@ public class RowByRowEdit implements StateHandler {
 		if (!_inputs.add(input)) {
 			return;
 		}
+		addVeto(input, this::askToLeave);
+		_inputRegistrations.add(input.addListener((sender, oldValue, newValue) -> dropUntouched()));
+	}
+
+	/**
+	 * Names the channel holding the selected rows.
+	 *
+	 * <p>
+	 * Another writer of the channel - a command, say - that takes the selection off the row holding
+	 * unsaved changes acts like the user selecting another row: the row is saved before the channel
+	 * changes. If it cannot be saved, the write fails with the reason and the channel keeps its value.
+	 * </p>
+	 *
+	 * @param selection
+	 *        The channel, observed until this edit is {@link #dispose() disposed}.
+	 * @param keepsRow
+	 *        Whether a value about to be written leaves the {@link #editedRow() edited row} selected,
+	 *        or is written by the table itself, which has saved the row before.
+	 */
+	public void setSelection(ViewChannel selection, Predicate<Object> keepsRow) {
+		addVeto(selection, newValue -> {
+			if (isDirty() && !keepsRow.test(newValue)) {
+				leave(_editedRow);
+			}
+			return List.of();
+		});
+	}
+
+	/**
+	 * Drops the {@link #editedRow() edited row}, if it is a new one the user has entered nothing in.
+	 */
+	public void dropUntouched() {
+		if (_untouched) {
+			discardEditedRow();
+		}
+	}
+
+	private List<StateHandler> askToLeave(Object newValue) {
+		return isDirty() ? List.of(this) : List.of();
+	}
+
+	/**
+	 * Observes the writes of the given channel.
+	 *
+	 * @param check
+	 *        Computes the edits objecting to the value about to be written.
+	 */
+	private void addVeto(ViewChannel channel, Function<Object, List<StateHandler>> check) {
 		VetoListener veto = new VetoListener() {
 			@Override
 			public List<StateHandler> checkVeto(ViewChannel sender, Object oldValue, Object newValue) {
-				return checkDirty(sender);
+				return check.apply(newValue);
 			}
 
 			@Override
 			public List<StateHandler> checkDirty(ViewChannel sender) {
-				return isDirty() ? List.of(RowByRowEdit.this) : List.of();
+				return askToLeave(null);
 			}
 		};
-		input.addVetoListener(veto);
-		_inputRegistrations.add(Registration.onDispose(() -> input.removeVetoListener(veto)));
-		_inputRegistrations.add(input.addListener((sender, oldValue, newValue) -> {
-			if (_untouched) {
-				discardEditedRow();
-			}
-		}));
+		channel.addVetoListener(veto);
+		_inputRegistrations.add(Registration.onDispose(() -> channel.removeVetoListener(veto)));
 	}
 
 	/**
@@ -417,6 +470,8 @@ public class RowByRowEdit implements StateHandler {
 		if (_lockObservation.isActive() || !TokenService.Module.INSTANCE.isActive()) {
 			return;
 		}
+		SubSessionContext subSession = ThreadContextManager.getSubSession();
+		_window = subSession == null ? null : subSession.getOrigin();
 		_lockObservation = TokenService.getInstance().addLockListener(this::locksChanged);
 		// What changed while nothing was observed.
 		scheduleLockCheck();
@@ -428,6 +483,7 @@ public class RowByRowEdit implements StateHandler {
 	public void ignoreLocks() {
 		_lockObservation.dispose();
 		_lockObservation = Registration.NONE;
+		_window = null;
 	}
 
 	private void locksChanged() {
@@ -447,7 +503,14 @@ public class RowByRowEdit implements StateHandler {
 		// The edits of the interaction may acquire and release further locks.
 		DeliveryScope.afterInteraction(() -> {
 			_lockCheckScheduled = false;
-			checkLocks();
+			SubSessionContext window = _window;
+			if (window == null) {
+				checkLocks();
+			} else {
+				// The lock may have changed in a request of another window: the cells are built in the
+				// language of the window displaying them.
+				ThreadContextManager.inContext(window, this::checkLocks);
+			}
 		});
 	}
 
@@ -803,6 +866,10 @@ public class RowByRowEdit implements StateHandler {
 	 * without asking. The edited row is saved first, unless it is deleted.
 	 * </p>
 	 *
+	 * <p>
+	 * A row someone else has locked is refused before the user is asked.
+	 * </p>
+	 *
 	 * @param rows
 	 *        The row objects (the overlays they are edited in) to delete.
 	 */
@@ -811,6 +878,7 @@ public class RowByRowEdit implements StateHandler {
 			return;
 		}
 		List<TLObject> toDelete = new ArrayList<>(rows);
+		checkDeleteLocks(toDelete);
 		DialogManager dialogs = _context.getDialogManager();
 		boolean nothingToLose = _untouched && toDelete.equals(List.of(_editedRow));
 		if (dialogs == null || nothingToLose) {
@@ -818,22 +886,68 @@ public class RowByRowEdit implements StateHandler {
 			deleteNow(toDelete);
 			return;
 		}
-		List<String> labels = new ArrayList<>();
-		for (TLObject row : toDelete) {
-			labels.add(rowLabel(row));
-		}
 		Resources resources = Resources.getInstance();
 		ConfirmDialogControl.openDialog(_context, dialogs,
 			resources.getString(com.top_logic.layout.view.command.I18NConstants.CONFIRM_TITLE),
-			resources.getString(I18NConstants.TABLE_DELETE_ROWS__ROWS.fill(StringServices.join(labels, ", "))),
+			resources.getString(deleteQuestion(toDelete)),
 			null, null, () -> deleteNow(toDelete), null, ButtonTone.DANGER);
 	}
 
 	/**
-	 * The text naming the given row to the user, also where its object has no label.
+	 * Checks that no one else holds a lock on the object of a row to delete.
+	 *
+	 * @throws TopLogicException
+	 *         If a row is locked, naming the holder of the lock.
+	 */
+	private void checkDeleteLocks(List<TLObject> rows) {
+		for (TLObject row : rows) {
+			TLObject stored = storedObject(row);
+			if (row == _editedRow || stored == null || !stored.tValid()) {
+				// The lock of the edited row is the one of this edit.
+				continue;
+			}
+			LockInfo conflict =
+				TokenService.getInstance().getConflictingLock(_lockHandler.createLock(stored).getTokens());
+			if (conflict != null) {
+				throw TokenService.getInstance().createLockConflictError(conflict);
+			}
+		}
+	}
+
+	private static ResKey deleteQuestion(List<TLObject> rows) {
+		if (rows.size() == 1) {
+			TLObject row = rows.get(0);
+			String name = rowName(row);
+			if (!StringServices.isEmpty(name)) {
+				return I18NConstants.TABLE_DELETE_ROW__ROW.fill(name);
+			}
+			return storedObject(row) == null ? I18NConstants.TABLE_DELETE_NEW_ROW
+				: I18NConstants.TABLE_DELETE_UNNAMED_ROW;
+		}
+		List<String> labels = new ArrayList<>();
+		for (TLObject row : rows) {
+			labels.add(rowLabel(row));
+		}
+		return I18NConstants.TABLE_DELETE_ROWS__ROWS.fill(StringServices.join(labels, ", "));
+	}
+
+	/**
+	 * The label of the given row, the one of its stored object where the edit has emptied it.
+	 */
+	private static String rowName(TLObject row) {
+		String label = MetaLabelProvider.INSTANCE.getLabel(row);
+		TLObject stored = storedObject(row);
+		if (StringServices.isEmpty(label) && stored != null && stored.tValid()) {
+			return MetaLabelProvider.INSTANCE.getLabel(stored);
+		}
+		return label;
+	}
+
+	/**
+	 * The text naming the given row to the user on its own, also where its object has no label.
 	 */
 	private static String rowLabel(TLObject row) {
-		String label = MetaLabelProvider.INSTANCE.getLabel(row);
+		String label = rowName(row);
 		if (!StringServices.isEmpty(label)) {
 			return label;
 		}

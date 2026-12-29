@@ -25,6 +25,7 @@ import junit.framework.Test;
 import test.com.top_logic.basic.AssertNoErrorLogListener;
 import test.com.top_logic.layout.view.security.AbstractModelAccessTest;
 
+import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.base.locking.LockService;
 import com.top_logic.base.locking.handler.NoTokenHandling;
 import com.top_logic.base.locking.token.LockInfo;
@@ -38,6 +39,7 @@ import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.json.JSON;
+import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResKey1;
 import com.top_logic.basic.util.ResourcesModule;
@@ -61,6 +63,7 @@ import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.button.CommandModel;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.control.overlay.DialogHandle;
+import com.top_logic.layout.react.control.overlay.DirtyConfirmDialogControl;
 import com.top_logic.layout.react.control.overlay.DialogManager;
 import com.top_logic.layout.react.control.overlay.DialogResult;
 import com.top_logic.layout.react.control.overlay.DialogResultHandler;
@@ -754,8 +757,9 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 		Window w2 = new Window(itemTable("SELECTED"));
 
 		w1.click(_x);
-		w1.type(_x, "x1");
+		// Locked while the user is asked.
 		w2.interaction(() -> w2._table.removeRow(w2.row(_x)));
+		w1.type(_x, "x1");
 		try {
 			w2.interaction(() -> dialogActions(w2._dialogs._open.peek()).get(1).executeCommand(CLICK, Map.of()));
 			fail("A locked row must not be deleted.");
@@ -763,6 +767,19 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 			// Expected.
 		}
 		assertTrue(_x.tValid());
+
+		// Locked before: refused without a question.
+		w2._dialogs._open.clear();
+		try {
+			w2.interaction(() -> w2._table.removeRow(w2.row(_x)));
+			fail("A locked row must not be deleted.");
+		} catch (TopLogicException ex) {
+			assertEquals(TestFormLocking.lockConflict(_x).getErrorKey(), ex.getErrorKey());
+		}
+		assertTrue(w2._dialogs._open.isEmpty());
+
+		w1.interaction(() -> w1._table.removeRow(w1.row(_x)));
+		assertEquals("The own lock on the edited row does not matter.", 1, w1._dialogs._open.size());
 	}
 
 	/**
@@ -2051,8 +2068,9 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 	 */
 	public void testSelectionAsInput() throws Exception {
 		DefaultViewChannel selection = new DefaultViewChannel(SELECTION_CHANNEL);
-		Window w1 = new Window(table("all(`" + qualified(ITEM) + "`).filter(x -> $x != null || $" + SELECTION_CHANNEL + " != null)", qualified(ITEM),
-			"SELECTED", "<column attribute='" + NAME + "'/>", SELECTION_CHANNEL, null,
+		Window w1 = new Window(table(
+			"all(`" + qualified(ITEM) + "`).filter(x -> $x != null || $" + SELECTION_CHANNEL + " != null)",
+			qualified(ITEM), "SELECTED", "<column attribute='" + NAME + "'/>", SELECTION_CHANNEL, null,
 			" selection='" + SELECTION_CHANNEL + "' selection-mode='single'"), selection);
 		w1._table.attach();
 
@@ -2065,9 +2083,6 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 		w1.type(_y, "y1");
 		w1.interaction(() -> selection.set(_z));
 		assertSelected(w1, w1.row(_z));
-		assertTrue("The input is not lost by a choice made on the channel.", w1.edit().isDirty());
-		w1.interaction(() -> w1.edit().saveEditedRow());
-		assertEquals("y1", name(_y));
 
 		assertNotNull(w1.add());
 		assertNotNull("The new row stays.", w1.edit().editedRow());
@@ -2277,12 +2292,150 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 		TLObject added = w1.add();
 		w1.type(added, "new");
 		w1.type(added, null);
-		w1.interaction(() -> w1.edit().delete(List.of(added)));
-		String expected = Resources.getInstance().getString(
-			com.top_logic.layout.view.I18NConstants.TABLE_DELETE_ROWS__ROWS.fill(
-				Resources.getInstance().getString(com.top_logic.layout.view.I18NConstants.TABLE_NEW_ROW)));
-		String dialog = w1._dialogs._open.peek().stateAsJSON();
-		assertTrue(dialog, dialog.contains(expected));
+		assertDeleteQuestion(w1, com.top_logic.layout.view.I18NConstants.TABLE_DELETE_NEW_ROW, added);
+		w1.discard(added);
+
+		w1.click(_x);
+		w1.type(_x, null);
+		assertEquals("The stored name.", "x", w1.edit().getDescription());
+		assertDeleteQuestion(w1, com.top_logic.layout.view.I18NConstants.TABLE_DELETE_ROW__ROW.fill("x"), w1.row(_x));
+		assertDeleteQuestion(w1, com.top_logic.layout.view.I18NConstants.TABLE_DELETE_ROWS__ROWS.fill("x, y"),
+			w1.row(_x), w1.row(_y));
+	}
+
+	private static void assertDeleteQuestion(Window window, ResKey expected, TLObject... rows) {
+		window.interaction(() -> window.edit().delete(List.of(rows)));
+		String dialog = window._dialogs._open.pop().stateAsJSON();
+		assertTrue(dialog, dialog.contains(Resources.getInstance().getString(expected)));
+	}
+
+	/**
+	 * A form over an object that is not stored yet does not offer to save its input: the save would
+	 * reach the draft only, which is dropped when its dialog is closed. A stored object is saved.
+	 */
+	public void testDraftIsNotSavedByQuestion() throws Exception {
+		for (boolean stored : new boolean[] { false, true }) {
+			TLObject object = stored ? newObject(qualified(STEP), "object")
+				: TransientObjectFactory.INSTANCE.createObject(type(STEP), null);
+			TableElement table = table("all(`" + qualified(ITEM) + "`)", qualified(ITEM), "ALL",
+				"<column attribute='" + NAME + "'/>");
+			Window w1 = new Window(object, context -> (RowSetTableControl) table.createControl(context));
+			assertTrue(w1._form.enterEditMode());
+			w1.interaction(() -> w1._form.getOverlay().tUpdateByName(NAME, "entered"));
+			w1.type(_x, "x1");
+			assertTrue(w1._form.isDirty());
+
+			boolean[] closed = new boolean[1];
+			w1.interaction(() -> DirtyConfirmDialogControl.openDialog(w1._context, w1._dialogs, List.of(w1._form),
+				() -> closed[0] = true, null));
+			List<ReactButtonControl> actions = dialogActions(w1._dialogs._open.peek());
+			assertEquals("Cancel, discard" + (stored ? ", save" : ""), stored ? 3 : 2, actions.size());
+			w1.interaction(() -> actions.get(actions.size() - 1).executeCommand(CLICK, Map.of()));
+			assertTrue(closed[0]);
+			assertEquals("A row stored apart from the draft is not stored without it.", stored ? "x1" : "x", name(_x));
+			assertEquals(stored ? "entered" : null, object.tValueByName(NAME));
+		}
+	}
+
+	/**
+	 * What a lock acquired in another window changes in the table is built in the language of the window
+	 * displaying it.
+	 */
+	public void testLockUpdateInLanguageOfWindow() throws Exception {
+		ReactWindowRegistry session = new ReactWindowRegistry("test");
+		TLSubSessionContext german = subSession(Locale.GERMAN);
+		TLSubSessionContext english = subSession(Locale.ENGLISH);
+		Window w1 = ThreadContextManager.inContext(german, () -> {
+			Window window = new Window(session, itemTable("SELECTED"));
+			window._table.attach();
+			window.click(_x);
+			return window;
+		});
+		ThreadContextManager.inContext(english, () -> {
+			Window w2 = new Window(session, itemTable("SELECTED"));
+			w2.click(_x);
+			w2.type(_x, "x2");
+			assertTrue(w1.isReadOnly(_x));
+			assertLanguage(w1, Locale.GERMAN, Locale.ENGLISH);
+			w2.discard(_x);
+			assertFalse(w1.isReadOnly(_x));
+			assertLanguage(w1, Locale.GERMAN, Locale.ENGLISH);
+			return null;
+		});
+	}
+
+	private TLSubSessionContext subSession(Locale locale) {
+		TLSubSessionContext result = (TLSubSessionContext) ThreadContextManager.getManager().newSubSessionContext();
+		result.setPerson(_root);
+		result.setCurrentLocale(locale);
+		return result;
+	}
+
+	private static void assertLanguage(Window window, Locale expected, Locale other) {
+		StringBuilder states = new StringBuilder();
+		appendStates(window._table.getTableControl(), states);
+		ResKey delete = com.top_logic.layout.view.I18NConstants.ATTRIBUTE_TABLE_DELETE;
+		assertTrue(states.toString(), states.indexOf(Resources.getInstance(expected).getString(delete)) >= 0);
+		assertEquals(states.toString(), -1, states.indexOf(Resources.getInstance(other).getString(delete)));
+	}
+
+	private static void appendStates(ReactControl control, StringBuilder result) {
+		result.append(control.stateAsJSON());
+		for (ReactControl child : control.displayedChildren()) {
+			appendStates(child, result);
+		}
+	}
+
+	/**
+	 * A command writing the selection channel saves the row with unsaved input the selection leaves, or
+	 * is refused if the row has errors. A selection keeping the row does not save it, and a new row
+	 * nothing was entered in is dropped.
+	 */
+	public void testSelectionWrittenByCommand() throws Exception {
+		DefaultViewChannel selection = new DefaultViewChannel(SELECTION_CHANNEL);
+		Window w1 = new Window(selectionTable("multi"), selection);
+		w1._table.attach();
+
+		w1.click(_x);
+		w1.type(_x, "x1");
+		w1.clickAlso(_y);
+		assertStored(selection.get(), _x, _y);
+		w1.interaction(() -> selection.set(_x));
+		assertTrue("The edited row stays selected.", w1.edit().isDirty());
+
+		w1.interaction(() -> selection.set(_z));
+		assertEquals("Saved like by the user selecting another row.", "x1", name(_x));
+		TestFormLocking.assertNotLocked(_x);
+		assertSame(_z, selection.get());
+		assertSelected(w1, w1.row(_z));
+
+		w1.type(_z, null);
+		try {
+			w1.interaction(() -> selection.set(_x));
+			fail("A row with errors is not left.");
+		} catch (TopLogicException ex) {
+			// Expected.
+		}
+		assertSame("The channel keeps its value.", _z, selection.get());
+		assertSelected(w1, w1.row(_z));
+		assertTrue(w1.edit().isDirty());
+		w1.discard(_z);
+
+		TLObject added = w1.add();
+		w1.type(added, "new");
+		w1.clickAlso(_y);
+		assertTrue("The new row stays selected.", w1.edit().isDirty());
+		assertSame(_y, selection.get());
+		w1.interaction(() -> selection.set(_x));
+		assertFalse(storedItem("new").tTransient());
+		assertSame("The saved row does not take the selection back.", _x, selection.get());
+		assertSelected(w1, w1.row(_x));
+
+		w1.add();
+		w1.interaction(() -> selection.set(_y));
+		assertNull("Nothing entered.", w1.edit().editedRow());
+		assertSelected(w1, w1.row(_y));
+		assertEquals(4, allItems().size());
 	}
 
 	/**

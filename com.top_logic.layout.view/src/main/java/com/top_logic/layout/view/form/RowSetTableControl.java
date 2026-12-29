@@ -1072,6 +1072,24 @@ public class RowSetTableControl extends ReactPanelControl {
 	 */
 	public void setSelectionChannel(ViewChannel selectionChannel) {
 		_selectionChannel = selectionChannel;
+		if (_rowEdit != null && selectionChannel != null) {
+			_rowEdit.setSelection(selectionChannel, this::keepsEditedRow);
+		}
+	}
+
+	/**
+	 * Whether writing the given value to the {@link #setSelectionChannel(ViewChannel) selection
+	 * channel} leaves the edited row selected. A selection the table displays already is its own,
+	 * the row left with it was saved.
+	 */
+	private boolean keepsEditedRow(Object selection) {
+		TLObject row = _rowEdit.editedRow();
+		if (row == null || _tableControl == null) {
+			return true;
+		}
+		ChannelObjects channelObjects = _arrangement.channelObjects();
+		return channelObjects.isDisplayed(_tableControl.getSelectedKeys(), selection)
+			|| channelObjects.toKeys(selection).contains(_arrangement.key(row));
 	}
 
 	/**
@@ -2815,6 +2833,10 @@ public class RowSetTableControl extends ReactPanelControl {
 			Set<Object> left = new java.util.LinkedHashSet<>(_selectedKeys);
 			left.removeAll(selectedKeys);
 			checkLeaving(left);
+		} else if (_rowEdit != null && _rowEdit.editedRow() != null
+			&& !selectedKeys.contains(_arrangement.key(_rowEdit.editedRow()))) {
+			// Another writer of the selection left the row; one with input was saved before.
+			_rowEdit.dropUntouched();
 		}
 		if (_rowEdit != null && isEditing()) {
 			// Clicking the selected row again asks again who holds the lock on it.

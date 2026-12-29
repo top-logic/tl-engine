@@ -11,7 +11,7 @@
 	the row is not left until it is corrected or discarded.
 	
 	The table is the only editor of the devices. Below it, a form without edit mode displays the
-	selected device as it is stored, with the description the table has no column for. The channel holds
+	selected device as it is stored, with its description in full length. The channel holds
 	a new device only once its row is saved.
 	
 	Selecting another rack while a row holds unsaved input asks whether to save or discard the row, and
@@ -151,6 +151,7 @@
 									<column attribute="position"/>
 									<column attribute="name"/>
 									<column attribute="serialNumber"/>
+									<column attribute="description"/>
 								</columns>
 								<rows>if($rack == null, [], $rack.get(`demo.racks:Rack#devices`))</rows>
 							</table>

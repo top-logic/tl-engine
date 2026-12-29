@@ -129,10 +129,14 @@ export { moveItem, usePendingValue } from './bridge/pending-value';
 export type { PendingValue } from './bridge/pending-value';
 export { ARG_TEXT, CMD_ENTER_TEXT, useChoiceValue } from './bridge/choice-value';
 export type { ChoiceValue } from './bridge/choice-value';
-export { writeDragPayload, runningDrag, onDragEnd, afterDragImage, readDragPayload, dragKindAccepted, kindAccepted, dragModes, flatZoneSplit, treeZoneSplit, dropZoneAt, boundaryAt, DROP_MODE_ORDERED, DROP_MODE_ONTO, DROP_MODE_CONTROL, DROP_ARG_X, DROP_ARG_Y, putDropPoint } from './bridge/drag-drop';
+export { writeDragPayload, runningDrag, onDragEnd, afterDragImage, readDragPayload, dragKindAccepted, kindAccepted, dragModes, flatZoneSplit, treeZoneSplit, dropItemAt, dropZoneAt, boundaryAt, DROP_MODE_ORDERED, DROP_MODE_ONTO, DROP_MODE_CONTROL, DROP_ARG_X, DROP_ARG_Y, DROP_MARKER_STATE, putDropPoint, dropSquareOf } from './bridge/drag-drop';
 export type { TLDragPayload, TLDropZone, TLDropMarker, TLZoneSplit, TLRunningDrag, TLDragStart, TLDropPoint } from './bridge/drag-drop';
 export { DropHint, NO_DRAG_IMAGE } from './bridge/drop-hint';
 export type { DropVerdict, HintAnchor } from './bridge/drop-hint';
+// Files dragged from outside the browser: the hook connecting a control as their target.
+export { useFileDrop, WHOLE_CONTROL } from './bridge/file-drop';
+export type { FileDrop, FileDropPlace, FileDropPlaceAt } from './bridge/file-drop';
+export { FILES_TRANSFER_TYPE } from './bridge/file-drag';
 export { startPointerDrag, DRAG_SHIELD_CLASS } from './bridge/pointer-drag';
 export {
   ACTIVATABLE_CLASS, ACTIVATION_ACTION_CLASS, ActivationButton, ActivationOpenButton, activationProps,
@@ -185,8 +189,10 @@ export type {
 export type { TLCellProps } from './bridge/types';
 export { useImageSrc } from './bridge/image-source';
 export { useUpload } from './bridge/upload';
+export { filesFormData } from './bridge/upload-request';
 export type { UploadState, UploadPart } from './bridge/upload';
 export { downloadBlob } from './bridge/download-blob';
+export type { DownloadFailure } from './bridge/download-blob';
 export { avatarInitials } from './bridge/avatar';
 export { categoryOf } from './bridge/category';
 export { textOn } from './bridge/text-on';
@@ -198,6 +204,7 @@ export type {
   TypingFieldStateJson,
   ChildControlJson,
   BadgeJson,
+  FileChooserJson,
   ButtonStateJson,
   ToggleButtonStateJson,
   CheckboxStateJson,

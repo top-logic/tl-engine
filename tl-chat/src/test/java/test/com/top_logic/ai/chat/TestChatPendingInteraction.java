@@ -503,15 +503,21 @@ public class TestChatPendingInteraction extends BasicTestCase {
 		}
 	}
 
-	/** Another account's window is not told what this account answered. */
-	public void testAnotherAccountsWindowIsNotTold() throws Exception {
-		// A chat UI of Ben among the observers of the chat: what a run asks is told only to the
-		// account that answers it.
+	/**
+	 * Another account's window is told how an approval ended, which its transcript shows, and
+	 * nothing of a question, which it does not show.
+	 */
+	public void testAnotherAccountsWindowIsToldTheEndOfAnApprovalOnly() throws Exception {
 		Watching bens = watch(ben);
 		try {
+			String question = _store.createRequest("Which region?", "Clarify", "text", List.of(), false).getId();
+			assertEquals("Ben cannot decide.", ChatControl.STATUS_IGNORED, respond(newWindow(ben), ben, "APPROVED"));
+			assertTrue(_store.isPending(_requestId));
+
+			assertTrue(AccountRuns.respond(anna, question, "Nordics", null, null, "messenger"));
 			assertEquals(ChatControl.STATUS_OK, respond(newWindow(anna), anna, "APPROVED"));
 
-			assertEquals(List.of(), bens.resolved());
+			assertEquals(List.of(_requestId + " APPROVED"), bens.resolved());
 		} finally {
 			bens.close();
 		}

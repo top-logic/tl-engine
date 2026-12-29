@@ -6,6 +6,7 @@
 package com.top_logic.layout.react.control.tree;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
@@ -18,8 +19,12 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
+import jakarta.servlet.http.Part;
+
+import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.component.model.SelectionEvent;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.UploadHandler;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.ScriptingItem;
@@ -34,7 +39,9 @@ import com.top_logic.layout.react.control.dnd.DropProbeArguments;
 import com.top_logic.layout.react.control.dnd.DropSupport;
 import com.top_logic.layout.react.control.dnd.DropTarget;
 import com.top_logic.layout.react.control.dnd.DropTreeNavigation;
+import com.top_logic.layout.react.control.dnd.DropUploadArguments;
 import com.top_logic.layout.react.control.dnd.DropZone;
+import com.top_logic.layout.react.control.dnd.FileDropProbeArguments;
 import com.top_logic.layout.react.control.dnd.TreeDropPlace;
 import com.top_logic.layout.react.control.identity.ObjectIdIndex;
 import com.top_logic.layout.react.control.identity.ObjectIdentities;
@@ -42,12 +49,15 @@ import com.top_logic.layout.react.control.identity.PathIdentities;
 import com.top_logic.layout.react.control.identity.ProjectionMode;
 import com.top_logic.layout.react.control.overlay.ContextMenuSupport;
 import com.top_logic.layout.react.control.overlay.ContextMenuTarget;
+import com.top_logic.layout.react.control.upload.UploadArguments;
 import com.top_logic.layout.react.controlprovider.ReactControlProvider;
 import com.top_logic.layout.tree.model.TreeUIModel;
 import com.top_logic.mig.html.SelectionModel;
 import com.top_logic.table.SelectionMode;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.error.TopLogicException;
+
+import de.haumacher.msgbuf.data.DataObject;
 
 /**
  * Server-side React control that renders a tree with lazy-loaded children.
@@ -76,7 +86,7 @@ import com.top_logic.util.error.TopLogicException;
  * displaying a tree.
  * </p>
  */
-public class ReactTreeControl extends ReactControl implements DragSourceControl {
+public class ReactTreeControl extends ReactControl implements DragSourceControl, UploadHandler {
 
 	// -- Command names --
 
@@ -102,6 +112,9 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl 
 
 	/** @see #handleDropProbe(DropProbeArguments) */
 	private static final String CMD_DROP_PROBE = DropSupport.CMD_DROP_PROBE;
+
+	/** @see #handleFileDropProbe(FileDropProbeArguments) */
+	private static final String CMD_FILE_DROP_PROBE = DropSupport.CMD_FILE_DROP_PROBE;
 
 	// -- State keys --
 
@@ -135,6 +148,9 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl 
 
 	/** @see DropSupport#DROP_VERDICTS */
 	private static final String DROP_VERDICTS = DropSupport.DROP_VERDICTS;
+
+	/** @see DropSupport#FILE_DROP_VERDICTS */
+	private static final String FILE_DROP_VERDICTS = DropSupport.FILE_DROP_VERDICTS;
 
 	// -- Node state keys (used in {@link #addNodeState}) --
 
@@ -417,8 +433,9 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl 
 	}
 
 	/**
-	 * Announces the {@link DropTarget#acceptedKinds() accepted kinds} and the
-	 * {@link DropTarget#dropModes() modes} of the drop operations to the client again, after the
+	 * Announces the {@link DropTarget#acceptedKinds() accepted kinds}, the
+	 * {@link DropTarget#dropModes() modes} of the drop operations and the
+	 * {@link DropTarget#fileDrops() file drops} to the client again, after the
 	 * {@link #setDropTarget(DropTarget) drop target's} answers changed.
 	 */
 	public void refreshDropTarget() {
@@ -1031,6 +1048,9 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl 
 	 */
 	@Override
 	public ExecutableState scriptingCommandState(String command) {
+		if (UploadArguments.COMMAND_NAME.equals(command)) {
+			return _dropSupport.uploadState();
+		}
 		if (CONTEXT_MENU_COMMAND.equals(command) && _contextMenuProvider == null && !_contextMenuSupport.isEnclosed()) {
 			return ExecutableState.NOT_EXEC_HIDDEN;
 		}
@@ -1133,6 +1153,34 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl 
 	}
 
 	/**
+	 * Answers whether files hovering this tree from outside the browser would be accepted, see
+	 * {@link DropSupport#probeFiles(FileDropProbeArguments, DropPlace.Resolver)}.
+	 */
+	@ReactCommandHandler(value = CMD_FILE_DROP_PROBE, technical = true)
+	void handleFileDropProbe(FileDropProbeArguments args) {
+		putState(FILE_DROP_VERDICTS, _dropSupport.probeFiles(args, this::dropPlace));
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * The upload is a drop of files on this tree, see
+	 * {@link DropSupport#upload(Collection, DropPlace.Resolver)}.
+	 * </p>
+	 */
+	@Override
+	public DataObject handleUpload(DisplayContext context, Collection<Part> parts) {
+		_dropSupport.upload(parts, this::dropPlace);
+		return null;
+	}
+
+	@Override
+	public Class<? extends UploadArguments> uploadArgumentsType() {
+		return DropUploadArguments.class;
+	}
+
+	/**
 	 * The place of a drop made in the given zone of the node with the given client-side id, or
 	 * beside the nodes.
 	 *
@@ -1201,7 +1249,8 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl 
 	 */
 	@Override
 	protected Set<String> scriptingPresentationKeys() {
-		return presentationKeys(super.scriptingPresentationKeys(), DROP_VERDICTS, REPORTS_CONTEXT_MENU,
+		return presentationKeys(super.scriptingPresentationKeys(), DROP_VERDICTS, FILE_DROP_VERDICTS,
+			REPORTS_CONTEXT_MENU,
 			OWN_CONTEXT_MENU);
 	}
 

@@ -657,6 +657,15 @@
 							<de>Drag and Drop</de>
 						</label>
 					</nav-item>
+					<nav-item id="file-drop-demo"
+						icon="css:bi bi-file-earmark-arrow-up"
+					>
+						<view-ref view="demo/file-drop-demo.view.xml"/>
+						<label>
+							<en>File drop</en>
+							<de>Dateien ablegen</de>
+						</label>
+					</nav-item>
 					<nav-item id="temperature-demo"
 						icon="css:bi bi-thermometer-half"
 					>

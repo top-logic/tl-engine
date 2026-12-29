@@ -20,6 +20,7 @@ import com.top_logic.model.search.expr.config.operations.ScriptPrefix;
 import com.top_logic.model.search.expr.config.operations.TLScriptFunctions;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
+import com.top_logic.ai.core.execution.model.ExecutionStatus;
 import com.top_logic.ai.core.execution.model.InteractionRequest;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.util.TLContext;
@@ -38,6 +39,7 @@ import com.top_logic.util.Resources;
  *     chatActivity($s) == "waiting": "is-waiting";
  *     chatActivity($s) == "news": "has-news";
  *     chatActivity($s) == "running": "is-working";
+ *     chatActivity($s) == "queued": "is-queued";
  *     default: null;
  * }
  * </pre>
@@ -54,15 +56,19 @@ public class ChatScriptFunctions extends TLScriptFunctions {
 	/** {@link #activity(Object)}: a run of the chat works - the agent or one of its subagents. */
 	public static final String RUNNING = "running";
 
+	/** {@link #activity(Object)}: a message of the chat waits for a free worker, and no run works. */
+	public static final String QUEUED = "queued";
+
 	/**
 	 * What goes on in a chat that the user may not see: whether something waits for them, a
-	 * subagent has finished since they last looked, or an agent still works there.
+	 * subagent has finished since they last looked, an agent still works there, or a message waits for
+	 * its run.
 	 *
 	 * <p>
 	 * Subagents outlive the window that started them, so a chat the user has left can still work,
 	 * finish or need an answer. This is what a chat list shows about each chat. The answers are
 	 * ranked: something that waits for the user comes first, then a result they have not seen, then
-	 * work in progress.
+	 * work in progress, then a message whose run has not started because every worker is busy.
 	 * </p>
 	 *
 	 * <p>
@@ -72,8 +78,8 @@ public class ChatScriptFunctions extends TLScriptFunctions {
 	 *
 	 * @param session
 	 *        The chat, a {@code tl.ai.execution:AgentSession}.
-	 * @return {@code "waiting"}, {@code "news"} or {@code "running"}; <code>null</code> when none of
-	 *         them applies, or when the argument is no chat.
+	 * @return {@code "waiting"}, {@code "news"}, {@code "running"} or {@code "queued"};
+	 *         <code>null</code> when none of them applies, or when the argument is no chat.
 	 */
 	public static String activity(Object session) {
 		if (!(session instanceof AgentSession chat)) {
@@ -82,7 +88,9 @@ public class ChatScriptFunctions extends TLScriptFunctions {
 		Person user = TLContext.currentUser();
 		Date newsSeen = ChatHistoryService.newsSeen(chat);
 		TLClassifier running = TlAiExecutionFactory.getRUNNINGExecutionStatusClassifier();
+		TLClassifier waitsForWorker = ExecutionStatus.waitingClassifier();
 		boolean working = false;
+		boolean queued = false;
 		boolean news = false;
 		for (TLObject referer : chat.tReferers(TlAiExecutionFactory.getSessionAgentExecutionAttr())) {
 			AgentExecution execution = (AgentExecution) referer;
@@ -91,11 +99,13 @@ public class ChatScriptFunctions extends TLScriptFunctions {
 					return WAITING;
 				}
 				working = true;
+			} else if (waitsForWorker.equals(execution.getStatus())) {
+				queued = true;
 			} else if (execution.getParentExecution() != null && endedAfter(execution, newsSeen)) {
 				news = true;
 			}
 		}
-		return news ? NEWS : working ? RUNNING : null;
+		return news ? NEWS : working ? RUNNING : queued ? QUEUED : null;
 	}
 
 	/**

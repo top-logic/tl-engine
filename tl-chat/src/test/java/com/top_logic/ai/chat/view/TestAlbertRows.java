@@ -5,13 +5,22 @@
  */
 package com.top_logic.ai.chat.view;
 
+import java.text.DateFormat;
+import java.util.Date;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
 import junit.framework.Test;
 
+import com.top_logic.ai.core.document.DocumentContent;
 import com.top_logic.ai.core.execution.model.AgentSession;
+import com.top_logic.ai.core.execution.model.DocumentKind;
+import com.top_logic.ai.core.execution.model.GeneratedDocument;
 import com.top_logic.ai.core.execution.model.UserMemory;
+import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.knowledge.service.Transaction;
 
 /**
  * Tests the rows of the lists of chats and memories of the shipped chat page
@@ -21,6 +30,12 @@ public class TestAlbertRows extends AbstractChatPageRowsTest {
 
 	/** The id of the list of memories. */
 	private static final String MEMORIES = "memories";
+
+	/** The view with the list of documents, which the chat page embeds. */
+	private static final String DOCUMENTS_VIEW = "/WEB-INF/views/tl-chat/chat-documents.view.xml";
+
+	/** The id of the list of documents. */
+	private static final String DOCUMENTS = "documents";
 
 	/** The channel holding the object open in the pane. */
 	private static final String PANE_ITEM = "paneItem";
@@ -95,6 +110,38 @@ public class TestAlbertRows extends AbstractChatPageRowsTest {
 		delete(object);
 
 		assertEquals(Set.of(about, other), rows(_anna, CHATS, Map.of(PANE_ITEM, object)));
+	}
+
+	/** A memory shows the day it was kept in the date format of the reader. */
+	public void testMemoryShowsTheDateOfTheReader() throws Exception {
+		UserMemory memory = memory(_anna);
+
+		for (Locale locale : new Locale[] { Locale.GERMANY, Locale.US }) {
+			String line = computedLine(viewPath(), MEMORIES, _anna, locale, memory);
+			assertTrue(line, line.endsWith(" - " + day(memory.getCreatedAt(), locale)));
+		}
+	}
+
+	/** A document shows the day it was created in the date format of the reader. */
+	public void testDocumentShowsTheDateOfTheReader() throws Exception {
+		AgentSession chat = chat(_anna);
+		GeneratedDocument document;
+		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+			document = GeneratedDocument.create(chat, "Plan", DocumentKind.markdownClassifier(),
+				DocumentContent.text("# Plan"));
+			tx.commit();
+		}
+
+		for (Locale locale : new Locale[] { Locale.GERMANY, Locale.US }) {
+			String line = computedLine(DOCUMENTS_VIEW, DOCUMENTS, _anna, locale, document);
+			assertTrue(line, line.endsWith(" - " + day(document.getCreatedAt(), locale)));
+		}
+	}
+
+	private static String day(Date date, Locale locale) {
+		DateFormat format = DateFormat.getDateInstance(DateFormat.MEDIUM, locale);
+		format.setTimeZone(ThreadContext.getTimeZone());
+		return format.format(date);
 	}
 
 	/** See {@link AbstractChatPageRowsTest#suite(Class)}. */

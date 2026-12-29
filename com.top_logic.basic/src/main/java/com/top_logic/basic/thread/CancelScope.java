@@ -7,6 +7,7 @@ package com.top_logic.basic.thread;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
@@ -60,6 +61,30 @@ public class CancelScope {
 	private static final ThreadLocalBinding<CancelScope> CURRENT = new ThreadLocalBinding<>();
 
 	private volatile boolean _cancelled;
+
+	/**
+	 * Why the scope was cancelled, or {@code null} for the {@link #cancelledMessage() default
+	 * message}; set before {@link #_cancelled}, guarded by {@code this}.
+	 */
+	private volatile String _reason;
+
+	/** See {@link #getMaxElements()}. */
+	private volatile int _maxElements = Integer.MAX_VALUE;
+
+	/** See {@link #getMaxTotalElements()}. */
+	private volatile long _maxTotalElements = Long.MAX_VALUE;
+
+	/** The elements counted by {@link #checkElements(Object, int)} so far; guarded by {@code this}. */
+	private long _totalElements;
+
+	/** The collection counted last, see {@link #checkElements(Object, int)}; guarded by {@code this}. */
+	private Object _lastCounted;
+
+	/** See {@link #getMaxDepth()}. */
+	private volatile int _maxDepth = Integer.MAX_VALUE;
+
+	/** The current nesting, see {@link #enterNested()}. */
+	private final AtomicInteger _depth = new AtomicInteger();
 
 	/** Listeners to notify on {@link #cancel()}; guarded by {@code this}. */
 	private final List<Runnable> _listeners = new ArrayList<>(2);
@@ -140,12 +165,174 @@ public class CancelScope {
 	 */
 	public void checkCancelled() {
 		if (_cancelled) {
-			throw createCancelledException(cancelledMessage(), null);
+			throw createCancelledException(message(), null);
 		}
 	}
 
 	/**
-	 * The message of the exception {@link #checkCancelled()} throws.
+	 * The message of the cancellation: the reason given to {@link #cancel(String)}, or the
+	 * {@link #cancelledMessage() default message}.
+	 */
+	private String message() {
+		String reason = _reason;
+		return reason != null ? reason : cancelledMessage();
+	}
+
+	/**
+	 * The largest number of elements a collection built by the work of this scope may have.
+	 *
+	 * <p>
+	 * {@link Integer#MAX_VALUE}, unless {@link #setMaxElements(int)} set a limit. The work reports the
+	 * size of what it builds to {@link #checkElements(Object, int)}.
+	 * </p>
+	 */
+	public int getMaxElements() {
+		return _maxElements;
+	}
+
+	/**
+	 * Sets {@link #getMaxElements()}.
+	 *
+	 * @param maxElements
+	 *        The limit, at least one; {@link Integer#MAX_VALUE} for none.
+	 */
+	public void setMaxElements(int maxElements) {
+		if (maxElements < 1) {
+			throw new IllegalArgumentException("The limit for collections must be at least one: " + maxElements);
+		}
+		_maxElements = maxElements;
+	}
+
+	/**
+	 * The largest number of elements all collections built by the work of this scope may have
+	 * together.
+	 *
+	 * <p>
+	 * {@link Long#MAX_VALUE}, unless {@link #setMaxTotalElements(long)} set a limit.
+	 * </p>
+	 *
+	 * @see #checkElements(Object, int)
+	 */
+	public long getMaxTotalElements() {
+		return _maxTotalElements;
+	}
+
+	/**
+	 * Sets {@link #getMaxTotalElements()}.
+	 *
+	 * @param maxTotalElements
+	 *        The limit, at least one; {@link Long#MAX_VALUE} for none.
+	 */
+	public void setMaxTotalElements(long maxTotalElements) {
+		if (maxTotalElements < 1) {
+			throw new IllegalArgumentException(
+				"The limit for the total of collections must be at least one: " + maxTotalElements);
+		}
+		_maxTotalElements = maxTotalElements;
+	}
+
+	/**
+	 * Checks a collection the work of this scope built against {@link #getMaxElements()} and adds
+	 * its size to the total checked against {@link #getMaxTotalElements()}.
+	 *
+	 * <p>
+	 * A collection above the limit, or a total above its limit, {@link #cancel(String) cancels} the
+	 * scope with a reason naming the size and the limit.
+	 * </p>
+	 *
+	 * <p>
+	 * The same collection reported again right after itself is counted once: a value is typically
+	 * handed up through several nested steps of the work, each of which reports it.
+	 * </p>
+	 *
+	 * @param collection
+	 *        The collection, compared by identity with the one reported before.
+	 * @param count
+	 *        The number of elements of the collection.
+	 * @throws RuntimeException
+	 *         The {@link #createCancelledException(String, Throwable) cancellation} of this scope, if
+	 *         a limit is exceeded or the scope was cancelled before.
+	 */
+	public void checkElements(Object collection, int count) {
+		int max = _maxElements;
+		if (count > max) {
+			cancel("Script evaluation aborted: a collection with " + count + " elements exceeds the limit of "
+				+ max + " elements.");
+		}
+		long total;
+		synchronized (this) {
+			if (collection != _lastCounted) {
+				_lastCounted = collection;
+				_totalElements += count;
+			}
+			total = _totalElements;
+		}
+		long maxTotal = _maxTotalElements;
+		if (total > maxTotal) {
+			cancel("Script evaluation aborted: the collections built so far have " + total
+				+ " elements together, more than the limit of " + maxTotal + " elements.");
+		}
+		checkCancelled();
+	}
+
+	/**
+	 * How deep the work of this scope may nest, see {@link #enterNested()}.
+	 *
+	 * <p>
+	 * {@link Integer#MAX_VALUE}, unless {@link #setMaxDepth(int)} set a limit.
+	 * </p>
+	 */
+	public int getMaxDepth() {
+		return _maxDepth;
+	}
+
+	/**
+	 * Sets {@link #getMaxDepth()}.
+	 *
+	 * @param maxDepth
+	 *        The limit, at least one; {@link Integer#MAX_VALUE} for none.
+	 */
+	public void setMaxDepth(int maxDepth) {
+		if (maxDepth < 1) {
+			throw new IllegalArgumentException("The limit for the nesting must be at least one: " + maxDepth);
+		}
+		_maxDepth = maxDepth;
+	}
+
+	/**
+	 * Enters one level of nesting, e.g. the evaluation of a sub-expression.
+	 *
+	 * <p>
+	 * Checks the cancellation first. Nesting deeper than {@link #getMaxDepth()} - typically an
+	 * endless recursion - {@link #cancel(String) cancels} the scope. Each call that returns normally
+	 * must be matched by a call of {@link #leaveNested()}; a call that throws has not entered.
+	 * </p>
+	 *
+	 * @throws RuntimeException
+	 *         The {@link #createCancelledException(String, Throwable) cancellation} of this scope, if
+	 *         the nesting is too deep or the scope was cancelled before.
+	 */
+	public void enterNested() {
+		checkCancelled();
+		int depth = _depth.incrementAndGet();
+		int max = _maxDepth;
+		if (depth > max) {
+			_depth.decrementAndGet();
+			cancel("Script evaluation aborted: expressions are nested deeper than the limit of " + max
+				+ " levels, e.g. by an endless recursion.");
+			checkCancelled();
+		}
+	}
+
+	/**
+	 * Leaves the level of nesting entered by {@link #enterNested()}.
+	 */
+	public void leaveNested() {
+		_depth.decrementAndGet();
+	}
+
+	/**
+	 * The message of the exception {@link #checkCancelled()} throws, unless {@link #cancel(String)} gave a reason.
 	 */
 	protected String cancelledMessage() {
 		return "Execution cancelled.";
@@ -167,6 +354,22 @@ public class CancelScope {
 	}
 
 	/**
+	 * Requests cancellation for the given reason.
+	 *
+	 * <p>
+	 * Like {@link #cancel()}, but the cancellation carries the reason as its message, unless the
+	 * scope is cancelled already: the first reason stays.
+	 * </p>
+	 *
+	 * @param reason
+	 *        Why the scope is cancelled; {@code null} for the {@link #cancelledMessage() default
+	 *        message}.
+	 */
+	public void cancel(String reason) {
+		doCancel(reason);
+	}
+
+	/**
 	 * Requests cancellation and notifies all registered {@link #onCancel(Runnable) listeners}
 	 * exactly once.
 	 *
@@ -181,11 +384,16 @@ public class CancelScope {
 	 * </p>
 	 */
 	public void cancel() {
+		doCancel(null);
+	}
+
+	private void doCancel(String reason) {
 		List<Runnable> toNotify;
 		synchronized (this) {
 			if (_cancelled) {
 				return;
 			}
+			_reason = reason;
 			_cancelled = true;
 			toNotify = new ArrayList<>(_listeners);
 			_listeners.clear();
@@ -337,7 +545,8 @@ public class CancelScope {
 			// time is lost with it, which only means the call ended for the reason it did.
 			Thread.interrupted();
 			if (failure != null) {
-				throw createCancelledException("Cancelled while blocked.", failure);
+				String reason = _reason;
+				throw createCancelledException(reason != null ? reason : "Cancelled while blocked.", failure);
 			}
 		}
 	}

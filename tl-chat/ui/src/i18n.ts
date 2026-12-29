@@ -141,6 +141,14 @@ const EN = {
   messageLargerThan: (limit: string) => `the files of one message may be at most ${limit} in all`,
   atMostFiles: (max: number) => `at most ${max} ${max === 1 ? 'file' : 'files'}`,
   removeFile: (name: string) => `Remove ${name}`,
+  /** The tooltip of a file of a message, which a click saves. */
+  downloadFile: (name: string) => `Download ${name}`,
+  /** The notice after a failed download of a file that may still exist. */
+  downloadFailed: (name: string) => `${name} could not be downloaded. Please try again.`,
+  /** The tooltip of a file of a message that was deleted or has expired. */
+  fileUnavailable: 'This file is no longer available.',
+  /** Stands for a file of a message whose name is not known. */
+  unnamedFile: 'File',
 
   contextUsage: 'Context usage',
   contextFull: (percent: string) => `${percent} full`,
@@ -218,6 +226,10 @@ const EN = {
   thinking: 'Thinking',
   output: 'Output',
   argumentsLabel: 'Arguments',
+  /** What a call would change that waits for its approval; the change is worded as done. */
+  approvalPlanned: (change: string) => `Planned: ${change}`,
+  /** What a call would have changed that was not approved. */
+  approvalNotDone: (change: string) => `Not done: ${change}`,
   /** Opens what stands behind an approval's summary: why it is asked, and the call's arguments. */
   approvalDetails: 'Details',
   result: 'Result',
@@ -497,6 +509,10 @@ const DE: Bundle = {
   messageLargerThan: (limit: string) => `die Dateien einer Nachricht dürfen zusammen höchstens ${limit} groß sein`,
   atMostFiles: (max: number) => `höchstens ${max} ${max === 1 ? 'Datei' : 'Dateien'}`,
   removeFile: (name: string) => `${name} entfernen`,
+  downloadFile: (name: string) => `${name} herunterladen`,
+  downloadFailed: (name: string) => `${name} konnte nicht heruntergeladen werden. Bitte erneut versuchen.`,
+  fileUnavailable: 'Diese Datei ist nicht mehr verfügbar.',
+  unnamedFile: 'Datei',
 
   contextUsage: 'Kontextnutzung',
   contextFull: (percent: string) => `${percent} belegt`,
@@ -564,6 +580,8 @@ const DE: Bundle = {
   thinking: 'Nachdenken',
   output: 'Ausgabe',
   argumentsLabel: 'Argumente',
+  approvalPlanned: (change: string) => `Geplant: ${change}`,
+  approvalNotDone: (change: string) => `Nicht ausgeführt: ${change}`,
   approvalDetails: 'Details',
   result: 'Ergebnis',
   error: 'Fehler',

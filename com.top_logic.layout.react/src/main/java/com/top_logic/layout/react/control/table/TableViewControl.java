@@ -24,8 +24,11 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 
+import jakarta.servlet.http.Part;
+
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.DisplayDimension;
 import com.top_logic.layout.react.control.identity.ObjectIdIndex;
 import com.top_logic.layout.react.control.identity.ObjectIdentities;
@@ -34,6 +37,7 @@ import com.top_logic.layout.react.control.identity.ProjectionMode;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.LabelDescription;
+import com.top_logic.layout.react.UploadHandler;
 import com.top_logic.layout.react.control.ScriptingModelKey;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
@@ -52,15 +56,18 @@ import com.top_logic.layout.react.control.dnd.DropSupport;
 import com.top_logic.layout.react.control.dnd.DropTarget;
 import com.top_logic.layout.react.control.dnd.DropTreeNavigation;
 import com.top_logic.layout.react.control.dnd.DropZone;
+import com.top_logic.layout.react.control.dnd.FileDropProbeArguments;
 import com.top_logic.layout.react.control.dnd.TreeDropPlace;
 import com.top_logic.layout.react.control.button.MessageButtons;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
+import com.top_logic.layout.react.control.dnd.DropUploadArguments;
 import com.top_logic.layout.react.control.layout.ReactInsetControl;
 import com.top_logic.layout.react.control.overlay.ContextMenuSupport;
 import com.top_logic.layout.react.control.overlay.ContextMenuTarget;
 import com.top_logic.layout.react.control.overlay.DialogManager;
 import com.top_logic.layout.react.control.overlay.DialogResult;
 import com.top_logic.layout.react.control.overlay.ReactWindowControl;
+import com.top_logic.layout.react.control.upload.UploadArguments;
 import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.model.annotate.ui.ValueColor;
 import com.top_logic.table.CellContent;
@@ -90,6 +97,8 @@ import com.top_logic.table.filter.TextFilterState;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
+
+import de.haumacher.msgbuf.data.DataObject;
 
 /**
  * Server-side React control rendering a green-field {@link TableView} with virtual
@@ -147,7 +156,7 @@ import com.top_logic.util.error.TopLogicException;
  * @param <R>
  *        The row business object type.
  */
-public class TableViewControl<R> extends ReactControl implements DragSourceControl {
+public class TableViewControl<R> extends ReactControl implements DragSourceControl, UploadHandler {
 
 	/**
 	 * Notified when the set of selected row keys changes.
@@ -727,6 +736,9 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	/** @see DropSupport#DROP_VERDICTS */
 	private static final String DROP_VERDICTS = DropSupport.DROP_VERDICTS;
 
+	/** @see DropSupport#FILE_DROP_VERDICTS */
+	private static final String FILE_DROP_VERDICTS = DropSupport.FILE_DROP_VERDICTS;
+
 	// Command names.
 	/** The command opening the filter dialog of a column, see {@link OpenFilterArguments}. */
 	public static final String CMD_OPEN_FILTER = "openFilter";
@@ -878,6 +890,9 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 
 	/** @see DropSupport#CMD_DROP_PROBE */
 	private static final String CMD_DROP_PROBE = DropSupport.CMD_DROP_PROBE;
+
+	/** @see #handleFileDropProbe(FileDropProbeArguments) */
+	private static final String CMD_FILE_DROP_PROBE = DropSupport.CMD_FILE_DROP_PROBE;
 
 	// Navigation direction argument values.
 	private static final String DIR_UP = "up";
@@ -1404,8 +1419,9 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	}
 
 	/**
-	 * Announces the {@link DropTarget#acceptedKinds() accepted kinds} and the
-	 * {@link DropTarget#dropModes() modes} of the drop operations to the client again, after the
+	 * Announces the {@link DropTarget#acceptedKinds() accepted kinds}, the
+	 * {@link DropTarget#dropModes() modes} of the drop operations and the
+	 * {@link DropTarget#fileDrops() file drops} to the client again, after the
 	 * {@link #setDropTarget(DropTarget) drop target's} answers changed.
 	 */
 	public void refreshDropTarget() {
@@ -4155,6 +4171,34 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	}
 
 	/**
+	 * Answers whether files hovering this table from outside the browser would be accepted, see
+	 * {@link DropSupport#probeFiles(FileDropProbeArguments, DropPlace.Resolver)}.
+	 */
+	@ReactCommandHandler(value = CMD_FILE_DROP_PROBE, technical = true)
+	void handleFileDropProbe(FileDropProbeArguments args) {
+		putState(FILE_DROP_VERDICTS, _dropSupport.probeFiles(args, this::dropPlace));
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * The upload is a drop of files on this table, see
+	 * {@link DropSupport#upload(Collection, DropPlace.Resolver)}.
+	 * </p>
+	 */
+	@Override
+	public DataObject handleUpload(DisplayContext context, Collection<Part> parts) {
+		_dropSupport.upload(parts, this::dropPlace);
+		return null;
+	}
+
+	@Override
+	public Class<? extends UploadArguments> uploadArgumentsType() {
+		return DropUploadArguments.class;
+	}
+
+	/**
 	 * The place of a drop made in the given zone of the row with the given client-side key, or
 	 * beside the rows.
 	 *
@@ -4636,6 +4680,9 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 */
 	@Override
 	public ExecutableState scriptingCommandState(String command) {
+		if (UploadArguments.COMMAND_NAME.equals(command)) {
+			return _dropSupport.uploadState();
+		}
 		if (CMD_EXPAND.equals(command) && !treeMode()) {
 			return ExecutableState.NOT_EXEC_HIDDEN;
 		}
@@ -4654,7 +4701,8 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 */
 	@Override
 	protected Set<String> scriptingPresentationKeys() {
-		return presentationKeys(super.scriptingPresentationKeys(), DROP_VERDICTS, CURSOR_INDEX, CURSOR_ID,
+		return presentationKeys(super.scriptingPresentationKeys(), DROP_VERDICTS, FILE_DROP_VERDICTS,
+			CURSOR_INDEX, CURSOR_ID,
 			NATURAL_HEIGHT, REPORTS_CONTEXT_MENU);
 	}
 

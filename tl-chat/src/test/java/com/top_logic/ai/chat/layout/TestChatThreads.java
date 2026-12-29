@@ -112,7 +112,8 @@ public class TestChatThreads extends TestCase {
 		try {
 			ChatRunExecutor.submit(() -> {
 				// Not run.
-			}, position -> fail("A refused send has no place in the queue."));
+			}, position -> fail("A refused send has no place in the queue."),
+				() -> fail("A refused send did not wait."));
 			fail("A send without the running service was accepted.");
 		} catch (ChatRunExecutor.NoRoom ex) {
 			// Expected.

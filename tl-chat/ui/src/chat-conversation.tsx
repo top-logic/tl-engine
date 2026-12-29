@@ -1,13 +1,15 @@
 import { BACKGROUND_REPORT, React, rootClassName, TLChild, usePart, useTLCommand, useTLState } from 'tl-react-bridge'
 import type { TLCellProps } from 'tl-react-bridge'
-import type { ApprovalRequest, InteractionRequest } from './types'
+import type { InteractionRequest } from './types'
 import { readBootstrap, useChat } from './chat-store'
 import { STATE_CONVERSATION } from './conversation-frames'
 import { Composer, plusMenuVisible } from './composer'
 import { conversationTotals } from './context-usage'
 import type { ComposerApi, ReferenceCandidate } from './extensions'
 import { bundle } from './i18n'
+import { ComposerNotice } from './notice'
 import { agentLabel } from './models'
+import { isOwnOpenApproval } from './reducer'
 import type { ReferenceToken } from './reference'
 import {
   registeredAnnotationRenderer,
@@ -166,6 +168,18 @@ export const STATE_NONE_CHOSEN = 'noneChosen'
 /** Whether the element shows no conversation, only the invitation to choose one. */
 export function noConversation(state: Record<string, unknown>): boolean {
   return state[STATE_NONE_CHOSEN] === true
+}
+
+/**
+ * State entry of a `<chat-conversation/>` control: the title of the stored conversation it shows,
+ * also of one that is not in the account's own list. Must match `ChatConversationControl.STATE_TITLE`.
+ */
+export const STATE_TITLE = 'conversationTitle'
+
+/** The title of the conversation the element shows; empty for a new conversation. */
+export function conversationTitle(state: Record<string, unknown>): string {
+  const title = state[STATE_TITLE]
+  return typeof title === 'string' ? title : ''
 }
 
 /**
@@ -433,10 +447,7 @@ export function TLChatConversation({ controlId }: TLCellProps) {
 
   const pendingApprovals = useMemo(
     () =>
-      chat.messages.filter(
-        (message): message is ApprovalRequest =>
-          message.type === 'approval_request' && message.outcome === 'pending',
-      ),
+      chat.messages.filter(isOwnOpenApproval),
     [chat.messages],
   )
   const totals = useMemo(() => conversationTotals(chat.messages), [chat.messages])
@@ -450,8 +461,8 @@ export function TLChatConversation({ controlId }: TLCellProps) {
   )
 
   const onEditSend = useCallback(
-    (messageId: string, turnIndex: number, text: string): Promise<boolean> =>
-      actions.editSend(messageId, turnIndex, text),
+    (messageId: string, turnIndex: number, text: string, keepFiles?: string[]): Promise<boolean> =>
+      actions.editSend(messageId, turnIndex, text, { keepFiles }),
     [actions],
   )
   const onSend = useCallback(
@@ -507,6 +518,7 @@ export function TLChatConversation({ controlId }: TLCellProps) {
     <div id={controlId} className={rootClassName(state, 'tl-chat-conversation')}>
       <div className={`stage${chat.messages.length === 0 ? ' is-empty' : ''}`}>
         <Thread
+          conversationId={chat.sessionId}
           messages={chat.messages}
           traceMode={chat.traceMode}
           welcomeName={chat.welcomeName || chat.userName}
@@ -519,7 +531,7 @@ export function TLChatConversation({ controlId }: TLCellProps) {
           onEditSend={onEditSend}
           onRegenerate={actions.regenerate}
           onRate={actions.rate}
-          title={chat.sessionTitle}
+          title={conversationTitle(state) || chat.sessionTitle}
           canCopy={config.copy}
           canRate={config.rate && !readOnly}
           canRegenerate={config.regenerate && !readOnly}
@@ -540,13 +552,23 @@ export function TLChatConversation({ controlId }: TLCellProps) {
           onCancelSubagent={readOnly ? undefined : actions.cancelSubagent}
           headerEnd={state[HEADER_COMMANDS] ? <TLChild control={state[HEADER_COMMANDS]} /> : null}
           onOpenSource={OPEN_NO_SOURCE}
+          onDownloadFailed={(name) => actions.showNotice(labels.downloadFailed(name), '', { tone: 'warn' })}
         />
         {!readOnly && promptCards.length > 0 && promptCardsVisible(chat.sessionId, chat.messages.length) ? (
           <PromptCards cards={promptCards} label={labels.promptCards} onPick={onPickPrompt} />
         ) : null}
         {readOnly ? (
-          <div className="read-only-note" role="status">
-            <span>{labels.readOnly}</span>
+          <div className="read-only-note">
+            <ComposerNotice
+              text={chat.notice}
+              detail={chat.noticeDetail}
+              tone={chat.noticeTone}
+              labels={labels}
+              onDismiss={() => actions.showNotice('')}
+            />
+            <span className="read-only-label" role="status">
+              {labels.readOnly}
+            </span>
           </div>
         ) : (
           <Composer

@@ -21,6 +21,7 @@ import com.top_logic.ai.chat.api.ConversationFrames;
 import com.top_logic.ai.chat.backend.BackendFeatures;
 import com.top_logic.ai.chat.backend.ConversationBackendService;
 import com.top_logic.ai.chat.api.messages.ChatCapabilitiesResponse;
+import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.view.ChatConversationElement.Actions;
 import com.top_logic.ai.chat.view.ChatConversationElement.AgentCommand;
 import com.top_logic.ai.chat.view.ChatConversationElement.Config;
@@ -34,6 +35,7 @@ import com.top_logic.ai.chat.view.ChatConversationElement.Prompts;
 import com.top_logic.ai.chat.view.ChatConversationElement.Selection;
 import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.StringServices;
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.knowledge.wrap.person.Person;
@@ -148,6 +150,12 @@ public class ChatConversationControl extends ChatControl {
 	 */
 	public static final String STATE_NONE_CHOSEN = "noneChosen";
 
+	/**
+	 * State key: the title of the stored conversation shown, whoever owns it; empty for a new
+	 * conversation and for none. Written again when the conversation is renamed.
+	 */
+	public static final String STATE_TITLE = "conversationTitle";
+
 	/** State: the agent written to the {@code agent} channel, for the composer to follow. */
 	public static final String STATE_AGENT_SELECTED = "agentSelected";
 
@@ -176,6 +184,9 @@ public class ChatConversationControl extends ChatControl {
 	 * changes a value the decision read.
 	 */
 	private final TracedComputationObserver<Boolean> _readOnly;
+
+	/** Reads {@link #STATE_TITLE} of the session shown, and reads it again when it is renamed. */
+	private final TracedComputationObserver<String> _title;
 
 	/**
 	 * Creates the subject of a conversation with its first message, see
@@ -401,6 +412,8 @@ public class ChatConversationControl extends ChatControl {
 		ViewChannel input = input();
 		_writable = functions.writable();
 		_readOnly = TracedComputationObserver.bind(this, context, () -> isReadOnly(null), this::writeReadOnly);
+		_title = TracedComputationObserver.bind(this, context, () -> titleOf(null),
+			title -> putState(STATE_TITLE, title));
 		writeNoneChosen();
 
 		// The chats of the account, which the conversation's header and the App rail read their titles
@@ -439,6 +452,7 @@ public class ChatConversationControl extends ChatControl {
 		// Decided for the conversation on the channel as soon as the subject is known, not only at
 		// the first render.
 		observeReadOnly(shownSession());
+		observeTitle(shownSession());
 
 		ChannelRef busyRef = config.getBusy();
 		_busyChannel = busyRef == null ? null : context.resolveChannel(busyRef);
@@ -574,6 +588,7 @@ public class ChatConversationControl extends ChatControl {
 		super.onBeforeWrite();
 		_sessions.write();
 		observeReadOnly(shownSession());
+		observeTitle(shownSession());
 		Person person = signedInPerson();
 		putState(STATE_CAPABILITIES, person == null ? ChatCapabilitiesResponse.create()
 			: ChatCapabilities.build(person, improvements().getAgentName()));
@@ -640,6 +655,7 @@ public class ChatConversationControl extends ChatControl {
 	protected void conversationShown(TLObject session) {
 		writeNoneChosen();
 		observeReadOnly(session);
+		observeTitle(session);
 		writeSubjectFeatures();
 	}
 
@@ -668,6 +684,19 @@ public class ChatConversationControl extends ChatControl {
 	 */
 	private void observeReadOnly(TLObject session) {
 		_readOnly.setComputation(() -> isReadOnly(session));
+	}
+
+	/** Writes {@link #STATE_TITLE} for the given session, and follows its title from now on. */
+	private void observeTitle(TLObject session) {
+		_title.setComputation(() -> titleOf(session));
+	}
+
+	/** The title of the given stored session; empty for a new conversation and for none. */
+	private static String titleOf(TLObject session) {
+		if (session == null || session.tTransient() || !session.tValid()) {
+			return "";
+		}
+		return StringServices.nonNull(ChatHistoryService.getTitle(session));
 	}
 
 	/**

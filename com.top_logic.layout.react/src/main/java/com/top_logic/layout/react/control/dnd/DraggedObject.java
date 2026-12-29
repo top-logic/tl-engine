@@ -21,8 +21,9 @@ import java.util.List;
  *
  * @param path
  *        The business objects from the topmost displayed item down to the dragged one, which is the
- *        last element. Never empty. An item of a control that displays no tree has a path of its own
- *        object alone. A root the control does not display is not part of the path.
+ *        last element. Never empty. The path of an item of a control that displays no tree, and that
+ *        of a file dragged from outside the browser, consists of the object alone. A root the control
+ *        does not display is not part of the path.
  */
 public record DraggedObject(List<?> path) {
 
@@ -37,7 +38,8 @@ public record DraggedObject(List<?> path) {
 	}
 
 	/**
-	 * The given object dragged out of a control that displays no tree.
+	 * The given object dragged from a place without a tree: out of a control that displays none, or a
+	 * file from outside the browser.
 	 */
 	public static DraggedObject withoutTree(Object object) {
 		return new DraggedObject(Collections.singletonList(object));

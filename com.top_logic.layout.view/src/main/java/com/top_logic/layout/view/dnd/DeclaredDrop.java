@@ -6,12 +6,14 @@
 package com.top_logic.layout.view.dnd;
 
 import com.top_logic.model.search.script.ImplicitVariables;
+import com.top_logic.layout.view.command.ActionArguments;
 import com.top_logic.layout.view.command.ActionScope;
 import com.top_logic.layout.view.command.ViewActions;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 import com.top_logic.basic.config.InstantiationContext;
@@ -25,6 +27,7 @@ import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.LiveExecutability;
 import com.top_logic.layout.view.command.ViewAction;
+import com.top_logic.layout.view.command.ViewExecutabilityRule;
 import com.top_logic.layout.view.command.ViewExecutabilityRules;
 import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.config.dom.Expr;
@@ -33,7 +36,7 @@ import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.tool.execution.ExecutableState;
 
 /**
- * A {@link DropConfig} instantiated for the element declaring it: its action chain instantiated,
+ * A {@link DropOperationConfig} instantiated for the element declaring it: its action chain instantiated,
  * its refusal function compiled, and the {@link DropSignature} the element assigns it.
  *
  * <p>
@@ -49,9 +52,9 @@ import com.top_logic.tool.execution.ExecutableState;
  * @param actions
  *        The instantiated action chain applying the drop.
  * @param refuseIf
- *        The compiled {@link DropConfig#getRefuseIf()}, {@code null} without one.
+ *        The compiled {@link DropOperationConfig#getRefuseIf()}, {@code null} without one.
  */
-public record DeclaredDrop(DropConfig config, DropSignature signature, List<ViewAction> actions,
+public record DeclaredDrop(DropOperationConfig config, DropSignature signature, List<ViewAction> actions,
 		QueryExecutor refuseIf) {
 
 	/**
@@ -80,7 +83,7 @@ public record DeclaredDrop(DropConfig config, DropSignature signature, List<View
 	 * @param signature
 	 *        What the element makes the drop on, and the objects the drop refers to there.
 	 */
-	public static DeclaredDrop compile(InstantiationContext context, DropConfig config,
+	public static DeclaredDrop compile(InstantiationContext context, DropOperationConfig config,
 			DropSignature signature) {
 		checkOptions(context, config, signature);
 		DropArguments.check(context, config, signature);
@@ -93,21 +96,37 @@ public record DeclaredDrop(DropConfig config, DropSignature signature, List<View
 	}
 
 	/**
+	 * {@link #compile(InstantiationContext, DropOperationConfig, DropSignature) Compiles} the drops
+	 * declared for an element, in declaration order.
+	 *
+	 * @param signature
+	 *        The {@link DropSignature} the element applies a drop of the given configuration with.
+	 */
+	public static <D extends DropOperationConfig> List<DeclaredDrop> compileAll(InstantiationContext context,
+			List<D> configs, Function<? super D, DropSignature> signature) {
+		List<DeclaredDrop> result = new ArrayList<>(configs.size());
+		for (D config : configs) {
+			result.add(compile(context, config, signature.apply(config)));
+		}
+		return result;
+	}
+
+	/**
 	 * Reports the options of the given drop its signature gives no meaning.
 	 */
-	private static void checkOptions(InstantiationContext context, DropConfig config, DropSignature signature) {
+	private static void checkOptions(InstantiationContext context, DropOperationConfig config, DropSignature signature) {
 		String mode = signature.mode().wireName();
 		for (DropReference reference : DropReference.ALL) {
 			if (reference.channel().apply(config) != null && !signature.references().contains(reference)) {
-				context.error("A <" + DropConfig.TAG_NAME + "> of mode '" + mode + "' declares '"
+				context.error("A <" + DropArguments.tagName(config) + "> of mode '" + mode + "' declares '"
 					+ reference.channelProperty() + "', but refers to no such object; it publishes "
 					+ describeChannels(signature) + " (at " + config.location() + ").");
 			}
 		}
 		if (!config.getTargetExecutability().isEmpty()
 			&& (signature.mode() != DropMode.ONTO || !signature.references().contains(DropReference.TARGET))) {
-			context.error("A <" + DropConfig.TAG_NAME + "> of mode '" + mode + "' has no target item its '"
-				+ DropConfig.TARGET_EXECUTABILITY + "' could decide over; only a drop onto a single item declares one"
+			context.error("A <" + DropArguments.tagName(config) + "> of mode '" + mode + "' has no target item its '"
+				+ DropOperationConfig.TARGET_EXECUTABILITY + "' could decide over; only a drop onto a single item declares one"
 				+ " (at " + config.location() + ").");
 		}
 	}
@@ -126,7 +145,7 @@ public record DeclaredDrop(DropConfig config, DropSignature signature, List<View
 	 * against the context.
 	 *
 	 * <p>
-	 * The control-wide {@link DropConfig#getExecutability() executability} of each drop is followed
+	 * The control-wide {@link DropOperationConfig#getExecutability() executability} of each drop is followed
 	 * while the control is displayed, and a change of it runs the given refresh.
 	 * </p>
 	 *
@@ -135,40 +154,52 @@ public record DeclaredDrop(DropConfig config, DropSignature signature, List<View
 	 * @param control
 	 *        The control accepting the drops.
 	 * @param refresh
-	 *        Announces the {@link DropBinding#acceptedKinds() accepted kinds} and the
-	 *        {@link DropBinding#dropModes() modes} of the binding to the client again.
+	 *        Announces the {@link DropBinding#acceptedKinds() accepted kinds}, the
+	 *        {@link DropBinding#dropModes() modes} and the {@link DropBinding#fileDrops() file
+	 *        drops} of the binding to the client again.
 	 * @param drops
 	 *        The compiled drops, in declaration order.
 	 */
 	public static DropBinding bind(ViewContext context, ReactControl control, Runnable refresh,
 			List<DeclaredDrop> drops) {
-		List<DropBinding.Drop> resolved = new ArrayList<>(drops.size());
+		List<DropBinding.Drop> objectDrops = new ArrayList<>();
+		List<DropBinding.FileDrop> fileDrops = new ArrayList<>();
 		for (DeclaredDrop drop : drops) {
-			resolved.add(drop.resolve(context, control, refresh));
+			if (drop.config() instanceof FileDropConfig config) {
+				fileDrops.add(drop.resolveFileDrop(config, context, control, refresh));
+			} else {
+				objectDrops.add(drop.resolveDrop((DropConfig) drop.config(), context, control, refresh));
+			}
 		}
-		return new DropBinding(context, resolved);
+		return new DropBinding(context, objectDrops, fileDrops);
 	}
 
 	/**
-	 * The kinds this drop accepts: those {@link DropConfig#getAccept() declared}, every drag where
-	 * none is.
+	 * The kinds a drop of the given configuration accepts: those {@link DropConfig#getAccept()
+	 * declared}, every drag where none is.
 	 */
-	public AcceptedKinds acceptedKinds() {
+	private static AcceptedKinds acceptedKinds(DropConfig config) {
 		List<String> accept = config.getAccept();
 		return accept.isEmpty() ? AcceptedKinds.ANY : AcceptedKinds.of(accept);
 	}
 
+	private DropBinding.Drop resolveDrop(DropConfig dropConfig, ViewContext context, ReactControl control,
+			Runnable refresh) {
+		return new DropBinding.Drop(acceptedKinds(dropConfig), signature, channels(context), actions,
+			executability(context, control, refresh), targetRule(context), refusal(), names(), input(context));
+	}
+
+	private DropBinding.FileDrop resolveFileDrop(FileDropConfig fileConfig, ViewContext context,
+			ReactControl control, Runnable refresh) {
+		return new DropBinding.FileDrop(fileConfig.getAccept(), fileConfig.isMultiple(), signature,
+			channels(context), actions, executability(context, control, refresh), targetRule(context), refusal(),
+			names(), input(context));
+	}
+
 	/**
-	 * This drop resolved for the session of the given context.
-	 *
-	 * <p>
-	 * Where the refusal function reads a value the user must not read ({@link ReadDenied}), the
-	 * drop is refused, explained by {@link ReadDenied#getErrorKey()}.
-	 * </p>
-	 *
-	 * @see #bind(ViewContext, ReactControl, Runnable, List)
+	 * The channels declared for the references of this drop, resolved against the given view.
 	 */
-	private DropBinding.Drop resolve(ViewContext context, ReactControl control, Runnable refresh) {
+	private Map<DropReference, ViewChannel> channels(ViewContext context) {
 		Map<DropReference, ViewChannel> channels = new HashMap<>();
 		for (DropReference reference : signature.references()) {
 			ChannelRef channelRef = reference.channel().apply(config);
@@ -176,36 +207,54 @@ public record DeclaredDrop(DropConfig config, DropSignature signature, List<View
 				channels.put(reference, context.resolveChannel(channelRef));
 			}
 		}
+		return channels;
+	}
 
-		Supplier<ExecutableState> executability;
+	/**
+	 * The control-wide state of this drop, followed while the control is displayed.
+	 */
+	private Supplier<ExecutableState> executability(ViewContext context, ReactControl control, Runnable refresh) {
 		if (config.getExecutability().isEmpty()) {
-			executability = () -> ExecutableState.EXECUTABLE;
-		} else {
-			LiveExecutability live = LiveExecutability.create(config, context, refresh);
-			live.followWhileDisplayed(context, control, refresh);
-			executability = live::getState;
+			return () -> ExecutableState.EXECUTABLE;
 		}
+		LiveExecutability live = LiveExecutability.create(config, context, refresh);
+		live.followWhileDisplayed(context, control, refresh);
+		return live::getState;
+	}
 
+	private ViewExecutabilityRule targetRule(ViewContext context) {
+		return ViewExecutabilityRules.build(config, DropOperationConfig.TARGET_EXECUTABILITY, context);
+	}
+
+	/**
+	 * The current value of the input of this drop, {@code null} for a drop without input.
+	 */
+	private Supplier<?> input(ViewContext context) {
 		InputRef inputRef = config.getInput();
-		Supplier<?> input;
 		if (inputRef == null) {
-			input = null;
-		} else {
-			ViewChannel inputChannel = context.resolveChannel(inputRef.getChannel());
-			input = () -> DeletedObjects.withoutDeleted(inputChannel.get());
+			return null;
 		}
+		ViewChannel inputChannel = context.resolveChannel(inputRef.getChannel());
+		return () -> DeletedObjects.withoutDeleted(inputChannel.get());
+	}
 
+	/**
+	 * The refusal function of this drop over its {@link DropArguments arguments}, {@code null} for a
+	 * drop without one.
+	 *
+	 * <p>
+	 * Where the refusal function reads a value the user must not read ({@link ReadDenied}), the
+	 * drop is refused, explained by {@link ReadDenied#getErrorKey()}.
+	 * </p>
+	 */
+	private Function<ActionArguments, Object> refusal() {
 		QueryExecutor compiledRefuseIf = refuseIf;
+		if (compiledRefuseIf == null) {
+			return null;
+		}
 		List<String> names = names();
-		return new DropBinding.Drop(acceptedKinds(), signature, channels,
-			actions,
-			executability,
-			ViewExecutabilityRules.build(config, DropConfig.TARGET_EXECUTABILITY, context),
-			compiledRefuseIf == null ? null
-				: arguments -> compiledRefuseIf.executeWithOr(Args.some(arguments.values(names).toArray()),
-					ReadDenied.INSTANCE.getErrorKey()),
-			names,
-			input);
+		return arguments -> compiledRefuseIf.executeWithOr(Args.some(arguments.values(names).toArray()),
+			ReadDenied.INSTANCE.getErrorKey());
 	}
 
 }

@@ -43,6 +43,9 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 	/** @see #getFeedback() */
 	public static final String FEEDBACK__PROP = "feedback";
 
+	/** @see #isAsksAnother() */
+	public static final String ASKS_ANOTHER__PROP = "asksAnother";
+
 	/** @see #getLastEffort() */
 	public static final String LAST_EFFORT__PROP = "lastEffort";
 
@@ -60,6 +63,9 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 
 	/** @see #getRuns() */
 	public static final String RUNS__PROP = "runs";
+
+	/** @see #getMissingFiles() */
+	public static final String MISSING_FILES__PROP = "missingFiles";
 
 	private String _id = "";
 
@@ -79,6 +85,8 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 
 	private final java.util.List<com.top_logic.ai.chat.api.messages.MessageFeedbackDto> _feedback = new java.util.ArrayList<>();
 
+	private boolean _asksAnother = false;
+
 	private String _lastEffort = "";
 
 	private String _approvalMode = "";
@@ -90,6 +98,8 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 	private com.top_logic.ai.chat.api.messages.ConversationFeaturesDto _features = null;
 
 	private final java.util.List<com.top_logic.ai.chat.api.messages.RecordedRunDto> _runs = new java.util.ArrayList<>();
+
+	private final java.util.List<String> _missingFiles = new java.util.ArrayList<>();
 
 	/**
 	 * Creates a {@link ChatSessionDetailResponse} instance.
@@ -342,6 +352,27 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 	}
 
 	/**
+	 * Whether the run in flight asks another account than the reading one, so that the approvals its
+	 * transcript shows as waiting are not the reader's to decide.
+	 */
+	public final boolean isAsksAnother() {
+		return _asksAnother;
+	}
+
+	/**
+	 * @see #isAsksAnother()
+	 */
+	public com.top_logic.ai.chat.api.messages.ChatSessionDetailResponse setAsksAnother(boolean value) {
+		internalSetAsksAnother(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #isAsksAnother()} without chain call utility. */
+	protected final void internalSetAsksAnother(boolean value) {
+		_asksAnother = value;
+	}
+
+	/**
 	 * Effort level last used in this session, which the composer selects when the session is opened;
 	 * empty when none was chosen, and for a conversation answered by a backend.
 	 */
@@ -510,6 +541,48 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 		_runs.remove(value);
 	}
 
+	/**
+	 * The ids of the files named in <code>turnsJson</code> that the account cannot read, mostly
+	 * because they were deleted or have expired. The browser shows their names without a link.
+	 */
+	public final java.util.List<String> getMissingFiles() {
+		return _missingFiles;
+	}
+
+	/**
+	 * @see #getMissingFiles()
+	 */
+	public com.top_logic.ai.chat.api.messages.ChatSessionDetailResponse setMissingFiles(java.util.List<? extends String> value) {
+		internalSetMissingFiles(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getMissingFiles()} without chain call utility. */
+	protected final void internalSetMissingFiles(java.util.List<? extends String> value) {
+		_missingFiles.clear();
+		_missingFiles.addAll(value);
+	}
+
+	/**
+	 * Adds a value to the {@link #getMissingFiles()} list.
+	 */
+	public com.top_logic.ai.chat.api.messages.ChatSessionDetailResponse addMissingFile(String value) {
+		internalAddMissingFile(value);
+		return this;
+	}
+
+	/** Implementation of {@link #addMissingFile(String)} without chain call utility. */
+	protected final void internalAddMissingFile(String value) {
+		_missingFiles.add(value);
+	}
+
+	/**
+	 * Removes a value from the {@link #getMissingFiles()} list.
+	 */
+	public final void removeMissingFile(String value) {
+		_missingFiles.remove(value);
+	}
+
 	@Override
 	public String jsonType() {
 		return CHAT_SESSION_DETAIL_RESPONSE__TYPE;
@@ -527,12 +600,14 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 			LAST_AGENT__PROP, 
 			LAST_MODEL__PROP, 
 			FEEDBACK__PROP, 
+			ASKS_ANOTHER__PROP, 
 			LAST_EFFORT__PROP, 
 			APPROVAL_MODE__PROP, 
 			LAST_COMPOSITION__PROP, 
 			IN_FLIGHT__PROP, 
 			FEATURES__PROP, 
-			RUNS__PROP);
+			RUNS__PROP, 
+			MISSING_FILES__PROP);
 		PROPERTIES = java.util.Collections.unmodifiableList(local);
 	}
 
@@ -566,12 +641,14 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 			case LAST_AGENT__PROP: return getLastAgent();
 			case LAST_MODEL__PROP: return getLastModel();
 			case FEEDBACK__PROP: return getFeedback();
+			case ASKS_ANOTHER__PROP: return isAsksAnother();
 			case LAST_EFFORT__PROP: return getLastEffort();
 			case APPROVAL_MODE__PROP: return getApprovalMode();
 			case LAST_COMPOSITION__PROP: return getLastComposition();
 			case IN_FLIGHT__PROP: return getInFlight();
 			case FEATURES__PROP: return getFeatures();
 			case RUNS__PROP: return getRuns();
+			case MISSING_FILES__PROP: return getMissingFiles();
 			default: return null;
 		}
 	}
@@ -588,12 +665,14 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 			case LAST_AGENT__PROP: internalSetLastAgent((String) value); break;
 			case LAST_MODEL__PROP: internalSetLastModel((String) value); break;
 			case FEEDBACK__PROP: internalSetFeedback(de.haumacher.msgbuf.util.Conversions.asList(com.top_logic.ai.chat.api.messages.MessageFeedbackDto.class, value)); break;
+			case ASKS_ANOTHER__PROP: internalSetAsksAnother((boolean) value); break;
 			case LAST_EFFORT__PROP: internalSetLastEffort((String) value); break;
 			case APPROVAL_MODE__PROP: internalSetApprovalMode((String) value); break;
 			case LAST_COMPOSITION__PROP: internalSetLastComposition((com.top_logic.ai.chat.api.messages.ContextCompositionEvent) value); break;
 			case IN_FLIGHT__PROP: internalSetInFlight((com.top_logic.ai.chat.api.messages.InFlightRunDto) value); break;
 			case FEATURES__PROP: internalSetFeatures((com.top_logic.ai.chat.api.messages.ConversationFeaturesDto) value); break;
 			case RUNS__PROP: internalSetRuns(de.haumacher.msgbuf.util.Conversions.asList(com.top_logic.ai.chat.api.messages.RecordedRunDto.class, value)); break;
+			case MISSING_FILES__PROP: internalSetMissingFiles(de.haumacher.msgbuf.util.Conversions.asList(String.class, value)); break;
 		}
 	}
 
@@ -636,6 +715,8 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 			x.writeTo(out);
 		}
 		out.endArray();
+		out.name(ASKS_ANOTHER__PROP);
+		out.value(isAsksAnother());
 		out.name(LAST_EFFORT__PROP);
 		out.value(getLastEffort());
 		out.name(APPROVAL_MODE__PROP);
@@ -656,6 +737,12 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 		out.beginArray();
 		for (com.top_logic.ai.chat.api.messages.RecordedRunDto x : getRuns()) {
 			x.writeTo(out);
+		}
+		out.endArray();
+		out.name(MISSING_FILES__PROP);
+		out.beginArray();
+		for (String x : getMissingFiles()) {
+			out.value(x);
 		}
 		out.endArray();
 	}
@@ -681,6 +768,7 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 				setFeedback(newValue);
 			}
 			break;
+			case ASKS_ANOTHER__PROP: setAsksAnother(in.nextBoolean()); break;
 			case LAST_EFFORT__PROP: setLastEffort(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case APPROVAL_MODE__PROP: setApprovalMode(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case LAST_COMPOSITION__PROP: setLastComposition(com.top_logic.ai.chat.api.messages.ContextCompositionEvent.readContextCompositionEvent(in)); break;
@@ -694,6 +782,16 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 				}
 				in.endArray();
 				setRuns(newValue);
+			}
+			break;
+			case MISSING_FILES__PROP: {
+				java.util.List<String> newValue = new java.util.ArrayList<>();
+				in.beginArray();
+				while (in.hasNext()) {
+					newValue.add(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in));
+				}
+				in.endArray();
+				setMissingFiles(newValue);
 			}
 			break;
 			default: super.readField(in, field);

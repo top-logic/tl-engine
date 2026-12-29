@@ -1440,6 +1440,15 @@ export interface CardPartProps extends PartAttributes {
 
   /** The content of the card, e.g. title bar, body and button bar. */
   children?: React.ReactNode;
+
+  /** Called while something is dragged over the card. */
+  onDragOver?: (event: React.DragEvent) => void;
+
+  /** Called when a drag leaves the card or an element in it. */
+  onDragLeave?: (event: React.DragEvent) => void;
+
+  /** Called when something is dropped on the card. */
+  onDrop?: (event: React.DragEvent) => void;
 }
 
 /**

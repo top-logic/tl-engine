@@ -29,6 +29,7 @@ import {
 export { useResizeGesture } from '../../../com.top_logic.layout.react/react-src/bridge/resize-gesture'
 export { useDisplayClass } from '../../../com.top_logic.layout.react/react-src/bridge/display-class'
 export { useViewportSize, viewportLength } from '../../../com.top_logic.layout.react/react-src/bridge/viewport-size'
+export { useElementHeight } from '../../../com.top_logic.layout.react/react-src/bridge/element-size'
 export { tokenPx } from '../../../com.top_logic.layout.react/react-src/bridge/token-px'
 export { isRightToLeft } from '../../../com.top_logic.layout.react/react-src/bridge/scroll-strip'
 
@@ -386,6 +387,37 @@ export const TL_DATA_URL = '/react-api/data?controlId=test-control&windowName=te
 
 export function useTLDataUrl(): string {
   return TL_DATA_URL
+}
+
+/** The files saved with `downloadBlob`, in order. */
+const savedFiles: { url: string; fileName: string }[] = []
+
+/** Why `downloadBlob` does not get the data; `null` if it does. */
+let downloadFailure: 'not-found' | 'error' | null = null
+
+/** The files saved so far. */
+export function tlSavedFiles(): { url: string; fileName: string }[] {
+  return savedFiles
+}
+
+/** Forgets the saved files and sets why the next ones fail, if they do. */
+export function resetTLDownloads(failure: 'not-found' | 'error' | null = null): void {
+  savedFiles.length = 0
+  downloadFailure = failure
+}
+
+/** See `downloadBlob` of the real bridge; records the file instead of saving it. */
+export async function downloadBlob(
+  url: string,
+  fileName: string,
+  onFailure?: (failure: 'not-found' | 'error') => void,
+): Promise<boolean> {
+  if (downloadFailure) {
+    onFailure?.(downloadFailure)
+    return false
+  }
+  savedFiles.push({ url, fileName })
+  return true
 }
 
 /** Ends the fill chain, which a test has no layout for: renders the children as they are. */

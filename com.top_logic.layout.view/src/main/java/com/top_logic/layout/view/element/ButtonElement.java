@@ -141,6 +141,7 @@ public class ButtonElement implements UIElement {
 		control.setAppearance(_config.getAppearance());
 		control.setSize(_config.getSize());
 		control.setCssClass(_config.getCssClass());
+		control.setDropSurface();
 		ViewCommands.registerLifecycle(context, List.of(model), control);
 		return control;
 	}

@@ -11,11 +11,16 @@ import junit.framework.TestCase;
 import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
+import com.top_logic.basic.io.binary.BinaryData;
+import com.top_logic.basic.io.binary.BinaryDataFactory;
+import com.top_logic.basic.mime.MimeTypesModule;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.layout.react.control.upload.UploadSupport;
 
 /**
- * Tests the upload size limit an application configures and the size the user is told about.
+ * Tests the upload size limit an application configures, the size the user is told about, and the
+ * check of an uploaded file against the accepted types.
  */
 public class TestUploadSupport extends TestCase {
 
@@ -59,12 +64,42 @@ public class TestUploadSupport extends TestCase {
 		assertEquals(0, UploadSupport.effectiveMaxUploadSize(0, 0));
 	}
 
+	/** Without a restriction, every file is accepted. */
+	public void testNoRestrictionAcceptsEveryFile() {
+		for (String accept : new String[] { null, "", "  ", ",", "*", "*.*", "*/*", ".pdf, *" }) {
+			assertNull("Accepted by '" + accept + "'.", UploadSupport.checkAccepted(accept, file("foo.xyz")));
+		}
+	}
+
+	/** The entries of the list may be surrounded by white space. */
+	public void testAcceptedTypesList() {
+		String accept = " image/* , .pdf,,*.xml ";
+		assertNull(UploadSupport.checkAccepted(accept, file("foo.png")));
+		assertNull(UploadSupport.checkAccepted(accept, file("foo.PDF")));
+		assertNull(UploadSupport.checkAccepted(accept, file("foo.xml")));
+		assertNotNull(UploadSupport.checkAccepted(accept, file("foo.zip")));
+		assertEquals("image/*,.pdf,.xml", UploadSupport.acceptAttribute(accept));
+	}
+
+	/** The refusal names the file and the accepted types in their order. */
+	public void testRefusalNamesFileAndTypes() {
+		ResKey refusal = UploadSupport.checkAccepted(".xyz, .abc", file("foo.zip"));
+		assertEquals(com.top_logic.layout.form.values.edit.editor.I18NConstants.ILLEGAL_FILE_TYPE__FILENAME__ALLOWED_TYPES
+			.fill("foo.zip", "XYZ, ABC"), refusal);
+	}
+
+	private static BinaryData file(String name) {
+		return BinaryDataFactory.createBinaryData(new byte[0], BinaryData.CONTENT_TYPE_OCTET_STREAM, name);
+	}
+
 	/**
-	 * The test suite, started with the resource bundles the number format of a size label needs.
+	 * The test suite, started with the resource bundles the number format of a size label needs, and
+	 * the MIME types of file names.
 	 */
 	public static Test suite() {
 		return ModuleTestSetup.setupModule(
-			ServiceTestSetup.createSetup(TestUploadSupport.class, ResourcesModule.Module.INSTANCE));
+			ServiceTestSetup.createSetup(TestUploadSupport.class, ResourcesModule.Module.INSTANCE,
+				MimeTypesModule.Module.INSTANCE));
 	}
 
 }

@@ -10,9 +10,11 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
+import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.dnd.AcceptedKinds;
@@ -21,16 +23,23 @@ import com.top_logic.layout.react.control.dnd.DropEvent;
 import com.top_logic.layout.react.control.dnd.DropLocation;
 import com.top_logic.layout.react.control.dnd.DropMode;
 import com.top_logic.layout.react.control.dnd.DropRequest;
+import com.top_logic.layout.react.control.dnd.DropSupport;
 import com.top_logic.layout.react.control.dnd.DropTarget;
 import com.top_logic.layout.react.control.dnd.DropVerdict;
+import com.top_logic.layout.react.control.dnd.FileDropEvent;
+import com.top_logic.layout.react.control.dnd.FileDropOffer;
+import com.top_logic.layout.react.control.dnd.FileDropRequest;
+import com.top_logic.layout.react.control.upload.UploadSupport;
 import com.top_logic.layout.view.I18NConstants;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.ActionArguments;
 import com.top_logic.layout.view.command.DisabledIf;
+import com.top_logic.layout.view.command.UploadSequence;
 import com.top_logic.layout.view.command.ViewAction;
 import com.top_logic.layout.view.command.ViewActionChain;
 import com.top_logic.layout.view.command.ViewExecutabilityRule;
 import com.top_logic.tool.execution.ExecutableState;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * The {@link DropTarget} of an element's declared drops: it accepts what the drops declare, and
@@ -69,7 +78,13 @@ import com.top_logic.tool.execution.ExecutableState;
  * the first refusal is what the user is shown, see {@link #check(DropRequest)}.
  * </p>
  *
+ * <p>
+ * Files dragged from outside the browser are taken by the {@link FileDrop}s only, and dragged objects
+ * by the {@link Drop}s only, see {@link #onFileDrop(FileDropEvent)}.
+ * </p>
+ *
  * @see DropConfig
+ * @see FileDropConfig
  * @see DeclaredDrop
  */
 public class DropBinding implements DropTarget {
@@ -100,16 +115,17 @@ public class DropBinding implements DropTarget {
 	 *        {@link DisabledIf#reasonState(Object)}. {@code null} refuses nothing.
 	 * @param names
 	 *        The names of the {@link DropArguments arguments} of the drop, see
-	 *        {@link DropArguments#names(DropConfig, DropSignature)}.
+	 *        {@link DropArguments#names(DropOperationConfig, DropSignature)}.
 	 * @param input
-	 *        The current value of the {@link DropConfig#getInput() input} of the drop, asked anew on
+	 *        The current value of the {@link DropOperationConfig#getInput() input} of the drop, asked anew on
 	 *        every use; the refusal function and the action chain see it as the last of the objects
 	 *        the drop refers to, after those of the signature. {@code null} for a drop without
 	 *        input.
 	 */
 	public record Drop(AcceptedKinds accepted, DropSignature signature, Map<DropReference, ViewChannel> channels,
 			List<ViewAction> actions, Supplier<ExecutableState> executability, ViewExecutabilityRule targetRule,
-			Function<ActionArguments, Object> refuseIf, List<String> names, Supplier<?> input) {
+			Function<ActionArguments, Object> refuseIf, List<String> names, Supplier<?> input)
+			implements DropOperation<List<DraggedObject>> {
 
 		/**
 		 * Creates a {@link Drop} without input.
@@ -144,64 +160,77 @@ public class DropBinding implements DropTarget {
 				ViewExecutabilityRule.ALWAYS_EXECUTABLE, null);
 		}
 
-		/**
-		 * The mode of the drop's {@link #signature()}.
-		 */
-		public DropMode mode() {
-			return signature.mode();
+		@Override
+		public Object mainArgument(List<DraggedObject> dropped) {
+			return DraggedObject.objects(dropped);
+		}
+
+		@Override
+		public List<DraggedObject> items(List<DraggedObject> dropped) {
+			return dropped;
+		}
+	}
+
+	/**
+	 * One declared drop of files dragged from outside the browser.
+	 *
+	 * @param accept
+	 *        The accepted file types, see {@link UploadSupport#checkAccepted(String, BinaryData)}.
+	 * @param multiple
+	 *        Whether the drop takes several files dropped at once.
+	 * @param signature
+	 *        See {@link DropOperation#signature()}.
+	 * @param channels
+	 *        See {@link DropOperation#channels()}.
+	 * @param actions
+	 *        The action chain applying the drop, run once for each file.
+	 * @param executability
+	 *        See {@link DropOperation#executability()}. While it is not executable, the drop is as if
+	 *        it were not declared.
+	 * @param targetRule
+	 *        See {@link DropOperation#targetRule()}.
+	 * @param refuseIf
+	 *        See {@link DropOperation#refuseIf()}. The file is {@code null} while it is dragged.
+	 * @param names
+	 *        See {@link DropOperation#names()}.
+	 * @param input
+	 *        See {@link DropOperation#input()}.
+	 */
+	public record FileDrop(String accept, boolean multiple, DropSignature signature,
+			Map<DropReference, ViewChannel> channels, List<ViewAction> actions,
+			Supplier<ExecutableState> executability, ViewExecutabilityRule targetRule,
+			Function<ActionArguments, Object> refuseIf, List<String> names, Supplier<?> input)
+			implements DropOperation<BinaryData> {
+
+		@Override
+		public Object mainArgument(BinaryData file) {
+			return file;
+		}
+
+		@Override
+		public List<DraggedObject> items(BinaryData file) {
+			return file == null ? List.of() : List.of(DraggedObject.withoutTree(file));
+		}
+
+		@Override
+		public ResKey genericRefusal() {
+			return I18NConstants.ERROR_FILE_REFUSED;
 		}
 
 		/**
-		 * Whether the {@link #executability() control-wide state} currently lets the drop be
-		 * offered.
-		 */
-		public boolean isEnabled() {
-			return executability.get().isExecutable();
-		}
-
-		/**
-		 * Asks the {@link #targetRule() target rule} (for a drop onto an item) and the
-		 * {@link #refuseIf() refusal function} about a drop of the given objects at the given
-		 * location; the control-wide state is not asked here.
+		 * Why this drop refuses a file dropped at the given location, {@code null} if it accepts it.
 		 *
-		 * @return The reason of the first refusal, {@code null} if the drop is accepted.
+		 * @param typeRefusal
+		 *        Why the file is not of an {@link #accept() accepted type}, {@code null} if it is.
+		 * @param file
+		 *        The file, {@code null} while it is dragged.
 		 */
-		ResKey refusal(DropLocation location, List<DraggedObject> dragged) {
-			if (location instanceof DropLocation.Onto onto) {
-				ResKey refusal = reasonOf(targetRule.isExecutable(onto.target()));
-				if (refusal != null) {
-					return refusal;
-				}
+		ResKey refusal(DropLocation location, Supplier<ResKey> typeRefusal, BinaryData file) {
+			ResKey refusal = targetRefusal(location);
+			if (refusal == null) {
+				refusal = typeRefusal.get();
 			}
-			if (refuseIf != null) {
-				return reasonOf(DisabledIf.reasonState(refuseIf.apply(arguments(dragged, location))));
-			}
-			return null;
-		}
-
-		/**
-		 * The arguments the refusal function and the action chain see for a drop of the given objects
-		 * at the given location: those of {@link DropArguments#values(DropSignature, List,
-		 * DropLocation)}, followed by the value of the {@link #input() input}, if there is one.
-		 */
-		ActionArguments arguments(List<DraggedObject> dragged, DropLocation location) {
-			List<Object> values = DropArguments.values(signature, dragged, location);
-			if (input != null) {
-				values.add(input.get());
-			}
-			return ActionArguments.of(names, values, names.get(0));
-		}
-
-		/**
-		 * Writes the objects the drop refers to at the given location to their channels.
-		 */
-		void publish(DropLocation location) {
-			for (DropReference reference : signature.references()) {
-				ViewChannel channel = channels.get(reference);
-				if (channel != null) {
-					channel.set(reference.value().apply(location));
-				}
-			}
+			return refusal != null ? refusal : contentRefusal(location, file);
 		}
 	}
 
@@ -214,14 +243,32 @@ public class DropBinding implements DropTarget {
 	 *        The location {@code drop} accepts the drop at, {@code null} if none does.
 	 * @param refusal
 	 *        The first refusal met on the way, {@code null} if there was none.
+	 * @param countRefusal
+	 *        Whether {@code refusal} is about the number of files only.
 	 */
-	private record Match(Drop drop, DropLocation location, ResKey refusal) {
-		// Pure data.
+	private record Match<D extends DropOperation<?>>(D drop, DropLocation location, ResKey refusal,
+			boolean countRefusal) {
+
+		/** A match without a refusal about the number of files. */
+		Match(D drop, DropLocation location, ResKey refusal) {
+			this(drop, location, refusal, false);
+		}
 	}
 
 	private final ReactContext _context;
 
 	private final List<Drop> _drops;
+
+	private final List<FileDrop> _fileDrops;
+
+	/**
+	 * Creates a {@link DropBinding} taking no files.
+	 *
+	 * @see #DropBinding(ReactContext, List, List)
+	 */
+	public DropBinding(ReactContext context, List<Drop> drops) {
+		this(context, drops, List.of());
+	}
 
 	/**
 	 * Creates a {@link DropBinding}.
@@ -231,10 +278,13 @@ public class DropBinding implements DropTarget {
 	 * @param drops
 	 *        The declared drops, in declaration order - which is the order a drop is matched
 	 *        against them in.
+	 * @param fileDrops
+	 *        The declared drops of files, in declaration order.
 	 */
-	public DropBinding(ReactContext context, List<Drop> drops) {
+	public DropBinding(ReactContext context, List<Drop> drops, List<FileDrop> fileDrops) {
 		_context = context;
 		_drops = drops;
+		_fileDrops = fileDrops;
 	}
 
 	/**
@@ -297,7 +347,7 @@ public class DropBinding implements DropTarget {
 	 */
 	@Override
 	public DropVerdict check(DropRequest request) {
-		Match match = match(request);
+		Match<Drop> match = match(request);
 		if (match.drop() != null) {
 			return DropVerdict.accepted(match.location());
 		}
@@ -332,7 +382,7 @@ public class DropBinding implements DropTarget {
 	 */
 	@Override
 	public void onDrop(DropEvent event, Runnable onApplied) {
-		Match match = match(DropRequest.of(event));
+		Match<Drop> match = match(DropRequest.of(event));
 		if (match.drop() != null) {
 			apply(match.drop(), event.items(), match.location(), onApplied);
 		}
@@ -342,7 +392,7 @@ public class DropBinding implements DropTarget {
 	 * Matches the given drop against the declared drops in declaration order, see
 	 * {@link #check(DropRequest)}.
 	 */
-	private Match match(DropRequest request) {
+	private Match<Drop> match(DropRequest request) {
 		ResKey firstRefusal = null;
 		for (Drop drop : _drops) {
 			if (!drop.accepted().accepts(request.kind())) {
@@ -354,42 +404,25 @@ public class DropBinding implements DropTarget {
 			}
 			ResKey refusal;
 			if (!drop.isEnabled()) {
-				refusal = reasonOf(drop.executability().get());
+				refusal = drop.reasonOf(drop.executability().get());
 				if (refusal == null) {
 					// The drop turned enabled between the two lookups; it is refused all the same.
 					refusal = I18NConstants.ERROR_DROP_REFUSED;
 				}
 			} else {
-				refusal = drop.refusal(location, request.items());
+				refusal = drop.targetRefusal(location);
+				if (refusal == null) {
+					refusal = drop.contentRefusal(location, request.items());
+				}
 			}
 			if (refusal == null) {
-				return new Match(drop, location, null);
+				return new Match<>(drop, location, null);
 			}
 			if (firstRefusal == null) {
 				firstRefusal = refusal;
 			}
 		}
-		return new Match(null, null, firstRefusal);
-	}
-
-	/**
-	 * The reason a drop is refused by the given state, {@code null} if the state is executable.
-	 *
-	 * <p>
-	 * A state disabled for a reason of its own gives that reason; a hidden state, or one disabled
-	 * without a specific reason, gives the generic {@link I18NConstants#ERROR_DROP_REFUSED}.
-	 * </p>
-	 */
-	static ResKey reasonOf(ExecutableState state) {
-		if (state.isExecutable()) {
-			return null;
-		}
-		ResKey reason = state.getI18NReasonKey();
-		if (!state.isDisabled() || reason == null || reason == ResKey.NONE
-			|| reason == ExecutableState.NOT_EXEC_DISABLED_REASON) {
-			return I18NConstants.ERROR_DROP_REFUSED;
-		}
-		return reason;
+		return new Match<>(null, null, firstRefusal);
 	}
 
 	private void apply(Drop drop, List<DraggedObject> dragged, DropLocation location, Runnable onApplied) {
@@ -403,6 +436,152 @@ public class DropBinding implements DropTarget {
 			});
 		}
 		ViewActionChain.run(_context, actions, drop.arguments(dragged, location), null);
+	}
+
+	/**
+	 * The declared drops of files that are currently {@link DropOperation#isEnabled() enabled}, in
+	 * declaration order.
+	 */
+	@Override
+	public List<FileDropOffer> fileDrops() {
+		return _fileDrops.stream()
+			.filter(DropOperation::isEnabled)
+			.map(drop -> new FileDropOffer(drop.mode(), drop.accept(), drop.multiple()))
+			.toList();
+	}
+
+	/**
+	 * Decides whether a declared drop of files may take the dragged files, and where.
+	 *
+	 * <p>
+	 * The drops are tried as for dropped files, see {@link #onFileDrop(FileDropEvent)}, with the
+	 * refusal function getting {@code null} for the file, and the accepted types refusing the files
+	 * only if none of them can be of an accepted type, see
+	 * {@link UploadSupport#checkAcceptedTypes(String, java.util.Collection)}.
+	 * </p>
+	 */
+	@Override
+	public DropVerdict checkFiles(FileDropRequest request) {
+		List<String> types = request.types();
+		Match<FileDrop> match = matchFile(request.locations(), types.size(), (drop, location) -> drop.refusal(location,
+			() -> UploadSupport.checkAcceptedTypes(drop.accept(), types), null));
+		return verdict(match);
+	}
+
+	@Override
+	public DropVerdict checkFile(FileDropEvent event, BinaryData file) {
+		return verdict(match(event, file));
+	}
+
+	private static DropVerdict verdict(Match<FileDrop> match) {
+		if (match.drop() != null) {
+			return DropVerdict.accepted(match.location());
+		}
+		if (match.countRefusal()) {
+			return DropVerdict.refusedCount(match.refusal());
+		}
+		return match.refusal() != null ? DropVerdict.refused(match.refusal())
+			: DropVerdict.notOffered(com.top_logic.layout.react.I18NConstants.ERROR_FILE_DROP_NOT_ACCEPTED);
+	}
+
+	private Match<FileDrop> match(FileDropEvent event, BinaryData file) {
+		return matchFile(event::location, event.count(), (drop, location) -> drop.refusal(location,
+			() -> UploadSupport.checkAccepted(drop.accept(), file), file));
+	}
+
+	/**
+	 * Applies the drop one file after the other, each through the first declared drop of files that
+	 * accepts it.
+	 *
+	 * <p>
+	 * A drop that is {@link DropOperation#isEnabled() disabled}, or finds no location for its mode, is
+	 * skipped silently. Of the others, the first one accepting the file takes it; where none does, the
+	 * first refusal is reported for the file, that of a drop taking a single file only after those
+	 * about the file itself. The decision on a file is made when its turn comes, so
+	 * it sees what the files before it changed. The channels of the references are written before the
+	 * action chain runs for a file.
+	 * </p>
+	 *
+	 * <p>
+	 * Several files dropped where only drops for a single file apply are refused with one message.
+	 * </p>
+	 *
+	 * @see UploadSequence
+	 */
+	@Override
+	public void onFileDrop(FileDropEvent event) {
+		onFileDrop(event, () -> {
+			// Nothing to follow.
+		});
+	}
+
+	@Override
+	public void onFileDrop(FileDropEvent event, Runnable onSettled) {
+		List<FileDrop> candidates = _fileDrops.stream()
+			.filter(drop -> drop.isEnabled() && event.location(drop.mode()) != null)
+			.toList();
+		if (candidates.isEmpty()) {
+			throw DropSupport.refused(com.top_logic.layout.react.I18NConstants.ERROR_FILE_DROP_NOT_ACCEPTED);
+		}
+		ResKey countRefusal =
+			UploadSupport.checkCount(candidates.stream().anyMatch(FileDrop::multiple), event.count());
+		if (countRefusal != null) {
+			throw new TopLogicException(countRefusal);
+		}
+		UploadSequence.run(_context, event.files(), file -> processing(event, file), onSettled);
+	}
+
+	/**
+	 * How the given file is processed.
+	 *
+	 * @throws TopLogicException
+	 *         If no declared drop accepts the file.
+	 */
+	private UploadSequence.Processing processing(FileDropEvent event, BinaryData file) {
+		Match<FileDrop> match = match(event, file);
+		FileDrop drop = match.drop();
+		if (drop == null) {
+			throw new TopLogicException(match.refusal() != null ? match.refusal()
+				: com.top_logic.layout.react.I18NConstants.ERROR_FILE_DROP_NOT_ACCEPTED);
+		}
+		drop.publish(match.location());
+		return new UploadSequence.Processing(drop.actions(), drop.arguments(file, match.location()), null);
+	}
+
+	/**
+	 * Matches a file against the declared drops of files in declaration order.
+	 *
+	 * @param count
+	 *        The number of files dropped together.
+	 * @param refusal
+	 *        Why the given drop refuses the file at the given location, whatever the number of files,
+	 *        {@code null} if it accepts it.
+	 * @return The match, without a drop and a refusal if no enabled drop has a location.
+	 */
+	private Match<FileDrop> matchFile(Function<DropMode, DropLocation> locations, int count,
+			BiFunction<FileDrop, DropLocation, ResKey> refusal) {
+		ResKey firstRefusal = null;
+		ResKey countRefusal = null;
+		for (FileDrop drop : _fileDrops) {
+			DropLocation location = drop.isEnabled() ? locations.apply(drop.mode()) : null;
+			if (location == null) {
+				continue;
+			}
+			ResKey tooMany = UploadSupport.checkCount(drop.multiple(), count);
+			if (tooMany != null) {
+				countRefusal = tooMany;
+				continue;
+			}
+			ResKey reason = refusal.apply(drop, location);
+			if (reason == null) {
+				return new Match<>(drop, location, null);
+			}
+			if (firstRefusal == null) {
+				firstRefusal = reason;
+			}
+		}
+		return firstRefusal != null ? new Match<>(null, null, firstRefusal)
+			: new Match<>(null, null, countRefusal, countRefusal != null);
 	}
 
 }

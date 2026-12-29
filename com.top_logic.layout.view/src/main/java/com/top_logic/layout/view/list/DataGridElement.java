@@ -536,8 +536,7 @@ public class DataGridElement implements UIElement {
 		DataGridDragConfig getDrag();
 
 		/**
-		 * What the cells of this grid accept a drop of, and what is done with the dropped
-		 * objects.
+		 * What the cells of this grid accept a drop of, and what is done with what is dropped.
 		 *
 		 * <p>
 		 * A drop is made onto a cell. It refers to the cell's column value - the argument
@@ -549,14 +548,19 @@ public class DataGridElement implements UIElement {
 		 * {@value DropConfig#TARGET_CHANNEL}, {@value DropConfig#TARGET_AS} or
 		 * {@value DropConfig#TARGET_EXECUTABILITY} is a configuration error. A drop of objects that
 		 * the cell already displays is no drop of this kind; it is applied by the
-		 * {@link #getOnReorder() reorder function} alone. Empty (default) leaves the cells accepting
-		 * no drop from elsewhere.
+		 * {@link #getOnReorder() reorder function} alone.
+		 * </p>
+		 *
+		 * <p>
+		 * Beside a {@code <drop>} taking objects dragged out of another cell or element, the entries
+		 * may be a {@code <file-drop>} taking files dragged from outside the browser. Empty (default)
+		 * leaves the cells accepting no drop from elsewhere.
 		 * </p>
 		 */
 		@Name(DROPS)
 		@DefaultContainer
 		@TreeProperty
-		List<DataGridDropConfig> getDrops();
+		List<DataGridDropOperationConfig> getDrops();
 
 		/**
 		 * A {@link #getDrops() drop} runs its actions with the {@link DropArguments arguments} of
@@ -590,7 +594,7 @@ public class DataGridElement implements UIElement {
 		 * </pre>
 		 *
 		 * <p>
-		 * A drop within a cell runs this function alone. A drop on another cell runs the action
+		 * A drop within a cell runs this function alone. A drop of objects on another cell runs the action
 		 * chain of the matching {@link #getDrops() drop} first, and this function - for the cell the
 		 * objects were dropped on - once the chain has run to its end, not after a chain that was
 		 * aborted. Without the function, a drop within a cell is not accepted.

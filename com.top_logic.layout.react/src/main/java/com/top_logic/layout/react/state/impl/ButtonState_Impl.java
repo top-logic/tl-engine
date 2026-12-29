@@ -37,6 +37,8 @@ public class ButtonState_Impl extends com.top_logic.layout.react.state.impl.Cont
 
 	private com.top_logic.layout.react.state.Badge _badge = null;
 
+	private com.top_logic.layout.react.state.FileChooser _fileChooser = null;
+
 	/**
 	 * Creates a {@link ButtonState_Impl} instance.
 	 *
@@ -312,6 +314,27 @@ public class ButtonState_Impl extends com.top_logic.layout.react.state.impl.Cont
 	}
 
 	@Override
+	public final com.top_logic.layout.react.state.FileChooser getFileChooser() {
+		return _fileChooser;
+	}
+
+	@Override
+	public com.top_logic.layout.react.state.ButtonState setFileChooser(com.top_logic.layout.react.state.FileChooser value) {
+		internalSetFileChooser(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getFileChooser()} without chain call utility. */
+	protected final void internalSetFileChooser(com.top_logic.layout.react.state.FileChooser value) {
+		_fileChooser = value;
+	}
+
+	@Override
+	public final boolean hasFileChooser() {
+		return _fileChooser != null;
+	}
+
+	@Override
 	public com.top_logic.layout.react.state.ButtonState setHidden(boolean value) {
 		internalSetHidden(value);
 		return this;
@@ -371,6 +394,10 @@ public class ButtonState_Impl extends com.top_logic.layout.react.state.impl.Cont
 			out.name(BADGE__PROP);
 			getBadge().writeTo(out);
 		}
+		if (hasFileChooser()) {
+			out.name(FILE_CHOOSER__PROP);
+			getFileChooser().writeTo(out);
+		}
 	}
 
 	@Override
@@ -392,6 +419,7 @@ public class ButtonState_Impl extends com.top_logic.layout.react.state.impl.Cont
 			case KEY_GESTURE__PROP: setKeyGesture(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case KEY_HINT__PROP: setKeyHint(in.nextBoolean()); break;
 			case BADGE__PROP: setBadge(com.top_logic.layout.react.state.Badge.readBadge(in)); break;
+			case FILE_CHOOSER__PROP: setFileChooser(com.top_logic.layout.react.state.FileChooser.readFileChooser(in)); break;
 			default: super.readField(in, field);
 		}
 	}

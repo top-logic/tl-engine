@@ -11,12 +11,19 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
+
+import jakarta.servlet.http.Part;
 
 import junit.framework.Test;
 import junit.framework.TestCase;
 
 import test.com.top_logic.ModuleLicenceTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
+import test.com.top_logic.layout.react.control.CommandFailures;
+import test.com.top_logic.layout.react.control.TextPart;
+import test.com.top_logic.layout.view.command.ArgumentsProbe;
+import test.com.top_logic.layout.view.dnd.FileDrops;
 
 import com.top_logic.basic.AbortExecutionException;
 import com.top_logic.basic.CalledByReflection;
@@ -28,9 +35,11 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.io.character.CharacterContents;
+import com.top_logic.basic.mime.MimeTypesModule;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResourcesModule;
+import com.top_logic.layout.basic.DummyDisplayContext;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.overlay.ContextMenuOpener;
@@ -38,6 +47,9 @@ import com.top_logic.layout.react.control.overlay.ContextMenuOpener.MenuRenderer
 import com.top_logic.layout.react.control.overlay.ReactMenuControl.MenuEntry;
 import com.top_logic.layout.react.control.table.RowContextMenuArguments;
 import com.top_logic.layout.react.control.table.TableViewControl;
+import com.top_logic.layout.react.control.upload.FileChooserDisplay;
+import com.top_logic.layout.react.control.upload.FileRequest;
+import com.top_logic.layout.react.control.upload.UploadSupport;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
@@ -48,6 +60,7 @@ import com.top_logic.layout.view.ViewLoader;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.command.I18NConstants;
 import com.top_logic.layout.view.command.MenuRegionControl;
 import com.top_logic.layout.view.command.ViewExecutabilityRule;
 import com.top_logic.layout.view.element.ContextMenuElement;
@@ -108,6 +121,7 @@ public class TestContextMenuTarget extends TestCase {
 		super.setUp();
 		BUILT.clear();
 		LOCKED.clear();
+		ArgumentsProbe.reset();
 		_selection = new DefaultViewChannel(SELECTION);
 		_renderer = new Renderer();
 	}
@@ -295,6 +309,103 @@ public class TestContextMenuTarget extends TestCase {
 		fail("Two channels of the same name must be refused.");
 	}
 
+	/** The files chosen for an entry are uploaded for the target the menu was opened on. */
+	public void testUploadForTheTarget() throws Exception {
+		show(uploadMenu());
+		rightClick(R1);
+		assertEquals(new FileChooserDisplay(".txt", true), _renderer._items.get(0).fileChooser());
+
+		FileRequest request = chooseEntry();
+		assertFalse("Choosing the entry closes the menu.", _renderer._open);
+		assertEquals("Nothing runs before the files arrive.", List.of(), ArgumentsProbe.SEEN);
+
+		upload(request, "a.txt", "b.txt");
+
+		assertEquals(List.of("a.txt", "b.txt"), FileDrops.processed());
+		assertEquals(List.of(R1, R1), uploadTargets());
+	}
+
+	/** A menu opened on another row meanwhile does not redirect the files, and keeps its own target. */
+	public void testUploadWhileMenuShowsAnotherTarget() throws Exception {
+		show(uploadMenu());
+		rightClick(R1);
+		FileRequest first = chooseEntry();
+		rightClick(R2);
+
+		upload(first, "a.txt");
+
+		assertEquals(List.of(R1), uploadTargets());
+		assertTrue(_renderer._open);
+		assertEquals("The open menu has its target back.", R2, targets());
+		assertEquals(R2, clicked());
+
+		upload(chooseEntry(), "b.txt");
+		assertEquals(List.of(R1, R2), uploadTargets());
+	}
+
+	/** The rules decide once more when the files arrive. */
+	public void testUploadForTargetLockedMeanwhile() throws Exception {
+		show(uploadMenu());
+		rightClick(R1);
+		FileRequest request = chooseEntry();
+		LOCKED.add(R1);
+
+		CommandFailures.failure("The row is locked by now.", () -> upload(request, "a.txt"));
+
+		assertEquals(List.of(), ArgumentsProbe.SEEN);
+	}
+
+	/** An entry disabled meanwhile asks for no files. */
+	public void testDisabledEntryAsksForNoFiles() throws Exception {
+		show(uploadMenu());
+		rightClick(R1);
+		LOCKED.add(R1);
+
+		try (FileRequest.Collector collector = new FileRequest.Collector()) {
+			CommandFailures.outcome(() -> _renderer._select.accept(_renderer._items.get(0).id()));
+			assertNull(collector.getRequest());
+		}
+	}
+
+	/** The files of a view no longer displayed are refused, not processed unseen. */
+	public void testUploadForViewGone() throws Exception {
+		show(uploadMenu());
+		rightClick(R1);
+		FileRequest request = chooseEntry();
+		_region.cleanupTree();
+
+		assertEquals(I18NConstants.ERROR_UPLOAD_NOT_DISPLAYED,
+			CommandFailures.failure(() -> upload(request, "a.txt")).getErrorKey());
+		assertEquals(List.of(), ArgumentsProbe.SEEN);
+	}
+
+	private static String uploadMenu() {
+		return "<context-menu " + BOTH + ">" + probe(true)
+			+ "<commands><upload-command name='upload' placement='CONTEXT_MENU' accept='.txt' inputs='" + TARGETS + "'>"
+			+ "<executability><rule class='" + LockedRule.class.getName() + "'/></executability>"
+			+ "<action class='" + ArgumentsProbe.class.getName() + "'/>"
+			+ "</upload-command></commands></context-menu>";
+	}
+
+	/** Chooses the only entry of the menu, as a client command does. */
+	private FileRequest chooseEntry() {
+		try (FileRequest.Collector collector = new FileRequest.Collector()) {
+			_renderer._select.accept(_renderer._items.get(0).id());
+			assertNotNull("The command asks for files.", collector.getRequest());
+			return collector.getRequest();
+		}
+	}
+
+	private static void upload(FileRequest request, String... names) {
+		request.handleUpload(new DummyDisplayContext(),
+			Stream.of(names).<Part> map(name -> new TextPart(UploadSupport.FILE_PART, name, "content")).toList());
+	}
+
+	/** The targets of the menu the files were processed for. */
+	private static List<Object> uploadTargets() {
+		return ArgumentsProbe.SEEN.stream().map(arguments -> arguments.get(TARGETS)).toList();
+	}
+
 	private static String menu(String attributes, String content) {
 		String inputs = attributes.contains(TARGETS) ? "inputs='" + TARGETS + "'" : "";
 		return "<context-menu " + attributes + ">" + content
@@ -442,12 +553,15 @@ public class TestContextMenuTarget extends TestCase {
 
 		List<MenuEntry> _items = List.of();
 
+		Consumer<String> _select;
+
 		boolean _open;
 
 		@Override
 		public void show(int x, int y, List<MenuEntry> items, Consumer<String> selectHandler,
 				Runnable closeHandler) {
 			_items = items;
+			_select = selectHandler;
 			_open = true;
 		}
 
@@ -458,11 +572,13 @@ public class TestContextMenuTarget extends TestCase {
 	}
 
 	/**
-	 * Suite requiring the {@link TypeIndex} for the tags of the view and the resources of the table.
+	 * Suite requiring the {@link TypeIndex} for the tags of the view, the resources of the table, and the
+	 * types of uploaded files.
 	 */
 	public static Test suite() {
 		return ModuleLicenceTestSetup.setupModule(ServiceTestSetup.createSetup(TestContextMenuTarget.class,
-			TypeIndex.Module.INSTANCE, ThreadContextManager.Module.INSTANCE, ResourcesModule.Module.INSTANCE));
+			TypeIndex.Module.INSTANCE, ThreadContextManager.Module.INSTANCE, ResourcesModule.Module.INSTANCE,
+			MimeTypesModule.Module.INSTANCE));
 	}
 
 }

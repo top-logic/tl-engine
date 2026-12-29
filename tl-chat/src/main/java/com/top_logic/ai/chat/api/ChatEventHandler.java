@@ -5,6 +5,8 @@
  */
 package com.top_logic.ai.chat.api;
 
+import java.util.List;
+
 import com.top_logic.ai.chat.api.messages.InteractionResolvedEvent;
 import com.top_logic.ai.chat.api.messages.MessageCompleteEvent;
 import com.top_logic.ai.chat.api.messages.ProviderErrorEvent;
@@ -15,6 +17,7 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.agent.event.AgentEvent;
 import com.top_logic.ai.core.agent.event.AgentEventListener;
+import com.top_logic.ai.core.session.Part;
 import com.top_logic.ai.core.session.Turn;
 
 /**
@@ -91,11 +94,14 @@ public interface ChatEventHandler extends AgentEventListener {
 	 *        Whether the message is an {@link Turn#edited() edited} one.
 	 * @param fromUser
 	 *        Whether a message of the user started the turn.
+	 * @param files
+	 *        The files of the message.
 	 */
-	record AnsweredTurn(String turnId, String userText, int turnNumber, boolean edited, boolean fromUser) {
+	record AnsweredTurn(String turnId, String userText, int turnNumber, boolean edited, boolean fromUser,
+			List<Part.FilePart> files) {
 
 		/** The turn of a run of which no turn is known. */
-		public static final AnsweredTurn UNKNOWN = new AnsweredTurn("", "", 0, false, false);
+		public static final AnsweredTurn UNKNOWN = new AnsweredTurn("", "", 0, false, false, List.of());
 
 	}
 
@@ -119,6 +125,26 @@ public interface ChatEventHandler extends AgentEventListener {
 	 */
 	default void onRunStarted(AgentEvent.RunStarted started, AnsweredTurn turn) {
 		onEvent(started);
+	}
+
+	/**
+	 * Delivers a message of the user that was just sent into the conversation, from any window. Its run
+	 * has not started yet.
+	 *
+	 * <p>
+	 * Called on the thread of the send. Must not block.
+	 * </p>
+	 *
+	 * <p>
+	 * Default: nothing. A chat UI that does not show it gets the message with the start of its run, see
+	 * {@link #onRunStarted(AgentEvent.RunStarted, AnsweredTurn)}.
+	 * </p>
+	 *
+	 * @param message
+	 *        The turn the message opens.
+	 */
+	default void sendMessageSent(AnsweredTurn message) {
+		// Shown with the start of its run.
 	}
 
 	/**
@@ -172,12 +198,22 @@ public interface ChatEventHandler extends AgentEventListener {
 	}
 
 	/**
+	 * Called in place of {@link #onEvent(AgentEvent)} for an approval the run asks another account
+	 * than the one of this chat UI for, and for its end: the UI shows it, and offers no decision.
+	 */
+	default void onAnothersApproval(AgentEvent event) {
+		// Nothing to answer here.
+	}
+
+	/**
 	 * Tells this chat UI that an approval or question of a run of its {@link #getAccount() account}
 	 * ended: answered in any window or on another way of the application, timed out, or stopped.
 	 *
 	 * <p>
 	 * A pending request belongs to the account, so every window of that account may list it and
 	 * answer it, and every one of them is told when it ends, the window of the asking run as well.
+	 * The windows of other accounts are told the end of an approval, which they show without a
+	 * decision ({@link #onAnothersApproval(AgentEvent)}).
 	 * That window may in addition hear the end of an approval from the run's own
 	 * {@link com.top_logic.ai.core.agent.event.AgentEvent.ApprovalResolved}, before or after this.
 	 * </p>

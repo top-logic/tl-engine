@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<objects>
+	<!--
+		The folders and documents of the file drop demo, and the pictures of its pinboard. The folder
+		"Archive 2025" is locked: no file can be dropped on it.
+	-->
+	<object id="files-projects"
+		type="demo.files:Folder"
+	>
+		<attribute name="name"
+			value="Projects"
+		/>
+		<attribute name="folders">
+			<object id="files-website"
+				type="demo.files:Folder"
+			>
+				<attribute name="name"
+					value="Website relaunch"
+				/>
+				<attribute name="documents">
+					<object id="files-minutes"
+						type="demo.files:Document"
+					>
+						<attribute name="name"
+							value="Kickoff minutes.txt"
+						/>
+						<attribute name="data"
+							value="data:text/plain;name=Kickoff%20minutes.txt;base64,S2lja29mZiBvZiB0aGUgd2Vic2l0ZSByZWxhdW5jaAoKLSBDb2xsZWN0IHRoZSBjb250ZW50IG9mIHRoZSBvbGQgc2l0ZQotIEFncmVlIG9uIHRoZSBuYXZpZ2F0aW9uCg=="
+						/>
+						<attribute name="status">
+							<model-ref name="demo.files:DocumentStatus#released"/>
+						</attribute>
+					</object>
+					<object id="files-offer"
+						type="demo.files:Document"
+					>
+						<attribute name="name"
+							value="Design offer.pdf"
+						/>
+						<attribute name="data"
+							value="data:application/pdf;name=Design%20offer.pdf;base64,JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA1OTUgODQyXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNSAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCAxMjAgPj4Kc3RyZWFtCkJUIC9GMSAyNCBUZiA3MiA3MjAgVGQgKERlc2lnbiBvZmZlcikgVGogRVQKQlQgL0YxIDEyIFRmIDcyIDY5MCBUZCAoTGF5b3V0IGFuZCBpbXBsZW1lbnRhdGlvbiBvZiB0aGUgc3RhcnQgcGFnZS4pIFRqIEVUCmVuZHN0cmVhbQplbmRvYmoKNSAwIG9iago8PCAvVHlwZSAvRm9udCAvU3VidHlwZSAvVHlwZTEgL0Jhc2VGb250IC9IZWx2ZXRpY2EgPj4KZW5kb2JqCnhyZWYKMCA2CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAwOSAwMDAwMCBuIAowMDAwMDAwMDU4IDAwMDAwIG4gCjAwMDAwMDAxMTUgMDAwMDAgbiAKMDAwMDAwMDI0MSAwMDAwMCBuIAowMDAwMDAwNDExIDAwMDAwIG4gCnRyYWlsZXIKPDwgL1NpemUgNiAvUm9vdCAxIDAgUiA+PgpzdGFydHhyZWYKNDgxCiUlRU9GCg=="
+						/>
+						<attribute name="status">
+							<model-ref name="demo.files:DocumentStatus#review"/>
+						</attribute>
+					</object>
+				</attribute>
+			</object>
+			<object id="files-office"
+				type="demo.files:Folder"
+			>
+				<attribute name="name"
+					value="Office move"
+				/>
+				<attribute name="documents">
+					<object id="files-siteplan"
+						type="demo.files:Document"
+					>
+						<attribute name="name"
+							value="Site plan.svg"
+						/>
+						<attribute name="data"
+							value="data:image/svg+xml;name=Site%20plan.svg;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyODAiIGhlaWdodD0iMjAwIiB2aWV3Qm94PSIwIDAgMjgwIDIwMCI+PHJlY3Qgd2lkdGg9IjI4MCIgaGVpZ2h0PSIyMDAiIGZpbGw9IiMxZDRlZDgiLz48Y2lyY2xlIGN4PSIxNDAiIGN5PSI4NSIgcj0iNTAiIGZpbGw9IiNmYmJmMjQiLz48dGV4dCB4PSIxNDAiIHk9IjE4NSIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiIGZvbnQtc2l6ZT0iMjAiIGZpbGw9IiNmZmZmZmYiIHRleHQtYW5jaG9yPSJtaWRkbGUiPlNpdGUgcGxhbjwvdGV4dD48L3N2Zz4="
+						/>
+						<attribute name="status">
+							<model-ref name="demo.files:DocumentStatus#draft"/>
+						</attribute>
+					</object>
+				</attribute>
+			</object>
+		</attribute>
+	</object>
+	<object id="files-invoices"
+		type="demo.files:Folder"
+	>
+		<attribute name="name"
+			value="Invoices"
+		/>
+		<attribute name="documents">
+			<object id="files-invoice"
+				type="demo.files:Document"
+			>
+				<attribute name="name"
+					value="Invoice 1001.pdf"
+				/>
+				<attribute name="data"
+					value="data:application/pdf;name=Invoice%201001.pdf;base64,JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA1OTUgODQyXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNSAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCAxMDMgPj4Kc3RyZWFtCkJUIC9GMSAyNCBUZiA3MiA3MjAgVGQgKEludm9pY2UgMTAwMSkgVGogRVQKQlQgL0YxIDEyIFRmIDcyIDY5MCBUZCAoV29ya3Nob3AsIDEgZGF5OiAxMjAsMDAgRVVSKSBUaiBFVAplbmRzdHJlYW0KZW5kb2JqCjUgMCBvYmoKPDwgL1R5cGUgL0ZvbnQgL1N1YnR5cGUgL1R5cGUxIC9CYXNlRm9udCAvSGVsdmV0aWNhID4+CmVuZG9iagp4cmVmCjAgNgowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwMDkgMDAwMDAgbiAKMDAwMDAwMDA1OCAwMDAwMCBuIAowMDAwMDAwMTE1IDAwMDAwIG4gCjAwMDAwMDAyNDEgMDAwMDAgbiAKMDAwMDAwMDM5NCAwMDAwMCBuIAp0cmFpbGVyCjw8IC9TaXplIDYgL1Jvb3QgMSAwIFIgPj4Kc3RhcnR4cmVmCjQ2NAolJUVPRgo="
+				/>
+				<attribute name="status">
+					<model-ref name="demo.files:DocumentStatus#review"/>
+				</attribute>
+			</object>
+		</attribute>
+	</object>
+	<object id="files-archive"
+		type="demo.files:Folder"
+	>
+		<attribute name="name"
+			value="Archive 2025"
+		/>
+		<attribute name="locked"
+			value="true"
+		/>
+		<attribute name="documents">
+			<object id="files-report"
+				type="demo.files:Document"
+			>
+				<attribute name="name"
+					value="Annual report 2025.pdf"
+				/>
+				<attribute name="data"
+					value="data:application/pdf;name=Annual%20report%202025.pdf;base64,JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA1OTUgODQyXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNSAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCAxMTQgPj4Kc3RyZWFtCkJUIC9GMSAyNCBUZiA3MiA3MjAgVGQgKEFubnVhbCByZXBvcnQgMjAyNSkgVGogRVQKQlQgL0YxIDEyIFRmIDcyIDY5MCBUZCAoVGhlIHJlcG9ydCBvZiB0aGUgYXJjaGl2ZWQgeWVhci4pIFRqIEVUCmVuZHN0cmVhbQplbmRvYmoKNSAwIG9iago8PCAvVHlwZSAvRm9udCAvU3VidHlwZSAvVHlwZTEgL0Jhc2VGb250IC9IZWx2ZXRpY2EgPj4KZW5kb2JqCnhyZWYKMCA2CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAwOSAwMDAwMCBuIAowMDAwMDAwMDU4IDAwMDAwIG4gCjAwMDAwMDAxMTUgMDAwMDAgbiAKMDAwMDAwMDI0MSAwMDAwMCBuIAowMDAwMDAwNDA1IDAwMDAwIG4gCnRyYWlsZXIKPDwgL1NpemUgNiAvUm9vdCAxIDAgUiA+PgpzdGFydHhyZWYKNDc1CiUlRU9GCg=="
+				/>
+				<attribute name="status">
+					<model-ref name="demo.files:DocumentStatus#released"/>
+				</attribute>
+			</object>
+		</attribute>
+	</object>
+	<object id="files-empty"
+		type="demo.files:Folder"
+	>
+		<attribute name="name"
+			value="Empty folder"
+		/>
+	</object>
+	<object id="pin-harbour"
+		type="demo.files:Pin"
+	>
+		<attribute name="name"
+			value="Harbour"
+		/>
+		<attribute name="picture"
+			value="data:image/svg+xml;name=Harbour.svg;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyODAiIGhlaWdodD0iMjAwIiB2aWV3Qm94PSIwIDAgMjgwIDIwMCI+PHJlY3Qgd2lkdGg9IjI4MCIgaGVpZ2h0PSIyMDAiIGZpbGw9IiMwZjc2NmUiLz48cGF0aCBkPSJNNjAgMTMwIEwyMjAgMTMwIEwxOTAgMTYwIEw5MCAxNjAgWiBNMTQwIDQwIEwxNDAgMTI1IEwyMDAgMTI1IFoiIGZpbGw9IiNmOGZhZmMiLz48dGV4dCB4PSIxNDAiIHk9IjE4NSIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiIGZvbnQtc2l6ZT0iMjAiIGZpbGw9IiNmZmZmZmYiIHRleHQtYW5jaG9yPSJtaWRkbGUiPkhhcmJvdXI8L3RleHQ+PC9zdmc+"
+		/>
+		<attribute name="x"
+			value="40.0"
+		/>
+		<attribute name="y"
+			value="40.0"
+		/>
+	</object>
+	<object id="pin-mountains"
+		type="demo.files:Pin"
+	>
+		<attribute name="name"
+			value="Mountains"
+		/>
+		<attribute name="picture"
+			value="data:image/svg+xml;name=Mountains.svg;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyODAiIGhlaWdodD0iMjAwIiB2aWV3Qm94PSIwIDAgMjgwIDIwMCI+PHJlY3Qgd2lkdGg9IjI4MCIgaGVpZ2h0PSIyMDAiIGZpbGw9IiM0NzU1NjkiLz48cGF0aCBkPSJNMjAgMTYwIEwxMDAgNTAgTDE1MCAxMjAgTDE5MCA3MCBMMjYwIDE2MCBaIiBmaWxsPSIjZTJlOGYwIi8+PHRleHQgeD0iMTQwIiB5PSIxODUiIGZvbnQtZmFtaWx5PSJzYW5zLXNlcmlmIiBmb250LXNpemU9IjIwIiBmaWxsPSIjZmZmZmZmIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj5Nb3VudGFpbnM8L3RleHQ+PC9zdmc+"
+		/>
+		<attribute name="x"
+			value="280.0"
+		/>
+		<attribute name="y"
+			value="140.0"
+		/>
+	</object>
+</objects>

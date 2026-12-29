@@ -6,6 +6,7 @@
 package com.top_logic.ai.core.tools.perception;
 
 import java.io.IOException;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.List;
@@ -143,7 +144,36 @@ public class TestBinaryPerception extends TestCase {
 
 		assertFalse(plan.attaches());
 		assertTrue(plan.message().contains("application/zip"));
-		assertTrue(plan.message().contains("not something a model can perceive"));
+		assertTrue(plan.message(), plan.message().contains("Only images, PDFs and text files can be shown"));
+		assertTrue(plan.message(), plan.message().contains("tell the user that you cannot read the content"));
+	}
+
+	/** A workbook is refused with its type, whatever its content looks like at the start. */
+	public void testWorkbookIsRefused() {
+		String type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+		BinaryPerception.Plan plan =
+			BinaryPerception.plan("a.xlsx", new byte[] { 'P', 'K', 3, 4, 20, 0, 6, 0 }, type, vision());
+
+		assertFalse(plan.attaches());
+		assertTrue(plan.message(), plan.message().startsWith("Cannot show a.xlsx: it is a binary file of content type " + type));
+	}
+
+	/** A text is read whatever type the uploading browser stated for it. */
+	public void testTextOfAnotherDeclaredType() {
+		byte[] csv = "Ort;Größe\r\nKöln;12\r\n".getBytes(StandardCharsets.UTF_8);
+		for (String type : new String[] { "application/vnd.ms-excel", "application/octet-stream", null }) {
+			String message = BinaryPerception.plan("a.csv", csv, type, vision()).message();
+			assertTrue(message, message.contains("Köln;12"));
+		}
+	}
+
+	/** Text that is not UTF-8 and declares no character set keeps its umlauts. */
+	public void testTextInAWesternCharacterSet() {
+		byte[] csv = "Ort;Größe\r\nKöln;12 €\r\n".getBytes(Charset.forName("windows-1252"));
+		for (String type : new String[] { "application/vnd.ms-excel", "text/csv" }) {
+			String message = BinaryPerception.plan("a.csv", csv, type, vision()).message();
+			assertTrue(message, message.contains("Köln;12 €"));
+		}
 	}
 
 	/** */

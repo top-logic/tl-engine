@@ -139,6 +139,9 @@ public interface MenuState extends com.top_logic.layout.react.state.ControlState
 		/** @see #getDescriptionDark() */
 		String DESCRIPTION_DARK__PROP = "descriptionDark";
 
+		/** @see #getFileChooser() */
+		String FILE_CHOOSER__PROP = "fileChooser";
+
 		/**
 		 * The kind of the entry.
 		 */
@@ -290,6 +293,22 @@ public interface MenuState extends com.top_logic.layout.react.state.ControlState
 		 * @see #getDescriptionDark()
 		 */
 		com.top_logic.layout.react.state.MenuState.Entry setDescriptionDark(String value);
+
+		/**
+		 * The file chooser opened when the item is chosen, for an item whose command uploads files.
+		 * Absent: choosing the item opens none.
+		 */
+		com.top_logic.layout.react.state.FileChooser getFileChooser();
+
+		/**
+		 * @see #getFileChooser()
+		 */
+		com.top_logic.layout.react.state.MenuState.Entry setFileChooser(com.top_logic.layout.react.state.FileChooser value);
+
+		/**
+		 * Checks, whether {@link #getFileChooser()} has a value.
+		 */
+		boolean hasFileChooser();
 
 		/** Reads a new instance from the given reader. */
 		static com.top_logic.layout.react.state.MenuState.Entry readEntry(de.haumacher.msgbuf.json.JsonReader in) throws java.io.IOException {

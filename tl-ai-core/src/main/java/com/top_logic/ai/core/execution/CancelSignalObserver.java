@@ -107,6 +107,17 @@ public final class CancelSignalObserver implements AgentEventListener, AutoClose
 	}
 
 	/**
+	 * Observes the marker from now on, for a run that has a record and waits for a worker.
+	 *
+	 * <p>
+	 * Ends with {@link #close()}, when the run starts and gets an observer of its own.
+	 * </p>
+	 */
+	public void watch() {
+		startPolling();
+	}
+
+	/**
 	 * Stops the poll, also for a run that ended without {@link AgentEvent.RunCompleted}.
 	 *
 	 * <p>

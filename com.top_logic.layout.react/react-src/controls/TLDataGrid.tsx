@@ -1,6 +1,6 @@
-import { BACKGROUND_COMMAND, React, useTLState, useTLCommand, useI18N, usePart, TLChild, FillBarrier, useFill, rootClassName, stateAttr, writeDragPayload, runningDrag, onDragEnd, afterDragImage, readDragPayload, dragKindAccepted, boundaryAt, isInteractiveWithin, kindAccepted } from 'tl-react-bridge';
-import type { TLCellProps, TLDropZone } from 'tl-react-bridge';
-import { DropHint, NO_DRAG_IMAGE } from 'tl-react-bridge';
+import { BACKGROUND_COMMAND, React, useTLState, useTLCommand, useI18N, usePart, TLChild, FillBarrier, useFill, rootClassName, stateAttr, writeDragPayload, runningDrag, onDragEnd, afterDragImage, readDragPayload, dragKindAccepted, boundaryAt, flatZoneSplit, dropItemAt, isInteractiveWithin, kindAccepted } from 'tl-react-bridge';
+import type { FileDropPlace, TLCellProps, TLDropZone } from 'tl-react-bridge';
+import { DropHint, NO_DRAG_IMAGE, useFileDrop } from 'tl-react-bridge';
 import type { DropVerdict, HintAnchor } from 'tl-react-bridge';
 import { useOptionSelection, ATTR_OPTION_KEY } from './option-selection';
 import { useRovingFocus } from './useRovingFocus';
@@ -147,6 +147,35 @@ interface DropState extends DropTarget {
 
   /** Identifier of the probe asking about this target, `null` for a drag not started here. */
   probe: string | null;
+}
+
+/**
+ * The place between two cards nearest to the pointer, wherever it is in the given cell - on a card or
+ * in the gap between two, or below the last one -, `null` in a cell without cards.
+ */
+function cardBoundaryAt(clientY: number, cell: Element): DropTarget | null {
+  const boundary = boundaryAt(clientY, Array.from(cell.querySelectorAll(CELL_CARD_SELECTOR)));
+  const key = boundary?.item.getAttribute(ATTR_OPTION_KEY);
+  return boundary && key ? { target: key, position: boundary.side } : null;
+}
+
+/**
+ * Where files are dropped: at the card boundary nearest to the pointer, if one of the given drop modes
+ * inserts among the cards, otherwise on the cell as a whole. No item where the pointer is beside the
+ * cells or the modes take the grid as a whole.
+ */
+function filePlaceAt(event: React.DragEvent, modes: readonly string[]): FileDropPlace {
+  const zoneSplit = flatZoneSplit(modes);
+  const cell = zoneSplit === 'none' ? null : dropItemAt(event, '[data-drop-cell]', '.tl-data-grid');
+  const key = cell?.dataset.dropCell;
+  if (!cell || !key) {
+    return { key: null, zone: 'none' };
+  }
+  if (zoneSplit === 'whole') {
+    return { key, zone: 'middle' };
+  }
+  const { target, position } = cardBoundaryAt(event.clientY, cell) ?? { target: key, position: 'none' };
+  return { key: target, zone: ZONE_OF_POSITION[position] };
 }
 
 /** The direction Alt + arrow moves a card in. */
@@ -343,14 +372,14 @@ const GridCellView: React.FC<GridCellProps> = ({
   if (header !== undefined) {
     return (
       <section className="tl-data-grid__column" aria-labelledby={labelledBy} data-tl-state={cellState}
-        {...dropHandlers}>
+        data-drop-cell={cell.key} {...dropHandlers}>
         {header}
         {list}
       </section>
     );
   }
   return (
-    <div className="tl-data-grid__cell" data-tl-state={cellState} {...dropHandlers}>
+    <div className="tl-data-grid__cell" data-tl-state={cellState} data-drop-cell={cell.key} {...dropHandlers}>
       {list}
     </div>
   );
@@ -384,6 +413,7 @@ const GridHeader: React.FC<{ className: string; labelId: string; label: string; 
  *   drag, and otherwise the kinds a drop is accepted of
  * - reorder: boolean - whether a drop within a cell reorders it
  * - dropVerdicts: Record<string, DropVerdict> - the answers to the probes of the running drag
+ * - fileDrops, fileDropVerdicts - the same for files dragged from outside the browser (useFileDrop)
  *
  * Without rows, the columns are placed side by side and scroll horizontally where they do not fit;
  * each column scrolls its cards vertically. With rows, the headers of the columns stand once on
@@ -519,13 +549,9 @@ const TLDataGrid: React.FC<TLCellProps> = ({ controlId }) => {
         return null;
       }
       if (reorder) {
-        // The nearest boundary between two cards, wherever the pointer is in the cell - on a card
-        // or in the gap between two, or below the last one.
-        const boundary = boundaryAt(event.clientY,
-          Array.from(event.currentTarget.querySelectorAll(CELL_CARD_SELECTOR)));
-        const key = boundary?.item.getAttribute(ATTR_OPTION_KEY);
-        if (boundary && key) {
-          return { target: key, position: boundary.side };
+        const boundary = cardBoundaryAt(event.clientY, event.currentTarget);
+        if (boundary) {
+          return boundary;
         }
       }
       return { target: cell.key, position: 'none' };
@@ -614,6 +640,9 @@ const TLDataGrid: React.FC<TLCellProps> = ({ controlId }) => {
     }
   }, []);
 
+  // Files dragged from outside the browser, by operations of their own.
+  const fileDrop = useFileDrop(filePlaceAt);
+
   // -- After a keyboard move the focus follows the moved card. Its element is keyed by the card, so
   //    React moves it - within the cell - or creates it anew - in another cell - once the new state
   //    arrives, and the browser drops the focus of a node it moves. The card it was pressed on, and
@@ -699,7 +728,7 @@ const TLDataGrid: React.FC<TLCellProps> = ({ controlId }) => {
     // it; where the card lands beside another one, the insertion line at that card shows it in
     // addition.
     const cellState = hovered === null
-      ? undefined
+      ? fileDrop.itemState(cell.key)
       : (dropRefused ? 'drop-refused' : 'drop-onto');
     const line = hovered !== null && !dropRefused && hovered.position !== 'none' ? hovered : null;
     return (
@@ -717,6 +746,7 @@ const TLDataGrid: React.FC<TLCellProps> = ({ controlId }) => {
           card.locked === true && CARD_LOCKED,
           dragged !== null && dragged.has(card.key) && 'dragging',
           line !== null && line.target === card.key && (line.position === 'before' ? 'drop-before' : 'drop-after'),
+          dropState === null && fileDrop.itemState(card.key),
         )}
         onCardDragStart={handleCardDragStart}
         onCardDragEnd={handleCardDragEnd}
@@ -731,7 +761,15 @@ const TLDataGrid: React.FC<TLCellProps> = ({ controlId }) => {
 
   return (
     <div id={controlId} ref={rootRef} className={rootClassName(state, 'tl-data-grid', fillClass)}
-      onDragLeave={handleRootDragLeave}>
+      data-tl-state={fileDrop.rootState}
+      aria-busy={fileDrop.busy || undefined}
+      onDragOver={fileDrop.onDragOver}
+      onDragLeave={(event) => {
+        fileDrop.onDragLeave(event);
+        handleRootDragLeave(event);
+      }}
+      onDrop={fileDrop.onDrop}>
+      {fileDrop.overlay}
       {/* Why the cell under the running drag refuses it: a tl-popover in the document body, so
           that neither the grid's scrolling nor its clipping can hide it. */}
       {dropRefused && dropVerdict?.reason && (

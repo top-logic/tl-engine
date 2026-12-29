@@ -6,10 +6,12 @@
 package test.com.top_logic.react.flow.server.control;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 
 import junit.framework.Test;
 import junit.framework.TestCase;
@@ -17,19 +19,30 @@ import junit.framework.TestCase;
 import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.layout.react.control.CommandFailures;
+import test.com.top_logic.layout.react.control.TextPart;
+import test.com.top_logic.layout.react.control.upload.UploadRecording;
 
+import com.top_logic.basic.io.binary.BinaryData;
+import com.top_logic.basic.mime.MimeTypesModule;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.control.ScriptingModelKey;
 import com.top_logic.layout.react.control.dnd.AcceptedKinds;
 import com.top_logic.layout.react.control.dnd.DropArguments;
 import com.top_logic.layout.react.control.dnd.DropMarker;
+import com.top_logic.layout.react.control.dnd.DropPlaceArguments;
 import com.top_logic.layout.react.control.dnd.DropProbeArguments;
 import com.top_logic.layout.react.control.dnd.DropSupport;
+import com.top_logic.layout.react.control.dnd.DropUploadArguments;
 import com.top_logic.layout.react.control.dnd.DropZone;
+import com.top_logic.layout.react.control.dnd.FileDropProbeArguments;
 import com.top_logic.layout.react.control.table.TableViewControl;
+import com.top_logic.layout.react.control.upload.UploadArguments;
+import com.top_logic.layout.react.control.upload.UploadSupport;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
+import com.top_logic.layout.scripting.recorder.ref.ModelResolver;
 import com.top_logic.layout.view.command.ActionArguments;
 import com.top_logic.layout.view.command.ArgumentsViewAction;
 import com.top_logic.layout.view.command.Continuation;
@@ -50,6 +63,8 @@ import com.top_logic.table.impl.DefaultTableView;
 import com.top_logic.table.impl.ListRowSource;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.error.TopLogicException;
+
+import jakarta.servlet.http.Part;
 
 import de.haumacher.msgbuf.graph.DefaultScope;
 import de.haumacher.msgbuf.io.StringR;
@@ -82,6 +97,11 @@ public class TestFlowDiagramDrop extends TestCase {
 	/** The reason the refusal function of the node drop refuses with. */
 	private static final String REASON = "Not here.";
 
+	/** The argument holding a dropped file. */
+	private static final String FILE = "file";
+
+	private static final String PDF = "application/pdf";
+
 	/** A {@link com.top_logic.layout.view.command.ViewAction} remembering the named arguments of its chain. */
 	private static final class ArgumentsRecorder extends ArgumentsViewAction {
 
@@ -104,6 +124,10 @@ public class TestFlowDiagramDrop extends TestCase {
 
 	private ArgumentsRecorder _onDiagram;
 
+	private ArgumentsRecorder _fileOnNode;
+
+	private ArgumentsRecorder _fileOnDiagram;
+
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
@@ -120,13 +144,29 @@ public class TestFlowDiagramDrop extends TestCase {
 		_diagram = new DiagramControl(_context, diagram());
 		_onNode = new ArgumentsRecorder();
 		_onDiagram = new ArgumentsRecorder();
+		_fileOnNode = new ArgumentsRecorder();
+		_fileOnDiagram = new ArgumentsRecorder();
 		_diagram.setDropTarget(new DropBinding(_context, List.of(
 			new DropBinding.Drop(AcceptedKinds.of(List.of(ROW_KIND)), DropSignature.ONTO, Map.of(), List.of(_onNode),
 				() -> ExecutableState.EXECUTABLE, ViewExecutabilityRule.ALWAYS_EXECUTABLE,
 				arguments -> REFUSED_REGION.equals(arguments.get(com.top_logic.layout.view.dnd.DropArguments.TARGET))
 					? REASON : null),
 			new DropBinding.Drop(AcceptedKinds.of(List.of(ROW_KIND)), DropSignature.CONTROL, Map.of(),
-				List.of(_onDiagram)))));
+				List.of(_onDiagram))),
+			List.of(fileDrop(DropSignature.ONTO, _fileOnNode,
+					arguments -> REFUSED_REGION.equals(arguments.get(com.top_logic.layout.view.dnd.DropArguments.TARGET))),
+				fileDrop(DropSignature.CONTROL, _fileOnDiagram,
+					arguments -> ((Number) arguments.get(com.top_logic.layout.view.dnd.DropArguments.X)).doubleValue() < 0))));
+	}
+
+	/** A drop of PDF files run by the given action, refused where the given test applies to its arguments. */
+	private static DropBinding.FileDrop fileDrop(DropSignature signature, ArgumentsRecorder action,
+			Predicate<ActionArguments> refused) {
+		List<String> names = new ArrayList<>(com.top_logic.layout.view.dnd.DropArguments.defaultNames(signature));
+		names.set(0, FILE);
+		return new DropBinding.FileDrop(".pdf", true, signature, Map.of(), List.of(action),
+			() -> ExecutableState.EXECUTABLE, ViewExecutabilityRule.ALWAYS_EXECUTABLE,
+			arguments -> refused.test(arguments) ? REASON : null, names, null);
 	}
 
 	/**
@@ -275,6 +315,148 @@ public class TestFlowDiagramDrop extends TestCase {
 	}
 
 	/**
+	 * Files dropped at a point of a node are recorded with the key of its user object, and replay in
+	 * a fresh session onto the node of the same object at the same point.
+	 */
+	public void testFileDropReplays() throws Exception {
+		_context.getSSEQueue().setRootControl(_diagram);
+		String node = idOf(_diagram.render(), NODE);
+		UploadArguments step = UploadRecording.record(_diagram, _diagram, fileParts("one.pdf", node, 3.5, 4.0));
+		assertEquals(ScriptingModelKey.toJson(null, NODE), ((DropUploadArguments) step).getTargetKey());
+		UploadArguments whole = UploadRecording.record(_diagram, _diagram, fileParts("two.pdf", null, 120.25, 80.0));
+		assertNull(_fileOnNode._arguments);
+
+		// A fresh window.
+		setUp();
+		_context.getSSEQueue().setRootControl(_diagram);
+		_diagram.render();
+		assertNull(UploadRecording.replay(_diagram, step));
+		assertNull(UploadRecording.replay(_diagram, whole));
+
+		ActionArguments onNode = _fileOnNode._arguments;
+		assertEquals("one.pdf", ((BinaryData) onNode.get(FILE)).getName());
+		assertEquals(NODE, onNode.get(com.top_logic.layout.view.dnd.DropArguments.TARGET));
+		assertEquals(Double.valueOf(3.5), onNode.get(com.top_logic.layout.view.dnd.DropArguments.X));
+		assertEquals(Double.valueOf(4.0), onNode.get(com.top_logic.layout.view.dnd.DropArguments.Y));
+		ActionArguments onDiagram = _fileOnDiagram._arguments;
+		assertEquals(Double.valueOf(120.25), onDiagram.get(com.top_logic.layout.view.dnd.DropArguments.X));
+		assertEquals(Double.valueOf(80), onDiagram.get(com.top_logic.layout.view.dnd.DropArguments.Y));
+	}
+
+	/** The client is told about the drops of files, beside those of objects. */
+	public void testFileDropsAnnounced() {
+		assertEquals(2, ((List<?>) _diagram.state(DropSupport.FILE_DROPS)).size());
+		assertNotNull(_diagram.state(UploadSupport.MAX_UPLOAD_SIZE));
+		assertEquals(List.of(ROW_KIND), _diagram.state(DropSupport.DROP_ACCEPTS));
+	}
+
+	/** Files are dropped onto a node, with the point relative to it. */
+	public void testDropFileOntoNode() throws IOException {
+		String node = idOf(_diagram.render(), NODE);
+
+		assertNull(dropFile("one.pdf", node, 3.5, 4.0));
+
+		ActionArguments seen = _fileOnNode._arguments;
+		assertEquals("one.pdf", ((BinaryData) seen.get(FILE)).getName());
+		assertEquals(NODE, seen.get(com.top_logic.layout.view.dnd.DropArguments.TARGET));
+		assertEquals(Double.valueOf(3.5), seen.get(com.top_logic.layout.view.dnd.DropArguments.X));
+		assertEquals(Double.valueOf(4.0), seen.get(com.top_logic.layout.view.dnd.DropArguments.Y));
+		assertNull(_fileOnDiagram._arguments);
+		assertNull("The drops of objects take no files.", _onNode._arguments);
+	}
+
+	/** Files are dropped on the diagram as a whole, with the point in diagram coordinates. */
+	public void testDropFileOnDiagram() {
+		_diagram.render();
+
+		assertNull(dropFile("one.pdf", null, 120.25, 80.0));
+
+		ActionArguments seen = _fileOnDiagram._arguments;
+		assertEquals("one.pdf", ((BinaryData) seen.get(FILE)).getName());
+		assertEquals(Double.valueOf(120.25), seen.get(com.top_logic.layout.view.dnd.DropArguments.X));
+		assertEquals(Double.valueOf(80), seen.get(com.top_logic.layout.view.dnd.DropArguments.Y));
+		assertNull(_fileOnNode._arguments);
+		assertNull(_onDiagram._arguments);
+	}
+
+	/** The verdict on hovering files is the one of the node, or of the point on the diagram. */
+	public void testFileProbe() throws IOException {
+		String served = _diagram.render();
+		String node = idOf(served, NODE);
+
+		Map<?, ?> onNode = probeFile(node, 1.0);
+		assertEquals(Boolean.TRUE, onNode.get(DropSupport.VERDICT_ACCEPTED));
+		assertEquals(DropMarker.INTO.wireName(), onNode.get(DropSupport.VERDICT_MARKER));
+		assertEquals(node, onNode.get(DropSupport.VERDICT_MARKER_KEY));
+
+		Map<?, ?> onDiagram = probeFile(null, 1.0);
+		assertEquals(Boolean.TRUE, onDiagram.get(DropSupport.VERDICT_ACCEPTED));
+		assertEquals(DropMarker.CONTROL.wireName(), onDiagram.get(DropSupport.VERDICT_MARKER));
+
+		assertEquals(REASON, probeFile(idOf(served, REFUSED_REGION), 1.0).get(DropSupport.VERDICT_REASON));
+		assertEquals("The refusal depends on the point.", REASON,
+			probeFile(null, -1.0).get(DropSupport.VERDICT_REASON));
+
+		assertNull(_fileOnNode._arguments);
+		assertNull(_fileOnDiagram._arguments);
+	}
+
+	/** Files refused at their place, and files on an element that is no drop target, are not taken. */
+	public void testRefusedFile() throws IOException {
+		String served = _diagram.render();
+
+		dropFile("one.pdf", idOf(served, REFUSED_REGION), 1.0, 1.0);
+		dropFile("one.pdf", null, -1.0, 1.0);
+		dropFile("one.txt", idOf(served, NODE), 1.0, 1.0);
+		assertNotNull("A plain box is no drop target.", dropFile("one.pdf", idOf(served, PLAIN), 1.0, 1.0));
+
+		assertNull(_fileOnNode._arguments);
+		assertNull(_fileOnDiagram._arguments);
+	}
+
+	/** The verdict on a PDF file hovering the given element, or the diagram as a whole for {@code null}. */
+	private Map<?, ?> probeFile(String targetKey, double x) {
+		String probe = targetKey + "|" + x;
+		Map<String, Object> arguments = new HashMap<>();
+		if (targetKey != null) {
+			arguments.put(DropPlaceArguments.TARGET_KEY, targetKey);
+		}
+		arguments.put(DropPlaceArguments.ZONE, zone(targetKey).wireName());
+		arguments.put(DropPlaceArguments.X, Double.valueOf(x));
+		arguments.put(DropPlaceArguments.Y, Double.valueOf(1));
+		arguments.put(FileDropProbeArguments.DRAG, "drag1");
+		arguments.put(FileDropProbeArguments.PROBE, probe);
+		arguments.put(FileDropProbeArguments.TYPES, List.of(PDF));
+		_diagram.executeClientCommand(FlowDiagramControl.CMD_FILE_DROP_PROBE, arguments);
+		return (Map<?, ?>) ((Map<?, ?>) _diagram.state(FlowDiagramControl.FILE_DROP_VERDICTS)).get(probe);
+	}
+
+	/** Drops a file at the given place and answers the failure, {@code null} if it succeeded. */
+	private TopLogicException dropFile(String name, String targetKey, double x, double y) {
+		return CommandFailures.outcome(() -> upload(name, targetKey, x, y));
+	}
+
+	private void upload(String name, String targetKey, double x, double y) {
+		_diagram.handleUpload(null, fileParts(name, targetKey, x, y));
+	}
+
+	private static List<Part> fileParts(String name, String targetKey, double x, double y) {
+		List<Part> parts = new ArrayList<>();
+		if (targetKey != null) {
+			parts.add(new TextPart(DropPlaceArguments.TARGET_KEY, null, targetKey));
+		}
+		parts.add(new TextPart(DropPlaceArguments.ZONE, null, zone(targetKey).wireName()));
+		parts.add(new TextPart(DropPlaceArguments.X, null, Double.toString(x)));
+		parts.add(new TextPart(DropPlaceArguments.Y, null, Double.toString(y)));
+		parts.add(new TextPart(UploadSupport.FILE_PART, name, "content"));
+		return parts;
+	}
+
+	private static DropZone zone(String targetKey) {
+		return targetKey != null ? DropZone.MIDDLE : DropZone.NONE;
+	}
+
+	/**
 	 * Sends the given drop command for a drop of the source table's first row onto the element with
 	 * the given ID, or on the diagram as a whole for {@code null}, at the given point.
 	 *
@@ -403,11 +585,12 @@ public class TestFlowDiagramDrop extends TestCase {
 
 	/**
 	 * The test suite, started with the resource bundles a table's column labels and the reasons of a
-	 * refusal need.
+	 * refusal need, with the file types, and with the {@link ModelResolver} recorded keys need.
 	 */
 	public static Test suite() {
 		return ModuleTestSetup.setupModule(
-			ServiceTestSetup.createSetup(TestFlowDiagramDrop.class, ResourcesModule.Module.INSTANCE));
+			ServiceTestSetup.createSetup(TestFlowDiagramDrop.class, ResourcesModule.Module.INSTANCE,
+				MimeTypesModule.Module.INSTANCE, ModelResolver.Module.INSTANCE));
 	}
 
 }

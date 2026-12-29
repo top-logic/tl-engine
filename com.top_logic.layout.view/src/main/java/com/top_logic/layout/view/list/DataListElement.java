@@ -5,6 +5,8 @@
  */
 package com.top_logic.layout.view.list;
 
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodHandles.Lookup;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -42,7 +44,11 @@ import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ChannelRefFormat;
+import com.top_logic.layout.view.command.ActionScope;
+import com.top_logic.layout.view.command.ActionScopeDefinition;
 import com.top_logic.layout.view.command.ViewCommand;
+import com.top_logic.layout.view.dnd.DeclaredDrop;
+import com.top_logic.layout.view.dnd.DropArguments;
 import com.top_logic.layout.view.element.ContextMenuElement;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.search.expr.config.dom.Expr;
@@ -140,7 +146,10 @@ public class DataListElement implements UIElement {
 
 	/** Configuration for {@link DataListElement}. */
 	@TagName("data-list")
-	public interface Config extends UIElement.Config {
+	public interface Config extends UIElement.Config, ActionScopeDefinition {
+
+		/** Access to the default methods of this interface for the configuration proxy. */
+		Lookup LOOKUP = MethodHandles.lookup();
 
 		/** Configuration property name for {@link #getRows()}. */
 		String ROWS = "rows";
@@ -195,6 +204,9 @@ public class DataListElement implements UIElement {
 
 		/** Configuration property name for {@link #getTrailing()}. */
 		String TRAILING = "trailing";
+
+		/** Configuration property name for {@link #getDrops()}. */
+		String DROPS = "drops";
 
 		/**
 		 * The element implementation.
@@ -431,6 +443,31 @@ public class DataListElement implements UIElement {
 		@Label("Trailing")
 		@TreeProperty
 		TrailingConfig getTrailing();
+
+		/**
+		 * What this list does with files dragged from outside the browser and dropped on it as a
+		 * whole or on one of its rows.
+		 *
+		 * <p>
+		 * A file is processed by the first entry that accepts it at the place of the drop, and after
+		 * all entries by the {@link #getCommands() commands} of the list that take dropped files.
+		 * Empty (default) leaves the files to those commands.
+		 * </p>
+		 */
+		@Name(DROPS)
+		@DefaultContainer
+		@TreeProperty
+		List<DataListDropOperationConfig> getDrops();
+
+		/**
+		 * A {@link #getDrops() drop} runs its actions with the {@link DropArguments arguments} of
+		 * its signature.
+		 */
+		@Override
+		default ActionScope actionScope(ConfigurationItem part, ActionScope outer) {
+			ActionScope drop = DropArguments.scopeOf(part, getDrops(), config -> config.getTarget().signature());
+			return drop != null ? drop : outer;
+		}
 
 		/**
 		 * Computation of a value shown for a row of a {@link DataListElement}: its group label, the
@@ -747,6 +784,9 @@ public class DataListElement implements UIElement {
 	/** The functions computing what a row shows. */
 	private final RowFunctions _rowFunctions;
 
+	/** The declared {@link Config#getDrops() drops} with their actions, in declaration order. */
+	private final List<DeclaredDrop> _drops;
+
 	/**
 	 * The functions of a {@link DataListElement} computing what a row shows and whether it can be
 	 * selected.
@@ -815,6 +855,7 @@ public class DataListElement implements UIElement {
 		_trailingContent = trailing == null ? Collections.emptyList()
 			: trailing.getContent().stream().map(context::getInstance).collect(Collectors.toList());
 		_rowFunctions = RowFunctions.create(context, config);
+		_drops = DeclaredDrop.compileAll(context, config.getDrops(), drop -> drop.getTarget().signature());
 	}
 
 	private static void instantiate(InstantiationContext context,
@@ -837,6 +878,6 @@ public class DataListElement implements UIElement {
 	@Override
 	public IReactControl createControl(ViewContext context) {
 		return new DataListControl(context, _config, _rowFunctions, _commands, _commandConfigs, _rowCommands,
-			_rowCommandConfigs, _trailingContent);
+			_rowCommandConfigs, _trailingContent, _drops);
 	}
 }

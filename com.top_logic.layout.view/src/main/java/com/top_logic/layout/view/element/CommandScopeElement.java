@@ -41,6 +41,9 @@ import com.top_logic.layout.view.command.ViewCommandModel;
  * <li>Building clique-grouped toolbars for {@link CommandPlacement#TOOLBAR} and
  * {@link CommandPlacement#BUTTON_BAR} placed commands via {@link ToolbarBuilder}</li>
  * <li>Rebuilding the toolbars when the set of commands changes (implicit commands)</li>
+ * <li>Taking files dropped anywhere on the element for the
+ * {@link com.top_logic.layout.view.command.UploadCommand.Config#isDrop() upload commands} of the
+ * scope</li>
  * </ul>
  *
  * @implNote Subclasses implement
@@ -109,6 +112,7 @@ public abstract class CommandScopeElement extends CommandCarrierElement {
 
 		// Phase 2: Create command scope and derived context.
 		CommandScope scope = new CommandScope(commandModels);
+		scope.setDropSurface();
 		ViewContext derivedContext = context.withScope(CommandScope.class, scope);
 
 		// Phase 3: Create child content controls.
@@ -126,6 +130,8 @@ public abstract class CommandScopeElement extends CommandCarrierElement {
 		// Phase 5: Let subclass create the chrome control.
 		ToolbarControl chrome = createChromeControl(derivedContext, content, toolbar, buttonBar);
 		chrome.setCssClass(_cssClass);
+		chrome.setDropCommands(scope::getAllCommands);
+		scope.addListener(chrome::refreshDropTarget);
 
 		// Phase 6: Lazy attach on render, cleanup on dispose.
 		registerLifecycle(context, commandModels, chrome);

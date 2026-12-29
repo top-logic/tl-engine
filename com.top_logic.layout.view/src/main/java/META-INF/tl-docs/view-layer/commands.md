@@ -1,5 +1,5 @@
 ---
-description: Read before writing commands, drops or other action chains in a .view.xml - the named arguments of a chain (command inputs with as, the value names of triggers such as activate-as, submit-as, link-as), actions with a result and their follow-up actions in <with-result> (result, as), transactions with <with-transaction>, telling the user what model-level code (a ModificationListener) changed in a commit once it succeeded (CommitActions.afterCommit, AfterCommitAction receiving the UpdateEvent of the commit, InfoService), value= on single-value actions, scripts using the arguments as variables, <write-channel clear>, branching with <if> / <switch>, <notify>, writing a binary value back into a file of the development checkout with <write-resource>, opening a web address with <open-url>, copying a text to the clipboard with <copy-to-clipboard> (confirm, the text a browser refuses to copy), opening a window of a view with <open-window> (singleton-key, channel-values, the popup blocker), context menus with <context-menu> (target-channel, clicked-channel: what the menu was opened on), toolbar groups (command cliques), the key of a command (key: shown in the tooltip and the menu entry, keyHint, aria-keyshortcuts, Ctrl as the command key on the Mac, the Option key, the Shift rule for punctuation, keys typed into text fields) and the overview of the keyboard shortcuts (?, <show-shortcuts/>, ShowShortcutsEvent, the global scope, useKeyboardBinding with a description, KeyboardScopeProvider label, activeShortcuts), floating action buttons and speed dials with <floating-action>, the access a command declares (<access> with <operation> and <create>), <create-transient>, <persist-transient>, <delete-object>, moving the keyboard focus to an element of the view with <focus element> (its target, its scope, a request waiting for the element to be built, the load check of the id), intrinsic rules following further objects with TypeObservingRule, reverting a commit with <revert-change-set>, long-running jobs with <start-job> / <job-status> (the follow-up actions of a completed job in <with-result> and of a cancelled one in <on-cancel>, a point of no return with jobUncancelable / JobMonitor.uncancelable, closing the display of an ended job, closing a dialog from the follow-up of its job), and a command written in Java (ViewCommand) and how it fails or refuses with a TopLogicException.
+description: Read before writing commands, drops or other action chains in a .view.xml - the named arguments of a chain (command inputs with as, the value names of triggers such as activate-as, submit-as, link-as), actions with a result and their follow-up actions in <with-result> (result, as), transactions with <with-transaction>, telling the user what model-level code (a ModificationListener) changed in a commit once it succeeded (CommitActions.afterCommit, AfterCommitAction receiving the UpdateEvent of the commit, InfoService), value= on single-value actions, scripts using the arguments as variables, <write-channel clear>, branching with <if> / <switch>, <notify>, uploading files with <upload-command> (accept, multiple, drop, as entry of a menu or on a row), writing a binary value back into a file of the development checkout with <write-resource>, opening a web address with <open-url>, copying a text to the clipboard with <copy-to-clipboard> (confirm, the text a browser refuses to copy), opening a window of a view with <open-window> (singleton-key, channel-values, the popup blocker), context menus with <context-menu> (target-channel, clicked-channel: what the menu was opened on), toolbar groups (command cliques), the key of a command (key: shown in the tooltip and the menu entry, keyHint, aria-keyshortcuts, Ctrl as the command key on the Mac, the Option key, the Shift rule for punctuation, keys typed into text fields) and the overview of the keyboard shortcuts (?, <show-shortcuts/>, ShowShortcutsEvent, the global scope, useKeyboardBinding with a description, KeyboardScopeProvider label, activeShortcuts), floating action buttons and speed dials with <floating-action>, the access a command declares (<access> with <operation> and <create>), <create-transient>, <persist-transient>, <delete-object>, moving the keyboard focus to an element of the view with <focus element> (its target, its scope, a request waiting for the element to be built, the load check of the id), intrinsic rules following further objects with TypeObservingRule, reverting a commit with <revert-change-set>, long-running jobs with <start-job> / <job-status> (the follow-up actions of a completed job in <with-result> and of a cancelled one in <on-cancel>, a point of no return with jobUncancelable / JobMonitor.uncancelable, closing the display of an ended job, closing a dialog from the follow-up of its job), and a command written in Java (ViewCommand) and how it fails or refuses with a TopLogicException.
 order: 50
 ---
 
@@ -21,12 +21,61 @@ order: 50
   | `<on-submit>` of a `<value-input>` | `value` | `submit-as` on the value input |
   | `<on-link>` of an `<html>` element | `link` | `link-as` on the element |
   | click into a chart (`ClickHandlerConfig`) | `element` | `as` on the click handler |
-  | upload command (`UploadCommand`) | `file` | `as` on the command |
+  | upload command (`UploadCommand`) | `file`, beside the value of the trigger that started it (`row`, …) | `as` on the command |
+  | `<file-drop>` | `file` and its `paths` plus the references of a `<drop>` | `as`, `paths-as`, and those of a `<drop>` (see [dropping files](doc:view-layer/file-drop)) |
   | `<drop>` | `objects` and their `paths` plus its references `target` / `parent` / `before` | `as`, `paths-as`, `target-as`, `parent-as`, `before-as` (see [drag and drop](doc:view-layer/tables#drag-and-drop-of-table-rows)) |
 
 - **A command with neither inputs nor a trigger value** has the single argument `input`, whose value is `null` (`CommandArguments.DEFAULT_ARGUMENT`).
 
 An action that has to wait — `<confirm>`, which opens a dialog — suspends the chain and resumes it from the dialog's answer, or aborts it on cancel. Its affirmative answer is drawn in the tone of the command (see [the tone of a command](#the-tone-of-a-command)): destructive when what follows it in the chain is destructive — a `<delete-object/>`, also nested in a `<with-transaction>` or a branch — or when the command is destructive by its configuration: a command deleting by `<execute-script>` says so with `tone="danger"`. The dialog shows the message of a `<confirm>` with its line breaks, so a message is structured into lines with `\n` — the escape of a TL-Script string literal (`#('Delete milestone {0}?\nDue: {1}'@en)`), and equally a line break in a `ResKey` from Java; `<verify-identity>` (`VerifyIdentityAction`) is the same shape with the answer being the proof that the person at the keyboard still is the holder of the session's own account, given with any factor the account has; the user chooses among them in one dialog. The password is offered only to an account that has one (`AuthenticationDevice#hasPasswordLogin`), and the account's `AuthenticationDevice` checks it. A sign-in at an external identity provider is offered for the login method that established the session and for every method the account has a connected identity at (`LoginMethod#isLinked`, with `canIdentify()`). It re-authenticates in a second browser window — the provider's answer returns to the authentication servlet, which completes the pending `IdentityVerifications` entry and resumes the chain in the window that asked (a failure of the resumed chain is shown in that window like any other command failure, through `CommandErrors`, and leaves the confirmed identity itself standing). Further factors are `IdentityFactor`s that modules list in the `IdentityFactorsConfig` of their configuration fragment (e.g. the passkeys of `tl-security-passkey`), each offered as a button when `isOffered` answers for the account. An account whose only factor is one sign-in is sent to a dialog waiting for that sign-in directly. Whichever factor answers first settles the chain; the others are withdrawn, so a sign-in arriving later continues nothing. `<identify-externally handler="..."/>` (`IdentifyExternallyAction`) waits the same way for a sign-in at the login method its input names (a `LoginMethod` ID whose method `canIdentify()`), whichever method established the session. It hands the identity the provider confirms to the configured `IdentityVerificationHandler` with the session's account, resumes the chain when the handler accepts it, and shows the handler's reason and aborts when it refuses or fails. Both actions answer in the window that ran the command, never in the window of the provider's sign-in: a sign-in as another account (`<verify-identity>`) or one that comes back after the token has expired (`IdentityVerificationHandler#expired`) also shows its reason there and aborts (`ChainAwaitingIdentity`). A result that reached that window is `VerificationResult#delivered()`, and the sign-in window closes itself. It fails closed: a cancelled prompt, an account without any factor, or a context without a dialog all abort; an abort skips the remaining actions and runs the compensations the executed actions registered, newest first, as does a failure.
+
+## Uploading files: `<upload-command>`
+
+An `<upload-command>` (`UploadCommand`) opens the file chooser of the browser and runs its actions once per uploaded file, one file after the other, with the file as argument `file` (renamed by `as`):
+
+```xml
+<upload-command accept="image/*,.pdf" multiple="true">
+	<with-transaction>
+		<execute-script function="{ doc = new(`demo.documents:Document`); $doc.set(`demo.documents:Document#data`, $file); }"/>
+	</with-transaction>
+</upload-command>
+```
+
+- **`accept`** lists the accepted file types, separated by commas: MIME types (`application/pdf`), MIME patterns (`image/*`) and file extensions (`.pdf`). The default `*` accepts every file. The file chooser offers matching files, and the server checks every uploaded file: a file matches by its name or by the content type the browser declared for it, regardless of case. The generic type `application/octet-stream` as declared type proves nothing, then the name decides. The content of the file is not inspected, so actions that depend on it must check it themselves.
+- **A file that is not accepted is reported like a file whose actions fail**: the message names the file and the reason, no action runs for it, and the remaining files are processed.
+- **`multiple="false"`** (default `true`) accepts a single file: an upload of several files is refused as a whole with one message.
+- **`drop="true"`** (default `false`) lets the user also drop files on the surface carrying the command - its panel, dialog or data list, or its button where there is no such surface. They are processed like files picked with the button; see [dropping files from the desktop](doc:view-layer/file-drop).
+- **The rules** of the command (`<executability>`, `<access>`) decide whether files may be uploaded at all, before there is a file. They see the `inputs` and the value of the trigger, never the file.
+
+### An upload in a menu, on a row or a tile
+
+An upload command stands wherever a command does: as entry of a [context menu](#context-menus-context-menu), among the `<row-commands>` of a table or a data list, on a tile, as `<on-activate>` of a double click. Triggered there, it opens the file chooser. What it was triggered on is an argument beside the file, and the default argument of its rules. This entry in the menu of a table replaces the file of the row the menu was opened on:
+
+```xml
+<context-menu target-channel="target">
+	<commands>
+		<upload-command
+			inputs="target as document"
+			multiple="false"
+			placement="CONTEXT_MENU"
+		>
+			<label>
+				<en>Replace file</en>
+				<de>Datei ersetzen</de>
+			</label>
+			<executability>
+				<null-input-disabled/>
+			</executability>
+			<with-transaction>
+				<execute-script function="$document.set(`demo.files:Document#data`, $file)"/>
+			</with-transaction>
+		</upload-command>
+	</commands>
+	<table>…</table>
+</context-menu>
+```
+
+A trigger supplying the object itself, such as the row command column of a `<table>`, hands it over under its own name (`row`, or the name given by `activate-as`) without an entry in `inputs`.
 
 ## Actions with a result: `<with-result>`
 

@@ -42,6 +42,9 @@ public class RunStartedEvent extends de.haumacher.msgbuf.data.AbstractDataObject
 	/** @see #getTurnId() */
 	public static final String TURN_ID__PROP = "turnId";
 
+	/** @see #getFiles() */
+	public static final String FILES__PROP = "files";
+
 	private String _runId = "";
 
 	private String _model = "";
@@ -59,6 +62,8 @@ public class RunStartedEvent extends de.haumacher.msgbuf.data.AbstractDataObject
 	private boolean _fromUser = false;
 
 	private String _turnId = "";
+
+	private final java.util.List<com.top_logic.ai.chat.api.messages.MessageFileDto> _files = new java.util.ArrayList<>();
 
 	/**
 	 * Creates a {@link RunStartedEvent} instance.
@@ -154,8 +159,8 @@ public class RunStartedEvent extends de.haumacher.msgbuf.data.AbstractDataObject
 	 * for a run no message of the user started (a lead woken by its subagents).
 	 *
 	 * <p>
-	 * The window a message was sent from shows it already. Another window showing the conversation
-	 * learns of it only here, and shows it before the answer.
+	 * A window that shows the conversation and has neither sent the message nor got its
+	 * {@link MessageSentEvent} shows it before the answer.
 	 * </p>
 	 */
 	public final String getUserText() {
@@ -267,6 +272,48 @@ public class RunStartedEvent extends de.haumacher.msgbuf.data.AbstractDataObject
 		_turnId = value;
 	}
 
+	/**
+	 * The files of the message the run answers.
+	 */
+	public final java.util.List<com.top_logic.ai.chat.api.messages.MessageFileDto> getFiles() {
+		return _files;
+	}
+
+	/**
+	 * @see #getFiles()
+	 */
+	public com.top_logic.ai.chat.api.messages.RunStartedEvent setFiles(java.util.List<? extends com.top_logic.ai.chat.api.messages.MessageFileDto> value) {
+		internalSetFiles(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getFiles()} without chain call utility. */
+	protected final void internalSetFiles(java.util.List<? extends com.top_logic.ai.chat.api.messages.MessageFileDto> value) {
+		if (value == null) throw new IllegalArgumentException("Property 'files' cannot be null.");
+		_files.clear();
+		_files.addAll(value);
+	}
+
+	/**
+	 * Adds a value to the {@link #getFiles()} list.
+	 */
+	public com.top_logic.ai.chat.api.messages.RunStartedEvent addFile(com.top_logic.ai.chat.api.messages.MessageFileDto value) {
+		internalAddFile(value);
+		return this;
+	}
+
+	/** Implementation of {@link #addFile(com.top_logic.ai.chat.api.messages.MessageFileDto)} without chain call utility. */
+	protected final void internalAddFile(com.top_logic.ai.chat.api.messages.MessageFileDto value) {
+		_files.add(value);
+	}
+
+	/**
+	 * Removes a value from the {@link #getFiles()} list.
+	 */
+	public final void removeFile(com.top_logic.ai.chat.api.messages.MessageFileDto value) {
+		_files.remove(value);
+	}
+
 	@Override
 	public String jsonType() {
 		return RUN_STARTED_EVENT__TYPE;
@@ -283,7 +330,8 @@ public class RunStartedEvent extends de.haumacher.msgbuf.data.AbstractDataObject
 			TURN_NUMBER__PROP, 
 			EDITED__PROP, 
 			FROM_USER__PROP, 
-			TURN_ID__PROP);
+			TURN_ID__PROP, 
+			FILES__PROP);
 		PROPERTIES = java.util.Collections.unmodifiableList(local);
 	}
 
@@ -317,6 +365,7 @@ public class RunStartedEvent extends de.haumacher.msgbuf.data.AbstractDataObject
 			case EDITED__PROP: return isEdited();
 			case FROM_USER__PROP: return isFromUser();
 			case TURN_ID__PROP: return getTurnId();
+			case FILES__PROP: return getFiles();
 			default: return null;
 		}
 	}
@@ -333,6 +382,7 @@ public class RunStartedEvent extends de.haumacher.msgbuf.data.AbstractDataObject
 			case EDITED__PROP: internalSetEdited((boolean) value); break;
 			case FROM_USER__PROP: internalSetFromUser((boolean) value); break;
 			case TURN_ID__PROP: internalSetTurnId((String) value); break;
+			case FILES__PROP: internalSetFiles(de.haumacher.msgbuf.util.Conversions.asList(com.top_logic.ai.chat.api.messages.MessageFileDto.class, value)); break;
 		}
 	}
 
@@ -369,6 +419,12 @@ public class RunStartedEvent extends de.haumacher.msgbuf.data.AbstractDataObject
 		out.value(isFromUser());
 		out.name(TURN_ID__PROP);
 		out.value(getTurnId());
+		out.name(FILES__PROP);
+		out.beginArray();
+		for (com.top_logic.ai.chat.api.messages.MessageFileDto x : getFiles()) {
+			x.writeTo(out);
+		}
+		out.endArray();
 	}
 
 	@Override
@@ -383,6 +439,16 @@ public class RunStartedEvent extends de.haumacher.msgbuf.data.AbstractDataObject
 			case EDITED__PROP: setEdited(in.nextBoolean()); break;
 			case FROM_USER__PROP: setFromUser(in.nextBoolean()); break;
 			case TURN_ID__PROP: setTurnId(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
+			case FILES__PROP: {
+				java.util.List<com.top_logic.ai.chat.api.messages.MessageFileDto> newValue = new java.util.ArrayList<>();
+				in.beginArray();
+				while (in.hasNext()) {
+					newValue.add(com.top_logic.ai.chat.api.messages.MessageFileDto.readMessageFileDto(in));
+				}
+				in.endArray();
+				setFiles(newValue);
+			}
+			break;
 			default: super.readField(in, field);
 		}
 	}

@@ -86,6 +86,7 @@ import com.top_logic.ai.core.limits.RunLimits;
 import com.top_logic.ai.core.message.AssistantMessage;
 import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.Conversation;
+import com.top_logic.ai.core.message.FileContent;
 import com.top_logic.ai.core.message.ImageContent;
 import com.top_logic.ai.core.message.Message;
 import com.top_logic.ai.core.message.PdfContent;
@@ -1237,8 +1238,9 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * The status is one of the
 	 * {@link com.top_logic.ai.core.execution.AgentExecutionStore.ExecutionStatus} names
 	 * ({@code RUNNING}, {@code COMPLETE}, {@code ERROR}, {@code CANCELLED}, {@code REJECTED}).
-	 * While the run is still queued or its recording has not yet become visible on the calling
-	 * thread, {@code RUNNING} is returned.
+	 * While the run is still queued - a chat run that waits for a free worker has the status
+	 * {@code WAITING} on record - or its recording has not yet become visible on the calling thread,
+	 * {@code RUNNING} is returned.
 	 * </p>
 	 *
 	 * <p>
@@ -1271,14 +1273,20 @@ public class AIScriptFunctions extends TLScriptFunctions {
 		TLObject run = resolveRun(handle, usesSecurity, SimpleBoundCommandGroup.READ, RUN_STATUS_FUNCTION,
 			TlAiExecutionFactory.getStatusAgentExecutionAttr());
 		if (run instanceof AgentExecution execution) {
-			com.top_logic.model.TLClassifier status = execution.getStatus();
-			return status != null ? status.getName() : null;
+			String status = statusName(execution);
+			return AgentExecutionStore.ExecutionStatus.WAITING.name().equals(status)
+				? AgentExecutionStore.ExecutionStatus.RUNNING.name() : status;
 		}
 		// A session with no visible execution yet: the run is queued or its recording has not yet
 		// propagated to this thread's revision view. This also covers the string session id returned
 		// by agentChatAsync, whose background execution only becomes visible in a later request's
 		// revision.
 		return run != null ? AgentExecutionStore.ExecutionStatus.RUNNING.name() : null;
+	}
+
+	private static String statusName(AgentExecution execution) {
+		com.top_logic.model.TLClassifier status = execution.getStatus();
+		return status != null ? status.getName() : null;
 	}
 
 	/**
@@ -1335,9 +1343,9 @@ public class AIScriptFunctions extends TLScriptFunctions {
 		if (execution == null) {
 			return null;
 		}
-		com.top_logic.model.TLClassifier status = execution.getStatus();
-		String statusName = status != null ? status.getName() : null;
+		String statusName = statusName(execution);
 		if (statusName == null
+			|| AgentExecutionStore.ExecutionStatus.WAITING.name().equals(statusName)
 			|| AgentExecutionStore.ExecutionStatus.RUNNING.name().equals(statusName)) {
 			return null;
 		}
@@ -2389,6 +2397,9 @@ public class AIScriptFunctions extends TLScriptFunctions {
 		}
 		if (part instanceof PdfContent pdf) {
 			return "[PDF document: " + nameAndType(pdf.name(), pdf.mediaType()) + "]";
+		}
+		if (part instanceof FileContent file) {
+			return "[File: " + nameAndType(file.name(), file.mediaType()) + "]";
 		}
 		return "[Attachment: " + part.getClass().getSimpleName() + "]";
 	}

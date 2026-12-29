@@ -45,6 +45,24 @@ describe('a persisted turn', () => {
     ])
 
   /** A message sent in place of an earlier one carries its mark after a reload; others carry none. */
+  it('shows the files of a message, those that are gone marked', () => {
+    const file = (fileId: string) => ({ fileId, name: `${fileId}.csv`, mediaType: 'text/csv', size: 12 })
+    const recorded = [
+      {
+        id: 't1',
+        timestamp: 1000,
+        userParts: [
+          { id: 'p1', type: 'text', timestamp: 1000, textData: { text: '' } },
+          { id: 'p2', type: 'file', timestamp: 1000, fileData: file('a') },
+          { id: 'p3', type: 'file', timestamp: 1000, fileData: file('b') },
+        ],
+      },
+    ]
+    expect(turnsJsonToMessages(JSON.stringify(recorded), [], 'Attachment', ['b'])).toEqual([
+      { type: 'user', id: 't1-u', text: '', timestamp: 1000, files: [file('a'), { ...file('b'), missing: true }] },
+    ])
+  })
+
   it('restores the mark of an edited message', () => {
     const [turn] = JSON.parse(transcript([]))
     const messages = turnsJsonToMessages(JSON.stringify([{ ...turn, edited: true }, { ...turn, id: 't2', edited: false }]))

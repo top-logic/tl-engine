@@ -54,8 +54,12 @@ import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
+import com.top_logic.ai.core.execution.AgentExecutionStore;
+import com.top_logic.ai.core.execution.ExecutionRecorder;
+import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.ArchivedPage;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
+import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -95,7 +99,14 @@ import com.top_logic.util.model.ModelService;
  * process), and copies older than {@link Config#getRetentionDays()} are deleted once a day.
  * </p>
  *
+ * <p>
+ * <b>Read with its conversation.</b> Whoever may read a conversation may read the copies of the pages
+ * read in it. A copy stored once for two conversations belongs to both, and is not extended any more:
+ * the readers of one would see what was read in the other.
+ * </p>
+ *
  * @see #archive(String, String, String, Person)
+ * @see AgentSession#getArchivedPages()
  * @see #flush(ReadingList)
  * @see #FLUSH_DELAY
  * @see ArchivedPageView
@@ -229,13 +240,29 @@ public class PageArchive extends ConfiguredManagedClass<PageArchive.Config<?>> {
 
 	private ScheduledExecutorService _worker;
 
-	/** A stored copy, with what decides whether a run may extend it. */
-	private record Known(String url, Person owner, Copy copy) {
-		// Pure data.
+	/**
+	 * A stored copy, with what decides whether a run may extend it.
+	 *
+	 * @param conversationId
+	 *        The conversation the copy was stored for, <code>null</code> for a run without one.
+	 * @param shared
+	 *        Whether a run of another conversation got the copy as well.
+	 */
+	private record Known(String url, Person owner, Copy copy, String conversationId, boolean shared) {
+
+		/** This copy after it was handed to a run of another conversation. */
+		Known withSeveralConversations() {
+			return new Known(url, owner, copy, conversationId, true);
+		}
+
+		/** Whether a run of the given conversation may extend the copy. */
+		boolean extensibleIn(String conversation) {
+			return !shared && Objects.equals(conversationId, conversation);
+		}
 	}
 
 	/** What a copy is to be given when it is next written. */
-	private record Pending(String url, String title, String text, Person owner) {
+	private record Pending(String url, String title, String text, Person owner, String conversationId) {
 		// Pure data.
 	}
 
@@ -287,14 +314,13 @@ public class PageArchive extends ConfiguredManagedClass<PageArchive.Config<?>> {
 	 * @param text
 	 *        What was extracted of it.
 	 * @param owner
-	 *        The account whose run read it; <code>null</code> for a run without one, whose copy only
-	 *        administrators can open.
+	 *        The account whose run read it; <code>null</code> for a run without one.
 	 * @return The copy, or <code>null</code> when nothing was stored - archiving is switched off, the
 	 *         text is empty, the address too long, or the write failed. A citation then links to
 	 *         the live page only; the read itself is never refused for it.
 	 */
 	public Copy archive(String url, String title, String text, Person owner) {
-		return archive(url, title, text, owner, null);
+		return archive(url, title, text, owner, null, null);
 	}
 
 	/**
@@ -305,7 +331,13 @@ public class PageArchive extends ConfiguredManagedClass<PageArchive.Config<?>> {
 	 * new copy per window would store the beginning of the document once per window; the copy the
 	 * run already has is given the longer text instead, under the same handle, so a citation that
 	 * points at it shows the whole text read. The copy is extended only when it is a copy of the same
-	 * address and belongs to the same account; otherwise a new copy is stored.
+	 * address, belongs to the same account and was read in no other conversation, whose readers would
+	 * see what was read here; otherwise a new copy is stored.
+	 * </p>
+	 *
+	 * <p>
+	 * The copy is added to the {@link AgentSession#getArchivedPages() pages of the conversation}, also
+	 * if it existed before, so that every reader of the conversation can open it.
 	 * </p>
 	 *
 	 * <p>
@@ -324,16 +356,21 @@ public class PageArchive extends ConfiguredManagedClass<PageArchive.Config<?>> {
 	 *        The account whose run read it; <code>null</code> for a run without one.
 	 * @param previousHandle
 	 *        The handle of the copy the run has of this page, or <code>null</code> for the first read.
+	 * @param conversationId
+	 *        The conversation of the run, see
+	 *        {@link com.top_logic.ai.tool.api.RunInfo#conversationId()}; <code>null</code> for a run
+	 *        without a recorded one.
 	 * @return The copy, or <code>null</code> when nothing was stored.
 	 * @see #archive(String, String, String, Person)
 	 */
-	public Copy archive(String url, String title, String text, Person owner, String previousHandle) {
+	public Copy archive(String url, String title, String text, Person owner, String previousHandle,
+			String conversationId) {
 		if (!getConfig().isEnabled() || _worker == null || url == null || url.isBlank()
 			|| url.length() > MAX_URL || text == null || text.isBlank()) {
 			return null;
 		}
 		if (previousHandle != null && !previousHandle.isEmpty()) {
-			Copy deferred = defer(previousHandle, url, title, text, owner);
+			Copy deferred = defer(previousHandle, url, title, text, owner, conversationId);
 			if (deferred != null) {
 				return deferred;
 			}
@@ -341,15 +378,21 @@ public class PageArchive extends ConfiguredManagedClass<PageArchive.Config<?>> {
 		String kept = kept(text);
 		String hash = sha256(kept);
 		String key = ownerKey(owner) + "|" + url + "|" + hash;
+		Copy known;
 		synchronized (_recent) {
-			Copy known = _recent.get(key);
+			known = _recent.get(key);
 			if (known != null) {
-				return known;
+				// Under the lock of the texts, so that no other run extends the copy in between.
+				readIn(known.handle(), conversationId);
 			}
+		}
+		if (known != null) {
+			addToConversation(conversationId, known);
+			return known;
 		}
 		Copy copy = null;
 		if (previousHandle != null && !previousHandle.isEmpty()) {
-			copy = write(url, () -> replace(previousHandle, url, title, kept, hash, owner));
+			copy = write(url, () -> replace(previousHandle, url, title, kept, hash, owner, conversationId));
 		}
 		if (copy == null) {
 			String handle = newHandle();
@@ -365,10 +408,39 @@ public class PageArchive extends ConfiguredManagedClass<PageArchive.Config<?>> {
 				_recent.put(key, copy);
 			}
 			synchronized (_known) {
-				_known.put(copy.handle(), new Known(url, owner, copy));
+				_known.put(copy.handle(), new Known(url, owner, copy, conversationId, false));
 			}
+			addToConversation(conversationId, copy);
 		}
 		return copy;
+	}
+
+	/**
+	 * Remembers that the copy under {@code handle} was handed to a run of the given conversation.
+	 */
+	private void readIn(String handle, String conversationId) {
+		synchronized (_known) {
+			Known known = _known.get(handle);
+			if (known != null && !Objects.equals(known.conversationId(), conversationId)) {
+				_known.put(handle, known.withSeveralConversations());
+			}
+		}
+	}
+
+	/**
+	 * Adds the copy to the pages of the conversation. A failure leaves the copy to its owner; the read
+	 * is not refused for it.
+	 */
+	private static void addToConversation(String conversationId, Copy copy) {
+		if (conversationId == null || !AgentExecutionStore.Module.INSTANCE.isActive()) {
+			return;
+		}
+		try {
+			AgentExecutionStore.getInstance().addArchivedPage(conversationId, copy.handle());
+		} catch (RuntimeException ex) {
+			Logger.error("The archived copy " + copy.handle() + " was not added to its conversation "
+				+ conversationId + "; only its owner can open it.", ex, PageArchive.class);
+		}
 	}
 
 	/**
@@ -391,20 +463,21 @@ public class PageArchive extends ConfiguredManagedClass<PageArchive.Config<?>> {
 	 * Remembers the longer text of a copy this service knows, to be written later.
 	 *
 	 * @return The copy, or <code>null</code> when this service does not know it as a copy of
-	 *         {@code url} owned by {@code owner}.
+	 *         {@code url} owned by {@code owner} and read in this conversation only.
 	 */
-	private Copy defer(String handle, String url, String title, String text, Person owner) {
+	private Copy defer(String handle, String url, String title, String text, Person owner, String conversationId) {
 		boolean first;
 		Copy copy;
-		synchronized (_known) {
-			Known known = _known.get(handle);
-			if (known == null || !url.equals(known.url()) || !Objects.equals(owner, known.owner())) {
-				return null;
-			}
-			copy = known.copy();
-			first = _pending.put(handle, new Pending(url, title, text, owner)) == null;
-		}
 		synchronized (_recent) {
+			synchronized (_known) {
+				Known known = _known.get(handle);
+				if (known == null || !url.equals(known.url()) || !Objects.equals(owner, known.owner())
+					|| !known.extensibleIn(conversationId)) {
+					return null;
+				}
+				copy = known.copy();
+				first = _pending.put(handle, new Pending(url, title, text, owner, conversationId)) == null;
+			}
 			forgetTexts(handle);
 		}
 		if (first) {
@@ -506,7 +579,8 @@ public class PageArchive extends ConfiguredManagedClass<PageArchive.Config<?>> {
 		String key = ownerKey(pending.owner()) + "|" + pending.url() + "|" + hash;
 		try {
 			Copy copy = ThreadContext.inSystemContext(PageArchive.class,
-				() -> replace(handle, pending.url(), pending.title(), kept, hash, pending.owner()));
+				() -> replace(handle, pending.url(), pending.title(), kept, hash, pending.owner(),
+					pending.conversationId()));
 			if (copy == null) {
 				Logger.info("The archived copy of " + pending.url() + " is gone; what the run read on is not kept.",
 					PageArchive.class);
@@ -552,12 +626,13 @@ public class PageArchive extends ConfiguredManagedClass<PageArchive.Config<?>> {
 
 	/**
 	 * Gives the copy under {@code handle} the new text, when it is a copy of {@code url} owned by
-	 * {@code owner}.
+	 * {@code owner} that was read in no conversation but the given one.
 	 *
 	 * @return The copy with its handle and first read time, or <code>null</code> when there is no
 	 *         such copy.
 	 */
-	private Copy replace(String handle, String url, String title, String text, String hash, Person owner) {
+	private Copy replace(String handle, String url, String title, String text, String hash, Person owner,
+			String conversationId) {
 		Optional<ArchivedPage> found = find(handle);
 		if (found.isEmpty()) {
 			return null;
@@ -565,6 +640,11 @@ public class PageArchive extends ConfiguredManagedClass<PageArchive.Config<?>> {
 		ArchivedPage page = found.get();
 		if (!url.equals(page.getUrl()) || !Objects.equals(owner, page.getOwner())) {
 			return null;
+		}
+		for (TLObject session : page.tReferers(TlAiExecutionFactory.getArchivedPagesAgentSessionAttr())) {
+			if (!Objects.equals(ExecutionRecorder.conversationIdOf((AgentSession) session), conversationId)) {
+				return null;
+			}
 		}
 		KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
 		try (Transaction tx = kb.beginTransaction(ResKey.text("Extend archived web page " + url))) {
@@ -653,17 +733,21 @@ public class PageArchive extends ConfiguredManagedClass<PageArchive.Config<?>> {
 	}
 
 	/**
-	 * Whether {@code account} may open the copy: the account whose run read the page, or an
-	 * administrator. A copy without an owner is an administrator's alone.
+	 * Whether {@code account} may open the copy.
+	 *
+	 * <p>
+	 * The read right of the model decides, as for a tool that reads the copy. As shipped
+	 * ({@code tl-ai-core.binarySecurity.config.xml}), the account whose run read the page, whoever may
+	 * read a conversation the page was read in ({@link AgentSession#getArchivedPages()}), and
+	 * administrators have it.
+	 * </p>
 	 */
 	public static boolean mayRead(ArchivedPage page, Person account) {
 		if (page == null || account == null) {
 			return false;
 		}
-		if (Person.isAdmin(account)) {
-			return true;
-		}
-		return account.equals(page.getOwner());
+		ModelSecurity security = ModelSecurity.forAccount(account);
+		return security.canRead(page) && security.canRead(page, page.tType().getPartOrFail(ArchivedPage.CONTENT_ATTR));
 	}
 
 	/**

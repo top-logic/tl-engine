@@ -453,6 +453,12 @@ message ChatSessionDetailResponse {
 	repeated MessageFeedbackDto feedback;
 
 	/**
+	 * Whether the run in flight asks another account than the reading one, so that the approvals its
+	 * transcript shows as waiting are not the reader's to decide.
+	 */
+	bool asksAnother;
+
+	/**
 	 * Effort level last used in this session, which the composer selects when the session is opened;
 	 * empty when none was chosen, and for a conversation answered by a backend.
 	 */
@@ -487,6 +493,30 @@ message ChatSessionDetailResponse {
 	 * with.
 	 */
 	repeated RecordedRunDto runs;
+
+	/**
+	 * The ids of the files named in <code>turnsJson</code> that the account cannot read, mostly
+	 * because they were deleted or have expired. The browser shows their names without a link.
+	 */
+	repeated string missingFiles;
+}
+
+/**
+ * A stored file of a message of the user, in the form of the files in
+ * {@link ChatSessionDetailResponse#turnsJson}.
+ */
+message MessageFileDto {
+	/** The identifier of the stored file, by which the browser reads it from the chat control. */
+	string fileId;
+
+	/** The file name; empty when it is not known. */
+	string name;
+
+	/** The MIME type of the file. */
+	string mediaType;
+
+	/** The number of bytes of the file. */
+	long size;
 }
 
 /**
@@ -640,6 +670,34 @@ message ThinkingDeltaEvent {
 	string text;
 }
 
+/**
+ * SSE event saying that a message was sent into the conversation, before a run answers it.
+ *
+ * <p>
+ * The window the message was sent from shows it already. Every other window showing the conversation
+ * learns of it here, also when its run never starts.
+ * </p>
+ */
+message MessageSentEvent {
+	/** ID of the turn the message opens, as in {@link ChatSessionDetailResponse#turnsJson}. */
+	string turnId;
+
+	/** What the user said; empty for a message with files only. */
+	string userText;
+
+	/**
+	 * The number of the turn, counted from one. The turns from this one on that a window still shows
+	 * were removed.
+	 */
+	int turnNumber;
+
+	/** Whether {@link #userText} replaced an earlier wording of the message. */
+	bool edited;
+
+	/** The files of the message. */
+	repeated MessageFileDto files;
+}
+
 /** SSE event for run started. */
 message RunStartedEvent {
 	/** The run ID. */
@@ -659,8 +717,8 @@ message RunStartedEvent {
 	 * for a run no message of the user started (a lead woken by its subagents).
 	 *
 	 * <p>
-	 * The window a message was sent from shows it already. Another window showing the conversation
-	 * learns of it only here, and shows it before the answer.
+	 * A window that shows the conversation and has neither sent the message nor got its
+	 * {@link MessageSentEvent} shows it before the answer.
 	 * </p>
 	 */
 	string userText;
@@ -694,6 +752,9 @@ message RunStartedEvent {
 	 * </p>
 	 */
 	string turnId;
+
+	/** The files of the message the run answers. */
+	repeated MessageFileDto files;
 }
 
 /** SSE event for run completed. */
@@ -871,6 +932,12 @@ message ApprovalRequiredEvent {
 	 * shows in place of {@link #argsJson}. Empty when the tool's commit message is the same for every call.
 	 */
 	string summary;
+
+	/**
+	 * Whether another account is asked than the one of the window: the window shows that the call waits
+	 * for its approval, and offers no decision.
+	 */
+	bool forAnother;
 }
 
 /** SSE event for approval resolved. */
@@ -1108,7 +1175,10 @@ message RunWaitingEvent {
 	 */
 	int position;
 
-	/** The notice line to show while the run waits; empty when {@link #position} is 0. */
+	/**
+	 * The notice line to show while the run waits, in the language of the window; empty when
+	 * {@link #position} is 0.
+	 */
 	string text;
 }
 
@@ -1470,6 +1540,9 @@ message ChatSendReply {
 	/** The message a regeneration sent again; absent for any other send. */
 	@Nullable
 	string text;
+
+	/** The stored files of the message that went; empty for a message without files or that went nowhere. */
+	repeated MessageFileDto files;
 }
 
 /**

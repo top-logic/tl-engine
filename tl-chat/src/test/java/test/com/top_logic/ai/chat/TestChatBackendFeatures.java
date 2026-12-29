@@ -282,10 +282,10 @@ public class TestChatBackendFeatures extends BasicTestCase {
 
 		select(id());
 		assertAccepted(upload(internal, "bild.png"));
-		assertNotOfTypes(AttachmentPolicy.MODEL_READABLE, "daten.csv", upload(internal, "daten.csv"));
+		assertAccepted(upload(internal, "programm.exe"));
 
 		assertEquals(List.of("daten.csv"), fileNames(_conversation, id()));
-		assertEquals(List.of("bild.png"), fileNames(_conversation, internal));
+		assertEquals(List.of("bild.png", "programm.exe"), fileNames(_conversation, internal));
 	}
 
 	/**
@@ -305,7 +305,7 @@ public class TestChatBackendFeatures extends BasicTestCase {
 
 		// Without a subject, the framework's own agent answers the chat not created yet.
 		assertAccepted(upload(null, "bild.png"));
-		assertNotOfTypes(AttachmentPolicy.MODEL_READABLE, "daten.csv", upload(null, "daten.csv"));
+		assertAccepted(upload(null, "programm.exe"));
 	}
 
 	/**
@@ -325,7 +325,7 @@ public class TestChatBackendFeatures extends BasicTestCase {
 		}
 
 		AttachmentPolicyDto internal = subjectFeatures(_conversation).getAttachments();
-		assertEquals(AttachmentPolicy.MODEL_READABLE.types(), internal.getTypes());
+		assertEquals(AttachmentPolicy.ALL_FILES.types(), internal.getTypes());
 		assertEquals(AttachmentPolicy.MODEL_READABLE_MAX_FILE_SIZE, internal.getMaxFileSize());
 	}
 
@@ -355,8 +355,9 @@ public class TestChatBackendFeatures extends BasicTestCase {
 	public void testFeaturesOfTheOwnAgentCarryTheInternalPolicy() {
 		AttachmentPolicyDto policy = ChatTranscripts.featuresDto((ConversationBackend) null).getAttachments();
 
-		assertEquals(AttachmentPolicy.MODEL_READABLE.types(), policy.getTypes());
-		assertEquals("image/png,image/jpeg,image/gif,image/webp,application/pdf", policy.getAccept());
+		assertEquals(AttachmentPolicy.ALL_FILES.types(), policy.getTypes());
+		assertEquals(List.of(), policy.getTypeNames());
+		assertEquals("", policy.getAccept());
 		assertEquals(AttachmentPolicy.MODEL_READABLE_MAX_FILES, policy.getMaxFiles());
 		assertEquals(AttachmentPolicy.MODEL_READABLE_MAX_FILE_SIZE, policy.getMaxFileSize());
 		assertEquals(AttachmentPolicy.MODEL_READABLE_MAX_MESSAGE_SIZE, policy.getMaxMessageSize());
@@ -384,7 +385,8 @@ public class TestChatBackendFeatures extends BasicTestCase {
 		assertTrue(body, body.contains("\"regenerate\":true"));
 		assertTrue(body, body.contains("\"agentPicker\":true"));
 		assertTrue(body, body.contains("\"approvals\":true"));
-		assertFalse(body, body.contains("\":false"));
+		String features = body.substring(body.indexOf("\"features\":{"), body.indexOf("\"runs\":"));
+		assertFalse(features, features.contains("\":false"));
 	}
 
 	/**

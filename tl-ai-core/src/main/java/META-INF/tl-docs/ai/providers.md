@@ -284,7 +284,14 @@ In front of every PDF and every image whose file name is known, the request of e
 Attachment "offer.pdf":
 ```
 
-- **Where the name comes from** - the files attached to a chat message, and the binary data a script passes to `aiChat`, `aiAgentChat` or `aiAgentChatAsync` ([attachments in a script](doc:ai/script-and-scheduled-runs#attachments-in-a-message)). `PdfContent#name()` and `ImageContent#name()` hold it; it is `null` for an empty or blank name and for data without a name, and then there is no line.
+An attachment that is a stored file (`tl.ai.execution:AgentFile`) is named with its identifier, also if its name is not known. The model passes the identifier to a tool that accepts a file:
+
+```
+Attachment "offer.pdf" (AgentFile:5371):
+```
+
+- **Where the name comes from** - the files attached to a chat message, and the binary data a script passes to `aiChat`, `aiAgentChat` or `aiAgentChatAsync` ([attachments in a script](doc:ai/script-and-scheduled-runs#attachments-in-a-message)). `PdfContent#name()` and `ImageContent#name()` hold it; it is `null` for an empty or blank name and for data without a name. `PdfContent#fileId()` and `ImageContent#fileId()` hold the identifier, `null` for data that is no stored file. Without a name and an identifier there is no line.
+- **Files no model reads** - a stored file of any other type is a `FileContent`. The request contains a text in its place, with name, identifier, type and size and the statement that the content is not visible.
 - **How it is written** (`AttachmentNames`) - a line break in the name becomes a space and a double quote a single one, so the line stays one line.
 - **Where it is added** - `AbstractStreamingProvider` adds the line when the request is built. The stored user message holds the name at the attachment and not as text, because its text counts as the user's own words, e.g. for the [consent to a memory](doc:ai/environment#user-memories). With `pdf-input="convert"`, the line stands once in front of the pages of the PDF.
 - **Tool results** - a PDF or image a tool returns has no name of its own and gets no line; the tool names the file in the text of its result (`BinaryPerception`).

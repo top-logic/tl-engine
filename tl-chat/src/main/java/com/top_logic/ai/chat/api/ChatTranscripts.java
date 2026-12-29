@@ -35,6 +35,9 @@ import com.top_logic.basic.Logger;
 import com.top_logic.basic.StringServices;
 import com.top_logic.layout.react.control.upload.UploadSupport;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
+import com.top_logic.element.meta.MetaElementUtil;
+import com.top_logic.model.export.PreloadContext;
 import com.top_logic.model.TLObject;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.ai.core.agent.subagent.SubagentJob;
@@ -99,6 +102,22 @@ public final class ChatTranscripts {
 	}
 
 	/**
+	 * Finds at once that the pictures, documents and files of the chat belong to it, which decides
+	 * whether an account may read them. Otherwise, each of them would be looked up on its own when the
+	 * browser reads the pictures of the transcript.
+	 */
+	private static void preloadMembership(AgentSession chat) {
+		try (PreloadContext context = new PreloadContext()) {
+			MetaElementUtil.reversePreloadAttribute(context, chat.getScreenshots(),
+				TlAiExecutionFactory.getScreenshotsAgentSessionAttr());
+			MetaElementUtil.reversePreloadAttribute(context, chat.getDocuments(),
+				TlAiExecutionFactory.getDocumentsAgentSessionAttr());
+			MetaElementUtil.reversePreloadAttribute(context, chat.getFiles(),
+				TlAiExecutionFactory.getFilesAgentSessionAttr());
+		}
+	}
+
+	/**
 	 * One chat of the given account as the window shows it when it opens the chat.
 	 *
 	 * <p>
@@ -149,6 +168,10 @@ public final class ChatTranscripts {
 			return null;
 		}
 
+		if (session instanceof AgentSession chat) {
+			preloadMembership(chat);
+		}
+
 		ConversationBackend backend = backendOf(session);
 		ChatSessionDetailResponse response = ChatSessionDetailResponse.create()
 			.setId(sessionId)
@@ -158,6 +181,7 @@ public final class ChatTranscripts {
 		boolean ownRun = open && shown.isBusy();
 
 		ChatProcessor.AIProcessingState running = RunStateFrame.runInFlight(sessionId);
+		response.setAsksAnother(running != null && !person.equals(running.getAccount()));
 		String messagesJson = null;
 		if (running != null) {
 			ConversationLog runLog = running.getConversationLog();
@@ -189,6 +213,7 @@ public final class ChatTranscripts {
 			}
 			turns = conv.getTurns();
 			response.setTurnsJson(serializeTurns(turns));
+			response.setMissingFiles(MessageFiles.missing(session, person, turns));
 			describeLastPrompt(response, turns);
 			describeRuns(response, runs, turns);
 		}
@@ -367,9 +392,9 @@ public final class ChatTranscripts {
 	 * composer selects when the conversation is opened.
 	 *
 	 * <p>
-	 * A run in flight is asked first: it knows what its sender chose before anything of it is
+	 * A run in flight is asked first: it knows what its sender chose before the model of its turn is
 	 * recorded. A model it was sent without is read from its own turn only - the last one, unless that
-	 * belongs to a recorded run - so that the choices of two runs are never mixed. Without a run in
+	 * belongs to a run that has ended - so that the choices of two runs are never mixed. Without a run in
 	 * flight, the agent is the one of the last recorded run and the model the one of the last turn that
 	 * has one: {@link PersistedTurn#getModel()} is the model the run was started with, which a failover
 	 * does not change.
@@ -390,7 +415,8 @@ public final class ChatTranscripts {
 			agent = StringServices.nonEmpty(chosen.agent());
 			model = StringServices.nonEmpty(chosen.model());
 			PersistedTurn last = turns.isEmpty() ? null : turns.get(turns.size() - 1);
-			if (model == null && last != null && !runs.containsKey(last.getId())) {
+			ChatHistoryService.RecordedRun record = last == null ? null : runs.get(last.getId());
+			if (model == null && last != null && (record == null || record.endedAt() == null)) {
 				model = StringServices.nonEmpty(last.getModel());
 			}
 		} else {

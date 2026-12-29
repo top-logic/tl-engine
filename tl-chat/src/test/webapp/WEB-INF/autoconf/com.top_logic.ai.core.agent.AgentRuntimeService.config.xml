@@ -16,6 +16,7 @@
 			>
 				<agent-overrides>
 					<agent name="TestChatPlanner" model="scripted/test-scripted-model"/>
+					<agent name="TestFileReader" model="scripted/test-scripted-model"/>
 					<agent name="TestTurnLimitedAgent" model="scripted/test-scripted-model" max-turns="1" reasoning-effort="max"/>
 					<agent name="TestHeadlessLead" model="scripted/test-scripted-model"/>
 					<agent name="TestHeadlessWorker" model="scripted/test-scripted-model"/>

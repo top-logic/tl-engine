@@ -18,9 +18,11 @@ A turn (`tl.ai.execution:Turn`, table `AgentTurn`) belongs to its run (`Turn#exe
 | `inputTokens`, `outputTokens`, `thinkingTokens`, `cacheReadTokens`, `cacheWriteTokens` | what the turn billed |
 | `question`, `answer` | the text the user wrote and the text the agent answered |
 | `rating`, `ratingNote`, `ratedAt` | the user's rating of the answer (`tl.ai.execution:TurnRating`, `UP` or `DOWN`), the text written with it, and when |
-| `content` | the further parts of the turn (tool calls, thinking, system events, ...) as JSON |
+| `content` | the further parts of the turn (tool calls, thinking, system events, the files of the message, ...) as JSON |
 
 The derived attribute `AgentExecution#transcriptHtml` renders the turns of a run as a readable transcript. A reloaded chat rebuilds its conversation from the turns of the session's top-level runs (`AgentExecutionStore.conversationTurns`); the turns of a subagent's run are not part of the conversation.
+
+**Files.** The files a user sent with a message are `tl.ai.execution:AgentFile` objects in `AgentSession#files`. The turn records identifier, name, type and size of each (`Part.FilePart`), not the content. The transcript therefore still names a file that was deleted. The chat shows the files at the message, also after a reload ([attachments](doc:ai/chat-ui#attachments)).
 
 **Rating.** The thumbs of an answer in the chat write the rating to its turn (`ChatHistoryService.rate`, `AgentExecutionStore.rateTurn`): rating, note and time are set together, and withdrawing a rating clears all three. Regenerating an answer or editing an earlier message drops the turns that follow, with their ratings (`AgentExecutionStore.truncateConversation`).
 
@@ -41,6 +43,21 @@ all(`tl.ai.execution:Turn`)
 A script that applies the access rights of the acting account sees only the turns of the sessions it may read; an administrator and a script without access checks see all.
 
 **The token count of a chat** is the sum over its top-level runs (`ChatHistoryService.tokenUsage`), computed from the runs rather than stored on the session, so it stays right after a truncation.
+
+## The status of a run
+
+`AgentExecution#status` (`tl.ai.execution:ExecutionStatus`):
+
+| Status | Meaning |
+|---|---|
+| `WAITING` | the message of a chat is recorded, its run waits for a worker ([the chat pool](doc:ai/limits-and-caching#the-chat-pool)). `startedAt` is the time of the send until the run starts, `durationSeconds` is empty |
+| `RUNNING` | the agent works |
+| `COMPLETE` | the agent answered |
+| `ERROR` | the run failed, or the process ended while it ran or waited |
+| `CANCELLED` | somebody stopped the run, also while it waited |
+| `REJECTED` | a limit refused or ended the run, or its answer was refused |
+
+A run that ended without having started has its end as `startedAt`, so the time it waited is no duration.
 
 ## The session settings
 
@@ -84,7 +101,7 @@ What belongs to one object is a derived attribute of it, e.g. `AgentExecution#du
 
 ## In the administration
 
-The React administration shows these records under *Administration > AI > Activity*, read-only but for the request to cancel a running run. One selection of the period applies to all tabs:
+The React administration shows these records under *Administration > AI > Activity*, read-only but for the request to cancel a run that works or waits. One selection of the period applies to all tabs:
 
 - *Overview*: what is running and what waits for an answer now, and the failures, runs, tokens and costs of the period, each figure with the list behind it. The list behind the tokens shows the runs that are still stored, so its sum can be lower than the figure.
 - *Sessions*: the sessions of the period; the details hold the data of the session, its settings and its runs.

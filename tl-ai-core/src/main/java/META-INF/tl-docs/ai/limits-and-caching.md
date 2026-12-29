@@ -75,7 +75,7 @@ With a budget that one call spends, the second call is refused. For example in `
 
 ### The chat pool
 
-`ChatRunExecutor` (`tl-chat`) is the pool the chat's runs execute on, a `BoundedWorkerPool`, and the configuration decides which pool it builds. The pool belongs to the service `ChatThreads` (active with `tl-chat`), which also owns the workers writing the conversations' frames to the browser windows and ends both when the application stops; a send or a stream arriving while the service is not running is refused like a send that finds no room:
+`ChatRunExecutor` (`tl-chat`) is the pool the chat's runs execute on, a `BoundedWorkerPool`, and the configuration decides which pool it builds. The pool belongs to the service `ChatThreads` (active with `tl-chat`), which also owns the workers writing the conversations' frames to the browser windows and ends them when the application stops; a send or a stream arriving while the service is not running is refused like a send that finds no room:
 
 | `chat-workers` | `chat-queue` | The pool |
 |---|---|---|
@@ -86,7 +86,13 @@ With a budget that one call spends, the second call is refused. For example in `
 
 A ceiling makes a send **wait**, because somebody who asked a question wants the answer late rather than not at all. Only the last two rows refuse: `ChatProcessor.sendMessage` asks `ChatRunExecutor.hasRoom()` before it writes anything down and answers `SendResult.rejected(reason)`, which the `send` command of the chat controls answers with `{"status":"rejected","reason":"..."}`; the React client throws a `RefusedError` and shows the sentence in the composer's notice strip. Between that check and the submit another request can take the last place; `ChatRunExecutor.submit` then throws `NoRoom`, and the refusal is said in the conversation, under the user's message.
 
-**A waiting send is told so.** `ChatProcessor.sendMessage` submits the run with `ChatRunExecutor.submit(task, position)` (`BoundedWorkerPool.submit(Runnable, IntConsumer)`): a send that finds no idle worker gets a `run_waiting` frame (`RunWaitingEvent`: `sessionId`, `position` from 1, `text` worded in the sender's language from `WAITING_FOR_WORKER__POSITION`), the chat shows the text in the composer's notice strip, and the frame is sent again with the new place whenever an earlier waiting run starts. When the run leaves the queue - it starts, or the user stops it (`BoundedWorkerPool.stopWatching`) - a frame with position `0` takes the line down, as does the run's `run_started`. The `run_state` frame carries the notice as `waiting`, for a window that connects while the run waits.
+**A waiting send is told so.** `ChatProcessor.sendMessage` submits the run with `ChatRunExecutor.submit(task, position, dropped)` (`BoundedWorkerPool.submit(Runnable, IntConsumer, Runnable)`): a send that finds no idle worker gets a `run_waiting` frame (`RunWaitingEvent`: `sessionId`, `position` from 1, `text` worded in the sender's language from `WAITING_FOR_WORKER__POSITION`), the chat shows the text in the composer's notice strip, and the frame is sent again with the new place whenever an earlier waiting run leaves the queue. When the run leaves the queue - it starts, or it is stopped - a frame with position `0` takes the line down, as does the run's `run_started`. The `run_state` frame carries the notice as `waiting`, for a window that connects while the run waits.
+
+**A waiting message is on record.** From the moment it is sent, its turn and its files belong to an `AgentExecution` with the status `WAITING` (`AgentExecutionStore.recordWaitingRun`). The run that starts continues this record: `RUNNING`, with the time of the start as `startedAt`. A run that never starts ends it: `REJECTED` when a limit refuses it, `CANCELLED` when it is stopped, `ERROR` when it fails. When the process ends while the message waits, the next startup closes the record as interrupted, and the message can be answered again; a shutdown of `ChatThreads` alone closes it the same way at once, and starts no waiting run any more.
+
+**A stopped waiting run leaves the queue at once** (`BoundedWorkerPool.withdraw`): its record ends as `CANCELLED` and the chat takes the next message while the other runs go on, the runs behind it move up, and no worker gets it. This holds for the stop button and for every stop that sets the cancel marker (`AgentExecutionStore.requestCancel`: TL-Script, the agent activity, the deletion of the chat), told to this node by `ChangeListener.onCancelRequested`; a marker set on another node is read within about two seconds (`CancelSignalObserver`).
+
+A waiting run is no run at work: neither the per-account cap nor the monitor's figure of running runs counts it.
 
 ### The tool pool
 

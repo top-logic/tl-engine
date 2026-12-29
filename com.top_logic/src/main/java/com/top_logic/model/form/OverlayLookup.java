@@ -42,4 +42,19 @@ public interface OverlayLookup {
 	 * </p>
 	 */
 	Iterable<? extends TLObject> getOverlays();
+
+	/**
+	 * Whether saving the edit deletes the given object: its row was removed, or it is part of a
+	 * removed object.
+	 *
+	 * <p>
+	 * A cross-object constraint ignores such an object, although it is still stored.
+	 * </p>
+	 *
+	 * @param object
+	 *        A stored object, a new object, or an overlay standing for one of them.
+	 */
+	default boolean isDeleted(TLObject object) {
+		return false;
+	}
 }

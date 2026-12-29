@@ -9,6 +9,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -54,6 +56,13 @@ import com.top_logic.model.util.Pointer;
  * {@link #removeOverlay(TLObject) removed}, but none of its constraints is evaluated, and it is
  * {@link #getValidation(TLObject, TLStructuredTypePart) free of errors}.
  * </p>
+ *
+ * <p>
+ * The checks read the values of the whole edit: besides the registered overlays, the ones of the
+ * {@link #addEdits(OverlayLookup) further edits} saved together with them, e.g. the parts edited in
+ * a dialog that was confirmed and closed. Only registered overlays are checked and
+ * {@link #getExistingOverlay(TLObject) found} from outside.
+ * </p>
  */
 public class FormValidationModel implements OverlayLookup {
 
@@ -69,6 +78,12 @@ public class FormValidationModel implements OverlayLookup {
 	 *           would be mistaken for its own overlay.
 	 */
 	private final List<TLObject> _allOverlays = new ArrayList<>();
+
+	/** The object each of {@link #_allOverlays} edits, <code>null</code> for a create overlay. */
+	private final Map<TLObject, TLObject> _editedByOverlay = new IdentityHashMap<>();
+
+	/** See {@link #addEdits(OverlayLookup)}. */
+	private final List<OverlayLookup> _edits = new ArrayList<>();
 
 	/** All constraint entries, grouped by owning (object, attribute). */
 	private final Map<PointerKey, List<ConstraintEntry>> _constraintsByOwner = new HashMap<>();
@@ -95,6 +110,7 @@ public class FormValidationModel implements OverlayLookup {
 	 */
 	public void addOverlay(TLObject overlay, TLObject editedBase) {
 		_allOverlays.add(overlay);
+		_editedByOverlay.put(overlay, editedBase);
 		if (editedBase != null) {
 			_overlaysByEdited.put(editedBase, overlay);
 		}
@@ -111,7 +127,17 @@ public class FormValidationModel implements OverlayLookup {
 	 */
 	public void removeOverlay(TLObject overlay) {
 		_allOverlays.removeIf(registered -> registered == overlay);
-		_overlaysByEdited.values().removeIf(registered -> registered == overlay);
+		TLObject editedBase = _editedByOverlay.remove(overlay);
+		if (editedBase != null && _overlaysByEdited.get(editedBase) == overlay) {
+			_overlaysByEdited.remove(editedBase);
+			// An overlay edited in a dialog on top of the removed one shares its identity.
+			for (TLObject other : _allOverlays) {
+				TLObject otherBase = _editedByOverlay.get(other);
+				if (editedBase.equals(otherBase)) {
+					_overlaysByEdited.put(otherBase, other);
+				}
+			}
+		}
 
 		// Remove all constraint entries owned by this overlay.
 		List<ConstraintEntry> removed = new ArrayList<>();
@@ -149,17 +175,50 @@ public class FormValidationModel implements OverlayLookup {
 	 * @implNote Compares by identity, see {@link #_allOverlays}.
 	 */
 	private boolean isRegistered(TLObject object) {
-		for (TLObject overlay : _allOverlays) {
-			if (overlay == object) {
+		return _editedByOverlay.containsKey(object);
+	}
+
+	@Override
+	public Iterable<? extends TLObject> getOverlays() {
+		return _allOverlays;
+	}
+
+	@Override
+	public boolean isDeleted(TLObject object) {
+		for (OverlayLookup edits : _edits) {
+			if (edits.isDeleted(object)) {
 				return true;
 			}
 		}
 		return false;
 	}
 
-	@Override
-	public Iterable<? extends TLObject> getOverlays() {
-		return _allOverlays;
+	/**
+	 * Lets the checks see further objects edited and deleted by the edit this model validates, which
+	 * are not {@link #addOverlay(TLObject, TLObject) registered} and therefore not checked
+	 * themselves.
+	 *
+	 * <p>
+	 * Where several overlays edit the same object, the checks see the innermost one: the overlay of a
+	 * dialog, not the one of the row the dialog was opened from.
+	 * </p>
+	 *
+	 * @param edits
+	 *        The overlays to consider, and the source of the {@link #isDeleted(TLObject) deleted
+	 *        objects}. Its contents may change; {@link #revalidateErrors()} announces changes
+	 *        that may resolve a conflict.
+	 *
+	 * @see #removeEdits(OverlayLookup)
+	 */
+	public void addEdits(OverlayLookup edits) {
+		_edits.add(edits);
+	}
+
+	/**
+	 * Removes a lookup added by {@link #addEdits(OverlayLookup)}.
+	 */
+	public void removeEdits(OverlayLookup edits) {
+		_edits.remove(edits);
 	}
 
 	/**
@@ -315,6 +374,26 @@ public class FormValidationModel implements OverlayLookup {
 		revalidate(all);
 	}
 
+	/**
+	 * Re-runs the checks of all attributes that currently report an error or a warning.
+	 *
+	 * <p>
+	 * To be called when an object that is not registered was changed or deleted: only a check that
+	 * failed can become valid by a deletion.
+	 * </p>
+	 */
+	public void revalidateErrors() {
+		Set<ConstraintEntry> failed = new HashSet<>();
+		for (Map.Entry<PointerKey, ValidationResult> result : _validationResults.entrySet()) {
+			if (!ValidationResult.VALID.equals(result.getValue())) {
+				failed.addAll(_constraintsByOwner.getOrDefault(result.getKey(), List.of()));
+			}
+		}
+		if (!failed.isEmpty()) {
+			revalidate(failed);
+		}
+	}
+
 	private void validateAllFor(TLObject overlay) {
 		TLStructuredType type = (TLStructuredType) overlay.tType();
 		if (type == null) return;
@@ -336,10 +415,18 @@ public class FormValidationModel implements OverlayLookup {
 	 * An attribute of an object that was deleted becomes valid without being checked, so that an
 	 * error reported before is withdrawn from the {@link ConstraintValidationListener}s.
 	 * </p>
+	 *
+	 * <p>
+	 * The checks of an attribute always run together, since they have a common result. A failed check
+	 * that depends on the same attribute of another registered overlay is a conflict of both objects:
+	 * the checks of the other one run as well, so that both report it. Each check runs at most once
+	 * per call.
+	 * </p>
 	 */
 	private void revalidate(Set<ConstraintEntry> toCheck) {
 		Set<ConstraintEntry> evaluated = new HashSet<>();
 		Set<ConstraintEntry> current = toCheck;
+		OverlayLookup edits = new AllEdits();
 
 		while (!current.isEmpty()) {
 			Set<ConstraintEntry> next = new HashSet<>();
@@ -349,7 +436,10 @@ public class FormValidationModel implements OverlayLookup {
 			for (ConstraintEntry entry : current) {
 				if (evaluated.contains(entry)) continue;
 				PointerKey key = new PointerKey(entry.getObject(), entry.getAttribute());
-				grouped.computeIfAbsent(key, k -> new ArrayList<>()).add(entry);
+				List<ConstraintEntry> entries = _constraintsByOwner.get(key);
+				if (entries != null) {
+					grouped.put(key, entries);
+				}
 			}
 
 			for (var groupEntry : grouped.entrySet()) {
@@ -359,7 +449,7 @@ public class FormValidationModel implements OverlayLookup {
 
 				evaluated.addAll(entries);
 				ValidationResult validationResult =
-					object.tValid() ? check(entries) : ValidationResult.VALID;
+					object.tValid() ? check(entries, edits, next) : ValidationResult.VALID;
 
 				// Store result internally.
 				PointerKey resultKey = new PointerKey(object, attribute);
@@ -380,6 +470,7 @@ public class FormValidationModel implements OverlayLookup {
 				}
 			}
 
+			next.removeAll(evaluated);
 			current = next;
 		}
 	}
@@ -389,8 +480,13 @@ public class FormValidationModel implements OverlayLookup {
 	 *
 	 * @param entries
 	 *        The checks to run, all of them owned by the same attribute of the same object.
+	 * @param edits
+	 *        The values the checks see.
+	 * @param conflicting
+	 *        Receives the checks of the objects a failed check conflicts with.
 	 */
-	private ValidationResult check(List<ConstraintEntry> entries) {
+	private ValidationResult check(List<ConstraintEntry> entries, OverlayLookup edits,
+			Set<ConstraintEntry> conflicting) {
 		List<ResKey> errors = new ArrayList<>();
 		List<ResKey> warnings = new ArrayList<>();
 		boolean mandatoryFailed = false;
@@ -402,13 +498,14 @@ public class FormValidationModel implements OverlayLookup {
 			}
 
 			// Execute check.
-			ResKey result = check(entry);
+			ResKey result = check(entry, edits);
 
 			// Trace dependencies.
-			Set<Pointer> newDeps = traceDependencies(entry);
+			Set<Pointer> newDeps = traceDependencies(entry, edits);
 			updateDependencies(entry, newDeps);
 
 			if (result != null) {
+				addConflicting(conflicting, entry);
 				if (entry.getType() == ConstraintType.ERROR) {
 					errors.add(result);
 					if (entry.getCheck() instanceof MandatoryConstraintCheck) {
@@ -427,15 +524,33 @@ public class FormValidationModel implements OverlayLookup {
 	}
 
 	/**
+	 * Adds the checks of the attribute of the given check in all other registered overlays the given
+	 * check depends on.
+	 */
+	private void addConflicting(Set<ConstraintEntry> result, ConstraintEntry entry) {
+		TLStructuredTypePart definition = entry.getAttribute().getDefinition();
+		for (Pointer dependency : entry.getDependencies()) {
+			if (dependency.object() != entry.getObject()
+				&& dependency.attribute().getDefinition().equals(definition)) {
+				List<ConstraintEntry> entries =
+					_constraintsByOwner.get(new PointerKey(dependency.object(), dependency.attribute()));
+				if (entries != null) {
+					result.addAll(entries);
+				}
+			}
+		}
+	}
+
+	/**
 	 * Executes the given check on the values entered in the form: an attribute of another edited
 	 * object is read from the overlay of this object.
 	 *
 	 * @implNote The reads are not reported to a scope open outside: the result is announced to the
 	 *           {@link ConstraintValidationListener}s, and what it depends on is recorded by
-	 *           {@link #traceDependencies(ConstraintEntry)}.
+	 *           {@link #traceDependencies(ConstraintEntry, OverlayLookup)}.
 	 */
-	private ResKey check(ConstraintEntry entry) {
-		try (TracingScope scope = TracingScope.open(null, this)) {
+	private ResKey check(ConstraintEntry entry, OverlayLookup edits) {
+		try (TracingScope scope = TracingScope.open(null, edits)) {
 			return entry.getCheck().check(entry.getObject(), entry.getAttribute());
 		}
 	}
@@ -457,14 +572,14 @@ public class FormValidationModel implements OverlayLookup {
 	 * overlay of the object read.
 	 * </p>
 	 */
-	private Set<Pointer> traceDependencies(ConstraintEntry entry) {
+	private Set<Pointer> traceDependencies(ConstraintEntry entry, OverlayLookup edits) {
 		Set<Pointer> deps = new HashSet<>();
-		Sink<Pointer> trace = pointer -> deps.add(toOverlay(pointer));
+		Sink<Pointer> trace = pointer -> deps.add(toOverlay(pointer, edits));
 		TLObject object = entry.getObject();
 		TLStructuredTypePart attribute = entry.getAttribute();
-		entry.getCheck().traceDependencies(object, attribute, trace, this);
+		entry.getCheck().traceDependencies(object, attribute, trace, edits);
 		if (attribute.getStorageImplementation() instanceof StorageWithFallback fallback) {
-			fallback.traceFallbackValue(object, attribute, trace, this);
+			fallback.traceFallbackValue(object, attribute, trace, edits);
 		}
 		return deps;
 	}
@@ -472,8 +587,8 @@ public class FormValidationModel implements OverlayLookup {
 	/**
 	 * The given pointer, with its object replaced by its overlay, if there is one.
 	 */
-	private Pointer toOverlay(Pointer pointer) {
-		TLObject overlay = getExistingOverlay(pointer.object());
+	private static Pointer toOverlay(Pointer pointer, OverlayLookup edits) {
+		TLObject overlay = edits.getExistingOverlay(pointer.object());
 		if (overlay == null || overlay == pointer.object()) {
 			return pointer;
 		}
@@ -544,6 +659,91 @@ public class FormValidationModel implements OverlayLookup {
 		Set<ConstraintEntry> entries = _dependencyMap.get(new PointerKey(object, attribute));
 		if (entries != null) {
 			result.addAll(entries);
+		}
+	}
+
+	/**
+	 * The edit as the checks see it: the registered overlays and the ones of the
+	 * {@link FormValidationModel#addEdits(OverlayLookup) further edits}, each edited object being
+	 * represented by its innermost overlay.
+	 *
+	 * <p>
+	 * The overlays are collected when first asked for; an instance is used for a single validation.
+	 * </p>
+	 */
+	private final class AllEdits implements OverlayLookup {
+
+		/** The innermost overlay by the object it finally edits. */
+		private Map<TLObject, TLObject> _innermost;
+
+		/** All overlays, compared by identity. */
+		private Set<TLObject> _overlays;
+
+		AllEdits() {
+			super();
+		}
+
+		@Override
+		public TLObject getExistingOverlay(TLObject object) {
+			collect();
+			if (_overlays.contains(object)) {
+				return object;
+			}
+			return _innermost.get(TLFormObjectBase.editedObject(object));
+		}
+
+		@Override
+		public Iterable<? extends TLObject> getOverlays() {
+			collect();
+			return _innermost.values();
+		}
+
+		@Override
+		public boolean isDeleted(TLObject object) {
+			return FormValidationModel.this.isDeleted(object);
+		}
+
+		private void collect() {
+			if (_innermost != null) {
+				return;
+			}
+			_innermost = new LinkedHashMap<>();
+			_overlays = Collections.newSetFromMap(new IdentityHashMap<>());
+			for (TLObject overlay : _allOverlays) {
+				TLObject editedBase = _editedByOverlay.get(overlay);
+				add(overlay, editedBase == null ? overlay : editedBase, true);
+			}
+			for (OverlayLookup edits : _edits) {
+				for (TLObject overlay : edits.getOverlays()) {
+					add(overlay, overlay, false);
+				}
+			}
+		}
+
+		private void add(TLObject overlay, TLObject edited, boolean registered) {
+			if (!_overlays.add(overlay)) {
+				return;
+			}
+			TLObject original = TLFormObjectBase.editedObject(edited);
+			TLObject other = _innermost.get(original);
+			if (other != null) {
+				int inner = depth(overlay) - depth(other);
+				if (inner < 0 || (inner == 0 && !registered)) {
+					return;
+				}
+			}
+			_innermost.put(original, overlay);
+		}
+
+		/** The number of overlays between the given one and the object finally edited. */
+		private static int depth(TLObject overlay) {
+			int result = 0;
+			TLObject current = overlay;
+			while (current instanceof TLFormObjectBase form && !form.isCreate() && form.getEditedObject() != null) {
+				current = form.getEditedObject();
+				result++;
+			}
+			return result;
 		}
 	}
 

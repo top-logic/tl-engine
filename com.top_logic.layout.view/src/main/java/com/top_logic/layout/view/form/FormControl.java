@@ -365,8 +365,18 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 		}
 		if (_rowLevel == null) {
 			_rowLevel = new EditLevel();
+			connect(_rowLevel, _validationModel);
 		}
 		return _rowLevel;
+	}
+
+	/**
+	 * Lets the checks of the form see what is edited on the given level, and the checks of a dialog
+	 * on top of the level what is edited in the form.
+	 */
+	private static void connect(EditLevel level, FormValidationModel validationModel) {
+		level.setValidation(validationModel);
+		validationModel.addEdits(level);
 	}
 
 	/**
@@ -1941,6 +1951,9 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 			putState(VALID, Boolean.valueOf(_validationModel.isValid()));
 		};
 		_validationModel = new FormValidationModel();
+		if (_level != null) {
+			connect(_level, _validationModel);
+		}
 		_validationModel.addOverlay(_overlay, _currentObject);
 		_validationModel.addConstraintValidationListener(_validityListener);
 		putState(VALID, Boolean.valueOf(_validationModel.isValid()));

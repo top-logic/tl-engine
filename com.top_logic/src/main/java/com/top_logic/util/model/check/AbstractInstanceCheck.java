@@ -9,6 +9,7 @@ import com.top_logic.basic.col.Sink;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.layout.provider.MetaLabelProvider;
+import com.top_logic.model.TLModelPart;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.resources.TLTypePartResourceProvider;
@@ -67,7 +68,31 @@ public abstract class AbstractInstanceCheck implements InstanceCheck {
 	 */
 	protected final ResKey withLocation(TLObject object, ResKey problem) {
 		return I18NConstants.ERROR_CONSTRAINT_VIOLATED__OBJECT_ATTRIBUTE_MESSAGE.fill(label(object), label(_attribute),
-			problem);
+			withLabels(problem));
+	}
+
+	/**
+	 * The given message with each object it names replaced by its label.
+	 *
+	 * <p>
+	 * The message is displayed after the transaction failed: an object created in it has no label
+	 * then.
+	 * </p>
+	 */
+	private ResKey withLabels(ResKey message) {
+		Object[] arguments = message.arguments();
+		if (arguments == null) {
+			return message;
+		}
+		Object[] labels = arguments.clone();
+		boolean changed = false;
+		for (int n = 0; n < labels.length; n++) {
+			if (labels[n] instanceof TLObject object && !(object instanceof TLModelPart)) {
+				labels[n] = label(object);
+				changed = true;
+			}
+		}
+		return changed ? message.plain().asResKeyN().fill(labels) : message;
 	}
 
 	/**

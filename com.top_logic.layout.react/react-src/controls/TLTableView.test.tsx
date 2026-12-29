@@ -383,6 +383,15 @@ describe('a focus request of the server', () => {
     outside.remove();
   });
 
+  it('brings the cell into view that takes the focus', async () => {
+    const revealed = await revealedDuring(async () => {
+      mountTable({ selectedRows: [1], [FOCUS_REQUEST]: { id: 4, index: 1, editor: true, col: COL_NAME } });
+      await settle();
+    });
+
+    expect(revealed).toEqual([document.querySelector(`[data-row="r1"][data-col="${COL_NAME}"]`)]);
+  });
+
   it('moves the focus onto the grid for a row without an editor', async () => {
     mountTable({ selectedRows: [1], [FOCUS_REQUEST]: { id: 2, index: 1, editor: false } });
     await settle();
@@ -871,10 +880,23 @@ describe('the scroll padding of the body of a table', () => {
     expect(body().style.scrollPaddingInlineStart).toBe('100px');
   });
 
-  it('is not set while no column is frozen', () => {
+  it('is not set while no column is frozen or pinned', () => {
     mountTable({});
 
     expect(body().style.scrollPaddingInlineStart).toBe('');
+    expect(body().style.scrollPaddingInlineEnd).toBe('');
+  });
+
+  it('keeps the width of the pinned columns clear at the end', () => {
+    mountTable({
+      columns: [
+        { name: COL_NAME, label: 'Name', width: 100, sortable: false },
+        { name: 'copy', label: '', width: 40, sortable: false, pinnedEnd: true },
+        { name: 'delete', label: '', width: 48, sortable: false, pinnedEnd: true },
+      ],
+    });
+
+    expect(body().style.scrollPaddingInlineEnd).toBe('88px');
   });
 });
 

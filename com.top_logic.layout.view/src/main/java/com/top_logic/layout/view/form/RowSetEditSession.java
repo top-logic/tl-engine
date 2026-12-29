@@ -637,6 +637,9 @@ public class RowSetEditSession implements FormParticipant {
 		}
 
 		_validationModel = _owner.validationModel();
+		if (isNested() && _validationModel != null) {
+			_validationModel.addEdits(_level);
+		}
 		_fieldModel = new CompositionFieldModel(new ArrayList<>(overlayList), _binding.getBoundPart());
 		for (TLObjectOverlay rowOverlay : overlayList) {
 			_rowModels.add(observeRow(rowOverlay));
@@ -1070,6 +1073,10 @@ public class RowSetEditSession implements FormParticipant {
 			for (ConstraintValidationListener listener : _validationListeners) {
 				_validationModel.removeConstraintValidationListener(listener);
 			}
+			if (isNested()) {
+				// What was not committed is not saved, the checks do not see it any longer.
+				_validationModel.removeEdits(_level);
+			}
 			for (CompositionRowModel row : _rowModels) {
 				unwatchValidation(_validationModel, row.getRowObject());
 			}
@@ -1077,6 +1084,9 @@ public class RowSetEditSession implements FormParticipant {
 				if (isOwnEditedObject(edited)) {
 					unwatchValidation(_validationModel, edited);
 				}
+			}
+			if (isNested()) {
+				_validationModel.revalidateErrors();
 			}
 			_validationModel = null;
 		}
@@ -1102,6 +1112,10 @@ public class RowSetEditSession implements FormParticipant {
 		}
 		_originalPersistentObjects = null;
 		_unpublished.clear();
+		if (_level != null && _binding.getBoundPart() == null) {
+			// Only the value of an attribute keeps the removal in the form.
+			_removedObjects.forEach(_level::undelete);
+		}
 		_removedObjects.clear();
 		_removedNewObjects.clear();
 		_places.clear();
@@ -2399,9 +2413,13 @@ public class RowSetEditSession implements FormParticipant {
 		_rowModels.clear();
 		_rowModels.addAll(models);
 		for (CompositionRowModel model : dropped) {
+			if (storedObject(model.getRowObject()) == null) {
+				recordRemoved(model.getRowObject());
+			}
 			dropRowModel(model);
 		}
 		_originalPersistentObjects = originals;
+		_removedObjects.forEach(_level::undelete);
 		_removedObjects.clear();
 		_unpublished.clear();
 		_fieldModel.resetOriginalRows(rows);
@@ -2904,6 +2922,7 @@ public class RowSetEditSession implements FormParticipant {
 	private TLObjectOverlay createCopy(TLObject rowObject, TLObject container, TLReference reference) {
 		TLObject source = baseObject(rowObject);
 		TLObjectOverlay[] copy = new TLObjectOverlay[1];
+		List<TLObject> parts = new ArrayList<>();
 		CopyOperation operation = CopyOperation.initial()
 			.setTransient(Boolean.TRUE)
 			.withSecurity(Boolean.TRUE)
@@ -2913,7 +2932,12 @@ public class RowSetEditSession implements FormParticipant {
 					// A part of the row: a new object of this level within the copy of its
 					// container, as a part created in the dialog of a composition is, so that an
 					// edit of the part on a nested level reaches it when confirmed.
-					return orig.tType() instanceof TLClass type ? _level.create(type, context) : null;
+					if (!(orig.tType() instanceof TLClass type)) {
+						return null;
+					}
+					TLObject part = _level.create(type, context);
+					parts.add(part);
+					return part;
 				}
 				copy[0] = _level.create((TLClass) orig.tType(), container);
 				// The copied values are values of the new object, not changes of the row.
@@ -2922,6 +2946,8 @@ public class RowSetEditSession implements FormParticipant {
 		operation.setContext(container, reference);
 		operation.copyReference(source);
 		operation.finish();
+		// No editor shows the parts, but they are saved with the copy.
+		parts.forEach(_level::keep);
 		return copy[0];
 	}
 
@@ -3056,8 +3082,8 @@ public class RowSetEditSession implements FormParticipant {
 				break;
 			}
 			TLObjectOverlay row = (TLObjectOverlay) _level.buffer(stored);
+			forgetRemoved(row);
 			_rowModels.add(observeRow(row));
-			_removedObjects.remove(stored);
 			currentList.add(row);
 			added.add(row);
 		}
@@ -3296,18 +3322,16 @@ public class RowSetEditSession implements FormParticipant {
 		_fieldModel.setValue(currentList);
 		// A change of the rows is an input in the row set: its errors are shown from now on.
 		_fieldModel.setRevealed(true);
+		// The checks running when the first row is dropped see the removal of all of them.
+		removedRows.forEach(this::recordRemoved);
 		for (CompositionRowModel removedModel : removedModels) {
 			dropRowModel(removedModel);
 		}
+		revalidateErrors();
 		Set<TLObject> removedNew = Collections.newSetFromMap(new IdentityHashMap<>());
 		for (TLObject removedRow : removedRows) {
-			TLObject stored = storedObject(removedRow);
-			if (stored != null) {
-				_removedObjects.add(stored);
-			} else {
-				TLObject newObject = baseObject(removedRow);
-				_removedNewObjects.add(newObject);
-				removedNew.add(newObject);
+			if (storedObject(removedRow) == null) {
+				removedNew.add(baseObject(removedRow));
 				removedNew.add(removedRow);
 			}
 		}
@@ -3489,22 +3513,60 @@ public class RowSetEditSession implements FormParticipant {
 		for (TLObject row : rows) {
 			CompositionRowModel rowModel = models.remove(row);
 			if (rowModel == null) {
+				forgetRemoved(row);
 				rowModel = observeRow((TLObjectOverlay) row);
-				_removedObjects.remove(baseObject(row));
-				_removedNewObjects.remove(baseObject(row));
 			}
 			_rowModels.add(rowModel);
 		}
 		_fieldModel.setValue(rows);
+		models.keySet().forEach(this::recordRemoved);
 		for (CompositionRowModel removedRow : models.values()) {
 			dropRowModel(removedRow);
-			TLObject stored = storedObject(removedRow.getRowObject());
-			if (stored != null) {
-				_removedObjects.add(stored);
-			}
 		}
+		revalidateErrors();
 		dropNewObjects(models.values());
 		membershipChanged(rows);
+	}
+
+	/**
+	 * Records that the given row was removed, before its model is
+	 * {@link #dropRowModel(CompositionRowModel) dropped}: the checks that run then see what the save
+	 * deletes.
+	 */
+	private void recordRemoved(TLObject row) {
+		TLObject stored = storedObject(row);
+		if (stored != null) {
+			_removedObjects.add(stored);
+			if (_binding.getRemoveMode() == RowSetBinding.RemoveMode.DELETE) {
+				_level.delete(stored);
+			}
+		} else {
+			TLObject newObject = baseObject(row);
+			_removedNewObjects.add(newObject);
+			if (!_level.isHeld(row, _levelListener)) {
+				_level.delete(newObject);
+			}
+		}
+	}
+
+	/**
+	 * Takes back {@link #recordRemoved(TLObject)} for a row that comes back.
+	 */
+	private void forgetRemoved(TLObject row) {
+		TLObject object = baseObject(row);
+		_removedObjects.remove(object);
+		_removedNewObjects.remove(object);
+		_level.undelete(object);
+	}
+
+	/**
+	 * Re-runs the failed checks after rows were removed: the parts of a removed row, which are no rows,
+	 * may have been in conflict with an edited object.
+	 */
+	private void revalidateErrors() {
+		if (_validationModel != null) {
+			_validationModel.revalidateErrors();
+		}
 	}
 
 	/**
@@ -3516,9 +3578,7 @@ public class RowSetEditSession implements FormParticipant {
 		for (CompositionRowModel removedRow : removedRows) {
 			TLObject row = removedRow.getRowObject();
 			if (storedObject(row) == null) {
-				TLObject newObject = baseObject(row);
-				_removedNewObjects.add(newObject);
-				removedNew.add(newObject);
+				removedNew.add(baseObject(row));
 				removedNew.add(row);
 			}
 		}
@@ -3906,6 +3966,8 @@ public class RowSetEditSession implements FormParticipant {
 			for (TLStructuredTypePart part : parts) {
 				validationModel.onValueChanged(buffer, part);
 			}
+			// The commit may have changed or deleted objects that are not registered.
+			validationModel.revalidateErrors();
 		}
 		if (rowModel != null) {
 			for (Listener listener : new ArrayList<>(_listeners)) {

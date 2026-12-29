@@ -325,6 +325,11 @@ public final class TracingScope implements AutoCloseable {
 			}
 			return result;
 		}
+
+		@Override
+		public boolean isDeleted(TLObject object) {
+			return _outer != null && _outer.isDeleted(object);
+		}
 	}
 
 }

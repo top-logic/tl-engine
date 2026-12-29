@@ -15,6 +15,12 @@
 							multiple="true"
 							type="Item"
 						/>
+						<reference name="mixedReferers"
+							inverse-reference="mixed"
+							kind="backwards"
+							multiple="true"
+							type="Base"
+						/>
 					</attributes>
 				</class>
 				<class name="Base"
@@ -48,6 +54,38 @@
 						<reference name="chainStorage"
 							type="Target"
 						/>
+						<reference name="mixed"
+							abstract="true"
+							type="Target"
+						/>
+						<reference name="splitStorage"
+							abstract="true"
+							type="Target"
+						/>
+						<reference name="splitFallback"
+							type="Target"
+						/>
+						<reference name="split"
+							type="Target"
+						>
+							<annotations>
+								<storage-algorithm>
+									<fallback-storage
+										fallback-attribute="splitFallback"
+										storage-attribute="splitStorage"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</reference>
+						<property name="stored"
+							type="tl.core:String"
+						>
+							<annotations>
+								<storage-algorithm>
+									<implementation class="com.top_logic.element.model.TestFallbackStoragePreload$MarkedStorage"/>
+								</storage-algorithm>
+							</annotations>
+						</property>
 						<property name="textStorage"
 							type="tl.core:String"
 						/>
@@ -80,6 +118,23 @@
 					</annotations>
 					<attributes>
 						<reference name="overriddenStorage"
+							override="true"
+							type="Target"
+						/>
+						<reference name="mixed"
+							override="true"
+							type="Target"
+						>
+							<annotations>
+								<storage-algorithm>
+									<fallback-storage
+										fallback-attribute="singleFallback"
+										storage-attribute="singleStorage"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</reference>
+						<reference name="splitStorage"
 							override="true"
 							type="Target"
 						/>
@@ -215,6 +270,102 @@
 								</storage-algorithm>
 							</annotations>
 						</property>
+					</attributes>
+				</class>
+				<class name="OtherItem">
+					<generalizations>
+						<generalization type="Base"/>
+					</generalizations>
+					<annotations>
+						<table name="TestObject"/>
+					</annotations>
+					<attributes>
+						<reference name="overriddenStorage"
+							override="true"
+							type="Target"
+						/>
+						<reference name="mixed"
+							override="true"
+							type="Target"
+						/>
+						<reference name="splitStorage"
+							override="true"
+							type="Target"
+						/>
+						<property name="stored"
+							override="true"
+							type="tl.core:String"
+						>
+							<annotations>
+								<storage-algorithm>
+									<implementation class="com.top_logic.element.model.TestFallbackStoragePreload$ComputedStorage"/>
+								</storage-algorithm>
+							</annotations>
+						</property>
+					</attributes>
+				</class>
+				<class name="ColumnTarget">
+					<annotations>
+						<table name="PreloadTest"/>
+					</annotations>
+				</class>
+				<class name="ColumnBase"
+					abstract="true"
+				>
+					<annotations>
+						<table name="PreloadTest"/>
+					</annotations>
+					<attributes>
+						<reference name="column"
+							abstract="true"
+							type="ColumnTarget"
+						/>
+					</attributes>
+				</class>
+				<class name="ColumnItem">
+					<generalizations>
+						<generalization type="ColumnBase"/>
+					</generalizations>
+					<annotations>
+						<table name="PreloadTest"/>
+					</annotations>
+					<attributes>
+						<reference name="column"
+							override="true"
+							type="ColumnTarget"
+						>
+							<annotations>
+								<storage-algorithm>
+									<foreign-key-storage
+										storage-attribute="inline"
+										storage-type="PreloadTest"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</reference>
+					</attributes>
+				</class>
+				<class name="OtherColumnItem">
+					<generalizations>
+						<generalization type="ColumnBase"/>
+					</generalizations>
+					<annotations>
+						<table name="PreloadTest"/>
+					</annotations>
+					<attributes>
+						<reference name="column"
+							override="true"
+							type="ColumnTarget"
+						>
+							<annotations>
+								<storage-algorithm>
+									<foreign-key-storage
+										storage-attribute="inline"
+										storage-type="PreloadTest"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</reference>
 					</attributes>
 				</class>
 			</types>

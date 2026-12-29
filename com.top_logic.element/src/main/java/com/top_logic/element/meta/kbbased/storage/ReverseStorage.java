@@ -29,6 +29,7 @@ import com.top_logic.element.meta.AssociationStorage;
 import com.top_logic.element.meta.AssociationStorageDescriptor;
 import com.top_logic.element.meta.AttributeException;
 import com.top_logic.element.meta.AttributeOperations;
+import com.top_logic.element.meta.AttributePreload;
 import com.top_logic.element.meta.AttributeUpdate;
 import com.top_logic.element.meta.ChangeLocator;
 import com.top_logic.element.meta.StorageImplementation;
@@ -46,7 +47,6 @@ import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.export.PreloadContribution;
 import com.top_logic.model.util.TLModelUtil;
-import com.top_logic.model.v5.AssociationNavigationPreload;
 
 /**
  * {@link StorageImplementation} for an attribute representing the inverse navigation of another
@@ -66,17 +66,6 @@ public class ReverseStorage<C extends ReverseStorage.Config<?>> extends Abstract
 	private boolean _monomorphic;
 
 	private Map<String, ?> _linkFilter = Collections.emptyMap();
-
-	/**
-	 * The preload through the links of the forward reference, <code>null</code> if the storage of the
-	 * {@link #getForwardReference() forward reference} defines the preload.
-	 */
-	private PreloadContribution _preload;
-
-	/**
-	 * The counterpart of {@link #_preload} for {@link #getReversePreload()}.
-	 */
-	private PreloadContribution _reversePreload;
 
 	/**
 	 * Configuration options for {@link ReverseStorage}.
@@ -197,9 +186,6 @@ public class ReverseStorage<C extends ReverseStorage.Config<?>> extends Abstract
 					_table,
 					_outgoingQuery.getAttributeQuery());
 			}
-
-			_preload = new AssociationNavigationPreload(_outgoingQuery);
-			_reversePreload = new AssociationNavigationPreload(_incomingQuery);
 		}
 
 		super.init(attribute);
@@ -339,22 +325,20 @@ public class ReverseStorage<C extends ReverseStorage.Config<?>> extends Abstract
 	}
 
 	/**
-	 * @implNote A preload defined by the storage of the {@link #getForwardReference() forward
-	 *           reference} is determined on each call, because it can depend on the storages of
-	 *           further attributes, which need not be available, when this storage is initialized.
+	 * Loads the objects referring to given objects through the {@link #getForwardReference() forward
+	 * reference}.
 	 */
 	@Override
 	public PreloadContribution getPreload() {
-		return _preload != null ? _preload : forwardStorage().getReversePreload();
+		return AttributePreload.preload(getAttribute());
 	}
 
+	/**
+	 * Loads the values of the {@link #getForwardReference() forward reference}.
+	 */
 	@Override
 	public PreloadContribution getReversePreload() {
-		return _reversePreload != null ? _reversePreload : forwardStorage().getPreload();
-	}
-
-	private StorageImplementation forwardStorage() {
-		return AttributeOperations.getStorageImplementation(getForwardReference());
+		return AttributePreload.reversePreload(getAttribute());
 	}
 
 	@Override

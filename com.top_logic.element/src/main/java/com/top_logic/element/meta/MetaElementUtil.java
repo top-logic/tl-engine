@@ -10,7 +10,9 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import com.top_logic.basic.Logger;
@@ -433,17 +435,24 @@ public class MetaElementUtil {
 		if (baseObjects.isEmpty()) {
 			return;
 		}
-		TLObject example = baseObjects.get(0);
-		TLClass type = (TLClass) example.tType();
-		TLStructuredTypePart attribute = type.getPart(attrName);
-		if (attribute == null) {
-			return;
+		// Unrelated types can define different attributes with the same name.
+		Map<TLStructuredTypePart, List<TLObject>> objectsByDefinition = new LinkedHashMap<>();
+		for (TLObject object : baseObjects) {
+			TLStructuredType type = object.tValid() ? object.tType() : null;
+			TLStructuredTypePart attribute = type == null ? null : type.getPart(attrName);
+			if (attribute != null) {
+				objectsByDefinition.computeIfAbsent(attribute.getDefinition(), x -> new ArrayList<>()).add(object);
+			}
 		}
-		preloadAttribute(context, baseObjects, attribute);
+		objectsByDefinition.forEach((attribute, objects) -> preloadAttribute(context, objects, attribute));
 	}
 
 	/**
 	 * Loads values of the given {@link TLStructuredTypePart} for the given {@link TLObject}s.
+	 * 
+	 * <p>
+	 * An object whose type overrides the attribute is loaded with the storage of the override.
+	 * </p>
 	 * 
 	 * @param baseObjects
 	 *        The wrapper to load the attribute. Must not be <code>null</code>.
@@ -461,7 +470,7 @@ public class MetaElementUtil {
 				MetaElementUtil.class);
 			return;
 		}
-		PreloadContribution contribution = storageImplementation.getPreload();
+		PreloadContribution contribution = AttributePreload.preload(attribute);
 		Preloader preloader = new Preloader();
 		contribution.contribute(preloader);
 		preloader.prepare(context, baseObjects);
@@ -487,7 +496,7 @@ public class MetaElementUtil {
 				MetaElementUtil.class);
 			return;
 		}
-		PreloadContribution contribution = storageImplementation.getReversePreload();
+		PreloadContribution contribution = AttributePreload.reversePreload(attribute);
 		Preloader preloader = new Preloader();
 		contribution.contribute(preloader);
 		preloader.prepare(context, baseObjects);

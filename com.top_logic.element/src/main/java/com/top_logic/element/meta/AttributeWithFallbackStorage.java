@@ -51,7 +51,6 @@ import com.top_logic.model.TLType;
 import com.top_logic.model.TLTypePart;
 import com.top_logic.model.access.StorageMapping;
 import com.top_logic.model.annotate.TLAttributeAnnotation;
-import com.top_logic.model.export.ConcatenatedPreloadContribution;
 import com.top_logic.model.export.PreloadContribution;
 import com.top_logic.model.fallback.StorageWithFallback;
 import com.top_logic.model.util.TLModelUtil;
@@ -529,7 +528,7 @@ public class AttributeWithFallbackStorage extends AbstractStorageBase<AttributeW
 	 */
 	@Override
 	public PreloadContribution getPreload() {
-		return createPreload(false);
+		return AttributePreload.preload(getAttribute());
 	}
 
 	/**
@@ -538,22 +537,7 @@ public class AttributeWithFallbackStorage extends AbstractStorageBase<AttributeW
 	 */
 	@Override
 	public PreloadContribution getReversePreload() {
-		return createPreload(true);
-	}
-
-	private PreloadContribution createPreload(boolean reverse) {
-		Set<Source> sources = new LinkedHashSet<>();
-		addSources(sources, getAttribute().getOwner());
-
-		List<PreloadContribution> result = new ArrayList<>();
-		Set<SourceAccess> seen = new HashSet<>();
-		for (Source source : sources) {
-			if (seen.add(source.access())) {
-				StorageImplementation storage = source.storage();
-				result.add(source.isInverse() != reverse ? storage.getReversePreload() : storage.getPreload());
-			}
-		}
-		return ConcatenatedPreloadContribution.toPreloadContribution(result);
+		return AttributePreload.reversePreload(getAttribute());
 	}
 
 	/**

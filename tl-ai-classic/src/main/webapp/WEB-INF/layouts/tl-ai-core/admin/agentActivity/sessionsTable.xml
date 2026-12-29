@@ -74,7 +74,7 @@
 				visibility="excluded"
 			/>
 			<column name="runCount"
-				columnWidth="75px"
+				columnWidth="115px"
 			/>
 			<column name="errorCount"
 				columnWidth="80px"

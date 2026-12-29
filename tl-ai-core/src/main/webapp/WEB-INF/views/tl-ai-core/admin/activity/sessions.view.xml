@@ -70,7 +70,7 @@
 						/>
 						<column
 							attribute="runCount"
-							width="90"
+							width="125"
 						/>
 						<column
 							attribute="errorCount"

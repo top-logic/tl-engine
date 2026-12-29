@@ -8,7 +8,10 @@ package com.top_logic.ai.core.execution;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -42,6 +45,7 @@ import com.top_logic.ai.core.tools.task.TaskStore;
 import com.top_logic.ai.core.tools.script.TLScriptExecutor;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.sql.SQLH;
+import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.element.meta.MetaElementUtil;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.KnowledgeBaseException;
@@ -50,7 +54,11 @@ import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.annotate.DisplayAnnotations;
+import com.top_logic.model.util.TLModelI18N;
 import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.util.Resources;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -371,6 +379,32 @@ public class TestSessionParts extends BasicTestCase {
 		return result;
 	}
 
+	/**
+	 * A table of sessions, runs, tasks, requests or turns offers each of its columns with a label of its
+	 * own: the parts and their number are two columns.
+	 */
+	public void testLabelsAreUnique() {
+		List<TLClass> types = new ArrayList<>(partTypes());
+		types.add(TlAiExecutionFactory.getAgentSessionType());
+		for (Locale language : List.of(Locale.ENGLISH, Locale.GERMAN)) {
+			Resources resources = Resources.getInstance(language);
+			for (TLClass type : types) {
+				Map<String, String> partByLabel = new HashMap<>();
+				for (TLStructuredTypePart part : type.getAllParts()) {
+					if (DisplayAnnotations.isHidden(part)) {
+						continue;
+					}
+					String label = resources.getString(TLModelI18N.getI18NKey(part));
+					String other = partByLabel.put(label, part.getName());
+					assertNull(type + ", " + language + ": '" + label + "' is the label of '" + other + "' and '"
+						+ part.getName() + "'.", other);
+				}
+			}
+		}
+		assertEquals("Precondition: the labels are read.", "Runs", Resources.getInstance(Locale.ENGLISH)
+			.getString(TLModelI18N.getI18NKey(TlAiExecutionFactory.getExecutionsAgentSessionAttr())));
+	}
+
 	/** All stored parts of any session or run. */
 	private static List<TLObject> storedParts() {
 		return partTypes().stream()
@@ -406,6 +440,7 @@ public class TestSessionParts extends BasicTestCase {
 			ServiceTestSetup.createSetup(
 				new TestSuite(TestSessionParts.class),
 				ModelService.Module.INSTANCE,
+				ResourcesModule.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE));
 	}
 }

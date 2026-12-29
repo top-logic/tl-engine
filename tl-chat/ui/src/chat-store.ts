@@ -1476,6 +1476,9 @@ export class ChatStore {
         const files = readMessageFiles(data.files)
         const text = data.userText || (files.length === 0 ? this.labels.attachmentOnly : '')
         this.openTurn(data.turnId ?? '', text, files, data.turnNumber ?? 0, data.edited ?? false)
+        // Its run can wait for a worker: the chat is at work from here on, not from the run's start.
+        this.patch({ busy: true })
+        this.setRun((s) => ({ ...s, busy: true }))
       })
       on('run_started', (e) => {
         const data = frameData<{
@@ -2240,14 +2243,17 @@ export class ChatStore {
    *
    * @param opened Given for the state that comes with a transcript: whether the transcript on
    *   screen was read while a run was in flight, so that the state does not list what the run asked
-   *   in between.
+   *   in between; and whether both were read before the message this window has just sent was
+   *   recorded, so that the state does not know its run.
    */
-  private applyRunState(run: RunState, opened?: { inFlight: boolean }): void {
+  private applyRunState(run: RunState, opened?: { inFlight: boolean; beforeSend: boolean }): void {
     const sessionId = this.state.sessionId
     if (!run.sessionId || run.sessionId !== sessionId || this.opening) return
     // First, so that a request a subagent asks names the subagent the list knows.
     this.patch({ subagents: run.subagents, subagentBudget: run.budget })
-    this.patch({ busy: run.processing, tasks: parseTasksJson(run.tasksJson) })
+    // The chat a first send creates is shown before the run of the message is known to the server. A
+    // run that waits for a worker sends no start that would make up for it.
+    this.patch({ busy: run.processing || Boolean(opened?.beforeSend), tasks: parseTasksJson(run.tasksJson) })
     if (run.waiting) this.applyRunWaiting(run.waiting)
     if (run.processing) {
       // The last answer of a restored transcript is the paragraph the agent is still writing, not
@@ -2548,10 +2554,12 @@ export class ChatStore {
    * @param runState The run of the chat, as it stood before the transcript was read.
    */
   private showOpened(id: string, detail: SessionDetail, runState: RunState | undefined): void {
+    const recorded = this.transcriptOf(detail)
+    const messages = this.withPendingMessage(recorded, Boolean(detail.inFlight))
     this.patch({
       sessionId: id,
       sessions: withTitle(this.state.sessions, id, detail.title),
-      messages: this.withPendingMessage(this.transcriptOf(detail), Boolean(detail.inFlight)),
+      messages,
       feedback: detail.feedback ?? [],
       features: readFeatures(detail.features),
       // The switch shows the mode the server now runs this chat with, not the one the
@@ -2572,7 +2580,9 @@ export class ChatStore {
       composition: detail.lastComposition ?? undefined,
     }))
     // The run of the chat now open, applied now that the transcript it belongs to is on screen.
-    if (runState) this.applyRunState(runState, { inFlight: Boolean(detail.inFlight) })
+    if (runState) {
+      this.applyRunState(runState, { inFlight: Boolean(detail.inFlight), beforeSend: messages !== recorded })
+    }
   }
 
   /** The messages of a chat that was read. */

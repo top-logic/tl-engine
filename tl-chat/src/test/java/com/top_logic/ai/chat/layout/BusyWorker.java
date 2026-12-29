@@ -24,6 +24,8 @@ class BusyWorker implements AutoCloseable {
 
 	private final RunLimitSettings.Overridden _limits;
 
+	private volatile boolean _ended;
+
 	/** Creates a {@link BusyWorker} with a queue of no fixed length behind it. */
 	BusyWorker() throws Exception {
 		this(limits(0));
@@ -55,11 +57,18 @@ class BusyWorker implements AutoCloseable {
 		_release.countDown();
 	}
 
+	/** Checks that the worker is still occupied, so that no waiting run can have got it. */
+	void assertBusy() {
+		Assert.assertFalse("The worker got free.", _ended);
+	}
+
 	private void await() {
 		try {
 			Assert.assertTrue(_release.await(60, TimeUnit.SECONDS));
 		} catch (InterruptedException ex) {
 			Thread.currentThread().interrupt();
+		} finally {
+			_ended = true;
 		}
 	}
 

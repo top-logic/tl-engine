@@ -75,6 +75,7 @@ import com.top_logic.ai.core.execution.AgentExecutionStore.ExecutionStatus;
 import com.top_logic.ai.core.execution.AgentExecutionStore.WaitingMessage;
 import com.top_logic.ai.core.execution.AgentRunner;
 import com.top_logic.ai.core.execution.AgentTaskMirror;
+import com.top_logic.ai.core.execution.CancelSignalObserver;
 import com.top_logic.ai.core.execution.ExecutionHandle;
 import com.top_logic.ai.core.execution.RunFailure;
 import com.top_logic.ai.core.execution.RunRecording;
@@ -101,6 +102,7 @@ import com.top_logic.ai.core.session.ConversationLogReplay;
 import com.top_logic.ai.core.session.Part;
 import com.top_logic.ai.core.session.Turn;
 import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
+import com.top_logic.ai.core.session.persist.InterruptedTranscript;
 import com.top_logic.ai.core.session.persist.messages.PersistedTurn;
 import com.top_logic.ai.core.tools.ToolRegistry;
 import com.top_logic.ai.core.tools.interaction.ToolRegistryReloadFlag;
@@ -478,6 +480,41 @@ public class ChatProcessor {
 			log.completeTurn();
 		}
 		endWaiting(state, message, ExecutionStatus.ERROR, StopReason.ERROR, RunFailure.message(failure));
+	}
+
+	/**
+	 * Ends a run whose worker is not coming any more, because the chat threads are shut down: the
+	 * message stays with the notice that it was interrupted, as after a restart of the application, and
+	 * the conversation takes the next one.
+	 *
+	 * <p>
+	 * A record that cannot be ended now is closed the same way when the {@link AgentExecutionStore}
+	 * starts again.
+	 * </p>
+	 */
+	private static void endInterrupted(AIProcessingState state) {
+		try {
+			state.setStopReason(StopReason.ERROR);
+			ConversationLog log = state.getConversationLog();
+			Turn message = state.getMessage();
+			if (message == null) {
+				discardCurrentTurn(log);
+				return;
+			}
+			message.addAssistantPart(new Part.SystemPart(UUID.randomUUID().toString(), Instant.now(),
+				Part.SystemEventType.INTERRUPTED, InterruptedTranscript.INTERRUPTED_DETAILS));
+			if (log.currentTurn() == message) {
+				log.completeTurn();
+			}
+			ConversationLogReplay.rebuildMemory(log, state.getChatState().memory());
+			if (AgentExecutionStore.Module.INSTANCE.isActive()) {
+				endWaiting(state, message, ExecutionStatus.ERROR, StopReason.ERROR,
+					InterruptedTranscript.INTERRUPTED_DETAILS);
+			}
+		} finally {
+			state.completeSuccessfully();
+			state.markEnded();
+		}
 	}
 
 	private static void endWaiting(AIProcessingState state, Turn message, ExecutionStatus status, StopReason reason,
@@ -919,11 +956,20 @@ public class ChatProcessor {
 			// The worker is asked for before the conversation changes, because it can be refused. The
 			// run itself begins when the message is in the conversation.
 			AIBackgroundTask task = new AIBackgroundTask(origin, state, userMessage, window);
-			future = ChatRunExecutor.submit(() -> {
+			Runnable run = () -> {
 				if (prepared.join().booleanValue()) {
+					state.closeMarkerWatch();
 					task.run();
 				}
-			}, position -> announceWaiting(runtime, state, sessionId, resources, position));
+			};
+			future = ChatRunExecutor.submit(run,
+				position -> announceWaiting(runtime, state, sessionId, resources, position),
+				() -> prepared.thenAccept(sent -> {
+					if (sent.booleanValue()) {
+						state.closeMarkerWatch();
+						endInterrupted(state);
+					}
+				}));
 			state._backgroundTask = future;
 
 			int removedTurns = recordMessage(state, chat, account, userName, messageText, attachments, replacement);
@@ -935,10 +981,10 @@ public class ChatProcessor {
 				handler.sendMessageSent(sent);
 			}
 
-			// A stop while the run waits takes the notice down at once; the run itself ends when a
-			// worker takes it and finds the token cancelled.
+			// A stop while the run waits ends it at once, also one requested with the cancel marker.
 			Future<?> waiting = future;
-			state.getCancellationToken().onCancel(() -> ChatRunExecutor.stopWatching(waiting));
+			state.getCancellationToken().onCancel(() -> ChatRunExecutor.stopWaiting(waiting, run));
+			state.watchMarker();
 
 			runtime.setLastSend(new LastSend(new WeakReference<>(window), account,
 				state.getRunOptions(), state.getFacts(), sessionId, state.getSubject()));
@@ -962,8 +1008,7 @@ public class ChatProcessor {
 		} finally {
 			if (!started) {
 				if (future != null) {
-					future.cancel(false);
-					ChatRunExecutor.stopWatching(future);
+					ChatRunExecutor.withdraw(future);
 				}
 				state.completeSuccessfully();
 				state.markEnded();
@@ -1170,8 +1215,13 @@ public class ChatProcessor {
 		state.setConversationLog(convLog);
 
 		try {
-			state._backgroundTask = ChatRunExecutor.submit(new AIBackgroundTask(
-				RunOrigin.window(userSession, account), state, null, userSession));
+			AIBackgroundTask run =
+				new AIBackgroundTask(RunOrigin.window(userSession, account), state, null, userSession);
+			Future<?> waiting = ChatRunExecutor.submit(run, position -> {
+				// Nobody sent a message that waits.
+			}, () -> endInterrupted(state));
+			state._backgroundTask = waiting;
+			state.getCancellationToken().onCancel(() -> ChatRunExecutor.stopWaiting(waiting, run));
 		} catch (ChatRunExecutor.NoRoom ex) {
 			discardCurrentTurn(convLog);
 			state.completeSuccessfully();
@@ -1963,6 +2013,33 @@ public class ChatProcessor {
 
 		// Lifecycle management
 		volatile Future<?> _backgroundTask = null;
+
+		/** See {@link #watchMarker()}. */
+		private volatile CancelSignalObserver _markerWatch;
+
+		/**
+		 * Observes the cancel marker of the {@link #getWaitingRun() waiting run} until
+		 * {@link #closeMarkerWatch()}, for a stop requested on another node of a cluster.
+		 */
+		void watchMarker() {
+			AgentExecution waiting = getWaitingRun();
+			if (waiting == null) {
+				return;
+			}
+			ExecutionHandle handle = new ExecutionHandle();
+			handle.set(waiting);
+			_markerWatch = new CancelSignalObserver(handle, _cancellationToken);
+			_markerWatch.watch();
+		}
+
+		/** Ends {@link #watchMarker()}: the run starts, and observes the marker itself, or it has ended. */
+		void closeMarkerWatch() {
+			CancelSignalObserver watch = _markerWatch;
+			if (watch != null) {
+				_markerWatch = null;
+				watch.close();
+			}
+		}
 
 		/** Where the run waits for a free worker; {@code null} when it does not wait. */
 		private volatile RunWaitingEvent _waiting;

@@ -329,6 +329,23 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 		default void onSessionDeleted(Person owner, String sessionId) {
 			// Most listeners only care that something changed; see onAgentDataChanged.
 		}
+
+		/**
+		 * Called after the stop of a run was requested with its cancel marker, see
+		 * {@link AgentExecutionStore#requestCancel(AgentExecution)}.
+		 *
+		 * <p>
+		 * For whoever holds the run in this process, so that the stop does not wait until the marker is
+		 * read. Called on the thread that asked for the stop, once the marker is committed. Same
+		 * contract as {@link #onSessionDeleted(Person, String)}.
+		 * </p>
+		 *
+		 * @param execution
+		 *        The record of the run.
+		 */
+		default void onCancelRequested(AgentExecution execution) {
+			// Most listeners hold no run.
+		}
 	}
 
 	/**
@@ -821,6 +838,17 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 			} catch (RuntimeException ex) {
 				Logger.warn("Session-deletion listener failed: " + ex.getMessage(), ex,
 					AgentExecutionStore.class);
+			}
+		}
+	}
+
+	/** Tells the registered listeners of a requested stop. Best-effort, like {@link #notifyChanged(Person)}. */
+	private void notifyCancelRequested(AgentExecution execution) {
+		for (ChangeListener listener : _changeListeners) {
+			try {
+				listener.onCancelRequested(execution);
+			} catch (RuntimeException ex) {
+				Logger.warn("Stop listener failed: " + ex.getMessage(), ex, AgentExecutionStore.class);
 			}
 		}
 	}
@@ -1630,8 +1658,8 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * <p>
 	 * A no-op for a run that has already reached a terminal state: there is nothing left to cancel.
 	 * The current status is (re-)read at HEAD on the writer thread so a concurrently finishing run
-	 * is seen correctly regardless of the caller's pinned revision. A run that waits for a worker is
-	 * asked for the marker when a worker takes it, and ends then without having started.
+	 * is seen correctly regardless of the caller's pinned revision. A run that waits for a worker ends
+	 * without having started. The {@link ChangeListener}s of this node are told of the request.
 	 * </p>
 	 *
 	 * <p>
@@ -1652,7 +1680,7 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 		// Read on the calling thread: the write runs in a system context, which has no account.
 		Person account = TLContext.currentUser();
 		String actor = account == null ? "(none)" : account.getName();
-		return write(() -> {
+		boolean requested = write(() -> {
 			if (!execution.tValid() || isTerminal(execution) || execution.getCancelRequested()) {
 				return Boolean.FALSE;
 			}
@@ -1663,7 +1691,11 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 			Logger.info("Run stop requested: run=" + execution.getRunId() + " user=" + actor,
 				AgentExecutionStore.class);
 			return Boolean.TRUE;
-		});
+		}).booleanValue();
+		if (requested) {
+			notifyCancelRequested(execution);
+		}
+		return requested;
 	}
 
 	/**

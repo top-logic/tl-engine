@@ -3456,6 +3456,71 @@ describe('the conversation the control shows', () => {
     release()
   })
 
+  it('stays at work while the run of a first send waits for a worker', async () => {
+    let reply: (answer: CommandResponse) => void = () => undefined
+    turnAnswer = () => new Promise((resolve) => (reply = resolve))
+    const { store, release } = await mounted({ key: 't:neu', sessionId: '', seq: 0 })
+    const sending = store.actions.send('Erste Frage')
+    await settle()
+
+    // The created chat is shown before the run is registered: no turn, and nothing at work.
+    streamOf(store).snapshot({
+      key: 's1',
+      sessionId: 's1',
+      seq: 0,
+      transcript: { id: 's1', turnsJson: '[]' },
+      runState: { sessionId: 's1', processing: false },
+    })
+    streamOf(store).emit('run_waiting', { sessionId: 's1', position: 1, text: 'Place 1' })
+    streamOf(store).emit('message_sent', { sessionId: 's1', turnId: 'turn-1', userText: 'Erste Frage', turnNumber: 1 })
+    reply({ success: true, [FIELD_STATUS]: STATUS_PROCESSING, [FIELD_SESSION_ID]: 's1', [FIELD_TITLE]: 'Erste Frage' })
+    expect(await sending).toBe(true)
+
+    expect(userTexts(store)).toEqual(['Erste Frage'])
+    expect(store.getState().busy).toBe(true)
+    expect(store.getState().notice).toBe('Place 1')
+
+    // Stopped while it waits: the run is told to have started and ended.
+    streamOf(store).emit('run_waiting', { sessionId: 's1', position: 0, text: '' })
+    streamOf(store).emit('run_started', { runId: 'r1', sessionId: 's1', turnId: 'turn-1', userText: 'Erste Frage', turnNumber: 1 })
+    streamOf(store).emit('run_completed', { runId: 'r1', sessionId: 's1', reason: 'ABORTED' })
+    expect(store.getState().busy).toBe(false)
+
+    release()
+  })
+
+  it('believes a state that knows the turn of the send: its run is over', async () => {
+    const { store, release } = await mounted({ key: 't:neu', sessionId: '', seq: 0 })
+    expect(await store.actions.send('Erste Frage')).toBe(true)
+
+    streamOf(store).snapshot({
+      key: 's1',
+      sessionId: 's1',
+      seq: 5,
+      transcript: created('Erste Frage'),
+      runState: { sessionId: 's1', processing: false },
+    })
+    expect(store.getState().busy).toBe(false)
+
+    release()
+  })
+
+  it('is at work in another window as soon as a message was sent, also while its run waits', async () => {
+    const { store, release } = await mounted({
+      key: 's1',
+      sessionId: 's1',
+      seq: 0,
+      transcript: { id: 's1', turnsJson: '[]' },
+      runState: { sessionId: 's1', processing: false },
+    })
+    streamOf(store).emit('message_sent', { sessionId: 's1', turnId: 'turn-1', userText: 'Frage', turnNumber: 1 })
+
+    expect(userTexts(store)).toEqual(['Frage'])
+    expect(store.getState().busy).toBe(true)
+
+    release()
+  })
+
   it('takes the run started before the snapshot of the created chat arrived', async () => {
     let reply: (answer: CommandResponse) => void = () => undefined
     turnAnswer = () => new Promise((resolve) => (reply = resolve))

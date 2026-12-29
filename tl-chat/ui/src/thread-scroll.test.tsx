@@ -19,14 +19,25 @@ const VISIBLE = 500
 const labels = bundle('en')
 
 let contentHeight = 0
+let roomHeight = VISIBLE
 let root: Root
 let container: HTMLElement
 
 beforeEach(() => {
+  roomHeight = VISIBLE
   vi.stubGlobal('ResizeObserver', FakeResizeObserver)
-  vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(() => Math.max(contentHeight, VISIBLE))
+  vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(() => Math.max(contentHeight, roomHeight))
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
-    return this.classList.contains('thread-column') ? contentHeight : VISIBLE
+    return this.classList.contains('thread-column') ? contentHeight : roomHeight
+  })
+  // Like a browser, a position is never beyond the one that shows the end.
+  const positions = new WeakMap<Element, number>()
+  const clamp = (value: number) => Math.min(Math.max(value, 0), Math.max(contentHeight - roomHeight, 0))
+  vi.spyOn(HTMLElement.prototype, 'scrollTop', 'get').mockImplementation(function (this: HTMLElement) {
+    return clamp(positions.get(this) ?? 0)
+  })
+  vi.spyOn(HTMLElement.prototype, 'scrollTop', 'set').mockImplementation(function (this: HTMLElement, value: number) {
+    positions.set(this, clamp(value))
   })
   container = document.createElement('div')
   document.body.append(container)
@@ -40,7 +51,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function show(conversationId: string, height: number): void {
+function show(conversationId: string, height: number, busy = false): void {
   contentHeight = height
   const messages: ChatMessage[] = [{ type: 'user', id: `u-${conversationId}`, text: conversationId } as ChatMessage]
   flushSync(() =>
@@ -50,7 +61,7 @@ function show(conversationId: string, height: number): void {
         messages,
         traceMode: 'detailed',
         welcomeName: 'User',
-        busy: false,
+        busy,
         regenerating: false,
         feedback: [],
         labels,
@@ -105,11 +116,57 @@ describe('the button to the latest message', () => {
     expect(offersJump()).toBe(false)
   })
 
+  it('comes when the room becomes so small that the end goes out of view', async () => {
+    roomHeight = 900
+    show('long', 970)
+    // Scrolled up, by so little that the end still counts as in view.
+    scroller().scrollTop = 0
+    scroller().dispatchEvent(new Event('scroll'))
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(offersJump()).toBe(false)
+
+    roomHeight = 600
+    flushSync(() => reportResize(scroller()))
+    expect(offersJump()).toBe(true)
+    expect(scroller().scrollTop).toBe(0)
+  })
+
+  it('comes when the content grows below who reads, without an answer', () => {
+    show('long', 2000)
+    contentHeight = 2400
+    flushSync(() => reportResize(container.querySelector<HTMLElement>('.thread-column')!))
+    expect(offersJump()).toBe(true)
+    expect(scroller().scrollTop).toBe(1500)
+  })
+
+  it('stays away in a smaller room for who reads the end, which stays in view', () => {
+    show('long', 2000)
+    for (roomHeight of [480, 460, 300]) flushSync(() => reportResize(scroller()))
+    expect(offersJump()).toBe(false)
+    expect(scroller().scrollTop).toBe(1700)
+  })
+
+  it('stays away while an answer grows for who reads the end', () => {
+    show('long', 2000, true)
+    contentHeight = 2400
+    flushSync(() => reportResize(container.querySelector<HTMLElement>('.thread-column')!))
+    expect(offersJump()).toBe(false)
+    expect(scroller().scrollTop).toBe(1900)
+  })
+
+  it('leaves who scrolled up where they are while an answer grows', async () => {
+    show('long', 2000, true)
+    await scrollToTop()
+    show('long', 2400, true)
+    expect(offersJump()).toBe(true)
+    expect(scroller().scrollTop).toBe(0)
+  })
+
   it('opens another long conversation at its end', async () => {
     show('long', 2000)
     await scrollToTop()
     show('other', 3000)
     expect(offersJump()).toBe(false)
-    expect(scroller().scrollTop).toBe(3000)
+    expect(scroller().scrollTop).toBe(2500)
   })
 })

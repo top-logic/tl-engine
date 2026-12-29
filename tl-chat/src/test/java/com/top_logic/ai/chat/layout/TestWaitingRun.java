@@ -175,13 +175,16 @@ public class TestWaitingRun extends AbstractChatFilesTest {
 		assertEquals(1, sent.size());
 	}
 
-	/** Stopped with the stop button while it waits: one cancelled run, and the model is not asked. */
+	/**
+	 * Stopped with the stop button while it waits: one cancelled run at once, while the other run goes
+	 * on, and the model is not asked.
+	 */
 	public void testStop() throws Exception {
 		try (BusyWorker worker = new BusyWorker()) {
 			AgentExecution waiting = sendWaiting();
 			command(ChatControl.CMD_CANCEL, Map.of());
-			worker.release();
 			awaitIdle();
+			worker.assertBusy();
 			assertStopped(waiting);
 		}
 		assertEquals(0, _requests.size());
@@ -195,8 +198,8 @@ public class TestWaitingRun extends AbstractChatFilesTest {
 		try (BusyWorker worker = new BusyWorker()) {
 			AgentExecution waiting = sendWaiting();
 			assertEquals(1, AgentExecutionStore.getInstance().cancelRunningExecutions(_chat));
-			worker.release();
 			awaitIdle();
+			worker.assertBusy();
 			assertStopped(waiting);
 		}
 		assertEquals(0, _requests.size());
@@ -222,8 +225,8 @@ public class TestWaitingRun extends AbstractChatFilesTest {
 		try (BusyWorker worker = new BusyWorker()) {
 			AgentExecution waiting = sendWaiting();
 			command(ChatControl.CMD_CANCEL, Map.of());
-			worker.release();
 			awaitIdle();
+			worker.assertBusy();
 			assertStopped(waiting);
 		}
 		assertEquals(List.of(), _backendMessages);
@@ -239,17 +242,42 @@ public class TestWaitingRun extends AbstractChatFilesTest {
 			ConversationRuntime runtime = runtime();
 
 			ChatHistoryService.deleteSession(_chat);
-			worker.release();
 			awaitIdle(runtime);
+			worker.assertBusy();
 			HistoryUtils.updateSessionRevision();
 
 			assertFalse(_chat.tValid());
 			assertFalse(waiting.tValid());
 			assertFalse(file.tValid());
-			assertEquals("Nothing was answered.", List.of(), turn.assistantParts());
+			assertTrue("Nothing was answered.",
+				turn.assistantParts().stream().allMatch(part -> part instanceof Part.SystemPart));
 		}
 		assertEquals(files, allFiles());
 		assertEquals(0, _requests.size());
+	}
+
+	/**
+	 * The chat threads are shut down while the message waits: its run does not start any more, and is
+	 * closed as interrupted at once.
+	 */
+	public void testShutdownOfTheThreads() throws Exception {
+		try (BusyWorker worker = new BusyWorker()) {
+			AgentExecution waiting = sendWaiting();
+			// The other run ends only after the waiting one.
+			runtime().run().onEnded(worker::release);
+			ModuleUtil.INSTANCE.restart(ChatThreads.Module.INSTANCE);
+
+			assertFalse(runtime().isBusy());
+			assertEquals(waiting, onlyRun(ExecutionStatus.errorClassifier()));
+			assertEquals(Part.SystemEventType.INTERRUPTED, systemEvent(turns().get(0)));
+			reload();
+			assertEquals(Part.SystemEventType.INTERRUPTED, systemEvent(turns().get(0)));
+			assertEquals(List.of("1.csv"), stored());
+		}
+		assertEquals(0, _requests.size());
+
+		send("Next");
+		assertEquals(1, _requests.size());
 	}
 
 	/** Sends a message with a file whose run waits, and checks what is on record. */

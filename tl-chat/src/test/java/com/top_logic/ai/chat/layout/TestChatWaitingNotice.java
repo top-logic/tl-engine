@@ -135,7 +135,7 @@ public class TestChatWaitingNotice extends BasicTestCase {
 		}
 	}
 
-	/** A send stopped while it waits takes its notice down at once, before any worker is free. */
+	/** A send stopped while it waits takes its notice down at once, before any worker is free, and the next one moves up. */
 	public void testStoppingAWaitingSendTakesTheNoticeDown() throws Exception {
 		CountDownLatch firstWorks = new CountDownLatch(1);
 		CountDownLatch releaseFirst = new CountDownLatch(1);
@@ -150,27 +150,33 @@ public class TestChatWaitingNotice extends BasicTestCase {
 
 		Window first = new Window(newChat("first"));
 		Window second = new Window(newChat("second"));
+		Window third = new Window(newChat("third"));
 		try {
 			ChatProcessor.AIProcessingState firstRun = first.send();
 			assertTrue("The first run did not start.", firstWorks.await(TIMEOUT_SECONDS, TimeUnit.SECONDS));
 
 			ChatProcessor.AIProcessingState secondRun = second.send();
 			assertEquals(1, second.waiting().size());
+			ChatProcessor.AIProcessingState thirdRun = third.send();
+			assertEquals(List.of(2), third.places());
 
 			second._runtime.cancelRun(secondRun);
 			List<RunWaitingEvent> waiting = second.waiting();
 			assertEquals("The stop took the notice down: " + second._seen, 2, waiting.size());
 			assertEquals(0, waiting.get(1).getPosition());
 			assertNull(secondRun.getWaiting());
+			assertEquals("The next one moved up.", List.of(2, 1), third.places());
 
 			releaseFirst.countDown();
 			firstRun._backgroundTask.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
-			secondRun._backgroundTask.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+			thirdRun._backgroundTask.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+			assertTrue("No worker got the stopped send.", secondRun._backgroundTask.isCancelled());
 			assertEquals("Nothing more is said about the stopped send's place.", 2, second.waiting().size());
 		} finally {
 			releaseFirst.countDown();
 			first.close();
 			second.close();
+			third.close();
 		}
 	}
 
@@ -226,6 +232,10 @@ public class TestChatWaitingNotice extends BasicTestCase {
 				_owner.getName(), "Go.", null, new ChatProcessor.ChatRunOptions(AGENT, null, false, List.of()));
 			assertNotNull("The send was refused.", sent.getTaskId());
 			return _runtime.run(sent.getTaskId());
+		}
+
+		List<Integer> places() {
+			return waiting().stream().map(event -> Integer.valueOf(event.getPosition())).toList();
 		}
 
 		List<RunWaitingEvent> waiting() {

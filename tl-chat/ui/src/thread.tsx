@@ -1572,10 +1572,17 @@ export const Thread = React.memo(function Thread({
     setEditingId(null)
   }, [conversationId])
 
-  // The end can come into view without a scroll event: the content becomes shorter, e.g. when an edit
-  // is cancelled, or the room larger. Both heights render the thread again.
-  useElementHeight(column)
-  useElementHeight(scroller)
+  // Before the end is measured below: what the answer added, or its end shows with it, is followed.
+  useLayoutEffect(() => {
+    const el = scroller.current
+    if (el && stick.current) el.scrollTop = el.scrollHeight
+  }, [messages, busy])
+
+  // The end can come into view, or go out of it, without a scroll event: the content becomes shorter
+  // or longer, e.g. with the edit form, or the room does. Both heights render the thread again.
+  const contentHeight = useElementHeight(column)
+  const roomHeight = useElementHeight(scroller)
+  const lastRoomHeight = useRef(roomHeight)
   useLayoutEffect(() => {
     const el = scroller.current
     if (el && showsEnd(el)) {
@@ -1583,11 +1590,19 @@ export const Thread = React.memo(function Thread({
       setShowJump(false)
     }
   })
-
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = scroller.current
-    if (el && stick.current) el.scrollTop = el.scrollHeight
-  }, [messages])
+    const lastRoom = lastRoomHeight.current
+    lastRoomHeight.current = roomHeight
+    if (!el) return
+    // The end keeps in view while an answer grows, and in a smaller room if nothing was below it before.
+    const wasAtEnd = lastRoom !== roomHeight && el.scrollHeight - el.scrollTop - lastRoom <= 1
+    if (stick.current && (busy || wasAtEnd)) {
+      el.scrollTop = el.scrollHeight
+    } else if (!showsEnd(el)) {
+      setShowJump(true)
+    }
+  }, [contentHeight, roomHeight])
 
   const jumpToLatest = () => {
     const el = scroller.current

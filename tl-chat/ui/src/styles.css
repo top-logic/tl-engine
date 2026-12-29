@@ -912,6 +912,14 @@
   object-fit: contain;
 }
 
+/* Twice the size of the cross in its corner, so that a tiny picture, which stands in the opposite
+   corner, can still be recognized. */
+.message-picture:has(> .message-picture-remove) {
+  align-items: flex-end;
+  min-width: calc(2 * var(--tl-size-control-sm, 1.75rem));
+  min-height: calc(2 * var(--tl-size-control-sm, 1.75rem));
+}
+
 /* Over the corner of the picture; its own ground, so that it can be made out on any picture. */
 .message-picture-remove {
   position: absolute;

@@ -10,10 +10,12 @@
 	model (<unique/>): a name another device has, also one in another rack, is reported at the row, and
 	the row is not left until it is corrected or discarded.
 	
-	The selection of the table opens the detail of the device. The channel holds a new device only once
-	its row is saved. The row and the form of the detail are two editors of the same device: an input in
-	the row locks the device for the form, and "Edit" of the form locks it for the row, until the input
-	is saved or discarded.
+	The table is the only editor of the devices. Below it, a form without edit mode displays the
+	selected device as it is stored, with the description the table has no column for. The channel holds
+	a new device only once its row is saved.
+	
+	Selecting another rack while a row holds unsaved input asks whether to save or discard the row, and
+	so does the way back to the racks on a phone: list, form and table always show the same rack.
 	
 	"New rack" opens the dialog demo/create-rack.view.xml, which creates a rack together with its
 	devices.
@@ -89,97 +91,91 @@
 			</panel>
 		</selector>
 		<detail>
-			<adaptive-detail
-				reset-on="rack"
-				selection="device"
+			<split-panel
+				orientation="vertical"
+				resizable="true"
 			>
-				<selector>
-					<split-panel
-						orientation="vertical"
-						resizable="true"
-					>
-						<panes>
-							<pane>
-								<panel>
-									<title>
-										<en>Rack</en>
-										<de>Rack</de>
-									</title>
-									<commands>
-										<generic-command
-											image="css:bi bi-trash"
-											inputs="rack"
-											placement="TOOLBAR"
-										>
-											<label>
-												<en>Delete</en>
-												<de>Löschen</de>
-											</label>
-											<confirm expr="#('Delete rack &quot;{0}&quot; with its devices?'@en, 'Rack „{0}“ mit seinen Geräten löschen?'@de).fill($rack.get(`demo.racks:Rack#name`))"/>
-											<delete-object/>
-											<write-channel name="rack"
-												clear="true"
-											/>
-										</generic-command>
-									</commands>
-									<form
-										input="rack"
-										with-inset="true"
-									>
-										<field attribute="name"/>
-										<field attribute="location"/>
-									</form>
-								</panel>
-							</pane>
-							<pane>
-								<panel>
-									<title>
-										<en>Devices</en>
-										<de>Geräte</de>
-									</title>
-									<table
-										create-container="rack"
-										create-reference="demo.racks:Rack#devices"
-										create-type="demo.racks:Device"
-										inputs="rack"
-										observed-types="demo.racks:Rack,demo.racks:Device"
-										on-remove="DELETE"
-										personalization-key="parts-table-demo-devices"
-										row-edit="SELECTED"
-										selection="device"
-										types="demo.racks:Device"
-									>
-										<on-create><![CDATA[$row.set(`demo.racks:Device#position`, max(0, $rack.get(`demo.racks:Rack#devices`).map(device -> $device.get(`demo.racks:Device#position`))) + 1)]]></on-create>
-										<columns>
-											<column attribute="position"/>
-											<column attribute="name"/>
-											<column attribute="serialNumber"/>
-										</columns>
-										<rows>if($rack == null, [], $rack.get(`demo.racks:Rack#devices`))</rows>
-									</table>
-								</panel>
-							</pane>
-						</panes>
-					</split-panel>
-				</selector>
-				<detail>
-					<panel>
-						<title>
-							<en>Selected device</en>
-							<de>Gewähltes Gerät</de>
-						</title>
-						<form
-							input="device"
-							with-inset="true"
-						>
-							<field attribute="name"/>
-							<field attribute="position"/>
-							<field attribute="serialNumber"/>
-							<field attribute="description"/>
-						</form>
-					</panel>
-				</detail>
-			</adaptive-detail>
+				<panes>
+					<pane size="25">
+						<panel>
+							<title>
+								<en>Rack</en>
+								<de>Rack</de>
+							</title>
+							<commands>
+								<generic-command
+									image="css:bi bi-trash"
+									inputs="rack"
+									placement="TOOLBAR"
+								>
+									<label>
+										<en>Delete</en>
+										<de>Löschen</de>
+									</label>
+									<confirm expr="#('Delete rack &quot;{0}&quot; with its devices?'@en, 'Rack „{0}“ mit seinen Geräten löschen?'@de).fill($rack.get(`demo.racks:Rack#name`))"/>
+									<delete-object/>
+									<write-channel name="rack"
+										clear="true"
+									/>
+								</generic-command>
+							</commands>
+							<form
+								input="rack"
+								with-inset="true"
+							>
+								<field attribute="name"/>
+								<field attribute="location"/>
+							</form>
+						</panel>
+					</pane>
+					<pane size="40">
+						<panel>
+							<title>
+								<en>Devices</en>
+								<de>Geräte</de>
+							</title>
+							<table
+								create-container="rack"
+								create-reference="demo.racks:Rack#devices"
+								create-type="demo.racks:Device"
+								inputs="rack"
+								observed-types="demo.racks:Rack,demo.racks:Device"
+								on-remove="DELETE"
+								personalization-key="parts-table-demo-devices"
+								row-edit="SELECTED"
+								selection="device"
+								types="demo.racks:Device"
+							>
+								<on-create><![CDATA[$row.set(`demo.racks:Device#position`, max(0, $rack.get(`demo.racks:Rack#devices`).map(device -> $device.get(`demo.racks:Device#position`))) + 1)]]></on-create>
+								<columns>
+									<column attribute="position"/>
+									<column attribute="name"/>
+									<column attribute="serialNumber"/>
+								</columns>
+								<rows>if($rack == null, [], $rack.get(`demo.racks:Rack#devices`))</rows>
+							</table>
+						</panel>
+					</pane>
+					<pane size="35">
+						<panel>
+							<title>
+								<en>Selected device</en>
+								<de>Gewähltes Gerät</de>
+							</title>
+							<form
+								input="device"
+								mode-switch="false"
+								with-inset="true"
+							>
+								<field attribute="name"/>
+								<field attribute="position"/>
+								<field attribute="serialNumber"/>
+								<field attribute="description"/>
+							</form>
+						</panel>
+					</pane>
+				</panes>
+			</split-panel>
 		</detail>
 	</adaptive-detail>
 </view>

@@ -27,7 +27,7 @@
 		>
 			<field attribute="name"/>
 			<field attribute="location"/>
-			<panel>
+			<panel appearance="card">
 				<title>
 					<en>Devices</en>
 					<de>Geräte</de>

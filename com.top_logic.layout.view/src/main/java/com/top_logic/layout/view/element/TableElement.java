@@ -246,8 +246,8 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 		 * The new row is inserted into the reference in the same transaction that stores it: when the
 		 * row is saved, or with the form the table is edited in. Adding a row is offered only while
 		 * the channel holds an object in which the user may create one. The object the channel holds
-		 * when the row is added receives the row, also when the channel changes before the row is
-		 * saved.
+		 * when the row is added receives the row. A row with unsaved input blocks a change of the
+		 * channel until the user has saved or discarded it.
 		 * </p>
 		 *
 		 * <p>
@@ -562,6 +562,9 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 			roles.cellIndependent(), roles.columnOnly());
 		if (container != null) {
 			control.setCreationInputs(List.of(container));
+			if (control.getRowEdit() != null) {
+				control.getRowEdit().addInput(container);
+			}
 		}
 		if (_onCreate != null) {
 			InputValues inputs = ChannelInputs.values(_config.getInputs(), inputChannels);

@@ -111,7 +111,8 @@ public class TestFormLocking extends AbstractModelAccessTest {
 			second.enterEditMode();
 			fail("The object is locked by the first form.");
 		} catch (TopLogicException ex) {
-			assertEquals(com.top_logic.base.locking.token.I18NConstants.ERROR_LOCK_CONFLICT.getKey(),
+			assertEquals("Both forms belong to the same user.",
+				com.top_logic.base.locking.token.I18NConstants.ERROR_LOCK_CONFLICT_OWN.getKey(),
 				ex.getErrorKey().getKey());
 		}
 		assertTrue(first.isEditMode());

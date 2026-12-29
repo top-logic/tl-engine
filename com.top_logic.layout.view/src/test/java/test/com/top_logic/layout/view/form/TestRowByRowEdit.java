@@ -54,6 +54,7 @@ import com.top_logic.layout.component.WithCommitMessage;
 import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.provider.LabelProviderService;
+import com.top_logic.layout.responsive.DisplayClass;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
@@ -68,15 +69,18 @@ import com.top_logic.layout.react.control.table.CommitRowArguments;
 import com.top_logic.layout.react.control.table.DiscardRowArguments;
 import com.top_logic.layout.react.control.table.SelectRowArguments;
 import com.top_logic.layout.react.control.table.TableViewControl;
+import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.react.dirty.StateHandler;
 import com.top_logic.layout.react.servlet.DeliveryScope;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
+import com.top_logic.layout.react.window.Interaction;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.DirtyChannel;
 import com.top_logic.layout.view.element.AbstractTableElement;
+import com.top_logic.layout.view.element.AdaptiveDetailElement;
 import com.top_logic.layout.view.element.TableElement;
 import com.top_logic.layout.view.element.TreeStructureConfig;
 import com.top_logic.layout.view.element.TreeTableElement;
@@ -806,8 +810,9 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 		int count = allItems().size();
 
 		TLObject added = w1.add();
-		assertTrue(w1.edit().isDirty());
+		assertFalse("Nothing entered yet.", w1.edit().isDirty());
 		w1.type(added, "new");
+		assertTrue(w1.edit().isDirty());
 		assertEquals("Not created before the save.", count, allItems().size());
 
 		w1.commit(added);
@@ -1140,8 +1145,8 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * The container a row was added for receives the row, also when the channel holds another one, or
-	 * none, by the time the row is saved.
+	 * The container a row was added for receives the row: the channel does not change to another one, or
+	 * to none, before the row is saved.
 	 */
 	public void testContainerKeptUntilSave() throws Exception {
 		for (boolean cleared : new boolean[] { false, true }) {
@@ -1154,9 +1159,13 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 
 			TLObject added = w1.add();
 			w1.type(added, name);
-			w1.interaction(() -> step.set(cleared ? null : other));
+			ChannelVetoException veto = w1.vetoed(() -> step.set(cleared ? null : other));
+			assertSame("The channel is not changed.", _step, step.get());
 			assertSame("The row stays in the edit.", added, w1.edit().editedRow());
-			w1.commit(added);
+			w1.interaction(() -> {
+				veto.getDirtyHandlers().forEach(StateHandler::executeSave);
+				veto.getContinuation().run();
+			});
 
 			assertEquals(before + 1, names(_step, ITEMS).size());
 			assertTrue(names(_step, ITEMS).contains(name));
@@ -1246,9 +1255,6 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 			w1._table.getAddRowCommand().isExecutable());
 		TLObject dropped = w1.add();
 		w1.type(dropped, "dropped");
-		w1.interaction(() -> project.set(_otherProject));
-		assertSame("The right in the container of the row counts, not in the one on the channel.", dropped,
-			w1.edit().editedRow());
 		rename(own, COMPLETED);
 		w1.nextRequest();
 		assertNull("A displayed table drops the row the user may not save any longer.", w1.edit().editedRow());
@@ -1621,8 +1627,8 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * The values set by the script are no input: a new row with them counts as unsaved as one without,
-	 * and holds no changed value.
+	 * The values set by the script are no input: a new row with them holds no unsaved changes, as one
+	 * without does not, and no changed value.
 	 */
 	public void testInitialValuesAreNoInput() throws Exception {
 		Window plain = new Window(containerTable(STEP, ITEMS, ITEM), stepChannel(_step));
@@ -1631,7 +1637,8 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 		TLObject added = w1.add();
 		assertEquals("initial", added.tValueByName(NAME));
 		assertEquals("No value is changed.", Set.of(), Set.copyOf(((TLObjectOverlay) added).getChangedParts()));
-		assertEquals(plain.edit().isDirty(), w1.edit().isDirty());
+		assertFalse(plain.edit().isDirty());
+		assertFalse(w1.edit().isDirty());
 		assertEquals(((TLObjectOverlay) plainRow).isDirty(), ((TLObjectOverlay) added).isDirty());
 
 		w1.discard(added);
@@ -1851,6 +1858,11 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 			"SELECTED", "<column attribute='" + NAME + "'/>", channel, null, container(channel, type, reference));
 	}
 
+	private static String containerXml(String channel, String type, String reference, String rowType) {
+		return tableXml("$" + channel + ".get(`" + qualified(type) + "#" + reference + "`)", qualified(rowType),
+			"SELECTED", "<column attribute='" + NAME + "'/>", channel, null, container(channel, type, reference));
+	}
+
 	private static String container(String channel, String type, String reference) {
 		return createIn(channel, qualified(type) + "#" + reference);
 	}
@@ -1884,7 +1896,7 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * The rows follow a change of an input, once no row holds unsaved changes.
+	 * The rows follow a change of an input, which is refused while a row holds unsaved changes.
 	 */
 	public void testRowsFollowInput() throws Exception {
 		TLObject other;
@@ -1905,13 +1917,413 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 
 		w1.click(_x);
 		w1.type(_x, "x1");
-		w1.interaction(() -> step.set(other));
+		w1.vetoed(() -> step.set(other));
 		assertNotNull("The edited rows stay while a row holds unsaved changes.", w1._table.session().findRow(_x));
 
 		w1.commit(_x);
+		assertEquals(3, w1._table.session().currentRows().size());
+		w1.interaction(() -> step.set(other));
 		assertEquals("x1", name(_x));
 		assertEquals(1, w1._table.session().currentRows().size());
 		assertNotNull(w1._table.session().findRow(w));
+	}
+
+	/**
+	 * A new row, a changed stored one and one with a rejected input object to a change of the input
+	 * the rows depend on. Saved by the question to the user, the row goes where it was added; then the
+	 * input changes.
+	 */
+	public void testInputChangeSavesRow() throws Exception {
+		TLObject other = newObject(qualified(STEP), "other");
+		DefaultViewChannel step = stepChannel(_step);
+		Window w1 = new Window(containerTable(STEP, ITEMS, ITEM), step);
+		w1._table.attach();
+
+		TLObject added = w1.add();
+		w1.type(added, "new");
+		ChannelVetoException veto = w1.vetoed(() -> step.set(other));
+		assertEquals("One question.", List.of(w1.edit()), veto.getDirtyHandlers());
+		assertTrue(w1.edit().canSave());
+		assertEquals("The question names the row.", "new", w1.edit().getDescription());
+		w1.interaction(() -> {
+			w1.edit().executeSave();
+			veto.getContinuation().run();
+		});
+		assertEquals(List.of("x", "y", "z", "new"), names(_step, ITEMS));
+		assertSame(other, step.get());
+		assertEquals("The table shows the other step.", 0, w1._table.session().currentRows().size());
+
+		w1.interaction(() -> step.set(_step));
+		w1.click(_x);
+		w1.type(_x, "x1");
+		ChannelVetoException storedVeto = w1.vetoed(() -> step.set(other));
+		w1.interaction(() -> {
+			storedVeto.getDirtyHandlers().forEach(StateHandler::executeDiscard);
+			storedVeto.getContinuation().run();
+		});
+		assertEquals("Discarded.", "x", name(_x));
+		TestFormLocking.assertNotLocked(_x);
+		assertEquals(0, w1._table.session().currentRows().size());
+
+		w1.interaction(() -> step.set(_step));
+		w1.click(_y);
+		w1.reject(_y);
+		w1.vetoed(() -> step.set(other));
+		assertSame(_step, step.get());
+	}
+
+	/**
+	 * A row that cannot be saved keeps the input as it is: the save the user asked for fails, and the
+	 * error is shown at the row.
+	 */
+	public void testInputStaysWhileRowCannotBeSaved() throws Exception {
+		TLObject other = newObject(qualified(STEP), "other");
+		DefaultViewChannel step = stepChannel(_step);
+		Window w1 = new Window(containerTable(STEP, ITEMS, ITEM), step);
+		w1._table.attach();
+		TLObject added = w1.add();
+		w1.type(added, "new");
+		w1.type(added, null);
+
+		w1.vetoed(() -> step.set(other));
+		assertTrue("Input.", w1.edit().isDirty());
+		w1.interaction(() -> {
+			try {
+				w1.edit().executeSave();
+				fail("The name is mandatory.");
+			} catch (TopLogicException ex) {
+				assertEquals(
+					com.top_logic.layout.view.command.I18NConstants.ERROR_ROW_HAS_VALIDATION_ERRORS.getKey(),
+					ex.getErrorKey().getKey());
+			}
+		});
+		assertSame(added, w1.edit().editedRow());
+		assertTrue("The reason is shown at the row.", w1.nameCell(added).hasError());
+		assertSame(_step, step.get());
+	}
+
+	/**
+	 * A new row nothing was entered in is dropped with the input, without a question. A copy holds
+	 * values the user wants to keep.
+	 */
+	public void testInputChangeDropsUntouchedRow() throws Exception {
+		TLObject other = newObject(qualified(STEP), "other");
+		DefaultViewChannel step = stepChannel(_step);
+		Window w1 = new Window(initializedTable(NAME_OF_ITEM + ", 'initial')"), step);
+		w1._table.attach();
+
+		w1.add();
+		w1.interaction(() -> step.set(other));
+		assertNull(w1.edit().editedRow());
+		assertEquals(0, w1._table.session().currentRows().size());
+		assertEquals("Nothing is created.", 3, allItems().size());
+
+		w1.interaction(() -> step.set(_step));
+		w1.click(_x);
+		w1.interaction(() -> w1._table.copyRow(w1.row(_x)));
+		w1.vetoed(() -> step.set(other));
+	}
+
+	/**
+	 * A tree table objects to a change of its input as well.
+	 */
+	public void testInputChangeInTree() throws Exception {
+		DefaultViewChannel project = new DefaultViewChannel(PROJECT_CHANNEL);
+		project.set(_project);
+		Window w1 = new Window(treeTable(), project);
+		w1._table.attach();
+		w1.click(_x);
+		w1.type(_x, "x1");
+
+		ChannelVetoException veto = w1.vetoed(() -> project.set(null));
+		assertEquals(List.of(w1.edit()), veto.getDirtyHandlers());
+		w1.interaction(() -> {
+			w1.edit().executeSave();
+			veto.getContinuation().run();
+		});
+		assertEquals("x1", name(_x));
+		assertNull(project.get());
+	}
+
+	/**
+	 * Rows depending on the selection of the table itself do not ask about the row the selection
+	 * leaves: it is saved by selecting another one.
+	 */
+	public void testSelectionAsInput() throws Exception {
+		DefaultViewChannel selection = new DefaultViewChannel(SELECTION_CHANNEL);
+		Window w1 = new Window(table("all(`" + qualified(ITEM) + "`).filter(x -> $x != null || $" + SELECTION_CHANNEL + " != null)", qualified(ITEM),
+			"SELECTED", "<column attribute='" + NAME + "'/>", SELECTION_CHANNEL, null,
+			" selection='" + SELECTION_CHANNEL + "' selection-mode='single'"), selection);
+		w1._table.attach();
+
+		w1.click(_x);
+		w1.type(_x, "x1");
+		w1.click(_y);
+		assertEquals("x1", name(_x));
+		assertSame(_y, selection.get());
+
+		w1.type(_y, "y1");
+		w1.interaction(() -> selection.set(_z));
+		assertSelected(w1, w1.row(_z));
+		assertTrue("The input is not lost by a choice made on the channel.", w1.edit().isDirty());
+		w1.interaction(() -> w1.edit().saveEditedRow());
+		assertEquals("y1", name(_y));
+
+		assertNotNull(w1.add());
+		assertNotNull("The new row stays.", w1.edit().editedRow());
+	}
+
+	/**
+	 * Unsaved input in a form and in a table depending on the same channel gives one question about
+	 * both.
+	 */
+	public void testOneQuestionForFormAndTable() throws Exception {
+		TLObject other = newObject(qualified(STEP), "other");
+		DefaultViewChannel step = stepChannel(_step);
+		Window w1 = new Window(containerTable(STEP, ITEMS, ITEM), step);
+		w1._table.attach();
+		FormControl form = new FormControl(w1._context, _step, "no model", NoTokenHandling.INSTANCE);
+		_controls.add(form);
+		form.setInputChannel(step);
+		form.enterEditMode();
+		w1.interaction(() -> form.getOverlay().tUpdateByName(NAME, "changed"));
+		assertTrue(form.isDirty());
+		TLObject added = w1.add();
+		w1.type(added, "new");
+
+		ChannelVetoException veto = w1.vetoed(() -> step.set(other));
+		assertEquals(Set.of(form, w1.edit()), Set.copyOf(veto.getDirtyHandlers()));
+		assertEquals(2, veto.getDirtyHandlers().size());
+		w1.interaction(() -> {
+			veto.getDirtyHandlers().forEach(StateHandler::executeDiscard);
+			veto.getContinuation().run();
+		});
+		assertSame(other, step.get());
+	}
+
+	/**
+	 * The way back from the detail of a narrow page, and a new choice in the list above it, ask about
+	 * the row of a table in the nested detail before anything changes.
+	 */
+	public void testBackInNarrowLayout() throws Exception {
+		DefaultViewChannel project = new DefaultViewChannel(PROJECT_CHANNEL);
+		project.set(_project);
+		DefaultViewChannel step = stepChannel(_step);
+		ReactControl[] page = new ReactControl[1];
+		AdaptiveDetailElement element = nestedDetail();
+		Window w1 = new Window(null, context -> {
+			context.getDisplayClassModel().setDisplayClass(DisplayClass.COMPACT);
+			page[0] = (ReactControl) element.createControl(context);
+			_controls.add(page[0]);
+			return single(descendants(page[0], RowSetTableControl.class));
+		}, project, step);
+		page[0].attach();
+		TLObject added = w1.add();
+		w1.type(added, "new");
+
+		assertEquals("A new choice in the outer list.", List.of(w1.edit()),
+			w1.vetoed(() -> project.set(null)).getDirtyHandlers());
+		assertSame(_project, project.get());
+
+		w1.interaction(() -> page[0].executeClientCommand("navigate", Map.of("depth", Integer.valueOf(0))));
+		assertEquals("One question.", 1, w1._dialogs._open.size());
+		assertSame("The project stays.", _project, project.get());
+		assertSame(_step, step.get());
+
+		List<ReactButtonControl> actions = dialogActions(w1._dialogs._open.peek());
+		assertEquals("Cancel, discard, save.", 3, actions.size());
+		w1.interaction(() -> actions.get(2).executeCommand(CLICK, Map.of()));
+		assertTrue(names(_step, ITEMS).contains("new"));
+		assertNull("The way back is gone.", project.get());
+		assertNull(step.get());
+	}
+
+	/**
+	 * The page of a project, whose detail shows a step, whose detail shows the table of its items.
+	 */
+	private static AdaptiveDetailElement nestedDetail() throws ConfigurationException {
+		String items = containerXml(STEP_CHANNEL, STEP, ITEMS, ITEM);
+		String xml = "<adaptive-detail selection='" + PROJECT_CHANNEL + "'><selector/><detail>"
+			+ "<adaptive-detail selection='" + STEP_CHANNEL + "' reset-on='" + PROJECT_CHANNEL + "'><selector/>"
+			+ "<detail>" + items + "</detail></adaptive-detail></detail></adaptive-detail>";
+		DefaultInstantiationContext context = new DefaultInstantiationContext(TestRowByRowEdit.class);
+		ConfigurationReader reader = new ConfigurationReader(context, Collections.singletonMap("adaptive-detail",
+			TypedConfiguration.getConfigurationDescriptor(AdaptiveDetailElement.Config.class)));
+		reader.setSource(CharacterContents.newContent(xml));
+		AdaptiveDetailElement result =
+			(AdaptiveDetailElement) context.getInstance((AdaptiveDetailElement.Config) reader.read());
+		context.checkErrors();
+		return result;
+	}
+
+	/**
+	 * A row another editor of the same session locks is shown read-only at once, and can be edited
+	 * again as soon as the lock is released.
+	 */
+	public void testRowFollowsLockInSession() throws Exception {
+		ReactWindowRegistry session = new ReactWindowRegistry("test");
+		Window w1 = new Window(session, itemTable("SELECTED"));
+		Window w2 = new Window(session, itemTable("SELECTED"));
+		w1._table.attach();
+		w2._table.attach();
+		w1.click(_x);
+		w2.click(_x);
+		assertFalse(w1.isReadOnly(_x));
+
+		w2.type(_x, "x2");
+		assertTrue("Shown before the user types.", w1.isReadOnly(_x));
+		assertFalse("The own lock does not matter.", w2.isReadOnly(_x));
+		assertEquals("The user did nothing in this window.", List.of(), w1._messages.shown());
+
+		// The user asks for the reason.
+		w1.click(_x);
+		assertEquals(List.of(TestFormLocking.lockConflictInfo(
+			com.top_logic.layout.view.I18NConstants.FORM_SHOWN_READ_ONLY, _x)), w1._messages.shown());
+
+		w2.discard(_x);
+		assertFalse("The lock is free.", w1.isReadOnly(_x));
+		assertTrue(w1.isNameEdited(_x));
+		w1.type(_x, "x1");
+		w1.commit(_x);
+		assertEquals("x1", name(_x));
+	}
+
+	/**
+	 * A row locked while its table is not displayed is checked when the table is displayed again.
+	 */
+	public void testLockWhileNotDisplayed() throws Exception {
+		ReactWindowRegistry session = new ReactWindowRegistry("test");
+		Window w1 = new Window(session, itemTable("SELECTED"));
+		Window w2 = new Window(session, itemTable("SELECTED"));
+		w1._table.attach();
+		w1.click(_x);
+		w1.interaction(() -> w1._table.detach());
+		w2.click(_x);
+		w2.type(_x, "x2");
+		assertFalse(w1.isReadOnly(_x));
+		w1.interaction(() -> w1._table.attach());
+		assertTrue(w1.isReadOnly(_x));
+	}
+
+	/**
+	 * The lock of another session is noticed by a click on the row that is selected already.
+	 */
+	public void testLockOfOtherSession() throws Exception {
+		Window w1 = new Window(itemTable("SELECTED"));
+		Window w2 = new Window(itemTable("SELECTED"));
+		w1._table.attach();
+		w1.click(_x);
+		w2.click(_x);
+		w2.type(_x, "x2");
+		assertFalse("The thread of the other session does not touch this display.", w1.isReadOnly(_x));
+		w1.click(_x);
+		assertTrue(w1.isReadOnly(_x));
+		w2.commit(_x);
+		w1.click(_x);
+		assertFalse(w1.isReadOnly(_x));
+	}
+
+	/**
+	 * A user holding the lock is told so, another one who holds it.
+	 */
+	public void testLockMessageNamesOwner() throws Exception {
+		Window w1 = new Window(itemTable("SELECTED"));
+		w1.click(_x);
+		w1.type(_x, "x1");
+		LockInfo lock = single(locksOf(_x));
+		TokenService tokens = TokenService.getInstance();
+		assertEquals(com.top_logic.base.locking.token.I18NConstants.ERROR_LOCK_CONFLICT_OWN,
+			tokens.createLockConflictError(lock).getErrorKey());
+		becomeUser(_responsible);
+		assertFalse(com.top_logic.base.locking.token.I18NConstants.ERROR_LOCK_CONFLICT_OWN
+			.equals(tokens.createLockConflictError(lock).getErrorKey()));
+	}
+
+	/**
+	 * After a new row is discarded or deleted, the row selected before is selected again.
+	 */
+	public void testSelectionRestoredAfterNewRow() throws Exception {
+		DefaultViewChannel selection = new DefaultViewChannel(SELECTION_CHANNEL);
+		Window w1 = new Window(selectionTable("single"), selection);
+		w1._table.attach();
+		w1.click(_x);
+
+		TLObject added = w1.add();
+		w1.type(added, "added");
+		w1.discard(added);
+		assertSame(_x, selection.get());
+		assertSelected(w1, w1.row(_x));
+
+		TLObject untouched = w1.add();
+		w1.interaction(() -> w1.edit().delete(List.of(untouched)));
+		assertTrue("Nothing entered, nothing asked.", w1._dialogs._open.isEmpty());
+		assertNull(w1.edit().editedRow());
+		assertSelected(w1, w1.row(_x));
+		assertSame(_x, selection.get());
+
+		// The row saved by adding a further one was selected before.
+		TLObject first = w1.add();
+		w1.type(first, "first");
+		TLObject second = w1.add();
+		w1.discard(second);
+		assertSame(storedItem("first"), selection.get());
+	}
+
+	/**
+	 * The question about a deletion names a row without a label.
+	 */
+	public void testDeleteQuestionForUnnamedRow() throws Exception {
+		Window w1 = new Window(itemTable("SELECTED"));
+		TLObject added = w1.add();
+		w1.type(added, "new");
+		w1.type(added, null);
+		w1.interaction(() -> w1.edit().delete(List.of(added)));
+		String expected = Resources.getInstance().getString(
+			com.top_logic.layout.view.I18NConstants.TABLE_DELETE_ROWS__ROWS.fill(
+				Resources.getInstance().getString(com.top_logic.layout.view.I18NConstants.TABLE_NEW_ROW)));
+		String dialog = w1._dialogs._open.peek().stateAsJSON();
+		assertTrue(dialog, dialog.contains(expected));
+	}
+
+	/**
+	 * A refused save brings the first cell with an error into view.
+	 */
+	public void testFocusOnError() throws Exception {
+		Window w1 = new Window(itemTable("SELECTED"));
+		w1.click(_x);
+		w1.type(_x, null);
+		w1.interaction(() -> {
+			try {
+				w1.edit().saveOrShowError();
+				fail("The name is mandatory.");
+			} catch (TopLogicException ex) {
+				// Expected.
+			}
+		});
+		assertFocus(w1, _x, NAME);
+	}
+
+	/**
+	 * The commands of a table that offers neither rows nor new ones are not displayed: neither the one
+	 * adding a row nor the ones saving and discarding it.
+	 */
+	public void testCommandsWithoutContainer() throws Exception {
+		DefaultViewChannel step = stepChannel(null);
+		Window w1 = new Window(containerTable(STEP, ITEMS, ITEM), step);
+		w1._table.attach();
+		List<CommandModel> commands = List.of(w1._table.getAddRowCommand(), w1.edit().getSaveCommand(),
+			w1.edit().getDiscardCommand());
+		boolean[] announced = new boolean[1];
+		w1.edit().getSaveCommand().addStateChangeListener(() -> announced[0] = true);
+		for (CommandModel command : commands) {
+			assertFalse(command.isVisible());
+		}
+		w1.interaction(() -> step.set(_step));
+		assertTrue("The button follows.", announced[0]);
+		for (CommandModel command : commands) {
+			assertTrue(command.isVisible());
+		}
+		assertFalse("No row is edited.", w1.edit().getSaveCommand().isExecutable());
 	}
 
 	/**
@@ -3249,15 +3661,25 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 		final RowSetTableControl _table;
 
 		Window(AbstractTableElement<?> element, DefaultViewChannel... channels) {
-			this(null, context -> (RowSetTableControl) element.createControl(context), channels);
+			this(new ReactWindowRegistry("test"), element, channels);
+		}
+
+		/** A window of the given session. */
+		Window(ReactWindowRegistry session, AbstractTableElement<?> element, DefaultViewChannel... channels) {
+			this(session, null, context -> (RowSetTableControl) element.createControl(context), channels);
 		}
 
 		/** A window displaying a table in a form over the given object, unless that is {@code null}. */
 		Window(TLObject formObject, Function<ViewContext, RowSetTableControl> tableFactory,
 				DefaultViewChannel... channels) {
+			this(new ReactWindowRegistry("test"), formObject, tableFactory, channels);
+		}
+
+		private Window(ReactWindowRegistry session, TLObject formObject,
+				Function<ViewContext, RowSetTableControl> tableFactory, DefaultViewChannel... channels) {
 			SSEUpdateQueue queue = new SSEUpdateQueue();
 			queue.setDialogManager(_dialogs);
-			ReactContext react = new DefaultReactContext("", "test", queue, new ReactWindowRegistry("test")) {
+			ReactContext react = new DefaultReactContext("", "test", queue, session) {
 				@Override
 				public ModelScope getModelScope() {
 					return _scope;
@@ -3282,7 +3704,27 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 			return _table.getRowEdit();
 		}
 
+		/** Runs an action that is refused because of unsaved input. */
+		ChannelVetoException vetoed(Runnable action) {
+			ChannelVetoException[] result = new ChannelVetoException[1];
+			interaction(() -> {
+				try {
+					action.run();
+				} catch (ChannelVetoException ex) {
+					result[0] = ex;
+				}
+			});
+			assertNotNull("The unsaved input is not asked about.", result[0]);
+			return result[0];
+		}
+
 		void interaction(Runnable action) {
+			try (Interaction interaction = _context.getWindowRegistry().beginInteraction()) {
+				interactionOpened(action);
+			}
+		}
+
+		private void interactionOpened(Runnable action) {
 			DeliveryScope.enter();
 			try {
 				// As at the beginning of each request of the window.

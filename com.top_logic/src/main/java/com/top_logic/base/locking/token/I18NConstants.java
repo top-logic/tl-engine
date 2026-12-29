@@ -18,6 +18,13 @@ public class I18NConstants extends I18NConstantsBase {
 
 	public static ResKey ERROR_LOCK_CONFLICT;
 
+	/**
+	 * @en Currently not editable
+	 * @tooltip You are already editing the selected object somewhere else, e.g. in another form,
+	 *          table or window. Save or cancel the edit there first.
+	 */
+	public static ResKey ERROR_LOCK_CONFLICT_OWN;
+
 	public static ResKey1 ERROR_DATABASE_ACCESS__PROBLEM;
 
 	public static ResKey1 ERROR_REFETCH__PROBLEM;

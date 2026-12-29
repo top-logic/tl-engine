@@ -24,6 +24,8 @@ import com.top_logic.layout.scripting.recorder.ref.value.ListValue;
 import com.top_logic.layout.scripting.recorder.ref.value.object.NamedModelRef;
 import com.top_logic.layout.scripting.runtime.ActionContext;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.fallback.StorageWithFallback;
 
 /**
  * Check whether an existing {@link TLObject#tTransient() transient} object is described by a
@@ -272,8 +274,15 @@ public class TransientTLObjectMatcher {
 			List<ValueGoal> nested = new ArrayList<>();
 			for (Attribute attribute : recordedAttributes.values()) {
 				String attributeName = attribute.getName();
+				TLObject actualObject = (TLObject) actual;
+				TLStructuredTypePart part = actualObject.tType().getPartOrFail(attributeName);
+				if (StorageWithFallback.isStorageDescribed(actualObject.tType(), part,
+					recordedAttributes::containsKey)) {
+					// The value is compared with the one of the storage attribute.
+					continue;
+				}
 				ModelName recordedValue = unwrap(attribute.getValue());
-				Object actualValue = ((TLObject) actual).tValueByName(attributeName);
+				Object actualValue = StorageWithFallback.getStoredValue(actualObject, part);
 				if (containsDescription(recordedValue)) {
 					nested.add(new ValueGoal(recordedValue, actualValue, null));
 				} else if (!matchesValue(recordedValue, actualAttributes.get(attributeName).getValue(), actualValue)) {

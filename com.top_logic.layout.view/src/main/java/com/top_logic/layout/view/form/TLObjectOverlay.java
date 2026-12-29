@@ -348,8 +348,8 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 		if (_withFallback == null) {
 			Map<TLStructuredTypePart, List<TLStructuredTypePart>> index = new HashMap<>();
 			for (TLStructuredTypePart part : tType().getAllParts()) {
-				for (TLStructuredTypePart storage : FallbackPlaceholder.storageAttributes(tType(), part)) {
-					index.computeIfAbsent(storage, x -> new ArrayList<>()).add(part);
+				for (TLStructuredTypePart storage : StorageWithFallback.getStorageAttributes(tType(), part)) {
+					index.computeIfAbsent(storage.getDefinition(), x -> new ArrayList<>()).add(part);
 				}
 			}
 			_withFallback = index;

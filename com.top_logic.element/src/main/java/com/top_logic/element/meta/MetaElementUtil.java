@@ -45,6 +45,7 @@ import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.export.PreloadContext;
 import com.top_logic.model.export.PreloadContribution;
 import com.top_logic.model.export.Preloader;
+import com.top_logic.model.fallback.StorageWithFallback;
 import com.top_logic.model.impl.util.TLCharacteristicsCopier;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.error.TopLogicException;
@@ -95,7 +96,9 @@ public class MetaElementUtil {
 	 * Copies all attribute values from the given source object to the given target object. Only
 	 * attributes, which are existing in both objects are copied (only name matching, not type
 	 * matching). Attributes in the given {@code excludeAttributeNames} list and technical
-	 * attributes (see {@link KBUtils#KA_SYSTEM_ATTRIBUTES}) are not copied.
+	 * attributes (see {@link KBUtils#KA_SYSTEM_ATTRIBUTES}) are not copied. Of an attribute with
+	 * fallback, the {@link StorageWithFallback#getStoredValue(TLObject, TLStructuredTypePart) stored
+	 * value} is copied.
 	 * 
 	 * @param aSource
 	 *        the source object to copy attribute values from
@@ -121,7 +124,7 @@ public class MetaElementUtil {
 			if (excludeAttributeNames.contains(attributeName)) {
 				continue;
             }
-			aTarget.tUpdateByName(attributeName, aSource.tValueByName(attributeName));
+			aTarget.tUpdateByName(attributeName, StorageWithFallback.getStoredValue(aSource, metaAttribute));
         }
     }
 

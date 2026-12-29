@@ -15,6 +15,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiPredicate;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 
@@ -23,7 +24,9 @@ import com.top_logic.model.TLClass;
 import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLReference;
+import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.fallback.StorageWithFallback;
 
 /**
  * The rights of the user on the inputs the buffers of a {@link RowSetEditSession} hold: the changed
@@ -60,6 +63,18 @@ final class InputRights {
 
 	/** Receives the inputs dropped by the running {@link #recheck(DroppedInputs, BooleanSupplier)}. */
 	private DroppedInputs _dropped;
+
+	private final BiPredicate<TLObject, TLStructuredTypePart> _displayed;
+
+	/**
+	 * Creates a {@link InputRights}.
+	 *
+	 * @param displayed
+	 *        Whether the user sees the given attribute of the given object.
+	 */
+	InputRights(BiPredicate<TLObject, TLStructuredTypePart> displayed) {
+		_displayed = displayed;
+	}
 
 	/**
 	 * Whether a {@link #recheck(DroppedInputs, BooleanSupplier)} is running.
@@ -118,12 +133,45 @@ final class InputRights {
 					dropped |= checkParts(overlay, stored, reference, rejected);
 				} else if (AttributeModeTracker.holdsInput(overlay, part)
 					&& isLost(overlay, part, () -> isWritable(overlay, part))) {
-					AttributeModeTracker.dropInput(overlay, part, _dropped);
+					AttributeModeTracker.dropInput(overlay, part, enteredPart(overlay, part), _dropped);
 					dropped = true;
 				}
 			}
 		}
 		return dropped;
+	}
+
+	/**
+	 * The attribute the user knows the input in the given attribute by.
+	 *
+	 * <p>
+	 * The value entered for an attribute with fallback is held by its storage attribute, see
+	 * {@link StorageWithFallback#getStorageAttributes(TLStructuredType, TLStructuredTypePart)}. It is
+	 * known by the attribute with fallback, unless the storage attribute is displayed itself. Of
+	 * several attributes with the same storage attribute, a displayed one is chosen.
+	 * </p>
+	 */
+	private TLStructuredTypePart enteredPart(TLObjectOverlay overlay, TLStructuredTypePart part) {
+		if (_displayed.test(overlay, part)) {
+			return part;
+		}
+		TLStructuredTypePart result = null;
+		int depth = 0;
+		for (TLStructuredTypePart candidate : overlay.tType().getAllParts()) {
+			if (!FallbackPlaceholder.isStorageAttribute(overlay.tType(), part, candidate)) {
+				continue;
+			}
+			if (_displayed.test(overlay, candidate)) {
+				return candidate;
+			}
+			// The other candidates are storage attributes themselves.
+			int candidateDepth = StorageWithFallback.getStorageAttributes(overlay.tType(), candidate).size();
+			if (candidateDepth > depth) {
+				result = candidate;
+				depth = candidateDepth;
+			}
+		}
+		return result == null ? part : result;
 	}
 
 	private boolean checkParts(TLObjectOverlay overlay, TLObject stored, TLReference composition,

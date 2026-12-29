@@ -12,7 +12,9 @@ import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.function.Consumer;
 
 import junit.framework.Test;
 
@@ -138,6 +140,31 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 	private static final String ATTACHMENT = "Attachment";
 
 	private static final String PLACE = "place";
+
+	/** Composition of the objects with the attributes with fallback {@link #HEADING} and so on. */
+	private static final String SECTIONS = "sections";
+
+	private static final String SECTION = "Section";
+
+	/** Attribute with fallback declared after its storage attribute {@link #OWN_HEADING}. */
+	private static final String HEADING = "heading";
+
+	private static final String OWN_HEADING = "ownHeading";
+
+	/** Attribute with fallback declared before its storage attribute {@code ownFooter}. */
+	private static final String FOOTER = "footer";
+
+	/** Attribute with fallback whose storage attribute has a fallback itself. */
+	private static final String SUMMARY = "summary";
+
+	/** The attribute holding the explicit value of each attribute with fallback of a section. */
+	private static final Map<String, String> SECTION_STORAGE =
+		Map.of(HEADING, OWN_HEADING, FOOTER, "ownFooter", SUMMARY, "innerSummary");
+
+	private static final List<String> SECTION_FALLBACKS =
+		List.of("defaultHeading", "defaultFooter", "innerDefaultSummary");
+
+	private static final String INHERITED = "inherited";
 
 	private static final String ENTERED = "entered";
 
@@ -789,6 +816,103 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 		setRoles(_outsider, _responsible);
 		assertFalse(model(title).isEditable());
 		assertEquals(List.of(), _messages.shown());
+	}
+
+	/**
+	 * A new object does not store the values it inherits as its own.
+	 */
+	public void testNewObjectInherits() {
+		TLObject stored = saveNewSection(section -> {
+			// Nothing entered.
+		});
+		for (Map.Entry<String, String> entry : SECTION_STORAGE.entrySet()) {
+			assertNull(entry.getKey(), stored.tValueByName(entry.getValue()));
+			assertEquals(entry.getKey(), INHERITED, stored.tValueByName(entry.getKey()));
+		}
+	}
+
+	/**
+	 * A new object stores the values entered in its attributes with fallback.
+	 */
+	public void testNewObjectStoresExplicitValues() {
+		TLObject stored =
+			saveNewSection(section -> SECTION_STORAGE.keySet().forEach(part -> section.tUpdateByName(part, ENTERED)));
+		for (Map.Entry<String, String> entry : SECTION_STORAGE.entrySet()) {
+			assertEquals(entry.getKey(), ENTERED, stored.tValueByName(entry.getValue()));
+			assertEquals(entry.getKey(), ENTERED, stored.tValueByName(entry.getKey()));
+		}
+	}
+
+	private TLObject saveNewSection(Consumer<TLObject> init) {
+		editProject();
+		TLObject section = TransientObjectFactory.INSTANCE.createObject(type(SECTION), _project);
+		SECTION_FALLBACKS.forEach(part -> section.tUpdateByName(part, INHERITED));
+		init.accept(section);
+		_form.getOverlay().tUpdateByName(SECTIONS, List.of(section));
+		_form.executeSave();
+		return (TLObject) ((List<?>) _project.tValueByName(SECTIONS)).get(0);
+	}
+
+	/**
+	 * A value entered in a row for an attribute with fallback is reported under this attribute, when
+	 * it is dropped, also if the storage attribute has a fallback itself.
+	 */
+	public void testFallbackRowWriteLost() throws ConfigurationException {
+		for (String attribute : List.of(HEADING, FOOTER, SUMMARY)) {
+			checkRowWriteLost(attribute, attribute, attribute);
+			// Entered in a detail of the row, the table shows other attributes only.
+			checkRowWriteLost(attribute, attribute, NAME);
+		}
+	}
+
+	/**
+	 * A value entered in a row that shows the storage attribute itself is reported under the storage
+	 * attribute.
+	 */
+	public void testFallbackStorageRowWriteLost() throws ConfigurationException {
+		checkRowWriteLost(OWN_HEADING, OWN_HEADING, OWN_HEADING);
+		checkRowWriteLost(OWN_HEADING, OWN_HEADING, HEADING, OWN_HEADING);
+	}
+
+	/**
+	 * Enters a value in a row, and checks that it is reported under the expected attribute only.
+	 *
+	 * @param columns
+	 *        The attributes the row shows.
+	 */
+	private void checkRowWriteLost(String entered, String expected, String... columns) throws ConfigurationException {
+		TLObject section = newPart(_project, SECTIONS, SECTION);
+		editProject();
+		ColumnDeclaration[] declarations = new ColumnDeclaration[columns.length];
+		for (int n = 0; n < columns.length; n++) {
+			declarations[n] =
+				column("column", AttributeColumn.Config.class, "<column attribute='" + columns[n] + "'/>");
+		}
+		RowSetTableControl table = table(SECTIONS, GroupSpec.NONE, declarations);
+		TLObject row = row(table, section);
+		AttributeFieldModel cell = cells(table, row).stream().map(control -> shownModel(control, entered))
+			.filter(Objects::nonNull).findFirst().orElse(null);
+		assertEquals(List.of(columns).contains(entered), cell != null);
+		if (cell == null) {
+			row.tUpdateByName(entered, ENTERED);
+		} else {
+			enter(cell, ENTERED);
+		}
+		assertTrue(_form.isDirty());
+
+		setRoles(_outsider, _responsible);
+		assertFalse(_form.isDirty());
+		String message = String.join("", _messages.shown());
+		assertDiscarded(SECTION, sectionLabel(expected) + ": You may not change this object.");
+		for (String other : List.of(HEADING, OWN_HEADING, FOOTER, "ownFooter", SUMMARY, "ownSummary", "innerSummary")) {
+			assertEquals(message, other.equals(expected), message.contains(", " + sectionLabel(other) + ":"));
+		}
+		setRoles(_responsible, null);
+		_form.executeCancel();
+	}
+
+	private static String sectionLabel(String attribute) {
+		return MetaLabelProvider.INSTANCE.getLabel(part(SECTION, attribute));
 	}
 
 	/** Checks that the message names the attribute with fallback, not its storage attribute. */

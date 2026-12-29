@@ -257,7 +257,7 @@ public class RowSetEditSession implements FormParticipant {
 	private boolean _followsOwner;
 
 	/** The rights of the user on the inputs of this session, see {@link #recheckRights()}. */
-	private final InputRights _inputRights = new InputRights();
+	private final InputRights _inputRights = new InputRights(this::displays);
 
 	/**
 	 * Ends the {@link RowSetOwner#rights() checks} calling {@link #recheckRights()}, {@code null}

@@ -22,6 +22,7 @@ import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.DisplayAnnotations;
+import com.top_logic.model.fallback.StorageWithFallback;
 import com.top_logic.model.impl.TransientModelFactory;
 import com.top_logic.model.util.TLModelNamingConvention;
 import com.top_logic.table.ColumnFilterState;
@@ -113,7 +114,7 @@ public class ScriptedFilterUI implements ColumnFilterUI {
 		TLObject copy = TransientModelFactory.createTransientObject((TLClass) _filter.filterType());
 		for (TLStructuredTypePart part : _filter.filterType().getAllParts()) {
 			if (!part.isDerived()) {
-				copy.tUpdate(part, _instance.tValue(part));
+				copy.tUpdate(part, StorageWithFallback.getStoredValue(_instance, part));
 			}
 		}
 		return copy;

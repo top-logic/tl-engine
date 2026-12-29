@@ -47,6 +47,7 @@ import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.access.StorageMapping;
+import com.top_logic.model.fallback.StorageWithFallback;
 import com.top_logic.model.instance.importer.XMLInstanceImporter;
 import com.top_logic.model.instance.importer.resolver.InstanceResolver;
 import com.top_logic.model.instance.importer.resolver.NoValueResolver;
@@ -238,7 +239,7 @@ public class XMLInstanceExporter {
 
 	private void exportAttributes(List<AttributeValueConf> attributes, TLObject obj) {
 		for (TLStructuredTypePart part : obj.tType().getAllParts()) {
-			if (isConcealed(part) || isExluded(part)) {
+			if (isConcealed(part) || isExluded(part) || isStorageExported(obj.tType(), part)) {
 				continue;
 			}
 
@@ -248,6 +249,19 @@ public class XMLInstanceExporter {
 				Logger.error("Failed to export attribute '" + part + "'.", ex, XMLInstanceExporter.class);
 			}
 		}
+	}
+
+	/**
+	 * Whether the explicit value of an attribute with fallback is exported with one of its storage
+	 * attributes. The value it inherits belongs to the attribute it is taken from.
+	 */
+	private boolean isStorageExported(TLStructuredType type, TLStructuredTypePart part) {
+		for (TLStructuredTypePart storageAttr : StorageWithFallback.getStorageAttributes(type, part)) {
+			if (!isConcealed(storageAttr) && !isExluded(storageAttr)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -299,7 +313,7 @@ public class XMLInstanceExporter {
 		AttributeValueConf valueConf = TypedConfiguration.newConfigItem(AttributeValueConf.class);
 		valueConf.setName(part.getName());
 
-		Object value = obj.tValue(part);
+		Object value = StorageWithFallback.getStoredValue(obj, part);
 
 		if (part.getModelKind() == ModelKind.REFERENCE) {
 			List<ValueConf> references = valueConf.getCollectionValue();

@@ -45,6 +45,7 @@ import com.top_logic.model.TLObject;
 import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.factory.TLFactory;
+import com.top_logic.model.fallback.StorageWithFallback;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
 
@@ -364,9 +365,14 @@ public interface ChangeSet extends com.top_logic.element.changelog.model.impl.Ch
 	 * the value of the part it is derived from, e.g. from the forward end of the reference, whose
 	 * change is part of the same change set.
 	 * </p>
+	 *
+	 * <p>
+	 * The value of a part that {@link StorageWithFallback#hasFallback(TLStructuredTypePart) has a
+	 * fallback} may be inherited. Its explicit value is set through its storage attribute.
+	 * </p>
 	 */
-	private static boolean isApplicable(TLStructuredTypePart part) {
-		return !part.isDerived();
+	static boolean isApplicable(TLStructuredTypePart part) {
+		return !part.isDerived() && !StorageWithFallback.hasFallback(part);
 	}
 
 	private Object resolveNewValue(List<ResKey> problems, long rev, TLStructuredTypePart part, TLObject template,

@@ -1176,6 +1176,8 @@ The inherited value follows the form: it is computed over the values entered the
 
 Outside of a form, the value of the attribute is the explicit value or, without one, the inherited value. A reference with a `<fallback-storage>` is navigated backwards through both: `referers()` finds the objects whose explicit value contains the object and the objects without explicit value whose fallback value contains it. A role rule navigating such a reference is recomputed when the storage attribute or the fallback attribute changes, see [role sources](doc:access-configuration#role-sources-which-roles-a-user-holds-on-an-object).
 
+An object created in a form, a copy, an export with its import and a reverted deletion keep an inherited value inherited: only the explicit value is transferred. Java code that transfers all attributes of an object to another one does the same with `StorageWithFallback.getStoredValue(object, part)` instead of `object.tValue(part)`.
+
 The demo ticket has a `publicStatus`, a status selected from the ticket states whose fallback is the `status` of the ticket:
 
 ```xml

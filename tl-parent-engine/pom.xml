@@ -162,6 +162,9 @@
 		<module>../tl-security-captcha-classic</module>
 		<module>../tl-security-captcha-view</module>
 
+		<!-- Connections to issue trackers -->
+		<module>../tl-tracker</module>
+
 		<!-- AI modules -->
 		<module>../tl-ai-tool-api</module>
 		<module>../tl-ai-core</module>

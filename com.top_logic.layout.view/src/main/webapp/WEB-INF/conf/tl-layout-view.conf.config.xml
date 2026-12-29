@@ -213,6 +213,25 @@
 			</instance>
 		</config>
 
+		<!-- Formats a view or an attribute refers to by <format-ref format-id="..."/>. -->
+		<config service-class="com.top_logic.basic.format.configured.FormatterService">
+			<instance>
+				<formats>
+					<!-- For a number whose value counts, not its look, e.g. a conversion factor. -->
+					<format id="all-decimals">
+						<label key="dynamic.479fdb22-c567-4a41-875a-1938e2c05327">
+							<en>All decimal places</en>
+							<de>Alle Nachkommastellen</de>
+						</label>
+						<decimal
+							pattern="#,##0.####################"
+							result-type="double"
+						/>
+					</format>
+				</formats>
+			</instance>
+		</config>
+
 		<!--
 			Where the application displays its business objects: per model type, the views to
 			show and the values their channels receive. An application declares its own targets

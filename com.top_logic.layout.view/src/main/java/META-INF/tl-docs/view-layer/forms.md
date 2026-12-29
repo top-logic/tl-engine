@@ -466,6 +466,12 @@ an attribute that states neither unit nor format:
 </field>
 ```
 
+A format used at several places is declared once, in the `<formats>` of the `FormatterService`, and
+referred to by `<format><format-ref format-id="…"/></format>` - in a field, among the `<annotations>`
+of a table column and at an attribute alike. The view layer declares `all-decimals`: every decimal
+place the number has, for a value such as a conversion factor that two places would falsify
+(`views/admin/system/currencies.view.xml`).
+
 Demo: *Attributes* (`views/attributes.view.xml` in `com.top_logic.demo.react`) - the group
 *Numbers* of the form of the tab *Selector + Form* and of the edit dialog of the tab *Table*.
 

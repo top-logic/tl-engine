@@ -80,4 +80,6 @@ sums, and the table can be exported to Excel. Of the first and the last month, o
 period count.
 
 Cost is shown in the currency of the application. If no exchange rate is stored for a currency, the cost appears
-in the currency of the provider, and the overview says so.
+in the currency of the provider, and the overview says so. Enter the rate as the conversion factor of that
+currency on the page [Currencies](doc:admin/system/currencies); the overview offers the command *Currencies*
+leading there while the rate is missing.

@@ -109,10 +109,15 @@
 							<de>Schlagwörter</de>
 						</label>
 					</nav-item>
+					<!--
+						The page of the administration, opened to every user: the members of the "user"
+						group are granted Read on tl.units only, so they see the currencies, but are
+						offered no editing, creating and deleting. An administrator maintains them.
+					-->
 					<nav-item id="currencies"
 						icon="css:bi bi-currency-exchange"
 					>
-						<view-ref view="currencies.view.xml"/>
+						<view-ref view="admin/system/currencies.view.xml"/>
 						<label>
 							<en>Currencies</en>
 							<de>Währungen</de>

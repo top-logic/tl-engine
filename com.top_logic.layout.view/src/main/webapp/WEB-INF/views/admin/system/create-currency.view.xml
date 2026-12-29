@@ -7,7 +7,7 @@
 	"model"; the Create button persists it with <persist-transient> and writes it to "selection"
 	(bound to the selected currency).
 -->
-<view>
+<view help="admin/system/currencies">
 	<channels>
 		<channel name="model"/>
 		<channel name="selection"/>
@@ -24,8 +24,23 @@
 			with-inset="true"
 		>
 			<field attribute="name"/>
-			<field attribute="factor"/>
-			<field attribute="baseUnit"/>
+			<field attribute="factor">
+				<label>
+					<en>Conversion factor</en>
+					<de>Umrechnungsfaktor</de>
+				</label>
+				<input-control class="com.top_logic.layout.view.form.NumberInputControlProvider">
+					<format>
+						<format-ref format-id="all-decimals"/>
+					</format>
+				</input-control>
+			</field>
+			<field attribute="baseUnit">
+				<label>
+					<en>Base currency</en>
+					<de>Grundwährung</de>
+				</label>
+			</field>
 			<field attribute="format"/>
 			<field attribute="sortOrder"/>
 			<commands>

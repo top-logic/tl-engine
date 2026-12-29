@@ -7,7 +7,8 @@
 	The figures come from aiActivityCurrentFigures and aiActivityPeriodFigures. They are computed again when
 	the period changes, and with every commit of a run, a question or a usage record: tokens and cost are
 	those of the usage records, which also cover the runs that are deleted. A user arranges and hides the tiles
-	with the commands of the toolbar.
+	with the commands of the toolbar. While no exchange rate converts the cost, the toolbar leads to the
+	currencies, where it is entered.
 	
 	A same-path overlay addresses the dashboard "ai-activity-figures" and its tiles by their ids.
 -->
@@ -36,6 +37,26 @@
 			<en>Agent activity</en>
 			<de>Agentenaktivität</de>
 		</title>
+		<commands>
+			<generic-command name="currencies"
+				image="css:bi bi-currency-exchange"
+				inputs="costWarning"
+				placement="TOOLBAR"
+			>
+				<label>
+					<en>Currencies</en>
+					<de>Währungen</de>
+				</label>
+				<tooltip>
+					<en>Opens the currencies, where the missing conversion factor is entered.</en>
+					<de>Öffnet die Währungen, in denen der fehlende Umrechnungsfaktor eingegeben wird.</de>
+				</tooltip>
+				<executability>
+					<visible-if expr="!isEmpty($costWarning)"/>
+				</executability>
+				<show-view view="admin/system/currencies.view.xml"/>
+			</generic-command>
+		</commands>
 		<dashboard id="ai-activity-figures"
 			row-height="12rem"
 		>

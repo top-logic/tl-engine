@@ -207,15 +207,6 @@ public interface AgentSessionBase extends com.top_logic.model.TLObject {
 	String SCREENSHOTS_ATTR = "screenshots";
 
 	/**
-	 * Part <code>status</code> of <code>AgentSession</code>
-	 * 
-	 * <p>
-	 * Declared as <code>tl.core:String</code> in configuration.
-	 * </p>
-	 */
-	String STATUS_ATTR = "status";
-
-	/**
 	 * Part <code>subject</code> of <code>AgentSession</code>
 	 * 
 	 * <p>
@@ -688,20 +679,6 @@ public interface AgentSessionBase extends com.top_logic.model.TLObject {
 	 */
 	default void removeScreenshot(com.top_logic.ai.core.screenshots.model.Screenshot oldValue) {
 		tRemoveByName(SCREENSHOTS_ATTR, oldValue);
-	}
-
-	/**
-	 * Getter for part {@link #STATUS_ATTR}.
-	 */
-	default String getStatus() {
-		return (String) tValueByName(STATUS_ATTR);
-	}
-
-	/**
-	 * Setter for part {@link #STATUS_ATTR}.
-	 */
-	default void setStatus(String newValue) {
-		tUpdateByName(STATUS_ATTR, newValue);
 	}
 
 	/**

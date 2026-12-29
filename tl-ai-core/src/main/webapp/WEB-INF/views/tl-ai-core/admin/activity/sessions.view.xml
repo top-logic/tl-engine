@@ -104,11 +104,6 @@
 							width="160"
 						/>
 						<column
-							attribute="status"
-							visible="false"
-							width="110"
-						/>
-						<column
 							attribute="createdAt"
 							visible="false"
 							width="145"

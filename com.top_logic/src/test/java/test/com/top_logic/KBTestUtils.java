@@ -6,6 +6,7 @@
 package test.com.top_logic;
 
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
@@ -20,6 +21,8 @@ import com.top_logic.basic.CollectionUtil;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.col.Mapping;
 import com.top_logic.basic.col.Mappings;
+import com.top_logic.dob.identifier.DefaultObjectKey;
+import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.knowledge.objects.InvalidLinkException;
 import com.top_logic.knowledge.objects.KnowledgeAssociation;
 import com.top_logic.knowledge.objects.KnowledgeObject;
@@ -171,6 +174,42 @@ public class KBTestUtils {
 	 */
 	public static void clearCache(KnowledgeBase kb) {
 		ReflectionUtils.executeMethod(kb, "clearCacheForTests", new Class[0], ArrayUtil.EMPTY_OBJECT_ARRAY);
+	}
+
+	/**
+	 * Removes the objects with the given keys from the cache of the {@link KnowledgeBase}, and keeps
+	 * all others.
+	 *
+	 * <p>
+	 * An object loaded before must not be used any longer, see {@link #clearCache(KnowledgeBase)}.
+	 * </p>
+	 */
+	public static void removeFromCache(KnowledgeBase kb, Collection<? extends ObjectKey> keys) {
+		for (ObjectKey key : keys) {
+			ReflectionUtils.executeMethod(kb, "removeFromCacheForTests", new Class[] { ObjectKey.class },
+				new Object[] { lookupKey(key) });
+		}
+	}
+
+	/**
+	 * Whether the current version of the object with the given key is in the cache of the
+	 * {@link KnowledgeBase}, i.e. whether something loaded it since
+	 * {@link #clearCache(KnowledgeBase)} or {@link #removeFromCache(KnowledgeBase, Collection)}.
+	 *
+	 * @param key
+	 *        The key of the object, also one of an object loaded before the cache was cleared.
+	 */
+	public static boolean isLoaded(KnowledgeBase kb, ObjectKey key) {
+		return kb.resolveCachedObjectKey(lookupKey(key)) != null;
+	}
+
+	/**
+	 * A key equal to the given one. A key of the {@link KnowledgeBase} itself keeps a reference to
+	 * its object, which bypasses the cache.
+	 */
+	private static ObjectKey lookupKey(ObjectKey key) {
+		return new DefaultObjectKey(key.getBranchContext(), key.getHistoryContext(), key.getObjectType(),
+			key.getObjectName());
 	}
 
 }

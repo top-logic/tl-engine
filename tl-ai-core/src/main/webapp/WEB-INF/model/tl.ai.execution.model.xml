@@ -14,7 +14,6 @@
 			<enum name="SessionKind">
 				<classifier name="CHAT"/>
 				<classifier name="BACKGROUND"/>
-				<classifier name="SCHEDULED"/>
 				<classifier name="SCRIPT"/>
 			</enum>
 
@@ -94,12 +93,12 @@
 				<annotations>
 					<table name="AgentSession"/>
 					<id-column value="displayName"/>
-					<main-properties properties="title,kind,status,lastUpdated"/>
+					<main-properties properties="title,kind,lastUpdated"/>
 				</annotations>
 				<attributes>
 					<!--
-						Readable identity. Sessions started by a background job, a schedule or a
-						script never get a title, so fall back to the owner and the creation time.
+						Readable identity. A session may lack a title, so fall back to the owner and
+						the creation time.
 						Derived rather than stored: the value is composed and is correct for rows
 						that already exist, without a backfill.
 					-->
@@ -153,9 +152,6 @@
 						type="tl.model:TLObject"
 					/>
 					<property name="title"
-						type="tl.core:String"
-					/>
-					<property name="status"
 						type="tl.core:String"
 					/>
 					<property name="createdAt"

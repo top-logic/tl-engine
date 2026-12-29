@@ -16,7 +16,7 @@
 	  1. The technical role "AiChatOwner", held by nobody globally, means "this conversation, this
 	     memory, this document an agent wrote for you, or this file you gave to an agent, is yours".
 	  2. Role rules of type "reference" derive it per object from the object's own "owner". A
-	     session without an owner - one of a background job or a schedule - has no holder, so only
+	     session without an owner - one of a run without an account - has no holder, so only
 	     administrators and code in a system context see it.
 	  3. The security configuration grants the role Read and Write on a session and on a memory.
 	     Read on a session is what opens it in a chat window and shows its history; Write is what

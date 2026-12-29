@@ -236,24 +236,35 @@ class AgentActivity {
 			InteractionRequest::getCreatedAt);
 	}
 
-	/** The period spanning all recorded runs and usage the current user may read the time of. */
+	/**
+	 * The period spanning all recorded runs and usage the current user may read the time of.
+	 *
+	 * <p>
+	 * The runs are read from both ends until one is found the user may read, for an administrator the
+	 * oldest and the newest one.
+	 * </p>
+	 */
 	static ActivityPeriod wholePeriod(boolean usesSecurity) {
-		List<AgentExecution> runs = readable(
-			MetaElementUtil.getAllInstancesOf(TlAiExecutionFactory.getAgentExecutionType(), AgentExecution.class),
-			usesSecurity, TlAiExecutionFactory.getStartedAtAgentExecutionAttr());
+		Stream<Date> runs = Stream.of(outermostRun(false, usesSecurity), outermostRun(true, usesSecurity))
+			.filter(Objects::nonNull)
+			.map(AgentExecution::getStartedAt);
 		// The usage of the runs that were deleted.
 		List<UsageSum> usage = isUsageReadable(usesSecurity, Stream.empty())
 			? UsageSum.read(UsageSelection.ALL, null, null, Set.of())
 			: List.of();
-		return withLoaded(runs, () -> {
-			List<Date> times = Stream
-				.concat(runs.stream().map(AgentExecution::getStartedAt), usage.stream().map(UsageSum::startOfHour))
-				.filter(Objects::nonNull)
-				.sorted()
-				.toList();
-			return times.isEmpty() ? ActivityPeriod.spanning(null, null)
-				: ActivityPeriod.spanning(times.get(0), times.get(times.size() - 1));
-		}, TlAiExecutionFactory.getStartedAtAgentExecutionAttr());
+		List<Date> times = Stream.concat(runs, usage.stream().map(UsageSum::startOfHour)).sorted().toList();
+		return times.isEmpty() ? ActivityPeriod.spanning(null, null)
+			: ActivityPeriod.spanning(times.get(0), times.get(times.size() - 1));
+	}
+
+	/**
+	 * The run started first or last of those the current user may read the time of, <code>null</code>
+	 * if there is none.
+	 */
+	private static AgentExecution outermostRun(boolean last, boolean usesSecurity) {
+		TLStructuredTypePart startedAt = TlAiExecutionFactory.getStartedAtAgentExecutionAttr();
+		return AttributeOperations.firstInstance(TlAiExecutionFactory.getAgentExecutionType(), startedAt.getName(),
+			last, runs -> readable(runs, usesSecurity, startedAt), AgentExecution.class);
 	}
 
 	/** The given computation, with the given attributes of the given objects loaded in one go. */

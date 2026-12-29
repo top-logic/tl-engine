@@ -7,6 +7,16 @@ order: 67
 
 A conversation with an agent is a session (`tl.ai.execution:AgentSession`). Each run of an agent in it is an `AgentExecution`, and each exchange of a run - the user's message and the agent's answer - is a `Turn`. Next to them, the session keeps the settings the user chose in the chat and the task list (plan) of the agent. All of it is written by `AgentExecutionStore` on its writer thread, and all of it is read with the rights of the session: a run, a turn and a task have no rights of their own ([the shipped access policy](doc:ai/security/administration#the-shipped-access-policy-for-conversations)).
 
+`AgentSession#kind` (`tl.ai.execution:SessionKind`) tells how the session was started:
+
+| Kind | Meaning |
+|---|---|
+| `CHAT` | a conversation in the chat history of its owner; also the run a [scheduled task](doc:ai/script-and-scheduled-runs) starts for an account, and the research of `aiResearch` |
+| `BACKGROUND` | a detached run the caller asks for its result: `aiAgentChatAsync`, a call through A2A |
+| `SCRIPT` | the recorded call of an agent from TL-Script that waits for the answer (`aiAgentChat`) |
+
+Whether a session is at work, waits or failed is the [status of its runs](#the-status-of-a-run); the session itself has none.
+
 ## The parts of a conversation
 
 | Composition | Parts | Back to the whole |

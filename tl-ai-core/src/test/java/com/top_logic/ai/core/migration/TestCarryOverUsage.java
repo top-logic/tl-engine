@@ -128,7 +128,7 @@ public class TestCarryOverUsage extends BasicTestCase {
 	/** The kind of the session tells whether a script started the run. */
 	public void testPurposeOfAScriptSession() throws Exception {
 		run(session(SessionKind.SCRIPT, _owner, null), "agent", at(1), 2.0);
-		run(session(SessionKind.SCHEDULED, _owner, null), "agent", at(1), 1.0);
+		run(session(SessionKind.BACKGROUND, _owner, null), "agent", at(1), 1.0);
 
 		migrate(CREATE_USAGE);
 

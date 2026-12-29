@@ -141,13 +141,17 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * enumeration.
 	 */
 	public enum SessionKind {
-		/** Interactive chat with a person as owner. */
+		/**
+		 * Conversation in the chat history of its owner. The runs a scheduled task starts for an
+		 * account are chats of this account, too.
+		 */
 		CHAT,
-		/** Background job without an interactive surface. */
+		/**
+		 * Detached run that the caller asks for its result, started by the TL-Script function
+		 * <code>aiAgentChatAsync</code> or by another application through A2A.
+		 */
 		BACKGROUND,
-		/** Run triggered by a scheduler. */
-		SCHEDULED,
-		/** Run started from a TL-Script function. */
+		/** Recorded call of an agent from TL-Script that waits for the answer. */
 		SCRIPT;
 	}
 
@@ -3060,8 +3064,6 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 				return TlAiExecutionFactory.getCHATSessionKindClassifier();
 			case BACKGROUND:
 				return TlAiExecutionFactory.getBACKGROUNDSessionKindClassifier();
-			case SCHEDULED:
-				return TlAiExecutionFactory.getSCHEDULEDSessionKindClassifier();
 			case SCRIPT:
 				return TlAiExecutionFactory.getSCRIPTSessionKindClassifier();
 		}

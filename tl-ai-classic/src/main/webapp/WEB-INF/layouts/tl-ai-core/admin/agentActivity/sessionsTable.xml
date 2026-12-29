@@ -48,9 +48,6 @@
 			<column name="title"
 				columnWidth="200px"
 			/>
-			<column name="status"
-				columnWidth="120px"
-			/>
 			<column name="createdAt"
 				columnWidth="175px"
 			/>

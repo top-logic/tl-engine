@@ -10,6 +10,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Date;
 import java.util.HashMap;
@@ -26,6 +27,7 @@ import java.util.stream.IntStream;
 import junit.framework.Test;
 import junit.framework.TestSuite;
 
+import test.com.top_logic.KBTestUtils;
 import test.com.top_logic.PersonManagerSetup;
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
@@ -52,9 +54,11 @@ import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.time.TimeZones;
 import com.top_logic.basic.xml.DOMUtil;
+import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.element.meta.MetaElementUtil;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.KBUtils;
+import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
@@ -191,6 +195,41 @@ public class TestAgentActivityFunctions extends BasicTestCase {
 		run("future", at(today.plusDays(2), LocalTime.NOON));
 		assertEquals(today.plusDays(2),
 			ActivityPeriod.of(AgentActivityFunctions.period(ActivityPeriod.ALL, null, false)).last());
+	}
+
+	/** The period of all runs loads the oldest and the newest run, not those between them. */
+	public void testPeriodOfAllRunsLoadsNoOtherRun() {
+		KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
+		LocalDate today = LocalDate.now(ZONE);
+		List<ObjectKey> runs = new ArrayList<>();
+		for (int days = 1; days <= 10; days++) {
+			runs.add(run("run-" + days, at(today.minusDays(days), LocalTime.NOON)).tId());
+		}
+		KBTestUtils.removeFromCache(kb, runs);
+
+		assertEquals(today.minusDays(10),
+			ActivityPeriod.of(AgentActivityFunctions.period(ActivityPeriod.ALL, null, false)).first());
+
+		assertEquals(List.of(runs.get(0), runs.get(9)),
+			runs.stream().filter(run -> KBTestUtils.isLoaded(kb, run)).toList());
+	}
+
+	/** "All" starts at the oldest run the user may read, not at one of somebody else. */
+	public void testPeriodOfAllReadableRuns() {
+		LocalDate today = LocalDate.now(ZONE);
+		for (int days = 20; days < 30; days++) {
+			run("foreign", at(today.minusDays(days), LocalTime.NOON));
+		}
+		Person reader = TestPerson.createPerson("agent-activity-reader");
+		AgentSession own = _store.createSession(SessionKind.CHAT, reader, "Own");
+		HistoryUtils.updateSessionRevision();
+		run(own, "own", at(today.minusDays(5), LocalTime.NOON), run -> {
+			// No further values.
+		});
+		run("foreign", at(today.minusDays(1), LocalTime.NOON));
+
+		as(reader, () -> assertEquals(today.minusDays(5),
+			ActivityPeriod.of(AgentActivityFunctions.period(ActivityPeriod.ALL, null, true)).first()));
 	}
 
 	/** Days entered by hand are kept, in a new object, and the period is called by them. */

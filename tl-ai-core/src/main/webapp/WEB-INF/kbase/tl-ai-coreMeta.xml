@@ -47,12 +47,19 @@
 	</metaobject>
 
 	<!-- Persisted browser screenshots (see browserScreenshot tool). The scalar string metadata
-	     get dedicated columns; the PNG payload (image, Binary), the capture timestamp (capturedAt,
+	     get dedicated columns. A screenshot is looked up by its ID, which has an index; one stored
+	     before the screenshots had an ID has none. The PNG payload (image, Binary), the capture timestamp (capturedAt,
 	     DateTime) and the owner reference use generic flex/association storage. -->
 	<metaobject
 		object_name="Screenshot"
 		super_class="TLObject"
 	>
+		<mo_attribute
+			att_name="id"
+			att_type="String"
+			db_size="64"
+			mandatory="false"
+		/>
 		<mo_attribute
 			att_name="name"
 			att_type="String"
@@ -71,6 +78,15 @@
 			db_size="255"
 			mandatory="false"
 		/>
+		<index>
+			<mo_index name="id"
+				unique="false"
+			>
+				<index-parts>
+					<index_part name="id"/>
+				</index-parts>
+			</mo_index>
+		</index>
 	</metaobject>
 
 	<!-- tl.ai.execution model. The whole a part belongs to (the session of a run and of a task, the
@@ -90,12 +106,6 @@
 			att_name="title"
 			att_type="String"
 			db_size="500"
-			mandatory="false"
-		/>
-		<mo_attribute
-			att_name="status"
-			att_type="String"
-			db_size="255"
 			mandatory="false"
 		/>
 	</metaobject>
@@ -602,6 +612,15 @@
 			db_size="500"
 			mandatory="false"
 		/>
+		<index>
+			<mo_index name="handle"
+				unique="false"
+			>
+				<index-parts>
+					<index_part name="handle"/>
+				</index-parts>
+			</mo_index>
+		</index>
 	</metaobject>
 
 </objectlist>

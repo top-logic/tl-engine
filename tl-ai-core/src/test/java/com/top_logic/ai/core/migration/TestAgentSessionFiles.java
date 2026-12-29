@@ -8,6 +8,7 @@ package com.top_logic.ai.core.migration;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -41,6 +42,7 @@ import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.migration.MigrationContext;
 import com.top_logic.knowledge.service.migration.MigrationProcessor;
 import com.top_logic.knowledge.wrap.list.FastListElement;
+import com.top_logic.model.TLClassPart;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredTypePart;
@@ -63,8 +65,8 @@ public class TestAgentSessionFiles extends BasicTestCase {
 	private static final String VERSION = "Ticket_30751_agent_session_files";
 
 	/**
-	 * In a database without the references, the migration creates them, with the types they refer to;
-	 * repeated, it changes nothing.
+	 * In a database without the references, the migration creates them, with the types they refer to, at
+	 * their place in the model; repeated, it changes nothing.
 	 */
 	public void testReferencesAreCreated() throws Exception {
 		inRevertedMigration((context, log, connection) -> {
@@ -81,9 +83,11 @@ public class TestAgentSessionFiles extends BasicTestCase {
 
 			runProcessors(context, log, connection);
 			List<TypePart> created = storedReferences(context, connection);
+			assertEquals(shippedSessionParts(), storedSessionParts(context, connection));
 
 			runProcessors(context, log, connection);
 			assertSameIds(created, storedReferences(context, connection));
+			assertEquals(shippedSessionParts(), storedSessionParts(context, connection));
 		});
 	}
 
@@ -95,6 +99,7 @@ public class TestAgentSessionFiles extends BasicTestCase {
 			runProcessors(context, log, connection);
 
 			assertSameIds(existing, storedReferences(context, connection));
+			assertEquals(shippedSessionParts(), storedSessionParts(context, connection));
 		});
 	}
 
@@ -252,10 +257,29 @@ public class TestAgentSessionFiles extends BasicTestCase {
 
 	private static TypePart storedReference(MigrationContext context, PooledConnection connection,
 			TLReference reference) throws Exception {
-		Util util = context.getSQLUtils();
-		Type session = util.getTLTypeOrFail(connection, TLContext.TRUNK_ID,
+		return context.getSQLUtils().getTLTypePart(connection, storedSessionType(context, connection),
+			reference.getName());
+	}
+
+	/** The names of the attributes of a conversation in the order of the model. */
+	private static List<String> shippedSessionParts() {
+		return TlAiExecutionFactory.getAgentSessionType().getLocalClassParts().stream()
+			.map(TLClassPart::getName)
+			.toList();
+	}
+
+	/** The names of the attributes of a conversation the database has, in their stored order. */
+	private static List<String> storedSessionParts(MigrationContext context, PooledConnection connection)
+			throws Exception {
+		return context.getSQLUtils().getTLTypeParts(connection, storedSessionType(context, connection)).stream()
+			.sorted(Comparator.comparingInt(TypePart::getOrder))
+			.map(TypePart::getPartName)
+			.toList();
+	}
+
+	private static Type storedSessionType(MigrationContext context, PooledConnection connection) throws Exception {
+		return context.getSQLUtils().getTLTypeOrFail(connection, TLContext.TRUNK_ID,
 			TlAiExecutionFactory.TL_AI_EXECUTION_MODULE, AgentSession.AGENT_SESSION_TYPE);
-		return util.getTLTypePart(connection, session, reference.getName());
 	}
 
 	private static void runProcessors(MigrationContext context, BufferingProtocol log, PooledConnection connection) {

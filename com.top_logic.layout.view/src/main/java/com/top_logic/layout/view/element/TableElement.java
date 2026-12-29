@@ -43,10 +43,14 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelInputs;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ChannelRefFormat;
+import com.top_logic.layout.view.channel.InputValues;
+import com.top_logic.layout.view.channel.ItemFunction;
+import com.top_logic.layout.view.channel.Supplies;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.dnd.DeclaredDrop;
 import com.top_logic.layout.view.form.FormModel;
 import com.top_logic.layout.view.form.QueryRowSetBinding;
+import com.top_logic.layout.view.form.RowCreation;
 import com.top_logic.layout.view.form.RowEditPolicy;
 import com.top_logic.layout.view.form.RowPlace;
 import com.top_logic.layout.view.form.RowSetBinding;
@@ -57,6 +61,7 @@ import com.top_logic.layout.view.model.TableSelectionBinding;
 import com.top_logic.layout.view.security.ModelAccessPolicy;
 import com.top_logic.layout.view.table.CellRejections;
 import com.top_logic.layout.view.table.ColumnDeclarations;
+import com.top_logic.layout.view.table.RowAsConfig;
 import com.top_logic.layout.view.table.TableDropConfig;
 import com.top_logic.layout.view.table.RowClassConfig;
 import com.top_logic.layout.view.table.RowFunction;
@@ -70,6 +75,7 @@ import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLTypePart;
 import com.top_logic.model.annotate.ui.ValueColor;
+import com.top_logic.model.form.TracingScope;
 import com.top_logic.model.search.expr.SecurityFilterReport;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.model.util.TLModelUtil;
@@ -130,6 +136,9 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 
 		/** Configuration name for {@link #getCreateReference()}. */
 		String CREATE_REFERENCE = "create-reference";
+
+		/** Configuration name for {@link #getOnCreate()}. */
+		String ON_CREATE = "on-create";
 
 		/** Configuration name for {@link #getRowCount()}. */
 		String ROW_COUNT = "row-count";
@@ -265,6 +274,29 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 		TLModelPartRef getCreateReference();
 
 		/**
+		 * TL-Script expression setting initial values of a new row, before the user sees it, e.g.
+		 * <code>$row.set(`my.module:Ticket#number`, $project.get(`my.module:Project#tickets`).size() + 1)</code>.
+		 *
+		 * <p>
+		 * The table creates the object of the row, the expression only fills it: it sees the new
+		 * object, which is not stored yet, as the variable {@value RowAsConfig#DEFAULT_ROW_AS}, or by
+		 * the name the table gives it with {@value RowAsConfig#ROW_AS}, and the values of the inputs
+		 * as variables named after their channels, or by their <code>as</code> names. Other objects
+		 * are read as they are edited. The result of the expression is not used.
+		 * </p>
+		 *
+		 * <p>
+		 * The values are no input of the user: a row that is discarded loses nothing. When the
+		 * expression fails, the user is told, and no row is added. The expression runs for an added
+		 * row only; a copied row keeps the values of the row it is copied from.
+		 * </p>
+		 */
+		@Name(ON_CREATE)
+		@Label("Initialization of new rows")
+		@Supplies(value = RowAsConfig.DEFAULT_ROW_AS, renamedBy = RowAsConfig.ROW_AS)
+		PolymorphicConfiguration<? extends ItemFunction> getOnCreate();
+
+		/**
 		 * Whether the table tells below its rows how many rows it has.
 		 *
 		 * <p>
@@ -326,6 +358,9 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 	/** The resolved {@link Config#getCreateReference()}, {@code null} without one. */
 	private final TLReference _createReference;
 
+	/** The compiled {@link Config#getOnCreate()}, {@code null} without one. */
+	private final ItemFunction _onCreate;
+
 	/** The compiled {@link Config#getRowClass() row class function}. */
 	private final RowFunction<String> _rowClass;
 
@@ -351,6 +386,11 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 				+ "') or by an expression ('" + Config.CREATE_TYPE_EXPR + "'), not both.");
 		}
 		_createReference = createReference(context, config);
+		_onCreate = context.getInstance(config.getOnCreate());
+		if (_onCreate != null && config.getCreateType() == null && config.getCreateTypeExpr() == null) {
+			context.error("A <table> with '" + Config.ON_CREATE + "' creates rows only with a '" + Config.CREATE_TYPE
+				+ "' or a '" + Config.CREATE_TYPE_EXPR + "'.");
+		}
 		_rowClass = RowFunction.rowClass(context, config);
 		_rowRole = RowFunction.rowRole(context, config);
 		_rowKey = RowFunction.rowKey(context, config);
@@ -522,6 +562,14 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 			roles.cellIndependent(), roles.columnOnly());
 		if (container != null) {
 			control.setCreationInputs(List.of(container));
+		}
+		if (_onCreate != null) {
+			InputValues inputs = ChannelInputs.values(_config.getInputs(), inputChannels);
+			control.setRowCreation(RowCreation.initializing((session, row) -> {
+				try (TracingScope scope = TracingScope.open(null, session.overlays())) {
+					_onCreate.apply(inputs, row);
+				}
+			}));
 		}
 		control.init();
 

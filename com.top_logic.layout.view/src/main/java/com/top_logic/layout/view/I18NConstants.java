@@ -125,6 +125,11 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey2 ERROR_ROW_REFERENCE_HAS_VALUE__REFERENCE_CONTAINER;
 
 	/**
+	 * @en The row "{0}" cannot be saved with this form: it refers to "{1}", which is not stored yet.
+	 */
+	public static ResKey2 ERROR_ROW_REFERS_TO_NEW_OBJECT__ROW_OBJECT;
+
+	/**
 	 * @en Delete selected
 	 */
 	public static ResKey TABLE_REMOVE_SELECTED_ROWS;

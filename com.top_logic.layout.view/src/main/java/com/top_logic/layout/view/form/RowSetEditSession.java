@@ -1062,6 +1062,7 @@ public class RowSetEditSession implements FormParticipant {
 			_unfollowRights = null;
 		}
 		_inputRights.clear();
+		dropInsertedRows();
 
 		// Remove validation listeners and row overlays from the model they were registered on
 		// (which may differ from the current model after the form set up a fresh edit session).
@@ -1715,8 +1716,102 @@ public class RowSetEditSession implements FormParticipant {
 		}
 		BufferSave.checkApply(storedBuffers());
 		if (!_owner.isTransient()) {
-			checkCreateRights();
+			checkCreateRights(_fieldModel.getCurrentList());
 			checkDeleteRights();
+		} else if (!followsNewOwner()) {
+			List<TLObject> rows = rowsStoredApart();
+			checkNotReferringToOwner(rows);
+			checkCreateRights(rows);
+			checkDeleteRights();
+		}
+	}
+
+	/**
+	 * Whether the rows are the values of an attribute of an owner that is not stored yet: the owner
+	 * takes them along when it becomes persistent.
+	 *
+	 * <p>
+	 * The rows of a binding without {@link RowSetBinding#getBoundPart() bound attribute} are stored
+	 * with the form also over such an owner, see {@link #rowsStoredApart()}.
+	 * </p>
+	 */
+	private boolean followsNewOwner() {
+		return _owner.isTransient() && _binding.getBoundPart() != null;
+	}
+
+	/**
+	 * The current rows that an owner not stored yet does not take along, so that the save of the form
+	 * stores them itself: the stored objects, and the new rows that neither the owner nor another
+	 * object that is not stored holds.
+	 */
+	private List<TLObject> rowsStoredApart() {
+		if (followsNewOwner()) {
+			return List.of();
+		}
+		Set<TLObject> taken = objectsTakenAlong();
+		List<TLObject> result = new ArrayList<>();
+		for (CompositionRowModel rowModel : _rowModels) {
+			if (isStoredApart(rowModel, taken)) {
+				result.add(rowModel.getRowObject());
+			}
+		}
+		return result;
+	}
+
+	private boolean isStoredApart(CompositionRowModel rowModel, Set<TLObject> taken) {
+		TLObject object = baseObject(rowModel.getRowObject());
+		if (!object.tTransient()) {
+			return true;
+		}
+		if (!rowModel.isNew() || taken.contains(object)) {
+			return false;
+		}
+		TLObject container = object.tContainer() == null ? null : baseObject(object.tContainer());
+		if (container == null || !container.tTransient()) {
+			return true;
+		}
+		// Part of another new row, or of an object that is not stored here.
+		TLObject containerRow = taken.contains(container) ? null : findRow(container);
+		return containerRow != null && isStoredApart(findRowModel(containerRow), taken);
+	}
+
+	/**
+	 * The new objects that become persistent with the owner, the owner included: its parts at any
+	 * depth, also the ones in the buffers of the rows that are among them.
+	 *
+	 * <p>
+	 * A new row the owner only refers to is stored with the form; the owner then refers to the stored
+	 * object, see {@link BufferSave#referToCreated(TLObject)}.
+	 * </p>
+	 */
+	private Set<TLObject> objectsTakenAlong() {
+		List<TLObject> buffers = new ArrayList<>();
+		buffers.add(_owner.object());
+		List<TLObject> rows = new ArrayList<>(_fieldModel.getCurrentList());
+		while (true) {
+			Set<TLObject> result = BufferSave.newParts(buffers);
+			List<TLObject> held = rows.stream().filter(row -> result.contains(baseObject(row))).toList();
+			if (held.isEmpty()) {
+				return result;
+			}
+			buffers.addAll(held);
+			rows.removeAll(held);
+		}
+	}
+
+	/**
+	 * Checks that none of the given rows, which are stored before the owner, refers to the owner that
+	 * is not stored yet, or to an object stored with it: the row would create that object a second
+	 * time.
+	 */
+	private void checkNotReferringToOwner(List<TLObject> rows) {
+		Set<TLObject> taken = objectsTakenAlong();
+		for (TLObject row : rows) {
+			if (!Collections.disjoint(BufferSave.newObjects(List.of(row)), taken)) {
+				throw new TopLogicException(
+					com.top_logic.layout.view.I18NConstants.ERROR_ROW_REFERS_TO_NEW_OBJECT__ROW_OBJECT.fill(
+						MetaLabelProvider.INSTANCE.getLabel(row), MetaLabelProvider.INSTANCE.getLabel(_owner.object())));
+			}
 		}
 	}
 
@@ -1755,7 +1850,8 @@ public class RowSetEditSession implements FormParticipant {
 	}
 
 	/**
-	 * Checks the right to create each new row, for a session that {@link #ownsRows() owns its rows}.
+	 * Checks the right to create each new one of the given rows, for a session that
+	 * {@link #ownsRows() owns its rows}.
 	 *
 	 * <p>
 	 * A new object that a reference only refers to is not created in the owner: whoever creates it -
@@ -1763,12 +1859,12 @@ public class RowSetEditSession implements FormParticipant {
 	 * that creation.
 	 * </p>
 	 */
-	private void checkCreateRights() {
+	private void checkCreateRights(List<TLObject> rows) {
 		if (!ownsRows()) {
 			return;
 		}
 		Map<RowPlace, Set<TLClass>> checked = new HashMap<>();
-		for (TLObject row : _fieldModel.getCurrentList()) {
+		for (TLObject row : rows) {
 			if (!EditLevel.isNew(row)) {
 				continue;
 			}
@@ -1793,6 +1889,10 @@ public class RowSetEditSession implements FormParticipant {
 	 * {@code null} if the user may.
 	 */
 	private ResKey rowCreateRefusal(TLObject row) {
+		if (_owner.isTransient() && objectsTakenAlong().contains(baseObject(row))) {
+			// Created together with the owner.
+			return null;
+		}
 		RowPlace place = placeOf(row);
 		return StoreRights.createRefusal((TLClass) row.tType(), place.container(), place.reference());
 	}
@@ -1915,6 +2015,26 @@ public class RowSetEditSession implements FormParticipant {
 	}
 
 	/**
+	 * Takes the new rows out of the buffers of the objects they are created in, if this session ends
+	 * while the form goes on editing these: no table shows the rows any more, so the form must not
+	 * create them.
+	 */
+	private void dropInsertedRows() {
+		if (_fieldModel == null || _places.isEmpty() || _validationModel == null
+			|| _validationModel != _owner.validationModel()) {
+			return;
+		}
+		Set<TLObject> inserted = Collections.newSetFromMap(new IdentityHashMap<>());
+		for (TLObject row : _fieldModel.getCurrentList()) {
+			if (_places.containsKey(baseObject(row))) {
+				inserted.add(row);
+				inserted.add(baseObject(row));
+			}
+		}
+		dropFromBuffers(inserted);
+	}
+
+	/**
 	 * Inserts the object the given new row was stored as into the reference it was created in, at the
 	 * end of an ordered one, unless the save of the form writes the reference.
 	 *
@@ -1948,6 +2068,14 @@ public class RowSetEditSession implements FormParticipant {
 	}
 
 	/**
+	 * Whether the binding creates rows that belong to no attribute of the owner. A binding offering no
+	 * types of its own leaves it to the {@link RowCreation} which object holds a new row.
+	 */
+	private boolean createsApart() {
+		return _binding.getBoundPart() == null && !_binding.getCreateTypes().isEmpty();
+	}
+
+	/**
 	 * The ones of the given types the current user may choose for a new row.
 	 *
 	 * <p>
@@ -1964,7 +2092,7 @@ public class RowSetEditSession implements FormParticipant {
 			candidates = candidates.stream()
 				.filter(type -> TLModelUtil.isCompatibleType(place.reference().getType(), type)).toList();
 		}
-		if (container == null ? _owner.isTransient() : container.tTransient()) {
+		if (container == null ? _owner.isTransient() && !createsApart() : container.tTransient()) {
 			return candidates.stream()
 				.filter(type -> ModelAccessPolicy.isOffered(SimpleBoundCommandGroup.CREATE, type)).toList();
 		}
@@ -1991,8 +2119,13 @@ public class RowSetEditSession implements FormParticipant {
 		// applying it transfers the rows to the owner. The whole transient tree becomes persistent
 		// in one piece when the owner is made persistent (e.g. by a create dialog's or a new-entry
 		// form's submit chain).
+		// What the owner does not take along is stored here.
+		List<TLObject> apart = rowsStoredApart();
+		storeApart(apart);
+		List<TLObject> along = new ArrayList<>(_fieldModel.getCurrentList());
+		along.removeAll(apart);
 		@SuppressWarnings("unchecked")
-		List<TLObject> rows = (List<TLObject>) EditLevel.applyToNewObjects(_fieldModel.getCurrentList());
+		List<TLObject> rows = (List<TLObject>) EditLevel.applyToNewObjects(along);
 		List<TLObject> bases = new ArrayList<>();
 		for (TLObject row : rows) {
 			if (row instanceof TLObjectOverlay overlay) {
@@ -2032,7 +2165,13 @@ public class RowSetEditSession implements FormParticipant {
 	 */
 	@Override
 	public void announceBuffers(BufferSave save) {
-		if (_fieldModel == null || _owner.isTransient()) {
+		if (_fieldModel == null) {
+			return;
+		}
+		if (_owner.isTransient()) {
+			for (TLObject row : rowsStoredApart()) {
+				announcePlace(save, row);
+			}
 			return;
 		}
 		publishMembership(_fieldModel.getCurrentList());
@@ -2072,23 +2211,62 @@ public class RowSetEditSession implements FormParticipant {
 		return ownsRows() && _binding.getBoundPart() instanceof TLReference reference ? reference : null;
 	}
 
+	/**
+	 * Stores the given {@link #rowsStoredApart() rows}, the objects edited with them, and the removal of
+	 * stored rows, while the owner is not stored yet.
+	 */
+	private void storeApart(List<TLObject> rows) {
+		if (followsNewOwner() || !isDirty()) {
+			return;
+		}
+		List<TLObject> originals =
+			_originalPersistentObjects.stream().filter(original -> !original.tTransient()).toList();
+		if (rows.isEmpty() && originals.isEmpty()) {
+			return;
+		}
+		List<TLObject> buffers = new ArrayList<>(rows);
+		for (TLObjectOverlay edited : _editedObjects) {
+			if (isOwnEditedObject(edited) && !edited.getBase().tTransient()) {
+				buffers.add(edited);
+			}
+		}
+		_owner.form().storeAlong(_owner.base(), tx -> storeRows(tx, rows, buffers, null, originals));
+	}
+
 	@Override
 	public void persist(Transaction tx) {
 		if (_fieldModel == null) {
 			return;
 		}
 		if (_owner.isTransient()) {
-			// Rows of a transient owner are not persisted individually - they are transferred to
-			// the owner by applyState() and become persistent together with it.
+			// The rows of a transient owner are transferred to the owner by applyState() and become
+			// persistent together with it; the ones it does not take along are stored there as well.
 			return;
 		}
 
+		storeRows(tx, _fieldModel.getCurrentList(), storedBuffers(), createContext(), _originalPersistentObjects);
+	}
+
+	/**
+	 * Stores rows of this session through the save of the form, and applies the remove semantics of the
+	 * binding.
+	 *
+	 * @param currentList
+	 *        The rows to store.
+	 * @param buffers
+	 *        The buffers to store: the rows, followed by the objects edited with them.
+	 * @param context
+	 *        The object new rows are created in, {@code null} for none.
+	 * @param originals
+	 *        The stored rows before the edit.
+	 */
+	private void storeRows(Transaction tx, List<TLObject> currentList, List<TLObject> buffers, TLObject context,
+			List<TLObject> originals) {
 		// Store the buffers of the rows - changed rows, new rows, and the changes within their
 		// compositions - and build the persisted row list. The save of the form stores the editing
 		// buffer of the owner through the same BufferSave, which writes the new rows it holds as the
 		// objects created here.
-		List<TLObject> currentList = _fieldModel.getCurrentList();
-		List<TLObject> persistedList = formSave().store(storedBuffers(), createContext(), createReference())
+		List<TLObject> persistedList = formSave().store(buffers, context, createReference())
 			.subList(0, currentList.size());
 
 		// The rows are saved when the outermost transaction is committed.
@@ -2102,7 +2280,7 @@ public class RowSetEditSession implements FormParticipant {
 		tx.afterCommit(changes -> _savedObjects.putAll(saved));
 
 		// Apply the binding's remove semantics to orphaned objects.
-		_binding.commit(_owner.object(), persistedList, _originalPersistentObjects);
+		_binding.commit(_owner.object(), persistedList, originals);
 
 		// A deleted row makes room for a new one in a single-valued reference.
 		for (int n = 0; n < currentList.size(); n++) {
@@ -3035,7 +3213,7 @@ public class RowSetEditSession implements FormParticipant {
 	 * deletes the stored object of a removed row, which needs the right to delete it and which no
 	 * approval rule may refuse, see {@link #checkApplyState()}. A new row stores nothing, a row that
 	 * is only unlinked keeps its object, and the save does not delete a row someone else deleted in
-	 * the meantime. The rows of a transient owner are only taken out of it.
+	 * the meantime. The rows of an attribute of a transient owner are only taken out of it.
 	 * </p>
 	 *
 	 * @param rowObject
@@ -3050,7 +3228,7 @@ public class RowSetEditSession implements FormParticipant {
 	 * the user may.
 	 */
 	public ResKey removeRefusal(TLObject rowObject) {
-		if (_binding.getRemoveMode() != RowSetBinding.RemoveMode.DELETE || _owner.isTransient()) {
+		if (_binding.getRemoveMode() != RowSetBinding.RemoveMode.DELETE || followsNewOwner()) {
 			return null;
 		}
 		TLObject stored = storedObject(rowObject);
@@ -3219,7 +3397,7 @@ public class RowSetEditSession implements FormParticipant {
 	 * Takes back the rows added and removed that the user may not save any longer.
 	 */
 	private boolean checkMembership() {
-		if (_owner.isTransient() || isOwnerDeleted()) {
+		if (followsNewOwner() || isOwnerDeleted()) {
 			// Created together with the owner, or gone with it.
 			return false;
 		}

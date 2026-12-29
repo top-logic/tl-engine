@@ -21,14 +21,14 @@ import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.util.model.ModelService;
 
 /**
- * That {@link ChatSessionManager#forgetSession(String)} lets go of a chat that was deleted.
+ * That {@link ConversationRuntimes#deleted(String)} lets go of a conversation that was deleted.
  *
  * <p>
- * The window holds the open chat in memory - its messages, its conversation memory, its task store
- * - and keeps its id as the active one. Deleting that chat elsewhere (a row command, another tab,
- * the REST endpoint) leaves the window pointing at a session that no longer exists, and the next
- * message would be written into it. {@code ChatWindowService} calls this for every window of
- * the account when the store reports a deletion.
+ * The runtime holds the conversation in memory - its messages, its conversation memory, its task
+ * store, the unsent text. Deleting the chat (a row command, another tab, the REST endpoint) must not
+ * leave it behind, or the next control showing the id would write into a session that no longer
+ * exists. {@link ConversationRuntimes#onSessionDeleted(Person, String)} calls it when the store
+ * reports a deletion.
  * </p>
  */
 public class TestForgetDeletedSession extends BasicTestCase {
@@ -44,42 +44,37 @@ public class TestForgetDeletedSession extends BasicTestCase {
 		}
 	}
 
-	/** The open chat is let go of: no longer active, and no longer cached. */
-	public void testTheOpenChatIsLetGoOf() throws Exception {
+	/** The runtime of the deleted chat goes, with what it held. */
+	public void testTheDeletedChatIsLetGoOf() throws Exception {
 		TLObject session = ChatHistoryService.createSession("Offener Chat", owner);
 		HistoryUtils.updateSessionRevision();
 		String id = idOf(session);
+		ConversationRuntime runtime = ConversationRuntimes.of(id);
+		runtime.setDraft(owner, "Halb geschrieben", null);
 
-		ChatSessionManager manager = new ChatSessionManager();
-		assertTrue("The test needs the chat to be the open one.", manager.switchSession(id, owner));
-		assertEquals(id, manager.getActiveSessionId());
+		ConversationRuntimes.deleted(id);
 
-		assertTrue("The manager held it.", manager.forgetSession(id));
-
-		assertNull("Nothing may still be open.", manager.getActiveSessionId());
-		assertNull("...and nothing may still be written as its owner.", manager.getActiveOwner());
+		assertNull("Nothing may still be held.", ConversationRuntimes.find(id));
+		assertEquals("A runtime asked for again starts empty.", "", ConversationRuntimes.of(id).draft(owner));
 	}
 
-	/** A chat the window never opened, and a nonsense id, change nothing. */
+	/** A chat nobody used, and a nonsense id, change nothing. */
 	public void testAnUnheldSessionIsANoOp() throws Exception {
-		ChatSessionManager manager = new ChatSessionManager();
-
-		assertFalse(manager.forgetSession("999999999"));
-		assertFalse(manager.forgetSession(""));
-		assertFalse(manager.forgetSession(null));
+		ConversationRuntimes.deleted("999999999");
+		ConversationRuntimes.deleted("");
+		ConversationRuntimes.deleted(null);
 	}
 
-	/** Deleting some other chat leaves the open one open. */
-	public void testAnotherChatDoesNotCloseThisOne() throws Exception {
+	/** Deleting some other chat leaves the runtime of this one. */
+	public void testAnotherChatDoesNotDropThisOne() throws Exception {
 		TLObject open = ChatHistoryService.createSession("Bleibt offen", owner);
 		TLObject other = ChatHistoryService.createSession("Wird gelöscht", owner);
 		HistoryUtils.updateSessionRevision();
+		ConversationRuntime runtime = ConversationRuntimes.of(idOf(open));
 
-		ChatSessionManager manager = new ChatSessionManager();
-		assertTrue(manager.switchSession(idOf(open), owner));
+		ConversationRuntimes.deleted(idOf(other));
 
-		assertFalse("The other chat was never held here.", manager.forgetSession(idOf(other)));
-		assertEquals("The open chat stays open.", idOf(open), manager.getActiveSessionId());
+		assertSame("The open chat keeps its runtime.", runtime, ConversationRuntimes.find(idOf(open)));
 	}
 
 	private static String idOf(TLObject session) {
@@ -91,7 +86,8 @@ public class TestForgetDeletedSession extends BasicTestCase {
 		Test test = new TestSuite(TestForgetDeletedSession.class);
 		test = ServiceTestSetup.createSetup(test,
 			ModelService.Module.INSTANCE,
-			AgentExecutionStore.Module.INSTANCE);
+			AgentExecutionStore.Module.INSTANCE,
+			ConversationRuntimes.Module.INSTANCE);
 		return PersonManagerSetup.createPersonManagerSetup(test);
 	}
 }

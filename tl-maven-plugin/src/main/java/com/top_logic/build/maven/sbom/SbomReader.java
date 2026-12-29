@@ -63,9 +63,10 @@ public class SbomReader {
 	 * @param module
 	 *        The archive or classes directory of the module. A file that is no archive (e.g. a POM)
 	 *        and a directory that does not exist have no lists.
-	 * @return The lists in the order of their names. A library nested in another one follows it and
-	 *         is a dependency of it. Libraries that are not part of the delivery
-	 *         ({@link Component.Scope#EXCLUDED}) are left out.
+	 * @return The lists in the order of their names, followed by the npm packages of a webjar (see
+	 *         {@link WebjarPackages}). A library nested in another one follows it and is a dependency of
+	 *         it. Libraries that are not part of the delivery ({@link Component.Scope#EXCLUDED}) are
+	 *         left out.
 	 * @throws IOException
 	 *         If a list cannot be read or is no valid CycloneDX document. The message names the
 	 *         module and the list.
@@ -75,6 +76,12 @@ public class SbomReader {
 		for (Map.Entry<String, byte[]> list : readFiles(module).entrySet()) {
 			String source = module.getPath() + (module.isDirectory() ? "/" : ENTRY_SEPARATOR) + SBOM_FOLDER + list.getKey();
 			result.add(createList(read(list.getValue(), source), source));
+		}
+		if (module.isFile() && isArchive(module)) {
+			LibraryList packages = WebjarPackages.read(module);
+			if (packages != null) {
+				result.add(packages);
+			}
 		}
 		return result;
 	}

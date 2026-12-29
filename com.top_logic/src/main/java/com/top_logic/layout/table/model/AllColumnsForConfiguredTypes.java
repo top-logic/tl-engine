@@ -14,13 +14,9 @@ import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.CollectionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.ConfigurationItem;
-import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.func.Function0;
-import com.top_logic.layout.editor.config.ColumnsTemplateParameters;
 import com.top_logic.layout.editor.config.TypeTemplateParameters;
-import com.top_logic.layout.editor.config.TypesTemplateParameters;
-import com.top_logic.layout.form.declarative.DeclarativeFormBuilder;
 import com.top_logic.layout.form.values.DeclarativeFormOptions;
 import com.top_logic.layout.table.provider.AllColumnOptions;
 import com.top_logic.layout.table.provider.ColumnOption;
@@ -29,20 +25,24 @@ import com.top_logic.model.util.TLModelPartRef;
 
 /**
  * Provides all {@link ColumnOption columns} for the configured
- * {@link TypesTemplateParameters#getTypes() types} given by its
- * {@link DeclarativeFormBuilder#FORM_MODEL form model}.
+ * types given by its
+ * {@link DeclarativeFormOptions#FORM_MODEL form model}.
  * 
  * <p>
  * Used as option provider for inapp dialogs to determine the basic set of columns for table like
- * structures. Highly connected to {@link TypesTemplateParameters#getTypes()}.
+ * structures. Highly connected to the types configured in the template.
  * </p>
  * 
- * @see TypesTemplateParameters
- * @see AllVisibleColumnsProvider
  * 
  * @author <a href="mailto:sfo@top-logic.com">sfo</a>
  */
 public class AllColumnsForConfiguredTypes extends Function0<Collection<ColumnOption>> {
+
+	/**
+	 * Name of the property of the form model with the configurations of table plug-ins, whose columns
+	 * are offered in addition to the attributes of the types.
+	 */
+	public static final String CONFIGURATION_PROVIDERS = "configurationProviders";
 
 	ConfigurationItem _formModel;
 
@@ -51,7 +51,7 @@ public class AllColumnsForConfiguredTypes extends Function0<Collection<ColumnOpt
 	 */
 	@CalledByReflection
 	public AllColumnsForConfiguredTypes(DeclarativeFormOptions options) {
-		_formModel = options.get(DeclarativeFormBuilder.FORM_MODEL);
+		_formModel = options.get(DeclarativeFormOptions.FORM_MODEL);
 	}
 
 	@Override
@@ -70,13 +70,12 @@ public class AllColumnsForConfiguredTypes extends Function0<Collection<ColumnOpt
 	}
 
 	@SuppressWarnings("unchecked")
-	private Collection<PolymorphicConfiguration<? extends TableConfigurationProvider>> getProviders() {
+	private Collection<? extends ConfigurationItem> getProviders() {
 		PropertyDescriptor configuredProviders =
-			_formModel.descriptor().getProperty(ColumnsTemplateParameters.CONFIGURATION_PROVIDERS);
+			_formModel.descriptor().getProperty(CONFIGURATION_PROVIDERS);
 
 		if (configuredProviders != null) {
-			return (Collection<PolymorphicConfiguration<? extends TableConfigurationProvider>>) _formModel
-				.value(configuredProviders);
+			return (Collection<? extends ConfigurationItem>) _formModel.value(configuredProviders);
 		}
 
 		return Collections.emptyList();

@@ -93,7 +93,17 @@ public class I18NConstants extends I18NConstantsBase {
 	/**
 	 * @en Type
 	 */
-	public static ResKey TYPE_SELECTOR;
+	public static ResKey TYPE;
+
+	/**
+	 * @en Set {0}
+	 */
+	public static ResKey1 SET_VALUE__PROPERTY;
+
+	/**
+	 * @en Remove value
+	 */
+	public static ResKey REMOVE_VALUE;
 
 	/**
 	 * @en Add an entry to "{0}".

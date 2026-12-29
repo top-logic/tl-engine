@@ -17,6 +17,7 @@ import com.top_logic.layout.tree.model.DefaultTreeUINodeModel;
 import com.top_logic.layout.tree.model.DefaultTreeUINodeModel.DefaultTreeUINode;
 import com.top_logic.layout.tree.model.TreeBuilder;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.model.ChannelObjects;
 import com.top_logic.layout.view.model.NodeLocator;
 import com.top_logic.layout.view.model.ObservableTreeModel;
 import com.top_logic.layout.view.model.TreeNodes;
@@ -81,6 +82,12 @@ public final class RowTree {
 
 	/** The keys of the rows opened when the tree was built, see {@link #initiallyExpanded()}. */
 	private final List<Object> _initiallyExpanded;
+
+	/**
+	 * Computes the row object of a node from its business object, as given when the source was
+	 * {@link #createSource(List, Function, Collection) created} last.
+	 */
+	private Function<Object, ?> _rowObject = Function.identity();
 
 	/** The source {@link #createSource(List, Function, Collection) created} last, {@code null} before. */
 	private TreeRowSource<DefaultTreeUINode, ?> _source;
@@ -270,6 +277,17 @@ public final class RowTree {
 		return ObservableTreeModel.reconcileSubtree(_structure.model().getRoot(), _builder);
 	}
 
+	/**
+	 * Lets the {@link #bindSelection(TableViewControl, ViewChannel) bound selection} follow after the
+	 * table may answer differently which rows can be selected, see
+	 * {@link TreeSelectionBinding#selectabilityChanged()}.
+	 */
+	public void selectabilityChanged() {
+		if (_selectionBinding != null) {
+			_selectionBinding.selectabilityChanged();
+		}
+	}
+
 	private void structureChanged() {
 		if (_selectionBinding != null) {
 			_selectionBinding.structureChanged();
@@ -324,6 +342,7 @@ public final class RowTree {
 			}
 		});
 		_source = source;
+		_rowObject = rowObject;
 		return source;
 	}
 
@@ -340,7 +359,7 @@ public final class RowTree {
 	 * </p>
 	 */
 	public TreeSelectionBinding bindSelection(TableViewControl<?> table, ViewChannel channel) {
-		return bindSelection(table, channel, TreeSelectionBinding.ChannelObjects.IDENTITY);
+		return bindSelection(table, channel, ChannelObjects.IDENTITY);
 	}
 
 	/**
@@ -348,14 +367,15 @@ public final class RowTree {
 	 * represents the business objects of the nodes by other objects.
 	 *
 	 * @see #bindSelection(TableViewControl, ViewChannel)
-	 * @see TreeSelectionBinding.ChannelObjects
+	 * @see ChannelObjects
 	 */
+	@SuppressWarnings("unchecked")
 	public TreeSelectionBinding bindSelection(TableViewControl<?> table, ViewChannel channel,
-			TreeSelectionBinding.ChannelObjects channelObjects) {
+			ChannelObjects channelObjects) {
 		// The node of an object read from the channel is looked for in the tree displayed now,
 		// which is another one after a rebuild.
 		TreeSelectionBinding binding = new TreeSelectionBinding(
-			TreeSelectionDisplay.of(table, _structure::model), _structure::model,
+			TreeSelectionDisplay.of((TableViewControl<Object>) table, _structure::model, _rowObject), _structure::model,
 			TreeFunctions.nodeLocator(_parentFunction), channel, channelObjects);
 		table.addCleanupAction(binding::dispose);
 		_selectionBinding = binding;
@@ -381,8 +401,10 @@ public final class RowTree {
 	 * A tree built anew is the one the rows see before the display is told
 	 * about it. Every change of the tree makes the {@link #bindSelection(TableViewControl,
 	 * ViewChannel) bound selection} express itself on the rows, after the display was told, so a
-	 * selected object that lost its row is gone from them. The observation begins with
-	 * {@link #attach(ModelScope)}.
+	 * selected object that lost its row is gone from them. A change of the nodes leaving the tree as it
+	 * is lets the selection follow which rows can be selected now, while a change of the inputs only
+	 * is reported to the display alone, which calls {@link #selectabilityChanged()}. The observation
+	 * begins with {@link #attach(ModelScope)}.
 	 * </p>
 	 *
 	 * @param display
@@ -408,6 +430,8 @@ public final class RowTree {
 			@Override
 			public void nodesChanged() {
 				display.nodesChanged();
+				// The condition deciding which rows can be selected may read what changed.
+				selectabilityChanged();
 			}
 
 			@Override
@@ -450,6 +474,17 @@ public final class RowTree {
 	public void attach(ModelScope scope) {
 		if (_observation != null) {
 			_observation.attach(scope);
+		}
+	}
+
+	/**
+	 * Begins or resumes {@link #observe observing} the model on the given scope for a table that has
+	 * just been built from the tree as it is now, see
+	 * {@link ObservableTreeModel#attachRebuilt(ModelScope)}.
+	 */
+	public void attachRebuilt(ModelScope scope) {
+		if (_observation != null) {
+			_observation.attachRebuilt(scope);
 		}
 	}
 

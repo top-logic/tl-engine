@@ -26,6 +26,7 @@ import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.model.util.TLModelUtil;
@@ -66,6 +67,20 @@ public class TestPathNavigation extends BasicTestCase {
 	private static final String COMPUTED_SOURCE_TARGETS = MODULE + ":ComputedSource#targets";
 
 	private static final String UNIMPLEMENTED_ITEMS = MODULE + ":Unimplemented#items";
+
+	private static final String FALLBACK_HOLDER = MODULE + ":FallbackHolder";
+
+	private static final String FALLBACK_SIBLING = MODULE + ":FallbackSibling";
+
+	private static final String FALLBACK_HOLDER_ITEMS = MODULE + ":FallbackHolder#items";
+
+	private static final String OWN_ITEMS = MODULE + ":FallbackBase#ownItems";
+
+	private static final String DEFAULT_ITEMS = MODULE + ":FallbackBase#defaultItems";
+
+	private static final String COMPUTED_FALLBACK_HOLDER_ITEMS = MODULE + ":ComputedFallbackHolder#items";
+
+	private static final String COMPUTED_ITEMS = MODULE + ":ComputedFallbackHolder#computedItems";
 
 	private final List<TLObject> _created = new ArrayList<>();
 
@@ -148,6 +163,73 @@ public class TestPathNavigation extends BasicTestCase {
 		PathNavigation backward = createNavigation(new BufferingProtocol(), CONTAINER_ITEMS, true);
 		assertEquals(Set.of(stored), new HashSet<>(backward.getValues(item1)));
 		assertEquals(Set.of(stored, indirect), new HashSet<>(backward.getValues(item2)));
+	}
+
+	/**
+	 * A change of the storage attribute or the fallback attribute of a reference with fallback
+	 * storage changes the value of the reference: both are tracked.
+	 */
+	public void testFallbackReference() {
+		BufferingProtocol log = new BufferingProtocol();
+		PathNavigation navigation = createNavigation(log, FALLBACK_HOLDER_ITEMS, false);
+
+		assertEquals(List.of(), log.getErrors());
+		assertEquals(Set.of(part(FALLBACK_HOLDER_ITEMS), part(OWN_ITEMS), part(DEFAULT_ITEMS)),
+			new HashSet<>(navigation.getRelevantParts()));
+		assertTrue(PathNavigation.isBackwardsNavigable((TLReference) part(FALLBACK_HOLDER_ITEMS)));
+	}
+
+	/**
+	 * A computed fallback attribute does not fire change notifications.
+	 */
+	public void testFallbackReferenceWithComputedFallback() {
+		BufferingProtocol log = new BufferingProtocol();
+		createNavigation(log, COMPUTED_FALLBACK_HOLDER_ITEMS, false);
+
+		assertEquals(1, log.getErrors().size());
+		assertTrue("The error must name the computed fallback attribute: " + log.getErrors(),
+			log.getErrors().get(0).contains(COMPUTED_ITEMS));
+		assertEquals(List.of(part(COMPUTED_ITEMS)), PathNavigation.untrackableParts(part(COMPUTED_FALLBACK_HOLDER_ITEMS)));
+		assertFalse(PathNavigation.isBackwardsNavigable((TLReference) part(COMPUTED_FALLBACK_HOLDER_ITEMS)));
+	}
+
+	/**
+	 * The base objects of a step when the storage attribute of a reference with fallback storage
+	 * changes.
+	 */
+	public void testFallbackPathBase() {
+		TLObject[] objects = new TLObject[5];
+		inTransaction(() -> {
+			objects[0] = create(ITEM);
+			objects[1] = create(ITEM);
+			objects[2] = create(ITEM);
+			objects[3] = create(FALLBACK_HOLDER);
+			objects[4] = create(FALLBACK_SIBLING);
+			objects[3].tUpdateByName("ownItems", List.of(objects[1]));
+			objects[3].tUpdateByName("defaultItems", List.of(objects[0]));
+			objects[4].tUpdateByName("ownItems", List.of(objects[2]));
+		});
+		TLObject inherited = objects[0];
+		TLObject explicit = objects[1];
+		TLObject other = objects[2];
+		TLObject holder = objects[3];
+		TLObject sibling = objects[4];
+		TLStructuredTypePart ownItems = part(OWN_ITEMS);
+
+		PathNavigation forward = createNavigation(new BufferingProtocol(), FALLBACK_HOLDER_ITEMS, false);
+		assertEquals(Set.of(holder), pathBase(forward, holder, ownItems, explicit));
+		assertEquals("An object without the reference is no base object.", Set.of(),
+			pathBase(forward, sibling, ownItems, other));
+
+		PathNavigation backward = createNavigation(new BufferingProtocol(), FALLBACK_HOLDER_ITEMS, true);
+		assertEquals("The fallback value hidden or uncovered by the change is affected, too.",
+			Set.of(inherited, explicit), pathBase(backward, holder, ownItems, explicit));
+		assertEquals(Set.of(), pathBase(backward, sibling, ownItems, other));
+	}
+
+	private static Set<TLObject> pathBase(PathNavigation navigation, TLObject element, TLStructuredTypePart part,
+			TLObject changed) {
+		return new HashSet<>(navigation.getPathBase(element, part, () -> List.of(changed)).get());
 	}
 
 	private static PathNavigation createNavigation(BufferingProtocol log, String reference, boolean inverse) {

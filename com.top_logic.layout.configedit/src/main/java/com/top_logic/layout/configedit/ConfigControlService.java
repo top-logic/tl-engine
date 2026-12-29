@@ -8,6 +8,7 @@ package com.top_logic.layout.configedit;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.category.UICategory;
+import com.top_logic.layout.form.values.PropertyOptions;
 import com.top_logic.layout.form.values.edit.ControlAnnotationFormat;
 import com.top_logic.layout.form.values.edit.ControlAnnotationOptions;
 import java.lang.annotation.Annotation;
@@ -36,9 +37,7 @@ import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.layout.LabelComparator;
 import com.top_logic.layout.LabelProvider;
-import com.top_logic.layout.form.model.SelectField;
 import com.top_logic.layout.form.values.DerivedProperty;
-import com.top_logic.layout.form.values.Fields;
 import com.top_logic.layout.form.values.edit.IdentityOptionMapping;
 import com.top_logic.layout.form.values.edit.OptionMapping;
 import com.top_logic.layout.form.values.edit.annotation.ControlAnnotation;
@@ -67,7 +66,7 @@ import com.top_logic.mig.html.HTMLFormatter;
  * without a text form. A property that fits none of those is rejected outright, not silently
  * rendered by a control that would mishandle its value. Such a property (a structure, a collection, a
  * {@link PropertyKind#COMPLEX} property with only a value binding and no format, or one whose
- * format cannot express its value) is rendered by a dedicated nested editor or type selector
+ * format cannot express its value) is rendered by a dedicated nested editor or a polymorphic item editor
  * before this service is ever asked.
  * </p>
  *
@@ -126,7 +125,7 @@ import com.top_logic.mig.html.HTMLFormatter;
  *           {@link com.top_logic.basic.config.ConfigurationWriter} applies when it decides how to
  *           write a property: a format that accepts the value writes it as attribute text, and a
  *           value no format accepts is written in structured form - and edited by a nested editor
- *           or a type selector here.
+ *           or a polymorphic item editor here.
  *           <p>
  *           The specialization veto is why a property with its own format is never handed to the
  *           "direct" widget for its Java type: a {@code Date} formatted as a time of day is
@@ -570,7 +569,7 @@ public class ConfigControlService extends ConfiguredManagedClass<ConfigControlSe
 	 * attribute text, and a value the provider does not accept is written in structured form
 	 * instead. A parsing-only format - one that reads text into a value but has no normative way to
 	 * write a value back - accepts nothing, so a property carrying it belongs to a nested editor or
-	 * a type selector, not to a text field that could not produce its content.
+	 * a polymorphic item editor, not to a text field that could not produce its content.
 	 * </p>
 	 *
 	 * <p>
@@ -624,7 +623,7 @@ public class ConfigControlService extends ConfiguredManagedClass<ConfigControlSe
 
 	/**
 	 * Whether the given {@link PropertyKind#ITEM} or {@link PropertyKind#COMPLEX} property is
-	 * edited in a single field rather than in a nested editor or a type selector.
+	 * edited in a single field rather than in a nested editor or a polymorphic item editor.
 	 *
 	 * <p>
 	 * That is the case where the property is {@link #isEditedTyped(PropertyDescriptor) edited in
@@ -656,7 +655,7 @@ public class ConfigControlService extends ConfiguredManagedClass<ConfigControlSe
 	 *
 	 * <p>
 	 * An {@link PropertyKind#ITEM} property is not edited in its typed form by a claim alone: a
-	 * structured item is a nested form or a type selector, and one written as text is
+	 * structured item is a nested form or a polymorphic item editor, and one written as text is
 	 * {@link #isEditedAsText(ConfigurationItem, PropertyDescriptor) edited as that text}.
 	 * </p>
 	 *
@@ -679,7 +678,7 @@ public class ConfigControlService extends ConfiguredManagedClass<ConfigControlSe
 	 * into one widget - directly by its Java type ({@link #isDirectlyEditable(Class)}), by
 	 * selecting from a fixed set of options, or as text through a
 	 * {@link PropertyDescriptor#getValueProvider() value provider} that can turn the value into
-	 * text and back. Everything else belongs to a nested editor or a type selector instead, so a
+	 * text and back. Everything else belongs to a nested editor or a polymorphic item editor instead, so a
 	 * caller that hands such a property to this service by mistake gets a thrown exception here,
 	 * not a silently broken form (e.g. a text field bound to a raw {@code List} or {@code Map}).
 	 * </p>
@@ -726,7 +725,7 @@ public class ConfigControlService extends ConfiguredManagedClass<ConfigControlSe
 				"ConfigControlService cannot edit property '" + property.getPropertyName() + "' (kind "
 					+ kind + "): its value cannot be put into a single widget - not directly by its "
 					+ "Java type, not by selecting, and not as text through a value provider. It must "
-					+ "be rendered by a dedicated editor (a nested editor or a type selector) instead "
+					+ "be rendered by a dedicated editor (a nested editor or a polymorphic item editor) instead "
 					+ "of reaching this service.");
 		}
 	}
@@ -810,8 +809,8 @@ public class ConfigControlService extends ConfiguredManagedClass<ConfigControlSe
 	 *
 	 * <p>
 	 * Options resolve for more than a value list: {@link ConfigPropertyOptions#optionProvider} also
-	 * answers the implementation types a polymorphic property may be given, which the type selector
-	 * offers, not a field. The {@link Options @Options} annotation is what tells the two apart - it
+	 * answers the implementation types a polymorphic property may be given, which are offered when
+	 * its value is created, not in a field. The {@link Options @Options} annotation is what tells the two apart - it
 	 * is the declaration that the property's own <em>value</em> comes from a fixed set. It is
 	 * looked up with {@link ConfigPropertyOptions#optionsAnnotation(PropertyDescriptor)}, so a
 	 * value class that declares the set for every property typed with it - a command group
@@ -822,7 +821,7 @@ public class ConfigControlService extends ConfiguredManagedClass<ConfigControlSe
 	 * <p>
 	 * The option a property offers and the value it stores need not be the same thing: a property
 	 * such as {@link com.top_logic.model.util.TLModelPartRef} offers model parts and stores the ref
-	 * that names one, and the {@link Fields#optionMapping(DerivedProperty) option mapping} declared
+	 * that names one, and the {@link PropertyOptions#optionMapping(DerivedProperty) option mapping} declared
 	 * with the {@code @Options} annotation is the translation between the two. Such a property is
 	 * edited by selecting all the same: {@link ConfigSelectFieldModel} applies that mapping in both
 	 * directions, and the {@link ReactDropdownSelectControl} such a model is paired with addresses
@@ -883,7 +882,7 @@ public class ConfigControlService extends ConfiguredManagedClass<ConfigControlSe
 		if (optionProvider == null) {
 			return IdentityOptionMapping.INSTANCE;
 		}
-		OptionMapping mapping = Fields.optionMapping(optionProvider);
+		OptionMapping mapping = PropertyOptions.optionMapping(optionProvider);
 		return mapping == null ? IdentityOptionMapping.INSTANCE : mapping;
 	}
 
@@ -914,9 +913,8 @@ public class ConfigControlService extends ConfiguredManagedClass<ConfigControlSe
 	 *        {@link ConfigPropertyOptions#optionProvider(ConfigurationItem, PropertyDescriptor)}.
 	 * @param property
 	 *        The property whose options are labelled.
-	 * @return The labels the property declares, or else the {@link MetaResourceProvider}: as for a
-	 *         {@link SelectField} without option labels of its own, an option is then presented
-	 *         with the label and the icon the resource provider of its type gives it.
+	 * @return The labels the property declares, or else the {@link MetaResourceProvider}: an
+	 *         option without a label of its own is then presented with the label and the icon the resource provider of its type gives it.
 	 */
 	private LabelProvider selectLabels(ConfigurationItem formModel, PropertyDescriptor property) {
 		LabelProvider labels = ConfigPropertyOptions.optionLabels(formModel, property);
@@ -1078,8 +1076,7 @@ public class ConfigControlService extends ConfiguredManagedClass<ConfigControlSe
 	 *
 	 * <p>
 	 * Resolved through the {@link ConfigPropertyOptions#customizations() customizations of the
-	 * application}, as the {@link com.top_logic.layout.form.values.edit.EditorFactory} does: an
-	 * annotation given there takes precedence over the one in code.
+	 * application}: an annotation given there takes precedence over the one in code.
 	 * </p>
 	 *
 	 * <p>

@@ -21,6 +21,7 @@ import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.message.ToolCall;
 import com.top_logic.ai.core.message.UserMessage;
+import com.top_logic.ai.core.provider.ModelRef;
 import com.top_logic.ai.core.provider.ScriptedModel;
 import com.top_logic.ai.core.provider.ScriptedModel.Reply;
 import com.top_logic.ai.core.provider.ScriptedModel.Script;
@@ -105,7 +106,7 @@ public class TestToolResultBudget extends TestCase {
 		ToolContext context = ToolContext.unrestricted().withMaxResultChars(MAX_TOOL_RESULT_CHARS);
 
 		assertEquals(MAX_TOOL_RESULT_CHARS, context.withToolCallId("c1").maxResultChars());
-		assertEquals(MAX_TOOL_RESULT_CHARS, context.withModel("other").maxResultChars());
+		assertEquals(MAX_TOOL_RESULT_CHARS, context.withModel(new ModelRef(null, "other")).maxResultChars());
 		assertEquals(MAX_TOOL_RESULT_CHARS, context.unattended().maxResultChars());
 	}
 

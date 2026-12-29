@@ -42,6 +42,7 @@ import com.top_logic.layout.view.security.ModelAccessPolicy;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.impl.TransientObjectFactory;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 
 /**
@@ -209,6 +210,114 @@ public class TestRowSetCreateTypes extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * In a container whose approval rule refuses the creation, or the change of the reference the row
+	 * is added to, no type is offered and no row is added.
+	 */
+	public void testNotOfferedInVetoedContainer() {
+		TLObject completed = newOwnProject(COMPLETED);
+		TLObject archived = newOwnProject(ARCHIVED);
+		becomeUser(_responsible);
+		for (TLObject vetoed : List.of(completed, archived)) {
+			RowSetTableControl table = editedTable(newForm(vetoed), new AttributeRowSetBinding(TASKS));
+			assertEquals(List.of(), table.createTypes());
+			assertFalse(table.getAddRowCommand().isVisible());
+			assertFalse(table.getAddRowCommand().isExecutable());
+			assertNull(table.addRow());
+			assertNull(table.addRowOfType(type(TASK)));
+		}
+
+		RowSetTableControl table = editedTable(newForm(), new AttributeRowSetBinding(TASKS));
+		assertEquals(List.of(type(TASK)), table.createTypes());
+
+		// A project that is frozen while its form is open.
+		rename(_project, FROZEN);
+		assertEquals("Adding a row writes the project.", List.of(), table.createTypes());
+	}
+
+	/**
+	 * The save refuses a row added before the approval rule of its container refused the creation,
+	 * giving the reason of the rule. The form keeps the row.
+	 */
+	public void testSaveRefusedInVetoedContainer() {
+		becomeUser(_responsible);
+		FormControl form = newForm();
+		RowSetTableControl table = editedTable(form, new AttributeRowSetBinding(TASKS));
+		assertNotNull(table.addRow());
+
+		rename(_project, COMPLETED);
+		assertVetoed("The project is completed.", form::executeSave);
+		assertTrue(form.isEditMode());
+		rename(_project, FROZEN);
+		assertVetoed("The project is frozen.", form::executeSave);
+		rename(_project, ARCHIVED);
+		assertRefused(com.top_logic.element.model.copy.I18NConstants.ERROR_PERSIST_PERMISSION_DENIED__TYPE,
+			form::executeSave);
+		assertEquals(List.of(_task), _project.tValueByName(TASKS));
+
+		rename(_project, "project");
+		form.executeSave();
+		assertEquals(2, ((List<?>) _project.tValueByName(TASKS)).size());
+	}
+
+	/**
+	 * A row is copied where a new row of its type may be created: in a container whose approval rule
+	 * refuses the creation, or the change of the reference the copy is added to, no copy is offered
+	 * and none is added.
+	 */
+	public void testCopyInVetoedContainer() {
+		becomeUser(_responsible);
+		RowSetTableControl table = editedTable(newForm(), new AttributeRowSetBinding(TASKS));
+		TLObject row = single(table.session().currentRows());
+		assertTrue(table.session().offersCopy(row));
+
+		for (String vetoed : List.of(COMPLETED, ARCHIVED, FROZEN)) {
+			rename(_project, vetoed);
+			assertFalse(vetoed, table.offersRowCopy());
+			assertFalse(vetoed, table.session().offersCopy(row));
+			assertNull(vetoed, table.copyRow(row));
+			assertNull(vetoed, table.session().copyRow(row));
+		}
+
+		rename(_project, "project");
+		assertNotNull(table.copyRow(row));
+	}
+
+	/**
+	 * The save refuses a copy added before the approval rule of its container refused the creation,
+	 * as it refuses a new row.
+	 */
+	public void testSaveRefusesCopyInVetoedContainer() {
+		becomeUser(_responsible);
+		FormControl form = newForm();
+		RowSetTableControl table = editedTable(form, new AttributeRowSetBinding(TASKS));
+		assertNotNull(table.copyRow(single(table.session().currentRows())));
+
+		rename(_project, COMPLETED);
+		assertVetoed("The project is completed.", form::executeSave);
+		assertEquals(List.of(_task), _project.tValueByName(TASKS));
+
+		rename(_project, "project");
+		form.executeSave();
+		assertEquals(2, ((List<?>) _project.tValueByName(TASKS)).size());
+	}
+
+	/**
+	 * The rows of an owner that is not stored yet are not subject to an approval rule on the owner.
+	 */
+	public void testTransientOwnerNotVetoed() {
+		becomeUser(_responsible);
+		TLObject draft = TransientObjectFactory.INSTANCE.createObject(type(PROJECT), null);
+		draft.tUpdateByName(NAME, COMPLETED);
+		FormControl form = newForm(draft);
+		RowSetTableControl table = editedTable(form, new AttributeRowSetBinding(TASKS));
+
+		assertEquals(List.of(type(TASK)), table.createTypes());
+		assertNotNull(table.addRow());
+		form.executeSave();
+		assertEquals(1, ((List<?>) draft.tValueByName(TASKS)).size());
+	}
+
+	/**
 	 * Executes the add-row command as triggered by the button {@link #TRIGGER_ID}.
 	 *
 	 * @return The row the command added, {@code null} if it added none.
@@ -235,7 +344,11 @@ public class TestRowSetCreateTypes extends AbstractModelAccessTest {
 	}
 
 	private FormControl newForm() {
-		return new FormControl(_reactContext, _project, "no model", NoTokenHandling.INSTANCE);
+		return newForm(_project);
+	}
+
+	private FormControl newForm(TLObject object) {
+		return new FormControl(_reactContext, object, "no model", NoTokenHandling.INSTANCE);
 	}
 
 	private static TLObject single(Object value) {

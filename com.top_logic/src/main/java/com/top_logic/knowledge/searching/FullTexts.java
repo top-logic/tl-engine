@@ -5,9 +5,13 @@
  */
 package com.top_logic.knowledge.searching;
 
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
 
 import com.top_logic.model.ModelKind;
+import com.top_logic.model.TLClass;
+import com.top_logic.model.TLModule;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredType;
@@ -16,6 +20,7 @@ import com.top_logic.model.annotate.TLFullText;
 import com.top_logic.model.annotate.TLFullTextRelevant;
 import com.top_logic.model.cache.TLModelCacheService;
 import com.top_logic.model.cache.TLModelOperations;
+import com.top_logic.model.util.TLModelUtil;
 
 /**
  * Computation of the full-text representation of a {@link TLObject} from its model.
@@ -24,7 +29,13 @@ import com.top_logic.model.cache.TLModelOperations;
  * The full text of an object consists of the values of all attributes of its type that are
  * {@link #isFullTextRelevant(TLStructuredTypePart) relevant for the full-text search}, except the
  * references to its container. Each value is converted by the {@link FullTextExtractor} of its
- * attribute, see {@link #getExtractor(TLStructuredTypePart)}.
+ * attribute, see {@link #getExtractor(TLStructuredTypePart)}. These attributes are the
+ * {@link #getFullTextParts(TLStructuredType) full-text parts} of the type.
+ * </p>
+ *
+ * <p>
+ * Whether the objects of a class have a full text at all is decided by
+ * {@link #hasFullText(TLClass)}.
  * </p>
  */
 public class FullTexts {
@@ -42,6 +53,25 @@ public class FullTexts {
 		if (type == null) {
 			return;
 		}
+		for (TLStructuredTypePart part : getFullTextParts(type)) {
+			addValue(part, object.tValue(part), buffer);
+		}
+	}
+
+	/**
+	 * The attributes of the given type whose values form the full text of its objects.
+	 *
+	 * <p>
+	 * These are all attributes of the type that are {@link #isFullTextRelevant(TLStructuredTypePart)
+	 * relevant for the full-text search}, except the references to the container of an object.
+	 * </p>
+	 *
+	 * @param type
+	 *        The type of the objects.
+	 * @return The attributes in the order of {@link TLStructuredType#getAllParts()}.
+	 */
+	public static List<TLStructuredTypePart> getFullTextParts(TLStructuredType type) {
+		List<TLStructuredTypePart> result = new ArrayList<>();
 		for (TLStructuredTypePart part : type.getAllParts()) {
 			if (isContainerReference(part)) {
 				continue;
@@ -49,8 +79,41 @@ public class FullTexts {
 			if (!isFullTextRelevant(part)) {
 				continue;
 			}
-			addValue(part, object.tValue(part), buffer);
+			result.add(part);
 		}
+		return result;
+	}
+
+	/**
+	 * Whether the objects of the given class have a full text, so that a full-text search finds
+	 * them.
+	 *
+	 * <p>
+	 * Decided by the {@link TLFullTextRelevant} annotation of the class itself, else by the
+	 * annotation of the first of its generalizations in the order of
+	 * {@link TLModelUtil#getReflexiveTransitiveGeneralizations(TLClass)} that has one, else by the
+	 * annotation of the {@link TLModule} of the class. Without any such annotation, the objects
+	 * have a full text.
+	 * </p>
+	 *
+	 * @param type
+	 *        The class of the objects.
+	 */
+	public static boolean hasFullText(TLClass type) {
+		for (TLClass generalization : TLModelUtil.getReflexiveTransitiveGeneralizations(type)) {
+			TLFullTextRelevant annotation = generalization.getAnnotation(TLFullTextRelevant.class);
+			if (annotation != null) {
+				return annotation.getValue();
+			}
+		}
+		TLModule module = type.getModule();
+		if (module != null) {
+			TLFullTextRelevant annotation = module.getAnnotation(TLFullTextRelevant.class);
+			if (annotation != null) {
+				return annotation.getValue();
+			}
+		}
+		return true;
 	}
 
 	/**

@@ -11,15 +11,14 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.io.Writer;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
 import com.top_logic.basic.exception.I18NFailure;
 import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.basic.util.DistinctMessages;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResKeyUtil;
 
@@ -279,7 +278,8 @@ public class ExceptionUtil {
 	 * The {@link I18NFailure#getErrorKey() messages} of all {@link I18NFailure}s of the
 	 * {@link #getCauseChain(Throwable) cause chain}, outermost first, each text (in the
 	 * {@link ThreadContext#getLocale() locale of the current thread}) once, joined by
-	 * {@link I18NConstants#JOIN__A_B}. A chain without {@link I18NFailure} gives its
+	 * {@link I18NConstants#JOIN__A_B}. A message that is filled into one before it is left out, see
+	 * {@link DistinctMessages}. A chain without {@link I18NFailure} gives its
 	 * {@link #reasonKey(Throwable) reason}.
 	 * </p>
 	 *
@@ -289,12 +289,12 @@ public class ExceptionUtil {
 	 */
 	public static ResKey reasonsKey(Throwable ex) {
 		Locale locale = ThreadContext.getLocale();
-		Set<String> seen = new HashSet<>();
+		DistinctMessages messages = new DistinctMessages(key -> ResKeyUtil.getTranslation(key, locale));
 		ResKey result = null;
 		for (Throwable cause : getCauseChain(ex)) {
 			if (cause instanceof I18NFailure failure) {
 				ResKey message = failure.getErrorKey();
-				if (seen.add(ResKeyUtil.getTranslation(message, locale))) {
+				if (messages.add(message)) {
 					result = result == null ? message : I18NConstants.JOIN__A_B.fill(result, message);
 				}
 			}

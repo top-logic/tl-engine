@@ -11,6 +11,8 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.credential.ApiKey;
+import com.top_logic.basic.credential.AuthenticationConfig;
 import com.top_logic.basic.credential.SecretPhase;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretSourceFormat;
@@ -95,6 +97,20 @@ public class FixedSecretSource extends AbstractConfiguredInstance<FixedSecretSou
 	public static String element(String property, String value) {
 		return "<" + property + " class='" + FixedSecretSource.class.getName() + "' " + Config.VALUE + "='" + value
 			+ "'/>";
+	}
+
+	/**
+	 * The XML element of an {@link AuthenticationConfig#getAuthentication() authentication} list
+	 * with one {@link ApiKey} entry whose key is a {@link FixedSecretSource} delivering the given
+	 * secret, for a test writing the configuration of a consumer as XML text.
+	 *
+	 * @param value
+	 *        See {@link Config#getValue()}. It is inserted as attribute value without escaping.
+	 */
+	public static String apiKeyAuthentication(String value) {
+		return "<" + AuthenticationConfig.AUTHENTICATION + "><" + ApiKey.Config.TAG_NAME + ">"
+			+ element(ApiKey.Config.SECRET, value)
+			+ "</" + ApiKey.Config.TAG_NAME + "></" + AuthenticationConfig.AUTHENTICATION + ">";
 	}
 
 	@Override

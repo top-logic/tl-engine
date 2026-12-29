@@ -97,6 +97,22 @@
 						</property>
 					</attributes>
 				</class>
+				<class name="Memo">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<property name="subject"
+							type="tl.core:String"
+						/>
+					</attributes>
+				</class>
 			</types>
 		</module>
 	</modules>

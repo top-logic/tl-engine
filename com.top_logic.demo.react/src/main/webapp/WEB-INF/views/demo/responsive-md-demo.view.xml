@@ -1,22 +1,49 @@
 <?xml version="1.0" encoding="utf-8" ?>
 
 <!--
-	Responsive master-detail demo exercising a multi-step (nested) selection path.
+	Responsive master-detail demo: a page of three levels that works on a phone and on a wide
+	screen, the example of the article view-layer/mobile.
 	
-	A single <adaptive-detail> configuration renders differently per display class:
+	A single configuration of nested <adaptive-detail> elements renders differently per display
+	class:
 	- REGULAR (wide): cascading columns - project scopes | milestones | milestone detail.
-	The outer selector takes 45 % of the width (the detail the remaining 55 %); the nested
-	level keeps the default 32/68 split.
-	- COMPACT (narrow): step-by-step drill-in - scopes -> milestones -> detail, with a back bar.
+	The scopes are a list of names and get a narrow column, 22 % of the width; the milestones take
+	28 % of the rest. The milestone form, which needs room for its fields, takes 60 % of the third
+	column, the preview the remaining 40 %. Form and preview stand side by side as long as the third
+	column holds their minimums (360 and 240 pixels), in a desktop window from about 1350 pixels on;
+	a narrower one shows the preview below the form.
+	- COMPACT (narrow): step-by-step drill-in - scopes -> milestones -> detail, with a link back to
+	the level before, named by <home-label> on the first detail.
 	
 	The level-2 selector lists the milestones of the scope selected in level 1 (its <rows>
-	expression takes the selectedScope channel as input). The model builder / columns / form are
-	each authored exactly once and shared by both presentations.
+	expression takes the selectedScope channel as input). The detail of a milestone is a form
+	beside a preview of the milestone, an HTML document computed from it ("milestoneReport"). Form
+	and preview belong together, so they stand in a <split-panel> inside the <detail>: side by side
+	in a wide window, the preview below the form on a phone. The preview fills, so it is as high as
+	the visible area there.
+	
+	The size of the milestone's tile on the milestone board is a rarely used setting. It is not part
+	of the form but of a dialog (demo/milestone-settings.view.xml), which the command "Display
+	settings" in the toolbar of the form opens; on a phone the dialog takes the whole screen.
+	
+	The tables, the form and the preview are each written exactly once and shared by both
+	presentations.
 -->
 <view>
 	<channels>
 		<channel name="selectedScope"/>
 		<channel name="selectedMilestone"/>
+		<derived-channel name="milestoneReport"
+			inputs="selectedMilestone"
+			observed-types="tl.demo.projectManagement:Ticket"
+		>
+			<expr><![CDATA[$selectedMilestone == null ? null : {{{<h1>{$selectedMilestone.get(`tl.demo.projectManagement:Milestone#name`)}</h1>
+<table>
+<tr><th>{#('Due date'@en, 'Fälligkeit'@de)}</th><td>{$selectedMilestone.get(`tl.demo.projectManagement:Milestone#dueDate`)}</td></tr>
+<tr><th>{#('Approved'@en, 'Freigegeben'@de)}</th><td>{$selectedMilestone.get(`tl.demo.projectManagement:Milestone#approved`) ? #('yes'@en, 'ja'@de) : #('no'@en, 'nein'@de)}</td></tr>
+<tr><th>{#('Tickets'@en, 'Tickets'@de)}</th><td>{$selectedMilestone.get(`tl.demo.projectManagement:Milestone#tickets`).size()}</td></tr>
+</table>}}}]]></expr>
+		</derived-channel>
 	</channels>
 
 	<panel>
@@ -31,8 +58,8 @@
 				<de>Projekt-Scopes</de>
 			</home-label>
 			<selector
-				min-size="280"
-				size="45"
+				min-size="200"
+				size="22"
 			>
 				<panel>
 					<title>
@@ -81,7 +108,10 @@
 					reset-on="selectedScope"
 					selection="selectedMilestone"
 				>
-					<selector>
+					<selector
+						min-size="200"
+						size="28"
+					>
 						<panel>
 							<title>
 								<en>Milestones</en>
@@ -139,16 +169,71 @@
 						</panel>
 					</selector>
 					<detail>
-						<form
-							input="selectedMilestone"
-							label-position="side"
-							max-columns="1"
-							with-inset="true"
+						<split-panel
+							orientation="horizontal"
+							resizable="true"
 						>
-							<field attribute="name"/>
-							<field attribute="dueDate"/>
-							<field attribute="approved"/>
-						</form>
+							<panes>
+								<pane
+									min-size="360"
+									size="60"
+									unit="%"
+								>
+									<panel>
+										<title>
+											<en>Milestone</en>
+											<de>Meilenstein</de>
+										</title>
+										<commands>
+											<generic-command
+												image="css:bi bi-sliders"
+												inputs="selectedMilestone"
+												placement="TOOLBAR"
+											>
+												<label>
+													<en>Display settings</en>
+													<de>Anzeigeeinstellungen</de>
+												</label>
+												<executability>
+													<null-input-disabled/>
+												</executability>
+												<open-dialog
+													bind-input-to="model"
+													dialog-view="demo/milestone-settings.view.xml"
+												/>
+											</generic-command>
+										</commands>
+										<form
+											input="selectedMilestone"
+											label-position="side"
+											max-columns="1"
+											with-inset="true"
+										>
+											<field attribute="name"/>
+											<field attribute="dueDate"/>
+											<field attribute="approved"/>
+										</form>
+									</panel>
+								</pane>
+								<pane
+									min-size="240"
+									size="40"
+									unit="%"
+								>
+									<panel>
+										<title>
+											<en>Preview</en>
+											<de>Vorschau</de>
+										</title>
+										<html
+											display="document"
+											input="milestoneReport"
+											print="true"
+										/>
+									</panel>
+								</pane>
+							</panes>
+						</split-panel>
 					</detail>
 				</adaptive-detail>
 			</detail>

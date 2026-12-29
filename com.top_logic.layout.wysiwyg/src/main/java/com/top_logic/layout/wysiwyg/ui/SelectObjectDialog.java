@@ -33,6 +33,7 @@ import com.top_logic.element.layout.meta.search.quick.QuickSearchCommand;
 import com.top_logic.element.layout.meta.search.quick.QuickSearchCommand.Config;
 import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.layout.Control;
+import com.top_logic.layout.DialogWindowScope;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.DynamicText;
 import com.top_logic.layout.WindowScope;
@@ -130,7 +131,7 @@ public class SelectObjectDialog {
 		DefaultDialogModel dialogModel = getDialogModel(layoutData, title);
 		DialogWindowControl dialogControl = new DialogWindowControl(dialogModel);
 		dialogControl.setChildControl(new LayoutControlAdapter(getFormGroupControl(dialogModel)));
-		windowScope.openDialog(dialogControl);
+		DialogWindowScope.of(windowScope).openDialog(dialogControl);
 
 		return dialogModel;
 	}

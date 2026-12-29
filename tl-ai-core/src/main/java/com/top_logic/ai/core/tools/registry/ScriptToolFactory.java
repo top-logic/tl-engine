@@ -31,9 +31,6 @@ import com.top_logic.html.i18n.HtmlResKey;
 import com.top_logic.layout.form.values.edit.annotation.DisplayMinimized;
 import com.top_logic.layout.form.values.edit.annotation.ItemDisplay;
 import com.top_logic.layout.form.values.edit.annotation.ItemDisplay.ItemDisplayType;
-import com.top_logic.layout.form.values.edit.annotation.PropertyEditor;
-import com.top_logic.layout.form.values.edit.editor.InternationalizationEditor.WithTooltipConfiguration;
-import com.top_logic.layout.form.values.edit.editor.PlainEditor;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.config.dom.Expr.Define;
 import com.top_logic.model.search.expr.query.QueryExecutor;
@@ -167,7 +164,6 @@ public class ScriptToolFactory implements ToolFactory, ConfiguredInstance<Script
 		@Name(LABEL)
 		@Nullable
 		@ItemDisplay(ItemDisplayType.MONOMORPHIC)
-		@WithTooltipConfiguration(false)
 		ResKey getLabel();
 
 		/**
@@ -198,7 +194,10 @@ public class ScriptToolFactory implements ToolFactory, ConfiguredInstance<Script
 		 * holding a model object has the type {@code com.top_logic.model.TLObject}, the format
 		 * {@code com.top_logic.ai.core.tools.model.AgentObjectFormat} and the model type in
 		 * <code>&lt;object-type&gt;</code>; the agent passes the id of the object, which is read with the
-		 * rights of the run. See {@link DeclaredParameters}.
+		 * rights of the run. A parameter holding a file has the type
+		 * {@code com.top_logic.basic.io.binary.BinaryData}, one holding several files the type
+		 * {@code java.util.List} and this element type; the agent passes the id of the object carrying
+		 * the file. See {@link DeclaredParameters}.
 		 * </p>
 		 *
 		 * <pre>
@@ -231,7 +230,6 @@ public class ScriptToolFactory implements ToolFactory, ConfiguredInstance<Script
 		 * </p>
 		 */
 		@Mandatory
-		@PropertyEditor(PlainEditor.class)
 		@Name(IMPLEMENTATION)
 		Expr getImplementation();
 

@@ -17,10 +17,6 @@ import com.top_logic.basic.Logger;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.basic.DefaultDisplayContext;
-import com.top_logic.layout.form.tag.AbstractFormTag;
-import com.top_logic.layout.form.tag.util.TagAttribute;
-import com.top_logic.mig.html.layout.MainLayout;
-import com.top_logic.mig.html.layout.tag.JSPErrorUtil;
 
 /**
  * Base class for all tags that render HTML through a {@link TagWriter}.
@@ -78,8 +74,6 @@ public abstract class AbstractTagBase extends TagSupport {
 	 * <p>
 	 * Subclasses that overwrite this method must call the super implementation.
 	 * </p>
-	 * 
-	 * @see TagAttribute#reset() for resetting the attribute states.
 	 */
 	protected void teardown() {
 		this.out = null;
@@ -89,8 +83,6 @@ public abstract class AbstractTagBase extends TagSupport {
 	}
 
 	/**
-	 * @see AbstractFormTag for an explanation of the call sequence that is enforced by this
-	 *      implementation.
 	 * 
 	 * @return The value returned from {@link #startElement()}.
 	 * 
@@ -100,7 +92,7 @@ public abstract class AbstractTagBase extends TagSupport {
 	public final int doStartTag() throws JspException {
 		_startElementSucceeded = false;
 		try {
-			out = MainLayout.getTagWriter(pageContext);
+			out = JspRendering.getTagWriter(pageContext);
 			tagDepth = out.getDepth();
 			internalCallSequenceCheck = false;
 			setup();
@@ -134,8 +126,6 @@ public abstract class AbstractTagBase extends TagSupport {
 	protected abstract int startElement() throws JspException, IOException;
 
 	/**
-	 * @see AbstractFormTag for an explanation of the call sequence that is enforced by this
-	 *      implementation.
 	 * 
 	 * @return The value returned from {@link #endElement()}.
 	 * 
@@ -301,7 +291,7 @@ public abstract class AbstractTagBase extends TagSupport {
 	private void doCatch(Throwable throwable, int closeTagDepth) throws Throwable {
 		if (out != null) {
 			out.endAll(closeTagDepth);
-			JSPErrorUtil.produceErrorOutput(pageContext, getErrorMessage(), throwable, this);
+			JspRendering.produceErrorOutput(pageContext, getErrorMessage(), throwable, this);
 		} else {
 			Logger.error(getErrorMessage(), throwable, this);
 		}

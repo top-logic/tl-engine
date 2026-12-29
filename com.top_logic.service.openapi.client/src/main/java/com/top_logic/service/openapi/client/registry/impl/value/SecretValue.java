@@ -15,8 +15,6 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretSourceFormat;
-import com.top_logic.layout.form.values.edit.annotation.PropertyEditor;
-import com.top_logic.layout.form.values.edit.editor.TokenEditor;
 import com.top_logic.service.openapi.client.registry.impl.call.Call;
 import com.top_logic.service.openapi.client.registry.impl.call.MethodSpec;
 
@@ -64,7 +62,6 @@ public class SecretValue extends AbstractConfiguredInstance<SecretValue.Config<?
 		@Name(SECRET)
 		@Mandatory
 		@Format(SecretSourceFormat.class)
-		@PropertyEditor(TokenEditor.class)
 		PolymorphicConfiguration<? extends SecretSource> getSecret();
 
 		/**

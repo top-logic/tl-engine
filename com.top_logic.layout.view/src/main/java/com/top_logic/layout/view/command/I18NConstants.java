@@ -178,11 +178,6 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey ERROR_FORM_NOT_EDITABLE;
 
 	/**
-	 * @en Upload of "{0}" failed.
-	 */
-	public static ResKey1 ERROR_UPLOAD_FAILED__FILE;
-
-	/**
 	 * @en A command of this dialog is still running.
 	 */
 	public static ResKey ERROR_DIALOG_COMMAND_RUNNING;
@@ -242,6 +237,13 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @en "{0}" has been reverted despite conflicting changes:
 	 */
 	public static ResKey1 REVERTED_DESPITE_CONFLICTS__REV;
+
+	/**
+	 * @en The files were not uploaded, because the page they were chosen on is no longer displayed.
+	 *
+	 * @see ViewUploadCommandModel
+	 */
+	public static ResKey ERROR_UPLOAD_NOT_DISPLAYED;
 
 	static {
 		initConstants(I18NConstants.class);

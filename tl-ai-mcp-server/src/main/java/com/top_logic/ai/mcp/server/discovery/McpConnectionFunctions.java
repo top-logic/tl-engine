@@ -13,8 +13,8 @@ import com.top_logic.element.accesstoken.AccessTokens;
 import com.top_logic.model.search.expr.config.operations.ScriptPrefix;
 import com.top_logic.model.search.expr.config.operations.SideEffectFree;
 import com.top_logic.model.search.expr.config.operations.TLScriptFunctions;
+import com.top_logic.service.openapi.server.authentication.accesstoken.AccessTokenAuthentication;
 import com.top_logic.service.openapi.server.authentication.conf.EndpointCredential;
-import com.top_logic.ai.core.access.AccessTokenAuthentication;
 import com.top_logic.ai.core.access.AgentEndpointPermissions;
 
 /**

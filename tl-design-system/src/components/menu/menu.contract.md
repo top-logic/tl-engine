@@ -56,6 +56,7 @@ Einträge, Kopfzeilen, der Kopf mit der Identität und Trenner werden übersprun
 |---|---|
 | Fläche, Rand, Schatten, Ebene, Maße | die von `tl-popover` |
 | Eintrag, Höhe | `--tl-size-row` |
+| Eintrag, Höhe auf reinen Finger-Geräten (`hover: none` und `pointer: coarse`) | mindestens `--tl-size-touch-target` |
 | Eintrag, Abstände | `--tl-space-control-x` seitlich, `--tl-space-xs` zwischen Icon und Label |
 | Eintrag, Ecke | `--tl-radius-sm` |
 | Eintrag, Text | `--tl-text-primary`, deaktiviert `--tl-text-disabled` |
@@ -72,6 +73,7 @@ Einträge, Kopfzeilen, der Kopf mit der Identität und Trenner werden übersprun
 | Kopfzeile | `--tl-text-secondary`, Abstände `--tl-space-2xs` und `--tl-space-control-x` |
 | Kopf mit Identität | Abstände `--tl-space-xs` oben und unten, `--tl-space-control-x` seitlich (der Avatar beginnt auf der Kante der Icons), `--tl-space-sm` zwischen Avatar und Text, Text `--tl-text-primary` |
 | Login-Name im Kopf | wie die Beschreibung; der Name darüber schneidet mit Ellipse ab |
+| Element, an dem ein Kontextmenü offen ist | innerer Rahmen `--tl-border-width-md` in `--tl-border-interactive`, auf `--tl-layer-sticky` über den Kindern des Elements; seine Fläche bleibt |
 | Trenner | `--tl-space-2xs` darüber und darunter; die Linie trägt `tl-divider` |
 
 Den Fokusring liefert `base.css` über `:focus-visible`; im Menü liegt er innen, weil der Behälter
@@ -93,7 +95,7 @@ scrollt. In Kraft hat kein eigenes Gewicht im Stylesheet: es trägt die Typo-Kla
 | `tl-menu__item--back` | am Rückweg als erster Eintrag der Seite: `<button role="menuitem">` mit `tl-type-body`, davor `<i class="tl-menu__chevron tl-icon-sm …chevron-left…" aria-hidden="true">`, dann `<span class="tl-menu__label tl-type-body-strong">` mit dem Titel; darunter ein `tl-divider` |
 | `tl-menu__page` | an der Seite: ein `<div>` mit dem Rückweg, dem Trenner und den Einträgen der Ebene. Sie gleitet beim Ankommen ein |
 | `data-tl-state="backward"` | an `tl-menu__page`, wenn man zurück blättert; ohne das Wort kommt sie vorwärts. Nur die ankommende Ebene bewegt sich |
-| `tl-menu__value`, `tl-menu__chevron` | Wert und Chevron der Wahlzeile; der Chevron des Rückwegs trägt dieselbe Klasse. Einen Wert am Zeilenende (`tl-menu__value tl-type-body`, nach dem Label) trägt auch ein gewöhnlicher Eintrag |
+| `tl-menu__value`, `tl-menu__chevron` | Wert und Chevron der Wahlzeile; der Chevron des Rückwegs trägt dieselbe Klasse. Einen Wert am Zeilenende (`tl-menu__value tl-type-body`, nach dem Label) trägt auch ein gewöhnlicher Eintrag — die Taste eines Kommandos mit `keyHint`, dann mit `aria-hidden="true"`, denn `aria-keyshortcuts` nennt sie schon |
 | `disabled` | am Eintrag, der nicht gewählt werden kann |
 | `tl-menu__icon` | am Icon des Eintrags, zusammen mit `tl-icon-sm`; `aria-hidden="true"` |
 | `tl-menu__label` | am Text des Eintrags; er schneidet mit Ellipse ab |
@@ -104,7 +106,8 @@ scrollt. In Kraft hat kein eigenes Gewicht im Stylesheet: es trägt die Typo-Kla
 | `tl-divider` | am Trenner zwischen Gruppen (`<hr>`) |
 | `tl-menu-region` | am Auslöser, immer mit `data-tl-trigger` |
 | `data-tl-trigger="click"` | der Auslöser ist ein `button.tl-button.tl-button--ghost` mit `aria-haspopup="menu"` und `aria-expanded` (`true` offen, `false` zu); seine Kinder sind nicht interaktiv (Avatar, Text) |
-| `data-tl-trigger="contextmenu"` | die Region ist reine Durchreiche ohne eigene Box; das Menü öffnet mit der rechten Maustaste, mit `Shift+F10` und mit der Kontextmenü-Taste am fokussierten Element |
+| `data-tl-trigger="contextmenu"` | die Region ist reine Durchreiche ohne eigene Box; das Menü öffnet mit der rechten Maustaste, mit `Shift+F10` und mit der Kontextmenü-Taste am Element mit dem Tastatur-Cursor (`aria-activedescendant` des fokussierten Elements, sonst dieses selbst) |
+| `data-tl-state~="menu-target"` | am Element des Inhalts (Tabellenzeile, Baumknoten, Listeneintrag), an dem das Kontextmenü geöffnet wurde, solange es offen ist; höchstens eins je Region. Das Control setzt das Wort nach `useMenuTarget` der Bridge, gezeichnet wird es einmal in `menu.css` |
 
 ## Konformität
 

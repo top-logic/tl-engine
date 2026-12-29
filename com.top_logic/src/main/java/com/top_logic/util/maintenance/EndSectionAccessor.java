@@ -8,7 +8,7 @@ package com.top_logic.util.maintenance;
 import com.top_logic.layout.ReadOnlyAccessor;
 
 /**
- * Accessor for table component of {@link MaintenanceComponent}.
+ * Accessor for table component of maintenance component.
  * 
  * <p>
  * Returns the part of a {@link String} after the last '/' or '\'. Is used to find the actual name

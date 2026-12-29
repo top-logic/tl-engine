@@ -62,6 +62,9 @@ public class TestReadOnlyCellsFollowEdit extends AbstractModelAccessTest {
 	/** An unordered reference of an order to parts. */
 	private static final String SPARE_PARTS = "spareParts";
 
+	/** A further composition of an order, whose parts are edited in a table of their own. */
+	private static final String EXTRAS = "extras";
+
 	private static final String AMOUNT = "amount";
 
 	private static final String NOTE = "note";
@@ -371,10 +374,10 @@ public class TestReadOnlyCellsFollowEdit extends AbstractModelAccessTest {
 	 */
 	public void testInputInOtherTable() {
 		TLObject washer = newObject(PART_TYPE, "Washer");
-		commit(_order, SPARE_PARTS, List.of(washer));
+		commit(_order, EXTRAS, List.of(washer));
 		commit(_bolt, SUCCESSOR, washer);
 		RowSetTableControl spareParts = new RowSetTableControl(new DefaultViewContext(_context), _form,
-			new AttributeRowSetBinding(SPARE_PARTS), List.of(), RowEditPolicy.ALL);
+			new AttributeRowSetBinding(EXTRAS), List.of(), RowEditPolicy.ALL);
 		spareParts.init();
 		spareParts.attach();
 		try {

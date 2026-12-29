@@ -32,11 +32,8 @@ import com.top_logic.basic.config.script.ScriptImplementations;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.knowledge.service.CommitActions;
 import com.top_logic.layout.Flavor;
-import com.top_logic.layout.channel.linking.Provider;
-import com.top_logic.layout.component.model.ModelProvider;
 import com.top_logic.layout.form.values.edit.ScriptImplementationLabels;
 import com.top_logic.layout.provider.icon.IconProvider;
-import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.TLChangeHandler;
@@ -244,9 +241,9 @@ public class TestScriptParameters extends AbstractSearchExpressionTest {
 		assertFalse(signature, signature.contains("commitActions"));
 		assertFalse(signature, signature.contains(CommitActions.class.getSimpleName()));
 
-		Method getBusinessModel = ModelProvider.class.getMethod("getBusinessModel", LayoutComponent.class);
-		assertEquals("null", skeleton(getBusinessModel));
-		String noArguments = ScriptImplementationLabels.signature(null, getBusinessModel);
+		Method allHidden = AllHidden.class.getMethod("get", Object.class);
+		assertEquals("null", skeleton(allHidden));
+		String noArguments = ScriptImplementationLabels.signature(null, allHidden);
 		assertFalse("No argument list: " + noArguments, noArguments.contains("<ul>"));
 
 		Method getIcon = IconProvider.class.getMethod("getIcon", Object.class, Flavor.class);
@@ -262,7 +259,7 @@ public class TestScriptParameters extends AbstractSearchExpressionTest {
 	 * The script configuration created for a property is pre-filled with the passed arguments.
 	 */
 	public void testCreatedScriptConfig() throws Exception {
-		assertPrefilled("null", Provider.class, "impl");
+		assertPrefilled("null", Uses.class, Uses.ALL_HIDDEN);
 		assertPrefilled("object -> null", TLDynamicIcon.class, "icon-provider");
 		assertPrefilled("object -> attribute -> oldValue -> newValue -> null", TLChangeHandlers.class,
 			TLChangeHandlers.HANDLERS_ATTRIBUTE);

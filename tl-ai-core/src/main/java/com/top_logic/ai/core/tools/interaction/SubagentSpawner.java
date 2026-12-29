@@ -43,6 +43,7 @@ import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.AgentRunner;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
+import com.top_logic.ai.core.limits.RunLimitExceededException;
 import com.top_logic.ai.core.message.AssistantMessage;
 import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.Conversation;
@@ -280,6 +281,13 @@ public class SubagentSpawner {
 						return sr;
 					} catch (java.util.concurrent.CancellationException ce) {
 						throw ce;
+					} catch (RunLimitExceededException ex) {
+						// Told to the agent that started it, which is not to repeat the figures of the log.
+						if (logListener != null) {
+							logListener.recordSubagentFailed(j.subagentId(), RunLimitExceededException.FOR_AGENTS,
+								j.childRunId());
+						}
+						throw new RuntimeException(RunLimitExceededException.FOR_AGENTS, ex);
 					} catch (Exception e) {
 						// AgentRunner already finalized the child execution with the failure; the run
 						// id was taken from the RunStarted event already, so only the event is left.

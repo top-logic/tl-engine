@@ -134,7 +134,7 @@ A host states facts in three places: for the [type of the subject](#facts-and-in
 </chat-conversation>
 ```
 
-`ChatConversationControl` evaluates them on the server when a message is sent or an answer regenerated (the `send` and `regenerate` commands of the chat controls read them from `ChatViewBinding.facts()`), and `ChatProcessor.sendMessage` binds them for the run through `RunFactsBinding`, which is also how a delegate and a subagent are told the same. The values are computed on the server in the acting account's context, and the browser carries none of them: what a run is told about the page is what the page's own configuration states. A page compiles its facts when it is built, so an expression that does not compile fails the page.
+`ChatConversationControl` evaluates them on the server when a message is sent or an answer regenerated (the `send` and `regenerate` commands of the chat controls read them from `ChatWindowOffers.facts()`), and `ChatProcessor.sendMessage` binds them for the run through `RunFactsBinding`, which is also how a delegate and a subagent are told the same. The values are computed on the server in the acting account's context, and the browser carries none of them: what a run is told about the page is what the page's own configuration states. A page compiles its facts when it is built, so an expression that does not compile fails the page.
 
 **No value, no line.** One code evaluates every fact (`AgentFact.evaluate`): a fact of a subject type, of an agent and of a page. A fact that cannot be evaluated gives no line and one log line, and the run goes on. A fact whose value is empty or blank gives no line: the line `- Name: ` tells the model nothing and costs tokens on every request. An application that wants to say "none" gives it as the value, as the `Selection` fact above does. The same holds for the `<selection>` of a page.
 
@@ -164,23 +164,23 @@ There is no switch. A run has a subject only when its entry point states one, an
 <chat-conversation input="chatSession" subject="project"/>
 ```
 
-The first message of a new conversation creates its session with the object on the channel as `AgentSession#subject`. Each run of the conversation takes the subject from its session. An older conversation that the user opens again keeps the object that it was started with. A command can start a conversation about an object on the server with `chatStart(chatId, subject, text)`. In a React view, the command writes the result to the channel that is the `input` of the `<chat-conversation>`, because the element shows only the conversation of this channel. `default` is the `chat-id` of a `<chat>` that names none:
+The first message of a new conversation creates its session with the object on the channel as `AgentSession#subject`. Each run of the conversation takes the subject from its session. An older conversation that the user opens again keeps the object that it was started with. A command can start a conversation about an object on the server with `chatStart(subject, text)` and show it with `<show-object/>`, which opens it on the Albert page or in a `<chat-dock>` (`chatNew(subject, text)` instead puts the text unsent into the composer of a new conversation):
 
 ```xml
 <execute-script
-	function="chatStart('default', $project, 'Give me a short overview of this project.')"
+	function="chatStart($project, 'Give me a short overview of this project.')"
 	inputs="project"
 >
 	<with-result>
-		<write-channel name="chatSession"/>
+		<show-object/>
 	</with-result>
 </execute-script>
 ```
 
-A command of the classic user interface has no channel of a view. It only calls the function, and the chat tab of `tl-chat-classic` opens the conversation ([which conversation the element shows](doc:ai/chat-ui#which-conversation-the-element-shows)):
+A command of the classic user interface shows the conversation with a `<showComponent>` that takes the result as `<input/>` and targets the component of the chat tab ([which conversation the element shows](doc:ai/chat-ui#which-conversation-the-element-shows)):
 
 ```
-x -> chatStart("classic", $x, "Give me a short overview of this event.")
+x -> chatStart(subject: $x, text: "Give me a short overview of this event.")
 ```
 
 **A script.** Give the object as the optional third argument of `aiAgentChat` or `aiAgentChatAsync`:
@@ -386,7 +386,7 @@ A section of `AgentPolicyService` (*Agent policy* in the service editor). `enabl
 
 ## What an administrator sees
 
-The filled block, with the [instructions by subject type](#instructions) in front of it, is written onto the run as `tl.ai.execution:AgentExecution#environment` when the run starts (`AgentEvent.EnvironmentComposed`, recorded by `ExecutionRecorder`), so it is there for a run still going and for one that never finished. It is what was sent: in a later run of a conversation the block of the first one, while the values that changed stand in the `<turn-context>` block of the turn. The details of a run show it in the group *Environment*, in the [AI administration](doc:ai/administration-views) of the React UI and in the agent activity monitor of the classic UI.
+The filled block, with the [instructions by subject type](#instructions) in front of it, is written onto the run as `tl.ai.execution:AgentExecution#environment` when the run starts (`AgentEvent.EnvironmentComposed`, recorded by `ExecutionRecorder`), so it is there for a run still going and for one that never finished. It is what was sent: in a later run of a conversation the block of the first one, while the values that changed stand in the `<turn-context>` block of the turn. A call of `aiChat` has no such block; its run records the system message of the call there. The details of a run show it in the group *Environment*, in the [AI administration](doc:ai/administration-views) of the React UI and in the agent activity monitor of the classic UI.
 
 ## Where the code is
 

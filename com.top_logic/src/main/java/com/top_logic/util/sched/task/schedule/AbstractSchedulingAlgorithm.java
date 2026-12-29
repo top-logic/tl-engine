@@ -5,30 +5,15 @@
  */
 package com.top_logic.util.sched.task.schedule;
 
-import static com.top_logic.layout.form.template.model.Templates.*;
-
 import java.util.Calendar;
 import java.util.Date;
 
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.col.Maybe;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
-import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
-import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.TypedConfiguration;
-import com.top_logic.basic.util.ResKey;
-import com.top_logic.html.template.HTMLTemplateFragment;
-import com.top_logic.layout.ResPrefix;
-import com.top_logic.layout.form.FormField;
-import com.top_logic.layout.form.FormMember;
-import com.top_logic.layout.form.model.FormFactory;
-import com.top_logic.layout.form.model.FormGroup;
-import com.top_logic.layout.form.values.edit.Labels;
-import com.top_logic.model.form.ReactiveFormCSS;
-import com.top_logic.model.form.definition.Columns;
-import com.top_logic.util.Resources;
 import com.top_logic.util.sched.task.Task;
 
 /**
@@ -43,26 +28,6 @@ public abstract class AbstractSchedulingAlgorithm<C extends PolymorphicConfigura
 	public interface Config<S extends SchedulingAlgorithm> extends PolymorphicConfiguration<S> {
 		// Pure marker.
 	}
-
-	/**
-	 * The name of the {@link FormField} presenting the {@link AbstractSchedulingAlgorithm#getClass()}.
-	 */
-	public static final String NAME_FIELD_CLASS = "class";
-
-	/**
-	 * The name of the {@link FormField} presenting the "strategy".
-	 * <p>
-	 * "Strategy" means: <code>i18n(schedulingAlgorithm.getClass())</code> (pseudo code)<br/>
-	 * In comparison to the direct class name, it should be understandable to the average user.
-	 * </p>
-	 */
-	public static final String NAME_FIELD_STRATEGY = "strategy";
-
-	/**
-	 * The CSS class on the outermost HTML tag written by the {@link #createTemplate()
-	 * FormTemplate}.
-	 */
-	public static final String CSS_CLASS = "schedulingAlgorithm";
 
 	/**
 	 * Creates a {@link AbstractSchedulingAlgorithm} from configuration.
@@ -120,59 +85,6 @@ public abstract class AbstractSchedulingAlgorithm<C extends PolymorphicConfigura
 		/* Clear these fields, as the time is expected to be exactly the given one. */
 		calendar.set(Calendar.SECOND, 0);
 		calendar.set(Calendar.MILLISECOND, 0);
-	}
-
-	/**
-	 * Creates the {@link HTMLTemplateFragment} to display the group filled in
-	 * {@link #fillFormGroup(FormGroup)}.
-	 */
-	protected abstract HTMLTemplateFragment createTemplate();
-
-	@Override
-	public void fillFormGroup(FormGroup group) {
-		group.addMember(FormFactory.newStringField(NAME_FIELD_CLASS, getClass().getName(), FormFactory.IMMUTABLE));
-		String translatedName = Resources.getInstance().getString(ResKey.forClass(getClass()));
-		group.addMember(FormFactory.newStringField(NAME_FIELD_STRATEGY, translatedName, FormFactory.IMMUTABLE));
-		
-		HTMLTemplateFragment template = createTemplate();
-		template(group,
-			contentBox(div(
-				css(Columns.TWO.appendColsCSSto(ReactiveFormCSS.RF_COLUMNS_LAYOUT + " " + CSS_CLASS)),
-				template)));
-	}
-
-
-	private static ResPrefix getI18nPrefix() {
-		return ResPrefix.legacyClass(SchedulingAlgorithm.class);
-	}
-
-	/**
-	 * Creates a UI for displaying the properties of the given {@link SchedulingAlgorithm}.
-	 */
-	public static FormGroup createUI(SchedulingAlgorithm schedulingAlgorithm, String groupName) {
-		FormGroup group = new FormGroup(groupName, getI18nPrefix());
-		schedulingAlgorithm.fillFormGroup(group);
-		return group;
-	}
-
-	/**
-	 * Transfers the label and tooltip of a configuration property to the given member.
-	 * 
-	 * @param configItem
-	 *        {@link ConfigurationItem} type.
-	 * @param propertyName
-	 *        Name of the property.
-	 * @param member
-	 *        Member to update label and tooltip.
-	 */
-	protected static <M extends FormMember> M transferPropertyLabel(Class<? extends ConfigurationItem> configItem,
-			String propertyName, M member) {
-		PropertyDescriptor property =
-			TypedConfiguration.getConfigurationDescriptor(configItem).getProperty(propertyName);
-		ResKey label = Labels.propertyLabelKey(property);
-		member.setLabel(label);
-		member.setTooltip(label.tooltipOptional());
-		return member;
 	}
 
 }

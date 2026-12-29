@@ -5,6 +5,7 @@
  */
 package com.top_logic.ai.mcp.server.tools;
 
+import com.top_logic.ai.mcp.server.upload.FileUploadTool;
 import com.top_logic.ai.tool.api.ToolGroups;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.annotation.Name;
@@ -76,7 +77,8 @@ public interface ExposedTool extends ConfigurationItem {
 	String DESCRIPTION = "description";
 
 	/**
-	 * The tool to publish, by its qualified name ({@code factory.tool}).
+	 * The tool to publish, by its qualified name ({@code factory.tool}), or by its plain name for a
+	 * tool of the MCP server itself ({@value FileUploadTool#PREPARE_UPLOAD}).
 	 *
 	 * <p>
 	 * Leave this empty if the entry names a tool group instead.

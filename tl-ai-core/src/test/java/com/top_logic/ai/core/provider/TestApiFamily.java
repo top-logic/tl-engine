@@ -19,9 +19,12 @@ import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.credential.ApiKey;
 import com.top_logic.ai.core.provider.LLMProviderService.ModelCatalogConfig;
 import com.top_logic.ai.core.provider.bedrock.BedrockConverseProviderConfig;
 import com.top_logic.ai.core.provider.catalog.ModelInfo;
+import com.top_logic.ai.core.provider.catalog.ModelInfo.ReasoningOptions;
+import com.top_logic.ai.core.provider.catalog.ModelInfo.TokenBudget;
 import com.top_logic.ai.core.provider.health.ModelOptions;
 
 /**
@@ -37,7 +40,8 @@ public class TestApiFamily extends TestCase {
 	private static final String NOVA = "amazon.nova-pro-v1:0";
 
 	private static final Map<String, Object> RUN_OPTIONS = Map.of(
-		ProviderRequest.THINKING_EFFORT, "high",
+		ProviderRequest.REASONING,
+			new ReasoningSetting.Level(ReasoningEffort.HIGH, ReasoningEffort.HIGH, "high"),
 		ProviderRequest.TOP_K, Integer.valueOf(40),
 		ProviderRequest.CACHE_TTL, "1h");
 
@@ -91,9 +95,10 @@ public class TestApiFamily extends TestCase {
 	 */
 	public void testClaudeOnBedrockKeepsAnthropicOptions() {
 		Map<String, Object> options = ModelOptions.forTarget(RUN_OPTIONS,
-			_service.getApiFamily(ModelRef.of(BEDROCK, CLAUDE)), _service.getModel(CLAUDE));
+			_service.getApiFamily(ModelRef.of(BEDROCK, CLAUDE)), ModelRef.of(BEDROCK, CLAUDE), _service.getModel(CLAUDE));
 
-		assertEquals("high", options.get(ProviderRequest.THINKING_EFFORT));
+		assertEquals(new ReasoningSetting.Level(ReasoningEffort.HIGH, ReasoningEffort.HIGH, "high"),
+			options.get(ProviderRequest.REASONING));
 		assertEquals(Integer.valueOf(40), options.get(ProviderRequest.TOP_K));
 		assertEquals("1h", options.get(ProviderRequest.CACHE_TTL));
 	}
@@ -103,19 +108,31 @@ public class TestApiFamily extends TestCase {
 	 */
 	public void testOtherModelOnBedrockGetsNoAnthropicOptions() {
 		Map<String, Object> options = ModelOptions.forTarget(RUN_OPTIONS,
-			_service.getApiFamily(ModelRef.of(BEDROCK, NOVA)), _service.getModel(NOVA));
+			_service.getApiFamily(ModelRef.of(BEDROCK, NOVA)), ModelRef.of(BEDROCK, NOVA), _service.getModel(NOVA));
 
-		assertNull(options.get(ProviderRequest.THINKING_EFFORT));
+		assertEquals(new ReasoningSetting.Unset(ReasoningEffort.HIGH), options.get(ProviderRequest.REASONING));
 		assertNull(options.get(ProviderRequest.TOP_K));
 		assertNull(options.get(ProviderRequest.CACHE_TTL));
 	}
 
 	/**
-	 * The effort levels offered for Claude on Bedrock are the thinking levels.
+	 * Only Claude gets a token budget, and only models with a field in the Converse API get anything.
 	 */
-	public void testEffortLevelsOfClaudeOnBedrock() {
-		assertEquals(EffortLevels.THINKING,
-			EffortLevels.forModel(_service.getApiFamily(ModelRef.of(BEDROCK, CLAUDE)), _service.getModel(CLAUDE)));
+	public void testExpressibleReasoningOnBedrock() {
+		LLMProviderConfig bedrock = _service.getProvider(BEDROCK);
+		ReasoningOptions options = new ReasoningOptions(List.of("low", "high"), true, new TokenBudget(1024, null));
+
+		assertEquals(options, bedrock.expressibleReasoning(CLAUDE, options));
+		assertEquals(new ReasoningOptions(List.of("low", "high"), true, null),
+			bedrock.expressibleReasoning("eu.amazon.nova-2-lite-v1:0", options));
+		assertEquals("Amazon Bedrock documents no switch for GLM.",
+			new ReasoningOptions(List.of("low", "high"), false, null),
+			bedrock.expressibleReasoning("zai.glm-5.4", options));
+		assertEquals(ReasoningOptions.NONE, bedrock.expressibleReasoning("openai.gpt-oss-120b-1:0", options));
+
+		assertEquals(List.of("low", "medium", "high", "xhigh", "max"),
+			_service.getSelectableEfforts(CLAUDE).stream().map(ReasoningEffort::getExternalName).toList());
+		assertEquals(List.of(), _service.getSelectableEfforts(NOVA));
 	}
 
 	private static LLMProviderService.Config<?> serviceConfig(LLMProviderConfig.Config... providers) {
@@ -127,7 +144,6 @@ public class TestApiFamily extends TestCase {
 			result.getProviders().put(provider.getName(), provider);
 		}
 		ModelCatalogConfig catalog = TypedConfiguration.newConfigItem(ModelCatalogConfig.class);
-		set(catalog, ModelCatalogConfig.FETCH_REMOTE_CATALOG, Boolean.FALSE);
 		set(result, LLMProviderService.Config.MODEL_CATALOG, catalog);
 		return result;
 	}
@@ -139,7 +155,7 @@ public class TestApiFamily extends TestCase {
 		result.setName(name);
 		set(result, LLMProviderConfig.Config.BASE_URL, "https://bedrock.example.com");
 		set(result, LLMProviderConfig.Config.MODELS, List.of(models));
-		set(result, BedrockConverseProviderConfig.Config.API_KEY, FixedSecretSource.config("test"));
+		result.getAuthentication().add(ApiKey.config(FixedSecretSource.config("test")));
 		return result;
 	}
 

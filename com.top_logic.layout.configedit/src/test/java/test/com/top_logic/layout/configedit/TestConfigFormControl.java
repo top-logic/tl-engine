@@ -6,6 +6,7 @@
 package test.com.top_logic.layout.configedit;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
@@ -42,20 +43,26 @@ import com.top_logic.layout.configedit.ConfigControlService;
 import com.top_logic.layout.configedit.ConfigFieldModel;
 import com.top_logic.layout.configedit.ConfigFormControl;
 import com.top_logic.layout.configedit.ConfigListEditorControl;
+import com.top_logic.layout.configedit.ConfigTypeChoice;
 import com.top_logic.layout.configedit.ConfigValidation;
 import com.top_logic.layout.configedit.FieldDisplay;
 import com.top_logic.layout.configedit.I18NConstants;
 import com.top_logic.layout.configedit.PolymorphicItemControl;
-import com.top_logic.layout.configedit.PolymorphicOptions;
 import com.top_logic.layout.form.model.FieldMode;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.base.services.simpleajax.HTMLFragment;
+import com.top_logic.layout.react.control.ErrorSink;
+import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.button.CommandModel;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
+import com.top_logic.layout.react.control.form.FieldValueArguments;
 import com.top_logic.layout.react.control.form.ReactCheckboxControl;
+import com.top_logic.layout.react.control.form.ReactFormFieldControl;
 import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
+import com.top_logic.layout.react.control.select.ReactDropdownSelectControl;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.state.ControlState;
 import com.top_logic.layout.react.state.FieldState;
@@ -354,8 +361,21 @@ public class TestConfigFormControl extends TestCase {
 	private static final String ACCEPT_NONE =
 		TestConfigFormControl.class.getName() + MethodReference.SEPARATOR + "acceptNone";
 
-	/** An entry of {@link CheckEntriesConfig#getEntries()} with a {@link Check}. */
-	public interface CheckEntry extends ListEntry {
+	/**
+	 * An entry of {@link CheckEntriesConfig#getEntries()} with a {@link Check}.
+	 *
+	 * <p>
+	 * Not a specialization of {@link ListEntry}: that would make the entries of a collection of
+	 * {@link ListEntry} polymorphic, and their add button a choice.
+	 * </p>
+	 */
+	public interface CheckEntry extends ConfigurationItem {
+
+		/** Property name for {@link #getTitle()}. */
+		String TITLE = ListEntry.TITLE;
+
+		@Name(TITLE)
+		String getTitle();
 
 		/** Property name for {@link #getCheck()}. */
 		String CHECK = "check";
@@ -371,11 +391,11 @@ public class TestConfigFormControl extends TestCase {
 		String ENTRIES = "entries";
 
 		@Name(ENTRIES)
-		@Key(ListEntry.TITLE)
+		@Key(CheckEntry.TITLE)
 		java.util.List<CheckEntry> getEntries();
 	}
 
-	/** Marker interface for the polymorphic handler implementations, for the type-selector tests. */
+	/** Marker interface for the polymorphic handler implementations, for the polymorphic tests. */
 	public interface Handler {
 		// Marker interface.
 	}
@@ -393,8 +413,7 @@ public class TestConfigFormControl extends TestCase {
 	/**
 	 * Concrete handler config B - a second implementation, so
 	 * {@link com.top_logic.layout.configedit.PolymorphicOptions.Choices#options()} has more than
-	 * one entry and the type selector is actually rendered (a single-option collection needs no
-	 * selector to begin with).
+	 * one entry and the options are offered for choice (a single option is created directly).
 	 */
 	public interface HandlerBConfig extends HandlerConfig {
 		// Nothing beyond the base.
@@ -417,8 +436,8 @@ public class TestConfigFormControl extends TestCase {
 	}
 
 	/**
-	 * A configuration with a single polymorphic ITEM property, for
-	 * {@link PolymorphicItemControl}'s own type-selector tests.
+	 * A configuration with a single polymorphic ITEM property, for the view-mode tests of
+	 * {@link PolymorphicItemControl}.
 	 */
 	public interface PolyConfig extends ConfigurationItem {
 
@@ -433,10 +452,8 @@ public class TestConfigFormControl extends TestCase {
 	}
 
 	/**
-	 * A configuration with a LIST of polymorphic entries, for
-	 * {@link ConfigListEditorControl}'s own type-selector tests - a different
-	 * code path from {@link PolyConfig}'s, even though both end up disabling a
-	 * {@link com.top_logic.layout.form.model.AbstractFieldModel} the same way.
+	 * A configuration with a LIST of polymorphic entries, for the view-mode tests of
+	 * {@link ConfigListEditorControl} - a different code path from {@link PolyConfig}'s.
 	 */
 	public interface PolyListConfig extends ConfigurationItem {
 
@@ -609,34 +626,53 @@ public class TestConfigFormControl extends TestCase {
 	}
 
 	/**
-	 * Finds the {@link FieldModel} of a polymorphic type selector's field control anywhere under
-	 * the given control, or {@code null} if none is currently rendered.
-	 *
-	 * <p>
-	 * Both {@link PolymorphicItemControl} and {@link ConfigListEditorControl}'s own type selector
-	 * wrap their {@link com.top_logic.layout.react.control.select.ReactDropdownSelectControl} in a
-	 * {@link com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl} named
-	 * {@link PolymorphicItemControl#TYPE_SELECTOR_NAME}, which unlike its label does not depend on
-	 * the language - the same way {@code TestConfigEditorControl#findTypeFieldModel} finds it. Walked fully recursively
-	 * (unlike that one-level sibling helper), since the selector sits at a different depth in each
-	 * of the two tests this is used for - directly under a {@link PolymorphicItemControl} for a
-	 * single polymorphic property, one level deeper inside a {@link ConfigListEditorControl}
-	 * element group for a polymorphic collection entry.
-	 * </p>
+	 * Finds the button offering the options of a polymorphic value to create anywhere under the
+	 * given control, or {@code null} if none is currently rendered - found by its
+	 * {@link ReactControl#scriptingName()}, which unlike its label does not depend on the language.
 	 */
-	private FieldModel findTypeFieldModel(ReactControl control) {
-		if (PolymorphicItemControl.TYPE_SELECTOR_NAME.equals(control.scriptingName())) {
-			for (ReactControl field : control.displayedChildren()) {
-				return (FieldModel) field.getModel();
-			}
+	private ReactDropdownSelectControl findChooseButton(ReactControl control) {
+		if (ConfigTypeChoice.CHOOSE_BUTTON_NAME.equals(control.scriptingName())) {
+			return (ReactDropdownSelectControl) control;
 		}
 		for (ReactControl child : control.displayedChildren()) {
-			FieldModel found = findTypeFieldModel(child);
+			ReactDropdownSelectControl found = findChooseButton(child);
 			if (found != null) {
 				return found;
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * The text of the first field displaying the type of a polymorphic value anywhere under the
+	 * given control, or {@code null} if none is currently rendered.
+	 */
+	private String findTypeDisplay(ReactControl control) {
+		if (ConfigTypeChoice.TYPE_DISPLAY_NAME.equals(control.scriptingName())) {
+			for (ReactControl field : control.displayedChildren()) {
+				return (String) field.scriptingScalarState().get("text");
+			}
+		}
+		for (ReactControl child : control.displayedChildren()) {
+			String found = findTypeDisplay(child);
+			if (found != null) {
+				return found;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Picks the given option in the given button, as the client does: it opens the list and sends
+	 * the id of the option as the new value.
+	 */
+	private static void pick(ReactDropdownSelectControl chooser, Object option) {
+		assertNotNull("A choice must be offered.", chooser);
+		chooser.executeClientCommand(ReactDropdownSelectControl.CMD_LOAD_OPTIONS, Collections.emptyMap());
+		String id = chooser.objectIdentities().idOf(option);
+		assertNotNull("The option must be offered: " + option, id);
+		chooser.executeClientCommand(ReactFormFieldControl.CMD_VALUE_CHANGED,
+			Map.of(FieldValueArguments.VALUE, List.of(id)));
 	}
 
 	/**
@@ -656,6 +692,50 @@ public class TestConfigFormControl extends TestCase {
 		assertNotNull("A refusal must carry a title: that is the snackbar's headline, and without "
 			+ "one the user reads only a generic 'the command failed'.", title);
 		return title;
+	}
+
+	/**
+	 * The message of a refused Apply is taken back as soon as the user has corrected the form, not
+	 * only when the next Apply goes through.
+	 */
+	public void testTheRefusalIsTakenBackOnceTheFormIsCorrect() {
+		MandatoryConfig config = TypedConfiguration.newConfigItem(MandatoryConfig.class);
+		TestableConfigFormControl form = new TestableConfigFormControl(createTestContext(), config, true);
+		click(findButton(form, label(I18NConstants.EDIT)));
+
+		TopLogicException refusal = applyResult(form);
+		assertNotNull("Apply must be refused.", refusal);
+		int[] retracted = { 0 };
+		CommandErrors.show(new ErrorSink() {
+			@Override
+			public Runnable showRetractableError(HTMLFragment content) {
+				return () -> retracted[0]++;
+			}
+
+			@Override
+			public void showError(HTMLFragment content) {
+				fail("The refusal of a form must be shown so that it can be taken back.");
+			}
+
+			@Override
+			public void showWarning(HTMLFragment content) {
+				fail("No warning expected.");
+			}
+
+			@Override
+			public void showInfo(HTMLFragment content) {
+				fail("No info expected.");
+			}
+		}, refusal);
+
+		fieldOf(form, MandatoryConfig.NAME).setValue("");
+		assertEquals("Still wrong: the message stays.", 0, retracted[0]);
+
+		fieldOf(form, MandatoryConfig.NAME).setValue("given");
+		assertEquals("Corrected: the message is taken back.", 1, retracted[0]);
+
+		fieldOf(form, MandatoryConfig.NAME).setValue("changed");
+		assertEquals("Taken back once.", 1, retracted[0]);
 	}
 
 	/** The lines a refusal lists below its headline - one per thing the user has to change. */
@@ -1185,24 +1265,24 @@ public class TestConfigFormControl extends TestCase {
 	}
 
 	/**
-	 * The type selector of a confirmed entry shows the static method that was selected after a Java
-	 * class while the entry was pending: the entry is rendered again when it is confirmed, and its
-	 * selector is derived from the value.
+	 * A confirmed entry shows the static method picked as implementation of its check while the
+	 * entry was pending: the entry is rendered again when it is confirmed, and the type it displays
+	 * is derived from the value.
 	 */
-	public void testConfirmedEntryShowsTheMethodSelectedAfterAClass() {
+	public void testConfirmedEntryShowsTheMethodPickedWhilePending() {
 		CheckEntriesConfig config = TypedConfiguration.newConfigItem(CheckEntriesConfig.class);
 		TestableConfigFormControl form = new TestableConfigFormControl(createTestContext(), config, true);
 		click(findButton(form, label(I18NConstants.EDIT)));
 		click(findAddButton(form));
-		String methodKey = PolymorphicOptions.keyFor(MethodReference.class);
 
-		findTypeFieldModel(form).setValue(PolymorphicOptions.keyFor(AcceptAll.class));
-		findTypeFieldModel(form).setValue(methodKey);
+		pick(findChooseButton(form), MethodReference.class);
+		String methodLabel = findTypeDisplay(form);
+		assertNotNull("The picked implementation is displayed.", methodLabel);
 		fieldOf(form, MethodReference.Config.METHOD).setValue(ACCEPT_NONE);
 		pendingKeyField(form).setValue("entry");
 		click(findButton(form, label(I18NConstants.CONFIRM_ENTRY)));
 
-		assertEquals(methodKey, findTypeFieldModel(form).getValue());
+		assertEquals(methodLabel, findTypeDisplay(form));
 		assertEquals(ACCEPT_NONE, fieldOf(form, MethodReference.Config.METHOD).getValue());
 
 		assertNull(applyRefusal(form));
@@ -1618,45 +1698,39 @@ public class TestConfigFormControl extends TestCase {
 	}
 
 	/**
-	 * View mode must close a single polymorphic ITEM property's type selector too, not just a
-	 * plain field: {@link PolymorphicItemControl} backs it with a
-	 * {@link com.top_logic.layout.form.model.AbstractFieldModel}, not a
-	 * {@link ConfigFieldModel}, but it is the very same hole - a viewer could otherwise still
-	 * swap the configured implementation - and the model editor this branch is being built for is
-	 * exactly this shape of property.
+	 * View mode must close a single polymorphic ITEM property too, not just a plain field: a viewer
+	 * could otherwise still remove the configured implementation and pick another one. The type of
+	 * the value stays displayed.
 	 */
-	public void testViewModePolymorphicItemTypeSelectorIsNotEditable() {
+	public void testViewModePolymorphicItemOffersNoChange() {
 		PolyConfig config = TypedConfiguration.newConfigItem(PolyConfig.class);
-		config.setHandler(TypedConfiguration.newConfigItem(HandlerAConfig.class));
 		TestableConfigFormControl form = new TestableConfigFormControl(createTestContext(), config, true);
 
-		assertFalse("The type selector must not accept a change before Bearbeiten.",
-			findTypeFieldModel(form).isEditable());
+		assertNull("No choice is offered before Bearbeiten.", findChooseButton(form));
 
 		click(findButton(form, label(I18NConstants.EDIT)));
 
-		assertTrue("Edit mode makes the type selector editable again.",
-			findTypeFieldModel(form).isEditable());
+		pick(findChooseButton(form), HandlerB.class);
+		assertNotNull("Edit mode offers to remove the value.", findButton(form, label(I18NConstants.REMOVE_VALUE)));
+		assertNotNull("The type is displayed.", findTypeDisplay(form));
 	}
 
 	/**
-	 * View mode must close a polymorphic collection entry's own type selector too - a different
-	 * code path from {@link #testViewModePolymorphicItemTypeSelectorIsNotEditable()}:
-	 * {@link ConfigListEditorControl} builds it for each of its own entries, not
-	 * {@link PolymorphicItemControl}.
+	 * View mode must close a polymorphic collection too - a different code path from
+	 * {@link #testViewModePolymorphicItemOffersNoChange()}: {@link ConfigListEditorControl} offers
+	 * the options for a new entry, not {@link PolymorphicItemControl}. The type of an entry stays
+	 * displayed.
 	 */
-	public void testViewModePolymorphicListEntryTypeSelectorIsNotEditable() {
+	public void testViewModePolymorphicListOffersNoChoice() {
 		PolyListConfig config = TypedConfiguration.newConfigItem(PolyListConfig.class);
 		config.getItems().add(TypedConfiguration.newConfigItem(HandlerAConfig.class));
 		TestableConfigFormControl form = new TestableConfigFormControl(createTestContext(), config, true);
 
-		assertFalse("The entry's type selector must not accept a change before Bearbeiten.",
-			findTypeFieldModel(form).isEditable());
+		assertNull("No choice is offered before Bearbeiten.", findChooseButton(form));
 
 		click(findButton(form, label(I18NConstants.EDIT)));
 
-		assertTrue("Edit mode makes the entry's type selector editable again.",
-			findTypeFieldModel(form).isEditable());
+		assertNotNull("Edit mode offers the choice of a new entry.", findChooseButton(form));
 	}
 
 	/**

@@ -35,6 +35,7 @@ import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TransientObject;
+import com.top_logic.model.fallback.StorageWithFallback;
 import com.top_logic.model.impl.TransientModelFactory;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.util.error.TopLogicException;
@@ -172,7 +173,7 @@ public class TransientTLObjectNaming extends AbstractGlobalModelNamingScheme<TLO
 			if (storage.isReadOnly()) {
 				continue;
 			}
-			Object currentValue = model.tValue(part);
+			Object currentValue = StorageWithFallback.getStoredValue(model, part);
 			Maybe<? extends ModelName> encodedValue = ModelResolver.buildModelNameIfAvailable(currentValue);
 			if (!encodedValue.hasValue()) {
 				continue;
@@ -231,7 +232,13 @@ public class TransientTLObjectNaming extends AbstractGlobalModelNamingScheme<TLO
 			}
 			allResolved.put(id, resolved);
 		}
-		for (Attribute value : name.getAttributes().values()) {
+		Map<String, Attribute> attributes = name.getAttributes();
+		for (Attribute value : attributes.values()) {
+			TLStructuredTypePart part = itemType.getPart(value.getName());
+			if (part != null && StorageWithFallback.isStorageDescribed(itemType, part, attributes::containsKey)) {
+				// The storage attribute decides whether the value is an explicit one.
+				continue;
+			}
 			Object val = context.resolve(value.getValue());
 			resolved.tUpdateByName(value.getName(), val);
 		}
@@ -338,7 +345,7 @@ public class TransientTLObjectNaming extends AbstractGlobalModelNamingScheme<TLO
 			if (part.getStorageImplementation().isReadOnly()) {
 				checkReferers(model, part);
 			} else if (!name.getAttributes().containsKey(part.getName())) {
-				Object value = model.tValue(part);
+				Object value = StorageWithFallback.getStoredValue(model, part);
 				if (!Utils.isEmpty(value)) {
 					throw new TopLogicException(I18NConstants.ERROR_VALUE_WITHOUT_NAME__OBJECT_ATTRIBUTE_VALUE
 						.fill(label(model), label(part), label(value)));

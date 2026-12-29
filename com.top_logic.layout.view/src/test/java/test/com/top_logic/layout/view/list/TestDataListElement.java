@@ -10,6 +10,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 
 import junit.framework.Test;
@@ -34,6 +35,9 @@ import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.ReactValueColor;
 import com.top_logic.layout.react.control.common.ReactTextControl;
 import com.top_logic.layout.react.control.overlay.ContextMenuOpener;
+import com.top_logic.layout.react.control.overlay.ContextMenuSupport;
+import com.top_logic.layout.react.control.overlay.ContextMenuTarget;
+import com.top_logic.layout.react.control.overlay.ContextMenuTargetSink;
 import com.top_logic.layout.react.control.overlay.ReactMenuControl.MenuEntry;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.state.ChildControl;
@@ -64,6 +68,7 @@ import com.top_logic.model.impl.TransientObjectFactory;
 import com.top_logic.model.listen.ModelScope;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -382,6 +387,78 @@ public class TestDataListElement extends BasicTestCase {
 		assertEquals(List.of("Rename " + PREFIX + "anna", "Rename " + PREFIX + "bravo", "Rename " + PREFIX + "alpha"),
 			_menus.stream().map(menu -> menu.get(0).label()).toList());
 		assertFalse("Visible to the commands of a row only.", _context.hasChannel(ROW_CHANNEL));
+	}
+
+	/**
+	 * Tests that a context menu opened on a row outside the selection acts on that row alone, and
+	 * leaves the selection as it is.
+	 */
+	public void testContextMenuOnUnselectedRow() {
+		List<ContextMenuTarget> reported = encloseInContextMenu();
+		DataListControl list = list();
+		assertEquals(Boolean.TRUE, state(list).get(ContextMenuSupport.REPORTS_CONTEXT_MENU));
+		TLModule alpha = _modules.get(1);
+		TLModule bravo = _modules.get(0);
+		_selection.set(alpha);
+
+		openContextMenu(list, PREFIX + "bravo");
+
+		assertEquals(List.of(ContextMenuTarget.only(bravo)), reported);
+		assertSame("Opening a menu selects nothing.", alpha, _selection.get());
+		assertEquals(idOf(list, PREFIX + "alpha"), state(list).get(DataListState.SELECTED_ID__PROP));
+
+		_selection.set(null);
+		openContextMenu(list, PREFIX + "bravo");
+		assertEquals(ContextMenuTarget.only(bravo), reported.get(1));
+		assertNull(_selection.get());
+	}
+
+	/**
+	 * Tests that a context menu opened on one of several objects another selector wrote to the
+	 * selection channel acts on all of them, and on a row that is none of them on that row alone.
+	 */
+	public void testContextMenuOnSharedSelection() {
+		List<ContextMenuTarget> reported = encloseInContextMenu();
+		DataListControl list = list();
+		TLModule bravo = _modules.get(0);
+		TLModule alpha = _modules.get(1);
+		TLModule anna = _modules.get(2);
+		Set<TLModule> several = Set.of(alpha, bravo);
+		_selection.set(several);
+
+		openContextMenu(list, PREFIX + "bravo");
+		openContextMenu(list, PREFIX + "anna");
+
+		assertEquals(List.of(new ContextMenuTarget(bravo, several), ContextMenuTarget.only(anna)), reported);
+		assertEquals(several, _selection.get());
+	}
+
+	/**
+	 * Tests that an ID of no displayed row names nothing, and that a list outside every context menu
+	 * reports nothing and offers no such command.
+	 */
+	public void testContextMenuWithoutRowOrMenu() {
+		DataListControl alone = list();
+		assertEquals(Boolean.FALSE, state(alone).get(ContextMenuSupport.REPORTS_CONTEXT_MENU));
+		assertEquals(ExecutableState.NOT_EXEC_HIDDEN,
+			alone.scriptingCommandState(DataListControl.CMD_CONTEXT_MENU));
+		openContextMenu(alone, PREFIX + "bravo");
+		assertNull(_selection.get());
+
+		List<ContextMenuTarget> reported = encloseInContextMenu();
+		list().executeCommand(DataListControl.CMD_CONTEXT_MENU, Map.of(DataListControl.ARG_ID, "unknown"));
+		assertEquals(List.of(), reported);
+	}
+
+	/** Displays the lists created from now on within a context menu, and answers what they report. */
+	private List<ContextMenuTarget> encloseInContextMenu() {
+		List<ContextMenuTarget> reported = new ArrayList<>();
+		_context = _context.withScope(ContextMenuTargetSink.class, reported::add);
+		return reported;
+	}
+
+	private void openContextMenu(DataListControl list, String row) {
+		list.executeCommand(DataListControl.CMD_CONTEXT_MENU, Map.of(DataListControl.ARG_ID, idOf(list, row)));
 	}
 
 	private void openRowMenu(DataListControl list, String row) {

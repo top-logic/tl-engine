@@ -7,7 +7,6 @@ package com.top_logic.layout;
 
 
 import com.top_logic.base.services.simpleajax.ClientAction;
-import com.top_logic.layout.basic.component.ControlSupport;
 
 /**
  * The class {@link UpdateListener} is used to get updates for the GUI.
@@ -29,8 +28,8 @@ public interface UpdateListener extends NotifyListener, DisableListener {
 	 * 
 	 * <p>
 	 * This method is called from the
-	 * {@link ControlSupport#revalidate(DisplayContext, UpdateQueue)}
-	 * method on all of its {@link UpdateListener}'s to create an AJAX response
+	 * revalidation of the scope that displays the listeners
+	 * on all of its {@link UpdateListener}'s to create an AJAX response
 	 * that brings its client-side display in sync.
 	 * </p>
 	 * 

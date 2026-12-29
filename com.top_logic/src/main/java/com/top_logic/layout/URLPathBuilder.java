@@ -18,7 +18,6 @@ import com.google.common.net.UrlEscapers;
 import com.top_logic.base.accesscontrol.ApplicationPages;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.UnreachableAssertion;
-import com.top_logic.mig.html.layout.LayoutConstants;
 
 /**
  * The class {@link URLPathBuilder} is an {@link URLBuilder} which encodes the
@@ -173,9 +172,9 @@ public class URLPathBuilder implements URLBuilder {
 
 	private String encode(String name) {
 		try {
-			return URLEncoder.encode(name, LayoutConstants.UTF_8);
+			return URLEncoder.encode(name, StandardCharsets.UTF_8.name());
 		} catch (UnsupportedEncodingException ex) {
-			throw (AssertionError) new AssertionError("Encoding not supported: " + LayoutConstants.UTF_8).initCause(ex);
+			throw (AssertionError) new AssertionError("Encoding not supported: " + StandardCharsets.UTF_8.name()).initCause(ex);
 		}
 	}
 

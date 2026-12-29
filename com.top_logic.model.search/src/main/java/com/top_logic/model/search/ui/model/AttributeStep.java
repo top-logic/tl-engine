@@ -8,9 +8,7 @@ package com.top_logic.model.search.ui.model;
 import com.top_logic.basic.config.annotation.Derived;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Ref;
-import com.top_logic.layout.form.template.util.SpanResourceDisplay;
 import com.top_logic.layout.form.values.edit.annotation.Options;
-import com.top_logic.layout.form.values.edit.annotation.UseTemplate;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.search.ui.model.function.part.CombinedPartMultiplicity;
 import com.top_logic.model.search.ui.model.options.ReferencesOrCompatibleParts;
@@ -20,7 +18,6 @@ import com.top_logic.model.search.ui.model.options.ReferencesOrCompatibleParts;
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-@UseTemplate(SpanResourceDisplay.class)
 public interface AttributeStep extends AttributeBased, NavigationStep {
 
 	@Override

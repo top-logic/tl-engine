@@ -362,7 +362,7 @@ public class TestReferenceValueOrder extends AbstractTicketFormTest {
 	/** Collects the attributes whose change the form announces from here on. */
 	private List<String> announcedAttributes() {
 		List<String> result = new ArrayList<>();
-		_form.addFieldChangeListener(part -> result.add(part.getName()));
+		_form.addFieldChangeListener((object, part) -> result.add(part.getName()));
 		return result;
 	}
 

@@ -11,12 +11,11 @@ import com.top_logic.basic.CollectionUtil;
 import com.top_logic.basic.col.DescendantDFSIterator;
 import com.top_logic.basic.col.Filter;
 import com.top_logic.basic.col.FilterIterator;
-import com.top_logic.layout.form.model.SelectField;
 import com.top_logic.layout.tree.model.TLTreeModel;
 
 /**
  * {@link OptionModel} wrapping a {@link TLTreeModel} of structured options of a
- * {@link SelectField}.
+ * select field.
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */

@@ -9,8 +9,6 @@ import java.io.IOException;
 
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.DisplayContext;
-import com.top_logic.layout.Renderer;
-import com.top_logic.layout.basic.LabelRenderer;
 import com.top_logic.model.search.expr.EvalContext;
 import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
@@ -96,19 +94,14 @@ public class AttributeMacro extends RenderExpression {
 
 	private void writeAttribute(DisplayContext context, EvalContext definitions, TagWriter out)
 			throws IOException {
-		Renderer<Object> rendererBefore = definitions.setRenderer(LabelRenderer.INSTANCE);
+		Object value;
 		try {
-			Object value;
-			try {
-				value = _value.eval(definitions);
-			} catch (ReadDenied ex) {
-				writeReadDenied(out);
-				return;
-			}
-			writeValue(context, out, definitions.getRenderer(), value);
-		} finally {
-			definitions.setRenderer(rendererBefore);
+			value = _value.eval(definitions);
+		} catch (ReadDenied ex) {
+			writeReadDenied(out);
+			return;
 		}
+		writeValue(context, out, value);
 	}
 
 	@Override

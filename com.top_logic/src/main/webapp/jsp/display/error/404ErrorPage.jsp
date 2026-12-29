@@ -24,6 +24,11 @@
 			Resource not found
 		</title>
 		<basic:cssLink href="/jsp/display/error/error.css"/>
+		<link
+			href="<%= request.getContextPath() %>/jsp/display/error/error.css"
+			rel="stylesheet"
+			type="text/css"
+		/>
 	</head>
 	<body>
 		<h1>

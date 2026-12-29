@@ -6,6 +6,7 @@
 package com.top_logic.layout.basic;
 
 import java.io.IOException;
+import java.util.function.Function;
 
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequest;
@@ -15,6 +16,8 @@ import com.top_logic.base.context.TLSessionContext;
 import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.basic.DefaultInteractionContext;
 import com.top_logic.basic.SubSessionContext;
+import com.top_logic.basic.col.TypedAnnotatable;
+import com.top_logic.basic.col.TypedAnnotatable.Property;
 import com.top_logic.basic.util.ComputationEx2;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.ControlScope;
@@ -25,8 +28,6 @@ import com.top_logic.layout.Renderer;
 import com.top_logic.layout.UpdateQueue;
 import com.top_logic.layout.Validator;
 import com.top_logic.layout.WindowScope;
-import com.top_logic.mig.html.layout.LayoutUtils;
-import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.util.Resources;
 
 /**
@@ -36,6 +37,9 @@ import com.top_logic.util.Resources;
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
 public abstract class AbstractDisplayContext extends DefaultInteractionContext implements DisplayContext {
+
+	private static final Property<WindowScope> WINDOW_SCOPE =
+		TypedAnnotatable.property(WindowScope.class, "windowScope");
 
 	/**
 	 * The current scope.
@@ -93,10 +97,30 @@ public abstract class AbstractDisplayContext extends DefaultInteractionContext i
     @Override
 	public WindowScope getWindowScope() {
     	if (this.scope == null) {
-    		return LayoutUtils.getWindowScope(this);
+    		return getInstalledWindowScope(this);
     	}
     	return this.scope.getFrameScope().getWindowScope();
     }
+
+	/**
+	 * The {@link WindowScope} installed with {@link #setWindowScope(DisplayContext, WindowScope)}.
+	 */
+	public static WindowScope getInstalledWindowScope(DisplayContext context) {
+		return context.get(WINDOW_SCOPE);
+	}
+
+	/**
+	 * Installs the {@link WindowScope} the given {@link DisplayContext} reports as long as it has no
+	 * {@link DisplayContext#getExecutionScope()}.
+	 * 
+	 * @param windowScope
+	 *        The window of the current request, <code>null</code> to reset.
+	 * 
+	 * @see DisplayContext#getWindowScope()
+	 */
+	public static void setWindowScope(DisplayContext context, WindowScope windowScope) {
+		context.set(WINDOW_SCOPE, windowScope);
+	}
 
     @Override
 	public Resources getResources() {
@@ -135,13 +159,13 @@ public abstract class AbstractDisplayContext extends DefaultInteractionContext i
 	}
 
 	@Override
-	public HandlerResult executeScoped(ControlScope executionScope, Command command) {
+	public <T> T executeScoped(ControlScope executionScope, Function<? super DisplayContext, ? extends T> operation) {
 		checkNotInvalid();
 		assert executionScope != null : "control scope must not be null";
 		ControlScope originalScope = this.scope;
 		this.scope = executionScope;
 		try {
-			return command.executeCommand(this);
+			return operation.apply(this);
 		} finally {
 			this.scope = originalScope;
 		}

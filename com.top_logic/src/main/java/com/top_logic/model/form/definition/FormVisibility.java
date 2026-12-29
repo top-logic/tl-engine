@@ -11,7 +11,6 @@ import java.util.Map;
 import com.top_logic.basic.UnreachableAssertion;
 import com.top_logic.basic.config.ExternallyNamed;
 import com.top_logic.basic.config.annotation.Label;
-import com.top_logic.layout.form.FormMember;
 import com.top_logic.model.annotate.Visibility;
 
 /**
@@ -27,7 +26,7 @@ import com.top_logic.model.annotate.Visibility;
 public enum FormVisibility implements ExternallyNamed {
 
 	/**
-	 * The model element adopts the default settings of its {@link FormMember}.
+	 * The model element adopts the default settings of its input field.
 	 */
 	DEFAULT("default"),
 
@@ -146,44 +145,4 @@ public enum FormVisibility implements ExternallyNamed {
 		throw new UnreachableAssertion("No such visibility: " + this);
 	}
 
-	/**
-	 * Sets this {@link FormVisibility} to the given {@link FormMember}.
-	 * 
-	 * @param member
-	 *        The {@link FormMember} to adjust according to this {@link FormVisibility}.
-	 */
-	public void applyTo(FormMember member) {
-		switch (this) {
-			case DEFAULT:
-				// keep settings of the member
-				break;
-			case EDITABLE:
-				member.setVisible(true);
-				member.setDisabled(false);
-				member.setImmutable(false);
-				member.setMandatory(false);
-				break;
-			case MANDATORY:
-				member.setVisible(true);
-				member.setDisabled(false);
-				member.setImmutable(false);
-				member.setMandatory(true);
-				break;
-			case DISABLED:
-				member.setVisible(true);
-				member.setMandatory(false);
-				member.setImmutable(false);
-				member.setDisabled(true);
-				break;
-			case READ_ONLY:
-				member.setVisible(true);
-				member.setImmutable(true);
-				member.setMandatory(false);
-				break;
-			case HIDDEN:
-				member.setMandatory(false);
-				member.setVisible(false);
-				break;
-		}
-	}
 }

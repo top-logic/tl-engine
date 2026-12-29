@@ -305,7 +305,7 @@ describe('the header row of a group', () => {
 });
 
 describe('the density change of the page', () => {
-  /** A page whose rows are 36 px high, and 32 px under a compact density at or above the element. */
+  /** A page whose rows are 36 px high, and 24 px under a compact density at or above the element. */
   function stubRowToken() {
     const original = window.getComputedStyle.bind(window);
     vi.spyOn(window, 'getComputedStyle').mockImplementation((element: Element, pseudo?: string | null) => {
@@ -314,7 +314,7 @@ describe('the density change of the page', () => {
         get(target, property) {
           if (property === 'getPropertyValue') {
             return (name: string) => name === '--tl-size-row'
-              ? (element.closest('[data-tl-density="compact"]') ? '32px' : '36px')
+              ? (element.closest('[data-tl-density="compact"]') ? '24px' : '36px')
               : target.getPropertyValue(name);
           }
           const value = Reflect.get(target, property);
@@ -332,8 +332,8 @@ describe('the density change of the page', () => {
     expect(rowElement(1).style.height).toBe('36px');
 
     act(() => document.documentElement.setAttribute('data-tl-density', 'compact'));
-    await waitFor(() => expect(rowElement(1).style.top).toBe('32px'));
-    expect(rowElement(1).style.height).toBe('32px');
+    await waitFor(() => expect(rowElement(1).style.top).toBe('24px'));
+    expect(rowElement(1).style.height).toBe('24px');
     expect(root().hasAttribute('data-tl-density')).toBe(false);
 
     act(() => document.documentElement.setAttribute('data-tl-density', 'normal'));

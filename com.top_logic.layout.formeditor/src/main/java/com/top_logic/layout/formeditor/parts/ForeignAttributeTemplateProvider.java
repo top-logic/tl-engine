@@ -68,7 +68,7 @@ public class ForeignAttributeTemplateProvider extends AbstractFormElementProvide
 			fieldDefinition.setTypeSpec(TLModelUtil.qualifiedName(typePart.getType()));
 			fieldDefinition.setFullQualifiedName(TLModelUtil.qualifiedName(typePart));
 			fieldDefinition.setVisibility(config.getVisibility());
-			_delegate = TypedConfigUtil.createInstance(fieldDefinition);
+			_delegate = (FieldDefinitionTemplateProvider) TypedConfigUtil.createInstance(fieldDefinition);
 			_item = context.getInstance(config.getItem());
 			_attributeOwnerType = resolveAttributeOwner(context, config);
 		} else {

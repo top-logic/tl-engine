@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
+	<modules>
+		<module name="TestViewCompositionCheck">
+			<types>
+				<class name="Holder">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+					<attributes>
+						<reference name="parts"
+							composite="true"
+							kind="forwards"
+							multiple="true"
+							ordered="true"
+							type="Part"
+						>
+							<annotations>
+								<value-count max="2"/>
+								<constraints>
+									<constraint-by-expression>
+										<check><![CDATA[value -> object -> if($value.isEmpty(), 'At least one part.')]]></check>
+									</constraint-by-expression>
+								</constraints>
+							</annotations>
+						</reference>
+					</attributes>
+				</class>
+				<class name="Part">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+					</attributes>
+				</class>
+			</types>
+		</module>
+	</modules>
+</model>

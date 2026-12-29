@@ -11,7 +11,7 @@ passen will, liest die Tokens.
 | Schlüssel | Typ | Bedeutung |
 |---|---|---|
 | `rows` | Liste | Die Einträge in Reihenfolge, je Eintrag: |
-| `rows[].id` | string | Kennung; damit kommen `select` und `rowMenu` zurück. |
+| `rows[].id` | string | Kennung; damit kommen `select`, `rowMenu` und `contextMenu` zurück. |
 | `rows[].lines` | Liste | Die Zeilen, je Zeile `text` und `emphasis` (`primary` \| `secondary`); fehlt `emphasis`, ist die erste Zeile primär, jede weitere sekundär. Eine leere Zeile nach der ersten steht nicht. |
 | `rows[].leading` | optional | Was vorn im Eintrag steht; fehlt es, steht nichts: |
 | `rows[].leading.name` | string | Name, für den das Avatar steht (Initialen, Kategorie). |
@@ -22,6 +22,7 @@ passen will, liest die Tokens.
 | `rows[].trailing.badge` | boolean | Der Text steht als Zähler (Part `Badge`), sonst als Metadaten. |
 | `rows[].trailing.control` | Control, optional | Der Inhalt der Vorlage der Anwendung für den Eintrag, gezeichnet statt des Texts: `tl-list__trailing` steht dann neben `tl-list__main` im `tl-list__item`, nicht im Knopf, weil der Inhalt eigene Bedienelemente haben kann. Ein Klick auf ein solches Element gehört ihm, ein Klick auf den übrigen Inhalt wählt den Eintrag; der Inhalt zeigt deshalb die Hand (`cursor: pointer`) wie der Knopf. Die Suche sieht den Inhalt nicht. |
 | `rows[].group` | string, optional | Zwischenüberschrift der Gruppe; Gruppen stehen in der Reihenfolge ihres ersten Eintrags. |
+| `rows[].locked` | boolean, optional | Der Eintrag lässt sich nicht auswählen (`selectable` am `<data-list>`): `data-tl-state~="locked"`; fehlt an jedem anderen Eintrag. |
 | `rows[].cssClass` | string, optional | Klassen der Anwendung am Eintrag; sie gehören nicht zum Paket. |
 | `selectedId` | string | Der gewählte Eintrag. |
 | `title` | string | Titel im Kopf; leer steht keiner. |
@@ -29,22 +30,25 @@ passen will, liest die Tokens.
 | `search` | boolean | Die Suche steht; sie filtert auf dem Client über den Text aller Zeilen. |
 | `buttons` | Liste | Befehle der Liste, je ein Command-Button-Control. |
 | `hasRowMenu` | boolean | Es gibt Befehle je Eintrag. |
+| `reportsContextMenu` | boolean | Ein umgebendes Kontextmenü erfährt den Eintrag, an dem es geöffnet wird. |
 | `rowActions` | `hover` \| `always` \| `none` | Wann der Auslöser der Befehle eines Eintrags steht. |
 
 ## Aktionen
 
 | Aktion | Auslöser |
 |---|---|
-| `select` | Klick auf einen Eintrag (`tl-list__main`), Enter oder Leertaste darauf |
+| `select` | Klick auf einen Eintrag (`tl-list__main`), Enter oder Leertaste darauf; nicht an einem gesperrten Eintrag |
 | `rowMenu` | der Auslöser der Befehle eines Eintrags; mit der Lage des Klicks |
-| `select` | Rechtsklick auf einen Eintrag außerhalb der Auswahl; das Ereignis läuft weiter zu einer Kontextmenü-Region (`tl-menu-region`) um die Liste, die danach ihr Menü öffnet. Ein Rechtsklick auf den gewählten Eintrag behält die Auswahl. |
+| `contextMenu` | Rechtsklick auf einen Eintrag, `Shift+F10` und Kontextmenü-Taste am fokussierten Eintrag; nur mit `reportsContextMenu`. Die Auswahl bleibt; das umgebende Menü (`tl-menu-region`) öffnet danach selbst |
 
 Suchen bleibt auf dem Client. Einklappen zu einem Streifen und die Schublade hat die Liste nicht selbst: eine
 einklappbare Liste steht in einer `tl-side-rail` mit einem Abschnitt (`side-rail.contract.md`).
 
 ## Tastatur
 
-Jeder Eintrag ist ein Knopf und liegt in der Tab-Folge, dahinter sein Auslöser. Enter und Leertaste wählen.
+Jeder Eintrag ist ein Knopf und liegt in der Tab-Folge, dahinter sein Auslöser. Enter und Leertaste wählen, an
+einem gesperrten Eintrag tun sie nichts. `Shift+F10` und die Kontextmenü-Taste öffnen ein umgebendes Kontextmenü
+am fokussierten Eintrag.
 
 ## Semantik
 
@@ -57,7 +61,7 @@ Jeder Eintrag ist ein Knopf und liegt in der Tab-Folge, dahinter sein Auslöser.
 | `tl-list__subheader` | `h2` |
 | `tl-list__items` | `ul` |
 | `tl-list__item` | `li` |
-| `tl-list__main` | `button`; am gewählten Eintrag `aria-current="true"`; `title` = die erste Zeile |
+| `tl-list__main` | `button`; am gewählten Eintrag `aria-current="true"`; an einem gesperrten `aria-disabled="true"` (er behält Platz und Fokus in der Tab-Folge); `title` = die erste Zeile |
 | Auslöser der Befehle | Part `MenuTrigger` (ghost, klein, icon-only) mit `aria-haspopup="menu"` und dem Namen `js.dataList.rowActions` + „: “ + erste Zeile, bei `rowActions` = `hover` mit `tl-reveal-on-hover` |
 | `tl-list__message` | `p`: leer (`emptyText`, sonst `js.dataList.empty`), oder kein Treffer der Suche (`js.dataList.noMatch`) |
 
@@ -86,6 +90,9 @@ Ellipse. Die Liste setzt keine Fläche und keinen Rand: Breite, Fläche und Lini
 | Attribut | Wann |
 |---|---|
 | `aria-current="true"` | am `tl-list__main` des gewählten Eintrags |
+| `data-tl-state~="locked"` | am `tl-list__item`, das sich nicht auswählen lässt: kein Zeigen, der gewöhnliche Zeiger (`cursor: default`); sein Auslöser, der Inhalt seiner Vorlage und ein umgebendes Kontextmenü bleiben bedienbar |
+| `data-tl-state~="menu-target"` | am `tl-list__item`, an dem ein umgebendes Kontextmenü offen ist (`menu.contract.md`) |
+| `data-tl-state~="drop-possible"`, `~="drop-onto"`, `~="drop-refused"` | Ziel für Dateien von außerhalb des Browsers (`drag.contract.md`): die Wurzel für die Liste als Ganzes, `drop-onto` und `drop-refused` auch am `tl-list__item`. Seine Flächen stehen in `:where`, `drop-onto` übermalt sie |
 | `hidden` | an jedem Element, das gerade nicht steht |
 
 Gewählt ist ein Zustand: ein Attribut, nie ein Modifier (Klassen-Gate).

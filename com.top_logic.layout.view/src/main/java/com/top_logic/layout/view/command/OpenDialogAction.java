@@ -29,6 +29,7 @@ import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ErrorSink;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.overlay.ContextMenuTargetSink;
 import com.top_logic.layout.react.control.overlay.DialogHandle;
 import com.top_logic.layout.react.control.overlay.DialogManager;
 import com.top_logic.layout.react.control.overlay.DialogResultHandler;
@@ -200,8 +201,7 @@ public class OpenDialogAction extends InterruptibleViewAction {
 		}
 		List<StateHandler> dirtyHandlers = new ArrayList<>();
 		for (ChannelBindingConfig binding : _bindings) {
-			String parentChannelName = binding.getTo().getChannelName();
-			if (!viewContext.hasChannel(parentChannelName)) {
+			if (!viewContext.hasChannel(binding.getTo())) {
 				continue;
 			}
 			for (StateHandler handler : viewContext.resolveChannel(binding.getTo()).dirtyHandlers()) {
@@ -314,6 +314,9 @@ public class OpenDialogAction extends InterruptibleViewAction {
 			.childContext(DIALOG_SEGMENT)
 			.childContext(ViewLoader.viewRef(dialogViewPath));
 
+		// The dialog is no part of the region of a context menu around the place it is opened from.
+		dialogContext = dialogContext.withScope(ContextMenuTargetSink.class, null);
+
 		// A dialog is displayed on top of everything, so its content sits one step below whatever
 		// opened it - a step no configured container accounts for.
 		RevealPath opener = context instanceof ViewContext parent ? RevealPath.of(parent) : RevealPath.ROOT;
@@ -335,9 +338,8 @@ public class OpenDialogAction extends InterruptibleViewAction {
 			}
 
 			for (ChannelBindingConfig binding : bindings) {
-				String parentChannelName = binding.getTo().getChannelName();
-				if (!parentViewContext.hasChannel(parentChannelName)) {
-					Logger.warn("Channel '" + parentChannelName + "' not found in parent context, skipping.",
+				if (!parentViewContext.hasChannel(binding.getTo())) {
+					Logger.warn("Channel '" + binding.getTo() + "' not found in parent context, skipping.",
 						OpenDialogAction.class);
 					continue;
 				}

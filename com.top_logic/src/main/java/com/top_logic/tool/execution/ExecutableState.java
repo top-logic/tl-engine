@@ -12,16 +12,12 @@ import com.top_logic.basic.Logger;
 import com.top_logic.basic.col.TypedAnnotatable;
 import com.top_logic.basic.col.TypedAnnotatable.Property;
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.layout.form.model.ExecutabilityModel;
-import com.top_logic.tool.boundsec.CommandHandler;
 import com.top_logic.util.Resources;
 import com.top_logic.util.TLContext;
 
 /**
  * Description of the executability of a command.
  * 
- * @see CommandHandler#isExecutable(com.top_logic.mig.html.layout.LayoutComponent, Object, java.util.Map)
- * @see ExecutabilityModel#getExecutability()
  * 
  * @author <a href="mailto:tsa@top-logic.com">Theo Sattler</a>
  */

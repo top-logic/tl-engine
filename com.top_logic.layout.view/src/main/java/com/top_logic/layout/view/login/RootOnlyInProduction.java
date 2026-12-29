@@ -11,6 +11,7 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.layout.view.command.ViewExecutabilityRule;
+import com.top_logic.tool.execution.DeveloperTools;
 import com.top_logic.tool.execution.ExecutableState;
 
 /**
@@ -24,7 +25,7 @@ import com.top_logic.tool.execution.ExecutableState;
  * administrators.
  * </p>
  *
- * @implNote Asks {@link com.top_logic.tool.execution.RootOnlyInProduction#isAllowed()}, so a
+ * @implNote Asks {@link DeveloperTools#isDeveloperCommandAllowed()}, so a
  *           command gated by this rule is available under exactly the conditions of the
  *           corresponding developer commands of the classic UI.
  */
@@ -51,7 +52,7 @@ public class RootOnlyInProduction implements ViewExecutabilityRule {
 
 	@Override
 	public ExecutableState isExecutable(Object input) {
-		return com.top_logic.tool.execution.RootOnlyInProduction.isAllowed() ? ExecutableState.EXECUTABLE
+		return DeveloperTools.isDeveloperCommandAllowed() ? ExecutableState.EXECUTABLE
 			: ExecutableState.NOT_EXEC_HIDDEN;
 	}
 }

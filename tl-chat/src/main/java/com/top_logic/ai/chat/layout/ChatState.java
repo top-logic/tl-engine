@@ -16,6 +16,7 @@ import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.agent.event.AgentEvent;
 import com.top_logic.ai.core.memory.ConversationMemory;
 import com.top_logic.ai.core.message.TokenUsage;
+import com.top_logic.ai.core.provider.ReasoningEffort;
 import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.ConversationLogReplay;
 import com.top_logic.ai.core.session.Turn;
@@ -23,7 +24,7 @@ import com.top_logic.ai.core.tools.ToolRegistry;
 import com.top_logic.ai.core.tools.task.TaskStore;
 
 /**
- * What one chat holds in the memory of one window: its messages, the model's memory and the log
+ * What one chat holds in memory, once per process: its messages, the model's memory and the log
  * of its turns, the agent's plan and tool catalog, and its settings.
  *
  * <p>
@@ -33,7 +34,7 @@ import com.top_logic.ai.core.tools.task.TaskStore;
  * to a chat it still holds finds the chat as it left it.
  * </p>
  *
- * @see ChatSessionManager#getActiveChatState()
+ * @see ConversationRuntime#chatState(com.top_logic.knowledge.wrap.person.Person)
  */
 public class ChatState {
 
@@ -212,16 +213,24 @@ public class ChatState {
 		}
 	}
 
-	/** The effort level last chosen in this chat, or {@code null} when none was. */
+	/**
+	 * The {@link ReasoningEffort#getExternalName() name} of the reasoning effort last chosen in this
+	 * chat, or {@code null} when none was.
+	 */
 	public String effort() {
 		return _effort;
 	}
 
 	/**
 	 * @see #effort()
+	 *
+	 * @param effort
+	 *        The chosen effort. A value outside the {@link ReasoningEffort scale} counts as no choice,
+	 *        because no turn runs with it.
 	 */
 	public void setEffort(String effort) {
-		_effort = effort == null || effort.isBlank() ? null : effort.trim();
+		ReasoningEffort choice = ReasoningEffort.lookup(effort);
+		_effort = choice == null ? null : choice.getExternalName();
 	}
 
 	/** What the runs of this chat have spent together. */

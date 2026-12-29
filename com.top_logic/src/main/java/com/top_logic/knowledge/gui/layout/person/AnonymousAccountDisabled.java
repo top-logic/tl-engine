@@ -19,13 +19,13 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.layout.ScriptFunction1;
-import com.top_logic.mig.html.layout.LayoutComponent;
-import com.top_logic.tool.execution.ExecutabilityRule;
+import com.top_logic.tool.execution.ExecutabilityCheck;
 import com.top_logic.tool.execution.ExecutableState;
+import com.top_logic.tool.execution.service.ApprovalContext;
 import com.top_logic.tool.execution.service.CommandApprovalService;
 
 /**
- * {@link ExecutabilityRule} that disables a command operating on the anonymous account.
+ * {@link ExecutabilityCheck} that disables a command operating on the anonymous account.
  *
  * <p>
  * The anonymous account is allocated by the {@link PersonManager} and represents a visitor that did
@@ -35,12 +35,12 @@ import com.top_logic.tool.execution.service.CommandApprovalService;
  *
  * <p>
  * The account is computed from the target model of the command by the configured
- * {@link Config#getAccount() function}, so that the rule can be used on a component whose model only
+ * {@link Config#getAccount() function}, so that the rule can be used for a command whose target model only
  * refers to an account, such as the contact of the account administration.
  * </p>
  *
  * <p>
- * The rule does not depend on the component the command is executed on, so that it can be used as
+ * The rule does not depend on the user interface the command is executed in, so that it can be used as
  * global check in the {@link CommandApprovalService} to protect the anonymous account in all views.
  * </p>
  *
@@ -48,7 +48,7 @@ import com.top_logic.tool.execution.service.CommandApprovalService;
  */
 @InApp(classifiers = CommandApprovalService.APPROVAL_SERVICE_CLASSIFIER)
 public class AnonymousAccountDisabled extends AbstractConfiguredInstance<AnonymousAccountDisabled.Config<?>>
-		implements ExecutabilityRule {
+		implements ExecutabilityCheck {
 
 	/**
 	 * Configuration options for {@link AnonymousAccountDisabled}.
@@ -116,7 +116,7 @@ public class AnonymousAccountDisabled extends AbstractConfiguredInstance<Anonymo
 	}
 
 	@Override
-	public ExecutableState isExecutable(LayoutComponent component, Object model, Map<String, Object> values) {
+	public ExecutableState isExecutable(ApprovalContext context, Object model, Map<String, Object> arguments) {
 		Object account = _account == null ? model : _account.apply(model);
 		if (account instanceof Person person && PersonManager.getManager().isAnonymous(person)) {
 			return ExecutableState.createDisabledState(message());

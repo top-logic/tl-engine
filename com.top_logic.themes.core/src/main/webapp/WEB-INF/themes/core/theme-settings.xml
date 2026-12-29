@@ -563,15 +563,6 @@
 	<icon name="com.top_logic.common.webfolder.ui.commands.Icons.DOC_COMMIT_DISABLED"
 		expr="%com.top_logic.common.webfolder.ui.commands.Icons.DOC_COMMIT%"
 	/>
-	<icon name="com.top_logic.common.webfolder.ui.keywords.Icons.KEYWORDS"
-		value="css:fa-solid fa-hashtag"
-	/>
-	<icon name="com.top_logic.common.webfolder.ui.keywords.Icons.KEYWORDS_60"
-		expr="%com.top_logic.common.webfolder.ui.keywords.Icons.KEYWORDS%"
-	/>
-	<icon name="com.top_logic.common.webfolder.ui.keywords.Icons.KEYWORDS_DISABLED"
-		expr="%com.top_logic.common.webfolder.ui.keywords.Icons.KEYWORDS%"
-	/>
 	<icon name="com.top_logic.common.webfolder.ui.mail.Icons.MAIL_FORWARD_16"
 		value="css:fa-solid fa-forward"
 	/>
@@ -1302,7 +1293,7 @@
 	<icon name="com.top_logic.layout.form.control.Icons.MANDATORY_TRUE_DISABLED"
 		expr="%com.top_logic.layout.form.control.Icons.TRISTATE_TRUE%"
 	/>
-	<icon name="com.top_logic.layout.table.renderer.Icons.TRUE_DISABLED"
+	<icon name="com.top_logic.layout.provider.Icons.TRUE_DISABLED"
 		expr="%com.top_logic.layout.form.control.Icons.TRISTATE_TRUE%"
 	/>
 	<icon name="com.top_logic.layout.form.control.Icons.MANDATORY_FALSE"

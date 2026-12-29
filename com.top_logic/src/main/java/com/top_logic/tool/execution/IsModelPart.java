@@ -9,20 +9,20 @@ import java.util.Map;
 
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.provider.MetaLabelProvider;
-import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.model.TLModelPart;
 import com.top_logic.tool.execution.ExecutableState.CommandVisibility;
+import com.top_logic.tool.execution.service.ApprovalContext;
 
 /**
- * {@link ExecutabilityRule} that disables a button, if the components model is not a
+ * {@link ExecutabilityCheck} that disables a button, if the components model is not a
  * {@link TLModelPart}.
  * 
  * @author <a href="mailto:sfo@top-logic.com">sfo</a>
  */
-public class IsModelPart implements ExecutabilityRule {
+public final class IsModelPart implements ExecutabilityCheck {
 
 	@Override
-	public ExecutableState isExecutable(LayoutComponent component, Object model, Map<String, Object> values) {
+	public ExecutableState isExecutable(ApprovalContext context, Object model, Map<String, Object> values) {
 		if (model instanceof TLModelPart) {
 			return ExecutableState.EXECUTABLE;
 		} else {

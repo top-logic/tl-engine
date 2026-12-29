@@ -5,10 +5,12 @@
  */
 package com.top_logic.ai.chat.view;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -20,19 +22,35 @@ import test.com.top_logic.PersonManagerSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
+import com.top_logic.ai.chat.layout.ConversationRuntimes;
+import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
+import com.top_logic.ai.core.execution.AgentExecutionStore.ExecutionStatus;
 import com.top_logic.ai.core.execution.AgentExecutionStore.MemoryKind;
 import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
+import com.top_logic.ai.core.execution.AgentExecutionStore.WaitingMessage;
+import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.UserMemory;
+import com.top_logic.ai.core.message.TokenUsage;
+import com.top_logic.ai.core.session.ConversationLog;
+import com.top_logic.ai.core.session.Part;
+import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
 import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.basic.config.DefaultInstantiationContext;
+import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.misc.DescendingConfigurationItemVisitor;
+import com.top_logic.basic.format.configured.FormatterService;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.view.ViewLoader;
+import com.top_logic.layout.view.command.ActionScope;
+import com.top_logic.layout.view.command.ViewExecutabilityRule;
+import com.top_logic.layout.view.command.VisibleIf;
 import com.top_logic.layout.view.list.DataListElement;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.search.expr.query.Args;
@@ -44,7 +62,7 @@ import com.top_logic.util.model.ModelService;
 
 /**
  * Evaluates the {@link DataListElement.Config#getRows() rows} of the lists of a shipped chat page
- * as different accounts.
+ * as different accounts, and when a chat can be deleted.
  *
  * <p>
  * The expressions are read from the view the application displays, see {@link #viewPath()}, and
@@ -121,6 +139,37 @@ public abstract class AbstractChatPageRowsTest extends SecurityCheckedTestCase {
 		assertEquals(Set.of(administratorsChat), rows(_administrator, CHATS, Map.of()));
 	}
 
+	/** A chat is deleted neither while a run works in it nor while its message waits for a run. */
+	public void testDeleteIsHiddenWhileTheChatIsAnswered() throws Exception {
+		AgentSession chat = chat(_anna);
+		assertTrue(isDeleteVisible(chat));
+
+		AgentExecution run = store().recordWaitingRun(chat, "agent", new WaitingMessage(_anna, List.of(), files -> {
+			ConversationLog log = new ConversationLog();
+			log.startTurn().setUserParts(List.of(new Part.TextPart("text", Instant.now(), "Question")));
+			return ConversationLogSerializer.toDtos(log.turns()).get(0);
+		}, WaitingMessage.KEEP_ALL, Set.of()));
+		assertFalse("It waits.", isDeleteVisible(chat));
+
+		store().startWaitingRun(run, "run", "agent", null, null);
+		assertFalse("It works.", isDeleteVisible(chat));
+
+		store().finishExecution(run, ExecutionStatus.COMPLETE, StopReason.COMPLETE, null, TokenUsage.EMPTY, null);
+		assertTrue(isDeleteVisible(chat));
+	}
+
+	/** Whether the owner sees the command deleting a chat, the only command of its row under a condition. */
+	private boolean isDeleteVisible(AgentSession chat) throws Exception {
+		HistoryUtils.updateSessionRevision();
+		VisibleIf.Config condition = only(configs(list(CHATS), VisibleIf.Config.class));
+		InstantiationContext context = ActionScope.single(list(CHATS).getRowChannel())
+			.bind(new DefaultInstantiationContext(AbstractChatPageRowsTest.class));
+		ViewExecutabilityRule rule = context.getInstance(condition);
+		context.checkErrors();
+		return TLContextManager.<Boolean, RuntimeException, RuntimeException> inPersonContext(_anna,
+			() -> Boolean.valueOf(rule.isExecutable(chat).isVisible())).booleanValue();
+	}
+
 	/** Creates a chat of the given account. */
 	protected final AgentSession chat(Person owner) {
 		return session(SessionKind.CHAT, owner);
@@ -177,13 +226,55 @@ public abstract class AbstractChatPageRowsTest extends SecurityCheckedTestCase {
 		return distinct;
 	}
 
+	/**
+	 * The text of the only computed line of a row, as the given account sees it in the given language.
+	 *
+	 * @param viewPath
+	 *        The path of the view with the list, see {@link #viewPath()}.
+	 * @param listId
+	 *        The id of the {@code <data-list>}.
+	 */
+	protected final String computedLine(String viewPath, String listId, Person account, Locale locale, TLObject row)
+			throws Exception {
+		DataListElement.LineConfig line = only(configs(list(viewPath, listId), DataListElement.LineConfig.class)
+			.stream().filter(candidate -> candidate.getValue() != null).toList());
+		InstantiationContext context = new DefaultInstantiationContext(AbstractChatPageRowsTest.class);
+		DataListElement.Config.RowValue value = context.getInstance(line.getValue());
+		context.checkErrors();
+		return TLContextManager.<String, RuntimeException, RuntimeException> inPersonContext(account, () -> {
+			ThreadContext thread = ThreadContext.getThreadContext();
+			Locale before = thread.getCurrentLocale();
+			thread.setCurrentLocale(locale);
+			try {
+				return String.valueOf(value.getValue(row));
+			} finally {
+				thread.setCurrentLocale(before);
+			}
+		});
+	}
+
 	private DataListElement.Config list(String id) throws Exception {
-		List<DataListElement.Config> found = new ArrayList<>();
+		return list(viewPath(), id);
+	}
+
+	private DataListElement.Config list(String viewPath, String id) throws Exception {
+		return only(configs(ViewLoader.loadConfig(viewPath), DataListElement.Config.class).stream()
+			.filter(list -> id.equals(list.getId())).toList());
+	}
+
+	private <T> T only(List<T> found) {
+		assertEquals("Found in " + viewPath(), 1, found.size());
+		return found.get(0);
+	}
+
+	/** The given configuration and the ones in it that have the given type. */
+	private static <T extends ConfigurationItem> List<T> configs(ConfigurationItem root, Class<T> type) {
+		List<T> found = new ArrayList<>();
 		new DescendingConfigurationItemVisitor() {
 			@Override
 			protected void handleProperties(ConfigurationItem config) {
-				if (config instanceof DataListElement.Config list && id.equals(list.getId())) {
-					found.add(list);
+				if (type.isInstance(config)) {
+					found.add(type.cast(config));
 				}
 				super.handleProperties(config);
 			}
@@ -193,12 +284,11 @@ public abstract class AbstractChatPageRowsTest extends SecurityCheckedTestCase {
 				// Holds no element.
 			}
 
-			void search(ConfigurationItem root) {
+			void search() {
 				handleProperties(root);
 			}
-		}.search(ViewLoader.loadConfig(viewPath()));
-		assertEquals("Lists with the id '" + id + "' in " + viewPath(), 1, found.size());
-		return found.get(0);
+		}.search();
+		return found;
 	}
 
 	private static AgentExecutionStore store() {
@@ -216,7 +306,9 @@ public abstract class AbstractChatPageRowsTest extends SecurityCheckedTestCase {
 				ModelService.Module.INSTANCE,
 				AccessManager.Module.INSTANCE,
 				SecurityConfigurationService.Module.INSTANCE,
-				AgentExecutionStore.Module.INSTANCE));
+				AgentExecutionStore.Module.INSTANCE,
+				ConversationRuntimes.Module.INSTANCE,
+				FormatterService.Module.INSTANCE));
 	}
 
 }

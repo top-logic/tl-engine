@@ -63,7 +63,9 @@ public class TestHtmlFunctions extends TestCase {
 		StructuredText text = HtmlFunctions.text("<p><img src=\"pic\"/></p>", Map.of("pic", logo));
 
 		assertEquals("<p><img src=\"" + REF_ID_PREFIX + "pic\"></p>", text.getSourceCode());
-		assertEquals(Map.of("pic", logo), text.getImages());
+		// An image is named by its key.
+		assertEquals(Map.of("pic", BinaryDataFactory.createBinaryData(LOGO.getBytes(StandardCharsets.UTF_8),
+			"image/png", "pic")), text.getImages());
 	}
 
 	public void testSingleImage() {

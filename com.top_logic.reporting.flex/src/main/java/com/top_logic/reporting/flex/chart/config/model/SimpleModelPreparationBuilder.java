@@ -24,7 +24,7 @@ import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.form.FormContainer;
 import com.top_logic.layout.form.model.FormFactory;
 import com.top_logic.layout.form.model.SelectField;
-import com.top_logic.layout.table.ConfigKey;
+import com.top_logic.layout.table.LayoutConfigKey;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.reporting.flex.chart.config.aggregation.AggregationFunction;
@@ -120,7 +120,7 @@ public class SimpleModelPreparationBuilder implements
 				verticalBox(
 					fieldBox(AGGREGATION),
 					fieldBox(PARTITION)),
-				ConfigKey.field(container))));
+				LayoutConfigKey.field(container))));
 	}
 
 	private List<TLStructuredTypePart> getClassificationAttributes() {

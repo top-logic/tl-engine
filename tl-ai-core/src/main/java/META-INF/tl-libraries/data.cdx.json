@@ -6,14 +6,14 @@
   "components": [
     {
       "type": "library",
-      "bom-ref": "pkg:generic/models.dev@2026-11-11",
+      "bom-ref": "pkg:generic/models.dev@2026-12-21",
       "authors": [
         {
           "name": "models.dev"
         }
       ],
       "name": "models.dev catalog",
-      "version": "2026-11-11",
+      "version": "2026-12-21",
       "description": "Snapshot of the catalog of AI models, models-dev-snapshot.json.",
       "licenses": [
         {
@@ -23,7 +23,7 @@
         }
       ],
       "copyright": "Copyright (c) 2025 models.dev",
-      "purl": "pkg:generic/models.dev@2026-11-11",
+      "purl": "pkg:generic/models.dev@2026-12-21",
       "externalReferences": [
         {
           "type": "website",

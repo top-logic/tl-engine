@@ -7,7 +7,6 @@ package com.top_logic.layout.messagebox;
 
 import com.top_logic.layout.basic.IconsBase;
 import com.top_logic.layout.basic.ThemeImage;
-import com.top_logic.layout.messagebox.MessageBox.ButtonType;
 
 /**
  * Icon constants for this package.
@@ -17,68 +16,68 @@ import com.top_logic.layout.messagebox.MessageBox.ButtonType;
 public class Icons extends IconsBase {
 
 	/**
-	 * The theme image of a button of type {@link ButtonType#OK} in a {@link MessageBox} dialog.
+	 * The theme image of a button of type ok in a message box dialog.
 	 */
 	public static ThemeImage BUTTON_OK_IMAGE;
 
 	/**
-	 * The theme image of a button of type {@link ButtonType#YES} in a {@link MessageBox} dialog.
+	 * The theme image of a button of type yes in a message box dialog.
 	 */
 	public static ThemeImage BUTTON_YES_IMAGE;
 
 	/**
-	 * The theme image of a button of type {@link ButtonType#CONTINUE} in a {@link MessageBox}
+	 * The theme image of a button of type continue in a message box
 	 * dialog.
 	 */
 	public static ThemeImage BUTTON_CONTINUE_IMAGE;
 
 	/**
-	 * The theme image of a button of type {@link ButtonType#CANCEL} in a {@link MessageBox} dialog.
+	 * The theme image of a button of type cancel in a message box dialog.
 	 */
 	public static ThemeImage BUTTON_CANCEL_IMAGE;
 
 	/**
-	 * The theme image of a button of type {@link ButtonType#NO} in a {@link MessageBox} dialog.
+	 * The theme image of a button of type no in a message box dialog.
 	 */
 	public static ThemeImage BUTTON_NO_IMAGE;
 
 	/**
-	 * The theme image of a button of type {@link ButtonType#CLOSE} in a {@link MessageBox} dialog.
+	 * The theme image of a button of type close in a message box dialog.
 	 */
 	public static ThemeImage BUTTON_CLOSE_IMAGE;
 
 	/**
-	 * The theme image of a disabled button of type {@link ButtonType#OK} in a {@link MessageBox}
+	 * The theme image of a disabled button of type ok in a message box
 	 * dialog.
 	 */
 	public static ThemeImage BUTTON_OK_IMAGE_DISABLED;
 
 	/**
-	 * The theme image of a disabled button of type {@link ButtonType#YES} in a {@link MessageBox}
+	 * The theme image of a disabled button of type yes in a message box
 	 * dialog.
 	 */
 	public static ThemeImage BUTTON_YES_IMAGE_DISABLED;
 
 	/**
-	 * The theme image of a disabled button of type {@link ButtonType#CONTINUE} in a
-	 * {@link MessageBox} dialog.
+	 * The theme image of a disabled button of type continue in a
+	 * message box dialog.
 	 */
 	public static ThemeImage BUTTON_CONTINUE_IMAGE_DISABLED;
 
 	/**
-	 * The theme image of a disabled button of type {@link ButtonType#CANCEL} in a
-	 * {@link MessageBox} dialog.
+	 * The theme image of a disabled button of type cancel in a
+	 * message box dialog.
 	 */
 	public static ThemeImage BUTTON_CANCEL_IMAGE_DISABLED;
 
 	/**
-	 * The theme image of a disabled button of type {@link ButtonType#CLOSE} in a {@link MessageBox}
+	 * The theme image of a disabled button of type close in a message box
 	 * dialog.
 	 */
 	public static ThemeImage BUTTON_CLOSE_IMAGE_DISABLED;
 
 	/**
-	 * The theme image of a disabled button of type {@link ButtonType#NO} in a {@link MessageBox}
+	 * The theme image of a disabled button of type no in a message box
 	 * dialog.
 	 */
 	public static ThemeImage BUTTON_NO_IMAGE_DISABLED;

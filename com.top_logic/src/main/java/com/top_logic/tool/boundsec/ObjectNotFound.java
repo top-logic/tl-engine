@@ -15,7 +15,6 @@ import com.top_logic.util.error.TopLogicException;
  * A {@link ObjectNotFound} is thrown if an object can not be resolved by some argument map detects
  * a failure.
  * 
- * @see AbstractCommandHandler#getObject(Map)
  * @see BookmarkHandler#getBookmarkObject(Map)
  * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>

@@ -225,8 +225,12 @@ public class ToolbarBuilder {
 
 				List<ReactControl> controls = new ArrayList<>();
 				for (CommandModel model : models) {
-					controls.add(createButton(context, model, model == enterDefault ? KeyStroke.ENTER : null,
-						defaultDisplay));
+					ReactButtonControl button =
+						createButton(context, model, model == enterDefault ? KeyStroke.ENTER : null, defaultDisplay);
+					if (!scope.isDropSurface()) {
+						button.setDropSurface();
+					}
+					controls.add(button);
 				}
 
 				// The groups of one toolbar are told apart by name, also when two placements use the

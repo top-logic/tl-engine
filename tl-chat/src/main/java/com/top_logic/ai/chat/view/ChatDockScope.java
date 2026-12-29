@@ -15,19 +15,18 @@ import com.top_logic.layout.view.ViewContext;
  * is open.
  *
  * <p>
- * <b>A dock stands down while a page shows its conversation.</b> Not because the transport could
- * not carry both - since Gitea #502 every chat command goes to a control of its own conversation and the
- * server holds a {@code TaskProgressTracker} for each - but because these two are the <em>same</em>
- * conversation in two places: two composers on one {@code draft} channel overwrite each other's
- * text, and two rails on one {@code chat-id} fight over the one remembered layout.
+ * <b>A dock stands down while a page shows its conversation.</b> Not because the server could not
+ * serve both - every chat control observes the conversation it shows - but because these two are
+ * the <em>same</em> conversation in two places of one window, the one on the page in full.
  * </p>
  *
  * <p>
- * The browser needs to tell the two apart, then: the
- * conversation <em>inside</em> the dock must not be what makes the dock hide itself. That is what
- * this scope says - a {@link ChatConversationControl} built under it reports {@code insideDock} and
- * is not counted. It is read from the view context rather than from the React tree, because a
- * nested element is a control of its own and nothing about its React parent is guaranteed.
+ * The server needs to tell the two apart, then: the conversation <em>inside</em> the dock must not
+ * be what makes the dock hide itself. That is what this scope says - a
+ * {@link ChatConversationControl} built under it reports {@code insideDock} and is not counted
+ * ({@link ChatDockControl#STATE_SHOWN_OUTSIDE}). It is read from the view context rather than from
+ * the React tree, because a nested element is a control of its own and nothing about its React
+ * parent is guaranteed.
  * </p>
  *
  * <p>
@@ -37,8 +36,6 @@ import com.top_logic.layout.view.ViewContext;
  * {@link #isOpen()} instead, which the dock sets ({@link ChatDockControl#CMD_SET_OPEN}) and the
  * conversation listens to.
  * </p>
- *
- * @see ChatScope
  */
 public final class ChatDockScope {
 

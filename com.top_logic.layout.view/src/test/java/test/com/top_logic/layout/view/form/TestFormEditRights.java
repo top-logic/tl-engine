@@ -201,6 +201,21 @@ public class TestFormEditRights extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * Editing a form is no command with an ID: an approval rule excluding a command applies.
+	 */
+	public void testApprovalWithExcludedCommandRefuses() {
+		TLObject reviewed = newOwnProject(REVIEWED);
+		becomeUser(_responsible);
+		FormControl form = newForm(reviewed);
+
+		ExecutableState state = form.editPermission();
+		assertTrue("Expected a disabled command, got: " + state, state.isDisabled());
+		assertEquals("The project is under review.",
+			Resources.getInstance(Locale.ENGLISH).getString(state.getI18NReasonKey()));
+		assertFalse(form.enterEditMode());
+	}
+
+	/**
 	 * The configured edit rule still applies where the right is granted.
 	 */
 	public void testConfiguredRuleApplies() {

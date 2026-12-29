@@ -12,6 +12,7 @@ import java.sql.SQLException;
 import java.util.Objects;
 import java.util.function.ToIntFunction;
 
+import com.top_logic.basic.io.binary.AbstractBinaryData;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.io.binary.DBBinaryData;
@@ -99,6 +100,37 @@ public class BinaryColumnsStorage extends AbstractMOAttributeStorageImpl {
 	public Object setApplicationValue(MOAttribute attribute, DataObject item, ObjectContext context,
 			Object[] storage, Object applicationValue) {
 		return setCacheValue(attribute, item, storage, fromApplicationToCacheValue(attribute, applicationValue));
+	}
+
+	/**
+	 * Compares the given values in the form in which they are stored, see
+	 * {@link #sameStoredValue(Object, Object)}.
+	 */
+	@Override
+	public boolean sameValue(MOAttribute attribute, Object val1, Object val2) {
+		return sameStoredValue(val1, val2);
+	}
+
+	/**
+	 * Whether the given values are the same, when stored in the columns of a binary attribute.
+	 *
+	 * <p>
+	 * Files are compared like {@link BinaryData#equals(Object)} does it, but with name and content
+	 * type in the form in which they are stored: A name or content type longer than its column is
+	 * compared in its truncated form, so that a file with a long name is the same as the file read
+	 * back from the database.
+	 * </p>
+	 */
+	public static boolean sameStoredValue(Object val1, Object val2) {
+		if (val1 == val2) {
+			return true;
+		}
+		if (val1 instanceof BinaryDataSource file1 && val2 instanceof BinaryDataSource file2) {
+			return Objects.equals(storedName(file1), storedName(file2))
+				&& storedContentType(file1).equals(storedContentType(file2))
+				&& AbstractBinaryData.equalsContent(file1.toData(), file2.toData());
+		}
+		return Objects.equals(val1, val2);
 	}
 
 	@Override
@@ -253,8 +285,8 @@ public class BinaryColumnsStorage extends AbstractMOAttributeStorageImpl {
 		}
 		set(result, columns, attribute.getSizeColumn(), Long.valueOf(size));
 		set(result, columns, attribute.getContentTypeColumn(),
-			truncate(attribute.getContentTypeColumn(), value.getContentType()));
-		set(result, columns, attribute.getNameColumn(), truncate(attribute.getNameColumn(), storedName(value)));
+			storedContentType(value));
+		set(result, columns, attribute.getNameColumn(), storedName(value));
 
 		if (dataColumn != null && !external) {
 			set(result, columns, dataColumn, value);
@@ -272,19 +304,30 @@ public class BinaryColumnsStorage extends AbstractMOAttributeStorageImpl {
 		throw new IllegalArgumentException("Column '" + column.getDBName() + "' is not a column of the attribute.");
 	}
 
-	private static String storedName(BinaryData value) {
+	/**
+	 * The name of the given file in the form in which it is stored, <code>null</code> if the file has
+	 * no name.
+	 */
+	public static String storedName(BinaryDataSource value) {
 		String name = value.getName();
 		if (name == null || name.isEmpty() || BinaryData.NO_NAME.equals(name)) {
 			return null;
 		}
-		return name;
+		return truncate(name, AbstractBinaryAttribute.NAME_COLUMN_SIZE);
 	}
 
-	private static String truncate(DBAttribute column, String value) {
+	/**
+	 * The content type of the given file in the form in which it is stored.
+	 */
+	public static String storedContentType(BinaryDataSource value) {
+		return truncate(AbstractBinaryData.nonNullContentType(value.getContentType()),
+			AbstractBinaryAttribute.CONTENT_TYPE_COLUMN_SIZE);
+	}
+
+	private static String truncate(String value, int maxLength) {
 		if (value == null) {
 			return null;
 		}
-		int maxLength = column.getSQLSize();
 		if (value.length() <= maxLength) {
 			return value;
 		}

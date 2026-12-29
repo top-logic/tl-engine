@@ -17,7 +17,6 @@ import com.top_logic.basic.io.binary.BinaryData;
 /**
  * Algorithm processing ZIP file contents.
  * 
- * @see ImportZipDataCommand#createImporter(BinaryData)
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */

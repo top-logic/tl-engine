@@ -7,9 +7,11 @@ package com.top_logic.layout.servlet;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.PrintWriter;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -31,6 +33,8 @@ public class RecordingResponse implements InvocationHandler {
 	private final Map<String, String> _headers = new HashMap<>();
 
 	private final ByteArrayOutputStream _body = new ByteArrayOutputStream();
+
+	private int _status = HttpServletResponse.SC_OK;
 
 	private boolean _completed;
 
@@ -61,6 +65,8 @@ public class RecordingResponse implements InvocationHandler {
 		}
 	};
 
+	private final PrintWriter _writer = new PrintWriter(_out, true, StandardCharsets.UTF_8);
+
 	/**
 	 * The response to send to.
 	 */
@@ -84,9 +90,17 @@ public class RecordingResponse implements InvocationHandler {
 	}
 
 	/**
+	 * The status of the response, {@link HttpServletResponse#SC_OK} if none was set.
+	 */
+	public int status() {
+		return _status;
+	}
+
+	/**
 	 * The bytes written to the body.
 	 */
 	public byte[] body() {
+		_writer.flush();
 		return _body.toByteArray();
 	}
 
@@ -100,6 +114,12 @@ public class RecordingResponse implements InvocationHandler {
 	@Override
 	public Object invoke(Object proxy, Method method, Object[] args) {
 		switch (method.getName()) {
+			case "setStatus":
+				_status = (Integer) args[0];
+				return null;
+			case "setCharacterEncoding":
+				// The writer uses UTF-8 in any case.
+				return null;
 			case "setContentType":
 				_headers.put(CONTENT_TYPE, (String) args[0]);
 				return null;
@@ -117,6 +137,8 @@ public class RecordingResponse implements InvocationHandler {
 				return null;
 			case "getOutputStream":
 				return _out;
+			case "getWriter":
+				return _writer;
 			default:
 				throw new UnsupportedOperationException(method.getName());
 		}

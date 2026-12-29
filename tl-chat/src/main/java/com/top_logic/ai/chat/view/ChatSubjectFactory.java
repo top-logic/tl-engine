@@ -26,8 +26,8 @@ import com.top_logic.util.error.TopLogicException;
  * {@link ChatConversationElement.Config#getSubjectFactory()}.
  *
  * <p>
- * Offered to the chat by a displayed {@code <chat-conversation>}
- * ({@link ChatViewBinding#offerSubjectFactory(ChatSubjectFactory)}) and called by the send that
+ * Offered by a displayed {@code <chat-conversation>}
+ * ({@link ChatWindowOffers#offerSubjectFactory(ChatSubjectFactory)}) and called by the send that
  * creates a conversation while the subject channel holds no object.
  * </p>
  */

@@ -1729,6 +1729,10 @@ input.is-checkbox[disabled] {
     gap: var(--spacing-01);
 }
 
+.tl-text-select__placeholder {
+	color: var(--text-placeholder);
+}
+
 .tl-text-select__option-clear i {
     vertical-align: middle;	/* Rule is needed to center the x icon vertically */
 }
@@ -1739,7 +1743,9 @@ input.is-checkbox[disabled] {
 .tl-time-input,
 .tl-popup-select,
 .tl-checklist__counts,
-.tl-boolean-choice,
+.tl-boolean-choice.cannot-edit, /* In edit mode, the labels name options, not the value. */
+.cChoice.cannot-edit,
+.tl-text-select.cannot-edit,
 .ddwttImmutableItem {
 	color: var(--highlight, inherit);
 	font-weight: var(--highlight-weight, normal);
@@ -1751,7 +1757,9 @@ input.is-checkbox[disabled] {
 .tl-table__cell .tl-time-input,
 .tl-table__cell .tl-popup-select,
 .tl-table__cell .tl-checklist__counts,
-.tl-table__cell .tl-boolean-choice,
+.tl-table__cell .tl-boolean-choice.cannot-edit,
+.tl-table__cell .cChoice.cannot-edit,
+.tl-table__cell .tl-text-select.cannot-edit,
 .tl-table__cell .ddwttImmutableItem {
 	color: var(--highlight-fg, inherit);
 }
@@ -2179,6 +2187,12 @@ span.bcc-option {
 	column-gap: var(--spacing-02);
 	row-gap: var(--spacing-02);
 }
+
+.bcc-option label {
+	color: var(--text-primary);
+	cursor: pointer;
+}
+
 .cChoice-vertical {
 	flex-direction: column;
 }
@@ -2203,6 +2217,7 @@ span.bcc-option {
 	text-overflow: ellipsis;
 }
 
+.tl-boolean-choice.disabled label,
 .cChoice-horizontal.disabled label,
 .cChoice-vertical.disabled label{
 	color: var(--text-disabled);
@@ -2858,6 +2873,12 @@ button.input-image.tristate.tBoolean {
 	text-overflow: ellipsis;
 }
 
+/* The surrounding element displays the tooltip. */
+.cCheckbox > input[disabled],
+.ddwttContainer > .ddwttDropBtn[disabled] {
+	pointer-events: none;
+}
+
 span.disabled .ddwttDropBtn {
 	background: var(--field);
 	color: var(--text-disabled);
@@ -2987,6 +3008,10 @@ img.ddwttItemIcon {
 	overflow: hidden;
 	white-space: nowrap;
 	text-overflow: ellipsis;
+}
+
+.ddwttPlaceholder {
+	color: var(--text-placeholder);
 }
 
 /* Tags */

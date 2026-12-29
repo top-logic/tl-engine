@@ -11,8 +11,6 @@
 <view>
 	<channels>
 		<channel name="selectedInvoice"/>
-		<!-- See events.view.xml: the shell binds its own draft channel over this one (Issue #440). -->
-		<channel name="chatDraft"/>
 	</channels>
 
 	<split-panel orientation="horizontal"
@@ -63,14 +61,14 @@
 								<null-input-disabled/>
 							</executability>
 							<execute-script>
-								<function><![CDATA[{
+								<function><![CDATA[chatNew($invoice, {
 									"en": "Please check invoice " + $invoice.get(`demo.events:Invoice#invoiceNumber`)
 										+ ": do the lines add up, and what is still to do?",
 									"de": "Bitte prüfe die Rechnung " + $invoice.get(`demo.events:Invoice#invoiceNumber`)
 										+ ": Stimmen die Positionen, und was ist noch zu tun?"
-								}.internationalize()]]></function>
+								}.internationalize())]]></function>
 								<with-result>
-									<write-channel name="chatDraft"/>
+									<show-object/>
 								</with-result>
 							</execute-script>
 						</generic-command>

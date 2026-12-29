@@ -7,6 +7,7 @@
 				implementation-package="com.top_logic.security.auth.pac4j.model.impl"
 				interface-package="com.top_logic.security.auth.pac4j.model"
 			/>
+			<fulltext-relevant value="false"/>
 		</annotations>
 		<types>
 			<!--

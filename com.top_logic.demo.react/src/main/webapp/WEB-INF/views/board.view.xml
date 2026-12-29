@@ -42,104 +42,103 @@
 			inputs="selected"
 		/>
 	</channels>
-	<split-panel
-		orientation="horizontal"
-		resizable="true"
-	>
-		<panes>
-			<pane
-				min-size="320"
-				size="65"
-				unit="%"
-			>
-				<panel>
-					<title>
-						<en>Board</en>
-						<de>Board</de>
-					</title>
-					<data-grid
-						column="$ticket.get(`demo.tickets:Ticket#status`)"
-						columns="all(`demo.tickets:TicketStatus`)"
-						element-as="ticket"
-						element-channel="ticket"
-						items="all(`demo.tickets:Ticket`).sort(x -> y -> { ox = $x.get(`demo.tickets:Ticket#order`); oy = $y.get(`demo.tickets:Ticket#order`); c = compare(if($ox == null, 1000000, $ox), if($oy == null, 1000000, $oy)); if($c != 0, $c, compare($x.get(`demo.tickets:Ticket#name`), $y.get(`demo.tickets:Ticket#name`))); })"
-						observed-types="demo.tickets:Ticket"
-						on-reorder="count($objects.size()).foreach(i -> $objects[$i].set(`demo.tickets:Ticket#order`, $i))"
-						selection="selected"
-						selection-mode="multi"
+	<adaptive-detail selection="selected">
+		<home-label>
+			<en>Board</en>
+			<de>Board</de>
+		</home-label>
+		<selector
+			min-size="320"
+			size="65"
+			unit="%"
+		>
+			<panel>
+				<title>
+					<en>Board</en>
+					<de>Board</de>
+				</title>
+				<data-grid
+					column="$ticket.get(`demo.tickets:Ticket#status`)"
+					columns="all(`demo.tickets:TicketStatus`)"
+					element-as="ticket"
+					element-channel="ticket"
+					items="all(`demo.tickets:Ticket`).sort(x -> y -> { ox = $x.get(`demo.tickets:Ticket#order`); oy = $y.get(`demo.tickets:Ticket#order`); c = compare(if($ox == null, 1000000, $ox), if($oy == null, 1000000, $oy)); if($c != 0, $c, compare($x.get(`demo.tickets:Ticket#name`), $y.get(`demo.tickets:Ticket#name`))); })"
+					observed-types="demo.tickets:Ticket"
+					on-reorder="count($objects.size()).foreach(i -> $objects[$i].set(`demo.tickets:Ticket#order`, $i))"
+					selection="selected"
+					selection-mode="multi"
+				>
+					<card>
+						<view-ref view="board/ticket-card.view.xml">
+							<bind
+								channel="ticket"
+								to="ticket"
+							/>
+						</view-ref>
+					</card>
+					<drag kind="ticket"/>
+					<drop
+						accept="ticket"
+						as="tickets"
 					>
-						<card>
-							<view-ref view="board/ticket-card.view.xml">
-								<bind
-									channel="ticket"
-									to="ticket"
-								/>
-							</view-ref>
-						</card>
-						<drag kind="ticket"/>
-						<drop
-							accept="ticket"
-							as="tickets"
-						>
-							<refuse-if>if($column == `demo.tickets:TicketStatus#open` &amp;&amp; $tickets.filter(t -&gt; $t.get(`demo.tickets:Ticket#status`) == `demo.tickets:TicketStatus#closed`).size() &gt; 0, #('Closed tickets are reopened through "In progress".'@en, 'Geschlossene Tickets werden über "In Bearbeitung" wieder geöffnet.'@de), null)</refuse-if>
-							<with-transaction>
-								<execute-script function="$tickets.foreach(t -> $t.set(`demo.tickets:Ticket#status`, $column))"/>
-							</with-transaction>
-						</drop>
-					</data-grid>
-				</panel>
-			</pane>
-			<pane
-				size="35"
-				unit="%"
-			>
-				<panel>
-					<title>
-						<en>Ticket</en>
-						<de>Ticket</de>
-					</title>
-					<commands>
-						<generic-command
-							image="css:bi bi-list-ul"
-							inputs="ticket"
-							placement="TOOLBAR"
-						>
-							<label>
-								<en>Show in ticket list</en>
-								<de>In der Ticketliste zeigen</de>
-							</label>
-							<executability>
-								<null-input-disabled/>
-							</executability>
-							<show-view view="tickets.view.xml">
-								<bind
-									channel="activeFilter"
-									expr="'all'"
-								/>
-								<bind
-									channel="searchTerm"
-									expr="null"
-								/>
-								<bind
-									channel="status"
-									expr="null"
-								/>
-								<bind
-									channel="ticket"
-									expr="$ticket"
-								/>
-							</show-view>
-						</generic-command>
-					</commands>
-					<form
-						input="ticket"
-						with-inset="true"
+						<refuse-if>if($column == `demo.tickets:TicketStatus#open` &amp;&amp; $tickets.filter(t -&gt; $t.get(`demo.tickets:Ticket#status`) == `demo.tickets:TicketStatus#closed`).size() &gt; 0, #('Closed tickets are reopened through "In progress".'@en, 'Geschlossene Tickets werden über "In Bearbeitung" wieder geöffnet.'@de), null)</refuse-if>
+						<with-transaction>
+							<execute-script function="$tickets.foreach(t -> $t.set(`demo.tickets:Ticket#status`, $column))"/>
+						</with-transaction>
+					</drop>
+				</data-grid>
+			</panel>
+		</selector>
+		<detail
+			size="35"
+			unit="%"
+		>
+			<panel>
+				<title>
+					<en>Ticket</en>
+					<de>Ticket</de>
+				</title>
+				<commands>
+					<generic-command
+						image="css:bi bi-list-ul"
+						inputs="ticket"
+						placement="TOOLBAR"
 					>
-						<field attribute="name"/>
-						<field attribute="status"/>
-					</form>
-				</panel>
-			</pane>
-		</panes>
-	</split-panel>
+						<label>
+							<en>Show in ticket list</en>
+							<de>In der Ticketliste zeigen</de>
+						</label>
+						<executability>
+							<null-input-disabled/>
+						</executability>
+						<show-view view="tickets.view.xml">
+							<bind
+								channel="activeFilter"
+								expr="'all'"
+							/>
+							<bind
+								channel="searchTerm"
+								expr="null"
+							/>
+							<bind
+								channel="status"
+								expr="null"
+							/>
+							<bind
+								channel="ticket"
+								expr="$ticket"
+							/>
+						</show-view>
+					</generic-command>
+				</commands>
+				<form
+					input="ticket"
+					with-inset="true"
+				>
+					<field attribute="name"/>
+					<field attribute="status"/>
+				</form>
+			</panel>
+		</detail>
+	</adaptive-detail>
 </view>

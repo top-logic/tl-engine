@@ -9,7 +9,6 @@ import java.text.Collator;
 import java.util.Collections;
 import java.util.Comparator;
 
-import com.top_logic.layout.basic.LabelSorter;
 import com.top_logic.layout.provider.MetaResourceProvider;
 import com.top_logic.util.TLContext;
 
@@ -23,13 +22,13 @@ import com.top_logic.util.TLContext;
  * </p>
  * 
  * <p>
- * For better efficiency, use {@link LabelSorter#sortByLabelInline(java.util.List, LabelProvider)}
+ * For better efficiency, use a sort operation that computes each label only once
  * with the list and {@link MetaResourceProvider#INSTANCE} as {@link LabelProvider} instead of
  * <code>{@link Collections}.sort(list, new LabelComparator()</code>).
  * </p>
  * 
  * <p>
- * In tables, use <code>sortKeyProvider="{@link com.top_logic.layout.LabelMapping}"</code> in
+ * In tables, use <code>sortKeyProvider="com.top_logic.layout.LabelMapping"</code> in
  * combination with <code>comparator="com.top_logic.util.TLCollator"</code> instead of
  * <code>comparator="{@link LabelComparator}"</code>.
  * </p>

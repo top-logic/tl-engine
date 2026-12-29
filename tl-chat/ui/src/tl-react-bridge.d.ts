@@ -144,6 +144,21 @@ declare module 'tl-react-bridge' {
   export function useTLDataUrl(): string
 
   /**
+   * Fetches data a control serves and saves it as a file of the user.
+   *
+   * @param onFailure Learns why the download failed: the server answered that there is no such data
+   *        (`not-found`), or the data could not be fetched for another reason (`error`).
+   * @returns Whether the data was fetched; `false` on an HTTP or network error.
+   */
+  export function downloadBlob(
+    url: string,
+    fileName: string,
+    onFailure?: (failure: DownloadFailure) => void,
+  ): Promise<boolean>
+
+  export type DownloadFailure = 'not-found' | 'error'
+
+  /**
    * The state of a badge: a count or short text, or a dot, in a color role, with the name a screen
    * reader gives it where the content does not say it itself.
    */
@@ -176,6 +191,9 @@ declare module 'tl-react-bridge' {
     label: string | undefined,
     badge: Partial<BadgeJson> | null | undefined,
   ): string | undefined
+
+  /** The visible height of the element in pixels; its component renders again whenever it changes. */
+  export function useElementHeight(ref: ReactTypes.RefObject<HTMLElement | null>, active?: boolean): number
 
   /** The encoded theme image of the "previous" arrow, e.g. of a back button. */
   export const ICON_PREVIOUS: string

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!--
+	A window showing the item view in a chat dock only.
+-->
+<view xmlns:config="http://www.top-logic.com/ns/config/6.0">
+	<channels>
+		<channel name="dockOpen"/>
+	</channels>
+	<stack direction="column">
+		<sidebar>
+			<nav-item id="other">
+				<view-ref view="test-dock/other.view.xml"/>
+			</nav-item>
+		</sidebar>
+		<chat-dock open-channel="dockOpen">
+			<view-ref view="test-dock/item.view.xml"/>
+		</chat-dock>
+	</stack>
+</view>

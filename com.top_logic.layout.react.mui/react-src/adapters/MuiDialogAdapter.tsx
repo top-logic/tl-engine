@@ -1,5 +1,5 @@
 import {
-  React, useTLState, useTLCommand, TLChild, KeyboardScopeProvider, useKeyboardBinding, FillBarrier, rootClassName,
+  React, useTLState, useTLCommand, TLChild, KeyboardScopeProvider, EscapeToClose, FillBarrier, rootClassName,
 } from 'tl-react-bridge';
 import type { TLCellProps, DialogStateJson } from 'tl-react-bridge';
 import Backdrop from '@mui/material/Backdrop';
@@ -10,27 +10,12 @@ const { useCallback } = React;
 /** Command dismissing the dialog. */
 const CMD_CLOSE = 'close';
 
-/** The gesture dismissing a dialog that can be dismissed. */
-const GESTURE_ESCAPE = 'ESCAPE';
-
 /**
  * The backdrop: on the overlay layer of TopLogic (MUI places a backdrop below its modal, at a
  * negative z-index), and without a transition of its own: the dialog manager marks the backdrop
  * of an arriving and a leaving dialog for the transition an application stylesheet defines.
  */
 const BACKDROP_SX: SxProps<Theme> = { zIndex: 'var(--tl-layer-overlay)', outline: 'none' };
-
-/**
- * Binds Escape to dismissing the dialog in the dialog's keyboard scope. A window inside the dialog
- * has a scope of its own, which handles Escape first.
- */
-const EscapeToClose: React.FC<{ onClose: () => void }> = ({ onClose }) => {
-  useKeyboardBinding(GESTURE_ESCAPE, () => {
-    onClose();
-    return true;
-  });
-  return null;
-};
 
 /**
  * Renders the state of a TopLogic dialog (module name `TLDialog`) with the MUI `Backdrop`: the

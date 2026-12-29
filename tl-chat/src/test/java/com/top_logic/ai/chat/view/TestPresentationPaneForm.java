@@ -23,8 +23,11 @@ import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.element.AttributeTableElement;
 import com.top_logic.layout.view.form.FieldControlService;
+import com.top_logic.layout.view.table.AttributeColumn;
 import com.top_logic.layout.view.table.ColumnProviderService;
+import com.top_logic.layout.view.table.ColumnsConfig;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.security.SecurityConfigurationService;
@@ -60,6 +63,21 @@ public class TestPresentationPaneForm extends BasicTestCase {
 
 		assertFalse("A list of classifiers is shown as a field.", PaneLayouts.isTable(type.getPart("colors")));
 		assertTrue("A composition stays a table of its own.", PaneLayouts.isTable(type.getPart("parts")));
+	}
+
+	/**
+	 * The table of a composition naming its main properties is left to choose its columns, which are
+	 * these properties; for any other one of a type naming none, the pane chooses them.
+	 */
+	public void testMainPropertiesOfComposition() {
+		TLClass type = (TLClass) TLModelUtil.findType(ITEM);
+
+		assertNull(((AttributeTableElement.Config) PresentationPane.table(type.getPart("describedParts"))).getColumns());
+
+		ColumnsConfig chosen =
+			((AttributeTableElement.Config) PresentationPane.table(type.getPart("parts"))).getColumns();
+		assertEquals(List.of("name"), chosen.getColumns().stream()
+			.map(column -> ((AttributeColumn.Config) column).getAttribute()).toList());
 	}
 
 	private static Object shownAs(TLObject object) {

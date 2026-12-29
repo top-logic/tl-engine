@@ -1,6 +1,7 @@
 import {
-  React, useTLState, useTLCommand, useI18N, TLChild, KeyboardScopeProvider, useKeyboardBinding, useFocusTrap,
+  React, useTLState, useTLCommand, useI18N, TLChild, KeyboardScopeProvider, EscapeToClose, useFocusTrap,
   FillBarrier, ButtonDefaults, rootClassName, tooltipProps, useFloatingFrame, FloatingFrame, FloatingRail,
+  useFileDrop, WHOLE_CONTROL,
 } from 'tl-react-bridge';
 import type { TLCellProps, WindowStateJson } from 'tl-react-bridge';
 import Paper from '@mui/material/Paper';
@@ -16,9 +17,6 @@ const { useCallback } = React;
 
 /** Command closing the window. */
 const CMD_CLOSE = 'close';
-
-/** The gesture closing a window that can be closed. */
-const GESTURE_ESCAPE = 'ESCAPE';
 
 /** The elevation of a dialog in Material UI. */
 const WINDOW_ELEVATION = 24;
@@ -98,18 +96,6 @@ const FOOTER_SX: SxProps<Theme> = { flexShrink: 0, minWidth: 0, '&:empty': { dis
 const HANDLE_STYLE: React.CSSProperties = { position: 'absolute' };
 
 /**
- * Binds Escape to closing the window in the window's keyboard scope. Mounted before the content,
- * so that an action of the content bound to Escape (mounted later) wins.
- */
-const EscapeToClose: React.FC<{ onClose: () => void }> = ({ onClose }) => {
-  useKeyboardBinding(GESTURE_ESCAPE, () => {
-    onClose();
-    return true;
-  });
-  return null;
-};
-
-/**
  * Renders the state of a TopLogic window (module name `TLWindow`) with the surface parts of an MUI
  * dialog: a `Paper` with a `DialogTitle`, a `DialogContent` and `DialogActions`, and `IconButton`s
  * in the title bar.
@@ -141,6 +127,8 @@ const EscapeToClose: React.FC<{ onClose: () => void }> = ({ onClose }) => {
  *     reached by a double click on the title bar;</li>
  * <li>closable → the close `IconButton` sends `close`, as does Escape; a window that cannot be
  *     closed shows the button disabled and leaves Escape to the scope around it;</li>
+ * <li>fileDrops, fileDropVerdicts → files dropped anywhere on the `Paper` ({@link useFileDrop}), which
+ *     shows the state of the drop in `data-tl-state`;</li>
  * <li>hidden → the window is not rendered; the configured CSS class → className of the `Paper`.</li>
  * </ul>
  *
@@ -152,6 +140,7 @@ const MuiWindowAdapter: React.FC<TLCellProps> = ({ controlId }) => {
   const i18n = useI18N(I18N_KEYS);
   const frame = useWindowFrame(state, sendCommand);
   const floating = useFloatingFrame();
+  const fileDrop = useFileDrop(WHOLE_CONTROL);
 
   const resizable = state.resizable === true;
   const closable = state.closable !== false;
@@ -173,7 +162,7 @@ const MuiWindowAdapter: React.FC<TLCellProps> = ({ controlId }) => {
   const closeLabel = i18n['js.window.close'];
 
   return (
-    <KeyboardScopeProvider modal>
+    <KeyboardScopeProvider modal label={state.title ?? undefined}>
       {closable && <EscapeToClose onClose={handleClose} />}
       <Paper
         id={controlId}
@@ -185,7 +174,13 @@ const MuiWindowAdapter: React.FC<TLCellProps> = ({ controlId }) => {
         className={rootClassName(state)}
         style={frame.style}
         sx={[WINDOW_SX, maximized && MAXIMIZED_SX].filter(Boolean) as SxProps<Theme>}
+        data-tl-state={fileDrop.rootState}
+        aria-busy={fileDrop.busy || undefined}
+        onDragOver={fileDrop.onDragOver}
+        onDragLeave={fileDrop.onDragLeave}
+        onDrop={fileDrop.onDrop}
       >
+        {fileDrop.overlay}
         <DialogTitle
           component="div"
           sx={[TITLE_SX, maximized && TITLE_MAXIMIZED_SX].filter(Boolean) as SxProps<Theme>}

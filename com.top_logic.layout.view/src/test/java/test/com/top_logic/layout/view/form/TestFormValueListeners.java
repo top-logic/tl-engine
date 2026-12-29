@@ -201,7 +201,10 @@ public class TestFormValueListeners extends AbstractTicketFormTest {
 	public void testAttributeWithoutFieldIsAnnounced() {
 		_form.enterEditMode();
 		List<TLStructuredTypePart> changed = new ArrayList<>();
-		_form.addFieldChangeListener(changed::add);
+		_form.addFieldChangeListener((object, part) -> {
+			assertSame("The overlay of the form is changed.", _form.getOverlay(), object);
+			changed.add(part);
+		});
 
 		model(_title).setValue("Logout fails");
 

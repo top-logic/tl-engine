@@ -31,11 +31,20 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 	/** @see #getContextWindow() */
 	public static final String CONTEXT_WINDOW__PROP = "contextWindow";
 
+	/** @see #getPromptModel() */
+	public static final String PROMPT_MODEL__PROP = "promptModel";
+
+	/** @see #getLastAgent() */
+	public static final String LAST_AGENT__PROP = "lastAgent";
+
 	/** @see #getLastModel() */
 	public static final String LAST_MODEL__PROP = "lastModel";
 
 	/** @see #getFeedback() */
 	public static final String FEEDBACK__PROP = "feedback";
+
+	/** @see #isAsksAnother() */
+	public static final String ASKS_ANOTHER__PROP = "asksAnother";
 
 	/** @see #getLastEffort() */
 	public static final String LAST_EFFORT__PROP = "lastEffort";
@@ -55,6 +64,9 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 	/** @see #getRuns() */
 	public static final String RUNS__PROP = "runs";
 
+	/** @see #getMissingFiles() */
+	public static final String MISSING_FILES__PROP = "missingFiles";
+
 	private String _id = "";
 
 	private String _title = "";
@@ -65,9 +77,15 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 
 	private int _contextWindow = 0;
 
+	private String _promptModel = "";
+
+	private String _lastAgent = "";
+
 	private String _lastModel = "";
 
 	private final java.util.List<com.top_logic.ai.chat.api.messages.MessageFeedbackDto> _feedback = new java.util.ArrayList<>();
+
+	private boolean _asksAnother = false;
 
 	private String _lastEffort = "";
 
@@ -80,6 +98,8 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 	private com.top_logic.ai.chat.api.messages.ConversationFeaturesDto _features = null;
 
 	private final java.util.List<com.top_logic.ai.chat.api.messages.RecordedRunDto> _runs = new java.util.ArrayList<>();
+
+	private final java.util.List<String> _missingFiles = new java.util.ArrayList<>();
 
 	/**
 	 * Creates a {@link ChatSessionDetailResponse} instance.
@@ -187,8 +207,9 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 	}
 
 	/**
-	 * Context window in tokens of the model that ran the session's last turn, or zero when that
-	 * model is no longer configured.
+	 * Context window in tokens of the {@link #getPromptModel()}, or zero when that model is not
+	 * configured. For a conversation answered by a backend, the window the backend reports, zero
+	 * while it reports none.
 	 */
 	public final int getContextWindow() {
 		return _contextWindow;
@@ -208,7 +229,68 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 	}
 
 	/**
-	 * Model that ran the session's last turn, empty when the session has not run one.
+	 * Model of the turn {@link #getLastPromptUsage()} was measured in; empty without a measured turn.
+	 *
+	 * <p>
+	 * Together with {@link #getLastPromptUsage()} and {@link #getContextWindow()} the figures of one request.
+	 * A later run that ended before it reached a model does not change them, but it does change
+	 * {@link #getLastModel()}.
+	 * </p>
+	 */
+	public final String getPromptModel() {
+		return _promptModel;
+	}
+
+	/**
+	 * @see #getPromptModel()
+	 */
+	public com.top_logic.ai.chat.api.messages.ChatSessionDetailResponse setPromptModel(String value) {
+		internalSetPromptModel(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getPromptModel()} without chain call utility. */
+	protected final void internalSetPromptModel(String value) {
+		_promptModel = value;
+	}
+
+	/**
+	 * Agent of the last run of the session, which the composer selects when the session is opened;
+	 * empty when the session has not run one.
+	 *
+	 * <p>
+	 * The identifier of the agent, given whether or not the agent still exists and the account may
+	 * run it. The run of a subagent does not count. Empty for a conversation answered by a backend,
+	 * which runs no agent of this application.
+	 * </p>
+	 */
+	public final String getLastAgent() {
+		return _lastAgent;
+	}
+
+	/**
+	 * @see #getLastAgent()
+	 */
+	public com.top_logic.ai.chat.api.messages.ChatSessionDetailResponse setLastAgent(String value) {
+		internalSetLastAgent(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getLastAgent()} without chain call utility. */
+	protected final void internalSetLastAgent(String value) {
+		_lastAgent = value;
+	}
+
+	/**
+	 * Model chosen for the last run of the session, which the composer selects when the session is
+	 * opened; empty when the session has not run one.
+	 *
+	 * <p>
+	 * Given whether or not the model is still configured and the account may choose it, and also for
+	 * a run that failed before it consumed anything. A model the run switched to because the chosen
+	 * one was not available does not count. Empty for a conversation answered by a backend, which
+	 * runs no model of this application.
+	 * </p>
 	 */
 	public final String getLastModel() {
 		return _lastModel;
@@ -270,7 +352,29 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 	}
 
 	/**
-	 * Effort level last used in this session; empty when none was chosen.
+	 * Whether the run in flight asks another account than the reading one, so that the approvals its
+	 * transcript shows as waiting are not the reader's to decide.
+	 */
+	public final boolean isAsksAnother() {
+		return _asksAnother;
+	}
+
+	/**
+	 * @see #isAsksAnother()
+	 */
+	public com.top_logic.ai.chat.api.messages.ChatSessionDetailResponse setAsksAnother(boolean value) {
+		internalSetAsksAnother(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #isAsksAnother()} without chain call utility. */
+	protected final void internalSetAsksAnother(boolean value) {
+		_asksAnother = value;
+	}
+
+	/**
+	 * Effort level last used in this session, which the composer selects when the session is opened;
+	 * empty when none was chosen, and for a conversation answered by a backend.
 	 */
 	public final String getLastEffort() {
 		return _lastEffort;
@@ -437,6 +541,48 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 		_runs.remove(value);
 	}
 
+	/**
+	 * The ids of the files named in <code>turnsJson</code> that the account cannot read, mostly
+	 * because they were deleted or have expired. The browser shows their names without a link.
+	 */
+	public final java.util.List<String> getMissingFiles() {
+		return _missingFiles;
+	}
+
+	/**
+	 * @see #getMissingFiles()
+	 */
+	public com.top_logic.ai.chat.api.messages.ChatSessionDetailResponse setMissingFiles(java.util.List<? extends String> value) {
+		internalSetMissingFiles(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getMissingFiles()} without chain call utility. */
+	protected final void internalSetMissingFiles(java.util.List<? extends String> value) {
+		_missingFiles.clear();
+		_missingFiles.addAll(value);
+	}
+
+	/**
+	 * Adds a value to the {@link #getMissingFiles()} list.
+	 */
+	public com.top_logic.ai.chat.api.messages.ChatSessionDetailResponse addMissingFile(String value) {
+		internalAddMissingFile(value);
+		return this;
+	}
+
+	/** Implementation of {@link #addMissingFile(String)} without chain call utility. */
+	protected final void internalAddMissingFile(String value) {
+		_missingFiles.add(value);
+	}
+
+	/**
+	 * Removes a value from the {@link #getMissingFiles()} list.
+	 */
+	public final void removeMissingFile(String value) {
+		_missingFiles.remove(value);
+	}
+
 	@Override
 	public String jsonType() {
 		return CHAT_SESSION_DETAIL_RESPONSE__TYPE;
@@ -450,14 +596,18 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 			TURNS_JSON__PROP, 
 			LAST_PROMPT_USAGE__PROP, 
 			CONTEXT_WINDOW__PROP, 
+			PROMPT_MODEL__PROP, 
+			LAST_AGENT__PROP, 
 			LAST_MODEL__PROP, 
 			FEEDBACK__PROP, 
+			ASKS_ANOTHER__PROP, 
 			LAST_EFFORT__PROP, 
 			APPROVAL_MODE__PROP, 
 			LAST_COMPOSITION__PROP, 
 			IN_FLIGHT__PROP, 
 			FEATURES__PROP, 
-			RUNS__PROP);
+			RUNS__PROP, 
+			MISSING_FILES__PROP);
 		PROPERTIES = java.util.Collections.unmodifiableList(local);
 	}
 
@@ -487,14 +637,18 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 			case TURNS_JSON__PROP: return getTurnsJson();
 			case LAST_PROMPT_USAGE__PROP: return getLastPromptUsage();
 			case CONTEXT_WINDOW__PROP: return getContextWindow();
+			case PROMPT_MODEL__PROP: return getPromptModel();
+			case LAST_AGENT__PROP: return getLastAgent();
 			case LAST_MODEL__PROP: return getLastModel();
 			case FEEDBACK__PROP: return getFeedback();
+			case ASKS_ANOTHER__PROP: return isAsksAnother();
 			case LAST_EFFORT__PROP: return getLastEffort();
 			case APPROVAL_MODE__PROP: return getApprovalMode();
 			case LAST_COMPOSITION__PROP: return getLastComposition();
 			case IN_FLIGHT__PROP: return getInFlight();
 			case FEATURES__PROP: return getFeatures();
 			case RUNS__PROP: return getRuns();
+			case MISSING_FILES__PROP: return getMissingFiles();
 			default: return null;
 		}
 	}
@@ -507,14 +661,18 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 			case TURNS_JSON__PROP: internalSetTurnsJson((String) value); break;
 			case LAST_PROMPT_USAGE__PROP: internalSetLastPromptUsage((com.top_logic.ai.chat.api.messages.TokenUsageDto) value); break;
 			case CONTEXT_WINDOW__PROP: internalSetContextWindow((int) value); break;
+			case PROMPT_MODEL__PROP: internalSetPromptModel((String) value); break;
+			case LAST_AGENT__PROP: internalSetLastAgent((String) value); break;
 			case LAST_MODEL__PROP: internalSetLastModel((String) value); break;
 			case FEEDBACK__PROP: internalSetFeedback(de.haumacher.msgbuf.util.Conversions.asList(com.top_logic.ai.chat.api.messages.MessageFeedbackDto.class, value)); break;
+			case ASKS_ANOTHER__PROP: internalSetAsksAnother((boolean) value); break;
 			case LAST_EFFORT__PROP: internalSetLastEffort((String) value); break;
 			case APPROVAL_MODE__PROP: internalSetApprovalMode((String) value); break;
 			case LAST_COMPOSITION__PROP: internalSetLastComposition((com.top_logic.ai.chat.api.messages.ContextCompositionEvent) value); break;
 			case IN_FLIGHT__PROP: internalSetInFlight((com.top_logic.ai.chat.api.messages.InFlightRunDto) value); break;
 			case FEATURES__PROP: internalSetFeatures((com.top_logic.ai.chat.api.messages.ConversationFeaturesDto) value); break;
 			case RUNS__PROP: internalSetRuns(de.haumacher.msgbuf.util.Conversions.asList(com.top_logic.ai.chat.api.messages.RecordedRunDto.class, value)); break;
+			case MISSING_FILES__PROP: internalSetMissingFiles(de.haumacher.msgbuf.util.Conversions.asList(String.class, value)); break;
 		}
 	}
 
@@ -545,6 +703,10 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 		}
 		out.name(CONTEXT_WINDOW__PROP);
 		out.value(getContextWindow());
+		out.name(PROMPT_MODEL__PROP);
+		out.value(getPromptModel());
+		out.name(LAST_AGENT__PROP);
+		out.value(getLastAgent());
 		out.name(LAST_MODEL__PROP);
 		out.value(getLastModel());
 		out.name(FEEDBACK__PROP);
@@ -553,6 +715,8 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 			x.writeTo(out);
 		}
 		out.endArray();
+		out.name(ASKS_ANOTHER__PROP);
+		out.value(isAsksAnother());
 		out.name(LAST_EFFORT__PROP);
 		out.value(getLastEffort());
 		out.name(APPROVAL_MODE__PROP);
@@ -575,6 +739,12 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 			x.writeTo(out);
 		}
 		out.endArray();
+		out.name(MISSING_FILES__PROP);
+		out.beginArray();
+		for (String x : getMissingFiles()) {
+			out.value(x);
+		}
+		out.endArray();
 	}
 
 	@Override
@@ -585,6 +755,8 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 			case TURNS_JSON__PROP: setTurnsJson(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case LAST_PROMPT_USAGE__PROP: setLastPromptUsage(com.top_logic.ai.chat.api.messages.TokenUsageDto.readTokenUsageDto(in)); break;
 			case CONTEXT_WINDOW__PROP: setContextWindow(in.nextInt()); break;
+			case PROMPT_MODEL__PROP: setPromptModel(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
+			case LAST_AGENT__PROP: setLastAgent(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case LAST_MODEL__PROP: setLastModel(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case FEEDBACK__PROP: {
 				java.util.List<com.top_logic.ai.chat.api.messages.MessageFeedbackDto> newValue = new java.util.ArrayList<>();
@@ -596,6 +768,7 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 				setFeedback(newValue);
 			}
 			break;
+			case ASKS_ANOTHER__PROP: setAsksAnother(in.nextBoolean()); break;
 			case LAST_EFFORT__PROP: setLastEffort(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case APPROVAL_MODE__PROP: setApprovalMode(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case LAST_COMPOSITION__PROP: setLastComposition(com.top_logic.ai.chat.api.messages.ContextCompositionEvent.readContextCompositionEvent(in)); break;
@@ -609,6 +782,16 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 				}
 				in.endArray();
 				setRuns(newValue);
+			}
+			break;
+			case MISSING_FILES__PROP: {
+				java.util.List<String> newValue = new java.util.ArrayList<>();
+				in.beginArray();
+				while (in.hasNext()) {
+					newValue.add(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in));
+				}
+				in.endArray();
+				setMissingFiles(newValue);
 			}
 			break;
 			default: super.readField(in, field);

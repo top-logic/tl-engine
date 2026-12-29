@@ -40,7 +40,7 @@ import com.top_logic.layout.LayoutContext;
 /**
  * This class is attached to the JSPSession and every Thread.
  *
- * {@link com.top_logic.util.TopLogicJspBase} looks up this class in the context
+ * top logic jsp base looks up this class in the context
  *  and attaches it to the thread info. The class itself just is a value holder 
  *  and provides some static utility functions.
  *

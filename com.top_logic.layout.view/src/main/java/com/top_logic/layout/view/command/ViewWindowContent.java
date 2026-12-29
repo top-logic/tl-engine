@@ -88,12 +88,13 @@ public class ViewWindowContent implements ReactControlProvider {
 	private void write(Map<String, ?> values) {
 		for (Map.Entry<String, ?> entry : values.entrySet()) {
 			String name = entry.getKey();
-			if (!_viewContext.hasChannel(name)) {
+			ChannelRef channel = ChannelRef.parse(name);
+			if (!_viewContext.hasChannel(channel)) {
 				Logger.warn("The view '" + _viewPath + "' declares no channel '" + name
 					+ "' to show a value of its opener in.", ViewWindowContent.class);
 				continue;
 			}
-			_viewContext.resolveChannel(new ChannelRef(name)).set(entry.getValue());
+			_viewContext.resolveChannel(channel).set(entry.getValue());
 		}
 	}
 

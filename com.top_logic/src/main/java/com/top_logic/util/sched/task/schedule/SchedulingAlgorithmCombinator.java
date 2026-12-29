@@ -5,9 +5,6 @@
  */
 package com.top_logic.util.sched.task.schedule;
 
-import static com.top_logic.layout.form.template.model.Templates.*;
-
-import java.util.ArrayList;
 import java.util.List;
 
 import com.top_logic.basic.annotation.InApp;
@@ -16,11 +13,6 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.Label;
-import com.top_logic.basic.util.ResKey1;
-import com.top_logic.html.template.HTMLTemplateFragment;
-import com.top_logic.layout.ResourceView;
-import com.top_logic.layout.form.model.FormGroup;
-import com.top_logic.layout.table.ConfigKey;
 
 /**
  * Combines multiple {@link SchedulingAlgorithm}s.
@@ -34,17 +26,6 @@ import com.top_logic.layout.table.ConfigKey;
 @InApp
 @Label("Combined schedule")
 public class SchedulingAlgorithmCombinator implements SchedulingAlgorithm {
-
-	/** The name of the {@link FormGroup} containing all the children's {@link FormGroup}s. */
-	public static final String NAME_FORM_GROUP_CHILDREN = "children";
-
-	/**
-	 * The name stem for the {@link FormGroup}s of the children.
-	 * <p>
-	 * The index of the child will be appended to it. (Therefore "stem")
-	 * </p>
-	 */
-	public static final String NAME_STEM_FORM_GROUP_CHILD = "child_";
 
 	/**
 	 * Instantiates and combines the given {@link SchedulingAlgorithm} configurations.
@@ -112,42 +93,8 @@ public class SchedulingAlgorithmCombinator implements SchedulingAlgorithm {
 	 * The order of the children is not relevant.
 	 * </p>
 	 */
-	protected List<? extends SchedulingAlgorithm> getChildren() {
+	public List<? extends SchedulingAlgorithm> getChildren() {
 		return _schedules;
-	}
-
-	@Override
-	public void fillFormGroup(FormGroup group) {
-		int i = 0;
-		ArrayList<HTMLTemplateFragment> fragments = new ArrayList<>();
-		for (SchedulingAlgorithm child : getChildren()) {
-			FormGroup childGroup = createChildFormGroup(child, i);
-			group.addMember(childGroup);
-			i += 1;
-			fragments.add(
-				fieldsetBoxDirect(
-					label(childGroup.getName()),
-					member(childGroup.getName()),
-					ConfigKey.field(childGroup)));
-		}
-		template(group, fragment(fragments));
-	}
-
-	/**
-	 * Create the {@link FormGroup} for the given child {@link SchedulingAlgorithm}.
-	 * 
-	 * @param child
-	 *        Is never null.
-	 * @param index
-	 *        The index of the child.
-	 * @return The {@link FormGroup} created by the child, enhanced with the top level
-	 *         {@link ResourceView} and a label containing its index. Never null.
-	 */
-	protected FormGroup createChildFormGroup(SchedulingAlgorithm child, int index) {
-		FormGroup childGroup = AbstractSchedulingAlgorithm.createUI(child, NAME_STEM_FORM_GROUP_CHILD + index);
-		ResKey1 labelKey = I18NConstants.COMBINATOR_CHILD_TITLE__INDEX;
-		childGroup.setLabel(labelKey.fill(index + 1));
-		return childGroup;
 	}
 
 }

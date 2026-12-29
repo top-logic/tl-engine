@@ -68,6 +68,9 @@ public class TestDisplayedObjectLabels extends AbstractModelAccessTest {
 	/** An unordered reference of an order to parts. */
 	private static final String SPARE_PARTS = "spareParts";
 
+	/** An unordered composition of an order. */
+	private static final String LOOSE_PARTS = "looseParts";
+
 	/** The reference of an order to a place, whose name is computed from its title and its part. */
 	private static final String PLACE = "place";
 
@@ -181,17 +184,15 @@ public class TestDisplayedObjectLabels extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * The preview of a composition edited in a dialog shows a part by the name entered for it in
-	 * another table, and by a name someone else has stored.
+	 * The preview of a composition edited in a dialog shows a part by the name entered for it in the
+	 * edit of the form, and by a name someone else has stored.
 	 */
 	public void testPreviewOfParts() {
 		TLObject washer = newObject(PART_TYPE, "Washer");
 		TLObject pin = newObject(PART_TYPE, "Pin");
 		commit(_bolt, SUB_PARTS, List.of(washer, pin));
-		commit(_order, SPARE_PARTS, List.of(washer));
 		assertTrue(_form.enterEditMode());
 		RowSetTableControl parts = table();
-		RowSetTableControl spare = table(SPARE_PARTS);
 		TLObject row = parts.session().findRow(_bolt);
 		AttributeCellEditing editing = new AttributeCellEditing(SUB_PARTS, false);
 		BoundFieldModel model = editing.createModel(row, parts.session().owner(), parts.session().level());
@@ -200,7 +201,8 @@ public class TestDisplayedObjectLabels extends AbstractModelAccessTest {
 		_controls.add(preview);
 		assertEquals("Pin, Washer", preview.getPreviewText());
 
-		cell(spare, spare.session().findRow(washer)).setValue("Disc");
+		// The part is edited with the rows of the table, as the dialog editing the parts does.
+		parts.session().editObject(washer).tUpdateByName(NAME, "Disc");
 		assertEquals("Disc, Pin", preview.getPreviewText());
 		assertFalse(model.isDirty());
 
@@ -229,31 +231,30 @@ public class TestDisplayedObjectLabels extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * While an object is renamed in the table of an unordered reference, the fields show it at the
-	 * place of the name entered, and the rows of the table keep their places, a new one behind all
-	 * others. The saved rows stand in the order of their names again.
+	 * While a part is renamed in the table of an unordered composition, the rows of the table keep
+	 * their places, a new one behind all others. The saved rows stand in the order of their names
+	 * again.
 	 */
 	public void testRenamedInUnorderedTable() {
-		commit(_order, SPARE_PARTS, List.of(_bolt, _nut));
-		AttributeFieldControl open = field(OPEN_PARTS);
+		TLObject bracket = newObject(PART_TYPE, "Bracket");
+		TLObject pin = newObject(PART_TYPE, "Pin");
+		commit(_order, LOOSE_PARTS, List.of(bracket, pin));
 		assertTrue(_form.enterEditMode());
-		RowSetTableControl table = table(SPARE_PARTS);
-		assertEquals(List.of("Bolt", "Nut"), rowNames(table));
+		RowSetTableControl table = table(LOOSE_PARTS);
+		assertEquals(List.of("Bracket", "Pin"), rowNames(table));
 		assertFalse("Arranging the rows is no input.", _form.isDirty());
 
-		cell(table, table.session().findRow(_bolt)).setValue("Screw");
-		assertEquals(List.of("Nut", "Screw"), values(open));
-		assertEquals(List.of("Screw", "Nut"), rowNames(table));
+		cell(table, table.session().findRow(bracket)).setValue("Screw");
+		assertEquals(List.of("Screw", "Pin"), rowNames(table));
 
 		TLObject added = table.addRow(x -> {
 			// Named by the user.
 		});
 		cell(table, added).setValue("Clamp");
-		assertEquals(List.of("Screw", "Nut", "Clamp"), rowNames(table));
+		assertEquals(List.of("Screw", "Pin", "Clamp"), rowNames(table));
 
 		_form.executeSave();
-		assertEquals(List.of("Nut", "Screw"), values(open));
-		assertEquals(List.of("Clamp", "Nut", "Screw"), rowNames(table));
+		assertEquals(List.of("Clamp", "Pin", "Screw"), rowNames(table));
 	}
 
 	/**

@@ -9,10 +9,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.top_logic.layout.DisplayDimension;
-import com.top_logic.layout.messagebox.MessageBox.ButtonType;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.button.ButtonTone;
+import com.top_logic.layout.react.control.button.MessageButtonType;
 import com.top_logic.layout.react.control.button.MessageButtons;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.control.common.ReactTextControl;
@@ -72,10 +72,10 @@ public class ConfirmDialogControl {
 		window.setChild(new ReactInsetControl(context, new ReactTextControl(context, message)));
 
 		List<ReactControl> actions = new ArrayList<>();
-		actions.add(MessageButtons.button(context, ButtonType.NO, cancelLabel, ctx -> {
+		actions.add(MessageButtons.button(context, MessageButtonType.NO, cancelLabel, ctx -> {
 			dialogManager.closeTopDialog(DialogResult.cancelled());
 		}));
-		ReactButtonControl confirmButton = MessageButtons.button(context, ButtonType.YES, confirmLabel, ctx -> {
+		ReactButtonControl confirmButton = MessageButtons.button(context, MessageButtonType.YES, confirmLabel, ctx -> {
 			confirmed[0] = true;
 			dialogManager.closeTopDialog(DialogResult.ok(null));
 			onConfirm.run();

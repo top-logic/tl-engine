@@ -82,10 +82,15 @@ const EN = {
   modelHint: 'The model this chat runs on',
   effort: 'Effort',
   effortHint: 'How long the model may think before answering',
+  effortNone: 'Off',
+  effortMinimal: 'Minimal',
   effortLow: 'Low',
   effortMedium: 'Medium',
   effortHigh: 'High',
+  effortXhigh: 'Very high',
   effortMax: 'Maximum',
+  effortOfModel: 'As much as the model thinks by itself',
+  effortOfAgent: (level: string) => `Set for this agent: ${level}`,
   mcpServers: 'MCP servers',
   mcpHint: 'External tool servers for this turn',
   noMcpServers: 'No MCP server is configured',
@@ -115,7 +120,6 @@ const EN = {
   improveNoChanges: 'Nothing to improve — the draft is fine as it is.',
   undoImprovement: 'Undo improvement',
   retry: 'Retry',
-  reconnecting: 'Reconnecting…',
   dropHint: 'Drop files to attach',
   /** Stands in for the message text of a send that is nothing but an attachment. */
   attachmentOnly: 'Attachment',
@@ -137,6 +141,14 @@ const EN = {
   messageLargerThan: (limit: string) => `the files of one message may be at most ${limit} in all`,
   atMostFiles: (max: number) => `at most ${max} ${max === 1 ? 'file' : 'files'}`,
   removeFile: (name: string) => `Remove ${name}`,
+  /** The tooltip of a file of a message, which a click saves. */
+  downloadFile: (name: string) => `Download ${name}`,
+  /** The notice after a failed download of a file that may still exist. */
+  downloadFailed: (name: string) => `${name} could not be downloaded. Please try again.`,
+  /** The tooltip of a file of a message that was deleted or has expired. */
+  fileUnavailable: 'This file is no longer available.',
+  /** Stands for a file of a message whose name is not known. */
+  unnamedFile: 'File',
 
   contextUsage: 'Context usage',
   contextFull: (percent: string) => `${percent} full`,
@@ -214,6 +226,10 @@ const EN = {
   thinking: 'Thinking',
   output: 'Output',
   argumentsLabel: 'Arguments',
+  /** What a call would change that waits for its approval; the change is worded as done. */
+  approvalPlanned: (change: string) => `Planned: ${change}`,
+  /** What a call would have changed that was not approved. */
+  approvalNotDone: (change: string) => `Not done: ${change}`,
   /** Opens what stands behind an approval's summary: why it is asked, and the call's arguments. */
   approvalDetails: 'Details',
   result: 'Result',
@@ -439,10 +455,15 @@ const DE: Bundle = {
   modelHint: 'Das Modell, mit dem dieser Chat läuft',
   effort: 'Nachdenken',
   effortHint: 'Wie lange das Modell vor der Antwort nachdenken darf',
+  effortNone: 'Aus',
+  effortMinimal: 'Minimal',
   effortLow: 'Kurz',
   effortMedium: 'Mittel',
   effortHigh: 'Lang',
+  effortXhigh: 'Sehr lang',
   effortMax: 'Maximal',
+  effortOfModel: 'So lange, wie das Modell von sich aus nachdenkt',
+  effortOfAgent: (level: string) => `Für diesen Agenten eingestellt: ${level}`,
   mcpServers: 'MCP-Server',
   mcpHint: 'Externe Tool-Server für diese Runde',
   noMcpServers: 'Es ist kein MCP-Server konfiguriert',
@@ -472,7 +493,6 @@ const DE: Bundle = {
   improveNoChanges: 'Nichts zu verbessern — der Entwurf passt so.',
   undoImprovement: 'Verbesserung rückgängig',
   retry: 'Erneut',
-  reconnecting: 'Verbindung wird wiederhergestellt …',
   dropHint: 'Dateien zum Anhängen hier ablegen',
   attachmentOnly: 'Anhang',
   dismiss: 'Schließen',
@@ -489,6 +509,10 @@ const DE: Bundle = {
   messageLargerThan: (limit: string) => `die Dateien einer Nachricht dürfen zusammen höchstens ${limit} groß sein`,
   atMostFiles: (max: number) => `höchstens ${max} ${max === 1 ? 'Datei' : 'Dateien'}`,
   removeFile: (name: string) => `${name} entfernen`,
+  downloadFile: (name: string) => `${name} herunterladen`,
+  downloadFailed: (name: string) => `${name} konnte nicht heruntergeladen werden. Bitte erneut versuchen.`,
+  fileUnavailable: 'Diese Datei ist nicht mehr verfügbar.',
+  unnamedFile: 'Datei',
 
   contextUsage: 'Kontextnutzung',
   contextFull: (percent: string) => `${percent} belegt`,
@@ -556,6 +580,8 @@ const DE: Bundle = {
   thinking: 'Nachdenken',
   output: 'Ausgabe',
   argumentsLabel: 'Argumente',
+  approvalPlanned: (change: string) => `Geplant: ${change}`,
+  approvalNotDone: (change: string) => `Nicht ausgeführt: ${change}`,
   approvalDetails: 'Details',
   result: 'Ergebnis',
   error: 'Fehler',

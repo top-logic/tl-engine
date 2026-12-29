@@ -10,7 +10,6 @@ import com.top_logic.html.template.HTMLTemplateFragment;
 /**
  * A template for rendering forms.
  * 
- * @see Templates Factory methods for creating templates.
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */

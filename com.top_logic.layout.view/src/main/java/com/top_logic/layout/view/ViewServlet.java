@@ -1533,8 +1533,8 @@ public class ViewServlet extends TopLogicServlet {
 		// The density the user has selected, whatever the theme: the first paint is dense already, so
 		// that nothing jumps once the theme script has run.
 		themes.writeDensityAttribute(out);
-		// The table view the user has chosen - density, stripes, column lines - as start values for the
-		// tables, which read them from here.
+		// The table view the user has chosen - stripes, column lines - as start values for the tables,
+		// which read them from here.
 		TableViewPreferences.writeAttributes(out);
 		out.endBeginTag();
 

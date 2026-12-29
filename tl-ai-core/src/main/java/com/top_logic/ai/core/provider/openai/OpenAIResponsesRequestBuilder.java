@@ -27,6 +27,8 @@ import com.top_logic.ai.core.message.ToolState;
 import com.top_logic.ai.core.message.UserMessage;
 import com.top_logic.ai.core.provider.ProviderException;
 import com.top_logic.ai.core.provider.ProviderRequest;
+import com.top_logic.ai.core.provider.ReasoningLog;
+import com.top_logic.ai.core.provider.ReasoningSetting;
 import com.top_logic.ai.core.provider.ResponseFormat;
 import com.top_logic.ai.core.provider.openai.messages.OpenAIResponsesRequest;
 
@@ -38,6 +40,12 @@ import de.haumacher.msgbuf.json.JsonWriter;
  */
 public final class OpenAIResponsesRequestBuilder {
 
+	/** Field of the request's {@code reasoning} with the effort level. */
+	private static final String REASONING_EFFORT = "effort";
+
+	/** Field of the request's {@code reasoning} with the kind of summary. */
+	private static final String REASONING_SUMMARY = "summary";
+
 	private OpenAIResponsesRequestBuilder() {
 		// Utility class.
 	}
@@ -48,26 +56,35 @@ public final class OpenAIResponsesRequestBuilder {
 	public static String buildRequestJson(ProviderRequest request) throws ProviderException {
 		OpenAIResponsesRequest req = OpenAIResponsesRequest.create()
 			.setModel(request.model())
-			.setMaxOutputTokens(request.maxOutputTokens())
 			.setStream(true)
 			.setStore(true)
 			.setInput(buildInput(request));
+		// A request without limit leaves the field out: the model then answers as long as it allows.
+		if (request.hasOutputLimit()) {
+			req.setMaxOutputTokens(request.maxOutputTokens());
+		}
 
 		if (request.systemPrompt() != null && !request.systemPrompt().isEmpty()) {
 			req.setInstructions(request.systemPrompt());
 		}
 
 		Map<String, Object> modelOptions = request.modelOptions();
-		if (modelOptions.get("reasoning_effort") != null || modelOptions.get("reasoning_summary") != null) {
-			Map<String, Object> reasoning = new LinkedHashMap<>();
-			Object effort = modelOptions.get("reasoning_effort");
-			if (effort != null) {
-				reasoning.put("effort", effort.toString());
-			}
-			Object summary = modelOptions.get("reasoning_summary");
-			if (summary != null) {
-				reasoning.put("summary", summary.toString());
-			}
+		Map<String, Object> reasoning = new LinkedHashMap<>();
+		ReasoningSetting setting = ReasoningSetting.of(modelOptions);
+		if (setting != null) {
+			setting = setting.withoutSwitch(request.model(), "the Responses API has no switch.");
+		}
+		if (setting instanceof ReasoningSetting.Level level) {
+			reasoning.put(REASONING_EFFORT, level.name());
+		} else if (setting instanceof ReasoningSetting.Budget) {
+			ReasoningLog.ignored(request.model(), setting,
+				"the Responses API controls the reasoning by effort levels only.");
+		}
+		Object summary = modelOptions.get(ProviderRequest.REASONING_SUMMARY);
+		if (summary != null) {
+			reasoning.put(REASONING_SUMMARY, summary.toString());
+		}
+		if (!reasoning.isEmpty()) {
 			req.setReasoning(reasoning);
 		}
 

@@ -27,6 +27,8 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
+import com.top_logic.ai.core.provider.ReasoningEffort;
+import com.top_logic.ai.core.provider.ReasoningSetting;
 import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.DefaultInstantiationContext;
@@ -187,7 +189,8 @@ public class TestVertexProvider extends TestCase {
 	 * API version in the body, and with Claude's options.
 	 */
 	public void testRequest() throws Exception {
-		stream(provider(""), request(null, Map.of("thinking_effort", "high",
+		stream(provider(""), request(null, Map.of(ProviderRequest.REASONING,
+			new ReasoningSetting.Level(ReasoningEffort.HIGH, ReasoningEffort.HIGH, "high"),
 			"top_k", Integer.valueOf(40), "cacheTtl", "1h")));
 
 		Received received = _requests.get(0);
@@ -404,7 +407,6 @@ public class TestVertexProvider extends TestCase {
 				LLMProviderService.Config.class);
 		config.getProviders().put(vertex.getName(), vertex);
 		ModelCatalogConfig catalog = TypedConfiguration.newConfigItem(ModelCatalogConfig.class);
-		catalog.update(catalog.descriptor().getProperty(ModelCatalogConfig.FETCH_REMOTE_CATALOG), Boolean.FALSE);
 		config.update(config.descriptor().getProperty(LLMProviderService.Config.MODEL_CATALOG), catalog);
 		_service = LLMProviderServiceFixture.start(new DefaultInstantiationContext(TestVertexProvider.class), config);
 
@@ -477,7 +479,7 @@ public class TestVertexProvider extends TestCase {
 			+ " class='" + VertexProviderConfig.class.getName() + "' name='test'"
 			+ " base-url='" + baseUrl + "' project='my-project' location='eu'"
 			+ models + " " + attributes + ">"
-			+ FixedSecretSource.element(VertexProviderConfig.Config.API_KEY, "vertex-key")
+			+ FixedSecretSource.apiKeyAuthentication("vertex-key")
 			+ content + "</provider>";
 		return (LLMProviderConfig.Config) TypedConfiguration.parse(CharacterContents.newContent(xml));
 	}

@@ -12,8 +12,6 @@ import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.mig.html.layout.ComponentName;
-import com.top_logic.mig.html.layout.LayoutComponent;
-import com.top_logic.mig.html.layout.LayoutContainer;
 import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.tool.execution.I18NConstants;
@@ -220,16 +218,7 @@ public interface BoundChecker {
      *         there are no child checkers.
      */
 	default Collection<BoundChecker> getChildCheckers() {
-		if (this instanceof LayoutContainer) {
-			LayoutContainer container = (LayoutContainer) this;
-			return BoundCheckerMixin.getChildCheckers(container.getChildList(), container.getDialogs());
-		}
-		if (this instanceof LayoutComponent) {
-			LayoutComponent component = (LayoutComponent) this;
-			return BoundCheckerMixin.getBoundCheckers(component.getDialogs());
-		}
 		return null;
-
 	}
     
     /**

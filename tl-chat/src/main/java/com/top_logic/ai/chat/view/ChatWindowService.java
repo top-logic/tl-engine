@@ -7,11 +7,8 @@ package com.top_logic.ai.chat.view;
 
 import java.util.function.Consumer;
 
-import com.top_logic.ai.chat.layout.ChatSessionRegistry;
-import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.ai.tool.api.AICategory;
 import com.top_logic.base.context.TLSubSessionContext;
-import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
@@ -182,38 +179,13 @@ public class ChatWindowService extends ConfiguredManagedClass<ChatWindowService.
 	}
 
 	/**
-	 * Drops the deleted chat out of the in-memory state of every live window of its owner, and the
-	 * files attached in it out of every live window.
-	 *
-	 * <p>
-	 * Done inline: a window whose active session was just deleted must not accept another message
-	 * into it, and the caller is the request that deleted it. The account of a window is the person
-	 * of its sub-session, which is a field of the sub-session and needs no context to be read.
-	 * </p>
+	 * Nothing: what a deleted chat holds in memory - its state, the drafts and files of every
+	 * account - goes with its runtime ({@link com.top_logic.ai.chat.layout.ConversationRuntimes}), and
+	 * a command naming the chat afterwards finds no chat to act on.
 	 */
 	@Override
 	public void onSessionDeleted(Person owner, String sessionId) {
-		for (TLSubSessionContext subSession : ReactWindowRegistry.windowSubSessions()) {
-			// The files attached in the deleted chat go in every window, also in one of another
-			// account that was writing in it.
-			ChatViewBinding.dropAttachments(subSession, sessionId);
-			if (owner != null && !owner.equals(subSession.getPerson())) {
-				continue;
-			}
-			// Every conversation of the window, not only one of them: a chat that was deleted is
-			// gone for the page's chat and for the dock's alike.
-			for (TaskProgressTracker tracker : ChatSessionRegistry.trackers(subSession)) {
-				try {
-					if (tracker.getSessionManager().forgetSession(sessionId)) {
-						Logger.info("Dropped deleted chat session " + sessionId + " from a window.",
-							ChatWindowService.class);
-					}
-				} catch (RuntimeException ex) {
-					Logger.warn("Could not drop deleted chat session " + sessionId + " from a window: "
-						+ ex.getMessage(), ex, ChatWindowService.class);
-				}
-			}
-		}
+		// See above.
 	}
 
 	/**

@@ -45,6 +45,10 @@ import ChipPart from './chip/ChipPart';
 import SkeletonPart from './skeleton/SkeletonPart';
 import MenuTriggerPart from './button/MenuTriggerPart';
 import BadgePart from './chip/BadgePart';
+import TLDatePicker from './TLDatePicker';
+import MonthGridPart from './calendar/MonthGridPart';
+import TimeBandsPart from './calendar/TimeBandsPart';
+import { activeShortcuts, initKeyboardDispatcher } from '../bridge/keyboard-dispatcher';
 
 declare global {
   // eslint-disable-next-line no-var
@@ -129,6 +133,10 @@ beforeAll(() => {
   register('TableTestEditor', EditorCell);
   register('TableTestText', TextCell);
   register('TLTableView', TLTableView);
+  registerPart('MonthGrid', MonthGridPart);
+  registerPart('TimeBands', TimeBandsPart);
+  register('TLDatePicker', TLDatePicker);
+  initKeyboardDispatcher();
   register('TLTextInput', TLTextInput);
 });
 
@@ -308,6 +316,55 @@ describe('a table editing its rows one by one', () => {
     await settle();
 
     expect(rowEdits()).toEqual([]);
+  });
+});
+
+describe('the popover of a date in a table editing all rows', () => {
+  /** A row whose name is a point in time. */
+  const datedRow = (index: number) => ({
+    ...row(index),
+    cells: {
+      [COL_NAME]: {
+        controlId: editorId(index),
+        module: 'TLDatePicker',
+        state: {
+          inputType: 'datetime-local', value: '2026-06-01T14:30', displayValue: '01.06.2026 14:30',
+          precision: 'minutes', locale: 'de-DE', hourCycle: 'h23', firstDayOfWeek: 1, sendValueOnBlur: true,
+        },
+      },
+    },
+  });
+  const popover = () => document.querySelector<HTMLElement>('[role="dialog"]');
+
+  it('is closed by Escape, which neither discards the row nor selects another', async () => {
+    mountTable({ [ROW_EDIT_KEYS]: true, [SELECT_ON_EDITOR_FOCUS]: true, selectedRows: [1],
+      rows: [datedRow(0), datedRow(1), datedRow(2)] });
+    const cell = document.getElementById(editorId(1))!;
+    const input = cell.querySelector('input')!;
+    const pressIn = (element: Element, init: KeyboardEventInit) => act(() => {
+      element.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }));
+    });
+
+    // From a day and from a band of the time of day.
+    for (const target of ['button[aria-pressed="true"]', '[role="listbox"]']) {
+      act(() => input.focus());
+      pressIn(input, { key: 'ArrowDown', altKey: true });
+      await settle();
+      const element = popover()!.querySelector<HTMLElement>(target)!;
+      act(() => element.focus());
+      pressIn(element, { key: 'Escape' });
+      await settle();
+
+      expect(popover()).toBeNull();
+      expect(document.activeElement).toBe(input);
+      expect(rowEdits()).toEqual([]);
+      expect(selections()).toEqual([]);
+    }
+
+    // With the popover closed, Escape is the row's again.
+    pressIn(input, { key: 'Escape' });
+    await settle();
+    expect(rowEdits()).toEqual([{ command: CMD_DISCARD_ROW, args: { [ARG_ROW_ID]: 'r1', column: COL_NAME } }]);
   });
 });
 
@@ -616,6 +673,27 @@ describe('the menu of a column header', () => {
     expect(entries).not.toContain('Group by this column');
   });
 
+  it('removes the sort by a sorted column, and offers nothing of the kind at an unsorted one', async () => {
+    mountTable({
+      columns: [
+        { name: COL_NAME, label: 'Name', width: 100, sortable: true, sortDirection: 'desc', sortPriority: 1 },
+        { name: COL_INFO, label: 'Info', width: 100, sortable: true },
+      ],
+    });
+
+    expect(menuOf(COL_INFO)).not.toContain('Remove sorting by this column');
+    act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    expect(menuOf(COL_NAME)).toContain('Remove sorting by this column');
+    const entry = [...document.querySelectorAll<HTMLElement>('[role=menuitem]')]
+      .find(item => item.textContent === 'Remove sorting by this column')!;
+    act(() => entry.click());
+    await settle();
+
+    expect(sent.filter(({ command }) => command === 'sort').map(({ args }) => args))
+      .toEqual([{ column: COL_NAME, mode: 'remove' }]);
+    expect(document.querySelector('[role=menuitem]')).toBeNull();
+  });
+
   it('keeps the grouping by one column when another one is added before the server has answered', async () => {
     mountTable({
       columns: [COL_NAME, COL_INFO]
@@ -902,5 +980,251 @@ describe('an input kept in its cell while the table is updated', () => {
     await settle();
     expect(sentByCells).toEqual([{ command: 'valueChanged', args: { value: 'typed' } }]);
     expect(input.value).toBe('typed');
+  });
+});
+
+describe('a table as high as its rows', () => {
+  function table(): HTMLElement {
+    return document.querySelector<HTMLElement>('.tl-table')!;
+  }
+
+  it('fills its container where the server asks for nothing', () => {
+    mountTable({});
+    expect(table().classList.contains('tl-fill')).toBe(true);
+    expect(table().getAttribute('data-tl-state') ?? '').not.toContain('flowing');
+  });
+
+  it('takes the height of its rows instead of filling, as in a flow region', () => {
+    mountTable({ naturalHeight: true });
+    expect(table().classList.contains('tl-fill')).toBe(false);
+    expect(table().getAttribute('data-tl-state')).toContain('flowing');
+  });
+});
+
+describe('the keyboard move of a row', () => {
+  /** Presses Alt and the given arrow key on the focused grid. */
+  function altArrow(key: 'ArrowUp' | 'ArrowDown'): void {
+    const grid = document.querySelector<HTMLElement>('.tl-table__grid')!;
+    act(() => grid.focus());
+    act(() => {
+      grid.dispatchEvent(new KeyboardEvent('keydown', { key, altKey: true, bubbles: true, cancelable: true }));
+    });
+  }
+
+  /** The state of a table dragging its rows as the given kind and taking them back in the given drop modes. */
+  function dragging(modes: string[]): Record<string, unknown> {
+    return {
+      cursorIndex: 1, selectedRows: [1],
+      dragEnabled: true, dragKind: 'own', dropAccepts: ['own'], dropModes: modes, dropModesByKind: { own: modes },
+    };
+  }
+
+  it('moves the cursor row in a table taking its own rows back in an ordered drop', async () => {
+    mountTable(dragging(['ordered']));
+    await settle();
+
+    altArrow('ArrowDown');
+    altArrow('ArrowUp');
+    await settle();
+
+    expect(sent.filter(({ command }) => command === 'moveRow').map(({ args }) => args))
+      .toEqual([{ direction: 'down' }, { direction: 'up' }]);
+  });
+
+  it('moves no row in a table that takes its rows only onto a row', async () => {
+    mountTable(dragging(['onto']));
+    await settle();
+
+    altArrow('ArrowDown');
+    await settle();
+
+    expect(sent.filter(({ command }) => command === 'moveRow')).toEqual([]);
+  });
+});
+
+describe('the density switch of a table scrolling its body', () => {
+  /** The row height of each density, as the token gives it below the page root. */
+  const ROW = { normal: 36, compact: 24 };
+
+  /** The token of the row height follows the density of the page; jsdom does not cascade it. */
+  function stubRowToken(): void {
+    const original = window.getComputedStyle.bind(window);
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((element: Element, pseudo?: string | null) => {
+      const style = original(element, pseudo);
+      return new Proxy(style, {
+        get(target, property) {
+          if (property === 'getPropertyValue') {
+            return (name: string) => name === '--tl-size-row'
+              ? `${element.closest('[data-tl-density="compact"]') ? ROW.compact : ROW.normal}px`
+              : target.getPropertyValue(name);
+          }
+          const value = Reflect.get(target, property);
+          return typeof value === 'function' ? value.bind(target) : value;
+        },
+      });
+    });
+  }
+
+  it('keeps the first visible row: the scroll position follows the row height', async () => {
+    stubRowToken();
+    try {
+      const rows = Array.from({ length: 100 }, (_, index) => row(index));
+      mountTable({ rows, totalRowCount: 100 });
+      await settle();
+      const body = document.querySelector<HTMLElement>(`#${TABLE_ID} .tl-table__body`)!;
+      scrollable(body);
+      body.scrollTop = 61 * ROW.normal;
+      act(() => body.dispatchEvent(new Event('scroll')));
+
+      act(() => document.documentElement.setAttribute('data-tl-density', 'compact'));
+      await vi.waitFor(() => expect(body.scrollTop).toBe(61 * ROW.compact));
+
+      act(() => document.documentElement.setAttribute('data-tl-density', 'normal'));
+      await vi.waitFor(() => expect(body.scrollTop).toBe(61 * ROW.normal));
+    } finally {
+      act(() => unmount(TABLE_ID));
+      document.documentElement.removeAttribute('data-tl-density');
+      vi.restoreAllMocks();
+    }
+  });
+});
+
+describe('the keys of a table in the overview of the keyboard shortcuts', () => {
+  /** The keys the overview lists for the table, with their names. */
+  function tableShortcuts(): string[] | undefined {
+    return activeShortcuts().find(group => group.scope.label?.() === 'Table')?.shortcuts.map(s => s.gestures.join(','));
+  }
+
+  afterEach(() => {
+    act(() => unmount(TABLE_ID));
+    findMountPoint(TABLE_ID)?.remove();
+  });
+
+  it('are listed while the table has the focus, under the name of the table', () => {
+    mountTable({});
+    expect(tableShortcuts()).toBeUndefined();
+
+    act(() => document.querySelector<HTMLElement>(`#${TABLE_ID} [role="grid"]`)!.focus());
+
+    // Without a cursor row, Space and Enter have no row to act on and are not listed.
+    expect(tableShortcuts()).toEqual(['ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']);
+  });
+
+  it('include the keys of a multiple selection only in a table with one', () => {
+    mountTable({ selectionMode: 'multi' });
+
+    act(() => document.querySelector<HTMLElement>(`#${TABLE_ID} [role="grid"]`)!.focus());
+
+    // The keys of one command form one entry, in the order they are bound.
+    expect(tableShortcuts()).toEqual(expect.arrayContaining([
+      'Shift+ArrowUp,Shift+ArrowDown,Shift+Home,Shift+End,Shift+PageUp,Shift+PageDown',
+      'Ctrl+ArrowUp,Ctrl+ArrowDown',
+      'Ctrl+A',
+    ]));
+  });
+
+  it('include the keys moving a row only in a table whose rows are put into another order', () => {
+    mountTable({
+      cursorIndex: 1, selectedRows: [1],
+      dragEnabled: true, dragKind: 'own', dropAccepts: ['own'], dropModes: ['ordered'], dropModesByKind: { own: ['ordered'] },
+    });
+
+    act(() => document.querySelector<HTMLElement>(`#${TABLE_ID} [role="grid"]`)!.focus());
+
+    expect(tableShortcuts()).toEqual(expect.arrayContaining(['Alt+ArrowUp,Alt+ArrowDown']));
+  });
+});
+
+describe('the column selection of a table', () => {
+  /** The column holding a command per row, pinned to the end of the table. */
+  const COL_ACTION = '_action';
+
+  /** The button opening the column selection. */
+  const COLUMNS_BUTTON = '.tl-table__columns';
+
+  it('sits in the heading of an action column pinned to the end', () => {
+    mountTable({
+      columnSelect: true,
+      columns: [
+        { name: COL_NAME, label: 'Name', width: 100, sortable: false },
+        { name: COL_ACTION, label: '', width: 48, sortable: false, pinnedEnd: true },
+      ],
+    });
+
+    const buttons = document.querySelectorAll(COLUMNS_BUTTON);
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0].closest('[role="columnheader"]')).not.toBeNull();
+  });
+
+  it('stays reachable beside the table without an action column at its end', () => {
+    mountTable({ columnSelect: true });
+
+    const buttons = document.querySelectorAll(COLUMNS_BUTTON);
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0].closest('[role="columnheader"]')).toBeNull();
+  });
+});
+
+describe('the grip of a column width under a finger', () => {
+  /** The command resizing a column (TableViewControl), sent when the drag of the grip ends. */
+  const CMD_COLUMN_RESIZE = 'columnResize';
+
+  /** Dispatches a pointer event of a finger, as a touch screen reports it. */
+  function touch(target: Element, type: string, clientX: number): void {
+    const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX, clientY: 10 });
+    Object.assign(event, { pointerId: 7, pointerType: 'touch', isPrimary: true });
+    act(() => { target.dispatchEvent(event); });
+  }
+
+  /**
+   * Drags the handle found by the given selector in the heading of the given column with a finger from 100 to 160 px
+   * and returns the resize commands sent; the heading of the first column is 100 px wide.
+   */
+  async function dragGrip(column: string, selector: string): Promise<Array<{ command: string; args: unknown }>> {
+    // jsdom has no pointer capture and lays nothing out.
+    const captured = new Set<number>();
+    const proto = Element.prototype as unknown as Record<string, unknown>;
+    const capture = {
+      setPointerCapture: (id: number) => { captured.add(id); },
+      hasPointerCapture: (id: number) => captured.has(id),
+      releasePointerCapture: (id: number) => { captured.delete(id); },
+    };
+    const before = Object.fromEntries(Object.keys(capture).map(key => [key, proto[key]]));
+    Object.assign(proto, capture);
+    try {
+      mountTable({});
+      const first = document.querySelector<HTMLElement>(`.tl-table__header-cell[data-col="${COL_NAME}"]`)!;
+      vi.spyOn(first, 'getBoundingClientRect').mockReturnValue(
+        { x: 0, y: 0, left: 0, top: 0, right: 100, bottom: 44, width: 100, height: 44, toJSON: () => ({}) } as DOMRect);
+      const grip = document.querySelector(`.tl-table__header-cell[data-col="${column}"] > ${selector}`)!;
+
+      touch(grip, 'pointerdown', 100);
+      expect(captured.has(7)).toBe(true);
+      touch(grip, 'pointermove', 130);
+      touch(grip, 'pointermove', 160);
+      touch(grip, 'pointerup', 160);
+      await settle();
+      return sent.filter(command => command.command === CMD_COLUMN_RESIZE);
+    } finally {
+      Object.assign(proto, before);
+      vi.restoreAllMocks();
+    }
+  }
+
+  it('resizes the column by a touch drag of pointer events', async () => {
+    expect(await dragGrip(COL_NAME, '.tl-table__resize'))
+      .toEqual([{ command: CMD_COLUMN_RESIZE, args: { column: COL_NAME, width: 160 } }]);
+  });
+
+  it('resizes the column before by the start of its grip in the following heading', async () => {
+    expect(await dragGrip(COL_INFO, '.tl-table__resize-lead'))
+      .toEqual([{ command: CMD_COLUMN_RESIZE, args: { column: COL_NAME, width: 160 } }]);
+  });
+
+  it('starts no grip in the first heading, which has no column before', () => {
+    mountTable({});
+    expect(document.querySelector(`.tl-table__header-cell[data-col="${COL_NAME}"] > .tl-table__resize-lead`)).toBeNull();
+    expect(document.querySelector(`.tl-table__header-cell[data-col="${COL_INFO}"] > .tl-table__resize-lead`)
+      ?.getAttribute('aria-hidden')).toBe('true');
   });
 });

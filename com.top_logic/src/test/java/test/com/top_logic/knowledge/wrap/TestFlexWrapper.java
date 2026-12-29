@@ -25,6 +25,7 @@ import test.com.top_logic.knowledge.service.TestingCommittable;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.TLID;
 import com.top_logic.basic.io.FileUtilities;
+import com.top_logic.basic.io.binary.AbstractBinaryData;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.tooling.ModuleLayoutConstants;
@@ -404,21 +405,34 @@ public class TestFlexWrapper extends BasicTestCase {
 
         assertTrue  (theKB.commit());
         
+		String storedName = tmpBinaryData.getName();
+		String storedContentType = tmpBinaryData.getContentType();
         tmpFile.delete(); // break tmpBinaryData for testing
 
         assertEquals(SMALL_BINARY_DATA, myDoc.tGetData("flexSmall"));
-        assertEquals(LONG_BINARY_DATA , myDoc.tGetData("flexLong"));
+		assertLongData(storedName, storedContentType, myDoc.tGetData("flexLong"));
         
         TestFileBasedBinaryData.cleanupFiles();
 
         assertEquals(SMALL_BINARY_DATA, myDoc.tGetData("flexSmall"));
-        assertEquals(LONG_BINARY_DATA , myDoc.tGetData("flexLong"));
+		assertLongData(storedName, storedContentType, myDoc.tGetData("flexLong"));
 
         assertEquals( KBTestMeta.TEST_C, WrapperUtil.getMetaObjectName(myDoc));
 
         myDoc.tDelete();
         assertTrue (theKB.commit());
     }
+
+	/**
+	 * Checks that the flex storage delivers the stored file with the content of
+	 * {@link #LONG_FILE}, although the stored file itself is gone.
+	 */
+	private static void assertLongData(String expectedName, String expectedContentType, Object actual) {
+		BinaryData data = (BinaryData) actual;
+		assertEquals(expectedName, data.getName());
+		assertEquals(expectedContentType, data.getContentType());
+		assertTrue(AbstractBinaryData.equalsContent(LONG_BINARY_DATA, data));
+	}
 
     /** Test handling on (simulated, external) refetch. */
     public void testRefetchWrapper() throws Exception {
@@ -855,8 +869,6 @@ public class TestFlexWrapper extends BasicTestCase {
      * Main fucntion for direct execution.
      */
     public static void main(String[] args) {
-        // Testcase will fail when calling this without dropping
-        //              TRUNCATE TABLE DO_STORAGE;
         // SHOW_TIME             = true;     // for debugging
         // KBSetup.CREATE_TABLES = false;    // for debugging
 

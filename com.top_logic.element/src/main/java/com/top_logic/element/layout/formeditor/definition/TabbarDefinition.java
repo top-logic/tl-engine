@@ -9,10 +9,9 @@ import java.util.List;
 
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
-import com.top_logic.element.layout.formeditor.implementation.TabDefinitionTemplateProvider;
-import com.top_logic.element.layout.formeditor.implementation.TabbarDefinitionTemplateProvider;
 import com.top_logic.model.form.definition.ContainerDefinition;
 import com.top_logic.model.form.definition.FormElement;
+import com.top_logic.model.form.definition.FormElementDisplay;
 
 /**
  * Configuration of a {@link FormElement} displaying a tabbar.
@@ -20,7 +19,7 @@ import com.top_logic.model.form.definition.FormElement;
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
 @TagName("tabbar")
-public interface TabbarDefinition extends FormElement<TabbarDefinitionTemplateProvider>, WithUUID {
+public interface TabbarDefinition extends FormElement<FormElementDisplay>, WithUUID {
 
 	/**
 	 * @see #getTabs()
@@ -41,7 +40,7 @@ public interface TabbarDefinition extends FormElement<TabbarDefinitionTemplatePr
 	 * Definition of a single tab within a {@link TabbarDefinition}.
 	 */
 	@TagName("tab")
-	public interface TabDefinition extends ContainerDefinition<TabDefinitionTemplateProvider>, TextDefinition {
+	public interface TabDefinition extends ContainerDefinition<TabDefinitionDisplay>, TextDefinition {
 		// Pure sum interface.
 	}
 

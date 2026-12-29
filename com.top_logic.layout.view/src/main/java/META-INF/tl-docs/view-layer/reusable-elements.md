@@ -171,21 +171,24 @@ the value, let it.
 
 ### Scope
 
-A scope is an object every element below a certain place finds in its context. `<chat chat-id="…">`
-declares once which chat the elements inside it belong to, instead of repeating the id at each:
+A scope is an object every element below a certain place finds in its context. The area a
+maximizable `<panel>` covers when it is maximized is one: the element that provides the area puts its
+root into the context of its content, and every panel inside finds it there (`MaximizeArea`):
 
 ```java
-@Override
-public IReactControl createControl(ViewContext context) {
-	return _content.createControl(context.withScope(ChatScope.class, _scope));
-}
+ReactMaximizeRootControl root = new ReactMaximizeRootControl(context);
+ReactControl child = content.apply(context.withScope(ReactMaximizeRootControl.class, root));
 ```
 
-An element inside reads it with `context.getScope(ChatScope.class)`, which returns `null` outside of
-any scope. An inner scope of the same class hides the outer one.
+An element inside reads it with `context.getScope(ReactMaximizeRootControl.class)`, which returns
+`null` outside of any scope. An inner scope of the same class hides the outer one.
+
+A scope is for what the context really provides to everything inside - a surface, a root, a command
+scope. It is not a way to name which data a group of elements works on: that is a channel the
+elements share (`input="…"`), which a command can write and a page can bind.
 
 - An element that only declares a scope lays nothing out: it has exactly one child and returns its
-  control, as above. An element of the page between the two would take the options of a layout element
+  control. An element of the page between the two would take the options of a layout element
   upon itself and interrupt the fill contract.
 - An element with a setting of its own uses this setting first, then the scope, then a default.
 - An element that finds the wrong scope or none shows nothing, and nobody sees why. Log a warning where

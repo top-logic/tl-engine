@@ -10,7 +10,6 @@ import java.util.Set;
 
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.element.meta.ReferenceStorage;
-import com.top_logic.element.meta.StorageImplementation;
 import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.service.event.Modification;
 import com.top_logic.model.TLAssociation;
@@ -19,6 +18,7 @@ import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLReference;
 import com.top_logic.model.TLType;
+import com.top_logic.model.cache.TLModelCacheService;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.error.TopLogicException;
 
@@ -117,13 +117,32 @@ public class PersistentReference extends ConfiguredAttributeImpl implements TLRe
 
 	@Override
 	public Set<? extends TLObject> getReferers(TLObject element) {
-		StorageImplementation storageImplementation = getStorageImplementation();
-		if (!(storageImplementation instanceof ReferenceStorage)) {
-			// Cannot navigate backwards.
+		ReferenceStorage storage = referenceStorage();
+		if (storage == null) {
 			throw new TopLogicException(I18NConstants.ERROR_NO_REFERERS_AVAILABLE__REFERENCE.fill(this));
 		}
-		ReferenceStorage refStorage = (ReferenceStorage) storageImplementation;
-		return refStorage.getReferers(element, this);
+		return storage.getReferers(element, this);
+	}
+
+	@Override
+	public boolean supportsReferers() {
+		if (isAbstract()) {
+			return TLModelCacheService.getOperations().getDirectConcreteOverrides((TLReference) this).stream()
+				.allMatch(TLReference::supportsReferers);
+		}
+		return referenceStorage() != null;
+	}
+
+	/**
+	 * The {@link ReferenceStorage} of this reference, if it
+	 * {@link ReferenceStorage#supportsReferers(TLReference) supports backwards navigation},
+	 * <code>null</code> otherwise.
+	 */
+	private ReferenceStorage referenceStorage() {
+		if (getStorageImplementation() instanceof ReferenceStorage storage && storage.supportsReferers(this)) {
+			return storage;
+		}
+		return null;
 	}
 
 	/**

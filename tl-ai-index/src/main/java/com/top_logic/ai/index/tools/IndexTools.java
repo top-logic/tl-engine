@@ -25,13 +25,13 @@ import com.top_logic.ai.core.representation.AgentRepresentations.Level;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.ai.core.tools.model.TidResolver;
-import com.top_logic.ai.index.AiIndex;
-import com.top_logic.ai.index.AiIndexService;
-import com.top_logic.ai.index.query.Hit;
-import com.top_logic.ai.index.query.Hits;
-import com.top_logic.ai.index.query.SearchMode;
-import com.top_logic.ai.index.query.SearchRefusedException;
-import com.top_logic.ai.index.query.SearchRequest;
+import com.top_logic.search.SearchIndex;
+import com.top_logic.search.SearchIndexService;
+import com.top_logic.search.query.Hit;
+import com.top_logic.search.query.Hits;
+import com.top_logic.search.query.SearchMode;
+import com.top_logic.search.query.SearchRefusedException;
+import com.top_logic.search.query.SearchRequest;
 
 /**
  * The agent tools of the index: {@code index.search} and {@code index.similar}.
@@ -49,25 +49,45 @@ import com.top_logic.ai.index.query.SearchRequest;
  */
 public class IndexTools {
 
-	private final Supplier<AiIndex> _index;
+	/**
+	 * How many objects a tool answers when the model gives no limit; each hit costs the run the
+	 * context of its passage.
+	 */
+	public static final int DEFAULT_LIMIT = 10;
+
+	/** How many objects a tool answers at most, whatever limit the model gives. */
+	public static final int MAX_LIMIT = 50;
+
+	/** How the tools describe their limit parameter to the model. */
+	private static final String LIMIT_DESCRIPTION =
+		"How many objects to answer, default " + DEFAULT_LIMIT + ", at most " + MAX_LIMIT;
+
+	private final Supplier<SearchIndex> _index;
 
 	private final boolean _ofService;
 
 	/**
-	 * The tools of the application's {@link AiIndexService}.
+	 * The tools of the application's {@link SearchIndexService}.
 	 */
 	public IndexTools() {
-		_index = () -> AiIndexService.getInstance().index();
+		_index = () -> SearchIndexService.getInstance().index();
 		_ofService = true;
 	}
 
 	/**
 	 * The tools of the given index.
 	 */
-	public IndexTools(Supplier<AiIndex> index) {
+	public IndexTools(Supplier<SearchIndex> index) {
 		_index = index;
 		_ofService = false;
 	}
+
+	/**
+	 * How the tools describe their filter parameter to the model.
+	 */
+	private static final String FILTERS_DESCRIPTION = "Filters as \"name=value\" by an attribute with an"
+		+ " enumeration, reference or truth value: the name of the enumeration value, the id of the referenced"
+		+ " object or true/false, e.g. [\"kind=RISK\"]; several values of one name are alternatives";
 
 	/**
 	 * Searches the index.
@@ -82,13 +102,10 @@ public class IndexTools {
 			@P("What to look for, in your own words or the user's; any language") String query,
 			@P(value = "Qualified type names to search, e.g. [\"my:Statement\"]; omit for every indexed type",
 				required = false) List<String> types,
-			@P(value = "Ids of scope objects to search in, e.g. a project's id; omit for every scope you may read",
-				required = false) List<String> scopes,
-			@P(value = "Keyword filters as \"name=value\", e.g. [\"kind=RISK\"]; several values of one name are"
-				+ " alternatives", required = false) List<String> filters,
+			@P(value = FILTERS_DESCRIPTION, required = false) List<String> filters,
 			@P(value = "\"hybrid\" (default) for words and meaning, \"words\" for exact terms and codes, \"meaning\""
 				+ " for paraphrases", required = false) String mode,
-			@P(value = "How many objects to answer, default 10, at most 50", required = false) Integer limit,
+			@P(value = LIMIT_DESCRIPTION, required = false) Integer limit,
 			ToolExecutionContext context) {
 		if (query == null || query.isBlank()) {
 			return "error: Give the words to search for in 'query'.";
@@ -97,13 +114,13 @@ public class IndexTools {
 		if (searchMode == null) {
 			return "error: Unknown mode '" + mode + "'. Use hybrid, words or meaning.";
 		}
-		SearchRequest request = request(query, types, scopes, filters, searchMode, limit);
+		SearchRequest request = request(query, types, filters, searchMode, limit);
 		if (request == null) {
 			return "error: A filter must be written as name=value, e.g. kind=RISK.";
 		}
 		try {
 			ReadFilter reader = ReadFilter.of(context);
-			Hits hits = _index.get().search(request, reader.security());
+			Hits hits = IndexReadingList.register(_index.get().search(request, new RunSearchSecurity(reader.security())));
 			return render("Search for '" + query.strip() + "'", hits, reader);
 		} catch (SearchRefusedException ex) {
 			return "error: " + ex.getMessage();
@@ -122,10 +139,8 @@ public class IndexTools {
 			@P("The id of the object to start from, e.g. \"GenericObject:4711\"") String id,
 			@P(value = "Qualified type names to search, e.g. [\"my:Statement\"]; omit for every indexed type",
 				required = false) List<String> types,
-			@P(value = "Ids of scope objects to search in; omit for every scope you may read", required = false)
-			List<String> scopes,
-			@P(value = "Keyword filters as \"name=value\"", required = false) List<String> filters,
-			@P(value = "How many objects to answer, default 10, at most 50", required = false) Integer limit,
+			@P(value = FILTERS_DESCRIPTION, required = false) List<String> filters,
+			@P(value = LIMIT_DESCRIPTION, required = false) Integer limit,
 			ToolExecutionContext context) {
 		ReadFilter reader = ReadFilter.of(context);
 		ModelSecurity security = reader.security();
@@ -135,12 +150,13 @@ public class IndexTools {
 		} catch (IllegalArgumentException ex) {
 			return "error: " + ex.getMessage();
 		}
-		SearchRequest request = request(null, types, scopes, filters, SearchMode.HYBRID, limit);
+		SearchRequest request = request(null, types, filters, SearchMode.HYBRID, limit);
 		if (request == null) {
 			return "error: A filter must be written as name=value, e.g. kind=RISK.";
 		}
 		try {
-			Hits hits = _index.get().similar(object, request, security);
+			Hits hits =
+				IndexReadingList.register(_index.get().similar(object, request, new RunSearchSecurity(security)));
 			return render("Objects similar to " + ReadFilter.identityJson(object), hits, reader);
 		} catch (SearchRefusedException ex) {
 			return "error: " + ex.getMessage();
@@ -151,7 +167,7 @@ public class IndexTools {
 	 * Why the tools can do nothing in this run, or <code>null</code>.
 	 */
 	public String unavailable(ToolExecutionContext context) {
-		if (_ofService && !AiIndexService.Module.INSTANCE.isActive()) {
+		if (_ofService && !SearchIndexService.Module.INSTANCE.isActive()) {
 			return "This application has no search index.";
 		}
 		return null;
@@ -168,7 +184,7 @@ public class IndexTools {
 		}
 	}
 
-	private static SearchRequest request(String query, List<String> types, List<String> scopes, List<String> filters,
+	private static SearchRequest request(String query, List<String> types, List<String> filters,
 			SearchMode mode, Integer limit) {
 		Map<String, Set<String>> keywords = new HashMap<>();
 		if (filters != null) {
@@ -181,14 +197,18 @@ public class IndexTools {
 					.add(filter.substring(equals + 1).strip());
 			}
 		}
-		Set<String> scopeIds = new LinkedHashSet<>();
-		if (scopes != null) {
-			for (String scope : scopes) {
-				scopeIds.add(scope.strip());
-			}
+		return new SearchRequest(query, types == null ? Set.of() : Set.copyOf(types), keywords, mode,
+			limit(limit), 0, 0);
+	}
+
+	/**
+	 * The number of objects a tool answers for the limit the model gave.
+	 */
+	static int limit(Integer limit) {
+		if (limit == null || limit.intValue() <= 0) {
+			return DEFAULT_LIMIT;
 		}
-		return new SearchRequest(query, types == null ? Set.of() : Set.copyOf(types), scopeIds, keywords, mode,
-			limit == null ? SearchRequest.DEFAULT_LIMIT : limit, 0, 0);
+		return Math.min(limit.intValue(), MAX_LIMIT);
 	}
 
 	/**

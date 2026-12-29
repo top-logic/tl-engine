@@ -14,7 +14,6 @@ import com.top_logic.basic.StringServices;
 import com.top_logic.basic.db.schema.setup.config.SchemaConfiguration;
 import com.top_logic.basic.func.Function0;
 import com.top_logic.dob.schema.config.MetaObjectConfig;
-import com.top_logic.layout.form.declarative.DeclarativeFormBuilder;
 import com.top_logic.layout.form.values.DeclarativeFormOptions;
 
 /**
@@ -32,8 +31,8 @@ public class ColumnNamesOfContextTable extends Function0<List<String>> {
 	 * Creates a {@link ColumnNamesOfContextTable}.
 	 */
 	public ColumnNamesOfContextTable(DeclarativeFormOptions options) {
-		_schema = (SchemaConfiguration) options.get(DeclarativeFormBuilder.CONTEXT);
-		_model = (MetaObjectConfig) options.get(DeclarativeFormBuilder.FORM_MODEL);
+		_schema = (SchemaConfiguration) options.get(DeclarativeFormOptions.CONTEXT);
+		_model = (MetaObjectConfig) options.get(DeclarativeFormOptions.FORM_MODEL);
 	}
 
 	@Override

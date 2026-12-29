@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	A <table row-edit="SELECTED"> editing its rows one by one. A closed ticket is locked, so it cannot be
+	edited either; "Reopen" at its row unlocks it, as a change of the row that is still to be saved.
+	
+	The condition sees the edited values, but it does not lock the user out of the row being edited: a
+	row set to "Closed" stays selected and editable until it is saved. So does a row added with "Add"
+	that is set to "Closed" before it is saved for the first time. "Save row", Enter or selecting
+	another row saves the ticket, which then is locked and leaves the selection. The channel beside the
+	table names a new ticket only once it is saved.
+-->
+<view>
+	<channels>
+		<channel name="selected"/>
+	</channels>
+	<split-panel
+		orientation="horizontal"
+		resizable="true"
+	>
+		<panes>
+			<pane
+				size="65"
+				unit="%"
+			>
+				<panel>
+					<title>
+						<en>Tickets</en>
+						<de>Tickets</de>
+					</title>
+					<table
+						activate-as="ticket"
+						create-type="demo.tickets:Ticket"
+						observed-types="demo.tickets:Ticket"
+						on-remove="DELETE"
+						personalization-key="selectable-demo-editable-table"
+						row-edit="SELECTED"
+						selection="selected"
+						selection-mode="multi"
+						types="demo.tickets:Ticket"
+					>
+						<selectable>$row.get(`demo.tickets:Ticket#status`) != `demo.tickets:TicketStatus#closed`</selectable>
+						<columns>
+							<column
+								attribute="name"
+								sort="ASC"
+								width="280"
+							/>
+							<column attribute="status"/>
+							<column attribute="category"/>
+						</columns>
+						<rows>all(`demo.tickets:Ticket`)</rows>
+						<row-commands>
+							<command class="com.top_logic.layout.view.command.GenericViewCommand"
+								image="css:bi bi-arrow-counterclockwise"
+							>
+								<label>
+									<en>Reopen</en>
+									<de>Wiedereröffnen</de>
+								</label>
+								<executability>
+									<visible-if expr="$ticket.get(`demo.tickets:Ticket#status`) == `demo.tickets:TicketStatus#closed`"/>
+								</executability>
+								<with-transaction>
+									<execute-script function="$ticket.set(`demo.tickets:Ticket#status`, `demo.tickets:TicketStatus#open`)"/>
+								</with-transaction>
+							</command>
+						</row-commands>
+					</table>
+				</panel>
+			</pane>
+			<pane
+				size="35"
+				unit="%"
+			>
+				<panel with-inset="true">
+					<title>
+						<en>Selection</en>
+						<de>Auswahl</de>
+					</title>
+					<view-ref view="demo/selectable-demo/selection.view.xml">
+						<bind
+							channel="selection"
+							to="selected"
+						/>
+					</view-ref>
+				</panel>
+			</pane>
+		</panes>
+	</split-panel>
+</view>

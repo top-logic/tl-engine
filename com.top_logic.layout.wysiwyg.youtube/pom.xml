@@ -23,6 +23,10 @@
   <dependencies>
     <dependency>
       <groupId>com.top-logic</groupId>
+      <artifactId>tl-core-classic</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
       <artifactId>tl-model-wysiwyg</artifactId>
     </dependency>
   </dependencies>

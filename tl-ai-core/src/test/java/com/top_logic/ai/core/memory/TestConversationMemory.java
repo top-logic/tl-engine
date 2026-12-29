@@ -119,7 +119,7 @@ public class TestConversationMemory extends TestCase {
 
 		assertTrue(memory.shouldCompact());
 
-		CompactionResult result = memory.compact();
+		CompactionResult result = memory.compact("auto", RequestUsageListener.NONE);
 
 		assertNotNull(result);
 		assertTrue(result.messagesSummarized() > 0);
@@ -141,7 +141,7 @@ public class TestConversationMemory extends TestCase {
 		memory.add(userMsg("u2", "keep"));
 		memory.add(assistantMsg("a2", "keep"));
 
-		CompactionResult result = memory.compact("manual");
+		CompactionResult result = memory.compact("manual", RequestUsageListener.NONE);
 		assertEquals("manual", result.trigger());
 	}
 
@@ -258,7 +258,7 @@ public class TestConversationMemory extends TestCase {
 
 		int overhead = 50_000 - estimate(memory.messages().subList(0, 3));
 
-		memory.compact();
+		memory.compact("auto", RequestUsageListener.NONE);
 
 		// The baseline counted the messages that are gone; what the request cost besides them
 		// stays.
@@ -297,7 +297,7 @@ public class TestConversationMemory extends TestCase {
 		measure(memory, 400);
 		int before = memory.estimateTokens();
 
-		CompactionResult result = memory.compact("proactive");
+		CompactionResult result = memory.compact("proactive", RequestUsageListener.NONE);
 
 		assertEquals(List.of(600), strategy._targets);
 		assertEquals(before, result.tokensBefore());
@@ -314,7 +314,7 @@ public class TestConversationMemory extends TestCase {
 		fill(memory);
 		int before = estimate(memory.messages());
 
-		CompactionResult result = memory.compact();
+		CompactionResult result = memory.compact("auto", RequestUsageListener.NONE);
 
 		assertEquals(List.of(1_000), strategy._targets);
 		assertEquals(before, result.tokensBefore());
@@ -333,7 +333,7 @@ public class TestConversationMemory extends TestCase {
 		fill(memory);
 		measure(memory, 1_200);
 
-		memory.compact();
+		memory.compact("auto", RequestUsageListener.NONE);
 
 		assertEquals(List.of(250), strategy._targets);
 		List<Message> compacted = memory.messages();
@@ -369,9 +369,9 @@ public class TestConversationMemory extends TestCase {
 
 		@Override
 		public CompactionResult compact(List<Message> messages, int targetTokens, TokenEstimator estimator,
-				int tokensBefore) {
+				int tokensBefore, RequestUsageListener usage) {
 			_targets.add(targetTokens);
-			return new TruncatingStrategy(2).compact(messages, targetTokens, estimator, tokensBefore);
+			return new TruncatingStrategy(2).compact(messages, targetTokens, estimator, tokensBefore, usage);
 		}
 	}
 

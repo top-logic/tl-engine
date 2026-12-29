@@ -150,6 +150,10 @@
    (WCAG 2.5.5, Ticket 30630); Maße und Layout bleiben. */
 /* @tl-touch-target: .tl-button--icon */
 
+/* Ein Knopf mit Beschriftung ist breit genug; auf reinen Finger-Geräten wächst seine Trefffläche nach oben und unten
+   auf size-touch-target, zur Seite nicht (#30940). Ein Link-Knopf steht im Text und wächst nicht in dessen Zeilen. */
+/* @tl-touch-target: .tl-button:not(.tl-button--icon, .tl-button--link) within none 0 */
+
 /* --- Zustände als Attribute --------------------------------------------- */
 
 .tl-button[aria-pressed="true"] {
@@ -229,4 +233,12 @@
 @keyframes tl-button-busy {
   from { opacity: 1; }
   to { opacity: 0.4; }
+}
+
+/* Ein Avatar im Button (Menüauslöser des Kontos, avatar.contract.md) ist ein kleines Bedienelement, size-control-sm
+   groß, in jeder Größe des Avatars: der Button bleibt so hoch wie seine Nachbarn (size-control), und die Fläche beim
+   Zeigen umgibt den Kreis (#30935). */
+.tl-button .tl-avatar {
+  width: var(--tl-size-control-sm);
+  height: var(--tl-size-control-sm);
 }

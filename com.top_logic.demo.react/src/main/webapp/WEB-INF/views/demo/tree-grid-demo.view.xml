@@ -33,6 +33,13 @@
 	channel, so the selected row stays selected across the switches between view and edit mode. "Add"
 	adds a deliverable to the selected scope: the type is the abstract "Deliverable", so the menu of
 	the button offers its concrete types (prototype, report, specification).
+	
+	The copy button at the end of a row adds a copy of the row as its next sibling, wherever "Add"
+	could add a row of its type to the row's parent: a milestone in "All rows", a deliverable in
+	"Selected row". The copy is created and inserted like a row added there, holds the values entered
+	in its source, and is stored on "Save" or dropped on "Cancel". A scope and a ticket get no copy,
+	because their parent gets no new row of their type; the tickets of a milestone are no parts of it
+	(a backwards reference) and stay with the source.
 -->
 <view>
 	<channels>

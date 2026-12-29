@@ -55,7 +55,7 @@ One object the agent knows by its id is changed with the object tools `updateObj
 
 ## Managing user interfaces
 
-The agent knows the available view templates and creates views: it reads the schema of a template (which parameters it expects) and produces a view with the settings asked for (`listLayoutTemplates`, `getLayout`, `createLayout`). With `tl-ai-views` it builds and changes `.view.xml` views of the React UI, checked by the engine before anything is written and recorded as change sets it can undo.
+In an application with the classic UI (`tl-ai-classic`), the agent knows the available layout templates and creates views: it reads the schema of a template (which parameters it expects) and produces a view with the settings asked for (`listLayoutTemplates`, `getLayoutTemplateSchema`, `getLayout`, `createLayout`). With `tl-ai-views` it builds and changes `.view.xml` views of the React UI, checked by the engine before anything is written and recorded as change sets it can undo.
 
 *Example: "Create a table of all open orders" or "Which view templates are there?"*
 

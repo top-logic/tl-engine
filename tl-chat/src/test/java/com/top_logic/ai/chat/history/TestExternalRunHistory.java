@@ -16,6 +16,7 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
 
+import com.top_logic.ai.chat.layout.ConversationRuntimes;
 import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.ai.core.agent.StopReason;
@@ -100,6 +101,7 @@ public class TestExternalRunHistory extends BasicTestCase {
 		return KBSetup.getSingleKBTest(
 			ServiceTestSetup.createSetup(new TestSuite(TestExternalRunHistory.class),
 				ModelService.Module.INSTANCE,
-				AgentExecutionStore.Module.INSTANCE));
+				AgentExecutionStore.Module.INSTANCE,
+				ConversationRuntimes.Module.INSTANCE));
 	}
 }

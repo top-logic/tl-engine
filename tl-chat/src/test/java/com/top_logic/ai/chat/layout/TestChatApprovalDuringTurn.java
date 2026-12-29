@@ -99,7 +99,7 @@ public class TestChatApprovalDuringTurn extends BasicTestCase {
 		_previous = subSession.getPerson();
 		subSession.setPerson(account);
 		_store = new UserInteractionStore();
-		_chat = new TaskProgressTracker().activeChat();
+		_chat = ConversationRuntimes.detached().chatState(account);
 	}
 
 	@Override
@@ -244,7 +244,7 @@ public class TestChatApprovalDuringTurn extends BasicTestCase {
 		catalog.register(new WriteTool());
 		catalog.freeze();
 		ApprovalCallback approval =
-			ChatProcessor.buildToolContext(_store, new TaskProgressTracker(), _chat, null, token)
+			ChatProcessor.buildToolContext(_store, RunOrigin.window(TLContextManager.getSubSession(), account), _chat, null, token)
 				.approval();
 		ToolContext context = new ToolContext(asksForWrites(), approval, TransactionScope.NOOP, token);
 		AgentLoop loop = new AgentLoop(new AgentParams(MODEL, "You write.", 10,

@@ -10,12 +10,6 @@
 <view>
 	<channels>
 		<channel name="selectedEvent"/>
-		<!--
-			The chat composer's unsent text. Declared so this page loads on its own; inside the shell
-			app.view.xml binds its own channel of that name over this one, and "Ask about this" then
-			writes the draft of the chat on the other nav item (Issue #440).
-		-->
-		<channel name="chatDraft"/>
 	</channels>
 
 	<split-panel
@@ -72,14 +66,14 @@
 								<null-input-disabled/>
 							</executability>
 							<execute-script>
-								<function><![CDATA[{
+								<function><![CDATA[chatNew($event, {
 									"en": "How is the event “" + $event.get(`demo.events:Named#name`)
 										+ "” doing - registrations, budget and open invoices?",
 									"de": "Wie steht die Veranstaltung „" + $event.get(`demo.events:Named#name`)
 										+ "“ - Anmeldungen, Budget und offene Rechnungen?"
-								}.internationalize()]]></function>
+								}.internationalize())]]></function>
 								<with-result>
-									<write-channel name="chatDraft"/>
+									<show-object/>
 								</with-result>
 							</execute-script>
 						</generic-command>

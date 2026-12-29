@@ -5,6 +5,7 @@
  */
 package com.top_logic.model.search.expr.config.operations.binary;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -21,6 +22,7 @@ import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.json.JsonUtilities;
+import com.top_logic.basic.io.binary.AbstractBinaryData;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.io.binary.BinaryDataSourceProxy;
@@ -179,14 +181,35 @@ public class Binary extends GenericMethod {
 		return new CustomData(name, contentType) {
 			@Override
 			public void deliverTo(OutputStream out) throws IOException {
-				try (Writer w = new OutputStreamWriter(out, charset)) {
-					w.write(asString(data));
+				byte[] content = content();
+				try (out) {
+					out.write(content);
 				}
+			}
+
+			/**
+			 * Reads directly from memory, since the text is completely available without producing it
+			 * in a separate thread.
+			 */
+			@Override
+			public InputStream getStream() throws IOException {
+				return new ByteArrayInputStream(content());
+			}
+
+			private byte[] content() throws IOException {
+				return asString(data).getBytes(charset);
 			}
 		};
 	}
 
-	private abstract static class CustomData implements BinaryData {
+	/**
+	 * {@link BinaryData} written by {@link #deliverTo(OutputStream)}, of unknown size.
+	 * 
+	 * <p>
+	 * Equality is the one of every {@link BinaryData}: name, content type and content.
+	 * </p>
+	 */
+	private abstract static class CustomData extends AbstractBinaryData {
 		private final String _name;
 
 		private final MimeType _contentType;

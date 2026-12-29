@@ -5,7 +5,7 @@
    Avatar oder Icon, dann den Zeilen (primär, sekundär) und hinten Metadaten oder einem Badge; neben dem Knopf steht
    der Auslöser der Befehle des Eintrags, ein Icon-Knopf, der über tl-reveal-on-hover (layout.css) beim Zeigen und
    bei Tastaturfokus erscheint. Zustände sind Attribute: aria-current="true" am Knopf des gewählten Eintrags (Markenton
-   und Kante, wie Baum, Tabelle und Sidebar). Einklappen und Schublade hat die Liste nicht selbst: sie steht dafür in
+   und Kante, wie Baum, Tabelle und Sidebar), data-tl-state~="locked" am Eintrag, der sich nicht auswählen lässt. Einklappen und Schublade hat die Liste nicht selbst: sie steht dafür in
    einer tl-side-rail. Die Liste setzt keine Fläche und keinen Rand: sie füllt, was ihr Ort ihr gibt. Die Typo tragen die Elemente (tl-type-*), von außen. */
 
 .tl-list {
@@ -104,18 +104,19 @@
 }
 .tl-list__item[hidden] { display: none; }
 
-.tl-list__item:hover {
+/* Die Flächen eines Eintrags stehen in :where: eine Datei, die auf ihn gezogen wird, färbt ihn (drag.css). */
+:where(.tl-list__item:not([data-tl-state~="locked"]):hover) {
   background: var(--tl-surface-interactive-hover);
 }
 
 /* Gewählt: Markenton und Kante (innerer Schatten an der Anfangsseite in LTR, kein border-left), wie im Baum und in der
    Sidebar; Zeigen auf den gewählten Eintrag hebt die Fläche eine Stufe. */
-.tl-list__item:has(> .tl-list__main[aria-current="true"]) {
+:where(.tl-list__item:has(> .tl-list__main[aria-current="true"])) {
   background: var(--tl-surface-selected);
   box-shadow: inset var(--tl-border-width-accent) 0 0 0 var(--tl-border-selected);
 }
 
-.tl-list__item:has(> .tl-list__main[aria-current="true"]):hover {
+:where(.tl-list__item:has(> .tl-list__main[aria-current="true"]):hover) {
   background: var(--tl-surface-selected-hover);
 }
 
@@ -169,6 +170,13 @@
 .tl-list__item > .tl-list__trailing {
   margin-inline-end: var(--tl-space-control-x);
   cursor: pointer;
+}
+
+/* Gesperrt: nicht auswählbar — kein Zeigen (oben) und keine Hand. Die Befehle des Eintrags und Bedienelemente in seiner
+   Vorlage behalten ihren eigenen Zeiger. */
+.tl-list__item[data-tl-state~="locked"] > .tl-list__main,
+.tl-list__item[data-tl-state~="locked"] > .tl-list__trailing {
+  cursor: default;
 }
 
 /* Die Zeilen nehmen den Rest; jede steht auf einer Zeile und endet mit Ellipse. */

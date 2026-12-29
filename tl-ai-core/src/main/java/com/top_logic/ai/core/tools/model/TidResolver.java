@@ -5,10 +5,11 @@
  */
 package com.top_logic.ai.core.tools.model;
 
-import java.util.function.Predicate;
+import java.util.function.Function;
 
 import com.top_logic.basic.IdentifierUtil;
 import com.top_logic.basic.TLID;
+import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.dob.MetaObject;
 import com.top_logic.dob.meta.MOClass;
 import com.top_logic.dob.meta.MORepository;
@@ -18,6 +19,8 @@ import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.wrap.WrapperFactory;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.model.TLObject;
+import com.top_logic.ai.core.document.ObjectFiles;
+import com.top_logic.ai.core.execution.model.AgentFile;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.ReadFilter;
 
@@ -40,6 +43,11 @@ import com.top_logic.ai.core.security.ReadFilter;
  * therefore mandatory and there is no single-argument form: a tool cannot reach an object with the
  * run's identity without having said whose rights apply. What it then discloses about the object is
  * {@link ReadFilter}'s job.
+ * </p>
+ *
+ * <p>
+ * An {@link AgentFile} whose time has passed does not exist for a run, also while it waits to be
+ * deleted: no method of this class resolves it.
  * </p>
  *
  * <p>
@@ -75,7 +83,7 @@ public final class TidResolver {
 	 *         read. The message says which of those it is; see {@link TidDiagnostics}.
 	 */
 	public static TLObject resolve(String tid, ModelSecurity security) {
-		return resolve(tid, security, security == null ? null : security::canRead);
+		return access(tid, security, obj -> security.canRead(obj) ? obj : null);
 	}
 
 	/**
@@ -98,10 +106,40 @@ public final class TidResolver {
 	 *         discover.
 	 */
 	public static TLObject resolveDiscoverable(String tid, ModelSecurity security) {
-		return resolve(tid, security, security == null ? null : security::canDiscover);
+		return access(tid, security, obj -> security.canDiscover(obj) ? obj : null);
 	}
 
-	private static TLObject resolve(String tid, ModelSecurity security, Predicate<TLObject> visible) {
+	/**
+	 * Resolves the given TID to the file of the object it names, if the principal may read it.
+	 *
+	 * <p>
+	 * Which objects have a file, and which one it is, is decided by
+	 * {@link ObjectFiles#fileOf(TLObject, ModelSecurity)}. An object without a file is reported exactly
+	 * like one the principal may not read and like one that does not exist, as by
+	 * {@link #resolve(String, ModelSecurity)}.
+	 * </p>
+	 *
+	 * @param tid
+	 *        The identifier in the format {@code "TypeName:id"}.
+	 * @param security
+	 *        The rights of the run's principal.
+	 * @return The file, never {@code null}.
+	 * @throws IllegalArgumentException
+	 *         If the TID is malformed, names no existing object, or names one that has no file the
+	 *         principal may read.
+	 */
+	public static BinaryData resolveFile(String tid, ModelSecurity security) {
+		return access(tid, security, obj -> security.canRead(obj) ? ObjectFiles.fileOf(obj, security) : null);
+	}
+
+	/**
+	 * Looks the given TID up and answers what the given function delivers for the object.
+	 *
+	 * @param access
+	 *        Delivers the part of the object the principal gets, <code>null</code> to refuse the TID
+	 *        like one naming no object.
+	 */
+	private static <T> T access(String tid, ModelSecurity security, Function<TLObject, T> access) {
 		if (tid == null || tid.isEmpty()) {
 			throw new IllegalArgumentException(TidDiagnostics.explain(tid, TidDiagnostics.Types.NONE));
 		}
@@ -145,8 +183,9 @@ public final class TidResolver {
 		if (ko == null) {
 			throw new IllegalArgumentException(diagnosis(identifier, kb));
 		}
-		TLObject result = WrapperFactory.getWrapper(ko);
-		if (!visible.test(result)) {
+		TLObject object = WrapperFactory.getWrapper(ko);
+		T result = object instanceof AgentFile file && file.isExpired() ? null : access.apply(object);
+		if (result == null) {
 			throw new IllegalArgumentException(diagnosis(identifier, kb));
 		}
 		return result;
@@ -172,7 +211,8 @@ public final class TidResolver {
 
 	/**
 	 * The one answer for every identifier that does not resolve - a malformed one, one naming no
-	 * object, and one naming an object that is not this principal's to see.
+	 * object, one naming an object that is not this principal's to see, and one naming an object
+	 * without a file where a file is asked for.
 	 *
 	 * <p>
 	 * One method, called from every refusing branch, so that "not yours to see" and "no such

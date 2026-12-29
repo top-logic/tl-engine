@@ -5,10 +5,14 @@
  -->
 <application xmlns:config="http://www.top-logic.com/ns/config/6.0">
 	<services>
-		<!-- The project-knowledge model the index tests write and search. -->
+		<!--
+			The model of the index tests (from the tests of tl-search) and a material with an agent
+			representation, for the tests of the tools.
+		-->
 		<config service-class="com.top_logic.util.model.ModelService">
 			<instance>
 				<declarations>
+					<declaration file="/WEB-INF/model/test.searchindex.model.xml"/>
 					<declaration file="/WEB-INF/model/test.aiindex.model.xml"/>
 				</declarations>
 			</instance>

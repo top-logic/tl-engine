@@ -22,6 +22,7 @@ import com.top_logic.basic.config.annotation.defaults.LongDefault;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.layout.configedit.ConfigFieldModel;
+import com.top_logic.layout.configedit.ConfigValidation;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.form.model.FieldModelListener;
 
@@ -98,6 +99,174 @@ public class TestConfigFieldModel extends TestCase {
 		Integer getNullableCount();
 
 		void setNullableCount(Integer value);
+	}
+
+	/** Values of {@link MandatoryConfig#getLevel()}. */
+	public enum Level {
+		/** The first constant, which stands in for a missing value. */
+		LOW,
+
+		/** Another constant. */
+		HIGH;
+	}
+
+	/** Configuration with mandatory properties of several types, none of them set initially. */
+	public interface MandatoryConfig extends ConfigurationItem {
+
+		/** Property name for {@link #getLevel()}. */
+		String LEVEL = "level";
+
+		/** Property name for {@link #getDefaultLevel()}. */
+		String DEFAULT_LEVEL = "defaultLevel";
+
+		/** Property name for {@link #getAmount()}. */
+		String AMOUNT = "amount";
+
+		/** Property name for {@link #getLongAmount()}. */
+		String LONG_AMOUNT = "longAmount";
+
+		/** Property name for {@link #getText()}. */
+		String TEXT = "text";
+
+		/** Property name for {@link #isEnabled()}. */
+		String ENABLED = "enabled";
+
+		/** A mandatory enum. */
+		@Name(LEVEL)
+		@Mandatory
+		Level getLevel();
+
+		/** An enum with its first constant as default. */
+		@Name(DEFAULT_LEVEL)
+		Level getDefaultLevel();
+
+		/** A mandatory number. */
+		@Name(AMOUNT)
+		@Mandatory
+		int getAmount();
+
+		/** A mandatory long number. */
+		@Name(LONG_AMOUNT)
+		@Mandatory
+		long getLongAmount();
+
+		/** A mandatory text. */
+		@Name(TEXT)
+		@Mandatory
+		String getText();
+
+		/** A mandatory flag. */
+		@Name(ENABLED)
+		@Mandatory
+		boolean isEnabled();
+	}
+
+	private static ConfigFieldModel mandatoryModel(MandatoryConfig config, String property) {
+		return new ConfigFieldModel(config, config.descriptor().getProperty(property));
+	}
+
+	private static boolean isMissing(MandatoryConfig config, String property) {
+		return ConfigValidation.check(config).violations().stream()
+			.anyMatch(violation -> violation.property().getPropertyName().equals(property));
+	}
+
+	/**
+	 * An unset mandatory property is an empty field, and the first value entered is stored, also if
+	 * it is the one {@link ConfigurationItem#value(PropertyDescriptor)} answers while there is none.
+	 */
+	public void testUnsetMandatoryPropertyIsEmpty() {
+		assertStoresSubstitute(MandatoryConfig.LEVEL, Level.LOW, Level.LOW);
+		// The number input hands back its own number type.
+		assertStoresSubstitute(MandatoryConfig.AMOUNT, Long.valueOf(0), Integer.valueOf(0));
+		assertStoresSubstitute(MandatoryConfig.LONG_AMOUNT, Double.valueOf(0), Long.valueOf(0));
+	}
+
+	private void assertStoresSubstitute(String name, Object input, Object stored) {
+		MandatoryConfig config = TypedConfiguration.newConfigItem(MandatoryConfig.class);
+		PropertyDescriptor property = config.descriptor().getProperty(name);
+		assertEquals("What the configuration answers without a value.", stored, config.value(property));
+
+		ConfigFieldModel model = mandatoryModel(config, name);
+		assertNull(name, model.getValue());
+		assertFalse(name, model.isDirty());
+		assertTrue(name, isMissing(config, name));
+
+		java.util.List<Object> changes = new java.util.ArrayList<>();
+		model.addListener(new FieldModelListener() {
+			@Override
+			public void onValueChanged(FieldModel source, Object oldValue, Object newValue) {
+				changes.add(oldValue);
+				changes.add(newValue);
+			}
+
+			@Override
+			public void onEditabilityChanged(FieldModel source, boolean editable) {
+				// Ignored.
+			}
+
+			@Override
+			public void onValidationChanged(FieldModel source) {
+				// Ignored.
+			}
+		});
+
+		model.setValue(input);
+		assertEquals(name, stored, model.getValue());
+		assertTrue(name, config.valueSet(property));
+		assertFalse(name, isMissing(config, name));
+		assertEquals(name, java.util.Arrays.asList(null, stored), changes);
+
+		changes.clear();
+		config.reset(property);
+		assertNull("Without a value again.", model.getValue());
+		assertEquals(name, java.util.Arrays.asList(stored, null), changes);
+	}
+
+	/** Clearing an empty mandatory field that needs a value is refused and stores nothing. */
+	public void testClearingAnUnsetMandatoryProperty() {
+		MandatoryConfig config = TypedConfiguration.newConfigItem(MandatoryConfig.class);
+		ConfigFieldModel model = mandatoryModel(config, MandatoryConfig.AMOUNT);
+
+		model.setValue(null);
+
+		assertNotNull(model.getInputError());
+		assertTrue(isMissing(config, MandatoryConfig.AMOUNT));
+	}
+
+	/** An empty text entered into an empty mandatory field is no value. */
+	public void testUnsetMandatoryText() {
+		MandatoryConfig config = TypedConfiguration.newConfigItem(MandatoryConfig.class);
+		ConfigFieldModel model = mandatoryModel(config, MandatoryConfig.TEXT);
+		assertNull(model.getValue());
+
+		model.setValue("");
+		assertFalse(config.valueSet(model.getProperty()));
+		assertTrue(isMissing(config, MandatoryConfig.TEXT));
+
+		model.setValue("a");
+		assertEquals("a", config.getText());
+		model.setValue("");
+		assertEquals("", model.getValue());
+		assertTrue("A cleared text is missing.", isMissing(config, MandatoryConfig.TEXT));
+	}
+
+	/** A checkbox shows no missing value. */
+	public void testUnsetMandatoryFlag() {
+		MandatoryConfig config = TypedConfiguration.newConfigItem(MandatoryConfig.class);
+		ConfigFieldModel model = mandatoryModel(config, MandatoryConfig.ENABLED);
+
+		assertEquals(Boolean.FALSE, model.getValue());
+		assertTrue(isMissing(config, MandatoryConfig.ENABLED));
+	}
+
+	/** A property that is not mandatory shows its default. */
+	public void testUnsetOptionalPropertyShowsItsDefault() {
+		MandatoryConfig config = TypedConfiguration.newConfigItem(MandatoryConfig.class);
+		ConfigFieldModel model = mandatoryModel(config, MandatoryConfig.DEFAULT_LEVEL);
+		assertEquals(Level.LOW, model.getValue());
+
+		model.setValue(Level.LOW);
+		assertFalse("The default is not written.", config.valueSet(model.getProperty()));
 	}
 
 	/**

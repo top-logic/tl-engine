@@ -8,7 +8,6 @@ package com.top_logic.model.form.definition;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
-import com.top_logic.model.form.implementation.SeparatorDefinitionTemplateProvider;
 
 /**
  * A definition of a separator. {@link TagName} is "separator".
@@ -16,7 +15,7 @@ import com.top_logic.model.form.implementation.SeparatorDefinitionTemplateProvid
  * @author <a href="mailto:iwi@top-logic.com">Isabell Wittich</a>
  */
 @TagName("separator")
-public interface SeparatorDefinition extends FormElement<SeparatorDefinitionTemplateProvider> {
+public interface SeparatorDefinition extends FormElement<FormElementDisplay> {
 
 	/** Configuration name for the value of the {@link #getVisible()}. */
 	String VISIBLE_NAME = "visible";

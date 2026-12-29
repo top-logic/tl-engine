@@ -25,6 +25,7 @@ import com.top_logic.basic.config.template.parser.ParseException;
 import com.top_logic.basic.util.I18NBundle;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResourcesModule;
+import com.top_logic.gui.config.ApplicationCustomizations;
 import com.top_logic.layout.form.values.edit.ResourceScope;
 import com.top_logic.layout.form.values.edit.annotation.UseTemplate;
 
@@ -70,7 +71,7 @@ public class TestResourceTemplates extends TestCase {
 					continue;
 				}
 
-				if (clazz.getAnnotation(UseTemplate.class) != null) {
+				if (ApplicationCustomizations.getInstance().getAnnotation(clazz, UseTemplate.class) != null) {
 					// This is another form of resource templates for generating input UIs.
 					continue;
 				}

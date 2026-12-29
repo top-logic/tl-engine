@@ -1,0 +1,206 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Documents created from the templates of their kind.
+	
+	DocumentBase holds what a document and the draft of the create dialog have in common. Its optional
+	reference "kind" is read by the derived heading, by the visibility of the approver and by the check
+	of the validity, all through DocumentBase#kind. DocumentDraft, the type of the object edited in the
+	create dialog, overrides "kind" to make it mandatory and adds the choice of templates, whose
+	options read DocumentBase#kind as well. In the form of a draft, all of them follow the overriding
+	reference DocumentDraft#kind.
+-->
+<model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
+	<modules>
+		<module name="demo.templates">
+			<class name="DocumentKind">
+				<annotations>
+					<main-properties properties="name, approvalRequired, maxValidity"/>
+				</annotations>
+				<attributes>
+					<property name="name"
+						mandatory="true"
+						type="tl.core:String"
+					/>
+					<property name="approvalRequired"
+						type="tl.core:Boolean"
+					/>
+					<!-- Without a value, the validity of the documents of this kind is not limited. -->
+					<property name="maxValidity"
+						type="tl.core:Integer"
+					>
+						<annotations>
+							<value-range min="1.0"/>
+						</annotations>
+					</property>
+					<reference name="templates"
+						composite="true"
+						kind="forwards"
+						multiple="true"
+						ordered="true"
+						type="Template"
+					/>
+				</attributes>
+			</class>
+			<class name="Template">
+				<annotations>
+					<main-properties properties="name, text"/>
+				</annotations>
+				<attributes>
+					<property name="name"
+						mandatory="true"
+						type="tl.core:String"
+					/>
+					<property name="text"
+						type="tl.core:String"
+					>
+						<annotations>
+							<multi-line rows="4"/>
+						</annotations>
+					</property>
+				</attributes>
+			</class>
+			<class name="DocumentBase">
+				<attributes>
+					<property name="name"
+						mandatory="true"
+						type="tl.core:String"
+					/>
+					<!-- Optional: a document outlives the deletion of its kind. -->
+					<reference name="kind"
+						kind="forwards"
+						type="DocumentKind"
+					/>
+					<property name="heading"
+						type="tl.core:String"
+					>
+						<annotations>
+							<storage-algorithm>
+								<query>
+									<expr><![CDATA[document -> {
+	kind = $document.get(`demo.templates:DocumentBase#kind`);
+	name = $document.get(`demo.templates:DocumentBase#name`);
+	$kind == null ? $name : $kind.get(`demo.templates:DocumentKind#name`) + ": " + ($name == null ? "" : $name);
+}]]></expr>
+								</query>
+							</storage-algorithm>
+						</annotations>
+					</property>
+					<!-- In days, checked against the maximum of the kind. -->
+					<property name="validity"
+						type="tl.core:Integer"
+					>
+						<annotations>
+							<value-range min="1.0"/>
+							<constraints>
+								<constraint>
+									<check><![CDATA[document -> attribute -> {
+	validity = $document.get($attribute);
+	kind = $document.get(`demo.templates:DocumentBase#kind`);
+	maximum = $kind == null ? null : $kind.get(`demo.templates:DocumentKind#maxValidity`);
+	if ($validity != null and $maximum != null and $validity > $maximum,
+		#("A document of the kind \"{0}\" is valid for at most {1} days."@en, "Ein Dokument der Art „{0}“ gilt höchstens {1} Tage."@de).fill($kind.get(`demo.templates:DocumentKind#name`), $maximum),
+		null)
+}]]></check>
+								</constraint>
+							</constraints>
+						</annotations>
+					</property>
+					<!-- Asked for, and then mandatory, only if the kind requires an approval. -->
+					<reference name="approver"
+						kind="forwards"
+						type="tl.accounts:Person"
+					>
+						<annotations>
+							<dynamic-visibility>
+								<mode-selector><![CDATA[document -> {
+	kind = $document.get(`demo.templates:DocumentBase#kind`);
+	$kind != null and $kind.get(`demo.templates:DocumentKind#approvalRequired`) == true ? "mandatory" : "hidden";
+}]]></mode-selector>
+							</dynamic-visibility>
+						</annotations>
+					</reference>
+				</attributes>
+			</class>
+			<class name="Document">
+				<annotations>
+					<main-properties properties="heading, validity, approver"/>
+				</annotations>
+				<generalizations>
+					<generalization type="DocumentBase"/>
+				</generalizations>
+				<attributes>
+					<reference name="sections"
+						composite="true"
+						kind="forwards"
+						multiple="true"
+						ordered="true"
+						type="Section"
+					/>
+				</attributes>
+			</class>
+			<class name="Section">
+				<annotations>
+					<main-properties properties="name, text"/>
+				</annotations>
+				<attributes>
+					<property name="name"
+						mandatory="true"
+						type="tl.core:String"
+					/>
+					<property name="text"
+						type="tl.core:String"
+					>
+						<annotations>
+							<multi-line rows="4"/>
+						</annotations>
+					</property>
+				</attributes>
+			</class>
+			<!-- The object of the create dialog; it is never stored, its input becomes a Document. -->
+			<class name="DocumentDraft">
+				<generalizations>
+					<generalization type="DocumentBase"/>
+				</generalizations>
+				<attributes>
+					<!--
+						Another kind drops the chosen templates it does not offer, and the approver if it
+						requires no approval.
+					-->
+					<reference name="kind"
+						kind="forwards"
+						mandatory="true"
+						override="true"
+						type="DocumentKind"
+					>
+						<annotations>
+							<value-listeners>
+								<listener>
+									<value-changed><![CDATA[draft -> attribute -> oldValue -> newValue -> {
+	offered = $newValue == null ? [] : $newValue.get(`demo.templates:DocumentKind#templates`);
+	$draft.set(`demo.templates:DocumentDraft#templates`,
+		$draft.get(`demo.templates:DocumentDraft#templates`).filter(t -> $offered.containsElement($t)));
+	if ($newValue == null or $newValue.get(`demo.templates:DocumentKind#approvalRequired`) != true,
+		$draft.set(`demo.templates:DocumentBase#approver`, null));
+}]]></value-changed>
+								</listener>
+							</value-listeners>
+						</annotations>
+					</reference>
+					<reference name="templates"
+						kind="forwards"
+						multiple="true"
+						ordered="true"
+						type="Template"
+					>
+						<annotations>
+							<options>
+								<options-by-expression function="draft -> $draft.get(`demo.templates:DocumentBase#kind`).get(`demo.templates:DocumentKind#templates`)"/>
+							</options>
+						</annotations>
+					</reference>
+				</attributes>
+			</class>
+		</module>
+	</modules>
+</model>

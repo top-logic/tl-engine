@@ -5,7 +5,6 @@
  */
 package com.top_logic.util.sched.task.schedule.legacy;
 
-import static com.top_logic.layout.form.template.model.Templates.*;
 import static com.top_logic.util.sched.task.schedule.legacy.LegacySchedulesCommon.*;
 
 import java.util.Calendar;
@@ -23,12 +22,6 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.defaults.LongDefault;
 import com.top_logic.basic.config.format.MillisFormat;
 import com.top_logic.basic.time.CalendarUtil;
-import com.top_logic.basic.time.TimeUtil;
-import com.top_logic.basic.util.NumberUtil;
-import com.top_logic.html.template.HTMLTemplateFragment;
-import com.top_logic.layout.form.FormField;
-import com.top_logic.layout.form.model.FormFactory;
-import com.top_logic.layout.form.model.FormGroup;
 import com.top_logic.util.sched.task.TaskCommon;
 import com.top_logic.util.sched.task.impl.TaskImpl;
 import com.top_logic.util.sched.task.schedule.AbstractSchedulingAlgorithm;
@@ -198,34 +191,6 @@ public class LegacyMonthlySchedule extends AbstractSchedulingAlgorithm<LegacyMon
 
 	}
 
-	/**
-	 * The name of the {@link FormField} presenting {@link Config#isPeriodically()}.
-	 */
-	public static final String NAME_FIELD_PERIODICALLY = NAME_FIELD_PREFIX + "Periodically";
-
-	/**
-	 * The name of the {@link FormField} presenting {@link Config#getInterval()}.
-	 */
-	public static final String NAME_FIELD_INTERVAL = NAME_FIELD_PREFIX + "Interval";
-
-	/**
-	 * The name of the {@link FormField} presenting {@link Config#getDays()}.
-	 */
-	public static final String NAME_FIELD_DAYMASK = NAME_FIELD_PREFIX + "Daymask";
-
-	/**
-	 * The name of the {@link FormField} presenting either {@link Config#getHour()} and
-	 * {@link Config#getMinute()} or {@link Config#getStartHour()} and
-	 * {@link Config#getStartMinute()}.
-	 */
-	public static final String NAME_FIELD_TIME = NAME_FIELD_PREFIX + "Time";
-
-	/**
-	 * The name of the {@link FormField} presenting {@link Config#getStopHour()} and
-	 * {@link Config#getStopMinute()}.
-	 */
-	public static final String NAME_FIELD_STOP_TIME = NAME_FIELD_PREFIX + "StopTime";
-
 	// Fields are only 'protected' and not 'private', because thats how they were in TaskImpl.
 	// This allows subclass of TaskImpl that use these fields to easily migrate by
 	// subclassing the corresponding LegacyFooSchedule class and using these fields.
@@ -358,40 +323,39 @@ public class LegacyMonthlySchedule extends AbstractSchedulingAlgorithm<LegacyMon
 		return Maybe.some(CalendarUtil.createCalendar(nextShed));
 	}
 
-	@Override
-	protected HTMLTemplateFragment createTemplate() {
-		return fragment(
-			fieldBox(NAME_FIELD_STRATEGY),
-			fieldBox(NAME_FIELD_CLASS),
-			fieldBox(NAME_FIELD_DAYMASK),
-			fieldBox(NAME_FIELD_PERIODICALLY),
-			fieldBox(NAME_FIELD_INTERVAL),
-			fieldBox(NAME_FIELD_TIME),
-			fieldBox(NAME_FIELD_STOP_TIME));
+	/** Kind of the days with the flag, whether to run repeatedly at a day. */
+	public int getDaytype() {
+		return daytype;
 	}
 
-	@Override
-	public void fillFormGroup(FormGroup group) {
-		super.fillFormGroup(group);
+	/** Pause between two runs in milliseconds. */
+	public long getInterval() {
+		return interval;
+	}
 
-		group.addMember(FormFactory.newBooleanField(
-			NAME_FIELD_PERIODICALLY, isPeriodically(daytype), FormFactory.IMMUTABLE));
-		String bitmaskString = NumberUtil.getBitsSet(daymask).toString();
-		group.addMember(FormFactory.newStringField(
-			NAME_FIELD_DAYMASK, bitmaskString, FormFactory.IMMUTABLE));
-		group.addMember(FormFactory.newStringField(
-			NAME_FIELD_TIME, formatTime(hour, minute), FormFactory.IMMUTABLE));
-		if (isPeriodically(daytype)) {
-			group.addMember(FormFactory.newStringField(
-				NAME_FIELD_STOP_TIME, formatTime(stopHour, stopMinute), FormFactory.IMMUTABLE));
-			group.addMember(FormFactory.newStringField(
-				NAME_FIELD_INTERVAL, TimeUtil.formatMillisAsTime(interval), FormFactory.IMMUTABLE));
-		} else {
-			group.addMember(FormFactory.newStringField(
-				NAME_FIELD_STOP_TIME, getFieldValueNoValue(), FormFactory.IMMUTABLE));
-			group.addMember(FormFactory.newStringField(
-				NAME_FIELD_INTERVAL, getFieldValueNoValue(), FormFactory.IMMUTABLE));
-		}
+	/** Hour of the time after which no run is started. */
+	public int getStopHour() {
+		return stopHour;
+	}
+
+	/** Minute of the time after which no run is started. */
+	public int getStopMinute() {
+		return stopMinute;
+	}
+
+	/** Bit mask of the days to run at. */
+	public int getDaymask() {
+		return daymask;
+	}
+
+	/** Hour of the (first) run. */
+	public int getHour() {
+		return hour;
+	}
+
+	/** Minute of the (first) run. */
+	public int getMinute() {
+		return minute;
 	}
 
 }

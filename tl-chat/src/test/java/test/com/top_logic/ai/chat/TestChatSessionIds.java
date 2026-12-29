@@ -13,6 +13,7 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.ai.chat.history.ChatHistoryService;
+import com.top_logic.ai.chat.layout.ConversationRuntimes;
 import com.top_logic.ai.chat.view.ChatSessionIds;
 import com.top_logic.ai.chat.view.SecurityCheckedTestCase;
 import com.top_logic.knowledge.wrap.person.Person;
@@ -70,6 +71,7 @@ public class TestChatSessionIds extends SecurityCheckedTestCase {
 				ModelService.Module.INSTANCE,
 				AccessManager.Module.INSTANCE,
 				SecurityConfigurationService.Module.INSTANCE,
-				AgentExecutionStore.Module.INSTANCE));
+				AgentExecutionStore.Module.INSTANCE,
+				ConversationRuntimes.Module.INSTANCE));
 	}
 }

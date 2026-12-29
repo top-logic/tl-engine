@@ -30,6 +30,7 @@ import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.ai.core.security.ToolSecurityException;
 import com.top_logic.ai.core.text.TextEdits;
 import com.top_logic.ai.core.tools.I18NConstants;
+import com.top_logic.ai.core.tools.model.ChangeAnswers;
 import com.top_logic.ai.core.tools.model.TidResolver;
 import com.top_logic.ai.core.tools.script.TLScriptExecutor;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
@@ -351,7 +352,7 @@ public class TextEditTool {
 			: " It reads, around the first change:\n"
 				+ ReadFilter.marked(objectId + "#" + attribute, region);
 		return edit.message() + " " + attribute + " now has " + TextGutter.lineCount(edit.text())
-			+ " lines." + shown + "\nThe change is committed when this turn ends.";
+			+ " lines." + shown + "\n" + ChangeAnswers.SAVED;
 	}
 
 	/**

@@ -14,7 +14,7 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import com.top_logic.base.operation.OperationMode;
 import com.top_logic.base.operation.OperationModeService;
 import com.top_logic.basic.core.workspace.Environment;
-import com.top_logic.tool.execution.IDEOnly;
+import com.top_logic.tool.execution.DeveloperTools;
 
 /**
  * Test for {@link OperationModeService}.
@@ -46,11 +46,11 @@ public class TestOperationModeService extends BasicTestCase {
 	 */
 	public void testIDEOnlyVisibleOutsideProduction() {
 		assertTrue("IDE tooling must be available on a developer workstation.",
-			IDEOnly.isVisibleIn(OperationMode.DEVELOPMENT));
+			DeveloperTools.isVisibleIn(OperationMode.DEVELOPMENT));
 		assertTrue("IDE tooling must remain available under an automated test container "
-			+ "so scripted tests can exercise it.", IDEOnly.isVisibleIn(OperationMode.TEST));
+			+ "so scripted tests can exercise it.", DeveloperTools.isVisibleIn(OperationMode.TEST));
 		assertFalse("IDE tooling must be hidden in a real production install.",
-			IDEOnly.isVisibleIn(OperationMode.PRODUCTION));
+			DeveloperTools.isVisibleIn(OperationMode.PRODUCTION));
 	}
 
 	public void testExternalNames() {

@@ -38,7 +38,7 @@ public interface AttributeChanges {
 	 * </p>
 	 *
 	 * @param listener
-	 *        The listener to call with the attribute whose value changed.
+	 *        The listener to call with the object and the attribute whose value changed.
 	 * @return The action removing the listener again.
 	 */
 	Runnable observe(FormControl.FieldChangeListener listener);

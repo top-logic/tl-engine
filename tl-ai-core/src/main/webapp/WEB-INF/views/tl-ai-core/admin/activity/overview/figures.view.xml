@@ -5,7 +5,8 @@
 	now, and the failures, the runs and the tokens of the period. Each tile opens the list of what it counts.
 	
 	The figures come from aiActivityCurrentFigures and aiActivityPeriodFigures. They are computed again when
-	the period changes, and with every commit of a run or a question. A user arranges and hides the tiles
+	the period changes, and with every commit of a run, a question or a usage record: tokens and cost are
+	those of the usage records, which also cover the runs that are deleted. A user arranges and hides the tiles
 	with the commands of the toolbar.
 	
 	A same-path overlay addresses the dashboard "ai-activity-figures" and its tiles by their ids.
@@ -21,7 +22,7 @@
 		<derived-channel name="figures"
 			expr="aiActivityPeriodFigures($period)"
 			inputs="period"
-			observed-types="tl.ai.execution:AgentExecution"
+			observed-types="tl.ai.execution:AgentExecution, tl.ai.execution:UsageRecord"
 		/>
 		<derived-channel name="costWarning"
 			expr="aiCostWarning()"

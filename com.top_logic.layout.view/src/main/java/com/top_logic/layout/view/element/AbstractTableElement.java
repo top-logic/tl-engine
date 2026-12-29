@@ -72,7 +72,7 @@ import com.top_logic.layout.view.command.ViewCommands;
 import com.top_logic.layout.view.dnd.DeclaredDrop;
 import com.top_logic.layout.view.dnd.DragSourceBinding;
 import com.top_logic.layout.view.dnd.DropConfig;
-import com.top_logic.layout.view.dnd.DropSignature;
+import com.top_logic.layout.view.dnd.FileDropConfig;
 import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.layout.view.form.FormModel;
 import com.top_logic.layout.view.form.RowEditPolicy;
@@ -94,6 +94,7 @@ import com.top_logic.layout.view.table.ColumnsConfig;
 import com.top_logic.layout.view.table.DeclaredFilters;
 import com.top_logic.layout.view.table.FilterStateConfig;
 import com.top_logic.layout.view.table.FilterStateTemplate;
+import com.top_logic.layout.view.table.OfferColumnsConfig;
 import com.top_logic.layout.view.table.RowAsConfig;
 import com.top_logic.layout.view.table.RowCommandColumn;
 import com.top_logic.layout.view.table.RowFunction;
@@ -154,8 +155,8 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	 * selected, filtered, activated and dragged - whatever computes the rows.
 	 */
 	@TypeIcon("css:bi bi-table")
-	public interface Config extends UIElement.Config, Inputs, ActionScopeDefinition, RowAsConfig, LockHandlerOptions,
-			WithCommitMessage {
+	public interface Config extends UIElement.Config, Inputs, ActionScopeDefinition, RowAsConfig, OfferColumnsConfig,
+			LockHandlerOptions, WithCommitMessage {
 
 	/** Access to the default methods of this interface for the configuration proxy. */
 	Lookup LOOKUP = MethodHandles.lookup();
@@ -190,6 +191,9 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 
 		/** Configuration name for {@link #getRowEditable()}. */
 		String ROW_EDITABLE = "row-editable";
+
+		/** Configuration name for {@link #getSelectable()}. */
+		String SELECTABLE = "selectable";
 
 		/** Configuration name for {@link #getSelection()}. */
 		String SELECTION = "selection";
@@ -235,8 +239,15 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		 * <p>
 		 * The first type is the row type: the columns are resolved against it, and a table
 		 * declaring no columns shows its main properties. The attributes of all types that no
-		 * displayed column covers are offered in the column selection. The types are part of the
-		 * table's identity, under which its personalization is stored.
+		 * displayed column covers are offered in the column selection, unless
+		 * {@link #getOfferColumns()} switches the offer off; without types, nothing is offered. The
+		 * types are part of the table's identity, under which its personalization is stored.
+		 * </p>
+		 *
+		 * <p>
+		 * Where the rows can be of more than one concrete type - the types listed here and their
+		 * specializations taken together -, the column selection offers the type of the row as well.
+		 * A column of the attribute <code>tType</code> shows it from the start.
 		 * </p>
 		 *
 		 * <p>
@@ -255,10 +266,11 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		 * <p>
 		 * The computed types mean exactly what the same types configured in {@link #getTypes()}
 		 * mean: the first is the row type, the attributes of all of them are offered in the column
-		 * selection, and the table's identity, under which its personalization is stored, is built
-		 * from their names - with a {@link #getPersonalizationKey() personalization key}, too - so
-		 * the column choices of the user are kept per type. A result of nothing means no types, as
-		 * an unset {@link #getTypes()} does.
+		 * selection, as is the type of the row where it can be one of several, and the table's
+		 * identity, under which its personalization is stored, is built from their names - with a
+		 * {@link #getPersonalizationKey() personalization key}, too - so the column choices of the
+		 * user are kept per type. A result of nothing means no types, as an unset
+		 * {@link #getTypes()} does.
 		 * </p>
 		 *
 		 * <p>
@@ -415,10 +427,66 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 
 		/**
 		 * Optional {@link ViewChannel} to write the selected row object(s) to.
+		 *
+		 * <p>
+		 * A table editing its rows (see {@link #getRowEdit()}) writes the stored objects of the
+		 * selected rows, also while they hold unsaved changes. A new row is not on the channel
+		 * until it is saved.
+		 * </p>
+		 *
+		 * <p>
+		 * An object another writer puts there is taken off the channel again, if its row is not
+		 * {@link #getSelectable() selectable}. An object the table has no row for stays there.
+		 * </p>
 		 */
 		@Name(SELECTION)
 		@Format(ChannelRefFormat.class)
 		ChannelRef getSelection();
+
+		/**
+		 * Whether a row can be selected: an expression over the row.
+		 *
+		 * <p>
+		 * The expression sees the row object as the variable {@value RowAsConfig#DEFAULT_ROW_AS},
+		 * or by the name the table gives it with {@value RowAsConfig#ROW_AS}, and the values of the
+		 * table's inputs. A row for which it does not yield <code>true</code> is locked, whether the
+		 * user {@link #getSelectionMode() selects} one row or several: it has no checkbox, it is
+		 * selected neither by the mouse nor by the keyboard, and selecting all rows, a range or the
+		 * rows below another one skips it, while the selectable rows below it are reached.
+		 * </p>
+		 *
+		 * <p>
+		 * A locked row cannot be activated either: a double-click and {@code Enter} do nothing, and
+		 * its row shows no button of the {@link #getOnActivate() activation command}. The
+		 * {@link #getRowCommands() row commands} stay available, since they leave the selection as it
+		 * is and have executability rules of their own.
+		 * </p>
+		 *
+		 * <p>
+		 * A selected row that becomes locked when the data or an input changes leaves the selection
+		 * and the {@link #getSelection() selection channel}, and so does the object of a locked row
+		 * another writer puts on that channel. A new row of a table {@link #getRowEdit() editing its
+		 * rows} can be selected until it is saved, whatever the expression yields; so can a row with
+		 * unsaved changes, where only the selected row is edited or the table saves each row on its
+		 * own.
+		 * </p>
+		 *
+		 * <p>
+		 * Unset (the default), every row can be selected.
+		 * </p>
+		 *
+		 * <p>
+		 * Example selecting tickets that are not closed yet only:
+		 * </p>
+		 *
+		 * <pre>
+		 * &lt;selectable&gt;$row.get(`demo.tickets:Ticket#status`) != `demo.tickets:TicketStatus#closed`&lt;/selectable&gt;
+		 * </pre>
+		 */
+		@Name(SELECTABLE)
+		@Nullable
+		@Supplies(value = RowAsConfig.DEFAULT_ROW_AS, renamedBy = RowAsConfig.ROW_AS)
+		PolymorphicConfiguration<? extends ItemFunction> getSelectable();
 
 		/**
 		 * Whether the user may select one row at a time, or any number of them.
@@ -455,7 +523,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		 * as its main argument, named by {@link #getOnActivateAs() activate-as}. The command's own
 		 * executability rules decide over the row: activating a row the rules hide or disable the
 		 * command for only selects it, without a message. Without a command, activating a row only
-		 * selects it.
+		 * selects it. A row that is not {@link #getSelectable() selectable} cannot be activated.
 		 * </p>
 		 *
 		 * <p>
@@ -504,7 +572,8 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		 * touch device has neither. Pressing it activates its row as the gestures do: the row
 		 * becomes the selection, then the command runs. Each button follows the command's
 		 * executability for its own row, so a row the rules reject shows a disabled button and a
-		 * row they hide shows none.
+		 * row they hide shows none. Neither does a row that is not {@link #getSelectable()
+		 * selectable}.
 		 * </p>
 		 *
 		 * <p>
@@ -634,6 +703,11 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		 * collapsed one; a group header is no row object and is left out. The list follows every
 		 * change of the table - filtering, searching, sorting, expanding, collapsing and a refresh
 		 * of the rows - and is written only when the displayed objects or their order changed.
+		 * </p>
+		 *
+		 * <p>
+		 * While the table edits its rows, the list holds their stored objects, as the
+		 * {@link #getSelection() selection} does. A row being added is left out until it is saved.
 		 * </p>
 		 *
 		 * <p>
@@ -978,6 +1052,9 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	/** The compiled {@link Config#getRowEditable() row condition of the edit}. */
 	private final RowFunction<Boolean> _rowEditable;
 
+	/** The compiled {@link Config#getSelectable() row condition of the selection}. */
+	private final RowFunction<Boolean> _selectable;
+
 	/**
 	 * A {@link PresetConfig} with its criterion expressions compiled.
 	 *
@@ -1057,6 +1134,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		_export = export == null ? null : TableExportCommand.forTable(context, export);
 
 		_rowEditable = RowFunction.compile(context, config, Config.ROW_EDITABLE, SearchExpression::isTrue);
+		_selectable = RowFunction.selectable(context, config, Config.SELECTABLE);
 
 		_inputNames = InputRef.names(config.getInputs());
 		_typesExpr = context.getInstance(config.getTypesExpr());
@@ -1064,24 +1142,6 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 			context.error("A <" + tagName() + "> states its types either as fixed types ('" + Config.TYPES
 				+ "') or by an expression ('" + Config.TYPES_EXPR + "'), not both.");
 		}
-	}
-
-	/**
-	 * Instantiates the action chains of the given drops, so that applying one only has to run them.
-	 *
-	 * @param signature
-	 *        The {@link DropSignature} the element applies a drop of the given configuration with.
-	 */
-	protected static <D extends DropConfig> List<DeclaredDrop> compileDrops(InstantiationContext context,
-			List<D> dropConfigs, Function<? super D, DropSignature> signature) {
-		if (dropConfigs.isEmpty()) {
-			return List.of();
-		}
-		List<DeclaredDrop> result = new ArrayList<>(dropConfigs.size());
-		for (D dropConfig : dropConfigs) {
-			result.add(DeclaredDrop.compile(context, dropConfig, signature.apply(dropConfig)));
-		}
-		return result;
 	}
 
 	/**
@@ -1102,7 +1162,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		}
 		if (_config.getDrag() != null || !drops.isEmpty()) {
 			context.error("A <" + tagName() + "> with '" + Config.ROW_EDIT + "' offers neither <" + Config.DRAG
-				+ "> nor <" + DropConfig.TAG_NAME + ">.");
+				+ "> nor <" + DropConfig.TAG_NAME + "> or <" + FileDropConfig.TAG_NAME + ">.");
 		}
 		if (_config.getEditInPlace()) {
 			context.error("A <" + tagName() + "> with '" + Config.ROW_EDIT + "' is not edited in place ('"
@@ -1204,11 +1264,50 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		control.setSelectionChannel(selectionChannel);
 		control.setSelectionMode(_config.getSelectionMode());
 		control.setActivationHandler(activationHandler(activation));
-		control.setTrailingColumns(this.<TLObject> rowCommandColumns(context, activation, control::activate));
+		List<Column<TLObject, TLObject>> rowCommands = rowCommandColumns(context, activation, control::activate);
+		control.setTrailingColumns(rowCommands);
+		control.setActivationColumns(activationColumns(activation, rowCommands));
 		control.setRowCssClass(rowCssClass);
 		control.setRowColor(rowColor);
 		control.setRowEditable(rowEditable(inputChannels));
+		control.setSelectable(RowFunction.selectable(_selectable.bind(inputChannels)));
+		control.setRowInputs(inputChannels);
 		return control;
+	}
+
+	/**
+	 * Pushes the rows of a read-only table again after a change of its inputs that leaves its rows and
+	 * cells as they are, where something computed for the rows may read the inputs.
+	 *
+	 * <p>
+	 * A caller whose table {@link #restrictsSelection() restricts the selection} lets the selection
+	 * channel follow afterwards, since a selected row may be locked now.
+	 * </p>
+	 *
+	 * @param control
+	 *        The control displaying the table.
+	 * @param filtersReplaced
+	 *        See {@link #refreshColumnsAndPresets(ReadOnlyTable, Object[])}.
+	 * @param rowsReadInputs
+	 *        Whether something else computed with every push of the rows may read the inputs, e.g.
+	 *        the class of a row.
+	 */
+	protected final void repaintForInputs(TableViewControl<?> control, boolean filtersReplaced,
+			boolean rowsReadInputs) {
+		if (filtersReplaced) {
+			// Pushes the rows as well, but does not ask again which of them can be selected.
+			control.refreshFilters();
+		}
+		if (restrictsSelection() || (rowsReadInputs && !filtersReplaced)) {
+			control.repaintRows();
+		}
+	}
+
+	/**
+	 * Whether the table has a {@link Config#getSelectable() condition} which rows can be selected.
+	 */
+	protected final boolean restrictsSelection() {
+		return _selectable.isDefined();
 	}
 
 	/**
@@ -1269,7 +1368,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		if (createsRows) {
 			contribute(scope, lifetime, control.getAddRowCommand());
 		}
-		if (binding.getRemoveMode() != RowSetBinding.RemoveMode.NONE
+		if (binding.offersRemoval()
 			&& _config.getSelectionMode() == SelectionMode.MULTI) {
 			contribute(scope, lifetime, control.getRemoveSelectedRowsCommand());
 		}
@@ -1400,6 +1499,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 			boolean treeMode, GroupSpec grouping, List<DeclaredDrop> drops, Function<Object, String> rowCssClass,
 			Function<Object, ValueColor> rowColor, Function<Object, Object> rowKey,
 			SelectionBinder<B> selectionBinder) {
+		List<ViewChannel> inputChannels = ChannelInputs.resolve(context, _config.getInputs());
 		ViewCommandModel activation = activationModel(context);
 
 		ColumnResolution resolution = new ColumnResolution(rowTypes, context);
@@ -1407,7 +1507,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		List<String> declaredNames = ColumnDeclarations.declaredNames(declarations);
 		TableId tableId = tableId(types);
 		List<ColumnSetup> setups = restrictedTo(ColumnDeclarations.resolve(declarations, resolution),
-			rowEditable(ChannelInputs.resolve(context, _config.getInputs())));
+			rowEditable(inputChannels));
 		// The activation button and the cells edited in place reach the table control through
 		// this holder, since the control is built from the view over these very columns.
 		ControlActivation activate = new ControlActivation();
@@ -1419,7 +1519,8 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 			columns.add(lockHandler != null ? setup.buildInPlaceColumn(activate::rowWritten, lockHandler, _config, rejections)
 				: setup.buildColumn());
 		}
-		columns.addAll(this.<Object> rowCommandColumns(context, activation, activate));
+		List<Column<Object, Object>> rowCommands = rowCommandColumns(context, activation, activate);
+		columns.addAll(rowCommands);
 		S source = sourceFactory.apply(columns);
 		Set<String> hiddenByDefault = ColumnDeclarations.hiddenByDefault(setups);
 		TableViewState initialState = DefaultTableView.initialState(columns, defaultSort(), hiddenByDefault);
@@ -1460,6 +1561,10 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		for (ColumnSetup setup : setups) {
 			setup.binding().installUI(setup, control);
 		}
+
+		// Before the selection is bound, which applies the value of the channel.
+		control.setActivationColumns(activationColumns(activation, rowCommands));
+		control.setSelectable(RowFunction.selectable(_selectable.bind(inputChannels)));
 
 		ChannelRef selectionRef = _config.getSelection();
 		B selectionBinding =
@@ -1584,7 +1689,10 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	 * <p>
 	 * The inputs of a table with a {@link Config#getRowEditable() row condition} are cell inputs as
 	 * well, since the condition decides which cells are edited - except the table's own
-	 * {@link Config#getSelection() selection channel}, see below.
+	 * {@link Config#getSelection() selection channel}, see below. The {@link Config#getSelectable()
+	 * condition which rows can be selected} makes no input a cell input: the only cells depending on
+	 * it are the ones of the activation button, which the control builds again itself, see
+	 * {@link TableViewControl#setActivationColumns(Collection)}.
 	 * </p>
 	 *
 	 * <p>
@@ -1962,6 +2070,18 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	}
 
 	/**
+	 * The names of those of the given {@link #rowCommandColumns(ViewContext, ViewCommandModel, Consumer)
+	 * row command columns} that hold the activation button, which a row that cannot be selected does
+	 * not show.
+	 */
+	private Set<String> activationColumns(ViewCommandModel activation, List<? extends Column<?, ?>> rowCommands) {
+		if (activation == null || !_config.getActivationButton()) {
+			return Set.of();
+		}
+		return Set.of(rowCommands.get(rowCommands.size() - 1).name());
+	}
+
+	/**
 	 * Activates a row in a {@link TableViewControl} bound after this activation was handed out.
 	 *
 	 * <p>
@@ -2065,21 +2185,44 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	 *        The {@link #types(Object[]) types} of the rows for this build of the table.
 	 */
 	public TableId tableId(RowTypes types) {
-		String personalizationKey = _config.getPersonalizationKey();
+		return tableId(_config.getPersonalizationKey(), types.qualifiedNames(), types.isComputed(), _declaredNames);
+	}
+
+	/**
+	 * The stable identity of a table, under which its personalization and the user's saved filters
+	 * are stored: the given personalization key when there is one, else the structural signature
+	 * built from the given row sources and declared columns.
+	 *
+	 * @param personalizationKey
+	 *        The {@link com.top_logic.layout.view.UIElement.Config#getPersonalizationKey()
+	 *        configured personalization key}, {@code null} or empty for none.
+	 * @param sources
+	 *        The qualified names of what the rows come from - the row types of a table, the
+	 *        reference holding the rows of the table of an attribute.
+	 * @param computedSources
+	 *        Whether the sources are only known at runtime, so that they are part of the identity
+	 *        even with a personalization key: the table keeps a personalization of its own per
+	 *        source it is built for.
+	 * @param declaredNames
+	 *        The names of the columns the table declares.
+	 * @see #tableId(RowTypes)
+	 */
+	public static TableId tableId(String personalizationKey, Collection<String> sources, boolean computedSources,
+			Collection<String> declaredNames) {
 		if (!StringServices.isEmpty(personalizationKey)) {
 			// Namespaced, so that a short key cannot collide with the structural signature of some
 			// other table.
-			if (!types.isComputed()) {
+			if (!computedSources) {
 				return new TableId(KEY_PREFIX + personalizationKey);
 			}
-			return new TableId(KEY_PREFIX + personalizationKey + '|' + String.join(",", types.qualifiedNames()));
+			return new TableId(KEY_PREFIX + personalizationKey + '|' + String.join(",", sources));
 		}
 		StringBuilder key = new StringBuilder();
-		for (String type : types.qualifiedNames()) {
-			key.append(type).append(',');
+		for (String source : sources) {
+			key.append(source).append(',');
 		}
 		key.append('|');
-		for (String column : _declaredNames) {
+		for (String column : declaredNames) {
 			key.append(column).append(',');
 		}
 		return new TableId(key.toString());
@@ -2095,10 +2238,11 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	 * instances of that type are presented by - and everything else the type holds is offered, so
 	 * that a table without a column configuration of its own still starts with a set of columns
 	 * someone chose. A row type declaring no main properties shows all of its non-hidden attributes.
+	 * What is offered is described at {@link ColumnDeclarations#offeredColumns(Collection, List)}.
 	 * </p>
 	 *
 	 * <p>
-	 * A table that would have no column at all - one declaring nothing over rows of a type without
+	 * A table that would show no column at all - one declaring nothing over rows of a type without
 	 * attributes - shows the rows themselves in the {@link ColumnDeclarations#objectColumn(TLStructuredType)
 	 * object column}.
 	 * </p>
@@ -2110,26 +2254,25 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	 */
 	public List<ColumnDeclaration> columns(RowTypes types, TLStructuredType rowType) {
 		List<ColumnDeclaration> displayed =
-			_declarations.isEmpty() ? ColumnDeclarations.mainColumns(rowType) : _declarations;
+			_declarations.isEmpty() ? ColumnDeclarations.defaultColumns(rowType) : _declarations;
+		if (displayed.isEmpty()) {
+			throw new IllegalStateException(
+				"A table requires either explicit <column>s or a resolvable row type to derive them from.");
+		}
 		List<String> displayedNames =
 			_declarations.isEmpty() ? ColumnDeclarations.declaredNames(displayed) : _declaredNames;
 		List<ColumnDeclaration> result = new ArrayList<>(displayed);
 		result.addAll(offeredColumns(displayedNames, types, rowType));
-		if (result.isEmpty()) {
-			if (rowType == null) {
-				throw new IllegalStateException(
-					"A table requires either explicit <column>s or a resolvable row type to derive them from.");
-			}
-			return List.of(ColumnDeclarations.objectColumn(rowType));
-		}
 		return result;
 	}
 
 	/**
 	 * The columns this table <em>offers</em> in addition to the ones it shows: those of its
 	 * {@link #types(Object[]) types} that no displayed column covers and that a form would
-	 * display, too - so a user can add any attribute of the row type to the table through the
-	 * column selection, without the table having to enumerate them all.
+	 * display, too, and the type of the row where it can be one of several - so a user can add any
+	 * attribute of the row type to the table through the column selection, without the table having
+	 * to enumerate them all. Nothing is offered when the table switches the offer off with
+	 * {@link Config#getOfferColumns()}.
 	 *
 	 * @param covered
 	 *        The names of the displayed columns, which are not offered a second time.
@@ -2142,17 +2285,10 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 			TLStructuredType rowType) {
 		// Only explicitly stated types give a stable set of columns; a type guessed from the first
 		// row would offer different columns depending on the data at hand.
-		if (types.isEmpty()) {
+		if (!_config.getOfferColumns() || types.isEmpty()) {
 			return List.of();
 		}
-		Set<String> seen = new LinkedHashSet<>(covered);
-		List<ColumnDeclaration> result = new ArrayList<>();
-		for (TLStructuredType type : types.resolve(ColumnResolution.model(rowType))) {
-			List<ColumnDeclaration> offered = ColumnDeclarations.offeredColumns(seen, type);
-			seen.addAll(ColumnDeclarations.declaredNames(offered));
-			result.addAll(offered);
-		}
-		return result;
+		return ColumnDeclarations.offeredColumns(covered, types.resolve(ColumnResolution.model(rowType)));
 	}
 
 	/**

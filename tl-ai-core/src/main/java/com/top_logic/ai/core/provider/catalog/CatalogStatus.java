@@ -11,65 +11,47 @@ import java.util.Objects;
 import com.top_logic.ai.core.provider.LLMProviderService;
 
 /**
- * The state of the model catalog of {@link LLMProviderService}.
+ * Which model catalog {@link LLMProviderService} applies.
  *
- * @param state
- *        Where loading the remote catalog stands.
+ * @param source
+ *        Where the applied catalog comes from.
+ * @param updatedAt
+ *        When the applied catalog was downloaded, in the source {@link Source#UPDATE};
+ *        <code>null</code> for the {@link Source#BUNDLED bundled copy}.
  * @param catalogUrl
- *        The URL of the remote catalog, or <code>null</code> when the service has no catalog
- *        configuration.
+ *        In the source {@link Source#UPDATE} the URL the applied catalog was downloaded from,
+ *        otherwise the configured URL an update downloads from; <code>null</code> when the service
+ *        has no catalog configuration.
  * @param installedAt
- *        When the metadata the service currently answers with was installed.
- * @param failure
- *        Why loading the remote catalog failed, in the state {@link State#FAILED};
- *        <code>null</code> otherwise.
+ *        When the metadata the service currently answers with was installed in the running service.
  *
  * @see LLMProviderService#catalogStatus()
  */
-public record CatalogStatus(State state, String catalogUrl, Instant installedAt, String failure) {
+public record CatalogStatus(Source source, Instant updatedAt, String catalogUrl, Instant installedAt) {
 
 	/**
 	 * Creates a {@link CatalogStatus}.
 	 */
 	public CatalogStatus {
-		Objects.requireNonNull(state, "state");
+		Objects.requireNonNull(source, "source");
 		Objects.requireNonNull(installedAt, "installedAt");
 	}
 
 	/**
-	 * The same status in the given state, with the given failure detail.
+	 * Where the model catalog of {@link LLMProviderService} comes from.
 	 */
-	public CatalogStatus withState(State newState, String newFailure) {
-		return new CatalogStatus(newState, catalogUrl, installedAt, newFailure);
-	}
-
-	/**
-	 * Where loading the remote catalog stands.
-	 */
-	public enum State {
+	public enum Source {
 
 		/**
-		 * No remote catalog is loaded in this start of the service: it is
-		 * {@link LLMProviderService.ModelCatalogConfig#getFetchRemoteCatalog() switched off}, or no
-		 * provider asks the catalog for a model. The bundled catalog is in use.
+		 * The copy of the <a href="https://models.dev">models.dev</a> catalog bundled with the
+		 * application. No updated catalog is stored.
 		 */
-		DISABLED,
+		BUNDLED,
 
 		/**
-		 * The remote catalog is being loaded in the background. The bundled catalog is in use
-		 * meanwhile.
+		 * The catalog an administrator updated from the catalog URL, stored in the database. It is
+		 * completed by the bundled copy for the models it does not list.
 		 */
-		LOADING,
-
-		/**
-		 * The remote catalog has been loaded and is in use, completed by the bundled catalog for the
-		 * models it does not list.
-		 */
-		LOADED,
-
-		/**
-		 * Loading the remote catalog failed. The bundled catalog stays in use.
-		 */
-		FAILED;
+		UPDATE;
 	}
 }

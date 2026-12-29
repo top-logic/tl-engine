@@ -19,7 +19,7 @@ import java.util.Set;
  *        The name the client gives itself, or <code>null</code>.
  * @param redirectUris
  *        The redirect URIs the client registered, each checked by
- *        {@link RedirectUris#checkRegistered(URI)}.
+ *        {@link RedirectUris#checkRegistered(URI, boolean)}.
  */
 public record OAuthClientInfo(String clientId, String clientName, Set<URI> redirectUris) {
 

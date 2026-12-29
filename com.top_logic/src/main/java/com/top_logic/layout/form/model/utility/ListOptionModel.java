@@ -9,10 +9,9 @@ import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
 
-import com.top_logic.layout.form.model.SelectField;
 
 /**
- * {@link OptionModel} wrapping a {@link List} of options for a {@link SelectField}.
+ * {@link OptionModel} wrapping a {@link List} of options for a select field.
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */

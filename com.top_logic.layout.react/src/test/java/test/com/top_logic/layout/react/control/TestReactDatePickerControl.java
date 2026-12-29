@@ -6,9 +6,12 @@
 package test.com.top_logic.layout.react.control;
 
 import java.text.DateFormat;
+import java.text.ParsePosition;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -18,11 +21,16 @@ import junit.framework.TestCase;
 import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
+import com.top_logic.basic.format.configured.FormatterService;
 import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.basic.thread.ThreadContextManager;
+import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.util.ResKey1;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.react.DefaultReactContext;
+import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.form.FieldValueArguments;
 import com.top_logic.layout.react.control.form.ReactDatePickerControl;
@@ -30,6 +38,7 @@ import com.top_logic.layout.react.control.form.ReactDatePickerControl.Kind;
 import com.top_logic.layout.react.control.form.ReactFormFieldControl;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.state.DatePickerState;
+import com.top_logic.layout.react.state.DatePickerState.HourCycle;
 import com.top_logic.layout.react.state.DatePickerState.Precision;
 import com.top_logic.layout.react.state.FieldState;
 import com.top_logic.layout.react.state.TypingFieldState;
@@ -39,6 +48,8 @@ import com.top_logic.layout.react.window.ReactWindowRegistry;
  * Tests that {@link ReactDatePickerControl} edits a time of day with the precision its display
  * format writes: a field whose display format writes seconds edits seconds. And that it holds a
  * typed value back until the field is left, commits edits, and states whether it may be emptied.
+ * That it reads a value typed in the language of the user, and tells the client how this user writes
+ * and chooses one.
  */
 public class TestReactDatePickerControl extends TestCase {
 
@@ -257,6 +268,339 @@ public class TestReactDatePickerControl extends TestCase {
 		}
 	}
 
+	/**
+	 * A date typed in the language of the user denotes the same value as its ISO form, and is shown
+	 * the way the field writes it, also where the field already held that value.
+	 */
+	public void testGermanInput() {
+		inLocale(Locale.GERMANY, () -> {
+			for (DateFormat format : new DateFormat[] { null, format("dd.MM.yyyy"), format("dd.MM.yy") }) {
+				DateControl field = control(Kind.DATE, format, null);
+				for (String text : new String[] { "2026-06-01", "01.06.2026", "1.6.26", " 1.6.2026 " }) {
+					field.type(text);
+					assertAccepted(text, "2026-06-01", field);
+				}
+			}
+
+			DateControl moment = control(Kind.DATE_TIME, null, null);
+			for (String text : new String[] { "2026-06-01T14:30", "01.06.2026, 14:30", "1.6.26 14:30" }) {
+				moment.type(text);
+				assertAccepted(text, "2026-06-01T14:30", withoutSeconds(moment.value()), moment);
+			}
+		});
+	}
+
+	/** The same for an English user, who types a normal space before the half of the day. */
+	public void testEnglishInput() {
+		inLocale(Locale.US, () -> {
+			DateControl day = control(Kind.DATE, null, null);
+			for (String text : new String[] { "2026-06-01", "6/1/26", "6/1/2026", "Jun 1, 2026" }) {
+				day.type(text);
+				assertAccepted(text, "2026-06-01", day);
+			}
+
+			DateControl moment = control(Kind.DATE_TIME, null, null);
+			for (String text : new String[] { "6/1/26 2:30 PM", "6/1/26, 2:30\u202FPM", "6/1/2026 2:30 pm" }) {
+				moment.type(text);
+				assertAccepted(text, "2026-06-01T14:30", withoutSeconds(moment.value()), moment);
+			}
+		});
+	}
+
+	/** A date typed with dashes starting with the day is none in the ISO form. */
+	public void testDayFirstWithDashes() {
+		DateControl field = control(Kind.DATE, format("dd-MM-yyyy"), null);
+		field.type("1-6-26");
+		assertAccepted("1-6-26", "2026-06-01", field);
+		assertEquals("01-06-2026", field.displayValue());
+	}
+
+	/**
+	 * A text that is no date is rejected: the field shows it as it was typed, and the value again as
+	 * soon as it is typed correctly, also if it did not change.
+	 */
+	public void testRejectedText() {
+		inLocale(Locale.GERMANY, () -> {
+			for (String text : new String[] { "31.02.2026", "abc", "01.06.2026x", "2026-02-31" }) {
+				Date before = moment();
+				DateControl field = control(Kind.DATE, format("dd.MM.yyyy"), before);
+
+				field.type(text);
+				assertTrue(text, model(field).hasError());
+				assertEquals(text, before, model(field).getValue());
+				assertEquals(text, model(field).getRejectedInput());
+				assertEquals(text, field.displayValue());
+
+				field.type("1.6.26");
+				assertAccepted(text, "2026-06-01", field);
+				assertEquals("01.06.2026", field.displayValue());
+
+				field.type(text);
+				field.type("");
+				assertFalse(model(field).hasError());
+				assertNull(model(field).getValue());
+				assertNull(field.displayValue());
+			}
+		});
+	}
+
+	/** A field built again for a rejected input shows this input. */
+	public void testRejectedTextInControlBuiltAgain() {
+		DateControl field = control(Kind.DATE, format("dd.MM.yyyy"), moment());
+		field.type("abc");
+
+		assertEquals("abc", controlOf(Kind.DATE, format("dd.MM.yyyy"), field.getFieldModel()).displayValue());
+	}
+
+	/**
+	 * A text denoting the value the field already holds is sent back the way the field writes it.
+	 */
+	public void testUnchangedValueIsWrittenAnew() {
+		List<String> sent = new ArrayList<>();
+		DateControl field = new DateControl(context(), new AbstractFieldModel(moment()), Kind.TIME, format("HH:mm:ss")) {
+			@Override
+			protected void putState(String key, Object value) {
+				super.putState(key, value);
+				if (DatePickerState.DISPLAY_VALUE__PROP.equals(key)) {
+					sent.add((String) value);
+				}
+			}
+		};
+		field.type("14:30:15");
+		sent.clear();
+		field.type(" 14:30:15 ");
+
+		assertEquals(List.of("14:30:15"), sent);
+	}
+
+	/**
+	 * A chosen day the model refuses is sent back the way the field writes it: the client has chosen
+	 * it in ISO form and shows the text written for it, together with the error.
+	 */
+	public void testChosenValueRefusedByModel() {
+		AbstractFieldModel model = new AbstractFieldModel(moment()) {
+			@Override
+			public void setValue(Object value) {
+				setError(ResKey.text("Refused"));
+			}
+		};
+		List<String> sent = new ArrayList<>();
+		DateControl field = new DateControl(context(), model, Kind.DATE, format("dd.MM.yyyy")) {
+			private boolean _silent;
+
+			@Override
+			protected void displayRejectedInput(Object input) {
+				// Recorded in the state without sending it, the client holds the input already.
+				_silent = true;
+				super.displayRejectedInput(input);
+				_silent = false;
+			}
+
+			@Override
+			protected void putState(String key, Object value) {
+				super.putState(key, value);
+				if (DatePickerState.DISPLAY_VALUE__PROP.equals(key) && !_silent) {
+					sent.add((String) value);
+				}
+			}
+		};
+		sent.clear();
+		field.type("2026-06-15");
+
+		assertEquals(moment(), model.getValue());
+		assertEquals("2026-06-15", model.getRejectedInput());
+		assertEquals("15.06.2026", field.displayValue());
+		assertEquals(List.of("15.06.2026"), sent);
+		assertEquals("15.06.2026", controlOf(Kind.DATE, format("dd.MM.yyyy"), model).displayValue());
+	}
+
+	/** A year the field does not show is the one of its value, or the current one in an empty field. */
+	public void testYearNotShown() {
+		SimpleDateFormat full = format("dd.MM.yyyy");
+		DateControl field = control(Kind.DATE, format("dd.MM."), date(full, "15.06.2024"));
+		field.type("29.2.");
+		assertEquals("29.02.2024", full.format(model(field).getValue()));
+		field.type("2025-02-28");
+		assertEquals("28.02.2025", full.format(model(field).getValue()));
+		field.type("28.02.");
+		assertEquals("28.02.2025", full.format(model(field).getValue()));
+		field.type("2026-02-28");
+		assertEquals("A chosen day is the one of its year, also if it is shown alike.", "28.02.2026",
+			full.format(model(field).getValue()));
+		field.type("29.02.");
+		assertTrue("2026 is no leap year.", model(field).hasError());
+
+		DateControl empty = control(Kind.DATE, format("dd.MM."), null);
+		empty.type("2.6.");
+		assertEquals("02.06." + format("yyyy").format(new Date()), full.format(model(empty).getValue()));
+
+		DateControl month = control(Kind.DATE, format("MM/yyyy"), date(full, "15.06.2024"));
+		month.type("06/2024");
+		assertEquals("15.06.2024", full.format(model(month).getValue()));
+		month.type("07/2024");
+		assertEquals("01.07.2024", full.format(model(month).getValue()));
+	}
+
+	/**
+	 * Leaving a field without changing what it shows keeps the parts of the value it does not show,
+	 * whichever form the client sends.
+	 */
+	public void testHiddenPartsAreKept() {
+		for (String text : new String[] { "01.06.2026 14:30", "1.6.26 14:30", "2026-06-01T14:30" }) {
+			DateControl field = control(Kind.DATE_TIME, format("dd.MM.yyyy HH:mm"), moment());
+			field.type(text);
+			assertEquals(text, moment(), model(field).getValue());
+			assertFalse(model(field).isDirty());
+		}
+		DateControl time = control(Kind.TIME, format("HH:mm"), moment());
+		time.type("14:30");
+		assertEquals(moment(), model(time).getValue());
+
+		DateControl day = control(Kind.DATE, format("dd.MM.yyyy"), moment());
+		day.type("01.06.2026");
+		assertEquals(moment(), model(day).getValue());
+
+		DateControl changed = control(Kind.DATE_TIME, format("dd.MM.yyyy HH:mm"), moment());
+		changed.type("01.06.2026 14:31");
+		assertEquals("14:31:00", format("HH:mm:ss").format(model(changed).getValue()));
+	}
+
+	/**
+	 * A day or a minute chosen in the popover of a field hiding the seconds names a point in time up to
+	 * the minute, as the same value typed does: it starts with the minute.
+	 */
+	public void testChosenValueStartsWithTheMinute() {
+		SimpleDateFormat full = format("dd.MM.yyyy HH:mm:ss");
+		for (String[] choice : new String[][] {
+			{ "2026-06-02T14:30", "02.06.2026 14:30:00" },
+			{ "2026-06-01T14:31", "01.06.2026 14:31:00" },
+			// The day and the minute the value already has are no change.
+			{ "2026-06-01T14:30", "01.06.2026 14:30:15" },
+		}) {
+			DateControl field = control(Kind.DATE_TIME, format("dd.MM.yyyy HH:mm"), moment());
+			field.type(choice[0]);
+			assertEquals(choice[0], choice[1], full.format(model(field).getValue()));
+		}
+
+		DateControl time = control(Kind.TIME, format("HH:mm"), moment());
+		time.type("14:31");
+		assertEquals("14:31:00", format("HH:mm:ss").format(model(time).getValue()));
+	}
+
+	/** The date and the time of day of a point in time may each be typed in the long or the short form. */
+	public void testDateAndTimeAreShortenedIndependently() {
+		for (Locale locale : new Locale[] { Locale.GERMANY, Locale.US, Locale.UK, Locale.FRANCE, Locale.JAPAN,
+			new Locale("pl", "PL") }) {
+			inLocale(locale, () -> {
+				for (int dateStyle : new int[] { DateFormat.MEDIUM, DateFormat.SHORT }) {
+					for (int timeStyle : new int[] { DateFormat.MEDIUM, DateFormat.SHORT }) {
+						DateFormat written = DateFormat.getDateTimeInstance(dateStyle, timeStyle, locale);
+						written.setTimeZone(ThreadContext.getTimeZone());
+						DateControl field = control(Kind.DATE_TIME, null, null);
+						String text = written.format(moment());
+						field.type(text);
+						assertFalse(locale + ": " + text, model(field).hasError());
+						assertEquals(locale + ": " + text,
+							timeStyle == DateFormat.MEDIUM ? "2026-06-01T14:30:15" : "2026-06-01T14:30:00", field.value());
+					}
+				}
+			});
+		}
+		inLocale(Locale.US, () -> {
+			DateControl field = control(Kind.DATE_TIME, null, null);
+			for (String text : new String[] { "6/2/26 1:02:03 AM", "Jun 2, 2026 1:02:03 AM" }) {
+				field.type(text);
+				assertAccepted(text, "2026-06-02T01:02:03", field);
+			}
+			for (String text : new String[] { "6/2/26 1:02 AM", "Jun 2, 2026 1:02 AM" }) {
+				field.type(text);
+				assertAccepted(text, "2026-06-02T01:02:00", field);
+			}
+			field.type("2/31/26 1:02:03 AM");
+			assertTrue(model(field).hasError());
+		});
+	}
+
+	/** The error names what the field holds. */
+	public void testErrorFitsTheKind() {
+		assertRefusedWith(Kind.DATE, I18NConstants.ERROR_INVALID_DATE__VALUE);
+		assertRefusedWith(Kind.TIME, I18NConstants.ERROR_INVALID_TIME__VALUE);
+		assertRefusedWith(Kind.DATE_TIME, I18NConstants.ERROR_INVALID_DATE_TIME__VALUE);
+	}
+
+	private static void assertRefusedWith(Kind kind, ResKey1 error) {
+		DateControl field = control(kind, null, null);
+		field.type("abc");
+		assertEquals(error.fill("abc"), model(field).getInputError());
+	}
+
+	/** Seconds the field shows are no hidden part: a time typed without them has none. */
+	public void testShownSecondsAreReplaced() {
+		DateControl field = control(Kind.TIME, format("HH:mm:ss"), moment());
+		field.type("14:30");
+		assertEquals("14:30:00", format("HH:mm:ss").format(model(field).getValue()));
+	}
+
+	private static Date date(SimpleDateFormat format, String text) {
+		return format.parse(text, new ParsePosition(0));
+	}
+
+	/** The client learns the language and the first day of the week of the user. */
+	public void testLocaleState() {
+		inLocale(Locale.GERMANY, () -> {
+			DateControl field = control(Kind.DATE, null, null);
+			assertEquals("de-DE", field.state(DatePickerState.LOCALE__PROP));
+			assertEquals(Integer.valueOf(1), field.state(DatePickerState.FIRST_DAY_OF_WEEK__PROP));
+		});
+		inLocale(Locale.US, () -> {
+			DateControl field = control(Kind.DATE, null, null);
+			assertEquals("en-US", field.state(DatePickerState.LOCALE__PROP));
+			assertEquals(Integer.valueOf(0), field.state(DatePickerState.FIRST_DAY_OF_WEEK__PROP));
+		});
+	}
+
+	/** The hours are counted the way the display format of the field writes them. */
+	public void testHourCycle() {
+		for (Kind kind : new Kind[] { Kind.TIME, Kind.DATE_TIME }) {
+			inLocale(Locale.GERMANY, () -> {
+				assertEquals(HourCycle.H_23.protocolName(), control(kind, null, null).hourCycle());
+				assertEquals("The format of the field decides.", HourCycle.H_12.protocolName(),
+					control(kind, format("h:mm a"), null).hourCycle());
+			});
+			inLocale(Locale.US, () -> {
+				assertEquals(HourCycle.H_12.protocolName(), control(kind, null, null).hourCycle());
+				assertEquals("The format of the field decides.", HourCycle.H_23.protocolName(),
+					control(kind, format("HH:mm"), null).hourCycle());
+			});
+			assertEquals(HourCycle.H_12.protocolName(), control(kind, format("KK:mm a"), null).hourCycle());
+			assertEquals("No half of the day is written.", HourCycle.H_23.protocolName(),
+				control(kind, format("hh:mm"), null).hourCycle());
+		}
+		inLocale(Locale.US, () -> assertEquals(HourCycle.H_23.protocolName(), control(Kind.DATE, null, null).hourCycle()));
+	}
+
+	private static void assertAccepted(String text, String expected, DateControl field) {
+		assertAccepted(text, expected, field.value(), field);
+	}
+
+	private static void assertAccepted(String text, String expected, Object actual, DateControl field) {
+		assertFalse(text, model(field).hasError());
+		assertEquals(text, expected, actual);
+		assertEquals(text, field.writtenValue(), field.displayValue());
+	}
+
+	/** The given date and time of day up to the minutes, whatever the precision of the default format. */
+	private static String withoutSeconds(Object iso) {
+		return ((String) iso).substring(0, "2026-06-01T14:30".length());
+	}
+
+	/** Runs the given check with the given language of the user. */
+	private static void inLocale(Locale locale, Runnable check) {
+		ThreadContext user = ThreadContextManager.getManager().newSubSessionContext();
+		user.setCurrentLocale(locale);
+		ThreadContextManager.inContext(user, check::run);
+	}
+
 	private static SimpleDateFormat format(String pattern) {
 		SimpleDateFormat result = new SimpleDateFormat(pattern, Locale.ROOT);
 		result.setTimeZone(ThreadContext.getTimeZone());
@@ -272,18 +616,23 @@ public class TestReactDatePickerControl extends TestCase {
 	}
 
 	private static DateControl controlOf(Kind kind, DateFormat displayFormat, FieldModel model) {
-		ReactContext context = new DefaultReactContext("", "test", new SSEUpdateQueue(),
-			new ReactWindowRegistry("test"));
-		return new DateControl(context, model, kind, displayFormat);
+		return new DateControl(context(), model, kind, displayFormat);
+	}
+
+	private static ReactContext context() {
+		return new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test"));
 	}
 
 	/**
 	 * A {@link ReactDatePickerControl} exposing its server-side state for assertions.
 	 */
-	private static final class DateControl extends ReactDatePickerControl {
+	private static class DateControl extends ReactDatePickerControl {
+
+		private final DateFormat _format;
 
 		DateControl(ReactContext context, FieldModel model, Kind kind, DateFormat displayFormat) {
 			super(context, model, kind, displayFormat);
+			_format = displayFormat == null ? kind.displayFormat() : displayFormat;
 		}
 
 		Object value() {
@@ -292,6 +641,19 @@ public class TestReactDatePickerControl extends TestCase {
 
 		Object displayValue() {
 			return getState(DatePickerState.DISPLAY_VALUE__PROP);
+		}
+
+		/** The value of the model in the display format. */
+		String writtenValue() {
+			return _format.format((Date) getFieldModel().getValue());
+		}
+
+		Object state(String key) {
+			return getState(key);
+		}
+
+		Object hourCycle() {
+			return getState(DatePickerState.HOUR_CYCLE__PROP);
 		}
 
 		Object precision() {
@@ -317,11 +679,13 @@ public class TestReactDatePickerControl extends TestCase {
 	}
 
 	/**
-	 * The test suite, started with the resource bundles a rejected input needs for its message.
+	 * The test suite, started with the context holding the language of the user, the resource
+	 * bundles a rejected input needs for its message, and the formats of a language.
 	 */
 	public static Test suite() {
 		return ModuleTestSetup.setupModule(
-			ServiceTestSetup.createSetup(TestReactDatePickerControl.class, ResourcesModule.Module.INSTANCE));
+			ServiceTestSetup.createSetup(TestReactDatePickerControl.class, ThreadContextManager.Module.INSTANCE,
+				ResourcesModule.Module.INSTANCE, FormatterService.Module.INSTANCE));
 	}
 
 }

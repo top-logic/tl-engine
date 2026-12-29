@@ -11,9 +11,9 @@ import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.order.DisplayInherited;
 import com.top_logic.basic.config.order.DisplayInherited.DisplayStrategy;
 import com.top_logic.basic.config.order.DisplayOrder;
-import com.top_logic.element.layout.formeditor.implementation.GroupDefinitionTemplateProvider;
 import com.top_logic.model.annotate.ModeSelector;
 import com.top_logic.model.form.definition.ContainerDefinition;
+import com.top_logic.model.form.definition.FormElementDisplay;
 
 /**
  * Definition of a form group.
@@ -39,7 +39,7 @@ import com.top_logic.model.form.definition.ContainerDefinition;
 })
 @DisplayInherited(DisplayStrategy.IGNORE)
 public interface GroupDefinition
-		extends GroupProperties<GroupDefinitionTemplateProvider>, ContainerDefinition<GroupDefinitionTemplateProvider> {
+		extends GroupProperties<FormElementDisplay>, ContainerDefinition<FormElementDisplay> {
 
 	/** Configuration name for the value of the {@link #getModeSelector()}. */
 	String DYNAMIC_VISIBILITY = "dynamicVisibility";

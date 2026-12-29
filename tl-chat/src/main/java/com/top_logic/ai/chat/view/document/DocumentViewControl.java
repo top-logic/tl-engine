@@ -181,7 +181,7 @@ public class DocumentViewControl extends ReactContentSwapControl {
 		try {
 			return GeneratedDocuments.view(document);
 		} catch (RuntimeException ex) {
-			Logger.info("Cannot render document " + document + ": " + ex.getMessage(), ex, DocumentViewControl.class);
+			Logger.error("Cannot render document " + document + ".", ex, DocumentViewControl.class);
 			String message = String.valueOf(ex.getMessage()).replace("&", "&amp;").replace("<", "&lt;");
 			return DocumentPages.page(document.getTitle(), "<p>" + message + "</p>");
 		}

@@ -22,13 +22,13 @@ import com.top_logic.knowledge.service.db2.I18NConstants;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.parser.SearchExpressionParser;
 import com.top_logic.model.search.expr.query.Args;
+import com.top_logic.model.search.expr.query.ModelReferences;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.search.readonly.ReadOnlyScripts;
 import com.top_logic.model.search.readonly.ReadOnlyScripts.ChangingScript;
 import com.top_logic.model.search.readonly.ReadOnlyScripts.InvalidScript;
 import com.top_logic.model.search.readonly.ReadOnlyScripts.Problem;
 import com.top_logic.model.search.readonly.SideEffects;
-import com.top_logic.model.search.ui.ModelReferenceChecker;
 
 /**
  * Core utility for validating, compiling and executing TL-Script, shared by the tools that run it.
@@ -46,7 +46,7 @@ import com.top_logic.model.search.ui.ModelReferenceChecker;
  * </ul>
  * <p>
  * The tool uses the same validation pipeline as the TLScript console editor, leveraging
- * {@link SearchExpressionParser} for parsing and {@link ModelReferenceChecker} for semantic
+ * {@link SearchExpressionParser} for parsing and {@link ModelReferences} for semantic
  * validation.
  * </p>
  */

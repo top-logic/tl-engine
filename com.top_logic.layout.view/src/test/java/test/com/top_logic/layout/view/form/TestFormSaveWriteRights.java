@@ -78,6 +78,67 @@ public class TestFormSaveWriteRights extends AbstractModelAccessTest {
 		assertFalse(form.isEditMode());
 	}
 
+	/**
+	 * A form is not saved once an approval rule refuses to modify its object as it is stored: nothing
+	 * is written, not even into another object edited in the form, and the input is kept.
+	 */
+	public void testSaveVetoed() {
+		becomeUser(_responsible);
+		FormControl form = newForm();
+		assertTrue(form.enterEditMode());
+		RowParticipant row = new RowParticipant(_task);
+		form.registerParticipant(row);
+		row.overlay().tUpdateByName(NAME, "changed task");
+		String task = (String) _task.tValueByName(NAME);
+		form.getOverlay().tUpdateByName(NAME, "changed project");
+
+		rename(_project, FROZEN);
+		assertVetoed("The project is frozen.", form::executeSave);
+		assertTrue(form.isEditMode());
+		assertEquals("changed project", form.getOverlay().tValueByName(NAME));
+		assertEquals(FROZEN, _project.tValueByName(NAME));
+		assertEquals(task, _task.tValueByName(NAME));
+
+		rename(_project, "project");
+		form.executeSave();
+		assertEquals("changed project", _project.tValueByName(NAME));
+		assertEquals("changed task", _task.tValueByName(NAME));
+	}
+
+	/**
+	 * The rule decides about the stored state: a form giving the object the state in which it is not
+	 * modified any longer is saved, with the changes another part of the form makes to the object.
+	 */
+	public void testStoredStateDecides() {
+		becomeUser(_responsible);
+		FormControl form = newForm();
+		assertTrue(form.enterEditMode());
+		RowParticipant freezing = new RowParticipant(_project);
+		form.registerParticipant(freezing);
+		freezing.overlay().tUpdateByName(NAME, FROZEN);
+		RowParticipant later = new RowParticipant(_project);
+		form.registerParticipant(later);
+		later.overlay().tUpdateByName(APPROVED, Boolean.TRUE);
+
+		form.executeSave();
+		assertEquals(FROZEN, _project.tValueByName(NAME));
+		assertEquals(Boolean.TRUE, _project.tValueByName(APPROVED));
+	}
+
+	/**
+	 * Without the right to write, the refusal names the right, whatever an approval rule says.
+	 */
+	public void testRightDecidesBeforeRule() {
+		rename(_project, FROZEN);
+		TLObjectOverlay overlay = new TLObjectOverlay(_project);
+		overlay.tUpdateByName(NAME, "changed project");
+		becomeUser(_outsider);
+		assertRefused(WRITE_PERMISSION_DENIED__OBJECT_ATTRIBUTE, overlay::checkApply);
+		becomeUser(_responsible);
+		assertVetoed("The project is frozen.", overlay::checkApply);
+		assertVetoed("The project is frozen.", overlay::apply);
+	}
+
 	private FormControl newForm() {
 		return new FormControl(new DefaultReactContext("", "test", new SSEUpdateQueue(),
 			new ReactWindowRegistry("test")), _project, "no model", NoTokenHandling.INSTANCE);

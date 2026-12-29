@@ -7,7 +7,14 @@ package com.top_logic.ai.chat.view;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
+import com.top_logic.ai.chat.api.ChatEventHandler;
+import com.top_logic.ai.chat.api.ConversationFrames;
+import com.top_logic.ai.chat.layout.ConversationRuntime;
+import com.top_logic.model.TLObject;
+import com.top_logic.layout.react.window.ReactWindowRegistry;
+import com.top_logic.util.TLContextManager;
 import com.top_logic.ai.chat.view.ChatDockElement.Config;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.DisplayDimension;
@@ -51,6 +58,13 @@ import com.top_logic.util.Resources;
  * </p>
  *
  * <p>
+ * The conversation the launcher reports on is the one on the dock's {@code input} channel. While a
+ * {@code <chat-conversation>} outside the dock shows that conversation in the same window, the dock
+ * stands down ({@link #STATE_SHOWN_OUTSIDE}): it is told so by the runtime of the conversation
+ * whenever a chat control starts or stops observing it.
+ * </p>
+ *
+ * <p>
  * The state this control owns is the frame: which conversation the launcher reports on, its glyph,
  * its name, whether the panel is open and its size. Everything inside the panel belongs to the
  * elements configured there.
@@ -76,6 +90,12 @@ public class ChatDockControl extends ChatControl {
 	 * </p>
 	 */
 	public static final String STATE_OPEN = "dockOpen";
+
+	/**
+	 * State key: whether a {@code <chat-conversation>} outside the dock shows the dock's conversation
+	 * in the same window, which makes the dock stand down.
+	 */
+	public static final String STATE_SHOWN_OUTSIDE = "shownOutside";
 
 	/** State key of the content control. */
 	public static final String STATE_CONTENT = "content";
@@ -137,21 +157,29 @@ public class ChatDockControl extends ChatControl {
 	/** The channel following whether the panel is open, {@code null} for none. */
 	private final ViewChannel _openChannel;
 
+	/** The browser window of the dock, in which a conversation outside it makes it stand down. */
+	private final Object _window;
+
+	/** The frames that tell whether the agent works, see {@link #observedFrames()}. */
+	private static final Set<String> BUSY_FRAMES =
+		Set.of(ConversationFrames.RUN_STARTED, ConversationFrames.RUN_COMPLETED);
+
 	/**
 	 * Creates a {@link ChatDockControl}.
 	 *
 	 * @param context
 	 *        The view context of the dock element.
+	 * @param contentContext
+	 *        The view context the content is created in, see
+	 *        {@link ChatDockElement#CONTENT_KEY}.
 	 * @param config
 	 *        The dock's configuration.
 	 * @param content
 	 *        The elements the panel shows; empty for a dock that opens onto nothing.
 	 */
-	public ChatDockControl(ViewContext context, Config config, List<UIElement> content) {
-		// The dock's own chat-id, or "default": a <chat> nested inside cannot hand one up, so unlike
-		// every other chat element this one is normally configured rather than inheriting.
-		super(context, blankToDefault(config.getReactElement(), "TLChatDock"),
-			ChatScope.resolve(context, config.getChatId()), "chat-dock");
+	public ChatDockControl(ViewContext context, ViewContext contentContext, Config config,
+			List<UIElement> content) {
+		super(context, blankToDefault(config.getReactElement(), "TLChatDock"), input(context, config));
 		setCssClass(config.getCssClass());
 		putState("icon", ChatIcons.encode(context, config.getIcon()));
 		putState("label", label(config.getLabel()));
@@ -178,6 +206,9 @@ public class ChatDockControl extends ChatControl {
 			addCleanupAction(_openChannel.addListener(listener)::dispose);
 		}
 
+		_window = ReactWindowRegistry.windowSubSession(TLContextManager.getSubSession());
+		putState(STATE_SHOWN_OUTSIDE, Boolean.FALSE);
+
 		BadgeBinding badge = BadgeBinding.create(context, config);
 		if (badge != null) {
 			writeBadge(badge.current());
@@ -187,10 +218,69 @@ public class ChatDockControl extends ChatControl {
 		if (!content.isEmpty()) {
 			// Scoped, so a <chat-conversation/> in here knows it is the dock's own: it does not make the
 			// dock stand down for itself, and it offers the agent something only while the dock is open.
-			putState(STATE_CONTENT, ContentControls.toControl(content, context.childContext(STATE_CONTENT)
-				.withChildSlotPath(STATE_CONTENT)
-				.withScope(ChatDockScope.class, _scope)));
+			putState(STATE_CONTENT,
+				ContentControls.toControl(content, contentContext.withScope(ChatDockScope.class, _scope)));
 		}
+	}
+
+	private static ViewChannel input(ViewContext context, Config config) {
+		ChannelRef ref = config.getInput();
+		return ref == null ? null : context.resolveChannel(ref);
+	}
+
+	@Override
+	protected void configure(ConversationFrames frames) {
+		frames.setObserversListener(this::updateShownOutside);
+	}
+
+	@Override
+	protected void observed(ConversationFrames frames) {
+		updateShownOutside();
+	}
+
+	@Override
+	protected void conversationShown(TLObject session) {
+		updateShownOutside();
+	}
+
+	/**
+	 * Writes {@link #STATE_SHOWN_OUTSIDE}.
+	 *
+	 * <p>
+	 * Only a chat control of the dock's own window changes the answer, and such a control starts and
+	 * stops observing on the thread of the window; a change in another window leaves it as it is.
+	 * </p>
+	 */
+	private void updateShownOutside() {
+		ConversationRuntime runtime = shownRuntime();
+		boolean outside = false;
+		if (runtime != null) {
+			for (ChatEventHandler handler : runtime.handlers()) {
+				if (handler instanceof ConversationFrames frames && frames.isShownOutsideDockIn(_window)) {
+					outside = true;
+					break;
+				}
+			}
+		}
+		if (!Boolean.valueOf(outside).equals(getState(STATE_SHOWN_OUTSIDE)) && !isDisposed()) {
+			putState(STATE_SHOWN_OUTSIDE, Boolean.valueOf(outside));
+		}
+	}
+
+	/**
+	 * The launcher shows only whether the agent works: the start and the end of a run.
+	 */
+	@Override
+	protected Set<String> observedFrames() {
+		return BUSY_FRAMES;
+	}
+
+	/**
+	 * The launcher shows no transcript; the conversation in the panel has a control of its own.
+	 */
+	@Override
+	protected boolean showsTranscript() {
+		return false;
 	}
 
 	/**

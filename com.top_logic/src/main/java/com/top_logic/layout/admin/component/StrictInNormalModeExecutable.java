@@ -5,13 +5,13 @@
  */
 package com.top_logic.layout.admin.component;
 
+import java.util.List;
 import java.util.Map;
 
-import com.top_logic.mig.html.layout.LayoutComponent;
-import com.top_logic.tool.execution.CombinedExecutabilityRule;
-import com.top_logic.tool.execution.ExecutabilityRule;
+import com.top_logic.tool.execution.CombinedExecutabilityCheck;
+import com.top_logic.tool.execution.ExecutabilityCheck;
 import com.top_logic.tool.execution.ExecutableState;
-import com.top_logic.tool.execution.NegateRule;
+import com.top_logic.tool.execution.service.ApprovalContext;
 
 /**
  * The {@link StrictInNormalModeExecutable} is executable when the system is not in maintenance mode
@@ -19,19 +19,24 @@ import com.top_logic.tool.execution.NegateRule;
  *
  * @author <a href="mailto:CBR@top-logic.com">CBR</a>
  */
-public class StrictInNormalModeExecutable implements ExecutabilityRule {
+public final class StrictInNormalModeExecutable implements ExecutabilityCheck {
 
     /** Singleton {@link StrictInNormalModeExecutable} instance. */
     public static final StrictInNormalModeExecutable INSTANCE = new StrictInNormalModeExecutable();
 
-    /** Negation of {@link #INSTANCE}. */
-    public static final ExecutabilityRule NEGATED_INSTANCE = new NegateRule(INSTANCE, true);
+	/** Negation of {@link #INSTANCE}. */
+	public static final ExecutabilityCheck NEGATED_INSTANCE =
+		(context, model, arguments) -> INSTANCE.isExecutable(context, model, arguments).isExecutable()
+			? ExecutableState.NOT_EXEC_HIDDEN
+			: ExecutableState.EXECUTABLE;
 
-    private static final ExecutabilityRule EXEC_RULE = CombinedExecutabilityRule.combine(InMaintenanceWindowExecutable.NEGATED_INSTANCE, AboutToEnterMaintenanceWindowExecutable.NEGATED_INSTANCE);
+	private static final ExecutabilityCheck EXEC_RULE = CombinedExecutabilityCheck.combine(List.of(
+		InMaintenanceWindowExecutable.NEGATED_INSTANCE,
+		AboutToEnterMaintenanceWindowExecutable.NEGATED_INSTANCE));
 
     @Override
-	public ExecutableState isExecutable(LayoutComponent aComponent, Object model, Map<String, Object> someValues) {
-		return EXEC_RULE.isExecutable(aComponent, model, someValues);
+	public ExecutableState isExecutable(ApprovalContext context, Object model, Map<String, Object> someValues) {
+		return EXEC_RULE.isExecutable(context, model, someValues);
     }
 
 }

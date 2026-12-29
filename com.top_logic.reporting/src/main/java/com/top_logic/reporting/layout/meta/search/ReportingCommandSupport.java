@@ -315,7 +315,7 @@ public class ReportingCommandSupport implements ReportConstants{
     }
     
     /** {@link ExecutabilityRule} disabling a command if no stored report is selected. */
-    public static class NullReportDisabled extends NullModelDisabled {
+    public static class NullReportDisabled implements ExecutabilityRule {
 
 		/** The state of a disabled command because there is no stored report selected. */
 		protected static final ExecutableState EXEC_STATE_DISABLED =
@@ -337,7 +337,7 @@ public class ReportingCommandSupport implements ReportConstants{
 	    		return ExecutableState.EXECUTABLE;
 			}
 			else {
-				return super.isExecutable(aComponent, model, someValues);
+				return NullModelDisabled.INSTANCE.isExecutable(aComponent, model, someValues);
 			}
 		}
     }

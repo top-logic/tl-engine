@@ -1,7 +1,8 @@
 import { React, rootClassName, useTLCommand, useTLState } from 'tl-react-bridge'
 import type { TLCellProps } from 'tl-react-bridge'
 import { useBadgeChannel } from './chat-section'
-import { chatIdOf, readBootstrap, useChat } from './chat-store'
+import { readBootstrap, useChat } from './chat-store'
+import { STATE_CONVERSATION } from './conversation-frames'
 import { bundle } from './i18n'
 import { SourcesSection, type CitedSource } from './sources'
 
@@ -13,6 +14,9 @@ const { useCallback, useMemo } = React
  * Session-wide, so a page cited in three answers is one row with three marker numbers. A marker
  * scrolls to its answer; a row with a URL opens it in a new tab.
  *
+ * The conversation is the one on the element's own `input` channel, which its control shows: the
+ * snapshot in its state and the frames it delivers.
+ *
  * The badge is what the **newest answer** cited, which the rail turns into "how many since you last
  * looked". Not the length of the list: that only grows, so the badge stayed on the icon for the rest
  * of the conversation and said nothing about the answer in front of the reader (#495). An answer
@@ -22,7 +26,7 @@ export function TLChatSources({ controlId }: TLCellProps) {
   const state = useTLState()
   const command = useTLCommand()
   const boot = useMemo(() => readBootstrap(state), [state])
-  const { chat } = useChat(chatIdOf(state, controlId), boot)
+  const { chat } = useChat(controlId, boot, state[STATE_CONVERSATION])
   const labels = useMemo(() => bundle(chat.language), [chat.language])
 
   useBadgeChannel(command, state.badge === true, chat.latestSources.length)

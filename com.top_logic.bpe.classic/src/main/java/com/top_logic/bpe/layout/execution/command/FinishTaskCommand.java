@@ -122,7 +122,7 @@ public class FinishTaskCommand extends AbstractCommandHandler implements WithPos
 		// could lead to outdated model being processed, causing data inconsistencies.
 		aComponent.getMainLayout().globallyValidateModel(aContext);
 		if (!ComponentUtil.isValid(model)) {
-			return ComponentUtil.errorObjectDeleted(aContext);
+			return CommandHandlerUtil.errorObjectDeleted(aContext);
 		}
 
 		Token token = ((ActiveTaskComponent) aComponent).getToken(model);

@@ -252,6 +252,14 @@ public class TestExceptionUtil extends TestCase {
 		assertEquals(I18NConstants.JOIN__A_B.fill(key, other), reasonsKey(three));
 	}
 
+	/** A reason that the outer message names itself is not joined to it once more. */
+	public void testReasonsKeyDropsFilledInReason() {
+		I18NRuntimeException inner = new I18NRuntimeException(I18NConstants.ERROR_RELOAD_REFUSED);
+		ResKey outerKey = I18NConstants.ERROR_RELOADABLE_UNKNOWN__NAME.fill(reasonKey(inner));
+
+		assertEquals(outerKey, reasonsKey(new I18NRuntimeException(outerKey, inner)));
+	}
+
 	public void testReasonsKeyWithoutI18NFailure() {
 		Throwable[] samples = {
 			new RuntimeException(new IOException("Connection refused")),

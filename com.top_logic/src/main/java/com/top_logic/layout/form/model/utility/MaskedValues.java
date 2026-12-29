@@ -16,8 +16,6 @@ import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.Renderer;
 import com.top_logic.layout.ResourceProvider;
 import com.top_logic.layout.basic.ThemeImage;
-import com.top_logic.layout.basic.contextmenu.ContextMenuProvider;
-import com.top_logic.layout.basic.contextmenu.menu.Menu;
 import com.top_logic.layout.provider.LabelResourceProvider;
 import com.top_logic.model.security.DiscoverRight;
 import com.top_logic.model.security.I18NConstants;
@@ -84,20 +82,6 @@ public final class MaskedValues {
 			return order;
 		}
 		return new MaskedLastComparator(order);
-	}
-
-	/**
-	 * The given context menus without a context menu for a masked value.
-	 *
-	 * @param contextMenu
-	 *        The context menus of all other values.
-	 * @return A {@link ContextMenuProvider} offering no menu for an undiscoverable value.
-	 */
-	public static ContextMenuProvider contextMenu(ContextMenuProvider contextMenu) {
-		if (contextMenu instanceof MaskingContextMenuProvider) {
-			return contextMenu;
-		}
-		return new MaskingContextMenuProvider(contextMenu);
 	}
 
 	/**
@@ -185,32 +169,6 @@ public final class MaskedValues {
 				return Boolean.compare(masked1, masked2);
 			}
 			return _order.compare(o1, o2);
-		}
-
-	}
-
-	/**
-	 * {@link ContextMenuProvider} offering no menu for a masked value.
-	 */
-	private static final class MaskingContextMenuProvider implements ContextMenuProvider {
-
-		private final ContextMenuProvider _contextMenu;
-
-		MaskingContextMenuProvider(ContextMenuProvider contextMenu) {
-			_contextMenu = contextMenu;
-		}
-
-		@Override
-		public boolean hasContextMenu(Object obj) {
-			return !DiscoverRight.isMasked(obj) && _contextMenu.hasContextMenu(obj);
-		}
-
-		@Override
-		public Menu getContextMenu(Object directTarget, Object model) {
-			if (DiscoverRight.isMasked(directTarget)) {
-				return null;
-			}
-			return _contextMenu.getContextMenu(directTarget, model);
 		}
 
 	}

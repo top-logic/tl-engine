@@ -16,13 +16,18 @@ import junit.framework.TestSuite;
 import test.com.top_logic.basic.ModuleTestSetup;
 
 import com.top_logic.ai.core.provider.LLMProviderService;
+import com.top_logic.ai.core.provider.ModelRef;
 import com.top_logic.ai.core.provider.TestModelCatalogLoad;
 import com.top_logic.ai.core.provider.catalog.CatalogStatus;
+import com.top_logic.ai.core.provider.catalog.ModelInfo;
 import com.top_logic.ai.core.provider.catalog.ResolvedModel;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * Tests the TL-Script functions {@code aiModelCatalog()} and {@code aiModelCatalogStatus()}, which
- * the "AI models" section of the administration displays (ticket #29954).
+ * the "AI models" section of the administration displays.
+ *
+ * @see com.top_logic.ai.core.provider.TestModelCatalogUpdate
  */
 public class TestModelCatalogScriptFunctions extends TestCase {
 
@@ -38,7 +43,7 @@ public class TestModelCatalogScriptFunctions extends TestCase {
 	/** The name of the provider {@link TestModelCatalogLoad#start} configures. */
 	private static final String PROVIDER = "anthropic";
 
-	/** A catalog URL nothing is loaded from, since the remote catalog is switched off. */
+	/** A catalog URL nothing is loaded from, since no test updates the catalog. */
 	private static final String UNUSED_URL = "http://127.0.0.1:1/catalog.json";
 
 	private LLMProviderService _service;
@@ -53,7 +58,7 @@ public class TestModelCatalogScriptFunctions extends TestCase {
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
-		_service = TestModelCatalogLoad.start(UNUSED_URL, false,
+		_service = TestModelCatalogLoad.start(UNUSED_URL,
 			List.of(BUNDLED_MODEL, TestModelCatalogLoad.MODEL, TestModelCatalogLoad.LOCAL_MODEL),
 			TestModelCatalogLoad.MODEL);
 	}
@@ -96,6 +101,21 @@ public class TestModelCatalogScriptFunctions extends TestCase {
 	}
 
 	/**
+	 * A row tells how the reasoning of the model can be controlled at its provider.
+	 */
+	public void testReasoningOptions() {
+		ModelInfo.ReasoningOptions options =
+			_service.getModel(new ModelRef(PROVIDER, BUNDLED_MODEL)).capabilities().reasoningOptions();
+		assertFalse("The bundled catalog lists levels for the test model.", options.levels().isEmpty());
+
+		Map<String, Object> row = row(BUNDLED_MODEL);
+
+		assertEquals(options.levels(), row.get(AIScriptFunctions.MODEL_REASONING_LEVELS));
+		assertEquals(Boolean.valueOf(options.toggle()), row.get(AIScriptFunctions.MODEL_REASONING_SWITCH));
+		assertEquals(Boolean.valueOf(options.budget() != null), row.get(AIScriptFunctions.MODEL_REASONING_BUDGET));
+	}
+
+	/**
 	 * A model with a model override shows the override origin and the overridden value.
 	 */
 	public void testOverriddenModel() {
@@ -119,15 +139,34 @@ public class TestModelCatalogScriptFunctions extends TestCase {
 	}
 
 	/**
-	 * With the remote catalog switched off, the status says so and names the configured URL.
+	 * Without an updated catalog, the status names the bundled copy and the configured URL, and has
+	 * no time of an update.
 	 */
-	public void testStatusDisabled() {
+	public void testStatusBundled() {
 		Map<String, Object> status = AIScriptFunctions.modelCatalogStatus(_service);
 
-		assertEquals(CatalogStatus.State.DISABLED, status.get(AIScriptFunctions.CATALOG_STATE));
+		assertEquals(CatalogStatus.Source.BUNDLED, status.get(AIScriptFunctions.CATALOG_SOURCE));
 		assertEquals(UNUSED_URL, status.get(AIScriptFunctions.CATALOG_URL));
 		assertTrue(status.get(AIScriptFunctions.CATALOG_INSTALLED_AT) instanceof Date);
-		assertNull(status.get(AIScriptFunctions.CATALOG_FAILURE));
+		assertFalse(status.containsKey(AIScriptFunctions.CATALOG_UPDATED_AT));
+	}
+
+	/**
+	 * Without an administrator acting, the catalog is neither updated nor reset.
+	 */
+	public void testUpdateAndResetNeedAnAdministrator() {
+		try {
+			AIScriptFunctions.modelCatalogUpdate();
+			fail("Only an administrator updates the catalog.");
+		} catch (TopLogicException ex) {
+			assertEquals(I18NConstants.ERROR_MODEL_CATALOG_NOT_ADMIN, ex.getErrorKey().plain());
+		}
+		try {
+			AIScriptFunctions.modelCatalogReset();
+			fail("Only an administrator resets the catalog.");
+		} catch (TopLogicException ex) {
+			assertEquals(I18NConstants.ERROR_MODEL_CATALOG_NOT_ADMIN, ex.getErrorKey().plain());
+		}
 	}
 
 	private Map<String, Object> row(String model) {

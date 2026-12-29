@@ -36,7 +36,9 @@ import com.top_logic.layout.react.field.FieldSpec;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelCondition;
 import com.top_logic.layout.view.form.AttributeOptions;
+import com.top_logic.layout.view.form.AttributeFieldModel;
 import com.top_logic.layout.view.form.BoundFieldModel;
+import com.top_logic.layout.view.form.FallbackPlaceholder;
 import com.top_logic.layout.view.form.FunctionFieldModel;
 import com.top_logic.model.annotate.ui.ValueColor;
 import com.top_logic.model.TLStructuredTypePart;
@@ -47,6 +49,7 @@ import com.top_logic.table.CellExistence;
 import com.top_logic.table.CellRenderer;
 import com.top_logic.table.Column;
 import com.top_logic.table.ColumnAlignment;
+import com.top_logic.table.Group;
 import com.top_logic.table.Sort;
 import com.top_logic.table.impl.DelegatingColumn;
 import com.top_logic.tool.export.ExcelCellRenderer;
@@ -523,7 +526,8 @@ public record ColumnSetup(
 	 * shows the error or the warnings of the given model as a marker at the corner of the cell. It
 	 * is named by the {@link #label()} of the column, addressed by its {@link #name()}, follows the
 	 * model itself, whatever control enters the value, and is shown only while the field is
-	 * {@link BoundFieldModel#isVisible() visible}.
+	 * {@link BoundFieldModel#isVisible() visible}. An input of an attribute with a fallback shows the
+	 * inherited value while it is empty, as in a form, see {@link FallbackPlaceholder}.
 	 * </p>
 	 *
 	 * @param context
@@ -540,6 +544,9 @@ public record ColumnSetup(
 		chrome.setAgentName(name);
 		chrome.setCompact(true);
 		chrome.setFieldModel(model);
+		if (model instanceof AttributeFieldModel attributeModel) {
+			FallbackPlaceholder.display(attributeModel, input, chrome);
+		}
 		Runnable followVisibility = () -> chrome.setVisible(model.isVisible());
 		followVisibility.run();
 		model.addVisibilityListener(followVisibility);
@@ -564,7 +571,17 @@ public record ColumnSetup(
 		}
 		if (aggregate != null) {
 			Function<List<Object>, Object> function = aggregate;
-			Aggregator<Object, V> aggregator = group -> content(function.apply(group.members()));
+			Aggregator<Object, V> aggregator = new Aggregator<>() {
+				@Override
+				public CellContent over(Group<Object> group) {
+					return content(function.apply(group.members()));
+				}
+
+				@Override
+				public Object exportValue(Group<Object> group) {
+					return exportedAggregate(function.apply(group.members()));
+				}
+			};
 			result = new DelegatingColumn<>(result) {
 				@Override
 				public Optional<Aggregator<Object, V>> aggregate() {
@@ -713,6 +730,27 @@ public record ColumnSetup(
 			return displayed(display, valueOrder().arranged(cellValue));
 		}
 		return ColumnProviderService.displayContent(type, cellValue);
+	}
+
+	/**
+	 * What an export writes for the given aggregate: as for a cell of the column holding that value,
+	 * the label where the cells are exported by their labels, the value itself otherwise, and the
+	 * placeholder in place of a value the user may not see.
+	 */
+	private Object exportedAggregate(Object value) {
+		if (ColumnProviderService.isNoValue(value)) {
+			return null;
+		}
+		Object arranged = valueOrder().arranged(value);
+		if (displays(arranged)) {
+			if (exportsLabel()) {
+				return exportedLabels(MaskedValues.labels(displayLabels())::getLabel, arranged);
+			}
+			if (exportsOptionLabel()) {
+				return exportedLabels(ColumnProviderService.displayText(type), arranged);
+			}
+		}
+		return ColumnProviderService.maskedValue(arranged);
 	}
 
 	/**

@@ -23,6 +23,7 @@ import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.format.FuzzyClassFormat;
 import com.top_logic.basic.func.IGenericFunction;
+import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.model.TLObject;
@@ -110,14 +111,17 @@ final class ScriptToolParameters {
 		} else {
 			Class<?> type = valueType(name, spec.type());
 			if (spec.multiple()) {
-				if (type != String.class) {
+				if (type != String.class && type != BinaryData.class) {
 					throw new IllegalArgumentException("The parameter '" + name + "' is a list of '"
-						+ spec.type() + "'. A list holds texts (" + ParamSpec.TYPE + " String) or objects ("
-						+ ParamSpec.OBJECT_TYPE + ").");
+						+ spec.type() + "'. A list holds texts (" + ParamSpec.TYPE + " String), files ("
+						+ ParamSpec.TYPE + " " + ParamSpec.FILE_TYPE + ") or objects (" + ParamSpec.OBJECT_TYPE
+						+ ").");
 				}
 				set(property, PropertyDescriptorConfig.TYPE, List.class);
-				set(property, PropertyDescriptorConfig.ELEMENT_TYPE, String.class);
-				add(property, format(CommaSeparatedStrings.class));
+				set(property, PropertyDescriptorConfig.ELEMENT_TYPE, type);
+				if (type == String.class) {
+					add(property, format(CommaSeparatedStrings.class));
+				}
 			} else {
 				set(property, PropertyDescriptorConfig.TYPE, type);
 			}
@@ -159,12 +163,15 @@ final class ScriptToolParameters {
 		if (isBlank(type)) {
 			return String.class;
 		}
+		if (ParamSpec.FILE_TYPE.equals(type.trim())) {
+			return BinaryData.class;
+		}
 		try {
 			return CLASS_FORMAT.getValue(ParamSpec.TYPE, type.trim());
 		} catch (ConfigurationException ex) {
 			throw new IllegalArgumentException("The parameter '" + name + "' has an unknown " + ParamSpec.TYPE + " '"
-				+ type + "'. Use String, int, long, double, boolean or the class name of a Java enum, or "
-				+ ParamSpec.OBJECT_TYPE + " for a model object.", ex);
+				+ type + "'. Use String, int, long, double, boolean, " + ParamSpec.FILE_TYPE
+				+ " for a file or the class name of a Java enum, or " + ParamSpec.OBJECT_TYPE + " for a model object.", ex);
 		}
 	}
 
@@ -228,7 +235,9 @@ final class ScriptToolParameters {
 		String typeName;
 		if (object) {
 			typeName = "";
-		} else if (multiple || type == null) {
+		} else if (multiple) {
+			typeName = typeName(property.getElementType() == BinaryData.class ? BinaryData.class : String.class);
+		} else if (type == null) {
 			typeName = String.class.getSimpleName();
 		} else {
 			typeName = typeName(type);
@@ -247,6 +256,9 @@ final class ScriptToolParameters {
 	}
 
 	private static String typeName(Class<?> type) {
+		if (type == BinaryData.class) {
+			return ParamSpec.FILE_TYPE;
+		}
 		String simpleName = type.getSimpleName();
 		return FuzzyClassFormat.CLASSES_BY_NAME.get(simpleName) == type ? simpleName : type.getName();
 	}

@@ -16,8 +16,6 @@ import com.top_logic.basic.config.order.DisplayOrder;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.Person;
-import com.top_logic.layout.form.values.edit.annotation.PropertyEditor;
-import com.top_logic.layout.form.values.edit.editor.PlainEditor;
 import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.search.constraint.CheckExprWithAdditionalParams;
@@ -90,7 +88,6 @@ public class PrivilegedScript extends ConfiguredScript {
 		 * </p>
 		 */
 		@Mandatory
-		@PropertyEditor(PlainEditor.class)
 		@Constraint(value = CheckExprWithAdditionalParams.class, args = { @Ref(PARAMETERS) })
 		@ScriptContextVariables(ScriptParameterVariables.class)
 		@Name(SECURITY_OBJECT)
@@ -115,7 +112,6 @@ public class PrivilegedScript extends ConfiguredScript {
 		 * </p>
 		 */
 		@Nullable
-		@PropertyEditor(PlainEditor.class)
 		@Constraint(value = CheckExprWithAdditionalParams.class, args = { @Ref(PARAMETERS) })
 		@ScriptContextVariables(ScriptParameterVariables.class)
 		@Name(ON_DENIED)

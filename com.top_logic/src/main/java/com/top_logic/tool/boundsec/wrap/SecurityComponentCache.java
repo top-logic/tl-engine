@@ -21,9 +21,6 @@ import com.top_logic.knowledge.service.KBBasedManagedClass;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.wrap.WrapperFactory;
 import com.top_logic.mig.html.layout.ComponentName;
-import com.top_logic.mig.html.layout.LayoutComponent;
-import com.top_logic.mig.html.layout.LayoutConstants;
-import com.top_logic.tool.boundsec.compound.CompoundSecurityLayout;
 
 /**
  * Cache for the persistent security components ({@link PersBoundComp}) of the application.
@@ -104,50 +101,6 @@ public class SecurityComponentCache extends KBBasedManagedClass<SecurityComponen
 			}
 		}
 		return newCache;
-	}
-
-	/**
-	 * Searches for the {@link PersBoundComp} for the given {@link CompoundSecurityLayout}.
-	 * 
-	 * @param securityLayout
-	 *        The {@link CompoundSecurityLayout} to get {@link PersBoundComp} for.
-	 * 
-	 * @return May be <code>null</code>, when there is no {@link PersBoundComp} for the given
-	 *         {@link CompoundSecurityLayout}.
-	 */
-	public static PersBoundComp lookupPersBoundComp(CompoundSecurityLayout securityLayout) {
-		ComponentName theSecID = securityLayout.getSecurityId();
-		if (theSecID != null && !LayoutConstants.isSyntheticName(theSecID)) {
-			PersBoundComp persBoundComp;
-			try {
-				persBoundComp = getSecurityComponent(theSecID);
-			} catch (Exception e) {
-				Logger.error("failed to setupPersBoundComp '" + theSecID + "'", e, SecurityComponentCache.class);
-				return null;
-			}
-			if (persBoundComp != null) {
-				return persBoundComp;
-			}
-			ComponentName delegateID = ((CompoundSecurityLayout.Config) securityLayout.getConfig()).getSecurityId();
-			if (delegateID != null) {
-				/* The component to delegate to may delegate itself to a different component. */
-				LayoutComponent delegateComponent = securityLayout.getMainLayout().getComponentByName(delegateID);
-				if (delegateComponent instanceof CompoundSecurityLayout delegateSecurityLayout) {
-					return lookupPersBoundComp(delegateSecurityLayout);
-				}
-				Logger.error("Component to delegate to is no " + CompoundSecurityLayout.class.getSimpleName() + ": '"
-						+ delegateComponent + "'",
-					SecurityComponentCache.class);
-			}
-		}
-		return null;
-	}
-
-	/**
-	 * The {@link PersBoundComp} for the given layout configuration.
-	 */
-	public static PersBoundComp getSecurityComponent(LayoutComponent.Config config) {
-		return getSecurityComponent(config.getName());
 	}
 
 	/**

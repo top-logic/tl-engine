@@ -25,8 +25,8 @@ import com.top_logic.ai.core.agent.AgentRuntimeService;
 import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
 import com.top_logic.ai.core.mcp.McpServerRegistry;
 import com.top_logic.ai.core.provider.AgentModelAssignment;
-import com.top_logic.ai.core.provider.EffortLevels;
 import com.top_logic.ai.core.provider.LLMProviderService;
+import com.top_logic.ai.core.provider.ReasoningEffort;
 import com.top_logic.ai.core.provider.catalog.ModelInfo;
 import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.ai.core.security.ModelSecurity;
@@ -105,7 +105,7 @@ public final class ChatCapabilities {
 			entryPointOf(response.getAgents(), configuredEntryPoint()));
 
 		if (llm != null) {
-			List<String> configured = llm.getConfiguredModelNames();
+			List<String> configured = llm.getModelNames();
 			// Granted to the role, as opposed to reachable only through the agent that is assigned it:
 			// asked with no agent's own model, which is exactly the difference.
 			Set<String> granted = new LinkedHashSet<>(allowed(access, configured, Set.of(), true));
@@ -124,15 +124,9 @@ public final class ChatCapabilities {
 					dto.setContextWindow(info.limits().contextWindow());
 					dto.setMaxOutput(info.limits().maxOutput());
 				}
-				// Empty for a model that cannot reason, or whose provider has no such setting: a
-				// UI must not offer a level the provider would reject.
-				List<String> levels = EffortLevels.forModel(llm.getApiFamily(modelId), info);
-				dto.getEffortLevels().addAll(levels);
-				if (!levels.isEmpty()) {
-					String assigned = assignedEffort(llm, modelId);
-					dto.setDefaultEffort(assigned != null && levels.contains(assigned)
-						? assigned
-						: levels.get(levels.size() / 2));
+				// Empty for a model whose reasoning cannot be controlled.
+				for (ReasoningEffort effort : llm.getSelectableEfforts(modelId)) {
+					dto.addEffortLevel(effort.getExternalName());
 				}
 				response.addModel(dto);
 			}
@@ -212,30 +206,6 @@ public final class ChatCapabilities {
 		return models
 			? access.allowedModels(candidates, agentsOwn)
 			: access.allowedMcpServers(candidates, agentsOwn);
-	}
-
-	/**
-	 * The effort the entry-point agent's assignment already carries for this model, if any.
-	 *
-	 * <p>
-	 * Shown as the default so the menu opens on what a turn would actually use, rather than on a
-	 * level the UI invented.
-	 * </p>
-	 */
-	private static String assignedEffort(LLMProviderService llm, String modelId) {
-		AgentRuntimeService runtime = AgentRuntimeService.getInstance();
-		if (runtime == null) {
-			return null;
-		}
-		try {
-			// The effort is a tuning parameter of the assignment, which a chosen model keeps.
-			AgentModelAssignment assignment = runtime.resolveModelAssignment(configuredEntryPoint());
-			return assignment.effectiveEffort();
-		} catch (RuntimeException ex) {
-			Logger.debug("No assignment to read a default effort from for '" + modelId + "'.",
-				ChatCapabilities.class);
-			return null;
-		}
 	}
 
 	/** The configured chat entry point, or the empty string while the runtime service is not running. */
@@ -338,7 +308,12 @@ public final class ChatCapabilities {
 		AgentRuntimeService runtime = AgentRuntimeService.getInstance();
 		if (llm != null && runtime != null) {
 			try {
-				dto.setModel(runtime.resolveModel(agent.name()));
+				AgentModelAssignment assignment = runtime.resolveModelAssignment(agent.name());
+				dto.setModel(assignment.model().model());
+				ReasoningEffort effort = assignment.reasoningEffort();
+				if (effort != null) {
+					dto.setReasoningEffort(effort.getExternalName());
+				}
 			} catch (RuntimeException ignored) {
 				dto.setModel("");
 			}

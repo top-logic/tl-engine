@@ -217,9 +217,13 @@ test('Linien stehen in px, Maße in rem', () => {
   }
 });
 
-test('die kleine Control-Höhe trägt die Trefferfläche aus WCAG 2.5.8', () => {
-  for (const d of ['normal', 'compact'])
-    assert.ok(parseFloat(R.density[d]['size-control-sm']) * 16 >= 24, d);
+test('die kleine Control-Höhe trägt normal die Trefferfläche aus WCAG 2.5.8, kompakt die Abstandsausnahme', () => {
+  assert.ok(parseFloat(R.density.normal['size-control-sm']) * 16 >= 24, 'normal');
+  // #30935: kompakt ist sie 20 px. Zwei Knöpfe dieser Größe, die eine Lücke space-2xs trennt, haben 24 px zwischen
+  // ihren Mitten: die Kreise von 24 px um sie schneiden sich nicht (target-spacing.test.mjs misst es an den Seiten).
+  const sm = parseFloat(R.density.compact['size-control-sm']) * 16;
+  assert.equal(sm, 20);
+  assert.ok(sm + parseFloat(R.measure['space-2xs']) * 16 >= 24, 'kompakt: Lücke space-2xs reicht nicht');
 });
 
 test('eine Leiste ist Control-Höhe plus space-2xs oben und unten, in beiden Dichten', () => {
@@ -230,19 +234,40 @@ test('eine Leiste ist Control-Höhe plus space-2xs oben und unten, in beiden Dic
   }
 });
 
-test('#30383: eine Zeile ist eine Rasterstufe höher als ein Control, in beiden Dichten', () => {
+test('#30383, #30935: eine Zeile ist normal eine Rasterstufe höher als ein Control, kompakt so hoch wie eines (24 px)', () => {
+  const stufe = parseFloat(R.measure['space-2xs']);
+  const soll = { normal: stufe, compact: 0 };
   for (const d of ['normal', 'compact']) {
     const row = parseFloat(R.density[d]['size-row']);
     const control = parseFloat(R.density[d]['size-control']);
-    assert.equal(row - control, parseFloat(R.measure['space-2xs']), d);
+    assert.equal(row - control, soll[d], d);
   }
+  assert.equal(parseFloat(R.density.compact['size-row']) * 16, 24);
 });
 
-test('Zeilenhöhen der Typo-Klassen liegen auf dem 4-px-Raster', () => {
-  for (const [n, k] of Object.entries(T.type)) {
-    if (n.startsWith('_')) continue;
-    const px = parseFloat(R.measure[`font-size-${k.size}`]) * 16 * Number(R.measure[`font-line-height-${k.lineHeight}`]);
-    assert.ok(Math.abs(px - Math.round(px)) < 0.01 && Math.round(px) % 4 === 0, `${n}: ${px}px`);
+test('#30935: kompakt ist so dicht wie die klassische Oberfläche: Fließtext 13 px auf 16 px Zeilenhöhe', () => {
+  assert.equal(parseFloat(R.density.normal['font-size-body']) * 16, 14);
+  assert.equal(parseFloat(R.density.compact['font-size-body']) * 16, 13);
+  const zeile = (d) => parseFloat(R.density[d]['font-size-body']) * 16 * Number(R.density[d]['font-line-height-body']);
+  assert.ok(Math.abs(zeile('normal') - 20) < 0.01, `normal: ${zeile('normal')}`);
+  assert.ok(Math.abs(zeile('compact') - 16) < 0.01, `compact: ${zeile('compact')}`);
+});
+
+test('#30935: ein Feld in der Tabellenzelle steht space-cell-inset von der Zeilenkante, 28 px normal, 20 px kompakt', () => {
+  const px = (v) => (v.endsWith('rem') ? parseFloat(v) * 16 : parseFloat(v));
+  const feld = (d) => px(R.density[d]['size-row']) - 2 * px(R.density[d]['space-cell-inset']);
+  assert.equal(feld('normal'), 28);
+  assert.equal(feld('compact'), 20);
+});
+
+test('Zeilenhöhen der Typo-Klassen liegen auf dem 4-px-Raster, in jeder Dichte', () => {
+  for (const [d, dichte] of Object.entries(R.density)) {
+    const wert = (name) => R.measure[name] ?? dichte[name];
+    for (const [n, k] of Object.entries(T.type)) {
+      if (n.startsWith('_')) continue;
+      const px = parseFloat(wert(`font-size-${k.size}`)) * 16 * Number(wert(`font-line-height-${k.lineHeight}`));
+      assert.ok(Math.abs(px - Math.round(px)) < 0.01 && Math.round(px) % 4 === 0, `${n} [${d}]: ${px}px`);
+    }
   }
 });
 

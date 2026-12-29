@@ -1,4 +1,4 @@
-import { React, ButtonDefaults, useTLState, useUpload, useTLDataUrl, useI18N, useListReorder, reorderState, usePendingValue, moveItem, useFocusAfterRemove, rootClassName, stateAttr, useFieldLabelProps, usePart, useFocusTrap, createPortal, ThemeIcon, ICON_ADD, ICON_UPLOAD, ICON_REMOVE, ICON_CLOSE, ICON_HANDLE, ICON_PREVIOUS, ICON_NEXT, ICON_MANAGE_IMAGES } from 'tl-react-bridge';
+import { React, FILES_TRANSFER_TYPE, ButtonDefaults, useTLState, useUpload, useTLDataUrl, useI18N, useListReorder, reorderState, usePendingValue, moveItem, useFocusAfterRemove, rootClassName, stateAttr, useFieldLabelProps, usePart, useFocusTrap, createPortal, ThemeIcon, ICON_ADD, ICON_UPLOAD, ICON_REMOVE, ICON_CLOSE, ICON_HANDLE, ICON_PREVIOUS, ICON_NEXT, ICON_MANAGE_IMAGES } from 'tl-react-bridge';
 import type { TLCellProps, UploadPart } from 'tl-react-bridge';
 import { showsValueOnly } from './form/fieldState';
 import { isFull } from './form/valueCount';
@@ -27,9 +27,6 @@ const PART_REPLACE = 'replace';
 
 /** The name of the multipart part naming the image the uploaded files follow, see ReactImageFieldControl.AFTER_PART. */
 const PART_AFTER = 'after';
-
-/** The data transfer type of a drag carrying files from outside the browser. */
-const FILES_TRANSFER_TYPE = 'Files';
 
 /** The drop target of the stage and of the area adding images, as opposed to the key of a tile. */
 const DROP_AREA = '';
@@ -300,17 +297,18 @@ const TLImageField: React.FC<TLCellProps> = ({ controlId }) => {
 
   /**
    * The drag handlers of an element a file is dropped on: a tile (replacing its image), the stage or
-   * the area adding images.
+   * the area adding images. While an upload runs, the element refuses files itself: a drop target
+   * enclosing the field must not take what was meant for the field.
    */
   const fileDropProps = (target: string, onFiles: (files: FileList) => void) => ({
     onDragOver: (event: React.DragEvent) => {
-      if (!editing || working || !isFileDrag(event)) {
+      if (!editing || !isFileDrag(event)) {
         return;
       }
       event.preventDefault();
       event.stopPropagation();
-      event.dataTransfer.dropEffect = 'copy';
-      setDropTarget(target);
+      event.dataTransfer.dropEffect = working ? 'none' : 'copy';
+      setDropTarget(working ? null : target);
     },
     onDragLeave: (event: React.DragEvent) => {
       // Moving over a child of the element leaves the element as well; only leaving it ends the hovering.
@@ -320,12 +318,15 @@ const TLImageField: React.FC<TLCellProps> = ({ controlId }) => {
       setDropTarget(current => (current === target ? null : current));
     },
     onDrop: (event: React.DragEvent) => {
-      if (!editing || working || !isFileDrag(event)) {
+      if (!editing || !isFileDrag(event)) {
         return;
       }
       event.preventDefault();
       event.stopPropagation();
       setDropTarget(null);
+      if (working) {
+        return;
+      }
       onFiles(event.dataTransfer.files);
     },
   });

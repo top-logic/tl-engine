@@ -11,10 +11,13 @@ import java.util.Map;
 import junit.framework.Test;
 import junit.framework.TestCase;
 
+import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.reflect.TypeIndex;
+import com.top_logic.basic.util.ResourcesModule;
+import com.top_logic.gui.ThemeFactory;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
@@ -33,6 +36,15 @@ import com.top_logic.layout.react.window.ReactWindowRegistry;
  * only while they hold a command.
  */
 public class TestReactPanelControl extends TestCase {
+
+	/** Name of the state of {@link ReactPanelControl#setErrorMessage(String)}. */
+	private static final String ERROR_MESSAGE = "errorMessage";
+
+	/** Name of the icon state of {@link ReactPanelControl#setErrorMessage(String)}. */
+	private static final String ERROR_ICON = "errorIcon";
+
+	/** Name of the state of {@link ReactPanelControl#setFullLine(boolean)}. */
+	private static final String FULL_LINE = "fullLine";
 
 	private ReactContext _context;
 
@@ -96,6 +108,42 @@ public class TestReactPanelControl extends TestCase {
 		assertTrue(buttonBar.isDisposed());
 	}
 
+	/** The explanation is offered as help text only together with an explanation. */
+	public void testExplanation() {
+		ReactPanelControl panel = panel(null, null);
+
+		panel.setExplanation("What the panel shows.", true);
+		assertEquals("What the panel shows.", state(panel).get(ReactPanelControl.EXPLANATION));
+		assertEquals(Boolean.TRUE, state(panel).get(ReactPanelControl.EXPLANATION_HELP));
+
+		panel.setExplanation(null, true);
+		assertNull(state(panel).get(ReactPanelControl.EXPLANATION));
+		assertEquals("No help text without an explanation.", Boolean.FALSE,
+			state(panel).get(ReactPanelControl.EXPLANATION_HELP));
+	}
+
+	/** An error message is shown until it is taken back. */
+	public void testErrorMessage() {
+		ReactPanelControl panel = panel(null, null);
+		assertNull(state(panel).get(ERROR_MESSAGE));
+
+		panel.setErrorMessage("Invalid.");
+		assertEquals("Invalid.", state(panel).get(ERROR_MESSAGE));
+		assertNotNull("The message is shown behind an icon.", state(panel).get(ERROR_ICON));
+
+		panel.setErrorMessage(null);
+		assertNull(state(panel).get(ERROR_MESSAGE));
+	}
+
+	/** A panel spans the whole row of a form grid on request. */
+	public void testFullLine() {
+		ReactPanelControl panel = panel(null, null);
+		assertNull(state(panel).get(FULL_LINE));
+
+		panel.setFullLine(true);
+		assertEquals(Boolean.TRUE, state(panel).get(FULL_LINE));
+	}
+
 	private ReactPanelControl panel(ReactToolbarControl toolbar, ReactToolbarControl buttonBar) {
 		return new ReactPanelControl(_context, null, new ReactStackControl(_context, List.of()), toolbar,
 			buttonBar, false, false, false);
@@ -139,10 +187,10 @@ public class TestReactPanelControl extends TestCase {
 	}
 
 	/**
-	 * Test suite. The {@link TypeIndex} module keeps the setup consistent with the other tests; the
-	 * exercised code paths themselves need no application services.
+	 * Test suite, providing the theme the icon of an error message is resolved in.
 	 */
 	public static Test suite() {
-		return ServiceTestSetup.createSetup(TestReactPanelControl.class, TypeIndex.Module.INSTANCE);
+		return ModuleTestSetup.setupModule(ServiceTestSetup.createSetup(TestReactPanelControl.class,
+			TypeIndex.Module.INSTANCE, ThemeFactory.Module.INSTANCE, ResourcesModule.Module.INSTANCE));
 	}
 }

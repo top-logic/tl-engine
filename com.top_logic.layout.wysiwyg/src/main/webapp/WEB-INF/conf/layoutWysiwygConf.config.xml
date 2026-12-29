@@ -374,6 +374,8 @@
 					<impl class="com.top_logic.layout.wysiwyg.ui.HtmlEditorProvider"/>
 				</annotation-control>
 			</annotation-controls>
+		</config>
+		<config config:interface="com.top_logic.gui.config.ApplicationCustomizations$Config">
 			<customizations>
 				<type name="com.top_logic.html.i18n.HtmlResKey">
 					<annotations>

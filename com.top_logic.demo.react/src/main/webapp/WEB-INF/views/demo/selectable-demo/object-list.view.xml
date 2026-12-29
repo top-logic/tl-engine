@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	An <object-list> of cards. A click selects the card of an open ticket, a double-click, Enter and the
+	button in its corner open the ticket in a dialog. The card of a closed ticket is locked: it is neither
+	selected nor opened and has no button in its corner, but the button "Reopen" on the card works.
+-->
+<view>
+	<channels>
+		<channel name="selected"
+			type="demo.tickets:Ticket"
+		/>
+	</channels>
+	<adaptive-detail selection="selected">
+		<home-label>
+			<en>Tickets</en>
+			<de>Tickets</de>
+		</home-label>
+		<selector
+			min-size="320"
+			size="65"
+			unit="%"
+		>
+			<panel with-inset="true">
+				<title>
+					<en>Tickets</en>
+					<de>Tickets</de>
+				</title>
+				<commands>
+					<generic-command
+						image="css:bi bi-plus-lg"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>New ticket</en>
+							<de>Neues Ticket</de>
+						</label>
+						<create-transient type="demo.tickets:Ticket">
+							<with-result>
+								<open-dialog
+									bind-input-to="model"
+									dialog-view="tickets-create.view.xml"
+								>
+									<bind
+										channel="selection"
+										to="selected"
+									/>
+								</open-dialog>
+							</with-result>
+						</create-transient>
+					</generic-command>
+				</commands>
+				<object-list
+					element-as="ticket"
+					element-channel="ticket"
+					items="all(`demo.tickets:Ticket`).sort(comparator(t -> $t.get(`demo.tickets:Ticket#name`)))"
+					layout="grid"
+					max-columns="3"
+					min-column-width="18rem"
+					observed-types="demo.tickets:Ticket"
+					selection="selected"
+				>
+					<selectable>$ticket.get(`demo.tickets:Ticket#status`) != `demo.tickets:TicketStatus#closed`</selectable>
+					<item>
+						<view-ref view="demo/selectable-demo/ticket-card.view.xml">
+							<bind
+								channel="ticket"
+								to="ticket"
+							/>
+						</view-ref>
+					</item>
+					<on-activate class="com.top_logic.layout.view.command.GenericViewCommand"
+						image="css:bi bi-box-arrow-up-right"
+					>
+						<label>
+							<en>Open</en>
+							<de>Öffnen</de>
+						</label>
+						<open-dialog
+							bind-input-to="ticket"
+							close-on-backdrop="true"
+							dialog-view="board/ticket-detail.view.xml"
+						/>
+					</on-activate>
+					<empty-text>
+						<en>There are no tickets.</en>
+						<de>Es gibt keine Tickets.</de>
+					</empty-text>
+				</object-list>
+			</panel>
+		</selector>
+		<detail
+			min-size="260"
+			size="35"
+			unit="%"
+		>
+			<view-ref view="demo/selectable-demo/ticket-detail.view.xml">
+				<bind
+					channel="selection"
+					to="selected"
+				/>
+			</view-ref>
+		</detail>
+	</adaptive-detail>
+</view>

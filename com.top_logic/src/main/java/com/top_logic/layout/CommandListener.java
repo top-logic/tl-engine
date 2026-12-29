@@ -5,14 +5,10 @@
  */
 package com.top_logic.layout;
 
-import java.util.Map;
 
-import com.top_logic.layout.basic.ControlCommand;
-import com.top_logic.tool.boundsec.HandlerResult;
 
 /**
- * The {@link CommandListener} has the possibility to execute
- * {@link ControlCommand}s.
+ * Receiver of commands sent by the client, identified by its {@link #getID()}.
  * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */
@@ -29,11 +25,5 @@ public interface CommandListener extends NotifyListener {
 	 * </p>
 	 */
 	String getID();
-
-	/**
-	 * Executes a {@link ControlCommand} registered under the given command name
-	 * <code>commandName</code>.
-	 */
-	HandlerResult executeCommand(DisplayContext context, String commandName, Map<String, Object> arguments);
 
 }

@@ -20,7 +20,6 @@ import com.top_logic.util.Resources;
  * {@link Renderer} for {@link ProtectedValue}s that hides the value, in case of insufficient
  * rights.
  * 
- * @see ProtectedValueCellRenderer
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */

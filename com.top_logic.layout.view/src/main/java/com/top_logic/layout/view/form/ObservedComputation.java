@@ -5,7 +5,6 @@
  */
 package com.top_logic.layout.view.form;
 
-import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -13,7 +12,6 @@ import java.util.function.Supplier;
 import com.top_logic.basic.col.Sink;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.view.model.TracedComputationObserver;
-import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.form.TracingScope;
 import com.top_logic.model.listen.ModelScope;
 import com.top_logic.model.util.Pointer;
@@ -35,7 +33,7 @@ import com.top_logic.model.util.Pointer;
  * <p>
  * The computation reports what it reads to the {@link TracingScope} it is called in. A computation
  * opening a scope of its own, to read the values entered in the form, passes its reads on, see
- * {@link #recordAttributes(Set)}.
+ * {@link #recordAttributes(ReadAttributes)}.
  * </p>
  *
  * @param <T>
@@ -168,11 +166,11 @@ final class ObservedComputation<T> {
 	 * @param attributes
 	 *        Receives the attributes read.
 	 */
-	static Sink<Pointer> recordAttributes(Set<? super TLStructuredTypePart> attributes) {
+	static Sink<Pointer> recordAttributes(ReadAttributes attributes) {
 		TracingScope outerScope = TracingScope.current();
 		Sink<Pointer> outerTrace = outerScope == null ? null : outerScope.getTrace();
 		return pointer -> {
-			attributes.add(pointer.attribute());
+			attributes.record(pointer.attribute());
 			if (outerTrace != null) {
 				outerTrace.add(pointer);
 			}

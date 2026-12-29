@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8" ?>
 
 <!--
-	Who may see the conversations of the agents and what they kept about an account (Ticket #30144):
-	the owner, plus administrators.
+	Who may see the conversations of the agents, what they kept about an account and the files a
+	user gave them (Ticket #30144): the owner, plus administrators. Who else may read a conversation is
+	up to the application; its documents and files are read with it.
 
 	Model access is deny-by-default, and TL-Script hides every object the acting user may not see
 	(R4 of the Discover specification). Without this file, a user who is no administrator finds none
@@ -13,7 +14,7 @@
 	of its own, since it grants more than reading:
 
 	  1. The technical role "AiChatOwner", held by nobody globally, means "this conversation, this
-	     memory, or this document an agent wrote for you, is yours".
+	     memory, this document an agent wrote for you, or this file you gave to an agent, is yours".
 	  2. Role rules of type "reference" derive it per object from the object's own "owner". A
 	     session without an owner - one of a background job or a schedule - has no holder, so only
 	     administrators and code in a system context see it.
@@ -41,9 +42,31 @@
 	the account the prompt was composed for.
 
 	A memory decides through its own owner, not through its session: the session reference is
-	optional, and a memory outlives the conversation it came out of. A document decides through its
-	own owner as well, the owner of the conversation when it was written, so that a reader the
-	application admits to a conversation does not get its documents with it.
+	optional, and a memory outlives the conversation it came out of.
+
+	A document decides through its own owner, the owner of the conversation when it was written, and a
+	file a user gave to an agent (AgentFile) through the account that gave it. In addition, whoever may
+	read a conversation may read its documents (AgentSession#documents) and the files attached to its
+	messages (AgentSession#files). Only Read comes from the conversation: changing and deleting stay
+	with the owner of the document or file. A file without a conversation, e.g. one of an MCP client,
+	is its owner's alone. The screenshots and archived web pages of a conversation follow the same rule,
+	see tl-ai-core.binarySecurity.config.xml.
+
+	An application that wants a document or a file to stay with its owner lets the type decide for
+	itself, <access-parent><self config:override="true"/></access-parent>. Without config:override, the
+	entry is merged into the one below and changes nothing.
+
+	What the owner does not decide is locked. The owner reference of all four types, which the role is
+	derived from, is written by the application alone: with the Write right on it, an agent acting for
+	the owner could hand the object over to another account. The same holds for what belongs to a
+	conversation (AgentSession#files, #documents, #screenshots, #archivedPages): it becomes readable
+	for the readers of the conversation, and the parts are deleted with it, so an account that only
+	reads such an object must not take it into a conversation of its own. It holds for the expiry of a
+	file as well, and the two attributes of its upload address (uploadSecretHash, uploadExpiresAt) are
+	neither read nor written by any role.
+
+	What an account consumed (UsageRecord) is no part of a conversation and belongs to nobody who
+	holds the role: only administrators read it, and the AgentExecutionStore alone writes it.
 
 	Administrators and code in a system context bypass the check above all of this
 	(SecurityConfigurationService.isAllowedBypass); nothing here grants them anything.
@@ -58,8 +81,8 @@
 				<roles>
 					<role name="AiChatOwner">
 						<description>
-							<en>The owner of the agent's conversations with an account and of what the agent kept about that account: a chat session with its runs, questions and plan, and a memory. The role is derived per object from that object's owner and grants reading and editing the object; nobody holds it globally, and a session with no owner has no holder at all.</en>
-							<de>Der Eigentümer der Unterhaltungen der Agenten mit einem Benutzer und dessen, was sich der Agent über diesen Benutzer gemerkt hat: einer Chat-Sitzung mit ihren Läufen, Rückfragen und ihrem Plan sowie eines Gedächtniseintrags. Die Rolle wird je Objekt aus dessen Eigentümer abgeleitet und erlaubt das Lesen und Bearbeiten des Objekts; global hält sie niemand, und eine Sitzung ohne Eigentümer hat keinen Rolleninhaber.</de>
+							<en>The owner of the agent's conversations with an account and of what the agent kept about that account: a chat session with its runs, questions and plan, a memory, a document the agent wrote, and a file the account gave to the agent. The role is derived per object from that object's owner and grants reading and editing the object; nobody holds it globally, and a session with no owner has no holder at all. Whoever may read a session by another role reads its documents and files as well, without this role.</en>
+							<de>Der Eigentümer der Unterhaltungen der Agenten mit einem Benutzer und dessen, was sich der Agent über diesen Benutzer gemerkt hat: einer Chat-Sitzung mit ihren Läufen, Rückfragen und ihrem Plan, eines Gedächtniseintrags, eines vom Agenten geschriebenen Dokuments sowie einer Datei, die der Benutzer dem Agenten gegeben hat. Die Rolle wird je Objekt aus dessen Eigentümer abgeleitet und erlaubt das Lesen und Bearbeiten des Objekts; global hält sie niemand, und eine Sitzung ohne Eigentümer hat keinen Rolleninhaber. Wer eine Sitzung über eine andere Rolle lesen darf, liest auch ihre Dokumente und Dateien, ohne diese Rolle zu haben.</de>
 						</description>
 					</role>
 				</roles>
@@ -102,6 +125,16 @@
 						>
 							<path>
 								<step attribute="tl.ai.execution:GeneratedDocument#owner"/>
+							</path>
+						</rule>
+						<rule id="tl.ai.execution.file.owner"
+							inherit="true"
+							meta-element="tl.ai.execution:AgentFile"
+							role="AiChatOwner"
+							type="reference"
+						>
+							<path>
+								<step attribute="tl.ai.execution:AgentFile#owner"/>
 							</path>
 						</rule>
 					</rules>
@@ -155,6 +188,88 @@
 							operation="Write"
 							roles="AiChatOwner"
 						/>
+						<access-parent>
+							<any-of>
+								<!-- The owner of the document. -->
+								<self/>
+								<referer
+									operations="Read"
+									reference="tl.ai.execution:AgentSession#documents"
+								/>
+							</any-of>
+						</access-parent>
+					</class>
+					<class name="tl.ai.execution:AgentFile">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="AiChatOwner"
+						/>
+						<grant
+							inherit="true"
+							operation="Write"
+							roles="AiChatOwner"
+						/>
+						<access-parent>
+							<any-of>
+								<!-- The owner of the file, also of one that belongs to no conversation. -->
+								<self/>
+								<referer
+									operations="Read"
+									reference="tl.ai.execution:AgentSession#files"
+								/>
+							</any-of>
+						</access-parent>
+					</class>
+					<part name="tl.ai.execution:AgentSession#owner">
+						<grant operation="Write"/>
+					</part>
+					<part name="tl.ai.execution:AgentSession#files">
+						<grant operation="Write"/>
+					</part>
+					<part name="tl.ai.execution:AgentSession#documents">
+						<grant operation="Write"/>
+					</part>
+					<part name="tl.ai.execution:AgentSession#screenshots">
+						<grant operation="Write"/>
+					</part>
+					<part name="tl.ai.execution:AgentSession#archivedPages">
+						<grant operation="Write"/>
+					</part>
+					<part name="tl.ai.execution:UserMemory#owner">
+						<grant operation="Write"/>
+					</part>
+					<part name="tl.ai.execution:GeneratedDocument#owner">
+						<grant operation="Write"/>
+					</part>
+					<part name="tl.ai.execution:AgentFile#owner">
+						<grant operation="Write"/>
+					</part>
+					<part name="tl.ai.execution:AgentFile#expiresAt">
+						<grant operation="Write"/>
+					</part>
+					<part name="tl.ai.execution:AgentFile#uploadSecretHash">
+						<grant operation="Read"/>
+						<grant operation="Write"/>
+					</part>
+					<part name="tl.ai.execution:AgentFile#uploadExpiresAt">
+						<grant operation="Read"/>
+						<grant operation="Write"/>
+					</part>
+					<!--
+						The usage records: nobody but an administrator reads them, not even the account they
+						are about, and no role changes them. The revocations take back what an application
+						grants for all types (e.g. on tl.model:TLObject).
+					-->
+					<class name="tl.ai.execution:UsageRecord"
+						internal="true"
+					>
+						<revoke operation="Discover"/>
+						<revoke operation="Read"/>
+						<revoke operation="Write"/>
+						<revoke operation="Create"/>
+						<revoke operation="Delete"/>
+						<revoke operation="Export"/>
 					</class>
 					<class name="tl.ai.execution:AgentExecution">
 						<access-parent>

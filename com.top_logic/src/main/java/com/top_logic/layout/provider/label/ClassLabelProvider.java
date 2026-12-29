@@ -31,16 +31,39 @@ public class ClassLabelProvider extends AbstractResourceProvider {
 		}
 
 		Class<?> clazz = (Class<?>) object;
-		String i18nName = Resources.getInstance().getString(ResKey.forClass(clazz), null);
+		String i18nName = i18nName(clazz);
 
 		if (i18nName == null) {
-			if (clazz.isArray()) {
-				return simpleName(clazz.getComponentType()) + "[]";
-			} else {
-				return simpleName(clazz);
-			}
+			return technicalName(clazz);
 		} else {
 			return i18nName + " (" + simpleName(clazz) + ")";
+		}
+	}
+
+	/**
+	 * The label of the given class without its technical name: the name its
+	 * {@link ResKey#forClass(Class) resource key} gives it, its {@link #simpleName(Class) simple
+	 * name} for a class without one.
+	 *
+	 * <p>
+	 * For a display that shows the technical name elsewhere, e.g. in the tooltip, see
+	 * {@link #getLabel(Object)} for the label naming both.
+	 * </p>
+	 */
+	public static String plainLabel(Class<?> clazz) {
+		String i18nName = i18nName(clazz);
+		return i18nName == null ? technicalName(clazz) : i18nName;
+	}
+
+	private static String i18nName(Class<?> clazz) {
+		return Resources.getInstance().getString(ResKey.forClass(clazz), null);
+	}
+
+	private static String technicalName(Class<?> clazz) {
+		if (clazz.isArray()) {
+			return simpleName(clazz.getComponentType()) + "[]";
+		} else {
+			return simpleName(clazz);
 		}
 	}
 

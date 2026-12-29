@@ -14,7 +14,6 @@ import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.func.Function1;
 import com.top_logic.basic.util.InAppClassifierConstants;
 import com.top_logic.layout.form.model.FieldMode;
-import com.top_logic.layout.form.values.MultiLineText;
 import com.top_logic.layout.form.values.edit.annotation.DynamicMode;
 import com.top_logic.model.annotate.BooleanAnnotation;
 import com.top_logic.model.annotate.TLAnnotation;
@@ -43,7 +42,7 @@ public interface MultiLine extends BooleanAnnotation, TLAttributeAnnotation, TLT
 	 * The number of rows for the displayed text area input element.
 	 */
 	@Name(ROWS)
-	@IntDefault(MultiLineText.DEFAULT_ROWS)
+	@IntDefault(com.top_logic.layout.form.values.edit.annotation.MultiLine.DEFAULT_ROWS)
 	@DynamicMode(fun = RowsMode.class, args = @Ref(VALUE))
 	int getRows();
 

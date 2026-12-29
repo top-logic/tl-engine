@@ -41,6 +41,14 @@ export type TLDropZone = 'upper' | 'middle' | 'lower' | 'none';
  */
 export type TLDropMarker = 'before' | 'after' | 'into' | 'control';
 
+/** State word (drag.css) of each marker, at the item it is drawn at or at the control as a whole. */
+export const DROP_MARKER_STATE: Readonly<Record<TLDropMarker, string>> = {
+  before: 'drop-before',
+  after: 'drop-after',
+  into: 'drop-onto',
+  control: 'drop-onto',
+};
+
 /**
  * How an item is split into zones:
  * - `thirds`: upper, middle and lower third,
@@ -63,6 +71,12 @@ export interface TLDropPoint {
   y: number;
 }
 
+/** Argument of a drop and a drop probe naming the item under the pointer (`DropPlaceArguments.TARGET_KEY`). */
+export const DROP_ARG_TARGET_KEY = 'targetKey';
+
+/** Argument of a drop and a drop probe holding the {@link TLDropZone} (`DropPlaceArguments.ZONE`). */
+export const DROP_ARG_ZONE = 'zone';
+
 /** Argument of a drop and a drop probe holding {@link TLDropPoint.x} (`DropArguments.X`). */
 export const DROP_ARG_X = 'x';
 
@@ -84,6 +98,20 @@ export function putDropPoint(
     args[DROP_ARG_Y] = point.y;
   }
   return args;
+}
+
+/**
+ * Edge length, in the units of the surface, of the squares {@link dropSquareOf} tells apart.
+ */
+const DROP_SQUARE_SIZE = 10;
+
+/**
+ * Names the square of a grid over the surface of a control the given point lies in. A probe stands for
+ * such a square: the server is asked once per drag, item and square, not on every move of the pointer,
+ * also where its answer depends on the point.
+ */
+export function dropSquareOf(point: TLDropPoint): string {
+  return Math.floor(point.x / DROP_SQUARE_SIZE) + '|' + Math.floor(point.y / DROP_SQUARE_SIZE);
 }
 
 /** What a drag carries from the control it started in to the control it is dropped on. */
@@ -374,6 +402,26 @@ export function treeZoneSplit(modes: readonly string[]): TLZoneSplit {
     return 'whole';
   }
   return 'none';
+}
+
+/**
+ * The item of a control a drag event points at, `null` beside its items. An item of a control of the
+ * same kind displayed within an item is skipped for the one containing it.
+ *
+ * @param event An event handled at the root element of the control.
+ * @param itemSelector Matches the items.
+ * @param rootSelector Matches the root elements of the controls having such items.
+ */
+export function dropItemAt(
+  event: { target: EventTarget; currentTarget: Element },
+  itemSelector: string,
+  rootSelector: string,
+): HTMLElement | null {
+  let item = event.target instanceof Element ? event.target.closest<HTMLElement>(itemSelector) : null;
+  while (item && item.closest(rootSelector) !== event.currentTarget) {
+    item = item.parentElement?.closest<HTMLElement>(itemSelector) ?? null;
+  }
+  return item;
 }
 
 /**

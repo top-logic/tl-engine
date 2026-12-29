@@ -1722,6 +1722,30 @@ public abstract class AbstractFlexDataManager implements FlexDataManager {
 	 */
 	protected abstract void internalStore(ObjectKey key, FlexData data, CommitContext context) throws SQLException;
 	
+	/**
+	 * The {@link #createDataTypeAttr() data type} with which a text is stored.
+	 *
+	 * <p>
+	 * A text of type {@link #STRING_TYPE} is stored in {@link #VARCHAR_DATA}, a text of type
+	 * {@link #CLOB_TYPE} in {@link #CLOB_DATA}. For {@link #EMPTY_STRING_TYPE}, both columns are
+	 * <code>null</code>, since a database such as Oracle does not distinguish an empty text from
+	 * <code>null</code>.
+	 * </p>
+	 *
+	 * @param length
+	 *        The {@link String#length()} of the text.
+	 * @param limit
+	 *        The maximum length of a text in {@link #VARCHAR_DATA}, usually
+	 *        {@link #VARCHAR_DATA_ATTR_LEN}.
+	 * @return One of {@link #EMPTY_STRING_TYPE}, {@link #STRING_TYPE} and {@link #CLOB_TYPE}.
+	 */
+	public static byte textDataType(int length, int limit) {
+		if (length == 0) {
+			return EMPTY_STRING_TYPE;
+		}
+		return length <= limit ? STRING_TYPE : CLOB_TYPE;
+	}
+
     /**
 	 * Inserts the given data value and its concrete type description into the given array.
 	 * 
@@ -1748,23 +1772,10 @@ public abstract class AbstractFlexDataManager implements FlexDataManager {
 			String s = (String) value;
 			args[longDataIdx] = null;
 			args[doubleDataIdx] = null;
-			int dataLength = s.length();
-			if (dataLength == 0) {
-				args[dataTypeIdx] = EMPTY_STRING_TYPE;
-
-				args[varcharDataIdx] = null;
-				args[clobDataIdx] = null;
-			} else if (dataLength <= VARCHAR_DATA_ATTR_LEN) {
-				args[dataTypeIdx] = STRING_TYPE;
-
-				args[varcharDataIdx] = s;
-				args[clobDataIdx] = null;
-			} else {
-				args[dataTypeIdx] = CLOB_TYPE;
-
-				args[varcharDataIdx] = null;
-				args[clobDataIdx] = s;
-			}
+			byte dataType = textDataType(s.length(), VARCHAR_DATA_ATTR_LEN);
+			args[dataTypeIdx] = dataType;
+			args[varcharDataIdx] = dataType == STRING_TYPE ? s : null;
+			args[clobDataIdx] = dataType == CLOB_TYPE ? s : null;
 		} else if (value instanceof Number) {
 			if (value instanceof Integer) {
 				args[dataTypeIdx] = INTEGER_TYPE;

@@ -23,6 +23,21 @@ export interface UserMessage {
   timestamp: number
   /** Whether this message replaced an earlier wording of itself, shown as a marker on the bubble. */
   edited?: boolean
+  /** The files sent with the message; absent for a message without files. */
+  files?: MessageFile[]
+}
+
+/** A file of a message of the user. */
+export interface MessageFile {
+  /** The identifier the server knows the stored file by; absent until the server answered the send. */
+  fileId?: string
+  /** The file name; empty when it is not known. */
+  name: string
+  mediaType: string
+  /** The number of bytes. */
+  size: number
+  /** Whether the reader cannot read the file, mostly because it was deleted or has expired. */
+  missing?: boolean
 }
 
 export interface AssistantText {
@@ -202,6 +217,8 @@ export interface ApprovalRequest {
   remainingMs?: number
   receivedAt?: number
   askedBy?: Asker
+  /** Whether another account decides: the transcript shows the entry, and no card offers a decision. */
+  forAnother?: boolean
 }
 
 export interface InteractionOption {
@@ -312,6 +329,8 @@ export interface AgentOption {
   summary?: string
   mcpServers?: string[]
   model?: string
+  /** The effort set for this agent, which a turn without a chosen one runs with; empty for none. */
+  reasoningEffort?: string
 }
 
 /** Whether a notice above the composer reports a failure or merely says what happened. */
@@ -331,13 +350,10 @@ export interface ModelOption {
   contextWindow?: number
   maxOutput?: number
   /**
-   * How hard this model may be asked to think, in increasing order; empty when it offers no such
-   * setting. A UI must check this before offering the choice: the providers reject a level their
-   * model does not know.
+   * The efforts to offer for this model, in increasing order; empty when its reasoning cannot be
+   * controlled.
    */
   effortLevels?: string[]
-  /** The level in force when none is chosen. */
-  defaultEffort?: string
 }
 
 /** What the user thought of an answer; `null` means they said nothing. */
@@ -653,5 +669,3 @@ export interface RunSnapshot {
   composition?: ContextComposition
 }
 
-/** Health of the SSE connection, derived from heartbeats and stream errors. */
-export type ConnectionState = 'connecting' | 'live' | 'reconnecting'

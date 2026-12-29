@@ -53,6 +53,7 @@ import com.top_logic.layout.view.channel.ChannelInputs;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ChannelRefFormat;
 import com.top_logic.layout.view.channel.InputRef;
+import com.top_logic.layout.view.channel.InputValues;
 import com.top_logic.layout.view.channel.Inputs;
 import com.top_logic.layout.view.channel.Supplies;
 import com.top_logic.layout.view.channel.ViewChannel;
@@ -67,6 +68,7 @@ import com.top_logic.layout.view.model.ObservedTypes;
 import com.top_logic.layout.view.model.RowSourceObserver;
 import com.top_logic.layout.view.security.AccessCheck;
 import com.top_logic.layout.view.security.CommandAccess;
+import com.top_logic.layout.view.table.RowFunction;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.util.TLModelPartRef;
@@ -296,6 +298,9 @@ public class ObjectListElement implements UIElement {
 		/** Configuration name for {@link #getSelectionMode()}. */
 		String SELECTION_MODE = "selection-mode";
 
+		/** Configuration name for {@link #getSelectable()}. */
+		String SELECTABLE = "selectable";
+
 		/** Configuration name for {@link #getOnActivate()}. */
 		String ON_ACTIVATE = "on-activate";
 
@@ -502,8 +507,9 @@ public class ObjectListElement implements UIElement {
 		 * Optional {@link ViewChannel} the object of the selected element is written to.
 		 *
 		 * <p>
-		 * The element of the object the channel holds is displayed as selected. Without a selection
-		 * channel, the elements are not selectable.
+		 * The element of the object the channel holds is displayed as selected. The object of an
+		 * element that is not {@link #getSelectable() selectable} is taken off the channel again.
+		 * Without a selection channel, the elements are not selectable.
 		 * </p>
 		 */
 		@Name(SELECTION)
@@ -535,6 +541,50 @@ public class ObjectListElement implements UIElement {
 		SelectionMode getSelectionMode();
 
 		/**
+		 * Whether an element can be selected and activated: an expression over the object of the
+		 * element.
+		 *
+		 * <p>
+		 * The expression sees the object as the variable {@value ElementAsConfig#DEFAULT_ELEMENT_AS},
+		 * or by the name given with {@value ElementAsConfig#ELEMENT_AS}, and the values of the
+		 * {@link #getInputs() inputs}. An element for which it does not yield <code>true</code> is
+		 * locked, whether the user {@link #getSelectionMode() selects} one element or several: a
+		 * click on it leaves the selection as it is, and selecting a range skips it. It cannot be
+		 * {@link #getOnActivate() activated} either, and shows no
+		 * {@link #getActivationButton() open button}.
+		 * </p>
+		 *
+		 * <p>
+		 * In a list without a {@link #getSelection() selection channel}, whose elements are not
+		 * selectable anyway, the expression decides which elements can be activated. The buttons,
+		 * links and fields within a locked element stay available.
+		 * </p>
+		 *
+		 * <p>
+		 * A selected element that becomes locked when the data or an input changes leaves the
+		 * selection and the {@link #getSelection() selection channel}, and so does the object of a
+		 * locked element another writer puts on that channel. No other element is selected in its
+		 * place.
+		 * </p>
+		 *
+		 * <p>
+		 * Unset (the default), every element can be selected.
+		 * </p>
+		 *
+		 * <p>
+		 * Example of a list whose closed tickets are only displayed:
+		 * </p>
+		 *
+		 * <pre>
+		 * &lt;selectable&gt;$element.get(`demo.tickets:Ticket#status`) != `demo.tickets:TicketStatus#closed`&lt;/selectable&gt;
+		 * </pre>
+		 */
+		@Name(SELECTABLE)
+		@Nullable
+		@Supplies(value = ElementAsConfig.DEFAULT_ELEMENT_AS, renamedBy = ElementAsConfig.ELEMENT_AS)
+		PolymorphicConfiguration<? extends ItemFunction> getSelectable();
+
+		/**
 		 * The command opening an element: it runs with the activated element as its main argument,
 		 * named by {@link #getElementAs() element-as}.
 		 *
@@ -552,7 +602,8 @@ public class ObjectListElement implements UIElement {
 		 * <p>
 		 * The command's own executability rules decide over each element: an element the rules
 		 * hide the command for cannot be activated, one they disable it for shows that, and
-		 * activating it has no effect. Without a command, the elements are not activated.
+		 * activating it has no effect. An element that is not {@link #getSelectable() selectable}
+		 * cannot be activated either. Without a command, the elements are not activated.
 		 * </p>
 		 *
 		 * <p>
@@ -573,8 +624,9 @@ public class ObjectListElement implements UIElement {
 		 * The button sits in the top right corner of the element. It offers the activation where
 		 * the gestures running it - a double-click, {@code Enter} on the focused element - are
 		 * neither visible nor available: a touch device has neither. Pressing it activates its
-		 * element as the gestures do. An element the command's rules hide the command for shows
-		 * no button, one they disable it for a disabled one.
+		 * element as the gestures do. An element the command's rules hide the command for and one
+		 * that is not {@link #getSelectable() selectable} show no button, one they disable the
+		 * command for a disabled one.
 		 * </p>
 		 *
 		 * <p>
@@ -595,6 +647,9 @@ public class ObjectListElement implements UIElement {
 
 	private final ItemFunction _removeExecutor;
 
+	/** Which elements can be selected and activated, see {@link Config#getSelectable()}. */
+	private final RowFunction<Boolean> _selectable;
+
 	private final List<UIElement> _itemContent;
 
 	private final List<UIElement> _newElementContent;
@@ -614,6 +669,7 @@ public class ObjectListElement implements UIElement {
 		_itemsExecutor = ChannelInputs.evaluator(config.getInputs(), context.getInstance(config.getItems()));
 		_linkExecutor = context.getInstance(config.getLink());
 		_removeExecutor = context.getInstance(config.getRemove());
+		_selectable = RowFunction.selectable(context, config, Config.SELECTABLE);
 		_itemContent = instantiate(context, config.getItem());
 		_newElementContent = instantiate(context, config.getNewElement());
 		PolymorphicConfiguration<? extends ViewCommand> onActivate = config.getOnActivate();
@@ -677,6 +733,9 @@ public class ObjectListElement implements UIElement {
 			_config.getElementChannel(), _config.getNewElementChannel(),
 			resolveElementType(), _config.getEmptyText());
 
+		List<String> inputNames = InputRef.names(_config.getInputs());
+		items.setSelectable(RowFunction.selectable(_selectable.bind(
+			() -> InputValues.of(inputNames, AliveValues.alive(ChannelInputs.arguments(inputs))))));
 		ChannelRef selection = _config.getSelection();
 		if (selection != null) {
 			items.bindSelection(_config.getSelectionMode(), context.resolveChannel(selection));

@@ -132,7 +132,8 @@ public abstract class TokenBasedAuthenticator implements Authenticator {
 		AuthenticationFailure ex =
 			new AuthenticationFailure(I18NConstants.AUTH_FAILED_TOKEN_EXPIRED__DATE.fill(expirationTime));
 		ex.setResponseEnhancer((response, failure, path) -> {
-			AuthorizationUtil.setBearerAuthenticationRequestHeader(response, "invalid_token",
+			AuthorizationUtil.setBearerAuthenticationRequestHeader(response,
+				AuthorizationUtil.BEARER_ERROR_INVALID_TOKEN,
 				"The access token expired.");
 			response.sendError(HttpServletResponse.SC_UNAUTHORIZED);
 		});
@@ -143,7 +144,8 @@ public abstract class TokenBasedAuthenticator implements Authenticator {
 		AuthenticationFailure ex =
 			new AuthenticationFailure(I18NConstants.AUTH_FAILED_TOKEN_INACTIVE);
 		ex.setResponseEnhancer((response, failure, path) -> {
-			AuthorizationUtil.setBearerAuthenticationRequestHeader(response, "invalid_token",
+			AuthorizationUtil.setBearerAuthenticationRequestHeader(response,
+				AuthorizationUtil.BEARER_ERROR_INVALID_TOKEN,
 				"The access token is inactive.");
 			response.sendError(HttpServletResponse.SC_UNAUTHORIZED);
 		});

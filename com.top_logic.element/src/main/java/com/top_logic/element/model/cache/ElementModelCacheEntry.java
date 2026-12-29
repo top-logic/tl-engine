@@ -29,7 +29,7 @@ public class ElementModelCacheEntry extends TLModelCacheEntry {
 	}
 
 	@Override
-	public synchronized TLModelCacheEntry copy() {
+	public TLModelCacheEntry copy() {
 		ElementModelCacheEntry copy = new ElementModelCacheEntry(getKnowledgeBase());
 		copy.initFrom(this);
 		return copy;
@@ -42,7 +42,7 @@ public class ElementModelCacheEntry extends TLModelCacheEntry {
 	}
 
 	@Override
-	public synchronized void clear() {
+	public void clear() {
 		super.clear();
 		_modelTables.set(null);
 	}

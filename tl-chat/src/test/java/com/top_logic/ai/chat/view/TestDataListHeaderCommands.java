@@ -15,6 +15,7 @@ import test.com.top_logic.PersonManagerSetup;
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
+import com.top_logic.ai.chat.layout.ConversationRuntimes;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
@@ -211,6 +212,7 @@ public class TestDataListHeaderCommands extends BasicTestCase {
 			ServiceTestSetup.createSetup(
 				new TestSuite(TestDataListHeaderCommands.class),
 				ModelService.Module.INSTANCE,
-				AgentExecutionStore.Module.INSTANCE));
+				AgentExecutionStore.Module.INSTANCE,
+				ConversationRuntimes.Module.INSTANCE));
 	}
 }

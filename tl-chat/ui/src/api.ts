@@ -1,5 +1,4 @@
-import type { CommandResponse } from 'tl-react-bridge'
-import type { ChatCommand } from './chat-stream'
+import type { CommandOptions, CommandResponse } from 'tl-react-bridge'
 import type { ConversationFeatures } from './features'
 import { argsSummary } from './plain-text'
 import { hasTokens, keepLast, MAX_CHILD_STEPS, subagentStatus } from './types'
@@ -9,6 +8,7 @@ import type {
   ChatMessage,
   ContextComposition,
   DraftAttachment,
+  MessageFile,
   InteractionOption,
   SessionSummary,
   SignInPrompt,
@@ -22,6 +22,15 @@ import type {
   ToolCallStatus,
   WokenSubagent,
 } from './types'
+
+/**
+ * A command sent to the chat control of the element a store belongs to (`useTLCommand`).
+ */
+export type ChatCommand = (
+  command: string,
+  args?: Record<string, unknown>,
+  options?: CommandOptions,
+) => Promise<CommandResponse | undefined>
 
 /**
  * A command that did not do what was asked, naming the chat it nevertheless leaves open.
@@ -105,26 +114,11 @@ export function readSessions(data: unknown): SessionSummary[] | undefined {
     }))
 }
 
-/** Command that opens a chat in the window's conversation. Must match `ChatControl#CMD_SELECT_SESSION`. */
-export const CMD_SELECT_SESSION = 'selectSession'
-
 /** Command that deletes a chat of the account. Must match `ChatControl#CMD_DELETE_SESSION`. */
 export const CMD_DELETE_SESSION = 'deleteSession'
 
 /** Argument naming the chat. Must match `ChatControl#ARG_SESSION_ID`. */
 export const ARG_SESSION_ID = 'sessionId'
-
-/**
- * Field of the open's answer: whether the chat was opened. Must match `SessionOpenReply.opened`
- * (chat `messages.proto`).
- */
-export const FIELD_OPENED = 'opened'
-
-/**
- * Field of the open's answer: the chat's run state. Must match `SessionOpenReply.runState` (chat
- * `messages.proto`).
- */
-export const FIELD_RUN_STATE = 'runState'
 
 /**
  * Field of the delete's answer: whether the chat was deleted. Must match
@@ -135,6 +129,9 @@ export const FIELD_DELETED = 'deleted'
 /** First part of the data key of a chat's transcript. Must match `ChatControl#DATA_SESSION`. */
 export const DATA_SESSION = 'session'
 
+/** First part of the data key of the run state of a chat. Must match `ChatControl#DATA_RUN_STATE`. */
+export const DATA_RUN_STATE = 'run-state'
+
 /** First part of the data key of a subagent's transcript. Must match `ChatControl#DATA_SUBAGENT`. */
 export const DATA_SUBAGENT = 'subagent'
 
@@ -143,6 +140,9 @@ export const DATA_SCREENSHOT = 'screenshot'
 
 /** First part of the data key of an archived web page. Must match `ChatControl#DATA_ARCHIVED_PAGE`. */
 export const DATA_ARCHIVED_PAGE = 'archived-page'
+
+/** First part of the data key of a file of a message. Must match `ChatControl#DATA_FILE`. */
+export const DATA_FILE = 'file'
 
 /** Separator of the parts of a data key. Must match `ChatControl#DATA_KEY_SEPARATOR`. */
 export const DATA_KEY_SEPARATOR = '/'
@@ -173,6 +173,11 @@ export function screenshotHref(dataUrl: string, src: string): string | null {
   return id && dataUrl ? dataHref(dataUrl, dataKey(DATA_SCREENSHOT, id)) : null
 }
 
+/** Where the chat element reads the file of a message with the given identifier. */
+export function fileHref(dataUrl: string, fileId: string): string {
+  return dataHref(dataUrl, dataKey(DATA_FILE, fileId))
+}
+
 /** The start of the reference of an archived copy (`PageArchive#reference`). */
 const ARCHIVE_REFERENCE = '/archived-page/'
 
@@ -186,36 +191,6 @@ export function archivedPageHref(dataUrl: string, archiveUrl: string | undefined
   if (!archiveUrl || at < 0 || !dataUrl) return null
   const handle = archiveUrl.slice(at + ARCHIVE_REFERENCE.length).split('?')[0]
   return handle ? dataHref(dataUrl, dataKey(DATA_ARCHIVED_PAGE, handle)) : null
-}
-
-/**
- * A command got no reply: its control is not displayed any more, or the server did not process it. The
- * command channel has reported that already.
- */
-export class NoReplyError extends Error {
-  constructor(command: string) {
-    super(`no reply to ${command}`)
-    this.name = 'NoReplyError'
-  }
-}
-
-/**
- * Opens a chat in the window's conversation: from now on its runs, approval mode, ratings and effort
- * are the conversation's.
- *
- * Sent as a command the user waits for: to a page the server does not know any more it has to bring
- * the page back, so it does not ignore a stale UI.
- *
- * @returns the chat's run state, applied once its transcript is on screen.
- * @throws NoReplyError when there was no reply, as from an element that has left the display.
- * @throws when the server refused - the chat is not this account's, or does not exist.
- */
-export async function openSession(command: ChatCommand, id: string): Promise<RunState | undefined> {
-  const answer = await command(CMD_SELECT_SESSION, { [ARG_SESSION_ID]: id })
-  if (answer === undefined) throw new NoReplyError(CMD_SELECT_SESSION)
-  if (answer[FIELD_OPENED] !== true) throw new Error(`chat ${id} was not opened`)
-  const run = answer[FIELD_RUN_STATE]
-  return run == null ? undefined : readRunState(run)
 }
 
 /** Deletes a chat of the account, with everything recorded in it. */
@@ -239,19 +214,36 @@ export interface SessionDetail {
   id: string
   title: string
   turnsJson?: string
+  /** Whether the run in flight asks another account: the approvals it waits for are not this account's. */
+  asksAnother?: boolean
   /**
    * Provider usage of the last agent-loop iteration the session ran, so re-opening it restores a
    * measured context figure. Absent for a session that never ran a turn, and for one whose
    * transcript predates the field.
    */
   lastPromptUsage?: TokenUsage
-  /** Context window of the model that ran the last turn; zero when that model is unknown here. */
+  /**
+   * Context window of `promptModel`, zero when that model is unknown here; in a chat of a backend,
+   * the window the backend reports.
+   */
   contextWindow?: number
+  /** The model `lastPromptUsage` was measured with. */
+  promptModel?: string
+  /**
+   * The agent the chat last ran with, by its identifier - whether or not the account may still
+   * choose it. Empty for a chat that never ran, and for one a backend answers.
+   */
+  lastAgent?: string
+  /**
+   * The model chosen for the chat's last run, also when that run failed before it measured anything:
+   * not necessarily `promptModel`. Empty like `lastAgent`.
+   */
   lastModel?: string
   /** The recorded runs, by the last turn each of them wrote. */
   runs?: RecordedRun[]
   /** Answer ratings recorded in this session, so a reopened chat shows them again. */
   feedback?: MessageFeedback[]
+  /** The effort the chat last ran with; empty for the default, and for a chat a backend answers. */
   lastEffort?: string
   /** The chat's approval mode as the server holds it; the auto-approve switch shows this. */
   approvalMode?: 'AUTO_APPROVE' | 'MANUAL' | ''
@@ -264,11 +256,21 @@ export interface SessionDetail {
   inFlight?: { streamedChars?: number }
   /** Which functions beyond sending this conversation supports; read with `readFeatures`. */
   features?: Partial<ConversationFeatures>
+  /** The identifiers of the files named in `turnsJson` the account cannot read. */
+  missingFiles?: string[]
 }
 
-/** Reads an opened chat as the window shows it ({@link openSession} first). */
+/** Reads the transcript of a chat the element's control shows. */
 export async function loadSession(dataUrl: string, id: string): Promise<SessionDetail> {
   return readData<SessionDetail>(dataUrl, dataKey(DATA_SESSION, id))
+}
+
+/**
+ * Reads the run state of the chat the window shows, with the costs of its subagents, which their
+ * frames do not carry.
+ */
+export async function loadRunState(dataUrl: string, id: string): Promise<RunState> {
+  return readRunState(await readData<unknown>(dataUrl, dataKey(DATA_RUN_STATE, id)))
 }
 
 /**
@@ -290,6 +292,12 @@ export const CMD_REMOVE_ATTACHMENT = 'removeAttachment'
 
 /** Argument: the message. Must match `ChatControl#ARG_TEXT`. */
 export const ARG_TEXT = 'text'
+
+/**
+ * Argument: the identifiers of the files of an edited message that stay; without it, all stay. Must
+ * match `ChatControl#ARG_KEEP_FILES`.
+ */
+export const ARG_KEEP_FILES = 'keepFiles'
 
 /** Argument: the agent of the turn. Must match `ChatControl#ARG_AGENT`. */
 export const ARG_AGENT = 'agent'
@@ -348,6 +356,9 @@ export const FIELD_FEATURES = 'features'
  */
 export const FIELD_REMOVED_TURNS = 'removedTurns'
 
+/** Field of a send's answer: the stored files of the message. Must match `ChatSendReply.files`. */
+export const FIELD_FILES = 'files'
+
 /** Field of the answer: the message sent again. Must match `ChatSendReply.text` (chat `messages.proto`). */
 export const FIELD_TEXT = 'text'
 
@@ -360,15 +371,14 @@ export const STATUS_BUSY = 'busy'
 /** Status: the account may not make the request. Must match `ChatControl#STATUS_FORBIDDEN`. */
 export const STATUS_FORBIDDEN = 'forbidden'
 
+/**
+ * Status: the request names something that does not exist - an agent or a model, with a sentence that
+ * says so, or a chat, without one. Must match `ChatControl#STATUS_NOT_FOUND`.
+ */
+export const STATUS_NOT_FOUND = 'notFound'
+
 /** Status: no room for the run right now. Must match `ChatControl#STATUS_REJECTED`. */
 export const STATUS_REJECTED = 'rejected'
-
-/**
- * State key of the files attached to the messages being written: per chat session id
- * ({@link NEW_CONVERSATION} for the chat the next send creates), the files attached in it. Must
- * match `ChatControl#STATE_DRAFT_ATTACHMENTS`.
- */
-export const STATE_DRAFT_ATTACHMENTS = 'draftAttachments'
 
 /** Name of the multipart part of an uploaded file. Must match `UploadSupport#FILE_PART`. */
 const UPLOAD_FILE_PART = 'file'
@@ -380,10 +390,50 @@ const UPLOAD_FILE_PART = 'file'
 const UPLOAD_SESSION_PART = 'sessionId'
 
 /**
- * The key of the files attached in the chat the next send creates, which has no id yet. Must match
- * `ChatViewBinding#NEW_CONVERSATION`.
+ * The {@link ARG_SESSION_ID} of a conversation not stored yet, which has no id: the server reads a
+ * blank id as none (`ChatControl#blankToNull`).
  */
 export const NEW_CONVERSATION = ''
+
+/**
+ * Command that reports the whole text standing unsent in the composer. Must match
+ * `ChatControl#CMD_SET_DRAFT`; takes {@link ARG_TEXT} and {@link ARG_KEY}.
+ */
+export const CMD_SET_DRAFT = 'setDraft'
+
+/**
+ * Argument of {@link CMD_SET_DRAFT}: the key of the conversation the text was written in, the `key`
+ * of its snapshot. The server ignores a report for a conversation the control no longer shows. Must
+ * match `ChatControl#ARG_KEY`.
+ */
+export const ARG_KEY = 'key'
+
+/**
+ * Name of the frame of the account's unsent text and files after the text changed in another place
+ * showing the conversation. Must match `ConversationFrames#DRAFT`.
+ */
+export const FRAME_DRAFT = 'draft'
+
+/**
+ * Name of the frame of the account's unsent text and files after the files changed; its text is not
+ * applied. Must match `ConversationFrames#DRAFT_FILES`.
+ */
+export const FRAME_DRAFT_FILES = 'draft_files'
+
+/** The account's unsent text and files in a conversation (`DraftEvent` of chat `messages.proto`). */
+export interface DraftEvent {
+  text: string
+  attachments: DraftAttachment[]
+}
+
+/** Reads the payload of a {@link FRAME_DRAFT} or {@link FRAME_DRAFT_FILES} frame. */
+export function readDraftEvent(data: unknown): DraftEvent {
+  const raw = data != null && typeof data === 'object' ? (data as Record<string, unknown>) : {}
+  return {
+    text: typeof raw.text === 'string' ? raw.text : '',
+    attachments: readDraftAttachments(raw.attachments) ?? [],
+  }
+}
 
 /** A send the chat refused because it is answering something else. */
 export class BusyError extends TurnError {
@@ -424,6 +474,8 @@ export interface TurnAnswer {
   removedTurns: number
   /** The message a regenerate sent again. */
   text: string
+  /** The stored files of the message. */
+  files: MessageFile[]
 }
 
 function settingsArgs(settings: TurnSettings): Record<string, unknown> {
@@ -439,7 +491,8 @@ function settingsArgs(settings: TurnSettings): Record<string, unknown> {
 /**
  * Sends a turn command and reads its answer.
  *
- * @throws ForbiddenError for a request the account may not make, with the server's sentence;
+ * @throws ForbiddenError for a request the account may not make, or that names an agent or a model
+ *         that does not exist, with the server's sentence;
  *         RefusedError when there is no room for the run right now; BusyError while the chat answers
  *         something else; a TurnError for anything else that did not send the message. Each names
  *         the chat the command leaves open, if any.
@@ -450,7 +503,7 @@ async function turn(command: ChatCommand, name: string, args: Record<string, unk
   const reason = typeof answer?.[FIELD_REASON] === 'string' ? (answer[FIELD_REASON] as string) : ''
   const sessionId = answer?.[FIELD_SESSION_ID]
   const kept = typeof sessionId === 'string' ? sessionId : ''
-  if (status === STATUS_FORBIDDEN) throw new ForbiddenError(reason, kept)
+  if (status === STATUS_FORBIDDEN || (status === STATUS_NOT_FOUND && reason)) throw new ForbiddenError(reason, kept)
   if (status === STATUS_REJECTED) throw new RefusedError(reason, kept)
   if (status === STATUS_BUSY) throw new BusyError(kept)
   if (status !== STATUS_PROCESSING) throw new TurnError(typeof status === 'string' ? status : `${name} failed`, kept)
@@ -463,7 +516,22 @@ async function turn(command: ChatCommand, name: string, args: Record<string, unk
     features: (answer?.[FIELD_FEATURES] ?? undefined) as Partial<ConversationFeatures> | undefined,
     removedTurns: typeof removed === 'number' ? removed : 0,
     text: typeof text === 'string' ? text : '',
+    files: readMessageFiles(answer?.[FIELD_FILES]),
   }
+}
+
+/** A list of `MessageFileDto` (chat `messages.proto`); empty for anything that is no list. */
+export function readMessageFiles(data: unknown): MessageFile[] {
+  if (!Array.isArray(data)) return []
+  return data
+    .filter((item): item is Record<string, unknown> => item != null && typeof item === 'object')
+    .map((item) => ({
+      fileId: String(item.fileId ?? ''),
+      name: String(item.name ?? ''),
+      mediaType: String(item.mediaType ?? ''),
+      size: Number(item.size ?? 0),
+    }))
+    .filter((item) => item.fileId !== '')
 }
 
 /**
@@ -482,14 +550,18 @@ export function sendMessage(command: ChatCommand, request: SendRequest): Promise
 /**
  * Drops turn `fromTurn` and everything after it and sends the edited message in its place, in one
  * command: nothing is dropped from an edit that is refused.
+ *
+ * @param keepFiles The identifiers of the files of the message that stay; `undefined` keeps all.
  */
 export function editSend(
   command: ChatCommand,
   fromTurn: number,
   request: SendRequest,
+  keepFiles?: string[],
 ): Promise<TurnAnswer> {
   return turn(command, CMD_EDIT_SEND, {
     [ARG_TEXT]: request.text,
+    ...(keepFiles ? { [ARG_KEEP_FILES]: keepFiles } : {}),
     [ARG_SESSION_ID]: request.sessionId,
     [ARG_FROM_TURN]: fromTurn,
     [ARG_APPROVAL_MODE]: request.approvalMode,
@@ -517,7 +589,8 @@ export type ChatUpload = (formData: FormData) => Promise<CommandResponse | undef
 
 /**
  * Uploads files to be attached to the message being written in the given chat (`null` for a chat
- * not yet created); they then stand in the control state ({@link readAttachmentLists}).
+ * not yet created); every place of the account showing the conversation hears of them as a
+ * {@link FRAME_DRAFT_FILES} frame.
  *
  * @returns why files were not attached, one sentence each; empty when all of them were.
  * @throws when the upload did not reach the server.
@@ -537,22 +610,8 @@ export async function uploadAttachments(
   return Array.isArray(reasons) ? reasons.filter((reason): reason is string => typeof reason === 'string') : []
 }
 
-/**
- * The files attached to the messages being written, per chat session id, as a chat control states
- * them ({@link STATE_DRAFT_ATTACHMENTS}); `undefined` when the state carries none.
- */
-export function readAttachmentLists(data: unknown): Record<string, DraftAttachment[]> | undefined {
-  if (data == null || typeof data !== 'object' || Array.isArray(data)) return undefined
-  const result: Record<string, DraftAttachment[]> = {}
-  for (const [sessionId, files] of Object.entries(data as Record<string, unknown>)) {
-    const list = readDraftAttachments(files)
-    if (list && list.length > 0) result[sessionId] = list
-  }
-  return result
-}
-
-/** The files of one chat in {@link readAttachmentLists}. */
-function readDraftAttachments(data: unknown): DraftAttachment[] | undefined {
+/** A list of `DraftAttachmentDto` (chat `messages.proto`); `undefined` for anything that is no list. */
+export function readDraftAttachments(data: unknown): DraftAttachment[] | undefined {
   if (!Array.isArray(data)) return undefined
   return data
     .filter((item): item is Record<string, unknown> => item != null && typeof item === 'object')
@@ -632,9 +691,15 @@ export interface RunState {
 
 /**
  * Name of the frame that says where a send's run waits for a free worker, or that it no longer
- * does. Must match `ChatSSEHandler#RUN_WAITING`.
+ * does. Must match `ConversationFrames#RUN_WAITING`.
  */
 export const FRAME_RUN_WAITING = 'run_waiting'
+
+/**
+ * The frame that brings a message that was sent, ahead of its run. Must match
+ * `ConversationFrames#MESSAGE_SENT`.
+ */
+export const FRAME_MESSAGE_SENT = 'message_sent'
 
 /** Where a send's run waits for a free worker, as its {@link FRAME_RUN_WAITING} frame states it. */
 export interface RunWaiting {
@@ -789,11 +854,6 @@ export const STATUS_STARTED = 'started'
 /** Status: the request could not be carried out; trying again later may work. Must match `ChatControl#STATUS_ERROR`. */
 export const STATUS_ERROR = 'error'
 
-/**
- * Name of the frame with the result of an improvement. Must match `ChatSSEHandler#PROMPT_IMPROVED`.
- */
-export const FRAME_PROMPT_IMPROVED = 'prompt_improved'
-
 /** The position of the auto-approve switch. Must match the `ApprovalMode` names. */
 export type ApprovalModeName = 'AUTO_APPROVE' | 'MANUAL'
 
@@ -926,8 +986,8 @@ export function readSignIn(data: unknown): SignInPrompt | undefined {
 }
 
 /**
- * Starts improving a draft; the result arrives as a {@link FRAME_PROMPT_IMPROVED} frame naming
- * `requestId`.
+ * Starts improving a draft; the result arrives as transient state of the element's control
+ * (`STATE_PROMPT_IMPROVED` of `conversation-frames.ts`) naming `requestId`.
  *
  * @throws RefusedError when there is no room for the run right now, with the server's sentence;
  *         an Error when the improvement was not started.
@@ -947,7 +1007,7 @@ export async function cancelPromptImprovement(command: ChatCommand, requestId: s
   await command(CMD_CANCEL_PROMPT_IMPROVEMENT, { [ARG_REQUEST_ID]: requestId })
 }
 
-/** The result of an improvement, as its {@link FRAME_PROMPT_IMPROVED} frame states it. */
+/** The result of an improvement, as the control states it. */
 export interface PromptImproved {
   requestId: string
   /** `completed`, `cancelled`, `stale`, `error` or `forbidden`. */
@@ -958,7 +1018,7 @@ export interface PromptImproved {
   reason: string
 }
 
-/** Reads a {@link FRAME_PROMPT_IMPROVED} frame. */
+/** Reads the result of an improvement. */
 export function readPromptImproved(data: unknown): PromptImproved | undefined {
   if (data == null || typeof data !== 'object') return undefined
   const raw = data as Record<string, unknown>
@@ -1084,6 +1144,8 @@ interface PersistedPart {
   type: string
   timestamp: number
   textData?: { text: string; citations?: import('./types').Citation[] }
+  /** The file of a part of type `file` (`FilePartDto`), read with `readMessageFiles`. */
+  fileData?: unknown
   thinkingData?: { text: string }
   toolCallData?: {
     toolName: string
@@ -1323,13 +1385,15 @@ export function wokenNoticeId(turnId: string): string {
  * the line of a woken lead -, whatever else there is to show of it: the position of a turn on screen
  * is how an edit or a rating names it to the server, so a turn without one would shift all after it.
  *
- * @param attachmentOnly What stands in the bubble of a message without text, whose attachments are
- *   not recorded; the window it was sent from shows the same.
+ * @param attachmentOnly What stands in the bubble of a message without text of which no file is
+ *   recorded.
+ * @param missingFiles The identifiers of the files the reader cannot read.
  */
 export function turnsJsonToMessages(
   turnsJson: string | undefined,
   runs?: RecordedRun[],
   attachmentOnly = '',
+  missingFiles: string[] = [],
 ): ChatMessage[] {
   if (!turnsJson) return []
   let turns: PersistedTurn[]
@@ -1345,12 +1409,16 @@ export function turnsJsonToMessages(
       .map((p) => p.textData!.text)
       .join('\n')
     if (turn.userParts?.length) {
+      const files = readMessageFiles(turn.userParts.map((p) => p.fileData)).map((file) =>
+        missingFiles.includes(file.fileId!) ? { ...file, missing: true } : file,
+      )
       msgs.push({
         type: 'user',
         id: userMessageId(turn.id),
-        text: userText || attachmentOnly,
+        text: userText || (files.length ? '' : attachmentOnly),
         timestamp: turn.timestamp,
         ...(turn.edited ? { edited: true } : {}),
+        ...(files.length ? { files } : {}),
       })
     } else {
       // Started by subagents reporting back, not by the user: drawn as the live wake line is, also

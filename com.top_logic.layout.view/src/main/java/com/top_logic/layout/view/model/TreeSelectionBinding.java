@@ -14,9 +14,11 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 import com.top_logic.basic.listener.Registration;
+import com.top_logic.layout.react.control.overlay.ContextMenuTarget;
 import com.top_logic.layout.tree.model.DefaultTreeUINodeModel;
 import com.top_logic.layout.tree.model.DefaultTreeUINodeModel.DefaultTreeUINode;
 import com.top_logic.layout.tree.model.TLTreeModelUtil;
@@ -38,10 +40,12 @@ import com.top_logic.model.TLObject;
  * <p>
  * What lands on the channel are the {@link TLTreeNode#getBusinessObject() business objects} of the
  * selected nodes, not the nodes themselves: the channel is read by displays and commands that work
- * with the application's objects and know nothing about the tree showing them - or the objects
- * standing for them while they are edited, see {@link ChannelObjects}. The channel is the
- * shared selection - several displays, a detail panel and a command's executability can all be
- * bound to the same one - so the tree is only one of its writers, and it writes it in exactly two
+ * with the application's objects and know nothing about the tree showing them. A tree whose
+ * business objects are not the ones the application works with relates them by
+ * {@link ChannelObjects}: an object without representation on the channel is left out of what is
+ * written, and a value not naming it does not take its node out of the selection. The channel is
+ * the shared selection - several displays, a detail panel and a command's executability can all be
+ * bound to the same one - so the tree is only one of its writers, and it writes it in exactly three
  * situations:
  * </p>
  *
@@ -57,9 +61,22 @@ import com.top_logic.model.TLObject;
  * the node the vanished node hung in becomes the selection and its object is written - the nearest
  * node above it the tree still holds, where its parent is gone too, and of several vanished nodes
  * the first in display order that still has one. The root counts only where the tree
- * {@link DefaultTreeUINodeModel#isRootVisible() displays it}; without such a node, the channel is
- * cleared.</li>
+ * {@link DefaultTreeUINodeModel#isRootVisible() displays it}, and a node that cannot be selected is
+ * passed over for the next one above it; without such a node, the channel is cleared.</li>
+ * <li>The value names an object whose node the tree holds, but does not let
+ * {@link TreeSelectionDisplay#selectable() select} - whoever wrote it, or because a selected node
+ * became such a node by a change of the data or the inputs. The value is written again without
+ * exactly these objects.</li>
  * </ul>
+ *
+ * <p>
+ * A node that cannot be selected is neither displayed as selected nor revealed, and no node above it
+ * takes its place: a single one leaves the channel <code>null</code>, one of several the others,
+ * including the objects the tree has no node for. The channel is written once the notification
+ * telling about the value has completed, so that all its listeners end up with the reduced value. A
+ * channel that cannot be written, or refuses the write for unsaved changes, keeps its value; the tree
+ * displays it as if it did not name these objects.
+ * </p>
  *
  * <p>
  * A tree {@link #beforeRebuild() built anew} for other values of its inputs - a search narrowing it
@@ -99,7 +116,10 @@ import com.top_logic.model.TLObject;
  * memory of it alone (see {@link DeletedObjects#dropsDeletedOnly(Collection, Object)}), and answers
  * with its next selection once its own structure change removes the nodes - the survivors, or the
  * node the deleted one hung in. A deleted object the channel still holds - one nobody attached -
- * has no node, like any foreign value, and is replaced the same way.
+ * has no node, like any foreign value, and is replaced the same way. The same value written by
+ * another writer - a command deleting the selected object and clearing the channel - asks for it
+ * (see {@link ViewChannel#isRequested()}): the tree selects nothing, and the change removing the
+ * nodes selects nothing in their place.
  * </p>
  *
  * <p>
@@ -118,46 +138,6 @@ import com.top_logic.model.TLObject;
  */
 public class TreeSelectionBinding {
 
-	/**
-	 * How the objects of the nodes are represented on the channel of a {@link TreeSelectionBinding}.
-	 *
-	 * <p>
-	 * By default the channel holds the {@link TLTreeNode#getBusinessObject() business objects} of
-	 * the nodes themselves. A tree whose nodes are edited through other objects - the buffers of a
-	 * form editing them - publishes those instead, so that a display bound to the channel works
-	 * with what is edited.
-	 * </p>
-	 */
-	public interface ChannelObjects {
-
-		/**
-		 * Business objects stand for themselves on the channel.
-		 */
-		ChannelObjects IDENTITY = new ChannelObjects() {
-			@Override
-			public Object toChannel(Object businessObject) {
-				return businessObject;
-			}
-
-			@Override
-			public Object fromChannel(Object channelObject) {
-				return channelObject;
-			}
-		};
-
-		/**
-		 * The object written to the channel for the node of the given business object.
-		 */
-		Object toChannel(Object businessObject);
-
-		/**
-		 * The business object the given object read from the channel stands for: an object
-		 * {@link #toChannel(Object) written} for a node, or a business object another writer put
-		 * there.
-		 */
-		Object fromChannel(Object channelObject);
-	}
-
 	private final TreeSelectionDisplay _display;
 
 	private final Supplier<DefaultTreeUINodeModel> _treeModel;
@@ -167,6 +147,8 @@ public class TreeSelectionBinding {
 	private final ViewChannel _channel;
 
 	private final ChannelObjects _channelObjects;
+
+	private final RefusedObjects _refused;
 
 	private final Registration _channelRegistration;
 
@@ -244,8 +226,10 @@ public class TreeSelectionBinding {
 		_locator = locator;
 		_channel = channel;
 		_channelObjects = channelObjects;
+		_refused = new RefusedObjects(channel, channelObjects, this::refusedObjects);
 
 		_selectionRegistration = display.addSelectionListener(this::handleSelectionChanged);
+		display.setContextMenuTargets(this::contextMenuTarget);
 		_channelRegistration = channel.addListener((sender, oldValue, newValue) -> applyChannelValue());
 
 		applyChannelValue();
@@ -273,11 +257,16 @@ public class TreeSelectionBinding {
 	 * before}, but the tree built anew left a node above it closed, it is revealed again: the user
 	 * did not close that node.
 	 * </p>
+	 *
+	 * <p>
+	 * A node still there that cannot be {@link TreeSelectionDisplay#selectable() selected} any more is
+	 * no survivor, but no vanished node either: no node above it takes its place.
+	 * </p>
 	 */
 	public void structureChanged() {
 		// A value that only announced the deletion of displayed objects is answered here, not
 		// applied: applying it would clear the selection this change chooses in their place.
-		boolean deletionAnnounced = DeletedObjects.dropsDeletedOnly(_displayed.keySet(), channelValue());
+		boolean deletionAnnounced = announcesDeletion(_channel.get());
 
 		Set<DefaultTreeUINode> survivors = new LinkedHashSet<>();
 		Set<DefaultTreeUINode> displacedOrHidden = new LinkedHashSet<>();
@@ -285,6 +274,9 @@ public class TreeSelectionBinding {
 		for (Map.Entry<Object, List<Object>> entry : _displayed.entrySet()) {
 			DefaultTreeUINode node = locate(entry.getKey());
 			if (node != null) {
+				if (!isSelectable(node)) {
+					continue;
+				}
 				survivors.add(node);
 				if (!samePlace(ancestors(node), entry.getValue())
 					|| (_revealedBeforeRebuild.contains(entry.getKey()) && !_display.isRevealed(node))) {
@@ -335,6 +327,69 @@ public class TreeSelectionBinding {
 	}
 
 	/**
+	 * Re-establishes the binding after the answer of {@link TreeSelectionDisplay#selectable()} may
+	 * have changed for some nodes, the tree being the same.
+	 *
+	 * <p>
+	 * To be called by the owner of the tree after a change of the data or the inputs the condition
+	 * reads. A selected node that cannot be selected any more leaves the selection, and its object the
+	 * channel, which keeps all others. An object on the channel whose node can be selected again is
+	 * selected.
+	 * </p>
+	 *
+	 * <p>
+	 * While a selected node is missing in the tree, nothing happens: the {@link #structureChanged()}
+	 * announcing that change checks the other nodes as well.
+	 * </p>
+	 */
+	public void selectabilityChanged() {
+		if (_display.selectable() == null) {
+			return;
+		}
+		Set<DefaultTreeUINode> kept = new LinkedHashSet<>();
+		boolean dropped = false;
+		for (Object object : _displayed.keySet()) {
+			DefaultTreeUINode node = locate(object);
+			if (node == null) {
+				return;
+			}
+			if (isSelectable(node)) {
+				kept.add(node);
+			} else {
+				dropped = true;
+			}
+		}
+		if (dropped) {
+			showSelection(kept, Set.of());
+			recordDisplayed(kept);
+		}
+		applyChannelValue();
+	}
+
+	private boolean isSelectable(DefaultTreeUINode node) {
+		Predicate<DefaultTreeUINode> selectable = _display.selectable();
+		return selectable == null || selectable.test(node);
+	}
+
+	/**
+	 * Those of the given objects whose node the tree holds, but does not let select.
+	 */
+	private Set<Object> refusedObjects(Set<Object> objects) {
+		Predicate<DefaultTreeUINode> selectable = _display.selectable();
+		if (selectable == null) {
+			return Set.of();
+		}
+		Set<Object> result = new LinkedHashSet<>();
+		for (Object object : objects) {
+			DefaultTreeUINode node = locate(object);
+			if (node != null && !selectable.test(node)) {
+				result.add(object);
+			}
+		}
+		return result;
+	}
+
+	/**
 	 * Remembers which nodes of the selection the display shows, before the tree is built anew.
 	 *
 	 * <p>
@@ -358,7 +413,7 @@ public class TreeSelectionBinding {
 	}
 
 	/**
-	 * The node the tree still holds and displays that is nearest above a vanished node.
+	 * The node the tree still holds, displays and lets select that is nearest above a vanished node.
 	 *
 	 * @param vanishedAncestors
 	 *        For each vanished node in display order, the business objects of the nodes above it,
@@ -373,7 +428,8 @@ public class TreeSelectionBinding {
 		for (List<Object> ancestors : vanishedAncestors) {
 			for (Object ancestor : ancestors) {
 				DefaultTreeUINode node = locate(ancestor);
-				if (node != null && (node != treeModel.getRoot() || treeModel.isRootVisible())) {
+				if (node != null && (node != treeModel.getRoot() || treeModel.isRootVisible())
+					&& isSelectable(node)) {
 					return Set.of(node);
 				}
 			}
@@ -393,6 +449,16 @@ public class TreeSelectionBinding {
 	public void dispose() {
 		_channelRegistration.dispose();
 		_selectionRegistration.dispose();
+		_refused.dispose();
+		_display.setContextMenuTargets(null);
+	}
+
+	/**
+	 * What a context menu opened on the node of the given business object acts on, see
+	 * {@link ChannelObjects#contextMenuTarget(Object, Set, Object)}.
+	 */
+	public ContextMenuTarget contextMenuTarget(Object object) {
+		return _channelObjects.contextMenuTarget(object, _display.getSelectedObjects(), _channel.get());
 	}
 
 	/**
@@ -458,76 +524,82 @@ public class TreeSelectionBinding {
 	}
 
 	/**
-	 * Writes the given business objects to the channel: one as that object, several as their
-	 * {@link Set}, none as <code>null</code>.
+	 * Writes the given business objects to the channel, see
+	 * {@link ChannelObjects#toValue(Collection)}.
 	 */
 	private void writeSelection(Collection<Object> objects) {
-		if (objects.size() == 1) {
-			_channel.set(_channelObjects.toChannel(objects.iterator().next()));
-		} else if (objects.isEmpty()) {
-			_channel.set(null);
-		} else {
-			Set<Object> value = new LinkedHashSet<>();
-			for (Object object : objects) {
-				value.add(_channelObjects.toChannel(object));
-			}
-			_channel.set(value);
-		}
+		_channel.set(_channelObjects.toValue(objects));
 	}
 
 	/**
-	 * The current value of the channel, expressed in the business objects of the nodes, see
-	 * {@link ChannelObjects#fromChannel(Object)}.
+	 * Whether the given channel value announces the deletion of displayed objects, rather than
+	 * asking for a selection: the channel dropped them itself, see {@link ViewChannel#isRequested()}.
 	 */
-	private Object channelValue() {
-		Object value = _channel.get();
-		if (_channelObjects == ChannelObjects.IDENTITY || value == null) {
-			return value;
-		}
-		if (value instanceof Collection<?> objects) {
-			Set<Object> result = new LinkedHashSet<>();
-			for (Object object : objects) {
-				result.add(_channelObjects.fromChannel(object));
-			}
-			return result;
-		}
-		return _channelObjects.fromChannel(value);
+	private boolean announcesDeletion(Object value) {
+		return !_channel.isRequested() && _channelObjects.dropsDeletedOnly(_displayed.keySet(), value);
 	}
 
 	/**
 	 * Displays the channel's current value as the tree's selection, leaving the selection where it
-	 * is where the tree has no node for the value.
+	 * is where the tree has no node for the value, and takes the objects whose nodes cannot be
+	 * selected out of it.
 	 */
 	private void applyChannelValue() {
-		Object value = channelValue();
-		if (DeletedObjects.dropsDeletedOnly(_displayed.keySet(), value)) {
+		Object value = _channel.get();
+		if (announcesDeletion(value)) {
 			// The channel announces the deletion of displayed objects. The tree answers with its
 			// next selection when its structure change removes their nodes; until then, it keeps
 			// the selection and the memory of what it displayed, which that answer is computed from.
 			return;
 		}
-		if (isDisplayed(value)) {
+		if (_channelObjects.isDisplayed(_display.getSelectedObjects(), value)) {
 			// The tree already shows this selection: it is the tree's own, echoed back through the
 			// channel.
 			return;
 		}
+		Object accepted = _refused.accepted(value);
+		if (accepted == value) {
+			display(value);
+		} else {
+			if (!_channelObjects.isDisplayed(_display.getSelectedObjects(), accepted)) {
+				display(accepted);
+			}
+			_refused.withdraw();
+		}
+	}
+
+	/**
+	 * Displays the given value as the tree's selection.
+	 *
+	 * <p>
+	 * Only the nodes that join the selection are revealed. One that is selected already stays as the
+	 * user left it, also below a node the user closed.
+	 * </p>
+	 *
+	 * @param value
+	 *        The value of the channel, without the objects whose nodes cannot be selected.
+	 */
+	private void display(Object value) {
 		if (value == null) {
 			showSelection(Set.of(), Set.of());
 			return;
 		}
-		if (value instanceof Collection<?> objects) {
+		if (value instanceof Collection<?>) {
 			if (!_display.canDisplaySeveral()) {
 				// A tree selecting one node at a time has no way of showing a selection of several.
 				showSelection(Set.of(), Set.of());
 				return;
 			}
-			Set<DefaultTreeUINode> nodes = locateAll(objects);
+			Set<DefaultTreeUINode> nodes = locateAll(_channelObjects.toKeys(value));
 			if (!nodes.isEmpty()) {
-				showSelection(nodes, nodes);
+				Set<Object> selectedBefore = _display.getSelectedObjects();
+				Set<DefaultTreeUINode> joining = new LinkedHashSet<>(nodes);
+				joining.removeIf(node -> selectedBefore.contains(TLTreeModelUtil.getInnerBusinessObject(node)));
+				showSelection(nodes, joining);
 			}
 			return;
 		}
-		DefaultTreeUINode node = locate(value);
+		DefaultTreeUINode node = locate(_channelObjects.fromChannel(value));
 		if (node != null) {
 			showSelection(Set.of(node), Set.of(node));
 		}
@@ -549,20 +621,6 @@ public class TreeSelectionBinding {
 		} finally {
 			_applyingFromChannel = false;
 		}
-	}
-
-	/**
-	 * Whether the tree's current selection is exactly the given channel value.
-	 */
-	private boolean isDisplayed(Object value) {
-		Set<Object> selected = _display.getSelectedObjects();
-		if (value == null) {
-			return selected.isEmpty();
-		}
-		if (value instanceof Collection<?> objects) {
-			return selected.equals(new LinkedHashSet<>(objects));
-		}
-		return selected.size() == 1 && selected.contains(value);
 	}
 
 	/**

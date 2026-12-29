@@ -14,6 +14,7 @@ import com.top_logic.layout.react.control.overlay.ContextMenuOpener;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.DirtyChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.channel.WindowChannels;
 import com.top_logic.layout.view.form.FormModel;
 import com.top_logic.layout.view.navigation.RevealRegistry;
 import com.top_logic.layout.view.slot.SlotPath;
@@ -323,6 +324,16 @@ public interface ViewContext extends ReactContext {
 	boolean hasChannel(String name);
 
 	/**
+	 * Whether the given reference names a channel that {@link #resolveChannel(ChannelRef)} finds.
+	 *
+	 * @param ref
+	 *        The channel reference, a channel of this context or a
+	 *        {@link ChannelRef#isWindow() window channel}.
+	 * @return {@code true} if the reference can be resolved.
+	 */
+	boolean hasChannel(ChannelRef ref);
+
+	/**
 	 * Creates a derived context whose channel namespace is a copy of this context's namespace with
 	 * the given channel added (replacing a same-named channel from the enclosing scope).
 	 *
@@ -399,6 +410,12 @@ public interface ViewContext extends ReactContext {
 	/**
 	 * Resolves a {@link ChannelRef} to its runtime {@link ViewChannel}.
 	 *
+	 * <p>
+	 * A plain name resolves among the channels registered in this context. A
+	 * {@link ChannelRef#isWindow() window reference} resolves among the window channels of the
+	 * current browser window ({@link WindowChannels}), independent of the channels of this context.
+	 * </p>
+	 *
 	 * @param ref
 	 *        The channel reference to resolve.
 	 * @return The channel instance.
@@ -414,16 +431,20 @@ public interface ViewContext extends ReactContext {
 	 * @param context
 	 *        The context the channel is looked up in.
 	 * @param channelName
-	 *        The name of the channel, <code>null</code> for none.
+	 *        The name of the channel, <code>null</code> for none. A window channel is named with
+	 *        the prefix {@link ChannelRef#WINDOW_PREFIX}.
 	 * @return The value of the channel; <code>null</code> without a name, if the context is no
 	 *         {@link ViewContext}, or if it has no channel of that name.
 	 */
 	static Object channelValue(ReactContext context, String channelName) {
-		if (channelName == null || !(context instanceof ViewContext viewContext)
-			|| !viewContext.hasChannel(channelName)) {
+		if (channelName == null || !(context instanceof ViewContext viewContext)) {
 			return null;
 		}
-		return viewContext.resolveChannel(new ChannelRef(channelName)).get();
+		ChannelRef ref = ChannelRef.parse(channelName);
+		if (!viewContext.hasChannel(ref)) {
+			return null;
+		}
+		return viewContext.resolveChannel(ref).get();
 	}
 
 	/**

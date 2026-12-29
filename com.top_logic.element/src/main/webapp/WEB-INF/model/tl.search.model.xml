@@ -2,6 +2,9 @@
 
 <model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
 	<module name="tl.search">
+		<annotations>
+			<fulltext-relevant value="false"/>
+		</annotations>
 		<interface name="IsPublished">
 			<generalizations>
 				<generalization type="tl.model:TLObject"/>

@@ -13,7 +13,6 @@ import com.top_logic.basic.config.annotation.ReadOnly;
 import com.top_logic.basic.config.annotation.Ref;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.order.DisplayOrder;
-import com.top_logic.element.layout.formeditor.implementation.FieldDefinitionTemplateProvider;
 import com.top_logic.element.layout.formeditor.implementation.FormEditorAttributeAnnotations;
 import com.top_logic.layout.form.values.ItemOptionMapping;
 import com.top_logic.layout.form.values.edit.annotation.Options;
@@ -22,6 +21,7 @@ import com.top_logic.model.annotate.TLAttributeAnnotation;
 import com.top_logic.model.config.FullQualifiedName;
 import com.top_logic.model.config.TypeRef;
 import com.top_logic.model.form.definition.FormElement;
+import com.top_logic.model.form.definition.FormElementDisplay;
 import com.top_logic.model.form.definition.VisibilityConfig;
 
 /**
@@ -36,7 +36,7 @@ import com.top_logic.model.form.definition.VisibilityConfig;
 	FieldDefinition.ANNOTATIONS
 })
 public interface FieldDefinition
-		extends FormElement<FieldDefinitionTemplateProvider>, VisibilityConfig, AnnotatedConfig<TLAttributeAnnotation>,
+		extends FormElement<FormElementDisplay>, VisibilityConfig, AnnotatedConfig<TLAttributeAnnotation>,
 		TypeRef, FullQualifiedName {
 
 	/** Configuration name for the value of the {@link #getAttribute()}. */

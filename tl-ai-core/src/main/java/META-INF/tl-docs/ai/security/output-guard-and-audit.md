@@ -7,7 +7,7 @@ order: 60
 
 ## What the output guard does not do
 
-The output guard is scoped narrowly and deliberately. It does **not** scan free answer text for "secrets": the data has already been streamed by the time a full answer exists (`ChatSSEHandler` pushes `text_delta` frames live), so a scan afterwards protects nothing and creates a false sense of assurance. If a value must not appear in an answer, it must not have reached the context - that is L2 and L3.
+The output guard is scoped narrowly and deliberately. It does **not** scan free answer text for "secrets": the data has already been streamed by the time a full answer exists (`ConversationFrames` pushes `text_delta` frames live), so a scan afterwards protects nothing and creates a false sense of assurance. If a value must not appear in an answer, it must not have reached the context - that is L2 and L3.
 
 The residual risk is explicit: an agent that legitimately read an object (L2 passed) can paraphrase it in prose, and prose is not checked. That is inherent to the product.
 

@@ -7,16 +7,11 @@ package com.top_logic.base.services.simpleajax;
 
 import com.top_logic.basic.config.script.ScriptConversion;
 import com.top_logic.basic.config.script.ScriptHidden;
-import com.top_logic.layout.Control;
-import com.top_logic.layout.basic.FragmentControlProvider;
 import com.top_logic.layout.basic.fragments.ToFragment;
-import com.top_logic.layout.form.FormField;
-import com.top_logic.layout.form.template.ControlProvider;
 
 /**
  * Creates {@link HTMLFragment}s for the given model and style.
  * 
- * @see FragmentControlProvider
  * 
  * @author <a href="mailto:jst@top-logic.com">Jan Stolzenburg</a>
  */
@@ -31,9 +26,9 @@ public interface HTMLFragmentProvider {
 	 *        <code>null</code>, if the model of the {@link HTMLFragment} is allowed to be
 	 *        <code>null</code>.
 	 * @param style
-	 *        An unspecified style instruction for the {@link Control}. The meaning is defined by
-	 *        the {@link ControlProvider} or {@link Control}. {@link ControlProvider}s for
-	 *        {@link FormField}s use this style to write only the value or only the label of the
+	 *        An unspecified style instruction for the control. The meaning is defined by
+	 *        the control provider or control. Control providers for
+	 *        form fields use this style to write only the value or only the label of the
 	 *        field, for example. In most areas, the style parameter is ignored. Is allowed to be
 	 *        <code>null</code>.
 	 * @return Is allowed to be <code>null</code>.

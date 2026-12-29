@@ -7,7 +7,7 @@ package com.top_logic.reporting.view.component.property;
 
 import com.top_logic.basic.col.Filter;
 import com.top_logic.layout.tree.model.TLTreeNode;
-import com.top_logic.tool.boundsec.BoundHelper;
+import com.top_logic.tool.boundsec.BoundCheckerService;
 import com.top_logic.tool.boundsec.BoundObject;
 
 /**
@@ -26,7 +26,7 @@ public class AllowViewFilter implements Filter<Object> {
 			anObject = ((TLTreeNode<?>) anObject).getBusinessObject();
 		}
 		if (anObject instanceof BoundObject) {
-			BoundHelper theBoundHelper = BoundHelper.getInstance();
+			BoundCheckerService theBoundHelper = BoundCheckerService.getInstance();
 			return theBoundHelper.allowView((BoundObject) anObject, theBoundHelper.getRootChecker());
 		}
 		

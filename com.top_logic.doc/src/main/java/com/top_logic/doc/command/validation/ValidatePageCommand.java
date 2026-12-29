@@ -84,7 +84,7 @@ public class ValidatePageCommand extends AbstractCommandHandler {
 
 	@Override
 	protected ExecutabilityRule intrinsicExecutability() {
-		return CombinedExecutabilityRule.combine(super.intrinsicExecutability(), this::anyValidatorRule,
+		return CombinedExecutabilityRule.combine(super.intrinsicExecutability(), (ExecutabilityRule) this::anyValidatorRule,
 			NullModelDisabled.INSTANCE);
 	}
 

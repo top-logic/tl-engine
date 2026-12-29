@@ -88,7 +88,8 @@ public class TestResponseFormatInRequests extends TestCase {
 		UserMessage user = new UserMessage(UUID.randomUUID().toString(), Instant.now(),
 			List.of(new TextContent("Read the invoice.")));
 		ProviderRequest request = new ProviderRequest("claude-opus-5", null, List.of(user), List.of(),
-			1024, Map.of("thinking_effort", "high"),
+			1024, Map.of(ProviderRequest.REASONING,
+				new ReasoningSetting.Level(ReasoningEffort.HIGH, ReasoningEffort.HIGH, "high")),
 			ResponseFormat.jsonSchema(SCHEMA_NAME, SCHEMA, false), null);
 
 		Map<String, Object> outputConfig = asMap(parse(AnthropicRequestBuilder.buildRequestJson(request))

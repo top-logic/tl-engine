@@ -5,9 +5,8 @@
  */
 package com.top_logic.build.maven.war.tasks;
 
-import java.io.BufferedReader;
 import java.io.IOException;
-import java.io.InputStreamReader;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.io.Writer;
@@ -20,6 +19,7 @@ import java.util.List;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import com.top_logic.basic.core.workspace.MetaConfEntry;
 import com.top_logic.basic.core.workspace.ModuleLayoutConstants;
 import com.top_logic.build.maven.war.TLAppWar;
 import com.top_logic.build.maven.war.WarContext;
@@ -81,25 +81,16 @@ public class GenerateMetaConfTask extends AbstractWarTask {
 
 	@Override
 	protected void doRun(WarContext context) throws IOException {
-		Collection<String> configReferences = new LinkedHashSet<>();
+		Collection<MetaConfEntry> configReferences = new LinkedHashSet<>();
 		List<Path> resourcePath = context.getResourcePath();
 		for (int n = resourcePath.size() - 1; n >= 0; n--) {
 			Path root = resourcePath.get(n);
 			Path metaConf = root.resolve(ModuleLayoutConstants.META_CONF_PATH);
 			if (Files.exists(metaConf)) {
-				try (BufferedReader reader =
-					new BufferedReader(new InputStreamReader(Files.newInputStream(metaConf)))) {
-					String line;
-					while ((line = reader.readLine()) != null) {
-						String reference = line.trim();
-						if (reference.isEmpty() || reference.startsWith("#")) {
-							continue;
-						}
-						if (configReferences.contains(reference)) {
-							continue;
-						}
-						configReferences.add(reference);
-					}
+				try (InputStream in = Files.newInputStream(metaConf)) {
+					configReferences.addAll(MetaConfEntry.readAll(in));
+				} catch (IOException ex) {
+					throw new IOException("Cannot read '" + metaConf + "': " + ex.getMessage(), ex);
 				}
 			}
 		}
@@ -110,12 +101,12 @@ public class GenerateMetaConfTask extends AbstractWarTask {
 		Path target = context.getWebappDirectory().resolve(ModuleLayoutConstants.META_CONF_PATH);
 		try (OutputStream out = Files.newOutputStream(target)) {
 			try (Writer writer = new OutputStreamWriter(out)) {
-				for (String reference : configReferences) {
-					if (excludePattern.matcher(reference).matches()) {
+				for (MetaConfEntry reference : configReferences) {
+					if (excludePattern.matcher(reference.configName()).matches()) {
 						getLog().info("Skipping excluded configuration reference '" + reference + "'.");
 						continue;
 					}
-					writer.write(reference);
+					writer.write(reference.toString());
 					writer.write("\r\n");
 				}
 

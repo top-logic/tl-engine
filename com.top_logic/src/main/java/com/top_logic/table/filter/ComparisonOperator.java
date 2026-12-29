@@ -28,7 +28,10 @@ public enum ComparisonOperator {
 	/** Greater than or equal to the primary value. */
 	GE,
 
-	/** Between the primary (inclusive) and secondary (inclusive) values. */
+	/**
+	 * Between the primary (inclusive) and secondary (inclusive) values. A bound that is missing is no
+	 * limit on its side.
+	 */
 	BETWEEN;
 
 }

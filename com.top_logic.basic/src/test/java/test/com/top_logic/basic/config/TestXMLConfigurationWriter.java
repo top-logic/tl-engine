@@ -32,6 +32,7 @@ import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.ConfigurationReader;
 import com.top_logic.basic.config.ConfigurationSchemaConstants;
 import com.top_logic.basic.config.ConfigurationWriter;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.equal.ConfigEquality;
 import com.top_logic.basic.io.character.CharacterContent;
@@ -149,7 +150,48 @@ public class TestXMLConfigurationWriter extends AbstractConfigurationWriterTest 
 		assertEqualsXML("<a><b y=\"42\"></b></a>", xml);
 	}
 
-	private Map<String, ConfigurationDescriptor> descriptor(String tag, Class<WithImplClassDefault> type) {
+	public interface ServiceWithoutDefault {
+		// The type of an instance, no implementation is known for.
+	}
+
+	public interface ConfigWithoutImplementation extends PolymorphicConfiguration<ServiceWithoutDefault> {
+		int getX();
+
+		void setX(int value);
+	}
+
+	public interface WithoutImplementation extends ConfigurationItem {
+		ConfigWithoutImplementation getB();
+
+		void setB(ConfigWithoutImplementation value);
+
+		ConfigurationItem getC();
+
+		void setC(ConfigurationItem value);
+	}
+
+	/**
+	 * The type of the expected instances is not written as if it were an implementation class.
+	 */
+	public void testNoImplementationClass() throws Exception {
+		Map<String, ConfigurationDescriptor> descriptor = descriptor("a", WithoutImplementation.class);
+
+		WithoutImplementation item = create(WithoutImplementation.class);
+		ConfigWithoutImplementation b = create(ConfigWithoutImplementation.class);
+		assertEquals(ServiceWithoutDefault.class, b.getImplementationClass());
+		b.setX(42);
+		item.setB(b);
+		ConfigWithoutImplementation c = create(ConfigWithoutImplementation.class);
+		c.setX(13);
+		item.setC(c);
+
+		String expected = "<a xmlns:config='http://www.top-logic.com/ns/config/6.0'><b x='42'></b>"
+			+ "<c config:interface='" + ConfigWithoutImplementation.class.getName() + "' x='13'></c></a>";
+		assertEqualsXML(expected, toXML(descriptor, item));
+		assertTrue(ConfigEquality.INSTANCE_ALL_BUT_DERIVED.equals(item, fromXML(descriptor, expected)));
+	}
+
+	private Map<String, ConfigurationDescriptor> descriptor(String tag, Class<?> type) {
 		return Collections.singletonMap(tag, TypedConfiguration.getConfigurationDescriptor(type));
 	}
 

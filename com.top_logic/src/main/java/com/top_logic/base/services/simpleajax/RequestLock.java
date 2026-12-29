@@ -38,8 +38,6 @@ public final class RequestLock {
 
 	/**
 	 * Options of a {@link RequestLock}.
-	 * 
-	 * @see DefaultRequestLockFactory.Config
 	 */
 	public interface Options {
 

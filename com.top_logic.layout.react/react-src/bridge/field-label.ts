@@ -1,4 +1,4 @@
-import { createContext, useContext, useLayoutEffect } from 'react';
+import { createContext, useContext, useLayoutEffect, useMemo } from 'react';
 
 /**
  * Association between a form field's label and the control that is the field's input.
@@ -23,7 +23,8 @@ import { createContext, useContext, useLayoutEffect } from 'react';
  * element.</li>
  * <li>Outside a field, and for every control nested deeper inside the input (e.g. the inputs of a
  * table row inside a field), the hook reports nothing and returns no props, so no control takes a
- * label that is not its own.</li>
+ * label that is not its own. A list of values shares the label of its field with the input of each
+ * value, see {@link useElementLabel}.</li>
  * </ul>
  *
  * <p>The returned props are plain strings, so that a control can hand them to a DOM element it does
@@ -120,6 +121,32 @@ export function useFieldLabelProps(controlId: string, inputId: string): FieldLab
   return own.describedBy === undefined
     ? { 'aria-labelledby': own.labelId }
     : { 'aria-labelledby': own.labelId, 'aria-describedby': own.describedBy };
+}
+
+/**
+ * The label association for one of the inputs the control with the given `controlId` consists of - a
+ * value in the list of values of a field -, to be provided to that input through
+ * {@link FieldLabelContext}: the input with the given `elementId` is named by the label of the field,
+ * while the field's `label` keeps referring to the control as a whole, which also carries the
+ * description. Outside a field, the association around the control.
+ */
+export function useElementLabel(controlId: string): (elementId: string) => FieldLabel | null {
+  const label = useContext(FieldLabelContext);
+  return useMemo(() => {
+    const labels = new Map<string, FieldLabel>();
+    return (elementId: string) => {
+      if (label === null || label.controlId !== controlId) {
+        return label;
+      }
+      // One object per input, which keeps its identity while the list is drawn again.
+      let result = labels.get(elementId);
+      if (result === undefined) {
+        result = { controlId: elementId, labelId: label.labelId, setInputId: () => {} };
+        labels.set(elementId, result);
+      }
+      return result;
+    };
+  }, [label, controlId]);
 }
 
 /**

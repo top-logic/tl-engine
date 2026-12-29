@@ -14,6 +14,7 @@ import { CSS_LAYER, MODE_ATTRIBUTE } from './themeProperties';
 import type { SchemeName } from './themeProperties';
 import { avatarRootStyle } from './adapters/MuiAvatarAdapter';
 import { iconButtonRootStyle } from './adapters/button-look';
+import { withCompactMetrics } from './density';
 
 /** The language of the MUI texts and the date format while the page names none this bundle has. */
 const DEFAULT_LOCALE = 'en';
@@ -123,9 +124,15 @@ function withRootStyleDefaults(options: ThemeOptions): ThemeOptions {
  *
  * <p>The style the adapters give the roots of their MUI components comes first, the theme's
  * `styleOverrides` follow it (see {@link withRootStyleDefaults}).</p>
+ *
+ * <p>In the compact density of the design system the MUI components take its metrics (see
+ * {@link withCompactMetrics}): a rule of their own for each slot in that density, as specific as
+ * the slot alone. In the compact density they win against a property the theme sets for the slot
+ * itself; a theme gives a component metrics of its own in the compact density with a style
+ * override for the same selector (`COMPACT_SELECTOR`), which follows them.</p>
  */
 export function createPageThemes(options: ThemeOptions): PageThemes {
-  const themeOptions = withModeSelector(withRootStyleDefaults(options));
+  const themeOptions = withModeSelector(withCompactMetrics(withRootStyleDefaults(options)));
   return {
     de: createTheme(themeOptions, pickersDeDE, coreDeDE),
     en: createTheme(themeOptions, pickersEnUS, coreEnUS),

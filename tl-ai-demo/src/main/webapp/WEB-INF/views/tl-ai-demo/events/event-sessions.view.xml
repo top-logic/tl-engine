@@ -8,7 +8,7 @@
 	which the <view-ref> hands on, so the event is still edited and saved as one.
 -->
 <view>
-	<composition-table attribute="sessions">
+	<attribute-table attribute="sessions">
 		<columns>
 			<column attribute="name"/>
 			<column attribute="format"/>
@@ -22,5 +22,5 @@
 			layout="tl-ai-demo/events/session-dialog.view.xml"
 			width="720"
 		/>
-	</composition-table>
+	</attribute-table>
 </view>

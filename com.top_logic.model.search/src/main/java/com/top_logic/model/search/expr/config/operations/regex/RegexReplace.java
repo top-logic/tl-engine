@@ -58,22 +58,13 @@ public class RegexReplace extends GenericMethod {
 		}
 		Pattern pattern = (Pattern) arguments[0];
 		String text = asString(input);
-		Object replacement = arguments[2];
+		SearchExpression replacement = asSearchExpression(arguments[2]);
 
 		Matcher matcher = pattern.matcher(text);
 		StringBuffer buffer = new StringBuffer();
-		if (replacement instanceof SearchExpression) {
-			SearchExpression replacementExpr = (SearchExpression) replacement;
-			while (matcher.find()) {
-				Object replacementResult = replacementExpr.eval(definitions, Match.from(text, matcher));
-				String replacementString = asString(replacementResult);
-				matcher.appendReplacement(buffer, replacementString);
-			}
-		} else {
-			String replacementString = asString(replacement);
-			while (matcher.find()) {
-				matcher.appendReplacement(buffer, replacementString);
-			}
+		while (matcher.find()) {
+			String replacementString = asString(replacement.eval(definitions, Match.from(text, matcher)));
+			matcher.appendReplacement(buffer, replacementString);
 		}
 		matcher.appendTail(buffer);
 		return buffer.toString();

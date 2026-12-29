@@ -78,7 +78,7 @@ public class Sort extends SearchExpression {
 	}
 
 	private Comparator<Object> cmp(EvalContext definitions) {
-		SearchExpression comparator = _comparator;
+		SearchExpression comparator = _comparator.evalFunction(definitions);
 		return new Comparator<>() {
 			@Override
 			public int compare(Object o1, Object o2) {

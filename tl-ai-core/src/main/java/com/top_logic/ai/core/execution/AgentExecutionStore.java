@@ -15,31 +15,44 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.OptionalDouble;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import com.top_logic.ai.tool.api.AICategory;
+import com.top_logic.basic.IdentifierUtil;
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.StringServices;
+import com.top_logic.basic.io.binary.BinaryData;
+import com.top_logic.basic.io.binary.BinaryDataSource;
+import com.top_logic.basic.TLID;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Label;
+import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.module.ConfiguredManagedClass;
 import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
+import com.top_logic.basic.sched.SchedulerService;
 import com.top_logic.basic.thread.ExecutorShutdown;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.meta.MetaElementUtil;
+import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.service.PersistencyLayer;
@@ -47,17 +60,20 @@ import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.annotate.util.TLAnnotations;
 import com.top_logic.ai.core.agent.RunCancellationBinding;
 import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.agent.subagent.SubagentRegistries;
-import com.top_logic.ai.core.cost.CostConversion;
+import com.top_logic.ai.core.citation.PageArchive;
 import com.top_logic.ai.core.cost.Money;
 import com.top_logic.ai.core.document.DocumentContent;
 import com.top_logic.ai.core.document.GeneratedDocuments;
 import com.top_logic.ai.core.execution.model.AgentExecution;
+import com.top_logic.ai.core.execution.model.AgentFile;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.AgentTask;
+import com.top_logic.ai.core.execution.model.ArchivedPage;
 import com.top_logic.ai.core.execution.model.GeneratedDocument;
 import com.top_logic.ai.core.execution.model.InteractionRequest;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
@@ -66,6 +82,9 @@ import com.top_logic.ai.core.execution.model.UserMemory;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.screenshots.ScreenshotService;
 import com.top_logic.ai.core.screenshots.model.Screenshot;
+import com.top_logic.ai.core.security.ReadFilter;
+import com.top_logic.ai.core.session.ConversationFiles;
+import com.top_logic.ai.core.session.AttachedFiles;
 import com.top_logic.ai.core.session.Part;
 import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
 import com.top_logic.ai.core.session.persist.InterruptedTranscript;
@@ -76,7 +95,8 @@ import com.top_logic.util.model.ModelService;
 /**
  * Service that persists and retrieves the <code>tl.ai.execution</code> model:
  * {@link AgentSession}, {@link AgentExecution}, {@link Turn}, {@link InteractionRequest},
- * {@link AgentTask} and {@link UserMemory}.
+ * {@link AgentTask} and {@link UserMemory}. What the runs consumed is kept by its
+ * {@link #usageLedger() usage ledger}.
  *
  * <p>
  * This is the single write path for agent-run persistence. Any entry point that runs an agent
@@ -109,6 +129,7 @@ import com.top_logic.util.model.ModelService;
  */
 @ServiceDependencies({
 	ModelService.Module.class,
+	SchedulerService.Module.class,
 })
 @ServiceCategory.Of(AICategory.class)
 public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionStore.Config<?>> {
@@ -141,8 +162,17 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 		ERROR,
 		/** The run was cancelled/aborted. */
 		CANCELLED,
-		/** The run was rejected by an approval decision. */
-		REJECTED;
+		/**
+		 * The run did not deliver its answer without having failed: a limit refused it or ended it, or
+		 * its answer was refused.
+		 */
+		REJECTED,
+		/**
+		 * The message is on record, and the run waits for a free worker.
+		 *
+		 * @see AgentExecutionStore#recordWaitingRun(AgentSession, String, WaitingMessage)
+		 */
+		WAITING;
 	}
 
 	/**
@@ -234,7 +264,22 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * Configuration interface for {@link AgentExecutionStore}.
 	 */
 	public interface Config<I extends AgentExecutionStore> extends ConfiguredManagedClass.Config<I> {
-		// No configurable properties for v1.
+
+		/** Configuration property name for {@link #getUsageRetentionDays()}. */
+		String USAGE_RETENTION_DAYS = "usage-retention-days";
+
+		/**
+		 * How many days the record of what an account consumed of the models is kept.
+		 *
+		 * <p>
+		 * Older usage records are deleted once a day. A record that a token or money budget still
+		 * counts is kept in any case. With {@code 0}, usage records are never deleted.
+		 * </p>
+		 */
+		@Name(USAGE_RETENTION_DAYS)
+		@Label("Retention of usage records (days)")
+		@IntDefault(365)
+		int getUsageRetentionDays();
 	}
 
 	/**
@@ -284,6 +329,23 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 		default void onSessionDeleted(Person owner, String sessionId) {
 			// Most listeners only care that something changed; see onAgentDataChanged.
 		}
+
+		/**
+		 * Called after the stop of a run was requested with its cancel marker, see
+		 * {@link AgentExecutionStore#requestCancel(AgentExecution)}.
+		 *
+		 * <p>
+		 * For whoever holds the run in this process, so that the stop does not wait until the marker is
+		 * read. Called on the thread that asked for the stop, once the marker is committed. Same
+		 * contract as {@link #onSessionDeleted(Person, String)}.
+		 * </p>
+		 *
+		 * @param execution
+		 *        The record of the run.
+		 */
+		default void onCancelRequested(AgentExecution execution) {
+			// Most listeners hold no run.
+		}
 	}
 
 	/**
@@ -306,6 +368,24 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	static final String ORPHANED_RUN_ERROR =
 		"The process ended before this run finished; no agent loop survives a restart.";
 
+	/**
+	 * How long after the start the expired usage records are deleted for the first time: late enough
+	 * for the service that configures the budgets, whose window extends the retention time, to run.
+	 */
+	private static final long USAGE_CLEANUP_DELAY_HOURS = 1;
+
+	private static final long USAGE_CLEANUP_PERIOD_HOURS = 24;
+
+	/**
+	 * The id of a session as {@link TLID#toString()} writes it, around its
+	 * {@link TLID#toExternalForm() external form}.
+	 */
+	private static final Pattern SESSION_ID = Pattern.compile("ID\\((\\d{1,19})\\)");
+
+	private final UsageLedger _usageLedger;
+
+	private ScheduledFuture<?> _usageCleanup;
+
 	private ThreadPoolExecutor _writer;
 
 	private volatile Thread _writerThread;
@@ -317,6 +397,14 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 */
 	public AgentExecutionStore(InstantiationContext context, Config<?> config) {
 		super(context, config);
+		_usageLedger = new UsageLedger(this, config.getUsageRetentionDays());
+	}
+
+	/**
+	 * What the accounts consumed, kept independently of the recorded runs.
+	 */
+	public UsageLedger usageLedger() {
+		return _usageLedger;
 	}
 
 	@Override
@@ -334,6 +422,8 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 			});
 		cancelOrphanedPendingInteractions();
 		failOrphanedRunningExecutions(bootTime);
+		_usageCleanup = SchedulerService.getInstance().scheduleWithFixedDelay(_usageLedger::deleteExpiredQuietly,
+			USAGE_CLEANUP_DELAY_HOURS, USAGE_CLEANUP_PERIOD_HOURS, TimeUnit.HOURS);
 	}
 
 	/**
@@ -383,7 +473,8 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * {@link ExecutionStatus#RUNNING} without an end date.
 	 *
 	 * <p>
-	 * No agent loop survives a process restart, so such a row is a ghost: nothing will ever finish
+	 * No agent loop survives a process restart, and neither does the queue of the runs that wait for a
+	 * worker ({@link ExecutionStatus#WAITING}), so such a row is a ghost: nothing will ever finish
 	 * it, the operator view keeps counting it among the runs in flight, and every restart adds
 	 * more. It is failed rather than cancelled - {@link ExecutionStatus#CANCELLED} says somebody
 	 * asked the run to stop, while this one was cut off - and it gets the end date it never wrote,
@@ -412,19 +503,19 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 		try {
 			int failed = write(() -> {
 				try (Transaction tx = beginTx("Fail orphaned running agent executions")) {
-					TLClassifier running = statusClassifier(ExecutionStatus.RUNNING);
 					TLClassifier error = statusClassifier(ExecutionStatus.ERROR);
 					Date now = new Date();
 					int count = 0;
 					for (TLObject obj : allInstances(TlAiExecutionFactory.getAgentExecutionType())) {
 						AgentExecution execution = (AgentExecution) obj;
-						if (!running.equals(execution.getStatus()) || execution.getEndedAt() != null) {
+						if (execution.getStatus() == null || isTerminal(execution) || execution.getEndedAt() != null) {
 							continue;
 						}
 						Date startedAt = execution.getStartedAt();
 						if (startedAt != null && !startedAt.before(bootTime)) {
 							continue;
 						}
+						endedUnstarted(execution, now);
 						execution.setStatus(error);
 						execution.setStopReason(StopReason.ERROR.name());
 						execution.setErrorMessage(ORPHANED_RUN_ERROR);
@@ -513,27 +604,42 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 *         case {@code turns} is never asked.
 	 */
 	public boolean checkpointTurns(AgentExecution execution, Supplier<List<PersistedTurn>> turns) {
+		return enqueue(() -> {
+			try {
+				List<PersistedTurn> current = turns.get();
+				if (current == null || execution.getEndedAt() != null) {
+					return;
+				}
+				try (Transaction tx = beginTx("Checkpoint agent execution " + execution.getRunId())) {
+					if (syncTurns(execution, current)) {
+						tx.commit();
+					}
+				}
+			} catch (RuntimeException ex) {
+				Logger.warn("Failed to checkpoint the turns of agent run " + execution.getRunId()
+					+ ": " + ex.getMessage(), ex, AgentExecutionStore.class);
+			}
+		});
+	}
+
+	/**
+	 * Runs {@code work} on the dedicated writer thread inside a fresh system interaction, behind
+	 * everything queued there before, without waiting for it.
+	 *
+	 * @param work
+	 *        What to do; handles its failures itself.
+	 * @return Whether the work was queued; {@code false} when the store is not running, in which case
+	 *         {@code work} is never run.
+	 *
+	 * @see #onWriterThread(Supplier)
+	 */
+	boolean enqueue(Runnable work) {
 		ThreadPoolExecutor writer = _writer;
 		if (writer == null) {
 			return false;
 		}
 		try {
-			writer.execute(() -> ThreadContext.inSystemContext(AgentExecutionStore.class, () -> {
-				try {
-					List<PersistedTurn> current = turns.get();
-					if (current == null || execution.getEndedAt() != null) {
-						return;
-					}
-					try (Transaction tx = beginTx("Checkpoint agent execution " + execution.getRunId())) {
-						if (syncTurns(execution, current)) {
-							tx.commit();
-						}
-					}
-				} catch (RuntimeException ex) {
-					Logger.warn("Failed to checkpoint the turns of agent run " + execution.getRunId()
-						+ ": " + ex.getMessage(), ex, AgentExecutionStore.class);
-				}
-			}));
+			writer.execute(() -> ThreadContext.inSystemContext(AgentExecutionStore.class, work::run));
 			return true;
 		} catch (RejectedExecutionException ex) {
 			// The store is shutting down; the run is about to be cut off anyway.
@@ -604,6 +710,10 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 
 	@Override
 	protected void shutDown() {
+		if (_usageCleanup != null) {
+			_usageCleanup.cancel(false);
+			_usageCleanup = null;
+		}
 		if (_writer != null) {
 			ExecutorShutdown.stop(_writer, "agent data");
 			_writer = null;
@@ -644,11 +754,10 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * and cancellation behaviour - see {@link #write}.
 	 * </p>
 	 */
-	private <T> T onWriterThread(Supplier<T> work) {
+	<T> T onWriterThread(Supplier<T> work) {
 		if (Thread.currentThread() == _writerThread) {
-			// Defensive: no mutation currently calls another mutator, so this branch is
-			// unreachable. If future code makes it reachable, running directly avoids a
-			// self-submit deadlock (single writer thread waiting on its own queue).
+			// A mutation that calls another one: running it directly avoids a self-submit
+			// deadlock (single writer thread waiting on its own queue).
 			return work.get();
 		}
 		ThreadPoolExecutor writer = _writer;
@@ -729,6 +838,17 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 			} catch (RuntimeException ex) {
 				Logger.warn("Session-deletion listener failed: " + ex.getMessage(), ex,
 					AgentExecutionStore.class);
+			}
+		}
+	}
+
+	/** Tells the registered listeners of a requested stop. Best-effort, like {@link #notifyChanged(Person)}. */
+	private void notifyCancelRequested(AgentExecution execution) {
+		for (ChangeListener listener : _changeListeners) {
+			try {
+				listener.onCancelRequested(execution);
+			} catch (RuntimeException ex) {
+				Logger.warn("Stop listener failed: " + ex.getMessage(), ex, AgentExecutionStore.class);
 			}
 		}
 	}
@@ -1100,22 +1220,29 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 *
 	 * <p>
 	 * Used to resolve the string handle returned by an async run
-	 * ({@code aiAgentChatAsync}) back to its session on a later polling request. Scans the session
-	 * instances; polling is infrequent, so a linear scan is acceptable and avoids assumptions about
-	 * the id's type-key encoding.
+	 * ({@code aiAgentChatAsync}) back to its session on a later polling request.
 	 * </p>
 	 */
 	public AgentSession findSessionById(String sessionId) {
-		if (sessionId == null || sessionId.isEmpty()) {
+		return sessionById(sessionId);
+	}
+
+	/** Implementation of {@link #findSessionById(String)}. */
+	static AgentSession sessionById(String sessionId) {
+		Matcher id = SESSION_ID.matcher(StringServices.nonNull(sessionId));
+		if (!id.matches()) {
 			return null;
 		}
-		for (TLObject obj : allInstances(TlAiExecutionFactory.getAgentSessionType())) {
-			AgentSession session = (AgentSession) obj;
-			if (sessionId.equals(KBUtils.getWrappedObjectName(session).toString())) {
-				return session;
-			}
+		TLID sessionName;
+		try {
+			sessionName = IdentifierUtil.fromExternalForm(id.group(1));
+		} catch (NumberFormatException ex) {
+			// Beyond the range of an id, so no session has it.
+			return null;
 		}
-		return null;
+		KnowledgeObject session = PersistencyLayer.getKnowledgeBase().getKnowledgeObject(
+			TLAnnotations.getTable(TlAiExecutionFactory.getAgentSessionType()), sessionName);
+		return session == null ? null : session.getWrapper();
 	}
 
 	/**
@@ -1172,22 +1299,172 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 			String model, String provider, AgentExecution parent) {
 		return write(() -> {
 		try (Transaction tx = beginTx("Begin agent execution " + runId)) {
-			AgentExecution execution = TlAiExecutionFactory.getInstance().createAgentExecution();
-			execution.setSession(session);
-			execution.setRunId(runId);
-			execution.setAgentName(agentName);
+			AgentExecution execution = createExecution(session, runId, agentName, ExecutionStatus.RUNNING);
 			execution.setModel(model);
 			execution.setProvider(provider);
-			execution.setStatus(statusClassifier(ExecutionStatus.RUNNING));
-			execution.setStartedAt(new Date());
 			if (parent != null) {
 				execution.setParentExecution(parent);
 			}
-			session.setLastUpdated(new Date());
 			tx.commit();
 			return execution;
 		}
 		});
+	}
+
+	/**
+	 * A message that is put on record before its run starts.
+	 *
+	 * @param owner
+	 *        Who sends the message, the {@link AgentFile#getOwner() owner} of its files.
+	 * @param files
+	 *        The files to store with the message, each with its name and media type. They do not
+	 *        expire: they are deleted with their message or with the session.
+	 * @param turn
+	 *        Creates the turn that holds the message, from the entries of the stored {@code files}
+	 *        in their order. Called in the transaction that writes the message.
+	 * @param keepTurns
+	 *        How many turns of the conversation stay, counted from its start; the others are removed as
+	 *        {@link #truncateConversation(AgentSession, int, Set)} does, because the message takes
+	 *        their place. {@link #KEEP_ALL} for a message that follows the conversation.
+	 * @param keepFiles
+	 *        The {@link Part.FilePart#fileId() identifiers} of the files of removed turns that
+	 *        the message takes over.
+	 */
+	public record WaitingMessage(Person owner, List<BinaryData> files,
+			Function<List<Part.FilePart>, PersistedTurn> turn, int keepTurns, Set<String> keepFiles) {
+
+		/** Value of {@link #keepTurns()} for a message that replaces nothing. */
+		public static final int KEEP_ALL = -1;
+	}
+
+	/**
+	 * Puts a message on record whose run waits for a worker, with status
+	 * {@link ExecutionStatus#WAITING}.
+	 *
+	 * <p>
+	 * One transaction removes what the message replaces and writes its files, its run and its turn: the
+	 * message is on record completely, or nothing has changed. The run continues this record when it
+	 * starts ({@link #startWaitingRun(AgentExecution, String, String, String, String)}); one that ends
+	 * without having started ends it with {@link #endWaitingRun(AgentExecution, ExecutionStatus,
+	 * StopReason, String, PersistedTurn)}. A record that still waits when the process ends is closed as
+	 * interrupted at the next startup, like one of a run at work.
+	 * </p>
+	 *
+	 * <p>
+	 * Until the run starts, {@link AgentExecution#getStartedAt()} is the time of this call.
+	 * </p>
+	 *
+	 * @param session
+	 *        The session of the conversation; must not be <code>null</code>.
+	 * @param agentName
+	 *        The agent that is to answer; must not be <code>null</code>.
+	 * @param message
+	 *        The message.
+	 * @return The record of the run.
+	 */
+	public AgentExecution recordWaitingRun(AgentSession session, String agentName, WaitingMessage message) {
+		return write(() -> {
+			try (Transaction tx = beginTx("Record a message")) {
+				if (message.keepTurns() != WaitingMessage.KEEP_ALL) {
+					truncate(session, message.keepTurns(), message.keepFiles());
+				}
+				List<Part.FilePart> parts = createFiles(session, message.owner(), message.files());
+				AgentExecution execution = createExecution(session, UUID.randomUUID().toString(), agentName,
+					ExecutionStatus.WAITING);
+				syncTurns(execution, List.of(message.turn().apply(parts)));
+				tx.commit();
+				return execution;
+			}
+		});
+	}
+
+	/**
+	 * Records that a run starts whose message is on record already: the record of
+	 * {@link #recordWaitingRun(AgentSession, String, WaitingMessage)} becomes that of the run, with status
+	 * {@link ExecutionStatus#RUNNING} and the current time as its start.
+	 *
+	 * @param execution
+	 *        The record of the waiting run.
+	 * @param runId
+	 *        See {@link #beginExecution(AgentSession, String, String, String, String, AgentExecution)}.
+	 * @param agentName
+	 *        See {@link #beginExecution(AgentSession, String, String, String, String, AgentExecution)}.
+	 * @param model
+	 *        See {@link #beginExecution(AgentSession, String, String, String, String, AgentExecution)}.
+	 * @param provider
+	 *        See {@link #beginExecution(AgentSession, String, String, String, String, AgentExecution)}.
+	 * @throws IllegalStateException
+	 *         If the run does not wait any more, or is deleted.
+	 */
+	public void startWaitingRun(AgentExecution execution, String runId, String agentName, String model,
+			String provider) {
+		write(() -> {
+			if (!isWaiting(execution)) {
+				throw new IllegalStateException("The record of run " + runId + " does not wait for its start.");
+			}
+			try (Transaction tx = beginTx("Begin agent execution " + runId)) {
+				execution.setRunId(runId);
+				execution.setAgentName(agentName);
+				execution.setModel(model);
+				execution.setProvider(provider);
+				execution.setStatus(statusClassifier(ExecutionStatus.RUNNING));
+				Date now = new Date();
+				execution.setStartedAt(now);
+				execution.getSession().setLastUpdated(now);
+				tx.commit();
+			}
+			return null;
+		});
+	}
+
+	/**
+	 * Whether the given run still waits for a worker, read at the current revision; <code>false</code>
+	 * for a deleted one.
+	 */
+	public boolean isWaiting(AgentExecution execution) {
+		return write(() -> Boolean.valueOf(execution.tValid() && waits(execution))).booleanValue();
+	}
+
+	/**
+	 * Ends the record of a run that did not start - it was refused, or failed while it was prepared -, so
+	 * that the message of the user stays in the conversation with what they were told. Does nothing for a
+	 * run that started, has ended or is deleted.
+	 *
+	 * @param execution
+	 *        The record of the waiting run.
+	 * @param status
+	 *        The terminal status.
+	 * @param stopReason
+	 *        Why there is no answer; <code>null</code> if no reason of an agent loop applies.
+	 * @param message
+	 *        What went wrong.
+	 * @param turn
+	 *        The turn with the message and what the user was told instead of an answer.
+	 * @return Whether the run was ended now.
+	 */
+	public boolean endWaitingRun(AgentExecution execution, ExecutionStatus status, StopReason stopReason,
+			String message, PersistedTurn turn) {
+		return write(() -> {
+			if (!isWaiting(execution)) {
+				return Boolean.FALSE;
+			}
+			finishExecution(execution, status, stopReason, message, TokenUsage.EMPTY, List.of(turn), null);
+			return Boolean.TRUE;
+		}).booleanValue();
+	}
+
+	/** Creates the record of a run in the given state, inside the caller's transaction. */
+	private AgentExecution createExecution(AgentSession session, String runId, String agentName,
+			ExecutionStatus status) {
+		AgentExecution execution = TlAiExecutionFactory.getInstance().createAgentExecution();
+		execution.setSession(session);
+		execution.setRunId(runId);
+		execution.setAgentName(agentName);
+		execution.setStatus(statusClassifier(status));
+		Date now = new Date();
+		execution.setStartedAt(now);
+		session.setLastUpdated(now);
+		return execution;
 	}
 
 	/**
@@ -1337,6 +1614,8 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 		write(() -> {
 		try (Transaction tx = beginTx("Finish agent execution " + execution.getRunId())) {
 			cancelPendingInteractions(execution);
+			Date now = new Date();
+			endedUnstarted(execution, now);
 			execution.setStatus(statusClassifier(status));
 			execution.setStopReason(stopReason != null ? stopReason.name() : null);
 			execution.setErrorMessage(errorMessage);
@@ -1348,16 +1627,16 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 				execution.setCacheWriteTokens((long) usage.cacheWriteTokens());
 			}
 			if (cost != null) {
-				execution.setCost(Double.valueOf(usd(cost, execution.getRunId())));
+				execution.setCost(Double.valueOf(usd(cost, "Run " + execution.getRunId())));
 			}
 			List<PersistedTurn> finalTurns = turns.get();
 			if (finalTurns != null) {
 				syncTurns(execution, finalTurns);
 			}
 			execution.setResponse(response);
-			execution.setEndedAt(new Date());
+			execution.setEndedAt(now);
 			AgentSession session = execution.getSession();
-			session.setLastUpdated(new Date());
+			session.setLastUpdated(now);
 			tx.commit();
 		}
 		return null;
@@ -1365,7 +1644,7 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	}
 
 	/**
-	 * Requests cancellation of a running agent execution by setting and committing its persisted
+	 * Requests cancellation of a running or waiting agent execution by setting and committing its persisted
 	 * {@link AgentExecution#getCancelRequested() cancel marker}.
 	 *
 	 * <p>
@@ -1379,7 +1658,8 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * <p>
 	 * A no-op for a run that has already reached a terminal state: there is nothing left to cancel.
 	 * The current status is (re-)read at HEAD on the writer thread so a concurrently finishing run
-	 * is seen correctly regardless of the caller's pinned revision.
+	 * is seen correctly regardless of the caller's pinned revision. A run that waits for a worker ends
+	 * without having started. The {@link ChangeListener}s of this node are told of the request.
 	 * </p>
 	 *
 	 * <p>
@@ -1392,15 +1672,16 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 *
 	 * @param execution
 	 *        The execution to cancel; must not be <code>null</code>.
-	 * @return <code>true</code> if a still-running execution was newly signalled to cancel;
-	 *         <code>false</code> if it was already terminal (or already signalled).
+	 * @return <code>true</code> if a running or waiting execution was newly signalled to cancel;
+	 *         <code>false</code> if it was already terminal (or already signalled), or if it is
+	 *         deleted, such as with its session.
 	 */
 	public boolean requestCancel(AgentExecution execution) {
 		// Read on the calling thread: the write runs in a system context, which has no account.
 		Person account = TLContext.currentUser();
 		String actor = account == null ? "(none)" : account.getName();
-		return write(() -> {
-			if (isTerminal(execution) || execution.getCancelRequested()) {
+		boolean requested = write(() -> {
+			if (!execution.tValid() || isTerminal(execution) || execution.getCancelRequested()) {
 				return Boolean.FALSE;
 			}
 			try (Transaction tx = beginTx("Request cancel of agent execution " + execution.getRunId())) {
@@ -1410,11 +1691,16 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 			Logger.info("Run stop requested: run=" + execution.getRunId() + " user=" + actor,
 				AgentExecutionStore.class);
 			return Boolean.TRUE;
-		});
+		}).booleanValue();
+		if (requested) {
+			notifyCancelRequested(execution);
+		}
+		return requested;
 	}
 
 	/**
-	 * Whether the given execution's persisted cancel marker is set, read at KB HEAD.
+	 * Whether the given execution's persisted cancel marker is set, read at KB HEAD. The run of a
+	 * deleted execution is to stop as well: its conversation is gone.
 	 *
 	 * <p>
 	 * Read on the writer thread inside a fresh system interaction so the marker committed by a
@@ -1423,7 +1709,7 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * </p>
 	 */
 	public boolean isCancelRequested(AgentExecution execution) {
-		return write(() -> Boolean.valueOf(execution.getCancelRequested())).booleanValue();
+		return write(() -> Boolean.valueOf(readCancelRequested(execution))).booleanValue();
 	}
 
 	/**
@@ -1447,8 +1733,12 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 		if (writer == null) {
 			throw new IllegalStateException("AgentExecutionStore is not started.");
 		}
-		Supplier<Boolean> read = () -> Boolean.valueOf(execution.getCancelRequested());
+		Supplier<Boolean> read = () -> Boolean.valueOf(readCancelRequested(execution));
 		return writer.submit(() -> ThreadContext.inSystemContext(AgentExecutionStore.class, read::get));
+	}
+
+	private static boolean readCancelRequested(AgentExecution execution) {
+		return !execution.tValid() || execution.getCancelRequested();
 	}
 
 	/**
@@ -1456,7 +1746,24 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 */
 	private boolean isTerminal(AgentExecution execution) {
 		TLClassifier status = execution.getStatus();
-		return status != null && !ExecutionStatus.RUNNING.name().equals(status.getName());
+		return status != null && !ExecutionStatus.RUNNING.name().equals(status.getName()) && !waits(execution);
+	}
+
+	/** Whether the run of the given execution waits for a worker (read in the current interaction). */
+	private static boolean waits(AgentExecution execution) {
+		TLClassifier status = execution.getStatus();
+		return status != null && ExecutionStatus.WAITING.name().equals(status.getName());
+	}
+
+	/**
+	 * Moves the start of a run that ends while it waits to its end, so that the time it waited does not
+	 * count as its duration. Does nothing for a run that started. Must be called in the transaction that
+	 * ends the run, before its status changes.
+	 */
+	private static void endedUnstarted(AgentExecution execution, Date end) {
+		if (waits(execution)) {
+			execution.setStartedAt(end);
+		}
 	}
 
 	/**
@@ -1494,132 +1801,25 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	}
 
 	/**
-	 * The given cost as the US dollars a run records.
+	 * The given cost as the US dollars that are recorded.
 	 *
 	 * <p>
-	 * A run prices every request in US dollars ({@code RunCosts}), so another currency here is a
+	 * Every request is priced in US dollars ({@code RunCosts}), so another currency here is a
 	 * caller's mistake; it is recorded as nothing rather than as a wrong amount.
 	 * </p>
+	 *
+	 * @param cost
+	 *        The cost to record.
+	 * @param origin
+	 *        What reported the cost, as the subject of the sentence in the log.
 	 */
-	private static double usd(Money cost, String runId) {
+	static double usd(Money cost, String origin) {
 		if (Money.USD.equals(cost.currency())) {
 			return cost.amount();
 		}
-		Logger.error("Run " + runId + " reported its cost in " + cost.currency() + ", not in USD; it is recorded as"
+		Logger.error(origin + " reported its cost in " + cost.currency() + ", not in USD; it is recorded as"
 			+ " costing nothing.", AgentExecutionStore.class);
 		return 0;
-	}
-
-	/**
-	 * What the given account's runs consumed since the given point in time: tokens, and what they
-	 * cost in the engine's system currency.
-	 *
-	 * <p>
-	 * The figures the budgets are enforced against: everything the provider was asked to read and
-	 * write - prompt including its cached part, and output including reasoning - and the recorded
-	 * cost of it, summed over every recorded run of that account which <em>started</em> within the
-	 * window. A run records its cost in US dollars; it is converted at the rate that was valid on
-	 * the day the run started ({@link CostConversion#usdRate(Date)}). A run with a cost and no rate
-	 * for its day adds its tokens and not its cost, and makes the sum {@link AccountSpend#complete()
-	 * incomplete}.
-	 * </p>
-	 *
-	 * <p>
-	 * Every execution row counts once, including the rows of delegated sub-agents. They carry their
-	 * own usage and belong to the same session as the run that delegated them, so summing the rows
-	 * is the account's true spend; a sum that walked one tree and added each parent's children to
-	 * the parent would count them twice here.
-	 * </p>
-	 *
-	 * <p>
-	 * Only the account's own rows are read: its sessions through their owner reference, and their
-	 * runs through the session reference - lookups the knowledge base answers from the association
-	 * index, so the cost grows with what this account recorded and not with every run of the
-	 * installation (#835). A session that was last updated before the window cannot hold a run that
-	 * started within it, so its runs are not read at all; and the currencies the cost is converted
-	 * with are {@link CostConversion#usdRates() looked up once} for the whole sum.
-	 * </p>
-	 *
-	 * <p>
-	 * Read {@link #onWriterThread(Supplier) on the writer thread}, in a fresh interaction at the
-	 * current revision: the caller is a run that is about to start, whose own thread reads at the
-	 * revision its interaction was opened with, and the rows that matter are the newest ones
-	 * (Gitea #405).
-	 * </p>
-	 *
-	 * @param owner
-	 *        The account whose runs are counted; <code>null</code> yields nothing spent.
-	 * @param since
-	 *        The start of the window; <code>null</code> counts every recorded run.
-	 * @return What was spent; never <code>null</code>.
-	 */
-	public AccountSpend spentSince(Person owner, Date since) {
-		if (owner == null) {
-			return new AccountSpend(0, 0, true);
-		}
-		return onWriterThread(() -> {
-			long tokens = 0;
-			double cost = 0;
-			boolean complete = true;
-			CostConversion.Rates rates = CostConversion.usdRates();
-			for (TLObject obj : owner.tReferers(TlAiExecutionFactory.getOwnerAgentSessionAttr())) {
-				AgentSession session = (AgentSession) obj;
-				if (since != null && quietSince(session, since)) {
-					continue;
-				}
-				for (TLObject run : session.tReferers(TlAiExecutionFactory.getSessionAgentExecutionAttr())) {
-					AgentExecution execution = (AgentExecution) run;
-					Date started = execution.getStartedAt();
-					if (since != null && (started == null || started.before(since))) {
-						continue;
-					}
-					tokens += usageOf(execution).totalTokens();
-					Double runCost = execution.getCost();
-					if (runCost != null && runCost.doubleValue() > 0) {
-						OptionalDouble rate = rates.usdRate(started);
-						if (rate.isPresent()) {
-							cost += runCost.doubleValue() * rate.getAsDouble();
-						} else {
-							complete = false;
-						}
-					}
-				}
-			}
-			return new AccountSpend(tokens, cost, complete);
-		});
-	}
-
-	/**
-	 * Whether no run of the given session can have started at or after the given point in time.
-	 *
-	 * <p>
-	 * {@link #beginExecution} stamps the session's {@link AgentSession#getLastUpdated() last update}
-	 * after the run's start, and nothing moves that stamp back, so a session last updated before
-	 * {@code since} started all its runs before it too. Skipping it spares the budget check the
-	 * runs of every conversation the account has not touched in the window - which, for an account
-	 * with a long history, is nearly all of them. A session without the stamp is not skipped.
-	 * </p>
-	 */
-	private static boolean quietSince(AgentSession session, Date since) {
-		Date lastUpdated = session.getLastUpdated();
-		return lastUpdated != null && lastUpdated.before(since);
-	}
-
-	/**
-	 * What an account's runs consumed in a window.
-	 *
-	 * @param tokens
-	 *        The tokens, never negative.
-	 * @param cost
-	 *        What they cost, in the system currency; never negative.
-	 * @param complete
-	 *        Whether {@code cost} counts every run: {@code false} when a run that cost something had
-	 *        no exchange rate for its day.
-	 *
-	 * @see AgentExecutionStore#spentSince(Person, Date)
-	 */
-	public record AccountSpend(long tokens, double cost, boolean complete) {
-		// Pure data.
 	}
 
 	/**
@@ -1670,6 +1870,11 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * prompt again.
 	 * </p>
 	 *
+	 * <p>
+	 * The files of the removed messages are deleted, see
+	 * {@link #truncateConversation(AgentSession, int, Set)} for keeping some of them.
+	 * </p>
+	 *
 	 * @param session
 	 *        the session to truncate; {@code null} is a no-op
 	 * @param keepTurns
@@ -1677,51 +1882,169 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * @return how many turns were removed
 	 */
 	public int truncateConversation(AgentSession session, int keepTurns) {
+		return truncateConversation(session, keepTurns, Set.of());
+	}
+
+	/**
+	 * Drops the tail of a session's recorded conversation as
+	 * {@link #truncateConversation(AgentSession, int)} does, but keeps some files of the removed
+	 * messages.
+	 *
+	 * @param session
+	 *        the session to truncate; {@code null} is a no-op
+	 * @param keepTurns
+	 *        how many turns to keep, counted from the start of the session
+	 * @param keepFiles
+	 *        the {@link Part.FilePart#fileId() identifiers} of the files
+	 *        that are not deleted, because the message that takes the place of a removed one has them
+	 * @return how many turns were removed
+	 */
+	public int truncateConversation(AgentSession session, int keepTurns, Set<String> keepFiles) {
 		if (session == null || keepTurns < 0) {
 			return 0;
 		}
 		return write(() -> {
-		try (Transaction tx = beginTx("Truncate agent session")) {
-			int seen = 0;
-			int removed = 0;
-			List<AgentExecution> doomed = new ArrayList<>();
-			for (AgentExecution execution : executionsOf(session)) {
-				if (execution.getParentExecution() != null) {
-					// A sub-agent run is not part of the chat stream; it goes with its parent.
-					continue;
-				}
-				List<Turn> rows = turnsOf(execution);
-				int count = rows.size();
-				if (count == 0) {
-					continue;
-				}
-				int keepHere = Math.max(0, Math.min(count, keepTurns - seen));
-				seen += count;
-				if (keepHere == count) {
-					continue;
-				}
-				removed += count - keepHere;
-				if (keepHere == 0) {
-					doomed.add(execution);
-					continue;
-				}
-				for (Turn row : rows.subList(keepHere, count)) {
-					row.tDelete();
-				}
+			try (Transaction tx = beginTx("Truncate agent session")) {
+				int removed = truncate(session, keepTurns, keepFiles);
+				tx.commit();
+				return Integer.valueOf(removed);
 			}
-			if (!doomed.isEmpty()) {
-				deleteExecutions(doomed);
-			}
-			if (keepTurns == 0) {
-				session.setConversationPrompt(null);
-			}
-			if (removed > 0) {
-				session.setLastUpdated(new Date());
-			}
-			tx.commit();
-			return Integer.valueOf(removed);
-		}
 		}).intValue();
+	}
+
+	/**
+	 * Does what {@link #truncateConversation(AgentSession, int, Set)} describes, inside the caller's
+	 * transaction.
+	 */
+	private int truncate(AgentSession session, int keepTurns, Set<String> keepFiles) {
+		int seen = 0;
+		int removed = 0;
+		List<AgentExecution> doomed = new ArrayList<>();
+		List<Turn> dropped = new ArrayList<>();
+		for (AgentExecution execution : executionsOf(session)) {
+			if (execution.getParentExecution() != null) {
+				// A sub-agent run is not part of the chat stream; it goes with its parent.
+				continue;
+			}
+			List<Turn> rows = turnsOf(execution);
+			int count = rows.size();
+			if (count == 0) {
+				continue;
+			}
+			int keepHere = Math.max(0, Math.min(count, keepTurns - seen));
+			seen += count;
+			if (keepHere == count) {
+				continue;
+			}
+			removed += count - keepHere;
+			dropped.addAll(rows.subList(keepHere, count));
+			if (keepHere == 0) {
+				doomed.add(execution);
+			}
+		}
+		deleteFiles(session, dropped, keepFiles);
+		for (Turn row : dropped) {
+			row.tDelete();
+		}
+		if (!doomed.isEmpty()) {
+			deleteExecutions(doomed);
+		}
+		if (keepTurns == 0) {
+			session.setConversationPrompt(null);
+		}
+		if (removed > 0) {
+			session.setLastUpdated(new Date());
+		}
+		return removed;
+	}
+
+	/**
+	 * The identifiers of the files that belong to the messages of the given turns.
+	 *
+	 * <p>
+	 * A turn whose content cannot be read is skipped and logged. Its files stay until the session is
+	 * deleted.
+	 * </p>
+	 */
+	private static Set<String> fileIdsOf(List<Turn> rows) {
+		Set<String> result = new LinkedHashSet<>();
+		for (Turn row : rows) {
+			try {
+				result.addAll(ConversationLogSerializer.fileIds(TurnRecords.read(row)));
+			} catch (IOException | RuntimeException ex) {
+				Logger.warn("Cannot look for files in the unreadable turn " + row.getTurnId() + ": "
+					+ ex.getMessage(), AgentExecutionStore.class);
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * Deletes the files of the given turns inside the caller's transaction, before the turns are deleted
+	 * themselves. A file that another turn of the conversation has as well stays.
+	 *
+	 * @param session
+	 *        The session of the turns.
+	 * @param dropped
+	 *        The turns that are about to be deleted.
+	 * @param keepFiles
+	 *        The identifiers of the files that stay although no remaining turn has them.
+	 */
+	private void deleteFiles(AgentSession session, List<Turn> dropped, Set<String> keepFiles) {
+		Set<String> obsolete = fileIdsOf(dropped);
+		obsolete.removeAll(keepFiles);
+		if (obsolete.isEmpty()) {
+			return;
+		}
+		List<Turn> remaining = new ArrayList<>(conversationTurns(session));
+		remaining.removeAll(dropped);
+		obsolete.removeAll(fileIdsOf(remaining));
+		for (AgentFile file : List.copyOf(session.getFiles())) {
+			if (obsolete.contains(ReadFilter.idOf(file))) {
+				file.tDelete();
+			}
+		}
+	}
+
+	/**
+	 * Stores the files of a message in the session of its conversation, inside the caller's transaction.
+	 *
+	 * @return The entries for the message in the conversation log, in the order of the files.
+	 */
+	private static List<Part.FilePart> createFiles(AgentSession session, Person owner, List<BinaryData> files) {
+		List<Part.FilePart> result = new ArrayList<>(files.size());
+		for (BinaryData file : files) {
+			AgentFile created = AgentFile.create(owner, file.getName(), file, null);
+			session.addFile(created);
+			result.add(AttachedFiles.part(created));
+		}
+		return result;
+	}
+
+	/**
+	 * The files that belong to the given session, for the replay of its conversation.
+	 *
+	 * <p>
+	 * They are read by the application, not with the rights of the current account. An identifier of a
+	 * file that does not belong to the session yields nothing.
+	 * </p>
+	 *
+	 * @param session
+	 *        The session; must not be <code>null</code>.
+	 */
+	public static ConversationFiles filesOf(AgentSession session) {
+		return fileId -> getInstance().onWriterThread(() -> {
+			if (!session.tValid()) {
+				return null;
+			}
+			for (AgentFile file : session.getFiles()) {
+				if (fileId.equals(ReadFilter.idOf(file))) {
+					BinaryDataSource content = file.isExpired() ? null : file.getFile();
+					return content == null ? null : content.toData();
+				}
+			}
+			return null;
+		});
 	}
 
 	/** Deletes runs together with everything recorded under them. */
@@ -1746,7 +2069,7 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 
 	/**
 	 * Requests cancellation of every execution of the given session that is still
-	 * {@link ExecutionStatus#RUNNING}.
+	 * {@link ExecutionStatus#RUNNING} or {@link ExecutionStatus#WAITING}.
 	 *
 	 * @param session
 	 *        The session whose runs to stop; <code>null</code> is a no-op.
@@ -1769,8 +2092,9 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	/**
 	 * Deletes the given session with everything recorded under it: tasks, the interaction
 	 * requests of its executions, the executions themselves, and finally the session. Its
-	 * {@link AgentSession#getScreenshots() screenshots} are parts of the session and are deleted with
-	 * it.
+	 * {@link AgentSession#getScreenshots() screenshots}, {@link AgentSession#getDocuments() documents}
+	 * and {@link AgentSession#getFiles() files} are deleted with it. The
+	 * {@link AgentSession#getArchivedPages() archived pages} it read stay.
 	 *
 	 * <p>
 	 * A run that is still live is asked to stop first. Cancellation is asynchronous - the loop
@@ -1809,6 +2133,9 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 			}
 			for (AgentExecution execution : executions) {
 				execution.tDelete();
+			}
+			for (AgentFile file : List.copyOf(session.getFiles())) {
+				file.tDelete();
 			}
 			session.tDelete();
 			tx.commit();
@@ -1850,7 +2177,8 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * <p>
 	 * A turn is matched by its ID: a missing one is created, a differing one updated, and a recorded
 	 * turn that {@code turns} no longer holds is deleted. The rating of a turn that stays is kept:
-	 * it is the user's, not the run's. Writing the same turns again writes nothing.
+	 * it is the user's, not the run's. The files of the message of a deleted turn are deleted with it.
+	 * Writing the same turns again writes nothing.
 	 * </p>
 	 *
 	 * @param execution
@@ -1892,8 +2220,11 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 			changed |= TurnRecords.apply(row, turn);
 		}
 		obsolete.addAll(existing.values());
-		for (Turn row : obsolete) {
-			row.tDelete();
+		if (!obsolete.isEmpty()) {
+			deleteFiles(execution.getSession(), obsolete, Set.of());
+			for (Turn row : obsolete) {
+				row.tDelete();
+			}
 			changed = true;
 		}
 		return changed;
@@ -2393,6 +2724,43 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 		});
 	}
 
+	// ---- ArchivedPage ----
+
+	/**
+	 * Records that the page with the given archived copy was read in the given conversation, so that
+	 * whoever may read the conversation may read the copy.
+	 *
+	 * <p>
+	 * Written on the writer thread, in a transaction of its own, like
+	 * {@link #createScreenshot(AgentExecution, String, byte[], String) a screenshot}. A copy the
+	 * conversation has already is not written again.
+	 * </p>
+	 *
+	 * @param conversationId
+	 *        The conversation of the run that read the page, see
+	 *        {@link com.top_logic.ai.tool.api.RunInfo#conversationId()}. Without a recorded session of
+	 *        that id, nothing is written.
+	 * @param handle
+	 *        The {@link ArchivedPage#getHandle() handle} of the copy.
+	 */
+	public void addArchivedPage(String conversationId, String handle) {
+		if (conversationId == null) {
+			return;
+		}
+		write(() -> {
+			AgentSession session = sessionById(conversationId);
+			ArchivedPage page = PageArchive.find(handle).orElse(null);
+			if (session == null || page == null || session.getArchivedPages().contains(page)) {
+				return null;
+			}
+			try (Transaction tx = beginTx("Add archived web page to agent session")) {
+				session.addArchivedPage(page);
+				tx.commit();
+			}
+			return null;
+		});
+	}
+
 	// ---- GeneratedDocument ----
 
 	/**
@@ -2610,7 +2978,7 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 		return classifier == null ? null : MemoryKind.byName(classifier.getName());
 	}
 
-	private static Transaction beginTx(String message) {
+	static Transaction beginTx(String message) {
 		return PersistencyLayer.getKnowledgeBase().beginTransaction(ResKey.text(message));
 	}
 
@@ -2670,6 +3038,8 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 				return TlAiExecutionFactory.getCANCELLEDExecutionStatusClassifier();
 			case REJECTED:
 				return TlAiExecutionFactory.getREJECTEDExecutionStatusClassifier();
+			case WAITING:
+				return com.top_logic.ai.core.execution.model.ExecutionStatus.waitingClassifier();
 		}
 		throw new IllegalArgumentException("Unknown execution status: " + status);
 	}

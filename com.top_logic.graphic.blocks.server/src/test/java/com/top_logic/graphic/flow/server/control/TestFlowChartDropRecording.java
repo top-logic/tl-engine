@@ -27,7 +27,7 @@ import com.top_logic.graphic.flow.server.scripting.DiagramElementNaming;
 import com.top_logic.graphic.flow.server.scripting.FlowChartDropActionOp.FlowChartDropAction;
 import com.top_logic.graphic.flow.server.ui.ScriptFlowChartBuilder.Config.HandlerDefinition;
 import com.top_logic.graphic.flow.server.ui.handler.ServerDropHandler;
-import com.top_logic.layout.CommandListener;
+import com.top_logic.layout.ControlCommandListener;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.FrameScope;
 import com.top_logic.layout.basic.DefaultDisplayContext;
@@ -456,7 +456,7 @@ public class TestFlowChartDropRecording extends AbstractFlowChartRecordingTest {
 	}
 
 	private record TestDragSource(Object getDragSourceModel, List<?> dragged)
-			implements DragSourceSPI, CommandListener {
+			implements DragSourceSPI, ControlCommandListener {
 
 		@Override
 		public Collection<?> getDragData(String dataId) {

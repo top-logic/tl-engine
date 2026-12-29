@@ -65,12 +65,6 @@ public class TestAgentDiscoveryService extends BasicTestCase {
 
 	private static final String APPLICATION_URL = SCHEME + "://" + HOST + ":" + PORT + CONTEXT_PATH;
 
-	/**
-	 * The variable the configured {@link AliasManager#HOST} alias is read from (environment
-	 * variable or system property).
-	 */
-	private static final String HOST_VARIABLE = "tl_host";
-
 	private static final String CONFIGURED_HOST = "https://public.example.com";
 
 	private static final String SERVLET_NAME = "discovery";
@@ -180,9 +174,7 @@ public class TestAgentDiscoveryService extends BasicTestCase {
 	 * that does not forward the address the client used.
 	 */
 	public void testConfiguredHost() throws Exception {
-		String previous = System.getProperty(HOST_VARIABLE);
-		System.setProperty(HOST_VARIABLE, CONFIGURED_HOST);
-		AliasManager.getInstance().reload();
+		String previous = ApplicationHost.set(CONFIGURED_HOST);
 		try {
 			assertEquals(CONFIGURED_HOST + "/app", url("http", "internal", 8080, "/app"));
 
@@ -190,12 +182,7 @@ public class TestAgentDiscoveryService extends BasicTestCase {
 			AiCatalog catalog = AiCatalog.readAiCatalog(new JsonReader(new StringR(json)));
 			assertEquals(CONFIGURED_HOST + CONTEXT_PATH + "/test-endpoint", catalog.getEntries().get(0).getUrl());
 		} finally {
-			if (previous == null) {
-				System.clearProperty(HOST_VARIABLE);
-			} else {
-				System.setProperty(HOST_VARIABLE, previous);
-			}
-			AliasManager.getInstance().reload();
+			ApplicationHost.set(previous);
 		}
 	}
 

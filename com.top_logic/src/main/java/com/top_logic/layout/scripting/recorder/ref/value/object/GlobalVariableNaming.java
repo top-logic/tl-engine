@@ -8,7 +8,6 @@ package com.top_logic.layout.scripting.recorder.ref.value.object;
 import java.util.Map;
 
 import com.top_logic.basic.col.Maybe;
-import com.top_logic.layout.scripting.action.SetGlobalVariableAction;
 import com.top_logic.layout.scripting.recorder.ref.GlobalModelNamingScheme;
 import com.top_logic.layout.scripting.recorder.ref.ModelName;
 import com.top_logic.layout.scripting.recorder.ref.NamedModelName;
@@ -20,7 +19,6 @@ import com.top_logic.util.Utils;
  * A {@link GlobalModelNamingScheme} that identifies a global variable of the scripting framework.
  * 
  * @see GlobalVariableStore
- * @see SetGlobalVariableAction
  * 
  * @author <a href="mailto:jst@top-logic.com">Jan Stolzenburg</a>
  */

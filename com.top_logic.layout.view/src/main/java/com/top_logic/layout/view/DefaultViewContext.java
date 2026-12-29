@@ -6,6 +6,7 @@
 package com.top_logic.layout.view;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -14,12 +15,14 @@ import java.util.Set;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ErrorSink;
 import com.top_logic.layout.react.control.overlay.ContextMenuOpener;
+import com.top_logic.layout.react.control.overlay.ContextMenuTargetSink;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.responsive.DisplayClassModel;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.DirtyChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.channel.WindowChannels;
 import com.top_logic.layout.view.form.FormModel;
 import com.top_logic.layout.view.navigation.DisplayTargetNavigator;
 import com.top_logic.layout.view.navigation.RevealRegistry;
@@ -219,6 +222,23 @@ public class DefaultViewContext implements ViewContext {
 		return _reactContext == null ? null : _reactContext.getContextMenuOpener();
 	}
 
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * A context menu registers itself for its content as {@link #withScope(Class, Object) scope} of
+	 * the type {@link ContextMenuTargetSink}, the scope {@code null} shields the content from a menu
+	 * further out.
+	 * </p>
+	 */
+	@Override
+	public ContextMenuTargetSink getContextMenuTargetSink() {
+		if (_scopes.containsKey(ContextMenuTargetSink.class)) {
+			return getScope(ContextMenuTargetSink.class);
+		}
+		return _reactContext == null ? null : _reactContext.getContextMenuTargetSink();
+	}
+
 	@Override
 	public ViewContext withContextMenuOpener(ContextMenuOpener opener) {
 		return new DefaultViewContext(_reactContext, _personalizationPath, _channels,
@@ -271,9 +291,12 @@ public class DefaultViewContext implements ViewContext {
 
 	@Override
 	public ViewContext inWindow(ReactContext windowContext) {
+		// The region of an enclosing context menu stays in the window of this context.
+		Map<Class<?>, Object> scopes = new HashMap<>(_scopes);
+		scopes.remove(ContextMenuTargetSink.class);
 		return new DefaultViewContext(windowContext, _personalizationPath, _channels,
 			_formModel, null, new DirtyChannel(_dirtyChannel), _reloadListeners, null,
-			_slotPath, new SlotRegistry(), new RevealRegistry(null), _scopes);
+			_slotPath, new SlotRegistry(), new RevealRegistry(null), scopes);
 	}
 
 	@Override
@@ -291,14 +314,28 @@ public class DefaultViewContext implements ViewContext {
 	}
 
 	@Override
+	public boolean hasChannel(ChannelRef ref) {
+		return lookupChannel(ref) != null;
+	}
+
+	@Override
 	public ViewChannel resolveChannel(ChannelRef ref) {
-		ViewChannel channel = _channels.get(ref.getChannelName());
+		ViewChannel channel = lookupChannel(ref);
 		if (channel == null) {
+			Collection<String> available = ref.isWindow()
+				? WindowChannels.names().stream().map(name -> ChannelRef.window(name).toString()).toList()
+				: _channels.keySet();
 			throw new IllegalArgumentException(
-				"Unknown channel: '" + ref.getChannelName() + "'. "
-					+ "Available channels: " + _channels.keySet());
+				"Unknown channel: '" + ref + "'. " + "Available channels: " + available);
 		}
 		return channel;
+	}
+
+	private ViewChannel lookupChannel(ChannelRef ref) {
+		if (ref.isWindow()) {
+			return WindowChannels.channel(ref.getChannelName());
+		}
+		return _channels.get(ref.getChannelName());
 	}
 
 	@Override

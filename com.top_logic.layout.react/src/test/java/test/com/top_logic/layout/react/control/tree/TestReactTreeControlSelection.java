@@ -6,7 +6,9 @@
 package test.com.top_logic.layout.react.control.tree;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -27,6 +29,7 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.common.ReactTextControl;
 import com.top_logic.layout.react.control.tree.ActivateNodeArguments;
 import com.top_logic.layout.react.control.tree.ReactTreeControl;
+import com.top_logic.layout.react.control.identity.ProjectionMode;
 import com.top_logic.layout.react.control.tree.SelectNodeArguments;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
@@ -34,6 +37,7 @@ import com.top_logic.layout.tree.model.AbstractMutableTLTreeModel;
 import com.top_logic.layout.tree.model.DefaultTreeUINodeModel;
 import com.top_logic.layout.tree.model.DefaultTreeUINodeModel.DefaultTreeUINode;
 import com.top_logic.layout.tree.model.TreeBuilder;
+import com.top_logic.mig.html.AbstractRestrainedSelectionModel;
 import com.top_logic.mig.html.DefaultMultiSelectionModel;
 import com.top_logic.mig.html.DefaultSingleSelectionModel;
 import com.top_logic.mig.html.SelectionModel;
@@ -203,6 +207,138 @@ public class TestReactTreeControlSelection extends TestCase {
 		activate(B);
 
 		assertEquals(List.of(Set.of(node(B))), _selections);
+	}
+
+	/**
+	 * Tests that no gesture selects a locked node, and that a click on it leaves the selection.
+	 */
+	public void testLockedNodeIsNotSelected() {
+		for (boolean multi : new boolean[] { false, true }) {
+			build(multi);
+			lock(B);
+			click(A);
+			_selections.clear();
+
+			click(B);
+			ctrlClick(B);
+			shiftClick(B);
+			activate(B);
+
+			assertEquals(List.of(), _selections);
+			assertEquals(Set.of(node(A)), _selectionModel.getSelection());
+		}
+	}
+
+	/**
+	 * Tests that a range skips a locked node within it.
+	 */
+	public void testRangeSkipsLockedNode() {
+		build(true);
+		lock(B);
+		click(A);
+
+		shiftClick(D);
+
+		assertEquals(Set.of(node(A), node(C), node(D)), _selectionModel.getSelection());
+	}
+
+	/**
+	 * Tests that an arrow key moving the cursor onto a locked node leaves nothing selected in a tree
+	 * selecting a single node, and the next one selects the node behind it.
+	 */
+	public void testCursorMoveOntoLockedNode() {
+		build(false);
+		lock(B);
+		click(A);
+		_selections.clear();
+
+		moveCursor(B, false);
+		assertEquals(Set.of(), _selectionModel.getSelection());
+		moveCursor(C, false);
+		assertEquals(List.of(Set.of(), Set.of(node(C))), _selections);
+	}
+
+	/**
+	 * Tests that an arrow key with {@code Shift} grows the range across a locked node, which stays
+	 * out of it - also where the range starts there.
+	 */
+	public void testRangeByCursorAcrossLockedNode() {
+		build(true);
+		lock(B);
+		click(A);
+		moveCursor(B, true);
+		assertEquals(Set.of(node(A)), _selectionModel.getSelection());
+		moveCursor(C, true);
+		assertEquals(Set.of(node(A), node(C)), _selectionModel.getSelection());
+
+		build(true);
+		lock(B);
+		moveCursor(B, true);
+		assertEquals(Set.of(), _selectionModel.getSelection());
+		moveCursor(C, true);
+		assertEquals(Set.of(node(C)), _selectionModel.getSelection());
+	}
+
+	/**
+	 * Tests that the state names the locked nodes only, for the client and for an agent.
+	 */
+	public void testLockedState() {
+		build(false);
+		assertEquals(Arrays.asList(null, null, null, null), locked((List<?>) state().get(ReactTreeControl.NODES)));
+		lock(B);
+		_treeControl.updateVisibleState();
+		List<Object> expected = Arrays.asList(null, Boolean.TRUE, null, null);
+		assertEquals(expected, locked((List<?>) state().get(ReactTreeControl.NODES)));
+		assertEquals(expected, locked(
+			(List<?>) _treeControl.scriptingScalarState(ProjectionMode.AGENT).get(ReactTreeControl.NODES)));
+	}
+
+	private static List<Object> locked(List<?> nodeStates) {
+		List<Object> result = new ArrayList<>();
+		for (Object nodeState : nodeStates) {
+			result.add(((Map<?, ?>) nodeState).get(ReactTreeControl.NODE_LOCKED));
+		}
+		return result;
+	}
+
+	/**
+	 * Tests that {@link ReactTreeControl#dropLockedNodes()} takes out the nodes locked meanwhile in
+	 * one event, and reports nothing where there is none.
+	 */
+	public void testDropLockedNodes() {
+		Set<Object> lockedObjects = new HashSet<>();
+		build(true);
+		((AbstractRestrainedSelectionModel<Object>) _selectionModel).setSelectionFilter(
+			node -> !lockedObjects.contains(((DefaultTreeUINode) node).getBusinessObject()));
+		click(A);
+		shiftClick(C);
+		_selections.clear();
+
+		lockedObjects.add(D);
+		_treeControl.dropLockedNodes();
+		assertEquals(List.of(), _selections);
+
+		lockedObjects.addAll(List.of(A, B));
+		_treeControl.dropLockedNodes();
+		assertEquals(List.of(Set.of(node(C))), _selections);
+	}
+
+	/**
+	 * Locks the node of the given business object.
+	 */
+	private void lock(Object businessObject) {
+		Object locked = node(businessObject);
+		((AbstractRestrainedSelectionModel<Object>) _selectionModel).setSelectionFilter(node -> node != locked);
+	}
+
+	/**
+	 * Sends the arrow key moving the cursor onto the node of the given business object.
+	 */
+	private void moveCursor(Object businessObject, boolean shiftKey) {
+		_treeControl.executeCommand(ReactTreeControl.SELECT_COMMAND, Map.of(
+			SelectNodeArguments.NODE_ID, nodeId(businessObject),
+			SelectNodeArguments.SHIFT_KEY, Boolean.valueOf(shiftKey),
+			SelectNodeArguments.CURSOR_MOVE, Boolean.TRUE));
 	}
 
 	/**

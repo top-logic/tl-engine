@@ -5,9 +5,6 @@
  */
 package com.top_logic.model.search.ui.model;
 
-import com.top_logic.layout.form.template.util.ResourceDisplay;
-import com.top_logic.layout.form.values.edit.annotation.UseTemplate;
-
 /**
  * Top-level search for objects of a specified type.
  * 
@@ -15,7 +12,6 @@ import com.top_logic.layout.form.values.edit.annotation.UseTemplate;
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-@UseTemplate(ResourceDisplay.class)
 public interface TypeSearch extends AbstractTypeSearch, UnionSearchPart {
 
 	// Pure sum interface.

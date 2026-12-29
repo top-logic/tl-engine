@@ -27,12 +27,12 @@ import com.top_logic.base.discovery.AgentDiscoveryServlet;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.Person;
-import com.top_logic.layout.view.ViewServlet;
 import com.top_logic.service.openapi.server.authentication.AuthenticationFailure;
 import com.top_logic.service.openapi.server.authentication.Authenticator;
-import com.top_logic.ai.core.access.EndpointAuthentication;
+import com.top_logic.service.openapi.server.authentication.EndpointAuthentication;
 import com.top_logic.service.openapi.server.authentication.conf.EndpointCredential;
-import com.top_logic.ai.core.access.AccessTokenAuthentication;
+import com.top_logic.ai.core.access.AgentEndpointPermissions;
+import com.top_logic.service.openapi.server.authentication.accesstoken.AccessTokenAuthentication;
 import com.top_logic.util.Resources;
 
 /**
@@ -150,10 +150,9 @@ public class TestMcpAuthenticationFilter extends TestCase {
 		assertTrue(body, body.contains(HttpDoubles.APPLICATION_URL + McpServerCard.PATH));
 		Resources resources = Resources.getLogInstance();
 		assertTrue(body, body.contains(resources.getString(
-			com.top_logic.ai.core.access.I18NConstants.CREDENTIAL_PERSONAL_ACCESS_TOKEN_OBTAIN__URL
-				.fill(HttpDoubles.APPLICATION_URL + ViewServlet.ROOT_PATH))));
+			com.top_logic.service.openapi.server.authentication.accesstoken.I18NConstants.CREDENTIAL_PERSONAL_ACCESS_TOKEN_OBTAIN)));
 		assertTrue(body, body.contains("Authorization: " + resources.getString(
-			com.top_logic.ai.core.access.I18NConstants.CREDENTIAL_PERSONAL_ACCESS_TOKEN_VALUE)));
+			com.top_logic.service.openapi.server.authentication.accesstoken.I18NConstants.CREDENTIAL_PERSONAL_ACCESS_TOKEN_VALUE)));
 	}
 
 	/**
@@ -220,6 +219,7 @@ public class TestMcpAuthenticationFilter extends TestCase {
 		AccessTokenAuthentication.Config<?> config =
 			TypedConfiguration.newConfigItem(AccessTokenAuthentication.Config.class);
 		config.setDomain("tokens");
+		config.setScopePrefix(AgentEndpointPermissions.PREFIX);
 		List<EndpointCredential> result = EndpointAuthentication.credentials(Map.of("tokens", config));
 		assertEquals(1, result.size());
 		return result;

@@ -22,6 +22,8 @@ message ChatCompletionsRequest {
 	json temperature [Name = "temperature"];
 	/** Top-p sampling parameter. */
 	json top_p [Name = "top_p"];
+	/** How much a reasoning model reasons, one of the levels it accepts. */
+	json reasoning_effort [Name = "reasoning_effort"];
 	/** The conversation messages. */
 	json messages [Name = "messages"];
 	/** Tool definitions. */

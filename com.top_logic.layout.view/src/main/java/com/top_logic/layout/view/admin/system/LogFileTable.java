@@ -6,7 +6,6 @@
 package com.top_logic.layout.view.admin.system;
 
 import java.io.File;
-import java.text.ParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Date;
@@ -34,7 +33,6 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.admin.monitor.MonitorTables;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ChannelRefFormat;
-import com.top_logic.mig.html.HTMLFormatter;
 import com.top_logic.table.CellContent;
 import com.top_logic.table.Column;
 import com.top_logic.table.filter.ComparableColumnFilter;
@@ -102,13 +100,8 @@ public class LogFileTable implements UIElement {
 			.filter(new ComparableColumnFilter<>(Comparator.<Long> naturalOrder(), LogFileTable::parseLong))
 			.width(120)
 			.build());
-		columns.add(DefaultColumn.<File, Date> builder("modified", file -> new Date(file.lastModified()))
-			.label(I18NConstants.LOG_COLUMN_MODIFIED)
-			.renderer(modified -> CellContent.text(HTMLFormatter.getInstance().formatDateTime(modified)))
-			.sort(() -> Comparator.<Date> naturalOrder())
-			.filter(new ComparableColumnFilter<>(Comparator.<Date> naturalOrder(), LogFileTable::parseDate))
-			.width(200)
-			.build());
+		columns.add(MonitorTables.dateColumn("modified", I18NConstants.LOG_COLUMN_MODIFIED,
+			file -> new Date(file.lastModified()), 200));
 		columns.add(DefaultColumn.<File, File> builder("download", Function.identity())
 			.label(I18NConstants.LOG_COLUMN_DOWNLOAD)
 			.renderer(file -> new CellContent.Raw((CellControlFactory) ctx -> downloadControl(ctx, file)))
@@ -160,18 +153,6 @@ public class LogFileTable implements UIElement {
 		try {
 			return Long.valueOf(text.trim());
 		} catch (NumberFormatException ex) {
-			return null;
-		}
-	}
-
-	/**
-	 * Parses a date-time bound typed into the modified-column range filter, or {@code null} when
-	 * unparseable.
-	 */
-	private static Date parseDate(String text) {
-		try {
-			return HTMLFormatter.getInstance().getDateTimeFormat().parse(text.trim());
-		} catch (ParseException ex) {
 			return null;
 		}
 	}

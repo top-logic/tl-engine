@@ -185,6 +185,13 @@
 			<groupId>com.top-logic</groupId>
 			<artifactId>tl-service-openapi-client</artifactId>
 		</dependency>
+#if ($ui != "react")
+		<!-- The import of OpenAPI documents in the service administration of the classic UI. -->
+		<dependency>
+			<groupId>com.top-logic</groupId>
+			<artifactId>tl-service-openapi-client-classic</artifactId>
+		</dependency>
+#end
 #end
 #if ($useApiServer == "true")
 		<!-- Provide REST services through OpenAPI interface definitions. -->
@@ -192,6 +199,13 @@
 			<groupId>com.top-logic</groupId>
 			<artifactId>tl-service-openapi-server</artifactId>
 		</dependency>
+#if ($ui != "react")
+		<!-- The import and export of OpenAPI documents in the service administration of the classic UI. -->
+		<dependency>
+			<groupId>com.top-logic</groupId>
+			<artifactId>tl-service-openapi-server-classic</artifactId>
+		</dependency>
+#end
 #end
 
 		<!-- Tests -->

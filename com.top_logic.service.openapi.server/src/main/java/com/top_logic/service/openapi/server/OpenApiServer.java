@@ -87,6 +87,7 @@ import com.top_logic.service.openapi.server.parameter.ParameterReference;
 import com.top_logic.service.openapi.server.parameter.ReferencedParameter;
 import com.top_logic.service.openapi.server.parameter.RequestParameter;
 import com.top_logic.service.openapi.server.schema.JsonSchemaCompiler;
+import com.top_logic.service.openapi.server.utils.OpenAPIServerUtils;
 import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
 
@@ -569,7 +570,7 @@ public class OpenApiServer extends ConfiguredManagedClass<OpenApiServer.Config<?
 
 	private byte[] getOpenAPISpec(DisplayContext context) throws IOException {
 		Config<?> config = getConfig();
-		String url = DisplayFullPathTemplate.createFullBaseURL(context, config.getBaseURL());
+		String url = OpenAPIServerUtils.createFullBaseURL(context, config.getBaseURL());
 		byte[] content = _apiFileContent.get(url);
 		if (content == null) {
 			content = createSpecFileContent(context, config);

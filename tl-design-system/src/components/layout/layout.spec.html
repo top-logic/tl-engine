@@ -15,6 +15,8 @@
   .wrap { background: var(--tl-surface-layer); }
   .cols3 { grid-template-columns: repeat(3, 1fr); }
   .narrow { max-width: 20rem; }
+  /* Die Region unter der AppBar eines Telefons im Querformat: Fensterhöhe ohne die Leiste. */
+  .low-region { height: calc(100svh - var(--tl-size-shell-bar)); overflow: auto; border: 1px dashed var(--tl-border-separator); }
 </style>
 </head>
 <body>
@@ -55,9 +57,34 @@
       <div class="tl-item" role="option" aria-selected="false" tabindex="-1"><div class="tl-panel tl-card"><div class="tl-panel__body"><div class="tl-inset tl-inset--panel"><p class="tl-type-body">Reihenhaus am Feld</p></div></div></div></div>
     </div>
   </section>
+  <section class="specimen__base"><p class="tl-type-heading-sm">Füllender Inhalt unter Formularzeilen auf einem niedrigen Bildschirm (fill-low.test.mjs setzt 640 x 360): er behält seine Mindesthöhe, der Körper des Panels scrollt</p>
+    <div class="low-region tl-region" id="low-document" data-tl-display="compact">
+      <div class="tl-stack tl-stack--column tl-stack--gap-default tl-fill">
+        <div class="tl-inset"><nav class="tl-breadcrumb" aria-label="Pfad"><ol class="tl-breadcrumb__list"><li class="tl-breadcrumb__entry"><button type="button" class="tl-button tl-button--link tl-type-body"><i class="bi bi-chevron-left tl-breadcrumb__back tl-button__icon tl-icon-sm" aria-hidden="true"></i><span class="tl-button__label">Dokumente</span></button></li><li class="tl-breadcrumb__entry"><i class="bi bi-chevron-right tl-breadcrumb__separator tl-icon-sm" aria-hidden="true"></i><span class="tl-breadcrumb__current tl-type-body" aria-current="page">Vorschau</span></li></ol></nav></div>
+        <div class="tl-panel tl-fill">
+          <div class="tl-titlebar"><h2 class="tl-titlebar__title tl-type-heading-sm">Vorschau</h2></div>
+          <div class="tl-panel__body">
+            <div class="tl-inset tl-inset--panel"><div class="tl-form-layout"><div class="tl-form-field tl-form-field--top"><div class="tl-form-field__label tl-type-label"><label class="tl-form-field__label-text" for="low-da">Datei</label></div><div class="tl-form-field__input"><input class="tl-field tl-type-body" id="low-da" value="Rechnung.pdf"></div></div><div class="tl-form-field tl-form-field--top"><div class="tl-form-field__label tl-type-label"><label class="tl-form-field__label-text" for="low-db">Name</label></div><div class="tl-form-field__input"><input class="tl-field tl-type-body" id="low-db" value="Rechnung Juli"></div></div></div></div>
+            <div class="tl-media tl-fill low-filling"><div class="tl-media__placeholder"></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="low-region tl-region" id="low-table">
+      <div class="tl-panel tl-fill">
+        <div class="tl-titlebar"><h2 class="tl-titlebar__title tl-type-heading-sm">Aufträge</h2></div>
+        <div class="tl-panel__body">
+          <div class="tl-inset tl-inset--panel"><div class="tl-form-layout"><div class="tl-form-field tl-form-field--top"><div class="tl-form-field__label tl-type-label"><label class="tl-form-field__label-text" for="low-ta">Datei</label></div><div class="tl-form-field__input"><input class="tl-field tl-type-body" id="low-ta" value="Rechnung.pdf"></div></div><div class="tl-form-field tl-form-field--top"><div class="tl-form-field__label tl-type-label"><label class="tl-form-field__label-text" for="low-tb">Name</label></div><div class="tl-form-field__input"><input class="tl-field tl-type-body" id="low-tb" value="Rechnung Juli"></div></div></div></div>
+          <div class="tl-table tl-type-body tl-fill low-filling"><div class="tl-table__frame"><div class="tl-table__grid" role="grid" aria-label="Aufträge" tabindex="0"><div class="tl-table__header" role="rowgroup"><div class="tl-table__header-row" role="row"><div class="tl-table__header-cell" role="columnheader"><span class="tl-table__label tl-type-overline">Auftrag</span></div></div></div><div class="tl-table__body" role="rowgroup" tabindex="-1"><div class="tl-table__canvas" id="low-rows"></div></div></div></div></div>
+        </div>
+      </div>
+    </div>
+  </section>
 </main>
 <script>
   const html = document.documentElement;
+  for (let i = 1; i <= 40; i++) document.getElementById('low-rows').insertAdjacentHTML('beforeend',
+    `<div class="tl-table__row" role="row"><div class="tl-table__cell" role="gridcell">Auftrag ${i}</div></div>`);
   document.getElementById('mode').addEventListener('change', (e) => html.setAttribute('data-tl-mode', e.target.checked ? 'dark' : 'light'));
   document.getElementById('density').addEventListener('change', (e) => html.setAttribute('data-tl-density', e.target.checked ? 'compact' : 'normal'));
 </script>

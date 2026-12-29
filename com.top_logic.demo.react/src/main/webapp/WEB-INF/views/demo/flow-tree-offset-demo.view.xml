@@ -34,9 +34,9 @@ root = $node("Product");
 a = $node("Assembly A");
 aParts = list("A1", "A2", "A3").map(n -> list($node($n), $node($n + " part")));
 b = $node("Assembly B");
-bParts = list("B1", "B2").map(n -> $node($n));
+bParts = list("B1", "B2").map($node);
 c = $node("Assembly C");
-cParts = list("C1", "C2").map(n -> $node($n));
+cParts = list("C1", "C2").map($node);
 reactFlowChart(
   root: reactFlowPadding(all: 16, content: reactFlowTree(
     compact: true,
@@ -77,9 +77,9 @@ root = $node("Product");
 a = $node("Assembly A");
 aParts = list("A1", "A2", "A3").map(n -> list($node($n), $node($n + " part")));
 b = $node("Assembly B");
-bParts = list("B1", "B2").map(n -> $node($n));
+bParts = list("B1", "B2").map($node);
 c = $node("Assembly C");
-cParts = list("C1", "C2").map(n -> $node($n));
+cParts = list("C1", "C2").map($node);
 reactFlowChart(
   root: reactFlowPadding(all: 16, content: reactFlowTree(
     compact: true,

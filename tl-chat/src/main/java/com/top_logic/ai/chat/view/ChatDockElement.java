@@ -27,12 +27,17 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.DisplayDimension;
 import com.top_logic.layout.basic.ThemeImage;
 import com.top_logic.layout.react.control.IReactControl;
+import com.top_logic.layout.react.reveal.ChildRevealer;
+import com.top_logic.layout.view.ChildGroup;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
+import com.top_logic.layout.view.channel.ChannelNotificationScope;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ChannelRefFormat;
 import com.top_logic.layout.view.element.ContentControls;
 import com.top_logic.layout.view.element.WithBadge;
+import com.top_logic.layout.view.navigation.RevealPath;
+import com.top_logic.layout.view.navigation.RevealRegistry;
 
 /**
  * Declarative {@code <chat-dock/>} element: a floating launcher that opens the chat over the page.
@@ -40,7 +45,7 @@ import com.top_logic.layout.view.element.WithBadge;
  * <p>
  * The dock is a frame and nothing else. Closed it costs one button in the corner of the window;
  * opened it shows, in a card over the page, whatever the application nested inside it - normally
- * one {@code <chat>} holding a split panel with a session list, a {@code <chat-conversation/>} and
+ * a split panel with a session list, a {@code <chat-conversation/>} and
  * a {@code <side-rail>}, but any view element will do. What the assistant is <em>made of</em> stays
  * the application's decision, exactly as it is on a page of its own.
  * </p>
@@ -52,41 +57,42 @@ import com.top_logic.layout.view.element.WithBadge;
  * </p>
  *
  * <p>
- * <b>The dock contains the chat, so it cannot inherit from it.</b> Every other chat element takes
- * its conversation from the enclosing {@code <chat>}, but a scope flows downward only and here the
- * {@code <chat>} is the child. The dock therefore repeats the id:
+ * The dock reports on the conversation on its {@code input} channel - normally the channel the
+ * {@code <chat-conversation>} inside shows -, for its busy dot:
  * </p>
  *
  * <pre>
- * &lt;chat-dock chat-id="assistant" icon="css:bi bi-stars" badge="railBadge" open-channel="dockOpen"&gt;
+ * &lt;chat-dock input="chatSession" icon="css:bi bi-stars" badge="railBadge" open-channel="dockOpen"&gt;
  *   &lt;label&gt;&lt;en&gt;Assistant&lt;/en&gt;&lt;de&gt;Assistent&lt;/de&gt;&lt;/label&gt;
- *   &lt;chat chat-id="assistant"&gt;
- *     &lt;split-panel orientation="horizontal" resizable="true"&gt;
- *       &lt;panes&gt;
- *         &lt;pane size="100" unit="%"&gt;
- *           &lt;panel fill="true"&gt;&lt;chat-conversation input="dockSession"/&gt;&lt;/panel&gt;
- *         &lt;/pane&gt;
- *         &lt;pane size="300" unit="px"&gt;
- *           &lt;side-rail side="right" badge-channel="railBadge" shown="dockOpen"&gt;...&lt;/side-rail&gt;
- *         &lt;/pane&gt;
- *       &lt;/panes&gt;
- *     &lt;/split-panel&gt;
- *   &lt;/chat&gt;
+ *   &lt;split-panel orientation="horizontal" resizable="true"&gt;
+ *     &lt;panes&gt;
+ *       &lt;pane size="100" unit="%"&gt;
+ *         &lt;panel fill="true"&gt;&lt;chat-conversation input="chatSession"/&gt;&lt;/panel&gt;
+ *       &lt;/pane&gt;
+ *       &lt;pane size="300" unit="px"&gt;
+ *         &lt;side-rail side="right" badge-channel="railBadge" shown="dockOpen"&gt;...&lt;/side-rail&gt;
+ *       &lt;/pane&gt;
+ *     &lt;/panes&gt;
+ *   &lt;/split-panel&gt;
  * &lt;/chat-dock&gt;
  * </pre>
  *
  * <p>
- * The two ids must agree, and a mismatch is reported rather than silent: {@link ChatJoinLog} warns
- * about a window whose chat ids do not line up, which is the shape a typo here produces.
+ * The busy dot changes many times a second while the agent works, and a command round trip for a
+ * dot is not what a channel is for: the dock observes the conversation itself. The launcher's count
+ * is the {@link Config#getBadge() badge} channel, typically the {@code badge-channel} of a
+ * {@code <side-rail>} inside, whose {@code shown} channel is the dock's
+ * {@link Config#getOpenChannel() open-channel}: what comes in while the dock is closed stays unseen.
+ * While a {@code <chat-conversation>} outside the dock shows the dock's conversation in the same
+ * window, the dock stands down.
  * </p>
  *
  * <p>
- * The dock needs the id for its busy dot, which it reads from the browser store of that
- * conversation: the dot changes many times a second while the agent works, and a command round trip
- * for a dot is not what a channel is for. The launcher's count is the {@link Config#getBadge() badge}
- * channel, typically the {@code badge-channel} of a {@code <side-rail>} inside, whose
- * {@code shown} channel is the dock's {@link Config#getOpenChannel() open-channel}: what comes in
- * while the dock is closed stays unseen.
+ * <b>Displaying something the dock holds opens the dock.</b> The content is a place of the window
+ * like a tab or a sidebar item, but one shown on top of the page (an overlay {@link ChildGroup}): a
+ * command that displays an object whose view lives in the dock - with {@code <show-object>} or
+ * {@code <show-view>} - opens the panel and leaves the page the user is on as it is. A view mounted
+ * both in the dock and as a page of its own opens in the dock, unless the command is on that page.
  * </p>
  *
  * <p>
@@ -94,19 +100,31 @@ import com.top_logic.layout.view.element.WithBadge;
  * <b>Upstream target:</b> a generic {@code <dock>} shell in {@code tl-layout-view} that hosts any
  * element, leaving {@code tl-chat} the busy dot only.
  * </p>
+ *
+ * @see ChildGroup#overlay()
  */
 public class ChatDockElement implements UIElement {
+
+	/**
+	 * The key under which the dock addresses its content, see {@link ChildGroup#key()}.
+	 *
+	 * <p>
+	 * Displaying something that lives in the content of a dock opens the dock on top of the page,
+	 * see {@link ChildGroup#overlay()}.
+	 * </p>
+	 */
+	public static final String CONTENT_KEY = "content";
 
 	/** Configuration for {@link ChatDockElement}. */
 	@TagName("chat-dock")
 	public interface Config extends UIElement.Config, WithBadge {
 
 		/**
-		 * Configuration property name for {@link #getChatId()}.
+		 * Configuration property name for {@link #getInput()}.
 		 *
-		 * @see #getChatId()
+		 * @see #getInput()
 		 */
-		String CHAT_ID = "chat-id";
+		String INPUT = "input";
 
 		/**
 		 * Configuration property name for {@link #getContent()}.
@@ -186,32 +204,32 @@ public class ChatDockElement implements UIElement {
 		String getPersonalizationKey();
 
 		/**
-		 * Which conversation the launcher reports on.
+		 * Channel holding the conversation the launcher reports on, a
+		 * {@code tl.ai.execution:AgentSession}.
 		 *
 		 * <p>
-		 * Unlike every other chat element this one has to be told, because it <em>contains</em> the
-		 * {@code <chat>} rather than sitting inside it, and a chat scope reaches descendants only.
-		 * Write the same id here that the nested {@code <chat>} carries. Left empty the dock joins
-		 * {@code default}, which is right for a page whose chat names no id either.
+		 * Name the channel the {@code <chat-conversation>} inside shows: the launcher's busy dot
+		 * follows its runs, and the dock stands down while that conversation is shown outside the
+		 * dock in the same window. Empty: no busy dot.
 		 * </p>
 		 */
-		@Name(CHAT_ID)
-		@Label("Chat id")
+		@Name(INPUT)
+		@Label("Conversation")
+		@Format(ChannelRefFormat.class)
 		@Nullable
-		String getChatId();
+		ChannelRef getInput();
 
 		/**
 		 * What the panel shows, written as the {@code <chat-dock>}'s children.
 		 *
 		 * <p>
-		 * Any view element; normally one {@code <chat>} holding the conversation and whatever else
+		 * Any view element; normally a split panel holding the conversation and whatever else
 		 * the application wants beside it. The content takes the height of the open panel, and a
 		 * conversation inside scrolls there instead of growing with its transcript. Several children
 		 * stand one below the other, and the ones that fill share the height the others leave.
 		 * </p>
 		 *
-		 * @implNote The dock's stylesheet stretches a {@code <split-panel>} (also as the content of a
-		 *           {@code <chat>}, which has no element of its own), a {@code <stack>} or a
+		 * @implNote The dock's stylesheet stretches a {@code <split-panel>}, a {@code <stack>} or a
 		 *           {@code <panel>} placed here over the panel's body, and the body ends the view
 		 *           layer's fill chain (the fill contract of the article {@code view-layer/basics}),
 		 *           so the conversation's {@code <panel fill="true">} resolves its height against the
@@ -335,7 +353,30 @@ public class ChatDockElement implements UIElement {
 	}
 
 	@Override
+	public List<ChildGroup> getChildGroups() {
+		return List.of(ChildGroup.overlay(CONTENT_KEY, _content));
+	}
+
+	@Override
 	public IReactControl createControl(ViewContext context) {
-		return new ChatDockControl(context, _config, _content);
+		RevealPath here = RevealPath.of(context);
+		ViewContext contentContext = context.childContext(CONTENT_KEY)
+			.withChildSlotPath(CONTENT_KEY)
+			.withScope(RevealPath.class, here.append(this, CONTENT_KEY));
+		ChatDockControl dock = new ChatDockControl(context, contentContext, _config, _content);
+
+		RevealRegistry registry = context.getRevealRegistry();
+		if (registry != null) {
+			ChildRevealer revealer = key -> {
+				if (!CONTENT_KEY.equals(key)) {
+					throw new IllegalArgumentException("A chat dock has no content '" + key + "'.");
+				}
+				// Never from inside a channel notification, whose pending listeners may still read
+				// what the conversations inside offer.
+				ChannelNotificationScope.current().afterNotification(() -> dock.setPanelOpen(true));
+			};
+			dock.addCleanupAction(registry.registerContainer(this, here, revealer));
+		}
+		return dock;
 	}
 }

@@ -40,6 +40,7 @@ import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.ai.core.tools.I18NConstants;
+import com.top_logic.ai.core.tools.model.ChangeAnswers;
 import com.top_logic.ai.core.tools.model.ChangeReport;
 import com.top_logic.ai.core.tools.refusal.ApplicationRefusals;
 import com.top_logic.ai.core.tools.script.TLScriptExecutor.Change;
@@ -288,10 +289,10 @@ public class ChangeDataTool implements AutoCloseable {
 				return new Answer(report, result(result, security));
 			});
 		} catch (BreaksRules ex) {
-			throw new IllegalStateException(ex.getMessage() + "\nAll changes of this turn are rolled back.", ex);
+			throw new IllegalStateException(ex.getMessage() + "\n" + ChangeAnswers.ROLLED_BACK, ex);
 		} catch (RuntimeException ex) {
-			throw new IllegalStateException("The script failed, so the changes of this turn are rolled back: "
-				+ TLScriptExecutor.messageOf(ex), ex);
+			throw new IllegalStateException("The script failed: " + TLScriptExecutor.messageOf(ex) + "\n"
+				+ ChangeAnswers.ROLLED_BACK, ex);
 		}
 		ChangeReport report = answer.report();
 		String outside = change.outsideKnowledgeBase() == null ? ""
@@ -301,7 +302,7 @@ public class ChangeDataTool implements AutoCloseable {
 			return "Done, but the script changed no data: no object matched its condition, or every object"
 				+ " already had the new values." + outside + answer.result();
 		}
-		return "Done: the script " + report.summary() + ". The change is saved when this turn ends." + outside
+		return "Done: the script " + report.summary() + ". " + ChangeAnswers.SAVED + outside
 			+ "\n" + ReadFilter.marked("changeData", String.join("\n", report.lines()) + answer.result());
 	}
 

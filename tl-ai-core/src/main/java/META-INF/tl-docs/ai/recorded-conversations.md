@@ -1,5 +1,5 @@
 ---
-description: Read before evaluating or changing what the application records of a conversation with an agent - the turn object tl.ai.execution:Turn with the user's rating (TurnRating UP/DOWN, ratingNote, ratedAt) and a TL-Script query over the rated answers, the session settings as typed attributes of tl.ai.execution:AgentSession (approvalMode, lastEffort, approvedTools, loadedSkills, newsSeen, lastTaskId), the task list of a conversation as tl.ai.execution:AgentTask objects (blockedBy, AgentTaskMirror), the functions evaluating recorded runs over a period (aiActivityRuns, aiActivityPeriodFigures, the charts aiActivity...Chart), and where the administration of the React UI (Administration > AI > Activity) and of the classic UI show the records.
+description: Read before evaluating or changing what the application records of a conversation with an agent - the turn object tl.ai.execution:Turn with the user's rating (TurnRating UP/DOWN, ratingNote, ratedAt) and a TL-Script query over the rated answers, the session settings as typed attributes of tl.ai.execution:AgentSession (approvalMode, lastEffort, approvedTools, loadedSkills, newsSeen, lastTaskId), the task list of a conversation as tl.ai.execution:AgentTask objects (blockedBy, AgentTaskMirror), the functions evaluating recorded runs and the recorded consumption over a period (aiActivityRuns, aiActivityPeriodFigures, aiActivityUsage, the charts aiActivity...Chart), and where the administration of the React UI (Administration > AI > Activity) and of the classic UI show the records.
 order: 67
 ---
 
@@ -18,9 +18,11 @@ A turn (`tl.ai.execution:Turn`, table `AgentTurn`) belongs to its run (`Turn#exe
 | `inputTokens`, `outputTokens`, `thinkingTokens`, `cacheReadTokens`, `cacheWriteTokens` | what the turn billed |
 | `question`, `answer` | the text the user wrote and the text the agent answered |
 | `rating`, `ratingNote`, `ratedAt` | the user's rating of the answer (`tl.ai.execution:TurnRating`, `UP` or `DOWN`), the text written with it, and when |
-| `content` | the further parts of the turn (tool calls, thinking, system events, ...) as JSON |
+| `content` | the further parts of the turn (tool calls, thinking, system events, the files of the message, ...) as JSON |
 
 The derived attribute `AgentExecution#transcriptHtml` renders the turns of a run as a readable transcript. A reloaded chat rebuilds its conversation from the turns of the session's top-level runs (`AgentExecutionStore.conversationTurns`); the turns of a subagent's run are not part of the conversation.
+
+**Files.** The files a user sent with a message are `tl.ai.execution:AgentFile` objects in `AgentSession#files`. The turn records identifier, name, type and size of each (`Part.FilePart`), not the content. The transcript therefore still names a file that was deleted. The chat shows the files at the message, also after a reload ([attachments](doc:ai/chat-ui#attachments)).
 
 **Rating.** The thumbs of an answer in the chat write the rating to its turn (`ChatHistoryService.rate`, `AgentExecutionStore.rateTurn`): rating, note and time are set together, and withdrawing a rating clears all three. Regenerating an answer or editing an earlier message drops the turns that follow, with their ratings (`AgentExecutionStore.truncateConversation`).
 
@@ -42,6 +44,21 @@ A script that applies the access rights of the acting account sees only the turn
 
 **The token count of a chat** is the sum over its top-level runs (`ChatHistoryService.tokenUsage`), computed from the runs rather than stored on the session, so it stays right after a truncation.
 
+## The status of a run
+
+`AgentExecution#status` (`tl.ai.execution:ExecutionStatus`):
+
+| Status | Meaning |
+|---|---|
+| `WAITING` | the message of a chat is recorded, its run waits for a worker ([the chat pool](doc:ai/limits-and-caching#the-chat-pool)). `startedAt` is the time of the send until the run starts, `durationSeconds` is empty |
+| `RUNNING` | the agent works |
+| `COMPLETE` | the agent answered |
+| `ERROR` | the run failed, or the process ended while it ran or waited |
+| `CANCELLED` | somebody stopped the run, also while it waited |
+| `REJECTED` | a limit refused or ended the run, or its answer was refused |
+
+A run that ended without having started has its end as `startedAt`, so the time it waited is no duration.
+
 ## The session settings
 
 What the user chose for a conversation in the chat is stored as typed attributes of the session, so that the chat restores it when the conversation is opened again:
@@ -55,6 +72,8 @@ What the user chose for a conversation in the chat is stored as typed attributes
 | `newsSeen` | when a window of the owner last showed the conversation while a background subagent of it had ended; a subagent run that ended later makes the activity of the conversation `news` (`ChatScriptFunctions.activity`) |
 | `lastTaskId` | the highest ID a task of the plan was given, so that a new task never reuses the ID of a deleted one |
 
+The agent and the model are no settings of the session: the chat reads them from its last top-level run, the agent from `AgentExecution#agentName`, the model from the last turn. That is the model chosen for the run; `AgentExecution#model` names the one a failover switched to.
+
 The chat writes a setting only when it changed (`AgentExecutionStore.saveSettings`), and none of them moves `lastUpdated`: opening a conversation is no activity in it. `newsSeen` moves only when there is news to see (`AgentExecutionStore.markNewsSeen`).
 
 ## The task list
@@ -65,7 +84,14 @@ The task list an agent keeps with its task tools is stored as `tl.ai.execution:A
 
 ## Evaluating runs
 
-The TL-Script functions `aiActivity...` (`AgentActivityFunctions`, module `tl-ai-core`) evaluate the recorded runs of a period: the runs, sessions and questions of the period, the key figures with tokens and cost (`aiActivityPeriodFigures`), and charts as Chart.js configurations for a classic `<chartjs>` as well as a React `<chart>`. In a script with access checks, the access rights on the runs, sessions and questions decide: a list contains only those the acting account may read, and figures and charts leave out every run the account may not read all values the result is computed from. An administrator and a script without access checks see all. The number of failed runs of the last 7 days:
+The TL-Script functions `aiActivity...` (`AgentActivityFunctions`, module `tl-ai-core`) evaluate a period, from two sources:
+
+- **The recorded runs** give the lists of runs, sessions and questions, the numbers of runs and failures in `aiActivityPeriodFigures`, and the charts of the runs by outcome (`aiActivityRunsPerDayChart`) and of the agents with the most runs (`aiActivityTopAgentsChart`). A deleted conversation takes its runs with it.
+- **[The usage ledger](doc:ai/limits-and-caching#the-usage-ledger)** gives everything about consumption: the figures `tokens`, `cachedTokens` and `cost` of `aiActivityPeriodFigures`, the charts of tokens (`aiActivityTokensPerDayChart`, `aiActivityTokensByModelChart`, `aiActivityTokensByAgentChart`) and cost (`aiActivityCostPerDayChart`, `aiActivityCostByModelChart`, `aiActivityCostByAgentChart`, `aiActivityCostByAccountChart`), and the rows of `aiActivityUsage`. It counts what the budgets count: also deleted conversations, regenerated answers, titles, drafts and summaries. The database sums the records, so a long period loads no objects.
+
+The charts are Chart.js configurations for a classic `<chartjs>` as well as a React `<chart>`. `aiActivityUsage` returns one dictionary for each month, account, agent, provider, model and purpose, with the keys `month` (such as `2026-03`), `account`, `agent`, `provider`, `model`, `purpose`, the five kinds of tokens, `tokens` as the budgets count them, `cost` and `currency`. A cost is converted at the rate of its day; days without a rate have a row of their own in US dollars.
+
+In a script with access checks, the access rights decide. A list contains only the runs, sessions and questions the acting account may read, and a figure or chart of the runs leaves out every run of which the account may not read a value it needs. The consumption is one sum over all accounts, so it takes the right to read `tl.ai.execution:UsageRecord` through a role on the security root; other accounts get no consumption at all, also not their own. The cost additionally follows a restriction of `UsageRecord#cost`. An administrator and a script without access checks see all. The number of failed runs of the last 7 days:
 
 ```
 aiActivityPeriodFigures(aiActivityPeriod(7))["failures"]
@@ -75,12 +101,13 @@ What belongs to one object is a derived attribute of it, e.g. `AgentExecution#du
 
 ## In the administration
 
-The React administration shows these records under *Administration > AI > Activity*, read-only but for the request to cancel a running run. One selection of the period applies to all tabs:
+The React administration shows these records under *Administration > AI > Activity*, read-only but for the request to cancel a run that works or waits. One selection of the period applies to all tabs:
 
-- *Overview*: what is running and what waits for an answer now, and the failures, runs and tokens of the period, each figure with the list behind it.
+- *Overview*: what is running and what waits for an answer now, and the failures, runs, tokens and costs of the period, each figure with the list behind it. The list behind the tokens shows the runs that are still stored, so its sum can be lower than the figure.
 - *Sessions*: the sessions of the period; the details hold the data of the session, its settings and its runs.
 - *Runs*: the runs of the period; the details hold the data of the run with its [environment](doc:ai/environment#what-an-administrator-sees), its transcript, its turns with tokens, rating and rating note, and its sub-agents.
 - *Questions*: the questions the agents asked, with the person who is to answer and the waiting time.
 - *Consumption*: the runs, tokens and costs of the period as charts.
+- *Consumption by month*: the rows of `aiActivityUsage` as a table to filter, group and export, e.g. for a billing.
 
 [The AI administration](doc:ai/administration-views) describes the section and how an application extends it. The agent activity monitor of the classic UI (`tl-ai-classic`) shows the same records with the same functions.

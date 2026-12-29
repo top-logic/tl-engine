@@ -54,8 +54,6 @@ public class I18NConstants extends I18NConstantsBase {
 
 	public static ResKey2 ERROR_LIST_MAP_OR_OBJECT_REQUIRED__VALUE_EXPR;
 
-	public static ResKey2 ERROR_NOT_A_FUNCTION__VAL_EXPR;
-
 	public static ResKey2 ERROR_NOT_A_STRUCT__VAL_EXPR;
 
 	public static ResKey2 ERROR_NOT_A_STRUCT_ENTRY__VAL_EXPR;

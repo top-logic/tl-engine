@@ -1,5 +1,5 @@
 ---
-description: Read before building navigation in a .view.xml - <adaptive-detail> master-detail, <tile-stack> drill-down with <frame> / <frame-ref> declarations, <navigate-push frame> and <frame follow>, <display-switch> arranging the same views differently for wide and narrow windows, <wizard> multi-step flows, object navigation with display targets, <show-object> / <show-view>, and URL routing.
+description: Read before building navigation in a .view.xml - a list with its detail (<adaptive-detail> master-detail, the drill-in on a phone), <tile-stack> drill-down with <frame> / <frame-ref> declarations, <navigate-push frame> and <frame follow>, <display-switch> arranging the same views differently for wide and narrow windows, <wizard> multi-step flows, object navigation with display targets, <show-object> / <show-view>, and URL routing.
 order: 70
 ---
 
@@ -205,6 +205,12 @@ A `<bind expr>` is a TL-Script over the object being shown, which it sees as the
 ### Where a view is mounted is known statically
 
 Sidebar items and tabs create their content lazily, so the mount of a view cannot be read from the control tree. `UIElement.getChildGroups()` reports an element's content **statically**, as `ChildGroup`s: a keyed group for each child a container addresses by a key of its own (sidebar item id, tab id, `AdaptiveDetailElement.Config.SELECTOR` / `DETAIL`, `TileStackElement.Config.INITIAL`), an unkeyed group for content a container shows unconditionally, and an `EmbeddedView` for a `<view-ref>`. `ViewMounts.forRootView(rootViewRef)` walks these groups over all reachable view files and yields, per view file, its `MountPath`s: the sequence of `MountStep(container element, key)` from the root. The scan is cached per root view and invalidated together with the view files. **A container element that holds child elements must implement `getChildGroups()`** — a container that does not report its children hides every view below it from navigation.
+
+### Which place is opened
+
+A view mounted at several places is opened at the place **nearest** to where the request comes from: the one whose mount path shares the longest prefix of `MountStep`s with the place of the requesting view (`ObjectNavigation`). Among places sharing equally long prefixes, a place whose remaining steps are all **overlays** wins over one that needs a replacing step, and otherwise the place found first (in configuration order) wins.
+
+Whether a step is an overlay is declared statically by the container on its `ChildGroup`: `ChildGroup.keyed(key, …)` / `ChildGroup.view(key, …)` report content that **replaces** what the container displayed before (a tab, a sidebar item, an accordion section, a wizard step, the detail of `<adaptive-detail>`, a tile-stack frame), `ChildGroup.overlay(key, …)` content that is **shown on top** of the page without replacing anything (`ChildGroup.overlay()`, read for a step through `MountStep.overlay()`). The content of a `<popover>` is such an overlay. So a view mounted both as a sidebar page and in a popover is opened in the popover when a command elsewhere asks for it — the user stays on their page —, and on the sidebar page when the command sits on that page or below it. A container holding content shown on top of the page reports it with `ChildGroup.overlay`, so that navigation treats it the same way.
 
 ### The reveal protocol
 

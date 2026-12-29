@@ -2856,12 +2856,13 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
 
 	/**
 	 * Whether this database seeks an index for a condition with an <code>IN</code> list only, if
-	 * the list values are given for the first column of the index.
+	 * the list values are given for the first column of the index, unless the query fixes all index
+	 * columns before by equality conditions.
 	 * 
 	 * <p>
-	 * On such a database, a search for a list of identifiers scans the whole table, if the index
-	 * starts with a column that has the same value in all searched rows, such as the branch column
-	 * of a table with versioned objects. Therefore, the branch column of the indexes should follow
+	 * On such a database, a search for a list of row values consisting of a branch and an identifier
+	 * scans the whole table, if the index starts with the branch column, because the branch has the
+	 * same value in all searched rows and is not fixed by an equality condition. Therefore, the branch column of the indexes should follow
 	 * the identifying columns. The value is the default for the <code>branch-last</code> option of
 	 * the type system, if it is not configured explicitly.
 	 * </p>

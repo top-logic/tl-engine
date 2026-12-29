@@ -13,10 +13,6 @@
   <description>React-only demo application: kitchen sink of React UI elements and test bed for UI-facing features.</description>
   <url>https://github.com/top-logic/tl-engine/</url>
 
-  <properties>
-    <dependency-check.skip>true</dependency-check.skip>
-  </properties>
-
   <dependencies>
     <dependency>
       <groupId>com.top-logic</groupId>
@@ -73,10 +69,10 @@
       <artifactId>tl-layout-configedit</artifactId>
     </dependency>
 
-    <!-- Full-text index of the demo objects (table GenericObject), maintained in the administration. -->
+    <!-- The search index of the model and its status and rebuild on the page of its service. -->
     <dependency>
       <groupId>com.top-logic</groupId>
-      <artifactId>tl-search-lucene</artifactId>
+      <artifactId>tl-search-view</artifactId>
     </dependency>
 
     <!-- Websocket API of the demo endpoint; the servlet container provides the implementation. -->
@@ -144,6 +140,32 @@
             <configuration>
               <modules>demo.tickets</modules>
               <languages>en,de</languages>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-enforcer-plugin</artifactId>
+
+        <executions>
+          <execution>
+            <id>enforce-banned-dependencies</id>
+            <goals>
+              <goal>enforce</goal>
+            </goals>
+            <configuration>
+              <rules>
+                <!-- An application with the React UI only contains no module of the classic UI; each of them depends on tl-core-classic. -->
+                <bannedDependencies>
+                  <message>The React demo must not depend on a module of the classic UI. Remove the dependency that brings it in.</message>
+                  <excludes>
+                    <exclude>com.top-logic:*-classic</exclude>
+                  </excludes>
+                </bannedDependencies>
+              </rules>
+              <fail>true</fail>
             </configuration>
           </execution>
         </executions>

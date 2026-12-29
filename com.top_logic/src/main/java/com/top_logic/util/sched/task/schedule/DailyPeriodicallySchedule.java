@@ -5,9 +5,6 @@
  */
 package com.top_logic.util.sched.task.schedule;
 
-import static com.top_logic.layout.form.template.model.Templates.*;
-
-import java.text.DateFormat;
 import java.util.Calendar;
 import java.util.Date;
 
@@ -22,12 +19,6 @@ import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.format.MillisFormatInt;
 import com.top_logic.basic.time.CalendarUtil;
 import com.top_logic.basic.time.TimeOfDayAsDateValueProvider;
-import com.top_logic.basic.time.TimeUtil;
-import com.top_logic.html.template.HTMLTemplateFragment;
-import com.top_logic.layout.form.FormField;
-import com.top_logic.layout.form.model.FormFactory;
-import com.top_logic.layout.form.model.FormGroup;
-import com.top_logic.mig.html.HTMLFormatter;
 import com.top_logic.util.sched.task.Task;
 
 /**
@@ -98,31 +89,6 @@ public class DailyPeriodicallySchedule<C extends DailyPeriodicallySchedule.Confi
 		int getInterval();
 
 	}
-
-	/**
-	 * The common name prefix for all the {@link FormField}s created by this class.
-	 * <p>
-	 * Is used to avoid i18n clashes with other {@link SchedulingAlgorithm}s. The {@link FormField}s
-	 * created by the superclass and potential subclasses have no or other such prefixes, i.e. they
-	 * intentionally don't reuse this.
-	 * </p>
-	 */
-	public static final String NAME_FIELD_PREFIX = DailyPeriodicallySchedule.class.getSimpleName();
-
-	/**
-	 * The name of the {@link FormField} presenting {@link Config#getStartTime()}.
-	 */
-	public static final String NAME_FIELD_START_TIME = NAME_FIELD_PREFIX + "StartTime";
-
-	/**
-	 * The name of the {@link FormField} presenting {@link Config#getStopTime()}.
-	 */
-	public static final String NAME_FIELD_STOP_TIME = NAME_FIELD_PREFIX + "StopTime";
-
-	/**
-	 * The name of the {@link FormField} presenting {@link Config#getInterval()}.
-	 */
-	public static final String NAME_FIELD_INTERVAL = NAME_FIELD_PREFIX + "Interval";
 
 	/**
 	 * Called by the {@link TypedConfiguration} for creating a {@link DailyPeriodicallySchedule}.
@@ -246,35 +212,6 @@ public class DailyPeriodicallySchedule<C extends DailyPeriodicallySchedule.Confi
 		result.setHours(hour);
 		result.setMinutes(minute);
 		return result;
-	}
-
-	@Override
-	protected HTMLTemplateFragment createTemplate() {
-		return fragment(
-			fieldBox(NAME_FIELD_STRATEGY),
-			fieldBox(NAME_FIELD_CLASS),
-			fieldBox(NAME_FIELD_START_TIME),
-			fieldBox(NAME_FIELD_STOP_TIME),
-			fieldBox(NAME_FIELD_INTERVAL));
-	}
-
-	@Override
-	public void fillFormGroup(FormGroup group) {
-		super.fillFormGroup(group);
-
-		DateFormat timeFormat = HTMLFormatter.getInstance().getShortTimeFormat();
-		group.addMember(
-			transferPropertyLabel(Config.class, Config.PROPERTY_NAME_START_TIME,
-				FormFactory.newComplexField(
-			NAME_FIELD_START_TIME, timeFormat, getStartTime(), FormFactory.IMMUTABLE)));
-		group.addMember(
-			transferPropertyLabel(Config.class, Config.PROPERTY_NAME_STOP_TIME,
-				FormFactory.newComplexField(
-			NAME_FIELD_STOP_TIME, timeFormat, getStopTime(), FormFactory.IMMUTABLE)));
-		group.addMember(
-			transferPropertyLabel(Config.class, Config.PROPERTY_NAME_INTERVAL,
-				FormFactory.newStringField(
-			NAME_FIELD_INTERVAL, TimeUtil.formatMillisAsTime(getConfig().getInterval()), FormFactory.IMMUTABLE)));
 	}
 
 }

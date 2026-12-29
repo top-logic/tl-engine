@@ -39,13 +39,11 @@ const MIN = { width: 320 + 2, height: 320 }
 /** The size the panel is rendered at when a drag starts. */
 const RENDERED = { width: 800, height: 600 }
 
-let serial = 0
 let host: HTMLDivElement
 let root: Root
 
 function dockState(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
-    chatId: `dock-resize-${serial}`,
     authenticated: true,
     language: 'en',
     icon: 'css:bi bi-stars',
@@ -64,7 +62,6 @@ beforeAll(() => {
 })
 
 beforeEach(() => {
-  serial++
   vi.stubGlobal('innerWidth', VIEWPORT.width)
   vi.stubGlobal('innerHeight', VIEWPORT.height)
   vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => ({}) })))

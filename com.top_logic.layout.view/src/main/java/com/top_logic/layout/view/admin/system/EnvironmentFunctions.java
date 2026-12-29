@@ -40,7 +40,7 @@ import com.top_logic.model.search.expr.config.operations.SideEffectFree;
 import com.top_logic.model.search.expr.config.operations.TLScriptFunctions;
 import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
-import com.top_logic.util.monitor.SystemEnvironmentBuilder;
+import com.top_logic.util.monitor.ProtectedNames;
 
 /**
  * TL-Script functions listing the settings the application was started with in one table: the
@@ -60,7 +60,7 @@ import com.top_logic.util.monitor.SystemEnvironmentBuilder;
  * Values are revealed only where they are no secrets of the environment:
  * </p>
  * <ul>
- * <li>A value whose name is {@link SystemEnvironmentBuilder#protectedNames() protected} is hidden
+ * <li>A value whose name is {@link ProtectedNames#protectedNames() protected} is hidden
  * in every section, see {@link ConfigVariableFunctions} for a configuration variable.</li>
  * <li>An environment variable or JNDI value is listed with its name in any case, but its value is
  * shown only, if a configuration variable reads it, i.e. its name is one of the
@@ -134,7 +134,7 @@ public class EnvironmentFunctions extends TLScriptFunctions {
 
 		return createEntries(AliasManager.getInstance().getDefinitions(), System.getenv(), jndiValues(),
 			systemProperties, ManagementFactory.getRuntimeMXBean().getInputArguments(),
-			SystemEnvironmentBuilder.protectedNames());
+			ProtectedNames.protectedNames());
 	}
 
 	/**

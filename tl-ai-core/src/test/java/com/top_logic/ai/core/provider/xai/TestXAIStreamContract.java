@@ -16,14 +16,15 @@ import com.top_logic.ai.core.provider.AbstractProviderStreamTest;
 import com.top_logic.ai.core.provider.ProviderException;
 import com.top_logic.ai.core.provider.StreamEvent;
 import com.top_logic.ai.core.provider.openai.OpenAIResponsesProvider;
+import com.top_logic.ai.core.provider.openai.ResponsesProviderConfig;
 
 /**
  * Contract tests for the xAI Responses API stream parsing.
  *
  * <p>The xAI Responses endpoint uses the same wire format as {@link OpenAIResponsesProvider}.
  * This test verifies parsing of xAI-shaped Responses API SSE payloads via
- * {@link OpenAIResponsesProvider} directly, which is what {@link XAIProviderConfig} uses when
- * {@link XAIProviderConfig.Protocol#RESPONSES} is selected.</p>
+ * {@link OpenAIResponsesProvider} directly, which is what the {@link ResponsesProviderConfig} of the
+ * provider <code>xai</code> uses.</p>
  */
 public class TestXAIStreamContract extends AbstractProviderStreamTest {
 
@@ -36,7 +37,7 @@ public class TestXAIStreamContract extends AbstractProviderStreamTest {
 	static class TestableProvider extends OpenAIResponsesProvider {
 		/** */
 		TestableProvider() {
-			super(FixedCredentials.NONE, "https://api.x.ai");
+			super(FixedCredentials.NONE, "https://api.x.ai/v1");
 		}
 
 		/** */

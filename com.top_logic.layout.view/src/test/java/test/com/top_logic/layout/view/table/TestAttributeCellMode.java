@@ -11,6 +11,8 @@ import junit.framework.Test;
 
 import test.com.top_logic.layout.view.security.AbstractModelAccessTest;
 
+import test.com.top_logic.layout.view.form.RowSetProbe;
+
 import com.top_logic.base.locking.handler.NoTokenHandling;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.element.model.DynamicModelService;
@@ -22,7 +24,6 @@ import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
-import com.top_logic.layout.view.form.AbstractCompositionControl;
 import com.top_logic.layout.view.form.AttributeModeTracker;
 import com.top_logic.layout.view.form.BoundFieldModel;
 import com.top_logic.layout.view.form.DialogCellModel;
@@ -367,22 +368,12 @@ public class TestAttributeCellMode extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * {@link AbstractCompositionControl} over the steps of the form object, without a presentation.
+	 * {@link RowSetProbe} over the steps of the form object, without a presentation.
 	 */
-	private static class StepsControl extends AbstractCompositionControl {
+	private static class StepsControl extends RowSetProbe {
 
 		StepsControl(FormControl form) {
-			super(form.getReactContext(), form, STEPS, "TLPanel");
-		}
-
-		@Override
-		protected void buildContent(List<? extends TLObject> rows, boolean editMode) {
-			// No presentation.
-		}
-
-		@Override
-		protected void refreshRows() {
-			// No presentation.
+			super(form.getReactContext(), form, STEPS);
 		}
 	}
 

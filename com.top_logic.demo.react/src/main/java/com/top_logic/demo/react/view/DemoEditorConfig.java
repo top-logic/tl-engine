@@ -5,24 +5,40 @@
  */
 package com.top_logic.demo.react.view;
 
+import java.awt.Color;
+import java.time.DayOfWeek;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
 
+import com.top_logic.basic.UnreachableAssertion;
 import com.top_logic.basic.config.CommaSeparatedStrings;
 import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.config.annotation.Abstract;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
+import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.config.annotation.defaults.ItemDefault;
 import com.top_logic.basic.config.annotation.defaults.LongDefault;
+import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.config.constraint.annotation.Constraint;
 import com.top_logic.basic.config.constraint.impl.Positive;
 import com.top_logic.basic.config.format.MillisFormat;
+import com.top_logic.basic.func.Function0;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.html.i18n.HtmlResKey;
+import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.basic.ThemeImage;
+import com.top_logic.layout.form.format.ColorConfigFormat;
+import com.top_logic.layout.form.values.edit.OptionMapping;
 import com.top_logic.layout.form.values.edit.annotation.Code;
 import com.top_logic.layout.form.values.edit.annotation.CodeLanguage;
 import com.top_logic.layout.form.values.edit.annotation.CommonMark;
@@ -31,6 +47,11 @@ import com.top_logic.layout.form.values.edit.annotation.Inline;
 import com.top_logic.layout.form.values.edit.annotation.ItemDisplay;
 import com.top_logic.layout.form.values.edit.annotation.ItemDisplay.ItemDisplayType;
 import com.top_logic.layout.form.values.edit.annotation.MultiLine;
+import com.top_logic.layout.form.values.edit.annotation.OptionLabels;
+import com.top_logic.layout.form.values.edit.annotation.Options;
+import com.top_logic.layout.provider.MetaLabelProvider;
+import com.top_logic.layout.provider.label.ClassLabelProvider;
+import com.top_logic.util.Resources;
 
 /**
  * Self-contained sample configuration edited by the config-editor demo.
@@ -42,6 +63,13 @@ import com.top_logic.layout.form.values.edit.annotation.MultiLine;
  * items, a list of plain strings written as one comma separated text, a duration, a
  * {@link ResKey}, and an internationalized HTML text as an {@link Html} {@link ResKey} and as an
  * {@link HtmlResKey}) so the React configuration editor renders each editor variant.
+ * </p>
+ *
+ * <p>
+ * Polymorphic values are created by picking one of the options of their property, and keep the
+ * type they were created as: a list of {@link Shape}s of several types, a map of
+ * {@link Channel}s created from {@link ChannelPreset presets} or as custom entries of one of the
+ * channel types, and a single {@link ScheduleConfig schedule} whose implementation is picked.
  * </p>
  */
 public interface DemoEditorConfig extends ConfigurationItem {
@@ -112,6 +140,15 @@ public interface DemoEditorConfig extends ConfigurationItem {
 	/** Configuration name for the value of {@link #getIcon()}. */
 	String ICON = "icon";
 
+	/** Configuration name for the value of {@link #getShapes()}. */
+	String SHAPES = "shapes";
+
+	/** Configuration name for the value of {@link #getChannels()}. */
+	String CHANNELS = "channels";
+
+	/** Configuration name for the value of {@link #getSchedule()}. */
+	String SCHEDULE = "schedule";
+
 	/**
 	 * Priority classifier for {@link DemoEditorConfig#getPriority()}.
 	 */
@@ -127,9 +164,10 @@ public interface DemoEditorConfig extends ConfigurationItem {
 	}
 
 	/**
-	 * A free-text title.
+	 * A free-text title, required to save the configuration.
 	 */
 	@Name(TITLE)
+	@Mandatory
 	String getTitle();
 
 	/**
@@ -198,10 +236,11 @@ public interface DemoEditorConfig extends ConfigurationItem {
 	 * <p>
 	 * A count of zero or less is questioned but not refused: the {@link Positive} constraint is
 	 * declared as a warning, so the demo has a warning to show next to the violation of
-	 * {@link #getOwner()}.
+	 * {@link #getOwner()} once a count of zero is entered.
 	 * </p>
 	 */
 	@Name(COUNT)
+	@IntDefault(1)
 	@Constraint(value = Positive.class, asWarning = true)
 	int getCount();
 
@@ -332,6 +371,38 @@ public interface DemoEditorConfig extends ConfigurationItem {
 	ThemeImage getIcon();
 
 	/**
+	 * The shapes of a drawing, each of one of several types with properties of its own.
+	 *
+	 * <p>
+	 * The options are the configuration types specializing {@link Shape}. A shape has no title of
+	 * its own, so each entry is headed by its type.
+	 * </p>
+	 */
+	@Name(SHAPES)
+	List<Shape> getShapes();
+
+	/**
+	 * The channels notifications are sent through, indexed by name.
+	 *
+	 * <p>
+	 * The options are not types alone: besides one option for a custom channel of each channel
+	 * type, there are {@link ChannelPreset presets}, which {@link ChannelPresetMapping} turns into
+	 * prefilled channels - name included - and which {@link ChannelOptionLabels} labels.
+	 * </p>
+	 */
+	@Name(CHANNELS)
+	@Key(Channel.NAME)
+	@Options(fun = ChannelOptions.class, mapping = ChannelPresetMapping.class)
+	@OptionLabels(ChannelOptionLabels.class)
+	Map<String, Channel> getChannels();
+
+	/**
+	 * When reminders are sent, by one of several implementations of {@link Schedule}.
+	 */
+	@Name(SCHEDULE)
+	ScheduleConfig<?> getSchedule();
+
+	/**
 	 * A postal address.
 	 */
 	interface Address extends ConfigurationItem {
@@ -377,5 +448,344 @@ public interface DemoEditorConfig extends ConfigurationItem {
 		 */
 		@Name(QUANTITY)
 		int getQuantity();
+	}
+
+	/**
+	 * A shape of a drawing.
+	 */
+	@Abstract
+	interface Shape extends ConfigurationItem {
+
+		/** Configuration name for the value of {@link #getColor()}. */
+		String COLOR = "color";
+
+		/**
+		 * The color the shape is filled with.
+		 */
+		@Name(COLOR)
+		@Format(ColorConfigFormat.class)
+		Color getColor();
+	}
+
+	/**
+	 * A circle.
+	 */
+	interface Circle extends Shape {
+
+		/** Configuration name for the value of {@link #getRadius()}. */
+		String RADIUS = "radius";
+
+		/**
+		 * The radius of the circle.
+		 */
+		@Name(RADIUS)
+		@IntDefault(10)
+		int getRadius();
+	}
+
+	/**
+	 * A rectangle.
+	 */
+	interface Rectangle extends Shape {
+
+		/** Configuration name for the value of {@link #getWidth()}. */
+		String WIDTH = "width";
+
+		/** Configuration name for the value of {@link #getHeight()}. */
+		String HEIGHT = "height";
+
+		/**
+		 * The width of the rectangle.
+		 */
+		@Name(WIDTH)
+		@IntDefault(20)
+		int getWidth();
+
+		/**
+		 * The height of the rectangle.
+		 */
+		@Name(HEIGHT)
+		@IntDefault(10)
+		int getHeight();
+	}
+
+	/**
+	 * A text label placed in the drawing.
+	 */
+	interface TextLabel extends Shape {
+
+		/** Configuration name for the value of {@link #getText()}. */
+		String TEXT = "text";
+
+		/**
+		 * The text shown.
+		 */
+		@Name(TEXT)
+		String getText();
+	}
+
+	/**
+	 * A channel notifications are sent through.
+	 */
+	@Abstract
+	interface Channel extends ConfigurationItem {
+
+		/** Configuration name for the value of {@link #getName()}. */
+		String NAME = "name";
+
+		/** Configuration name for the value of {@link #isActive()}. */
+		String ACTIVE = "active";
+
+		/**
+		 * The name the channel is referred to by.
+		 */
+		@Name(NAME)
+		@Mandatory
+		String getName();
+
+		/**
+		 * @see #getName()
+		 */
+		void setName(String value);
+
+		/**
+		 * Whether notifications are sent through the channel.
+		 */
+		@Name(ACTIVE)
+		@BooleanDefault(true)
+		boolean isActive();
+	}
+
+	/**
+	 * A channel sending e-mails.
+	 */
+	interface MailChannel extends Channel {
+
+		/** Configuration name for the value of {@link #getAddress()}. */
+		String ADDRESS = "address";
+
+		/**
+		 * The address the e-mails are sent to.
+		 */
+		@Name(ADDRESS)
+		String getAddress();
+
+		/**
+		 * @see #getAddress()
+		 */
+		void setAddress(String value);
+	}
+
+	/**
+	 * A channel posting to a web hook.
+	 */
+	interface WebhookChannel extends Channel {
+
+		/** Configuration name for the value of {@link #getUrl()}. */
+		String URL = "url";
+
+		/**
+		 * The address the notifications are posted to.
+		 */
+		@Name(URL)
+		String getUrl();
+
+		/**
+		 * @see #getUrl()
+		 */
+		void setUrl(String value);
+	}
+
+	/**
+	 * A preset of a {@link Channel}, offered among the options of {@link DemoEditorConfig#getChannels()}.
+	 */
+	enum ChannelPreset {
+
+		/**
+		 * The mailing list of the team.
+		 */
+		TEAM_MAIL,
+
+		/**
+		 * The mailbox of the service desk.
+		 */
+		SERVICE_DESK,
+
+		/**
+		 * The web hook alerting whoever is on call.
+		 */
+		ON_CALL;
+
+		/**
+		 * A new channel prefilled as this preset says.
+		 */
+		public Channel createChannel() {
+			switch (this) {
+				case TEAM_MAIL:
+					return mail("team", "team@example.com");
+				case SERVICE_DESK:
+					return mail("service-desk", "service-desk@example.com");
+				case ON_CALL: {
+					WebhookChannel result = TypedConfiguration.newConfigItem(WebhookChannel.class);
+					result.setName("on-call");
+					result.setUrl("https://hooks.example.com/on-call");
+					return result;
+				}
+			}
+			throw new UnreachableAssertion("No such preset: " + this);
+		}
+
+		private static Channel mail(String name, String address) {
+			MailChannel result = TypedConfiguration.newConfigItem(MailChannel.class);
+			result.setName(name);
+			result.setAddress(address);
+			return result;
+		}
+	}
+
+	/**
+	 * The options of {@link DemoEditorConfig#getChannels()}: every {@link ChannelPreset}, followed
+	 * by the channel types for a custom channel.
+	 */
+	class ChannelOptions extends Function0<List<?>> {
+
+		@Override
+		public List<?> apply() {
+			List<Object> result = new ArrayList<>(Arrays.asList(ChannelPreset.values()));
+			result.add(MailChannel.class);
+			result.add(WebhookChannel.class);
+			return result;
+		}
+	}
+
+	/**
+	 * Creates the channel an option of {@link ChannelOptions} stands for: a prefilled channel for a
+	 * {@link ChannelPreset}, an empty one for a channel type.
+	 */
+	class ChannelPresetMapping implements OptionMapping {
+
+		@Override
+		public Object toSelection(Object option) {
+			if (option instanceof ChannelPreset preset) {
+				return preset.createChannel();
+			}
+			if (option instanceof Class<?> type) {
+				return TypedConfiguration.newConfigItem(type.asSubclass(Channel.class));
+			}
+			return null;
+		}
+
+		/**
+		 * The type of the given channel, where it is among the options.
+		 */
+		@Override
+		public Object asOption(Iterable<?> allOptions, Object selection) {
+			if (selection instanceof Channel channel) {
+				Class<?> type = channel.descriptor().getConfigurationInterface();
+				for (Object option : allOptions) {
+					if (option == type) {
+						return option;
+					}
+				}
+			}
+			return null;
+		}
+	}
+
+	/**
+	 * Labels of the options of {@link DemoEditorConfig#getChannels()}: a {@link ChannelPreset} by its
+	 * own label, a channel type as a custom channel of that type.
+	 */
+	class ChannelOptionLabels implements LabelProvider {
+
+		@Override
+		public String getLabel(Object object) {
+			if (object instanceof Class<?> type) {
+				return Resources.getInstance()
+					.getString(I18NConstants.CUSTOM_CHANNEL__TYPE.fill(ClassLabelProvider.plainLabel(type)));
+			}
+			return MetaLabelProvider.INSTANCE.getLabel(object);
+		}
+	}
+
+	/**
+	 * When reminders are sent.
+	 */
+	interface Schedule {
+		// Marker interface.
+	}
+
+	/**
+	 * Configuration of a {@link Schedule}.
+	 */
+	interface ScheduleConfig<I extends Schedule> extends PolymorphicConfiguration<I> {
+		// Common super type of the schedule configurations.
+	}
+
+	/**
+	 * Sends reminders every day at a time of day.
+	 */
+	class DailySchedule implements Schedule {
+
+		/**
+		 * Configuration of a {@link DailySchedule}.
+		 */
+		public interface Config<I extends DailySchedule> extends ScheduleConfig<I> {
+
+			/** Configuration name for the value of {@link #getTime()}. */
+			String TIME = "time";
+
+			/**
+			 * The time of day, such as {@code "08:30"}.
+			 */
+			@Name(TIME)
+			@StringDefault("08:00")
+			String getTime();
+		}
+
+		/**
+		 * Creates a {@link DailySchedule} from configuration.
+		 */
+		public DailySchedule(InstantiationContext context, Config<?> config) {
+			// The demo only edits the configuration.
+		}
+	}
+
+	/**
+	 * Sends reminders once a week.
+	 */
+	class WeeklySchedule implements Schedule {
+
+		/**
+		 * Configuration of a {@link WeeklySchedule}.
+		 */
+		public interface Config<I extends WeeklySchedule> extends ScheduleConfig<I> {
+
+			/** Configuration name for the value of {@link #getDay()}. */
+			String DAY = "day";
+
+			/** Configuration name for the value of {@link #getTime()}. */
+			String TIME = "time";
+
+			/**
+			 * The day of the week.
+			 */
+			@Name(DAY)
+			DayOfWeek getDay();
+
+			/**
+			 * The time of day, such as {@code "08:30"}.
+			 */
+			@Name(TIME)
+			@StringDefault("08:00")
+			String getTime();
+		}
+
+		/**
+		 * Creates a {@link WeeklySchedule} from configuration.
+		 */
+		public WeeklySchedule(InstantiationContext context, Config<?> config) {
+			// The demo only edits the configuration.
+		}
 	}
 }

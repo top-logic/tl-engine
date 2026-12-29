@@ -2,6 +2,9 @@
 
 <model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
 	<module name="tl.reporting">
+		<annotations>
+			<fulltext-relevant value="false"/>
+		</annotations>
 		<class name="FlexReport">
 			<annotations>
 				<table name="FlexReport"/>

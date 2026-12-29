@@ -277,7 +277,9 @@ public class H2Helper extends DBHelper {
 
 	@Override
 	public boolean seeksInListOnFirstIndexColumnOnly() {
-		// H2 uses an IN list as index condition only for the first column of the index.
+		// H2 uses an IN list as index condition only for the first column of the index, or for a
+		// column behind columns that are fixed by equality conditions. The latter does not apply to
+		// an IN list of row values that contain the first column.
 		return true;
 	}
 

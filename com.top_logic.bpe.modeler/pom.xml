@@ -28,11 +28,21 @@
     </dependency>
     <dependency>
       <groupId>com.top-logic</groupId>
+      <artifactId>tl-core-classic</artifactId>
+      <type>test-jar</type>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
       <artifactId>ext-com-bootstrap-icons</artifactId>
     </dependency>
     <dependency>
       <groupId>com.top-logic</groupId>
       <artifactId>ext-com-fontawesome</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-core-classic</artifactId>
     </dependency>
     <dependency>
       <groupId>com.top-logic</groupId>
@@ -45,6 +55,10 @@
     <dependency>
       <groupId>com.top-logic</groupId>
       <artifactId>ext-io-bpmn-bpmn-js</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-element-classic</artifactId>
     </dependency>
   </dependencies>
 </project>

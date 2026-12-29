@@ -307,6 +307,105 @@
 						</reference>
 					</attributes>
 				</class>
+
+				<class name="Contact">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<property name="email"
+							type="tl.core:String"
+						/>
+						<property name="city"
+							type="tl.core:String"
+						/>
+					</attributes>
+				</class>
+
+				<class name="Listed">
+					<annotations>
+						<table name="GenericObject"/>
+						<reference-display value="table"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+					</attributes>
+				</class>
+
+				<class name="Club">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<reference name="members"
+							kind="forwards"
+							multiple="true"
+							type="Contact"
+						>
+							<annotations>
+								<reference-display value="table"/>
+								<main-properties properties="email,name"/>
+							</annotations>
+						</reference>
+						<reference name="listed"
+							kind="forwards"
+							multiple="true"
+							type="Listed"
+						/>
+						<reference name="guests"
+							kind="forwards"
+							multiple="true"
+							type="Contact"
+						/>
+						<reference name="favorites"
+							kind="forwards"
+							multiple="true"
+							type="Contact"
+						>
+							<annotations>
+								<reference-display value="radio"/>
+							</annotations>
+						</reference>
+						<reference name="sorted"
+							kind="forwards"
+							multiple="true"
+							type="Contact"
+						>
+							<annotations>
+								<reference-display value="table"/>
+								<sort-columns order="city:descending, name:ascending"/>
+							</annotations>
+						</reference>
+						<reference name="ranked"
+							kind="forwards"
+							multiple="true"
+							ordered="true"
+							type="Contact"
+						>
+							<annotations>
+								<reference-display value="table"/>
+								<sort-columns order="name:ascending"/>
+							</annotations>
+						</reference>
+					</attributes>
+				</class>
 			</types>
 		</module>
 	</modules>

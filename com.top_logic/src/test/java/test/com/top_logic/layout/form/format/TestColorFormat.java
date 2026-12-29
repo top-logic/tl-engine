@@ -102,6 +102,18 @@ public class TestColorFormat extends TestCase {
 		assertEquals(rgba(rgb, a), color.getRGB());
 	}
 
+	/**
+	 * Tests that {@link ColorFormat#toHtmlColor(Color)} produces a six-digit hex code independent of
+	 * the alpha value.
+	 */
+	public void testToHtmlColor() {
+		assertNull(ColorFormat.toHtmlColor(null));
+		assertEquals("#000000", ColorFormat.toHtmlColor(Color.BLACK));
+		assertEquals("#0a0bff", ColorFormat.toHtmlColor(new Color(0x0A, 0x0B, 0xFF)));
+		assertEquals("#0a0bff", ColorFormat.toHtmlColor(new Color(0x0A, 0x0B, 0xFF, 0x80)));
+		assertEquals("#0a0bff", ColorFormat.toHtmlColor(new Color(0x0A, 0x0B, 0xFF, 0)));
+	}
+
 	private void assertInvalid(String colorSpec) {
 		ParsePosition pos = new ParsePosition(0);
 		assertNull(colorSpec, ColorFormat.INSTANCE.parseObject(colorSpec, pos));

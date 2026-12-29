@@ -106,9 +106,11 @@ public class ViewDocumentTool {
 	 */
 	@ToolMethod(
 		description = "Load a file stored in a binary attribute of a model object into your context "
-			+ "so you can actually perceive it. Images and PDFs are shown to you directly as part of "
-			+ "this result, text files are returned inline. It is the way to look at an existing "
-			+ "file: a saved screenshot, a stored image, an uploaded or attached PDF. It only reads: "
+			+ "so you can actually perceive it. Images (PNG, JPEG, GIF, WebP) and PDFs are shown to you "
+			+ "directly as part of this result; text files (plain text, CSV, Markdown, HTML, JSON, XML, "
+			+ "YAML and other text) are returned inline. Office files (.xlsx, .docx, .pptx), archives (.zip) and "
+			+ "other binary files are refused. It is the way to look at an existing file: a file the user "
+			+ "attached to a message, a saved screenshot, a stored image, an uploaded PDF. It only reads: "
 			+ "it does not make a document for the user (that is createDocument), and a document you "
 			+ "made with createDocument is read through its source with readText, not with this tool. "
 			+ "Pass the object's TID; pass 'attribute' only when the object stores more than one "
@@ -118,7 +120,7 @@ public class ViewDocumentTool {
 		marking = AnswerMarking.TOOL)
 	public ToolResult viewDocument(
 			@P("The TopLogic identifier (TID) of the object holding the content, "
-				+ "format 'TypeName:id'.") String tid,
+				+ "format 'TypeName:id'; for an attached file the identifier given with it.") String tid,
 			@P(value = "Name of the binary attribute to read; only needed when the object has "
 				+ "several.", required = false) String attribute,
 			ToolExecutionContext context) {
@@ -191,7 +193,7 @@ public class ViewDocumentTool {
 	 */
 	private static ModelPerception perception(ToolExecutionContext context) {
 		return context instanceof ToolContext toolContext
-			? ModelPerception.forModel(toolContext.model())
+			? ModelPerception.forModel(toolContext.modelRef())
 			: null;
 	}
 

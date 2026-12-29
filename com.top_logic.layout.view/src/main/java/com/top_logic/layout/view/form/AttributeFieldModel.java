@@ -5,12 +5,10 @@
  */
 package com.top_logic.layout.view.form;
 
-import java.util.Collections;
-import java.util.HashSet;
 import java.util.Objects;
-import java.util.Set;
 
 import com.top_logic.layout.react.control.form.ModelDisplay;
+import com.top_logic.layout.view.model.ReadValues;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
@@ -80,7 +78,10 @@ public class AttributeFieldModel extends BoundFieldModel implements ModelDisplay
 	/** See {@link #getModelDisplay()}. */
 	private ModelDisplay _modelDisplay;
 
-	private Set<TLStructuredTypePart> _dependencies = Collections.emptySet();
+	/** See {@link #getEdit()}. */
+	private AttributeChanges _edit;
+
+	private ReadAttributes _dependencies = new ReadAttributes();
 
 	private final FormControl.FieldChangeListener _dependencyListener = this::onFieldChanged;
 
@@ -143,7 +144,7 @@ public class AttributeFieldModel extends BoundFieldModel implements ModelDisplay
 		_part = part;
 		_form = form;
 		if (form != null) {
-			followLabels(AttributeChanges.of(form));
+			followEdit(AttributeChanges.of(form));
 		}
 		setNormalizer(ValueNormalizer.annotated(part));
 		setMandatory(part.isMandatory());
@@ -172,10 +173,10 @@ public class AttributeFieldModel extends BoundFieldModel implements ModelDisplay
 	protected Object readValue() {
 		OverlayLookup overlays = _form == null ? null : _form.getValidationModel();
 		if (!isTraced() || overlays == null) {
-			_dependencies = Collections.emptySet();
+			_dependencies = new ReadAttributes();
 			return readAttribute();
 		}
-		Set<TLStructuredTypePart> dependencies = new HashSet<>();
+		ReadAttributes dependencies = new ReadAttributes();
 		Object value;
 		try (TracingScope scope = TracingScope.open(ObservedComputation.recordAttributes(dependencies), overlays)) {
 			value = readAttribute();
@@ -322,7 +323,7 @@ public class AttributeFieldModel extends BoundFieldModel implements ModelDisplay
 			return;
 		}
 		boolean ownPart = part.getDefinition() == _part.getDefinition();
-		boolean storagePart = !ownPart && FallbackPlaceholder.isStorageAttribute(part, _part);
+		boolean storagePart = !ownPart && FallbackPlaceholder.isStorageAttribute(overlay.tType(), part, _part);
 		if (!ownPart && !storagePart) {
 			return;
 		}
@@ -360,12 +361,12 @@ public class AttributeFieldModel extends BoundFieldModel implements ModelDisplay
 	/**
 	 * Computes the value again when an attribute the last computation read has changed.
 	 */
-	private void onFieldChanged(TLStructuredTypePart changedPart) {
+	private void onFieldChanged(TLObject changedObject, TLStructuredTypePart changedPart) {
 		if (!_listening) {
 			// Disposed, notified from a snapshot of the listeners.
 			return;
 		}
-		if (changedPart == _part) {
+		if (ReadValues.sameValue(changedObject, changedPart, _object, _part)) {
 			// The own change of a derived field is no reason to compute it again.
 			return;
 		}
@@ -546,6 +547,16 @@ public class AttributeFieldModel extends BoundFieldModel implements ModelDisplay
 	}
 
 	/**
+	 * Makes the field unchanged after the input in the bound object was dropped, because the user may
+	 * not write the attribute: the field drops a rejected input as well, and is dirty against the
+	 * value it shows now, which the same commit may have stored.
+	 */
+	final void discardInput() {
+		discardRejectedInput();
+		setDefaultValue(unchangedValue(getValue()));
+	}
+
+	/**
 	 * The value the field is dirty against: the one of the object being edited where the bound
 	 * object holds an input, made in this field before it was bound again, or in a field that was
 	 * hidden meanwhile.
@@ -562,16 +573,25 @@ public class AttributeFieldModel extends BoundFieldModel implements ModelDisplay
 	}
 
 	/**
-	 * Makes the controls of the field show the objects in its value as they are edited in the given
-	 * edit, and follow the changes of what they show of them.
+	 * Makes what the controls of the field show beside its value follow the given edit: the objects
+	 * in the value are shown as they are edited there, and the value the field inherits is computed
+	 * over the values entered there, see {@link FallbackPlaceholder}.
 	 *
 	 * <p>
 	 * To be called before the control of the field is created. A field of a form follows the edit of
 	 * its form.
 	 * </p>
 	 */
-	final void followLabels(AttributeChanges changes) {
-		_modelDisplay = new EditedModelDisplay(changes, this::isReadable);
+	public final void followEdit(AttributeChanges edit) {
+		_edit = edit;
+		_modelDisplay = new EditedModelDisplay(edit, this::isReadable);
+	}
+
+	/**
+	 * The edit the field {@link #followEdit(AttributeChanges) follows}, {@code null} for none.
+	 */
+	final AttributeChanges getEdit() {
+		return _edit;
 	}
 
 	@Override

@@ -10,8 +10,6 @@ import static com.top_logic.model.search.expr.SearchExpressionFactory.*;
 import com.top_logic.basic.UnreachableAssertion;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Name;
-import com.top_logic.layout.form.template.util.ResourceDisplay;
-import com.top_logic.layout.form.values.edit.annotation.UseTemplate;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.ui.model.exec.ExpressionBuilder;
 
@@ -20,7 +18,6 @@ import com.top_logic.model.search.ui.model.exec.ExpressionBuilder;
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-@UseTemplate(ResourceDisplay.class)
 public interface ComparableRangeCompare extends PrimitiveRangeCompare<ComparableRangeCompare.Impl> {
 
 	/**

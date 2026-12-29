@@ -7,13 +7,13 @@ package com.top_logic.table.filter;
 
 import java.text.DateFormat;
 import java.text.Format;
-import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Function;
 
+import com.top_logic.basic.format.DateFormats;
 import com.top_logic.basic.format.NumberFormats;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.time.CalendarUtil;
@@ -192,11 +192,17 @@ public interface BoundCodec<V> {
 	 * language is read back as the same moment in another.
 	 * </p>
 	 *
+	 * <p>
+	 * Both texts are read as {@link DateFormats#parse(DateFormat, String)} describes: the whole text
+	 * must be a point in time that exists.
+	 * </p>
+	 *
 	 * @param userFormats
 	 *        The formats a person may type a bound in; the first one also writes it. See
 	 *        {@link DateFormat}.
 	 * @param isoPatterns
-	 *        The ISO-8601 patterns a stored bound may be written in; the first one writes it.
+	 *        The ISO-8601 patterns a stored bound may be written in, the least precise one first. A
+	 *        bound is written in the first one that keeps it, or else in the last one.
 	 */
 	static BoundCodec<Date> dates(List<DateFormat> userFormats, List<String> isoPatterns) {
 		return new BoundCodec<>() {
@@ -207,12 +213,23 @@ public interface BoundCodec<V> {
 
 			@Override
 			public Date parse(String text) {
-				return read(text, userFormats);
+				return DateFormats.parse(userFormats, text);
 			}
 
 			@Override
 			public Object toJson(Date value) {
-				return value == null ? null : isoFormat(isoPatterns.get(0)).format(value);
+				if (value == null) {
+					return null;
+				}
+				String result = null;
+				for (String pattern : isoPatterns) {
+					DateFormat format = isoFormat(pattern);
+					result = format.format(value);
+					if (value.equals(DateFormats.parse(format, result))) {
+						break;
+					}
+				}
+				return result;
 			}
 
 			@Override
@@ -220,26 +237,7 @@ public interface BoundCodec<V> {
 				if (json == null) {
 					return null;
 				}
-				List<DateFormat> formats = isoPatterns.stream().map(BoundCodec::isoFormat).toList();
-				return read(json.toString(), formats);
-			}
-
-			private Date read(String text, List<DateFormat> formats) {
-				if (text == null) {
-					return null;
-				}
-				String trimmed = text.trim();
-				if (trimmed.isEmpty()) {
-					return null;
-				}
-				for (DateFormat format : formats) {
-					try {
-						return format.parse(trimmed);
-					} catch (ParseException ex) {
-						// Try the next accepted format; text that fits none is not a bound.
-					}
-				}
-				return null;
+				return DateFormats.parse(isoPatterns.stream().map(BoundCodec::isoFormat).toList(), json.toString());
 			}
 		};
 	}

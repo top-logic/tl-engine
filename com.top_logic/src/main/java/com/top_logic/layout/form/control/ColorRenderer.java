@@ -32,7 +32,7 @@ public class ColorRenderer implements Renderer<Color> {
 
 	@Override
 	public void write(DisplayContext context, TagWriter out, Color value) throws IOException {
-		String bgColor = ColorChooserControl.toHtmlColor(value);
+		String bgColor = ColorFormat.toHtmlColor(value);
 		out.beginBeginTag(SPAN);
 		out.beginAttribute(STYLE_ATTR);
 		out.append("background-color:");

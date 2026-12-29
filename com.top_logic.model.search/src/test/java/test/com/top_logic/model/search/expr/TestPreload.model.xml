@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<model>
+	<module name="TestPreload">
+		<class name="Base">
+			<attributes>
+				<property name="name"
+					type="tl.core:String"
+				/>
+				<property name="stored"
+					type="tl.core:String"
+				>
+					<annotations>
+						<storage-algorithm>
+							<implementation class="test.com.top_logic.model.search.expr.TestPreload$RecordingStorage"/>
+						</storage-algorithm>
+					</annotations>
+				</property>
+			</attributes>
+		</class>
+		<class name="Computed">
+			<generalizations>
+				<generalization type="Base"/>
+			</generalizations>
+			<attributes>
+				<property name="stored"
+					override="true"
+					type="tl.core:String"
+				>
+					<annotations>
+						<storage-algorithm>
+							<query expr="x -> 'computed'"/>
+						</storage-algorithm>
+					</annotations>
+				</property>
+			</attributes>
+		</class>
+	</module>
+</model>

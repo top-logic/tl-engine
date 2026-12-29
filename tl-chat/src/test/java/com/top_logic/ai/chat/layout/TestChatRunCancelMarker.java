@@ -20,7 +20,7 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.ai.chat.api.ChatEventHandler;
-import com.top_logic.ai.chat.api.ChatEventHandlerRegistry;
+import com.top_logic.ai.chat.api.Observers;
 import com.top_logic.ai.chat.api.messages.MessageCompleteEvent;
 import com.top_logic.ai.chat.api.messages.ProviderErrorEvent;
 import com.top_logic.ai.chat.history.ChatHistoryService;
@@ -93,7 +93,7 @@ public class TestChatRunCancelMarker extends BasicTestCase {
 	@Override
 	protected void tearDown() throws Exception {
 		if (_watcher != null) {
-			ChatEventHandlerRegistry.unregister(_watcher);
+			Observers.unregister(_watcher);
 		}
 		TLContextManager.getSubSession().setPerson(_previousPerson);
 		super.tearDown();
@@ -103,9 +103,7 @@ public class TestChatRunCancelMarker extends BasicTestCase {
 	public void testMarkerStopsTheRun() throws Exception {
 		AgentSession session = (AgentSession) ChatHistoryService.createSession("Cancel marker", _owner);
 		HistoryUtils.updateSessionRevision();
-		TaskProgressTracker window = new TaskProgressTracker();
-		window.claim(_owner);
-		assertTrue(window.setActiveSessionId(session.tHandle().getObjectName().toExternalForm(), _owner));
+		ConversationRuntime window = ConversationRuntimes.of(session);
 
 		CountDownLatch modelWorks = new CountDownLatch(1);
 		AtomicBoolean askedAgain = new AtomicBoolean();
@@ -120,10 +118,10 @@ public class TestChatRunCancelMarker extends BasicTestCase {
 				new ToolCall("call-skill", "loadSkill", "{\"skillId\": \"tl-task-management\"}"));
 		});
 
-		ChatProcessor.SendResult sent = ChatProcessor.sendMessage(window, TLContextManager.getSubSession(),
+		ChatProcessor.SendResult sent = ChatProcessor.sendMessage(window, RunOrigin.window(TLContextManager.getSubSession(), _owner),
 			_owner.getName(), "Work on it.", null, new ChatProcessor.ChatRunOptions(AGENT, null, false, List.of()));
 		assertNotNull("The send was refused.", sent.getTaskId());
-		ChatProcessor.AIProcessingState run = window.getProcessingState(sent.getTaskId());
+		ChatProcessor.AIProcessingState run = window.run(sent.getTaskId());
 		assertTrue("The run did not reach its model call.", modelWorks.await(TIMEOUT_SECONDS, TimeUnit.SECONDS));
 
 		HistoryUtils.updateSessionRevision();
@@ -143,14 +141,11 @@ public class TestChatRunCancelMarker extends BasicTestCase {
 	public void testMarkerStopsTheSubagentsOfTheChat() throws Exception {
 		AgentSession session = (AgentSession) ChatHistoryService.createSession("Cancel marker, subagents", _owner);
 		HistoryUtils.updateSessionRevision();
-		TaskProgressTracker window = new TaskProgressTracker();
-		window.claim(_owner);
-		String sessionId = session.tHandle().getObjectName().toExternalForm();
-		assertTrue(window.setActiveSessionId(sessionId, _owner));
-		// Somebody watches the window, so that a turn of the lead could be started for news.
-		_watcher = new Watcher(window, _owner);
-		ChatEventHandlerRegistry.register(_watcher);
-		SubagentJobRegistry subagents = window.getSessionManager().getSubagentRegistry(sessionId);
+		ConversationRuntime window = ConversationRuntimes.of(session);
+		// Somebody watches the conversation, so that a turn of the lead could be started for news.
+		_watcher = new Watcher(_owner);
+		Observers.register(window, _watcher);
+		SubagentJobRegistry subagents = window.subagentRegistry(_owner);
 
 		SubagentJob working = subagents.register("worker", "Work long.", new CancellationToken());
 		CountDownLatch workerRuns = new CountDownLatch(1);
@@ -179,10 +174,10 @@ public class TestChatRunCancelMarker extends BasicTestCase {
 				new ToolCall("call-skill", "loadSkill", "{\"skillId\": \"tl-task-management\"}"));
 		});
 
-		ChatProcessor.SendResult sent = ChatProcessor.sendMessage(window, TLContextManager.getSubSession(),
+		ChatProcessor.SendResult sent = ChatProcessor.sendMessage(window, RunOrigin.window(TLContextManager.getSubSession(), _owner),
 			_owner.getName(), "Work on it.", null, new ChatProcessor.ChatRunOptions(AGENT, null, false, List.of()));
 		assertNotNull("The send was refused.", sent.getTaskId());
-		ChatProcessor.AIProcessingState run = window.getProcessingState(sent.getTaskId());
+		ChatProcessor.AIProcessingState run = window.run(sent.getTaskId());
 		assertTrue("The run did not reach its model call.", modelWorks.await(TIMEOUT_SECONDS, TimeUnit.SECONDS));
 
 		HistoryUtils.updateSessionRevision();
@@ -218,21 +213,13 @@ public class TestChatRunCancelMarker extends BasicTestCase {
 		}
 	}
 
-	/** The open event stream of a window; a turn of the lead is started only for a watched window. */
+	/** A displayed chat control; a turn of the lead is started only for a watched conversation. */
 	private static final class Watcher implements ChatEventHandler {
-
-		private final TaskProgressTracker _tracker;
 
 		private final Person _account;
 
-		Watcher(TaskProgressTracker tracker, Person account) {
-			_tracker = tracker;
+		Watcher(Person account) {
 			_account = account;
-		}
-
-		@Override
-		public TaskProgressTracker getTracker() {
-			return _tracker;
 		}
 
 		@Override
@@ -275,6 +262,7 @@ public class TestChatRunCancelMarker extends BasicTestCase {
 				new TestSuite(TestChatRunCancelMarker.class),
 				ModelService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE,
+				ConversationRuntimes.Module.INSTANCE,
 				ToolRegistryService.Module.INSTANCE,
 				TopLogicAgentDefinitions.Module.INSTANCE,
 				AiToolAccessService.Module.INSTANCE,

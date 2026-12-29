@@ -48,7 +48,8 @@ import com.top_logic.tool.execution.ExecutableState;
  * is refused on a checked object, giving the refusal as reason. An object that is no instance of the
  * checked type is refused.</li>
  * <li>Otherwise, as the {@link com.top_logic.tool.execution.service.CommandApprovalService} decides
- * about the operation on every checked object.</li>
+ * about the operation on every checked object, asked with the {@link Config#getCommandId() ID} of the
+ * command. An operation on the security root is decided by the access rights alone.</li>
  * </ul>
  *
  * <pre>
@@ -62,7 +63,7 @@ import com.top_logic.tool.execution.ExecutableState;
  *           role can hold the operation on the checked type at all is
  *           {@link ModelAccessPolicy#isOffered(BoundCommandGroup, TLClass)}, the final decision on
  *           an allowed object is
- *           {@link ModelAccessPolicy#approval(BoundCommandGroup, com.top_logic.model.TLObject)}.
+ *           {@link ModelAccessPolicy#approval(BoundCommandGroup, com.top_logic.model.TLObject, String)}.
  */
 public class OperationAccess implements AccessCheck {
 
@@ -70,7 +71,7 @@ public class OperationAccess implements AccessCheck {
 	 * Configuration of an {@link OperationAccess}.
 	 */
 	@TagName(Config.TAG_NAME)
-	public interface Config extends AccessCheck.Config<OperationAccess> {
+	public interface Config extends AccessCheck.Config<OperationAccess>, WithCommandId {
 
 		/** Tag name of an {@link OperationAccess} in the access checks of a command. */
 		String TAG_NAME = "operation";
@@ -142,6 +143,8 @@ public class OperationAccess implements AccessCheck {
 
 	private final OperationCheck _check;
 
+	private final String _commandId;
+
 	private final ActionScope _scope;
 
 	private final ActionScript _object;
@@ -155,6 +158,7 @@ public class OperationAccess implements AccessCheck {
 	 */
 	@CalledByReflection
 	public OperationAccess(InstantiationContext context, Config config) {
+		_commandId = config.getCommandId();
 		_scope = ActionScope.of(context);
 		_check = new OperationCheck("the access operation '" + config.getName().id() + "' at " + config.location(),
 			config.getName(), config.getType(), REMEDY);
@@ -202,12 +206,12 @@ public class OperationAccess implements AccessCheck {
 			if (type == null) {
 				return ExecutableState.NOT_EXEC_HIDDEN;
 			}
-			return _check.state(operation, type, _object.execute(null, arguments));
+			return _check.state(operation, type, _object.execute(null, arguments), _commandId);
 		}
 		if (_unit == null || _unit.isSecurityRoot()) {
 			return OperationCheck.rootState(operation);
 		}
-		return _check.state(operation, _unit.getType(), _unit.getValue());
+		return _check.state(operation, _unit.getType(), _unit.getValue(), _commandId);
 	}
 
 }

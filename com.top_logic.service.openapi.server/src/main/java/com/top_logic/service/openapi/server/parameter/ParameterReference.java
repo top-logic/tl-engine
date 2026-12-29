@@ -23,8 +23,7 @@ import com.top_logic.basic.config.constraint.annotation.Constraint;
 import com.top_logic.basic.config.constraint.annotation.Constraints;
 import com.top_logic.basic.config.container.ConfigPart;
 import com.top_logic.basic.func.Function0;
-import com.top_logic.layout.admin.component.TLServiceConfigEditorFormBuilder;
-import com.top_logic.layout.form.declarative.DeclarativeFormBuilder;
+import com.top_logic.layout.admin.component.ServiceEditModel;
 import com.top_logic.layout.form.values.DeclarativeFormOptions;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.service.openapi.server.OpenApiServer;
@@ -144,8 +143,8 @@ public class ParameterReference extends RequestParameter<ParameterReference.Conf
 			}
 
 			private Map<String, ReferencedParameter> globalParameters() {
-				TLServiceConfigEditorFormBuilder.EditModel formModel =
-					(TLServiceConfigEditorFormBuilder.EditModel) _options.get(DeclarativeFormBuilder.FORM_MODEL);
+				ServiceEditModel formModel =
+					(ServiceEditModel) _options.get(DeclarativeFormOptions.FORM_MODEL);
 				return ((OpenApiServer.Config<?>) formModel.getServiceConfiguration()).getGlobalParameters();
 			}
 		}

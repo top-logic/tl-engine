@@ -25,120 +25,121 @@
 		/>
 	</channels>
 
-	<split-panel
-		orientation="horizontal"
-		resizable="true"
-	>
-		<panes>
-			<pane
-				min-size="220"
-				size="50"
-				unit="%"
-			>
-				<panel>
-					<title>
-						<en>Currencies</en>
-						<de>Währungen</de>
-					</title>
-					<commands>
-						<generic-command
-							image="css:bi bi-plus-lg"
-							placement="TOOLBAR"
-						>
-							<label>
-								<en>New Currency</en>
-								<de>Neue Währung</de>
-							</label>
-							<create-transient type="tl.units:Currency">
-								<with-result>
-									<open-dialog
-										bind-input-to="model"
-										dialog-view="currencies-create.view.xml"
-									>
-										<bind
-											channel="selection"
-											to="currency"
-										/>
-									</open-dialog>
-								</with-result>
-							</create-transient>
-						</generic-command>
-						<generic-command
-							image="css:bi bi-trash"
-							inputs="currency"
-							placement="TOOLBAR"
-						>
-							<label>
-								<en>Delete</en>
-								<de>Löschen</de>
-							</label>
-							<confirm expr="#('Delete currency &quot;{0}&quot;?'@en, 'Währung „{0}“ löschen?'@de).fill($currency.get(`tl.units:AbstractUnit#name`))"/>
-							<delete-object/>
-							<write-channel name="currency"
-								clear="true"
-							/>
-						</generic-command>
-					</commands>
-					<!-- Sorted by the sort order of the currencies, currencies of equal sort order by name. -->
-					<table
-						observed-types="tl.units:Currency"
-						selection="currency"
-						types="tl.units:Currency"
+	<adaptive-detail selection="currency">
+		<home-label>
+			<en>Currencies</en>
+			<de>Währungen</de>
+		</home-label>
+		<selector
+			min-size="220"
+			size="50"
+			unit="%"
+		>
+			<panel>
+				<title>
+					<en>Currencies</en>
+					<de>Währungen</de>
+				</title>
+				<commands>
+					<generic-command
+						image="css:bi bi-plus-lg"
+						placement="TOOLBAR"
 					>
-						<columns>
-							<column
-								attribute="sortOrder"
-								hide-when-compact="true"
-								sort="ASC"
-							/>
-							<column
-								attribute="name"
-								sort="ASC"
-							/>
-							<column
-								attribute="factor"
-								hide-when-compact="true"
-							/>
-							<column
-								attribute="baseUnit"
-								hide-when-compact="true"
-							/>
-							<column
-								attribute="format"
-								hide-when-compact="true"
-							/>
-						</columns>
-						<rows>all(`tl.units:Currency`)</rows>
-					</table>
-				</panel>
-			</pane>
-			<pane
-				size="50"
-				unit="%"
-			>
-				<panel>
-					<title>
-						<en>Details</en>
-						<de>Details</de>
-					</title>
-					<form
-						input="currency"
-						with-inset="true"
-					>
-						<edit-action>
-							<enter-edit-mode/>
-							<focus element="currencyFactor"/>
-						</edit-action>
-						<field attribute="name"/>
-						<field id="currencyFactor"
-							attribute="factor"
+						<label>
+							<en>New Currency</en>
+							<de>Neue Währung</de>
+						</label>
+						<create-transient type="tl.units:Currency">
+							<with-result>
+								<open-dialog
+									bind-input-to="model"
+									dialog-view="currencies-create.view.xml"
+								>
+									<bind
+										channel="selection"
+										to="currency"
+									/>
+								</open-dialog>
+							</with-result>
+						</create-transient>
+					</generic-command>
+				</commands>
+				<!-- Sorted by the sort order of the currencies, currencies of equal sort order by name. -->
+				<table
+					observed-types="tl.units:Currency"
+					selection="currency"
+					types="tl.units:Currency"
+				>
+					<columns>
+						<column
+							attribute="sortOrder"
+							hide-when-compact="true"
+							sort="ASC"
 						/>
-						<field attribute="baseUnit"/>
-						<field attribute="format"/>
-						<field attribute="sortOrder"/>
-					</form>
-				</panel>
-			</pane>
-		</panes>
-	</split-panel>
+						<column
+							attribute="name"
+							sort="ASC"
+						/>
+						<column
+							attribute="factor"
+							hide-when-compact="true"
+						/>
+						<column
+							attribute="baseUnit"
+							hide-when-compact="true"
+						/>
+						<column
+							attribute="format"
+							hide-when-compact="true"
+						/>
+					</columns>
+					<rows>all(`tl.units:Currency`)</rows>
+				</table>
+			</panel>
+		</selector>
+		<detail
+			size="50"
+			unit="%"
+		>
+			<panel>
+				<title>
+					<en>Details</en>
+					<de>Details</de>
+				</title>
+				<commands>
+					<generic-command
+						image="css:bi bi-trash"
+						inputs="currency"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Delete</en>
+							<de>Löschen</de>
+						</label>
+						<confirm expr="#('Delete currency &quot;{0}&quot;?'@en, 'Währung „{0}“ löschen?'@de).fill($currency.get(`tl.units:AbstractUnit#name`))"/>
+						<delete-object/>
+						<write-channel name="currency"
+							clear="true"
+						/>
+					</generic-command>
+				</commands>
+				<form
+					input="currency"
+					with-inset="true"
+				>
+					<edit-action>
+						<enter-edit-mode/>
+						<focus element="currencyFactor"/>
+					</edit-action>
+					<field attribute="name"/>
+					<field id="currencyFactor"
+						attribute="factor"
+					/>
+					<field attribute="baseUnit"/>
+					<field attribute="format"/>
+					<field attribute="sortOrder"/>
+				</form>
+			</panel>
+		</detail>
+	</adaptive-detail>
 </view>

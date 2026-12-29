@@ -21,11 +21,11 @@ import com.top_logic.base.discovery.LlmsTxtSection;
 import com.top_logic.base.discovery.catalog.CatalogEntry;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.TypedConfiguration;
-import com.top_logic.layout.view.ViewServlet;
 import com.top_logic.service.openapi.server.authentication.conf.EndpointCredential;
 import com.top_logic.service.openapi.server.authentication.conf.ServerAuthentication;
-import com.top_logic.ai.core.access.AccessTokenAuthentication;
-import com.top_logic.ai.core.access.EndpointAuthentication;
+import com.top_logic.ai.core.access.AgentEndpointPermissions;
+import com.top_logic.service.openapi.server.authentication.accesstoken.AccessTokenAuthentication;
+import com.top_logic.service.openapi.server.authentication.EndpointAuthentication;
 import com.top_logic.util.Resources;
 
 /**
@@ -99,10 +99,9 @@ public class TestA2ADiscoveryContribution extends TestCase {
 		assertTrue(text, text.contains(APP + "/a2a/plain\n"));
 		assertTrue(text, text.contains(resources.getString(I18NConstants.CREDENTIALS_INTRO)));
 		assertTrue(text, text.contains("\"Authorization: " + resources.getString(
-			com.top_logic.ai.core.access.I18NConstants.CREDENTIAL_PERSONAL_ACCESS_TOKEN_VALUE) + "\""));
+			com.top_logic.service.openapi.server.authentication.accesstoken.I18NConstants.CREDENTIAL_PERSONAL_ACCESS_TOKEN_VALUE) + "\""));
 		assertTrue(text, text.contains(resources.getString(
-			com.top_logic.ai.core.access.I18NConstants.CREDENTIAL_PERSONAL_ACCESS_TOKEN_OBTAIN__URL
-				.fill(APP + ViewServlet.ROOT_PATH))));
+			com.top_logic.service.openapi.server.authentication.accesstoken.I18NConstants.CREDENTIAL_PERSONAL_ACCESS_TOKEN_OBTAIN)));
 	}
 
 	/** Without an accepted credential, the section says that no request is served. */
@@ -146,6 +145,7 @@ public class TestA2ADiscoveryContribution extends TestCase {
 		AccessTokenAuthentication.Config<?> config =
 			TypedConfiguration.newConfigItem(AccessTokenAuthentication.Config.class);
 		config.setDomain("tokens");
+		config.setScopePrefix(AgentEndpointPermissions.PREFIX);
 		return EndpointAuthentication.credentials(Map.<String, ServerAuthentication.Config<?>> of("tokens", config));
 	}
 

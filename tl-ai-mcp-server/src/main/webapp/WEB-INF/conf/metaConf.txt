@@ -1,2 +1,3 @@
 db-default.xml
 tl-ai-mcp-server.conf.xml
+tl-ai-mcp-server-classic.config.xml if-exists tl-core-classic.conf.config.xml

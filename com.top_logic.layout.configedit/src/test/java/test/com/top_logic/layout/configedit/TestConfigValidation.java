@@ -440,7 +440,7 @@ public class TestConfigValidation extends TestCase {
 	}
 
 	/**
-	 * An unset mandatory polymorphic ITEM property is a violation: its type selector is left empty,
+	 * An unset mandatory polymorphic ITEM property is a violation: no value is created for it,
 	 * and the item would be written as an empty element that cannot be read back.
 	 */
 	public void testAnUnsetMandatoryPolymorphicItemIsAViolation() {

@@ -13,8 +13,8 @@ import com.top_logic.basic.config.ConfigurationException;
  * from a string attribute value.
  *
  * <p>
- * Currently parses a plain channel name. In the future, will also parse cross-view references in
- * the format {@code path/to/view.view.xml#channelName}.
+ * Parses a channel name, or {@link ChannelRef#WINDOW_PREFIX} followed by the name of a window
+ * channel, see {@link ChannelRef#parse(String)}.
  * </p>
  *
  * <p>
@@ -41,11 +41,16 @@ public class ChannelRefFormat extends AbstractConfigurationValueProvider<Channel
 	@Override
 	protected ChannelRef getValueNonEmpty(String propertyName, CharSequence propertyValue)
 			throws ConfigurationException {
-		return new ChannelRef(propertyValue.toString().trim());
+		ChannelRef result = ChannelRef.parse(propertyValue.toString());
+		if (result.getChannelName().isEmpty()) {
+			throw new ConfigurationException(I18NConstants.ERROR_MISSING_CHANNEL_NAME__VALUE.fill(propertyValue),
+				propertyName, propertyValue);
+		}
+		return result;
 	}
 
 	@Override
 	protected String getSpecificationNonNull(ChannelRef configValue) {
-		return configValue.getChannelName();
+		return configValue.toString();
 	}
 }

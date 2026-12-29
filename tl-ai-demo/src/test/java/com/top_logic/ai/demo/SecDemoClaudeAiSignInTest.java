@@ -22,6 +22,8 @@ import jakarta.servlet.DispatcherType;
 
 import junit.framework.Test;
 
+import test.com.top_logic.base.discovery.ApplicationHost;
+
 import org.eclipse.jetty.ee11.servlet.ServletContextHandler;
 import org.eclipse.jetty.server.Server;
 import org.eclipse.jetty.server.ServerConnector;
@@ -243,6 +245,8 @@ public class SecDemoClaudeAiSignInTest extends SecDemoPersonaTest {
 
 	private Person _previousPerson;
 
+	private String _previousHost;
+
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
@@ -270,7 +274,11 @@ public class SecDemoClaudeAiSignInTest extends SecDemoPersonaTest {
 		_server.setHandler(context);
 		_server.start();
 
-		_application = "http://" + connector.getHost() + ":" + connector.getLocalPort() + CONTEXT_PATH;
+		String origin = "http://" + connector.getHost() + ":" + connector.getLocalPort();
+		_application = origin + CONTEXT_PATH;
+		// The consent page decides in the request of the person; the test decides outside of one,
+		// where the issuer of the answer is the configured address of the application.
+		_previousHost = ApplicationHost.set(origin);
 		_http = HttpClient.newBuilder()
 			.followRedirects(HttpClient.Redirect.NEVER)
 			.connectTimeout(TIMEOUT)
@@ -295,6 +303,7 @@ public class SecDemoClaudeAiSignInTest extends SecDemoPersonaTest {
 		} finally {
 			_server = null;
 			_http = null;
+			ApplicationHost.set(_previousHost);
 			TLContextManager.getSubSession().setPerson(_previousPerson);
 			super.tearDown();
 		}

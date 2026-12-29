@@ -1,6 +1,7 @@
-import { BACKGROUND_COMMAND, React, useTLState, useTLCommand, TLChild, rootClassName, stateAttr, useTokenPx, afterDragImage, useI18N, usePart, isEditorTarget, writeDragPayload, runningDrag, onDragEnd, readDragPayload, dragKindAccepted, dragModes, treeZoneSplit, dropZoneAt } from 'tl-react-bridge';
-import type { TLCellProps, TLDropZone, TLDropMarker } from 'tl-react-bridge';
-import { DropHint, NO_DRAG_IMAGE } from 'tl-react-bridge';
+import { BACKGROUND_COMMAND, React, isCommandKeyHeld, useTLState, useTLCommand, TLChild, rootClassName, stateAttr, useTokenPx, afterDragImage, useI18N, usePart, isEditorTarget, writeDragPayload, runningDrag, onDragEnd, readDragPayload, dragKindAccepted, dragModes, treeZoneSplit, dropItemAt, dropZoneAt } from 'tl-react-bridge';
+import type { FileDropPlace, TLCellProps, TLDropZone } from 'tl-react-bridge';
+import { DropHint, DROP_MARKER_STATE, NO_DRAG_IMAGE, useFileDrop } from 'tl-react-bridge';
+import { isContextMenuKey, useMenuTarget, REPORTS_CONTEXT_MENU, MENU_TARGET_STATE } from 'tl-react-bridge';
 import type { HintAnchor, DropVerdict } from 'tl-react-bridge';
 
 interface NodeState {
@@ -14,6 +15,8 @@ interface NodeState {
   content: unknown;
   /** Whether the node may be dragged; present while the tree's nodes are draggable at all. */
   draggable?: boolean;
+  /** Set on a node that cannot be selected. */
+  locked?: boolean;
 }
 
 /** Where a running drag hovers the tree: a node and the zone within it, or beside the nodes. */
@@ -24,13 +27,6 @@ interface DropState {
   /** Identifier of the probe asking about this target, `null` for a drag not started here. */
   probe: string | null;
 }
-
-/** State word (drag.css) of each marker drawn at a node. */
-const NODE_MARKER_STATE: Record<Exclude<TLDropMarker, 'control'>, string> = {
-  before: 'drop-before',
-  after: 'drop-after',
-  into: 'drop-onto',
-};
 
 /** How long a drag hovers the middle of a collapsed node before the node is expanded, in ms. */
 const AUTO_EXPAND_DELAY = 700;
@@ -45,6 +41,22 @@ const I18N_KEYS = {
 /** The indent of a level until the token is read: the toggle's width, size-control-sm. */
 const INDENT_FALLBACK_PX = 24;
 
+/**
+ * Which node an event points at and the zone within it, split as the given drop modes need, or no
+ * node where the pointer is beside the nodes or the nodes have no zones.
+ */
+function placeAt(e: React.DragEvent, modes: readonly string[]): FileDropPlace {
+  const zoneSplit = treeZoneSplit(modes);
+  if (zoneSplit !== 'none') {
+    const nodeElement = dropItemAt(e, '.tl-tree__node', '.tl-tree');
+    const key = nodeElement?.dataset.dropNode;
+    if (nodeElement && key) {
+      return { key, zone: dropZoneAt(e.clientY, nodeElement, zoneSplit) };
+    }
+  }
+  return { key: null, zone: 'none' };
+}
+
 /** What the expansion toggle of a node in the given state does. */
 function toggleLabel(i18n: Record<string, string>, expanded: boolean): string {
   return expanded ? i18n['js.treeView.collapse'] : i18n['js.treeView.expand'];
@@ -56,6 +68,12 @@ const COLLAPSE_COMMAND = 'collapse';
 const SELECT_COMMAND = 'select';
 const ACTIVATE_COMMAND = 'activate';
 const CONTEXT_MENU_COMMAND = 'contextMenu';
+
+/**
+ * State key telling that the tree opens a context menu of its own on a node (ReactTreeControl.OWN_CONTEXT_MENU),
+ * in place of an enclosing one.
+ */
+const STATE_OWN_CONTEXT_MENU = 'ownContextMenu';
 
 /** Command applying a drop (DropSupport.CMD_DROP). */
 const CMD_DROP = 'drop';
@@ -88,6 +106,10 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
   const dropModes = (state.dropModes as string[]) ?? [];
   const dropModesByKind = (state.dropModesByKind as Record<string, string[]>) ?? {};
   const dropVerdicts = (state.dropVerdicts as Record<string, DropVerdict>) ?? {};
+
+  const ownContextMenu = state[STATE_OWN_CONTEXT_MENU] === true;
+  const reportsContextMenu = state[REPORTS_CONTEXT_MENU] === true;
+  const { openedOn: menuOpenedOn, announce: announceMenuTarget } = useMenuTarget();
 
   const isMulti = selectionMode === MULTI_SELECTION;
 
@@ -159,22 +181,54 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
     setCursorNodeId(nodeId);
     sendCommand(SELECT_COMMAND, {
       nodeId,
-      ctrlKey: e.ctrlKey || e.metaKey,
+      ctrlKey: isCommandKeyHeld(e),
       shiftKey: e.shiftKey,
     });
   }, [sendCommand]);
 
   // A double-click opens the node: the server selects it and runs what the view configured for an
-  // activation.
-  const handleActivate = React.useCallback((nodeId: string) => {
-    setCursorNodeId(nodeId);
-    sendCommand(ACTIVATE_COMMAND, { nodeId });
+  // activation. A locked node cannot be opened.
+  const handleActivate = React.useCallback((node: NodeState) => {
+    setCursorNodeId(node.id);
+    if (!node.locked) {
+      sendCommand(ACTIVATE_COMMAND, { nodeId: node.id });
+    }
   }, [sendCommand]);
 
-  const handleContextMenu = React.useCallback((nodeId: string, e: React.MouseEvent) => {
-    e.preventDefault();
-    sendCommand(CONTEXT_MENU_COMMAND, { nodeId, x: e.clientX, y: e.clientY });
-  }, [sendCommand]);
+  // A context menu is requested on a node: the tree's own menu takes the gesture, an enclosing one is told the node
+  // and gets the event itself afterwards. Without either, the menu of the browser opens.
+  const requestContextMenu = (nodeId: string, x: number, y: number, e: React.SyntheticEvent) => {
+    if (ownContextMenu) {
+      e.preventDefault();
+      e.stopPropagation();
+    } else if (reportsContextMenu) {
+      announceMenuTarget(domId(nodeId), { x, y });
+    } else {
+      return;
+    }
+    sendCommand(CONTEXT_MENU_COMMAND, { nodeId, x: Math.round(x), y: Math.round(y) });
+  };
+
+  const handleContextMenu = (nodeId: string, e: React.MouseEvent) => {
+    // An event of something portaled out of the node reaches it through the React tree only.
+    if (e.currentTarget.contains(e.target as Node)) {
+      requestContextMenu(nodeId, e.clientX, e.clientY, e);
+    }
+  };
+
+  // The key asks for the menu of the node the focus is in, or of the cursor node while the tree has the focus.
+  const handleContextKey = (e: React.KeyboardEvent) => {
+    if (!isContextMenuKey(e) || !e.currentTarget.contains(e.target as Node)) {
+      return;
+    }
+    const focused = (e.target as Element).closest<HTMLElement>('[data-drop-node]')?.dataset.dropNode;
+    const nodeId = focused ?? (cursorIndex >= 0 ? nodes[cursorIndex].id : undefined);
+    const element = nodeId === undefined ? null : document.getElementById(domId(nodeId));
+    if (nodeId !== undefined && element) {
+      const r = element.getBoundingClientRect();
+      requestContextMenu(nodeId, r.left, r.bottom, e);
+    }
+  };
 
   // -- Drag-and-drop --
 
@@ -210,9 +264,13 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
     }
   }, []);
 
+  // Files dragged from outside the browser, by operations of their own.
+  const fileDrop = useFileDrop(placeAt);
+  const filePlace = fileDrop.place;
+
   // A drag hovering this tree may end without any event reaching it: a refused drop is not
   // dispatched here, and the source's dragend reaches the source's control only.
-  const dragHovers = dropState !== null;
+  const dragHovers = dropState !== null || filePlace !== null;
   React.useEffect(() => {
     if (!dragHovers) {
       cancelAutoExpand();
@@ -243,21 +301,11 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
     afterDragImage(() => { if (runningDrag()) setDraggedNode(dragged); });
   }, [controlId, dragKind]);
 
-  /**
-   * Which node an event points at and the zone within it, split as the drop modes announced for the
-   * dragged kind need, or no node where the pointer is beside the nodes or the nodes have no zones.
-   */
+  /** Where a dragged object is, see {@link placeAt}, by the drop modes announced for its kind. */
   const dropTargetAt = React.useCallback(
     (e: React.DragEvent): { node: string | null; zone: TLDropZone } => {
-      const zoneSplit = treeZoneSplit(dragModes(e.dataTransfer, dropModes, dropModesByKind));
-      if (zoneSplit !== 'none' && e.target instanceof Element) {
-        const nodeElement = e.target.closest('.tl-tree__node') as HTMLElement | null;
-        const key = nodeElement?.dataset.dropNode;
-        if (nodeElement && key) {
-          return { node: key, zone: dropZoneAt(e.clientY, nodeElement, zoneSplit) };
-        }
-      }
-      return { node: null, zone: 'none' };
+      const { key, zone } = placeAt(e, dragModes(e.dataTransfer, dropModes, dropModesByKind));
+      return { node: key, zone };
     }, [dropModes, dropModesByKind]);
 
   /** Expands a collapsed node once the drag rests on its middle for a while; cancels otherwise. */
@@ -280,6 +328,12 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
       }, AUTO_EXPAND_DELAY),
     };
   }, [nodes, cancelAutoExpand, sendCommand]);
+
+  React.useEffect(() => {
+    if (filePlace !== null) {
+      scheduleAutoExpand({ node: filePlace.key, zone: filePlace.zone });
+    }
+  }, [filePlace, scheduleAutoExpand]);
 
   const handleRootDragOver = React.useCallback((e: React.DragEvent) => {
     // Coarse acceptance from the payload's kind alone: during a drag the payload itself is
@@ -369,7 +423,8 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
   }, [dropAcceptsAny, dropAccepts, dropTargetAt, cancelAutoExpand, sendCommand]);
 
   // Moves the keyboard cursor onto the node at the given index, with the selection following it:
-  // in single selection the node the cursor lands on becomes the selection, in multi selection a
+  // in single selection the node the cursor lands on becomes the selection (a locked node leaves
+  // nothing selected, as the server decides), in multi selection a
   // plain move leaves the selection untouched and Shift grows the range from its anchor.
   const moveCursor = React.useCallback((index: number, extend: boolean) => {
     const node = nodes[index];
@@ -378,9 +433,9 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
     }
     setCursorNodeId(node.id);
     if (!isMulti) {
-      sendCommand(SELECT_COMMAND, { nodeId: node.id, ctrlKey: false, shiftKey: false });
+      sendCommand(SELECT_COMMAND, { nodeId: node.id, ctrlKey: false, shiftKey: false, cursorMove: true });
     } else if (extend) {
-      sendCommand(SELECT_COMMAND, { nodeId: node.id, ctrlKey: false, shiftKey: true });
+      sendCommand(SELECT_COMMAND, { nodeId: node.id, ctrlKey: false, shiftKey: true, cursorMove: true });
     }
   }, [nodes, isMulti, sendCommand]);
 
@@ -452,13 +507,13 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
         // Enter opens the cursor node.
         e.preventDefault();
         if (cursorNode != null) {
-          handleActivate(cursorNode.id);
+          handleActivate(cursorNode);
         }
         return;
       case ' ':
         // Space selects the cursor node, adding it to a multiple selection or taking it out again.
         e.preventDefault();
-        if (cursorNode != null) {
+        if (cursorNode != null && !cursorNode.locked) {
           sendCommand(SELECT_COMMAND, { nodeId: cursorNode.id, ctrlKey: isMulti, shiftKey: false });
         }
         return;
@@ -473,9 +528,9 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
 
   // The marker the server's verdict names, at the node it names; a refusal at the hovered node.
   const dropWord = (node: NodeState) => {
-    if (!dropState) return undefined;
+    if (!dropState) return fileDrop.itemState(node.id);
     if (dropRefused) return dropState.node === node.id ? 'drop-refused' : undefined;
-    return dropMarker && dropMarker !== 'control' && dropMarkerKey === node.id ? NODE_MARKER_STATE[dropMarker] : undefined;
+    return dropMarker && dropMarker !== 'control' && dropMarkerKey === node.id ? DROP_MARKER_STATE[dropMarker] : undefined;
   };
 
   return (
@@ -487,15 +542,29 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
       aria-multiselectable={isMulti || undefined}
       aria-activedescendant={cursorNode ? domId(cursorNode.id) : undefined}
       className={rootClassName(state, 'tl-tree', 'tl-type-body')}
-      data-tl-state={dropState ? (dropRefused
-        ? (dropState.node === null ? 'drop-refused' : undefined)
-        : (dropMarker === 'control' ? 'drop-onto' : undefined)) : undefined}
+      aria-busy={fileDrop.busy || undefined}
+      data-tl-state={stateAttr(dropState && (dropRefused
+        ? dropState.node === null && 'drop-refused'
+        : dropMarker === 'control' && 'drop-onto'), fileDrop.rootState)}
       tabIndex={0}
-      onKeyDown={handleKeyDown}
-      onDragOver={handleRootDragOver}
-      onDragLeave={handleRootDragLeave}
-      onDrop={handleRootDrop}
+      onKeyDown={(e) => {
+        handleContextKey(e);
+        handleKeyDown(e);
+      }}
+      onDragOver={(e) => {
+        fileDrop.onDragOver(e);
+        handleRootDragOver(e);
+      }}
+      onDragLeave={(e) => {
+        fileDrop.onDragLeave(e);
+        handleRootDragLeave(e);
+      }}
+      onDrop={(e) => {
+        fileDrop.onDrop(e);
+        handleRootDrop(e);
+      }}
     >
+      {fileDrop.overlay}
       {/* Why the target under the running drag refuses it, beside the pointer (DropHint). */}
       {dropRefused && dropVerdict?.reason && (
         <DropHint reason={dropVerdict.reason} start={hintAnchorRef.current} moveRef={hintMoveRef} />
@@ -506,14 +575,16 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
             id={domId(node.id)}
             role="treeitem"
             aria-expanded={node.expandable ? node.expanded : undefined}
-            aria-selected={!!node.selected}
+            aria-selected={node.locked ? undefined : !!node.selected}
             aria-level={node.depth + 1}
             aria-busy={node.loading || undefined}
             className="tl-tree__node"
             data-tl-state={stateAttr(
               index === cursorIndex && 'cursor',
+              node.locked && 'locked',
               draggedNode && (node.id === draggedNode.id || (draggedNode.selection && node.selected)) && 'dragging',
               dropWord(node),
+              menuOpenedOn === domId(node.id) && MENU_TARGET_STATE,
             )}
             style={{ paddingInlineStart: node.depth * indent }}
             data-drop-node={node.id}
@@ -522,12 +593,12 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
               // Suppress the text selection the browser would start as a side
               // effect of node-selection gestures (shift/ctrl range or toggle,
               // double-click); plain click-and-drag still selects label text.
-              if (e.shiftKey || e.ctrlKey || e.metaKey || e.detail > 1) {
+              if (e.shiftKey || isCommandKeyHeld(e) || e.detail > 1) {
                 e.preventDefault();
               }
             }}
             onClick={(e) => handleSelect(node.id, e)}
-            onDoubleClick={() => handleActivate(node.id)}
+            onDoubleClick={() => handleActivate(node)}
             onContextMenu={(e) => handleContextMenu(node.id, e)}
             onDragStart={dragEnabled && node.draggable !== false ? (e) => handleDragStart(node, e) : undefined}
             onDragEnd={dragEnabled && node.draggable !== false ? () => setDropState(null) : undefined}

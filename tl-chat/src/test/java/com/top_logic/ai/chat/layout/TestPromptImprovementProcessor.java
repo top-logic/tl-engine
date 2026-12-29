@@ -25,19 +25,16 @@ public class TestPromptImprovementProcessor extends TestCase {
 
 	private static final String AGENT = "TL_PromptImprover";
 
-	private TaskProgressTracker _tracker;
+	private PromptImprovements _improvements;
 
 	@Override
 	protected void setUp() {
-		_tracker = new TaskProgressTracker();
-		_tracker.setPromptImproverAgentName(AGENT);
+		_improvements = new PromptImprovements(AGENT);
 	}
 
-	/** A configured agent plus a successful rewrite leaves the chat transcript untouched. */
+	/** A configured agent plus a successful rewrite answers the rewritten text and leaves no state. */
 	public void testCompletedDoesNotTouchChatOrProcessingState() {
-		int messageCount = _tracker.getChat().getMessages().size();
-
-		Result result = PromptImprovementProcessor.improve(_tracker, "req-1", "  make this clearer  ",
+		Result result = PromptImprovementProcessor.improve(_improvements, "req-1", "  make this clearer  ",
 			name -> AGENT.equals(name), (name, draft, token) -> {
 				assertEquals(AGENT, name);
 				assertEquals("make this clearer", draft);
@@ -47,15 +44,13 @@ public class TestPromptImprovementProcessor extends TestCase {
 		assertEquals("req-1", result.requestId());
 		assertEquals(PromptImprovementProcessor.STATUS_COMPLETED, result.status());
 		assertEquals("Make this clearer and more specific.", result.improvedText());
-		assertEquals(messageCount, _tracker.getChat().getMessages().size());
-		assertFalse(_tracker.hasActiveProcessingState());
-		assertNull(_tracker.getPromptImprovementState());
+		assertNull(_improvements.getState());
 	}
 
 	/** A wrapper around nothing is not a result. */
 	public void testWrapperOnlyAnswerIsRejected() {
 		try {
-			PromptImprovementProcessor.improve(_tracker, "req-wrap", "do it",
+			PromptImprovementProcessor.improve(_improvements, "req-wrap", "do it",
 				name -> AGENT.equals(name), (name, draft, token) -> "\"\"");
 			fail("Expected a failure for an answer that is only a wrapper.");
 		} catch (IllegalStateException expected) {
@@ -150,13 +145,13 @@ public class TestPromptImprovementProcessor extends TestCase {
 
 	private String improved(String draft, String answer) {
 		return PromptImprovementProcessor
-			.improve(_tracker, "req-guard", draft, name -> AGENT.equals(name), (name, text, token) -> answer)
+			.improve(_improvements, "req-guard", draft, name -> AGENT.equals(name), (name, text, token) -> answer)
 			.improvedText();
 	}
 
 	/** Missing configuration is a disabled-feature failure. */
 	public void testDisabledWhenNoAgentConfigured() {
-		_tracker.setPromptImproverAgentName(null);
+		_improvements.setAgentName(null);
 		assertFailure(Failure.DISABLED, "req-2", "improve this");
 	}
 
@@ -189,7 +184,7 @@ public class TestPromptImprovementProcessor extends TestCase {
 
 		Thread worker = new Thread(() -> {
 			try {
-				result.set(PromptImprovementProcessor.improve(_tracker, "req-cancel", "draft",
+				result.set(PromptImprovementProcessor.improve(_improvements, "req-cancel", "draft",
 					name -> true, (name, draft, token) -> {
 						started.countDown();
 						if (!await(cancelled)) {
@@ -206,15 +201,13 @@ public class TestPromptImprovementProcessor extends TestCase {
 		});
 		worker.start();
 		assertTrue("Improve run did not start.", await(started));
-		assertTrue(_tracker.cancelPromptImprovement("req-cancel"));
+		assertTrue(_improvements.cancel("req-cancel"));
 		cancelled.countDown();
 		join(worker);
 
 		assertNull(error.get());
 		assertEquals(PromptImprovementProcessor.STATUS_CANCELLED, result.get().status());
 		assertEquals("", result.get().improvedText());
-		assertFalse(_tracker.hasActiveProcessingState());
-		assertTrue(_tracker.getChat().getMessages().isEmpty());
 	}
 
 	/** A newer request cancels the previous one and treats the old result as stale. */
@@ -225,7 +218,7 @@ public class TestPromptImprovementProcessor extends TestCase {
 		AtomicReference<Result> second = new AtomicReference<>();
 
 		Thread firstWorker = new Thread(() -> {
-			first.set(PromptImprovementProcessor.improve(_tracker, "req-old", "first draft",
+			first.set(PromptImprovementProcessor.improve(_improvements, "req-old", "first draft",
 				name -> true, (name, draft, token) -> {
 					firstStarted.countDown();
 					if (!await(secondDone)) {
@@ -240,7 +233,7 @@ public class TestPromptImprovementProcessor extends TestCase {
 		firstWorker.start();
 		assertTrue("First improve run did not start.", await(firstStarted));
 
-		second.set(PromptImprovementProcessor.improve(_tracker, "req-new", "second draft",
+		second.set(PromptImprovementProcessor.improve(_improvements, "req-new", "second draft",
 			name -> true, (name, draft, token) -> "new result"));
 		secondDone.countDown();
 		join(firstWorker);
@@ -249,15 +242,15 @@ public class TestPromptImprovementProcessor extends TestCase {
 		assertEquals("new result", second.get().improvedText());
 		assertEquals(PromptImprovementProcessor.STATUS_STALE, first.get().status());
 		assertEquals("", first.get().improvedText());
-		assertNull(_tracker.getPromptImprovementState());
+		assertNull(_improvements.getState());
 	}
 
 	/** Cancelling a request ID that is not current is a no-op. */
 	public void testCancelUnknownRequestIsNoop() {
 		CancellationToken token = new CancellationToken();
-		_tracker.replacePromptImprovementState(
-			new TaskProgressTracker.PromptImprovementState("other", token));
-		assertFalse(_tracker.cancelPromptImprovement("missing"));
+		_improvements.replaceState(
+			new PromptImprovements.PromptImprovementState("other", token));
+		assertFalse(_improvements.cancel("missing"));
 		assertFalse(token.isCancelled());
 	}
 
@@ -270,7 +263,7 @@ public class TestPromptImprovementProcessor extends TestCase {
 			java.util.function.Predicate<String> agentExists,
 			InfrastructureAgent.Invocation invocation) {
 		try {
-			PromptImprovementProcessor.improve(_tracker, requestId, draft, agentExists, invocation);
+			PromptImprovementProcessor.improve(_improvements, requestId, draft, agentExists, invocation);
 			fail("Expected " + expected);
 			return null;
 		} catch (PromptImprovementException ex) {

@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<model>
+	<module name="com.top_logic.element.layout.create.TestMoveCreationValues">
+		<class name="Base">
+			<attributes>
+				<property name="firstStorage"
+					type="tl.core:String"
+				/>
+				<property name="first"
+					type="tl.core:String"
+				>
+					<annotations>
+						<storage-algorithm>
+							<fallback-storage
+								fallback-attribute="firstFallback"
+								storage-attribute="firstStorage"
+							/>
+						</storage-algorithm>
+					</annotations>
+				</property>
+				<property name="firstFallback"
+					type="tl.core:String"
+				/>
+				<property name="last"
+					type="tl.core:String"
+				>
+					<annotations>
+						<storage-algorithm>
+							<fallback-storage
+								fallback-attribute="lastFallback"
+								storage-attribute="lastStorage"
+							/>
+						</storage-algorithm>
+					</annotations>
+				</property>
+				<property name="lastStorage"
+					type="tl.core:String"
+				/>
+				<property name="lastFallback"
+					type="tl.core:String"
+				/>
+			</attributes>
+		</class>
+		<class name="A">
+			<generalizations>
+				<generalization type="Base"/>
+			</generalizations>
+		</class>
+		<class name="B">
+			<generalizations>
+				<generalization type="Base"/>
+			</generalizations>
+		</class>
+	</module>
+</model>

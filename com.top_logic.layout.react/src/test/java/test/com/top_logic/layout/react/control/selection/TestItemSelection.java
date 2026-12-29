@@ -116,6 +116,54 @@ public class TestItemSelection extends TestCase {
 		assertSelection("e");
 	}
 
+	/** A click on a locked item changes nothing, whatever is held, in both selection modes. */
+	public void testLockedItemNotSelected() {
+		_selection.setSelectable(item -> !"c".equals(item));
+		assertTrue(_selection.isLocked("c"));
+		assertFalse(_selection.isLocked("b"));
+		assertFalse("Not displayed.", _selection.isLocked("x"));
+		assertEquals(List.of(key("c")), _selection.lockedKeys());
+		for (SelectionMode mode : SelectionMode.values()) {
+			_selection.setMode(mode);
+			select("b", false, false);
+			int reported = _reported.size();
+			select("c", false, false);
+			select("c", true, false);
+			select("c", false, true);
+			assertSelection("b");
+			assertEquals(reported, _reported.size());
+		}
+	}
+
+	/** A range leaves out the locked items, and starts where the last selectable item was clicked. */
+	public void testRangeSkipsLocked() {
+		_selection.setMode(SelectionMode.MULTI);
+		_selection.setSelectable(item -> !"c".equals(item));
+		select("b", false, false);
+		select("c", false, false);
+		select("e", false, true);
+		assertSelection("b", "d", "e");
+	}
+
+	/** Locked items are taken out without a report; others and those not displayed stay. */
+	public void testDropLocked() {
+		_selection.setMode(SelectionMode.MULTI);
+		_selection.setSelection(List.of("a", "c", "x"));
+		_selection.dropLocked();
+		assertSelection("a", "c", "x");
+
+		_selection.setSelectable(item -> "a".equals(item));
+		_selection.dropLocked();
+		assertSelection("a", "x");
+		assertEquals(List.of(key("a")), _published.get(_published.size() - 1));
+		assertEquals(List.of(), _reported);
+
+		_selection.setSelectable(null);
+		assertEquals(List.of(), _selection.lockedKeys());
+		select("c", false, false);
+		assertSelection("c");
+	}
+
 	public void testUnknownKeyIsNoOp() {
 		select("b", false, false);
 		int published = _published.size();

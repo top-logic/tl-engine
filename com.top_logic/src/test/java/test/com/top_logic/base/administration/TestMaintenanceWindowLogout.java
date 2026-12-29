@@ -29,7 +29,7 @@ import com.top_logic.base.accesscontrol.SessionService;
 import com.top_logic.base.administration.MaintenanceWindowManager;
 import com.top_logic.base.administration.MaintenanceWindowTimer;
 import com.top_logic.basic.thread.ThreadContext;
-import com.top_logic.knowledge.gui.layout.TLLayoutServlet;
+import com.top_logic.base.services.simpleajax.PingServlet;
 import com.top_logic.knowledge.service.I18NConstants;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
@@ -180,7 +180,7 @@ public class TestMaintenanceWindowLogout extends BasicTestCase {
 
 	private static InvocationContext newInvocation() throws Exception {
 		ServletRunner runner = new ServletRunner();
-		runner.registerServlet("lpServlet", TLLayoutServlet.class.getName());
+		runner.registerServlet("lpServlet", PingServlet.class.getName());
 		return runner.newClient().newInvocation(new PostMethodWebRequest("http://ignore/lpServlet"));
 	}
 

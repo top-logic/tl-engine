@@ -24,7 +24,8 @@ Modifier). Die Komponente bildet das eine auf das andere ab.
 ## Aktionen
 
 Keine. Ein Avatar ist Anzeige; ein bedienbarer Avatar (Menüauslöser) ist ein Button mit
-`radius-round`, der einen Avatar enthält.
+`radius-round`, der einen Avatar enthält. Im Button hat der Avatar in jeder Größe den Durchmesser
+`--tl-size-control-sm` (24 px normal, 20 px kompakt), damit der Button `--tl-size-control` hoch bleibt.
 
 ## Tokens
 

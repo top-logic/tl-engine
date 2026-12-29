@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { readGenerated, declarationsOf, declarationsOfAll } from './lib/component.mjs';
+import { readGenerated, readComponent, declarationsOf, declarationsOfAll, missingInContract } from './lib/component.mjs';
 
 const T = JSON.parse(readFileSync(new URL('../src/tokens.json', import.meta.url)));
 const decl = (dir, sel, file = `${dir}.css`) => declarationsOf(readGenerated(dir, file), sel) ?? '';
@@ -168,7 +168,7 @@ test('auswählbare Einträge (Q24): Hof beim Zeigen, Markenton und Ring bei aria
     assert.match(decl('layout', `${host}[role="option"]`), /position:\s*relative/, host);
     assert.match(decl('layout', `${host}[role="option"]`), /cursor:\s*pointer/, host);
     assert.match(decl('layout', `${host}[role="option"]`), /transition:\s*box-shadow var\(--tl-duration-fast\) var\(--tl-easing-standard\)/, host);
-    assert.match(decl('layout', `${host}[role="option"]:hover`), /box-shadow:\s*0 0 0 var\(--tl-space-2xs\) var\(--tl-surface-state-hover-strong\)/, host);
+    assert.match(decl('layout', `${host}[role="option"]:not([data-tl-state~="locked"]):hover`), /box-shadow:\s*0 0 0 var\(--tl-space-2xs\) var\(--tl-surface-state-hover-strong\)/, host);
     const ring = decl('layout', `${host}[aria-selected="true"]::after`);
     assert.match(ring, /border:\s*var\(--tl-border-width-md\) solid var\(--tl-border-selected\)/, host);
     assert.match(decl('layout', `${host}[aria-selected="true"]`), /background:\s*var\(--tl-surface-selected\)/, host);
@@ -179,6 +179,20 @@ test('auswählbare Einträge (Q24): Hof beim Zeigen, Markenton und Ring bei aria
   }
   const css = ohneKommentar(readGenerated('layout', 'layout.css'));
   assert.doesNotMatch(css, /--selectable|--selected|--tl-shadow|outline|surface-brand-subtle/);
+});
+
+test('gesperrte Einträge: kein Hof beim Zeigen, gewöhnlicher Zeiger, eine ziehbare Karte behält den Griff', () => {
+  const css = readGenerated('layout', 'layout.css');
+  for (const host of ['.tl-item', '.tl-columns__column']) {
+    assert.equal(declarationsOf(css, `${host}[role="option"]:hover`) ?? '', '', host);
+    // :where(): nicht schwerer als der Griff der Karte in data-grid.css, das im Bundle davor steht.
+    const gesperrt = `:where(${host})[role="option"][data-tl-state~="locked"]`;
+    assert.match(declarationsOf(css, gesperrt) ?? '', /cursor:\s*default/, host);
+    assert.ok(css.indexOf(gesperrt) > css.indexOf(`${host}[role="option"]`), host);
+  }
+  assert.match(decl('data-grid', '.tl-data-grid__card[role="option"][draggable="true"]'), /cursor:\s*grab/);
+  assert.deepEqual(missingInContract(readComponent('layout', 'layout.contract.md'), ['locked', 'data-tl-state~="locked"']), []);
+  assert.deepEqual(missingInContract(readComponent('data-grid', 'data-grid.contract.md'), ['cards[].locked', 'data-tl-state~="locked"']), []);
 });
 
 // Nachtrag 4c (S2): ausgewählt heißt Ring und Haken; die Marke ist dekoratives Element der Hülle, kein Pseudo.
@@ -302,8 +316,9 @@ test('AdaptiveDetail: Behälter des Drawers, Leiste auf size-bar mit Linie', () 
   assert.match(r, /overflow:\s*clip/);
   // Der Behälter beschneidet; der Ring der Schublade darin liegt innen (Abweichung 18, focus-clip).
   assert.match(decl('drawer', '.tl-drawer--container:focus-visible'), /outline-offset:\s*calc\(-1 \* var\(--tl-focus-offset\)\)/);
-  const b = decl('adaptive-detail', '.tl-adaptive-detail__bar');
-  assert.match(b, /min-height:\s*var\(--tl-size-bar\)/);
+  // Abstand und Linie der Leiste teilt sie mit der Breadcrumb in einem Inset (breadcrumb.css, #30940).
+  const b = decl('breadcrumb', '.tl-adaptive-detail__bar');
+  assert.match(b, /padding:\s*0 var\(--tl-space-md\)/);
   assert.match(b, /border-bottom:\s*var\(--tl-border-width-sm\) solid var\(--tl-border-separator\)/);
 });
 

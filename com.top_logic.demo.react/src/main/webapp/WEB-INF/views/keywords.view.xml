@@ -23,126 +23,127 @@
 			type="demo.tickets:Keyword"
 		/>
 	</channels>
-	<split-panel
-		orientation="horizontal"
-		resizable="true"
-	>
-		<panes>
-			<pane
-				min-size="220"
-				size="50"
-				unit="%"
-			>
-				<panel>
-					<title>
-						<en>Keywords</en>
-						<de>Schlagwörter</de>
-					</title>
+	<adaptive-detail selection="keyword">
+		<home-label>
+			<en>Keywords</en>
+			<de>Schlagwörter</de>
+		</home-label>
+		<selector
+			min-size="220"
+			size="50"
+			unit="%"
+		>
+			<panel>
+				<title>
+					<en>Keywords</en>
+					<de>Schlagwörter</de>
+				</title>
+				<commands>
+					<generic-command
+						image="css:bi bi-plus-lg"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>New Keyword</en>
+							<de>Neues Schlagwort</de>
+						</label>
+						<create-transient type="demo.tickets:Keyword">
+							<with-result>
+								<open-dialog
+									bind-input-to="model"
+									dialog-view="keywords-create.view.xml"
+								>
+									<bind
+										channel="selection"
+										to="keyword"
+									/>
+								</open-dialog>
+							</with-result>
+						</create-transient>
+					</generic-command>
+				</commands>
+				<table
+					observed-types="demo.tickets:Keyword,demo.tickets:Ticket"
+					selection="keyword"
+					types="demo.tickets:Keyword"
+				>
+					<columns>
+						<column attribute="name"/>
+						<column attribute="catalog"/>
+						<computed-column name="tickets"
+							type="tl.core:Integer"
+						>
+							<label>
+								<en>Tickets</en>
+								<de>Tickets</de>
+							</label>
+							<value>$row.referers(`demo.tickets:Ticket#keywords`).size()</value>
+						</computed-column>
+					</columns>
+					<rows>all(`demo.tickets:Keyword`)</rows>
+				</table>
+			</panel>
+		</selector>
+		<detail
+			size="50"
+			unit="%"
+		>
+			<panel>
+				<title>
+					<en>Details</en>
+					<de>Details</de>
+				</title>
+				<commands>
+					<generic-command
+						image="css:bi bi-trash"
+						inputs="keyword"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Delete</en>
+							<de>Löschen</de>
+						</label>
+						<confirm expr="#('Delete keyword &quot;{0}&quot;? It is removed from {1} ticket(s).'@en, 'Schlagwort „{0}“ löschen? Es wird aus {1} Ticket(s) entfernt.'@de).fill($keyword.get(`demo.tickets:Keyword#name`), $keyword.referers(`demo.tickets:Ticket#keywords`).size())"/>
+						<delete-object/>
+						<write-channel name="keyword"
+							clear="true"
+						/>
+					</generic-command>
+				</commands>
+				<form id="keywordForm"
+					input="keyword"
+					with-inset="true"
+				>
+					<field attribute="name"/>
+					<field attribute="catalog"/>
 					<commands>
 						<generic-command
-							image="css:bi bi-plus-lg"
+							image="css:bi bi-plus-circle"
 							placement="TOOLBAR"
 						>
 							<label>
-								<en>New Keyword</en>
-								<de>Neues Schlagwort</de>
+								<en>Create</en>
+								<de>Anlegen</de>
 							</label>
-							<create-transient type="demo.tickets:Keyword">
+							<access>
+								<create type="demo.tickets:Keyword"/>
+							</access>
+							<with-transaction>
+								<commitMessage>
+									<en>Created a keyword.</en>
+									<de>Schlagwort angelegt.</de>
+								</commitMessage>
+								<execute-script function="new(`demo.tickets:Keyword`)..set(`demo.tickets:Keyword#name`, 'Keyword ' + (all(`demo.tickets:Keyword`).size() + 1))"/>
 								<with-result>
-									<open-dialog
-										bind-input-to="model"
-										dialog-view="keywords-create.view.xml"
-									>
-										<bind
-											channel="selection"
-											to="keyword"
-										/>
-									</open-dialog>
+									<write-channel name="keyword"/>
+									<enter-edit-mode/>
+									<focus element="keywordForm"/>
 								</with-result>
-							</create-transient>
-						</generic-command>
-						<generic-command
-							image="css:bi bi-trash"
-							inputs="keyword"
-							placement="TOOLBAR"
-						>
-							<label>
-								<en>Delete</en>
-								<de>Löschen</de>
-							</label>
-							<confirm expr="#('Delete keyword &quot;{0}&quot;? It is removed from {1} ticket(s).'@en, 'Schlagwort „{0}“ löschen? Es wird aus {1} Ticket(s) entfernt.'@de).fill($keyword.get(`demo.tickets:Keyword#name`), $keyword.referers(`demo.tickets:Ticket#keywords`).size())"/>
-							<delete-object/>
-							<write-channel name="keyword"
-								clear="true"
-							/>
+							</with-transaction>
 						</generic-command>
 					</commands>
-					<table
-						observed-types="demo.tickets:Keyword,demo.tickets:Ticket"
-						selection="keyword"
-						types="demo.tickets:Keyword"
-					>
-						<columns>
-							<column attribute="name"/>
-							<column attribute="catalog"/>
-							<computed-column name="tickets"
-								type="tl.core:Integer"
-							>
-								<label>
-									<en>Tickets</en>
-									<de>Tickets</de>
-								</label>
-								<value>$row.referers(`demo.tickets:Ticket#keywords`).size()</value>
-							</computed-column>
-						</columns>
-						<rows>all(`demo.tickets:Keyword`)</rows>
-					</table>
-				</panel>
-			</pane>
-			<pane
-				size="50"
-				unit="%"
-			>
-				<panel>
-					<title>
-						<en>Details</en>
-						<de>Details</de>
-					</title>
-					<form id="keywordForm"
-						input="keyword"
-						with-inset="true"
-					>
-						<field attribute="name"/>
-						<field attribute="catalog"/>
-						<commands>
-							<generic-command
-								image="css:bi bi-plus-circle"
-								placement="TOOLBAR"
-							>
-								<label>
-									<en>Create</en>
-									<de>Anlegen</de>
-								</label>
-								<access>
-									<create type="demo.tickets:Keyword"/>
-								</access>
-								<with-transaction>
-									<commitMessage>
-										<en>Created a keyword.</en>
-										<de>Schlagwort angelegt.</de>
-									</commitMessage>
-									<execute-script function="new(`demo.tickets:Keyword`)..set(`demo.tickets:Keyword#name`, 'Keyword ' + (all(`demo.tickets:Keyword`).size() + 1))"/>
-									<with-result>
-										<write-channel name="keyword"/>
-										<enter-edit-mode/>
-										<focus element="keywordForm"/>
-									</with-result>
-								</with-transaction>
-							</generic-command>
-						</commands>
-					</form>
-				</panel>
-			</pane>
-		</panes>
-	</split-panel>
+				</form>
+			</panel>
+		</detail>
+	</adaptive-detail>
 </view>

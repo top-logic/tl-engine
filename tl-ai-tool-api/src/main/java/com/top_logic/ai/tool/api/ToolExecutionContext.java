@@ -6,6 +6,7 @@
 package com.top_logic.ai.tool.api;
 
 import com.top_logic.basic.ExceptionUtil;
+import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.PersistencyLayer;
@@ -80,6 +81,42 @@ public interface ToolExecutionContext {
 	 */
 	default TLObject resolveObject(String id) {
 		throw new IllegalStateException("Resolving an object identifier is a read check, and this"
+			+ " context names no principal to check it for. Execute the tool with the context of an"
+			+ " agent run.");
+	}
+
+	/**
+	 * The file of the model object the given identifier names, if the run's principal may read it.
+	 *
+	 * <p>
+	 * A file travels like an object: the language model names the object carrying the file by the
+	 * identifier a tool result reported, and never sees or writes the content. A tool declaring a
+	 * {@link BinaryData} parameter gets the file resolved through this method before the tool method
+	 * is invoked.
+	 * </p>
+	 *
+	 * <p>
+	 * Which objects carry a file is known to the implementation. An object without a file is reported
+	 * exactly like one the principal may not read and like one that does not exist, see
+	 * {@link #resolveObject(String)}.
+	 * </p>
+	 *
+	 * <p>
+	 * As for {@link #resolveObject(String)}, there is no permissive default: a context that names no
+	 * principal refuses.
+	 * </p>
+	 *
+	 * @param id
+	 *        The identifier, in the form a tool result reports it. Never <code>null</code>.
+	 * @return The file with its name, content type and content; never <code>null</code>.
+	 * @throws IllegalArgumentException
+	 *         If the identifier is malformed, names no object, or names one the principal may not
+	 *         read or that has no file.
+	 * @throws IllegalStateException
+	 *         If this context belongs to no run and therefore names no principal.
+	 */
+	default BinaryData resolveFile(String id) {
+		throw new IllegalStateException("Resolving the identifier of a file is a read check, and this"
 			+ " context names no principal to check it for. Execute the tool with the context of an"
 			+ " agent run.");
 	}

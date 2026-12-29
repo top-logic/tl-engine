@@ -199,7 +199,7 @@ public class ProjectAnalyzer {
 	private void noteKind(LibraryList list) {
 		LibraryKind kind = switch (list.getOrigin()) {
 			case SOURCES -> LibraryKind.CHECKED_IN;
-			case NPM -> LibraryKind.NPM;
+			case NPM, WEBJAR -> LibraryKind.NPM;
 			case MAVEN -> LibraryKind.MAVEN;
 		};
 		list.getComponents().forEach(component -> _kinds.put(component, kind));

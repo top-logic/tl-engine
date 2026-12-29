@@ -101,8 +101,8 @@ public class TestStringColumnTransform extends AbstractBinaryMigrationTest {
 		assertText(fill + "12345678", false, growsToLimit);
 		assertText(fill + "123456789", false, growsAboveLimit);
 		assertText("y".repeat(2 * LIMIT), true, staysLong);
-		// A text that becomes empty keeps its type.
-		assertRow(AbstractFlexDataManager.STRING_TYPE, "", null, staysShort);
+		// A text that becomes empty is stored as empty text, which Oracle distinguishes from null.
+		assertRow(AbstractFlexDataManager.EMPTY_STRING_TYPE, null, null, staysShort);
 
 		widen();
 
@@ -113,6 +113,7 @@ public class TestStringColumnTransform extends AbstractBinaryMigrationTest {
 		refetchNode2();
 		assertEquals(fill + "123456789", node2Item(growsAboveLimit).getAttributeValue(ATTR));
 		assertEquals("y".repeat(2 * LIMIT), node2Item(staysLong).getAttributeValue(ATTR));
+		assertEquals("", node2Item(staysShort).getAttributeValue(ATTR));
 	}
 
 	private void widen() throws Exception {

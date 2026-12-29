@@ -138,8 +138,13 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	 * The control is {@link SSEUpdateQueue#registerControl(ReactCommandTarget) registered} with this
 	 * queue exactly while it is {@link #isAttached() attached}.
 	 * </p>
+	 *
+	 * <p>
+	 * Volatile, like {@link #_rendered} and {@link #_attached}: {@link #sendTransientStateAsync(String,
+	 * Object)} reads them on any thread.
+	 * </p>
 	 */
-	private SSEUpdateQueue _sseQueue;
+	private volatile SSEUpdateQueue _sseQueue;
 
 	/**
 	 * The {@link RoutingParticipant}s contributing a URL segment for this control, beyond the control
@@ -167,7 +172,7 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	 * rendering, {@link #putState} writes directly to the pre-render state map. After rendering,
 	 * it sends SSE patch events to the client.
 	 */
-	private boolean _rendered;
+	private volatile boolean _rendered;
 
 	/** The number of the last {@link #requestFocus() focus request}. */
 	private int _focusRequests;
@@ -175,7 +180,7 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	/**
 	 * Whether this control is currently attached to the displayed UI tree.
 	 */
-	private boolean _attached;
+	private volatile boolean _attached;
 
 	/**
 	 * Whether this control has been disposed via {@link #cleanupTree()}.
@@ -1274,6 +1279,11 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	 * whole together with sending the change, e.g. with {@link #updateStateSilently(Runnable)}.
 	 * </p>
 	 *
+	 * <p>
+	 * Only for the thread processing the window's request; a producer on another thread uses
+	 * {@link #sendTransientStateAsync(String, Object)}.
+	 * </p>
+	 *
 	 * @param key
 	 *        The state key the client reads the value from.
 	 * @param value
@@ -1289,6 +1299,60 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 		} else {
 			sendPatch(Collections.singletonMap(key, value), true);
 		}
+	}
+
+	/**
+	 * Sends a value to the client in a state update of its own, from any thread, without making it
+	 * part of the state.
+	 *
+	 * <p>
+	 * For a control that shows what happens elsewhere while it happens - a process running on a
+	 * thread of its own reports its progress, say: the producer hands each change to the control
+	 * directly, without a request of the window. The value is a change like one of
+	 * {@link #sendTransientState(String, Object)}, and the same rules apply to it: the client applies
+	 * it to what it holds, and every full state of the control the client gets later must contain
+	 * it.
+	 * </p>
+	 *
+	 * <p>
+	 * Unlike {@link #sendTransientState(String, Object)}, the value is never part of a batch: each
+	 * call is one {@link PatchEvent}, enqueued with
+	 * {@link SSEUpdateQueue#enqueueSeparately(PatchEvent)}, so neither another patch of the control
+	 * is merged into it, nor it into another one. Called
+	 * outside an interaction, it is written to the client at once. The client reads it from the
+	 * patches of the control as they arrive (the bridge's {@code subscribe}), because the state a
+	 * component renders merges the patches the client receives at once, and a value of one of them
+	 * would be lost.
+	 * </p>
+	 *
+	 * <p>
+	 * Nothing is sent before the control is rendered and while it is not {@link #isAttached()
+	 * displayed}: the client then holds no component the value could reach, and the full state it
+	 * gets when the control is rendered again carries the change. The caller learns this from the
+	 * result and keeps the value until it can be sent, or discards it. Silent updates
+	 * ({@link #updateStateSilently(Runnable)}) of the window's own thread do not apply.
+	 * </p>
+	 *
+	 * <p>
+	 * The value must be plain data - strings, numbers, booleans, maps, lists, {@link DataObject}s:
+	 * it is serialized on the calling thread, which need not belong to a session of the window.
+	 * </p>
+	 *
+	 * @param key
+	 *        The state key the client reads the value from.
+	 * @param value
+	 *        The value to send.
+	 * @return Whether the value was enqueued for the client.
+	 */
+	protected final boolean sendTransientStateAsync(String key, Object value) {
+		SSEUpdateQueue queue = _sseQueue;
+		if (queue == null || !_rendered || !_attached) {
+			return false;
+		}
+		queue.enqueueSeparately(PatchEvent.create()
+			.setControlId(getID())
+			.setPatch(toJsonString(_reactContext, Collections.singletonMap(key, value))));
+		return true;
 	}
 
 	/**
@@ -1468,6 +1532,10 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 			_rendered = true;
 			// The full state is serialized below; nothing is pending on the client side anymore.
 			_silentChanges = false;
+			if (_sseQueue != null) {
+				// A later patch must reach the client after the state written here.
+				_sseQueue.fullStateWritten(getID());
+			}
 			writer.beginObject();
 			writer.name(ChildControl.CONTROL_ID__PROP);
 			writer.value(getID());

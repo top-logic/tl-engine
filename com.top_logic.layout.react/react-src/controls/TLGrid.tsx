@@ -1,5 +1,6 @@
 import { React, useTLState, rootClassName } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
+import { responsiveColumns } from './gridColumns';
 import { GAPS, useItems } from './items';
 
 /**
@@ -40,18 +41,8 @@ const TLGrid: React.FC<TLCellProps> = ({ controlId }) => {
 
   const style: React.CSSProperties = {};
   if (minColumnWidth) {
-    // Cap the column minimum at the container width so a minimum wider than a narrow
-    // (mobile) viewport collapses to full-width columns instead of overflowing.
-    const cappedMin = `min(${minColumnWidth}, 100%)`;
-    if (maxColumns) {
-      // Raise the column minimum to the width a row of maxColumns columns leaves for one of them
-      // (the gaps between them taken off the container width), so that auto-fit never places more
-      // than maxColumns columns while it still drops columns as the container narrows.
-      const maxColumnsMin = `calc((100% - ${maxColumns - 1} * ${GAP_TOKEN[gap] ?? GAP_TOKEN.default}) / ${maxColumns})`;
-      style.gridTemplateColumns = `repeat(auto-fit, minmax(max(${cappedMin}, ${maxColumnsMin}), 1fr))`;
-    } else {
-      style.gridTemplateColumns = `repeat(auto-fit, minmax(${cappedMin}, 1fr))`;
-    }
+    style.gridTemplateColumns =
+      responsiveColumns('auto-fit', minColumnWidth, maxColumns, GAP_TOKEN[gap] ?? GAP_TOKEN.default);
   } else if (columns) {
     style.gridTemplateColumns = `repeat(${columns}, 1fr)`;
   }

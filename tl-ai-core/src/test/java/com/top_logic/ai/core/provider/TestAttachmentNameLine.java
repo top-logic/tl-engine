@@ -20,6 +20,7 @@ import junit.framework.TestCase;
 import com.top_logic.ai.core.junit.TestResources;
 import com.top_logic.ai.core.message.AssistantMessage;
 import com.top_logic.ai.core.message.ContentPart;
+import com.top_logic.ai.core.message.FileContent;
 import com.top_logic.ai.core.message.ImageContent;
 import com.top_logic.ai.core.message.Message;
 import com.top_logic.ai.core.message.PdfContent;
@@ -180,6 +181,44 @@ public class TestAttachmentNameLine extends TestCase {
 	public void testNameIsCleaned() throws Exception {
 		assertEquals(new TextContent("Attachment \"a 'b'.pdf\":"),
 			sentParts(recording(PdfInput.FILE), pdf("a\n\"b\".pdf")).get(0));
+	}
+
+	/** The line of a stored file names its identifier, with a conversion once in front of the pages. */
+	public void testLineWithIdentifier() throws Exception {
+		PdfContent pdf = new PdfContent(PDF_DATA, "application/pdf", "offer.pdf", "AgentFile:1");
+		ImageContent image =
+			new ImageContent("data:image/png;base64," + IMAGE_DATA, "image/png", null, "AgentFile:2");
+		TextContent pdfLine = new TextContent("Attachment \"offer.pdf\" (AgentFile:1):");
+		TextContent imageLine = new TextContent("Attachment AgentFile:2:");
+
+		assertEquals(List.of(QUESTION, pdfLine, pdf, imageLine, image),
+			sentParts(recording(PdfInput.FILE), QUESTION, pdf, image));
+
+		List<ContentPart> converted = sentParts(recording(PdfInput.CONVERT), QUESTION, pdf, image);
+		assertEquals(8, converted.size());
+		assertEquals(pdfLine, converted.get(1));
+		assertEquals(1, converted.stream().filter(pdfLine::equals).count());
+		assertEquals(imageLine, converted.get(6));
+	}
+
+	/** Every provider sends the text about a file no model reads, in place of the file. */
+	public void testUnreadableFileIsDescribed() throws Exception {
+		FileContent file = new FileContent("AgentFile:3", "data.csv", "text/csv", 17);
+		for (PdfInput pdfInput : PdfInput.values()) {
+			assertEquals(List.of(QUESTION, new TextContent(file.text())),
+				sentParts(recording(pdfInput), QUESTION, file));
+		}
+
+		List<String> bodies = new ArrayList<>();
+		for (AbstractStreamingProvider provider : providers(bodies)) {
+			bodies.clear();
+			build(provider, List.of(user(QUESTION, file)));
+
+			List<String> texts = new ArrayList<>();
+			collectStrings(JsonUtil.parseJsonValue(bodies.get(0)), texts);
+			assertTrue(provider.getClass().getSuperclass().getSimpleName() + ": " + texts,
+				texts.stream().anyMatch(text -> text.contains(file.text())));
+		}
 	}
 
 	/** The messages passed in are not changed. */

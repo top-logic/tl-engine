@@ -65,6 +65,7 @@ import com.top_logic.model.TLObject;
 import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.boundsec.AbstractCommandHandler;
+import com.top_logic.tool.boundsec.BoundCheckerService;
 import com.top_logic.tool.boundsec.CommandHandlerFactory;
 import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.tool.boundsec.commandhandlers.BookmarkService;
@@ -1250,6 +1251,7 @@ public class TestStructuredTextControlMasking extends TestControl {
 			InitialRolesManager.Module.INSTANCE,
 			SecurityConfigurationService.Module.INSTANCE,
 			BookmarkService.Module.INSTANCE,
+			BoundCheckerService.Module.INSTANCE,
 			TypeIndex.Module.INSTANCE,
 			ThemeFactory.Module.INSTANCE,
 			SecureRandomService.Module.INSTANCE,

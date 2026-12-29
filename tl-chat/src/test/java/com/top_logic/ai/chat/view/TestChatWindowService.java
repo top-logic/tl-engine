@@ -22,18 +22,13 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
-import com.top_logic.ai.chat.history.ChatHistoryService;
-import com.top_logic.ai.chat.layout.ChatSessionManager;
-import com.top_logic.ai.chat.layout.ChatSessionRegistry;
-import com.top_logic.ai.chat.layout.TaskProgressTracker;
+import com.top_logic.ai.chat.layout.ConversationRuntimes;
 import com.top_logic.base.accesscontrol.SessionService;
 import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.basic.thread.ThreadContext;
-import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.react.scripting.WindowAccess;
 import com.top_logic.layout.react.window.Interaction;
-import com.top_logic.model.TLObject;
 import com.top_logic.ai.core.agent.RunWindow;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.util.TLContextManager;
@@ -51,8 +46,6 @@ public class TestChatWindowService extends BasicTestCase {
 
 	private static Person owner;
 
-	private static Person other;
-
 	private final List<LiveWindow> _windows = new ArrayList<>();
 
 	@Override
@@ -60,7 +53,6 @@ public class TestChatWindowService extends BasicTestCase {
 		super.setUp();
 		if (owner == null) {
 			owner = TestPerson.createPerson("chat-window-owner");
-			other = TestPerson.createPerson("chat-window-other");
 		}
 	}
 
@@ -155,43 +147,12 @@ public class TestChatWindowService extends BasicTestCase {
 		}
 	}
 
-	/**
-	 * A deleted chat is let go of in every window of its owner, and only there: a window of another
-	 * account that holds a chat of the same id keeps it.
-	 */
-	public void testADeletedChatLeavesTheWindowsOfItsOwnerOnly() throws Exception {
-		TLObject session = ChatHistoryService.createSession("Wird gelöscht", owner);
-		HistoryUtils.updateSessionRevision();
-		String id = session.tHandle().getObjectName().toExternalForm();
-		ChatSessionManager ownersPage = showing(open(owner, "ownersPage"), "page", id);
-		ChatSessionManager ownersDock = showing(open(owner, "ownersDock"), "dock", id);
-		ChatSessionManager othersPage = showing(open(other, "othersPage"), "page", id);
-
-		ChatHistoryService.deleteSession(session);
-
-		assertNull("The owner's page still holds the deleted chat.", ownersPage.getActiveSessionId());
-		assertNull("The owner's dock still holds the deleted chat.", ownersDock.getActiveSessionId());
-		assertEquals("A window of another account lost its chat.", id, othersPage.getActiveSessionId());
-	}
-
 	// --- Fixture ---
 
 	private LiveWindow open(Person account, String windowName) throws Exception {
 		LiveWindow window = LiveWindow.open(account, windowName, null);
 		_windows.add(window);
 		return window;
-	}
-
-	/**
-	 * Registers a conversation in the given window that has the given chat open, as a rendered chat
-	 * element does.
-	 */
-	private static ChatSessionManager showing(LiveWindow window, String conversation, String sessionId) {
-		TaskProgressTracker tracker = new TaskProgressTracker();
-		ChatSessionRegistry.register(window.subSession(), conversation, tracker);
-		ChatSessionManager manager = tracker.getSessionManager();
-		assertTrue("The test needs the chat to be open.", manager.switchSession(sessionId, owner));
-		return manager;
 	}
 
 	/**
@@ -231,6 +192,7 @@ public class TestChatWindowService extends BasicTestCase {
 				ModelService.Module.INSTANCE,
 				SessionService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE,
+				ConversationRuntimes.Module.INSTANCE,
 				ChatWindowService.Module.INSTANCE));
 	}
 }

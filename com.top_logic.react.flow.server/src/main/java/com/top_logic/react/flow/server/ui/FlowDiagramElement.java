@@ -169,18 +169,20 @@ public class FlowDiagramElement implements UIElement {
 		 * TL-Script expression computing the object the empty area of the diagram stands for.
 		 *
 		 * <p>
-		 * When the user leaves no element of the diagram selected - a click or a context menu on
-		 * the empty area, or a click with {@code Ctrl} giving up the last selected element - the
-		 * {@link #getSelection() selection channel} receives this object instead of no value, e.g.
-		 * the object the diagram displays, so that the commands of that object apply. The
+		 * When the user leaves no element of the diagram selected - a click on the empty area, or a
+		 * click with {@code Ctrl} giving up the last selected element - the {@link #getSelection()
+		 * selection channel} receives this object instead of no value, e.g. the object the diagram
+		 * displays, so that the commands of that object apply. A {@code <context-menu>} around the
+		 * diagram opened on the empty area acts on this object, too, and leaves the selection as it
+		 * is. The
 		 * expression sees the same variables as the {@link #getCreateChart() create chart script}:
 		 * the values of the {@link #getInputs() inputs}, followed by the {@link #getHandlers()
-		 * handlers}. It is evaluated at the moment of the click.
+		 * handlers}. It is evaluated at the moment of the click or when the menu opens.
 		 * </p>
 		 *
 		 * <p>
-		 * Without the expression, or when it evaluates to <code>null</code>, the empty area clears
-		 * the selection.
+		 * Without the expression, or when it evaluates to <code>null</code>, a click on the empty area
+		 * clears the selection, and a menu opened there acts on no object.
 		 * </p>
 		 */
 		@Name(EMPTY_AREA_SELECTION)
@@ -232,20 +234,22 @@ public class FlowDiagramElement implements UIElement {
 		 *
 		 * <p>
 		 * A drop is made onto a node or on the diagram as a whole, see
-		 * {@link FlowDropConfig#getTarget()}. A node is the innermost box under the pointer that is
+		 * {@link FlowDropOperationConfig#getTarget()}. A node is the innermost box under the pointer that is
 		 * a drop region ({@code reactFlowDropRegion}) or has a user object; the user object is the
 		 * target of the drop, and a drop region without one stands for the diagram as a whole. The
 		 * point of the drop is the argument {@value DropArguments#X} / {@value DropArguments#Y}:
 		 * relative to the upper left corner of the node, or to the origin of the diagram, in diagram
 		 * units independent of zoom and scrolling - so that an action can place a new node exactly
 		 * where the drop was made. A drop is applied by the first declared entry that accepts it.
-		 * Empty (default) leaves the diagram accepting no drop.
+		 * Beside a {@code <drop>} taking objects dragged out of another element, the entries may be a
+		 * {@code <file-drop>} taking files dragged from outside the browser. Empty (default) leaves
+		 * the diagram accepting no drop.
 		 * </p>
 		 */
 		@Name(DROPS)
 		@DefaultContainer
 		@TreeProperty
-		List<FlowDropConfig> getDrops();
+		List<FlowDropOperationConfig> getDrops();
 
 		/**
 		 * A {@link #getDrops() drop} runs its actions with the {@link DropArguments arguments} of
@@ -385,6 +389,8 @@ public class FlowDiagramElement implements UIElement {
 			for (ViewChannel channel : inputChannels) {
 				control.addCleanupAction(VetoForwarder.forward(channel, selectionChannel));
 			}
+		} else {
+			control.setContextMenuTargets(null, () -> emptyAreaSelection(inputChannels));
 		}
 
 		return control;

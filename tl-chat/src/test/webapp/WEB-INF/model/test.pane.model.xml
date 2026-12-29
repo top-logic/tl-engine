@@ -37,6 +37,18 @@
 					ordered="true"
 					type="Item"
 				/>
+				<reference name="describedParts"
+					composite="true"
+					kind="forwards"
+					multiple="true"
+					navigate="true"
+					ordered="true"
+					type="Item"
+				>
+					<annotations>
+						<main-properties properties="colors"/>
+					</annotations>
+				</reference>
 			</attributes>
 		</class>
 	</module>

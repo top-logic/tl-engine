@@ -20,4 +20,6 @@ public class Icons extends IconsBase {
 
 	public static ThemeImage NULL_DISABLED;
 
+	public static ThemeImage TRUE_DISABLED;
+
 }

@@ -16,8 +16,6 @@ import com.top_logic.layout.scripting.recorder.ref.NamedModel;
 /**
  * Represents a selection in a layout component.
  * 
- * @see com.top_logic.mig.html.SelectionSetModel combines multiple selection 
- *    models.
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */

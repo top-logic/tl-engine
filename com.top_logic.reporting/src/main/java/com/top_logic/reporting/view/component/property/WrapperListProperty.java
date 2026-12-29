@@ -23,7 +23,7 @@ import com.top_logic.layout.form.model.FormFactory;
 import com.top_logic.layout.form.model.SelectField;
 import com.top_logic.model.TLObject;
 import com.top_logic.tool.boundsec.BoundComponent;
-import com.top_logic.tool.boundsec.BoundHelper;
+import com.top_logic.tool.boundsec.BoundCheckerService;
 import com.top_logic.tool.boundsec.BoundObject;
 
 /**
@@ -117,8 +117,8 @@ public abstract class WrapperListProperty extends FilterProperty {
 
 			if (theWrapper != null) {
 				if ((theWrapper instanceof BoundObject && !(theWrapper instanceof FastListElement))
-					&& !BoundHelper.getInstance().allowView((BoundObject) theWrapper,
-						BoundHelper.getInstance().getRootChecker())) {
+					&& !BoundCheckerService.getInstance().allowView((BoundObject) theWrapper,
+						BoundCheckerService.getInstance().getRootChecker())) {
 					continue;
 				}
 

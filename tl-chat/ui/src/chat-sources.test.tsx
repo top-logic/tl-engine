@@ -9,7 +9,6 @@ afterEach(() => resetTLBridge())
 describe('the css-class of the element', () => {
   it('is written on the root after the classes of the section itself', () => {
     setTLState({
-      chatId: 'sources-css-class',
       authenticated: true,
       language: 'en',
       cssClass: 'appSources',

@@ -15,8 +15,8 @@ import com.top_logic.basic.AliasManager;
 import com.top_logic.basic.InteractionContext;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.thread.ThreadContextManager;
-import com.top_logic.mig.html.layout.LayoutUtils;
 import com.top_logic.security.selfservice.I18NConstants;
+import com.top_logic.util.ApplicationURL;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -83,7 +83,7 @@ public class ApplicationAddress {
 			}
 			StringBuilder requestHost = new StringBuilder();
 			try {
-				LayoutUtils.appendHostURL(request, requestHost);
+				ApplicationURL.appendHostURL(request, requestHost);
 			} catch (IOException ex) {
 				// A StringBuilder does not throw.
 				throw new IOError(ex);

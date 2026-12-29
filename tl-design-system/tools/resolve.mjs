@@ -21,6 +21,14 @@ function walk(o, prim) {
     .map(([k, v]) => [k, v && typeof v === 'object' ? walk(v, prim) : deref(v, prim)]));
 }
 
+/**
+ * Ob eine Rolle, die eine Typo-Klasse nennt, belegt ist: in measure (gleich in jeder Dichte) oder in jeder Stufe der
+ * Dichte (die Schrift des Fließtexts folgt der Dichte).
+ */
+export function isTypeRole(T, name) {
+  return name in T.measure || Object.values(T.density).every((d) => name in d);
+}
+
 /** @returns { color:{light,dark}, derived:{light,dark}, effect, measure, density, layer } mit Werten */
 export function resolve(P, T) {
   const prim = primitives(P);

@@ -21,7 +21,6 @@ import com.top_logic.element.layout.meta.TLMetaModelUtil;
 import com.top_logic.element.meta.kbbased.storage.PrimitiveStorage;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.view.ViewContext;
-import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.command.ViewAction;
 import com.top_logic.layout.view.command.WithResultActions;
 import com.top_logic.model.TLAssociationEnd;
@@ -506,11 +505,7 @@ public class ModelEditAction implements ViewAction {
 	 * The current value of the configured container channel, or {@code null} when unavailable.
 	 */
 	private Object container(ReactContext context) {
-		if (_containerChannel == null || !(context instanceof ViewContext viewContext)
-				|| !viewContext.hasChannel(_containerChannel)) {
-			return null;
-		}
-		return viewContext.resolveChannel(new ChannelRef(_containerChannel)).get();
+		return ViewContext.channelValue(context, _containerChannel);
 	}
 
 	/**

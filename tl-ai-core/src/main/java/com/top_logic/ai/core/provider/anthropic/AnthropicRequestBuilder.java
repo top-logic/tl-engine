@@ -34,6 +34,8 @@ import com.top_logic.ai.core.message.UserMessage;
 import com.top_logic.ai.core.provider.DataUris;
 import com.top_logic.ai.core.provider.ProviderException;
 import com.top_logic.ai.core.provider.ProviderRequest;
+import com.top_logic.ai.core.provider.ReasoningLog;
+import com.top_logic.ai.core.provider.ReasoningSetting;
 import com.top_logic.ai.core.provider.ResponseFormat;
 import com.top_logic.ai.core.provider.ToolChoice;
 import com.top_logic.ai.core.provider.anthropic.messages.AnthropicRequest;
@@ -60,6 +62,30 @@ public final class AnthropicRequestBuilder {
 
 	/** Field of a tool definition that is held back until a {@link #TOOL_REFERENCE} names it. */
 	static final String DEFER_LOADING = "defer_loading";
+
+	/** Field of the request's {@code thinking} with the kind of thinking. */
+	private static final String THINKING_TYPE = "type";
+
+	/** {@link #THINKING_TYPE} of a model that decides itself how much it thinks. */
+	private static final String THINKING_ADAPTIVE = "adaptive";
+
+	/** {@link #THINKING_TYPE} of thinking with {@link #THINKING_BUDGET_TOKENS}. */
+	private static final String THINKING_ENABLED = "enabled";
+
+	/** {@link #THINKING_TYPE} that switches thinking off. */
+	private static final String THINKING_DISABLED = "disabled";
+
+	/** Field of the request's {@code thinking} with the token budget. */
+	private static final String THINKING_BUDGET_TOKENS = "budget_tokens";
+
+	/** Model option with the temperature. */
+	private static final String TEMPERATURE = "temperature";
+
+	/** Model option with the nucleus sampling share. */
+	private static final String TOP_P = "topP";
+
+	/** The model options that steer the sampling. */
+	private static final List<String> SAMPLING_OPTIONS = List.of(TEMPERATURE, TOP_P, ProviderRequest.TOP_K);
 
 	private AnthropicRequestBuilder() {
 		// Static utility class.
@@ -92,8 +118,11 @@ public final class AnthropicRequestBuilder {
 		int userRoleCount = countUserRolePositions(messages);
 		int cacheFrom = userRoleCount - Math.min(2, userRoleCount);
 
+		// The Messages API requires the limit; AnthropicMessagesProvider says so, and the agent loop
+		// gives a request to a model without known limit the room its context window leaves.
+		int maxTokens = request.requiredOutputLimit();
 		AnthropicRequest req = AnthropicRequest.create()
-			.setMaxTokens(request.maxOutputTokens())
+			.setMaxTokens(maxTokens)
 			.setStream(true);
 		if (anthropicVersion == null) {
 			req.setModel(request.model());
@@ -101,8 +130,9 @@ public final class AnthropicRequestBuilder {
 			req.setAnthropicVersion(anthropicVersion);
 		}
 
-		writeSamplingParams(req, request.modelOptions());
-		writeThinkingParams(req, request.model(), request.maxOutputTokens(), request.modelOptions());
+		ThinkingParams thinking = thinkingParams(request);
+		writeThinkingParams(req, thinking);
+		writeSamplingParams(req, acceptedOptions(request, thinking));
 
 		if (request.systemPrompt() != null && !request.systemPrompt().isEmpty()) {
 			req.setSystem(List.of(buildSystemBlock(request.systemPrompt(), cacheTtl)));
@@ -456,7 +486,7 @@ public final class AnthropicRequestBuilder {
 	}
 
 	/**
-	 * Writes the thinking configuration for the requested effort.
+	 * Writes the {@link #thinkingParams(ProviderRequest) thinking configuration}.
 	 *
 	 * <p>
 	 * Adaptive thinking asks for the {@code summarized} display. On the models since Opus 4.7 the
@@ -467,71 +497,123 @@ public final class AnthropicRequestBuilder {
 	 * </p>
 	 *
 	 * <p>
-	 * With an effort, a model that {@link #requiresBudgetTokens(String) requires a token budget} gets
-	 * thinking enabled with a budget derived from the effort and the output limit; every other model
-	 * gets adaptive thinking and the effort in the output configuration.
-	 * </p>
-	 *
-	 * <p>
-	 * Without an effort, a model that {@link #thinksUnasked(String) thinks unasked} still gets the
-	 * adaptive configuration: for it, adaptive is what omitting the parameter means anyway, so the
-	 * request only changes what is shown. Every other model is left without thinking.
+	 * A model that {@link #thinksUnasked(String) thinks unasked} gets the adaptive configuration also
+	 * if nothing is wished: for it, adaptive is what omitting the parameter means anyway, so the
+	 * request only changes what is shown.
 	 * </p>
 	 */
-	private static void writeThinkingParams(AnthropicRequest req, String model, int maxOutputTokens,
-			Map<String, Object> modelOptions) {
-		ThinkingParams params = thinkingParams(model, maxOutputTokens, modelOptions);
+	private static void writeThinkingParams(AnthropicRequest req, ThinkingParams params) {
 		if (params == null) {
 			return;
 		}
-		req.setThinking(params.thinking());
+		if (params.thinking() != null) {
+			req.setThinking(params.thinking());
+		}
 		if (params.effort() != null) {
 			putOutputConfig(req, OUTPUT_CONFIG_EFFORT, params.effort());
 		}
 	}
 
 	/**
-	 * The thinking configuration of a Claude model for the requested effort.
+	 * The thinking configuration of a request to a Claude model, translated from its
+	 * {@link ReasoningSetting}.
+	 *
+	 * <ul>
+	 * <li>A level becomes adaptive thinking with the summarized display and the effort in the output
+	 * configuration. A model that {@link #requiresBudgetTokens(String) requires a token budget} gets
+	 * thinking enabled with the budget that belongs to the level.</li>
+	 * <li>Switched off is the type {@code disabled}, which the API takes without any other field.</li>
+	 * <li>A budget becomes thinking enabled with a number of tokens below the output limit.</li>
+	 * <li>Without a setting, or with one the model does not express, only a model that
+	 * {@link #thinksUnasked(String) thinks unasked} gets the adaptive configuration.</li>
+	 * </ul>
 	 *
 	 * <p>
-	 * With an effort, a Haiku model before generation 5 gets thinking enabled with a token budget
-	 * derived from the effort and the output limit; every other model gets adaptive thinking with
-	 * the summarized display and the effort in the output configuration. Without an effort, only a
-	 * model that thinks unasked gets the adaptive configuration.
+	 * Thinking with a budget is left out where the API would refuse the request: with an output limit
+	 * that leaves no room for the least budget, and with a forced tool call.
 	 * </p>
 	 *
 	 * <p>
 	 * Shared by every endpoint that serves Claude in the Messages API's dialect, so that Claude
-	 * thinks the same whichever provider serves it.
+	 * thinks the same whichever provider serves it. The rules look for the Claude family and generation
+	 * in the model ID, so a provider-specific spelling such as {@code eu.anthropic.claude-opus-5-5}
+	 * works as well.
 	 * </p>
 	 *
-	 * @param model
-	 *        The model ID; the rules look for the Claude family and generation in it, so a
-	 *        provider-specific spelling such as {@code eu.anthropic.claude-opus-5-5} works as well.
-	 * @param maxOutputTokens
-	 *        The output limit of the request, from which a token budget is derived.
-	 * @param modelOptions
-	 *        The request's model options, read for {@link ProviderRequest#THINKING_EFFORT}.
+	 * @param request
+	 *        The request, which must have an output limit.
 	 * @return The configuration, <code>null</code> if the request leaves thinking to the model.
 	 */
-	public static ThinkingParams thinkingParams(String model, int maxOutputTokens,
-			Map<String, Object> modelOptions) {
-		Object thinkingEffort = modelOptions.get(ProviderRequest.THINKING_EFFORT);
-		if (thinkingEffort == null) {
+	public static ThinkingParams thinkingParams(ProviderRequest request) {
+		String model = request.model();
+		ReasoningSetting setting = ReasoningSetting.of(request.modelOptions());
+		if (setting == null || setting instanceof ReasoningSetting.Unset) {
 			return thinksUnasked(model) ? new ThinkingParams(adaptiveThinking(), null) : null;
 		}
-		if (requiresBudgetTokens(model)) {
-			int budgetTokens = effortToBudgetTokens(thinkingEffort.toString(), maxOutputTokens);
-			return new ThinkingParams(Map.<String, Object> of("type", "enabled", "budget_tokens", budgetTokens), null);
+		if (setting.isOff()) {
+			return new ThinkingParams(Map.of(THINKING_TYPE, THINKING_DISABLED), null);
 		}
-		return new ThinkingParams(adaptiveThinking(), thinkingEffort.toString());
+		if (setting instanceof ReasoningSetting.Level level) {
+			if (!requiresBudgetTokens(model)) {
+				return new ThinkingParams(adaptiveThinking(), level.name());
+			}
+			return budgetThinking(request, setting, new ReasoningSetting.Budget(level.effort(), 0, null),
+				takesEffortWithBudget(model) ? level.name() : null);
+		}
+		return budgetThinking(request, setting, (ReasoningSetting.Budget) setting, null);
+	}
+
+	private static ThinkingParams budgetThinking(ProviderRequest request, ReasoningSetting setting,
+			ReasoningSetting.Budget budget, String effort) {
+		if (request.toolChoice() == ToolChoice.REQUIRED) {
+			ReasoningLog.ignored(request.model(), setting,
+				"the API takes no thinking budget together with a forced tool call.");
+			return effort == null ? null : new ThinkingParams(null, effort);
+		}
+		int maxOutputTokens = request.requiredOutputLimit();
+		int min = Math.max(MIN_BUDGET_TOKENS, budget.min());
+		if (maxOutputTokens <= min) {
+			ReasoningLog.ignored(request.model(), setting, "the output limit of " + maxOutputTokens
+				+ " tokens leaves no room for the least thinking budget of " + min + " tokens.");
+			return effort == null ? null : new ThinkingParams(null, effort);
+		}
+		int tokens = new ReasoningSetting.Budget(budget.wish(), min, budget.max()).tokens(maxOutputTokens);
+		return new ThinkingParams(
+			Map.of(THINKING_TYPE, THINKING_ENABLED, THINKING_BUDGET_TOKENS, Integer.valueOf(tokens)), effort);
+	}
+
+	/**
+	 * The model options without the ones the API refuses together with the given thinking.
+	 *
+	 * <p>
+	 * A model that thinks takes no {@code top_k} and hardly any value of the temperature and
+	 * {@code top_p}. They are left out where thinking is switched on by the {@link ReasoningSetting}, so
+	 * that a wish never makes a request fail. The options of a model that
+	 * {@link #thinksUnasked(String) thinks unasked} do not depend on the wish and stay as they are.
+	 * </p>
+	 *
+	 * @param thinking
+	 *        The {@link #thinkingParams(ProviderRequest) thinking configuration} of the request.
+	 */
+	public static Map<String, Object> acceptedOptions(ProviderRequest request, ThinkingParams thinking) {
+		Map<String, Object> options = request.modelOptions();
+		if (thinking == null || thinking.thinking() == null || thinksUnasked(request.model())
+			|| THINKING_DISABLED.equals(thinking.thinking().get(THINKING_TYPE))) {
+			return options;
+		}
+		Map<String, Object> result = new LinkedHashMap<>(options);
+		if (result.keySet().removeAll(SAMPLING_OPTIONS)) {
+			ReasoningLog.log("The sampling options " + SAMPLING_OPTIONS.stream().filter(options::containsKey).toList()
+				+ " are not sent to the model '" + request.model() + "': the API does not take them while it thinks.");
+		}
+		return result;
 	}
 
 	/**
 	 * The thinking configuration of a request.
 	 *
 	 * @param thinking
-	 *        The value of the request's {@code thinking} field.
+	 *        The value of the request's {@code thinking} field, <code>null</code> for none.
 	 * @param effort
 	 *        The value of {@link #OUTPUT_CONFIG_EFFORT} in the request's {@code output_config},
 	 *        <code>null</code> for none.
@@ -555,7 +637,7 @@ public final class AnthropicRequestBuilder {
 
 	private static Map<String, Object> adaptiveThinking() {
 		Map<String, Object> thinking = new LinkedHashMap<>();
-		thinking.put("type", "adaptive");
+		thinking.put(THINKING_TYPE, THINKING_ADAPTIVE);
 		thinking.put("display", "summarized");
 		return thinking;
 	}
@@ -581,13 +663,26 @@ public final class AnthropicRequestBuilder {
 	 * adaptive configuration with an effort.
 	 *
 	 * <p>
-	 * True for the Haiku models before {@link #modelGeneration(String) generation} 5, including the
-	 * ones whose name does not state a generation in the {@code haiku-<n>} form (e.g.
-	 * {@code claude-3-5-haiku-20241022}). Haiku 5.x and all other models think adaptively.
+	 * True for the Haiku models before {@link #modelGeneration(String) generation} 5, for the Opus and
+	 * Sonnet models before version 4.6, and for the models of version 3, whose name does not state the
+	 * version in the {@code <family>-<n>} form (e.g. {@code claude-3-5-haiku-20241022}). All other
+	 * models think adaptively.
 	 * </p>
 	 */
 	static boolean requiresBudgetTokens(String model) {
-		return model.contains(HAIKU) && modelGeneration(model) < 5;
+		int generation = modelGeneration(model);
+		if (model.contains(HAIKU)) {
+			return generation < 5;
+		}
+		return model.contains(CLAUDE_3) || (generation == 4 && modelMinorVersion(model) < 6);
+	}
+
+	/**
+	 * Whether a model that {@link #requiresBudgetTokens(String) requires a token budget} takes an effort
+	 * beside it, which only Opus 4.5 does.
+	 */
+	private static boolean takesEffortWithBudget(String model) {
+		return model.contains(OPUS) && modelGeneration(model) == 4 && modelMinorVersion(model) == 5;
 	}
 
 	/**
@@ -636,6 +731,11 @@ public final class AnthropicRequestBuilder {
 
 	private static final String HAIKU = "haiku";
 
+	private static final String OPUS = "opus";
+
+	/** Start of the names of the models of version 3. */
+	private static final String CLAUDE_3 = "claude-3";
+
 	/**
 	 * The major and, if present, the minor version of an Opus, Sonnet or Haiku model name, see
 	 * {@link #modelGeneration(String)} and {@link #modelMinorVersion(String)}.
@@ -643,23 +743,15 @@ public final class AnthropicRequestBuilder {
 	private static final Pattern MODEL_GENERATION =
 		Pattern.compile("(?:opus|sonnet|haiku)-(\\d{1,2})(?!\\d)(?:[-.](\\d{1,2})(?!\\d))?");
 
-	private static int effortToBudgetTokens(String effort, int maxOutputTokens) {
-		double fraction = switch (effort) {
-			case "low" -> 0.25;
-			case "medium" -> 0.5;
-			case "high" -> 0.75;
-			case "max" -> 1.0;
-			default -> 0.5;
-		};
-		return Math.max(1024, (int) (maxOutputTokens * fraction));
-	}
+	/** The least thinking budget the Messages API accepts. */
+	static final int MIN_BUDGET_TOKENS = 1024;
 
 	private static void writeSamplingParams(AnthropicRequest req, Map<String, Object> modelOptions) {
-		Object temperature = modelOptions.get("temperature");
+		Object temperature = modelOptions.get(TEMPERATURE);
 		if (temperature != null) {
 			req.setTemperature(Double.parseDouble(temperature.toString()));
 		}
-		Object topP = modelOptions.get("topP");
+		Object topP = modelOptions.get(TOP_P);
 		if (topP != null) {
 			req.setTopP(Double.parseDouble(topP.toString()));
 		}

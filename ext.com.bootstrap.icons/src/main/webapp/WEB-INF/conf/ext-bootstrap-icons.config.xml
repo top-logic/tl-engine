@@ -5,7 +5,7 @@
 	</services>
 
 	<configs>
-		<config config:interface="com.top_logic.layout.form.control.IconInputControl$Config">
+		<config config:interface="com.top_logic.gui.config.IconLibraryConfig">
 			<resources>
 				<resource name="bootstrap-icons" resource="/style/bootstrapIconIndex.json">
 					<icon-mappings>

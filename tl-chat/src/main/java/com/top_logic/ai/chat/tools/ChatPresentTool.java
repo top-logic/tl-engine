@@ -7,7 +7,7 @@ package com.top_logic.ai.chat.tools;
 
 import java.util.Set;
 
-import com.top_logic.ai.chat.view.ChatViewBinding;
+import com.top_logic.ai.chat.view.ChatWindowOffers;
 import com.top_logic.ai.chat.view.ChatWindowService;
 import com.top_logic.ai.tool.api.ToolExecutionContext;
 import com.top_logic.base.context.TLSubSessionContext;
@@ -40,7 +40,7 @@ import com.top_logic.util.TLContextManager;
  * of this window named can be written, and only while that element is displayed. The model need not
  * know its name - a page offering exactly one is written without one - and a name the page does not
  * offer is refused with the list of the ones it does. See
- * {@link ChatViewBinding#presentable(com.top_logic.basic.col.TypedAnnotatable, String, Person)}. Only
+ * {@link ChatWindowOffers#presentable(com.top_logic.basic.col.TypedAnnotatable, String, Person)}. Only
  * the chats of the run's own account count: a run of the person signed in to the window before
  * writes nothing into the page of the person signed in now.</li>
  * <li><b>The window.</b> The value is written in the sub-session of the browser window the run
@@ -106,7 +106,7 @@ public class ChatPresentTool extends PresentTool {
 		if (!ChatWindowService.hasWindow(window)) {
 			return NO_PAGE;
 		}
-		if (ChatViewBinding.presentableNames(window, runAccount(context)).isEmpty()) {
+		if (ChatWindowOffers.presentableNames(window, runAccount(context)).isEmpty()) {
 			return NO_PLACE;
 		}
 		return null;
@@ -159,7 +159,7 @@ public class ChatPresentTool extends PresentTool {
 		// Read once, and asked again rather than taken from the offer: the elements of a page come and
 		// go while the run works.
 		Person account = runAccount(context);
-		Set<String> allowed = ChatViewBinding.presentableNames(window, account);
+		Set<String> allowed = ChatWindowOffers.presentableNames(window, account);
 		if (allowed.isEmpty()) {
 			return NO_PLACE;
 		}
@@ -171,7 +171,7 @@ public class ChatPresentTool extends PresentTool {
 			}
 			name = allowed.iterator().next();
 		}
-		ViewChannel target = ChatViewBinding.presentable(window, name, account);
+		ViewChannel target = ChatWindowOffers.presentable(window, name, account);
 		if (target == null) {
 			return "Nothing was presented: channel '" + name + "' cannot be written here. This page offers: "
 				+ String.join(", ", allowed) + ".";

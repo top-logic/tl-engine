@@ -7,23 +7,20 @@ package com.top_logic.tool.execution;
 
 import java.util.Map;
 
-import com.top_logic.mig.html.layout.LayoutComponent;
+import com.top_logic.tool.execution.service.ApprovalContext;
 
 /**
  * This class disables commands if the model of the component is null.
  * 
  * @author    <a href=mailto:fsc@top-logic.com>fsc</a>
  */
-public class NullModelHidden implements ExecutabilityRule {
+public final class NullModelHidden implements ExecutabilityCheck {
 
 	/** Singleton instance of {@link NullModelHidden}. */
 	public static final NullModelHidden INSTANCE = new NullModelHidden();
 	
-	/** 
-	 * @see com.top_logic.tool.execution.ExecutabilityRule#isExecutable(com.top_logic.mig.html.layout.LayoutComponent, Object, Map)
-	 */
 	@Override
-	public ExecutableState isExecutable(LayoutComponent component, Object model, Map<String, Object> someValues) {
+	public ExecutableState isExecutable(ApprovalContext context, Object model, Map<String, Object> someValues) {
 		if (model == null) {
 			return ExecutableState.NOT_EXEC_HIDDEN;
 		}

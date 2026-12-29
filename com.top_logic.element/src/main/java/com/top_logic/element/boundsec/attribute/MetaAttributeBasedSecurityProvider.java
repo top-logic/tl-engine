@@ -19,11 +19,10 @@ import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.layout.security.AccessChecker;
 import com.top_logic.layout.security.DispatchingSecurityProvider;
 import com.top_logic.layout.security.SecurityProvider;
-import com.top_logic.layout.table.component.TableComponent;
 
 /**
- * The {@link MetaAttributeBasedSecurityProvider} can be used in {@link TableComponent}s (to
- * protect table columns) and in other scenarios to protect the access to model attributes and to
+ * The {@link MetaAttributeBasedSecurityProvider} can be used in tables (to
+ * protect their columns) and in other scenarios to protect the access to model attributes and to
  * other properties that are mapped to model attributes.
  * 
  * @author    <a href="mailto:tsa@top-logic.com">tsa</a>
@@ -32,8 +31,15 @@ public class MetaAttributeBasedSecurityProvider extends DispatchingSecurityProvi
 	
 	/** Configuration options for {@link MetaAttributeBasedSecurityProvider}. */
 	public interface Config extends PolymorphicConfiguration<SecurityProvider> {
+
+		/** @see #getProtectAll() */
+		String PROTECT_ALL = "protectAll";
+
+		/** @see #getProtected() */
+		String PROTECTED = "protected";
+
 		/** Whether all columns are protected, even those not listed in {@link #getProtected()}. */
-		@Name(TableComponent.XML_CONF_KEY_PROTECT_ALL)
+		@Name(PROTECT_ALL)
 		@BooleanDefault(false)
 		boolean getProtectAll();
 
@@ -45,7 +51,7 @@ public class MetaAttributeBasedSecurityProvider extends DispatchingSecurityProvi
 		 * access to the property is checked against the access to the given attribute.
 		 * </p>
 		 */
-		@Name(TableComponent.XML_CONF_KEY_PROTECTED)
+		@Name(PROTECTED)
 		@Mandatory
 		String getProtected();
 	}

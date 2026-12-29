@@ -12,7 +12,6 @@ import java.util.TreeSet;
 
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolGroups;
-import com.top_logic.ai.tool.api.registry.ToolRegistryService;
 import com.top_logic.basic.func.Function0;
 
 /**
@@ -20,7 +19,7 @@ import com.top_logic.basic.func.Function0;
  *
  * <p>
  * Group names are an open string space by design, so this is a list of what is <em>known</em> rather
- * than of what is legal: the groups the framework ships, the groups the registered tools declare, and
+ * than of what is legal: the groups the framework ships, the groups the {@link PolicyTools} declare, and
  * the groups the policy in effect assigns tools to. A name outside all three is almost always a typo,
  * which is what {@code AiToolAccessService} warns about at boot.
  * </p>
@@ -32,11 +31,9 @@ public class AllToolGroups extends Function0<List<String>> {
 	@Override
 	public List<String> apply() {
 		Set<String> groups = new TreeSet<>(ToolGroups.ALL);
-		if (ToolRegistryService.Module.INSTANCE.isActive()) {
-			for (Tool tool : ToolRegistryService.getInstance().getTools()) {
-				if (!tool.group().isBlank()) {
-					groups.add(tool.group());
-				}
+		for (Tool tool : PolicyTools.getTools()) {
+			if (!tool.group().isBlank()) {
+				groups.add(tool.group());
 			}
 		}
 		if (AiToolAccessService.Module.INSTANCE.isActive()) {

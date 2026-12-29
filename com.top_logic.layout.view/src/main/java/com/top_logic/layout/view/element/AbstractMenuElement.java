@@ -7,7 +7,6 @@ package com.top_logic.layout.view.element;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import com.top_logic.basic.config.ConfigurationItem;
@@ -36,10 +35,10 @@ import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ChannelRefFormat;
-import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ObservingChannels;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.CommandGroupSource;
+import com.top_logic.layout.view.command.ContextMenuChannels;
 import com.top_logic.layout.view.command.MenuRegionControl;
 import com.top_logic.layout.view.command.MenuTrigger;
 import com.top_logic.layout.view.command.PageCommandSource;
@@ -54,8 +53,9 @@ import com.top_logic.util.Resources;
  *
  * <p>
  * The element's children are its menu region: the DOM they render is what the user acts on to open
- * the menu. The commands become a single {@link ContextMenuContribution} bound to a target channel,
- * and the enclosing frame's {@link ContextMenuOpener} renders and dispatches them.
+ * the menu. The commands become {@link ContextMenuContribution}s, which the enclosing frame's
+ * {@link ContextMenuOpener} renders and dispatches. A command finds what it acts on in the channels
+ * it names in its {@code inputs}.
  * </p>
  *
  * @implNote A subclass contributes the decisions that separate the concrete menus:
@@ -70,32 +70,10 @@ import com.top_logic.util.Resources;
 public abstract class AbstractMenuElement extends CommandCarrierElement {
 
 	/**
-	 * Default channel name used when no explicit {@code input} reference is configured.
-	 */
-	public static final String DEFAULT_TARGET_CHANNEL = "contextTarget";
-
-	/**
 	 * Configuration for {@link AbstractMenuElement}.
 	 */
 	@TypeIcon("css:bi bi-menu-button-wide")
 	public interface Config extends CommandCarrierElement.Config {
-
-		/** Configuration name for {@link #getInput()}. */
-		String INPUT = "input";
-
-		/**
-		 * Optional reference to an existing channel that carries the menu target value.
-		 *
-		 * <p>
-		 * When unset, the menu has a target channel of its own, named
-		 * {@link AbstractMenuElement#DEFAULT_TARGET_CHANNEL} and visible only to its commands and its
-		 * content.
-		 * </p>
-		 */
-		@Name(INPUT)
-		@Nullable
-		@Format(ChannelRefFormat.class)
-		ChannelRef getInput();
 
 		/** Configuration name for {@link #getIdentityName()}. */
 		String IDENTITY_NAME = "identity-name";
@@ -280,6 +258,18 @@ public abstract class AbstractMenuElement extends CommandCarrierElement {
 	protected abstract List<CommandModel> menuCommands(List<ViewCommandModel> models);
 
 	/**
+	 * Creates the channels telling the commands of a menu what it was opened on, or answers
+	 * {@code null} for a menu that is opened on itself instead of on an element of its content.
+	 *
+	 * <p>
+	 * Called once for each control built.
+	 * </p>
+	 */
+	protected ContextMenuChannels createTargetChannels() {
+		return null;
+	}
+
+	/**
 	 * Whether the region built from this element's children is hidden while the menu has no entry
 	 * to offer.
 	 *
@@ -306,25 +296,15 @@ public abstract class AbstractMenuElement extends CommandCarrierElement {
 					+ "a menu element must be nested inside a frame that provides one.");
 		}
 
-		ChannelRef inputRef = _config.getInput();
-		ViewContext context;
-		ViewChannel targetChannel;
-		if (inputRef == null) {
-			// The channel of this menu alone: the menu can be built again in the same context, and
-			// several menus can stand side by side.
-			targetChannel = new DefaultViewChannel(DEFAULT_TARGET_CHANNEL);
-			context = outerContext.withLocalChannel(DEFAULT_TARGET_CHANNEL, targetChannel);
-		} else {
-			context = outerContext;
-			targetChannel = context.resolveChannel(inputRef);
+		ViewContext context = outerContext;
+		ContextMenuChannels targetChannels = createTargetChannels();
+		if (targetChannels != null) {
+			context = targetChannels.install(context);
 		}
 
 		List<ViewCommandModel> commandModels = buildCommandModels(context);
 
 		ReactControl content = createRegionContent(context);
-
-		Consumer<Object> setter = target -> targetChannel.set(target);
-		Supplier<Object> targetSupplier = () -> targetChannel.get();
 
 		// One contribution per group of entries, because the opener draws a separator between
 		// contributions and heads each labelled one: each source is one (the sources of a page
@@ -341,24 +321,24 @@ public abstract class AbstractMenuElement extends CommandCarrierElement {
 				// The sources of a page share one page, so the menu shows them behind one row.
 				MenuPage page = new MenuPage(heading(pageSource.getLabel()), pageSource.getImage());
 				for (ViewCommandSource inner : pageSource.getSources()) {
-					contributions.add(new ContextMenuContribution(setter, commands(context, inner, groupModels),
+					contributions.add(ContextMenuContribution.untargeted(commands(context, inner, groupModels),
 						heading(inner.getLabel()), page));
 				}
 			} else {
-				contributions.add(new ContextMenuContribution(setter, commands(context, source, groupModels),
-					heading(source.getLabel())));
+				contributions.add(ContextMenuContribution.untargeted(commands(context, source, groupModels),
+					heading(source.getLabel()), null));
 			}
 		}
 
 		for (CommandGroupSource group : _groups) {
-			contributions.add(new ContextMenuContribution(setter, commands(context, group, groupModels),
-				heading(group.getLabel())));
+			contributions.add(ContextMenuContribution.untargeted(commands(context, group, groupModels),
+				heading(group.getLabel()), null));
 		}
 
-		contributions.add(new ContextMenuContribution(setter, menuCommands(commandModels)));
+		contributions.add(ContextMenuContribution.untargeted(menuCommands(commandModels), null, null));
 
-		MenuRegionControl region = new MenuRegionControl(context, content, contributions, targetSupplier,
-			opener, getTrigger(), identityHeader(context), hideWhileEmpty());
+		MenuRegionControl region = new MenuRegionControl(context, content, contributions, opener,
+			getTrigger(), identityHeader(context), targetChannels, hideWhileEmpty());
 		region.setCssClass(_config.getCssClass());
 
 		// Lazy attach on render, cleanup on dispose. The grouped entries are commands of this
@@ -367,10 +347,8 @@ public abstract class AbstractMenuElement extends CommandCarrierElement {
 		allModels.addAll(groupModels);
 		registerLifecycle(context, allModels, region);
 
-		if (inputRef == null) {
-			// The default target channel is the menu's own; a configured input belongs to the view
-			// declaring it.
-			ObservingChannels.observeWhileDisplayed(region, List.of(targetChannel), context);
+		if (targetChannels != null) {
+			ObservingChannels.observeWhileDisplayed(region, targetChannels.channels(), context);
 		}
 
 		return region;

@@ -13,7 +13,7 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Ref;
 import com.top_logic.basic.config.annotation.Step;
 import com.top_logic.basic.config.annotation.TagName;
-import com.top_logic.element.layout.meta.TLStructuredTypeFormBuilder.EditModel;
+import com.top_logic.element.layout.meta.TLStructuredTypeEditModel;
 import com.top_logic.layout.form.values.edit.annotation.ItemDisplay;
 import com.top_logic.layout.form.values.edit.annotation.ItemDisplay.ItemDisplayType;
 import com.top_logic.model.TLStructuredType;
@@ -66,7 +66,7 @@ public interface PDFExportAnnotation extends TLTypeAnnotation, FormContextDefini
 	 */
 	@Name(EDITED_TYPE)
 	@Hidden
-	@DerivedRef(steps = { @Step(ANNOTATED), @Step(value = EditModel.EDITED_TYPE, type = EditModel.class) })
+	@DerivedRef(steps = { @Step(ANNOTATED), @Step(value = TLStructuredTypeEditModel.EDITED_TYPE, type = TLStructuredTypeEditModel.class) })
 	TLStructuredType getEditedType();
 
 }

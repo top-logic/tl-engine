@@ -11,7 +11,7 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.tool.execution.ExecutableState;
-import com.top_logic.tool.execution.IDEOnly;
+import com.top_logic.tool.execution.DeveloperTools;
 
 /**
  * {@link ViewExecutabilityRule} for a command that is not available in a
@@ -25,7 +25,7 @@ import com.top_logic.tool.execution.IDEOnly;
  * its data, such as the View Designer writing view files.
  * </p>
  *
- * @implNote Asks {@link IDEOnly#isAllowed()}, so a command gated by this rule is available under
+ * @implNote Asks {@link DeveloperTools#isIDEToolingAllowed()}, so a command gated by this rule is available under
  *           exactly the conditions of the IDE commands of the classic UI.
  */
 public class DevelopmentOnly implements ViewExecutabilityRule {
@@ -61,6 +61,6 @@ public class DevelopmentOnly implements ViewExecutabilityRule {
 
 	@Override
 	public ExecutableState isExecutable(Object input) {
-		return IDEOnly.isAllowed() ? ExecutableState.EXECUTABLE : ExecutableState.NOT_EXEC_HIDDEN;
+		return DeveloperTools.isIDEToolingAllowed() ? ExecutableState.EXECUTABLE : ExecutableState.NOT_EXEC_HIDDEN;
 	}
 }

@@ -18,7 +18,7 @@ import com.top_logic.basic.config.script.ScriptWithoutSecurity;
  * The sort of application objects that must be understood by an implementation
  * of this interface is defined by the class that declares a
  * {@link LabelProvider} in its interface. For an example, see
- * {@link com.top_logic.layout.form.model.SelectField#setOptionLabelProvider(LabelProvider)}.
+ * the labels of the options of a select field.
  * </p>
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>

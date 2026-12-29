@@ -13,7 +13,6 @@ import com.top_logic.element.meta.form.EditContext;
 import com.top_logic.element.meta.form.overlay.TLFormObject;
 import com.top_logic.element.meta.kbbased.filtergen.AttributedValueFilter;
 import com.top_logic.element.meta.kbbased.filtergen.Generator;
-import com.top_logic.layout.form.FormMember;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
@@ -184,7 +183,7 @@ public class SimpleEditContext implements EditContext {
 	}
 
 	@Override
-	public String getConfigKey(FormMember field) {
+	public String getConfigKey() {
 		return TLModelUtil.qualifiedName(getAttribute());
 	}
 

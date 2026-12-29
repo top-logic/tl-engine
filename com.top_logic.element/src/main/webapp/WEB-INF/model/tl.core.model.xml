@@ -8,6 +8,7 @@
 					implementation-package="com.top_logic.model.core.generated"
 					interface-package="com.top_logic.model.core"
 				/>
+				<fulltext-relevant value="false"/>
 			</annotations>
 			<types>
 				<datatype name="Boolean" db_type="bit" db_size="1" kind="Boolean">

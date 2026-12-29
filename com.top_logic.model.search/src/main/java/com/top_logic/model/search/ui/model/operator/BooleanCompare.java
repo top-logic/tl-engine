@@ -11,8 +11,6 @@ import com.top_logic.basic.UnreachableAssertion;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Derived;
 import com.top_logic.basic.config.annotation.Name;
-import com.top_logic.layout.form.template.util.ResourceDisplay;
-import com.top_logic.layout.form.values.edit.annotation.UseTemplate;
 import com.top_logic.model.TLPrimitive;
 import com.top_logic.model.TLType;
 import com.top_logic.model.search.expr.SearchExpression;
@@ -23,7 +21,6 @@ import com.top_logic.model.search.ui.model.exec.ExpressionBuilder;
  * 
  * @author <a href="mailto:jst@top-logic.com">Jan Stolzenburg</a>
  */
-@UseTemplate(ResourceDisplay.class)
 public interface BooleanCompare extends PrimitiveValueCompare<BooleanCompare.Impl> {
 
 	/**

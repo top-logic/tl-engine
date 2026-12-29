@@ -5,6 +5,7 @@
  */
 package com.top_logic.ai.core.security;
 
+import java.util.Date;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -17,6 +18,7 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
+import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.thread.InContext;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.knowledge.service.PersistencyLayer;
@@ -24,16 +26,20 @@ import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.security.SecurityConfigurationService;
+import com.top_logic.ai.core.execution.model.AgentSession;
+import com.top_logic.ai.core.execution.model.ArchivedPage;
+import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.ai.core.screenshots.ScreenshotFixtures;
 import com.top_logic.ai.core.screenshots.ScreenshotService;
 import com.top_logic.ai.core.screenshots.model.Screenshot;
 import com.top_logic.tool.boundsec.manager.AccessManager;
+import com.top_logic.tool.boundsec.wrap.BoundedRole;
 import com.top_logic.util.model.ModelService;
 
 /**
  * The shipped read policy for the perceivable binaries of this module (issue #227): <b>the owner,
- * plus administrators</b>, and administrators and the system alone for a binary whose owner could
- * not be resolved.
+ * whoever may read the conversation, and administrators</b>, and administrators and the system alone
+ * for a binary whose owner could not be resolved, in a conversation nobody else may read.
  *
  * <p>
  * Asserted through {@link ModelSecurity#canRead(TLObject)}, the seam {@code ViewDocumentTool} asks
@@ -66,7 +72,10 @@ public class TestPerceivableBinaryReadPolicy extends BasicTestCase {
 		0x42, 0x60, (byte) 0x82
 	};
 
-	/** The three accounts and the two objects, made once: no test here changes them. */
+	/** The role of the test configuration that may read a conversation. */
+	private static final String CHAT_READER_ROLE = "TestChatReader";
+
+	/** The accounts and the objects, made once: no test here changes them. */
 	private static Person owner;
 
 	private static Person stranger;
@@ -77,6 +86,15 @@ public class TestPerceivableBinaryReadPolicy extends BasicTestCase {
 
 	private static Screenshot orphanShot;
 
+	/** A page read in the conversation of {@link #ownedShot}. */
+	private static ArchivedPage sharedPage;
+
+	/** A page no conversation is recorded for. */
+	private static ArchivedPage ownedPage;
+
+	/** Holds a role of the application on both conversations that lets the account read them. */
+	private static Person reader;
+
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
@@ -86,6 +104,7 @@ public class TestPerceivableBinaryReadPolicy extends BasicTestCase {
 		owner = TestPerson.createPerson("binary-policy-owner");
 		stranger = TestPerson.createPerson("binary-policy-stranger");
 		administrator = TestPerson.createPerson("binary-policy-admin");
+		reader = TestPerson.createPerson("binary-policy-reader");
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
 			administrator.setAdmin(true);
 			tx.commit();
@@ -98,8 +117,26 @@ public class TestPerceivableBinaryReadPolicy extends BasicTestCase {
 			// The unattended capture: taken in a background session, which has no owner.
 			orphanShot = screenshots.createScreenshot(ScreenshotFixtures.newSession(null), "unattended.png",
 				PNG_BYTES, "https://example.com/");
+
+			AgentSession chat = (AgentSession) ownedShot.tContainer();
+			sharedPage = page("shared");
+			ownedPage = page("owned");
+			chat.addArchivedPage(sharedPage);
+			BoundedRole role = BoundedRole.getRoleByName(CHAT_READER_ROLE);
+			BoundedRole.assignRole(chat, reader, role);
+			BoundedRole.assignRole(orphanShot.tContainer(), reader, role);
 			tx.commit();
 		}
+	}
+
+	private static ArchivedPage page(String handle) {
+		ArchivedPage result = TlAiExecutionFactory.getInstance().createArchivedPage();
+		result.setHandle("binary-policy-" + handle);
+		result.setUrl("https://example.com/");
+		result.setFetchedAt(new Date());
+		result.setContent(BinaryDataFactory.createBinaryData(PNG_BYTES));
+		result.setOwner(owner);
+		return result;
 	}
 
 	/**
@@ -124,6 +161,35 @@ public class TestPerceivableBinaryReadPolicy extends BasicTestCase {
 	public void testForeignScreenshotIsNotReadable() {
 		assertFalse("A screenshot is the capturing account's own material.",
 			readAccessOf(stranger).canRead(ownedShot));
+	}
+
+	/**
+	 * Whoever may read the conversation sees its screenshots, also of an unattended run, and may not
+	 * change them.
+	 */
+	public void testReaderOfTheConversationReadsItsScreenshots() {
+		for (Screenshot screenshot : List.of(ownedShot, orphanShot)) {
+			assertTrue(readAccessOf(reader).canRead(screenshot));
+			assertTrue(readAccessOf(reader).canRead(screenshot, screenshot.tType().getPart(Screenshot.IMAGE_ATTR)));
+			assertFalse(readAccessOf(reader).canWrite(screenshot));
+			assertFalse(readAccessOf(reader).canDelete(screenshot));
+		}
+	}
+
+	/**
+	 * An archived page is read by its owner and by whoever may read a conversation it was read in; one
+	 * without a conversation is its owner's.
+	 */
+	public void testArchivedPage() {
+		assertTrue(readAccessOf(owner).canRead(sharedPage));
+		assertTrue(readAccessOf(reader).canRead(sharedPage));
+		assertTrue(readAccessOf(administrator).canRead(sharedPage));
+		assertFalse(readAccessOf(reader).canWrite(sharedPage));
+		assertFalse(readAccessOf(reader).canDelete(sharedPage));
+		assertFalse(readAccessOf(stranger).canRead(sharedPage));
+
+		assertTrue(readAccessOf(owner).canRead(ownedPage));
+		assertFalse(readAccessOf(reader).canRead(ownedPage));
 	}
 
 	/** An administrator may, by bypassing the check rather than by a grant naming them. */

@@ -8,20 +8,20 @@ package com.top_logic.tool.execution;
 import java.util.Map;
 
 import com.top_logic.layout.component.ComponentUtil;
-import com.top_logic.mig.html.layout.LayoutComponent;
+import com.top_logic.tool.execution.service.ApprovalContext;
 
 /**
  * Say hidden if the model of a component is a wrapper that is not in the revision.
  * 
  * @author <a href="mailto:mga@top-logic.com">Michael Gänsler</a>
  */
-public abstract class HistoricDataExecRule implements ExecutabilityRule {
+public abstract class HistoricDataExecRule implements ExecutabilityCheck {
 
 	protected HistoricDataExecRule() {
 	}
 
     @Override
-	public ExecutableState isExecutable(LayoutComponent aComponent, Object model, Map<String, Object> someValues) {
+	public final ExecutableState isExecutable(ApprovalContext context, Object model, Map<String, Object> someValues) {
 		boolean historicModel = ComponentUtil.isHistoric(model);
 
 		// FIXME KBU/BHU add a check if wrapper exists in current revision!
@@ -35,7 +35,7 @@ public abstract class HistoricDataExecRule implements ExecutabilityRule {
 	 *        The model of the component. It is a current model.
 	 * 
 	 * @return Actual return value of
-	 *         {@link HistoricDataExecRule#isExecutable(LayoutComponent, Object, Map)}.
+	 *         {@link HistoricDataExecRule#isExecutable(ApprovalContext, Object, Map)}.
 	 */
 	protected abstract ExecutableState getCurrentState(Object model);
 
@@ -46,18 +46,8 @@ public abstract class HistoricDataExecRule implements ExecutabilityRule {
 	 *        The model of the component. It is a historic model.
 	 * 
 	 * @return Actual return value of
-	 *         {@link HistoricDataExecRule#isExecutable(LayoutComponent, Object, Map)}.
+	 *         {@link HistoricDataExecRule#isExecutable(ApprovalContext, Object, Map)}.
 	 */
 	protected abstract ExecutableState getHistoricState(Object model);
 
-	/**
-	 * Get the model from the component
-	 * 
-	 * @param aComponent
-	 *        the component
-	 * @return the model
-	 */
-	protected Object getModel(LayoutComponent aComponent) {
-		return aComponent.getModel();
-	}
 }

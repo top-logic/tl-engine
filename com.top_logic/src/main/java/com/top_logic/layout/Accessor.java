@@ -5,7 +5,6 @@
  */
 package com.top_logic.layout;
 
-import com.top_logic.layout.basic.BeanAccessor;
 
 
 /**
@@ -19,7 +18,7 @@ import com.top_logic.layout.basic.BeanAccessor;
  * 
  * <p>
  * For an example of a canonical mapping of property names to access
- * functionality see {@link BeanAccessor}.
+ * functionality see the accessor for Java beans.
  * </p>
  * 
  * @param <T> The target type this {@link Accessor} can access.

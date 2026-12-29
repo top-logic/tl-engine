@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The selected assemblies beside the trees of the demo "Selectable objects": what the selection channel
+	holds, and a form editing the assembly while exactly one is selected. Saving it as excluded locks the
+	assembly, so it leaves the selection and the form is empty again.
+	
+	An excluded assembly cannot be selected, so the form does not reach it: "Include parts" takes the
+	exclusion off the parts of the selected assembly.
+-->
+<view>
+	<channels>
+		<channel name="selection"/>
+		<derived-channel name="assembly"
+			expr="if($selection.size() == 1, $selection.singleElement(), null)"
+			inputs="selection"
+			type="demo.assembly:Assembly"
+		/>
+	</channels>
+	<panel>
+		<title>
+			<en>Selected assemblies</en>
+			<de>Ausgewählte Baugruppen</de>
+		</title>
+		<commands>
+			<generic-command
+				image="css:bi bi-unlock"
+				inputs="assembly"
+				observed-types="demo.assembly:Assembly"
+				placement="TOOLBAR"
+			>
+				<label>
+					<en>Include parts</en>
+					<de>Teile einbeziehen</de>
+				</label>
+				<executability>
+					<null-input-disabled/>
+					<disabled-if expr="if($assembly.get(`demo.assembly:Assembly#parts`).filter(p -> $p.get(`demo.assembly:Assembly#excluded`) == true).isEmpty(), #('The assembly has no excluded part.'@en, 'Die Baugruppe hat kein ausgenommenes Teil.'@de), null)"/>
+				</executability>
+				<with-transaction>
+					<execute-script function="$assembly.get(`demo.assembly:Assembly#parts`).foreach(p -> $p.set(`demo.assembly:Assembly#excluded`, false))"/>
+				</with-transaction>
+			</generic-command>
+			<generic-command
+				image="css:bi bi-trash"
+				inputs="selection"
+				placement="TOOLBAR"
+			>
+				<label>
+					<en>Delete</en>
+					<de>Löschen</de>
+				</label>
+				<executability>
+					<null-input-disabled/>
+				</executability>
+				<confirm expr="#('Delete the selected objects ({0})?'@en, 'Ausgewählte Objekte löschen ({0})?'@de).fill($selection.size())"/>
+				<delete-object/>
+				<write-channel name="selection"
+					clear="true"
+				/>
+			</generic-command>
+		</commands>
+		<inset>
+			<view-ref view="demo/selectable-demo/selection.view.xml">
+				<bind
+					channel="selection"
+					to="selection"
+				/>
+			</view-ref>
+		</inset>
+		<form
+			input="assembly"
+			with-inset="true"
+		>
+			<field attribute="name"/>
+			<field attribute="excluded"/>
+			<field attribute="packaged"/>
+		</form>
+	</panel>
+</view>

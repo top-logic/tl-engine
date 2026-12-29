@@ -12,6 +12,7 @@ import java.util.function.Consumer;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.table.ConfigKey;
+import com.top_logic.layout.table.LayoutConfigKey;
 import com.top_logic.layout.table.model.ManageMultipleTableSettings;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.reporting.view.component.property.FilterProperty;
@@ -57,7 +58,7 @@ public class ManageMultipleFilterSettings extends AbstractCommandHandler {
 	static ConfigKey key(AbstractGanttFilterComponent gantt) {
 		String multipleSettingsKey = ((AbstractGanttFilterComponent.Config) gantt.getConfig()).getMultipleSettingsKey();
 		if (multipleSettingsKey.isEmpty()) {
-			return ConfigKey.component(gantt);
+			return LayoutConfigKey.component(gantt);
 		} else {
 			return ConfigKey.named(KEY_PREFIX + multipleSettingsKey);
 		}

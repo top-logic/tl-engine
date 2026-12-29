@@ -9,6 +9,8 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 
+import jakarta.servlet.http.HttpServletRequest;
+
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.basic.credential.SecretSource;
@@ -47,9 +49,9 @@ public class BasicTechnicalAuthenticator extends BasicAuthenticator {
 	}
 
 	@Override
-	protected Person authenticateUser(String user, char[] password) throws AuthenticationFailure {
+	protected Person authenticateUser(HttpServletRequest req, String user, char[] password) throws AuthenticationFailure {
 		if (password.length == 0 || !isAllowed(user, new String(password))) {
-			throw new AuthenticationFailure(I18NConstants.AUTH_FAILED_WRONG_AUTHENTICATION_DATA);
+			throw authenticationFailure(I18NConstants.AUTH_FAILED_WRONG_AUTHENTICATION_DATA);
 		}
 
 		// Allowed users are technical user and *not* accounts from the application.

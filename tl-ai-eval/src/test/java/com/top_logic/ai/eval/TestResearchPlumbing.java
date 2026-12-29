@@ -19,6 +19,8 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
+import com.top_logic.element.meta.MetaElementUtil;
+import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.ai.core.agent.AgentApplicationService;
@@ -27,8 +29,12 @@ import com.top_logic.ai.core.agent.AgentRuntimeService;
 import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
 import com.top_logic.ai.core.agent.subagent.SubagentWorkers;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
+import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
+import com.top_logic.ai.core.execution.model.UsagePurpose;
+import com.top_logic.ai.core.execution.model.UsageRecord;
 import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.TextContent;
+import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.message.ToolCall;
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.provider.ModelRef;
@@ -87,6 +93,8 @@ public class TestResearchPlumbing extends BasicTestCase {
 			});
 	}
 
+	private static final TokenUsage JUDGE_USAGE = new TokenUsage(70, 8, 0, 0, 0);
+
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
@@ -113,6 +121,33 @@ public class TestResearchPlumbing extends BasicTestCase {
 		assertEquals("The row counts the worker: one run, its search and its read.", 1, row.subagents().runs());
 		assertEquals(2, row.subagents().toolCalls());
 		assertTrue(row.subagents().inputTokens() > 0);
+	}
+
+	/** The judgement is booked on the actor and the session of the run it judges. */
+	public void testTheJudgementIsBooked() throws Exception {
+		Person root = PersonManager.getManager().getRoot();
+		long before = tokensOfEvaluation(root);
+
+		runScenario();
+
+		assertEquals(JUDGE_USAGE.totalTokens(), tokensOfEvaluation(root) - before);
+	}
+
+	/** What the ledger has booked for judgements on the account, each on a session. */
+	private static long tokensOfEvaluation(Person account) {
+		// Reads on the thread that writes the records, and hence after them.
+		AgentExecutionStore.getInstance().usageLedger().spentSince(account, null);
+		HistoryUtils.updateSessionRevision();
+		long result = 0;
+		for (UsageRecord record : MetaElementUtil.getAllInstancesOf(TlAiExecutionFactory.getUsageRecordType(),
+			UsageRecord.class)) {
+			if (UsagePurpose.evaluationClassifier().equals(record.getPurpose())) {
+				assertEquals(account, record.getAccount());
+				assertNotNull(record.getSession());
+				result += record.getInputTokens() + record.getOutputTokens();
+			}
+		}
+		return result;
 	}
 
 	/** An arm whose worker runs on a model this application does not know is not started. */
@@ -185,7 +220,7 @@ public class TestResearchPlumbing extends BasicTestCase {
 	private Reply reply(ProviderRequest request, int turn) {
 		String prompt = String.valueOf(request.systemPrompt());
 		if (prompt.contains("You grade the answer of a research assistant")) {
-			return Reply.of(new TextContent(_judgeReply));
+			return Reply.of(new TextContent(_judgeReply)).withUsage(JUDGE_USAGE);
 		}
 		if (prompt.startsWith("You are a research worker.")) {
 			switch (turn) {

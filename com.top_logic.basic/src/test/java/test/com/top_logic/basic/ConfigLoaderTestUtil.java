@@ -6,9 +6,12 @@
 package test.com.top_logic.basic;
 
 import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 
 import test.com.top_logic.basic.module.ServiceStarter;
@@ -48,6 +51,17 @@ public class ConfigLoaderTestUtil {
 
 	private static final RegExpFilenameFilter TEST_CONFIG_FILENAME_FILTER =
 		new RegExpFilenameFilter(".*\\.test\\.xml");
+
+	/**
+	 * Name of the optional file in the test configuration folder of a module that lists
+	 * configurations required by the tests of this module only, one resource name per line.
+	 *
+	 * <p>
+	 * In contrast to the entries of {@link ModuleLayoutConstants#META_CONF_RESOURCE}, the listed
+	 * configurations do not affect the tests of other modules that use the test classes of the module.
+	 * </p>
+	 */
+	public static final String TEST_CONF_NAME = "testConf.txt";
 
 	private static File applicationRoot;
 	
@@ -106,6 +120,28 @@ public class ConfigLoaderTestUtil {
 		return Maybe.toMaybe(configFiles[0].getName());
 	}
 	
+	/**
+	 * The configurations listed in {@link #TEST_CONF_NAME} of the current module.
+	 */
+	private static List<String> getOwnTestConfigurations() {
+		Maybe<File> testFolder = getTestWebapp();
+		if (!testFolder.hasValue()) {
+			return Collections.emptyList();
+		}
+		File testConf = new File(new File(testFolder.get(), ModuleLayoutConstants.CONF_PATH), TEST_CONF_NAME);
+		if (!testConf.exists()) {
+			return Collections.emptyList();
+		}
+		try {
+			return Files.readAllLines(testConf.toPath()).stream()
+				.map(String::strip)
+				.filter(line -> !line.isEmpty() && !line.startsWith("#"))
+				.toList();
+		} catch (IOException ex) {
+			throw new RuntimeException("Cannot read '" + testConf + "'.", ex);
+		}
+	}
+
 	/**
 	 * Returns the folder of the test web application.
 	 */
@@ -220,8 +256,9 @@ public class ConfigLoaderTestUtil {
 
 	/**
 	 * The names of the test-only configuration fragments to overlay onto the application
-	 * configuration: the testing connection pool, the database-specific settings for the drivers on
-	 * the class path, and the application's test configuration.
+	 * configuration: the configurations of {@link #TEST_CONF_NAME}, the testing connection pool, the
+	 * database-specific settings for the drivers on the class path, and the application's test
+	 * configuration.
 	 *
 	 * <p>
 	 * These are installed as a process-global overlay via
@@ -236,6 +273,9 @@ public class ConfigLoaderTestUtil {
 	 */
 	private List<String> additionalTestConfigNames() {
 		List<String> names = new ArrayList<>();
+		if (withTestConfig) {
+			names.addAll(getOwnTestConfigurations());
+		}
 		addConfigFile(names, "testingConnectionPool.xml");
 
 		addDBConfigFile(names, "com.mysql.cj.jdbc.MysqlConnectionPoolDataSource", "test-with-mysql.xml");

@@ -8,7 +8,7 @@
  * React controls for TopLogic form fields.
  *
  * <p>
- * These controls bridge the existing {@link com.top_logic.layout.form.FormField} model to React
+ * These controls bridge the existing form field model to React
  * components, delivering field state changes via SSE.
  * </p>
  */

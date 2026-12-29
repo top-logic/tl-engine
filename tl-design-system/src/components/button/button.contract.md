@@ -21,7 +21,8 @@ Vom Server über `useTLState()`:
 | `active` | boolean | Der Button ist gedrückt oder die geltende Alternative: `aria-pressed="true"`. |
 | `hidden` | boolean | Rendert nichts. Die Tastenbindung bleibt registriert und lehnt ab. |
 | `tooltip` | string, optional | Tooltip-Text; bei icon-only Rückfall auf `label`. |
-| `keyGesture` | string, optional | Tastengeste im umgebenden Scope (`useKeyboardBinding`). |
+| `keyGesture` | string, optional | Tastengeste im umgebenden Scope (`useKeyboardBinding`); die Übersicht der Tastenkürzel nennt sie mit dem Label (sonst dem Tooltip), solange der Knopf weder `disabled` noch `hidden` ist. |
+| `keyHint` | boolean, optional | Die Taste ist die eigene des Kommandos (`key` der Konfiguration) und wird gezeigt: im Tooltip nach dem Text in Klammern, im Menüeintrag als Wert am Zeilenende (`tl-menu__value`). Eine abgeleitete Taste (Enter am einzigen Knopf eines Dialogs, Escape am Abbrechen) zeigt der Knopf nicht. |
 | `navigateUrl`, `navigateNewWindow` | string, boolean, optional | Klick navigiert statt zu senden. |
 | `cssClasses` | string, optional | Zusätzliche Klassen des Kommandos; werden an `className` durchgereicht. |
 
@@ -49,7 +50,7 @@ Fläche, Beschriftung und Linie je Erscheinung; Hover und Active eine Stufe weit
 | `disabled` (vom Kontrast-Gate ausgenommen) | `--tl-surface-disabled` | `--tl-text-disabled` | `--tl-border-disabled` |
 | `ghost` / `link` + `disabled` (vom Kontrast-Gate ausgenommen) | — | `--tl-text-disabled` | — |
 
-Maße: Höhe `--tl-size-control` (klein `--tl-size-control-sm`), Innenabstand `--tl-space-control-x` (klein `--tl-space-2xs`), Abstand Icon–Text `--tl-space-xs`, Ecke `--tl-radius-sm`. Bewegung: `--tl-duration-fast` mit `--tl-easing-standard`; der Puls von `aria-busy` `--tl-duration-loop`. Icon: Klasse `.tl-icon-sm` neben Text, `.tl-icon-md` allein. Text: Klasse `.tl-type-body`.
+Maße: Höhe `--tl-size-control` (klein `--tl-size-control-sm`), Innenabstand `--tl-space-control-x` (klein `--tl-space-2xs`), Abstand Icon–Text `--tl-space-xs`, Ecke `--tl-radius-sm`. Bewegung: `--tl-duration-fast` mit `--tl-easing-standard`; der Puls von `aria-busy` `--tl-duration-loop`. Icon: Klasse `.tl-icon-sm` neben Text, `.tl-icon-md` allein. Ein Avatar im Button (Menüauslöser des Kontos) hat den Durchmesser `--tl-size-control-sm`, in jeder Größe des Avatars. Text: Klasse `.tl-type-body`.
 
 `--tl-status-error-subtle` wird vom Button nicht gelesen — die getönte Fläche bleibt dem
 Hinweisstreifen vorbehalten (siehe Kommentarkopf in `button.css`).
@@ -62,10 +63,12 @@ Hinweisstreifen vorbehalten (siehe Kommentarkopf in `button.css`).
 | `disabled` | `state.disabled`. Nicht `aria-disabled`: der Button soll wirklich nicht bedienbar sein (`aria-disabled` trägt nur der beschäftigte Knopf, siehe `aria-busy`). Der Zeiger erreicht ihn trotzdem (kein `pointer-events: none`), damit sein Tooltip den Grund nennt (#29675); Zeigen und Drücken ändern sein Aussehen nicht. |
 | `aria-pressed="true"` | `state.active`. Fehlt sonst ganz (nicht `false`), damit ein gewöhnlicher Button kein Umschalter wird. |
 | `aria-busy="true"` + `aria-disabled="true"` | `busy`: während einer laufenden Aktion (Upload). Nicht `disabled` — ein fokussierter Knopf verlöre damit den Fokus an die Seite. Er sieht aus wie deaktiviert, das Icon pulsiert (`tl-button-busy`, `duration-loop`); der Puls ist der einzige Hinweis, denn `[aria-disabled="true"]:hover` hält den Zeiger wie bei `disabled` auf `default`. Der Part reicht den Klick nicht weiter. |
-| `tl-button--icon` | quadratisch, ohne `__label`; Pflicht `aria-label` und Tooltip; mit `--sm` 24 px. Auf reinen Finger-Geräten (`hover: none` und `pointer: coarse`) eine unsichtbare Trefffläche von mindestens `--tl-size-touch-target` (44 px) je Achse um die Mitte (Marker `@tl-touch-target`, WCAG 2.5.5); Maße und Layout bleiben, mit Maus und Trackpad gilt sie nicht. Zur Seite eines Nachbarn wächst sie nicht (ein Geschwister davor oder danach, auch eines Vorfahren bis drei Ebenen hinauf): Nachbarn überlappen nie, ein Tipp trifft das Ziel, auf dem er liegt. Ein Behälter, dessen Rand sie nicht überschreiten darf, begrenzt sie mit `within` (Chip, Feld, Leiste, Kopf, Fläche eines Overlays) |
-| Kopfknopf | `tl-button--ghost tl-button--sm tl-button--icon` mit `ThemeIcon` in `tl-titlebar` (Maximieren, Schließen) und als `tl-alert__close`: 24 px (`--tl-size-control-sm`), `aria-label` und Tooltip Pflicht |
+| `tl-button--icon` | quadratisch, ohne `__label`; Pflicht `aria-label` und Tooltip; mit `--sm` `--tl-size-control-sm` (24 px normal, 20 px kompakt; kompakt hält der Abstand zum Nachbarn die Ausnahme aus WCAG 2.5.8). Auf reinen Finger-Geräten (`hover: none` und `pointer: coarse`) eine unsichtbare Trefffläche von mindestens `--tl-size-touch-target` (44 px) je Achse um die Mitte (Marker `@tl-touch-target`, WCAG 2.5.5); Maße und Layout bleiben, mit Maus und Trackpad gilt sie nicht. Zur Seite eines Nachbarn wächst sie nicht (ein Geschwister davor oder danach, auch eines Vorfahren bis drei Ebenen hinauf): Nachbarn überlappen nie, ein Tipp trifft das Ziel, auf dem er liegt. Ein Behälter, dessen Rand sie nicht überschreiten darf, begrenzt sie mit `within` (Chip, Feld, Leiste, Kopf, Fläche eines Overlays). Die Trefffläche ist also nur in den freien Richtungen 44 px groß; wo ein Nachbar oder ein Behälter sie begrenzt, misst sie, was die Regel lässt: der Hilfeknopf neben der Beschriftung eines Felds (`--sm`, das Label davor) `--tl-size-control-sm` breit und 44 px hoch, die Aktion im Feld so hoch wie das Feld, am Ende bis an dessen Rand (Vertrag des Felds) |
+| Knopf mit Beschriftung (nicht `--icon`, nicht `--link`) | breit genug für einen Finger; auf reinen Finger-Geräten wächst seine unsichtbare Trefffläche nach oben und unten auf `--tl-size-touch-target`, zur Seite nicht (Marker `@tl-touch-target` mit `within none 0`): in Toolbar, Titelleiste und Fuß eines Dialogs 44 px hoch. In der Zelle einer Tabelle schneidet die Zelle sie auf die Höhe der Zeile ab. Ein Link-Knopf steht im Text und wächst nicht in dessen Zeilen. |
+| Kopfknopf | `tl-button--ghost tl-button--sm tl-button--icon` mit `ThemeIcon` in `tl-titlebar` (Maximieren, Schließen) und als `tl-alert__close`: `--tl-size-control-sm` (24 px normal, 20 px kompakt), `aria-label` und Tooltip Pflicht |
 | `aria-label` | bei icon-only oder wenn ein Icon gesetzt ist: der `label`. |
-| `data-tooltip` | `text:<tooltip>`; das Tooltip-System liest es. |
+| `data-tooltip` | `text:<tooltip>`; das Tooltip-System liest es. Mit `keyHint` folgt dem Text die Taste in der Darstellung der Plattform („Speichern (Strg+S)“, auf dem Mac „Speichern (⌘S)“), auch bei einem Knopf mit sichtbarem Label. |
+| `aria-keyshortcuts` | `keyGesture` in der Schreibweise von ARIA (`Control+S`, auf dem Mac `Meta+S`); am Knopf und am Menüeintrag. |
 | `:focus-visible` | den Ring liefert `base.css`; die Komponente setzt und entfernt keinen Fokusstil. |
 
 ## Leser: Medienknöpfe

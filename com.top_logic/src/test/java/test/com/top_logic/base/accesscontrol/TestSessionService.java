@@ -46,7 +46,7 @@ import com.top_logic.basic.encryption.SecureRandomService;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResourcesModule;
-import com.top_logic.knowledge.gui.layout.TLLayoutServlet;
+import com.top_logic.base.services.simpleajax.PingServlet;
 import com.top_logic.knowledge.monitor.UserSession;
 import com.top_logic.knowledge.service.I18NConstants;
 import com.top_logic.knowledge.service.KnowledgeBase;
@@ -93,7 +93,7 @@ public class TestSessionService extends BasicTestCase {
     public void testAddRemoveSession () throws Exception {
         
         ServletRunner		sr = new ServletRunner();
-		sr.registerServlet("lpServlet", TLLayoutServlet.class.getName());
+		sr.registerServlet("lpServlet", PingServlet.class.getName());
 
         ServletUnitClient   sc = sr.newClient();
 
@@ -145,7 +145,7 @@ public class TestSessionService extends BasicTestCase {
 	 */
 	public void testSessionCookieAtServerRoot() throws Exception {
 		ServletRunner runner = new ServletRunner();
-		runner.registerServlet("lpServlet", TLLayoutServlet.class.getName());
+		runner.registerServlet("lpServlet", PingServlet.class.getName());
 		InvocationContext invocation =
 			runner.newClient().newInvocation(new PostMethodWebRequest("http://ignore/lpServlet"));
 		assertEquals("", invocation.getRequest().getContextPath());
@@ -918,7 +918,7 @@ public class TestSessionService extends BasicTestCase {
 	 */
 	private static InvocationContext newInvocation(String acceptLanguage) throws Exception {
 		ServletRunner runner = new ServletRunner();
-		runner.registerServlet("lpServlet", TLLayoutServlet.class.getName());
+		runner.registerServlet("lpServlet", PingServlet.class.getName());
 		WebRequest request = new PostMethodWebRequest("http://ignore/lpServlet");
 		if (acceptLanguage != null) {
 			request.setHeaderField(ACCEPT_LANGUAGE, acceptLanguage);

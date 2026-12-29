@@ -6,7 +6,6 @@
 package com.top_logic.knowledge.gui;
 
 import com.top_logic.layout.ResourceProvider;
-import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.model.TLObject;
 
 /**
@@ -23,18 +22,10 @@ public class WrapperResourceProvider extends AbstractTLItemResourceProvider {
 	public static final WrapperResourceProvider INSTANCE = new WrapperResourceProvider();
 
 	/**
-	 * Creates a new {@link WrapperResourceProvider}. Links will be created to "defaultFor"
-	 * component.
+	 * Creates a new {@link WrapperResourceProvider}.
 	 */
-    protected WrapperResourceProvider() {
-        this(null);
-    }
-
-	/**
-	 * Creates a new {@link WrapperResourceProvider}. Links will be created to the given component.
-	 */
-	public WrapperResourceProvider(LayoutComponent gotoComponent) {
-		super(gotoComponent);
-    }
+	protected WrapperResourceProvider() {
+		super();
+	}
 
 }

@@ -10,12 +10,12 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import com.top_logic.ai.chat.layout.ChatProcessor.ChatRunOptions;
-import com.top_logic.ai.chat.layout.TaskProgressTracker;
+import com.top_logic.ai.chat.layout.RunOrigin;
 import com.top_logic.ai.chat.run.HeadlessChatOutcome;
 import com.top_logic.ai.chat.run.HeadlessChatRequest;
 import com.top_logic.ai.chat.run.HeadlessChatRun;
 import com.top_logic.ai.chat.run.SessionRecord;
-import com.top_logic.ai.chat.view.ChatViewBinding;
+import com.top_logic.ai.chat.view.ChatControl;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.basic.CalledByReflection;
@@ -79,7 +79,7 @@ import com.top_logic.util.sched.task.result.TaskResult.ResultType;
  * <p>
  * <b>Nobody is there.</b> A scheduled run has no browser window, so it cannot be asked anything. In
  * the default {@link ApprovalMode#AUTO_APPROVE} mode the run is
- * {@link TaskProgressTracker#isUnattended() unattended}: it is bounded by the policy's
+ * {@link RunOrigin#unattended() unattended}: it is bounded by the policy's
  * {@code <background-allowlist>} instead of by an approval prompt, and {@code askUser} answers the
  * model at once rather than parking the run until the interaction timeout. See the developer
  * article {@code ai/script-and-scheduled-runs}. The {@code prompt-expression} and the
@@ -412,7 +412,7 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 				I18NConstants.SUBJECT_FAILED__MESSAGE.fill(ExceptionUtil.reasonKey(ex)), ex);
 			return;
 		}
-		TLObject subject = ChatViewBinding.singleObject(computedSubject);
+		TLObject subject = ChatControl.singleObject(computedSubject);
 		if (subject == null && !isNothing(computedSubject)) {
 			Logger.error("Task '" + getName() + "': the subject expression computed no single object.",
 				AgentTask.class);

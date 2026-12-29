@@ -47,7 +47,7 @@
 		-->
 		<config service-class="com.top_logic.ai.core.provider.LLMProviderService">
 			<instance class="com.top_logic.ai.core.provider.LLMProviderService">
-				<model-catalog fetch-remote-catalog="false"/>
+				<model-catalog/>
 			</instance>
 		</config>
 	</services>

@@ -18,7 +18,6 @@ String theContext = request.getContextPath();
 			content="<%=TopLogicServlet.RETRY_AFTER_SECONDS%>"
 			http-equiv="refresh"
 		/>
-		<basic:js/>
 		<basic:favicon/>
 		<style type="text/css">
 			* {

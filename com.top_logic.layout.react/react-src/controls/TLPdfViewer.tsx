@@ -1,5 +1,6 @@
 import { React, useTLState, useTLDataUrl, useI18N, useFill, rootClassName } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
+import { addFrameStyleSheet, followBlockSize } from './frame-style';
 
 /** Name of the event PDF.js dispatches on the embedding page before it reads its options. */
 const WEBVIEWERLOADED = 'webviewerloaded';
@@ -15,6 +16,27 @@ interface PdfJsWindow {
   PDFViewerApplicationOptions?: {
     set(name: string, value: unknown): void;
   };
+}
+
+/**
+ * The style sheet of the engine for the viewer (relative to the context path), which adapts PDF.js -
+ * e.g. its toolbar to a device used by finger - without a change of the files of the library.
+ */
+const VIEWER_STYLE_SHEET = 'style/pdfjs-viewer.css';
+
+/** The toolbar of the PDF.js viewer, which wraps into a second row on a narrow touch screen. */
+const VIEWER_TOOLBAR = '#toolbarContainer';
+
+/**
+ * The custom property of the viewer's document holding the height of {@link VIEWER_TOOLBAR}, read by
+ * the style sheet {@link VIEWER_STYLE_SHEET} to place the pages and the side bar below the toolbar.
+ */
+const TOOLBAR_HEIGHT_PROPERTY = '--engine-toolbar-height';
+
+/** Adapts the viewer in the given frame: the style sheet of the engine and the height of its toolbar. */
+function adaptViewer(frame: HTMLIFrameElement | null, styleSheet: string): void {
+  addFrameStyleSheet(frame, styleSheet);
+  followBlockSize(frame, VIEWER_TOOLBAR, TOOLBAR_HEIGHT_PROPERTY);
 }
 
 const I18N_KEYS = {
@@ -42,6 +64,10 @@ const I18N_KEYS = {
  * announces its start with the event {@code webviewerloaded} on the embedding page, the viewer of this
  * control's own frame is configured without annotation editors, so that its toolbar offers no tools to
  * highlight, write, draw or add images. Paging, zoom, search, sidebar, print and download remain.
+ *
+ * The viewer's frame is of the same origin, so the control adds the engine's style sheet for the viewer
+ * ({@link VIEWER_STYLE_SHEET}) to the document of the frame: as soon as PDF.js announces its start, so
+ * that the viewer is not drawn first without it, and again whenever the frame has loaded a document.
  */
 const TLPdfViewer: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState();
@@ -53,32 +79,33 @@ const TLPdfViewer: React.FC<TLCellProps> = ({ controlId }) => {
 
   const frameRef = React.useRef<HTMLIFrameElement>(null);
 
+  // The data URL has the form "<contextPath>/react-api/data?controlId=...&windowName=...".
+  // Derive the context path from it so the PDF.js viewer can be addressed without extra config.
+  const apiMarker = 'react-api/';
+  const markerIndex = dataUrl.indexOf(apiMarker);
+  const contextBase = markerIndex >= 0 ? dataUrl.slice(0, markerIndex) : dataUrl;
+  const styleSheet = contextBase + VIEWER_STYLE_SHEET;
+
   // PDF.js dispatches 'webviewerloaded' on the document of the embedding page each time the frame
   // loads a viewer (also after a document change reloads the frame); its options are still open then.
   React.useEffect(() => {
-    if (editable) {
-      return undefined;
-    }
     const onViewerLoaded = (event: Event) => {
       const source = (event as CustomEvent<{ source?: unknown }>).detail?.source;
       const frame = frameRef.current;
       if (frame == null || source == null || source !== frame.contentWindow) {
         return;
       }
-      (source as PdfJsWindow).PDFViewerApplicationOptions?.set(ANNOTATION_EDITOR_MODE, ANNOTATION_EDITOR_DISABLE);
+      adaptViewer(frame, styleSheet);
+      if (!editable) {
+        (source as PdfJsWindow).PDFViewerApplicationOptions?.set(ANNOTATION_EDITOR_MODE, ANNOTATION_EDITOR_DISABLE);
+      }
     };
     document.addEventListener(WEBVIEWERLOADED, onViewerLoaded);
     return () => document.removeEventListener(WEBVIEWERLOADED, onViewerLoaded);
-  }, [editable]);
+  }, [editable, styleSheet]);
 
   const t = useI18N(I18N_KEYS);
   const fillClass = useFill(true);
-
-  // The data URL has the form "<contextPath>/react-api/data?controlId=...&windowName=...".
-  // Derive the context path from it so the PDF.js viewer can be addressed without extra config.
-  const apiMarker = 'react-api/';
-  const markerIndex = dataUrl.indexOf(apiMarker);
-  const contextBase = markerIndex >= 0 ? dataUrl.slice(0, markerIndex) : dataUrl;
 
   // Bust caches when the document is replaced so PDF.js loads the current revision.
   const fileUrl = dataUrl + '&rev=' + dataRevision;
@@ -99,6 +126,7 @@ const TLPdfViewer: React.FC<TLCellProps> = ({ controlId }) => {
         className="tl-media__frame"
         src={viewerUrl}
         title={t['js.pdfViewer.title']}
+        onLoad={() => adaptViewer(frameRef.current, styleSheet)}
       />
     </div>
   );

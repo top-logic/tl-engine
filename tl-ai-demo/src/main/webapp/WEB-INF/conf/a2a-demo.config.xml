@@ -22,7 +22,7 @@
 				app="albert"
 			>
 				<authentications>
-					<personal-access-token-authentication domain="tokens"/>
+					<personal-access-token-authentication domain="tokens" scope-prefix="agent-endpoints:"/>
 				</authentications>
 				<agents>
 					<agent path="albert" agent="TL_SingleAgent" display-name="Albert" allow-writes="false"

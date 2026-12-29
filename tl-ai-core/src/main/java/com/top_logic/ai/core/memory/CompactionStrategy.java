@@ -36,17 +36,20 @@ public interface CompactionStrategy {
 	 *                     {@code estimator.estimateTokens(messages)}: the estimator only sees
 	 *                     the message list, never the system prompt or tool schemas that are
 	 *                     also part of the real request and count toward the actual budget.
+	 * @param usage        is told what the requests consumed that the strategy sends to a model
 	 * @return the compaction result with replacement messages and metadata
 	 */
-	CompactionResult compact(List<Message> messages, int targetTokens, TokenEstimator estimator, int tokensBefore);
+	CompactionResult compact(List<Message> messages, int targetTokens, TokenEstimator estimator, int tokensBefore,
+			RequestUsageListener usage);
 
 	/**
 	 * Convenience overload for callers with no more accurate figure than the estimator
 	 * itself can provide (e.g. ad-hoc/manual use, tests exercising a strategy in isolation).
 	 * Production compaction goes through {@link ConversationMemory}, which always supplies
-	 * its own accurate {@code tokensBefore}.
+	 * its own accurate {@code tokensBefore} and the listener that accounts for the requests.
 	 */
 	default CompactionResult compact(List<Message> messages, int targetTokens, TokenEstimator estimator) {
-		return compact(messages, targetTokens, estimator, estimator.estimateTokens(messages));
+		return compact(messages, targetTokens, estimator, estimator.estimateTokens(messages),
+			RequestUsageListener.NONE);
 	}
 }

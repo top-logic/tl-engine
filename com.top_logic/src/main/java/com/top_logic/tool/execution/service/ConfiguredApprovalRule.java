@@ -18,11 +18,9 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.layout.form.values.edit.InAppImplementations;
 import com.top_logic.layout.form.values.edit.annotation.AcceptableClassifiers;
 import com.top_logic.layout.form.values.edit.annotation.Options;
-import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
-import com.top_logic.tool.boundsec.CommandHandler;
-import com.top_logic.tool.execution.CombinedExecutabilityRule;
-import com.top_logic.tool.execution.ExecutabilityRule;
+import com.top_logic.tool.execution.CombinedExecutabilityCheck;
+import com.top_logic.tool.execution.ExecutabilityCheck;
 import com.top_logic.tool.execution.ExecutableState;
 
 /**
@@ -43,17 +41,17 @@ public class ConfiguredApprovalRule extends AbstractConfiguredApprovalRule<Confi
 		String EXECUTABILITY = "executability";
 
 		/**
-		 * The {@link ExecutabilityRule} to invoke for computing whether the command can be executed
+		 * The {@link ExecutabilityCheck}s to invoke for computing whether the command can be executed
 		 * on the target model.
 		 */
 		@Name(EXECUTABILITY)
-		@EntryTag(CommandHandler.ExecutabilityConfig.RULE_TAG)
+		@EntryTag(ExecutabilityCheck.RULE_TAG)
 		@Options(fun = InAppImplementations.class)
 		@AcceptableClassifiers(CommandApprovalService.APPROVAL_SERVICE_CLASSIFIER)
-		List<PolymorphicConfiguration<? extends ExecutabilityRule>> getExecutability();
+		List<PolymorphicConfiguration<? extends ExecutabilityCheck>> getExecutability();
 	}
 
-	private ExecutabilityRule _rule;
+	private ExecutabilityCheck _rule;
 
 	/**
 	 * Creates a {@link ConfiguredApprovalRule} from configuration.
@@ -68,11 +66,11 @@ public class ConfiguredApprovalRule extends AbstractConfiguredApprovalRule<Confi
 		super(context, config);
 
 		_rule =
-			CombinedExecutabilityRule.combine(TypedConfiguration.getInstanceList(context, config.getExecutability()));
+			CombinedExecutabilityCheck.combine(TypedConfiguration.getInstanceList(context, config.getExecutability()));
 	}
 
 	@Override
-	protected ExecutableState applyRule(LayoutComponent component, BoundCommandGroup commandGroup, String commandId,
+	protected ExecutableState applyRule(ApprovalContext component, BoundCommandGroup commandGroup, String commandId,
 			Object model, Map<String, Object> arguments) {
 		return _rule.isExecutable(component, model, arguments);
 	}

@@ -89,7 +89,7 @@ import com.top_logic.layout.form.template.SelectionControlProvider;
 import com.top_logic.layout.form.template.ValueWithErrorControlProvider;
 import com.top_logic.layout.provider.ImageButtonControlProvider;
 import com.top_logic.layout.provider.MetaResourceProvider;
-import com.top_logic.layout.table.ConfigKey;
+import com.top_logic.layout.table.LayoutConfigKey;
 import com.top_logic.layout.table.model.AbstractFieldProvider;
 import com.top_logic.layout.table.model.ColumnConfiguration;
 import com.top_logic.layout.table.model.FieldProvider;
@@ -469,7 +469,7 @@ public class MultiAttributeFilter implements InteractiveBuilder<Filter<Object>, 
 					text(HTMLConstants.NBSP),
 					member(ADD_BUTTON),
 					member(TABLE_FIELD)),
-				ConfigKey.field(container))));
+				LayoutConfigKey.field(container))));
 	}
 
 	private TableConfiguration attributeTableConfiguration(final FormContainer container,

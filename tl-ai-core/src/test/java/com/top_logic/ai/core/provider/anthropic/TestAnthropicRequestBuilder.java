@@ -6,12 +6,16 @@
 package com.top_logic.ai.core.provider.anthropic;
 
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 import junit.framework.TestCase;
 
+import com.top_logic.ai.core.provider.ReasoningEffort;
+import com.top_logic.ai.core.provider.ReasoningSetting;
+import com.top_logic.ai.core.provider.ToolChoice;
 import com.top_logic.ai.core.message.AssistantMessage;
 import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.ImageContent;
@@ -23,6 +27,7 @@ import com.top_logic.ai.core.message.ToolCall;
 import com.top_logic.ai.core.message.ToolResultMessage;
 import com.top_logic.ai.core.message.ToolState;
 import com.top_logic.ai.core.message.UserMessage;
+import com.top_logic.ai.core.provider.OutputLimit;
 import com.top_logic.ai.core.provider.ProviderRequest;
 
 import de.haumacher.msgbuf.json.JsonUtil;
@@ -154,7 +159,7 @@ public class TestAnthropicRequestBuilder extends TestCase {
 	 * {@code omitted} (Opus 4.7 and later) streams readable thinking instead of empty blocks.
 	 */
 	public void testAdaptiveThinkingAsksForTheSummary() throws Exception {
-		Map<String, Object> request = thinkingRequest("claude-opus-5-5", Map.of("thinking_effort", "high"));
+		Map<String, Object> request = thinkingRequest("claude-opus-5-5", effort("high"));
 
 		Map<String, Object> thinking = asMap(request.get("thinking"));
 		assertEquals("adaptive", thinking.get("type"));
@@ -165,7 +170,7 @@ public class TestAnthropicRequestBuilder extends TestCase {
 	/** Budget thinking (Haiku) is left as it was: its display defaults to the summary already. */
 	public void testBudgetThinkingIsUnchanged() throws Exception {
 		Map<String, Object> request =
-			thinkingRequest("claude-haiku-4-5-20251001", Map.of("thinking_effort", "medium"));
+			thinkingRequest("claude-haiku-4-5-20251001", budget("medium"));
 
 		Map<String, Object> thinking = asMap(request.get("thinking"));
 		assertEquals("enabled", thinking.get("type"));
@@ -210,7 +215,7 @@ public class TestAnthropicRequestBuilder extends TestCase {
 
 	/** Haiku 5.x thinks adaptively with an effort, like Opus and Sonnet 5.x; it rejects a budget. */
 	public void testHaiku5WithEffortThinksAdaptively() throws Exception {
-		Map<String, Object> request = thinkingRequest("claude-haiku-5-5", Map.of("thinking_effort", "medium"));
+		Map<String, Object> request = thinkingRequest("claude-haiku-5-5", effort("medium"));
 
 		Map<String, Object> thinking = asMap(request.get("thinking"));
 		assertEquals("adaptive", thinking.get("type"));
@@ -239,11 +244,13 @@ public class TestAnthropicRequestBuilder extends TestCase {
 	/** Which model names switch thinking on with a token budget. */
 	public void testRequiresBudgetTokens() {
 		for (String model : List.of("claude-haiku-4-5", "claude-haiku-4-5-20251001",
-			"us.anthropic.claude-haiku-4-5-20251001-v1:0", "claude-3-5-haiku-20241022", "claude-3-haiku-20240307")) {
+			"us.anthropic.claude-haiku-4-5-20251001-v1:0", "claude-3-5-haiku-20241022", "claude-3-haiku-20240307",
+			"claude-opus-4-5-20251101", "claude-opus-4-20250514", "claude-sonnet-4-5@20250929",
+			"claude-3-7-sonnet-20250219")) {
 			assertTrue(model, AnthropicRequestBuilder.requiresBudgetTokens(model));
 		}
 		for (String model : List.of("claude-haiku-5-5", "claude-haiku-5", "anthropic.claude-haiku-5-5",
-			"claude-opus-4-5-20251101", "claude-sonnet-4-6", "claude-opus-5-5", "claude-fable-5")) {
+			"claude-opus-4-6", "claude-sonnet-4-6", "claude-opus-5-5", "claude-fable-5", "my-model")) {
 			assertFalse(model, AnthropicRequestBuilder.requiresBudgetTokens(model));
 		}
 	}
@@ -266,6 +273,119 @@ public class TestAnthropicRequestBuilder extends TestCase {
 		assertEquals(0, AnthropicRequestBuilder.modelGeneration("claude-3-5-haiku-20241022"));
 		assertEquals(0, AnthropicRequestBuilder.modelGeneration("claude-3-opus-20240229"));
 		assertEquals(0, AnthropicRequestBuilder.modelGeneration("claude-fable-5"));
+	}
+
+	/**
+	 * The thinking budget stays below the output limit, as the API requires, also for the effort
+	 * {@code max}; a limit that leaves no room for the least budget switches budget thinking off.
+	 */
+	public void testBudgetStaysBelowTheLimit() throws Exception {
+		Map<String, Object> max = thinkingRequest("claude-haiku-4-5", budget("max"));
+		assertEquals(4095, ((Number) asMap(max.get("thinking")).get("budget_tokens")).intValue());
+
+		assertEquals(1025, budgetTokens("max", 1026));
+		assertEquals(1024, budgetTokens("low", 1026));
+		assertEquals(1024, budgetTokens("low", 4096));
+
+		assertNull(AnthropicRequestBuilder.thinkingParams(request("claude-haiku-4-5", 1024, budget("max"), null)));
+		assertNotNull(AnthropicRequestBuilder.thinkingParams(request("claude-haiku-4-5", 1025, budget("max"), null)));
+	}
+
+	/** The output limit of a request is {@code max_tokens}. */
+	public void testOutputLimit() throws Exception {
+		assertEquals(4096, ((Number) thinkingRequest("claude-sonnet-4-6", Map.of()).get("max_tokens")).intValue());
+	}
+
+	/**
+	 * The Messages API requires an output limit, so a request without one is refused before it is
+	 * sent; the agent loop gives such a request the room of the context window.
+	 */
+	public void testNoOutputLimitIsRefused() throws Exception {
+		UserMessage user = new UserMessage(UUID.randomUUID().toString(), Instant.now(),
+			List.of(new TextContent("Hi.")));
+		try {
+			AnthropicRequestBuilder.buildRequestJson(new ProviderRequest(
+				"claude-sonnet-4-6", null, List.<Message> of(user), List.of(), OutputLimit.NONE));
+			fail("A request without output limit must be refused.");
+		} catch (IllegalArgumentException ex) {
+			// Expected.
+		}
+	}
+
+	/** A setting that switches thinking off sends the type {@code disabled} and nothing else. */
+	public void testThinkingOff() throws Exception {
+		for (ReasoningSetting off : List.of(new ReasoningSetting.Off(new ReasoningSetting.Level(ReasoningEffort.NONE, ReasoningEffort.LOW, "low")),
+			new ReasoningSetting.Level(ReasoningEffort.NONE, ReasoningEffort.NONE, "none"))) {
+			Map<String, Object> request =
+				thinkingRequest("claude-sonnet-4-6", Map.of(ProviderRequest.REASONING, off, "temperature", 0.5));
+
+			assertEquals(Map.of("type", "disabled"), request.get("thinking"));
+			assertNull(request.get("output_config"));
+			assertEquals(0.5, request.get("temperature"));
+		}
+	}
+
+	/** A setting the model does not express leaves the request as it is without a wish. */
+	public void testUnsetIsNoWish() throws Exception {
+		for (String model : List.of("claude-opus-5-5", "claude-sonnet-4-6", "claude-haiku-4-5")) {
+			Map<String, Object> unset = Map.of(ProviderRequest.REASONING, new ReasoningSetting.Unset(ReasoningEffort.LOW));
+			assertEquals(thinkingRequest(model, Map.of()), thinkingRequest(model, unset));
+		}
+	}
+
+	/** Opus 4.5 takes the effort beside a budget, earlier models only the budget. */
+	public void testLevelOfModelsWithBudget() throws Exception {
+		Map<String, Object> opus = thinkingRequest("claude-opus-4-5-20251101", effort("medium"));
+		assertEquals("enabled", asMap(opus.get("thinking")).get("type"));
+		assertEquals(2048, ((Number) asMap(opus.get("thinking")).get("budget_tokens")).intValue());
+		assertEquals("medium", asMap(opus.get("output_config")).get("effort"));
+
+		Map<String, Object> sonnet = thinkingRequest("claude-sonnet-4-5", effort("medium"));
+		assertEquals("enabled", asMap(sonnet.get("thinking")).get("type"));
+		assertNull(sonnet.get("output_config"));
+	}
+
+	/** The API refuses a budget with a forced tool call, but takes adaptive thinking with it. */
+	public void testForcedToolCall() {
+		assertNull(AnthropicRequestBuilder
+			.thinkingParams(request("claude-haiku-4-5", 4096, budget("low"), ToolChoice.REQUIRED)));
+		assertNotNull(AnthropicRequestBuilder
+			.thinkingParams(request("claude-sonnet-4-6", 4096, effort("low"), ToolChoice.REQUIRED)));
+	}
+
+	/** Sampling options the API refuses while the model thinks are left out where the wish makes it think. */
+	public void testSamplingOptions() throws Exception {
+		Map<String, Object> sampling = Map.of("temperature", 0.5, "topP", 0.5, ProviderRequest.TOP_K, 40);
+		Map<String, Object> withoutWish = thinkingRequest("claude-sonnet-4-6", sampling);
+		assertTrue(withoutWish.keySet().containsAll(List.of("temperature", "top_p", "top_k")));
+
+		Map<String, Object> options = new HashMap<>(sampling);
+		options.putAll(effort("low"));
+		Map<String, Object> thinking = thinkingRequest("claude-sonnet-4-6", options);
+		for (String name : List.of("temperature", "top_p", "top_k")) {
+			assertFalse(name, thinking.containsKey(name));
+		}
+	}
+
+	private static Map<String, Object> effort(String name) {
+		ReasoningEffort effort = ReasoningEffort.parse(name);
+		return Map.of(ProviderRequest.REASONING, new ReasoningSetting.Level(effort, effort, name));
+	}
+
+	private static Map<String, Object> budget(String name) {
+		return Map.of(ProviderRequest.REASONING,
+			new ReasoningSetting.Budget(ReasoningEffort.parse(name), AnthropicRequestBuilder.MIN_BUDGET_TOKENS, null));
+	}
+
+	private static int budgetTokens(String effort, int maxOutputTokens) {
+		return ((Number) AnthropicRequestBuilder
+			.thinkingParams(request("claude-haiku-4-5", maxOutputTokens, budget(effort), null)).thinking()
+			.get("budget_tokens")).intValue();
+	}
+
+	private static ProviderRequest request(String model, int maxOutputTokens, Map<String, Object> options,
+			ToolChoice toolChoice) {
+		return new ProviderRequest(model, null, List.of(), List.of(), maxOutputTokens, options, null, toolChoice);
 	}
 
 	private static Map<String, Object> thinkingRequest(String model, Map<String, Object> options)

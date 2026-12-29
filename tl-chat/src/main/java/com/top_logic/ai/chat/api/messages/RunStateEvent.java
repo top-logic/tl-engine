@@ -1,14 +1,13 @@
 package com.top_logic.ai.chat.api.messages;
 
 /**
- * SSE run_state event payload: the run of the conversation a window shows, as the server sees it
- * now.
+ * The run of the conversation a window shows, as the server sees it now.
  *
  * <p>
- * The stream replays nothing, so this is what a window that attaches - a reloaded page, a second
- * tab, a stream that was attached again after a silence - and a window that opens another chat
- * learn the run from: whether the agent is still working, the progress it has made, the approvals
- * and questions waiting for the user, and the background subagents with what they spend from.
+ * Frames replay nothing, so this is what a chat element that mounts - a reloaded page, a second
+ * tab, a dock opened mid-run - and a window that opens another chat learn the run from: whether the
+ * agent is still working, the progress it has made, the approvals and questions waiting for the
+ * user, and the background subagents with what they spend from.
  * </p>
  */
 public class RunStateEvent extends de.haumacher.msgbuf.data.AbstractDataObject implements de.haumacher.msgbuf.data.ReflectiveDataObject {

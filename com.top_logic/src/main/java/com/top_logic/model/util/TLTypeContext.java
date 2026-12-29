@@ -8,7 +8,6 @@ package com.top_logic.model.util;
 import java.util.Collections;
 import java.util.Set;
 
-import com.top_logic.layout.table.provider.ColumnInfo;
 import com.top_logic.model.TLType;
 import com.top_logic.model.TLTypePart;
 import com.top_logic.model.annotate.AnnotationLookup;
@@ -22,8 +21,6 @@ import com.top_logic.model.annotate.AnnotationLookup;
  * the same column. The type context can also be used to define additional annotations for a
  * computed column not represented in the model.
  * </p>
- * 
- * @see ColumnInfo#getTypeContext()
  */
 public interface TLTypeContext extends AnnotationLookup {
 

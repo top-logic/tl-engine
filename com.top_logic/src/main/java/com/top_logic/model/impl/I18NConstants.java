@@ -15,7 +15,8 @@ import com.top_logic.layout.I18NConstantsBase;
 public class I18NConstants extends I18NConstantsBase {
 
 	/**
-	 * @en It is not possible to navigate backwards through the transient reference ''{0}''.
+	 * @en It is not possible to navigate backwards through the transient reference ''{0}''. The
+	 *     function referersSupported() tells in advance whether this is possible.
 	 */
 	public static ResKey1 ERROR_NO_REFERERS_AVAILABLE__REFERENCE;
 

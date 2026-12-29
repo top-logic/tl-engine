@@ -13,7 +13,7 @@ import com.top_logic.basic.config.constraint.algorithm.GenericValueDependency;
 import com.top_logic.basic.config.constraint.algorithm.PropertyModel;
 import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.ui.ModelReferenceChecker;
+import com.top_logic.model.search.expr.query.ModelReferences;
 
 /**
  * Constraint that validates a TL-Script expression with additional parameters extracted from a
@@ -97,7 +97,7 @@ public class CheckWithTemplateParams extends GenericValueDependency<Expr, String
 
 		try {
 			// Check model references in the wrapped expression
-			ModelReferenceChecker.checkModelElements(wrappedExpr);
+			ModelReferences.checkModelElements(wrappedExpr);
 		} catch (I18NRuntimeException ex) {
 			// Report validation error with I18N key for proper localization
 			exprProperty.setProblemDescription(ex.getErrorKey());

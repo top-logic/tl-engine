@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Set;
 
 import com.top_logic.ai.core.security.AiToolAccessService;
+import com.top_logic.ai.core.security.PolicyTools;
 import com.top_logic.ai.core.security.RoleToolAccess;
 import com.top_logic.ai.core.security.ToolAccessPolicy;
 import com.top_logic.ai.core.security.ToolAuthorization;
@@ -19,7 +20,7 @@ import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
 
 /**
- * Computes the tool catalog: every registered tool, joined with what the saved policy says about it.
+ * Computes the tool catalog: each of the {@link PolicyTools}, joined with what the saved policy says about it.
  *
  * <p>
  * The overview an editor of the policy cannot give. An editor shows the <em>names</em> a policy
@@ -44,7 +45,7 @@ public class ToolCatalogReport {
 	/**
 	 * The rows of the catalog, the tools without a capability group first.
 	 *
-	 * @return One row per registered tool. Empty while the service is down: a catalog that showed
+	 * @return One row for each of the {@link PolicyTools}. Empty while the service is down: a catalog that showed
 	 *         tools without their policy would answer the one question it exists for with a blank
 	 *         column.
 	 */
@@ -57,7 +58,7 @@ public class ToolCatalogReport {
 		if (policy == null) {
 			return List.of();
 		}
-		return rows(policy, ToolRegistryService.getInstance().getTools());
+		return rows(policy, PolicyTools.getTools());
 	}
 
 	/**

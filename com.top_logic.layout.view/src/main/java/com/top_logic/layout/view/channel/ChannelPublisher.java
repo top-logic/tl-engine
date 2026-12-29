@@ -119,6 +119,12 @@ public class ChannelPublisher implements ChannelSink {
 	 */
 	private final Deque<Object> _pending = new ArrayDeque<>();
 
+	/**
+	 * Stands for {@code null} in {@link #_pending}, which cannot hold {@code null}: a channel may
+	 * hold no value, so publishing {@code null} delivers it like any other value.
+	 */
+	private static final Object NULL = new Object();
+
 	/** Whether the value held back is to be delivered without waiting for the update interval. */
 	private boolean _urgent;
 
@@ -247,7 +253,7 @@ public class ChannelPublisher implements ChannelSink {
 			if (_updateInterval > 0) {
 				_pending.clear();
 			}
-			_pending.add(value);
+			_pending.add(value == null ? NULL : value);
 			_urgent |= urgent;
 			if (!_delivering) {
 				// Otherwise, the running delivery takes the value up once it is done.
@@ -312,7 +318,8 @@ public class ChannelPublisher implements ChannelSink {
 					schedule(now);
 					return;
 				}
-				value = _pending.poll();
+				Object pending = _pending.poll();
+				value = pending == NULL ? null : pending;
 				if (_pending.isEmpty()) {
 					_urgent = false;
 				}

@@ -211,11 +211,12 @@ public final class AgentRunBackend implements A2ARequestHandler.TaskBackend {
 		task.setCancelHandler(() -> {
 			token.cancel();
 			AgentExecution execution = run[0] == null ? null : run[0].executionHandle().get();
-			if (execution != null) {
+			// While the application shuts down, the store may have stopped before the run ends.
+			if (execution != null && AgentExecutionStore.Module.INSTANCE.isActive()) {
 				try {
 					AgentExecutionStore.getInstance().requestCancel(execution);
 				} catch (RuntimeException ex) {
-					Logger.info("Could not mark the A2A run as cancelled: " + ex.getMessage(), AgentRunBackend.class);
+					Logger.error("Could not mark the A2A run as cancelled.", ex, AgentRunBackend.class);
 				}
 			}
 		});
@@ -584,6 +585,7 @@ public final class AgentRunBackend implements A2ARequestHandler.TaskBackend {
 				}
 				try {
 					ConversationLog turns = ConversationLogSerializer.fromDtos(store.readTurns(execution));
+					turns.setFiles(AgentExecutionStore.filesOf(session));
 					ConversationLogReplay.appendHistory(turns, context._conversation);
 					context._restoredTurns += turns.turns().size();
 				} catch (RuntimeException ex) {

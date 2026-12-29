@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
+	<modules>
+		<module name="TestFallbackRoleRules">
+			<types>
+				<class name="Item">
+					<attributes>
+						<reference name="group"
+							type="tl.accounts:Group"
+						/>
+					</attributes>
+				</class>
+
+				<!-- Holds a reference with fallback storage navigated by role rules. -->
+				<class name="Holder">
+					<attributes>
+						<reference name="group"
+							type="tl.accounts:Group"
+						/>
+						<reference name="ownItems"
+							multiple="true"
+							type="Item"
+						/>
+						<reference name="defaultItems"
+							multiple="true"
+							type="Item"
+						/>
+						<reference name="items"
+							multiple="true"
+							type="Item"
+						>
+							<annotations>
+								<storage-algorithm>
+									<fallback-storage
+										fallback-attribute="defaultItems"
+										storage-attribute="ownItems"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</reference>
+					</attributes>
+				</class>
+			</types>
+		</module>
+	</modules>
+</model>

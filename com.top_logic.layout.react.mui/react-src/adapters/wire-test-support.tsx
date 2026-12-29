@@ -15,6 +15,7 @@ import {
 import type { TLCellProps, FieldLabel, FormLayout, OptionDescriptor, ButtonDefaultsValue, ChildControlJson, DisplayClass } from 'tl-react-bridge';
 import type { ThemeOptions } from '@mui/material/styles';
 import { createMuiRoot, createPageThemes } from '../MuiRoot';
+import { clearI18NCache } from '../../../com.top_logic.layout.react/react-src/bridge/i18n';
 
 /** The macrotask queue of Node, which the tests run in (no Node typings in this module). */
 declare function setImmediate(callback: () => void): unknown;
@@ -105,6 +106,9 @@ export interface MountOptions {
    * are recorded by the call that mounted it.
    */
   controlId?: string;
+
+  /** Texts answering the given keys, fetched anew; absent: each key is answered with itself. */
+  translations?: Record<string, string>;
 }
 
 /** The recorders of the commands of the controls mounted, by control ID: one fetch answers all of them. */
@@ -147,12 +151,17 @@ export function mountAdapter(
   const controlId = options.controlId ?? CONTROL_ID;
   const sent = vi.fn<(...command: SentCommand) => void>();
   recorders.set(controlId, sent);
+  if (options.translations !== undefined) {
+    // The texts given replace those another test has fetched.
+    clearI18NCache();
+  }
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const i18n = I18N_REQUEST.exec(url);
     if (i18n !== null) {
-      // Each key is answered with itself, so a test finds a translated text by its key.
+      // Each key is answered with itself, so a test finds a translated text by its key, unless the test
+      // gives the text.
       const keys = decodeURIComponent(i18n[1]).split(',');
-      const texts = Object.fromEntries(keys.map(key => [key, key]));
+      const texts = Object.fromEntries(keys.map(key => [key, options.translations?.[key] ?? key]));
       return new Response(JSON.stringify(texts), { status: 200, headers: { 'Content-Type': 'application/json' } });
     }
     const body = JSON.parse(String(init?.body ?? '{}'));

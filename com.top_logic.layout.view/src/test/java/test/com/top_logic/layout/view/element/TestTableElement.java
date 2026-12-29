@@ -41,6 +41,7 @@ import com.top_logic.layout.view.table.ColumnDeclarations;
 import com.top_logic.layout.view.table.ComputedColumn;
 import com.top_logic.layout.view.table.DropTargetMode;
 import com.top_logic.layout.view.table.TableDropConfig;
+import com.top_logic.layout.view.table.TableDropOperationConfig;
 import com.top_logic.layout.view.table.DynamicColumns;
 import com.top_logic.layout.view.table.EmbeddedColumns;
 import com.top_logic.layout.view.table.FilterStateConfig;
@@ -299,10 +300,10 @@ public class TestTableElement extends TestCase {
 	 * they target, and the action chain applying them.
 	 */
 	public void testParseDrops() throws Exception {
-		List<TableDropConfig> drops = readTableConfig().getDrops();
+		List<TableDropOperationConfig> drops = readTableConfig().getDrops();
 		assertEquals("Should have two drops", 2, drops.size());
 
-		TableDropConfig onTable = drops.get(0);
+		TableDropConfig onTable = (TableDropConfig) drops.get(0);
 		assertEquals("A drop without 'accept' lists no kind, so it accepts every drag.", List.of(),
 			onTable.getAccept());
 		assertEquals("A drop targets the table unless it says otherwise.",
@@ -310,7 +311,7 @@ public class TestTableElement extends TestCase {
 		assertNull("A table drop has no target row to publish.", onTable.getTargetChannel());
 		assertEquals("Should declare one action", 1, onTable.getActions().size());
 
-		TableDropConfig onRow = drops.get(1);
+		TableDropConfig onRow = (TableDropConfig) drops.get(1);
 		assertEquals(List.of("row", "other"), onRow.getAccept());
 		assertEquals(DropTargetMode.ROW, onRow.getTarget());
 		assertNotNull("The row drop publishes the row dropped on.", onRow.getTargetChannel());

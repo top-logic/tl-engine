@@ -32,7 +32,6 @@ import com.top_logic.bpe.execution.model.ProcessExecution;
 import com.top_logic.element.layout.formeditor.definition.FieldDefinition;
 import com.top_logic.element.layout.formeditor.definition.TLFormDefinition;
 import com.top_logic.element.meta.form.EditContext;
-import com.top_logic.element.meta.form.fieldprovider.ConfigurationFieldProvider;
 import com.top_logic.element.meta.form.fieldprovider.form.TLFormType;
 import com.top_logic.layout.form.values.DeclarativeFormOptions;
 import com.top_logic.layout.form.values.edit.OptionMapping;
@@ -150,7 +149,7 @@ public class StandardForm extends AbstractConfiguredInstance<StandardForm.Config
 				 * Creates a {@link StandardForm.Config.AnnotationOverlay.AttributesOfType}.
 				 */
 				public AttributesOfType(DeclarativeFormOptions options) {
-					_editContext = ConfigurationFieldProvider.editContext(options);
+					_editContext = EditContext.editContext(options);
 				}
 		
 				@Override
@@ -206,7 +205,7 @@ public class StandardForm extends AbstractConfiguredInstance<StandardForm.Config
 			private EditContext _editContext;
 
 			public OtherTasks(DeclarativeFormOptions options) {
-				_editContext = ConfigurationFieldProvider.editContext(options);
+				_editContext = EditContext.editContext(options);
 			}
 
 			@Override

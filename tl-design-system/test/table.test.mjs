@@ -13,18 +13,18 @@ test('tl-table: Zeile size-row, Kopf size-bar, Zustände als Attribute, keine Li
   for (const el of ['filter-bar', 'save', 'frame', 'grid', 'header-row', 'header-cell', 'sort', 'row', 'cell', 'tree', 'placeholder'])
     assert.match(declarationsOf(css, `.tl-table__${el}[hidden]`) ?? '', /display:\s*none/, el);
   assert.match(declarationsOf(css, '.tl-table__row') ?? '', /border-bottom:\s*var\(--tl-border-width-sm\) solid var\(--tl-border-separator\)/);
-  assert.match(declarationsOf(css, ':where(.tl-table__row:hover)') ?? '', /surface-interactive-hover/);
+  assert.match(declarationsOf(css, ':where(.tl-table__row:not([data-tl-state~="locked"]):hover)') ?? '', /surface-interactive-hover/);
   // Eine Auswahl-Form (UI-Durchgang 1, Prognose 26.10.): Markenton und Kante; Zeigen auf gewählt eine Stufe weiter.
   assert.match(declarationsOf(css, ':where(.tl-table__row[aria-selected="true"])') ?? '', /background:\s*var\(--tl-surface-selected\)/);
   assert.match(declarationsOf(css, ':where(.tl-table__row[aria-selected="true"]:hover)') ?? '', /background:\s*var\(--tl-surface-selected-hover\)/);
   // Die Hover-auf-gewählt-Regel steht nach dem Zeigen und nach der Auswahl (gleiche Spezifität: die Reihenfolge entscheidet).
   assert.ok(css.indexOf(':where(.tl-table__row[aria-selected="true"]:hover)') > css.indexOf(':where(.tl-table__row[aria-selected="true"]) {'));
-  assert.ok(css.indexOf(':where(.tl-table__row[aria-selected="true"]) {') > css.indexOf(':where(.tl-table__row:hover)'));
+  assert.ok(css.indexOf(':where(.tl-table__row[aria-selected="true"]) {') > css.indexOf(':where(.tl-table__row:not([data-tl-state~="locked"]):hover)'));
   // U62: Zebra- und Gruppenzeilen liegen auf surface-layer-muted; surface-interactive-hover ist dort im Hellen fast
   // dieselbe Farbe (gray-4 auf gray-3). Sie zeigen eine Stufe kräftiger — nach dem Zeigen, vor der Auswahl.
-  const gedaempftZeigen = ':where(.tl-table[data-tl-striped] .tl-table__row[data-tl-state~="even"]:hover, .tl-table__row[data-tl-state~="group"]:hover)';
+  const gedaempftZeigen = ':where(.tl-table[data-tl-striped] .tl-table__row[data-tl-state~="even"]:not([data-tl-state~="locked"]):hover, .tl-table__row[data-tl-state~="group"]:hover)';
   assert.match(declarationsOf(css, gedaempftZeigen) ?? '', /background:\s*var\(--tl-surface-interactive-strong\)/);
-  assert.ok(css.indexOf(gedaempftZeigen) > css.indexOf(':where(.tl-table__row:hover)'));
+  assert.ok(css.indexOf(gedaempftZeigen) > css.indexOf(':where(.tl-table__row:not([data-tl-state~="locked"]):hover)'));
   assert.ok(css.indexOf(':where(.tl-table__row[aria-selected="true"]) {') > css.indexOf(gedaempftZeigen));
   assert.match(declarationsOf(css, '.tl-table__row[aria-selected="true"] > .tl-table__cell:first-child') ?? '',
     /box-shadow:\s*inset var\(--tl-border-width-accent\) 0 0 0 var\(--tl-border-selected\)/);
@@ -55,13 +55,13 @@ test('#30383: ein bearbeitbares Feld in der Zelle hat Fläche und Rahmen wie im 
   // Gemessen 17.11.: border-control hält hell 3,42 weiß / 3,10 Zebra, dunkel 3,69 / 3,29; auf gezeigter und
   // gewählter Zeile trägt border-emphasis (dunkel gray-36: 3,16–4,27). Das Blau bleibt Auswahl und Fokusring.
   const zelle = declarationsOf(css, '.tl-table__cell:has(.tl-field)') ?? '';
-  assert.match(zelle, /padding:\s*calc\(var\(--tl-space-2xs\) - var\(--tl-border-width-sm\)\) var\(--tl-space-2xs\) 0/);
+  assert.match(zelle, /padding:\s*calc\(var\(--tl-space-cell-inset\) - var\(--tl-border-width-sm\)\) var\(--tl-space-cell-inset\) 0/);
   assert.match(zelle, /align-items:\s*flex-start/);
   assert.match(declarationsOf(css, '.tl-table__cell:has(.tl-field) > :not([hidden])') ?? '',
-    /height:\s*calc\(var\(--tl-size-row\) - 2 \* var\(--tl-space-2xs\)\)/);
+    /height:\s*calc\(var\(--tl-size-row\) - 2 \* var\(--tl-space-cell-inset\)\)/);
   // Innenabstand an (0,2,0), damit field.css Platz für Endknopf und Icon behält (Plan-Review B1).
   assert.match(declarationsOf(css, '.tl-table__cell .tl-field') ?? '',
-    /padding-inline:\s*calc\(var\(--tl-space-control-x\) - var\(--tl-space-2xs\)\)/);
+    /padding-inline:\s*calc\(var\(--tl-space-control-x\) - var\(--tl-space-cell-inset\)\)/);
   assert.match(declarationsOf(css, '.tl-table__cell .tl-select') ?? '', /padding-block:\s*0/);
   const feld = '.tl-table__cell .tl-field:not(:disabled, [readonly], [aria-disabled="true"])';
   const d = declarationsOf(css, feld) ?? '';
@@ -79,24 +79,26 @@ test('#30383: ein bearbeitbares Feld in der Zelle hat Fläche und Rahmen wie im 
 });
 
 test('#30821: ein Werkzeug der Eingabe nimmt dem Wert in der Zelle in Ruhe keinen Platz, mit Zeiger oder Fokus steht es am Ende', () => {
-  const ruhe = '.tl-table__cell:not(:hover, :focus-within, :has(.tl-field[aria-expanded="true"]))';
-  const regel = (teil) => rulesOf(css).filter(([sels]) => sels.startsWith(ruhe) && sels.includes(teil)).map(([, body]) => body).join(';');
-  for (const werkzeug of ['.tl-field-group > .tl-button', '.tl-select__controls', '.tl-compact-field__opener', '::-webkit-calendar-picker-indicator']) {
-    assert.match(regel(werkzeug), /(?<![-\w])width:\s*0/, werkzeug);
-    // Mit Tab erreichbar: verborgen ist die Breite, nicht das Element.
-    assert.doesNotMatch(regel(werkzeug), /display|visibility/, werkzeug);
+  const offen = ':focus-within, :has(:is(.tl-field, .tl-field-group > .tl-button)[aria-expanded="true"]))';
+  const immer = ['.tl-field-group > .tl-button', '.tl-select__controls', '.tl-form-field__reset'];
+  // Ohne Zeigen zählt :hover nicht (der Tipp löst es aus, bevor er trifft), und die Werkzeuge des kompakten Felds
+  // bleiben stehen, weil kein Fokus sie brächte; was der Tipp trifft, misst inherited-cell.test.mjs.
+  for (const [media, ruhe, werkzeuge] of [
+    ['hover', `.tl-table__cell:not(:hover, ${offen}`, [...immer, '.tl-compact-field__opener']],
+    ['none', `.tl-table__cell:is(:not(${offen}`, immer],
+  ]) {
+    const regel = (teil) => rulesOf(css).filter(([sels]) => sels.startsWith(ruhe) && sels.includes(teil)).map(([, body]) => body).join(';');
+    for (const werkzeug of werkzeuge) {
+      assert.match(regel(werkzeug), /(?<![-\w])width:\s*0/, `${media}: ${werkzeug}`);
+      // Mit Tab erreichbar: verborgen ist die Breite, nicht das Element.
+      assert.doesNotMatch(regel(werkzeug), /display|visibility/, `${media}: ${werkzeug}`);
+    }
+    const vor = ohneKommentar(css).slice(0, ohneKommentar(css).indexOf(ruhe));
+    assert.equal(/@media \(hover: (\w+)\) \{\s*$/.exec(vor)?.[1], media, `${ruhe} steht in @media (hover: ${media})`);
   }
-  // Ohne Zeigen trifft der Finger, der den Wert antippt, keinen Knopf, der erst mit dem Fokus erscheint.
-  assert.match(ohneKommentar(css), /@media \(hover: none\) \{\s*\.tl-table__cell:not\(:focus-within\) [^{]*\.tl-field-group > \.tl-button[^{]*\{\s*pointer-events:\s*none/);
   // Die Regel gilt in der Zelle: keine nennt ein Werkzeug ohne sie.
   for (const [sels] of rulesOf(css))
-    if (/tl-select__controls|tl-compact-field__opener|calendar-picker/.test(sels)) assert.match(sels, /^\.tl-table__cell/, sels);
-});
-
-test('#30821: ein Datum in der Zelle lässt neben dem Wert Platz für den Kalenderknopf, nicht für einen zweiten', () => {
-  const datum = '.tl-field:is([type="date"], [type="datetime-local"], [type="time"])';
-  assert.match(declarationsOf(css, `.tl-table__cell .tl-field-group > ${datum} ~ .tl-button`) ?? '', /display:\s*none/);
-  assert.match(declarationsOfAll(css, '.tl-table__cell .tl-field::-webkit-calendar-picker-indicator'), /(?<![-\w])width:\s*var\(--tl-size-icon-sm\)/);
+    if (/tl-select__controls|tl-compact-field__opener/.test(sels)) assert.match(sels, /^\.tl-table__cell/, sels);
 });
 
 test('#30383: der Pflichtstern im Kopf und die Pflichtecke im Feld lesen status-error-text, die Ecke steht nicht an read-only', () => {
@@ -222,7 +224,7 @@ test('Tiefe: der Trichter ist ein tl-reveal-on-hover (layout.css), nur eine gefi
     if (/tl-table__filter/.test(sels)) assert.doesNotMatch(sels, /focus-within/, sels);
   // Ohne Zeigen regelt table.css nur Treffflächen (#30630), nie das Einblenden.
   for (const m of ohneKommentar(css).matchAll(/@media [^{]*hover: none[^{]*\{([\s\S]*?)\n\}/g))
-    assert.doesNotMatch(m[1], /opacity|tl-table__filter/);
+    assert.doesNotMatch(m[1], /opacity|tl-table__filter(?![-\w])/);
   const gefiltert = alleDeklarationen(css, '.tl-table__header-cell[data-tl-state~="filtered"] .tl-table__filter');
   assert.match(gefiltert, /opacity:\s*1/);
   assert.match(gefiltert, /color:\s*var\(--tl-text-link\)/); // Markenblau seit #29999
@@ -287,7 +289,7 @@ test('Tiefe: Zebra als Attribut über das Zustandswort even — nie nth-child, u
   // Gleiche Spezifität (0,0,0) wie Zeigen und Auswahl: die Reihenfolge entscheidet. Zebra nach der Grundfläche, vor beiden.
   const i = (t) => css.indexOf(t);
   assert.ok(i(':where(.tl-table__row) {') < i(zebra));
-  assert.ok(i(zebra) < i(':where(.tl-table__row:hover)'));
+  assert.ok(i(zebra) < i(':where(.tl-table__row:not([data-tl-state~="locked"]):hover)'));
   assert.ok(i(zebra) < i(':where(.tl-table__row[aria-selected="true"]) {'));
   assert.ok(i(zebra) < i(':where(.tl-table__row[aria-selected="true"]:hover)'));
   // Alle drei in :where: eine Klasse stark (Ablegen, drag.css) übermalt sie weiterhin ohne Spezifitätskampf.
@@ -314,7 +316,7 @@ test('Tiefe: keine Spiegelung per row-reverse — sie dreht nur das Bild, der Fo
 test('Tiefe: die Gruppenzeile ist eine eigene Zeilenform, ihre Anzahl eine Kapsel', () => {
   assert.match(declarationsOf(css, ':where(.tl-table__row[data-tl-state~="group"])') ?? '', /background:\s*var\(--tl-surface-layer-muted\)/);
   const i = (t) => css.indexOf(t);
-  assert.ok(i(':where(.tl-table__row[data-tl-state~="group"])') < i(':where(.tl-table__row:hover)'), 'Zeigen und Auswahl gewinnen');
+  assert.ok(i(':where(.tl-table__row[data-tl-state~="group"])') < i(':where(.tl-table__row:not([data-tl-state~="locked"]):hover)'), 'Zeigen und Auswahl gewinnen');
   const k = declarationsOf(css, '.tl-table__count') ?? '';
   assert.match(k, /border-radius:\s*var\(--tl-radius-full\)/);
   assert.match(k, /background:\s*var\(--tl-surface-interactive-strong\)/);

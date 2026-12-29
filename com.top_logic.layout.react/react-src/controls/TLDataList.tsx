@@ -1,8 +1,9 @@
 import {
   React, useTLState, useTLCommand, useI18N, usePart, TLChild, rootClassName, ThemeIcon, ICON_ROW_MENU,
-  isInteractiveTarget,
+  isInteractiveTarget, isContextMenuKey, stateAttr, useMenuTarget, MENU_TARGET_STATE, REPORTS_CONTEXT_MENU,
+  useFileDrop, dropItemAt, DROP_MODE_ONTO,
 } from 'tl-react-bridge';
-import type { TLCellProps, DataListStateJson, ChildControlJson } from 'tl-react-bridge';
+import type { TLCellProps, DataListStateJson, ChildControlJson, FileDropPlace } from 'tl-react-bridge';
 import { SearchField } from './SearchField';
 
 const { useEffect, useMemo, useRef, useState } = React;
@@ -13,7 +14,10 @@ export const CMD_SELECT = 'select';
 /** The command opening the commands of a row, see DataListStateJson. */
 export const CMD_ROW_MENU = 'rowMenu';
 
-/** Argument of {@link CMD_SELECT} and {@link CMD_ROW_MENU}: the ID of the row. */
+/** The command telling the context menu around the list the row it is opened on (`DataListControl.CMD_CONTEXT_MENU`). */
+export const CMD_CONTEXT_MENU = 'contextMenu';
+
+/** Argument of {@link CMD_SELECT}, {@link CMD_ROW_MENU} and {@link CMD_CONTEXT_MENU}: the ID of the row. */
 export const ARG_ID = 'id';
 
 /** Argument of {@link CMD_ROW_MENU}: the client x coordinate to open the menu at. */
@@ -73,6 +77,17 @@ function groupId(prefix: string, label: string): string {
   return `${prefix}-group-${label}`;
 }
 
+/** The word of the state attribute of an entry that cannot be selected. */
+const STATE_LOCKED = 'locked';
+
+/** Where on the list the event is: on a row, if files are dropped onto a row, or beside the rows. */
+function placeAt(event: React.DragEvent, modes: readonly string[]): FileDropPlace {
+  const key = modes.includes(DROP_MODE_ONTO)
+    ? dropItemAt(event, '.tl-list__item', '.tl-list')?.dataset.dropRow
+    : undefined;
+  return key === undefined ? { key: null, zone: 'none' } : { key, zone: 'middle' };
+}
+
 /** What the parts of the list need. */
 interface ListPartsProps {
   /** Prefix of the IDs inside, unique per list. */
@@ -87,8 +102,15 @@ interface ListPartsProps {
   emptyText: string;
   selectedId: string;
   onSelect: (row: Row) => void;
-  /** A right click on a row, before the event goes on to a context menu region around the list. */
-  onRowContextMenu: (row: Row) => void;
+  /**
+   * The menu requested on a row by the mouse or the keyboard, before the event goes on to a context menu region
+   * around the list.
+   */
+  onRowContextMenu: (row: Row, event: React.SyntheticEvent) => void;
+  /** Whether the context menu around the list is open on the row. */
+  isMenuTarget: (row: Row) => boolean;
+  /** The state of the row as target of the files dragged over the list. */
+  dropState: (row: Row) => string | undefined;
   showRowMenu: boolean;
   revealRowMenu: boolean;
   onRowMenu: (row: Row, event: React.MouseEvent<HTMLElement>) => void;
@@ -156,12 +178,19 @@ function ListParts(props: ListPartsProps) {
                   <li
                     key={row.id}
                     className={['tl-list__item', row.cssClass].filter(Boolean).join(' ')}
-                    onContextMenu={() => props.onRowContextMenu(row)}
+                    data-drop-row={row.id}
+                    data-tl-state={stateAttr(row.locked && STATE_LOCKED, props.isMenuTarget(row) && MENU_TARGET_STATE,
+                      props.dropState(row))}
+                    onContextMenu={(event) => props.onRowContextMenu(row, event)}
+                    onKeyDown={(event) => {
+                      if (isContextMenuKey(event)) props.onRowContextMenu(row, event);
+                    }}
                   >
                     <button
                       type="button"
                       className="tl-list__main"
                       aria-current={row.id === props.selectedId ? 'true' : undefined}
+                      aria-disabled={row.locked ? 'true' : undefined}
                       title={firstText(row)}
                       onClick={() => props.onSelect(row)}
                     >
@@ -241,13 +270,21 @@ function ListParts(props: ListPartsProps) {
  * client-side, a row click sends {@link CMD_SELECT}, the trigger of a row {@link CMD_ROW_MENU}.
  * In front of the lines a row shows an icon or an avatar (part `Avatar`), after them metadata text, a
  * badge (part `Badge`), or the control of the application's template for the row, beside the button of
- * the entry. A right click on a row outside the selection selects it and lets the event
- * go on to a context menu region (`<context-menu>`) around the list.
+ * the entry. A right click or the context menu key on a row tells the row to a context menu region
+ * (`<context-menu>`) around the list ({@link CMD_CONTEXT_MENU}), which opens its menu then; the selection stays.
+ *
+ * Files dragged from outside the browser are dropped on the list or on one of its rows, a locked one included, as its
+ * state offers ({@link useFileDrop}).
+ *
+ * A locked row cannot be selected: a click on it does nothing. Its own trigger, the control of its template
+ * and the menu of a region around the list stay available.
  */
 const TLDataList: React.FC<TLCellProps> = ({ controlId }) => {
-  const state = useTLState<Partial<DataListStateJson>>();
+  const state = useTLState<Partial<DataListStateJson> & { [REPORTS_CONTEXT_MENU]?: boolean }>();
   const command = useTLCommand();
+  const { openedOn: menuOpenedOn, announce: announceMenuTarget } = useMenuTarget();
   const labels = useI18N(I18N_KEYS) as Labels;
+  const fileDrop = useFileDrop(placeAt);
 
   const rows = useMemo(() => (Array.isArray(state.rows) ? state.rows : []), [state.rows]);
   const buttons = useMemo(() => (Array.isArray(state.buttons) ? state.buttons : []), [state.buttons]);
@@ -303,6 +340,8 @@ const TLDataList: React.FC<TLCellProps> = ({ controlId }) => {
     else body.current?.focus(FOCUS_VISIBLE);
   }, [rows]);
 
+  const menuTargetKey = (row: Row) => `${controlId}:${row.id}`;
+
   const shared = {
     labels,
     title,
@@ -314,19 +353,20 @@ const TLDataList: React.FC<TLCellProps> = ({ controlId }) => {
     emptyText,
     selectedId,
     onSelect: (row: Row) => {
+      if (row.locked) return;
       void command(CMD_SELECT, { [ARG_ID]: row.id });
     },
     /*
-     * The rule of a context menu around the list: a right click on a row outside the selection
-     * selects the row, on the selected row it keeps the selection. The event is left alone, so that
-     * it reaches the menu region; the commands of the page go through one FIFO channel, so the
-     * selection reaches the server before the region asks for its menu.
+     * The event is left alone, so that it reaches the menu region; the commands of the page go
+     * through one FIFO channel, so the row reaches the server before the region asks for its menu.
      */
-    onRowContextMenu: (row: Row) => {
-      if (row.id !== selectedId) {
-        void command(CMD_SELECT, { [ARG_ID]: row.id });
-      }
+    onRowContextMenu: (row: Row, event: React.SyntheticEvent) => {
+      if (state[REPORTS_CONTEXT_MENU] !== true || !event.currentTarget.contains(event.target as Node)) return;
+      announceMenuTarget(menuTargetKey(row));
+      void command(CMD_CONTEXT_MENU, { [ARG_ID]: row.id });
     },
+    isMenuTarget: (row: Row) => menuOpenedOn === menuTargetKey(row),
+    dropState: (row: Row) => fileDrop.itemState(row.id),
     showRowMenu,
     revealRowMenu: rowActions !== 'always',
     onRowMenu: (row: Row, event: React.MouseEvent<HTMLElement>) => {
@@ -348,7 +388,13 @@ const TLDataList: React.FC<TLCellProps> = ({ controlId }) => {
       id={controlId}
       className={rootClassName(state, 'tl-list')}
       aria-label={title || undefined}
+      aria-busy={fileDrop.busy || undefined}
+      data-tl-state={fileDrop.rootState}
+      onDragOver={fileDrop.onDragOver}
+      onDragLeave={fileDrop.onDragLeave}
+      onDrop={fileDrop.onDrop}
     >
+      {fileDrop.overlay}
       <ListParts {...shared} idPrefix={controlId} bodyRef={body} />
     </div>
   );

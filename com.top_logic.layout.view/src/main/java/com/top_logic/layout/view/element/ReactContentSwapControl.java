@@ -8,6 +8,7 @@ package com.top_logic.layout.view.element;
 import java.util.List;
 
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.layout.ReactDeckPaneControl;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewUnitControl;
@@ -27,19 +28,12 @@ import com.top_logic.layout.view.ViewUnitControl;
  * </p>
  *
  * <p>
- * The React component {@code TLDeckPane} renders the shown content. While the shown branch is
- * empty, the control is {@link #setHidden(boolean) hidden}, so that it takes no place in its
- * container.
+ * The shown branch is the {@link #showContent(ReactControl) content} of a
+ * {@link ReactDeckPaneControl} without cards. While the shown branch is empty, the control is
+ * {@link #setHidden(boolean) hidden}, so that it takes no place in its container.
  * </p>
  */
-public abstract class ReactContentSwapControl extends ReactControl {
-
-	private static final String REACT_MODULE = "TLDeckPane";
-
-	/**
-	 * State property holding the control of the shown content.
-	 */
-	private static final String ACTIVE_CHILD = "activeChild";
+public abstract class ReactContentSwapControl extends ReactDeckPaneControl {
 
 	private final ViewContext _context;
 
@@ -55,7 +49,7 @@ public abstract class ReactContentSwapControl extends ReactControl {
 	 *        The context of the element, in which the content branches are built.
 	 */
 	protected ReactContentSwapControl(ViewContext context) {
-		super(context, null, REACT_MODULE);
+		super(context);
 		_context = context;
 	}
 
@@ -94,15 +88,12 @@ public abstract class ReactContentSwapControl extends ReactControl {
 		_withheld = false;
 
 		Object token = beginUpdate();
-		putState(ACTIVE_CHILD, built);
+		showContent(built);
 		// With nothing to show, the control takes no place among its siblings - no gap of the
 		// enclosing container on either side of it.
 		setHidden(elements.isEmpty());
 		commitUpdate(token);
 
-		if (isAttached()) {
-			built.attach();
-		}
 		if (old != null && old != built) {
 			ContentControls.retire(old);
 		}
@@ -119,10 +110,9 @@ public abstract class ReactContentSwapControl extends ReactControl {
 		}
 		_withheld = true;
 		Object token = beginUpdate();
-		putState(ACTIVE_CHILD, null);
+		showContent(null);
 		setHidden(true);
 		commitUpdate(token);
-		_current.detach();
 	}
 
 	/**
@@ -134,12 +124,9 @@ public abstract class ReactContentSwapControl extends ReactControl {
 		}
 		_withheld = false;
 		Object token = beginUpdate();
-		putState(ACTIVE_CHILD, _current);
+		showContent(_current);
 		setHidden(false);
 		commitUpdate(token);
-		if (isAttached()) {
-			_current.attach();
-		}
 	}
 
 	@Override

@@ -7,6 +7,7 @@
 package com.top_logic.security.selfservice.invitation;
 
 import com.top_logic.basic.StringServices;
+import com.top_logic.layout.DialogWindowScope;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.basic.DefaultDisplayContext;
 import com.top_logic.layout.internal.SubsessionHandler;
@@ -59,7 +60,7 @@ public class CreateLoginHook implements LoginHook {
 				.buttons(MessageBox.button(ButtonType.OK))
 				.toDialog();
 			LoginHooks.runOnClose(dialog.getDialogModel(), callback);
-			context.getWindowScope().openDialog(dialog);
+			DialogWindowScope.of(context.getWindowScope()).openDialog(dialog);
 			return;
 		}
 

@@ -30,7 +30,7 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
 import com.top_logic.ai.core.provider.LLMProviderService.ModelCatalogConfig;
-import com.top_logic.ai.core.provider.local.LocalProviderConfig;
+import com.top_logic.ai.core.provider.openai.ChatCompletionsProviderConfig;
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.DefaultInstantiationContext;
@@ -281,7 +281,6 @@ public class TestLLMProviderServiceShutdown extends TestCase {
 		LLMProviderConfig.Config provider = providerConfig();
 		config.getProviders().put(provider.getName(), provider);
 		ModelCatalogConfig catalog = TypedConfiguration.newConfigItem(ModelCatalogConfig.class);
-		catalog.update(catalog.descriptor().getProperty(ModelCatalogConfig.FETCH_REMOTE_CATALOG), Boolean.FALSE);
 		config.update(config.descriptor().getProperty(LLMProviderService.Config.MODEL_CATALOG), catalog);
 		return LLMProviderServiceFixture.start(new DefaultInstantiationContext(TestLLMProviderServiceShutdown.class),
 			config);
@@ -294,7 +293,7 @@ public class TestLLMProviderServiceShutdown extends TestCase {
 	}
 
 	private LLMProviderConfig.Config providerConfig() throws ConfigurationException {
-		String type = LocalProviderConfig.class.getName();
+		String type = ChatCompletionsProviderConfig.class.getName();
 		String xml = "<provider xmlns:config='http://www.top-logic.com/ns/config/6.0'"
 			+ " config:interface='" + type + "$Config'"
 			+ " class='" + type + "' name='" + PROVIDER + "' base-url='http://127.0.0.1:"

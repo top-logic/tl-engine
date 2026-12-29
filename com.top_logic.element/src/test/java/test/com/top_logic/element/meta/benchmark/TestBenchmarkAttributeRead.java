@@ -5,7 +5,10 @@
  */
 package test.com.top_logic.element.meta.benchmark;
 
+import java.util.Arrays;
+import java.util.concurrent.CyclicBarrier;
 import java.util.function.ToIntFunction;
+import java.util.stream.LongStream;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -45,6 +48,10 @@ public class TestBenchmarkAttributeRead extends BasicTestCase {
 	private static final int WARMUP_CNT = 1_000_000;
 
 	private static final int ROUNDS = 3;
+
+	private static final int[] THREAD_CNTS = { 1, 4, 8 };
+
+	private static final long PARALLEL_TIMEOUT = 5 * 60 * 1000;
 
 	/**
 	 * Upper bound for a single read that only detects a completely broken setup. Not a performance
@@ -96,13 +103,45 @@ public class TestBenchmarkAttributeRead extends BasicTestCase {
 		measure("tValueByName(s1)", obj -> hash(obj.tValueByName(BenchmarkA.S1_ATTR)));
 	}
 
+	/**
+	 * Measures reads in several threads, each of them reading objects of its own.
+	 */
+	public void testParallelRead() throws InterruptedException {
+		TLStructuredTypePart partS1 = BenchmarkFactory.getAType().getPart(BenchmarkA.S1_ATTR);
+
+		for (int threads : THREAD_CNTS) {
+			measureParallel("tValue(s1)", threads, obj -> hash(obj.tValue(partS1)));
+			measureParallel("tValueByName(s1)", threads, obj -> hash(obj.tValueByName(BenchmarkA.S1_ATTR)));
+		}
+	}
+
+	private void measureParallel(String name, int threads, ToIntFunction<TLObject> read) throws InterruptedException {
+		long[] elapsed = new long[threads];
+		CyclicBarrier start = new CyclicBarrier(threads);
+		int size = OBJECT_CNT / threads;
+		parallelTest(threads, PARALLEL_TIMEOUT, thread -> () -> {
+			BenchmarkA[] objects = Arrays.copyOfRange(_objects, thread * size, (thread + 1) * size);
+			run(objects, read, WARMUP_CNT);
+			start.await();
+			long startTime = System.nanoTime();
+			int check = run(objects, read, READ_CNT);
+			elapsed[thread] = System.nanoTime() - startTime;
+
+			// Use the result to prevent the reads from being optimized away.
+			assertTrue(check != 42 || elapsed[thread] >= 0);
+		});
+
+		report(name + " in " + threads + " threads", ((double) LongStream.of(elapsed).max().getAsLong()) / READ_CNT,
+			"slowest thread with " + READ_CNT + " reads");
+	}
+
 	private void measure(String name, ToIntFunction<TLObject> read) {
-		run(read, WARMUP_CNT);
+		run(_objects, read, WARMUP_CNT);
 
 		long best = Long.MAX_VALUE;
 		for (int round = 0; round < ROUNDS; round++) {
 			long start = System.nanoTime();
-			int check = run(read, READ_CNT);
+			int check = run(_objects, read, READ_CNT);
 			long elapsed = System.nanoTime() - start;
 			best = Math.min(best, elapsed);
 
@@ -110,20 +149,22 @@ public class TestBenchmarkAttributeRead extends BasicTestCase {
 			assertTrue(check != 42 || elapsed >= 0);
 		}
 
-		double nsPerOp = ((double) best) / READ_CNT;
-		String message = "Attribute read benchmark " + name + ": " + String.format("%.1f", nsPerOp) + " ns/op (best of "
-			+ ROUNDS + " rounds with " + READ_CNT + " reads)";
+		report(name, ((double) best) / READ_CNT, "best of " + ROUNDS + " rounds with " + READ_CNT + " reads");
+	}
+
+	private static void report(String name, double nsPerOp, String details) {
+		String message =
+			"Attribute read benchmark " + name + ": " + String.format("%.1f", nsPerOp) + " ns/op (" + details + ")";
 		Logger.info(message, TestBenchmarkAttributeRead.class);
 		System.out.println(message);
 
 		assertTrue("Read too slow: " + message, nsPerOp < SANITY_NS_PER_OP);
 	}
 
-	private int run(ToIntFunction<TLObject> read, int count) {
-		BenchmarkA[] objects = _objects;
+	private static int run(BenchmarkA[] objects, ToIntFunction<TLObject> read, int count) {
 		int check = 0;
 		for (int n = 0; n < count; n++) {
-			check += read.applyAsInt(objects[n % OBJECT_CNT]);
+			check += read.applyAsInt(objects[n % objects.length]);
 		}
 		return check;
 	}

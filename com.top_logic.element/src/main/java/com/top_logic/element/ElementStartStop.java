@@ -8,7 +8,6 @@ package com.top_logic.element;
 
 import jakarta.servlet.ServletContext;
 
-import com.top_logic.element.meta.form.AttributeFormFactory;
 import com.top_logic.util.StartStopListener;
 
 /**
@@ -21,7 +20,6 @@ public class ElementStartStop extends StartStopListener {
     /** Overridden to setup some element specific factories */
     @Override
 	protected void initSubClassHook(ServletContext aContext) throws Exception {
-        this.setupAttributeFormFactory();
         this.setupElementFactories();
 		this.setupNumberHandler();
 
@@ -35,15 +33,6 @@ public class ElementStartStop extends StartStopListener {
 	protected void setupNumberHandler() throws Exception {
 		// Ignore.
 	}
-
-    /**
-     * Setup the AttributeFormFactory.
-     */
-    private void setupAttributeFormFactory() throws ClassNotFoundException {
-        if (null == AttributeFormFactory.getInstance()) {
-            throw new NullPointerException("Failed to setupAttributeFormFactory");
-        }
-    }
 
     /**
      * Setup all the meta factories for your project.

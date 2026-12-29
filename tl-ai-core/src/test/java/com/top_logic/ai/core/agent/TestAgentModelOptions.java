@@ -14,6 +14,9 @@ import junit.framework.TestSuite;
 import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
+import com.top_logic.ai.core.provider.ProviderRequest;
+import com.top_logic.ai.core.provider.ReasoningEffort;
+import com.top_logic.ai.core.provider.ReasoningSetting;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
@@ -58,7 +61,6 @@ public class TestAgentModelOptions extends TestCase {
 		LLMProviderConfig.Config vertex = vertex();
 		config.getProviders().put(vertex.getName(), vertex);
 		ModelCatalogConfig catalog = TypedConfiguration.newConfigItem(ModelCatalogConfig.class);
-		catalog.update(catalog.descriptor().getProperty(ModelCatalogConfig.FETCH_REMOTE_CATALOG), Boolean.FALSE);
 		config.update(config.descriptor().getProperty(LLMProviderService.Config.MODEL_CATALOG), catalog);
 		_service = LLMProviderServiceFixture.start(new DefaultInstantiationContext(TestAgentModelOptions.class),
 			config);
@@ -83,15 +85,31 @@ public class TestAgentModelOptions extends TestCase {
 		for (String provider : new String[] { PROVIDER, null }) {
 			Map<String, Object> options = AgentFactory.buildModelOptions(assignment(provider), info);
 
-			assertEquals("high", options.get("thinking_effort"));
+			assertEquals(new ReasoningSetting.Level(ReasoningEffort.HIGH, ReasoningEffort.HIGH, "high"),
+				options.get(ProviderRequest.REASONING));
 			assertEquals(Integer.valueOf(40), options.get("top_k"));
-			assertFalse(options.containsKey("reasoning_effort"));
 		}
 	}
 
+	/** Without a wish, the options do not mention the reasoning. */
+	public void testNoWish() {
+		Map<String, Object> options = AgentFactory.buildModelOptions(
+			assignment(PROVIDER).withReasoningEffort(null), _service.getModel(MODEL));
+
+		assertFalse(options.containsKey(ProviderRequest.REASONING));
+	}
+
+	/** The choice of a client replaces the wish of the agent, a value outside the scale does not. */
+	public void testChosenEffort() {
+		AgentModelAssignment assignment = assignment(PROVIDER);
+
+		assertSame(ReasoningEffort.XHIGH, AgentFactory.applyEffort(assignment, " XHigh ").reasoningEffort());
+		assertSame(assignment, AgentFactory.applyEffort(assignment, "enormous"));
+	}
+
 	private static AgentModelAssignment assignment(String provider) {
-		return new AgentModelAssignment(new ModelRef(provider, MODEL), null, null, null, null, null, "HIGH", Integer.valueOf(40),
-			"high", null, null, null, null, null);
+		return new AgentModelAssignment(new ModelRef(provider, MODEL), null, null, null, null, null,
+			Integer.valueOf(40), ReasoningEffort.HIGH, null, null, null, null, null);
 	}
 
 	private static LLMProviderConfig.Config vertex() throws ConfigurationException {

@@ -34,6 +34,7 @@ import com.top_logic.graphic.flow.data.SelectableBox;
 import com.top_logic.graphic.flow.data.Widget;
 import com.top_logic.graphic.flow.server.control.DiagramControl;
 import com.top_logic.layout.Control;
+import com.top_logic.layout.DialogWindowScope;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.ModelSpec;
 import com.top_logic.layout.basic.DefaultDisplayContext;
@@ -174,9 +175,7 @@ public class FlowChartComponent extends BuilderComponent
 				DialogWindowControl dialog =
 					dirtyHandling.createConfirmDialog(this::applyDeferredUpdates, this::cancelUpdates, handlers);
 
-				DefaultDisplayContext.getDisplayContext()
-					.getWindowScope()
-					.openDialog(dialog);
+				DialogWindowScope.of(DefaultDisplayContext.getDisplayContext().getWindowScope()).openDialog(dialog);
 			}
 		}
 

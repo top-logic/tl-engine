@@ -31,13 +31,13 @@ import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.servlet.CacheControlFilter;
-import com.top_logic.layout.view.ViewServlet;
 import com.top_logic.service.openapi.common.authentication.apikey.APIKeyPosition;
 import com.top_logic.service.openapi.server.authentication.apikey.APIKeyAuthentication;
 import com.top_logic.service.openapi.server.authentication.conf.EndpointCredential;
 import com.top_logic.service.openapi.server.authentication.conf.ServerAuthentication;
-import com.top_logic.ai.core.access.AccessTokenAuthentication;
-import com.top_logic.ai.core.access.EndpointAuthentication;
+import com.top_logic.ai.core.access.AgentEndpointPermissions;
+import com.top_logic.service.openapi.server.authentication.accesstoken.AccessTokenAuthentication;
+import com.top_logic.service.openapi.server.authentication.EndpointAuthentication;
 import com.top_logic.util.Resources;
 
 import io.modelcontextprotocol.json.McpJsonDefaults;
@@ -115,7 +115,7 @@ public class TestMcpServerCard extends TestCase {
 		assertEquals(Boolean.TRUE, header.get("isSecret"));
 		String description = (String) header.get("description");
 		assertTrue(description, description.contains(Resources.getLogInstance()
-			.getString(com.top_logic.ai.core.access.I18NConstants.CREDENTIAL_PERSONAL_ACCESS_TOKEN_VALUE)));
+			.getString(com.top_logic.service.openapi.server.authentication.accesstoken.I18NConstants.CREDENTIAL_PERSONAL_ACCESS_TOKEN_VALUE)));
 	}
 
 	/** A configured description is used, cut to the length the schema allows. */
@@ -240,11 +240,10 @@ public class TestMcpServerCard extends TestCase {
 		assertTrue(text, text.contains(APP + "/mcp/,"));
 		assertTrue(text, text.contains(APP + "/mcp/server-card"));
 		assertTrue(text, text.contains(resources.getString(
-			com.top_logic.ai.core.access.I18NConstants.CREDENTIAL_PERSONAL_ACCESS_TOKEN_OBTAIN__URL
-				.fill(APP + ViewServlet.ROOT_PATH))));
+			com.top_logic.service.openapi.server.authentication.accesstoken.I18NConstants.CREDENTIAL_PERSONAL_ACCESS_TOKEN_OBTAIN)));
 		assertTrue(text, text.contains("claude mcp add --transport http --scope user ehome " + APP + "/mcp"));
 		assertTrue(text, text.contains("--header \"Authorization: " + resources.getString(
-			com.top_logic.ai.core.access.I18NConstants.CREDENTIAL_PERSONAL_ACCESS_TOKEN_VALUE) + "\""));
+			com.top_logic.service.openapi.server.authentication.accesstoken.I18NConstants.CREDENTIAL_PERSONAL_ACCESS_TOKEN_VALUE) + "\""));
 		assertTrue(text, text.contains(McpConnectionGuide.TOKEN_VARIABLE));
 		assertTrue(text, text.contains("Identifiers are written Type:id."));
 		assertFalse("No link to itself.", text.contains(AgentDiscoveryServlet.LLMS_TXT_PATH));
@@ -313,7 +312,7 @@ public class TestMcpServerCard extends TestCase {
 			credentials(personalAccessTokens(), apiKey(APIKeyPosition.HEADER), apiKey(APIKeyPosition.QUERY));
 
 		assertEquals(3, credentials.size());
-		assertEquals(com.top_logic.ai.core.access.I18NConstants.CREDENTIAL_PERSONAL_ACCESS_TOKEN,
+		assertEquals(com.top_logic.service.openapi.server.authentication.accesstoken.I18NConstants.CREDENTIAL_PERSONAL_ACCESS_TOKEN,
 			credentials.get(0).credential());
 		assertNotNull(credentials.get(0).obtain());
 		assertEquals("X-Api-Key", credentials.get(1).header());
@@ -366,6 +365,7 @@ public class TestMcpServerCard extends TestCase {
 		AccessTokenAuthentication.Config<?> config =
 			TypedConfiguration.newConfigItem(AccessTokenAuthentication.Config.class);
 		config.setDomain("tokens");
+		config.setScopePrefix(AgentEndpointPermissions.PREFIX);
 		return Map.entry("tokens", config);
 	}
 

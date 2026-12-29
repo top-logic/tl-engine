@@ -5,6 +5,9 @@
  */
 package test.com.top_logic.ai.tool.api;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
@@ -16,13 +19,18 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.ai.tool.api.AnnotatedTools;
 import com.top_logic.ai.tool.api.AnswerMarking;
+import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.ai.tool.api.P;
+import com.top_logic.ai.tool.api.ProgressReporter;
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolArgumentCoercionException;
+import com.top_logic.ai.tool.api.ToolExecutionContext;
 import com.top_logic.ai.tool.api.ToolGroups;
 import com.top_logic.ai.tool.api.ToolMethod;
 import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.ai.tool.api.ToolResult;
+import com.top_logic.basic.io.binary.BinaryData;
+import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.util.ResourcesModule;
 
 /**
@@ -184,6 +192,121 @@ public class AnnotatedToolsTest extends TestCase {
 
         assertEquals("", unclassified.group());
     }
+
+	/** Tools taking files. */
+	public static class FileTools {
+
+		/** Reports the file it was handed. */
+		@ToolMethod(description = "Reads a file", mode = ToolMode.READ, marking = AnswerMarking.NONE)
+		public String readFile(@P("the document") BinaryData file) throws IOException {
+			return describe(file);
+		}
+
+		/** Reports the files it was handed. */
+		@ToolMethod(description = "Reads files", mode = ToolMode.READ, marking = AnswerMarking.NONE)
+		public String readFiles(List<BinaryData> files) throws IOException {
+			StringBuilder result = new StringBuilder();
+			for (BinaryData file : files) {
+				result.append(describe(file)).append(';');
+			}
+			return result.toString();
+		}
+
+		private static String describe(BinaryData file) throws IOException {
+			try (InputStream in = file.getStream()) {
+				return file.getName() + "|" + file.getContentType() + "|"
+					+ new String(in.readAllBytes(), StandardCharsets.UTF_8);
+			}
+		}
+	}
+
+	/** A context that resolves the identifiers of the files it was given and no others. */
+	private record FileContext(Map<String, BinaryData> files) implements ToolExecutionContext {
+
+		@Override
+		public ProgressReporter progressReporter() {
+			return ProgressReporter.NOOP;
+		}
+
+		@Override
+		public CancellationToken cancellationToken() {
+			return CancellationToken.UNCANCELLABLE;
+		}
+
+		@Override
+		public BinaryData resolveFile(String id) {
+			BinaryData result = files().get(id);
+			if (result == null) {
+				throw new IllegalArgumentException("Object with TID '" + id + "' not found");
+			}
+			return result;
+		}
+	}
+
+	private static final String FILE_ID = "AgentFile:1";
+
+	private static BinaryData textFile() {
+		return BinaryDataFactory.createBinaryData("Hello".getBytes(StandardCharsets.UTF_8), "text/plain",
+			"hello.txt");
+	}
+
+	/** The model is asked for the identifier of a file, and told so. */
+	public void testFileParameterIsDeclaredAsAnIdentifier() {
+		String schema = byName(AnnotatedTools.from(new FileTools()), "readFile").schema().inputSchemaJson();
+
+		assertTrue(schema, schema.contains("\"file\":{\"type\":\"string\""));
+		assertTrue(schema, schema.contains("the document"));
+		assertTrue(schema, schema.contains("carrying the file"));
+	}
+
+	/** The identifier reaches the method as the file, with name, content type and content. */
+	public void testFileIsResolved() {
+		Tool tool = byName(AnnotatedTools.from(new FileTools()), "readFile");
+
+		ToolResult result = tool.execute(Map.of("file", FILE_ID), new FileContext(Map.of(FILE_ID, textFile())));
+
+		assertEquals("hello.txt|text/plain|Hello", result.text());
+	}
+
+	/** A list of identifiers reaches the method as a list of files. */
+	public void testListOfFilesIsResolved() {
+		Tool tool = byName(AnnotatedTools.from(new FileTools()), "readFiles");
+
+		ToolResult result = tool.execute(Map.of("files", List.of(FILE_ID, FILE_ID)),
+			new FileContext(Map.of(FILE_ID, textFile())));
+
+		assertEquals("hello.txt|text/plain|Hello;hello.txt|text/plain|Hello;", result.text());
+	}
+
+	/** A caller that already holds the file passes it through, without a context to ask. */
+	public void testFileIsPassedThrough() {
+		Tool tool = byName(AnnotatedTools.from(new FileTools()), "readFile");
+
+		assertEquals("hello.txt|text/plain|Hello", tool.execute(Map.of("file", textFile()), null).text());
+	}
+
+	/** An identifier naming no file is refused before the method runs, with the reason. */
+	public void testUnknownFileIsRefused() {
+		Tool tool = byName(AnnotatedTools.from(new FileTools()), "readFile");
+		try {
+			tool.execute(Map.of("file", "AgentFile:404"), new FileContext(Map.of()));
+			fail("An identifier that names no file must be refused.");
+		} catch (ToolArgumentCoercionException expected) {
+			assertTrue(expected.getMessage(), expected.getMessage().contains("AgentFile:404"));
+			assertTrue(expected.getMessage(), expected.getMessage().contains("not found"));
+		}
+	}
+
+	/** Without a principal to check the read for, no file is resolved. */
+	public void testFileNeedsAPrincipal() {
+		Tool tool = byName(AnnotatedTools.from(new FileTools()), "readFile");
+		try {
+			tool.execute(Map.of("file", FILE_ID), null);
+			fail("No context, no principal.");
+		} catch (IllegalStateException expected) {
+			assertTrue(expected.getMessage(), expected.getMessage().contains("context"));
+		}
+	}
 
     private static Tool byName(List<Tool> tools, String name) {
         for (Tool tool : tools) {

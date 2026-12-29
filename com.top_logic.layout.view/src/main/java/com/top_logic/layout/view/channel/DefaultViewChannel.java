@@ -46,7 +46,8 @@ import com.top_logic.model.listen.ObservedObjects;
  * {@link DeletedObjects#withoutDeleted(Object)}). Every listener hears the deletion as the new
  * value, so no reader is left holding an object that is gone - a reader evaluating an expression
  * over the value, a display showing it, a command deciding over it. A selector writing the channel
- * answers that drop with its next selection.
+ * answers that drop with its next selection; the drop is no {@link #isRequested() requested}
+ * value.
  * </p>
  *
  * <p>
@@ -78,6 +79,11 @@ public class DefaultViewChannel implements ObservingChannel {
 	private ObservedObjects _observed;
 
 	private boolean _attached;
+
+	/**
+	 * See {@link #isRequested()}.
+	 */
+	private boolean _requested;
 
 	/**
 	 * Creates a {@link DefaultViewChannel} programmatically.
@@ -132,8 +138,14 @@ public class DefaultViewChannel implements ObservingChannel {
 			throw new ChannelVetoException(dirtyHandlers, () -> this.set(newValue));
 		}
 
+		_requested = true;
 		update(newValue);
 		return true;
+	}
+
+	@Override
+	public boolean isRequested() {
+		return _requested;
 	}
 
 	/**
@@ -153,6 +165,7 @@ public class DefaultViewChannel implements ObservingChannel {
 		if (Objects.equals(_value, newValue)) {
 			return false;
 		}
+		_requested = false;
 		update(newValue);
 		return true;
 	}
@@ -200,6 +213,7 @@ public class DefaultViewChannel implements ObservingChannel {
 	private void dropDeleted() {
 		Object valid = DeletedObjects.withoutDeleted(_value);
 		if (valid != _value) {
+			_requested = false;
 			update(valid);
 		}
 	}

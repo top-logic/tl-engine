@@ -6,7 +6,6 @@
 package com.top_logic.model.search.ui.model.literal;
 
 import com.top_logic.basic.config.annotation.defaults.LongDefault;
-import com.top_logic.layout.form.values.edit.annotation.UseTemplate;
 
 /**
  * {@link LiteralPrimitiveValue} describing a literal integer value.
@@ -17,7 +16,6 @@ import com.top_logic.layout.form.values.edit.annotation.UseTemplate;
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-@UseTemplate(LiteralPrimitiveValue.Display.class)
 public interface LiteralIntegerValue extends LiteralPrimitiveValue {
 
 	@LongDefault(0)

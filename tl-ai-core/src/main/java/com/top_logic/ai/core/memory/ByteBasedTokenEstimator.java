@@ -11,6 +11,7 @@ import java.util.List;
 import com.top_logic.ai.core.message.AssistantMessage;
 import com.top_logic.ai.core.message.CompactionMarker;
 import com.top_logic.ai.core.message.ContentPart;
+import com.top_logic.ai.core.message.FileContent;
 import com.top_logic.ai.core.message.ImageContent;
 import com.top_logic.ai.core.message.Message;
 import com.top_logic.ai.core.message.PdfContent;
@@ -107,6 +108,8 @@ public class ByteBasedTokenEstimator implements TokenEstimator {
 			else if (part instanceof ImageContent) partTokens = IMAGE_TOKENS;
 			else if (part instanceof ToolCall tc) partTokens = estimateText(tc.name()) + estimateJson(tc.arguments());
 			else if (part instanceof PdfContent) partTokens = PDF_TOKENS;
+			// Its text is all that is sent of it.
+			else if (part instanceof FileContent f) partTokens = estimateText(f.text());
 			// The definition of the tool counts among the tools, not among the messages.
 			else if (part instanceof ToolReferenceContent r) partTokens = estimateText(r.toolName());
 			else throw new IllegalArgumentException("Unknown content part type: " + part.getClass());

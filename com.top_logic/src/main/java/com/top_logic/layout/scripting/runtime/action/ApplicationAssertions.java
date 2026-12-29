@@ -10,21 +10,16 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 
 import com.top_logic.basic.Settings;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.ConfigurationItem;
-import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.io.StreamUtilities;
 import com.top_logic.basic.io.binary.BinaryData;
-import com.top_logic.basic.util.ResKey;
-import com.top_logic.layout.scripting.action.ActionUtil;
 import com.top_logic.layout.scripting.action.ApplicationAction;
-import com.top_logic.tool.boundsec.HandlerResult;
-import com.top_logic.util.Resources;
+import com.top_logic.layout.scripting.util.ActionResourceProvider;
 import com.top_logic.util.Utils;
 
 /**
@@ -38,39 +33,6 @@ import com.top_logic.util.Utils;
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
 public class ApplicationAssertions {
-
-	/**
-	 * Assert that the given {@link HandlerResult} represents a success.
-	 */
-	public static void assertSuccess(ApplicationAction context, HandlerResult result) {
-		if (result.isSuccess() || result.isSuspended()) {
-			return;
-		}
-		I18NRuntimeException exception = result.getException();
-		if (exception != null) {
-			fail(context, "Command failed.", exception);
-		} else {
-			List<ResKey> encodedErrors = result.getEncodedErrors();
-			assertFalse(context, "HandlerResult is not a success but has neither an exception nor any errors set: "
-				+ result,
-				encodedErrors.isEmpty());
-			fail(context, internationalize(encodedErrors));
-		}
-	}
-
-	private static String internationalize(List<ResKey> encodedErrors) {
-		Resources resources = Resources.getInstance();
-
-		StringBuilder result = new StringBuilder();
-		for (ResKey messageKey : encodedErrors) {
-			if (result.length() > 0) {
-				result.append(" ");
-			}
-			result.append(resources.decodeMessageFromKeyWithEncodedArguments(messageKey));
-		}
-
-		return result.toString();
-	}
 
 	/**
 	 * Fails, if the given value is <code>true</code>.
@@ -379,7 +341,7 @@ public class ApplicationAssertions {
 	
 		if (context instanceof ApplicationAction) {
 			result.append("\nAction: ");
-			result.append(ActionUtil.actionName((ApplicationAction) context));
+			result.append(ActionResourceProvider.actionName((ApplicationAction) context));
 		}
 	
 		result.append("\nAt ");

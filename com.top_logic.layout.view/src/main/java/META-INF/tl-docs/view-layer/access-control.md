@@ -1,5 +1,5 @@
 ---
-description: Read before restricting who sees a part of a .view.xml or who runs a command - <access-control> on <nav-item>, sidebar <group> and <section>, <tab>, accordion <section> and <tile> (operation, inputs, object, type, denied), the hidden / empty / "no access" decision, hiding a denied unit (UnitHiding) or showing a placeholder, showing a unit only for some objects or types with <visibility inputs expr> instead of a type mismatch, the Administration operation on the security root, the SecuredObject a unit publishes to its content, the <access> of a command with <operation name object type> and <create type in reference> (CommandAccess, OperationAccess, CreateAccess, hidden / disabled), the checks actions bring (<link-access> / <remove-access> of an <object-list>), the edit-operation of a <form>, and how fields, columns, form saves and option lists follow the Read / Write rights of an attribute (ModelAccessPolicy.onAttribute, BufferSave, isAllowedInitial for drafts).
+description: Read before restricting who sees a part of a .view.xml or who runs a command - <access-control> on <nav-item>, sidebar <group> and <section>, <tab>, accordion <section> and <tile> (operation, inputs, object, type, denied), the hidden / empty / "no access" decision, hiding a denied unit (UnitHiding) or showing a placeholder, showing a unit only for some objects or types with <visibility inputs expr> instead of a type mismatch, the Administration operation on the security root, the SecuredObject a unit publishes to its content, the <access> of a command with <operation name object type> and <create type in reference> (CommandAccess, OperationAccess, CreateAccess, hidden / disabled), the approval rules of the CommandApprovalService and exempting a command from one with command-id, the checks actions bring (<link-access> / <remove-access> of an <object-list>), the edit-operation of a <form>, and how fields, columns, form saves and option lists follow the Read / Write rights of an attribute (ModelAccessPolicy.onAttribute, BufferSave, isAllowedInitial for drafts).
 order: 75
 ---
 
@@ -287,11 +287,13 @@ empty collection is no object, which disables the command.
 | `name` | Mandatory. A command group, as the `operation` of a unit. |
 | `object` | The object(s) the operation is checked on. Without `object`, the operation is checked on the object of the innermost enclosing unit with an `<access-control>` (its `SecuredObject`), and without such a unit, or for a unit checked on the security root, on the security root. |
 | `type` | The static type of the checked object(s), mandatory with `object`. An object that is no instance of it is refused. |
+| `command-id` | The ID under which the [approval rules](#approval-rules-commandapprovalservice) of the application know the command. A rule excluding this ID does not apply to the operation. |
 
 The command is hidden when the user can never hold the operation on the type (as for a unit), or,
 on the security root, when it is refused there. On a checked object, a refusal disables it, and an
-allowed operation is finally decided by the global `CommandApprovalService`, asked without
-component and command ID (e.g. the anonymous account is neither edited nor deleted).
+allowed operation is finally decided by the [approval rules](#approval-rules-commandapprovalservice)
+of the application (e.g. the anonymous account is neither edited nor deleted). On the security root,
+the access rights alone decide: no approval rule is asked, and a `command-id` has no effect.
 
 ### Creating objects: `<create>`
 
@@ -307,10 +309,12 @@ on that reference.
 | `type` | The qualified name of the type of the created object. Mandatory without `reference`; with `reference`, it defaults to the type of the reference and must be compatible with it (e.g. a specialization). |
 | `in` | The context(s) the object is created in. Without `in`, the context is the object of the enclosing unit with an `<access-control>`; without such a unit, or for a unit checked on the security root, the object is created without context, decided against the security root. |
 | `reference` | The qualified name of the composition reference of the context the object is added to, e.g. `demo.tickets:Ticket#comments`. It needs a context. |
+| `command-id` | The ID under which the [approval rules](#approval-rules-commandapprovalservice) of the application know the command. A rule excluding this ID does not apply to the creation. |
 
 The command is hidden when the user can never create the type (no role is granted `Create` on it,
 or, with `reference`, no role may write the reference), and disabled with the refusal when the
-creation is refused in a context.
+creation is refused in a context. A creation the access rights allow in a context is finally decided
+by the [approval rules](#approval-rules-commandapprovalservice) for the context object.
 
 **An abstract type** stands for the choice among its concrete specializations, e.g. a command
 asking the user which kind of object to create. The check passes in a context where *at least one*
@@ -340,6 +344,90 @@ The actions creating objects (`<create-transient>`,
 `<persist-transient>`) bring the same check of their own, see
 [creating and deleting objects](doc:view-layer/commands#creating-and-deleting-objects-create-transient-persist-transient-delete-object).
 
+### Approval rules: `CommandApprovalService`
+
+The access rights say what a user may do with an object. What nobody may do with it while it is in a
+certain state - modify a locked plan, delete the anonymous account - is configured once per type in the
+`CommandApprovalService`, and applies to every command checking the operation on an object of the type,
+in the views as in the classic UI:
+
+```xml
+<config service-class="com.top_logic.tool.execution.service.CommandApprovalService">
+	<instance class="com.top_logic.tool.execution.service.ConfiguredCommandApprovalService">
+		<check type="my.app:Plan">
+			<!-- A locked plan is not modified, except by the command removing the lock. -->
+			<rule>
+				<contexts>
+					<command-with-group command-group="Write"/>
+				</contexts>
+				<excluded-contexts>
+					<command-of-component command-id="unlockPlan"/>
+				</excluded-contexts>
+				<executability>
+					<rule>
+						<is-executable><![CDATA[plan -> if($plan.get(`my.app:Plan#locked`), #('The plan is locked.'@en, 'Der Plan ist gesperrt.'@de), true)]]></is-executable>
+					</rule>
+				</executability>
+			</rule>
+		</check>
+	</instance>
+</config>
+```
+
+The service is asked after the access rights have allowed the operation. A refusal hides or disables the
+command as the rule decides, a disabled command shows the reason of the rule. It is asked with the
+operation as command group:
+
+| Check | Asked about |
+|---|---|
+| `<operation>`, `<delete-object>`, the `edit-operation` of a `<form>` | the operation, on every checked object |
+| `<create>`, `<create-transient>`, `<persist-transient>` | `Create` on the container; with a `reference` also `Write` on the container, as adding the object modifies it |
+| adding a row in a table, or a part to a composition in a form | the same as a `<create>` in the object holding the row or part; nothing for a row of a `<table>` whose `rows` are computed, which has no container |
+| removing a stored row or part that is deleted by the removal | `Delete` on the row or part, as for `<delete-object>` |
+| editing a value in a form or a row-editing table | `Write` on the object holding the attribute |
+| saving a form or a row of a table | `Write` on every changed stored object, once for all its changed attributes; the creations and deletions as above |
+
+It is not asked for an operation on the security root, for a creation without a container, and for an
+object or container that is a draft not saved yet. A creation asks about the container, never about the
+type of the created object. A rule on `Write` alone therefore does not refuse a `<create>` without
+`reference`.
+
+A save asks before it writes anything, so a rule decides about the state that is stored: a form that
+sets the very attribute locking its object is saved, and the next edit is refused.
+
+**Exempting a command from a rule.** The command that removes the lock writes the locked plan and would be
+refused by the rule above. It declares a `command-id`, and the rule lists this ID in its
+`<excluded-contexts>`:
+
+```xml
+<generic-command inputs="plan">
+	<access>
+		<operation name="Write" object="$plan" type="my.app:Plan" command-id="unlockPlan"/>
+	</access>
+	<with-transaction>
+		<execute-script function="plan -> $plan.set(`my.app:Plan#locked`, false)"/>
+	</with-transaction>
+</generic-command>
+```
+
+- Only the rules listing the ID are skipped. All other rules for the type still apply, and so do the
+  access rights.
+- A check without `command-id` matches no exclusion (and no context) naming a command ID, so the rule
+  applies to it. This includes editing in a `<form>` or in the cells of a table and adding and removing
+  rows, which have no ID.
+- The ID is independent of the `name` of the command. It need not be unique: the ID of a classic command
+  shares the exclusion configured for that command.
+- An action bringing [a check of its own](#checks-the-actions-bring) takes its own `command-id`. The one
+  in the `<access>` of the command does not cover it.
+- The view layer knows no component: a `<command-of-component component="…">` never matches a view command.
+
+**Turning a classic button into a view command.** A classic command handler is checked under its command
+group, also when its configuration names no `group`: a script command (`CommandHandlerByExpression`)
+defaults to `Write`, a handler without a default of its own to `Read`. A view command is checked only for
+what it declares. Declare the operation of that group in the `<access>` of the view command
+(`<operation name="Write" …/>`); without it, the approval rules are not asked, and the button is offered
+to users whose script then fails for a missing access right.
+
 ### Checks the actions bring
 
 Some actions bring a check of their own, so the command running them needs no `<access>` for it;
@@ -349,8 +437,10 @@ the checks decide on the main argument of the command, after its `<executability
 - `<create-transient>` and `<persist-transient>`: the creation in their container, the check of a
   `<create>`. An empty container channel means a creation without container: without `reference`
   it is checked against the security root (refused → hidden), with `reference` there is nothing to
-  add the object to and the command is disabled;
-- `<delete-object>`: `Delete` on every processed object, plus the delete veto. Without an object
+  add the object to and the command is disabled. The approval rules decide about the container as for
+  a `<create>`; the attribute `command-id` of the action exempts it from the rules excluding the ID;
+- `<delete-object>`: `Delete` on every processed object, including the approval rules (with the
+  `command-id` of the action), plus the delete veto. Without an object
   the command is disabled - or hidden, when its input channel declares the class of its values
   (`type`, see [channels](doc:view-layer/channels#declaring-the-class-of-the-values-type)) and the
   user may perform the operation on no object of that class;
@@ -374,7 +464,9 @@ default. It is checked like the operation of a command, with the type of the dis
 Edit button is hidden for a user who can never hold the operation on that type, and disabled with the
 refusal as reason for a user refused on the object. The draft of a create dialog is always editable.
 An operation that does not apply to the type of the displayed object is reported and refuses editing.
-The rules of `<edit-executability>` decide in addition.
+The rules of `<edit-executability>` decide in addition. The [approval
+rules](#approval-rules-commandapprovalservice) apply to editing without a command ID, so a rule excluding
+single commands refuses it.
 
 ```xml
 <form input="milestone" edit-operation="Approve">
@@ -402,9 +494,29 @@ object by themselves; a view configures nothing for it (`ModelAccessPolicy.onAtt
   the object (the user holds `Write` elsewhere, not here), the field is disabled and names the
   refusal in its tooltip. A table edits only the cells the user may write.
 - **Saving.** Saving a form checks `Write` for every changed attribute of an existing object before
-  anything is written, and the right to create every new object in its context; a refusal rolls the
-  save back (`BufferSave`). A row-editing table checks the same for its changed and added rows
-  (`RowSetEditSession`).
+  anything is written, the right to delete every part taken out of a composition, and the right to
+  create every new object in its context; a refusal rolls the save back (`BufferSave`). A row-editing
+  table checks the same for its changed, added and removed rows (`RowSetEditSession`). For writing,
+  creating and deleting, the [approval rules](#approval-rules-commandapprovalservice) are asked as
+  well, and their refusal reports the reason of the rule. The values and parts of an object that is
+  created by the same save are not subject to approval rules on that object.
+- **Adding and removing rows.** A table offers what the save accepts: the types the user may create in
+  the object holding the rows, and the removal of the rows the user may delete. While one of the
+  selected rows must not be deleted, *Delete selected* is disabled and gives the reason, as does the
+  add command of a `<tree-table>` for a parent in which nothing may be created. *Copy* creates an
+  object: it is offered on a row whose type the user may add where the copy goes, including the
+  approval rules, and missing on the others. The
+  `<attribute-table>` of an ordinary reference neither creates nor deletes an object: choosing a row
+  links an existing object and removing a row unlinks it. Both modify the object holding the
+  reference and are decided by `Write` on it, including its approval rules; the `Create` and `Delete`
+  rules of the owner and of the linked object are not asked.
+- **Losing a right while editing.** A form and a table editing its rows without a form check the rights
+  and approval rules again after every commit (`RightsRecheck`). An input that was made while it was
+  allowed, and that the save would refuse now, is dropped: the field shows the stored value read-only,
+  an added or removed row is taken back. A warning tells the user once which inputs were discarded
+  and why. An input the user may still save stays. Nothing is asked about an object that was deleted
+  meanwhile: its input is not discarded for a missing right but
+  [lost with the object](doc:view-layer/tables#without-a-form-row-by-row).
 - **New objects.** The attributes of a draft - the transient object of a create dialog - are decided
   by `ModelAccessRights.isAllowedInitial` (see [checking access](doc:access-checks#the-api-modelaccessrights)): for a
   type with an access parent on the roles at the end of the draft's access-parent chain, while

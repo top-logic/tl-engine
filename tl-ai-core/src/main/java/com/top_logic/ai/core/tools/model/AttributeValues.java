@@ -5,6 +5,8 @@
  */
 package com.top_logic.ai.core.tools.model;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -16,15 +18,24 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import com.top_logic.basic.StringServices;
+import com.top_logic.basic.io.binary.BinaryData;
+import com.top_logic.basic.io.binary.BinaryDataSource;
+import com.top_logic.basic.io.blob.BlobUpload;
 import com.top_logic.basic.sql.DBType;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.form.values.edit.editor.AcceptedTypesChecker;
+import com.top_logic.layout.react.control.upload.UploadConfig;
+import com.top_logic.layout.react.control.upload.UploadSupport;
+import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLEnumeration;
 import com.top_logic.model.TLObject;
@@ -32,6 +43,8 @@ import com.top_logic.model.TLPrimitive;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
 import com.top_logic.model.access.StorageMapping;
+import com.top_logic.model.annotate.TLMaxUploadSize;
+import com.top_logic.model.annotate.ui.TLAcceptedTypes;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.ReadFilter;
@@ -57,6 +70,10 @@ import com.top_logic.util.Resources;
  * <li>A <b>reference</b> takes the identifier of an object, resolved through {@link TidResolver} and
  * therefore checked for the Discover right: a reference to an object the principal may not discover
  * is refused like one to an object that does not exist.</li>
+ * <li>A <b>file</b> takes the identifier of the object that carries it, resolved through
+ * {@link TidResolver#resolveFile(String, ModelSecurity)}. The content never passes through the
+ * model. The limits of an upload apply: the {@link TLAcceptedTypes} and the {@link TLMaxUploadSize}
+ * of the attribute or its type, and the application-wide {@link UploadConfig#getMaxUploadSize()}.</li>
  * <li>A <b>multiple</b> attribute takes a list of such values. For a reference, the list is the new
  * value as the principal reads it: {@link ObjectEditTool} keeps the elements that the principal may
  * not discover.</li>
@@ -72,6 +89,15 @@ import com.top_logic.util.Resources;
  */
 final class AttributeValues {
 
+	/** Key of the {@link BinaryDataSource#getName() name} of a file, see {@link #echo(TLStructuredTypePart, Object, ReadFilter)}. */
+	static final String FILE_NAME = "name";
+
+	/** Key of the {@link BinaryDataSource#getContentType() content type} of a file. */
+	static final String FILE_CONTENT_TYPE = "contentType";
+
+	/** Key of the {@link BinaryDataSource#getSize() size} of a file in bytes. */
+	static final String FILE_SIZE = "size";
+
 	private AttributeValues() {
 		// Static utility.
 	}
@@ -85,7 +111,7 @@ final class AttributeValues {
 	 *        What the model wrote: <code>null</code>, a string, a number, a boolean, a list, a map with
 	 *        an {@code _tid}, or a {@link TLObject} a caller already holds.
 	 * @param security
-	 *        The rights every referenced object is resolved under.
+	 *        The rights every referenced object and every file is resolved under.
 	 * @return The value for {@link TLObject#tUpdate(TLStructuredTypePart, Object)}; <code>null</code>
 	 *         clears a single-valued attribute, an empty collection a multiple one.
 	 * @throws IllegalArgumentException
@@ -128,7 +154,7 @@ final class AttributeValues {
 	private static Object single(TLStructuredTypePart part, Object value, ModelSecurity security) {
 		TLType type = part.getType();
 		if (type instanceof TLPrimitive primitive) {
-			return primitive(part, primitive, value);
+			return primitive(part, primitive, value, security);
 		}
 		if (type instanceof TLEnumeration enumeration) {
 			return classifier(part, enumeration, value);
@@ -138,14 +164,15 @@ final class AttributeValues {
 
 	// -- primitives --
 
-	private static Object primitive(TLStructuredTypePart part, TLPrimitive type, Object value) {
+	private static Object primitive(TLStructuredTypePart part, TLPrimitive type, Object value,
+			ModelSecurity security) {
 		StorageMapping<?> mapping = type.getStorageMapping();
 		Class<?> applicationType = mapping.getApplicationType();
 		if (applicationType != null && ResKey.class.isAssignableFrom(applicationType)) {
 			return translations(part, value);
 		}
 		DBType dbType = type.getDBType();
-		Object stored = storage(part, type, dbType, value);
+		Object stored = storage(part, type, dbType, value, security);
 		Object business;
 		try {
 			business = mapping.getBusinessObject(stored);
@@ -164,7 +191,8 @@ final class AttributeValues {
 	 * The column value for what the model wrote, following the engine's own XML import, which reads a
 	 * primitive by its {@link DBType} before its {@link StorageMapping} sees it.
 	 */
-	private static Object storage(TLStructuredTypePart part, TLPrimitive type, DBType dbType, Object value) {
+	private static Object storage(TLStructuredTypePart part, TLPrimitive type, DBType dbType, Object value,
+			ModelSecurity security) {
 		if (dbType == null) {
 			return value;
 		}
@@ -195,8 +223,7 @@ final class AttributeValues {
 			case CHAR:
 				return text(part, value);
 			case BLOB:
-				throw new IllegalArgumentException("'" + part.getName() + "' holds a file of type '" + type
-					+ "'. Files cannot be written with this tool.");
+				return file(part, type, value, security);
 			case ID:
 				throw new IllegalArgumentException("'" + part.getName() + "' holds an internal identifier"
 					+ " and cannot be written with this tool.");
@@ -391,6 +418,65 @@ final class AttributeValues {
 		return locale == null ? Locale.ENGLISH : locale;
 	}
 
+	// -- files --
+
+	/**
+	 * The file of the object the model named, if the attribute takes it.
+	 */
+	private static BinaryData file(TLStructuredTypePart part, TLPrimitive type, Object value,
+			ModelSecurity security) {
+		String id = value instanceof TLObject object ? ReadFilter.idOf(object) : identifier(value);
+		if (id == null) {
+			throw new IllegalArgumentException("'" + part.getName() + "' holds a file; pass the identifier of the"
+				+ " object that carries it, 'TypeName:id' as a tool answer printed it, not " + describe(value) + ".");
+		}
+		BinaryData file;
+		try {
+			file = TidResolver.resolveFile(id, security);
+		} catch (IllegalArgumentException ex) {
+			throw new IllegalArgumentException("'" + part.getName() + "' holds a file, and the value does not name an"
+				+ " object that carries one: " + ex.getMessage() + " Pass the id of such an object, never the"
+				+ " content of the file.", ex);
+		}
+		checkAcceptedType(part, type, file);
+		return checkSize(part, type, file);
+	}
+
+	/**
+	 * Refuses a file that the {@link TLAcceptedTypes} of the attribute exclude.
+	 */
+	private static void checkAcceptedType(TLStructuredTypePart part, TLPrimitive type, BinaryData file) {
+		String acceptedTypes = FieldControlService.acceptedTypes(part, type);
+		if (acceptedTypes == null) {
+			return;
+		}
+		AcceptedTypesChecker checker = new AcceptedTypesChecker(StringServices.toSet(acceptedTypes, ','));
+		if (checker.checkFileName(file.getName()) != null) {
+			throw new IllegalArgumentException("'" + part.getName() + "' takes only files of the types "
+				+ acceptedTypes + ", and '" + file.getName() + "' is none of them.");
+		}
+	}
+
+	/**
+	 * Refuses a file that is larger than an upload for the attribute may be.
+	 *
+	 * @return The given file, with a known size.
+	 */
+	private static BinaryData checkSize(TLStructuredTypePart part, TLPrimitive type, BinaryData file) {
+		BinaryData result;
+		try {
+			result = BlobUpload.withKnownSize(file);
+		} catch (IOException ex) {
+			throw new UncheckedIOException("Reading the file for '" + part.getName() + "' failed.", ex);
+		}
+		long limit = UploadSupport.effectiveMaxUploadSize(FieldControlService.maxUploadSize(part, type));
+		if (limit > 0 && result.getSize() > limit) {
+			throw new IllegalArgumentException("'" + part.getName() + "' takes files of at most " + limit
+				+ " bytes, and '" + result.getName() + "' has " + result.getSize() + " bytes.");
+		}
+		return result;
+	}
+
 	// -- enumerations --
 
 	private static TLClassifier classifier(TLStructuredTypePart part, TLEnumeration enumeration, Object value) {
@@ -478,7 +564,8 @@ final class AttributeValues {
 	 * A date is written in the ISO form this class reads and an internationalised text as one text per
 	 * language - so the confirmation of a change says it in the same terms the call did, and a mistake
 	 * in it is visible. A referenced object and a classifier are their identity
-	 * ({@link ReadFilter#disclose(Object)}), as every object the model is shown.
+	 * ({@link ReadFilter#disclose(Object)}), as every object the model is shown. A file is described by
+	 * {@link #FILE_NAME}, {@link #FILE_CONTENT_TYPE} and {@link #FILE_SIZE}, its content is not shown.
 	 * </p>
 	 */
 	static Object echo(TLStructuredTypePart part, Object value, ReadFilter filter) {
@@ -499,6 +586,13 @@ final class AttributeValues {
 		}
 		if (value instanceof ResKey key) {
 			return Resources.getInstance(userLocale()).getString(key, null);
+		}
+		if (value instanceof BinaryDataSource file) {
+			Map<String, Object> result = new LinkedHashMap<>();
+			result.put(FILE_NAME, file.getName());
+			result.put(FILE_CONTENT_TYPE, file.getContentType());
+			result.put(FILE_SIZE, Long.valueOf(file.getSize()));
+			return result;
 		}
 		// A model object becomes its identity, as in every other tool result.
 		return filter.disclose(value);

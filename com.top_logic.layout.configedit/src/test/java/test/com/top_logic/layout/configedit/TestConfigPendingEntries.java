@@ -466,28 +466,6 @@ public class TestConfigPendingEntries extends TestCase {
 			0, _config.getItems().size());
 	}
 
-	/**
-	 * A pending entry's item can be replaced, which the collection itself cannot do for it: a
-	 * pending entry has no position there to replace.
-	 */
-	public void testReplacingAPendingEntrysItem() {
-		PendingEntry pending = start();
-		Item replacement = TypedConfiguration.newConfigItem(Item.class);
-		replacement.setName("replaced");
-
-		_pending.replaceEntry(pending, replacement);
-
-		assertSame("The holder keeps its identity, so the closures of the render survive.",
-			pending, _pending.entries().get(0));
-		assertSame(replacement, pending.entry());
-
-		withKeyField(pending);
-		_pending.confirm(pending);
-
-		assertEquals("Confirming takes the replacement, not what the entry started out as.",
-			Arrays.asList("replaced"), committedNames());
-	}
-
 	/** Every operation that changes what is displayed asks for a re-render. */
 	public void testEveryOperationRequestsARerender() {
 		PendingEntry pending = start();

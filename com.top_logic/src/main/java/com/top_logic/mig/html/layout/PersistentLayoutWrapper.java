@@ -7,6 +7,7 @@ package com.top_logic.mig.html.layout;
 
 
 import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.dob.MetaObject;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.objects.KnowledgeObject;
@@ -70,15 +71,15 @@ public class PersistentLayoutWrapper extends AbstractWrapper {
 	}
 
 	/**
-	 * The {@link LayoutComponent.Config} found under {@link #getLayoutKey()} for
+	 * The configuration of the layout component found under {@link #getLayoutKey()} for
 	 * {@link #getPerson()}.
 	 */
-	public LayoutComponent.Config getConfiguration()	{
-		return (LayoutComponent.Config) tGetData(CONFIGURATION_ATTR);
+	public PolymorphicConfiguration<?> getConfiguration()	{
+		return (PolymorphicConfiguration<?>) tGetData(CONFIGURATION_ATTR);
 	}
 
 	/** Setter for {@link #getConfiguration()}. */
-	public void setConfiguration(LayoutComponent.Config config) {
+	public void setConfiguration(PolymorphicConfiguration<?> config) {
 		tSetData(CONFIGURATION_ATTR, config);
 	}
 

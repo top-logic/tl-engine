@@ -1,5 +1,5 @@
 ---
-description: Read before extending app.view.xml - the application shell, sidebar items, badges and the rail chrome, the account menu with its pages and <command-group>, the About dialog (ApplicationInfo, LibraryTable, version.json), login and anonymous sessions with the login view, the language of a session and the URL parameter lang that presets it (ContentHandlersRegistry.LANG_PARAMETER), answering the request of another servlet with an anonymous entry point (ViewServlet.forwardToView), the help button and help window of the shell with the help page a view names (<view help>, the lookup of a value anchored at the displayed controls with ReactControl.anchorValue, VisibleTree, SSEUpdateQueue.displayedValue and windowDisplayedValue), the safe areas of a phone screen (viewport-fit=cover, env(safe-area-inset-*)), and the state marks for transitions.
+description: Read before extending app.view.xml - the application shell, sidebar items, badges and the rail chrome, the account menu with its pages and <command-group>, the About dialog (ApplicationInfo, LibraryTable, version.json), login and anonymous sessions with the login view, the language of a session and the URL parameter lang that presets it (ContentHandlersRegistry.LANG_PARAMETER), answering the request of another servlet with an anonymous entry point (ViewServlet.forwardToView), the help button and help window of the shell with the help page a view names (<view help>, the lookup of a value anchored at the displayed controls with ReactControl.anchorValue, VisibleTree, SSEUpdateQueue.displayedValue and windowDisplayedValue), the safe areas of a phone screen (viewport-fit=cover, env(safe-area-inset-*)), the density a user starts with (default-density of UIThemeService), and the state marks for transitions.
 order: 80
 ---
 
@@ -14,6 +14,7 @@ order: 80
 - The rail chrome (`<header>`, `<footer>`, … of the sidebar) is a list of arbitrary elements; the overlay marks its list with `config:override="true"` to replace the shell's neutral texts instead of adding to them.
 - Sidebar items are keyed by `id`, the items of a section as well. The application writes its items into the shell's section `application`, which the overlay reaches by naming its id among the items of the sidebar: `<section id="application">…</section>`. The section stands before the `system` section, and both are set off from each other by a divider that disappears with a section none of whose items is shown — for a user without the Administration right, the system section and its divider are gone. An item written directly into the items of the sidebar, without a position, is appended after the system section.
 - Channels the items read go in the `<channels>` of the overlay's `<view>`; they are added to the (empty) channels of the shell.
+- Channels every view of the browser window reaches - also a page behind a `<view-ref>` and a tile-stack frame - are window channels in `<app-shell><window-channels>`, keyed by name like the channels of a view and referenced as `window:<name>`, see [window channels](doc:view-layer/channels#window-channels).
 
 ```xml
 <view xmlns:config="http://www.top-logic.com/ns/config/6.0">
@@ -187,6 +188,10 @@ A label is written as a `<label><en>…</en><de>…</de></label>` child; the `la
 
 **The chrome of the rail** is four lists of view elements outside the item list: `<header>` and `<footer>` stand above and below the items for as long as the rail is on screen, and `<header-collapsed>` / `<footer-collapsed>` replace them while the rail is folded to a narrow strip — room for an abbreviation or an avatar, not for a name and a search field. Each list is created eagerly with the sidebar and may hold any element, a `<view-ref>` included; the views written there are addressed at the sidebar without a key, since whoever reaches them reaches them by opening the rail and nothing else. Left empty, the rail begins with its first item and ends with its last.
 
+The text of the rail - header, footer, items and the headings of sections - starts `--tl-space-sm`
+from its edge in both densities: the items are rows, not fields, and the inset of a field
+(`--tl-space-control-x`, 4px in the compact density) does not apply to them.
+
 **`SidebarItemElement` is the extension point** for an item kind the configuration does not cover — items computed from the model, say, one per project of the current user. An implementation answers two things:
 
 - `createSidebarItem(ViewContext, ItemSite)` builds the `SidebarItem` (`NavigationItem`, `GroupItem`, `SectionItem`, `CommandItem`), or `null` for an item that must be omitted, e.g. because access is denied. The item is built *before* the control that displays it exists, so whatever the item has to say to that control — a badge to keep up to date, an executability to follow — is registered through `ItemSite.addBinding(Consumer<ReactSidebarControl>)` and run as soon as the control is there. Inside such a binding, `addAttachListener` / `addDetachListener` start and stop model observation, `addCleanupAction` removes listeners again, and `updateBadge(id, text)` / `refreshItems()` push a changed item list to the client (items are held as objects and serialized as a whole, so a change to one of them reaches the display only with the list it belongs to). The content of a navigation item is built later still, in `ItemSite.contentContext(context, key)` — the context that says where that content will sit, which is what makes an item's page revealable before it has ever been selected.
@@ -232,6 +237,34 @@ Each preference source offers a choice among alternatives (or, for the tables, s
 **Resetting the personal settings** is no entry of the menu: it discards a lot and would stand beside the entries it discards. It is a section at the end of the *Account* tab of the settings dialog (`settings-tabs.view.xml`), with a sentence saying what is lost and the same confirmation.
 
 Choosing an entry on a page - an alternative (language, theme, density) or a switch (the *Tables* group: striped rows, column lines) - applies it at once and **leaves the menu open** on its page, showing the choice in force; a choice that reloads the window (the language) ends the menu with the reload. A switch leaves the menu open in every menu. A page carries only choices; a command that opens something belongs on the first level, where choosing it closes the menu. Opening a page puts the focus on the alternative in force. A choice row shows the `image` of its `<page>` like any entry; the value and the chevron set it apart. A row without one keeps an empty icon space where the first level has icons, so that the titles align. The menu opens on the first level each time, keeps its width while it is open, and goes back with *Escape*, the left arrow or a click on the way back; *Escape* on the first level closes it. Which page is shown is the client's alone: the server never learns of it.
+
+## The density of the application
+
+The page *Appearance* of the account menu offers the two densities of the UI, *Normal* and
+*Compact* (`<density-commands/>`, see [the two densities](doc:view-layer/theme-tokens#the-two-densities)
+for what they change). The choice is stored in the user's personal configuration
+(`UIThemeService.PERSONAL_DENSITY_KEY`) and applies at once, without a reload
+(`tlTheme.density(…)`).
+
+A user who has chosen no density sees the application's default: the property `default-density`
+of the `UIThemeService` configuration, `normal` (the default) or `compact`. An application whose
+users work all day with long tables and trees makes the compact density its default:
+
+```xml
+<config service-class="com.top_logic.layout.react.theme.UIThemeService">
+	<instance default-density="compact"/>
+</config>
+```
+
+- The default holds on every device, a phone included, and on the pages before the login (the
+  login view). A user who wants the other density chooses it in the menu; the choice wins from then
+  on, in both directions.
+- The menu marks the density in effect, also when it is the default.
+- Another value than `normal` or `compact` is a configuration error at the start of the
+  application, naming the two allowed values.
+- The server writes the density into the first HTML (`data-tl-density` on `<html>`), so the page is
+  in its density from the first paint. A React view in a tab of the classic UI (`ReactViewComponent`
+  of `tl-chat-classic`) is in the user's density as well.
 
 ## The About dialog
 

@@ -29,6 +29,21 @@ The material - the CA certificate, the client certificate and its private key - 
   - `cert` and `key` are given together. Without both, the client presents no certificate and only checks the service against `ca`. Only one of them, or none of `ca`, `cert` and `key`, is a configuration error.
 - `<credentials>` authenticate each request as without client TLS, e.g. with an API key in a header. A service that authenticates the client by its certificate alone needs no `<credentials>`.
 
+A consumer that takes its authentication as one list (see [the authentication list](doc:credentials/credential-providers#the-authentication-list)) gets `SecretClientTLS` as entry `<client-tls>` with the same secrets, next to the entries authenticating each request:
+
+```xml
+<authentication>
+	<client-tls>
+		<ca name="my_service_ca"/>
+		<cert name="my_service_cert"/>
+		<key name="my_service_key"/>
+	</client-tls>
+	<api-key>
+		<secret name="my_service_api_key"/>
+	</api-key>
+</authentication>
+```
+
 Each of `ca`, `cert` and `key` is a secret source: an element without `class` names a secret of the [secret store](doc:credentials/secret-stores) of the installation, another source is selected by its `class`, e.g. a mounted file:
 
 ```xml
@@ -58,14 +73,15 @@ No message contains the content of a secret.
 
 ## Consumers
 
+The LLM providers take the client certificate as `<client-tls>` entry of their `<authentication>`, also for their model discovery; a provider whose TLS material is not available is inactive like one without its credentials.
+
 These HTTP consumers of the engine offer `<tls>` next to their `<credentials>`:
 
-- the LLM providers, including their model discovery; a provider whose TLS material is not available is inactive like one without its credentials,
 - the web search engines (Brave, Tavily),
 - the Gitea tool,
 - the MCP client (HTTP transport),
 - the A2A client (each remote agent),
-- the embedder of `tl-ai-index`,
+- the embedder of `tl-search`,
 - the OpenAPI client: `<tls>` of the service for TL-Script functions of external APIs (`ServiceMethodRegistry`), used for all its APIs, independently of the security scheme an API declares.
 
 The A2A client reads the agent card of a remote agent with the `<tls>` of the agent, so a server that already demands a client certificate for the card is reachable, but without the headers of its `<credentials>`. Redirects are not followed, so the certificate presented for the card goes only to the host of the configured card URL; the calls, which carry both, go only to the origin of the card URL and the configured `endpoint-origins` of the agent, never to another address the card names.

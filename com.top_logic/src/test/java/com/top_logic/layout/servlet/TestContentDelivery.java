@@ -15,12 +15,9 @@ import junit.framework.TestCase;
 
 import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.io.binary.BinaryDataSource;
-import com.top_logic.layout.DisplayContext;
-import com.top_logic.layout.basic.DummyDisplayContext;
-import com.top_logic.layout.form.control.DeliverContentHandler;
 
 /**
- * Test of {@link ContentDelivery} and of {@link DeliverContentHandler} sending its content with it.
+ * Test of {@link ContentDelivery}.
  */
 public class TestContentDelivery extends TestCase {
 
@@ -72,42 +69,6 @@ public class TestContentDelivery extends TestCase {
 	}
 
 	/**
-	 * {@link DeliverContentHandler} announces the size of the content only if it is known.
-	 */
-	public void testHandlerContentLength() throws Exception {
-		assertEquals("3", contentLength(3));
-		assertEquals("0", contentLength(0));
-		assertEquals("5000000000", contentLength(5000000000L));
-		assertNull(contentLength(-1));
-	}
-
-	private static String contentLength(long size) throws IOException {
-		RecordingResponse recorder = new RecordingResponse();
-		DeliverContentHandler.deliverContent(context(recorder.response()), new TestingSource(size, null, false));
-		assertTrue(recorder.isCompleted());
-		return recorder.header(RecordingResponse.CONTENT_LENGTH);
-	}
-
-	/**
-	 * {@link DeliverContentHandler} does not complete the response of a failing content.
-	 */
-	public void testHandlerFailingContent() throws Exception {
-		checkFailingContent((response, data) -> DeliverContentHandler.deliverContent(context(response), data));
-	}
-
-	/**
-	 * Context of a request answered with the given response.
-	 */
-	public static DisplayContext context(HttpServletResponse response) {
-		return new DummyDisplayContext() {
-			@Override
-			public HttpServletResponse asResponse() {
-				return response;
-			}
-		};
-	}
-
-	/**
 	 * Checks that a content that fails on the way does not complete the response - not even if the
 	 * source closes its stream before it fails - and that the failure reaches the servlet container.
 	 */
@@ -134,7 +95,7 @@ public class TestContentDelivery extends TestCase {
 	/**
 	 * Source writing {@link TestContentDelivery#CONTENT} before it fails.
 	 */
-	private static class TestingSource implements BinaryDataSource {
+	public static class TestingSource implements BinaryDataSource {
 
 		private final long _size;
 
@@ -152,7 +113,7 @@ public class TestContentDelivery extends TestCase {
 		 * @param closing
 		 *        Whether the source closes the stream before it fails.
 		 */
-		TestingSource(long size, Exception failure, boolean closing) {
+		public TestingSource(long size, Exception failure, boolean closing) {
 			_size = size;
 			_failure = failure;
 			_closing = closing;

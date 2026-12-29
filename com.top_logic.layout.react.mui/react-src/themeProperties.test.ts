@@ -5,7 +5,8 @@ import { createTheme } from '@mui/material/styles';
 import type { ThemeOptions } from '@mui/material/styles';
 import { red } from '@mui/material/colors';
 import {
-  COLOR_SCHEME, CSS_LAYER, DS, STYLE_ELEMENT_ID, THEME, installThemeProperties, statusRole, themeProperties, themeStylesheet,
+  COLOR_SCHEME, CSS_LAYER, DENSITY_ROLES, DS, NORMAL_DENSITY_SELECTOR, STYLE_ELEMENT_ID, THEME, installThemeProperties,
+  statusRole, themeProperties, themeStylesheet,
 } from './themeProperties';
 
 const DEFAULT_THEME = createTheme({ cssVariables: true });
@@ -165,6 +166,49 @@ describe('themeStylesheet', () => {
     expect(css).toMatch(/^:root \{/);
     expect(css).toContain('color-scheme: dark;');
     expect(css).toContain(`${DS.surfaceBrand}: #90caf9;`);
+  });
+});
+
+/** The declarations of the rule of the stylesheet with the given selector. */
+function ruleBody(css: string, selector: string): string {
+  const start = css.indexOf(`${selector} {\n`);
+  expect(start, selector).toBeGreaterThanOrEqual(0);
+  const body = css.slice(start + selector.length + 3);
+  return body.slice(0, body.indexOf('}'));
+}
+
+describe('the density roles in the stylesheet', () => {
+  it('names the page root unless compact and every element naming the normal density', () => {
+    expect(NORMAL_DENSITY_SELECTOR).toBe(':root:not([data-tl-density="compact"]), [data-tl-density="normal"]');
+    expect(DENSITY_ROLES).toEqual([DS.fontSizeBody, DS.sizeControl, DS.sizeControlSm, DS.sizeRow]);
+  });
+
+  it('sets them from the theme for the normal density only, whatever the mode', () => {
+    const css = layerRules(themeStylesheet(TWO_SCHEME_THEME));
+
+    const normal = ruleBody(css, NORMAL_DENSITY_SELECTOR);
+    expect(normal).toContain(`${DS.fontSizeBody}: 0.875rem;`);
+    expect(normal).toContain(`${DS.sizeControl}: calc(1rem * 1.4375 + 17px);`);
+    expect(normal).toContain(`${DS.sizeControlSm}: calc(0.8125rem * 1.75 + 8px);`);
+    expect(normal).toContain(`${DS.sizeRow}: calc(0.875rem * 1.43 + 13px);`);
+    expect(normal).not.toContain(DS.surfaceBrand);
+    for (const mode of [':root, [data-tl-mode="light"]', '[data-tl-mode="dark"]']) {
+      const body = ruleBody(css, mode);
+      expect(body).toContain(DS.surfaceBrand);
+      for (const role of DENSITY_ROLES) {
+        expect(body, `${mode} ${role}`).not.toContain(`${role}:`);
+      }
+    }
+    expect(css).not.toContain('[data-tl-density="compact"] {');
+  });
+
+  it('sets them for a theme with a single scheme, from its typography', () => {
+    const css = layerRules(themeStylesheet(CUSTOMER_THEME));
+
+    expect(ruleBody(css, NORMAL_DENSITY_SELECTOR)).toContain(`${DS.fontSizeBody}: 14px;`);
+    expect(ruleBody(css, ':root')).not.toContain(`${DS.fontSizeBody}:`);
+    // The tokens of the UI theme with the same value stay in the rule of the scheme.
+    expect(ruleBody(css, ':root')).toContain(`${THEME.body02FontSize}: 14px;`);
   });
 });
 

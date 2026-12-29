@@ -44,8 +44,7 @@ import com.top_logic.basic.func.Function0;
 import com.top_logic.basic.func.Function1;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.layout.admin.component.TLServiceConfigEditorFormBuilder;
-import com.top_logic.layout.form.declarative.DeclarativeFormBuilder;
+import com.top_logic.layout.admin.component.ServiceEditModel;
 import com.top_logic.layout.form.model.utility.DefaultListOptionModel;
 import com.top_logic.layout.form.model.utility.OptionModel;
 import com.top_logic.layout.form.values.DeclarativeFormOptions;
@@ -514,8 +513,8 @@ public interface OperationByMethod extends Operation, ConfigPart, OpenAPIServerP
 			if (tags != null) {
 				return tags;
 			}
-			TLServiceConfigEditorFormBuilder.EditModel formModel =
-				(TLServiceConfigEditorFormBuilder.EditModel) _options.get(DeclarativeFormBuilder.FORM_MODEL);
+			ServiceEditModel formModel =
+				(ServiceEditModel) _options.get(DeclarativeFormOptions.FORM_MODEL);
 			return ((OpenApiServer.Config<?>) formModel.getServiceConfiguration()).getTags();
 		}
 

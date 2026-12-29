@@ -199,9 +199,8 @@ public class NavigatePushCommand implements ViewCommand {
 			params.put(_bindInputTo, input);
 		}
 		for (ChannelBindingConfig binding : _bindings) {
-			String parentName = binding.getTo().getChannelName();
-			if (!viewContext.hasChannel(parentName)) {
-				Logger.warn("Channel '" + parentName + "' not found in caller scope, skipping binding.",
+			if (!viewContext.hasChannel(binding.getTo())) {
+				Logger.warn("Channel '" + binding.getTo() + "' not found in caller scope, skipping binding.",
 					NavigatePushCommand.class);
 				continue;
 			}

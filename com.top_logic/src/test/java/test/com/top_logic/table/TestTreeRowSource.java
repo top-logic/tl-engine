@@ -220,6 +220,70 @@ public class TestTreeRowSource extends TestCase {
 	}
 
 	/**
+	 * Tests that {@link TreeRowSource#containedData(java.util.Collection)} leads from the keys of the
+	 * nodes to their business objects, below a collapsed node as well.
+	 */
+	public void testContainedDataFindsTheBusinessObjects() {
+		TreeRowSource<Node, Node> source = new TreeRowSource<>(namedStructure(true), columns());
+		assertEquals("Nothing is expanded.", List.of("a", "b"), names(source));
+
+		Map<Object, Node> data = source.containedData(List.of("b", "x", "a1x"));
+
+		assertEquals(List.of("b", "a1x"), List.copyOf(data.keySet()));
+		assertSame(_root2, data.get("b"));
+		assertSame(_root1._children.get(1)._children.get(0), data.get("a1x"));
+	}
+
+	/**
+	 * Tests that {@link TreeRowSource#containedData(java.util.Collection)} searches a tree that
+	 * cannot be enumerated in its expanded nodes only.
+	 */
+	public void testContainedDataOfAnInfiniteTree() {
+		TreeRowSource<Node, Node> source = new TreeRowSource<>(namedStructure(false), columns());
+
+		assertEquals(Set.of("b"), source.containedData(List.of("a1", "b")).keySet());
+
+		source.setExpanded("a", true);
+
+		assertEquals(Set.of("a1", "b"), source.containedData(List.of("a1", "b")).keySet());
+	}
+
+	/** The tree of the test, its nodes keyed by their names. */
+	private TreeStructure<Node, Node> namedStructure(boolean finite) {
+		return new TreeStructure<>() {
+			@Override
+			public List<Node> roots() {
+				return _structure.roots();
+			}
+
+			@Override
+			public List<Node> children(Node node) {
+				return _structure.children(node);
+			}
+
+			@Override
+			public boolean isLeaf(Node node) {
+				return _structure.isLeaf(node);
+			}
+
+			@Override
+			public Node businessObject(Node node) {
+				return node;
+			}
+
+			@Override
+			public Object key(Node node) {
+				return node._name;
+			}
+
+			@Override
+			public boolean isFinite() {
+				return finite;
+			}
+		};
+	}
+
+	/**
 	 * Tests that {@link TreeRowSource#matchCount(FilterSpec)} counts the nodes matching the given
 	 * filter themselves - not the ancestors displayed to lead to them -, whatever the source is
 	 * currently filtered by and whichever nodes are expanded, and that counting leaves the displayed

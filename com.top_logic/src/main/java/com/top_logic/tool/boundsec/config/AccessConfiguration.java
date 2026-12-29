@@ -13,7 +13,6 @@ import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.mig.html.layout.ComponentName;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
-import com.top_logic.tool.boundsec.compound.CompoundSecurityLayout;
 
 /**
  * Configuration that specifies the roles a user must have to execute commands of certain command
@@ -79,7 +78,7 @@ public interface AccessConfiguration extends ConfigurationItem {
 			 * The component this configuration applies to.
 			 * 
 			 * <p>
-			 * The component must be a {@link CompoundSecurityLayout} grouping a substructure of the
+			 * The component must be a compound security layout grouping a substructure of the
 			 * application's layout.
 			 * </p>
 			 */

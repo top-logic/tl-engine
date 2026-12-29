@@ -1,0 +1,171 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Tab "Own presentation" of the demo "Views on the model": an application builds its own presentation
+	of a composition without any change to the engine.
+	
+	The features of a product are parts of a composition, one per category, each holding the options
+	chosen in its category. Their <attribute-view> annotation names the view
+	demo/attribute-view/product-features.view.xml, which shows them with the element
+	<demo-selection-per-category> of the demo module (DemoSelectionPerCategoryElement): one
+	multi-selection per category the product offers, instead of the table of the parts. The element's
+	control is a stack of fields that leaves the editing of the parts to the public class RowSetEditor,
+	which edits them in the edit session of the form: choosing the first option of a category creates its part, taking back the last
+	one removes it, and save and cancel of the form store or discard the parts. The categories of the
+	product are a plain field of the form; a change of them while the form is edited shows the
+	selections of the categories chosen. A <value-listeners> annotation of the categories takes the
+	features of a category no longer offered out of the composition, in the form as in the edited row
+	of the table: saving deletes them, cancelling keeps them.
+	
+	The upper form contains nothing but <type-fields/>. The table below opens the same view from the
+	cells of the features: OK in the dialog starts the edit of the row, which is saved when another row
+	is selected or with "Save row". Products are created with the dialog demo/create-product.view.xml
+	and deleted with the command of the list.
+-->
+<view>
+	<channels>
+		<channel name="model"/>
+		<channel name="item"
+			type="demo.react:Product"
+		/>
+	</channels>
+	<split-panel
+		orientation="horizontal"
+		resizable="true"
+	>
+		<panes>
+			<pane
+				min-size="220"
+				size="30"
+				unit="%"
+			>
+				<panel>
+					<title>
+						<en>Products</en>
+						<de>Produkte</de>
+					</title>
+					<commands>
+						<generic-command
+							image="css:bi bi-plus-lg"
+							placement="TOOLBAR"
+						>
+							<label>
+								<en>New product</en>
+								<de>Neues Produkt</de>
+							</label>
+							<create-transient type="demo.react:Product">
+								<with-result>
+									<open-dialog
+										bind-input-to="model"
+										dialog-view="demo/create-product.view.xml"
+									>
+										<bind
+											channel="selection"
+											to="item"
+										/>
+									</open-dialog>
+								</with-result>
+							</create-transient>
+						</generic-command>
+						<generic-command
+							clique="more"
+							image="css:bi bi-trash"
+							inputs="item"
+							placement="TOOLBAR"
+						>
+							<label>
+								<en>Delete</en>
+								<de>Löschen</de>
+							</label>
+							<delete-object/>
+							<write-channel name="item"
+								clear="true"
+							/>
+						</generic-command>
+					</commands>
+					<table
+						observed-types="demo.react:Product"
+						selection="item"
+						types="demo.react:Product"
+					>
+						<columns>
+							<column attribute="name"/>
+						</columns>
+						<rows>all(`demo.react:Product`)</rows>
+					</table>
+				</panel>
+			</pane>
+			<pane
+				size="70"
+				unit="%"
+			>
+				<split-panel orientation="vertical">
+					<panes>
+						<pane>
+							<panel>
+								<title>
+									<en>Form of the product</en>
+									<de>Formular des Produkts</de>
+								</title>
+								<inset>
+									<text>
+										<label>
+											<en>The features are parts of a composition, one per category. Their &lt;attribute-view&gt; annotation names a view with the element &lt;demo-selection-per-category&gt; of the demo module: one multi-selection per offered category instead of the table of the parts. A category without chosen options has no part and offers all of them.</en>
+											<de>Die Ausstattung besteht aus Teilen einer Komposition, einem je Kategorie. Ihre Annotation &lt;attribute-view&gt; nennt eine View mit dem Element &lt;demo-selection-per-category&gt; des Demo-Moduls: eine Mehrfachauswahl je angebotener Kategorie statt der Tabelle der Teile. Eine Kategorie ohne gewählte Optionen hat keinen Teil und bietet alle an.</de>
+										</label>
+									</text>
+								</inset>
+								<form
+									input="item"
+									with-inset="true"
+								>
+									<type-fields/>
+								</form>
+							</panel>
+						</pane>
+						<pane>
+							<panel>
+								<title>
+									<en>Products in a table</en>
+									<de>Produkte in einer Tabelle</de>
+								</title>
+								<inset>
+									<text>
+										<label>
+											<en>The cells of the features open the same view in a dialog. OK starts the edit of the row, which is saved when another row is selected or with "Save row".</en>
+											<de>Die Zellen der Ausstattung öffnen dieselbe View in einem Dialog. OK beginnt die Bearbeitung der Zeile, die gespeichert wird, wenn eine andere Zeile gewählt wird, oder mit "Zeile speichern".</de>
+										</label>
+									</text>
+								</inset>
+								<table
+									create-type="demo.react:Product"
+									observed-types="demo.react:Product, demo.react:ProductFeature"
+									on-remove="DELETE"
+									personalization-key="model-views-own-presentation"
+									row-edit="SELECTED"
+									types="demo.react:Product"
+								>
+									<columns>
+										<column
+											attribute="name"
+											sort="ASC"
+										/>
+										<column
+											attribute="categories"
+											width="220"
+										/>
+										<column
+											attribute="features"
+											width="280"
+										/>
+									</columns>
+									<rows><![CDATA[all(`demo.react:Product`)]]></rows>
+								</table>
+							</panel>
+						</pane>
+					</panes>
+				</split-panel>
+			</pane>
+		</panes>
+	</split-panel>
+</view>

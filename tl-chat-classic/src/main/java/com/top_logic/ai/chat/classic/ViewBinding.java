@@ -8,10 +8,11 @@ package com.top_logic.ai.chat.classic;
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.layout.react.window.Interaction;
 import com.top_logic.layout.view.ViewContext;
+import com.top_logic.mig.html.layout.LayoutComponent;
 
 /**
- * Connects channels of the view a {@link ReactViewComponent} displays with state of the window
- * outside of that view.
+ * Connects channels of the view a {@link ReactViewComponent} displays with the classic component
+ * or other state of the window outside of that view.
  *
  * @see ReactViewComponent.Config#getViewBindings()
  */
@@ -27,11 +28,13 @@ public interface ViewBinding {
 	 * interaction of {@link ViewContext#getWindowRegistry()} itself.
 	 * </p>
 	 *
+	 * @param component
+	 *        The component that displays the view.
 	 * @param context
 	 *        The context the view was created in; resolves the channels the view declares.
 	 * @return Ends the connection. Disposed together with the control tree, not when the component is
 	 *         hidden.
 	 */
-	Registration bind(ViewContext context);
+	Registration bind(LayoutComponent component, ViewContext context);
 
 }

@@ -17,7 +17,7 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.model.search.expr.config.ExprFormat;
 import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.ui.ModelReferenceChecker;
+import com.top_logic.model.search.expr.query.ModelReferences;
 import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.model.search.ui.ScriptContextVariablesResolver;
 
@@ -35,7 +35,7 @@ import com.top_logic.model.search.ui.ScriptContextVariablesResolver;
  * <p>
  * While the user types, a script is mostly incomplete. An edit is therefore stored only if it
  * parses and compiles against the application - a script referring to a variable, function or
- * model element that does not exist is rejected as well, as by {@link ModelReferenceChecker}; an
+ * model element that does not exist is rejected as well, as by {@link ModelReferences}; an
  * edit that does not is kept back and reported on the field when the user leaves the editor, so
  * that the error appears then and not on every key stroke. The stored expression stays the last
  * one accepted. The editor marks syntax errors in the text itself all along.
@@ -69,7 +69,7 @@ public class TLScriptConfigControlProvider implements ConfigControlProvider {
 				Expr expr = ExprFormat.INSTANCE.getValue(TLScriptConfigControlProvider.class.getName(), text);
 				// A script that parses may still refer to a variable, function or model element
 				// that does not exist; the application could not compile it then.
-				ModelReferenceChecker.checkModelElements(expr, variables.get());
+				ModelReferences.checkModelElements(expr, variables.get());
 				pendingError[0] = null;
 				store(model, expr);
 			} catch (ConfigurationException ex) {

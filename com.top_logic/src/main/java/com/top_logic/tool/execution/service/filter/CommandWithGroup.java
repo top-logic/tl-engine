@@ -11,9 +11,9 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.TagName;
-import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.tool.boundsec.CommandGroupReference;
+import com.top_logic.tool.execution.service.ApprovalContext;
 
 /**
  * {@link ExecutionContextFilter} that selects all commands of a certain {@link BoundCommandGroup}.
@@ -54,7 +54,7 @@ public class CommandWithGroup extends AbstractConfiguredInstance<CommandWithGrou
 	}
 
 	@Override
-	public MatchResult matchesExecutionContext(LayoutComponent component, BoundCommandGroup commandGroup,
+	public MatchResult matchesExecutionContext(ApprovalContext component, BoundCommandGroup commandGroup,
 			String commandId) {
 		return MatchResult.fromBoolean(_group.equals(commandGroup));
 	}

@@ -85,6 +85,7 @@ import com.top_logic.layout.react.control.select.SelectDisplay;
 import com.top_logic.layout.react.control.tabbar.ReactTabBarControl;
 import com.top_logic.layout.react.control.tabbar.TabDefinition;
 import com.top_logic.layout.react.control.toggle.ReactToggleButtonControl;
+import com.top_logic.layout.react.control.upload.FileChooserDisplay;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.state.AccordionState;
 import com.top_logic.layout.react.state.AlertState;
@@ -201,6 +202,7 @@ public class TestControlStateSchema extends TestCase {
 		button.setImage(null);
 		button.setTooltip("tooltip");
 		button.setKeyGesture(KeyStroke.ENTER);
+		button.setKeyHint(true);
 		button.setDisplayMode(ButtonDisplayMode.ICON_LABEL);
 		button.setCssClasses("a b");
 		button.setAppearance(ButtonAppearance.PRIMARY);
@@ -212,6 +214,7 @@ public class TestControlStateSchema extends TestCase {
 		button.requestFocus();
 		button.setCssClass("css");
 		button.setBadge(new BadgeDisplay("3", false, BadgeRole.ERROR, "3 new"));
+		button.setFileChooser(FileChooserDisplay.of(".pdf", true));
 
 		assertEquals(properties(ButtonState.class), KEYS);
 	}
@@ -320,10 +323,25 @@ public class TestControlStateSchema extends TestCase {
 
 	/**
 	 * The shapes of a select field are sent as the schema spells them.
+	 *
+	 * <p>
+	 * The control sends the {@link SelectDisplay#controlShape() shape of a select control} for the
+	 * one it is given, so the schema declares these shapes.
+	 * </p>
 	 */
 	public void testDropdownSelectDisplay() {
-		assertSameNames(SelectDisplay.values(), DropdownSelectState.Display.values(),
-			DropdownSelectState.Display::valueOf);
+		List<SelectDisplay> sent =
+			Arrays.stream(SelectDisplay.values()).map(SelectDisplay::controlShape).distinct().toList();
+		assertSameNames(sent, DropdownSelectState.Display.values(), DropdownSelectState.Display::valueOf);
+
+		for (SelectDisplay display : SelectDisplay.values()) {
+			ReactDropdownSelectControl control = new ReactDropdownSelectControl(createContext(),
+				new SimpleSelectFieldModel(List.of("b"), List.of("a", "b"), true), String::valueOf, null, false, display);
+			// The shape opening a list at the field is the one the client assumes, it is not sent.
+			assertEquals("Shape of " + display,
+				display.controlShape() == SelectDisplay.DROPDOWN ? null : display.controlShape().getExternalName(),
+				state(control).get(DropdownSelectState.DISPLAY__PROP));
+		}
 	}
 
 	/**
@@ -457,6 +475,23 @@ public class TestControlStateSchema extends TestCase {
 
 		assertEquals(Orientation.VERTICAL, control.getOrientation());
 		assertFalse(state(control).containsKey(DropdownSelectState.ORIENTATION__PROP));
+	}
+
+	/**
+	 * Chips lay the blocks of grouped options out in the direction asked for, so it is sent for
+	 * them; the list opening on demand has no direction and gets none.
+	 */
+	public void testChipsSendOrientation() {
+		ReactDropdownSelectControl chips = new ReactDropdownSelectControl(createContext(),
+			new SimpleSelectFieldModel(List.of("b"), List.of("a", "b"), false), String::valueOf, null, false,
+			SelectDisplay.CHIPS, Orientation.HORIZONTAL);
+		assertEquals(DropdownSelectState.Orientation.HORIZONTAL.protocolName(),
+			state(chips).get(DropdownSelectState.ORIENTATION__PROP));
+
+		ReactDropdownSelectControl dropdown = new ReactDropdownSelectControl(createContext(),
+			new SimpleSelectFieldModel(List.of("b"), List.of("a", "b"), false), String::valueOf, null, false,
+			SelectDisplay.DROPDOWN, Orientation.HORIZONTAL);
+		assertFalse(state(dropdown).containsKey(DropdownSelectState.ORIENTATION__PROP));
 	}
 
 	/**
@@ -614,6 +649,7 @@ public class TestControlStateSchema extends TestCase {
 			MenuEntry.header("Header"),
 			MenuEntry.item("a", "A", "css:fas fa-home", ExecutableState.NOT_EXEC_DISABLED, "css", true, ButtonTone.DANGER),
 			MenuEntry.item("t", "T", null, ExecutableState.EXECUTABLE, null, true, true, ButtonTone.DEFAULT),
+			MenuEntry.item("u", "Upload").withFileChooser(FileChooserDisplay.of(".pdf", true)),
 			MenuEntry.separator()),
 			id -> {}, () -> {
 				// Never closed.
@@ -623,7 +659,7 @@ public class TestControlStateSchema extends TestCase {
 		Map<?, ?> state = state(control);
 		assertDeclared(state, MenuState.class);
 		assertEachDeclared(state.get(MenuState.ITEMS__PROP), MenuState.Entry.class);
-		assertEquals(List.of("header", "item", "item", "separator"),
+		assertEquals(List.of("header", "item", "item", "item", "separator"),
 			((List<?>) state.get(MenuState.ITEMS__PROP)).stream()
 				.map(entry -> ((Map<?, ?>) entry).get(MenuState.Entry.TYPE__PROP)).toList());
 	}

@@ -110,8 +110,8 @@ public class FlowDiagramClientControl implements DiagramContext {
 	 */
 	static final double DRAG_THRESHOLD = 4.0;
 
-	/** DOM event fired when the user asks for a context menu. */
-	private static final String CONTEXT_MENU_EVENT = "contextmenu";
+	/** CSS class marking the element an open context menu belongs to (tl-react-flow.css). */
+	private static final String MENU_TARGET_CSS_CLASS = "tl-flow-menu-target";
 
 	/** DOM event fired when the pointer enters an element or one of its descendants. */
 	private static final String POINTER_OVER_EVENT = "pointerover";
@@ -341,13 +341,6 @@ public class FlowDiagramClientControl implements DiagramContext {
 	private EventListener _keyDownEsc;
 
 	/**
-	 * Reports the element a context menu is opened on to the server.
-	 *
-	 * @see FlowControlCommon#CMD_CONTEXT_MENU
-	 */
-	private EventListener _contextMenu;
-
-	/**
 	 * Tracks the item under the pointer for {@link #updateEdgeHighlight()}.
 	 */
 	private EventListener _pointerOverItem;
@@ -362,6 +355,13 @@ public class FlowDiagramClientControl implements DiagramContext {
 	 * {@code null}.
 	 */
 	private String _hoveredItem;
+
+	/**
+	 * The ID of the diagram element an open context menu belongs to, or {@code null}.
+	 *
+	 * @see #setMenuTarget(String)
+	 */
+	private String _menuTarget;
 
 	/**
 	 * Creates a {@link FlowDiagramClientControl}.
@@ -503,6 +503,7 @@ public class FlowDiagramClientControl implements DiagramContext {
 				show(section);
 				calcZoomLevel(false);
 				updateEdgeHighlight();
+				updateMenuTarget();
 
 				Element selectedPart = _control.querySelector(".tlSelected");
 				if (selectedPart != null && !diagram.isFixedView() && !keepShown) {
@@ -817,19 +818,9 @@ public class FlowDiagramClientControl implements DiagramContext {
 			}
 		};
 
-		_contextMenu = new EventListener() {
-			@Override
-			public void handleEvent(Event evt) {
-				// The event is left to the menu region around the diagram, which opens the menu
-				// after this command has adjusted the selection the menu targets.
-				sendContextMenu(findSelectable((Element) evt.target));
-			}
-		};
-
 		svgElement.addEventListener("pointerdown", _pointerDown);
 		svgElement.addEventListener("pointermove", _pointerMove);
 		svgElement.addEventListener("pointerup", _pointerUp);
-		svgElement.addEventListener(CONTEXT_MENU_EVENT, _contextMenu);
 		DomGlobal.window.addEventListener("keydown", _keyDownEsc);
 
 		_pointerOverItem = evt -> setHoveredItem(itemId((Element) evt.target));
@@ -914,6 +905,61 @@ public class FlowDiagramClientControl implements DiagramContext {
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * The ID of the selectable element drawn by the given DOM element or by one of its ancestors, as
+	 * a string.
+	 *
+	 * @param target
+	 *        The DOM element a context menu is requested on.
+	 * @return The ID the {@link FlowControlCommon#CMD_CONTEXT_MENU} names the element with,
+	 *         {@code null} for the empty area of the diagram.
+	 */
+	@JsMethod
+	public String selectableAt(Element target) {
+		Widget widget = _scope == null ? null : findSelectable(target);
+		return widget == null ? null : Integer.toString(_scope.id(widget));
+	}
+
+	/**
+	 * Marks the element an open context menu belongs to, and only this one.
+	 *
+	 * <p>
+	 * The mark is a CSS class of the drawing alone: neither the diagram nor its selection change, so
+	 * it is neither sent to the server nor part of an exported diagram.
+	 * </p>
+	 *
+	 * @param nodeId
+	 *        The ID of the element, see {@link #selectableAt(Element)}, {@code null} to mark none.
+	 */
+	@JsMethod
+	public void setMenuTarget(String nodeId) {
+		_menuTarget = nodeId;
+		updateMenuTarget();
+	}
+
+	/**
+	 * Marks the {@link #_menuTarget}. Called whenever it changes and after each drawing, which drops
+	 * the mark of the elements drawn anew.
+	 */
+	private void updateMenuTarget() {
+		Element svgElement = Js.cast(_svg.getElement());
+		NodeList<Element> marked = svgElement.querySelectorAll("." + MENU_TARGET_CSS_CLASS);
+		for (int n = 0; n < marked.length; n++) {
+			marked.item(n).classList.remove(MENU_TARGET_CSS_CLASS);
+		}
+		if (_menuTarget == null || _scope == null) {
+			return;
+		}
+		SharedGraphNode node = _scope.index().get(Integer.valueOf(_menuTarget));
+		String clientId = node instanceof Widget ? ((Widget) node).getClientId() : null;
+		// An element of a diagram replaced meanwhile, or one that is currently not drawn, is not
+		// marked.
+		Element element = clientId == null ? null : DomGlobal.document.getElementById(clientId);
+		if (element != null) {
+			element.classList.add(MENU_TARGET_CSS_CLASS);
+		}
 	}
 
 	/**
@@ -1455,6 +1501,7 @@ public class FlowDiagramClientControl implements DiagramContext {
 
 		restoreFocus(focusedId);
 		updateEdgeHighlight();
+		updateMenuTarget();
 
 		// Drop transient layout-induced scope changes.
 		_scope.dropChanges();
@@ -1673,6 +1720,7 @@ public class FlowDiagramClientControl implements DiagramContext {
 		// Moving an element while its container is redrawn takes the focus from it.
 		restoreFocus(focusedId);
 		updateEdgeHighlight();
+		updateMenuTarget();
 	}
 
 	private SVGBuilder svgBuilder() {
@@ -1734,21 +1782,6 @@ public class FlowDiagramClientControl implements DiagramContext {
 		send(FlowControlCommon.CMD_DISPATCH_CLICK, args, false);
 	}
 
-	/**
-	 * Reports the element a context menu is opened on.
-	 *
-	 * @param node
-	 *        The selectable element under the pointer, <code>null</code> for the empty area of the
-	 *        diagram.
-	 */
-	private void sendContextMenu(Widget node) {
-		JavaScriptObject args = JavaScriptObject.createObject();
-		if (node != null) {
-			setNumber(args, FlowControlCommon.ARG_NODE_ID, _scope.id(node));
-		}
-		send(FlowControlCommon.CMD_CONTEXT_MENU, args, false);
-	}
-
 	private void sendUpdateCommand(String patch) {
 		JavaScriptObject args = JavaScriptObject.createObject();
 		setString(args, FlowControlCommon.ARG_PATCH, patch);
@@ -1771,10 +1804,6 @@ public class FlowDiagramClientControl implements DiagramContext {
 		args[nodeIdKey] = nodeId;
 		args[buttonsKey] = mouseButtons;
 		return args;
-	}-*/;
-
-	private static native void setNumber(JavaScriptObject obj, String key, int value) /*-{
-		obj[key] = value;
 	}-*/;
 
 	private static native void setString(JavaScriptObject obj, String key, String value) /*-{
@@ -2069,7 +2098,6 @@ public class FlowDiagramClientControl implements DiagramContext {
 			svgElement.removeEventListener("pointerdown", _pointerDown);
 			svgElement.removeEventListener("pointermove", _pointerMove);
 			svgElement.removeEventListener("pointerup", _pointerUp);
-			svgElement.removeEventListener(CONTEXT_MENU_EVENT, _contextMenu);
 			svgElement.removeEventListener(POINTER_OVER_EVENT, _pointerOverItem);
 			svgElement.removeEventListener(POINTER_LEAVE_EVENT, _pointerLeaveDiagram);
 		}

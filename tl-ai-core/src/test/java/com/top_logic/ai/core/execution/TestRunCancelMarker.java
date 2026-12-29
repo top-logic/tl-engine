@@ -104,6 +104,18 @@ public class TestRunCancelMarker extends BasicTestCase {
 		assertEquals(ExecutionStatus.CANCELLED.name(), executions.get(0).getStatus().getName());
 	}
 
+	/** An execution that was deleted with its session has nothing to cancel. */
+	public void testDeletedExecutionIsNotCancelled() {
+		AgentExecutionStore store = AgentExecutionStore.getInstance();
+		AgentSession session = store.createSession(SessionKind.BACKGROUND, null, "cancel-marker-deleted");
+		AgentExecution execution = store.beginExecution(session, "deleted-run", "worker", MODEL, "test", null);
+		HistoryUtils.updateSessionRevision();
+
+		store.deleteSession(session);
+
+		assertFalse(store.requestCancel(execution));
+	}
+
 	private static SecurityContext developmentSecurity() {
 		return new SecurityContext() {
 			@Override

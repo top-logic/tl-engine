@@ -3,8 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { React } from 'tl-react-bridge'
 import { createRoot, type Root } from 'react-dom/client'
 import { noConversation, readOnlyConversation, STATE_NONE_CHOSEN, STATE_READ_ONLY, TLChatConversation } from './chat-conversation'
+import { STATE_CONVERSATION } from './conversation-frames'
 import { bundle } from './i18n'
-import { answerCommands, resetTLBridge, setTLState } from '../test/tl-react-bridge'
+import { answerCommands, resetTLBridge, resetTLDownloads, setTLState } from '../test/tl-react-bridge'
 import { eventually } from '../test/eventually'
 
 /**
@@ -32,9 +33,16 @@ let root: Root | null = null
 let container: HTMLElement | null = null
 let serial = 0
 
+/** The snapshot of the shared chat, as the control's state carries it. */
+const SHARED = { key: 'shared', sessionId: 'shared', seq: 0, transcript: { id: 'shared', turnsJson: TRANSCRIPT, title: 'Geteilt' } }
+
+/** The snapshot of a new conversation, not stored yet. */
+const NEW = { key: 't:neu', sessionId: '', seq: 0 }
+
 function render(extra: Record<string, unknown>): void {
-  setTLState({ chatId: `read-only-${++serial}`, authenticated: true, language: 'de', selected: 'shared', ...extra })
-  root!.render(React.createElement(TLChatConversation, { controlId: 'c1', state: {} }))
+  setTLState({ authenticated: true, language: 'de', [STATE_CONVERSATION]: SHARED, ...extra })
+  // A control of its own per test: the element's store lives as long as its control.
+  root!.render(React.createElement(TLChatConversation, { controlId: `read-only-${++serial}`, state: {} }))
 }
 
 /** The labels of the buttons the page offers. */
@@ -42,13 +50,14 @@ function buttons(): string[] {
   return [...(container?.querySelectorAll('button') ?? [])].map((button) => button.getAttribute('aria-label') ?? '')
 }
 
+function buttonTexts(): string[] {
+  return [...(container?.querySelectorAll('button') ?? [])].map((button) => button.textContent ?? '')
+}
+
 beforeEach(() => {
   resetTLBridge()
-  answerCommands(async (name) => (name === 'selectSession' ? { success: true, opened: true } : { success: true }))
-  globalThis.fetch = vi.fn(async (url: string) => {
-    const id = /key=session%2F([^&]+)/.exec(url)?.[1]
-    return { ok: true, status: 200, json: async () => (id ? { id, turnsJson: TRANSCRIPT, title: 'Geteilt' } : {}) }
-  }) as unknown as typeof fetch
+  answerCommands(async () => ({ success: true }))
+  globalThis.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({}) })) as unknown as typeof fetch
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
@@ -74,6 +83,28 @@ describe('a read-only conversation', () => {
     expect(buttons()).not.toContain(LABELS.editAndSendAgain)
   })
 
+  it.each([true, false])('says that a download failed (read only: %s)', async (readOnly) => {
+    resetTLDownloads('error')
+    const turns = JSON.parse(TRANSCRIPT)
+    turns[0].userParts.push({
+      id: 'f1',
+      type: 'file',
+      timestamp: 1000,
+      fileData: { fileId: 'AgentFile:2', name: 'data.csv', mediaType: 'text/csv', size: 10 },
+    })
+    const transcript = { ...SHARED.transcript, turnsJson: JSON.stringify(turns) }
+    render({ [STATE_CONVERSATION]: { ...SHARED, transcript }, [STATE_READ_ONLY]: readOnly })
+
+    const chip = () => [...container!.querySelectorAll('button')].find((item) => item.textContent?.includes('data.csv'))
+    await eventually(() => expect(chip()).toBeDefined())
+    chip()!.click()
+
+    const notice = LABELS.downloadFailed('data.csv')
+    await eventually(() => expect(container!.querySelector('.composer-notice')?.textContent).toContain(notice))
+    expect(chip()).toBeDefined()
+    resetTLDownloads()
+  })
+
   it('offers the composer and the actions that change the chat when it may be written', async () => {
     render({ [STATE_READ_ONLY]: false })
 
@@ -86,44 +117,67 @@ describe('a read-only conversation', () => {
   })
 })
 
+describe('an approval another account decides', () => {
+  /** A run of another account that waits for the approval of a call. */
+  const waiting = (asksAnother: boolean) => {
+    const turns = JSON.parse(TRANSCRIPT)
+    turns[0].assistantParts.push({
+      id: 'ap-1',
+      type: 'approval',
+      timestamp: 1200,
+      approvalData: { toolCallId: 'c1', toolName: 'editText', argsJson: '{}', displayReason: 'Writes', decision: 'PENDING' },
+    })
+    return {
+      ...SHARED,
+      runState: { sessionId: 'shared', processing: true },
+      transcript: { ...SHARED.transcript, turnsJson: JSON.stringify(turns), inFlight: { runId: 'r1' }, asksAnother },
+    }
+  }
+
+  it.each([true, false])('offers its card only to the account that is asked (another: %s)', async (asksAnother) => {
+    // The chat may be written, so that the composer with its cards is there.
+    render({ [STATE_CONVERSATION]: waiting(asksAnother), [STATE_READ_ONLY]: false })
+
+    await eventually(() => expect(container!.querySelector('.composer')).not.toBeNull())
+    if (asksAnother) expect(buttonTexts()).not.toContain(LABELS.allowOnce)
+    else await eventually(() => expect(buttonTexts()).toContain(LABELS.allowOnce))
+  })
+})
+
 describe('a conversation element without a chosen chat', () => {
   it('invites to choose one and offers no composer', async () => {
-    render({ selected: '', [STATE_NONE_CHOSEN]: true })
+    render({ [STATE_CONVERSATION]: { key: '', sessionId: '', seq: 0 }, [STATE_NONE_CHOSEN]: true })
 
     await eventually(() => expect(container!.textContent).toContain(LABELS.noneChosen))
     expect(container!.querySelector('.composer')).toBeNull()
   })
 
   it('offers the composer for a new chat', async () => {
-    render({ selected: '', [STATE_NONE_CHOSEN]: false })
+    render({ [STATE_CONVERSATION]: NEW, [STATE_NONE_CHOSEN]: false })
 
     await eventually(() => expect(container!.querySelector('.composer')).not.toBeNull())
     expect(container!.textContent).not.toContain(LABELS.noneChosen)
   })
 
-  it('does not hide a chat the server has not heard of yet', () => {
-    expect(noConversation({ [STATE_NONE_CHOSEN]: true }, null)).toBe(true)
-    expect(noConversation({ [STATE_NONE_CHOSEN]: true }, 'created')).toBe(false)
-    expect(noConversation({}, null)).toBe(false)
+  it('is what the server states for the conversation its control shows', () => {
+    expect(noConversation({ [STATE_NONE_CHOSEN]: true })).toBe(true)
+    expect(noConversation({ [STATE_NONE_CHOSEN]: false })).toBe(false)
+    expect(noConversation({})).toBe(false)
   })
 })
 
 describe('readOnlyConversation', () => {
-  it('is read-only only for the conversation the server has selected', () => {
-    const shared = { [STATE_READ_ONLY]: true, selected: 'shared' }
-    expect(readOnlyConversation(shared, 'shared')).toBe(true)
-    expect(readOnlyConversation(shared, 'other')).toBe(false)
-    expect(readOnlyConversation(shared, null)).toBe(false)
-    expect(readOnlyConversation(shared, '')).toBe(false)
-    expect(readOnlyConversation({ [STATE_READ_ONLY]: false, selected: 'shared' }, 'shared')).toBe(false)
-    expect(readOnlyConversation({ selected: 'shared' }, 'shared')).toBe(false)
+  it('is what the server states for the conversation its control shows', () => {
+    expect(readOnlyConversation({ [STATE_READ_ONLY]: true })).toBe(true)
+    expect(readOnlyConversation({ [STATE_READ_ONLY]: false })).toBe(false)
+    expect(readOnlyConversation({})).toBe(false)
   })
 
-  it('is read-only for a new conversation the account may not begin', () => {
-    expect(readOnlyConversation({ [STATE_READ_ONLY]: true, selected: '' }, null)).toBe(true)
-    expect(readOnlyConversation({ [STATE_READ_ONLY]: true }, '')).toBe(true)
-    expect(readOnlyConversation({ [STATE_READ_ONLY]: false, selected: '' }, null)).toBe(false)
-    expect(readOnlyConversation({ [STATE_READ_ONLY]: true, selected: 'shared' }, null)).toBe(false)
+  it('hides the composer of a new conversation the account may not begin', async () => {
+    render({ [STATE_CONVERSATION]: NEW, [STATE_READ_ONLY]: true })
+
+    await eventually(() => expect(container!.querySelector('.read-only-note')).not.toBeNull())
+    expect(container!.querySelector('.composer')).toBeNull()
   })
 
   it('has a note in both languages', () => {

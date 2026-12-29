@@ -46,7 +46,7 @@ folgt `menu.contract.md`.
 | Höhe | mindestens `--tl-size-bar` (so hoch wie die Reiterleiste) |
 | Abstand oben und unten | `--tl-space-2xs` |
 | Mindestbreite bei Überlauf | `--tl-size-control` (Platz für den Überlauf-Trigger) |
-| Trefffläche der Icon-Knöpfe auf Finger-Geräten | `--tl-size-touch-target` (Vertrag des Buttons), oben und unten auf die Leiste `--tl-size-bar` begrenzt, in der umbrechenden Leiste auf den halben Zeilenabstand `--tl-space-xs` / 2; zwischen Nachbarn wächst sie nicht |
+| Trefffläche der Icon-Knöpfe auf Finger-Geräten | `--tl-size-touch-target` (Vertrag des Buttons), oben und unten auf die Leiste begrenzt, die dort `--tl-size-touch-target` hoch ist (ohne Innenabstand oben und unten), in der umbrechenden Leiste auf den halben Zeilenabstand `--tl-space-xs` / 2; zwischen Nachbarn wächst sie nicht. In der umbrechenden Leiste (`tl-toolbar--wrap`, die Leiste des Rich-Text-Editors) ist darum jeder Knopf selbst `--tl-size-touch-target` hoch, ein Icon-Knopf auch so breit, und die Leiste bricht um, wo die Zeile nicht reicht |
 
 Den Fokusring der Knöpfe liefert `base.css` über `:focus-visible`.
 

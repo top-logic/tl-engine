@@ -1,1 +1,2 @@
 tl-service-openapi-server.conf.xml
+tl-service-openapi-server-classic.config.xml if-exists tl-core-classic.conf.config.xml

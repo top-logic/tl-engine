@@ -41,8 +41,6 @@ public interface EnumScope extends StringAnnotation, TLTypeAnnotation {
 	 * The scope of the enumeration controls whether the enumeration is displayed in a certain
 	 * context.
 	 * </p>
-	 * 
-	 * @see com.top_logic.knowledge.gui.layout.list.ClassificationTableModelBuilder.Config#getType()
 	 */
 	@Override
 	@Options(fun = AllClassificationTypes.class)

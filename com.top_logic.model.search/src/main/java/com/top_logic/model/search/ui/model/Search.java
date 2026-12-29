@@ -5,20 +5,13 @@
  */
 package com.top_logic.model.search.ui.model;
 
-import static com.top_logic.layout.form.template.model.Templates.*;
-
 import java.util.List;
 
-import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.annotation.Derived;
 import com.top_logic.basic.config.annotation.Hidden;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Ref;
-import com.top_logic.html.template.HTMLTemplateFragment;
-import com.top_logic.layout.form.values.edit.TemplateProvider;
-import com.top_logic.layout.form.values.edit.annotation.UseTemplate;
-import com.top_logic.model.search.ModelBasedSearch;
 import com.top_logic.model.search.ui.model.options.PredefinedSearchParameters;
 import com.top_logic.model.search.ui.model.parameters.PredefinedSearchParameter;
 import com.top_logic.model.search.ui.model.structure.SearchPart;
@@ -28,7 +21,6 @@ import com.top_logic.model.search.ui.model.structure.SearchPart;
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-@UseTemplate(Search.Display.class)
 public interface Search extends UnionSearch {
 
 	/**
@@ -68,21 +60,4 @@ public interface Search extends UnionSearch {
 	@Hidden
 	@Derived(fun = PredefinedSearchParameters.class, args = @Ref(CONFIG_NAME))
 	List<PredefinedSearchParameter> getPredefinedParameters();
-
-	/**
-	 * {@link TemplateProvider} for {@link Search} display.
-	 */
-	public class Display extends TemplateProvider {
-
-		/**
-		 * The CSS class for the {@link ModelBasedSearch}.
-		 */
-		public static final String CSS_CLASS_SEARCH = "modelBasedSearch";
-
-		@Override
-		public HTMLTemplateFragment get(ConfigurationItem model) {
-			return div(css(CSS_CLASS_SEARCH),
-				member(UNIONS));
-		}
-	}
 }

@@ -7,7 +7,7 @@
  * applications and also write data to them. The kind of extracting data depends on the used
  * application. Some are able to define fields (e.g.
  * {@link com.top_logic.base.office.word.WordAccess Word}), other can only return the text values
- * (e.g. {@link com.top_logic.base.office.ppt.Powerpoint}). Please refer to their documentation for
+ * (e.g. the PowerPoint export). Please refer to their documentation for
  * further information.
  * </p>
  */

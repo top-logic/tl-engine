@@ -64,7 +64,7 @@ import com.top_logic.basic.io.blob.BlobInfo;
 import com.top_logic.basic.io.blob.BlobStore;
 import com.top_logic.basic.io.blob.NoSuchBlobException;
 import com.top_logic.layout.form.values.edit.annotation.DynamicMode;
-import com.top_logic.tool.boundsec.CommandHandler.ConfirmConfig.VisibleIf;
+import com.top_logic.layout.form.values.edit.mode.HideActiveIfNot;
 
 /**
  * {@link BlobStore} keeping each blob as block blob in a container of Azure Blob Storage.
@@ -363,7 +363,7 @@ public class AzureBlobStore extends AbstractBlobStore<AzureBlobStore.Config<?>> 
 		 * </p>
 		 */
 		@Name(DIRECT_DOWNLOAD_MIN_SIZE)
-		@DynamicMode(fun = VisibleIf.class, args = @Ref(DIRECT_DOWNLOAD))
+		@DynamicMode(fun = HideActiveIfNot.class, args = @Ref(DIRECT_DOWNLOAD))
 		@Format(MemorySizeFormat.class)
 		@LongDefault(DEFAULT_DIRECT_DOWNLOAD_MIN_SIZE)
 		@Constraint(NonNegative.class)
@@ -388,7 +388,7 @@ public class AzureBlobStore extends AbstractBlobStore<AzureBlobStore.Config<?>> 
 		 *           {@link AzureBlobStore#MAX_DIRECT_DOWNLOAD_LIFETIME}.
 		 */
 		@Name(DIRECT_DOWNLOAD_LIFETIME)
-		@DynamicMode(fun = VisibleIf.class, args = @Ref(DIRECT_DOWNLOAD))
+		@DynamicMode(fun = HideActiveIfNot.class, args = @Ref(DIRECT_DOWNLOAD))
 		@Format(MillisFormat.class)
 		@LongDefault(DEFAULT_DIRECT_DOWNLOAD_LIFETIME)
 		@Bound(comparison = Comparision.GREATER_OR_EQUAL, value = MIN_DIRECT_DOWNLOAD_LIFETIME)
@@ -413,7 +413,7 @@ public class AzureBlobStore extends AbstractBlobStore<AzureBlobStore.Config<?>> 
 		 * </p>
 		 */
 		@Name(PUBLIC_ENDPOINT)
-		@DynamicMode(fun = VisibleIf.class, args = @Ref(DIRECT_DOWNLOAD))
+		@DynamicMode(fun = HideActiveIfNot.class, args = @Ref(DIRECT_DOWNLOAD))
 		@Constraint(HasURLFormat.class)
 		String getPublicEndpoint();
 

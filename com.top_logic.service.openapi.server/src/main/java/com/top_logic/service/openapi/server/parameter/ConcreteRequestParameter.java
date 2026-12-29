@@ -37,7 +37,6 @@ import com.top_logic.basic.func.Function1;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.json.JSON.ParseException;
-import com.top_logic.layout.form.FormField;
 import com.top_logic.layout.form.model.FieldMode;
 import com.top_logic.layout.form.values.edit.annotation.Code;
 import com.top_logic.layout.form.values.edit.annotation.CodeLanguage;
@@ -219,7 +218,7 @@ public abstract class ConcreteRequestParameter<C extends ConcreteRequestParamete
 		void setMultiple(boolean value);
 
 		/**
-		 * {@link Function1} that hides a {@link FormField} unless the given parameter is an
+		 * {@link Function1} that hides a form field unless the given parameter is an
 		 * {@link ParameterFormat#OBJECT} parameter.
 		 * 
 		 * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>

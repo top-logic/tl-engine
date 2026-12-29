@@ -30,6 +30,9 @@ public class ResponseInfo extends de.haumacher.msgbuf.data.AbstractDataObject im
 	/** @see #getError() */
 	public static final String ERROR__PROP = "error";
 
+	/** @see #getIncompleteDetails() */
+	public static final String INCOMPLETE_DETAILS__PROP = "incomplete_details";
+
 	private String _id = "";
 
 	private String _model = "";
@@ -39,6 +42,8 @@ public class ResponseInfo extends de.haumacher.msgbuf.data.AbstractDataObject im
 	private Object _usage = null;
 
 	private Object _error = null;
+
+	private Object _incompleteDetails = null;
 
 	/**
 	 * Creates a {@link ResponseInfo} instance.
@@ -163,6 +168,33 @@ public class ResponseInfo extends de.haumacher.msgbuf.data.AbstractDataObject im
 		return _error != null;
 	}
 
+	/**
+	 * Why an incomplete response stopped, with the field {@code reason} ({@code max_output_tokens}, {@code content_filter}).
+	 */
+	public final Object getIncompleteDetails() {
+		return _incompleteDetails;
+	}
+
+	/**
+	 * @see #getIncompleteDetails()
+	 */
+	public com.top_logic.ai.core.provider.openai.messages.ResponseInfo setIncompleteDetails(Object value) {
+		internalSetIncompleteDetails(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getIncompleteDetails()} without chain call utility. */
+	protected final void internalSetIncompleteDetails(Object value) {
+		_incompleteDetails = value;
+	}
+
+	/**
+	 * Checks, whether {@link #getIncompleteDetails()} has a value.
+	 */
+	public final boolean hasIncompleteDetails() {
+		return _incompleteDetails != null;
+	}
+
 	@Override
 	public String jsonType() {
 		return RESPONSE_INFO__TYPE;
@@ -175,7 +207,8 @@ public class ResponseInfo extends de.haumacher.msgbuf.data.AbstractDataObject im
 			MODEL__PROP, 
 			STATUS__PROP, 
 			USAGE__PROP, 
-			ERROR__PROP);
+			ERROR__PROP, 
+			INCOMPLETE_DETAILS__PROP);
 		PROPERTIES = java.util.Collections.unmodifiableList(local);
 	}
 
@@ -205,6 +238,7 @@ public class ResponseInfo extends de.haumacher.msgbuf.data.AbstractDataObject im
 			case STATUS__PROP: return getStatus();
 			case USAGE__PROP: return getUsage();
 			case ERROR__PROP: return getError();
+			case INCOMPLETE_DETAILS__PROP: return getIncompleteDetails();
 			default: return null;
 		}
 	}
@@ -217,6 +251,7 @@ public class ResponseInfo extends de.haumacher.msgbuf.data.AbstractDataObject im
 			case STATUS__PROP: internalSetStatus((String) value); break;
 			case USAGE__PROP: internalSetUsage((Object) value); break;
 			case ERROR__PROP: internalSetError((Object) value); break;
+			case INCOMPLETE_DETAILS__PROP: internalSetIncompleteDetails((Object) value); break;
 		}
 	}
 
@@ -249,6 +284,10 @@ public class ResponseInfo extends de.haumacher.msgbuf.data.AbstractDataObject im
 			out.name(ERROR__PROP);
 			de.haumacher.msgbuf.json.JsonUtil.writeJsonValue(out, getError());
 		}
+		if (hasIncompleteDetails()) {
+			out.name(INCOMPLETE_DETAILS__PROP);
+			de.haumacher.msgbuf.json.JsonUtil.writeJsonValue(out, getIncompleteDetails());
+		}
 	}
 
 	@Override
@@ -259,6 +298,7 @@ public class ResponseInfo extends de.haumacher.msgbuf.data.AbstractDataObject im
 			case STATUS__PROP: setStatus(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case USAGE__PROP: setUsage(de.haumacher.msgbuf.json.JsonUtil.nextJsonValue(in)); break;
 			case ERROR__PROP: setError(de.haumacher.msgbuf.json.JsonUtil.nextJsonValue(in)); break;
+			case INCOMPLETE_DETAILS__PROP: setIncompleteDetails(de.haumacher.msgbuf.json.JsonUtil.nextJsonValue(in)); break;
 			default: super.readField(in, field);
 		}
 	}

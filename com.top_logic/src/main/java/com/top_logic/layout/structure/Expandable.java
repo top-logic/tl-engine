@@ -49,7 +49,7 @@ public interface Expandable extends PropertyObservable {
 	void setExpansionState(ExpansionState newState);
 
 	/**
-	 * The states a {@link CollapsibleControl} can have.
+	 * The states a collapsible control can have.
 	 */
 	public enum ExpansionState {
 		/**

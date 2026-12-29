@@ -5,7 +5,7 @@
 	</services>
 
 	<configs>
-		<config config:interface="com.top_logic.layout.form.control.IconInputControl$Config">
+		<config config:interface="com.top_logic.gui.config.IconLibraryConfig">
 			<resources>
 				<resource name="tl_icon" resource="/webfonts/tl_iconFontMetadata.json">
 					<icon-mappings>

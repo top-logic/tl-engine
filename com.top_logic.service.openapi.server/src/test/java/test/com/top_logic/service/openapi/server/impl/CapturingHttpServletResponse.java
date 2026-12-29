@@ -43,6 +43,8 @@ public class CapturingHttpServletResponse extends HttpServletResponseWrapper {
 
 	private int _errorStatus;
 
+	private String _errorMessage;
+
 	private final Map<String, List<String>> _headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
 
 	/**
@@ -135,6 +137,12 @@ public class CapturingHttpServletResponse extends HttpServletResponseWrapper {
 	}
 
 	@Override
+	public void sendError(int sc, String msg) {
+		sendError(sc);
+		_errorMessage = msg;
+	}
+
+	@Override
 	public ServletOutputStream getOutputStream() {
 		if (_writer != null) {
 			throw new IllegalStateException("getWriter() already called");
@@ -207,5 +215,12 @@ public class CapturingHttpServletResponse extends HttpServletResponseWrapper {
 	 */
 	public int errorStatus() {
 		return _errorStatus;
+	}
+
+	/**
+	 * The message passed to {@link #sendError(int, String)}, or <code>null</code> if none was sent.
+	 */
+	public String errorMessage() {
+		return _errorMessage;
 	}
 }

@@ -23,7 +23,6 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.UploadHandler;
 import com.top_logic.layout.react.control.upload.UploadSupport;
 import com.top_logic.layout.react.state.FieldState;
-import com.top_logic.util.Resources;
 
 import de.haumacher.msgbuf.data.DataObject;
 
@@ -170,8 +169,7 @@ public class ReactBinaryFieldControl extends ReactFormFieldControl implements Up
 				.orElse(null);
 
 			if (filePart == null) {
-				putState(UploadSupport.ERROR,
-					Resources.getInstance().getString(I18NConstants.ERROR_NO_FILE_DATA_RECEIVED));
+				UploadSupport.showFailure(this::putState, I18NConstants.ERROR_NO_FILE_DATA_RECEIVED);
 				putState(STATUS, "idle");
 				return null;
 			}
@@ -194,7 +192,7 @@ public class ReactBinaryFieldControl extends ReactFormFieldControl implements Up
 			putState(STATUS, "idle");
 		} catch (IOException ex) {
 			Logger.error("Failed to process file upload.", ex, ReactBinaryFieldControl.class);
-			putState(UploadSupport.ERROR, Resources.getInstance().getString(I18NConstants.FILE_UPLOAD_FAILED));
+			UploadSupport.showFailure(this::putState, I18NConstants.FILE_UPLOAD_FAILED);
 			putState(STATUS, "idle");
 		}
 		return null;

@@ -8,6 +8,7 @@
 				<singletons>
 					<singleton type="RootElement"/>
 				</singletons>
+				<fulltext-relevant value="false"/>
 			</annotations>
 			<types>
 				<interface name="Mandator.all">

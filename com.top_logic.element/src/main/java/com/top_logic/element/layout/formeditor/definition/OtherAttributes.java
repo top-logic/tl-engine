@@ -13,9 +13,9 @@ import com.top_logic.basic.config.order.DisplayInherited;
 import com.top_logic.basic.config.order.DisplayInherited.DisplayStrategy;
 import com.top_logic.basic.config.order.DisplayOrder;
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.element.layout.formeditor.implementation.OtherAttributesTemplateProvider;
 import com.top_logic.model.form.definition.FormDefinition;
 import com.top_logic.model.form.definition.FormElement;
+import com.top_logic.model.form.definition.FormElementDisplay;
 
 /**
  * {@link FormElement} showing attributes of sub-types of the declaring typ.
@@ -27,7 +27,7 @@ import com.top_logic.model.form.definition.FormElement;
  * generically displayed attributes are placed.
  * </p>
  * 
- * @see OtherAttributesTemplateProvider
+ * @see FormElementDisplay
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
@@ -43,7 +43,7 @@ import com.top_logic.model.form.definition.FormElement;
 	GroupProperties.WHOLE_LINE,
 })
 @DisplayInherited(DisplayStrategy.IGNORE)
-public interface OtherAttributes extends GroupProperties<OtherAttributesTemplateProvider> {
+public interface OtherAttributes extends GroupProperties<FormElementDisplay> {
 
 	@Override
 	@ComplexDefault(DefaultLabel.class)

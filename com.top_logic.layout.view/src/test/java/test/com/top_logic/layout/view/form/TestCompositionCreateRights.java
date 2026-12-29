@@ -17,7 +17,6 @@ import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
-import com.top_logic.layout.view.form.AbstractCompositionControl;
 import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.model.TLObject;
 
@@ -76,22 +75,12 @@ public class TestCompositionCreateRights extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * {@link AbstractCompositionControl} over the tasks of the form object, without a presentation.
+	 * {@link RowSetProbe} over the tasks of the form object, without a presentation.
 	 */
-	private static class CompositionControl extends AbstractCompositionControl {
+	private static class CompositionControl extends RowSetProbe {
 
 		CompositionControl(FormControl form) {
-			super(reactContext(), form, TASKS, "TLPanel");
-		}
-
-		@Override
-		protected void buildContent(List<? extends TLObject> rows, boolean editMode) {
-			// No presentation.
-		}
-
-		@Override
-		protected void refreshRows() {
-			// No presentation.
+			super(reactContext(), form, TASKS);
 		}
 	}
 

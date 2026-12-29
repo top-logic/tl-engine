@@ -28,6 +28,13 @@
 .tl-checkbox[hidden] { display: none; }
 .tl-radio[hidden] { display: none; }
 
+/* Auf reinen Finger-Geräten trägt das Kästchen eine unsichtbare Trefffläche um seine Mitte (#30940); das ::after ist
+   der Haken. Nach oben und unten reicht sie bis zur Höhe eines Controls (size-control): Kästchen und Schalter stehen in
+   Listen dichter als size-touch-target untereinander, und die Fläche des einen reichte sonst in das nächste. Zur Seite
+   reicht sie size-touch-target weit, wo kein Nachbar steht. In der Auswahlspalte einer Tabelle ist die Fläche die
+   Zelle (table.css). */
+/* @tl-touch-target: input.tl-checkbox ::before within calc((var(--tl-size-control) - 100%) / 2) none */
+
 /* Nie runder als die Felder (ein eckiges Theme bleibt eckig) und nie runder als die eigene Kappe (ein weiches
    Theme macht das Kästchen nicht zum Kreis, docs/skalen.md „Radius“). Liefert ein Theme `0` ohne Einheit, ist min()
    ungültig und der Rand fällt auf den Anfangswert 0 zurück: dasselbe Ergebnis. */
@@ -158,13 +165,15 @@
    Element selbst gewinnt :disabled durch die Reihenfolge, in Gruppen meiden die Regeln :disabled.
    Warnung vor Fehler: gleiche Spezifität, der Fehler steht später und gewinnt, wenn beide gesetzt sind. */
 .tl-checkbox[data-tl-state~="warning"],
-.tl-choice-group[data-tl-state~="warning"] .tl-radio:not(:disabled) {
+.tl-choice-group[data-tl-state~="warning"] .tl-radio:not(:disabled),
+.tl-option-groups[data-tl-state~="warning"] .tl-radio:not(:disabled) {
   border-color: var(--tl-status-warning-border);
 }
 
 .tl-checkbox[aria-invalid="true"],
 .tl-radio[aria-invalid="true"],
-.tl-choice-group[aria-invalid="true"] .tl-radio:not(:disabled) {
+.tl-choice-group[aria-invalid="true"] .tl-radio:not(:disabled),
+.tl-option-groups[aria-invalid="true"] .tl-radio:not(:disabled) {
   border-color: var(--tl-status-error-border);
 }
 
@@ -263,6 +272,46 @@
   align-items: flex-start;
 }
 
+/* --- Gruppierte Optionen ------------------------------------------------------- */
+
+/* Optionen in Gruppen (group-by, #30929) — Radios, Kästchen, Chips, Segmente: je Gruppe ein Block, die Überschrift über
+   ihren Optionen, die so stehen wie im Feld ohne Gruppen (tl-choice-group--vertical, tl-chip-group, tl-segmented).
+   Die Blöcke stehen untereinander, waagerecht (Zustand `orientation`) nebeneinander mit Umbruch. Die letzte Gruppe,
+   die der Optionen ohne Gruppe, hat keine Überschrift. */
+.tl-option-groups {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--tl-space-sm);
+  min-width: 0;
+}
+.tl-option-groups[hidden] { display: none; }
+
+.tl-option-groups--horizontal {
+  flex-direction: row;
+  flex-wrap: wrap;
+  column-gap: var(--tl-space-lg);
+}
+
+.tl-option-groups__group {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+/* Die Überschrift ist leiser als die Optionen; Schrift tl-type-label von außen. */
+.tl-option-groups__label {
+  color: var(--tl-text-secondary);
+}
+
+/* Die Überschrift rückt nicht an die Segmente und Chips heran; Radios und Kästchen halten durch ihre Trefferfläche
+   Abstand. */
+.tl-option-groups__label + .tl-segmented,
+.tl-option-groups__label + .tl-chip-group {
+  margin-top: var(--tl-space-2xs);
+}
+
 /* --- Segmente ----------------------------------------------------------------- */
 
 /* Einfachwahl: role="radiogroup", Segmente role="radio" mit aria-checked. Mehrfachwahl:
@@ -324,12 +373,15 @@
 }
 
 /* Warnung vor Fehler: der Fehler steht später und gewinnt. */
-.tl-segmented[data-tl-state~="warning"] {
+.tl-segmented[data-tl-state~="warning"],
+.tl-option-groups[data-tl-state~="warning"] .tl-segmented {
   border-color: var(--tl-status-warning-border);
 }
 
 .tl-segmented[aria-invalid="true"],
-.tl-segmented[data-tl-state~="error"] {
+.tl-segmented[data-tl-state~="error"],
+.tl-option-groups[aria-invalid="true"] .tl-segmented,
+.tl-option-groups[data-tl-state~="error"] .tl-segmented {
   border-color: var(--tl-status-error-border);
 }
 
@@ -359,8 +411,11 @@
     overscroll-behavior-x: contain;
   }
 
+  /* Die Leiste schneidet an der Innenkante ihres Rahmens, eine unsichtbare Trefffläche über das Segment hinaus fiele
+     weg: das Segment ist selbst size-touch-target hoch, die Leiste mit ihrem Rahmen etwas höher (#30940). */
   .tl-segmented__segment {
     flex-shrink: 0;
+    min-height: var(--tl-size-touch-target);
   }
 
   /* Die Leiste scrollt und schneidet: der Ring liegt innen, wie in der Reiterreihe. */
@@ -438,11 +493,13 @@
 /* Warnung vor Fehler: der Fehler steht später und gewinnt. Den Prüfzustand zeigen nur ungewählte,
    nicht deaktivierte Chips — ein gewählter trägt die Marke, ein deaktivierter keinen Prüfzustand.
    role="group" erlaubt kein aria-invalid; der Fehler steht in data-tl-state. */
-.tl-chip-group[data-tl-state~="warning"] .tl-chip:not(:disabled):not([aria-pressed="true"]) {
+.tl-chip-group[data-tl-state~="warning"] .tl-chip:not(:disabled):not([aria-pressed="true"]),
+.tl-option-groups[data-tl-state~="warning"] .tl-chip:not(:disabled):not([aria-pressed="true"]) {
   border-color: var(--tl-status-warning-border);
 }
 
-.tl-chip-group[data-tl-state~="error"] .tl-chip:not(:disabled):not([aria-pressed="true"]) {
+.tl-chip-group[data-tl-state~="error"] .tl-chip:not(:disabled):not([aria-pressed="true"]),
+.tl-option-groups[data-tl-state~="error"] .tl-chip:not(:disabled):not([aria-pressed="true"]) {
   border-color: var(--tl-status-error-border);
 }
 

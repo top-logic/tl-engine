@@ -138,7 +138,21 @@ async function flushPending(): Promise<void> {
  */
 export function useI18N(keys: Record<string, string>): Record<string, string> {
   React.useSyncExternalStore(subscribeI18N, getI18NVersion);
+  return cachedTranslations(keys);
+}
 
+/**
+ * The translations of the given keys as far as they have arrived, outside of a component: the
+ * fallback for a key without translation, whose translation is then requested.
+ *
+ * <p>It does not render anything again when a translation arrives. A component whose output
+ * depends on the result uses {@link useI18N} with the same keys, which renders it again then.</p>
+ *
+ * @param keys  An object mapping resource keys to fallback English strings.
+ * @returns     An object with the same keys, values replaced by cached translations
+ *              (or the fallback if not yet fetched).
+ */
+export function cachedTranslations(keys: Record<string, string>): Record<string, string> {
   const result: Record<string, string> = {};
   for (const [key, fallback] of Object.entries(keys)) {
     const cached = _cache.get(key);

@@ -8,6 +8,8 @@ package com.top_logic.element.boundsec.manager.rule;
 import java.io.IOException;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Predicate;
@@ -21,10 +23,10 @@ import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.xml.TagUtil;
 import com.top_logic.element.boundsec.manager.I18NConstants;
+import com.top_logic.element.meta.AttributeOperations;
+import com.top_logic.element.meta.AttributeWithFallbackStorage;
 import com.top_logic.dob.meta.MOReference.HistoryType;
 import com.top_logic.element.boundsec.manager.rule.config.PathElementConfig;
-import com.top_logic.element.meta.AttributeOperations;
-import com.top_logic.element.meta.ReferenceStorage;
 import com.top_logic.model.TLModelPart;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLReference;
@@ -44,6 +46,13 @@ public class PathNavigation extends AbstractConfiguredInstance<PathElementConfig
 	private final TLReference _reference;
 
 	private Set<TLStructuredTypePart> _relevantParts;
+
+	/**
+	 * The parts the value of {@link #getReference()} is computed from by its storage.
+	 *
+	 * @see #sourceParts(TLStructuredTypePart)
+	 */
+	private Set<TLStructuredTypePart> _sourceParts;
     
 	/**
 	 * Create a {@link PathNavigation}.
@@ -70,11 +79,41 @@ public class PathNavigation extends AbstractConfiguredInstance<PathElementConfig
 					+ " for role-rule invalidation.");
 		}
 
-		_relevantParts = Stream.concat(
-			concreteParts(reference).filter(Predicate.not(TLStructuredTypePart::isDerived)),
-			Stream.of(reference))
+		_sourceParts = concreteParts(reference)
+			.filter(Predicate.not(TLStructuredTypePart::isDerived))
+			.flatMap(PathNavigation::sourceParts)
 			.collect(Collectors.toSet());
+		_relevantParts = concreteParts(reference)
+			.filter(Predicate.not(TLStructuredTypePart::isDerived))
+			.collect(Collectors.toSet());
+		_relevantParts.addAll(_sourceParts);
+		_relevantParts.add(reference);
 		_reference = reference;
+	}
+
+	/**
+	 * The parts the value of the given part is computed from by its storage, transitively.
+	 *
+	 * <p>
+	 * The value of a part with {@link AttributeWithFallbackStorage} is the value of one of its
+	 * {@link AttributeWithFallbackStorage#getSourceParts() source parts}. A change of one of these
+	 * parts changes the value of the given part without a change notification for it.
+	 * </p>
+	 */
+	private static Stream<TLStructuredTypePart> sourceParts(TLStructuredTypePart part) {
+		Set<TLStructuredTypePart> result = new LinkedHashSet<>();
+		addSourceParts(result, part);
+		return result.stream();
+	}
+
+	private static void addSourceParts(Set<TLStructuredTypePart> result, TLStructuredTypePart part) {
+		if (AttributeOperations.getStorageImplementation(part) instanceof AttributeWithFallbackStorage storage) {
+			for (TLStructuredTypePart source : storage.getSourceParts()) {
+				if (result.add(source)) {
+					addSourceParts(result, source);
+				}
+			}
+		}
 	}
 
 	/**
@@ -101,7 +140,9 @@ public class PathNavigation extends AbstractConfiguredInstance<PathElementConfig
 	 */
 	public static List<TLStructuredTypePart> untrackableParts(TLStructuredTypePart part) {
 		return concreteParts(part)
+			.flatMap(concrete -> Stream.concat(Stream.of(concrete), sourceParts(concrete)))
 			.filter(TLStructuredTypePart::isDerived)
+			.distinct()
 			.collect(Collectors.toList());
 	}
 
@@ -159,9 +200,7 @@ public class PathNavigation extends AbstractConfiguredInstance<PathElementConfig
 	/**
 	 * Whether the objects referring to an object through {@link #getReference()} can be found.
 	 *
-	 * <p>
-	 * This is not the case for a reference stored in generic attribute tables.
-	 * </p>
+	 * @see #isBackwardsNavigable(TLReference)
 	 */
 	public boolean isBackwardsNavigable() {
 		return isBackwardsNavigable(_reference);
@@ -169,14 +208,15 @@ public class PathNavigation extends AbstractConfiguredInstance<PathElementConfig
 
 	/**
 	 * Whether the objects referring to an object through the given reference can be found.
+	 *
+	 * <p>
+	 * This is the case, if the reference and all its concrete overrides
+	 * {@link TLReference#supportsReferers() support backwards navigation}.
+	 * </p>
 	 */
 	public static boolean isBackwardsNavigable(TLReference reference) {
-		for (TLStructuredTypePart part : concreteParts(reference).toList()) {
-			if (!(AttributeOperations.getStorageImplementation(part) instanceof ReferenceStorage)) {
-				return false;
-			}
-		}
-		return true;
+		return concreteParts(reference)
+			.allMatch(part -> part instanceof TLReference concrete && concrete.supportsReferers());
 	}
 
 	@Override
@@ -220,6 +260,9 @@ public class PathNavigation extends AbstractConfiguredInstance<PathElementConfig
 	@Override
 	public BaseObjects<? extends Collection<? extends TLObject>> getPathBase(TLObject element,
 			TLStructuredTypePart part, Supplier<?> partValue) {
+		if (_sourceParts.contains(part)) {
+			return BaseObjects.of(sourcePathBase(element, partValue));
+		}
 		Collection<? extends TLObject> baseElements;
 		if (isInverse()) {
 			@SuppressWarnings("unchecked")
@@ -230,6 +273,43 @@ public class PathNavigation extends AbstractConfiguredInstance<PathElementConfig
 			baseElements = Collections.singleton(element);
 		}
 		return BaseObjects.of(baseElements);
+	}
+
+	/**
+	 * The base objects of this step, when a {@link #sourceParts(TLStructuredTypePart) source part}
+	 * of the given element changes.
+	 *
+	 * <p>
+	 * In forward direction, this is the element itself, if it has the reference. In backwards
+	 * direction, these are all objects the element may have referenced or may now reference through
+	 * {@link #getReference()}: the changed values and the current values of all source parts. A
+	 * change of the storage attribute can hide or uncover the fallback value, which is not part of
+	 * the change.
+	 * </p>
+	 */
+	private Collection<? extends TLObject> sourcePathBase(TLObject element, Supplier<?> partValue) {
+		if (!TLModelUtil.isCompatibleInstance(_reference.getOwner(), element)) {
+			return Collections.emptySet();
+		}
+		if (!isInverse()) {
+			return Collections.singleton(element);
+		}
+		Set<TLObject> result = new HashSet<>();
+		addObjects(result, partValue.get());
+		for (TLStructuredTypePart source : _sourceParts) {
+			if (TLModelUtil.isCompatibleInstance(source.getOwner(), element)) {
+				addObjects(result, element.tValue(source));
+			}
+		}
+		return result;
+	}
+
+	private static void addObjects(Set<TLObject> result, Object value) {
+		for (Object entry : CollectionUtil.asCollection(value)) {
+			if (entry instanceof TLObject obj) {
+				result.add(obj);
+			}
+		}
 	}
 
 	@Override

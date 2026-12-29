@@ -1,4 +1,4 @@
-import { React, ThemeIcon, buttonPartAttributes, buttonLinkAttributes, StateBadge, useButtonDefaults } from 'tl-react-bridge';
+import { React, ThemeIcon, buttonPartAttributes, buttonLinkAttributes, buttonKeyHint, StateBadge, useButtonDefaults } from 'tl-react-bridge';
 import type { ButtonPartProps, PartRef } from 'tl-react-bridge';
 import Button from '@mui/material/Button';
 import IconButton from '@mui/material/IconButton';
@@ -6,6 +6,7 @@ import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
 import ListItemButton from '@mui/material/ListItemButton';
 import ToggleButton from '@mui/material/ToggleButton';
+import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
 import {
   ACTIVE_SX, LINK_SX, ICON_ALONE_CLASS, ICON_WITH_LABEL_CLASS, buttonColor, buttonVariant, iconButtonColor,
@@ -16,6 +17,9 @@ const MENU_ITEM_SX: SxProps<Theme> = { width: '100%' };
 
 /** A destructive entry of a menu. */
 const DANGER_MENU_ITEM_SX: SxProps<Theme> = { ...MENU_ITEM_SX, color: 'error.main' };
+
+/** The key of a menu entry keeps its distance to the label and is never wrapped. */
+const MENU_KEY_SX: SxProps<Theme> = { marginInlineStart: 2, whiteSpace: 'nowrap' };
 
 /** The icon of a destructive menu entry takes the color of the entry. */
 const DANGER_ICON_SX: SxProps<Theme> = { color: 'inherit' };
@@ -52,11 +56,15 @@ const TOGGLE_VALUE = 'on';
  * <p>small → size `small`; active → the selected background of the MUI theme. The accessible name,
  * the pressed, current or checked state, the role of a menu entry and the tooltip are the ones
  * {@link buttonPartAttributes} gives.</p>
+ *
+ * <p>A menu entry showing its key ({@link buttonKeyHint}) draws it at its end in the secondary text
+ * color, as MUI shows the shortcut of a menu item.</p>
  */
 const MuiButtonAdapter: React.FC<ButtonPartProps> = (props) => {
   const {
     id, ref, href, target: _target, label, image, display, appearance, danger: dangerTone, small, active, checked, radio,
-    disabled, busy, tabIndex, tooltip: _tooltip, badge, className, onClick: press, onMouseDown, onPointerDown, onKeyDown, ...attributes
+    disabled, busy, tabIndex, tooltip: _tooltip, keyGesture: _keyGesture, keyHint: _keyHint, badge, className, onClick: press,
+    onMouseDown, onPointerDown, onKeyDown, ...attributes
   } = props;
   // A busy button keeps the focus: it is not disabled, its press is dropped.
   const onClick = busy ? undefined : press;
@@ -80,6 +88,8 @@ const MuiButtonAdapter: React.FC<ButtonPartProps> = (props) => {
   const link = href === undefined ? {} : { component: 'a' as const, ...buttonLinkAttributes(props) };
 
   if (appearance === 'menu-item') {
+    // The key of the entry at its end, as MUI shows the shortcut of a menu item; aria-keyshortcuts announces it.
+    const menuKey = buttonKeyHint(props);
     return (
       <ListItemButton
         {...common}
@@ -96,6 +106,9 @@ const MuiButtonAdapter: React.FC<ButtonPartProps> = (props) => {
         )}
         <ListItemText>{label}</ListItemText>
         {badgeAfterLabel}
+        {menuKey !== null && (
+          <Typography variant="body2" color="text.secondary" aria-hidden="true" sx={MENU_KEY_SX}>{menuKey}</Typography>
+        )}
       </ListItemButton>
     );
   }

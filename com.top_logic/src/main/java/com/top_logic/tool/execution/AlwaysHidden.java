@@ -7,20 +7,20 @@ package com.top_logic.tool.execution;
 
 import java.util.Map;
 
-import com.top_logic.mig.html.layout.LayoutComponent;
+import com.top_logic.tool.execution.service.ApprovalContext;
 
 /**
- * {@link ExecutabilityRule} that always hides the command.
+ * {@link ExecutabilityCheck} that always hides the command.
  * 
  * @author    <a href=mailto:fsc@top-logic.com>fsc</a>
  */
-public class AlwaysHidden implements ExecutabilityRule {
+public final class AlwaysHidden implements ExecutabilityCheck {
 
 	/** Singleton instance of {@link AlwaysHidden}. */
-	public static final ExecutabilityRule INSTANCE = new AlwaysHidden();
+	public static final ExecutabilityCheck INSTANCE = new AlwaysHidden();
 	
 	@Override
-	public ExecutableState isExecutable(LayoutComponent component, Object model, Map<String, Object> someValues) {
+	public ExecutableState isExecutable(ApprovalContext context, Object model, Map<String, Object> someValues) {
 		return ExecutableState.NOT_EXEC_HIDDEN;
 	}
 

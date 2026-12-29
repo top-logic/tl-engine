@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<settings>
+	<icon name="com.top_logic.layout.view.form.Icons.TABLE_TRANSFER_VALUES"
+		value="css:fa-solid fa-arrows-down-to-line"
+	/>
+</settings>

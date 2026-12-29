@@ -104,6 +104,7 @@
 			<generic-command
 				image="css:bi bi-patch-check"
 				inputs="milestone"
+				observed-types="tl.demo.projectManagement:Milestone"
 			>
 				<label>
 					<en>Approve</en>
@@ -117,6 +118,7 @@
 				</access>
 				<executability>
 					<null-input-disabled/>
+					<disabled-if expr="if($milestone.get(`tl.demo.projectManagement:Milestone#approved`), #('The milestone is approved already.'@en, 'Der Meilenstein ist schon freigegeben.'@de), null)"/>
 				</executability>
 				<with-transaction>
 					<execute-script function="approveMilestone($milestone)"/>

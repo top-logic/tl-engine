@@ -36,7 +36,6 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
-import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.basic.shared.collection.map.MappedIterator;
 import com.top_logic.dob.MOAttribute;
 import com.top_logic.dob.attr.MOPrimitive;
@@ -46,13 +45,12 @@ import com.top_logic.dob.meta.MOClass;
 import com.top_logic.dob.meta.MORepository;
 import com.top_logic.element.boundsec.attribute.AttributeClassifierManager;
 import com.top_logic.element.boundsec.manager.ElementAccessHelper;
+import com.top_logic.element.config.annotation.ConfigType;
 import com.top_logic.element.config.annotation.FolderType;
 import com.top_logic.element.config.annotation.TLConstraint;
 import com.top_logic.element.config.annotation.TLOptions;
 import com.top_logic.element.config.annotation.TLValidityCheck;
 import com.top_logic.element.meta.form.EditContext;
-import com.top_logic.element.meta.form.FieldProvider;
-import com.top_logic.element.meta.form.FieldProviderAnnotation;
 import com.top_logic.element.meta.kbbased.AttributeUtil;
 import com.top_logic.element.meta.kbbased.ConfiguredAttributeImpl;
 import com.top_logic.element.meta.kbbased.KBBasedMetaAttribute;
@@ -81,7 +79,6 @@ import com.top_logic.knowledge.wrap.WebFolder;
 import com.top_logic.knowledge.wrap.WebFolderFactory;
 import com.top_logic.knowledge.wrap.exceptions.WrapperRuntimeException;
 import com.top_logic.knowledge.wrap.list.FastList;
-import com.top_logic.layout.form.FormMember;
 import com.top_logic.layout.form.model.utility.DefaultListOptionModel;
 import com.top_logic.layout.form.model.utility.DiscoverableOptions;
 import com.top_logic.layout.form.model.utility.LazyListOptionModel;
@@ -125,6 +122,7 @@ import com.top_logic.model.annotate.ui.OptionsPresentation;
 import com.top_logic.model.annotate.ui.ReferenceDisplay;
 import com.top_logic.model.annotate.ui.ReferencePresentation;
 import com.top_logic.model.annotate.util.TLAnnotations;
+import com.top_logic.model.cache.PartAccess;
 import com.top_logic.model.cache.TLModelCacheService;
 import com.top_logic.model.export.EmptyPreloadContribution;
 import com.top_logic.model.export.PreloadContext;
@@ -145,6 +143,18 @@ import com.top_logic.util.model.check.InstanceCheck;
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
 public class AttributeOperations {
+
+	/** {@link ConfigType} of single-line texts. */
+	private static final String CONFIG_TYPE_NAME = "NAME";
+
+	/** {@link ConfigType} of links. */
+	private static final String CONFIG_TYPE_URL = "URL";
+
+	/** {@link ConfigType} of references to objects. */
+	private static final String CONFIG_TYPE_REFERENCE = "REFERENCE";
+
+	/** {@link ConfigType} of folders. */
+	private static final String CONFIG_TYPE_WEBFOLDER = "WEBFOLDER";
 
 	/** @see #getOptions(TLStructuredTypePart) */
 	private static final String OPTIONS_ATTRIBUTE = "options";
@@ -261,8 +271,51 @@ public class AttributeOperations {
 				return overlayValue;
 			}
 		}
-		checkAlive(object, attribute);
-		return getStorageImplementation(object, attribute).getAttributeValue(object, attribute);
+		if (object == null) {
+			// Happens during create.
+			checkAlive(object, attribute);
+			return getStorageImplementation(attribute).getAttributeValue(object, attribute);
+		}
+		checkAlive(object);
+		TLStructuredType type = object.tType();
+		if (type == null) {
+			checkAlive(attribute);
+			return NO_STORAGE.getAttributeValue(object, attribute);
+		}
+		return getStorageValue(object, type, attribute);
+	}
+
+	/**
+	 * Reads the value of the given attribute of an object whose type is already known.
+	 * 
+	 * @param object
+	 *        The object to read from.
+	 * @param type
+	 *        The current {@link TLObject#tType() type} of the given object.
+	 * @param attribute
+	 *        See {@link #getAttributeValue(TLObject, TLStructuredTypePart)}.
+	 * 
+	 * @see #getAttributeValue(TLObject, TLStructuredTypePart)
+	 */
+	public static Object getAttributeValue(TLObject object, TLStructuredType type, TLStructuredTypePart attribute)
+			throws AttributeException {
+		TracingScope scope = TracingScope.current();
+		if (scope != null) {
+			Object overlayValue = scope.read(object, attribute);
+			if (overlayValue != TracingScope.PLAIN) {
+				return overlayValue;
+			}
+		}
+		checkAlive(object);
+		return getStorageValue(object, type, attribute);
+	}
+
+	private static Object getStorageValue(TLObject object, TLStructuredType type, TLStructuredTypePart attribute) {
+		PartAccess access = TLModelCacheService.getOperations().getPartAccess(type, attribute);
+		if (!access.isValid()) {
+			throw errorDeleted(attribute);
+		}
+		return getStorageImplementation(object, access).getAttributeValue(object, attribute);
 	}
 
 	/**
@@ -354,12 +407,26 @@ public class AttributeOperations {
 	 */
 	public static void checkAlive(TLObject self, TLStructuredTypePart attribute) {
 		// Note: During create, the target object may be null.
-		if (self != null && !self.tValid()) {
+		if (self != null) {
+			checkAlive(self);
+		}
+		checkAlive(attribute);
+	}
+
+	private static void checkAlive(TLObject self) {
+		if (!self.tValid()) {
 			throw new WrapperRuntimeException("Target object is deleted: " + self);
 		}
+	}
+
+	private static void checkAlive(TLStructuredTypePart attribute) {
 		if (!attribute.tValid()) {
-			throw new WrapperRuntimeException("Attribute is deleted: " + attribute);
+			throw errorDeleted(attribute);
 		}
+	}
+
+	private static WrapperRuntimeException errorDeleted(TLStructuredTypePart attribute) {
+		return new WrapperRuntimeException("Attribute is deleted: " + attribute);
 	}
 
 	/**
@@ -1620,17 +1687,24 @@ public class AttributeOperations {
 	 *         context considering potential attribute overrides.
 	 */
 	public static StorageImplementation getStorageImplementation(TLObject object, TLStructuredTypePart attribute) {
-		TLStructuredTypePart matchingOverride = getAttributeOverride(object, attribute);
-		if (matchingOverride == null) {
+		if (object == null) {
+			return getStorageImplementation(attribute);
+		}
+		TLStructuredType type = object.tType();
+		if (type == null) {
 			return NO_STORAGE;
 		}
+		return getStorageImplementation(object, TLModelCacheService.getOperations().getPartAccess(type, attribute));
+	}
 
-		if (object != null && object.tTransient()) {
+	private static StorageImplementation getStorageImplementation(TLObject object, PartAccess access) {
+		if (access.getPart() == null) {
+			return NO_STORAGE;
+		}
+		if (object.tTransient()) {
 			return TransientStorage.INSTANCE;
 		}
-
-		StorageImplementation result = AttributeOperations.getStorageImplementation(matchingOverride);
-		return result;
+		return (StorageImplementation) access.getStorage();
 	}
 
 	/**
@@ -1734,40 +1808,67 @@ public class AttributeOperations {
 	}
 
 	/**
-	 * Returns whether the element is rendered over the whole line.
+	 * Whether the field for the given attribute is rendered over the whole line.
+	 * 
+	 * <p>
+	 * The annotations of the edit location decide, see {@link #annotatedWholeLine(EditContext)}.
+	 * Without such annotation, the kind of the value decides: multi-line texts, compositions and
+	 * folders need the whole line.
+	 * </p>
 	 * 
 	 * @param attribute
-	 *        the attribute.
-	 * @return true if the element is rendered over the whole line.
+	 *        The displayed attribute.
+	 * @param context
+	 *        The location, the attribute is displayed at.
 	 */
 	public static boolean renderWholeLine(TLStructuredTypePart attribute, EditContext context) {
+		Boolean annotated = annotatedWholeLine(context);
+		if (annotated != null) {
+			return annotated.booleanValue();
+		}
+
+		ConfigType configType = attribute.getAnnotation(ConfigType.class);
+		if (configType == null) {
+			configType = attribute.getType().getAnnotation(ConfigType.class);
+			if (configType == null) {
+				return false;
+			}
+		}
+		switch (configType.getValue()) {
+			case LegacyTypeCodes.IMPLEMENTATION_COMPOSITION:
+			case CONFIG_TYPE_WEBFOLDER:
+				return true;
+			case CONFIG_TYPE_REFERENCE:
+				return context.isComposition();
+			case LegacyTypeCodes.IMPLEMENTATION_STRING:
+			case CONFIG_TYPE_NAME:
+			case CONFIG_TYPE_URL:
+				return isMultiline(context.getAnnotation(MultiLine.class));
+			default:
+				return false;
+		}
+	}
+
+	/**
+	 * Whether the annotations of the given edit location request to render its field over the whole
+	 * line.
+	 * 
+	 * @return The annotated decision, <code>null</code> if the annotations say nothing.
+	 * 
+	 * @see RenderWholeLineAnnotation
+	 * @see ReferencePresentation#TABLE
+	 */
+	public static Boolean annotatedWholeLine(EditContext context) {
 		RenderWholeLineAnnotation wholeLineAnnotation = context.getAnnotation(RenderWholeLineAnnotation.class);
 		if (wholeLineAnnotation != null) {
 			return wholeLineAnnotation.getValue();
 		}
 		ReferenceDisplay referenceDisplayAnnotation = context.getAnnotation(ReferenceDisplay.class);
-		if (referenceDisplayAnnotation != null) {
-			if (ReferencePresentation.TABLE == referenceDisplayAnnotation.getValue()) {
-				return true;
-			}
+		if (referenceDisplayAnnotation != null
+			&& ReferencePresentation.TABLE == referenceDisplayAnnotation.getValue()) {
+			return Boolean.TRUE;
 		}
-		FieldProvider fieldProvider = getFieldProvider(attribute);
-		return fieldProvider != null && fieldProvider.renderWholeLine(context);
-	}
-
-	/**
-	 * Determines the {@link FieldProvider} to create {@link FormMember} for the given attribute.
-	 * 
-	 * @param attribute
-	 *        Attribute to get {@link FieldProvider} for.
-	 * @return May be <code>null</code>, when no {@link FieldProvider} can be found.
-	 */
-	public static FieldProvider getFieldProvider(TLStructuredTypePart attribute) {
-		FieldProviderAnnotation annotation = attribute.getAnnotation(FieldProviderAnnotation.class);
-		if (annotation == null) {
-			return null;
-		}
-		return TypedConfigUtil.createInstance(annotation.getImpl());
+		return null;
 	}
 
 	/**

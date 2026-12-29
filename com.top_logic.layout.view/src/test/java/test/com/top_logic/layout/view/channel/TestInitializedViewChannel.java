@@ -104,6 +104,33 @@ public class TestInitializedViewChannel extends TestCase {
 	}
 
 	/**
+	 * Tests that a channel without inputs and observed types keeps the value it was filled with,
+	 * also across a detach and an attach (the window of a reloaded page): its function is computed
+	 * once, so a function creating an object - a new conversation, say - does not replace the object
+	 * the channel holds and everybody works with.
+	 */
+	public void testInitWithoutInputsSurvivesReattach() {
+		List<Object> created = new ArrayList<>();
+		InitializedViewChannel channel = new InitializedViewChannel("channel");
+		channel.bind(List.of(), args -> {
+			Object result = new Object();
+			created.add(result);
+			return result;
+		}, Set.of());
+		Object filled = channel.get();
+		List<Object> reported = new ArrayList<>();
+		channel.addListener((sender, oldValue, newValue) -> reported.add(newValue));
+
+		channel.attach(null);
+		channel.detach();
+		channel.attach(null);
+
+		assertSame(filled, channel.get());
+		assertEquals("The function is computed once.", 1, created.size());
+		assertEquals(List.of(), reported);
+	}
+
+	/**
 	 * Tests that a released channel no longer follows its input.
 	 */
 	public void testReleaseStopsRefill() {

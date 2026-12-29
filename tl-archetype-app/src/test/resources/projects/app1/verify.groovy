@@ -96,6 +96,8 @@ def classicOnly = [
 	"ext-org-chartjs",
 	"tl-ai-classic",
 	"tl-chat-classic",
+	"tl-core-classic",
+	"tl-element-classic",
 	"tl-model-search-classic",
 	"tl-layout-codeedit",
 	"ext-io-c9-ace",
@@ -104,7 +106,15 @@ def classicOnly = [
 	"tl-bpe-app",
 	"tl-bpe-modeler",
 	"tl-addons-loginmessages",
-	"tl-xio-classic"
+	"tl-xio-classic",
+	"tl-contact-classic",
+	"tl-kafka-classic",
+	"tl-mail-classic",
+	"tl-search-classic",
+	"tl-security-captcha-classic",
+	"tl-service-openapi-common-classic",
+	"tl-service-openapi-client-classic",
+	"tl-service-openapi-server-classic"
 ];
 def leaked = classicOnly.findAll { resolved.contains(it) };
 if (!leaked.isEmpty()) {

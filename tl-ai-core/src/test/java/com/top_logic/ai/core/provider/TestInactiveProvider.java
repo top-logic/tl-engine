@@ -23,6 +23,7 @@ import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.credential.ApiKey;
 import com.top_logic.basic.credential.EnvironmentSecretSource;
 import com.top_logic.basic.credential.HeaderCredentials;
 import com.top_logic.basic.util.ResKey;
@@ -262,7 +263,7 @@ public class TestInactiveProvider extends TestCase {
 		anthropic.setName("anthropic");
 		set(anthropic, LLMProviderConfig.Config.MODELS, List.of(PRIMARY));
 		set(anthropic, LLMProviderConfig.Config.CATALOG_PROVIDER_ID, "");
-		set(anthropic, AnthropicProviderConfig.Config.API_KEY, envSecret(key("anthropic")));
+		anthropic.getAuthentication().add(ApiKey.config(envSecret(key("anthropic"))));
 		start(noFailover(), anthropic);
 
 		LLMProviderConfig config = _service.getProvider("anthropic");
@@ -425,7 +426,7 @@ public class TestInactiveProvider extends TestCase {
 		result.setName(providerName);
 		set(result, LLMProviderConfig.Config.MODELS, List.of(model));
 		set(result, LLMProviderConfig.Config.CATALOG_PROVIDER_ID, "scripted");
-		result.setCredentials(HeaderCredentials.config("x-api-key", null, envSecret(key(providerName))));
+		result.getAuthentication().add(HeaderCredentials.config("x-api-key", null, envSecret(key(providerName))));
 		answer(model, "ok");
 		return result;
 	}

@@ -32,13 +32,10 @@ import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.kafka.services.consumer.ConsumerProcessor;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
-import com.top_logic.layout.form.values.edit.annotation.PropertyEditor;
-import com.top_logic.layout.form.values.edit.editor.PlainEditor;
 import com.top_logic.model.search.expr.config.dom.Expr;
+import com.top_logic.model.search.expr.query.ModelReferences;
 import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.ui.ModelReferenceChecker;
 import com.top_logic.model.search.ui.ScriptContextVariables;
-import com.top_logic.model.search.ui.TLScriptPropertyEditor;
 
 /**
  * A {@link ConsumerProcessor} that can be configured In-App to process text messages.
@@ -85,14 +82,8 @@ public class ConsumerProcessorByExpression extends AbstractConfiguredInstance<Co
 		 * The message is automatically acknowledged, if the script does not throw an error. The
 		 * result of the script is ignored.
 		 * </p>
-		 * 
-		 * @implNote Note that {@link PlainEditor} instead of the default
-		 *           {@link TLScriptPropertyEditor}) is used to avoid the default checking for
-		 *           validity, since the expression has implicit parameters declared, see
-		 *           {@link SyntaxCheck}.
 		 */
 		@Mandatory
-		@PropertyEditor(PlainEditor.class)
 		@Constraint(value = SyntaxCheck.class)
 		@ScriptContextVariables(ConsumerProcessorVariables.class)
 		Expr getProcessor();
@@ -128,7 +119,7 @@ public class ConsumerProcessorByExpression extends AbstractConfiguredInstance<Co
 				}
 
 				try {
-					ModelReferenceChecker.checkModelElements(expr, VARIABLES);
+					ModelReferences.checkModelElements(expr, VARIABLES);
 				} catch (I18NRuntimeException ex) {
 					propertyModel.setProblemDescription(ex.getErrorKey());
 				}

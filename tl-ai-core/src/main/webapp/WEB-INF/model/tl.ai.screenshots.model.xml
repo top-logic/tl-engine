@@ -7,6 +7,7 @@
 				implementation-package="com.top_logic.ai.core.screenshots.model.impl"
 				interface-package="com.top_logic.ai.core.screenshots.model"
 			/>
+			<fulltext-relevant value="false"/>
 		</annotations>
 		<types>
 			<class name="Screenshot">

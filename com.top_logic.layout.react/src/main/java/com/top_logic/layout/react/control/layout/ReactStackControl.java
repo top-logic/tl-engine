@@ -41,6 +41,9 @@ public class ReactStackControl extends ReactLayoutControl {
 	/** @see #setStateWords(String) */
 	private static final String STATE_WORDS = "stateWords";
 
+	/** @see #setFullLine(boolean) */
+	private static final String FULL_LINE = "fullLine";
+
 	/**
 	 * Flex direction.
 	 */
@@ -262,6 +265,19 @@ public class ReactStackControl extends ReactLayoutControl {
 	}
 
 	/**
+	 * Lets the stack span all columns of the surrounding form grid, instead of taking one cell of
+	 * it.
+	 *
+	 * <p>
+	 * Use for a stack standing among the fields of a form whose content needs the whole width - an
+	 * embedded view, a group of fields side by side.
+	 * </p>
+	 */
+	public void setFullLine(boolean fullLine) {
+		putState(FULL_LINE, Boolean.valueOf(fullLine));
+	}
+
+	/**
 	 * Structural: this control is a flex layout container and is elided from the headless projection,
 	 * unless its items are {@link #isSelectable() selectable} or {@link #isActivatable() activatable}:
 	 * the selection and the activation are state of its own.
@@ -282,6 +298,6 @@ public class ReactStackControl extends ReactLayoutControl {
 	@Override
 	protected Set<String> scriptingPresentationKeys() {
 		return presentationKeys(super.scriptingPresentationKeys(), DIRECTION, GAP, ALIGN, JUSTIFY, WRAP, GROW_FIRST,
-			FILL, STATE_WORDS);
+			FILL, STATE_WORDS, FULL_LINE);
 	}
 }

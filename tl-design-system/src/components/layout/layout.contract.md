@@ -16,6 +16,7 @@ kann: füllen (`tl-fill`) und erst beim Zeigen erscheinen (`tl-reveal-on-hover`)
 | Hülle wiederholter Kinder | `itemClass` | `tl-item` und die konfigurierte Klasse; Position als `--item-index` (0-basiert) |
 | Haken der ausgewählten Option | `selectable`, `selected` | `tl-item__check`: ein dekoratives `<span aria-hidden="true">` in der Hülle, nur bei `aria-selected="true"`; sitzt oben am Ende, fängt keinen Klick; die Auswahl bleibt allein in `aria-selected` |
 | Auswahl unter den Einträgen | `selectable`, `itemKeys`, `selected`, `multiSelect` | der Behälter `role="listbox"` (mehrfach: `aria-multiselectable`), jede Hülle `role="option"` mit `aria-selected`; kein Modifier |
+| Gesperrte Einträge | `locked` (Liste der Schlüssel; fehlt ohne `<selectable>`) | `data-tl-state~="locked"` an der Hülle: der Eintrag lässt sich weder auswählen noch öffnen; an einer Option fehlt `aria-selected`, das heißt für Hilfstechnik: nicht auswählbar. Den Fokus nimmt sie wie jede andere |
 
 ## Füllen
 
@@ -25,7 +26,9 @@ der Control-Baum (`useFill`, `useFillHost`): ein Behälter mit füllendem Kind f
 ohnehin begrenzt ist. Die Hülle eines wiederholten Kindes füllt mit, solange ihr Kind füllt
 (`.tl-item:has(> .tl-fill)`). Die Box, die ohnehin begrenzt ist, trägt `tl-region` (eine Zelle aus
 `minmax(0, 1fr)`): sie hält einen füllenden Inhalt auf genau ihrer Höhe und streckt einen Inhalt eigener Größe auf
-ihre Höhe; ist er höher, scrollt die Region (ein Panel scrollt seinen Körper). Viewport und Mount-Punkt sind der Seitenrahmen der Engine (`tlReactBase.css`), nicht
+ihre Höhe; ist er höher, scrollt die Region (ein Panel scrollt seinen Körper). Ein füllender Inhalt ohne füllendes Kind (Dokument, Diagramm, Editor)
+behält `--tl-size-11`, eine Tabelle und ein Chart-Diagramm ihr eigenes Minimum: unter Formularzeilen auf
+einem niedrigen Bildschirm scrollt dann der nächste Rollbereich, statt den Inhalt auf nichts zu drücken. Viewport und Mount-Punkt sind der Seitenrahmen der Engine (`tlReactBase.css`), nicht
 Teil des Pakets.
 
 Ein Diagramm (`tl-chart`) füllt und behält dabei eine Mindesthöhe. Die Reihen darum (`tl-stack`, `tl-inset`, `tl-item`)
@@ -62,7 +65,8 @@ Eintrag, der sich nicht öffnen lässt). Die Bridge gibt Element und Knöpfe (`a
 | nicht auswählbar | Klick auf den Eintrag (nicht auf bedienbaren Inhalt, nicht am Ende einer Textmarkierung); Enter, Leertaste am verborgenen Knopf | Hülle `tl-item tl-activatable`, darin zuerst der Knopf `button.tl-activatable__action.tl-visually-hidden` mit Name `label`; Tooltip an der Hülle |
 | auswählbar | Doppelklick, Enter an der Option (der Server wählt zuerst aus); der Öffnen-Knopf, solange `activationButton` nicht `false` ist | Option wie oben; der Öffnen-Knopf (Part `Button` ghost, icon-only, Chevron, Name `label`) in `tl-overlay__action` in einer Ebene `tl-overlay__layer tl-overlay__layer--top-right`; der Haken `tl-item__check` steht in derselben Ebene davor |
 
-Ein Eintrag mit deaktivierter Aktion zeigt das: der verborgene Knopf bzw. der Öffnen-Knopf ist `disabled`, die Hülle
+Ein gesperrter Eintrag (`locked`) lässt sich nicht öffnen: seine Aktion ist `null`, er hat weder den verborgenen noch den
+Öffnen-Knopf. Ein Eintrag mit deaktivierter Aktion zeigt das: der verborgene Knopf bzw. der Öffnen-Knopf ist `disabled`, die Hülle
 bekommt keinen Zeiger und kein Zeigen; Enter an einer solchen Option wählt nur aus.
 
 | Wann | Bild |
@@ -78,7 +82,7 @@ Leser der Auswahl auch `TLDataGrid` (`data-grid.contract.md`): jede Karte ist ei
 
 | Befehl | Wann |
 |---|---|
-| `selectItem` | Klick auf einen Eintrag (mit Strg/Cmd umschalten, mit Umschalt erweitern), Enter (ohne Aktivieren) oder Leertaste am Eintrag, langes Drücken (mehrfach); Argumente `key`, `toggle`, `range`. Ein Klick auf ein bedienbares Element im Eintrag gehört diesem |
+| `selectItem` | Klick auf einen Eintrag (mit Strg/Cmd umschalten, mit Umschalt erweitern), Enter (ohne Aktivieren) oder Leertaste am Eintrag, langes Drücken (mehrfach); Argumente `key`, `toggle`, `range`; nicht an einem gesperrten Eintrag. Ein Klick auf ein bedienbares Element im Eintrag gehört diesem |
 | `activateItem` | Öffnen eines aktivierbaren Eintrags (siehe Aktivierbar); Argument `key` |
 
 ## Tokens
@@ -89,7 +93,7 @@ Leser der Auswahl auch `TLDataGrid` (`data-grid.contract.md`): jede Karte ist ei
 | `default` | `--tl-space-md` |
 | `loose` | `--tl-space-lg` |
 | Inset Seite / Panel (auch als Karte) / kompakt | `--tl-space-lg` / `--tl-space-md` / `--tl-space-xs` `--tl-space-md` |
-| Option beim Zeigen | Halo `--tl-space-2xs` in `--tl-surface-state-hover-strong` (der halo um Flächen; Marken lesen `-hover`) |
+| Option beim Zeigen | Halo `--tl-space-2xs` in `--tl-surface-state-hover-strong` (der halo um Flächen; Marken lesen `-hover`); eine gesperrte Option zeigt ihn nicht, der Zeiger bleibt der gewöhnliche (`cursor: default`) |
 | Haken der Option | `--tl-surface-brand` (Kreis, `--tl-size-icon-md`, `--tl-radius-round`), `--tl-text-on-brand` (Haken, Rand `--tl-border-width-md`), Lage `--tl-space-xs` oben am Ende |
 | Aktivierbar beim Zeigen | Rand `--tl-border-interactive` (wie die Kachel) |
 | Verborgener Knopf | Abstand `--tl-space-sm` zur Kante des Elements |

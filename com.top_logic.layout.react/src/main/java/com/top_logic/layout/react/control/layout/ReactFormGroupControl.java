@@ -6,6 +6,7 @@
 package com.top_logic.layout.react.control.layout;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import com.top_logic.basic.config.ExternallyNamed;
@@ -164,6 +165,34 @@ public class ReactFormGroupControl extends ReactCompositeControl {
 		}
 		_headerControl = headerControl;
 		putState(HEADER_CONTROL, headerControl);
+	}
+
+	/**
+	 * Replaces the action controls in the header.
+	 *
+	 * <p>
+	 * A control of the replaced actions that is not among the given ones is disposed.
+	 * </p>
+	 *
+	 * @param headerActions
+	 *        The new actions, empty for none.
+	 */
+	public void setHeaderActions(List<? extends ReactControl> headerActions) {
+		for (ReactControl action : _headerActions) {
+			if (!headerActions.contains(action)) {
+				action.cleanupTree();
+			}
+		}
+		_headerActions.clear();
+		_headerActions.addAll(headerActions);
+		putState(HEADER_ACTIONS, _headerActions);
+	}
+
+	/**
+	 * The action controls in the header.
+	 */
+	public List<ReactControl> getHeaderActions() {
+		return Collections.unmodifiableList(_headerActions);
 	}
 
 	/**

@@ -165,27 +165,13 @@ public final class BlobBinaryData extends AbstractBinaryData implements DirectDo
 	}
 
 	/**
-	 * Compares the content with the given object.
+	 * Whether the given {@link BlobBinaryData} has the same content, decided by size and hash without
+	 * reading the content.
 	 *
-	 * <p>
-	 * Two {@link BlobBinaryData} are compared by their hashes without reading their content. All
-	 * other cases compare the content.
-	 * </p>
+	 * @see AbstractBinaryData#equalsContent(BinaryData, BinaryData)
 	 */
-	@Override
-	public boolean equals(Object other) {
-		if (other == this) {
-			return true;
-		}
-		if (other instanceof BlobBinaryData otherBlob) {
-			return _size == otherBlob._size && _hash.equalsIgnoreCase(otherBlob._hash);
-		}
-		return super.equals(other);
-	}
-
-	@Override
-	public int hashCode() {
-		return super.hashCode();
+	public boolean sameContent(BlobBinaryData other) {
+		return _size == other._size && _hash.equalsIgnoreCase(other._hash);
 	}
 
 }

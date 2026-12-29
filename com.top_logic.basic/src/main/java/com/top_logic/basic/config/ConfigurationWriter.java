@@ -253,7 +253,9 @@ public class ConfigurationWriter implements AutoCloseable {
 		} else if (tagNameAnnotation != null && tagName.equals(tagNameAnnotation.value())) {
 			typeAnnotationRequired = false;
 		} else if (implClassProperty != null) {
-			if (item.value(implClassProperty) != null) {
+			if (descriptor == staticType && hasNoImplementation(item, implClassProperty)) {
+				typeAnnotationRequired = false;
+			} else if (item.value(implClassProperty) != null) {
 				boolean staticPolymorph =
 					PolymorphicConfiguration.class.isAssignableFrom(staticType.getConfigurationInterface());
 				if (!staticPolymorph) {
@@ -684,6 +686,10 @@ public class ConfigurationWriter implements AutoCloseable {
 			return true;
 		}
 
+		if (hasNoImplementation(item, property)) {
+			return true;
+		}
+
 		/* It is wrong to compare the actual value with the default value and return that. The
 		 * implementation class property can influence the item type and that influences the default
 		 * value of this property. */
@@ -694,6 +700,24 @@ public class ConfigurationWriter implements AutoCloseable {
 			return false;
 		}
 		return Utils.equals(expectedImplClassProperty.getDefaultValue(), item.value(property));
+	}
+
+	/**
+	 * Whether the given item neither has an implementation class set, nor its type defines a default
+	 * implementation.
+	 * 
+	 * <p>
+	 * The value of the implementation class property is the type of the expected instances in that
+	 * case. This follows from the type of the item and must not be mistaken for an implementation
+	 * class.
+	 * </p>
+	 */
+	public static boolean hasNoImplementation(ConfigurationItem item, PropertyDescriptor implClassProperty) {
+		if (item.valueSet(implClassProperty) || implClassProperty.isMandatory()) {
+			return false;
+		}
+		Class<?> instanceType = (Class<?>) item.value(implClassProperty);
+		return instanceType != null && instanceType.isInterface();
 	}
 
 	private boolean isImplementationClassProperty(PropertyDescriptor property) {

@@ -13,7 +13,7 @@ import com.top_logic.basic.xml.TagWriter;
  * Rendering contract for new-world {@code React} controls.
  *
  * <p>
- * Unlike {@link com.top_logic.layout.Control}, this interface does not require a
+ * Unlike a control of the classic UI, this interface does not require a
  * {@link com.top_logic.layout.ControlScope} or {@link com.top_logic.layout.FrameScope}. Controls
  * that need old-world compatibility additionally implement
  * {@link com.top_logic.base.services.simpleajax.HTMLFragment}.

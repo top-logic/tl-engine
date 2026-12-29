@@ -6,7 +6,6 @@
 package com.top_logic.layout;
 
 import com.top_logic.layout.basic.ThemeImage;
-import com.top_logic.layout.tree.renderer.NoResourceProvider;
 
 /**
  * Base class for implementing the {@link ResourceProvider} interface.
@@ -15,8 +14,6 @@ import com.top_logic.layout.tree.renderer.NoResourceProvider;
  * To make in instance of this class useful, at least one method must be overridden.
  * </p>
  * 
- * @see NoResourceProvider The only implementation that overrides no methods to hide the displayed
- *      object.
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */

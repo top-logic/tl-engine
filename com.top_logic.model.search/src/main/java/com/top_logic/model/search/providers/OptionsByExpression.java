@@ -25,15 +25,11 @@ import com.top_logic.basic.config.order.DisplayOrder;
 import com.top_logic.basic.util.InAppClassifierConstants;
 import com.top_logic.element.config.annotation.TLOptions;
 import com.top_logic.element.meta.AttributeUpdate;
-import com.top_logic.element.meta.AttributeUpdateContainer;
 import com.top_logic.element.meta.form.EditContext;
 import com.top_logic.element.meta.form.overlay.TLFormObject;
 import com.top_logic.element.meta.kbbased.filtergen.Generator;
 import com.top_logic.layout.LabelComparator;
 import com.top_logic.layout.LabelProvider;
-import com.top_logic.layout.form.FormField;
-import com.top_logic.layout.form.FormMember;
-import com.top_logic.layout.form.ValueListener;
 import com.top_logic.layout.form.model.utility.AbstractOptionModel;
 import com.top_logic.layout.form.model.utility.ListOptionModel;
 import com.top_logic.layout.form.model.utility.OptionModel;
@@ -46,6 +42,7 @@ import com.top_logic.model.TLObject;
 import com.top_logic.model.TLPrimitive;
 import com.top_logic.model.TLType;
 import com.top_logic.model.access.StorageMapping;
+import com.top_logic.model.form.OverlayLookup;
 import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.dom.Expr;
@@ -199,7 +196,7 @@ public class OptionsByExpression implements Generator, ConfiguredInstance<Option
 
 		private Function<Object, Object> _normalizer;
 
-		private AttributeUpdateContainer _updateContainer;
+		private OverlayLookup _updateContainer;
 
 		/**
 		 * Creates a {@link ScriptObservingOptions}.
@@ -209,9 +206,9 @@ public class OptionsByExpression implements Generator, ConfiguredInstance<Option
 		 * @param valueType
 		 *        The type of option values.
 		 * @param updateContainer
-		 *        The attribute update container.
+		 *        The other objects edited in the same form.
 		 */
-		private ScriptObservingOptionList(TLObject object, TLType valueType, AttributeUpdateContainer updateContainer) {
+		private ScriptObservingOptionList(TLObject object, TLType valueType, OverlayLookup updateContainer) {
 			super(object);
 			_updateContainer = updateContainer;
 
@@ -257,11 +254,13 @@ public class OptionsByExpression implements Generator, ConfiguredInstance<Option
 	 * Base class for {@link OptionModel}s that observe {@link TLObject}s for change.
 	 */
 	abstract static class ScriptObservingOptions extends AbstractOptionModel<Object>
-			implements Sink<Pointer>, ValueListener {
+			implements Sink<Pointer> {
 
 		private final TLObject _object;
 
-		private List<FormField> _observed = new ArrayList<>();
+		private final Runnable _inputObserver = this::onInputChange;
+
+		private List<AttributeUpdate> _observed = new ArrayList<>();
 
 		/**
 		 * Creates a {@link ScriptObservingOptions}.
@@ -288,7 +287,7 @@ public class OptionsByExpression implements Generator, ConfiguredInstance<Option
 		}
 
 		/**
-		 * The {@link AttributeUpdateContainer} that resolves overlays during option script
+		 * The {@link OverlayLookup} that resolves overlays during option script
 		 * evaluation for the given {@link EditContext}.
 		 * 
 		 * <p>
@@ -297,7 +296,7 @@ public class OptionsByExpression implements Generator, ConfiguredInstance<Option
 		 * overlay.
 		 * </p>
 		 */
-		static AttributeUpdateContainer updateContainer(EditContext editContext) {
+		static OverlayLookup updateContainer(EditContext editContext) {
 			TLFormObject overlay = editContext.getOverlay();
 			return overlay != null ? overlay.getScope() : null;
 		}
@@ -316,22 +315,13 @@ public class OptionsByExpression implements Generator, ConfiguredInstance<Option
 				TLFormObject formObj = (TLFormObject) obj;
 
 				AttributeUpdate update = formObj.getUpdate(value.attribute());
-				if (update != null) {
-					FormMember member = update.getField();
-					if (member instanceof FormField) {
-						FormField field = (FormField) member;
-
-						boolean observing = field.addValueListener(this);
-						if (observing) {
-							_observed.add(field);
-						}
-					}
+				if (update != null && update.addInputObserver(_inputObserver)) {
+					_observed.add(update);
 				}
 			}
 		}
 
-		@Override
-		public void valueChanged(FormField field, Object oldValue, Object newValue) {
+		private void onInputChange() {
 			// Invalidate.
 			resetBaseModel();
 			notifyChanged();
@@ -349,8 +339,8 @@ public class OptionsByExpression implements Generator, ConfiguredInstance<Option
 		protected abstract void reset();
 
 		private void detach() {
-			for (FormField observed : _observed) {
-				observed.removeValueListener(this);
+			for (AttributeUpdate observed : _observed) {
+				observed.removeInputObserver(_inputObserver);
 			}
 			_observed.clear();
 		}

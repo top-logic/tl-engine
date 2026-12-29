@@ -33,8 +33,19 @@ public abstract class SimpleQueryCache<E> extends AbstractQueryCache<E> {
 	/** Arguments for the simple query. */
 	protected final RevisionQueryArguments _args;
 
-	/** The {@link RevisionQuery} created from the given {@link SimpleQuery}. */
+	/**
+	 * The {@link RevisionQuery} created from the given {@link SimpleQuery}.
+	 * 
+	 * <p>
+	 * It is evaluated without lock to adapt cached values, even while other threads compute values
+	 * from the database. Therefore, it must not be modified after construction. Note that
+	 * {@link KnowledgeBase#compileQuery(RevisionQuery)} modifies the query.
+	 * </p>
+	 */
 	protected final RevisionQuery<E> _revisionQuery;
+
+	/** The compiled form of {@link #_revisionQuery}. */
+	private final CompiledQuery<E> _compiledQuery;
 
 	private final DBKnowledgeBase _kb;
 
@@ -46,6 +57,7 @@ public abstract class SimpleQueryCache<E> extends AbstractQueryCache<E> {
 		_args = args;
 		_query = query;
 		_revisionQuery = query.toRevisionQuery(kb());
+		_compiledQuery = kb().compileQuery(_revisionQuery);
 	}
 
 	@Override
@@ -55,14 +67,14 @@ public abstract class SimpleQueryCache<E> extends AbstractQueryCache<E> {
 
 	@Override
 	protected List<E> newLocalCacheValue() {
-		return kb().compileSimpleQuery(_query).search();
+		List<E> searchResult = newGlobalCacheValue();
+		kb().adaptToTransaction(_query, _revisionQuery, _args, searchResult, true);
+		return searchResult;
 	}
 
 	@Override
 	protected List<E> newGlobalCacheValue() {
-		CompiledQuery<E> compiledQuery = kb().compileQuery(_revisionQuery);
-		List<E> searchResult = compiledQuery.search(_args);
-		return searchResult;
+		return _compiledQuery.search(_args);
 	}
 
 	@Override

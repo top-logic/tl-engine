@@ -149,24 +149,29 @@ export function dtcg(P, T) {
   const measure = semantic(P, T.measure, measureType);
   const layer = semantic(P, T.layer, () => 'number');
   const density = {
-    normal: semantic(P, T.density.normal, () => 'dimension'),
-    compact: semantic(P, T.density.compact, () => 'dimension'),
+    normal: semantic(P, T.density.normal, measureType),
+    compact: semantic(P, T.density.compact, measureType),
   };
 
   // Typografie-Klassen: keine Aliase auf einzelne Primitive, sondern ein zusammengesetztes
-  // $type: typography-Token je .tl-type-*-Klasse.
+  // $type: typography-Token je .tl-type-*-Klasse. Eine Rolle, die der Dichte folgt (Schrift des Fließtexts), zeigt auf
+  // ihren Wert in der Dichte normal; die Erweiterung nennt die Gruppe, in der jede Dichte ihren Wert trägt.
+  const rolle = (name) => (name in T.measure ? `{semantic.measure.${name}}` : `{semantic.density.normal.${name}}`);
   const type = {};
   for (const [n, k] of Object.entries(T.type)) {
     if (n.startsWith('_')) continue;
+    const value = {
+      fontFamily: rolle(`font-family-${k.family}`),
+      fontSize: rolle(`font-size-${k.size}`),
+      fontWeight: rolle(`font-weight-${k.weight}`),
+      lineHeight: rolle(`font-line-height-${k.lineHeight}`),
+      letterSpacing: rolle(`font-letter-spacing-${k.tracking}`),
+    };
+    const folgtDichte = Object.values(value).some((v) => v.startsWith('{semantic.density.'));
     type[n] = {
       $type: 'typography',
-      $value: {
-        fontFamily: `{semantic.measure.font-family-${k.family}}`,
-        fontSize: `{semantic.measure.font-size-${k.size}}`,
-        fontWeight: `{semantic.measure.font-weight-${k.weight}}`,
-        lineHeight: `{semantic.measure.font-line-height-${k.lineHeight}}`,
-        letterSpacing: `{semantic.measure.font-letter-spacing-${k.tracking}}`,
-      },
+      $value: value,
+      ...(folgtDichte ? { $extensions: { 'com.top-logic.density': 'semantic.density' } } : {}),
     };
   }
 

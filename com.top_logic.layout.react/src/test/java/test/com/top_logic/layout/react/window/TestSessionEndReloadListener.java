@@ -25,7 +25,7 @@ import com.meterware.servletunit.ServletRunner;
 import com.top_logic.base.accesscontrol.SessionService;
 import com.top_logic.basic.module.ModuleUtil;
 import com.top_logic.basic.thread.ThreadContext;
-import com.top_logic.knowledge.gui.layout.TLLayoutServlet;
+import com.top_logic.base.services.simpleajax.PingServlet;
 import com.top_logic.knowledge.service.I18NConstants;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
@@ -104,7 +104,7 @@ public class TestSessionEndReloadListener extends BasicTestCase {
 
 	private static HttpSession login(Person user) throws Exception {
 		ServletRunner runner = new ServletRunner();
-		runner.registerServlet("lpServlet", TLLayoutServlet.class.getName());
+		runner.registerServlet("lpServlet", PingServlet.class.getName());
 		InvocationContext invocation =
 			runner.newClient().newInvocation(new PostMethodWebRequest("http://ignore/lpServlet"));
 		// Keep the session context of the test thread.

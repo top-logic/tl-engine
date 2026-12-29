@@ -23,15 +23,12 @@ import org.xml.sax.SAXException;
 import com.top_logic.basic.Log;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.xml.DOMUtil;
-import com.top_logic.element.layout.create.ConstantCreateTypeOptions;
 import com.top_logic.layout.tools.rewrite.DescendingDocumentRewrite;
 import com.top_logic.layout.tools.rewrite.DocumentRewrite;
-import com.top_logic.mig.html.layout.LayoutUtils;
-import com.top_logic.model.search.providers.GridCreateHandlerByExpression;
 
 /**
- * {@link DocumentRewrite} migrating the configuration of {@link GridCreateHandlerByExpression}
- * <code>createType</code> into {@link ConstantCreateTypeOptions}.
+ * {@link DocumentRewrite} migrating the configuration <code>createType</code> of the create
+ * handler of a grid into a list of type options with a constant type.
  * <p>
  * The migration is the following:
  * </p>
@@ -58,6 +55,12 @@ public final class UpgradeGridCreateHandlerByExpression27604 extends DescendingD
 	private static final String PROPERTY_MAX_DEPTH = "max_depth";
 
 	private static final String PROPERTY_FOLLOW_LINKS = "follow_links";
+
+	private static final String LAYOUT_SUFFIX = ".layout.xml";
+
+	private static final String LAYOUT_OVERLAY_SUFFIX = ".layout.overlay.xml";
+
+	private static final String TEMPLATE_SUFFIX = ".template.xml";
 
 	private static final String SEARCHED_TYPE = "com.top_logic.model.search.providers.GridCreateHandlerByExpression";
 
@@ -177,9 +180,9 @@ public final class UpgradeGridCreateHandlerByExpression27604 extends DescendingD
 	}
 
 	private final boolean isRelevant(String fileName) {
-		return LayoutUtils.isLayout(fileName)
-			|| LayoutUtils.isLayoutOverlay(fileName)
-			|| LayoutUtils.isTemplate(fileName);
+		return fileName.endsWith(LAYOUT_SUFFIX)
+			|| fileName.endsWith(LAYOUT_OVERLAY_SUFFIX)
+			|| fileName.endsWith(TEMPLATE_SUFFIX);
 	}
 
 	private void rewriteFile(Path path) {

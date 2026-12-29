@@ -57,7 +57,7 @@ public class TruncatingStrategy implements CompactionStrategy {
 
 	@Override
 	public CompactionResult compact(List<Message> messages, int targetTokens,
-			TokenEstimator estimator, int tokensBefore) {
+			TokenEstimator estimator, int tokensBefore, RequestUsageListener usage) {
 		if (tokensBefore <= targetTokens) {
 			return new CompactionResult(messages, 0, tokensBefore, tokensBefore, "auto");
 		}

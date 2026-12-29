@@ -222,7 +222,7 @@ function extentOf(list: HTMLElement, element: Element): StripExtent {
 }
 
 /** Whether the user asked for reduced motion: then no scroll is animated. */
-function prefersReducedMotion(): boolean {
+export function prefersReducedMotion(): boolean {
   return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 

@@ -104,13 +104,15 @@ public class Recursion extends SearchExpression {
 		int maxDepth = toNumber(_maxDepth.evalWith(definitions, args)).intValue();
 		Collection<?> startCollection = toCollection(_start.evalWith(definitions, args));
 
+		SearchExpression function = _fun.evalFunction(definitions);
+
 		List<Object> result = new ArrayList<>();
 		Set<Object> all = new HashSet<>();
-		fill(result, all, args, definitions, startCollection, 0, minDepth, maxDepth);
+		fill(result, all, function, definitions, startCollection, 0, minDepth, maxDepth);
 		return result;
 	}
 
-	private void fill(Collection<Object> result, Set<Object> all, Args args, EvalContext definitions,
+	private void fill(Collection<Object> result, Set<Object> all, SearchExpression function, EvalContext definitions,
 			Collection<?> values, int depth, int minDepth, int maxDepth) {
 		boolean produce = depth >= minDepth;
 
@@ -126,8 +128,8 @@ public class Recursion extends SearchExpression {
 				result.add(value);
 			}
 			if (proceed) {
-				Collection<?> next = toCollection(_fun.evalWith(definitions, Args.cons(value, args)));
-				fill(result, all, args, definitions, next, nextDepth, minDepth, maxDepth);
+				Collection<?> next = toCollection(function.eval(definitions, value));
+				fill(result, all, function, definitions, next, nextDepth, minDepth, maxDepth);
 			}
 		}
 	}

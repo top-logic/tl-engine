@@ -21,6 +21,21 @@ import com.top_logic.layout.view.UIElement;
  */
 public record MountStep(UIElement container, String key) {
 
+	/**
+	 * Whether this step shows its content on top of what the {@link #container()} displays, instead
+	 * of replacing it.
+	 *
+	 * @see ChildGroup#overlay()
+	 */
+	public boolean overlay() {
+		for (ChildGroup group : container.getChildGroups()) {
+			if (key.equals(group.key())) {
+				return group.overlay();
+			}
+		}
+		return false;
+	}
+
 	@Override
 	public String toString() {
 		return container.getClass().getSimpleName() + "[" + key + "]";

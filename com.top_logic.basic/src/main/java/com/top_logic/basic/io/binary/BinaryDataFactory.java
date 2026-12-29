@@ -80,6 +80,36 @@ public class BinaryDataFactory {
 	}
 
 	/**
+	 * Creates a {@link BinaryData} from byte array contents with a content type guessed from the
+	 * given name.
+	 * 
+	 * <p>
+	 * The content type is the one {@link MimeTypesModule} assigns to the given name when the result
+	 * is created. If {@link MimeTypesModule} is not active, the result has the content type
+	 * {@link BinaryData#CONTENT_TYPE_OCTET_STREAM}.
+	 * </p>
+	 * 
+	 * @param content
+	 *        The content of the result.
+	 * @param name
+	 *        The name of the result, e.g. a file name with an extension.
+	 */
+	public static BinaryData createBinaryDataWithName(byte[] content, String name) {
+		return createBinaryData(content, guessContentType(name), name);
+	}
+
+	/**
+	 * The content type that {@link MimeTypesModule} assigns to the given name, or
+	 * {@link BinaryData#CONTENT_TYPE_OCTET_STREAM}, if {@link MimeTypesModule} is not active.
+	 */
+	private static String guessContentType(String name) {
+		if (!MimeTypesModule.Module.INSTANCE.isActive()) {
+			return BinaryData.CONTENT_TYPE_OCTET_STREAM;
+		}
+		return MimeTypesModule.getInstance().getMimeType(name);
+	}
+
+	/**
 	 * Creates a {@link BinaryData} from byte array contents.
 	 */
 	public static BinaryData createBinaryData(byte[] content, int offset, int length) {
@@ -305,39 +335,69 @@ public class BinaryDataFactory {
 	}
 
 	/**
-	 * Creates an file-based {@link BinaryData} from a stream contents.
+	 * Creates a file-based {@link BinaryData} from a stream contents with content type
+	 * {@link BinaryData#CONTENT_TYPE_OCTET_STREAM} and no name.
 	 */
 	public static BinaryData createFileBasedBinaryData(InputStream content) throws IOException {
 		return createFileBasedBinaryData(content, BinaryData.CONTENT_TYPE_OCTET_STREAM);
 	}
 
 	/**
-	 * Creates an file-based {@link BinaryData} from a stream contents.
+	 * Creates a file-based {@link BinaryData} from a stream contents with no name.
 	 */
 	public static BinaryData createFileBasedBinaryData(InputStream content, String contentType)
 			throws IOException {
-		return createBinaryDataWithContentType(BinaryDataFactory.dumpToFile(content), contentType);
+		return createFileBasedBinaryData(content, contentType, BinaryData.NO_NAME);
 	}
 
 	/**
-	 * Creates an file-based {@link BinaryData} from a stream contents.
+	 * Creates a file-based {@link BinaryData} from a stream contents.
+	 * 
+	 * @param name
+	 *        The name of the result, {@link BinaryData#NO_NAME} if it has no name. The temporary file
+	 *        the content is stored in never names the result.
 	 */
 	public static BinaryData createFileBasedBinaryData(InputStream content, String contentType, String name)
 			throws IOException {
 		File tmpFile = BinaryDataFactory.dumpToFile(content);
-		return createBinaryData(tmpFile, contentType, name == null ? tmpFile.getName() : name);
+		return createBinaryData(tmpFile, contentType, AbstractBinaryData.normalizedName(name));
 	}
 
 	/**
-	 * Creates an file-based {@link BinaryData} from a stream contents.
+	 * Creates a file-based {@link BinaryData} from a stream contents with a content type guessed
+	 * from the given name.
+	 *
+	 * <p>
+	 * The content type is the one {@link MimeTypesModule} assigns to the given name when the result
+	 * is created. If {@link MimeTypesModule} is not active, the result has the content type
+	 * {@link BinaryData#CONTENT_TYPE_OCTET_STREAM}.
+	 * </p>
+	 *
+	 * @param content
+	 *        The content of the result.
+	 * @param name
+	 *        The name of the result, e.g. a file name with an extension.
+	 *
+	 * @see #createBinaryDataWithName(byte[], String)
+	 */
+	public static BinaryData createFileBasedBinaryDataWithName(InputStream content, String name)
+			throws IOException {
+		return createFileBasedBinaryData(content, guessContentType(name), name);
+	}
+
+	/**
+	 * Creates a file-based {@link BinaryData} from a stream contents with no name.
 	 */
 	public static BinaryData createFileBasedBinaryData(String contentType, InputStream content, long size)
 			throws IOException {
-		return createFileBasedBinaryData(contentType, content, size, null);
+		return createFileBasedBinaryData(contentType, content, size, BinaryData.NO_NAME);
 	}
 
 	/**
-	 * Creates an file-based {@link BinaryData} from a stream contents.
+	 * Creates a file-based {@link BinaryData} from a stream contents.
+	 * 
+	 * @param name
+	 *        The name of the result, {@link BinaryData#NO_NAME} if it has no name.
 	 */
 	public static BinaryData createFileBasedBinaryData(String contentType, InputStream content, long size, String name)
 			throws IOException {
@@ -352,8 +412,17 @@ public class BinaryDataFactory {
 
 	private static File dumpToFile(InputStream content) throws IOException, FileNotFoundException {
 		File file = File.createTempFile("FileBasedBinaryData", ".bin", Settings.getInstance().getTempDir());
-		try (OutputStream output = new FileOutputStream(file)) {
-			StreamUtilities.copyStreamContents(content, output);
+		boolean complete = false;
+		try {
+			try (OutputStream output = new FileOutputStream(file)) {
+				StreamUtilities.copyStreamContents(content, output);
+			}
+			complete = true;
+		} finally {
+			if (!complete) {
+				// Nobody gets to know the file of a stream that cannot be read to its end.
+				file.delete();
+			}
 		}
 		return file;
 	}

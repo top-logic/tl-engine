@@ -5,7 +5,7 @@
 		<config service-class="com.top_logic.gui.JSFileCompiler">
 			<instance>
 				<additional-files>
-					<file resource="webjar:org.webjars/chartjs:/webjars/chartjs:dist/chart.umd.js" />
+					<file resource="webjar:org.webjars.npm/chart.js:/webjars/chart.js:dist/chart.umd.js" />
 				</additional-files>
 			</instance>
 		</config>

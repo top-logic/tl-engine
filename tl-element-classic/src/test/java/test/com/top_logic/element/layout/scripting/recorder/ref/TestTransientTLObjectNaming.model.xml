@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<model>
+	<module name="test.com.top_logic.element.layout.scripting.recorder.ref.TestTransientTLObjectNaming">
+		<class name="A">
+			<attributes>
+				<property name="dateProp"
+					type="tl.core:Date"
+				/>
+				<property name="stringProp"
+					type="tl.core:String"
+				/>
+				<reference name="persistentRef"
+					type="tl.model:TLClass"
+				/>
+				<reference name="multiplePersistentRef"
+					multiple="true"
+					ordered="false"
+					type="tl.model:TLClass"
+				/>
+				<reference name="transientRef"
+					type="B"
+				/>
+				<reference name="multipleTransientRef"
+					multiple="true"
+					ordered="false"
+					type="B"
+				/>
+			</attributes>
+		</class>
+		<class name="B">
+			<attributes>
+				<property name="name"
+					mandatory="true"
+					type="tl.core:String"
+				/>
+				<reference name="a"
+					type="A"
+				/>
+				<reference name="persistentRef"
+					type="tl.model:TLClass"
+				/>
+				<reference name="users"
+					inverse-reference="transientRef"
+					kind="backwards"
+					multiple="true"
+					type="A"
+				/>
+			</attributes>
+		</class>
+		<class name="C">
+			<attributes>
+				<property name="firstStorage"
+					type="tl.core:String"
+				/>
+				<property name="first"
+					type="tl.core:String"
+				>
+					<annotations>
+						<storage-algorithm>
+							<fallback-storage
+								fallback-attribute="firstFallback"
+								storage-attribute="firstStorage"
+							/>
+						</storage-algorithm>
+					</annotations>
+				</property>
+				<property name="firstFallback"
+					type="tl.core:String"
+				/>
+				<property name="last"
+					type="tl.core:String"
+				>
+					<annotations>
+						<storage-algorithm>
+							<fallback-storage
+								fallback-attribute="lastFallback"
+								storage-attribute="lastStorage"
+							/>
+						</storage-algorithm>
+					</annotations>
+				</property>
+				<property name="lastStorage"
+					type="tl.core:String"
+				/>
+				<property name="lastFallback"
+					type="tl.core:String"
+				/>
+			</attributes>
+		</class>
+	</module>
+</model>

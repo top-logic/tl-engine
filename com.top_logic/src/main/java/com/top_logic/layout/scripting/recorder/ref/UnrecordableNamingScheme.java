@@ -5,12 +5,11 @@
  */
 package com.top_logic.layout.scripting.recorder.ref;
 
-import com.top_logic.layout.scripting.recorder.gui.inspector.plugin.assertion.AssertionPlugin;
 
 /**
  * A {@link ModelNamingScheme} that cannot be recorded generically.
  * <p>
- * It is possible to record it with a custom {@link AssertionPlugin}, though.
+ * It is possible to record it with a custom assertion plugin, though.
  * </p>
  * 
  * @author <a href="mailto:jst@top-logic.com">Jan Stolzenburg</a>

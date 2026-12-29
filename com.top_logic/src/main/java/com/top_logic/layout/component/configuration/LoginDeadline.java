@@ -5,13 +5,8 @@
  */
 package com.top_logic.layout.component.configuration;
 
-import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.knowledge.wrap.person.Person;
-import com.top_logic.layout.DisplayContext;
-import com.top_logic.layout.basic.Command;
-import com.top_logic.tool.boundsec.HandlerResult;
 
 /**
  * The time by which a login in progress must be completed.
@@ -118,33 +113,6 @@ public final class LoginDeadline {
 	 */
 	public boolean isExpiredAt(long now) {
 		return now > _expiresAt;
-	}
-
-	/**
-	 * Checks this deadline in a dialog of the classic UI that is about to continue the login.
-	 *
-	 * <p>
-	 * After the deadline, the dialog is closed and the login refused with the
-	 * {@link #getExpiredMessage() expired message}, so that the user starts anew.
-	 * </p>
-	 *
-	 * @param context
-	 *        The context of the command continuing the login.
-	 * @param discard
-	 *        The command closing the dialog.
-	 * @param account
-	 *        The account logging in.
-	 * @return {@link HandlerResult#DEFAULT_RESULT} before the deadline, otherwise the error
-	 *         refusing the login; a {@link Command#andThen(Command) chain} continues only on the
-	 *         former.
-	 */
-	public HandlerResult check(DisplayContext context, Command discard, Person account) {
-		if (!isExpired()) {
-			return HandlerResult.DEFAULT_RESULT;
-		}
-		Logger.info("Step of '" + account.getName() + "' refused: its time has run out.", LoginDeadline.class);
-		discard.executeCommand(context);
-		return HandlerResult.error(_expiredMessage);
 	}
 
 }

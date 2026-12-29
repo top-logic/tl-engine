@@ -26,7 +26,7 @@ import com.top_logic.layout.view.channel.ViewChannel.ChannelListener;
  * A change that comes from the channel is never written back to it: a channel value that is no
  * {@link BinaryData}, e.g. the address of a picture, clears the model and stays on the channel.
  * What the control writes reaches the channel once; the channel ignores a value equal to the one
- * it already holds (for {@link BinaryData}, one of the same content).
+ * it already holds (for {@link BinaryData}, one of the same name, content type and content).
  * </p>
  *
  * @see AudioRecorderElement

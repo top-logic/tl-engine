@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The kinds of documents with their templates, see demo/document-templates-demo.view.xml.
+	
+	The templates of a kind are edited in the form of the kind. Deleting a kind deletes its templates;
+	the documents of that kind stay, with their sections and without a kind.
+-->
+<view>
+	<channels>
+		<channel name="kind"
+			type="demo.templates:DocumentKind"
+		/>
+	</channels>
+	<adaptive-detail selection="kind">
+		<home-label>
+			<en>Kinds</en>
+			<de>Arten</de>
+		</home-label>
+		<selector
+			min-size="300"
+			size="45"
+			unit="%"
+		>
+			<panel>
+				<title>
+					<en>Kinds</en>
+					<de>Arten</de>
+				</title>
+				<commands>
+					<generic-command
+						image="css:bi bi-plus-lg"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>New kind</en>
+							<de>Neue Art</de>
+						</label>
+						<create-transient type="demo.templates:DocumentKind">
+							<with-result>
+								<open-dialog
+									bind-input-to="model"
+									dialog-view="demo/create-document-kind.view.xml"
+								>
+									<bind
+										channel="selection"
+										to="kind"
+									/>
+								</open-dialog>
+							</with-result>
+						</create-transient>
+					</generic-command>
+				</commands>
+				<table
+					observed-types="demo.templates:DocumentKind"
+					selection="kind"
+					types="demo.templates:DocumentKind"
+				>
+					<columns>
+						<column
+							attribute="name"
+							sort="ASC"
+						/>
+						<column
+							attribute="approvalRequired"
+							hide-when-compact="true"
+						/>
+						<column
+							attribute="maxValidity"
+							hide-when-compact="true"
+						/>
+					</columns>
+					<rows>all(`demo.templates:DocumentKind`)</rows>
+				</table>
+			</panel>
+		</selector>
+		<detail>
+			<panel>
+				<title>
+					<en>Kind</en>
+					<de>Art</de>
+				</title>
+				<commands>
+					<generic-command
+						image="css:bi bi-trash"
+						inputs="kind"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Delete</en>
+							<de>Löschen</de>
+						</label>
+						<executability>
+							<null-input-disabled/>
+						</executability>
+						<confirm expr="#('Delete kind &quot;{0}&quot; with its templates? Its documents are kept without a kind.'@en, 'Art „{0}“ mit ihren Vorlagen löschen? Ihre Dokumente bleiben ohne Art erhalten.'@de).fill($kind.get(`demo.templates:DocumentKind#name`))"/>
+						<delete-object/>
+						<write-channel name="kind"
+							clear="true"
+						/>
+					</generic-command>
+				</commands>
+				<form
+					input="kind"
+					with-inset="true"
+				>
+					<field attribute="name"/>
+					<field attribute="approvalRequired"/>
+					<field attribute="maxValidity"/>
+					<attribute-table attribute="templates">
+						<columns>
+							<column
+								attribute="name"
+								width="220"
+							/>
+							<column attribute="text"/>
+						</columns>
+					</attribute-table>
+				</form>
+			</panel>
+		</detail>
+	</adaptive-detail>
+</view>

@@ -13,7 +13,7 @@ rechts, eine Linie darunter. Kein Control für sich — die Fläche rendert ihn.
 | Titel | `tl-type-heading-sm`, Ellipse |
 | Platz für das Überlaufmenü | Mindestbreite der Aktionen `--tl-size-control` |
 | Hilfeknopf der Erklärung | `--tl-icon-secondary`, unter dem Zeiger `--tl-icon-primary` |
-| Trefffläche der Kopfknöpfe auf Finger-Geräten | `--tl-size-touch-target` (Vertrag des Buttons), oben und unten auf die Höhe des Kopfs `--tl-size-bar` begrenzt; zwischen Nachbarn (Maximieren, Schließen) wächst sie nicht |
+| Trefffläche der Kopfknöpfe auf Finger-Geräten | `--tl-size-touch-target` (Vertrag des Buttons), oben und unten auf die Höhe des Kopfs begrenzt, der dort `--tl-size-touch-target` hoch ist (ohne Innenabstand oben und unten); zwischen Nachbarn (Maximieren, Schließen) wächst sie nicht |
 
 ## Attribute
 
@@ -34,5 +34,5 @@ mit `ThemeIcon` (`tl-icon-sm`), `aria-label` und Tooltip.
 ## Konformität
 
 Eine Titelleiste besteht den Vertrag, wenn der Titel ein `h2` mit `id` ist, auf den die Fläche zeigt, und die
-Kopfknöpfe 24 px groß (`--tl-size-control-sm`) und benannt sind.
+Kopfknöpfe `--tl-size-control-sm` groß (24 px normal, 20 px kompakt) und benannt sind.
 Ein Kopf ist `--tl-size-bar` hoch, mit und ohne Toolbar; eine Toolbar mit `data-tl-overflow` gibt vor dem Titel nach.

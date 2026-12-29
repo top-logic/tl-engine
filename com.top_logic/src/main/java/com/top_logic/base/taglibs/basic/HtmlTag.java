@@ -14,11 +14,7 @@ import jakarta.servlet.jsp.tagext.TagSupport;
 import jakarta.servlet.jsp.tagext.TryCatchFinally;
 
 import com.top_logic.basic.xml.TagWriter;
-import com.top_logic.layout.DisplayContext;
-import com.top_logic.layout.basic.DefaultDisplayContext;
 import com.top_logic.mig.html.HTMLConstants;
-import com.top_logic.mig.html.layout.MainLayout;
-import com.top_logic.mig.html.layout.tag.JSPErrorUtil;
 
 /**
  * Tag that writes a the XML header, XHTML doctype and the HTML element.
@@ -41,11 +37,10 @@ public class HtmlTag extends TagSupport implements TryCatchFinally {
 	@Override
 	public int doStartTag() throws JspException {
 		try {
-			DisplayContext context = DefaultDisplayContext.getDisplayContext(pageContext);
-			out = MainLayout.getTagWriter(pageContext);
+			out = JspRendering.getTagWriter(pageContext);
 			tagDepth = out.getDepth();
 			oldOut = out.setOut(pageContext.getOut());
-			MainLayout.writeHTMLStructureStart(context, out);
+			JspRendering.writeHTMLStructureStart(out);
 
 			out.flushBuffer();
 
@@ -84,11 +79,11 @@ public class HtmlTag extends TagSupport implements TryCatchFinally {
 		String errorMessage = "Error on JSP page.";
 		if (out != null) {
 			out.endAll(tagDepth);
-			JSPErrorUtil.produceErrorOutput(pageContext, errorMessage, throwable, HtmlTag.class);
+			JspRendering.produceErrorOutput(pageContext, errorMessage, throwable, HtmlTag.class);
 			out.flushBuffer();
 		} else {
 			TagWriter out = new TagWriter(pageContext.getOut());
-			JSPErrorUtil.produceFailSafeErrorOutput(out, errorMessage, throwable, HtmlTag.class);
+			JspRendering.produceFailSafeErrorOutput(out, errorMessage, throwable, HtmlTag.class);
 			out.flushBuffer();
 		}
 	}

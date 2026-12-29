@@ -19,6 +19,7 @@ import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.html.i18n.DefaultHtmlResKey;
 import com.top_logic.model.search.expr.config.ExprFormat;
@@ -56,8 +57,8 @@ public class ScriptToolStore {
 	 *        Parameter name, bound as {@code $name} in the script body.
 	 * @param type
 	 *        Java type of a value parameter: {@code String}, {@code int}, {@code long},
-	 *        {@code double}, {@code boolean}, or the qualified name of a Java enum class. Empty for
-	 *        {@code String}; ignored for an object parameter.
+	 *        {@code double}, {@code boolean}, {@link #FILE_TYPE} for a file, or the qualified name of
+	 *        a Java enum class. Empty for {@code String}; ignored for an object parameter.
 	 * @param objectType
 	 *        Qualified model type of an object parameter, e.g. {@code my.module:MyType}; the agent
 	 *        passes the id of an object of this type or of a specialization. Empty for a value
@@ -67,7 +68,7 @@ public class ScriptToolStore {
 	 * @param mandatory
 	 *        Whether the parameter must be supplied.
 	 * @param multiple
-	 *        Whether the parameter holds a list of values: of texts, or of objects.
+	 *        Whether the parameter holds a list of values: of texts, of files, or of objects.
 	 * @param defaultValue
 	 *        The value used when an optional parameter is omitted, in its text form; empty/null for
 	 *        none.
@@ -103,16 +104,23 @@ public class ScriptToolStore {
 		public static final String OPTIONS = "options";
 
 		/**
+		 * The {@link #TYPE} of a parameter taking a file: the simple name of {@link BinaryData}.
+		 */
+		public static final String FILE_TYPE = "BinaryData";
+
+		/**
 		 * How the model is told what a parameter declaration consists of.
 		 */
 		public static final String SCHEMA_DESCRIPTION = "Declared parameters, bound as $name in the body. "
 			+ "Each object has: " + NAME + " (string), " + DESCRIPTION + " (string, tells the caller what to "
 			+ "pass), " + MANDATORY + " (boolean). For a value: " + TYPE + " - String (default), int, long, "
 			+ "double, boolean, or the qualified class name of a Java enum, whose constants are the allowed "
-			+ "values. For a model object: " + OBJECT_TYPE + " - the qualified model type, e.g. "
+			+ "values. For a file: " + TYPE + " " + FILE_TYPE + "; the caller passes the id of the object "
+			+ "carrying the file as tools report it, and the body gets the file. For a model object: " + OBJECT_TYPE
+			+ " - the qualified model type, e.g. "
 			+ "my.module:MyType; the caller passes the id of an object as tools report it, and the body gets "
-			+ "the object. Optional: " + MULTIPLE + " (boolean, a list of texts or of objects, passed as "
-			+ "JSON array), " + DEFAULT_VALUE + " (a fixed value in text form, used when an optional "
+			+ "the object. Optional: " + MULTIPLE + " (boolean, a list of texts, of files or of objects, passed "
+			+ "as JSON array), " + DEFAULT_VALUE + " (a fixed value in text form, used when an optional "
 			+ "parameter is omitted - not an expression), " + OPTIONS + " (the qualified class name of an "
 			+ "existing options function computing the allowed values, as in <options fun=\"...\"/>; only "
 			+ "an existing class can be named).";

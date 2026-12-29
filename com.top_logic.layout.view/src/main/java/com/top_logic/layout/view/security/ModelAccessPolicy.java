@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.view.security;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
@@ -48,8 +49,20 @@ import com.top_logic.util.TLContext;
  * {@link CommandApprovalService}: the global checks configured for the type of the object (e.g. that
  * the anonymous account is neither edited nor deleted) apply to every view-layer command checking
  * the operation on the object, in the same way they apply to the commands of the classic UI. The
- * view layer knows no component and no command ID, so only checks that do not depend on these (e.g.
- * checks selecting the command group) take effect.
+ * service is asked with the operation as command group and with the ID the command declares (see
+ * {@link WithCommandId#getCommandId()}): a check excluding this ID does not apply to the command. An
+ * operation without an ID (a command declaring none, editing a form, writing an attribute) matches
+ * no condition naming a command ID. The view layer knows no component, so a condition naming a
+ * component is never matched.
+ * </p>
+ *
+ * <p>
+ * The creation of an object in a container needs the approval of the
+ * {@link SimpleBoundCommandGroup#CREATE creation} on the container and, when the object is added to a
+ * reference of the container, also of {@link SimpleBoundCommandGroup#WRITE writing} the container,
+ * the same operations the access rights are checked for. There is no object to ask the service about
+ * when the object is created without a container, or in a transient container (a draft not saved
+ * yet), and an operation on the security root is decided by the access rights alone.
  * </p>
  *
  * <p>
@@ -75,8 +88,8 @@ import com.top_logic.util.TLContext;
  * or the container to create in) fails. It gives the refusal as its reason, naming the
  * operation.</li>
  * <li>When the {@link CommandApprovalService} refuses an operation the access rights allow on an
- * object, the command is disabled or hidden as the approval check decides. A disabled command gives
- * the reason of the approval check.</li>
+ * object, or a creation they allow in a container, the command is disabled or hidden as the approval
+ * check decides. A disabled command gives the reason of the approval check.</li>
  * </ul>
  *
  * @see CommandAccess
@@ -94,8 +107,8 @@ public final class ModelAccessPolicy {
 	 *
 	 * <p>
 	 * When the access rights allow the operation, the {@link CommandApprovalService} decides about
-	 * it on the object, see {@link #approval(BoundCommandGroup, TLObject)}. A refusal is hidden when
-	 * the user is restricted or holds none of the roles granted the operation on the type of the
+	 * it on the object, see {@link #approval(BoundCommandGroup, TLObject, String)}. A refusal of the
+	 * access rights is hidden when the user is restricted or holds none of the roles granted the operation on the type of the
 	 * object on any object (see {@link ModelAccessPolicy}), and disabled otherwise.
 	 * </p>
 	 *
@@ -106,9 +119,12 @@ public final class ModelAccessPolicy {
 	 * @param attribute
 	 *        The attribute of the object operated on, {@code null} for an operation on the object
 	 *        itself.
+	 * @param commandId
+	 *        The ID the {@link CommandApprovalService} knows the command by (see
+	 *        {@link WithCommandId#getCommandId()}), {@code null} for a command without ID.
 	 */
 	public static ExecutableState onObject(BoundCommandGroup operation, TLObject object,
-			TLStructuredTypePart attribute) {
+			TLStructuredTypePart attribute, String commandId) {
 		ModelAccessRights rights = ModelAccessRights.getInstance();
 		Person user = TLContext.currentUser();
 		boolean allowed = attribute == null
@@ -119,12 +135,12 @@ public final class ModelAccessPolicy {
 				|| heldByNoGrantedRole(rights, user, classOf(object), attribute, operation);
 			return refused(hide, () -> objectReason(operation, attribute));
 		}
-		return approval(operation, object, attribute);
+		return approval(operation, object, commandId, () -> objectReason(operation, attribute));
 	}
 
 	/**
 	 * The decision of the {@link CommandApprovalService} about the given operation on the given
-	 * object, asked without a component and command ID.
+	 * object, asked without a component.
 	 *
 	 * <p>
 	 * A refusal is hidden or disabled as the approval check decides. A disabled state gives the
@@ -135,19 +151,26 @@ public final class ModelAccessPolicy {
 	 *        The operation the access rights allow on the object.
 	 * @param object
 	 *        The object operated on.
+	 * @param commandId
+	 *        The ID the {@link CommandApprovalService} knows the command by (see
+	 *        {@link WithCommandId#getCommandId()}), {@code null} for a command without ID.
 	 */
-	public static ExecutableState approval(BoundCommandGroup operation, TLObject object) {
-		return approval(operation, object, null);
+	public static ExecutableState approval(BoundCommandGroup operation, TLObject object, String commandId) {
+		return approval(operation, object, commandId, () -> deniedReason(operation));
 	}
 
-	private static ExecutableState approval(BoundCommandGroup operation, TLObject object,
-			TLStructuredTypePart attribute) {
-		ExecutableState approval =
-			CommandApprovalService.getInstance().isExecutable(null, operation, null, object, Collections.emptyMap());
+	/**
+	 * The {@link #approval(BoundCommandGroup, TLObject, String) approval} with the given reason for a
+	 * refusal the approval check gives no reason for.
+	 */
+	private static ExecutableState approval(BoundCommandGroup operation, TLObject object, String commandId,
+			Supplier<ResKey> genericReason) {
+		ExecutableState approval = CommandApprovalService.getInstance().isExecutable(null, operation, commandId, object,
+			Collections.emptyMap());
 		if (approval.isExecutable()) {
 			return ExecutableState.EXECUTABLE;
 		}
-		return refused(approval.isHidden(), () -> approvalReason(approval, operation, attribute));
+		return refused(approval.isHidden(), () -> approvalReason(approval, genericReason));
 	}
 
 	/**
@@ -161,8 +184,8 @@ public final class ModelAccessPolicy {
 	 * <li>{@link ExecutableState#NO_EXEC_NO_MODEL Disabled}, when there is no object.</li>
 	 * <li>Disabled with the {@link #deniedReason(BoundCommandGroup) refusal of the operation} as
 	 * reason, when the operation is refused on an element.</li>
-	 * <li>Otherwise, as the {@link #approval(BoundCommandGroup, TLObject) approval} of every element
-	 * decides.</li>
+	 * <li>Otherwise, as the {@link #approval(BoundCommandGroup, TLObject, String) approval} of
+	 * every element decides.</li>
 	 * </ul>
 	 *
 	 * @param operation
@@ -175,9 +198,12 @@ public final class ModelAccessPolicy {
 	 * @param elementCheck
 	 *        Decides the operation on a single element, see
 	 *        {@link CheckedObjects#check(Object, Function)}.
+	 * @param commandId
+	 *        The ID the {@link CommandApprovalService} knows the command by (see
+	 *        {@link WithCommandId#getCommandId()}), {@code null} for a command without ID.
 	 */
 	public static ExecutableState onChecked(BoundCommandGroup operation, TLClass type, Object value,
-			Function<Object, Decision> elementCheck) {
+			Function<Object, Decision> elementCheck, String commandId) {
 		if (type != null && !isOffered(operation, type)) {
 			return ExecutableState.NOT_EXEC_HIDDEN;
 		}
@@ -189,16 +215,16 @@ public final class ModelAccessPolicy {
 			case INVALID:
 				return ExecutableState.createDisabledState(deniedReason(operation));
 			case ALLOWED:
-				return approvalOfAll(operation, value);
+				return approvalOfAll(operation, value, commandId);
 		}
 		throw new IllegalArgumentException("No such outcome: " + decision.getOutcome());
 	}
 
-	private static ExecutableState approvalOfAll(BoundCommandGroup operation, Object value) {
+	private static ExecutableState approvalOfAll(BoundCommandGroup operation, Object value, String commandId) {
 		Collection<?> elements = value instanceof Collection<?> collection ? collection : List.of(value);
 		for (Object element : elements) {
 			if (element instanceof TLObject object) {
-				ExecutableState state = approval(operation, TLFormObjectBase.editedObject(object));
+				ExecutableState state = approval(operation, TLFormObjectBase.editedObject(object), commandId);
 				if (!state.isExecutable()) {
 					return state;
 				}
@@ -218,8 +244,8 @@ public final class ModelAccessPolicy {
 	 * <li>A form object editing an object is decided by the {@link TLFormObjectBase#getEditedObject()
 	 * edited object}: the buffer itself is transient and holds no roles.</li>
 	 * <li>A persistent object is decided like {@link #onObject(BoundCommandGroup, TLObject,
-	 * TLStructuredTypePart)} does, with the display derived from the check. Reading
-	 * is decided by the access rights alone, the {@link CommandApprovalService} is not asked.</li>
+	 * TLStructuredTypePart, String)} does without a command ID, with the display derived from the
+	 * check. Reading is decided by the access rights alone, the {@link CommandApprovalService} is not asked.</li>
 	 * <li>A transient object (a draft created for a create dialog, or a form object creating an
 	 * object) holds no roles yet. Its attribute rights are decided through its access parent, see
 	 * {@link ModelAccessRights#isAllowedInitial(Person, TLObject, TLStructuredTypePart, BoundCommandGroup)}.
@@ -257,7 +283,7 @@ public final class ModelAccessPolicy {
 		if (isRead(operation)) {
 			return onReadAttribute(operation, target, attribute);
 		}
-		return onObject(operation, target, attribute);
+		return onObject(operation, target, attribute, null);
 	}
 
 	/**
@@ -327,15 +353,15 @@ public final class ModelAccessPolicy {
 	/**
 	 * The state of editing the given object in a form: the given operation on the object, decided
 	 * like a command checking the operation on it (see
-	 * {@link #onChecked(BoundCommandGroup, TLClass, Object, Function)}), the type being the type of
-	 * the object.
+	 * {@link #onChecked(BoundCommandGroup, TLClass, Object, Function, String)}) without a command ID,
+	 * the type being the type of the object.
 	 *
 	 * <p>
 	 * A {@link TLFormObjectBase form object} editing an object is decided by the
 	 * {@link TLFormObjectBase#getEditedObject() edited object}. A transient object (e.g. the draft
 	 * of a create dialog) is always editable: creating it was checked where it was created (see
-	 * {@link #createIn(TLObject, TLStructuredTypePart, TLClass)}), and the right to set each of its
-	 * values is decided per attribute, see
+	 * {@link #createIn(TLObject, TLStructuredTypePart, TLClass, String)}), and the right to
+	 * set each of its values is decided per attribute, see
 	 * {@link #onAttribute(BoundCommandGroup, TLObject, TLStructuredTypePart)}.
 	 * </p>
 	 *
@@ -363,7 +389,7 @@ public final class ModelAccessPolicy {
 		}
 		Person user = TLContext.currentUser();
 		return onChecked(operation, classOf(target), target,
-			element -> CheckedObjects.checkElement(user, element, operation));
+			element -> CheckedObjects.checkElement(user, element, operation), null);
 	}
 
 	/**
@@ -400,13 +426,12 @@ public final class ModelAccessPolicy {
 	}
 
 	/**
-	 * The reason the {@link CommandApprovalService} gives for refusing an operation, the generic
-	 * refusal of the operation when it gives none (a hidden command has no reason to show).
+	 * The reason the {@link CommandApprovalService} gives for refusing an operation, the given generic
+	 * reason when it gives none (a hidden command has no reason to show).
 	 */
-	private static ResKey approvalReason(ExecutableState approval, BoundCommandGroup operation,
-			TLStructuredTypePart attribute) {
+	private static ResKey approvalReason(ExecutableState approval, Supplier<ResKey> genericReason) {
 		ResKey reason = approval.getI18NReasonKey();
-		return approval.isDisabled() && reason != null ? reason : objectReason(operation, attribute);
+		return approval.isDisabled() && reason != null ? reason : genericReason.get();
 	}
 
 	/**
@@ -573,25 +598,85 @@ public final class ModelAccessPolicy {
 	 * and is disabled.
 	 * </p>
 	 *
+	 * <p>
+	 * When the access rights allow the creation, the {@link CommandApprovalService} decides about it
+	 * on a persistent container: about the {@link SimpleBoundCommandGroup#CREATE creation}, and with a
+	 * reference also about {@link SimpleBoundCommandGroup#WRITE writing} the container. The stronger
+	 * refusal of both decides, see {@link #approval(BoundCommandGroup, TLObject, String)}.
+	 * </p>
+	 *
 	 * @param container
-	 *        The object the created object belongs to.
+	 *        The object the created object belongs to. The {@link TLFormObjectBase#getEditedObject()
+	 *        edited object} stands for a {@link TLFormObjectBase form object} editing it.
 	 * @param reference
 	 *        The (composition) reference of the container the created object is added to,
 	 *        {@code null} when the object is created in the context of the container only. Then, the
 	 *        type must be given.
 	 * @param type
 	 *        The type of the created object, {@code null} for the type of the given reference.
+	 * @param commandId
+	 *        The ID the {@link CommandApprovalService} knows the command by (see
+	 *        {@link WithCommandId#getCommandId()}), {@code null} for a command without ID.
 	 */
-	public static ExecutableState createIn(TLObject container, TLStructuredTypePart reference, TLClass type) {
+	public static ExecutableState createIn(TLObject container, TLStructuredTypePart reference, TLClass type,
+			String commandId) {
+		TLObject context = TLFormObjectBase.editedObject(container);
+		TLClass createdType = type != null ? type : targetClass(reference);
+		ExecutableState right = createRight(context, reference, createdType);
+		return right.isExecutable() ? createApproval(context, reference, createdType, commandId) : right;
+	}
+
+	/**
+	 * The ones of the given types the current user may create in the given container.
+	 *
+	 * <p>
+	 * A type is decided like {@link #createIn(TLObject, TLStructuredTypePart, TLClass, String)} does.
+	 * As the approval depends on the container only, the {@link CommandApprovalService} is asked once
+	 * for all types.
+	 * </p>
+	 *
+	 * @param container
+	 *        The object the created object belongs to.
+	 * @param reference
+	 *        The reference of the container the created object is added to, {@code null} for a
+	 *        creation in the context of the container only.
+	 * @param candidates
+	 *        The concrete types to choose from.
+	 * @param commandId
+	 *        The ID the {@link CommandApprovalService} knows the command by (see
+	 *        {@link WithCommandId#getCommandId()}), {@code null} for a command without ID.
+	 * @return The types that may be created, in the order of the candidates.
+	 */
+	public static List<TLClass> creatableTypes(TLObject container, TLStructuredTypePart reference,
+			Collection<TLClass> candidates, String commandId) {
+		TLObject context = TLFormObjectBase.editedObject(container);
+		List<TLClass> result = new ArrayList<>();
+		for (TLClass candidate : candidates) {
+			if (createRight(context, reference, candidate).isExecutable()) {
+				result.add(candidate);
+			}
+		}
+		if (result.isEmpty() || !createApproval(context, reference, result.get(0), commandId).isExecutable()) {
+			return List.of();
+		}
+		return result;
+	}
+
+	/**
+	 * The decision of the access rights about
+	 * {@link #createIn(TLObject, TLStructuredTypePart, TLClass, String) creating} an object in the
+	 * given container.
+	 */
+	private static ExecutableState createRight(TLObject container, TLStructuredTypePart reference,
+			TLClass createdType) {
 		ModelAccessRights rights = ModelAccessRights.getInstance();
 		Person user = TLContext.currentUser();
-		TLClass createdType = type != null ? type : targetClass(reference);
 
 		boolean allowed;
 		if (reference == null) {
 			allowed = rights.isAllowedCreate(user, createdType, container);
 		} else {
-			allowed = rights.isAllowedCreate(user, container, reference, type);
+			allowed = rights.isAllowedCreate(user, container, reference, createdType);
 		}
 		if (allowed) {
 			return ExecutableState.EXECUTABLE;
@@ -601,6 +686,33 @@ public final class ModelAccessPolicy {
 			|| (reference != null && (restricted(user, SimpleBoundCommandGroup.WRITE)
 				|| heldByNoGrantedRole(rights, user, classOf(container), SimpleBoundCommandGroup.WRITE)));
 		return refused(hide, () -> createReason(createdType));
+	}
+
+	/**
+	 * The decision of the {@link CommandApprovalService} about
+	 * {@link #createIn(TLObject, TLStructuredTypePart, TLClass, String) creating} an object in the
+	 * given container.
+	 *
+	 * <p>
+	 * The decision depends on the container only, not on the type of the created object.
+	 * </p>
+	 *
+	 * @param type
+	 *        The type of the created object, naming it in the reason of a refusal the approval check
+	 *        gives no reason for.
+	 */
+	private static ExecutableState createApproval(TLObject container, TLStructuredTypePart reference, TLClass type,
+			String commandId) {
+		if (container.tTransient()) {
+			// A draft not saved yet, there is no stored object to protect.
+			return ExecutableState.EXECUTABLE;
+		}
+		Supplier<ResKey> genericReason = () -> createReason(type);
+		ExecutableState create = approval(SimpleBoundCommandGroup.CREATE, container, commandId, genericReason);
+		if (reference == null || create.isHidden()) {
+			return create;
+		}
+		return create.combine(approval(SimpleBoundCommandGroup.WRITE, container, commandId, genericReason));
 	}
 
 	/**
@@ -700,7 +812,8 @@ public final class ModelAccessPolicy {
 	/**
 	 * The state of a command creating an object of the given type without a context, checked
 	 * against the security root: executable when at least one of the concrete types may be
-	 * created there, hidden otherwise.
+	 * created there, hidden otherwise. There is no object the {@link CommandApprovalService} could be
+	 * asked about.
 	 *
 	 * @param type
 	 *        The declared type of the created object, naming it in the reason.
@@ -727,11 +840,19 @@ public final class ModelAccessPolicy {
 	 * <li>{@link ExecutableState#NO_EXEC_NO_MODEL Disabled}, when there is no context
 	 * ({@code null} or an empty collection).</li>
 	 * <li>Otherwise, in every context at least one of the concrete types must be allowed, see
-	 * {@link #createIn(TLObject, TLStructuredTypePart, TLClass)}. A context where all of them are
-	 * refused hides the command when every refusal hides it, else disables it with the refusal of
-	 * the declared type as reason. A context that is no object, or no instance of the type defining
-	 * the reference, is refused.</li>
+	 * {@link #createIn(TLObject, TLStructuredTypePart, TLClass, String)}. A context where the access
+	 * rights refuse all of them hides the command when every refusal hides it, else disables it with
+	 * the refusal of the declared type as reason. A context that is no object, or no instance of the
+	 * type defining the reference, is refused.</li>
+	 * <li>A context where the access rights allow the creation is refused when the
+	 * {@link CommandApprovalService} refuses it there: hidden or disabled as the approval check
+	 * decides, giving its reason.</li>
 	 * </ul>
+	 *
+	 * <p>
+	 * With several contexts, a refusal hiding the command in one of them hides it, otherwise the
+	 * first refusal disables it.
+	 * </p>
 	 *
 	 * @param type
 	 *        The declared type of the created object, naming it in the reason.
@@ -743,9 +864,12 @@ public final class ModelAccessPolicy {
 	 * @param contexts
 	 *        A single context object, a collection of context objects (the creation must be allowed
 	 *        in every one), or {@code null}.
+	 * @param commandId
+	 *        The ID the {@link CommandApprovalService} knows the command by (see
+	 *        {@link WithCommandId#getCommandId()}), {@code null} for a command without ID.
 	 */
 	public static ExecutableState onCreate(TLClass type, Set<TLClass> concreteTypes, TLStructuredTypePart reference,
-			Object contexts) {
+			Object contexts, String commandId) {
 		if (!isCreateOffered(concreteTypes, reference)) {
 			return ExecutableState.NOT_EXEC_HIDDEN;
 		}
@@ -762,7 +886,7 @@ public final class ModelAccessPolicy {
 		}
 		ExecutableState firstRefusal = null;
 		for (Object element : elements) {
-			ExecutableState state = createInElement(type, concreteTypes, reference, element);
+			ExecutableState state = createInElement(type, concreteTypes, reference, element, commandId);
 			if (state.isHidden()) {
 				return state;
 			}
@@ -774,7 +898,7 @@ public final class ModelAccessPolicy {
 	}
 
 	private static ExecutableState createInElement(TLClass type, Set<TLClass> concreteTypes,
-			TLStructuredTypePart reference, Object element) {
+			TLStructuredTypePart reference, Object element, String commandId) {
 		if (!(element instanceof TLObject candidate)) {
 			return ExecutableState.createDisabledState(createReason(type));
 		}
@@ -786,9 +910,9 @@ public final class ModelAccessPolicy {
 		}
 		boolean allHidden = true;
 		for (TLClass concreteType : concreteTypes) {
-			ExecutableState state = createIn(context, reference, concreteType);
+			ExecutableState state = createRight(context, reference, concreteType);
 			if (state.isExecutable()) {
-				return state;
+				return createApproval(context, reference, type, commandId);
 			}
 			allHidden &= state.isHidden();
 		}

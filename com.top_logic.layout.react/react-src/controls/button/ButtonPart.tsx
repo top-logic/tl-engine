@@ -1,4 +1,4 @@
-import { React, ThemeIcon, buttonPartAttributes, buttonLinkAttributes, StateBadge, useButtonDefaults } from 'tl-react-bridge';
+import { React, ThemeIcon, buttonPartAttributes, buttonLinkAttributes, buttonKeyHint, StateBadge, useButtonDefaults } from 'tl-react-bridge';
 import type { ButtonPartProps, PartRef } from 'tl-react-bridge';
 import { buttonClassName } from './buttonClassName';
 
@@ -17,11 +17,15 @@ import { buttonClassName } from './buttonClassName';
  *
  * <p>A badge ({@link ButtonPartProps.badge}) is drawn through the part `Badge` after the label, and
  * over the corner of the icon of a button showing its icon alone (tl-icon-badge).</p>
+ *
+ * <p>A menu entry showing its key ({@link buttonKeyHint}) draws it at the end of the entry
+ * (tl-menu__value), hidden from the accessible name, which `aria-keyshortcuts` completes.</p>
  */
 const ButtonPart: React.FC<ButtonPartProps> = (props) => {
   const {
     id, ref, href, target: _target, label, image, display, appearance, danger, small, active, checked, radio,
-    disabled, busy, tabIndex, tooltip: _tooltip, badge, className, onClick: press, onMouseDown, onPointerDown, onKeyDown, ...attributes
+    disabled, busy, tabIndex, tooltip: _tooltip, keyGesture: _keyGesture, keyHint: _keyHint, badge, className, onClick: press,
+    onMouseDown, onPointerDown, onKeyDown, ...attributes
   } = props;
   // A busy button keeps the focus: it is not disabled, its press is dropped.
   const onClick = busy ? undefined : press;
@@ -32,7 +36,10 @@ const ButtonPart: React.FC<ButtonPartProps> = (props) => {
   const defaults = useButtonDefaults();
   const smallIcon = iconOnly && !!image && (small === true || defaults.small === true);
   // An entry of a menu is drawn by the menu, a button by the button.
-  const block = appearance === 'menu-item' ? 'tl-menu' : 'tl-button';
+  const asMenuItem = appearance === 'menu-item';
+  const block = asMenuItem ? 'tl-menu' : 'tl-button';
+  // A menu entry shows its key at the right of the label; aria-keyshortcuts announces it.
+  const menuKey = asMenuItem ? buttonKeyHint(props) : null;
 
   const classes = buttonClassName({
     appearance, danger, small: smallIcon, icon: iconOnly && !!image, current: active || (radio === true && checked === true), extra: className,
@@ -52,6 +59,7 @@ const ButtonPart: React.FC<ButtonPartProps> = (props) => {
       {showLabel && <span className={block + '__label'}>{label}</span>}
       {/* The space separates label and count in the accessible name; the flex layout does not draw it. */}
       {showLabel && badge && <>{' '}<StateBadge badge={badge} alone={false} /></>}
+      {menuKey !== null && <span className="tl-menu__value tl-type-body" aria-hidden="true">{menuKey}</span>}
     </>
   );
 

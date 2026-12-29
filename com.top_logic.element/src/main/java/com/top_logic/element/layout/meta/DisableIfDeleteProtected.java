@@ -7,20 +7,20 @@ package com.top_logic.element.layout.meta;
 
 import java.util.Map;
 
-import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.model.TLModelPart;
 import com.top_logic.model.annotate.DisplayAnnotations;
 import com.top_logic.model.annotate.TLDeleteProtected;
-import com.top_logic.tool.execution.ExecutabilityRule;
+import com.top_logic.tool.execution.ExecutabilityCheck;
 import com.top_logic.tool.execution.ExecutableState;
+import com.top_logic.tool.execution.service.ApprovalContext;
 
 /**
- * {@link ExecutabilityRule} that disables a command, if the {@link TLModelPart} model is
+ * {@link ExecutabilityCheck} that disables a command, if the {@link TLModelPart} model is
  * {@link TLDeleteProtected}.
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public final class DisableIfDeleteProtected implements ExecutabilityRule {
+public final class DisableIfDeleteProtected implements ExecutabilityCheck {
 
 	/**
 	 * Singleton {@link DisableIfDeleteProtected} instance.
@@ -32,7 +32,7 @@ public final class DisableIfDeleteProtected implements ExecutabilityRule {
 	}
 
 	@Override
-	public ExecutableState isExecutable(LayoutComponent aComponent, Object model, Map<String, Object> aSomeValues) {
+	public ExecutableState isExecutable(ApprovalContext context, Object model, Map<String, Object> aSomeValues) {
 		if ((model instanceof TLModelPart) && DisplayAnnotations.isDeleteProtected((TLModelPart) model)) {
 	        return ExecutableState.createDisabledState(I18NConstants.DELETE_PROTECTED);
 	    }

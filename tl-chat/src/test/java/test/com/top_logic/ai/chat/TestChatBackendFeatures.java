@@ -28,7 +28,6 @@ import com.top_logic.ai.chat.api.messages.AttachmentUploadReply;
 import com.top_logic.ai.chat.api.messages.ChatSendReply;
 import com.top_logic.ai.chat.api.messages.ChatSessionDetailResponse;
 import com.top_logic.ai.chat.api.messages.ConversationFeaturesDto;
-import com.top_logic.ai.chat.api.messages.SessionOpenReply;
 import com.top_logic.ai.chat.backend.AttachmentPolicy;
 import com.top_logic.ai.chat.backend.BackendFeatures;
 import com.top_logic.ai.chat.backend.BackendTurn;
@@ -37,8 +36,9 @@ import com.top_logic.ai.chat.backend.ConversationBackendService;
 import com.top_logic.ai.chat.backend.I18NConstants;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ChatThreads;
+import com.top_logic.ai.chat.layout.ConversationRuntimes;
 import com.top_logic.ai.chat.layout.ScriptedBackend;
-import com.top_logic.ai.chat.layout.TaskProgressTracker;
+import com.top_logic.ai.chat.layout.ConversationRuntime;
 import com.top_logic.ai.chat.view.ChatCommandDriver;
 import com.top_logic.ai.chat.view.ChatControl;
 import com.top_logic.ai.chat.view.ChatConversationControl;
@@ -105,7 +105,8 @@ public class TestChatBackendFeatures extends BasicTestCase {
 
 	private ChatCommandDriver.Conversation _conversation;
 
-	private TaskProgressTracker _window;
+	/** The conversation of {@link #_chat}. */
+	private ConversationRuntime _window;
 
 	private TLObject _subject;
 
@@ -123,9 +124,9 @@ public class TestChatBackendFeatures extends BasicTestCase {
 		_chat = (AgentSession) ChatHistoryService.createSession("Backend " + getName(), anna, ApprovalMode.MANUAL,
 			_subject);
 		HistoryUtils.updateSessionRevision();
-		_driver = new ChatCommandDriver("backendWindow", "backend-" + getName());
+		_driver = new ChatCommandDriver("backendWindow");
 		_conversation = _driver.conversation(anna);
-		_window = ChatCommandDriver.tracker(_conversation);
+		_window = ConversationRuntimes.of(_chat);
 	}
 
 	@Override
@@ -281,10 +282,10 @@ public class TestChatBackendFeatures extends BasicTestCase {
 
 		select(id());
 		assertAccepted(upload(internal, "bild.png"));
-		assertNotOfTypes(AttachmentPolicy.MODEL_READABLE, "daten.csv", upload(internal, "daten.csv"));
+		assertAccepted(upload(internal, "programm.exe"));
 
 		assertEquals(List.of("daten.csv"), fileNames(_conversation, id()));
-		assertEquals(List.of("bild.png"), fileNames(_conversation, internal));
+		assertEquals(List.of("bild.png", "programm.exe"), fileNames(_conversation, internal));
 	}
 
 	/**
@@ -304,7 +305,7 @@ public class TestChatBackendFeatures extends BasicTestCase {
 
 		// Without a subject, the framework's own agent answers the chat not created yet.
 		assertAccepted(upload(null, "bild.png"));
-		assertNotOfTypes(AttachmentPolicy.MODEL_READABLE, "daten.csv", upload(null, "daten.csv"));
+		assertAccepted(upload(null, "programm.exe"));
 	}
 
 	/**
@@ -324,7 +325,7 @@ public class TestChatBackendFeatures extends BasicTestCase {
 		}
 
 		AttachmentPolicyDto internal = subjectFeatures(_conversation).getAttachments();
-		assertEquals(AttachmentPolicy.MODEL_READABLE.types(), internal.getTypes());
+		assertEquals(AttachmentPolicy.ALL_FILES.types(), internal.getTypes());
 		assertEquals(AttachmentPolicy.MODEL_READABLE_MAX_FILE_SIZE, internal.getMaxFileSize());
 	}
 
@@ -354,8 +355,9 @@ public class TestChatBackendFeatures extends BasicTestCase {
 	public void testFeaturesOfTheOwnAgentCarryTheInternalPolicy() {
 		AttachmentPolicyDto policy = ChatTranscripts.featuresDto((ConversationBackend) null).getAttachments();
 
-		assertEquals(AttachmentPolicy.MODEL_READABLE.types(), policy.getTypes());
-		assertEquals("image/png,image/jpeg,image/gif,image/webp,application/pdf", policy.getAccept());
+		assertEquals(AttachmentPolicy.ALL_FILES.types(), policy.getTypes());
+		assertEquals(List.of(), policy.getTypeNames());
+		assertEquals("", policy.getAccept());
 		assertEquals(AttachmentPolicy.MODEL_READABLE_MAX_FILES, policy.getMaxFiles());
 		assertEquals(AttachmentPolicy.MODEL_READABLE_MAX_FILE_SIZE, policy.getMaxFileSize());
 		assertEquals(AttachmentPolicy.MODEL_READABLE_MAX_MESSAGE_SIZE, policy.getMaxMessageSize());
@@ -383,7 +385,8 @@ public class TestChatBackendFeatures extends BasicTestCase {
 		assertTrue(body, body.contains("\"regenerate\":true"));
 		assertTrue(body, body.contains("\"agentPicker\":true"));
 		assertTrue(body, body.contains("\"approvals\":true"));
-		assertFalse(body, body.contains("\":false"));
+		String features = body.substring(body.indexOf("\"features\":{"), body.indexOf("\"runs\":"));
+		assertFalse(features, features.contains("\":false"));
 	}
 
 	/**
@@ -434,7 +437,7 @@ public class TestChatBackendFeatures extends BasicTestCase {
 	/** Waits until no run of the test's chat is in flight, so that none outlives its test. */
 	private void awaitIdle() throws InterruptedException {
 		long deadline = System.currentTimeMillis() + TIMEOUT_MILLIS;
-		while (_window.hasActiveProcessingStateFor(id())) {
+		while (_window.isBusy()) {
 			assertTrue("The run did not end.", System.currentTimeMillis() < deadline);
 			Thread.sleep(20);
 		}
@@ -476,8 +479,8 @@ public class TestChatBackendFeatures extends BasicTestCase {
 
 	/** Opens the given chat in the conversation, as a pick from the chat list does. */
 	private void select(String sessionId) {
-		Map<String, Object> reply = command(ChatControl.CMD_SELECT_SESSION, Map.of(ChatControl.ARG_SESSION_ID, sessionId));
-		assertEquals(reply.toString(), Boolean.TRUE, reply.get(SessionOpenReply.OPENED__PROP));
+		_driver.open(_conversation, ChatHistoryService.findAnySessionById(sessionId));
+		assertEquals(sessionId, ChatCommandDriver.shownSessionId(_conversation));
 	}
 
 	private Map<String, Object> command(String name, Map<String, Object> arguments) {
@@ -508,6 +511,7 @@ public class TestChatBackendFeatures extends BasicTestCase {
 				AccessManager.Module.INSTANCE,
 				SecurityConfigurationService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE,
+				ConversationRuntimes.Module.INSTANCE,
 				AiToolAccessService.Module.INSTANCE,
 				LLMProviderService.Module.INSTANCE,
 				AgentRuntimeService.Module.INSTANCE,

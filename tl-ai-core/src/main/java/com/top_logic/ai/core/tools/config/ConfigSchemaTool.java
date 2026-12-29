@@ -20,8 +20,6 @@ import com.top_logic.basic.config.json.JsonConfigSchemaBuilder;
 import com.top_logic.basic.config.json.JsonConfigSchemaBuilder.SchemaResolver;
 import com.top_logic.basic.json.schema.JsonSchemaWriter;
 import com.top_logic.basic.json.schema.model.Schema;
-import com.top_logic.layout.editor.DynamicComponentDefinition;
-import com.top_logic.layout.editor.DynamicComponentService;
 
 /**
  * Tool for retrieving JSON Schema definitions for TopLogic configuration types.
@@ -39,7 +37,6 @@ import com.top_logic.layout.editor.DynamicComponentService;
  * <ul>
  * <li>Configuration interfaces (extending {@link ConfigurationItem})</li>
  * <li>Implementation classes (classes with a configuration constructor)</li>
- * <li>Layout template URIs ({@code toplogic://schema/layout-template/{name}})</li>
  * </ul>
  */
 public class ConfigSchemaTool {
@@ -48,11 +45,6 @@ public class ConfigSchemaTool {
 	 * The URI prefix for configuration schema references.
 	 */
 	public static final String SCHEMA_URI_PREFIX = "toplogic://schema/config/";
-
-	/**
-	 * The URI prefix for layout template schema references.
-	 */
-	public static final String LAYOUT_TEMPLATE_SCHEMA_URI_PREFIX = "toplogic://schema/layout-template/";
 
 	/**
 	 * Retrieves the JSON Schema for a TopLogic configuration type.
@@ -65,23 +57,17 @@ public class ConfigSchemaTool {
 	 * </p>
 	 *
 	 * @param typeReference
-	 *        Either a schema URI (e.g., {@code toplogic://schema/config/com.example.Service/Config}
-	 *        or {@code toplogic://schema/layout-template/{name}}) or a fully-qualified class name
-	 *        (e.g., {@code com.example.Service$Config}). In config URIs, inner classes use
-	 *        {@code /} as separator instead of {@code $}.
+	 *        Either a schema URI (e.g., {@code toplogic://schema/config/com.example.Service/Config})
+	 *        or a fully-qualified class name (e.g., {@code com.example.Service$Config}). In schema
+	 *        URIs, inner classes use {@code /} as separator instead of {@code $}.
 	 * @return The JSON Schema as a string, or an error message if the class cannot be found or is
 	 *         not a valid configuration type.
 	 */
-	@ToolMethod(description = "Get JSON Schema for a TopLogic configuration type or layout template. Accepts config schema URIs (toplogic://schema/config/...), layout template URIs (toplogic://schema/layout-template/{name}), or class names. Returns the schema with $ref URIs for nested types that can be resolved by calling this tool again.", mode = ToolMode.READ, group = ToolGroups.MODEL_READ, marking = AnswerMarking.NONE)
+	@ToolMethod(description = "Get JSON Schema for a TopLogic configuration type. Accepts schema URIs (toplogic://schema/config/...) or class names. Returns the schema with $ref URIs for nested types that can be resolved by calling this tool again.", mode = ToolMode.READ, group = ToolGroups.MODEL_READ, marking = AnswerMarking.NONE)
 	public String getConfigSchema(
-			@P("Schema URI (toplogic://schema/config/... or toplogic://schema/layout-template/{name}) or class name") String typeReference) {
+			@P("Schema URI (toplogic://schema/config/...) or class name") String typeReference) {
 
 		try {
-			// Handle layout template schema URIs
-			if (typeReference.startsWith(LAYOUT_TEMPLATE_SCHEMA_URI_PREFIX)) {
-				return buildLayoutTemplateSchema(typeReference);
-			}
-
 			// Extract class name from URI if needed
 			String className = extractClassName(typeReference);
 
@@ -168,44 +154,6 @@ public class ConfigSchemaTool {
 	}
 
 	/**
-	 * Builds a JSON Schema for a layout template's parameter descriptor.
-	 *
-	 * @param typeReference
-	 *        The full layout template schema URI.
-	 * @return The JSON Schema as a string.
-	 */
-	private String buildLayoutTemplateSchema(String typeReference) {
-		String templateName = typeReference.substring(LAYOUT_TEMPLATE_SCHEMA_URI_PREFIX.length());
-
-		DynamicComponentDefinition definition =
-			DynamicComponentService.getInstance().getComponentDefinition(templateName);
-
-		if (definition == null) {
-			return buildErrorJson("Layout template not found: " + templateName);
-		}
-
-		ConfigurationDescriptor templateDescriptor = definition.descriptor();
-
-		JsonConfigSchemaBuilder builder = new JsonConfigSchemaBuilder() {
-			@Override
-			protected String resolveTypeId(
-					ConfigurationDescriptor itemDescriptor,
-					Class<?> configInterface) {
-				if (itemDescriptor == templateDescriptor) {
-					return typeReference;
-				}
-				return super.resolveTypeId(itemDescriptor, configInterface);
-			}
-		}.setInline(true);
-		builder.setSchemaResolver(new ExternalSchemaResolver());
-
-		Schema schema = builder.buildConfigSchema(templateDescriptor);
-		schema.setId(typeReference);
-
-		return JsonSchemaWriter.toJson(schema, true);
-	}
-
-	/**
 	 * Builds the schema URI for a type.
 	 */
 	static String buildSchemaUri(Class<?> type) {
@@ -213,9 +161,10 @@ public class ConfigSchemaTool {
 	}
 
 	/**
-	 * Schema resolver that generates external URIs for nested configuration types.
+	 * Schema resolver that generates external URIs for nested configuration types, which
+	 * {@link ConfigSchemaTool#getConfigSchema(String)} resolves.
 	 */
-	static class ExternalSchemaResolver implements SchemaResolver {
+	public static class ExternalSchemaResolver implements SchemaResolver {
 
 		@Override
 		public String resolveConfigType(ConfigurationDescriptor descriptor) {

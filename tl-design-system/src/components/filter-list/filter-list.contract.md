@@ -48,6 +48,7 @@ offen ist) und bleibt dann sichtbar (`layout.contract.md`).
 | Kästchen | die der Auswahl (`choice.contract.md`) |
 | Anzahl, Wert ohne Treffer | `--tl-text-helper` |
 | Linie unter „Alle“, Linie über dem Fuß | `--tl-border-separator`, Breite `--tl-border-width-sm` |
+| Aktionen im Fuß auf reinen Finger-Geräten (`hover: none` und `pointer: coarse`) | mindestens `--tl-size-touch-target` hoch, wie die Zeilen darüber |
 | Abstände | Lücke der Zeilen `--tl-space-2xs`, Lücke im Fuß `--tl-space-xs` |
 
 ## Konformität

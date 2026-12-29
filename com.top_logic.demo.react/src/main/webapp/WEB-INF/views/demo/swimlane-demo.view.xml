@@ -31,72 +31,71 @@
 	<channels>
 		<channel name="selected"/>
 	</channels>
-	<split-panel
-		orientation="horizontal"
-		resizable="true"
-	>
-		<panes>
-			<pane
-				min-size="320"
-				size="70"
-				unit="%"
-			>
-				<panel>
-					<title>
-						<en>Swimlanes</en>
-						<de>Schwimmbahnen</de>
-					</title>
-					<data-grid
-						column="$ticket.get(`demo.tickets:Ticket#status`)"
-						columns="all(`demo.tickets:TicketStatus`)"
-						element-as="ticket"
-						element-channel="ticket"
-						items="all(`demo.tickets:Ticket`).sort(x -> y -> { ox = $x.get(`demo.tickets:Ticket#order`); oy = $y.get(`demo.tickets:Ticket#order`); c = compare(if($ox == null, 1000000, $ox), if($oy == null, 1000000, $oy)); if($c != 0, $c, compare($x.get(`demo.tickets:Ticket#name`), $y.get(`demo.tickets:Ticket#name`))); })"
-						observed-types="demo.tickets:Ticket"
-						on-reorder="count($objects.size()).foreach(i -> $objects[$i].set(`demo.tickets:Ticket#order`, $i))"
-						row="$ticket.get(`demo.tickets:Ticket#category`)"
-						rows="concat(['Bug', 'Feature', 'Question'], all(`demo.tickets:Ticket`).map(t -> $t.get(`demo.tickets:Ticket#category`))).filter(c -> $c != null).toSet().sort()"
-						selection="selected"
+	<adaptive-detail selection="selected">
+		<home-label>
+			<en>Swimlanes</en>
+			<de>Schwimmbahnen</de>
+		</home-label>
+		<selector
+			min-size="320"
+			size="70"
+			unit="%"
+		>
+			<panel>
+				<title>
+					<en>Swimlanes</en>
+					<de>Schwimmbahnen</de>
+				</title>
+				<data-grid
+					column="$ticket.get(`demo.tickets:Ticket#status`)"
+					columns="all(`demo.tickets:TicketStatus`)"
+					element-as="ticket"
+					element-channel="ticket"
+					items="all(`demo.tickets:Ticket`).sort(x -> y -> { ox = $x.get(`demo.tickets:Ticket#order`); oy = $y.get(`demo.tickets:Ticket#order`); c = compare(if($ox == null, 1000000, $ox), if($oy == null, 1000000, $oy)); if($c != 0, $c, compare($x.get(`demo.tickets:Ticket#name`), $y.get(`demo.tickets:Ticket#name`))); })"
+					observed-types="demo.tickets:Ticket"
+					on-reorder="count($objects.size()).foreach(i -> $objects[$i].set(`demo.tickets:Ticket#order`, $i))"
+					row="$ticket.get(`demo.tickets:Ticket#category`)"
+					rows="concat(['Bug', 'Feature', 'Question'], all(`demo.tickets:Ticket`).map(t -> $t.get(`demo.tickets:Ticket#category`))).filter(c -> $c != null).toSet().sort()"
+					selection="selected"
+				>
+					<card>
+						<view-ref view="board/ticket-card.view.xml">
+							<bind
+								channel="ticket"
+								to="ticket"
+							/>
+						</view-ref>
+					</card>
+					<drag kind="ticket"/>
+					<drop
+						accept="ticket"
+						as="tickets"
 					>
-						<card>
-							<view-ref view="board/ticket-card.view.xml">
-								<bind
-									channel="ticket"
-									to="ticket"
-								/>
-							</view-ref>
-						</card>
-						<drag kind="ticket"/>
-						<drop
-							accept="ticket"
-							as="tickets"
-						>
-							<with-transaction>
-								<execute-script function="$tickets.foreach(t -> { $t.set(`demo.tickets:Ticket#status`, $column); $t.set(`demo.tickets:Ticket#category`, $row); })"/>
-							</with-transaction>
-						</drop>
-					</data-grid>
-				</panel>
-			</pane>
-			<pane
-				size="30"
-				unit="%"
-			>
-				<panel>
-					<title>
-						<en>Ticket</en>
-						<de>Ticket</de>
-					</title>
-					<form
-						input="selected"
-						with-inset="true"
-					>
-						<field attribute="name"/>
-						<field attribute="status"/>
-						<field attribute="category"/>
-					</form>
-				</panel>
-			</pane>
-		</panes>
-	</split-panel>
+						<with-transaction>
+							<execute-script function="$tickets.foreach(t -> { $t.set(`demo.tickets:Ticket#status`, $column); $t.set(`demo.tickets:Ticket#category`, $row); })"/>
+						</with-transaction>
+					</drop>
+				</data-grid>
+			</panel>
+		</selector>
+		<detail
+			size="30"
+			unit="%"
+		>
+			<panel>
+				<title>
+					<en>Ticket</en>
+					<de>Ticket</de>
+				</title>
+				<form
+					input="selected"
+					with-inset="true"
+				>
+					<field attribute="name"/>
+					<field attribute="status"/>
+					<field attribute="category"/>
+				</form>
+			</panel>
+		</detail>
+	</adaptive-detail>
 </view>

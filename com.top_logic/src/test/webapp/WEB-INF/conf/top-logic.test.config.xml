@@ -18,7 +18,6 @@
 		<config service-class="com.top_logic.layout.scripting.recorder.ref.ValueNamingSchemeRegistry">
 			<instance class="com.top_logic.layout.scripting.recorder.ref.ValueNamingSchemeRegistry">
 				<schemes>
-					<scheme type="java.lang.Object" provider="test.com.top_logic.layout.scripting.recorder.ref.FakeValueNamingScheme" />
 				</schemes>
 			</instance>
 		</config>
@@ -67,30 +66,6 @@
 			</instance>
 		</config>
 	
-	    <config service-class="com.top_logic.tool.export.ExportQueueManager">
-			<instance class="com.top_logic.tool.export.ExportQueueManager">
-				<queue-managers>
-					<queue-manager key="Test" value="technology:WORD;duration:LONG" />
-				</queue-managers>
-			</instance>
-		</config>
-	
-		<config service-class="com.top_logic.tool.export.ExportHandlerRegistry">
-			<instance class="com.top_logic.tool.export.ExportHandlerRegistry">
-				<export-handlers>
-					<export-handler name="TestedExportHandler" handler="test.com.top_logic.tool.export.AbstractExportTest$TestedExportHandler" />
-					<export-handler name="TestedWaitingExportHandler" handler="test.com.top_logic.tool.export.AbstractExportTest$TestedWaitingExportHandler" />
-					<export-handler name="TestedLongWaitingExportHandler" handler="test.com.top_logic.tool.export.AbstractExportTest$TestedLongWaitingExportHandler" />
-					<export-handler name="TestedFailingExportHandler" handler="test.com.top_logic.tool.export.AbstractExportTest$TestedFailingExportHandler" />
-					<export-handler name="TestedErrorExportHandler" handler="test.com.top_logic.tool.export.AbstractExportTest$TestedErrorExportHandler" />
-					<export-handler name="TestedLongWordHandler" handler="test.com.top_logic.tool.export.AbstractExportTest$TestedLongWordHandler" />
-					<export-handler name="TestedShortWordHandler" handler="test.com.top_logic.tool.export.AbstractExportTest$TestedShortWordHandler" />
-					<export-handler name="TestedShortPptHandler" handler="test.com.top_logic.tool.export.AbstractExportTest$TestedShortPptHandler" />
-					<export-handler name="TestedUserExportHandler" handler="test.com.top_logic.tool.export.AbstractExportTest$TestedUserExportHandler" />
-				</export-handlers>
-			</instance>
-		</config>
-				
 		<config service-class="com.top_logic.base.services.CurrencySystem">
 			<instance class="com.top_logic.base.services.CurrencySystem"
 				system-currency="EUR"
@@ -163,190 +138,12 @@
 			</instance>
 		</config>
 
-        <config service-class="com.top_logic.layout.table.model.TableConfigurationFactory">
-			<instance>
-				<table-defaults pageSizeOptions="20,40,all">
-				</table-defaults>
-			</instance>
-		</config>
-
 		<config service-class="com.top_logic.basic.thread.ThreadContextManager">
 			<instance class="com.top_logic.util.MultiKBContextManager" />
 		</config>
 
 		<config service-class="com.top_logic.base.cluster.ClusterManager">
 			<instance class="test.com.top_logic.base.cluster.ClusterManagerForTest" />
-		</config>
-
-		<config service-class="com.top_logic.tool.execution.ExecutabilityRuleManager">
-			<instance>
-				<definitions>
-					<definition id="TestAbstractCommandHandlerNotConfigured">
-						<executability>
-							<rule class="test.com.top_logic.tool.boundsec.TestAbstractCommandHandler$TestingRuleNotConfigured"/>
-						</executability>
-					</definition>
-					
-					<definition id="TestExecutabilityRuleManagerCombined">
-						<executability>
-							<rule class="test.com.top_logic.tool.execution.TestExecutabilityRuleManager$TestedExecutabilityRule"/>
-							<reference rule-id="TestAbstractCommandHandlerNotConfigured"/>
-							<rule class="test.com.top_logic.tool.boundsec.TestAbstractCommandHandler$TestingRuleConfigured" 
-								my-property="combinedValue"/>
-						</executability>
-					</definition>
-					
-					<definition id="TestExecutabilityRuleManagerReference">
-						<executability>
-							<reference rule-id="TestExecutabilityRuleManagerReference1"/>
-						</executability>
-					</definition>
-					
-					<definition id="TestExecutabilityRuleManagerReference1">
-						<executability>
-							<reference rule-id="TestExecutabilityRuleManagerReference2"/>
-						</executability>
-					</definition>
-					
-					<definition id="TestExecutabilityRuleManagerReference2">
-						<executability>
-							<reference rule-id="TestExecutabilityRuleManagerReference3"/>
-						</executability>
-					</definition>
-					
-					<definition id="TestExecutabilityRuleManagerReference3">
-						<executability>
-							<rule class="test.com.top_logic.tool.execution.TestExecutabilityRuleManager$TestedExecutabilityRule"/>
-						</executability>
-					</definition>
-					
-					<definition id="TestExecutabilityRuleManagerCompact1" executability="test.com.top_logic.tool.execution.TestExecutabilityRuleManager$TestedExecutabilityRule"/>
-					<definition id="TestExecutabilityRuleManagerCompact2" executability="TestExecutabilityRuleManagerCompact1"/>
-					<definition id="TestExecutabilityRuleManagerCompact3" executability="TestExecutabilityRuleManagerCompact2, test.com.top_logic.tool.boundsec.TestAbstractCommandHandler$TestingRuleConfigured"/>
-					
-					<definition id="TestExecutabilityRuleManagerEmpty" executability=""/>
-				</definitions>
-			</instance>
-		</config>
-        
-		<config service-class="com.top_logic.tool.boundsec.CommandHandlerFactory">
-			<instance>
-				<cliques>
-					<!-- Test configuration for test.com.top_logic.layout.basic.TestCommandCommandHandler.testCliqueOverride() -->
-					<group name="basic-edit">
-						<cliques>
-							<clique name="apply" config:operation="remove"/>
-						</cliques>
-					</group>
-					<group name="additional-edit">
-						<cliques>
-							<clique name="apply" config:operation="add" config:position="before" config:reference="additional-apply"
-								image="/icons/saveButtonIcon.png" disabledImage="/icons/saveButtonIconDisabled.png"
-							/>
-						</cliques>
-					</group>
-					<!-- Test configuration for test.com.top_logic.layout.toolbar.TestDefaultToolbar -->
-					<group name="TestDefaultToolbar_Group0" />
-					<group name="TestDefaultToolbar_Group1" />
-					<group name="TestDefaultToolbar_Group2" />
-					<group name="TestDefaultToolbar_Group3" />
-					<group name="TestDefaultToolbar_Group4" />
-				</cliques>
-				
-				<handlers>
-					<handler id="createFolder" class="com.top_logic.knowledge.gui.layout.webfolder.CreateFolderHandler"/>
-					<handler id="download" class="com.top_logic.knowledge.gui.layout.webfolder.DownloadHandler"/>
-					<handler id="addToClipboard" class="com.top_logic.knowledge.gui.layout.webfolder.AddToClipboardHandler"/>
-					<handler id="deleteObject" class="com.top_logic.knowledge.gui.layout.webfolder.DeleteHandler"/>
-					<handler id="gotoCmd" class="com.top_logic.tool.boundsec.commandhandlers.GotoHandler"
-						clique="internal"
-					/>
-					<handler id="exportPowerpoint" class="com.top_logic.tool.export.PowerpointExportHandler"/>
-					<handler id="exportExcel" class="com.top_logic.tool.export.ExcelExportHandler"/>
-					<handler id="closeModalDialog" class="com.top_logic.tool.boundsec.CloseModalDialogCommandHandler"/>
-					<handler id="assistentForward" class="com.top_logic.tool.boundsec.assistent.commandhandler.ForwardAssistentCommandHandler"/>
-					<handler id="assistentBackward" class="com.top_logic.tool.boundsec.assistent.commandhandler.BackwardAssistentCommandHandler"/>
-					<handler id="assistentCancel" class="com.top_logic.tool.boundsec.assistent.commandhandler.CancelAssistentCommandHandler"/>
-					<handler id="assistentFinish" class="com.top_logic.tool.boundsec.assistent.commandhandler.FinishAssistentCommandHandler"/>
-					<handler id="applyRole" class="com.top_logic.tool.boundsec.gui.EditRoleComponent$ApplyRoleCommand"/>
-					<handler id="deleteRole" class="com.top_logic.tool.boundsec.gui.EditRoleComponent$DeleteRoleCommand"/>
-					<handler id="newRole" class="com.top_logic.tool.boundsec.gui.EditRoleComponent$NewRoleCommand"/>
-					<handler id="applyPersonGroup" class="com.top_logic.knowledge.gui.layout.person.PersonGroupComponent$ApplyPersonGroupCommand"/>
-					<handler id="savePersonGroup" class="com.top_logic.knowledge.gui.layout.person.PersonGroupComponent$SavePersonGroupCommand"/>
-					<handler id="switchToAJAXEdit" class="com.top_logic.layout.form.component.SwitchEditCommandHandler"/>
-					
-					<handler id="ChoiceChartCommand" class="com.top_logic.base.chart.component.ChoiceJFreeChartComponent$ChoiceChartCommand"/>
-					<handler id="refreshFilters" class="com.top_logic.base.chart.flex.control.FilterRefreshCommandHandler"/>
-					
-					<handler id="TestIntrinsicCommands" 
-						class="test.com.top_logic.tool.boundsec.TestAbstractCommandHandler$TestingCommand"/>
-					<handler id="TestAbstractCommandHandlerDefaults" 
-						class="test.com.top_logic.tool.boundsec.TestAbstractCommandHandler$TestingCommand"/>
-					<handler id="TestAbstractCommandHandlerConfigured" 
-						class="test.com.top_logic.tool.boundsec.TestAbstractCommandHandler$TestingCommand"
-						group="System"
-						confirmation="com.top_logic.tool.boundsec.confirm.DefaultConfirmation"
-						resourceKey="my.resource.key" 
-						image="/my-image.png" 
-						disabledImage="/my-disabled-image.png" 
-					/>
-					<handler id="TestAbstractCommandHandlerLegacyDefaults" 
-						class="test.com.top_logic.tool.boundsec.TestAbstractCommandHandler$TestingCommandLegacy"/>
-					<handler id="TestAbstractCommandHandlerLegacyConfigured" 
-						class="test.com.top_logic.tool.boundsec.TestAbstractCommandHandler$TestingCommandLegacy"
-						group="System"
-						confirmation=""
-						resourceKey="my.resource.key" 
-					>
-						<executability>
-							<rule class="test.com.top_logic.tool.boundsec.TestAbstractCommandHandler$TestingRuleConfigured" 
-								my-property="localValue"/>
-						</executability>
-						<checkScopeProvider class="test.com.top_logic.tool.boundsec.TestAbstractCommandHandler$TestingProviderConfigured" 
-							provider-property="localValue"/>
-					</handler>
-					<handler id="TestAbstractCommandHandlerGlobalRule" 
-						class="test.com.top_logic.tool.boundsec.TestAbstractCommandHandler$TestingCommand">
-
-						<executability>
-							<reference rule-id="TestAbstractCommandHandlerNotConfigured"/>
-						</executability>
-					</handler>
-					<handler id="TestAbstractCommandHandlerInlineRule" 
-						class="test.com.top_logic.tool.boundsec.TestAbstractCommandHandler$TestingCommand">
-
-						<executability>
-							<rule class="test.com.top_logic.tool.boundsec.TestAbstractCommandHandler$TestingRuleConfigured" 
-								my-property="localValue"/>
-						</executability>
-					</handler>
-					<handler id="TestAbstractCommandHandlerInlineRuleNotConfigured" 
-						class="test.com.top_logic.tool.boundsec.TestAbstractCommandHandler$TestingCommand">
-
-						<!-- Does not work, since inline configured rules must have a configuration constructor. -->
-						<!-- 
-						<executability>
-							<rule class="test.com.top_logic.tool.boundsec.TestAbstractCommandHandler$TestingRuleNotConfigured" />
-						</executability>
-						 -->
-						<checkScopeProvider class="test.com.top_logic.tool.boundsec.TestAbstractCommandHandler$TestingProviderNotConfigured" />
-					</handler>
-					<handler id="TestAbstractCommandHandlerModifyCommandModel" 
-						class="test.com.top_logic.tool.boundsec.TestAbstractCommandHandler$TestingCommandChangeModel">
-					</handler>
-				</handlers>
-			</instance>		
-		</config>
-	
-		<config service-class="com.top_logic.base.services.simpleajax.RequestLockFactory">
-			<instance>
-				<reorder-timeout>257</reorder-timeout>
-				<reader-waiting-time>3000</reader-waiting-time>
-				<writer-waiting-time>3000</writer-waiting-time>
-
-				<!-- Make testing more easy: No seeding. -->
-				<seed-limit>1</seed-limit>
-			</instance>
 		</config>
 
 		<config service-class="com.top_logic.util.sched.Scheduler">
@@ -459,7 +256,6 @@
 		<config service-class="com.top_logic.layout.scripting.recorder.ref.ModelResolver">
 			<instance>
 				<schemes>
-					<scheme class="test.com.top_logic.layout.scripting.recorder.ref.FakeModelNamingScheme"/>
 				</schemes>
 			</instance>
 		</config>
@@ -481,18 +277,14 @@
 				<entry value="deferredBoot.jsp" />
 				<entry value="enterApplicationPassword.jsp" />
 				<entry value="setupApplicationPassword.jsp" />
-				<entry value="jsp/administration/UnallowedAccess.jsp" />
-				<entry value="jsp/display/error/dumpRequest.inc.jsp" />
 				<entry value="jsp/display/error/404ErrorPage.jsp" />
-				<entry value="jsp/display/error/NoXssProtection.jsp" />
+				<entry value="jsp/display/error/ThrowableErrorPage.jsp" />
 				<entry value="jsp/main/buzzyPage.jsp" />
 				<entry value="jsp/main/LoginErrorPage_noCookies.jsp" />
 				<entry value="jsp/main/LoginErrorPage_unknownAccount.jsp" />
 				<entry value="jsp/main/LogoutPage.jsp" />
 				<entry value="index.jsp" />
 				<entry value="SystemState.jsp" />
-				<entry value="administration/maintenance/benchmark"/>
-				<entry value="layout/webfolder"/>
 			</ignore>
 			<content-checkers>
 				<checker class="test.com.top_logic.util.CheckTLJSPContent"/>
@@ -528,20 +320,12 @@
 		
 		<config config:interface="test.com.top_logic.basic.TestComment$Config">
 			<ignore>
-				<entry value="com.top_logic.base.search.parser" />
 				<entry value="com.top_logic.tool.equationparser.parser" />
 				<entry value="com.top_logic.basic.version.model" />
 				<entry value="com.top_logic.html.template.parser" />
 				<entry value="com.top_logic.mig.util.HSLColor" />
 				<entry value="com.top_logic.base.discovery.catalog" />
 				<entry value="com.top_logic.html.template.entities" />
-			</ignore>
-		</config>
-		
-		<config config:interface="test.com.top_logic.basic.TestNameClashClassVsPackage$Config">
-			<ignore>
-				<entry value="com.top_logic.layout.form.values.edit.editor" />
-				<entry value="com.top_logic.tool.boundsec.securityObjectProvider" />
 			</ignore>
 		</config>
 	</configs>

@@ -18,6 +18,7 @@ import com.top_logic.ai.core.agent.approval.ApprovalCallback;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.execution.AgentEnvironment;
 import com.top_logic.ai.core.execution.AgentRunner;
+import com.top_logic.ai.core.execution.UsageScope;
 import com.top_logic.ai.core.message.Conversation;
 import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.UserMessage;
@@ -80,14 +81,28 @@ final class InfrastructureAgent {
 	}
 
 	/**
+	 * The {@link Invocation} whose runs are booked under the given scope: only the feature the agent
+	 * works for knows what its requests are made for.
+	 *
+	 * @see #run(String, String, CancellationToken, UsageScope)
+	 */
+	static Invocation bookedOn(UsageScope usageScope) {
+		return (agentName, text, cancellationToken) -> run(agentName, text, cancellationToken, usageScope);
+	}
+
+	/**
 	 * Runs the agent on the calling thread, see {@link Invocation#run}.
 	 *
+	 * @param usageScope
+	 *        What the requests of the run are booked on. A conversation it names is one the run works
+	 *        for; the run gets no access to it.
 	 * @throws com.top_logic.ai.core.security.ToolSecurityException
 	 *         If the account may not use what the agent runs with, the model or an MCP server.
 	 * @throws com.top_logic.ai.core.limits.RunLimitExceededException
 	 *         If the account has reached a limit of the installation.
 	 */
-	static String run(String agentName, String text, CancellationToken cancellationToken) {
+	static String run(String agentName, String text, CancellationToken cancellationToken,
+			UsageScope usageScope) {
 		Conversation conversation = new Conversation();
 		conversation.add(new UserMessage(UUID.randomUUID().toString(), Instant.now(),
 			List.of(new TextContent(text))));
@@ -109,7 +124,7 @@ final class InfrastructureAgent {
 				RunSecurity.contextFor(
 					new RunPrincipal(TLContext.currentUser(), RunEntryPoint.INTERNAL, false))
 					.withoutAgentChoice(),
-				ApprovalCallback.AUTO_APPROVE, transaction, cancellationToken);
+				ApprovalCallback.AUTO_APPROVE, transaction, cancellationToken).withUsageScope(usageScope);
 			return AgentRunner.run(agentName, conversation, null, context, environment.logListener(),
 				null, ephemeralLog, null, null).response();
 		}

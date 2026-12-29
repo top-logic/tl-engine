@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.TimeZone;
+import java.util.function.Predicate;
 
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.time.CalendarUtil;
@@ -60,10 +61,11 @@ public class CalendarViewControl extends ReactControl {
 		YEAR;
 	}
 
-	/** Navigation direction sent by the client. */
-	private static final String DIR_PREV = "PREV";
+	/** Value of {@link #ARG_DIRECTION}: to the interval before the displayed one. */
+	public static final String DIR_PREV = "PREV";
 
-	private static final String DIR_NEXT = "NEXT";
+	/** Value of {@link #ARG_DIRECTION}: to the interval after the displayed one. */
+	public static final String DIR_NEXT = "NEXT";
 
 	private static final String DIR_TODAY = "TODAY";
 
@@ -90,12 +92,14 @@ public class CalendarViewControl extends ReactControl {
 
 	private static final String LOCALE = "locale";
 
-	private static final String EVENTS = "events";
+	/** State key holding the events of the displayed interval. */
+	public static final String EVENTS = "events";
 
 	private static final String EDITABLE = "editable";
 
 	// Event field keys (part of the EVENTS state).
-	private static final String EVENT_ID = "id";
+	/** Key of an entry of {@link #EVENTS}: the ID the client names the event by. */
+	public static final String EVENT_ID = "id";
 
 	private static final String EVENT_START = "start";
 
@@ -103,7 +107,8 @@ public class CalendarViewControl extends ReactControl {
 
 	private static final String EVENT_ALL_DAY = "allDay";
 
-	private static final String EVENT_TITLE = "title";
+	/** Key of an entry of {@link #EVENTS}: the title of the event. */
+	public static final String EVENT_TITLE = "title";
 
 	private static final String EVENT_TOOLTIP = "tooltip";
 
@@ -111,39 +116,54 @@ public class CalendarViewControl extends ReactControl {
 
 	private static final String EVENT_COLOR = "color";
 
-	private static final String EVENT_MOVABLE = "movable";
+	/**
+	 * Key of an entry of {@link #EVENTS}: <code>true</code> for an event that is
+	 * {@link #isLocked(Object) locked}, absent for any other.
+	 */
+	public static final String EVENT_LOCKED = "locked";
+
+	/** Key of an entry of {@link #EVENTS}: whether the user can move the event. */
+	public static final String EVENT_MOVABLE = "movable";
 
 	private static final String EVENT_RESIZABLE = "resizable";
 
-	private static final String EVENT_SELECTED = "selected";
+	/** Key of an entry of {@link #EVENTS}: whether the event is the selected one. */
+	public static final String EVENT_SELECTED = "selected";
 
 	// Command names (client -> control).
-	private static final String CMD_NAVIGATE = "navigate";
+	/** The command displaying another interval, see {@link #ARG_DIRECTION}. */
+	public static final String CMD_NAVIGATE = "navigate";
 
 	private static final String CMD_GOTO = "goto";
 
 	private static final String CMD_SWITCH_GRANULARITY = "switchGranularity";
 
-	private static final String CMD_SELECT_EVENT = "selectEvent";
+	/** The command selecting the event {@link #ARG_EVENT_ID}. */
+	public static final String CMD_SELECT_EVENT = "selectEvent";
 
 	private static final String CMD_MOVE_EVENT = "moveEvent";
 
 	private static final String CMD_RESIZE_EVENT = "resizeEvent";
 
-	private static final String CMD_CREATE_SLOT = "createSlot";
+	/** The command creating an event from {@link #ARG_START} to {@link #ARG_END}. */
+	public static final String CMD_CREATE_SLOT = "createSlot";
 
 	// Command argument keys.
-	private static final String ARG_DIRECTION = "direction";
+	/** Argument of {@link #CMD_NAVIGATE}: where to. */
+	public static final String ARG_DIRECTION = "direction";
 
 	private static final String ARG_DATE = "date";
 
 	private static final String ARG_GRANULARITY = "granularity";
 
-	private static final String ARG_EVENT_ID = "eventId";
+	/** Argument of a command on an event: its {@link #EVENT_ID}. */
+	public static final String ARG_EVENT_ID = "eventId";
 
-	private static final String ARG_START = "start";
+	/** Argument of a command placing an event: its start in milliseconds. */
+	public static final String ARG_START = "start";
 
-	private static final String ARG_END = "end";
+	/** Argument of a command placing an event: its end in milliseconds. */
+	public static final String ARG_END = "end";
 
 	private static final String ARG_ALL_DAY = "allDay";
 
@@ -170,6 +190,9 @@ public class CalendarViewControl extends ReactControl {
 	private boolean _editable = true;
 
 	private Object _selectedKey;
+
+	/** @see #setSelectable(Predicate) */
+	private Predicate<Object> _selectable;
 
 	private final Map<String, CalendarEvent> _eventsById = new LinkedHashMap<>();
 
@@ -350,6 +373,45 @@ public class CalendarViewControl extends ReactControl {
 		}
 	}
 
+	/**
+	 * The business object of the selected event, also while the displayed interval does not contain
+	 * the event; <code>null</code> if nothing is selected.
+	 */
+	public Object getSelectedBusinessObject() {
+		return _selectedKey;
+	}
+
+	/**
+	 * Restricts which events the user can select.
+	 *
+	 * <p>
+	 * An event whose business object the condition refuses is displayed, but a click on it leaves the
+	 * selection as it is. Whether it can be moved or resized is decided by the event alone, see
+	 * {@link CalendarEvent#isMovable()} and {@link CalendarEvent#isResizable()}.
+	 * </p>
+	 *
+	 * <p>
+	 * An event that is locked while it is selected stays selected until the owner of the control
+	 * takes it out by {@link #setSelectedBusinessObject(Object)}.
+	 * </p>
+	 *
+	 * @param selectable
+	 *        Accepts the business objects that can be selected, <code>null</code> for all objects.
+	 *        Asked whenever the events are displayed.
+	 */
+	public void setSelectable(Predicate<Object> selectable) {
+		_selectable = selectable;
+		rebuild();
+	}
+
+	/**
+	 * Whether the event of the given business object cannot be {@link #setSelectable(Predicate)
+	 * selected}.
+	 */
+	public boolean isLocked(Object businessObject) {
+		return _selectable != null && businessObject != null && !_selectable.test(businessObject);
+	}
+
 	private void rebuild() {
 		buildState();
 	}
@@ -409,6 +471,9 @@ public class CalendarViewControl extends ReactControl {
 			state.put(EVENT_MOVABLE, Boolean.valueOf(_editable && event.isMovable()));
 			state.put(EVENT_RESIZABLE, Boolean.valueOf(_editable && event.isResizable()));
 			state.put(EVENT_SELECTED, Boolean.valueOf(isSelected(event)));
+			if (isLocked(event.getBusinessObject())) {
+				state.put(EVENT_LOCKED, Boolean.TRUE);
+			}
 			result.add(state);
 		}
 		return result;
@@ -625,6 +690,9 @@ public class CalendarViewControl extends ReactControl {
 	void handleSelectEvent(Map<String, Object> args) {
 		String eventId = (String) args.get(ARG_EVENT_ID);
 		CalendarEvent event = eventId != null ? _eventsById.get(eventId) : null;
+		if (event != null && isLocked(event.getBusinessObject())) {
+			return;
+		}
 		if (applySelection(event != null ? event.getBusinessObject() : null)) {
 			rebuild();
 		}
@@ -634,6 +702,11 @@ public class CalendarViewControl extends ReactControl {
 	 * Updates the selected business object and notifies the {@link SelectionListener}, without
 	 * rebuilding the client state.
 	 *
+	 * <p>
+	 * A selection the listener refuses by an exception - unsaved changes the selection would
+	 * replace, say - restores the one before and propagates.
+	 * </p>
+	 *
 	 * @param key
 	 *        The newly selected business object, or <code>null</code> to clear.
 	 * @return Whether the selection actually changed.
@@ -642,9 +715,15 @@ public class CalendarViewControl extends ReactControl {
 		if (equalKeys(_selectedKey, key)) {
 			return false;
 		}
+		Object before = _selectedKey;
 		_selectedKey = key;
 		if (_selectionListener != null) {
-			_selectionListener.selectionChanged(key);
+			try {
+				_selectionListener.selectionChanged(key);
+			} catch (RuntimeException ex) {
+				_selectedKey = before;
+				throw ex;
+			}
 		}
 		return true;
 	}
@@ -686,7 +765,7 @@ public class CalendarViewControl extends ReactControl {
 		if (start != null && end != null) {
 			CalendarEvent created =
 				_model.createEvent(new Date(start.longValue()), new Date(end.longValue()), allDay, title);
-			if (created != null) {
+			if (created != null && !isLocked(created.getBusinessObject())) {
 				// Select the freshly created event so its detail view opens immediately.
 				applySelection(created.getBusinessObject());
 			}

@@ -211,7 +211,7 @@ starts over with the password.
   `EnableMultiFactorAuthenticationDialog.informMFARequired` / `informMFAOptional`;
   `CheckOTPDialog`, `EnableMultiFactorAuthenticationDialog` and the `ChangePasswordDialog` of an
   expired password get it through `setDeadline(...)` and check it in their apply command
-  (`LoginDeadline.check(...)`). Declining the optional set-up logs the new account in only before
+  (`LoginDialogDeadline.check(...)`). Declining the optional set-up logs the new account in only before
   the deadline. Opened from the personal settings (`EnableMFACommand`), the dialogs have no
   deadline.
 - React UI: the time of a `LoginFlow` starts when it begins and covers all its steps - second factor,

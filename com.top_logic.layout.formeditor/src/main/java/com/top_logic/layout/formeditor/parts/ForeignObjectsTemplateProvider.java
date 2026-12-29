@@ -41,6 +41,7 @@ import com.top_logic.layout.form.template.model.Member;
 import com.top_logic.layout.form.template.model.Templates;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.table.ConfigKey;
+import com.top_logic.layout.table.LayoutConfigKey;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.mig.html.layout.MainLayout;
 import com.top_logic.model.TLClass;
@@ -115,14 +116,14 @@ public class ForeignObjectsTemplateProvider extends AbstractFormElementProvider<
 	@Override
 	protected HTMLTemplateFragment createDisplayTemplate(FormEditorContext context) {
 		TLClass targetType = OptionalTypeTemplateParameters.resolve(getConfig());
-		FormDefinitionTemplateProvider globalLayout = TypedConfigUtil.createInstance(getConfig().getLayout());
+		FormDefinitionTemplateProvider globalLayout = (FormDefinitionTemplateProvider) TypedConfigUtil.createInstance(getConfig().getLayout());
 		TLObject model = context.getModel();
 		// Note: A TL-Script computing the items delivers only those objects the current user is
 		// allowed to read, see com.top_logic.model.search.script.ScriptImplementation.
 		Collection<? extends TLObject> objects = _items.getItems(model);
 		HTMLTemplateFragment[] templates = new HTMLTemplateFragment[objects.size()];
 		FormContainer contentGroup = context.getContentGroup();
-		ConfigKey personalizationKey = ConfigKey.field(contentGroup);
+		ConfigKey personalizationKey = LayoutConfigKey.field(contentGroup);
 		personalizationKey = ConfigKey.derived(personalizationKey, "foreignObjects");
 		boolean noSeparateGroup = getConfig().isNoSeparateGroup();
 		int index = 0;
@@ -151,7 +152,7 @@ public class ForeignObjectsTemplateProvider extends AbstractFormElementProvider<
 			} else {
 				TypedForm typedForm = TypedForm.lookup(null, item);
 				FormDefinitionTemplateProvider localLayout =
-					TypedConfigUtil.createInstance(typedForm.getFormDefinition());
+					(FormDefinitionTemplateProvider) TypedConfigUtil.createInstance(typedForm.getFormDefinition());
 				innerContext = new FormEditorContext.Builder(context)
 					.formType(typedForm.getFormType())
 					.concreteType(typedForm.getDisplayedType())
@@ -232,7 +233,7 @@ public class ForeignObjectsTemplateProvider extends AbstractFormElementProvider<
 		ForeignObjects config = getConfig();
 
 		TLClass targetType = OptionalTypeTemplateParameters.resolve(config);
-		FormDefinitionTemplateProvider layout = TypedConfigUtil.createInstance(config.getLayout());
+		FormDefinitionTemplateProvider layout = (FormDefinitionTemplateProvider) TypedConfigUtil.createInstance(config.getLayout());
 
 		HTMLTemplateFragment legend;
 		if (targetType != null) {

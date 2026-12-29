@@ -127,9 +127,16 @@ public abstract class AbstractNavigationTest extends BasicTestCase {
 	/** The item of the {@link #SIDEBAR_VIEW} embedding the {@link #ITEM_VIEW}. */
 	protected static final String SIDEBAR_GUARDED = "guarded";
 
+	/**
+	 * A root view displaying the {@link #ITEM_VIEW} on the tab {@link #TAB_SECOND} of a tab bar, and
+	 * in a popover after it. The tab {@link #TAB_FIRST} holds the {@link #OTHER_VIEW}.
+	 */
+	protected static final String OVERLAY_VIEW = "nav-overlay-root.view.xml";
+
 	/** The view files of the scenario. */
 	private static final String[] FIXTURES = {
-		ROOT_VIEW, ITEM_VIEW, HOME_VIEW, FRAME_VIEW, DETAIL_VIEW, OTHER_VIEW, ORPHAN_VIEW, SIDEBAR_VIEW };
+		ROOT_VIEW, ITEM_VIEW, HOME_VIEW, FRAME_VIEW, DETAIL_VIEW, OTHER_VIEW, ORPHAN_VIEW, SIDEBAR_VIEW,
+		OVERLAY_VIEW };
 
 	private File _webapp;
 

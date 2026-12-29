@@ -13,13 +13,15 @@ import java.util.function.Supplier;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.TypedConfiguration;
-import com.top_logic.element.layout.meta.TLEnumerationFormBuilder;
-import com.top_logic.element.layout.meta.TLModuleFormBuilder;
-import com.top_logic.element.layout.meta.TLPropertyFormBuilder;
-import com.top_logic.element.layout.meta.TLReferenceFormBuilder;
-import com.top_logic.element.layout.meta.TLStructuredTypeFormBuilder;
-import com.top_logic.element.layout.meta.TLStructuredTypePartFormBuilder;
-import com.top_logic.element.layout.meta.TLStructuredTypePartFormBuilder.PartModel;
+import com.top_logic.element.layout.meta.TLEnumerationEditModel;
+import com.top_logic.element.layout.meta.TLModuleEditModel;
+import com.top_logic.element.layout.meta.TLPropertyEditModel;
+import com.top_logic.element.layout.meta.TLPropertyModel;
+import com.top_logic.element.layout.meta.TLReferenceEditModel;
+import com.top_logic.element.layout.meta.TLReferenceModel;
+import com.top_logic.element.layout.meta.TLStructuredTypeEditModel;
+import com.top_logic.element.layout.meta.TLStructuredTypePartEditModel;
+import com.top_logic.element.layout.meta.TLStructuredTypePartModel;
 import com.top_logic.layout.configedit.ConfigCollectionValue;
 import com.top_logic.layout.configedit.ConfigFieldIndex;
 import com.top_logic.layout.configedit.ConfigFieldPush;
@@ -65,13 +67,13 @@ import com.top_logic.util.error.TopLogicException;
  * annotation copied on its own has no container at all. Anything inside it that navigates outwards
  * (an option function, a derived property, a constraint) would find nothing. So the surroundings
  * are built: legacy's own {@code EditModel} interfaces, one per kind of element -
- * {@link com.top_logic.element.layout.meta.TLStructuredTypeFormBuilder.EditModel} for a type,
- * {@link com.top_logic.element.layout.meta.TLModuleFormBuilder.EditModel} for a module, and so on.
+ * {@link com.top_logic.element.layout.meta.TLStructuredTypeEditModel} for a type,
+ * {@link com.top_logic.element.layout.meta.TLModuleEditModel} for a module, and so on.
  * </p>
  *
  * <p>
  * Legacy's interfaces rather than the plain configurations they extend, because what they add is
- * not form furniture. {@code TLStructuredTypeFormBuilder.EditModel} is also a
+ * not form furniture. {@code TLStructuredTypeEditModel} is also a
  * {@link com.top_logic.model.config.FullQualifiedName} and a
  * {@link com.top_logic.model.config.TypeRef}, and that is exactly what an option function asks it
  * for: {@code PartNamesOptionProvider}, behind the {@code main-properties} annotation, casts the
@@ -81,7 +83,7 @@ import com.top_logic.util.error.TopLogicException;
  * </p>
  *
  * <p>
- * For an attribute the annotations do not sit in the form model at all but in the {@code PartModel}
+ * For an attribute the annotations do not sit in the form model at all but in the {@code TLStructuredTypePartModel}
  * nested inside it, so the two are kept apart; see {@link Surroundings}.
  * </p>
  *
@@ -251,14 +253,14 @@ public class AnnotationsFieldControlProvider implements ReactFieldControlProvide
 	 *
 	 * <p>
 	 * Two objects, because they are not always the same one. For a type they are - legacy's
-	 * {@code TLStructuredTypeFormBuilder.EditModel} is itself the {@code ClassConfig} carrying the
+	 * {@code TLStructuredTypeEditModel} is itself the {@code ClassConfig} carrying the
 	 * annotations. For an attribute they are not: the annotations sit in the nested
-	 * {@code PartModel}, while what the form is built over, and what an option function is handed,
+	 * {@code TLStructuredTypePartModel}, while what the form is built over, and what an option function is handed,
 	 * is the {@code EditModel} around it.
 	 * </p>
 	 *
 	 * @param formModel
-	 *        Handed to the editor as {@code DeclarativeFormBuilder.FORM_MODEL}.
+	 *        Handed to the editor as {@code DeclarativeFormOptions.FORM_MODEL}.
 	 * @param annotations
 	 *        The configuration whose {@code annotations} property is edited.
 	 */
@@ -418,7 +420,7 @@ public class AnnotationsFieldControlProvider implements ReactFieldControlProvide
 		// model answers no ValueTypeModel#getResolvedType(), and an option function offering
 		// what fits the attribute's values - the implementations of its input control, say - finds
 		// nothing that fits.
-		if (surroundings.formModel() instanceof TLStructuredTypePartFormBuilder.EditModel partForm
+		if (surroundings.formModel() instanceof TLStructuredTypePartEditModel partForm
 			&& owner instanceof TLStructuredTypePart part) {
 			partForm.setContextType(part.getOwner());
 		}
@@ -532,15 +534,15 @@ public class AnnotationsFieldControlProvider implements ReactFieldControlProvide
 	 * </p>
 	 */
 	private static final List<ContainerKind> CONTAINERS = List.of(
-		new ContainerKind("tl.model:TLModule", TLModuleFormBuilder.EditModel.class, null),
+		new ContainerKind("tl.model:TLModule", TLModuleEditModel.class, null),
 		new ContainerKind("tl.model:TLClassifier", EnumConfig.ClassifierConfig.class, null),
-		new ContainerKind("tl.model:TLReference", TLReferenceFormBuilder.EditModel.class,
-			TLReferenceFormBuilder.ReferenceModel.class),
-		new ContainerKind("tl.model:TLStructuredTypePart", TLPropertyFormBuilder.EditModel.class,
-			TLPropertyFormBuilder.PropertyModel.class),
-		new ContainerKind("tl.model:TLEnumeration", TLEnumerationFormBuilder.EditModel.class, null),
-		new ContainerKind("tl.model:TLClass", TLStructuredTypeFormBuilder.EditModel.class, null),
-		new ContainerKind("tl.model:TLType", TLStructuredTypeFormBuilder.EditModel.class, null));
+		new ContainerKind("tl.model:TLReference", TLReferenceEditModel.class,
+			TLReferenceModel.class),
+		new ContainerKind("tl.model:TLStructuredTypePart", TLPropertyEditModel.class,
+			TLPropertyModel.class),
+		new ContainerKind("tl.model:TLEnumeration", TLEnumerationEditModel.class, null),
+		new ContainerKind("tl.model:TLClass", TLStructuredTypeEditModel.class, null),
+		new ContainerKind("tl.model:TLType", TLStructuredTypeEditModel.class, null));
 
 	/**
 	 * One entry of {@link #CONTAINERS}: the meta type and the configuration standing in for it.
@@ -569,7 +571,7 @@ public class AnnotationsFieldControlProvider implements ReactFieldControlProvide
 				return new Surroundings(formModel, (AnnotatedConfig<? extends TLAnnotation>) formModel);
 			}
 			AnnotatedConfig<? extends TLAnnotation> part = TypedConfiguration.newConfigItem(kind.partModel());
-			((TLStructuredTypePartFormBuilder.EditModel) formModel).setPartModel((PartModel) part);
+			((TLStructuredTypePartEditModel) formModel).setPartModel((TLStructuredTypePartModel) part);
 			return new Surroundings(formModel, part);
 		}
 		throw new IllegalArgumentException("No annotation container known for " + owner

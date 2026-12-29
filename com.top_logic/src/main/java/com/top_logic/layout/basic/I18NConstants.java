@@ -11,7 +11,6 @@ import com.top_logic.basic.util.ResKey1;
 import com.top_logic.basic.util.ResKey3;
 import com.top_logic.layout.I18NConstantsBase;
 import com.top_logic.layout.ResPrefix;
-import com.top_logic.layout.form.FormHandler;
 
 /**
  * Internationalization constants for this package.
@@ -35,7 +34,7 @@ public class I18NConstants extends I18NConstantsBase {
 	 * 
 	 * <p>
 	 * It is possible that between showing the dirty dialog and executing the apply action the apply
-	 * closure of an {@link FormHandler} disappears, e.g. if the token for the object timed out. In
+	 * closure of a form handler disappears, e.g. if the token for the object timed out. In
 	 * that case this messge is shown.
 	 * </p>
 	 * 
@@ -44,15 +43,11 @@ public class I18NConstants extends I18NConstantsBase {
 
 	/**
 	 * "Add bookmark" text.
-	 * 
-	 * @see BookmarkRenderer
 	 */
 	public static ResKey1 BOOKMARK_TOOLTIP__LABEL;
 
 	/**
 	 * "Add bookmark" text for null models.
-	 * 
-	 * @see BookmarkRenderer
 	 */
 	public static ResKey BOOKMARK_TOOLTIP__LABEL_EMPTY;
 

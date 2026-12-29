@@ -8,6 +8,9 @@ package test.com.top_logic.basic.util;
 import static com.top_logic.basic.shared.string.StringServicesShared.*;
 
 import java.io.File;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.util.ServiceLoader;
 
 import org.junit.Assume;
@@ -207,7 +210,7 @@ public abstract class AbstractBasicTestAll {
 	}
 
 	private Test getTests() {
-		ServiceLoader<TestCollector> testCollectors = ServiceLoader.load(TestCollector.class);
+		List<TestCollector> testCollectors = loadCollectors();
 		_scripted = ShardSelection.fromSystemProperty();
 		_db = DBSelection.fromSystemProperties();
 		String targetPath = getTargetPath();
@@ -216,6 +219,13 @@ public abstract class AbstractBasicTestAll {
 		} else {
 			return getTests(testCollectors, targetPath);
 		}
+	}
+
+	private static List<TestCollector> loadCollectors() {
+		List<TestCollector> result = new ArrayList<>();
+		ServiceLoader.load(TestCollector.class).forEach(result::add);
+		result.sort(Comparator.comparingInt(TestCollector::getOrder));
+		return result;
 	}
 
 	private String getTargetPath() {

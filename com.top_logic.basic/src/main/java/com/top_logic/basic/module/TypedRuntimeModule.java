@@ -267,6 +267,26 @@ public abstract class TypedRuntimeModule<M extends ManagedClass> extends BasicRu
 		return extension;
 	}
 
+	/**
+	 * Starts this module.
+	 * 
+	 * <p>
+	 * If the start fails, the {@link ApplicationConfig#getServiceStartupContext()} is replaced, so
+	 * that the errors reported to it do not make the start of other services fail.
+	 * </p>
+	 */
+	@Override
+	void startUp() throws ModuleException {
+		try {
+			super.startUp();
+		} catch (Throwable ex) {
+			if (ApplicationConfig.Module.INSTANCE.isActive()) {
+				ApplicationConfig.getInstance().renewServiceStartupContext();
+			}
+			throw ex;
+		}
+	}
+
 	@Override
 	protected M newImplementationInstance() throws ModuleException {
 		final InstantiationContext context = ApplicationConfig.getInstance().getServiceStartupContext();

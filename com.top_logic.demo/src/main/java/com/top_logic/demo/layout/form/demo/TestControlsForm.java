@@ -8,6 +8,7 @@ package com.top_logic.demo.layout.form.demo;
 import static com.top_logic.basic.DateUtil.*;
 import static com.top_logic.basic.time.CalendarUtil.*;
 import static com.top_logic.layout.DisplayDimension.*;
+import static com.top_logic.layout.basic.fragments.FormFragments.*;
 import static com.top_logic.layout.basic.fragments.Fragments.*;
 import static com.top_logic.layout.basic.fragments.Fragments.table;
 import static com.top_logic.layout.table.model.TableConfigurationFactory.*;
@@ -221,7 +222,7 @@ import com.top_logic.layout.form.template.model.MemberStyle;
 import com.top_logic.layout.form.template.model.Templates;
 import com.top_logic.layout.form.template.model.internal.TemplateControlProvider;
 import com.top_logic.layout.form.util.FormFieldValueMapping;
-import com.top_logic.layout.form.values.MultiLineText;
+import com.top_logic.layout.form.values.edit.annotation.MultiLine;
 import com.top_logic.layout.image.gallery.GalleryImage;
 import com.top_logic.layout.image.gallery.ImageDataUtil;
 import com.top_logic.layout.image.gallery.TransientGalleryImage;
@@ -239,6 +240,7 @@ import com.top_logic.layout.resources.NestedResourceView;
 import com.top_logic.layout.structure.DefaultLayoutData;
 import com.top_logic.layout.structure.DefaultPopupDialogModel;
 import com.top_logic.layout.table.ConfigKey;
+import com.top_logic.layout.table.LayoutConfigKey;
 import com.top_logic.layout.table.TableModel;
 import com.top_logic.layout.table.filter.FirstCharacterFilterProvider;
 import com.top_logic.layout.table.model.AbstractFieldProvider;
@@ -1926,7 +1928,7 @@ public class TestControlsForm extends FormComponent {
 		FormField stringFieldMulti = I18NStringField.newI18NStringField("i18nStringMultiLine", !FormFactory.MANDATORY,
 			!FormFactory.IMMUTABLE, true, noConstraint);
 		stringFieldMulti.setControlProvider(
-			new I18NStringControlProvider(true, MultiLineText.DEFAULT_ROWS, TextInputControl.NO_COLUMNS));
+			new I18NStringControlProvider(true, MultiLine.DEFAULT_ROWS, TextInputControl.NO_COLUMNS));
 		group.addMember(stringFieldMulti);
 
 		List<String> defaultFeatureSet = null;
@@ -2594,7 +2596,7 @@ public class TestControlsForm extends FormComponent {
 					Templates.label(),
 					Templates.items(
 						Templates.self()),
-					ConfigKey.field(group)),
+					LayoutConfigKey.field(group)),
 				DefaultFormFieldControlProvider.INSTANCE));
 
 		TemplateControlProvider fieldBox = new TemplateControlProvider(

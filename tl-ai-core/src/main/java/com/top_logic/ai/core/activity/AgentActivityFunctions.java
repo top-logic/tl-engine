@@ -5,11 +5,15 @@
  */
 package com.top_logic.ai.core.activity;
 
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 
 import com.top_logic.ai.core.execution.AgentExecutionStore;
+import com.top_logic.ai.core.execution.UsageCharacteristic;
+import com.top_logic.ai.core.execution.UsageSum;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.InteractionRequest;
@@ -24,12 +28,21 @@ import com.top_logic.model.search.expr.config.operations.TLScriptFunctions;
 import com.top_logic.model.search.expr.config.operations.UsesSecurity;
 
 /**
- * TL-Script functions evaluating the recorded agent runs, for the agent activity monitor.
+ * TL-Script functions evaluating the recorded agent runs and what they consumed, for the agent activity
+ * monitor.
  *
  * <p>
  * A function taking a period expects what {@link #period(Integer, TLObject, boolean)} creates; without a
  * period, it counts the last {@link ActivityPeriod#DEFAULT} days. A period consists of whole days in
- * the time zone of the current user. A run belongs to the period it was started in.
+ * the time zone of the current user. A run belongs to the period it was started in, consumption to the
+ * period its hour starts in.
+ * </p>
+ *
+ * <p>
+ * What is about runs - their number, their outcome, their sessions - counts the runs that are still
+ * stored. Tokens and cost are those of the usage records (<code>tl.ai.execution:UsageRecord</code>),
+ * which the budgets and limits count as well: they contain the usage of deleted conversations, and that
+ * of titles, drafts and summaries.
  * </p>
  *
  * <p>
@@ -41,7 +54,9 @@ import com.top_logic.model.search.expr.config.operations.UsesSecurity;
  * In a script evaluated with the access rights of the current user, the model access rights decide
  * what the functions tell. A run, session or question counts only if the user may read all its
  * values the result is computed from: a list does not contain it otherwise, and numbers, texts and
- * charts leave it out. An administrator sees the runs of all accounts.
+ * charts leave it out. An administrator sees the runs of all accounts. The consumption is summed over all
+ * accounts, therefore only a user who may read all usage records sees it, which is an administrator
+ * unless the application grants more. For everybody else, it is empty.
  * </p>
  *
  * @implNote Every public static method here is a TL-Script function named by the
@@ -60,7 +75,7 @@ public class AgentActivityFunctions extends TLScriptFunctions {
 	 * @param preset
 	 *        One of the numbers the function <code>aiActivityPeriodPresets</code> returns. For a
 	 *        positive number, the period consists of that many days before today plus today. For 0,
-	 *        it spans all recorded runs the user may see, at least until today. For -1, it keeps the days of the
+	 *        it spans all recorded runs and usage the user may see, at least until today. For -1, it keeps the days of the
 	 *        current period and is called by them. Without a value, the last 30 days.
 	 * @param current
 	 *        The period shown so far, if there is one. It is only used for -1 and is not changed.
@@ -177,7 +192,7 @@ public class AgentActivityFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * The key figures of the agent runs started in a period.
+	 * The key figures of the agent runs started in a period, and of what was consumed in it.
 	 *
 	 * <p>
 	 * The dictionary contains the number of runs under {@value ActivityFigures#RUNS}, how many of
@@ -186,8 +201,13 @@ public class AgentActivityFunctions extends TLScriptFunctions {
 	 * {@value ActivityFigures#TOKENS}, those read from the cache under
 	 * {@value ActivityFigures#CACHED_TOKENS}, and both as short text under
 	 * {@value ActivityFigures#TOKENS_TEXT} and {@value ActivityFigures#CACHED_TOKENS_TEXT}. The
-	 * text under {@value ActivityFigures#COST} says what the runs cost, one amount for each
-	 * currency; it is missing if no run recorded a cost.
+	 * text under {@value ActivityFigures#COST} says what the consumption cost, one amount for each
+	 * currency; it is missing if no cost was recorded.
+	 * </p>
+	 *
+	 * <p>
+	 * Tokens and cost are those of the usage records, which also cover deleted conversations. They
+	 * are 0 and missing for a user who may not read these records.
 	 * </p>
 	 *
 	 * @param period
@@ -197,13 +217,16 @@ public class AgentActivityFunctions extends TLScriptFunctions {
 	@SideEffectFree
 	@Label("Key figures of the agent activity in a period")
 	public static Map<String, Object> periodFigures(TLObject period, @UsesSecurity boolean usesSecurity) {
-		return ActivityFigures.ofRuns(readableRuns(ActivityPeriod.of(period), usesSecurity,
-			TlAiExecutionFactory.getParentExecutionAgentExecutionAttr(),
-			TlAiExecutionFactory.getStatusAgentExecutionAttr(),
-			TlAiExecutionFactory.getInputTokensAgentExecutionAttr(),
-			TlAiExecutionFactory.getOutputTokensAgentExecutionAttr(),
-			TlAiExecutionFactory.getCacheReadTokensAgentExecutionAttr(),
-			TlAiExecutionFactory.getCostAgentExecutionAttr()));
+		ActivityPeriod activityPeriod = ActivityPeriod.of(period);
+		return ActivityFigures.ofPeriod(
+			readableRuns(activityPeriod, usesSecurity,
+				TlAiExecutionFactory.getParentExecutionAgentExecutionAttr(),
+				TlAiExecutionFactory.getStatusAgentExecutionAttr()),
+			AgentActivity.usage(activityPeriod, usesSecurity, Set.of(),
+				TlAiExecutionFactory.getInputTokensUsageRecordAttr(),
+				TlAiExecutionFactory.getOutputTokensUsageRecordAttr(),
+				TlAiExecutionFactory.getCacheReadTokensUsageRecordAttr(),
+				TlAiExecutionFactory.getCostUsageRecordAttr()));
 	}
 
 	/**
@@ -250,7 +273,7 @@ public class AgentActivityFunctions extends TLScriptFunctions {
 	@Label("Chart of agent runs over time")
 	public static Map<String, Object> runsPerDayChart(TLObject period, boolean colors,
 			@UsesSecurity boolean usesSecurity) {
-		return chart(period, colors, usesSecurity, ActivityCharts::runsPerDay,
+		return runChart(period, colors, usesSecurity, RunCharts::runsPerDay,
 			TlAiExecutionFactory.getStatusAgentExecutionAttr());
 	}
 
@@ -268,17 +291,17 @@ public class AgentActivityFunctions extends TLScriptFunctions {
 	@Label("Chart of the most active agents")
 	public static Map<String, Object> topAgentsChart(TLObject period, boolean colors,
 			@UsesSecurity boolean usesSecurity) {
-		return chart(period, colors, usesSecurity, ActivityCharts::topAgents,
+		return runChart(period, colors, usesSecurity, RunCharts::topAgents,
 			TlAiExecutionFactory.getAgentNameAgentExecutionAttr());
 	}
 
 	/**
-	 * A chart of the tokens agent runs used over time, stacked by their kind.
+	 * A chart of the consumed tokens over time, stacked by their kind.
 	 *
 	 * <p>
 	 * The kinds are input, output without thinking, thinking, read from the cache and written to the
-	 * cache. There is a bar for each day of the period, also for a day without runs, and a bar for
-	 * each month if the period is longer than 120 days.
+	 * cache. There is a bar for each day of the period, also for a day without consumption, and a bar
+	 * for each month if the period is longer than 120 days.
 	 * </p>
 	 *
 	 * @param period
@@ -292,12 +315,12 @@ public class AgentActivityFunctions extends TLScriptFunctions {
 	@Label("Chart of tokens over time")
 	public static Map<String, Object> tokensPerDayChart(TLObject period, boolean colors,
 			@UsesSecurity boolean usesSecurity) {
-		return chart(period, colors, usesSecurity, ActivityCharts::tokensPerDay,
-			TlAiExecutionFactory.getInputTokensAgentExecutionAttr(),
-			TlAiExecutionFactory.getOutputTokensAgentExecutionAttr(),
-			TlAiExecutionFactory.getThinkingTokensAgentExecutionAttr(),
-			TlAiExecutionFactory.getCacheReadTokensAgentExecutionAttr(),
-			TlAiExecutionFactory.getCacheWriteTokensAgentExecutionAttr());
+		return usageChart(period, colors, usesSecurity, UsageCharts::tokensPerDay, Set.of(),
+			TlAiExecutionFactory.getInputTokensUsageRecordAttr(),
+			TlAiExecutionFactory.getOutputTokensUsageRecordAttr(),
+			TlAiExecutionFactory.getThinkingTokensUsageRecordAttr(),
+			TlAiExecutionFactory.getCacheReadTokensUsageRecordAttr(),
+			TlAiExecutionFactory.getCacheWriteTokensUsageRecordAttr());
 	}
 
 	/**
@@ -314,10 +337,9 @@ public class AgentActivityFunctions extends TLScriptFunctions {
 	@Label("Chart of tokens by model")
 	public static Map<String, Object> tokensByModelChart(TLObject period, boolean colors,
 			@UsesSecurity boolean usesSecurity) {
-		return chart(period, colors, usesSecurity, ActivityCharts::tokensByModel,
-			TlAiExecutionFactory.getModelAgentExecutionAttr(),
-			TlAiExecutionFactory.getInputTokensAgentExecutionAttr(),
-			TlAiExecutionFactory.getOutputTokensAgentExecutionAttr());
+		return usageChart(period, colors, usesSecurity, UsageCharts::tokensByModel, Set.of(UsageCharacteristic.MODEL),
+			TlAiExecutionFactory.getInputTokensUsageRecordAttr(),
+			TlAiExecutionFactory.getOutputTokensUsageRecordAttr());
 	}
 
 	/**
@@ -334,19 +356,80 @@ public class AgentActivityFunctions extends TLScriptFunctions {
 	@Label("Chart of tokens by agent")
 	public static Map<String, Object> tokensByAgentChart(TLObject period, boolean colors,
 			@UsesSecurity boolean usesSecurity) {
-		return chart(period, colors, usesSecurity, ActivityCharts::tokensByAgent,
-			TlAiExecutionFactory.getAgentNameAgentExecutionAttr(),
-			TlAiExecutionFactory.getInputTokensAgentExecutionAttr(),
-			TlAiExecutionFactory.getOutputTokensAgentExecutionAttr());
+		return usageChart(period, colors, usesSecurity, UsageCharts::tokensByAgent, Set.of(UsageCharacteristic.AGENT),
+			TlAiExecutionFactory.getInputTokensUsageRecordAttr(),
+			TlAiExecutionFactory.getOutputTokensUsageRecordAttr());
 	}
 
 	/**
-	 * A chart of the ten accounts whose agent runs cost most.
+	 * A chart of the cost over time.
 	 *
 	 * <p>
-	 * There is a series for each currency: a run that no exchange rate converts is shown in US
-	 * dollars, and amounts in different currencies are not added. The runs without an account and
-	 * those of the accounts the user may not see have a bar of their own each.
+	 * There is a series for each currency: a cost that no exchange rate converts is shown in US
+	 * dollars, and amounts in different currencies are not added. There is a bar for each day of the
+	 * period, also for a day without a cost, and a bar for each month if the period is longer than
+	 * 120 days.
+	 * </p>
+	 *
+	 * @param period
+	 *        The period. Without one, the last 30 days.
+	 * @param colors
+	 *        Whether the chart names its colors, see the function
+	 *        <code>aiActivityRunsPerDayChart</code>.
+	 * @return The configuration of the chart in the format of Chart.js.
+	 */
+	@SideEffectFree
+	@Label("Chart of costs over time")
+	public static Map<String, Object> costPerDayChart(TLObject period, boolean colors,
+			@UsesSecurity boolean usesSecurity) {
+		return usageChart(period, colors, usesSecurity, UsageCharts::costPerDay, Set.of(),
+			TlAiExecutionFactory.getCostUsageRecordAttr());
+	}
+
+	/**
+	 * A chart of the ten models that cost most, with a series for each currency.
+	 *
+	 * @param period
+	 *        The period. Without one, the last 30 days.
+	 * @param colors
+	 *        Whether the chart names its colors, see the function
+	 *        <code>aiActivityRunsPerDayChart</code>.
+	 * @return The configuration of the chart in the format of Chart.js.
+	 */
+	@SideEffectFree
+	@Label("Chart of costs by model")
+	public static Map<String, Object> costByModelChart(TLObject period, boolean colors,
+			@UsesSecurity boolean usesSecurity) {
+		return usageChart(period, colors, usesSecurity, UsageCharts::costByModel, Set.of(UsageCharacteristic.MODEL),
+			TlAiExecutionFactory.getCostUsageRecordAttr());
+	}
+
+	/**
+	 * A chart of the ten agents that cost most, with a series for each currency.
+	 *
+	 * @param period
+	 *        The period. Without one, the last 30 days.
+	 * @param colors
+	 *        Whether the chart names its colors, see the function
+	 *        <code>aiActivityRunsPerDayChart</code>.
+	 * @return The configuration of the chart in the format of Chart.js.
+	 */
+	@SideEffectFree
+	@Label("Chart of costs by agent")
+	public static Map<String, Object> costByAgentChart(TLObject period, boolean colors,
+			@UsesSecurity boolean usesSecurity) {
+		return usageChart(period, colors, usesSecurity, UsageCharts::costByAgent, Set.of(UsageCharacteristic.AGENT),
+			TlAiExecutionFactory.getCostUsageRecordAttr());
+	}
+
+	/**
+	 * A chart of the ten accounts that cost most.
+	 *
+	 * <p>
+	 * There is a series for each currency: a cost that no exchange rate converts is shown in US
+	 * dollars, and amounts in different currencies are not added. A deleted account appears with the
+	 * name it had. The usage without an account and that of the accounts the user may not see have a
+	 * bar of their own each.
 	 * </p>
 	 *
 	 * @param period
@@ -360,10 +443,49 @@ public class AgentActivityFunctions extends TLScriptFunctions {
 	@Label("Chart of costs by account")
 	public static Map<String, Object> costByAccountChart(TLObject period, boolean colors,
 			@UsesSecurity boolean usesSecurity) {
+		return usageChart(period, colors, usesSecurity, UsageCharts::costByAccount, Set.of(UsageCharacteristic.ACCOUNT),
+			TlAiExecutionFactory.getCostUsageRecordAttr());
+	}
+
+	/**
+	 * What was consumed in a period, summed for each month, account, agent, provider, model and
+	 * purpose.
+	 *
+	 * <p>
+	 * Each row is a dictionary. {@value UsageRows#MONTH} is the month as <code>yyyy-MM</code>,
+	 * {@value UsageRows#ACCOUNT} the name of the account, also of a deleted one,
+	 * {@value UsageRows#AGENT}, {@value UsageRows#PROVIDER} and {@value UsageRows#MODEL} are names,
+	 * and {@value UsageRows#PURPOSE} is a classifier of <code>tl.ai.execution:UsagePurpose</code>. The
+	 * tokens are given under {@value UsageRows#INPUT_TOKENS}, {@value UsageRows#OUTPUT_TOKENS},
+	 * {@value UsageRows#THINKING_TOKENS}, which are part of the output,
+	 * {@value UsageRows#CACHE_READ_TOKENS} and {@value UsageRows#CACHE_WRITE_TOKENS}, and
+	 * {@value UsageRows#TOKENS} is the number the budgets count: input, output and the cache
+	 * traffic. {@value UsageRows#COST} is an amount in the currency {@value UsageRows#CURRENCY};
+	 * both are missing if no cost was recorded.
+	 * </p>
+	 *
+	 * <p>
+	 * Usage of a day without an exchange rate has a row of its own, with its cost in US dollars. Of
+	 * the first and the last month, only the days in the period count.
+	 * </p>
+	 *
+	 * @param period
+	 *        The period. Without one, the last 30 days.
+	 * @return The rows in no particular order, none for a user who may not read the usage records.
+	 */
+	@SideEffectFree
+	@Label("Consumption in a period")
+	public static List<Map<String, Object>> usage(TLObject period, @UsesSecurity boolean usesSecurity) {
 		ActivityPeriod activityPeriod = ActivityPeriod.of(period);
-		List<AgentExecution> runs = AgentActivity.readableWithAccount(
-			readableRuns(activityPeriod, usesSecurity), usesSecurity, TlAiExecutionFactory.getCostAgentExecutionAttr());
-		return new ActivityCharts(activityPeriod, runs, colors, usesSecurity).costByAccount();
+		List<UsageSum> usage = AgentActivity.usage(activityPeriod, usesSecurity,
+			EnumSet.allOf(UsageCharacteristic.class),
+			TlAiExecutionFactory.getInputTokensUsageRecordAttr(),
+			TlAiExecutionFactory.getOutputTokensUsageRecordAttr(),
+			TlAiExecutionFactory.getThinkingTokensUsageRecordAttr(),
+			TlAiExecutionFactory.getCacheReadTokensUsageRecordAttr(),
+			TlAiExecutionFactory.getCacheWriteTokensUsageRecordAttr(),
+			TlAiExecutionFactory.getCostUsageRecordAttr());
+		return UsageRows.of(activityPeriod, usage, usesSecurity);
 	}
 
 	/**
@@ -399,11 +521,20 @@ public class AgentActivityFunctions extends TLScriptFunctions {
 		return RunCancellation.request(run);
 	}
 
-	private static Map<String, Object> chart(TLObject period, boolean colors, boolean usesSecurity,
-			Function<ActivityCharts, Map<String, Object>> chart, TLStructuredTypePart... attributes) {
+	private static Map<String, Object> runChart(TLObject period, boolean colors, boolean usesSecurity,
+			Function<RunCharts, Map<String, Object>> chart, TLStructuredTypePart... attributes) {
 		ActivityPeriod activityPeriod = ActivityPeriod.of(period);
 		List<AgentExecution> runs = readableRuns(activityPeriod, usesSecurity, attributes);
-		return chart.apply(new ActivityCharts(activityPeriod, runs, colors, usesSecurity));
+		return chart.apply(new RunCharts(activityPeriod, runs, colors));
+	}
+
+	/** See {@link AgentActivity#usage(ActivityPeriod, boolean, Set, TLStructuredTypePart...)}. */
+	private static Map<String, Object> usageChart(TLObject period, boolean colors, boolean usesSecurity,
+			Function<UsageCharts, Map<String, Object>> chart, Set<UsageCharacteristic> characteristics,
+			TLStructuredTypePart... attributes) {
+		ActivityPeriod activityPeriod = ActivityPeriod.of(period);
+		List<UsageSum> usage = AgentActivity.usage(activityPeriod, usesSecurity, characteristics, attributes);
+		return chart.apply(new UsageCharts(activityPeriod, usage, colors, usesSecurity));
 	}
 
 	/**

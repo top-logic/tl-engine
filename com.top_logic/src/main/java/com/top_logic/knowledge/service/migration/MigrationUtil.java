@@ -61,6 +61,7 @@ import com.top_logic.basic.io.FileUtilities;
 import com.top_logic.basic.shared.collection.CyclicDependencyException;
 import com.top_logic.basic.sql.ConnectionPool;
 import com.top_logic.basic.sql.ConnectionPoolRegistry;
+import com.top_logic.basic.sql.DBType;
 import com.top_logic.basic.sql.DBHelper;
 import com.top_logic.basic.sql.PooledConnection;
 import com.top_logic.basic.tooling.ModuleLayout;
@@ -2015,6 +2016,56 @@ public class MigrationUtil {
 	 */
 	public static int flexTextLimit(PooledConnection connection, MOStructure flexType) throws SQLException {
 		return (int) Math.min(flexTextColumnSize(connection, flexType), AbstractFlexDataManager.VARCHAR_DATA_ATTR_LEN);
+	}
+
+
+	/**
+	 * SQL expression computing the {@link AbstractFlexDataManager#textDataType(int, int) data type}
+	 * with which a text is stored in a table of dynamic attribute values.
+	 *
+	 * <p>
+	 * A <code>null</code> text gets the type {@link AbstractFlexDataManager#STRING_TYPE}.
+	 * </p>
+	 *
+	 * @param text
+	 *        The expression of the text.
+	 * @param limit
+	 *        See {@link #flexTextLimit(PooledConnection, MOStructure)}.
+	 *
+	 * @see #flexTextValue(SQLExpression, SQLExpression, byte)
+	 */
+	public static SQLExpression flexTextDataType(SQLExpression text, int limit) {
+		SQLExpression length = SQLFactory.stringLength(text);
+		return SQLFactory.sqlCase(SQLFactory.gt(length, SQLFactory.literalInteger(limit)),
+			dataTypeLiteral(AbstractFlexDataManager.CLOB_TYPE),
+			SQLFactory.sqlCase(SQLFactory.eqSQL(length, SQLFactory.literalInteger(0)),
+				dataTypeLiteral(AbstractFlexDataManager.EMPTY_STRING_TYPE),
+				dataTypeLiteral(AbstractFlexDataManager.STRING_TYPE)));
+	}
+
+	/**
+	 * SQL expression computing the value of one of the text columns of a table of dynamic attribute
+	 * values.
+	 *
+	 * @param text
+	 *        The expression of the text.
+	 * @param dataType
+	 *        The expression of its type, see {@link #flexTextDataType(SQLExpression, int)}.
+	 * @param columnType
+	 *        The type whose texts are stored in the column, i.e.
+	 *        {@link AbstractFlexDataManager#STRING_TYPE} for
+	 *        {@link AbstractFlexDataManager#VARCHAR_DATA} and
+	 *        {@link AbstractFlexDataManager#CLOB_TYPE} for
+	 *        {@link AbstractFlexDataManager#CLOB_DATA}.
+	 * @return The text, if it has the given type, <code>null</code> otherwise.
+	 */
+	public static SQLExpression flexTextValue(SQLExpression text, SQLExpression dataType, byte columnType) {
+		return SQLFactory.sqlCase(SQLFactory.eqSQL(dataType, dataTypeLiteral(columnType)),
+			text, SQLFactory.literalNull(DBType.CLOB));
+	}
+
+	private static SQLExpression dataTypeLiteral(byte dataType) {
+		return SQLFactory.literal(DBType.INT, dataType);
 	}
 
 }

@@ -21,6 +21,10 @@
     </dependency>
     <dependency>
       <groupId>com.top-logic</groupId>
+      <artifactId>tl-core-classic</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
       <artifactId>tl-bpe-app</artifactId>
     </dependency>
     <dependency>
@@ -34,6 +38,10 @@
     <dependency>
       <groupId>com.top-logic</groupId>
       <artifactId>tl-mail</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-mail-classic</artifactId>
     </dependency>
     <dependency>
       <groupId>com.top-logic</groupId>
@@ -77,7 +85,21 @@
     </dependency>
     <dependency>
       <groupId>com.top-logic</groupId>
+      <artifactId>tl-service-openapi-server-classic</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
       <artifactId>tl-service-openapi-client</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-service-openapi-client-classic</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-core-classic</artifactId>
+      <type>test-jar</type>
+      <scope>test</scope>
     </dependency>
     <dependency>
       <groupId>com.top-logic</groupId>
@@ -127,7 +149,19 @@
     </dependency>
     <dependency>
       <groupId>com.top-logic</groupId>
+      <artifactId>tl-kafka-classic</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
       <artifactId>tl-security-selfservice</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-element-classic</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-model-search-classic</artifactId>
     </dependency>
   </dependencies>
   
@@ -167,6 +201,17 @@
                 <bannedDependencies>
                   <excludes>
                     <exclude>*:bcprov-jdk14</exclude>
+                  </excludes>
+                </bannedDependencies>
+                <!-- An application with the classic UI only contains no module of the React UI. -->
+                <bannedDependencies>
+                  <message>The classic demo must not depend on a module of the React UI. Remove the dependency that brings it in.</message>
+                  <excludes>
+                    <exclude>com.top-logic:tl-layout-react*</exclude>
+                    <exclude>com.top-logic:tl-layout-view*</exclude>
+                    <exclude>com.top-logic:tl-react-*</exclude>
+                    <exclude>com.top-logic:*-react</exclude>
+                    <exclude>com.top-logic:*-view</exclude>
                   </excludes>
                 </bannedDependencies>
               </rules>

@@ -15,8 +15,6 @@ import com.top_logic.basic.col.StructureView;
  * @param <N>
  *        The node type.
  * 
- * @see TreeAspectModel for a tree business model that adds a tree aspect to any set of business
- *      objects and a singel business object may have several positions in the tree.
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */

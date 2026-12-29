@@ -35,7 +35,7 @@ import com.top_logic.layout.view.form.FunctionFieldModel.Rejection;
 import com.top_logic.layout.view.form.FunctionSelectFieldModel;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLType;
-import com.top_logic.util.error.ErrorHandlingHelper;
+import com.top_logic.util.error.ErrorReporting;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -225,7 +225,7 @@ public class ValueCellEditing implements CellEditing {
 	 * user - a constraint of the model rejects the value, for instance -, the cell goes on showing
 	 * the rejected value and has all messages of the failure as its error, see
 	 * {@link FunctionFieldModel#setRejectionReason(Function)}. An
-	 * {@link ErrorHandlingHelper#isInternalError(Throwable) internal error} is thrown, and the field
+	 * {@link ErrorReporting#isInternalError(Throwable) internal error} is thrown, and the field
 	 * holds the stored value.
 	 * </p>
 	 *
@@ -300,7 +300,7 @@ public class ValueCellEditing implements CellEditing {
 	 * an internal error.
 	 */
 	private static ResKey rejectionReason(RuntimeException failure) {
-		if (ErrorHandlingHelper.isInternalError(failure)) {
+		if (ErrorReporting.isInternalError(failure)) {
 			return null;
 		}
 		CommandErrors.log(failure, "Writing a table cell", ValueCellEditing.class);

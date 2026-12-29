@@ -14,8 +14,12 @@ package com.top_logic.knowledge.service.db2;
  */
 public class DynamicValuesImpl extends DynamicValues {
 
-	/** @see #getDynamicValues() */
-	private FlexData _dynamicValues;
+	/**
+	 * Read without lock, since the values of an object are shared by all threads.
+	 * 
+	 * @see #getDynamicValues()
+	 */
+	private volatile FlexData _dynamicValues;
 
 	/**
 	 * Creates a new {@link DynamicValuesImpl}.
@@ -25,7 +29,7 @@ public class DynamicValuesImpl extends DynamicValues {
 	}
 
 	@Override
-	public synchronized boolean needsToBeLoaded(long dataRevision) {
+	public boolean needsToBeLoaded(long dataRevision) {
 		return _dynamicValues == null;
 	}
 
@@ -33,7 +37,7 @@ public class DynamicValuesImpl extends DynamicValues {
 	 * Returns the current dynamic values. Must not be modified.
 	 */
 	@Override
-	public synchronized FlexData getDynamicValues() {
+	public FlexData getDynamicValues() {
 		return _dynamicValues;
 	}
 

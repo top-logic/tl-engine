@@ -19,6 +19,12 @@ import com.top_logic.service.openapi.server.authentication.Authenticator;
 
 /**
  * Authenticator expecting <i>BasicAuth</i> authorisation.
+ *
+ * <p>
+ * Every refusal is a {@code 401} with a {@code WWW-Authenticate: Basic} challenge, see
+ * {@link #authenticationFailure(ResKey)}, so that a browser asks for the credentials again also
+ * after a wrong password.
+ * </p>
  * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */
@@ -32,29 +38,36 @@ public abstract class BasicAuthenticator implements Authenticator {
 		}
 		String authenticationHeader = AuthorizationUtil.getAuthorizationHeader(req);
 		if (!AuthorizationUtil.isBasicAuthentiation(authenticationHeader)) {
-			throw new AuthenticationFailure(I18NConstants.AUTH_FAILED_NO_BASIC_AUTH);
+			throw authenticationFailure(I18NConstants.AUTH_FAILED_NO_BASIC_AUTH);
 		}
 		Entry<String, char[]> sentCredentials =
 			AuthorizationUtil.retrieveBasicAuthCredentials(authenticationHeader, Map::entry);
-		return authenticateUser(sentCredentials.getKey(), sentCredentials.getValue());
+		return authenticateUser(req, sentCredentials.getKey(), sentCredentials.getValue());
 	}
 
 	/**
 	 * Checks authentication and (optionally) retrieves the system account to use for processing
 	 * requests.
 	 *
+	 * @param req
+	 *        The request being authenticated, e.g. to report its
+	 *        {@link com.top_logic.service.openapi.server.authentication.GrantedScopes}.
 	 * @param user
 	 *        The user name sent in the request.
 	 * @param password
 	 *        The password sent in the request.
+	 * @throws AuthenticationFailure
+	 *         If the credentials are not accepted, created with
+	 *         {@link #authenticationFailure(ResKey)}.
 	 */
-	protected abstract Person authenticateUser(String user, char[] password) throws AuthenticationFailure;
+	protected abstract Person authenticateUser(HttpServletRequest req, String user, char[] password)
+			throws AuthenticationFailure;
 
 	/**
 	 * Creates an {@link AuthenticationFailure} for a failed authentication that requests the
 	 * browser to provide authentication data.
 	 */
-	private final AuthenticationFailure authenticationFailure(ResKey message) {
+	protected final AuthenticationFailure authenticationFailure(ResKey message) {
 		AuthenticationFailure authenticationFailure = new AuthenticationFailure(message);
 		authenticationFailure.setResponseEnhancer((response, failure, path) -> {
 			AuthorizationUtil.setBasicAuthAuthenticationRequestHeader(response);

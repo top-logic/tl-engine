@@ -16,13 +16,9 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.container.ConfigPart;
 import com.top_logic.basic.config.order.DisplayOrder;
-import com.top_logic.layout.form.component.Editor;
-import com.top_logic.layout.form.values.edit.annotation.PropertyEditor;
-import com.top_logic.layout.form.values.edit.editor.PlainEditor;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.search.ui.ScriptContextVariables;
-import com.top_logic.model.search.ui.TLScriptPropertyEditor;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -77,16 +73,10 @@ public class ServiceMethodBuilderByExpression extends AbstractConfiguredInstance
 		 * defines the status code and the content of the response. Such a response object can be
 		 * created using the <i>response</i> function.
 		 * </p>
-		 * 
-		 * @implNote Note that {@link PlainEditor} instead of the default {@link Editor} for
-		 *           {@link Expr} ({@link TLScriptPropertyEditor}) is used here to avoid checking
-		 *           the expression for validity: When executing the query it is enhanced by adding
-		 *           the defined parameters. These parameters are not available at input time.
 		 */
 		@ScriptContextVariables(OperationParameterVariables.class)
 		@Name(OPERATION)
 		@Mandatory
-		@PropertyEditor(PlainEditor.class)
 		Expr getOperation();
 
 		/**

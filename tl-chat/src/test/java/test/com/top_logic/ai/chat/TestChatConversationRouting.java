@@ -21,8 +21,8 @@ import test.com.top_logic.knowledge.wrap.person.TestPerson;
 import com.top_logic.ai.chat.api.messages.ChatSendReply;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.history.RecordedChatRuns;
-import com.top_logic.ai.chat.layout.ChatSessionRegistry;
-import com.top_logic.ai.chat.layout.TaskProgressTracker;
+import com.top_logic.ai.chat.layout.ConversationRuntimes;
+import com.top_logic.ai.chat.layout.ConversationRuntime;
 import com.top_logic.ai.chat.view.ChatCommandDriver;
 import com.top_logic.ai.chat.view.ChatControl;
 import com.top_logic.ai.chat.view.ChatConversationControl;
@@ -45,25 +45,17 @@ import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.util.model.ModelService;
 
 /**
- * That a window showing two conversations has a {@link TaskProgressTracker} for each, and that a
- * command acts on the conversation of the control it is sent to.
+ * That a command acts on the conversation of the control it is sent to.
  *
  * <p>
  * A window can show more than one conversation - a page's chat beside a {@code <chat-dock>}'s, a
- * chat in a dialog over the one on the page. The window used to have one tracker: the two
- * conversations shared one active session and one processing state, the second one to send took
- * the first one's event stream, and the first waited for an answer that never arrived. Each
- * conversation now has a tracker of its own, and every command of the browser goes to a chat control
- * of one conversation ({@link ChatControl}), which acts on that conversation's tracker. A command to
- * a control the window does not hold is not the chat's to answer: the engine's command channel
- * reloads such a page as a stale UI.
+ * chat in a dialog over the one on the page. Every command of the browser goes to a chat control of
+ * one conversation ({@link ChatControl}), which acts on the conversation on its {@code input}
+ * channel ({@link ConversationRuntime}). A command to a control the window does not hold is not the
+ * chat's to answer: the engine's command channel reloads such a page as a stale UI.
  * </p>
  */
 public class TestChatConversationRouting extends BasicTestCase {
-
-	private static final String PAGE = "chat";
-
-	private static final String DOCK = "dock";
 
 	private static Person user;
 
@@ -81,7 +73,6 @@ public class TestChatConversationRouting extends BasicTestCase {
 			user = TestPerson.createPerson("user-with-two-conversations");
 		}
 		_subSession = TLContextManager.getSubSession();
-		assertNotNull("The test needs a sub-session to hang the trackers on.", _subSession);
 		_subSession.setPerson(user);
 		// The name of the window the conversations are rendered in.
 		_windowId = "test-window-" + System.identityHashCode(this);
@@ -96,63 +87,31 @@ public class TestChatConversationRouting extends BasicTestCase {
 		super.tearDown();
 	}
 
-	/** Two conversations rendered in one window are two trackers, not one. */
-	public void testEachConversationOfAWindowHasItsOwnTracker() {
-		TaskProgressTracker page = register(PAGE);
-		TaskProgressTracker dock = register(DOCK);
-
-		assertNotSame("The page's chat and the dock's must not share one tracker.", page, dock);
-		assertSame(page, ChatSessionRegistry.tracker(_subSession, PAGE));
-		assertSame(dock, ChatSessionRegistry.tracker(_subSession, DOCK));
-		assertTrue("Both conversations belong to the window.",
-			ChatSessionRegistry.trackers(_subSession).containsAll(List.of(page, dock)));
-	}
-
-	/**
-	 * A lookup that names no conversation finds the window's unnamed one, which is what a host that
-	 * shows one chat per window registers.
-	 */
-	public void testALookupNamingNoConversationGetsTheUnnamedOne() {
-		TaskProgressTracker unnamed = register(null);
-
-		assertSame(unnamed, ChatSessionRegistry.tracker(_subSession, ""));
-		assertSame(unnamed, ChatSessionRegistry.tracker(_subSession, "   "));
-	}
-
-	/** A conversation this window never rendered resolves to nothing. */
-	public void testAConversationNobodyRenderedIsUnknown() {
-		register(PAGE);
-
-		assertNull(ChatSessionRegistry.tracker(_subSession, "never-rendered"));
-	}
-
 	/**
 	 * A command acts on the conversation of the control it is sent to, and on no other.
 	 *
 	 * <p>
-	 * The auto-approve switch is the probe because it writes one field of the addressed tracker,
-	 * besides the chat it names. With one tracker per window, switching the dock to auto-approve
-	 * switched the page's chat with it - which is the same collision that let the two take each
-	 * other's runs.
+	 * The auto-approve switch is the probe because it writes one field of the addressed
+	 * conversation's state. Had the page and the dock one state, switching the dock to auto-approve
+	 * would switch the page's chat with it.
 	 * </p>
 	 */
 	public void testACommandActsOnItsOwnConversationOnly() throws Exception {
-		Shown page = show(PAGE);
-		Shown dock = show(DOCK);
-		assertNotSame(page.tracker(), dock.tracker());
-		page.tracker().setApprovalMode(ApprovalMode.MANUAL);
-		dock.tracker().setApprovalMode(ApprovalMode.MANUAL);
-		String chatId = idOf(ChatHistoryService.createSession("Im Dock", user));
+		TLObject pageChat = ChatHistoryService.createSession("Auf der Seite", user);
+		TLObject dockChat = ChatHistoryService.createSession("Im Dock", user);
 		HistoryUtils.updateSessionRevision();
-		// The switch sits in a conversation that shows the chat; it does not open the chat itself.
-		assertTrue(dock.tracker().setActiveSessionId(chatId, user));
+		Shown page = show(pageChat);
+		Shown dock = show(dockChat);
+		assertNotSame(page.runtime(), dock.runtime());
+		page.runtime().chatState(user).setApprovalMode(ApprovalMode.MANUAL);
+		dock.runtime().chatState(user).setApprovalMode(ApprovalMode.MANUAL);
 
-		assertEquals(ChatControl.STATUS_OK, dock.command(ChatControl.CMD_SET_APPROVAL_MODE, switchTo(chatId)));
+		assertEquals(ChatControl.STATUS_OK, dock.command(ChatControl.CMD_SET_APPROVAL_MODE, switchTo(idOf(dockChat))));
 
 		assertEquals("The dock's conversation was the one addressed.",
-			ApprovalMode.AUTO_APPROVE, dock.tracker().getApprovalMode());
+			ApprovalMode.AUTO_APPROVE, dock.runtime().chatState(user).approvalMode());
 		assertEquals("The page's conversation was not addressed and must not have changed.",
-			ApprovalMode.MANUAL, page.tracker().getApprovalMode());
+			ApprovalMode.MANUAL, page.runtime().chatState(user).approvalMode());
 	}
 
 	/**
@@ -160,23 +119,23 @@ public class TestChatConversationRouting extends BasicTestCase {
 	 * conversation shows where it is.
 	 *
 	 * <p>
-	 * Both used to switch the conversation to the named chat before they wrote, so a rating or a
-	 * switch sent for a chat the conversation had moved away from pulled the window back to it.
+	 * A rating or a switch sent for a chat the conversation has moved away from must not pull the
+	 * conversation back to it.
 	 * </p>
 	 */
 	public void testActingOnAnotherChatKeepsTheShownOne() throws Exception {
-		Shown conversation = show(PAGE);
-		TaskProgressTracker page = conversation.tracker();
-		String shown = idOf(ChatHistoryService.createSession("Gezeigt", user));
+		TLObject shownChat = ChatHistoryService.createSession("Gezeigt", user);
+		String shown = idOf(shownChat);
 		String cached = idOf(ChatHistoryService.createSession("Vorher gezeigt", user));
 		String unheld = idOf(ChatHistoryService.createSession("Nie geladen", user));
 		HistoryUtils.updateSessionRevision();
 		RecordedChatRuns.recordAnswer(ChatHistoryService.findAnySessionById(unheld), null, "Wie viele?", "Drei.",
 			TokenUsage.EMPTY);
-		// The window held "cached" before it moved on to "shown".
-		assertTrue(page.setActiveSessionId(cached, user));
-		assertTrue(page.setActiveSessionId(shown, user));
-		page.setApprovalMode(ApprovalMode.MANUAL);
+		Shown conversation = show(ChatHistoryService.findAnySessionById(cached));
+		// The conversation showed "cached" before it moved on to "shown".
+		conversation.open(shownChat);
+		ConversationRuntime page = conversation.runtime();
+		page.chatState(user).setApprovalMode(ApprovalMode.MANUAL);
 
 		assertEquals(ChatControl.STATUS_OK, conversation.command(ChatControl.CMD_SET_APPROVAL_MODE, switchTo(cached)));
 		assertEquals(ChatControl.STATUS_OK, conversation.command(ChatControl.CMD_SET_APPROVAL_MODE, switchTo(unheld)));
@@ -187,12 +146,10 @@ public class TestChatConversationRouting extends BasicTestCase {
 		assertEquals(ChatControl.STATUS_OK, conversation.command(ChatControl.CMD_RATE, rating));
 		HistoryUtils.updateSessionRevision();
 
-		assertEquals("The window still shows the chat it showed.", shown, page.getActiveSessionId());
-		assertEquals("The shown chat's mode is untouched.", ApprovalMode.MANUAL, page.getApprovalMode());
-		assertEquals("The window's copy of the switched chat follows the switch.",
-			ApprovalMode.AUTO_APPROVE, page.getSessionManager().getChatState(cached).approvalMode());
-		assertNull("A chat the window did not hold is not loaded into it.",
-			page.getSessionManager().getChatState(unheld));
+		assertEquals("The conversation still shows the chat it showed.", shown, conversation.shownSessionId());
+		assertEquals("The shown chat's mode is untouched.", ApprovalMode.MANUAL, page.chatState(user).approvalMode());
+		assertEquals("The state of the switched chat in memory follows the switch.",
+			ApprovalMode.AUTO_APPROVE, ConversationRuntimes.of(cached).chatState(user).approvalMode());
 		AgentSession rated = (AgentSession) ChatHistoryService.findAnySessionById(unheld);
 		assertEquals("The rating is stored with the chat it names.", TurnRating.UP,
 			AgentExecutionStore.ratingOf(AgentExecutionStore.getInstance().conversationTurns(rated).get(0)));
@@ -208,16 +165,11 @@ public class TestChatConversationRouting extends BasicTestCase {
 		return session.tHandle().getObjectName().toExternalForm();
 	}
 
-	private TaskProgressTracker register(String conversation) {
-		TaskProgressTracker tracker = new TaskProgressTracker();
-		ChatSessionRegistry.register(_subSession, conversation, tracker);
-		return tracker;
-	}
-
-	/** A conversation of the test's window, rendered and displayed for the user. */
-	private Shown show(String chatId) throws Exception {
-		Shown shown = new Shown(_windowId, "routing-" + getName() + "-" + chatId);
+	/** A conversation of the test's window showing the given chat, rendered and displayed for the user. */
+	private Shown show(TLObject chat) throws Exception {
+		Shown shown = new Shown(_windowId);
 		_shown.add(shown);
+		shown.open(chat);
 		return shown;
 	}
 
@@ -228,13 +180,24 @@ public class TestChatConversationRouting extends BasicTestCase {
 
 		private final ChatConversationControl _conversation;
 
-		Shown(String window, String chatId) throws Exception {
-			_driver = new ChatCommandDriver(window, chatId);
+		Shown(String window) throws Exception {
+			_driver = new ChatCommandDriver(window);
 			_conversation = _driver.conversation(user);
 		}
 
-		TaskProgressTracker tracker() {
-			return ChatCommandDriver.tracker(_conversation);
+		/** Opens the given chat in the conversation, as a pick in the chat list does. */
+		void open(TLObject chat) {
+			_driver.open(_conversation, chat);
+		}
+
+		/** The runtime of the conversation the control shows. */
+		ConversationRuntime runtime() {
+			return ChatCommandDriver.runtime(_conversation);
+		}
+
+		/** The id of the chat the control shows. */
+		String shownSessionId() {
+			return ChatCommandDriver.shownSessionId(_conversation);
 		}
 
 		/** The status the command answered with. */
@@ -256,6 +219,7 @@ public class TestChatConversationRouting extends BasicTestCase {
 				AccessManager.Module.INSTANCE,
 				SecurityConfigurationService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE,
+				ConversationRuntimes.Module.INSTANCE,
 				ColumnProviderService.Module.INSTANCE,
 				FieldControlService.Module.INSTANCE,
 				SessionService.Module.INSTANCE,

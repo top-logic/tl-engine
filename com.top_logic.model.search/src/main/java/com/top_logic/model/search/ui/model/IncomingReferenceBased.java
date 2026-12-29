@@ -10,10 +10,8 @@ import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Ref;
-import com.top_logic.layout.form.template.util.ResourceDisplay;
 import com.top_logic.layout.form.values.edit.annotation.OptionLabels;
 import com.top_logic.layout.form.values.edit.annotation.Options;
-import com.top_logic.layout.form.values.edit.annotation.UseTemplate;
 import com.top_logic.model.TLReference;
 import com.top_logic.model.TLType;
 import com.top_logic.model.format.TLObjectFormat;
@@ -29,7 +27,6 @@ import com.top_logic.model.search.ui.model.ui.StructuredTypePartWithOwnerType;
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-@UseTemplate(ResourceDisplay.class)
 public interface IncomingReferenceBased extends ValueContext, WithValueContext {
 
 	/**

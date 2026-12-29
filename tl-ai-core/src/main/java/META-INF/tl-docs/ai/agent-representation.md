@@ -1,5 +1,5 @@
 ---
-description: Read when an agent should see an object of a type as the application describes it rather than attribute by attribute - the model annotation <agent-representation> with its TL-Script functions full and brief (Markdown string or HTML fragment), the TL-Script functions agentRef and agentRepresentation, and the tools and MCP resources that use it (getInstance with raw, listInstances, index.search, index.similar, searchVectorIndex, the MCP resources toplogic://instance and the type instances, the model digest of tl-init).
+description: Read when an agent should see an object of a type as the application describes it rather than attribute by attribute - the model annotation <agent-representation> with its TL-Script functions full and brief (Markdown string or HTML fragment), the TL-Script functions agentRef and agentRepresentation, and the tools and MCP resources that use it (getInstance with raw, listInstances, index.search, index.similar, the MCP resources toplogic://instance and the type instances, the model digest of tl-init).
 order: 55
 ---
 
@@ -55,7 +55,6 @@ The expressions are evaluated as the acting user - with the user's rights and in
 | `getInstance` | `full` as `representation`, next to the identifier and the type, instead of the attributes and the metadata. `raw=true` gives the attributes instead, e.g. before `updateObject`. |
 | `listInstances` | `brief` as `brief` of each entry, next to identifier, label and type. |
 | `index.search`, `index.similar` | `brief` of each hit, in a line `Brief:` before the matched passage. |
-| `searchVectorIndex` | `brief` as `brief` of each result. |
 | MCP resource `toplogic://instance/{tid}` | as `getInstance`: `representation` instead of attributes and metadata. |
 | MCP resource of the instances of a type | `briefs`: the `brief` of each listed instance by its identifier. |
 | model digest (`outlineModel`, skill `tl-init`) | a closing section `Agent representations` naming the types with a representation, so the agent reads such an object with `getInstance` instead of collecting its linked objects. |

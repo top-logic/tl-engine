@@ -117,16 +117,7 @@ public interface Column<R, V> {
 	 */
 	default String searchText(R row) {
 		CellContent content = renderCell(row);
-		if (content instanceof CellContent.Text text) {
-			return text.text();
-		}
-		if (content instanceof CellContent.Labeled labeled) {
-			return labeled.text();
-		}
-		if (content instanceof CellContent.Placeholder placeholder) {
-			return placeholder.text();
-		}
-		return null;
+		return content == null ? null : content.plainText();
 	}
 
 	/**

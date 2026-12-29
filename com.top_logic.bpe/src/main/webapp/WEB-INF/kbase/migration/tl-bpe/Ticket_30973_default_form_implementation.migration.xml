@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Removes the name of the implementation class from the stored forms of process steps and process
+	participants that use the default display of a form (Ticket #30973). The class is defined by the user interface of the
+	application and is not part of the stored value. A form with another implementation class is not
+	changed.
+-->
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_30973_default_form_implementation"
+		module="tl-bpe"
+	/>
+	<dependencies>
+		<dependency name="Ticket_29721_widen_flex_varchar"
+			module="tl"
+		/>
+		<dependency name="Ticket_30712_fulltext_relevant"
+			module="tl-element"
+		/>
+		<dependency name="Ticket_30712_fulltext_relevant"
+			module="tl-model-search"
+		/>
+		<dependency name="Ticket_30084_direct_script_annotations"
+			module="tl-contact"
+		/>
+		<dependency name="Ticket_29715_binary_inline"
+			module="tl-model-wysiwyg"
+		/>
+		<dependency name="Ticket_30712_fulltext_relevant"
+			module="tl-bpe"
+		/>
+	</dependencies>
+	<processors>
+		<string-column-transform
+			column="formDefinition"
+			table="BPNode"
+		>
+			<target-replacement
+				replacement=""
+				target=" class=&quot;com.top_logic.model.form.implementation.FormDefinitionTemplateProvider&quot;"
+			/>
+		</string-column-transform>
+		<string-column-transform
+			column="displayDescription"
+			table="BPNode"
+		>
+			<target-replacement
+				replacement=""
+				target=" class=&quot;com.top_logic.model.form.implementation.FormDefinitionTemplateProvider&quot;"
+			/>
+		</string-column-transform>
+		<string-column-transform
+			column="exportDescription"
+			table="BPNode"
+		>
+			<target-replacement
+				replacement=""
+				target=" class=&quot;com.top_logic.model.form.implementation.FormDefinitionTemplateProvider&quot;"
+			/>
+		</string-column-transform>
+	</processors>
+</migration>

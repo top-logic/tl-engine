@@ -11,6 +11,7 @@ vi.mock('../bridge/sse-client', async (importOriginal) => ({
 // The bridge first, as the page loads it: the bridge entry reaches it through modules that the SSE client imports
 // as well, and these must see the mocked SSE client.
 import { MOUNT_ATTRIBUTE, findMountPoint, mount, unmount } from '../bridge/tl-react-bridge';
+import { activeShortcuts, pageScope } from '../bridge/keyboard-dispatcher';
 import { React, ButtonDefaults, register, registerPart } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import TLButton from './TLButton';
@@ -115,6 +116,34 @@ describe('TLButton', () => {
     act(() => button().click());
     await settle();
     expect(sent).toEqual(['click', 'click']);
+  });
+});
+
+/** The keys of the page as the overview of the keyboard shortcuts lists them. */
+function pageShortcuts(): string[] {
+  const page = activeShortcuts().find(group => group.scope === pageScope());
+  return page ? page.shortcuts.map(shortcut => `${shortcut.gestures.join(',')}=${shortcut.label}`) : [];
+}
+
+describe('TLButton with a key', () => {
+  it('names its key in the overview of the keyboard shortcuts by its label', () => {
+    mountButton({ keyGesture: 'F2' });
+    expect(pageShortcuts()).toEqual(['F2=Save']);
+  });
+
+  it('names its key by its tooltip when it has no label', () => {
+    mountButton({ keyGesture: 'F2', label: '', tooltip: 'Edit' });
+    expect(pageShortcuts()).toEqual(['F2=Edit']);
+  });
+
+  it('leaves its key out of the overview while disabled or hidden', () => {
+    mountButton({ keyGesture: 'F2', disabled: true });
+    expect(pageShortcuts()).toEqual([]);
+    act(() => unmount(ROOT_ID));
+    findMountPoint(ROOT_ID)?.remove();
+
+    mountButton({ keyGesture: 'F2', hidden: true });
+    expect(pageShortcuts()).toEqual([]);
   });
 });
 

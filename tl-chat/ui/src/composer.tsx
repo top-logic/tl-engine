@@ -26,7 +26,7 @@ import type { AttachmentPolicy } from './features'
 import { ContextUsage, formatTokens, type ConversationTotals } from './context-usage'
 import type { RunStore } from './store'
 import type { bundle } from './i18n'
-import { agentLabel, effortLabel, modelLabel } from './models'
+import { DEFAULT_EFFORT, agentLabel, effortLabel, modelLabel } from './models'
 import { ComposerNotice } from './notice'
 import type { ComposerApi, ComposerMenuItem, ReferenceCandidate } from './extensions'
 import { draftIsEmpty, type ReferenceToken } from './reference'
@@ -40,7 +40,6 @@ import type {
   ApprovalRequest,
   ChatMessage,
   DraftAttachment,
-  ConnectionState,
   InteractionRequest,
   McpServerOption,
   ModelOption,
@@ -309,7 +308,6 @@ export const Composer = React.memo(
   onStopSubagents,
   onLoadSubagentTranscript,
   busy,
-  connection,
   notice,
   noticeDetail,
   noticeTone,
@@ -384,7 +382,6 @@ export const Composer = React.memo(
   onStopSubagents: () => Promise<void>
   onLoadSubagentTranscript: (id: string) => Promise<ChatMessage[]>
   busy: boolean
-  connection: ConnectionState
   notice: string
   /** What stands behind the notice technically, shown as its tooltip; empty when there is none. */
   noticeDetail: string
@@ -610,8 +607,10 @@ export const Composer = React.memo(
         (item) => !q || item.label.toLocaleLowerCase().includes(q) || item.description.toLocaleLowerCase().includes(q),
       )
     : []
+  // The default stands in front of the levels, so that a chosen level can be taken back.
+  const effortChoices = effortLevels.length ? [DEFAULT_EFFORT, ...effortLevels] : []
   const effortHits = thinking
-    ? effortLevels.filter(
+    ? effortChoices.filter(
         (level) => !q || effortLabel(level, labels).toLocaleLowerCase().includes(q) || level.toLocaleLowerCase().includes(q),
       )
     : []
@@ -737,7 +736,8 @@ export const Composer = React.memo(
   // The composer says what a turn will actually run with: the model, and the effort when one is set.
   const modelName = model ? modelLabel(model) : labels.model
   const triggerLabel = effort ? `${modelName} · ${effortLabel(effort, labels)}` : modelName
-  const defaultEffort = models.find((item) => item.id === model)?.defaultEffort ?? ''
+  const agentEffort = agents.find((item) => item.name === agent)?.reasoningEffort
+  const defaultEffortHint = agentEffort ? labels.effortOfAgent(effortLabel(agentEffort, labels)) : labels.effortOfModel
 
   /** Runs what an entry chose and closes the "+" menu; the focus goes back to its trigger. */
   const choose = (action: () => void) => {
@@ -776,11 +776,10 @@ export const Composer = React.memo(
       <MenuItem
         key={level}
         label={effortLabel(level, labels)}
-        description={level === defaultEffort ? labels.defaultValue : undefined}
+        description={level === DEFAULT_EFFORT ? defaultEffortHint : undefined}
         current={level === effort}
         onSelect={() => {
-          // Choosing the effort in force again goes back to the model's default.
-          onEffort(level === effort ? '' : level)
+          onEffort(level)
           close()
         }}
       />
@@ -890,7 +889,7 @@ export const Composer = React.memo(
                 PANE_EFFORT,
                 Icon.effort,
                 labels.effortHint,
-                effort ? effortLabel(effort, labels) : labels.defaultValue,
+                effortLabel(effort, labels),
               ),
             ]
           : []),
@@ -924,19 +923,19 @@ export const Composer = React.memo(
   const modelMenuEntries = (): React.ReactNode => {
     switch (modelPages.page as MenuPane | null) {
       case PANE_EFFORT:
-        return effortEntries(effortLevels, closeModelMenu)
+        return effortEntries(effortChoices, closeModelMenu)
       case PANE_MODEL:
         return models.length ? modelEntries(models, closeModelMenu) : <MenuHeader label={labels.none} />
     }
     return [
-      // Offered only where the provider accepts it - see ModelOptionDto.effortLevels.
+      // Offered only for a model whose reasoning can be controlled - see ModelOptionDto.effortLevels.
       ...(thinking && effortLevels.length
         ? [
             <MenuItem
               key={PANE_EFFORT}
               {...modelPages.rowProps(PANE_EFFORT)}
               label={labels.effort}
-              trailing={pageRowTrailing(effort ? effortLabel(effort, labels) : labels.defaultValue)}
+              trailing={pageRowTrailing(effortLabel(effort, labels))}
             />,
           ]
         : []),
@@ -988,18 +987,6 @@ export const Composer = React.memo(
             onStopAll={onStopSubagents}
             onLoadTranscript={onLoadSubagentTranscript}
           />
-          {connection === 'reconnecting' ? (
-            <span role="status">
-              <Chip
-                label={
-                  <>
-                    <Spinner size="small" />
-                    {labels.reconnecting}
-                  </>
-                }
-              />
-            </span>
-          ) : null}
           {promptImprovementEnabled && improving ? (
             <Chip
               label={

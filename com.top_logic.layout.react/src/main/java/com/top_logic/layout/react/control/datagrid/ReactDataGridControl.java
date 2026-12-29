@@ -20,10 +20,14 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
+import jakarta.servlet.http.Part;
+
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.scripting.recorder.ref.ModelName;
 import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.UploadHandler;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.ScriptingItem;
@@ -34,13 +38,17 @@ import com.top_logic.layout.react.control.dnd.DropArguments;
 import com.top_logic.layout.react.control.dnd.DropCell;
 import com.top_logic.layout.react.control.dnd.DropEvent;
 import com.top_logic.layout.react.control.dnd.DropLocation;
+import com.top_logic.layout.react.control.dnd.DropMarker;
 import com.top_logic.layout.react.control.dnd.DropMode;
+import com.top_logic.layout.react.control.dnd.DropPlace;
 import com.top_logic.layout.react.control.dnd.DropProbeArguments;
 import com.top_logic.layout.react.control.dnd.DropRequest;
 import com.top_logic.layout.react.control.dnd.DropSupport;
 import com.top_logic.layout.react.control.dnd.DropTarget;
+import com.top_logic.layout.react.control.dnd.DropUploadArguments;
 import com.top_logic.layout.react.control.dnd.DropVerdict;
 import com.top_logic.layout.react.control.dnd.DropZone;
+import com.top_logic.layout.react.control.dnd.FileDropProbeArguments;
 import com.top_logic.layout.react.control.identity.CombinedIdentities;
 import com.top_logic.layout.react.control.identity.DisplayedObjectId;
 import com.top_logic.layout.react.control.identity.ObjectIdIndex;
@@ -48,7 +56,11 @@ import com.top_logic.layout.react.control.identity.ObjectIdentities;
 import com.top_logic.layout.react.control.identity.ProjectionMode;
 import com.top_logic.layout.react.control.selection.ItemSelection;
 import com.top_logic.layout.react.control.selection.ItemSelector;
+import com.top_logic.layout.react.control.upload.UploadArguments;
 import com.top_logic.table.SelectionMode;
+import com.top_logic.tool.execution.ExecutableState;
+
+import de.haumacher.msgbuf.data.DataObject;
 
 /**
  * A grid of cards in columns and, optionally, rows (the client component {@link #REACT_MODULE}).
@@ -78,13 +90,19 @@ import com.top_logic.table.SelectionMode;
  * </p>
  *
  * <p>
+ * A {@link #setSelectable(Predicate) condition} locks single cards: such a card is displayed, but
+ * cannot be selected.
+ * </p>
+ *
+ * <p>
  * State:
  * </p>
  * <ul>
  * <li>{@link #COLUMNS}: the columns, each a map of {@link #COLUMN_KEY}, {@link #COLUMN_LABEL} and
  * {@link #COLUMN_COUNT} (the number of cards in the column, over all rows). In a grid without rows,
  * a column also holds its cards under {@link #COLUMN_CARDS}, a list of maps of {@link #CARD_KEY} and
- * {@link #CARD_CONTENT} (the card's child control).</li>
+ * {@link #CARD_CONTENT} (the card's child control), and {@link #CARD_LOCKED} for a card that cannot
+ * be selected.</li>
  * <li>{@link #ROWS}: the rows of a grid with rows, empty for a grid without rows; each a map of
  * {@link #ROW_KEY}, {@link #ROW_LABEL}, {@link #ROW_COUNT} and {@link #ROW_CELLS}, the latter a
  * list of the row's cells in the order of the {@link #COLUMNS}, each a map of {@link #CELL_KEY} and
@@ -98,6 +116,8 @@ import com.top_logic.table.SelectionMode;
  * any drag, and otherwise the kinds a drop is accepted of;
  * {@link #REORDER}: whether a drop within a cell reorders it; {@link #DROP_VERDICTS}: the
  * answers to the probes of the running drag.</li>
+ * <li>{@link #FILE_DROPS}: the operations offered for files dragged from outside the browser;
+ * {@link #FILE_DROP_VERDICTS}: the answers to the probes of the dragged files.</li>
  * </ul>
  *
  * <p>
@@ -117,8 +137,14 @@ import com.top_logic.table.SelectionMode;
  * within the cell the objects are already in is applied by the reorder function alone, and is not
  * accepted without one.
  * </p>
+ *
+ * <p>
+ * Files dragged from outside the browser are dropped on the same places, and the drop target gets
+ * the same locations for them. The target creates the objects a file becomes, so the reorder function
+ * has no part in such a drop.
+ * </p>
  */
-public class ReactDataGridControl extends ReactControl implements DragSourceControl, ItemSelector {
+public class ReactDataGridControl extends ReactControl implements DragSourceControl, ItemSelector, UploadHandler {
 
 	/** Name of the client component rendering the grid. */
 	public static final String REACT_MODULE = "TLDataGrid";
@@ -180,6 +206,13 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 	/** Key of a card descriptor telling whether the card may be dragged, present while cards are. */
 	public static final String CARD_DRAGGABLE = "draggable";
 
+	/**
+	 * Key of a card descriptor that is {@code true} for a card that cannot be
+	 * {@link #setSelectable(Predicate) selected}, and absent for every other card. The card in the
+	 * headless projection has the same entry.
+	 */
+	public static final String CARD_LOCKED = "locked";
+
 	/** @see DropSupport#DRAG_ENABLED */
 	public static final String DRAG_ENABLED = DropSupport.DRAG_ENABLED;
 
@@ -195,6 +228,12 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 	/** @see DropSupport#DROP_VERDICTS */
 	public static final String DROP_VERDICTS = DropSupport.DROP_VERDICTS;
 
+	/** @see DropSupport#FILE_DROPS */
+	public static final String FILE_DROPS = DropSupport.FILE_DROPS;
+
+	/** @see DropSupport#FILE_DROP_VERDICTS */
+	public static final String FILE_DROP_VERDICTS = DropSupport.FILE_DROP_VERDICTS;
+
 	/** State key telling the client whether a drop within a cell reorders it. */
 	public static final String REORDER = "reorder";
 
@@ -203,6 +242,9 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 
 	/** @see DropSupport#CMD_DROP_PROBE */
 	public static final String CMD_DROP_PROBE = DropSupport.CMD_DROP_PROBE;
+
+	/** @see DropSupport#CMD_FILE_DROP_PROBE */
+	public static final String CMD_FILE_DROP_PROBE = DropSupport.CMD_FILE_DROP_PROBE;
 
 	/** Command selecting a card by its key, see {@link SelectCardArguments}. */
 	public static final String CMD_SELECT_CARD = "selectCard";
@@ -312,6 +354,69 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 
 	}
 
+	/**
+	 * A place on the grid a drop is made at: a cell, beside its cards or at one of them, or beside the
+	 * cells.
+	 *
+	 * @param cell
+	 *        The cell, {@code null} beside the cells.
+	 * @param cellKey
+	 *        The client key of the cell, {@code null} beside the cells.
+	 * @param cardKey
+	 *        The client key of the card the drop names, {@code null} beside the cards.
+	 * @param zone
+	 *        The zone of the card, or of the cell: {@link DropZone#NONE} beside its cards,
+	 *        {@link DropZone#MIDDLE} for the cell taken as a whole.
+	 * @param before
+	 *        The object of the card an insertion is made before, {@code null} for appending.
+	 */
+	private record GridDropPlace(DropCell cell, String cellKey, String cardKey, DropZone zone, Object before)
+			implements DropPlace {
+
+		/**
+		 * The {@link DropMode#ORDERED insertion} made here, {@code null} if the place is not one
+		 * between or beside the cards.
+		 */
+		DropLocation.Insert insertion() {
+			if (cell == null) {
+				return null;
+			}
+			boolean inserting =
+				cardKey == null ? zone == DropZone.NONE : zone == DropZone.UPPER || zone == DropZone.LOWER;
+			return inserting ? new DropLocation.Insert(cell.column(), before) : null;
+		}
+
+		@Override
+		public DropLocation location(DropMode mode) {
+			return switch (mode) {
+				case CONTROL -> new DropLocation.Control();
+				case ONTO -> cell == null ? null : new DropLocation.Onto(cell);
+				case ORDERED -> insertion();
+			};
+		}
+
+		@Override
+		public DropMarker marker(DropLocation location) {
+			if (location instanceof DropLocation.Control) {
+				return DropMarker.CONTROL;
+			}
+			if (location instanceof DropLocation.Insert && cardKey != null) {
+				return zone == DropZone.UPPER ? DropMarker.BEFORE : DropMarker.AFTER;
+			}
+			return DropMarker.INTO;
+		}
+
+		@Override
+		public String markerKey(DropMarker marker) {
+			return switch (marker) {
+				case CONTROL -> null;
+				case INTO -> cellKey;
+				case BEFORE, AFTER -> cardKey;
+			};
+		}
+
+	}
+
 	/** Client keys of the displayed column values. */
 	private final ObjectIdIndex _columnKeys;
 
@@ -351,13 +456,13 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 	/** Which objects may be dragged while {@link #_dragEnabled} is set, {@code null} for all. */
 	private Predicate<Object> _draggable;
 
-	/** What a drop of objects from another cell is done with, {@code null} for nothing. */
-	private DropTarget _dropTarget;
-
 	/** What a drop gives a cell a new order with, {@code null} while cells are not reordered. */
 	private Reorder _reorder;
 
-	/** The drop protocol shared with every control accepting drops. */
+	/**
+	 * The drop protocol shared with every control accepting drops. Its {@link DropSupport#getTarget()
+	 * target} is what a drop of files or of objects from another cell is done with.
+	 */
 	private final DropSupport _dropSupport = new DropSupport(this);
 
 	/** The client keys of the displayed objects and the selection among them. */
@@ -383,6 +488,7 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 		putState(DRAG_ENABLED, Boolean.FALSE);
 		putState(DROP_ACCEPTS_ANY, Boolean.FALSE);
 		putState(DROP_ACCEPTS, List.of());
+		_dropSupport.fileTargetState().forEach(this::putState);
 		putState(REORDER, Boolean.FALSE);
 	}
 
@@ -528,7 +634,14 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 		if (_dragEnabled) {
 			cardDescriptor.put(CARD_DRAGGABLE, Boolean.valueOf(isDraggable(card.item())));
 		}
+		addLocked(cardDescriptor, card.item());
 		return cardDescriptor;
+	}
+
+	private void addLocked(Map<String, Object> cardDescriptor, Object item) {
+		if (isLocked(item)) {
+			cardDescriptor.put(CARD_LOCKED, Boolean.TRUE);
+		}
 	}
 
 	/**
@@ -558,6 +671,54 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 	@Override
 	public boolean displays(Object item) {
 		return _cellOfItem.containsKey(item);
+	}
+
+	/**
+	 * Restricts which cards can be selected.
+	 *
+	 * <p>
+	 * A card the condition refuses is locked: a click on it leaves the selection as it is, and a
+	 * range leaves it out. The controls the card displays stay operable, and the card is dragged
+	 * like any other.
+	 * </p>
+	 *
+	 * <p>
+	 * A selected card that is locked by a change stays selected until the owner of the grid takes it
+	 * out: a binding to a selection channel together with the value of the channel, a grid without
+	 * one by {@link #dropLockedCards()}.
+	 * </p>
+	 *
+	 * @param selectable
+	 *        Accepts the objects of the cards that can be selected, {@code null} for all cards.
+	 *        Asked whenever cards are published or selected.
+	 *
+	 * @see ItemSelection#setSelectable(Predicate)
+	 */
+	public void setSelectable(Predicate<Object> selectable) {
+		_cards.setSelectable(selectable);
+		pushGrid();
+	}
+
+	/**
+	 * Whether the grid displays a card for the given object that cannot be
+	 * {@link #setSelectable(Predicate) selected}.
+	 */
+	@Override
+	public boolean isLocked(Object item) {
+		return _cards.isLocked(item);
+	}
+
+	/**
+	 * Takes the {@link #isLocked(Object) locked} cards out of the selection, without reporting it
+	 * to the {@link #setSelectionListener(Consumer) selection listener}.
+	 *
+	 * <p>
+	 * To be called after the displayed cards were refreshed, by the owner of a grid whose selection
+	 * nothing else keeps up to date.
+	 * </p>
+	 */
+	public void dropLockedCards() {
+		_cards.dropLocked();
 	}
 
 	/**
@@ -635,7 +796,7 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 	 *
 	 * <p>
 	 * A key that names no displayed card - the card left the grid while the click was on its way -
-	 * changes nothing. A report the {@link #setSelectionListener(Consumer) selection listener}
+	 * changes nothing, and neither does a {@link #isLocked(Object) locked} card. A report the {@link #setSelectionListener(Consumer) selection listener}
 	 * refuses - unsaved changes the selection would replace - restores the selection displayed
 	 * before and propagates.
 	 * </p>
@@ -746,15 +907,15 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 	}
 
 	/**
-	 * Makes the cells accept a drop of the objects the given target accepts, and applies a drop
-	 * of objects coming from another cell, or from elsewhere, through it.
+	 * Makes the cells accept a drop of the objects and files the given target accepts, and applies a
+	 * drop of files, or of objects coming from another cell or from elsewhere, through it.
 	 *
 	 * @param dropTarget
 	 *        What dropped objects are done with, {@code null} to accept no drop from outside a
 	 *        cell again.
 	 */
 	public void setDropTarget(DropTarget dropTarget) {
-		_dropTarget = dropTarget;
+		_dropSupport.setTarget(dropTarget);
 		refreshDropTarget();
 	}
 
@@ -773,13 +934,15 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 	}
 
 	/**
-	 * Announces the {@link #acceptedKinds() accepted kinds} to the client again, after the
-	 * {@link #setDropTarget(DropTarget) drop target's} answers changed.
+	 * Announces the {@link #acceptedKinds() accepted kinds} and the {@link DropTarget#fileDrops() file
+	 * drops} to the client again, after the {@link #setDropTarget(DropTarget) drop target's} answers
+	 * changed.
 	 */
 	public void refreshDropTarget() {
 		AcceptedKinds accepted = acceptedKinds();
 		putState(DROP_ACCEPTS_ANY, Boolean.valueOf(accepted.any()));
 		putState(DROP_ACCEPTS, List.copyOf(accepted.kinds()));
+		_dropSupport.fileTargetState().forEach(this::putState);
 	}
 
 	/**
@@ -793,7 +956,8 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 	 * </p>
 	 */
 	private AcceptedKinds acceptedKinds() {
-		AcceptedKinds result = _dropTarget == null ? AcceptedKinds.NONE : _dropTarget.acceptedKinds();
+		DropTarget dropTarget = _dropSupport.getTarget();
+		AcceptedKinds result = dropTarget == null ? AcceptedKinds.NONE : dropTarget.acceptedKinds();
 		if (_reorder != null && _dragEnabled) {
 			result = result.union(_dragKind == null ? AcceptedKinds.ANY : AcceptedKinds.of(List.of(_dragKind)));
 		}
@@ -865,6 +1029,42 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 	}
 
 	/**
+	 * Answers whether files hovering this grid from outside the browser would be accepted, see
+	 * {@link DropSupport#probeFiles(FileDropProbeArguments, DropPlace.Resolver)}.
+	 */
+	@ReactCommandHandler(value = CMD_FILE_DROP_PROBE, technical = true)
+	void handleFileDropProbe(FileDropProbeArguments args) {
+		putState(FILE_DROP_VERDICTS, _dropSupport.probeFiles(args, this::dropPlace));
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * The upload is a drop of files on this grid, see
+	 * {@link DropSupport#upload(Collection, DropPlace.Resolver)}.
+	 * </p>
+	 */
+	@Override
+	public DataObject handleUpload(DisplayContext context, Collection<Part> parts) {
+		_dropSupport.upload(parts, this::dropPlace);
+		return null;
+	}
+
+	@Override
+	public Class<? extends UploadArguments> uploadArgumentsType() {
+		return DropUploadArguments.class;
+	}
+
+	@Override
+	public ExecutableState scriptingCommandState(String command) {
+		if (UploadArguments.COMMAND_NAME.equals(command)) {
+			return _dropSupport.uploadState();
+		}
+		return super.scriptingCommandState(command);
+	}
+
+	/**
 	 * Resolves the client-side identities a drop names: the dragged objects through the source
 	 * control, the place through this grid.
 	 */
@@ -875,29 +1075,41 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 		}
 		String targetKey = args.getTargetKey();
 		DropZone zone = DropZone.fromWire(args.getZone());
-		DropCell cell = targetKey == null ? null : cellOf(targetKey);
-		if (cell == null || zone == null) {
+		GridDropPlace place = zone == null ? null : dropPlace(targetKey, zone);
+		// Dragged objects always get a place in the order of a cell.
+		if (place == null || place.insertion() == null) {
 			return GridDrop.refused(I18NConstants.ERROR_DROP_UNRESOLVED__OBJECTS.fill(targetKey));
 		}
-		Object before;
-		Object item = _cards.item(targetKey);
-		if (item != null) {
-			switch (zone) {
-				case UPPER:
-					before = item;
-					break;
-				case LOWER:
-					before = cardAfter(cell, item);
-					break;
-				default:
-					return GridDrop.refused(I18NConstants.ERROR_DROP_UNRESOLVED__OBJECTS.fill(targetKey));
-			}
-		} else if (zone == DropZone.NONE) {
-			before = null;
-		} else {
-			return GridDrop.refused(I18NConstants.ERROR_DROP_UNRESOLVED__OBJECTS.fill(targetKey));
+		return gridDrop(dragged.source(), dragged.kind(), dragged.objects(), place);
+	}
+
+	/**
+	 * The place of a drop made in the given zone of the card or cell with the given client key, or
+	 * beside the cells.
+	 *
+	 * @return The place, {@code null} if the key designates neither a card nor a cell.
+	 *
+	 * @see DropPlace.Resolver#place(String, DropZone)
+	 */
+	private GridDropPlace dropPlace(String key, DropZone zone) {
+		if (key == null) {
+			return new GridDropPlace(null, null, null, zone, null);
 		}
-		return gridDrop(dragged.source(), dragged.kind(), dragged.objects(), cell, before);
+		DropCell cell = cellOf(key);
+		if (cell == null) {
+			return null;
+		}
+		String cellKey = _hasRows ? _cellKeys.idOf(cell) : _columnKeys.idOf(cell.column());
+		Object item = _cards.item(key);
+		if (item == null) {
+			return new GridDropPlace(cell, cellKey, null, zone, null);
+		}
+		Object before = switch (zone) {
+			case UPPER -> item;
+			case LOWER -> cardAfter(cell, item);
+			case MIDDLE, NONE -> null;
+		};
+		return new GridDropPlace(cell, cellKey, key, zone, before);
 	}
 
 	/**
@@ -936,25 +1148,17 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 	}
 
 	/**
-	 * The drop of the given objects into the given cell.
+	 * The drop of the given objects at the given place in the order of a cell.
 	 *
 	 * @param kind
 	 *        The {@link DragSourceControl#dragKind() kind} of the drag.
-	 * @param cell
-	 *        The cell the drop is made in.
-	 * @param before
-	 *        The object of the card the objects are inserted before, {@code null} for appending.
+	 * @param place
+	 *        Where the drop is made, a place with an {@link GridDropPlace#insertion() insertion}.
 	 */
-	private GridDrop gridDrop(ReactControl source, String kind, List<?> objects, DropCell cell, Object before) {
-		DropLocation.Insert place = new DropLocation.Insert(cell.column(), before);
-		DropLocation onto = new DropLocation.Onto(cell);
-		DropLocation control = new DropLocation.Control();
-		DropRequest request = new DropRequest(source, kind, objects, mode -> switch (mode) {
-			case CONTROL -> control;
-			case ONTO -> onto;
-			case ORDERED -> place;
-		});
-		return new GridDrop(request, cell, place, newOrder(cell, objects, before), null);
+	private GridDrop gridDrop(ReactControl source, String kind, List<?> objects, GridDropPlace place) {
+		DropCell cell = place.cell();
+		return new GridDrop(new DropRequest(source, kind, objects, place::location), cell, place.insertion(),
+			newOrder(cell, objects, place.before()), null);
 	}
 
 	/**
@@ -1009,10 +1213,11 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 			return _reorder != null ? DropVerdict.accepted(drop.place())
 				: DropVerdict.refused(I18NConstants.ERROR_DROP_NOT_ACCEPTED);
 		}
-		if (_dropTarget == null) {
+		DropTarget dropTarget = _dropSupport.getTarget();
+		if (dropTarget == null) {
 			return DropVerdict.refused(I18NConstants.ERROR_DROP_NOT_ACCEPTED);
 		}
-		return _dropTarget.check(drop.request());
+		return dropTarget.check(drop.request());
 	}
 
 	/**
@@ -1043,10 +1248,11 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 			return;
 		}
 		DropEvent event = drop.request().event(verdict.location());
+		DropTarget dropTarget = _dropSupport.getTarget();
 		if (reorder == null) {
-			_dropTarget.onDrop(event);
+			dropTarget.onDrop(event);
 		} else {
-			_dropTarget.onDrop(event, () -> reorder.reorder(cell.column(), cell.row(), order));
+			dropTarget.onDrop(event, () -> reorder.reorder(cell.column(), cell.row(), order));
 		}
 	}
 
@@ -1057,7 +1263,8 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 	 * The {@link #COLUMNS} and {@link #ROWS} hold the controls of the cards, which are projected as
 	 * nodes of their own; the projection lists the columns with their {@link #COLUMN_LABEL label}
 	 * and {@link #COLUMN_COUNT count} and - in a grid without rows - the {@link #COLUMN_CARDS cards}
-	 * of each column as entries identifying the card. In a grid with rows, it lists the rows with
+	 * of each column as entries identifying the card, a card that cannot be selected marked with
+	 * {@link #CARD_LOCKED}. In a grid with rows, it lists the rows with
 	 * their {@link #ROW_LABEL label}, {@link #ROW_COUNT count} and {@link #ROW_CELLS cells}, each
 	 * cell with the {@link #CELL_CARDS cards} identified like those of a column. In the
 	 * {@link ProjectionMode#AGENT agent projection}, a card is identified by the key
@@ -1084,7 +1291,9 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 				for (Card card : row.cells().get(n)) {
 					String cardKey = _cards.keyOf(card.item());
 					if (cardKey != null) {
-						cards.add(_cards.identifyItem(cardKey, mode, identities));
+						Map<String, Object> cardState = _cards.identifyItem(cardKey, mode, identities);
+						addLocked(cardState, card.item());
+						cards.add(cardState);
 					}
 				}
 				columnCounts[n] += cards.size();
@@ -1181,7 +1390,7 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 	 */
 	@Override
 	protected Set<String> scriptingPresentationKeys() {
-		return presentationKeys(super.scriptingPresentationKeys(), DROP_VERDICTS);
+		return presentationKeys(super.scriptingPresentationKeys(), DROP_VERDICTS, FILE_DROP_VERDICTS);
 	}
 
 }

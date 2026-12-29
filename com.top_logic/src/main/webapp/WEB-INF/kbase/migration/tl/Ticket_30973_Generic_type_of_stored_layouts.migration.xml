@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_30973_Generic_type_of_stored_layouts"
+		module="tl"
+	/>
+	<dependencies>
+		<dependency name="Ticket_29721_widen_flex_varchar"
+			module="tl"
+		/>
+	</dependencies>
+	<pre-processors>
+		<!--
+			Run as a preprocessor, because otherwise earlier migrations will not be able to read the
+			database baseline: An application without the classic user interface does not contain the
+			type named by the baseline.
+		-->
+		<processor class="com.top_logic.knowledge.service.db2.migration.processor.XsltTableDefinitionBaselineProcessor"
+			transform="/WEB-INF/kbase/migration/tl/Ticket_30973_Generic_type_of_stored_layouts.xslt"
+		/>
+	</pre-processors>
+	<migration>
+		<type-mapping class=""/>
+	</migration>
+	<post-processors/>
+</migration>

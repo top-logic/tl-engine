@@ -14,9 +14,6 @@ import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.config.constraint.annotation.Constraint;
 import com.top_logic.basic.config.constraint.impl.Positive;
 import com.top_logic.basic.time.CalendarUtil;
-import com.top_logic.layout.form.FormMember;
-import com.top_logic.layout.form.model.FormFactory;
-import com.top_logic.layout.form.model.FormGroup;
 
 /**
  * Base class for {@link SchedulingAlgorithm}s that schedule at a fixed time with a fixed period.
@@ -47,21 +44,6 @@ public abstract class FixedDatePeriodicalSchedulingAlgorithm<C extends FixedDate
 		int getPeriod();
 
 	}
-
-	/**
-	 * The common name prefix for all the {@link FormMember}s created by this class.
-	 * <p>
-	 * Is used to avoid i18n clashes with other {@link SchedulingAlgorithm}s. The
-	 * {@link FormMember}s created by the superclass and potential subclasses have no or other such
-	 * prefixes, i.e. they intentionally don't reuse this.
-	 * </p>
-	 */
-	private static final String NAME_FIELD_PREFIX = FixedDatePeriodicalSchedulingAlgorithm.class.getSimpleName();
-
-	/**
-	 * The name of the {@link FormMember} presenting {@link Config#getPeriod()}.
-	 */
-	public static final String NAME_FIELD_PERIOD = NAME_FIELD_PREFIX + "Period";
 
 	/**
 	 * Creates a {@link FixedDatePeriodicalSchedulingAlgorithm} from configuration.
@@ -124,14 +106,5 @@ public abstract class FixedDatePeriodicalSchedulingAlgorithm<C extends FixedDate
 	 *        The number of periods for the scheduling.
 	 */
 	protected abstract void addPeriod(Calendar result, int period);
-
-	/**
-	 * Adds a field displaying the configured {@link Config#getPeriod()}.
-	 * 
-	 * @see #fillFormGroup(FormGroup)
-	 */
-	protected void addPeriodField(FormGroup group) {
-		group.addMember(transferPropertyLabel(Config.class, Config.PROPERTY_NAME_PERIOD, FormFactory.newIntField(NAME_FIELD_PERIOD, getConfig().getPeriod(), FormFactory.IMMUTABLE)));
-	}
 
 }

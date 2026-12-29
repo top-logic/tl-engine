@@ -36,11 +36,6 @@ import com.top_logic.element.meta.AttributeSettings.AttributeSetting;
 public class TestCoreModelSearchConfig extends TestCase {
 
 	private static final String CODE = """
-		<annotation config:interface="com.top_logic.element.meta.form.FieldProviderAnnotation"
-		  xmlns:config="http://www.top-logic.com/ns/config/6.0"
-		>
-		  <impl class="com.top_logic.model.search.code.CodeEditorFieldProvider"/>
-		</annotation>
 		<annotation config:interface="com.top_logic.model.annotate.LabelPositionAnnotation"
 		  xmlns:config="http://www.top-logic.com/ns/config/6.0"
 		  value="above-value"
@@ -53,22 +48,14 @@ public class TestCoreModelSearchConfig extends TestCase {
 		    <labelProvider class="com.top_logic.layout.form.control.FirstLineLabelProvider">
 		      <fullTextProvider class="com.top_logic.layout.provider.MetaLabelProvider"/>
 		    </labelProvider>
-		    <tooltipRenderer class="com.top_logic.model.search.code.CodeEditorTooltipRenderer"/>
+		    <tooltipRenderer class="com.top_logic.layout.form.control.WikiTextRenderer">
+		      <text-extractor class="com.top_logic.layout.provider.MetaLabelProvider"/>
+		    </tooltipRenderer>
 		  </renderer>
 		</annotation>
 		""";
 
 	private static final String JSON = """
-		<annotation config:interface="com.top_logic.element.meta.form.FieldProviderAnnotation"
-		  xmlns:config="http://www.top-logic.com/ns/config/6.0"
-		>
-		  <impl class="com.top_logic.element.meta.form.fieldprovider.format.FormattedFieldProvider">
-		    <format class="com.top_logic.element.meta.form.fieldprovider.format.JSONFormatProvider">
-		      <analyzer class="com.top_logic.basic.json.JSON$DefaultValueAnalyzer"/>
-		      <factory class="com.top_logic.basic.json.JSON$DefaultValueFactory"/>
-		    </format>
-		  </impl>
-		</annotation>
 		<annotation config:interface="com.top_logic.model.annotate.LabelPositionAnnotation"
 		  xmlns:config="http://www.top-logic.com/ns/config/6.0"
 		  value="above-value"
@@ -130,15 +117,6 @@ public class TestCoreModelSearchConfig extends TestCase {
 		""";
 
 	private static final String EXPR = """
-		<annotation config:interface="com.top_logic.element.meta.form.FieldProviderAnnotation"
-		  xmlns:config="http://www.top-logic.com/ns/config/6.0"
-		>
-		  <impl class="com.top_logic.model.search.fieldprovider.SearchExpressionFieldProvider">
-		    <configuration-format>
-		      <impl class="com.top_logic.model.search.persistency.attribute.expr.ExprStorageMapping"/>
-		    </configuration-format>
-		  </impl>
-		</annotation>
 		<annotation config:interface="com.top_logic.model.annotate.ui.TLColumnInfo"
 		  xmlns:config="http://www.top-logic.com/ns/config/6.0"
 		>
@@ -147,27 +125,15 @@ public class TestCoreModelSearchConfig extends TestCase {
 		    <labelProvider class="com.top_logic.layout.form.control.FirstLineLabelProvider">
 		      <fullTextProvider class="com.top_logic.layout.provider.MetaLabelProvider"/>
 		    </labelProvider>
-		    <tooltipRenderer class="com.top_logic.model.search.ui.TLScriptRenderer"/>
+		    <tooltipRenderer class="com.top_logic.layout.form.control.WikiTextRenderer">
+		      <text-extractor class="com.top_logic.layout.provider.MetaLabelProvider"/>
+		    </tooltipRenderer>
 		  </renderer>
 		  <sortKeyProvider class="com.top_logic.basic.col.mapping.ToStringMapping"/>
 		</annotation>
 		""";
 
 	private static final String TEMPLATE = """
-		<annotation config:interface="com.top_logic.element.meta.form.FieldProviderAnnotation"
-		  xmlns:config="http://www.top-logic.com/ns/config/6.0"
-		>
-		  <impl class="com.top_logic.element.meta.form.fieldprovider.format.FormattedFieldProvider">
-		    <configuration-format>
-		      <impl class="com.top_logic.model.search.persistency.attribute.tempate.TemplateStorageMapping"/>
-		    </configuration-format>
-		  </impl>
-		</annotation>
-		<annotation config:interface="com.top_logic.element.meta.form.tag.TagProviderAnnotation"
-		  xmlns:config="http://www.top-logic.com/ns/config/6.0"
-		>
-		  <impl class="com.top_logic.element.meta.form.tag.StringTagProvider"/>
-		</annotation>
 		<annotation config:interface="com.top_logic.model.annotate.LabelPositionAnnotation"
 		  xmlns:config="http://www.top-logic.com/ns/config/6.0"
 		  value="above-value"
@@ -189,20 +155,6 @@ public class TestCoreModelSearchConfig extends TestCase {
 		""";
 
 	private static final String REPORT = """
-		<annotation config:interface="com.top_logic.element.meta.form.FieldProviderAnnotation"
-		  xmlns:config="http://www.top-logic.com/ns/config/6.0"
-		>
-		  <impl class="com.top_logic.element.meta.form.fieldprovider.format.FormattedFieldProvider">
-		    <configuration-format>
-		      <impl class="com.top_logic.model.search.persistency.attribute.tempate.TemplateStorageMapping"/>
-		    </configuration-format>
-		  </impl>
-		</annotation>
-		<annotation config:interface="com.top_logic.element.meta.form.tag.TagProviderAnnotation"
-		  xmlns:config="http://www.top-logic.com/ns/config/6.0"
-		>
-		  <impl class="com.top_logic.model.search.persistency.attribute.report.ui.ReportTagProvider"/>
-		</annotation>
 		<annotation config:interface="com.top_logic.model.annotate.LabelPositionAnnotation"
 		  xmlns:config="http://www.top-logic.com/ns/config/6.0"
 		  value="above-value"
@@ -224,16 +176,6 @@ public class TestCoreModelSearchConfig extends TestCase {
 		""";
 
 	private static final String MACRO = """
-		<annotation config:interface="com.top_logic.element.meta.form.FieldProviderAnnotation"
-		  xmlns:config="http://www.top-logic.com/ns/config/6.0"
-		>
-		  <impl class="com.top_logic.model.search.persistency.attribute.macro.ui.HiddenFieldProvider"/>
-		</annotation>
-		<annotation config:interface="com.top_logic.element.meta.form.tag.TagProviderAnnotation"
-		  xmlns:config="http://www.top-logic.com/ns/config/6.0"
-		>
-		  <impl class="com.top_logic.model.search.persistency.attribute.macro.ui.MacroTagProvider"/>
-		</annotation>
 		<annotation config:interface="com.top_logic.model.annotate.LabelPositionAnnotation"
 		  xmlns:config="http://www.top-logic.com/ns/config/6.0"
 		  value="above-value"
@@ -270,11 +212,12 @@ public class TestCoreModelSearchConfig extends TestCase {
 	private static final Pattern CLASS_NAME = Pattern.compile("\\b(?:com|test)\\.top_logic(?:\\.[a-z_0-9]+)*\\.[A-Z][\\w$]*");
 
 	/**
-	 * Classes of the classic UI modules <code>tl-model-search-classic</code>,
-	 * <code>tl-layout-codeedit</code> and <code>tl-reporting-flex</code>, which must not be
+	 * Classes of the classic UI modules <code>tl-element-classic</code>,
+	 * <code>tl-model-search-classic</code>, <code>tl-layout-codeedit</code> and <code>tl-reporting-flex</code>, which must not be
 	 * available to this module.
 	 */
 	private static final String[] CLASSIC_UI_CLASSES = {
+		"com.top_logic.element.meta.form.FieldProviderAnnotation",
 		"com.top_logic.model.search.ui.TLScriptCodeEditorControl",
 		"com.top_logic.model.search.ui.selector.SearchSelectorComponent",
 		"com.top_logic.layout.codeedit.control.CodeEditorControl",

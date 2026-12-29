@@ -38,8 +38,7 @@ import com.top_logic.layout.provider.MetaLabelProvider;
  * <p>
  * "Not in the collection" is what this class exists to make explicit. Every operation on a pending
  * entry is named here, so a caller cannot reach for the collection's own index and quietly do
- * nothing when it comes back {@code -1} - which is exactly how a type change on a pending entry
- * once got lost (see {@link #replaceEntry(PendingEntry, ConfigurationItem)}).
+ * nothing when it comes back {@code -1}.
  * </p>
  *
  * <p>
@@ -61,9 +60,9 @@ public final class ConfigPendingEntries {
 	private final List<PendingEntry> _entries = new ArrayList<>();
 
 	/**
-	 * One pending entry, paired with the field model built for its key field: the
-	 * {@link ConfigFieldModel} of a key that is typed, the model of the type selector of a key that
-	 * is the entry's type.
+	 * One pending entry, paired with the field model built for its key field, the
+	 * {@link ConfigFieldModel} of a key that is typed. An entry whose key is its type has no key
+	 * field: the type was picked when the entry was created.
 	 *
 	 * <p>
 	 * The pairing is why this class exists: the entry and its key field model used to be two
@@ -74,10 +73,7 @@ public final class ConfigPendingEntries {
 	 * </p>
 	 *
 	 * <p>
-	 * Neither field is {@code final}. The entry is replaced wholesale when the user picks a
-	 * different type for a still-pending entry of a polymorphic collection; the holder is what every
-	 * closure of the current render captured, so swapping the entry inside it keeps those closures
-	 * pointing at the right thing. The key field model is replaced on every render cycle, since the
+	 * The key field model is not {@code final}: it is replaced on every render cycle, since the
 	 * control discards and recreates all its child controls each time.
 	 * </p>
 	 */
@@ -85,7 +81,7 @@ public final class ConfigPendingEntries {
 
 		private final ConfigPendingEntries _owner;
 
-		private ConfigurationItem _entry;
+		private final ConfigurationItem _entry;
 
 		private AbstractFieldModel _keyFieldModel;
 
@@ -117,8 +113,7 @@ public final class ConfigPendingEntries {
 		}
 
 		/**
-		 * Remembers the field model of the key field just built for this entry - the type selector
-		 * of a collection keyed by its entries' type.
+		 * Remembers the field model of the key field just built for this entry.
 		 *
 		 * <p>
 		 * Called on every render cycle, so that a refused
@@ -353,8 +348,8 @@ public final class ConfigPendingEntries {
 	 *
 	 * <p>
 	 * The field is where the reason belongs when there is one, but an entry need not show one: a
-	 * collection keyed by the entry's type offers no type selector where there is a single type to
-	 * choose from - and a refusal nobody is told about is the one thing this must never be. So the
+	 * collection keyed by the entry's type has no key field, the type was picked when the entry was
+	 * created - and a refusal nobody is told about is the one thing this must never be. So the
 	 * reason travels back either way.
 	 * </p>
 	 */
@@ -414,35 +409,11 @@ public final class ConfigPendingEntries {
 	}
 
 	/**
-	 * Whether the given item, not yet started here, would take a key already in use - by an entry
-	 * of the collection or by another pending entry.
-	 *
-	 * <p>
-	 * An empty key takes nothing: it is not yet a key at all.
-	 * </p>
-	 */
-	public boolean isKeyTaken(ConfigurationItem item) {
-		Object key = item.value(_value.keyProperty(item));
-		if (ConfigUtil.isAnonymousKey(key)) {
-			return false;
-		}
-		if (_value.hasEntryWithKey(key)) {
-			return true;
-		}
-		for (PendingEntry other : _entries) {
-			if (key.equals(other.entry().value(_value.keyProperty(other.entry())))) {
-				return true;
-			}
-		}
-		return false;
-	}
-
-	/**
 	 * The given key as the user sees it.
 	 *
 	 * <p>
-	 * A collection keyed by its entries' type has a {@link Class} as key: it is named as the type
-	 * selector names it, see {@link PolymorphicOptions#labelFor(Object)}, not by the class's own
+	 * A collection keyed by its entries' type has a {@link Class} as key: it is named as the choice
+	 * of the type names it, see {@link PolymorphicOptions#labelFor(Object)}, not by the class's own
 	 * text. A text key is itself, any other key is named by its label.
 	 * </p>
 	 */
@@ -466,27 +437,6 @@ public final class ConfigPendingEntries {
 		detach(pending._entry);
 		checkKeys();
 		_onChanged.accept(null);
-	}
-
-	/**
-	 * Puts a differently typed item in the place of a pending entry, keeping its holder.
-	 *
-	 * <p>
-	 * This is the operation a pending entry needs and the collection cannot provide: a pending entry
-	 * is not in the collection, so it has no index there to replace. Left to
-	 * {@link ConfigCollectionValue#indexOf(ConfigurationItem)}, picking a type for a pending entry
-	 * came back {@code -1} and did nothing at all - the select showed the newly picked type while
-	 * the entry kept the old one, and confirming took an entry of a type nobody had chosen.
-	 * </p>
-	 *
-	 * @param replacement
-	 *        The item of the newly picked type, with whatever was already filled in carried over.
-	 */
-	public void replaceEntry(PendingEntry pending, ConfigurationItem replacement) {
-		detach(pending._entry);
-		attach(replacement);
-		pending._entry = replacement;
-		_onChanged.accept(replacement);
 	}
 
 	/**

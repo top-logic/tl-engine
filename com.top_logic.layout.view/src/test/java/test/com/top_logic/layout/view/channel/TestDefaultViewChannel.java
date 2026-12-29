@@ -10,6 +10,8 @@ import java.util.List;
 
 import junit.framework.TestCase;
 
+import com.top_logic.basic.io.binary.BinaryData;
+import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
@@ -49,6 +51,18 @@ public class TestDefaultViewChannel extends TestCase {
 
 		channel.set("value");
 		assertFalse("Same value should return false", channel.set("value"));
+	}
+
+	/**
+	 * Tests that a file with equal content and another name is another value.
+	 */
+	public void testSetRenamedFile() {
+		ViewChannel channel = new DefaultViewChannel("test");
+		channel.set(BinaryDataFactory.createBinaryData(new byte[] { 1 }, "text/plain", "one.txt"));
+
+		assertFalse(channel.set(BinaryDataFactory.createBinaryData(new byte[] { 1 }, "text/plain", "one.txt")));
+		assertTrue(channel.set(BinaryDataFactory.createBinaryData(new byte[] { 1 }, "text/plain", "renamed.txt")));
+		assertEquals("renamed.txt", ((BinaryData) channel.get()).getName());
 	}
 
 	/**

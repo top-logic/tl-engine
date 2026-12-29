@@ -57,6 +57,7 @@ Alle Leser laden über denselben Upload-Kanal hoch; der Name des Teils im `multi
 | Drop-Zone `tl-file-upload` | Abstand `--tl-space-xs`, Ecke `--tl-radius-sm` |
 | `dragover` (`tl-file-upload`, `tl-chip-group`, `tl-value-list`, `tl-image-field__stage`, `tl-image-editor__tile`, `tl-image-field__drop`, eine Regel) | Linie `--tl-border-width-md`, gestrichelt, Farbe `--tl-border-interactive`, Abstand `--tl-focus-offset`; kein Fokusring |
 | Status | Text `--tl-text-secondary`; als `role="alert"` `--tl-status-error-text` |
+| Chip-Gruppe von `TLFileChips` auf reinen Finger-Geräten (`hover: none` und `pointer: coarse`) | Abstand der Reihen die Hälfte von `--tl-size-touch-target` − `--tl-size-control`, mindestens `--tl-space-xs`: die Trefffläche des Knopfs darunter erreicht keinen Chip |
 | kompakte Chip-Gruppe | Abstand `--tl-space-2xs`; Fokusringe innen (`outline-offset` −`--tl-focus-offset`): Reihe und Tabellenzelle schneiden, was hinausragt |
 
 ## Attribute
@@ -64,6 +65,7 @@ Alle Leser laden über denselben Upload-Kanal hoch; der Name des Teils im `multi
 | Attribut | Wann |
 |---|---|
 | `aria-busy="true"` | am `tl-button`, solange hochgeladen wird; der Knopf ist dabei `disabled`. |
+| `data-tl-state~="drop-possible"`, `~="drop-onto"`, `~="drop-refused"` | an der Hülle `tl-upload` des Upload-Knopfs, der auf ihn gezogene Dateien annimmt (`drag.contract.md`); der Rahmen folgt der Ecke des Knopfs. |
 | `data-tl-state="dragover"` | an `tl-file-upload`, an der `tl-chip-group` von `TLFileChips` oder an der hochladenden `tl-value-list`, solange eine Datei darüber gezogen wird. |
 | `data-tl-state~="compact"` | an der `tl-chip-group` von `TLFileChips` bei `compact`. |
 | `disabled` | am `tl-button`: `TLUploadButton` mit `disabled` oder während des Hochladens. |

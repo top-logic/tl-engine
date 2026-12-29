@@ -10,9 +10,7 @@ import java.util.Collection;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Ref;
-import com.top_logic.layout.form.template.util.SpanResourceDisplay;
 import com.top_logic.layout.form.values.edit.annotation.Options;
-import com.top_logic.layout.form.values.edit.annotation.UseTemplate;
 import com.top_logic.model.format.TLObjectsFormat;
 import com.top_logic.model.search.ui.model.options.InstanceOptions;
 import com.top_logic.model.search.ui.model.structure.RightHandSide;
@@ -22,7 +20,6 @@ import com.top_logic.model.search.ui.model.structure.RightHandSide;
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-@UseTemplate(SpanResourceDisplay.class)
 public interface LiteralObjectSet extends RightHandSide {
 
 	/**

@@ -52,7 +52,7 @@ import com.top_logic.layout.view.model.TableSelectionBinding;
 import com.top_logic.layout.view.security.ModelAccessPolicy;
 import com.top_logic.layout.view.table.CellRejections;
 import com.top_logic.layout.view.table.ColumnDeclarations;
-import com.top_logic.layout.view.table.TableDropConfig;
+import com.top_logic.layout.view.table.TableDropOperationConfig;
 import com.top_logic.layout.view.table.RowClassConfig;
 import com.top_logic.layout.view.table.RowFunction;
 import com.top_logic.layout.view.table.RowKeyConfig;
@@ -233,13 +233,14 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 		 * <p>
 		 * A drop is applied by the first declared entry that accepts it, so a table can accept
 		 * several kinds of object - and accept one of them on its rows and another as a whole.
-		 * Empty (default) leaves the table accepting no drop.
+		 * Beside a {@code <drop>} taking objects dragged out of another element, the entries may be
+		 * a {@code <file-drop>} taking files dragged from outside the browser. Empty (default) leaves the table accepting no drop.
 		 * </p>
 		 */
 		@Name(DROPS)
 		@DefaultContainer
 		@TreeProperty
-		List<TableDropConfig> getDrops();
+		List<TableDropOperationConfig> getDrops();
 
 		/**
 		 * A {@link #getDrops() drop} runs its actions with the {@link DropArguments arguments} of
@@ -300,7 +301,7 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 		_rowClass = RowFunction.rowClass(context, config);
 		_rowRole = RowFunction.rowRole(context, config);
 		_rowKey = RowFunction.rowKey(context, config);
-		_drops = compileDrops(context, config.getDrops(), dropConfig -> dropConfig.getTarget().signature());
+		_drops = DeclaredDrop.compileAll(context, config.getDrops(), dropConfig -> dropConfig.getTarget().signature());
 		checkRowEdit(context, _drops);
 	}
 
@@ -351,11 +352,10 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 		// computed from the inputs apart from the rows, and which columns exist.
 		InputRoles roles = inputRoles(context, inputChannels);
 		Runnable inputsChanged = () -> {
-			if (refreshColumnsAndPresets(table, ChannelInputs.arguments(inputChannels))) {
-				// Pushes the rows again as well, for their row class and role.
-				control.refreshFilters();
-			} else if (rowCssClass != null || rowColor != null) {
-				control.repaintRows();
+			repaintForInputs(control, refreshColumnsAndPresets(table, ChannelInputs.arguments(inputChannels)),
+				rowCssClass != null || rowColor != null);
+			if (restrictsSelection() && table.selectionBinding() != null) {
+				table.selectionBinding().rowsRefreshed();
 			}
 		};
 		RowSourceObserver<Object> observer = new RowSourceObserver<>(

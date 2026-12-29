@@ -65,7 +65,7 @@ public class EmbeddedForm extends AbstractVariableDefinition<EmbeddedForm.Config
 	public EmbeddedForm(InstantiationContext context, Config config) {
 		super(context, config);
 
-		_formDefinition = context.getInstance(config.getFormDefinition());
+		_formDefinition = (FormDefinitionTemplateProvider) context.getInstance(config.getFormDefinition());
 	}
 
 	@Override

@@ -114,6 +114,82 @@
 						/>
 					</attributes>
 				</class>
+
+				<!-- Storage attribute and fallback attribute of a reference with fallback storage. -->
+				<class name="FallbackBase"
+					abstract="true"
+				>
+					<attributes>
+						<reference name="ownItems"
+							multiple="true"
+							type="Item"
+						/>
+						<reference name="defaultItems"
+							multiple="true"
+							type="Item"
+						/>
+					</attributes>
+				</class>
+
+				<class name="FallbackHolder">
+					<generalizations>
+						<generalization type="FallbackBase"/>
+					</generalizations>
+					<attributes>
+						<reference name="items"
+							multiple="true"
+							type="Item"
+						>
+							<annotations>
+								<storage-algorithm>
+									<fallback-storage
+										fallback-attribute="defaultItems"
+										storage-attribute="ownItems"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</reference>
+					</attributes>
+				</class>
+
+				<!-- Uses the attributes of its generalization without the reference with fallback storage. -->
+				<class name="FallbackSibling">
+					<generalizations>
+						<generalization type="FallbackBase"/>
+					</generalizations>
+				</class>
+
+				<!-- Reference with fallback storage whose fallback attribute is computed. -->
+				<class name="ComputedFallbackHolder">
+					<generalizations>
+						<generalization type="FallbackBase"/>
+					</generalizations>
+					<attributes>
+						<reference name="computedItems"
+							multiple="true"
+							type="Item"
+						>
+							<annotations>
+								<storage-algorithm>
+									<derived-storage/>
+								</storage-algorithm>
+							</annotations>
+						</reference>
+						<reference name="items"
+							multiple="true"
+							type="Item"
+						>
+							<annotations>
+								<storage-algorithm>
+									<fallback-storage
+										fallback-attribute="computedItems"
+										storage-attribute="ownItems"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</reference>
+					</attributes>
+				</class>
 			</types>
 		</module>
 	</modules>

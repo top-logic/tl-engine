@@ -5,11 +5,9 @@
  */
 package com.top_logic.basic;
 
-import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -34,6 +32,7 @@ import org.w3c.dom.Element;
 import org.xml.sax.SAXException;
 
 import com.top_logic.basic.config.annotation.Label;
+import com.top_logic.basic.core.workspace.MetaConfEntry;
 import com.top_logic.basic.io.BinaryContent;
 import com.top_logic.basic.io.FileUtilities;
 import com.top_logic.basic.io.binary.BinaryData;
@@ -1084,24 +1083,41 @@ public class XMLProperties extends ManagedClass {
 		}
 
 		/**
-		 * Push all files found in the specified File onto the singleton.
+		 * Adds all configuration files referenced in the given file.
+		 * 
 		 * <p>
-		 * The file contains an arbitrary number of lines each containing the name of an
-		 * XMLProperties-file that is pushed. The file names can be absolute or relative to the
-		 * directory of the input File.
+		 * Each line of the file is a {@link MetaConfEntry}. An entry with a
+		 * {@link MetaConfEntry#requiredConfig() condition} is skipped, if the given
+		 * {@link FileManager} does not find the required configuration file.
 		 * </p>
+		 * 
+		 * @param resolver
+		 *        Resolves the referenced configuration files, both the ones to load and the ones
+		 *        required by a condition.
 		 * @param metaConf
 		 *        the "bootstrap" file; must not be null
 		 * 
 		 * @throws java.io.IOException
-		 *         if there was a problem reading the file
+		 *         if there was a problem reading the file, or the file contains an invalid entry.
 		 */
 		void loadMetaConf(FileManager resolver, BinaryData metaConf) throws IOException {
 			Logger.debug("Loading metaConf.text: " + metaConf, XMLProperties.class);
-			try (InputStream in = metaConf.getStream()) {
-				for (String configName : XMLPropertiesConfig.readMetaConf(in)) {
-					addConfiguration(resolver, configName);
+			for (MetaConfEntry entry : readMetaConf(metaConf)) {
+				String requiredConfig = entry.requiredConfig();
+				if (requiredConfig != null && !resolver.exists(configurationResourceName(requiredConfig))) {
+					Logger.debug("Skipping configuration '" + entry.configName() + "', since there is no '"
+						+ requiredConfig + "'.", XMLProperties.class);
+					continue;
 				}
+				addConfiguration(resolver, entry.configName());
+			}
+		}
+
+		private static List<MetaConfEntry> readMetaConf(BinaryData metaConf) throws IOException {
+			try (InputStream in = metaConf.getStream()) {
+				return MetaConfEntry.readAll(in);
+			} catch (IOException ex) {
+				throw new IOException("Cannot read configuration list '" + metaConf + "': " + ex.getMessage(), ex);
 			}
 		}
 
@@ -1169,22 +1185,6 @@ public class XMLProperties extends ManagedClass {
 		 */
 		public boolean noRealPath() {
 			return _noRealPath;
-		}
-
-		static List<String> readMetaConf(InputStream in) throws IOException {
-			List<String> configNames = new ArrayList<>();
-			try (BufferedReader reader = new BufferedReader(new InputStreamReader(in, "ascii"))) {
-				String configName;
-				while ((configName = reader.readLine()) != null) {
-					configName = configName.trim();
-					if (configName.isEmpty() || configName.startsWith("#")) {
-						// Ignore comment and empty lines.
-						continue;
-					}
-					configNames.add(configName);
-				}
-			}
-			return configNames;
 		}
 
 		private static String configurationResourceName(String configName) {

@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<objects>
+	<!--
+		Products of the demo of an own presentation of a composition. A feature holds the options chosen
+		in one category; a category the product offers without a feature offers all of its options.
+	-->
+	<object id="own-presentation-city-car"
+		type="demo.react:Product"
+	>
+		<attribute name="name"
+			value="City car"
+		/>
+		<attribute name="categories">
+			<model-ref name="demo.react:ProductColor"/>
+			<model-ref name="demo.react:ProductSteering"/>
+			<model-ref name="demo.react:ProductDrive"/>
+		</attribute>
+		<attribute name="features">
+			<object id="own-presentation-city-car-color"
+				type="demo.react:ProductFeature"
+			>
+				<attribute name="category">
+					<model-ref name="demo.react:ProductColor"/>
+				</attribute>
+				<attribute name="selection">
+					<model-ref name="demo.react:ProductColor#red"/>
+					<model-ref name="demo.react:ProductColor#blue"/>
+				</attribute>
+			</object>
+			<object id="own-presentation-city-car-drive"
+				type="demo.react:ProductFeature"
+			>
+				<attribute name="category">
+					<model-ref name="demo.react:ProductDrive"/>
+				</attribute>
+				<attribute name="selection">
+					<model-ref name="demo.react:ProductDrive#electric"/>
+				</attribute>
+			</object>
+		</attribute>
+	</object>
+	<object id="own-presentation-van"
+		type="demo.react:Product"
+	>
+		<attribute name="name"
+			value="Van"
+		/>
+		<attribute name="categories">
+			<model-ref name="demo.react:ProductColor"/>
+			<model-ref name="demo.react:ProductDrive"/>
+		</attribute>
+	</object>
+	<object id="own-presentation-roadster"
+		type="demo.react:Product"
+	>
+		<attribute name="name"
+			value="Roadster"
+		/>
+		<attribute name="categories">
+			<model-ref name="demo.react:ProductSteering"/>
+		</attribute>
+	</object>
+</objects>

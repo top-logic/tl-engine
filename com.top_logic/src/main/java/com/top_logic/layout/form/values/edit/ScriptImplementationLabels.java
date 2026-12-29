@@ -56,7 +56,7 @@ import com.top_logic.util.Resources;
  * </p>
  *
  * <p>
- * Used by the classic configuration editor ({@link EditorFactory}) and the React configuration
+ * Used by the classic configuration editor (editor factory) and the React configuration
  * editor alike.
  * </p>
  */

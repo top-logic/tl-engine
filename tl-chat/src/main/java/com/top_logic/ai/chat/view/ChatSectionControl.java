@@ -18,9 +18,8 @@ import com.top_logic.layout.view.channel.ViewChannel;
  * React control behind the chat's rail-section elements.
  *
  * <p>
- * Binds the window once through {@link ChatViewBinding} - the same bootstrap every chat element
- * pushes, so a section may be the first of them to mount - and publishes the browser's count on the
- * configured {@code badge} channel.
+ * Shows the conversation on its {@code input} channel with the same bootstrap every chat element
+ * pushes, and publishes the browser's count on the configured {@code badge} channel.
  * </p>
  *
  * <p>
@@ -41,16 +40,12 @@ public class ChatSectionControl extends ChatControl {
 	 *        The view context of the element.
 	 * @param config
 	 *        The element's configuration.
-	 * @param tag
-	 *        The element's tag, e.g. {@code chat-progress}, for the join diagnostic.
 	 * @param defaultReactElement
 	 *        Registered React element rendering this section when the configuration names none.
 	 */
-	public ChatSectionControl(ViewContext context, Config config, String tag, String defaultReactElement) {
-		// The section's own chat-id when it has one, otherwise the enclosing <chat>'s, otherwise
-		// "default".
+	public ChatSectionControl(ViewContext context, Config config, String defaultReactElement) {
 		super(context, blankToDefault(config.getReactElement(), defaultReactElement),
-			ChatScope.resolve(context, config.getChatId()), tag);
+			config.getInput() == null ? null : context.resolveChannel(config.getInput()));
 		setCssClass(config.getCssClass());
 
 		ChannelRef badgeRef = config.getBadge();

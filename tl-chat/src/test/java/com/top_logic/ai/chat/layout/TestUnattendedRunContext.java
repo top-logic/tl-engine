@@ -65,7 +65,7 @@ public class TestUnattendedRunContext extends BasicTestCase {
 
 	/** A chat window's run may ask its user, and is bounded by the prompt it can show. */
 	public void testAWindowsRunIsAttended() {
-		ToolContext context = contextOf(newTracker(ApprovalMode.MANUAL, false));
+		ToolContext context = contextOf(ApprovalMode.MANUAL, origin());
 
 		assertTrue("There is a person in front of this chat.", context.attended());
 		assertFalse("An attended run is bounded by its approval prompt, not by the allowlist.",
@@ -81,15 +81,15 @@ public class TestUnattendedRunContext extends BasicTestCase {
 	 * </p>
 	 */
 	public void testAutoApprovalInAWindowStaysAttended() {
-		ToolContext context = contextOf(newTracker(ApprovalMode.AUTO_APPROVE, false));
+		ToolContext context = contextOf(ApprovalMode.AUTO_APPROVE, origin());
 
 		assertTrue(context.attended());
 		assertFalse(context.security().isBackgroundRun());
 	}
 
-	/** A run whose tracker has no window gets both consequences of having nobody. */
+	/** A run that nobody attends gets both consequences of having nobody. */
 	public void testScheduledRunIsUnattendedAndBounded() {
-		ToolContext context = contextOf(newTracker(ApprovalMode.AUTO_APPROVE, true));
+		ToolContext context = contextOf(ApprovalMode.AUTO_APPROVE, origin().withUnattended());
 
 		assertFalse("askUser has to fail rather than park the scheduler's thread.",
 			context.attended());
@@ -99,7 +99,7 @@ public class TestUnattendedRunContext extends BasicTestCase {
 
 	/** A chat window's run can show a card that takes a token: the sign-in at an MCP server. */
 	public void testAWindowsRunHasAChat() {
-		ToolContext context = contextOf(newTracker(ApprovalMode.AUTO_APPROVE, false));
+		ToolContext context = contextOf(ApprovalMode.AUTO_APPROVE, origin());
 
 		assertTrue(context.approval().hasChat());
 	}
@@ -109,25 +109,22 @@ public class TestUnattendedRunContext extends BasicTestCase {
 	 * window: such a run is not asked to sign in at an MCP server, but told where the person signs in.
 	 */
 	public void testAWindowlessRunHasNoChat() {
-		TaskProgressTracker tracker = newTracker(ApprovalMode.MANUAL, false);
-		tracker.setWindowless(true);
-
-		ToolContext context = contextOf(tracker);
+		ToolContext context = contextOf(ApprovalMode.MANUAL, origin().withWindowless());
 
 		assertTrue("A person answers the approvals of this run.", context.attended());
 		assertFalse("No window shows this run.", context.approval().hasChat());
 	}
 
-	private static ToolContext contextOf(TaskProgressTracker tracker) {
-		return ChatProcessor.buildToolContext(new UserInteractionStore(), tracker, tracker.activeChat(), null,
+	private static ToolContext contextOf(ApprovalMode mode, RunOrigin origin) {
+		ChatState chat = ConversationRuntimes.detached().chatState(account);
+		chat.setApprovalMode(mode);
+		return ChatProcessor.buildToolContext(new UserInteractionStore(), origin, chat, null,
 			new CancellationToken());
 	}
 
-	private static TaskProgressTracker newTracker(ApprovalMode mode, boolean unattended) {
-		TaskProgressTracker tracker = new TaskProgressTracker();
-		tracker.setApprovalMode(mode);
-		tracker.setUnattended(unattended);
-		return tracker;
+	/** A run sent in the window of the account. */
+	private static RunOrigin origin() {
+		return RunOrigin.window(TLContextManager.getSubSession(), account);
 	}
 
 	/** */

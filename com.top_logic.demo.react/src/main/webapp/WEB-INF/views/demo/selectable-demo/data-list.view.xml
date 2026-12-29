@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	A <data-list> of the tickets, whose condition is a function of the row. A click on a closed ticket
+	leaves the selection as it is. The menu of its entry stays available: "Reopen" unlocks the ticket.
+-->
+<view>
+	<channels>
+		<channel name="selected"
+			type="demo.tickets:Ticket"
+		/>
+	</channels>
+	<adaptive-detail selection="selected">
+		<home-label>
+			<en>Tickets</en>
+			<de>Tickets</de>
+		</home-label>
+		<selector
+			min-size="320"
+			size="65"
+			unit="%"
+		>
+			<panel>
+				<title>
+					<en>Tickets</en>
+					<de>Tickets</de>
+				</title>
+				<commands>
+					<generic-command
+						image="css:bi bi-plus-lg"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>New ticket</en>
+							<de>Neues Ticket</de>
+						</label>
+						<create-transient type="demo.tickets:Ticket">
+							<with-result>
+								<open-dialog
+									bind-input-to="model"
+									dialog-view="tickets-create.view.xml"
+								>
+									<bind
+										channel="selection"
+										to="selected"
+									/>
+								</open-dialog>
+							</with-result>
+						</create-transient>
+					</generic-command>
+				</commands>
+				<data-list
+					observed-types="demo.tickets:Ticket"
+					row-actions="always"
+					row-channel="ticket"
+					selectable="row -> $row.get(`demo.tickets:Ticket#status`) != `demo.tickets:TicketStatus#closed`"
+					selection="selected"
+				>
+					<rows>all(`demo.tickets:Ticket`).sort(comparator(t -&gt; $t.get(`demo.tickets:Ticket#name`)))</rows>
+					<lines>
+						<line attribute="name"/>
+						<line attribute="category"/>
+					</lines>
+					<trailing element-channel="ticket">
+						<view-ref view="demo/ticket-status-pill.view.xml">
+							<bind
+								channel="ticket"
+								to="ticket"
+							/>
+						</view-ref>
+					</trailing>
+					<empty-text>
+						<en>There are no tickets.</en>
+						<de>Es gibt keine Tickets.</de>
+					</empty-text>
+					<row-commands>
+						<generic-command
+							image="css:bi bi-arrow-counterclockwise"
+							inputs="ticket"
+						>
+							<label>
+								<en>Reopen</en>
+								<de>Wiedereröffnen</de>
+							</label>
+							<executability>
+								<visible-if expr="$ticket.get(`demo.tickets:Ticket#status`) == `demo.tickets:TicketStatus#closed`"/>
+							</executability>
+							<with-transaction>
+								<execute-script function="$ticket.set(`demo.tickets:Ticket#status`, `demo.tickets:TicketStatus#open`)"/>
+							</with-transaction>
+						</generic-command>
+						<generic-command
+							image="css:bi bi-check2-circle"
+							inputs="ticket"
+						>
+							<label>
+								<en>Close</en>
+								<de>Schließen</de>
+							</label>
+							<executability>
+								<visible-if expr="$ticket != null &amp;&amp; $ticket.get(`demo.tickets:Ticket#status`) != `demo.tickets:TicketStatus#closed`"/>
+							</executability>
+							<with-transaction>
+								<execute-script function="$ticket.set(`demo.tickets:Ticket#status`, `demo.tickets:TicketStatus#closed`)"/>
+							</with-transaction>
+						</generic-command>
+						<generic-command
+							image="css:bi bi-trash"
+							inputs="ticket"
+						>
+							<label>
+								<en>Delete</en>
+								<de>Löschen</de>
+							</label>
+							<confirm expr="#('Delete {0}?'@en, '{0} löschen?'@de).fill($ticket)"/>
+							<delete-object/>
+						</generic-command>
+					</row-commands>
+				</data-list>
+			</panel>
+		</selector>
+		<detail
+			min-size="260"
+			size="35"
+			unit="%"
+		>
+			<view-ref view="demo/selectable-demo/ticket-detail.view.xml">
+				<bind
+					channel="selection"
+					to="selected"
+				/>
+			</view-ref>
+		</detail>
+	</adaptive-detail>
+</view>

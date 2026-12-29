@@ -21,7 +21,8 @@ import test.com.top_logic.knowledge.wrap.person.TestPerson;
 import com.top_logic.ai.chat.api.messages.CancelReply;
 import com.top_logic.ai.chat.api.messages.SubagentMessageReply;
 import com.top_logic.ai.chat.history.ChatHistoryService;
-import com.top_logic.ai.chat.layout.TaskProgressTracker;
+import com.top_logic.ai.chat.layout.ConversationRuntimes;
+import com.top_logic.ai.chat.layout.ConversationRuntime;
 import com.top_logic.ai.chat.view.ChatCommandDriver;
 import com.top_logic.ai.chat.view.ChatControl;
 import com.top_logic.ai.chat.view.ChatConversationControl;
@@ -70,8 +71,8 @@ public class TestSubagentMessageCommands extends BasicTestCase {
 	/** Mia's chat, new for every test, so the subagent ids start at {@code sa-1} each time. */
 	private String _chat;
 
-	/** The window Mia's lead turn ran in; its registry holds the subagent. */
-	private TaskProgressTracker _leadWindow;
+	/** Mia's conversation; its registry holds the subagent. */
+	private ConversationRuntime _runtime;
 
 	private SubagentJob _job;
 
@@ -86,14 +87,13 @@ public class TestSubagentMessageCommands extends BasicTestCase {
 		HistoryUtils.updateSessionRevision();
 		_chat = chat.tHandle().getObjectName().toExternalForm();
 
-		_leadWindow = new TaskProgressTracker();
-		assertTrue(_leadWindow.getSessionManager().switchSession(_chat, mia));
-		SubagentJobRegistry registry = _leadWindow.getActiveSubagentRegistry();
+		_runtime = ConversationRuntimes.of(_chat);
+		SubagentJobRegistry registry = _runtime.subagentRegistry(mia);
 		_job = registry.register("Counter", "Anmeldungen zählen", new CancellationToken());
 		_job.setParentToolCallId("call-1");
 		_job.markRunning();
 
-		_driver = new ChatCommandDriver("subagentWindow", "subagent-" + getName());
+		_driver = new ChatCommandDriver("subagentWindow");
 		_conversation = _driver.conversation(mia);
 	}
 
@@ -205,7 +205,7 @@ public class TestSubagentMessageCommands extends BasicTestCase {
 
 	/** The {@code run_state} frame of the lead's window, which lists its subagents, as JSON. */
 	private String listSubagents() {
-		return DtoMapper.toJson(RunStateFrame.of(_leadWindow, mia));
+		return DtoMapper.toJson(RunStateFrame.of(_runtime, mia));
 	}
 
 	/** What the message the given account wrote to the given subagent was answered with. */
@@ -240,6 +240,7 @@ public class TestSubagentMessageCommands extends BasicTestCase {
 				SecurityConfigurationService.Module.INSTANCE,
 				SchedulerService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE,
+				ConversationRuntimes.Module.INSTANCE,
 				ColumnProviderService.Module.INSTANCE,
 				FieldControlService.Module.INSTANCE,
 				SessionService.Module.INSTANCE,

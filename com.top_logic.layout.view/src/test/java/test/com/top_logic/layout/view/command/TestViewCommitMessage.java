@@ -154,8 +154,8 @@ public class TestViewCommitMessage extends AbstractModelAccessTest {
 			"<" + UPLOAD + ">" + LABEL_XML + "<" + TRANSACTION + ">" + rename(UploadCommand.FILE_ARGUMENT) + "</"
 				+ TRANSACTION + "></" + UPLOAD + ">");
 
-		ViewActionChain.run(_context, command.getActions(), command.getArguments().arguments(_project, List.of()),
-			null);
+		ViewActionChain.run(_context, command.getActions(),
+			command.getArguments().arguments(null, List.of(), Map.of(UploadCommand.FILE_ARGUMENT, _project)), null);
 
 		assertLastMessage("Performed operation \"" + LABEL + "\" on \"" + ORIGINAL + "\".");
 	}

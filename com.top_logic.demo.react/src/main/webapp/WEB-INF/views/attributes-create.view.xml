@@ -82,17 +82,20 @@
 			/>
 			<field attribute="tags"/>
 			<field attribute="phases"/>
+			<field attribute="classifierSources"/>
+			<field attribute="classifiers"/>
 			<field attribute="owner"/>
 			<field attribute="watchers"/>
 			<field attribute="related"/>
 			<field attribute="prerequisites"/>
 			<field attribute="workSequence"/>
-			<composition-table attribute="checks">
+			<field attribute="followUps"/>
+			<attribute-table attribute="checks">
 				<columns>
 					<column attribute="name"/>
 					<column attribute="done"/>
 				</columns>
-			</composition-table>
+			</attribute-table>
 			<commands>
 				<generic-command
 					inputs="model"

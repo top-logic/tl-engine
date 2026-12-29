@@ -5,6 +5,7 @@
  */
 package com.top_logic.ai.chat.layout;
 
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
@@ -23,12 +24,14 @@ import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.TypedRuntimeModule;
 
 /**
- * Owner of the threads of the chat: the workers the agent runs of the chat execute on, and the
- * workers that write the frames of the conversations to the browser windows.
+ * Owner of the threads of the chat: the workers the agent runs of the chat execute on, the workers
+ * that write the frames of the conversations to the browser windows, and the threads that end the
+ * runs stopped before a worker was free.
  *
  * <p>
- * Both pools start their threads with their first use. The shutdown of this service ends them: an
- * agent run in progress gets a short time to end and is interrupted afterwards. A send or a stream
+ * The pools start their threads with their first use. The shutdown of this service ends them: an
+ * agent run in progress gets a short time to end and is interrupted afterwards, one that waits for a
+ * worker does not start any more and is closed as interrupted. A send or a stream
  * that arrives while this service is not running is refused.
  * </p>
  *
@@ -49,7 +52,10 @@ public class ChatThreads extends ConfiguredManagedClass<ChatThreads.Config<?>> {
 	public static final String RUN_THREAD_PREFIX = "ChatProcessor-AI-Worker-";
 
 	/** Prefix of the names of the threads writing the frames, followed by a running number. */
-	public static final String STREAM_THREAD_PREFIX = "ChatSSE-Worker-";
+	public static final String STREAM_THREAD_PREFIX = "ChatFrames-Worker-";
+
+	/** Prefix of the names of the threads of {@link #endings()}, followed by a running number. */
+	public static final String ENDING_THREAD_PREFIX = "ChatProcessor-Stopped-";
 
 	/** How long the agent runs in progress may take to end when the service shuts down, in seconds. */
 	private static final long STOP_WAIT_SECONDS = 10;
@@ -69,6 +75,12 @@ public class ChatThreads extends ConfiguredManagedClass<ChatThreads.Config<?>> {
 
 	/** The workers writing the frames, <code>null</code> before the first use. */
 	private ScheduledExecutorService _streams;
+
+	private final AtomicInteger _endingThreadCount = new AtomicInteger();
+
+	/** See {@link #endings()}. */
+	private final ExecutorService _endings = Executors.newCachedThreadPool(
+		task -> daemon(task, ENDING_THREAD_PREFIX + _endingThreadCount.incrementAndGet()));
 
 	private boolean _stopped;
 
@@ -116,14 +128,25 @@ public class ChatThreads extends ConfiguredManagedClass<ChatThreads.Config<?>> {
 		if (_streams == null) {
 			_streams = Executors.newScheduledThreadPool(
 				Math.max(4, Runtime.getRuntime().availableProcessors()),
-				task -> {
-					Thread thread = new Thread(task);
-					thread.setName(STREAM_THREAD_PREFIX + _streamThreadCount.incrementAndGet());
-					thread.setDaemon(true);
-					return thread;
-				});
+				task -> daemon(task, STREAM_THREAD_PREFIX + _streamThreadCount.incrementAndGet()));
 		}
 		return _streams;
+	}
+
+	/**
+	 * The threads for what ends beside the runs and the streams and may have to wait: they record the
+	 * end of the runs stopped while they waited for one of the {@link #runs() workers}, so that such an
+	 * end waits for no other run, and take a conversation off a window whose account may not read it
+	 * any more, so that the {@link #streams() streams} of other windows do not wait for that window.
+	 */
+	public ExecutorService endings() {
+		return _endings;
+	}
+
+	private static Thread daemon(Runnable task, String name) {
+		Thread thread = new Thread(task, name);
+		thread.setDaemon(true);
+		return thread;
 	}
 
 	@Override
@@ -136,8 +159,21 @@ public class ChatThreads extends ConfiguredManagedClass<ChatThreads.Config<?>> {
 					Logger.warn("An agent run of the chat is still running after the shutdown.", ChatThreads.class);
 				}
 			} finally {
+				stopEndings();
 				super.shutDown();
 			}
+		}
+	}
+
+	private void stopEndings() {
+		_endings.shutdown();
+		try {
+			if (!_endings.awaitTermination(STOP_WAIT_SECONDS, TimeUnit.SECONDS)) {
+				Logger.warn("The end of a stopped run of the chat is not recorded after the shutdown.",
+					ChatThreads.class);
+			}
+		} catch (InterruptedException ex) {
+			Thread.currentThread().interrupt();
 		}
 	}
 

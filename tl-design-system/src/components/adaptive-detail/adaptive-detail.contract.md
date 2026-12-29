@@ -31,7 +31,7 @@ Den Fokusring liefert `base.css` über `:focus-visible`; am Link zurück liegt e
 | Attribut | Wann |
 |---|---|
 | `tl-adaptive-detail` | Wurzel, Behälter und Anker des Drawers |
-| `tl-adaptive-detail__bar` | Leiste um den Link zurück; nur da, wenn etwas gewählt ist |
+| `tl-adaptive-detail__bar` | Leiste um den Link zurück; nur da, wenn etwas gewählt ist. Sie ist eine Zeile mit dem Sprung zurück wie die Breadcrumb allein in einem `tl-inset` (eine Regel in `breadcrumb.css`): zur Seite `--tl-space-md` wie der Titel eines Panels, oben und unten nichts, der Link `--tl-size-touch-target` hoch mit innen liegendem Ring, eine Linie `--tl-border-separator` darunter, der Inhalt ohne Abstand |
 | `tl-adaptive-detail__back` | der Link zurück, ein `<button type="button">` mit `tl-button tl-button--link tl-type-body`: Chevron (`aria-hidden`) und Name der vorigen Ebene in `tl-button__label`, auf eine Zeile gekürzt; `aria-label` aus `js.adaptiveDetail.back` mit dem Namen |
 | `tl-adaptive-detail__content` | Inhalt, eine begrenzte Region (`tl-region`); beendet die Füllkette nicht: ein füllender Inhalt meldet sein Füllen an den Behälter von `<adaptive-detail>` |
 | `tl-adaptive-detail__pane tl-region` | je Kind (Auswahl, Detail) eine eigene begrenzte Region in der einen Zelle des Inhalts, die ihr Kind auf die Höhe des Inhalts hält; je Kind eine eigene Scrollposition |

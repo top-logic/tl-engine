@@ -89,8 +89,8 @@ public class InstanceResolverByAttribute extends AbstractConfiguredInstance<Inst
 		@Name(TYPE)
 		@DerivedRef(steps={ @Step(ANNOTATION), @Step(TLAnnotation.ANNOTATED),
 			@Step(
-				type = com.top_logic.element.layout.meta.TLStructuredTypeFormBuilder.EditModel.class, 
-				value = com.top_logic.element.layout.meta.TLStructuredTypeFormBuilder.EditModel.EDITED_TYPE) })
+				type = com.top_logic.element.layout.meta.TLStructuredTypeEditModel.class, 
+				value = com.top_logic.element.layout.meta.TLStructuredTypeEditModel.EDITED_TYPE) })
 		TLStructuredType getType();
 
 		/**

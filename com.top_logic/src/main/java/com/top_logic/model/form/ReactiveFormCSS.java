@@ -5,7 +5,6 @@
  */
 package com.top_logic.model.form;
 
-import com.top_logic.layout.form.boxes.reactive_tag.GroupCellControl;
 import com.top_logic.model.annotate.LabelPosition;
 
 /**
@@ -80,9 +79,7 @@ public interface ReactiveFormCSS {
 	String RF_NO_LABEL = "rf_noLabel";
 
 	/**
-	 * CSS class for the element of a {@link GroupCellControl} that contains the menu.
-	 * 
-	 * @see GroupCellControl#hasMenu()
+	 * CSS class for the element of a group cell control that contains the menu.
 	 */
 	String RF_MENU = "rf_menu";
 

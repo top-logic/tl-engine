@@ -31,8 +31,15 @@ import com.top_logic.react.flow.data.SelectableBox;
  *
  * <p>
  * A diagram whose empty area stands for an object - the one it displays - writes that object when
- * the user leaves no element selected: a click or a context menu on the empty area, or a click with
- * {@code Ctrl} giving up the last selected element, see {@link #noSelectionValue()}.
+ * the user leaves no element selected: a click on the empty area, or a click with {@code Ctrl}
+ * giving up the last selected element, see {@link #noSelectionValue()}.
+ * </p>
+ *
+ * <p>
+ * A context menu opened on a selected element acts on the value of the channel, including the
+ * objects the diagram does not display, one opened on another element on the object of that element
+ * alone, and one opened on the empty area on the object that area stands for. It leaves the channel
+ * as it is.
  * </p>
  */
 public class DiagramSelectionBinding extends SelectionChannelBinding {
@@ -68,7 +75,8 @@ public class DiagramSelectionBinding extends SelectionChannelBinding {
 	 *        The channel holding the selection.
 	 * @param emptyAreaSelection
 	 *        The object the empty area of the diagram stands for, asked whenever the user leaves no
-	 *        element selected; it may answer <code>null</code> for no object.
+	 *        element selected or opens a context menu there; it may answer <code>null</code> for no
+	 *        object.
 	 */
 	public DiagramSelectionBinding(FlowDiagramControl control, ViewChannel channel,
 			Supplier<?> emptyAreaSelection) {
@@ -78,6 +86,7 @@ public class DiagramSelectionBinding extends SelectionChannelBinding {
 
 		control.addSelectionListener(_selectionListener);
 		control.addModelListener(_modelListener);
+		control.setContextMenuTargets(this::contextMenuTarget, this::noSelectionValue);
 
 		attach();
 	}
@@ -124,6 +133,7 @@ public class DiagramSelectionBinding extends SelectionChannelBinding {
 	protected void detach() {
 		_control.removeSelectionListener(_selectionListener);
 		_control.removeModelListener(_modelListener);
+		_control.setContextMenuTargets(null, null);
 	}
 
 }

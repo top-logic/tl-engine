@@ -10,7 +10,6 @@ import static com.top_logic.knowledge.search.ExpressionFactory.*;
 import java.util.ArrayList;
 import java.util.List;
 
-import com.top_logic.base.search.QueryVisitor;
 import com.top_logic.knowledge.search.AllOf;
 import com.top_logic.knowledge.search.AnyOf;
 import com.top_logic.knowledge.search.Attribute;
@@ -44,6 +43,7 @@ import com.top_logic.knowledge.search.Parameter;
 import com.top_logic.knowledge.search.ParameterDeclaration;
 import com.top_logic.knowledge.search.Partition;
 import com.top_logic.knowledge.search.QueryPart;
+import com.top_logic.knowledge.search.QueryVisitor;
 import com.top_logic.knowledge.search.Reference;
 import com.top_logic.knowledge.search.RequestedHistoryContext;
 import com.top_logic.knowledge.search.RevisionQuery;

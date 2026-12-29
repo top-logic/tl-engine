@@ -68,10 +68,21 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey SERVICE_CONFIGURATION_SAVED;
 
 	/**
+	 * @en Configuration saved. Start the service to apply it.
+	 */
+	public static ResKey SERVICE_CONFIGURATION_SAVED_STOPPED;
+
+	/**
 	 * @en Configuration saved. It matches the configuration the service is running with, no
 	 *     restart is necessary.
 	 */
 	public static ResKey SERVICE_CONFIGURATION_SAVED_UNCHANGED;
+
+	/**
+	 * @en Configuration saved. It matches the one last used. Start the service to run it with this
+	 *     configuration.
+	 */
+	public static ResKey SERVICE_CONFIGURATION_SAVED_UNCHANGED_STOPPED;
 
 	/**
 	 * @en In-app configuration removed. Restart the service to apply the configuration of the
@@ -80,15 +91,32 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey SERVICE_CONFIGURATION_RESET;
 
 	/**
+	 * @en In-app configuration removed. Start the service to apply the configuration of the
+	 *     application's configuration files.
+	 */
+	public static ResKey SERVICE_CONFIGURATION_RESET_STOPPED;
+
+	/**
 	 * @en In-app configuration removed. The configuration of the application's configuration
 	 *     files matches the one the service is running with, no restart is necessary.
 	 */
 	public static ResKey SERVICE_CONFIGURATION_RESET_UNCHANGED;
 
 	/**
+	 * @en In-app configuration removed. The configuration of the application's configuration
+	 *     files matches the one last used. Start the service to run it with this configuration.
+	 */
+	public static ResKey SERVICE_CONFIGURATION_RESET_UNCHANGED_STOPPED;
+
+	/**
 	 * @en Changes discarded. The configuration the service is running with is in effect again.
 	 */
 	public static ResKey SERVICE_CONFIGURATION_DISCARDED;
+
+	/**
+	 * @en Changes discarded. Start the service to run it with the configuration last used.
+	 */
+	public static ResKey SERVICE_CONFIGURATION_DISCARDED_STOPPED;
 
 	/**
 	 * @en No service is selected.
@@ -106,6 +134,11 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 ERROR_SERVICE_LIFECYCLE__NAME;
 
 	/**
+	 * @en The service ''{0}'' is running, but these services depending on it are still stopped: {1}
+	 */
+	public static ResKey2 ERROR_DEPENDENTS_STOPPED__NAME_DEPENDENTS;
+
+	/**
 	 * @en Operation on task ''{0}'' failed.
 	 */
 	public static ResKey1 ERROR_SCHEDULER_TASK__NAME;
@@ -119,11 +152,6 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @en Task ''{0}'' has not accepted the request to stop.
 	 */
 	public static ResKey1 ERROR_SCHEDULER_TASK_NOT_STOPPED__NAME;
-
-	/**
-	 * @en No full-text indexing service is running.
-	 */
-	public static ResKey ERROR_NO_INDEXING_SERVICE;
 
 	/**
 	 * @en The running access manager has no security storage.

@@ -3,6 +3,10 @@
    24 px quadratisch — die Mindest-Trefferfläche. Zeigen und Drücken mit dem Schleier; den Fokusring liefert base.css.
    Ein Dropdown-Indikator (Select-Pfeil) ist kein Toggle: er zeigt unten = zu, oben = offen. */
 
+/* Reset ohne Spezifität: der Toggle trägt die Schrift seiner Umgebung (Zeile, Leiste), nicht die Vorgabe des Browsers für
+   Knöpfe; eine Typo-Klasse am Element gewinnt. */
+:where(.tl-toggle) { font: inherit; }
+
 .tl-toggle {
   display: inline-flex;
   align-items: center;

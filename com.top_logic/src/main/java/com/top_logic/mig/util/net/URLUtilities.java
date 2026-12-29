@@ -9,10 +9,10 @@ import java.io.UnsupportedEncodingException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.Random;
 
 import com.top_logic.basic.UnreachableAssertion;
-import com.top_logic.mig.html.layout.LayoutConstants;
 
 /**
  * The URLUtilities contains some useful classes to handle URLs.
@@ -28,7 +28,7 @@ public class URLUtilities {
 	 * Consortium Recommendation: Non-ASCII characters in URI attribute values</a>
 	 * </p>
 	 */
-	public static final String URL_ENCODING = LayoutConstants.UTF_8;
+	public static final String URL_ENCODING = StandardCharsets.UTF_8.name();
 
 	/** random generator to make URIs unique (handle caching problem of browsers, proxies, rtc.) */
 	private static final Random RANDOM_GENERATOR = new Random();
@@ -148,7 +148,7 @@ public class URLUtilities {
 	}
 
 	/**
-	 * URL encode the given string using {@link LayoutConstants#UTF_8} character encoding.
+	 * URL encode the given string using {@link StandardCharsets#UTF_8} character encoding.
 	 * 
 	 * <p>
 	 * Only for encoding URL parameters not for the path.

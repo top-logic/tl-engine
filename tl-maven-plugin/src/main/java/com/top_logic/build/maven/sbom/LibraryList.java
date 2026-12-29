@@ -35,7 +35,10 @@ public class LibraryList {
 		NPM,
 
 		/** Maven artifacts whose code is part of scripts compiled from Java, see {@link CreateGwtLibraryList}. */
-		MAVEN;
+		MAVEN,
+
+		/** The npm package a webjar serves, see {@link WebjarPackages}. */
+		WEBJAR;
 	}
 
 	private final List<Component> _components;

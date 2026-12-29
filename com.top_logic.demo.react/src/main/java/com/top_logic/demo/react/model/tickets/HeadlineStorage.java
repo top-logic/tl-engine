@@ -6,6 +6,7 @@
 package com.top_logic.demo.react.model.tickets;
 
 import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.element.meta.kbbased.storage.AbstractDerivedStorage;
 import com.top_logic.model.TLObject;
@@ -14,7 +15,7 @@ import com.top_logic.model.form.TracingScope;
 
 /**
  * Derived headline of a {@link Ticket}: its name followed by the label of its status in
- * parentheses.
+ * parentheses. An empty name is left out.
  *
  * <p>
  * The status label is itself a derived attribute computed by a script. A form computes the
@@ -45,7 +46,9 @@ public class HeadlineStorage<C extends AbstractDerivedStorage.Config<?>> extends
 	@Override
 	public Object getAttributeValue(TLObject object, TLStructuredTypePart attribute) {
 		Ticket ticket = (Ticket) object;
-		return ticket.getName() + " (" + ticket.getStatusLabel() + ")";
+		String name = ticket.getName();
+		String status = "(" + ticket.getStatusLabel() + ")";
+		return StringServices.isEmpty(name) ? status : name + " " + status;
 	}
 
 }

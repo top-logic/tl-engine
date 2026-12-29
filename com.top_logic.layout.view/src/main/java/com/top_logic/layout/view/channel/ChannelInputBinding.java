@@ -63,6 +63,8 @@ public class ChannelInputBinding {
 
 	private final List<ViewChannel> _inputs;
 
+	private final boolean _readsChanges;
+
 	private final ChannelObjectObserver _objectObserver;
 
 	/**
@@ -95,6 +97,7 @@ public class ChannelInputBinding {
 			Set<TLStructuredType> observedTypes, Runnable onInputChange, Runnable onObjectChange) {
 		_name = name;
 		_inputs = inputs;
+		_readsChanges = !inputs.isEmpty() || !observedTypes.isEmpty();
 		_objectObserver = new ChannelObjectObserver(inputs, observedTypes, onObjectChange);
 
 		ViewChannel.ChannelListener inputListener = (sender, oldValue, newValue) -> compute(onInputChange);
@@ -162,6 +165,15 @@ public class ChannelInputBinding {
 	 */
 	public List<ViewChannel> inputs() {
 		return _inputs;
+	}
+
+	/**
+	 * Whether the computing function reads something that can change: an input or an object of an
+	 * observed type. A function reading neither has the same arguments forever and is computed
+	 * once.
+	 */
+	public boolean readsChanges() {
+		return _readsChanges;
 	}
 
 	/**

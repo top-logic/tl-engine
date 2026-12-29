@@ -53,6 +53,7 @@ Die Controls sind `TLSideRail` (`ReactSideRailControl`, Zustand `SideRailState`)
 |---|---|
 | Fläche | `--tl-surface-layer`, Schrift `--tl-text-primary` |
 | Streifen | Abstand `--tl-space-2xs`, Linie `--tl-border-separator` in `--tl-border-width-sm` |
+| Eintrag des Streifens auf reinen Finger-Geräten (`hover: none` und `pointer: coarse`) | `--tl-size-touch-target` breit und hoch; eine Trefffläche über den Knopf hinaus reichte über den Nachbarn |
 | Kopf | Höhe `--tl-size-bar`, Innenabstand `--tl-space-control-x`, Zeigen `--tl-surface-interactive-hover`, Chevron `--tl-icon-primary`, gedreht über `--tl-duration-fast` mit `--tl-easing-standard` |
 | Ring | an Kopf und Griff innen, um `--tl-focus-offset` eingerückt |
 | Griff | Breite `--tl-space-xs`, Linie `--tl-border-separator`, gezeigt `--tl-border-interactive` in `--tl-border-width-md` |

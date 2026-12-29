@@ -84,7 +84,8 @@ public class ToolAccessReportFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * The catalog of all registered tools, as the saved policy classifies them.
+	 * The catalog of all registered tools and of the tools only the clients of an endpoint use, as the
+	 * saved policy classifies them.
 	 *
 	 * @return One entry per tool, the tools without a capability group first. Empty while the service is not
 	 *         running.

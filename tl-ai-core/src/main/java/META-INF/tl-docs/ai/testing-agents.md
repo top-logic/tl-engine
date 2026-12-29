@@ -35,7 +35,7 @@ How the AI modules' own tests are organized and run is in [testing the AI module
         name="scripted"
       />
     </providers>
-    <model-catalog fetch-remote-catalog="false">
+    <model-catalog>
       <model-overrides>
         <model name="scripted-model"
           context-window="200000"
@@ -75,7 +75,7 @@ A `ScriptedModel.Script` is a function `reply(request, turn)`. `turn` is the num
 
 - `Reply.text("...")` - an answer of text alone, which ends the run;
 - `Reply.of(parts...)` - any mix of `TextContent`, `ToolCall` and `ThinkingContent`; a `ToolCall` makes the loop execute that tool and call again;
-- `.withFinishReason(...)` - why the model stopped; by default `tool_use` when the reply calls a tool, else `end_turn` (`ScriptedModel.MAX_TOKENS` plays a reply cut off at the output limit);
+- `.withFinishReason(...)` - why the model stopped; by default `tool_use` when the reply calls a tool, else `end_turn` (`ScriptedModel.MAX_TOKENS` plays a reply cut off at the output limit, `AssistantMessage.FINISH_CONTEXT_WINDOW` one cut off by the context window);
 - `.withUsage(...)` - the tokens the reply reports.
 
 A script that throws a `ProviderException` plays a provider that refuses - a wrong key, an overloaded model, a request beyond the context window.

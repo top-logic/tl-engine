@@ -20,6 +20,7 @@ import java.util.Objects;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.CredentialProvider;
+import com.top_logic.ai.core.message.AssistantMessage;
 import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.provider.AbstractStreamingProvider;
@@ -40,7 +41,7 @@ import de.haumacher.msgbuf.json.JsonWriter;
 
 /**
  * {@link AbstractStreamingProvider} base for providers that use the <code>OpenAI</code> Chat Completions wire
- * protocol (SSE streaming, {@code /v1/chat/completions} endpoint shape).
+ * protocol (SSE streaming, {@code /chat/completions} endpoint below the versioned API root).
  *
  * <p>Covers Mistral, <code>xAI</code>, Moonshot, ZAI, local servers, and any <code>OpenAI</code>-compatible endpoint.
  * Subclasses can override {@link #toolChoiceOverride(ProviderRequest)} to inject
@@ -52,8 +53,11 @@ import de.haumacher.msgbuf.json.JsonWriter;
  */
 public class ChatCompletionsProvider extends AbstractStreamingProvider {
 
-	/** Default endpoint path used when no path template is configured. */
-	private static final String DEFAULT_PATH = "/v1/chat/completions";
+	/**
+	 * Default endpoint path below the root of the API, which includes its version, used when no path
+	 * template is configured.
+	 */
+	private static final String DEFAULT_PATH = "/chat/completions";
 
 	/**
 	 * The {@link LLMProviderConfig#defaultPdfInput() default PDF input} of a provider speaking this
@@ -80,13 +84,17 @@ public class ChatCompletionsProvider extends AbstractStreamingProvider {
 	 */
 	private final TokenLimitParam _tokenLimitParam;
 
+	/** See {@link #withReasoningOff(ReasoningOffParameters)}. */
+	private ReasoningOffParameters _reasoningOff;
+
 	/**
 	 * Creates a {@link ChatCompletionsProvider}.
 	 *
 	 * @param credentials
 	 *        Authentication of the requests to the provider API.
 	 * @param baseUrl
-	 *        The base URL of the provider API (without trailing slash).
+	 *        The root of the provider API including its version (without trailing slash), in
+	 *        front of the endpoint path.
 	 */
 	public ChatCompletionsProvider(CredentialProvider credentials, String baseUrl) {
 		this(credentials, baseUrl, defaultHttpClient());
@@ -98,7 +106,8 @@ public class ChatCompletionsProvider extends AbstractStreamingProvider {
 	 * @param credentials
 	 *        Authentication of the requests to the provider API.
 	 * @param baseUrl
-	 *        The base URL of the provider API (without trailing slash).
+	 *        The root of the provider API including its version (without trailing slash), in
+	 *        front of the endpoint path.
 	 * @param httpClient
 	 *        The HTTP client to use.
 	 */
@@ -118,7 +127,8 @@ public class ChatCompletionsProvider extends AbstractStreamingProvider {
 	 *        The client TLS of the connections, <code>null</code> for the default TLS settings of
 	 *        the JVM.
 	 * @param baseUrl
-	 *        The base URL of the provider API (without trailing slash).
+	 *        The root of the provider API including its version (without trailing slash), in
+	 *        front of the endpoint path.
 	 * @param connectTimeoutSeconds
 	 *        The TCP connect timeout in seconds.
 	 * @param requestTimeoutSeconds
@@ -145,7 +155,8 @@ public class ChatCompletionsProvider extends AbstractStreamingProvider {
 	 *        The client TLS of the connections, <code>null</code> for the default TLS settings of
 	 *        the JVM.
 	 * @param baseUrl
-	 *        The base URL of the provider API (without trailing slash).
+	 *        The root of the provider API including its version (without trailing slash), in
+	 *        front of the endpoint path.
 	 * @param connectTimeoutSeconds
 	 *        The TCP connect timeout in seconds.
 	 * @param requestTimeoutSeconds
@@ -155,7 +166,7 @@ public class ChatCompletionsProvider extends AbstractStreamingProvider {
 	 * @param pathTemplate
 	 *        Endpoint path template, e.g. {@code "/openai/deployments/{model}/chat/completions"}.
 	 *        The placeholder {@code {model}} is replaced with the URL-encoded model name at
-	 *        request time. Use {@code "/v1/chat/completions"} for the standard path.
+	 *        request time. Use {@code "/chat/completions"} for the standard path.
 	 * @param queryParams
 	 *        Additional query parameters appended to the path, e.g.
 	 *        {@code Map.of("api-version", "2024-10-21")}. May be empty.
@@ -192,6 +203,23 @@ public class ChatCompletionsProvider extends AbstractStreamingProvider {
 		_tokenLimitParam = Objects.requireNonNullElse(tokenLimitParam, TokenLimitParam.MAX_TOKENS);
 	}
 
+	/**
+	 * Tells this provider how the reasoning of its models is switched off.
+	 *
+	 * <p>
+	 * Called before the provider is used.
+	 * </p>
+	 *
+	 * @param reasoningOff
+	 *        The fields to add to a request for a model whose model override states none,
+	 *        <code>null</code> if they are not known.
+	 * @return This provider.
+	 */
+	public ChatCompletionsProvider withReasoningOff(ReasoningOffParameters reasoningOff) {
+		_reasoningOff = reasoningOff;
+		return this;
+	}
+
 	@Override
 	protected String endpointPath(ProviderRequest request) {
 		// URLEncoder is form-encoding (space -> '+'), which is technically not RFC 3986 path
@@ -219,7 +247,8 @@ public class ChatCompletionsProvider extends AbstractStreamingProvider {
 	@Override
 	protected String buildRequestJson(ProviderRequest request) throws ProviderException {
 		return ChatCompletionsRequestBuilder.buildRequestJson(
-			request, toolChoiceOverride(request), _tokenLimitParam, includeUsage());
+			request, toolChoiceOverride(request), _tokenLimitParam, includeUsage(),
+			ReasoningOffParameters.forModel(request.model(), _reasoningOff));
 	}
 
 	/**
@@ -258,9 +287,7 @@ public class ChatCompletionsProvider extends AbstractStreamingProvider {
 		String messageId = null;
 		String model = null;
 		String finishReason = null;
-		int inputTokens = 0;
-		int outputTokens = 0;
-		int cachedTokens = 0;
+		Usage usage = new Usage();
 		DeltaState state = new DeltaState();
 
 		handler.onEvent(new StreamEvent.StreamStart());
@@ -277,13 +304,10 @@ public class ChatCompletionsProvider extends AbstractStreamingProvider {
 				if ("[DONE]".equals(data)) {
 					closeOpenBlocks(state, handler);
 					List<ContentPart> content = state._accumulator.buildContentParts();
-					// prompt_tokens includes the cached share.
-					TokenUsage usage =
-						TokenUsage.fromCacheInclusivePrompt(inputTokens, cachedTokens, outputTokens, 0);
 					handler.onEvent(new StreamEvent.MessageComplete(
 						messageId, model,
 						finishReason != null ? finishReason : "end_turn",
-						usage, content));
+						usage.toTokenUsage(), content));
 					completed = true;
 					break;
 				}
@@ -321,29 +345,7 @@ public class ChatCompletionsProvider extends AbstractStreamingProvider {
 								if (json.peek() == JsonToken.NULL) {
 									json.skipValue();
 								} else {
-									json.beginObject();
-									while (json.hasNext()) {
-										switch (json.nextName()) {
-											case "prompt_tokens" -> inputTokens = json.nextInt();
-											case "completion_tokens" -> outputTokens = json.nextInt();
-											// OpenAI-compatible usage reports cached prefix tokens in
-											// prompt_tokens_details.cached_tokens (read only; no write count).
-											// Providers that don't cache omit it, leaving cacheRead at 0.
-											case "prompt_tokens_details" -> {
-												json.beginObject();
-												while (json.hasNext()) {
-													if ("cached_tokens".equals(json.nextName())) {
-														cachedTokens = json.nextInt();
-													} else {
-														json.skipValue();
-													}
-												}
-												json.endObject();
-											}
-											default -> json.skipValue();
-										}
-									}
-									json.endObject();
+									usage.read(json);
 								}
 							}
 							default -> json.skipValue();
@@ -364,10 +366,8 @@ public class ChatCompletionsProvider extends AbstractStreamingProvider {
 						+ "from the received chunks (finishReason=" + finishReason + ").",
 						ChatCompletionsProvider.class);
 					List<ContentPart> content = state._accumulator.buildContentParts();
-					TokenUsage usage =
-						TokenUsage.fromCacheInclusivePrompt(inputTokens, cachedTokens, outputTokens, 0);
 					handler.onEvent(new StreamEvent.MessageComplete(
-						messageId, model, finishReason, usage, content));
+						messageId, model, finishReason, usage.toTokenUsage(), content));
 				} else {
 					// No finish signal and no sentinel: the connection dropped mid-response, so any
 					// accumulated content (including tool calls) may be truncated. Surface a clear
@@ -384,6 +384,102 @@ public class ChatCompletionsProvider extends AbstractStreamingProvider {
 		} catch (Exception e) {
 			throw new ProviderException(ProviderException.Kind.UNKNOWN, 0,
 				"Failed to process Chat Completions stream response: " + e.getMessage(), e);
+		}
+	}
+
+	/**
+	 * Reads a number, {@code 0} for {@code null}.
+	 */
+	private static int nextCount(JsonReader json) throws IOException {
+		if (json.peek() == JsonToken.NULL) {
+			json.skipValue();
+			return 0;
+		}
+		return json.nextInt();
+	}
+
+	/**
+	 * Reads a number out of an object with the details of a token count, {@code 0} if the object or the
+	 * number is missing or {@code null}.
+	 */
+	private static int nextDetail(JsonReader json, String name) throws IOException {
+		if (json.peek() == JsonToken.NULL) {
+			json.skipValue();
+			return 0;
+		}
+		int result = 0;
+		json.beginObject();
+		while (json.hasNext()) {
+			if (name.equals(json.nextName())) {
+				result = nextCount(json);
+			} else {
+				json.skipValue();
+			}
+		}
+		json.endObject();
+		return result;
+	}
+
+	/**
+	 * The token counts of a response as the API reports them.
+	 */
+	private static final class Usage {
+
+		private static final String PROMPT_TOKENS = "prompt_tokens";
+
+		private static final String PROMPT_TOKENS_DETAILS = "prompt_tokens_details";
+
+		private static final String CACHED_TOKENS = "cached_tokens";
+
+		private static final String COMPLETION_TOKENS = "completion_tokens";
+
+		private static final String COMPLETION_TOKENS_DETAILS = "completion_tokens_details";
+
+		private static final String REASONING_TOKENS = "reasoning_tokens";
+
+		private static final String TOTAL_TOKENS = "total_tokens";
+
+		private int _prompt;
+
+		/** Read only, the API reports no write count. */
+		private int _cached;
+
+		private int _completion;
+
+		private int _reasoning;
+
+		private int _total;
+
+		/** Reads the {@code usage} object of a chunk. */
+		void read(JsonReader json) throws IOException {
+			json.beginObject();
+			while (json.hasNext()) {
+				switch (json.nextName()) {
+					case PROMPT_TOKENS -> _prompt = nextCount(json);
+					case PROMPT_TOKENS_DETAILS -> _cached = nextDetail(json, CACHED_TOKENS);
+					case COMPLETION_TOKENS -> _completion = nextCount(json);
+					case COMPLETION_TOKENS_DETAILS -> _reasoning = nextDetail(json, REASONING_TOKENS);
+					case TOTAL_TOKENS -> _total = nextCount(json);
+					default -> json.skipValue();
+				}
+			}
+			json.endObject();
+		}
+
+		/**
+		 * The usage in the convention of {@link TokenUsage}.
+		 *
+		 * <p>
+		 * The prompt tokens include the cached ones. The completion tokens include the reasoning tokens
+		 * at <code>OpenAI</code>, but not at every provider (e.g. <code>xAI</code>): there, the total is
+		 * the sum of all three, or the reasoning exceeds the completion.
+		 * </p>
+		 */
+		TokenUsage toTokenUsage() {
+			boolean separate = _reasoning > _completion
+				|| (_reasoning > 0 && _total >= _prompt + _completion + _reasoning);
+			return TokenUsage.fromCacheInclusivePrompt(_prompt, _cached,
+				separate ? _completion + _reasoning : _completion, _reasoning);
 		}
 	}
 
@@ -643,7 +739,7 @@ public class ChatCompletionsProvider extends AbstractStreamingProvider {
 	private String mapFinishReason(String reason) {
 		return switch (reason) {
 			case "stop" -> "end_turn";
-			case "length" -> "max_tokens";
+			case "length" -> AssistantMessage.FINISH_MAX_TOKENS;
 			case "tool_calls" -> "tool_use";
 			default -> reason;
 		};

@@ -11,7 +11,6 @@ import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.config.ApplicationConfig;
-import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.json.JSON;
@@ -20,7 +19,6 @@ import com.top_logic.basic.translation.TranslationService;
 import com.top_logic.knowledge.wrap.ValueProvider;
 import com.top_logic.knowledge.wrap.WrapperValueAnalyzer;
 import com.top_logic.knowledge.wrap.WrapperValueFactory;
-import com.top_logic.mig.html.layout.MainLayout;
 import com.top_logic.util.TLContext;
 
 /**
@@ -136,42 +134,6 @@ public interface PersonalConfiguration extends ValueProvider {
 
     /** The lag for showing the short help. */
     public static final boolean SHOW_SORT_HELP = true;
-
-	/**
-	 * The homepage stored for the given layout.
-	 *
-	 * @param layout
-	 *        The {@link MainLayout} to set homepage for.
-	 * @return The homepage formerly set. May be <code>null</code> when no homepage was set.
-	 * 
-	 * @throws ConfigurationException
-	 *         iff the formerly stored {@link Homepage} has not longer a valid format.
-	 */
-	default Homepage getHomepage(MainLayout layout) throws ConfigurationException {
-		return PersonalConfigurationUtil.getHomepage(this, layout);
-	}
-
-	/**
-	 * Removes the formerly stored homepage for the given {@link MainLayout}.
-	 * 
-	 * @param layout
-	 *        The {@link MainLayout} to remove homepage for.
-	 */
-	default void removeHomepage(MainLayout layout) {
-		setHomepage(layout, null);
-	}
-
-	/**
-	 * Sets the home page. That is the page displayed hen the user logs in.
-	 * 
-	 * @param layout
-	 *        The {@link MainLayout} to set homepage for.
-	 * @param homepage
-	 *        The home page to show. May be <code>null</code>.
-	 */
-	default void setHomepage(MainLayout layout, Homepage homepage) {
-		PersonalConfigurationUtil.setHomepage(this, layout, homepage);
-	}
 
 	/**
 	 * Whether the start page should be stored when the user logs out.

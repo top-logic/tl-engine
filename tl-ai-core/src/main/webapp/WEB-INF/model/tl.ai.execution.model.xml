@@ -7,6 +7,7 @@
 				implementation-package="com.top_logic.ai.core.execution.model.impl"
 				interface-package="com.top_logic.ai.core.execution.model"
 			/>
+			<fulltext-relevant value="false"/>
 		</annotations>
 		<types>
 
@@ -23,6 +24,8 @@
 				<classifier name="ERROR"/>
 				<classifier name="CANCELLED"/>
 				<classifier name="REJECTED"/>
+				<!-- The message is on record, the run waits for a free worker. -->
+				<classifier name="WAITING"/>
 			</enum>
 
 			<enum name="InteractionType">
@@ -70,6 +73,16 @@
 			<enum name="TurnRating">
 				<classifier name="UP"/>
 				<classifier name="DOWN"/>
+			</enum>
+
+			<!-- What a request to a model was made for (UsageRecord#purpose). -->
+			<enum name="UsagePurpose">
+				<classifier name="ANSWER"/>
+				<classifier name="DRAFT"/>
+				<classifier name="EVALUATION"/>
+				<classifier name="SCRIPT"/>
+				<classifier name="SUMMARY"/>
+				<classifier name="TITLE"/>
 			</enum>
 
 			<!--
@@ -208,6 +221,38 @@
 						navigate="true"
 						ordered="true"
 						type="tl.ai.execution:GeneratedDocument"
+					/>
+					<!--
+						The files the user attached to the messages of this conversation. A part of the
+						session: deleting the session deletes them, and so does deleting their message
+						(AgentExecutionStore). The recorded message refers to them by their identifier.
+						AgentFile has no history, so the links to it are stored without one, too.
+					-->
+					<reference name="files"
+						composite="true"
+						kind="forwards"
+						multiple="true"
+						navigate="true"
+						ordered="true"
+						type="tl.ai.execution:AgentFile"
+					>
+						<annotations>
+							<storage-algorithm>
+								<list-storage table="hasStructureChildUnversioned"/>
+							</storage-algorithm>
+						</annotations>
+					</reference>
+					<!--
+						The archived copies of the web pages read in the runs of this conversation. No part of
+						the session: a copy can belong to several conversations, and PageArchive deletes it
+						after its retention time, which takes it out of this reference. Set when a page is
+						read (AgentExecutionStore.addArchivedPage).
+					-->
+					<reference name="archivedPages"
+						kind="forwards"
+						multiple="true"
+						navigate="true"
+						type="tl.ai.execution:ArchivedPage"
 					/>
 					<!--
 						The system prompt every run of this conversation sends, composed with its first
@@ -374,7 +419,7 @@
 					<!--
 						What this run told the model about the situation it happened in: the
 						instructions by subject type and the filled <environment> block, written as
-						the run starts.
+						the run starts. For a run without an agent, a call of aiChat, its system message.
 
 						It is a field of its own rather than a slice of the transcript because it is
 						not part of the conversation: it sits in the system prompt, which nothing else
@@ -483,6 +528,7 @@
 											// The discriminator of a part is a JSON token; the panel names the kind.
 											kindLabels = {
 												'text': #('Text'@en, 'Text'@de),
+												'file': #('File'@en, 'Datei'@de),
 												'thinking': #('Thinking'@en, 'Denken'@de),
 												'tool_call': #('Tool call'@en, 'Tool-Aufruf'@de),
 												'approval': #('Approval'@en, 'Freigabe'@de),
@@ -491,6 +537,7 @@
 												'error': #('Error'@en, 'Fehler'@de),
 												'transaction': #('Transaction'@en, 'Transaktion'@de),
 												'delegation': #('Delegation'@en, 'Delegation'@de),
+												'subagent': #('Background subagent'@en, 'Teilagent im Hintergrund'@de),
 												'system': #('System'@en, 'System'@de)
 											};
 											kind = t -> ifElse(isEmpty($kindLabels[$t]), $t, $kindLabels[$t]);
@@ -505,6 +552,7 @@
 											// parts, so a tool call looks the same wherever it appears.
 											body = p -> {
 												text = $p['textData'];
+												file = $p['fileData'];
 												thinking = $p['thinkingData'];
 												call = $p['toolCallData'];
 												approval = $p['approvalData'];
@@ -514,6 +562,7 @@
 												transaction = $p['transactionData'];
 												delegation = $p['delegationData'];
 												system = $p['systemData'];
+												subagent = $p['subagentData'];
 												{{{
 													<div class="aiTrHead">
 														<span class="aiTrKind">{$kind($p['type'])}</span>
@@ -521,6 +570,14 @@
 													</div>
 													{ isEmpty($text) ? "" : {{{
 														<div class="aiTrText">{$text['text']}</div>
+													}}} }
+													{ isEmpty($file) ? "" : {{{
+														<div class="aiTrLine">
+															<b>{$file['name']}</b>
+															{$file['mediaType']}
+															<span class="aiTrTime">{#('{0} bytes'@en, '{0} Byte'@de).fill($file['size'])}</span>
+															<code class="aiTrName">{$file['fileId']}</code>
+														</div>
 													}}} }
 													{ isEmpty($thinking) ? "" : {{{
 														<div class="aiTrThinking">{$thinking['text']}</div>
@@ -593,6 +650,19 @@
 													}}} }
 													{ isEmpty($error) ? "" : {{{
 														<div class="aiTrAlert"><b>{$error['kind']}</b> {$error['errorMessage']}</div>
+													}}} }
+													{ isEmpty($subagent) ? "" : {{{
+														<div class="aiTrLine">
+															<code class="aiTrName">{$subagent['agentName']}</code>
+															<span class="{$stateClass($subagent['status'])}">{$subagent['status']}</span>
+															<span class="aiTrTime">{$subagent['subagentId']}</span>
+														</div>
+														{ isEmpty($subagent['task']) ? "" : {{{
+															<div class="aiTrText">{$subagent['task']}</div>
+														}}} }
+														{ isEmpty($subagent['summary']) ? "" : {{{
+															<div class="aiTrAnswer">{$subagent['summary']}</div>
+														}}} }
 													}}} }
 													{ isEmpty($delegation) ? "" : {{{
 														<div class="aiTrLine">
@@ -695,6 +765,11 @@
 					<property name="cancelRequested"
 						type="tl.core:Boolean"
 					/>
+					<!--
+						When the run started. While the run waits for a free worker (status WAITING), this is the
+						time its message was sent; the start of the run replaces it. A run that ends without having
+						started has the time of its end here.
+					-->
 					<property name="startedAt"
 						mandatory="true"
 						type="tl.core:DateTime"
@@ -704,7 +779,7 @@
 					/>
 					<!--
 						Seconds between start and end. A run that is still going has no end, so its duration is
-						measured against the moment the value is read.
+						measured against the moment the value is read. A run that waits for a free worker has none.
 					-->
 					<property name="durationSeconds"
 						type="tl.core:Long"
@@ -716,7 +791,8 @@
 										e -> {
 											started = $e.get(`tl.ai.execution:AgentExecution#startedAt`);
 											ended = $e.get(`tl.ai.execution:AgentExecution#endedAt`);
-											isEmpty($started) ? null
+											waits = $e.get(`tl.ai.execution:AgentExecution#status`) == `tl.ai.execution:ExecutionStatus#WAITING`;
+											isEmpty($started) || $waits ? null
 												: (ifElse(isEmpty($ended), now(), $ended).toMillis() - $started.toMillis()) / 1000;
 										}
 									]]></expr>
@@ -1124,6 +1200,237 @@
 			</class>
 
 			<!--
+				A file a user gives to the agent. Tools take it by the identifier of this object: a
+				parameter of type BinaryData receives its file. Read and written by its owner alone
+				(tl-ai-core.chatSecurity.config.xml). The table is not versioned, so that a deleted file
+				leaves no content behind.
+			-->
+			<class name="AgentFile">
+				<annotations>
+					<table name="AgentFile"/>
+					<id-column value="name"/>
+					<main-properties properties="name,createdAt,expiresAt"/>
+				</annotations>
+				<attributes>
+					<!-- The file name, with its extension. -->
+					<property name="name"
+						mandatory="true"
+						type="tl.core:String"
+					/>
+					<!-- The content; empty as long as an upload address is waiting for it. -->
+					<property name="file"
+						type="tl.core:Binary"
+					/>
+					<property name="createdAt"
+						type="tl.core:DateTime"
+					/>
+					<!-- From this moment on the file counts as deleted. Empty: it does not expire. -->
+					<property name="expiresAt"
+						type="tl.core:DateTime"
+					/>
+					<reference name="owner"
+						type="tl.accounts:Person"
+					>
+						<annotations>
+							<visibility value="hidden"/>
+						</annotations>
+					</reference>
+					<!--
+						Lower-case hex SHA-256 of the secret in the one-time upload address; empty when no
+						address is waiting for the file. Granted to no role.
+					-->
+					<property name="uploadSecretHash"
+						type="tl.core:Secret"
+					>
+						<annotations>
+							<visibility value="hidden"/>
+						</annotations>
+					</property>
+					<!-- From this moment on the upload address is refused. Granted to no role. -->
+					<property name="uploadExpiresAt"
+						type="tl.core:DateTime"
+					>
+						<annotations>
+							<visibility value="hidden"/>
+						</annotations>
+					</property>
+				</attributes>
+			</class>
+
+			<!--
+				What an account consumed in one hour with one model: the requests of one conversation, one
+				agent and one purpose together (UsageLedger). It holds no content of a conversation, and it
+				outlives the conversation, its subject and the account: a reference to a deleted object is
+				cleared. Two records may state the same account, conversation, agent, provider, model,
+				purpose and hour, because the nodes of a cluster write independently: a reader sums them.
+
+				Nothing versioned refers to it, since its table is not versioned. Read by administrators
+				alone, and written by the application alone (tl-ai-core.chatSecurity.config.xml).
+			-->
+			<class name="UsageRecord">
+				<annotations>
+					<table name="UsageRecord"/>
+					<id-column value="startOfHour"/>
+					<main-properties properties="startOfHour,accountName,agent,model,purpose,inputTokens,outputTokens,cost"/>
+				</annotations>
+				<attributes>
+					<!-- The start of the hour the requests were answered in. -->
+					<property name="startOfHour"
+						mandatory="true"
+						type="tl.core:DateTime"
+					>
+						<annotations>
+							<visibility value="read-only"/>
+						</annotations>
+					</property>
+					<!--
+						The account the requests were made for. Empty for a run without an account, and once the
+						account is deleted.
+					-->
+					<reference name="account"
+						type="tl.accounts:Person"
+					>
+						<annotations>
+							<visibility value="read-only"/>
+							<storage-algorithm>
+								<foreign-key-storage
+									storage-attribute="account"
+									storage-type="UsageRecord"
+								/>
+							</storage-algorithm>
+						</annotations>
+					</reference>
+					<!-- The name of the account, kept when the account is deleted. -->
+					<property name="accountName"
+						type="tl.core:String"
+					>
+						<annotations>
+							<visibility value="read-only"/>
+						</annotations>
+					</property>
+					<!--
+						The conversation the requests belong to. Empty for a run without a conversation, and once
+						the conversation is deleted.
+					-->
+					<reference name="session"
+						type="tl.ai.execution:AgentSession"
+					>
+						<annotations>
+							<visibility value="read-only"/>
+							<storage-algorithm>
+								<foreign-key-storage
+									storage-attribute="session"
+									storage-type="UsageRecord"
+								/>
+							</storage-algorithm>
+						</annotations>
+					</reference>
+					<!--
+						The object the conversation was about when the requests were answered. Empty once it is
+						deleted.
+					-->
+					<reference name="subject"
+						type="tl.model:TLObject"
+					>
+						<annotations>
+							<visibility value="read-only"/>
+						</annotations>
+					</reference>
+					<!-- The name of the agent that made the requests. -->
+					<property name="agent"
+						type="tl.core:String"
+					>
+						<annotations>
+							<visibility value="read-only"/>
+						</annotations>
+					</property>
+					<!-- The provider that served the model; empty when it is not known. -->
+					<property name="provider"
+						type="tl.core:String"
+					>
+						<annotations>
+							<visibility value="read-only"/>
+						</annotations>
+					</property>
+					<!-- The model that answered. -->
+					<property name="model"
+						type="tl.core:String"
+					>
+						<annotations>
+							<visibility value="read-only"/>
+						</annotations>
+					</property>
+					<reference name="purpose"
+						mandatory="true"
+						type="tl.ai.execution:UsagePurpose"
+					>
+						<annotations>
+							<visibility value="read-only"/>
+							<storage-algorithm>
+								<foreign-key-storage
+									storage-attribute="purpose"
+									storage-type="UsageRecord"
+								/>
+							</storage-algorithm>
+						</annotations>
+					</reference>
+					<property name="inputTokens"
+						mandatory="true"
+						type="tl.core:Long"
+					>
+						<annotations>
+							<visibility value="read-only"/>
+						</annotations>
+					</property>
+					<!-- The tokens the model wrote, the thinking tokens included. -->
+					<property name="outputTokens"
+						mandatory="true"
+						type="tl.core:Long"
+					>
+						<annotations>
+							<visibility value="read-only"/>
+						</annotations>
+					</property>
+					<property name="thinkingTokens"
+						mandatory="true"
+						type="tl.core:Long"
+					>
+						<annotations>
+							<visibility value="read-only"/>
+						</annotations>
+					</property>
+					<property name="cacheReadTokens"
+						mandatory="true"
+						type="tl.core:Long"
+					>
+						<annotations>
+							<visibility value="read-only"/>
+						</annotations>
+					</property>
+					<property name="cacheWriteTokens"
+						mandatory="true"
+						type="tl.core:Long"
+					>
+						<annotations>
+							<visibility value="read-only"/>
+						</annotations>
+					</property>
+					<!-- What the requests cost in US dollars, the currency of the prices. -->
+					<property name="cost"
+						mandatory="true"
+						type="tl.core:Double"
+					>
+						<annotations>
+							<format>
+								<decimal pattern="#,##0.00##"/>
+							</format>
+							<visibility value="read-only"/>
+						</annotations>
+					</property>
+				</attributes>
+			</class>
+
+			<!--
 				One thing the agent keeps about one user (Issue #439).
 
 				Private to its owner: every list over this type filters by owner, the tool that
@@ -1197,7 +1504,9 @@
 				extracted, its title, address and fetch time. Stored when the page enters a run's
 				reading list, so that a citation of it still shows what it said after the page changed
 				or disappeared, and a quote can be checked against it. Readable by the account whose
-				run fetched it, and by administrators - a fetched page can be an intranet page.
+				run fetched it, by whoever may read a conversation it was read in
+				(AgentSession#archivedPages), and by administrators - a fetched page can be an intranet
+				page.
 
 				The text is a Binary on purpose: it is the attribute kind the engine's blob store will
 				take over, so moving the archive there is a storage change, not a model change.

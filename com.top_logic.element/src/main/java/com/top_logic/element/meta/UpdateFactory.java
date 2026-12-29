@@ -10,9 +10,6 @@ import com.top_logic.model.annotate.AnnotationLookup;
 
 /**
  * Factory for {@link AttributeUpdate}s for an object being edited or created.
- * 
- * @see AttributeUpdateContainer#createObject(com.top_logic.model.TLStructuredType, String)
- * @see AttributeUpdateContainer#editObject(com.top_logic.model.TLObject)
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
@@ -28,8 +25,6 @@ public interface UpdateFactory {
 	 *        Whether to explicitly disable the input.
 	 * @return The created {@link AttributeUpdate}, or <code>null</code>, if the given attribute
 	 *         does not belong to the type of the edited object.
-	 * 
-	 * @see AttributeUpdateContainer#editObject(com.top_logic.model.TLObject)
 	 */
 	AttributeUpdate newEditUpdateDefault(TLStructuredTypePart attribute, boolean disabled);
 
@@ -46,8 +41,6 @@ public interface UpdateFactory {
 	 *        disabled).
 	 * @return The created {@link AttributeUpdate}, or <code>null</code>, if the given attribute
 	 *         does not belong to the type of the edited object.
-	 * 
-	 * @see AttributeUpdateContainer#editObject(com.top_logic.model.TLObject)
 	 */
 	AttributeUpdate newEditUpdateCustom(TLStructuredTypePart attribute, boolean disabled, boolean mandatory);
 
@@ -66,8 +59,6 @@ public interface UpdateFactory {
 	 *        Custom attribute annotations.
 	 * @return The created {@link AttributeUpdate}, or <code>null</code>, if the given attribute
 	 *         does not belong to the type of the edited object.
-	 * 
-	 * @see AttributeUpdateContainer#editObject(com.top_logic.model.TLObject)
 	 */
 	AttributeUpdate newEditUpdateCustom(TLStructuredTypePart attribute, boolean disabled, boolean mandatory,
 			AnnotationLookup annotations);
@@ -80,8 +71,6 @@ public interface UpdateFactory {
 	 *        The attribute to display.
 	 * @return The created {@link AttributeUpdate}, or <code>null</code>, if the given attribute
 	 *         does not belong to the type of the edited object.
-	 * 
-	 * @see AttributeUpdateContainer#createObject(com.top_logic.model.TLStructuredType, String)
 	 */
 	AttributeUpdate newCreateUpdate(TLStructuredTypePart attribute);
 
@@ -97,8 +86,6 @@ public interface UpdateFactory {
 	 *        The initial end of the search range.
 	 * @return The created {@link AttributeUpdate}, or <code>null</code>, if the given attribute
 	 *         does not belong to the type of the edited object.
-	 * 
-	 * @see AttributeUpdateContainer#createObject(com.top_logic.model.TLStructuredType, String)
 	 */
 	AttributeUpdate newSearchUpdate(TLStructuredTypePart attribute, Object fromValue, Object toValue);
 

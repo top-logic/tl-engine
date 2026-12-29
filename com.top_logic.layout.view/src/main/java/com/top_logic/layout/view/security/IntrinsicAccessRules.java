@@ -45,6 +45,13 @@ import com.top_logic.tool.execution.ExecutableState;
  * object to add the created one to, which disables the command. A container that is no single
  * object is refused, the action creates in one container only.
  * </p>
+ *
+ * <p>
+ * An operation or creation the access rights allow also needs the approval of the
+ * {@link com.top_logic.tool.execution.service.CommandApprovalService}, see {@link ModelAccessPolicy}.
+ * The rules check in addition to the access the command declares, so an action takes a
+ * {@link WithCommandId#getCommandId() command ID} of its own for the approval.
+ * </p>
  */
 public final class IntrinsicAccessRules {
 
@@ -54,7 +61,7 @@ public final class IntrinsicAccessRules {
 
 	/**
 	 * The rule checking the given operation on the main argument of the command, see
-	 * {@link ModelAccessPolicy#onObject(BoundCommandGroup, TLObject, TLStructuredTypePart)}.
+	 * {@link ModelAccessPolicy#onObject(BoundCommandGroup, TLObject, TLStructuredTypePart, String)}.
 	 *
 	 * <p>
 	 * A collection is checked on every element, like the action processes every element: a
@@ -72,21 +79,27 @@ public final class IntrinsicAccessRules {
 	 *
 	 * @param operation
 	 *        The operation the action performs on the object(s) it receives.
+	 * @param commandId
+	 *        The ID the approval rules know the command by (see {@link WithCommandId#getCommandId()}),
+	 *        {@code null} for a command without ID.
 	 */
-	public static ViewExecutabilityRule onInput(BoundCommandGroup operation) {
-		return new InputRule(operation);
+	public static ViewExecutabilityRule onInput(BoundCommandGroup operation, String commandId) {
+		return new InputRule(operation, commandId);
 	}
 
 	/**
 	 * {@link ViewExecutabilityRule} checking an operation on the main argument of the command, see
-	 * {@link IntrinsicAccessRules#onInput(BoundCommandGroup)}.
+	 * {@link IntrinsicAccessRules#onInput(BoundCommandGroup, String)}.
 	 */
 	private static final class InputRule implements ViewExecutabilityRule {
 
 		private final BoundCommandGroup _operation;
 
-		InputRule(BoundCommandGroup operation) {
+		private final String _commandId;
+
+		InputRule(BoundCommandGroup operation, String commandId) {
 			_operation = operation;
+			_commandId = commandId;
 		}
 
 		@Override
@@ -108,7 +121,7 @@ public final class IntrinsicAccessRules {
 			ExecutableState firstRefusal = null;
 			for (Object element : elements) {
 				ExecutableState state = element instanceof TLObject object
-					? ModelAccessPolicy.onObject(_operation, object, null)
+					? ModelAccessPolicy.onObject(_operation, object, null, _commandId)
 					: ExecutableState.createDisabledState(ModelAccessPolicy.deniedReason(_operation));
 				if (state.isHidden()) {
 					return state;
@@ -141,8 +154,8 @@ public final class IntrinsicAccessRules {
 	 * <ul>
 	 * <li>With a container, the creation is checked in the context of the container and, with a
 	 * reference, together with the right to write that reference of the container, see
-	 * {@link ModelAccessPolicy#onCreate(TLClass, Set, TLStructuredTypePart, Object)}, the check of
-	 * a {@link CreateAccess} as well.</li>
+	 * {@link ModelAccessPolicy#onCreate(TLClass, Set, TLStructuredTypePart, Object, String)}, the
+	 * check of a {@link CreateAccess} as well.</li>
 	 * <li>Without a container, the creation is checked against the security root, see
 	 * {@link ModelAccessPolicy#onCreateWithoutContext(TLClass, Set)}. An empty container channel
 	 * without reference is checked the same way, the object is created without container.</li>
@@ -169,34 +182,28 @@ public final class IntrinsicAccessRules {
 	 * @param reference
 	 *        The name of the reference of the container the created object is added to,
 	 *        {@code null} for none.
-	 * @throws IllegalArgumentException
-	 *         If a reference is given without a container.
-	 */
-	public static ViewExecutabilityRule creation(TLModelPartRef type, ChannelRef container, String reference) {
-		return creation(type, container, reference, false);
-	}
-
-	/**
-	 * The rule checking the creation of an object whose type the user may choose, see
-	 * {@link #creation(TLModelPartRef, ChannelRef, String)}.
-	 *
 	 * @param includeSpecializations
 	 *        Whether the choice is among the created type and its specializations also when the
 	 *        created type is concrete, see
 	 *        {@link ModelAccessPolicy#concreteSpecializations(TLClass, TLObject)}: the creation is
 	 *        allowed where at least one of them may be created.
+	 * @param commandId
+	 *        The ID the approval rules know the command by (see {@link WithCommandId#getCommandId()}),
+	 *        {@code null} for a command without ID.
+	 * @throws IllegalArgumentException
+	 *         If a reference is given without a container.
 	 */
 	public static ViewExecutabilityRule creation(TLModelPartRef type, ChannelRef container, String reference,
-			boolean includeSpecializations) {
+			boolean includeSpecializations, String commandId) {
 		if (reference != null && container == null) {
 			throw new IllegalArgumentException("The reference '" + reference + "' of a creation requires a container.");
 		}
-		return new CreationRule(type, container, reference, includeSpecializations);
+		return new CreationRule(type, container, reference, includeSpecializations, commandId);
 	}
 
 	/**
 	 * {@link ViewExecutabilityRule} checking the creation of an object, see
-	 * {@link IntrinsicAccessRules#creation(TLModelPartRef, ChannelRef, String)}.
+	 * {@link IntrinsicAccessRules#creation(TLModelPartRef, ChannelRef, String, boolean, String)}.
 	 */
 	private static final class CreationRule implements ViewExecutabilityRule, ContextDependentRule, ObservableRule {
 
@@ -208,6 +215,8 @@ public final class IntrinsicAccessRules {
 
 		private final boolean _includeSpecializations;
 
+		private final String _commandId;
+
 		private ViewChannel _containerChannel;
 
 		private TLClass _lastType;
@@ -216,11 +225,13 @@ public final class IntrinsicAccessRules {
 
 		private Set<TLClass> _lastConcreteTypes;
 
-		CreationRule(TLModelPartRef type, ChannelRef container, String reference, boolean includeSpecializations) {
+		CreationRule(TLModelPartRef type, ChannelRef container, String reference, boolean includeSpecializations,
+				String commandId) {
 			_typeRef = type;
 			_containerRef = container;
 			_reference = reference;
 			_includeSpecializations = includeSpecializations;
+			_commandId = commandId;
 		}
 
 		@Override
@@ -307,7 +318,8 @@ public final class IntrinsicAccessRules {
 			} else {
 				type = referenceType;
 			}
-			return ModelAccessPolicy.onCreate(type, concreteTypes(type, container), reference, container);
+			return ModelAccessPolicy.onCreate(type, concreteTypes(type, container), reference, container,
+				_commandId);
 		}
 
 		/**

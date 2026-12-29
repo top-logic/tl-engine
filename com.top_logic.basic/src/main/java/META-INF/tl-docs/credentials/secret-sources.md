@@ -184,4 +184,4 @@ Beside the name of the secret, the editor offers a command that generates a rand
 
 An optional property is cleared by choosing no source. This removes only the reference; the stored token stays in the store, because another configuration may name the same secret.
 
-`APIKeySecret` of the OpenAPI server is an example.
+The `TokenEditor` belongs to the classic UI. A module that does not depend on the classic UI gives the annotation in a configuration file instead of the code, as `<property-editor>` in the `<customizations>` of `ApplicationCustomizations$Config`. `APIKeySecret` of the OpenAPI server is an example, see `tl-service-openapi-common-classic.config.xml`.

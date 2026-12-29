@@ -13,16 +13,28 @@ const R = resolve(P, T);
 
 const css = readGenerated('list', 'list.css');
 const decl = (sel) => declarationsOf(css, sel) ?? '';
-const SELECTED = '.tl-list__item:has(> .tl-list__main[aria-current="true"])';
+const SELECTED = ':where(.tl-list__item:has(> .tl-list__main[aria-current="true"]))';
+const SELECTED_HOVER = ':where(.tl-list__item:has(> .tl-list__main[aria-current="true"]):hover)';
 
 test('tl-list: Eintrag gezeigt, gewählt (Markenton und Kante), gewählt und gezeigt — in dieser Reihenfolge', () => {
-  assert.match(decl('.tl-list__item:hover'), /background:\s*var\(--tl-surface-interactive-hover\)/);
+  assert.match(decl(':where(.tl-list__item:not([data-tl-state~="locked"]):hover)'), /background:\s*var\(--tl-surface-interactive-hover\)/);
   const gewaehlt = decl(SELECTED);
   assert.match(gewaehlt, /background:\s*var\(--tl-surface-selected\)/);
   assert.match(gewaehlt, /box-shadow:\s*inset var\(--tl-border-width-accent\) 0 0 0 var\(--tl-border-selected\)/);
-  assert.match(decl(`${SELECTED}:hover`), /background:\s*var\(--tl-surface-selected-hover\)/);
-  assert.ok(css.indexOf(`${SELECTED}:hover`) > css.indexOf(`${SELECTED} {`));
-  assert.ok(css.indexOf(`${SELECTED} {`) > css.indexOf('.tl-list__item:hover'));
+  assert.match(decl(SELECTED_HOVER), /background:\s*var\(--tl-surface-selected-hover\)/);
+  assert.ok(css.indexOf(SELECTED_HOVER) > css.indexOf(`${SELECTED} {`));
+  assert.ok(css.indexOf(`${SELECTED} {`) > css.indexOf(':where(.tl-list__item:not([data-tl-state~="locked"]):hover)'));
+});
+
+test('tl-list: ein gesperrter Eintrag zeigt kein Zeigen und keine Hand', () => {
+  assert.equal(decl('.tl-list__item:hover'), '');
+  for (const teil of ['.tl-list__main', '.tl-list__trailing']) {
+    const gesperrt = `.tl-list__item[data-tl-state~="locked"] > ${teil}`;
+    assert.match(decl(gesperrt), /cursor:\s*default/, teil);
+  }
+  assert.match(decl('.tl-list__main'), /cursor:\s*pointer/);
+  assert.deepEqual(missingInContract(readComponent('list', 'list.contract.md'),
+    ['rows[].locked', 'data-tl-state~="locked"', 'aria-disabled="true"']), []);
 });
 
 test('tl-list: Zustände sind Attribute, die Liste setzt weder Fläche noch Schrift', () => {
@@ -79,7 +91,7 @@ test('tl-list: Specimen — gewählter Eintrag, Avatar und Badge als Parts, Ausl
   assert.match(html, /<button type="button" class="tl-list__main" aria-current="true"/);
   assert.match(html, /<span class="tl-list__leading"><span class="tl-avatar /);
   assert.match(html, /<span class="tl-list__trailing"><span class="tl-badge /);
-  assert.match(html, /tl-reveal-on-hover" aria-haspopup="menu" aria-label="Aktionen: /);
+  assert.match(html, /tl-reveal-on-hover tl-type-body" aria-haspopup="menu" aria-label="Aktionen: /);
   assert.doesNotMatch(html, /data-tl-state="collapsed"|tl-toggle/);
 });
 

@@ -8,6 +8,8 @@ import { afterAll } from 'vitest';
 // @ts-expect-error The CSS object model of jsdom has no type declarations.
 import { CSSLayerBlockRule } from 'rrweb-cssom';
 import { setMountContext } from '../../com.top_logic.layout.react/react-src/bridge/page-context';
+// jsdom lays nothing out and gives a range no boxes, which ProseMirror (the rich text editor) reads.
+import '../../com.top_logic.layout.react.wysiwyg/react-src/prosemirror-jsdom';
 
 // A test renders the adapters as the first mount() of a page does after it has made the context path
 // known: only then does the bridge request the translations the adapters use (see i18n.ts). The test
@@ -33,16 +35,6 @@ afterAll(() => {
 const globalCss = (globalThis as { CSS?: { escape?: (value: string) => string } });
 globalCss.CSS ??= {};
 globalCss.CSS.escape ??= (value: string) => value.replace(/[^a-zA-Z0-9_-]/g, ch => '\\' + ch);
-
-// jsdom lays nothing out and gives a range no boxes. ProseMirror (the rich text editor) reads the
-// boxes of a range to scroll the selection into view; an empty box list answers that there is
-// nothing to scroll to.
-const emptyRect = () => new DOMRect(0, 0, 0, 0);
-Range.prototype.getBoundingClientRect ??= emptyRect;
-Range.prototype.getClientRects ??= () => {
-  const rects: DOMRect[] = [];
-  return Object.assign(rects, { item: (index: number) => rects[index] ?? null }) as unknown as DOMRectList;
-};
 
 // The emotion cache of the root wrapper puts the rules of Material UI into a CSS cascade layer (`@layer mui { … }`, see
 // MuiRoot). jsdom parses layer blocks, but its computed style only looks into the rules of a sheet

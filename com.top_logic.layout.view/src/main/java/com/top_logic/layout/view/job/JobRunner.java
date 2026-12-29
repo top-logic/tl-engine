@@ -22,7 +22,7 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.view.channel.ChannelPublisher;
 import com.top_logic.layout.view.channel.ViewChannel;
-import com.top_logic.util.error.ErrorHandlingHelper;
+import com.top_logic.util.error.ErrorReporting;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -265,7 +265,7 @@ public class JobRunner implements JobControl, JobMonitor {
 	 *
 	 * <p>
 	 * Every failure is logged, the one the user can act on as a warning with its messages, an
-	 * {@link ErrorHandlingHelper#isInternalError(Throwable) internal error} as an error: a job runs
+	 * {@link ErrorReporting#isInternalError(Throwable) internal error} as an error: a job runs
 	 * in the background, the window that started it may be gone when it fails, so the log is the
 	 * only lasting record of the failure.
 	 * </p>
@@ -308,7 +308,7 @@ public class JobRunner implements JobControl, JobMonitor {
 	 * Writes the log entry for a failure of the body.
 	 */
 	private static void log(Throwable ex) {
-		if (ErrorHandlingHelper.isInternalError(ex)) {
+		if (ErrorReporting.isInternalError(ex)) {
 			Logger.error("Background job failed.", ex, JobRunner.class);
 		} else {
 			Logger.warn("Background job failed: " + CommandErrors.logText(ex), ex, JobRunner.class);

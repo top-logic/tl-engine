@@ -159,6 +159,48 @@ public class TestCompositionRowOrder extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * The rows of an ordered composition are moved while edited; the new order is stored with the
+	 * form, a cancel restores the stored one. The rows of an unordered composition are not moved.
+	 */
+	public void testReorderOrderedComposition() {
+		List<String> stored = List.of("second", "third", "first");
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			_project.tUpdateByName(STEPS, stored.stream().map(name -> named(STEP, name)).toList());
+			tx.commit();
+		}
+		becomeUser(_root);
+		FormControl form = form(_project);
+		RowSetTableControl table = table(form, STEPS, SortSpec.NONE);
+		assertFalse("No drag outside edit mode.", table.getTableControl().isDragEnabled());
+		assertTrue(form.enterEditMode());
+		assertTrue(table.session().offersReorder());
+
+		List<TLObject> rows = table.session().currentRows();
+		assertTrue(table.session().moveRows(List.of(rows.get(2)), rows.get(0)));
+		assertEquals(List.of("first", "second", "third"), shownNames(table));
+		assertTrue(form.isDirty());
+		form.executeSave();
+		assertEquals(List.of("first", "second", "third"), names((Collection<?>) _project.tValueByName(STEPS)));
+		assertEquals(List.of("first", "second", "third"), shownNames(table));
+
+		assertTrue(form.enterEditMode());
+		rows = table.session().currentRows();
+		assertTrue(table.session().moveRows(List.of(rows.get(0), rows.get(1)), null));
+		assertEquals(List.of("third", "first", "second"), shownNames(table));
+		form.executeCancel();
+		assertEquals(List.of("first", "second", "third"), names((Collection<?>) _project.tValueByName(STEPS)));
+		assertEquals(List.of("first", "second", "third"), shownNames(table));
+
+		FormControl categoryForm = form(_category);
+		RowSetTableControl attachments = table(categoryForm, ATTACHMENTS, SortSpec.NONE);
+		assertTrue(categoryForm.enterEditMode());
+		assertFalse("An unordered composition is not reordered.", attachments.session().offersReorder());
+		List<TLObject> attachmentRows = attachments.session().currentRows();
+		assertFalse(attachments.session().moveRows(List.of(attachmentRows.get(1)), attachmentRows.get(0)));
+		assertEquals(SORTED, shownNames(attachments));
+	}
+
+	/**
 	 * A dialog editing the parts of a row starts with them in the order of their labels, each time it
 	 * is opened; opening it or committing it unchanged does not change the row.
 	 */

@@ -121,18 +121,6 @@ public class DefaultAnalyzeService<C extends DefaultAnalyzeService.Config<?>> ex
 		return Collections.emptyList();
     }
     
-    /**
-     * @see com.top_logic.knowledge.analyze.AnalyzeService#extractKeywords(KnowledgeItem)
-     * 
-     * @return always an empty Collection.
-     */
-    @Override
-	public Collection<String> extractKeywords (KnowledgeItem document)
-        throws AnalyzeException, UnsupportedOperationException {
-
-		return Collections.emptyList();
-    }
-    
     /** Whether the analyze service is active and available. */
     public static final boolean isAvailable() {
     	return Module.INSTANCE.isActive() && Module.INSTANCE.getImplementationInstance().serviceAvailable();

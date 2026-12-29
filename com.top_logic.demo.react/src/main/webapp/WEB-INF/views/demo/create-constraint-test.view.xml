@@ -30,13 +30,13 @@
 			<field attribute="freeText"/>
 			<field attribute="category"/>
 			<field attribute="codeInCategory"/>
-			<composition-table attribute="items">
+			<attribute-table attribute="items">
 				<columns>
 					<column attribute="name"/>
 					<column attribute="quantity"/>
 					<column attribute="unitPrice"/>
 				</columns>
-			</composition-table>
+			</attribute-table>
 			<commands>
 				<generic-command
 					inputs="model"

@@ -81,7 +81,7 @@ import com.top_logic.basic.io.blob.BlobStore;
 import com.top_logic.basic.io.blob.NoSuchBlobException;
 import com.top_logic.layout.form.model.FieldMode;
 import com.top_logic.layout.form.values.edit.annotation.DynamicMode;
-import com.top_logic.tool.boundsec.CommandHandler.ConfirmConfig.VisibleIf;
+import com.top_logic.layout.form.values.edit.mode.HideActiveIfNot;
 
 /**
  * {@link BlobStore} keeping each blob as an object in a bucket of AWS S3 or an S3-compatible
@@ -544,7 +544,7 @@ public class S3BlobStore extends AbstractBlobStore<S3BlobStore.Config<?>> {
 		@Format(MemorySizeFormat.class)
 		@LongDefault(DEFAULT_DIRECT_DOWNLOAD_MIN_SIZE)
 		@Constraint(NonNegative.class)
-		@DynamicMode(fun = VisibleIf.class, args = @Ref(DIRECT_DOWNLOAD))
+		@DynamicMode(fun = HideActiveIfNot.class, args = @Ref(DIRECT_DOWNLOAD))
 		long getDirectDownloadMinSize();
 
 		/**
@@ -570,7 +570,7 @@ public class S3BlobStore extends AbstractBlobStore<S3BlobStore.Config<?>> {
 		@LongDefault(DEFAULT_DIRECT_DOWNLOAD_LIFETIME)
 		@Bound(comparison = Comparision.GREATER_OR_EQUAL, value = MIN_DIRECT_DOWNLOAD_LIFETIME)
 		@Bound(comparison = Comparision.SMALLER_OR_EQUAL, value = MAX_DIRECT_DOWNLOAD_LIFETIME)
-		@DynamicMode(fun = VisibleIf.class, args = @Ref(DIRECT_DOWNLOAD))
+		@DynamicMode(fun = HideActiveIfNot.class, args = @Ref(DIRECT_DOWNLOAD))
 		long getDirectDownloadLifetime();
 
 		/**
@@ -590,7 +590,7 @@ public class S3BlobStore extends AbstractBlobStore<S3BlobStore.Config<?>> {
 		 */
 		@Name(PUBLIC_ENDPOINT)
 		@Constraint(HasURLFormat.class)
-		@DynamicMode(fun = VisibleIf.class, args = @Ref(DIRECT_DOWNLOAD))
+		@DynamicMode(fun = HideActiveIfNot.class, args = @Ref(DIRECT_DOWNLOAD))
 		String getPublicEndpoint();
 
 		/**

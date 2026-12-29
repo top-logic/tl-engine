@@ -38,7 +38,7 @@
     </dependency>
     <dependency>
       <groupId>com.top-logic</groupId>
-      <artifactId>tl-search-lucene</artifactId>
+      <artifactId>tl-search</artifactId>
     </dependency>
     <dependency>
       <groupId>com.top-logic</groupId>

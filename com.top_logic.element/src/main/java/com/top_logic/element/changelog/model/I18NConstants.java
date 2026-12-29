@@ -75,6 +75,12 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey4 PROBLEM_OBJECTS_NO_LONGER_EXIST__OBJ_PART_MISSING_MERGED;
 
+	/**
+	 * @en The property "{1}" of object "{0}" is set to "{3}" without checking for changes made in the
+	 *     meantime, because its value cannot be read: {2}
+	 */
+	public static ResKey4 PROBLEM_UNREADABLE_VALUE_REPLACED__OBJ_PART_REASON_NEW;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

@@ -52,6 +52,7 @@ import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResourcesModule;
+import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.configedit.ConfigCollection;
 import com.top_logic.layout.configedit.ConfigCollectionValue;
 import com.top_logic.layout.configedit.ConfigAnnotationControlProvider;
@@ -61,6 +62,8 @@ import com.top_logic.layout.configedit.ConfigFieldIndex;
 import com.top_logic.layout.configedit.ConfigFieldModel;
 import com.top_logic.layout.configedit.ConfigItemValue;
 import com.top_logic.layout.configedit.ConfigListEditorControl;
+import com.top_logic.layout.configedit.ConfigTypeChoice;
+import com.top_logic.layout.configedit.ConfigValidation;
 import com.top_logic.layout.configedit.FieldCollectionValue;
 import com.top_logic.layout.configedit.I18NConstants;
 import com.top_logic.layout.configedit.PolymorphicItemControl;
@@ -69,11 +72,14 @@ import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.FieldMode;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.form.model.FieldModelListener;
-import com.top_logic.layout.form.values.ImplOptionMapping;
+import com.top_logic.layout.form.model.SelectFieldModel;
+import com.top_logic.layout.form.values.edit.OptionMapping;
 import com.top_logic.layout.form.values.edit.annotation.ControlAnnotation;
 import com.top_logic.layout.form.values.edit.annotation.DynamicMode;
 import com.top_logic.layout.form.values.edit.annotation.Html;
 import com.top_logic.layout.form.values.edit.annotation.Inline;
+import com.top_logic.layout.form.values.edit.annotation.OptionLabels;
+import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.form.values.edit.annotation.RenderWholeLine;
 import com.top_logic.layout.form.values.edit.mode.HideActiveIf;
 import com.top_logic.layout.provider.label.ClassLabelProvider;
@@ -83,11 +89,15 @@ import com.top_logic.layout.react.TooltipContent;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.control.common.ReactTextControl;
+import com.top_logic.layout.react.control.form.FieldValueArguments;
+import com.top_logic.layout.react.control.form.ReactFormFieldControl;
 import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
 import com.top_logic.layout.react.control.layout.ReactFormGroupControl;
 import com.top_logic.layout.react.control.layout.ReactFormLayoutControl;
 import com.top_logic.layout.react.control.select.ReactDropdownSelectControl;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
+import com.top_logic.layout.react.state.FormFieldState;
+import com.top_logic.layout.react.state.TextState;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
@@ -514,6 +524,34 @@ public class TestConfigEditorControl extends TestCase {
 		java.util.List<KeyedHandlerConfig> getItems();
 	}
 
+	/** Instance type with a single implementation, {@link SoloA}. */
+	public interface Solo {
+		// Marker interface.
+	}
+
+	/** Configuration of the only {@link Solo} implementation. */
+	public interface SoloAConfig extends PolymorphicConfiguration<SoloA> {
+		// No properties.
+	}
+
+	/** The only {@link Solo} implementation. */
+	public static class SoloA implements Solo {
+		/** Creates a {@link SoloA} from configuration. */
+		public SoloA(InstantiationContext context, SoloAConfig config) {
+			// No state required for the test.
+		}
+	}
+
+	/** Test config with a polymorphic ITEM property offering a single option. */
+	public interface SoloTestConfig extends ConfigurationItem {
+
+		/** Property name for {@link #getSolo()}. */
+		String SOLO = "solo";
+
+		@Name(SOLO)
+		PolymorphicConfiguration<? extends Solo> getSolo();
+	}
+
 	/** Test config with a polymorphic ITEM property and a polymorphic ARRAY property. */
 	public interface PolymorphicTestConfig extends ConfigurationItem {
 
@@ -532,8 +570,7 @@ public class TestConfigEditorControl extends TestCase {
 		 * A {@link PropertyKind#ARRAY} property whose element type ({@link HandlerConfig}) is
 		 * itself a {@link PolymorphicConfiguration} with more than one implementation
 		 * ({@link HandlerA}, {@link HandlerB}) - unlike {@link TestConfig#getItemArray()}, this
-		 * array property's per-element type selector actually has more than one option, so it is
-		 * rendered.
+		 * array property offers a choice of more than one option for a new element.
 		 */
 		@Name(HANDLER_ARRAY)
 		HandlerConfig[] getHandlerArray();
@@ -545,12 +582,122 @@ public class TestConfigEditorControl extends TestCase {
 
 		/**
 		 * A polymorphic collection keyed by the entry's own configuration interface - the shape
-		 * every {@code annotations} property has, where the type selector <em>is</em> the key
-		 * control.
+		 * every {@code annotations} property has, where the option picked for a new entry
+		 * <em>is</em> its key.
 		 */
 		@Name(HANDLERS_BY_TYPE)
 		@Key(ConfigurationItem.CONFIGURATION_INTERFACE_NAME)
 		java.util.List<HandlerConfig> getHandlersByType();
+	}
+
+	/** Service interface with a single implementation, {@link OnlyRule}. */
+	public interface Rule {
+		// Marker interface.
+	}
+
+	/** Configuration of a {@link Rule}, without a property giving an entry a title. */
+	public interface RuleConfig extends PolymorphicConfiguration<Rule> {
+
+		/** Property name for {@link #getLimit()}. */
+		String LIMIT = "limit";
+
+		/** Some value of the rule. */
+		@Name(LIMIT)
+		int getLimit();
+	}
+
+	/** The only {@link Rule} implementation. */
+	public static class OnlyRule implements Rule {
+		/** Creates a {@link OnlyRule} from configuration. */
+		public OnlyRule(InstantiationContext context, RuleConfig config) {
+			// No state required for the test.
+		}
+	}
+
+	/** Configuration with a polymorphic list whose entries can only have a single type. */
+	public interface SingleTypeTestConfig extends ConfigurationItem {
+
+		/** Property name for {@link #getRules()}. */
+		String RULES = "rules";
+
+		/** The rules, all of them {@link OnlyRule}s. */
+		@Name(RULES)
+		java.util.List<RuleConfig> getRules();
+	}
+
+	/**
+	 * Options of {@link TemplateTestConfig}: fruits that stand for a prefilled {@link ListItem}
+	 * rather than for a type.
+	 */
+	public enum Fruit {
+		/** Stands for the template named {@code "apple"}. */
+		APPLE,
+
+		/** Stands for the template named {@code "pear"}. */
+		PEAR;
+	}
+
+	/** The options of {@link TemplateTestConfig}: every {@link Fruit}. */
+	public static class FruitOptions extends com.top_logic.basic.func.Function0<List<Fruit>> {
+		@Override
+		public List<Fruit> apply() {
+			return Arrays.asList(Fruit.values());
+		}
+	}
+
+	/**
+	 * Maps a {@link Fruit} to its template, handing out the same template instance on every call -
+	 * the way a catalog of templates does.
+	 */
+	public static class FruitTemplates implements OptionMapping {
+
+		/** The template of each {@link Fruit}, shared by every call. */
+		static final Map<Fruit, ListItem> TEMPLATES = new java.util.EnumMap<>(Fruit.class);
+
+		static {
+			for (Fruit fruit : Fruit.values()) {
+				ListItem template = TypedConfiguration.newConfigItem(ListItem.class);
+				template.setName(fruit.name().toLowerCase());
+				TEMPLATES.put(fruit, template);
+			}
+		}
+
+		@Override
+		public Object toSelection(Object option) {
+			return TEMPLATES.get(option);
+		}
+	}
+
+	/** The labels of the {@link Fruit} options, declared with {@link OptionLabels}. */
+	public static class FruitLabels implements LabelProvider {
+		@Override
+		public String getLabel(Object object) {
+			return "Fruit " + ((Fruit) object).name().toLowerCase();
+		}
+	}
+
+	/**
+	 * Test config with collections whose options are templates rather than types.
+	 */
+	public interface TemplateTestConfig extends ConfigurationItem {
+
+		/** Property name for {@link #getFruits()}. */
+		String FRUITS = "fruits";
+
+		/** Property name for {@link #getFruitsByName()}. */
+		String FRUITS_BY_NAME = "fruitsByName";
+
+		/** A list created from {@link Fruit} templates. */
+		@Name(FRUITS)
+		@Options(fun = FruitOptions.class, mapping = FruitTemplates.class)
+		@OptionLabels(FruitLabels.class)
+		List<ListItem> getFruits();
+
+		/** A keyed map created from {@link Fruit} templates, each of which sets the key. */
+		@Name(FRUITS_BY_NAME)
+		@Key(ListItem.NAME)
+		@Options(fun = FruitOptions.class, mapping = FruitTemplates.class)
+		Map<String, ListItem> getFruitsByName();
 	}
 
 	/** Element type of {@link ListTestConfig#getKeyedItems()} and {@link ListTestConfig#getPlainItems()}. */
@@ -932,25 +1079,56 @@ public class TestConfigEditorControl extends TestCase {
 	}
 
 	/**
-	 * Where the entry's type is the collection's key, it is settled before the entry joins and
-	 * fixed afterwards - the rule every key follows, applied to the control that carries this one.
+	 * Where the entry's type is the collection's key, the type is picked when the entry is created
+	 * and only displayed afterwards - in the header, as the key it is, both while the entry is
+	 * pending and once it is committed.
 	 */
-	public void testTheTypeIsFixedOnceATypeKeyedEntryIsCommitted() {
+	public void testTheTypeOfATypeKeyedEntryIsPickedAndDisplayed() {
 		PolymorphicTestConfig config = TypedConfiguration.newConfigItem(PolymorphicTestConfig.class);
 		PropertyDescriptor property = config.descriptor().getProperty(PolymorphicTestConfig.HANDLERS_BY_TYPE);
-		config.getHandlersByType().add(TypedConfiguration.newConfigItem(HandlerAConfig.class));
+		PolymorphicOptions.Choices choices = PolymorphicOptions.compute(config, property);
+		config.getHandlersByType().add((HandlerConfig) choices.create(HandlerA.class));
 
 		TestableConfigListEditorControl editor =
 			new TestableConfigListEditorControl(createTestContext(), config, property);
 
-		assertFalse("A committed entry's type is its key and must no longer be changeable.",
-			findTypeFieldModel(elementGroups(editor).get(0)).isEditable());
+		ReactControl committed = elementGroups(editor).get(0);
+		assertEquals("A committed entry is headed by its type.", choices.labelOf(HandlerA.class),
+			headerOf(committed));
+		assertNull("The type is the key, it is not displayed a second time.", typeDisplayOf(committed));
+		assertNull("Nothing to change the type with.", chooseButtonOf(committed));
 
-		clickAddButton(editor);
+		pick(chooseButtonOf(editor), HandlerB.class);
 		assertEquals("The pending entry must be rendered next to the committed one.", 2,
 			elementGroups(editor).size());
-		assertTrue("A pending entry's type is still to be chosen.",
-			findTypeFieldModel(elementGroups(editor).get(1)).isEditable());
+		assertEquals("The pending entry is headed by the picked type.", choices.labelOf(HandlerB.class),
+			headerOf(elementGroups(editor).get(1)));
+		assertNull("The type was picked, it is not typed.", findKeyFieldModel(elementGroups(editor).get(1)));
+
+		confirmPending(editor, 1);
+		assertEquals(2, config.getHandlersByType().size());
+		assertEquals(HandlerBConfig.class,
+			config.getHandlersByType().get(1).descriptor().getConfigurationInterface());
+	}
+
+	/**
+	 * An entry without a title is headed by the label of its type, also where the type is the only
+	 * one and therefore not displayed as a field.
+	 */
+	public void testTheOnlyTypeHeadsAnEntryWithoutTitle() {
+		SingleTypeTestConfig config = TypedConfiguration.newConfigItem(SingleTypeTestConfig.class);
+		PropertyDescriptor property = config.descriptor().getProperty(SingleTypeTestConfig.RULES);
+		PolymorphicOptions.Choices choices = PolymorphicOptions.compute(config, property);
+		assertEquals(java.util.List.of(OnlyRule.class), choices.options());
+		assertFalse("There is no choice.", choices.showsType());
+		config.getRules().add((RuleConfig) choices.create(OnlyRule.class));
+
+		TestableConfigListEditorControl editor =
+			new TestableConfigListEditorControl(createTestContext(), config, property);
+
+		ReactControl entry = elementGroups(editor).get(0);
+		assertEquals(choices.labelOf(OnlyRule.class), headerOf(entry));
+		assertNull("A single type is not displayed as a field.", typeDisplayOf(entry));
 	}
 
 	/**
@@ -1040,55 +1218,97 @@ public class TestConfigEditorControl extends TestCase {
 	}
 
 	/**
-	 * Finds the field model of the type selector rendered inside the given element group, by its
-	 * {@link ReactControl#scriptingName()}, which does not depend on the language of its label,
-	 * plus the public {@link ReactControl#getModel()} of the field control found that way.
+	 * The text of the field displaying the type of the entry the given control shows - an element
+	 * group or a {@link PolymorphicItemControl} -, or {@code null} if it displays none.
 	 *
 	 * <p>
-	 * The selector heads the entry, or, for an entry with a title of its own, is the first field of
-	 * the form over the entry's properties - so it is looked for among the fields of that form, too.
+	 * Found by its {@link ReactControl#scriptingName()}, which does not depend on the language of
+	 * its label, among the controls of the given one and the fields of the forms among them: the
+	 * type is the first field of the form over the entry's properties.
 	 * </p>
 	 */
-	private FieldModel findTypeFieldModel(ReactControl elementGroup) {
-		for (ReactControl child : elementGroup.displayedChildren()) {
-			FieldModel found = typeFieldModel(child);
+	private static String typeDisplayOf(ReactControl control) {
+		for (ReactControl child : control.displayedChildren()) {
+			String found = typeDisplayText(child);
 			if (found != null) {
 				return found;
 			}
 			if (child instanceof ReactFormLayoutControl) {
 				for (ReactControl field : child.displayedChildren()) {
-					found = typeFieldModel(field);
+					found = typeDisplayText(field);
 					if (found != null) {
 						return found;
 					}
 				}
 			}
 		}
-		fail("Should have a type selector field in the element group");
 		return null;
 	}
 
 	/**
-	 * The field model of the given control if it is a type selector, else {@code null}.
+	 * The text the given control displays if it is the display of a type, else {@code null}.
 	 */
-	private static FieldModel typeFieldModel(ReactControl control) {
-		if (PolymorphicItemControl.TYPE_SELECTOR_NAME.equals(control.scriptingName())) {
+	private static String typeDisplayText(ReactControl control) {
+		if (ConfigTypeChoice.TYPE_DISPLAY_NAME.equals(control.scriptingName())) {
 			for (ReactControl field : control.displayedChildren()) {
-				return (FieldModel) field.getModel();
+				return (String) field.scriptingScalarState().get("text");
 			}
 		}
 		return null;
 	}
 
 	/**
+	 * The button offering the options of a value to create among the controls of the given one, or
+	 * {@code null} if it offers none - found by its {@link ReactControl#scriptingName()}.
+	 */
+	private static ReactDropdownSelectControl chooseButtonOf(ReactControl control) {
+		for (ReactControl child : control.displayedChildren()) {
+			if (ConfigTypeChoice.CHOOSE_BUTTON_NAME.equals(child.scriptingName())) {
+				return (ReactDropdownSelectControl) child;
+			}
+			if (child instanceof ReactFormFieldChromeControl) {
+				// The field offering to create the value of a polymorphic item.
+				ReactDropdownSelectControl found = chooseButtonOf(child);
+				if (found != null) {
+					return found;
+				}
+			}
+		}
+		return null;
+	}
+
+	/** The button offering the options of a new entry of the given editor. */
+	private static ReactDropdownSelectControl chooseButtonOf(TestableConfigListEditorControl editor) {
+		for (ReactControl child : editor.getChildrenList()) {
+			if (ConfigTypeChoice.CHOOSE_BUTTON_NAME.equals(child.scriptingName())) {
+				return (ReactDropdownSelectControl) child;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Picks the given option in the given button, as the client does: it opens the list and sends
+	 * the id of the option as the new value.
+	 */
+	private static TopLogicException pick(ReactDropdownSelectControl chooser, Object option) {
+		assertNotNull("A choice must be offered.", chooser);
+		chooser.executeClientCommand(ReactDropdownSelectControl.CMD_LOAD_OPTIONS, Collections.emptyMap());
+		String id = chooser.objectIdentities().idOf(option);
+		assertNotNull("The option must be offered: " + option, id);
+		return CommandFailures.outcome(() -> chooser.executeClientCommand(ReactFormFieldControl.CMD_VALUE_CHANGED,
+			Map.of(FieldValueArguments.VALUE, List.of(id))));
+	}
+
+	/**
 	 * Finds the field model of the key field rendered directly by the given element group -
-	 * reached the same way as {@link #findTypeFieldModel(ReactControl)}, via
+	 * reached the same way as {@link #typeDisplayOf(ReactControl)}, via
 	 * {@link ReactControl#displayedChildren()} and {@link ReactControl#scriptingScalarState()}.
 	 *
 	 * <p>
-	 * Unlike the type selector, the key field carries no fixed name (its label is the key
+	 * Unlike the type display, the key field carries no fixed name (its label is the key
 	 * property's own, which varies by fixture), so it is identified by elimination among the
-	 * group's direct children: not the type selector, and not the nested
+	 * group's direct children: not the nested
 	 * {@link com.top_logic.layout.configedit.ConfigEditorControl} over the entry, which carries
 	 * no {@code "label"} scripting state of its own. A header action button (move up/down,
 	 * remove) also carries a non-{@code null} {@code "label"} and reaches this far, but is
@@ -1104,7 +1324,7 @@ public class TestConfigEditorControl extends TestCase {
 	private String keyFieldChromeError(ReactControl elementGroup) {
 		for (ReactControl child : elementGroup.displayedChildren()) {
 			Object label = child.scriptingScalarState().get("label");
-			if (label == null || PolymorphicItemControl.TYPE_SELECTOR_NAME.equals(child.scriptingName())) {
+			if (label == null) {
 				continue;
 			}
 			// A header action button (Confirm, Remove) carries a label too, and now precedes the
@@ -1134,7 +1354,7 @@ public class TestConfigEditorControl extends TestCase {
 	private FieldModel findKeyFieldModel(ReactControl elementGroup) {
 		for (ReactControl child : elementGroup.displayedChildren()) {
 			Object label = child.scriptingScalarState().get("label");
-			if (label == null || PolymorphicItemControl.TYPE_SELECTOR_NAME.equals(child.scriptingName())) {
+			if (label == null) {
 				continue;
 			}
 			for (ReactControl field : child.displayedChildren()) {
@@ -1266,88 +1486,222 @@ public class TestConfigEditorControl extends TestCase {
 	}
 
 	/**
-	 * Picking a type for a still-pending entry actually changes that entry's type.
-	 *
-	 * <p>
-	 * A pending entry is not in the edited collection, so it cannot be found there by index. Left
-	 * unhandled, the type change was silently dropped: the select showed the new type while the
-	 * entry kept the old one, and confirming took an entry of a type nobody had chosen.
-	 * </p>
-	 *
-	 * <p>
-	 * Switches to whichever option is <em>not</em> the one a new entry starts out as, rather than
-	 * to a named type: the option order comes from the type index and is not guaranteed, so naming
-	 * the target type would make this test pass for the wrong reason whenever a new entry happened
-	 * to start out as that very type.
-	 * </p>
+	 * Picking an option of a polymorphic, keyed collection starts a pending entry of the picked
+	 * type, which displays its type read-only and joins the collection once it is named and
+	 * confirmed.
 	 */
-	public void testChangingTheTypeOfAPendingEntryTakesEffect() {
+	public void testPickingAnOptionStartsAPendingEntryOfThatType() {
 		KeyedPolymorphicTestConfig config = TypedConfiguration.newConfigItem(KeyedPolymorphicTestConfig.class);
 		PropertyDescriptor property = config.descriptor().getProperty(KeyedPolymorphicTestConfig.ITEMS);
+		PolymorphicOptions.Choices choices = PolymorphicOptions.compute(config, property);
 		TestableConfigListEditorControl editor =
 			new TestableConfigListEditorControl(createTestContext(), config, property);
+		assertNull("Where there is a choice, there is no button adding directly.", addButtonOf(editor));
 
-		clickAddButton(editor);
-		FieldModel typeModel = findTypeFieldModel(elementGroups(editor).get(0));
-		String startType = (String) typeModel.getValue();
-		String otherType = otherTypeOption(config, property, startType);
+		pick(chooseButtonOf(editor), KeyedHandlerB.class);
 
-		typeModel.setValue(otherType);
+		assertEquals("The entry must be pending.", 0, config.getItems().size());
+		ReactControl pending = elementGroups(editor).get(0);
+		assertEquals("The entry displays the picked type.", choices.labelOf(KeyedHandlerB.class),
+			typeDisplayOf(pending));
+
 		nameAndConfirm(editor, 0, "first");
 
 		List<KeyedHandlerConfig> items = config.getItems();
 		assertEquals("The confirmed entry must be in the collection.", 1, items.size());
-		assertEquals("The entry must carry the type that was picked while it was pending.",
-			expectedInterface(config, property, otherType),
+		assertEquals("The entry must carry the type that was picked.", KeyedHandlerBConfig.class,
 			items.get(0).descriptor().getConfigurationInterface());
-		assertEquals("The key typed after the type change must survive it.",
-			"first", items.get(0).getEntryKey());
+		assertEquals("first", items.get(0).getEntryKey());
+		assertEquals("The committed entry still displays its type.", choices.labelOf(KeyedHandlerB.class),
+			typeDisplayOf(elementGroups(editor).get(0)));
 	}
 
 	/**
-	 * What was already filled in survives a type change of a pending entry - the same carry-over a
-	 * committed entry gets - and the type change on its own never commits the entry.
+	 * Picking an option inserts a copy of what the option mapping creates: picking the same template
+	 * twice creates two independent entries, and editing one changes neither the other nor the
+	 * template.
 	 */
-	public void testChangingAPendingEntrysTypeKeepsTheKeyAndStaysPending() {
-		KeyedPolymorphicTestConfig config = TypedConfiguration.newConfigItem(KeyedPolymorphicTestConfig.class);
-		PropertyDescriptor property = config.descriptor().getProperty(KeyedPolymorphicTestConfig.ITEMS);
+	public void testEveryPickInsertsACopy() {
+		TemplateTestConfig config = TypedConfiguration.newConfigItem(TemplateTestConfig.class);
+		PropertyDescriptor property = config.descriptor().getProperty(TemplateTestConfig.FRUITS);
 		TestableConfigListEditorControl editor =
 			new TestableConfigListEditorControl(createTestContext(), config, property);
 
+		pick(chooseButtonOf(editor), Fruit.APPLE);
+		pick(chooseButtonOf(editor), Fruit.APPLE);
+
+		List<ListItem> fruits = config.getFruits();
+		assertEquals(2, fruits.size());
+		ListItem template = FruitTemplates.TEMPLATES.get(Fruit.APPLE);
+		assertNotSame("An entry is a copy, not the template.", template, fruits.get(0));
+		assertNotSame("Two picks create two entries.", fruits.get(0), fruits.get(1));
+		assertEquals("The copy is prefilled as the template.", "apple", fruits.get(0).getName());
+
+		fruits.get(0).setName("changed");
+		assertEquals("The other entry is independent.", "apple", fruits.get(1).getName());
+		assertEquals("The template is untouched.", "apple", template.getName());
+		assertEquals("The select is empty again, so the same option can be picked once more.",
+			List.of(), chooseButtonOf(editor).getFieldModel().getValue());
+	}
+
+	/**
+	 * A template setting the key of a keyed collection starts a pending entry whose key field is
+	 * prefilled; confirming it puts it into the collection under that key.
+	 */
+	public void testATemplatePrefillsTheKeyOfAPendingEntry() {
+		TemplateTestConfig config = TypedConfiguration.newConfigItem(TemplateTestConfig.class);
+		PropertyDescriptor property = config.descriptor().getProperty(TemplateTestConfig.FRUITS_BY_NAME);
+		TestableConfigListEditorControl editor =
+			new TestableConfigListEditorControl(createTestContext(), config, property);
+
+		pick(chooseButtonOf(editor), Fruit.PEAR);
+
+		assertTrue("The entry is pending.", config.getFruitsByName().isEmpty());
+		assertEquals("The key comes from the template.", "pear",
+			findKeyFieldModel(elementGroups(editor).get(0)).getValue());
+
+		confirmPending(editor, 0);
+		assertEquals(Set.of("pear"), config.getFruitsByName().keySet());
+	}
+
+	/**
+	 * An option whose entry would carry the key of a pending or committed entry is not offered: its
+	 * entry could not be confirmed. Once no option is left, the choice is disabled.
+	 */
+	public void testAnOptionWhoseKeyIsPresentIsNotOffered() {
+		TemplateTestConfig config = TypedConfiguration.newConfigItem(TemplateTestConfig.class);
+		PropertyDescriptor property = config.descriptor().getProperty(TemplateTestConfig.FRUITS_BY_NAME);
+		TestableConfigListEditorControl editor =
+			new TestableConfigListEditorControl(createTestContext(), config, property);
+
+		pick(chooseButtonOf(editor), Fruit.PEAR);
+		assertEquals("A pending entry's key is taken.", List.of(Fruit.APPLE), offeredOptions(chooseButtonOf(editor)));
+
+		confirmPending(editor, 0);
+		assertEquals("A committed entry's key is taken.", List.of(Fruit.APPLE),
+			offeredOptions(chooseButtonOf(editor)));
+
+		pick(chooseButtonOf(editor), Fruit.APPLE);
+		ReactDropdownSelectControl exhausted = chooseButtonOf(editor);
+		assertEquals(List.of(), offeredOptions(exhausted));
+		assertTrue("Nothing left to choose.", ((AbstractFieldModel) exhausted.getFieldModel()).isDisabled());
+	}
+
+	/** The options the given choice offers. */
+	private static List<?> offeredOptions(ReactDropdownSelectControl chooser) {
+		return ((SelectFieldModel) chooser.getFieldModel()).getOptions();
+	}
+
+	/**
+	 * Every entry keeps its expansion across adding, moving and removing entries, wherever these
+	 * put it; an inserted entry is expanded and takes the focus.
+	 */
+	public void testEntriesKeepTheirExpansion() {
+		ListTestConfig config = TypedConfiguration.newConfigItem(ListTestConfig.class);
+		config.getPlainItems().add(newListItem("Apple"));
+		config.getPlainItems().add(newListItem("Banana"));
+		PropertyDescriptor property = config.descriptor().getProperty(ListTestConfig.PLAIN_ITEMS);
+		TestableConfigListEditorControl editor =
+			new TestableConfigListEditorControl(createTestContext(), config, property);
+		assertTrue("Entries start collapsed.", isCollapsed(elementGroups(editor).get(0)));
+		((ReactFormGroupControl) elementGroups(editor).get(1)).toggleCollapsed();
+
 		clickAddButton(editor);
-		findKeyFieldModel(elementGroups(editor).get(0)).setValue("typed before");
-		FieldModel typeModel = findTypeFieldModel(elementGroups(editor).get(0));
-		typeModel.setValue(otherTypeOption(config, property, (String) typeModel.getValue()));
+		List<ReactControl> groups = elementGroups(editor);
+		assertEquals(3, groups.size());
+		assertTrue(isCollapsed(groups.get(0)));
+		assertFalse("An expanded entry stays expanded.", isCollapsed(groups.get(1)));
+		assertFalse("The inserted entry is expanded.", isCollapsed(groups.get(2)));
+		assertTrue("The inserted entry takes the focus.", focusRequested(groups.get(2)));
 
-		assertEquals("The key entered before the type change must be carried over.",
-			"typed before", findKeyFieldModel(elementGroups(editor).get(0)).getValue());
-		assertEquals("The entry must still be pending - a type change never commits it.", 0,
-			config.getItems().size());
+		click(findHeaderButton(elementGroups(editor).get(0), I18NConstants.REMOVE_ENTRY));
+		groups = elementGroups(editor);
+		assertEquals(2, groups.size());
+		assertFalse("Banana, now first, stays expanded.", isCollapsed(groups.get(0)));
+		assertFalse(isCollapsed(groups.get(1)));
+		((ReactFormGroupControl) groups.get(1)).toggleCollapsed();
+
+		click(findHeaderButton(elementGroups(editor).get(0), I18NConstants.MOVE_ENTRY_DOWN));
+		groups = elementGroups(editor);
+		assertTrue("The collapsed entry, now first, stays collapsed.", isCollapsed(groups.get(0)));
+		assertFalse("Banana, now second, stays expanded.", isCollapsed(groups.get(1)));
 	}
 
-	/** The option key of some type option other than the given one. */
-	private String otherTypeOption(ConfigurationItem config, PropertyDescriptor property, String currentKey) {
-		List<Object> options =
-			com.top_logic.layout.configedit.PolymorphicOptions.compute(config, property).options();
-		assertTrue("Needs more than one type option to switch between.", options.size() > 1);
-		for (Object option : options) {
-			String key = com.top_logic.layout.configedit.PolymorphicOptions.keyFor(option);
-			if (key != null && !key.equals(currentKey)) {
-				return key;
-			}
+	/**
+	 * Whether the given control has been asked to take the focus, see
+	 * {@link ReactControl#requestFocus()}.
+	 *
+	 * <p>
+	 * Read from the control's request counter: the focus request is a presentation detail the
+	 * scripting projection leaves out.
+	 * </p>
+	 */
+	private static boolean focusRequested(ReactControl control) {
+		try {
+			java.lang.reflect.Field requests = ReactControl.class.getDeclaredField("_focusRequests");
+			requests.setAccessible(true);
+			return requests.getInt(control) > 0;
+		} catch (ReflectiveOperationException ex) {
+			throw new AssertionError(ex);
 		}
-		fail("No option other than the current one.");
-		return null;
 	}
 
-	/** The configuration interface an entry of the given type option has. */
-	private Class<?> expectedInterface(ConfigurationItem config, PropertyDescriptor property, String optionKey) {
-		com.top_logic.layout.configedit.PolymorphicOptions.Choices choices =
-			com.top_logic.layout.configedit.PolymorphicOptions.compute(config, property);
-		List<Object> options = choices.options();
-		Object option = com.top_logic.layout.configedit.PolymorphicOptions.optionForKey(options, optionKey);
-		ConfigurationItem sample = (ConfigurationItem) choices.mapping().toSelection(option);
-		return sample.descriptor().getConfigurationInterface();
+	private static boolean isCollapsed(ReactControl group) {
+		return ((ReactFormGroupControl) group).isCollapsed();
+	}
+
+	/**
+	 * Confirming a pending entry keeps it expanded and gives it the focus.
+	 */
+	public void testAConfirmedEntryTakesTheFocus() {
+		TemplateTestConfig config = TypedConfiguration.newConfigItem(TemplateTestConfig.class);
+		PropertyDescriptor property = config.descriptor().getProperty(TemplateTestConfig.FRUITS_BY_NAME);
+		TestableConfigListEditorControl editor =
+			new TestableConfigListEditorControl(createTestContext(), config, property);
+
+		pick(chooseButtonOf(editor), Fruit.PEAR);
+		assertTrue("The pending entry takes the focus.", focusRequested(elementGroups(editor).get(0)));
+
+		confirmPending(editor, 0);
+		ReactControl confirmed = elementGroups(editor).get(0);
+		assertFalse(isCollapsed(confirmed));
+		assertTrue("The confirmed entry takes the focus.", focusRequested(confirmed));
+	}
+
+	/**
+	 * The options of the choice are labelled by the labels the property declares with
+	 * {@link OptionLabels}, and are offered in the order of these labels.
+	 */
+	public void testTheChoiceUsesTheDeclaredOptionLabels() {
+		TemplateTestConfig config = TypedConfiguration.newConfigItem(TemplateTestConfig.class);
+		PropertyDescriptor property = config.descriptor().getProperty(TemplateTestConfig.FRUITS);
+
+		List<String> labels = new ArrayList<>();
+		for (ConfigTypeChoice.Choice choice : ConfigTypeChoice.of(PolymorphicOptions.compute(config, property))
+			.choices()) {
+			labels.add(choice.label());
+		}
+		assertEquals(List.of("Fruit apple", "Fruit pear"), labels);
+
+		TestableConfigListEditorControl editor =
+			new TestableConfigListEditorControl(createTestContext(), config, property);
+		ReactDropdownSelectControl chooser = chooseButtonOf(editor);
+		chooser.executeClientCommand(ReactDropdownSelectControl.CMD_LOAD_OPTIONS, Collections.emptyMap());
+		assertTrue("The button offers the declared labels.", chooser.stateAsJSON().contains("Fruit pear"));
+	}
+
+	/**
+	 * A collection with a single option adds an entry of it directly: there is nothing to choose.
+	 */
+	public void testASingleOptionIsAddedDirectly() {
+		ListTestConfig config = TypedConfiguration.newConfigItem(ListTestConfig.class);
+		PropertyDescriptor property = config.descriptor().getProperty(ListTestConfig.PLAIN_ITEMS);
+		TestableConfigListEditorControl editor =
+			new TestableConfigListEditorControl(createTestContext(), config, property);
+
+		assertNull("No choice for a single option.", chooseButtonOf(editor));
+		clickAddButton(editor);
+		assertEquals(1, config.getPlainItems().size());
 	}
 
 	/**
@@ -1763,8 +2117,8 @@ public class TestConfigEditorControl extends TestCase {
 	 * A key that is the configuration interface is not offered as a field.
 	 *
 	 * <p>
-	 * That key is no input of the user's: it is the entry's type, which the type selector beside it
-	 * already decides. Offering it as text invites typing a class name.
+	 * That key is no input of the user's: it is the entry's type, which the option picked for the
+	 * entry decides. Offering it as text invites typing a class name.
 	 * </p>
 	 */
 	public void testAConfigurationInterfaceKeyIsNoField() {
@@ -1797,10 +2151,10 @@ public class TestConfigEditorControl extends TestCase {
 			new TestableConfigListEditorControl(createTestContext(), config, property);
 
 		// Against the framework's own label provider, which is the contract: the title is what the
-		// type is called for the user - the same label the type selector shows - and notably not the
+		// type is called for the user - the same label the choice of the type shows - and notably not the
 		// tag name, which for this type would be the bare "ListItem".
 		assertEquals("The entry is titled by its type's label.",
-			new ClassLabelProvider().getLabel(ListItem.class), headerOf(elementGroups(editor).get(0)));
+			ClassLabelProvider.plainLabel(ListItem.class), headerOf(elementGroups(editor).get(0)));
 	}
 
 	/**
@@ -1828,40 +2182,37 @@ public class TestConfigEditorControl extends TestCase {
 	}
 
 	/**
-	 * The selector carries the type an entry actually has, even when the options no longer offer
-	 * it.
+	 * An entry whose type the options no longer offer displays the type it has, and its fields.
 	 *
 	 * <p>
 	 * Options say what may be chosen for a <em>new</em> entry; an annotation not marked for in-app
 	 * use, for instance, is left out of them. An entry that already has such a type must still show
-	 * it, and that takes two things: a key for a type nobody offers - which is why a key is the
-	 * type's name and not a position among the options - and a field that hands such a value to the
-	 * client along with its options, which is {@link ReactDropdownSelectControl}'s doing: it
-	 * describes every selected value, offered or not. This is the first half: the value exists at
-	 * all.
+	 * it, and must still be editable.
 	 * </p>
 	 */
-	public void testTheTypeInUseIsCarriedEvenWhenItIsNotAnOption() {
+	public void testAnEntryOfATypeThatIsNoOptionShowsItsTypeAndFields() {
 		KeyedPolymorphicTestConfig config = TypedConfiguration.newConfigItem(KeyedPolymorphicTestConfig.class);
 		PropertyDescriptor property = config.descriptor().getProperty(KeyedPolymorphicTestConfig.ITEMS);
 		PolymorphicOptions.Choices all = PolymorphicOptions.compute(config, property);
 
-		// Built through the mapping, the way the editor builds a new entry: an option is not simply
-		// the entry's configuration interface, so an item created directly would belong to no option.
-		Object own = all.options().get(0);
+		KeyedHandlerAConfig entry = (KeyedHandlerAConfig) all.create(KeyedHandlerA.class);
+		entry.setEntryKey("first");
 		ConfigCollection value = new ConfigCollectionValue(config, property);
-		value.add((ConfigurationItem) all.mapping().toSelection(own));
+		value.add(entry);
 
 		// An option list that has moved on: everything but the type the entry actually has.
 		List<Object> reduced = new ArrayList<>(all.options());
-		reduced.remove(0);
-		assertFalse("The fixture needs more than one implementation.", reduced.isEmpty());
+		reduced.remove(KeyedHandlerA.class);
+		assertTrue("The fixture needs more than one other implementation.", reduced.size() > 1);
 
+		ConfigFieldIndex index = new ConfigFieldIndex();
 		TestableConfigListEditorControl editor = new TestableConfigListEditorControl(createTestContext(),
-			value, new PolymorphicOptions.Choices(reduced, all.mapping()), new ConfigFieldIndex(), true);
+			value, new PolymorphicOptions.Choices(reduced, all.mapping()), index, true);
 
-		FieldModel typeModel = findTypeFieldModel(elementGroups(editor).get(0));
-		assertNotNull("The type in use must be selected, not left blank.", typeModel.getValue());
+		assertEquals("The type in use is displayed.", ClassLabelProvider.plainLabel(KeyedHandlerA.class),
+			typeDisplayOf(elementGroups(editor).get(0)));
+		assertNotNull("The fields of the entry are shown.",
+			index.lookup(entry, entry.descriptor().getProperty(KeyedHandlerAConfig.NAME_A)));
 	}
 
 	/**
@@ -1945,7 +2296,7 @@ public class TestConfigEditorControl extends TestCase {
 		ConfigListEditorControl listEditor = new ConfigListEditorControl(createTestContext(), config,
 			config.descriptor().getProperty(ListTestConfig.PLAIN_ITEMS));
 
-		click(listEditor.headerAddButton());
+		click((ReactButtonControl) listEditor.headerAddButton());
 		assertEquals(1, config.getPlainItems().size());
 	}
 
@@ -1975,28 +2326,67 @@ public class TestConfigEditorControl extends TestCase {
 	}
 
 	/**
-	 * An entry without a title of its own is headed by its type selector instead of by the name of
-	 * its type, and the selector stays changeable - the type is no key here - while the fields of
-	 * the entry are left to themselves.
+	 * An entry without a title of its own is headed by the type it was created as, which is not
+	 * displayed a second time among its fields.
 	 */
-	public void testTheTypeSelectorHeadsAnUntitledEntry() {
+	public void testTheTypeHeadsAnUntitledEntry() {
 		PolymorphicTestConfig config = TypedConfiguration.newConfigItem(PolymorphicTestConfig.class);
-		config.setHandlerArray(new HandlerConfig[] { TypedConfiguration.newConfigItem(HandlerAConfig.class) });
 		PropertyDescriptor property = config.descriptor().getProperty(PolymorphicTestConfig.HANDLER_ARRAY);
+		PolymorphicOptions.Choices choices = PolymorphicOptions.compute(config, property);
+		config.setHandlerArray(new HandlerConfig[] { (HandlerConfig) choices.create(HandlerA.class) });
 
 		TestableConfigListEditorControl editor =
 			new TestableConfigListEditorControl(createTestContext(), config, property);
 
 		ReactControl group = elementGroups(editor).get(0);
-		assertNull("The type selector takes the place of the title.", findHeaderText(group));
-		FieldModel type = null;
+		assertEquals("The type takes the place of the title.", choices.labelOf(HandlerA.class),
+			findHeaderText(group));
+		assertNull("The type is not displayed twice.", typeDisplayOf(group));
+
+		ReactTextControl header = null;
 		for (ReactControl child : group.displayedChildren()) {
-			if (PolymorphicItemControl.TYPE_SELECTOR_NAME.equals(child.scriptingName())) {
-				type = (FieldModel) child.displayedChildren().get(0).getModel();
+			if (child instanceof ReactTextControl text) {
+				header = text;
+				break;
 			}
 		}
-		assertNotNull("The type selector heads the entry.", type);
-		assertTrue("The type of an entry it is no key of can be changed.", type.isEditable());
+		assertEquals("The header explains the type as the display of the type does.", Boolean.TRUE,
+			header.scriptingScalarState().get(TextState.HAS_TOOLTIP__PROP));
+		assertEquals(choices.typeTooltip(config.getHandlerArray()[0]),
+			header.getTooltipContent("tooltip").getHtml());
+	}
+
+	/**
+	 * The display of the type is explained by the tooltip of the type - on its label and on its
+	 * value, as the client offers it on either.
+	 */
+	public void testTheTypeDisplayCarriesTheTooltipOfTheType() {
+		PolymorphicTestConfig config = TypedConfiguration.newConfigItem(PolymorphicTestConfig.class);
+		PropertyDescriptor property = config.descriptor().getProperty(PolymorphicTestConfig.HANDLER);
+		PolymorphicOptions.Choices choices = PolymorphicOptions.compute(config, property);
+		config.setHandler((HandlerConfig) choices.create(HandlerB.class));
+		String expected = choices.typeTooltip(config.getHandler());
+		assertNotNull(expected);
+
+		PolymorphicItemControl polyControl =
+			findPolymorphicControl(new TestableConfigEditorControl(createTestContext(), config));
+		ReactFormFieldChromeControl chrome = typeDisplayChromeOf(polyControl.getNestedEditor());
+		assertEquals(Boolean.TRUE, chrome.scriptingScalarState().get(FormFieldState.HAS_TOOLTIP__PROP));
+		assertEquals(expected, chrome.getTooltipContent("tooltip").getHtml());
+
+		ReactTextControl value = (ReactTextControl) chrome.displayedChildren().get(0);
+		assertEquals(Boolean.TRUE, value.scriptingScalarState().get(TextState.HAS_TOOLTIP__PROP));
+		assertEquals(expected, value.getTooltipContent("tooltip").getHtml());
+	}
+
+	private static ReactFormFieldChromeControl typeDisplayChromeOf(ReactControl editor) {
+		for (ReactControl child : editor.displayedChildren()) {
+			if (ConfigTypeChoice.TYPE_DISPLAY_NAME.equals(child.scriptingName())) {
+				return (ReactFormFieldChromeControl) child;
+			}
+		}
+		fail("No display of the type.");
+		return null;
 	}
 
 	/**
@@ -2064,21 +2454,19 @@ public class TestConfigEditorControl extends TestCase {
 	}
 
 	/**
-	 * A polymorphic {@link Inline} item is displayed with the type it has: there is no type
-	 * selector, only the fields of the item.
+	 * A polymorphic {@link Inline} item is displayed with the fields of the item only: neither its
+	 * type nor a choice of another one.
 	 */
-	public void testInlinePolymorphicItemHasNoTypeSelector() {
+	public void testInlinePolymorphicItemShowsNoType() {
 		InlineConfig config = TypedConfiguration.newConfigItem(InlineConfig.class);
 		config.setHandler(TypedConfiguration.newConfigItem(HandlerAConfig.class));
 
 		ReactControl inline = onlyField(config, InlineConfig.HANDLER, new ConfigFieldIndex());
-		assertFalse("No type selector: " + inline, inline instanceof PolymorphicItemControl);
+		assertFalse("No polymorphic item control: " + inline, inline instanceof PolymorphicItemControl);
 		assertEquals(Boolean.TRUE, inline.scriptingScalarState().get(ReactFormLayoutControl.INLINE));
 		List<Object> labels = fieldLabels(inline);
 		assertTrue("The fields of the item are displayed: " + labels, labels.contains(HandlerAConfig.NAME_A));
-		for (ReactControl child : inline.displayedChildren()) {
-			assertFalse("No type selector.", PolymorphicItemControl.TYPE_SELECTOR_NAME.equals(child.scriptingName()));
-		}
+		assertNull("No type displayed.", typeDisplayOf(inline));
 	}
 
 	/**
@@ -2392,43 +2780,34 @@ public class TestConfigEditorControl extends TestCase {
 	}
 
 	/**
-	 * Changing an element's type in a polymorphic array property changes the element's type and
-	 * writes the result back as an array, not a list.
+	 * Adding an element of a picked type to a polymorphic array property writes the result back as
+	 * an array, not a list.
 	 *
 	 * <p>
 	 * Unlike {@link TestConfig#getItemArray()} (whose element type, {@link ListItem}, has no
 	 * second implementation), {@link PolymorphicTestConfig#getHandlerArray()}'s element type
-	 * ({@link HandlerConfig}) has two ({@link HandlerA}, {@link HandlerB}), so its per-element type
-	 * selector genuinely has more than one option and is rendered - the type selector only renders
-	 * when {@code options().size() > 1}
-	 * ({@code ConfigListEditorControl.createElementGroup}), which does not depend on the property
-	 * being LIST or ARRAY.
+	 * ({@link HandlerConfig}) has two ({@link HandlerA}, {@link HandlerB}), so a new element is
+	 * created from the picked option - which does not depend on the property being LIST or ARRAY.
 	 * </p>
 	 */
-	public void testChangingTypeInPolymorphicArrayPropertyStoresAnArray() {
+	public void testPickingAnOptionForAPolymorphicArrayPropertyStoresAnArray() {
 		PolymorphicTestConfig config = TypedConfiguration.newConfigItem(PolymorphicTestConfig.class);
-		HandlerAConfig handlerA = TypedConfiguration.newConfigItem(HandlerAConfig.class);
+		PropertyDescriptor property = config.descriptor().getProperty(PolymorphicTestConfig.HANDLER_ARRAY);
+		HandlerAConfig handlerA = (HandlerAConfig) PolymorphicOptions.compute(config, property).create(HandlerA.class);
 		handlerA.setNameA("first");
 		config.setHandlerArray(new HandlerConfig[] { handlerA });
-		PropertyDescriptor property = config.descriptor().getProperty(PolymorphicTestConfig.HANDLER_ARRAY);
 		TestableConfigListEditorControl editor =
 			new TestableConfigListEditorControl(createTestContext(), config, property);
 
-		List<Object> options =
-			com.top_logic.layout.configedit.PolymorphicOptions.compute(config, property).options();
-		String handlerBKey = com.top_logic.layout.configedit.PolymorphicOptions.keyFor(HandlerB.class);
-		assertTrue("HandlerB must be an available option for the array property too",
-			options.contains(HandlerB.class));
-
-		FieldModel typeModel = findTypeFieldModel(elementGroups(editor).get(0));
-		typeModel.setValue(handlerBKey);
+		pick(chooseButtonOf(editor), HandlerB.class);
 
 		Object value = config.value(property);
-		assertTrue("An array property must still hold an array after a type change.", value.getClass().isArray());
+		assertTrue("An array property must still hold an array after adding.", value.getClass().isArray());
 		HandlerConfig[] result = (HandlerConfig[]) value;
-		assertEquals("One element must remain.", 1, result.length);
-		assertEquals("The element's type must have changed to HandlerBConfig.",
-			HandlerBConfig.class, result[0].descriptor().getConfigurationInterface());
+		assertEquals(2, result.length);
+		assertSame("The existing element keeps its type.", handlerA, result[0]);
+		assertEquals("The added element has the picked type.",
+			HandlerBConfig.class, result[1].descriptor().getConfigurationInterface());
 	}
 
 	/** A map property is rendered by the collection editor. */
@@ -2662,144 +3041,234 @@ public class TestConfigEditorControl extends TestCase {
 	/**
 	 * Tests that a polymorphic ITEM property creates a {@link PolymorphicItemControl}.
 	 */
-	public void testPolymorphicPropertyCreatesTypeSelector() {
+	public void testPolymorphicPropertyCreatesPolymorphicItemControl() {
 		PolymorphicTestConfig config = TypedConfiguration.newConfigItem(PolymorphicTestConfig.class);
 
 		TestableConfigEditorControl editor = new TestableConfigEditorControl(createTestContext(), config);
 
-		// Should have children for: configuration-interface (PLAIN) + handler (polymorphic ITEM).
-		boolean hasPolymorphicChild = false;
-		for (ReactControl child : editor.getChildrenList()) {
-			if (child instanceof PolymorphicItemControl) {
-				hasPolymorphicChild = true;
-			}
-		}
-		assertTrue("Should have a PolymorphicItemControl child", hasPolymorphicChild);
+		assertNotNull("Should have a PolymorphicItemControl child", findPolymorphicControl(editor));
 	}
 
 	/**
-	 * Tests that changing the type in a polymorphic control rebuilds the nested editor.
+	 * A polymorphic item without value offers its options in the header; picking one sets the
+	 * item to a value of the picked type, which displays its type and offers to be removed instead.
+	 * Removing it offers the options again.
 	 */
-	public void testPolymorphicTypeChange() {
+	public void testAPolymorphicItemIsChosenAndRemoved() {
 		PolymorphicTestConfig config = TypedConfiguration.newConfigItem(PolymorphicTestConfig.class);
-		HandlerAConfig handlerA = TypedConfiguration.newConfigItem(HandlerAConfig.class);
-		handlerA.setNameA("test");
-		config.setHandler(handlerA);
-
-		TestableConfigEditorControl editor = new TestableConfigEditorControl(createTestContext(), config);
-
-		PolymorphicItemControl polyControl = findPolymorphicControl(editor);
-		assertNotNull("Should have PolymorphicItemControl", polyControl);
-		assertNotNull("Should have nested editor for HandlerAConfig", polyControl.getNestedEditor());
-
-		// Change type to the HandlerB implementation, addressed by its own key - the type's name.
-		PropertyDescriptor handlerProp = config.descriptor().getProperty(PolymorphicTestConfig.HANDLER);
-		java.util.List<Object> options =
-			com.top_logic.layout.configedit.PolymorphicOptions.compute(config, handlerProp).options();
-		assertTrue("HandlerB must be an option.", options.contains(HandlerB.class));
-		polyControl.getTypeModel()
-			.setValue(com.top_logic.layout.configedit.PolymorphicOptions.keyFor(HandlerB.class));
-
-		// Verify the config was updated.
-		assertNotNull("Handler should be set", config.getHandler());
-		assertEquals("Handler should be HandlerBConfig",
-			HandlerBConfig.class, config.getHandler().descriptor().getConfigurationInterface());
-		assertNotNull("Should have a new nested editor", polyControl.getNestedEditor());
-	}
-
-	/**
-	 * The type selector of a polymorphic property is the dropdown select, and a type picked in it
-	 * - handed over as a selection list, the way the dropdown writes it - replaces the item.
-	 */
-	public void testPolymorphicTypeSelectorIsDropdown() {
-		PolymorphicTestConfig config = TypedConfiguration.newConfigItem(PolymorphicTestConfig.class);
-		HandlerAConfig handlerA = TypedConfiguration.newConfigItem(HandlerAConfig.class);
-		config.setHandler(handlerA);
-
+		PropertyDescriptor property = config.descriptor().getProperty(PolymorphicTestConfig.HANDLER);
+		PolymorphicOptions.Choices choices = PolymorphicOptions.compute(config, property);
 		TestableConfigEditorControl editor = new TestableConfigEditorControl(createTestContext(), config);
 		PolymorphicItemControl polyControl = findPolymorphicControl(editor);
-		assertNotNull("Should have PolymorphicItemControl", polyControl);
 
-		ReactDropdownSelectControl typeSelect = null;
-		for (ReactControl child : polyControl.displayedChildren()) {
-			if (PolymorphicItemControl.TYPE_SELECTOR_NAME.equals(child.scriptingName())) {
-				for (ReactControl field : child.displayedChildren()) {
-					typeSelect = (ReactDropdownSelectControl) field;
-				}
-			}
-		}
-		assertNotNull("The type selector must be a dropdown select.", typeSelect);
+		assertNull("No value, nothing to edit.", polyControl.getNestedEditor());
+		assertNull("No value, nothing to remove.", removeButtonOf(polyControl));
 
-		typeSelect.getFieldModel().setValue(
-			Collections.singletonList(com.top_logic.layout.configedit.PolymorphicOptions.keyFor(HandlerB.class)));
-		assertEquals("The picked type must replace the item.",
+		pick(chooseButtonOf(polyControl), HandlerB.class);
+
+		assertTrue("The created value takes the focus.", focusRequested(polyControl));
+		assertEquals("The value has the picked type.",
 			HandlerBConfig.class, config.getHandler().descriptor().getConfigurationInterface());
+		assertNotNull("The value is edited.", polyControl.getNestedEditor());
+		assertEquals("The type of the value is displayed.", choices.labelOf(HandlerB.class),
+			typeDisplayOf(polyControl));
+		assertNull("Once set, the type is no longer chosen.", chooseButtonOf(polyControl));
+
+		click(removeButtonOf(polyControl));
+
+		assertNull("The value is removed.", config.getHandler());
+		assertNull(polyControl.getNestedEditor());
+		assertNotNull("The options are offered again.", chooseButtonOf(polyControl));
 	}
 
 	/**
-	 * Every option of the type selector explains itself by the documentation of its implementation
-	 * class, as the options of any other selection do: the tooltip of the class's resource key.
+	 * The value of a mandatory polymorphic item can be removed as well: the item is then missing,
+	 * which validation reports, and the options are offered again until one is picked.
 	 */
-	public void testTypeSelectorOptionsExplainTheirImplementation() {
-		PolymorphicTestConfig config = TypedConfiguration.newConfigItem(PolymorphicTestConfig.class);
-		config.setHandler(TypedConfiguration.newConfigItem(HandlerAConfig.class));
+	public void testAMandatoryPolymorphicItemIsMissingOnceRemoved() {
+		MandatoryHandlerConfig config = TypedConfiguration.newConfigItem(MandatoryHandlerConfig.class);
+		PropertyDescriptor property = config.descriptor().getProperty(MandatoryHandlerConfig.HANDLER);
+		config.setHandler((HandlerConfig) PolymorphicOptions.compute(config, property).create(HandlerA.class));
+		PolymorphicItemControl polyControl =
+			findPolymorphicControl(new TestableConfigEditorControl(createTestContext(), config));
+		assertEquals(List.of(), ConfigValidation.check(config).violations());
 
-		TestableConfigEditorControl editor = new TestableConfigEditorControl(createTestContext(), config);
-		ReactDropdownSelectControl typeSelect = null;
-		for (ReactControl child : findPolymorphicControl(editor).displayedChildren()) {
-			if (PolymorphicItemControl.TYPE_SELECTOR_NAME.equals(child.scriptingName())) {
-				for (ReactControl field : child.displayedChildren()) {
-					typeSelect = (ReactDropdownSelectControl) field;
-				}
+		ReactButtonControl remove = removeButtonOf(polyControl);
+		assertNotNull("A mandatory value can be removed, too.", remove);
+		click(remove);
+
+		assertNull(config.getHandler());
+		List<ConfigValidation.Violation> violations = ConfigValidation.check(config).violations();
+		assertEquals("The removed mandatory value is missing.", 1, violations.size());
+		assertEquals(MandatoryHandlerConfig.HANDLER, violations.get(0).property().getPropertyName());
+
+		pick(chooseButtonOf(polyControl), HandlerB.class);
+		assertEquals(HandlerBConfig.class, config.getHandler().descriptor().getConfigurationInterface());
+		assertEquals("Once picked, nothing is missing.", List.of(), ConfigValidation.check(config).violations());
+	}
+
+	/**
+	 * A mandatory polymorphic item without value shows that it is missing at the field offering to
+	 * create it, as any other field does - both when it was never set and once its value is
+	 * removed. Picking an option clears the error.
+	 */
+	public void testAMissingMandatoryPolymorphicItemShowsItsError() {
+		MandatoryHandlerConfig config = TypedConfiguration.newConfigItem(MandatoryHandlerConfig.class);
+		ConfigFieldIndex index = new ConfigFieldIndex();
+		PolymorphicItemControl polyControl =
+			findPolymorphicControl(new TestableConfigEditorControl(createTestContext(), config, Set.of(), false, index));
+
+		assertNull("Nothing is complained about before a check.", errorOf(polyControl.getCreateField()));
+		assertTrue("Every finding has a field to show it.",
+			ConfigValidation.report(ConfigValidation.check(config), index));
+		assertNotNull("A value never set is missing.", errorOf(polyControl.getCreateField()));
+		assertEquals(Boolean.TRUE, polyControl.getCreateField().scriptingScalarState().get(FormFieldState.REQUIRED__PROP));
+
+		pick(chooseButtonOf(polyControl), HandlerA.class);
+		ConfigValidation.report(ConfigValidation.check(config), index, false);
+		assertNull("A set value has no field offering to create it.", polyControl.getCreateField());
+
+		click(removeButtonOf(polyControl));
+		ConfigValidation.report(ConfigValidation.check(config), index, false);
+		assertNotNull("A removed value is missing, shown right away: the user emptied it.",
+			errorOf(polyControl.getCreateField()));
+
+		pick(chooseButtonOf(polyControl), HandlerB.class);
+		index.clearFindings();
+		ConfigValidation.report(ConfigValidation.check(config), index, false);
+		assertEquals(List.of(), ConfigValidation.check(config).violations());
+		assertNull(polyControl.getCreateField());
+	}
+
+	/** The error the given field chrome displays, {@code null} if none. */
+	private static Object errorOf(ReactFormFieldChromeControl chrome) {
+		assertNotNull("The field offering to create the value must be shown.", chrome);
+		return chrome.scriptingScalarState().get(FormFieldState.ERROR__PROP);
+	}
+
+	/** Test config with a mandatory polymorphic ITEM property. */
+	public interface MandatoryHandlerConfig extends ConfigurationItem {
+
+		/** Property name for {@link #getHandler()}. */
+		String HANDLER = "handler";
+
+		@Name(HANDLER)
+		@Mandatory
+		HandlerConfig getHandler();
+
+		/** @see #getHandler() */
+		void setHandler(HandlerConfig value);
+	}
+
+	/**
+	 * A polymorphic item in a form that is not editable displays the type of its value, but offers
+	 * neither to remove it nor to create another one.
+	 */
+	public void testAReadOnlyPolymorphicItemOffersNoAction() {
+		PolymorphicTestConfig config = TypedConfiguration.newConfigItem(PolymorphicTestConfig.class);
+		PropertyDescriptor property = config.descriptor().getProperty(PolymorphicTestConfig.HANDLER);
+		PolymorphicOptions.Choices choices = PolymorphicOptions.compute(config, property);
+		config.setHandler((HandlerConfig) choices.create(HandlerA.class));
+
+		PolymorphicItemControl polyControl = findPolymorphicControl(readOnlyEditor(config));
+
+		assertEquals(choices.labelOf(HandlerA.class), typeDisplayOf(polyControl));
+		assertNull(removeButtonOf(polyControl));
+		assertNull(chooseButtonOf(polyControl));
+	}
+
+	/**
+	 * The button removing the value of the given polymorphic item, {@code null} if it offers none.
+	 */
+	private static ReactButtonControl removeButtonOf(PolymorphicItemControl control) {
+		String label = Resources.getInstance().getString(I18NConstants.REMOVE_VALUE);
+		for (ReactControl child : control.displayedChildren()) {
+			if (child instanceof ReactButtonControl button
+				&& label.equals(button.scriptingScalarState().get("label"))) {
+				return button;
 			}
 		}
-		assertNotNull("The type selector must be a dropdown select.", typeSelect);
+		return null;
+	}
+
+	/**
+	 * Every option of the choice explains itself by the documentation of its implementation class,
+	 * as the options of any other selection do: the tooltip of the class's resource key.
+	 */
+	public void testTheOptionsOfTheChoiceExplainTheirImplementation() {
+		PolymorphicTestConfig config = TypedConfiguration.newConfigItem(PolymorphicTestConfig.class);
+
+		TestableConfigEditorControl editor = new TestableConfigEditorControl(createTestContext(), config);
+		ReactDropdownSelectControl chooser = chooseButtonOf(findPolymorphicControl(editor));
+		assertNotNull("The choice must be offered.", chooser);
 		// The client loads the options when the list is opened, and asks for their tooltips then.
-		typeSelect.executeClientCommand(ReactDropdownSelectControl.CMD_LOAD_OPTIONS, Collections.emptyMap());
+		chooser.executeClientCommand(ReactDropdownSelectControl.CMD_LOAD_OPTIONS, Collections.emptyMap());
 
 		String documentation =
 			Resources.getInstance().getString(ResKey.forClass(HandlerB.class).tooltip(), null);
 		assertNotNull("The test bundle must document the implementation class.", documentation);
-		TooltipContent tooltip = typeSelect.getTooltipContent(optionTooltipKey(typeSelect, HandlerB.class));
+		TooltipContent tooltip = chooser.getTooltipContent(optionTooltipKey(chooser, HandlerB.class));
 		assertNotNull("An implementation class with documentation must explain its option.", tooltip);
-		assertEquals(documentation, tooltip.getHtml());
+		assertEquals("The documentation, then the name the label leaves out.",
+			documentation + "<p><code>" + HandlerB.class.getName().replace('$', '.') + "</code></p>", tooltip.getHtml());
 
-		assertNull("An implementation class without documentation has no tooltip.",
-			typeSelect.getTooltipContent(optionTooltipKey(typeSelect, HandlerA.class)));
+		assertEquals("An implementation class without documentation is explained by its name.",
+			"<code>" + HandlerA.class.getName().replace('$', '.') + "</code>",
+			chooser.getTooltipContent(optionTooltipKey(chooser, HandlerA.class)).getHtml());
+	}
+
+	/**
+	 * The type of a value is labelled by its class alone - without the technical name, and without
+	 * the labels the property declares for its options, which label the choice, not the type.
+	 */
+	public void testTheTypeIsLabelledByItsClassAlone() {
+		PolymorphicTestConfig config = TypedConfiguration.newConfigItem(PolymorphicTestConfig.class);
+		PropertyDescriptor property = config.descriptor().getProperty(PolymorphicTestConfig.HANDLER);
+		PolymorphicOptions.Choices computed = PolymorphicOptions.compute(config, property);
+		PolymorphicOptions.Choices labelled = new PolymorphicOptions.Choices(computed.options(), computed.mapping(),
+			option -> "Custom " + option, null);
+
+		ConfigurationItem value = labelled.create(HandlerB.class);
+		assertEquals(ClassLabelProvider.plainLabel(HandlerB.class), labelled.typeLabel(value));
+		assertFalse("No technical name in the label.", labelled.typeLabel(value).contains("("));
+		assertTrue("The technical name is in the tooltip.",
+			labelled.typeTooltip(value).contains(HandlerB.class.getName().replace('$', '.')));
 	}
 
 	/**
 	 * The tooltip key the client declares for the option of the given implementation class in the
-	 * given type selector.
+	 * given choice.
 	 */
-	private static String optionTooltipKey(ReactDropdownSelectControl typeSelect, Class<?> implementation) {
-		String id = typeSelect.objectIdentities().idOf(PolymorphicOptions.keyFor(implementation));
+	private static String optionTooltipKey(ReactDropdownSelectControl chooser, Class<?> implementation) {
+		String id = chooser.objectIdentities().idOf(implementation);
 		assertNotNull("The option must have been sent to the client.", id);
 		return ReactDropdownSelectControl.OPTION_TOOLTIP_PREFIX + id;
 	}
 
 	/**
-	 * A single option that is chosen and cannot be removed needs no type selector, but a property
-	 * without value does: the selector is the only way to create the value, also where the
-	 * property is mandatory.
+	 * A polymorphic item with a single option is created by a plain button: there is nothing to
+	 * choose.
 	 */
-	public void testSingleOptionShowsSelectorOnlyWithoutValue() {
-		com.top_logic.layout.configedit.PolymorphicOptions.Choices single =
-			new com.top_logic.layout.configedit.PolymorphicOptions.Choices(java.util.List.of(HandlerA.class),
-				ImplOptionMapping.INSTANCE);
-		assertTrue("No value yet.", PolymorphicItemControl.showsSelector(single, null, false));
-		assertFalse("The only option is chosen.",
-			PolymorphicItemControl.showsSelector(single, TypedConfiguration.newConfigItem(HandlerAConfig.class),
-				false));
-		assertTrue("Nullable.", PolymorphicItemControl.showsSelector(single,
-			TypedConfiguration.newConfigItem(HandlerAConfig.class), true));
-		assertFalse("No options at all.",
-			PolymorphicItemControl.showsSelector(com.top_logic.layout.configedit.PolymorphicOptions.Choices.NONE,
-				null, true));
+	public void testASingleOptionOfAPolymorphicItemIsCreatedDirectly() {
+		SoloTestConfig config = TypedConfiguration.newConfigItem(SoloTestConfig.class);
+		TestableConfigEditorControl editor = new TestableConfigEditorControl(createTestContext(), config);
+		PolymorphicItemControl polyControl = findPolymorphicControl(editor);
+
+		assertNull("A single option is not offered for choice.", chooseButtonOf(polyControl));
+		ReactButtonControl create = null;
+		for (ReactControl child : polyControl.getCreateField().displayedChildren()) {
+			if (child instanceof ReactButtonControl button) {
+				create = button;
+			}
+		}
+		assertNotNull("A button creates the value.", create);
+
+		click(create);
+		assertEquals(SoloAConfig.class, config.getSolo().descriptor().getConfigurationInterface());
 	}
 
 	/**
-	 * Tests that a null polymorphic value shows only the type selector (no nested editor).
+	 * Tests that a null polymorphic value shows no nested editor.
 	 */
 	public void testPolymorphicNullValue() {
 		PolymorphicTestConfig config = TypedConfiguration.newConfigItem(PolymorphicTestConfig.class);
@@ -2899,10 +3368,10 @@ public class TestConfigEditorControl extends TestCase {
 
 	/**
 	 * A polymorphic {@link PropertyKind#ITEM} property whose format cannot write its value gets the
-	 * type selector and a nested editor over the chosen implementation - the same rendering an item
+	 * polymorphic item control and a nested editor over the chosen implementation - the same rendering an item
 	 * without a format at all gets, since there is no text a field could show.
 	 */
-	public void testPolymorphicItemWithParseOnlyFormatGetsTypeSelector() {
+	public void testPolymorphicItemWithParseOnlyFormatGetsPolymorphicItemControl() {
 		ParseOnlyTestConfig config = TypedConfiguration.newConfigItem(ParseOnlyTestConfig.class);
 		HandlerAConfig handler = TypedConfiguration.newConfigItem(HandlerAConfig.class);
 		handler.setNameA("a");
@@ -2912,7 +3381,7 @@ public class TestConfigEditorControl extends TestCase {
 		TestableConfigEditorControl editor =
 			new TestableConfigEditorControl(createTestContext(), config, Collections.emptySet(), false, index);
 
-		assertNotNull("An item whose format cannot write its value gets the type selector.",
+		assertNotNull("An item whose format cannot write its value gets the polymorphic item control.",
 			findPolymorphicControl(editor));
 		assertNotNull("The chosen implementation's own properties must be editable, which only a "
 			+ "nested editor offers.",
@@ -2964,7 +3433,7 @@ public class TestConfigEditorControl extends TestCase {
 
 	/**
 	 * Suite requiring {@link TypeIndex} for {@link TypedConfiguration} and
-	 * {@link ThreadContextManager} for the polymorphic type selector's class-label resolution.
+	 * {@link ThreadContextManager} for the class-label resolution of the polymorphic options.
 	 */
 	/**
 	 * Configuration whose properties are customized in the application configuration of the test.

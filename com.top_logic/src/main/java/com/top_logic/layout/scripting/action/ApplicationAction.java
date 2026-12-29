@@ -16,7 +16,6 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.config.constraint.annotation.Constraint;
 import com.top_logic.layout.WindowScope;
-import com.top_logic.layout.scripting.runtime.action.AbstractApplicationActionOp;
 import com.top_logic.layout.scripting.runtime.action.ApplicationActionOp;
 import com.top_logic.mig.html.layout.ComponentName;
 import com.top_logic.mig.html.layout.QualifiedComponentNameConstraint;
@@ -33,7 +32,7 @@ public interface ApplicationAction extends PolymorphicConfiguration<ApplicationA
 
 	@Override
 	@ClassDefault(ApplicationActionOp.class)
-	Class<? extends AbstractApplicationActionOp<?>> getImplementationClass();
+	Class<? extends ApplicationActionOp<?>> getImplementationClass();
 
 	/**
 	 * A comment about this action.

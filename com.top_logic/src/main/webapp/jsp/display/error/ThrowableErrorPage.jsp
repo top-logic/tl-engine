@@ -1,19 +1,14 @@
 <%@page import="com.top_logic.base.accesscontrol.ApplicationPages"
 %><%@page import="com.top_logic.layout.ErrorPage"
-%><%@page import="com.top_logic.mig.html.layout.LayoutComponent"
-%><%@page import="com.top_logic.mig.html.layout.MainLayout"
-%><%@page import="com.top_logic.layout.basic.DefaultDisplayContext"
-%><%@page language="java" isErrorPage="true" session="true"
-extends="com.top_logic.util.TopLogicJspBase"
+%><%@page language="java" isErrorPage="true" session="false"
+contentType="text/html; charset=UTF-8" pageEncoding="UTF-8"
 import ="jakarta.servlet.http.HttpServletResponse,
 jakarta.servlet.RequestDispatcher,
-java.util.Enumeration,
 java.util.Date,
 java.text.SimpleDateFormat,
-java.io.PrintWriter,
-com.top_logic.basic.Logger,com.top_logic.basic.version.Version"
-%><%@taglib uri="layout" prefix="layout"
-%><layout:html>
+com.top_logic.basic.Logger"
+%><!DOCTYPE html>
+<html>
 	<%--
 	This page cares for any uncaught Throwable
 	--%>
@@ -38,21 +33,12 @@ com.top_logic.basic.Logger,com.top_logic.basic.version.Version"
 		message = "No exception";
 	}
 	
-	String componentName;
-	LayoutComponent component = MainLayout.getComponent(pageContext);
-	if (component != null) {
-		componentName = component.getName().qualifiedName();
-	} else {
-		componentName = "No component";
-	}
-	
-	Logger.error("Internal error: '" + message + "', timestamp: '" + timestamp + "', component: " + componentName + " uri: '" + uri + "'.", exception, this);
+	Logger.error("Internal error: '" + message + "', timestamp: '" + timestamp + "', uri: '" + uri + "'.", exception, this);
 	// In case we die of a class cast or null pointer this was at least logged :-(
 		String  context    = request.getContextPath();
-		Version theVers    = (Version) application.getAttribute(Version.class.getName());
 		String  startPage  = ApplicationPages.getInstance().getStartPage();
 		%>
-		<layout:head>
+		<head>
 			<title>
 				Internal error
 			</title>
@@ -61,8 +47,8 @@ com.top_logic.basic.Logger,com.top_logic.basic.version.Version"
 				rel="stylesheet"
 				type="text/css"
 			/>
-		</layout:head>
-		<layout:body>
+		</head>
+		<body>
 			<h1>
 				Internal error
 			</h1>
@@ -123,5 +109,5 @@ com.top_logic.basic.Logger,com.top_logic.basic.version.Version"
 				</a>
 				.
 			</p>
-		</layout:body>
-	</layout:html>
+		</body>
+	</html>

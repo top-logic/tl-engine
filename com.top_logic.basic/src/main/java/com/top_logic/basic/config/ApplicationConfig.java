@@ -21,6 +21,7 @@ import com.top_logic.basic.Protocol;
 import com.top_logic.basic.Reloadable;
 import com.top_logic.basic.ReloadableManager;
 import com.top_logic.basic.XMLProperties;
+import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.config.DefaultConfigConstructorScheme.Factory;
 import com.top_logic.basic.config.annotation.DefaultContainer;
 import com.top_logic.basic.config.annotation.EntryTag;
@@ -438,9 +439,32 @@ public final class ApplicationConfig extends ManagedClass implements Reloadable 
 
 	/**
 	 * The {@link InstantiationContext} used for service startups.
+	 * 
+	 * <p>
+	 * All services share this context until the application configuration is
+	 * {@link #reloadConfiguration(Protocol) reloaded}, or the start of a service
+	 * {@link #renewServiceStartupContext() fails}. An error reported to it makes the next start of a
+	 * service fail.
+	 * </p>
 	 */
 	public InstantiationContext getServiceStartupContext() {
 		return _serviceStartupContext;
+	}
+
+	/**
+	 * Replaces the {@link #getServiceStartupContext()} with an empty one.
+	 * 
+	 * <p>
+	 * Called after the start of a service has failed: The exception of the failed start has reported
+	 * the errors in the context, they must not make the start of other services fail. Services
+	 * started before keep the instances they have received from the replaced context.
+	 * </p>
+	 */
+	@FrameworkInternal
+	public void renewServiceStartupContext() {
+		// The buffer makes the exception of a failed start contain the messages of all errors.
+		Protocol log = new BufferingProtocol(new LogProtocol(ApplicationConfig.class));
+		_serviceStartupContext = new DefaultInstantiationContext(log);
 	}
 
 	/**

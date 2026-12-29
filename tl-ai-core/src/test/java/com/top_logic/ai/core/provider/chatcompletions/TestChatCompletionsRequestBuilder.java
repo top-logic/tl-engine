@@ -23,6 +23,7 @@ import com.top_logic.ai.core.message.ToolCall;
 import com.top_logic.ai.core.message.ToolResultMessage;
 import com.top_logic.ai.core.message.ToolState;
 import com.top_logic.ai.core.message.UserMessage;
+import com.top_logic.ai.core.provider.OutputLimit;
 import com.top_logic.ai.core.provider.ProviderRequest;
 import com.top_logic.ai.core.provider.ResponseFormat;
 import com.top_logic.ai.core.provider.ToolChoice;
@@ -193,6 +194,25 @@ public class TestChatCompletionsRequestBuilder extends TestCase {
 			}
 			jr.endObject();
 			assertEquals(512, maxCompletionTokens);
+		}
+	}
+
+	/**
+	 * A request without output limit carries neither {@code max_tokens} nor
+	 * {@code max_completion_tokens}, whichever convention the endpoint follows.
+	 */
+	public void testNoOutputLimit() {
+		ProviderRequest request = new ProviderRequest(
+			"local-model", null,
+			List.of(new UserMessage(UUID.randomUUID().toString(), Instant.now(),
+				List.of(new TextContent("Hi.")))),
+			List.of(), OutputLimit.NONE);
+
+		for (TokenLimitParam param : TokenLimitParam.values()) {
+			String json = ChatCompletionsRequestBuilder.buildRequestJson(request, null, param);
+
+			assertFalse(param + ": " + json, json.contains("\"max_tokens\""));
+			assertFalse(param + ": " + json, json.contains("\"max_completion_tokens\""));
 		}
 	}
 

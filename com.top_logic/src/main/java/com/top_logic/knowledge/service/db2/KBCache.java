@@ -69,6 +69,12 @@ public abstract class KBCache<E> extends AbstractKBCache<E> {
 		}
 	}
 
+	@Override
+	final void updateSkipped() {
+		/* The value belongs to the skipped event and must not be used for a later one. */
+		interaction().reset(NEW_GLOBAL_CACHE_VALUE);
+	}
+
 	/**
 	 * Creates a new cache value.
 	 * 

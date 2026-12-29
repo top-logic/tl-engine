@@ -36,6 +36,15 @@ public interface AgentSessionBase extends com.top_logic.model.TLObject {
 	String APPROVED_TOOLS_ATTR = "approvedTools";
 
 	/**
+	 * Part <code>archivedPages</code> of <code>AgentSession</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.ai.execution:ArchivedPage</code> in configuration.
+	 * </p>
+	 */
+	String ARCHIVED_PAGES_ATTR = "archivedPages";
+
+	/**
 	 * Part <code>conversationPrompt</code> of <code>AgentSession</code>
 	 * 
 	 * <p>
@@ -88,6 +97,15 @@ public interface AgentSessionBase extends com.top_logic.model.TLObject {
 	 * </p>
 	 */
 	String ERROR_COUNT_ATTR = "errorCount";
+
+	/**
+	 * Part <code>files</code> of <code>AgentSession</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.ai.execution:AgentFile</code> in configuration.
+	 * </p>
+	 */
+	String FILES_ATTR = "files";
 
 	/**
 	 * Part <code>kind</code> of <code>AgentSession</code>
@@ -264,6 +282,49 @@ public interface AgentSessionBase extends com.top_logic.model.TLObject {
 	}
 
 	/**
+	 * Getter for part {@link #ARCHIVED_PAGES_ATTR}.
+	 */
+	@SuppressWarnings("unchecked")
+	default java.util.Set<? extends com.top_logic.ai.core.execution.model.ArchivedPage> getArchivedPages() {
+		return (java.util.Set<? extends com.top_logic.ai.core.execution.model.ArchivedPage>) tValueByName(ARCHIVED_PAGES_ATTR);
+	}
+
+	/**
+	 * Live view of the {@link #ARCHIVED_PAGES_ATTR} part.
+	 * <p>
+	 * Changes to this {@link java.util.Collection} change directly the attribute value.
+	 * The caller has to take care of the transaction handling.
+	 * </p>
+	 */
+	default java.util.Set<com.top_logic.ai.core.execution.model.ArchivedPage> getArchivedPagesModifiable() {
+		com.top_logic.model.TLStructuredTypePart attribute = tType().getPart(ARCHIVED_PAGES_ATTR);
+		@SuppressWarnings("unchecked")
+		java.util.Set<com.top_logic.ai.core.execution.model.ArchivedPage> result = (java.util.Set<com.top_logic.ai.core.execution.model.ArchivedPage>) com.top_logic.element.meta.kbbased.WrapperMetaAttributeUtil.getLiveCollection(this, attribute);
+		return result;
+	}
+
+	/**
+	 * Setter for part {@link #ARCHIVED_PAGES_ATTR}.
+	 */
+	default void setArchivedPages(java.util.Set<com.top_logic.ai.core.execution.model.ArchivedPage> newValue) {
+		tUpdateByName(ARCHIVED_PAGES_ATTR, newValue);
+	}
+
+	/**
+	 * Adds a value to the {@link #ARCHIVED_PAGES_ATTR} reference.
+	 */
+	default void addArchivedPage(com.top_logic.ai.core.execution.model.ArchivedPage newValue) {
+		tAddByName(ARCHIVED_PAGES_ATTR, newValue);
+	}
+
+	/**
+	 * Removes the given value from the {@link #ARCHIVED_PAGES_ATTR} reference.
+	 */
+	default void removeArchivedPage(com.top_logic.ai.core.execution.model.ArchivedPage oldValue) {
+		tRemoveByName(ARCHIVED_PAGES_ATTR, oldValue);
+	}
+
+	/**
 	 * Getter for part {@link #CONVERSATION_PROMPT_ATTR}.
 	 */
 	default String getConversationPrompt() {
@@ -353,6 +414,49 @@ public interface AgentSessionBase extends com.top_logic.model.TLObject {
 	 */
 	default Integer getErrorCount() {
 		return (Integer) tValueByName(ERROR_COUNT_ATTR);
+	}
+
+	/**
+	 * Getter for part {@link #FILES_ATTR}.
+	 */
+	@SuppressWarnings("unchecked")
+	default java.util.List<? extends com.top_logic.ai.core.execution.model.AgentFile> getFiles() {
+		return (java.util.List<? extends com.top_logic.ai.core.execution.model.AgentFile>) tValueByName(FILES_ATTR);
+	}
+
+	/**
+	 * Live view of the {@link #FILES_ATTR} part.
+	 * <p>
+	 * Changes to this {@link java.util.Collection} change directly the attribute value.
+	 * The caller has to take care of the transaction handling.
+	 * </p>
+	 */
+	default java.util.List<com.top_logic.ai.core.execution.model.AgentFile> getFilesModifiable() {
+		com.top_logic.model.TLStructuredTypePart attribute = tType().getPart(FILES_ATTR);
+		@SuppressWarnings("unchecked")
+		java.util.List<com.top_logic.ai.core.execution.model.AgentFile> result = (java.util.List<com.top_logic.ai.core.execution.model.AgentFile>) com.top_logic.element.meta.kbbased.WrapperMetaAttributeUtil.getLiveCollection(this, attribute);
+		return result;
+	}
+
+	/**
+	 * Setter for part {@link #FILES_ATTR}.
+	 */
+	default void setFiles(java.util.List<com.top_logic.ai.core.execution.model.AgentFile> newValue) {
+		tUpdateByName(FILES_ATTR, newValue);
+	}
+
+	/**
+	 * Adds a value to the {@link #FILES_ATTR} reference.
+	 */
+	default void addFile(com.top_logic.ai.core.execution.model.AgentFile newValue) {
+		tAddByName(FILES_ATTR, newValue);
+	}
+
+	/**
+	 * Removes the given value from the {@link #FILES_ATTR} reference.
+	 */
+	default void removeFile(com.top_logic.ai.core.execution.model.AgentFile oldValue) {
+		tRemoveByName(FILES_ATTR, oldValue);
 	}
 
 	/**

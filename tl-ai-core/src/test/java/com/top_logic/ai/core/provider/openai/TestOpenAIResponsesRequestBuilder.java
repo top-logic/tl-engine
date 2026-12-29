@@ -22,6 +22,7 @@ import com.top_logic.ai.core.message.ToolCall;
 import com.top_logic.ai.core.message.ToolResultMessage;
 import com.top_logic.ai.core.message.ToolState;
 import com.top_logic.ai.core.message.UserMessage;
+import com.top_logic.ai.core.provider.OutputLimit;
 import com.top_logic.ai.core.provider.ProviderRequest;
 
 import de.haumacher.msgbuf.json.JsonUtil;
@@ -94,6 +95,20 @@ public class TestOpenAIResponsesRequestBuilder extends TestCase {
 
 		return OpenAIResponsesRequestBuilder.buildRequestJson(new ProviderRequest(
 			"gpt-5", "You are helpful.", List.of(user, assistant, result), List.of(), 256));
+	}
+
+	/** The output limit of a request is {@code max_output_tokens}; a request without limit has none. */
+	public void testOutputLimit() throws Exception {
+		UserMessage user = new UserMessage(UUID.randomUUID().toString(), Instant.now(),
+			List.of(new TextContent("Hi.")));
+
+		Map<String, Object> limited = asMap(JsonUtil.parseJsonValue(OpenAIResponsesRequestBuilder.buildRequestJson(
+			new ProviderRequest("gpt-5", null, List.of(user), List.of(), 256))));
+		assertEquals(256, ((Number) limited.get("max_output_tokens")).intValue());
+
+		Map<String, Object> unlimited = asMap(JsonUtil.parseJsonValue(OpenAIResponsesRequestBuilder.buildRequestJson(
+			new ProviderRequest("gpt-5", null, List.of(user), List.of(), OutputLimit.NONE))));
+		assertFalse(unlimited.toString(), unlimited.containsKey("max_output_tokens"));
 	}
 
 	private static List<Object> input(String json) throws Exception {

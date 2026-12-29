@@ -975,7 +975,7 @@ describe('the search of the column selection as MUI text field', () => {
 
 describe('the filter of a dropdown as MUI text field', () => {
   /** The label of the filter: the key, translated to itself. */
-  const LABEL_FILTER = 'js.dropdownSelect.filterPlaceholder';
+  const LABEL_FILTER = 'js.dropdownSelect.filterLabel';
 
   const OPTIONS = [
     { value: 'a', label: 'Alpha' },

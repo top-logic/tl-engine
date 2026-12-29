@@ -10,7 +10,7 @@ import java.util.List;
 import com.top_logic.layout.IndexPosition;
 
 /**
- * Nodes of a {@link MutableTLTreeModel}.
+ * Nodes of a mutable tree model.
  * 
  * <p>
  * Mutable aspect of {@link TLTreeNode}s.
@@ -24,7 +24,7 @@ import com.top_logic.layout.IndexPosition;
 public interface MutableTLTreeNode<N extends MutableTLTreeNode<N>> extends TLTreeNode<N> {
 
 	/**
-	 * The {@link MutableTLTreeModel} this node belongs to.
+	 * The mutable tree model this node belongs to.
 	 */
 	public TLTreeModel<N> getModel();
 

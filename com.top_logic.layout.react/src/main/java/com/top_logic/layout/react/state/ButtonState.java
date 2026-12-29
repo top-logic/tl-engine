@@ -299,8 +299,14 @@ public interface ButtonState extends com.top_logic.layout.react.state.ControlSta
 	/** @see #getKeyGesture() */
 	String KEY_GESTURE__PROP = "keyGesture";
 
+	/** @see #isKeyHint() */
+	String KEY_HINT__PROP = "keyHint";
+
 	/** @see #getBadge() */
 	String BADGE__PROP = "badge";
+
+	/** @see #getFileChooser() */
+	String FILE_CHOOSER__PROP = "fileChooser";
 
 	/**
 	 * The label of the button.
@@ -452,6 +458,18 @@ public interface ButtonState extends com.top_logic.layout.react.state.ControlSta
 	com.top_logic.layout.react.state.ButtonState setKeyGesture(String value);
 
 	/**
+	 * Whether the button shows its {@link #getKeyGesture()} to the user: in its tooltip, and in its menu
+	 * entry. Only a key configured for the command is shown, not a key a button gets by convention
+	 * (Enter for the default button of a dialog).
+	 */
+	boolean isKeyHint();
+
+	/**
+	 * @see #isKeyHint()
+	 */
+	com.top_logic.layout.react.state.ButtonState setKeyHint(boolean value);
+
+	/**
 	 * The badge of the button. Absent: none. Beside a visible label it is visible text of the
 	 * button; at a button showing its icon alone it is part of the accessible name.
 	 */
@@ -466,6 +484,22 @@ public interface ButtonState extends com.top_logic.layout.react.state.ControlSta
 	 * Checks, whether {@link #getBadge()} has a value.
 	 */
 	boolean hasBadge();
+
+	/**
+	 * The file chooser a click opens, together with sending its command, for a button whose command
+	 * uploads files. Absent: a click opens none.
+	 */
+	com.top_logic.layout.react.state.FileChooser getFileChooser();
+
+	/**
+	 * @see #getFileChooser()
+	 */
+	com.top_logic.layout.react.state.ButtonState setFileChooser(com.top_logic.layout.react.state.FileChooser value);
+
+	/**
+	 * Checks, whether {@link #getFileChooser()} has a value.
+	 */
+	boolean hasFileChooser();
 
 	@Override
 	com.top_logic.layout.react.state.ButtonState setHidden(boolean value);

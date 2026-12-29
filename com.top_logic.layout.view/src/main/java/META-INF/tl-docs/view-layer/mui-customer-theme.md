@@ -1,5 +1,5 @@
 ---
-description: Read when an application is to look like a Material UI application in a customer's MUI theme - the theme module calling installMui, which parts and controls are replaced (the replace option), what of the theme reaches the TopLogic components, and restyled, replaced and additional MUI-based components of the customer.
+description: Read when an application is to look like a Material UI application in a customer's MUI theme - the theme module calling installMui, which parts and controls are replaced (the replace option), what of the theme reaches the TopLogic components, the compact density of the MUI components and a size of the theme for it (COMPACT_SELECTOR), and restyled, replaced and additional MUI-based components of the customer.
 order: 39
 ---
 
@@ -450,7 +450,9 @@ is exported, so a selection can also be written as "all but":
 The derived properties cover the palette (brand, text, surfaces, actions, status colors, divider),
 the typography (font families, the sizes and line heights of `body2`, `caption`, `subtitle1/2`,
 `h3`–`h6`), `shape.borderRadius`, four elevations of `shadows` and the heights of the small MUI
-controls. The complete mapping is the table in
+controls. The body size and the heights are the theme's in the normal density only; in the compact
+density the design system's values apply, and the MUI components take its metrics
+([The compact density](doc:view-layer/customer-component-library#the-compact-density)). The complete mapping is the table in
 [Following the MUI theme](doc:view-layer/customer-component-library#following-the-mui-theme); the
 computation is `com.top_logic.layout.react.mui/react-src/themeProperties.ts`.
 
@@ -475,9 +477,8 @@ of their own; a `<text>` does not reach them.
 
 #### Limits
 
-- **Some values do not reach the TopLogic components**: the table's row height (36px, computed with
-  by its scrolling), header and bar heights, the tree's row height and font size are literal in the
-  TopLogic stylesheets; the spacing scale (`theme.spacing`) is not mapped. Component overrides
+- **Some values do not reach the TopLogic components**: the heights of the bars (table header,
+  toolbar, app bar) and the spacing scale (`theme.spacing`) are not mapped. Component overrides
   under `components` affect only components MUI renders.
 - **No contrast correction.** The theme's values are used as they are; a palette with poor
   contrast stays so on the TopLogic surfaces as well.
@@ -539,7 +540,7 @@ const acmeTheme: ThemeOptions = {
 };
 ```
 
-Two things to know about the adapters:
+What to know about the adapters and the theme:
 
 - **An adapter sets many props itself**, mapped from the control state — the button adapter sets
   `variant`, `color` and `size`, for instance. A `defaultProps` entry for such a prop has no effect;
@@ -575,6 +576,12 @@ Two things to know about the adapters:
   The constants are `CATEGORY_ATTRIBUTE` and `SIZE_ATTRIBUTE` of
   `com.top_logic.layout.react.mui/react-src/adapters/MuiAvatarAdapter.tsx`, the default style is
   its `avatarRootStyle`.
+- **A size in a `styleOverrides` holds in the normal density.** In the compact density the metrics
+  of the design system win against it for the properties they set (heights, paddings, the body
+  text). A size for the compact density stands under the selector `COMPACT_SELECTOR`, exported by
+  `tl-react-mui`, in the same style override - e.g.
+  `root: { minHeight: 40, [COMPACT_SELECTOR]: { minHeight: 28 } }` (see
+  [The compact density](doc:view-layer/customer-component-library#the-compact-density)).
 
 ### B. Replacing a part or a control by a customer adapter
 
@@ -773,9 +780,6 @@ needs no component at all.
 - **Unlayered CSS wins against MUI.** A stylesheet of the application without `layer` overrides
   the MUI components whatever its specificity; put resets and element selectors into a layer before
   `mui` ([Where customer CSS goes](#where-customer-css-goes)).
-- **After adding the module** to the reactor (module list, dependency management), run
-  `.claude/scripts/rebuild-stale.sh` in the engine checkout: it reinstalls the changed parent POMs
-  and builds the module without a jar.
 - **A running application serves the bundles of its dependency modules from the jars it opened at
   start-up**, and the scripts from the exploded overlay of the application module
   (`target/<app>-app/script/`). After a change of the client code: build the module, build the

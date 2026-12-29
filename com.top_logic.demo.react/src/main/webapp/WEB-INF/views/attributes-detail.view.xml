@@ -105,6 +105,9 @@
 				/>
 				<field attribute="tags"/>
 				<field attribute="phases"/>
+				<!-- Classifiers of the chosen enumerations, in one block per enumeration; the blocks follow the choice above. -->
+				<field attribute="classifierSources"/>
+				<field attribute="classifiers"/>
 			</group>
 			<group
 				border="subtle"
@@ -181,6 +184,29 @@
 				<!-- The prerequisites are displayed by name, the work sequence in the order given by the user. -->
 				<field attribute="prerequisites"/>
 				<field attribute="workSequence"/>
+				<!-- Follow-ups in groups by priority: the dropdown shows a heading per group, the chips a block per group. -->
+				<field attribute="followUps"/>
+				<field attribute="followUps">
+					<label>
+						<en>Follow-ups (chips)</en>
+						<de>Folgeobjekte (Chips)</de>
+					</label>
+					<input-control class="com.top_logic.layout.view.form.SelectControlProvider"
+						display="chips"
+						group-by="option -> $option.get(`demo.react:Demo#priority`)"
+						orientation="horizontal"
+					/>
+				</field>
+				<!--
+					The prerequisites once more as table: "Add" chooses further demo objects from the options of
+					the reference, removing a row unlinks the object. The rows are not edited here.
+				-->
+				<attribute-table attribute="prerequisites">
+					<columns>
+						<column attribute="name"/>
+						<column attribute="priority"/>
+					</columns>
+				</attribute-table>
 			</group>
 			<group
 				border="subtle"
@@ -190,12 +216,12 @@
 					<en>Checks</en>
 					<de>Prüfungen</de>
 				</label>
-				<composition-table attribute="checks">
+				<attribute-table attribute="checks">
 					<columns>
 						<column attribute="name"/>
 						<column attribute="done"/>
 					</columns>
-				</composition-table>
+				</attribute-table>
 				<field attribute="openChecks"/>
 			</group>
 			<group
@@ -208,7 +234,7 @@
 				</label>
 				<field attribute="partsHidden"/>
 				<!-- Marks the parts with an amount above 100. -->
-				<composition-table
+				<attribute-table
 					attribute="parts"
 					row-role="$row.get(`demo.react:DemoPart#amount`) > 100 ? 'warning' : null"
 				>
@@ -217,7 +243,7 @@
 						<column attribute="amount"/>
 						<column attribute="parts"/>
 					</columns>
-				</composition-table>
+				</attribute-table>
 			</group>
 			<commands>
 				<generic-command placement="BUTTON_BAR">

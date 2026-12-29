@@ -59,7 +59,7 @@ import com.top_logic.layout.form.template.ControlProvider;
 import com.top_logic.layout.form.template.DefaultFormFieldControlProvider;
 import com.top_logic.layout.form.template.model.FieldSetBoxTemplate;
 import com.top_logic.layout.provider.MetaLabelProvider;
-import com.top_logic.layout.table.ConfigKey;
+import com.top_logic.layout.table.LayoutConfigKey;
 import com.top_logic.layout.table.control.TableControl;
 import com.top_logic.layout.table.model.AbstractFieldProvider;
 import com.top_logic.layout.table.model.ColumnConfiguration;
@@ -1522,7 +1522,7 @@ public class ToolAccessPolicyComponent extends FormComponent {
 				new LabelControl(group),
 				dynamic("summary." + key, () -> summaryFragment(summary)))),
 			fragment(content),
-			ConfigKey.part(this, key))
+			LayoutConfigKey.part(this, key))
 				.setInitiallyCollapsed(collapsed);
 	}
 

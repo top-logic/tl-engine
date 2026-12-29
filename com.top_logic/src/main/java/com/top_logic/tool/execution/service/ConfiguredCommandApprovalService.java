@@ -28,7 +28,6 @@ import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.layout.form.values.edit.annotation.Options;
-import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.model.ModelKind;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
@@ -134,12 +133,12 @@ public class ConfiguredCommandApprovalService extends CommandApprovalService {
 	}
 
 	@Override
-	public ExecutableState isExecutable(LayoutComponent component, BoundCommandGroup commandGroup, String commandId,
+	public ExecutableState isExecutable(ApprovalContext component, BoundCommandGroup commandGroup, String commandId,
 			Object model, Map<String, Object> arguments) {
 		return checkModel(component, commandGroup, commandId, model, arguments);
 	}
 
-	private ExecutableState checkModel(LayoutComponent component, BoundCommandGroup commandGroup, String commandId,
+	private ExecutableState checkModel(ApprovalContext component, BoundCommandGroup commandGroup, String commandId,
 			Object model, Map<String, Object> arguments) {
 		if (model == null) {
 			return ExecutableState.EXECUTABLE;

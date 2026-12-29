@@ -11,7 +11,6 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 import com.top_logic.basic.config.annotation.TagName;
-import com.top_logic.layout.form.FormMember;
 
 /**
  * Annotation assigning a CSS class to a declarative form field.
@@ -29,8 +28,6 @@ public @interface CssClass {
 
 	/**
 	 * The CSS class to assign to the field for the annotated property.
-	 * 
-	 * @see FormMember#setCssClasses(String)
 	 */
 	String value();
 	

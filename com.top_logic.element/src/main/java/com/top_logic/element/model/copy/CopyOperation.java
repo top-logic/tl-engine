@@ -24,6 +24,11 @@ import com.top_logic.tool.boundsec.BoundCommandGroup;
  * types of the copy is configurable, see {@link #setFilter(CopyFilter)},
  * {@link #setConstructor(CopyConstructor)}, and {@link #setTransient(Boolean)}.
  * </p>
+ *
+ * <p>
+ * A value entered in a form may name an object that is deleted in the meantime. Such an object is
+ * neither copied nor referred to by the copy.
+ * </p>
  */
 public abstract class CopyOperation {
 

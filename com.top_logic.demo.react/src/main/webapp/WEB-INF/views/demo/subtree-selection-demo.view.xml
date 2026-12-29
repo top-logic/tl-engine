@@ -24,6 +24,17 @@
 	keyboard - also an excluded assembly and a part below the wheelset. Deselecting a subtree deselects
 	everything below the row.
 	
+	A right click on a row opens the menu of the <context-menu> around the table. Opening it leaves the
+	selection as it is and marks the row. The menu tells its commands what it was opened on:
+	- "clicked-channel" names the channel "assembly", holding the assembly of exactly that row. "Select
+	subtree" and "Deselect subtree" add its parts to the selection or take them out, whatever else is
+	selected, and write the result to "selected". They take every part, also what the two scripts above
+	leave out for the checkbox.
+	- "target-channel" names the channel "targets", holding the whole selection when the row is
+	selected, and the assembly of the row alone when it is not. "Exclude" and "Include" change these
+	assemblies; the label of the entry tells how many they are.
+	Below the rows and on the header, both channels are empty, and the entries are disabled.
+	
 	The table on the right shows what the selection channel holds.
 -->
 <view>
@@ -53,25 +64,98 @@
 						<en>Assemblies</en>
 						<de>Baugruppen</de>
 					</title>
-					<tree-table
-						initial-expansion-depth="2"
-						personalization-key="subtree-selection-demo"
-						selection="selected"
-						selection-mode="multi"
-						types="demo.assembly:Assembly"
+					<context-menu
+						clicked-channel="assembly"
+						target-channel="targets"
 					>
-						<root>`demo.assembly:Assembly`</root>
-						<children>if($node == `demo.assembly:Assembly`, all(`demo.assembly:Assembly`).filter(a -&gt; $a.container() == null), $node.get(`demo.assembly:Assembly#parts`))</children>
-						<!-- An excluded assembly is skipped by the selection of the assembly above it. -->
-						<subtree-selection-filter>$row.get(`demo.assembly:Assembly#excluded`) != true</subtree-selection-filter>
-						<!-- The selection of an assembly with its parts does not descend into a packaged unit. -->
-						<subtree-selection-stop>$row.get(`demo.assembly:Assembly#packaged`) == true</subtree-selection-stop>
-						<columns>
-							<column attribute="name"/>
-							<column attribute="excluded"/>
-							<column attribute="packaged"/>
-						</columns>
-					</tree-table>
+						<commands>
+							<generic-command name="select-subtree"
+								clique="selection"
+								image="css:bi bi-check2-square"
+								inputs="assembly, selected"
+								placement="CONTEXT_MENU"
+							>
+								<label>
+									<en>Select subtree</en>
+									<de>Teilbaum auswählen</de>
+								</label>
+								<executability>
+									<null-input-disabled/>
+								</executability>
+								<execute-script function="{ rows = $selected.toSet().union($assembly.recursion(a -> $a.get(`demo.assembly:Assembly#parts`)).toSet()); if($rows.size() == 1, $rows.singleElement(), if($rows.isEmpty(), null, $rows)); }">
+									<with-result>
+										<write-channel name="selected"/>
+									</with-result>
+								</execute-script>
+							</generic-command>
+							<generic-command name="deselect-subtree"
+								clique="selection"
+								image="css:bi bi-square"
+								inputs="assembly, selected"
+								placement="CONTEXT_MENU"
+							>
+								<label>
+									<en>Deselect subtree</en>
+									<de>Teilbaum abwählen</de>
+								</label>
+								<executability>
+									<null-input-disabled/>
+								</executability>
+								<execute-script function="{ parts = $assembly.recursion(a -> $a.get(`demo.assembly:Assembly#parts`)); rows = $selected.toSet().filter(a -> !$parts.containsElement($a)); if($rows.size() == 1, $rows.singleElement(), if($rows.isEmpty(), null, $rows)); }">
+									<with-result>
+										<write-channel name="selected"/>
+									</with-result>
+								</execute-script>
+							</generic-command>
+							<generic-command name="exclude"
+								clique="targets"
+								image="css:bi bi-slash-circle"
+								inputs="targets"
+								label-expr="#('Exclude ({0})'@en, 'Ausschließen ({0})'@de).fill($targets.size())"
+								placement="CONTEXT_MENU"
+							>
+								<executability>
+									<null-input-disabled/>
+								</executability>
+								<with-transaction>
+									<execute-script function="{ $targets.toSet().foreach(a -> $a.set(`demo.assembly:Assembly#excluded`, true)); null; }"/>
+								</with-transaction>
+							</generic-command>
+							<generic-command name="include"
+								clique="targets"
+								image="css:bi bi-plus-circle"
+								inputs="targets"
+								label-expr="#('Include ({0})'@en, 'Einschließen ({0})'@de).fill($targets.size())"
+								placement="CONTEXT_MENU"
+							>
+								<executability>
+									<null-input-disabled/>
+								</executability>
+								<with-transaction>
+									<execute-script function="{ $targets.toSet().foreach(a -> $a.set(`demo.assembly:Assembly#excluded`, false)); null; }"/>
+								</with-transaction>
+							</generic-command>
+						</commands>
+						<tree-table
+							initial-expansion-depth="2"
+							personalization-key="subtree-selection-demo"
+							selection="selected"
+							selection-mode="multi"
+							types="demo.assembly:Assembly"
+						>
+							<root>`demo.assembly:Assembly`</root>
+							<children>if($node == `demo.assembly:Assembly`, all(`demo.assembly:Assembly`).filter(a -&gt; $a.container() == null), $node.get(`demo.assembly:Assembly#parts`))</children>
+							<!-- An excluded assembly is skipped by the selection of the assembly above it. -->
+							<subtree-selection-filter>$row.get(`demo.assembly:Assembly#excluded`) != true</subtree-selection-filter>
+							<!-- The selection of an assembly with its parts does not descend into a packaged unit. -->
+							<subtree-selection-stop>$row.get(`demo.assembly:Assembly#packaged`) == true</subtree-selection-stop>
+							<columns>
+								<column attribute="name"/>
+								<column attribute="excluded"/>
+								<column attribute="packaged"/>
+							</columns>
+						</tree-table>
+					</context-menu>
 				</panel>
 			</pane>
 			<pane

@@ -29,7 +29,6 @@ import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
-import com.top_logic.tool.boundsec.CommandHandlerFactory;
 import com.top_logic.tool.boundsec.commandhandlers.BookmarkService;
 import com.top_logic.util.model.ModelService;
 
@@ -251,6 +250,6 @@ public class TestReadFilterFormattedText extends BasicTestCase {
 	public static Test suite() {
 		return PersonManagerSetup.createPersonManagerSetup(
 			ServiceTestSetup.createSetup(new TestSuite(TestReadFilterFormattedText.class),
-				ModelService.Module.INSTANCE, CommandHandlerFactory.Module.INSTANCE, BookmarkService.Module.INSTANCE));
+				ModelService.Module.INSTANCE, BookmarkService.Module.INSTANCE));
 	}
 }

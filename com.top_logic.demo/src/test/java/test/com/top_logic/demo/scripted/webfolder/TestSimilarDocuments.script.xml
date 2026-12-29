@@ -173,8 +173,8 @@
 			comment="Check similar documents."
 		>
 			<actions>
-				<action class="com.top_logic.knowledge.indexing.lucene.scripting.runtime.action.WaitForLuceneFinishedActionOp"
-					comment="Wait for lucene indexing documents"
+				<action class="com.top_logic.search.scripting.WaitForSearchIndexActionOp"
+					comment="Wait for the search index"
 					failure-message=""
 					max-sleep="10000"
 					user-id="root"

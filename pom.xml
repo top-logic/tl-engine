@@ -252,7 +252,7 @@
 			<plugin>
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-source-plugin</artifactId>
-				<version>3.4.0</version>
+				<version>3.5.0</version>
 
 				<configuration>
 					<excludes>**/.srcexclude</excludes>
@@ -557,23 +557,6 @@
 				</configuration>
 			</plugin>
 
-			<!-- Check for well-known vulnerabilities. -->
-			<!-- 
-				Can be executed with `mvn dependency-check:check` in a certain module, or with 
-				`dependency-check:aggregate` from the parent for all modules.
-			-->
-			<plugin>
-			    <groupId>org.owasp</groupId>
-			    <artifactId>dependency-check-maven</artifactId>
-			    <version>12.2.2</version>
-		        <configuration>
-	                <format>ALL</format>
-	                <skipProvidedScope>true</skipProvidedScope>
-	                <suppressionFile>http://tl/trac/wiki/DependencyCheckSuppressions?format=txt</suppressionFile>
-	                <suppressionFileServerId>tl-trac</suppressionFileServerId>
-					<nvdApiServerId>nvd-api-key</nvdApiServerId>
-		        </configuration>
-			</plugin>
 			
 			<plugin>
 			    <groupId>org.basepom.maven</groupId>
@@ -792,7 +775,7 @@
 				</plugin>
 				<plugin>
 					<artifactId>maven-surefire-plugin</artifactId>
-					<version>3.6.1</version>
+					<version>3.7.0</version>
 				</plugin>
 				<plugin>
 					<artifactId>maven-jar-plugin</artifactId>
@@ -823,7 +806,7 @@
 		  		<plugin>
 		  			<groupId>org.codehaus.mojo</groupId>
 		  			<artifactId>license-maven-plugin</artifactId>
-		  			<version>2.10.1</version>
+		  			<version>2.11.0</version>
 		  		</plugin>
 				<plugin>
 					<groupId>org.apache.maven.plugins</groupId>
@@ -838,7 +821,7 @@
 				<plugin>
 					<groupId>org.apache.maven.plugins</groupId>
 					<artifactId>maven-enforcer-plugin</artifactId>
-					<version>3.7.0</version>
+					<version>3.8.0</version>
 				</plugin>
 				<plugin>
 					<groupId>org.codehaus.mojo</groupId>

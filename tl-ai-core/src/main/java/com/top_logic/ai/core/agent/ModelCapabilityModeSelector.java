@@ -32,7 +32,7 @@ import com.top_logic.util.error.TopLogicException;
  * {@link ModeSelector} that controls field/group visibility based on the agent's selected model.
  *
  * <p>
- * Resolves the model name to its API family and checks model capabilities from the catalog.
+ * Resolves the model to its API family and checks model capabilities from the catalog.
  * A field or group is shown only when the family matches AND the required capability is present.
  * </p>
  */
@@ -109,7 +109,6 @@ public class ModelCapabilityModeSelector implements ModeSelector {
 			// provider-specific fields.
 			return FormVisibility.HIDDEN;
 		}
-		String model = assignment.model().model();
 
 		// API family check
 		if (!_providers.isEmpty()) {
@@ -121,7 +120,7 @@ public class ModelCapabilityModeSelector implements ModeSelector {
 
 		// Capability check
 		if (_capability != null) {
-			ModelInfo info = registry.getModel(model);
+			ModelInfo info = registry.getModel(assignment.model());
 			if (info == null || !hasCapability(info, _capability)) {
 				return FormVisibility.HIDDEN;
 			}

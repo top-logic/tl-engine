@@ -88,4 +88,16 @@ public class ActionResourceProvider implements LabelProvider {
 		}
 	}
 
+	/**
+	 * Readable name of the given {@link ApplicationAction}.
+	 */
+	public static String actionName(ApplicationAction action) {
+		String comment = StringServices.nonEmpty(action.getComment());
+		if (comment != null) {
+			return comment;
+		} else {
+			return newInstance().getLabel(action);
+		}
+	}
+
 }

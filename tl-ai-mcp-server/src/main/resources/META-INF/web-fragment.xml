@@ -29,4 +29,17 @@
 		<servlet-name>MCPTransportServlet</servlet-name>
 		<url-pattern>/mcp/*</url-pattern>
 	</servlet-mapping>
+
+	<!-- Takes the files clients of the MCP endpoint send to a one-time address. The secret in the path
+	     authenticates the request, so the mapping is not below /mcp, where the filter above demands
+	     a credential. -->
+	<servlet>
+		<servlet-name>FileUploadServlet</servlet-name>
+		<servlet-class>com.top_logic.ai.mcp.server.upload.FileUploadServlet</servlet-class>
+	</servlet>
+
+	<servlet-mapping>
+		<servlet-name>FileUploadServlet</servlet-name>
+		<url-pattern>/mcp-upload/*</url-pattern>
+	</servlet-mapping>
 </web-fragment>

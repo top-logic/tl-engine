@@ -1,5 +1,5 @@
 // Bridge API
-export { register, replace, getComponent } from './bridge/registry';
+export { register, replace, getComponent, getRegisteredComponent } from './bridge/registry';
 export { registerRootWrapper, DEFAULT_ROOT_WRAPPER_ORDER } from './bridge/root-wrapper';
 export type { RootWrapper, RootWrapperOptions } from './bridge/root-wrapper';
 export { connect, expectEvents, subscribe, unsubscribe } from './bridge/sse-client';
@@ -31,6 +31,14 @@ export type { TLTypingField, TLTypingFieldOptions } from './bridge/tl-react-brid
 // Whether a key belongs to an input method composition, including the Enter that ends it, which
 // Safari reports after the end of the composition: a control's own key handler leaves such a key alone.
 export { isCompositionKey } from './bridge/keyboard-dispatcher';
+// The display of a key gesture (tooltip, menu entry, aria-keyshortcuts), `Ctrl` being the command key of the platform.
+export { formatGesture, ariaKeyShortcuts, useFormatGesture, useKeyNames, KEY_NAME_TEXTS } from './bridge/gesture-format';
+export { isApplePlatform, isCommandKeyHeld } from './bridge/platform';
+// The overview of the keyboard shortcuts of the page.
+export { showShortcuts, closeShortcuts } from './bridge/shortcuts';
+export { activeShortcuts, addBinding, globalScope } from './bridge/keyboard-dispatcher';
+export type { ActiveShortcut, ShortcutGroup, BindingDescription } from './bridge/keyboard-dispatcher';
+export type { CommandModifiers } from './bridge/platform';
 export { useUncontrolledFieldSync } from './bridge/uncontrolled-field';
 export type { UncontrolledFieldSync, UncontrolledFieldSyncOptions } from './bridge/uncontrolled-field';
 export { ANCHORED_OVERLAY_ATTR, anchoredOverlayProps, anchoredOverlayOf, firstFocusable, nextFocusable } from './bridge/focus-trap';
@@ -40,8 +48,9 @@ export { BACKGROUND_COMMAND, BACKGROUND_REPORT, CMD_COMMIT, CMD_SUBMIT, CMD_VALU
 export type { CommandArguments, CommandOptions, CommandResponse } from './bridge/command-channel';
 export { pushLocalStep } from './bridge/route-sync';
 export { isPageLeaving, leavePage, onPageLeave, reloadForStaleUi } from './bridge/page-leave';
-export { FieldLabelContext, fieldLabel, fieldInputId, useFieldLabelProps, focusFieldInput } from './bridge/field-label';
+export { FieldLabelContext, fieldLabel, fieldInputId, useFieldLabelProps, useElementLabel, focusFieldInput } from './bridge/field-label';
 export type { FieldLabel, FieldLabelProps } from './bridge/field-label';
+export { FieldResetContext, useFieldOffersReset } from './bridge/field-reset';
 export { FieldExplanation, explanationTooltip, EXPLANATION_ICON } from './bridge/field-explanation';
 export type { FieldExplanationProps } from './bridge/field-explanation';
 export { CompactFieldMessages } from './bridge/field-messages';
@@ -54,13 +63,16 @@ export { useTabList } from './bridge/tab-list';
 export type { TabProps, PanelProps, TabListOptions } from './bridge/tab-list';
 export { TabStrip, SCROLL_START_KEY, SCROLL_END_KEY } from './bridge/TabStrip';
 export type { TabStripProps } from './bridge/TabStrip';
-export { useScrollStrip, useWheelScroll, wheelScrollDelta, stripOverflow, revealScrollStart, pageScrollStart, isRightToLeft, EDGE_START, EDGE_END, NO_INSETS, PAGE_FRACTION, WHEEL_LINE_WIDTH } from './bridge/scroll-strip';
+export { useScrollStrip, useWheelScroll, wheelScrollDelta, stripOverflow, revealScrollStart, pageScrollStart, isRightToLeft, prefersReducedMotion, EDGE_START, EDGE_END, NO_INSETS, PAGE_FRACTION, WHEEL_LINE_WIDTH } from './bridge/scroll-strip';
 export type { StripEdge, StripGeometry, StripExtent, StripInsets, StripOverflow, ScrollStrip, ScrollStripOptions, WheelInput } from './bridge/scroll-strip';
 export { Menu, MenuItem, MenuHeader, MenuIdentity, MenuSeparator, useEscapeClose, useRovingMenu, useMenuPages, menuItemClassName } from './bridge/menu';
 export type { MenuProps, MenuPagesOptions, MenuPages } from './bridge/menu';
 export { ButtonDefaults, useButtonDefaults, menuItemProps } from './bridge/button-defaults';
 export type { ButtonAppearance, ButtonDefaultsValue } from './bridge/button-defaults';
-export { registerPart, replacePart, usePart, buttonPartAttributes, buttonLinkAttributes } from './bridge/parts';
+export { useMenuTarget, useMenuTargetRegion, REPORTS_CONTEXT_MENU, MENU_TARGET_STATE } from './bridge/menu-target';
+export { isContextMenuKey } from './bridge/context-menu-key';
+export type { MenuPoint, MenuTargetValue, MenuTargetRegion } from './bridge/menu-target';
+export { registerPart, replacePart, usePart, buttonPartAttributes, buttonLinkAttributes, buttonKeyHint, tooltipWithKey } from './bridge/parts';
 export { badgePartProps, badgeName, labelWithBadge } from './bridge/parts';
 export { StateBadge } from './bridge/StateBadge';
 export type {
@@ -99,22 +111,32 @@ export type {
   ListboxPartProps,
   ListboxEntry,
   CopyButtonPartProps,
+  MonthGridPartProps,
+  TimeBandsPartProps,
+  TimeBandsLabels,
+  TimeOfDay,
+  HourCycle,
   CardPartProps,
 } from './bridge/parts';
 export {
   useSuggestions, applySuggestion, CMD_SUGGEST, ARG_SUGGEST_TEXT, ARG_SUGGEST_CARET, SUGGEST_DEBOUNCE_MS,
 } from './bridge/suggestions';
 export type { Suggestions, SuggestionsOptions, SuggestionsAnswer, ComboboxAttributes } from './bridge/suggestions';
-export { OptionValues, OPTION_TOOLTIP_PREFIX, optionTooltipProps } from './bridge/option-values';
+export { OptionValues, OPTION_TOOLTIP_PREFIX, optionTooltipProps, valueBlocks, ValuesLead, ValuesBreak } from './bridge/option-values';
+export type { OptionGroups, ValueBlock } from './bridge/option-values';
 export type { OptionDescriptor } from './bridge/option-values';
 export { moveItem, usePendingValue } from './bridge/pending-value';
 export type { PendingValue } from './bridge/pending-value';
 export { ARG_TEXT, CMD_ENTER_TEXT, useChoiceValue } from './bridge/choice-value';
 export type { ChoiceValue } from './bridge/choice-value';
-export { writeDragPayload, runningDrag, onDragEnd, afterDragImage, readDragPayload, dragKindAccepted, kindAccepted, dragModes, flatZoneSplit, treeZoneSplit, dropZoneAt, boundaryAt, DROP_MODE_ORDERED, DROP_MODE_ONTO, DROP_MODE_CONTROL, DROP_ARG_X, DROP_ARG_Y, putDropPoint } from './bridge/drag-drop';
+export { writeDragPayload, runningDrag, onDragEnd, afterDragImage, readDragPayload, dragKindAccepted, kindAccepted, dragModes, flatZoneSplit, treeZoneSplit, dropItemAt, dropZoneAt, boundaryAt, DROP_MODE_ORDERED, DROP_MODE_ONTO, DROP_MODE_CONTROL, DROP_ARG_X, DROP_ARG_Y, DROP_MARKER_STATE, putDropPoint, dropSquareOf } from './bridge/drag-drop';
 export type { TLDragPayload, TLDropZone, TLDropMarker, TLZoneSplit, TLRunningDrag, TLDragStart, TLDropPoint } from './bridge/drag-drop';
 export { DropHint, NO_DRAG_IMAGE } from './bridge/drop-hint';
 export type { DropVerdict, HintAnchor } from './bridge/drop-hint';
+// Files dragged from outside the browser: the hook connecting a control as their target.
+export { useFileDrop, WHOLE_CONTROL } from './bridge/file-drop';
+export type { FileDrop, FileDropPlace, FileDropPlaceAt } from './bridge/file-drop';
+export { FILES_TRANSFER_TYPE } from './bridge/file-drag';
 export { startPointerDrag, DRAG_SHIELD_CLASS } from './bridge/pointer-drag';
 export {
   ACTIVATABLE_CLASS, ACTIVATION_ACTION_CLASS, ActivationButton, ActivationOpenButton, activationProps,
@@ -167,8 +189,10 @@ export type {
 export type { TLCellProps } from './bridge/types';
 export { useImageSrc } from './bridge/image-source';
 export { useUpload } from './bridge/upload';
+export { filesFormData } from './bridge/upload-request';
 export type { UploadState, UploadPart } from './bridge/upload';
 export { downloadBlob } from './bridge/download-blob';
+export type { DownloadFailure } from './bridge/download-blob';
 export { avatarInitials } from './bridge/avatar';
 export { categoryOf } from './bridge/category';
 export { textOn } from './bridge/text-on';
@@ -180,6 +204,7 @@ export type {
   TypingFieldStateJson,
   ChildControlJson,
   BadgeJson,
+  FileChooserJson,
   ButtonStateJson,
   ToggleButtonStateJson,
   CheckboxStateJson,
@@ -223,9 +248,13 @@ export { lockMode, THEME_CLIENT_API, LOCK_MODE_FUNCTION } from './bridge/theme-m
 export type { ThemeMode } from './bridge/theme-mode';
 export { rootClassName, stateAttr } from './bridge/css';
 export { tokenPx, tokenMs, useTokenPx, useTokenSwitch } from './bridge/token-px';
-export { useElementWidth, useElementHeight, useScrollsVertically } from './bridge/element-size';
+export { useElementWidth, useElementHeight, useColumnWidth, useScrollsVertically } from './bridge/element-size';
 export { isEditorTarget } from './bridge/editor-target';
 export { filterOptions, labelMatches } from './bridge/filter-options';
+export { useListMarking, markGestureOf } from './bridge/list-marking';
+export type { ListMarking, MarkGesture } from './bridge/list-marking';
+export { isListCursorKey, moveListCursor, listPageSize, usePointerMoved } from './bridge/list-cursor';
+export type { ListCursorKey } from './bridge/list-cursor';
 export { useFocusAfterRemove } from './bridge/focus-after-remove';
 export type { FocusAfterRemove } from './bridge/focus-after-remove';
 export * from './bridge/icons';
@@ -317,6 +346,14 @@ if (document.readyState === 'loading') {
 // Install the single document-level keyboard-gesture dispatcher.
 import { initKeyboardDispatcher } from './bridge/keyboard-dispatcher';
 initKeyboardDispatcher();
+
+// Initialize the overview of the keyboard shortcuts, opened by `?` and from the user menu.
+import { initShortcutsOverview } from './bridge/shortcuts-overview';
+if (document.readyState === 'loading') {
+  window.addEventListener('DOMContentLoaded', () => initShortcutsOverview(), { once: true });
+} else {
+  initShortcutsOverview();
+}
 
 // Initialize the "select view" picker (cross-window pick mode for the View Designer).
 import { initElementPicker } from './bridge/element-picker';

@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Files dragged from the desktop onto the page, one kind of place per tab.
+	
+	- "Folders" (demo/file-drop-demo/folders.view.xml): a tree of folders taking files on its nodes with
+	<file-drop target="node">, beside the documents of the selected folder in a panel, on which files
+	are dropped through its <upload-command drop="true">. The menu of a document replaces its file.
+	- "Board" (demo/file-drop-demo/board.view.xml): a data grid with a row per folder and a column per
+	status. A dropped file becomes a document of the folder and the status of its cell.
+	- "Pinboard" (demo/file-drop-demo/pinboard.view.xml): a list and a flow diagram of the same pictures.
+	A picture dropped on the diagram is pinned at the point it is dropped at, a picture dropped on a
+	pinned one replaces it. Both take pictures only.
+	
+	What to try: drop several files at once, a file of another type on the pinboard, files on the locked
+	folder "Archive 2025", a folder of the desktop, and files beside every target - the page stays.
+-->
+<view>
+	<tab-bar active-tab="folders">
+		<tabs>
+			<tab id="folders"
+				icon="css:bi bi-folder2"
+			>
+				<label>
+					<en>Folders</en>
+					<de>Ordner</de>
+				</label>
+				<view-ref view="demo/file-drop-demo/folders.view.xml"/>
+			</tab>
+			<tab id="board"
+				icon="css:bi bi-kanban"
+			>
+				<label>
+					<en>Board</en>
+					<de>Board</de>
+				</label>
+				<view-ref view="demo/file-drop-demo/board.view.xml"/>
+			</tab>
+			<tab id="pinboard"
+				icon="css:bi bi-pin-angle"
+			>
+				<label>
+					<en>Pinboard</en>
+					<de>Pinnwand</de>
+				</label>
+				<view-ref view="demo/file-drop-demo/pinboard.view.xml"/>
+			</tab>
+		</tabs>
+	</tab-bar>
+</view>

@@ -32,7 +32,7 @@ public class TestA2AAuthentication extends TestCase {
 				+ " config:interface='" + A2AService.Config.class.getName() + "'"
 				+ " class='" + A2AService.class.getName() + "' app='alpha-app'>"
 				+ "<authentications>"
-				+ "<personal-access-token-authentication domain='tokens'/>"
+				+ "<personal-access-token-authentication domain='tokens' scope-prefix='agent-endpoints:'/>"
 				+ "<basic-authentication domain='login' in-user-context='true'/>"
 				+ "</authentications>"
 				+ "</service>"));

@@ -19,8 +19,8 @@ import com.top_logic.model.search.expr.parser.SearchExpressionParserConstants;
 import com.top_logic.model.search.expr.parser.Token;
 import com.top_logic.model.search.expr.parser.TokenMgrError;
 import com.top_logic.model.search.expr.query.Args;
+import com.top_logic.model.search.expr.query.ModelReferences;
 import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.ui.ModelReferenceChecker;
 import com.top_logic.util.Resources;
 import com.top_logic.util.model.ModelService;
 
@@ -133,7 +133,7 @@ public final class ReadOnlyScripts {
 				throw new InvalidScript(Problem.SYNTAX, "Unexpected content after expression",
 					currentToken.beginLine, currentToken.beginColumn);
 			}
-			ModelReferenceChecker.checkModelElements(expr);
+			ModelReferences.checkModelElements(expr);
 			return expr;
 		} catch (ParseException ex) {
 			Token errorToken = ex.currentToken.next;

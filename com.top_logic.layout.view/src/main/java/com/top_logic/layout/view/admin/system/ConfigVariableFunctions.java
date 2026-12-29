@@ -22,7 +22,7 @@ import com.top_logic.model.search.expr.config.operations.SideEffectFree;
 import com.top_logic.model.search.expr.config.operations.TLScriptFunctions;
 import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
-import com.top_logic.util.monitor.SystemEnvironmentBuilder;
+import com.top_logic.util.monitor.ProtectedNames;
 
 /**
  * TL-Script functions about the configuration variables (aliases) of the application: what a view
@@ -41,7 +41,7 @@ import com.top_logic.util.monitor.SystemEnvironmentBuilder;
  * </p>
  *
  * <p>
- * The value of a variable whose name is {@link SystemEnvironmentBuilder#protectedNames()
+ * The value of a variable whose name is {@link ProtectedNames#protectedNames()
  * protected} is never revealed: Each function returning a value answers with the text
  * {@link com.top_logic.layout.form.I18NConstants#BLOCKED_VALUE_TEXT} instead, and such a variable
  * cannot be set or removed here.
@@ -417,7 +417,7 @@ public class ConfigVariableFunctions extends TLScriptFunctions {
 	}
 
 	private static boolean isProtected(AliasDefinition variable) {
-		return SystemEnvironmentBuilder.protectedNames().test(variable.getName());
+		return ProtectedNames.protectedNames().test(variable.getName());
 	}
 
 	private static String mask(AliasDefinition variable, String value) {

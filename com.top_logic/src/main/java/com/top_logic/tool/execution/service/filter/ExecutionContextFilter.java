@@ -6,9 +6,8 @@
 package com.top_logic.tool.execution.service.filter;
 
 import com.top_logic.basic.UnreachableAssertion;
-import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
-import com.top_logic.tool.boundsec.CommandHandler;
+import com.top_logic.tool.execution.service.ApprovalContext;
 
 /**
  * Algorithm that selects a certain command execution context.
@@ -22,7 +21,7 @@ public interface ExecutionContextFilter {
 	/**
 	 * Decision of a context match.
 	 * 
-	 * @see ExecutionContextFilter#matchesExecutionContext(LayoutComponent, BoundCommandGroup,
+	 * @see ExecutionContextFilter#matchesExecutionContext(ApprovalContext, BoundCommandGroup,
 	 *      String)
 	 */
 	public static enum MatchResult {
@@ -40,9 +39,18 @@ public interface ExecutionContextFilter {
 		 * It is unknown, whether the context matches.
 		 * 
 		 * <p>
-		 * This is the case, if the filter must check special context (e.g. the command ID) but this
-		 * context is not available during check.
+		 * This is the case, if the filter must check special context but this context is not
+		 * available during check. A missing command ID is no such case: An operation without
+		 * command ID is not matched by a filter that names a command ID.
 		 * </p>
+		 * 
+		 * <p>
+		 * An undecided result stays undecided in every combination with other results and finally
+		 * counts as no match. A rule is therefore not applied, if one of
+		 * its excluded contexts is undecided.
+		 * </p>
+		 * 
+		 * @see #toBoolean()
 		 */
 		UNDECIDED;
 
@@ -132,19 +140,20 @@ public interface ExecutionContextFilter {
 	 * @param commandGroup
 	 *        The command group of the executed command.
 	 * @param commandId
-	 *        The concrete {@link CommandHandler#getID() ID} of the executed command. A value of
-	 *        <code>null</code> means to check, if some command with the given command group can be
-	 *        executed.
+	 *        The concrete ID of the executed command. A value of
+	 *        <code>null</code> means that the checked operation is no command with an ID (e.g. a
+	 *        drop, or a general access check for the given command group). Such an operation is not
+	 *        matched by a condition that names a command ID.
 	 * @return Whether the given context is relevant, see {@link MatchResult#fromBoolean(boolean)}.
 	 */
-	MatchResult matchesExecutionContext(LayoutComponent component, BoundCommandGroup commandGroup, String commandId);
+	MatchResult matchesExecutionContext(ApprovalContext component, BoundCommandGroup commandGroup, String commandId);
 
 	/**
 	 * The {@link ExecutionContextFilter} that matches all contexts.
 	 */
 	ExecutionContextFilter ALL = new ExecutionContextFilter() {
 		@Override
-		public MatchResult matchesExecutionContext(LayoutComponent component, BoundCommandGroup commandGroup,
+		public MatchResult matchesExecutionContext(ApprovalContext component, BoundCommandGroup commandGroup,
 				String commandId) {
 			return MatchResult.MATCHES;
 		}
@@ -160,7 +169,7 @@ public interface ExecutionContextFilter {
 	 */
 	ExecutionContextFilter NONE = new ExecutionContextFilter() {
 		@Override
-		public MatchResult matchesExecutionContext(LayoutComponent component, BoundCommandGroup commandGroup,
+		public MatchResult matchesExecutionContext(ApprovalContext component, BoundCommandGroup commandGroup,
 				String commandId) {
 			return MatchResult.NOT_MATCHES;
 		}
@@ -182,7 +191,7 @@ public interface ExecutionContextFilter {
 		ExecutionContextFilter self = this;
 		return new ExecutionContextFilter() {
 			@Override
-			public MatchResult matchesExecutionContext(LayoutComponent component, BoundCommandGroup commandGroup,
+			public MatchResult matchesExecutionContext(ApprovalContext component, BoundCommandGroup commandGroup,
 					String commandId) {
 				return self.matchesExecutionContext(component, commandGroup, commandId).or(
 					other.matchesExecutionContext(component, commandGroup, commandId));
@@ -204,7 +213,7 @@ public interface ExecutionContextFilter {
 		}
 		return new ExecutionContextFilter() {
 			@Override
-			public MatchResult matchesExecutionContext(LayoutComponent component, BoundCommandGroup commandGroup,
+			public MatchResult matchesExecutionContext(ApprovalContext component, BoundCommandGroup commandGroup,
 					String commandId) {
 				return self.matchesExecutionContext(component, commandGroup, commandId).and(
 					other.matchesExecutionContext(component, commandGroup, commandId).not());

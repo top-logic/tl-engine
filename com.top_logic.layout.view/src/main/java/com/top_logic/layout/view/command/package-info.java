@@ -8,10 +8,8 @@
  * Command infrastructure for the view system.
  *
  * <p>
- * Provides {@link com.top_logic.layout.view.command.ViewCommand} as a replacement for the legacy
- * {@link com.top_logic.tool.boundsec.CommandHandler} which depends on
- * {@link com.top_logic.mig.html.layout.LayoutComponent}. View commands are stateless handlers
- * instantiated from configuration. Data flows through channels, not untyped argument maps.
+ * A {@link com.top_logic.layout.view.command.ViewCommand} is a stateless handler instantiated from
+ * configuration. Data flows through channels, not untyped argument maps.
  * </p>
  *
  * @see com.top_logic.layout.view.command.ViewCommand

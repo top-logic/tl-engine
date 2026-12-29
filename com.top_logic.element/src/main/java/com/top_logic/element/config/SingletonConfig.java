@@ -13,10 +13,7 @@ import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.config.constraint.annotation.RegexpConstraint;
 import com.top_logic.element.model.DynamicModelService;
 import com.top_logic.element.model.DynamicModelService.Config.ModuleSetting;
-import com.top_logic.layout.form.FormContainer;
-import com.top_logic.layout.form.declarative.DeclarativeFormBuilder;
 import com.top_logic.layout.form.values.DeclarativeFormOptions;
-import com.top_logic.layout.form.values.edit.EditorFactory;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.model.TLModelPart;
 import com.top_logic.model.TLModule;
@@ -88,9 +85,7 @@ public interface SingletonConfig extends TypeRef {
 		 * </p>
 		 */
 		private static String moduleName(DeclarativeFormOptions options) {
-			for (FormContainer container = options.getContainer(); container != null; container =
-				container.getParent()) {
-				Object model = EditorFactory.getModel(container);
+			for (ConfigurationItem model : options.getEnclosingModels()) {
 				if (model instanceof ModuleConfig module) {
 					return module.getName();
 				}
@@ -98,7 +93,7 @@ public interface SingletonConfig extends TypeRef {
 					return setting.getName();
 				}
 			}
-			ConfigurationItem formModel = options.get(DeclarativeFormBuilder.FORM_MODEL);
+			ConfigurationItem formModel = options.get(DeclarativeFormOptions.FORM_MODEL);
 			if (formModel instanceof ModuleConfig module) {
 				return module.getName();
 			}

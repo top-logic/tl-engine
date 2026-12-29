@@ -16,10 +16,6 @@ import com.top_logic.knowledge.service.KnowledgeBaseException;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.service.db2.AbstractFlexDataManager;
 import com.top_logic.layout.LayoutContext;
-import com.top_logic.mig.html.layout.MainLayout;
-import com.top_logic.tool.boundsec.CommandHandler;
-import com.top_logic.tool.boundsec.CommandHandlerFactory;
-import com.top_logic.tool.boundsec.commandhandlers.SetHomepageHandler;
 import com.top_logic.util.TLContext;
 
 /**
@@ -131,62 +127,24 @@ public class TransientPersonalConfiguration implements PersonalConfiguration {
 	}
 
 	private void prepareStorageInternal(TLSubSessionContext context) {
-		storeStartPage(context);
+		storeWindowState(context);
 		prepareStorage(context);
 	}
 
-	private void storeStartPage(TLSubSessionContext context) {
+	/**
+	 * Adds the state of the window of the given sub-session.
+	 */
+	private void storeWindowState(TLSubSessionContext context) {
+		LayoutContext window = context.getLayoutContext();
+		if (window == null) {
+			return;
+		}
 		try {
-			storeStartPageUnsafe(context);
+			window.updatePersonalConfiguration(this);
 		} catch (RuntimeException exception) {
-			throw new RuntimeException("Failed to store the start page on logout: "
+			throw new RuntimeException("Failed to store the state of the window on logout: "
 				+ exception.getMessage(), exception);
 		}
-	}
-
-	private void storeStartPageUnsafe(TLSubSessionContext context) {
-		if (!getStartPageAutomatism()) {
-			return;
-		}
-		MainLayout mainLayout = getMainLayout(context);
-		if (mainLayout == null) {
-			return;
-		}
-		Homepage startPage = getStartPage(mainLayout);
-		if (startPage == null) {
-			return;
-		}
-		setHomepage(mainLayout, startPage);
-	}
-
-	private MainLayout getMainLayout(TLSubSessionContext subSession) {
-		LayoutContext layoutContext = subSession.getLayoutContext();
-		if (layoutContext == null) {
-			return null;
-		}
-		return layoutContext.getMainLayout();
-	}
-
-	private Homepage getStartPage(MainLayout mainLayout) {
-		SetHomepageHandler startPageHandler = getStartPageHandler();
-		if (startPageHandler == null) {
-			return null;
-		}
-		return startPageHandler.getHomepage(mainLayout);
-	}
-
-	/**
-	 * Return the handler for finding the start page.
-	 * 
-	 * @return The requested handler for setting the start page. Null, if there is no command for
-	 *         setting the start page.
-	 */
-	private SetHomepageHandler getStartPageHandler() {
-		return (SetHomepageHandler) getCommand(SetHomepageHandler.COMMAND_ID);
-	}
-
-	private CommandHandler getCommand(String commandId) {
-		return CommandHandlerFactory.getInstance().getHandler(commandId);
 	}
 
 	/**

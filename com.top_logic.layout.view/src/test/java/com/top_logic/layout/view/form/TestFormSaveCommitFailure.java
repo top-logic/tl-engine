@@ -16,6 +16,8 @@ import junit.framework.Test;
 import test.com.top_logic.layout.view.form.RecordingScope;
 import test.com.top_logic.layout.view.security.AbstractModelAccessTest;
 
+import test.com.top_logic.layout.view.form.RowSetProbe;
+
 import com.top_logic.base.locking.handler.NoTokenHandling;
 import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.ConfigurationException;
@@ -1086,7 +1088,9 @@ public class TestFormSaveCommitFailure extends AbstractModelAccessTest {
 				// No display.
 			}, () -> {
 				// No display.
-			}),
+			}, () -> {
+				// No display.
+			}, new RightsRecheck(null)),
 			new QueryRowSetBinding(() -> List.of(_task), type(TASK), List.of(type(TASK)), RemoveMode.NONE));
 		session.start();
 		TLObject changedRow = session.findRow(_task);
@@ -1248,22 +1252,12 @@ public class TestFormSaveCommitFailure extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * {@link AbstractCompositionControl} over the tasks of the form object, without a presentation.
+	 * {@link RowSetProbe} over the tasks of the form object, without a presentation.
 	 */
-	private static class CompositionControl extends AbstractCompositionControl {
+	private static class CompositionControl extends RowSetProbe {
 
 		CompositionControl(ReactContext context, FormControl form) {
-			super(context, form, TASKS, "TLPanel");
-		}
-
-		@Override
-		protected void buildContent(List<? extends TLObject> rows, boolean editMode) {
-			// No presentation.
-		}
-
-		@Override
-		protected void refreshRows() {
-			// No presentation.
+			super(context, form, TASKS);
 		}
 	}
 

@@ -20,7 +20,6 @@ import com.top_logic.basic.module.ConfiguredManagedClass;
 import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.module.category.AccessControlCategory;
-import com.top_logic.tool.boundsec.BoundCommand;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.tool.boundsec.CommandGroupType;
 
@@ -118,10 +117,10 @@ public class CommandGroupRegistry extends ConfiguredManagedClass<CommandGroupReg
 	}
 
 	/**
-	 * Returns the known {@link BoundCommandGroup} with the given {@link BoundCommand#getID() id}.
+	 * Returns the known {@link BoundCommandGroup} with the given id.
 	 * 
 	 * @param id
-	 *        The {@link BoundCommand#getID() id} of the desired {@link BoundCommandGroup}.
+	 *        The id of the desired {@link BoundCommandGroup}.
 	 * @return May be <code>null</code> when there is no such group.
 	 */
 	public BoundCommandGroup getGroup(String id) {
@@ -129,10 +128,10 @@ public class CommandGroupRegistry extends ConfiguredManagedClass<CommandGroupReg
 	}
 
 	/**
-	 * Returns the known {@link BoundCommandGroup} with the given {@link BoundCommand#getID() id}.
+	 * Returns the known {@link BoundCommandGroup} with the given id.
 	 * 
 	 * @param id
-	 *        The {@link BoundCommand#getID() id} of the desired {@link BoundCommandGroup}.
+	 *        The id of the desired {@link BoundCommandGroup}.
 	 * @return May be <code>null</code> when there is no such group.
 	 */
 	public static BoundCommandGroup resolve(String id) {

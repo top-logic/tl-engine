@@ -223,4 +223,22 @@ public interface FieldModel {
 	 * Removes a previously added listener.
 	 */
 	void removeListener(FieldModelListener listener);
+
+	/**
+	 * Creates a model holding the given value apart from this model, to edit it before it is
+	 * written back to this model, e.g. in a dialog that may be cancelled.
+	 *
+	 * <p>
+	 * The buffer is a model of the same kind as this one: whatever a control reads from this model
+	 * besides its value - the options of a {@link SelectFieldModel}, for instance - it reads from
+	 * the buffer as well. Only the value is kept apart; writing it back is the caller's task.
+	 * </p>
+	 *
+	 * @param value
+	 *        The value the buffer starts with, a copy of the value of this model.
+	 * @return A new model not connected to the value of this model.
+	 */
+	default AbstractFieldModel createBuffer(Object value) {
+		return new AbstractFieldModel(value);
+	}
 }

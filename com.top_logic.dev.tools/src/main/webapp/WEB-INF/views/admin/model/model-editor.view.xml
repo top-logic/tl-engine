@@ -310,8 +310,10 @@
 													<action class="com.top_logic.dev.tools.model.ModelEditAction"
 														mode="DELETE"
 													/>
+													<with-result>
+														<write-channel name="selectedPart"/>
+													</with-result>
 												</with-transaction>
-												<write-channel name="selectedPart"/>
 											</generic-command>
 										</commands>
 										<!--
@@ -325,7 +327,7 @@
 											generalizations and references between the drawn types are edges in
 											both directions, those to types not drawn are left out.
 										-->
-										<context-menu input="selectedPart">
+										<context-menu target-channel="targetPart">
 											<flow-diagram
 												empty-area-selection="$module"
 												observed-types="tl.model:TLModule, tl.model:TLClass, tl.model:TLEnumeration, tl.model:TLClassifier, tl.model:TLReference, tl.model:TLAssociationEnd, tl.model:TLProperty"
@@ -543,18 +545,20 @@ if($module == null,
 											</flow-diagram>
 											<!--
 												The menu offers the commands of the toolbar on what was right-clicked, through the same
-												dialogs and ModelEditAction modes: on the free area (where the right-click selects the
-												module, see empty-area-selection) a new class or enumeration in the module, on a class or
-												attribute a new attribute, on an enumeration or classifier a new classifier, and on any
-												element its deletion. A deletion selects what the deleted element belonged to. A module is
-												deleted in the model tree only, a type of another module drawn as external node in its own
-												module only. "Hide" removes an external node from the diagram and selects the module
-												shown, so the diagram stays with it.
+												dialogs and ModelEditAction modes: on the free area (which stands for the module, see
+												empty-area-selection) a new class or enumeration in the module, on a class or attribute a
+												new attribute, on an enumeration or classifier a new classifier, and on any element its
+												deletion. The channel "targetPart" holds the part right-clicked, or the module; the
+												selection stays as it is while the menu is open. A created part is selected, and a
+												deletion selects what the deleted element belonged to. A module is deleted in the model
+												tree only, a type of another module drawn as external node in its own module only. "Hide"
+												removes an external node from the diagram. If that node is the selected one, the module
+												shown is selected first, so the diagram stays with it.
 											-->
 											<commands>
 												<generic-command
 													image="css:bi bi-plus-lg"
-													inputs="selectedModule, selectedPart"
+													inputs="targetPart"
 													placement="CONTEXT_MENU"
 												>
 													<label>
@@ -562,7 +566,7 @@ if($module == null,
 														<de>Neue Klasse</de>
 													</label>
 													<executability>
-														<visible-if expr="$selectedPart != null &amp;&amp; $selectedPart.instanceOf(`tl.model:TLModule`)"/>
+														<visible-if expr="$targetPart != null &amp;&amp; $targetPart.instanceOf(`tl.model:TLModule`)"/>
 													</executability>
 													<execute-script function="{ type = new(`tl.devtools:NewType`, transient: true); $type.set(`tl.devtools:NewType#kind`, `tl.devtools:TypeKind#class`); $type }">
 														<with-result>
@@ -576,7 +580,7 @@ if($module == null,
 																/>
 																<bind
 																	channel="container"
-																	to="selectedModule"
+																	to="targetPart"
 																/>
 															</open-dialog>
 														</with-result>
@@ -584,7 +588,7 @@ if($module == null,
 												</generic-command>
 												<generic-command
 													image="css:bi bi-list-ul"
-													inputs="selectedModule, selectedPart"
+													inputs="targetPart"
 													placement="CONTEXT_MENU"
 												>
 													<label>
@@ -592,7 +596,7 @@ if($module == null,
 														<de>Neue Aufzählung</de>
 													</label>
 													<executability>
-														<visible-if expr="$selectedPart != null &amp;&amp; $selectedPart.instanceOf(`tl.model:TLModule`)"/>
+														<visible-if expr="$targetPart != null &amp;&amp; $targetPart.instanceOf(`tl.model:TLModule`)"/>
 													</executability>
 													<execute-script function="{ type = new(`tl.devtools:NewType`, transient: true); $type.set(`tl.devtools:NewType#kind`, `tl.devtools:TypeKind#enumeration`); $type }">
 														<with-result>
@@ -606,7 +610,7 @@ if($module == null,
 																/>
 																<bind
 																	channel="container"
-																	to="selectedModule"
+																	to="targetPart"
 																/>
 															</open-dialog>
 														</with-result>
@@ -614,7 +618,7 @@ if($module == null,
 												</generic-command>
 												<generic-command
 													image="css:bi bi-node-plus"
-													inputs="selectedPart"
+													inputs="targetPart"
 													placement="CONTEXT_MENU"
 												>
 													<label>
@@ -622,7 +626,7 @@ if($module == null,
 														<de>Neues Attribut</de>
 													</label>
 													<executability>
-														<visible-if expr="$selectedPart != null &amp;&amp; ($selectedPart.instanceOf(`tl.model:TLClass`) || $selectedPart.instanceOf(`tl.model:TLStructuredTypePart`))"/>
+														<visible-if expr="$targetPart != null &amp;&amp; ($targetPart.instanceOf(`tl.model:TLClass`) || $targetPart.instanceOf(`tl.model:TLStructuredTypePart`))"/>
 													</executability>
 													<execute-script function="new(`tl.devtools:NewAttribute`, transient: true)">
 														<with-result>
@@ -636,7 +640,7 @@ if($module == null,
 																/>
 																<bind
 																	channel="container"
-																	to="selectedPart"
+																	to="targetPart"
 																/>
 															</open-dialog>
 														</with-result>
@@ -644,7 +648,7 @@ if($module == null,
 												</generic-command>
 												<generic-command
 													image="css:bi bi-tag"
-													inputs="selectedPart"
+													inputs="targetPart"
 													placement="CONTEXT_MENU"
 												>
 													<label>
@@ -652,7 +656,7 @@ if($module == null,
 														<de>Neuer Klassifikator</de>
 													</label>
 													<executability>
-														<visible-if expr="$selectedPart != null &amp;&amp; ($selectedPart.instanceOf(`tl.model:TLEnumeration`) || $selectedPart.instanceOf(`tl.model:TLClassifier`))"/>
+														<visible-if expr="$targetPart != null &amp;&amp; ($targetPart.instanceOf(`tl.model:TLEnumeration`) || $targetPart.instanceOf(`tl.model:TLClassifier`))"/>
 													</executability>
 													<execute-script function="new(`tl.devtools:NewClassifier`, transient: true)">
 														<with-result>
@@ -666,7 +670,7 @@ if($module == null,
 																/>
 																<bind
 																	channel="container"
-																	to="selectedPart"
+																	to="targetPart"
 																/>
 															</open-dialog>
 														</with-result>
@@ -674,7 +678,7 @@ if($module == null,
 												</generic-command>
 												<generic-command
 													image="css:bi bi-eye-slash"
-													inputs="selectedPart, diagramTypes"
+													inputs="targetPart, diagramTypes, selectedPart"
 													placement="CONTEXT_MENU"
 												>
 													<label>
@@ -682,14 +686,18 @@ if($module == null,
 														<de>Ausblenden</de>
 													</label>
 													<executability>
-														<visible-if expr="$selectedPart != null &amp;&amp; $diagramTypes['types'].containsElement($selectedPart)"/>
+														<visible-if expr="$targetPart != null &amp;&amp; $diagramTypes['types'].containsElement($targetPart)"/>
 													</executability>
-													<execute-script function="$diagramTypes['module']">
-														<with-result>
-															<write-channel name="selectedPart"/>
-														</with-result>
-													</execute-script>
-													<execute-script function="{'module': $diagramTypes['module'], 'types': $diagramTypes['types'].filter(t -> $t != $selectedPart)}">
+													<if test="$selectedPart == $targetPart">
+														<then>
+															<execute-script function="$diagramTypes['module']">
+																<with-result>
+																	<write-channel name="selectedPart"/>
+																</with-result>
+															</execute-script>
+														</then>
+													</if>
+													<execute-script function="{'module': $diagramTypes['module'], 'types': $diagramTypes['types'].filter(t -> $t != $targetPart)}">
 														<with-result>
 															<write-channel name="externalTypes"/>
 														</with-result>
@@ -698,7 +706,7 @@ if($module == null,
 												<generic-command
 													clique="delete"
 													image="css:bi bi-trash"
-													inputs="selectedPart, selectedModule"
+													inputs="targetPart, selectedModule"
 													placement="CONTEXT_MENU"
 												>
 													<label>
@@ -707,15 +715,17 @@ if($module == null,
 													</label>
 													<executability>
 														<null-input-hidden/>
-														<disabled-if expr="if($selectedPart.instanceOf(`tl.model:TLModule`), #('A module is deleted with &quot;Delete module&quot; in the model tree.'@en, 'Ein Modul wird mit &quot;Modul löschen&quot; im Modellbaum gelöscht.'@de), if($selectedPart.instanceOf(`tl.model:TLType`) &amp;&amp; $selectedPart.get(`tl.model:TLType#module`) != $selectedModule, #('A type of another module is not deleted here. Select it in the model tree to show and delete it in its own module.'@en, 'Ein Typ eines anderen Moduls wird hier nicht gelöscht. Wählen Sie ihn im Modellbaum, um ihn in seinem eigenen Modul zu zeigen und zu löschen.'@de)))"/>
+														<disabled-if expr="if($targetPart.instanceOf(`tl.model:TLModule`), #('A module is deleted with &quot;Delete module&quot; in the model tree.'@en, 'Ein Modul wird mit &quot;Modul löschen&quot; im Modellbaum gelöscht.'@de), if($targetPart.instanceOf(`tl.model:TLType`) &amp;&amp; $targetPart.get(`tl.model:TLType#module`) != $selectedModule, #('A type of another module is not deleted here. Select it in the model tree to show and delete it in its own module.'@en, 'Ein Typ eines anderen Moduls wird hier nicht gelöscht. Wählen Sie ihn im Modellbaum, um ihn in seinem eigenen Modul zu zeigen und zu löschen.'@de)))"/>
 													</executability>
-													<confirm expr="#('Delete the selected model element?'@en, 'Das ausgewählte Modellelement löschen?'@de)"/>
+													<confirm expr="#('Delete this model element?'@en, 'Dieses Modellelement löschen?'@de)"/>
 													<with-transaction>
 														<action class="com.top_logic.dev.tools.model.ModelEditAction"
 															mode="DELETE"
 														/>
+														<with-result>
+															<write-channel name="selectedPart"/>
+														</with-result>
 													</with-transaction>
-													<write-channel name="selectedPart"/>
 												</generic-command>
 											</commands>
 										</context-menu>

@@ -20,6 +20,7 @@ import test.com.top_logic.PersonManagerSetup;
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
+import com.top_logic.ai.core.tools.model.ChangeAnswers;
 import com.top_logic.ai.tool.api.AnnotatedTools;
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolGroups;
@@ -327,7 +328,7 @@ public class TestChangeDataTool extends BasicTestCase {
 				fail("A change that breaks a rule must fail the call.");
 			} catch (IllegalStateException ex) {
 				assertEquals(List.of("name"), refusedAttributes(ex.getMessage()));
-				assertContains("rolled back", ex.getMessage());
+				assertContains(ChangeAnswers.ROLLED_BACK, ex.getMessage());
 			}
 		}
 		assertNotNull(agent.getName());
@@ -344,7 +345,7 @@ public class TestChangeDataTool extends BasicTestCase {
 			_tool.changeData(failing, false, context());
 			fail("A script that fails must fail the call.");
 		} catch (IllegalStateException ex) {
-			assertContains("rolled back", ex.getMessage());
+			assertContains(ChangeAnswers.ROLLED_BACK, ex.getMessage());
 		}
 	}
 

@@ -18,6 +18,7 @@ import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.fallback.StorageWithFallback;
 import com.top_logic.model.impl.TransientObjectFactory;
 
 /**
@@ -94,6 +95,17 @@ public class EditLevel {
 			// No reaction by default.
 		}
 
+		/**
+		 * Whether this listener edits the given buffer of the observed level: holds it as a row or
+		 * as an object edited with one, so that the buffer stays registered with the validation
+		 * while this listener shows it.
+		 *
+		 * @see EditLevel#isHeld(TLObject, Listener)
+		 */
+		default boolean holds(TLObject buffer) {
+			return false;
+		}
+
 	}
 
 	private final EditLevel _parent;
@@ -144,6 +156,30 @@ public class EditLevel {
 	 */
 	public void removeListener(Listener listener) {
 		_listeners.remove(listener);
+	}
+
+	/**
+	 * Whether a {@link Listener} of this level other than the given one {@link Listener#holds(TLObject)
+	 * holds} the given buffer.
+	 *
+	 * <p>
+	 * Several editors of one object - a table and the field of the same composition, for
+	 * instance - share one level, see {@link FormControl#rowLevel()}. An editor letting go of a
+	 * buffer asks whether another one still edits it before it ends the checks of the buffer.
+	 * </p>
+	 *
+	 * @param buffer
+	 *        A buffer of this level.
+	 * @param except
+	 *        The listener asking.
+	 */
+	public boolean isHeld(TLObject buffer, Listener except) {
+		for (Listener listener : _listeners) {
+			if (listener != except && listener.holds(buffer)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -569,6 +605,11 @@ public class EditLevel {
 	/**
 	 * The attributes holding the values of the given buffer: the ones an overlay holds a value for,
 	 * the stored attributes of a new object.
+	 *
+	 * <p>
+	 * An attribute with fallback keeps its explicit value in its storage attribute, which is
+	 * contained. Its own value may be inherited and is none the object holds.
+	 * </p>
 	 */
 	static List<TLStructuredTypePart> bufferedParts(TLObject buffer) {
 		if (buffer instanceof TLObjectOverlay overlay) {
@@ -576,7 +617,7 @@ public class EditLevel {
 		}
 		List<TLStructuredTypePart> result = new ArrayList<>();
 		for (TLStructuredTypePart part : buffer.tType().getAllParts()) {
-			if (part.isDerived() || part.isAbstract()) {
+			if (part.isDerived() || part.isAbstract() || StorageWithFallback.hasFallback(part)) {
 				continue;
 			}
 			if (part instanceof TLReference reference && reference.isBackwards()) {

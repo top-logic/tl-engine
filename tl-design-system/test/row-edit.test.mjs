@@ -30,8 +30,8 @@ const MEASURE = (density) => `(() => {
   const color = (v) => { const e = document.createElement('i'); e.style.color = 'var(' + v + ')'; document.body.append(e);
     const c = getComputedStyle(e).color; e.remove(); return c; };
   const panel = document.querySelector('#ed-panel');
-  const out = { row: px('--tl-size-row'), field: px('--tl-size-row') - 2 * px('--tl-space-2xs'),
-    top: px('--tl-space-2xs') - px('--tl-border-width-sm'), emphasis: color('--tl-border-emphasis'), control: color('--tl-border-control'),
+  const out = { row: px('--tl-size-row'), field: px('--tl-size-row') - 2 * px('--tl-space-cell-inset'),
+    top: px('--tl-space-cell-inset') - px('--tl-border-width-sm'), emphasis: color('--tl-border-emphasis'), control: color('--tl-border-control'),
     interactive: color('--tl-border-interactive'), rows: {} };
   const read = {};
   for (const c of panel.querySelectorAll('#ed-read .tl-table__cell')) {
@@ -111,7 +111,7 @@ for (const density of ['normal', 'compact']) {
       const e = document.createElement('i'); e.style.cssText = 'position:absolute;width:var(--tl-border-width-sm)'; document.body.append(e);
       const bw = e.getBoundingClientRect().width; e.remove();
       const knoepfe = document.querySelectorAll('#ed-panel .tl-field-group > .tl-button, #ed-panel .tl-select__controls > .tl-button, #ed-panel .tl-compact-field > .tl-button');
-      // Ein Knopf ohne Kasten steht in der Zelle nicht (das Leeren neben dem Kalenderknopf).
+      // Ein Knopf ohne Kasten steht in der Zelle nicht (das Leeren im schmalen Datumsfeld).
       return { bw, list: [...knoepfe].filter((k) => k.getClientRects().length > 0).map((k) => {
         const f = k.closest('.tl-field-group')?.querySelector('.tl-field') ?? k.closest('.tl-field');
         const kr = k.getBoundingClientRect(), fr = f.getBoundingClientRect();

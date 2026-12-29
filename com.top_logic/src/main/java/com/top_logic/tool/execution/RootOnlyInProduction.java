@@ -8,11 +8,10 @@ package com.top_logic.tool.execution;
 import java.util.Map;
 
 import com.top_logic.base.operation.OperationMode;
-import com.top_logic.mig.html.layout.LayoutComponent;
-import com.top_logic.util.TLContext;
+import com.top_logic.tool.execution.service.ApprovalContext;
 
 /**
- * {@link ExecutabilityRule} for a developer command that is reserved for administrators in a
+ * {@link ExecutabilityCheck} for a developer command that is reserved for administrators in a
  * {@link OperationMode#PRODUCTION production} install.
  *
  * <p>
@@ -24,7 +23,7 @@ import com.top_logic.util.TLContext;
  *
  * @see IDEOnly
  */
-public class RootOnlyInProduction implements ExecutabilityRule {
+public final class RootOnlyInProduction implements ExecutabilityCheck {
 
 	/**
 	 * Singleton {@link RootOnlyInProduction} instance.
@@ -36,20 +35,8 @@ public class RootOnlyInProduction implements ExecutabilityRule {
 	}
 
 	@Override
-	public ExecutableState isExecutable(LayoutComponent aComponent, Object model, Map<String, Object> someValues) {
-		return isAllowed() ? ExecutableState.EXECUTABLE : ExecutableState.NOT_EXEC_HIDDEN;
-	}
-
-	/**
-	 * Whether the current user may execute a command guarded by this rule.
-	 *
-	 * <p>
-	 * Every user outside {@link OperationMode#PRODUCTION production} mode, only administrators in
-	 * production mode.
-	 * </p>
-	 */
-	public static boolean isAllowed() {
-		return IDEOnly.effectiveMode() != OperationMode.PRODUCTION || TLContext.isAdmin();
+	public ExecutableState isExecutable(ApprovalContext context, Object model, Map<String, Object> someValues) {
+		return DeveloperTools.isDeveloperCommandAllowed() ? ExecutableState.EXECUTABLE : ExecutableState.NOT_EXEC_HIDDEN;
 	}
 
 }

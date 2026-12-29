@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.progress;
 
+import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.util.Stoppable;
 
 /**
@@ -12,6 +13,7 @@ import com.top_logic.basic.util.Stoppable;
  * 
  * @author    <a href=mailto:kha@top-logic.com>kha</a>
  */
+@InApp
 public interface ProgressInfo extends Stoppable {
     
     /** Minimum number of seconds allowed for a refresh */

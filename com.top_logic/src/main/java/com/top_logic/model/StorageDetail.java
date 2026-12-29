@@ -8,6 +8,7 @@ package com.top_logic.model;
 import java.util.List;
 
 import com.top_logic.dob.ex.NoSuchAttributeException;
+import com.top_logic.model.access.StorageMapping;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.model.check.InstanceCheck;
 
@@ -41,6 +42,43 @@ public interface StorageDetail {
 	 */
 	default boolean canDetectValueChanges() {
 		return false;
+	}
+
+	/**
+	 * Whether the given attribute can be empty, so that "no value" is distinguishable from each
+	 * value.
+	 *
+	 * <p>
+	 * This is not the case for a single-valued attribute whose {@link StorageMapping} reads an empty
+	 * value back as some other value, see {@link StorageMapping#canHoldNoValue()}.
+	 * </p>
+	 *
+	 * @param attribute
+	 *        The attribute with this storage.
+	 */
+	default boolean canHoldNoValue(TLStructuredTypePart attribute) {
+		if (attribute.isMultiple()) {
+			return true;
+		}
+		StorageMapping<?> mapping = getValueMapping(attribute);
+		return mapping == null || mapping.canHoldNoValue();
+	}
+
+	/**
+	 * The {@link StorageMapping} converting the values of the given attribute, for an attribute with
+	 * multiple values each of its elements.
+	 *
+	 * <p>
+	 * This is the mapping of the {@link TLPrimitive} type of the attribute, unless the storage
+	 * defines one of its own.
+	 * </p>
+	 *
+	 * @param attribute
+	 *        The attribute with this storage.
+	 * @return <code>null</code>, if the values are not converted.
+	 */
+	default StorageMapping<?> getValueMapping(TLStructuredTypePart attribute) {
+		return attribute.getType() instanceof TLPrimitive primitive ? primitive.getStorageMapping() : null;
 	}
 
 	/**

@@ -8,8 +8,12 @@
  * own constant.</p>
  */
 
-/** Sets the value of a table cell into the same column of the selected rows. */
-export const ICON_TRANSFER = 'css:fa-solid fa-clone';
+/**
+ * Sets the value of a table cell into the same column of the selected rows: values going down into
+ * the rows, the glyph of the table's mode of transferring values (theme icon
+ * com.top_logic.layout.view.form.Icons.TABLE_TRANSFER_VALUES).
+ */
+export const ICON_TRANSFER = 'css:fa-solid fa-arrows-down-to-line';
 
 /** The handle an entry is dragged and moved by (select chip, column selection, value list). */
 export const ICON_HANDLE = 'css:fa-solid fa-grip-vertical';
@@ -142,6 +146,12 @@ export const ICON_PREVIOUS = 'css:fa-solid fa-chevron-left';
 
 /** The button moving to the next period, e.g. of a calendar. */
 export const ICON_NEXT = 'css:fa-solid fa-chevron-right';
+
+/** Opens the choice of a date, with or without a time of day (the date field). */
+export const ICON_CALENDAR = 'css:fa-regular fa-calendar';
+
+/** Opens the choice of a time of day (the date field editing a time). */
+export const ICON_CLOCK = 'css:fa-regular fa-clock';
 
 /** Bold text (the toolbar of the rich text editor). */
 export const ICON_BOLD = 'css:fa-solid fa-bold';

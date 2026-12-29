@@ -57,7 +57,9 @@ public class TestHtmlFunctionsScript extends AbstractSearchExpressionTest {
 				SOURCE, logo);
 
 		assertEquals("<p><img src=\"" + REF_ID_PREFIX + LOGO + "\"></p>", text.getSourceCode());
-		assertEquals(Map.of(LOGO, logo), text.getImages());
+		// An image is named by its key.
+		assertEquals(Map.of(LOGO, BinaryDataFactory.createBinaryData("other.png".getBytes(StandardCharsets.UTF_8),
+			"image/png", LOGO)), text.getImages());
 	}
 
 	public void testRoundTrip() throws Exception {

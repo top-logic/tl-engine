@@ -16,8 +16,6 @@ import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResKey.Builder;
 import com.top_logic.layout.form.values.edit.annotation.ItemDisplay;
-import com.top_logic.layout.form.values.edit.annotation.PropertyEditor;
-import com.top_logic.layout.form.values.edit.editor.InternationalizationEditor;
 import com.top_logic.model.TLObject;
 
 /**
@@ -64,10 +62,6 @@ public class ResKeyUtil extends com.top_logic.basic.util.ResKeyUtil {
 		ItemDisplay itemDisplay = TypedConfiguration.newAnnotationItem(ItemDisplay.class);
 		TypedConfiguration.updateValue(itemDisplay, "value", ItemDisplay.ItemDisplayType.MONOMORPHIC);
 		annotations.put(ItemDisplay.class, itemDisplay);
-
-		PropertyEditor editor = TypedConfiguration.newAnnotationItem(PropertyEditor.class);
-		TypedConfiguration.updateValue(editor, "value", InternationalizationEditor.class);
-		annotations.put(PropertyEditor.class, editor);
 
 		return annotations;
 	}

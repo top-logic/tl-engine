@@ -1,1 +1,2 @@
 kafkaConf.xml
+tl-kafka-classic.config.xml if-exists tl-core-classic.conf.config.xml

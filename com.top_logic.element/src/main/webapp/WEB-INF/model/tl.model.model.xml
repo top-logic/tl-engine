@@ -8,6 +8,7 @@
 					implementation-package="com.top_logic.model.impl.generated"
 					interface-package="com.top_logic.model.impl.generated"
 				/>
+				<fulltext-relevant value="false"/>
 			</annotations>
 			<types>
 				<datatype name="HistoryType"
@@ -59,6 +60,7 @@
 									<implementation class="com.top_logic.element.meta.kbbased.storage.TTypeStorage" />
 								</storage-algorithm>
 								<visibility value="hidden"/>
+								<fulltext-relevant value="false"/>
 							</annotations>
 						</reference>
 					</attributes>

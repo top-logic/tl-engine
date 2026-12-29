@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
+	<modules>
+		<module name="TestViewOfferedColumns">
+			<types>
+				<class name="Line">
+					<annotations>
+						<table name="GenericObject"/>
+						<main-properties properties="name,sku"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<property name="sku"
+							type="tl.core:String"
+						/>
+						<property name="quantity"
+							type="tl.core:Long"
+						/>
+						<property name="price"
+							type="tl.core:Double"
+						/>
+						<property name="note"
+							type="tl.core:String"
+						/>
+						<property name="variant"
+							type="tl.core:String"
+						/>
+						<property name="color"
+							type="tl.core:String"
+						/>
+						<property name="size"
+							type="tl.core:String"
+						/>
+						<property name="weight"
+							type="tl.core:Double"
+						/>
+						<property name="internalNote"
+							type="tl.core:String"
+						>
+							<annotations>
+								<visibility value="hidden"/>
+							</annotations>
+						</property>
+					</attributes>
+				</class>
+				<class name="Order">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<reference name="lines"
+							composite="true"
+							multiple="true"
+							ordered="true"
+							type="Line"
+						/>
+						<reference name="extraLines"
+							composite="true"
+							multiple="true"
+							ordered="true"
+							type="Line"
+						/>
+						<reference name="favorites"
+							multiple="true"
+							type="Line"
+						/>
+					</attributes>
+				</class>
+			</types>
+		</module>
+	</modules>
+</model>

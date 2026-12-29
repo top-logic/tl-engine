@@ -208,7 +208,7 @@ public class TestLayoutProblems extends FormComponent {
 			@Override
 			public void valueChanged(FormField field, Object oldValue, Object newValue) {
 				DisplayContext context = DefaultDisplayContext.getDisplayContext();
-				FrameScope frameScope = context.getLayoutContext().getMainLayout().getEnclosingFrameScope();
+				FrameScope frameScope = MainLayout.getMainLayout(context.getLayoutContext()).getEnclosingFrameScope();
 				try {
 					Thread.sleep(2000);
 				} catch (InterruptedException ex) {

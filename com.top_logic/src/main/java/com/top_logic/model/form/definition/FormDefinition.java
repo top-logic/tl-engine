@@ -6,16 +6,15 @@
 package com.top_logic.model.form.definition;
 
 import com.top_logic.basic.config.annotation.TagName;
-import com.top_logic.model.form.implementation.FormDefinitionTemplateProvider;
 
 /**
  * Definition of a form.
  * 
- * @see FormDefinitionTemplateProvider
+ * @see FormElementDisplay
  * 
  * @author <a href="mailto:iwi@top-logic.com">Isabell Wittich</a>
  */
 @TagName("form")
-public interface FormDefinition extends ContainerDefinition<FormDefinitionTemplateProvider> {
+public interface FormDefinition extends ContainerDefinition<FormDefinitionDisplay> {
 	// has no extra attributes
 }

@@ -19,6 +19,10 @@
       <groupId>com.top-logic</groupId>
       <artifactId>tl-core</artifactId>
     </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-core-classic</artifactId>
+    </dependency>
     <!--
       The React view layer: ReactViewComponent builds a view's control tree and registers it as
       the React window of the classic window. tl-chat brings both in already; they are named
@@ -56,6 +60,12 @@
     <dependency>
       <groupId>com.top-logic</groupId>
       <artifactId>tl-core</artifactId>
+      <type>test-jar</type>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-core-classic</artifactId>
       <type>test-jar</type>
       <scope>test</scope>
     </dependency>

@@ -8,21 +8,27 @@ package com.top_logic.tool.export.tableview;
 import com.top_logic.layout.ResourceProvider;
 import com.top_logic.layout.provider.LabelResourceProvider;
 import com.top_logic.layout.provider.MetaLabelProvider;
-import com.top_logic.layout.table.TableModel;
-import com.top_logic.layout.table.model.Column;
 import com.top_logic.tool.export.ExcelCellRenderer;
+import com.top_logic.tool.export.ExcelCellRenderer.ColumnContext;
 import com.top_logic.tool.export.ExcelCellRenderer.RenderContext;
 
 /**
  * {@link RenderContext} of a cell of a {@link com.top_logic.table.TableView} export.
  *
  * <p>
- * Such an export runs over no {@link TableModel}: {@link #model()} and {@link #modelColumn()} are
- * {@code null}, and an {@link ExcelCellRenderer} renders from the {@link #getCellValue() cell
- * value} alone.
+ * An {@link ExcelCellRenderer} renders from the {@link #getCellValue() cell value} alone.
  * </p>
  */
 final class ViewRenderContext implements RenderContext {
+
+	/**
+	 * The {@link ColumnContext} of every column.
+	 *
+	 * <p>
+	 * Labels the elements of a collection value as a single value is labelled.
+	 * </p>
+	 */
+	static final ColumnContext COLUMN = () -> LabelResourceProvider.toResourceProvider(MetaLabelProvider.INSTANCE);
 
 	private final Object _customContext;
 
@@ -53,16 +59,6 @@ final class ViewRenderContext implements RenderContext {
 	}
 
 	@Override
-	public TableModel model() {
-		return null;
-	}
-
-	@Override
-	public Column modelColumn() {
-		return null;
-	}
-
-	@Override
 	public int excelColumn() {
 		return _excelColumn;
 	}
@@ -89,8 +85,7 @@ final class ViewRenderContext implements RenderContext {
 
 	@Override
 	public ResourceProvider resourceProvider() {
-		// Labels the elements of a collection value as a single value is labelled.
-		return LabelResourceProvider.toResourceProvider(MetaLabelProvider.INSTANCE);
+		return COLUMN.resourceProvider();
 	}
 
 }

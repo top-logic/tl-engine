@@ -52,3 +52,15 @@ export function replace(name: string, component: ComponentType<TLCellProps>): vo
 export function getComponent(name: string): ComponentType<TLCellProps> | undefined {
   return _replacements.get(name) ?? _components.get(name);
 }
+
+/**
+ * Returns the component registered with {@link register} under the given module name, disregarding
+ * a replacement registered with {@link replace}; undefined if there is none.
+ *
+ * <p>This is for an adapter that renders a state it does not reproduce with the component it
+ * replaces, e.g. the adapter of a select field that draws the field as a list but not as the button
+ * opening one: it hands the state to the registered component instead of rendering it otherwise.</p>
+ */
+export function getRegisteredComponent(name: string): ComponentType<TLCellProps> | undefined {
+  return _components.get(name);
+}

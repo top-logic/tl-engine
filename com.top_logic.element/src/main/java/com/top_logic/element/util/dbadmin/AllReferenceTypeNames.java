@@ -13,14 +13,13 @@ import java.util.stream.Stream;
 import com.top_logic.basic.db.schema.setup.config.SchemaConfiguration;
 import com.top_logic.basic.func.Function0;
 import com.top_logic.dob.schema.config.MetaObjectName;
-import com.top_logic.layout.form.declarative.DeclarativeFormBuilder;
 import com.top_logic.layout.form.values.DeclarativeFormOptions;
 
 /**
  * Resolves reference target type names including alternative types.
  * 
  * @see AllTableNames
- * @see DeclarativeFormBuilder#CONTEXT
+ * @see DeclarativeFormOptions#CONTEXT
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
@@ -33,7 +32,7 @@ public class AllReferenceTypeNames extends Function0<List<String>> {
 	 *
 	 */
 	public AllReferenceTypeNames(DeclarativeFormOptions options) {
-		_schema = (SchemaConfiguration) options.get(DeclarativeFormBuilder.CONTEXT);
+		_schema = (SchemaConfiguration) options.get(DeclarativeFormOptions.CONTEXT);
 	}
 
 	@Override

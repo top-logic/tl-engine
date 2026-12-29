@@ -15,6 +15,7 @@ import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.RecordedCommand;
 import com.top_logic.layout.react.control.common.BadgeDisplay;
+import com.top_logic.layout.react.control.upload.FileChooserDisplay;
 import com.top_logic.layout.react.state.ButtonState;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.error.TopLogicException;
@@ -77,6 +78,7 @@ public class ReactButtonControl extends ReactControl {
 	 */
 	public ReactButtonControl(ReactContext context, CommandModel model) {
 		this(context, model, "TLButton");
+		setFileChooser(FileChooserDisplay.of(model));
 	}
 
 	/**
@@ -102,6 +104,8 @@ public class ReactButtonControl extends ReactControl {
 		setTooltip(model.getTooltip());
 		setBadge(model.getBadge());
 		setKeyGesture(model.getKeyGesture());
+		// The command's own key is shown; a key set later by convention (markAsDefault()) is not.
+		setKeyHint(model.getKeyGesture() != null);
 		_requestedDisplay = model.getDisplayMode();
 		setDisplayMode(offered(model, _requestedDisplay, true));
 		setCssClasses(model.getCssClasses());
@@ -129,6 +133,19 @@ public class ReactButtonControl extends ReactControl {
 		}
 		_requestedDisplay = containerDefault;
 		setDisplayMode(offered(_model, containerDefault, false));
+	}
+
+	/**
+	 * Tells this button that nothing around it takes files dropped for its command, so that the
+	 * button itself does, if its command takes dropped files.
+	 *
+	 * <p>
+	 * Not called by a panel, window or list, which takes the files anywhere on it for all of its
+	 * commands.
+	 * </p>
+	 */
+	public void setDropSurface() {
+		// A command that is no upload takes no files.
 	}
 
 	/**
@@ -248,6 +265,19 @@ public class ReactButtonControl extends ReactControl {
 	}
 
 	/**
+	 * Sets whether this button shows its {@link #setKeyGesture(KeyStroke) key gesture} to the user,
+	 * in its tooltip and its menu entry.
+	 *
+	 * <p>
+	 * A key configured for the command is shown, a key the button gets by convention (see
+	 * {@link #markAsDefault()}) is not.
+	 * </p>
+	 */
+	public void setKeyHint(boolean keyHint) {
+		putState(ButtonState.KEY_HINT__PROP, keyHint ? Boolean.TRUE : null);
+	}
+
+	/**
 	 * Marks this button as the dialog's default action.
 	 *
 	 * <p>
@@ -325,6 +355,19 @@ public class ReactButtonControl extends ReactControl {
 	 */
 	public void setNavigateNewWindow(boolean newWindow) {
 		putState(ButtonState.NAVIGATE_NEW_WINDOW__PROP, newWindow ? Boolean.TRUE : null);
+	}
+
+	/**
+	 * Sets the file chooser a click on this button opens, for a button whose action uploads files;
+	 * {@code null} for none.
+	 *
+	 * @see com.top_logic.layout.react.control.upload.FileRequest
+	 */
+	public void setFileChooser(FileChooserDisplay chooser) {
+		if (chooser == null && getState(ButtonState.FILE_CHOOSER__PROP) == null) {
+			return;
+		}
+		putState(ButtonState.FILE_CHOOSER__PROP, chooser == null ? null : chooser.toState());
 	}
 
 	private void putImageState(ThemeImage image) {

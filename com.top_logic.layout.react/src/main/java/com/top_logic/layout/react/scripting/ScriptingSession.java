@@ -12,13 +12,19 @@ import java.util.Map;
 import java.util.TreeMap;
 
 import com.top_logic.layout.react.I18NConstants;
+import com.top_logic.layout.react.UploadHandler;
 import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ReactCommand;
 import com.top_logic.layout.react.control.ReactCommandTarget;
+import com.top_logic.layout.react.control.ReactCommands;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.identity.ControlReferences;
 import com.top_logic.layout.react.control.identity.ObjectIdTranslation;
 import com.top_logic.layout.react.control.identity.ProjectionMode;
+import com.top_logic.layout.react.control.upload.FileRequest;
+import com.top_logic.layout.react.control.upload.FileRequestUploadArguments;
+import com.top_logic.layout.react.control.upload.UploadArguments;
+import com.top_logic.layout.react.control.upload.UploadSupport;
 import com.top_logic.layout.react.scripting.ScriptingTreeProjector.Node;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.tool.execution.ExecutableState;
@@ -64,6 +70,21 @@ public final class ScriptingSession implements ControlReferences {
 	 * Member of the {@link #observeActions() affordance-first view} listing the actionable nodes.
 	 */
 	public static final String ACTIONS = "actions";
+
+	/**
+	 * Address of the most recently opened {@link FileRequest} of the window: the files a dispatched
+	 * command has asked for.
+	 *
+	 * <p>
+	 * While one is open, the {@link #observe() observation} shows a node at this address below the
+	 * {@link #ROOT}. It is served by the command {@link UploadArguments#COMMAND_NAME} with
+	 * {@link FileRequestUploadArguments}, or ended by {@link FileRequest#CMD_CANCEL}.
+	 * </p>
+	 */
+	public static final String FILE_REQUEST = ROOT + "fileRequest";
+
+	/** The role of the {@link #FILE_REQUEST} node. */
+	private static final String FILE_REQUEST_ROLE = "fileRequest";
 
 	private final ReactControl _root;
 
@@ -145,6 +166,14 @@ public final class ScriptingSession implements ControlReferences {
 			String address = ScriptingTreeProjector.join(ROOT, segments.get(i));
 			rootViews.add(ScriptingTreeProjector.project(roots.get(i), address, mode));
 		}
+		FileRequest request = fileRequest(null);
+		if (request != null) {
+			Map<String, Object> state = new LinkedHashMap<>(request.getChooser().toState());
+			state.put(UploadSupport.MAX_UPLOAD_SIZE, Long.valueOf(request.maxUploadSize()));
+			rootViews.add(new ScriptingNodeView(FILE_REQUEST, FILE_REQUEST_ROLE, null, null, state,
+				List.of(ScriptingTreeProjector.uploadAction(request), ScriptingAction.of(FileRequest.CMD_CANCEL)),
+				List.of()));
+		}
 		return new ScriptingNodeView(ROOT, "app", null, null, Map.of(), List.of(), rootViews);
 	}
 
@@ -205,7 +234,8 @@ public final class ScriptingSession implements ControlReferences {
 	 *
 	 * @param address
 	 *        An address as produced by {@link #observe()} (e.g. {@code "/form/button[Submit]"}).
-	 * @return The control at that address, or {@code null} for the synthetic {@link #ROOT}.
+	 * @return The control at that address, or {@code null} for the synthetic {@link #ROOT} and an
+	 *         open {@link #FILE_REQUEST}, which are no controls.
 	 * @throws IllegalArgumentException
 	 *         If no control matches the address, or the address designates an
 	 *         {@link com.top_logic.layout.react.control.ScriptingItem item} rather than a control.
@@ -236,13 +266,14 @@ public final class ScriptingSession implements ControlReferences {
 	 *
 	 * @param address
 	 *        An address as produced by {@link #observe(ProjectionMode)}.
-	 * @return The node at that address, or {@code null} for the synthetic {@link #ROOT}.
+	 * @return The node at that address, or {@code null} for the synthetic {@link #ROOT} and an open
+	 *         {@link #FILE_REQUEST}.
 	 * @throws IllegalArgumentException
 	 *         If no node matches the address.
 	 */
 	public Node resolveNode(String address) {
 		List<String> segments = splitAddress(address);
-		if (segments.isEmpty()) {
+		if (segments.isEmpty() || (FILE_REQUEST.equals(address) && fileRequest(null) != null)) {
 			return null;
 		}
 
@@ -280,7 +311,8 @@ public final class ScriptingSession implements ControlReferences {
 	 * @param address
 	 *        The address of the target control.
 	 * @param command
-	 *        The command ID (an advertised {@link ScriptingAction#command()}).
+	 *        The command ID (an advertised {@link ScriptingAction#command()}), e.g.
+	 *        {@link UploadArguments#COMMAND_NAME} to upload files.
 	 * @param arguments
 	 *        The command arguments, or an empty map.
 	 * @return The reply of the command's handler, <code>null</code> if it replies nothing, see
@@ -292,7 +324,7 @@ public final class ScriptingSession implements ControlReferences {
 	 *         a failure the user can act on.
 	 */
 	public DataObject act(String address, String command, Map<String, Object> arguments) {
-		return execute(target(address), address, command, arguments);
+		return execute(commandTarget(address, arguments), address, command, arguments);
 	}
 
 	/**
@@ -307,12 +339,18 @@ public final class ScriptingSession implements ControlReferences {
 	 * </p>
 	 *
 	 * <p>
+	 * The command {@link UploadArguments#COMMAND_NAME} uploads files to an {@link UploadHandler}, see
+	 * {@link UploadSupport#upload(ReactCommandTarget, UploadArguments)}. Files a command asks for are
+	 * expected as an upload to {@link #FILE_REQUEST}.
+	 * </p>
+	 *
+	 * <p>
 	 * A command the control does not have at all is a mistake of the consumer, which is told so in
 	 * the language of the user, naming the command and the address it was sent to.
 	 * </p>
 	 *
 	 * @param target
-	 *        The control to dispatch to.
+	 *        The control or {@link FileRequest} to dispatch to.
 	 * @param address
 	 *        The address the consumer designated the control by, for the refusal of an unknown
 	 *        command.
@@ -326,17 +364,85 @@ public final class ScriptingSession implements ControlReferences {
 	 *         {@link CommandErrors#notExecutable(ExecutableState) refusal} of a command that is not
 	 *         executable, or the failure of the command.
 	 */
-	public static DataObject execute(ReactControl target, String address, String command,
+	public static DataObject execute(ReactCommandTarget target, String address, String command,
 			Map<String, Object> arguments) {
-		if (!target.commandNames().contains(command)) {
-			throw new TopLogicException(
-				I18NConstants.ERROR_UNKNOWN_COMMAND__COMMAND_ADDRESS.fill(command, address));
+		if (isUpload(target, command)) {
+			return upload(target, ReactCommands.bind(((UploadHandler) target).uploadArgumentsType(), arguments));
 		}
+		if (target instanceof ReactControl control) {
+			if (!control.commandNames().contains(command)) {
+				throw unknownCommand(command, address);
+			}
+			checkExecutable(control, command);
+		} else if (!FileRequest.CMD_CANCEL.equals(command)) {
+			throw unknownCommand(command, address);
+		}
+		try (FileRequest.Collector files = new FileRequest.Collector(address)) {
+			try {
+				return target.executeCommand(command, arguments == null ? Map.of() : arguments);
+			} catch (RuntimeException | Error ex) {
+				files.discard();
+				throw ex;
+			}
+		}
+	}
+
+	private static boolean isUpload(ReactCommandTarget target, String command) {
+		return UploadArguments.COMMAND_NAME.equals(command) && target instanceof UploadHandler;
+	}
+
+	private static TopLogicException unknownCommand(String command, String address) {
+		return new TopLogicException(I18NConstants.ERROR_UNKNOWN_COMMAND__COMMAND_ADDRESS.fill(command, address));
+	}
+
+	private static void checkExecutable(ReactControl target, String command) {
 		ExecutableState state = target.scriptingCommandState(command);
 		if (!state.isExecutable()) {
 			throw CommandErrors.notExecutable(state);
 		}
-		return target.executeCommand(command, arguments == null ? Map.of() : arguments);
+	}
+
+	/** Uploads files to the given {@link UploadHandler}, unless it currently takes none. */
+	private static DataObject upload(ReactCommandTarget target, UploadArguments arguments) {
+		if (target instanceof ReactControl control) {
+			checkExecutable(control, UploadArguments.COMMAND_NAME);
+		}
+		return UploadSupport.upload(target, arguments);
+	}
+
+	private FileRequest fileRequest(String opener) {
+		return _queue == null ? null : _queue.getFileRequest(opener);
+	}
+
+	/**
+	 * What a command with the given arguments sent to the given address is dispatched to: the
+	 * {@link #target(String) control} at the address, or the open {@link #FILE_REQUEST}.
+	 *
+	 * @param address
+	 *        The address of the target.
+	 * @param arguments
+	 *        The arguments, which may name the
+	 *        {@link FileRequestUploadArguments#getOpenedBy() opener} of a file request, {@code null}
+	 *        for none.
+	 * @return The target, never {@code null}.
+	 * @throws IllegalArgumentException
+	 *         If the address does not resolve to a target.
+	 */
+	public ReactCommandTarget commandTarget(String address, Map<String, Object> arguments) {
+		Object opener = arguments == null ? null : arguments.get(FileRequestUploadArguments.OPENED_BY);
+		return commandTarget(address, opener instanceof String openerAddress ? openerAddress : null);
+	}
+
+	private ReactCommandTarget commandTarget(String address, String opener) {
+		if (!FILE_REQUEST.equals(address)) {
+			return target(address);
+		}
+		FileRequest request = fileRequest(opener);
+		if (request == null) {
+			throw new IllegalArgumentException("No command is asking for files"
+				+ (opener == null ? "." : " that was sent to '" + opener + "'."));
+		}
+		return request;
 	}
 
 	/**
@@ -395,9 +501,46 @@ public final class ScriptingSession implements ControlReferences {
 			}
 			return null;
 		}
+		if (step instanceof UploadArguments upload) {
+			ReactCommandTarget target = commandTarget(step.getAddress(),
+				step instanceof FileRequestUploadArguments request ? request.getOpenedBy() : null);
+			if (!isUpload(target, step.getName())) {
+				throw unknownCommand(step.getName(), step.getAddress());
+			}
+			return upload(target, target instanceof ReactControl control
+				? (UploadArguments) ObjectIdTranslation.withIds(upload, control, this)
+				: upload);
+		}
 		ReactControl target = target(step.getAddress());
 		return execute(target, step.getAddress(), step.getName(),
 			ObjectIdTranslation.keysToIds(step, target, this));
+	}
+
+	/**
+	 * Replays a recorded command given by its address, its name and its
+	 * {@link ReactCommands#arguments(ReactCommand) arguments}, the form a script is exchanged in.
+	 *
+	 * <p>
+	 * Objects may be named by their keys, as recorded, or by the ids of this session.
+	 * </p>
+	 *
+	 * @return The reply of the command's handler, <code>null</code> if it replies nothing.
+	 *
+	 * @see #replay(ReactCommand)
+	 */
+	public DataObject replay(String address, String command, Map<String, Object> arguments) {
+		ReactCommandTarget target = commandTarget(address, arguments);
+		ReactCommand step;
+		if (isUpload(target, command)) {
+			step = ReactCommands.bind(((UploadHandler) target).uploadArgumentsType(), arguments);
+			step.setName(command);
+		} else if (target instanceof ReactControl control && control.scriptingCommandArgsType(command) != null) {
+			step = control.commandItem(command, arguments);
+		} else {
+			return execute(target, address, command, arguments);
+		}
+		step.setAddress(address);
+		return replay(step);
 	}
 
 	/**

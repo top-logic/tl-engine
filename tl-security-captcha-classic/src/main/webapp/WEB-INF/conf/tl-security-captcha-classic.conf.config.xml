@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<application xmlns:config="http://www.top-logic.com/ns/config/6.0">
+	<services>
+		<!--
+			The ALTCHA web component (script of tl-security-captcha) and the script connecting it with
+			the field on the server.
+		-->
+		<config service-class="com.top_logic.gui.JSFileCompiler">
+			<instance>
+				<files>
+					<file resource="tl-security-captcha.js"/>
+				</files>
+				<additional-files>
+					<file resource="/script/altcha.js"
+						type="module"
+					/>
+				</additional-files>
+			</instance>
+		</config>
+	</services>
+</application>

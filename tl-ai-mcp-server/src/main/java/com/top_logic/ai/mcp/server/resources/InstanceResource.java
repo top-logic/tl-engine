@@ -14,14 +14,8 @@ import com.top_logic.ai.mcp.server.authentication.McpCaller;
 import com.top_logic.ai.mcp.server.publication.McpResourceContents;
 import com.top_logic.ai.mcp.server.publication.McpResourceTemplateDefinition;
 import com.top_logic.ai.mcp.server.util.JsonResponseBuilder;
-import com.top_logic.basic.IdentifierUtil;
-import com.top_logic.basic.TLID;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.common.json.gstream.JsonWriter;
-import com.top_logic.knowledge.objects.KnowledgeObject;
-import com.top_logic.knowledge.service.KnowledgeBase;
-import com.top_logic.knowledge.service.PersistencyLayer;
-import com.top_logic.knowledge.wrap.WrapperFactory;
 import com.top_logic.model.ModelKind;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.TLObject;
@@ -32,6 +26,7 @@ import com.top_logic.ai.core.representation.AgentRepresentation;
 import com.top_logic.ai.core.representation.AgentRepresentations;
 import com.top_logic.ai.core.representation.AgentRepresentations.Level;
 import com.top_logic.ai.core.security.ReadFilter;
+import com.top_logic.ai.core.tools.model.TidResolver;
 import com.top_logic.util.Resources;
 
 /**
@@ -168,33 +163,12 @@ public class InstanceResource {
 	 */
 	private static List<McpResourceContents> readInstance(ReadFilter readFilter, String tid, String uri) {
 		try {
-
-			String[] split = tid.split(":");
-			String typeName = split[0];
-			String id = split[1];
-
-			// Convert string TID to TLID
-			TLID tlid = IdentifierUtil.fromExternalForm(id);
-
-			// Get the knowledge base
-			KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
-
-			// Since we don't know the type, we need to search through all types
-			KnowledgeObject ko = kb.getKnowledgeObject(typeName, tlid);
-
-			if (ko == null) {
-				return createErrorResult(uri, "Object with TID '" + tid + "' not found");
-			}
-
-			// Wrap it as a TLObject
-			TLObject tlObject = WrapperFactory.getWrapper(ko);
-
-			if (!readFilter.canDiscover(tlObject)) {
-				// Deliberately the same answer as a TID that resolves to nothing. Saying "you may
-				// not see this one" would confirm that an object with this TID exists, which is
-				// itself a disclosure - the same rule ReadFilter follows in the value of a reference,
-				// where the placeholder of such an object says nothing about it.
-				return createErrorResult(uri, "Object with TID '" + tid + "' not found");
+			TLObject tlObject;
+			try {
+				// An object the account may not discover is refused like one that does not exist.
+				tlObject = TidResolver.resolveDiscoverable(tid, readFilter.security());
+			} catch (IllegalArgumentException ex) {
+				return createErrorResult(uri, ex.getMessage());
 			}
 
 			// Build JSON response with the attributes the calling account may read

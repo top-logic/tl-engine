@@ -2,7 +2,7 @@
 // components render with, the styling properties of the TopLogic components.
 
 import React from 'react';
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { CSS_LAYER, STYLE_ELEMENT_ID, DS, MODE_ATTRIBUTE } from './themeProperties';
 
@@ -84,6 +84,20 @@ function replacedNames(replace: { mock: { calls: unknown[][] } }): unknown[] {
   return replace.mock.calls.map(call => call[0]);
 }
 
+/**
+ * The time a test loading the module under test may take. {@link load} evaluates the module with the
+ * adapters of all parts and components and Material UI below them afresh; on a machine busy with
+ * other builds that alone can take longer than the default timeout of a test.
+ */
+const LOAD_TIMEOUT_MS = 30_000;
+
+// The first import also transforms all these modules, which the later imports then reuse: done once
+// here, with a time of its own, instead of in whichever test comes first.
+beforeAll(async () => {
+  await import('./install');
+  await import('@mui/material/styles');
+}, 2 * LOAD_TIMEOUT_MS);
+
 beforeEach(() => {
   vi.clearAllMocks();
 });
@@ -118,7 +132,7 @@ describe('installMui', () => {
     expect(replacedNames(replace)).not.toContain('TLAvatar');
     replacePart.mock.calls.forEach(([, adapter]) => expect(adapter).toBeTypeOf('function'));
     replace.mock.calls.forEach(([, adapter]) => expect(adapter).toBeTypeOf('function'));
-  });
+  }, LOAD_TIMEOUT_MS);
 
   it('replaces all parts and components for the selection "all"', async () => {
     const { installMui, COMPONENT_NAMES, ALL_COMPONENTS, replace, replacePart } = await load();
@@ -126,7 +140,7 @@ describe('installMui', () => {
     installMui({ theme: {}, replace: ALL_COMPONENTS });
 
     expect([...replacedNames(replacePart), ...replacedNames(replace)]).toEqual([...COMPONENT_NAMES]);
-  });
+  }, LOAD_TIMEOUT_MS);
 
   it('replaces exactly the selected parts and components', async () => {
     const { installMui, replace, replacePart } = await load();

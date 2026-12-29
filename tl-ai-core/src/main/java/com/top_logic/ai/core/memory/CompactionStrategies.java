@@ -60,7 +60,6 @@ public final class CompactionStrategies {
 			Logger.warn("No default model available, falling back to truncation.", CompactionStrategies.class);
 			return new TruncatingStrategy();
 		}
-		String defaultModel = target.model();
 		LLMProvider provider;
 		try {
 			provider = registry.buildProvider(target);
@@ -69,6 +68,7 @@ public final class CompactionStrategies {
 				+ ex.getMessage(), CompactionStrategies.class);
 			return new TruncatingStrategy();
 		}
-		return new SummarizingStrategy(provider, defaultModel, SUMMARIZATION_MAX_OUTPUT_TOKENS);
+		return new SummarizingStrategy(provider, registry.getProviderId(target), target,
+			SUMMARIZATION_MAX_OUTPUT_TOKENS);
 	}
 }

@@ -10,6 +10,7 @@
 <p>The optional <code class="hljs inlineCode">author</code> parameter restricts the result to changes committed by the given account.</p>
 <p>The optional <code class="hljs inlineCode">includeTechnical</code> flag controls whether change sets that represent a purely technical change (one that does not reflect in the model) are also reported.</p>
 <p>The optional <code class="hljs inlineCode">excludedModules</code> parameter is a collection of modules whose changes must not be regarded. Each element may be either a <code class="hljs inlineCode">TLModule</code> reference or a module name as a string.</p>
+<p>An old or new value that can no longer be read, e.g. a stored script referencing a type that has been deleted since, is replaced by a marker, whose label contains the reason. All other values and changes are returned as usual.</p>
 <h2>Access rights</h2>
 <p>The change log is not filtered by access rights: it contains the attribute values of every changed object.</p>
 <p>To show changes to a user who may not call the function, an application calls <code class="hljs inlineCode">changeLog</code> in a privileged function of the configured TL-Script functions and restricts every commit with <code class="hljs inlineCode">changeSetRestrict</code> to what the user may see. A commit with changes the user may not see is marked as incomplete (<code class="hljs inlineCode">tl.changelog:ChangeSet#incomplete</code>) and cannot be reverted. The engine ships such a function for the view "My latest changes":</p>

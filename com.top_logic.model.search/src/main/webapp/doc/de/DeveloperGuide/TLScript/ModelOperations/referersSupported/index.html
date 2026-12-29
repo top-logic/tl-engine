@@ -1,0 +1,39 @@
+<h2>Syntax</h2>
+
+<pre><code>$reference.referersSupported()
+</code></pre>
+
+<h2>Beschreibung</h2>
+
+<p>Pr&uuml;ft, ob <a class="tlObject" data-custom="true" href="?page=referers&amp;uuid=d65db4fb-3c0e-4a80-9c6e-76fb177a0903">referers()</a> die Objekte finden kann, die &uuml;ber die angegebene Referenz auf ein Objekt verweisen, ohne sie zu suchen.</p>
+
+<p>Ob eine Referenz r&uuml;ckw&auml;rts navigiert werden kann, h&auml;ngt von ihrer Speicherung ab. Eine berechnete oder abfragebasierte Referenz kann es nicht. F&uuml;r eine solche Referenz scheitert <code class="hljs inlineCode">referers()</code> mit einem Fehler, statt eine leere Menge zu liefern. Ein Skript, das &uuml;ber alle Referenzen des Modells geht, z.&nbsp;B. um ein Objekt in allen Referenzen zu ersetzen, &uuml;berspringt diese Referenzen mit <code class="hljs inlineCode">referersSupported()</code>.</p>
+
+<h2>Parameter</h2>
+
+<table class="tlDocTable">
+	<thead>
+		<tr><th>Name</th><th>Typ</th><th>Beschreibung</th><th>Pflicht</th><th>Standardwert</th></tr>
+	</thead>
+	<tbody>
+		<tr><td>reference</td><td>Referenz</td><td>Die zu pr&uuml;fende Referenz. Ein Wert, der keine Referenz ist, ist ein Fehler.</td><td>ja</td><td> </td></tr>
+	</tbody>
+</table>
+
+<h2>R&uuml;ckgabewert</h2>
+
+<p><span style="color:#3498db"><strong>Typ:</strong></span> Wahrheitswert</p>
+
+<p><code class="hljs inlineCode">true</code>, wenn <code class="hljs inlineCode">referers()</code> die Referenz r&uuml;ckw&auml;rts navigieren kann, sonst <code class="hljs inlineCode">false</code>. F&uuml;r <code class="hljs inlineCode">null</code> ist das Ergebnis <code class="hljs inlineCode">false</code>.</p>
+
+<h2>Beispiele</h2>
+
+<h3>Ein Objekt in allen Referenzen ersetzen</h3>
+
+<pre><code>all(`tl.model:TLReference`)
+    .filter(r -&gt; $r.get(`tl.model:TLReference#type`) == `my.module:Item`)
+    .filter(r -&gt; !$r.get(`tl.model:TLReference#multiple`))
+    .filter(r -&gt; $r.referersSupported())
+    .foreach(r -&gt; $old.referers($r).foreach(u -&gt; $u.set($r, $new)))</code></pre>
+
+<p><span style="color:#3498db"><strong>Ausgabe:</strong></span> Jede einwertige Referenz auf den Typ <code class="hljs inlineCode">my.module:Item</code>, die das Objekt <code class="hljs inlineCode">$old</code> enth&auml;lt, enth&auml;lt stattdessen das Objekt <code class="hljs inlineCode">$new</code>. Referenzen, die nicht r&uuml;ckw&auml;rts navigiert werden k&ouml;nnen, werden &uuml;bersprungen.</p>

@@ -6,6 +6,7 @@
 package test.com.top_logic.layout.view.model;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -23,9 +24,10 @@ import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.channel.ChannelVetoException;
-import com.top_logic.layout.view.channel.DefaultViewChannel;
+import com.top_logic.layout.view.channel.DerivedViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.form.StateHandler;
+import com.top_logic.layout.view.model.ChannelObjects;
 import com.top_logic.layout.view.model.TableSelectionBinding;
 import com.top_logic.table.Column;
 import com.top_logic.table.Selection;
@@ -72,9 +74,22 @@ public class TestTableSelectionBinding extends TestCase {
 	/** A row of the table selecting any number of rows. */
 	private static final String M2 = "m2";
 
+	/** Represents every row but {@link #M2} on the channel. */
+	private static final ChannelObjects WITHOUT_M2 = new ChannelObjects() {
+		@Override
+		public Object toChannel(Object key) {
+			return M2.equals(key) ? null : key;
+		}
+
+		@Override
+		public Object fromChannel(Object channelObject) {
+			return channelObject;
+		}
+	};
+
 	private ReactContext _context;
 
-	private ViewChannel _channel;
+	private DroppingViewChannel _channel;
 
 	private ListRowSource<String> _rowsA;
 
@@ -99,7 +114,7 @@ public class TestTableSelectionBinding extends TestCase {
 		super.setUp();
 
 		_context = new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test"));
-		_channel = new DefaultViewChannel("selection");
+		_channel = new DroppingViewChannel("selection");
 
 		_rowsA = rows(A1, A2);
 		_tableA = table(_rowsA);
@@ -326,7 +341,7 @@ public class TestTableSelectionBinding extends TestCase {
 			assertEquals(Set.of(deleted), table.getSelectedKeys());
 
 			deleted.markDeleted();
-			_channel.set(null);
+			_channel.drop(null);
 
 			assertEquals("The announced deletion asks for no selection.", Set.of(deleted),
 				table.getSelectedKeys());
@@ -337,6 +352,65 @@ public class TestTableSelectionBinding extends TestCase {
 
 			assertEquals("The deleted row is gone from the selection.", Set.of(), table.getSelectedKeys());
 			assertNull("Nothing of the selection is left.", _channel.get());
+		} finally {
+			binding.dispose();
+		}
+	}
+
+	/**
+	 * Tests that a command deleting the object of a selected row and clearing the channel
+	 * afterwards leaves nothing selected, while the channel dropping the deleted object on its own
+	 * leaves the rest of the selection - also a row the channel does not name.
+	 */
+	public void testClearedAfterDeletionWithUnpublishedRow() {
+		assertEquals("The drop only announces the deletion.", 1, selectedAfterDeletion(false));
+		assertEquals("The written value asks for no selection.", 0, selectedAfterDeletion(true));
+	}
+
+	/**
+	 * Selects a row together with one that has no representation on the channel, deletes the object
+	 * of the former and refreshes the table.
+	 *
+	 * @param cleared
+	 *        Whether the channel is cleared by a writer, instead of dropping the deleted object on
+	 *        its own.
+	 * @return The number of rows selected in the end.
+	 */
+	private int selectedAfterDeletion(boolean cleared) {
+		DeletableItem deleted = new DeletableItem("deleted");
+		DeletableItem added = new DeletableItem("added");
+		ListRowSource<Object> rows = objectRows(deleted, added);
+		TableViewControl<Object> table = objectTable(rows, SelectionMode.MULTI);
+		TableSelectionBinding binding = new TableSelectionBinding(table, _channel, new ChannelObjects() {
+			@Override
+			public Object toChannel(Object key) {
+				return key == added ? null : key;
+			}
+
+			@Override
+			public Object fromChannel(Object channelObject) {
+				return channelObject;
+			}
+		});
+		try {
+			table.selectRows(Set.of(deleted, added));
+			assertEquals(deleted, _channel.get());
+
+			deleted.markDeleted();
+			if (cleared) {
+				_channel.set(null);
+				assertEquals(Set.of(), table.getSelectedKeys());
+			} else {
+				_channel.drop(null);
+				assertEquals(Set.of(deleted, added), table.getSelectedKeys());
+			}
+
+			rows.setElements(new ArrayList<>(List.of(added)));
+			table.refreshData();
+			binding.rowsRefreshed();
+
+			assertNull(_channel.get());
+			return table.getSelectedKeys().size();
 		} finally {
 			binding.dispose();
 		}
@@ -415,6 +489,204 @@ public class TestTableSelectionBinding extends TestCase {
 		assertTrue("Nothing was discarded.", handler.isDirty());
 		assertEquals(Set.of(A1), _tableA.getSelectedKeys());
 		assertEquals(A1, _channel.get());
+	}
+
+	/**
+	 * Tests that a row without representation on the channel stays selected although the channel
+	 * does not name it: when it is selected, when the channel is empty already, after a refresh, and
+	 * in a table bound anew.
+	 */
+	public void testUnpublishedRowStaysSelected() {
+		setUpMultiTable(M1, M2);
+		_bindingM.dispose();
+		_bindingM = new TableSelectionBinding(_tableM, _channel, WITHOUT_M2);
+
+		_tableM.selectRow(M2);
+		assertNull(_channel.get());
+		assertEquals("Nothing was on the channel before.", Set.of(M2), _tableM.getSelectedKeys());
+
+		_tableM.selectRow(M1);
+		assertEquals(M1, _channel.get());
+		_tableM.selectRow(M2);
+		assertNull(_channel.get());
+		assertEquals("The echo of the own write asks for nothing.", Set.of(M2), _tableM.getSelectedKeys());
+
+		refreshM(M1, M2);
+		assertEquals(Set.of(M2), _tableM.getSelectedKeys());
+
+		_bindingM.dispose();
+		_bindingM = new TableSelectionBinding(_tableM, _channel, WITHOUT_M2);
+		assertEquals(Set.of(M2), _tableM.getSelectedKeys());
+
+		_tableM.selectRows(Set.of(M1, M2));
+		assertEquals(M1, _channel.get());
+		assertEquals(Set.of(M1, M2), _tableM.getSelectedKeys());
+
+		_channel.set(null);
+		assertEquals("Another writer cleared the selection.", Set.of(), _tableM.getSelectedKeys());
+	}
+
+	/**
+	 * Tests that a refused write also keeps a row without representation on the channel from being
+	 * selected.
+	 */
+	public void testRefusedSelectionOfUnpublishedRow() {
+		setUpMultiTable(M1, M2);
+		_bindingM.dispose();
+		_bindingM = new TableSelectionBinding(_tableM, _channel, WITHOUT_M2);
+		_tableM.selectRow(M1);
+		vetoWhileDirty(_channel);
+
+		try {
+			_tableM.selectRow(M2);
+			fail("Expected ChannelVetoException");
+		} catch (ChannelVetoException ex) {
+			// Expected.
+		}
+		assertEquals(M1, _channel.get());
+		assertEquals(Set.of(M1), _tableM.getSelectedKeys());
+	}
+
+	/**
+	 * Tests that a single object whose row cannot be selected is taken off the channel, while one
+	 * whose row can be selected stays.
+	 */
+	public void testLockedSingleValueIsCleared() {
+		_tableA.setSelectable(row -> !A1.equals(row));
+		List<Object> told = new ArrayList<>();
+		_channel.addListener((sender, oldValue, newValue) -> told.add(newValue));
+
+		_channel.set(A1);
+		assertNull(_channel.get());
+		assertEquals(Set.of(), _tableA.getSelectedKeys());
+		assertNull("A listener is told about the reduced value last.", told.get(told.size() - 1));
+		assertEquals("Each value is announced once.", 2, told.size());
+
+		_channel.set(A2);
+		assertEquals(A2, _channel.get());
+		assertEquals(Set.of(A2), _tableA.getSelectedKeys());
+	}
+
+	/**
+	 * Tests that a set loses exactly the locked objects and keeps the ones the table has no row for.
+	 */
+	public void testLockedValueIsTakenOutOfASet() {
+		setUpMultiTable(M1, M2);
+		_tableM.setSelectable(row -> !M1.equals(row));
+
+		_channel.set(Set.of(M1, M2, ELSEWHERE));
+		assertEquals(Set.of(M2, ELSEWHERE), _channel.get());
+		assertEquals(Set.of(M2), _tableM.getSelectedKeys());
+
+		_channel.set(Set.of(M1, ELSEWHERE));
+		assertEquals("A single remaining object stands for itself.", ELSEWHERE, _channel.get());
+		assertEquals(Set.of(), _tableM.getSelectedKeys());
+	}
+
+	/**
+	 * Tests that a table selecting a single row takes the locked objects out of a set it cannot
+	 * display.
+	 */
+	public void testLockedValueIsTakenOutOfASetByATableSelectingOneRow() {
+		_tableA.setSelectable(row -> !A1.equals(row));
+
+		_channel.set(Set.of(A1, B1, ELSEWHERE));
+		assertEquals(Set.of(B1, ELSEWHERE), _channel.get());
+		assertEquals(Set.of(), _tableA.getSelectedKeys());
+
+		_channel.set(Set.of(A1, B1));
+		assertEquals(B1, _channel.get());
+		assertEquals("What is left is displayed.", Set.of(B1), _tableB.getSelectedKeys());
+	}
+
+	/**
+	 * Tests that several tables refusing different objects of one channel come to rest, each having
+	 * taken out its own.
+	 */
+	public void testTwoTablesReduceOneChannel() {
+		setUpMultiTable(M1, M2, A1);
+		_tableA.setSelectable(row -> !A1.equals(row));
+		_tableM.setSelectable(row -> !M1.equals(row));
+
+		_channel.set(Set.of(A1, M1, M2));
+		assertEquals("A row locked in one table is off the shared selection.", M2, _channel.get());
+		assertEquals(Set.of(M2), _tableM.getSelectedKeys());
+
+		_channel.set(A1);
+		assertNull(_channel.get());
+		assertEquals(Set.of(), _tableM.getSelectedKeys());
+	}
+
+	/**
+	 * Tests that a selected row becoming locked leaves selection and channel, while the other
+	 * selected rows and foreign objects stay, and that it can be selected again once it is unlocked.
+	 */
+	public void testRowBecomingLockedLeavesTheChannel() {
+		Set<String> locked = new HashSet<>();
+		setUpMultiTable(M1, M2);
+		_tableM.setSelectable(row -> !locked.contains(row));
+		_channel.set(Set.of(M1, M2, ELSEWHERE));
+		assertEquals(Set.of(M1, M2, ELSEWHERE), _channel.get());
+
+		// A change of an input, leaving the rows as they are.
+		locked.add(M1);
+		_tableM.repaintRows();
+		_bindingM.rowsRefreshed();
+		assertEquals(Set.of(M2, ELSEWHERE), _channel.get());
+		assertEquals(Set.of(M2), _tableM.getSelectedKeys());
+
+		// A change of the data.
+		locked.add(M2);
+		refreshM(M1, M2);
+		assertEquals(ELSEWHERE, _channel.get());
+		assertEquals(Set.of(), _tableM.getSelectedKeys());
+
+		locked.clear();
+		refreshM(M1, M2);
+		assertEquals(ELSEWHERE, _channel.get());
+		_tableM.selectRow(M1);
+		assertEquals(M1, _channel.get());
+	}
+
+	/**
+	 * Tests that a channel refusing to give up a locked object for unsaved changes keeps it, that the
+	 * table does not show it, and that a later refresh takes it off.
+	 */
+	public void testVetoKeepsLockedValue() {
+		Set<String> locked = new HashSet<>();
+		_tableA.setSelectable(row -> !locked.contains(row));
+		_channel.set(A1);
+		StubHandler handler = vetoWhileDirty(_channel);
+
+		locked.add(A1);
+		refreshA(A1, A2);
+		assertEquals(A1, _channel.get());
+		assertEquals(Set.of(), _tableA.getSelectedKeys());
+
+		handler.executeDiscard();
+		refreshA(A1, A2);
+		assertNull(_channel.get());
+	}
+
+	/**
+	 * Tests that a channel that cannot be written keeps a locked object, which the table does not
+	 * show.
+	 */
+	public void testReadOnlyChannelKeepsLockedValue() {
+		DerivedViewChannel derived = new DerivedViewChannel("derived");
+		derived.bind(List.of(_channel), values -> values[0]);
+		setUpMultiTable(M1, M2);
+		TableViewControl<String> table = table(rows(M1, M2), SelectionMode.MULTI);
+		table.setSelectable(row -> !M1.equals(row));
+		TableSelectionBinding binding = new TableSelectionBinding(table, derived);
+		try {
+			_channel.set(Set.of(M1, M2));
+			assertEquals(Set.of(M1, M2), derived.get());
+			assertEquals(Set.of(M2), table.getSelectedKeys());
+			assertEquals(Set.of(M1, M2), _tableM.getSelectedKeys());
+		} finally {
+			binding.dispose();
+		}
 	}
 
 	/**
@@ -536,9 +808,14 @@ public class TestTableSelectionBinding extends TestCase {
 
 	/** A table over the given object rows, selecting one row at a time. */
 	private TableViewControl<Object> objectTable(ListRowSource<Object> rows) {
+		return objectTable(rows, SelectionMode.SINGLE);
+	}
+
+	/** A table over the given object rows, selecting rows in the given mode. */
+	private TableViewControl<Object> objectTable(ListRowSource<Object> rows, SelectionMode mode) {
 		List<Column<Object, ?>> columns = objectColumns();
 		TableViewState state = DefaultTableView.initialState(columns, SortSpec.NONE, Set.of());
-		state.setSelection(Selection.none(SelectionMode.SINGLE));
+		state.setSelection(Selection.none(mode));
 		return new TableViewControl<>(_context, new DefaultTableView<>(columns, rows, state), false);
 	}
 

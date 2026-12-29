@@ -11,14 +11,14 @@ import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.ai.core.provider.LLMProviderService;
 
 /**
- * The metadata {@link LLMProviderService} uses for one model, together with where it comes from.
+ * The metadata {@link LLMProviderService} uses for one model of a provider, together with where it comes from.
  *
  * @param info
  *        The metadata of the model.
  * @param origin
  *        The source of {@link #info}.
  *
- * @see LLMProviderService#getCatalogEntry(String)
+ * @see LLMProviderService#getCatalogEntry(com.top_logic.ai.core.provider.ModelRef)
  */
 public record ResolvedModel(ModelInfo info, Origin origin) {
 
@@ -45,10 +45,13 @@ public record ResolvedModel(ModelInfo info, Origin origin) {
 		BUNDLED,
 
 		/**
-		 * The remote catalog loaded from the configured
-		 * {@link LLMProviderService.ModelCatalogConfig#getCatalogUrl() catalog URL}.
+		 * The updated catalog: downloaded from the configured
+		 * {@link LLMProviderService.ModelCatalogConfig#getCatalogUrl() catalog URL} by an
+		 * administrator and stored in the database.
+		 *
+		 * @see LLMProviderService#updateCatalog()
 		 */
-		@Label("Remote catalog")
+		@Label("Updated catalog")
 		REMOTE,
 
 		/**

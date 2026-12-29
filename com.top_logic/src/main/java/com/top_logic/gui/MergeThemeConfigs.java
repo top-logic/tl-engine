@@ -22,8 +22,6 @@ import com.top_logic.basic.module.ModuleException;
 import com.top_logic.gui.config.ThemeConfig;
 import com.top_logic.gui.config.ThemeSettings;
 import com.top_logic.gui.config.ThemeSettings.Config;
-import com.top_logic.layout.processor.Application;
-import com.top_logic.layout.processor.CompileTimeApplication;
 
 /**
  * Tool that applies all {@link ThemeSettings} configs and {@link ThemeConfig} and stores them to a
@@ -38,8 +36,6 @@ public class MergeThemeConfigs {
 	private static String OUTPUT_DIR = "-output";
 
 	private Protocol _protocol;
-
-	private CompileTimeApplication _application;
 
 	private File _outputThemeDirectory;
 
@@ -77,20 +73,10 @@ public class MergeThemeConfigs {
 		}
 	}
 
-	private void init(String[] args) throws IOError {
+	private void init(String[] args) {
 		initParemeters(args);
-		initApplication();
 		initFileManager();
 		initModules();
-	}
-
-	private void initApplication() throws IOError {
-		try {
-			File canonicalFile = new File(ModuleLayoutConstants.WEBAPP_DIR).getCanonicalFile();
-			_application = CompileTimeApplication.createApplicationModule(canonicalFile);
-		} catch (IOException exception) {
-			throw new IOError(exception);
-		}
 	}
 
 	/**
@@ -159,7 +145,7 @@ public class MergeThemeConfigs {
 
 	private void initModules() {
 		try {
-			XMLProperties.startWithMetaConf(getApplication().getMetaConfResource());
+			XMLProperties.startWithMetaConf(ModuleLayoutConstants.META_CONF_RESOURCE);
 		} catch (ModuleException exception) {
 			throw new RuntimeException(exception);
 		}
@@ -221,20 +207,6 @@ public class MergeThemeConfigs {
 	 */
 	public void setOutputThemeDirectory(File outputThemeDirectory) {
 		_outputThemeDirectory = outputThemeDirectory;
-	}
-
-	/**
-	 * the application
-	 */
-	public Application getApplication() {
-		return _application;
-	}
-
-	/**
-	 * @see #getApplication()
-	 */
-	public void setApplication(CompileTimeApplication application) {
-		_application = application;
 	}
 
 }

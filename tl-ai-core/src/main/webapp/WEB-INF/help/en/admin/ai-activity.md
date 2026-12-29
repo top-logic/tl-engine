@@ -31,7 +31,7 @@ tiles.
 | *Waiting for a human* | The questions and approvals nobody has answered yet. |
 | *Failures* | The runs of the period that ended with an error. |
 | *Runs* | All runs started in the period, and how many of them were sub-agents. |
-| *Tokens* | The billable tokens of the period with their cost. |
+| *Tokens* | The billable tokens of the period with their cost, those of deleted conversations included. The list behind it shows what the runs still stored consumed. |
 
 *Show run* or a double click on a row of such a list leads to the run in the tab *Runs*, with all its details.
 
@@ -66,8 +66,18 @@ example, not here.
 
 ## Consumption
 
-Six charts show the runs by outcome and by agent, the tokens over time, by model and by agent, and the cost by
-account. The *billable* tokens leave out those the model read from its cache.
+Nine charts show the runs by outcome and by agent, the tokens over time, by model and by agent, and the cost
+over time, by account, by model and by agent. The *billable* tokens leave out those the model read from its
+cache.
+
+Tokens and cost cover all consumption, as budgets and limits count it: that of deleted conversations, and that
+of titles, drafts and summaries as well. A deleted account appears with its name. The number of runs covers
+only the runs that are still stored.
+
+The tab *Consumption by month* shows the same consumption as a table, with one row for each month, account,
+agent, provider, model and purpose. The rows can be filtered and grouped by every column, a group shows its
+sums, and the table can be exported to Excel. Of the first and the last month, only the days in the selected
+period count.
 
 Cost is shown in the currency of the application. If no exchange rate is stored for a currency, the cost appears
 in the currency of the provider, and the overview says so.

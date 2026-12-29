@@ -25,6 +25,7 @@ import com.nimbusds.oauth2.sdk.ParseException;
 import com.nimbusds.oauth2.sdk.TokenErrorResponse;
 import com.nimbusds.oauth2.sdk.TokenRequest;
 import com.nimbusds.oauth2.sdk.TokenResponse;
+import com.nimbusds.oauth2.sdk.TokenRevocationRequest;
 import com.nimbusds.oauth2.sdk.client.ClientRegistrationErrorResponse;
 import com.nimbusds.oauth2.sdk.client.ClientRegistrationRequest;
 import com.nimbusds.oauth2.sdk.client.ClientRegistrationResponse;
@@ -32,6 +33,8 @@ import com.nimbusds.oauth2.sdk.http.HTTPRequest;
 import com.nimbusds.oauth2.sdk.http.HTTPResponse;
 import com.nimbusds.oauth2.sdk.http.JakartaServletUtils;
 import com.nimbusds.oauth2.sdk.id.ClientID;
+import com.nimbusds.oauth2.sdk.util.MultivaluedMapUtils;
+import com.nimbusds.oauth2.sdk.util.StringUtils;
 
 import com.top_logic.base.discovery.DiscoveryContext;
 import com.top_logic.basic.Logger;
@@ -58,14 +61,16 @@ import de.haumacher.msgbuf.json.JsonWriter;
  * <li><code>POST</code> {@link OAuthAuthorizationServer#TOKEN_PATH}: the token endpoint.</li>
  * <li><code>POST</code> {@link OAuthAuthorizationServer#REGISTRATION_PATH}: dynamic client
  * registration (RFC 7591), <code>404</code> when it is switched off.</li>
+ * <li><code>POST</code> {@link OAuthAuthorizationServer#REVOCATION_PATH}: token revocation by the
+ * client (RFC 7009), see {@link OAuthAuthorizationServer#revoke(TokenRevocationRequest)}.</li>
  * </ul>
  *
  * <p>
  * Requests and answers are read and written with the Nimbus OAuth SDK. Nothing here needs a
- * session: the token endpoint authenticates by the code or refresh token it is given, and runs in a
- * system interaction to look them up; the authorization endpoint binds the request to nobody, the
- * person decides on the consent page. The answers of the metadata, token and registration
- * endpoints may be read by scripts of any origin, because no answer depends on a cookie.
+ * session: the token and revocation endpoints authenticate by the code or token they are given,
+ * and run in a system interaction to look them up; the authorization endpoint binds the request to nobody, the
+ * person decides on the consent page. The answers of the metadata, token, revocation and
+ * registration endpoints may be read by scripts of any origin, because no answer depends on a cookie.
  * </p>
  */
 public class OAuthServerServlet extends HttpServlet {
@@ -111,6 +116,12 @@ public class OAuthServerServlet extends HttpServlet {
 	 * a few hundred bytes.
 	 */
 	public static final long MAX_REQUEST_SIZE = 64 * 1024;
+
+	/** The form parameter of a revocation request with the token to revoke (RFC 7009). */
+	public static final String TOKEN_PARAMETER = "token";
+
+	/** The form parameter of a request of a public client with its client ID. */
+	public static final String CLIENT_ID_PARAMETER = "client_id";
 
 	@Override
 	protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws IOException {
@@ -170,6 +181,9 @@ public class OAuthServerServlet extends HttpServlet {
 		if (OAuthAuthorizationServer.TOKEN_PATH.equals(path)) {
 			allowAnyOrigin(resp);
 			JakartaServletUtils.applyHTTPResponse(token(server, req).toHTTPResponse(), resp);
+		} else if (OAuthAuthorizationServer.REVOCATION_PATH.equals(path)) {
+			allowAnyOrigin(resp);
+			JakartaServletUtils.applyHTTPResponse(revoke(server, req), resp);
 		} else if (OAuthAuthorizationServer.REGISTRATION_PATH.equals(path)
 			&& server.getConfig().getDynamicClientRegistration()) {
 			allowAnyOrigin(resp);
@@ -196,7 +210,8 @@ public class OAuthServerServlet extends HttpServlet {
 	 * URI is not known to be valid, is never sent back to the client: the browser goes to the
 	 * {@link OAuthAuthorizationServer.Config#getRefusalPage() refusal page}, see
 	 * {@link #refuse(OAuthAuthorizationServer, HttpServletRequest, HttpServletResponse, AuthorizationRefusal, String)}.
-	 * Any other refusal goes back to the redirect URI of the client with the error and the state.
+	 * Any other refusal goes back to the redirect URI of the client with the error, the state and
+	 * the {@link OAuthAuthorizationServer#issuer(DiscoveryContext) issuer}.
 	 * An accepted request is kept as pending authorization, and the browser is sent to the
 	 * {@link OAuthAuthorizationServer.Config#getConsentPage() consent page} with its identifier in
 	 * the parameter {@link OAuthAuthorizationServer#PENDING_PARAMETER}.
@@ -238,7 +253,8 @@ public class OAuthServerServlet extends HttpServlet {
 			Logger.info("Refused an authorization request: " + ex.description(), OAuthServerServlet.class);
 			if (ex.isRedirectable()) {
 				resp.sendRedirect(new AuthorizationErrorResponse(request.getRedirectionURI(), ex.toErrorObject(),
-					request.getState(), request.getResponseMode()).toURI().toString());
+					request.getState(), OAuthAuthorizationServer.issuer(context), request.getResponseMode()).toURI()
+						.toString());
 			} else {
 				refuseUnredirectable(server, request, ex, req, resp);
 			}
@@ -344,7 +360,8 @@ public class OAuthServerServlet extends HttpServlet {
 		ClientID clientId = ex.getClientID();
 		if (redirectUri != null && clientId != null && isRegisteredRedirect(server, clientId, redirectUri)) {
 			resp.sendRedirect(new AuthorizationErrorResponse(redirectUri, errorObject(ex), ex.getState(),
-				ex.getResponseMode()).toURI().toString());
+				OAuthAuthorizationServer.issuer(DiscoveryContext.fromRequest(req)), ex.getResponseMode()).toURI()
+					.toString());
 			return;
 		}
 		refuse(server, req, resp, AuthorizationRefusal.MALFORMED_REQUEST, null);
@@ -354,7 +371,7 @@ public class OAuthServerServlet extends HttpServlet {
 		try {
 			OAuthClientInfo client = ThreadContext.inSystemContext(OAuthServerServlet.class,
 				() -> server.resolveClient(clientId.getValue()));
-			return RedirectUris.matches(client.redirectUris(), redirectUri);
+			return server.isRegisteredRedirect(client, redirectUri);
 		} catch (OAuthException ex) {
 			return false;
 		}
@@ -403,6 +420,57 @@ public class OAuthServerServlet extends HttpServlet {
 			return new TokenErrorResponse(errorObject(ex));
 		}
 		return ThreadContext.inSystemContext(OAuthServerServlet.class, () -> server.token(request));
+	}
+
+	/**
+	 * The revocation endpoint (RFC 7009): <code>200</code> without body whether or not a grant was
+	 * revoked, so that nobody learns whether a token is valid; <code>400</code> for a request without
+	 * {@link #TOKEN_PARAMETER}.
+	 *
+	 * <p>
+	 * A request naming a token but no {@link #CLIENT_ID_PARAMETER} identifies no client, so it
+	 * revokes nothing; it is answered like a token of another client.
+	 * </p>
+	 */
+	private static HTTPResponse revoke(OAuthAuthorizationServer server, HttpServletRequest req) throws IOException {
+		HTTPRequest httpRequest = httpRequest(req);
+		TokenRevocationRequest request;
+		try {
+			request = TokenRevocationRequest.parse(httpRequest);
+		} catch (ParseException ex) {
+			if (namesTokenWithoutClient(httpRequest)) {
+				Logger.info("Ignored a revocation request without client ID.", OAuthServerServlet.class);
+				return new HTTPResponse(HTTPResponse.SC_OK);
+			}
+			Logger.info("Refused a malformed revocation request: " + ex.getMessage(), OAuthServerServlet.class);
+			return new TokenErrorResponse(errorObject(ex)).toHTTPResponse();
+		}
+		try {
+			ThreadContext.inSystemContext(OAuthServerServlet.class, () -> {
+				server.revoke(request);
+				return null;
+			});
+		} catch (OAuthException ex) {
+			Logger.info("Refused a revocation request: " + ex.description(), OAuthServerServlet.class);
+			return new TokenErrorResponse(ex.toErrorObject()).toHTTPResponse();
+		}
+		return new HTTPResponse(HTTPResponse.SC_OK);
+	}
+
+	/**
+	 * Whether a revocation request that cannot be parsed names a token, but neither a
+	 * {@link #CLIENT_ID_PARAMETER} nor a client authentication.
+	 */
+	private static boolean namesTokenWithoutClient(HTTPRequest httpRequest) {
+		Map<String, List<String>> parameters;
+		try {
+			parameters = httpRequest.getBodyAsFormParameters();
+		} catch (ParseException ex) {
+			return false;
+		}
+		return !StringUtils.isBlank(MultivaluedMapUtils.getFirstValue(parameters, TOKEN_PARAMETER))
+			&& StringUtils.isBlank(MultivaluedMapUtils.getFirstValue(parameters, CLIENT_ID_PARAMETER))
+			&& httpRequest.getAuthorization() == null;
 	}
 
 	private static ClientRegistrationResponse register(OAuthAuthorizationServer server, HttpServletRequest req)

@@ -54,6 +54,7 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretSourceFormat;
@@ -123,7 +124,14 @@ public class SecretClientTLS extends AbstractConfiguredInstance<SecretClientTLS.
 	/**
 	 * Configuration options for {@link SecretClientTLS}.
 	 */
+	@TagName(Config.TAG_NAME)
 	public interface Config extends PolymorphicConfiguration<SecretClientTLS> {
+
+		/**
+		 * Tag name of this configuration in a list of
+		 * {@link com.top_logic.basic.credential.Authentication}s.
+		 */
+		String TAG_NAME = "client-tls";
 
 		/**
 		 * @see #getCa()

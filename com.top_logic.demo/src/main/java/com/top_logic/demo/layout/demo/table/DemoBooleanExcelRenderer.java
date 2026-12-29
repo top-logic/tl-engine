@@ -7,8 +7,6 @@ package com.top_logic.demo.layout.demo.table;
 
 import com.top_logic.base.office.excel.ExcelValue;
 import com.top_logic.layout.provider.BooleanLabelProvider;
-import com.top_logic.layout.table.TableModel;
-import com.top_logic.layout.table.model.Column;
 import com.top_logic.tool.export.AbstractExcelCellRenderer;
 
 /**
@@ -30,7 +28,7 @@ public class DemoBooleanExcelRenderer extends AbstractExcelCellRenderer {
 	}
 
 	@Override
-	public int colSpan(TableModel model, Column modelColumn) {
+	public int colSpan(ColumnContext column) {
 		return 2;
 	}
 

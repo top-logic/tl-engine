@@ -21,6 +21,7 @@ import com.top_logic.model.TLObject;
 import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.fallback.StorageWithFallback;
 import com.top_logic.model.util.TLModelUtil;
 
 /**
@@ -232,7 +233,7 @@ public class Updater {
 			}
 
 			if (!isDerived(attribute) && !isBackRef(attribute)) {
-				result.tUpdate(attribute, rewrite(updateValue));
+				result.tUpdate(attribute, rewrite(StorageWithFallback.getStoredValue(update, attribute)));
 			}
 		}
 	}
@@ -291,7 +292,7 @@ public class Updater {
 				continue;
 			}
 
-			Object updateValue = orig.tValue(attribute);
+			Object updateValue = StorageWithFallback.getStoredValue(orig, attribute);
 			result.tUpdate(attribute, updateValue);
 		}
 	}

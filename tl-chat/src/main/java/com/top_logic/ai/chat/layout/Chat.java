@@ -12,7 +12,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 /**
  * In-memory container holding chat messages in order.
  * <p>
- * Obtained from {@link TaskProgressTracker#getChat()} so the same instance is used when adding
+ * Obtained from the {@link ChatState} of its conversation, so the same instance is used when adding
  * (in poll) and when rendering.
  * </p>
  */

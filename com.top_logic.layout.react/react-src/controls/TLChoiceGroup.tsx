@@ -3,11 +3,9 @@ import type { TLCellProps, DropdownSelectStateJson } from 'tl-react-bridge';
 import { ARG_OPTION, CMD_GOTO, OptionLabel } from './selectOptions';
 import type { OptionDescriptor } from './selectOptions';
 import { fieldStateAttrs, showsValueOnly, validationOf } from './form/fieldState';
+import { ORIENTATION_HORIZONTAL, OptionGroupBlock, optionBlocks, optionGroupsClass } from './optionGroups';
 
-const { useCallback, useMemo, useRef } = React;
-
-/** The orientation laying the options out side by side; any other lays them out one below the other. */
-const ORIENTATION_HORIZONTAL: DropdownSelectStateJson.Orientation = 'horizontal';
+const { useCallback, useMemo } = React;
 
 /**
  * A select field offering every option as a radio button, or as a checkbox where it takes several
@@ -35,6 +33,13 @@ const ORIENTATION_HORIZONTAL: DropdownSelectStateJson.Orientation = 'horizontal'
  * Every option - its radio button with its text, its checkbox and the label beside it - offers the
  * explanation of the option as tooltip (see optionTooltipProps), which the server answers.
  *
+ * Grouped options (see optionBlocks) stand in one block per group, `tl-option-groups__group`, its
+ * heading above its options, which stand one below the other in a `tl-choice-group--vertical`. The
+ * blocks stand one below the other in a `tl-option-groups`, or side by side, wrapping onto further
+ * lines, where the server asks for the options side by side. The group of the options belonging to
+ * no group comes last, without heading. The choice of no value precedes the blocks as a block of its
+ * own. Since the radios share one name across the blocks, the arrow keys move through all of them.
+ *
  * The server hands this control the complete option list as soon as it is displayed - there is no
  * moment at which it could ask for it.
  */
@@ -52,6 +57,7 @@ const TLChoiceGroup: React.FC<TLCellProps> = ({ controlId }) => {
   const horizontal = state.orientation === ORIENTATION_HORIZONTAL;
 
   const selectedIds = useMemo(() => new Set(value.map((v) => v.value)), [value]);
+  const blocks = useMemo(() => optionBlocks(options, state.groups), [options, state.groups]);
 
   /** Leads to the place the given option is displayed at. */
   const goto = useCallback(
@@ -63,18 +69,31 @@ const TLChoiceGroup: React.FC<TLCellProps> = ({ controlId }) => {
 
   if (showsValueOnly(state)) {
     return (
-      <OptionValues id={controlId} className={rootClassName(state)} value={value} onGoto={goto} />
+      <OptionValues id={controlId} className={rootClassName(state)} value={value} groups={state.groups} onGoto={goto} />
     );
   }
 
-  const groupClass = horizontal ? 'tl-choice-group' : 'tl-choice-group tl-choice-group--vertical';
+  const verticalClass = 'tl-choice-group tl-choice-group--vertical';
+  const groupClass = blocks
+    ? optionGroupsClass(horizontal)
+    : horizontal ? 'tl-choice-group' : verticalClass;
+
+  /** Lays out the rendered options: as they are, or in the blocks of their groups. */
+  const layout = (render: (option: OptionDescriptor) => React.ReactNode) =>
+    blocks
+      ? blocks.map((block) => (
+        <OptionGroupBlock key={block.key} id={`${controlId}-group-${block.key}`} label={block.label} className={verticalClass}>
+          {block.entries.map(({ option }) => render(option))}
+        </OptionGroupBlock>
+      ))
+      : options.map(render);
 
   if (multiSelect) {
     // A group takes no aria-invalid: each checkbox carries the field's check state itself.
     const validation = validationOf(state);
     return (
       <div id={controlId} {...labelProps} role="group" className={rootClassName(state, groupClass)}>
-        {options.map((option) => (
+        {layout((option) => (
           <Checkbox
             key={option.value}
             label={<span {...optionTooltipProps(option)}><OptionLabel option={option} /></span>}
@@ -89,6 +108,20 @@ const TLChoiceGroup: React.FC<TLCellProps> = ({ controlId }) => {
     );
   }
 
+  const noValue = !mandatory && (
+    <label className="tl-choice tl-type-body">
+      <input
+        type="radio"
+        className="tl-radio"
+        name={controlId}
+        checked={value.length === 0}
+        disabled={disabled}
+        onChange={() => choose([])}
+      />
+      <span>{state.emptyOptionLabel ?? ''}</span>
+    </label>
+  );
+
   return (
     <div
       id={controlId}
@@ -97,20 +130,10 @@ const TLChoiceGroup: React.FC<TLCellProps> = ({ controlId }) => {
       className={rootClassName(state, groupClass)}
       {...fieldStateAttrs(state)}
     >
-      {!mandatory && (
-        <label className="tl-choice tl-type-body">
-          <input
-            type="radio"
-            className="tl-radio"
-            name={controlId}
-            checked={value.length === 0}
-            disabled={disabled}
-            onChange={() => choose([])}
-          />
-          <span>{state.emptyOptionLabel ?? ''}</span>
-        </label>
-      )}
-      {options.map((option) => (
+      {noValue && blocks
+        ? <div className="tl-option-groups__group"><div className={verticalClass}>{noValue}</div></div>
+        : noValue}
+      {layout((option) => (
         <label key={option.value} className="tl-choice tl-type-body" {...optionTooltipProps(option)}>
           <input
             type="radio"

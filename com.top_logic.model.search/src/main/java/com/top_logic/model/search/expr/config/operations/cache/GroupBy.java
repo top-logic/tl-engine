@@ -80,7 +80,7 @@ public class GroupBy extends GenericMethod {
 			values.add(obj);
 		}
 
-		if (arguments.length >= 3) {
+		if (arguments.length >= 3 && arguments[2] != null) {
 			SearchExpression mapping = asSearchExpression(arguments[2]);
 
 			LinkedHashMap<Object, Object> mappedResult = new LinkedHashMap<>();

@@ -33,8 +33,8 @@ import com.top_logic.service.openapi.common.authentication.apikey.APIKeySecret;
 import com.top_logic.service.openapi.common.authentication.oauth.ClientSecret;
 import com.top_logic.service.openapi.server.authentication.AuthenticationFailure;
 import com.top_logic.service.openapi.server.authentication.Authenticator;
-import com.top_logic.ai.core.access.EndpointAuthentication;
-import com.top_logic.ai.core.access.EndpointSecret;
+import com.top_logic.ai.core.access.AgentEndpointAuthentication;
+import com.top_logic.service.openapi.server.authentication.conf.EndpointSecret;
 
 /**
  * Tests that the secrets the developer article {@code ai/security/mcp-endpoint} documents are read
@@ -132,7 +132,7 @@ public class TestMcpSecrets extends TestCase {
 		assertEquals("mcp-service", secret.getUserId());
 
 		Authenticator authenticator =
-			EndpointAuthentication.build("/mcp/*", config.getAuthentications(), config.getSecrets());
+			AgentEndpointAuthentication.build("/mcp/*", config.getAuthentications(), config.getSecrets());
 
 		Recorded recorded = new Recorded();
 		recorded.requestHeaders.put("X-Api-Key", "not-the-configured-key");
@@ -171,7 +171,7 @@ public class TestMcpSecrets extends TestCase {
 				.getSecret());
 
 		Authenticator authenticator =
-			EndpointAuthentication.build("/mcp/*", config.getAuthentications(), config.getSecrets());
+			AgentEndpointAuthentication.build("/mcp/*", config.getAuthentications(), config.getSecrets());
 		Recorded recorded = new Recorded();
 		assertRefused(authenticator, recorded);
 		assertEquals("A request without a token must be challenged. A 500 says the scheme found no"

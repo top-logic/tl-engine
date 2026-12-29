@@ -10,9 +10,8 @@ import java.util.Set;
 
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ChatProcessor;
-import com.top_logic.ai.chat.layout.ChatSessionManager;
 import com.top_logic.ai.chat.layout.PendingInteractionRegistry;
-import com.top_logic.ai.chat.layout.TaskProgressTracker;
+import com.top_logic.ai.chat.layout.ConversationRuntime;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.util.ResKey;
@@ -25,6 +24,8 @@ import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.agent.subagent.SubagentInbox;
 import com.top_logic.ai.core.agent.subagent.SubagentJob;
+import com.top_logic.ai.core.agent.subagent.SubagentJobRegistry;
+import com.top_logic.ai.core.agent.subagent.SubagentRegistries;
 import com.top_logic.ai.core.mcp.McpServerRegistry;
 
 /**
@@ -32,8 +33,7 @@ import com.top_logic.ai.core.mcp.McpServerRegistry;
  * writing to a background subagent and stopping one.
  *
  * <p>
- * A run's state hangs on the tracker of the browser window that started it, but the run belongs to
- * the account. Each of these is therefore looked up among the runs of <em>this account</em>
+ * A run belongs to its conversation and to the account that started it, not to a window. Each of these is therefore looked up among the runs of <em>this account</em>
  * ({@link PendingInteractionRegistry}), not among the runs of the window the request comes from:
  * a second tab, a reloaded page and a new login all reach a run another window started (#393,
  * #465, #769). A run, a request or a subagent of another account is never found, and answered
@@ -322,26 +322,24 @@ public final class AccountRuns {
 	 * database, and an interrupt during a read closes H2's file for the whole application.
 	 * </p>
 	 *
-	 * @param window
-	 *        The tracker of the conversation the stop was pressed in.
+	 * @param shown
+	 *        The conversation the stop was pressed in; <code>null</code> for none.
 	 * @param owner
 	 *        The acting account.
 	 * @param sessionId
-	 *        The chat to stop; <code>null</code> for the run of the asking window.
+	 *        The chat to stop; <code>null</code> for the run of the shown conversation.
 	 * @return Whether a run was stopped; <code>false</code> for a chat of another account, a chat
 	 *         that does not exist and a chat with no run alike.
 	 */
-	public static boolean cancel(TaskProgressTracker window, Person owner, String sessionId) {
-		ChatProcessor.AIProcessingState state = window.getAnyActiveProcessingState();
-		TaskProgressTracker runWindow = window;
+	public static boolean cancel(ConversationRuntime shown, Person owner, String sessionId) {
+		ChatProcessor.AIProcessingState state = shown == null ? null : shown.run();
 		if (sessionId != null) {
 			PendingInteractionRegistry.PendingRun run = PendingInteractionRegistry.findBySession(owner, sessionId);
 			if (run != null) {
 				state = run.state();
-				runWindow = run.tracker();
 			} else if (state != null && !sessionId.equals(state.getSessionId())) {
-				// This window runs something, but not the chat the user pressed stop in - and the
-				// account has no run there. Stopping the other one would stop a chat the user is not
+				// The shown conversation runs something, but not the chat the user pressed stop in -
+				// and the account has no run there. Stopping the other one would stop a chat the user is not
 				// even looking at.
 				state = null;
 			}
@@ -350,7 +348,8 @@ public final class AccountRuns {
 			return false;
 		}
 
-		runWindow.cancelRun(state);
+		ConversationRuntime runtime = state.getRuntime();
+		(runtime != null ? runtime : shown).cancelRun(state);
 		return true;
 	}
 
@@ -397,9 +396,9 @@ public final class AccountRuns {
 	 * Leaves the user's message in the inbox of one background subagent, which {@code send_to_subagent}
 	 * fills too; the subagent reads it at the start of its next turn.
 	 *
-	 * @param window
-	 *        The tracker of the conversation the message was written in; names the chat when
-	 *        {@code sessionId} names none.
+	 * @param shown
+	 *        The conversation the message was written in; names the chat when {@code sessionId}
+	 *        names none.
 	 * @param person
 	 *        The acting account.
 	 * @param sessionId
@@ -411,7 +410,7 @@ public final class AccountRuns {
 	 * @param text
 	 *        What the user wrote; cut to {@link #MAX_SUBAGENT_MESSAGE_CHARS}.
 	 */
-	public static SubagentMessage messageSubagent(TaskProgressTracker window, Person person, String sessionId,
+	public static SubagentMessage messageSubagent(ConversationRuntime shown, Person person, String sessionId,
 			String subagentId, String parentToolCallId, String text) {
 		String message = text == null ? "" : text.strip();
 		if (message.isEmpty()) {
@@ -420,7 +419,7 @@ public final class AccountRuns {
 		if (message.length() > MAX_SUBAGENT_MESSAGE_CHARS) {
 			message = message.substring(0, MAX_SUBAGENT_MESSAGE_CHARS);
 		}
-		SubagentJob job = findOwnedSubagent(window, person, sessionId, subagentId, parentToolCallId);
+		SubagentJob job = findOwnedSubagent(shown, person, sessionId, subagentId, parentToolCallId);
 		if (job == null) {
 			return new SubagentMessage(SubagentMessageStatus.UNKNOWN, "");
 		}
@@ -436,11 +435,11 @@ public final class AccountRuns {
 	 *
 	 * @return Whether a running subagent was stopped; <code>false</code> for one of another account
 	 *         and an unknown one alike.
-	 * @see #messageSubagent(TaskProgressTracker, Person, String, String, String, String)
+	 * @see #messageSubagent(ConversationRuntime, Person, String, String, String, String)
 	 */
-	public static boolean cancelSubagent(TaskProgressTracker window, Person person, String sessionId,
+	public static boolean cancelSubagent(ConversationRuntime shown, Person person, String sessionId,
 			String subagentId, String parentToolCallId) {
-		SubagentJob job = findOwnedSubagent(window, person, sessionId, subagentId, parentToolCallId);
+		SubagentJob job = findOwnedSubagent(shown, person, sessionId, subagentId, parentToolCallId);
 		if (job == null || job.status().isTerminal()) {
 			return false;
 		}
@@ -450,21 +449,48 @@ public final class AccountRuns {
 
 	/**
 	 * The subagent named, found in the named chat, whichever window started it; without a chat
-	 * named, in the chat the window shows. The account must be allowed to write that chat.
+	 * named, in the shown chat. The account must be allowed to write that chat.
 	 *
 	 * @return The subagent, or <code>null</code> when there is no account, no such chat this account
 	 *         may write, or no such subagent in it.
 	 */
-	private static SubagentJob findOwnedSubagent(TaskProgressTracker window, Person person, String sessionId,
+	private static SubagentJob findOwnedSubagent(ConversationRuntime shown, Person person, String sessionId,
 			String subagentId, String parentToolCallId) {
 		if (person == null || subagentId == null) {
 			return null;
 		}
-		String chat = sessionId == null || sessionId.isBlank() ? window.getActiveSessionId() : sessionId.trim();
+		String chat = sessionId == null || sessionId.isBlank() ? (shown == null ? null : shown.sessionId())
+			: sessionId.trim();
 		if (chat == null
 			|| ChatHistoryService.findAccessibleSession(chat, person, SimpleBoundCommandGroup.WRITE) == null) {
 			return null;
 		}
-		return ChatSessionManager.findSubagent(chat, subagentId, parentToolCallId);
+		return findSubagent(chat, subagentId, parentToolCallId);
+	}
+
+	/**
+	 * The background subagent of the given id in the given chat, whichever window started it.
+	 *
+	 * @param sessionId
+	 *        The chat whose lead started the subagent; <code>null</code> finds nothing.
+	 * @param subagentId
+	 *        The subagent's id; <code>null</code> finds nothing.
+	 * @param parentToolCallId
+	 *        The lead's call that started it, which tells it from a namesake; <code>null</code> or
+	 *        empty for any call.
+	 * @return The subagent, or <code>null</code>.
+	 */
+	public static SubagentJob findSubagent(String sessionId, String subagentId, String parentToolCallId) {
+		if (sessionId == null || subagentId == null) {
+			return null;
+		}
+		boolean anyCall = parentToolCallId == null || parentToolCallId.isEmpty();
+		for (SubagentJobRegistry registry : SubagentRegistries.ofConversation(sessionId)) {
+			SubagentJob job = registry.get(subagentId);
+			if (job != null && (anyCall || parentToolCallId.equals(job.parentToolCallId()))) {
+				return job;
+			}
+		}
+		return null;
 	}
 }

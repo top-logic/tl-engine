@@ -15,6 +15,8 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.ai.core.agent.AgentDefinition;
 import com.top_logic.ai.core.agent.AgentDefinitionQuery;
 import com.top_logic.ai.core.agent.AgentFactory;
+import com.top_logic.ai.core.provider.LLMProviderService;
+import com.top_logic.ai.core.provider.ModelRef;
 import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.RoleAccessPolicy.Decision;
@@ -82,7 +84,39 @@ public record SendRefusal(String status, String reason) {
 				.getString(com.top_logic.ai.core.security.I18NConstants.UNKNOWN_AGENT__AGENT
 					.fill(named.trim())));
 		}
+		String model = blankToNull(options.model());
+		if (model != null && !modelExists(model)) {
+			// As for the agent: the run would be accepted and fail where it builds its provider.
+			return new SendRefusal(ChatControl.STATUS_NOT_FOUND, Resources.getInstance()
+				.getString(com.top_logic.ai.core.security.I18NConstants.UNKNOWN_MODEL__MODEL.fill(model)));
+		}
 		return null;
+	}
+
+	/**
+	 * Whether a configured provider exposes the given model, assuming one does while nothing can say.
+	 *
+	 * <p>
+	 * No question of the policy: under {@code default="all"} a role may choose any model, also one
+	 * that is not configured.
+	 * </p>
+	 *
+	 * @param model
+	 *        The model a request names: the name of a model, or a {@link ModelRef#parse(String)
+	 *        reference} to the model of a provider.
+	 */
+	public static boolean modelExists(String model) {
+		if (!LLMProviderService.Module.INSTANCE.isActive()) {
+			return true;
+		}
+		LLMProviderService providers = LLMProviderService.getInstance();
+		try {
+			return !providers.getProvidersOf(model).isEmpty() || providers.tryResolve(ModelRef.parse(model)) != null;
+		} catch (RuntimeException ex) {
+			// Cannot enumerate, so cannot judge: leave the request to the run.
+			Logger.warn("Could not check whether a model '" + model + "' exists.", ex, SendRefusal.class);
+			return true;
+		}
 	}
 
 	/**

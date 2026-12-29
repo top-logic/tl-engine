@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
+	<modules>
+		<module name="TestViewCompositionWrite">
+			<types>
+				<class name="Holder">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+					<attributes>
+						<reference name="kinds"
+							multiple="true"
+							ordered="true"
+							type="Kind"
+						>
+							<annotations>
+								<value-listeners>
+									<listener>
+										<value-changed><![CDATA[holder -> attribute -> oldValue -> newValue -> $holder.set(`TestViewCompositionWrite:Holder#parts`, $holder.get(`TestViewCompositionWrite:Holder#parts`).filter(part -> $newValue.containsElement($part.get(`TestViewCompositionWrite:Part#kind`))))]]></value-changed>
+									</listener>
+								</value-listeners>
+							</annotations>
+						</reference>
+						<reference name="parts"
+							composite="true"
+							multiple="true"
+							ordered="true"
+							type="Part"
+						/>
+					</attributes>
+				</class>
+				<class name="Part">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+					<attributes>
+						<reference name="kind"
+							type="Kind"
+						/>
+					</attributes>
+				</class>
+				<class name="Kind">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+					</attributes>
+				</class>
+			</types>
+		</module>
+	</modules>
+</model>

@@ -38,9 +38,12 @@ The table shows one row per element of the result; a single value gets a single 
 result leaves the table empty.
 
 - If every element is an object of the model, the table shows one column per attribute of their
-  types, sortable and filterable like any other table of the application.
-- Otherwise a column *result* shows the label of each element, followed by columns for the
-  attributes of the objects among them.
+  types, sortable and filterable like any other table of the application. If the objects are of
+  different types, the columns *Result* and *Type* come first and tell what each row stands for: the
+  label of the object and its type.
+- Otherwise a column *Result* shows the label of each element, followed by columns for the
+  attributes of the objects among them - and in front of these the column *Type*, if the objects are
+  of different types.
 
 The columns are built anew for every run, so the table always fits the latest result.
 

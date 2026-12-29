@@ -81,11 +81,15 @@ test('jede Typo-Klasse steht im Export als $type typography', () => {
     const t = D.semantic.type[n];
     assert.ok(t, n);
     assert.equal(t.$type, 'typography', n);
+    // Eine Rolle, die der Dichte folgt (Fließtext), zeigt auf ihren Wert in der Dichte normal.
+    const gruppe = (name) => (name in T.measure ? 'measure' : 'density.normal');
+    const lh = `font-line-height-${k.lineHeight}`, fs = `font-size-${k.size}`;
     assert.equal(t.$value.fontWeight, `{semantic.measure.font-weight-${k.weight}}`, n);
-    assert.equal(t.$value.lineHeight, `{semantic.measure.font-line-height-${k.lineHeight}}`, n);
+    assert.equal(t.$value.lineHeight, `{semantic.${gruppe(lh)}.${lh}}`, n);
     assert.equal(t.$value.letterSpacing, `{semantic.measure.font-letter-spacing-${k.tracking}}`, n);
     assert.match(t.$value.fontFamily, /^\{semantic\.measure\.font-family-[a-z]+\}$/, n);
-    assert.match(t.$value.fontSize, /^\{semantic\.measure\.font-size-[a-z-]+\}$/, n);
+    assert.equal(t.$value.fontSize, `{semantic.${gruppe(fs)}.${fs}}`, n);
+    assert.equal(t.$extensions?.['com.top-logic.density'], [lh, fs].some((r) => !(r in T.measure)) ? 'semantic.density' : undefined, n);
   }
 });
 

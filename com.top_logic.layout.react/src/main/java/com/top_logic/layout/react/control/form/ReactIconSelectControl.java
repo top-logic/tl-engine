@@ -20,10 +20,11 @@ import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.common.json.adapt.ReaderR;
 import com.top_logic.common.json.gstream.JsonReader;
+import com.top_logic.gui.config.IconLibraryConfig;
+import com.top_logic.gui.config.ThemeImageMetaData;
 import com.top_logic.layout.basic.ThemeImage;
 import com.top_logic.layout.form.control.IconBundle;
 import com.top_logic.layout.form.control.IconDescription;
-import com.top_logic.layout.form.control.IconInputControl;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
@@ -126,8 +127,7 @@ public class ReactIconSelectControl extends ReactFormFieldControl {
 	 * Loads icon bundles from the configured icon library resources.
 	 *
 	 * <p>
-	 * Reuses the same {@link com.top_logic.layout.form.control.IconInputControl.Config}
-	 * configuration that the legacy icon chooser uses, reading JSON metadata files and applying
+	 * Reads the JSON metadata files listed in the {@link IconLibraryConfig} and applies their
 	 * style-to-CSS mappings.
 	 * </p>
 	 */
@@ -135,11 +135,11 @@ public class ReactIconSelectControl extends ReactFormFieldControl {
 		List<IconBundle> resourceList = new ArrayList<>();
 		FileManager fm = FileManager.getInstance();
 
-		IconInputControl.Config config =
-			ApplicationConfig.getInstance().getConfig(IconInputControl.Config.class);
-		List<IconInputControl.ThemeImageMetaData> resources = config.getResources();
+		IconLibraryConfig config =
+			ApplicationConfig.getInstance().getConfig(IconLibraryConfig.class);
+		List<ThemeImageMetaData> resources = config.getResources();
 
-		for (IconInputControl.ThemeImageMetaData resource : resources) {
+		for (ThemeImageMetaData resource : resources) {
 			Map<String, String> prefixMapping = resource.getIconMappings();
 			String resourceName = resource.getResource();
 			try {

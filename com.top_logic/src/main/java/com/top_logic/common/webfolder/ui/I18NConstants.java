@@ -19,11 +19,6 @@ import com.top_logic.layout.ResPrefix;
 public class I18NConstants extends I18NConstantsBase {
 
 	/**
-	 * Key to show when button to search for keywords is not executable
-	 */
-	public static ResKey KEYWORDS_SEARCH_NOT_POSSIBLE;
-
-	/**
 	 * Key to show when button to search for similar documents is not executable
 	 */
 	public static ResKey SIMILAR_DOCUMENT_SEARCH_NOT_POSSIBLE;

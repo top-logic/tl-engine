@@ -24,7 +24,6 @@ import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.table.CellControlFactory;
 import com.top_logic.layout.react.control.table.TableViewControl;
-import com.top_logic.layout.version.ExternalLibrariesBuilder;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.admin.monitor.MonitorTables;
@@ -42,7 +41,7 @@ import com.top_logic.table.impl.ListRowSource;
  * <p>
  * The libraries are the dependencies of the {@link Version#getApplicationVersion() version of the
  * application}, the ones the version table of the administration lists
- * ({@link ExternalLibrariesBuilder}) besides the application itself, which {@link ApplicationInfo}
+ * (external libraries builder) besides the application itself, which {@link ApplicationInfo}
  * shows under its title.
  * The name links to the home page of the library, each license to its text and the manufacturer to
  * its home page, see {@link VersionDisplay}; several licenses stand on one line, which ends with an

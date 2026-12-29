@@ -13,13 +13,12 @@ import org.w3c.dom.NodeList;
 import com.top_logic.basic.Log;
 import com.top_logic.basic.LogProtocol;
 import com.top_logic.layout.table.model.SortColumnsConfig;
-import com.top_logic.layout.table.model.SortColumnsTableConfigurationProvider;
 import com.top_logic.layout.tools.rewrite.LayoutRewrite;
 
 /**
  * {@link LayoutRewrite} migrating the <code>idColumn</code> template configuration property, which
  * is only used for sorting the rows of a table, by removing it and adding a corresponding
- * {@link SortColumnsTableConfigurationProvider}.
+ * configuration of the sort columns of a table.
  * 
  * @author <a href="mailto:sfo@top-logic.com">sfo</a>
  */

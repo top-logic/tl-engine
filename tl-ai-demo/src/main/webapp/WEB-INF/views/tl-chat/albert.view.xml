@@ -15,8 +15,8 @@
 	- on the rail "rail": the section "events" after the shipped section "sources"; like the shipped
 	sections, it gives way to what the agent presents.
 	
-	Both stand in the split panel "chatSplit" inside the shipped <chat>, which this fragment enters by
-	its id.
+	Both stand in the split panel "chatSplit" of the shipped page, which this fragment enters by its
+	id.
 -->
 <view xmlns:config="http://www.top-logic.com/ns/config/6.0">
 	<channels>
@@ -330,12 +330,13 @@
 						<de>Noch keine Veranstaltungen</de>
 					</empty-text>
 					<!--
-						What issue #440 is about: ordinary view commands put a question about this
-						row into the composer, with no chat-specific code and no new command class.
-						The first writes a whole sentence to the "chatDraft" channel; the second
-						writes the event itself to "chatReference", which the composer turns into one
-						atomic reference token at the caret - what picking it with "@" does. Neither
-						sends: the user reads the sentence and presses send.
+						Ordinary view commands put a question about this row into the chat, with no
+						chat-specific code and no new command class. The first starts a new chat about
+						the event whose composer holds a whole sentence (chatNew with a text) and shows it
+						on the page's "chatSession"; the second writes the event itself to
+						"chatReference", which the composer turns into one atomic reference token at the
+						caret - what picking it with "@" does. Neither sends: the user reads the sentence
+						and presses send.
 						
 						The last two are issue #509: a passage *of* the event rather than the event.
 						"chatQuote" takes the token itself, so the command says which piece the user
@@ -357,14 +358,14 @@
 								<de>Dazu fragen</de>
 							</label>
 							<execute-script>
-								<function><![CDATA[{
+								<function><![CDATA[chatNew($event, {
 									"en": "How is the event “" + $event.get(`demo.events:Named#name`)
 										+ "” doing - registrations, budget and open invoices?",
 									"de": "Wie steht die Veranstaltung „" + $event.get(`demo.events:Named#name`)
 										+ "“ - Anmeldungen, Budget und offene Rechnungen?"
-								}.internationalize()]]></function>
+								}.internationalize())]]></function>
 								<with-result>
-									<write-channel name="chatDraft"/>
+									<write-channel name="chatSession"/>
 								</with-result>
 							</execute-script>
 						</generic-command>

@@ -19,23 +19,27 @@ import java.util.stream.Collectors;
 
 import jakarta.servlet.http.Part;
 
+import com.top_logic.basic.StringServices;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.form.model.FieldModelListener;
+import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.UploadHandler;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.RecordedCommand;
+import com.top_logic.layout.react.control.upload.UploadArguments;
 import com.top_logic.layout.react.control.upload.UploadSupport;
 import com.top_logic.layout.react.field.FieldControlRegistry;
 import com.top_logic.layout.react.field.FieldSpec;
 import com.top_logic.layout.react.field.ReactFieldControlProvider;
 import com.top_logic.layout.react.field.UploadValueFactory;
 import com.top_logic.layout.react.state.FieldState;
+import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.error.TopLogicException;
 
 import de.haumacher.msgbuf.data.DataObject;
@@ -287,6 +291,15 @@ public class ReactValueListControl extends ReactFormFieldControl implements Uplo
 		reconcile();
 		updateInputError();
 		listModel.addListener(_listListener);
+	}
+
+	/**
+	 * The values as the control of a single value previews them, separated by commas.
+	 */
+	@Override
+	public String formatValue(Object value) {
+		String text = FieldControlRegistry.previewText(_fieldSpec, _elementProvider, value);
+		return StringServices.isEmpty(text) ? null : text;
 	}
 
 	@Override
@@ -603,6 +616,7 @@ public class ReactValueListControl extends ReactFormFieldControl implements Uplo
 			files = UploadSupport.toBinaryData(parts);
 		} catch (IOException ex) {
 			Logger.error("Failed to process file upload.", ex, ReactValueListControl.class);
+			UploadSupport.addFailure(new TopLogicException(I18NConstants.FILE_UPLOAD_FAILED));
 			return null;
 		}
 		if (files.isEmpty()) {
@@ -617,6 +631,14 @@ public class ReactValueListControl extends ReactFormFieldControl implements Uplo
 		values.addAll(created);
 		storeAdded(values);
 		return null;
+	}
+
+	@Override
+	public ExecutableState scriptingCommandState(String command) {
+		if (UploadArguments.COMMAND_NAME.equals(command) && _uploadValues == null) {
+			return ExecutableState.NOT_EXEC_HIDDEN;
+		}
+		return super.scriptingCommandState(command);
 	}
 
 	/**

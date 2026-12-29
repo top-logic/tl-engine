@@ -29,7 +29,7 @@ import com.top_logic.layout.form.model.FormFactory;
 import com.top_logic.layout.form.model.SelectField;
 import com.top_logic.layout.form.template.SelectionControlProvider;
 import com.top_logic.layout.provider.MetaResourceProvider;
-import com.top_logic.layout.table.ConfigKey;
+import com.top_logic.layout.table.LayoutConfigKey;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.reporting.flex.chart.config.gui.ChartContextObserver;
 import com.top_logic.reporting.flex.chart.config.gui.InteractiveBuilder;
@@ -128,7 +128,7 @@ public class StaticAttributeFilter implements InteractiveBuilder<Filter<Object>,
 					I18NConstants.ATTRIBUTE_FILTER__ATTRIBUTE.fill(
 					MetaResourceProvider.INSTANCE.getLabel(getMetaAttribute()))),
 				fieldBox(FILTER),
-				ConfigKey.field(container))));
+				LayoutConfigKey.field(container))));
 	}
 
 	@Override

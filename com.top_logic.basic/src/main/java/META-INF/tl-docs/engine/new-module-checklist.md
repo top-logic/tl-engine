@@ -1,5 +1,5 @@
 ---
-description: Read when creating a new TopLogic module or when its configuration, scripts or CSS are silently not loaded - metaConf.txt, web-fragment.xml, theme.xml, registration in the parent POM and the React library shims.
+description: Read when creating a new TopLogic module or when its configuration, scripts or CSS are silently not loaded, or when a module contributes configuration for another module it does not depend on - metaConf.txt with the condition if-exists, web-fragment.xml, theme.xml, registration in the parent POM and the React library shims.
 order: 10
 ---
 
@@ -22,6 +22,29 @@ my-module.conf.config.xml
 ```
 
 **Symptom if missing:** Services configured in `.conf.config.xml` don't take effect. For example, JS scripts registered via `JSFileCompiler` additional-files are not included in the HTML page, causing "Component not registered" errors for React controls.
+
+Each line names one file. Empty lines and lines starting with `#` are ignored.
+
+#### Configuration for an optional module
+
+A line can carry a condition. The file is then loaded only if the application has the configuration
+file named after `if-exists`:
+
+```
+my-module.conf.config.xml
+my-module-classic.config.xml if-exists tl-core-classic.conf.config.xml
+```
+
+- Use it for configuration that refers to classes of a module the own module does not depend on,
+  e.g. the editors of the classic UI for the configuration types of a UI-neutral module. Name the
+  configuration file that module always brings along.
+- Both names are resolved in `WEB-INF/conf` of the whole application, so the order of the modules does
+  not matter. The condition requires the file to exist, not to be loaded.
+- Any other text after the file name is an error that prevents the application from starting.
+- The application WAR keeps the conditions, they are evaluated when the application starts.
+- Name a file for the classic UI `<artifact>-classic.config.xml`. `TestClassicConfiguration` (run by the
+  `TestAll` of every module above `com.top_logic`) checks that these files are listed in the
+  `metaConf.txt` and that all classes and properties named in them exist.
 
 ### 2. `web-fragment.xml` — Servlet container registration
 

@@ -7,6 +7,7 @@ package com.top_logic.layout.view.command;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.annotation.InApp;
@@ -20,6 +21,7 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.view.security.I18NConstants;
 import com.top_logic.layout.view.security.IntrinsicAccessRules;
 import com.top_logic.layout.view.security.ModelAccessPolicy;
+import com.top_logic.layout.view.security.WithCommandId;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
@@ -27,7 +29,6 @@ import com.top_logic.model.TLType;
 import com.top_logic.model.impl.TransientObjectFactory;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
-import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -64,6 +65,12 @@ import com.top_logic.util.error.TopLogicException;
  * </p>
  *
  * <p>
+ * Where the user may create the object in the container, the approval rules of the application decide
+ * about creating in the container and, with a reference, about writing it. A {@link Config#getCommandId()
+ * command ID} exempts the action from the rules excluding it.
+ * </p>
+ *
+ * <p>
  * Example: open a dialog creating a milestone of the selected project scope.
  * </p>
  *
@@ -86,7 +93,7 @@ public class CreateTransientAction implements ViewAction {
 	 * Configuration for {@link CreateTransientAction}.
 	 */
 	@TagName(Config.TAG_NAME)
-	public interface Config extends PolymorphicConfiguration<CreateTransientAction>, CreationContainer, WithResultActions {
+	public interface Config extends PolymorphicConfiguration<CreateTransientAction>, CreationContainer, WithResultActions, WithCommandId {
 
 		/** Tag name of a {@link CreateTransientAction} in an action chain. */
 		String TAG_NAME = "create-transient";
@@ -138,7 +145,7 @@ public class CreateTransientAction implements ViewAction {
 	@Override
 	public ViewExecutabilityRule getIntrinsicRule() {
 		return IntrinsicAccessRules.creation(_config.getType(), _config.getContainer(), _config.getReference(),
-			_config.getIncludeSpecializations());
+			_config.getIncludeSpecializations(), _config.getCommandId());
 	}
 
 	/**
@@ -204,12 +211,13 @@ public class CreateTransientAction implements ViewAction {
 	private List<TLClass> offeredTypes(TLClass type, TLObject container) {
 		TLStructuredTypePart reference = container == null || _config.getReference() == null ? null
 			: container.tType().getPart(_config.getReference());
+		Set<TLClass> candidates = ModelAccessPolicy.concreteSpecializations(type, container);
+		if (container != null) {
+			return ModelAccessPolicy.creatableTypes(container, reference, candidates, _config.getCommandId());
+		}
 		List<TLClass> result = new ArrayList<>();
-		for (TLClass candidate : ModelAccessPolicy.concreteSpecializations(type, container)) {
-			ExecutableState state = container == null
-				? ModelAccessPolicy.onType(SimpleBoundCommandGroup.CREATE, candidate)
-				: ModelAccessPolicy.createIn(container, reference, candidate);
-			if (state.isExecutable()) {
+		for (TLClass candidate : candidates) {
+			if (ModelAccessPolicy.onType(SimpleBoundCommandGroup.CREATE, candidate).isExecutable()) {
 				result.add(candidate);
 			}
 		}

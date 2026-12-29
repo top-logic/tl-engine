@@ -1,4 +1,4 @@
-import { React, useTLState, useUpload, useI18N, useListReorder, reorderState, usePendingValue, moveItem, useFocusAfterRemove, TLChild, rootClassName, stateAttr, useFieldLabelProps, ICON_ADD, ICON_REMOVE, ICON_HANDLE, usePart } from 'tl-react-bridge';
+import { React, FILES_TRANSFER_TYPE, useTLState, useUpload, useI18N, useListReorder, reorderState, usePendingValue, moveItem, useFocusAfterRemove, TLChild, rootClassName, stateAttr, useFieldLabelProps, useElementLabel, FieldLabelContext, ICON_ADD, ICON_REMOVE, ICON_HANDLE, usePart } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import { showsValueOnly } from './form/fieldState';
 import { isFull } from './form/valueCount';
@@ -33,9 +33,6 @@ const ARG_TARGET_INDEX = 'targetIndex';
 
 /** The multipart field name of an uploaded file, see `UploadSupport#FILE_PART`. */
 const FILE_PART = 'file';
-
-/** The data transfer type of a drag carrying files from outside the browser. */
-const FILES_TRANSFER_TYPE = 'Files';
 
 /**
  * The text between two values. It is written out rather than drawn by the style sheet, so that the
@@ -74,6 +71,7 @@ function keyOf(element: ValueElement): string {
  * - ordered: boolean - whether the order of the values is part of the value, so the user arranges it
  * - upload: boolean - whether values are added by uploading files rather than as empty values
  * - accept: string - the file types the file picker offers (HTML accept attribute); absent: all
+ * - placeholder: string - shown while the edited list has no value: the values the field inherits
  * - maxCount: number - the maximum number of values (0: none); at the maximum, the list offers no
  *   further value, neither by its add button nor by dropping files
  *
@@ -95,11 +93,15 @@ function keyOf(element: ValueElement): string {
  * A removed or moved value is shown as such at once; after the server has answered, its list applies,
  * also where it refused the edit.
  *
+ * The edited values are a group named by the label of the field, and so is the input of each value
+ * (useElementLabel).
+ *
  * A disabled field shows the rows of an edited one, with the buttons that remove and append a value
  * natively `disabled` and without the handles (see showsValueOnly).
  */
 const TLValueList: React.FC<TLCellProps> = ({ controlId }) => {
   const labelProps = useFieldLabelProps(controlId, controlId);
+  const elementLabel = useElementLabel(controlId);
   const state = useTLState();
   const { uploading, upload } = useUpload();
   const t = useI18N(I18N_KEYS);
@@ -131,8 +133,9 @@ const TLValueList: React.FC<TLCellProps> = ({ controlId }) => {
   };
 
   // Files are dropped while the list takes uploads; a value of the list dragged to another position
-  // is no file drag and goes to the arranging gesture.
-  const takesFileDrop = uploads && editable && !disabled && !uploading && !full;
+  // is no file drag and goes to the arranging gesture. While an upload runs, the list refuses files
+  // itself: a drop target enclosing it must not take what was meant for the list.
+  const takesFileDrop = uploads && editable && !disabled && !full;
   const isFileDrag = (event: React.DragEvent) => event.dataTransfer.types.includes(FILES_TRANSFER_TYPE);
 
   const cls = block ? 'tl-value-list tl-value-list--block' : 'tl-value-list';
@@ -186,8 +189,8 @@ const TLValueList: React.FC<TLCellProps> = ({ controlId }) => {
     }
     event.preventDefault();
     event.stopPropagation();
-    event.dataTransfer.dropEffect = 'copy';
-    setFileDragOver(true);
+    event.dataTransfer.dropEffect = uploading ? 'none' : 'copy';
+    setFileDragOver(!uploading);
   };
 
   const handleDragLeave = (event: React.DragEvent) => {
@@ -204,7 +207,9 @@ const TLValueList: React.FC<TLCellProps> = ({ controlId }) => {
       event.preventDefault();
       event.stopPropagation();
       setFileDragOver(false);
-      doUpload(event.dataTransfer.files);
+      if (!uploading) {
+        doUpload(event.dataTransfer.files);
+      }
       return;
     }
     reorder.containerProps.onDrop?.(event);
@@ -216,6 +221,9 @@ const TLValueList: React.FC<TLCellProps> = ({ controlId }) => {
     <div ref={rootRef} id={controlId} {...labelProps} role="group" className={rootClassName(state, cls)}
       data-tl-state={stateAttr(fileDragOver && 'dragover')}
       onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop}>
+      {elements.length === 0 && typeof state.placeholder === 'string' && state.placeholder !== '' && (
+        <span className="tl-text" data-tl-tone="placeholder">{state.placeholder}</span>
+      )}
       {elements.map((element, index) => {
         return (
           <div key={keyOf(element)} className="tl-value-list__row" {...{ [VALUE_ROW_ATTR]: '' }}
@@ -231,7 +239,9 @@ const TLValueList: React.FC<TLCellProps> = ({ controlId }) => {
               />
             )}
             <span className="tl-value-list__item">
-              <TLChild control={element} />
+              <FieldLabelContext.Provider value={elementLabel(element.controlId)}>
+                <TLChild control={element} />
+              </FieldLabelContext.Provider>
             </span>
             <Button
               label={t['js.valueList.remove']}

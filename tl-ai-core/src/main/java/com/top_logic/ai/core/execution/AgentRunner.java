@@ -175,9 +175,12 @@ public final class AgentRunner {
 			}
 			recording.finish(response);
 			// The recording's result carries the provider's own error message (it saw the
-			// ProviderError event); the loop's own result is the fallback for an unrecorded run.
+			// ProviderError event), the loop's own result the limit its last reply ran into (no event
+			// tells it); the loop's result alone is the fallback for an unrecorded run.
+			AgentResult loopResult = runResult.result();
+			AgentResult recorded = recording.result();
 			return new RecordedRun(response, runResult.registry(),
-				recording.result() != null ? recording.result() : runResult.result(),
+				recorded != null ? recorded.withLimitOf(loopResult) : loopResult,
 				recording.execution());
 		}
 	}

@@ -9,20 +9,20 @@ package com.top_logic.layout.admin.component;
 import java.util.Map;
 
 import com.top_logic.basic.module.BasicRuntimeModule;
-import com.top_logic.mig.html.layout.LayoutComponent;
-import com.top_logic.tool.execution.ExecutabilityRule;
+import com.top_logic.tool.execution.ExecutabilityCheck;
 import com.top_logic.tool.execution.ExecutableState;
+import com.top_logic.tool.execution.service.ApprovalContext;
 import com.top_logic.util.error.TopLogicException;
 
 /**
- * {@link ExecutabilityRule} which ensures that only services with a configuration are executable.
+ * {@link ExecutabilityCheck} which ensures that only services with a configuration are executable.
  * 
  * @author <a href="mailto:sfo@top-logic.com">sfo</a>
  */
-public class ModuleHasConfigurationRule implements ExecutabilityRule {
+public final class ModuleHasConfigurationRule implements ExecutabilityCheck {
 
 	@Override
-	public ExecutableState isExecutable(LayoutComponent component, Object model, Map<String, Object> values) {
+	public ExecutableState isExecutable(ApprovalContext context, Object model, Map<String, Object> values) {
 		if (model instanceof BasicRuntimeModule<?>) {
 			BasicRuntimeModule<?> module = (BasicRuntimeModule<?>) model;
 

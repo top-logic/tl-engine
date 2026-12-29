@@ -1,4 +1,4 @@
-import { React, TLChild, useTLCommand, activationProps, ActivationButton, ActivationOpenButton } from 'tl-react-bridge';
+import { React, TLChild, useTLCommand, activationProps, stateAttr, ActivationButton, ActivationOpenButton } from 'tl-react-bridge';
 import type { ActivationAction, ActivationProps } from 'tl-react-bridge';
 import { useRovingFocus } from './useRovingFocus';
 import { useOptionSelection } from './option-selection';
@@ -26,6 +26,9 @@ import type { OptionProps } from './option-selection';
  * Enter and Space on the item's hidden button; in a selectable one, a click selects the item, and a
  * double-click, Enter or the item's open button open it (see activationProps of the bridge). An item
  * without action cannot be opened.
+ *
+ * An item may be locked (ReactLayoutControl.setSelectable): it is displayed, but neither selected nor
+ * opened, and carries the state `locked`.
  */
 
 /**
@@ -62,6 +65,12 @@ const STATE_ITEM_KEYS = 'itemKeys';
 
 /** State key: the keys of the selected items (ReactLayoutControl.SELECTED). */
 const STATE_SELECTED = 'selected';
+
+/** State key: the keys of the items that can be neither selected nor opened (ReactLayoutControl.LOCKED). */
+const STATE_LOCKED = 'locked';
+
+/** The word of `data-tl-state` of an item that can be neither selected nor opened. */
+const ITEM_LOCKED = 'locked';
 
 /** State key: whether several items may be selected (ReactLayoutControl.MULTI_SELECT). */
 const STATE_MULTI_SELECT = 'multiSelect';
@@ -147,9 +156,11 @@ export function useItems(state: Record<string, unknown>, wrapper?: ItemWrapper):
   const selectable = state[STATE_SELECTABLE] === true;
   const itemKeys = (state[STATE_ITEM_KEYS] as string[] | undefined) ?? [];
   const selectedKeys = (state[STATE_SELECTED] as string[] | undefined) ?? [];
+  const lockedKeys = (state[STATE_LOCKED] as string[] | undefined) ?? [];
   const multiSelect = state[STATE_MULTI_SELECT] === true;
 
   const selected = React.useMemo(() => new Set(selectedKeys), [selectedKeys]);
+  const locked = new Set(lockedKeys);
   const firstSelected = selectable ? itemKeys.findIndex(key => selected.has(key)) : -1;
   const roving = useRovingFocus(containerRef, OPTION_SELECTOR, selectable ? children.length : 0, firstSelected);
 
@@ -164,7 +175,8 @@ export function useItems(state: Record<string, unknown>, wrapper?: ItemWrapper):
   const itemActions = state[STATE_ITEM_ACTIONS] as (ActivationAction | null)[] | undefined;
   const activationButton = state[STATE_ACTIVATION_BUTTON] !== false;
   const activate = React.useCallback(
-    (key: string) => sendCommand(CMD_ACTIVATE_ITEM, { [ARG_ACTIVATE_KEY]: key }),
+    (key: string, action: ActivationAction) =>
+      sendCommand(CMD_ACTIVATE_ITEM, { [ARG_ACTIVATE_KEY]: key }, { fileChooser: action.fileChooser }),
     [sendCommand],
   );
 
@@ -173,15 +185,16 @@ export function useItems(state: Record<string, unknown>, wrapper?: ItemWrapper):
     const content = children.map((child, i) => {
       const key = itemKeys[i];
       const action = key !== undefined ? itemActions[i] : null;
-      const activation = activationProps(action, () => activate(key), 'click');
+      const activation = activationProps(action, () => activate(key, action!), 'click');
       return (
         <div
           key={i}
           {...activation}
           className={wrapperClass(wrapper, itemClass, activation.className ?? null)}
+          data-tl-state={stateAttr(locked.has(key) && ITEM_LOCKED)}
           style={wrapperStyle(wrapper, i)}
         >
-          {action && <ActivationButton action={action} activate={() => activate(key)} />}
+          {action && <ActivationButton action={action} activate={() => activate(key, action)} />}
           <TLChild control={child} />
         </div>
       );
@@ -207,22 +220,24 @@ export function useItems(state: Record<string, unknown>, wrapper?: ItemWrapper):
   const content = children.map((child, i) => {
     const key = itemKeys[i];
     const isSelected = key !== undefined && selected.has(key);
+    const isLocked = key !== undefined && locked.has(key);
     const action = key !== undefined && itemActions ? itemActions[i] : null;
     // Selectable and activatable: a click selects, a double-click and Enter open the item.
-    const activation = activationProps(action, () => activate(key), 'double');
+    const activation = activationProps(action, () => activate(key, action!), 'double');
     const check = isSelected && <span className="tl-item__check" aria-hidden="true" />;
     return (
       <div
         key={i}
-        {...combine(activation, selection.optionProps(key, isSelected))}
+        {...combine(activation, selection.optionProps(key, isSelected, isLocked))}
         tabIndex={roving.tabIndexOf(i)}
         className={wrapperClass(wrapper, itemClass)}
+        data-tl-state={stateAttr(isLocked && ITEM_LOCKED)}
         style={wrapperStyle(wrapper, i)}
       >
         <TLChild control={child} />
         {action && activationButton
           // The check stands beside the open button in the corner they share.
-          ? <ActivationOpenButton action={action} activate={() => activate(key)}>{check}</ActivationOpenButton>
+          ? <ActivationOpenButton action={action} activate={() => activate(key, action)}>{check}</ActivationOpenButton>
           : check}
       </div>
     );

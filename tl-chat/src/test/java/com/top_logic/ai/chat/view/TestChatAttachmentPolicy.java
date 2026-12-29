@@ -18,6 +18,7 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import com.top_logic.ai.chat.api.ChatTranscripts;
 import com.top_logic.ai.chat.backend.AttachmentPolicy;
 import com.top_logic.ai.chat.backend.ConversationBackendService;
+import com.top_logic.ai.chat.layout.ChatAttachments;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.ConfigurationReader;
 import com.top_logic.basic.config.SimpleInstantiationContext;
@@ -153,11 +154,12 @@ public class TestChatAttachmentPolicy extends BasicTestCase {
 			names(attachments));
 	}
 
-	/** A configuration without settings describes {@link AttachmentPolicy#MODEL_READABLE}. */
+	/** A configuration without settings describes {@link AttachmentPolicy#ALL_FILES}. */
 	public void testConfigurationDefault() throws Exception {
-		assertEquals(AttachmentPolicy.MODEL_READABLE,
+		assertNull(AttachmentPolicy.ALL_FILES.check("daten.csv", 10, 0, 0));
+		assertEquals(AttachmentPolicy.ALL_FILES,
 			AttachmentPolicy.of(TypedConfiguration.newConfigItem(AttachmentPolicy.Config.class)));
-		assertEquals(AttachmentPolicy.MODEL_READABLE,
+		assertEquals(AttachmentPolicy.ALL_FILES,
 			AttachmentPolicy.of(serviceConfig("<service/>").getInternalAttachments()));
 	}
 
@@ -185,15 +187,15 @@ public class TestChatAttachmentPolicy extends BasicTestCase {
 		ChatAttachments attachments = new ChatAttachments();
 		attachments.add("bild.png", "image/png", bytes(10), AttachmentPolicy.MODEL_READABLE);
 		attachments.add("bericht.pdf", "application/pdf", bytes(10), AttachmentPolicy.MODEL_READABLE);
-		List<ChatAttachments.Entry> entries = attachments.entries();
+		List<AttachmentPolicy.MessageFile> files = ChatAttachments.filesOf(attachments.entries());
 
-		assertNull(ChatAttachments.refusal(entries, AttachmentPolicy.MODEL_READABLE));
-		assertNull(ChatAttachments.refusal(List.of(), AttachmentPolicy.NONE));
+		assertNull(AttachmentPolicy.MODEL_READABLE.check(files));
+		assertNull(AttachmentPolicy.NONE.check(List.of()));
 		assertEquals(
 			I18NConstants.ERROR_ATTACHMENT_TYPE__FILE_TYPES.fill("bericht.pdf", "PNG"),
-			ChatAttachments.refusal(entries, new AttachmentPolicy("image/png", 5, 0, 0)));
+			new AttachmentPolicy("image/png", 5, 0, 0).check(files));
 		assertEquals(I18NConstants.ERROR_TOO_MANY_ATTACHMENTS__FILE_MAX.fill("bericht.pdf", Integer.valueOf(1)),
-			ChatAttachments.refusal(entries, new AttachmentPolicy("*/*", 1, 0, 0)));
+			new AttachmentPolicy("*/*", 1, 0, 0).check(files));
 	}
 
 	private static ConversationBackendService.Config<?> serviceConfig(String xml) throws Exception {

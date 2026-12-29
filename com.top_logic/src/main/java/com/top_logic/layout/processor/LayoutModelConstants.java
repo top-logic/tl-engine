@@ -6,7 +6,6 @@
 package com.top_logic.layout.processor;
 
 import com.top_logic.basic.config.ConfigurationItem;
-import com.top_logic.layout.editor.DynamicComponentDefinition;
 import com.top_logic.mig.html.layout.ComponentName;
 
 
@@ -96,12 +95,12 @@ public interface LayoutModelConstants {
 
 	/**
 	 * Common suffix of files containing an overlay for a
-	 * {@link com.top_logic.mig.html.layout.LayoutComponent.Config layout config}.
+	 * layout configuration.
 	 */
 	String LAYOUT_XML_OVERLAY_FILE_SUFFIX = ".layout.overlay.xml";
 
 	/**
-	 * Element defining the call of a {@link DynamicComponentDefinition dynamic template}.
+	 * Element defining the call of a dynamic template.
 	 */
 	String TEMPLATE_CALL_ELEMENT = "template-call";
 

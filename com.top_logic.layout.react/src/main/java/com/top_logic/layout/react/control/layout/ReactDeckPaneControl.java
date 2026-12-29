@@ -7,7 +7,9 @@ package com.top_logic.layout.react.control.layout;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ScriptingControl;
@@ -22,6 +24,13 @@ import com.top_logic.layout.react.control.ReactControl;
  * <p>
  * Previously visited children are cached so that re-selecting them preserves their state. This
  * follows the same lazy-creation pattern as {@code ReactTabBarControl}.
+ * </p>
+ *
+ * <p>
+ * A deck pane without cards ({@link #ReactDeckPaneControl(ReactContext)}) shows one exchangeable
+ * content instead: whatever {@link #showContent(ReactControl)} hands it, e.g. the view an
+ * expression currently yields, or the content an access check currently allows. The content is
+ * laid out as if it stood in the container of the deck pane itself.
  * </p>
  *
  * <p>
@@ -67,7 +76,8 @@ public class ReactDeckPaneControl extends ReactControl {
 	 * Creates a new {@link ReactDeckPaneControl}.
 	 *
 	 * @param childFactories
-	 *        The factories for lazily creating child controls. Must not be empty.
+	 *        The factories for lazily creating child controls; empty for a deck pane without
+	 *        cards, see {@link #ReactDeckPaneControl(ReactContext)}.
 	 * @param initialActiveIndex
 	 *        The initially active child index.
 	 */
@@ -79,6 +89,14 @@ public class ReactDeckPaneControl extends ReactControl {
 		putState(ACTIVE_INDEX, Integer.valueOf(_activeIndex));
 		putState(CHILD_COUNT, Integer.valueOf(_childFactories.size()));
 		// activeChild is null until the first render creates it.
+	}
+
+	/**
+	 * Creates a new {@link ReactDeckPaneControl} without cards, which shows the content given to
+	 * {@link #showContent(ReactControl)}, none at first.
+	 */
+	public ReactDeckPaneControl(ReactContext context) {
+		this(context, List.of(), 0);
 	}
 
 	/**
@@ -125,6 +143,45 @@ public class ReactDeckPaneControl extends ReactControl {
 	}
 
 	/**
+	 * Shows the given content in place of the content shown so far, in a deck pane without cards.
+	 *
+	 * <p>
+	 * The content shown so far is {@link ReactControl#detach() detached} but not disposed: the
+	 * caller decides what becomes of it - disposing it, or keeping it to show it again later. The
+	 * given content is {@link ReactControl#attach() attached} while the deck pane is displayed.
+	 * </p>
+	 *
+	 * @param content
+	 *        The content to show, {@code null} for none.
+	 * @throws IllegalStateException
+	 *         If the deck pane has cards, see {@link #selectChild(int)}.
+	 */
+	public void showContent(ReactControl content) {
+		if (!_childFactories.isEmpty()) {
+			throw new IllegalStateException("A deck pane with cards shows the selected card, see selectChild().");
+		}
+		ReactControl previous = getContent();
+		putState(ACTIVE_CHILD, content);
+		// The given content is displayed before the previous one leaves, so that what both contribute
+		// to their surroundings (e.g. the commands of a form in the toolbar of the enclosing panel) is
+		// exchanged without passing through having nothing.
+		if (content != null && isAttached()) {
+			content.attach();
+		}
+		if (previous != null && previous != content) {
+			previous.detach();
+		}
+	}
+
+	/**
+	 * The content shown right now: the active card, or the content given to
+	 * {@link #showContent(ReactControl)}; {@code null} for none.
+	 */
+	public ReactControl getContent() {
+		return (ReactControl) getState(ACTIVE_CHILD);
+	}
+
+	/**
 	 * The currently active child index.
 	 */
 	public int getActiveIndex() {
@@ -134,7 +191,7 @@ public class ReactDeckPaneControl extends ReactControl {
 	@Override
 	protected void onBeforeWrite() {
 		super.onBeforeWrite();
-		if (getState(ACTIVE_CHILD) == null) {
+		if (getState(ACTIVE_CHILD) == null && !_childFactories.isEmpty()) {
 			ReactControl activeChild = getOrCreateChild(_activeIndex);
 			putState(ACTIVE_CHILD, activeChild);
 			if (isAttached()) {
@@ -178,12 +235,26 @@ public class ReactDeckPaneControl extends ReactControl {
 	}
 
 	/**
+	 * The selection of a card, in a deck pane without cards.
+	 */
+	@Override
+	protected Set<String> scriptingHiddenCommands() {
+		if (!_childFactories.isEmpty()) {
+			return super.scriptingHiddenCommands();
+		}
+		Set<String> result = new LinkedHashSet<>(super.scriptingHiddenCommands());
+		result.add(SELECT_CHILD_COMMAND);
+		return result;
+	}
+
+	/**
 	 * Addresses the active card's content by its stable index (e.g. {@code pane[0]}), so content
-	 * addresses encode which card they belong to.
+	 * addresses encode which card they belong to. The content of a deck pane without cards is
+	 * addressed as a plain child.
 	 */
 	@Override
 	public String scriptingChildSlot(ReactControl child) {
-		if (child == getState(ACTIVE_CHILD)) {
+		if (!_childFactories.isEmpty() && child == getState(ACTIVE_CHILD)) {
 			return ScriptingControl.slotSegment("pane", Integer.toString(_activeIndex));
 		}
 		return null;

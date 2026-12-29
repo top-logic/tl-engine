@@ -15,10 +15,9 @@ import com.top_logic.basic.LogProtocol;
 import com.top_logic.basic.StringServices;
 import com.top_logic.layout.tools.rewrite.DescendingDocumentRewrite;
 import com.top_logic.layout.tools.rewrite.DocumentRewrite;
-import com.top_logic.model.search.providers.GridCreateHandlerByExpression;
 
 /**
- * {@link DocumentRewrite} migrating {@link GridCreateHandlerByExpression}
+ * {@link DocumentRewrite} migrating the script-based create handler of a grid,
  * <code>create-operation</code> configuration.
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>

@@ -33,7 +33,7 @@ import com.top_logic.layout.scripting.runtime.ActionContext;
  * 
  * <p>
  * A {@link ValueNamingScheme} is used to identify values in a
- * {@link com.top_logic.layout.scripting.recorder.specialcases.CollectionValueScope}.
+ * scope of a collection value.
  * </p>
  * 
  * @see NameBase

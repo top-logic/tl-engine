@@ -8,7 +8,6 @@ package com.top_logic.base.chart;
 import java.awt.Dimension;
 import java.io.IOException;
 
-import com.top_logic.base.chart.util.ChartUtil;
 import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.layout.DisplayContext;
@@ -17,7 +16,6 @@ import com.top_logic.mig.html.HTMLConstants;
 /**
  * An interface for components that supports generation of image components.
  *
- * @see ImageControl
  *
  * @author <a href="mailto:kha@top-logic.com">kha</a>
  */
@@ -77,8 +75,8 @@ public interface ImageComponent {
 	 * @param dimension
 	 *        the dimension the image should have.
 	 * @return {@link ImageData} with the rendered image. See e.g.
-	 *         {@link ChartUtil#encode(boolean, java.awt.image.BufferedImage)} or
-	 *         {@link DefaultImageData}.
+	 *         an encoder for images or
+	 *         default implementation of the image data.
 	 */
 	ImageData createImage(DisplayContext context, String imageId, String imageType, Dimension dimension)
 			throws IOException;

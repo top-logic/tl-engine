@@ -14,7 +14,6 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.form.model.FieldModel;
-import com.top_logic.layout.form.values.MultiLineText;
 import com.top_logic.layout.form.values.edit.Labels;
 import com.top_logic.layout.form.values.edit.annotation.CommonMark;
 import com.top_logic.layout.form.values.edit.annotation.Html;
@@ -154,7 +153,7 @@ public class I18NStringFormatProvider extends AbstractConfiguredInstance<I18NStr
 	private int rows(ConfigFieldModel model) {
 		int rows = MultiLineTextConfigProvider.rows(model.getProperty());
 		if (rows == 0 && isHtml(model)) {
-			rows = MultiLineText.DEFAULT_ROWS;
+			rows = MultiLine.DEFAULT_ROWS;
 		}
 		if (rows == 0) {
 			rows = getConfig().getRows();

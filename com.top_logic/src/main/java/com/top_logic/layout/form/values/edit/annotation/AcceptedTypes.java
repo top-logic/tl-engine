@@ -11,7 +11,6 @@ import java.lang.annotation.RetentionPolicy;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.knowledge.gui.layout.upload.FileNameStrategy;
 import com.top_logic.knowledge.gui.layout.upload.NoNameCheck;
-import com.top_logic.layout.form.values.edit.editor.BinaryDataEditor;
 import com.top_logic.mig.html.HTMLConstants;
 
 /**
@@ -19,8 +18,8 @@ import com.top_logic.mig.html.HTMLConstants;
  * of the upload field.
  * 
  * <p>
- * Note: The property must also be annotated with {@link PropertyEditor} selecting the
- * {@link BinaryDataEditor}.
+ * Note: The property must also be annotated with an editor selecting the
+ * editor of binary data.
  * </p>
  * 
  * @see HTMLConstants#ACCEPT_ATTR

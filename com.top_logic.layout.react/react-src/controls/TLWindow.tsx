@@ -3,9 +3,11 @@ import {
   firstFocusable, FillBarrier, startPointerDrag, rootClassName, tooltipProps, ButtonDefaults, ThemeIcon, useTokenPx,
   ICON_CLOSE, ICON_MAXIMIZE, ICON_RESTORE, SurfaceProvider, useFloatingFrame, FloatingFrame, FloatingRail,
   useDisplayClass, useResizeGesture, RESIZE_EDGES, useViewportSize, viewportLength,
+  useFileDrop, WHOLE_CONTROL, stateAttr,
 } from 'tl-react-bridge';
 import type { TLCellProps, WindowStateJson, Surface, ResizeAnchor, ResizeSize } from 'tl-react-bridge';
 import { buttonClassName } from './button/buttonClassName';
+import { ToolbarKeepsLabels } from './TLToolbar';
 
 const { useCallback, useEffect, useRef, useState } = React;
 
@@ -391,11 +393,12 @@ const TLWindow: React.FC<TLCellProps> = ({ controlId }) => {
       };
 
   const titleId = controlId + '-title';
+  const fileDrop = useFileDrop(WHOLE_CONTROL);
 
   const maximizeLabel = maximized ? i18n['js.window.restore'] : i18n['js.window.maximize'];
 
   return (
-    <KeyboardScopeProvider modal>
+    <KeyboardScopeProvider modal label={title}>
       {closable && <EscapeToClose onClose={handleClose} />}
       <div
         id={controlId}
@@ -405,8 +408,13 @@ const TLWindow: React.FC<TLCellProps> = ({ controlId }) => {
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        data-tl-state={fullscreen ? 'maximized' : 'movable'}
+        data-tl-state={stateAttr(fullscreen ? 'maximized' : 'movable', fileDrop.rootState)}
+        aria-busy={fileDrop.busy || undefined}
+        onDragOver={fileDrop.onDragOver}
+        onDragLeave={fileDrop.onDragLeave}
+        onDrop={fileDrop.onDrop}
       >
+        {fileDrop.overlay}
         <div
           className="tl-titlebar"
           onPointerDown={fullscreen ? undefined : handleTitlePointerDown}
@@ -454,9 +462,11 @@ const TLWindow: React.FC<TLCellProps> = ({ controlId }) => {
         <FloatingRail host={floating} edge="bottom" />
         {!!footer && (
           <ButtonDefaults appearance="secondary">
-            <div className="tl-button-bar">
-              <TLChild control={footer} />
-            </div>
+            <ToolbarKeepsLabels.Provider value>
+              <div className="tl-button-bar">
+                <TLChild control={footer} />
+              </div>
+            </ToolbarKeepsLabels.Provider>
           </ButtonDefaults>
         )}
         {resizable && !fullscreen && resize.handles.map(({ edge, props }) => (

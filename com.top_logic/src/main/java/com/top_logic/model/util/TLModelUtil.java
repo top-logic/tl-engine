@@ -57,6 +57,7 @@ import com.top_logic.layout.security.AccessChecker;
 import com.top_logic.layout.security.LiberalAccessChecker;
 import com.top_logic.model.DerivedTLTypePart;
 import com.top_logic.model.ModelKind;
+import com.top_logic.model.StorageDetail;
 import com.top_logic.model.TLAssociation;
 import com.top_logic.model.TLAssociationEnd;
 import com.top_logic.model.TLAssociationPart;
@@ -965,10 +966,10 @@ public class TLModelUtil {
 	 * The value representing "no value" for the given part, depending on its multiplicity.
 	 *
 	 * <p>
-	 * For a single-valued part whose type is a {@link TLPrimitive} with a
-	 * {@link TLPrimitive#getStorageMapping() storage mapping}, this is the value the mapping
-	 * produces for an empty storage value, see {@link StorageMapping#getBusinessObject(Object)}
-	 * (e.g. {@link Boolean#FALSE} for a boolean). For any other single-valued part it is
+	 * For a single-valued part with a {@link StorageDetail#getValueMapping(TLStructuredTypePart)
+	 * storage mapping}, this is the value the mapping produces for an empty storage value, see
+	 * {@link StorageMapping#getBusinessObject(Object)} (e.g. {@link Boolean#FALSE} for a boolean).
+	 * For any other single-valued part it is
 	 * <code>null</code>. For a multiple part it is an empty collection of the same kind that the
 	 * storage returns for a non-empty value: an empty list for an
 	 * {@link TLStructuredTypePart#isOrdered() ordered} part, an empty set otherwise. The collection
@@ -980,7 +981,7 @@ public class TLModelUtil {
 		if (part.isMultiple()) {
 			return part.isOrdered() ? Collections.emptyList() : Collections.emptySet();
 		}
-		StorageMapping<?> mapping = getPrimitiveStorageMapping(part);
+		StorageMapping<?> mapping = getValueMapping(part);
 		if (mapping != null) {
 			return mapping.getBusinessObject(null);
 		}
@@ -991,8 +992,8 @@ public class TLModelUtil {
 	 * Normalizes a value to be stored in the given part the same way the persistency layer does.
 	 *
 	 * <p>
-	 * If the type of the given part is a {@link TLPrimitive} with a
-	 * {@link TLPrimitive#getStorageMapping() storage mapping}, the value is checked with
+	 * If the given part has a {@link StorageDetail#getValueMapping(TLStructuredTypePart) storage
+	 * mapping}, the value is checked with
 	 * {@link StorageMapping#isCompatible(Object)} and converted with
 	 * {@link StorageMapping#normalizeValue(Object)}, so that it has the form it would have after
 	 * storing and loading it from a persistent object (e.g. an {@link Integer} for a long
@@ -1013,11 +1014,11 @@ public class TLModelUtil {
 	 *        The value to store. For a multiple part a {@link Collection} or <code>null</code>.
 	 * @return The normalized value.
 	 * @throws IllegalArgumentException
-	 *         If the storage mapping of the part's type cannot convert the value (or one of its
+	 *         If the storage mapping of the part cannot convert the value (or one of its
 	 *         elements).
 	 */
 	public static Object normalizeValue(TLStructuredTypePart part, Object value) {
-		StorageMapping<?> mapping = getPrimitiveStorageMapping(part);
+		StorageMapping<?> mapping = getValueMapping(part);
 		if (mapping == null) {
 			return value;
 		}
@@ -1071,15 +1072,16 @@ public class TLModelUtil {
 	}
 
 	/**
-	 * The {@link TLPrimitive#getStorageMapping() storage mapping} of the given part's type, or
-	 * <code>null</code> if the type is no {@link TLPrimitive} or has no storage mapping.
+	 * The {@link StorageDetail#getValueMapping(TLStructuredTypePart) storage mapping} of the given
+	 * part, or <code>null</code> if its values are not converted.
 	 */
-	private static StorageMapping<?> getPrimitiveStorageMapping(TLStructuredTypePart part) {
-		TLType type = part.getType();
-		if (type instanceof TLPrimitive primitive) {
-			return primitive.getStorageMapping();
+	private static StorageMapping<?> getValueMapping(TLStructuredTypePart part) {
+		StorageDetail storage = part.getStorageImplementation();
+		if (storage != null) {
+			return storage.getValueMapping(part);
 		}
-		return null;
+		// A part in a model without storages.
+		return part.getType() instanceof TLPrimitive primitive ? primitive.getStorageMapping() : null;
 	}
 
 	/**

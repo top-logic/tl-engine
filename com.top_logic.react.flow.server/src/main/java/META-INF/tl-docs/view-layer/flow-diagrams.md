@@ -1,5 +1,5 @@
 ---
-description: Read before putting a <flow-diagram> into a .view.xml or adding a diagram element type - the createChart script and its inputs, the reactFlow* functions, the size of a diagram and its view (layout to the offered space, Gantt viewport, reactFlowChart fixedView), the selection channel shared with tables and forms (reactFlowSelection, selectable reactFlowGraphEdge, selection-mode for multiple selection, the ctrl+drag selection rectangle, empty-area-selection for the object a click on the empty area selects), the context menu of a diagram through <context-menu input="..."> on the selection channel, dropping table rows or tree nodes onto a diagram (<drop target="node|diagram"> with x / y / x-as / y-as, reactFlowDropRegion, FlowDiagramControl.setDropTarget, Widget.dropTarget, nodeAt), and the drawing rule for widgets (one top-level SVG element carrying the widget's id).
+description: Read before putting a <flow-diagram> into a .view.xml or adding a diagram element type - the createChart script and its inputs, the reactFlow* functions, the size of a diagram and its view (layout to the offered space, Gantt viewport, reactFlowChart fixedView), the selection channel shared with tables and forms (reactFlowSelection, selectable reactFlowGraphEdge, selection-mode for multiple selection, the ctrl+drag selection rectangle, empty-area-selection for the object a click on the empty area selects), the context menu of a diagram through <context-menu input="..."> on the selection channel, dropping table rows or tree nodes onto a diagram (<drop target="node|diagram"> with x / y / x-as / y-as) or files from the desktop (<file-drop>, reactFlowDropRegion, FlowDiagramControl.setDropTarget, Widget.dropTarget, nodeAt), and the drawing rule for widgets (one top-level SVG element carrying the widget's id).
 order: 75
 ---
 
@@ -88,7 +88,7 @@ By default, a click on the empty area of the diagram clears the selection: the c
 </flow-diagram>
 ```
 
-The script sees the same variables as `createChart` (the inputs, followed by the handlers) and is evaluated at the moment of the click. Its result is written whenever the user leaves no element of the diagram selected: a plain click on the empty area, a right-click on it (see [context menu](#context-menu)), and a ctrl-click giving up the last selected element. A result of `null` clears the selection as without the option. A form with unsaved input bound to the channel is asked about its changes first, and a refusal keeps the selected element, as for a click on a node. Only the user's action writes the object: a rebuilt diagram that no longer contains the selected element writes no value, as described above. The object usually has no element in the diagram, so the diagram shows no selection while the channel holds it (`DiagramSelectionBinding.noSelectionValue()`, `SelectionChannelBinding.noSelectionValue()`).
+The script sees the same variables as `createChart` (the inputs, followed by the handlers) and is evaluated at the moment of the click. Its result is written whenever the user leaves no element of the diagram selected: a plain click on the empty area and a ctrl-click giving up the last selected element. A result of `null` clears the selection as without the option. A form with unsaved input bound to the channel is asked about its changes first, and a refusal keeps the selected element, as for a click on a node. Only the user's action writes the object: a rebuilt diagram that no longer contains the selected element writes no value, as described above. The object usually has no element in the diagram, so the diagram shows no selection while the channel holds it (`DiagramSelectionBinding.noSelectionValue()`, `SelectionChannelBinding.noSelectionValue()`).
 
 Rebuilding the diagram drops its selection, so a form with unsaved input bound to the selection channel is asked about its changes before an input of the diagram is written (see [unsaved changes](doc:view-layer/forms#unsaved-changes-are-asked-before-a-channel-write-transitively)).
 
@@ -96,24 +96,22 @@ The stylesheet of the module (`/style/tl-react-flow.css`) marks the selection by
 
 ## Context menu
 
-A diagram has no menu of its own. Put it into a `<context-menu>` whose `input` is the diagram's `selection` channel, and its `CONTEXT_MENU` commands open on a right-click, as for a table:
+A diagram has no menu of its own. Put it into a `<context-menu>`, and its `CONTEXT_MENU` commands open on a right-click, as for a table. The `target-channel` and the `clicked-channel` of the menu tell them what it was opened on, by the rule of [every context menu](doc:view-layer/commands#context-menus-context-menu):
 
 ```xml
-<context-menu input="selection">
+<context-menu target-channel="targets">
   <flow-diagram selection="selection" selection-mode="multi"> ... </flow-diagram>
   <commands>
-    <generic-command inputs="selection" placement="CONTEXT_MENU"> ... </generic-command>
+    <generic-command inputs="targets" placement="CONTEXT_MENU"> ... </generic-command>
   </commands>
 </context-menu>
 ```
 
-Before the menu opens, the right-click adjusts the selection the menu acts on (`FlowDiagramControl.selectForContextMenu()`):
+- On a selected element, the target is the whole selection, including the selected objects the diagram does not display.
+- On an element outside the selection, the target is the user object of that element alone.
+- On the empty area, the target is the object the empty area stands for (`empty-area-selection`), and nothing without that option: commands that need an object are not executable, commands without one are. The clicked channel is empty.
 
-- On an element outside the selection, that element is selected alone - like a click without a modifier, so the selected objects the diagram does not display are given up as well.
-- On a selected element, the selection stays as it is, also a selection of several elements, and the menu acts on all of them.
-- On the empty area, the selection is cleared: commands that need an object are not executable, commands without one are. With `empty-area-selection`, the channel receives the object the empty area stands for instead, and the menu acts on it.
-
-A modifier key does not change this: a right-click never adds to the selection. A form with unsaved input bound to the selection channel is asked about its changes before the selection changes, as for a click. The client reports the right-click before the menu region asks for the menu, both through the command channel of the page, so the menu always opens on the adjusted selection.
+A right-click never changes the selection, so a form with unsaved input bound to the selection channel is not asked about its changes.
 
 ## Drag and drop onto a diagram
 
@@ -138,6 +136,16 @@ A `<flow-diagram>` declares `<drop>` exactly as a [table](doc:view-layer/tables#
     </with-transaction>
   </drop>
 </flow-diagram>
+```
+
+**Files from the desktop.** A `<file-drop>` takes files on the free area of the diagram or on a node, with the same `target`s and the point as `x` and `y`; see [dropping files](doc:view-layer/file-drop). Here a dropped picture is pinned where it was dropped:
+
+```xml
+<file-drop accept="image/*" target="diagram">
+  <with-transaction>
+    <execute-script function="{ pin = new(`demo.files:Pin`); $pin.set(`demo.files:Pin#name`, label($file)); $pin.set(`demo.files:Pin#picture`, $file); $pin.set(`demo.files:Pin#x`, $x); $pin.set(`demo.files:Pin#y`, $y); $pin; }"/>
+  </with-transaction>
+</file-drop>
 ```
 
 **Underneath**: the user object of a widget never reaches the client, so the server tells it which widgets have one - the derived flag `Widget.dropTarget`, which `FlowDiagramControl` brings up to date before it serializes the diagram and before it sends a patch, so a user object set later reaches the client. The GWT control answers `nodeAt(clientX, clientY, findNode)` - the client-side ID of the node, the point through the inverse `getScreenCTM()` of the SVG minus the origin of the node, and the node's place on the screen - and knows no drag and drop otherwise; `TLFlowDiagram.tsx` handles `dragover` and `drop` with the helpers of `tl-react-bridge` (`dragKindAccepted`, `dragModes`, `putDropPoint`, `DropHint`) and sends `drop` / `dropProbe` with the node as `targetKey` and the point as `x` / `y`. `FlowDiagramControl.setDropTarget(…)` takes any `DropTarget`; a recorded drop names its node by the key of the node's user object.

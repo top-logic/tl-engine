@@ -27,8 +27,6 @@ import com.top_logic.gui.Theme;
 import com.top_logic.gui.ThemeFactory;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.DisplayValue;
-import com.top_logic.layout.form.control.IconChooserEditor;
-import com.top_logic.layout.form.values.edit.annotation.PropertyEditor;
 import com.top_logic.layout.tooltip.OverlibTooltipFragmentGenerator;
 import com.top_logic.mig.html.HTMLConstants;
 import com.top_logic.util.Resources;
@@ -52,7 +50,6 @@ import com.top_logic.util.Resources;
  */
 @Label("Icon")
 @Format(ThemeImageConfigFormat.class)
-@PropertyEditor(IconChooserEditor.class)
 public abstract class ThemeImage implements HTMLFragment {
 
 	/**

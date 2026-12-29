@@ -60,9 +60,11 @@ import com.top_logic.model.migration.data.Type;
  * 
  * <p>
  * A text that is too long for the regular text column of that table is stored in its column for long
- * texts.
+ * texts. An empty text is stored in neither of the text columns but marked as empty, as the
+ * application stores it.
  * </p>
  * 
+ * @see AbstractFlexDataManager#textDataType(int, int)
  * @see MakeColumnAttributeProcessor
  * @see MigrationUtil#flexTextLimit(PooledConnection, MOStructure)
  */
@@ -218,17 +220,13 @@ public class MakeFlexAttributeProcessor extends AbstractConfiguredInstance<MakeF
 					typeValue = literal(DBType.INT, AbstractFlexDataManager.STRING_TYPE);
 					stringValue = sourceValue;
 					break;
-				case CLOB: {
-					// An empty text is kept as long text: Oracle would store null in the text column.
-					SQLExpression isRegular = and(
-						gt(stringLength(sourceValue), literalInteger(0)),
-						le(stringLength(sourceValue),
-							literalInteger(MigrationUtil.flexTextLimit(connection, flexTable))));
-					typeValue = sqlCase(isRegular,
-						literal(DBType.INT, AbstractFlexDataManager.STRING_TYPE),
-						literal(DBType.INT, AbstractFlexDataManager.CLOB_TYPE));
-					stringValue = sqlCase(isRegular, sourceValue, literalNull(DBType.CLOB));
-					clobValue = sqlCase(isRegular, literalNull(DBType.CLOB), sourceValue);
+				case CLOB:
+				case STRING: {
+					typeValue = MigrationUtil.flexTextDataType(sourceValue,
+						MigrationUtil.flexTextLimit(connection, flexTable));
+					stringValue =
+						MigrationUtil.flexTextValue(sourceValue, typeValue, AbstractFlexDataManager.STRING_TYPE);
+					clobValue = MigrationUtil.flexTextValue(sourceValue, typeValue, AbstractFlexDataManager.CLOB_TYPE);
 					break;
 				}
 				case DECIMAL:
@@ -253,16 +251,6 @@ public class MakeFlexAttributeProcessor extends AbstractConfiguredInstance<MakeF
 					typeValue = literal(DBType.INT, AbstractFlexDataManager.LONG_TYPE);
 					longValue = sourceValue;
 					break;
-				case STRING: {
-					SQLExpression isLong = gt(stringLength(sourceValue),
-						literalInteger(MigrationUtil.flexTextLimit(connection, flexTable)));
-					typeValue = sqlCase(isLong,
-						literal(DBType.INT, AbstractFlexDataManager.CLOB_TYPE),
-						literal(DBType.INT, AbstractFlexDataManager.STRING_TYPE));
-					stringValue = sqlCase(isLong, literalNull(DBType.STRING), sourceValue);
-					clobValue = sqlCase(isLong, sourceValue, literalNull(DBType.STRING));
-					break;
-				}
 				case DATE:
 				case DATETIME:
 				case TIME:

@@ -20,6 +20,7 @@ import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.layout.component.WithCommitMessage;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.view.security.IntrinsicAccessRules;
+import com.top_logic.layout.view.security.WithCommandId;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredTypePart;
@@ -69,6 +70,12 @@ import com.top_logic.model.util.TLModelPartRef;
  * </p>
  *
  * <p>
+ * Where the user may create the object in the container, the approval rules of the application decide
+ * about creating in the container and, with a reference, about writing it. A {@link Config#getCommandId()
+ * command ID} exempts the action from the rules excluding it.
+ * </p>
+ *
+ * <p>
  * Example: the Create button of a dialog creating a milestone of a project scope.
  * </p>
  *
@@ -96,7 +103,7 @@ public class PersistTransientAction implements ViewAction {
 	 * Configuration for {@link PersistTransientAction}.
 	 */
 	@TagName(Config.TAG_NAME)
-	public interface Config extends PolymorphicConfiguration<PersistTransientAction>, CreationContainer, WithCommitMessage, WithResultActions, WithValueArgument {
+	public interface Config extends PolymorphicConfiguration<PersistTransientAction>, CreationContainer, WithCommitMessage, WithResultActions, WithValueArgument, WithCommandId {
 
 		/** Tag name of a {@link PersistTransientAction} in an action chain. */
 		String TAG_NAME = "persist-transient";
@@ -157,7 +164,8 @@ public class PersistTransientAction implements ViewAction {
 	 */
 	@Override
 	public ViewExecutabilityRule getIntrinsicRule() {
-		return IntrinsicAccessRules.creation(_config.getType(), _config.getContainer(), _config.getReference());
+		return IntrinsicAccessRules.creation(_config.getType(), _config.getContainer(), _config.getReference(), false,
+			_config.getCommandId());
 	}
 
 	@Override

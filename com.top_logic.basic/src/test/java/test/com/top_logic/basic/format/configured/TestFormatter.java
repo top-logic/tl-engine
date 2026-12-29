@@ -529,6 +529,30 @@ public class TestFormatter extends BasicTestCase {
 		}
 	}
 
+	/** The number formats of a user are told apart by the text they write. */
+	public void testNumberFormatsAreDifferent() {
+		Formatter formatter = getHTMLFormatterGerman();
+
+		assertEquals(formatter.getDoubleFormat(), getHTMLFormatterGerman().getDoubleFormat());
+		assertEquals(formatter.getDoubleFormat().hashCode(), getHTMLFormatterGerman().getDoubleFormat().hashCode());
+		assertFalse(formatter.getDoubleFormat().equals(formatter.getPercentFormat()));
+		assertFalse(formatter.getDoubleFormat().equals(formatter.getLongFormat()));
+		assertFalse(formatter.getDoubleFormat().equals(
+			FormatterService.getFormatter(getTimeZoneBerlin(), Locale.US).getDoubleFormat()));
+	}
+
+	/** The formats of a user are told apart by the text they write. */
+	public void testDateFormatsAreDifferent() {
+		Formatter formatter = getHTMLFormatterGerman();
+
+		assertEquals(formatter.getDateFormat(), getHTMLFormatterGerman().getDateFormat());
+		assertEquals(formatter.getDateFormat().hashCode(), getHTMLFormatterGerman().getDateFormat().hashCode());
+		assertFalse(formatter.getDateFormat().equals(formatter.getShortDateFormat()));
+		assertFalse(formatter.getDateTimeFormat().equals(formatter.getShortDateTimeFormat()));
+		assertFalse(formatter.getDateFormat().equals(
+			FormatterService.getFormatter(getTimeZoneBerlin(), Locale.US).getDateFormat()));
+	}
+
 	public void testFailModifyDefaultDateFormat() {
 		Formatter htmlFormatter = getHTMLFormatterGerman();
 		try {

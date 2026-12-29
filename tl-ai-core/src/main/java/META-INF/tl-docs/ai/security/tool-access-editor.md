@@ -16,9 +16,9 @@ The [tool access policy](doc:ai/security/tool-access-configuration) is configura
 | `<grant group="...">`, `<deny group="...">` | a list of the known groups, each with a tooltip saying what granting it lets an agent do |
 | `<tool-groups><group name="...">` | the same list |
 | `<role name="...">` | the roles of the application |
-| `<grant tools="...">`, `<tool-groups><group tools="...">` | the registered tools, several selectable at once, each with the tool's own description as its tooltip |
+| `<grant tools="...">`, `<tool-groups><group tools="...">` | the registered tools and the tools only the clients of an endpoint use (`prepareUpload` of the [MCP endpoint](doc:ai/security/mcp-endpoint)), several selectable at once, each with the tool's own description as its tooltip |
 
-The group list holds every group the framework ships, every group a registered tool declares, and every group the policy in effect already defines - so an application's own group is selectable as soon as one of its tools declares it. A group that is in none of the three is the case the boot warning calls out, and it is nearly always a typo. The role and tool lists work the same way: what the application has, plus whatever the policy already names - so a policy can mention a role an aspect creates only when it is switched on, or a tool of an MCP server that is offline right now, without an open-and-save dropping the entry. What is written to the file is the technical name throughout; the labels exist only in the editor.
+The group list holds every group the framework ships, every group a tool of the application declares, and every group the policy in effect already defines - so an application's own group is selectable as soon as one of its tools declares it. A group that is in none of the three is the case the boot warning calls out, and it is nearly always a typo. The role and tool lists work the same way: what the application has, plus whatever the policy already names - so a policy can mention a role an aspect creates only when it is switched on, or a tool of an MCP server that is offline right now, without an open-and-save dropping the entry. What is written to the file is the technical name throughout; the labels exist only in the editor.
 
 **Saving checks before it stores.** A policy the next application start would refuse is not stored; the message names every reason, with the sentence the start would log: a role that does not exist, a name the application does not have, an entry that names neither a group nor a tool, a missing limit for unattended runs. **Saving is not yet enforcing:** the running service applies the policy of its last start until it is restarted.
 
@@ -35,7 +35,7 @@ The React view only displays; its command *Edit policy* opens the configuration 
 
 ## Tool catalog
 
-One row per registered tool:
+One row per registered tool and per tool that only the clients of an endpoint use:
 
 | Column | Answers |
 |---|---|
@@ -102,6 +102,6 @@ Denied    Change data (data.write)      1    Capped by the background allowlist.
                                              unattended run may not.
 ```
 
-The second line is the point of the view: the same row is denied in an unattended run, and the element to change is the `<background-allowlist>`, not the role. The same distinction is made for a `<deny>` (it names the grant it beat) and for an administrator account (it names what the bypass covered up, so that "everything allowed" is not misread as "my policy works"). Expanding a row lists the tools of the group with their own verdicts, so a per-tool grant or deny is visible where it applies. Tools in no group sit at the end, because no capability grant can reach them.
+The second line is the point of the view: the same row is denied in an unattended run, and the element to change is the `<background-allowlist>`, not the role. The same distinction is made for a `<deny>` (it names the grant it beat) and for an administrator account (it names what the bypass covered up, so that "everything allowed" is not misread as "my policy works"). Expanding a row lists the tools of the group with their own verdicts, so a per-tool grant or deny is visible where it applies. Tools in no group sit at the end, because no capability grant can reach them. Tools that only the clients of an endpoint use, such as `prepareUpload`, are not listed here, because no agent has them; the tool catalog says which roles reach them.
 
 Under the table: the sentence that this view is the *tool* layer only, what an unattended run is, and - for the roles shown - the two cross-layer warnings that otherwise only appear in the boot log (a role with data capabilities and no model access rights; a role granted tools that no role rule can produce on the security root). Everything shown is computed by the same code the enforcement path runs, so the view cannot claim an access a real run would be refused. What it does not show is which *data* an allowed call then sees.

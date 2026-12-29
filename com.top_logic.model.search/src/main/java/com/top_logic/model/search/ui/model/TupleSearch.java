@@ -13,9 +13,6 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.NonNullable;
 import com.top_logic.basic.config.annotation.defaults.ItemDefault;
 import com.top_logic.basic.config.annotation.defaults.ListDefault;
-import com.top_logic.layout.form.template.util.ResourceDisplay;
-import com.top_logic.layout.form.template.util.SpanResourceDisplay;
-import com.top_logic.layout.form.values.edit.annotation.UseTemplate;
 import com.top_logic.model.TLType;
 
 /**
@@ -23,7 +20,6 @@ import com.top_logic.model.TLType;
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-@UseTemplate(ResourceDisplay.class)
 public interface TupleSearch extends UnionSearchPart {
 
 	/**
@@ -35,7 +31,6 @@ public interface TupleSearch extends UnionSearchPart {
 	/**
 	 * Definition of a tuples coordinate values.
 	 */
-	@UseTemplate(ResourceDisplay.class)
 	interface CoordDef extends NamedDefinition {
 
 		/**
@@ -73,7 +68,6 @@ public interface TupleSearch extends UnionSearchPart {
 		/**
 		 * UI part representing a coordinate expression.
 		 */
-		@UseTemplate(SpanResourceDisplay.class)
 		interface InlineTypeSearch extends AbstractTypeSearch {
 			// Pure marker interface.
 		}

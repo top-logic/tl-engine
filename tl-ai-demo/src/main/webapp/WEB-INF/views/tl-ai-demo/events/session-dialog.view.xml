@@ -26,13 +26,13 @@
 			<field attribute="durationMinutes"/>
 			<field attribute="room"/>
 			<field attribute="description"/>
-			<composition-table attribute="speakers">
+			<attribute-table attribute="speakers">
 				<columns>
 					<column attribute="person"/>
 					<column attribute="role"/>
 					<column attribute="fee"/>
 				</columns>
-			</composition-table>
+			</attribute-table>
 			<commands>
 				<generic-command placement="BUTTON_BAR">
 					<label>

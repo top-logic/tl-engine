@@ -6,7 +6,6 @@
 			<instance class="com.top_logic.basic.module.ModuleSystem">
 				<modules>
 					<module key="com.top_logic.kafka.server.module.KafkaModule$Module" value="true"/>
-					<module key="com.top_logic.kafka.server.module.ZooKeeperModule$Module" value="true"/>
 				</modules>
 			</instance>
 		</config>

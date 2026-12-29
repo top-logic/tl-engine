@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<settings>
+	<int name="STRUCTURE_DIALOG_HEIGHT"
+		value="500"
+	/>
+		<int name="STRUCTURE_DIALOG_WIDTH"
+		value="680"
+	/>
+	<icon name="ICONS_BUTTON_CANCEL"
+		value="css:fa-solid fa-arrow-rotate-left"
+	/>
+	<icon name="ICONS_BUTTON_EXPERT"
+		value="css:fa-solid fa-gear"
+	/>
+	<icon name="ICONS_BUTTON_SEARCH"
+		value="css:fa-solid fa-magnifying-glass"
+	/>
+	<icon name="GRID_CREATE_IMAGE"
+		value="css:fa-solid fa-file-circle-plus"
+	/>
+	<icon name="GRID_CREATE_IMAGE_DISABLED"
+		expr="%GRID_CREATE_IMAGE%"
+	/>
+	<icon name="ICONS_QUOTE48"
+		value="/icons/quote48.png"
+	/>
+	<icon name="MIMETYPES_TL_STORED_QUERY"
+		value="/mimetypes/tl/StoredQuery.png"
+	/>
+	<icon name="MIMETYPES_WORK_ITEM"
+		value="/mimetypes/workItem.png"
+	/>
+	<icon name="TREE_PROJ_I"
+		value="/tree/proj/i.png"
+	/>
+	<icon name="TREE_PROJ_I_O"
+		value="/tree/proj/iO.png"
+	/>
+	<icon name="TREE_PROJ_O"
+		value="/tree/proj/o.png"
+	/>
+	<icon name="TREE_PROJ_P"
+		value="/tree/proj/p.png"
+	/>
+	<icon name="TREE_PROJ_SP"
+		value="/tree/proj/sp.png"
+	/>
+	<icon name="TREE_PROJ_WP"
+		value="/tree/proj/wp.png"
+	/>
+	<icon name="com.top_logic.element.layout.formeditor.Icons.DELETE_FORM"
+		value="css:fa-solid fa-trash"
+	/>
+	<icon name="com.top_logic.element.layout.formeditor.Icons.DELETE_FORM_DISABLED"
+		expr="%com.top_logic.element.layout.formeditor.Icons.DELETE_FORM%"
+	/>
+	<icon name="com.top_logic.element.layout.formeditor.Icons.OPEN_GUI_EDITOR"
+		value="colored:tl-icon form"
+	/>
+	<icon name="com.top_logic.element.layout.formeditor.Icons.OPEN_GUI_EDITOR_DISABLED"
+		value="colored:tl-icon form"
+	/>
+	<icon name="com.top_logic.element.layout.formeditor.Icons.DISCARD_CHANGES"
+		expr="css:fa-solid fa-arrow-rotate-left"
+	/>
+	<icon name="com.top_logic.element.layout.formeditor.Icons.DISCARD_CHANGES_DISABLED"
+		expr="%com.top_logic.element.layout.formeditor.Icons.DISCARD_CHANGES%"
+	/>
+	<icon name="com.top_logic.element.layout.formeditor.implementation.Icons.OTHER_ATTRIBUTES"
+		expr="%com.top_logic.layout.toolbar.Icons.BUTTON_BURGER_MENU%"
+	/>
+	<icon name="com.top_logic.element.layout.formeditor.implementation.Icons.TABBAR"
+		expr="%CONFIGURE_TABS_ICON%"
+	/>
+	<icon name="com.top_logic.element.layout.grid.Icons.OPEN_DETAIL"
+		value="css:fa-solid fa-arrow-up-right-from-square"
+	/>
+	<icon name="com.top_logic.element.layout.grid.Icons.OPEN_DETAIL_DISABLED"
+		expr="%com.top_logic.element.layout.grid.Icons.OPEN_DETAIL%"
+	/>
+	<icon name="com.top_logic.element.layout.grid.Icons.SAVE_BUTTON_ICON"
+		value="css:fa-solid fa-floppy-disk"
+	/>
+	<icon name="com.top_logic.element.layout.grid.Icons.SAVE_BUTTON_ICON_DISABLED"
+		expr="%com.top_logic.element.layout.grid.Icons.SAVE_BUTTON_ICON%"
+	/>
+	<icon name="com.top_logic.element.layout.grid.Icons.SAVE_BUTTON_MODIFIED"
+		expr="%com.top_logic.element.layout.grid.Icons.SAVE_BUTTON_ICON%"
+	/>
+	<icon name="com.top_logic.element.layout.meta.search.quick.Icons.SEARCH"
+		expr="%ICONS_BUTTON_SEARCH%"
+	/>
+	<icon name="com.top_logic.element.layout.uiconfig.Icons.ADD_COLUMN_LEFT"
+		value="/icons/addColumnLeft.png"
+	/>
+	<icon name="com.top_logic.element.layout.uiconfig.Icons.ADD_ROW_TOP"
+		value="/icons/addRowTop.png"
+	/>
+	<icon name="com.top_logic.element.layout.formeditor.DeleteFormDefinitionCommand.disabledImage"
+		value="colored:tl-icon form-border-reset"
+	/>
+	<icon name="ICONS_BUTTON_MODEL_IMPORT"
+		value="css:fa-solid fa-file-arrow-up"
+	/>
+	<icon name="NEW_REFERENCE"
+		value="css:fa-solid fa-link"
+	/>
+</settings>

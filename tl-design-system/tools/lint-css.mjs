@@ -77,10 +77,10 @@ const SCHICHT_FLAECHE = { '.tl-toggle:hover': 'var(--tl-surface-state-hover)', '
 // Punkt 9: Attributselektoren, die auf Klassen zielen, umgehen das BEM/Prefix-Gate.
 const CLASS_ATTR_SELECTOR = /\[class[*^~]=/;
 // Punkt 10: Zustände sind Attribute (:disabled, [aria-pressed], [aria-busy], :focus-visible), nie Klassen.
-const STATE_MODIFIER = /--(active|disabled|loading|hover|focus|focused|pressed|selected|open|closed|entering|exiting|maximized|clickable|visible|checked|busy|invalid|dirty|immutable|readonly|dragover|dragging|highlighted|collapsed|expanded|cursor|filtered|frozen|frozen-last|pinned|pinned-first|drop-before|drop-after|drop-onto|drop-target|drop-refused|minimized|covered|current|done|upcoming|forward|backward)$/;
+const STATE_MODIFIER = /--(active|disabled|loading|hover|focus|focused|pressed|selected|open|closed|entering|exiting|maximized|clickable|visible|checked|busy|invalid|dirty|immutable|readonly|dragover|dragging|highlighted|collapsed|expanded|cursor|filtered|frozen|frozen-last|pinned|pinned-first|drop-before|drop-after|drop-onto|drop-possible|drop-target|drop-refused|menu-target|minimized|covered|current|done|upcoming|forward|backward)$/;
 // Punkt 10a: Am Element ist jeder Zustand ein Attribut — auch Fehler und Warnung, die ein Block (tl-alert,
 // tl-pill) als Bedeutung trägt. tl-x__y--error ist ein Zustand, der sich als Modifier tarnt.
-const ELEMENT_STATE_MODIFIER = /^tl-[a-z0-9-]+__[a-z0-9-]+--(active|disabled|loading|hover|focus|focused|pressed|selected|open|closed|entering|exiting|maximized|clickable|visible|checked|busy|invalid|dirty|error|warning|immutable|readonly|dragover|dragging|highlighted|collapsed|expanded|cursor|filtered|frozen|frozen-last|pinned|pinned-first|drop-before|drop-after|drop-onto|drop-target|drop-refused|minimized|covered|current|done|upcoming|forward|backward)$/;
+const ELEMENT_STATE_MODIFIER = /^tl-[a-z0-9-]+__[a-z0-9-]+--(active|disabled|loading|hover|focus|focused|pressed|selected|open|closed|entering|exiting|maximized|clickable|visible|checked|busy|invalid|dirty|error|warning|immutable|readonly|dragover|dragging|highlighted|collapsed|expanded|cursor|filtered|frozen|frozen-last|pinned|pinned-first|drop-before|drop-after|drop-onto|drop-possible|drop-target|drop-refused|menu-target|minimized|covered|current|done|upcoming|forward|backward)$/;
 // Punkt 11: Die Modifier eines Blocks sind entschieden (docs/skalen.md), nicht gewachsen.
 const MODIFIERS = {
   'tl-button': new Set(['primary', 'secondary', 'ghost', 'link', 'danger', 'sm', 'icon']),
@@ -98,6 +98,7 @@ const MODIFIERS = {
   'tl-choice-group': new Set(['vertical']), // Untereinander (TLChoiceGroup, #29654).
   'tl-segmented': new Set([]),
   'tl-chip-group': new Set([]),
+  'tl-option-groups': new Set(['horizontal']), // Gruppierte Optionen (#30929): Blöcke nebeneinander, eine Form.
   'tl-chip': new Set([]),
   'tl-select': new Set([]),
   'tl-reorder-list': new Set([]),
@@ -169,8 +170,10 @@ const MODIFIERS = {
   'tl-steps': new Set(['vertical']), // Erledigt: data-tl-state; aktuell: aria-current.
   'tl-job-status': new Set([]),
   'tl-calendar': new Set([]), // Heute, arbeitsfrei, anderer Monat, Termintag, Vorschau, gewählt: Attribute; Kategorie: data-tl-role.
+  'tl-time-bands': new Set([]), // Gewählt: aria-selected; leer, unter dem Finger, in der Mitte: data-tl-state.
   'tl-data-grid': new Set([]), // Gewählt: aria-selected am tl-item; Ziehen und Ablegen: data-tl-state (drag.css).
   'tl-dashboard': new Set([]), // Bearbeiten: data-tl-state~="edit"; Aktion deaktiviert: disabled/aria-disabled am Knopf.
+  'tl-shortcuts': new Set([]), // Übersicht der Tastenkürzel: eine Form, kein Zustand.
   'tl-value-list': new Set(['block']), // Untereinander statt in einer Zeile: eine Form, kein Zustand.
   'tl-drop-hint': new Set([]),
   'tl-tooltip': new Set([]), // Interaktiv: data-tl-state~="interactive".
@@ -179,8 +182,6 @@ const MODIFIERS = {
   'tl-chart': new Set([]),
   // Blöcke ohne Modifier — der leere Eintrag ist die Entscheidung „keine“ (Punkt 11a: jeder Block braucht einen Eintrag).
   'tl-copy-button': new Set([]), // field.css
-  'tl-field-hint': new Set([]), // field.css
-  'tl-field-hint-host': new Set([]), // field.css
   'tl-field-value-group': new Set([]), // field.css
   'tl-drag-image': new Set([]), // drag.css
   'tl-drag-shield': new Set([]), // drag.css

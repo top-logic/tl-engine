@@ -5,17 +5,27 @@
  */
 package com.top_logic.layout.react.control.dnd;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 
+import jakarta.servlet.http.Part;
+
+import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.upload.UploadArguments;
+import com.top_logic.layout.react.control.upload.UploadParts;
+import com.top_logic.layout.react.control.upload.UploadSupport;
 import com.top_logic.layout.react.scripting.ScriptingSession;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.Resources;
@@ -33,6 +43,12 @@ import com.top_logic.util.error.TopLogicException;
  * into a {@link DropPlace}; applying and probing a drop is then
  * {@link #drop(DropArguments, DropPlace.Resolver)} and
  * {@link #probe(DropProbeArguments, DropPlace.Resolver)}.
+ * </p>
+ *
+ * <p>
+ * Files dragged from outside the browser take the same way: they are dropped by an upload to the
+ * control, which hands it to {@link #upload(Collection, DropPlace.Resolver)}, and probed by
+ * {@link #probeFiles(FileDropProbeArguments, DropPlace.Resolver)}.
  * </p>
  *
  * <p>
@@ -88,7 +104,7 @@ public final class DropSupport {
 
 	/**
 	 * State key holding the verdicts answered to the {@link #CMD_DROP_PROBE probes} of the running
-	 * drag, by {@link DropProbeArguments#getProbe() probe identifier}.
+	 * drag, by {@link ProbeArguments#getProbe() probe identifier}.
 	 *
 	 * <p>
 	 * Each entry holds {@link #VERDICT_ACCEPTED} and, for a refusal, {@link #VERDICT_REASON}; an
@@ -119,6 +135,60 @@ public final class DropSupport {
 	 * the {@link #VERDICT_MARKER marker} is drawn at, absent for a marker of the control as a whole.
 	 */
 	public static final String VERDICT_MARKER_KEY = "markerKey";
+
+	/**
+	 * State key holding the operations the control currently offers for files dragged from outside
+	 * the browser, in the order they are tried; empty for a control accepting no files.
+	 *
+	 * <p>
+	 * Each entry holds the {@link #FILE_DROP_MODE}, the {@link #FILE_DROP_ACCEPT} and the
+	 * {@link #FILE_DROP_MULTIPLE} of the operation.
+	 * </p>
+	 *
+	 * @see DropTarget#fileDrops()
+	 */
+	public static final String FILE_DROPS = "fileDrops";
+
+	/** Entry of a {@link #FILE_DROPS} operation holding the {@link DropMode#wireName()} of its mode. */
+	public static final String FILE_DROP_MODE = "mode";
+
+	/**
+	 * Entry of a {@link #FILE_DROPS} operation holding the accepted file types in the form of
+	 * {@link UploadSupport#acceptAttribute(String)}, {@code null} for files of every type.
+	 */
+	public static final String FILE_DROP_ACCEPT = UploadSupport.ACCEPT;
+
+	/**
+	 * Entry of a {@link #FILE_DROPS} operation telling whether it takes several files dropped at
+	 * once.
+	 */
+	public static final String FILE_DROP_MULTIPLE = "multiple";
+
+	/**
+	 * State key holding the verdicts answered to the {@link #CMD_FILE_DROP_PROBE probes} of the files
+	 * dragged over the control, in the form of the {@link #DROP_VERDICTS}.
+	 *
+	 * <p>
+	 * A verdict that is neither an acceptance nor a refusal with a reason has the entry
+	 * {@link #VERDICT_NOT_OFFERED}.
+	 * </p>
+	 */
+	public static final String FILE_DROP_VERDICTS = "fileDropVerdicts";
+
+	/**
+	 * Entry set on a {@link #FILE_DROP_VERDICTS} verdict of a place where none of the
+	 * {@link #FILE_DROPS} applies: a target enclosing the control may take the files. Absent in every
+	 * other verdict, which is final.
+	 */
+	public static final String VERDICT_NOT_OFFERED = "notOffered";
+
+	/**
+	 * The command the client sends while files hover a target, asking whether they would be accepted
+	 * right there; answered in {@link #FILE_DROP_VERDICTS}.
+	 *
+	 * @see FileDropProbeArguments
+	 */
+	public static final String CMD_FILE_DROP_PROBE = "fileDropProbe";
 
 	/** The command applying a drop the client made, see {@link DropArguments}. */
 	public static final String CMD_DROP = "drop";
@@ -176,16 +246,60 @@ public final class DropSupport {
 
 	}
 
+	/**
+	 * The {@link DropPlace} a drop names: either the place and the location it yields for each mode,
+	 * or the reason it cannot be resolved.
+	 *
+	 * @param place
+	 *        Where the drop is made, {@code null} if it cannot be resolved.
+	 * @param locations
+	 *        The location of the drop for a mode, {@code null} if the place cannot be resolved.
+	 * @param refusal
+	 *        Why the place cannot be resolved, {@code null} if it can.
+	 */
+	private record Placed(DropPlace place, Function<DropMode, DropLocation> locations, ResKey refusal) {
+
+		static Placed refused(ResKey reason) {
+			return new Placed(null, null, reason);
+		}
+
+	}
+
+	/**
+	 * The verdicts answered to the probes of the running drag, see {@link #DROP_VERDICTS}.
+	 */
+	private static final class Verdicts {
+
+		/** The {@link ProbeArguments#getDrag() drag} the {@link #_byProbe verdicts} belong to. */
+		private String _drag;
+
+		private Map<String, Object> _byProbe = new LinkedHashMap<>();
+
+		/**
+		 * Records the verdict on the given probe, and returns all verdicts of its drag.
+		 */
+		Map<String, Object> add(ProbeArguments args, Map<String, Object> verdict) {
+			String drag = args.getDrag();
+			if (!drag.equals(_drag)) {
+				_drag = drag;
+				_byProbe = new LinkedHashMap<>();
+			}
+			_byProbe.put(args.getProbe(), verdict);
+			return new LinkedHashMap<>(_byProbe);
+		}
+
+	}
+
 	private final ReactControl _owner;
 
 	/** What dropped objects are done with, {@code null} while the owner accepts no drop. */
 	private DropTarget _target;
 
-	/** The {@link DropProbeArguments#getDrag() drag} the {@link #_verdicts} belong to. */
-	private String _probedDrag;
+	/** The verdicts on the probes of dragged objects, see {@link #DROP_VERDICTS}. */
+	private final Verdicts _verdicts = new Verdicts();
 
-	/** The verdicts answered to the probes of {@link #_probedDrag}, see {@link #DROP_VERDICTS}. */
-	private Map<String, Object> _verdicts = new LinkedHashMap<>();
+	/** The verdicts on the probes of dragged files, see {@link #FILE_DROP_VERDICTS}. */
+	private final Verdicts _fileVerdicts = new Verdicts();
 
 	/**
 	 * Creates a {@link DropSupport}.
@@ -224,16 +338,20 @@ public final class DropSupport {
 	 *        The client drop.
 	 */
 	public Dragged dragged(AcceptedKinds accepted, DropArguments args) {
-		ReactControl sourceControl = registeredControl(args.getSource());
+		return dragged(accepted, registeredControl(args.getSource()), args.getKeys(), args.isSelection());
+	}
+
+	private Dragged dragged(AcceptedKinds accepted, ReactControl sourceControl, List<String> keys,
+			boolean selection) {
 		if (!(sourceControl instanceof DragSourceControl source)) {
 			return Dragged.refused(I18NConstants.ERROR_DROP_NOT_ACCEPTED);
 		}
 		if (!source.isDragEnabled() || !accepted.accepts(source.dragKind())) {
 			return Dragged.refused(I18NConstants.ERROR_DROP_NOT_ACCEPTED);
 		}
-		List<?> objects = args.isSelection() ? source.dragSelection() : source.dragObjects(args.getKeys());
+		List<?> objects = selection ? source.dragSelection() : source.dragObjects(keys);
 		if (objects.isEmpty()) {
-			return Dragged.refused(I18NConstants.ERROR_DROP_UNRESOLVED__OBJECTS.fill(args.getKeys()));
+			return Dragged.refused(I18NConstants.ERROR_DROP_UNRESOLVED__OBJECTS.fill(keys));
 		}
 		for (Object object : objects) {
 			if (!source.isDraggable(object)) {
@@ -267,8 +385,8 @@ public final class DropSupport {
 
 	/**
 	 * The state announcing the {@link #setTarget(DropTarget) target} to the client: the values of
-	 * {@link #DROP_ACCEPTS_ANY}, {@link #DROP_ACCEPTS}, {@link #DROP_MODES} and
-	 * {@link #DROP_MODES_BY_KIND}, by state key.
+	 * {@link #DROP_ACCEPTS_ANY}, {@link #DROP_ACCEPTS}, {@link #DROP_MODES},
+	 * {@link #DROP_MODES_BY_KIND}, and those of {@link #fileTargetState()}, by state key.
 	 *
 	 * <p>
 	 * The owner puts them into its state whenever the target or its answers change.
@@ -288,6 +406,31 @@ public final class DropSupport {
 			}
 		}
 		result.put(DROP_MODES_BY_KIND, modesByKind);
+		result.putAll(fileTargetState());
+		return result;
+	}
+
+	/**
+	 * The part of {@link #targetState()} about files, for an owner announcing by itself which dragged
+	 * objects it accepts: the value of {@link #FILE_DROPS}, and with file drops offered also the
+	 * {@link UploadSupport#MAX_UPLOAD_SIZE}, by state key.
+	 */
+	public Map<String, Object> fileTargetState() {
+		DropTarget target = _target;
+		List<FileDropOffer> offers = target == null ? List.of() : target.fileDrops();
+		Map<String, Object> result = new LinkedHashMap<>();
+		result.put(FILE_DROPS, offers.stream().map(DropSupport::fileDropState).toList());
+		if (!offers.isEmpty()) {
+			result.put(UploadSupport.MAX_UPLOAD_SIZE, Long.valueOf(UploadSupport.maxUploadSize()));
+		}
+		return result;
+	}
+
+	private static Map<String, Object> fileDropState(FileDropOffer offer) {
+		Map<String, Object> result = new LinkedHashMap<>();
+		result.put(FILE_DROP_MODE, offer.mode().wireName());
+		result.put(FILE_DROP_ACCEPT, UploadSupport.acceptAttribute(offer.accept()));
+		result.put(FILE_DROP_MULTIPLE, Boolean.valueOf(offer.multiple()));
 		return result;
 	}
 
@@ -309,19 +452,43 @@ public final class DropSupport {
 		if (target == null) {
 			return Resolved.refused(I18NConstants.ERROR_DROP_NOT_ACCEPTED);
 		}
-		Dragged dragged = dragged(target.acceptedKinds(), args);
+		return resolve(target, dragged(target.acceptedKinds(), args), args.getTargetKey(),
+			DropZone.fromWire(args.getZone()), point(args), places);
+	}
+
+	/**
+	 * Resolves a drop of the given objects at the item of the given key and the given zone of it.
+	 *
+	 * @see #resolve(DropArguments, DropPlace.Resolver)
+	 */
+	private Resolved resolve(DropTarget target, Dragged dragged, String targetKey, DropZone targetZone,
+			DropPoint point, DropPlace.Resolver places) {
 		if (dragged.refusal() != null) {
 			return Resolved.refused(dragged.refusal());
 		}
 
+		Placed placed = placed(target.dropModes(), targetKey, targetZone, point, places);
+		if (placed.refusal() != null) {
+			return Resolved.refused(placed.refusal());
+		}
+		return new Resolved(
+			new DropRequest(dragged.source(), dragged.kind(), dragged.objects(), placed.locations()),
+			placed.place(), null);
+	}
+
+	/**
+	 * Resolves the item of the given key and the given zone of it into the place of a drop on
+	 * operations of the given modes, see {@link #resolve(DropArguments, DropPlace.Resolver)}.
+	 */
+	private static Placed placed(Collection<DropMode> modes, String targetKey, DropZone targetZone,
+			DropPoint point, DropPlace.Resolver places) {
 		String itemKey = null;
 		DropZone zone = DropZone.NONE;
-		if (!target.dropModes().stream().allMatch(mode -> mode == DropMode.CONTROL)) {
-			zone = DropZone.fromWire(args.getZone());
+		if (!modes.stream().allMatch(mode -> mode == DropMode.CONTROL)) {
+			zone = targetZone;
 			if (zone == null) {
-				return Resolved.refused(I18NConstants.ERROR_DROP_NOT_ACCEPTED);
+				return Placed.refused(I18NConstants.ERROR_DROP_NOT_ACCEPTED);
 			}
-			String targetKey = args.getTargetKey();
 			if (targetKey != null && !targetKey.isEmpty()) {
 				itemKey = targetKey;
 			} else {
@@ -330,23 +497,28 @@ public final class DropSupport {
 		}
 		DropPlace place = places.place(itemKey, zone);
 		if (place == null) {
-			return Resolved.refused(I18NConstants.ERROR_DROP_UNRESOLVED__OBJECTS.fill(itemKey));
+			return Placed.refused(I18NConstants.ERROR_DROP_UNRESOLVED__OBJECTS.fill(itemKey));
 		}
-		DropPoint point = point(args);
-		Function<DropMode, DropLocation> locations = point == null ? place::location : mode -> {
+		return new Placed(place, point == null ? place::location : mode -> {
 			DropLocation location = place.location(mode);
 			return location == null ? null : location.at(point);
-		};
-		return new Resolved(new DropRequest(dragged.source(), dragged.kind(), dragged.objects(), locations),
-			place, null);
+		}, null);
+	}
+
+	/**
+	 * Resolves the place files are dropped at, for the given operations of the target.
+	 */
+	private static Placed placed(List<FileDropOffer> offers, DropPlaceArguments args, DropPlace.Resolver places) {
+		return placed(offers.stream().map(FileDropOffer::mode).toList(), args.getTargetKey(),
+			DropZone.fromWire(args.getZone()), point(args), places);
 	}
 
 	/**
 	 * The point a drop is made at, {@code null} if the client reports none.
 	 *
-	 * @see DropArguments#getX()
+	 * @see DropPlaceArguments#getX()
 	 */
-	private static DropPoint point(DropArguments args) {
+	private static DropPoint point(DropPlaceArguments args) {
 		Double x = args.getX();
 		Double y = args.getY();
 		if (x == null || y == null) {
@@ -373,6 +545,38 @@ public final class DropSupport {
 	 */
 	public void drop(DropArguments args, DropPlace.Resolver places) {
 		Resolved resolved = resolve(args, places);
+		if (resolved.refusal() != null) {
+			throw refused(resolved.refusal());
+		}
+		apply(resolved.request());
+	}
+
+	/**
+	 * Applies a drop of the owner's own items at another place of the owner, made by the keyboard
+	 * instead of the mouse.
+	 *
+	 * <p>
+	 * The owner is the {@link DragSourceControl drag source} of the items, the drop goes the way of
+	 * one made by the mouse at the same place (see {@link #drop(DropArguments, DropPlace.Resolver)}):
+	 * the same resolution, the same {@link DropTarget#check(DropRequest) check} and the same refusal.
+	 * </p>
+	 *
+	 * @param keys
+	 *        The client-side keys of the moved items.
+	 * @param targetKey
+	 *        The client-side key of the item the items are dropped at.
+	 * @param zone
+	 *        The zone of that item the items are dropped in.
+	 * @param places
+	 *        Resolves the item into the place the drop is made at.
+	 */
+	public void dropOwn(List<String> keys, String targetKey, DropZone zone, DropPlace.Resolver places) {
+		DropTarget target = _target;
+		if (target == null) {
+			throw refused(I18NConstants.ERROR_DROP_NOT_ACCEPTED);
+		}
+		Resolved resolved =
+			resolve(target, dragged(target.acceptedKinds(), _owner, keys, false), targetKey, zone, null, places);
 		if (resolved.refusal() != null) {
 			throw refused(resolved.refusal());
 		}
@@ -411,6 +615,125 @@ public final class DropSupport {
 			}
 		}
 		return answerProbe(args, refusal, marker, markerKey);
+	}
+
+	/**
+	 * Whether files can currently be dropped on the owner: its state of the command
+	 * {@link UploadArguments#COMMAND_NAME}, see {@link ReactControl#scriptingCommandState(String)}.
+	 *
+	 * @see DropTarget#fileDropState()
+	 */
+	public ExecutableState uploadState() {
+		return _target == null
+			? ExecutableState.createDisabledState(I18NConstants.ERROR_FILE_DROP_NOT_ACCEPTED)
+			: _target.fileDropState();
+	}
+
+	/**
+	 * Applies the upload a client drops files with: the files, and the place of the drop as text
+	 * parts named like the {@link DropPlaceArguments}.
+	 *
+	 * @param parts
+	 *        The parts of the upload, the files among them under the name
+	 *        {@link UploadSupport#FILE_PART}.
+	 * @param places
+	 *        Resolves the item the drop names into the place it was made at.
+	 *
+	 * @see #dropFiles(DropPlaceArguments, List, DropPlace.Resolver)
+	 */
+	public void upload(Collection<Part> parts, DropPlace.Resolver places) {
+		DropPlaceArguments args;
+		List<BinaryData> files;
+		try {
+			args = UploadParts.readParameters(DropPlaceArguments.class, parts);
+			files = UploadSupport.toBinaryData(parts);
+		} catch (IOException ex) {
+			throw new UncheckedIOException("Reading the dropped files failed.", ex);
+		}
+		dropFiles(args, files, places);
+	}
+
+	/**
+	 * Applies a drop of files from outside the browser.
+	 *
+	 * <p>
+	 * The place is resolved like that of a {@link #drop(DropArguments, DropPlace.Resolver) drop of
+	 * objects}, its locations are fixed before the first file is applied. The target decides on each
+	 * file, see {@link DropTarget#onFileDrop(FileDropEvent)}. A drop on an owner that offers no
+	 * {@link DropTarget#fileDrops() file drops} is refused.
+	 * </p>
+	 *
+	 * @param args
+	 *        The place of the drop.
+	 * @param files
+	 *        The dropped files; without any, nothing happens.
+	 * @param places
+	 *        Resolves the item the drop names into the place it was made at.
+	 */
+	public void dropFiles(DropPlaceArguments args, List<BinaryData> files, DropPlace.Resolver places) {
+		if (files.isEmpty()) {
+			return;
+		}
+		List<FileDropOffer> offers = _target == null ? List.of() : _target.fileDrops();
+		if (offers.isEmpty()) {
+			throw refused(I18NConstants.ERROR_FILE_DROP_NOT_ACCEPTED);
+		}
+		Placed placed = placed(offers, args, places);
+		if (placed.refusal() != null) {
+			throw refused(placed.refusal());
+		}
+		Map<DropMode, DropLocation> locations = new EnumMap<>(DropMode.class);
+		for (DropMode mode : DropMode.values()) {
+			DropLocation location = placed.locations().apply(mode);
+			if (location != null) {
+				locations.put(mode, location);
+			}
+		}
+		_target.onFileDrop(new FileDropEvent(files, locations));
+	}
+
+	/**
+	 * Answers whether files hovering the owner from outside the browser would be accepted, without
+	 * applying anything.
+	 *
+	 * @param args
+	 *        The probe.
+	 * @param places
+	 *        Resolves the item the probe names into the place it was made at.
+	 * @return All verdicts of the probe's drag, the value of the owner's {@link #FILE_DROP_VERDICTS}
+	 *         state.
+	 *
+	 * @see DropTarget#checkFiles(FileDropRequest)
+	 */
+	public Map<String, Object> probeFiles(FileDropProbeArguments args, DropPlace.Resolver places) {
+		return _fileVerdicts.add(args, checkFiles(args, places));
+	}
+
+	private Map<String, Object> checkFiles(FileDropProbeArguments args, DropPlace.Resolver places) {
+		List<FileDropOffer> offers = _target == null ? List.of() : _target.fileDrops();
+		if (offers.isEmpty()) {
+			return notOfferedState();
+		}
+		Placed placed = placed(offers, args, places);
+		if (placed.refusal() != null) {
+			return verdictState(placed.refusal(), null, null);
+		}
+		DropVerdict verdict = _target.checkFiles(new FileDropRequest(args.getTypes(), placed.locations()));
+		if (!verdict.isOffered()) {
+			return notOfferedState();
+		}
+		if (!verdict.isAccepted()) {
+			return verdictState(verdict.reason(), null, null);
+		}
+		DropMarker marker = placed.place().marker(verdict.location());
+		return verdictState(null, marker, placed.place().markerKey(marker));
+	}
+
+	private static Map<String, Object> notOfferedState() {
+		Map<String, Object> result = new LinkedHashMap<>();
+		result.put(VERDICT_ACCEPTED, Boolean.FALSE);
+		result.put(VERDICT_NOT_OFFERED, Boolean.TRUE);
+		return result;
 	}
 
 	/**
@@ -462,11 +785,13 @@ public final class DropSupport {
 	 */
 	public Map<String, Object> answerProbe(DropProbeArguments args, ResKey refusal, DropMarker marker,
 			String markerKey) {
-		String drag = args.getDrag();
-		if (!drag.equals(_probedDrag)) {
-			_probedDrag = drag;
-			_verdicts = new LinkedHashMap<>();
-		}
+		return _verdicts.add(args, verdictState(refusal, marker, markerKey));
+	}
+
+	/**
+	 * The entry of a verdict in the state of the owner, see {@link #DROP_VERDICTS}.
+	 */
+	private static Map<String, Object> verdictState(ResKey refusal, DropMarker marker, String markerKey) {
 		Map<String, Object> verdict = new LinkedHashMap<>();
 		verdict.put(VERDICT_ACCEPTED, Boolean.valueOf(refusal == null));
 		if (refusal != null) {
@@ -477,8 +802,7 @@ public final class DropSupport {
 				verdict.put(VERDICT_MARKER_KEY, markerKey);
 			}
 		}
-		_verdicts.put(args.getProbe(), verdict);
-		return new LinkedHashMap<>(_verdicts);
+		return verdict;
 	}
 
 	/**

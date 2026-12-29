@@ -57,9 +57,8 @@ import com.top_logic.util.model.ModelService;
  * </p>
  *
  * <p>
- * The command handlers {@link RevertCommandHandler}, {@link UndoCommandHandler} and
- * {@link RedoCommandHandler} are built on it, as are higher-level operations such as
- * {@link #revertSubtreeTo(TLObject, Revision, ResKey) subtree rollback}.
+ * The commands of the user interface for reverting, undoing and redoing changes are built on it, as
+ * are higher-level operations such as {@link #revertSubtreeTo(TLObject, Revision, ResKey) subtree rollback}.
  * </p>
  */
 public final class ChangeSetReverter {
@@ -146,10 +145,12 @@ public final class ChangeSetReverter {
 	 *         been committed if the list is empty or {@code force} is set.
 	 * @throws TopLogicException
 	 *         If the change set is {@link ChangeSet#getIncomplete() incomplete}, see
-	 *         {@link #checkComplete(ChangeSet)}.
+	 *         {@link #checkComplete(ChangeSet)}, or a value to restore cannot be read, see
+	 *         {@link #checkRestorable(Collection)}.
 	 */
 	public static List<ResKey> revert(KnowledgeBase kb, ChangeSet change, boolean force) {
 		checkComplete(change);
+		checkRestorable(Collections.singletonList(change));
 		TransientChangeSet undo = change.revert();
 		try (Transaction tx = kb.beginTransaction(undo.getMessage())) {
 			List<ResKey> problems = new ArrayList<>(undo.apply());
@@ -184,7 +185,8 @@ public final class ChangeSetReverter {
 	 *         means the revert was clean.
 	 * @throws TopLogicException
 	 *         If one of the change sets is {@link ChangeSet#getIncomplete() incomplete}, see
-	 *         {@link #checkComplete(ChangeSet)}. Nothing has been reverted then.
+	 *         {@link #checkComplete(ChangeSet)}, or a value to restore cannot be read, see
+	 *         {@link #checkRestorable(Collection)}. Nothing has been reverted then.
 	 */
 	public static List<ResKey> revertAll(Collection<? extends ChangeSet> changeSets) {
 		if (changeSets.isEmpty()) {
@@ -193,6 +195,7 @@ public final class ChangeSetReverter {
 		for (ChangeSet cs : changeSets) {
 			checkComplete(cs);
 		}
+		checkRestorable(changeSets);
 
 		List<ChangeSet> ordered = new ArrayList<>(changeSets);
 		ordered.sort(Comparator
@@ -211,7 +214,8 @@ public final class ChangeSetReverter {
 	 *
 	 * <p>
 	 * An incomplete change set is a {@link ChangeSetRestriction restricted} copy of a commit that
-	 * lacks the parts the user may not see. Its revert would undo only a part of the commit.
+	 * lacks the parts the user may not see, or a change set whose changes could not be read. Its
+	 * revert would undo only a part of the commit.
 	 * </p>
 	 *
 	 * @param change
@@ -221,8 +225,85 @@ public final class ChangeSetReverter {
 	 *         is incomplete.
 	 */
 	public static void checkComplete(ChangeSet change) throws TopLogicException {
+		// A failure to determine the changes marks the change set as incomplete.
+		change.getChanges();
 		if (change.getIncomplete()) {
 			throw new TopLogicException(I18NConstants.ERROR_REVERT_INCOMPLETE_CHANGE_SET__DATE.fill(change.getDate()));
+		}
+	}
+
+	/**
+	 * Refuses to revert change sets, if a value their revert restores cannot be read.
+	 *
+	 * <p>
+	 * The revert of an {@link Update} restores the old value of each modified attribute, the revert
+	 * of a {@link Deletion} all attributes of the deleted object. Derived attributes are not
+	 * restored. A change whose revert is skipped is not checked: an update of an object that no
+	 * longer exists and is not created again by the revert, a deletion of an object that exists and
+	 * is not deleted by the revert, or whose type no longer exists.
+	 * </p>
+	 *
+	 * <p>
+	 * The check has no effect on the data. An {@link UnreadableValue} that is only replaced by the
+	 * revert is no reason to refuse it, {@link ChangeSet#apply()} reports it as a problem.
+	 * </p>
+	 *
+	 * @param changeSets
+	 *        The change sets to revert together.
+	 * @throws TopLogicException
+	 *         With {@link I18NConstants#ERROR_REVERT_UNREADABLE_VALUE__OBJECT_ATTRIBUTE_REASON}, if a
+	 *         value to restore cannot be read.
+	 */
+	public static void checkRestorable(Collection<? extends ChangeSet> changeSets) throws TopLogicException {
+		Set<ObjectReference> deletedByRevert = new HashSet<>();
+		for (ChangeSet changeSet : changeSets) {
+			deletedByRevert.addAll(identities(changeSet.getChanges(), Creation.class));
+		}
+
+		Set<ObjectReference> createdByRevert = new HashSet<>();
+		for (ChangeSet changeSet : changeSets) {
+			for (Change entry : changeSet.getChanges()) {
+				if (!(entry instanceof Deletion)) {
+					continue;
+				}
+				TLObject object = entry.getObject();
+				if (object == null || !object.tValid() || !WrapperHistoryUtils.isCurrent(object.tType())) {
+					continue;
+				}
+				ObjectReference id = WrapperHistoryUtils.getUnversionedIdentity(object);
+				if (currentVersion(object) != null && !deletedByRevert.contains(id)) {
+					continue;
+				}
+				for (TLStructuredTypePart part : object.tType().getAllParts()) {
+					checkRestorable(object, part);
+				}
+				createdByRevert.add(id);
+			}
+		}
+
+		for (ChangeSet changeSet : changeSets) {
+			for (Change entry : changeSet.getChanges()) {
+				if (!(entry instanceof Update update)) {
+					continue;
+				}
+				TLObject object = update.getOldObject();
+				if (object == null || !object.tValid()) {
+					continue;
+				}
+				if (currentVersion(object) == null
+					&& !createdByRevert.contains(WrapperHistoryUtils.getUnversionedIdentity(object))) {
+					continue;
+				}
+				for (Modification modification : update.getModifications()) {
+					checkRestorable(object, modification.getPart());
+				}
+			}
+		}
+	}
+
+	private static void checkRestorable(TLObject object, TLStructuredTypePart part) {
+		if (ChangeSet.isApplicable(part)) {
+			UnreadableValue.readForRestore(object, part);
 		}
 	}
 
@@ -236,7 +317,8 @@ public final class ChangeSetReverter {
 	 * <ul>
 	 * <li>The revert of an {@link Update} writes the old value of each modified attribute: the user
 	 * needs the right to {@link SimpleBoundCommandGroup#WRITE write} each modified attribute of the
-	 * object. A derived attribute is not written by the revert and not checked.</li>
+	 * object. An attribute the revert does not write is not checked, see
+	 * {@link ChangeSet#isApplicable(TLStructuredTypePart)}.</li>
 	 * <li>The revert of a {@link Creation} deletes the object: the user needs the right to
 	 * {@link SimpleBoundCommandGroup#DELETE delete} it.</li>
 	 * <li>The revert of a {@link Deletion} creates the object again: the user needs the right to
@@ -261,7 +343,10 @@ public final class ChangeSetReverter {
 	 *
 	 * <p>
 	 * An {@link ChangeSet#getIncomplete() incomplete} change set is refused first, see
-	 * {@link #checkComplete(ChangeSet)}: it lacks changes its revert would have to check.
+	 * {@link #checkComplete(ChangeSet)}: it lacks changes its revert would have to check. A change
+	 * set with a value to restore that cannot be read is refused last, see
+	 * {@link #checkRestorable(Collection)}: the reason is only given to a user who may perform the
+	 * revert.
 	 * </p>
 	 *
 	 * <p>
@@ -279,7 +364,9 @@ public final class ChangeSetReverter {
 	 *         is incomplete. With {@link I18NConstants#ERROR_REVERT_NO_WRITE_ACCESS__OBJECT_ATTRIBUTE},
 	 *         {@link I18NConstants#ERROR_REVERT_NO_DELETE_ACCESS__OBJECT} or
 	 *         {@link I18NConstants#ERROR_REVERT_NO_CREATE_ACCESS__OBJECT_TYPE}, if the user lacks
-	 *         a right for one of the changes.
+	 *         a right for one of the changes. With
+	 *         {@link I18NConstants#ERROR_REVERT_UNREADABLE_VALUE__OBJECT_ATTRIBUTE_REASON}, if a
+	 *         value to restore cannot be read.
 	 */
 	public static void checkWritable(ChangeSet change, Person user) throws TopLogicException {
 		checkComplete(change);
@@ -320,7 +407,7 @@ public final class ChangeSetReverter {
 				}
 				for (Modification modification : update.getModifications()) {
 					TLStructuredTypePart part = modification.getPart();
-					if (part.isDerived()) {
+					if (!ChangeSet.isApplicable(part)) {
 						continue;
 					}
 					if (!rights.isAllowed(user, current, part, SimpleBoundCommandGroup.WRITE)) {
@@ -330,6 +417,8 @@ public final class ChangeSetReverter {
 				}
 			}
 		}
+
+		checkRestorable(Collections.singletonList(change));
 	}
 
 	/**
@@ -467,7 +556,7 @@ public final class ChangeSetReverter {
 	 *
 	 * <p>
 	 * Callers that need control over conflict handling (e.g. a
-	 * {@link com.top_logic.tool.boundsec.CommandHandler} asking the user) use this method to
+	 * command asking the user) use this method to
 	 * identify the target and revert it with {@link #revert(KnowledgeBase, ChangeSet, boolean)}.
 	 * For simple programmatic use cases, {@link #undoLast(TLObject, int, boolean)} wraps both
 	 * steps.

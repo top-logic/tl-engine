@@ -12,9 +12,10 @@ import java.util.Map;
 
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.gui.config.ColorPaletteConfig;
+import com.top_logic.gui.config.ColorPaletteConfig.ColorItem;
 import com.top_logic.knowledge.wrap.person.PersonalConfiguration;
-import com.top_logic.layout.form.control.ColorChooserControl;
-import com.top_logic.layout.form.control.ColorChooserSelectionControl;
+import com.top_logic.layout.form.format.ColorFormat;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactCommandHandler;
@@ -65,7 +66,7 @@ public class ReactColorInputControl extends ReactFormFieldControl {
 		List<String> personalPalette = loadPersonalPalette();
 		List<String> palette = personalPalette != null ? personalPalette : defaultPalette;
 
-		ColorChooserSelectionControl.Config config = getColorConfig();
+		ColorPaletteConfig config = getColorConfig();
 		putState(PALETTE, palette);
 		putState(DEFAULT_PALETTE, defaultPalette);
 		putState(PALETTE_COLUMNS, Integer.valueOf(config.getColumns()));
@@ -106,7 +107,7 @@ public class ReactColorInputControl extends ReactFormFieldControl {
 	 */
 	private static String colorToHex(Object value) {
 		if (value instanceof Color) {
-			return ColorChooserControl.toHtmlColor((Color) value);
+			return ColorFormat.toHtmlColor((Color) value);
 		}
 		if (value instanceof String) {
 			return (String) value;
@@ -128,24 +129,24 @@ public class ReactColorInputControl extends ReactFormFieldControl {
 		}
 	}
 
-	private static ColorChooserSelectionControl.Config getColorConfig() {
-		ColorChooserSelectionControl.Config config =
-			ApplicationConfig.getInstance().getConfig(ColorChooserSelectionControl.Config.class);
+	private static ColorPaletteConfig getColorConfig() {
+		ColorPaletteConfig config =
+			ApplicationConfig.getInstance().getConfig(ColorPaletteConfig.class);
 		if (config == null) {
-			config = TypedConfiguration.newConfigItem(ColorChooserSelectionControl.Config.class);
+			config = TypedConfiguration.newConfigItem(ColorPaletteConfig.class);
 		}
 		return config;
 	}
 
 	private static List<String> loadDefaultPalette() {
-		ColorChooserSelectionControl.Config config = getColorConfig();
+		ColorPaletteConfig config = getColorConfig();
 		int rows = config.getRows();
 		int columns = config.getColumns();
 		List<String> result = new ArrayList<>(rows * columns);
 		for (int row = 0; row < rows; row++) {
 			for (int column = 0; column < columns; column++) {
 				String cellName = Character.toString((char) ('A' + column)) + row;
-				ColorChooserSelectionControl.Config.ColorItem item = config.getColors().get(cellName);
+				ColorItem item = config.getColors().get(cellName);
 				result.add(item != null ? item.getHexValue() : null);
 			}
 		}

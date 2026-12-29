@@ -5,8 +5,9 @@
  */
 package com.top_logic.ai.core.agent;
 
+import java.util.List;
+
 import com.top_logic.ai.tool.api.AICategory;
-import com.top_logic.base.services.CurrencySystem;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Label;
@@ -20,10 +21,9 @@ import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.ai.core.agent.environment.EnvironmentSettings;
 import com.top_logic.ai.core.agent.environment.UserMemoryConfig;
-import com.top_logic.ai.core.cost.CostConversion;
 import com.top_logic.ai.core.limits.BudgetConfig;
-import com.top_logic.ai.core.limits.BudgetConfig.RoleBudget;
 import com.top_logic.ai.core.limits.RunLimitSettings;
+import com.top_logic.ai.core.limits.UsageLimit;
 
 /**
  * What an agent run may cost and what an agent may keep about a person: the token and money budget
@@ -68,8 +68,8 @@ public class AgentPolicyService extends ConfiguredManagedClass<AgentPolicyServic
 		String MAX_PREFERENCES_LENGTH = "max-preferences-length";
 
 		/**
-		 * How many tokens and how much money one account may spend in a rolling window, and the
-		 * currency this installation states the cost of a run in.
+		 * How many tokens and how much money one account may spend in a rolling window, and further
+		 * limits for a role, an agent, a model or the whole installation.
 		 *
 		 * @see #BUDGET
 		 */
@@ -120,6 +120,8 @@ public class AgentPolicyService extends ConfiguredManagedClass<AgentPolicyServic
 
 	private static volatile AgentPolicyService _instance;
 
+	private List<UsageLimit> _limits = List.of();
+
 	/**
 	 * Creates a new {@link AgentPolicyService} from configuration.
 	 *
@@ -151,53 +153,9 @@ public class AgentPolicyService extends ConfiguredManagedClass<AgentPolicyServic
 	@Override
 	protected void startUp() {
 		super.startUp();
-		warnWithoutRate(getConfig().getBudget());
-		refuseEmptyRoleBudgets(getConfig().getBudget());
+		BudgetConfig budget = getConfig().getBudget();
+		_limits = budget == null ? List.of() : RunLimitSettings.createLimits(budget);
 		_instance = this;
-	}
-
-	/**
-	 * Stops the start when a role budget names neither tokens nor money.
-	 *
-	 * <p>
-	 * Such an entry says nothing: its holders get the section's budget. Before the two figures could
-	 * be left empty (#747), {@code <role-budget name="..."/>} gave the role an unlimited token budget,
-	 * and an installation that exempted a role that way would find it limited after the upgrade.
-	 * Refusing the entry makes the administrator write what is meant (#825).
-	 * </p>
-	 */
-	private static void refuseEmptyRoleBudgets(BudgetConfig budget) {
-		if (budget == null) {
-			return;
-		}
-		for (RoleBudget role : budget.getRoleBudgets().values()) {
-			if (role.getTokens() == null && role.getMoney() == null) {
-				throw new RuntimeException("The <role-budget name=\"" + role.getName()
-					+ "\"/> of AgentPolicyService names neither tokens nor money, so it changes nothing for"
-					+ " the role. Write tokens=\"0\" (and money=\"0\") to exempt the role from the budget,"
-					+ " give it the figures it may spend, or delete the entry.");
-			}
-		}
-	}
-
-	/**
-	 * Tells the log at the start when a money budget is configured that cannot be checked today.
-	 *
-	 * <p>
-	 * The money budget is stated in the system currency and runs record US dollars; without a rate of
-	 * the currency "USD" valid today the budget is not checked (see {@link CostConversion}). The
-	 * start does not fail over it - nobody is to be blocked for a rate nobody entered - but the
-	 * administrator learns it here and not only from the first run. The currency system is asked
-	 * only when it is already running; otherwise the first budget check tells the log.
-	 * </p>
-	 */
-	private static void warnWithoutRate(BudgetConfig budget) {
-		if (budget == null || !RunLimitSettings.namesMoney(budget) || !CurrencySystem.Module.INSTANCE.isActive()) {
-			return;
-		}
-		if (CostConversion.usdRate(null).isEmpty()) {
-			CostConversion.warnNoRate("the money budget of AgentPolicyService is not checked");
-		}
 	}
 
 	@Override
@@ -214,6 +172,13 @@ public class AgentPolicyService extends ConfiguredManagedClass<AgentPolicyServic
 	 */
 	public BudgetConfig getBudget() {
 		return getConfig().getBudget();
+	}
+
+	/**
+	 * The {@link BudgetConfig#getLimits() limits} of the budget section, never <code>null</code>.
+	 */
+	public List<UsageLimit> getLimits() {
+		return _limits;
 	}
 
 	/**

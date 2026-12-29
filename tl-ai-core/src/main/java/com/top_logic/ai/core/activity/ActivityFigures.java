@@ -12,7 +12,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+import com.top_logic.ai.core.cost.CostConversion;
 import com.top_logic.ai.core.cost.CostTotals;
+import com.top_logic.ai.core.execution.UsageSum;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.InteractionRequest;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
@@ -34,19 +36,19 @@ class ActivityFigures {
 	/** How many of the {@link #RUNS} ended with an error. */
 	static final String FAILURES = "failures";
 
-	/** The billable tokens of the {@link #RUNS}: input plus output. */
+	/** The billable tokens consumed in the period: input plus output. */
 	static final String TOKENS = "tokens";
 
 	/** The {@link #TOKENS} as short text, millions written as such. */
 	static final String TOKENS_TEXT = "tokensText";
 
-	/** The tokens the {@link #RUNS} read from the cache. */
+	/** The tokens read from the cache in the period. */
 	static final String CACHED_TOKENS = "cachedTokens";
 
 	/** The {@link #CACHED_TOKENS} as short text, millions written as such. */
 	static final String CACHED_TOKENS_TEXT = "cachedTokensText";
 
-	/** What the {@link #RUNS} cost, as text; <code>null</code> if none recorded a cost. */
+	/** What the consumption of the period cost, as text; <code>null</code> if no cost was recorded. */
 	static final String COST = "cost";
 
 	/** How many runs are in progress. */
@@ -70,35 +72,32 @@ class ActivityFigures {
 		// Static utility.
 	}
 
-	/** The figures of the given runs. */
-	static Map<String, Object> ofRuns(List<AgentExecution> runs) {
+	/**
+	 * The figures of a period.
+	 *
+	 * @param runs
+	 *        The runs started in the period.
+	 * @param usage
+	 *        What was consumed in the period.
+	 */
+	static Map<String, Object> ofPeriod(List<AgentExecution> runs, List<UsageSum> usage) {
 		return AgentActivity.withLoaded(runs, () -> {
-			long subAgents = 0;
-			long failures = 0;
-			long tokens = 0;
-			long cached = 0;
-			for (AgentExecution run : runs) {
-				if (run.getParentExecution() != null) {
-					subAgents++;
-				}
-				if (AgentActivity.isFailed(run)) {
-					failures++;
-				}
-				tokens += AgentActivity.billableTokens(run);
-				cached += AgentActivity.count(run.getCacheReadTokens());
-			}
+			long tokens = usage.stream().mapToLong(UsageSum::billableTokens).sum();
+			long cached = usage.stream().mapToLong(UsageSum::cacheReadTokens).sum();
 			Map<String, Object> result = new LinkedHashMap<>();
 			result.put(RUNS, Long.valueOf(runs.size()));
-			result.put(SUB_AGENTS, Long.valueOf(subAgents));
-			result.put(FAILURES, Long.valueOf(failures));
+			result.put(SUB_AGENTS,
+				Long.valueOf(runs.stream().filter(run -> run.getParentExecution() != null).count()));
+			result.put(FAILURES, Long.valueOf(runs.stream().filter(AgentActivity::isFailed).count()));
 			result.put(TOKENS, Long.valueOf(tokens));
 			result.put(TOKENS_TEXT, shortText(tokens));
 			result.put(CACHED_TOKENS, Long.valueOf(cached));
 			result.put(CACHED_TOKENS_TEXT, shortText(cached));
-			result.put(COST, CostTotals.of(runs).format(ThreadContext.getLocale()));
+			result.put(COST,
+				CostTotals.ofUsage(usage, CostConversion.usdRates()).format(ThreadContext.getLocale()));
 			return result;
 		}, TlAiExecutionFactory.getParentExecutionAgentExecutionAttr(),
-			TlAiExecutionFactory.getStatusAgentExecutionAttr(), TlAiExecutionFactory.getCostAgentExecutionAttr());
+			TlAiExecutionFactory.getStatusAgentExecutionAttr());
 	}
 
 	/**

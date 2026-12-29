@@ -31,13 +31,13 @@
 							<en>Items</en>
 							<de>Positionen</de>
 						</label>
-						<composition-table attribute="items">
+						<attribute-table attribute="items">
 							<columns>
 								<column attribute="name"/>
 								<column attribute="quantity"/>
 								<column attribute="unitPrice"/>
 							</columns>
-						</composition-table>
+						</attribute-table>
 					</tab>
 				</tabs>
 			</tab-bar>

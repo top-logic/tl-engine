@@ -13,14 +13,13 @@ import com.top_logic.tool.boundsec.simple.CommandGroupRegistry;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 
 /**
- * Security classification of {@link CommandHandler}s.
+ * Security classification of commands.
  * 
  * <p>
  * There is a set of built-in {@link BoundCommandGroup}s, e.g. {@link SimpleBoundCommandGroup#READ}.
  * Custom {@link BoundCommandGroup}s can be defined in the {@link CommandGroupRegistry}.
  * </p>
  * 
- * @see CommandHandler.Config#getGroup()
  *
  * @author <a href="mailto:dro@top-logic.com">Dieter Rothb&auml;cher</a>
  */

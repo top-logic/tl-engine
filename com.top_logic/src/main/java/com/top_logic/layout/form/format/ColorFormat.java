@@ -564,6 +564,24 @@ public class ColorFormat extends Format {
 	}
 
 	/**
+	 * The hex code {@code #rrggbb} of the given color in lower-case digits.
+	 * 
+	 * <p>
+	 * In contrast to {@link #formatColor(Color)}, the alpha value is ignored.
+	 * </p>
+	 * 
+	 * @param color
+	 *        The color to convert, may be {@code null}.
+	 * @return The hex code of the opaque color, or {@code null} if no color is given.
+	 */
+	public static String toHtmlColor(Color color) {
+		if (color == null) {
+			return null;
+		}
+		return String.format("#%06x", Integer.valueOf(color.getRGB() & 0xFFFFFF));
+	}
+
+	/**
 	 * Formats the given color.
 	 */
 	public static String formatColor(Color color) {

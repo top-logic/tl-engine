@@ -1,5 +1,5 @@
 ---
-description: Read before adding or running tests of the AI modules (tl-ai-core, tl-ai-browser, tl-chat, tl-ai-mcp-server, tl-ai-eval, ...) - where the tests live (in the package of the tested class, collected by the engine's TestAll), the command forms (mvn test -DskipTests=false -pl tl-ai-core, -DTestAll.target, -Dtest with a fully qualified class name), and the opt-in gates tl.ai.browser.e2e, tl.ai.visual, tl.ai.injection.e2e, tl.ai.vector.e2e, tl.ai.index.model.e2e, tl.ai.eval and tl.ai.research.e2e.
+description: Read before adding or running tests of the AI modules (tl-ai-core, tl-ai-browser, tl-chat, tl-ai-mcp-server, tl-ai-eval, ...) - where the tests live (in the package of the tested class, collected by the engine's TestAll), the command forms (mvn test -DskipTests=false -pl tl-ai-core, -DTestAll.target, -Dtest with a fully qualified class name), and the opt-in gates tl.ai.browser.e2e, tl.ai.visual, tl.ai.injection.e2e, tl.ai.index.model.e2e, tl.ai.eval and tl.ai.research.e2e.
 order: 80
 ---
 
@@ -44,7 +44,6 @@ A test that needs a knowledge base is still a unit test: wrap it in the H2 setup
 | `tl.ai.browser.e2e=true` | `BrowserE2e` | the tests of `tl-ai-browser` that drive a real Chromium | Playwright's full Chromium build in `~/.cache/ms-playwright`, not `chrome-headless-shell` (a plain `playwright install chromium` supplies both); tests that reach public sites skip themselves when DNS does not resolve |
 | `tl.ai.visual=true` | `VisualHarness` | the `Visual*` classes, which assert nothing and render a transcript to stdout for a human to read | `ANTHROPIC_API_KEY` for the two that call the API; they skip without it |
 | `tl.ai.injection.e2e=true` | `PromptInjectionE2e` | `TestPromptInjectionBarrier` - a real model in front of an injected tool result, asserting which tools ran - and `TestResearchInjection` - a research worker in front of a hostile page and search result | `ANTHROPIC_API_KEY`; `TestResearchInjection` needs `OPENAI_API_KEY`, and `-Dtl.ai.injection.openai.model=...` chooses its model |
-| `tl.ai.vector.e2e=true` | `VectorIndexE2e` | `VectorIndexIntegrationTest` in `tl-ai-demo` - real Mistral embeddings stored in a real JVector index | an embedding key |
 | `tl.ai.index.model.e2e=true` | `OnnxModelE2e` | the model test of `tl-ai-index-onnx` with a real embedding model | `-Dtl.ai.index.model.dir=` naming a directory with the model files, which no build downloads |
 | `tl.ai.eval=true` | `EvalE2e` | `TestEvalPmMatrix` - the model eval with real models | provider keys (`tl_anthropic_api_key` or `ANTHROPIC_API_KEY`, ...) and money |
 | `tl.ai.research.e2e=true` | `ResearchE2e` | `TestResearchEval` - the research questions with real models and the real web | `tl_openai_api_key`, `tl_anthropic_api_key` and `tl_brave_api_key` with the plain key |
@@ -57,9 +56,6 @@ mvn test -DskipTests=false -pl tl-ai-browser -Dtl.ai.browser.e2e=true \
 
 mvn test -DskipTests=false -pl tl-ai-core -Dtl.ai.injection.e2e=true \
     -Dtest=com.top_logic.ai.core.tools.web.TestPromptInjectionBarrier
-
-mvn test -DskipTests=false -pl tl-ai-demo -Dtl.ai.vector.e2e=true \
-    -Dtest=com.top_logic.ai.demo.VectorIndexIntegrationTest
 
 mvn test -DskipTests=false -pl tl-ai-index-onnx -Dtl.ai.index.model.e2e=true \
     -Dtl.ai.index.model.dir=$HOME/.cache/tl-ai-index-models/snowflake-arctic-embed-m-v2.0

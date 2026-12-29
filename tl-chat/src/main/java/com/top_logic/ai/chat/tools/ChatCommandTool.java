@@ -10,7 +10,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 import com.top_logic.ai.chat.view.ChatConversationElement;
-import com.top_logic.ai.chat.view.ChatViewBinding;
+import com.top_logic.ai.chat.view.ChatWindowOffers;
 import com.top_logic.ai.chat.view.ChatWindowService;
 import com.top_logic.ai.chat.view.PageCommand;
 import com.top_logic.ai.tool.api.AnswerMarking;
@@ -61,7 +61,7 @@ import com.top_logic.util.error.TopLogicException;
  * <li><b>The allow list.</b> Deny by default: only a command a displayed {@code <chat-conversation>}
  * of this window lists can be run, and only the chats of the run's own account count. A name the
  * page does not list is refused with the names it does. See
- * {@link ChatViewBinding#command(com.top_logic.basic.col.TypedAnnotatable, String, Person)}.</li>
+ * {@link ChatWindowOffers#command(com.top_logic.basic.col.TypedAnnotatable, String, Person)}.</li>
  * <li><b>The arguments.</b> Deny by default as well: the values are checked against the declared
  * parameters ({@link DeclaredParameters#bind(Map, com.top_logic.ai.core.security.ModelSecurity)}) - an unknown or missing parameter, a value of
  * the wrong type, a value not among the allowed ones, a violated constraint - and refused with what
@@ -156,7 +156,7 @@ public class ChatCommandTool {
 		if (unavailable != null) {
 			return unavailable;
 		}
-		List<PageCommand> commands = ChatViewBinding.commands(window, account);
+		List<PageCommand> commands = ChatWindowOffers.commands(window, account);
 		return "This page offers these commands; run one with " + RUN_TOOL + ":\n"
 			+ commands.stream().map(ChatCommandTool::listed).collect(Collectors.joining("\n"));
 	}
@@ -213,10 +213,10 @@ public class ChatCommandTool {
 			return unavailable;
 		}
 		String name = command == null ? "" : command.trim();
-		PageCommand target = ChatViewBinding.command(window, name, account);
+		PageCommand target = ChatWindowOffers.command(window, name, account);
 		if (target == null) {
 			return "Nothing was run: this page offers no command '" + name + "'. It offers: "
-				+ ChatViewBinding.commands(window, account).stream().map(PageCommand::name)
+				+ ChatWindowOffers.commands(window, account).stream().map(PageCommand::name)
 					.collect(Collectors.joining(", "))
 				+ ".";
 		}
@@ -272,7 +272,7 @@ public class ChatCommandTool {
 		if (!ChatWindowService.hasWindow(window)) {
 			return NO_PAGE;
 		}
-		if (ChatViewBinding.commands(window, account).isEmpty()) {
+		if (ChatWindowOffers.commands(window, account).isEmpty()) {
 			return NO_COMMANDS;
 		}
 		return null;

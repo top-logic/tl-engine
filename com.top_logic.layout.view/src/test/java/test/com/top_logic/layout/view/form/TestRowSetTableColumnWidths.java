@@ -83,19 +83,21 @@ public class TestRowSetTableColumnWidths extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * In edit mode the row-removal column trails the data columns, pinned and with its own width;
-	 * the last data column is the last unpinned one - the column the client lets grow - and keeps
-	 * its declared width.
+	 * In edit mode the row-copy and the row-removal columns trail the data columns, pinned and with
+	 * their own width; the last data column is the last unpinned one - the column the client lets
+	 * grow - and keeps its declared width.
 	 */
 	public void testDeleteColumnIsPinnedInEditMode() {
 		assertTrue(_form.enterEditMode());
 
 		List<ColumnView> columns = columns();
-		assertEquals(List.of(NAME, NOTE, RowSetTableControl.COLUMN_DELETE), names(columns));
+		assertEquals(List.of(NAME, NOTE, RowSetTableControl.COLUMN_COPY, RowSetTableControl.COLUMN_DELETE),
+			names(columns));
 
-		ColumnView delete = columns.get(2);
-		assertTrue("The row-removal column is pinned to the end.", delete.pinnedEnd());
-		assertEquals(RowSetTableControl.ACTION_COLUMN_WIDTH, delete.width());
+		for (ColumnView action : columns.subList(2, 4)) {
+			assertTrue("The action column is pinned to the end: " + action.name(), action.pinnedEnd());
+			assertEquals(RowSetTableControl.ACTION_COLUMN_WIDTH, action.width());
+		}
 
 		ColumnView note = columns.get(1);
 		assertSame("The last data column is the one that grows.", note, lastUnpinned(columns));

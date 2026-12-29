@@ -65,6 +65,13 @@ public class OAuthFunctions extends TLScriptFunctions {
 	/** Key of the {@link #request(String) request description} with the host of the redirect URI. */
 	public static final String REDIRECT_HOST_KEY = "redirectHost";
 
+	/**
+	 * Key of the {@link #request(String) request description} with the private-use scheme of the
+	 * redirect URI of a native app (e.g. <code>com.example.app</code>), <code>null</code> for any
+	 * other redirect URI, see {@link RedirectUris#isPrivateUse(URI)}.
+	 */
+	public static final String REDIRECT_SCHEME_KEY = "redirectScheme";
+
 	/** Key of the {@link #request(String) request description} with the resource (endpoint). */
 	public static final String RESOURCE_KEY = "resource";
 
@@ -142,8 +149,9 @@ public class OAuthFunctions extends TLScriptFunctions {
 	 * @return A dictionary with the name of the client ({@value #CLIENT_KEY}), its client ID
 	 *         ({@value #CLIENT_ID_KEY}), the host of its client ID metadata document
 	 *         ({@value #CLIENT_HOST_KEY}, empty for a registered client), the redirect URI
-	 *         ({@value #REDIRECT_URI_KEY}) and its host ({@value #REDIRECT_HOST_KEY}), the endpoint
-	 *         the client wants to call ({@value #RESOURCE_KEY}) and the requested scope
+	 *         ({@value #REDIRECT_URI_KEY}), its host ({@value #REDIRECT_HOST_KEY}) and, for an app on
+	 *         the device of the person, its private-use scheme ({@value #REDIRECT_SCHEME_KEY}), the
+	 *         endpoint the client wants to call ({@value #RESOURCE_KEY}) and the requested scope
 	 *         ({@value #SCOPE_KEY}); <code>null</code> if the person cannot decide about it, see
 	 *         {@link #refusal(String)}.
 	 */
@@ -166,6 +174,8 @@ public class OAuthFunctions extends TLScriptFunctions {
 				: null);
 		result.put(REDIRECT_URI_KEY, authorization.redirectUri().toString());
 		result.put(REDIRECT_HOST_KEY, authorization.redirectUri().getHost());
+		result.put(REDIRECT_SCHEME_KEY,
+			RedirectUris.isPrivateUse(authorization.redirectUri()) ? authorization.redirectUri().getScheme() : null);
 		result.put(RESOURCE_KEY, authorization.resource().toString());
 		result.put(SCOPE_KEY, authorization.scope() == null ? null : authorization.scope().toString());
 		return result;

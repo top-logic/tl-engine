@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The jump-to box of the ticket list (tickets.view.xml), written once and placed by the list
+	depending on the display class: in the app bar in a wide window, above the lists on a phone,
+	where the app bar has no room for it. Pressing Enter writes the entered text to "jump" and runs
+	the <on-submit> command over it, see tickets.view.xml. Beside the box, the name of the selected
+	ticket.
+-->
+<view>
+	<channels>
+		<channel name="jump"/>
+		<channel name="ticket"/>
+	</channels>
+	<stack
+		align="center"
+		direction="row"
+		gap="compact"
+	>
+		<value-input
+			label-position="hide-label"
+			value="jump"
+		>
+			<label>
+				<en>Jump to ticket</en>
+				<de>Zu Ticket springen</de>
+			</label>
+			<placeholder>
+				<en>Jump to ticket</en>
+				<de>Zu Ticket springen</de>
+			</placeholder>
+			<on-submit>
+				<if test="$value != null &amp;&amp; $value != ''">
+					<then>
+						<if test="all(`demo.tickets:Ticket`).filter(t -> $t.get(`demo.tickets:Ticket#name`) == $value).firstElement() != null">
+							<then>
+								<execute-script function="all(`demo.tickets:Ticket`).filter(t -> $t.get(`demo.tickets:Ticket#name`) == $value).firstElement()">
+									<with-result>
+										<write-channel name="ticket"/>
+									</with-result>
+								</execute-script>
+							</then>
+							<else>
+								<show-view view="tickets.view.xml">
+									<bind
+										channel="activeFilter"
+										expr="'all'"
+									/>
+									<bind
+										channel="searchTerm"
+										expr="$value"
+									/>
+								</show-view>
+							</else>
+						</if>
+					</then>
+				</if>
+			</on-submit>
+		</value-input>
+		<visible-if
+			expr="$ticket != null"
+			input="ticket"
+		>
+			<text
+				input="ticket"
+				overflow="ellipsis"
+			/>
+		</visible-if>
+	</stack>
+</view>

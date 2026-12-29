@@ -6,7 +6,6 @@
 package com.top_logic.model.form;
 
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.layout.form.FormMember;
 import com.top_logic.mig.html.Media;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
@@ -149,11 +148,11 @@ public interface EditContextBase extends AnnotationLookup {
 	 * edit location is displayed as table.
 	 * </p>
 	 * 
-	 * @param field
-	 *        The field to produce store settings for.
+	 * @return The key, or <code>null</code> if this edit location has no key of its own. Settings
+	 *         are stored under a key derived from the displayed form in that case.
 	 */
-	default String getConfigKey(FormMember field) {
-		return field.getQualifiedName();
+	default String getConfigKey() {
+		return null;
 	}
 
 	/**

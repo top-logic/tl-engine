@@ -250,12 +250,75 @@ public class TestUIThemeService extends TestCase {
 	/**
 	 * A stored value other than the two densities counts as the default one.
 	 */
-	public void testStoredDensity() {
-		assertEquals(UIThemeService.DS_DENSITY_COMPACT, UIThemeService.densityOf("compact"));
-		assertEquals(UIThemeService.DS_DENSITY_NORMAL, UIThemeService.densityOf("normal"));
-		assertEquals(UIThemeService.DS_DENSITY_NORMAL, UIThemeService.densityOf("huge"));
-		assertEquals(UIThemeService.DS_DENSITY_NORMAL, UIThemeService.densityOf(Integer.valueOf(1)));
-		assertEquals(UIThemeService.DS_DENSITY_NORMAL, UIThemeService.densityOf(null));
+	public void testStoredDensity() throws ConfigurationException {
+		UIThemeService service = service(LIGHT_AND_DARK);
+
+		assertEquals(UIThemeService.DS_DENSITY_COMPACT, service.densityOf("compact"));
+		assertEquals(UIThemeService.DS_DENSITY_NORMAL, service.densityOf("normal"));
+		assertEquals(UIThemeService.DS_DENSITY_NORMAL, service.densityOf("huge"));
+		assertEquals(UIThemeService.DS_DENSITY_NORMAL, service.densityOf(Integer.valueOf(1)));
+		assertEquals(UIThemeService.DS_DENSITY_NORMAL, service.densityOf(null));
+	}
+
+	/**
+	 * Without a configured default density, a user who has selected none gets the normal one.
+	 */
+	public void testDefaultDensityIsNormal() throws ConfigurationException {
+		assertEquals(UIThemeService.DS_DENSITY_NORMAL, service(LIGHT_AND_DARK).getDefaultDensity());
+	}
+
+	/**
+	 * The configured default density holds for a user who has selected none, and for a stored value
+	 * that is no density; a stored selection wins over it in both directions.
+	 */
+	public void testConfiguredDefaultDensity() throws ConfigurationException {
+		UIThemeService compact = service(withDefaultDensity(UIThemeService.DS_DENSITY_COMPACT));
+
+		assertEquals(UIThemeService.DS_DENSITY_COMPACT, compact.getDefaultDensity());
+		assertEquals(UIThemeService.DS_DENSITY_COMPACT, compact.densityOf(null));
+		assertEquals(UIThemeService.DS_DENSITY_COMPACT, compact.densityOf("huge"));
+		assertEquals(UIThemeService.DS_DENSITY_NORMAL, compact.densityOf("normal"));
+		assertEquals(UIThemeService.DS_DENSITY_COMPACT, compact.densityOf("compact"));
+
+		UIThemeService normal = service(withDefaultDensity(UIThemeService.DS_DENSITY_NORMAL));
+		assertEquals(UIThemeService.DS_DENSITY_NORMAL, normal.densityOf(null));
+		assertEquals(UIThemeService.DS_DENSITY_COMPACT, normal.densityOf("compact"));
+	}
+
+	/**
+	 * A page rendered without a personal configuration - the pages before the login - is in the
+	 * configured default density, in its first HTML and in its script.
+	 */
+	public void testConfiguredDefaultDensityWithoutPersonalConfiguration() throws ConfigurationException {
+		UIThemeService service = service(withDefaultDensity(UIThemeService.DS_DENSITY_COMPACT));
+
+		assertEquals(UIThemeService.DS_DENSITY_COMPACT, service.getSelectedDensity());
+
+		TagWriter out = new TagWriter();
+		out.beginBeginTag("html");
+		service.writeDensityAttribute(out);
+		out.endBeginTag();
+		assertEquals("<html data-tl-density=\"compact\">", out.toString());
+
+		String script = script(service);
+		assertTrue(script, script.contains("html.setAttribute('" + UIThemeService.DS_DENSITY_ATTRIBUTE + "', '"
+			+ UIThemeService.DS_DENSITY_COMPACT + "')"));
+	}
+
+	/**
+	 * A default density that is none of the two is a configuration error naming the allowed values.
+	 */
+	public void testInvalidDefaultDensity() throws ConfigurationException {
+		BufferingProtocol log = new BufferingProtocol();
+		UIThemeService service = create(withDefaultDensity("dense"), log);
+
+		List<String> errors = log.getErrors();
+		assertEquals("Expected a single error, got: " + errors, 1, errors.size());
+		String error = errors.get(0);
+		assertTrue(error, error.contains("dense") && error.contains(UIThemeService.Config.DEFAULT_DENSITY)
+			&& error.contains("'" + UIThemeService.DS_DENSITY_NORMAL + "'")
+			&& error.contains("'" + UIThemeService.DS_DENSITY_COMPACT + "'"));
+		assertEquals(UIThemeService.DS_DENSITY_NORMAL, service.getDefaultDensity());
 	}
 
 	/**
@@ -418,6 +481,14 @@ public class TestUIThemeService extends TestCase {
 		return "<config class='" + UIThemeService.class.getName() + "' default-theme='" + defaultTheme + "'>"
 			+ "<themes>" + themes + "</themes>"
 			+ "</config>";
+	}
+
+	/**
+	 * The configuration {@link #LIGHT_AND_DARK} with the given default density.
+	 */
+	private static String withDefaultDensity(String density) {
+		return LIGHT_AND_DARK.replaceFirst("<config ",
+			"<config " + UIThemeService.Config.DEFAULT_DENSITY + "='" + density + "' ");
 	}
 
 	private UIThemeService service(String xml) throws ConfigurationException {

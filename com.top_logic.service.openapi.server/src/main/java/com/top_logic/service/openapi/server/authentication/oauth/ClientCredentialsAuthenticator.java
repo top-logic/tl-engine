@@ -122,7 +122,8 @@ public class ClientCredentialsAuthenticator extends TokenBasedAuthenticator {
 				Logger.warn(noUserName + " Fieldname: " + usernameField + ". Introspection response: " + jsonString,
 					ClientCredentialsAuthenticator.class);
 
-				AuthorizationUtil.setBearerAuthenticationRequestHeader(response, "invalid_token", noUserName);
+				AuthorizationUtil.setBearerAuthenticationRequestHeader(response,
+					AuthorizationUtil.BEARER_ERROR_INVALID_TOKEN, noUserName);
 				response.sendError(HttpServletResponse.SC_UNAUTHORIZED, noUserName);
 			});
 			throw authenticationFailure;

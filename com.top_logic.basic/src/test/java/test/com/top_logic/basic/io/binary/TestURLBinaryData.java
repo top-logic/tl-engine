@@ -14,6 +14,7 @@ import junit.framework.TestCase;
 
 import test.com.top_logic.basic.BasicTestCase;
 
+import com.top_logic.basic.io.binary.AbstractBinaryData;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.InMemoryBinaryData;
 import com.top_logic.basic.io.binary.URLBinaryData;
@@ -32,11 +33,14 @@ public class TestURLBinaryData extends TestCase {
 		byte[] data = "Hello World!".getBytes("utf-8");
 		out.write(data);
 		out.close();
-		URLBinaryData testedData = new URLBinaryData(new URL("file:" + tmp.getAbsolutePath()));
+		URL url = new URL("file:" + tmp.getAbsolutePath());
+		URLBinaryData testedData = new URLBinaryData(url);
 		InMemoryBinaryData expected = new InMemoryBinaryData(BinaryData.CONTENT_TYPE_OCTET_STREAM);
 		expected.write(data);
-		assertEquals(expected, testedData);
+		assertTrue(AbstractBinaryData.equalsContent(expected, testedData));
 		assertEquals(data.length, testedData.getSize());
+		assertEquals(url.toExternalForm(), testedData.getName());
+		assertEquals(testedData, new URLBinaryData(url));
 	}
 
 }

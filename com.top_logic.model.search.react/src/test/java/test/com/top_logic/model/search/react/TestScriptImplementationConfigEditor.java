@@ -33,8 +33,6 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.script.MethodReference;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.reflect.TypeIndex;
-import com.top_logic.layout.LabelComparator;
-import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.ScriptFunction1;
 import com.top_logic.layout.configedit.ConfigControlService;
 import com.top_logic.layout.configedit.ConfigEditorControl;
@@ -43,6 +41,11 @@ import com.top_logic.layout.configedit.ConfigFieldModel;
 import com.top_logic.layout.configedit.ConfigValidation;
 import com.top_logic.layout.configedit.PolymorphicItemControl;
 import com.top_logic.layout.configedit.PolymorphicOptions;
+import com.top_logic.layout.react.control.form.ReactFormFieldControl;
+import com.top_logic.layout.react.control.form.FieldValueArguments;
+import com.top_logic.layout.react.control.select.ReactDropdownSelectControl;
+import com.top_logic.layout.react.control.button.ReactButtonControl;
+import com.top_logic.layout.configedit.ConfigTypeChoice;
 import com.top_logic.layout.form.values.edit.Labels;
 import com.top_logic.layout.form.values.ScriptImplOptionMapping;
 import com.top_logic.layout.react.DefaultReactContext;
@@ -68,8 +71,9 @@ import com.top_logic.util.model.ModelService;
  *
  * <p>
  * Such a property is a polymorphic item: a {@link PolymorphicItemControl} offers the Java
- * implementations and TL-Script as choice, and a TL-Script implementation is edited in a nested
- * form with one TL-Script editor per method.
+ * implementations and TL-Script as choice when the value is created, displays the kind of
+ * implementation of a value, and a TL-Script implementation is edited in a nested form with one
+ * TL-Script editor per method.
  * </p>
  */
 @SuppressWarnings("javadoc")
@@ -156,36 +160,33 @@ public class TestScriptImplementationConfigEditor extends BasicTestCase {
 		for (PropertyDescriptor property : List.of(greeter(config), function(config))) {
 			PolymorphicOptions.Choices choices = PolymorphicOptions.compute(config, property);
 			Object scriptOption = ((ScriptImplOptionMapping) choices.mapping()).getScriptOption();
-			LabelProvider labels = PolymorphicOptions.keyLabelProvider(choices.options(), choices.mapping());
-			assertEquals("TL-Script", labels.getLabel(PolymorphicOptions.keyFor(scriptOption)));
+			assertEquals("TL-Script", choices.labelOf(scriptOption));
 		}
 
 		PolymorphicOptions.Choices greeterChoices = PolymorphicOptions.compute(config, greeter(config));
-		LabelProvider labels =
-			PolymorphicOptions.keyLabelProvider(greeterChoices.options(), greeterChoices.mapping());
 		assertEquals("A Java implementation keeps its label.", PolymorphicOptions.labelFor(FixedGreeter.class),
-			labels.getLabel(PolymorphicOptions.keyFor(FixedGreeter.class)));
+			greeterChoices.labelOf(FixedGreeter.class));
 	}
 
-	public void testMandatoryNullShowsSelector() {
+	public void testMandatoryNullOffersTheChoice() {
 		ScriptProperties config = TypedConfiguration.newConfigItem(ScriptProperties.class);
 		ConfigEditorControl editor = editor(config, new ConfigFieldIndex());
 
 		for (PropertyDescriptor property : List.of(greeter(config), function(config))) {
 			PolymorphicItemControl poly = polymorphic(editor, property);
-			assertNotNull("Type selector for '" + property.getPropertyName() + "'.", typeSelector(poly));
+			assertNotNull("Choice for '" + property.getPropertyName() + "'.", chooseButton(poly));
 			assertNull(poly.getNestedEditor());
-			assertNull(poly.getTypeModel().getValue());
+			assertNull(typeDisplay(poly));
 		}
 	}
 
-	public void testScriptOnlyOptionShowsSelector() {
+	public void testScriptOnlyOptionShowsTheType() {
 		ScriptProperties config = TypedConfiguration.newConfigItem(ScriptProperties.class);
 		PolymorphicOptions.Choices computed = PolymorphicOptions.compute(config, greeter(config));
 		PolymorphicOptions.Choices scriptOnly =
 			new PolymorphicOptions.Choices(List.of(ScriptImplementation.class), computed.mapping());
-		assertTrue("TL-Script as only and already chosen option is shown.",
-			PolymorphicItemControl.showsSelector(scriptOnly, new Object(), false));
+		assertFalse("A single option is no choice.", scriptOnly.offersChoice());
+		assertTrue("TL-Script as only option is shown as type of the value.", scriptOnly.showsType());
 	}
 
 	public void testSelectScriptYieldsCodeEditors() {
@@ -194,7 +195,7 @@ public class TestScriptImplementationConfigEditor extends BasicTestCase {
 		ConfigEditorControl editor = editor(config, index);
 
 		PolymorphicItemControl greeter = polymorphic(editor, greeter(config));
-		greeter.getTypeModel().setValue(PolymorphicOptions.keyFor(ScriptImplementation.class));
+		choose(greeter, ScriptImplementation.class);
 
 		PolymorphicConfiguration<? extends Greeter> script = config.getGreeter();
 		assertNotNull(script);
@@ -205,7 +206,7 @@ public class TestScriptImplementationConfigEditor extends BasicTestCase {
 		assertEquals("Skeleton with the arguments of the method.", "x -> null", value(greetEditors.get(0)));
 
 		PolymorphicItemControl function = polymorphic(editor, function(config));
-		function.getTypeModel().setValue(PolymorphicOptions.keyFor(ScriptFunction1Impl.class));
+		choose(function, ScriptFunction1Impl.class);
 		assertTrue(config.getFunction() instanceof ScriptFunction1Impl.Config<?, ?>);
 		assertEquals(Set.of(WithScriptSecurity.WITHOUT_SECURITY, WithExpression.EXPRESSION), Set.copyOf(propertyNames(index, config.getFunction())));
 		assertEquals(1, scriptEditors(function.getNestedEditor()).size());
@@ -232,8 +233,7 @@ public class TestScriptImplementationConfigEditor extends BasicTestCase {
 
 		PolymorphicOptions.Choices choices = PolymorphicOptions.compute(config, greeter(config));
 		assertTrue(choices.options().contains(MethodReference.class));
-		LabelProvider labels = PolymorphicOptions.keyLabelProvider(choices.options(), choices.mapping());
-		assertEquals("Java method", labels.getLabel(PolymorphicOptions.keyFor(MethodReference.class)));
+		assertEquals("Java method", choices.labelOf(MethodReference.class));
 
 		List<Object> functionOptions = PolymorphicOptions.compute(config, function(config)).options();
 		assertFalse("A script function is a configuration type of its own.",
@@ -246,7 +246,7 @@ public class TestScriptImplementationConfigEditor extends BasicTestCase {
 		ConfigEditorControl editor = editor(config, index);
 
 		PolymorphicItemControl greeter = polymorphic(editor, greeter(config));
-		greeter.getTypeModel().setValue(PolymorphicOptions.keyFor(MethodReference.class));
+		choose(greeter, MethodReference.class);
 
 		PolymorphicConfiguration<? extends Greeter> reference = config.getGreeter();
 		assertTrue(reference instanceof MethodReference.Config<?>);
@@ -271,7 +271,7 @@ public class TestScriptImplementationConfigEditor extends BasicTestCase {
 		ScriptProperties config = TypedConfiguration.newConfigItem(ScriptProperties.class);
 		ConfigFieldIndex index = new ConfigFieldIndex();
 		ConfigEditorControl editor = editor(config, index);
-		polymorphic(editor, greeter(config)).getTypeModel().setValue(PolymorphicOptions.keyFor(MethodReference.class));
+		choose(polymorphic(editor, greeter(config)), MethodReference.class);
 		PolymorphicConfiguration<? extends Greeter> reference = config.getGreeter();
 		ConfigFieldModel method = methodField(index, reference);
 
@@ -297,11 +297,10 @@ public class TestScriptImplementationConfigEditor extends BasicTestCase {
 		ConfigEditorControl editor = editor(config, index);
 
 		PolymorphicItemControl greeter = polymorphic(editor, greeter(config));
-		assertNotNull(typeSelector(greeter));
-		assertEquals(PolymorphicOptions.keyFor(MethodReference.class), greeter.getTypeModel().getValue());
+		assertEquals(typeLabel(config, greeter(config), MethodReference.class), typeDisplay(greeter));
 		assertEquals(HELLO, methodField(index, config.getGreeter()).getValue());
 
-		greeter.getTypeModel().setValue(PolymorphicOptions.keyFor(ScriptImplementation.class));
+		choose(greeter, ScriptImplementation.class);
 		assertNotNull(ScriptImplementationType.forDescriptor(config.getGreeter().descriptor()));
 	}
 
@@ -317,15 +316,13 @@ public class TestScriptImplementationConfigEditor extends BasicTestCase {
 		ConfigEditorControl editor = editor(config, new ConfigFieldIndex());
 
 		PolymorphicItemControl greeter = polymorphic(editor, greeter(config));
-		assertNotNull(typeSelector(greeter));
-		assertEquals(PolymorphicOptions.keyFor(ScriptImplementation.class), greeter.getTypeModel().getValue());
+		assertEquals(typeLabel(config, greeter(config), ScriptImplementation.class), typeDisplay(greeter));
 		List<TLScriptEditorReactControl> greetEditors = scriptEditors(greeter.getNestedEditor());
 		assertEquals(1, greetEditors.size());
 		assertEquals("x -> 'hello'", value(greetEditors.get(0)));
 
 		PolymorphicItemControl function = polymorphic(editor, function(config));
-		assertNotNull(typeSelector(function));
-		assertEquals(PolymorphicOptions.keyFor(ScriptFunction1Impl.class), function.getTypeModel().getValue());
+		assertEquals(typeLabel(config, function(config), ScriptFunction1Impl.class), typeDisplay(function));
 		List<TLScriptEditorReactControl> expressionEditors = scriptEditors(function.getNestedEditor());
 		assertEquals(1, expressionEditors.size());
 		assertEquals("x -> $x", value(expressionEditors.get(0)));
@@ -353,7 +350,7 @@ public class TestScriptImplementationConfigEditor extends BasicTestCase {
 		ConfigEditorControl editor = editor(config, index);
 
 		PolymorphicItemControl greeter = polymorphic(editor, greeter(config));
-		assertEquals(PolymorphicOptions.keyFor(FixedGreeter.class), greeter.getTypeModel().getValue());
+		assertEquals(typeLabel(config, greeter(config), FixedGreeter.class), typeDisplay(greeter));
 		assertEquals(List.of(FixedGreeter.Config.TEXT), propertyNames(index, java));
 		assertEquals(0, scriptEditors(greeter.getNestedEditor()).size());
 	}
@@ -364,72 +361,71 @@ public class TestScriptImplementationConfigEditor extends BasicTestCase {
 		ConfigEditorControl editor = editor(config, index);
 		PolymorphicItemControl greeter = polymorphic(editor, greeter(config));
 
-		greeter.getTypeModel().setValue(PolymorphicOptions.keyFor(FixedGreeter.class));
+		choose(greeter, FixedGreeter.class);
 		assertEquals(FixedGreeter.class, config.getGreeter().getImplementationClass());
 		assertEquals(List.of(FixedGreeter.Config.TEXT), propertyNames(index, config.getGreeter()));
 
-		greeter.getTypeModel().setValue(PolymorphicOptions.keyFor(ScriptImplementation.class));
+		choose(greeter, ScriptImplementation.class);
 		assertNotNull(ScriptImplementationType.forDescriptor(config.getGreeter().descriptor()));
 		assertEquals(1, scriptEditors(greeter.getNestedEditor()).size());
 	}
 
 	/**
-	 * A static method or a script selected after a Java class is a value of the selected kind: the
-	 * implementation class of the replaced value is not carried over, so that a selector built
-	 * afterwards for the value shows the selected option.
+	 * A static method or a script picked after a Java class has been removed is a value of the
+	 * picked kind: a polymorphic item control built afterwards for the value displays the picked
+	 * option.
 	 */
 	public void testSwitchFromJavaClassToMethodAndScript() {
 		ScriptProperties config = TypedConfiguration.newConfigItem(ScriptProperties.class);
 		ConfigFieldIndex index = new ConfigFieldIndex();
 		PolymorphicItemControl greeter = polymorphic(editor(config, index), greeter(config));
-		String javaKey = PolymorphicOptions.keyFor(FixedGreeter.class);
-		String methodKey = PolymorphicOptions.keyFor(MethodReference.class);
-		String scriptKey = PolymorphicOptions.keyFor(ScriptImplementation.class);
+		String methodLabel = typeLabel(config, greeter(config), MethodReference.class);
+		String javaLabel = typeLabel(config, greeter(config), FixedGreeter.class);
+		String scriptLabel = typeLabel(config, greeter(config), ScriptImplementation.class);
 
-		greeter.getTypeModel().setValue(javaKey);
-		greeter.getTypeModel().setValue(methodKey);
+		choose(greeter, FixedGreeter.class);
+		choose(greeter, MethodReference.class);
 		assertEquals(MethodReference.class, config.getGreeter().getImplementationClass());
-		assertEquals(methodKey, selectedKey(config));
+		assertEquals(methodLabel, displayedType(config));
 
-		greeter.getTypeModel().setValue(javaKey);
-		assertEquals(javaKey, selectedKey(config));
-		greeter.getTypeModel().setValue(scriptKey);
+		choose(greeter, FixedGreeter.class);
+		assertEquals(javaLabel, displayedType(config));
+		choose(greeter, ScriptImplementation.class);
 		assertEquals(ScriptImplementation.class, config.getGreeter().getImplementationClass());
-		assertEquals(scriptKey, selectedKey(config));
+		assertEquals(scriptLabel, displayedType(config));
 
-		greeter.getTypeModel().setValue(methodKey);
-		assertEquals(methodKey, selectedKey(config));
+		choose(greeter, MethodReference.class);
+		assertEquals(methodLabel, displayedType(config));
 	}
 
 	/**
-	 * The key a type selector built for the greeter of the given configuration selects.
+	 * The type a polymorphic item control built for the greeter of the given configuration
+	 * displays.
 	 */
-	private static String selectedKey(ScriptProperties config) {
-		PolymorphicItemControl rebuilt = polymorphic(editor(config, new ConfigFieldIndex()), greeter(config));
-		return (String) rebuilt.getTypeModel().getValue();
+	private static String displayedType(ScriptProperties config) {
+		return typeDisplay(polymorphic(editor(config, new ConfigFieldIndex()), greeter(config)));
 	}
 
 	/**
-	 * The type selector offers the Java classes by label, then the static method, then the script.
+	 * The choice offers the Java classes by label, then the static method, then the script.
 	 */
 	public void testMethodAndScriptOptionFollowTheClasses() {
 		ScriptProperties config = TypedConfiguration.newConfigItem(ScriptProperties.class);
 		PolymorphicOptions.Choices choices = PolymorphicOptions.compute(config, greeter(config));
-		LabelProvider labels = PolymorphicOptions.keyLabelProvider(choices.options(), choices.mapping());
-		List<Object> keys = new ArrayList<>();
-		for (Object option : choices.options()) {
-			keys.add(PolymorphicOptions.keyFor(option));
+		List<Object> options = new ArrayList<>();
+		List<String> labels = new ArrayList<>();
+		for (ConfigTypeChoice.Choice choice : ConfigTypeChoice.of(choices).choices()) {
+			options.add(choice.option());
+			labels.add(choice.label());
 		}
-		Collections.reverse(keys);
-		keys.sort(PolymorphicOptions.keyOrder(choices.options(), choices.mapping(), labels));
 
-		int size = keys.size();
+		int size = options.size();
 		assertTrue(size > 2);
-		assertEquals(PolymorphicOptions.keyFor(MethodReference.class), keys.get(size - 2));
-		assertEquals(PolymorphicOptions.keyFor(ScriptImplementation.class), keys.get(size - 1));
-		List<Object> classes = keys.subList(0, size - 2);
-		List<Object> byLabel = new ArrayList<>(classes);
-		byLabel.sort(LabelComparator.newCachingInstance(labels));
+		assertEquals(MethodReference.class, options.get(size - 2));
+		assertEquals(ScriptImplementation.class, options.get(size - 1));
+		List<String> classes = labels.subList(0, size - 2);
+		List<String> byLabel = new ArrayList<>(classes);
+		Collections.sort(byLabel);
 		assertEquals(byLabel, classes);
 	}
 
@@ -469,13 +465,13 @@ public class TestScriptImplementationConfigEditor extends BasicTestCase {
 		ConfigEditorControl editor = editor(config, new ConfigFieldIndex());
 
 		PolymorphicItemControl greeter = polymorphic(editor, greeter(config));
-		greeter.getTypeModel().setValue(PolymorphicOptions.keyFor(ScriptImplementation.class));
+		choose(greeter, ScriptImplementation.class);
 		ReactFormFieldChromeControl greet = chromeOf(greeter, scriptEditors(greeter.getNestedEditor()).get(0));
 		assertEquals(Labels.propertyLabel(greeter(config), false), label(greet));
 		assertSignature(tooltip(greet), "String", "x", "Object");
 
 		PolymorphicItemControl function = polymorphic(editor, function(config));
-		function.getTypeModel().setValue(PolymorphicOptions.keyFor(ScriptFunction1Impl.class));
+		choose(function, ScriptFunction1Impl.class);
 		ReactFormFieldChromeControl expression = chromeOf(function, scriptEditors(function.getNestedEditor()).get(0));
 		assertEquals(Labels.propertyLabel(function(config), false), label(expression));
 		assertSignature(tooltip(expression), "Object", "arg", "Object");
@@ -488,7 +484,7 @@ public class TestScriptImplementationConfigEditor extends BasicTestCase {
 		ConfigEditorControl editor = new ConfigEditorControl(createContext(), config, Set.of(), false, index);
 
 		PolymorphicItemControl poly = find(editor, PolymorphicItemControl.class).get(0);
-		poly.getTypeModel().setValue(PolymorphicOptions.keyFor(ScriptImplementation.class));
+		choose(poly, ScriptImplementation.class);
 		ConfigurationItem script = config.getConverter();
 
 		List<TLScriptEditorReactControl> scripts = scriptEditors(poly.getNestedEditor());
@@ -577,17 +573,73 @@ public class TestScriptImplementationConfigEditor extends BasicTestCase {
 				return control;
 			}
 		}
-		fail("No type selector for '" + property.getPropertyName() + "'.");
+		fail("No polymorphic item control for '" + property.getPropertyName() + "'.");
 		return null;
 	}
 
-	private static ReactControl typeSelector(PolymorphicItemControl control) {
+	/**
+	 * Creates the value of the given control from the given option, as the user does: removes the
+	 * value it has, if any, and picks the option in the button offering the options - or, where
+	 * the option is the only one, presses the button creating the value.
+	 */
+	private static void choose(PolymorphicItemControl control, Object option) {
+		String removeLabel = Resources.getInstance()
+			.getString(com.top_logic.layout.configedit.I18NConstants.REMOVE_VALUE);
 		for (ReactControl child : control.displayedChildren()) {
-			if (PolymorphicItemControl.TYPE_SELECTOR_NAME.equals(child.scriptingName())) {
-				return child;
+			if (child instanceof ReactButtonControl button
+				&& removeLabel.equals(button.scriptingScalarState().get("label"))) {
+				button.executeCommand("click", Map.of());
+			}
+		}
+		ReactDropdownSelectControl chooser = chooseButton(control);
+		if (chooser == null) {
+			for (ReactControl child : control.getCreateField().displayedChildren()) {
+				if (child instanceof ReactButtonControl button) {
+					button.executeCommand("click", Map.of());
+					return;
+				}
+			}
+			fail("Nothing offered to create the value.");
+		}
+		chooser.executeClientCommand(ReactDropdownSelectControl.CMD_LOAD_OPTIONS, Map.of());
+		String id = chooser.objectIdentities().idOf(option);
+		assertNotNull("Not offered: " + option, id);
+		chooser.executeClientCommand(ReactFormFieldControl.CMD_VALUE_CHANGED,
+			Map.of(FieldValueArguments.VALUE, List.of(id)));
+	}
+
+	/**
+	 * The button offering the options of the given control, {@code null} if it offers none.
+	 */
+	private static ReactDropdownSelectControl chooseButton(PolymorphicItemControl control) {
+		if (control.getCreateField() == null) {
+			return null;
+		}
+		for (ReactControl child : control.getCreateField().displayedChildren()) {
+			if (ConfigTypeChoice.CHOOSE_BUTTON_NAME.equals(child.scriptingName())) {
+				return (ReactDropdownSelectControl) child;
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * The type the given control displays for its value, {@code null} if it displays none.
+	 */
+	private static String typeDisplay(PolymorphicItemControl control) {
+		for (ReactFormFieldChromeControl chrome : find(control, ReactFormFieldChromeControl.class)) {
+			if (ConfigTypeChoice.TYPE_DISPLAY_NAME.equals(chrome.scriptingName())) {
+				return (String) chrome.displayedChildren().get(0).scriptingScalarState().get("text");
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * The label the given property gives the given option.
+	 */
+	private static String typeLabel(ConfigurationItem config, PropertyDescriptor property, Object option) {
+		return PolymorphicOptions.compute(config, property).labelOf(option);
 	}
 
 	private static List<TLScriptEditorReactControl> scriptEditors(ReactControl root) {

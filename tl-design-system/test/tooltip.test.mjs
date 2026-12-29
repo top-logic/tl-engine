@@ -29,3 +29,9 @@ test('border-inverse ist die Trennlinie des anderen Modus: auf surface-inverse w
   assert.equal(R.color.light['border-inverse'], R.color.dark['border-separator']);
   assert.equal(R.color.dark['border-inverse'], R.color.light['border-separator']);
 });
+
+test('tl-tooltip ist höchstens so breit wie das Fenster abzüglich space-xs an jedem Rand (Telefon, #30940)', () => {
+  const css = readGenerated('tooltip', 'tooltip.css');
+  assert.match(declarationsOf(css, '.tl-tooltip') ?? '',
+    /max-width:\s*min\(var\(--tl-size-13\), calc\(var\(--tl-size-viewport-width\) - 2 \* var\(--tl-space-xs\)\)\)/);
+});

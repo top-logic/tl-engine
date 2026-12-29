@@ -54,7 +54,7 @@ import com.top_logic.knowledge.service.migration.MigrationContext;
 import com.top_logic.knowledge.service.migration.MigrationProcessor;
 import com.top_logic.layout.form.values.edit.annotation.DynamicMode;
 import com.top_logic.layout.form.values.edit.annotation.Options;
-import com.top_logic.tool.boundsec.CommandHandler.ConfirmConfig.VisibleIf;
+import com.top_logic.layout.form.values.edit.mode.HideActiveIfNot;
 
 /**
  * {@link MigrationProcessor} moving binary values of dynamic attributes from a table of dynamic
@@ -178,7 +178,7 @@ public class MoveFlexBinaryDataProcessor extends AbstractConfiguredInstance<Move
 		@Name(STORE)
 		@Nullable
 		@Options(fun = BlobStoreNames.class)
-		@DynamicMode(fun = VisibleIf.class, args = @Ref(UPLOAD))
+		@DynamicMode(fun = HideActiveIfNot.class, args = @Ref(UPLOAD))
 		String getStore();
 
 		/**
@@ -198,7 +198,7 @@ public class MoveFlexBinaryDataProcessor extends AbstractConfiguredInstance<Move
 		@LongDefault(HybridBinaryAttribute.DEFAULT_THRESHOLD)
 		@Constraint(NonNegative.class)
 		@Bound(comparison = Comparision.SMALLER_OR_EQUAL, value = BlobUpload.MAX_BUFFERED_THRESHOLD)
-		@DynamicMode(fun = VisibleIf.class, args = @Ref(UPLOAD))
+		@DynamicMode(fun = HideActiveIfNot.class, args = @Ref(UPLOAD))
 		long getThreshold();
 
 	}

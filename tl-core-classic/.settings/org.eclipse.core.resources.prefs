@@ -1,0 +1,17 @@
+eclipse.preferences.version=1
+encoding//src/main/java=UTF-8
+encoding//src/test/java=UTF-8
+encoding/<project>=UTF-8
+encoding//src/main/java/META-INF/messages_de.properties=UTF-8
+encoding//src/main/java/META-INF/messages_en.properties=UTF-8
+encoding//src/main/webapp/WEB-INF/conf/resources/coreClassicMessages_de.properties=UTF-8
+encoding//src/main/webapp/WEB-INF/conf/resources/coreClassicMessages_en.properties=UTF-8
+encoding//src/main/webapp/doc/de/AdminGuide/Administration/Development/LayoutEditor/page.properties=UTF-8
+encoding//src/main/webapp/doc/de/AdminGuide/Administration/Development/ServiceEditor/page.properties=UTF-8
+encoding//src/main/webapp/doc/de/AdminGuide/Administration/Development/page.properties=UTF-8
+encoding//src/main/webapp/doc/en/AdminGuide/Administration/Development/LayoutEditor/page.properties=UTF-8
+encoding//src/main/webapp/doc/en/AdminGuide/Administration/Development/ServiceEditor/page.properties=UTF-8
+encoding//src/main/webapp/doc/en/AdminGuide/Administration/Development/page.properties=UTF-8
+encoding//src/main/webapp/script/clientsniffer-origin.properties=UTF-8
+encoding//src/main/webapp/script/mdtimepicker-origin.properties=UTF-8
+encoding//src/main/webapp/script/password_strength_plugin-origin.properties=UTF-8

@@ -16,6 +16,7 @@ import java.util.Objects;
 
 import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.CredentialProvider;
+import com.top_logic.ai.core.message.AssistantMessage;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.provider.AbstractStreamingProvider;
 import com.top_logic.ai.core.provider.ContentBlockAccumulator;
@@ -65,6 +66,12 @@ public class AnthropicMessagesProvider extends AbstractStreamingProvider {
 	private static final String THINKING_TOKENS = "thinking_tokens";
 
 	private static final String DEFAULT_API_VERSION = "2023-06-01";
+
+	/**
+	 * The {@code stop_reason} of a reply that the context window of the model cut off: input and
+	 * reply filled it before the output limit of the request was reached.
+	 */
+	static final String STOP_CONTEXT_WINDOW_EXCEEDED = "model_context_window_exceeded";
 
 	private final String _apiVersion;
 
@@ -120,6 +127,14 @@ public class AnthropicMessagesProvider extends AbstractStreamingProvider {
 	 */
 	protected final String apiVersion() {
 		return _apiVersion;
+	}
+
+	/**
+	 * The Messages API requires {@code max_tokens} in every request.
+	 */
+	@Override
+	public boolean requiresOutputLimit(String model) {
+		return true;
 	}
 
 	@Override
@@ -259,7 +274,7 @@ public class AnthropicMessagesProvider extends AbstractStreamingProvider {
 					MessageDeltaEvent e = MessageDeltaEvent.readMessageDeltaEvent(jsonReader(data));
 					MessageDeltaInfo d = e.getDelta();
 					if (d != null && d.getStopReason() != null && !d.getStopReason().isEmpty()) {
-						finishReason = d.getStopReason();
+						finishReason = finishReason(d.getStopReason());
 					}
 					UsageInfo u = e.getUsage();
 					if (u != null) {
@@ -404,4 +419,14 @@ public class AnthropicMessagesProvider extends AbstractStreamingProvider {
 		};
 	}
 
+
+	/**
+	 * The {@link AssistantMessage#finishReason()} of a reply Anthropic ended with the given
+	 * {@code stop_reason}: {@link #STOP_CONTEXT_WINDOW_EXCEEDED} becomes
+	 * {@link AssistantMessage#FINISH_CONTEXT_WINDOW}; the other reasons are named as the rest of the
+	 * engine names them.
+	 */
+	static String finishReason(String stopReason) {
+		return STOP_CONTEXT_WINDOW_EXCEEDED.equals(stopReason) ? AssistantMessage.FINISH_CONTEXT_WINDOW : stopReason;
+	}
 }

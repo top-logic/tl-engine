@@ -21,6 +21,7 @@ import com.top_logic.element.meta.form.constraint.DynamicMandatoryConstraintChec
 import com.top_logic.element.meta.form.constraint.MandatoryConstraintCheck;
 import com.top_logic.element.meta.form.constraint.RangeConstraintCheck;
 import com.top_logic.element.meta.form.constraint.SizeConstraintCheck;
+import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
@@ -35,6 +36,7 @@ import com.top_logic.model.annotate.util.ValueCountConstraintCheck;
 import com.top_logic.model.fallback.StorageWithFallback;
 import com.top_logic.model.form.ConstraintValidationListener;
 import com.top_logic.model.form.OverlayLookup;
+import com.top_logic.model.form.TracingScope;
 import com.top_logic.model.form.ValidationResult;
 import com.top_logic.model.util.Pointer;
 
@@ -44,6 +46,13 @@ import com.top_logic.model.util.Pointer;
  * <p>
  * Manages all overlay objects and their constraints. Created by the view
  * component that renders the form.
+ * </p>
+ *
+ * <p>
+ * An overlay whose object was deleted - by another user, by a script - while it is registered has
+ * nothing left to check: its values can neither be read nor stored. It stays registered until it is
+ * {@link #removeOverlay(TLObject) removed}, but none of its constraints is evaluated, and it is
+ * {@link #getValidation(TLObject, TLStructuredTypePart) free of errors}.
  * </p>
  */
 public class FormValidationModel implements OverlayLookup {
@@ -88,6 +97,10 @@ public class FormValidationModel implements OverlayLookup {
 		_allOverlays.add(overlay);
 		if (editedBase != null) {
 			_overlaysByEdited.put(editedBase, overlay);
+		}
+		if (!overlay.tValid()) {
+			// The object is deleted, there is nothing to check.
+			return;
 		}
 		deriveConstraints(overlay);
 		validateAllFor(overlay);
@@ -151,8 +164,15 @@ public class FormValidationModel implements OverlayLookup {
 
 	/**
 	 * Returns the validation result for the given overlay and attribute.
+	 *
+	 * @param attribute
+	 *        The attribute of the type of the overlay, or one it overrides.
+	 * @return {@link ValidationResult#VALID} for an overlay whose object was deleted.
 	 */
 	public ValidationResult getValidation(TLObject overlay, TLStructuredTypePart attribute) {
+		if (!overlay.tValid()) {
+			return ValidationResult.VALID;
+		}
 		ValidationResult result = _validationResults.get(new PointerKey(overlay, attribute));
 		return result != null ? result : ValidationResult.VALID;
 	}
@@ -162,6 +182,10 @@ public class FormValidationModel implements OverlayLookup {
 	 */
 	public boolean isValid() {
 		for (TLObject overlay : _allOverlays) {
+			if (!overlay.tValid()) {
+				// The object is deleted, not even its type can be asked for.
+				continue;
+			}
 			TLStructuredType type = (TLStructuredType) overlay.tType();
 			if (type == null) continue;
 			for (TLStructuredTypePart part : type.getAllParts()) {
@@ -194,17 +218,12 @@ public class FormValidationModel implements OverlayLookup {
 	 * @param overlay
 	 *        The overlay whose value changed.
 	 * @param attribute
-	 *        The attribute whose value changed.
+	 *        The attribute whose value changed, as attribute of the type of the overlay or as one it
+	 *        overrides.
 	 */
 	public void onValueChanged(TLObject overlay, TLStructuredTypePart attribute) {
-		Set<ConstraintEntry> toValidate = new HashSet<>();
-
 		// Constraints that depend on this attribute (cross-field dependencies).
-		PointerKey key = new PointerKey(overlay, attribute);
-		Set<ConstraintEntry> dependents = _dependencyMap.get(key);
-		if (dependents != null) {
-			toValidate.addAll(dependents);
-		}
+		Set<ConstraintEntry> toValidate = dependents(overlay, attribute);
 
 		// Constraints owned by this attribute itself.
 		PointerKey ownerKey = new PointerKey(overlay, attribute);
@@ -312,6 +331,11 @@ public class FormValidationModel implements OverlayLookup {
 
 	/**
 	 * Re-validates a set of constraint entries using a fixed-point loop.
+	 *
+	 * <p>
+	 * An attribute of an object that was deleted becomes valid without being checked, so that an
+	 * error reported before is withdrawn from the {@link ConstraintValidationListener}s.
+	 * </p>
 	 */
 	private void revalidate(Set<ConstraintEntry> toCheck) {
 		Set<ConstraintEntry> evaluated = new HashSet<>();
@@ -333,45 +357,11 @@ public class FormValidationModel implements OverlayLookup {
 				TLObject object = entries.get(0).getObject();
 				TLStructuredTypePart attribute = entries.get(0).getAttribute();
 
-				List<ResKey> errors = new ArrayList<>();
-				List<ResKey> warnings = new ArrayList<>();
-				boolean mandatoryFailed = false;
-
-				for (ConstraintEntry entry : entries) {
-					evaluated.add(entry);
-
-					// Mandatory short-circuit: skip further checks if mandatory failed.
-					if (mandatoryFailed && !(entry.getCheck() instanceof MandatoryConstraintCheck)) {
-						continue;
-					}
-
-					// Execute check.
-					ResKey result = entry.getCheck().check(object, attribute);
-
-					// Trace dependencies.
-					Set<Pointer> newDeps = traceDependencies(entry);
-					updateDependencies(entry, newDeps);
-
-					if (result != null) {
-						if (entry.getType() == ConstraintType.ERROR) {
-							errors.add(result);
-							if (entry.getCheck() instanceof MandatoryConstraintCheck) {
-								mandatoryFailed = true;
-							}
-						} else {
-							warnings.add(result);
-						}
-					}
-				}
+				evaluated.addAll(entries);
+				ValidationResult validationResult =
+					object.tValid() ? check(entries) : ValidationResult.VALID;
 
 				// Store result internally.
-				ValidationResult validationResult;
-				if (errors.isEmpty() && warnings.isEmpty()) {
-					validationResult = ValidationResult.VALID;
-				} else {
-					validationResult = new ValidationResult(errors, warnings);
-				}
-
 				PointerKey resultKey = new PointerKey(object, attribute);
 				ValidationResult previous = _validationResults.put(resultKey, validationResult);
 				if (previous == null) previous = ValidationResult.VALID;
@@ -382,19 +372,71 @@ public class FormValidationModel implements OverlayLookup {
 					}
 					// Cascading: if result changed, check if any other constraints
 					// depend on this (object, attribute) and haven't been evaluated yet.
-					PointerKey changedKey = new PointerKey(object, attribute);
-					Set<ConstraintEntry> cascaded = _dependencyMap.get(changedKey);
-					if (cascaded != null) {
-						for (ConstraintEntry dep : cascaded) {
-							if (!evaluated.contains(dep)) {
-								next.add(dep);
-							}
+					for (ConstraintEntry dep : dependents(object, attribute)) {
+						if (!evaluated.contains(dep)) {
+							next.add(dep);
 						}
 					}
 				}
 			}
 
 			current = next;
+		}
+	}
+
+	/**
+	 * Runs the given checks of an attribute and records what they depend on.
+	 *
+	 * @param entries
+	 *        The checks to run, all of them owned by the same attribute of the same object.
+	 */
+	private ValidationResult check(List<ConstraintEntry> entries) {
+		List<ResKey> errors = new ArrayList<>();
+		List<ResKey> warnings = new ArrayList<>();
+		boolean mandatoryFailed = false;
+
+		for (ConstraintEntry entry : entries) {
+			// Mandatory short-circuit: skip further checks if mandatory failed.
+			if (mandatoryFailed && !(entry.getCheck() instanceof MandatoryConstraintCheck)) {
+				continue;
+			}
+
+			// Execute check.
+			ResKey result = check(entry);
+
+			// Trace dependencies.
+			Set<Pointer> newDeps = traceDependencies(entry);
+			updateDependencies(entry, newDeps);
+
+			if (result != null) {
+				if (entry.getType() == ConstraintType.ERROR) {
+					errors.add(result);
+					if (entry.getCheck() instanceof MandatoryConstraintCheck) {
+						mandatoryFailed = true;
+					}
+				} else {
+					warnings.add(result);
+				}
+			}
+		}
+
+		if (errors.isEmpty() && warnings.isEmpty()) {
+			return ValidationResult.VALID;
+		}
+		return new ValidationResult(errors, warnings);
+	}
+
+	/**
+	 * Executes the given check on the values entered in the form: an attribute of another edited
+	 * object is read from the overlay of this object.
+	 *
+	 * @implNote The reads are not reported to a scope open outside: the result is announced to the
+	 *           {@link ConstraintValidationListener}s, and what it depends on is recorded by
+	 *           {@link #traceDependencies(ConstraintEntry)}.
+	 */
+	private ResKey check(ConstraintEntry entry) {
+		try (TracingScope scope = TracingScope.open(null, this)) {
+			return entry.getCheck().check(entry.getObject(), entry.getAttribute());
 		}
 	}
 
@@ -410,7 +452,7 @@ public class FormValidationModel implements OverlayLookup {
 	 *
 	 * <p>
 	 * A derived attribute is computed over an overlay by reading the overlay's base object (see
-	 * {@link com.top_logic.model.form.TracingScope#computeOnOverlay(TLObject, TLObject, TLStructuredTypePart)}),
+	 * {@link TracingScope#computeOnOverlay(TLObject, TLObject, TLStructuredTypePart)}),
 	 * whereas a change is announced for the overlay. Each dependency is therefore recorded for the
 	 * overlay of the object read.
 	 * </p>
@@ -474,38 +516,66 @@ public class FormValidationModel implements OverlayLookup {
 		if (type == null) return affected;
 
 		for (TLStructuredTypePart part : type.getAllParts()) {
-			PointerKey key = new PointerKey(overlay, part);
-			Set<ConstraintEntry> deps = _dependencyMap.get(key);
-			if (deps != null) {
-				affected.addAll(deps);
-			}
+			affected.addAll(dependents(overlay, part));
 		}
 		return affected;
 	}
 
 	/**
-	 * Hashable key for (TLObject, TLStructuredTypePart) pairs used in the
-	 * dependency map.
+	 * The constraints that depend on the value of the given attribute of the given overlay.
+	 *
+	 * <p>
+	 * A constraint evaluated before the overlay was added depends on the edited object itself: its
+	 * value is the one of the overlay since then.
+	 * </p>
+	 *
+	 * @return A new modifiable set.
+	 */
+	private Set<ConstraintEntry> dependents(TLObject overlay, TLStructuredTypePart attribute) {
+		Set<ConstraintEntry> result = new HashSet<>();
+		addDependents(result, overlay, attribute);
+		if (overlay instanceof TLFormObjectBase buffer && buffer.getEditedObject() != null) {
+			addDependents(result, buffer.getEditedObject(), attribute);
+		}
+		return result;
+	}
+
+	private void addDependents(Set<ConstraintEntry> result, TLObject object, TLStructuredTypePart attribute) {
+		Set<ConstraintEntry> entries = _dependencyMap.get(new PointerKey(object, attribute));
+		if (entries != null) {
+			result.addAll(entries);
+		}
+	}
+
+	/**
+	 * Hashable key for the value of an attribute of an object.
+	 *
+	 * <p>
+	 * An attribute and its overrides share one value per object, so the key is the same for all of
+	 * them.
+	 * </p>
 	 */
 	private static class PointerKey {
 		private final TLObject _object;
-		private final TLStructuredTypePart _attribute;
+
+		/** The {@link TLStructuredTypePart#getDefinition() definition} of the attribute. */
+		private final TLStructuredTypePart _definition;
 
 		PointerKey(TLObject object, TLStructuredTypePart attribute) {
 			_object = object;
-			_attribute = attribute;
+			_definition = attribute.getDefinition();
 		}
 
 		@Override
 		public boolean equals(Object obj) {
 			if (!(obj instanceof PointerKey)) return false;
 			PointerKey other = (PointerKey) obj;
-			return _object == other._object && _attribute.equals(other._attribute);
+			return _object == other._object && _definition.equals(other._definition);
 		}
 
 		@Override
 		public int hashCode() {
-			return System.identityHashCode(_object) * 31 + _attribute.hashCode();
+			return System.identityHashCode(_object) * 31 + _definition.hashCode();
 		}
 	}
 }

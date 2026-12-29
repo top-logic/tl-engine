@@ -13,8 +13,6 @@ import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretSourceFormat;
 import com.top_logic.layout.form.values.edit.annotation.MultiLine;
-import com.top_logic.layout.form.values.edit.annotation.PropertyEditor;
-import com.top_logic.layout.form.values.edit.editor.TokenEditor;
 import com.top_logic.service.openapi.common.authentication.SecretConfiguration;
 
 /**
@@ -51,7 +49,6 @@ public interface APIKeySecret extends SecretConfiguration {
 	@Mandatory
 	@Name(API_KEY)
 	@Format(SecretSourceFormat.class)
-	@PropertyEditor(TokenEditor.class)
 	PolymorphicConfiguration<? extends SecretSource> getAPIKey();
 
 	/**

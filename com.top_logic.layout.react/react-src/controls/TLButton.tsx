@@ -1,4 +1,4 @@
-import { React, useTLState, useGuardedCommand, useKeyboardBinding, rootClassName, usePart, leavePage } from 'tl-react-bridge';
+import { React, useTLState, useGuardedCommand, useKeyboardBinding, useKeyNames, rootClassName, usePart, leavePage } from 'tl-react-bridge';
 import type { TLCellProps, ButtonStateJson, ButtonAppearance, ButtonPartProps, buttonPartAttributes, ThemeIcon } from 'tl-react-bridge';
 import { useButtonPresentation } from './button/useButtonPresentation';
 
@@ -96,6 +96,8 @@ const TLButton: React.FC<TLCellProps & TLButtonProps> = ({ controlId, command, l
   // from the click handler, so it is a window the user asked for and not a blocked pop-up, and it is
   // a window of this page, which is what lets the page it shows close it when it is done.
   const navigateNewWindow = state.navigateNewWindow === true;
+  // The file chooser a click opens, for a command that uploads files.
+  const fileChooser = state.fileChooser;
 
   const handleClick = useCallback(() => {
     if (navigateUrl) {
@@ -108,8 +110,8 @@ const TLButton: React.FC<TLCellProps & TLButtonProps> = ({ controlId, command, l
       }
       return;
     }
-    sendCommand(resolvedCommand);
-  }, [sendCommand, resolvedCommand, navigateUrl, navigateNewWindow]);
+    sendCommand(resolvedCommand, undefined, fileChooser ? { fileChooser } : undefined);
+  }, [sendCommand, resolvedCommand, navigateUrl, navigateNewWindow, fileChooser]);
 
   // Trigger this button when its declared keyboard gesture fires within the enclosing scope.
   // A hidden or disabled button declines (returns false) so the gesture falls through.
@@ -120,9 +122,12 @@ const TLButton: React.FC<TLCellProps & TLButtonProps> = ({ controlId, command, l
     }
     handleClick();
     return true;
-  });
+  }, () => (resolvedDisabled || resolvedHidden ? null : resolvedLabel || tooltip));
 
   const Button = usePart('Button');
+  // The part shows the key in the language of the user interface (buttonKeyHint); the button renders
+  // again when the names of the keys arrive.
+  useKeyNames();
 
   // A hidden button renders nothing: its empty wrapper (e.g. a toolbar item) can then collapse,
   // so the visible buttons stay flush with the toolbar edge. The keyboard binding above stays
@@ -144,6 +149,8 @@ const TLButton: React.FC<TLCellProps & TLButtonProps> = ({ controlId, command, l
       checked={state.toggle === true ? resolvedActive : undefined}
       disabled={resolvedDisabled}
       tooltip={tooltip}
+      keyGesture={keyGesture || undefined}
+      keyHint={state.keyHint === true}
       badge={state.badge}
       className={rootClassName(state, cssClasses)}
       onClick={handleClick}

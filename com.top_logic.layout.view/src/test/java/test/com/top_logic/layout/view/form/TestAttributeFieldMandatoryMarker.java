@@ -158,7 +158,7 @@ public class TestAttributeFieldMandatoryMarker extends AbstractTicketFormTest {
 
 	private void holds(Condition condition, boolean holds) {
 		condition.setHolds(holds);
-		_form.notifyFieldChanged(_ticketType.getPart(DUE_REQUIRED));
+		_form.notifyFieldChanged(_form.getCurrentObject(), _ticketType.getPart(DUE_REQUIRED));
 	}
 
 	/** Whether the input of the given field is mandatory, as the client receives it. */

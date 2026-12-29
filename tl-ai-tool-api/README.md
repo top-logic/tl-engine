@@ -193,6 +193,11 @@ principal, so a tool does not run one and cannot forget one; an object the princ
 reported exactly like one that does not exist. A `List<Invoice>` parameter works the same way, element
 by element.
 
+A file works the same way. A parameter of type `BinaryData` is a `string` for the model, the identifier
+of the object carrying the file, and the method receives the file with its name, content type and
+content, resolved through `ToolExecutionContext.resolveFile(String)`. The content never passes through
+the model.
+
 An identifier that names nothing, names something unreadable, or is not an identifier at all fails as
 a `ToolArgumentCoercionException`. That matters beyond the wording: the agent loop treats it as a
 **synthetic** failure - the method never ran, so the turn's other writes are not rolled back. Before

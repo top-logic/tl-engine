@@ -28,6 +28,11 @@ public class Desc extends UnaryOperation {
 	@Override
 	public Object internalEval(EvalContext definitions, Args args) {
 		Object key = getArgument().evalWith(definitions, args);
+		if (key instanceof SearchExpression comparator) {
+			// A comparator function that is not yet applied to its arguments, the result is the
+			// function with the inverse order.
+			return new Desc(comparator);
+		}
 		Descending result = new Descending(key);
 		return result;
 	}

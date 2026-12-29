@@ -162,7 +162,7 @@ public class TestCompactionSurvivesReload extends TestCase {
 		return log;
 	}
 
-	/** Reloads a session from its log, exactly as {@code ChatSessionManager} does. */
+	/** Reloads a session from its log, exactly as {@code ConversationRuntime} of tl-chat does. */
 	private static ConversationMemory reload(ConversationLog log) {
 		ConversationMemory memory = memory(new Conversation());
 		ConversationLogReplay.rebuildMemory(log, memory);

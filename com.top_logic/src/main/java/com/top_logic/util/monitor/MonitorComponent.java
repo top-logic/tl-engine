@@ -13,7 +13,7 @@ import com.top_logic.basic.config.annotation.Label;
  * <p>
  * A {@link MonitorComponent} retrieves status information for a certain part of the platform. The
  * status reports in form of a {@link MonitorResult} are displayed in the
- * {@link ApplicationMonitorComponent}.
+ * application monitor component.
  * </p>
  * 
  * @see #checkState(MonitorResult)

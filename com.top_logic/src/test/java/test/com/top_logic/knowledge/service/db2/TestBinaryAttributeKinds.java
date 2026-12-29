@@ -14,8 +14,13 @@ import java.nio.file.Path;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
+import java.util.Set;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -62,13 +67,25 @@ import com.top_logic.dob.schema.config.MetaObjectConfig;
 import com.top_logic.dob.schema.config.MetaObjectsConfig;
 import com.top_logic.dob.sql.DBTableMetaObject;
 import com.top_logic.dob.xml.DOXMLConstants;
+import com.top_logic.knowledge.event.ChangeSet;
+import com.top_logic.knowledge.event.ChangeSetReader;
+import com.top_logic.knowledge.event.ItemUpdate;
+import com.top_logic.knowledge.journal.JournalAttributeEntryExtractor;
+import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.objects.meta.DefaultMOFactory;
 import com.top_logic.knowledge.service.HistoryUtils;
+import com.top_logic.knowledge.service.KnowledgeBase;
+import com.top_logic.knowledge.service.ReaderConfigBuilder;
 import com.top_logic.knowledge.service.Revision;
 import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.knowledge.service.UpdateListener;
 import com.top_logic.knowledge.service.db2.MOKnowledgeItemImpl;
 import com.top_logic.knowledge.service.db2.DBTypeRepository;
+import com.top_logic.knowledge.service.CommitActions;
+import com.top_logic.knowledge.service.event.Modification;
+import com.top_logic.knowledge.service.event.ModificationListener;
+import com.top_logic.knowledge.service.event.PendingChanges;
 
 /**
  * Test of the binary attribute kinds {@link InlineBinaryAttribute}, {@link RefBinaryAttribute}
@@ -90,6 +107,12 @@ public class TestBinaryAttributeKinds extends AbstractDBKnowledgeBaseClusterTest
 	static final String HYBRID_ATTR = "hybridData";
 
 	static final String MANDATORY_REF_ATTR = "mandatoryRef";
+
+	/** An attribute without columns, stored in the table of dynamic binary values. */
+	static final String DYNAMIC_ATTR = "dynamicData";
+
+	/** The attributes of {@link #TYPE} storing binary values. */
+	private static final List<String> BINARY_ATTRIBUTES = List.of(INLINE_ATTR, REF_ATTR, HYBRID_ATTR, DYNAMIC_ATTR);
 
 	static final String OTHER_STORE = "other";
 
@@ -289,6 +312,221 @@ public class TestBinaryAttributeKinds extends AbstractDBKnowledgeBaseClusterTest
 			(BinaryData) node2Item(exactItem).getAttributeValue(HYBRID_ATTR));
 		assertContent(large, "text/plain", "unknown.txt",
 			(BinaryData) node2Item(largeItem).getAttributeValue(HYBRID_ATTR));
+	}
+
+	/** The same content under another name is a change. */
+	public void testChangeName() throws Exception {
+		byte[] content = randomContent(2 * THRESHOLD);
+		doTestChange(file(content, "text/plain", "one.txt"), file(content, "text/plain", "renamed.txt"));
+	}
+
+	/** Giving a name to a file without a name and removing it are changes. */
+	public void testChangeMissingName() throws Exception {
+		byte[] content = randomContent(100);
+		doTestChange(file(content, "text/plain", null), file(content, "text/plain", "named.txt"));
+		doTestChange(file(content, "text/plain", "named.txt"), file(content, "text/plain", null));
+	}
+
+	/** The same content with another content type is a change. */
+	public void testChangeContentType() throws Exception {
+		byte[] content = randomContent(100);
+		doTestChange(file(content, "text/plain", "one.txt"), file(content, "text/csv", "one.txt"));
+	}
+
+	/** Other content of the same size is a change. */
+	public void testChangeContent() throws Exception {
+		byte[] content = randomContent(100);
+		byte[] other = content.clone();
+		other[99]++;
+		doTestChange(file(content, "text/plain", "one.txt"), file(other, "text/plain", "one.txt"));
+	}
+
+	private void doTestChange(BinaryData before, BinaryData after) throws Exception {
+		Transaction createTx = begin();
+		KnowledgeObject item = newA(TYPE, "a1");
+		for (String attr : BINARY_ATTRIBUTES) {
+			item.setAttributeValue(attr, before);
+		}
+		commit(createTx);
+		Revision created = createTx.getCommitRevision();
+		refetchNode2();
+		KnowledgeItem node2Item = node2Item(item);
+
+		for (String attr : BINARY_ATTRIBUTES) {
+			assertSameFile(before, node2Item.getAttributeValue(attr));
+
+			List<ItemUpdate> localUpdates = new ArrayList<>();
+			UpdateListener localListener = (sender, event) -> localUpdates.addAll(event.getChanges().getUpdates());
+			List<ItemUpdate> remoteUpdates = new ArrayList<>();
+			UpdateListener remoteListener = (sender, event) -> remoteUpdates.addAll(event.getChanges().getUpdates());
+			Set<String> pending = new HashSet<>();
+			ModificationListener pendingListener = pendingCollector(item, pending);
+			kb().addUpdateListener(localListener);
+			kb().addModificationListener(pendingListener);
+			kbNode2().addUpdateListener(remoteListener);
+			Revision changed;
+			try {
+				Transaction changeTx = begin();
+				item.setAttributeValue(attr, after);
+				assertSameFile(after, item.getAttributeValue(attr));
+				commit(changeTx);
+				changed = changeTx.getCommitRevision();
+				refetchNode2();
+			} finally {
+				kb().removeUpdateListener(localListener);
+				kb().removeModificationListener(pendingListener);
+				kbNode2().removeUpdateListener(remoteListener);
+			}
+
+			assertEquals(Collections.singleton(attr), pending);
+			assertUpdate(attr, before, after, localUpdates);
+			assertUpdate(attr, before, after, remoteUpdates);
+
+			Revision former = kb().getRevision(changed.getCommitNumber() - 1);
+			assertUpdate(attr, before, after,
+				updates(kb().getDiffReader(former, kb().getTrunk(), changed, kb().getTrunk(), false)));
+			assertUpdate(attr, before, after,
+				updates(kb().getChangeSetReader(ReaderConfigBuilder.createConfig(changed, changed))));
+
+			assertSameFile(after, item.getAttributeValue(attr));
+			assertSameFile(after, node2Item.getAttributeValue(attr));
+			assertSameFile(before, HistoryUtils.getKnowledgeItem(created, item).getAttributeValue(attr));
+			Revision node2Created =
+				HistoryUtils.getHistoryManager(kbNode2()).getRevision(created.getCommitNumber());
+			assertSameFile(before, HistoryUtils.getKnowledgeItem(node2Created, node2Item).getAttributeValue(attr));
+		}
+	}
+
+	private static void assertUpdate(String attr, BinaryData before, BinaryData after, List<ItemUpdate> updates)
+			throws IOException {
+		assertEquals(attr + ": " + updates, 1, updates.size());
+		ItemUpdate update = updates.get(0);
+		assertTrue(attr + ": " + update, update.getValues().containsKey(attr));
+		assertEquals(1, JournalAttributeEntryExtractor.INSTANCE.createEntries(update).size());
+		assertSameFile(before, update.getOldValue(attr));
+		assertSameFile(after, update.getValues().get(attr));
+		for (String other : BINARY_ATTRIBUTES) {
+			if (!other.equals(attr)) {
+				assertFalse(other + ": " + update, update.getValues().containsKey(other));
+			}
+		}
+	}
+
+	private static List<ItemUpdate> updates(ChangeSetReader source) {
+		List<ItemUpdate> result = new ArrayList<>();
+		try (ChangeSetReader reader = source) {
+			for (ChangeSet changes = reader.read(); changes != null; changes = reader.read()) {
+				result.addAll(changes.getUpdates());
+			}
+		}
+		return result;
+	}
+
+	private static ModificationListener pendingCollector(KnowledgeObject item, Set<String> result) {
+		return new ModificationListener() {
+			@Override
+			public Modification createModification(KnowledgeBase kb, CommitActions commitActions,
+					PendingChanges changes) {
+				if (changes.getUpdated().containsKey(item.tId())) {
+					result.addAll(changes.getChangedAttributes(item));
+				}
+				return Modification.NONE;
+			}
+
+			@Override
+			public Modification notifyUpcomingDeletion(KnowledgeBase kb, CommitActions commitActions,
+					KnowledgeItem deleted) {
+				return Modification.NONE;
+			}
+		};
+	}
+
+	/**
+	 * Setting the same file again, or the value read from the database, creates no revision. This
+	 * holds also for a file whose name or content type is stored in another form than given.
+	 */
+	public void testSameFileIsNoChange() throws Exception {
+		byte[] content = randomContent(2 * THRESHOLD);
+		doTestSameFile(() -> file(content, "text/plain", "one.txt"));
+		doTestSameFile(() -> unknownSize(content));
+		doTestSameFile(() -> file(content, "text/plain", null));
+		doTestSameFile(() -> file(content, "text/plain", ""));
+		doTestSameFile(() -> file(content, "text/plain", BinaryData.NO_NAME));
+		doTestSameFile(() -> file(content, null, "one.txt"));
+		doTestSameFile(() -> file(content, "text/plain", "n".repeat(AbstractBinaryAttribute.NAME_COLUMN_SIZE + 1)));
+		doTestSameFile(
+			() -> file(content, "text/" + "t".repeat(AbstractBinaryAttribute.CONTENT_TYPE_COLUMN_SIZE), "one.txt"));
+		doTestSameFile(() -> file(new byte[0], "text/plain", "empty.txt"));
+	}
+
+	private void doTestSameFile(Supplier<BinaryData> file) throws Exception {
+		Transaction createTx = begin();
+		KnowledgeObject item = newA(TYPE, "a1");
+		for (String attr : BINARY_ATTRIBUTES) {
+			item.setAttributeValue(attr, file.get());
+		}
+		commit(createTx);
+		long created = kb().getLastRevision();
+		refetchNode2();
+		// Holds the values read from the database.
+		KnowledgeItem loaded = node2Item(item);
+
+		for (String attr : BINARY_ATTRIBUTES) {
+			Transaction tx = begin();
+			item.setAttributeValue(attr, file.get());
+			item.setAttributeValue(attr, item.getAttributeValue(attr));
+			item.setAttributeValue(attr, loaded.getAttributeValue(attr));
+			commit(tx);
+			assertEquals(attr, created, kb().getLastRevision());
+
+			Transaction node2Tx = kbNode2().beginTransaction();
+			loaded.setAttributeValue(attr, file.get());
+			loaded.setAttributeValue(attr, loaded.getAttributeValue(attr));
+			loaded.setAttributeValue(attr, item.getAttributeValue(attr));
+			node2Tx.commit();
+			assertEquals(attr, created, kbNode2().getLastRevision());
+		}
+	}
+
+	/** A file that is renamed and gets its former name back in the same transaction is unchanged. */
+	public void testRenameTakenBack() throws Exception {
+		byte[] content = randomContent(100);
+		Transaction createTx = begin();
+		KnowledgeObject item = newA(TYPE, "a1");
+		for (String attr : BINARY_ATTRIBUTES) {
+			item.setAttributeValue(attr, file(content, "text/plain", "one.txt"));
+		}
+		commit(createTx);
+
+		Set<String> pending = new HashSet<>();
+		ModificationListener pendingListener = pendingCollector(item, pending);
+		kb().addModificationListener(pendingListener);
+		try {
+			Transaction tx = begin();
+			for (String attr : BINARY_ATTRIBUTES) {
+				item.setAttributeValue(attr, file(content, "text/plain", "renamed.txt"));
+				item.setAttributeValue(attr, file(content, "text/plain", "one.txt"));
+			}
+			commit(tx);
+		} finally {
+			kb().removeModificationListener(pendingListener);
+		}
+		assertEquals(Collections.emptySet(), pending);
+	}
+
+	private static BinaryData file(byte[] content, String contentType, String name) {
+		return BinaryDataFactory.createBinaryData(content, contentType, name);
+	}
+
+	private static void assertSameFile(BinaryData expected, Object actual) throws IOException {
+		BinaryData file = (BinaryData) actual;
+		assertContent(StreamUtilities.readStreamContents(expected), expected.getContentType(), file.getName(), file);
+		// A file without name is read back with a substitute name.
+		assertEquals(nonNullName(expected), nonNullName(file));
+	}
+
+	private static String nonNullName(BinaryData file) {
+		return file.getName() == null ? BinaryData.NO_NAME : file.getName();
 	}
 
 	/** Content of unknown size in inline and reference attributes. */

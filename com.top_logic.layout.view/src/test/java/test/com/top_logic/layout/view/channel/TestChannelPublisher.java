@@ -68,6 +68,31 @@ public class TestChannelPublisher extends TestCase {
 	}
 
 	/**
+	 * Tests that publishing {@code null} delivers it as the value of the channel, with and without
+	 * an update interval.
+	 */
+	public void testPublishNull() throws InterruptedException {
+		for (long interval : new long[] { 0, 50 }) {
+			_channel.set("value");
+			_received.clear();
+			CountDownLatch cleared = new CountDownLatch(1);
+			_channel.addListener((sender, oldValue, newValue) -> {
+				if (newValue == null) {
+					cleared.countDown();
+				}
+			});
+			ChannelPublisher publisher = new ChannelPublisher(null, _channel, interval);
+
+			publisher.publish(null);
+
+			await(cleared);
+			assertNull(_channel.get());
+			assertEquals(Collections.singletonList(null), _received);
+			publisher.close();
+		}
+	}
+
+	/**
 	 * Tests that a burst of values within the update interval is conflated, and that its last value
 	 * is delivered.
 	 */

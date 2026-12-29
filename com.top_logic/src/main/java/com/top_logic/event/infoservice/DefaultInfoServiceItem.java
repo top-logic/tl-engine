@@ -22,7 +22,6 @@ import com.top_logic.layout.basic.WithPropertiesDelegateFactory;
 import com.top_logic.layout.basic.XMLTag;
 import com.top_logic.layout.template.WithPropertiesBase;
 import com.top_logic.mig.html.HTMLFormatter;
-import com.top_logic.mig.html.layout.MainLayout;
 import com.top_logic.util.Resources;
 
 /**
@@ -90,7 +89,7 @@ public class DefaultInfoServiceItem extends WithPropertiesBase implements HTMLFr
 	}
 
 	private void createItemId(DisplayContext context) {
-		_itemID = MainLayout.getMainLayout(context).getEnclosingFrameScope().createNewID();
+		_itemID = context.getLayoutContext().createNewID();
 	}
 
 	/** Returns the ID. */

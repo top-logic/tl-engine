@@ -607,7 +607,7 @@ public final class ConfigValidation {
 	 *
 	 * <p>
 	 * Deliberately narrow: only an empty value counts as missing, and only for a property this
-	 * editor actually renders as a field, or as a type selector. A
+	 * editor actually renders as a field, or as a polymorphic item. A
 	 * {@link PropertyKind#LIST}, {@link PropertyKind#ARRAY}, {@link PropertyKind#MAP}, or monomorphic
 	 * {@link PropertyKind#ITEM} property is never flagged here, whatever it holds. The first three
 	 * mirror
@@ -629,11 +629,11 @@ public final class ConfigValidation {
 	 * </p>
 	 *
 	 * <p>
-	 * A polymorphic ITEM property renders a {@link PolymorphicItemControl}, whose
-	 * {@link PolymorphicItemControl#getTypeModel() type selector field} the {@link ConfigFieldIndex}
-	 * does not carry either. Left unset, a mandatory one is nevertheless missing: it would be
-	 * written as an empty element the configuration cannot read back. The refusal lists it, so it
-	 * does not point at nothing, and the type selector carries the mandatory marker.
+	 * A polymorphic ITEM property renders a {@link PolymorphicItemControl}, which offers to create
+	 * the value from one of the options. Left unset, a mandatory one is missing: it would be written
+	 * as an empty element the configuration cannot read back. While it has no value, the field
+	 * offering to create it is the field of the property in the {@link ConfigFieldIndex}, which
+	 * shows the finding.
 	 * </p>
 	 *
 	 * <p>
@@ -669,7 +669,7 @@ public final class ConfigValidation {
 					break;
 				}
 				if (PolymorphicConfiguration.class.isAssignableFrom(property.getType())) {
-					// The type selector of a PolymorphicItemControl chooses the item: none chosen,
+					// A PolymorphicItemControl creates the item from a picked option: none picked,
 					// none given.
 					return item.value(property) == null;
 				}

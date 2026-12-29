@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 
+import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Key;
@@ -29,6 +30,7 @@ import com.top_logic.model.TLObject;
 import com.top_logic.model.TLType;
 import com.top_logic.model.config.TypeRef;
 import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.tool.boundsec.ObjectNotFound;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -173,6 +175,52 @@ public class BookmarkService extends KBBasedManagedClass<BookmarkService.Config>
 			}
 		}
 		return getDefaultHandler();
+	}
+
+	/**
+	 * Appends the arguments identifying the given object to the given URL.
+	 * 
+	 * @param url
+	 *        The URL being built.
+	 * @param first
+	 *        Whether the next URL parameter is the first one.
+	 * @param targetObject
+	 *        The object to identify.
+	 * @return Whether the next URL parameter is still the first one, see
+	 *         {@link BookmarkHandler#appendIdentificationArguments(StringBuilder, boolean, Object)}.
+	 * 
+	 * @see #getBookmarkObject(Map)
+	 */
+	public boolean appendIdentificationArguments(StringBuilder url, boolean first, TLObject targetObject) {
+		BookmarkHandler handler = getBookmarkHandler(targetObject);
+		boolean stillFirst = handler.appendIdentificationArguments(url, first, targetObject);
+		if (stillFirst) {
+			Logger.warn("Could not create bookmark URL for object of class '" + targetObject.getClass().getName()
+				+ "' using handler '" + handler.getClass().getName() + "'.", BookmarkService.class);
+		}
+		return stillFirst;
+	}
+
+	/**
+	 * The object the given bookmark arguments identify.
+	 * 
+	 * @param arguments
+	 *        The arguments of a bookmark, see
+	 *        {@link #appendIdentificationArguments(StringBuilder, boolean, TLObject)}.
+	 * @return The object, or <code>null</code>, if the arguments identify no object.
+	 * 
+	 * @throws ObjectNotFound
+	 *         If the arguments are appropriate for some {@link BookmarkHandler}, but the object
+	 *         they identify does not exist.
+	 */
+	public Object getBookmarkObject(Map<String, Object> arguments) throws ObjectNotFound {
+		for (BookmarkHandler handler : getSpecialisedHandlers()) {
+			Object targetObject = handler.getBookmarkObject(arguments);
+			if (targetObject != null) {
+				return targetObject;
+			}
+		}
+		return getDefaultHandler().getBookmarkObject(arguments);
 	}
 
 	/**

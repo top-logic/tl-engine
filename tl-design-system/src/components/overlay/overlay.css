@@ -77,6 +77,22 @@
 .tl-overlay__action[hidden] { display: none; }
 
 /* Auf reinen Finger-Geräten bleibt die Trefffläche des Knopfs in seiner Fläche (Review !2588): sie reicht bis an deren
-   Rand (Innenabstand plus Linie), nicht in das, worüber die Fläche schwebt — die Scrollknöpfe der Reiterleiste liegen
-   über Reitern, die ein Tipp neben der Fläche auswählt. */
-/* @tl-touch-target: .tl-overlay__action > .tl-button within calc(var(--tl-space-2xs) + var(--tl-border-width-sm)) */
+   Rand, nicht in das, worüber die Fläche schwebt — die Scrollknöpfe der Reiterleiste liegen über Reitern, die ein Tipp
+   neben der Fläche auswählt. Die Trefffläche steht im Innenrand des Knopfs: bis an den Rand der Fläche sind es die Linie
+   des Knopfs, der Innenabstand und die Linie der Fläche. */
+/* @tl-touch-target: .tl-overlay__action > .tl-button within calc(var(--tl-space-2xs) + 2 * var(--tl-border-width-sm)) */
+/* Damit die Fläche dort size-touch-target misst, ist der Knopf darin so groß, wie sie ihm nach Innenabstand und Linie
+   lässt (#30940). */
+@media (hover: none) and (pointer: coarse) {
+  .tl-overlay__action > .tl-button {
+    min-width: calc(var(--tl-size-touch-target) - 2 * (var(--tl-space-2xs) + var(--tl-border-width-sm)));
+    min-height: calc(var(--tl-size-touch-target) - 2 * (var(--tl-space-2xs) + var(--tl-border-width-sm)));
+  }
+
+  /* Die Fläche ist der Nachbar, an dem die Trefffläche endet: zur Seite reicht sie bis an deren Rand wie nach oben und
+     unten, auch wo neben der Fläche etwas steht (die Reiter neben den Scrollknöpfen) - den Abstand dorthin hält die
+     Fläche selbst. Die doppelte Klasse schlägt die Regel für Nachbarn, die die Trefffläche zur Seite sonst aufhebt. */
+  .tl-overlay__action.tl-overlay__action > .tl-button::after {
+    inset-inline: calc(-1 * (var(--tl-space-2xs) + 2 * var(--tl-border-width-sm)));
+  }
+}

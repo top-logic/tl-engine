@@ -12,8 +12,6 @@ import com.top_logic.basic.config.annotation.Abstract;
 import com.top_logic.basic.config.annotation.DefaultContainer;
 import com.top_logic.basic.config.annotation.Hidden;
 import com.top_logic.basic.config.annotation.Name;
-import com.top_logic.model.form.implementation.FormEditorTemplateProvider;
-import com.top_logic.model.form.implementation.FormElementTemplateProvider;
 
 /**
  * A container with a list of {@link FormElement}s.
@@ -21,22 +19,22 @@ import com.top_logic.model.form.implementation.FormElementTemplateProvider;
  * @author <a href="mailto:iwi@top-logic.com">Isabell Wittich</a>
  */
 @Abstract
-public interface ContainerDefinition<T extends FormEditorTemplateProvider> extends ContainerProperties<T> {
+public interface ContainerDefinition<T extends FormElementDisplay> extends ContainerProperties<T> {
 
 	/** The name of the property {@link #getContent()}. */
 	String CONTENT = "content";
 
 	/**
-	 * {@link FormElementTemplateProvider} that create the contents of this this container.
+	 * {@link FormElementDisplay} that create the contents of this this container.
 	 */
 	@Hidden
 	@Name(CONTENT)
 	@DefaultContainer
-	List<PolymorphicConfiguration<? extends FormElementTemplateProvider>> getContent();
+	List<PolymorphicConfiguration<? extends FormElementDisplay>> getContent();
 
 	/**
 	 * @see #getContent()
 	 */
-	void setContent(List<PolymorphicConfiguration<? extends FormElementTemplateProvider>> content);
+	void setContent(List<PolymorphicConfiguration<? extends FormElementDisplay>> content);
 
 }

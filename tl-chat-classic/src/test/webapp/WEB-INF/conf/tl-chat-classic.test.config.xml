@@ -6,7 +6,7 @@
 <application xmlns:config="http://www.top-logic.com/ns/config/6.0">
 	<services>
 		<!--
-			Claims the conversations a test installs a backend for. For TestFollowChatBinding.
+			Claims the conversations a test installs a backend for. For TestModelChannelBinding.
 		-->
 		<config service-class="com.top_logic.ai.chat.backend.ConversationBackendService">
 			<instance>

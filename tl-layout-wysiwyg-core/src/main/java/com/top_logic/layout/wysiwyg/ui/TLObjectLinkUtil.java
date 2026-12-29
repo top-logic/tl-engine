@@ -47,11 +47,9 @@ import com.top_logic.mig.html.HTMLConstants;
 import com.top_logic.mig.util.net.URLUtilities;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.security.DiscoverRight;
-import com.top_logic.tool.boundsec.CommandHandlerFactory;
 import com.top_logic.tool.boundsec.ObjectNotFound;
-import com.top_logic.tool.boundsec.commandhandlers.BookmarkFactory;
 import com.top_logic.tool.boundsec.commandhandlers.BookmarkHandler;
-import com.top_logic.tool.boundsec.commandhandlers.DefaultBookmarkHandler;
+import com.top_logic.tool.boundsec.commandhandlers.BookmarkService;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -132,9 +130,7 @@ public class TLObjectLinkUtil {
 		if (objectArguments == null) {
 			return null;
 		}
-		DefaultBookmarkHandler handler = (DefaultBookmarkHandler) CommandHandlerFactory.getInstance().getHandler(
-			DefaultBookmarkHandler.COMMAND_RESOLVE_BOOKMARK);
-		return (Wrapper) handler.getBookmarkObject(objectArguments);
+		return (Wrapper) BookmarkService.getInstance().getBookmarkObject(objectArguments);
 	}
 
 	/**
@@ -1055,7 +1051,7 @@ public class TLObjectLinkUtil {
 	 */
 	public static String getLinkDestination(TLObject targetObject, String section) {
 		StringBuilder urlBuilder = new StringBuilder();
-		BookmarkFactory.appendURLEncodedBookmarkArguments(urlBuilder, targetObject, null);
+		BookmarkService.getInstance().appendIdentificationArguments(urlBuilder, true, targetObject);
 		URLUtilities.appendUrlArg(urlBuilder, false, SECTION, section);
 		return urlBuilder.toString();
 	}

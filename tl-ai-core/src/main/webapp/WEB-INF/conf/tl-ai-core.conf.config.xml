@@ -223,6 +223,9 @@
 		<!--
 			Checks the agent names of the tool access policy after the initial data import, which
 			creates the agent records a policy may name (#663). An unknown agent stops the start.
+
+			Then tells the log when a money budget is configured that cannot be checked, because no
+			exchange rate of USD is valid today.
 		-->
 		<config service-class="com.top_logic.util.StartupHooks">
 			<instance class="com.top_logic.util.StartupHooks">
@@ -233,6 +236,11 @@
 						on-error="fail"
 					>
 						<action class="com.top_logic.ai.core.security.AgentNameCheck"/>
+					</hook>
+					<hook id="money-budget-rate-check"
+						on-error="log-error"
+					>
+						<action class="com.top_logic.ai.core.agent.MoneyBudgetRateCheck"/>
 					</hook>
 				</hooks>
 			</instance>
@@ -384,9 +392,10 @@
 				<!--
 					Which models exist and how to reach them.
 
-					The four public providers are configured here. Each reads its API key from the
-					secret store, by the secret name in <api-key> - by default the environment variable
-					or system property of that name, holding the plain key - and takes its models from
+					The four public providers are configured here. Each authenticates with the API key of
+					the <api-key> entry of its <authentication>, read from the secret store by the
+					secret name - by default the environment variable or system property of that name,
+					holding the plain key - and takes its models from
 					the variable tl_<provider>_models (comma separated, through the aliases of
 					tl-ai-core.conf.xml, which also give the models used when it is not set). The variable
 					tl_<provider>_pdf_input (file or convert) says how the provider sends a PDF; without
@@ -401,15 +410,18 @@
 					An application changes a provider in its own configuration of this service: the
 					providers are keyed by name, so an entry <provider name="openai" models="..."/> merges
 					into the one here, and an entry of another name is added. <providers
-					config:override="true"> replaces the whole list by the application's own.
+					config:override="true"> replaces the whole list by the application's own. The
+					entries of an <authentication> an application gives such a provider are added to
+					the API key here; <authentication config:override="true"> replaces them, e.g. by
+					the token of a gateway or a client certificate (developer article ai/providers).
 
 					The metadata of a model models.dev does not know goes into
 					<model-catalog><model-overrides>, where a run goes when its model cannot answer into
 					<failover>. The catalog element switches the catalog on: the copy of models.dev
-					bundled with the release. Only with fetch-remote-catalog="true" (alias
-					%AI_FETCH_MODEL_CATALOG%, variable tl_ai_fetch_model_catalog, default false) is the
-					current catalog loaded in the background from its catalog-url
-					(https://models.dev/api.json); that request must be allowed by the operation.
+					bundled with the release, until an administrator updates it in the view "AI models"
+					from its catalog-url (https://models.dev/api.json); that request must be allowed by
+					the operation. The updated catalog is stored in the database and applies from then
+					on, also after a restart.
 				-->
 				<providers>
 					<provider class="com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig"
@@ -418,31 +430,51 @@
 						pdf-input="%ANTHROPIC_PDF_INPUT%"
 						tool-loading="%ANTHROPIC_TOOL_LOADING%"
 					>
-						<api-key name="tl_anthropic_api_key"/>
+						<authentication>
+							<api-key>
+								<secret name="tl_anthropic_api_key"/>
+							</api-key>
+						</authentication>
 					</provider>
-					<provider class="com.top_logic.ai.core.provider.openai.OpenAIProviderConfig"
+					<provider class="com.top_logic.ai.core.provider.openai.ResponsesProviderConfig"
+						base-url="https://api.openai.com/v1"
+						catalog-provider-id="openai"
 						models="%OPENAI_MODELS%"
 						name="openai"
 						pdf-input="%OPENAI_PDF_INPUT%"
 					>
-						<api-key name="tl_openai_api_key"/>
+						<authentication>
+							<api-key>
+								<secret name="tl_openai_api_key"/>
+							</api-key>
+						</authentication>
 					</provider>
 					<provider class="com.top_logic.ai.core.provider.mistral.MistralProviderConfig"
 						models="%MISTRAL_MODELS%"
 						name="mistral"
 						pdf-input="%MISTRAL_PDF_INPUT%"
 					>
-						<api-key name="tl_mistral_api_key"/>
+						<authentication>
+							<api-key>
+								<secret name="tl_mistral_api_key"/>
+							</api-key>
+						</authentication>
 					</provider>
-					<provider class="com.top_logic.ai.core.provider.xai.XAIProviderConfig"
+					<provider class="com.top_logic.ai.core.provider.openai.ResponsesProviderConfig"
+						base-url="https://api.x.ai/v1"
+						catalog-provider-id="xai"
 						models="%XAI_MODELS%"
 						name="xai"
 						pdf-input="%XAI_PDF_INPUT%"
 					>
-						<api-key name="tl_xai_api_key"/>
+						<authentication>
+							<api-key>
+								<secret name="tl_xai_api_key"/>
+							</api-key>
+						</authentication>
 					</provider>
 				</providers>
-				<model-catalog fetch-remote-catalog="%AI_FETCH_MODEL_CATALOG%"/>
+				<model-catalog/>
 			</instance>
 		</config>
 
@@ -555,6 +587,12 @@
 			</instance>
 		</config>
 
+		<config service-class="com.top_logic.ai.core.execution.AgentExecutionStore">
+			<instance class="com.top_logic.ai.core.execution.AgentExecutionStore"
+				usage-retention-days="%AI_USAGE_RETENTION_DAYS%"
+			/>
+		</config>
+
 		<config service-class="com.top_logic.ai.core.agent.AgentPolicyService">
 			<instance class="com.top_logic.ai.core.agent.AgentPolicyService">
 				<!--
@@ -568,8 +606,20 @@
 					      </role-budgets>
 					  </budget>
 
-					The budget counts what the account's recorded runs consumed, so it needs run
-					recording; reading it costs one pass over the account's execution rows for every message.
+					Further limits apply to a role, an agent, a model or the whole installation, over hours, a
+					day or a month, and an application adds limits of its own class:
+
+					  <budget>
+					      <limits>
+					          <usage-limit per="account" window="day" tokens="2000000"/>
+					          <usage-limit agent="TL_SingleAgent" window="month" money="100"/>
+					          <usage-limit window="month" money="500"/>
+					      </limits>
+					  </budget>
+
+					The budget counts the usage records of the account (tl.ai.execution:UsageRecord), which
+					stay when a chat is deleted. How long they are kept is configured at the
+					AgentExecutionStore, but never shorter than what the budget and the limits count.
 					See the developer article ai/limits-and-caching (run limits).
 				-->
 				<budget/>
@@ -3351,11 +3401,6 @@ Reply: `Begrüßung`]]></system-prompt>
 							tool-class="com.top_logic.ai.core.tools.config.ConfigSchemaTool"
 						/>
 					</factory>
-					<factory name="layout-templates">
-						<implementation class="com.top_logic.ai.tool.api.registry.ReflectiveToolFactory"
-							tool-class="com.top_logic.ai.core.tools.config.LayoutTemplateTool"
-						/>
-					</factory>
 					<factory name="lock">
 						<implementation class="com.top_logic.ai.tool.api.registry.ReflectiveToolFactory"
 							tool-class="com.top_logic.ai.core.tools.model.LockTool"
@@ -3448,6 +3493,17 @@ Reply: `Begrüßung`]]></system-prompt>
 						/>
 					</factory>
 				</tool-factories>
+			</instance>
+		</config>
+
+		<config service-class="com.top_logic.layout.scripting.recorder.ref.ModelResolver">
+			<instance class="com.top_logic.layout.scripting.recorder.ref.ModelResolver">
+				<schemes>
+					<!-- Wins over naming an option of a select by its label. -->
+					<scheme class="com.top_logic.ai.core.provider.catalog.CatalogProviderNaming"
+						priority="preferred"
+					/>
+				</schemes>
 			</instance>
 		</config>
 	</services>

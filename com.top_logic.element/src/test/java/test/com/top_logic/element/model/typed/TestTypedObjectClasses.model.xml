@@ -16,9 +16,6 @@
 			<storage-mapping class="com.top_logic.element.meta.kbbased.storage.mappings.DirectMapping"
 				application-type="java.lang.String"
 			/>
-			<annotations>
-				<field-provider impl="com.top_logic.element.meta.form.fieldprovider.StringFieldProvider"/>
-			</annotations>
 		</datatype>
 
 		<interface name="Named">

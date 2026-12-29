@@ -195,6 +195,34 @@ const ROOT_SELECTOR = ':root';
  */
 export const MODE_ATTRIBUTE = 'data-tl-mode';
 
+/**
+ * The attribute naming the density of the design system, `normal` or `compact`: on `<html>` for the
+ * page (written by the UI theme service), on an element below it for the part it contains.
+ */
+export const DENSITY_ATTRIBUTE = 'data-tl-density';
+
+/** The value of {@link DENSITY_ATTRIBUTE} naming the compact density. */
+export const DENSITY_COMPACT = 'compact';
+
+/** The value of {@link DENSITY_ATTRIBUTE} naming the normal density, also the page default. */
+export const DENSITY_NORMAL = 'normal';
+
+/**
+ * The roles of the design system that follow the density and are derived from the metrics of the
+ * MUI components: in the normal density the text and the MUI controls the adapters render have the
+ * size of the theme, in the compact density the size of the design system (tokens.css).
+ */
+export const DENSITY_ROLES: readonly string[] = [DS.fontSizeBody, DS.sizeControl, DS.sizeControlSm, DS.sizeRow];
+
+/**
+ * The selector of the elements whose {@link DENSITY_ROLES} come from the theme: the page root unless
+ * it is compact, and every element that names the normal density. The page root and an element
+ * naming the compact density keep the values of the design system for it, and the elements below
+ * them inherit these.
+ */
+export const NORMAL_DENSITY_SELECTOR =
+  `:root:not([${DENSITY_ATTRIBUTE}="${DENSITY_COMPACT}"]), [${DENSITY_ATTRIBUTE}="${DENSITY_NORMAL}"]`;
+
 /** The selector of each mode of the design system; the light one is also the page default. */
 const MODE_SELECTORS: Record<SchemeName, string> = {
   light: `${ROOT_SELECTOR}, [${MODE_ATTRIBUTE}="light"]`,
@@ -452,6 +480,10 @@ function rule(selector: string, properties: Properties): string {
  * {@link singleScheme}), so that the properties this module does not set are in that mode as
  * well.</p>
  *
+ * <p>The {@link DENSITY_ROLES} are set in a rule of their own for the elements in the normal
+ * density ({@link NORMAL_DENSITY_SELECTOR}), whatever the mode. In the compact density they keep the
+ * values of the design system, which the density switches without a new stylesheet.</p>
+ *
  * <p>The rules are in the layer {@link CSS_LAYER}, which comes after the layer `tl` of the theme
  * tokens and the design system, so they win against these. A rule of the application setting one
  * of the properties is unlayered and wins against them in turn.</p>
@@ -459,10 +491,24 @@ function rule(selector: string, properties: Properties): string {
 export function themeStylesheet(theme: Theme): string {
   const schemes = themeProperties(theme);
   const names = Object.keys(schemes) as SchemeName[];
+  const [colors, density] = splitDensityRoles(schemes[names[0]]!);
   const rules = names.length === 1
-    ? rule(ROOT_SELECTOR, schemes[names[0]]!)
-    : names.map(scheme => rule(MODE_SELECTORS[scheme], schemes[scheme]!)).join('');
-  return `@layer ${CSS_LAYER} {\n${rules}}\n`;
+    ? rule(ROOT_SELECTOR, colors)
+    : names.map(scheme => rule(MODE_SELECTORS[scheme], splitDensityRoles(schemes[scheme]!)[0])).join('');
+  return `@layer ${CSS_LAYER} {\n${rules}${rule(NORMAL_DENSITY_SELECTOR, density)}}\n`;
+}
+
+/**
+ * The properties of a scheme without the {@link DENSITY_ROLES}, and these alone. The density roles
+ * are derived from the typography of the theme, which all its schemes share.
+ */
+function splitDensityRoles(properties: Properties): [Properties, Properties] {
+  const others: Properties = {};
+  const density: Properties = {};
+  for (const [name, value] of Object.entries(properties)) {
+    (DENSITY_ROLES.includes(name) ? density : others)[name] = value;
+  }
+  return [others, density];
 }
 
 /**

@@ -9,9 +9,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 
 import com.top_logic.knowledge.wrap.WrapperHistoryUtils;
-import com.top_logic.layout.DisplayContext;
 import com.top_logic.model.TLObject;
-import com.top_logic.tool.boundsec.HandlerResult;
 
 /**
  * Utilities for handling common problems with persistent objects in components.
@@ -25,8 +23,7 @@ public class ComponentUtil {
 	 * 
 	 * <p>
 	 * If this method returns <code>false</code>, the user should be informed
-	 * through an error message produced by
-	 * {@link #errorObjectDeleted(DisplayContext)}.
+	 * through an error message.
 	 * </p>
 	 * 
 	 * @param obj
@@ -39,16 +36,6 @@ public class ComponentUtil {
 		} else {
 			return true;
 		}
-	}
-
-	/**
-	 * Creates an error result that informs the user about an action performed
-	 * on a concurrently deleted object.
-	 */
-	public static HandlerResult errorObjectDeleted(DisplayContext context) {
-		HandlerResult result = new HandlerResult();
-		result.addErrorMessage(I18NConstants.ERROR_SELECTED_OBJECT_DELETED);
-		return result;
 	}
 
 	/**

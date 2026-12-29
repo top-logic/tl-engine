@@ -9,7 +9,6 @@ import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.util.InAppClassifierConstants;
 import com.top_logic.layout.table.model.IDColumnConfig;
-import com.top_logic.layout.table.model.IDColumnTableConfigurationProvider;
 import com.top_logic.model.annotate.AnnotationInheritance;
 import com.top_logic.model.annotate.AnnotationInheritance.Policy;
 import com.top_logic.model.annotate.TLAttributeAnnotation;
@@ -30,7 +29,6 @@ import com.top_logic.model.config.TLTypeAnnotation;
  * </p>
  * 
  * @see IDColumnConfig
- * @see IDColumnTableConfigurationProvider
  * 
  * @author <a href="mailto:sfo@top-logic.com">sfo</a>
  */

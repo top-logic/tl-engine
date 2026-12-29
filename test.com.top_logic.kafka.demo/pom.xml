@@ -13,13 +13,18 @@
 
 	<properties>
 		<javadocOutput>${project.build.directory}/javadoc</javadocOutput>
-		<dependency-check.skip>true</dependency-check.skip>
 	</properties>
 
   <dependencies>
     <dependency>
       <groupId>com.top-logic</groupId>
       <artifactId>tl-kafka-demo</artifactId>
+    </dependency>
+    <dependency>
+		<groupId>com.top-logic</groupId>
+		<artifactId>tl-core-classic</artifactId>
+		<type>test-jar</type>
+		<scope>test</scope>
     </dependency>
     <dependency>
 		<groupId>com.top-logic</groupId>

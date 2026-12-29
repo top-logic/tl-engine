@@ -18,7 +18,6 @@ import com.top_logic.basic.i18n.I18NConstantsBase;
  * Annotation at constants in {@link I18NConstantsBase} to mark such constant that the translation
  * is used in <i>JavaScript</i> code.
  * 
- * @see AJAXCommandHandler
  * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */

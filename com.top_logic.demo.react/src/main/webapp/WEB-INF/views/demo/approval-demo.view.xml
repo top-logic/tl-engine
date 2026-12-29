@@ -1,0 +1,271 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	One approval rule for everything a user can do with an object. The access rights say what a user
+	may do with a plan; what nobody may do with it while it is locked is stated once, by the rule for
+	demo.approval:Plan in the CommandApprovalService (WEB-INF/conf/demoReactConf.config.xml): a locked
+	plan is neither written nor deleted. No command, form or table of this view repeats that
+	condition.
+	
+	While the plan is locked, the rule refuses, with its reason "The plan is locked.":
+	- "Edit" of the form, which writes the plan,
+	- "Delete", by the check <delete-object> brings,
+	- "Complete all steps", a script declaring in its <access> that it writes the plan,
+	- "Add step", because adding a step writes the steps of the plan,
+	- editing and deleting a step in the table: the rule for demo.approval:Step delegates to the plan
+	containing the step.
+	
+	"Unlock" writes the locked plan as well. It declares the command-id "unlockPlan", which the rule
+	lists in its <excluded-contexts>, so the rule does not apply to it. The <visible-if> of "Lock" and
+	"Unlock" only chooses which of the two is offered in the current state.
+-->
+<view>
+	<channels>
+		<channel name="plan"
+			type="demo.approval:Plan"
+		/>
+	</channels>
+
+	<adaptive-detail selection="plan">
+		<home-label>
+			<en>Plans</en>
+			<de>Pläne</de>
+		</home-label>
+		<selector
+			min-size="220"
+			size="35"
+			unit="%"
+		>
+			<panel>
+				<title>
+					<en>Plans</en>
+					<de>Pläne</de>
+				</title>
+				<commands>
+					<generic-command
+						image="css:bi bi-plus-lg"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>New plan</en>
+							<de>Neuer Plan</de>
+						</label>
+						<create-transient type="demo.approval:Plan">
+							<with-result>
+								<open-dialog
+									bind-input-to="model"
+									dialog-view="demo/create-plan.view.xml"
+								>
+									<bind
+										channel="selection"
+										to="plan"
+									/>
+								</open-dialog>
+							</with-result>
+						</create-transient>
+					</generic-command>
+				</commands>
+				<inset>
+					<text>
+						<label>
+							<en>A locked plan is neither changed nor deleted. This is configured once, as an approval rule for the type of the plan, and applies to the form, the commands and the table of the steps alike. Lock a plan to see what is refused, and point at a disabled button to read the reason. Only "Unlock" is exempted from the rule.</en>
+							<de>Ein gesperrter Plan wird weder geändert noch gelöscht. Das ist einmal konfiguriert, als Freigaberegel für den Typ des Plans, und gilt gleichermaßen für das Formular, die Befehle und die Tabelle der Schritte. Sperren Sie einen Plan, um zu sehen, was abgelehnt wird, und zeigen Sie auf eine deaktivierte Schaltfläche, um den Grund zu lesen. Nur "Entsperren" ist von der Regel ausgenommen.</de>
+						</label>
+					</text>
+				</inset>
+				<table
+					observed-types="demo.approval:Plan"
+					personalization-key="approval-demo-plans"
+					selection="plan"
+					types="demo.approval:Plan"
+				>
+					<columns>
+						<column
+							attribute="name"
+							sort="ASC"
+						/>
+						<column attribute="locked"/>
+					</columns>
+					<rows>all(`demo.approval:Plan`)</rows>
+				</table>
+			</panel>
+		</selector>
+		<detail
+			size="65"
+			unit="%"
+		>
+			<split-panel orientation="vertical">
+				<panes>
+					<pane>
+						<panel>
+							<title>
+								<en>Plan</en>
+								<de>Plan</de>
+							</title>
+							<commands>
+								<generic-command name="completeSteps"
+									image="css:bi bi-check2-all"
+									inputs="plan"
+									placement="TOOLBAR"
+								>
+									<label>
+										<en>Complete all steps</en>
+										<de>Alle Schritte erledigen</de>
+									</label>
+									<access>
+										<operation name="Write"
+											object="$plan"
+											type="demo.approval:Plan"
+										/>
+									</access>
+									<with-transaction>
+										<commitMessage>
+											<en>Completed all steps of plan {0}.</en>
+											<de>Alle Schritte des Plans {0} erledigt.</de>
+										</commitMessage>
+										<execute-script function="$plan.get(`demo.approval:Plan#steps`).foreach(step -> $step.set(`demo.approval:Step#done`, true))"/>
+									</with-transaction>
+								</generic-command>
+								<generic-command name="lockPlan"
+									image="css:bi bi-lock"
+									inputs="plan"
+									placement="TOOLBAR"
+								>
+									<label>
+										<en>Lock</en>
+										<de>Sperren</de>
+									</label>
+									<access>
+										<operation name="Write"
+											object="$plan"
+											type="demo.approval:Plan"
+										/>
+									</access>
+									<executability>
+										<visible-if expr="$plan != null &amp;&amp; $plan.get(`demo.approval:Plan#locked`) != true"/>
+									</executability>
+									<with-transaction>
+										<commitMessage>
+											<en>Locked plan {0}.</en>
+											<de>Plan {0} gesperrt.</de>
+										</commitMessage>
+										<execute-script function="$plan.set(`demo.approval:Plan#locked`, true)"/>
+									</with-transaction>
+								</generic-command>
+								<generic-command name="unlockPlan"
+									image="css:bi bi-unlock"
+									inputs="plan"
+									placement="TOOLBAR"
+								>
+									<label>
+										<en>Unlock</en>
+										<de>Entsperren</de>
+									</label>
+									<access>
+										<operation name="Write"
+											command-id="unlockPlan"
+											object="$plan"
+											type="demo.approval:Plan"
+										/>
+									</access>
+									<executability>
+										<visible-if expr="$plan != null &amp;&amp; $plan.get(`demo.approval:Plan#locked`) == true"/>
+									</executability>
+									<with-transaction>
+										<commitMessage>
+											<en>Unlocked plan {0}.</en>
+											<de>Plan {0} entsperrt.</de>
+										</commitMessage>
+										<execute-script function="$plan.set(`demo.approval:Plan#locked`, false)"/>
+									</with-transaction>
+								</generic-command>
+								<generic-command
+									image="css:bi bi-trash"
+									inputs="plan"
+									placement="TOOLBAR"
+								>
+									<label>
+										<en>Delete</en>
+										<de>Löschen</de>
+									</label>
+									<confirm expr="#('Delete plan &quot;{0}&quot; with its steps?'@en, 'Plan „{0}“ mit seinen Schritten löschen?'@de).fill($plan.get(`demo.approval:Plan#name`))"/>
+									<delete-object/>
+									<write-channel name="plan"
+										clear="true"
+									/>
+								</generic-command>
+							</commands>
+							<form
+								input="plan"
+								with-inset="true"
+							>
+								<field attribute="name"/>
+								<field attribute="locked"/>
+								<field attribute="description"/>
+							</form>
+						</panel>
+					</pane>
+					<pane>
+						<panel>
+							<title>
+								<en>Steps</en>
+								<de>Schritte</de>
+							</title>
+							<commands>
+								<generic-command
+									image="css:bi bi-plus-lg"
+									inputs="plan"
+									placement="TOOLBAR"
+								>
+									<label>
+										<en>Add step</en>
+										<de>Schritt hinzufügen</de>
+									</label>
+									<create-transient
+										container="plan"
+										reference="steps"
+										type="demo.approval:Step"
+									>
+										<with-result>
+											<open-dialog
+												bind-input-to="model"
+												dialog-view="demo/create-plan-step.view.xml"
+											>
+												<bind
+													channel="container"
+													to="plan"
+												/>
+											</open-dialog>
+										</with-result>
+									</create-transient>
+								</generic-command>
+							</commands>
+							<!--
+								The table is in no form: the selected row is edited in place and saved on its own,
+								and a deleted row is deleted at once. It observes the plans as well, so its rows
+								follow locking and unlocking the plan.
+							-->
+							<table
+								observed-types="demo.approval:Plan,demo.approval:Step"
+								on-remove="DELETE"
+								personalization-key="approval-demo-steps"
+								row-edit="SELECTED"
+								selection-mode="multi"
+								types="demo.approval:Step"
+							>
+								<columns>
+									<column attribute="name"/>
+									<column attribute="done"/>
+								</columns>
+								<inputs>
+									<input channel="plan"/>
+								</inputs>
+								<rows>if($plan == null, [], $plan.get(`demo.approval:Plan#steps`))</rows>
+							</table>
+						</panel>
+					</pane>
+				</panes>
+			</split-panel>
+		</detail>
+	</adaptive-detail>
+</view>

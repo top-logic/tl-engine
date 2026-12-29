@@ -32,6 +32,19 @@ public interface SortArguments extends ReactCommand {
 	String MODE = "mode";
 
 	/**
+	 * The {@link #getMode() mode} adding the column to the current sort order, or changing its
+	 * direction there.
+	 */
+	String MODE_ADD = "add";
+
+	/**
+	 * The {@link #getMode() mode} removing the column from the current sort order; without a
+	 * column left, the rows stand in the {@link com.top_logic.table.TableView#defaultSort() order
+	 * the table is defined with}.
+	 */
+	String MODE_REMOVE = "remove";
+
+	/**
 	 * The name of the column to sort by.
 	 */
 	@Name(COLUMN)
@@ -45,7 +58,8 @@ public interface SortArguments extends ReactCommand {
 	String getDirection();
 
 	/**
-	 * {@code "add"} to append to the current multi-sort, otherwise replace.
+	 * {@link #MODE_ADD} to append to the current multi-sort, {@link #MODE_REMOVE} to remove the
+	 * column from it, otherwise replace.
 	 */
 	@Name(MODE)
 	String getMode();

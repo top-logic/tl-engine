@@ -3,7 +3,8 @@ import { keepUnsent, takeUnsent } from './unsent'
 
 /**
  * The text of a send the page was reloaded over waits in the tab's `sessionStorage` for the reloaded
- * composer, once per chat (#574).
+ * composer, once per conversation: the id of a stored chat, or the key of a conversation not stored
+ * yet, which survives the reload (#574).
  */
 describe('the message a reload interrupted', () => {
   const globals = globalThis as unknown as Record<string, unknown>
@@ -26,22 +27,22 @@ describe('the message a reload interrupted', () => {
   })
 
   it('is handed to the reloaded page once', () => {
-    keepUnsent('chat', 'Hallo')
+    keepUnsent('t:abc', 'Hallo')
 
-    expect(takeUnsent('chat')).toBe('Hallo')
-    expect(takeUnsent('chat')).toBeNull()
+    expect(takeUnsent('t:abc')).toBe('Hallo')
+    expect(takeUnsent('t:abc')).toBeNull()
   })
 
-  it('belongs to its own chat', () => {
-    keepUnsent('chat', 'Hallo')
+  it('belongs to its own conversation', () => {
+    keepUnsent('t:abc', 'Hallo')
 
-    expect(takeUnsent('dock')).toBeNull()
-    expect(takeUnsent('chat')).toBe('Hallo')
+    expect(takeUnsent('s1')).toBeNull()
+    expect(takeUnsent('t:abc')).toBe('Hallo')
   })
 
   it('keeps nothing for a message of blanks', () => {
-    keepUnsent('chat', '   ')
+    keepUnsent('s1', '   ')
 
-    expect(takeUnsent('chat')).toBeNull()
+    expect(takeUnsent('s1')).toBeNull()
   })
 })

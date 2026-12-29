@@ -106,11 +106,12 @@ public class TestMakeFlexAttributeProcessor extends AbstractLinkTableMigrationTe
 			assertText(aboveLimit, true, ABOVE_LIMIT, attribute);
 			assertText(supplementary, true, SUPPLEMENTARY, attribute);
 		}
-		// A value without characters has the type matching its source column.
-		assertText("", false, EMPTY, TEXT);
-		assertText(null, false, NO_TEXT, TEXT);
-		assertText("", true, EMPTY, LONG_TEXT);
-		assertText(null, true, NO_TEXT, LONG_TEXT);
+		for (String attribute : new String[] { TEXT, LONG_TEXT }) {
+			// Stored as by AbstractFlexDataManager.setData(), since Oracle reads an empty text as null.
+			FlexTextTables.assertText(pool(), FLEX_TABLE, LongID.valueOf(EMPTY), attribute,
+				AbstractFlexDataManager.EMPTY_STRING_TYPE, null, null);
+			assertText(null, false, NO_TEXT, attribute);
+		}
 
 		widen();
 		assertText(atLimit, false, AT_LIMIT, TEXT);

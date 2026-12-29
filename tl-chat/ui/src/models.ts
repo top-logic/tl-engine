@@ -41,6 +41,9 @@ function capitalize(word: string): string {
   return word.charAt(0).toUpperCase() + word.slice(1)
 }
 
+/** The effort of a turn whose sender chooses none: nothing is sent. */
+export const DEFAULT_EFFORT = ''
+
 /** The effort levels the given model offers, empty when it offers none. */
 export function effortLevelsOf(models: ModelOption[], modelId: string): string[] {
   return models.find((item) => item.id === modelId)?.effortLevels ?? []
@@ -49,17 +52,26 @@ export function effortLevelsOf(models: ModelOption[], modelId: string): string[]
 /**
  * An effort level in the reader's language.
  *
- * The levels themselves are the providers' own words and never reach the user: they are keys into
- * the bundle, so "high" reads as "Lang" in a German UI rather than as "High".
+ * The levels are names of the scale of the server and never reach the user: they are keys into the
+ * bundle, so "high" reads as "Lang" in a German UI rather than as "High". The empty level is the
+ * default: the setting of the agent, or what the model does by itself.
  */
 export function effortLabel(level: string, labels: Labels): string {
   switch (level) {
+    case DEFAULT_EFFORT:
+      return labels.defaultValue
+    case 'none':
+      return labels.effortNone
+    case 'minimal':
+      return labels.effortMinimal
     case 'low':
       return labels.effortLow
     case 'medium':
       return labels.effortMedium
     case 'high':
       return labels.effortHigh
+    case 'xhigh':
+      return labels.effortXhigh
     case 'max':
       return labels.effortMax
     default:

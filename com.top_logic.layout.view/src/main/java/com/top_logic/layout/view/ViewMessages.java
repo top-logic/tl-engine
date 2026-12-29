@@ -43,6 +43,16 @@ public class ViewMessages {
 	}
 
 	/**
+	 * Reports something the user should be aware of without it having stopped them, with details
+	 * listed below the message.
+	 */
+	public static void warning(ReactContext context, ResKey message, List<ResKey> details) {
+		TopLogicException warning = TopLogicException.warning(message);
+		warning.initCause(CommandErrors.error(details.get(0), details.subList(1, details.size())));
+		CommandErrors.show(context == null ? null : context.getErrorSink(), warning);
+	}
+
+	/**
 	 * Reports that something the user asked for did not happen.
 	 */
 	public static void error(ReactContext context, ResKey message) {

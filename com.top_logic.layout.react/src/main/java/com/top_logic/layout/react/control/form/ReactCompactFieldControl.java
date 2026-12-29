@@ -13,6 +13,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
+import com.top_logic.basic.util.Utils;
 import com.top_logic.layout.DisplayDimension;
 import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.FieldModel;
@@ -27,6 +28,7 @@ import com.top_logic.layout.react.control.button.MessageButtons;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.control.common.ReactTextControl;
 import com.top_logic.layout.react.control.common.TextOverflow;
+import com.top_logic.layout.react.control.common.TextTone;
 import com.top_logic.layout.react.control.layout.ReactInsetControl;
 import com.top_logic.layout.react.control.layout.ReactStackControl;
 import com.top_logic.layout.react.control.overlay.DialogManager;
@@ -73,7 +75,13 @@ import com.top_logic.util.error.TopLogicException;
  * editing of a value} works on a copy of the value. OK writes the copy to the field, Cancel
  * discards it, so the field changes once, when the user confirms. OK keeps the dialog open as long
  * as the copy is not valid: while the editor reports an error, or while a mandatory field is
- * empty.
+ * empty and inherits no value.
+ * </p>
+ *
+ * <p>
+ * While the field holds no value of its own, the preview shows the value it
+ * {@link #setFallbackValue(Object) inherits}, set apart from an own value by the
+ * {@link TextTone#PLACEHOLDER color} of a placeholder, and so does the editor in the dialog.
  * </p>
  *
  * <p>
@@ -81,7 +89,7 @@ import com.top_logic.util.error.TopLogicException;
  * icon-only {@code TLButton}, and a {@code TLWindow} dialog holding the editor.
  * </p>
  */
-public class ReactCompactFieldControl extends ReactStackControl {
+public class ReactCompactFieldControl extends ReactStackControl implements InheritedValueDisplay {
 
 	/**
 	 * Creates the editor displayed in the dialog of a {@link ReactCompactFieldControl}.
@@ -141,6 +149,22 @@ public class ReactCompactFieldControl extends ReactStackControl {
 		 * Discards the edit, when the user cancels or closes the dialog.
 		 */
 		void revert();
+
+		/**
+		 * Tells the editor the value the field inherits while it holds none of its own, see
+		 * {@link ReactCompactFieldControl#setFallbackValue(Object)}.
+		 *
+		 * <p>
+		 * Called after the editor was created and whenever the inherited value changes. By default,
+		 * the editor finds the inherited value itself.
+		 * </p>
+		 *
+		 * @param fallback
+		 *        The inherited value, {@code null} for none.
+		 */
+		default void setFallbackValue(Object fallback) {
+			// The editor finds the inherited value itself.
+		}
 
 	}
 
@@ -224,6 +248,15 @@ public class ReactCompactFieldControl extends ReactStackControl {
 	private FieldModelListener _modelListener;
 
 	private boolean _previewShowsAll;
+
+	/** See {@link #setFallbackValue(Object)}. */
+	private Object _fallback;
+
+	/** Whether the preview shows the inherited value. */
+	private boolean _inheritedShown;
+
+	/** The edit in the open dialog, {@code null} while the dialog is closed. */
+	private EditorSession _session;
 
 	private DisplayDimension _dialogWidth = DIALOG_WIDTH;
 
@@ -379,27 +412,50 @@ public class ReactCompactFieldControl extends ReactStackControl {
 	}
 
 	/**
+	 * Shows the preview of the inherited value while the field holds none of its own, in the
+	 * {@link TextTone#PLACEHOLDER color} of a placeholder. An open dialog shows it in its editor.
+	 */
+	@Override
+	public void setFallbackValue(Object fallback) {
+		_fallback = fallback;
+		if (_session != null) {
+			_session.setFallbackValue(fallback);
+		}
+		updatePreview();
+	}
+
+	/**
 	 * What the control shows of the value.
 	 *
 	 * @param preview
-	 *        The text standing for the value.
+	 *        The text standing for the value, or for the inherited one.
 	 * @param empty
 	 *        Whether the value has no content to display.
+	 * @param inherited
+	 *        Whether the preview shows the inherited value.
 	 */
-	private record Description(String preview, boolean empty) {
+	private record Description(String preview, boolean empty, boolean inherited) {
 		// Pure value.
 	}
 
 	/** Describes the value, {@code null} while the value {@link ModelDisplay#isDeleted(Object) is deleted}. */
 	private Description describeValue() {
 		Object value = ModelDisplay.valueOf(_model);
-		return ModelDisplay.isDeleted(value) ? null
-			: new Description(_previewText.apply(value), _isEmpty.test(value));
+		if (ModelDisplay.isDeleted(value)) {
+			return null;
+		}
+		boolean empty = _isEmpty.test(value);
+		boolean inherited = _fallback != null && (empty || Utils.isEmpty(value));
+		return new Description(_previewText.apply(inherited ? _fallback : value), empty, inherited);
 	}
 
 	private void showValue(Description description) {
 		if (description != null) {
 			_preview.setText(description.preview());
+			if (description.inherited() != _inheritedShown) {
+				_inheritedShown = description.inherited();
+				_preview.setTone(_inheritedShown ? TextTone.PLACEHOLDER : TextTone.PRIMARY);
+			}
 			_empty = description.empty();
 			updateDisplay();
 		}
@@ -481,6 +537,8 @@ public class ReactCompactFieldControl extends ReactStackControl {
 			close.run();
 		};
 		ReactControl editor = session.createEditor(context, close);
+		session.setFallbackValue(_fallback);
+		_session = session;
 
 		ReactWindowControl window = new ReactWindowControl(context, dialogTitle(), _dialogWidth, cancel);
 		if (_dialogHeight != null) {
@@ -517,7 +575,8 @@ public class ReactCompactFieldControl extends ReactStackControl {
 		window.setActions(actions);
 
 		dialogManager.openDialog(false, window, result -> {
-			// Nothing to do on close: the buttons applied or reverted the edit.
+			// The buttons applied or reverted the edit.
+			_session = null;
 		});
 	}
 
@@ -536,7 +595,8 @@ public class ReactCompactFieldControl extends ReactStackControl {
 	 *        Creates the editor of the copy.
 	 * @param isEmpty
 	 *        Whether a value of the field has no content, which a
-	 *        {@link FieldModel#isMandatory() mandatory} field must not be confirmed with.
+	 *        {@link FieldModel#isMandatory() mandatory} field that inherits no value must not be
+	 *        confirmed with.
 	 */
 	public static Editing bufferedEditing(EditorFactory editorFactory, Predicate<Object> isEmpty) {
 		return (model, editable) -> new BufferedEditorSession(model, editable, editorFactory, isEmpty);
@@ -558,12 +618,17 @@ public class ReactCompactFieldControl extends ReactStackControl {
 		/** The editor displayed in the dialog, {@code null} before it is created. */
 		private ReactControl _editor;
 
+		/** Whether the field inherits a value while it is empty. */
+		private boolean _inherits;
+
 		BufferedEditorSession(FieldModel model, boolean editable, EditorFactory editorFactory,
 				Predicate<Object> isEmpty) {
 			_model = model;
 			_editorFactory = editorFactory;
 			_isEmpty = isEmpty;
-			_buffer = new AbstractFieldModel(copyValue(model.getValue()));
+			// A model of the kind of the field: a select control edits a buffer offering the options
+			// of the field.
+			_buffer = model.createBuffer(copyValue(model.getValue()));
 			_buffer.setMandatory(model.isMandatory());
 			_buffer.setNullable(model.isNullable());
 			_buffer.setEditable(editable);
@@ -572,7 +637,7 @@ public class ReactCompactFieldControl extends ReactStackControl {
 				public void onValueChanged(FieldModel source, Object oldValue, Object newValue) {
 					if (_buffer.isRevealed()) {
 						// Once reported, the missing value is reported as long as it is missing.
-						validateMandatory(_buffer, _isEmpty);
+						validateMandatory();
 					}
 				}
 
@@ -612,7 +677,7 @@ public class ReactCompactFieldControl extends ReactStackControl {
 			if (_editor instanceof PendingInput input) {
 				input.commitPendingInput();
 			}
-			if (!isValid(_buffer, _isEmpty)) {
+			if (!isValid()) {
 				return false;
 			}
 			if (_model.isEditable()) {
@@ -626,33 +691,42 @@ public class ReactCompactFieldControl extends ReactStackControl {
 			// The copy is dropped with the session.
 		}
 
-	}
+		@Override
+		public void setFallbackValue(Object fallback) {
+			_inherits = !_isEmpty.test(fallback);
+			if (_editor instanceof InheritedValueDisplay display) {
+				display.setFallbackValue(fallback);
+			}
+			if (_buffer.isRevealed()) {
+				validateMandatory();
+			}
+		}
 
-	/**
-	 * Whether the edited copy may be written to the field.
-	 *
-	 * <p>
-	 * Not while the editor reports an error, an input it cannot parse for instance, and not while
-	 * a {@link FieldModel#isMandatory() mandatory} field is empty. Revealing the errors of the copy
-	 * makes the editor display them.
-	 * </p>
-	 */
-	private static boolean isValid(AbstractFieldModel buffer, Predicate<Object> isEmpty) {
-		validateMandatory(buffer, isEmpty);
-		buffer.setRevealed(true);
-		return !buffer.hasError();
-	}
+		/**
+		 * Whether the edited copy may be written to the field.
+		 *
+		 * <p>
+		 * Not while the editor reports an error, an input it cannot parse for instance, and not
+		 * while the value of a {@link FieldModel#isMandatory() mandatory} field is missing.
+		 * Revealing the errors of the copy makes the editor display them.
+		 * </p>
+		 */
+		private boolean isValid() {
+			validateMandatory();
+			_buffer.setRevealed(true);
+			return !_buffer.hasError();
+		}
 
-	/**
-	 * Reports a missing value of a {@link FieldModel#isMandatory() mandatory} field as an error of
-	 * the given copy, and withdraws the report once a value is given.
-	 *
-	 * @param isEmpty
-	 *        Whether a value of the field has no content.
-	 */
-	private static void validateMandatory(AbstractFieldModel buffer, Predicate<Object> isEmpty) {
-		boolean missing = buffer.isMandatory() && isEmpty.test(buffer.getValue());
-		buffer.setModelValidationError(missing ? I18NConstants.COMPACT_FIELD_ERROR_VALUE_REQUIRED : null);
+		/**
+		 * Reports a missing value of a {@link FieldModel#isMandatory() mandatory} field as an error
+		 * of the copy, and withdraws the report once a value is given. A value the field inherits is
+		 * not missing.
+		 */
+		private void validateMandatory() {
+			boolean missing = _buffer.isMandatory() && !_inherits && _isEmpty.test(_buffer.getValue());
+			_buffer.setModelValidationError(missing ? I18NConstants.COMPACT_FIELD_ERROR_VALUE_REQUIRED : null);
+		}
+
 	}
 
 	/** The dialog title, naming the field when its label is known. */

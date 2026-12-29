@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!-- A view with a conversation whose open chat the model of the classic component decides. -->
+<view>
+	<channels>
+		<channel name="chatSession"/>
+	</channels>
+	<chat-conversation input="chatSession"/>
+</view>

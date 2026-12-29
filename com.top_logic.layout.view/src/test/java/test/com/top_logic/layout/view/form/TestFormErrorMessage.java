@@ -14,6 +14,7 @@ import junit.framework.Test;
 import test.com.top_logic.layout.view.security.AbstractModelAccessTest;
 
 import com.top_logic.base.locking.handler.NoTokenHandling;
+import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationReader;
 import com.top_logic.basic.config.DefaultInstantiationContext;
@@ -32,6 +33,7 @@ import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.CommandErrors;
+import com.top_logic.layout.react.control.ErrorSink;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.button.CommandModel;
 import com.top_logic.layout.react.control.form.ReactFormFieldControl;
@@ -78,6 +80,10 @@ import com.top_logic.util.error.TopLogicException;
  * The form's own {@link FormCommandModel#saveCommand(FormControl) save} and a command storing the
  * form state stay executable while the form displays errors and are refused when executed; only a
  * command stating {@link FormValid} is disabled.
+ * </p>
+ *
+ * <p>
+ * The message of a refusal is taken back as soon as the form displays no error any more.
  * </p>
  */
 public class TestFormErrorMessage extends AbstractModelAccessTest {
@@ -402,6 +408,131 @@ public class TestFormErrorMessage extends AbstractModelAccessTest {
 		assertEquals(reason.toString(), text(formValid(form).isExecutable(null).getI18NReasonKey()));
 	}
 
+	/**
+	 * The message of a refused save stays while the form displays an error, and is taken back once
+	 * when the last error is corrected.
+	 */
+	public void testRefusalTakenBackWhenCorrected() {
+		becomeUser(_root);
+		FormControl form = newForm(_item);
+		AttributeFieldControl name = field(form, NAME);
+		assertTrue(form.enterEditMode());
+		model(name).setValue(null);
+		MessageSink sink = refuse(form);
+
+		model(name).setValue("");
+		assertEquals("Still wrong: the message stays.", 0, sink.retracted());
+
+		model(name).setValue(CHANGED_NAME);
+		assertEquals("Corrected: the message is taken back.", 1, sink.retracted());
+
+		model(name).setValue(null);
+		model(name).setValue(CHANGED_NAME);
+		assertEquals("Taken back once.", 1, sink.retracted());
+	}
+
+	/**
+	 * Correcting one of two errors does not take the message back.
+	 */
+	public void testRefusalStaysWithOtherError() {
+		becomeUser(_root);
+		FormControl form = newForm(_item);
+		AttributeFieldControl name = field(form, NAME);
+		assertTrue(form.enterEditMode());
+		model(name).setValue(null);
+		FormParticipant other =
+			new InvalidParticipant(List.of(com.top_logic.layout.view.command.I18NConstants.FORM_ROW__POSITION.fill(1)));
+		form.registerParticipant(other);
+		MessageSink sink = refuse(form);
+
+		model(name).setValue(CHANGED_NAME);
+		assertEquals("The other error remains.", 0, sink.retracted());
+
+		form.unregisterParticipant(other);
+		form.fireValidityChanged();
+		assertEquals(1, sink.retracted());
+	}
+
+	/**
+	 * Cancelling the edit discards the input the message is about, and takes the message back.
+	 */
+	public void testRefusalTakenBackOnCancel() {
+		becomeUser(_root);
+		FormControl form = newForm(_item);
+		AttributeFieldControl name = field(form, NAME);
+		assertTrue(form.enterEditMode());
+		model(name).setValue(null);
+		MessageSink sink = refuse(form);
+
+		form.executeCancel();
+		assertEquals(1, sink.retracted());
+	}
+
+	/**
+	 * Disposing the form, e.g. with the dialog displaying it, takes the message back.
+	 */
+	public void testRefusalTakenBackOnCleanup() {
+		becomeUser(_root);
+		FormControl form = newForm(_item);
+		AttributeFieldControl name = field(form, NAME);
+		assertTrue(form.enterEditMode());
+		model(name).setValue(null);
+		MessageSink sink = refuse(form);
+
+		form.cleanupTree();
+		assertEquals(1, sink.retracted());
+	}
+
+	/**
+	 * The message about an error in a table row is taken back when the cell is corrected.
+	 */
+	public void testRefusalTakenBackWhenCellCorrected() throws ConfigurationException {
+		becomeUser(_root);
+		FormControl form = newForm(_step);
+		RowSetTableControl table = table(form, List.of(column("<column attribute='" + NAME + "'/>")));
+		assertTrue(form.enterEditMode());
+		TLObject row = single(table.session().currentRows());
+		renderRows(table);
+		BoundFieldModel name = single(List.copyOf(table.session().findRowModel(row).getColumnModels().values()));
+		name.setValue("");
+		MessageSink sink = refuse(form);
+
+		name.setValue(CHANGED_NAME);
+		assertEquals(1, sink.retracted());
+	}
+
+	/**
+	 * The message about an error in a table row is taken back when the row is removed.
+	 */
+	public void testRefusalTakenBackWhenRowRemoved() throws ConfigurationException {
+		becomeUser(_root);
+		FormControl form = newForm(_step);
+		RowSetTableControl table = table(form, List.of(column("<column attribute='" + NAME + "'/>")));
+		assertTrue(form.enterEditMode());
+		TLObject row = single(table.session().currentRows());
+		renderRows(table);
+		BoundFieldModel name = single(List.copyOf(table.session().findRowModel(row).getColumnModels().values()));
+		name.setValue("");
+		MessageSink sink = refuse(form);
+
+		table.session().removeRow(row);
+		assertEquals(1, sink.retracted());
+	}
+
+	/** Shows the refusal to save the given form with errors in the returned sink. */
+	private static MessageSink refuse(FormControl form) {
+		MessageSink sink = new MessageSink();
+		try {
+			form.validateOrThrow();
+		} catch (TopLogicException ex) {
+			CommandErrors.show(sink, ex);
+			assertEquals("The message is on display.", 0, sink.retracted());
+			return sink;
+		}
+		fail("A form with errors must be refused.");
+		return null;
+	}
+
 	private static void assertRefusedWith(FormControl form, List<ResKey> details) {
 		assertRefusedWith(form::validateOrThrow, details);
 	}
@@ -531,6 +662,42 @@ public class TestFormErrorMessage extends AbstractModelAccessTest {
 			(ColumnDeclaration) context.getInstance((PolymorphicConfiguration<?>) reader.read());
 		context.checkErrors();
 		return result;
+	}
+
+	/**
+	 * {@link ErrorSink} accepting a retractable error only, and counting how often it is taken back.
+	 */
+	private static class MessageSink implements ErrorSink {
+
+		private int _retracted;
+
+		MessageSink() {
+			super();
+		}
+
+		int retracted() {
+			return _retracted;
+		}
+
+		@Override
+		public Runnable showRetractableError(HTMLFragment content) {
+			return () -> _retracted++;
+		}
+
+		@Override
+		public void showError(HTMLFragment content) {
+			fail("The refusal of a form must be shown so that it can be taken back.");
+		}
+
+		@Override
+		public void showWarning(HTMLFragment content) {
+			fail("No warning expected.");
+		}
+
+		@Override
+		public void showInfo(HTMLFragment content) {
+			fail("No info expected.");
+		}
 	}
 
 	/**

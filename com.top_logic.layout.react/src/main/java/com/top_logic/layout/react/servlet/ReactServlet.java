@@ -50,19 +50,20 @@ import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.DynamicText;
 import com.top_logic.layout.UpdateWriter;
 import com.top_logic.layout.basic.DefaultDisplayContext;
-import com.top_logic.layout.basic.component.ControlSupport;
 import com.top_logic.layout.basic.fragments.Fragments;
-import com.top_logic.layout.internal.SubsessionHandler;
+import com.top_logic.layout.internal.SubsessionWindow;
 import com.top_logic.layout.react.DataProvider;
-import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.TooltipContent;
 import com.top_logic.layout.react.TooltipProvider;
 import com.top_logic.layout.react.UploadHandler;
 import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ErrorSink;
+import com.top_logic.layout.react.control.ReactCommand;
 import com.top_logic.layout.react.control.ReactCommandAnswer;
 import com.top_logic.layout.react.control.ReactCommandTarget;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.upload.FileRequest;
+import com.top_logic.layout.react.control.upload.UploadParts;
 import com.top_logic.layout.react.control.upload.UploadSupport;
 import com.top_logic.layout.react.protocol.RouteRefusal;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue.PendingDownload;
@@ -81,8 +82,6 @@ import com.top_logic.layout.react.routing.RouteManager;
 import com.top_logic.layout.react.window.ElementPicker;
 import com.top_logic.layout.react.window.Interaction;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
-import com.top_logic.mig.html.layout.MainLayout;
-import com.top_logic.mig.html.layout.RevalidationVisitor;
 import com.top_logic.util.Resources;
 import com.top_logic.util.TopLogicServlet;
 
@@ -100,7 +99,7 @@ import de.haumacher.msgbuf.data.DataObject;
  *
  * <p>
  * When a React command or upload modifies the model of a traditional (legacy) control, that
- * control's pending repaint is collected via the standard {@link RevalidationVisitor} and forwarded
+ * control's pending repaint is collected via {@link SubsessionWindow#revalidate} and forwarded
  * as SSE {@link com.top_logic.layout.react.protocol.ElementReplacement} events, so the browser DOM
  * is updated without an extra AJAX round-trip.
  * </p>
@@ -155,6 +154,19 @@ public class ReactServlet extends TopLogicServlet {
 	 * </p>
 	 */
 	public static final String ERROR_CODE_CONTROL_GONE = "control-gone";
+
+	/**
+	 * Machine-readable error code signaling that the control has no data under the requested key,
+	 * e.g. because the file was deleted or the user may not read it.
+	 *
+	 * <p>
+	 * It tells this answer from a {@code 404} for another reason: a control that left the display, or
+	 * an answer of the servlet container or a proxy while the application does not run. The
+	 * client-side counterpart of this constant is {@code ERROR_CODE_NO_DATA} in
+	 * {@code download-blob.ts}.
+	 * </p>
+	 */
+	public static final String ERROR_CODE_NO_DATA = "no-data";
 
 	/**
 	 * Field of a command's payload declaring that the command only tidies up: when its control is
@@ -214,8 +226,8 @@ public class ReactServlet extends TopLogicServlet {
 	private static final String ARG_PAGE_LOAD = "pageLoad";
 
 	/**
-	 * Name of the global command the client sends when it refused a selected file because it
-	 * exceeds the {@link UploadHandler#maxUploadSize() size limit} of the addressed control.
+	 * Name of the global command the client sends when it did not transmit files the user chose for
+	 * the addressed control, see {@link UploadRejection}.
 	 */
 	private static final String CMD_UPLOAD_REJECTED = "uploadRejected";
 
@@ -228,11 +240,36 @@ public class ReactServlet extends TopLogicServlet {
 	/** Name of the {@link #CMD_OPEN_URL_REFUSED} argument holding the refused address. */
 	private static final String ARG_REFUSED_URL = "url";
 
-	/** Name of the {@link #CMD_UPLOAD_REJECTED} argument holding the name of the refused file. */
-	private static final String ARG_FILE_NAME = "fileName";
+	/**
+	 * Global command reporting whether the browser copied a text to the clipboard, see
+	 * {@link SSEUpdateQueue#handleCopyOutcome(String, boolean)}. Must match
+	 * {@code CMD_COPY_TEXT_OUTCOME} in {@code copy-text.ts}.
+	 */
+	private static final String CMD_COPY_TEXT_OUTCOME = "copyTextOutcome";
 
-	/** Name of the {@link #CMD_UPLOAD_REJECTED} argument holding the size of the refused file. */
-	private static final String ARG_SIZE = "size";
+	/**
+	 * Name of the {@link #CMD_COPY_TEXT_OUTCOME} argument holding the key of the text. Must match
+	 * {@code ARG_COPY_KEY} in {@code copy-text.ts}.
+	 */
+	private static final String ARG_COPY_KEY = "key";
+
+	/**
+	 * Name of the {@link #CMD_COPY_TEXT_OUTCOME} argument telling whether the text was copied. Must
+	 * match {@code ARG_COPIED} in {@code copy-text.ts}.
+	 */
+	private static final String ARG_COPIED = "copied";
+
+	/**
+	 * Name of the {@link #CMD_UPLOAD_REJECTED} argument holding the
+	 * {@link UploadRejection#wireName() reason}.
+	 */
+	private static final String ARG_REASON = "reason";
+
+	/**
+	 * Name of the {@link #CMD_UPLOAD_REJECTED} argument listing the names of the refused files or
+	 * folders.
+	 */
+	private static final String ARG_FILE_NAMES = "fileNames";
 
 	/** Name of the HTTP header controlling the caching of a response. */
 	private static final String HEADER_CACHE_CONTROL = "Cache-Control";
@@ -331,13 +368,26 @@ public class ReactServlet extends TopLogicServlet {
 		}
 
 		String key = request.getParameter(DataProvider.KEY_PARAM);
-		BinaryData data = ((DataProvider) control).getDownloadData(key);
+		sendItem(response, (DataProvider) control, key);
+	}
+
+	/**
+	 * Sends the item of the given control with the given key, as an attachment if the control
+	 * {@link DataProvider#isAttachment(String, BinaryData) demands} it.
+	 *
+	 * <p>
+	 * Without such an item, the answer carries {@link #ERROR_CODE_NO_DATA}.
+	 * </p>
+	 */
+	static void sendItem(HttpServletResponse response, DataProvider control, String key) throws IOException {
+		BinaryData data = control.getDownloadData(key);
 		if (data == null) {
-			response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+			sendError(response, HttpServletResponse.SC_NOT_FOUND, ERROR_CODE_NO_DATA, "No data for the requested key.");
 			return;
 		}
 
-		URI directDownloadUrl = DirectDownload.getDirectDownloadUrl(data, false);
+		boolean attachment = control.isAttachment(key, data);
+		URI directDownloadUrl = DirectDownload.getDirectDownloadUrl(data, attachment);
 		if (directDownloadUrl != null) {
 			// The browser fetches the content from the storage. The target URL expires soon, so the
 			// redirect must not be cached.
@@ -346,6 +396,9 @@ public class ReactServlet extends TopLogicServlet {
 			return;
 		}
 
+		if (attachment) {
+			ContentDisposition.setAttachment(response, data.getName());
+		}
 		sendData(response, data);
 	}
 
@@ -616,10 +669,10 @@ public class ReactServlet extends TopLogicServlet {
 	 * @param queue
 	 *        The window's update queue, or {@code null} if the session does not know the window.
 	 * @param rootHandler
-	 *        The window's {@link SubsessionHandler}, or {@code null} for a window that does not use
+	 *        The window's {@link SubsessionWindow}, or {@code null} for a window that does not use
 	 *        the traditional layout engine.
 	 */
-	private record WindowContext(DisplayContext displayContext, SSEUpdateQueue queue, SubsessionHandler rootHandler) {
+	private record WindowContext(DisplayContext displayContext, SSEUpdateQueue queue, SubsessionWindow rootHandler) {
 		// Pure value.
 	}
 
@@ -645,7 +698,7 @@ public class ReactServlet extends TopLogicServlet {
 	 */
 	private WindowContext resolveWindow(HttpServletRequest request, HttpSession session, String windowName) {
 		DisplayContext displayContext = DefaultDisplayContext.getDisplayContext(request);
-		SubsessionHandler rootHandler = installSubSession(displayContext, windowName);
+		SubsessionWindow rootHandler = installSubSession(displayContext, windowName);
 		return new WindowContext(displayContext, getWindowQueue(session, windowName), rootHandler);
 	}
 
@@ -727,6 +780,10 @@ public class ReactServlet extends TopLogicServlet {
 			handleOpenUrlRefused(request, response, session, windowName, arguments);
 			return;
 		}
+		if (CMD_COPY_TEXT_OUTCOME.equals(commandName)) {
+			handleCopyTextOutcome(request, response, session, windowName, arguments);
+			return;
+		}
 
 		if (controlId == null || commandName == null) {
 			sendError(response, HttpServletResponse.SC_BAD_REQUEST, "Missing controlId or command.");
@@ -752,7 +809,7 @@ public class ReactServlet extends TopLogicServlet {
 		}
 
 		DisplayContext displayContext = window.displayContext();
-		SubsessionHandler rootHandler = window.rootHandler();
+		SubsessionWindow rootHandler = window.rootHandler();
 		// Taken before the command runs: a command may end the session (e.g. by removing its
 		// account), which then can no longer be read.
 		ReactWindowRegistry registry = ReactWindowRegistry.forSession(session);
@@ -840,19 +897,24 @@ public class ReactServlet extends TopLogicServlet {
 	 *         {@link ReactCommandAnswer}.
 	 */
 	private String executeCommand(SSEUpdateQueue queue, ReactCommandTarget control, String commandName,
-			Map<String, Object> arguments, DisplayContext displayContext, SubsessionHandler rootHandler,
+			Map<String, Object> arguments, DisplayContext displayContext, SubsessionWindow rootHandler,
 			ReactWindowRegistry registry, String windowName) {
 		// Capture the step for the script recorder before the command runs: the address is computed
 		// against the current (pre-command) tree — exactly the state a replay resolves it against.
-		recordCommand(queue, control, commandName, arguments);
+		ReactCommand step = recordCommand(queue, control, commandName, arguments);
 
 		DataObject reply = null;
 		Throwable failure = null;
+		FileRequest fileRequest = null;
 		boolean updateBefore = rootHandler != null ? rootHandler.enableUpdate(true) : false;
-		try {
-			reply = control.executeClientCommand(commandName, arguments);
-		} catch (RuntimeException | Error ex) {
-			failure = ex;
+		try (FileRequest.Collector files = new FileRequest.Collector(step == null ? null : step.getAddress())) {
+			try {
+				reply = control.executeClientCommand(commandName, arguments);
+			} catch (RuntimeException | Error ex) {
+				failure = ex;
+				files.discard();
+			}
+			fileRequest = files.getRequest();
 		} finally {
 			if (rootHandler != null) {
 				rootHandler.enableUpdate(updateBefore);
@@ -866,7 +928,7 @@ public class ReactServlet extends TopLogicServlet {
 		// from this command before the interaction delivers its updates.
 		registry.synthesizeModelEvents(windowName);
 
-		return answer(control, failure, reply,
+		return answer(control, failure, reply, fileRequest,
 			"@ReactCommandHandler(\"" + commandName + "\") on " + control.getClass().getName());
 	}
 
@@ -878,28 +940,33 @@ public class ReactServlet extends TopLogicServlet {
 	 *        What the control threw, <code>null</code> if it processed the request.
 	 * @param reply
 	 *        The reply of the control, <code>null</code> for none.
+	 * @param fileRequest
+	 *        The files the processing asks the user for, <code>null</code> for none.
 	 * @param description
 	 *        Names the operation for the log entry of a failure.
 	 */
 	private static String answer(ReactCommandTarget control, Throwable failure, DataObject reply,
-			String description) {
+			FileRequest fileRequest, String description) {
 		if (failure != null) {
-			CommandErrors.report(errorSink(control), failure, description, ReactServlet.class);
+			CommandErrors.report(CommandErrors.errorSink(control), failure, description, ReactServlet.class);
 			return ReactCommandAnswer.failure(CommandErrors.errorCode(failure), CommandErrors.text(failure),
 				CommandErrors.invalidInputScope(failure));
 		}
-		return ReactCommandAnswer.success(reply);
+		return ReactCommandAnswer.success(reply, fileRequest);
 	}
 
 	/**
 	 * Captures the command in the window's {@link ScriptRecorder}, see
 	 * {@link ScriptRecorder#capture(ReactControl, ReactControl, String, Map)}.
+	 *
+	 * @return The captured step, <code>null</code> if the command is not recorded.
 	 */
-	private void recordCommand(SSEUpdateQueue queue, ReactCommandTarget control, String commandName,
+	private ReactCommand recordCommand(SSEUpdateQueue queue, ReactCommandTarget control, String commandName,
 			Map<String, Object> arguments) {
 		if (control instanceof ReactControl reactControl) {
-			queue.getRecorder().capture(queue.getRootControl(), reactControl, commandName, arguments);
+			return queue.getRecorder().capture(queue.getRootControl(), reactControl, commandName, arguments);
 		}
+		return null;
 	}
 
 	/**
@@ -964,7 +1031,7 @@ public class ReactServlet extends TopLogicServlet {
 		// without it a channel bound to a route parameter cannot look up the object the URL names -
 		// the update phase that lets the controls write their state, and the interaction that keeps a
 		// second request out of the tree meanwhile and delivers what the navigation changed.
-		SubsessionHandler rootHandler = window.rootHandler();
+		SubsessionWindow rootHandler = window.rootHandler();
 
 		ReactWindowRegistry registry = ReactWindowRegistry.forSession(session);
 		try (Interaction interaction = registry.beginInteraction()) {
@@ -1042,7 +1109,7 @@ public class ReactServlet extends TopLogicServlet {
 		}
 
 		String requesterWindowId = delivery.pick().requesterWindowId();
-		SubsessionHandler rootHandler = resolveWindow(request, session, requesterWindowId).rootHandler();
+		SubsessionWindow rootHandler = resolveWindow(request, session, requesterWindowId).rootHandler();
 
 		try (Interaction interaction = registry.beginInteraction()) {
 			boolean updateBefore = rootHandler != null ? rootHandler.enableUpdate(true) : false;
@@ -1101,8 +1168,8 @@ public class ReactServlet extends TopLogicServlet {
 	 */
 	private void handleUpload(HttpServletRequest request, HttpServletResponse response, HttpSession session)
 			throws IOException, ServletException {
-		String controlId = request.getParameter("controlId");
-		String windowName = request.getParameter("windowName");
+		String controlId = request.getParameter(UploadParts.CONTROL_ID_PART);
+		String windowName = request.getParameter(UploadParts.WINDOW_NAME_PART);
 		if (controlId == null) {
 			sendError(response, HttpServletResponse.SC_BAD_REQUEST, "Missing controlId parameter.");
 			return;
@@ -1131,7 +1198,7 @@ public class ReactServlet extends TopLogicServlet {
 		}
 
 		DisplayContext displayContext = window.displayContext();
-		SubsessionHandler rootHandler = window.rootHandler();
+		SubsessionWindow rootHandler = window.rootHandler();
 		ReactWindowRegistry registry = ReactWindowRegistry.forSession(session);
 
 		try (Interaction interaction = registry.beginInteraction()) {
@@ -1168,16 +1235,16 @@ public class ReactServlet extends TopLogicServlet {
 					rejectTooLarge(response, control, limit, ex.getMessage());
 					return;
 				}
-				if (limit > 0) {
-					// A container that ignores the multipart configuration attribute has not checked
-					// the file sizes while parsing the body.
-					Part oversized = oversizedPart(parts, limit);
-					if (oversized != null) {
-						rejectTooLarge(response, control, limit,
-							"file '" + oversized.getSubmittedFileName() + "' of " + oversized.getSize() + " bytes");
-						return;
-					}
+				// A container that ignores the multipart configuration attribute has not checked the
+				// file sizes while parsing the body.
+				Part oversized = UploadSupport.oversizedPart((UploadHandler) control, parts);
+				if (oversized != null) {
+					rejectTooLarge(response, control, limit,
+						"file '" + oversized.getSubmittedFileName() + "' of " + oversized.getSize() + " bytes");
+					return;
 				}
+				// Captured before the upload is handled, like a command, see executeCommand(...).
+				parts = queue.getRecorder().captureUpload(queue.getRootControl(), control, parts);
 				reply = ((UploadHandler) control).handleUpload(displayContext, parts);
 			} catch (Throwable ex) {
 				failure = ex;
@@ -1195,21 +1262,8 @@ public class ReactServlet extends TopLogicServlet {
 			// delivers its updates - otherwise the upload's effect only shows after a later rebuild.
 			registry.synthesizeModelEvents(windowName);
 
-			sendJson(response, answer(control, failure, reply, "Upload on " + control.getClass().getName()));
+			sendJson(response, answer(control, failure, reply, null, "Upload on " + control.getClass().getName()));
 		}
-	}
-
-	/**
-	 * The first of the given parts whose size exceeds the given limit, <code>null</code> if all of
-	 * them stay within it.
-	 */
-	private static Part oversizedPart(Collection<Part> parts, long limit) {
-		for (Part part : parts) {
-			if (part.getSize() > limit) {
-				return part;
-			}
-		}
-		return null;
 	}
 
 	/**
@@ -1225,7 +1279,8 @@ public class ReactServlet extends TopLogicServlet {
 	 */
 	private void rejectTooLarge(HttpServletResponse response, ReactCommandTarget control, long limit, String cause)
 			throws IOException {
-		rejectUpload(response, control, HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE, uploadTooLarge(limit),
+		rejectUpload(response, control, HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE,
+			UploadRejection.TOO_LARGE.message(List.of(), limit),
 			"larger than the configured limit of " + limit + " bytes: " + cause);
 	}
 
@@ -1255,16 +1310,6 @@ public class ReactServlet extends TopLogicServlet {
 	}
 
 	/**
-	 * The message naming the upload size limit that was exceeded.
-	 *
-	 * @param limit
-	 *        The limit in bytes that was exceeded.
-	 */
-	private static ResKey uploadTooLarge(long limit) {
-		return I18NConstants.ERROR_UPLOAD_TOO_LARGE__LIMIT.fill(UploadSupport.sizeLabel(limit));
-	}
-
-	/**
 	 * Shows the given notice about a refused upload in the window of the given control.
 	 *
 	 * @param control
@@ -1273,7 +1318,7 @@ public class ReactServlet extends TopLogicServlet {
 	 *        Why the upload was refused.
 	 */
 	private void showUploadNotice(ReactCommandTarget control, ResKey message) {
-		ErrorSink sink = errorSink(control);
+		ErrorSink sink = CommandErrors.errorSink(control);
 		if (sink == null) {
 			Logger.warn("No ErrorSink available to show upload notice: " + message, ReactServlet.class);
 			return;
@@ -1282,9 +1327,8 @@ public class ReactServlet extends TopLogicServlet {
 	}
 
 	/**
-	 * Handles the {@link #CMD_UPLOAD_REJECTED} global command: the client refused a selected file
-	 * as larger than the {@link UploadHandler#maxUploadSize() size limit} of the addressed control
-	 * and did not transmit it, so the notice the user must see is produced here.
+	 * Handles the {@link #CMD_UPLOAD_REJECTED} global command: the client did not transmit files the
+	 * user chose for the addressed control, so the notice the user must see is produced here.
 	 */
 	private void handleUploadRejected(HttpServletRequest request, HttpServletResponse response,
 			HttpSession session, String windowName, String controlId, Map<String, Object> arguments)
@@ -1295,14 +1339,20 @@ public class ReactServlet extends TopLogicServlet {
 			return;
 		}
 		ReactCommandTarget control = controlId != null ? window.queue().getControl(controlId) : null;
-		Object fileName = arguments != null ? arguments.get(ARG_FILE_NAME) : null;
-		Object size = arguments != null ? arguments.get(ARG_SIZE) : null;
-		Logger.info("Upload of '" + fileName + "' (" + size + " bytes) refused by the client, larger than the "
-			+ "upload limit.", ReactServlet.class);
+		Object reason = arguments != null ? arguments.get(ARG_REASON) : null;
+		UploadRejection rejection = UploadRejection.fromWire(reason);
+		if (rejection == null) {
+			sendError(response, HttpServletResponse.SC_BAD_REQUEST, "Unknown reason of a refused upload: " + reason);
+			return;
+		}
+		List<String> names = arguments.get(ARG_FILE_NAMES) instanceof Collection<?> values
+			? values.stream().map(String::valueOf).toList()
+			: List.of();
+		Logger.info("Upload of " + names + " refused by the client: " + rejection.wireName(), ReactServlet.class);
 
 		long limit = control instanceof UploadHandler handler ? handler.maxUploadSize() : UploadSupport.maxUploadSize();
 		try (Interaction interaction = ReactWindowRegistry.forSession(session).beginInteraction()) {
-			showUploadNotice(control, uploadTooLarge(limit));
+			showUploadNotice(control, rejection.message(names, limit));
 		}
 		sendSuccess(response);
 	}
@@ -1330,6 +1380,32 @@ public class ReactServlet extends TopLogicServlet {
 	}
 
 	/**
+	 * Handles the {@link #CMD_COPY_TEXT_OUTCOME} global command: the browser copied a text the server
+	 * asked the client to copy, or refused to.
+	 */
+	private void handleCopyTextOutcome(HttpServletRequest request, HttpServletResponse response,
+			HttpSession session, String windowName, Map<String, Object> arguments) throws IOException {
+		WindowContext window = resolveWindow(request, session, windowName);
+		if (window.queue() == null) {
+			sendError(response, HttpServletResponse.SC_BAD_REQUEST, "Unknown window: " + windowName);
+			return;
+		}
+		Object keyArgument = arguments != null ? arguments.get(ARG_COPY_KEY) : null;
+		if (!(keyArgument instanceof String key)) {
+			sendError(response, HttpServletResponse.SC_BAD_REQUEST, "Missing argument: " + ARG_COPY_KEY);
+			return;
+		}
+		if (!(arguments.get(ARG_COPIED) instanceof Boolean copied)) {
+			sendError(response, HttpServletResponse.SC_BAD_REQUEST, "Missing argument: " + ARG_COPIED);
+			return;
+		}
+		try (Interaction interaction = ReactWindowRegistry.forSession(session).beginInteraction()) {
+			window.queue().handleCopyOutcome(key, copied.booleanValue());
+		}
+		sendSuccess(response);
+	}
+
+	/**
 	 * Installs the subsession context for the given window name.
 	 *
 	 * <p>
@@ -1348,10 +1424,10 @@ public class ReactServlet extends TopLogicServlet {
 	 * of its controls.
 	 * </p>
 	 *
-	 * @return The {@link SubsessionHandler} if found, or {@code null}. The handler is only present
+	 * @return The {@link SubsessionWindow} if found, or {@code null}. The handler is only present
 	 *         for windows that use the traditional layout engine.
 	 */
-	private SubsessionHandler installSubSession(DisplayContext displayContext, String windowName) {
+	private SubsessionWindow installSubSession(DisplayContext displayContext, String windowName) {
 		return ReactWindowReplay.installSubSession(displayContext, windowName);
 	}
 
@@ -1364,13 +1440,13 @@ public class ReactServlet extends TopLogicServlet {
 	 * </p>
 	 */
 	@SuppressWarnings("unchecked")
-	private void forwardPendingUpdates(DisplayContext displayContext, SubsessionHandler rootHandler,
+	private void forwardPendingUpdates(DisplayContext displayContext, SubsessionWindow rootHandler,
 			SSEUpdateQueue queue, ReactCommandTarget control) {
 		// Forward InfoService messages.
 		if (displayContext.isSet(InfoService.INFO_SERVICE_ENTRIES)) {
 			List<HTMLFragment> entries = displayContext.get(InfoService.INFO_SERVICE_ENTRIES);
 			if (!entries.isEmpty()) {
-				ErrorSink errorSink = errorSink(control);
+				ErrorSink errorSink = CommandErrors.errorSink(control);
 				if (errorSink != null) {
 					forwardToErrorSink(entries, errorSink);
 				} else {
@@ -1382,14 +1458,6 @@ public class ReactServlet extends TopLogicServlet {
 
 		// Collect and forward pending legacy control repaints.
 		forwardLegacyControlUpdates(displayContext, rootHandler, queue);
-	}
-
-	/**
-	 * The {@link ErrorSink} of the window the given command target lives in, or <code>null</code>
-	 * if the target is not a {@link ReactControl}.
-	 */
-	private static ErrorSink errorSink(ReactCommandTarget control) {
-		return control instanceof ReactControl rc ? rc.getReactContext().getErrorSink() : null;
 	}
 
 	private void forwardToErrorSink(List<HTMLFragment> entries, ErrorSink errorSink) {
@@ -1413,7 +1481,7 @@ public class ReactServlet extends TopLogicServlet {
 	}
 
 	/**
-	 * Runs the standard {@link RevalidationVisitor} to collect pending control repaints and
+	 * Collects the pending {@link SubsessionWindow#revalidate updates} of a window displaying layouts and
 	 * forwards them as SSE events.
 	 *
 	 * <p>
@@ -1421,24 +1489,20 @@ public class ReactServlet extends TopLogicServlet {
 	 * {@link SSEForwardingUpdateWriter#add(ClientAction)} callback, because at that point the
 	 * {@link DisplayContext#getExecutionScope() execution scope} is still set to the control's
 	 * {@link com.top_logic.layout.ControlScope} by
-	 * {@link ControlSupport#revalidate(DisplayContext, com.top_logic.layout.UpdateQueue)}.
+	 * {@link SubsessionWindow#revalidate(DisplayContext, UpdateWriter)}.
 	 * Rendering the fragment later (after the scope is restored) would cause an "already attached
 	 * to another scope" crash.
 	 * </p>
 	 */
-	private void forwardLegacyControlUpdates(DisplayContext displayContext, SubsessionHandler rootHandler,
+	private void forwardLegacyControlUpdates(DisplayContext displayContext, SubsessionWindow rootHandler,
 			SSEUpdateQueue queue) {
 		if (rootHandler == null) {
-			return;
-		}
-		MainLayout mainLayout = rootHandler.getMainLayout();
-		if (mainLayout == null) {
 			return;
 		}
 
 		SSEForwardingUpdateWriter forwarder =
 			new SSEForwardingUpdateWriter(displayContext, new TagWriter(new StringWriter()), "UTF-8", null, queue);
-		RevalidationVisitor.runValidation(mainLayout, forwarder);
+		rootHandler.revalidate(displayContext, forwarder);
 	}
 
 	private void sendSuccess(HttpServletResponse response) throws IOException {
@@ -1518,14 +1582,14 @@ public class ReactServlet extends TopLogicServlet {
 	 * <p>
 	 * This is critical for correctness: during {@code add()}, the {@link DisplayContext} still has
 	 * the correct {@link com.top_logic.layout.ControlScope execution scope} set by
-	 * {@link ControlSupport#revalidate(DisplayContext, com.top_logic.layout.UpdateQueue)}.
+	 * {@link SubsessionWindow#revalidate(DisplayContext, UpdateWriter)}.
 	 * Rendering a {@link DOMModification#getFragment() fragment} at this point calls
-	 * {@link com.top_logic.layout.basic.AbstractControlBase#attach attach(scope)} which sees the
+	 * attaching to a scope, which sees the
 	 * same scope the control is already attached to and returns without error. Deferring the
 	 * rendering to after revalidation would cause an "already attached to another scope" crash.
 	 * </p>
 	 */
-	private static class SSEForwardingUpdateWriter extends UpdateWriter {
+	static class SSEForwardingUpdateWriter extends UpdateWriter {
 
 		private final SSEUpdateQueue _queue;
 
@@ -1595,15 +1659,15 @@ public class ReactServlet extends TopLogicServlet {
 			// CssClassUpdate: evaluate CSS class content to string.
 			if (action instanceof AbstractCssClassUpdate) {
 				AbstractCssClassUpdate cssUpdate = (AbstractCssClassUpdate) action;
-				StringBuilder sb = new StringBuilder();
+				String cssClasses = "";
 				try {
-					cssUpdate.writeCssClassContent(context, sb);
+					cssClasses = cssUpdate.getCssClasses(context);
 				} catch (IOException ex) {
 					Logger.error("Failed to evaluate CSS class update.", ex, ReactServlet.class);
 				}
 				return com.top_logic.layout.react.protocol.CssClassUpdate.create()
 					.setElementId(cssUpdate.getElementID())
-					.setCssClass(sb.toString());
+					.setCssClass(cssClasses);
 			}
 
 			// JSFunctionCall: extract fields and serialize arguments as JSON.

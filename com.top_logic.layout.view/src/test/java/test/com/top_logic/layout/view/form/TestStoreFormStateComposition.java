@@ -34,7 +34,6 @@ import com.top_logic.layout.view.command.LeaveEditModeAction;
 import com.top_logic.layout.view.command.StoreFormStateAction;
 import com.top_logic.layout.view.command.ViewAction;
 import com.top_logic.layout.view.command.WithTransactionAction;
-import com.top_logic.layout.view.form.AbstractCompositionControl;
 import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.layout.view.form.FormModel;
 import com.top_logic.layout.view.form.FormModelListener;
@@ -46,7 +45,7 @@ import com.top_logic.util.error.TopLogicException;
 /**
  * Tests that {@link StoreFormStateAction} stores the rows added to a composition of the form
  * object, within an outer {@link WithTransactionAction} as well as on its own, and how an
- * {@link AbstractCompositionControl} takes part in the edit session of its form. Tests that a
+ * {@link RowSetProbe} takes part in the edit session of its form. Tests that a
  * {@link LeaveEditModeAction} following the store ends the edit session and keeps what is stored.
  */
 public class TestStoreFormStateComposition extends AbstractModelAccessTest {
@@ -341,22 +340,12 @@ public class TestStoreFormStateComposition extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * {@link AbstractCompositionControl} over the tasks of the form object, without a presentation.
+	 * {@link RowSetProbe} over the tasks of the form object, without a presentation.
 	 */
-	private static class CompositionControl extends AbstractCompositionControl {
+	private static class CompositionControl extends RowSetProbe {
 
 		CompositionControl(FormControl form) {
-			super(reactContext(), form, TASKS, "TLPanel");
-		}
-
-		@Override
-		protected void buildContent(List<? extends TLObject> rows, boolean editMode) {
-			// No presentation.
-		}
-
-		@Override
-		protected void refreshRows() {
-			// No presentation.
+			super(reactContext(), form, TASKS);
 		}
 	}
 

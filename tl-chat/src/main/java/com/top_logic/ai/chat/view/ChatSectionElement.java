@@ -22,8 +22,8 @@ import com.top_logic.layout.view.channel.ChannelRefFormat;
  * decision - a list of its own objects, a document view, a live view of what the agent is doing.
  * The chat contributes the pieces only it can know: what the run has cited
  * ({@link ChatSourcesElement}). Anything the agent writes to the model - its task plan, say - is a
- * plain {@code <data-list>} instead. Each of these joins the conversation through {@code chat-id}
- * and may report a number on an optional {@code badge} channel, which the section shows as its
+ * plain {@code <data-list>} instead. Each of these shows the conversation on its {@code input}
+ * channel and may report a number on an optional {@code badge} channel, which the section shows as its
  * badge.
  * </p>
  *
@@ -38,11 +38,11 @@ public abstract class ChatSectionElement implements UIElement {
 	public interface Config extends UIElement.Config {
 
 		/**
-		 * Configuration property name for {@link #getChatId()}.
+		 * Configuration property name for {@link #getInput()}.
 		 *
-		 * @see #getChatId()
+		 * @see #getInput()
 		 */
-		String CHAT_ID = "chat-id";
+		String INPUT = "input";
 
 		/**
 		 * Configuration property name for {@link #getBadge()}.
@@ -69,17 +69,16 @@ public abstract class ChatSectionElement implements UIElement {
 		String getPersonalizationKey();
 
 		/**
-		 * Which conversation this section shows, when it must not be the one the enclosing
-		 * {@code <chat>} names.
+		 * Channel holding the conversation this section shows, a {@code tl.ai.execution:AgentSession}.
 		 *
-		 * Leave it empty: a section inside a {@code <chat>} shows that chat, and one outside every
-		 * {@code <chat>} shows {@code default}, so the pieces of one page find each other without
-		 * being told. Set it only to break out of the enclosing chat.
+		 * Name the {@code input} channel of the {@code <chat-conversation>} beside it, so that the
+		 * section follows the conversation the page shows. Empty shows no conversation.
 		 */
-		@Name(CHAT_ID)
-		@Label("Chat id")
+		@Name(INPUT)
+		@Label("Conversation")
+		@Format(ChannelRefFormat.class)
 		@Nullable
-		String getChatId();
+		ChannelRef getInput();
 
 		/**
 		 * Optional channel this section writes its count to - how many of the things it shows there

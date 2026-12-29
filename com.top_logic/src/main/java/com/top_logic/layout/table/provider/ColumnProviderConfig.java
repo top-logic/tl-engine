@@ -13,10 +13,9 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.ValueInitializer;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.form.values.edit.initializer.UUIDInitializer;
-import com.top_logic.layout.table.model.TableConfigurationProvider;
 
 /**
- * Base-configuration for all {@link TableConfigurationProvider}s defining single new columns.
+ * Base-configuration for all table configuration providers defining single new columns.
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */

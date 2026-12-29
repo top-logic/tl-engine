@@ -239,8 +239,9 @@ const TLDashboard: React.FC<TLCellProps> = ({ controlId }) => {
   // --- Activation ---
 
   const activateTile = useCallback((tileId: string) => {
-    sendCommand(ACTIVATE_COMMAND, { [TILE_ID_ARG]: tileId });
-  }, [sendCommand]);
+    const fileChooser = tiles.find(tile => tile.id === tileId)?.action?.fileChooser;
+    sendCommand(ACTIVATE_COMMAND, { [TILE_ID_ARG]: tileId }, { fileChooser });
+  }, [sendCommand, tiles]);
 
   // --- Hiding ---
 

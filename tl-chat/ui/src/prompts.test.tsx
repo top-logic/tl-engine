@@ -87,6 +87,7 @@ describe('the approval card', () => {
     const html = card(approval({ argsJson: '{"id":"GenericObject:4711"}', summary: 'Löscht den Beleg "RE-42".' }))
     const details = html.indexOf('<details class="prompt-card-details">')
     expect(html.indexOf('Löscht den Beleg &quot;RE-42&quot;.')).toBeGreaterThan(-1)
+    expect(html).toContain('<p class="prompt-card-body">Geplant: Löscht')
     expect(html.indexOf('Löscht den Beleg &quot;RE-42&quot;.')).toBeLessThan(details)
     expect(html.indexOf('GenericObject:4711')).toBeGreaterThan(details)
     expect(html.indexOf('Ändert gemeinsame Anwendungsdaten.')).toBeGreaterThan(details)

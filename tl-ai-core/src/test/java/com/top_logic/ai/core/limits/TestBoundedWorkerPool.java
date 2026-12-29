@@ -5,10 +5,13 @@
  */
 package com.top_logic.ai.core.limits;
 
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -179,6 +182,86 @@ public class TestBoundedWorkerPool extends TestCase {
 		second.countDown();
 		last.get(10, TimeUnit.SECONDS);
 		assertEquals("An ended task does not wait.", 0, _pool.positionOf(last));
+	}
+
+	/**
+	 * A waiting task that is withdrawn never runs and gives its place in a bounded queue back; the task
+	 * behind it moves up. A task at work is not withdrawn.
+	 */
+	public void testWithdraw() throws Exception {
+		_ceiling.set(1);
+		_queue.set(2);
+		CountDownLatch release = new CountDownLatch(1);
+		Future<?> running = occupyTheWorker(release);
+		AtomicBoolean ran = new AtomicBoolean();
+		List<Integer> firstPlaces = new CopyOnWriteArrayList<>();
+		List<Integer> secondPlaces = new CopyOnWriteArrayList<>();
+		Future<?> first = _pool.submit(() -> ran.set(true), firstPlaces::add, () -> fail("Not closed."));
+		Future<?> second = _pool.submit(() -> {
+			// Nothing to do.
+		}, secondPlaces::add, () -> fail("Not closed."));
+		assertFalse(_pool.hasRoom());
+
+		assertTrue(_pool.withdraw(first));
+
+		assertTrue(first.isCancelled());
+		assertEquals(List.of(1, 0), firstPlaces);
+		assertEquals(List.of(2, 1), secondPlaces);
+		assertTrue("Its place is free.", _pool.hasRoom());
+		assertFalse("It is gone already.", _pool.withdraw(first));
+		assertFalse("A task at work goes on.", _pool.withdraw(running));
+		assertFalse(running.isCancelled());
+
+		release.countDown();
+		second.get(10, TimeUnit.SECONDS);
+		assertEquals(List.of(2, 1, 0), secondPlaces);
+		assertFalse("The withdrawn task never ran.", ran.get());
+	}
+
+	/** A task that waits in the pool of a former configuration can be withdrawn, too. */
+	public void testWithdrawFromAFormerConfiguration() throws Exception {
+		_ceiling.set(1);
+		CountDownLatch release = new CountDownLatch(1);
+		occupyTheWorker(release);
+		Future<?> waiting = _pool.submit(() -> fail("A withdrawn task ran."));
+		_ceiling.set(2);
+		assertEquals(2, _pool.workers());
+
+		assertTrue(_pool.withdraw(waiting));
+		assertTrue(waiting.isCancelled());
+		release.countDown();
+	}
+
+	/** Closing the pool drops a waiting task at once instead of starting it, and tells its owner. */
+	public void testCloseDropsWhatWaits() throws Exception {
+		_ceiling.set(1);
+		CountDownLatch release = new CountDownLatch(1);
+		occupyTheWorker(release);
+		AtomicBoolean ran = new AtomicBoolean();
+		AtomicBoolean dropped = new AtomicBoolean();
+		Future<?> waiting = _pool.submit(() -> ran.set(true), position -> {
+			// Not of interest.
+		}, () -> {
+			dropped.set(true);
+			// Only now the worker gets free: it finds nothing to do.
+			release.countDown();
+		});
+
+		assertTrue(_pool.close(10, TimeUnit.SECONDS));
+		assertTrue(dropped.get());
+		assertTrue(waiting.isCancelled());
+		assertFalse(ran.get());
+	}
+
+	/** Starts a task that keeps the single worker busy until it is released. */
+	private Future<?> occupyTheWorker(CountDownLatch release) throws InterruptedException {
+		CountDownLatch started = new CountDownLatch(1);
+		Future<?> result = _pool.submit(() -> {
+			started.countDown();
+			await(release);
+		});
+		assertTrue(started.await(10, TimeUnit.SECONDS));
+		return result;
 	}
 
 	/**

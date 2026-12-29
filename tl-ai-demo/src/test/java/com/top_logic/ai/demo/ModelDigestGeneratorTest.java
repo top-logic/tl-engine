@@ -180,7 +180,7 @@ public class ModelDigestGeneratorTest extends BasicTestCase {
 			+ "  PLANNED // Announced, registration not open yet.\n"));
 
 		// tl.ai.execution documents the type and every value, and still gets the one-line form.
-		assertTrue(digest, digest.contains("\n\nenum ExecutionStatus { RUNNING, COMPLETE, ERROR, CANCELLED, REJECTED }\n"));
+		assertTrue(digest, digest.contains("\n\nenum ExecutionStatus { RUNNING, COMPLETE, ERROR, CANCELLED, REJECTED, WAITING }\n"));
 		assertFalse(digest, digest.contains("Lifecycle state of an agent execution."));
 	}
 

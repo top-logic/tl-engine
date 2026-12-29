@@ -7,6 +7,7 @@ import {
   React,
   isCompositionKey,
   tooltipProps,
+  useElementHeight,
   usePart,
 } from 'tl-react-bridge'
 import {
@@ -22,6 +23,7 @@ import type { CitationRender, MessageAction } from './extensions'
 import { tokensBreakdown, tokensText } from './context-usage'
 import { DisclosureHead } from './disclosure-head'
 import { Markdown } from './markdown'
+import { MessageFiles } from './message-files'
 import { formatMoney } from './money'
 import { sameFields, sameItems, sameMembers, useStable } from './use-stable'
 import { AnswerSources, citedSources } from './sources'
@@ -30,7 +32,7 @@ import { TokenInput, type TokenInputHandle } from './token-input'
 import { groupTurns, type RunTurn } from './turns'
 import { bundle, formatTimestamp, providerErrorText, type Language } from './i18n'
 import { effortLabel } from './models'
-import { approvalOutcomeText, approvalReason, parseArguments, ToolArguments, valueText } from './prompts'
+import { approvalChange, approvalOutcomeText, approvalReason, parseArguments, ToolArguments, valueText } from './prompts'
 import { WorkingIndicator, type WorkingIndicatorForm } from './working-indicator'
 import type {
   ApprovalRequest,
@@ -41,6 +43,7 @@ import type {
   InteractionEnd,
   InteractionRequest,
   MessageFeedback,
+  MessageFile,
   NoticeKind,
   NoticeMessage,
   Rating,
@@ -53,7 +56,7 @@ import type {
   WokenSubagent,
 } from './types'
 
-const { useEffect, useMemo, useRef, useState } = React
+const { useEffect, useLayoutEffect, useMemo, useRef, useState } = React
 
 function formatDuration(ms?: number): string {
   if (ms == null) return ''
@@ -245,30 +248,42 @@ export function ReferenceTokenView({ token }: { token: ReferenceToken }) {
  * A message the user sent, editable in place.
  *
  * Editing happens in the bubble itself and changes nothing until it is sent: the text is the
- * user's to try out, and a cancelled edit leaves the conversation - including every answer that
- * came after it - exactly as it was. Only a send truncates the conversation and asks again.
+ * user's to try out, a cross takes one of its files off, and a cancelled edit leaves the
+ * conversation - including every answer that came after it - exactly as it was. Only a send truncates
+ * the conversation and asks again.
  */
 function UserTurn({
   text,
+  files = [],
   edited,
   labels,
   editing,
   onStartEdit,
   onCancelEdit,
   onSubmitEdit,
+  onDownloadFailed,
 }: {
   text: string
+  files?: MessageFile[]
   edited?: boolean
   labels: Labels
   editing: boolean
   onStartEdit?: () => void
   onCancelEdit: () => void
-  onSubmitEdit: (text: string) => void
+  /** Sends the edited message with those of its files that stay. */
+  onSubmitEdit: (text: string, files: MessageFile[]) => void
+  onDownloadFailed?: (name: string) => void
 }) {
   const own = withoutContextPrefix(text)
   const [draft, setDraft] = useState(own)
+  /** The identifiers of the files taken off in the edit under way. */
+  const [removed, setRemoved] = useState<string[]>([])
   const Button = usePart('Button')
   const area = useRef<TokenInputHandle>(null)
+
+  useEffect(() => {
+    if (editing) setRemoved([])
+  }, [editing])
 
   useEffect(() => {
     if (!editing) return
@@ -277,10 +292,11 @@ function UserTurn({
   }, [editing, own])
 
   if (editing) {
+    const kept = files.filter((file) => file.fileId === undefined || !removed.includes(file.fileId))
+    // The server refuses a message with neither text nor files.
+    const empty = !draft.trim() && kept.length === 0
     const submit = () => {
-      const next = draft.trim()
-      if (!next) return
-      onSubmitEdit(next)
+      if (!empty) onSubmitEdit(draft.trim(), kept)
     }
     return (
       <div className="turn turn-user">
@@ -304,13 +320,23 @@ function UserTurn({
               }
             }}
           />
+          <MessageFiles
+            files={kept}
+            labels={labels}
+            onDownloadFailed={onDownloadFailed}
+            onRemove={(file) => {
+              if (file.fileId !== undefined) setRemoved([...removed, file.fileId])
+              // The pressed cross is gone; the edit goes on in the text.
+              area.current?.focus()
+            }}
+          />
           <div className="bubble-user-edit-actions">
             <Button label={labels.cancel} display="label-only" appearance="ghost" onClick={onCancelEdit} />
             <Button
               label={labels.send}
               display="label-only"
               appearance="primary"
-              disabled={!draft.trim()}
+              disabled={empty}
               onClick={submit}
             />
           </div>
@@ -324,6 +350,7 @@ function UserTurn({
       <div className="bubble-user">
         <div className="bubble-user-text">
           <UserText text={own} />
+          <MessageFiles files={files} labels={labels} onDownloadFailed={onDownloadFailed} />
         </div>
         {edited ? <span className="bubble-user-edited">{labels.editedMarker}</span> : null}
         {onStartEdit ? (
@@ -681,7 +708,7 @@ function interactionPreview(item: InteractionRequest): string {
  * data." under a card that had said "Ändert gemeinsame Anwendungsdaten." (#512).
  */
 function approvalPreview(item: ApprovalRequest, labels: Labels): string {
-  return (item.summary || approvalReason(item, labels)).replace(/\s+/g, ' ').slice(0, 80)
+  return (approvalChange(item, labels) || approvalReason(item, labels)).replace(/\s+/g, ' ').slice(0, 80)
 }
 
 function TraceEvent({
@@ -1409,12 +1436,25 @@ function sameCards(a: SubagentCardModel[] | undefined, b: SubagentCardModel[] | 
   return a.length === b.length && a.every((card, index) => sameFields(card, b[index]))
 }
 
+/** The identifiers of the files that stay on an edited message; `undefined` for one that had none. */
+function keepFiles(all: MessageFile[] | undefined, kept: MessageFile[]): string[] | undefined {
+  return all?.length ? kept.flatMap((file) => (file.fileId === undefined ? [] : [file.fileId])) : undefined
+}
+
 /** A turn the messages still group into as before, so that its memo holds. */
 function sameTurn(a: RunTurn, b: RunTurn): boolean {
   return a.id === b.id && a.index === b.index && a.user === b.user && sameItems(a.events, b.events)
 }
 
+/** How far above its end, in pixels, a transcript still counts as showing it. */
+const END_TOLERANCE = 80
+
+function showsEnd(scroller: HTMLElement): boolean {
+  return scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < END_TOLERANCE
+}
+
 export const Thread = React.memo(function Thread({
+  conversationId,
   messages,
   traceMode,
   welcomeName,
@@ -1433,6 +1473,7 @@ export const Thread = React.memo(function Thread({
   renderAnnotation,
   extraActions,
   onOpenSource,
+  onDownloadFailed,
   canCopy = true,
   canRate = true,
   canRegenerate = true,
@@ -1448,6 +1489,8 @@ export const Thread = React.memo(function Thread({
   onCancelSubagent,
   leadName,
 }: {
+  /** The conversation shown, empty for a new one. */
+  conversationId?: string | null
   messages: ChatMessage[]
   traceMode: TraceMode
   welcomeName: string
@@ -1457,7 +1500,8 @@ export const Thread = React.memo(function Thread({
   labels: Labels
   language: Language
   effort: string
-  onEditSend: (messageId: string, turnIndex: number, text: string) => Promise<boolean>
+  /** Sends an edited message; `keepFiles` names those of its files that stay, for a message that has any. */
+  onEditSend: (messageId: string, turnIndex: number, text: string, keepFiles?: string[]) => Promise<boolean>
   onRegenerate: (messageId: string, turnIndex: number) => void
   onRate: (turnIndex: number, rating: Rating, note?: string) => void
   title: string
@@ -1466,6 +1510,8 @@ export const Thread = React.memo(function Thread({
   renderAnnotation?: CitationRender
   extraActions?: MessageAction[]
   onOpenSource?: (citation: Citation) => void
+  /** Tells the user that the file of the given name could not be fetched. */
+  onDownloadFailed?: (name: string) => void
   canCopy?: boolean
   canRate?: boolean
   canRegenerate?: boolean
@@ -1491,6 +1537,7 @@ export const Thread = React.memo(function Thread({
 }) {
   const scroller = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
+  const column = useRef<HTMLDivElement>(null)
   const [showJump, setShowJump] = useState(false)
   const Button = usePart('Button')
   // Kept while no result changed, so a streamed word does not hand every turn a new map.
@@ -1518,10 +1565,44 @@ export const Thread = React.memo(function Thread({
   /** The message being edited in place, if any; editing one closes an edit open on another. */
   const [editingId, setEditingId] = useState<string | null>(null)
 
-  useEffect(() => {
+  // Another conversation opens at its end, wherever the former one was scrolled to.
+  useLayoutEffect(() => {
+    stick.current = true
+    setShowJump(false)
+    setEditingId(null)
+  }, [conversationId])
+
+  // Before the end is measured below: what the answer added, or its end shows with it, is followed.
+  useLayoutEffect(() => {
     const el = scroller.current
     if (el && stick.current) el.scrollTop = el.scrollHeight
-  }, [messages])
+  }, [messages, busy])
+
+  // The end can come into view, or go out of it, without a scroll event: the content becomes shorter
+  // or longer, e.g. with the edit form, or the room does. Both heights render the thread again.
+  const contentHeight = useElementHeight(column)
+  const roomHeight = useElementHeight(scroller)
+  const lastRoomHeight = useRef(roomHeight)
+  useLayoutEffect(() => {
+    const el = scroller.current
+    if (el && showsEnd(el)) {
+      stick.current = true
+      setShowJump(false)
+    }
+  })
+  useLayoutEffect(() => {
+    const el = scroller.current
+    const lastRoom = lastRoomHeight.current
+    lastRoomHeight.current = roomHeight
+    if (!el) return
+    // The end keeps in view while an answer grows, and in a smaller room if nothing was below it before.
+    const wasAtEnd = lastRoom !== roomHeight && el.scrollHeight - el.scrollTop - lastRoom <= 1
+    if (stick.current && (busy || wasAtEnd)) {
+      el.scrollTop = el.scrollHeight
+    } else if (!showsEnd(el)) {
+      setShowJump(true)
+    }
+  }, [contentHeight, roomHeight])
 
   const jumpToLatest = () => {
     const el = scroller.current
@@ -1542,13 +1623,12 @@ export const Thread = React.memo(function Thread({
         className="thread"
         ref={scroller}
         onScroll={(event) => {
-          const el = event.currentTarget
-          const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+          const atBottom = showsEnd(event.currentTarget)
           stick.current = atBottom
           setShowJump(!atBottom)
         }}
       >
-        <div className="thread-column">
+        <div className="thread-column" ref={column}>
           {messages.length === 0 ? (
             <div className="welcome">
               <h2>{labels.greeting(welcomeName)}</h2>
@@ -1563,15 +1643,17 @@ export const Thread = React.memo(function Thread({
                   {user ? (
                     <UserTurn
                       text={user.text}
+                      files={user.files}
                       edited={user.edited}
                       labels={labels}
                       editing={editingId === user.id}
                       onStartEdit={busy || !canEdit ? undefined : () => setEditingId(user.id)}
                       onCancelEdit={() => setEditingId(null)}
-                      onSubmitEdit={(text) => {
+                      onSubmitEdit={(text, files) => {
                         setEditingId(null)
-                        void onEditSend(user.id, turn.index, text)
+                        void onEditSend(user.id, turn.index, text, keepFiles(user.files, files))
                       }}
+                      onDownloadFailed={onDownloadFailed}
                     />
                   ) : null}
                   <TurnRun

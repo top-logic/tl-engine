@@ -82,7 +82,8 @@ public class RunWaitingEvent extends de.haumacher.msgbuf.data.AbstractDataObject
 	}
 
 	/**
-	 * The notice line to show while the run waits; empty when {@link #getPosition()} is 0.
+	 * The notice line to show while the run waits, in the language of the window; empty when
+	 * {@link #getPosition()} is 0.
 	 */
 	public final String getText() {
 		return _text;

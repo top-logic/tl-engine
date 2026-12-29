@@ -1,10 +1,10 @@
 import {
     BACKGROUND_COMMAND, React, createPortal, rootClassName, stateAttr, subscribe, unsubscribe, useFill, useTLCommand,
     isContextMenuKey, useMenuTarget, REPORTS_CONTEXT_MENU,
-    DROP_MODE_ONTO, DropHint, NO_DRAG_IMAGE, dragKindAccepted, dragModes, onDragEnd, putDropPoint, readDragPayload,
-    runningDrag,
+    DROP_MODE_ONTO, DropHint, NO_DRAG_IMAGE, dragKindAccepted, dragModes, dropSquareOf, onDragEnd, putDropPoint,
+    readDragPayload, runningDrag, useFileDrop,
 } from 'tl-react-bridge';
-import type { DropVerdict, HintAnchor, TLDropZone } from 'tl-react-bridge';
+import type { DropVerdict, FileDropPlace, HintAnchor, TLDropZone } from 'tl-react-bridge';
 
 /**
  * CSS class of the element the diagram is drawn into (tl-react-flow.css): the SVG is positioned within it and never
@@ -59,12 +59,6 @@ const ZONE_NODE: TLDropZone = 'middle';
 
 /** The zone a drop on the diagram as a whole is reported in. */
 const ZONE_NONE: TLDropZone = 'none';
-
-/**
- * Edge length, in diagram units, of the squares a probe stands for: the server is asked once per drag, node and
- * square, not on every move of the pointer, also where its refusal depends on the point.
- */
-const PROBE_GRID = 10;
 
 /**
  * What the GWT control answers for a point of the screen (`FlowDiagramClientControl.nodeAt`): the ID of the node a
@@ -123,6 +117,19 @@ function sameRect(a: ScreenRect | null, b: ScreenRect | null): boolean {
 }
 
 /**
+ * Where the node of the given hit is drawn on the screen, clipped to the given diagram; `null` for a hit on the diagram
+ * as a whole.
+ */
+function nodeRect(hit: NodeHit, diagram: Element): ScreenRect | null {
+    if (hit.node === null || !Number.isFinite(hit.left) || !Number.isFinite(hit.top) || !Number.isFinite(hit.width)
+        || !Number.isFinite(hit.height)) {
+        return null;
+    }
+    return clip({ left: hit.left!, top: hit.top!, width: hit.width!, height: hit.height! },
+        diagram.getBoundingClientRect());
+}
+
+/**
  * Minimal React lifecycle wrapper for the GWT-rendered flow diagram.
  * All diagram logic runs in GWT-compiled Java. This component only
  * manages mount/unmount lifecycle, and drops on the diagram.
@@ -143,7 +150,8 @@ function sameRect(a: ScreenRect | null, b: ScreenRect | null): boolean {
  *
  * A drag of the view layer's drag and drop is dropped onto the diagram as onto a table or a data grid: the GWT control
  * tells the node under the pointer and the point in diagram units (`nodeAt`), this component asks the server whether
- * a drop there is accepted (`dropProbe`), shows a refusal with its reason, and sends the drop.
+ * a drop there is accepted (`dropProbe`), shows a refusal with its reason, and sends the drop. Files dragged from
+ * outside the browser are dropped at the same places ({@link useFileDrop}).
  */
 function TLFlowDiagram({ controlId, state }: TLFlowDiagramProps) {
     // The diagram always spans the space its container offers: the client lays it out within that space, so its
@@ -269,16 +277,31 @@ function TLFlowDiagram({ controlId, state }: TLFlowDiagramProps) {
 
     /**
      * The target of a drop of the running drag at the pointer, `null` while the diagram is not mounted. A node is
-     * looked for only where a drop of the dragged kind is made onto a node at all.
+     * looked for only where one of the given modes of a drop is made onto a node at all.
      */
-    const hitAt = React.useCallback((event: React.DragEvent): NodeHit | null => {
+    const nodeAt = (event: React.DragEvent, modes: readonly string[]): NodeHit | null => {
         const control = controlRef.current;
-        if (!control) {
+        return control ? control.nodeAt(event.clientX, event.clientY, modes.includes(DROP_MODE_ONTO)) as NodeHit : null;
+    };
+
+    /** The target of a drop of the dragged object, by the drop modes announced for its kind. */
+    const hitAt = React.useCallback(
+        (event: React.DragEvent) => nodeAt(event, dragModes(event.dataTransfer, dropModes, dropModesByKind)),
+        [dropModes, dropModesByKind]);
+
+    // -- Files dragged from outside the browser, by operations of their own. The frame over the node they hover follows
+    //    the node, which moves when the diagram is scrolled or zoomed below the resting pointer. --
+    const [fileRect, setFileRect] = React.useState<ScreenRect | null>(null);
+    const fileDrop = useFileDrop((event, modes): FileDropPlace | null => {
+        const hit = nodeAt(event, modes);
+        if (hit === null) {
             return null;
         }
-        const modes = dragModes(event.dataTransfer, dropModes, dropModesByKind);
-        return control.nodeAt(event.clientX, event.clientY, modes.includes(DROP_MODE_ONTO)) as NodeHit;
-    }, [dropModes, dropModesByKind]);
+        const rect = nodeRect(hit, event.currentTarget);
+        setFileRect((previous) => sameRect(previous, rect) ? previous : rect);
+        const point = { x: hit.x, y: hit.y };
+        return { key: hit.node, zone: hit.node !== null ? ZONE_NODE : ZONE_NONE, point, part: dropSquareOf(point) };
+    });
 
     /** The arguments of a drop of the given drag at the given place. */
     const dropArgs = (source: string, keys: string[], selection: boolean, hit: NodeHit): Record<string, unknown> => {
@@ -314,8 +337,7 @@ function TLFlowDiagram({ controlId, state }: TLFlowDiagramProps) {
         if (drag) {
             // The payload is unreadable here, but a drag started in this document is known: ask the server once per
             // drag, node and square of the grid whether a drop there would be accepted.
-            probe = drag.id + '|' + (hit.node ?? '') + '|' + Math.floor(hit.x / PROBE_GRID) + '|'
-                + Math.floor(hit.y / PROBE_GRID);
+            probe = drag.id + '|' + (hit.node ?? '') + '|' + dropSquareOf(hit);
             let probes = probesRef.current;
             if (!probes || probes.drag !== drag.id) {
                 probes = { drag: drag.id, sent: new Set() };
@@ -330,12 +352,7 @@ function TLFlowDiagram({ controlId, state }: TLFlowDiagramProps) {
             }
         }
 
-        let rect: ScreenRect | null = null;
-        if (hit.node !== null && Number.isFinite(hit.left) && Number.isFinite(hit.top) && Number.isFinite(hit.width)
-            && Number.isFinite(hit.height)) {
-            rect = clip({ left: hit.left!, top: hit.top!, width: hit.width!, height: hit.height! },
-                event.currentTarget.getBoundingClientRect());
-        }
+        const rect = nodeRect(hit, event.currentTarget);
         setDropState((previous) =>
             previous && previous.node === hit.node && previous.probe === probe && sameRect(previous.rect, rect)
                 ? previous
@@ -403,23 +420,37 @@ function TLFlowDiagram({ controlId, state }: TLFlowDiagramProps) {
     // The diagram as a whole is marked where the drag points beside the nodes, a node by a frame drawn over it.
     const onDiagram = dropState !== null && dropState.node === null;
     const dropWord = dropRefused ? 'drop-refused' : 'drop-onto';
-    const markerRect = dropState !== null ? dropState.rect : null;
+    const fileNode = fileDrop.place?.key ?? null;
+    const marker = dropState !== null
+        ? { rect: dropState.rect, word: dropWord }
+        : { rect: fileRect, word: fileNode !== null ? fileDrop.itemState(fileNode) : undefined };
 
     return (
         <div id={controlId} ref={ref} className={rootClassName(state, DIAGRAM_CLASS, fillClass)}
-            data-tl-state={stateAttr(onDiagram && dropWord)}
-            onDragOver={handleDragOver}
-            onDragLeave={handleDragLeave}
-            onDrop={handleDrop}
+            data-tl-state={stateAttr(onDiagram && dropWord, fileDrop.rootState)}
+            aria-busy={fileDrop.busy || undefined}
+            onDragOver={(event) => {
+                fileDrop.onDragOver(event);
+                handleDragOver(event);
+            }}
+            onDragLeave={(event) => {
+                fileDrop.onDragLeave(event);
+                handleDragLeave(event);
+            }}
+            onDrop={(event) => {
+                fileDrop.onDrop(event);
+                handleDrop(event);
+            }}
             onContextMenu={reportMenuTarget}
             onKeyDown={(event) => {
                 if (isContextMenuKey(event)) reportMenuTarget(event);
             }}
         >
-            {markerRect !== null && createPortal(
-                <div className={DROP_MARKER_CLASS} data-tl-state={dropWord}
-                    style={{ left: markerRect.left, top: markerRect.top, width: markerRect.width,
-                        height: markerRect.height }} />,
+            {fileDrop.overlay}
+            {marker.rect !== null && marker.word !== undefined && createPortal(
+                <div className={DROP_MARKER_CLASS} data-tl-state={marker.word}
+                    style={{ left: marker.rect.left, top: marker.rect.top, width: marker.rect.width,
+                        height: marker.rect.height }} />,
                 document.body)}
             {dropRefused && dropVerdict?.reason && (
                 <DropHint reason={dropVerdict.reason} start={hintAnchorRef.current} moveRef={hintMoveRef} />

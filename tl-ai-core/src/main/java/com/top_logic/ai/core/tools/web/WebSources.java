@@ -14,6 +14,7 @@ import com.top_logic.ai.core.citation.CitationKinds;
 import com.top_logic.ai.core.citation.PageArchive;
 import com.top_logic.ai.core.citation.ReadingList;
 import com.top_logic.ai.core.citation.ReadingListBinding;
+import com.top_logic.ai.core.execution.RunInfoBinding;
 import com.top_logic.util.TLContext;
 
 /**
@@ -95,7 +96,8 @@ public final class WebSources {
 		Instant readAt = known == null || known.archiveUrl().isEmpty() ? Instant.now() : known.readAt();
 		if (PageArchive.Module.INSTANCE.isActive()) {
 			PageArchive.Copy copy =
-				PageArchive.getInstance().archive(finalUrl, name, text, currentPerson(), handleOf(archiveUrl));
+				PageArchive.getInstance().archive(finalUrl, name, text, currentPerson(), handleOf(archiveUrl),
+					RunInfoBinding.current().conversationId());
 			if (copy != null) {
 				archiveUrl = copy.reference();
 				readAt = copy.fetchedAt();

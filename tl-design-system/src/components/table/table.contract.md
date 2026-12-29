@@ -262,7 +262,7 @@ zeichnet `drag.css` (`drag.contract.md`), den Cursor-Ring `base.css`.
 | `aria-selected` | an jeder Zeile, die sich auswählen lässt: `"true"` ausgewählt, sonst `"false"`; an einer gesperrten Zeile (`locked`) fehlt es, das heißt für Hilfstechnik: nicht auswählbar |
 | `aria-sort` | an der Kopfzelle der ersten Sortierstufe |
 | `aria-expanded` | an aufklappbaren Zeilen und ihrem `tl-toggle` |
-| `aria-busy` | am Raster, solange Zeilen nachgeladen werden |
+| `aria-busy` | am Raster, solange Zeilen nachgeladen werden; an `tl-table`, solange abgelegte Dateien hochgeladen werden |
 | `data-tl-state~="menu-target"` | an der Zeile, an der ein umgebendes Kontextmenü offen ist (`menu.contract.md`) |
 | `data-tl-state~="cursor"` | an der Cursorzeile (genau eine, die Id aus `aria-activedescendant`) |
 | `aria-colspan` | an der ersten Zelle einer Gruppenzeile, wenn ihr Wert über Nachbarspalten läuft: die Zahl der Spalten, die sie deckt; die gedeckten Zellen werden nicht gezeichnet, die Zelle behält `data-col` der ersten Spalte, steht sie links fixiert, bleibt sie haften |
@@ -279,6 +279,7 @@ zeichnet `drag.css` (`drag.contract.md`), den Cursor-Ring `base.css`.
 | `data-tl-state~="flowing"` | an `tl-table`, die in einem Fließbereich steht (die Spalte eines untereinander gestellten Splits, `split.contract.md`): sie füllt nicht, ist so hoch wie alle ihre Zeilen und zeigt die Zeilen, die die scrollende Spalte um sie zeigt; wie eine füllende Tabelle ohne Rundung und Rand |
 | `data-tl-state~="covered"` | am Kopf, solange Spalten unter der Spaltenwahl weiterlaufen (Kopf breiter als sein Fenster, nicht ganz nach rechts gescrollt); vor der Spaltenwahl blenden die Überschriften dann aus |
 | `data-tl-state~="dragging"`, `"drop-before"`, `"drop-after"`, `"drop-onto"`, `"drop-refused"` | an Zeile, Kopfzelle oder `tl-table` als Ganzem (`drag.contract.md`) |
+| `data-tl-state~="drop-possible"` | an `tl-table`, solange Dateien über das Fenster gezogen werden und sie welche annimmt (`drag.contract.md`) |
 | `draggable="true"` | an ziehbaren Zeilen und verschiebbaren Kopfzellen |
 | `role="separator"` | an `tl-table__resize` mit `aria-label` `js.table.columnWidth` („Breite von {0} ändern“, {0} die Überschrift der Spalte) und an `tl-table__freeze` mit `aria-label` `js.table.freezeSplitter`; `aria-orientation="vertical"`, Zeigerbedienung; der Griff der Breite zusätzlich `tabindex="0"`, `aria-valuenow` (Breite in px), `aria-valuemin`; Pfeile links/rechts um `--tl-space-md`, Home an die Mindestbreite, End passt die Spalte an ihren Inhalt an (wie der Doppelklick); das Loslassen einer Pfeiltaste sendet `columnResize` |
 | `hidden` | an jedem Element, das gerade nicht steht |

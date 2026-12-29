@@ -1,5 +1,5 @@
 ---
-description: Read before changing what an agent run may cost or what its requests look like - the run limits (<capacity> on AgentRuntimeService with chat-workers, chat-queue, concurrent-runs-per-account, subagent-workers; <budget> on AgentPolicyService with token-budget, money-budget, budget-window-hours and the <limits> with <usage-limit> per account, agent, model, role, installation, day or month; an own UsageLimit class; RunLimits, BudgetAllowance), before evaluating or billing what the accounts consumed (the usage ledger, tl.ai.execution:UsageRecord, tl_ai_usage_retention_days), cost accounting (RunCosts, CostCalculator, CostConversion), and the three rules that keep the providers' prompt caches hitting (system prompt fixed for a conversation, <turn-context>, stableToolCount).
+description: Read before changing what an agent run may cost or what its requests look like - the run limits (<capacity> on AgentRuntimeService with chat-workers, chat-queue, concurrent-runs-per-account, subagent-workers; the limits of the TL-Script of a tool call, script-time-limit, script-max-elements, script-max-total-elements and script-max-depth on AgentRuntimeService, ScriptLimitScope, EvalCancelScope; <budget> on AgentPolicyService with token-budget, money-budget, budget-window-hours and the <limits> with <usage-limit> per account, agent, model, role, installation, day or month; an own UsageLimit class; RunLimits, BudgetAllowance), before evaluating or billing what the accounts consumed (the usage ledger, tl.ai.execution:UsageRecord, tl_ai_usage_retention_days), cost accounting (RunCosts, CostCalculator, CostConversion), and the three rules that keep the providers' prompt caches hitting (system prompt fixed for a conversation, <turn-context>, stableToolCount).
 order: 63
 ---
 
@@ -75,7 +75,7 @@ With a budget that one call spends, the second call is refused. For example in `
 
 ### The chat pool
 
-`ChatRunExecutor` (`tl-chat`) is the pool the chat's runs execute on, a `BoundedWorkerPool`, and the configuration decides which pool it builds. The pool belongs to the service `ChatThreads` (active with `tl-chat`), which also owns the workers writing the conversations' frames to the browser windows and ends both when the application stops; a send or a stream arriving while the service is not running is refused like a send that finds no room:
+`ChatRunExecutor` (`tl-chat`) is the pool the chat's runs execute on, a `BoundedWorkerPool`, and the configuration decides which pool it builds. The pool belongs to the service `ChatThreads` (active with `tl-chat`), which also owns the workers writing the conversations' frames to the browser windows and ends them when the application stops; a send or a stream arriving while the service is not running is refused like a send that finds no room:
 
 | `chat-workers` | `chat-queue` | The pool |
 |---|---|---|
@@ -86,7 +86,13 @@ With a budget that one call spends, the second call is refused. For example in `
 
 A ceiling makes a send **wait**, because somebody who asked a question wants the answer late rather than not at all. Only the last two rows refuse: `ChatProcessor.sendMessage` asks `ChatRunExecutor.hasRoom()` before it writes anything down and answers `SendResult.rejected(reason)`, which the `send` command of the chat controls answers with `{"status":"rejected","reason":"..."}`; the React client throws a `RefusedError` and shows the sentence in the composer's notice strip. Between that check and the submit another request can take the last place; `ChatRunExecutor.submit` then throws `NoRoom`, and the refusal is said in the conversation, under the user's message.
 
-**A waiting send is told so.** `ChatProcessor.sendMessage` submits the run with `ChatRunExecutor.submit(task, position)` (`BoundedWorkerPool.submit(Runnable, IntConsumer)`): a send that finds no idle worker gets a `run_waiting` frame (`RunWaitingEvent`: `sessionId`, `position` from 1, `text` worded in the sender's language from `WAITING_FOR_WORKER__POSITION`), the chat shows the text in the composer's notice strip, and the frame is sent again with the new place whenever an earlier waiting run starts. When the run leaves the queue - it starts, or the user stops it (`BoundedWorkerPool.stopWatching`) - a frame with position `0` takes the line down, as does the run's `run_started`. The `run_state` frame carries the notice as `waiting`, for a window that connects while the run waits.
+**A waiting send is told so.** `ChatProcessor.sendMessage` submits the run with `ChatRunExecutor.submit(task, position, dropped)` (`BoundedWorkerPool.submit(Runnable, IntConsumer, Runnable)`): a send that finds no idle worker gets a `run_waiting` frame (`RunWaitingEvent`: `sessionId`, `position` from 1, `text` worded in the sender's language from `WAITING_FOR_WORKER__POSITION`), the chat shows the text in the composer's notice strip, and the frame is sent again with the new place whenever an earlier waiting run leaves the queue. When the run leaves the queue - it starts, or it is stopped - a frame with position `0` takes the line down, as does the run's `run_started`. The `run_state` frame carries the notice as `waiting`, for a window that connects while the run waits.
+
+**A waiting message is on record.** From the moment it is sent, its turn and its files belong to an `AgentExecution` with the status `WAITING` (`AgentExecutionStore.recordWaitingRun`). The run that starts continues this record: `RUNNING`, with the time of the start as `startedAt`. A run that never starts ends it: `REJECTED` when a limit refuses it, `CANCELLED` when it is stopped, `ERROR` when it fails. When the process ends while the message waits, the next startup closes the record as interrupted, and the message can be answered again; a shutdown of `ChatThreads` alone closes it the same way at once, and starts no waiting run any more.
+
+**A stopped waiting run leaves the queue at once** (`BoundedWorkerPool.withdraw`): its record ends as `CANCELLED` and the chat takes the next message while the other runs go on, the runs behind it move up, and no worker gets it. This holds for the stop button and for every stop that sets the cancel marker (`AgentExecutionStore.requestCancel`: TL-Script, the agent activity, the deletion of the chat), told to this node by `ChangeListener.onCancelRequested`; a marker set on another node is read within about two seconds (`CancelSignalObserver`).
+
+A waiting run is no run at work: neither the per-account cap nor the monitor's figure of running runs counts it.
 
 ### The tool pool
 
@@ -287,6 +293,42 @@ A run that stops at a budget or limit logs the same description with `stops afte
 - **A detached subagent outlives its parent's slot**: the parent run ends and frees its slot while the child works on a pool thread of `SubagentJobRegistry`. It still spends the parent's allowance; what bounds it is the subagent ceiling, not the per-account cap.
 - **A queued send holds only a task**: it has started no run and spent no tokens, which is why the default queue needs no length; the user sees the composer busy.
 - **A cost is an estimate**: reported tokens times a public price list. Discounts, batch prices and price changes after the catalog snapshot do not show; audio tokens are not priced.
+
+## Script limits
+
+A query the model makes up can read far more than it needs - `all(...)` of a large type, filtered in memory, or a nested `map` over it. Four settings on `AgentRuntimeService` bound the TL-Script that one tool call evaluates (`QueryTool`, `ChangeDataTool`, `PresentTool`, a script tool):
+
+```xml
+<config service-class="com.top_logic.ai.core.agent.AgentRuntimeService">
+	<instance class="com.top_logic.ai.core.agent.AgentRuntimeService"
+		script-time-limit="120"
+		script-max-elements="1000000"
+		script-max-total-elements="10000000"
+		script-max-depth="1000"
+	/>
+</config>
+```
+
+| Setting | Default | What it does |
+|---|---|---|
+| `script-time-limit` | `120` | seconds the TL-Script of one tool call may run; `0` = no limit |
+| `script-max-elements` | `1000000` | elements a collection (or map) may have that the script builds - every collection, not only the result; `0` = no limit |
+| `script-max-total-elements` | `10000000` | elements all collections the script builds may have together - catches a nested iteration whose single lists stay small; reading a variable does not count its value again; `0` = no limit |
+| `script-max-depth` | `1000` | how deep expressions may nest while they are evaluated - stops an endless recursion before the stack overflows; `0` = no limit |
+
+Unlike the run limits these are on by default: they do not refuse work a user asked for, they stop a script the model wrote, and the model gets the abort as the failure of the tool (`Script evaluation aborted: it ran longer than the limit of 120 s.`) and can ask in another way.
+
+`AgentLoop` opens a `ScriptLimitScope` around every tool call. It binds a `CancelScope` as `EvalCancelScope` - the scope of TL-Script only, not the general `CancelScope.current()` of the thread - that is cancelled when the run is cancelled, when the time limit has passed (a task of the `SchedulerService`), or when a limit for collections or nesting is exceeded. An `EvalContext` takes the `EvalCancelScope` bound when it is created; the evaluation checks it before each expression and checks each collection an expression returns (`EvalContext.enterNested`, `EvalContext.checkResult`), and neither the evaluation nor `try()` of the script catches the abort. The same check makes *Cancel* in the chat stop a running script at once instead of after it.
+
+A job or a scheduled task binds only the general scope: its script runs on after a cancel, and may catch the cancellation with `try()` to return what it got so far (see [jobs](doc:view-layer/commands)).
+
+Boundaries:
+
+- **Cooperative**: the evaluation stops between two expressions. A single long database query, or one Java function building a huge list, runs to its end before the check sees it.
+- **Per tool call**: each call gets the full time, also each call of a parallel batch.
+- **The nesting limit must stay below the stack**: one level of evaluation takes about 350 bytes of stack. With the JVM's default stack of 1 MB, an endless recursion overflows after roughly 2800 to 4200 levels depending on the shape of the script, so the default of 1000 leaves a margin of about three. An installation that runs with a smaller stack (`-Xss`) lowers `script-max-depth` in proportion - with `-Xss512k` to 500 at most.
+- **Only in agent runs**: TL-Script elsewhere (columns, derived attributes, commands, jobs) gets no limits and is not stopped by a cancel.
+- **Closures keep the scope they were made in**: a function value made outside the tool call and evaluated in it is not limited by the call; one made in the call and evaluated after it still checks the (closed, no longer cancelling) scope.
 
 ## Prompt caching
 

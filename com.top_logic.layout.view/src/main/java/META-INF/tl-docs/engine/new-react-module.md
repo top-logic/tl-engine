@@ -1,5 +1,5 @@
 ---
-description: Read when creating a module of its own for React controls - package.json, tsconfig.json, vite.config.ts with tl-react-bridge shims, the entry file, frontend-maven-plugin in the pom.xml, ClientResources registration, building and common errors.
+description: Read when creating a module of its own for React controls - package.json, tsconfig.json, vite.config.ts with tl-react-bridge shims, the entry file, frontend-maven-plugin in the pom.xml, ClientResources registration, a control taking files dropped from the desktop (FileDropSurface, useFileDrop), building and common errors.
 order: 15
 ---
 
@@ -287,6 +287,48 @@ export default MyControl;
 
 Step by step in [A new `UIElement` with a client component of its own](doc:view-layer/new-ui-element). For a full pattern see `ChartElement.java`
 and `ReactChartJsControl.java` in `com.top_logic.layout.react.chartjs`.
+
+### Files dropped on a control
+
+A control taking [files from the desktop](doc:view-layer/file-drop) implements `UploadHandler` and leaves the drop to a `FileDropSurface`:
+
+```java
+@ReactCommandHandler(value = DropSupport.CMD_FILE_DROP_PROBE, technical = true)
+void handleFileDropProbe(FileDropProbeArguments args) {
+	_fileDrops.probe(args);
+}
+
+@Override
+public DataObject handleUpload(DisplayContext context, Collection<Part> parts) {
+	_fileDrops.upload(parts);
+	return null;
+}
+```
+
+- The constructor creates it with `new FileDropSurface(this, context, this::putState)`; a control with items of its own additionally passes a `DropPlace.Resolver`, which finds the object behind the key of an item.
+- `setDeclared(…)` gives it the declared drops (`DeclaredDrop.bind(…)` for a list of `<file-drop>`s), `setCommands(…)` the commands among which it finds the uploads with `drop="true"`; `refresh()` is called when either changes.
+- `onCleanup()` calls `cleanup()`, `uploadArgumentsType()` returns `DropUploadArguments.class`, and `scriptingCommandState(…)` answers `uploadState()` for the command `UploadArguments.COMMAND_NAME`.
+
+The client connects the hook `useFileDrop` to the outermost element. `WHOLE_CONTROL` is the place of a control without items; one with items passes a function returning the key and the zone under the pointer, and marks the item with `fileDrop.itemState(key)`:
+
+```typescript
+import { useFileDrop, WHOLE_CONTROL } from 'tl-react-bridge';
+
+const fileDrop = useFileDrop(WHOLE_CONTROL);
+return (
+  <div id={controlId}
+    data-tl-state={fileDrop.rootState}
+    aria-busy={fileDrop.busy || undefined}
+    onDragOver={fileDrop.onDragOver}
+    onDragLeave={fileDrop.onDragLeave}
+    onDrop={fileDrop.onDrop}>
+    ...
+    {fileDrop.overlay}
+  </div>
+);
+```
+
+`ToolbarControl` with `TLPanel.tsx` is the pattern for a control as a whole, `DataListControl` with `TLDataList.tsx` for one with items.
 
 ## Build
 

@@ -84,6 +84,7 @@
 
 /* The outcome of a call. A state this sheet does not know stays neutral. */
 .aiTrState-COMPLETED,
+.aiTrState-DONE,
 .aiTrState-APPROVED,
 .aiTrState-COMMIT {
 	background: var(--tl-status-success-subtle);

@@ -37,7 +37,8 @@ public final class ReactActionContext extends AbstractActionContext {
 	 * @param displayContext
 	 *        The ambient {@link DisplayContext} of the request driving the resolution.
 	 * @param session
-	 *        The {@link HttpSession} of the acting user.
+	 *        The {@link HttpSession} of the acting user, or {@code null} if the interaction serves no
+	 *        request.
 	 */
 	public ReactActionContext(DisplayContext displayContext, HttpSession session) {
 		super(displayContext);

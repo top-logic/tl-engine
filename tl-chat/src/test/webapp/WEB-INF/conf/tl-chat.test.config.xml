@@ -94,6 +94,17 @@
 							<tool name="user-interaction.askUser"/>
 						</tools>
 					</agent>
+					<!--
+						Reads a file by its identifier, on the scripted model. For TestChatMessageFiles.
+					-->
+					<agent name="TestFileReader"
+						description="Delegate here to test which files the tools of a chat run get."
+					>
+						<system-prompt>You are a test agent.</system-prompt>
+						<tools>
+							<tool name="chat-file.readAttachedFile"/>
+						</tools>
+					</agent>
 				</agents>
 			</instance>
 		</config>
@@ -106,6 +117,14 @@
 					<factory name="headless-note">
 						<implementation class="com.top_logic.ai.tool.api.registry.ReflectiveToolFactory"
 							tool-class="com.top_logic.ai.chat.run.NoteTool"
+						/>
+					</factory>
+					<!--
+						Reads the content of a file. For TestChatMessageFiles.
+					-->
+					<factory name="chat-file">
+						<implementation class="com.top_logic.ai.tool.api.registry.ReflectiveToolFactory"
+							tool-class="com.top_logic.ai.chat.view.FileReadingTool"
 						/>
 					</factory>
 				</tool-factories>
@@ -130,6 +149,8 @@
 			<instance>
 				<roles>
 					<role name="TestChatReader"/>
+					<!-- May read and write a conversation of another account. For TestChatMessageFiles. -->
+					<role name="TestChatWriter"/>
 				</roles>
 			</instance>
 		</config>
@@ -139,7 +160,11 @@
 					<class name="tl.ai.execution:AgentSession">
 						<grant
 							operation="Read"
-							roles="TestChatReader"
+							roles="TestChatReader, TestChatWriter"
+						/>
+						<grant
+							operation="Write"
+							roles="TestChatWriter"
 						/>
 					</class>
 				</security-config>

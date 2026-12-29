@@ -63,7 +63,8 @@ public final class ChatWindowsInteractionListener implements InteractionListener
 	 * Creates a {@link ChatWindowsInteractionListener}.
 	 *
 	 * @param account
-	 *        The account whose windows are told; the one the run's requests are addressed to.
+	 *        The account the run's requests are addressed to. Its windows are told the end of every
+	 *        request, the windows of other accounts the end of an approval.
 	 * @param runtime
 	 *        The conversation whose observers are told; <code>null</code> for a run without a chat
 	 *        window, whose ends no window is told of.
@@ -84,10 +85,12 @@ public final class ChatWindowsInteractionListener implements InteractionListener
 			_openApprovals.remove(requestId);
 			return;
 		}
+		boolean approval = _openApprovals.remove(requestId);
 		InteractionResolvedEvent event = InteractionResolvedEvent.create()
 			.setRequestId(requestId)
-			.setOutcome(outcome(_openApprovals.remove(requestId), answer));
-		for (ChatEventHandler window : _runtime.handlersOf(_account)) {
+			.setOutcome(outcome(approval, answer));
+		// An approval stands in the transcript of whoever reads the chat, a question only with its account.
+		for (ChatEventHandler window : approval ? _runtime.handlers() : _runtime.handlersOf(_account)) {
 			try {
 				window.sendInteractionResolved(event);
 			} catch (RuntimeException ex) {

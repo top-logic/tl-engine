@@ -35,6 +35,11 @@ public class CancellationToken extends CancelScope {
 		public void cancel() {
 			// Ignored — this token cannot be cancelled.
 		}
+
+		@Override
+		public void cancel(String reason) {
+			// Ignored — this token cannot be cancelled.
+		}
 	};
 
 	@Override

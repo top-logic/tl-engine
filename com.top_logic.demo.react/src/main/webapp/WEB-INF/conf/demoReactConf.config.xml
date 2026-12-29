@@ -24,6 +24,7 @@
 					<bundle name="model.demo.calendar.messages"/>
 					<bundle name="model.demo.documents.messages"/>
 					<bundle name="model.demo.dnd.messages"/>
+					<bundle name="model.demo.files.messages"/>
 					<bundle name="model.demo.temperature.messages"/>
 					<bundle name="model.demo.process.messages"/>
 					<bundle name="model.demo.assembly.messages"/>
@@ -388,6 +389,7 @@
 					<declaration file="/WEB-INF/model/demo.calendar.model.xml"/>
 					<declaration file="/WEB-INF/model/demo.documents.model.xml"/>
 					<declaration file="/WEB-INF/model/demo.dnd.model.xml"/>
+					<declaration file="/WEB-INF/model/demo.files.model.xml"/>
 					<declaration file="/WEB-INF/model/demo.temperature.model.xml"/>
 					<declaration file="/WEB-INF/model/demo.process.model.xml"/>
 					<declaration file="/WEB-INF/model/demo.assembly.model.xml"/>
@@ -843,6 +845,28 @@
 						/>
 					</module>
 					<module name="demo.dnd">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Write"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Create"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Delete"
+							roles="demo.react.User"
+						/>
+					</module>
+					<module name="demo.files">
 						<grant
 							inherit="true"
 							operation="Read"
@@ -1728,6 +1752,27 @@
 						<rule id="DndNotesOfUsers"
 							inherit="true"
 							meta-element="demo.dnd:Note"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="FileFoldersOfUsers"
+							inherit="true"
+							meta-element="demo.files:Folder"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="FileDocumentsOfUsers"
+							inherit="true"
+							meta-element="demo.files:Document"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="FilePinsOfUsers"
+							inherit="true"
+							meta-element="demo.files:Pin"
 							role="demo.react.User"
 						>
 							<group-with-name name="user"/>

@@ -8,6 +8,8 @@ package com.top_logic.layout.react.control;
 import java.io.StringWriter;
 import java.util.Map;
 
+import jakarta.servlet.http.HttpServletRequest;
+
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.col.Maybe;
 import com.top_logic.basic.config.ConfigurationDescriptor;
@@ -298,7 +300,9 @@ public final class ScriptingModelKey {
 	 */
 	private static ActionContext newActionContext() {
 		DisplayContext displayContext = DefaultDisplayContext.getDisplayContext();
-		return new ReactActionContext(displayContext, displayContext.asRequest().getSession());
+		HttpServletRequest request = displayContext.asRequest();
+		// An interaction that serves no request has no HTTP session, which few names need.
+		return new ReactActionContext(displayContext, request == null ? null : request.getSession());
 	}
 
 	/**

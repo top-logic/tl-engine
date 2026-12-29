@@ -161,6 +161,9 @@ public final class RunRecording implements AgentEventListener {
 		if (log == null) {
 			return create(agentName, session, parentExecution, runHandle, null, () -> () -> null, downstream);
 		}
+		if (session != null) {
+			log.setFiles(AgentExecutionStore.filesOf(session));
+		}
 		return create(agentName, session, parentExecution, runHandle, () -> transcriptOf(log, turnsBefore),
 			() -> finalTranscript(log, turnsBefore), downstream);
 	}

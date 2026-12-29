@@ -9,12 +9,15 @@
 	reachable through "viewDocument", which loads a "tl.core:Binary" attribute into a model's context,
 	so "who may read one" is not a question this module may leave to whoever deploys it.
 
-	THE POLICY: the owner, plus administrators. A binary whose owner cannot be resolved - one an
-	unattended run captured, with no Person to name - is readable by administrators and by code
-	running in a system context, and by nobody else. That is the safe direction rather than an
-	oversight: an orphan with undefined access is the one outcome this policy must not produce.
+	THE POLICY: the owner, whoever may read the conversation the binary belongs to, and administrators.
+	The conversation shows the binary, so there is no restriction of its own for its readers. A binary
+	whose owner cannot be resolved - one an unattended run captured, with no Person to name - belongs to
+	a conversation without an owner: without a right on that conversation, it is readable by
+	administrators and by code running in a system context, and by nobody else. That is the safe
+	direction rather than an oversight: an orphan with undefined access is the one outcome this policy
+	must not produce.
 
-	HOW IT IS BUILT, in the three pieces below. None of them is a check of its own: the enforcement
+	HOW IT IS BUILT, in the four pieces below. None of them is a check of its own: the enforcement
 	is the engine's "ModelAccessRights", which "ViewDocumentTool" asks through
 	"ModelSecurity.canRead", so this file only says which roles that check is to find.
 
@@ -30,6 +33,9 @@
 	     a type with no grant for an operation resolves to an empty role set and every check against
 	     it is false, so nothing here has to write a denial, and Write, Delete and Create stay with
 	     the administrators they are already with.
+	  4. The <access-parent> of each type lets the conversation decide about Read as well: the session
+	     that holds the screenshot (AgentSession#screenshots), or each session the page was read in
+	     (AgentSession#archivedPages). <self/> keeps the grants of 3 beside it.
 
 	Administrators and code in a system context bypass the check above all of this
 	(SecurityConfigurationService.isAllowedBypass), which is where the "plus administrators" half of
@@ -37,8 +43,10 @@
 	it.
 
 	AN INSTALLATION THAT WANTS A WIDER RULE states one: add its own role to the grants below, or a
-	role rule of its own that puts "AiBinaryOwner" on the objects a reporting role is to reach. It
-	never has to narrow anything here, because nothing here grants more than ownership.
+	role rule of its own that puts "AiBinaryOwner" on the objects a reporting role is to reach. One that
+	wants a type to stay with its owner lets the type decide for itself,
+	<access-parent><self config:override="true"/></access-parent>. Without config:override, the entry is
+	merged into the one below and changes nothing.
 
 	See the developer article ai/security/administration (the shipped read policy for perceivable
 	binaries) and ai/chat-ui (screenshots).
@@ -54,8 +62,8 @@
 					-->
 					<role name="AiBinaryOwner">
 						<description>
-							<en>The owner of a perceivable binary stored by the AI module: a captured screenshot, a saved cookie pool or an archived web page. The role is derived per object from that object's owner, and grants read access to that one object; nobody holds it globally, and an object with no owner has no holder at all.</en>
-							<de>Der Eigentümer eines wahrnehmbaren Binärobjekts des KI-Moduls: eines aufgenommenen Screenshots, eines gespeicherten Cookie-Pools oder einer archivierten Webseite. Die Rolle wird je Objekt aus dessen Eigentümer abgeleitet und erlaubt den Lesezugriff auf genau dieses Objekt; global hält sie niemand, und ein Objekt ohne Eigentümer hat keinen Rolleninhaber.</de>
+							<en>The owner of a perceivable binary stored by the AI module: a captured screenshot, a saved cookie pool or an archived web page. The role is derived per object from that object's owner, and grants read access to that one object; nobody holds it globally, and an object with no owner has no holder at all. Whoever may read a conversation reads its screenshots and archived web pages as well, without this role.</en>
+							<de>Der Eigentümer eines wahrnehmbaren Binärobjekts des KI-Moduls: eines aufgenommenen Screenshots, eines gespeicherten Cookie-Pools oder einer archivierten Webseite. Die Rolle wird je Objekt aus dessen Eigentümer abgeleitet und erlaubt den Lesezugriff auf genau dieses Objekt; global hält sie niemand, und ein Objekt ohne Eigentümer hat keinen Rolleninhaber. Wer eine Unterhaltung lesen darf, liest auch ihre Screenshots und archivierten Webseiten, ohne diese Rolle zu haben.</de>
 						</description>
 					</role>
 				</roles>
@@ -88,8 +96,7 @@
 						</rule>
 
 						<!--
-							An archived web page is the account's whose run read it, and the
-							chat window asks the same before it shows the copy (PageArchive.mayRead).
+							An archived web page is the account's whose run read it.
 						-->
 						<rule id="tl.ai.archivedpage.owner"
 							inherit="true"
@@ -120,6 +127,16 @@
 							operation="Read"
 							roles="AiBinaryOwner"
 						/>
+						<access-parent>
+							<any-of>
+								<!-- The owner of the screenshot. -->
+								<self/>
+								<referer
+									operations="Read"
+									reference="tl.ai.execution:AgentSession#screenshots"
+								/>
+							</any-of>
+						</access-parent>
 					</class>
 					<class name="tl.ai.execution:ArchivedPage">
 						<grant
@@ -127,6 +144,16 @@
 							operation="Read"
 							roles="AiBinaryOwner"
 						/>
+						<access-parent>
+							<any-of>
+								<!-- The account whose run read the page, also of a copy no conversation is recorded for. -->
+								<self/>
+								<referer
+									operations="Read"
+									reference="tl.ai.execution:AgentSession#archivedPages"
+								/>
+							</any-of>
+						</access-parent>
 					</class>
 				</security-config>
 			</instance>

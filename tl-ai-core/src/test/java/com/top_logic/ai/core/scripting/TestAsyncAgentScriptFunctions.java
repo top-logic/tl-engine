@@ -8,6 +8,7 @@ package com.top_logic.ai.core.scripting;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
@@ -232,6 +233,26 @@ public class TestAsyncAgentScriptFunctions extends BasicTestCase {
 		assertEquals("handle must resolve to the top-level run's answer", RESPONSE,
 			AIScriptFunctions.agentRunResult(sessionId, false));
 		assertEquals(TRANSCRIPT, AIScriptFunctions.agentRunTranscript(sessionId, false));
+	}
+
+	/**
+	 * A run that waits for a worker reads as running and has no answer yet, by its session and by the run
+	 * itself, and can be cancelled.
+	 */
+	public void testWaitingRun() {
+		AgentSession session = _store.createSession(SessionKind.CHAT, null, "waiting-run");
+		String sessionId = KBUtils.getWrappedObjectName(session).toString();
+		AgentExecution waiting = _store.recordWaitingRun(session, "test-agent",
+			new AgentExecutionStore.WaitingMessage(null, List.of(), files -> turns().get(0),
+				AgentExecutionStore.WaitingMessage.KEEP_ALL, Set.of()));
+		advance();
+
+		for (Object handle : List.of(sessionId, waiting)) {
+			assertEquals(ExecutionStatus.RUNNING.name(), AIScriptFunctions.agentRunStatus(handle, false));
+			assertNull(AIScriptFunctions.agentRunResult(handle, false));
+			assertNull(AIScriptFunctions.agentRunError(handle, false));
+		}
+		assertTrue(AIScriptFunctions.agentRunCancel(sessionId, false));
 	}
 
 	/**

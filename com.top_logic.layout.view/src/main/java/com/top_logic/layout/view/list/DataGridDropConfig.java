@@ -20,8 +20,8 @@ import com.top_logic.layout.view.dnd.DropConfig;
  * </p>
  */
 @TagName(DropConfig.TAG_NAME)
-public interface DataGridDropConfig extends DropConfig {
+public interface DataGridDropConfig extends DropConfig, DataGridDropOperationConfig {
 
-	// The drop onto a cell of a grid, a cell being the only place a grid takes a drop at.
+	// Pure combination of a drop and the drops of the element.
 
 }

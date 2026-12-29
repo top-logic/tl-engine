@@ -65,6 +65,7 @@ Alle Leser laden über denselben Upload-Kanal hoch; der Name des Teils im `multi
 | Attribut | Wann |
 |---|---|
 | `aria-busy="true"` | am `tl-button`, solange hochgeladen wird; der Knopf ist dabei `disabled`. |
+| `data-tl-state~="drop-possible"`, `~="drop-onto"`, `~="drop-refused"` | an der Hülle `tl-upload` des Upload-Knopfs, der auf ihn gezogene Dateien annimmt (`drag.contract.md`); der Rahmen folgt der Ecke des Knopfs. |
 | `data-tl-state="dragover"` | an `tl-file-upload`, an der `tl-chip-group` von `TLFileChips` oder an der hochladenden `tl-value-list`, solange eine Datei darüber gezogen wird. |
 | `data-tl-state~="compact"` | an der `tl-chip-group` von `TLFileChips` bei `compact`. |
 | `disabled` | am `tl-button`: `TLUploadButton` mit `disabled` oder während des Hochladens. |

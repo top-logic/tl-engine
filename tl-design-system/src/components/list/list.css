@@ -104,18 +104,19 @@
 }
 .tl-list__item[hidden] { display: none; }
 
-.tl-list__item:not([data-tl-state~="locked"]):hover {
+/* Die Flächen eines Eintrags stehen in :where: eine Datei, die auf ihn gezogen wird, färbt ihn (drag.css). */
+:where(.tl-list__item:not([data-tl-state~="locked"]):hover) {
   background: var(--tl-surface-interactive-hover);
 }
 
 /* Gewählt: Markenton und Kante (innerer Schatten an der Anfangsseite in LTR, kein border-left), wie im Baum und in der
    Sidebar; Zeigen auf den gewählten Eintrag hebt die Fläche eine Stufe. */
-.tl-list__item:has(> .tl-list__main[aria-current="true"]) {
+:where(.tl-list__item:has(> .tl-list__main[aria-current="true"])) {
   background: var(--tl-surface-selected);
   box-shadow: inset var(--tl-border-width-accent) 0 0 0 var(--tl-border-selected);
 }
 
-.tl-list__item:has(> .tl-list__main[aria-current="true"]):hover {
+:where(.tl-list__item:has(> .tl-list__main[aria-current="true"]):hover) {
   background: var(--tl-surface-selected-hover);
 }
 

@@ -12,6 +12,7 @@ import java.util.List;
 import junit.framework.TestCase;
 
 import com.top_logic.ai.core.message.ContentPart;
+import com.top_logic.ai.core.message.FileContent;
 import com.top_logic.ai.core.message.ImageContent;
 import com.top_logic.ai.core.message.Message;
 import com.top_logic.ai.core.message.PdfContent;
@@ -65,6 +66,22 @@ public class TestMessageSerializer extends TestCase {
 		assertNamesUnknown("{\"type\":\"user\",\"id\":\"u1\",\"timestamp\":1000,\"userData\":{\"content\":["
 			+ "{\"type\":\"pdf\",\"data\":\"JVBERi0=\",\"mediaType\":\"application/pdf\"},"
 			+ "{\"type\":\"image\",\"url\":\"data:image/png;base64,AAAA\",\"mediaType\":\"image/png\"}]}}");
+	}
+
+	/** Of a stored file only the reference is written, never its content; it is read as a reference. */
+	public void testStoredFilesAreWrittenAsReference() throws IOException {
+		FileContent csv = new FileContent("AgentFile:3", "data.csv", "text/csv", 17);
+		UserMessage message = new UserMessage("u1", T0, List.of(
+			new PdfContent("JVBERi0=", "application/pdf", "offer.pdf", "AgentFile:1"),
+			new ImageContent("data:image/png;base64,AAAA", "image/png", null, "AgentFile:2"), csv));
+
+		String json = write(message);
+
+		assertFalse(json, json.contains("JVBERi0") || json.contains("AAAA"));
+		assertEquals(List.of(
+			new FileContent("AgentFile:1", "offer.pdf", "application/pdf", FileContent.UNKNOWN_SIZE),
+			new FileContent("AgentFile:2", null, "image/png", FileContent.UNKNOWN_SIZE), csv),
+			((UserMessage) MessageSerializer.fromDto(read(json))).content());
 	}
 
 	private static void assertNamesUnknown(String json) throws IOException {

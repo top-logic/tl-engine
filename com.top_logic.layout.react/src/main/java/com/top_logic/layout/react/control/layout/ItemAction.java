@@ -8,6 +8,8 @@ package com.top_logic.layout.react.control.layout;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import com.top_logic.layout.react.control.upload.FileChooserDisplay;
+
 /**
  * What activating an element of a layout offers - an item of an activatable
  * {@link ReactLayoutControl}, a tile of a {@link ReactDashboardControl}: the name the element is
@@ -26,8 +28,11 @@ import java.util.Map;
  * @param tooltip
  *        The text explaining the activation - why it is refused, for a disabled one; {@code null}
  *        for none.
+ * @param fileChooser
+ *        The file chooser the activation opens, for a command that uploads files; {@code null} for
+ *        none.
  */
-public record ItemAction(String label, boolean disabled, String tooltip) {
+public record ItemAction(String label, boolean disabled, String tooltip, FileChooserDisplay fileChooser) {
 
 	/** State key holding the {@link #label()}. */
 	public static final String LABEL = "label";
@@ -39,6 +44,19 @@ public record ItemAction(String label, boolean disabled, String tooltip) {
 	public static final String TOOLTIP = "tooltip";
 
 	/**
+	 * State key holding the {@link FileChooserDisplay#toState() state} of the {@link #fileChooser()},
+	 * absent for none.
+	 */
+	public static final String FILE_CHOOSER = "fileChooser";
+
+	/**
+	 * Creates an {@link ItemAction} that uploads no files.
+	 */
+	public ItemAction(String label, boolean disabled, String tooltip) {
+		this(label, disabled, tooltip, null);
+	}
+
+	/**
 	 * The client state of this action.
 	 */
 	public Map<String, Object> toState() {
@@ -46,6 +64,9 @@ public record ItemAction(String label, boolean disabled, String tooltip) {
 		result.put(LABEL, label);
 		result.put(DISABLED, Boolean.valueOf(disabled));
 		result.put(TOOLTIP, tooltip);
+		if (fileChooser != null) {
+			result.put(FILE_CHOOSER, fileChooser.toState());
+		}
 		return result;
 	}
 

@@ -234,20 +234,22 @@ public class FlowDiagramElement implements UIElement {
 		 *
 		 * <p>
 		 * A drop is made onto a node or on the diagram as a whole, see
-		 * {@link FlowDropConfig#getTarget()}. A node is the innermost box under the pointer that is
+		 * {@link FlowDropOperationConfig#getTarget()}. A node is the innermost box under the pointer that is
 		 * a drop region ({@code reactFlowDropRegion}) or has a user object; the user object is the
 		 * target of the drop, and a drop region without one stands for the diagram as a whole. The
 		 * point of the drop is the argument {@value DropArguments#X} / {@value DropArguments#Y}:
 		 * relative to the upper left corner of the node, or to the origin of the diagram, in diagram
 		 * units independent of zoom and scrolling - so that an action can place a new node exactly
 		 * where the drop was made. A drop is applied by the first declared entry that accepts it.
-		 * Empty (default) leaves the diagram accepting no drop.
+		 * Beside a {@code <drop>} taking objects dragged out of another element, the entries may be a
+		 * {@code <file-drop>} taking files dragged from outside the browser. Empty (default) leaves
+		 * the diagram accepting no drop.
 		 * </p>
 		 */
 		@Name(DROPS)
 		@DefaultContainer
 		@TreeProperty
-		List<FlowDropConfig> getDrops();
+		List<FlowDropOperationConfig> getDrops();
 
 		/**
 		 * A {@link #getDrops() drop} runs its actions with the {@link DropArguments arguments} of

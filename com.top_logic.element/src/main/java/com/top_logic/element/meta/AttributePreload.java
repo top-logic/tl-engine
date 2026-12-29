@@ -201,7 +201,8 @@ public final class AttributePreload implements PreloadOperation {
 			StorageImplementation storage = AttributeOperations.getStorageImplementation(part);
 			if (storage instanceof AttributeWithFallbackStorage withFallback) {
 				add(withFallback.getStorageAttr(), reverse);
-				if (withFallback.canInherit()) {
+				// The types of the objects referring to the preloaded objects are not known.
+				if (withFallback.canInherit(reverse ? null : _type)) {
 					add(withFallback.getFallbackAttr(), reverse);
 				}
 			} else if (storage instanceof ReverseStorage<?> inverse) {

@@ -5,6 +5,7 @@
  */
 package test.com.top_logic.layout.view.form;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Date;
 import java.util.List;
@@ -41,6 +42,8 @@ import com.top_logic.layout.react.state.FormFieldState;
 import com.top_logic.layout.view.form.AttributeFieldControl;
 import com.top_logic.layout.view.form.FallbackPlaceholder;
 import com.top_logic.layout.view.form.FieldControlService;
+import com.top_logic.layout.view.form.TLObjectOverlay;
+import com.top_logic.model.TLClass;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLEnumeration;
 import com.top_logic.model.TLModule;
@@ -84,6 +87,18 @@ public class TestFallbackFieldKinds extends AbstractTicketFormTest {
 	/** A boolean attribute storing its explicit value as boolean, which is never empty. */
 	private static final String ARCHIVED = "archived";
 
+	/**
+	 * A boolean attribute of a more general type, which stores its explicit value as boolean. The type
+	 * of the ticket overrides the storage attribute as tristate.
+	 */
+	private static final String PINNED = "pinned";
+
+	/**
+	 * A text attribute of a more general type. The type of the ticket overrides the storage attribute
+	 * with an attribute that has a fallback itself.
+	 */
+	private static final String NOTE = "note";
+
 	private static final String CUSTOM = "custom";
 
 	private static final String DEFAULT = "default";
@@ -123,6 +138,16 @@ public class TestFallbackFieldKinds extends AbstractTicketFormTest {
 				TLModelUtil.addDatatype(module, module, "Tristate", Kind.TRISTATE, directMapping(Boolean.class));
 			addWithFallback(URGENT, flag, tristate, false);
 			addWithFallback(ARCHIVED, flag, false);
+
+			TLClass general = TLModelUtil.addClass(module, "General");
+			general.setAbstract(true);
+			_ticketType.getGeneralizations().add(general);
+			addWithFallback(general, PINNED, flag, flag, false);
+			general.getPart(custom(PINNED)).setAbstract(true);
+			TLModelUtil.addProperty(_ticketType, custom(PINNED), tristate);
+			addWithFallback(general, NOTE, text, text, false);
+			general.getPart(custom(NOTE)).setAbstract(true);
+			addWithFallback(custom(NOTE), text, false);
 		} catch (Exception ex) {
 			throw new RuntimeException(ex);
 		}
@@ -136,14 +161,19 @@ public class TestFallbackFieldKinds extends AbstractTicketFormTest {
 		addWithFallback(name, type, type, multiple);
 	}
 
-	/**
-	 * Adds the attribute of the given name with a fallback and its fallback attribute, both of the
-	 * given type, and its storage attribute of the given storage type.
-	 */
 	private void addWithFallback(String name, TLType type, TLType storageType, boolean multiple) {
-		TLModelUtil.addProperty(_ticketType, custom(name), storageType).setMultiple(multiple);
-		TLModelUtil.addProperty(_ticketType, fallback(name), type).setMultiple(multiple);
-		TLStructuredTypePart part = TLModelUtil.addProperty(_ticketType, name, type);
+		addWithFallback(_ticketType, name, type, storageType, multiple);
+	}
+
+	/**
+	 * Adds to the given owner the attribute of the given name with a fallback and its fallback
+	 * attribute, both of the given type, and its storage attribute of the given storage type.
+	 */
+	private static void addWithFallback(TLClass owner, String name, TLType type, TLType storageType,
+			boolean multiple) {
+		TLModelUtil.addProperty(owner, custom(name), storageType).setMultiple(multiple);
+		TLModelUtil.addProperty(owner, fallback(name), type).setMultiple(multiple);
+		TLStructuredTypePart part = TLModelUtil.addProperty(owner, name, type);
 		part.setMultiple(multiple);
 		part.setAnnotation(fallbackStorage(custom(name), fallback(name)));
 		// A part of a transient model does not initialize its storage.
@@ -310,6 +340,58 @@ public class TestFallbackFieldKinds extends AbstractTicketFormTest {
 		_form.executeSave();
 		assertNull(_ticket.tValueByName(custom(URGENT)));
 		assertEquals(Boolean.TRUE, _ticket.tValueByName(URGENT));
+	}
+
+	/**
+	 * The storage attribute as the type of the edited object defines it decides whether a field shows
+	 * an inherited value.
+	 */
+	public void testBooleanStorageOfType() {
+		_ticket.tUpdateByName(fallback(PINNED), Boolean.TRUE);
+		AttributeFieldControl field = field(PINNED);
+		_form.enterEditMode();
+
+		ReactCheckboxControl box = (ReactCheckboxControl) field.getInnerControl();
+		assertEquals(Boolean.TRUE, box.scriptingScalarState().get(CheckboxState.TRI_STATE__PROP));
+		assertNull(model(field).getValue());
+		assertNotNull(placeholder(field));
+		assertEquals(CSS_FALLBACK, field.getChromeControl().getCssClass());
+
+		model(field).setValue(Boolean.FALSE);
+		assertEquals(CSS_EXPLICIT, field.getChromeControl().getCssClass());
+		reset(field);
+		assertNull(model(field).getValue());
+
+		_form.executeSave();
+		assertEquals(Boolean.TRUE, _ticket.tValueByName(PINNED));
+	}
+
+	/**
+	 * An overlay buffers an explicit value where the storage attribute of the type of the edited
+	 * object keeps it.
+	 */
+	public void testStorageAttributeWithFallback() {
+		_ticket.tUpdateByName(fallback(NOTE), "inherited");
+		TLStructuredTypePart note = _ticketType.getPart(NOTE);
+		TLObjectOverlay overlay = TLObjectOverlay.newOverlay(_ticket);
+		List<String> changes = new ArrayList<>();
+		overlay.addValueChangeListener((source, part, oldValue, newValue) -> changes.add(part.getName()));
+		assertEquals("inherited", overlay.tValue(note));
+
+		overlay.tUpdate(note, "own");
+		assertEquals("own", overlay.tValue(note));
+		assertTrue(overlay.isChanged(note));
+		assertEquals(Set.of(custom(custom(NOTE)), custom(NOTE), NOTE), Set.copyOf(changes));
+
+		overlay.revert(note);
+		assertEquals("inherited", overlay.tValue(note));
+		assertFalse(overlay.isChanged(note));
+		assertFalse(overlay.isDirty());
+
+		overlay.tUpdate(note, "own");
+		overlay.apply();
+		assertEquals("own", _ticket.tValue(note));
+		assertEquals("own", _ticket.tValueByName(custom(custom(NOTE))));
 	}
 
 	/**

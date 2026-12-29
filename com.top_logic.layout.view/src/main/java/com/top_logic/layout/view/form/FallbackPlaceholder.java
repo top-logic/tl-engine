@@ -14,6 +14,7 @@ import com.top_logic.layout.react.control.form.ReactFormFieldControl;
 import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
 import com.top_logic.layout.view.model.ReadValues;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.fallback.StorageWithFallback;
 import com.top_logic.model.form.OverlayLookup;
@@ -63,8 +64,8 @@ import com.top_logic.model.form.TracingScope;
  * </p>
  *
  * <p>
- * An attribute that {@link StorageWithFallback#canInherit() cannot inherit} a value always counts as
- * having an explicit value. Its field shows no inherited value and offers no reset.
+ * An attribute that {@link StorageWithFallback#canInherit(TLStructuredType) cannot inherit} a value
+ * always counts as having an explicit value. Its field shows no inherited value and offers no reset.
  * </p>
  *
  * <p>
@@ -217,8 +218,8 @@ public class FallbackPlaceholder {
 			return null;
 		}
 
-		boolean inherits = storage.canInherit();
-		boolean explicit = !storage.usesFallback(storage.getExplicitValue(object, part));
+		boolean inherits = storage.canInherit(object.tType());
+		boolean explicit = !storage.usesFallback(object, storage.getExplicitValue(object, part));
 
 		Object fallback = null;
 		if (inherits && _model.isEditable()) {
@@ -230,7 +231,7 @@ public class FallbackPlaceholder {
 		} else {
 			_dependencies = new ReadAttributes();
 		}
-		return new Fallback(storage, explicit, fallback);
+		return new Fallback(storage, inherits, explicit, fallback);
 	}
 
 	private void show(Fallback fallback) {
@@ -242,7 +243,7 @@ public class FallbackPlaceholder {
 		StorageWithFallback storage = fallback.storage();
 		setFallbackValue(fallback.value());
 		_chrome.setStateCssClass(explicit ? storage.getCssExplicit() : storage.getCssFallback());
-		_chrome.setResetAction(explicit && storage.canInherit() && _model.isEditable() ? this::reset : null);
+		_chrome.setResetAction(explicit && fallback.inherits() && _model.isEditable() ? this::reset : null);
 		_applied = true;
 	}
 
@@ -297,13 +298,15 @@ public class FallbackPlaceholder {
 	 *
 	 * @param storage
 	 *        The storage of the attribute.
+	 * @param inherits
+	 *        Whether the fallback value applies to the object without explicit value.
 	 * @param explicit
 	 *        Whether the attribute has an explicit value.
 	 * @param value
 	 *        The inherited value an editable field shows, {@code null} for a field that is not
 	 *        editable or an attribute that cannot inherit a value.
 	 */
-	private record Fallback(StorageWithFallback storage, boolean explicit, Object value) {
+	private record Fallback(StorageWithFallback storage, boolean inherits, boolean explicit, Object value) {
 		// Pure data.
 	}
 

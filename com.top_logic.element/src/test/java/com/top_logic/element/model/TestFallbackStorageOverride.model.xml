@@ -1,0 +1,247 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
+	<modules>
+		<module name="com.top_logic.element.model.TestFallbackStorageOverride">
+			<types>
+				<class name="Target">
+					<annotations>
+						<table name="TestObject"/>
+					</annotations>
+					<attributes/>
+				</class>
+				<class name="Base"
+					abstract="true"
+				>
+					<annotations>
+						<table name="TestObject"/>
+					</annotations>
+					<attributes>
+						<property name="textStorage"
+							abstract="true"
+							type="tl.core:String"
+						/>
+						<property name="textFallback"
+							abstract="true"
+							type="tl.core:String"
+						/>
+						<property name="text"
+							type="tl.core:String"
+						>
+							<annotations>
+								<storage-algorithm>
+									<fallback-storage
+										fallback-attribute="textFallback"
+										storage-attribute="textStorage"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</property>
+						<property name="checkedStorage"
+							abstract="true"
+							type="tl.core:String"
+						/>
+						<property name="checkedFallback"
+							type="tl.core:String"
+						/>
+						<property name="checked"
+							type="tl.core:String"
+						>
+							<annotations>
+								<storage-algorithm>
+									<fallback-storage
+										fallback-attribute="checkedFallback"
+										storage-attribute="checkedStorage"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</property>
+						<reference name="refStorage"
+							abstract="true"
+							multiple="true"
+							type="Target"
+						/>
+						<reference name="refFallback"
+							multiple="true"
+							type="Target"
+						/>
+						<reference name="ref"
+							multiple="true"
+							type="Target"
+						>
+							<annotations>
+								<storage-algorithm>
+									<fallback-storage
+										fallback-attribute="refFallback"
+										storage-attribute="refStorage"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</reference>
+						<property name="flagStorage"
+							abstract="true"
+							type="tl.core:Boolean"
+						/>
+						<property name="flagFallback"
+							type="tl.core:Boolean"
+						>
+							<annotations>
+								<storage-algorithm>
+									<implementation class="com.top_logic.element.model.TestFallbackStorageOverride$MarkedStorage"/>
+								</storage-algorithm>
+							</annotations>
+						</property>
+						<property name="flag"
+							type="tl.core:Boolean"
+						>
+							<annotations>
+								<storage-algorithm>
+									<fallback-storage
+										fallback-attribute="flagFallback"
+										storage-attribute="flagStorage"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</property>
+						<property name="computed"
+							type="tl.core:Boolean"
+						>
+							<annotations>
+								<storage-algorithm>
+									<implementation class="com.top_logic.element.model.TestFallbackStorageOverride$ComputedStorage"/>
+								</storage-algorithm>
+							</annotations>
+						</property>
+						<property name="computedFlag"
+							type="tl.core:Boolean"
+						>
+							<annotations>
+								<storage-algorithm>
+									<fallback-storage
+										fallback-attribute="computed"
+										storage-attribute="flagStorage"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</property>
+						<property name="filledStorage"
+							abstract="true"
+							type="tl.core:Boolean"
+						/>
+						<property name="filled"
+							type="tl.core:Boolean"
+						>
+							<annotations>
+								<storage-algorithm>
+									<fallback-storage
+										fallback-attribute="computed"
+										storage-attribute="filledStorage"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</property>
+					</attributes>
+				</class>
+				<class name="Holder">
+					<generalizations>
+						<generalization type="Base"/>
+					</generalizations>
+					<annotations>
+						<table name="TestObject"/>
+					</annotations>
+					<attributes>
+						<property name="textStorage"
+							override="true"
+							type="tl.core:String"
+						/>
+						<property name="textFallback"
+							override="true"
+							type="tl.core:String"
+						/>
+						<property name="checkedStorage"
+							override="true"
+							type="tl.core:String"
+						>
+							<annotations>
+								<storage-algorithm>
+									<implementation class="com.top_logic.element.model.TestFallbackStorageOverride$CheckedStorage"/>
+								</storage-algorithm>
+							</annotations>
+						</property>
+						<reference name="refStorage"
+							override="true"
+							type="Target"
+						/>
+						<property name="flagStorage"
+							override="true"
+							type="tl.core:Boolean"
+						/>
+						<property name="filledStorage"
+							override="true"
+							type="tl.core:Boolean"
+						/>
+					</attributes>
+				</class>
+				<class name="OtherHolder">
+					<generalizations>
+						<generalization type="Base"/>
+					</generalizations>
+					<annotations>
+						<table name="TestObject"/>
+					</annotations>
+					<attributes>
+						<property name="textStorage"
+							override="true"
+							type="tl.core:String"
+						>
+							<annotations>
+								<storage-algorithm>
+									<fallback-storage
+										fallback-attribute="deepFallback"
+										storage-attribute="deepStorage"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</property>
+						<property name="deepStorage"
+							type="tl.core:String"
+						/>
+						<property name="deepFallback"
+							type="tl.core:String"
+						/>
+						<property name="textFallback"
+							override="true"
+							type="tl.core:String"
+						/>
+						<property name="checkedStorage"
+							override="true"
+							type="tl.core:String"
+						/>
+						<reference name="refStorage"
+							override="true"
+							type="Target"
+						/>
+						<property name="flagStorage"
+							override="true"
+							type="tl.core:Boolean"
+						>
+							<annotations>
+								<storage-algorithm>
+									<primitive-storage>
+										<storage-mapping class="com.top_logic.element.meta.kbbased.storage.mappings.DirectMapping"
+											application-type="java.lang.Boolean"
+										/>
+									</primitive-storage>
+								</storage-algorithm>
+							</annotations>
+						</property>
+						<property name="filledStorage"
+							override="true"
+							type="tl.core:Boolean"
+						/>
+					</attributes>
+				</class>
+			</types>
+		</module>
+	</modules>
+</model>

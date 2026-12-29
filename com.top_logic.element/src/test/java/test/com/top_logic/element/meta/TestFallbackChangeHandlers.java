@@ -156,10 +156,10 @@ public class TestFallbackChangeHandlers extends TestWithModelExtension {
 		for (String type : List.of(HOLDER, OTHER_HOLDER)) {
 			TLObject object = create(type);
 
-			update(object, NUMBER + STORAGE_SUFFIX, 1);
+			update(object, NUMBER, 1);
 			assertCalls(new Call(object, NUMBER, null, 1));
 
-			update(object, NUMBER + STORAGE_SUFFIX, null);
+			update(object, NUMBER, null);
 			assertCalls(new Call(object, NUMBER, 1, null));
 
 			update(object, NUMBER + FALLBACK_SUFFIX, 2);

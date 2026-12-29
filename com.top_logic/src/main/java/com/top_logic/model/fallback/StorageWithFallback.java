@@ -9,7 +9,9 @@ import com.top_logic.basic.col.Sink;
 import com.top_logic.basic.util.Utils;
 import com.top_logic.model.StorageDetail;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.cache.TLModelCacheService;
 import com.top_logic.model.form.OverlayLookup;
 import com.top_logic.model.form.TracingScope;
 import com.top_logic.model.util.Pointer;
@@ -97,10 +99,41 @@ public interface StorageWithFallback extends StorageDetail {
 	 * offer an inherited value then.
 	 * </p>
 	 *
+	 * <p>
+	 * A type can override the storage attribute. The result is <code>true</code>, if the fallback
+	 * value can apply to the objects of at least one type. Use {@link #canInherit(TLStructuredType)},
+	 * if the type of the object is known.
+	 * </p>
+	 *
 	 * @see StorageDetail#canHoldNoValue(TLStructuredTypePart)
 	 */
 	default boolean canInherit() {
 		TLStructuredTypePart storageAttr = getStorageAttr();
+		return storageAttr.getStorageImplementation().canHoldNoValue(storageAttr);
+	}
+
+	/**
+	 * Whether an object of exactly the given type can be without an explicit value, so that the
+	 * fallback value applies to it.
+	 *
+	 * <p>
+	 * The {@link #getStorageAttr() storage attribute} is used as the given type defines it.
+	 * </p>
+	 *
+	 * @param type
+	 *        The type of the object, <code>null</code> if it is not known.
+	 *
+	 * @see #canInherit()
+	 */
+	default boolean canInherit(TLStructuredType type) {
+		if (type == null) {
+			return canInherit();
+		}
+		TLStructuredTypePart storageAttr =
+			TLModelCacheService.getOperations().getPartAccess(type, getStorageAttr()).getPart();
+		if (storageAttr == null) {
+			return canInherit();
+		}
 		return storageAttr.getStorageImplementation().canHoldNoValue(storageAttr);
 	}
 
@@ -110,13 +143,26 @@ public interface StorageWithFallback extends StorageDetail {
 	 *
 	 * <p>
 	 * The fallback value applies, if the explicit value is empty and the attribute
-	 * {@link #canInherit() can inherit} its value.
+	 * {@link #canInherit(TLStructuredType) can inherit} its value in the type of the object.
 	 * </p>
 	 *
+	 * @param object
+	 *        The object having the attribute.
 	 * @param explicitValue
 	 *        The {@link #getExplicitValue(TLObject, TLStructuredTypePart) explicit value} of the
 	 *        object.
 	 */
+	default boolean usesFallback(TLObject object, Object explicitValue) {
+		return Utils.isEmpty(explicitValue) && canInherit(object.tType());
+	}
+
+	/**
+	 * Whether the fallback value can be the value of some object with the given explicit value.
+	 *
+	 * @deprecated Use {@link #usesFallback(TLObject, Object)}: The type of the object decides whether
+	 *             the fallback value applies.
+	 */
+	@Deprecated
 	default boolean usesFallback(Object explicitValue) {
 		return Utils.isEmpty(explicitValue) && canInherit();
 	}

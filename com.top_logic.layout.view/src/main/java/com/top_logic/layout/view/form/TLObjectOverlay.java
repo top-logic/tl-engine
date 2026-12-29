@@ -109,7 +109,8 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 
 	/**
 	 * The attributes with a {@link StorageWithFallback} of the type of this overlay, indexed by the
-	 * definition of their {@link StorageWithFallback#getStorageAttr() storage attribute}.
+	 * definition of their {@link StorageWithFallback#getStorageAttr() storage attribute}, and of the
+	 * storage attribute of a storage attribute that has a fallback itself.
 	 *
 	 * <p>
 	 * Computed on first use, see {@link #withFallbackToAnnounce(TLStructuredTypePart)}.
@@ -347,8 +348,17 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 		if (_withFallback == null) {
 			Map<TLStructuredTypePart, List<TLStructuredTypePart>> index = new HashMap<>();
 			for (TLStructuredTypePart part : tType().getAllParts()) {
-				if (part.getStorageImplementation() instanceof StorageWithFallback fallback) {
-					index.computeIfAbsent(fallback.getStorageAttr().getDefinition(), x -> new ArrayList<>()).add(part);
+				// The storage attribute can have a fallback itself.
+				TLStructuredTypePart current = part;
+				while (current.getStorageImplementation() instanceof StorageWithFallback fallback) {
+					current = getOwnPart(fallback.getStorageAttr());
+					List<TLStructuredTypePart> stored =
+						index.computeIfAbsent(current.getDefinition(), x -> new ArrayList<>());
+					if (stored.contains(part)) {
+						// Storage attributes that refer to each other.
+						break;
+					}
+					stored.add(part);
 				}
 			}
 			_withFallback = index;
@@ -608,7 +618,7 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 	 */
 	public boolean isChanged(TLStructuredTypePart part) {
 		if (part.getStorageImplementation() instanceof StorageWithFallback fallback) {
-			return _changes.containsKey(fallback.getStorageAttr().getDefinition());
+			return isChanged(getOwnPart(fallback.getStorageAttr()));
 		}
 		return _changes.containsKey(part.getDefinition());
 	}
@@ -844,7 +854,7 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 	 */
 	public void revert(TLStructuredTypePart part) {
 		if (part.getStorageImplementation() instanceof StorageWithFallback fallback) {
-			revert(fallback.getStorageAttr());
+			revert(getOwnPart(fallback.getStorageAttr()));
 			return;
 		}
 		TLStructuredTypePart definition = part.getDefinition();

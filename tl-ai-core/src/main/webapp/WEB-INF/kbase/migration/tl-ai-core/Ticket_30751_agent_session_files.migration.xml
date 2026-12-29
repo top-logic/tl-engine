@@ -9,6 +9,8 @@
 	pages read in a conversation. It is stored in the table every such reference uses. For the pages
 	archived before, no conversation is on record, so they stay readable for their owner only.
 	
+	Places both references before conversationPrompt, files first, where the model declares them.
+	
 	Creates the status WAITING of a run whose message is on record and that waits for a free worker, as
 	the last one like in the model, and sets the definition of the derived attribute durationSeconds,
 	which is empty for such a run.
@@ -70,6 +72,12 @@
 			multiple="true"
 			navigate="true"
 			type="tl.ai.execution:ArchivedPage"
+		/>
+		<reorder-part name="tl.ai.execution:AgentSession#files"
+			before="conversationPrompt"
+		/>
+		<reorder-part name="tl.ai.execution:AgentSession#archivedPages"
+			before="conversationPrompt"
 		/>
 		<update-annotations name="tl.ai.execution:AgentExecution#transcriptHtml">
 			<annotations>

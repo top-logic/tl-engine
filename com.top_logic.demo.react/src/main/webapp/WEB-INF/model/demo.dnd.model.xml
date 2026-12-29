@@ -50,6 +50,71 @@
 					/>
 				</attributes>
 			</class>
+			<!--
+				A part of a machine. A part lists the parts it consists of without owning them, so the same
+				part can be used in several others: a tree of the parts shows it at each of these places.
+			-->
+			<class name="Part">
+				<annotations>
+					<main-properties properties="name"/>
+				</annotations>
+				<attributes>
+					<property name="name"
+						mandatory="true"
+						type="tl.core:String"
+					/>
+					<!-- A sealed part is replaced as a whole: nothing inside it is replaced on its own. -->
+					<property name="sealed"
+						type="tl.core:Boolean"
+					/>
+					<reference name="parts"
+						kind="forwards"
+						multiple="true"
+						ordered="true"
+						type="Part"
+					/>
+				</attributes>
+			</class>
+			<!-- The order to replace a part at one of the places it is used at. -->
+			<class name="Replacement">
+				<annotations>
+					<main-properties properties="part, location"/>
+				</annotations>
+				<attributes>
+					<!-- The path to the part to replace: from the machine down to the part itself. -->
+					<reference name="path"
+						kind="forwards"
+						mandatory="true"
+						multiple="true"
+						ordered="true"
+						type="Part"
+					/>
+					<reference name="part"
+						kind="forwards"
+						type="Part"
+					>
+						<annotations>
+							<storage-algorithm>
+								<query>
+									<expr><![CDATA[replacement -> $replacement.get(`demo.dnd:Replacement#path`).lastElement()]]></expr>
+								</query>
+							</storage-algorithm>
+						</annotations>
+					</reference>
+					<!-- The names of the parts on the path as text. -->
+					<property name="location"
+						type="tl.core:String"
+					>
+						<annotations>
+							<storage-algorithm>
+								<query>
+									<expr><![CDATA[replacement -> $replacement.get(`demo.dnd:Replacement#path`).map(p -> $p.get(`demo.dnd:Part#name`)).join(' › ')]]></expr>
+								</query>
+							</storage-algorithm>
+						</annotations>
+					</property>
+				</attributes>
+			</class>
 		</module>
 	</modules>
 </model>

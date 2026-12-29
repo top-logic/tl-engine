@@ -364,26 +364,28 @@ public interface DropConfig extends InputExecutabilityConfig, ConfigPart {
 	 * <p>
 	 * Uses the arguments of the drop as variables, without declaring them: the list of dragged
 	 * objects ({@value #OBJECTS_ARGUMENT}, see {@link #getAs()}), their paths in the tree they are
-	 * dragged from ({@value DropArguments#PATHS}, see {@link #getPathsAs()}) and the objects the drop
-	 * refers to, which depend on what the drop is made on. A drop on the element as a whole or onto a single
-	 * item has the target ({@value DropArguments#TARGET}, see {@link #getTargetAs()}), which is the
-	 * item dropped onto, or {@code null} for a drop on the element as a whole; an insertion into a
-	 * list has the item the objects are inserted before ({@value DropArguments#BEFORE}, see
-	 * {@link #getBeforeAs()}), which is {@code null} for an insertion at the end; an insertion into
-	 * a tree has in addition the object the objects are inserted under ({@value DropArguments#PARENT},
-	 * see {@link #getParentAs()}). A drop onto a cell of a grid has instead of a target the column
-	 * value ({@value DropArguments#COLUMN}, see {@link #getColumnAs()}) and the row value
-	 * ({@value DropArguments#ROW}, see {@link #getRowAs()}) of the cell. A drop on the element as a
-	 * whole, onto a single item or onto a cell has in addition the coordinates of the point it is made at ({@value DropArguments#X} and
-	 * {@value DropArguments#Y}, see {@link #getXAs()} and {@link #getYAs()}), which are {@code null}
-	 * where the element reports no point. A drop with an {@link #getInput() input} has in addition
-	 * the value of the input channel, under the name of the input.
+	 * dragged from ({@value DropArguments#PATHS}, see {@link #getPathsAs()}) and the objects the
+	 * drop refers to, which depend on what the drop is made on. A drop on the element as a whole
+	 * or onto a single item has the target ({@value DropArguments#TARGET}, see
+	 * {@link #getTargetAs()}), which is the item dropped onto, or {@code null} for a drop on the
+	 * element as a whole; an insertion into a list has the item the objects are inserted before
+	 * ({@value DropArguments#BEFORE}, see {@link #getBeforeAs()}), which is {@code null} for an
+	 * insertion at the end; an insertion into a tree has in addition the object the objects are
+	 * inserted under ({@value DropArguments#PARENT}, see {@link #getParentAs()}). A drop onto a
+	 * cell of a grid has instead of a target the column value ({@value DropArguments#COLUMN}, see
+	 * {@link #getColumnAs()}) and the row value ({@value DropArguments#ROW}, see
+	 * {@link #getRowAs()}) of the cell. A drop on the element as a whole, onto a single item or
+	 * onto a cell has in addition the coordinates of the point it is made at
+	 * ({@value DropArguments#X} and {@value DropArguments#Y}, see {@link #getXAs()} and
+	 * {@link #getYAs()}), which are {@code null} where the element reports no point. A drop with
+	 * an {@link #getInput() input} has in addition the value of the input channel, under the name
+	 * of the input.
 	 * </p>
 	 *
 	 * <p>
-	 * No value or <code>false</code> accepts the drop, <code>true</code> refuses it with a generic reason, a resource key or a text
-	 * refuses it with that reason - the same interpretation as the {@link DisabledIf.Config
-	 * disabled-if} rule. Unset (default) refuses nothing.
+	 * No value or <code>false</code> accepts the drop, <code>true</code> refuses it with a generic
+	 * reason, a resource key or a text refuses it with that reason - the same interpretation as
+	 * the {@link DisabledIf.Config disabled-if} rule. Unset (default) refuses nothing.
 	 * </p>
 	 */
 	@Name(REFUSE_IF)

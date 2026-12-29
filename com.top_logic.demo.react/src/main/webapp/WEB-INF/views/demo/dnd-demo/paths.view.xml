@@ -1,0 +1,151 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Tab "Paths" of the drag-and-drop demo: the same object at several places of a tree.
+	
+	The parts of the demo.dnd model refer to the parts they consist of without owning them, so a part is
+	displayed wherever it is used: the motor in the drive unit of the mixer and in the pump, the bearing in
+	each motor and in the stirring head. The tree and the tree table show the same parts below a hidden
+	root, the machines being the top-level nodes. Each place is opened, selected and dragged on its own.
+	
+	A drop onto the table of the replacements orders the replacement of a part at exactly the place it was
+	dragged from. Its argument "paths" holds one list per dragged part: the parts from the machine down to
+	the dragged part.
+	
+	- The action creates a replacement for each path and stores the path. The columns "Part" and "Place" show
+	attributes the model derives from the path.
+	- "refuse-if" decides by the path: a part inside a sealed one is not replaced on its own, so the motor is
+	refused when dragged from the drive unit and accepted when dragged from the pump. A place that is
+	ordered already is refused as well. The reason shows next to the pointer.
+	- Several rows selected in the tree table are dragged together, each with its own path, also two rows of
+	the same part.
+-->
+<view>
+	<channels>
+		<channel name="treeSelection"/>
+		<channel name="treeTableSelection"/>
+		<channel name="replacement"/>
+	</channels>
+	<split-panel
+		orientation="horizontal"
+		resizable="true"
+	>
+		<panes>
+			<pane
+				min-size="200"
+				size="28"
+				unit="%"
+			>
+				<panel>
+					<title>
+						<en>Tree</en>
+						<de>Baum</de>
+					</title>
+					<tree
+						initial-expansion-depth="2"
+						observed-types="demo.dnd:Part"
+						root="`demo.dnd:Part`"
+						selection="treeSelection"
+					>
+						<children>if($node == `demo.dnd:Part`, all(`demo.dnd:Part`).filter(p -&gt; $p.referers(`demo.dnd:Part#parts`).isEmpty()).sort(a -&gt; b -&gt; compare($a.get(`demo.dnd:Part#name`), $b.get(`demo.dnd:Part#name`))), $node.get(`demo.dnd:Part#parts`))</children>
+						<parents>if($node == `demo.dnd:Part`, null, { users = $node.referers(`demo.dnd:Part#parts`); if($users.isEmpty(), `demo.dnd:Part`, $users); })</parents>
+						<drag kind="part"/>
+					</tree>
+				</panel>
+			</pane>
+			<pane
+				min-size="240"
+				size="32"
+				unit="%"
+			>
+				<panel>
+					<title>
+						<en>Tree table</en>
+						<de>Baumtabelle</de>
+					</title>
+					<tree-table
+						initial-expansion-depth="2"
+						observed-types="demo.dnd:Part"
+						personalization-key="dnd-demo-paths-parts"
+						root="`demo.dnd:Part`"
+						selection="treeTableSelection"
+						selection-mode="multi"
+						types="demo.dnd:Part"
+					>
+						<children>if($node == `demo.dnd:Part`, all(`demo.dnd:Part`).filter(p -&gt; $p.referers(`demo.dnd:Part#parts`).isEmpty()).sort(a -&gt; b -&gt; compare($a.get(`demo.dnd:Part#name`), $b.get(`demo.dnd:Part#name`))), $node.get(`demo.dnd:Part#parts`))</children>
+						<parents>if($node == `demo.dnd:Part`, null, { users = $node.referers(`demo.dnd:Part#parts`); if($users.isEmpty(), `demo.dnd:Part`, $users); })</parents>
+						<drag kind="part"/>
+						<columns>
+							<column attribute="name"/>
+							<column attribute="sealed"/>
+						</columns>
+					</tree-table>
+				</panel>
+			</pane>
+			<pane
+				min-size="280"
+				size="40"
+				unit="%"
+			>
+				<panel>
+					<title>
+						<en>Replacements</en>
+						<de>Austausch</de>
+					</title>
+					<commands>
+						<generic-command
+							image="css:bi bi-trash"
+							inputs="replacement"
+							placement="TOOLBAR"
+						>
+							<label>
+								<en>Delete</en>
+								<de>Löschen</de>
+							</label>
+							<executability>
+								<null-input-disabled/>
+							</executability>
+							<delete-object/>
+						</generic-command>
+					</commands>
+					<inset>
+						<text>
+							<label>
+								<en>Drag a part from the tree or the tree table into this table to order its replacement at that place. The same motor is used in the mixer and in the pump: dragged from the pump it is accepted, dragged from the sealed drive unit it is refused.</en>
+								<de>Ein Teil aus dem Baum oder der Baumtabelle in diese Tabelle ziehen, um seinen Austausch an dieser Stelle zu beauftragen. Derselbe Motor ist im Mixer und in der Pumpe eingebaut: Aus der Pumpe gezogen wird er angenommen, aus der versiegelten Antriebseinheit gezogen wird er abgelehnt.</de>
+							</label>
+						</text>
+					</inset>
+					<table
+						observed-types="demo.dnd:Replacement"
+						personalization-key="dnd-demo-paths-replacements"
+						selection="replacement"
+						types="demo.dnd:Replacement"
+					>
+						<drop accept="part">
+							<!-- The first place inside a sealed part, or ordered already, refuses the drop. -->
+							<refuse-if><![CDATA[{
+	sealed = $paths.map(path -> $path.subList(0, $path.size() - 1).filter(p -> $p.get(`demo.dnd:Part#sealed`) == true)).flatten().firstElement();
+	ordered = all(`demo.dnd:Replacement`).map(r -> $r.get(`demo.dnd:Replacement#path`));
+	known = $paths.filter(path -> $ordered.containsElement($path)).firstElement();
+	if($sealed != null,
+		#('Nothing inside "{0}" is replaced on its own: it is sealed.'@en, 'In „{0}“ wird nichts einzeln ausgetauscht: Das Teil ist versiegelt.'@de).fill($sealed.get(`demo.dnd:Part#name`)),
+		if($known != null,
+			#('The replacement of "{0}" at this place is ordered already.'@en, 'Der Austausch von „{0}“ an dieser Stelle ist bereits beauftragt.'@de).fill($known.lastElement().get(`demo.dnd:Part#name`)),
+			null));
+}]]></refuse-if>
+							<with-transaction>
+								<execute-script function="$paths.foreach(path -> new(`demo.dnd:Replacement`).set(`demo.dnd:Replacement#path`, $path))"/>
+							</with-transaction>
+						</drop>
+						<columns>
+							<column attribute="part"/>
+							<column attribute="location"/>
+						</columns>
+						<rows>all(`demo.dnd:Replacement`)</rows>
+					</table>
+				</panel>
+			</pane>
+		</panes>
+	</split-panel>
+</view>

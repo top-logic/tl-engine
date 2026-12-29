@@ -1572,6 +1572,8 @@ A listener may write a composition, e.g. take out the parts that no longer fit t
 
 The React demo shows it in "Views on the model", tab "Own presentation": removing a category of a product - in the form or in the edited row of the table - removes the feature of that category.
 
+A part the listener takes out of one composition and adds to another one of the same object is moved: the save stores the same part there and deletes nothing. In the React demo, "Views on the model", tab "In composition tables", two inputs of a travel plan move a trip between the trips and the alternative trips.
+
 A listener written in Java implements `AttributeValueListener` and receives the edited object as `TLFormObjectBase`. The annotation applies to the classic UI as well, where the listeners react to the change of the attribute's form field. The constraint test of the React demo (Demos, Constraint Test) clears the code of an object when its category changes, and the unit price of an item when the item is renamed.
 
 ## Configuration forms

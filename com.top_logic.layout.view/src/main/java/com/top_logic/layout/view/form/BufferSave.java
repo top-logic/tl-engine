@@ -110,8 +110,8 @@ import com.top_logic.util.error.TopLogicException;
  * its buffers. The save thereby knows the composition holding a new object when it creates the
  * object and which parts are moved, whichever part reaches them first: a new row of a table that a
  * reference of another buffer points to is created as part of its container, also when the buffer
- * with the reference is stored before the table. A composition announced for a new object that was already created without one
- * is refused.
+ * with the reference is stored before the table. A composition announced for a new object that was
+ * already created without one is refused.
  * </p>
  */
 public class BufferSave {

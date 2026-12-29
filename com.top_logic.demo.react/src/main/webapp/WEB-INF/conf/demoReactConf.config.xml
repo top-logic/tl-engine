@@ -1693,6 +1693,20 @@
 						>
 							<group-with-name name="user"/>
 						</rule>
+						<rule id="DndPartsOfUsers"
+							inherit="true"
+							meta-element="demo.dnd:Part"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="DndReplacementsOfUsers"
+							inherit="true"
+							meta-element="demo.dnd:Replacement"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
 						<rule id="TemplateDocumentsOfUsers"
 							inherit="true"
 							meta-element="demo.templates:DocumentBase"

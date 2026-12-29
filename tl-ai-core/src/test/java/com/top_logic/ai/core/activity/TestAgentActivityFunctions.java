@@ -440,7 +440,7 @@ public class TestAgentActivityFunctions extends BasicTestCase {
 			request.setCreatedAt(start);
 			request.setResolvedAt(new Date(start.getTime() + 5 * 60_000));
 			Turn result = TlAiExecutionFactory.getInstance().createTurn();
-			result.setExecution(done);
+			done.addTurn(result);
 			result.setTurnId("t-1");
 			result.setInputTokens(3L);
 			return result;
@@ -849,8 +849,7 @@ public class TestAgentActivityFunctions extends BasicTestCase {
 		AgentSession foreignSession = _store.createSession(SessionKind.CHAT, other, "Foreign");
 		HistoryUtils.updateSessionRevision();
 		for (int days : List.of(0, 50)) {
-			run("foreign-" + days, at(today.minusDays(days), LocalTime.NOON), run -> {
-				run.setSession(foreignSession);
+			run(foreignSession, "foreign-" + days, at(today.minusDays(days), LocalTime.NOON), run -> {
 				run.setModel("foreign-model");
 				run.setInputTokens(7_000L);
 				run.setCost(70.0);
@@ -921,10 +920,15 @@ public class TestAgentActivityFunctions extends BasicTestCase {
 
 	/** Creates a run in progress and applies the given changes. */
 	private AgentExecution run(String agentName, Date startedAt, Consumer<AgentExecution> changes) {
+		return run(_session, agentName, startedAt, changes);
+	}
+
+	private static AgentExecution run(AgentSession session, String agentName, Date startedAt,
+			Consumer<AgentExecution> changes) {
 		TLClassifier running = TlAiExecutionFactory.getRUNNINGExecutionStatusClassifier();
 		return inTransaction(() -> {
 			AgentExecution result = TlAiExecutionFactory.getInstance().createAgentExecution();
-			result.setSession(_session);
+			session.addExecution(result);
 			result.setRunId("run-" + agentName);
 			result.setAgentName(agentName);
 			result.setStatus(running);

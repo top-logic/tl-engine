@@ -444,6 +444,13 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	}
 
 	/**
+	 * Lookup {@link AgentSession#EXECUTIONS_ATTR} of {@link AgentSession}.
+	 */
+	public static com.top_logic.model.TLReference getExecutionsAgentSessionAttr() {
+		return (com.top_logic.model.TLReference) getAgentSessionType().getPart(AgentSession.EXECUTIONS_ATTR);
+	}
+
+	/**
 	 * Lookup {@link AgentSession#FILES_ATTR} of {@link AgentSession}.
 	 */
 	public static com.top_logic.model.TLReference getFilesAgentSessionAttr() {
@@ -532,6 +539,13 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	 */
 	public static com.top_logic.model.TLReference getSubjectAgentSessionAttr() {
 		return (com.top_logic.model.TLReference) getAgentSessionType().getPart(AgentSession.SUBJECT_ATTR);
+	}
+
+	/**
+	 * Lookup {@link AgentSession#TASKS_ATTR} of {@link AgentSession}.
+	 */
+	public static com.top_logic.model.TLReference getTasksAgentSessionAttr() {
+		return (com.top_logic.model.TLReference) getAgentSessionType().getPart(AgentSession.TASKS_ATTR);
 	}
 
 	/**
@@ -654,6 +668,13 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	}
 
 	/**
+	 * Lookup {@link AgentExecution#INTERACTIONS_ATTR} of {@link AgentExecution}.
+	 */
+	public static com.top_logic.model.TLReference getInteractionsAgentExecutionAttr() {
+		return (com.top_logic.model.TLReference) getAgentExecutionType().getPart(AgentExecution.INTERACTIONS_ATTR);
+	}
+
+	/**
 	 * Lookup {@link AgentExecution#MODEL_ATTR} of {@link AgentExecution}.
 	 */
 	public static com.top_logic.model.TLProperty getModelAgentExecutionAttr() {
@@ -749,6 +770,13 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	 */
 	public static com.top_logic.model.TLProperty getTranscriptHtmlAgentExecutionAttr() {
 		return (com.top_logic.model.TLProperty) getAgentExecutionType().getPart(AgentExecution.TRANSCRIPT_HTML_ATTR);
+	}
+
+	/**
+	 * Lookup {@link AgentExecution#TURNS_ATTR} of {@link AgentExecution}.
+	 */
+	public static com.top_logic.model.TLReference getTurnsAgentExecutionAttr() {
+		return (com.top_logic.model.TLReference) getAgentExecutionType().getPart(AgentExecution.TURNS_ATTR);
 	}
 
 	/**

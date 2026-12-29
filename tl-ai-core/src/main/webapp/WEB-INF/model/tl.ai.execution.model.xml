@@ -200,6 +200,39 @@
 						type="tl.core:Integer"
 					/>
 					<!--
+						The runs of this conversation, sub-agent runs included. A part of the session: deleting
+						the session deletes them, on whatever way it is deleted.
+					-->
+					<reference name="executions"
+						composite="true"
+						kind="forwards"
+						multiple="true"
+						navigate="true"
+						type="tl.ai.execution:AgentExecution"
+					>
+						<annotations>
+							<storage-algorithm>
+								<inline-set-storage container-column="session"/>
+							</storage-algorithm>
+						</annotations>
+					</reference>
+					<!--
+						The tasks of the agent's plan. A part of the session: deleting the session deletes them.
+					-->
+					<reference name="tasks"
+						composite="true"
+						kind="forwards"
+						multiple="true"
+						navigate="true"
+						type="tl.ai.execution:AgentTask"
+					>
+						<annotations>
+							<storage-algorithm>
+								<inline-set-storage container-column="session"/>
+							</storage-algorithm>
+						</annotations>
+					</reference>
+					<!--
 						The screenshots the browserScreenshot tool took in the runs of this
 						conversation. A part of the session: deleting the session deletes them.
 					-->
@@ -275,7 +308,7 @@
 						<annotations>
 							<storage-algorithm>
 								<query>
-									<expr><![CDATA[s -> $s.referers(`tl.ai.execution:AgentExecution#session`).size()]]></expr>
+									<expr><![CDATA[s -> $s.get(`tl.ai.execution:AgentSession#executions`).size()]]></expr>
 								</query>
 							</storage-algorithm>
 						</annotations>
@@ -288,7 +321,7 @@
 							<storage-algorithm>
 								<query>
 									<expr><![CDATA[
-										s -> $s.referers(`tl.ai.execution:AgentExecution#session`)
+										s -> $s.get(`tl.ai.execution:AgentSession#executions`)
 											.filter(e -> $e.get(`tl.ai.execution:AgentExecution#status`) == `tl.ai.execution:ExecutionStatus#ERROR`)
 											.size()
 									]]></expr>
@@ -304,7 +337,7 @@
 							<storage-algorithm>
 								<query>
 									<expr><![CDATA[
-										s -> $s.referers(`tl.ai.execution:AgentExecution#session`)
+										s -> $s.get(`tl.ai.execution:AgentSession#executions`)
 											.map(e -> $e.get(`tl.ai.execution:AgentExecution#pendingCount`))
 											.sum()
 									]]></expr>
@@ -320,7 +353,7 @@
 							<storage-algorithm>
 								<query>
 									<expr><![CDATA[
-										s -> $s.referers(`tl.ai.execution:AgentExecution#session`)
+										s -> $s.get(`tl.ai.execution:AgentSession#executions`)
 											.map(e -> $e.get(`tl.ai.execution:AgentExecution#tokenCount`))
 											.sum()
 									]]></expr>
@@ -339,7 +372,7 @@
 						<annotations>
 							<storage-algorithm>
 								<query>
-									<expr><![CDATA[s -> aiCostTotal($s.referers(`tl.ai.execution:AgentExecution#session`))]]></expr>
+									<expr><![CDATA[s -> aiCostTotal($s.get(`tl.ai.execution:AgentSession#executions`))]]></expr>
 								</query>
 							</storage-algorithm>
 						</annotations>
@@ -386,9 +419,42 @@
 						</annotations>
 					</property>
 					<reference name="session"
+						inverse-reference="executions"
+						kind="backwards"
 						type="tl.ai.execution:AgentSession"
-						mandatory="true"
 					/>
+					<!--
+						What this run asked a person. A part of the run: deleting the run deletes them.
+					-->
+					<reference name="interactions"
+						composite="true"
+						kind="forwards"
+						multiple="true"
+						navigate="true"
+						type="tl.ai.execution:InteractionRequest"
+					>
+						<annotations>
+							<storage-algorithm>
+								<inline-set-storage container-column="execution"/>
+							</storage-algorithm>
+						</annotations>
+					</reference>
+					<!--
+						The exchanges of this run. A part of the run: deleting the run deletes them.
+					-->
+					<reference name="turns"
+						composite="true"
+						kind="forwards"
+						multiple="true"
+						navigate="true"
+						type="tl.ai.execution:Turn"
+					>
+						<annotations>
+							<storage-algorithm>
+								<inline-set-storage container-column="execution"/>
+							</storage-algorithm>
+						</annotations>
+					</reference>
 					<reference name="parentExecution"
 						type="tl.ai.execution:AgentExecution"
 					/>
@@ -519,7 +585,7 @@
 								<macro>
 									<expr><![CDATA[
 										e -> {
-											rows = $e.referers(`tl.ai.execution:Turn#execution`)
+											rows = $e.get(`tl.ai.execution:AgentExecution#turns`)
 												.sort(comparator(r -> $r.get(`tl.ai.execution:Turn#turnNumber`)));
 											maxChars = 500000;
 											time = dateFormat("HH:mm:ss");
@@ -835,7 +901,7 @@
 							<storage-algorithm>
 								<query>
 									<expr><![CDATA[
-										e -> $e.referers(`tl.ai.execution:InteractionRequest#execution`)
+										e -> $e.get(`tl.ai.execution:AgentExecution#interactions`)
 											.filter(r -> $r.get(`tl.ai.execution:InteractionRequest#state`) == `tl.ai.execution:InteractionState#PENDING`)
 											.size()
 									]]></expr>
@@ -887,8 +953,9 @@
 						</annotations>
 					</property>
 					<reference name="execution"
+						inverse-reference="interactions"
+						kind="backwards"
 						type="tl.ai.execution:AgentExecution"
-						mandatory="true"
 					/>
 					<property name="requestId"
 						mandatory="true"
@@ -967,8 +1034,7 @@
 				One exchange of a conversation: what the user asked in a run and what the agent
 				answered.
 
-				Part of its run: Turn#execution points from the turn to the run, and deleting the run
-				deletes its turns. The attributes an evaluation filters by - the model, the token
+				Part of its run (AgentExecution#turns): deleting the run deletes its turns. The attributes an evaluation filters by - the model, the token
 				counts, the question, the answer and the user's rating - are typed attributes; the
 				parts the turn consists of (texts, tool calls, sources, the composition of the
 				context) are the JSON in content, which only the conversation's own readers parse.
@@ -1000,8 +1066,8 @@
 						</annotations>
 					</property>
 					<reference name="execution"
-						deletion-policy="delete-referer"
-						mandatory="true"
+						inverse-reference="turns"
+						kind="backwards"
 						type="tl.ai.execution:AgentExecution"
 					/>
 					<!-- The ID the conversation knows the turn by. -->
@@ -1079,8 +1145,8 @@
 			</class>
 
 			<!--
-				A task of the agent's plan. Session-scoped: cumulative across every execution in the
-				conversation. The plan a chat shows is restored from these objects.
+				A task of the agent's plan. Part of the session (AgentSession#tasks): cumulative across
+				every execution in the conversation. The plan a chat shows is restored from these objects.
 				lastTouchedByExecution is attribution only.
 			-->
 			<class name="AgentTask">
@@ -1113,8 +1179,9 @@
 						</annotations>
 					</property>
 					<reference name="session"
+						inverse-reference="tasks"
+						kind="backwards"
 						type="tl.ai.execution:AgentSession"
-						mandatory="true"
 					/>
 					<reference name="lastTouchedByExecution"
 						type="tl.ai.execution:AgentExecution"

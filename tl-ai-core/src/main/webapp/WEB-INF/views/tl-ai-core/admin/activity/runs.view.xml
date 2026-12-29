@@ -441,7 +441,7 @@
 										width="145"
 									/>
 								</columns>
-								<rows>if($run == null, [], $run.referers(`tl.ai.execution:Turn#execution`))</rows>
+								<rows>if($run == null, [], $run.get(`tl.ai.execution:AgentExecution#turns`))</rows>
 								<export download-name="#('Turns of the run'@en, 'Turns des Laufs'@de)"/>
 								<on-activate class="com.top_logic.layout.view.command.GenericViewCommand"
 									image="css:bi bi-card-text"

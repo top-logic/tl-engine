@@ -147,7 +147,10 @@ public class CarryOverUsageProcessor implements MigrationPostProcessor {
 				withoutStart++;
 				continue;
 			}
-			KnowledgeItem session = sessions.get(run);
+			// The column holds the session once the references to the sessions were moved to it.
+			KnowledgeItem session = run.getAttributeValue(AgentExecution.SESSION_ATTR) instanceof KnowledgeItem stored
+				? stored
+				: sessions.get(run);
 			Key key = new Key(UsageLedger.startOfHour(started, zone).getTime(), owners.get(session), session,
 				subjects.get(session), name(run, AgentExecution.AGENT_NAME_ATTR),
 				name(run, AgentExecution.PROVIDER_ATTR), name(run, AgentExecution.MODEL_ATTR),

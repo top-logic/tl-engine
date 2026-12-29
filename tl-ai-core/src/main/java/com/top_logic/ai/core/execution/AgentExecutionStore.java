@@ -33,6 +33,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import com.top_logic.ai.tool.api.AICategory;
+import com.top_logic.basic.CollectionUtil;
 import com.top_logic.basic.IdentifierUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.StringServices;
@@ -51,7 +52,7 @@ import com.top_logic.basic.sched.SchedulerService;
 import com.top_logic.basic.thread.ExecutorShutdown;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.element.meta.MetaElementUtil;
+import com.top_logic.element.meta.AttributeOperations;
 import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.KBUtils;
@@ -60,6 +61,7 @@ import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLReference;
 import com.top_logic.model.annotate.util.TLAnnotations;
 import com.top_logic.ai.core.agent.RunCancellationBinding;
 import com.top_logic.ai.core.agent.StopReason;
@@ -441,17 +443,13 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 		try {
 			int cancelled = write(() -> {
 				try (Transaction tx = beginTx("Cancel orphaned pending interaction requests")) {
-					TLClassifier pending = interactionStateClassifier(InteractionState.PENDING);
 					TLClassifier cancelledState = interactionStateClassifier(InteractionState.CANCELLED);
 					Date now = new Date();
 					int count = 0;
-					for (TLObject obj : allInstances(TlAiExecutionFactory.getInteractionRequestType())) {
-						InteractionRequest request = (InteractionRequest) obj;
-						if (pending.equals(request.getState())) {
-							request.setState(cancelledState);
-							request.setResolvedAt(now);
-							count++;
-						}
+					for (InteractionRequest request : pendingInteractions()) {
+						request.setState(cancelledState);
+						request.setResolvedAt(now);
+						count++;
 					}
 					tx.commit();
 					return count;
@@ -506,9 +504,8 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 					TLClassifier error = statusClassifier(ExecutionStatus.ERROR);
 					Date now = new Date();
 					int count = 0;
-					for (TLObject obj : allInstances(TlAiExecutionFactory.getAgentExecutionType())) {
-						AgentExecution execution = (AgentExecution) obj;
-						if (execution.getStatus() == null || isTerminal(execution) || execution.getEndedAt() != null) {
+					for (AgentExecution execution : unfinishedExecutions()) {
+						if (execution.getEndedAt() != null) {
 							continue;
 						}
 						Date startedAt = execution.getStartedAt();
@@ -1067,8 +1064,7 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	public boolean markNewsSeen(AgentSession session) {
 		return updateSession(session, "Mark agent session news seen", s -> {
 			Date seen = s.getNewsSeen();
-			for (TLObject referer : s.tReferers(TlAiExecutionFactory.getSessionAgentExecutionAttr())) {
-				AgentExecution execution = (AgentExecution) referer;
+			for (AgentExecution execution : s.getExecutions()) {
 				Date ended = execution.getEndedAt();
 				if (execution.getParentExecution() != null && ended != null
 					&& (seen == null || ended.after(seen))) {
@@ -1090,8 +1086,7 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 */
 	public TokenUsage conversationUsage(AgentSession session) {
 		TokenUsage total = TokenUsage.EMPTY;
-		for (TLObject referer : session.tReferers(TlAiExecutionFactory.getSessionAgentExecutionAttr())) {
-			AgentExecution execution = (AgentExecution) referer;
+		for (AgentExecution execution : session.getExecutions()) {
 			if (execution.getParentExecution() == null) {
 				total = total.add(usageOf(execution));
 			}
@@ -1257,11 +1252,8 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 			return result;
 		}
 		TLClassifier kindFilter = kind != null ? kindClassifier(kind) : null;
-		for (TLObject obj : allInstances(TlAiExecutionFactory.getAgentSessionType())) {
+		for (TLObject obj : owner.tReferers(TlAiExecutionFactory.getOwnerAgentSessionAttr())) {
 			AgentSession session = (AgentSession) obj;
-			if (!owner.equals(session.getOwner())) {
-				continue;
-			}
 			if (kindFilter != null && !kindFilter.equals(session.getKind())) {
 				continue;
 			}
@@ -1457,7 +1449,7 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	private AgentExecution createExecution(AgentSession session, String runId, String agentName,
 			ExecutionStatus status) {
 		AgentExecution execution = TlAiExecutionFactory.getInstance().createAgentExecution();
-		execution.setSession(session);
+		session.addExecution(execution);
 		execution.setRunId(runId);
 		execution.setAgentName(agentName);
 		execution.setStatus(statusClassifier(status));
@@ -1665,9 +1657,9 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * <p>
 	 * Each newly signalled run is logged at <code>INFO</code> with the account that asked for the
 	 * stop. Each stop that sets the cancel marker comes through here (TL-Script, the command of
-	 * the agent activity, an A2A cancel, the delete of a session), so the log names the account for
-	 * each of them. The stop button of the chat does not set the marker: it cancels the run through
-	 * the window that runs it and writes no such line.
+	 * the agent activity, an A2A cancel), so the log names the account for each of them. The stop
+	 * button of the chat does not set the marker: it cancels the run through the window that runs it
+	 * and writes no such line.
 	 * </p>
 	 *
 	 * @param execution
@@ -1829,26 +1821,15 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 		if (runId == null || runId.isEmpty()) {
 			return null;
 		}
-		for (TLObject obj : allInstances(TlAiExecutionFactory.getAgentExecutionType())) {
-			AgentExecution execution = (AgentExecution) obj;
-			if (runId.equals(execution.getRunId())) {
-				return execution;
-			}
-		}
-		return null;
+		return CollectionUtil.getFirst(AttributeOperations.instancesWithValue(
+			TlAiExecutionFactory.getAgentExecutionType(), AgentExecution.RUN_ID_ATTR, runId, AgentExecution.class));
 	}
 
 	/**
 	 * All executions of the given session, oldest first.
 	 */
 	public List<AgentExecution> executionsOf(AgentSession session) {
-		List<AgentExecution> result = new ArrayList<>();
-		for (TLObject obj : allInstances(TlAiExecutionFactory.getAgentExecutionType())) {
-			AgentExecution execution = (AgentExecution) obj;
-			if (session.equals(execution.getSession())) {
-				result.add(execution);
-			}
-		}
+		List<AgentExecution> result = new ArrayList<>(session.getExecutions());
 		result.sort(Comparator.comparing(AgentExecution::getStartedAt,
 			Comparator.nullsLast(Comparator.naturalOrder())));
 		return result;
@@ -2047,68 +2028,41 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 		});
 	}
 
-	/** Deletes runs together with everything recorded under them. */
-	private void deleteExecutions(List<AgentExecution> executions) {
-		Set<AgentExecution> family = new LinkedHashSet<>(executions);
-		for (TLObject obj : allInstances(TlAiExecutionFactory.getAgentExecutionType())) {
-			AgentExecution child = (AgentExecution) obj;
-			if (family.contains(child.getParentExecution())) {
-				family.add(child);
-			}
-		}
-		for (TLObject obj : allInstances(TlAiExecutionFactory.getInteractionRequestType())) {
-			InteractionRequest request = (InteractionRequest) obj;
-			if (family.contains(request.getExecution())) {
-				request.tDelete();
-			}
-		}
+	/** Deletes runs together with the runs of the sub-agents they started. */
+	private static void deleteExecutions(List<AgentExecution> executions) {
+		Set<AgentExecution> family = new LinkedHashSet<>();
+		executions.forEach(execution -> addFamily(family, execution));
 		for (AgentExecution execution : family) {
 			execution.tDelete();
 		}
 	}
 
-	/**
-	 * Requests cancellation of every execution of the given session that is still
-	 * {@link ExecutionStatus#RUNNING} or {@link ExecutionStatus#WAITING}.
-	 *
-	 * @param session
-	 *        The session whose runs to stop; <code>null</code> is a no-op.
-	 * @return How many executions were newly signalled to cancel.
-	 * @see #requestCancel(AgentExecution)
-	 */
-	public int cancelRunningExecutions(AgentSession session) {
-		if (session == null) {
-			return 0;
+	private static void addFamily(Set<AgentExecution> family, AgentExecution execution) {
+		if (!family.add(execution)) {
+			return;
 		}
-		int cancelled = 0;
-		for (AgentExecution execution : executionsOf(session)) {
-			if (!isTerminal(execution) && requestCancel(execution)) {
-				cancelled++;
-			}
+		for (TLObject child : execution.tReferers(TlAiExecutionFactory.getParentExecutionAgentExecutionAttr())) {
+			addFamily(family, (AgentExecution) child);
 		}
-		return cancelled;
 	}
 
 	/**
-	 * Deletes the given session with everything recorded under it: tasks, the interaction
-	 * requests of its executions, the executions themselves, and finally the session. Its
+	 * Deletes the given session. Its parts are deleted with it: its {@link AgentSession#getExecutions()
+	 * runs} with their requests and turns, its {@link AgentSession#getTasks() tasks},
 	 * {@link AgentSession#getScreenshots() screenshots}, {@link AgentSession#getDocuments() documents}
-	 * and {@link AgentSession#getFiles() files} are deleted with it. The
-	 * {@link AgentSession#getArchivedPages() archived pages} it read stay.
+	 * and {@link AgentSession#getFiles() files}. The {@link AgentSession#getArchivedPages() archived
+	 * pages} it read stay.
 	 *
 	 * <p>
-	 * A run that is still live is asked to stop first. Cancellation is asynchronous - the loop
-	 * observes the marker at its next turn, by which time its execution row may already be gone -
-	 * so this narrows the window rather than closing it; it is what keeps a run from carrying on
-	 * writing into a session the user has thrown away. Every delete path goes through here, so the
-	 * chat controls' {@code deleteSession} command is covered by the same guard.
+	 * The background subagents of the conversation are stopped, and the windows that show it are
+	 * notified. A run that is still live finds its record deleted when it looks for a cancel request
+	 * (see {@link #isCancelRequested(AgentExecution)}) and stops.
 	 * </p>
 	 */
 	public void deleteSession(AgentSession session) {
 		if (session == null) {
 			return;
 		}
-		cancelRunningExecutions(session);
 		// Read before the delete: afterwards the wrapper has no id to report any more, and a
 		// listener that still holds this session needs to hear which one it was. The external form
 		// is the id the browser and the chat's commands use, which is what such a listener keys its state on.
@@ -2118,25 +2072,6 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 		try (Transaction tx = beginTx("Delete agent session")) {
 			// Read before the delete: afterwards the wrapper has no owner to report any more.
 			Person owner = session.getOwner();
-			List<AgentExecution> executions = executionsOf(session);
-			for (TLObject obj : allInstances(TlAiExecutionFactory.getInteractionRequestType())) {
-				InteractionRequest request = (InteractionRequest) obj;
-				if (executions.contains(request.getExecution())) {
-					request.tDelete();
-				}
-			}
-			for (TLObject obj : allInstances(TlAiExecutionFactory.getAgentTaskType())) {
-				AgentTask task = (AgentTask) obj;
-				if (session.equals(task.getSession())) {
-					task.tDelete();
-				}
-			}
-			for (AgentExecution execution : executions) {
-				execution.tDelete();
-			}
-			for (AgentFile file : List.copyOf(session.getFiles())) {
-				file.tDelete();
-			}
 			session.tDelete();
 			tx.commit();
 			return owner;
@@ -2214,7 +2149,7 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 			Turn row = existing.remove(turn.getId());
 			if (row == null) {
 				row = TlAiExecutionFactory.getInstance().createTurn();
-				row.setExecution(execution);
+				execution.addTurn(row);
 				changed = true;
 			}
 			changed |= TurnRecords.apply(row, turn);
@@ -2234,10 +2169,7 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * The recorded turns of a run, in their order.
 	 */
 	public List<Turn> turnsOf(AgentExecution execution) {
-		List<Turn> result = new ArrayList<>();
-		for (TLObject obj : execution.tReferers(TlAiExecutionFactory.getExecutionTurnAttr())) {
-			result.add((Turn) obj);
-		}
+		List<Turn> result = new ArrayList<>(execution.getTurns());
 		result.sort(Comparator.comparing(Turn::getTurnNumber, Comparator.nullsLast(Comparator.naturalOrder()))
 			.thenComparing(Turn::getStartedAt, Comparator.nullsLast(Comparator.naturalOrder())));
 		return result;
@@ -2348,7 +2280,7 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 		return write(() -> {
 		try (Transaction tx = beginTx("Create interaction request " + requestId)) {
 			InteractionRequest request = TlAiExecutionFactory.getInstance().createInteractionRequest();
-			request.setExecution(execution);
+			execution.addInteraction(request);
 			request.setType(interactionTypeClassifier(type));
 			request.setState(interactionStateClassifier(InteractionState.PENDING));
 			request.setRequestId(requestId);
@@ -2422,13 +2354,29 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 		if (requestId == null) {
 			return null;
 		}
-		for (TLObject obj : allInstances(TlAiExecutionFactory.getInteractionRequestType())) {
-			InteractionRequest request = (InteractionRequest) obj;
-			if (requestId.equals(request.getRequestId())) {
-				return request;
-			}
+		return CollectionUtil.getFirst(AttributeOperations.instancesWithValue(
+			TlAiExecutionFactory.getInteractionRequestType(), InteractionRequest.REQUEST_ID_ATTR, requestId,
+			InteractionRequest.class));
+	}
+
+	/** All requests nobody answered yet. A copy, which a change of their state does not affect. */
+	private static List<InteractionRequest> pendingInteractions() {
+		return withClassifier(interactionStateClassifier(InteractionState.PENDING),
+			TlAiExecutionFactory.getStateInteractionRequestAttr(), InteractionRequest.class);
+	}
+
+	/** All runs that did not end yet. A copy, which a change of their status does not affect. */
+	private static List<AgentExecution> unfinishedExecutions() {
+		TLReference status = TlAiExecutionFactory.getStatusAgentExecutionAttr();
+		List<AgentExecution> result = new ArrayList<>();
+		for (ExecutionStatus unfinished : List.of(ExecutionStatus.RUNNING, ExecutionStatus.WAITING)) {
+			result.addAll(withClassifier(statusClassifier(unfinished), status, AgentExecution.class));
 		}
-		return null;
+		return result;
+	}
+
+	private static <T> List<T> withClassifier(TLClassifier value, TLReference reference, Class<T> type) {
+		return value.tReferers(reference).stream().map(type::cast).toList();
 	}
 
 	/**
@@ -2439,13 +2387,8 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * </p>
 	 */
 	public List<InteractionRequest> pendingInteractionsFor(Person responder) {
-		TLClassifier pending = interactionStateClassifier(InteractionState.PENDING);
 		List<InteractionRequest> result = new ArrayList<>();
-		for (TLObject obj : allInstances(TlAiExecutionFactory.getInteractionRequestType())) {
-			InteractionRequest request = (InteractionRequest) obj;
-			if (!pending.equals(request.getState())) {
-				continue;
-			}
+		for (InteractionRequest request : pendingInteractions()) {
 			Person requestResponder = request.getResponder();
 			if (requestResponder == null || requestResponder.equals(responder)) {
 				result.add(request);
@@ -2577,7 +2520,7 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 			AgentTask row = existing.remove(state.taskId());
 			if (row == null) {
 				row = TlAiExecutionFactory.getInstance().createAgentTask();
-				row.setSession(session);
+				session.addTask(row);
 				row.setTaskId(state.taskId());
 				row.setSubject(state.subject());
 				row.setContent(state.content());
@@ -2655,13 +2598,7 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * All tasks of the given session, in plan order.
 	 */
 	public List<AgentTask> tasksOf(AgentSession session) {
-		List<AgentTask> result = new ArrayList<>();
-		for (TLObject obj : allInstances(TlAiExecutionFactory.getAgentTaskType())) {
-			AgentTask task = (AgentTask) obj;
-			if (session.equals(task.getSession())) {
-				result.add(task);
-			}
-		}
+		List<AgentTask> result = new ArrayList<>(session.getTasks());
 		result.sort(Comparator.comparing(AgentTask::getOrdinal,
 			Comparator.nullsLast(Comparator.naturalOrder())));
 		return result;
@@ -2676,9 +2613,8 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	private void cancelPendingInteractions(AgentExecution execution) {
 		TLClassifier pending = interactionStateClassifier(InteractionState.PENDING);
 		Date now = new Date();
-		for (TLObject obj : allInstances(TlAiExecutionFactory.getInteractionRequestType())) {
-			InteractionRequest request = (InteractionRequest) obj;
-			if (execution.equals(request.getExecution()) && pending.equals(request.getState())) {
+		for (InteractionRequest request : execution.getInteractions()) {
+			if (pending.equals(request.getState())) {
 				request.setState(interactionStateClassifier(InteractionState.CANCELLED));
 				request.setResolvedAt(now);
 			}
@@ -2919,11 +2855,8 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 			return List.of();
 		}
 		List<UserMemory> result = new ArrayList<>();
-		for (TLObject obj : allInstances(TlAiExecutionFactory.getUserMemoryType())) {
-			UserMemory memory = (UserMemory) obj;
-			if (owner.equals(memory.getOwner())) {
-				result.add(memory);
-			}
+		for (TLObject obj : owner.tReferers(TlAiExecutionFactory.getOwnerUserMemoryAttr())) {
+			result.add((UserMemory) obj);
 		}
 		result.sort(Comparator.comparing(UserMemory::getCreatedAt,
 			Comparator.nullsLast(Comparator.reverseOrder())));
@@ -2980,10 +2913,6 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 
 	static Transaction beginTx(String message) {
 		return PersistencyLayer.getKnowledgeBase().beginTransaction(ResKey.text(message));
-	}
-
-	private static List<TLObject> allInstances(com.top_logic.model.TLClass type) {
-		return MetaElementUtil.getAllInstancesOf(type, TLObject.class);
 	}
 
 	/**

@@ -39,6 +39,8 @@ import com.top_logic.ai.core.session.Turn;
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.basic.module.ModuleUtil;
 import com.top_logic.knowledge.service.HistoryUtils;
+import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.model.TLClassifier;
 
 /**
@@ -197,7 +199,7 @@ public class TestWaitingRun extends AbstractChatFilesTest {
 	public void testStopByTheMarker() throws Exception {
 		try (BusyWorker worker = new BusyWorker()) {
 			AgentExecution waiting = sendWaiting();
-			assertEquals(1, AgentExecutionStore.getInstance().cancelRunningExecutions(_chat));
+			assertTrue(AgentExecutionStore.getInstance().requestCancel(waiting));
 			awaitIdle();
 			worker.assertBusy();
 			assertStopped(waiting);
@@ -254,6 +256,28 @@ public class TestWaitingRun extends AbstractChatFilesTest {
 		}
 		assertEquals(files, allFiles());
 		assertEquals(0, _requests.size());
+	}
+
+	/** The same for a chat deleted past the store, e.g. with TL-Script: the run finds its record gone. */
+	public void testDeletePastTheStore() throws Exception {
+		try (BusyWorker worker = new BusyWorker()) {
+			AgentExecution waiting = sendWaiting();
+			AgentFile file = _chat.getFiles().get(0);
+			ConversationRuntime runtime = runtime();
+
+			HistoryUtils.updateSessionRevision();
+			try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+				_chat.tDelete();
+				tx.commit();
+			}
+			awaitIdle(runtime);
+			worker.assertBusy();
+			HistoryUtils.updateSessionRevision();
+
+			assertFalse(waiting.tValid());
+			assertFalse(file.tValid());
+		}
+		assertEquals("Nothing starts once the worker is free.", 0, _requests.size());
 	}
 
 	/**

@@ -131,14 +131,16 @@ public class TestAgentSessionFiles extends BasicTestCase {
 
 	/**
 	 * The migration sets the definition of the derived attribute {@code transcriptHtml} to the one the
-	 * model ships, so that an application without the automatic model upgrade shows the files, too.
+	 * model ships, so that an application without the automatic model upgrade shows the files, too. The
+	 * migration runs while a turn still refers to its run, so its definition finds the turns this way.
 	 */
 	public void testTranscriptHtmlIsUpdatedToTheShippedDefinition() throws Exception {
 		UpdateTLAnnotations.Config update = TestDeleteRecordedSessions.transcriptHtmlUpdate(VERSION);
 
 		assertEquals("The migration writes the definition the model ships (whitespace aside).",
 			TestDeleteRecordedSessions.normalized(TypedConfiguration.toString(
-				TlAiExecutionFactory.getTranscriptHtmlAgentExecutionAttr().getAnnotation(TLStorage.class))),
+				TlAiExecutionFactory.getTranscriptHtmlAgentExecutionAttr().getAnnotation(TLStorage.class)))
+				.replace(".get(`tl.ai.execution:AgentExecution#turns`)", ".referers(`tl.ai.execution:Turn#execution`)"),
 			TestDeleteRecordedSessions.normalized(TypedConfiguration.toString(update.getAnnotation(TLStorage.class))));
 	}
 

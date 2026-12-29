@@ -73,8 +73,11 @@
 		/>
 	</metaobject>
 
-	<!-- tl.ai.execution model. References (kind, owner, session, parentExecution,
-	     status, ...) and date attributes use generic flex/association storage. -->
+	<!-- tl.ai.execution model. The whole a part belongs to (the session of a run and of a task, the
+	     run of a request and of a turn) is a column of the part, which the composition of the whole
+	     reads (AgentSession#executions, #tasks, AgentExecution#interactions, #turns). Deleting the
+	     whole deletes the part (deletion-policy). All other references (kind, owner,
+	     parentExecution, status, ...) and date attributes use generic flex/association storage. -->
 
 	<metaobject
 		object_name="AgentSession"
@@ -98,6 +101,15 @@
 		object_name="AgentExecution"
 		super_class="TLObject"
 	>
+		<reference
+			att_name="session"
+			branch-global="false"
+			deletion-policy="delete-referer"
+			history-type="current"
+			mandatory="false"
+			monomorphic="true"
+			target-type="AgentSession"
+		/>
 		<mo_attribute
 			att_name="runId"
 			att_type="String"
@@ -166,6 +178,15 @@
 		object_name="AgentInteractionRequest"
 		super_class="TLObject"
 	>
+		<reference
+			att_name="execution"
+			branch-global="false"
+			deletion-policy="delete-referer"
+			history-type="current"
+			mandatory="false"
+			monomorphic="true"
+			target-type="AgentExecution"
+		/>
 		<mo_attribute
 			att_name="requestId"
 			att_type="String"
@@ -202,12 +223,21 @@
 	</metaobject>
 
 	<!-- The turns of a run (tl.ai.execution:Turn). The scalar values an evaluation filters by
-	     get columns; the reference to the run, the rating and the dates use generic
-	     flex/association storage like the rest of this module. -->
+	     get columns, and so does the run; the rating and the dates use generic flex/association
+	     storage like the rest of this module. -->
 	<metaobject
 		object_name="AgentTurn"
 		super_class="TLObject"
 	>
+		<reference
+			att_name="execution"
+			branch-global="false"
+			deletion-policy="delete-referer"
+			history-type="current"
+			mandatory="false"
+			monomorphic="true"
+			target-type="AgentExecution"
+		/>
 		<mo_attribute
 			att_name="turnId"
 			att_type="String"
@@ -290,6 +320,15 @@
 		object_name="AgentTask"
 		super_class="TLObject"
 	>
+		<reference
+			att_name="session"
+			branch-global="false"
+			deletion-policy="delete-referer"
+			history-type="current"
+			mandatory="false"
+			monomorphic="true"
+			target-type="AgentSession"
+		/>
 		<mo_attribute
 			att_name="taskId"
 			att_type="String"

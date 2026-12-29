@@ -12,6 +12,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import junit.framework.Test;
@@ -44,6 +45,7 @@ import com.top_logic.element.meta.kbbased.storage.DocumentStorage;
 import com.top_logic.element.model.DynamicModelService;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.service.KnowledgeBase;
+import com.top_logic.knowledge.service.KnowledgeBaseUIException;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.service.UpdateEvent;
@@ -92,6 +94,7 @@ import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.tool.boundsec.simple.CommandGroupRegistry;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
+import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -1319,6 +1322,46 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 		becomeUser(_pathUser);
 		ResKey veto = constraint.getDeleteVeto(_root).get();
 		assertEquals(Arrays.asList(_a1, I18NConstants.MASKED_OBJECT), asList(veto.arguments()[0]));
+	}
+
+	/**
+	 * A deletion refused because other objects refer to the deleted one names the referring objects by
+	 * their labels, not the links storing the references, and only those the user may discover.
+	 */
+	public void testReferredDeletionNamesDiscoverable() {
+		inTransaction(() -> {
+			_b1.tUpdateByName("keeps", Arrays.asList(_c1, _c2));
+			_b2.tUpdateByName("keeps", Arrays.asList(_c1, _c2));
+		});
+		becomeUser(_pathUser);
+
+		ResKey refusal = refusedDeletion(_c1);
+		assertEquals(Arrays.asList(_c1), asList(refusal.arguments()[0]));
+		assertEquals(set(_b1, I18NConstants.MASKED_OBJECT), toSet(asList(refusal.arguments()[1])));
+		String text = Resources.getInstance(Locale.ENGLISH).getString(refusal);
+		assertTrue(text, text.contains("[c1]"));
+		assertTrue(text, text.contains("b1"));
+		assertFalse(text, text.contains("b2"));
+		assertFalse("No technical name: " + text, text.contains("TestTLScriptSecurity"));
+
+		assertEquals("The deleted object is not named either.", Arrays.asList(I18NConstants.MASKED_OBJECT),
+			asList(refusedDeletion(_c2).arguments()[0]));
+	}
+
+	private void inTransaction(Runnable job) {
+		try (Transaction tx = _kb.beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE)) {
+			job.run();
+			tx.commit();
+		}
+	}
+
+	private ResKey refusedDeletion(TLObject object) {
+		try {
+			inTransaction(object::tDelete);
+		} catch (KnowledgeBaseUIException ex) {
+			return ex.getErrorKey();
+		}
+		throw new AssertionError("The deletion of a referenced object must be refused.");
 	}
 
 	public void testConstraintMessageMasksUndiscoverable() {

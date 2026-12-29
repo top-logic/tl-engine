@@ -28,9 +28,12 @@ import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.knowledge.service.UpdateEvent;
+import com.top_logic.knowledge.service.event.CommitChecker;
 import com.top_logic.knowledge.wrap.WrapperFactory;
 import com.top_logic.knowledge.wrap.currency.Currency;
 import com.top_logic.knowledge.wrap.unit.UnitWrapper;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * Initializes and maintains the currencies available in the application.
@@ -41,13 +44,16 @@ import com.top_logic.knowledge.wrap.unit.UnitWrapper;
 @ServiceDependencies(PersistencyLayer.Module.class)
 @Label("Currency system")
 @ServiceCategory.Of(I18NCategory.class)
-public class CurrencySystem extends ManagedClass {
+public class CurrencySystem extends ManagedClass implements CommitChecker {
 
 	/** Name of Configuration property defining the main (System) Currency */
 	private static final String SYSTEM_CURRENCY = "system-currency";
 
 	/** Default system currency when none is found in property. */
 	public static final String DEFAULT_SYSTEM_CURRENCY = "EUR";
+
+	/** The code the {@link #systemCurrency} is configured with. */
+	private final String _systemCode;
 
 	/** The domestic currency used for conversion calculations. */
 	private Currency systemCurrency;
@@ -82,7 +88,7 @@ public class CurrencySystem extends ManagedClass {
 	public CurrencySystem(InstantiationContext context, Config config) {
 		super(context, config);
 
-		String systemCode = config.getSystemCurrency();
+		_systemCode = config.getSystemCurrency();
 
 		KnowledgeBase theBase = PersistencyLayer.getKnowledgeBase();
 		Set<String> knownCodes = getExistingCodes(theBase);
@@ -96,7 +102,7 @@ public class CurrencySystem extends ManagedClass {
 			try {
 				createdCurrencies = createCurrencies(theBase, confCodes);
 
-				initSystemCurrency(systemCode);
+				initSystemCurrency();
 
 				for (Currency currency : createdCurrencies) {
 					currency.setBaseUnit(systemCurrency);
@@ -105,12 +111,41 @@ public class CurrencySystem extends ManagedClass {
 				tx.commit();
 			}
 		} else {
-			initSystemCurrency(systemCode);
+			initSystemCurrency();
 		}
 	}
 
-	private void initSystemCurrency(String systemCode) {
-		systemCurrency = Currency.getCurrencyInstance(systemCode);
+	@Override
+	protected void startUp() {
+		super.startUp();
+		PersistencyLayer.getKnowledgeBase().addCommitChecker(this);
+	}
+
+	@Override
+	protected void shutDown() {
+		PersistencyLayer.getKnowledgeBase().removeCommitChecker(this);
+		super.shutDown();
+	}
+
+	/**
+	 * Refuses to change the name of the {@link #getSystemCurrency() system currency}: The service finds
+	 * it by the configured code.
+	 * 
+	 * @implNote The deletion is refused by {@link Currency#tDeleteVeto()}.
+	 */
+	@Override
+	public void checkCommit(UpdateEvent event) {
+		if (systemCurrency == null || !event.getUpdatedObjectKeys().contains(systemCurrency.tId())) {
+			return;
+		}
+		String name = systemCurrency.getName();
+		if (!_systemCode.equals(name)) {
+			throw new TopLogicException(I18NConstants.ERROR_SYSTEM_CURRENCY_CANNOT_BE_RENAMED__CODE.fill(_systemCode));
+		}
+	}
+
+	private void initSystemCurrency() {
+		systemCurrency = Currency.getCurrencyInstance(_systemCode);
 	}
 
 	/**

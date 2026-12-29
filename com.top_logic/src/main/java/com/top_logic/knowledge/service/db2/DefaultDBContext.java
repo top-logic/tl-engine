@@ -16,6 +16,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
@@ -51,6 +52,7 @@ import com.top_logic.knowledge.event.ItemChange;
 import com.top_logic.knowledge.journal.JournalLine;
 import com.top_logic.knowledge.journal.JournalManager;
 import com.top_logic.knowledge.journal.Journallable;
+import com.top_logic.knowledge.objects.KnowledgeAssociation;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.service.AfterCommitAction;
 import com.top_logic.knowledge.service.Committable;
@@ -79,7 +81,9 @@ import com.top_logic.knowledge.service.merge.ReferenceToDeleted;
 import com.top_logic.knowledge.wrap.WrapperFactory;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.annotate.util.ToConstraintMessage;
 import com.top_logic.model.cs.TLObjectChangeSet;
+import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.util.TLContext;
 import com.top_logic.util.model.ModelService;
@@ -107,6 +111,12 @@ public class DefaultDBContext extends DBContext {
 	 * @see #getAllocationStackTrace()
 	 */
 	private static final boolean DEBUG_CONTEXT_ALLOCATION = true;
+
+	/** How many objects of a kind the message of a refused deletion names. */
+	private static final int MAX_NAMED_OBJECTS = 10;
+
+	/** Stands in a message for the objects beyond the first {@link #MAX_NAMED_OBJECTS}. */
+	private static final String MORE_OBJECTS = "...";
 
     // LRUValues for static context are configured using Properties.
     
@@ -1031,13 +1041,51 @@ public class DefaultDBContext extends DBContext {
 		List<DBKnowledgeItem> vetoReferences =
 			kb.getAnyReferer(Revision.CURRENT, type, items, DeletionPolicy.VETO, DBKnowledgeItem.class);
 		if (!vetoReferences.isEmpty()) {
+			// The deleted objects are only accessible in the state before the deletion.
+			Object deleted = kb.withoutModifications(() -> namesForMessage(items));
+			Object referers = namesForMessage(referringObjects(items, vetoReferences));
 			throw new KnowledgeBaseUIException(
-				I18NConstants.DELETE_FAILED_REFERER_HAS_VETO__ITEMS_REFERERS.fill(
-					WrapperFactory.getWrappersForKOsGeneric(items),
-					WrapperFactory.getWrappersForKOsGeneric(vetoReferences)));
+				I18NConstants.DELETE_FAILED_REFERER_HAS_VETO__ITEMS_REFERERS.fill(deleted, referers));
 		}
 	}
 
+	/**
+	 * The objects referring to the deleted objects: a link stands for the object owning the
+	 * reference that is stored in it.
+	 */
+	private static Set<KnowledgeItem> referringObjects(Collection<? extends KnowledgeItem> deleted,
+			Collection<? extends KnowledgeItem> referers) {
+		Set<KnowledgeItem> result = new LinkedHashSet<>();
+		for (KnowledgeItem referer : referers) {
+			KnowledgeItem owner = referer instanceof KnowledgeAssociation link ? link.getSourceObject() : null;
+			result.add(owner == null || deleted.contains(owner) ? referer : owner);
+		}
+		return result;
+	}
+
+	/**
+	 * The given objects as argument of a message for the current user, which displays them with their
+	 * labels.
+	 * 
+	 * <p>
+	 * An object that the user may not discover is replaced by a placeholder. Only the first
+	 * {@value #MAX_NAMED_OBJECTS} objects are named.
+	 * </p>
+	 */
+	private static Object namesForMessage(Collection<? extends KnowledgeItem> items) {
+		List<Object> named = new ArrayList<>();
+		for (KnowledgeItem item : items) {
+			if (named.size() == MAX_NAMED_OBJECTS) {
+				named.add(MORE_OBJECTS);
+				break;
+			}
+			named.add(WrapperFactory.getWrapper(item));
+		}
+		// Without the service, there are no access rights to respect.
+		return SecurityConfigurationService.Module.INSTANCE.isActive()
+			? ToConstraintMessage.maskUndiscoverable(named)
+			: named;
+	}
 
 
 	/**

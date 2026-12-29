@@ -12,6 +12,7 @@ import java.util.Date;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Properties;
 import java.util.SortedMap;
 
@@ -19,6 +20,7 @@ import com.top_logic.base.services.CurrencySystem;
 import com.top_logic.basic.Configuration;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.StringServices;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.dob.DataObject;
 import com.top_logic.dob.DataObjectException;
 import com.top_logic.knowledge.objects.KnowledgeAssociation;
@@ -84,6 +86,18 @@ public class Currency extends UnitWrapper {
 		_exchanges = new ExchangeRateCache(ko);
 	}
 	
+	/**
+	 * The {@link CurrencySystem#getSystemCurrency() system currency} cannot be deleted: The factors of
+	 * the other currencies refer to it.
+	 */
+	@Override
+	public Optional<ResKey> tDeleteVeto() {
+		if (CurrencySystem.Module.INSTANCE.isActive() && getSystemCurrency() == this) {
+			return Optional.of(I18NConstants.ERROR_SYSTEM_CURRENCY_CANNOT_BE_DELETED__CODE.fill(getName()));
+		}
+		return super.tDeleteVeto();
+	}
+
     /**
 	 * Return a {@link Map} containing the {@link #HAS_EXCHANGE} association with the date as key.
 	 * 

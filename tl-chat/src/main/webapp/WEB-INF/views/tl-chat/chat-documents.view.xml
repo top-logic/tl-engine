@@ -7,8 +7,8 @@
 	
 	A row shows the name, the format and the creation date of a document, and writes the document
 	to "paneObject", where the page's <presentation-pane> shows it with the document view.
-	"Download" exports it to its kind's first format; "Delete" goes through aiDocumentDelete, which
-	refuses a document the account may not change.
+	"Download" exports it to its kind's first format; "Delete" goes through aiDocumentDelete, and
+	is disabled for a document the account may only read.
 -->
 <view>
 	<channels>
@@ -37,7 +37,7 @@
 				<value><![CDATA[d -> {
 					format = aiDocumentFormatLabel($d);
 					created = $d.get(`tl.ai.execution:GeneratedDocument#createdAt`);
-					date = ifElse(isEmpty($created), "", dateFormat("yyyy-MM-dd").format($created));
+					date = ifElse(isEmpty($created), "", configuredFormat("date").format($created));
 					list($format, $date).filter(t -> !isEmpty($t)).join(" - ");
 				}]]></value>
 			</line>
@@ -67,6 +67,12 @@
 					<en>Delete</en>
 					<de>Löschen</de>
 				</label>
+				<access>
+					<operation name="Write"
+						object="$document"
+						type="tl.ai.execution:GeneratedDocument"
+					/>
+				</access>
 				<confirm>
 					<cancel-label>
 						<en>Keep</en>

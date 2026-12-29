@@ -68,6 +68,34 @@ public sealed interface Part {
 	}
 
 	/**
+	 * A stored file that belongs to the message of the user.
+	 *
+	 * <p>
+	 * The content is not part of the log, it is read from the {@link ConversationLog#files() files} of
+	 * the conversation. A file belongs to the same message as the {@link TextPart} before it.
+	 * </p>
+	 *
+	 * @param id
+	 *        part identifier
+	 * @param timestamp
+	 *        when the file was sent
+	 * @param fileId
+	 *        the identifier of the stored file, as the tools accept it
+	 * @param name
+	 *        the file name, or {@code null} when it is not known
+	 * @param mediaType
+	 *        the MIME type of the file
+	 * @param size
+	 *        the number of bytes of the file
+	 *
+	 * @see AttachedFiles
+	 */
+	record FilePart(String id, Instant timestamp, String fileId, String name, String mediaType, long size)
+			implements Part {
+		// Pure data.
+	}
+
+	/**
 	 * One thinking block of an assistant turn.
 	 *
 	 * @param id

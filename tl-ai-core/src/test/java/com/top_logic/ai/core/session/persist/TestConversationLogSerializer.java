@@ -8,6 +8,7 @@ package com.top_logic.ai.core.session.persist;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 
 import junit.framework.TestCase;
 
@@ -559,5 +560,23 @@ public class TestConversationLogSerializer extends TestCase {
 		assertEquals("web", citation.kind());
 		assertEquals("https://ok.example", citation.id());
 		assertEquals("Ok", citation.label());
+	}
+
+	/** A file of a message is read back with its identifier, name, type and size, after its text. */
+	public void testFilePartRoundTrips() {
+		ConversationLog log = new ConversationLog();
+		Part.TextPart text = new Part.TextPart("u1", Instant.ofEpochMilli(1000), "Compare them.");
+		Part.FilePart named =
+			new Part.FilePart("f1", Instant.ofEpochMilli(1000), "AgentFile:7", "offer.pdf", "application/pdf", 1234);
+		Part.FilePart nameless =
+			new Part.FilePart("f2", Instant.ofEpochMilli(1000), "AgentFile:8", null, "text/csv", 5_000_000_000L);
+		log.startTurn().setUserParts(List.of(text, named, nameless));
+		log.completeTurn();
+
+		ConversationLog restored = ConversationLogSerializer.fromJson(ConversationLogSerializer.toJson(log));
+
+		assertEquals(List.of(text, named, nameless), restored.turns().get(0).userParts());
+		assertEquals(Set.of("AgentFile:7", "AgentFile:8"),
+			ConversationLogSerializer.fileIds(ConversationLogSerializer.toDtos(log.turns()).get(0)));
 	}
 }

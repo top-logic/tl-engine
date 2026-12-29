@@ -40,6 +40,7 @@ import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.InteractionRequest;
+import com.top_logic.ai.core.execution.model.ExecutionStatus;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.ai.core.execution.model.Turn;
 import com.top_logic.ai.core.execution.model.UsagePurpose;
@@ -463,8 +464,24 @@ public class TestAgentActivityFunctions extends BasicTestCase {
 		assertEquals(List.of(2L, 0L, 1L, 0L), sums(chart));
 		assertEquals("The second series counts the failures.", List.of(1L, 0L, 0L, 0L),
 			datasets(chart).get(1).get(ActivityCharts.DATA));
-		assertEquals(5, datasets(chart).size());
+		assertEquals(6, datasets(chart).size());
 		assertFalse(isEmptyTitleShown(chart));
+	}
+
+	/** A run that waits for a worker is a series of its own, and does not count as a run at work. */
+	public void testWaitingRunIsNotAtWork() {
+		LocalDate day = LocalDate.of(2025, 5, 1);
+		int running = AgentActivity.runningRuns().size();
+		AgentExecution waiting = run("waiting", at(day, LocalTime.NOON),
+			run -> run.setStatus(ExecutionStatus.waitingClassifier()));
+
+		Map<String, Object> chart = AgentActivityFunctions.runsPerDayChart(period(day, day), true, false);
+		assertEquals(List.of(1L), sums(chart));
+		assertEquals("The last series counts the waiting runs.", List.of(1L),
+			datasets(chart).get(5).get(ActivityCharts.DATA));
+		assertEquals(running, AgentActivity.runningRuns().size());
+		assertFalse(AgentActivity.runningRuns().contains(waiting));
+		assertNull(waiting.tValueByName(AgentExecution.DURATION_SECONDS_ATTR));
 	}
 
 	/** A long period has a bar for each month, the first of which starts with the period. */
@@ -734,7 +751,7 @@ public class TestAgentActivityFunctions extends BasicTestCase {
 			assertFalse(dataset.containsKey(ActivityCharts.BACKGROUND_COLOR));
 		}
 		assertEquals("The theme knows what the color of an outcome means.",
-			List.of("success", "error", "warning", "neutral", "brand"),
+			List.of("success", "error", "warning", "neutral", "brand", "info"),
 			datasets(AgentActivityFunctions.runsPerDayChart(null, false, false)).stream()
 				.map(dataset -> dataset.get(ActivityCharts.COLOR_ROLE)).toList());
 	}
@@ -743,9 +760,13 @@ public class TestAgentActivityFunctions extends BasicTestCase {
 		AgentExecution running = run("running", new Date());
 		AgentExecution done = run("done", new Date(),
 			run -> run.setStatus(TlAiExecutionFactory.getCOMPLETEExecutionStatusClassifier()));
+		AgentExecution waiting = run("waiting", new Date(),
+			run -> run.setStatus(ExecutionStatus.waitingClassifier()));
 		Person admin = PersonManager.getManager().getRoot();
 
 		as(admin, () -> {
+			assertNull(AgentActivityFunctions.cancelObstacle(waiting));
+			assertEquals(I18NConstants.REQUEST_CANCEL_SENT, AgentActivityFunctions.requestCancel(waiting));
 			assertEquals(I18NConstants.REQUEST_CANCEL_DISABLED_NO_RUN, AgentActivityFunctions.cancelObstacle(null));
 			assertEquals(I18NConstants.REQUEST_CANCEL_DISABLED_TERMINAL,
 				AgentActivityFunctions.cancelObstacle(done));

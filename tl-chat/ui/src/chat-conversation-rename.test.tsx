@@ -2,9 +2,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { React } from 'tl-react-bridge'
 import { createRoot, type Root } from 'react-dom/client'
-import { TLChatConversation } from './chat-conversation'
+import { STATE_TITLE, TLChatConversation } from './chat-conversation'
 import { withTitle } from './chat-store'
 import { STATE_CONVERSATION } from './conversation-frames'
+import { bundle } from './i18n'
 import { storeOf } from '../test/chat-handles'
 import { answerCommands, emitPatch, resetTLBridge, setTLState } from '../test/tl-react-bridge'
 
@@ -108,6 +109,30 @@ describe('a chat renamed while it is open', () => {
 
     expect(header()).toBe('Neuer Titel')
     expect(storeOf('rename-switch').getState().sessionTitle).toBe('Neuer Titel')
+  })
+})
+
+describe('the chat of another account', () => {
+  it('has its title in the header, not the one of a new chat, and follows a rename', async () => {
+    // The account's own list does not hold the chat.
+    const own = [{ id: 'own', title: 'Eigener Chat' }]
+    await render('foreign', 'first', { sessions: own, [STATE_TITLE]: 'Alter Titel' })
+    expect(header()).toBe('Alter Titel')
+
+    await render('foreign', 'first', { sessions: own, [STATE_TITLE]: 'Neuer Titel' })
+    expect(header()).toBe('Neuer Titel')
+  })
+
+  it('leaves the title of a new chat to the one the first message gives it', async () => {
+    setTLState({
+      authenticated: true,
+      language: 'de',
+      [STATE_CONVERSATION]: { key: 't:neu', sessionId: '', seq: 0 },
+      [STATE_TITLE]: '',
+    })
+    root!.render(React.createElement(TLChatConversation, { controlId: 'foreign-new', state: {} }))
+    await settle()
+    expect(header()).toBe(bundle('de').newChat)
   })
 })
 

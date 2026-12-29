@@ -132,7 +132,8 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @en Request cancellation
 	 * @de Abbruch anfordern
 	 * @tooltip Asks the node executing this run to stop it. The run ends as CANCELLED at its next
-	 *          agent-loop turn, so this does not take effect instantly.
+	 *          agent-loop turn, so this does not take effect instantly. A run that waits for a free
+	 *          worker ends when it is its turn, without having started.
 	 */
 	public static ResKey REQUEST_CANCEL;
 

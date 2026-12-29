@@ -12,6 +12,8 @@ import { cardsForTurn } from './subagent-card'
 import { groupTurns } from './turns'
 import type { ChatMessage, SubagentRef } from './types'
 import {
+  ARG_KEEP_FILES,
+  FRAME_MESSAGE_SENT,
   ARG_DRAFT,
   ARG_FROM_TURN,
   turnsJsonToMessages,
@@ -35,6 +37,7 @@ import {
   CMD_SET_DRAFT,
   FIELD_CANCELLED,
   FIELD_DELETED,
+  FIELD_FILES,
   FIELD_MESSAGE_ID,
   FIELD_REASON,
   FIELD_REMOVED_TURNS,
@@ -733,6 +736,74 @@ describe('sending', () => {
 
     await settle()
     release()
+  })
+
+  describe('the files of a sent message', () => {
+    const CSV = { fileId: 'AgentFile:7', name: 'daten.csv', mediaType: 'text/csv', size: 12 }
+    const PNG = { fileId: 'AgentFile:8', name: 'bild.png', mediaType: 'image/png', size: 4 }
+    const went = (files: object[], more: object = {}) => async () =>
+      ({ success: true, [FIELD_STATUS]: STATUS_PROCESSING, [FIELD_SESSION_ID]: 's1', [FIELD_FILES]: files, ...more })
+    const message = (store: ReturnType<typeof chatStore>) => store.getState().messages.find((m) => m.type === 'user')!
+    const filesOf = (store: ReturnType<typeof chatStore>) => {
+      const user = message(store)
+      return user.type === 'user' ? user.files : undefined
+    }
+
+    it('shows them at once, and names them by the reply', async () => {
+      const store = chatStore('alpha', BOOT)
+      const release = store.subscribe(() => undefined, control(), DATA_URL)
+      store.attach(BOOT)
+      await settle()
+      filesChanged(store, [attached('f1', 'daten.csv', 'text/csv', 12)])
+      let reply: (answer: CommandResponse) => void = () => undefined
+      turnAnswer = () => new Promise((resolve) => (reply = resolve))
+
+      const sending = store.actions.send('')
+      await settle()
+      expect(filesOf(store)).toEqual([{ name: 'daten.csv', mediaType: 'text/csv', size: 12 }])
+      expect(message(store)).toMatchObject({ text: '' })
+      // Its own message comes back as a frame, too.
+      streams[0].emit(FRAME_MESSAGE_SENT, { turnId: 't1', userText: '', turnNumber: 1, files: [CSV] })
+      expect(store.getState().messages).toHaveLength(1)
+
+      reply(await went([CSV])())
+      await sending
+      expect(filesOf(store)).toEqual([CSV])
+      release()
+    })
+
+    it('stay as the edit says, and all of them when the message is answered again', async () => {
+      const store = chatStore('alpha', BOOT)
+      const release = store.subscribe(() => undefined, control(), DATA_URL)
+      store.attach(BOOT)
+      await settle()
+      turnAnswer = went([CSV, PNG])
+      await store.actions.send('Frage')
+      streams[0].emit('run_started', { runId: 'r1' })
+
+      turnAnswer = went([PNG], { [FIELD_REMOVED_TURNS]: 1 })
+      await store.actions.editSend(message(store).id, 0, '', { keepFiles: ['AgentFile:8'] })
+      expect(sentBodies[1][ARG_KEEP_FILES]).toEqual(['AgentFile:8'])
+      expect(message(store)).toMatchObject({ text: '', edited: true, files: [PNG] })
+      streams[0].emit('run_started', { runId: 'r2' })
+
+      await store.actions.regenerate(message(store).id, 0)
+      expect(message(store)).toMatchObject({ text: '', edited: true, files: [PNG] })
+      release()
+    })
+
+    it('stay on the message when the edit is refused', async () => {
+      const store = chatStore('alpha', BOOT)
+      const release = store.subscribe(() => undefined, control(), DATA_URL)
+      store.attach(BOOT)
+      await settle()
+      turnAnswer = went([CSV])
+      await store.actions.send('Frage')
+      turnAnswer = async () => ({ success: true, [FIELD_STATUS]: STATUS_BUSY })
+      await store.actions.editSend(message(store).id, 0, 'Anders', { keepFiles: [] })
+      expect(message(store)).toMatchObject({ text: 'Frage', files: [CSV] })
+      release()
+    })
   })
 
   it('edits in one command, and puts the conversation back when the edit is refused', async () => {
@@ -1469,6 +1540,35 @@ describe('the stream', () => {
         expect(shown(store).slice(4)).toEqual([`user: ${label}`, 'answer: Noch einmal'])
       })
     })
+
+    const FILE = { fileId: 'AgentFile:7', name: 'daten.csv', mediaType: 'text/csv', size: 12 }
+    const filesOf = (store: ReturnType<typeof chatStore>) =>
+      store.getState().messages.map((m) => (m.type === 'user' ? m.files : undefined)).filter(Boolean)
+
+    it('shows the files of the message in place of the label', () =>
+      watch(TWO_TURNS, run({ turnId: 't3', userText: '', turnNumber: 3, fromUser: true, files: [FILE] }, 'Neu'), (store) => {
+        expect(shown(store).slice(4)).toEqual(['user: ', 'answer: Neu'])
+        expect(filesOf(store)).toEqual([[FILE]])
+      }))
+
+    it('shows a message with its files as soon as it is sent, and once', () => {
+      const turn = { turnId: 't3', userText: 'Dritte', turnNumber: 3, edited: false, files: [FILE] }
+      const seen: string[][] = []
+      return watch(TWO_TURNS, [[FRAME_MESSAGE_SENT, turn]], (store) => {
+        seen.push(shown(store))
+        expect(seen[0].slice(4)).toEqual(['user: Dritte'])
+        expect(filesOf(store)).toEqual([[FILE]])
+        for (const [name, data] of run({ ...turn, fromUser: true }, 'Neu')) streams[0].emit(name, data)
+        expect(shown(store).slice(4)).toEqual(['user: Dritte', 'answer: Neu'])
+        expect(filesOf(store)).toEqual([[FILE]])
+      })
+    })
+
+    it('takes the replaced turns away when the edited message is sent', () =>
+      watch(TWO_TURNS, [[FRAME_MESSAGE_SENT, { turnId: 't3', userText: 'Anders', turnNumber: 1, edited: true, files: [] }]], (store) => {
+        expect(shown(store)).toEqual(['user: Anders (edited)'])
+        expect(filesOf(store)).toEqual([])
+      }))
 
     it('keeps the line of a woken lead', () =>
       watch(
@@ -3351,6 +3451,71 @@ describe('the conversation the control shows', () => {
 
     expect(store.getState().sessionId).toBe('s1')
     expect(texts(store)).toEqual(['Erste Frage', 'Antwort'])
+    expect(store.getState().busy).toBe(true)
+
+    release()
+  })
+
+  it('stays at work while the run of a first send waits for a worker', async () => {
+    let reply: (answer: CommandResponse) => void = () => undefined
+    turnAnswer = () => new Promise((resolve) => (reply = resolve))
+    const { store, release } = await mounted({ key: 't:neu', sessionId: '', seq: 0 })
+    const sending = store.actions.send('Erste Frage')
+    await settle()
+
+    // The created chat is shown before the run is registered: no turn, and nothing at work.
+    streamOf(store).snapshot({
+      key: 's1',
+      sessionId: 's1',
+      seq: 0,
+      transcript: { id: 's1', turnsJson: '[]' },
+      runState: { sessionId: 's1', processing: false },
+    })
+    streamOf(store).emit('run_waiting', { sessionId: 's1', position: 1, text: 'Place 1' })
+    streamOf(store).emit('message_sent', { sessionId: 's1', turnId: 'turn-1', userText: 'Erste Frage', turnNumber: 1 })
+    reply({ success: true, [FIELD_STATUS]: STATUS_PROCESSING, [FIELD_SESSION_ID]: 's1', [FIELD_TITLE]: 'Erste Frage' })
+    expect(await sending).toBe(true)
+
+    expect(userTexts(store)).toEqual(['Erste Frage'])
+    expect(store.getState().busy).toBe(true)
+    expect(store.getState().notice).toBe('Place 1')
+
+    // Stopped while it waits: the run is told to have started and ended.
+    streamOf(store).emit('run_waiting', { sessionId: 's1', position: 0, text: '' })
+    streamOf(store).emit('run_started', { runId: 'r1', sessionId: 's1', turnId: 'turn-1', userText: 'Erste Frage', turnNumber: 1 })
+    streamOf(store).emit('run_completed', { runId: 'r1', sessionId: 's1', reason: 'ABORTED' })
+    expect(store.getState().busy).toBe(false)
+
+    release()
+  })
+
+  it('believes a state that knows the turn of the send: its run is over', async () => {
+    const { store, release } = await mounted({ key: 't:neu', sessionId: '', seq: 0 })
+    expect(await store.actions.send('Erste Frage')).toBe(true)
+
+    streamOf(store).snapshot({
+      key: 's1',
+      sessionId: 's1',
+      seq: 5,
+      transcript: created('Erste Frage'),
+      runState: { sessionId: 's1', processing: false },
+    })
+    expect(store.getState().busy).toBe(false)
+
+    release()
+  })
+
+  it('is at work in another window as soon as a message was sent, also while its run waits', async () => {
+    const { store, release } = await mounted({
+      key: 's1',
+      sessionId: 's1',
+      seq: 0,
+      transcript: { id: 's1', turnsJson: '[]' },
+      runState: { sessionId: 's1', processing: false },
+    })
+    streamOf(store).emit('message_sent', { sessionId: 's1', turnId: 'turn-1', userText: 'Frage', turnNumber: 1 })
+
+    expect(userTexts(store)).toEqual(['Frage'])
     expect(store.getState().busy).toBe(true)
 
     release()

@@ -70,6 +70,22 @@ public class TestHistoryDigest extends TestCase {
 			conversation(new ImageContent(IMAGE_URL, IMAGE_TYPE, "back.png")));
 	}
 
+	/** The identifier of a stored file is covered, and so is everything known of a file no model reads. */
+	public void testStoredFilesAreCovered() {
+		assertAllDiffer(
+			conversation(new PdfContent(PDF_DATA, PDF_TYPE, "offer.pdf")),
+			conversation(new PdfContent(PDF_DATA, PDF_TYPE, "offer.pdf", "AgentFile:1")),
+			conversation(new PdfContent(PDF_DATA, PDF_TYPE, "offer.pdf", "AgentFile:2")));
+		assertAllDiffer(
+			conversation(new ImageContent(IMAGE_URL, IMAGE_TYPE, "front.png")),
+			conversation(new ImageContent(IMAGE_URL, IMAGE_TYPE, "front.png", "AgentFile:1")),
+			conversation(new ImageContent(IMAGE_URL, IMAGE_TYPE, null, "AgentFile:1")));
+		assertAllDiffer(
+			conversation(new FileContent("AgentFile:1", "a.csv", "text/csv", 1)),
+			conversation(new FileContent("AgentFile:1", "a.csv", "text/csv", 2)),
+			conversation(new FileContent("AgentFile:2", "a.csv", "text/csv", 1)));
+	}
+
 	private static void assertAllDiffer(List<Message> first, List<Message> second, List<Message> third) {
 		assertEquals(3, Set.copyOf(List.of(recorded(first), recorded(second), recorded(third))).size());
 		assertEquals(3, Set.copyOf(List.of(sent(first), sent(second), sent(third))).size());

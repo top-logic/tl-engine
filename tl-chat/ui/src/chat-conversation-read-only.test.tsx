@@ -5,7 +5,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { noConversation, readOnlyConversation, STATE_NONE_CHOSEN, STATE_READ_ONLY, TLChatConversation } from './chat-conversation'
 import { STATE_CONVERSATION } from './conversation-frames'
 import { bundle } from './i18n'
-import { answerCommands, resetTLBridge, setTLState } from '../test/tl-react-bridge'
+import { answerCommands, resetTLBridge, resetTLDownloads, setTLState } from '../test/tl-react-bridge'
 import { eventually } from '../test/eventually'
 
 /**
@@ -50,6 +50,10 @@ function buttons(): string[] {
   return [...(container?.querySelectorAll('button') ?? [])].map((button) => button.getAttribute('aria-label') ?? '')
 }
 
+function buttonTexts(): string[] {
+  return [...(container?.querySelectorAll('button') ?? [])].map((button) => button.textContent ?? '')
+}
+
 beforeEach(() => {
   resetTLBridge()
   answerCommands(async () => ({ success: true }))
@@ -79,6 +83,28 @@ describe('a read-only conversation', () => {
     expect(buttons()).not.toContain(LABELS.editAndSendAgain)
   })
 
+  it.each([true, false])('says that a download failed (read only: %s)', async (readOnly) => {
+    resetTLDownloads('error')
+    const turns = JSON.parse(TRANSCRIPT)
+    turns[0].userParts.push({
+      id: 'f1',
+      type: 'file',
+      timestamp: 1000,
+      fileData: { fileId: 'AgentFile:2', name: 'data.csv', mediaType: 'text/csv', size: 10 },
+    })
+    const transcript = { ...SHARED.transcript, turnsJson: JSON.stringify(turns) }
+    render({ [STATE_CONVERSATION]: { ...SHARED, transcript }, [STATE_READ_ONLY]: readOnly })
+
+    const chip = () => [...container!.querySelectorAll('button')].find((item) => item.textContent?.includes('data.csv'))
+    await eventually(() => expect(chip()).toBeDefined())
+    chip()!.click()
+
+    const notice = LABELS.downloadFailed('data.csv')
+    await eventually(() => expect(container!.querySelector('.composer-notice')?.textContent).toContain(notice))
+    expect(chip()).toBeDefined()
+    resetTLDownloads()
+  })
+
   it('offers the composer and the actions that change the chat when it may be written', async () => {
     render({ [STATE_READ_ONLY]: false })
 
@@ -88,6 +114,33 @@ describe('a read-only conversation', () => {
     expect(buttons()).toContain(LABELS.goodAnswer)
     expect(buttons()).toContain(LABELS.regenerate)
     expect(buttons()).toContain(LABELS.editAndSendAgain)
+  })
+})
+
+describe('an approval another account decides', () => {
+  /** A run of another account that waits for the approval of a call. */
+  const waiting = (asksAnother: boolean) => {
+    const turns = JSON.parse(TRANSCRIPT)
+    turns[0].assistantParts.push({
+      id: 'ap-1',
+      type: 'approval',
+      timestamp: 1200,
+      approvalData: { toolCallId: 'c1', toolName: 'editText', argsJson: '{}', displayReason: 'Writes', decision: 'PENDING' },
+    })
+    return {
+      ...SHARED,
+      runState: { sessionId: 'shared', processing: true },
+      transcript: { ...SHARED.transcript, turnsJson: JSON.stringify(turns), inFlight: { runId: 'r1' }, asksAnother },
+    }
+  }
+
+  it.each([true, false])('offers its card only to the account that is asked (another: %s)', async (asksAnother) => {
+    // The chat may be written, so that the composer with its cards is there.
+    render({ [STATE_CONVERSATION]: waiting(asksAnother), [STATE_READ_ONLY]: false })
+
+    await eventually(() => expect(container!.querySelector('.composer')).not.toBeNull())
+    if (asksAnother) expect(buttonTexts()).not.toContain(LABELS.allowOnce)
+    else await eventually(() => expect(buttonTexts()).toContain(LABELS.allowOnce))
   })
 })
 

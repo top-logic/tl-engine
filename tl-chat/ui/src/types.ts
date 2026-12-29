@@ -23,6 +23,21 @@ export interface UserMessage {
   timestamp: number
   /** Whether this message replaced an earlier wording of itself, shown as a marker on the bubble. */
   edited?: boolean
+  /** The files sent with the message; absent for a message without files. */
+  files?: MessageFile[]
+}
+
+/** A file of a message of the user. */
+export interface MessageFile {
+  /** The identifier the server knows the stored file by; absent until the server answered the send. */
+  fileId?: string
+  /** The file name; empty when it is not known. */
+  name: string
+  mediaType: string
+  /** The number of bytes. */
+  size: number
+  /** Whether the reader cannot read the file, mostly because it was deleted or has expired. */
+  missing?: boolean
 }
 
 export interface AssistantText {
@@ -202,6 +217,8 @@ export interface ApprovalRequest {
   remainingMs?: number
   receivedAt?: number
   askedBy?: Asker
+  /** Whether another account decides: the transcript shows the entry, and no card offers a decision. */
+  forAnother?: boolean
 }
 
 export interface InteractionOption {

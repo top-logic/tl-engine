@@ -19,6 +19,7 @@ import com.top_logic.ai.core.cost.Money;
 import com.top_logic.ai.core.memory.ByteBasedTokenEstimator;
 import com.top_logic.ai.core.memory.CompactionResult;
 import com.top_logic.ai.core.message.AssistantMessage;
+import com.top_logic.ai.core.message.AttachmentNames;
 import com.top_logic.ai.core.message.CompactionMarker;
 import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.Conversation;
@@ -242,6 +243,41 @@ public class TestCompactionSidecar extends TestCase {
 		_listener.onEvent(new AgentEvent.TurnCompleted(RUN, 1, T0,
 			new TokenUsage(1200, 40, 0, 0, 0), List.of()));
 		return replacement;
+	}
+
+	/**
+	 * A message a compaction keeps comes back with its files, although the stored log holds only
+	 * references to them; a file deleted since is named as missing.
+	 */
+	public void testKeptMessageComesBackWithItsFiles() {
+		StoredTestFiles files = new StoredTestFiles();
+		Part.FilePart image = files.add("chart.png", "image/png", StoredTestFiles.PNG);
+		Part.FilePart csv = files.add("data.csv", "text/csv", new byte[] { 'a' });
+		_log.setFiles(files);
+		_log.startTurn().setUserParts(List.of(new Part.TextPart("u1", T0, "Read them."), image, csv));
+		_listener.onEvent(new AgentEvent.RunStarted(RUN, 0, T0, "test-model"));
+		_listener.onEvent(new AgentEvent.TurnStarted(RUN, 1, T0));
+		UserMessage kept = new UserMessage("u1", T0, List.of(new TextContent("Read them."),
+			AttachedFiles.content(files, image), AttachedFiles.content(files, csv)));
+		compact(1, 1200, 150, List.of(new CompactionMarker("m1", T0, 4, 1200, "proactive"),
+			new UserMessage("s1", T0, List.of(new TextContent("Summary.")), UserMessage.Origin.FRAMEWORK), kept));
+		finishRun();
+
+		String json = ConversationLogSerializer.toJson(_log);
+		assertFalse("The content of a file is not in the log.", json.contains("base64"));
+
+		ConversationLog restored = roundTrip(_log);
+		restored.setFiles(files);
+		List<Message> messages = replay(restored);
+		assertEquals("The sidecar applies.", 3, messages.size());
+		assertEquals(kept.content(), ((UserMessage) messages.get(2)).content());
+
+		// Without the file, the recorded history is another one: it is replayed in full.
+		files.delete(image);
+		List<Message> full = replay(restored);
+		assertEquals(1, full.size());
+		assertEquals(new TextContent(AttachmentNames.unavailable("chart.png", image.fileId())),
+			((UserMessage) full.get(0)).content().get(1));
 	}
 
 	private void finishRun() {

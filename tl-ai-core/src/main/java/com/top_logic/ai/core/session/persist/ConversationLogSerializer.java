@@ -8,7 +8,9 @@ package com.top_logic.ai.core.session.persist;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 import com.top_logic.ai.tool.api.ReadSource;
 import com.top_logic.ai.tool.api.ToolMode;
@@ -29,6 +31,7 @@ import com.top_logic.ai.core.session.persist.messages.CompactionSidecarDto;
 import com.top_logic.ai.core.session.persist.messages.ContextCompositionDto;
 import com.top_logic.ai.core.session.persist.messages.DelegationPartDto;
 import com.top_logic.ai.core.session.persist.messages.ErrorPartDto;
+import com.top_logic.ai.core.session.persist.messages.FilePartDto;
 import com.top_logic.ai.core.session.persist.messages.InteractionPartDto;
 import com.top_logic.ai.core.session.persist.messages.ModelAnswerDto;
 import com.top_logic.ai.core.session.persist.messages.PersistedConversationV2;
@@ -56,6 +59,8 @@ import de.haumacher.msgbuf.json.JsonWriter;
 public final class ConversationLogSerializer {
 
 	private static final String TYPE_TEXT = "text";
+
+	private static final String TYPE_FILE = "file";
 
 	private static final String TYPE_THINKING = "thinking";
 
@@ -121,6 +126,20 @@ public final class ConversationLogSerializer {
 		List<PersistedTurn> result = new ArrayList<>(turns.size());
 		for (Turn turn : turns) {
 			result.add(toTurnDto(turn));
+		}
+		return result;
+	}
+
+	/**
+	 * The {@link Part.FilePart#fileId() identifiers} of the files that belong to the message of the user
+	 * in the given turn.
+	 */
+	public static Set<String> fileIds(PersistedTurn turn) {
+		Set<String> result = new LinkedHashSet<>();
+		for (PersistedPart part : turn.getUserParts()) {
+			if (part.hasFileData()) {
+				result.add(part.getFileData().getFileId());
+			}
 		}
 		return result;
 	}
@@ -276,6 +295,13 @@ public final class ConversationLogSerializer {
 			}
 			data.setModelText(nullToEmpty(tp.modelText()));
 			dto.setTextData(data);
+		} else if (part instanceof Part.FilePart file) {
+			dto.setType(TYPE_FILE);
+			dto.setFileData(FilePartDto.create()
+				.setFileId(file.fileId())
+				.setName(nullToEmpty(file.name()))
+				.setMediaType(nullToEmpty(file.mediaType()))
+				.setSize(file.size()));
 		} else if (part instanceof Part.ThinkingPart tp) {
 			dto.setType(TYPE_THINKING);
 			ThinkingPartDto data = ThinkingPartDto.create();
@@ -412,6 +438,11 @@ public final class ConversationLogSerializer {
 				}
 				return new Part.TextPart(id, timestamp, data == null ? "" : data.getText(), citations,
 					data == null ? null : emptyToNull(data.getModelText()));
+			}
+			case TYPE_FILE: {
+				FilePartDto data = dto.getFileData();
+				return new Part.FilePart(id, timestamp, data.getFileId(), emptyToNull(data.getName()),
+					data.getMediaType(), data.getSize());
 			}
 			case TYPE_THINKING: {
 				ThinkingPartDto data = dto.getThinkingData();

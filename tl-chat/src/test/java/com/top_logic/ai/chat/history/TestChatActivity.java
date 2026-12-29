@@ -7,6 +7,7 @@ package com.top_logic.ai.chat.history;
 
 import java.util.List;
 import java.util.Set;
+import java.time.Instant;
 import java.util.UUID;
 
 import junit.framework.Test;
@@ -30,13 +31,16 @@ import com.top_logic.ai.core.execution.AgentExecutionStore.SessionSettings;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.message.TokenUsage;
+import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
+import com.top_logic.ai.core.session.Part;
+import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.util.TLContext;
 import com.top_logic.util.model.ModelService;
 
 /**
  * What the chat list says about a chat the user is not looking at: {@code chatActivity} answers
- * whether something there waits for them, a subagent finished since they last had the chat open, or
- * an agent still works there.
+ * whether something there waits for them, a subagent finished since they last had the chat open, an
+ * agent still works there, or a message waits for its run.
  */
 public class TestChatActivity extends BasicTestCase {
 
@@ -75,6 +79,20 @@ public class TestChatActivity extends BasicTestCase {
 	public void testAQuietChatSaysNothing() {
 		assertNull(ChatScriptFunctions.activity(_chat));
 		assertNull("Not a chat.", ChatScriptFunctions.activity("Anmeldungen"));
+	}
+
+	/** A message whose run waits for a worker ranks behind a subagent at work. */
+	public void testAWaitingMessageSaysQueued() {
+		store().recordWaitingRun(_chat, "Lead", new AgentExecutionStore.WaitingMessage(null, List.of(), files -> {
+			ConversationLog log = new ConversationLog();
+			log.startTurn().setUserParts(List.of(new Part.TextPart("text", Instant.now(), "Question")));
+			return ConversationLogSerializer.toDtos(log.turns()).get(0);
+		}, AgentExecutionStore.WaitingMessage.KEEP_ALL, Set.of()));
+		HistoryUtils.updateSessionRevision();
+		assertEquals(ChatScriptFunctions.QUEUED, ChatScriptFunctions.activity(_chat));
+
+		child();
+		assertEquals(ChatScriptFunctions.RUNNING, ChatScriptFunctions.activity(_chat));
 	}
 
 	/** A subagent at work, after the lead's turn has ended. */

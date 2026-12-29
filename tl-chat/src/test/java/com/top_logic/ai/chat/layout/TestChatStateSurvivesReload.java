@@ -136,7 +136,7 @@ public class TestChatStateSurvivesReload extends BasicTestCase {
 		assertFalse(feedback.get(0).getRecordedAt().isEmpty());
 
 		// "Neu beantworten" of the second answer: its turn goes, with its rating and its tokens.
-		ChatHistoryService.truncateConversation(_chat, 1);
+		AgentExecutionStore.getInstance().truncateConversation(_chat, 1);
 		HistoryUtils.updateSessionRevision();
 		assertEquals(new TokenUsage(100, 10, 0, 0, 0), ChatHistoryService.tokenUsage(_chat));
 		assertTrue(ChatHistoryService.feedback(_chat).isEmpty());

@@ -214,6 +214,26 @@ export function approvalReason(item: ApprovalRequest, labels: Labels): string {
 }
 
 /**
+ * What the call changes, for the state its approval is in; `undefined` when the call describes itself only
+ * by its tool.
+ *
+ * The summary is the message the change is committed with, so it words the change as done ("Invoice
+ * created"). It stands alone only once the call was approved.
+ */
+export function approvalChange(item: ApprovalRequest, labels: Labels): string | undefined {
+  if (!item.summary) return undefined
+  switch (item.outcome) {
+    case 'pending':
+      return labels.approvalPlanned(item.summary)
+    case 'APPROVED':
+    case 'APPROVED_FOR_SESSION':
+      return item.summary
+    default:
+      return labels.approvalNotDone(item.summary)
+  }
+}
+
+/**
  * How a recorded approval ended, in the reader's language.
  *
  * The wire word is an enum constant, and printing it with its underscores rubbed out put
@@ -418,7 +438,7 @@ function ApprovalCard({
       <AskedBy asker={item.askedBy} labels={labels} />
       {item.summary ? (
         <>
-          <p className="prompt-card-body">{item.summary}</p>
+          <p className="prompt-card-body">{approvalChange(item, labels)}</p>
           {/* The arguments name objects by their ids, which the summary has already named. */}
           <details className="prompt-card-details">
             <summary>{labels.approvalDetails}</summary>

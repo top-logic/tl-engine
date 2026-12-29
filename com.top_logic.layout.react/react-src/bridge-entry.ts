@@ -187,6 +187,7 @@ export { useImageSrc } from './bridge/image-source';
 export { useUpload } from './bridge/upload';
 export type { UploadState, UploadPart } from './bridge/upload';
 export { downloadBlob } from './bridge/download-blob';
+export type { DownloadFailure } from './bridge/download-blob';
 export { avatarInitials } from './bridge/avatar';
 export { categoryOf } from './bridge/category';
 export { textOn } from './bridge/text-on';

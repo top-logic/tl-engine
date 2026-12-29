@@ -85,12 +85,12 @@ public class ConversationBackendService extends ConfiguredManagedClass<Conversat
 		 * Which files a message may carry in a conversation the framework's own agent answers.
 		 *
 		 * <p>
-		 * By default the images the language model reads and PDF. A conversation a
+		 * By default files of every type. A conversation a
 		 * {@link ConversationBackend} answers takes the files that backend allows instead.
 		 * </p>
 		 *
 		 * @see #INTERNAL_ATTACHMENTS
-		 * @see AttachmentPolicy#MODEL_READABLE
+		 * @see AttachmentPolicy#ALL_FILES
 		 * @see BackendFeatures#attachments()
 		 */
 		@Name(INTERNAL_ATTACHMENTS)
@@ -152,7 +152,7 @@ public class ConversationBackendService extends ConfiguredManagedClass<Conversat
 	/**
 	 * What the framework's own agent offers in a conversation: {@link BackendFeatures#INTERNAL} with
 	 * the files of the configured {@link Config#getInternalAttachments()}, and
-	 * {@link AttachmentPolicy#MODEL_READABLE} while this service is not started.
+	 * {@link AttachmentPolicy#ALL_FILES} while this service is not started.
 	 */
 	public static BackendFeatures internalFeatures() {
 		ConversationBackendService service = _instance;

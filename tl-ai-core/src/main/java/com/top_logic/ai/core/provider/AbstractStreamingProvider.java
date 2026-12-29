@@ -24,6 +24,7 @@ import java.util.function.Function;
 import com.top_logic.ai.core.message.AttachmentNames;
 import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.ContentPartReplacer;
+import com.top_logic.ai.core.message.FileContent;
 import com.top_logic.ai.core.message.ImageContent;
 import com.top_logic.ai.core.message.Message;
 import com.top_logic.ai.core.message.PdfContent;
@@ -227,12 +228,13 @@ public abstract class AbstractStreamingProvider implements LLMProvider {
 	}
 
 	/**
-	 * The request as it is sent: attachments with their file name, PDFs in the form of the
-	 * {@link #pdfInput() PDF input} of this provider.
+	 * The request as it is sent: attachments with their file name and identifier, PDFs in the form of the
+	 * {@link #pdfInput() PDF input} of this provider, files the model cannot read as text about them.
 	 *
 	 * <p>
-	 * Every PDF and every image with a known file name is preceded by a
-	 * {@link AttachmentNames#line(String) line} naming it. With {@link PdfInput#CONVERT}, every PDF of
+	 * Every PDF and every image with a known file name or the identifier of a stored file is preceded by a
+	 * {@link AttachmentNames#line(String, String) line} naming it. A {@link FileContent} is replaced by
+	 * its {@link FileContent#text() description}. With {@link PdfInput#CONVERT}, every PDF of
 	 * a user message and of a tool result is replaced by the {@link PdfPages pages} it has, each as
 	 * text and image; for a model the model catalog knows to read no images, as text only. The
 	 * conversation of the caller is not changed.
@@ -246,10 +248,12 @@ public abstract class AbstractStreamingProvider implements LLMProvider {
 	private ProviderRequest sentRequest(ProviderRequest request) {
 		// Images first: those of converted PDF pages are no attachments of their own.
 		List<Message> messages = ContentPartReplacer.replace(request.messages(), ImageContent.class,
-			image -> withNameLine(image.name(), List.of(image)));
+			image -> withNameLine(image.name(), image.fileId(), List.of(image)));
 		Function<PdfContent, List<? extends ContentPart>> pdfForm = pdfForm(request.model());
 		messages = ContentPartReplacer.replace(messages, PdfContent.class,
-			pdf -> withNameLine(pdf.name(), pdfForm.apply(pdf)));
+			pdf -> withNameLine(pdf.name(), pdf.fileId(), pdfForm.apply(pdf)));
+		messages = ContentPartReplacer.replace(messages, FileContent.class,
+			file -> List.of(new TextContent(file.text())));
 		return messages == request.messages() ? request : request.withMessages(messages);
 	}
 
@@ -268,14 +272,17 @@ public abstract class AbstractStreamingProvider implements LLMProvider {
 	}
 
 	/**
-	 * The parts an attachment is sent as, preceded by the line with its file name if that is known.
+	 * The parts an attachment is sent as, preceded by the line with its file name and the identifier of
+	 * the stored file if one of them is known.
 	 */
-	private static List<? extends ContentPart> withNameLine(String name, List<? extends ContentPart> parts) {
-		if (name == null) {
+	private static List<? extends ContentPart> withNameLine(String name, String fileId,
+			List<? extends ContentPart> parts) {
+		String line = AttachmentNames.line(name, fileId);
+		if (line == null) {
 			return parts;
 		}
 		List<ContentPart> result = new ArrayList<>(parts.size() + 1);
-		result.add(new TextContent(AttachmentNames.line(name)));
+		result.add(new TextContent(line));
 		result.addAll(parts);
 		return result;
 	}

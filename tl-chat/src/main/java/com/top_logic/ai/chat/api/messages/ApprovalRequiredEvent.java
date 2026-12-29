@@ -39,6 +39,9 @@ public class ApprovalRequiredEvent extends de.haumacher.msgbuf.data.AbstractData
 	/** @see #getSummary() */
 	public static final String SUMMARY__PROP = "summary";
 
+	/** @see #isForAnother() */
+	public static final String FOR_ANOTHER__PROP = "forAnother";
+
 	private String _toolCallId = "";
 
 	private String _approvalRequestId = "";
@@ -54,6 +57,8 @@ public class ApprovalRequiredEvent extends de.haumacher.msgbuf.data.AbstractData
 	private String _toolMode = "";
 
 	private String _summary = "";
+
+	private boolean _forAnother = false;
 
 	/**
 	 * Creates a {@link ApprovalRequiredEvent} instance.
@@ -233,6 +238,27 @@ public class ApprovalRequiredEvent extends de.haumacher.msgbuf.data.AbstractData
 		_summary = value;
 	}
 
+	/**
+	 * Whether another account is asked than the one of the window: the window shows that the call waits
+	 * for its approval, and offers no decision.
+	 */
+	public final boolean isForAnother() {
+		return _forAnother;
+	}
+
+	/**
+	 * @see #isForAnother()
+	 */
+	public com.top_logic.ai.chat.api.messages.ApprovalRequiredEvent setForAnother(boolean value) {
+		internalSetForAnother(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #isForAnother()} without chain call utility. */
+	protected final void internalSetForAnother(boolean value) {
+		_forAnother = value;
+	}
+
 	@Override
 	public String jsonType() {
 		return APPROVAL_REQUIRED_EVENT__TYPE;
@@ -248,7 +274,8 @@ public class ApprovalRequiredEvent extends de.haumacher.msgbuf.data.AbstractData
 			DISPLAY_REASON__PROP, 
 			REMAINING_MS__PROP, 
 			TOOL_MODE__PROP, 
-			SUMMARY__PROP);
+			SUMMARY__PROP, 
+			FOR_ANOTHER__PROP);
 		PROPERTIES = java.util.Collections.unmodifiableList(local);
 	}
 
@@ -281,6 +308,7 @@ public class ApprovalRequiredEvent extends de.haumacher.msgbuf.data.AbstractData
 			case REMAINING_MS__PROP: return getRemainingMs();
 			case TOOL_MODE__PROP: return getToolMode();
 			case SUMMARY__PROP: return getSummary();
+			case FOR_ANOTHER__PROP: return isForAnother();
 			default: return null;
 		}
 	}
@@ -296,6 +324,7 @@ public class ApprovalRequiredEvent extends de.haumacher.msgbuf.data.AbstractData
 			case REMAINING_MS__PROP: internalSetRemainingMs((long) value); break;
 			case TOOL_MODE__PROP: internalSetToolMode((String) value); break;
 			case SUMMARY__PROP: internalSetSummary((String) value); break;
+			case FOR_ANOTHER__PROP: internalSetForAnother((boolean) value); break;
 		}
 	}
 
@@ -330,6 +359,8 @@ public class ApprovalRequiredEvent extends de.haumacher.msgbuf.data.AbstractData
 		out.value(getToolMode());
 		out.name(SUMMARY__PROP);
 		out.value(getSummary());
+		out.name(FOR_ANOTHER__PROP);
+		out.value(isForAnother());
 	}
 
 	@Override
@@ -343,6 +374,7 @@ public class ApprovalRequiredEvent extends de.haumacher.msgbuf.data.AbstractData
 			case REMAINING_MS__PROP: setRemainingMs(in.nextLong()); break;
 			case TOOL_MODE__PROP: setToolMode(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case SUMMARY__PROP: setSummary(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
+			case FOR_ANOTHER__PROP: setForAnother(in.nextBoolean()); break;
 			default: super.readField(in, field);
 		}
 	}

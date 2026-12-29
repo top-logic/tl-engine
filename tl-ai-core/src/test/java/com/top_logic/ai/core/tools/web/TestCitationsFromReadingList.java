@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -26,7 +27,12 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.ai.tool.api.ReadSource;
+import com.top_logic.ai.tool.api.RunInfo;
+import com.top_logic.basic.module.ModuleUtil;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.knowledge.service.HistoryUtils;
+import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.ai.core.agent.AgentLoop;
@@ -38,7 +44,12 @@ import com.top_logic.ai.core.citation.CitationValidator;
 import com.top_logic.ai.core.citation.PageArchive;
 import com.top_logic.ai.core.citation.ReadingList;
 import com.top_logic.ai.core.citation.ReadingListBinding;
+import com.top_logic.ai.core.execution.AgentExecutionStore;
+import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
 import com.top_logic.ai.core.execution.AgentRunner;
+import com.top_logic.ai.core.execution.ExecutionRecorder;
+import com.top_logic.ai.core.execution.RunInfoBinding;
+import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.ArchivedPage;
 import com.top_logic.ai.core.pdf.FixturePdf;
 import com.top_logic.ai.core.junit.TestResources;
@@ -60,6 +71,9 @@ import com.top_logic.ai.core.tools.model.InstanceBrowserTool;
 import com.top_logic.ai.core.tools.script.QueryTool;
 import com.top_logic.ai.core.tools.web.FilteringProxy.Target;
 import com.top_logic.ai.core.tools.web.RecordingServer.Reply;
+import com.top_logic.model.security.SecurityConfigurationService;
+import com.top_logic.tool.boundsec.manager.AccessManager;
+import com.top_logic.tool.boundsec.wrap.BoundedRole;
 import com.top_logic.util.TLContext;
 import com.top_logic.util.model.ModelService;
 
@@ -203,6 +217,113 @@ public class TestCitationsFromReadingList extends BasicTestCase {
 
 			assertNull("Another account does not get it.", copyFor(PageArchive.handleOf(archived), ben));
 		}
+	}
+
+	/**
+	 * A page a run reads belongs to the conversation of the run, so that whoever may read the
+	 * conversation can open the copy. A run without a recorded conversation archives the page as well.
+	 */
+	public void testAPageBelongsToTheConversationThatReadIt() throws Exception {
+		AgentExecutionStore store = AgentExecutionStore.getInstance();
+		AgentSession chat = store.createSession(SessionKind.CHAT, anna, "chat");
+		AgentSession other = store.createSession(SessionKind.CHAT, anna, "other chat");
+		HistoryUtils.updateSessionRevision();
+		_live.set("Das Sommerfest beginnt um " + System.nanoTime() + ".");
+		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+			BoundedRole role = BoundedRole.getRoleByName("TestChatReader");
+			BoundedRole.assignRole(chat, ben, role);
+			BoundedRole.assignRole(other, carla, role);
+			tx.commit();
+		}
+
+		try (RecordingServer origin = startOrigin(); FilteringProxy egress = egressTo(origin)) {
+			WebFetchTool fetch = TestResources.closeAfterTest(new WebFetchTool(publicAnswer(), egress));
+
+			String handle = readIn(fetch, null);
+			assertNotNull(copyFor(handle, anna));
+			assertNull("No conversation is recorded.", copyFor(handle, ben));
+
+			assertEquals("The page is stored once.", handle, readIn(fetch, chat));
+			assertNotNull(copyFor(handle, ben));
+			assertNull(copyFor(handle, carla));
+
+			assertEquals(handle, readIn(fetch, other));
+			assertEquals("Read again.", handle, readIn(fetch, other));
+			assertNotNull(copyFor(handle, ben));
+			assertNotNull(copyFor(handle, carla));
+			ArchivedPage page = PageArchive.find(handle).get();
+			assertEquals(Set.of(page), chat.getArchivedPages());
+			assertEquals(Set.of(page), other.getArchivedPages());
+
+			store.deleteSession(other);
+			HistoryUtils.updateSessionRevision();
+			assertTrue("Deleting a conversation keeps the page.", page.tValid());
+			assertNull(copyFor(handle, carla));
+			assertNotNull(copyFor(handle, ben));
+
+			try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+				page.tDelete();
+				tx.commit();
+			}
+			assertEquals("Deleting the page takes it out of the conversation.", Set.of(), chat.getArchivedPages());
+		}
+		store.deleteSession(chat);
+		HistoryUtils.updateSessionRevision();
+	}
+
+	/**
+	 * A copy that belongs to two conversations is not extended by one of them, whose readers read on
+	 * alone: the readers of the other would see it. That also holds when the archive was started anew
+	 * in between.
+	 */
+	public void testACopyOfTwoConversationsIsNotExtended() throws Exception {
+		AgentExecutionStore store = AgentExecutionStore.getInstance();
+		AgentSession chat = store.createSession(SessionKind.CHAT, anna, "chat");
+		AgentSession other = store.createSession(SessionKind.CHAT, anna, "other chat");
+		HistoryUtils.updateSessionRevision();
+		String chatId = ExecutionRecorder.conversationIdOf(chat);
+		String otherId = ExecutionRecorder.conversationIdOf(other);
+
+		for (boolean restarted : new boolean[] { false, true }) {
+			String url = "https://example.com/two-" + restarted;
+			String handle = archive(url, "First window.", null, chatId);
+			assertEquals(handle, archive(url, "First window.", null, otherId));
+			if (restarted) {
+				ModuleUtil.INSTANCE.restart(PageArchive.Module.INSTANCE);
+			}
+
+			String extended = archive(url, "First window. Second window.", handle, chatId);
+			PageArchive.getInstance().flush(List.of(extended));
+			HistoryUtils.updateSessionRevision();
+			assertFalse(extended.equals(handle));
+			assertEquals("First window.", PageArchive.text(PageArchive.find(handle).get()));
+			assertEquals("First window. Second window.", PageArchive.text(PageArchive.find(extended).get()));
+			assertTrue(chat.getArchivedPages().contains(PageArchive.find(extended).get()));
+			assertFalse(other.getArchivedPages().contains(PageArchive.find(extended).get()));
+
+			assertEquals("A copy of one conversation is extended.", extended,
+				archive(url, "First window. Second window. Third window.", extended, chatId));
+		}
+		store.deleteSession(chat);
+		store.deleteSession(other);
+		HistoryUtils.updateSessionRevision();
+	}
+
+	private static String archive(String url, String text, String previousHandle, String conversationId) {
+		String handle = PageArchive.getInstance().archive(url, "Page", text, anna, previousHandle, conversationId).handle();
+		HistoryUtils.updateSessionRevision();
+		return handle;
+	}
+
+	/** Reads {@link #PAGE} in a run of the given conversation; answers the handle of the copy. */
+	private static String readIn(WebFetchTool fetch, AgentSession conversation) {
+		ReadingList list = new ReadingList();
+		RunInfo run = RunInfo.NONE.withRunId("run").withConversationId(ExecutionRecorder.conversationIdOf(conversation));
+		try (ReadingListBinding.Binding bound = ReadingListBinding.bind(list);
+				RunInfoBinding.Binding running = RunInfoBinding.bind(run)) {
+			fetch.webFetch(PAGE, null);
+		}
+		return PageArchive.handleOf(list.find(PAGE).archiveUrl());
 	}
 
 	/** A long report, read in windows: 60 pages of some 5,000 characters, about 300,000 in all. */
@@ -397,7 +518,9 @@ public class TestCitationsFromReadingList extends BasicTestCase {
 	private static String copyFor(String handle, Person caller) throws IOException {
 		HistoryUtils.updateSessionRevision();
 		Optional<ArchivedPage> page = PageArchive.getInstance().findByHandle(handle);
-		if (page.isEmpty() || !PageArchive.mayRead(page.get(), caller)) {
+		boolean mayRead = ThreadContext.<Boolean, RuntimeException, RuntimeException> withSecurityChecks(true,
+			() -> Boolean.valueOf(PageArchive.mayRead(page.orElse(null), caller)));
+		if (!mayRead) {
 			return null;
 		}
 		try (InputStream in = ArchivedPageView.file(page.get()).getStream()) {
@@ -414,6 +537,9 @@ public class TestCitationsFromReadingList extends BasicTestCase {
 			ServiceTestSetup.createSetup(
 				new TestSuite(TestCitationsFromReadingList.class),
 				ModelService.Module.INSTANCE,
+				AccessManager.Module.INSTANCE,
+				SecurityConfigurationService.Module.INSTANCE,
+				AgentExecutionStore.Module.INSTANCE,
 				PageArchive.Module.INSTANCE,
 				CitationKinds.Module.INSTANCE));
 	}

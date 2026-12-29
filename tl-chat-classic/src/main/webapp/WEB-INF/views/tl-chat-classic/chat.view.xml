@@ -117,7 +117,8 @@
 						<line attribute="title"/>
 						<!--
 							What goes on in the chat while the user looks elsewhere (#744): something waits for
-							them, a subagent finished since they last had the chat open, or an agent works there.
+							them, a subagent finished since they last had the chat open, an agent works there, or a
+							message waits for its run.
 							The list observes executions and interaction requests so that the line follows.
 						-->
 						<line emphasis="secondary">
@@ -127,6 +128,7 @@
 										$activity == "waiting": #("Waiting for you"@en, "Wartet auf dich"@de);
 										$activity == "news": #("New result"@en, "Neues Ergebnis"@de);
 										$activity == "running": #("Working …"@en, "Arbeitet …"@de);
+										$activity == "queued": #("Waiting to start"@en, "Wartet auf den Start"@de);
 										default: null;
 									}
 								}]]></value>
@@ -138,6 +140,7 @@
 								$activity == "waiting": "is-waiting";
 								$activity == "news": "has-news";
 								$activity == "running": "is-working";
+								$activity == "queued": "is-queued";
 								default: null;
 							}
 						}]]></row-css-class>
@@ -165,13 +168,19 @@
 								<en>Delete</en>
 								<de>Löschen</de>
 							</label>
-							<!-- A chat that is still being answered is not one anyone means to throw away. -->
+							<!--
+								A chat that is still being answered, or whose message waits for its run, is not one
+								anyone means to throw away.
+							-->
 							<executability>
 								<visible-if>
 									<expr><![CDATA[isEmpty($session)
 											|| $session.referers(`tl.ai.execution:AgentExecution#session`)
-												.filter(e -> $e.get(`tl.ai.execution:AgentExecution#status`)
-													== `tl.ai.execution:ExecutionStatus#RUNNING`)
+												.filter(e -> {
+													status = $e.get(`tl.ai.execution:AgentExecution#status`);
+													$status == `tl.ai.execution:ExecutionStatus#RUNNING`
+														|| $status == `tl.ai.execution:ExecutionStatus#WAITING`;
+												})
 												.isEmpty()]]></expr>
 								</visible-if>
 							</executability>

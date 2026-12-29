@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Create dialog for a folder of the file drop demo. "model" is the transient folder, "container" the
+	folder it is created in, empty for a folder of the top level. The created folder is written to
+	"selection".
+-->
+<view>
+	<channels>
+		<channel name="model"/>
+		<channel name="container"/>
+		<channel name="selection"/>
+	</channels>
+	<window width="500px">
+		<title>
+			<en>New folder</en>
+			<de>Neuer Ordner</de>
+		</title>
+		<form
+			initial-edit-mode="true"
+			input="model"
+			mode-switch="false"
+			with-inset="true"
+		>
+			<field attribute="name"/>
+			<field attribute="locked"/>
+			<commands>
+				<generic-command
+					image="css:bi bi-check-lg"
+					inputs="model, container"
+					placement="BUTTON_BAR"
+				>
+					<label>
+						<en>Create</en>
+						<de>Anlegen</de>
+					</label>
+					<executability>
+						<visible-if expr="$container == null"/>
+					</executability>
+					<store-form-state/>
+					<persist-transient>
+						<with-result>
+							<write-channel name="selection"/>
+							<close-dialog/>
+						</with-result>
+					</persist-transient>
+				</generic-command>
+				<generic-command
+					image="css:bi bi-check-lg"
+					inputs="model, container"
+					placement="BUTTON_BAR"
+				>
+					<label>
+						<en>Create</en>
+						<de>Anlegen</de>
+					</label>
+					<executability>
+						<visible-if expr="$container != null"/>
+					</executability>
+					<store-form-state/>
+					<persist-transient
+						container="container"
+						reference="folders"
+					>
+						<with-result>
+							<write-channel name="selection"/>
+							<close-dialog/>
+						</with-result>
+					</persist-transient>
+				</generic-command>
+			</commands>
+		</form>
+		<actions>
+			<button>
+				<action class="com.top_logic.layout.view.command.CancelDialogCommand"
+					image="css:bi bi-x-lg"
+				>
+					<label>
+						<en>Cancel</en>
+						<de>Abbrechen</de>
+					</label>
+				</action>
+			</button>
+		</actions>
+	</window>
+</view>

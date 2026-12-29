@@ -15,6 +15,7 @@ import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.form.model.DataFieldModel;
 import com.top_logic.layout.form.model.FieldModel;
+import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.UploadHandler;
 import com.top_logic.layout.react.control.form.ReactFormFieldControl;
@@ -99,7 +100,7 @@ public class ReactFileUploadControl extends ReactFormFieldControl implements Upl
 				.orElse(null);
 
 			if (filePart == null) {
-				putState(UploadSupport.ERROR, "No file data received.");
+				UploadSupport.showFailure(this::putState, I18NConstants.ERROR_NO_FILE_DATA_RECEIVED);
 				putState(STATUS, "idle");
 				return null;
 			}
@@ -111,7 +112,7 @@ public class ReactFileUploadControl extends ReactFormFieldControl implements Upl
 			putState(STATUS, "idle");
 		} catch (IOException ex) {
 			Logger.error("Failed to process file upload.", ex, ReactFileUploadControl.class);
-			putState(UploadSupport.ERROR, ex.getMessage());
+			UploadSupport.showFailure(this::putState, I18NConstants.FILE_UPLOAD_FAILED);
 			putState(STATUS, "idle");
 		}
 		return null;

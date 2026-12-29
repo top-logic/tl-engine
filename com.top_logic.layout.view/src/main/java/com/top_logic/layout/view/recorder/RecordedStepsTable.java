@@ -109,7 +109,7 @@ public class RecordedStepsTable implements UIElement {
 		columns.add(textColumn("address", I18NConstants.COLUMN_ADDRESS, r -> nullSafe(r.step().getAddress()), 360));
 		columns.add(textColumn("command", I18NConstants.COLUMN_COMMAND, r -> r.step().getName(), 140));
 		columns.add(textColumn("arguments", I18NConstants.COLUMN_ARGUMENTS,
-			r -> JSON.toString(ReactCommands.arguments(r.step())), 260));
+			r -> JSON.toString(ReactCommands.displayArguments(r.step())), 260));
 
 		ScriptRecorder recorder = RecorderAccess.openerRecorder(context);
 		ListRowSource<NumberedStep> source =
@@ -205,7 +205,7 @@ public class RecordedStepsTable implements UIElement {
 			return ReactCommands.describe(step);
 		} catch (RuntimeException ex) {
 			// The description is informational; a rendering problem must not break the step list.
-			return step.getName() + " " + JSON.toString(ReactCommands.arguments(step));
+			return step.getName() + " " + JSON.toString(ReactCommands.displayArguments(step));
 		}
 	}
 

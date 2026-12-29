@@ -27,6 +27,7 @@ import com.top_logic.layout.internal.SubsessionWindow;
 import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ReactCommand;
 import com.top_logic.layout.react.control.ReactCommandAnswer;
+import com.top_logic.layout.react.control.ReactCommandTarget;
 import com.top_logic.layout.react.control.ReactCommands;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.routing.RouteManager;
@@ -430,7 +431,7 @@ public class AgentServlet extends TopLogicServlet {
 		SubsessionWindow rootHandler = installSubSession(displayContext, windowName);
 
 		try (Interaction interaction = ReactWindowRegistry.forSession(session).beginInteraction()) {
-			ReactControl target = scriptingSession.target(address);
+			ReactCommandTarget target = scriptingSession.commandTarget(address, arguments);
 			boolean updateBefore = rootHandler != null ? rootHandler.enableUpdate(true) : false;
 			DataObject reply = null;
 			RuntimeException failure = null;
@@ -710,9 +711,11 @@ public class AgentServlet extends TopLogicServlet {
 			return verifyAssertion(queue, address, result, arguments);
 		}
 		try {
-			ReactControl target = scriptingSession(queue).target(address);
+			ScriptingSession scriptingSession = scriptingSession(queue);
+			// Reports an address that does not resolve by its own message.
+			scriptingSession.commandTarget(address, arguments);
 			try {
-				ScriptingSession.execute(target, address, command, arguments);
+				scriptingSession.replay(address, command, arguments);
 				result.put(FIELD_SUCCESS, true);
 			} catch (RuntimeException ex) {
 				CommandErrors.log(ex, "Replayed command '" + command + "' on '" + address + "'", AgentServlet.class);

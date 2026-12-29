@@ -163,7 +163,9 @@ public class FloatingActionElement implements UIElement {
 		List<ViewCommandModel> models = ViewCommands.buildCommandModels(context, _commands, _commandConfigs);
 		List<ReactButtonControl> actions = new ArrayList<>(models.size());
 		for (ViewCommandModel model : models) {
-			actions.add(model.createButton(context));
+			ReactButtonControl action = model.createButton(context);
+			action.setDropSurface();
+			actions.add(action);
 		}
 
 		ReactFloatingActionControl control = new ReactFloatingActionControl(context, actions);

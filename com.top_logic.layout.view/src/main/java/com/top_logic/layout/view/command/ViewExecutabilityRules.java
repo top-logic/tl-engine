@@ -128,8 +128,8 @@ public class ViewExecutabilityRules {
 	 * <p>
 	 * The rules are instantiated in the {@link ViewCommand.Config#ruleScope(ActionScope) rule scope}
 	 * of the command. Where its default argument is not the main argument of the command - the
-	 * rules of an {@link UploadCommand} decide over its first input, not over the uploaded file -
-	 * the rules see the arguments of the command with that default (see
+	 * rules of an {@link UploadCommand} decide over the value of its trigger or its first input, not over the
+	 * uploaded file - the rules see the arguments of the command with that default (see
 	 * {@link DefaultArgumentRule}).
 	 * </p>
 	 *

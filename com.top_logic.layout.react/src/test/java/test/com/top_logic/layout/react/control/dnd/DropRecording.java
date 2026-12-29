@@ -32,8 +32,8 @@ public final class DropRecording {
 	}
 
 	/**
-	 * Records the given drop on the given control through the {@link ScriptRecorder}, without
-	 * applying it.
+	 * Records the given drop on the given control through the {@link ScriptRecorder} within
+	 * an interaction, without applying it.
 	 *
 	 * @param root
 	 *        The root control of the window the drop is made in.
@@ -46,7 +46,8 @@ public final class DropRecording {
 	public static DropArguments record(ReactControl root, ReactControl target, Map<String, Object> arguments) {
 		ScriptRecorder recorder = new ScriptRecorder();
 		recorder.start();
-		recorder.capture(root, target, DropSupport.CMD_DROP, arguments);
+		new InteractionWithoutSession()
+			.runWithContext(() -> recorder.capture(root, target, DropSupport.CMD_DROP, arguments));
 		List<ReactCommand> steps = recorder.steps();
 		assertEquals("The drop must be recorded: " + steps, 1, steps.size());
 		ReactCommand step = steps.get(0);

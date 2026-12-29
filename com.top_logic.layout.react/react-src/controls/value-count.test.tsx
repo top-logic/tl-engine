@@ -152,12 +152,13 @@ describe('image field', () => {
     return document.body.querySelector('.tl-image-overlay .tl-image-editor') as HTMLElement;
   };
 
-  /** Drops a file on the stage and answers whether it was taken. */
+  /** Drags a file over the stage and answers whether it is taken there; the window refuses one nobody takes. */
   const dropOnStage = (root: HTMLElement) => {
     const event = new Event('dragover', { bubbles: true, cancelable: true });
-    Object.defineProperty(event, 'dataTransfer', { value: { types: ['Files'], files: [], dropEffect: 'none' } });
+    const dataTransfer = { types: ['Files'], files: [], dropEffect: 'none' };
+    Object.defineProperty(event, 'dataTransfer', { value: dataTransfer });
     act(() => { root.querySelector('.tl-image-field__stage')!.dispatchEvent(event); });
-    return event.defaultPrevented;
+    return dataTransfer.dropEffect === 'copy';
   };
 
   it('offers no further image at the maximum, but keeps replacing and removing them', () => {

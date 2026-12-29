@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { getComponent } from './registry';
 import { wrapRoot } from './root-wrapper';
+import { installFileDrag } from './file-drag';
 import { installTouchDrag } from './touch-drag';
 import { connect, subscribe, unsubscribe } from './sse-client';
 import { getApiBase, setMountContext } from './page-context';
@@ -10,8 +11,9 @@ import { createScope, registerScope, addBinding, pageScope, isCompositionKey, ty
 import { useI18N } from './i18n';
 import { pushTrap, firstFocusable } from './focus-trap';
 import { FOCUS_STATE, useFocusRequest } from './focus-request';
-import { CMD_COMMIT, CMD_SUBMIT, CMD_UPLOAD_REJECTED, CMD_VALUE_CHANGED, enqueueCommand, parseResponse, registerPendingFlush, unregisterPendingFlush } from './command-channel';
+import { CMD_COMMIT, CMD_SUBMIT, CMD_UPLOAD_REJECTED, CMD_VALUE_CHANGED, enqueueCommand, registerPendingFlush, unregisterPendingFlush } from './command-channel';
 import type { CommandArguments, CommandOptions, CommandResponse } from './command-channel';
+import { ARG_FILE_NAMES, ARG_REASON, sendUpload } from './upload-request';
 import type { ChildControlJson } from '../state/control-state';
 
 /**
@@ -646,16 +648,23 @@ export function useGuardedCommand(): (
 const STATE_MAX_UPLOAD_SIZE = 'maxUploadSize';
 
 /**
- * The first file in the given form data that is larger than the given limit, `null` if all of them
- * stay within it.
+ * Reason of a {@link CMD_UPLOAD_REJECTED}: a folder was dropped, which is no file. Must match
+ * {@code UploadRejection#FOLDER}.
  */
-function oversizedFile(formData: FormData, limit: number): File | null {
-  for (const value of formData.values()) {
-    if (value instanceof File && value.size > limit) {
-      return value;
-    }
-  }
-  return null;
+export const UPLOAD_REJECTED_FOLDER = 'folder';
+
+/**
+ * Returns a function telling the server that the client did not upload the files (or folders) of the
+ * given names for the given reason, one of the {@code UPLOAD_REJECTED} constants. The server shows the
+ * reason to the user.
+ */
+export function useUploadRejection(): (reason: string, fileNames: string[]) => Promise<CommandResponse | undefined> {
+  const sendCommand = useTLCommand();
+  return useCallback(
+    (reason: string, fileNames: string[]) =>
+      sendCommand(CMD_UPLOAD_REJECTED, { [ARG_REASON]: reason, [ARG_FILE_NAMES]: fileNames }),
+    [sendCommand]
+  );
 }
 
 /**
@@ -684,45 +693,16 @@ export function useTLUpload(): (formData: FormData) => Promise<CommandResponse |
   const controlId = ctx.controlId;
   const windowName = ctx.windowName;
   const store = ctx.store;
+  const rejectUpload = useUploadRejection();
 
   return useCallback(
-    async (formData: FormData): Promise<CommandResponse | undefined> => {
-      const limit = Number(store.getSnapshot()[STATE_MAX_UPLOAD_SIZE] ?? 0);
-      if (limit > 0) {
-        const oversized = oversizedFile(formData, limit);
-        if (oversized !== null) {
-          await enqueueCommand(getApiBase() + 'react-api/command', {
-            controlId,
-            command: CMD_UPLOAD_REJECTED,
-            windowName,
-            arguments: {
-              fileName: oversized.name,
-              size: oversized.size,
-            },
-          });
-          return undefined;
-        }
-      }
-
-      formData.append('controlId', controlId);
-      formData.append('windowName', windowName);
-      try {
-        const resp = await fetch(getApiBase() + 'react-api/upload', {
-          method: 'POST',
-          body: formData,
-        });
-        const body = await resp.text();
-        if (!resp.ok) {
-          console.error('[TLReact] Upload failed:', resp.status, body);
-          return undefined;
-        }
-        return parseResponse(body);
-      } catch (e) {
-        console.error('[TLReact] Upload error:', e);
-        return undefined;
-      }
-    },
-    [controlId, windowName, store]
+    (formData: FormData): Promise<CommandResponse | undefined> => sendUpload(formData, {
+      controlId,
+      windowName,
+      limit: Number(store.getSnapshot()[STATE_MAX_UPLOAD_SIZE] ?? 0),
+      reject: rejectUpload,
+    }),
+    [controlId, windowName, store, rejectUpload]
   );
 }
 
@@ -1487,6 +1467,9 @@ function setupDOMObserver(): void {
 
 // Drag sources and drop targets work by touch as well.
 installTouchDrag();
+
+// Files dragged over the window are followed for the drop targets, and never replace the page.
+installFileDrag();
 
 // Start the DOM observer as soon as the DOM is ready.
 if (document.readyState === 'loading') {

@@ -1,4 +1,4 @@
-import { React, useTLState, useTLUpload, rootClassName, usePart } from 'tl-react-bridge';
+import { React, useTLState, useTLUpload, rootClassName, usePart, useFileDrop, filesFormData, useKeyboardBinding, useKeyNames, WHOLE_CONTROL } from 'tl-react-bridge';
 import type { TLCellProps, ButtonStateJson } from 'tl-react-bridge';
 import { useButtonPresentation } from './button/useButtonPresentation';
 
@@ -28,6 +28,9 @@ interface UploadButtonState extends Partial<ButtonStateJson> {
  * {@code ReactUploadButtonControl} processes them. While the upload runs, the button is busy: it
  * ignores presses but keeps the focus.</p>
  *
+ * <p>Where nothing around the button takes files dropped for its command, the button does
+ * ({@link useFileDrop}).</p>
+ *
  * <p>A hidden button renders nothing.</p>
  */
 const TLUploadButton: React.FC<TLCellProps> = ({ controlId }) => {
@@ -35,6 +38,8 @@ const TLUploadButton: React.FC<TLCellProps> = ({ controlId }) => {
   const upload = useTLUpload();
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
   const [uploading, setUploading] = React.useState(false);
+  const fileDrop = useFileDrop(WHOLE_CONTROL);
+  const dropping = fileDrop.busy;
 
   const image = state.image;
   const disabled = state.disabled === true;
@@ -47,17 +52,14 @@ const TLUploadButton: React.FC<TLCellProps> = ({ controlId }) => {
   });
 
   const handleClick = React.useCallback(() => {
-    if (disabled || uploading) return;
+    if (disabled || uploading || dropping) return;
     fileInputRef.current?.click();
-  }, [disabled, uploading]);
+  }, [disabled, uploading, dropping]);
 
   const handleChange = React.useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
-    const formData = new FormData();
-    for (let i = 0; i < files.length; i++) {
-      formData.append('file', files[i], files[i].name);
-    }
+    const formData = filesFormData(Array.from(files));
     // Reset so picking the same file(s) again still fires a change event.
     e.target.value = '';
     setUploading(true);
@@ -68,7 +70,18 @@ const TLUploadButton: React.FC<TLCellProps> = ({ controlId }) => {
     }
   }, [upload]);
 
+  // The keyboard gesture of the command opens the file chooser, as it presses any other button.
+  useKeyboardBinding(state.keyGesture, () => {
+    if (disabled || state.hidden === true) {
+      return false;
+    }
+    handleClick();
+    return true;
+  }, () => (disabled || state.hidden === true ? null : state.label || state.tooltip));
+
   const Button = usePart('Button');
+  // The button renders again when the names of the keys arrive, which its key hint shows.
+  useKeyNames();
 
   // A hidden button renders nothing: its empty wrapper (e.g. a toolbar item) can then collapse.
   if (state.hidden === true) {
@@ -76,7 +89,9 @@ const TLUploadButton: React.FC<TLCellProps> = ({ controlId }) => {
   }
 
   return (
-    <span id={controlId} className="tl-upload">
+    <span id={controlId} className="tl-upload" data-tl-state={fileDrop.rootState}
+      onDragOver={fileDrop.onDragOver} onDragLeave={fileDrop.onDragLeave} onDrop={fileDrop.onDrop}>
+      {fileDrop.overlay}
       <input
         ref={fileInputRef}
         type="file"
@@ -93,8 +108,10 @@ const TLUploadButton: React.FC<TLCellProps> = ({ controlId }) => {
         danger={state.tone === 'danger'}
         small={state.size === 'small'}
         disabled={disabled}
-        busy={uploading}
+        busy={uploading || dropping}
         tooltip={state.tooltip}
+        keyGesture={state.keyGesture || undefined}
+        keyHint={state.keyHint === true}
         className={rootClassName(state, state.cssClasses)}
         onClick={handleClick}
       />

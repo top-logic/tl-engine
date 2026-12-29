@@ -7,6 +7,8 @@ package test.com.top_logic.layout.react.servlet;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -16,12 +18,16 @@ import java.util.function.Function;
 import junit.framework.Test;
 import junit.framework.TestSuite;
 
+import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
+import jakarta.servlet.http.Part;
 
 import test.com.top_logic.PersonManagerSetup;
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
+import test.com.top_logic.layout.react.control.TextPart;
+import test.com.top_logic.layout.react.control.upload.UploadRecording;
 
 import com.meterware.httpunit.PostMethodWebRequest;
 import com.meterware.servletunit.InvocationContext;
@@ -38,17 +44,28 @@ import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.tools.CollectingLogListener;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.base.services.simpleajax.PingServlet;
+import com.top_logic.basic.io.StreamUtilities;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.db2.UpdateChainView;
 import com.top_logic.knowledge.wrap.person.PersonManager;
+import com.top_logic.layout.form.model.AbstractFieldModel;
+import com.top_logic.layout.form.model.FieldModel;
+import com.top_logic.layout.react.DefaultReactContext;
+import com.top_logic.layout.react.control.ReactCommand;
 import com.top_logic.layout.react.control.ReactCommandAnswer;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactCommandTarget;
+import com.top_logic.layout.react.control.form.ReactFileChipsControl;
 import com.top_logic.layout.react.control.form.ReactFormFieldControl;
+import com.top_logic.layout.react.control.upload.UploadArguments;
+import com.top_logic.layout.react.control.upload.UploadParts;
+import com.top_logic.layout.react.control.upload.UploadSupport;
 import com.top_logic.layout.react.protocol.RouteRefusal;
 import com.top_logic.layout.react.protocol.StateEvent;
+import com.top_logic.layout.react.scripting.ScriptingSession;
 import com.top_logic.layout.react.servlet.ReactServlet;
+import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.react.window.WindowModelEventService;
 import com.top_logic.util.CachePolicy;
@@ -370,6 +387,61 @@ public class TestCommandReply extends BasicTestCase {
 	public static final class ReservedReply {
 		/** The name of a property. */
 		public static final String SUCCESS__PROP = ReactCommandAnswer.FIELD_SUCCESS;
+	}
+
+	/**
+	 * An upload is recorded before it is handled, with the content the handler gets as well; one the
+	 * server refuses for its size is not recorded.
+	 */
+	public void testUploadIsRecorded() throws Exception {
+		createWindow();
+		SSEUpdateQueue queue = ReactWindowRegistry.forSession(_session).getOrCreateQueue(WINDOW);
+		FieldModel files = new AbstractFieldModel(List.of());
+		ReactFileChipsControl field = new ReactFileChipsControl(
+			new DefaultReactContext("", WINDOW, queue, ReactWindowRegistry.forSession(_session)), files);
+		field.setMaxUploadSize(10);
+		queue.setRootControl(field);
+		field.attach();
+		queue.registerControl(field);
+		queue.getRecorder().start();
+
+		assertEquals(HttpServletResponse.SC_OK, postUpload(field.getID(), "small"));
+		_client.setExceptionsThrownOnErrorStatus(false);
+		assertEquals(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE, postUpload(field.getID(), "larger than allowed"));
+
+		assertEquals("The upload is handled.", 1, ((List<?>) files.getValue()).size());
+		List<ReactCommand> steps = queue.getRecorder().steps();
+		assertEquals(1, steps.size());
+		UploadArguments step = (UploadArguments) steps.get(0);
+		assertEquals(ScriptingSession.forRoot(field).addressOf(field), step.getAddress());
+		assertEquals(List.of("a.txt"), UploadRecording.names(step));
+		assertEquals("small", new String(StreamUtilities.readStreamContents(step.getFiles().get(0).getContent()),
+			StandardCharsets.UTF_8));
+		assertEquals("The parts addressing the upload are no arguments.", List.of(), step.getParameters());
+	}
+
+	/** Uploads a text file to the given control and answers the status of the response. */
+	private int postUpload(String controlId, String content) throws Exception {
+		Map<String, String> addressing =
+			Map.of(UploadParts.CONTROL_ID_PART, controlId, UploadParts.WINDOW_NAME_PART, WINDOW);
+		InvocationContext invocation =
+			_client.newInvocation(new PostMethodWebRequest("http://ignore/" + REACT_SERVLET + "/upload"));
+		List<Part> parts = new ArrayList<>();
+		addressing.forEach((name, value) -> parts.add(new TextPart(name, null, value)));
+		parts.add(new TextPart(UploadSupport.FILE_PART, "a.txt", content));
+		// The test container does not parse multipart bodies.
+		invocation.getServlet().service(new HttpServletRequestWrapper(invocation.getRequest()) {
+			@Override
+			public String getParameter(String name) {
+				return addressing.get(name);
+			}
+
+			@Override
+			public Collection<Part> getParts() {
+				return parts;
+			}
+		}, invocation.getResponse());
+		return invocation.getResponse().getStatus();
 	}
 
 	private static void assertErrorCode(String expected, InvocationContext invocation) throws Exception {

@@ -20,6 +20,11 @@ import com.top_logic.basic.util.ResKey;
  * its {@link DropMarker marker} for.
  * </p>
  *
+ * <p>
+ * A refusal is final, unless it says that the target has {@link #isOffered() no offer} for the
+ * place: then a target enclosing the control may take the drop.
+ * </p>
+ *
  * @see DropTarget#check(DropRequest)
  */
 public final class DropVerdict {
@@ -28,9 +33,15 @@ public final class DropVerdict {
 
 	private final ResKey _reason;
 
-	private DropVerdict(DropLocation location, ResKey reason) {
+	private final boolean _offered;
+
+	private final boolean _countRefusal;
+
+	private DropVerdict(DropLocation location, ResKey reason, boolean offered, boolean countRefusal) {
 		_location = location;
 		_reason = reason;
+		_offered = offered;
+		_countRefusal = countRefusal;
 	}
 
 	/**
@@ -41,7 +52,8 @@ public final class DropVerdict {
 	 *        {@link DropRequest#location(DropMode) request} offered.
 	 */
 	public static DropVerdict accepted(DropLocation location) {
-		return new DropVerdict(Objects.requireNonNull(location, "An accepted drop needs a location."), null);
+		return new DropVerdict(Objects.requireNonNull(location, "An accepted drop needs a location."), null, true,
+			false);
 	}
 
 	/**
@@ -51,7 +63,31 @@ public final class DropVerdict {
 	 *        Why the drop is impossible, phrased for the user.
 	 */
 	public static DropVerdict refused(ResKey reason) {
-		return new DropVerdict(null, Objects.requireNonNull(reason, "A refusal needs a reason."));
+		return new DropVerdict(null, Objects.requireNonNull(reason, "A refusal needs a reason."), true, false);
+	}
+
+	/**
+	 * The verdict refusing files only because of their number: one of them alone may be accepted.
+	 *
+	 * @param reason
+	 *        Why the files are refused, phrased for the user.
+	 *
+	 * @see #isCountRefusal()
+	 */
+	public static DropVerdict refusedCount(ResKey reason) {
+		return new DropVerdict(null, Objects.requireNonNull(reason, "A refusal needs a reason."), true, true);
+	}
+
+	/**
+	 * The verdict of a target none of whose operations applies at the place of the drop.
+	 *
+	 * @param reason
+	 *        Why a drop made anyway is refused, phrased for the user.
+	 *
+	 * @see #isOffered()
+	 */
+	public static DropVerdict notOffered(ResKey reason) {
+		return new DropVerdict(null, Objects.requireNonNull(reason, "A refusal needs a reason."), false, false);
 	}
 
 	/**
@@ -59,6 +95,26 @@ public final class DropVerdict {
 	 */
 	public boolean isAccepted() {
 		return _reason == null;
+	}
+
+	/**
+	 * Whether an operation of the target applies at the place of the drop, no matter whether it
+	 * accepts or refuses the drop.
+	 */
+	public boolean isOffered() {
+		return _offered;
+	}
+
+	/**
+	 * Whether files are refused only because of their number, not for what they are.
+	 *
+	 * <p>
+	 * Such a reason tells nothing about a file where another operation takes several files: the
+	 * reason that operation refuses the file with goes first.
+	 * </p>
+	 */
+	public boolean isCountRefusal() {
+		return _countRefusal;
 	}
 
 	/**
@@ -77,7 +133,7 @@ public final class DropVerdict {
 
 	@Override
 	public String toString() {
-		return isAccepted() ? "accepted(" + _location + ")" : "refused(" + _reason + ")";
+		return isAccepted() ? "accepted(" + _location + ")" : (_offered ? "refused(" : "notOffered(") + _reason + ")";
 	}
 
 }

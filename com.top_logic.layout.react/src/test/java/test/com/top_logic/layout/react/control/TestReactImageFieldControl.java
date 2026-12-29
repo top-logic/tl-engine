@@ -97,7 +97,7 @@ public class TestReactImageFieldControl extends TestCase {
 		Images images = images(model, true);
 
 		images.handleUpload(null, Arrays.asList(TestReactFileChipsControl.part("x.png", "X"),
-			new TextPart(ReactImageFieldControl.REPLACE_PART, ReactImageFieldControl.REPLACE_PART, images.key(1))));
+			new TextPart(ReactImageFieldControl.REPLACE_PART, null, images.key(1))));
 
 		assertEquals(List.of("a.png", "x.png", "c.png"), names(model));
 	}
@@ -158,7 +158,7 @@ public class TestReactImageFieldControl extends TestCase {
 		assertEquals(List.of("a.png", "b.png", "x.png"), names(model));
 
 		images.handleUpload(null, Arrays.asList(TestReactFileChipsControl.part("y.png", "Y"),
-			new TextPart(ReactImageFieldControl.REPLACE_PART, ReactImageFieldControl.REPLACE_PART, images.key(0))));
+			new TextPart(ReactImageFieldControl.REPLACE_PART, null, images.key(0))));
 		assertNull(images.state(UploadSupport.ERROR));
 		assertEquals("An image is replaced at the maximum", List.of("y.png", "b.png", "x.png"), names(model));
 	}
@@ -231,7 +231,7 @@ public class TestReactImageFieldControl extends TestCase {
 	}
 
 	private static TextPart after(String key) {
-		return new TextPart(ReactImageFieldControl.AFTER_PART, ReactImageFieldControl.AFTER_PART, key);
+		return new TextPart(ReactImageFieldControl.AFTER_PART, null, key);
 	}
 
 	private static List<String> names(FieldModel model) {

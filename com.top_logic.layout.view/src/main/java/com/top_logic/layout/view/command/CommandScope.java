@@ -26,6 +26,8 @@ public class CommandScope {
 
 	private final List<Runnable> _listeners;
 
+	private boolean _dropSurface;
+
 	/**
 	 * Creates a new {@link CommandScope} with the given initial commands.
 	 *
@@ -83,6 +85,23 @@ public class CommandScope {
 	 */
 	public List<CommandModel> getAllCommands() {
 		return Collections.unmodifiableList(new ArrayList<>(_commands));
+	}
+
+	/**
+	 * Marks the control of this scope as a surface taking files dropped for the
+	 * {@link com.top_logic.layout.react.control.button.UploadCommandModel#isDrop() commands} of the
+	 * scope.
+	 */
+	public void setDropSurface() {
+		_dropSurface = true;
+	}
+
+	/**
+	 * Whether the control of this scope takes the files dropped for its commands, so that their
+	 * buttons do not.
+	 */
+	public boolean isDropSurface() {
+		return _dropSurface;
 	}
 
 	/**

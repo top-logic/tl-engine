@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The document the including view binds to "document": its properties - the name and the status are
+	edited here, the file is downloaded, its size is computed - and a preview of a picture and a PDF file.
+-->
+<view>
+	<channels>
+		<channel name="document"
+			type="demo.files:Document"
+		/>
+		<derived-channel name="data"
+			expr="$document.get(`demo.files:Document#data`)"
+			inputs="document"
+		/>
+		<derived-channel name="contentType"
+			expr="$document.get(`demo.files:Document#contentType`)"
+			inputs="document"
+		/>
+	</channels>
+	<split-panel
+		orientation="vertical"
+		resizable="true"
+	>
+		<panes>
+			<pane
+				size="45"
+				unit="%"
+			>
+				<panel>
+					<title>
+						<en>Document</en>
+						<de>Dokument</de>
+					</title>
+					<form
+						input="document"
+						with-inset="true"
+					>
+						<field attribute="name"/>
+						<field attribute="status"/>
+						<field
+							attribute="data"
+							readonly="true"
+						/>
+						<field attribute="size"/>
+					</form>
+				</panel>
+			</pane>
+			<pane
+				size="55"
+				unit="%"
+			>
+				<panel>
+					<title>
+						<en>Preview</en>
+						<de>Vorschau</de>
+					</title>
+					<switch input="contentType">
+						<case test="$contentType != null &amp;&amp; $contentType.stringStartsWith('image/')">
+							<image input="data">
+								<alt>
+									<en>The selected picture.</en>
+									<de>Das gewählte Bild.</de>
+								</alt>
+							</image>
+						</case>
+						<case test="$contentType != null &amp;&amp; $contentType.stringStartsWith('application/pdf')">
+							<pdf input="data"/>
+						</case>
+						<default>
+							<inset>
+								<text>
+									<label>
+										<en>Select a picture or a PDF file to see its preview.</en>
+										<de>Wählen Sie ein Bild oder eine PDF-Datei, um die Vorschau zu sehen.</de>
+									</label>
+								</text>
+							</inset>
+						</default>
+					</switch>
+				</panel>
+			</pane>
+		</panes>
+	</split-panel>
+</view>

@@ -8,6 +8,7 @@ package com.top_logic.layout.react.control.sidebar;
 import java.util.Map;
 
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.control.upload.FileChooserDisplay;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.error.TopLogicException;
 
@@ -18,6 +19,12 @@ public class CommandItem extends SidebarItem {
 
 	/** Type discriminator for command items. */
 	public static final String TYPE_COMMAND = "command";
+
+	/**
+	 * State key holding the {@link FileChooserDisplay#toState() state} of the
+	 * {@link #getFileChooser() file chooser}.
+	 */
+	public static final String FILE_CHOOSER = "fileChooser";
 
 	private String _label;
 
@@ -36,6 +43,8 @@ public class CommandItem extends SidebarItem {
 	private ExecutableState _executableState;
 
 	private String _tooltip;
+
+	private FileChooserDisplay _fileChooser;
 
 	/**
 	 * Functional interface for the server-side command action.
@@ -238,6 +247,21 @@ public class CommandItem extends SidebarItem {
 		return this;
 	}
 
+	/**
+	 * The file chooser opened when this item is chosen, for an item whose command uploads files, or
+	 * {@code null} for none.
+	 */
+	public FileChooserDisplay getFileChooser() {
+		return _fileChooser;
+	}
+
+	/**
+	 * @see #getFileChooser()
+	 */
+	public void setFileChooser(FileChooserDisplay fileChooser) {
+		_fileChooser = fileChooser;
+	}
+
 	@Override
 	public String getType() {
 		return TYPE_COMMAND;
@@ -247,7 +271,7 @@ public class CommandItem extends SidebarItem {
 	 * {@inheritDoc}
 	 *
 	 * <p>
-	 * {@link #HIDDEN}, {@link #DISABLED} and {@link #TOOLTIP} are written only while set, so an item
+	 * {@link #HIDDEN}, {@link #DISABLED}, {@link #TOOLTIP} and {@link #FILE_CHOOSER} are written only while set, so an item
 	 * in its ordinary state costs no extra field on the wire.
 	 * </p>
 	 */
@@ -266,6 +290,9 @@ public class CommandItem extends SidebarItem {
 		}
 		if (_tooltip != null) {
 			map.put(TOOLTIP, _tooltip);
+		}
+		if (_fileChooser != null) {
+			map.put(FILE_CHOOSER, _fileChooser.toState());
 		}
 		return map;
 	}

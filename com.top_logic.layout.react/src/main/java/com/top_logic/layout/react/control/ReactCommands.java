@@ -8,11 +8,14 @@ package com.top_logic.layout.react.control;
 import java.io.StringWriter;
 import java.util.Map;
 
+import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.json.JSON;
 import com.top_logic.common.json.gstream.JsonWriter;
 import com.top_logic.basic.config.json.JsonConfigurationWriter;
 import com.top_logic.layout.form.values.edit.ConfigLabelProvider;
 import com.top_logic.layout.react.control.identity.ObjectIdTranslation;
+import com.top_logic.layout.react.control.upload.UploadArguments;
 
 /**
  * Derivations from a {@link ReactCommand} item: its dispatch arguments and its human-readable
@@ -45,6 +48,46 @@ public final class ReactCommands {
 		result.remove(ReactCommand.NAME);
 		result.remove(ReactCommand.TARGET);
 		return result;
+	}
+
+	/**
+	 * The {@link #arguments(ReactCommand) arguments} for display: an {@link UploadArguments upload}
+	 * lists the names of its files in place of their content.
+	 *
+	 * @param command
+	 *        The command item.
+	 * @return The argument map (never {@code null}).
+	 */
+	public static Map<String, Object> displayArguments(ReactCommand command) {
+		if (!(command instanceof UploadArguments upload)) {
+			return arguments(command);
+		}
+		UploadArguments withoutFiles = TypedConfiguration.copy(upload);
+		withoutFiles.getFiles().clear();
+		Map<String, Object> result = arguments(withoutFiles);
+		result.put(UploadArguments.FILES,
+			upload.getFiles().stream().map(file -> file.getContent().getName()).toList());
+		return result;
+	}
+
+	/**
+	 * Binds an argument map into the given argument interface, the reverse of
+	 * {@link #arguments(ReactCommand)}.
+	 *
+	 * @param type
+	 *        The argument interface.
+	 * @param arguments
+	 *        The arguments, {@code null} for none.
+	 * @throws IllegalArgumentException
+	 *         If the arguments do not match the interface.
+	 */
+	public static <A extends ReactCommand> A bind(Class<A> type, Map<String, Object> arguments) {
+		try {
+			return type.cast(
+				ReactControl.bindArguments(TypedConfiguration.getConfigurationDescriptor(type), arguments));
+		} catch (ConfigurationException ex) {
+			throw new IllegalArgumentException("Arguments do not bind to " + type.getName() + ".", ex);
+		}
 	}
 
 	/**

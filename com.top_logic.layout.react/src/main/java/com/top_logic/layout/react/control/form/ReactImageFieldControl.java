@@ -6,7 +6,6 @@
 package com.top_logic.layout.react.control.form;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -29,9 +28,10 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.UploadHandler;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.RecordedCommand;
+import com.top_logic.layout.react.control.upload.UploadArguments;
+import com.top_logic.layout.react.control.upload.UploadParts;
 import com.top_logic.layout.react.control.upload.UploadSupport;
 import com.top_logic.layout.react.state.FieldState;
-import com.top_logic.util.Resources;
 
 import de.haumacher.msgbuf.data.DataObject;
 
@@ -99,13 +99,13 @@ public class ReactImageFieldControl extends ReactFormFieldControl implements Upl
 	 * Name of the multipart part of an upload naming the tile whose image the uploaded file replaces;
 	 * its content is the {@link #IMAGE_KEY key} of the tile.
 	 */
-	public static final String REPLACE_PART = "replace";
+	public static final String REPLACE_PART = ImageUploadArguments.REPLACE;
 
 	/**
 	 * Name of the multipart part of an upload naming the tile after whose image the uploaded files
 	 * are inserted; its content is the {@link #IMAGE_KEY key} of the tile.
 	 */
-	public static final String AFTER_PART = "after";
+	public static final String AFTER_PART = ImageUploadArguments.AFTER;
 
 	/**
 	 * State key for the CSS width the stage shows an image at most, absent for the width of the
@@ -384,15 +384,13 @@ public class ReactImageFieldControl extends ReactFormFieldControl implements Upl
 			return null;
 		}
 		List<BinaryData> files;
-		String replacedKey;
-		String afterKey;
+		ImageUploadArguments place;
 		try {
 			files = UploadSupport.toBinaryData(parts);
-			replacedKey = partText(parts, REPLACE_PART);
-			afterKey = partText(parts, AFTER_PART);
+			place = UploadParts.readParameters(ImageUploadArguments.class, parts);
 		} catch (IOException ex) {
 			Logger.error("Failed to process image upload.", ex, ReactImageFieldControl.class);
-			putState(UploadSupport.ERROR, Resources.getInstance().getString(I18NConstants.FILE_UPLOAD_FAILED));
+			UploadSupport.showFailure(this::putState, I18NConstants.FILE_UPLOAD_FAILED);
 			return null;
 		}
 		if (files.isEmpty()) {
@@ -405,11 +403,11 @@ public class ReactImageFieldControl extends ReactFormFieldControl implements Upl
 			return null;
 		}
 		List<Object> values = new ArrayList<>(_values);
-		int replaced = replacedKey == null ? -1 : _keys.indexOf(replacedKey);
+		int replaced = position(place.getReplace(), place.getReplaceIndex());
 		if (replaced < 0) {
 			ResKey tooMany = _maxCount.checkAdd(values.size(), files.size());
 			if (tooMany != null) {
-				putState(UploadSupport.ERROR, Resources.getInstance().getString(tooMany));
+				UploadSupport.showFailure(this::putState, tooMany);
 				return null;
 			}
 		}
@@ -417,7 +415,7 @@ public class ReactImageFieldControl extends ReactFormFieldControl implements Upl
 		if (replaced >= 0) {
 			values.set(replaced, _imageValues.valueOf(files.get(0)));
 		} else {
-			int after = afterKey == null ? -1 : _keys.indexOf(afterKey);
+			int after = position(place.getAfter(), place.getAfterIndex());
 			int position = after >= 0 ? after + 1 : values.size();
 			for (BinaryData file : files) {
 				values.add(position++, _imageValues.valueOf(file));
@@ -428,16 +426,34 @@ public class ReactImageFieldControl extends ReactFormFieldControl implements Upl
 	}
 
 	/**
-	 * The text of the part of the given upload with the given name, the key of a tile, or
-	 * <code>null</code> if the upload has no such part.
+	 * The position of the image an upload names by the key of its tile or, without a key, by its
+	 * position.
+	 *
+	 * @return A negative number if the field displays no such image.
 	 */
-	private static String partText(Collection<Part> parts, String name) throws IOException {
-		for (Part part : parts) {
-			if (name.equals(part.getName())) {
-				return new String(part.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-			}
+	private int position(String key, int index) {
+		if (key != null) {
+			return _keys.indexOf(key);
 		}
-		return null;
+		return index < _keys.size() ? index : ListedValueArguments.NO_INDEX;
+	}
+
+	@Override
+	public Class<? extends UploadArguments> uploadArgumentsType() {
+		return ImageUploadArguments.class;
+	}
+
+	/**
+	 * Names the images an upload refers to by their positions, since the key of a tile holds only for
+	 * this control.
+	 */
+	@Override
+	public void recordUpload(UploadArguments arguments) {
+		ImageUploadArguments place = (ImageUploadArguments) arguments;
+		place.setReplaceIndex(position(place.getReplace(), place.getReplaceIndex()));
+		place.setReplace(null);
+		place.setAfterIndex(position(place.getAfter(), place.getAfterIndex()));
+		place.setAfter(null);
 	}
 
 	/**

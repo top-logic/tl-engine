@@ -1,0 +1,206 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The tab "Pinboard" of the file drop demo (demo/file-drop-demo.view.xml): the same pictures in a list
+	and in a flow diagram. Both take pictures only (accept="image/*"): a file of another type is refused.
+	
+	- The list is the surface of its "Upload" command (drop="true"), which adds the pictures. Its rows
+	take a file of their own: the <file-drop target="row"> comes before the command, and replaces the
+	picture of the row after a question. It takes a single file (multiple="false").
+	- The menu of a row offers "Replace picture", an upload command reading the row from the channel "pin"
+	of the row commands.
+	- The diagram takes a file at a point of its free area, which is where the picture is pinned ($x, $y),
+	and a file on a picture, which replaces it.
+-->
+<view>
+	<channels>
+		<channel name="pin"
+			type="demo.files:Pin"
+		/>
+	</channels>
+	<split-panel
+		orientation="horizontal"
+		resizable="true"
+	>
+		<panes>
+			<pane
+				min-size="240"
+				size="28"
+				unit="%"
+			>
+				<panel>
+					<title>
+						<en>Pictures</en>
+						<de>Bilder</de>
+					</title>
+					<data-list
+						observed-types="demo.files:Pin"
+						row-actions="always"
+						row-channel="row"
+						selection="pin"
+					>
+						<rows>all(`demo.files:Pin`).sort(comparator(p -&gt; $p.get(`demo.files:Pin#name`)))</rows>
+						<lines>
+							<line attribute="name"/>
+						</lines>
+						<empty-text>
+							<en>Drop pictures here.</en>
+							<de>Legen Sie hier Bilder ab.</de>
+						</empty-text>
+						<commands>
+							<upload-command
+								accept="image/*"
+								drop="true"
+								image="css:bi bi-upload"
+							>
+								<label>
+									<en>Upload</en>
+									<de>Hochladen</de>
+								</label>
+								<access>
+									<create type="demo.files:Pin"/>
+								</access>
+								<with-transaction>
+									<execute-script>
+										<function><![CDATA[{ pin = new(`demo.files:Pin`); $pin.set(`demo.files:Pin#name`, label($file)); $pin.set(`demo.files:Pin#picture`, $file); $pin.set(`demo.files:Pin#x`, 20.0); $pin.set(`demo.files:Pin#y`, 20.0); $pin; }]]></function>
+									</execute-script>
+									<with-result>
+										<write-channel name="pin"/>
+									</with-result>
+								</with-transaction>
+							</upload-command>
+						</commands>
+						<drops>
+							<file-drop
+								accept="image/*"
+								multiple="false"
+								target="row"
+								target-as="pin"
+							>
+								<confirm expr="#('Replace the picture {0} by {1}?'@en, 'Das Bild {0} durch {1} ersetzen?'@de).fill($pin.get(`demo.files:Pin#name`), label($file))"/>
+								<with-transaction>
+									<execute-script>
+										<function><![CDATA[{ $pin.set(`demo.files:Pin#name`, label($file)); $pin.set(`demo.files:Pin#picture`, $file); $pin; }]]></function>
+									</execute-script>
+									<with-result>
+										<write-channel name="pin"/>
+									</with-result>
+								</with-transaction>
+							</file-drop>
+						</drops>
+						<row-commands>
+							<upload-command
+								accept="image/*"
+								image="css:bi bi-arrow-repeat"
+								inputs="row as pin"
+								multiple="false"
+							>
+								<label>
+									<en>Replace picture</en>
+									<de>Bild ersetzen</de>
+								</label>
+								<access>
+									<operation name="Write"
+										object="$pin"
+										type="demo.files:Pin"
+									/>
+								</access>
+								<with-transaction>
+									<execute-script>
+										<function><![CDATA[{ $pin.set(`demo.files:Pin#name`, label($file)); $pin.set(`demo.files:Pin#picture`, $file); $pin; }]]></function>
+									</execute-script>
+									<with-result>
+										<write-channel name="pin"/>
+									</with-result>
+								</with-transaction>
+							</upload-command>
+							<generic-command
+								image="css:bi bi-download"
+								inputs="row as pin"
+							>
+								<label>
+									<en>Download</en>
+									<de>Herunterladen</de>
+								</label>
+								<execute-script function="$pin.get(`demo.files:Pin#picture`)">
+									<with-result>
+										<download/>
+									</with-result>
+								</execute-script>
+							</generic-command>
+							<generic-command
+								image="css:bi bi-trash"
+								inputs="row as pin"
+							>
+								<label>
+									<en>Delete</en>
+									<de>Löschen</de>
+								</label>
+								<confirm expr="#('Delete {0}?'@en, '{0} löschen?'@de).fill($pin.get(`demo.files:Pin#name`))"/>
+								<delete-object/>
+							</generic-command>
+						</row-commands>
+					</data-list>
+				</panel>
+			</pane>
+			<pane
+				min-size="360"
+				size="72"
+				unit="%"
+			>
+				<panel>
+					<title>
+						<en>Pinboard</en>
+						<de>Pinnwand</de>
+					</title>
+					<flow-diagram
+						observed-types="demo.files:Pin"
+						selection="pin"
+					>
+						<createChart><![CDATA[reactFlowChart(
+	root: reactFlowFloating(contents: all(`demo.files:Pin`).map(p -> reactFlowPosition(
+		x: $p.get(`demo.files:Pin#x`),
+		y: $p.get(`demo.files:Pin#y`),
+		content: reactFlowSelection(
+			userObject: $p,
+			content: reactFlowBorder(stroke: "#9aa7b4", cssClass: "tlSelectionMarker",
+				content: reactFlowFill(fill: "#ffffff", cssClass: "tlSelectionMarker",
+					content: reactFlowPadding(all: 6,
+						content: reactFlowVertical(gap: 4, contents: [
+							reactFlowImage($p.get(`demo.files:Pin#picture`), width: 140, height: 100),
+							reactFlowText($p.get(`demo.files:Pin#name`))])))))))))]]></createChart>
+						<file-drop
+							accept="image/*"
+							target="diagram"
+						>
+							<with-transaction>
+								<execute-script>
+									<function><![CDATA[{ pin = new(`demo.files:Pin`); $pin.set(`demo.files:Pin#name`, label($file)); $pin.set(`demo.files:Pin#picture`, $file); $pin.set(`demo.files:Pin#x`, $x); $pin.set(`demo.files:Pin#y`, $y); $pin; }]]></function>
+								</execute-script>
+								<with-result>
+									<write-channel name="pin"/>
+								</with-result>
+							</with-transaction>
+						</file-drop>
+						<file-drop
+							accept="image/*"
+							multiple="false"
+							target="node"
+							target-as="pin"
+						>
+							<confirm expr="#('Replace the picture {0} by {1}?'@en, 'Das Bild {0} durch {1} ersetzen?'@de).fill($pin.get(`demo.files:Pin#name`), label($file))"/>
+							<with-transaction>
+								<execute-script>
+									<function><![CDATA[{ $pin.set(`demo.files:Pin#name`, label($file)); $pin.set(`demo.files:Pin#picture`, $file); $pin; }]]></function>
+								</execute-script>
+								<with-result>
+									<write-channel name="pin"/>
+								</with-result>
+							</with-transaction>
+						</file-drop>
+					</flow-diagram>
+				</panel>
+			</pane>
+		</panes>
+	</split-panel>
+</view>

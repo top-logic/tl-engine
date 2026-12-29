@@ -34,12 +34,17 @@ import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
+import com.top_logic.layout.view.command.ActionScopes;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.search.ui.ScriptContextVariablesResolver;
 import com.top_logic.react.flow.callback.DiagramHandler;
 import com.top_logic.react.flow.data.Text;
 import com.top_logic.react.flow.server.control.FlowDiagramControl;
 import com.top_logic.react.flow.server.ui.FlowDiagramElement;
+import com.top_logic.react.flow.server.ui.FlowDropConfig;
+import com.top_logic.react.flow.server.ui.FlowDropOperationConfig;
+import com.top_logic.react.flow.server.ui.FlowDropTargetMode;
+import com.top_logic.react.flow.server.ui.FlowFileDropConfig;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -132,6 +137,26 @@ public class TestFlowDiagramScript extends BasicTestCase {
 				new ContextMenuTarget(null, null)),
 			menuTargets);
 		assertEquals("Opening a menu selects nothing.", "other", selection.get());
+	}
+
+	/**
+	 * Tests that the diagram takes drops of objects and of files in one list, each with a target.
+	 */
+	public void testDrops() throws Exception {
+		FlowDiagramElement.Config config = parse("<flow-diagram>"
+			+ "<drop target='node'/><file-drop target='diagram' accept='.pdf'/><file-drop target='node'/>"
+			+ "<createChart>reactFlowText('a')</createChart></flow-diagram>");
+		List<FlowDropOperationConfig> drops = config.getDrops();
+		assertInstanceof(drops.get(0), FlowDropConfig.class);
+		assertInstanceof(drops.get(1), FlowFileDropConfig.class);
+		assertEquals(List.of(FlowDropTargetMode.NODE, FlowDropTargetMode.DIAGRAM, FlowDropTargetMode.NODE),
+			drops.stream().map(FlowDropOperationConfig::getTarget).toList());
+		assertEquals(List.of("file", "target", "x", "y"), ActionScopes.scopeAt(drops.get(1)).names());
+		assertEquals(List.of("file", "target", "x", "y"), ActionScopes.scopeAt(drops.get(2)).names());
+
+		DefaultInstantiationContext instantiation = new DefaultInstantiationContext(TestFlowDiagramScript.class);
+		assertNotNull(instantiation.getInstance(config));
+		instantiation.checkErrors();
 	}
 
 	/**

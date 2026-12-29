@@ -27,6 +27,19 @@
 				</schemes>
 			</instance>
 		</config>
+
+		<config service-class="com.top_logic.layout.scripting.recorder.ref.ModelResolver">
+			<instance>
+				<schemes>
+					<scheme class="com.top_logic.element.layout.scripting.StructuredElementNaming"/>
+					<!-- Position the TLObjectByLabelNaming at the beginning
+					     to reduce its priority below that of the IndexedObjectNaming. -->
+					<scheme class="com.top_logic.element.layout.scripting.TLObjectByLabelNaming"
+						priority="fallback"
+						config:position="begin"/>
+				</schemes>
+			</instance>
+		</config>
 		
 		<config service-class="com.top_logic.tool.boundsec.simple.CommandGroupRegistry">
 			<instance>

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<objectlist>
+	<metaobject
+		object_name="TestAdaptionOther102"
+		super_class="TLObject"
+	>
+		<annotations>
+			<inline-references>
+				<reference name="TestModelColumnAdaption102:Item#ref"
+					column="container"
+					reference-column="containerReference"
+				/>
+			</inline-references>
+			<key-attributes attributes="container,containerReference,tType"/>
+		</annotations>
+		<reference
+			att_name="container"
+			branch-global="false"
+			contributed="true"
+			db_name=""
+			deletion-policy="delete-referer"
+			history-type="current"
+			monomorphic="false"
+			target-type="Object"
+		/>
+		<reference
+			att_name="containerReference"
+			branch-global="false"
+			contributed="true"
+			db_name=""
+			deletion-policy="delete-referer"
+			history-type="current"
+			monomorphic="true"
+			target-type="MetaAttribute"
+		/>
+	</metaobject>
+</objectlist>

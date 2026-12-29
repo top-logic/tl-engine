@@ -109,7 +109,7 @@ class PropertyStorageMigration {
 
 	private final String _property;
 
-	private PropertyStorageMigration(MigrationContext context, Log log, PooledConnection connection, String property,
+	PropertyStorageMigration(MigrationContext context, Log log, PooledConnection connection, String property,
 			Set<TLID> types) {
 		_context = context;
 		_log = log;
@@ -228,12 +228,12 @@ class PropertyStorageMigration {
 	 * The values belong to the definition, not to an override.
 	 * </p>
 	 */
-	private static boolean hasOwnValues(MigrationContext context, TypePart part) {
+	static boolean hasOwnValues(MigrationContext context, TypePart part) {
 		return part != null && part.getKind() == TypePart.Kind.CLASS_PROPERTY
 			&& Objects.equals(part.getDefinition(), part.getID()) && context.getPersistentSchema() != null;
 	}
 
-	private static String qualifiedName(QualifiedPartName name) {
+	static String qualifiedName(QualifiedPartName name) {
 		return TLModelUtil.qualifiedTypePartName(name.getModuleName(), name.getTypeName(), name.getPartName());
 	}
 
@@ -248,7 +248,7 @@ class PropertyStorageMigration {
 	 * @param column
 	 *        The {@link WithDBColumns#getName() column name}, <code>null</code> if there is none.
 	 */
-	private record StorageName(String name, String explicit, String column) {
+	record StorageName(String name, String explicit, String column) {
 
 		static StorageName of(String name, String annotations) {
 			if (StringServices.isEmpty(annotations)) {
@@ -291,13 +291,19 @@ class PropertyStorageMigration {
 			return explicit == null ? name : explicit;
 		}
 
+		/** The name of the attribute in the given table. */
+		String inTable(MOClass table) {
+			return explicit == null && column != null && table.getAttributeOrNull(column) != null ? column
+				: dynamicName();
+		}
+
 		/** Whether the property may be stored under the given name. */
 		boolean matches(String storedName) {
 			return storedName.equals(dynamicName()) || explicit == null && storedName.equals(column);
 		}
 	}
 
-	private static StorageName storageName(MigrationContext context, PooledConnection connection, TypePart part)
+	static StorageName storageName(MigrationContext context, PooledConnection connection, TypePart part)
 			throws SQLException {
 		for (Property property : properties(context, connection, part.getBranch(),
 			eqSQL(column(BasicTypes.IDENTIFIER_DB_NAME), literalID(part.getID())))) {
@@ -349,45 +355,64 @@ class PropertyStorageMigration {
 	private void delete(TypePart part, StorageName storage, boolean dropColumn) throws SQLException {
 		for (String owner : columnOwners(storage.dynamicName(), storage.column())) {
 			String column = contributes(owner, storage.column()) ? storage.column() : storage.dynamicName();
-			Set<TLID> otherTypes = otherTypes(part, column);
-			PropertyStorageMigration others = withTypes(otherTypes);
-			boolean shared = false;
-			for (MOClass table : subTables(_context.getPersistentRepository(), owner)) {
-				shared |= others.rowCount(table, others.ofTypes(table)) > 0;
-			}
-			if (dropColumn && !shared) {
-				DropColumnProcessor.Config<?> config =
-					TypedConfiguration.newConfigItem(DropColumnProcessor.Config.class);
-				config.setTable(owner);
-				config.setColumn(column);
-				new DropColumnProcessor(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config)
-					.doMigration(_context, _log, _connection);
-				_context.reloadPersistentSchemaState();
-				if (_log.hasErrors()) {
-					return;
-				}
-			} else {
-				withoutTypes(otherTypes).clearColumn(owner, column);
+			deleteFromColumn(owner, column, otherTypes(part.getBranch(), column, Set.of(part.getID())), dropColumn);
+			if (_log.hasErrors()) {
+				return;
 			}
 		}
 
-		PropertyStorageMigration deletion = withoutTypes(otherTypes(part, storage.dynamicName()));
+		PropertyStorageMigration deletion =
+			withoutTypes(otherTypes(part.getBranch(), storage.dynamicName(), Set.of(part.getID())));
 		deletion.deleteFlexAttribute(AbstractFlexDataManager.FLEX_DATA_DB_NAME, storage.dynamicName());
 		if (DBSchemaUtils.exists(_connection, AbstractFlexDataManager.FLEX_BINARY_DATA_DB_NAME)) {
 			deletion.deleteFlexAttribute(AbstractFlexDataManager.FLEX_BINARY_DATA_DB_NAME, storage.dynamicName());
 		}
 	}
 
-	/** The types with another property that is stored under the given name. */
-	private Set<TLID> otherTypes(TypePart part, String storedName) throws SQLException {
+	/**
+	 * Deletes the values of the objects from a column derived from the model.
+	 *
+	 * @param owner
+	 *        The table defining the column.
+	 * @param otherTypes
+	 *        The types with another property in the column, see {@link #otherTypes(long, String, Set)}.
+	 * @param dropColumn
+	 *        Whether to drop the column, if there are no objects of the other types.
+	 */
+	void deleteFromColumn(String owner, String column, Set<TLID> otherTypes, boolean dropColumn)
+			throws SQLException {
+		PropertyStorageMigration others = withTypes(otherTypes);
+		boolean shared = false;
+		for (MOClass table : subTables(_context.getPersistentRepository(), owner)) {
+			shared |= others.rowCount(table, others.ofTypes(table)) > 0;
+		}
+		if (dropColumn && !shared) {
+			DropColumnProcessor.Config<?> config = TypedConfiguration.newConfigItem(DropColumnProcessor.Config.class);
+			config.setTable(owner);
+			config.setColumn(column);
+			new DropColumnProcessor(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config)
+				.doMigration(_context, _log, _connection);
+			_context.reloadPersistentSchemaState();
+		} else {
+			withoutTypes(otherTypes).clearColumn(owner, column);
+		}
+	}
+
+	/**
+	 * The types with another property that is stored under the given name.
+	 *
+	 * @param excluded
+	 *        The definitions of the properties that are not considered.
+	 */
+	Set<TLID> otherTypes(long branch, String storedName, Set<TLID> excluded) throws SQLException {
 		Set<TLID> owners = new HashSet<>();
-		for (Property property : properties(_context, _connection, part.getBranch(), literalTrueLogical())) {
-			if (!property.definition().equals(part.getID()) && !property.id().equals(part.getID())
+		for (Property property : properties(_context, _connection, branch, literalTrueLogical())) {
+			if (!excluded.contains(property.definition()) && !excluded.contains(property.id())
 				&& property.storage().matches(storedName)) {
 				owners.add(property.owner());
 			}
 		}
-		return _context.getSQLUtils().getTransitiveSpecializations(_connection, part.getBranch(), owners);
+		return _context.getSQLUtils().getTransitiveSpecializations(_connection, branch, owners);
 	}
 
 	private PropertyStorageMigration withTypes(Set<TLID> types) {
@@ -400,7 +425,7 @@ class PropertyStorageMigration {
 		return withTypes(remaining);
 	}
 
-	private void clearColumn(String owner, String name) throws SQLException {
+	void clearColumn(String owner, String name) throws SQLException {
 		for (MOClass table : subTables(_context.getPersistentRepository(), owner)) {
 			DBAttribute[] columns = table.getAttributeOrNull(name).getDbMapping();
 			int rows = query(update(
@@ -444,7 +469,7 @@ class PropertyStorageMigration {
 	}
 
 	/** The tables defining the column that stores the property. */
-	private Set<String> columnOwners(String name, String column) {
+	Set<String> columnOwners(String name, String column) {
 		Set<String> result = new LinkedHashSet<>();
 		for (String table : _context.getPersistentSchema().getMetaObjects().getTypes().keySet()) {
 			if (contributes(table, column) || contributes(table, name)) {
@@ -454,7 +479,7 @@ class PropertyStorageMigration {
 		return result;
 	}
 
-	private boolean contributes(String table, String column) {
+	boolean contributes(String table, String column) {
 		AttributeConfig attribute = column == null ? null : definition(table, column);
 		return attribute != null && attribute.isContributed();
 	}
@@ -629,12 +654,12 @@ class PropertyStorageMigration {
 		}
 	}
 
-	private static SQLExpression attributeName(String name) {
+	static SQLExpression attributeName(String name) {
 		return eqSQL(column(AbstractFlexDataManager.ATTRIBUTE_DBNAME), literalString(name));
 	}
 
 	/** The tables of the objects with a dynamic attribute of the given name. */
-	private List<MOClass> flexTables(String flexTable, String name) throws SQLException {
+	List<MOClass> flexTables(String flexTable, String name) throws SQLException {
 		CompiledStatement types = query(selectDistinct(columns(columnDef(AbstractFlexDataManager.TYPE_DBNAME)),
 			table(flexTable), attributeName(name))).toSql(_connection.getSQLDialect());
 		MORepository repository = _context.getPersistentRepository();
@@ -651,23 +676,23 @@ class PropertyStorageMigration {
 	}
 
 	/** The rows of a table of dynamic attributes that belong to the objects in the given table. */
-	private SQLExpression ofObjects(MOClass table) {
+	SQLExpression ofObjects(MOClass table) {
 		return and(
 			eqSQL(column(AbstractFlexDataManager.TYPE_DBNAME), literalString(table.getName())),
 			inSetSelect(column(AbstractFlexDataManager.IDENTIFIER_DBNAME),
 				select(columns(columnDef(BasicTypes.IDENTIFIER_DB_NAME)), table(dbName(table)), ofTypes(table))));
 	}
 
-	private SQLExpression ofTypes(MOClass table) {
+	SQLExpression ofTypes(MOClass table) {
 		return inSet(column(((MOReference) table.getAttributeOrNull(PersistentObject.TYPE_REF))
 			.getColumn(ReferencePart.name).getDBName()), _types, DBType.ID);
 	}
 
-	private long rowCount(MOClass table, SQLExpression condition) throws SQLException {
+	long rowCount(MOClass table, SQLExpression condition) throws SQLException {
 		return rowCount(dbName(table), condition);
 	}
 
-	private long rowCount(String table, SQLExpression condition) throws SQLException {
+	long rowCount(String table, SQLExpression condition) throws SQLException {
 		CompiledStatement statement =
 			query(select(columns(columnDef(count(literalInteger(1)), COUNT_ALIAS)),
 				table(table), condition)).toSql(_connection.getSQLDialect());

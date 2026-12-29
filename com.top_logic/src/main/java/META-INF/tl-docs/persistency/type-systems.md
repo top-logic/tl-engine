@@ -494,7 +494,7 @@ Processors are written with their tag name, or as `<processor class="…"/>` for
 | Table removed from the declarations | Kept automatically and recovered into `WEB-INF/autoconf`. To drop it: migration with `<processor class="com.top_logic.knowledge.service.migration.processors.RemoveApplicationTypesProcessor">` listing it in `application-tables`, or `<delete-table>`; for the tables of a module removed from the application see [removing a module with persistent types](doc:persistency/migrations#removing-a-module-with-persistent-types). |
 | Index requested by `<with-db-index/>`: annotation added or removed | Automatic, see [derived columns in an existing database](#derived-columns-in-an-existing-database). |
 | Column requested by `<with-db-columns/>`: annotation added or removed, `name` or size constraint changed | Automatic, see [derived columns in an existing database](#derived-columns-in-an-existing-database). |
-| Changed data type of a property with a derived column | Migration: `alter-column`, if the database can convert the values. |
+| Changed data type of a property with a derived column | Migration: [create the property again and convert its values](doc:persistency/migrations#changing-the-data-type-of-a-property), or `alter-column`, if the database can convert the values. |
 | Renamed property | Migration: `update-property`, see [renaming a property](doc:persistency/migrations#renaming-a-property). |
 | New declared column | Declaration plus migration: `add-mo-attribute` (a primitive column) or `add-mo-reference` (a reference column). |
 | Changed size or type of a declared column | Declaration plus migration: `alter-column` (`table`, `column`, the new `db_size`, …). |

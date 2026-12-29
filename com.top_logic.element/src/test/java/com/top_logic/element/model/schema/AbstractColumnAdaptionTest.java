@@ -30,6 +30,7 @@ import java.util.function.Function;
 import junit.framework.Test;
 
 import test.com.top_logic.TLTestSetup;
+import test.com.top_logic.basic.AssertProtocol;
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.CustomPropertiesDecorator;
 import test.com.top_logic.basic.CustomPropertiesSetup;
@@ -49,6 +50,7 @@ import com.top_logic.basic.config.ConfigurationReader;
 import com.top_logic.basic.config.Decision;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.db.schema.setup.SchemaSetup;
@@ -72,6 +74,12 @@ import com.top_logic.dob.schema.config.AttributeConfig;
 import com.top_logic.dob.schema.config.MetaObjectConfig;
 import com.top_logic.dob.schema.config.MetaObjectName;
 import com.top_logic.element.model.DynamicModelService;
+import com.top_logic.element.model.ModelCopy;
+import com.top_logic.element.model.diff.apply.ApplyModelPatch;
+import com.top_logic.element.model.diff.compare.CreateModelPatch;
+import com.top_logic.knowledge.event.ChangeSet;
+import com.top_logic.knowledge.event.EventWriter;
+import com.top_logic.knowledge.event.convert.EventRewriter;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.InitialTableSetup;
@@ -79,18 +87,18 @@ import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.KnowledgeBaseFactory;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Revision;
-import com.top_logic.knowledge.event.ChangeSet;
-import com.top_logic.knowledge.event.EventWriter;
-import com.top_logic.knowledge.event.convert.EventRewriter;
 import com.top_logic.knowledge.service.db2.AbstractFlexDataManager;
 import com.top_logic.knowledge.service.db2.KBSchemaUtil;
 import com.top_logic.knowledge.service.migration.MigrationConfig;
 import com.top_logic.knowledge.service.migration.MigrationContext;
+import com.top_logic.knowledge.service.migration.MigrationProcessor;
 import com.top_logic.knowledge.service.migration.MigrationService;
 import com.top_logic.knowledge.service.migration.MigrationUtil;
 import com.top_logic.knowledge.service.migration.Version;
 import com.top_logic.model.TLClass;
+import com.top_logic.model.TLModel;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.impl.TransientObjectFactory;
 import com.top_logic.model.util.TLModelUtil;
 
 /**
@@ -105,7 +113,7 @@ public abstract class AbstractColumnAdaptionTest extends BasicTestCase {
 	protected static final String EMPTY_MODEL =
 		"<model xmlns=\"http://www.top-logic.com/ns/dynamic-types/6.0\"/>";
 
-	/** Number of tables, at least one for each test. */
+	/** Number of tables, at least one for each test of a class. */
 	protected static final int TABLES = 100;
 
 	/** Number of tables without history. */
@@ -115,7 +123,7 @@ public abstract class AbstractColumnAdaptionTest extends BasicTestCase {
 
 	protected static final String ON = "<with-db-columns/>";
 
-	/** Each test uses its own module and its own tables. */
+	/** Each test of a class uses its own module and its own tables. */
 	private static int _nextId = 1;
 
 	protected int _id;
@@ -141,8 +149,10 @@ public abstract class AbstractColumnAdaptionTest extends BasicTestCase {
 			// Each test class has its own database, in which no migration was executed.
 			_testClass = getClass();
 			_migrations = null;
+			_nextId = 1;
 		}
 		_id = _nextId++;
+		assertTrue("Not enough tables for the tests of the class.", _id <= TABLES);
 		_files.put(MODEL_FILE, EMPTY_MODEL);
 		_fileManager = FileManager.getInstance();
 		FileManager.setInstance(new FileManagerDelegate(_fileManager) {
@@ -324,6 +334,28 @@ public abstract class AbstractColumnAdaptionTest extends BasicTestCase {
 		if (problem != null) {
 			throw new AssertionError("Start failed.", problem);
 		}
+	}
+
+	/** The processors proposed for the change of the running application to the given model. */
+	protected String proposedMigration(String model) {
+		String oldModel = _files.put(MODEL_FILE, model);
+		TLModel right;
+		try {
+			right = ModelSchemaContributor.loadModel(ModelSchemaContributor.modelService(new BufferingProtocol()));
+		} finally {
+			_files.put(MODEL_FILE, oldModel);
+		}
+		TLModel left = ModelCopy.copy(DynamicModelService.getApplicationModel());
+		CreateModelPatch patch = new CreateModelPatch();
+		patch.addPatch(left, right);
+		List<PolymorphicConfiguration<? extends MigrationProcessor>> processors = new ArrayList<>();
+		ApplyModelPatch.applyPatch(new AssertProtocol(), left, TransientObjectFactory.INSTANCE, patch.getPatch(),
+			processors);
+		MigrationConfig migration = TypedConfiguration.newConfigItem(MigrationConfig.class);
+		migration.setProcessors(processors);
+		String xml = migration.toString();
+		String start = "<processors>";
+		return xml.substring(xml.indexOf(start) + start.length(), xml.indexOf("</processors>"));
 	}
 
 	/** Restarts the application, with the former model if the adaption stops the start. */

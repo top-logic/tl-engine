@@ -1,5 +1,5 @@
 ---
-description: Read before writing a data migration (*.migration.xml) of a module, making a module a migration module (<module> in the modules of MigrationService, WEB-INF/kbase/migration/<module>/), moving persistent types (tables, model classes) from one module to another or handing them over to an optional module, removing a module with persistent types from an application (<if-tables-undeclared> around <delete-class>, <delete-table>, <delete-module>), switching a table between versioned and unversioned, renaming a property or a reference or moving it to another type without losing its values (<update-property new-name>, <update-reference new-name>, the startup warning about a possible rename), deleting a property with its values (<delete-property>), replacing <historic-storage> by columns (<move-historic-reference-to-column>), deleting a reference or type whose values are stored in columns, or making an attribute unique in an existing database (<merge-duplicate-objects> before the unique <mo_index> and <align-indexes>; <remove-duplicates> for duplicate links, <delete-objects>). Also explains the migration lock (migration.lock), the progress record (migration.progress), how an interrupted migration is resumed, and when the startup-actions of a migration run.
+description: Read before writing a data migration (*.migration.xml) of a module, making a module a migration module (<module> in the modules of MigrationService, WEB-INF/kbase/migration/<module>/), moving persistent types (tables, model classes) from one module to another or handing them over to an optional module, removing a module with persistent types from an application (<if-tables-undeclared> around <delete-class>, <delete-table>, <delete-module>), switching a table between versioned and unversioned, renaming a property or a reference or moving it to another type without losing its values (<update-property new-name>, <update-reference new-name>, the startup warning about a possible rename), deleting a property with its values (<delete-property>), changing the data type of a property with values (<convert-property-values>, PropertyValueConversion, ToBeDeleted_), replacing <historic-storage> by columns (<move-historic-reference-to-column>), deleting a reference or type whose values are stored in columns, or making an attribute unique in an existing database (<merge-duplicate-objects> before the unique <mo_index> and <align-indexes>; <remove-duplicates> for duplicate links, <delete-objects>). Also explains the migration lock (migration.lock), the progress record (migration.progress), how an interrupted migration is resumed, and when the startup-actions of a migration run.
 order: 15
 ---
 
@@ -191,6 +191,59 @@ If the model upgrade removes a property and adds one with the same type to the s
 - Deleting an override keeps the values, since they belong to the overridden property.
 
 The name of the deleted property is available for another one afterwards, e.g. for an `<update-property>` with this `new-name` in the same migration.
+
+## Changing the data type of a property
+
+If the old and the new data type have different database types, the property cannot be changed in place: it is created again with the new type. A migration keeps the values with these steps:
+
+```xml
+<processors>
+	<update-property name="my.module:MyType#size" new-name="my.module:MyType#ToBeDeleted_size"/>
+	<create-property name="my.module:MyType#size" type="tl.core:Integer"/>
+	<convert-property-values
+		source="my.module:MyType#ToBeDeleted_size"
+		target="my.module:MyType#size"
+	/>
+	<delete-property name="my.module:MyType#ToBeDeleted_size"/>
+</processors>
+```
+
+The model comparison proposes this migration, with a random name after `ToBeDeleted_`. `<convert-property-values>` must be executed before `<delete-property>`, which deletes the old values.
+
+`<convert-property-values>` converts the values of all objects in all revisions, regardless of whether they are stored in `FLEX_DATA` or in a column. The elements of a property with multiple values are converted one by one. A property that overrides another one has no values of its own and cannot be converted. By default, the values are converted between text, number, date and boolean, if the result represents the same value:
+
+| Value | Conversion |
+| --- | --- |
+| Number | As text with a decimal point and without thousands separator, e.g. `-3.5`. A number with a fraction is no integer. The precision of a floating point number may change. |
+| Date | As text `2026-01-15T14:30:00.000Z`, a day as `2026-01-15`, a time as `14:30:00`. As number, the milliseconds since 1970-01-01 UTC. |
+| Boolean | As text `true` or `false`, as number `1` or `0`. |
+| Empty text | No value of the other data types. |
+
+If a value cannot be converted, the migration fails. The error message in the log names the property, the number of these values and some examples. There is no option to ignore them, but the migration can specify its own rule, a Java class that implements `PropertyValueConversion`:
+
+```java
+public class SizeConversion implements PropertyValueConversion {
+	@Override
+	public Object convert(TLPrimitive sourceType, TLPrimitive targetType, Object value) {
+		return switch ((String) value) {
+			case "small" -> 1;
+			case "large" -> 2;
+			default -> null;
+		};
+	}
+}
+```
+
+```xml
+<convert-property-values
+	source="my.module:MyType#ToBeDeleted_size"
+	target="my.module:MyType#size"
+>
+	<conversion class="my.module.SizeConversion"/>
+</convert-property-values>
+```
+
+The rule gets the application value and returns the one of the target property, or `null` for no value. An exception marks a value that cannot be converted. The rule cannot access the knowledge base, since the processors of a migration run before it is started. A `<migration-script>` is no alternative: it runs as startup action, when the old values are already deleted.
 
 ## Replacing `<historic-storage>`
 

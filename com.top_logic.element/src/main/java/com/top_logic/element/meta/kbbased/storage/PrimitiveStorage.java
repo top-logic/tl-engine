@@ -71,8 +71,8 @@ import com.top_logic.util.model.check.InstanceCheck;
  * </p>
  * 
  * @implNote The elements of the JSON array are encoded by
- *           {@link #toJson(TLStructuredTypePart, StorageMapping, Collection)} and decoded by
- *           {@link #fromJson(TLStructuredTypePart, StorageMapping, String)}: a {@link Number} is
+ *           {@link #toJson(Object, StorageMapping, Collection)} and decoded by
+ *           {@link #fromJson(boolean, StorageMapping, String)}: a {@link Number} is
  *           written as JSON number, a {@link Boolean} as JSON boolean, a {@link String} as JSON
  *           string, a {@link Date} as JSON number holding its {@link Date#getTime() epoch
  *           milliseconds}, and <code>null</code> as JSON <code>null</code>. Any other storage
@@ -337,7 +337,7 @@ public class PrimitiveStorage<C extends PrimitiveStorage.Config<?>> extends Abst
 		Object storageValue = object.tGetData(_storageAttribute.inObject(object));
 		StorageMapping<?> storageMapping = getStorageMapping();
 		if (isMultiple(attribute)) {
-			return fromJson(attribute, storageMapping, (String) storageValue);
+			return fromJson(attribute.isOrdered(), storageMapping, (String) storageValue);
 		} else {
 			return storageMapping.getBusinessObject(storageValue);
 		}
@@ -358,7 +358,7 @@ public class PrimitiveStorage<C extends PrimitiveStorage.Config<?>> extends Abst
 
 	/**
 	 * Decodes the JSON array written by
-	 * {@link #toJson(TLStructuredTypePart, StorageMapping, Collection)}.
+	 * {@link #toJson(Object, StorageMapping, Collection)}.
 	 * 
 	 * <p>
 	 * A JSON number is decoded to a {@link Long}, if its literal is integral and fits into a
@@ -368,17 +368,17 @@ public class PrimitiveStorage<C extends PrimitiveStorage.Config<?>> extends Abst
 	 * <code>null</code> element.
 	 * </p>
 	 * 
-	 * @param attribute
-	 *        The attribute being read, decides whether the result is ordered.
+	 * @param ordered
+	 *        Whether the order of the values is relevant.
 	 * @param storageMapping
 	 *        The mapping transforming storage objects to business objects.
 	 * @param storageValue
 	 *        The stored JSON array, may be <code>null</code> or empty.
 	 * @return The decoded collection of business objects.
 	 */
-	private Collection<Object> fromJson(TLStructuredTypePart attribute, StorageMapping<?> storageMapping,
+	public static Collection<Object> fromJson(boolean ordered, StorageMapping<?> storageMapping,
 			String storageValue) {
-		Collection<Object> result = attribute.isOrdered() ? new ArrayList<>() : new HashSet<>();
+		Collection<Object> result = ordered ? new ArrayList<>() : new HashSet<>();
 		if (!StringServices.isEmpty(storageValue)) {
 			JsonReader json = new JsonReader(new StringR(storageValue));
 			try {
@@ -425,7 +425,7 @@ public class PrimitiveStorage<C extends PrimitiveStorage.Config<?>> extends Abst
 	 * @return A {@link Date}, if the application type of the given mapping is a {@link Date}, the
 	 *         numeric value of the literal otherwise.
 	 */
-	private Object toNumberValue(StorageMapping<?> storageMapping, String literal) {
+	private static Object toNumberValue(StorageMapping<?> storageMapping, String literal) {
 		Number number = parseNumber(literal);
 		if (Date.class.isAssignableFrom(storageMapping.getApplicationType())) {
 			return new Date(number.longValue());
@@ -517,7 +517,7 @@ public class PrimitiveStorage<C extends PrimitiveStorage.Config<?>> extends Abst
 	 * @throws IllegalArgumentException
 	 *         If a storage object has a type that cannot be encoded.
 	 */
-	private String toJson(TLStructuredTypePart attribute, StorageMapping<?> storageMapping, Collection<?> values) {
+	public static String toJson(Object attribute, StorageMapping<?> storageMapping, Collection<?> values) {
 		StringBuilder buffer = new StringBuilder();
 		try (JsonWriter json = new JsonWriter(buffer)) {
 			json.beginArray();

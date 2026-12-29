@@ -20,11 +20,17 @@ import com.top_logic.element.model.migration.model.refactor.ValuesToColumnsMove;
 /**
  * {@link ValuesToColumnsMove.Target} that only accepts values, which the column stores without loss.
  */
-class LosslessColumn implements ValuesToColumnsMove.Target {
+public class LosslessColumn implements ValuesToColumnsMove.Target {
 
 	private final DBAttribute[] _column;
 
-	LosslessColumn(DBAttribute column) {
+	/**
+	 * Creates a {@link LosslessColumn}.
+	 *
+	 * @param column
+	 *        The column to write to.
+	 */
+	public LosslessColumn(DBAttribute column) {
 		_column = new DBAttribute[] { column };
 	}
 

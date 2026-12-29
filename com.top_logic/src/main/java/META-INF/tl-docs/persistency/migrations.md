@@ -1,5 +1,5 @@
 ---
-description: Read before writing a data migration (*.migration.xml) of a module, making a module a migration module (<module> in the modules of MigrationService, WEB-INF/kbase/migration/<module>/), moving persistent types (tables, model classes) from one module to another or handing them over to an optional module, removing a module with persistent types from an application (<if-tables-undeclared> around <delete-class>, <delete-table>, <delete-module>), switching a table between versioned and unversioned, renaming a property or a reference or moving it to another type without losing its values (<update-property new-name>, <update-reference new-name>, the startup warning about a possible rename), deleting a property with its values (<delete-property>), deleting a reference or type whose values are stored in columns, or making an attribute unique in an existing database (<merge-duplicate-objects> before the unique <mo_index> and <align-indexes>; <remove-duplicates> for duplicate links, <delete-objects>). Also explains the migration lock (migration.lock), the progress record (migration.progress), how an interrupted migration is resumed, and when the startup-actions of a migration run.
+description: Read before writing a data migration (*.migration.xml) of a module, making a module a migration module (<module> in the modules of MigrationService, WEB-INF/kbase/migration/<module>/), moving persistent types (tables, model classes) from one module to another or handing them over to an optional module, removing a module with persistent types from an application (<if-tables-undeclared> around <delete-class>, <delete-table>, <delete-module>), switching a table between versioned and unversioned, renaming a property or a reference or moving it to another type without losing its values (<update-property new-name>, <update-reference new-name>, the startup warning about a possible rename), deleting a property with its values (<delete-property>), replacing <historic-storage> by columns (<move-historic-reference-to-column>), deleting a reference or type whose values are stored in columns, or making an attribute unique in an existing database (<merge-duplicate-objects> before the unique <mo_index> and <align-indexes>; <remove-duplicates> for duplicate links, <delete-objects>). Also explains the migration lock (migration.lock), the progress record (migration.progress), how an interrupted migration is resumed, and when the startup-actions of a migration run.
 order: 15
 ---
 
@@ -191,6 +191,59 @@ If the model upgrade removes a property and adds one with the same type to the s
 - Deleting an override keeps the values, since they belong to the overridden property.
 
 The name of the deleted property is available for another one afterwards, e.g. for an `<update-property>` with this `new-name` in the same migration.
+
+## Replacing `<historic-storage>`
+
+`<historic-storage>` stores a reference to a certain version of an object in four rows of `FLEX_DATA` with the suffixes `_BRC`, `_REV`, `_ID` and `_TYPE`. It is deprecated: a reference with `history-type="historic"` and [`<with-db-columns/>`](doc:persistency/type-systems#references-in-columns) stores the same information in columns of the table.
+
+```xml
+<reference name="version"
+	history-type="historic"
+	type="Document"
+>
+	<annotations>
+		<with-db-columns/>
+	</annotations>
+</reference>
+```
+
+The values are not moved automatically. If only the model file changes, the start stops with an error that names the reference and the processor `<move-historic-reference-to-column>`. This processor fills existing columns only, so the migration creates the columns first:
+
+```xml
+<processors>
+	<add-mo-reference table="MyTable">
+		<reference
+			att_name="version"
+			history-type="historic"
+			monomorphic="true"
+			target-type="Document"
+		/>
+	</add-mo-reference>
+	<move-historic-reference-to-column
+		reference="version"
+		source-attribute="version"
+		table="MyTable"
+	/>
+	<update-reference name="my.module:MyType#version"
+		history-type="historic"
+	/>
+	<remove-annotations name="my.module:MyType#version">
+		<annotation class="com.top_logic.element.config.annotation.TLStorage"/>
+	</remove-annotations>
+	<add-annotations name="my.module:MyType#version">
+		<annotations>
+			<with-db-columns/>
+		</annotations>
+	</add-annotations>
+</processors>
+```
+
+- `att_name` is the name of the reference, or the `name` in `<with-db-columns>`.
+- `target-type` is the table of the possible targets, with `monomorphic="true"`. If the targets can be in several tables, use `monomorphic="false"` and `target-type="Object"`.
+- `<add-mo-reference>` creates the columns in the given table and all its subtables. `<move-historic-reference-to-column>` moves the values of the objects in a single table. Add one for each table with instances of the type.
+- `<update-reference>` is required only if the reference did not have the `history-type` `historic` before.
+
+At the end of the migration, the columns are those requested by the model. A complete example is the migration `Ticket_30982_historic_reference_columns.migration.xml` of `tl-demo`.
 
 ## Making an attribute unique
 

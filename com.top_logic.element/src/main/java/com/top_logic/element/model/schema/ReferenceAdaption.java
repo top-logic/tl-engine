@@ -50,9 +50,11 @@ import com.top_logic.dob.schema.config.PrimitiveAttributeConfig;
 import com.top_logic.dob.schema.config.ReferenceAttributeConfig;
 import com.top_logic.element.config.annotation.TLStorage;
 import com.top_logic.element.meta.kbbased.storage.ForeignKeyStorage;
+import com.top_logic.element.meta.kbbased.storage.HistoricStorage;
 import com.top_logic.element.meta.kbbased.storage.InlineCollectionStorage.StoreInTargetConfig;
 import com.top_logic.element.meta.kbbased.storage.InlineListStorage;
 import com.top_logic.element.meta.kbbased.storage.LinkStorage;
+import com.top_logic.element.model.migration.MoveHistoricReferenceToColumn;
 import com.top_logic.element.model.migration.model.refactor.LinkColumns;
 import com.top_logic.element.model.migration.model.refactor.LinkToColumnMove;
 import com.top_logic.element.model.schema.InlineReferenceDerivation.Retained;
@@ -366,7 +368,13 @@ class ReferenceAdaption {
 			// The application replaces an explicit storage configuration.
 			return;
 		}
-		String linkTable = oldReference.getAnnotation(TLStorage.class) != null ? null
+		TLStorage oldStorage = oldReference.getAnnotation(TLStorage.class);
+		if (oldStorage != null && oldStorage.getImplementation() instanceof HistoricStorage.Config<?>) {
+			problem(reference, "requests columns, but its values are stored by a <" + HistoricStorage.Config.TAG_NAME
+				+ ">", " Move the values with the processor <" + MoveHistoricReferenceToColumn.Config.TAG_NAME + ">.");
+			return;
+		}
+		String linkTable = oldStorage != null ? null
 			: InlineReferenceDerivation.linkTable(oldReference, _storedTypes);
 		if (linkTable == null) {
 			problem(reference, "requests columns, but its values are not stored in a link table");
@@ -421,8 +429,12 @@ class ReferenceAdaption {
 	}
 
 	private void problem(TLReference reference, String description) {
+		problem(reference, description, "");
+	}
+
+	private void problem(TLReference reference, String description, String solution) {
 		_plan.addProblem("The reference " + DBColumnDerivation.quoted(reference) + " " + description + "."
-			+ ColumnAdaptionPlan.MIGRATION_REQUIRED);
+			+ ColumnAdaptionPlan.MIGRATION_REQUIRED + solution);
 	}
 
 	/**

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bundle, PROVIDER_ERROR_NO_CREDENTIALS, providerErrorText } from './i18n'
+import { bundle, PROVIDER_ERROR_NO_CREDENTIALS, PROVIDER_ERROR_USAGE_LIMIT, providerErrorText } from './i18n'
 
 describe('the composer placeholder', () => {
   /**
@@ -55,6 +55,17 @@ describe('the failed-run strip', () => {
       const labels = bundle(language)
       expect(providerErrorText(PROVIDER_ERROR_NO_CREDENTIALS, language, '')).toBe(labels.providerErrorNoCredentials)
       expect(providerErrorText(PROVIDER_ERROR_NO_CREDENTIALS, language)).toBe(labels.providerErrorNoCredentials)
+    }
+  })
+
+  /** The server's sentence about an exhausted usage limit names its end; without it, the label says what to do. */
+  it('reads the server message for an exhausted usage limit', () => {
+    const message = 'Das Nutzungslimit ist bis 01.01.27, 01:00 ausgeschöpft.'
+    expect(providerErrorText(PROVIDER_ERROR_USAGE_LIMIT, 'de', message)).toBe(message)
+    for (const language of ['de', 'en'] as const) {
+      const labels = bundle(language)
+      expect(providerErrorText(PROVIDER_ERROR_USAGE_LIMIT, language)).toBe(labels.providerErrorUsageLimit)
+      expect(labels.providerErrorUsageLimit).not.toBe(labels.providerErrorInvalid)
     }
   })
 

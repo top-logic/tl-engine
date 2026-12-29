@@ -1738,11 +1738,10 @@ describe('the stream', () => {
   /**
    * A failed run leaving its mark in the transcript (#429).
    *
-   * The notice strip is the composer's and the next send clears it; the thread is the record of the
-   * turn. Reported only in the strip, a turn that failed before any text left the question standing
-   * alone - the same blank thread the ticket is about.
+   * The thread is the record of the turn, so the error card stands there. The composer's notice strip
+   * does not repeat its sentence.
    */
-  it('writes a provider error into the transcript, not only into the notice strip', async () => {
+  it('writes a provider error into the transcript and not into the notice strip', async () => {
     const store = chatStore('alpha', BOOT)
     const release = store.subscribe(() => undefined, control(), DATA_URL)
     store.attach(BOOT)
@@ -1759,7 +1758,7 @@ describe('the stream', () => {
     expect(error).toBeDefined()
     expect(error && 'message' in error ? error.message : '').toBe('upstream 529')
     expect(error && 'code' in error ? error.code : '').toBe('OVERLOADED')
-    expect(store.getState().notice).not.toBe('')
+    expect(store.getState().notice).toBe('')
     expect(store.getState().busy).toBe(false)
 
     await settle()
@@ -1767,10 +1766,10 @@ describe('the stream', () => {
   })
 
   /**
-   * A provider without credentials is announced in the server's words, which name the secret to set:
-   * the strip shows them as its text and repeats nothing in its tooltip.
+   * A provider without credentials is announced in the server's words, which name the secret to set,
+   * once and in the thread.
    */
-  it('shows the message of a provider without credentials as the notice itself', async () => {
+  it('keeps the message of a provider without credentials out of the notice strip', async () => {
     const store = chatStore('alpha', BOOT)
     const release = store.subscribe(() => undefined, control(), DATA_URL)
     store.attach(BOOT)
@@ -1785,8 +1784,7 @@ describe('the stream', () => {
     const error = store.getState().messages.find((m) => m.type === 'error')
     expect(error && 'message' in error ? error.message : '').toBe(message)
     expect(error && 'code' in error ? error.code : '').toBe(PROVIDER_ERROR_NO_CREDENTIALS)
-    expect(store.getState().notice).toBe(message)
-    expect(store.getState().noticeDetail).toBe('')
+    expect(store.getState().notice).toBe('')
 
     await settle()
     release()

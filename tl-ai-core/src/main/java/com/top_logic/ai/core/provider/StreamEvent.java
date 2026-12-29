@@ -5,6 +5,7 @@
  */
 package com.top_logic.ai.core.provider;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 
@@ -127,6 +128,13 @@ public sealed interface StreamEvent {
 	 *
 	 * @param message the error message
 	 * @param kind the error classification
+	 * @param limitEnd see {@link ProviderException#limitEnd()}
 	 */
-	record Error(String message, ProviderException.Kind kind) implements StreamEvent { /**/ }
+	record Error(String message, ProviderException.Kind kind, Instant limitEnd) implements StreamEvent {
+
+		/** An error that does not tell the end of a usage limit. */
+		public Error(String message, ProviderException.Kind kind) {
+			this(message, kind, null);
+		}
+	}
 }

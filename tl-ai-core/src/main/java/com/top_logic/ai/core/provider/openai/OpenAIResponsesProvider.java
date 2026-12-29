@@ -21,12 +21,12 @@ import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.provider.AbstractStreamingProvider;
 import com.top_logic.ai.core.provider.ContentBlockAccumulator;
-import com.top_logic.ai.core.provider.ErrorClassifier;
 import com.top_logic.ai.core.provider.ProviderException;
 import com.top_logic.ai.core.provider.ProviderRequest;
 import com.top_logic.ai.core.provider.SSEReader;
 import com.top_logic.ai.core.provider.StreamEvent;
 import com.top_logic.ai.core.provider.StreamHandler;
+import com.top_logic.ai.core.provider.chatcompletions.OpenAIError;
 import com.top_logic.ai.core.provider.openai.messages.FunctionCallArgsDeltaEvent;
 import com.top_logic.ai.core.provider.openai.messages.OpenAIEventEnvelope;
 import com.top_logic.ai.core.provider.openai.messages.OutputItemEvent;
@@ -250,7 +250,8 @@ public class OpenAIResponsesProvider extends AbstractStreamingProvider {
 							message = m.toString();
 						}
 					}
-					ProviderException.Kind kind = switch (code) {
+					ProviderException.Kind account = new OpenAIError(message, code, "").accountKind();
+					ProviderException.Kind kind = account != null ? account : switch (code) {
 						case "context_length_exceeded" -> ProviderException.Kind.CONTEXT_WINDOW_EXCEEDED;
 						case "rate_limit_exceeded" -> ProviderException.Kind.RATE_LIMITED;
 						case "server_error" -> ProviderException.Kind.OVERLOADED;
@@ -334,63 +335,9 @@ public class OpenAIResponsesProvider extends AbstractStreamingProvider {
 		String body = drainResponseBody(response);
 
 		Duration retryAfter = parseRetryAfter(response.headers());
-		String message = parseErrorMessage(body);
-		String code = parseErrorCode(body);
+		OpenAIError error = OpenAIError.parse(body);
 
-		ProviderException.Kind kind = ErrorClassifier.classify(code, status, ERROR_CODE_MAP);
-
-		throw new ProviderException(kind, status, message, retryAfter, null);
+		throw new ProviderException(error.kind(status, ERROR_CODE_MAP), status, error.message(), retryAfter,
+			requestId(response.headers()), null);
 	}
-
-	private String parseErrorCode(String jsonBody) {
-		try (JsonReader json = jsonReader(jsonBody)) {
-			json.beginObject();
-			while (json.hasNext()) {
-				if ("error".equals(json.nextName())) {
-					json.beginObject();
-					while (json.hasNext()) {
-						if ("code".equals(json.nextName())) {
-							switch (json.peek()) {
-								case NULL -> { json.skipValue(); return ""; }
-								default -> { return json.nextString(); }
-							}
-						}
-						json.skipValue();
-					}
-					json.endObject();
-				} else {
-					json.skipValue();
-				}
-			}
-			json.endObject();
-		} catch (Exception e) {
-			// Not valid JSON.
-		}
-		return "";
-	}
-
-	private String parseErrorMessage(String jsonBody) {
-		try (JsonReader json = jsonReader(jsonBody)) {
-			json.beginObject();
-			while (json.hasNext()) {
-				if ("error".equals(json.nextName())) {
-					json.beginObject();
-					while (json.hasNext()) {
-						if ("message".equals(json.nextName())) {
-							return json.nextString();
-						}
-						json.skipValue();
-					}
-					json.endObject();
-				} else {
-					json.skipValue();
-				}
-			}
-			json.endObject();
-		} catch (Exception e) {
-			// Not valid JSON — return raw body.
-		}
-		return jsonBody;
-	}
-
 }

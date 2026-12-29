@@ -1264,7 +1264,7 @@ message TransactionRolledBackEvent {
 
 /** SSE event for provider error. */
 message ProviderErrorEvent {
-	/** Machine-readable error kind: RATE_LIMITED, BILLING, OVERLOADED, CONTEXT_WINDOW_EXCEEDED, AUTHENTICATION, NO_CREDENTIALS, INVALID_REQUEST, UNKNOWN, or APPLICATION_ERROR for a failure of this application rather than of the provider. */
+	/** Machine-readable error kind: RATE_LIMITED, BILLING, USAGE_LIMIT, OVERLOADED, CONTEXT_WINDOW_EXCEEDED, AUTHENTICATION, NO_CREDENTIALS, INVALID_REQUEST, UNKNOWN, or APPLICATION_ERROR for a failure of this application rather than of the provider. */
 	string kind;
 
 	/** Human-readable error message. */

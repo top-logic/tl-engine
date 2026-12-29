@@ -975,9 +975,9 @@ const THOUGHT_CHARS = 80
  * The sentence is derived from the failure's kind rather than stored with the message, because the
  * same run is read back from the server after a reload and both have to say the same thing - the
  * server keeps the provider's own words and the kind, not a translated sentence. Those words follow
- * underneath: they are what a bug report needs and the composer's strip, which also carries them,
- * is gone by the next send. Where the sentence is those words - a provider without credentials,
- * reported by the application in the reader's language - they are shown once.
+ * underneath: they are what a bug report needs. Where the message is the application's own sentence
+ * in the reader's language - a provider without credentials, an exhausted usage limit - it is shown
+ * once.
  */
 function ErrorCard({ item, language }: { item: ErrorMessage; language: Language }) {
   const detail = item.message.trim()

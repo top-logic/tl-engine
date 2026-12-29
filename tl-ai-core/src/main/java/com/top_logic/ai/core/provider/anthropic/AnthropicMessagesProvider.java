@@ -10,9 +10,13 @@ import java.io.InputStream;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.DateTimeException;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.CredentialProvider;
@@ -35,11 +39,10 @@ import com.top_logic.ai.core.provider.anthropic.messages.MessageDeltaEvent;
 import com.top_logic.ai.core.provider.anthropic.messages.MessageDeltaInfo;
 import com.top_logic.ai.core.provider.anthropic.messages.MessageInfo;
 import com.top_logic.ai.core.provider.anthropic.messages.MessageStartEvent;
-import com.top_logic.ai.core.provider.anthropic.messages.StreamErrorEvent;
-import com.top_logic.ai.core.provider.anthropic.messages.StreamErrorInfo;
 import com.top_logic.ai.core.provider.anthropic.messages.UsageInfo;
 
 import de.haumacher.msgbuf.json.JsonReader;
+import de.haumacher.msgbuf.json.JsonToken;
 
 /**
  * {@link AbstractStreamingProvider} for the Anthropic Messages API.
@@ -293,11 +296,9 @@ public class AnthropicMessagesProvider extends AbstractStreamingProvider {
 				}
 
 				case "error" -> {
-					StreamErrorEvent e = StreamErrorEvent.readStreamErrorEvent(jsonReader(data));
-					StreamErrorInfo err = e.getError();
-					String errType = err != null ? err.getType() : "";
-					String errMsg = err != null ? err.getMessage() : data;
-					handler.onEvent(new StreamEvent.Error(errMsg, classifyError(errType, 0)));
+					ErrorBody error = parseError(data);
+					ProviderException.Kind kind = classifyError(error, 0);
+					handler.onEvent(new StreamEvent.Error(error.message(), kind, limitEnd(kind, error)));
 				}
 
 				default -> { /* Ignore unknown event types. */ }
@@ -312,11 +313,11 @@ public class AnthropicMessagesProvider extends AbstractStreamingProvider {
 		String body = drainResponseBody(response);
 
 		Duration retryAfter = parseRetryAfter(response.headers());
-		String requestId = response.headers().firstValue("request-id").orElse(null);
 		ErrorBody error = parseError(body);
 		ProviderException.Kind kind = classifyError(error, status);
 
-		throw new ProviderException(kind, status, error.message(), retryAfter, requestId, null);
+		throw new ProviderException(kind, status, error.message(), retryAfter, requestId(response.headers()),
+			limitEnd(kind, error), null);
 	}
 
 	/**
@@ -328,7 +329,47 @@ public class AnthropicMessagesProvider extends AbstractStreamingProvider {
 	 *        The HTTP status of the response.
 	 */
 	protected ProviderException.Kind classifyError(ErrorBody error, int statusCode) {
+		if (SPEND_LIMIT_CODE.equals(error.code()) || SPEND_LIMIT_MESSAGE.matcher(error.message()).lookingAt()) {
+			return ProviderException.Kind.USAGE_LIMIT;
+		}
 		return classifyError(error.type(), statusCode);
+	}
+
+	/**
+	 * The {@code error.details.error_code} of a request refused because the organization reached the
+	 * monthly spend cap of its usage tier. Its type is the one of a rate limit.
+	 */
+	private static final String SPEND_LIMIT_CODE = "enforced_spend_limit_reached";
+
+	/**
+	 * The start of the message of a request refused because of a spend limit the organization set
+	 * itself. The response has the type of an invalid request and no code, so that only the message
+	 * tells it apart.
+	 */
+	private static final Pattern SPEND_LIMIT_MESSAGE =
+		Pattern.compile("You have reached your specified (?:workspace )?API usage limits");
+
+	/** Where the message about a spend limit names the end of the limit. */
+	private static final Pattern SPEND_LIMIT_END =
+		Pattern.compile("regain access on (\\d{4}-\\d{2}-\\d{2}) at (\\d{2}:\\d{2}) UTC");
+
+	/**
+	 * When the exhausted limit is renewed, <code>null</code> if the error is about something else or
+	 * does not tell. The API names the time in the message only.
+	 */
+	private static Instant limitEnd(ProviderException.Kind kind, ErrorBody error) {
+		if (kind != ProviderException.Kind.USAGE_LIMIT) {
+			return null;
+		}
+		Matcher end = SPEND_LIMIT_END.matcher(error.message());
+		if (!end.find()) {
+			return null;
+		}
+		try {
+			return Instant.parse(end.group(1) + "T" + end.group(2) + ":00Z");
+		} catch (DateTimeException ex) {
+			return null;
+		}
 	}
 
 	/**
@@ -346,8 +387,10 @@ public class AnthropicMessagesProvider extends AbstractStreamingProvider {
 	 *        The {@code error.message}; the whole body if it cannot be parsed.
 	 * @param status
 	 *        The Google {@code error.status}, e.g. {@code RESOURCE_EXHAUSTED}; empty if absent.
+	 * @param code
+	 *        The Anthropic {@code error.details.error_code}; empty if absent.
 	 */
-	protected record ErrorBody(String type, String message, String status) {
+	protected record ErrorBody(String type, String message, String status, String code) {
 		// Values only.
 	}
 
@@ -358,6 +401,7 @@ public class AnthropicMessagesProvider extends AbstractStreamingProvider {
 		String type = "";
 		String message = "";
 		String status = "";
+		String code = "";
 		try (JsonReader json = jsonReader(jsonBody)) {
 			json.beginObject();
 			while (json.hasNext()) {
@@ -368,6 +412,7 @@ public class AnthropicMessagesProvider extends AbstractStreamingProvider {
 							case "type" -> type = json.nextString();
 							case "message" -> message = json.nextString();
 							case "status" -> status = json.nextString();
+							case "details" -> code = readErrorCode(json);
 							default -> json.skipValue();
 						}
 					}
@@ -382,7 +427,29 @@ public class AnthropicMessagesProvider extends AbstractStreamingProvider {
 				message = jsonBody;
 			}
 		}
-		return new ErrorBody(type, message, status);
+		return new ErrorBody(type, message, status, code);
+	}
+
+	/**
+	 * Reads the {@code error_code} of the {@code error.details}, which Google sends as a list and
+	 * without such a code.
+	 */
+	private static String readErrorCode(JsonReader json) throws IOException {
+		if (json.peek() != JsonToken.BEGIN_OBJECT) {
+			json.skipValue();
+			return "";
+		}
+		String code = "";
+		json.beginObject();
+		while (json.hasNext()) {
+			if ("error_code".equals(json.nextName()) && json.peek() == JsonToken.STRING) {
+				code = json.nextString();
+			} else {
+				json.skipValue();
+			}
+		}
+		json.endObject();
+		return code;
 	}
 
 	/**

@@ -2855,7 +2855,7 @@ public class AgentLoop {
 				if (ModelAvailability.causeOf(e.kind()) == null) {
 					throw e;
 				}
-				health.reportFailure(target.model(), e.kind(), e.getMessage(), turnToken);
+				health.reportFailure(target.model(), e.kind(), e.getMessage(), e.limitEnd(), turnToken);
 				pending = e;
 				skip(target, e.kind().name()
 					+ (e.getMessage() == null || e.getMessage().isBlank() ? "" : ": " + e.getMessage()), runId);
@@ -2867,7 +2867,7 @@ public class AgentLoop {
 			String detail = pending.getMessage() == null ? "" : pending.getMessage() + " ";
 			throw new ProviderException(pending.kind(), pending.statusCode(),
 				detail + exhausted(chain), pending.retryAfter(), pending.requestId(),
-				pending.getCause());
+				pending.limitEnd(), pending.getCause());
 		}
 		if (unavailable != null && unavailableCount == tried) {
 			// Nothing was called: the user is told which secret to provide, not that models failed.
@@ -3343,7 +3343,8 @@ public class AgentLoop {
 				_content = complete.content();
 			} else if (event instanceof StreamEvent.Error error) {
 				// Store for re-throw in toAssistantMessage(); onEvent cannot throw checked exceptions.
-				_streamError = new ProviderException(error.kind(), 0, error.message());
+				_streamError =
+					new ProviderException(error.kind(), 0, error.message(), null, null, error.limitEnd(), null);
 			}
 			// ToolCallStart, ToolCallDelta, and lifecycle *Start/*End events:
 			// accumulated in MessageComplete or not needed here.

@@ -88,7 +88,7 @@ import {
 import { createDraftReporter, type DraftReporter } from './draft'
 import type { ComposerApi } from './extensions'
 import type { ReferenceToken } from './reference'
-import { bundle, providerErrorText, toLanguage, type Language } from './i18n'
+import { bundle, toLanguage, type Language } from './i18n'
 import { effortLevelsOf, modelsFor } from './models'
 import { parseTasksJson, type AgentTask } from './progress-model'
 import { argsSummary } from './plain-text'
@@ -1427,7 +1427,7 @@ export class ChatStore {
     if (!this.state.authenticated) return
     const handlers = new Map<string, (frame: Frame) => void>()
 
-    const finish = (error?: string, detail?: string) => {
+    const finish = () => {
       this.clearRetryNotice()
       this.endPromptsOfEndedRun()
       if (this.assistantId) {
@@ -1438,7 +1438,6 @@ export class ChatStore {
         this.dispatch({ type: 'END_RUN', runId: this.runId })
         this.runId = null
       }
-      if (error) this.showNotice(error, detail ?? '', { tone: 'warn' })
       this.patch({ busy: false })
       this.setRun((s) => ({ ...s, busy: false }))
     }
@@ -1917,18 +1916,15 @@ export class ChatStore {
       })
       on('provider_error', (e) => {
         const data = frameData<{ errorMessage?: string; kind?: string }>(e.data, {})
-        const detail = data.errorMessage ?? ''
-        const text = providerErrorText(data.kind, this.state.language, detail)
-        // Also into the transcript, not only into the composer's notice strip: a run that ended
-        // without an answer has to say so where the answer would have been, and the strip is
-        // cleared by the next send (#429). A turn that failed before any text would otherwise
-        // leave the question standing alone, which is the blank thread all over again.
+        // Into the transcript, where the answer would have been, and nowhere else: the card is part
+        // of the turn and stays with it, while the composer's notice strip would only repeat the
+        // same sentence until the next send clears it.
         //
         // Recorded exactly as a re-opened session records it - the provider's own words as the
         // message, its kind as the code - so the card reads the same live as after a reload. The
         // sentence the user reads is the renderer's, from the kind.
-        this.dispatch({ type: 'ADD_ERROR', message: detail, code: data.kind })
-        finish(text, detail.trim() === text ? '' : detail)
+        this.dispatch({ type: 'ADD_ERROR', message: data.errorMessage ?? '', code: data.kind })
+        finish()
       })
 
       on('tx_rollback', (e) => {

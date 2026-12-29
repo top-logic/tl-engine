@@ -326,6 +326,7 @@ const EN = {
   retryOverloaded: (seconds: number) =>
     `The model is overloaded. The agent waits and asks again in ${seconds} s.`,
   providerErrorBilling: 'The model account cannot be billed. Please tell your administrator.',
+  providerErrorUsageLimit: 'The usage limit of the account for the AI model is exhausted. Sending again does not help until the limit is renewed. Please tell your administrator.',
   providerErrorOverloaded: 'The model is overloaded just now. Try again in a moment.',
   providerErrorContext: 'The conversation has grown past what this model can read. Start a new chat, or switch to a model with a larger context.',
   providerErrorAuth: 'The model rejected the access key. Please tell your administrator.',
@@ -660,6 +661,7 @@ const DE: Bundle = {
   retryOverloaded: (seconds: number) =>
     `Das Modell ist überlastet. Der Agent wartet und fragt in ${seconds} s erneut.`,
   providerErrorBilling: 'Das Modellkonto kann nicht abgerechnet werden. Bitte wende dich an deine Administration.',
+  providerErrorUsageLimit: 'Das Nutzungslimit des Kontos für das KI-Modell ist ausgeschöpft. Erneutes Senden hilft erst, wenn das Limit erneuert ist. Bitte wende dich an deine Administration.',
   providerErrorOverloaded: 'Das Modell ist gerade überlastet. Versuche es gleich noch einmal.',
   providerErrorContext: 'Das Gespräch ist länger, als dieses Modell lesen kann. Beginne einen neuen Chat oder wechsle zu einem Modell mit größerem Kontext.',
   providerErrorAuth: 'Das Modell hat den Zugangsschlüssel abgelehnt. Bitte wende dich an deine Administration.',
@@ -753,13 +755,16 @@ export function formatTimestamp(timestamp: number, language: Language): string {
  */
 export const PROVIDER_ERROR_NO_CREDENTIALS = 'NO_CREDENTIALS'
 
+/** Error kind of a run the provider refused because the usage limit of its account is exhausted. */
+export const PROVIDER_ERROR_USAGE_LIMIT = 'USAGE_LIMIT'
+
 /**
  * What a failed run says to the reader, in their language.
  *
  * The provider's own message names a field of a JSON request and is written for whoever wrote that
  * request, not for whoever was typing. The `kind` is the part that means something to a reader -
- * that the model was busy, that the conversation outgrew it, that a key is wrong - so the strip
- * says that, and the provider's wording is kept for the tooltip.
+ * that the model was busy, that the conversation outgrew it, that a key is wrong - so the error
+ * card says that, and the provider's wording is its detail.
  *
  * `APPLICATION_ERROR` is the one kind that is not the provider's: the server sends it when the run
  * died in this application, not at the model. It reads differently on purpose - every other text
@@ -768,13 +773,17 @@ export const PROVIDER_ERROR_NO_CREDENTIALS = 'NO_CREDENTIALS'
  * {@link PROVIDER_ERROR_NO_CREDENTIALS} is not the provider's either: no request was sent, because
  * this application holds no key for the model's provider. Its `serverMessage` is written by the
  * application in the reader's language and names the secret to set, so it is the text itself; the
- * generic label stands in only when the server sent none.
+ * generic label stands in only when the server sent none. The same holds for
+ * {@link PROVIDER_ERROR_USAGE_LIMIT}, whose `serverMessage` names the end of the limit if the
+ * provider told it.
  */
 export function providerErrorText(kind: string | undefined, language: Language, serverMessage?: string): string {
   const labels = bundle(language)
   switch ((kind ?? '').toUpperCase()) {
     case PROVIDER_ERROR_NO_CREDENTIALS:
       return serverMessage?.trim() || labels.providerErrorNoCredentials
+    case PROVIDER_ERROR_USAGE_LIMIT:
+      return serverMessage?.trim() || labels.providerErrorUsageLimit
     case 'RATE_LIMITED':
       return labels.providerErrorRateLimited
     case 'BILLING':

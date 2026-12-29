@@ -32,6 +32,7 @@ import com.top_logic.ai.chat.api.messages.ProviderErrorEvent;
 import com.top_logic.ai.chat.api.messages.RetryScheduledEvent;
 import com.top_logic.ai.chat.api.messages.RunCompletedEvent;
 import com.top_logic.ai.chat.api.messages.RunStartedEvent;
+import com.top_logic.ai.chat.api.messages.MessageSentEvent;
 import com.top_logic.ai.chat.api.messages.RunWaitingEvent;
 import com.top_logic.ai.chat.api.messages.SubagentMessageDto;
 import com.top_logic.ai.chat.api.messages.SubagentMessagesReadEvent;
@@ -60,9 +61,12 @@ import com.top_logic.ai.chat.api.messages.DraftEvent;
 import com.top_logic.ai.tool.api.json.JsonEscape;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.listener.Registration;
+import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
+import com.top_logic.util.Resources;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
@@ -110,9 +114,17 @@ import de.haumacher.msgbuf.json.JsonWriter;
  * </p>
  *
  * <p>
+ * The windows of every account that may read the conversation get its frames. What the runs ask is
+ * told to the others without a decision to make ({@link #onAnothersApproval(AgentEvent)}), a draft only
+ * to its own account. An account that loses the right to read the conversation gets nothing more: the
+ * right is checked before a message or a run is told, and while an answer is streamed.
+ * </p>
+ *
+ * <p>
  * Frame types emitted:
  * </p>
  * <ul>
+ * <li>{@link #MESSAGE_SENT} - A message was sent, its run has not started yet</li>
  * <li>{@code run_started}, {@code run_completed} - Run lifecycle</li>
  * <li>{@code turn_started}, {@code turn_completed} - Turn lifecycle</li>
  * <li>{@code text_delta}, {@code thinking_delta} - LLM streaming</li>
@@ -130,6 +142,9 @@ import de.haumacher.msgbuf.json.JsonWriter;
  * </ul>
  */
 public class ConversationFrames implements ChatEventHandler {
+
+	/** Name of the frame that brings a message that was sent, see {@link #sendMessageSent(AnsweredTurn)}. */
+	public static final String MESSAGE_SENT = "message_sent";
 
 	/** Name of the frame that says that a run started. */
 	public static final String RUN_STARTED = "run_started";
@@ -168,6 +183,9 @@ public class ConversationFrames implements ChatEventHandler {
 	public static final int MAX_UNDELIVERED = 2000;
 
 	private static final long FLUSH_INTERVAL_MS = 50;
+
+	/** How long an account that may read the conversation is taken to keep that right within a turn. */
+	private static final long ACCESS_CHECK_INTERVAL_NANOS = TimeUnit.SECONDS.toNanos(1);
 
 	/**
 	 * Where the frames of one cycle go.
@@ -230,6 +248,18 @@ public class ConversationFrames implements ChatEventHandler {
 	 */
 	private final List<String> _frames = new ArrayList<>();
 
+	/** What the current cycle has to tell; kept for the next one while the access cannot be checked. */
+	private final List<Object> _drained = new ArrayList<>();
+
+	/** Whether {@link #isReadable()} was decided before. */
+	private boolean _checked;
+
+	/** The {@link System#nanoTime()} of the last decision of {@link #isReadable()}. */
+	private long _lastCheck;
+
+	/** See {@link #setAccessLostListener(Runnable)}. */
+	private volatile Runnable _accessLostListener;
+
 	private final AtomicBoolean _closed = new AtomicBoolean(false);
 
 	/** This encoder among the observers of the window's conversation, while it is started. */
@@ -269,6 +299,11 @@ public class ConversationFrames implements ChatEventHandler {
 
 	/** The start of a turn by the news of subagents, queued to keep its place. */
 	private record LeadWake(AgentEvent.LeadWoken woken, String turnId) {
+		// Pure data.
+	}
+
+	/** An approval asked of another account, or its end, queued to keep its place. */
+	private record AnothersApproval(AgentEvent event) {
 		// Pure data.
 	}
 
@@ -376,6 +411,17 @@ public class ConversationFrames implements ChatEventHandler {
 	 */
 	public void setObserversListener(Runnable listener) {
 		_observersListener = listener;
+	}
+
+	/**
+	 * Sets what is told when the account lost the right to read the conversation. The encoder has
+	 * stopped then, without delivering what it had to tell.
+	 *
+	 * @param listener
+	 *        Called on the thread of the cycle; <code>null</code> for nothing.
+	 */
+	public void setAccessLostListener(Runnable listener) {
+		_accessLostListener = listener;
 	}
 
 	/**
@@ -506,6 +552,14 @@ public class ConversationFrames implements ChatEventHandler {
 	}
 
 	@Override
+	public void onAnothersApproval(AgentEvent event) {
+		if (_closed.get()) {
+			return;
+		}
+		_eventQueue.add(new AnothersApproval(event));
+	}
+
+	@Override
 	public void onLeadWoken(AgentEvent.LeadWoken woken, String turnId) {
 		if (_closed.get()) {
 			return;
@@ -612,8 +666,21 @@ public class ConversationFrames implements ChatEventHandler {
 	}
 
 	@Override
+	public void sendMessageSent(AnsweredTurn message) {
+		enqueue(MESSAGE_SENT, DtoMapper.toJson(MessageSentEvent.create()
+			.setTurnId(message.turnId())
+			.setUserText(message.userText())
+			.setTurnNumber(message.turnNumber())
+			.setEdited(message.edited())
+			.setFiles(MessageFiles.describe(message.files()))));
+	}
+
+	@Override
 	public void sendRunWaiting(RunWaitingEvent event) {
-		enqueue(RUN_WAITING, DtoMapper.toJson(event));
+		enqueue(RUN_WAITING, DtoMapper.toJson(RunWaitingEvent.create()
+			.setSessionId(event.getSessionId())
+			.setPosition(event.getPosition())
+			.setText(ChatProcessor.waitingText(Resources.getInstance(_locale), event.getPosition()))));
 	}
 
 	@Override
@@ -640,18 +707,40 @@ public class ConversationFrames implements ChatEventHandler {
 			return;
 		}
 
+		// Everything produced since the last flush, in the order it was produced.
+		Object next;
+		while ((next = _eventQueue.poll()) != null) {
+			_drained.add(next);
+		}
+		if (!_drained.isEmpty()) {
+			boolean readable;
+			try {
+				readable = isReadable();
+			} catch (RuntimeException ex) {
+				// Nothing is told before the answer is known: the next cycle asks again.
+				Logger.error("Could not check who may read a chat.", ex, ConversationFrames.class);
+				return;
+			}
+			if (!readable) {
+				accessLost();
+				return;
+			}
+		}
+
 		try {
-			// Drain everything produced since the last flush, in the order it was produced.
-			Object queued;
-			while ((queued = _eventQueue.poll()) != null) {
+			List<Object> drained = List.copyOf(_drained);
+			_drained.clear();
+			for (Object queued : drained) {
 				if (queued instanceof Frame frame) {
 					sendEvent(frame.type(), frame.data());
 				} else if (queued instanceof RunStart start) {
 					sendRunStarted(start.started(), start.turn());
 				} else if (queued instanceof LeadWake wake) {
 					sendLeadWoken(wake.woken(), wake.turnId());
+				} else if (queued instanceof AnothersApproval approval) {
+					emitAgentEvent(approval.event(), true);
 				} else {
-					emitAgentEvent((AgentEvent) queued);
+					emitAgentEvent((AgentEvent) queued, false);
 				}
 			}
 
@@ -666,9 +755,65 @@ public class ConversationFrames implements ChatEventHandler {
 		flushFrames();
 	}
 
-	private void emitAgentEvent(AgentEvent event) {
+	/**
+	 * Whether the account may still read the conversation.
+	 *
+	 * <p>
+	 * Asked for what the current cycle has to tell: always when a message or the start of a run is
+	 * among it, otherwise at most once in {@link #ACCESS_CHECK_INTERVAL_NANOS}, because an answer is
+	 * streamed in many cycles. The cycle runs on a thread without a session, so the check sees what is
+	 * committed now.
+	 * </p>
+	 */
+	private boolean isReadable() {
+		String sessionId = _runtime == null ? null : _runtime.sessionId();
+		if (sessionId == null || _account == null) {
+			// Not stored, and so nobody else's.
+			return true;
+		}
+		long now = System.nanoTime();
+		if (_checked && now - _lastCheck < ACCESS_CHECK_INTERVAL_NANOS
+			&& _drained.stream().noneMatch(ConversationFrames::beginsATurn)) {
+			return true;
+		}
+		boolean result = ThreadContext.inSystemContext(ConversationFrames.class, () -> {
+			HistoryUtils.updateSessionRevision();
+			return Boolean.valueOf(
+				ChatHistoryService.findAccessibleSession(sessionId, _account, SimpleBoundCommandGroup.READ) != null);
+		}).booleanValue();
+		_checked = true;
+		_lastCheck = now;
+		return result;
+	}
+
+	private static boolean beginsATurn(Object queued) {
+		return queued instanceof RunStart || queued instanceof LeadWake
+			|| queued instanceof Frame frame && MESSAGE_SENT.equals(frame.type());
+	}
+
+	/** Ends the observation of a conversation the account may not read any more, telling nothing of it. */
+	private void accessLost() {
+		stop();
+		_drained.clear();
+		_frames.clear();
+		Runnable listener = _accessLostListener;
+		if (listener != null) {
+			try {
+				listener.run();
+			} catch (RuntimeException ex) {
+				Logger.error("A chat control could not be told that its chat is not readable any more.", ex,
+					ConversationFrames.class);
+			}
+		}
+	}
+
+	/**
+	 * @param forAnother
+	 *        Whether the event is an approval asked of another account, or its end.
+	 */
+	private void emitAgentEvent(AgentEvent event, boolean forAnother) {
 		if (event instanceof AgentEvent.DelegatedEvent delegated) {
-			emitDelegatedEvent(delegated);
+			emitDelegatedEvent(delegated, forAnother);
 			return;
 		}
 		if (event instanceof AgentEvent.RunStarted e) {
@@ -731,15 +876,7 @@ public class ConversationFrames implements ChatEventHandler {
 				+ "\",\"toolName\":\"" + JsonEscape.escape(e.toolName())
 				+ "\",\"message\":\"" + JsonEscape.escape(e.message()) + "\"}");
 		} else if (event instanceof AgentEvent.ApprovalRequired e) {
-			sendEvent("approval_required", DtoMapper.toJson(ApprovalRequiredEvent.create()
-				.setToolCallId(e.toolCallId())
-				.setApprovalRequestId(e.approvalRequestId())
-				.setToolName(e.toolName())
-				.setArgsJson(e.argsJson())
-				.setDisplayReason(e.displayReason())
-				.setToolMode(e.toolMode() == null ? "" : e.toolMode().name())
-				.setSummary(e.summary() == null ? "" : e.summary())
-				.setRemainingMs(remainingMs(e))));
+			sendEvent("approval_required", approvalRequired(e, forAnother));
 		} else if (event instanceof AgentEvent.ApprovalResolved e) {
 			sendEvent("approval_resolved", DtoMapper.toJson(ApprovalResolvedEvent.create()
 				.setToolCallId(e.toolCallId())
@@ -828,7 +965,20 @@ public class ConversationFrames implements ChatEventHandler {
 		return event.setTotalCost(shown.amount()).setCurrency(shown.currency());
 	}
 
-	private void emitDelegatedEvent(AgentEvent.DelegatedEvent delegated) {
+	private static String approvalRequired(AgentEvent.ApprovalRequired event, boolean forAnother) {
+		return DtoMapper.toJson(ApprovalRequiredEvent.create()
+			.setToolCallId(event.toolCallId())
+			.setApprovalRequestId(event.approvalRequestId())
+			.setToolName(event.toolName())
+			.setArgsJson(event.argsJson())
+			.setDisplayReason(event.displayReason())
+			.setToolMode(event.toolMode() == null ? "" : event.toolMode().name())
+			.setSummary(event.summary() == null ? "" : event.summary())
+			.setRemainingMs(remainingMs(event))
+			.setForAnother(forAnother));
+	}
+
+	private void emitDelegatedEvent(AgentEvent.DelegatedEvent delegated, boolean forAnother) {
 		AgentEvent child = delegated.childEvent();
 		String innerType;
 		String innerData;
@@ -860,13 +1010,7 @@ public class ConversationFrames implements ChatEventHandler {
 				+ "\",\"message\":\"" + JsonEscape.escape(e.message()) + "\"}";
 		} else if (child instanceof AgentEvent.ApprovalRequired e) {
 			innerType = "approval_required";
-			innerData = DtoMapper.toJson(ApprovalRequiredEvent.create()
-				.setToolCallId(e.toolCallId()).setApprovalRequestId(e.approvalRequestId())
-				.setToolName(e.toolName()).setArgsJson(e.argsJson())
-				.setDisplayReason(e.displayReason())
-				.setToolMode(e.toolMode() == null ? "" : e.toolMode().name())
-				.setSummary(e.summary() == null ? "" : e.summary())
-				.setRemainingMs(remainingMs(e)));
+			innerData = approvalRequired(e, forAnother);
 		} else if (child instanceof AgentEvent.ApprovalResolved e) {
 			innerType = "approval_resolved";
 			innerData = DtoMapper.toJson(ApprovalResolvedEvent.create()
@@ -1038,7 +1182,8 @@ public class ConversationFrames implements ChatEventHandler {
 			.setTurnNumber(turn.turnNumber())
 			.setEdited(turn.edited())
 			.setFromUser(turn.fromUser())
-			.setTurnId(turn.turnId())));
+			.setTurnId(turn.turnId())
+			.setFiles(MessageFiles.describe(turn.files()))));
 	}
 
 	private int usedTokens() {
@@ -1076,8 +1221,8 @@ public class ConversationFrames implements ChatEventHandler {
 		};
 	}
 
-	/** Submits an event directly to {@link #emitAgentEvent(AgentEvent)} for testing. */
+	/** Submits an event directly to {@link #emitAgentEvent(AgentEvent, boolean)} for testing. */
 	void onEventForTest(AgentEvent event) {
-		emitAgentEvent(event);
+		emitAgentEvent(event, false);
 	}
 }

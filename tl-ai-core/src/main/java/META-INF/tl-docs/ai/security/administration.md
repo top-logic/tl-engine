@@ -192,32 +192,33 @@ The subject of a run does not go onto the session of the run. Only the chat give
 
 `tl-ai-core` fills one seam itself, for the types it stores that are *perceivable*: `tl.ai.screenshots:Screenshot`, and - with the browser tools of `tl-ai-browser` - `tl.ai.cookiepool:CookiePool`. Both are reachable through `viewDocument`, which loads a `tl.core:Binary` attribute into a model's context, and neither is business data an application models: a screenshot is a picture of a page somebody drove a browser to while logged in somewhere, and a cookie pool is that login. Who may read one is therefore not left to whoever deploys the module.
 
-**The policy: the owner, plus administrators.** A binary whose owner cannot be resolved - one an unattended run produced, with no `Person` to name - is readable by administrators and by code in a system context, and by nobody else. It is configuration, in `tl-ai-core/src/main/webapp/WEB-INF/conf/tl-ai-core.binarySecurity.config.xml` and, for the cookie pools, `tl-ai-browser/src/main/webapp/WEB-INF/conf/tl-ai-browser.binarySecurity.config.xml`, in three pieces that are each the engine's own mechanism:
+**The policy: the owner, plus administrators; a screenshot also for whoever may read its conversation.** A binary whose owner cannot be resolved - one an unattended run produced, with no `Person` to name - has no reader by ownership: a cookie pool is then readable by administrators and by code in a system context only, a screenshot also by the accounts an application lets read the session of the run. It is configuration, in `tl-ai-core/src/main/webapp/WEB-INF/conf/tl-ai-core.binarySecurity.config.xml` and, for the cookie pools, `tl-ai-browser/src/main/webapp/WEB-INF/conf/tl-ai-browser.binarySecurity.config.xml`, in pieces that are each the engine's own mechanism:
 
 | Piece | What it does |
 |---|---|
 | `InitialRolesManager` role `AiBinaryOwner` | a technical role meaning "this object belongs to you"; nobody holds it globally |
 | `<role-rules>` of `type="reference"` | derive it, per object, from `Screenshot#owner` / `CookiePool#owner`. A screenshot's owner is the owner of the agent session it is a part of. A path ending at a `Person` resolves to that person's representative group. An empty `owner` produces **no holder**, which is how the null-owner rule is written - as the absence of a holder, not as a denial somebody has to remember |
 | `<security-config>` `Read` grants | make the role count, per type, and only for `Read` |
+| `<access-parent>` of `Screenshot` | `Read` is decided by the conversation the screenshot is a part of as well (`<referer>` of `AgentSession#screenshots`), next to its own owner. [Keep a type for its owner](#keeping-a-type-for-its-owner) tells how an application takes this back |
 
 Nothing here is a second check: enforcement stays `ModelSecurity.canRead` → `ModelAccessRights.isAllowed`. The "plus administrators" half is not granted at all - it is `SecurityConfigurationService.isAllowedBypass`, which answers before any role is looked up. `Write`, `Delete` and `Create` are granted to nobody and stay with the administrators. Two boundaries:
 
 - **A shared cookie pool is still owner-plus-administrator on the read path.** `CookiePoolService` lets every session *select* a shared pool to drive a browser with, and that path never asks model security. Sharing a login is not the same as letting a model read the stored session state.
-- **The chat window does not ride this policy.** It shows a screenshot to a browser, not to a run (data key `screenshot/<id>` of the chat control), and asks `ScreenshotService.mayRead`, which states the same rule in Java. An installation that *widens* the model grant does not widen what the chat window shows, which is the conservative direction of the two. The archived copy of a web page is shown the same way and asks `PageArchive.mayRead`.
+- **The chat window asks the same right.** It shows a screenshot under the data key `screenshot/<id>` of the chat control and asks `ScreenshotService.mayRead`, which answers with the read right of the model. A grant or an access parent an application configures decides there, too.
 
 An installation that wants a wider rule adds its own role to the grants, or a role rule of its own that puts `AiBinaryOwner` on the objects a reporting role is to reach. Binaries that existed before the rules were deployed are covered as well, because `ElementAccessManager` hashes the configured role rules into `DBProperties` and rebuilds the security storage when that hash changes. `TestPerceivableBinaryReadPolicy` (`tl-ai-core`) and `TestCookiePoolReadPolicy` (`tl-ai-browser`) pin all of it against the shipped configuration.
 
 ## The shipped access policy for conversations
 
-The chat sessions (`tl.ai.execution:AgentSession`), the memories (`tl.ai.execution:UserMemory`), the documents an agent wrote (`tl.ai.execution:GeneratedDocument`) and the files a user gave to the agent (`tl.ai.execution:AgentFile`) are their owner's. In an application with model-based security, TL-Script hides every object the acting user may not discover ([R4](doc:access-discover-spec)), so without a policy a user who is no administrator would find none of their own chats - not through `referers` on the subject, not through `all(...)`, and not as the result of a script function such as `chatStart(...)`, and a `<chat-conversation>` bound by such an expression would never show the user's session. `tl-ai-core/src/main/webapp/WEB-INF/conf/tl-ai-core.chatSecurity.config.xml` ships the policy, built like the one for perceivable binaries:
+The chat sessions (`tl.ai.execution:AgentSession`), the memories (`tl.ai.execution:UserMemory`), the documents an agent wrote (`tl.ai.execution:GeneratedDocument`) and the files a user gave to the agent (`tl.ai.execution:AgentFile`) are their owner's. The parts of a conversation - the files of its messages (`AgentSession#files`), its documents (`#documents`), its screenshots (`#screenshots`) and the archived copies of the web pages it read (`#archivedPages`, type `tl.ai.execution:ArchivedPage`) - are also readable for everybody who may read the conversation, but changed and deleted by their owner only. The chat window asks the same right when it delivers one of them, so a grant or an access parent an application configures decides there, too. In an application with model-based security, TL-Script hides every object the acting user may not discover ([R4](doc:access-discover-spec)), so without a policy a user who is no administrator would find none of their own chats - not through `referers` on the subject, not through `all(...)`, and not as the result of a script function such as `chatStart(...)`, and a `<chat-conversation>` bound by such an expression would never show the user's session. `tl-ai-core/src/main/webapp/WEB-INF/conf/tl-ai-core.chatSecurity.config.xml` ships the policy, built like the one for perceivable binaries:
 
 | Piece | What it does |
 |---|---|
 | `InitialRolesManager` role `AiChatOwner` | a technical role meaning "this conversation, memory, document or file is yours"; nobody holds it globally |
 | `<role-rules>` of `type="reference"` | derive it, per object, from `AgentSession#owner`, `UserMemory#owner`, `GeneratedDocument#owner` and `AgentFile#owner`. A session without an owner - of a background job, a schedule - has no holder |
 | `<security-config>` grants | `Read` and `Write` on a session, a memory, a document and a file |
-| `<part>` grants | `owner` of a session, a memory, a document and a file is written by no role: it is what the role is derived from, so an agent acting for the owner cannot hand the object over to another account. On a file, `expiresAt` is written by no role either, so that the agent cannot extend its time; `uploadSecretHash` and `uploadExpiresAt` are neither read nor written by any role |
-| `<access-parent>` `<target>` | a run (`AgentExecution#session`) and a plan item (`AgentTask#session`) decide through their session, a question (`InteractionRequest#execution`) and a turn (`Turn#execution`) through its run |
+| `<part>` grants | `owner` of a session, a memory, a document and a file is written by no role: it is what the role is derived from, so an agent acting for the owner cannot hand the object over to another account. `files`, `documents`, `screenshots` and `archivedPages` of a session are written by no role, so that nobody takes an object they may only read into a conversation of their own and opens it to the readers of that conversation. On a file, `expiresAt` is written by no role either, so that the agent cannot extend its time; `uploadSecretHash` and `uploadExpiresAt` are neither read nor written by any role |
+| `<access-parent>` `<target>` | a run (`AgentExecution#session`) and a plan item (`AgentTask#session`) decide through their session, a question (`InteractionRequest#execution`) and a turn (`Turn#execution`) through its run. A file (`AgentFile`), a document (`GeneratedDocument`) and an archived page (`ArchivedPage`) decide for `Read` through the conversations they belong to as well (`<referer>` of the reference of `AgentSession`), next to their own owner |
 
 `tl-ai-a2a` delegates its records the same way (`tl-ai-a2a.conf.config.xml`): a served A2A context (`tl.ai.a2a:ServedContext#session`) decides through its session, a served task (`tl.ai.a2a:ServedTask#context`) through its context. The subject a context names grants nothing.
 
@@ -229,7 +230,7 @@ The attribute `tl.ai.execution:AgentSession#conversationPrompt`, the system prom
 
 | Right on `tl.ai.execution:AgentSession` | What it allows |
 |---|---|
-| `Read` | open the session in a `<chat-conversation>` and see its history, the history of its subagents and its run state; take it over from the element's `input` channel; follow a running run live |
+| `Read` | open the session in a `<chat-conversation>` and see its history, the history of its subagents and its run state; read the files of its messages, its documents, its screenshots and the archived copies of the web pages it read; take it over from the element's `input` channel; follow a running run live |
 | `Write` | send, edit and resend, regenerate, rate, answer approvals and questions, stop a run, change the approval mode, attach files, improve a prompt, rename (`aiSessionRename`), delete (`aiSessionDelete`), mark as seen, and every other change of the session's data |
 
 `Write` on a `tl.ai.execution:UserMemory` is what `aiMemoryDelete` asks for. The shipped policy gives both rights to the owner only, so without further configuration a chat is its owner's. A session somebody may read but not write shows no input line.
@@ -279,6 +280,26 @@ The TL-Script functions that take a run handle (`aiAgentRunStatus`, `aiAgentRunR
 ```
 
 The grant adds to the owner's grants of the shipped policy, so the owner keeps reading and writing every session, and a session about another object, or about nothing, stays its owner's. Granting `Write` to such a role as well lets its holders write into the conversation; a run they start belongs to them. Whether a conversation that may be written is offered for writing at all - e.g. not for a closed workspace - is no question of rights: the `writable` function of `<chat-conversation>` decides it, together with `Write`. The same function decides whether an account may begin a new conversation about an object, before its session exists ([the chat UI](doc:ai/chat-ui#who-may-write-a-conversation)).
+
+### Keeping a type for its owner
+
+An application that opens conversations to further readers, but keeps e.g. the documents for the owner, replaces the shipped access parent of the type:
+
+```xml
+<config service-class="com.top_logic.model.security.SecurityConfigurationService">
+	<instance>
+		<security-config>
+			<class name="tl.ai.execution:GeneratedDocument">
+				<access-parent>
+					<self config:override="true"/>
+				</access-parent>
+			</class>
+		</security-config>
+	</instance>
+</config>
+```
+
+The root element of the file declares `xmlns:config="http://www.top-logic.com/ns/config/6.0"`. `config:override="true"` is required: without it, the shipped access parent stays in effect and every reader of the conversation keeps reading the documents. The same works for `tl.ai.execution:AgentFile`, `tl.ai.execution:ArchivedPage` and `tl.ai.screenshots:Screenshot` (`TestChatSessionAccessPolicy`).
 
 ## The shipped access definition for stored agents and skills
 

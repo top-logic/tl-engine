@@ -58,7 +58,8 @@ import com.top_logic.ai.core.agent.AgentRuntimeService;
  *
  * <p>
  * A caller that wants to tell somebody that their task waits submits it with
- * {@link #submit(Runnable, IntConsumer)} and learns the task's place in the queue as it changes.
+ * {@link #submit(Runnable, IntConsumer, Runnable)} and learns the task's place in the queue as it
+ * changes. {@link #withdraw(Future)} takes a waiting task off the queue.
  * </p>
  *
  * <p>
@@ -75,6 +76,11 @@ public final class BoundedWorkerPool {
 	public static final int NO_CEILING = 0;
 
 	private static final long IDLE_SECONDS = 60L;
+
+	/** The observer of a task that is not announced as waiting, because a worker is free. */
+	private static final IntConsumer NOBODY = position -> {
+		// Not of interest.
+	};
 
 	/** The pool whose worker the current thread is, or {@code null}. */
 	private static final ThreadLocal<BoundedWorkerPool> WORKER_OF = new ThreadLocal<>();
@@ -108,8 +114,8 @@ public final class BoundedWorkerPool {
 	private boolean _closed;
 
 	/**
-	 * The waiting tasks whose place is reported, see {@link #submit(Runnable, IntConsumer)}, in the
-	 * order they were submitted. Guarded by itself.
+	 * The tasks submitted with {@link #submit(Runnable, IntConsumer, Runnable)} that have not started,
+	 * in the order they were submitted. Guarded by itself.
 	 */
 	private final Map<Future<?>, Watch> _watched = new LinkedHashMap<>();
 
@@ -146,8 +152,9 @@ public final class BoundedWorkerPool {
 	/**
 	 * Runs the given task on a worker, or queues it for the next free one.
 	 *
-	 * @return The task's future, backed by a {@link FutureTask}: cancelling it before the task
-	 *         starts takes the task off the queue, so it never runs.
+	 * @return The task's future, backed by a {@link FutureTask}: a task cancelled before it starts
+	 *         never runs. It keeps its place in the queue until a worker finds it cancelled;
+	 *         {@link #withdraw(Future)} takes it off at once.
 	 * @throws RejectedExecutionException
 	 *         If every worker is busy and the queue has no room either.
 	 */
@@ -173,7 +180,7 @@ public final class BoundedWorkerPool {
 	 * worker, or a pool without ceiling. A task that finds every worker busy is announced with its
 	 * place (counted from {@code 1}); each time a task ahead of it leaves the queue the observer is
 	 * told the new place, and {@code 0} once the task itself has left the queue to run. After that,
-	 * or after {@link #stopWatching(Future)}, it is not told anything any more.
+	 * or after {@link #withdraw(Future)}, it is not told anything any more.
 	 * </p>
 	 *
 	 * <p>
@@ -183,17 +190,20 @@ public final class BoundedWorkerPool {
 	 *
 	 * @param position
 	 *        Is told the task's place in the queue as it changes; {@code 0} when it no longer waits.
+	 * @param dropped
+	 *        Is run when the pool is {@link #close(long, TimeUnit) closed} while the task waits, on
+	 *        the closing thread: the task never runs then.
 	 * @return The task's future, see {@link #submit(Callable)}.
 	 * @throws RejectedExecutionException
 	 *         If every worker is busy and the queue has no room either.
 	 */
-	public Future<?> submit(Runnable task, IntConsumer position) {
+	public Future<?> submit(Runnable task, IntConsumer position, Runnable dropped) {
 		synchronized (_watched) {
 			ThreadPoolExecutor pool = pool();
 			boolean noIdleWorker = pool.getActiveCount() >= pool.getMaximumPoolSize();
 			Future<?> future = pool.submit(task);
+			_watched.put(future, new Watch(pool, noIdleWorker ? position : NOBODY, dropped));
 			if (noIdleWorker) {
-				_watched.put(future, new Watch(pool, position));
 				refreshWatched();
 			}
 			return future;
@@ -201,23 +211,48 @@ public final class BoundedWorkerPool {
 	}
 
 	/**
-	 * Stops reporting the place of the given task, which no longer waits for anybody - typically one
-	 * whose run was cancelled before it started.
+	 * Takes the given task off the queue if it still waits: no worker gets it, its future is
+	 * cancelled, and the tasks behind it move up.
 	 *
 	 * <p>
-	 * An observer that has been told a place is told {@code 0}, so that it takes its notice down.
+	 * An observer of the task that has been told a place is told {@code 0}, so that it takes its
+	 * notice down.
 	 * </p>
 	 *
 	 * @param task
-	 *        A future returned by {@link #submit(Runnable, IntConsumer)}.
+	 *        A future returned by this pool.
+	 * @return Whether the task waited and was taken off; {@code false} for one a worker has taken
+	 *         already, which goes on.
 	 */
-	public void stopWatching(Future<?> task) {
+	public boolean withdraw(Future<?> task) {
 		synchronized (_watched) {
-			Watch watch = _watched.remove(task);
-			if (watch != null && watch._last > 0) {
-				watch.tell(0);
+			for (ThreadPoolExecutor pool : pools()) {
+				if (pool.remove((Runnable) task)) {
+					task.cancel(false);
+					forget(task);
+					refreshWatched();
+					return true;
+				}
 			}
+			return false;
 		}
+	}
+
+	/** Ends the observation of a task that was taken off the queue. */
+	private void forget(Future<?> task) {
+		Watch watch = _watched.remove(task);
+		if (watch != null && watch._last > 0) {
+			watch.tell(0);
+		}
+	}
+
+	/** The pool in place and those of a former configuration. */
+	private synchronized List<ThreadPoolExecutor> pools() {
+		List<ThreadPoolExecutor> result = new ArrayList<>(_retired);
+		if (_built != null) {
+			result.add(_built._pool);
+		}
+		return result;
 	}
 
 	/**
@@ -356,7 +391,9 @@ public final class BoundedWorkerPool {
 	 * the given time once more.
 	 *
 	 * <p>
-	 * A waiting task that did not start is cancelled, so that nobody waits for its result forever.
+	 * A waiting task that did not start is cancelled, so that nobody waits for its result forever. One
+	 * submitted with {@link #submit(Runnable, IntConsumer, Runnable)} is not started any more: it is
+	 * dropped at once.
 	 * </p>
 	 *
 	 * @param patience
@@ -371,16 +408,14 @@ public final class BoundedWorkerPool {
 		List<ThreadPoolExecutor> pools;
 		synchronized (this) {
 			_closed = true;
-			pools = new ArrayList<>(_retired);
+			pools = pools();
 			_retired.clear();
-			if (_built != null) {
-				pools.add(_built._pool);
-				_built = null;
-			}
+			_built = null;
 		}
 		for (ThreadPoolExecutor pool : pools) {
 			pool.shutdown();
 		}
+		dropWaiting();
 		boolean ended = awaitAll(pools, patience, unit);
 		if (!ended) {
 			for (ThreadPoolExecutor pool : pools) {
@@ -393,6 +428,28 @@ public final class BoundedWorkerPool {
 			ended = awaitAll(pools, patience, unit);
 		}
 		return ended;
+	}
+
+	/** Takes the watched tasks that wait off their queues, and tells their owners. */
+	private void dropWaiting() {
+		List<Runnable> dropped = new ArrayList<>();
+		synchronized (_watched) {
+			for (Map.Entry<Future<?>, Watch> entry : new ArrayList<>(_watched.entrySet())) {
+				Future<?> task = entry.getKey();
+				if (entry.getValue()._pool.remove((Runnable) task)) {
+					task.cancel(false);
+					forget(task);
+					dropped.add(entry.getValue()._dropped);
+				}
+			}
+		}
+		for (Runnable owner : dropped) {
+			try {
+				owner.run();
+			} catch (RuntimeException ex) {
+				Logger.error("The end of a task that never ran failed.", ex, _logCategory);
+			}
+		}
 	}
 
 	/**
@@ -493,18 +550,21 @@ public final class BoundedWorkerPool {
 		}
 	}
 
-	/** A waiting task's observer, and what it was last told. */
+	/** A waiting task's observer with what it was last told, and what ends the task when it never runs. */
 	private static final class Watch {
 
 		final ThreadPoolExecutor _pool;
 
 		final IntConsumer _observer;
 
+		final Runnable _dropped;
+
 		int _last;
 
-		Watch(ThreadPoolExecutor pool, IntConsumer observer) {
+		Watch(ThreadPoolExecutor pool, IntConsumer observer, Runnable dropped) {
 			_pool = pool;
 			_observer = observer;
+			_dropped = dropped;
 		}
 
 		void tell(int position) {

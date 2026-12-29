@@ -37,6 +37,9 @@ public class ChatSendReply extends de.haumacher.msgbuf.data.AbstractDataObject i
 	/** @see #getText() */
 	public static final String TEXT__PROP = "text";
 
+	/** @see #getFiles() */
+	public static final String FILES__PROP = "files";
+
 	private String _status = "";
 
 	private String _reason = null;
@@ -50,6 +53,8 @@ public class ChatSendReply extends de.haumacher.msgbuf.data.AbstractDataObject i
 	private Integer _removedTurns = null;
 
 	private String _text = null;
+
+	private final java.util.List<com.top_logic.ai.chat.api.messages.MessageFileDto> _files = new java.util.ArrayList<>();
 
 	/**
 	 * Creates a {@link ChatSendReply} instance.
@@ -244,6 +249,48 @@ public class ChatSendReply extends de.haumacher.msgbuf.data.AbstractDataObject i
 		return _text != null;
 	}
 
+	/**
+	 * The stored files of the message that went; empty for a message without files or that went nowhere.
+	 */
+	public final java.util.List<com.top_logic.ai.chat.api.messages.MessageFileDto> getFiles() {
+		return _files;
+	}
+
+	/**
+	 * @see #getFiles()
+	 */
+	public com.top_logic.ai.chat.api.messages.ChatSendReply setFiles(java.util.List<? extends com.top_logic.ai.chat.api.messages.MessageFileDto> value) {
+		internalSetFiles(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getFiles()} without chain call utility. */
+	protected final void internalSetFiles(java.util.List<? extends com.top_logic.ai.chat.api.messages.MessageFileDto> value) {
+		if (value == null) throw new IllegalArgumentException("Property 'files' cannot be null.");
+		_files.clear();
+		_files.addAll(value);
+	}
+
+	/**
+	 * Adds a value to the {@link #getFiles()} list.
+	 */
+	public com.top_logic.ai.chat.api.messages.ChatSendReply addFile(com.top_logic.ai.chat.api.messages.MessageFileDto value) {
+		internalAddFile(value);
+		return this;
+	}
+
+	/** Implementation of {@link #addFile(com.top_logic.ai.chat.api.messages.MessageFileDto)} without chain call utility. */
+	protected final void internalAddFile(com.top_logic.ai.chat.api.messages.MessageFileDto value) {
+		_files.add(value);
+	}
+
+	/**
+	 * Removes a value from the {@link #getFiles()} list.
+	 */
+	public final void removeFile(com.top_logic.ai.chat.api.messages.MessageFileDto value) {
+		_files.remove(value);
+	}
+
 	@Override
 	public String jsonType() {
 		return CHAT_SEND_REPLY__TYPE;
@@ -258,7 +305,8 @@ public class ChatSendReply extends de.haumacher.msgbuf.data.AbstractDataObject i
 			TITLE__PROP, 
 			FEATURES__PROP, 
 			REMOVED_TURNS__PROP, 
-			TEXT__PROP);
+			TEXT__PROP, 
+			FILES__PROP);
 		PROPERTIES = java.util.Collections.unmodifiableList(local);
 	}
 
@@ -290,6 +338,7 @@ public class ChatSendReply extends de.haumacher.msgbuf.data.AbstractDataObject i
 			case FEATURES__PROP: return getFeatures();
 			case REMOVED_TURNS__PROP: return getRemovedTurns();
 			case TEXT__PROP: return getText();
+			case FILES__PROP: return getFiles();
 			default: return null;
 		}
 	}
@@ -304,6 +353,7 @@ public class ChatSendReply extends de.haumacher.msgbuf.data.AbstractDataObject i
 			case FEATURES__PROP: internalSetFeatures((com.top_logic.ai.chat.api.messages.ConversationFeaturesDto) value); break;
 			case REMOVED_TURNS__PROP: internalSetRemovedTurns((Integer) value); break;
 			case TEXT__PROP: internalSetText((String) value); break;
+			case FILES__PROP: internalSetFiles(de.haumacher.msgbuf.util.Conversions.asList(com.top_logic.ai.chat.api.messages.MessageFileDto.class, value)); break;
 		}
 	}
 
@@ -348,6 +398,12 @@ public class ChatSendReply extends de.haumacher.msgbuf.data.AbstractDataObject i
 			out.name(TEXT__PROP);
 			out.value(getText());
 		}
+		out.name(FILES__PROP);
+		out.beginArray();
+		for (com.top_logic.ai.chat.api.messages.MessageFileDto x : getFiles()) {
+			x.writeTo(out);
+		}
+		out.endArray();
 	}
 
 	@Override
@@ -360,6 +416,16 @@ public class ChatSendReply extends de.haumacher.msgbuf.data.AbstractDataObject i
 			case FEATURES__PROP: setFeatures(com.top_logic.ai.chat.api.messages.ConversationFeaturesDto.readConversationFeaturesDto(in)); break;
 			case REMOVED_TURNS__PROP: setRemovedTurns(in.nextInt()); break;
 			case TEXT__PROP: setText(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
+			case FILES__PROP: {
+				java.util.List<com.top_logic.ai.chat.api.messages.MessageFileDto> newValue = new java.util.ArrayList<>();
+				in.beginArray();
+				while (in.hasNext()) {
+					newValue.add(com.top_logic.ai.chat.api.messages.MessageFileDto.readMessageFileDto(in));
+				}
+				in.endArray();
+				setFiles(newValue);
+			}
+			break;
 			default: super.readField(in, field);
 		}
 	}

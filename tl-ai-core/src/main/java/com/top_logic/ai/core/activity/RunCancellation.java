@@ -7,8 +7,10 @@ package com.top_logic.ai.core.activity;
 
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.model.AgentExecution;
+import com.top_logic.ai.core.execution.model.ExecutionStatus;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.model.TLClassifier;
 import com.top_logic.model.security.ModelAccessRights;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.util.TLContext;
@@ -56,7 +58,8 @@ public class RunCancellation {
 		if (!rights.isReadAllowed(execution, TlAiExecutionFactory.getStatusAgentExecutionAttr())) {
 			return I18NConstants.REQUEST_CANCEL_DISABLED_DENIED;
 		}
-		if (!TlAiExecutionFactory.getRUNNINGExecutionStatusClassifier().equals(execution.getStatus())) {
+		TLClassifier status = execution.getStatus();
+		if (!ExecutionStatus.runningClassifier().equals(status) && !ExecutionStatus.waitingClassifier().equals(status)) {
 			return I18NConstants.REQUEST_CANCEL_DISABLED_TERMINAL;
 		}
 		if (execution.getCancelRequested()) {

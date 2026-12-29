@@ -108,7 +108,7 @@ public final class RunStateFrame {
 			event.setWaiting(RunWaitingEvent.create()
 				.setSessionId(waiting.getSessionId())
 				.setPosition(waiting.getPosition())
-				.setText(waiting.getText()));
+				.setText(ChatProcessor.waitingText(Resources.getInstance(), waiting.getPosition())));
 		}
 		if (account != null && sessionId != null) {
 			addInteractions(event, account, sessionId);

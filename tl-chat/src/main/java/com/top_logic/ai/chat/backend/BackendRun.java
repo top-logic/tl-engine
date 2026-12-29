@@ -13,6 +13,7 @@ import com.top_logic.ai.core.agent.event.CompositeAgentEventListener;
 import com.top_logic.ai.core.execution.CancelSignalObserver;
 import com.top_logic.ai.core.execution.ExecutionHandle;
 import com.top_logic.ai.core.execution.RunRecording;
+import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.ConversationLogListener;
 import com.top_logic.ai.core.session.ConversationLogListenerBinding;
@@ -23,7 +24,7 @@ import com.top_logic.ai.core.session.ConversationLogListenerBinding;
  *
  * <p>
  * The chat calls {@link #run(ConversationBackend, BackendTurn, ConversationLog,
- * ConversationLogListener, AgentEventListener, CancellationToken)} on its worker thread, inside the
+ * ConversationLogListener, AgentEventListener, CancellationToken, AgentExecution)} on its worker thread, inside the
  * frame it sets up for every run (send lock, processing state, the windows' stream). What this adds
  * is the recording through {@link RunRecording}, the stop by the cancel marker of the recorded
  * execution ({@link CancelSignalObserver}) and the enforcement of the backend's contract: its
@@ -54,19 +55,23 @@ public final class BackendRun {
 	 *        delivery to the windows.
 	 * @param cancel
 	 *        The run's cancellation token.
+	 * @param waiting
+	 *        The record the message was put on when it was sent, which the run continues;
+	 *        <code>null</code> for none.
 	 * @return The backend's answer.
 	 * @throws Exception
 	 *         When the run failed; it is recorded as failed.
 	 */
 	public static String run(ConversationBackend backend, BackendTurn turn, ConversationLog log,
-			ConversationLogListener logListener, AgentEventListener listener, CancellationToken cancel)
-			throws Exception {
+			ConversationLogListener logListener, AgentEventListener listener, CancellationToken cancel,
+			AgentExecution waiting) throws Exception {
 		// The log listener is bound, so that the recording takes it as the transcript's recorder
 		// instead of adding a second one over the same log. The observer turns a stop by the persisted
 		// cancel marker (aiAgentRunCancel, the stop command of the agent activity monitor) into a
 		// cancel of the backend's token. It is closed with the run, because a backend that throws or
 		// returns early never completes the run for it.
 		ExecutionHandle handle = new ExecutionHandle();
+		handle.setWaiting(waiting);
 		try (ConversationLogListenerBinding.Binding binding = ConversationLogListenerBinding.bind(logListener);
 				CancelSignalObserver cancelObserver = new CancelSignalObserver(handle, cancel)) {
 			String agentName = backend.agentName();

@@ -98,35 +98,17 @@ public class TestChatDraftCommands extends BasicTestCase {
 		}
 	}
 
-	/** A file of a type a message cannot carry is not attached, and the answer says why. */
-	public void testAFileOfAnotherTypeIsRefused() throws Exception {
-		ChatCommandDriver.Conversation conversation = _driver.conversation(anna);
-		try {
-			Map<String, Object> reply = _driver.upload(conversation, "notiz.txt", "text/plain", PNG);
-
-			assertEquals(List.of(Resources.getInstance().getString(
-				I18NConstants.ERROR_ATTACHMENT_TYPE__FILE_TYPES.fill("notiz.txt", AttachmentPolicy.MODEL_READABLE.typesLabel()))),
-				reply.get(AttachmentUploadReply.REASON__PROP));
-			assertEquals(List.of(), ChatCommandDriver.attachments(conversation, null).entries());
-		} finally {
-			conversation.cleanupTree();
-		}
-	}
-
 	/**
-	 * Without a backend the framework's own agent answers, which takes the files the language model
-	 * reads: a PDF, but no CSV.
+	 * Without a backend the framework's own agent answers, which takes files of every type.
 	 */
-	public void testTheOwnAgentTakesWhatTheModelReads() throws Exception {
+	public void testTheOwnAgentTakesFilesOfEveryType() throws Exception {
 		ChatCommandDriver.Conversation conversation = _driver.conversation(anna);
 		try {
-			assertEquals(List.of(), _driver.upload(conversation, "bericht.pdf", "application/pdf", PNG)
-				.get(AttachmentUploadReply.REASON__PROP));
-			assertEquals(List.of(Resources.getInstance().getString(
-				I18NConstants.ERROR_ATTACHMENT_TYPE__FILE_TYPES.fill("daten.csv",
-					AttachmentPolicy.MODEL_READABLE.typesLabel()))),
-				_driver.upload(conversation, "daten.csv", "text/csv", PNG).get(AttachmentUploadReply.REASON__PROP));
-			assertEquals(1, ChatCommandDriver.attachments(conversation, null).entries().size());
+			for (String name : List.of("bericht.pdf", "daten.csv", "programm.exe")) {
+				assertEquals(List.of(), _driver.upload(conversation, name, "application/octet-stream", PNG)
+					.get(AttachmentUploadReply.REASON__PROP));
+			}
+			assertEquals(3, ChatCommandDriver.attachments(conversation, null).entries().size());
 		} finally {
 			conversation.cleanupTree();
 		}

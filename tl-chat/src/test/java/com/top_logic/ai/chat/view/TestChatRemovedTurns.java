@@ -217,10 +217,10 @@ public class TestChatRemovedTurns extends BasicTestCase {
 		assertEquals("A message sent in another wording or answered again opens a turn with an ID of its own: " + ids,
 			4, Set.copyOf(ids).size());
 		assertEquals(List.of(
-			new ChatEventHandler.AnsweredTurn(ids.get(0), "First", 1, false, true),
-			new ChatEventHandler.AnsweredTurn(ids.get(1), "Second", 2, false, true),
-			new ChatEventHandler.AnsweredTurn(ids.get(2), "Second", 2, false, true),
-			new ChatEventHandler.AnsweredTurn(ids.get(3), "Other", 1, true, true)), answered);
+			new ChatEventHandler.AnsweredTurn(ids.get(0), "First", 1, false, true, List.of()),
+			new ChatEventHandler.AnsweredTurn(ids.get(1), "Second", 2, false, true, List.of()),
+			new ChatEventHandler.AnsweredTurn(ids.get(2), "Second", 2, false, true, List.of()),
+			new ChatEventHandler.AnsweredTurn(ids.get(3), "Other", 1, true, true, List.of())), answered);
 	}
 
 	/** Checks number and mark of the turns, in the open chat and as recorded. */

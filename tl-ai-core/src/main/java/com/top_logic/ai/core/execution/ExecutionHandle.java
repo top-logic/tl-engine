@@ -50,6 +50,8 @@ public final class ExecutionHandle {
 
 	private volatile Runnable _checkpoint;
 
+	private AgentExecution _waiting;
+
 	/** Creates a handle for a top-level run. */
 	public ExecutionHandle() {
 		this(null, 0);
@@ -105,6 +107,24 @@ public final class ExecutionHandle {
 	public void set(AgentExecution execution) {
 		_execution = execution;
 		setExecutionId(idOf(execution));
+	}
+
+	/**
+	 * Names the record that the run continues when it starts, because its message was put on record while
+	 * the run waited for a worker. Without one, the start of the run creates its record.
+	 *
+	 * @param waiting
+	 *        The record of {@link AgentExecutionStore#recordWaitingRun}; <code>null</code> for none.
+	 */
+	public synchronized void setWaiting(AgentExecution waiting) {
+		_waiting = waiting;
+	}
+
+	/** The record of {@link #setWaiting(AgentExecution)}, handed out once: it is that of one run. */
+	synchronized AgentExecution takeWaiting() {
+		AgentExecution result = _waiting;
+		_waiting = null;
+		return result;
 	}
 
 	/**

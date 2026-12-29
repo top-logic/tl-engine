@@ -7,10 +7,17 @@ package com.top_logic.ai.core.session;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.List;
 
 import junit.framework.TestCase;
 
+import com.top_logic.ai.core.message.AttachmentNames;
+import com.top_logic.ai.core.message.ContentPart;
+import com.top_logic.ai.core.message.FileContent;
+import com.top_logic.ai.core.message.ImageContent;
+import com.top_logic.ai.core.message.Message;
+import com.top_logic.ai.core.message.PdfContent;
 import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.ai.core.memory.ConversationMemory;
 import com.top_logic.ai.core.memory.TruncatingStrategy;
@@ -302,5 +309,118 @@ public class TestConversationLogReplay extends TestCase {
 			}
 		}
 		assertFalse("Approvals should not be in LLM context", hasApproval);
+	}
+
+	/** The text and the files of one message are one message for the model, in their order. */
+	public void testTextAndFilesAreOneMessage() {
+		StoredTestFiles files = new StoredTestFiles();
+		Part.FilePart image = files.add("chart.png", "image/png", StoredTestFiles.PNG);
+		Part.FilePart pdf = files.add("offer.pdf", "application/pdf", StoredTestFiles.PDF);
+
+		List<Message> messages =
+			replayedUserParts(files, new Part.TextPart("u1", Instant.now(), "Compare them."), image, pdf);
+
+		assertEquals(1, messages.size());
+		assertEquals("u1", messages.get(0).id());
+		assertEquals(List.of(new TextContent("Compare them."),
+			new ImageContent("data:image/png;base64," + base64(StoredTestFiles.PNG), "image/png", "chart.png",
+				image.fileId()),
+			new PdfContent(base64(StoredTestFiles.PDF), "application/pdf", "offer.pdf", pdf.fileId())),
+			content(messages.get(0)));
+	}
+
+	/** Files without a text are one message, whether the log has an empty text for them or none. */
+	public void testFilesOnlyAreOneMessage() {
+		StoredTestFiles files = new StoredTestFiles();
+		Part.FilePart first = files.add("a.png", "image/png", StoredTestFiles.PNG);
+		Part.FilePart second = files.add("b.pdf", "application/pdf", StoredTestFiles.PDF);
+
+		List<Message> withoutText = replayedUserParts(files, first, second);
+		assertEquals(1, withoutText.size());
+		assertEquals(3, content(withoutText.get(0)).size());
+		assertEquals(new TextContent(UserMessage.ATTACHMENTS_ONLY), content(withoutText.get(0)).get(0));
+
+		List<Message> withEmptyText =
+			replayedUserParts(files, new Part.TextPart("u1", Instant.now(), ""), first, second);
+		assertEquals(1, withEmptyText.size());
+		assertEquals(content(withoutText.get(0)), content(withEmptyText.get(0)));
+	}
+
+	/** Several texts of one turn stay messages of their own, a file belongs to the text before it. */
+	public void testSeveralTextsStayApart() {
+		StoredTestFiles files = new StoredTestFiles();
+		Part.FilePart file = files.add("data.csv", "text/csv", new byte[] { 'a' });
+
+		List<Message> messages = replayedUserParts(files, new Part.TextPart("u1", Instant.now(), "One"), file,
+			new Part.TextPart("u2", Instant.now(), "Two"));
+
+		assertEquals(2, messages.size());
+		assertEquals(List.of(new TextContent("One"), new FileContent(file.fileId(), "data.csv", "text/csv", 1)),
+			content(messages.get(0)));
+		assertEquals(List.of(new TextContent("Two")), content(messages.get(1)));
+	}
+
+	/**
+	 * Only an image a provider accepts and a PDF are given to the model. What is empty or of another type
+	 * is described, and an undeclared type is recognized by the content.
+	 */
+	public void testWhatTheModelReads() {
+		StoredTestFiles files = new StoredTestFiles();
+		String unknown = FileContent.UNKNOWN_MEDIA_TYPE;
+
+		assertTrue(replayedFile(files, files.add("a.jpg", "image/jpg", StoredTestFiles.PNG)) instanceof ImageContent);
+		assertTrue(replayedFile(files, files.add("a", unknown, StoredTestFiles.PNG)) instanceof ImageContent);
+		assertTrue(replayedFile(files, files.add("a", unknown, StoredTestFiles.PDF)) instanceof PdfContent);
+
+		assertTrue(replayedFile(files, files.add("a.svg", "image/svg+xml", StoredTestFiles.PDF)) instanceof FileContent);
+		assertTrue(replayedFile(files, files.add("a.pdf", "application/pdf", new byte[0])) instanceof FileContent);
+		assertTrue(replayedFile(files, files.add("a.png", "image/png", new byte[0])) instanceof FileContent);
+		assertTrue(replayedFile(files, files.add("a", unknown, new byte[] { 1 })) instanceof FileContent);
+	}
+
+	/** A file that is not there, or whose reading fails, is named as missing at its place. */
+	public void testMissingFile() {
+		StoredTestFiles files = new StoredTestFiles();
+		Part.FilePart deleted = files.add("offer.pdf", "application/pdf", StoredTestFiles.PDF);
+		Part.FilePart kept = files.add("chart.png", "image/png", StoredTestFiles.PNG);
+		files.delete(deleted);
+
+		List<ContentPart> content = content(
+			replayedUserParts(files, new Part.TextPart("u1", Instant.now(), "Compare."), deleted, kept).get(0));
+
+		TextContent missing = new TextContent(AttachmentNames.unavailable("offer.pdf", deleted.fileId()));
+		assertTrue(missing.text(), missing.text().contains("no longer available"));
+		assertEquals(3, content.size());
+		assertEquals(missing, content.get(1));
+		assertTrue(content.get(2) instanceof ImageContent);
+
+		assertEquals("A log without files knows none.", missing, replayedFile(ConversationFiles.NONE, deleted));
+		assertEquals(missing, replayedFile(fileId -> {
+			throw new IllegalStateException("Not readable.");
+		}, deleted));
+	}
+
+	private static ContentPart replayedFile(ConversationFiles files, Part.FilePart file) {
+		return content(replayedUserParts(files, file).get(0)).get(1);
+	}
+
+	private static List<Message> replayedUserParts(ConversationFiles files, Part... parts) {
+		ConversationLog log = new ConversationLog();
+		log.startTurn().setUserParts(List.of(parts));
+		log.completeTurn();
+		ConversationLog restored = ConversationLogSerializer.fromJson(ConversationLogSerializer.toJson(log));
+		restored.setFiles(files);
+
+		Conversation conv = new Conversation();
+		ConversationLogReplay.appendHistory(restored, conv);
+		return conv.messages();
+	}
+
+	private static List<ContentPart> content(Message message) {
+		return ((UserMessage) message).content();
+	}
+
+	private static String base64(byte[] content) {
+		return Base64.getEncoder().encodeToString(content);
 	}
 }

@@ -12,6 +12,7 @@ import java.util.List;
 import com.top_logic.ai.core.message.AssistantMessage;
 import com.top_logic.ai.core.message.CompactionMarker;
 import com.top_logic.ai.core.message.ContentPart;
+import com.top_logic.ai.core.message.FileContent;
 import com.top_logic.ai.core.message.ImageContent;
 import com.top_logic.ai.core.message.Message;
 import com.top_logic.ai.core.message.PdfContent;
@@ -42,6 +43,12 @@ import com.top_logic.ai.core.session.persist.messages.UserMessageDto;
  * only record of what the summarizer wrote.
  * </p>
  *
+ * <p>
+ * The content of a stored file is not part of it: an attachment with a
+ * {@link ImageContent#fileId() file identifier} is written as a reference to the file and read back as
+ * {@link FileContent}. An attachment without one is written with its content.
+ * </p>
+ *
  * @see com.top_logic.ai.core.session.CompactionSidecar
  */
 public final class MessageSerializer {
@@ -65,6 +72,8 @@ public final class MessageSerializer {
 	private static final String CONTENT_IMAGE = "image";
 
 	private static final String CONTENT_PDF = "pdf";
+
+	private static final String CONTENT_FILE = "file";
 
 	private static final String CONTENT_TOOL_REFERENCE = "tool_reference";
 
@@ -196,6 +205,12 @@ public final class MessageSerializer {
 			dto.setToolCallId(call.id());
 			dto.setToolName(call.name());
 			dto.setArguments(call.arguments());
+		} else if (part instanceof FileContent file) {
+			setFile(dto, file);
+		} else if (part instanceof ImageContent image && image.fileId() != null) {
+			setFile(dto, new FileContent(image.fileId(), image.name(), image.mediaType(), FileContent.UNKNOWN_SIZE));
+		} else if (part instanceof PdfContent pdf && pdf.fileId() != null) {
+			setFile(dto, new FileContent(pdf.fileId(), pdf.name(), pdf.mediaType(), FileContent.UNKNOWN_SIZE));
 		} else if (part instanceof ImageContent image) {
 			dto.setType(CONTENT_IMAGE);
 			dto.setUrl(image.url());
@@ -215,6 +230,20 @@ public final class MessageSerializer {
 			dto.setToolName(reference.toolName());
 		}
 		return dto;
+	}
+
+	/**
+	 * Writes a reference to a stored file. The content of a file is never written, also not that of an
+	 * image or a PDF: the replay of the conversation reads it from the file.
+	 */
+	private static void setFile(PersistedContent dto, FileContent file) {
+		dto.setType(CONTENT_FILE);
+		dto.setFileId(file.fileId());
+		dto.setMediaType(file.mediaType());
+		dto.setSize(file.size());
+		if (file.name() != null) {
+			dto.setName(file.name());
+		}
 	}
 
 	private static List<ContentPart> fromContentDtos(List<PersistedContent> dtos) {
@@ -238,6 +267,8 @@ public final class MessageSerializer {
 				return new ImageContent(dto.getUrl(), dto.getMediaType(), dto.getName());
 			case CONTENT_PDF:
 				return new PdfContent(dto.getData(), dto.getMediaType(), dto.getName());
+			case CONTENT_FILE:
+				return new FileContent(dto.getFileId(), dto.getName(), dto.getMediaType(), dto.getSize());
 			case CONTENT_TOOL_REFERENCE:
 				return new ToolReferenceContent(dto.getToolName());
 			default:

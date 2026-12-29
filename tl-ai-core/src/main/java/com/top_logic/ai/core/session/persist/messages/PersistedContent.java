@@ -54,6 +54,12 @@ public class PersistedContent extends de.haumacher.msgbuf.data.AbstractDataObjec
 	/** @see #getName() */
 	public static final String NAME__PROP = "name";
 
+	/** @see #getFileId() */
+	public static final String FILE_ID__PROP = "fileId";
+
+	/** @see #getSize() */
+	public static final String SIZE__PROP = "size";
+
 	private String _type = "";
 
 	private String _text = "";
@@ -79,6 +85,10 @@ public class PersistedContent extends de.haumacher.msgbuf.data.AbstractDataObjec
 	private String _mediaType = "";
 
 	private String _name = "";
+
+	private String _fileId = "";
+
+	private long _size = 0L;
 
 	/**
 	 * Creates a {@link PersistedContent} instance.
@@ -322,7 +332,7 @@ public class PersistedContent extends de.haumacher.msgbuf.data.AbstractDataObjec
 	}
 
 	/**
-	 * The media type, for image and PDF content.
+	 * The media type, for image, PDF and file content.
 	 */
 	public final String getMediaType() {
 		return _mediaType;
@@ -342,7 +352,7 @@ public class PersistedContent extends de.haumacher.msgbuf.data.AbstractDataObjec
 	}
 
 	/**
-	 * The file name, for image and PDF content. Empty when it is not known.
+	 * The file name, for image, PDF and file content. Empty when it is not known.
 	 */
 	public final String getName() {
 		return _name;
@@ -359,6 +369,46 @@ public class PersistedContent extends de.haumacher.msgbuf.data.AbstractDataObjec
 	/** Internal setter for {@link #getName()} without chain call utility. */
 	protected final void internalSetName(String value) {
 		_name = value;
+	}
+
+	/**
+	 * The identifier of the stored file, for file content.
+	 */
+	public final String getFileId() {
+		return _fileId;
+	}
+
+	/**
+	 * @see #getFileId()
+	 */
+	public com.top_logic.ai.core.session.persist.messages.PersistedContent setFileId(String value) {
+		internalSetFileId(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getFileId()} without chain call utility. */
+	protected final void internalSetFileId(String value) {
+		_fileId = value;
+	}
+
+	/**
+	 * The number of bytes of the file, for file content; negative when it is not known.
+	 */
+	public final long getSize() {
+		return _size;
+	}
+
+	/**
+	 * @see #getSize()
+	 */
+	public com.top_logic.ai.core.session.persist.messages.PersistedContent setSize(long value) {
+		internalSetSize(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getSize()} without chain call utility. */
+	protected final void internalSetSize(long value) {
+		_size = value;
 	}
 
 	@Override
@@ -381,7 +431,9 @@ public class PersistedContent extends de.haumacher.msgbuf.data.AbstractDataObjec
 			URL__PROP, 
 			DATA__PROP, 
 			MEDIA_TYPE__PROP, 
-			NAME__PROP);
+			NAME__PROP, 
+			FILE_ID__PROP, 
+			SIZE__PROP);
 		PROPERTIES = java.util.Collections.unmodifiableList(local);
 	}
 
@@ -419,6 +471,8 @@ public class PersistedContent extends de.haumacher.msgbuf.data.AbstractDataObjec
 			case DATA__PROP: return getData();
 			case MEDIA_TYPE__PROP: return getMediaType();
 			case NAME__PROP: return getName();
+			case FILE_ID__PROP: return getFileId();
+			case SIZE__PROP: return getSize();
 			default: return null;
 		}
 	}
@@ -439,6 +493,8 @@ public class PersistedContent extends de.haumacher.msgbuf.data.AbstractDataObjec
 			case DATA__PROP: internalSetData((String) value); break;
 			case MEDIA_TYPE__PROP: internalSetMediaType((String) value); break;
 			case NAME__PROP: internalSetName((String) value); break;
+			case FILE_ID__PROP: internalSetFileId((String) value); break;
+			case SIZE__PROP: internalSetSize((long) value); break;
 		}
 	}
 
@@ -483,6 +539,10 @@ public class PersistedContent extends de.haumacher.msgbuf.data.AbstractDataObjec
 		out.value(getMediaType());
 		out.name(NAME__PROP);
 		out.value(getName());
+		out.name(FILE_ID__PROP);
+		out.value(getFileId());
+		out.name(SIZE__PROP);
+		out.value(getSize());
 	}
 
 	@Override
@@ -501,6 +561,8 @@ public class PersistedContent extends de.haumacher.msgbuf.data.AbstractDataObjec
 			case DATA__PROP: setData(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case MEDIA_TYPE__PROP: setMediaType(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case NAME__PROP: setName(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
+			case FILE_ID__PROP: setFileId(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
+			case SIZE__PROP: setSize(in.nextLong()); break;
 			default: super.readField(in, field);
 		}
 	}

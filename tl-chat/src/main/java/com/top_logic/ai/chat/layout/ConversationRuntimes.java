@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 import com.top_logic.ai.core.execution.AgentExecutionStore;
+import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.tool.api.AICategory;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Name;
@@ -240,6 +241,22 @@ public class ConversationRuntimes extends ConfiguredManagedClass<ConversationRun
 	@Override
 	public void onAgentDataChanged(Person owner) {
 		// A runtime is told of what a run of it changes by the run itself.
+	}
+
+	/** Stops the run of the given record at once, also while it waits for a worker. */
+	@Override
+	public void onCancelRequested(AgentExecution execution) {
+		List<ConversationRuntime> all;
+		synchronized (this) {
+			all = _runtimes == null ? List.of() : new ArrayList<>(_runtimes.values());
+		}
+		for (ConversationRuntime runtime : all) {
+			for (ChatProcessor.AIProcessingState run : runtime.runs()) {
+				if (execution.equals(run.getWaitingRun()) && run.isProcessing()) {
+					run.getCancellationToken().cancel();
+				}
+			}
+		}
 	}
 
 	/** How many runtimes are in memory. For tests and diagnostics. */

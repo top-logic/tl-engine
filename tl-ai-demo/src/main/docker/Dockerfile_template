@@ -30,7 +30,7 @@ RUN ln -s /usr/share/java/*.jar $CATALINA_HOME/lib/
 # --disable-dev-shm-usage, so the default 64 MB /dev/shm is not used.
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 RUN apt-get update \
- && apt-get install -y --no-install-recommends unzip \
+ && apt-get install -y --no-install-recommends libatomic1 unzip \
  && unzip -j -q $CATALINA_HOME/webapps/*.war \
       'WEB-INF/lib/playwright.jar' 'WEB-INF/lib/driver.jar' 'WEB-INF/lib/driver-bundle.jar' \
       -d /tmp/playwright-cli \
@@ -47,4 +47,5 @@ ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
 
 ENV JPDA_OPTS='-XX:+UnlockExperimentalVMOptions -XX:+UseContainerSupport -Xms{JAVA_XMS}m -Xmx{JAVA_XMX}m'
 EXPOSE 8080/tcp
-CMD $CATALINA_HOME/bin/catalina.sh jpda run
+# Exec form: the JVM is the main process and receives the stop signal, so that the application shuts down orderly.
+CMD ["catalina.sh", "jpda", "run"]

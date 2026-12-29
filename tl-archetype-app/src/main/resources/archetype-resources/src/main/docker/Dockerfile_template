@@ -11,4 +11,5 @@ ENV JPDA_OPTS='-XX:+UnlockExperimentalVMOptions -XX:+UseContainerSupport -Xms{JA
 # Operation mode: production is the zero-config default; set explicitly for operator clarity (use 'development' or 'test' to change it).
 ENV tl_operation_mode=production
 EXPOSE 8080/tcp
-CMD $CATALINA_HOME/bin/catalina.sh jpda run
+# Exec form: the JVM is the main process and receives the stop signal, so that the application shuts down orderly.
+CMD ["catalina.sh", "jpda", "run"]

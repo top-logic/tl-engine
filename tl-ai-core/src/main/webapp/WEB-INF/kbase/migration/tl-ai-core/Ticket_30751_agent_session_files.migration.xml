@@ -82,6 +82,7 @@
 												'error': #('Error'@en, 'Fehler'@de),
 												'transaction': #('Transaction'@en, 'Transaktion'@de),
 												'delegation': #('Delegation'@en, 'Delegation'@de),
+												'subagent': #('Background subagent'@en, 'Teilagent im Hintergrund'@de),
 												'system': #('System'@en, 'System'@de)
 											};
 											kind = t -> ifElse(isEmpty($kindLabels[$t]), $t, $kindLabels[$t]);
@@ -106,6 +107,7 @@
 												transaction = $p['transactionData'];
 												delegation = $p['delegationData'];
 												system = $p['systemData'];
+												subagent = $p['subagentData'];
 												{{{
 													<div class="aiTrHead">
 														<span class="aiTrKind">{$kind($p['type'])}</span>
@@ -193,6 +195,19 @@
 													}}} }
 													{ isEmpty($error) ? "" : {{{
 														<div class="aiTrAlert"><b>{$error['kind']}</b> {$error['errorMessage']}</div>
+													}}} }
+													{ isEmpty($subagent) ? "" : {{{
+														<div class="aiTrLine">
+															<code class="aiTrName">{$subagent['agentName']}</code>
+															<span class="{$stateClass($subagent['status'])}">{$subagent['status']}</span>
+															<span class="aiTrTime">{$subagent['subagentId']}</span>
+														</div>
+														{ isEmpty($subagent['task']) ? "" : {{{
+															<div class="aiTrText">{$subagent['task']}</div>
+														}}} }
+														{ isEmpty($subagent['summary']) ? "" : {{{
+															<div class="aiTrAnswer">{$subagent['summary']}</div>
+														}}} }
 													}}} }
 													{ isEmpty($delegation) ? "" : {{{
 														<div class="aiTrLine">

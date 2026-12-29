@@ -160,7 +160,7 @@ The values of a property are stored under its name, in a column or in `FLEX_DATA
 
 - A column [derived from the model](doc:persistency/type-systems#columns-derived-from-the-model) gets the name that belongs to the new name of the property. If properties of other types use the column, too, the values move to a new column instead.
 - In `FLEX_DATA` and `FLEX_BINARY`, the values get the new name. The migration fails, if the objects already have values of this name.
-- With an explicit column name (`<with-db-columns name="…"/>`), the values stay where they are.
+- With an explicit column name (`<with-db-columns name="…"/>`) or an explicit `storage-attribute` in the storage of the property, the values stay where they are.
 - A column declared in a `*Meta.xml` file is not renamed. Change the declaration and add `<alter-column>` with `new-name`, or bind the property to the column with `storage-attribute`.
 
 The processors `<add-annotations>`, `<update-annotations>` and `<remove-annotations>` rename the derived column in the same way, if they change the `name` of `<with-db-columns>`.

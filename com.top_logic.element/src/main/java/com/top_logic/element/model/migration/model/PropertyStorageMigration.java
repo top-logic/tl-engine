@@ -172,8 +172,10 @@ class PropertyStorageMigration {
 		StorageName newStorage = storageName(context, connection, part);
 
 		String property = qualifiedName(name);
-		new PropertyStorageMigration(context, log, connection, property, types)
-			.rename(oldStorage.name(), oldStorage.column(), newStorage.name(), newStorage.column());
+		if (oldStorage.explicit() == null && newStorage.explicit() == null) {
+			new PropertyStorageMigration(context, log, connection, property, types)
+				.rename(oldStorage.name(), oldStorage.column(), newStorage.name(), newStorage.column());
+		}
 		return result;
 	}
 

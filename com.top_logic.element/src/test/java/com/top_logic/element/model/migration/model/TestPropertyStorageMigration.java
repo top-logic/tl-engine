@@ -27,6 +27,29 @@ public class TestPropertyStorageMigration extends AbstractColumnAdaptionTest {
 
 	private static final String SUB = "Special";
 
+	/** With an explicit storage attribute, the renamed property still reads the same values. */
+	public void testRenameWithStorageAttribute() throws Exception {
+		for (String annotation : new String[] { "", ON }) {
+			String suffix = annotation.isEmpty() ? "Flex" : "Column";
+			String storage = storageAttribute("a" + suffix);
+			start(model(item(annotation, property("a" + suffix, "String", storage))));
+			ObjectId item = create("first", "Item", Map.of("a" + suffix, "one"));
+			set(item, "a" + suffix, "two");
+			long rev = lastRevision();
+			Map<String, Object> before = state(rev);
+
+			start(model(item(annotation, property("b" + suffix, "String", storage))),
+				rename("a" + suffix, "b" + suffix));
+			assertEquals(before, state(rev, Map.of("a" + suffix, "b" + suffix)));
+			assertEquals(annotation.isEmpty() ? List.of("aFlex") : List.of(), flexAttributes());
+			assertComplete();
+			inTransaction(() -> object(item, Revision.CURRENT_REV).tDelete());
+			_objects.clear();
+			sql("DELETE FROM " + ref(AbstractFlexDataManager.FLEX_DATA_DB_NAME) + " WHERE "
+				+ ref(AbstractFlexDataManager.TYPE_DBNAME) + " = '" + table() + "'");
+		}
+	}
+
 	/** The name of a deleted property is available for another one. */
 	public void testDeleteAndRename() throws Exception {
 		for (String annotation : new String[] { "", ON }) {

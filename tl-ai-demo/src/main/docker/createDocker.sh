@@ -267,7 +267,7 @@ if [[ "$SKIP_CONTAINER" != "true" ]] ; then
 		sudo chown :$USER /root/.docker/config.json
 		sudo chmod g+r /root/.docker/config.json
 	fi
-	$DRY_RUN $RUN pull tomcat:10.1-jre17
+	$DRY_RUN $RUN pull tomcat:10.1-jre21
 	
 	echo
 	echo "=== Building docker image ==="

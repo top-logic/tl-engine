@@ -34,6 +34,7 @@ import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.sql.ConnectionPool;
 import com.top_logic.basic.sql.DBHelper;
 import com.top_logic.basic.sql.PooledConnection;
+import com.top_logic.dob.attr.BlobReferenceAttribute;
 import com.top_logic.dob.meta.BasicTypes;
 import com.top_logic.dob.meta.MOClass;
 import com.top_logic.dob.meta.MOReference;
@@ -232,16 +233,36 @@ public abstract class AbstractLinkTableMigrationTest extends BasicTestCase {
 	 * the given identifier in the given table.
 	 */
 	protected void insertFlexData(String typeName, long id) throws SQLException {
+		Map<String, Object> values = flexKey(typeName, id, "value");
+		values.put(AbstractFlexDataManager.DATA_TYPE_DBNAME, AbstractFlexDataManager.LONG_TYPE);
+		values.put(AbstractFlexDataManager.LONG_DATA_DBNAME, 42L);
+		insertRow(AbstractFlexDataManager.FLEX_DATA, values);
+	}
+
+	/**
+	 * Writes a {@link AbstractFlexDataManager#FLEX_BINARY_DATA dynamic binary} value of the object
+	 * with the given identifier in the given table.
+	 *
+	 * @param blobKey
+	 *        The key of the content in the blob store.
+	 */
+	protected void insertFlexBinary(String typeName, long id, String blobKey) throws SQLException {
+		BlobReferenceAttribute content = (BlobReferenceAttribute) table(AbstractFlexDataManager.FLEX_BINARY_DATA)
+			.getAttribute(AbstractFlexDataManager.CONTENT);
+		Map<String, Object> values = flexKey(typeName, id, "content");
+		values.put(content.getKeyColumn().getDBName(), blobKey);
+		insertRow(AbstractFlexDataManager.FLEX_BINARY_DATA, values);
+	}
+
+	private static Map<String, Object> flexKey(String typeName, long id, String attribute) {
 		Map<String, Object> values = new LinkedHashMap<>();
 		values.put(AbstractFlexDataManager.BRANCH_DBNAME, 1L);
 		values.put(AbstractFlexDataManager.TYPE_DBNAME, typeName);
 		values.put(AbstractFlexDataManager.IDENTIFIER_DBNAME, id);
 		values.put(BasicTypes.REV_MIN_DB_NAME, 1L);
 		values.put(BasicTypes.REV_MAX_DB_NAME, MAX);
-		values.put(AbstractFlexDataManager.ATTRIBUTE_DBNAME, "value");
-		values.put(AbstractFlexDataManager.DATA_TYPE_DBNAME, AbstractFlexDataManager.LONG_TYPE);
-		values.put(AbstractFlexDataManager.LONG_DATA_DBNAME, 42L);
-		insertRow(AbstractFlexDataManager.FLEX_DATA, values);
+		values.put(AbstractFlexDataManager.ATTRIBUTE_DBNAME, attribute);
+		return values;
 	}
 
 	/**

@@ -132,16 +132,15 @@ public class ModelDataCleanup {
 	}
 
 	/**
-	 * Deletes the objects of the given types stored in the given table, together with their
-	 * {@link AbstractFlexDataManager#FLEX_DATA flex attributes} and all links from or to these
-	 * objects.
+	 * Deletes the objects of the given types stored in the given table, together with the values of
+	 * their dynamic attributes in all {@link Util#getFlexTables(PooledConnection) tables storing such
+	 * values} and all links from or to these objects.
 	 *
 	 * <p>
 	 * If the {@link MigrationContext#getPersistentRepository() stored schema} has no table with the
-	 * given name, no object of this table exists. Then all
-	 * {@link AbstractFlexDataManager#FLEX_DATA flex attributes} stored for this table and all links
-	 * whose polymorphic end points to this table are deleted, because they belong to no existing
-	 * object.
+	 * given name, no object of this table exists. Then all values of dynamic attributes stored for
+	 * this table and all links whose polymorphic end points to this table are deleted, because they
+	 * belong to no existing object.
 	 * </p>
 	 *
 	 * @param branch
@@ -195,8 +194,8 @@ public class ModelDataCleanup {
 	}
 
 	/**
-	 * Deletes the {@link AbstractFlexDataManager#FLEX_DATA flex attributes} and links left behind
-	 * by the objects of a table that is not part of the stored schema.
+	 * Deletes the values of dynamic attributes and links left behind by the objects of a table that
+	 * is not part of the stored schema.
 	 */
 	private void deleteDataOfMissingTable(long branch, String typeTableName) throws SQLException {
 		Function<String, SQLExpression> anyObject = idColumn -> literalTrueLogical();
@@ -207,8 +206,8 @@ public class ModelDataCleanup {
 	}
 
 	/**
-	 * Deletes the {@link AbstractFlexDataManager#FLEX_DATA flex attributes} of objects in the given
-	 * table.
+	 * Deletes the values of dynamic attributes of objects in the given table from all
+	 * {@link Util#getFlexTables(PooledConnection) tables storing such values}.
 	 *
 	 * @param objectMatch
 	 *        Function creating the condition selecting the objects whose values are deleted, given
@@ -217,17 +216,20 @@ public class ModelDataCleanup {
 	 */
 	private int deleteFlexData(long branch, String typeTableName, Function<String, SQLExpression> objectMatch)
 			throws SQLException {
-		CompiledStatement deleteFlexData = query(
-			delete(
-				table(AbstractFlexDataManager.FLEX_DATA_DB_NAME),
-				and(
-					eqBranch(AbstractFlexDataManager.BRANCH_DBNAME, branch),
-					eqSQL(
-						column(AbstractFlexDataManager.TYPE_DBNAME),
-						literal(DBType.STRING, typeTableName)),
-					objectMatch.apply(AbstractFlexDataManager.IDENTIFIER_DBNAME))))
-						.toSql(_connection.getSQLDialect());
-		int deletedFlexData = deleteFlexData.executeUpdate(_connection);
+		int deletedFlexData = 0;
+		for (String flexTable : Util.getFlexTables(_connection)) {
+			CompiledStatement deleteFlexData = query(
+				delete(
+					table(flexTable),
+					and(
+						eqBranch(AbstractFlexDataManager.BRANCH_DBNAME, branch),
+						eqSQL(
+							column(AbstractFlexDataManager.TYPE_DBNAME),
+							literal(DBType.STRING, typeTableName)),
+						objectMatch.apply(AbstractFlexDataManager.IDENTIFIER_DBNAME))))
+							.toSql(_connection.getSQLDialect());
+			deletedFlexData += deleteFlexData.executeUpdate(_connection);
+		}
 		_log.info("Deleted " + deletedFlexData + " flex attribute values of objects in table '" + typeTableName
 			+ "'.");
 		return deletedFlexData;

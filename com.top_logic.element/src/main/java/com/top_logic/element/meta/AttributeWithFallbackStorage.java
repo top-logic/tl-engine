@@ -33,6 +33,7 @@ import com.top_logic.element.config.annotation.TLStorage;
 import com.top_logic.element.layout.meta.TLStructuredTypePartEditModel;
 import com.top_logic.element.layout.meta.TLStructuredTypePartModel;
 import com.top_logic.element.meta.kbbased.storage.PrimitiveStorage;
+import com.top_logic.element.meta.kbbased.storage.ReverseStorage;
 import com.top_logic.layout.form.values.edit.OptionMapping;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.model.TLFormObjectBase;
@@ -46,6 +47,8 @@ import com.top_logic.model.TLType;
 import com.top_logic.model.TLTypePart;
 import com.top_logic.model.access.StorageMapping;
 import com.top_logic.model.annotate.TLAttributeAnnotation;
+import com.top_logic.model.export.ConcatenatedPreloadContribution;
+import com.top_logic.model.export.PreloadContribution;
 import com.top_logic.model.fallback.StorageWithFallback;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.error.TopLogicException;
@@ -514,6 +517,84 @@ public class AttributeWithFallbackStorage extends AbstractStorageBase<AttributeW
 	protected void internalSetAttributeValue(TLObject object, TLStructuredTypePart attribute, Object newValue)
 			throws NoSuchAttributeException, IllegalArgumentException, AttributeException {
 		storage().setAttributeValue(object, _storageAttr, newValue);
+	}
+
+	/**
+	 * Loads the values of the storage attribute and, if this attribute {@link #canInherit() can
+	 * inherit} its value, the values of the fallback attribute.
+	 */
+	@Override
+	public PreloadContribution getPreload() {
+		return createPreload(false);
+	}
+
+	/**
+	 * Loads the objects referring to given values through the storage attribute and, if this
+	 * attribute {@link #canInherit() can inherit} its value, through the fallback attribute.
+	 */
+	@Override
+	public PreloadContribution getReversePreload() {
+		return createPreload(true);
+	}
+
+	/**
+	 * @implNote The contribution is determined on each call, because the storages of the other
+	 *           attributes need not be available, when this storage is initialized.
+	 */
+	private PreloadContribution createPreload(boolean reverse) {
+		List<PreloadContribution> result = new ArrayList<>();
+		TLStructuredTypePart attribute = getAttribute();
+		addPreload(result, new HashSet<>(), attribute.getOwner(), attribute, this, reverse);
+		return ConcatenatedPreloadContribution.toPreloadContribution(result);
+	}
+
+	/**
+	 * Adds the preload of the given attribute, resolving attributes with fallback to the attributes
+	 * that store their values.
+	 *
+	 * @param visited
+	 *        The preloads already added. The attributes of a model can use each other as storage,
+	 *        fallback and inverse reference in a cycle.
+	 * @param type
+	 *        The type in whose context the storage attribute and the fallback attribute are
+	 *        resolved: it can override the attributes of its generalizations.
+	 * @param reverse
+	 *        Whether to add the {@link StorageImplementation#getReversePreload() reverse preload}.
+	 */
+	private static void addPreload(List<PreloadContribution> result, Set<PreloadStep> visited,
+			TLStructuredType type, TLStructuredTypePart attribute, StorageImplementation storage, boolean reverse) {
+		if (!visited.add(new PreloadStep(attribute, reverse))) {
+			return;
+		}
+		if (storage instanceof AttributeWithFallbackStorage withFallback) {
+			addPreload(result, visited, type, withFallback.getConfig().getStorageAttribute(), reverse);
+			if (withFallback.canInherit()) {
+				addPreload(result, visited, type, withFallback.getConfig().getFallbackAttribute(), reverse);
+			}
+			return;
+		}
+		if (storage instanceof ReverseStorage<?> inverse) {
+			TLReference forward = inverse.getForwardReference();
+			StorageImplementation forwardStorage = AttributeOperations.getStorageImplementation(forward);
+			if (forwardStorage instanceof AttributeWithFallbackStorage) {
+				addPreload(result, visited, forward.getOwner(), forward, forwardStorage, !reverse);
+				return;
+			}
+		}
+		result.add(reverse ? storage.getReversePreload() : storage.getPreload());
+	}
+
+	private static void addPreload(List<PreloadContribution> result, Set<PreloadStep> visited,
+			TLStructuredType type, String attributeName, boolean reverse) {
+		TLStructuredTypePart attribute = type.getPart(attributeName);
+		addPreload(result, visited, type, attribute, AttributeOperations.getStorageImplementation(attribute), reverse);
+	}
+
+	/**
+	 * The preload of an attribute in one direction.
+	 */
+	private record PreloadStep(TLStructuredTypePart attribute, boolean reverse) {
+		// Pure value.
 	}
 
 	private StorageImplementation storage() {

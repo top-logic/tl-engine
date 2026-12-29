@@ -1,0 +1,223 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
+	<modules>
+		<module name="com.top_logic.element.model.TestFallbackStoragePreload">
+			<types>
+				<class name="Target">
+					<annotations>
+						<table name="TestObject"/>
+					</annotations>
+					<attributes>
+						<reference name="singleReferers"
+							inverse-reference="single"
+							kind="backwards"
+							multiple="true"
+							type="Item"
+						/>
+					</attributes>
+				</class>
+				<class name="Base"
+					abstract="true"
+				>
+					<annotations>
+						<table name="TestObject"/>
+					</annotations>
+					<attributes>
+						<reference name="singleStorage"
+							type="Target"
+						/>
+						<reference name="singleFallback"
+							type="Target"
+						/>
+						<reference name="multiStorage"
+							multiple="true"
+							type="Target"
+						/>
+						<reference name="multiFallback"
+							multiple="true"
+							type="Target"
+						/>
+						<reference name="overriddenStorage"
+							abstract="true"
+							type="Target"
+						/>
+						<reference name="overriddenFallback"
+							type="Target"
+						/>
+						<reference name="chainStorage"
+							type="Target"
+						/>
+						<property name="textStorage"
+							type="tl.core:String"
+						/>
+						<property name="textFallback"
+							type="tl.core:String"
+						/>
+						<property name="filledStorage"
+							type="tl.core:Boolean"
+						/>
+						<property name="flagStorage"
+							type="tl.core:Tristate"
+						/>
+						<property name="booleanFallback"
+							type="tl.core:Boolean"
+						>
+							<annotations>
+								<storage-algorithm>
+									<implementation class="com.top_logic.element.model.TestFallbackStoragePreload$MarkedStorage"/>
+								</storage-algorithm>
+							</annotations>
+						</property>
+					</attributes>
+				</class>
+				<class name="Item">
+					<generalizations>
+						<generalization type="Base"/>
+					</generalizations>
+					<annotations>
+						<table name="TestObject"/>
+					</annotations>
+					<attributes>
+						<reference name="overriddenStorage"
+							override="true"
+							type="Target"
+						/>
+						<reference name="single"
+							type="Target"
+						>
+							<annotations>
+								<storage-algorithm>
+									<fallback-storage
+										fallback-attribute="singleFallback"
+										storage-attribute="singleStorage"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</reference>
+						<reference name="multi"
+							multiple="true"
+							type="Target"
+						>
+							<annotations>
+								<storage-algorithm>
+									<fallback-storage
+										fallback-attribute="multiFallback"
+										storage-attribute="multiStorage"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</reference>
+						<reference name="overridden"
+							type="Target"
+						>
+							<annotations>
+								<storage-algorithm>
+									<fallback-storage
+										fallback-attribute="overriddenFallback"
+										storage-attribute="overriddenStorage"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</reference>
+						<reference name="chain"
+							type="Target"
+						>
+							<annotations>
+								<storage-algorithm>
+									<fallback-storage
+										fallback-attribute="single"
+										storage-attribute="chainStorage"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</reference>
+						<reference name="loopStorage"
+							multiple="true"
+							type="Item"
+						/>
+						<reference name="loop"
+							multiple="true"
+							type="Item"
+						>
+							<annotations>
+								<storage-algorithm>
+									<fallback-storage
+										fallback-attribute="loopInverse"
+										storage-attribute="loopStorage"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</reference>
+						<reference name="loopInverse"
+							inverse-reference="loop"
+							kind="backwards"
+							multiple="true"
+							type="Item"
+						/>
+						<property name="text"
+							type="tl.core:String"
+						>
+							<annotations>
+								<storage-algorithm>
+									<fallback-storage
+										fallback-attribute="textFallback"
+										storage-attribute="textStorage"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</property>
+						<property name="cycleA"
+							type="tl.core:String"
+						>
+							<annotations>
+								<storage-algorithm>
+									<fallback-storage
+										fallback-attribute="cycleB"
+										storage-attribute="textStorage"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</property>
+						<property name="cycleB"
+							type="tl.core:String"
+						>
+							<annotations>
+								<storage-algorithm>
+									<fallback-storage
+										fallback-attribute="cycleA"
+										storage-attribute="textStorage"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</property>
+						<property name="filled"
+							type="tl.core:Boolean"
+						>
+							<annotations>
+								<storage-algorithm>
+									<fallback-storage
+										fallback-attribute="booleanFallback"
+										storage-attribute="filledStorage"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</property>
+						<property name="flag"
+							type="tl.core:Boolean"
+						>
+							<annotations>
+								<storage-algorithm>
+									<fallback-storage
+										fallback-attribute="booleanFallback"
+										storage-attribute="flagStorage"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</property>
+					</attributes>
+				</class>
+			</types>
+		</module>
+	</modules>
+</model>

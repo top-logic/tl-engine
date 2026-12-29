@@ -619,6 +619,8 @@ Without further configuration, a row added to a `<table>` is created without a c
 - **Not for a copy**: a copied row keeps the values of the row it is copied from.
 - It works with and without `create-container`, and needs a `create-type` or `create-type-expr`.
 
+Demo in `com.top_logic.demo.react`: *Table of parts* (`demo/parts-table-demo.view.xml`) - the devices of a rack edited row by row, with `create-container`, a preset position, the message of a `<unique/>` name at the row, and the detail of the selected device.
+
 ### Rows of a `<table>` in a form over a new object
 
 In a `<form>` over an object that is not stored yet (the draft of a create dialog), the rows of a `<table>` are stored when the form is stored, as in a form over a stored object: new and changed rows, and the removal with `on-remove="DELETE"`. Rows that belong to the draft - created in it with `create-container`, or held in one of its compositions - stay with it and become persistent together with it.
@@ -626,6 +628,21 @@ In a `<form>` over an object that is not stored yet (the draft of a create dialo
 - The rows are committed by the `<store-form-state/>` of the dialog. Put it into one `<with-transaction>` with the `<persist-transient>`, so that neither is stored without the other.
 - The draft may refer to a new row: it then refers to the stored one.
 - A row that refers to the draft cannot be stored before it; the save is refused with a message. Create such rows in a reference of the draft instead.
+
+```xml
+<generic-command inputs="model" placement="BUTTON_BAR">
+	<with-transaction>
+		<store-form-state/>
+		<persist-transient/>
+		<with-result>
+			<write-channel name="selection"/>
+		</with-result>
+	</with-transaction>
+	<close-dialog/>
+</generic-command>
+```
+
+Demo in `com.top_logic.demo.react`: *Table of parts*, *New rack* (`demo/create-rack.view.xml`).
 
 ## Which rows and cells are edited: `row-editable` and `can-update`
 

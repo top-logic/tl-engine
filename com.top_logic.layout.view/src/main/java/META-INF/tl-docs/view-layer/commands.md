@@ -387,6 +387,8 @@ The opener and the dialog of a creation in a container:
 </generic-command>
 ```
 
+A dialog whose form also edits the rows of a `<table>` puts `<store-form-state/>` and `<persist-transient>` into one `<with-transaction>`, since storing the form stores these rows, see [rows of a table in a form over a new object](doc:view-layer/tables#rows-of-a-table-in-a-form-over-a-new-object).
+
 While `selectedScope` is empty, the opener is visible but disabled: with `reference`, there is no container to add the milestone to. A top-level creation omits `container` and `reference` on both actions. Deleting the selected object:
 
 ```xml

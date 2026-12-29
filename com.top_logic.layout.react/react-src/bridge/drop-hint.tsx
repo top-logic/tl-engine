@@ -56,6 +56,11 @@ export interface DropVerdict {
   marker?: TLDropMarker;
   /** Key of the item the marker is drawn at; absent for a marker of the control as a whole. */
   markerKey?: string;
+  /**
+   * Set on the verdict on dragged files where no operation of the target applies at the place: the
+   * drop is left to an enclosing target (DropSupport.VERDICT_NOT_OFFERED).
+   */
+  notOffered?: boolean;
 }
 
 /** Drag image extent for a drag of unknown origin: none. */

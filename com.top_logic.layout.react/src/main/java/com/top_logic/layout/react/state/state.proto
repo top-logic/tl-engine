@@ -334,6 +334,30 @@ message ButtonState extends ControlState {
 	 * button; at a button showing its icon alone it is part of the accessible name.
 	 */
 	Badge badge;
+
+	/**
+	 * The file chooser a click opens, together with sending its command, for a button whose command
+	 * uploads files. Absent: a click opens none.
+	 */
+	FileChooser fileChooser;
+}
+
+/**
+ * What the file chooser of the browser offers that an element opens whose command uploads files.
+ *
+ * The element passes it with the command it sends (option {@code fileChooser} of the command
+ * functions of 'tl-react-bridge'), which opens the chooser and uploads the files the user picks.
+ */
+message FileChooser {
+	/**
+	 * The file types the chooser offers, the {@code accept} attribute of a file input. Absent: all.
+	 */
+	string accept;
+
+	/**
+	 * Whether several files can be picked at once.
+	 */
+	bool multiple;
 }
 
 /**
@@ -1539,6 +1563,12 @@ message MenuState extends ControlState {
 		 * dark appearance. Absent: {@link #description} in both appearances.
 		 */
 		string descriptionDark;
+
+		/**
+		 * The file chooser opened when the item is chosen, for an item whose command uploads files.
+		 * Absent: choosing the item opens none.
+		 */
+		FileChooser fileChooser;
 	}
 
 	/**

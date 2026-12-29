@@ -29,7 +29,8 @@ type MenuItemState = Partial<MenuStateJson.Entry> & Required<Pick<MenuStateJson.
  * appearance (not while the page is dark: a user may have chosen a dark theme on a light system).</p>
  *
  * <p>An entry is chosen through {@link useGuardedCommand}: choosing an entry again while the choice
- * of an earlier one still awaits its answer is ignored.</p>
+ * of an earlier one still awaits its answer is ignored. An item whose command uploads files (`fileChooser`) opens the
+ * file chooser when it is chosen; the upload does not depend on the menu, which closes.</p>
  */
 const TLMenu: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState<Partial<MenuStateJson>>();
@@ -64,7 +65,7 @@ const TLMenu: React.FC<TLCellProps> = ({ controlId }) => {
           </>} />
       : <MenuItem key={item.id} icon={item.icon} label={item.label} description={systemDark ? item.descriptionDark ?? item.description : item.description} disabled={item.disabled} current={item.toggle ? undefined : item.active}
           checked={item.toggle ? item.active === true : undefined}
-          danger={item.tone === 'danger'} className={item.cssClasses} tooltip={item.tooltip} onSelect={() => selectItem(CMD_SELECT_ITEM, { [ARG_ITEM_ID]: item.id })} />);
+          danger={item.tone === 'danger'} className={item.cssClasses} tooltip={item.tooltip} onSelect={() => selectItem(CMD_SELECT_ITEM, { [ARG_ITEM_ID]: item.id }, { fileChooser: item.fileChooser })} />);
 
   return (
     <Menu className={rootClassName(state)} open={open} anchor={anchor} onClose={close} {...pages.menuProps}>

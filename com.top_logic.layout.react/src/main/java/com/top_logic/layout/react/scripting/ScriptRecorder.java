@@ -5,16 +5,25 @@
  */
 package com.top_logic.layout.react.scripting;
 
+import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 
+import jakarta.servlet.http.Part;
+
 import com.top_logic.basic.Logger;
+import com.top_logic.layout.react.UploadHandler;
 import com.top_logic.layout.react.control.ReactCommand;
+import com.top_logic.layout.react.control.ReactCommandTarget;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.RecordedCommand;
 import com.top_logic.layout.react.control.identity.ObjectIdTranslation;
+import com.top_logic.layout.react.control.upload.FileRequest;
+import com.top_logic.layout.react.control.upload.UploadArguments;
+import com.top_logic.layout.react.control.upload.UploadParts;
 
 /**
  * Captures a sequence of user interactions on one window as replayable {@link ReactCommand} items.
@@ -172,11 +181,12 @@ public final class ScriptRecorder {
 	 *        The name of the command.
 	 * @param arguments
 	 *        The arguments of the command as the client sent them.
+	 * @return The captured step, <code>null</code> if none was captured.
 	 */
-	public void capture(ReactControl root, ReactControl target, String command, Map<String, Object> arguments) {
+	public ReactCommand capture(ReactControl root, ReactControl target, String command, Map<String, Object> arguments) {
 		if (!isRecording() || !target.isRecordable(command)) {
 			// Incidental view adjustments (scroll, column resize) and chrome are not user intent.
-			return;
+			return null;
 		}
 		// Let the control rewrite session-bound arguments (e.g. option ids -> business keys) into a
 		// replay-stable typed item before capture.
@@ -185,6 +195,57 @@ public final class ScriptRecorder {
 		ObjectIdTranslation.idsToKeys(recorded.command(), target, session);
 		recorded.command().setAddress(session.addressOf(target));
 		record(recorded.command(), recorded.coalescing());
+		return recorded.command();
+	}
+
+	/**
+	 * Captures an upload the client sent to the given target, before it is handled, if
+	 * {@link #isRecording() recording}.
+	 *
+	 * <p>
+	 * The step holds the content of the files, see {@link UploadArguments}. Its address and the
+	 * objects it names are recorded as for a {@link #capture(ReactControl, ReactControl, String, Map)
+	 * command}. An upload serving a {@link FileRequest} is addressed as
+	 * {@link ScriptingSession#FILE_REQUEST}.
+	 * </p>
+	 *
+	 * <p>
+	 * Files that never reach their handler - the user cancels the choice, the client or the server
+	 * refuses the upload for its size or its content - are no step.
+	 * </p>
+	 *
+	 * @param root
+	 *        The root control of the window the files are uploaded in.
+	 * @param target
+	 *        The {@link UploadHandler} the files are sent to.
+	 * @param parts
+	 *        The parts of the upload.
+	 * @return The parts to handle, in place of the given ones, which may be readable only once.
+	 */
+	public Collection<Part> captureUpload(ReactControl root, ReactCommandTarget target, Collection<Part> parts)
+			throws IOException {
+		if (!isRecording() || !(target instanceof UploadHandler handler)) {
+			return parts;
+		}
+		ReactControl control = target instanceof ReactControl reactControl ? reactControl : null;
+		if (control != null && !control.isRecordable(UploadArguments.COMMAND_NAME)) {
+			return parts;
+		}
+		List<Part> result = UploadParts.rereadable(parts);
+		UploadArguments step = UploadParts.toArguments(handler.uploadArgumentsType(), result);
+		if (step.getFiles().isEmpty()) {
+			return result;
+		}
+		handler.recordUpload(step);
+		if (control != null) {
+			ScriptingSession session = ScriptingSession.forRoot(root);
+			ObjectIdTranslation.idsToKeys(step, control, session);
+			step.setAddress(session.addressOf(control));
+		} else if (target instanceof FileRequest) {
+			step.setAddress(ScriptingSession.FILE_REQUEST);
+		}
+		record(step);
+		return result;
 	}
 
 	/**

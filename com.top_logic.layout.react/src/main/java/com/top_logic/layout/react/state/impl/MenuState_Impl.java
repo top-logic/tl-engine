@@ -37,6 +37,8 @@ public class MenuState_Impl extends com.top_logic.layout.react.state.impl.Contro
 
 		private String _descriptionDark = "";
 
+		private com.top_logic.layout.react.state.FileChooser _fileChooser = null;
+
 		/**
 		 * Creates a {@link Entry_Impl} instance.
 		 *
@@ -273,6 +275,27 @@ public class MenuState_Impl extends com.top_logic.layout.react.state.impl.Contro
 		}
 
 		@Override
+		public final com.top_logic.layout.react.state.FileChooser getFileChooser() {
+			return _fileChooser;
+		}
+
+		@Override
+		public com.top_logic.layout.react.state.MenuState.Entry setFileChooser(com.top_logic.layout.react.state.FileChooser value) {
+			internalSetFileChooser(value);
+			return this;
+		}
+
+		/** Internal setter for {@link #getFileChooser()} without chain call utility. */
+		protected final void internalSetFileChooser(com.top_logic.layout.react.state.FileChooser value) {
+			_fileChooser = value;
+		}
+
+		@Override
+		public final boolean hasFileChooser() {
+			return _fileChooser != null;
+		}
+
+		@Override
 		public final void writeTo(de.haumacher.msgbuf.json.JsonWriter out) throws java.io.IOException {
 			writeContent(out);
 		}
@@ -308,6 +331,10 @@ public class MenuState_Impl extends com.top_logic.layout.react.state.impl.Contro
 			out.value(getDescription());
 			out.name(DESCRIPTION_DARK__PROP);
 			out.value(getDescriptionDark());
+			if (hasFileChooser()) {
+				out.name(FILE_CHOOSER__PROP);
+				getFileChooser().writeTo(out);
+			}
 		}
 
 		@Override
@@ -327,6 +354,7 @@ public class MenuState_Impl extends com.top_logic.layout.react.state.impl.Contro
 				case VALUE__PROP: setValue(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 				case DESCRIPTION__PROP: setDescription(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 				case DESCRIPTION_DARK__PROP: setDescriptionDark(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
+				case FILE_CHOOSER__PROP: setFileChooser(com.top_logic.layout.react.state.FileChooser.readFileChooser(in)); break;
 				default: super.readField(in, field);
 			}
 		}

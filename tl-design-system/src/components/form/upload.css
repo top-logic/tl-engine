@@ -8,6 +8,8 @@
   display: inline-flex;
   align-items: center;
   gap: var(--tl-space-control-gap);
+  /* Die Ecke des Knopfs: der Rahmen eines Ablage-Ziels (drag.css) folgt ihr. */
+  border-radius: var(--tl-radius-sm);
 }
 /* Jeder Block, der display setzt, setzt auch [hidden]: sonst schlägt seine Klasse die Regel des Browsers. */
 .tl-upload[hidden] { display: none; }

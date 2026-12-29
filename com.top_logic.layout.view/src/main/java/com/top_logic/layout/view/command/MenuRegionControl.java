@@ -18,6 +18,7 @@ import com.top_logic.layout.react.control.button.CommandModel;
 import com.top_logic.layout.react.control.overlay.ContextMenuContribution;
 import com.top_logic.layout.react.control.overlay.ContextMenuOpener;
 import com.top_logic.layout.react.control.overlay.ContextMenuOpener.Targeted;
+import com.top_logic.layout.react.control.overlay.ContextMenuTarget;
 import com.top_logic.layout.react.control.overlay.ReactMenuControl.MenuEntry;
 
 /**
@@ -199,8 +200,9 @@ public class MenuRegionControl extends ReactControl {
 	 */
 	@ReactCommandHandler(CMD_OPEN_MENU)
 	void handleOpen(Map<String, Object> arguments) {
+		ContextMenuTarget target = _targetChannels == null ? null : _targetChannels.takeReported();
 		if (_targetChannels != null) {
-			_targetChannels.publish();
+			_targetChannels.publish(target);
 		}
 		for (ContextMenuContribution contribution : _contributions) {
 			for (CommandModel command : contribution.commands()) {
@@ -211,7 +213,10 @@ public class MenuRegionControl extends ReactControl {
 		}
 		List<Targeted> targeted = new ArrayList<>(_contributions.size());
 		for (ContextMenuContribution contribution : _contributions) {
-			targeted.add(new Targeted(contribution, null));
+			// The opener publishes the target again for files uploaded by a command of the menu, which may
+			// have been opened on another element since.
+			targeted.add(new Targeted(_targetChannels == null ? contribution
+				: contribution.withSetTarget(value -> _targetChannels.publish((ContextMenuTarget) value)), target));
 		}
 		Runnable closed = () -> putState(MENU_OPEN, false);
 		Object anchor = arguments.get(ARG_ANCHOR);

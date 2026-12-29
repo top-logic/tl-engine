@@ -16,6 +16,8 @@ import java.util.Map;
 import junit.framework.Test;
 
 import test.com.top_logic.layout.react.control.CommandFailures;
+import test.com.top_logic.layout.react.control.TextPart;
+import test.com.top_logic.layout.react.control.upload.UploadRecording;
 import test.com.top_logic.layout.view.security.AbstractModelAccessTest;
 
 import com.top_logic.base.services.simpleajax.HTMLFragment;
@@ -33,10 +35,17 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.basic.DummyDisplayContext;
+import com.top_logic.layout.form.values.edit.editor.AcceptedTypesChecker;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ForwardingReactContext;
+import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ErrorSink;
+import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.upload.FileRequest;
+import com.top_logic.layout.react.control.upload.UploadArguments;
+import com.top_logic.layout.react.control.upload.UploadSupport;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
@@ -56,8 +65,9 @@ import com.top_logic.util.error.TopLogicException;
 
 /**
  * Tests the upload of files through an {@link UploadCommand}: that uploading a file whose action
- * chain fails reports the failure to the user and continues with the files that follow, and that
- * the configured rules of the command decide over its inputs before any file exists.
+ * chain fails or whose type is not accepted reports the failure to the user and continues with the
+ * files that follow, that several files are refused by a command for a single one, and that the
+ * configured rules of the command decide over its inputs before any file exists.
  */
 public class TestViewUploadCommandModel extends AbstractModelAccessTest {
 
@@ -231,7 +241,7 @@ public class TestViewUploadCommandModel extends AbstractModelAccessTest {
 		assertTrue("The message gives the text of the exception: " + message, message.contains("No space left."));
 		assertFalse("The summary naming the file is the only general message: " + message,
 			message.contains(Resources.getInstance().getString(
-				com.top_logic.layout.react.I18NConstants.ERROR_COMMAND_FAILED)));
+				I18NConstants.ERROR_COMMAND_FAILED)));
 		assertEquals("The upload continues with the files after the failed one.", List.of(OTHER_FILE), _uploaded);
 	}
 
@@ -267,15 +277,153 @@ public class TestViewUploadCommandModel extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * Tests that a file of a type that is not accepted is reported with its name and the accepted
+	 * types without running the actions, while the files around it are uploaded.
+	 */
+	public void testFileOfOtherTypeIsRefused() throws IOException {
+		upload(acceptConfig("image/*, .pdf"),
+			file("first.PDF"), file("notes.txt"), file("last.png"));
+
+		assertEquals("The files around the refused one are uploaded.", List.of("first.PDF", "last.png"), _uploaded);
+		assertEquals("Exactly the refused file is reported.", 1, _shown.size());
+		String message = render(_shown.get(0));
+		assertTrue("The message names the refused file: " + message, message.contains("notes.txt"));
+		String types = String.join(", ", AcceptedTypesChecker.typeNames(List.of("image/*", ".pdf")));
+		assertTrue("The message names the accepted types: " + message, message.contains(types));
+	}
+
+	/**
+	 * Tests that the content type the browser declares lets a file pass whose name says nothing,
+	 * unless it is the generic one.
+	 */
+	public void testDeclaredTypeIsChecked() {
+		upload(acceptConfig("image/*"), file("scan", "image/png"), file("unknown"), file("text", "text/plain"));
+
+		assertEquals(List.of("scan"), _uploaded);
+		assertEquals("Each refused file is reported.", 2, _shown.size());
+	}
+
+	/**
+	 * Tests that a command for a single file refuses several files with one message and processes
+	 * none of them, but accepts a single one.
+	 */
+	public void testSeveralFilesAreRefused() {
+		UploadCommand.Config config = TypedConfiguration.newConfigItem(UploadCommand.Config.class);
+		config.update(config.descriptor().getProperty("multiple"), false);
+
+		TopLogicException refusal = CommandFailures.failure("Several files are refused.",
+			() -> upload(config, file(FAILING_FILE), file(OTHER_FILE)));
+		assertEquals(I18NConstants.ERROR_SINGLE_FILE_EXPECTED__COUNT.fill(2), refusal.getErrorKey());
+		assertEquals("No file is processed.", List.of(), _uploaded);
+		assertEquals("The refusal is the only message.", List.of(), _shown);
+
+		upload(config, file(OTHER_FILE));
+		assertEquals(List.of(OTHER_FILE), _uploaded);
+	}
+
+	/**
+	 * Tests that a trigger supplying a value - the row of a table - uploads files for that value: it is
+	 * an argument beside the file and the default argument of the rules, also when the files arrive.
+	 */
+	public void testTriggerValue() throws Exception {
+		DefaultViewContext context = new DefaultViewContext(reactContext(sink()));
+		ViewUploadCommandModel model = model(context,
+			"<upload-command>"
+				+ "<executability><disabled-if expr=\"$row == 'locked'\"/></executability>"
+				+ PROBE
+				+ "</upload-command>",
+			"row");
+
+		assertFalse(model.executability("locked").isExecutable());
+		assertTrue(model.executability("free").isExecutable());
+
+		FileRequest request;
+		try (FileRequest.Collector collector = new FileRequest.Collector()) {
+			model.execute("free");
+			request = collector.getRequest();
+		}
+		assertEquals(List.of(), ArgumentsProbe.SEEN);
+		request.handleUpload(new DummyDisplayContext(),
+			List.of(new TextPart(UploadSupport.FILE_PART, OTHER_FILE, "content")));
+
+		assertEquals(1, ArgumentsProbe.SEEN.size());
+		ActionArguments seen = ArgumentsProbe.SEEN.get(0);
+		assertEquals("free", seen.get("row"));
+		assertEquals(UploadCommand.FILE_ARGUMENT, seen.defaultName());
+		assertEquals(OTHER_FILE, ((BinaryData) seen.value()).getName());
+	}
+
+	/**
+	 * Tests that executing the command where no browser can open a file chooser fails.
+	 */
+	public void testExecutionWithoutUser() throws Exception {
+		ViewUploadCommandModel model =
+			model(new DefaultViewContext(reactContext(sink())), "<upload-command>" + PROBE + "</upload-command>");
+
+		assertEquals(I18NConstants.ERROR_FILE_REQUEST_WITHOUT_USER,
+			CommandFailures.failure(() -> model.executeCommand(reactContext(sink()))).getErrorKey());
+	}
+
+	/**
+	 * Files uploaded by the button of the command are recorded and replay in a fresh window, where a
+	 * file of a refused type is reported to the user as in the browser.
+	 */
+	public void testButtonReplay() throws Exception {
+		ReactControl recorded = button(".txt");
+		UploadArguments step = UploadRecording.record(recorded, recorded, List.of(
+			new TextPart(UploadSupport.FILE_PART, "image.png", "content"),
+			new TextPart(UploadSupport.FILE_PART, OTHER_FILE, "content")));
+		assertEquals("Recording runs nothing.", List.of(), ArgumentsProbe.SEEN);
+
+		TopLogicException failure = UploadRecording.replay(button(".txt"), step);
+		assertTrue("The refused file fails the step.", CommandErrors.text(failure).contains("image.png"));
+
+		assertEquals(1, ArgumentsProbe.SEEN.size());
+		assertEquals(OTHER_FILE, ((BinaryData) ArgumentsProbe.SEEN.get(0).value()).getName());
+		assertEquals(1, _shown.size());
+		assertTrue(render(_shown.get(0)).contains("image.png"));
+	}
+
+	/** The button of an upload command accepting the given types, as only content of a fresh window. */
+	private ReactControl button(String accept) throws ConfigurationException {
+		DefaultViewContext context = new DefaultViewContext(reactContext(sink()));
+		ReactControl button =
+			model(context, "<upload-command accept='" + accept + "'>" + PROBE + "</upload-command>")
+				.createButton(context);
+		context.getSSEQueue().setRootControl(button);
+		button.attach();
+		return button;
+	}
+
+	/** The configuration of an upload command accepting the given types. */
+	private static UploadCommand.Config acceptConfig(String accept) {
+		UploadCommand.Config config = TypedConfiguration.newConfigItem(UploadCommand.Config.class);
+		config.update(config.descriptor().getProperty("accept"), accept);
+		return config;
+	}
+
+	/** Uploads the given files through a command of the given configuration recording each file. */
+	private void upload(UploadCommand.Config config, BinaryData... files) {
+		upload(config, reactContext(sink()), (context, input) -> record(input),
+			ViewExecutabilityRule.ALWAYS_EXECUTABLE, files);
+	}
+
+	/**
 	 * The model of the upload command of the given configuration, displayed in the given context.
 	 */
 	private static ViewUploadCommandModel model(DefaultViewContext context, String xml)
+			throws ConfigurationException {
+		return model(context, xml, null);
+	}
+
+	/** The model of the given command, run by a trigger supplying a value of the given name. */
+	private static ViewUploadCommandModel model(DefaultViewContext context, String xml, String trigger)
 			throws ConfigurationException {
 		DefaultInstantiationContext instantiation = new DefaultInstantiationContext(TestViewUploadCommandModel.class);
 		UploadCommand.Config config = parse(instantiation, xml);
 		UploadCommand command = (UploadCommand) instantiation.getInstance(config);
 		instantiation.checkErrors();
-		ViewCommandModel model = ViewCommandModel.forCommand(context, command, config);
+		ViewCommandModel model = ViewCommandModel.forCommand(context, command, config, trigger);
 		assertTrue(model instanceof ViewUploadCommandModel);
 		return (ViewUploadCommandModel) model;
 	}
@@ -309,6 +457,15 @@ public class TestViewUploadCommandModel extends AbstractModelAccessTest {
 	/**
 	 * Uploads {@link #FAILING_FILE} and {@link #OTHER_FILE} through a chain of the given action,
 	 * for a command deciding by the given rule.
+	 */
+	private void upload(ReactContext context, ViewAction action, ViewExecutabilityRule rule) {
+		upload(TypedConfiguration.newConfigItem(UploadCommand.Config.class), context, action, rule,
+			file(FAILING_FILE), file(OTHER_FILE));
+	}
+
+	/**
+	 * Uploads the given files through a chain of the given action, for a command of the given
+	 * configuration deciding by the given rule.
 	 *
 	 * <p>
 	 * The model is created in a view over the given context, and the button hands the files over
@@ -316,8 +473,8 @@ public class TestViewUploadCommandModel extends AbstractModelAccessTest {
 	 * context the command was created in.
 	 * </p>
 	 */
-	private void upload(ReactContext context, ViewAction action, ViewExecutabilityRule rule) {
-		UploadCommand.Config config = TypedConfiguration.newConfigItem(UploadCommand.Config.class);
+	private void upload(UploadCommand.Config config, ReactContext context, ViewAction action,
+			ViewExecutabilityRule rule, BinaryData... files) {
 		UploadCommand command =
 			new UploadCommand(new DefaultInstantiationContext(TestViewUploadCommandModel.class), config) {
 				@Override
@@ -329,7 +486,7 @@ public class TestViewUploadCommandModel extends AbstractModelAccessTest {
 		ViewUploadCommandModel model =
 			new ViewUploadCommandModel(new DefaultViewContext(context), command, config, (ViewChannel) null, rule);
 
-		model.upload(reactContext(null), List.of(file(FAILING_FILE), file(OTHER_FILE)));
+		model.upload(reactContext(null), List.of(files));
 	}
 
 	/** An action that fails for {@link #FAILING_FILE} and records every other file. */
@@ -380,7 +537,12 @@ public class TestViewUploadCommandModel extends AbstractModelAccessTest {
 
 	/** An uploaded file of the given name. */
 	private static BinaryData file(String name) {
-		return BinaryDataFactory.createBinaryData(name.getBytes(), BinaryData.CONTENT_TYPE_OCTET_STREAM, name);
+		return file(name, BinaryData.CONTENT_TYPE_OCTET_STREAM);
+	}
+
+	/** An uploaded file of the given name, for which the browser declared the given content type. */
+	private static BinaryData file(String name, String contentType) {
+		return BinaryDataFactory.createBinaryData(name.getBytes(), contentType, name);
 	}
 
 	/** The text of a message shown to the user. */

@@ -97,6 +97,31 @@ describe('TLMenu as MUI Menu', () => {
     expect(menu.querySelector('.MuiDivider-root')).not.toBeNull();
   });
 
+  it('opens the file chooser of an upload item within the choice, by click and by Enter', async () => {
+    const opened: HTMLInputElement[] = [];
+    vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(function (this: HTMLInputElement) {
+      opened.push(this);
+    });
+    const sent = mountMenu({
+      items: [
+        { type: 'item', id: 'upload', label: 'Upload', fileChooser: { accept: '.pdf', multiple: true } },
+      ] as MenuStateJson.Entry[],
+    });
+    const item = screen.getByRole('menuitem');
+
+    act(() => item.click());
+    expect(opened).toHaveLength(1);
+    expect(opened[0].accept).toBe('.pdf');
+    expect(opened[0].multiple).toBe(true);
+    await settle();
+    expect(sent.mock.calls).toEqual([chosen('upload')]);
+
+    act(() => item.focus());
+    await userEvent.keyboard('{Enter}');
+    expect(opened).toHaveLength(2);
+    await settle();
+  });
+
   it('renders a toggle as a menuitemcheckbox that is on or off, not as the choice in force', () => {
     mountMenu({
       items: [

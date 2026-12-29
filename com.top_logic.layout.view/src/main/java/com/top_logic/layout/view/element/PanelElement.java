@@ -5,6 +5,8 @@
  */
 package com.top_logic.layout.view.element;
 
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodHandles.Lookup;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
@@ -14,6 +16,7 @@ import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Name;
@@ -36,6 +39,11 @@ import com.top_logic.layout.react.control.layout.ReactToolbarControl;
 import com.top_logic.layout.view.ChildGroup;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
+import com.top_logic.layout.view.command.ActionScope;
+import com.top_logic.layout.view.command.ActionScopeDefinition;
+import com.top_logic.layout.view.dnd.DeclaredDrop;
+import com.top_logic.layout.view.dnd.DropArguments;
+import com.top_logic.layout.view.dnd.DropSignature;
 import com.top_logic.util.Resources;
 
 /**
@@ -75,7 +83,10 @@ public class PanelElement extends CommandScopeElement {
 	 * Configuration for {@link PanelElement}.
 	 */
 	@TagName("panel")
-	public interface Config extends CommandScopeElement.Config, InsetOptions {
+	public interface Config extends CommandScopeElement.Config, InsetOptions, ActionScopeDefinition {
+
+		/** Access to the default methods of this interface for the configuration proxy. */
+		Lookup LOOKUP = MethodHandles.lookup();
 
 		@Override
 		@ClassDefault(PanelElement.class)
@@ -110,6 +121,9 @@ public class PanelElement extends CommandScopeElement {
 
 		/** Configuration name for {@link #getDetachable()}. */
 		String DETACHABLE = "detachable";
+
+		/** Configuration name for {@link #getDrops()}. */
+		String DROPS = "drops";
 
 		/**
 		 * The panel title displayed in the toolbar header.
@@ -306,6 +320,31 @@ public class PanelElement extends CommandScopeElement {
 		 */
 		@Override
 		boolean getInset();
+
+		/**
+		 * What this panel does with files dragged from outside the browser and dropped anywhere on
+		 * it: on its header or its content, also where it is empty.
+		 *
+		 * <p>
+		 * A file is processed by the first entry that accepts it, and after all entries by the
+		 * upload commands of the panel that take dropped files. An element within the panel that
+		 * takes the files at the pointer, or refuses them with a reason, comes before the panel.
+		 * Empty (default) leaves the files to those commands.
+		 * </p>
+		 */
+		@Name(DROPS)
+		@TreeProperty
+		List<PanelDropOperationConfig> getDrops();
+
+		/**
+		 * A {@link #getDrops() drop} runs its actions with the {@link DropArguments arguments} of
+		 * its signature.
+		 */
+		@Override
+		default ActionScope actionScope(ConfigurationItem part, ActionScope outer) {
+			ActionScope drop = DropArguments.scopeOf(part, getDrops(), config -> DropSignature.CONTROL);
+			return drop != null ? drop : outer;
+		}
 	}
 
 	private final ResKey _title;
@@ -331,6 +370,9 @@ public class PanelElement extends CommandScopeElement {
 
 	private final boolean _detachable;
 
+	/** The declared {@link Config#getDrops() drops} with their actions, in declaration order. */
+	private final List<DeclaredDrop> _drops;
+
 	/**
 	 * Creates a new {@link PanelElement} from configuration.
 	 */
@@ -352,6 +394,7 @@ public class PanelElement extends CommandScopeElement {
 		_minimizable = config.getMinimizable();
 		_maximizable = config.getMaximizable();
 		_detachable = config.getDetachable();
+		_drops = DeclaredDrop.compileAll(context, config.getDrops(), drop -> DropSignature.CONTROL);
 	}
 
 	/**
@@ -420,6 +463,9 @@ public class PanelElement extends CommandScopeElement {
 		panel.setWidth(_width);
 		panel.setTitleContent(createHeaderPart(context, _titleContent));
 		panel.setHeaderContent(createHeaderPart(context, _headerContent));
+		if (!_drops.isEmpty()) {
+			panel.setDropTarget(DeclaredDrop.bind(context, panel, panel::refreshDropTarget, _drops));
+		}
 		return panel;
 	}
 

@@ -162,7 +162,8 @@ public class TestDataGridDragDrop extends TestCase {
 		return new DropBinding.Drop(AcceptedKinds.of(List.of(acceptedKind)), DropSignature.CELL,
 			Map.of(DropReference.COLUMN, _columnChannel, DropReference.ROW, _rowChannel), List.of(_onColumn),
 			() -> ExecutableState.EXECUTABLE, ViewExecutabilityRule.ALWAYS_EXECUTABLE, null,
-			List.of(DropConfig.OBJECTS_ARGUMENT, LANE, com.top_logic.layout.view.dnd.DropArguments.ROW,
+			List.of(DropConfig.OBJECTS_ARGUMENT, com.top_logic.layout.view.dnd.DropArguments.PATHS, LANE,
+				com.top_logic.layout.view.dnd.DropArguments.ROW,
 				com.top_logic.layout.view.dnd.DropArguments.X, com.top_logic.layout.view.dnd.DropArguments.Y));
 	}
 
@@ -271,8 +272,8 @@ public class TestDataGridDragDrop extends TestCase {
 	public void testDropConfiguration() throws ConfigurationException {
 		DeclaredDrop named = compile("<drop column-as='lane' row-as='lane2' column-channel='c' row-channel='r'/>",
 			new BufferingProtocol());
-		assertEquals(List.of(DropConfig.OBJECTS_ARGUMENT, LANE, "lane2", com.top_logic.layout.view.dnd.DropArguments.X,
-			com.top_logic.layout.view.dnd.DropArguments.Y), named.names());
+		assertEquals(List.of(DropConfig.OBJECTS_ARGUMENT, com.top_logic.layout.view.dnd.DropArguments.PATHS, LANE,
+			"lane2", com.top_logic.layout.view.dnd.DropArguments.X, com.top_logic.layout.view.dnd.DropArguments.Y), named.names());
 
 		for (String option : List.of(DropConfig.TARGET_CHANNEL + "='t'", DropConfig.TARGET_AS + "='t'")) {
 			BufferingProtocol log = new BufferingProtocol();
@@ -299,7 +300,7 @@ public class TestDataGridDragDrop extends TestCase {
 			AcceptedKinds.of(List.of(CARD_KIND)), DropSignature.CELL, Map.of(DropReference.COLUMN, _columnChannel),
 			List.of(_onColumn),
 			() -> ExecutableState.EXECUTABLE, ViewExecutabilityRule.ALWAYS_EXECUTABLE,
-			(objects, references) -> DONE.equals(references.get(0)) ? "Not here." : null))));
+			arguments -> DONE.equals(arguments.get(com.top_logic.layout.view.dnd.DropArguments.COLUMN)) ? "Not here." : null))));
 
 		assertNotNull("The drop must be refused.", drop(A1, columnKey(1), DropZone.NONE));
 		assertFalse("A refused drop runs no chain.", _onColumn._executed);

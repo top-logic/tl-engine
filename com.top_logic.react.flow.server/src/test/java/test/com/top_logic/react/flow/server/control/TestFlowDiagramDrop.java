@@ -123,7 +123,8 @@ public class TestFlowDiagramDrop extends TestCase {
 		_diagram.setDropTarget(new DropBinding(_context, List.of(
 			new DropBinding.Drop(AcceptedKinds.of(List.of(ROW_KIND)), DropSignature.ONTO, Map.of(), List.of(_onNode),
 				() -> ExecutableState.EXECUTABLE, ViewExecutabilityRule.ALWAYS_EXECUTABLE,
-				(objects, references) -> REFUSED_REGION.equals(references.get(0)) ? REASON : null),
+				arguments -> REFUSED_REGION.equals(arguments.get(com.top_logic.layout.view.dnd.DropArguments.TARGET))
+					? REASON : null),
 			new DropBinding.Drop(AcceptedKinds.of(List.of(ROW_KIND)), DropSignature.CONTROL, Map.of(),
 				List.of(_onDiagram)))));
 	}
@@ -199,6 +200,8 @@ public class TestFlowDiagramDrop extends TestCase {
 		assertNotNull("The node drop applies.", _onNode._arguments);
 		assertNull("The diagram drop does not apply.", _onDiagram._arguments);
 		assertEquals(List.of(SOURCE_ROWS.get(0)), _onNode._arguments.value());
+		assertEquals("A row of a table is dragged without a tree.", List.of(List.of(SOURCE_ROWS.get(0))),
+			_onNode._arguments.get(com.top_logic.layout.view.dnd.DropArguments.PATHS));
 		assertEquals(NODE, _onNode._arguments.get(com.top_logic.layout.view.dnd.DropArguments.TARGET));
 		assertEquals(Double.valueOf(3.5), _onNode._arguments.get(com.top_logic.layout.view.dnd.DropArguments.X));
 		assertEquals(Double.valueOf(4.0), _onNode._arguments.get(com.top_logic.layout.view.dnd.DropArguments.Y));

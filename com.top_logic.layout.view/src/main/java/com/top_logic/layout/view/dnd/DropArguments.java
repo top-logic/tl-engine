@@ -14,6 +14,7 @@ import java.util.function.Function;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.layout.form.values.edit.ValueModel;
+import com.top_logic.layout.react.control.dnd.DraggedObject;
 import com.top_logic.layout.react.control.dnd.DropLocation;
 import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.layout.view.command.ActionArguments;
@@ -22,11 +23,12 @@ import com.top_logic.layout.view.command.ActionScopes;
 import com.top_logic.model.search.ui.ScriptContextVariablesProvider;
 
 /**
- * The named arguments of a drop: the dragged objects, followed by the objects its
+ * The named arguments of a drop: the dragged objects and their paths, followed by the objects its
  * {@link DropSignature} refers to at the place the drop is made.
  *
  * <p>
- * The dragged objects are the main argument, named by {@link DropConfig#getAs()}, the
+ * The dragged objects are the main argument, named by {@link DropConfig#getAs()}, their
+ * {@link DraggedObject#path() paths} are named by {@link DropConfig#getPathsAs()}, the
  * {@link DropReference references} are named by the properties of the drop naming them, and the
  * value of the {@link DropConfig#getInput() input} of the drop, if it has one, by the input. The
  * {@link DropConfig#getRefuseIf() refusal function} and the {@link DropConfig#getActions() actions}
@@ -34,6 +36,12 @@ import com.top_logic.model.search.ui.ScriptContextVariablesProvider;
  * </p>
  */
 public class DropArguments {
+
+	/**
+	 * Name of the argument holding the {@link DraggedObject#path() paths} of the dragged objects when
+	 * no other {@link DropConfig#getPathsAs() name} is given.
+	 */
+	public static final String PATHS = "paths";
 
 	/** Name of the {@link DropReference#TARGET target} when no other name is given. */
 	public static final String TARGET = "target";
@@ -68,6 +76,13 @@ public class DropArguments {
 	}
 
 	/**
+	 * The name of the argument holding the paths of the dragged objects of the given drop.
+	 */
+	public static String pathsName(DropConfig config) {
+		return nameOr(config.getPathsAs(), PATHS);
+	}
+
+	/**
 	 * The name of the argument holding the given reference of the given drop.
 	 */
 	public static String referenceName(DropConfig config, DropReference reference) {
@@ -76,12 +91,13 @@ public class DropArguments {
 
 	/**
 	 * The names of the arguments of the given drop in the order of their values: the dragged
-	 * objects, followed by the references of the signature and, for a drop with an
+	 * objects and their paths, followed by the references of the signature and, for a drop with an
 	 * {@link DropConfig#getInput() input}, the name of the input.
 	 */
 	public static List<String> names(DropConfig config, DropSignature signature) {
-		List<String> result = new ArrayList<>(signature.references().size() + 2);
+		List<String> result = new ArrayList<>(signature.references().size() + 3);
 		result.add(objectsName(config));
+		result.add(pathsName(config));
 		for (DropReference reference : signature.references()) {
 			result.add(referenceName(config, reference));
 		}
@@ -96,8 +112,9 @@ public class DropArguments {
 	 * The names of the arguments of a drop with the given signature that gives no names of its own.
 	 */
 	public static List<String> defaultNames(DropSignature signature) {
-		List<String> result = new ArrayList<>(signature.references().size() + 1);
+		List<String> result = new ArrayList<>(signature.references().size() + 2);
 		result.add(DropConfig.OBJECTS_ARGUMENT);
+		result.add(PATHS);
 		for (DropReference reference : signature.references()) {
 			result.add(reference.defaultName());
 		}
@@ -119,23 +136,25 @@ public class DropArguments {
 	 *        The {@link #names(DropConfig, DropSignature) names} of the arguments of the drop.
 	 * @param signature
 	 *        The signature of the drop.
-	 * @param objects
+	 * @param dragged
 	 *        The dragged objects.
 	 * @param location
 	 *        The place the drop is made at.
 	 */
-	public static ActionArguments arguments(List<String> names, DropSignature signature, List<?> objects,
-			DropLocation location) {
-		return ActionArguments.of(names, values(signature, objects, location), names.get(0));
+	public static ActionArguments arguments(List<String> names, DropSignature signature,
+			List<DraggedObject> dragged, DropLocation location) {
+		return ActionArguments.of(names, values(signature, dragged, location), names.get(0));
 	}
 
 	/**
-	 * The values of the arguments of a drop of the given objects at the given location, in the
-	 * order of the {@link #names(DropConfig, DropSignature) names}.
+	 * The values of the arguments of a drop without {@link DropConfig#getInput() input} of the given
+	 * objects at the given location, in the order of the {@link #names(DropConfig, DropSignature)
+	 * names}.
 	 */
-	public static List<Object> values(DropSignature signature, List<?> objects, DropLocation location) {
-		List<Object> result = new ArrayList<>(signature.references().size() + 1);
-		result.add(objects);
+	public static List<Object> values(DropSignature signature, List<DraggedObject> dragged, DropLocation location) {
+		List<Object> result = new ArrayList<>(signature.references().size() + 3);
+		result.add(DraggedObject.objects(dragged));
+		result.add(DraggedObject.paths(dragged));
 		result.addAll(signature.valuesAt(location));
 		return result;
 	}

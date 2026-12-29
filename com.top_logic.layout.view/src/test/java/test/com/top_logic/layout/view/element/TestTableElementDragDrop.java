@@ -11,6 +11,7 @@ import java.util.Map;
 
 import junit.framework.Test;
 
+import test.com.top_logic.layout.view.command.ArgumentsProbe;
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
@@ -37,6 +38,7 @@ import com.top_logic.layout.view.ViewLoader;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.dnd.DropConfig;
+import com.top_logic.layout.view.command.ActionArguments;
 import com.top_logic.layout.view.element.TableElement;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.table.ColumnProviderService;
@@ -56,6 +58,9 @@ public class TestTableElementDragDrop extends BasicTestCase {
 
 	/** The view declaring a restricted drag and a restricted drop. */
 	private static final String VIEW = "test-table-dnd.view.xml";
+
+	/** A view whose drop uses the paths of the dragged rows, by a name of its own. */
+	private static final String PATHS_VIEW = "test-table-dnd-paths.view.xml";
 
 	/** A view declaring options its drops cannot use. */
 	private static final String ERROR_VIEW = "test-table-dnd-error.view.xml";
@@ -232,12 +237,45 @@ public class TestTableElementDragDrop extends BasicTestCase {
 		assertDrop(control, source, 1, DropZone.UPPER, target, LOCKED, before);
 	}
 
+	/**
+	 * The actions and the refusal function of a drop see the paths of rows dragged from a table: each
+	 * is the row alone.
+	 */
+	public void testActionsAndRefusalSeePaths() throws Exception {
+		ArgumentsProbe.reset();
+		TableViewControl<?> control = createControl(PATHS_VIEW);
+		control.attach();
+		TableViewControl<String> source = sourceTable();
+
+		assertNull(drop(control, source, 1, DropZone.MIDDLE));
+		ActionArguments seen = ArgumentsProbe.SEEN.get(0);
+		assertEquals(List.of(FREE), seen.get("objects"));
+		assertEquals(List.of(List.of(FREE)), seen.get("places"));
+		assertEquals(List.of(Double.valueOf(1)), seen.get("depths"));
+
+		assertNotNull("The refusal function refuses the row itself.", drop(control, source, 0, DropZone.MIDDLE));
+		ArgumentsProbe.reset();
+	}
+
 	private void assertDrop(TableViewControl<?> control, TableViewControl<String> source, int rowIndex,
 			DropZone zone, ViewChannel written, Object expected, ViewChannel unwritten) {
 		String place = "row " + rowIndex + ", zone " + zone;
 		written.set(UNWRITTEN);
 		unwritten.set(UNWRITTEN);
 
+		assertNull(place, drop(control, source, rowIndex, zone));
+		assertEquals(place, expected, written.get());
+		assertEquals(place + ": the other drop must not apply.", UNWRITTEN, unwritten.get());
+	}
+
+	/**
+	 * Drops the first row of the source in the given zone of the given row, beside the rows for a
+	 * negative index.
+	 *
+	 * @return The failure of the drop, {@code null} if it was applied.
+	 */
+	private static Object drop(TableViewControl<?> control, TableViewControl<String> source, int rowIndex,
+			DropZone zone) {
 		Map<String, Object> arguments = new HashMap<>();
 		arguments.put(DropArguments.SOURCE, source.getID());
 		arguments.put(DropArguments.KEYS, List.of(source.rowIdAt(0)));
@@ -246,9 +284,7 @@ public class TestTableElementDragDrop extends BasicTestCase {
 		if (rowIndex >= 0) {
 			arguments.put(DropArguments.TARGET_KEY, control.rowIdAt(rowIndex));
 		}
-		assertNull(place, CommandFailures.outcome(() -> control.executeClientCommand(DropSupport.CMD_DROP, arguments)));
-		assertEquals(place, expected, written.get());
-		assertEquals(place + ": the other drop must not apply.", UNWRITTEN, unwritten.get());
+		return CommandFailures.outcome(() -> control.executeClientCommand(DropSupport.CMD_DROP, arguments));
 	}
 
 	/** A displayed table dragging the single row {@link #FREE} as {@link #ROW_KIND}. */

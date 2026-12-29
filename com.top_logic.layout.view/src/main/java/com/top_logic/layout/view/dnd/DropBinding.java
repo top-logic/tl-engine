@@ -10,12 +10,13 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.BiFunction;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.dnd.AcceptedKinds;
+import com.top_logic.layout.react.control.dnd.DraggedObject;
 import com.top_logic.layout.react.control.dnd.DropEvent;
 import com.top_logic.layout.react.control.dnd.DropLocation;
 import com.top_logic.layout.react.control.dnd.DropMode;
@@ -53,9 +54,9 @@ import com.top_logic.tool.execution.ExecutableState;
  * the drop is made on, that of a {@link DropMode#ORDERED} drop the place among the items. What a
  * declared drop is told about its location is fixed by its {@link DropSignature}: the objects the
  * location refers to, which the refusal function and the action chain receive as named arguments
- * besides the dragged objects (see {@link DropArguments}), and which are written to the drop's
- * channels before its action chain runs. A drop with an {@link Drop#input() input} adds its value
- * to these arguments.
+ * besides the dragged objects and their paths (see {@link DropArguments}), and which are written to
+ * the drop's channels before its action chain runs. A drop with an {@link Drop#input() input} adds
+ * its value to these arguments.
  * </p>
  *
  * <p>
@@ -94,10 +95,9 @@ public class DropBinding implements DropTarget {
 	 *        The rule deciding over the item a {@link DropMode#ONTO} drop is made on, the item being
 	 *        its input. Not asked for a drop of another mode.
 	 * @param refuseIf
-	 *        Computes the reason a drop is refused from the list of dropped objects and the objects
-	 *        the drop refers to at its location, in the order of the signature's references; the
-	 *        result is interpreted as by {@link DisabledIf#reasonState(Object)}. {@code null}
-	 *        refuses nothing.
+	 *        Computes the reason a drop is refused from the {@link DropArguments arguments} of the
+	 *        drop, the ones its actions run with; the result is interpreted as by
+	 *        {@link DisabledIf#reasonState(Object)}. {@code null} refuses nothing.
 	 * @param names
 	 *        The names of the {@link DropArguments arguments} of the drop, see
 	 *        {@link DropArguments#names(DropConfig, DropSignature)}.
@@ -109,14 +109,14 @@ public class DropBinding implements DropTarget {
 	 */
 	public record Drop(AcceptedKinds accepted, DropSignature signature, Map<DropReference, ViewChannel> channels,
 			List<ViewAction> actions, Supplier<ExecutableState> executability, ViewExecutabilityRule targetRule,
-			BiFunction<List<?>, List<?>, Object> refuseIf, List<String> names, Supplier<?> input) {
+			Function<ActionArguments, Object> refuseIf, List<String> names, Supplier<?> input) {
 
 		/**
 		 * Creates a {@link Drop} without input.
 		 */
 		public Drop(AcceptedKinds accepted, DropSignature signature, Map<DropReference, ViewChannel> channels,
 				List<ViewAction> actions, Supplier<ExecutableState> executability, ViewExecutabilityRule targetRule,
-				BiFunction<List<?>, List<?>, Object> refuseIf, List<String> names) {
+				Function<ActionArguments, Object> refuseIf, List<String> names) {
 			this(accepted, signature, channels, actions, executability, targetRule, refuseIf, names, null);
 		}
 
@@ -127,7 +127,7 @@ public class DropBinding implements DropTarget {
 		 */
 		public Drop(AcceptedKinds accepted, DropSignature signature, Map<DropReference, ViewChannel> channels,
 				List<ViewAction> actions, Supplier<ExecutableState> executability, ViewExecutabilityRule targetRule,
-				BiFunction<List<?>, List<?>, Object> refuseIf) {
+				Function<ActionArguments, Object> refuseIf) {
 			this(accepted, signature, channels, actions, executability, targetRule, refuseIf,
 				DropArguments.defaultNames(signature));
 		}
@@ -136,7 +136,7 @@ public class DropBinding implements DropTarget {
 		 * Creates an unrestricted {@link Drop}: always enabled, accepting every target.
 		 *
 		 * @see #Drop(AcceptedKinds, DropSignature, Map, List, Supplier, ViewExecutabilityRule,
-		 *      BiFunction)
+		 *      Function)
 		 */
 		public Drop(AcceptedKinds accepted, DropSignature signature, Map<DropReference, ViewChannel> channels,
 				List<ViewAction> actions) {
@@ -166,7 +166,7 @@ public class DropBinding implements DropTarget {
 		 *
 		 * @return The reason of the first refusal, {@code null} if the drop is accepted.
 		 */
-		ResKey refusal(DropLocation location, List<?> objects) {
+		ResKey refusal(DropLocation location, List<DraggedObject> dragged) {
 			if (location instanceof DropLocation.Onto onto) {
 				ResKey refusal = reasonOf(targetRule.isExecutable(onto.target()));
 				if (refusal != null) {
@@ -174,32 +174,21 @@ public class DropBinding implements DropTarget {
 				}
 			}
 			if (refuseIf != null) {
-				return reasonOf(DisabledIf.reasonState(refuseIf.apply(objects, referencesAt(location))));
+				return reasonOf(DisabledIf.reasonState(refuseIf.apply(arguments(dragged, location))));
 			}
 			return null;
 		}
 
 		/**
-		 * The objects the drop refers to at the given location: the values of the
-		 * {@link #signature() signature's} references, followed by the value of the
-		 * {@link #input() input}, if there is one.
+		 * The arguments the refusal function and the action chain see for a drop of the given objects
+		 * at the given location: those of {@link DropArguments#values(DropSignature, List,
+		 * DropLocation)}, followed by the value of the {@link #input() input}, if there is one.
 		 */
-		List<Object> referencesAt(DropLocation location) {
-			List<Object> result = signature.valuesAt(location);
+		ActionArguments arguments(List<DraggedObject> dragged, DropLocation location) {
+			List<Object> values = DropArguments.values(signature, dragged, location);
 			if (input != null) {
-				result.add(input.get());
+				values.add(input.get());
 			}
-			return result;
-		}
-
-		/**
-		 * The arguments the action chain runs with for a drop of the given objects at the given
-		 * location.
-		 */
-		ActionArguments arguments(List<?> objects, DropLocation location) {
-			List<Object> values = new ArrayList<>();
-			values.add(objects);
-			values.addAll(referencesAt(location));
 			return ActionArguments.of(names, values, names.get(0));
 		}
 
@@ -345,7 +334,7 @@ public class DropBinding implements DropTarget {
 	public void onDrop(DropEvent event, Runnable onApplied) {
 		Match match = match(DropRequest.of(event));
 		if (match.drop() != null) {
-			apply(match.drop(), event.objects(), match.location(), onApplied);
+			apply(match.drop(), event.items(), match.location(), onApplied);
 		}
 	}
 
@@ -371,7 +360,7 @@ public class DropBinding implements DropTarget {
 					refusal = I18NConstants.ERROR_DROP_REFUSED;
 				}
 			} else {
-				refusal = drop.refusal(location, request.objects());
+				refusal = drop.refusal(location, request.items());
 			}
 			if (refusal == null) {
 				return new Match(drop, location, null);
@@ -403,7 +392,7 @@ public class DropBinding implements DropTarget {
 		return reason;
 	}
 
-	private void apply(Drop drop, List<?> objects, DropLocation location, Runnable onApplied) {
+	private void apply(Drop drop, List<DraggedObject> dragged, DropLocation location, Runnable onApplied) {
 		drop.publish(location);
 		List<ViewAction> actions = drop.actions();
 		if (onApplied != null) {
@@ -413,7 +402,7 @@ public class DropBinding implements DropTarget {
 				return input;
 			});
 		}
-		ViewActionChain.run(_context, actions, drop.arguments(objects, location), null);
+		ViewActionChain.run(_context, actions, drop.arguments(dragged, location), null);
 	}
 
 }

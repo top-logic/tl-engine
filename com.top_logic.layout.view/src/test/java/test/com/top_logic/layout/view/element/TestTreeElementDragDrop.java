@@ -11,6 +11,7 @@ import java.util.Map;
 
 import junit.framework.Test;
 
+import test.com.top_logic.layout.view.command.ArgumentsProbe;
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
@@ -37,6 +38,7 @@ import com.top_logic.layout.view.ViewLoader;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.dnd.DropConfig;
+import com.top_logic.layout.view.command.ActionArguments;
 import com.top_logic.layout.view.element.TreeElement;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.util.model.ModelService;
@@ -50,6 +52,12 @@ public class TestTreeElementDragDrop extends BasicTestCase {
 
 	/** The view declaring an insertion among the nodes next to a drop onto a node. */
 	private static final String VIEW = "test-tree-dnd.view.xml";
+
+	/** A view whose tree displays {@link #SHARED} at two places and whose drop uses the paths. */
+	private static final String PATHS_VIEW = "test-tree-dnd-paths.view.xml";
+
+	/** The object the {@link #PATHS_VIEW} displays below {@link #A} and below {@link #B}. */
+	private static final String SHARED = "shared";
 
 	/** A view declaring options its drops cannot use. */
 	private static final String ERROR_VIEW = "test-tree-dnd-error.view.xml";
@@ -179,13 +187,23 @@ public class TestTreeElementDragDrop extends BasicTestCase {
 	 * @return Whether the drop was applied.
 	 */
 	private boolean drop(ReactTreeControl control, String dragged, String target, DropZone zone) {
+		return dropIds(control, nodeId(control, dragged), target == null ? null : nodeId(control, target), zone);
+	}
+
+	/**
+	 * Drops the node with the given id in the given zone of the node with the given id, beside the
+	 * nodes for a {@code null} target.
+	 *
+	 * @return Whether the drop was applied.
+	 */
+	private static boolean dropIds(ReactTreeControl control, String dragged, String target, DropZone zone) {
 		Map<String, Object> arguments = new HashMap<>();
 		arguments.put(DropArguments.SOURCE, control.getID());
-		arguments.put(DropArguments.KEYS, List.of(nodeId(control, dragged)));
+		arguments.put(DropArguments.KEYS, List.of(dragged));
 		arguments.put(DropArguments.SELECTION, Boolean.FALSE);
 		arguments.put(DropArguments.ZONE, zone.wireName());
 		if (target != null) {
-			arguments.put(DropArguments.TARGET_KEY, nodeId(control, target));
+			arguments.put(DropArguments.TARGET_KEY, target);
 		}
 		return CommandFailures.outcome(() -> control.executeClientCommand(DropSupport.CMD_DROP, arguments)) == null;
 	}
@@ -200,6 +218,36 @@ public class TestTreeElementDragDrop extends BasicTestCase {
 		int index = List.of(A, A1, A2, B).indexOf(topLevel);
 		assertTrue("Not a top-level object: " + topLevel, List.of(A, B).contains(topLevel));
 		return (String) ((Map<?, ?>) nodes.get(index)).get(ReactTreeControl.NODE_ID);
+	}
+
+	/**
+	 * The actions and the refusal function of a drop see the path of the node dragged: of an object
+	 * displayed at two places, the parent it is dragged from. The root, displayed as no node, is not
+	 * part of the path.
+	 */
+	public void testActionsAndRefusalSeePaths() throws Exception {
+		ArgumentsProbe.reset();
+		ReactTreeControl control = createControl(PATHS_VIEW);
+		control.attach();
+		List<String> ids = ((List<?>) state(control).get(ReactTreeControl.NODES)).stream()
+			.map(node -> (String) ((Map<?, ?>) node).get(ReactTreeControl.NODE_ID)).toList();
+		assertEquals("a, shared, b, shared", 4, ids.size());
+		String a = ids.get(0);
+		String sharedOfB = ids.get(3);
+
+		assertTrue(dropIds(control, sharedOfB, a, DropZone.MIDDLE));
+		ActionArguments seen = ArgumentsProbe.SEEN.get(0);
+		assertEquals(List.of(SHARED), seen.get("objects"));
+		assertEquals(List.of(List.of(B, SHARED)), seen.get(com.top_logic.layout.view.dnd.DropArguments.PATHS));
+		assertEquals(List.of(List.of(SHARED, B)), seen.get("upwards"));
+
+		assertFalse("The refusal function refuses the node's own parent.",
+			dropIds(control, sharedOfB, ids.get(2), DropZone.MIDDLE));
+		assertTrue("Dragged from the other place, it is accepted there.",
+			dropIds(control, ids.get(1), ids.get(2), DropZone.MIDDLE));
+		assertEquals(List.of(List.of(A, SHARED)),
+			ArgumentsProbe.SEEN.get(1).get(com.top_logic.layout.view.dnd.DropArguments.PATHS));
+		ArgumentsProbe.reset();
 	}
 
 	/**

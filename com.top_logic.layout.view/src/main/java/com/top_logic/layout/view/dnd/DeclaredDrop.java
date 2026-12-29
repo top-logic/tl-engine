@@ -196,31 +196,16 @@ public record DeclaredDrop(DropConfig config, DropSignature signature, List<View
 		}
 
 		QueryExecutor compiledRefuseIf = refuseIf;
+		List<String> names = names();
 		return new DropBinding.Drop(acceptedKinds(), signature, channels,
 			actions,
 			executability,
 			ViewExecutabilityRules.build(config, DropConfig.TARGET_EXECUTABILITY, context),
 			compiledRefuseIf == null ? null
-				: (objects, references) -> {
-					return compiledRefuseIf.executeWithOr(Args.some(arguments(objects, references)),
-							ReadDenied.INSTANCE.getErrorKey());
-				},
-			names(),
+				: arguments -> compiledRefuseIf.executeWithOr(Args.some(arguments.values(names).toArray()),
+					ReadDenied.INSTANCE.getErrorKey()),
+			names,
 			input);
-	}
-
-	/**
-	 * The values of the variables of the refusal function: the dropped objects, followed by the
-	 * referenced ones and the value of the input, see
-	 * {@link DropArguments#names(DropConfig, DropSignature)}.
-	 */
-	private static Object[] arguments(List<?> objects, List<?> references) {
-		Object[] result = new Object[references.size() + 1];
-		result[0] = objects;
-		for (int n = 0; n < references.size(); n++) {
-			result[n + 1] = references.get(n);
-		}
-		return result;
 	}
 
 }

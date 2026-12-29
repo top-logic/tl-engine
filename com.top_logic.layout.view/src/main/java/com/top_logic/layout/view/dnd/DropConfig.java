@@ -93,6 +93,9 @@ public interface DropConfig extends InputExecutabilityConfig, ConfigPart {
 	/** Configuration name for {@link #getAs()}. */
 	String AS = "as";
 
+	/** Configuration name for {@link #getPathsAs()}. */
+	String PATHS_AS = "paths-as";
+
 	/** Configuration name for {@link #getTargetAs()}. */
 	String TARGET_AS = "target-as";
 
@@ -128,6 +131,23 @@ public interface DropConfig extends InputExecutabilityConfig, ConfigPart {
 	@Name(AS)
 	@Nullable
 	String getAs();
+
+	/**
+	 * The name of the argument holding the paths of the dropped objects in the tree they are dragged
+	 * from.
+	 *
+	 * <p>
+	 * Without a name, the argument is called {@value DropArguments#PATHS}. It holds a list for each
+	 * dropped object, in the same order as the objects: the objects from the topmost displayed node
+	 * down to the dropped object, which tells the places of an object displayed at several places of
+	 * the tree apart. A root that the tree hides is not part of a path. The path of an object dragged
+	 * from an element that displays no tree, such as a table or a data grid, consists of that object
+	 * only.
+	 * </p>
+	 */
+	@Name(PATHS_AS)
+	@Nullable
+	String getPathsAs();
 
 	/**
 	 * The name of the argument holding the item the drop is made onto.
@@ -343,8 +363,9 @@ public interface DropConfig extends InputExecutabilityConfig, ConfigPart {
 	 *
 	 * <p>
 	 * Uses the arguments of the drop as variables, without declaring them: the list of dragged
-	 * objects ({@value #OBJECTS_ARGUMENT}, see {@link #getAs()}) and the objects the drop refers to,
-	 * which depend on what the drop is made on. A drop on the element as a whole or onto a single
+	 * objects ({@value #OBJECTS_ARGUMENT}, see {@link #getAs()}), their paths in the tree they are
+	 * dragged from ({@value DropArguments#PATHS}, see {@link #getPathsAs()}) and the objects the drop
+	 * refers to, which depend on what the drop is made on. A drop on the element as a whole or onto a single
 	 * item has the target ({@value DropArguments#TARGET}, see {@link #getTargetAs()}), which is the
 	 * item dropped onto, or {@code null} for a drop on the element as a whole; an insertion into a
 	 * list has the item the objects are inserted before ({@value DropArguments#BEFORE}, see
@@ -374,8 +395,8 @@ public interface DropConfig extends InputExecutabilityConfig, ConfigPart {
 	 *
 	 * <p>
 	 * The actions run with the arguments of the drop: the dropped objects as main argument (see
-	 * {@link #getAs()}) and the objects the drop refers to at its place, together with the value
-	 * of the {@link #getInput() input}, see {@link #getRefuseIf()}.
+	 * {@link #getAs()}), their paths (see {@link #getPathsAs()}) and the objects the drop refers to at
+	 * its place, together with the value of the {@link #getInput() input}, see {@link #getRefuseIf()}.
 	 * </p>
 	 */
 	@Name(ACTIONS)

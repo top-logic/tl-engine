@@ -22,7 +22,7 @@ order: 50
   | `<on-link>` of an `<html>` element | `link` | `link-as` on the element |
   | click into a chart (`ClickHandlerConfig`) | `element` | `as` on the click handler |
   | upload command (`UploadCommand`) | `file` | `as` on the command |
-  | `<drop>` | `objects` plus its references `target` / `parent` / `before` | `as`, `target-as`, `parent-as`, `before-as` (see [drag and drop](doc:view-layer/tables#drag-and-drop-of-table-rows)) |
+  | `<drop>` | `objects` and their `paths` plus its references `target` / `parent` / `before` | `as`, `paths-as`, `target-as`, `parent-as`, `before-as` (see [drag and drop](doc:view-layer/tables#drag-and-drop-of-table-rows)) |
 
 - **A command with neither inputs nor a trigger value** has the single argument `input`, whose value is `null` (`CommandArguments.DEFAULT_ARGUMENT`).
 

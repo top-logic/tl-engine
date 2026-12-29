@@ -11,6 +11,7 @@ import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -24,6 +25,7 @@ import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.ScriptingItem;
 import com.top_logic.layout.react.control.ScriptingModelKey;
 import com.top_logic.layout.react.control.dnd.DragSourceControl;
+import com.top_logic.layout.react.control.dnd.DraggedObject;
 import com.top_logic.layout.react.control.dnd.DropArguments;
 import com.top_logic.layout.react.control.dnd.DropLocation;
 import com.top_logic.layout.react.control.dnd.DropMode;
@@ -36,6 +38,7 @@ import com.top_logic.layout.react.control.dnd.DropZone;
 import com.top_logic.layout.react.control.dnd.TreeDropPlace;
 import com.top_logic.layout.react.control.identity.ObjectIdIndex;
 import com.top_logic.layout.react.control.identity.ObjectIdentities;
+import com.top_logic.layout.react.control.identity.PathIdentities;
 import com.top_logic.layout.react.control.identity.ProjectionMode;
 import com.top_logic.layout.react.control.overlay.ContextMenuSupport;
 import com.top_logic.layout.react.control.overlay.ContextMenuTarget;
@@ -725,8 +728,9 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl 
 	 *
 	 * <p>
 	 * An id names a node, not its object: an object the tree displays at two places has two ids.
-	 * A key names the object, so it resolves to the first displayed node of that object in display
-	 * order - the topmost one. A key resolves only to a displayed node, one whose ancestors are all
+	 * A key naming the object resolves to the first displayed node of that object in display
+	 * order - the topmost one; any other node of the object is named by the list of the objects on
+	 * its path, see {@link PathIdentities}. A key resolves only to a displayed node, one whose ancestors are all
 	 * expanded; resolving it expands nothing.
 	 * </p>
 	 *
@@ -741,7 +745,7 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl 
 	 * {@link ObjectIdentities} of the displayed nodes over {@link ReactTreeControl#_nodeIds}, see
 	 * {@link ReactTreeControl#objectIdentities()}.
 	 */
-	private final class NodeIdentities implements ObjectIdentities {
+	private final class NodeIdentities extends PathIdentities {
 
 		/**
 		 * The business object of the displayed node with the given id.
@@ -763,6 +767,21 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl 
 			}
 			for (Object node : collectVisibleNodes()) {
 				if (object.equals(_treeModel.getBusinessObject(node))) {
+					return nodeId(node);
+				}
+			}
+			return null;
+		}
+
+		@Override
+		protected List<?> pathOf(String id) {
+			return path(findNodeById(id));
+		}
+
+		@Override
+		protected String idOfPath(List<?> path) {
+			for (Object node : collectVisibleNodes()) {
+				if (path.equals(path(node))) {
 					return nodeId(node);
 				}
 			}
@@ -1036,26 +1055,26 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl 
 	}
 
 	@Override
-	public List<?> dragObjects(List<String> keys) {
+	public List<DraggedObject> dragObjects(List<String> keys) {
 		if (keys == null) {
 			return List.of();
 		}
-		List<Object> result = new ArrayList<>(keys.size());
+		List<DraggedObject> result = new ArrayList<>(keys.size());
 		for (String key : keys) {
 			Object node = findNodeById(key);
 			if (node != null) {
-				result.add(_treeModel.getBusinessObject(node));
+				result.add(new DraggedObject(path(node)));
 			}
 		}
 		return result;
 	}
 
 	/**
-	 * The business objects of the selected nodes: the displayed ones in display order, followed by
-	 * those of selected nodes that are currently hidden in a collapsed subtree.
+	 * The selected nodes: the displayed ones in display order, followed by those that are currently
+	 * hidden in a collapsed subtree.
 	 */
 	@Override
-	public List<?> dragSelection() {
+	public List<DraggedObject> dragSelection() {
 		Set<?> selection = _selectionModel.getSelection();
 		Set<Object> nodes = new LinkedHashSet<>();
 		for (Object node : collectVisibleNodes()) {
@@ -1064,9 +1083,21 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl 
 			}
 		}
 		nodes.addAll(selection);
-		List<Object> result = new ArrayList<>(nodes.size());
+		List<DraggedObject> result = new ArrayList<>(nodes.size());
 		for (Object node : nodes) {
-			result.add(_treeModel.getBusinessObject(node));
+			result.add(new DraggedObject(path(node)));
+		}
+		return result;
+	}
+
+	/**
+	 * The business objects from the top-level node holding the given one down to the node itself. A
+	 * hidden root is no top-level node and not part of the path.
+	 */
+	private List<Object> path(Object node) {
+		LinkedList<Object> result = new LinkedList<>();
+		for (Object current = node; current != null; current = _navigation.parent(current)) {
+			result.addFirst(_treeModel.getBusinessObject(current));
 		}
 		return result;
 	}

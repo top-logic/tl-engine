@@ -26,6 +26,7 @@ import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.dnd.AcceptedKinds;
+import com.top_logic.layout.react.control.dnd.DraggedObject;
 import com.top_logic.layout.react.control.dnd.DropArguments;
 import com.top_logic.layout.react.control.dnd.DropEvent;
 import com.top_logic.layout.react.control.dnd.DropLocation;
@@ -741,7 +742,7 @@ public class TestDropBinding extends TestCase {
 	 * A drop of the source table's first row on the table itself, ready for application.
 	 */
 	private DropEvent event() {
-		return new DropEvent(_source, _source.dragKind(), List.of(SOURCE_ROWS.get(0)), new DropLocation.Control());
+		return new DropEvent(_source, _source.dragKind(), List.of(DraggedObject.withoutTree(SOURCE_ROWS.get(0))), new DropLocation.Control());
 	}
 
 	/**
@@ -749,7 +750,7 @@ public class TestDropBinding extends TestCase {
 	 * rows for {@code null} - located as a table locates it.
 	 */
 	private DropRequest request(String targetRow) {
-		return new DropRequest(_source, _source.dragKind(), List.of(SOURCE_ROWS.get(0)), mode -> {
+		return new DropRequest(_source, _source.dragKind(), List.of(DraggedObject.withoutTree(SOURCE_ROWS.get(0))), mode -> {
 			switch (mode) {
 				case CONTROL:
 					return new DropLocation.Control();

@@ -30,6 +30,7 @@ import com.top_logic.layout.react.control.ScriptingItem;
 import com.top_logic.layout.react.control.ScriptingModelKey;
 import com.top_logic.layout.react.control.dnd.AcceptedKinds;
 import com.top_logic.layout.react.control.dnd.DragSourceControl;
+import com.top_logic.layout.react.control.dnd.DraggedObject;
 import com.top_logic.layout.react.control.dnd.DropArguments;
 import com.top_logic.layout.react.control.dnd.DropCell;
 import com.top_logic.layout.react.control.dnd.DropEvent;
@@ -884,23 +885,23 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 	}
 
 	@Override
-	public List<?> dragObjects(List<String> keys) {
+	public List<DraggedObject> dragObjects(List<String> keys) {
 		if (keys == null) {
 			return List.of();
 		}
-		List<Object> result = new ArrayList<>(keys.size());
+		List<DraggedObject> result = new ArrayList<>(keys.size());
 		for (String key : keys) {
 			Object item = _cards.item(key);
 			if (item != null) {
-				result.add(item);
+				result.add(DraggedObject.withoutTree(item));
 			}
 		}
 		return result;
 	}
 
 	@Override
-	public List<?> dragSelection() {
-		return _cards.displayedSelection();
+	public List<DraggedObject> dragSelection() {
+		return DraggedObject.allWithoutTree(_cards.displayedSelection());
 	}
 
 	/**
@@ -965,7 +966,7 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 		} else {
 			return GridDrop.refused(I18NConstants.ERROR_DROP_UNRESOLVED__OBJECTS.fill(targetKey));
 		}
-		return gridDrop(dragged.source(), dragged.kind(), dragged.objects(), cell, before);
+		return gridDrop(dragged.source(), dragged.kind(), dragged.items(), cell, before);
 	}
 
 	/**
@@ -1004,7 +1005,7 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 	}
 
 	/**
-	 * The drop of the given objects into the given cell.
+	 * The drop of the given items into the given cell.
 	 *
 	 * @param kind
 	 *        The {@link DragSourceControl#dragKind() kind} of the drag.
@@ -1013,16 +1014,17 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 	 * @param before
 	 *        The object of the card the objects are inserted before, {@code null} for appending.
 	 */
-	private GridDrop gridDrop(ReactControl source, String kind, List<?> objects, DropCell cell, Object before) {
+	private GridDrop gridDrop(ReactControl source, String kind, List<DraggedObject> items, DropCell cell,
+			Object before) {
 		DropLocation.Insert place = new DropLocation.Insert(cell.column(), before);
 		DropLocation onto = new DropLocation.Onto(cell);
 		DropLocation control = new DropLocation.Control();
-		DropRequest request = new DropRequest(source, kind, objects, mode -> switch (mode) {
+		DropRequest request = new DropRequest(source, kind, items, mode -> switch (mode) {
 			case CONTROL -> control;
 			case ONTO -> onto;
 			case ORDERED -> place;
 		});
-		return new GridDrop(request, cell, place, newOrder(cell, objects, before), null);
+		return new GridDrop(request, cell, place, newOrder(cell, request.objects(), before), null);
 	}
 
 	/**

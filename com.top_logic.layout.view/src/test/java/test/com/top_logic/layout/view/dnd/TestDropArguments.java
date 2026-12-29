@@ -19,6 +19,7 @@ import com.top_logic.basic.config.ConfigurationReader;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
+import com.top_logic.layout.react.control.dnd.DraggedObject;
 import com.top_logic.layout.react.control.dnd.DropLocation;
 import com.top_logic.layout.react.control.dnd.DropMode;
 import com.top_logic.layout.react.control.dnd.DropPoint;
@@ -250,7 +251,7 @@ public class TestDropArguments extends AbstractModelAccessTest {
 	}
 
 	private static DropRequest request(String object) {
-		return DropRequest.at(null, null, List.of(object), new DropLocation.Onto("t"));
+		return DropRequest.at(null, null, List.of(DraggedObject.withoutTree(object)), new DropLocation.Onto("t"));
 	}
 
 	private static boolean isTrue(Object value) {

@@ -17,6 +17,7 @@ import junit.framework.TestCase;
 import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.layout.react.control.CommandFailures;
+import test.com.top_logic.layout.react.control.InteractionWithoutSession;
 import test.com.top_logic.layout.react.control.dnd.DropOperations;
 import test.com.top_logic.layout.react.control.dnd.DropOperations.Operation;
 import test.com.top_logic.layout.react.control.dnd.DropRecording;
@@ -37,6 +38,7 @@ import com.top_logic.layout.react.control.dnd.DropProbeArguments;
 import com.top_logic.layout.react.control.dnd.DropSupport;
 import com.top_logic.layout.react.control.dnd.DropZone;
 import com.top_logic.layout.react.control.table.ExpandArguments;
+import com.top_logic.layout.react.control.table.ScrollArguments;
 import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.react.control.tree.ReactTreeControl;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
@@ -49,7 +51,9 @@ import com.top_logic.layout.tree.model.TreeBuilder;
 import com.top_logic.mig.html.DefaultMultiSelectionModel;
 import com.top_logic.mig.html.SelectionModelOwner;
 import com.top_logic.table.Column;
+import com.top_logic.table.GroupSpec;
 import com.top_logic.table.Row;
+import com.top_logic.table.SelectionMode;
 import com.top_logic.table.SortColumn;
 import com.top_logic.table.SortSpec;
 import com.top_logic.table.TableView;
@@ -302,6 +306,199 @@ public class TestTableViewTreeDragDrop extends TestCase {
 		ofSelection.put(DropArguments.SELECTION, Boolean.TRUE);
 		assertApplied("", drop(ofSelection));
 		assertEquals(List.of(A1, C), onto.applied().get(0).objects());
+	}
+
+	/**
+	 * The same object at two places of the tree: the path of a dragged row names the objects of the
+	 * place it was dragged from, and a recorded drop replays from that place.
+	 */
+	public void testPathOfAnObjectAtTwoPlaces() {
+		TableViewControl<String> source = placeTable(List.of(
+			new Place(A, List.of(new Place(A1), new Place(A2))),
+			new Place(B, List.of(new Place(B1), new Place(A1)))));
+		Operation onto = new Operation(DropMode.ONTO);
+		_table.setDropTarget(new DropOperations(AcceptedKinds.ANY, onto));
+		assertEquals(List.of(A, A1, A2, B, B1, A1), objects(source));
+
+		Map<String, Object> second = dropFrom(source, 5);
+		assertApplied("", drop(second));
+		assertEquals(List.of(A1), onto.applied().get(0).objects());
+		assertEquals(List.of(List.of(B, A1)), onto.applied().get(0).paths());
+
+		assertApplied("", drop(dropFrom(source, 1)));
+		assertEquals(List.of(List.of(A, A1)), onto.applied().get(1).paths());
+
+		String secondId = source.rowIdAt(5);
+		String key = ScriptingModelKey.toJson(source.objectIdentities().keyOf(secondId));
+		assertEquals("The second row is named by its path.", ScriptingModelKey.toJson(null, List.of(B, A1)), key);
+		assertEquals("The first row is named by its object.", ScriptingModelKey.toJson(null, A1),
+			ScriptingModelKey.toJson(source.objectIdentities().keyOf(source.rowIdAt(1))));
+		String located = new InteractionWithoutSession().runWithContext(
+			() -> source.objectIdentities().idOfKey(ScriptingModelKey.fromJson(key)));
+		assertEquals("The path designates the second row.", secondId, located);
+	}
+
+	/**
+	 * A path starts at the topmost displayed row: the object the top-level rows are the children of
+	 * is not part of it, an object displayed as the only top-level row is.
+	 */
+	public void testPathStartsAtTheTopmostDisplayedRow() {
+		Operation onto = new Operation(DropMode.ONTO);
+		_table.setDropTarget(new DropOperations(AcceptedKinds.ANY, onto));
+		assertApplied("", drop(dropAt(A1, C, DropZone.MIDDLE)));
+		assertEquals(List.of(List.of(A, A1)), onto.applied().get(0).paths());
+		assertApplied("", drop(dropAt(B, C, DropZone.MIDDLE)));
+		assertEquals(List.of(List.of(B)), onto.applied().get(1).paths());
+
+		TableViewControl<String> withRoot =
+			placeTable(List.of(new Place(ROOT, List.of(new Place(A, List.of(new Place(A1)))))));
+		assertApplied("", drop(dropFrom(withRoot, 2)));
+		assertEquals(List.of(List.of(ROOT, A, A1)), onto.applied().get(2).paths());
+	}
+
+	/**
+	 * The paths of a dragged selection are in display order, like its objects. A selected row that is
+	 * not displayed - below a collapsed row, or hidden by the filter - is not dragged and has no path.
+	 */
+	public void testPathsOfTheSelection() {
+		Operation onto = new Operation(DropMode.ONTO);
+		_table.setDropTarget(new DropOperations(AcceptedKinds.ANY, onto));
+		expand(B);
+		_table.selectRows(List.of(C, B1, A2, A));
+		Map<String, Object> ofSelection = dropAt(A, C, DropZone.MIDDLE);
+		ofSelection.put(DropArguments.SELECTION, Boolean.TRUE);
+
+		assertApplied("", drop(ofSelection));
+		assertEquals(List.of(A, A2, B1, C), onto.applied().get(0).objects());
+		assertEquals(List.of(List.of(A), List.of(A, A2), List.of(B, B1), List.of(C)),
+			onto.applied().get(0).paths());
+
+		collapse(B);
+		assertApplied("", drop(ofSelection));
+		assertEquals(List.of(List.of(A), List.of(A, A2), List.of(C)), onto.applied().get(1).paths());
+
+		_table.search(A2);
+		assertEquals("The filter keeps the ancestors of a match.", List.of(A, A2), objects(_table));
+		ofSelection.put(DropArguments.TARGET_KEY, rowKey(A));
+		assertApplied("", drop(ofSelection));
+		assertEquals(List.of(List.of(A), List.of(A, A2)), onto.applied().get(2).paths());
+	}
+
+	/**
+	 * A row whose holder the filter displays only for its sake, and a row whose holder is outside the
+	 * rows the client was sent, have their complete path.
+	 */
+	public void testPathThroughFilteredAndUnsentRows() {
+		Operation onto = new Operation(DropMode.ONTO);
+		_table.setDropTarget(new DropOperations(AcceptedKinds.ANY, onto));
+		_table.search(A2);
+		assertApplied("", drop(dropAt(A2, A, DropZone.MIDDLE)));
+		assertEquals(List.of(List.of(A, A2)), onto.applied().get(0).paths());
+		_table.search(null);
+
+		List<Place> many = new ArrayList<>();
+		for (int n = 0; n < 1000; n++) {
+			many.add(new Place("p" + n));
+		}
+		TableViewControl<String> source = placeTable(List.of(new Place(A), new Place(B, many)));
+		source.executeCommand("scroll", Map.of(ScrollArguments.START, 900, ScrollArguments.COUNT, 20));
+		assertApplied("", drop(dropFrom(source, 911)));
+		assertEquals(List.of(List.of(B, "p909")), onto.applied().get(1).paths());
+	}
+
+	/** The rows of a grouped table are below group headers, which stand for no object. */
+	public void testPathInAGroupedTable() {
+		List<Column<String, ?>> columns = List.of(
+			DefaultColumn.<String, String> builder(NAME, value -> value).build(),
+			DefaultColumn.<String, String> builder("first", value -> value.substring(0, 1)).build());
+		TreeTable grouped = new TreeTable(_context,
+			DefaultTableView.create(columns, new ListRowSource<>(List.of(A1, B1, A2), columns)));
+		grouped.attach();
+		grouped.setDragSource(ITEM);
+		grouped.getView().group(new GroupSpec(List.of("first", NAME)));
+		grouped.refreshData();
+		List<Row<String>> rows = grouped.getView().rows(0, grouped.getView().rowCount());
+		int last = -1;
+		for (int n = 0; n < rows.size(); n++) {
+			if (B1.equals(rows.get(n).data())) {
+				last = n;
+			}
+		}
+		assertTrue("The row is below two group headers.", last >= 0 && rows.get(last).depth() == 2);
+
+		Operation onto = new Operation(DropMode.ONTO);
+		_table.setDropTarget(new DropOperations(AcceptedKinds.ANY, onto));
+		assertApplied("", drop(dropFrom(grouped, last)));
+		assertEquals(List.of(List.of(B1)), onto.applied().get(0).paths());
+
+		grouped.setSelectionMode(SelectionMode.MULTI);
+		grouped.selectRows(List.of(A1, B1, A2));
+		Map<String, Object> ofSelection = dropFrom(grouped, last);
+		ofSelection.put(DropArguments.SELECTION, Boolean.TRUE);
+		assertApplied("", drop(ofSelection));
+		assertEquals(List.of(List.of(A1), List.of(A2), List.of(B1)), onto.applied().get(1).paths());
+	}
+
+	/** One place an object is displayed at: a node with an identity of its own. */
+	private static final class Place {
+
+		final String _object;
+
+		final List<Place> _parts;
+
+		Place(String object) {
+			this(object, List.of());
+		}
+
+		Place(String object, List<Place> parts) {
+			_object = object;
+			_parts = parts;
+		}
+
+	}
+
+	/** A table displaying the given places as a completely expanded tree. */
+	private TableViewControl<String> placeTable(List<Place> roots) {
+		TreeStructure<Place, String> structure = new TreeStructure<>() {
+			@Override
+			public List<Place> roots() {
+				return roots;
+			}
+
+			@Override
+			public List<Place> children(Place node) {
+				return node._parts;
+			}
+
+			@Override
+			public boolean isLeaf(Place node) {
+				return node._parts.isEmpty();
+			}
+
+			@Override
+			public String businessObject(Place node) {
+				return node._object;
+			}
+		};
+		List<Column<String, ?>> columns = columns();
+		TreeRowSource<Place, String> rows = new TreeRowSource<>(structure, columns);
+		rows.expand(rows.allRows().stream().map(Row::key).toList());
+		TreeTable result = new TreeTable(_context, DefaultTableView.create(columns, rows));
+		result.attach();
+		result.setDragSource(ITEM);
+		return result;
+	}
+
+	private static List<String> objects(TableViewControl<String> table) {
+		return table.getView().rows(0, table.getView().rowCount()).stream().map(Row::data).toList();
+	}
+
+	/** A drop of the given row of the given table onto the row {@link #C} of the test table. */
+	private Map<String, Object> dropFrom(TableViewControl<String> source, int rowIndex) {
+		Map<String, Object> result = dropAt(C, C, DropZone.MIDDLE);
+		result.put(DropArguments.SOURCE, source.getID());
+		result.put(DropArguments.KEYS, List.of(source.rowIdAt(rowIndex)));
+		return result;
 	}
 
 	/**

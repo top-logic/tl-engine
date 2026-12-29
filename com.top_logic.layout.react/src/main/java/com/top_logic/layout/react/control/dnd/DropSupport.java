@@ -140,12 +140,12 @@ public final class DropSupport {
 	 * @param kind
 	 *        The {@link DragSourceControl#dragKind() kind} of the drag, {@code null} for a drag
 	 *        without a kind and if the drop is refused.
-	 * @param objects
-	 *        The dragged objects, {@code null} if the drop is refused.
+	 * @param items
+	 *        The dragged items, {@code null} if the drop is refused.
 	 * @param refusal
 	 *        Why the drop cannot be made, {@code null} if it can.
 	 */
-	public record Dragged(ReactControl source, String kind, List<?> objects, ResKey refusal) {
+	public record Dragged(ReactControl source, String kind, List<DraggedObject> items, ResKey refusal) {
 
 		/**
 		 * The objects of a drop that cannot be made for the given reason.
@@ -235,16 +235,16 @@ public final class DropSupport {
 		if (!source.isDragEnabled() || !accepted.accepts(source.dragKind())) {
 			return Dragged.refused(I18NConstants.ERROR_DROP_NOT_ACCEPTED);
 		}
-		List<?> objects = selection ? source.dragSelection() : source.dragObjects(keys);
-		if (objects.isEmpty()) {
+		List<DraggedObject> items = selection ? source.dragSelection() : source.dragObjects(keys);
+		if (items.isEmpty()) {
 			return Dragged.refused(I18NConstants.ERROR_DROP_UNRESOLVED__OBJECTS.fill(keys));
 		}
-		for (Object object : objects) {
-			if (!source.isDraggable(object)) {
+		for (DraggedObject item : items) {
+			if (!source.isDraggable(item.object())) {
 				return Dragged.refused(I18NConstants.ERROR_DROP_NOT_DRAGGABLE);
 			}
 		}
-		return new Dragged(sourceControl, source.dragKind(), objects, null);
+		return new Dragged(sourceControl, source.dragKind(), items, null);
 	}
 
 	/**
@@ -349,7 +349,7 @@ public final class DropSupport {
 			DropLocation location = place.location(mode);
 			return location == null ? null : location.at(point);
 		};
-		return new Resolved(new DropRequest(dragged.source(), dragged.kind(), dragged.objects(), locations),
+		return new Resolved(new DropRequest(dragged.source(), dragged.kind(), dragged.items(), locations),
 			place, null);
 	}
 

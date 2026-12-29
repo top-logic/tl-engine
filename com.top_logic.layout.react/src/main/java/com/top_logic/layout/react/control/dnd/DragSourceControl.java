@@ -16,8 +16,8 @@ import com.top_logic.layout.react.control.ReactControl;
  * A drag payload carries the id of the control the drag started in plus the client-side keys of the
  * dragged rows — never the objects themselves. The control the drag started in is therefore the
  * only one that can say what was dragged, and it says it here: the receiving {@link DropTarget}
- * gets business objects, and the wire stays free of anything a client could forge into a different
- * object.
+ * gets {@link DraggedObject}s - business objects and the paths they were displayed at -, and the wire
+ * stays free of anything a client could forge into a different object.
  * </p>
  *
  * @see DropTarget
@@ -55,7 +55,8 @@ public interface DragSourceControl {
 	 * </p>
 	 *
 	 * @param object
-	 *        One of the objects {@link #dragObjects(List)} or {@link #dragSelection()} resolved.
+	 *        The {@link DraggedObject#object() object} of an item {@link #dragObjects(List)} or
+	 *        {@link #dragSelection()} resolved.
 	 * @return Whether the object may be dragged; every object may be by default.
 	 */
 	default boolean isDraggable(Object object) {
@@ -63,18 +64,18 @@ public interface DragSourceControl {
 	}
 
 	/**
-	 * The objects the given row keys designate.
+	 * The items the given row keys designate.
 	 *
 	 * @param keys
 	 *        The client-side row keys of the drag payload.
-	 * @return The designated business objects, in the order the keys were given. A key designating
+	 * @return The designated items, in the order the keys were given. A key designating
 	 *         no row contributes nothing, so the result is shorter than {@code keys} when the
 	 *         control has moved on since the drag started.
 	 */
-	List<?> dragObjects(List<String> keys);
+	List<DraggedObject> dragObjects(List<String> keys);
 
 	/**
-	 * The objects of this control's current selection.
+	 * The items of this control's current selection.
 	 *
 	 * <p>
 	 * Dragging a selected row drags the whole selection. The selection is read here rather than
@@ -82,8 +83,8 @@ public interface DragSourceControl {
 	 * cannot enumerate a selection reaching beyond it.
 	 * </p>
 	 *
-	 * @return The selected business objects, in display order.
+	 * @return The selected items, in display order.
 	 */
-	List<?> dragSelection();
+	List<DraggedObject> dragSelection();
 
 }

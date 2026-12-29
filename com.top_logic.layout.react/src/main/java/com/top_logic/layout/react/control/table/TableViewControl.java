@@ -12,6 +12,8 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedList;
+import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -27,6 +29,7 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.DisplayDimension;
 import com.top_logic.layout.react.control.identity.ObjectIdIndex;
 import com.top_logic.layout.react.control.identity.ObjectIdentities;
+import com.top_logic.layout.react.control.identity.PathIdentities;
 import com.top_logic.layout.react.control.identity.ProjectionMode;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.I18NConstants;
@@ -37,6 +40,7 @@ import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.ReactValueColor;
 import com.top_logic.layout.react.control.ScriptingItem;
 import com.top_logic.layout.react.control.dnd.DragSourceControl;
+import com.top_logic.layout.react.control.dnd.DraggedObject;
 import com.top_logic.layout.react.control.dnd.DropArguments;
 import com.top_logic.layout.react.control.dnd.DropLocation;
 import com.top_logic.layout.react.control.dnd.DropMarker;
@@ -4003,41 +4007,88 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	}
 
 	@Override
-	public List<?> dragObjects(List<String> keys) {
+	public List<DraggedObject> dragObjects(List<String> keys) {
 		if (keys == null) {
 			return List.of();
 		}
-		List<Object> result = new ArrayList<>(keys.size());
+		List<DraggedObject> result = new ArrayList<>(keys.size());
 		for (String key : keys) {
-			Row<R> row = rowById(key);
-			if (row != null && row.kind() == RowKind.DATA && row.data() != null) {
-				result.add(row.data());
+			int rowIndex = rowIndexOfId(key);
+			if (isDataRow(rowAt(rowIndex))) {
+				result.add(new DraggedObject(path(rowIndex)));
 			}
 		}
 		return result;
 	}
 
 	@Override
-	public List<?> dragSelection() {
-		List<Object> result = new ArrayList<>(_selectedKeys.size());
-		for (Row<R> row : _view.rows(0, _view.rowCount())) {
-			if (row.kind() == RowKind.DATA && row.data() != null && _selectedKeys.contains(row.key())) {
-				result.add(row.data());
+	public List<DraggedObject> dragSelection() {
+		List<DraggedObject> result = new ArrayList<>(_selectedKeys.size());
+		visitPaths((row, path) -> {
+			if (_selectedKeys.contains(row.key())) {
+				result.add(new DraggedObject(path));
+			}
+			return true;
+		});
+		return result;
+	}
+
+	/**
+	 * The business objects from the top-level data row holding the row at the given index down to
+	 * that row itself.
+	 *
+	 * <p>
+	 * A row is held by the closest row above it that is less deep. Group headers stand for no object
+	 * and are not part of the path, so the path of a row of a flat or grouped table is its own object
+	 * alone.
+	 * </p>
+	 *
+	 * @param rowIndex
+	 *        The index of a displayed data row.
+	 */
+	private List<Object> path(int rowIndex) {
+		Row<R> row = rowAt(rowIndex);
+		LinkedList<Object> result = new LinkedList<>();
+		result.add(row.data());
+		int depth = row.depth();
+		for (int n = rowIndex - 1; n >= 0 && depth > 0; n--) {
+			Row<R> above = rowAt(n);
+			if (above.depth() < depth) {
+				depth = above.depth();
+				if (isDataRow(above)) {
+					result.addFirst(above.data());
+				}
 			}
 		}
 		return result;
 	}
 
 	/**
-	 * Applies a drop the client made on this table.
+	 * Visits the displayed data rows in display order with the {@link #path(int) path} of each,
+	 * going through the rows once.
 	 *
-	 * <p>
-	 * The row the drop names is resolved into the place the drop was made at (see
-	 * {@link #dropPlace(String, DropZone)}), everything else is
-	 * {@link DropSupport#drop(DropArguments, DropPlace.Resolver) shared} with every control accepting
-	 * drops.
-	 * </p>
+	 * @param visitor
+	 *        Receives a row and its path, valid during the call only, and tells whether to go on.
 	 */
+	private void visitPaths(BiPredicate<Row<R>, List<Object>> visitor) {
+		List<Row<R>> holders = new ArrayList<>();
+		List<Object> path = new ArrayList<>();
+		for (Row<R> row : _view.rows(0, _view.rowCount())) {
+			while (!holders.isEmpty() && holders.get(holders.size() - 1).depth() >= row.depth()) {
+				if (isDataRow(holders.remove(holders.size() - 1))) {
+					path.remove(path.size() - 1);
+				}
+			}
+			holders.add(row);
+			if (isDataRow(row)) {
+				path.add(row.data());
+				if (!visitor.test(row, path)) {
+					return;
+				}
+			}
+		}
+	}
+
 	/**
 	 * Moves the cursor row before the row above it or behind the row below it - the keyboard
 	 * alternative to dragging it there.
@@ -4066,6 +4117,16 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		focusRow(row.data(), false, null);
 	}
 
+	/**
+	 * Applies a drop the client made on this table.
+	 *
+	 * <p>
+	 * The row the drop names is resolved into the place the drop was made at (see
+	 * {@link #dropPlace(String, DropZone)}), everything else is
+	 * {@link DropSupport#drop(DropArguments, DropPlace.Resolver) shared} with every control accepting
+	 * drops.
+	 * </p>
+	 */
 	@ReactCommandHandler(CMD_DROP)
 	void handleDrop(DropArguments args) {
 		_dropSupport.drop(args, this::dropPlace);
@@ -4418,8 +4479,9 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * The rows are those of the current view - sorted and filtered, with the expanded groups and
 	 * tree rows open -, also the ones outside the client's viewport, but not the rows inside a
 	 * collapsed group or tree row and not the rows the filter hides. An id names a row, not its
-	 * object: an object the table displays in two rows has two ids. A key names the object, so it
-	 * resolves to the first row of that object in display order. Resolving a key neither expands,
+	 * object: an object the table displays in two rows has two ids. A key naming the object
+	 * resolves to the first row of that object in display order; another row of the object in a tree
+	 * is named by the list of the objects on its path, see {@link PathIdentities}. Resolving a key neither expands,
 	 * scrolls nor loads rows. A group header stands for no object and has no key.
 	 * </p>
 	 *
@@ -4434,7 +4496,7 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * {@link ObjectIdentities} of the displayed rows over {@link TableViewControl#_rowIds}, see
 	 * {@link TableViewControl#objectIdentities()}.
 	 */
-	private final class RowIdentities implements ObjectIdentities {
+	private final class RowIdentities extends PathIdentities {
 
 		/**
 		 * The business object of the displayed data row with the given id.
@@ -4460,6 +4522,23 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 				}
 			}
 			return null;
+		}
+
+		@Override
+		protected List<?> pathOf(String id) {
+			return path(rowIndexOfId(id));
+		}
+
+		@Override
+		protected String idOfPath(List<?> path) {
+			String[] result = { null };
+			visitPaths((row, rowPath) -> {
+				if (path.equals(rowPath)) {
+					result[0] = rowId(row);
+				}
+				return result[0] == null;
+			});
+			return result[0];
 		}
 
 	}

@@ -61,6 +61,9 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 	/** @see #getRuns() */
 	public static final String RUNS__PROP = "runs";
 
+	/** @see #getMissingFiles() */
+	public static final String MISSING_FILES__PROP = "missingFiles";
+
 	private String _id = "";
 
 	private String _title = "";
@@ -90,6 +93,8 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 	private com.top_logic.ai.chat.api.messages.ConversationFeaturesDto _features = null;
 
 	private final java.util.List<com.top_logic.ai.chat.api.messages.RecordedRunDto> _runs = new java.util.ArrayList<>();
+
+	private final java.util.List<String> _missingFiles = new java.util.ArrayList<>();
 
 	/**
 	 * Creates a {@link ChatSessionDetailResponse} instance.
@@ -510,6 +515,48 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 		_runs.remove(value);
 	}
 
+	/**
+	 * The ids of the files named in <code>turnsJson</code> that the account cannot read, mostly
+	 * because they were deleted or have expired. The browser shows their names without a link.
+	 */
+	public final java.util.List<String> getMissingFiles() {
+		return _missingFiles;
+	}
+
+	/**
+	 * @see #getMissingFiles()
+	 */
+	public com.top_logic.ai.chat.api.messages.ChatSessionDetailResponse setMissingFiles(java.util.List<? extends String> value) {
+		internalSetMissingFiles(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getMissingFiles()} without chain call utility. */
+	protected final void internalSetMissingFiles(java.util.List<? extends String> value) {
+		_missingFiles.clear();
+		_missingFiles.addAll(value);
+	}
+
+	/**
+	 * Adds a value to the {@link #getMissingFiles()} list.
+	 */
+	public com.top_logic.ai.chat.api.messages.ChatSessionDetailResponse addMissingFile(String value) {
+		internalAddMissingFile(value);
+		return this;
+	}
+
+	/** Implementation of {@link #addMissingFile(String)} without chain call utility. */
+	protected final void internalAddMissingFile(String value) {
+		_missingFiles.add(value);
+	}
+
+	/**
+	 * Removes a value from the {@link #getMissingFiles()} list.
+	 */
+	public final void removeMissingFile(String value) {
+		_missingFiles.remove(value);
+	}
+
 	@Override
 	public String jsonType() {
 		return CHAT_SESSION_DETAIL_RESPONSE__TYPE;
@@ -532,7 +579,8 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 			LAST_COMPOSITION__PROP, 
 			IN_FLIGHT__PROP, 
 			FEATURES__PROP, 
-			RUNS__PROP);
+			RUNS__PROP, 
+			MISSING_FILES__PROP);
 		PROPERTIES = java.util.Collections.unmodifiableList(local);
 	}
 
@@ -572,6 +620,7 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 			case IN_FLIGHT__PROP: return getInFlight();
 			case FEATURES__PROP: return getFeatures();
 			case RUNS__PROP: return getRuns();
+			case MISSING_FILES__PROP: return getMissingFiles();
 			default: return null;
 		}
 	}
@@ -594,6 +643,7 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 			case IN_FLIGHT__PROP: internalSetInFlight((com.top_logic.ai.chat.api.messages.InFlightRunDto) value); break;
 			case FEATURES__PROP: internalSetFeatures((com.top_logic.ai.chat.api.messages.ConversationFeaturesDto) value); break;
 			case RUNS__PROP: internalSetRuns(de.haumacher.msgbuf.util.Conversions.asList(com.top_logic.ai.chat.api.messages.RecordedRunDto.class, value)); break;
+			case MISSING_FILES__PROP: internalSetMissingFiles(de.haumacher.msgbuf.util.Conversions.asList(String.class, value)); break;
 		}
 	}
 
@@ -658,6 +708,12 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 			x.writeTo(out);
 		}
 		out.endArray();
+		out.name(MISSING_FILES__PROP);
+		out.beginArray();
+		for (String x : getMissingFiles()) {
+			out.value(x);
+		}
+		out.endArray();
 	}
 
 	@Override
@@ -694,6 +750,16 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 				}
 				in.endArray();
 				setRuns(newValue);
+			}
+			break;
+			case MISSING_FILES__PROP: {
+				java.util.List<String> newValue = new java.util.ArrayList<>();
+				in.beginArray();
+				while (in.hasNext()) {
+					newValue.add(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in));
+				}
+				in.endArray();
+				setMissingFiles(newValue);
 			}
 			break;
 			default: super.readField(in, field);

@@ -56,6 +56,12 @@ The start page is `/view/` - the React view layer. `WEB-INF/views/app.view.xml` 
 | **Administration** | The framework's own administration view; visible to accounts holding the `administration` scope. The section *KI* (*AI*) holds the agents and skills, the agent activity, the tool catalog with the effective rights of an account, the AI models, the MCP sign-ins and the A2A conversations ([the AI administration](../tl-ai-core/src/main/java/META-INF/tl-docs/ai/administration-views.md)); the details of a run in *Aktivität* > *Läufe* show its filled environment block and its transcript. The section *Entwicklung* holds the *Skript-Konsole* of `tl-model-search-react`: a TL-Script expression evaluated as the logged-in account, e.g. ``agentRepresentation(all(`demo.events:Event`).firstElement(), "full")`` for the representation an agent gets of an event. |
 | **Albert**, the dock (bottom right, on every page but the Albert page) | The Albert page's conversation, reachable without leaving the page: a `<chat-dock>` in the shell's `<footer>` whose launcher opens a card holding the same chat page, `<view-ref view="tl-chat/albert.view.xml">` with the demo's overlay. It is declared in `app.view.xml`, not in the chat page, because the footer is where a shell-wide element belongs. The `<view-ref>` binds the shell's `chatSession`, which the Albert nav item binds as well and the dock watches as its `input`, and binds the shell's window channel `window:pageSelection` over the page's `contextObject`. "Dazu fragen" on the page behind it opens its new chat here. |
 
+**A message takes files:** paste a screenshot or attach a file with the plus menu. Both stay at the
+message, an image as a preview, any other file with name and size to save it, also after the
+application was started again. Attach a screenshot and a CSV file: Albert describes the image and says
+that it cannot read the table. Edit the message and take the image off with its cross, and Albert no
+longer knows it.
+
 **The dock is a second place for one conversation, not a second conversation.** It shows the
 conversation on the shell's `chatSession`, the Albert page's own, so the dock opens what that page
 shows, and on the Albert page itself it hides, launcher included: the server tells it that its

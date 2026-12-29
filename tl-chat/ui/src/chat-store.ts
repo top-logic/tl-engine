@@ -37,6 +37,7 @@ import {
   loadRunState,
   loadSession,
   loadSubagentTranscript,
+  FRAME_MESSAGE_SENT,
   FRAME_RUN_WAITING,
   rateAnswer,
   readCapabilities,
@@ -53,6 +54,7 @@ import {
   startPromptImprovement,
   startSignIn,
   readRunWaiting,
+  readMessageFiles,
   turnsJsonToMessages,
   userMessageId,
   wokenNoticeId,
@@ -89,7 +91,7 @@ import { bundle, providerErrorText, toLanguage, type Language } from './i18n'
 import { effortLevelsOf, modelsFor } from './models'
 import { parseTasksJson, type AgentTask } from './progress-model'
 import { argsSummary } from './plain-text'
-import { chatReducer, deadlineOf, isOpenPrompt, promptId, type ChatAction, type Prompt } from './reducer'
+import { chatReducer, deadlineOf, isOpenPrompt, keepMissing, promptId, type ChatAction, type Prompt } from './reducer'
 import { composeOutboundText } from './send-prefix'
 import { keepUnsent, takeUnsent } from './unsent'
 import { citedSources, latestAnswerSources, type CitedSource } from './sources'
@@ -121,6 +123,7 @@ import {
   type InteractionEnd,
   type MessageFeedback,
   type ModelOption,
+  type MessageFile,
   type NoticeTone,
   type Rating,
   type RunSnapshot,
@@ -404,6 +407,7 @@ export function readBootstrap(state: Record<string, unknown>): ChatBootstrap {
  * addressed to the window rather than to a turn, and is delivered whatever conversation is open.
  */
 const RUN_SCOPED_EVENTS = new Set([
+  FRAME_MESSAGE_SENT,
   'run_started',
   'run_completed',
   'turn_started',
@@ -573,6 +577,8 @@ const EMPTY_CONVERSATION: Pick<
 export interface SendOptions {
   /** Whether the text replaces a message the user changed. */
   edited?: boolean
+  /** The identifiers of the files of the changed message that stay; all of them when absent. */
+  keepFiles?: string[]
   /** The host's `<context>` prefix; a function of the transcript, so it is evaluated on send. */
   contextTag?: (arg: { messages: ChatMessage[] }) => string | undefined
 }
@@ -1457,6 +1463,20 @@ export class ChatStore {
         }))
       }
 
+      on(FRAME_MESSAGE_SENT, (e) => {
+        // The window that sent the message shows it already.
+        if (this.sentAwaitingRun) return
+        const data = frameData<{
+          turnId?: string
+          userText?: string
+          turnNumber?: number
+          edited?: boolean
+          files?: unknown
+        }>(e.data, {})
+        const files = readMessageFiles(data.files)
+        const text = data.userText || (files.length === 0 ? this.labels.attachmentOnly : '')
+        this.openTurn(data.turnId ?? '', text, files, data.turnNumber ?? 0, data.edited ?? false)
+      })
       on('run_started', (e) => {
         const data = frameData<{
           runId?: string
@@ -1468,6 +1488,7 @@ export class ChatStore {
           edited?: boolean
           fromUser?: boolean
           turnId?: string
+          files?: unknown
         }>(e.data, {})
         const turnId = data.turnId ?? ''
         // The turn is recorded before its run starts: a window that opened the chat in between has it
@@ -1488,8 +1509,9 @@ export class ChatStore {
         this.runId ??= data.runId ?? randomId()
         // A joined run goes on in the turn the transcript brought, from where the snapshot ends.
         if (!sentHere && !joined) {
-          const text = data.userText || (data.fromUser ? this.labels.attachmentOnly : '')
-          this.openTurn(turnId, text, data.turnNumber ?? 0, data.edited ?? false)
+          const files = readMessageFiles(data.files)
+          const text = data.userText || (data.fromUser && files.length === 0 ? this.labels.attachmentOnly : '')
+          this.openTurn(turnId, text, files, data.turnNumber ?? 0, data.edited ?? false)
         }
         this.dispatch({ type: 'START_RUN', runId: this.runId })
         this.setRun((s) => ({
@@ -2129,8 +2151,8 @@ export class ChatStore {
   }
 
   /**
-   * Opens the turn a run another window sent for answers: without its message, the answer would read
-   * as more of the turn before.
+   * Opens the turn of a message another window sent, when it is sent or when its run starts: without
+   * its message, the answer would read as more of the turn before.
    *
    * A turn of that number this window shows already, and every turn after it, is gone: its message
    * was sent in another wording or is answered again - or it is the turn of this very run, read with
@@ -2139,11 +2161,13 @@ export class ChatStore {
    *
    * @param turnId The id of the turn, which the message opening it is named by; empty where the server
    *   does not know the turn.
-   * @param userText What the bubble of the message says; empty for a turn no message opens.
+   * @param userText What the bubble of the message says; empty for a message with files only and for a
+   *   turn no message opens.
+   * @param files The files of the message.
    * @param turnNumber The number of the turn, from one; zero where the server does not know it, and
    *   then nothing is removed.
    */
-  private openTurn(turnId: string, userText: string, turnNumber: number, edited: boolean): void {
+  private openTurn(turnId: string, userText: string, files: MessageFile[], turnNumber: number, edited: boolean): void {
     const messages = this.state.messages
     const opening = this.openingOf(turnId)
     // While the conversation is read again, the messages are still those of the snapshot before.
@@ -2156,9 +2180,9 @@ export class ChatStore {
       this.setRun((snapshot) => ({ ...snapshot, measuredTokens: 0 }))
     }
     if (opening) return
-    if (userText) {
+    if (userText || files.length > 0) {
       const id = turnId ? userMessageId(turnId) : randomId()
-      this.dispatch({ type: 'ADD_USER', id, text: userText, edited: edited || undefined })
+      this.dispatch({ type: 'ADD_USER', id, text: userText, edited: edited || undefined, files })
     } else if (turnId) {
       this.dispatch({ type: 'ADD_NOTICE', id: wokenNoticeId(turnId), kind: 'lead_woken', detail: '' })
     }
@@ -2331,7 +2355,7 @@ export class ChatStore {
       const detail = await loadSession(this.dataUrl(), sessionId)
       // The user may have moved to another chat while this was in flight.
       if (this.state.sessionId !== sessionId) return
-      this.dispatch({ type: 'REPLACE', messages: turnsJsonToMessages(detail.turnsJson, detail.runs, this.labels.attachmentOnly) })
+      this.dispatch({ type: 'REPLACE', messages: this.transcriptOf(detail) })
     } catch {
       // Best effort: what is on screen is a turn of this conversation either way.
     }
@@ -2370,7 +2394,8 @@ export class ChatStore {
    * A send in a conversation that has no chat yet is what brings the chat into being; the
    * server creates it with the send, answers with its id and its title, and takes it back
    * again when the message could not be sent. A new message carries the files attached to it,
-   * once those on their way have arrived; an edited one carries none.
+   * once those on their way have arrived; an edited one keeps those of the message it replaces that
+   * `options.keepFiles` names.
    *
    * @returns whether the text left the composer.
    */
@@ -2390,6 +2415,13 @@ export class ChatStore {
     // host that counts turns would put the wrong number into every prompt.
     const outbound = composeOutboundText(text, options.contextTag?.({ messages: this.state.messages }))
     const sent = edit ? [] : this.state.draftAttachments
+    const original = edit ? this.state.messages.find((m) => m.id === edit.messageId) : undefined
+    const keepFiles = options.keepFiles
+    const files: MessageFile[] = edit
+      ? ((original?.type === 'user' && original.files) || []).filter(
+          (file) => !keepFiles || (file.fileId !== undefined && keepFiles.includes(file.fileId)),
+        )
+      : sent.map((file) => ({ name: file.fileName, mediaType: file.mimeType, size: file.size }))
     // What an edit takes away, to put back when the server refuses it; and whether a run was
     // already going, which a refused send must not end in the composer.
     const before = this.state.messages
@@ -2408,8 +2440,9 @@ export class ChatStore {
     this.dispatch({
       type: 'ADD_USER',
       id: messageId,
-      text: text || labels.attachmentOnly,
+      text: text || (files.length ? '' : labels.attachmentOnly),
       edited: options.edited,
+      files,
     })
     this.patch({ busy: true })
     this.setRun((s) => ({ ...s, busy: true }))
@@ -2431,7 +2464,7 @@ export class ChatStore {
     let answer: TurnAnswer
     try {
       answer = edit
-        ? await editSendTurn(this.command, edit.turnIndex, request)
+        ? await editSendTurn(this.command, edit.turnIndex, request, keepFiles)
         : await sendMessage(this.command, request)
     } catch (err) {
       this.sentAwaitingRun = false
@@ -2474,6 +2507,10 @@ export class ChatStore {
       return false
     }
     takeUnsent(unsentKey)
+    if (answer.files.length > 0) {
+      this.dispatch({ type: 'SET_FILES', id: messageId, files: answer.files })
+      if (this.pendingMessage?.type === 'user') this.pendingMessage = { ...this.pendingMessage, files: answer.files }
+    }
     const sessionId = answer.sessionId || active
     if (!active && sessionId) {
       // The chat this send created: in the list at once, with the title the server gave it; the
@@ -2514,10 +2551,7 @@ export class ChatStore {
     this.patch({
       sessionId: id,
       sessions: withTitle(this.state.sessions, id, detail.title),
-      messages: this.withPendingMessage(
-        turnsJsonToMessages(detail.turnsJson, detail.runs, this.labels.attachmentOnly),
-        Boolean(detail.inFlight),
-      ),
+      messages: this.withPendingMessage(this.transcriptOf(detail), Boolean(detail.inFlight)),
       feedback: detail.feedback ?? [],
       features: readFeatures(detail.features),
       // The switch shows the mode the server now runs this chat with, not the one the
@@ -2539,6 +2573,11 @@ export class ChatStore {
     }))
     // The run of the chat now open, applied now that the transcript it belongs to is on screen.
     if (runState) this.applyRunState(runState, { inFlight: Boolean(detail.inFlight) })
+  }
+
+  /** The messages of a chat that was read. */
+  private transcriptOf(detail: SessionDetail): ChatMessage[] {
+    return turnsJsonToMessages(detail.turnsJson, detail.runs, this.labels.attachmentOnly, detail.missingFiles)
   }
 
   /**
@@ -2602,10 +2641,18 @@ export class ChatStore {
           const result = await regenerateTurn(this.command, active, this.turnSettings)
           // The turn is gone server side; drop it here too and let the run rebuild it. The message is
           // the same one, so it keeps its mark of having been edited.
-          const edited = this.state.messages.some((m) => m.type === 'user' && m.id === messageId && m.edited)
+          const message = this.state.messages.find((m) => m.id === messageId)
+          const before = message?.type === 'user' ? message : undefined
+          const files = keepMissing(result.files, before?.files)
           this.dispatch({ type: 'REMOVE_FROM_USER', id: messageId })
           this.patch({ feedback: this.state.feedback.filter((entry) => entry.turnIndex !== turnIndex) })
-          this.dispatch({ type: 'ADD_USER', id: randomId(), text: result.text || labels.attachmentOnly, edited: edited || undefined })
+          this.dispatch({
+            type: 'ADD_USER',
+            id: randomId(),
+            text: result.text || (files.length ? '' : labels.attachmentOnly),
+            edited: before?.edited,
+            files,
+          })
           this.patch({ busy: true })
           this.setRun((snapshot) => ({ ...snapshot, busy: true, measuredTokens: 0 }))
         } catch (err) {

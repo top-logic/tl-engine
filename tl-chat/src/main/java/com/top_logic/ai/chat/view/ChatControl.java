@@ -23,12 +23,14 @@ import com.top_logic.ai.chat.api.AccountRuns;
 import com.top_logic.ai.chat.api.ApprovalChoice;
 import com.top_logic.ai.chat.api.ConversationFrames;
 import com.top_logic.ai.chat.api.ChatTranscripts;
+import com.top_logic.ai.chat.api.MessageFiles;
 import com.top_logic.ai.chat.api.DtoMapper;
 import com.top_logic.ai.chat.api.RunStateFrame;
 import com.top_logic.ai.chat.api.SendRefusal;
 import com.top_logic.ai.chat.api.messages.AttachmentUploadReply;
 import com.top_logic.ai.chat.api.messages.CancelReply;
 import com.top_logic.ai.chat.api.messages.ChatSendReply;
+import com.top_logic.ai.chat.api.messages.MessageFileDto;
 import com.top_logic.ai.chat.api.messages.ChatSessionDetailResponse;
 import com.top_logic.ai.chat.api.messages.ChatStatusReply;
 import com.top_logic.ai.chat.api.messages.PromptImprovedEvent;
@@ -138,8 +140,9 @@ import de.haumacher.msgbuf.json.JsonWriter;
  * improver ({@link #CMD_IMPROVE_PROMPT}); and it serves
  * what the browser reads ({@link #getDownloadData(String)}) from the {@code /react-api/data}
  * endpoint of the control: a chat's transcript under a key {@link #DATA_SESSION} or
- * {@link #DATA_SUBAGENT}, the run state of the chat on screen under {@link #DATA_RUN_STATE}, a screenshot under {@link #DATA_SCREENSHOT} and an archived web page
- * under {@link #DATA_ARCHIVED_PAGE}. Every one of them is checked against the acting account: a
+ * {@link #DATA_SUBAGENT}, the run state of the chat on screen under {@link #DATA_RUN_STATE}, a file
+ * of a message under {@link #DATA_FILE}, a screenshot under {@link #DATA_SCREENSHOT} and an archived
+ * web page under {@link #DATA_ARCHIVED_PAGE}. Every one of them is checked against the acting account: a
  * chat of another account and an id that names nothing are answered alike.
  * </p>
  */
@@ -243,6 +246,15 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 * @see ArchivedPageView
 	 */
 	public static final String DATA_ARCHIVED_PAGE = "archived-page";
+
+	/**
+	 * First part of the data key of a file of a message: {@code file/<file id>}, with the
+	 * {@link MessageFileDto#getFileId() id} the message names its file by.
+	 *
+	 * @see #getDownloadData(String)
+	 * @see #isAttachment(String, BinaryData)
+	 */
+	public static final String DATA_FILE = "file";
 
 	/**
 	 * Separator of the parts of a data key; each part after the first is URL-encoded.
@@ -1952,7 +1964,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		if (result.getTaskId() == null) {
 			return status(result.isBusy() ? STATUS_BUSY : STATUS_ERROR);
 		}
-		return status(STATUS_PROCESSING);
+		return status(STATUS_PROCESSING).setFiles(MessageFiles.describe(result.getFiles()));
 	}
 
 	private static ChatSendReply status(String status) {
@@ -2027,9 +2039,10 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 * <p>
 	 * A key is {@link #DATA_SESSION} or {@link #DATA_SUBAGENT}, answered with the transcript as
 	 * JSON ({@link ChatSessionDetailResponse}), {@link #DATA_SCREENSHOT}, answered with the
-	 * picture, or {@link #DATA_ARCHIVED_PAGE}, answered with the copy as an HTML page; each is
-	 * followed by the ids it names, each URL-encoded after a {@link #DATA_KEY_SEPARATOR}. An id that
-	 * is not encoded correctly names nothing.
+	 * picture, {@link #DATA_FILE}, answered with the file of a message, or
+	 * {@link #DATA_ARCHIVED_PAGE}, answered with the copy as an HTML page; each is followed by the ids
+	 * it names, each URL-encoded after a {@link #DATA_KEY_SEPARATOR}. An id that is not encoded
+	 * correctly names nothing.
 	 * </p>
 	 */
 	@Override
@@ -2052,6 +2065,9 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		}
 		if (DATA_ARCHIVED_PAGE.equals(parts[0]) && ids.length == 1) {
 			return archivedPage(person, ids[0]);
+		}
+		if (DATA_FILE.equals(parts[0]) && ids.length == 1) {
+			return MessageFiles.content(person, ids[0]);
 		}
 		ConversationRuntime runtime = _runtime;
 		if (DATA_RUN_STATE.equals(parts[0]) && ids.length == 1) {
@@ -2076,6 +2092,16 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		}
 		return BinaryDataFactory.createBinaryData(DtoMapper.toJson(data).getBytes(StandardCharsets.UTF_8),
 			CONTENT_TYPE_JSON);
+	}
+
+	/**
+	 * A file of a message is displayed by the browser only if it is a picture, see
+	 * {@link MessageFiles#isPicture(BinaryData)}: any other file, an HTML page or an SVG drawing for
+	 * example, would run with the origin of the application.
+	 */
+	@Override
+	public boolean isAttachment(String key, BinaryData data) {
+		return key != null && key.startsWith(DATA_FILE + DATA_KEY_SEPARATOR) && !MessageFiles.isPicture(data);
 	}
 
 	/**

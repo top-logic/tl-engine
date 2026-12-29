@@ -9,6 +9,7 @@ import type {
   InteractionEnd,
   InteractionOption,
   InteractionRequest,
+  MessageFile,
   NoticeKind,
   NoticeMessage,
   RunMeta,
@@ -27,7 +28,9 @@ function genId(): string {
 }
 
 export type ChatAction =
-  | { type: 'ADD_USER'; id: string; text: string; edited?: boolean }
+  | { type: 'ADD_USER'; id: string; text: string; edited?: boolean; files?: MessageFile[] }
+  /** The files of a message as the server stored them; one known as missing stays so. */
+  | { type: 'SET_FILES'; id: string; files: MessageFile[] }
   | { type: 'REMOVE_MESSAGE'; id: string }
   | { type: 'REMOVE_FROM_USER'; id: string }
   | { type: 'ADD_ASSISTANT'; id: string; text: string; isStreaming: boolean }
@@ -121,6 +124,13 @@ export function promptId(prompt: Prompt): string {
   return prompt.type === 'approval_request' ? prompt.approvalRequestId : prompt.requestId
 }
 
+/** The given files, those `known` says are missing marked so. */
+export function keepMissing(files: MessageFile[], known: MessageFile[] | undefined): MessageFile[] {
+  return files.map((file) =>
+    known?.some((item) => item.missing && item.fileId === file.fileId) ? { ...file, missing: true } : file,
+  )
+}
+
 export function chatReducer(messages: ChatMessage[], action: ChatAction): ChatMessage[] {
   switch (action.type) {
     case 'ADD_USER': {
@@ -130,9 +140,14 @@ export function chatReducer(messages: ChatMessage[], action: ChatAction): ChatMe
         text: action.text,
         timestamp: Date.now(),
         edited: action.edited,
+        ...(action.files?.length ? { files: action.files } : {}),
       }
       return [...messages, msg]
     }
+    case 'SET_FILES':
+      return messages.map((m) =>
+        m.type === 'user' && m.id === action.id ? { ...m, files: keepMissing(action.files, m.files) } : m,
+      )
     case 'REMOVE_MESSAGE':
       return messages.filter((m) => m.id !== action.id)
     case 'REMOVE_FROM_USER': {

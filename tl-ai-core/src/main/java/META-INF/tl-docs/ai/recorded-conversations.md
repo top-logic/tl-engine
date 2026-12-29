@@ -18,9 +18,11 @@ A turn (`tl.ai.execution:Turn`, table `AgentTurn`) belongs to its run (`Turn#exe
 | `inputTokens`, `outputTokens`, `thinkingTokens`, `cacheReadTokens`, `cacheWriteTokens` | what the turn billed |
 | `question`, `answer` | the text the user wrote and the text the agent answered |
 | `rating`, `ratingNote`, `ratedAt` | the user's rating of the answer (`tl.ai.execution:TurnRating`, `UP` or `DOWN`), the text written with it, and when |
-| `content` | the further parts of the turn (tool calls, thinking, system events, ...) as JSON |
+| `content` | the further parts of the turn (tool calls, thinking, system events, the files of the message, ...) as JSON |
 
 The derived attribute `AgentExecution#transcriptHtml` renders the turns of a run as a readable transcript. A reloaded chat rebuilds its conversation from the turns of the session's top-level runs (`AgentExecutionStore.conversationTurns`); the turns of a subagent's run are not part of the conversation.
+
+**Files.** The files a user sent with a message are `tl.ai.execution:AgentFile` objects in `AgentSession#files`. The turn records identifier, name, type and size of each (`Part.FilePart`), not the content. The transcript therefore still names a file that was deleted. The chat shows the files at the message, also after a reload ([attachments](doc:ai/chat-ui#attachments)).
 
 **Rating.** The thumbs of an answer in the chat write the rating to its turn (`ChatHistoryService.rate`, `AgentExecutionStore.rateTurn`): rating, note and time are set together, and withdrawing a rating clears all three. Regenerating an answer or editing an earlier message drops the turns that follow, with their ratings (`AgentExecutionStore.truncateConversation`).
 

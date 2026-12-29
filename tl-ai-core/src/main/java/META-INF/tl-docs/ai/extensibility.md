@@ -59,7 +59,7 @@ An object that does not exist, one the account may not read and, for a file para
 
 A `tl.ai.execution:AgentFile` is a file a user gives to the agent: its `name`, its content `file`, its `owner` and optionally `expiresAt`. `AgentFile.create(owner, name, file, expiresAt)` creates one in the caller's transaction. A client of the MCP endpoint creates one by [uploading a file](doc:ai/security/mcp-endpoint#files-the-client-sends-a-file-and-passes-its-id). Its id (`AgentFile:…`) is what the model passes to a tool with a file parameter, and as the value of a binary attribute to `updateObject` and `createObject`, see [files as values](doc:ai/security/object-tools#files-as-values).
 
-- **Access.** The owner alone reads and writes it, see [the shipped access policy](doc:ai/security/administration#the-shipped-access-policy-for-conversations).
+- **Access.** The owner reads and writes it. A file sent in a chat is also readable for everybody who may read the chat, and each of them can open and save it there ([attachments](doc:ai/chat-ui#attachments)). See [the shipped access policy](doc:ai/security/administration#the-shipped-access-policy-for-conversations).
 - **Expiry.** From `expiresAt` on, the file is answered like an unknown id, whether or not it has been deleted.
 - **Storage.** The table is not versioned, so the content of a deleted file leaves the database with the cleanup of the unversioned types.
 - **Referring to a file.** A reference of a versioned type to an `AgentFile` is stored in the unversioned link table. Declare it on the reference:

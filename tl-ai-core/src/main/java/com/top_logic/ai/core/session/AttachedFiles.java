@@ -6,7 +6,6 @@
 package com.top_logic.ai.core.session;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
@@ -40,9 +39,6 @@ import com.top_logic.basic.io.binary.BinaryDataSource;
 public final class AttachedFiles {
 
 	private static final String PDF_MEDIA_TYPE = "application/pdf";
-
-	/** How many bytes of a file are enough to recognize its {@link BinaryPerception#sniff(byte[]) type}. */
-	private static final int HEADER_BYTES = 16;
 
 	private AttachedFiles() {
 		// Static utility.
@@ -101,7 +97,7 @@ public final class AttachedFiles {
 	private static ContentPart content(BinaryData data, String fileId, String name, String declaredType)
 			throws IOException {
 		String mediaType =
-			ImageContent.normalizeMediaType(BinaryPerception.resolveContentType(header(data), declaredType));
+			ImageContent.normalizeMediaType(BinaryPerception.resolveContentType(BinaryPerception.header(data), declaredType));
 		boolean image = ImageContent.isAccepted(mediaType);
 		if (image || PDF_MEDIA_TYPE.equals(mediaType)) {
 			byte[] bytes = StreamUtilities.readStreamContents(data);
@@ -113,12 +109,6 @@ public final class AttachedFiles {
 			}
 		}
 		return new FileContent(fileId, name, mediaType, data.getSize());
-	}
-
-	private static byte[] header(BinaryData data) throws IOException {
-		try (InputStream in = data.getStream()) {
-			return in.readNBytes(HEADER_BYTES);
-		}
 	}
 
 }

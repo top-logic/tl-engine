@@ -450,8 +450,8 @@ export function TLChatConversation({ controlId }: TLCellProps) {
   )
 
   const onEditSend = useCallback(
-    (messageId: string, turnIndex: number, text: string): Promise<boolean> =>
-      actions.editSend(messageId, turnIndex, text),
+    (messageId: string, turnIndex: number, text: string, keepFiles?: string[]): Promise<boolean> =>
+      actions.editSend(messageId, turnIndex, text, { keepFiles }),
     [actions],
   )
   const onSend = useCallback(

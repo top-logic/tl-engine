@@ -141,6 +141,12 @@ const EN = {
   messageLargerThan: (limit: string) => `the files of one message may be at most ${limit} in all`,
   atMostFiles: (max: number) => `at most ${max} ${max === 1 ? 'file' : 'files'}`,
   removeFile: (name: string) => `Remove ${name}`,
+  /** The tooltip of a file of a message, which a click saves. */
+  downloadFile: (name: string) => `Download ${name}`,
+  /** The tooltip of a file of a message that was deleted or has expired. */
+  fileUnavailable: 'This file is no longer available.',
+  /** Stands for a file of a message whose name is not known. */
+  unnamedFile: 'File',
 
   contextUsage: 'Context usage',
   contextFull: (percent: string) => `${percent} full`,
@@ -497,6 +503,9 @@ const DE: Bundle = {
   messageLargerThan: (limit: string) => `die Dateien einer Nachricht dürfen zusammen höchstens ${limit} groß sein`,
   atMostFiles: (max: number) => `höchstens ${max} ${max === 1 ? 'Datei' : 'Dateien'}`,
   removeFile: (name: string) => `${name} entfernen`,
+  downloadFile: (name: string) => `${name} herunterladen`,
+  fileUnavailable: 'Diese Datei ist nicht mehr verfügbar.',
+  unnamedFile: 'Datei',
 
   contextUsage: 'Kontextnutzung',
   contextFull: (percent: string) => `${percent} belegt`,

@@ -5,6 +5,8 @@
  */
 package com.top_logic.ai.core.tools.perception;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.Charset;
 import java.nio.charset.IllegalCharsetNameException;
 import java.nio.charset.StandardCharsets;
@@ -15,6 +17,7 @@ import java.util.Locale;
 import com.top_logic.ai.tool.api.ToolContent;
 import com.top_logic.ai.tool.api.UntrustedEnvelope;
 import com.top_logic.ai.core.message.ImageContent;
+import com.top_logic.basic.io.binary.BinaryData;
 
 /**
  * Turns stored bytes into something a model can actually perceive.
@@ -88,6 +91,9 @@ public final class BinaryPerception {
 	 * </p>
 	 */
 	public static final int MAX_PDF_BYTES = (int) base64Length(MAX_SOURCE_BYTES);
+
+	/** How many bytes of a file are enough to {@link #sniff(byte[]) recognize} its type. */
+	private static final int HEADER_BYTES = 16;
 
 	private BinaryPerception() {
 		// Static utility.
@@ -275,6 +281,15 @@ public final class BinaryPerception {
 		}
 		String sniffed = sniff(data);
 		return sniffed != null ? sniffed : "application/octet-stream";
+	}
+
+	/**
+	 * The start of the given content, as much of it as {@link #sniff(byte[])} needs.
+	 */
+	public static byte[] header(BinaryData data) throws IOException {
+		try (InputStream in = data.getStream()) {
+			return in.readNBytes(HEADER_BYTES);
+		}
 	}
 
 	/**

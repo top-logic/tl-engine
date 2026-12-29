@@ -189,6 +189,7 @@ public final class ChatTranscripts {
 			}
 			turns = conv.getTurns();
 			response.setTurnsJson(serializeTurns(turns));
+			response.setMissingFiles(MessageFiles.missing(session, person, turns));
 			describeLastPrompt(response, turns);
 			describeRuns(response, runs, turns);
 		}

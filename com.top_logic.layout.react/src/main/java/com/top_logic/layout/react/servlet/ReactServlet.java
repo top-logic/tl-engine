@@ -347,13 +347,22 @@ public class ReactServlet extends TopLogicServlet {
 		}
 
 		String key = request.getParameter(DataProvider.KEY_PARAM);
-		BinaryData data = ((DataProvider) control).getDownloadData(key);
+		sendItem(response, (DataProvider) control, key);
+	}
+
+	/**
+	 * Sends the item of the given control with the given key, as an attachment if the control
+	 * {@link DataProvider#isAttachment(String, BinaryData) demands} it.
+	 */
+	static void sendItem(HttpServletResponse response, DataProvider control, String key) throws IOException {
+		BinaryData data = control.getDownloadData(key);
 		if (data == null) {
 			response.setStatus(HttpServletResponse.SC_NOT_FOUND);
 			return;
 		}
 
-		URI directDownloadUrl = DirectDownload.getDirectDownloadUrl(data, false);
+		boolean attachment = control.isAttachment(key, data);
+		URI directDownloadUrl = DirectDownload.getDirectDownloadUrl(data, attachment);
 		if (directDownloadUrl != null) {
 			// The browser fetches the content from the storage. The target URL expires soon, so the
 			// redirect must not be cached.
@@ -362,6 +371,9 @@ public class ReactServlet extends TopLogicServlet {
 			return;
 		}
 
+		if (attachment) {
+			ContentDisposition.setAttachment(response, data.getName());
+		}
 		sendData(response, data);
 	}
 

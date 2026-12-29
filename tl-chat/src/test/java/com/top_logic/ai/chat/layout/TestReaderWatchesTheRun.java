@@ -175,7 +175,8 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 
 		List<Turn> turns = runtime.chatState(anna).log().turns();
 		assertEquals("The reader is told which turn the run answers.",
-			new ChatEventHandler.AnsweredTurn(turns.get(turns.size() - 1).id(), "Erkläre es.", turns.size(), false, true),
+			new ChatEventHandler.AnsweredTurn(turns.get(turns.size() - 1).id(), "Erkläre es.", turns.size(), false, true,
+				List.of()),
 			bens._answeredTurn);
 		Part.TextPart recorded = turns.get(turns.size() - 1).assistantParts().stream()
 			.filter(Part.TextPart.class::isInstance).map(Part.TextPart.class::cast).findFirst().orElseThrow();

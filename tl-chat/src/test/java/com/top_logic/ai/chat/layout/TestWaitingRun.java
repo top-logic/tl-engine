@@ -10,9 +10,14 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import junit.framework.Test;
 
+import com.top_logic.ai.chat.api.ChatEventHandler;
+import com.top_logic.ai.chat.api.Observers;
+import com.top_logic.ai.chat.api.messages.MessageCompleteEvent;
+import com.top_logic.ai.chat.api.messages.ProviderErrorEvent;
 import com.top_logic.ai.chat.backend.BackendFeatures;
 import com.top_logic.ai.chat.backend.BackendTurn;
 import com.top_logic.ai.chat.backend.ConversationBackend;
@@ -117,6 +122,57 @@ public class TestWaitingRun extends AbstractChatFilesTest {
 			worker.release();
 			awaitIdle(lost);
 		}
+	}
+
+	/**
+	 * The windows of the chat are told the message with its files while it waits, also if its run never
+	 * starts, and a window that opens the chat now reads both.
+	 */
+	public void testOtherWindowsGetTheWaitingMessage() throws Exception {
+		List<ChatEventHandler.AnsweredTurn> sent = new CopyOnWriteArrayList<>();
+		ChatEventHandler window = new ChatEventHandler() {
+			@Override
+			public boolean isActive() {
+				return true;
+			}
+
+			@Override
+			public void onEvent(AgentEvent event) {
+				// Not of interest here.
+			}
+
+			@Override
+			public void sendMessageSent(AnsweredTurn message) {
+				sent.add(message);
+			}
+
+			@Override
+			public void sendMessageComplete(MessageCompleteEvent event) {
+				// Not of interest here.
+			}
+
+			@Override
+			public void sendProviderError(ProviderErrorEvent event) {
+				// Not of interest here.
+			}
+		};
+		Observers.register(runtime(), window);
+		try (BusyWorker worker = new BusyWorker()) {
+			sendWaiting();
+
+			assertEquals(List.of(new ChatEventHandler.AnsweredTurn(recordedTurn(), "Look", 1, false, true, filesOf(0))),
+				sent);
+			assertEquals(storedIds(), sent.get(0).files().stream().map(Part.FilePart::fileId).toList());
+			assertNotNull(_driver.data(_conversation,
+				ChatControl.DATA_FILE + ChatControl.DATA_KEY_SEPARATOR + storedIds().get(0)));
+
+			command(ChatControl.CMD_CANCEL, Map.of());
+			worker.release();
+			awaitIdle();
+		} finally {
+			Observers.unregister(window);
+		}
+		assertEquals(1, sent.size());
 	}
 
 	/** Stopped with the stop button while it waits: one cancelled run, and the model is not asked. */

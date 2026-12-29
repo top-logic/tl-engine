@@ -5,6 +5,8 @@
  */
 package com.top_logic.ai.chat.api;
 
+import java.util.List;
+
 import com.top_logic.ai.chat.api.messages.InteractionResolvedEvent;
 import com.top_logic.ai.chat.api.messages.MessageCompleteEvent;
 import com.top_logic.ai.chat.api.messages.ProviderErrorEvent;
@@ -15,6 +17,7 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.agent.event.AgentEvent;
 import com.top_logic.ai.core.agent.event.AgentEventListener;
+import com.top_logic.ai.core.session.Part;
 import com.top_logic.ai.core.session.Turn;
 
 /**
@@ -91,11 +94,14 @@ public interface ChatEventHandler extends AgentEventListener {
 	 *        Whether the message is an {@link Turn#edited() edited} one.
 	 * @param fromUser
 	 *        Whether a message of the user started the turn.
+	 * @param files
+	 *        The files of the message.
 	 */
-	record AnsweredTurn(String turnId, String userText, int turnNumber, boolean edited, boolean fromUser) {
+	record AnsweredTurn(String turnId, String userText, int turnNumber, boolean edited, boolean fromUser,
+			List<Part.FilePart> files) {
 
 		/** The turn of a run of which no turn is known. */
-		public static final AnsweredTurn UNKNOWN = new AnsweredTurn("", "", 0, false, false);
+		public static final AnsweredTurn UNKNOWN = new AnsweredTurn("", "", 0, false, false, List.of());
 
 	}
 
@@ -119,6 +125,26 @@ public interface ChatEventHandler extends AgentEventListener {
 	 */
 	default void onRunStarted(AgentEvent.RunStarted started, AnsweredTurn turn) {
 		onEvent(started);
+	}
+
+	/**
+	 * Delivers a message of the user that was just sent into the conversation, from any window. Its run
+	 * has not started yet.
+	 *
+	 * <p>
+	 * Called on the thread of the send. Must not block.
+	 * </p>
+	 *
+	 * <p>
+	 * Default: nothing. A chat UI that does not show it gets the message with the start of its run, see
+	 * {@link #onRunStarted(AgentEvent.RunStarted, AnsweredTurn)}.
+	 * </p>
+	 *
+	 * @param message
+	 *        The turn the message opens.
+	 */
+	default void sendMessageSent(AnsweredTurn message) {
+		// Shown with the start of its run.
 	}
 
 	/**

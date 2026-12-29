@@ -12,7 +12,10 @@ import junit.framework.TestCase;
 
 import jakarta.servlet.http.HttpServletResponse;
 
+import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
+import com.top_logic.layout.react.DataProvider;
+import com.top_logic.layout.servlet.ContentDisposition;
 import com.top_logic.layout.servlet.RecordingResponse;
 import com.top_logic.layout.servlet.TestContentDelivery;
 
@@ -21,6 +24,8 @@ import com.top_logic.layout.servlet.TestContentDelivery;
  * the headers every response of the data endpoint carries, and the way a failure is passed on.
  */
 public class TestSendData extends TestCase {
+
+	private static final String KEY = "item";
 
 	private final RecordingResponse _recorder = new RecordingResponse();
 
@@ -47,6 +52,54 @@ public class TestSendData extends TestCase {
 		assertEquals("nosniff", _recorder.header("X-Content-Type-Options"));
 		assertEquals("no-store", _recorder.header("Cache-Control"));
 		assertEquals(ReactServlet.DOCUMENT_POLICY, _recorder.header("Content-Security-Policy"));
+	}
+
+	/**
+	 * An item the control wants saved is announced as an attachment, its name encoded so that it
+	 * cannot add a header or a parameter.
+	 */
+	public void testAttachment() throws IOException {
+		byte[] page = "<script>alert(1)</script>".getBytes(StandardCharsets.UTF_8);
+		String name = "Übersicht\"; filename=x.exe\r\nX-Evil: 1.html";
+		ReactServlet.sendItem(_recorder.response(),
+			provider(BinaryDataFactory.createBinaryData(page, "text/html", name), true), KEY);
+
+		String disposition = _recorder.header(ContentDisposition.HEADER);
+		assertEquals(ContentDisposition.attachment(name), disposition);
+		assertTrue(disposition, disposition.startsWith("attachment; "));
+		assertFalse(disposition, disposition.contains("\r") || disposition.contains("\n"));
+		assertEquals("nosniff", _recorder.header("X-Content-Type-Options"));
+		assertEquals(ReactServlet.DOCUMENT_POLICY, _recorder.header("Content-Security-Policy"));
+		assertEquals(page.length, _recorder.body().length);
+	}
+
+	/**
+	 * Any other item is sent without a disposition: the browser displays it.
+	 */
+	public void testInline() throws IOException {
+		ReactServlet.sendItem(_recorder.response(),
+			provider(BinaryDataFactory.createBinaryData(new byte[] { 1 }, "image/png", "a.png"), false), KEY);
+
+		assertNull(_recorder.header(ContentDisposition.HEADER));
+		assertEquals("image/png", _recorder.header(RecordingResponse.CONTENT_TYPE));
+		assertEquals("nosniff", _recorder.header("X-Content-Type-Options"));
+	}
+
+	private static DataProvider provider(BinaryData data, boolean attachment) {
+		return new DataProvider() {
+			@Override
+			public BinaryData getDownloadData(String key) {
+				assertEquals(KEY, key);
+				return data;
+			}
+
+			@Override
+			public boolean isAttachment(String key, BinaryData item) {
+				assertEquals(KEY, key);
+				assertSame(data, item);
+				return attachment;
+			}
+		};
 	}
 
 	/**

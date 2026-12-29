@@ -22,6 +22,7 @@ import type { CitationRender, MessageAction } from './extensions'
 import { tokensBreakdown, tokensText } from './context-usage'
 import { DisclosureHead } from './disclosure-head'
 import { Markdown } from './markdown'
+import { MessageFiles } from './message-files'
 import { formatMoney } from './money'
 import { sameFields, sameItems, sameMembers, useStable } from './use-stable'
 import { AnswerSources, citedSources } from './sources'
@@ -41,6 +42,7 @@ import type {
   InteractionEnd,
   InteractionRequest,
   MessageFeedback,
+  MessageFile,
   NoticeKind,
   NoticeMessage,
   Rating,
@@ -245,11 +247,13 @@ export function ReferenceTokenView({ token }: { token: ReferenceToken }) {
  * A message the user sent, editable in place.
  *
  * Editing happens in the bubble itself and changes nothing until it is sent: the text is the
- * user's to try out, and a cancelled edit leaves the conversation - including every answer that
- * came after it - exactly as it was. Only a send truncates the conversation and asks again.
+ * user's to try out, a cross takes one of its files off, and a cancelled edit leaves the
+ * conversation - including every answer that came after it - exactly as it was. Only a send truncates
+ * the conversation and asks again.
  */
 function UserTurn({
   text,
+  files = [],
   edited,
   labels,
   editing,
@@ -258,17 +262,25 @@ function UserTurn({
   onSubmitEdit,
 }: {
   text: string
+  files?: MessageFile[]
   edited?: boolean
   labels: Labels
   editing: boolean
   onStartEdit?: () => void
   onCancelEdit: () => void
-  onSubmitEdit: (text: string) => void
+  /** Sends the edited message with those of its files that stay. */
+  onSubmitEdit: (text: string, files: MessageFile[]) => void
 }) {
   const own = withoutContextPrefix(text)
   const [draft, setDraft] = useState(own)
+  /** The identifiers of the files taken off in the edit under way. */
+  const [removed, setRemoved] = useState<string[]>([])
   const Button = usePart('Button')
   const area = useRef<TokenInputHandle>(null)
+
+  useEffect(() => {
+    if (editing) setRemoved([])
+  }, [editing])
 
   useEffect(() => {
     if (!editing) return
@@ -277,10 +289,11 @@ function UserTurn({
   }, [editing, own])
 
   if (editing) {
+    const kept = files.filter((file) => file.fileId === undefined || !removed.includes(file.fileId))
+    // The server refuses a message with neither text nor files.
+    const empty = !draft.trim() && kept.length === 0
     const submit = () => {
-      const next = draft.trim()
-      if (!next) return
-      onSubmitEdit(next)
+      if (!empty) onSubmitEdit(draft.trim(), kept)
     }
     return (
       <div className="turn turn-user">
@@ -304,13 +317,22 @@ function UserTurn({
               }
             }}
           />
+          <MessageFiles
+            files={kept}
+            labels={labels}
+            onRemove={(file) => {
+              if (file.fileId !== undefined) setRemoved([...removed, file.fileId])
+              // The pressed cross is gone; the edit goes on in the text.
+              area.current?.focus()
+            }}
+          />
           <div className="bubble-user-edit-actions">
             <Button label={labels.cancel} display="label-only" appearance="ghost" onClick={onCancelEdit} />
             <Button
               label={labels.send}
               display="label-only"
               appearance="primary"
-              disabled={!draft.trim()}
+              disabled={empty}
               onClick={submit}
             />
           </div>
@@ -324,6 +346,7 @@ function UserTurn({
       <div className="bubble-user">
         <div className="bubble-user-text">
           <UserText text={own} />
+          <MessageFiles files={files} labels={labels} />
         </div>
         {edited ? <span className="bubble-user-edited">{labels.editedMarker}</span> : null}
         {onStartEdit ? (
@@ -1409,6 +1432,11 @@ function sameCards(a: SubagentCardModel[] | undefined, b: SubagentCardModel[] | 
   return a.length === b.length && a.every((card, index) => sameFields(card, b[index]))
 }
 
+/** The identifiers of the files that stay on an edited message; `undefined` for one that had none. */
+function keepFiles(all: MessageFile[] | undefined, kept: MessageFile[]): string[] | undefined {
+  return all?.length ? kept.flatMap((file) => (file.fileId === undefined ? [] : [file.fileId])) : undefined
+}
+
 /** A turn the messages still group into as before, so that its memo holds. */
 function sameTurn(a: RunTurn, b: RunTurn): boolean {
   return a.id === b.id && a.index === b.index && a.user === b.user && sameItems(a.events, b.events)
@@ -1457,7 +1485,8 @@ export const Thread = React.memo(function Thread({
   labels: Labels
   language: Language
   effort: string
-  onEditSend: (messageId: string, turnIndex: number, text: string) => Promise<boolean>
+  /** Sends an edited message; `keepFiles` names those of its files that stay, for a message that has any. */
+  onEditSend: (messageId: string, turnIndex: number, text: string, keepFiles?: string[]) => Promise<boolean>
   onRegenerate: (messageId: string, turnIndex: number) => void
   onRate: (turnIndex: number, rating: Rating, note?: string) => void
   title: string
@@ -1563,14 +1592,15 @@ export const Thread = React.memo(function Thread({
                   {user ? (
                     <UserTurn
                       text={user.text}
+                      files={user.files}
                       edited={user.edited}
                       labels={labels}
                       editing={editingId === user.id}
                       onStartEdit={busy || !canEdit ? undefined : () => setEditingId(user.id)}
                       onCancelEdit={() => setEditingId(null)}
-                      onSubmitEdit={(text) => {
+                      onSubmitEdit={(text, files) => {
                         setEditingId(null)
-                        void onEditSend(user.id, turn.index, text)
+                        void onEditSend(user.id, turn.index, text, keepFiles(user.files, files))
                       }}
                     />
                   ) : null}

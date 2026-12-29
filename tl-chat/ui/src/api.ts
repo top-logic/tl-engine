@@ -8,6 +8,7 @@ import type {
   ChatMessage,
   ContextComposition,
   DraftAttachment,
+  MessageFile,
   InteractionOption,
   SessionSummary,
   SignInPrompt,
@@ -140,6 +141,9 @@ export const DATA_SCREENSHOT = 'screenshot'
 /** First part of the data key of an archived web page. Must match `ChatControl#DATA_ARCHIVED_PAGE`. */
 export const DATA_ARCHIVED_PAGE = 'archived-page'
 
+/** First part of the data key of a file of a message. Must match `ChatControl#DATA_FILE`. */
+export const DATA_FILE = 'file'
+
 /** Separator of the parts of a data key. Must match `ChatControl#DATA_KEY_SEPARATOR`. */
 export const DATA_KEY_SEPARATOR = '/'
 
@@ -167,6 +171,11 @@ const SCREENSHOT_REFERENCE = /\/screenshot\/([A-Za-z0-9_-]+)$/
 export function screenshotHref(dataUrl: string, src: string): string | null {
   const id = SCREENSHOT_REFERENCE.exec(src)?.[1]
   return id && dataUrl ? dataHref(dataUrl, dataKey(DATA_SCREENSHOT, id)) : null
+}
+
+/** Where the chat element reads the file of a message with the given identifier. */
+export function fileHref(dataUrl: string, fileId: string): string {
+  return dataHref(dataUrl, dataKey(DATA_FILE, fileId))
 }
 
 /** The start of the reference of an archived copy (`PageArchive#reference`). */
@@ -245,6 +254,8 @@ export interface SessionDetail {
   inFlight?: { streamedChars?: number }
   /** Which functions beyond sending this conversation supports; read with `readFeatures`. */
   features?: Partial<ConversationFeatures>
+  /** The identifiers of the files named in `turnsJson` the account cannot read. */
+  missingFiles?: string[]
 }
 
 /** Reads the transcript of a chat the element's control shows. */
@@ -342,6 +353,9 @@ export const FIELD_FEATURES = 'features'
  * `messages.proto`).
  */
 export const FIELD_REMOVED_TURNS = 'removedTurns'
+
+/** Field of a send's answer: the stored files of the message. Must match `ChatSendReply.files`. */
+export const FIELD_FILES = 'files'
 
 /** Field of the answer: the message sent again. Must match `ChatSendReply.text` (chat `messages.proto`). */
 export const FIELD_TEXT = 'text'
@@ -458,6 +472,8 @@ export interface TurnAnswer {
   removedTurns: number
   /** The message a regenerate sent again. */
   text: string
+  /** The stored files of the message. */
+  files: MessageFile[]
 }
 
 function settingsArgs(settings: TurnSettings): Record<string, unknown> {
@@ -498,7 +514,22 @@ async function turn(command: ChatCommand, name: string, args: Record<string, unk
     features: (answer?.[FIELD_FEATURES] ?? undefined) as Partial<ConversationFeatures> | undefined,
     removedTurns: typeof removed === 'number' ? removed : 0,
     text: typeof text === 'string' ? text : '',
+    files: readMessageFiles(answer?.[FIELD_FILES]),
   }
+}
+
+/** A list of `MessageFileDto` (chat `messages.proto`); empty for anything that is no list. */
+export function readMessageFiles(data: unknown): MessageFile[] {
+  if (!Array.isArray(data)) return []
+  return data
+    .filter((item): item is Record<string, unknown> => item != null && typeof item === 'object')
+    .map((item) => ({
+      fileId: String(item.fileId ?? ''),
+      name: String(item.name ?? ''),
+      mediaType: String(item.mediaType ?? ''),
+      size: Number(item.size ?? 0),
+    }))
+    .filter((item) => item.fileId !== '')
 }
 
 /**
@@ -661,6 +692,12 @@ export interface RunState {
  * does. Must match `ConversationFrames#RUN_WAITING`.
  */
 export const FRAME_RUN_WAITING = 'run_waiting'
+
+/**
+ * The frame that brings a message that was sent, ahead of its run. Must match
+ * `ConversationFrames#MESSAGE_SENT`.
+ */
+export const FRAME_MESSAGE_SENT = 'message_sent'
 
 /** Where a send's run waits for a free worker, as its {@link FRAME_RUN_WAITING} frame states it. */
 export interface RunWaiting {
@@ -1105,6 +1142,8 @@ interface PersistedPart {
   type: string
   timestamp: number
   textData?: { text: string; citations?: import('./types').Citation[] }
+  /** The file of a part of type `file` (`FilePartDto`), read with `readMessageFiles`. */
+  fileData?: unknown
   thinkingData?: { text: string }
   toolCallData?: {
     toolName: string
@@ -1344,13 +1383,15 @@ export function wokenNoticeId(turnId: string): string {
  * the line of a woken lead -, whatever else there is to show of it: the position of a turn on screen
  * is how an edit or a rating names it to the server, so a turn without one would shift all after it.
  *
- * @param attachmentOnly What stands in the bubble of a message without text, whose attachments are
- *   not recorded; the window it was sent from shows the same.
+ * @param attachmentOnly What stands in the bubble of a message without text of which no file is
+ *   recorded.
+ * @param missingFiles The identifiers of the files the reader cannot read.
  */
 export function turnsJsonToMessages(
   turnsJson: string | undefined,
   runs?: RecordedRun[],
   attachmentOnly = '',
+  missingFiles: string[] = [],
 ): ChatMessage[] {
   if (!turnsJson) return []
   let turns: PersistedTurn[]
@@ -1366,12 +1407,16 @@ export function turnsJsonToMessages(
       .map((p) => p.textData!.text)
       .join('\n')
     if (turn.userParts?.length) {
+      const files = readMessageFiles(turn.userParts.map((p) => p.fileData)).map((file) =>
+        missingFiles.includes(file.fileId!) ? { ...file, missing: true } : file,
+      )
       msgs.push({
         type: 'user',
         id: userMessageId(turn.id),
-        text: userText || attachmentOnly,
+        text: userText || (files.length ? '' : attachmentOnly),
         timestamp: turn.timestamp,
         ...(turn.edited ? { edited: true } : {}),
+        ...(files.length ? { files } : {}),
       })
     } else {
       // Started by subagents reporting back, not by the user: drawn as the live wake line is, also

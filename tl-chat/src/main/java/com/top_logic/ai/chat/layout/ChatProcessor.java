@@ -930,6 +930,11 @@ public class ChatProcessor {
 			// From here on the message is in the conversation, and its run answers it.
 			started = true;
 
+			ChatEventHandler.AnsweredTurn sent = answeredTurn(state.getMessage());
+			for (ChatEventHandler handler : runtime.handlers()) {
+				handler.sendMessageSent(sent);
+			}
+
 			// A stop while the run waits takes the notice down at once; the run itself ends when a
 			// worker takes it and finds the token cancelled.
 			Future<?> waiting = future;
@@ -941,7 +946,7 @@ public class ChatProcessor {
 			if (waker != null) {
 				waker.userSent();
 			}
-			return SendResult.ok(taskId, removedTurns);
+			return SendResult.ok(taskId, removedTurns, sent.files());
 		} catch (ChatRunExecutor.NoRoom ex) {
 			// The pre-check above said there was room and another request took it in between.
 			Logger.info("Chat run refused for '" + userName + "': " + ex.getMessage(), ChatProcessor.class);
@@ -1533,7 +1538,10 @@ public class ChatProcessor {
 	 * it.
 	 */
 	private static ChatEventHandler.AnsweredTurn answeredTurn(ConversationLog log) {
-		Turn turn = log.currentTurn();
+		return answeredTurn(log.currentTurn());
+	}
+
+	private static ChatEventHandler.AnsweredTurn answeredTurn(Turn turn) {
 		if (turn == null) {
 			return ChatEventHandler.AnsweredTurn.UNKNOWN;
 		}
@@ -1543,7 +1551,7 @@ public class ChatProcessor {
 			.filter(text -> !text.isEmpty())
 			.collect(Collectors.joining("\n"));
 		return new ChatEventHandler.AnsweredTurn(turnId(turn), userText, turn.turnNumber(), turn.edited(),
-			!turn.userParts().isEmpty());
+			!turn.userParts().isEmpty(), filesOf(turn));
 	}
 
 	/**
@@ -2467,11 +2475,14 @@ public class ChatProcessor {
 
 		private final int _removedTurns;
 
-		private SendResult(String taskId, boolean busy, ResKey reason, int removedTurns) {
+		private final List<Part.FilePart> _files;
+
+		private SendResult(String taskId, boolean busy, ResKey reason, int removedTurns, List<Part.FilePart> files) {
 			_taskId = taskId;
 			_busy = busy;
 			_reason = reason;
 			_removedTurns = removedTurns;
+			_files = files;
 		}
 
 		/**
@@ -2481,9 +2492,11 @@ public class ChatProcessor {
 		 *        The task ID.
 		 * @param removedTurns
 		 *        See {@link #getRemovedTurns()}.
+		 * @param files
+		 *        See {@link #getFiles()}.
 		 */
-		public static SendResult ok(String taskId, int removedTurns) {
-			return new SendResult(taskId, false, null, removedTurns);
+		public static SendResult ok(String taskId, int removedTurns, List<Part.FilePart> files) {
+			return new SendResult(taskId, false, null, removedTurns, files);
 		}
 
 		/**
@@ -2491,12 +2504,12 @@ public class ChatProcessor {
 		 * stored. The conversation is unchanged.
 		 */
 		public static SendResult failed() {
-			return new SendResult(null, false, null, 0);
+			return new SendResult(null, false, null, 0, List.of());
 		}
 
 		/** Creates a busy send result (AI is already processing). */
 		public static SendResult busy() {
-			return new SendResult(null, true, null, 0);
+			return new SendResult(null, true, null, 0, List.of());
 		}
 
 		/**
@@ -2511,7 +2524,7 @@ public class ChatProcessor {
 		 *        Why there is no room, the sentence the client shows.
 		 */
 		public static SendResult rejected(ResKey reason) {
-			return new SendResult(null, false, reason, 0);
+			return new SendResult(null, false, reason, 0, List.of());
 		}
 
 		/** The task ID if successful; null otherwise. */
@@ -2522,6 +2535,11 @@ public class ChatProcessor {
 		/** How many turns were removed because the message took their place; <code>0</code> for none. */
 		public int getRemovedTurns() {
 			return _removedTurns;
+		}
+
+		/** The stored files of the message that was sent. */
+		public List<Part.FilePart> getFiles() {
+			return _files;
 		}
 
 		/** Whether the send was rejected because AI is already processing. */

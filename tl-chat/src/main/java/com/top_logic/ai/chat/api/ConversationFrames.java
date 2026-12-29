@@ -32,6 +32,7 @@ import com.top_logic.ai.chat.api.messages.ProviderErrorEvent;
 import com.top_logic.ai.chat.api.messages.RetryScheduledEvent;
 import com.top_logic.ai.chat.api.messages.RunCompletedEvent;
 import com.top_logic.ai.chat.api.messages.RunStartedEvent;
+import com.top_logic.ai.chat.api.messages.MessageSentEvent;
 import com.top_logic.ai.chat.api.messages.RunWaitingEvent;
 import com.top_logic.ai.chat.api.messages.SubagentMessageDto;
 import com.top_logic.ai.chat.api.messages.SubagentMessagesReadEvent;
@@ -113,6 +114,7 @@ import de.haumacher.msgbuf.json.JsonWriter;
  * Frame types emitted:
  * </p>
  * <ul>
+ * <li>{@link #MESSAGE_SENT} - A message was sent, its run has not started yet</li>
  * <li>{@code run_started}, {@code run_completed} - Run lifecycle</li>
  * <li>{@code turn_started}, {@code turn_completed} - Turn lifecycle</li>
  * <li>{@code text_delta}, {@code thinking_delta} - LLM streaming</li>
@@ -130,6 +132,9 @@ import de.haumacher.msgbuf.json.JsonWriter;
  * </ul>
  */
 public class ConversationFrames implements ChatEventHandler {
+
+	/** Name of the frame that brings a message that was sent, see {@link #sendMessageSent(AnsweredTurn)}. */
+	public static final String MESSAGE_SENT = "message_sent";
 
 	/** Name of the frame that says that a run started. */
 	public static final String RUN_STARTED = "run_started";
@@ -612,6 +617,16 @@ public class ConversationFrames implements ChatEventHandler {
 	}
 
 	@Override
+	public void sendMessageSent(AnsweredTurn message) {
+		enqueue(MESSAGE_SENT, DtoMapper.toJson(MessageSentEvent.create()
+			.setTurnId(message.turnId())
+			.setUserText(message.userText())
+			.setTurnNumber(message.turnNumber())
+			.setEdited(message.edited())
+			.setFiles(MessageFiles.describe(message.files()))));
+	}
+
+	@Override
 	public void sendRunWaiting(RunWaitingEvent event) {
 		enqueue(RUN_WAITING, DtoMapper.toJson(event));
 	}
@@ -1038,7 +1053,8 @@ public class ConversationFrames implements ChatEventHandler {
 			.setTurnNumber(turn.turnNumber())
 			.setEdited(turn.edited())
 			.setFromUser(turn.fromUser())
-			.setTurnId(turn.turnId())));
+			.setTurnId(turn.turnId())
+			.setFiles(MessageFiles.describe(turn.files()))));
 	}
 
 	private int usedTokens() {

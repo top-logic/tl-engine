@@ -388,6 +388,29 @@ export function useTLDataUrl(): string {
   return TL_DATA_URL
 }
 
+/** The files saved with `downloadBlob`, in order. */
+const savedFiles: { url: string; fileName: string }[] = []
+
+/** Whether `downloadBlob` gets the data. */
+let downloads = true
+
+/** The files saved so far. */
+export function tlSavedFiles(): { url: string; fileName: string }[] {
+  return savedFiles
+}
+
+/** Forgets the saved files and sets whether the server answers the next ones. */
+export function resetTLDownloads(answers = true): void {
+  savedFiles.length = 0
+  downloads = answers
+}
+
+/** See `downloadBlob` of the real bridge; records the file instead of saving it. */
+export async function downloadBlob(url: string, fileName: string): Promise<boolean> {
+  if (downloads) savedFiles.push({ url, fileName })
+  return downloads
+}
+
 /** Ends the fill chain, which a test has no layout for: renders the children as they are. */
 export function FillBarrier({ children }: { children?: RealReact.ReactNode }) {
   return RealReact.createElement(RealReact.Fragment, null, children)

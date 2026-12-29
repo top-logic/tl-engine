@@ -814,3 +814,72 @@ describe('a tooltip still loading', () => {
     expect(shownTooltip()).toBeNull();
   });
 });
+
+describe('a drag', () => {
+  /** A drag starts at the given element. */
+  async function startDrag(source: Element) {
+    await act(async () => {
+      source.dispatchEvent(new MouseEvent('dragstart', { bubbles: true, cancelable: true }));
+    });
+  }
+
+  /** The pointer moves over the given element. */
+  function move(element: Element, pointerType = 'mouse') {
+    const event = new MouseEvent('pointermove', { bubbles: true });
+    Object.defineProperty(event, 'pointerType', { value: pointerType });
+    element.dispatchEvent(event);
+  }
+
+  it('closes the open tooltip', async () => {
+    const source = label(LABEL, 'text:Source', false);
+    hover(source);
+    await rest();
+    expect(body()).toBe('Source');
+
+    await startDrag(source);
+    expect(shownTooltip()).toBeNull();
+  });
+
+  it('drops the tooltip waiting to open', async () => {
+    const source = label(LABEL, 'text:Source', false);
+    hover(source);
+
+    await startDrag(source);
+    await rest();
+    expect(shownTooltip()).toBeNull();
+  });
+
+  it('shows no tooltip for an element reported under the pointer before the pointer moves again', async () => {
+    const source = label(LABEL, 'text:Source', false);
+    await startDrag(source);
+    hover(source);
+    await rest();
+    expect(shownTooltip()).toBeNull();
+
+    source.dispatchEvent(new MouseEvent('dragend', { bubbles: true }));
+    hover(source);
+    await rest();
+    expect(shownTooltip()).toBeNull();
+  });
+
+  it('is over with the next move, which shows the tooltip of the element the pointer is on', async () => {
+    const source = label(LABEL, 'text:Source', false);
+    const target = label('Target', 'text:Target', false);
+    await startDrag(source);
+    source.dispatchEvent(new MouseEvent('dragend', { bubbles: true }));
+
+    hover(target);
+    move(target);
+    await rest();
+    expect(body()).toBe('Target');
+  });
+
+  it('is not over with the move of a finger, which plays the drag itself', async () => {
+    const source = label(LABEL, 'text:Source', false);
+    await startDrag(source);
+    move(source, 'touch');
+    hover(source);
+    await rest();
+    expect(shownTooltip()).toBeNull();
+  });
+});

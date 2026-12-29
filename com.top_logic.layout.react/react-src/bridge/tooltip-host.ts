@@ -48,6 +48,12 @@
  * pressed spot stands at then offers none until the pointer has left it. A press inside an open
  * tooltip leaves it alone.</p>
  *
+ * <p>A drag closes the tooltip and drops one still waiting to open as well, whatever its source is,
+ * and hovering offers none until the pointer moves again after the drag. During a drag the browser
+ * reports no pointer moves; when the drag has ended, it may still take the pointer to be where the
+ * drag started, and report it as arriving there once the page changes under it. That arrival comes
+ * without a pointer move, so it opens nothing.</p>
+ *
  * <p>A finger has no hover. A tap - a touch lifted within {@link PRESS_SLOP_PX} of where it pressed,
  * before it is a long press and without the browser taking it over for scrolling - on an element without an action of its own shows the tooltip
  * hovering would show there, at once and in the same popover. A tap on an element that acts (see
@@ -225,6 +231,12 @@ let _activations = 0;
 /** The tooltip anchor pressed last, whose tooltip is held back until the pointer leaves it. */
 let _suppressed: Element | null = null;
 
+/**
+ * Whether a drag was started and the pointer has not moved since, so that the element reported
+ * under it may be the one the drag started at.
+ */
+let _dragged = false;
+
 /** The finger on the screen, as long as lifting it would be a tap. */
 let _touch: Touch | null = null;
 
@@ -247,6 +259,8 @@ export function initTooltipHost(): void {
   document.addEventListener('pointerdown', onPointerDown, true);
   document.addEventListener('pointerup', onPointerUp, true);
   document.addEventListener('pointercancel', onPointerCancel, true);
+  document.addEventListener('pointermove', onPointerMove, { capture: true, passive: true });
+  document.addEventListener('dragstart', onDragStart, true);
   document.addEventListener('focusin', onFocusIn, true);
   document.addEventListener('scroll', onScroll, { capture: true, passive: true });
 }
@@ -264,10 +278,7 @@ function onPointerDown(e: PointerEvent): void {
   }
 
   const closed = _active?.anchor ?? null;
-  cancelOpen();
-  cancelClose();
-  _active = null;
-  renderActive();
+  closeAtOnce();
 
   if (isTouch(e)) {
     // A finger brings no hover to hold back. Whether it shows a tooltip is decided when it is lifted.
@@ -276,8 +287,35 @@ function onPointerDown(e: PointerEvent): void {
       : null;
     return;
   }
+  _dragged = false;
   const spec = target ? findSpec(target) : null;
   _suppressed = spec && target ? tooltipAnchor(spec, target) : null;
+}
+
+/** Closes the open tooltip and drops the one still waiting to open. */
+function closeAtOnce(): void {
+  cancelOpen();
+  cancelClose();
+  _active = null;
+  renderActive();
+}
+
+/**
+ * A drag begins, played by the browser or by a finger (see {@code touch-drag.ts}). One that starts in
+ * the tooltip itself - a link in it - leaves it open, since removing its source would end the drag.
+ */
+function onDragStart(e: DragEvent): void {
+  _dragged = true;
+  cancelOpen();
+  if (e.target instanceof Node && _hostDiv?.contains(e.target)) return;
+  closeAtOnce();
+}
+
+/** The first move after a drag tells where the pointer is: the element there is hovered from now on. */
+function onPointerMove(e: PointerEvent): void {
+  if (!_dragged || isTouch(e)) return;
+  _dragged = false;
+  onPointerOver(e);
 }
 
 function onPointerUp(e: PointerEvent): void {
@@ -345,7 +383,7 @@ function actsOnTap(target: Element): boolean {
 }
 
 function onPointerOver(e: PointerEvent): void {
-  if (isTouch(e)) return;
+  if (isTouch(e) || _dragged) return;
   const target = e.target as Element | null;
   if (!target) return;
   if (_suppressed && _suppressed.contains(target)) return;

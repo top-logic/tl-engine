@@ -809,8 +809,8 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 * that names the control editing it.
 	 *
 	 * <p>
-	 * A boolean attribute that can {@link StorageWithFallback#canInherit() inherit} a value is
-	 * {@link FieldSpec#isTriState() tri-state}: its third state is "no explicit value", in which the
+	 * A boolean attribute that can {@link StorageWithFallback#canInherit(TLStructuredType) inherit} a
+	 * value is {@link FieldSpec#isTriState() tri-state}: its third state is "no explicit value", in which the
 	 * fallback applies, see {@link FallbackPlaceholder}.
 	 * </p>
 	 *
@@ -824,7 +824,7 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 		FieldSpec spec =
 			fieldSpec(part.getType(), annotations, MetaLabelProvider.INSTANCE.getLabel(part), multiple, model);
 		return spec
-			.setTriState(spec.isTriState() || isInheritingBoolean(part))
+			.setTriState(spec.isTriState() || isInheritingBoolean(part, model))
 			.setOrdered(multiple && part.isOrdered())
 			.setOptionOrder(optionOrder(part, fieldControl))
 			.setValueOrder(valueOrder(part, fieldControl))
@@ -1306,18 +1306,20 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 
 	/**
 	 * Whether the given attribute is a {@link #isBoolean(TLType) boolean} that can
-	 * {@link StorageWithFallback#canInherit() inherit} a value.
+	 * {@link StorageWithFallback#canInherit(TLStructuredType) inherit} a value in the type of the object
+	 * the given model is bound to.
 	 *
 	 * <p>
 	 * Only a boolean attribute is asked for its storage.
 	 * </p>
 	 */
-	private static boolean isInheritingBoolean(TLStructuredTypePart part) {
+	private static boolean isInheritingBoolean(TLStructuredTypePart part, FieldModel model) {
 		if (!isBoolean(part.getType())) {
 			return false;
 		}
 		StorageWithFallback fallback = FallbackPlaceholder.storage(part);
-		return fallback != null && fallback.canInherit();
+		return fallback != null
+			&& fallback.canInherit(ownerOf(model) instanceof TLObject object ? object.tType() : null);
 	}
 
 	/**

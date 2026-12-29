@@ -79,15 +79,23 @@ test('#30383: ein bearbeitbares Feld in der Zelle hat Fläche und Rahmen wie im 
 });
 
 test('#30821: ein Werkzeug der Eingabe nimmt dem Wert in der Zelle in Ruhe keinen Platz, mit Zeiger oder Fokus steht es am Ende', () => {
-  const ruhe = '.tl-table__cell:not(:hover, :focus-within, :has(:is(.tl-field, .tl-field-group > .tl-button)[aria-expanded="true"]))';
-  const regel = (teil) => rulesOf(css).filter(([sels]) => sels.startsWith(ruhe) && sels.includes(teil)).map(([, body]) => body).join(';');
-  for (const werkzeug of ['.tl-field-group > .tl-button', '.tl-select__controls', '.tl-compact-field__opener']) {
-    assert.match(regel(werkzeug), /(?<![-\w])width:\s*0/, werkzeug);
-    // Mit Tab erreichbar: verborgen ist die Breite, nicht das Element.
-    assert.doesNotMatch(regel(werkzeug), /display|visibility/, werkzeug);
+  const offen = ':focus-within, :has(:is(.tl-field, .tl-field-group > .tl-button)[aria-expanded="true"]))';
+  const immer = ['.tl-field-group > .tl-button', '.tl-select__controls', '.tl-form-field__reset'];
+  // Ohne Zeigen zählt :hover nicht (der Tipp löst es aus, bevor er trifft), und die Werkzeuge des kompakten Felds
+  // bleiben stehen, weil kein Fokus sie brächte; was der Tipp trifft, misst inherited-cell.test.mjs.
+  for (const [media, ruhe, werkzeuge] of [
+    ['hover', `.tl-table__cell:not(:hover, ${offen}`, [...immer, '.tl-compact-field__opener']],
+    ['none', `.tl-table__cell:is(:not(${offen}`, immer],
+  ]) {
+    const regel = (teil) => rulesOf(css).filter(([sels]) => sels.startsWith(ruhe) && sels.includes(teil)).map(([, body]) => body).join(';');
+    for (const werkzeug of werkzeuge) {
+      assert.match(regel(werkzeug), /(?<![-\w])width:\s*0/, `${media}: ${werkzeug}`);
+      // Mit Tab erreichbar: verborgen ist die Breite, nicht das Element.
+      assert.doesNotMatch(regel(werkzeug), /display|visibility/, `${media}: ${werkzeug}`);
+    }
+    const vor = ohneKommentar(css).slice(0, ohneKommentar(css).indexOf(ruhe));
+    assert.equal(/@media \(hover: (\w+)\) \{\s*$/.exec(vor)?.[1], media, `${ruhe} steht in @media (hover: ${media})`);
   }
-  // Ohne Zeigen trifft der Finger, der den Wert antippt, keinen Knopf, der erst mit dem Fokus erscheint.
-  assert.match(ohneKommentar(css), /@media \(hover: none\) \{\s*\.tl-table__cell:not\(:focus-within\) [^{]*\.tl-field-group > \.tl-button[^{]*\{\s*pointer-events:\s*none/);
   // Die Regel gilt in der Zelle: keine nennt ein Werkzeug ohne sie.
   for (const [sels] of rulesOf(css))
     if (/tl-select__controls|tl-compact-field__opener/.test(sels)) assert.match(sels, /^\.tl-table__cell/, sels);

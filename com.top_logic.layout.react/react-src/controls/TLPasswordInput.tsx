@@ -1,4 +1,4 @@
-import { React, useTLState, useTLTypingField, rootClassName, useFieldLabelProps, fieldInputId, usePart } from 'tl-react-bridge';
+import { React, useTLState, useTLTypingField, rootClassName, useFieldLabelProps, useFieldOffersReset, fieldInputId, usePart } from 'tl-react-bridge';
 import type { TLCellProps, PasswordInputStateJson } from 'tl-react-bridge';
 import { showsValueOnly, validationOf } from './form/fieldState';
 import { ClearButton, offersClearOnRequest } from './form/ClearButton';
@@ -39,6 +39,7 @@ const TLPasswordInput: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState<Partial<PasswordInputStateJson>>();
   const inputId = fieldInputId(controlId);
   const labelProps = useFieldLabelProps(controlId, inputId);
+  const offersReset = useFieldOffersReset(controlId);
   const { text, setText, commit, revert, onBlur, onKeyDown } = useTLTypingField();
   const TextInput = usePart('TextInput');
   const FieldValue = usePart('FieldValue');
@@ -105,8 +106,8 @@ const TLPasswordInput: React.FC<TLCellProps> = ({ controlId }) => {
 
   const disabled = state.disabled === true;
   const offersClear = masked
-    ? !disabled && state.mandatory !== true
-    : offersClearOnRequest(state, shown !== '');
+    ? !disabled && state.mandatory !== true && !offersReset
+    : offersClearOnRequest(state, shown !== '', offersReset);
 
   return (
     <span id={controlId}>

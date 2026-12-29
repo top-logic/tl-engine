@@ -340,7 +340,8 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 	}
 
 	private FallbackPlaceholder createFallback() {
-		return new FallbackPlaceholder(_formControl, _model, _innerControl, _chrome, this::checkDisplayable);
+		return new FallbackPlaceholder(_model, _innerControl, _chrome, _formControl::getModelScope,
+			this::checkDisplayable);
 	}
 
 	/**

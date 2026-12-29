@@ -53,7 +53,7 @@ public class FallbackCellClassProvider extends AbstractCellClassProvider {
 			Object row = cell.getRowObject();
 			if (row instanceof TLObject obj) {
 				Object explicitValue = _fallbackStorage.getExplicitValue(obj, _attribute);
-				if (_fallbackStorage.usesFallback(explicitValue)) {
+				if (_fallbackStorage.usesFallback(obj, explicitValue)) {
 					return _fallbackStorage.getCssFallback();
 				} else {
 					return _fallbackStorage.getCssExplicit();

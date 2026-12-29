@@ -10,11 +10,10 @@ import java.util.List;
 
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
-import com.top_logic.element.meta.AttributeOperations;
+import com.top_logic.element.meta.AttributePreload;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
 import com.top_logic.model.export.AccessContext;
-import com.top_logic.model.export.PreloadContribution;
 import com.top_logic.model.export.PreloadOperation;
 import com.top_logic.model.export.Preloader;
 import com.top_logic.model.search.expr.EvalContext;
@@ -81,8 +80,7 @@ public class Preload extends GenericMethod {
 				continue;
 			}
 			TLStructuredTypePart part = asTypePart(specExpr, element);
-			PreloadContribution contribution = AttributeOperations.getStorageImplementation(part).getPreload();
-			contribution.contribute(builder);
+			AttributePreload.preload(part).contribute(builder);
 		}
 		return builder;
 	}

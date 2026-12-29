@@ -96,6 +96,16 @@ export async function launch() {
     async emulateTouch(on) {
       await send('Emulation.setTouchEmulationEnabled', { enabled: on }, sessionId);
     },
+    /** Bewegt den Mauszeiger an die Stelle (CSS-Pixel im Fenster), ohne zu drücken. */
+    async hover(x, y) {
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }, sessionId);
+    },
+    /** Tippt mit dem Finger an die Stelle, mit allem, was der Browser daraus macht (Zeigen, Maus-Ereignisse, Klick).
+        Setzt emulateTouch(true) voraus. */
+    async tap(x, y) {
+      await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }, sessionId);
+      await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }, sessionId);
+    },
     async close() {
       ws.close();
       proc.kill();

@@ -7,7 +7,7 @@ package com.top_logic.element.util.model;
 
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.element.meta.AttributeOperations;
+import com.top_logic.element.meta.AttributePreload;
 import com.top_logic.element.meta.MetaElementUtil;
 import com.top_logic.element.meta.StorageImplementation;
 import com.top_logic.element.meta.kbbased.StorageImplementationFactory;
@@ -53,7 +53,7 @@ public class ElementCompatibilityService extends CompatibilityService {
 
 	@Override
 	public PreloadContribution preloadContribution(TLStructuredTypePart part) {
-		return AttributeOperations.getStorageImplementation(part).getPreload();
+		return AttributePreload.preload(part);
 	}
 
 	@Override

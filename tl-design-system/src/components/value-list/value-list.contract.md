@@ -11,6 +11,7 @@ garantiert Funktion, Tastatur, Fokus und Ansage, nicht das Aussehen; wer ins Bil
 | `layout` | `inline` \| `block` | in einer Zeile (Standard) oder untereinander (`tl-value-list--block`, etwa Texte mehrerer Zeilen) |
 | `editable` | boolean | bearbeitend: Zeilen mit Entfernen-Knopf, darunter Hinzufügen |
 | `disabled` | boolean | die Knöpfe sind deaktiviert |
+| `placeholder` | string, optional | bearbeitend und ohne Werte: der Text, der an ihrer Stelle steht, etwa die geerbten Werte |
 | `ordered` | boolean | die Reihenfolge zählt: jede Zeile hat einen Griff (ab zwei Werten) |
 | `upload` | boolean | die Werte kommen durch Hochladen (#29852): Hinzufügen öffnet die Dateiauswahl (mehrere Dateien, Name `js.valueList.addFiles`), auf die bearbeitende Liste gelegte Dateien werden hochgeladen; der Server fügt je Datei einen Wert an |
 | `accept` | string, optional | bei `upload`: Filter der Dateiauswahl (HTML `accept`) |
@@ -39,6 +40,7 @@ die Änderung ablehnt. Der Fokus geht vom Entfernen-Knopf auf den der Nachbarzei
 |---|---|
 | lesend | `span` mit `tl-value-list` (bzw. `tl-value-list--block`); zwischen zwei Werten `span` `tl-select__separator` mit „, “ — ausgeschrieben, damit kopiert wird, was zu sehen ist |
 | bearbeitend | `div` mit `tl-value-list`, `role="group"`, Name über das Formularfeld |
+| Platzhalter | bearbeitend, ohne Werte: `span` mit `tl-text` und `data-tl-tone="placeholder"` vor dem Hinzufügen-Knopf |
 | Zeile | `tl-value-list__row`, Ziehen-Zustände über `data-tl-state` (`drag.css`) |
 | Griff | Part `Button` (ghost, klein, icon-only, `ICON_HANDLE`), Name `js.valueList.move`, Tooltip, die `handleProps` von `useListReorder` — wie der Griff der Spaltenwahl (`tl-reorder-list__handle`) |
 | Entfernen, Hinzufügen | Part `Button` (ghost, klein, icon-only), Namen `js.valueList.remove`, `js.valueList.add` |

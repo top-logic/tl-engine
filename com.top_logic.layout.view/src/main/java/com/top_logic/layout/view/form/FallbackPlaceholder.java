@@ -6,18 +6,22 @@
 package com.top_logic.layout.view.form;
 
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.form.model.FieldModelListener;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.form.InheritedValueDisplay;
 import com.top_logic.layout.react.control.form.ReactFormFieldControl;
 import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
 import com.top_logic.layout.view.model.ReadValues;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.fallback.StorageWithFallback;
 import com.top_logic.model.form.OverlayLookup;
 import com.top_logic.model.form.TracingScope;
+import com.top_logic.model.listen.ModelScope;
 
 /**
  * Displays the fallback value of an attribute with a {@link StorageWithFallback} as placeholder of
@@ -27,7 +31,7 @@ import com.top_logic.model.form.TracingScope;
  * An editable field of such an attribute holds only the explicit value of the attribute (see
  * {@link #fieldValue(TLObject, TLStructuredTypePart, boolean)}): an empty field stores no value,
  * the fallback applies. While the field is empty, the input shows the fallback value as inherited
- * value, see {@link ReactFormFieldControl#setFallbackValue(Object)}: by default as its
+ * value, see {@link InheritedValueDisplay#setFallbackValue(Object)}: by default as its
  * {@link ReactFormFieldControl#setPlaceholder(String) placeholder}, written the way the input
  * writes its values ({@link ReactFormFieldControl#formatValue(Object)}).
  * </p>
@@ -39,10 +43,10 @@ import com.top_logic.model.form.TracingScope;
  * </p>
  *
  * <p>
- * The fallback value is computed over the overlays of the form in a {@link TracingScope}, which
- * records the attributes the computation reads. When the field of one of those attributes changes
- * in the form, the placeholder is computed again. This includes a fallback attribute that is
- * itself derived from other attributes of the form.
+ * The fallback value is computed over the overlays of the edit the field takes part in - the one of
+ * its form, or of the rows of a table - in a {@link TracingScope}, which records the attributes the
+ * computation reads. When one of those attributes changes in the edit, the placeholder is computed
+ * again. This includes a fallback attribute that is itself derived from other attributes.
  * </p>
  *
  * <p>
@@ -63,8 +67,8 @@ import com.top_logic.model.form.TracingScope;
  * </p>
  *
  * <p>
- * An attribute that {@link StorageWithFallback#canInherit() cannot inherit} a value always counts as
- * having an explicit value. Its field shows no inherited value and offers no reset.
+ * An attribute that {@link StorageWithFallback#canInherit(TLStructuredType) cannot inherit} a value
+ * always counts as having an explicit value. Its field shows no inherited value and offers no reset.
  * </p>
  *
  * <p>
@@ -73,7 +77,7 @@ import com.top_logic.model.form.TracingScope;
  */
 public class FallbackPlaceholder {
 
-	private final FormControl _form;
+	private final AttributeChanges _edit;
 
 	private final AttributeFieldModel _model;
 
@@ -83,7 +87,8 @@ public class FallbackPlaceholder {
 
 	private final ObservedComputation<Fallback> _fallback;
 
-	private final FormControl.FieldChangeListener _dependencyListener = this::onFieldChanged;
+	/** Stops following the changes of the {@link #_edit}. */
+	private final Runnable _unfollowEdit;
 
 	private final FieldModelListener _modelListener = new FieldModelListener() {
 		@Override
@@ -113,37 +118,60 @@ public class FallbackPlaceholder {
 	 */
 	private boolean _applied;
 
+	private boolean _disposed;
+
 	/**
 	 * Creates a {@link FallbackPlaceholder} and displays the current fallback value.
 	 *
-	 * @param form
-	 *        The form the field is displayed in, providing the overlays the fallback is computed
-	 *        over and the notifications about changed fields. {@code null} for a field outside of
-	 *        a form.
 	 * @param model
-	 *        The model of the field.
+	 *        The model of the field. The edit it {@link AttributeFieldModel#followEdit(AttributeChanges)
+	 *        follows} provides the overlays the fallback is computed over and the notifications
+	 *        about changed values.
 	 * @param input
 	 *        The input control displaying the model, receiving the placeholder.
 	 * @param chrome
 	 *        The container of the field, receiving the CSS class.
+	 * @param modelScope
+	 *        The scope reporting the stored changes, may deliver {@code null}.
 	 * @param displayable
 	 *        Whether the user may still see the attribute. Asked before a fallback changed by a
 	 *        commit is displayed.
 	 */
-	public FallbackPlaceholder(FormControl form, AttributeFieldModel model, ReactControl input,
-			ReactFormFieldChromeControl chrome, BooleanSupplier displayable) {
-		_form = form;
+	FallbackPlaceholder(AttributeFieldModel model, ReactControl input, ReactFormFieldChromeControl chrome,
+			Supplier<ModelScope> modelScope, BooleanSupplier displayable) {
+		_edit = model.getEdit();
 		_model = model;
 		_input = input;
 		_chrome = chrome;
 		// Only an editable field shows the fallback apart from its value.
-		_fallback = new ObservedComputation<>(chrome, () -> _form == null ? null : _form.getModelScope(),
+		_fallback = new ObservedComputation<>(chrome, modelScope,
 			() -> _model.isEditable() && storage(_model.getPart()) != null, this::compute, displayable, this::show);
 		_model.addListener(_modelListener);
-		if (_form != null) {
-			_form.addFieldChangeListener(_dependencyListener);
-		}
+		_unfollowEdit = _edit == null ? null : _edit.observe(this::onFieldChanged);
 		update();
+	}
+
+	/**
+	 * Displays the fallback value of the attribute of the given model in an input that is not the one
+	 * of an {@link AttributeFieldControl}, e.g. the one of a table cell, for as long as the input
+	 * exists. Does nothing for an attribute without a {@link StorageWithFallback}.
+	 *
+	 * @param model
+	 *        The model of the field, bound to the same attribute as long as the input exists. It
+	 *        {@link AttributeFieldModel#followEdit(AttributeChanges) follows} the edit it takes part
+	 *        in already.
+	 * @param input
+	 *        The input control displaying the model.
+	 * @param chrome
+	 *        The container of the input.
+	 */
+	public static void display(AttributeFieldModel model, ReactControl input, ReactFormFieldChromeControl chrome) {
+		if (storage(model.getPart()) == null) {
+			return;
+		}
+		FallbackPlaceholder placeholder = new FallbackPlaceholder(model, input, chrome,
+			() -> chrome.getReactContext().getModelScope(), model::isReadable);
+		input.addCleanupAction(placeholder::dispose);
 	}
 
 	/**
@@ -155,16 +183,21 @@ public class FallbackPlaceholder {
 
 	/**
 	 * Whether an attribute holds the explicit value of an attribute with a
-	 * {@link StorageWithFallback}, see {@link StorageWithFallback#getStorageAttr()}.
+	 * {@link StorageWithFallback}, see
+	 * {@link StorageWithFallback#getStorageAttributes(TLStructuredType, TLStructuredTypePart)}.
 	 *
+	 * @param type
+	 *        The type of the object having the attributes.
 	 * @param candidate
 	 *        The attribute that may be the storage attribute.
 	 * @param part
 	 *        The attribute that may have a fallback.
 	 */
-	static boolean isStorageAttribute(TLStructuredTypePart candidate, TLStructuredTypePart part) {
-		StorageWithFallback storage = storage(part);
-		return storage != null && candidate.getDefinition() == storage.getStorageAttr().getDefinition();
+	static boolean isStorageAttribute(TLStructuredType type, TLStructuredTypePart candidate,
+			TLStructuredTypePart part) {
+		TLStructuredTypePart definition = candidate.getDefinition();
+		return StorageWithFallback.getStorageAttributes(type, part).stream()
+			.anyMatch(storageAttr -> storageAttr.getDefinition().equals(definition));
 	}
 
 	/**
@@ -217,20 +250,20 @@ public class FallbackPlaceholder {
 			return null;
 		}
 
-		boolean inherits = storage.canInherit();
-		boolean explicit = !storage.usesFallback(storage.getExplicitValue(object, part));
+		boolean inherits = storage.canInherit(object.tType());
+		boolean explicit = !storage.usesFallback(object, storage.getExplicitValue(object, part));
 
 		Object fallback = null;
 		if (inherits && _model.isEditable()) {
 			ReadAttributes dependencies = new ReadAttributes();
-			OverlayLookup overlays = _form == null ? null : _form.getValidationModel();
+			OverlayLookup overlays = _edit == null ? null : _edit.overlays();
 			fallback = storage.traceFallbackValue(object, part, ObservedComputation.recordAttributes(dependencies),
 				overlays);
 			_dependencies = dependencies;
 		} else {
 			_dependencies = new ReadAttributes();
 		}
-		return new Fallback(storage, explicit, fallback);
+		return new Fallback(storage, inherits, explicit, fallback);
 	}
 
 	private void show(Fallback fallback) {
@@ -242,13 +275,13 @@ public class FallbackPlaceholder {
 		StorageWithFallback storage = fallback.storage();
 		setFallbackValue(fallback.value());
 		_chrome.setStateCssClass(explicit ? storage.getCssExplicit() : storage.getCssFallback());
-		_chrome.setResetAction(explicit && storage.canInherit() && _model.isEditable() ? this::reset : null);
+		_chrome.setResetAction(explicit && fallback.inherits() && _model.isEditable() ? this::reset : null);
 		_applied = true;
 	}
 
 	private void setFallbackValue(Object fallback) {
-		if (_input instanceof ReactFormFieldControl field) {
-			field.setFallbackValue(fallback);
+		if (_input instanceof InheritedValueDisplay display) {
+			display.setFallbackValue(fallback);
 		}
 	}
 
@@ -275,6 +308,10 @@ public class FallbackPlaceholder {
 	 * Computes the fallback again when an attribute its last computation read has changed.
 	 */
 	private void onFieldChanged(TLObject changedObject, TLStructuredTypePart changedPart) {
+		if (_disposed) {
+			// Notified from a snapshot of the listeners.
+			return;
+		}
 		if (!ReadValues.sameValue(changedObject, changedPart, _model.getObject(), _model.getPart())
 			&& _dependencies.contains(changedPart)) {
 			update();
@@ -282,14 +319,17 @@ public class FallbackPlaceholder {
 	}
 
 	/**
-	 * Detaches from the field model and the form's field-change notifications.
+	 * Detaches from the field model and from the edit it follows, and removes what this instance has
+	 * set at the field, whose container may display another attribute next.
 	 */
 	public void dispose() {
 		_fallback.dispose();
 		_model.removeListener(_modelListener);
-		if (_form != null) {
-			_form.removeFieldChangeListener(_dependencyListener);
+		if (_unfollowEdit != null) {
+			_unfollowEdit.run();
 		}
+		_disposed = true;
+		clear();
 	}
 
 	/**
@@ -297,13 +337,15 @@ public class FallbackPlaceholder {
 	 *
 	 * @param storage
 	 *        The storage of the attribute.
+	 * @param inherits
+	 *        Whether the fallback value applies to the object without explicit value.
 	 * @param explicit
 	 *        Whether the attribute has an explicit value.
 	 * @param value
 	 *        The inherited value an editable field shows, {@code null} for a field that is not
 	 *        editable or an attribute that cannot inherit a value.
 	 */
-	private record Fallback(StorageWithFallback storage, boolean explicit, Object value) {
+	private record Fallback(StorageWithFallback storage, boolean inherits, boolean explicit, Object value) {
 		// Pure data.
 	}
 

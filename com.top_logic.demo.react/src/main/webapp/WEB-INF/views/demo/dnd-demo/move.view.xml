@@ -47,8 +47,8 @@
 				<split-panel orientation="vertical">
 					<panes>
 						<pane
-							size="35"
-							unit="%"
+							size="300"
+							unit="px"
 						>
 							<panel>
 								<title>
@@ -68,7 +68,7 @@
 							</panel>
 						</pane>
 						<pane
-							size="65"
+							size="100"
 							unit="%"
 						>
 							<panel with-inset="true">
@@ -126,7 +126,7 @@
 							>
 								<panes>
 									<pane
-										size="33"
+										size="40"
 										unit="%"
 									>
 										<panel>
@@ -173,16 +173,25 @@
 													</with-transaction>
 												</drop>
 												<columns>
-													<column attribute="name"/>
-													<column attribute="lane"/>
-													<column attribute="notes"/>
+													<column
+														attribute="name"
+														width="120"
+													/>
+													<column
+														attribute="lane"
+														width="85"
+													/>
+													<column
+														attribute="notes"
+														width="150"
+													/>
 												</columns>
 												<rows>$listRoot.get(`demo.dnd:Node#children`)</rows>
 											</table>
 										</panel>
 									</pane>
 									<pane
-										size="33"
+										size="20"
 										unit="%"
 									>
 										<panel>
@@ -224,7 +233,7 @@
 										</panel>
 									</pane>
 									<pane
-										size="34"
+										size="40"
 										unit="%"
 									>
 										<panel>
@@ -265,9 +274,18 @@
 													</with-transaction>
 												</drop>
 												<columns>
-													<column attribute="name"/>
-													<column attribute="lane"/>
-													<column attribute="notes"/>
+													<column
+														attribute="name"
+														width="120"
+													/>
+													<column
+														attribute="lane"
+														width="85"
+													/>
+													<column
+														attribute="notes"
+														width="150"
+													/>
 												</columns>
 												<export/>
 											</tree-table>

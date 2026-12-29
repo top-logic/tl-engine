@@ -17,7 +17,8 @@
 	of the plan are a composition whose annotation <row-object> switches off copying and reordering.
 	The two inputs above them, shown in edit mode only, move a trip between the two compositions: a
 	listener of the model takes the chosen trip out of one table and adds it to the other one, and "Save"
-	stores the same trip there, with its stops and what was entered in its row.
+	stores the same trip there, with its stops, its travelers and what was entered in its row. An added
+	trip starts with the default name of the model, so it can be told apart in these inputs.
 	A new plan is created in the dialog demo/create-travel-plan.view.xml.
 -->
 <view>

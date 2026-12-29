@@ -76,7 +76,10 @@
 						<parents>if($node == `demo.dnd:Part`, null, { users = $node.referers(`demo.dnd:Part#parts`); if($users.isEmpty(), `demo.dnd:Part`, $users); })</parents>
 						<drag kind="part"/>
 						<columns>
-							<column attribute="name"/>
+							<column
+								attribute="name"
+								width="260"
+							/>
 							<column attribute="sealed"/>
 						</columns>
 					</tree-table>
@@ -111,8 +114,8 @@
 					<inset>
 						<text>
 							<label>
-								<en>Drag a part from the tree or the tree table into this table to order its replacement at that place. The same motor is used in the mixer and in the pump: dragged from the pump it is accepted, dragged from the sealed drive unit it is refused.</en>
-								<de>Ein Teil aus dem Baum oder der Baumtabelle in diese Tabelle ziehen, um seinen Austausch an dieser Stelle zu beauftragen. Derselbe Motor ist im Mixer und in der Pumpe eingebaut: Aus der Pumpe gezogen wird er angenommen, aus der versiegelten Antriebseinheit gezogen wird er abgelehnt.</de>
+								<en>Drag a part into this table to order its replacement at that place. "Motor" from "Pump" is accepted, from the sealed "Drive unit" it is refused.</en>
+								<de>Ein Teil in diese Tabelle ziehen, um seinen Austausch an dieser Stelle zu beauftragen. „Motor“ aus „Pump“ wird angenommen, aus der versiegelten „Drive unit“ abgelehnt.</de>
 							</label>
 						</text>
 					</inset>

@@ -924,7 +924,13 @@
 					<property name="name"
 						mandatory="true"
 						type="tl.core:String"
-					/>
+					>
+						<annotations>
+							<default-value>
+								<default-by-expression value="context -> #('New trip'@en, 'Neue Reise'@de).localize()"/>
+							</default-value>
+						</annotations>
+					</property>
 					<reference name="stops"
 						composite="true"
 						kind="forwards"

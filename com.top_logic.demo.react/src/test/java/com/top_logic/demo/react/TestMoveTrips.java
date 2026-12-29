@@ -5,7 +5,9 @@
  */
 package com.top_logic.demo.react;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 
 import junit.framework.Test;
 
@@ -14,8 +16,11 @@ import test.com.top_logic.model.search.expr.AbstractSearchExpressionTest;
 
 import com.top_logic.base.locking.handler.NoTokenHandling;
 import com.top_logic.basic.FileManager;
+import com.top_logic.basic.StringServices;
 import com.top_logic.knowledge.service.I18NConstants;
 import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
@@ -32,6 +37,10 @@ import com.top_logic.model.TLObject;
 public class TestMoveTrips extends AbstractSearchExpressionTest {
 
 	private static final String NAME = "name";
+
+	private static final String STOPS = "stops";
+
+	private static final String TRAVELERS = "travelers";
 
 	private static final String TRIPS = "trips";
 
@@ -92,7 +101,7 @@ public class TestMoveTrips extends AbstractSearchExpressionTest {
 
 	/** The moved trip is the same object with its stops and the values entered in its row. */
 	public void testMoveAndBack() {
-		List<?> stops = (List<?>) _lake.tValueByName("stops");
+		List<?> stops = (List<?>) _lake.tValueByName(STOPS);
 		_trips.session().findRow(_lake).tUpdateByName(NAME, "Changed");
 		choose(TO_ALTERNATIVES, _lake);
 		assertRows(1, 1);
@@ -101,7 +110,7 @@ public class TestMoveTrips extends AbstractSearchExpressionTest {
 
 		assertTrue(_lake.tValid());
 		assertEquals("Changed", _lake.tValueByName(NAME));
-		assertEquals(stops, _lake.tValueByName("stops"));
+		assertEquals(stops, _lake.tValueByName(STOPS));
 		assertEquals(List.of(_city), values(TRIPS));
 		assertEquals(List.of(_lake), values(ALTERNATIVES));
 
@@ -110,6 +119,32 @@ public class TestMoveTrips extends AbstractSearchExpressionTest {
 		_form.executeSave();
 		assertEquals(List.of(_city, _lake), values(TRIPS));
 		assertEquals(List.of(), values(ALTERNATIVES));
+	}
+
+	/** A saved move keeps the stops and the travelers of the trip. */
+	public void testKeepsStopsAndTravelers() {
+		List<?> stops = List.copyOf((Collection<?>) _city.tValueByName(STOPS));
+		Set<?> travelers = Set.copyOf((Collection<?>) _city.tValueByName(TRAVELERS));
+		assertEquals(1, stops.size());
+		assertEquals(Set.of(Person.byName("root")), travelers);
+
+		choose(TO_ALTERNATIVES, _city);
+		_form.executeSave();
+
+		assertEquals(List.of(_city), values(ALTERNATIVES));
+		assertEquals(stops, List.copyOf((Collection<?>) _city.tValueByName(STOPS)));
+		assertTrue(((TLObject) stops.get(0)).tValid());
+		assertEquals(travelers, Set.copyOf((Collection<?>) _city.tValueByName(TRAVELERS)));
+	}
+
+	/** An added trip has a name from the start, so it is not an empty option of the inputs. */
+	public void testNewTripHasName() {
+		_trips.addRow();
+		List<?> options = (List<?>) _form.getOverlay().tValueByName(TRIPS);
+		assertEquals(3, options.size());
+		String name = (String) ((TLObject) options.get(2)).tValueByName(NAME);
+		assertFalse(StringServices.isEmpty(name));
+		assertEquals(name, MetaLabelProvider.INSTANCE.getLabel(options.get(2)));
 	}
 
 	/** Moved there and back before the save, and moved once more. */

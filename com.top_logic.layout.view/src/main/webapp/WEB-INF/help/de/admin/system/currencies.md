@@ -1,7 +1,7 @@
 ---
 description: Der Reiter Währungen - die Währungen der Anwendung und ihre Umrechnungsfaktoren, eine Währung anlegen, ändern und löschen.
 order: 45
-translated-from: 7a9c0d8e76896bb1f23a2719386540d8726cfad3c495152762b3e4093dc86b90
+translated-from: bac8c375238d8004818bda24352ac49f98d997b6d6a8e214a308bab0ef1c2b9c
 ---
 
 # Währungen
@@ -17,7 +17,7 @@ Alle Faktoren beziehen sich auf eine Währung, die *Systemwährung* der Anwendun
 | EUR | 1 | Die Systemwährung selbst. |
 | USD | 0,92 | Ein Dollar ist 0,92 Euro wert, 100 Dollar sind also 92 Euro. |
 
-Viele Quellen geben den Kurs andersherum an, als Anzahl der Dollar für einen Euro. Geben Sie dann den Kehrwert ein: Bei 1,087 Dollar für einen Euro ist der Faktor 1 / 1,087 = 0,92.
+Viele Quellen geben den Kurs andersherum an, als Anzahl der Dollar für einen Euro. Geben Sie dann den Kehrwert ein: Bei 1,087 Dollar für einen Euro ist der Faktor 1 / 1,087 = 0,92. Geben Sie einen Faktor mit dem Dezimaltrennzeichen Ihres Zahlenformats ein, als 0,92 oder als 0.92; das jeweils andere Trennzeichen wird abgelehnt.
 
 Lassen Sie den Faktor der Systemwährung auf 1, denn an ihr werden alle anderen Faktoren gemessen. Die Anwendung legt ihre Währungen mit dem Faktor 1 an; tragen Sie daher für jede Währung, die Sie verwenden, den tatsächlichen Wert ein.
 
@@ -27,11 +27,11 @@ Wählen Sie eine Währung in der Liste aus, um sie im Formular daneben zu sehen.
 
 | Feld | Bedeutung |
 |-------|---------|
-| *Name* | Der dreistellige Code der Währung, z. B. USD. An diesem Code erkennt die Anwendung eine Währung. |
-| *Umrechnungsfaktor* | Der Wert der Währung, siehe [oben](#der-umrechnungsfaktor). Er wird mit allen Nachkommastellen angezeigt und eingegeben. |
+| *Name* | Der dreistellige Code der Währung, z. B. USD. An diesem Code erkennt die Anwendung eine Währung, daher gibt es jeden Code nur einmal. |
+| *Umrechnungsfaktor* | Der Wert der Währung, siehe [oben](#der-umrechnungsfaktor). Er muss größer als null sein und wird mit allen Nachkommastellen angezeigt und eingegeben. |
 | *Grundwährung* | Die Währung, auf die sich der Faktor bezieht: die Systemwährung. |
-| *Format* | Das Zahlenformat, in dem Beträge in dieser Währung angezeigt und eingegeben werden. |
-| *Sortierungsreihenfolge* | Die Position der Währung in Auswahllisten. |
+| *Format* | Das Zahlenformat, in dem Beträge in dieser Währung angezeigt und eingegeben werden, z. B. `#,##0.00`: Das Komma gruppiert die Tausender, der Punkt steht für das Dezimaltrennzeichen. Geschrieben werden Beträge mit den Trennzeichen des Zahlenformats des jeweiligen Benutzers. |
+| *Sortierungsreihenfolge* | Eine Zahl, nach der eine Anwendung Währungen sortieren kann. Diese Liste und Auswahllisten sind nach dem Namen sortiert. |
 
 Ein neuer Faktor gilt, sobald er gespeichert ist.
 

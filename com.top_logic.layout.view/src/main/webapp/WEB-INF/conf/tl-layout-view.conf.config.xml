@@ -217,15 +217,30 @@
 		<config service-class="com.top_logic.basic.format.configured.FormatterService">
 			<instance>
 				<formats>
-					<!-- For a number whose value counts, not its look, e.g. a conversion factor. -->
+					<!--
+						For a number whose value counts, not its look, e.g. a conversion factor. Without
+						grouping: a decimal separator of another number format is then refused, while a
+						format with grouping would read it as grouping separator and yield another number.
+					-->
 					<format id="all-decimals">
 						<label key="dynamic.479fdb22-c567-4a41-875a-1938e2c05327">
 							<en>All decimal places</en>
 							<de>Alle Nachkommastellen</de>
 						</label>
 						<decimal
-							pattern="#,##0.####################"
+							pattern="0.####################"
 							result-type="double"
+						/>
+					</format>
+					<!-- For a number that is no quantity, e.g. a sort order. -->
+					<format id="ungrouped-integer">
+						<label key="dynamic.5b1f3d0e-9a43-4c67-8e0b-3f2f7d5a6c19">
+							<en>Integer without separators</en>
+							<de>Ganzzahl ohne Trenner</de>
+						</label>
+						<decimal
+							pattern="0"
+							result-type="long"
 						/>
 					</format>
 				</formats>

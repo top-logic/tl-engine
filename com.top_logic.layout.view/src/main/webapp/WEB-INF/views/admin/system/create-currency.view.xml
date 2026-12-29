@@ -14,7 +14,7 @@
 	</channels>
 	<window width="500px">
 		<title>
-			<en>New Currency</en>
+			<en>New currency</en>
 			<de>Neue Währung</de>
 		</title>
 		<form
@@ -42,7 +42,13 @@
 				</label>
 			</field>
 			<field attribute="format"/>
-			<field attribute="sortOrder"/>
+			<field attribute="sortOrder">
+				<input-control class="com.top_logic.layout.view.form.NumberInputControlProvider">
+					<format>
+						<format-ref format-id="ungrouped-integer"/>
+					</format>
+				</input-control>
+			</field>
 			<commands>
 				<generic-command
 					image="css:bi bi-check-lg"

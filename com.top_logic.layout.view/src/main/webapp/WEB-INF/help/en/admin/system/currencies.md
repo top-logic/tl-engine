@@ -22,7 +22,9 @@ one unit of it is worth:
 | USD | 0.92 | One dollar is worth 0.92 euros, so 100 dollars are 92 euros. |
 
 Many sources give the rate the other way round, as the number of dollars for one euro. Enter the
-reciprocal then: at 1.087 dollars for one euro, the factor is 1 / 1.087 = 0.92.
+reciprocal then: at 1.087 dollars for one euro, the factor is 1 / 1.087 = 0.92. Enter a
+factor with the decimal separator of your number format, as 0.92 or as 0,92; the other separator is
+refused.
 
 Leave the factor of the system currency at 1, since all other factors are measured against it. The
 application creates its currencies with the factor 1, so enter the actual value for each currency you
@@ -35,17 +37,17 @@ factor.
 
 | Field | Meaning |
 |-------|---------|
-| *Name* | The three-letter code of the currency, e.g. USD. The application finds a currency by this code. |
-| *Conversion factor* | The value of the currency, see [above](#the-conversion-factor). It is shown and entered with all its decimal places. |
+| *Name* | The three-letter code of the currency, e.g. USD. The application finds a currency by this code, so each code exists only once. |
+| *Conversion factor* | The value of the currency, see [above](#the-conversion-factor). It must be greater than zero, and is shown and entered with all its decimal places. |
 | *Base currency* | The currency the factor refers to: the system currency. |
-| *Format* | The number format in which amounts in this currency are displayed and entered. |
-| *Sort order* | The position of the currency in selection lists. |
+| *Format* | The number format in which amounts in this currency are displayed and entered, e.g. `#,##0.00`: the comma groups the thousands, the point stands for the decimal separator. Amounts are written with the separators of the number format of each user. |
+| *Sort order* | A number an application can sort currencies by. This list and selection lists are sorted by the name. |
 
 A new factor applies as soon as it is saved.
 
 ## Creating and deleting a currency
 
-*New Currency* opens a dialog with the same fields. *Delete* removes the selected currency after
+*New currency* opens a dialog with the same fields. *Delete* removes the selected currency after
 asking. A currency that others name as their *Base currency* cannot be deleted; the message names
 these currencies.
 

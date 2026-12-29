@@ -57,9 +57,8 @@
 				<show-view view="admin/system/currencies.view.xml"/>
 			</generic-command>
 		</commands>
-		<dashboard id="ai-activity-figures"
-			row-height="12rem"
-		>
+		<!-- In the default height of a tile, the warning about a missing exchange rate fits into the tile "Tokens". -->
+		<dashboard id="ai-activity-figures">
 			<tile id="running"
 				width="half"
 			>

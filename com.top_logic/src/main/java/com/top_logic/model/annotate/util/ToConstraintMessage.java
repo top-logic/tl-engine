@@ -101,8 +101,8 @@ public final class ToConstraintMessage implements ValueConverter {
 	 * @return The given objects, if nothing had to be masked, otherwise a copy with masked elements.
 	 */
 	@FrameworkInternal
-	public static Object maskUndiscoverable(Collection<?> objects) {
-		return maskElements(objects, objects);
+	public static List<?> maskUndiscoverable(List<?> objects) {
+		return (List<?>) maskElements(objects, objects);
 	}
 
 	private static Object maskArgument(Object argument) {

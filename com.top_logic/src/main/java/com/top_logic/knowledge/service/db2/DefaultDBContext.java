@@ -1042,11 +1042,21 @@ public class DefaultDBContext extends DBContext {
 			kb.getAnyReferer(Revision.CURRENT, type, items, DeletionPolicy.VETO, DBKnowledgeItem.class);
 		if (!vetoReferences.isEmpty()) {
 			// The deleted objects are only accessible in the state before the deletion.
-			Object deleted = kb.withoutModifications(() -> namesForMessage(items));
-			Object referers = namesForMessage(referringObjects(items, vetoReferences));
-			throw new KnowledgeBaseUIException(
-				I18NConstants.DELETE_FAILED_REFERER_HAS_VETO__ITEMS_REFERERS.fill(deleted, referers));
+			List<?> deleted = kb.withoutModifications(() -> namesForMessage(items));
+			List<?> referers = namesForMessage(referringObjects(items, vetoReferences));
+			throw new KnowledgeBaseUIException(vetoMessage(deleted, referers));
 		}
+	}
+
+	private static ResKey vetoMessage(List<?> deleted, List<?> referers) {
+		if (deleted.size() > 1) {
+			return I18NConstants.DELETE_FAILED_REFERER_HAS_VETO__ITEMS_REFERERS.fill(deleted, referers);
+		}
+		Object item = deleted.get(0);
+		if (referers.size() > 1) {
+			return I18NConstants.DELETE_FAILED_REFERER_HAS_VETO__ITEM_REFERERS.fill(item, referers);
+		}
+		return I18NConstants.DELETE_FAILED_REFERER_HAS_VETO__ITEM_REFERER.fill(item, referers.get(0));
 	}
 
 	/**
@@ -1064,7 +1074,7 @@ public class DefaultDBContext extends DBContext {
 	}
 
 	/**
-	 * The given objects as argument of a message for the current user, which displays them with their
+	 * The given objects as arguments of a message for the current user, which displays them with their
 	 * labels.
 	 * 
 	 * <p>
@@ -1072,7 +1082,7 @@ public class DefaultDBContext extends DBContext {
 	 * {@value #MAX_NAMED_OBJECTS} objects are named.
 	 * </p>
 	 */
-	private static Object namesForMessage(Collection<? extends KnowledgeItem> items) {
+	private static List<?> namesForMessage(Collection<? extends KnowledgeItem> items) {
 		List<Object> named = new ArrayList<>();
 		for (KnowledgeItem item : items) {
 			if (named.size() == MAX_NAMED_OBJECTS) {

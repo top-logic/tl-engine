@@ -468,9 +468,10 @@ an attribute that states neither unit nor format:
 
 A format used at several places is declared once, in the `<formats>` of the `FormatterService`, and
 referred to by `<format><format-ref format-id="…"/></format>` - in a field, among the `<annotations>`
-of a table column and at an attribute alike. The view layer declares `all-decimals`: every decimal
-place the number has, for a value such as a conversion factor that two places would falsify
-(`views/admin/system/currencies.view.xml`).
+of a table column and at an attribute alike. The view layer declares `ungrouped-integer`
+for a whole number that is no quantity, e.g. a sort order, and `all-decimals`: every decimal place the
+number has, for a value such as a conversion factor that two places would falsify. Neither has grouping,
+so that `0.0062` typed in a German number format is refused instead of being read as 62 (`views/admin/system/currencies.view.xml`).
 
 Demo: *Attributes* (`views/attributes.view.xml` in `com.top_logic.demo.react`) - the group
 *Numbers* of the form of the tab *Selector + Form* and of the edit dialog of the tab *Table*.
@@ -843,7 +844,7 @@ A `<form>` in edit mode checks the constraints of the model on the server: it cr
 - `mandatory="true"` of the attribute (`MandatoryConstraintCheck`),
 - `<size-constraint lower-bound upper-bound/>` (`SizeConstraintCheck`) and `<value-range min max/>` (`RangeConstraintCheck`),
 - `<value-count max/>` of a multi-valued attribute (`ValueCountConstraintCheck`), see [the maximum number of values](#the-maximum-number-of-values),
-- every `ConstraintCheck` of the attribute's `<constraints>` annotation, e.g. `<unique/>` or a `<constraint>` implemented by a script.
+- every `ConstraintCheck` of the attribute's `<constraints>` annotation, e.g. `<unique/>`, `<greater-than bound="0"/>` for a number that must exceed a bound, `<number-pattern/>` for a text that is a number format, or a `<constraint>` implemented by a script.
 
 ```xml
 <property name="sizedString"

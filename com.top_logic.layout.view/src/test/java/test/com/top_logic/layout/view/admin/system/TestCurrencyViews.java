@@ -22,10 +22,12 @@ import com.top_logic.base.services.CurrencySystem;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.PropertyDescriptor;
+import com.top_logic.basic.format.NumberFormats;
 import com.top_logic.basic.format.configured.FormatterService;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
+import com.top_logic.element.meta.form.validation.FormValidationModel;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.currency.Currency;
@@ -203,7 +205,15 @@ public class TestCurrencyViews extends BasicTestCase {
 		assertEquals("0,0062", format.format(Double.valueOf(0.0062)));
 		assertEquals("0,9234", format.format(Double.valueOf(0.9234)));
 		assertEquals("1", format.format(Double.valueOf(1)));
-		assertEquals("1.234,5", format.format(Double.valueOf(1234.5)));
+		assertEquals("1234,5", format.format(Double.valueOf(1234.5)));
+
+		assertEquals(Double.valueOf(0.0062), NumberFormats.parse(format, "0,0062"));
+		assertNull("Wrong decimal separator.", NumberFormats.parse(format, "0.0062"));
+
+		java.text.Format english = TypedConfigUtil.createInstance(config.getDefinition())
+			.newFormat(FormatterService.getInstance().getConfig(), TimeZone.getDefault(), Locale.ENGLISH);
+		assertEquals(Double.valueOf(0.0062), NumberFormats.parse(english, "0.0062"));
+		assertNull("Wrong decimal separator.", NumberFormats.parse(english, "0,0062"));
 
 		Double computed = Double.valueOf(1 / 1.087);
 		assertEquals(computed, format.parseObject(format.format(computed)));
@@ -213,6 +223,22 @@ public class TestCurrencyViews extends BasicTestCase {
 	public void testLabels() throws Exception {
 		assertLabels(Currency.FACTOR, "Conversion factor", "Umrechnungsfaktor");
 		assertLabels(Currency.BASE_FORMAT_REF, "Base currency", "Grundwährung");
+	}
+
+	/** The list starts with the name, which also sorts it, and ends with the sort order, written without grouping. */
+	public void testColumns() throws Exception {
+		List<AttributeColumn.Config> columns = all(AttributeColumn.Config.class, load(CURRENCIES));
+		assertEquals(
+			List.of(Currency.NAME_ATTRIBUTE, Currency.FACTOR, Currency.BASE_FORMAT_REF, Currency.FORMAT,
+				Currency.SORT_ORDER),
+			columns.stream().map(AttributeColumn.Config::getAttribute).toList());
+		assertEquals(List.of(Currency.NAME_ATTRIBUTE),
+			columns.stream().filter(column -> column.getSort() != null).map(AttributeColumn.Config::getAttribute)
+				.toList());
+		java.text.Format format =
+			TypedConfigUtil.createInstance(columns.get(4).getAnnotation(Format.class).getDefinition())
+				.newFormat(FormatterService.getInstance().getConfig(), TimeZone.getDefault(), Locale.GERMAN);
+		assertEquals("2001", format.format(Integer.valueOf(2001)));
 	}
 
 	private static void assertLabels(String attribute, String english, String german) throws Exception {
@@ -243,6 +269,26 @@ public class TestCurrencyViews extends BasicTestCase {
 
 	private static ConfigurationItem load(String view) throws Exception {
 		return ViewLoader.loadConfig(ViewLoader.fullPath(view));
+	}
+
+	/** The form shows at the field, before saving, that a value is not allowed. */
+	public void testInvalidValues() throws Exception {
+		TLObject model = TransientObjectFactory.INSTANCE.createObject((TLClass) TLModelUtil.findType(TYPE));
+		model.tUpdateByName(Currency.NAME_ATTRIBUTE, "USD");
+		model.tUpdateByName(Currency.FACTOR, Double.valueOf(0));
+		model.tUpdateByName(Currency.FORMAT, "abc;;0.0.0");
+		model.tUpdateByName(Currency.SORT_ORDER, Integer.valueOf(1));
+
+		FormValidationModel validation = new FormValidationModel();
+		validation.addOverlay(model, null);
+		for (String attribute : List.of(Currency.NAME_ATTRIBUTE, Currency.FACTOR, Currency.FORMAT)) {
+			assertFalse(attribute, validation.getValidation(model, model.tType().getPart(attribute)).isValid());
+		}
+
+		model.tUpdateByName(Currency.FACTOR, null);
+		validation.revalidateAll();
+		assertFalse("The factor is mandatory.",
+			validation.getValidation(model, model.tType().getPart(Currency.FACTOR)).isValid());
 	}
 
 	private static ViewContext context(String channel) {

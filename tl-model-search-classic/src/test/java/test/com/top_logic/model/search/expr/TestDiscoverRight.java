@@ -1336,16 +1336,16 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 		becomeUser(_pathUser);
 
 		ResKey refusal = refusedDeletion(_c1);
-		assertEquals(Arrays.asList(_c1), asList(refusal.arguments()[0]));
+		assertEquals(_c1, refusal.arguments()[0]);
 		assertEquals(set(_b1, I18NConstants.MASKED_OBJECT), toSet(asList(refusal.arguments()[1])));
 		String text = Resources.getInstance(Locale.ENGLISH).getString(refusal);
-		assertTrue(text, text.contains("[c1]"));
+		assertTrue(text, text.startsWith("\"c1\" cannot be deleted"));
 		assertTrue(text, text.contains("b1"));
 		assertFalse(text, text.contains("b2"));
 		assertFalse("No technical name: " + text, text.contains("TestTLScriptSecurity"));
 
-		assertEquals("The deleted object is not named either.", Arrays.asList(I18NConstants.MASKED_OBJECT),
-			asList(refusedDeletion(_c2).arguments()[0]));
+		assertEquals("The deleted object is not named either.", I18NConstants.MASKED_OBJECT,
+			refusedDeletion(_c2).arguments()[0]);
 	}
 
 	private void inTransaction(Runnable job) {

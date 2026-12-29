@@ -23,6 +23,7 @@ import java.util.TreeSet;
 import java.util.regex.Pattern;
 
 import com.top_logic.basic.io.binary.BinaryData;
+import com.top_logic.tracker.AttachmentName;
 import com.top_logic.tracker.Issue;
 import com.top_logic.tracker.IssueAttachment;
 import com.top_logic.tracker.IssueChange;
@@ -367,10 +368,10 @@ final class TracIssues implements IssueTracker {
 		}
 		Object name;
 		try {
-			name = _client.request(TracClient.TICKET_PUT_ATTACHMENT, Integer.valueOf(number), file.getName(), "",
+			name = _client.request(TracClient.TICKET_PUT_ATTACHMENT, Integer.valueOf(number), AttachmentName.of(file), "",
 				content, KEEP_EXISTING);
 		} catch (RequestFailure ex) {
-			throw _client.attachmentRefusal(ex, _component, file.getName());
+			throw _client.attachmentRefusal(ex, _component, AttachmentName.of(file));
 		}
 		return new IssueAttachment(name.toString(), _client.url() + ATTACHMENT_PATH + number + "/"
 			+ URLEncoder.encode(name.toString(), StandardCharsets.UTF_8).replace("+", "%20"));

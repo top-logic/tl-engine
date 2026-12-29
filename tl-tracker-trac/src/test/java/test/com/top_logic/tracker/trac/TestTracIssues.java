@@ -213,6 +213,19 @@ public class TestTracIssues extends TrackerTestCase {
 		}
 	}
 
+	/** The name of a file is one name: a path or a line break in it neither moves nor breaks the page. */
+	public void testAttachUnusualName() throws Exception {
+		IssueTracker tracker = tracker(component("attach-name"));
+		int number = tracker.create("Names", "", List.of()).number();
+		for (String name : List.of("../../a \"b\".txt", "C:\\temp\\c.txt", "d\r\nX: e.txt")) {
+			IssueAttachment attached = tracker.attach(number, file(name, name));
+
+			String kept = name.equals("d\r\nX: e.txt") ? "d  X: e.txt" : name.replaceFirst(".*[/\\\\]", "");
+			assertEquals(kept, attached.name());
+			assertEquals(name, _trac.attachment(number, kept));
+		}
+	}
+
 	/** An attachment gets a page; one of the same name is kept. */
 	public void testAttach() throws Exception {
 		IssueTracker tracker = tracker(component("attach"));

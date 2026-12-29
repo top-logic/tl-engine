@@ -27,7 +27,7 @@ import com.top_logic.basic.io.binary.BinaryDataSource;
  * trackers take an attachment.
  *
  * <p>
- * The body names the file in UTF-8 and has its content type. It is complete before the request is
+ * The body {@link AttachmentName names the file} in UTF-8 and has its content type. It is complete before the request is
  * sent, so the request can be repeated, and a server refusing it early leaves nothing behind.
  * </p>
  *
@@ -53,14 +53,15 @@ public final class FileUpload {
 	 * @param field
 	 *        The name of the form field of the file.
 	 * @param file
-	 *        The file with its name and content type.
+	 *        The file with its name and content type. A type that could not stand in a header counts as
+	 *        none.
 	 */
 	public static FileUpload create(String field, BinaryData file) {
 		try (InputStream content = file.getStream()) {
 			HttpEntity entity = MultipartEntityBuilder.create()
 				.setMode(HttpMultipartMode.LEGACY)
 				.setCharset(StandardCharsets.UTF_8)
-				.addBinaryBody(field, content.readAllBytes(), contentType(file), file.getName())
+				.addBinaryBody(field, content.readAllBytes(), contentType(file), AttachmentName.of(file))
 				.build();
 			ByteArrayOutputStream body = new ByteArrayOutputStream();
 			entity.writeTo(body);
@@ -72,7 +73,8 @@ public final class FileUpload {
 
 	private static ContentType contentType(BinaryData file) {
 		String type = file.getContentType();
-		ContentType result = type == null || type.isBlank() ? null : ContentType.parseLenient(type);
+		boolean usable = type != null && type.chars().noneMatch(Character::isISOControl);
+		ContentType result = usable ? ContentType.parseLenient(type) : null;
 		return result == null ? ContentType.create(BinaryDataSource.CONTENT_TYPE_OCTET_STREAM) : result;
 	}
 

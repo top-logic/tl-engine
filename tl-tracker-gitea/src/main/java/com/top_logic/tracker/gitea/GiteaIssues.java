@@ -15,6 +15,7 @@ import java.util.Map;
 
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.tracker.AttachmentException;
+import com.top_logic.tracker.AttachmentName;
 import com.top_logic.tracker.Issue;
 import com.top_logic.tracker.IssueAttachment;
 import com.top_logic.tracker.IssueChange;
@@ -260,13 +261,13 @@ class GiteaIssues implements IssueTracker {
 		Attachment attachment;
 		try {
 			attachment = _client.call(() -> upload.issueCreateIssueAttachment(owner(), repo(), Long.valueOf(number),
-				file.getName()));
+				AttachmentName.of(file)));
 		} catch (RequestFailure ex) {
 			if (ex.status() == HttpURLConnection.HTTP_NOT_FOUND) {
 				// The issue exists, so it is the operation that is missing.
 				throw AttachmentException.notSupported(name());
 			}
-			throw _client.attachmentRefusal(ex, name(), file.getName());
+			throw _client.attachmentRefusal(ex, name(), AttachmentName.of(file));
 		}
 		return new IssueAttachment(attachment.getName(), attachment.getBrowserDownloadUrl());
 	}

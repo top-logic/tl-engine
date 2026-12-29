@@ -10,6 +10,7 @@ import java.net.URI;
 import java.net.http.HttpRequest;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.concurrent.Flow;
 
 import junit.framework.TestCase;
@@ -35,6 +36,34 @@ public class TestFileUpload extends TestCase {
 		String body = body("a\"\r\nX-Header: b.txt", "text/plain");
 		assertFalse(body, body.contains("\nX-Header"));
 		assertFalse(body, body.contains("filename=\"a\"\r"));
+	}
+
+	/** The characters that have a meaning in the header are written so that they lose it. */
+	public void testNameKeepsItsQuotes() {
+		String body = body("the \"final\" report.txt", "text/plain");
+		assertTrue(body, body.contains("filename=\"the \\\"final\\\" report.txt\"\r\n"));
+	}
+
+	/** Only the last part of a path names the file. */
+	public void testNameHasNoFolder() {
+		for (String name : List.of("C:\\temp\\report.txt", "../../etc/report.txt", "report.txt")) {
+			String body = body(name, "text/plain");
+			assertTrue(body, body.contains("filename=\"report.txt\"\r\n"));
+		}
+	}
+
+	/** A line break anywhere in the name or the type adds neither a header nor content. */
+	public void testNoHeaderIsAdded() {
+		String expected = headers(body("a X-Header: 1.txt", "application/octet-stream"));
+		for (String lineBreak : List.of("\r\n", "\n", "\r")) {
+			assertEquals(expected.replace("a X", "a" + " ".repeat(lineBreak.length()) + "X"),
+				headers(body("a" + lineBreak + "X-Header: 1.txt", "text/plain" + lineBreak + "X-Header: 1")));
+		}
+	}
+
+	/** The part from its first header up to its content, without the boundary, which is random. */
+	private static String headers(String body) {
+		return body.substring(body.indexOf("\r\n"), body.indexOf("\r\n\r\n"));
 	}
 
 	private static String body(String name, String type) {

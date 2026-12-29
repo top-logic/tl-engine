@@ -177,6 +177,22 @@ public class TestGiteaIssues extends TrackerTestCase {
 		assertEquals("second", content(second));
 	}
 
+	/** The name of a file is one name, whatever characters it has. */
+	public void testAttachUnusualName() throws Exception {
+		IssueTracker tracker = tracker(_gitea.createRepository("attach-name"));
+		int number = tracker.create("Names", "", List.of()).number();
+
+		assertEquals("a \"b\".txt", attached(tracker, number, "../../a \"b\".txt"));
+		assertEquals("c.txt", attached(tracker, number, "C:\\temp\\c.txt"));
+		assertEquals("d  X: e.txt", attached(tracker, number, "d\r\nX: e.txt"));
+	}
+
+	private static String attached(IssueTracker tracker, int number, String name) throws Exception {
+		IssueAttachment attachment = tracker.attach(number, file(name, name));
+		assertEquals(name, content(attachment));
+		return attachment.name();
+	}
+
 	private static String content(IssueAttachment attachment) throws Exception {
 		// The address the server knows itself by has the port of the container.
 		String path = URI.create(attachment.webUrl()).getPath();

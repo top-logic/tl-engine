@@ -58,6 +58,9 @@
 						<property name="budget"
 							type="tl.core:Integer"
 						/>
+						<property name="amount"
+							type="tl.core:Double"
+						/>
 						<property name="due"
 							type="tl.core:Date"
 						/>

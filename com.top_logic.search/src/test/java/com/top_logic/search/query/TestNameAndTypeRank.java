@@ -25,6 +25,7 @@ import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
@@ -222,6 +223,29 @@ public class TestNameAndTypeRank extends BasicTestCase {
 	}
 
 	/**
+	 * An object without a name contributes no label: its embedded text starts with the label of the type only,
+	 * and the text displayed instead of its name does not find it.
+	 */
+	public void testObjectWithoutNameHasNoLabel() {
+		TLObject unnamed = related.get(0);
+		assertEquals(Map.of(), IndexedClass.labels(unnamed));
+		assertFalse(IndexedClass.labels(summit).isEmpty());
+
+		IndexedClass type = IndexedClasses.of(ModelService.getApplicationModel(), x -> false)
+			.forClass((TLClass) TLModelUtil.findType(STATEMENT));
+		String text = type.defaultTypeLabel() + "\n\nxylophon marimba";
+		assertTrue(_embedder.embedded().toString(), _embedder.embedded().contains(text));
+
+		for (Locale locale : List.of(Locale.GERMAN, Locale.ENGLISH)) {
+			String displayed = SearchFixture.asUser(reader, () -> ThreadContextManager.getSubSession()
+				.withLocale(locale, () -> MetaLabelProvider.INSTANCE.getLabel(unnamed)));
+			String firstWord = displayed.substring(0, displayed.indexOf(' '));
+			assertEquals(displayed, List.of(), ids(search(SearchRequest.of(firstWord)
+				.withTypes(Set.of(STATEMENT)).withMode(SearchMode.WORDS), locale)));
+		}
+	}
+
+	/**
 	 * By meaning and without a limit, the search answers only the objects at least as near as the
 	 * minimum similarity of the embedder.
 	 */
@@ -307,7 +331,7 @@ public class TestNameAndTypeRank extends BasicTestCase {
 	public static Test suite() {
 		return PersonManagerSetup.createPersonManagerSetup(ServiceTestSetup.createSetup(
 			new TestSuite(TestNameAndTypeRank.class), ModelService.Module.INSTANCE,
-			SecurityConfigurationService.Module.INSTANCE));
+			SecurityConfigurationService.Module.INSTANCE, LabelProviderService.Module.INSTANCE));
 	}
 
 }

@@ -52,6 +52,7 @@ import com.top_logic.layout.scripting.recorder.ref.ApplicationObjectUtil;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLType;
+import com.top_logic.model.cache.SimpleLabelProvider;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.export.DefaultExcelCellRenderer;
 import com.top_logic.tool.export.ExcelCellRenderer;
@@ -456,6 +457,23 @@ public class LabelProviderService extends ManagedClass implements UpdateListener
 		} else {
 			return object.toString();
 		}
+	}
+
+	/**
+	 * The label of the given object, or <code>null</code> if the object has no label of its own.
+	 *
+	 * <p>
+	 * In contrast to {@link #getLabel(Object)}, the result is <code>null</code> for an object whose label is empty or
+	 * only the {@link SimpleLabelProvider#placeholder(TLType) placeholder} for an object without a name.
+	 * </p>
+	 */
+	public String getOwnLabel(TLObject object) {
+		String label = getLabelProvider(object).getLabel(object);
+		if (label == null || label.isBlank()) {
+			return null;
+		}
+		TLType type = object.tType();
+		return type != null && label.equals(SimpleLabelProvider.placeholder(type)) ? null : label;
 	}
 
 	/**

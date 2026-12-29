@@ -10,6 +10,8 @@ import java.util.Date;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import org.junit.Assume;
+
 import junit.framework.Test;
 
 import test.com.top_logic.basic.AssertNoErrorLogListener;
@@ -83,6 +85,9 @@ public class TestUnreadableChangeValues extends AbstractSearchExpressionTest {
 
 	@Override
 	protected void setUp() throws Exception {
+		Assume.assumeTrue("A knowledge base without history has no change log.",
+			kb().getHistoryManager().hasHistory());
+
 		super.setUp();
 		commit(() -> TLModelUtil.addClass(TLModelUtil.findModule(MODULE), REFERENCED));
 	}

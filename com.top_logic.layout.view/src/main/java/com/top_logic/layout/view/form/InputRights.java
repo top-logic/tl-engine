@@ -18,6 +18,7 @@ import java.util.Set;
 import java.util.function.BiPredicate;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.model.TLClass;
@@ -66,14 +67,20 @@ final class InputRights {
 
 	private final BiPredicate<TLObject, TLStructuredTypePart> _displayed;
 
+	private final Supplier<BufferSave> _buffers;
+
 	/**
 	 * Creates a {@link InputRights}.
 	 *
 	 * @param displayed
 	 *        Whether the user sees the given attribute of the given object.
+	 * @param buffers
+	 *        The buffers the save stores as they are now: an object taken out of a set of objects that
+	 *        one of them adds to another composition is moved there and not deleted.
 	 */
-	InputRights(BiPredicate<TLObject, TLStructuredTypePart> displayed) {
+	InputRights(BiPredicate<TLObject, TLStructuredTypePart> displayed, Supplier<BufferSave> buffers) {
 		_displayed = displayed;
+		_buffers = buffers;
 	}
 
 	/**
@@ -266,6 +273,14 @@ final class InputRights {
 				if (!currentByObject.containsKey(object) && object.tValid() && !object.tTransient()) {
 					removed.add(object);
 				}
+			}
+			if (!removed.isEmpty()) {
+				BufferSave buffers = _buffers.get();
+				TLObject container = holder == null ? null : TLFormObjectBase.editedObject(holder);
+				removed.removeIf(object -> {
+					BufferSave.Place place = buffers.place(object);
+					return place != null && !place.isAt(container, part);
+				});
 			}
 			for (TLObject object : removed) {
 				// A part removed together with its container is deleted with it without being checked

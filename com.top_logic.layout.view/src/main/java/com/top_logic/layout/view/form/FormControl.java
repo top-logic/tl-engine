@@ -220,6 +220,9 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	 */
 	private boolean _resumeEditMode;
 
+	/** The {@link #editedBuffers()} while the changes are checked, {@code null} otherwise. */
+	private BufferSave _checkedBuffers;
+
 	/** The store in progress, {@code null} while the form stores nothing. */
 	private Store _activeStore;
 
@@ -1498,7 +1501,9 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 							participant.persist(tx);
 						}
 						applyParticipantStates();
-						return save.store(overlay);
+						TLObject stored = save.store(overlay);
+						save.finish();
+						return stored;
 					});
 					// The editing state is the one the user entered until the changes are
 					// committed.
@@ -2024,8 +2029,9 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	/**
 	 * Ensures that the current user may write all changes of this form: those of every
 	 * {@link FormParticipant} and those of the form's own overlay, including the delete of each part
-	 * that the save takes out of a composition, see {@link BufferSave#checkApply(List)}. No approval
-	 * rule may refuse to modify one of the changed objects as it is stored now.
+	 * that the save takes out of a composition without moving it to another one, see
+	 * {@link BufferSave#checkApply(List)}. No approval rule may refuse to modify one of the changed
+	 * objects as it is stored now.
 	 *
 	 * <p>
 	 * Runs before anything is persisted or applied, so a refused save leaves all buffered changes in
@@ -2036,12 +2042,37 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	 *         If the current user is not allowed to write one of the changes.
 	 */
 	private void checkWriteRights() {
+		_checkedBuffers = editedBuffers();
+		try {
+			for (FormParticipant participant : _participants) {
+				participant.checkApplyState();
+			}
+			if (_overlay != null) {
+				_checkedBuffers.checkApply(List.of(_overlay));
+			}
+		} finally {
+			_checkedBuffers = null;
+		}
+	}
+
+	/**
+	 * A save knowing the buffers of this form and of all its participants as they are now, which
+	 * stores nothing: it tells the parts that the save of the form moves from those it deletes, see
+	 * {@link BufferSave#place(TLObject)}, and checks the changes, see
+	 * {@link BufferSave#checkApply(List)}.
+	 */
+	BufferSave editedBuffers() {
+		if (_checkedBuffers != null) {
+			return _checkedBuffers;
+		}
+		BufferSave result = _uncommittedStore == null ? new BufferSave() : new BufferSave(_uncommittedStore.save());
 		for (FormParticipant participant : _participants) {
-			participant.checkApplyState();
+			result.add(List.copyOf(participant.storedBuffers()), null, null);
 		}
 		if (_overlay != null) {
-			BufferSave.checkApply(List.of(_overlay));
+			result.add(List.of(_overlay), null, null);
 		}
+		return result;
 	}
 
 	/**

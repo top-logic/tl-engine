@@ -2701,7 +2701,8 @@ public class RowSetTableControl extends ReactPanelControl {
 	/**
 	 * Whether the given row is currently editable: in edit mode, all rows under
 	 * {@link RowEditPolicy#ALL}, exactly the selected row under {@link RowEditPolicy#SELECTED} -
-	 * at every place a tree displays its object, since all are edited through one buffer; no row of a binding that {@link RowSetBinding.AddMode#CHOOSE chooses} its rows.
+	 * at every place a tree displays its object, since all are edited through one buffer; no row of a
+	 * binding that {@link RowSetBinding.AddMode#CHOOSE chooses} its rows.
 	 */
 	private boolean isRowEditable(TLObject row) {
 		if (!ownsRows()) {

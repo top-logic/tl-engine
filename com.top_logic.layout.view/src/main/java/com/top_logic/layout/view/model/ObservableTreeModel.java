@@ -1001,8 +1001,9 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 	 * <p>
 	 * A tree built from another root object opens its nodes down to the
 	 * {@link #withInitialExpansionDepth(int) initial expansion depth}. A tree built from the same
-	 * root object opens the subtrees that were open again, and the nodes of the objects the tree had
-	 * no node for down to the initial expansion depth.
+	 * root object opens the subtrees that were open again, each at its place, see
+	 * {@link TreeExpansion}, and the nodes of the objects the tree had no node for down to the initial
+	 * expansion depth.
 	 * </p>
 	 */
 	private void reEvaluateTree() {
@@ -1013,7 +1014,7 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 		DefaultTreeUINode oldRoot = _treeModel.getRoot();
 		Object newRoot = _rootFunction.apply(readChannelValues());
 		boolean rootChanged = !Objects.equals(newRoot, oldRoot.getBusinessObject());
-		Set<Object> expanded = rootChanged ? Set.of() : TreeNodes.collectExpanded(oldRoot);
+		TreeExpansion expansion = rootChanged ? TreeExpansion.NONE : TreeExpansion.of(oldRoot);
 		Set<Object> known = rootChanged ? Set.of() : TreeNodes.collectComputedObjects(oldRoot);
 
 		_treeModel.removeTreeModelListener(this);
@@ -1024,7 +1025,7 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 		List<DefaultTreeUINode> opened;
 		boolean before = beginUpdate();
 		try {
-			TreeNodes.restoreExpansion(_treeModel.getRoot(), expanded);
+			expansion.restore(_treeModel.getRoot());
 			opened = TreeNodes.openToDepth(_treeModel.getRoot(), _initialExpansionDepth, known);
 		} finally {
 			endUpdate(before);

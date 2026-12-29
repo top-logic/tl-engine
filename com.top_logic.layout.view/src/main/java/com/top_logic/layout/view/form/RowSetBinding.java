@@ -242,6 +242,11 @@ public interface RowSetBinding {
 	 * semantics of this binding to the objects taken out of the row set during the edit session.
 	 *
 	 * <p>
+	 * Called when all buffers of the save are stored: an object taken out of the row set no longer
+	 * holds a part that the save moves elsewhere, so deleting it keeps that part.
+	 * </p>
+	 *
+	 * <p>
 	 * The editing buffer of the owner is left as it is. It holds the rows of the edit session (see
 	 * {@link #updateMembership(TLObject, List)}), which the save of the owner writes to the
 	 * {@link #getBoundPart() bound attribute} as their persistent objects.
@@ -253,7 +258,8 @@ public interface RowSetBinding {
 	 *        The current rows with overlays and transient creations replaced by their persistent
 	 *        objects.
 	 * @param originalRows
-	 *        The persistent rows at edit-session start.
+	 *        The persistent rows at edit-session start, without those that the save moves to another
+	 *        composition.
 	 */
 	void commit(TLObject owner, List<TLObject> persistedRows, List<TLObject> originalRows);
 

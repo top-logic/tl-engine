@@ -399,6 +399,81 @@ public class TestObservableTreeModel extends TestCase {
 	}
 
 	/**
+	 * Tests that a tree built anew opens an object displayed at two places only where the user had
+	 * opened it.
+	 */
+	public void testRebuildKeepsTheExpansionOfEachPlace() {
+		ViewChannel other = new DefaultViewChannel("other");
+		_children.put(_b, new ArrayList<>(List.of(_a1)));
+		_children.put(_a1, new ArrayList<>(List.of(_a2)));
+		startTree(Set.of(), null, List.of(_input, other), List.of(), Function.identity());
+		expand(_a);
+		DefaultTreeUINode nodeB = expand(_b);
+		nodeB.getChildAt(0).setExpanded(true);
+
+		other.set("changed");
+		assertFalse("Closed below the first parent.", node(_a).getChildAt(0).isExpanded());
+		assertTrue("Open below the second parent.", node(_b).getChildAt(0).isExpanded());
+
+		// The place that was open is gone, the other one was there before and stays closed.
+		_children.get(_b).remove(_a1);
+		other.set("changed again");
+		assertFalse(node(_a).getChildAt(0).isExpanded());
+	}
+
+	/**
+	 * Tests that an object that has another parent in the tree built anew takes along what is open
+	 * below it, while a closed one stays closed.
+	 */
+	public void testRebuildKeepsTheExpansionOfAMovedObject() {
+		ViewChannel other = new DefaultViewChannel("other");
+		Item a11 = item("a11");
+		_children.put(_a1, new ArrayList<>(List.of(a11)));
+		_children.put(a11, new ArrayList<>(List.of(item("a111"))));
+		_children.put(_a2, new ArrayList<>(List.of(item("a21"))));
+		startTree(Set.of(), null, List.of(_input, other), List.of(), Function.identity());
+		expand(_a);
+		expand(_b);
+		expand(_a1);
+		expand(a11);
+
+		move(_a1, _b);
+		move(_a2, _b);
+		other.set("changed");
+
+		assertEquals(List.of(_a1, _a2), childObjects(node(_b)));
+		assertTrue("The moved object is open.", node(_a1).isExpanded());
+		assertTrue("The object below it is open.", node(a11).isExpanded());
+		assertFalse("The object that was closed is closed.", node(_a2).isExpanded());
+
+		// The object below leaves the moved one, which moves as well.
+		move(a11, _a);
+		move(_a1, _a);
+		other.set("changed again");
+		assertTrue(node(a11).isExpanded());
+		assertTrue(node(_a1).isExpanded());
+		assertEquals(List.of(), childObjects(node(_a1)));
+	}
+
+	/**
+	 * Tests that a further place of an object that is open where it was before is closed.
+	 */
+	public void testRebuildLeavesAFurtherPlaceClosed() {
+		ViewChannel other = new DefaultViewChannel("other");
+		_children.put(_a1, new ArrayList<>(List.of(_a2)));
+		startTree(Set.of(), null, List.of(_input, other), List.of(), Function.identity());
+		expand(_a);
+		expand(_b);
+		expand(_a1);
+
+		_children.put(_b, new ArrayList<>(List.of(_a1)));
+		other.set("changed");
+
+		assertTrue(node(_a).getChildAt(0).isExpanded());
+		assertFalse(node(_b).getChildAt(0).isExpanded());
+	}
+
+	/**
 	 * Tests that a change of a row-independent input builds nothing: the tree, its nodes and its
 	 * open subtrees stay, and the display is only told that the inputs changed.
 	 */

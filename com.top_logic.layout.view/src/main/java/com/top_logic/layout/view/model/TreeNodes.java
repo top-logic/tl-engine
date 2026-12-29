@@ -21,8 +21,9 @@ import com.top_logic.layout.tree.model.TreeUIModel;
  *
  * <p>
  * A tree built anew has other nodes than the one the display was working with, so everything such a
- * rebuild carries over - which subtrees were open, which node to select - is expressed by the
- * business objects behind the nodes, which are the same objects in both trees.
+ * rebuild carries over - which node to select, for example - is expressed by the business objects
+ * behind the nodes, which are the same objects in both trees. The subtrees that were open are a
+ * {@link TreeExpansion}.
  * </p>
  *
  * @see ObservableTreeModel
@@ -34,68 +35,6 @@ public class TreeNodes {
 	 */
 	private TreeNodes() {
 		// No instances.
-	}
-
-	/**
-	 * The business objects of the nodes whose subtree is open.
-	 *
-	 * @param root
-	 *        The node to start at, typically {@link DefaultTreeUINodeModel#getRoot()}.
-	 * @return The objects a tree built anew opens again, see
-	 *         {@link #restoreExpansion(DefaultTreeUINode, Set)}.
-	 */
-	public static Set<Object> collectExpanded(DefaultTreeUINode root) {
-		Set<Object> expanded = new HashSet<>();
-		collectExpanded(root, expanded);
-		return expanded;
-	}
-
-	private static void collectExpanded(DefaultTreeUINode node, Set<Object> expanded) {
-		if (!node.isExpanded()) {
-			return;
-		}
-		expanded.add(node.getBusinessObject());
-
-		// Only an open node has its children created, so the descent stops where the tree was
-		// closed anyway.
-		for (DefaultTreeUINode child : node.getChildren()) {
-			collectExpanded(child, expanded);
-		}
-	}
-
-	/**
-	 * Opens the subtrees of the nodes standing for the given business objects.
-	 *
-	 * <p>
-	 * The children of the given root are visited whether it is open or not: the root stands for the
-	 * tree as a whole, whose top level is displayed even where the root node itself is not. Below
-	 * that top level the descent follows the nodes that are opened, so a closed subtree is not
-	 * computed.
-	 * </p>
-	 *
-	 * @param root
-	 *        The node to start at, typically {@link DefaultTreeUINodeModel#getRoot()}.
-	 * @param expanded
-	 *        The business objects whose nodes are to be open, see
-	 *        {@link #collectExpanded(DefaultTreeUINode)}.
-	 */
-	public static void restoreExpansion(DefaultTreeUINode root, Set<Object> expanded) {
-		restoreExpansion(root, expanded, true);
-	}
-
-	private static void restoreExpansion(DefaultTreeUINode node, Set<Object> expanded, boolean root) {
-		boolean open = expanded.contains(node.getBusinessObject());
-		if (open) {
-			node.setExpanded(true);
-		}
-		if (!open && !root) {
-			return;
-		}
-
-		// Opening a node creates its children, so they can be visited afterwards.
-		for (DefaultTreeUINode child : node.getChildren()) {
-			restoreExpansion(child, expanded, false);
-		}
 	}
 
 	/**

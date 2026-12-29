@@ -96,6 +96,9 @@ import com.top_logic.util.error.TopLogicException;
  */
 public class RowSetEditSession implements FormParticipant {
 
+	/** Knows no buffer, so that every object has the container it has without the edit. */
+	private static final BufferSave NOT_MOVED = new BufferSave();
+
 	/**
 	 * Observer of a {@link RowSetEditSession}, typically the display of its rows.
 	 */
@@ -257,7 +260,7 @@ public class RowSetEditSession implements FormParticipant {
 	private boolean _followsOwner;
 
 	/** The rights of the user on the inputs of this session, see {@link #recheckRights()}. */
-	private final InputRights _inputRights = new InputRights(this::displays);
+	private final InputRights _inputRights = new InputRights(this::displays, () -> editedBuffers());
 
 	/**
 	 * Ends the {@link RowSetOwner#rights() checks} calling {@link #recheckRights()}, {@code null}
@@ -773,7 +776,8 @@ public class RowSetEditSession implements FormParticipant {
 
 	/**
 	 * Whether the given object was removed from the row set in this session, itself or as part of a
-	 * removed row whose removal deletes it.
+	 * removed row whose removal deletes it. An object that a buffer of the form has moved into another
+	 * composition is not removed.
 	 *
 	 * @param object
 	 *        A stored object, the new object of a row added in this session, or a buffer of the
@@ -793,10 +797,38 @@ public class RowSetEditSession implements FormParticipant {
 			return false;
 		}
 		if (_removedNewObjects.contains(base) || _removedObjects.contains(base)) {
-			return true;
+			return !isMoved(base, editedBuffers());
 		}
 		return _binding.getRemoveMode() == RowSetBinding.RemoveMode.DELETE
-			&& isPartOf(base, _removedObjects, _removedNewObjects);
+			&& isPartOf(base, _removedObjects, _removedNewObjects, NOT_MOVED)
+			&& isPartOf(base, _removedObjects, _removedNewObjects, editedBuffers());
+	}
+
+	/**
+	 * The buffers the save storing this session stores, which tell where it moves an object.
+	 */
+	private BufferSave editedBuffers() {
+		FormControl form = _owner.form();
+		if (form != null) {
+			return form.editedBuffers();
+		}
+		BufferSave result = new BufferSave();
+		result.add(storedBuffers(), null, null);
+		return result;
+	}
+
+	/**
+	 * Whether a buffer of the form adds the given object to another composition than the one holding
+	 * the rows of this session: an object taken out of the rows is then moved, not removed.
+	 *
+	 * @param object
+	 *        A stored object or a new object.
+	 * @param buffers
+	 *        The {@link #editedBuffers()}.
+	 */
+	private boolean isMoved(TLObject object, BufferSave buffers) {
+		BufferSave.Place place = buffers.place(object);
+		return place != null && !place.isAt(_owner.base(), _binding.getBoundPart());
 	}
 
 	/**
@@ -1704,7 +1736,7 @@ public class RowSetEditSession implements FormParticipant {
 		if (_fieldModel == null) {
 			return;
 		}
-		BufferSave.checkApply(storedBuffers());
+		editedBuffers().checkApply(storedBuffers());
 		if (!_owner.isTransient()) {
 			checkCreateRights();
 			checkDeleteRights();
@@ -1713,9 +1745,13 @@ public class RowSetEditSession implements FormParticipant {
 
 	/**
 	 * The buffers this session stores: the current rows and the objects edited with them that the
-	 * session stores itself.
+	 * session stores itself. Empty while the session is not {@link #isRunning() running}.
 	 */
-	private List<TLObject> storedBuffers() {
+	@Override
+	public List<TLObject> storedBuffers() {
+		if (_fieldModel == null) {
+			return List.of();
+		}
 		List<TLObject> result = new ArrayList<>(_fieldModel.getCurrentList());
 		for (TLObjectOverlay edited : _editedObjects) {
 			if (isOwnEditedObject(edited)) {
@@ -1730,16 +1766,19 @@ public class RowSetEditSession implements FormParticipant {
 	 *
 	 * <p>
 	 * A row that is a part of another removed row is deleted with that row and is not checked on
-	 * its own: a delete checks the deleted object, not the parts deleted with it.
+	 * its own: a delete checks the deleted object, not the parts deleted with it. A row moved into
+	 * another composition is not deleted.
 	 * </p>
 	 */
 	private void checkDeleteRights() {
 		if (_binding.getRemoveMode() != RowSetBinding.RemoveMode.DELETE) {
 			return;
 		}
+		BufferSave buffers = editedBuffers();
 		for (TLObject removed : _removedObjects) {
 			// A row deleted by someone else in the meantime is not deleted by the save.
-			if (removed.tValid() && !isPartOf(removed, _removedObjects, _removedNewObjects)) {
+			if (removed.tValid() && !isMoved(removed, buffers)
+				&& !isPartOf(removed, _removedObjects, _removedNewObjects, buffers)) {
 				StoreRights.checkDelete(removed);
 			}
 		}
@@ -1885,10 +1924,21 @@ public class RowSetEditSession implements FormParticipant {
 	 * The editing buffer of the owner gets the rows as the session holds them, with the rows
 	 * adopted since the last change of the membership: the save of the form writes them.
 	 * </p>
+	 *
+	 * <p>
+	 * The rows of a new owner are stored together with it. Only the stored objects edited with them
+	 * are announced, which {@link #applyState()} stores.
+	 * </p>
 	 */
 	@Override
 	public void announceBuffers(BufferSave save) {
-		if (_fieldModel == null || _owner.isTransient()) {
+		if (_fieldModel == null) {
+			return;
+		}
+		if (_owner.isTransient()) {
+			save.add(_editedObjects.stream()
+				.filter(edited -> isOwnEditedObject(edited) && edited.isDirty() && !edited.getBase().tTransient())
+				.toList(), null, null);
 			return;
 		}
 		publishMembership(_fieldModel.getCurrentList());
@@ -1940,8 +1990,13 @@ public class RowSetEditSession implements FormParticipant {
 		}
 		tx.afterCommit(changes -> _savedObjects.putAll(saved));
 
-		// Apply the binding's remove semantics to orphaned objects.
-		_binding.commit(_owner.object(), persistedList, _originalPersistentObjects);
+		// Apply the binding's remove semantics to orphaned objects, when they no longer hold parts
+		// that the save moves elsewhere.
+		TLObject owner = _owner.object();
+		BufferSave save = formSave();
+		List<TLObject> originals =
+			_originalPersistentObjects.stream().filter(original -> !isMoved(original, save)).toList();
+		save.whenStored(() -> _binding.commit(owner, persistedList, originals));
 	}
 
 	/**
@@ -2270,7 +2325,9 @@ public class RowSetEditSession implements FormParticipant {
 			overlay.checkApply();
 		}
 		List<TLObject> buffers = withEditedObjects(row);
-		BufferSave.checkApply(buffers.subList(1, buffers.size()));
+		BufferSave check = new BufferSave();
+		check.add(buffers, null, null);
+		check.checkApply(buffers.subList(1, buffers.size()));
 
 		// Storing transfers the values, which is no change the listeners react to.
 		TLObject stored = _owner.valueListenerDispatch().suspended(() -> {
@@ -2945,6 +3002,9 @@ public class RowSetEditSession implements FormParticipant {
 		if (!removedNew.isEmpty()) {
 			dropFromBuffers(removedNew);
 		}
+		if (_binding.getRemoveMode() == RowSetBinding.RemoveMode.DELETE) {
+			dropMoves(removedRows);
+		}
 		membershipChanged(currentList);
 	}
 
@@ -3017,7 +3077,7 @@ public class RowSetEditSession implements FormParticipant {
 		if (!rejected.isEmpty()) {
 			// A new row that is no part of another row any longer is no row.
 			List<TLObject> rows = new ArrayList<>(_fieldModel.getCurrentList());
-			if (rows.removeIf(row -> rejected.contains(baseObject(row)) || isPartOf(baseObject(row), Set.of(), rejected))) {
+			if (rows.removeIf(row -> rejected.contains(baseObject(row)) || isPartOf(baseObject(row), Set.of(), rejected, NOT_MOVED))) {
 				setRows(rows);
 			}
 		}
@@ -3108,7 +3168,8 @@ public class RowSetEditSession implements FormParticipant {
 	 *
 	 * <p>
 	 * A row left out is removed: a stored object is taken out of the row set, to which the save
-	 * applies the remove semantics of the binding, a new object is not created.
+	 * applies the remove semantics of the binding, a new object is not created. An object that a
+	 * buffer has moved into another composition stays there.
 	 * </p>
 	 */
 	private void setRows(List<TLObject> rows) {
@@ -3140,14 +3201,19 @@ public class RowSetEditSession implements FormParticipant {
 
 	/**
 	 * Takes the new objects among the given removed rows out of the session, so that the save does
-	 * not create them.
+	 * not create them, except those that a buffer has moved into another composition.
 	 */
 	private void dropNewObjects(Collection<CompositionRowModel> removedRows) {
+		List<TLObject> newRows = removedRows.stream().map(CompositionRowModel::getRowObject)
+			.filter(row -> storedObject(row) == null).toList();
+		if (newRows.isEmpty()) {
+			return;
+		}
+		BufferSave buffers = editedBuffers();
 		Set<TLObject> removedNew = Collections.newSetFromMap(new IdentityHashMap<>());
-		for (CompositionRowModel removedRow : removedRows) {
-			TLObject row = removedRow.getRowObject();
-			if (storedObject(row) == null) {
-				TLObject newObject = baseObject(row);
+		for (TLObject row : newRows) {
+			TLObject newObject = baseObject(row);
+			if (!isMoved(newObject, buffers)) {
 				_removedNewObjects.add(newObject);
 				removedNew.add(newObject);
 				removedNew.add(row);
@@ -3175,13 +3241,8 @@ public class RowSetEditSession implements FormParticipant {
 		if (!ownsRows()) {
 			return;
 		}
-		List<TLObject> buffers = new ArrayList<>(_fieldModel.getCurrentList());
-		buffers.addAll(_editedObjects);
 		TLObject owner = _owner.object();
-		if (!isNested() && !_editedObjects.contains(owner)) {
-			buffers.add(owner);
-		}
-		for (TLObject buffer : buffers) {
+		for (TLObject buffer : valueBuffers()) {
 			if (!(buffer instanceof TLObjectOverlay overlay)) {
 				continue;
 			}
@@ -3209,11 +3270,64 @@ public class RowSetEditSession implements FormParticipant {
 	}
 
 	/**
+	 * The buffers of this session and the one of its owner, whose values refer to the rows.
+	 */
+	private List<TLObject> valueBuffers() {
+		List<TLObject> result = new ArrayList<>(_fieldModel.getCurrentList());
+		result.addAll(_editedObjects);
+		TLObject owner = _owner.object();
+		if (!isNested() && !_editedObjects.contains(owner)) {
+			result.add(owner);
+		}
+		return result;
+	}
+
+	/**
+	 * Takes the stored objects of the given removed rows out of the compositions the edit has added
+	 * them to: the save deletes the object of a removed row, also if the row was moved before.
+	 */
+	private void dropMoves(List<TLObject> removedRows) {
+		Set<TLObject> removed = new HashSet<>();
+		for (TLObject row : removedRows) {
+			TLObject stored = storedObject(row);
+			if (stored != null) {
+				removed.add(stored);
+			}
+		}
+		if (removed.isEmpty()) {
+			return;
+		}
+		for (TLObject buffer : valueBuffers()) {
+			if (!(buffer instanceof TLObjectOverlay overlay)) {
+				continue;
+			}
+			for (TLStructuredTypePart part : overlay.getChangedParts()) {
+				if (!(part instanceof TLReference reference) || !reference.isComposite()
+					|| (buffer == _owner.object() && isBoundPart(part))) {
+					// The rows themselves are published by membershipChanged().
+					continue;
+				}
+				Set<TLObject> added = new HashSet<>(removed);
+				for (Object element : SearchExpression.asCollection(overlay.getBaseValue(part))) {
+					added.remove(baseObject((TLObject) element));
+				}
+				Object value = overlay.tValue(part);
+				List<Object> kept = new ArrayList<>(SearchExpression.asCollection(value));
+				if (kept.removeIf(element -> added.contains(baseObject((TLObject) element)))) {
+					overlay.tUpdate(part, !(value instanceof Collection<?>) ? null
+						: value instanceof Set<?> ? new LinkedHashSet<>(kept) : kept);
+				}
+			}
+		}
+	}
+
+	/**
 	 * The given rows and the current rows that are parts of one of them, in the order of the rows.
 	 *
 	 * <p>
-	 * Containment is decided by the stored objects the rows edit: a row is part of a removed row
-	 * when the object the removed row edits is one of the containers of the object it edits.
+	 * Containment is decided by the objects the rows edit and by the edit: a row is part of a
+	 * removed row when the object the removed row edits is one of the containers of the object it
+	 * edits, where an object moved in the edit has the container it was moved to.
 	 * </p>
 	 */
 	private List<TLObject> withContainedRows(Collection<? extends TLObject> rowObjects) {
@@ -3227,12 +3341,13 @@ public class RowSetEditSession implements FormParticipant {
 				removedNewObjects.add(baseObject(row));
 			}
 		}
+		BufferSave buffers = editedBuffers();
 		List<TLObject> result = new ArrayList<>(rowObjects);
 		for (TLObject row : _fieldModel.getCurrentList()) {
 			if (result.contains(row)) {
 				continue;
 			}
-			if (isPartOf(baseObject(row), removedObjects, removedNewObjects)) {
+			if (isPartOf(baseObject(row), removedObjects, removedNewObjects, buffers)) {
 				result.add(row);
 			}
 		}
@@ -3255,19 +3370,36 @@ public class RowSetEditSession implements FormParticipant {
 	 * The container of a new object is the object it was created within, which may be the buffer
 	 * of a row: such a container stands for the object it buffers.
 	 * </p>
+	 *
+	 * @param buffers
+	 *        The buffers that tell where an object was moved to, {@link #NOT_MOVED} for the
+	 *        containers the objects have without the edit.
 	 */
-	private boolean isPartOf(TLObject object, Set<TLObject> storedContainers, Set<TLObject> newContainers) {
+	private static boolean isPartOf(TLObject object, Set<TLObject> storedContainers, Set<TLObject> newContainers,
+			BufferSave buffers) {
 		if ((storedContainers.isEmpty() && newContainers.isEmpty()) || !object.tValid()) {
 			// A deleted object has no container any more.
 			return false;
 		}
-		for (TLObject container = object.tContainer(); container != null; container = container.tContainer()) {
-			TLObject base = container instanceof TLObjectOverlay overlay ? overlay.getBase() : container;
-			if (newContainers.contains(base) || (!base.tTransient() && storedContainers.contains(base))) {
+		// An edit may move an object into one of its own parts.
+		Set<TLObject> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+		for (TLObject container = container(object, buffers); container != null
+			&& visited.add(container); container = container(container, buffers)) {
+			if (newContainers.contains(container)
+				|| (!container.tTransient() && storedContainers.contains(container))) {
 				return true;
 			}
 		}
 		return false;
+	}
+
+	/**
+	 * The object holding the given one, itself no buffer.
+	 */
+	private static TLObject container(TLObject object, BufferSave buffers) {
+		BufferSave.Place place = buffers.place(object);
+		TLObject container = place != null ? place.container() : object.tContainer();
+		return container instanceof TLObjectOverlay overlay ? overlay.getBase() : container;
 	}
 
 	/**

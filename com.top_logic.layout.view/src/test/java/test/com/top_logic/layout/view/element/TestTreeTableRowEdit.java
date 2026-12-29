@@ -1417,6 +1417,85 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 		// In one interaction, an object displayed once moves to another parent.
 		TLObject substepRow = table.session().findRow(_substepA1);
 		select(table, 1);
+		moveSubstep(table);
+		assertEquals(List.of(_stepA, _itemA, _stepB, _substepA1, itemB, _itemA), objects(table));
+		assertSame(substepRow, rowData(table).get(3));
+		assertEquals(_substepA1, rowKeys(table).get(3));
+		assertEquals(List.of(3), selectedRows(table));
+
+		select(table, 5);
+		form.executeSave();
+		assertFalse(form.isEditMode());
+		assertEquals(List.of(_stepA, _itemA, _stepB, _substepA1, itemB, _itemA), objects(table));
+		assertEquals(key, rowKeys(table).get(5));
+		assertEquals(List.of(5), selectedRows(table));
+		assertTrue("The moved row is not deleted.", _substepA1.tValid());
+		assertEquals(_stepB, _substepA1.tContainer());
+		assertEquals(List.of(), _stepA.tValueByName(SUBSTEPS));
+	}
+
+	/**
+	 * Cancelling an edit that moved a row to another parent displays the row where it was.
+	 */
+	public void testCancelledMove() throws Exception {
+		becomeUser(_root);
+		FormControl form = newForm();
+		RowSetTableControl table = sharingTable(RowEditPolicy.ALL, "", "");
+		expand(table, _stepA);
+		expand(table, _stepB);
+		List<?> before = objects(table);
+		assertTrue(form.enterEditMode());
+		moveSubstep(table);
+		assertFalse(before.equals(objects(table)));
+
+		form.executeCancel();
+		assertEquals(before, objects(table));
+		assertEquals(_stepA, _substepA1.tContainer());
+	}
+
+	/**
+	 * A row that was moved to another parent and then removed is deleted by the save, and so is a row
+	 * moved below a removed one, while a row moved out of a removed one stays.
+	 */
+	public void testMoveAndRemove() throws Exception {
+		becomeUser(_root);
+		FormControl form = newForm();
+		RowSetTableControl table = sharingTable(RowEditPolicy.ALL, " on-remove='DELETE'", "");
+		expand(table, _stepA);
+		expand(table, _stepB);
+		assertTrue(form.enterEditMode());
+		moveSubstep(table);
+		table.removeRow(table.session().findRow(_stepA));
+		assertNotNull("Moved out of the removed row.", table.session().findRow(_substepA1));
+		form.executeSave();
+		assertFalse(_stepA.tValid());
+		assertTrue(_substepA1.tValid());
+		assertEquals(_stepB, _substepA1.tContainer());
+
+		TLObject stepC;
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			stepC = newNamed(STEP, STEP_C);
+			_project.tUpdateByName(STEPS, List.of(_stepB, stepC));
+			tx.commit();
+		}
+		assertTrue(form.enterEditMode());
+		DeliveryScope.enter();
+		try {
+			table.session().findRow(_stepB).tUpdateByName(SUBSTEPS, List.of());
+			table.session().findRow(stepC).tUpdateByName(SUBSTEPS, List.of(_substepA1));
+		} finally {
+			DeliveryScope.exit();
+		}
+		expand(table, stepC);
+		table.removeRow(table.session().findRow(_substepA1));
+		form.executeSave();
+		assertFalse("Moved and then removed.", _substepA1.tValid());
+		assertTrue(stepC.tValid());
+		assertEquals(List.of(), stepC.tValueByName(SUBSTEPS));
+	}
+
+	/** Moves the substep of the step A below the step B, in the edited state. */
+	private void moveSubstep(RowSetTableControl table) {
 		DeliveryScope.enter();
 		try {
 			table.session().findRow(_stepA).tUpdateByName(SUBSTEPS, List.of());
@@ -1424,16 +1503,6 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 		} finally {
 			DeliveryScope.exit();
 		}
-		assertEquals(List.of(_stepA, _itemA, _stepB, _substepA1, itemB, _itemA), objects(table));
-		assertSame(substepRow, rowData(table).get(3));
-		assertEquals(_substepA1, rowKeys(table).get(3));
-		assertEquals(List.of(3), selectedRows(table));
-
-		select(table, 5);
-		form.executeCancel();
-		assertEquals(List.of(_stepA, _substepA1, _itemA, _stepB, itemB, _itemA), objects(table));
-		assertEquals(key, rowKeys(table).get(5));
-		assertEquals(List.of(5), selectedRows(table));
 	}
 
 	/**

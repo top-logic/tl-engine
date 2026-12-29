@@ -47,8 +47,8 @@ import com.top_logic.util.model.ModelService;
 
 /**
  * Tests the migration {@value #VERSION}: it deletes the recorded sessions with everything recorded
- * under them, keeps what outlives a conversation, and sets the definition of the derived transcript
- * to the one the model ships.
+ * under them, keeps what outlives a conversation, and sets a definition of the derived transcript that
+ * renders the turns.
  */
 public class TestDeleteRecordedSessions extends BasicTestCase {
 
@@ -99,31 +99,30 @@ public class TestDeleteRecordedSessions extends BasicTestCase {
 	}
 
 	/**
-	 * The migration sets the definition of the derived attribute {@code transcriptHtml} to the one
-	 * the model ships, so that an application without the automatic model upgrade renders the turns
-	 * instead of reading the dropped attribute {@code transcript}.
+	 * The migration sets a definition of the derived attribute {@code transcriptHtml} that renders the
+	 * turns instead of reading the dropped attribute {@code transcript}, for an application without the
+	 * automatic model upgrade.
 	 */
-	public void testTranscriptHtmlIsUpdatedToTheShippedDefinition() throws Exception {
-		MigrationConfig migration = readMigration(VERSION);
-		UpdateTLAnnotations.Config update = migration.getProcessors().stream()
+	public void testTranscriptHtmlReadsNoDroppedAttribute() throws Exception {
+		TLStorage migrated = transcriptHtmlUpdate(VERSION).getAnnotation(TLStorage.class);
+		assertNotNull(migrated);
+		assertFalse("The definition reads no dropped attribute.",
+			TypedConfiguration.toString(migrated).contains("AgentExecution#transcript`"));
+	}
+
+	/** The step of the given migration that sets the definition of {@code transcriptHtml}. */
+	static UpdateTLAnnotations.Config transcriptHtmlUpdate(String version) {
+		UpdateTLAnnotations.Config update = readMigration(version).getProcessors().stream()
 			.filter(UpdateTLAnnotations.Config.class::isInstance)
 			.map(UpdateTLAnnotations.Config.class::cast)
 			.filter(config -> TRANSCRIPT_HTML.equals(config.getName()))
 			.findFirst()
 			.orElse(null);
 		assertNotNull("The migration updates the definition of " + TRANSCRIPT_HTML + ".", update);
-
-		TLStorage migrated = update.getAnnotation(TLStorage.class);
-		TLStorage shipped = TlAiExecutionFactory.getTranscriptHtmlAgentExecutionAttr().getAnnotation(TLStorage.class);
-		assertNotNull(migrated);
-		assertNotNull(shipped);
-		assertEquals("The migration writes the definition the model ships (whitespace aside).",
-			normalized(TypedConfiguration.toString(shipped)), normalized(TypedConfiguration.toString(migrated)));
-		assertFalse("The definition reads no dropped attribute.",
-			TypedConfiguration.toString(migrated).contains("AgentExecution#transcript`"));
+		return update;
 	}
 
-	private static String normalized(String xml) {
+	static String normalized(String xml) {
 		return xml.replaceAll("\\s+", " ").trim();
 	}
 

@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Predicate;
@@ -94,21 +95,25 @@ public class PathNavigation extends AbstractConfiguredInstance<PathElementConfig
 	 * The parts the value of the given part is computed from by its storage, transitively.
 	 *
 	 * <p>
-	 * The value of a part with {@link AttributeWithFallbackStorage} is the value of its
-	 * {@link AttributeWithFallbackStorage#getStorageAttr() storage attribute} or, if it
-	 * {@link AttributeWithFallbackStorage#canInherit() can inherit}, of its
-	 * {@link AttributeWithFallbackStorage#getFallbackAttr() fallback attribute}. A change of one of
-	 * these parts changes the value of the given part without a change notification for it.
+	 * The value of a part with {@link AttributeWithFallbackStorage} is the value of one of its
+	 * {@link AttributeWithFallbackStorage#getSourceParts() source parts}. A change of one of these
+	 * parts changes the value of the given part without a change notification for it.
 	 * </p>
 	 */
 	private static Stream<TLStructuredTypePart> sourceParts(TLStructuredTypePart part) {
-		if (!(AttributeOperations.getStorageImplementation(part) instanceof AttributeWithFallbackStorage storage)) {
-			return Stream.empty();
+		Set<TLStructuredTypePart> result = new LinkedHashSet<>();
+		addSourceParts(result, part);
+		return result.stream();
+	}
+
+	private static void addSourceParts(Set<TLStructuredTypePart> result, TLStructuredTypePart part) {
+		if (AttributeOperations.getStorageImplementation(part) instanceof AttributeWithFallbackStorage storage) {
+			for (TLStructuredTypePart source : storage.getSourceParts()) {
+				if (result.add(source)) {
+					addSourceParts(result, source);
+				}
+			}
 		}
-		Stream<TLStructuredTypePart> direct = storage.canInherit()
-			? Stream.of(storage.getStorageAttr(), storage.getFallbackAttr())
-			: Stream.of(storage.getStorageAttr());
-		return direct.flatMap(source -> Stream.concat(Stream.of(source), sourceParts(source)));
 	}
 
 	/**

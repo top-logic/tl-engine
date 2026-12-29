@@ -101,27 +101,43 @@ final class ChatRunExecutor {
 	 * @param position
 	 *        Is told the run's place in the queue while it waits, and {@code 0} when it no longer
 	 *        does; told nothing for a run that starts at once. See
-	 *        {@link BoundedWorkerPool#submit(Runnable, IntConsumer)}.
-	 * @return The task's future, for cancellation and for {@link #stopWatching(Future)}.
+	 *        {@link BoundedWorkerPool#submit(Runnable, IntConsumer, Runnable)}.
+	 * @param dropped
+	 *        Is run instead of the task when the chat threads are shut down while it waits.
+	 * @return The task's future, for {@link #stopWaiting(Future, Runnable)}.
 	 * @throws NoRoom
 	 *         See {@link #submit(Runnable)}.
 	 */
-	static Future<?> submit(Runnable task, IntConsumer position) {
+	static Future<?> submit(Runnable task, IntConsumer position, Runnable dropped) {
 		try {
-			return pool().submit(task, position);
+			return pool().submit(task, position, dropped);
 		} catch (RejectedExecutionException ex) {
 			throw new NoRoom(noRoomDescription());
 		}
 	}
 
 	/**
-	 * Stops reporting the place of a run that waits for nobody any more, see
-	 * {@link BoundedWorkerPool#stopWatching(Future)}.
+	 * Takes a run off the queue that is not to start any more, see
+	 * {@link BoundedWorkerPool#withdraw(Future)}.
+	 *
+	 * @param task
+	 *        A future returned by this class.
+	 * @param end
+	 *        What ends the run. It is run on a thread of its own, without waiting for a worker, if the
+	 *        run still waited; a run that a worker has taken ends there.
 	 */
-	static void stopWatching(Future<?> task) {
+	static void stopWaiting(Future<?> task, Runnable end) {
+		ChatThreads threads = ChatThreads.getInstance();
+		if (threads != null && threads.runs().withdraw(task)) {
+			threads.endings().execute(end);
+		}
+	}
+
+	/** Takes a run off the queue that has nothing to end, because its message was not sent. */
+	static void withdraw(Future<?> task) {
 		ChatThreads threads = ChatThreads.getInstance();
 		if (threads != null) {
-			threads.runs().stopWatching(task);
+			threads.runs().withdraw(task);
 		}
 	}
 

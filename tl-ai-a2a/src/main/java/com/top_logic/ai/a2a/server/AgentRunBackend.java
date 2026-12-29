@@ -585,6 +585,7 @@ public final class AgentRunBackend implements A2ARequestHandler.TaskBackend {
 				}
 				try {
 					ConversationLog turns = ConversationLogSerializer.fromDtos(store.readTurns(execution));
+					turns.setFiles(AgentExecutionStore.filesOf(session));
 					ConversationLogReplay.appendHistory(turns, context._conversation);
 					context._restoredTurns += turns.turns().size();
 				} catch (RuntimeException ex) {

@@ -47,6 +47,11 @@ public final class ExecutionStatus {
 	public static final String RUNNING_CLASSIFIER = "RUNNING";
 
 	/**
+	 * Name of the classifier <code>WAITING</code> in enumeration {@value #TYPE_NAME}.
+	 */
+	public static final String WAITING_CLASSIFIER = "WAITING";
+
+	/**
 	 * Lookup the enumeration {@value #TYPE_NAME}.
 	 */
 	public static com.top_logic.model.TLEnumeration type() {
@@ -86,6 +91,13 @@ public final class ExecutionStatus {
 	 */
 	public static com.top_logic.model.TLClassifier runningClassifier() {
 		return type().getClassifier(RUNNING_CLASSIFIER);
+	}
+
+	/**
+	 * Lookup the classifier {@value #WAITING_CLASSIFIER} of enumeration {@value #TYPE_NAME}.
+	 */
+	public static com.top_logic.model.TLClassifier waitingClassifier() {
+		return type().getClassifier(WAITING_CLASSIFIER);
 	}
 
 	/**

@@ -48,5 +48,45 @@
 				/>
 			</attributes>
 		</class>
+		<class name="C">
+			<attributes>
+				<property name="firstStorage"
+					type="tl.core:String"
+				/>
+				<property name="first"
+					type="tl.core:String"
+				>
+					<annotations>
+						<storage-algorithm>
+							<fallback-storage
+								fallback-attribute="firstFallback"
+								storage-attribute="firstStorage"
+							/>
+						</storage-algorithm>
+					</annotations>
+				</property>
+				<property name="firstFallback"
+					type="tl.core:String"
+				/>
+				<property name="last"
+					type="tl.core:String"
+				>
+					<annotations>
+						<storage-algorithm>
+							<fallback-storage
+								fallback-attribute="lastFallback"
+								storage-attribute="lastStorage"
+							/>
+						</storage-algorithm>
+					</annotations>
+				</property>
+				<property name="lastStorage"
+					type="tl.core:String"
+				/>
+				<property name="lastFallback"
+					type="tl.core:String"
+				/>
+			</attributes>
+		</class>
 	</module>
 </model>

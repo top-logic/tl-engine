@@ -4,7 +4,7 @@ import {
   useTLTypingField,
   useI18N,
   rootClassName,
-  useFieldLabelProps,
+  useFieldLabelProps, useFieldOffersReset,
   fieldInputId,
   usePart,
   useTLCommand,
@@ -124,6 +124,7 @@ const TLTextInput: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState<Partial<TextInputStateJson>>();
   const inputId = fieldInputId(controlId);
   const labelProps = useFieldLabelProps(controlId, inputId);
+  const offersReset = useFieldOffersReset(controlId);
   const inputType = state.inputType ?? 'text';
   // A web address is stored the way it is followed: completed when the field is left or the edit
   // is finished with Enter, never mid-word, where completing a scheme would fight the cursor.
@@ -225,7 +226,7 @@ const TLTextInput: React.FC<TLCellProps> = ({ controlId }) => {
 
   const icon = state.icon;
   const hasIcon = !multiline && !!icon && icon !== 'none';
-  const clearable = offersClearOnRequest(state, text !== '');
+  const clearable = offersClearOnRequest(state, text !== '', offersReset);
 
   // The box has room for one action at its end: the clear button while it is shown, otherwise the
   // link. An inactive input offers neither.

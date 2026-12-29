@@ -18,6 +18,7 @@ import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.fallback.StorageWithFallback;
 import com.top_logic.model.impl.TransientObjectFactory;
 
 /**
@@ -604,6 +605,11 @@ public class EditLevel {
 	/**
 	 * The attributes holding the values of the given buffer: the ones an overlay holds a value for,
 	 * the stored attributes of a new object.
+	 *
+	 * <p>
+	 * An attribute with fallback keeps its explicit value in its storage attribute, which is
+	 * contained. Its own value may be inherited and is none the object holds.
+	 * </p>
 	 */
 	static List<TLStructuredTypePart> bufferedParts(TLObject buffer) {
 		if (buffer instanceof TLObjectOverlay overlay) {
@@ -611,7 +617,7 @@ public class EditLevel {
 		}
 		List<TLStructuredTypePart> result = new ArrayList<>();
 		for (TLStructuredTypePart part : buffer.tType().getAllParts()) {
-			if (part.isDerived() || part.isAbstract()) {
+			if (part.isDerived() || part.isAbstract() || StorageWithFallback.hasFallback(part)) {
 				continue;
 			}
 			if (part instanceof TLReference reference && reference.isBackwards()) {

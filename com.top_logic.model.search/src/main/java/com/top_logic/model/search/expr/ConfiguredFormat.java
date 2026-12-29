@@ -84,6 +84,14 @@ public class ConfiguredFormat extends GenericMethod {
 	}
 
 	/**
+	 * The format depends on the locale and the time zone of the user, so it cannot be evaluated at compile time.
+	 */
+	@Override
+	public boolean canEvaluateAtCompileTime(Object[] arguments) {
+		return false;
+	}
+
+	/**
 	 * {@link AbstractSimpleMethodBuilder} creating an {@link ConfiguredFormat} function.
 	 */
 	public static final class Builder extends AbstractSimpleMethodBuilder<ConfiguredFormat> {

@@ -16,7 +16,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Matcher;
 
 import org.apache.lucene.analysis.Analyzer;
 import org.apache.lucene.index.LeafReaderContext;
@@ -29,6 +28,7 @@ import org.apache.lucene.search.BooleanQuery;
 import org.apache.lucene.search.BoostQuery;
 import org.apache.lucene.search.DisjunctionMaxQuery;
 import org.apache.lucene.search.DocIdSetIterator;
+import org.apache.lucene.search.FieldExistsQuery;
 import org.apache.lucene.search.IndexSearcher;
 import org.apache.lucene.search.KnnFloatVectorQuery;
 import org.apache.lucene.search.MultiTermQuery;
@@ -64,11 +64,12 @@ import org.apache.lucene.util.QueryBuilder;
  * <p>
  * <b>Vector recall.</b> The vector graph holds each distinct vector once (see
  * {@link IndexSchema#VECTOR_KEY}); a vector found stands for every chunk with this vector that passes
- * the filter, with the vector's score. The vectors are quantized to 7 bits, and HNSW is approximate. The
- * meaning side therefore asks the graph for {@link Request#overfetch()} times the depth and orders
- * those candidates by the exact dot product of the raw float vectors, which the quantized format
- * keeps; while the vectors found stand for fewer chunks than the depth, it asks again for twice as
- * many.
+ * the filter, with the vector's score. When at most {@link #MAX_KNN} vectors pass the filter, all of them
+ * are compared with the query, so no near vector is missed. Among more vectors the graph is searched. The
+ * graph is approximate, and its vectors are quantized to 7 bits. The meaning side therefore asks it for
+ * {@link Request#overfetch()} times the depth and orders those candidates by the exact dot product of
+ * the raw float vectors, which the quantized format keeps; while the vectors found stand for fewer chunks
+ * than the depth, it asks again for twice as many.
  * </p>
  *
  * <p>
@@ -79,7 +80,10 @@ import org.apache.lucene.util.QueryBuilder;
  */
 public final class HybridSearch {
 
-	/** The largest number of candidates the vector graph is asked for. */
+	/**
+	 * The largest number of candidates the vector graph is asked for, and the largest number of vectors that are all
+	 * compared with the query.
+	 */
 	public static final int MAX_KNN = 10_000;
 
 	/** The stored field a {@link Ranking} reads of a chunk. */
@@ -328,21 +332,17 @@ public final class HybridSearch {
 		}
 		QueryText query = QueryText.parse(text);
 		QueryBuilder builder = new QueryBuilder(analyzer);
-		Matcher words = QueryText.WORD.matcher(query.words());
-		boolean found = words.find();
-		while (found) {
-			String word = words.group();
-			found = words.find();
-			boolean prefix = !found && !exact && query.endsWithWords();
+		List<QueryText.Word> words = query.splitWords();
+		boolean prefixes = !exact && query.endsWithWords();
+		for (int n = 0; n < words.size(); n++) {
+			QueryText.Word word = words.get(n);
+			boolean last = n == words.size() - 1;
 			List<Query> texts = new ArrayList<>();
-			addFields(texts, builder, analyzer, IndexSchema.WORD_FIELDS, word, prefix, 1);
 			List<Query> labels = new ArrayList<>();
-			for (String language : languages.all()) {
-				float factor = language.equals(languages.reader()) ? 1 : weights.otherLanguage();
-				addField(labels, builder, analyzer, IndexSchema.labelField(language), word, prefix,
-					weights.label() * factor);
-				addField(labels, builder, analyzer, IndexSchema.typeLabelField(language), word, prefix,
-					weights.type() * factor);
+			addWord(texts, labels, builder, analyzer, word.text(), prefixes && last, weights, languages);
+			if (word.joined() != null) {
+				boolean partOfLast = word.end() == words.get(words.size() - 1).end();
+				addWord(texts, labels, builder, analyzer, word.joined(), prefixes && partOfLast, weights, languages);
 			}
 			List<Query> perField = new ArrayList<>(texts);
 			if (textOnly == null) {
@@ -403,6 +403,24 @@ public final class HybridSearch {
 			result.add(text, Occur.MUST_NOT);
 		}
 		return result.build();
+	}
+
+	/**
+	 * Adds the queries for the given word on the text fields and on the label fields of all languages.
+	 *
+	 * @param prefix
+	 *        Whether the word also matches as the beginning of a word, with {@link #PREFIX_WEIGHT}.
+	 */
+	private static void addWord(List<Query> texts, List<Query> labels, QueryBuilder builder, Analyzer analyzer,
+			String word, boolean prefix, WordWeights weights, Languages languages) {
+		addFields(texts, builder, analyzer, IndexSchema.WORD_FIELDS, word, prefix, 1);
+		for (String language : languages.all()) {
+			float factor = language.equals(languages.reader()) ? 1 : weights.otherLanguage();
+			addField(labels, builder, analyzer, IndexSchema.labelField(language), word, prefix,
+				weights.label() * factor);
+			addField(labels, builder, analyzer, IndexSchema.typeLabelField(language), word, prefix,
+				weights.type() * factor);
+		}
 	}
 
 	/**
@@ -599,6 +617,7 @@ public final class HybridSearch {
 		int depth = request.depth();
 		StoredFields stored = searcher.storedFields();
 		Query vectors = null;
+		int eligible;
 		Query restriction = request.filter().withoutExclusions().toQuery();
 		if (restriction != null) {
 			List<BytesRef> keys = vectorKeys(searcher, restriction);
@@ -606,19 +625,27 @@ public final class HybridSearch {
 				return new Meaning(new Ranking(stored, request), 0, true);
 			}
 			vectors = new TermInSetQuery(IndexSchema.VECTOR_KEY, keys);
+			eligible = keys.size();
+		} else {
+			eligible = searcher.count(new FieldExistsQuery(IndexSchema.VECTOR));
 		}
 		int k = Math.min(MAX_KNN, Math.max(depth, depth * request.overfetch()));
+		// Asked for at least as many vectors as there are, Lucene compares all of them instead of following the graph.
+		boolean complete = eligible <= MAX_KNN;
+		if (complete) {
+			k = Math.max(k, eligible);
+		}
 		while (true) {
 			ScoreDoc[] candidates =
 				searcher.search(new KnnFloatVectorQuery(IndexSchema.VECTOR, vector, k, vectors), k).scoreDocs;
-			boolean graphDone = candidates.length < k;
+			boolean graphDone = complete || candidates.length < k;
 			List<ScoreDoc> nearest = rescore(searcher, vector, candidates);
 			int near = 0;
 			while (near < nearest.size() && nearest.get(near).score >= request.minSimilarity()) {
 				near++;
 			}
 			if (request.minSimilarity() > 0 && near < nearest.size()) {
-				// The rest is ordered by the exact cosine, so nothing deeper in the graph is nearer.
+				// The candidates reach beyond the near vectors, so a deeper search is not worth its costs.
 				nearest = nearest.subList(0, near);
 				graphDone = true;
 			}

@@ -302,7 +302,7 @@ public final class ChangeSetReverter {
 	}
 
 	private static void checkRestorable(TLObject object, TLStructuredTypePart part) {
-		if (!part.isDerived()) {
+		if (ChangeSet.isApplicable(part)) {
 			UnreadableValue.readForRestore(object, part);
 		}
 	}
@@ -317,7 +317,8 @@ public final class ChangeSetReverter {
 	 * <ul>
 	 * <li>The revert of an {@link Update} writes the old value of each modified attribute: the user
 	 * needs the right to {@link SimpleBoundCommandGroup#WRITE write} each modified attribute of the
-	 * object. A derived attribute is not written by the revert and not checked.</li>
+	 * object. An attribute the revert does not write is not checked, see
+	 * {@link ChangeSet#isApplicable(TLStructuredTypePart)}.</li>
 	 * <li>The revert of a {@link Creation} deletes the object: the user needs the right to
 	 * {@link SimpleBoundCommandGroup#DELETE delete} it.</li>
 	 * <li>The revert of a {@link Deletion} creates the object again: the user needs the right to
@@ -406,7 +407,7 @@ public final class ChangeSetReverter {
 				}
 				for (Modification modification : update.getModifications()) {
 					TLStructuredTypePart part = modification.getPart();
-					if (part.isDerived()) {
+					if (!ChangeSet.isApplicable(part)) {
 						continue;
 					}
 					if (!rights.isAllowed(user, current, part, SimpleBoundCommandGroup.WRITE)) {

@@ -78,4 +78,24 @@ public interface DataProvider {
 	 */
 	BinaryData getDownloadData(String key);
 
+	/**
+	 * Whether the browser must save the given item instead of displaying it.
+	 *
+	 * <p>
+	 * An item displayed by the browser runs with the origin of the application. A control that serves
+	 * content of its users therefore answers <code>true</code> for everything but the types it knows to
+	 * be harmless.
+	 * </p>
+	 *
+	 * @param key
+	 *        The key the item was requested with, see {@link #getDownloadData(String)}.
+	 * @param data
+	 *        What {@link #getDownloadData(String)} returned for the key.
+	 * @return Whether the item is sent as an attachment with its {@link BinaryData#getName() name}. By
+	 *         default, <code>false</code>.
+	 */
+	default boolean isAttachment(String key, BinaryData data) {
+		return false;
+	}
+
 }

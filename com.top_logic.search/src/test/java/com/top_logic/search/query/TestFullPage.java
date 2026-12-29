@@ -25,6 +25,7 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.search.ObjectIds;
@@ -174,7 +175,7 @@ public class TestFullPage extends BasicTestCase {
 	public static Test suite() {
 		return PersonManagerSetup.createPersonManagerSetup(ServiceTestSetup.createSetup(
 			new TestSuite(TestFullPage.class), ModelService.Module.INSTANCE,
-			SecurityConfigurationService.Module.INSTANCE));
+			SecurityConfigurationService.Module.INSTANCE, LabelProviderService.Module.INSTANCE));
 	}
 
 }

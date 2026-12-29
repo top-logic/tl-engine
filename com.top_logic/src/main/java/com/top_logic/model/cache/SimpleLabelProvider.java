@@ -13,7 +13,7 @@ import com.top_logic.util.Resources;
 /**
  * Fall-back label provider for a model element that does not define a name attribute.
  */
-class SimpleLabelProvider implements LabelProvider {
+public class SimpleLabelProvider implements LabelProvider {
 
 	private TLType _type;
 
@@ -33,8 +33,16 @@ class SimpleLabelProvider implements LabelProvider {
 			}
 		}
 
+		return placeholder(_type);
+	}
+
+	/**
+	 * The text displayed in the language of the user for an object of the given type that has neither a configured
+	 * label nor a name.
+	 */
+	public static String placeholder(TLType type) {
 		return Resources.getInstance()
-			.getString(com.top_logic.util.model.check.I18NConstants.OBJECT_WITHOUT_NAME__TYPE.fill(_type));
+			.getString(com.top_logic.util.model.check.I18NConstants.OBJECT_WITHOUT_NAME__TYPE.fill(type));
 	}
 
 }

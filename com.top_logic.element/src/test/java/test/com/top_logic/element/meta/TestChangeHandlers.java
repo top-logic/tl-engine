@@ -16,7 +16,10 @@ import junit.framework.Test;
 import test.com.top_logic.basic.ExpectedFailure;
 import test.com.top_logic.basic.ExpectedFailureProtocol;
 
+import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.io.binary.ClassRelativeBinaryContent;
+import com.top_logic.element.meta.kbbased.storage.AbstractDerivedStorage;
 import com.top_logic.element.model.DynamicModelService;
 import com.top_logic.element.model.ModelFactory;
 import com.top_logic.knowledge.service.CommitActions;
@@ -374,7 +377,10 @@ public class TestChangeHandlers extends TestWithModelExtension {
 		}
 	}
 
-	private void assertCalls(Call... expected) {
+	/**
+	 * Checks the {@link #CALLS} made since the last check.
+	 */
+	static void assertCalls(Call... expected) {
 		// The order of calls for different objects is not specified.
 		assertEquals(count(List.of(expected)), count(CALLS));
 		CALLS.clear();
@@ -458,6 +464,26 @@ public class TestChangeHandlers extends TestWithModelExtension {
 				CommitActions commitActions) {
 			CALLS.add(new Call(object, attribute, oldValue, newValue));
 			object.tUpdateByName(LOG, attribute.getName());
+		}
+
+	}
+
+	/**
+	 * Storage of an attribute whose values are not stored in the database.
+	 */
+	public static class ComputedStorage extends AbstractDerivedStorage<AbstractDerivedStorage.Config<?>> {
+
+		/**
+		 * Creates a {@link ComputedStorage} from configuration.
+		 */
+		@CalledByReflection
+		public ComputedStorage(InstantiationContext context, AbstractDerivedStorage.Config<?> config) {
+			super(context, config);
+		}
+
+		@Override
+		public Object getAttributeValue(TLObject object, TLStructuredTypePart attribute) {
+			return null;
 		}
 
 	}

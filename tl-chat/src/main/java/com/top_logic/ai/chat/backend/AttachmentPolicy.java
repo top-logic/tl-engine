@@ -13,14 +13,12 @@ import java.util.Set;
 import com.top_logic.ai.chat.view.I18NConstants;
 import com.top_logic.ai.core.message.ImageContent;
 import com.top_logic.basic.StringServices;
-import com.top_logic.basic.config.ConfigurationDescriptor;
-import com.top_logic.basic.config.annotation.DefaultValueProviderShared;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
-import com.top_logic.basic.config.annotation.defaults.ComplexDefault;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.config.annotation.defaults.LongDefault;
+import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.config.format.MemorySizeFormat;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.gui.layout.upload.AcceptedFileTypesConfig;
@@ -75,10 +73,25 @@ public record AttachmentPolicy(String acceptedTypes, int maxFiles, long maxFileS
 	public static final String MODEL_READABLE_TYPES = modelReadableTypes();
 
 	/**
-	 * The files the framework's own agent passes to the language model: images and PDF, at most
+	 * The files whose content a language model reads: images and PDF, at most
 	 * {@value #MODEL_READABLE_MAX_FILES} files of up to 10 MB each and 50 MB in all.
 	 */
 	public static final AttachmentPolicy MODEL_READABLE = new AttachmentPolicy(MODEL_READABLE_TYPES,
+		MODEL_READABLE_MAX_FILES, MODEL_READABLE_MAX_FILE_SIZE, MODEL_READABLE_MAX_MESSAGE_SIZE);
+
+	/** {@link #acceptedTypes()} of {@link #ALL_FILES}: every type. */
+	public static final String ALL_TYPES = "*/*";
+
+	/**
+	 * The files the framework's own agent takes unless the application configures it otherwise: files of
+	 * every type, within the limits of {@link #MODEL_READABLE}.
+	 *
+	 * <p>
+	 * The language model reads the content of images and PDF documents. Of any other file it is told
+	 * name, type and size, and an identifier by which it can hand the file to a tool.
+	 * </p>
+	 */
+	public static final AttachmentPolicy ALL_FILES = new AttachmentPolicy(ALL_TYPES,
 		MODEL_READABLE_MAX_FILES, MODEL_READABLE_MAX_FILE_SIZE, MODEL_READABLE_MAX_MESSAGE_SIZE);
 
 	/** No files at all. */
@@ -100,6 +113,37 @@ public record AttachmentPolicy(String acceptedTypes, int maxFiles, long maxFileS
 	public static AttachmentPolicy of(Config config) {
 		return new AttachmentPolicy(config.getAcceptedTypes(), config.getMaxFiles(), config.getMaxFileSize(),
 			config.getMaxMessageSize());
+	}
+
+	/**
+	 * A file of a message, as far as an {@link AttachmentPolicy} looks at it.
+	 *
+	 * @param name
+	 *        The name of the file, which its type is checked by.
+	 * @param size
+	 *        The size of the file in bytes.
+	 */
+	public record MessageFile(String name, long size) {
+		// Pure data.
+	}
+
+	/**
+	 * Why one message may not carry the given files, or <code>null</code> if it may.
+	 *
+	 * @return The reason of the refusal of the first file the message may not carry.
+	 */
+	public ResKey check(List<MessageFile> files) {
+		int count = 0;
+		long size = 0;
+		for (MessageFile file : files) {
+			ResKey refusal = check(file.name(), file.size(), count, size);
+			if (refusal != null) {
+				return refusal;
+			}
+			count++;
+			size += file.size();
+		}
+		return null;
 	}
 
 	/** Whether a message may carry any file at all. */
@@ -188,11 +232,11 @@ public record AttachmentPolicy(String acceptedTypes, int maxFiles, long maxFileS
 	 * Configuration of an {@link AttachmentPolicy}.
 	 *
 	 * <p>
-	 * Without settings of its own it allows the images the language model reads and PDF.
+	 * Without settings of its own it allows files of every type.
 	 * </p>
 	 *
 	 * @see AttachmentPolicy#of(Config)
-	 * @see AttachmentPolicy#MODEL_READABLE
+	 * @see AttachmentPolicy#ALL_FILES
 	 */
 	public interface Config extends AcceptedFileTypesConfig {
 
@@ -210,15 +254,15 @@ public record AttachmentPolicy(String acceptedTypes, int maxFiles, long maxFileS
 		 *
 		 * <p>
 		 * A file type can either be a MIME type like <code>image/*</code> or
-		 * <code>application/pdf</code>, or a file pattern such as <code>*.csv</code>. A file of a
-		 * type the language model cannot read reaches it as a placeholder only. By default the
-		 * images the language model reads and PDF.
+		 * <code>application/pdf</code>, or a file pattern such as <code>*.csv</code>. By default
+		 * every type is allowed. The language model reads the content of images and PDF documents; of
+		 * any other file it is told name, type and size, and it can hand the file to a tool.
 		 * </p>
 		 */
 		@Override
 		@Name(ACCEPTED_TYPES_NAME)
 		@Label("Accepted file types")
-		@ComplexDefault(ModelReadableTypes.class)
+		@StringDefault(ALL_TYPES)
 		String getAcceptedTypes();
 
 		/**
@@ -247,15 +291,5 @@ public record AttachmentPolicy(String acceptedTypes, int maxFiles, long maxFileS
 		@Format(MemorySizeFormat.class)
 		@LongDefault(MODEL_READABLE_MAX_MESSAGE_SIZE)
 		long getMaxMessageSize();
-	}
-
-	/**
-	 * The default of {@link Config#getAcceptedTypes()}: {@link AttachmentPolicy#MODEL_READABLE_TYPES}.
-	 */
-	public static class ModelReadableTypes extends DefaultValueProviderShared {
-		@Override
-		public Object getDefaultValue(ConfigurationDescriptor descriptor, String propertyName) {
-			return MODEL_READABLE_TYPES;
-		}
 	}
 }

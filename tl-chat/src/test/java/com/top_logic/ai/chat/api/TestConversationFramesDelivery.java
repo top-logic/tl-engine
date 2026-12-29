@@ -20,6 +20,8 @@ import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.ai.chat.api.messages.MessageCompleteEvent;
+import com.top_logic.ai.chat.api.messages.MessageFileDto;
+import com.top_logic.ai.chat.api.messages.MessageSentEvent;
 import com.top_logic.ai.chat.api.messages.ProviderErrorEvent;
 import com.top_logic.ai.chat.api.messages.RunStartedEvent;
 import com.top_logic.ai.chat.api.messages.SignInDto;
@@ -41,6 +43,7 @@ import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.agent.event.AgentEvent;
 import com.top_logic.ai.core.provider.I18NConstants;
 import com.top_logic.ai.core.provider.ProviderException;
+import com.top_logic.ai.core.session.Part;
 import com.top_logic.util.Resources;
 
 /**
@@ -137,7 +140,7 @@ public class TestConversationFramesDelivery extends TestCase {
 	public void testRunStartedCarriesTheTurn() throws InterruptedException {
 		Observers.find(_runtime).onRunStarted(
 			new AgentEvent.RunStarted("run1", 0, Instant.now(), "claude-opus-5"),
-			new ChatEventHandler.AnsweredTurn("turn-7", "Other", 2, true, true));
+			new ChatEventHandler.AnsweredTurn("turn-7", "Other", 2, true, true, List.of()));
 
 		awaitFrame("event: run_started");
 		Map<String, Object> frame = frameData("run_started");
@@ -146,6 +149,29 @@ public class TestConversationFramesDelivery extends TestCase {
 		assertEquals(2, ((Number) frame.get(RunStartedEvent.TURN_NUMBER__PROP)).intValue());
 		assertEquals(Boolean.TRUE, frame.get(RunStartedEvent.EDITED__PROP));
 		assertEquals(Boolean.TRUE, frame.get(RunStartedEvent.FROM_USER__PROP));
+	}
+
+	/** The frame of a sent message carries the turn it opens with its files, and so does the run's start. */
+	public void testMessageSentCarriesTheFiles() throws InterruptedException {
+		ChatEventHandler.AnsweredTurn turn = new ChatEventHandler.AnsweredTurn("turn-7", "", 2, true, true,
+			List.of(new Part.FilePart("part", Instant.now(), "AgentFile:7", null, "text/csv", 12)));
+		ChatEventHandler window = Observers.find(_runtime);
+		window.sendMessageSent(turn);
+		window.onRunStarted(new AgentEvent.RunStarted("run1", 0, Instant.now(), "claude-opus-5"), turn);
+
+		assertFrames(awaitFrame("event: run_started"), "event: message_sent", "event: run_started");
+		Map<String, Object> frame = frameData(ConversationFrames.MESSAGE_SENT);
+		assertEquals("turn-7", frame.get(MessageSentEvent.TURN_ID__PROP));
+		assertEquals("", frame.get(MessageSentEvent.USER_TEXT__PROP));
+		assertEquals(2, ((Number) frame.get(MessageSentEvent.TURN_NUMBER__PROP)).intValue());
+		assertEquals(Boolean.TRUE, frame.get(MessageSentEvent.EDITED__PROP));
+		Map<?, ?> file = (Map<?, ?>) ((List<?>) frame.get(MessageSentEvent.FILES__PROP)).get(0);
+		assertEquals("AgentFile:7", file.get(MessageFileDto.FILE_ID__PROP));
+		assertEquals("", file.get(MessageFileDto.NAME__PROP));
+		assertEquals("text/csv", file.get(MessageFileDto.MEDIA_TYPE__PROP));
+		assertEquals(12, ((Number) file.get(MessageFileDto.SIZE__PROP)).intValue());
+		assertEquals(frame.get(MessageSentEvent.FILES__PROP),
+			frameData(ConversationFrames.RUN_STARTED).get(RunStartedEvent.FILES__PROP));
 	}
 
 	/** The end-of-run notification reaches the wire. */

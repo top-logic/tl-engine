@@ -17,13 +17,20 @@ vi.mock('../bridge/sse-client', async (importOriginal) => ({
 
 // The bridge first, as the page loads it, so that the modules it imports see the mocked SSE client.
 import { MOUNT_ATTRIBUTE, findMountPoint, mount, unmount } from '../bridge/tl-react-bridge';
-import { CMD_VALUE_CHANGED, register, registerPart } from 'tl-react-bridge';
+import { CMD_VALUE_CHANGED, TLChild, register, registerPart, useTLState } from 'tl-react-bridge';
+import type { ChildControlJson, TLCellProps } from 'tl-react-bridge';
 import TLTextInput from './TLTextInput';
 import TLNumberInput from './TLNumberInput';
 import TLPasswordInput from './TLPasswordInput';
+import TLDatePicker from './TLDatePicker';
+import TLDropdownSelect from './TLDropdownSelect';
+import TLFormField from './TLFormField';
 import ButtonPart from './button/ButtonPart';
 import TextInputPart from './form/TextInputPart';
 import FieldValuePart from './form/FieldValuePart';
+import MenuTriggerPart from './button/MenuTriggerPart';
+import ProgressBarPart from './progress/ProgressBarPart';
+import ChipPart from './chip/ChipPart';
 
 declare global {
   // eslint-disable-next-line no-var
@@ -40,6 +47,24 @@ const NUMBER = 'TLNumberInput';
 
 /** The component name of the password field. */
 const PASSWORD = 'TLPasswordInput';
+
+/** The component name of the date field. */
+const DATE = 'TLDatePicker';
+
+/** The component name of the field choosing options. */
+const SELECT = 'TLDropdownSelect';
+
+/** The component name of the frame around the input of a form or a table cell. */
+const FORM_FIELD = 'TLFormField';
+
+/** The component name of {@link NestingInput}. */
+const NESTING = 'NestingTestInput';
+
+/** The stand-in for an input composed of further inputs, such as a list of values. */
+function NestingInput({ controlId }: TLCellProps) {
+  const state = useTLState<{ entry: ChildControlJson }>();
+  return <span id={controlId}><TLChild control={state.entry} /></span>;
+}
 
 /** The argument of {@link CMD_VALUE_CHANGED} holding the value. */
 const ARG_VALUE = 'value';
@@ -66,6 +91,13 @@ beforeAll(() => {
   register(TEXT, TLTextInput);
   register(NUMBER, TLNumberInput);
   register(PASSWORD, TLPasswordInput);
+  registerPart('MenuTrigger', MenuTriggerPart);
+  registerPart('ProgressBar', ProgressBarPart);
+  registerPart('Chip', ChipPart);
+  register(NESTING, NestingInput);
+  register(DATE, TLDatePicker);
+  register(SELECT, TLDropdownSelect);
+  register(FORM_FIELD, TLFormField);
 });
 
 afterEach(async () => {
@@ -438,5 +470,54 @@ describe('a concealed password', () => {
 
   it('offers no clear button where a password is required', async () => {
     await expectNoClearButton(PASSWORD, { ...CONCEALED, mandatory: true });
+  });
+});
+
+describe('an input whose field offers to reset the value', () => {
+  /** Each input with a clear button of its own, in a state in which it offers it. */
+  const INPUTS: [string, Record<string, unknown>][] = [
+    [TEXT, { value: 'own', clearable: true }],
+    [NUMBER, { value: '12', clearable: true }],
+    [PASSWORD, { value: 'secret', clearable: true }],
+    [PASSWORD, { value: '', concealed: true, clearable: true }],
+    [DATE, { value: '2026-06-01', displayValue: '01.06.2026' }],
+    [SELECT, { value: [{ value: 'a', label: 'A' }] }],
+  ];
+
+  /** The names of the buttons in the frame around the given input. */
+  function buttonNames(module: string, state: Record<string, unknown>, field: Record<string, unknown>): (string | null)[] {
+    mountField(FORM_FIELD, {
+      label: 'Field', field: { controlId: 'field-input-control', module, state: { editable: true, ...state } }, ...field,
+    });
+    return Array.from(document.getElementById(CONTROL_ID)!.querySelectorAll('button'), button => button.getAttribute('aria-label'));
+  }
+
+  const RESET = 'Reset';
+
+  for (const compact of [false, true]) {
+    for (const [module, state] of INPUTS) {
+      it(`leaves the clear button of ${module} out${state.concealed ? ' (concealed)' : ''}${compact ? ' in a table cell' : ''}`, async () => {
+        const inherited = buttonNames(module, state, { compact });
+        await settle();
+        act(() => unmount(CONTROL_ID));
+        findMountPoint(CONTROL_ID)?.remove();
+        await settle();
+        const own = buttonNames(module, state, { compact, resetLabel: RESET });
+        await settle();
+
+        const clear = inherited.filter(name => !own.includes(name));
+        expect(clear).toHaveLength(1);
+        expect(own).toEqual([...inherited.filter(name => name !== clear[0]), RESET]);
+      });
+    }
+  }
+
+  it('leaves the clear button of an input nested in the one that is reset', async () => {
+    const entry = { controlId: 'nested-input-control', module: TEXT, state: { value: 'own', clearable: true, editable: true } };
+    const names = buttonNames(NESTING, { entry }, { resetLabel: RESET });
+    await settle();
+
+    expect(names).toHaveLength(2);
+    expect(names[1]).toBe(RESET);
   });
 });

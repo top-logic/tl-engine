@@ -122,7 +122,8 @@ public class SummarizingStrategy implements CompactionStrategy {
 		+ "4. Tool calls made and their outcomes\n"
 		+ "5. Errors encountered and how they were resolved\n"
 		+ "6. Work completed so far\n"
-		+ "7. Pending tasks and next steps\n\n"
+		+ "7. Pending tasks and next steps\n"
+		+ "8. Every attached file, with its name and, exactly as given, its identifier (such as AgentFile:123)\n\n"
 		+ "Be precise. Include type names, object identifiers, tool names, and specific values.\n"
 		+ "Do not include meta-commentary about the summarization process.\n"
 		+ "A text marked [truncated] was shortened for you only, the conversation had it in full:"
@@ -471,10 +472,13 @@ public class SummarizingStrategy implements CompactionStrategy {
 		return new UserMessage(msg.id(), msg.timestamp(), stripped, msg.origin());
 	}
 
-	/** The text that stands for an image in the summarizer request, with its file name if that is known. */
+	/**
+	 * The text that stands for an image in the summarizer request, with its file name and the identifier
+	 * of the stored file if they are known.
+	 */
 	private static TextContent imagePlaceholder(ImageContent image) {
-		return new TextContent(
-			image.name() == null ? "[image]" : "[image " + AttachmentNames.quoted(image.name()) + "]");
+		String label = AttachmentNames.label(image.name(), image.fileId());
+		return new TextContent(label == null ? "[image]" : "[image " + label + "]");
 	}
 
 	/**

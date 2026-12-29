@@ -61,7 +61,9 @@ import com.top_logic.util.Resources;
  * <p>
  * Implements {@link FormModel} so that field controls can observe form state changes via
  * {@link FormModelListener}. Every state transition (enter/exit edit mode, apply, input change)
- * follows the same pattern: update internal state, then {@link #fireFormStateChanged()}.
+ * follows the same pattern: update internal state, then {@link #fireFormStateChanged()}. A transition
+ * that changes the mode writes the {@link #setEditModeChannel(ViewChannel) edit-mode channel} last,
+ * so that content built in reaction to the channel finds the form in its final state.
  * </p>
  *
  * <p>
@@ -672,6 +674,12 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	 * this channel and reacts to external changes from it.
 	 *
 	 * <p>
+	 * The form publishes a mode once the transition is complete: a listener finds the edit session set
+	 * up when the channel becomes {@code true}, and the form displaying its next object - if the edit
+	 * ended because the object changed - when it becomes {@code false}.
+	 * </p>
+	 *
+	 * <p>
 	 * When the channel value changes from outside (i.e., not triggered by this control):
 	 * <ul>
 	 * <li>If the channel becomes {@code true} and the form is not in edit mode, it
@@ -951,13 +959,17 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	 * Ends the edit session, dropping its input, and displays no object any more.
 	 */
 	private void dropCurrentObject() {
-		if (_editMode) {
+		boolean wasEditing = _editMode;
+		if (wasEditing) {
 			discardEditSession();
 		}
 		deregisterModelListener();
 		_currentObject = null;
 		updateNoModelMessage();
 		fireFormStateChanged();
+		if (wasEditing) {
+			updateEditModeChannel();
+		}
 	}
 
 	/**
@@ -979,8 +991,8 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	}
 
 	/**
-	 * Enters edit mode by acquiring a lock on a persistent object, creating an overlay, and
-	 * notifying listeners.
+	 * Enters edit mode by acquiring a lock on a persistent object, creating an overlay, notifying
+	 * listeners, and finally writing the {@link #setEditModeChannel(ViewChannel) edit-mode channel}.
 	 *
 	 * <p>
 	 * Every transition into edit mode goes through this method, so it is the single place that checks
@@ -1097,7 +1109,6 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 
 		_editMode = true;
 		showEditMode(true);
-		updateEditModeChannel();
 
 		if (_inputChannel != null && _inputVeto == null) {
 			// The form blocks any object switch while it holds unsaved changes, independent of
@@ -1117,6 +1128,8 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 		}
 
 		setupEditSession();
+		// Content built in reaction to the channel edits the overlay of the session.
+		updateEditModeChannel();
 		return true;
 	}
 
@@ -2044,6 +2057,7 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 		discardEditSession();
 
 		fireFormStateChanged();
+		updateEditModeChannel();
 	}
 
 	/**
@@ -2056,6 +2070,13 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	 * field is rebound to the object the form is leaving: rebinding computes field state for that
 	 * object (options, constraints, validation) although the result is thrown away by the
 	 * notification for the new object — and for a deleted object the computation fails.
+	 * </p>
+	 *
+	 * <p>
+	 * The {@link #setEditModeChannel(ViewChannel) edit-mode channel} still reports the edit mode
+	 * afterwards. The caller must {@link #updateEditModeChannel() write} it, once the form displays
+	 * the object it displays next and has notified its listeners: writing the channel may build
+	 * content for the object the form displays at that moment.
 	 * </p>
 	 */
 	private void discardEditSession() {
@@ -2074,7 +2095,6 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 		releaseLock();
 
 		showEditMode(false);
-		updateEditModeChannel();
 		updateDirtyState();
 
 		if (_validationModel != null && _validityListener != null) {
@@ -2145,6 +2165,15 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 		actions.forEach(Runnable::run);
 	}
 
+	/**
+	 * Writes the mode the form has now to the {@link #setEditModeChannel(ViewChannel) edit-mode
+	 * channel}.
+	 *
+	 * <p>
+	 * The last step of a transition. A listener notified before may have switched the mode again: the
+	 * channel then receives the resulting mode, not the one the transition led to.
+	 * </p>
+	 */
 	private void updateEditModeChannel() {
 		if (_editModeChannel != null) {
 			_updatingEditMode = true;
@@ -2180,7 +2209,8 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	private void handleInputChanged(ViewChannel sender, Object oldValue, Object newValue) {
 		// The selection may leave a deleted object before the event of its deletion arrives here.
 		boolean inputLost = _overlay != null && !_overlay.tValid() && losesInput();
-		if (_editMode) {
+		boolean wasEditing = _editMode;
+		if (wasEditing) {
 			discardEditSession();
 		}
 		deregisterModelListener();
@@ -2189,6 +2219,9 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 		updateNoModelMessage();
 
 		fireFormStateChanged();
+		if (wasEditing) {
+			updateEditModeChannel();
+		}
 		if (inputLost) {
 			inputLost();
 		}
@@ -2208,6 +2241,7 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 		}
 		if (_editMode) {
 			discardEditSession();
+			updateEditModeChannel();
 		}
 		deregisterModelListener();
 		_rightsObserver.detach();

@@ -88,7 +88,7 @@ class InitialOperation extends CopyOperationImpl {
 		}
 
 		private boolean isFallbackAttribute(TLStructuredTypePart part) {
-			return part.getStorageImplementation() instanceof StorageWithFallback;
+			return StorageWithFallback.hasFallback(part);
 		}
 	}
 
@@ -279,7 +279,8 @@ class InitialOperation extends CopyOperationImpl {
 	 * Reads the value of the given attribute to copy from the original.
 	 *
 	 * <p>
-	 * Of an attribute with a {@link StorageWithFallback}, only the explicit value is copied. The
+	 * Of an attribute with a {@link StorageWithFallback}, only the
+	 * {@link StorageWithFallback#getStoredValue(TLObject, TLStructuredTypePart) stored value} is copied. The
 	 * copy computes its own fallback value. Copying the value of the attribute would make the
 	 * fallback value of the original an explicit value of the copy, if the storage attribute is not
 	 * copied as well, or if the value of the storage attribute is not up to date, e.g. while the
@@ -287,12 +288,12 @@ class InitialOperation extends CopyOperationImpl {
 	 * </p>
 	 */
 	private Object readCopiedValue(TLObject orig, TLStructuredTypePart part) {
-		if (part.getStorageImplementation() instanceof StorageWithFallback fallback) {
+		if (StorageWithFallback.hasFallback(part)) {
 			TLObject source = valueSource(orig);
 			if (useSecurity() && !ModelAccessRights.getInstance().isReadAllowed(source, part)) {
 				return TLModelUtil.getEmptyValue(part);
 			}
-			return fallback.getExplicitValue(source, part);
+			return StorageWithFallback.getStoredValue(source, part);
 		}
 		return readValue(orig, part);
 	}

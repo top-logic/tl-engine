@@ -138,13 +138,17 @@ public final class HistoryDigest {
 				field(call.name());
 				field(_sent && call.arguments().isBlank() ? NO_ARGUMENTS : call.arguments());
 			} else if (part instanceof ImageContent image) {
-				attachment("image", image.name());
+				attachment("image", image.name(), image.fileId());
 				field(image.mediaType());
 				field(image.url());
 			} else if (part instanceof PdfContent pdf) {
-				attachment("pdf", pdf.name());
+				attachment("pdf", pdf.name(), pdf.fileId());
 				field(pdf.mediaType());
 				field(pdf.data());
+			} else if (part instanceof FileContent file) {
+				attachment("file", file.name(), file.fileId());
+				field(file.mediaType());
+				field(Long.toString(file.size()));
 			} else if (part instanceof ToolReferenceContent reference) {
 				field("tool_reference");
 				field(reference.toolName());
@@ -153,15 +157,21 @@ public final class HistoryDigest {
 	}
 
 	/**
-	 * Adds the kind of an attachment, and its file name if that is known.
+	 * Adds the kind of an attachment, and its file name and the identifier of the stored file if they
+	 * are known.
 	 *
 	 * <p>
-	 * An attachment without a name adds nothing about it, so stored digests of such attachments stay
-	 * valid. The kind says whether a name follows, so that the name cannot be taken for another field.
+	 * An attachment without a name or without an identifier adds nothing about it, so stored digests of
+	 * such attachments stay valid. The kind says what follows, so that a name or an identifier cannot be
+	 * taken for another field.
 	 * </p>
 	 */
-	private void attachment(String kind, String name) {
-		if (name == null) {
+	private void attachment(String kind, String name, String fileId) {
+		if (fileId != null) {
+			field("stored_" + kind);
+			field(name);
+			field(fileId);
+		} else if (name == null) {
 			field(kind);
 		} else {
 			field("named_" + kind);

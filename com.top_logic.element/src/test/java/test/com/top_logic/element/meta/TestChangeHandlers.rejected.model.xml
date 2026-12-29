@@ -9,21 +9,12 @@
 						<table name="PreloadTest"/>
 					</annotations>
 					<attributes>
-						<property name="text"
-							type="tl.core:String"
-						/>
-						<property name="fallback"
-							type="tl.core:String"
-						/>
 						<property name="derived"
 							type="tl.core:String"
 						>
 							<annotations>
 								<storage-algorithm>
-									<fallback-storage
-										fallback-attribute="fallback"
-										storage-attribute="text"
-									/>
+									<implementation class="test.com.top_logic.element.meta.TestChangeHandlers$ComputedStorage"/>
 								</storage-algorithm>
 								<change-handlers>
 									<handler class="test.com.top_logic.element.meta.TestChangeHandlers$Recorder"/>

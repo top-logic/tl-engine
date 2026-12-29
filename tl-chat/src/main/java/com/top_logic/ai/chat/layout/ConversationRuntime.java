@@ -395,7 +395,7 @@ public final class ConversationRuntime {
 	 * The active chat UIs of the given account observing this conversation.
 	 *
 	 * <p>
-	 * What a run asks goes only to these: only the run's account answers it.
+	 * A draft and what a run asks to be answered go only to these: only the run's account answers it.
 	 * </p>
 	 */
 	public List<ChatEventHandler> handlersOf(Person account) {
@@ -630,8 +630,12 @@ public final class ConversationRuntime {
 				ChatHistoryService.findAccessibleSession(sessionId, reader, SimpleBoundCommandGroup.READ);
 			if (session instanceof AgentSession chat) {
 				String json = ChatHistoryService.loadConversationJson(chat);
-				if (json != null && !json.isEmpty()) {
+				boolean recorded = json != null && !json.isEmpty();
+				if (recorded) {
 					convLog = ConversationLogSerializer.fromJson(json);
+				}
+				convLog.setFiles(AgentExecutionStore.filesOf(chat));
+				if (recorded) {
 					InterruptedTranscript.endInterruptedSubagents(convLog, PROCESS_START);
 					ConversationLogReplay.rebuildMemory(convLog, memory);
 				}

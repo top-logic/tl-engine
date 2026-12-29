@@ -611,10 +611,12 @@ public class DynamicModelService extends ElementModelService implements TLFactor
 	/**
 	 * Reports a warning for each attribute of the given model with a fallback that never applies to a
 	 * stored object, because its storage attribute cannot be empty, see
-	 * {@link StorageWithFallback#canInherit()}.
+	 * {@link StorageWithFallback#canInherit(TLStructuredType)}.
 	 *
 	 * <p>
-	 * An attribute that overrides a reported attribute is not reported again.
+	 * An attribute that overrides a reported attribute is not reported again. If a type overrides the
+	 * storage attribute only, the inherited attribute is reported with the storage attribute of that
+	 * type.
 	 * </p>
 	 */
 	static void logAttributesWithoutInheritance(Protocol log, TLModel model) {
@@ -623,10 +625,16 @@ public class DynamicModelService extends ElementModelService implements TLFactor
 				if (!(type instanceof TLStructuredType structuredType)) {
 					continue;
 				}
-				for (TLStructuredTypePart part : structuredType.getLocalParts()) {
-					TLStructuredTypePart storage = AttributeWithFallbackStorage.getStorageNeverEmpty(part);
-					if (storage == null || (part.isOverride()
-						&& AttributeWithFallbackStorage.getStorageNeverEmpty(part.getDefinition()) != null)) {
+				for (TLStructuredTypePart part : structuredType.getAllParts()) {
+					TLStructuredTypePart storage =
+						AttributeWithFallbackStorage.getStorageNeverEmpty(structuredType, part);
+					if (storage == null
+						|| (part.getOwner() != structuredType && storage.getOwner() != structuredType)) {
+						continue;
+					}
+					TLStructuredTypePart definition = part.getDefinition();
+					if (definition.getOwner() != structuredType && AttributeWithFallbackStorage
+						.getStorageNeverEmpty(definition.getOwner(), definition) != null) {
 						continue;
 					}
 					log.info("The fallback of attribute '" + TLModelUtil.qualifiedName(part)

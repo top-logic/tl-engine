@@ -19,11 +19,13 @@ import java.util.Set;
  * @param mediaType the MIME type (e.g. "image/png")
  * @param name      the file name of the image, {@code null} if it is not known; a blank name is an
  *                  unknown one
+ * @param fileId    the identifier of the stored file the image is the content of, as the tools accept
+ *                  it, {@code null} if the image is no stored file
  *
  * @see ContentPart
  * @see #ACCEPTED_MEDIA_TYPES
  */
-public record ImageContent(String url, String mediaType, String name) implements ContentPart {
+public record ImageContent(String url, String mediaType, String name, String fileId) implements ContentPart {
 
 	/**
 	 * The image media types a provider request can carry, in the order they are named to a caller.
@@ -63,7 +65,12 @@ public record ImageContent(String url, String mediaType, String name) implements
 		name = AttachmentNames.knownOrNull(name);
 	}
 
-	/** An image whose file name is not known. */
+	/** An image that is no stored file. */
+	public ImageContent(String url, String mediaType, String name) {
+		this(url, mediaType, name, null);
+	}
+
+	/** An image that is no stored file and whose file name is not known. */
 	public ImageContent(String url, String mediaType) {
 		this(url, mediaType, null);
 	}

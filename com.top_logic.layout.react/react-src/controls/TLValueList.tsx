@@ -71,6 +71,7 @@ function keyOf(element: ValueElement): string {
  * - ordered: boolean - whether the order of the values is part of the value, so the user arranges it
  * - upload: boolean - whether values are added by uploading files rather than as empty values
  * - accept: string - the file types the file picker offers (HTML accept attribute); absent: all
+ * - placeholder: string - shown while the edited list has no value: the values the field inherits
  * - maxCount: number - the maximum number of values (0: none); at the maximum, the list offers no
  *   further value, neither by its add button nor by dropping files
  *
@@ -220,6 +221,9 @@ const TLValueList: React.FC<TLCellProps> = ({ controlId }) => {
     <div ref={rootRef} id={controlId} {...labelProps} role="group" className={rootClassName(state, cls)}
       data-tl-state={stateAttr(fileDragOver && 'dragover')}
       onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop}>
+      {elements.length === 0 && typeof state.placeholder === 'string' && state.placeholder !== '' && (
+        <span className="tl-text" data-tl-tone="placeholder">{state.placeholder}</span>
+      )}
       {elements.map((element, index) => {
         return (
           <div key={keyOf(element)} className="tl-value-list__row" {...{ [VALUE_ROW_ATTR]: '' }}

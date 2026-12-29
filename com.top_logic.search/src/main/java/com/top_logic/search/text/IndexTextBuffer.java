@@ -7,6 +7,9 @@ package com.top_logic.search.text;
 
 import java.io.IOException;
 import java.io.Reader;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
 
 import com.top_logic.basic.Logger;
 import com.top_logic.knowledge.searching.AbstractFullTextBuffer;
@@ -22,6 +25,11 @@ import com.top_logic.knowledge.searching.FullTexts;
  * content is read only up to it.
  * </p>
  *
+ * <p>
+ * Of a value with several spellings (a number, a date), the text holds only the main one, because a hit
+ * shows the text. The others are {@link #spellings() kept apart}.
+ * </p>
+ *
  * @see FullTexts#addValue(com.top_logic.model.TLStructuredTypePart, Object, FullTextBuBuffer)
  */
 public final class IndexTextBuffer extends AbstractFullTextBuffer {
@@ -29,9 +37,23 @@ public final class IndexTextBuffer extends AbstractFullTextBuffer {
 	/** Between two added texts. */
 	private static final String SEPARATOR = "\n\n";
 
+	/**
+	 * Another spelling of a value in the text, by which the value is found, but which is not shown.
+	 *
+	 * @param position
+	 *        The offset in the text where the value starts.
+	 * @param text
+	 *        The other spelling.
+	 */
+	public record Spelling(int position, String text) {
+		// A plain carrier.
+	}
+
 	private final int _maxChars;
 
 	private final StringBuilder _text = new StringBuilder();
+
+	private final List<Spelling> _spellings = new ArrayList<>();
 
 	/**
 	 * Creates an {@link IndexTextBuffer}.
@@ -70,6 +92,26 @@ public final class IndexTextBuffer extends AbstractFullTextBuffer {
 			Logger.warn("Cannot read a text for the index: " + ex.getMessage(), ex, IndexTextBuffer.class);
 		}
 		add(content);
+	}
+
+	@Override
+	protected void addSpellings(String main, Collection<String> others) {
+		add(main);
+		int position = _text.length() - main.length();
+		if (position < 0 || !main.contentEquals(_text.subSequence(position, _text.length()))) {
+			// Cut at the maximum length.
+			return;
+		}
+		for (String other : others) {
+			_spellings.add(new Spelling(position, other));
+		}
+	}
+
+	/**
+	 * The spellings of the values in the text that the text does not hold, in text order.
+	 */
+	public List<Spelling> spellings() {
+		return _spellings;
 	}
 
 	private void separate() {

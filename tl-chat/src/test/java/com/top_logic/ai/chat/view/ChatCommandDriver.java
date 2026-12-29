@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import jakarta.servlet.http.Part;
 
@@ -82,6 +83,9 @@ public final class ChatCommandDriver {
 
 		private final Person _account;
 
+		/** See {@link #deliveredFrames()}. */
+		private final List<String> _delivered = new CopyOnWriteArrayList<>();
+
 		Conversation(DefaultViewContext context, ChatConversationElement.Config config) {
 			super(context, config);
 			_account = TLContextManager.getSubSession().getPerson();
@@ -112,6 +116,20 @@ public final class ChatCommandDriver {
 		/** Forgets the values written into the state so far. */
 		public void clearWritten() {
 			_written = null;
+		}
+
+		@Override
+		boolean deliver(List<String> frames) {
+			boolean result = super.deliver(frames);
+			if (result) {
+				_delivered.addAll(frames);
+			}
+			return result;
+		}
+
+		/** The frames sent to the browser window so far, in their order. */
+		public List<String> deliveredFrames() {
+			return List.copyOf(_delivered);
 		}
 
 		/** What the control wrote into its state under the given key. */

@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.top_logic.ai.core.execution.model.AgentExecution;
+import com.top_logic.ai.core.execution.model.ExecutionStatus;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.model.annotate.ui.ValueColor;
@@ -37,7 +38,8 @@ class RunCharts extends ActivityCharts<AgentExecution> {
 			byStatus(TlAiExecutionFactory.getERRORExecutionStatusClassifier(), RED, ValueColor.ERROR),
 			byStatus(TlAiExecutionFactory.getREJECTEDExecutionStatusClassifier(), YELLOW, ValueColor.WARNING),
 			byStatus(TlAiExecutionFactory.getCANCELLEDExecutionStatusClassifier(), GRAY, ValueColor.NEUTRAL),
-			byStatus(TlAiExecutionFactory.getRUNNINGExecutionStatusClassifier(), BLUE, ValueColor.BRAND))),
+			byStatus(TlAiExecutionFactory.getRUNNINGExecutionStatusClassifier(), BLUE, ValueColor.BRAND),
+			byStatus(ExecutionStatus.waitingClassifier(), VIOLET, ValueColor.INFO))),
 			TlAiExecutionFactory.getStatusAgentExecutionAttr());
 	}
 

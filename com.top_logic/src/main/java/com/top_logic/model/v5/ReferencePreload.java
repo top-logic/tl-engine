@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 
 import com.top_logic.basic.CollectionUtil;
 import com.top_logic.basic.Logger;
@@ -175,5 +176,21 @@ public class ReferencePreload implements PreloadOperation {
 		return baseKOs;
 	}
 
-}
+	@Override
+	public int hashCode() {
+		return Objects.hash(getClass(), _referenceType, _referenceAttribute);
+	}
 
+	@Override
+	public boolean equals(Object obj) {
+		if (obj == this) {
+			return true;
+		}
+		if (obj == null || obj.getClass() != getClass()) {
+			return false;
+		}
+		ReferencePreload other = (ReferencePreload) obj;
+		return _referenceType.equals(other._referenceType) && _referenceAttribute.equals(other._referenceAttribute);
+	}
+
+}

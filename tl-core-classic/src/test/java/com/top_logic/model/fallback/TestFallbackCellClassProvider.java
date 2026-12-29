@@ -15,7 +15,7 @@ import com.top_logic.model.TLObject;
 
 /**
  * Test of {@link FallbackCellClassProvider}: a cell is marked as inherited exactly when the fallback
- * value is the value of its row object, see {@link StorageWithFallback#usesFallback(Object)}.
+ * value is the value of its row object, see {@link StorageWithFallback#usesFallback(TLObject, Object)}.
  */
 @SuppressWarnings("javadoc")
 public class TestFallbackCellClassProvider extends TestCase {
@@ -45,6 +45,7 @@ public class TestFallbackCellClassProvider extends TestCase {
 		StorageWithFallback storage = proxy(StorageWithFallback.class, (proxy, method, args) -> {
 			switch (method.getName()) {
 				case "canInherit":
+					assertEquals("The type of the row object decides.", 1, args == null ? 0 : args.length);
 					return Boolean.valueOf(canInherit);
 				case "getExplicitValue":
 					return explicitValue;
@@ -60,6 +61,9 @@ public class TestFallbackCellClassProvider extends TestCase {
 			}
 		});
 		TLObject row = proxy(TLObject.class, (proxy, method, args) -> {
+			if (method.getName().equals("tType")) {
+				return null;
+			}
 			throw new UnsupportedOperationException(method.getName());
 		});
 		Cell cell = proxy(Cell.class, (proxy, method, args) -> {

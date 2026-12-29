@@ -105,6 +105,24 @@ public class TestWakeStaysInItsChat extends BasicTestCase {
 		assertSame(a, wake.getRuntime());
 	}
 
+	/** A lead turn stopped while it waits for a worker ends while the other run goes on. */
+	public void testStopWhileItWaits() throws Exception {
+		ConversationRuntime a = ConversationRuntimes.of(chatA);
+		Observers.register(a, _handler);
+		try (BusyWorker worker = new BusyWorker()) {
+			assertTrue(ChatProcessor.sendWake(a));
+			ChatProcessor.AIProcessingState wake = a.run();
+			CountDownLatch ended = new CountDownLatch(1);
+			wake.onEnded(ended::countDown);
+			assertEquals("The turn waits.", 1, ended.getCount());
+
+			wake.getCancellationToken().cancel();
+			assertTrue("The lead turn did not end.", ended.await(10, TimeUnit.SECONDS));
+			assertFalse(a.isBusy());
+			worker.assertBusy();
+		}
+	}
+
 	/** A run of chat A reads chat A's subagents, whatever else a window shows. */
 	public void testARunReadsTheSubagentsOfItsOwnChat() {
 		SubagentJobRegistry ofA = ConversationRuntimes.of(chatA).subagentRegistry(owner);

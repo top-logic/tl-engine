@@ -324,7 +324,8 @@ describe('the wheel', () => {
   it('turns an endless band as far as the user likes', () => {
     draw(time(14, 30));
 
-    for (let notch = 0; notch < 200; notch++) {
+    // More notches than the tape has entries.
+    for (let notch = 0; notch < 128; notch++) {
       wheel('Hours', 120);
     }
     rest();

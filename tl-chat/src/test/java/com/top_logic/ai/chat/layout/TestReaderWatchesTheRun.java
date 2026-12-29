@@ -175,7 +175,8 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 
 		List<Turn> turns = runtime.chatState(anna).log().turns();
 		assertEquals("The reader is told which turn the run answers.",
-			new ChatEventHandler.AnsweredTurn(turns.get(turns.size() - 1).id(), "Erkläre es.", turns.size(), false, true),
+			new ChatEventHandler.AnsweredTurn(turns.get(turns.size() - 1).id(), "Erkläre es.", turns.size(), false, true,
+				List.of()),
 			bens._answeredTurn);
 		Part.TextPart recorded = turns.get(turns.size() - 1).assistantParts().stream()
 			.filter(Part.TextPart.class::isInstance).map(Part.TextPart.class::cast).findFirst().orElseThrow();
@@ -185,8 +186,8 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 	}
 
 	/**
-	 * What the run asks goes to the windows of the run's account alone; what it says goes to every
-	 * window showing the chat.
+	 * What the run asks is asked in the windows of the run's account alone; the other windows are
+	 * told that another account is asked. What it says goes to every window showing the chat.
 	 */
 	public void testOnlyTheRunsAccountIsAsked() throws Exception {
 		ConversationRuntime runtime = ConversationRuntimes.of(chat);
@@ -211,7 +212,9 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 		}
 
 		assertEquals(List.of("ApprovalRequired", "DelegatedEvent", "TurnStarted"), annas.seen());
-		assertEquals("The reader is not asked.", List.of("TurnStarted"), bens.seen());
+		assertEquals("The reader is not asked.",
+			List.of(Recorder.ANOTHERS + "ApprovalRequired", Recorder.ANOTHERS + "DelegatedEvent", "TurnStarted"),
+			bens.seen());
 	}
 
 	/** A turn subagents' news started is named as the transcript names it, like one a message started. */
@@ -273,6 +276,8 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 
 		static final String RUN_STARTED = "run_started: ";
 
+		static final String ANOTHERS = "another's ";
+
 		private final Person _account;
 
 		/** The turn named by the last start of a run or of a woken turn. */
@@ -309,6 +314,11 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 		@Override
 		public void onEvent(AgentEvent event) {
 			_seen.add(event.getClass().getSimpleName());
+		}
+
+		@Override
+		public void onAnothersApproval(AgentEvent event) {
+			_seen.add(ANOTHERS + event.getClass().getSimpleName());
 		}
 
 		@Override

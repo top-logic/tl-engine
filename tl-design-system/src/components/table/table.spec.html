@@ -445,6 +445,46 @@
     </div>
   </section>
 
+  <section class="specimen__panel" id="rs-panel">
+    <p class="tl-type-heading-sm">Geerbte Werte in der bearbeiteten Zeile (#31050)</p>
+    <p class="tl-type-label">Erste Zeile: die Felder zeigen den geerbten Wert. Zweite Zeile: ein eigener Wert mit
+      Zurücksetzknopf neben dem Feld, beim Zeigen auf die Zelle oder mit dem Fokus; er ersetzt den Löschknopf. Beide Felder
+      sind gleich hoch.</p>
+
+    <div class="specimen__table specimen__table--short">
+      <div class="tl-table tl-type-body">
+        <div class="tl-table__frame">
+          <div class="tl-table__grid" role="grid" aria-label="Aufträge mit geerbten Werten" data-widths="140 120 140 140" tabindex="0" aria-rowcount="3" aria-colcount="4">
+            <div class="tl-table__header" role="rowgroup">
+              <div class="tl-table__header-row" role="row" aria-rowindex="1" data-tl-axis="horizontal">
+                <div class="tl-table__header-cell" role="columnheader"><button type="button" class="tl-table__sort"><span class="tl-table__label tl-type-overline">Schlüssel</span></button></div>
+                <div class="tl-table__header-cell" role="columnheader"><button type="button" class="tl-table__sort"><span class="tl-table__label tl-type-overline">Status</span></button></div>
+                <div class="tl-table__header-cell" role="columnheader"><button type="button" class="tl-table__sort"><span class="tl-table__label tl-type-overline">Lieferdatum</span></button></div>
+                <div class="tl-table__header-cell" role="columnheader"><button type="button" class="tl-table__sort"><span class="tl-table__label tl-type-overline">Notiz</span></button></div>
+              </div>
+            </div>
+            <div class="tl-table__body" role="rowgroup" tabindex="-1">
+              <div class="tl-table__canvas">
+                <div class="tl-table__row" role="row" id="rs-inherited" aria-rowindex="2" aria-selected="false">
+                  <div class="tl-table__cell" role="gridcell" data-test="rs-inherited-text"><div class="tl-form-field tl-form-field--hidden tl-form-field--compact"><div class="tl-form-field__input tl-type-body"><span><input class="tl-field tl-type-body" tabindex="-1" placeholder="A-1042" aria-label="Schlüssel"></span></div></div></div>
+                  <div class="tl-table__cell" role="gridcell" data-test="rs-inherited-select"><div class="tl-form-field tl-form-field--hidden tl-form-field--compact"><div class="tl-form-field__input tl-type-body"><div class="tl-field tl-select tl-type-body" role="combobox" tabindex="-1" aria-expanded="false" aria-haspopup="listbox" aria-label="Status"><span class="tl-select__values"><span class="tl-select__value"><span class="tl-field-value__text">In Arbeit</span></span></span><span class="tl-select__controls"><span class="tl-select__arrow" aria-hidden="true"><i class="tl-icon-sm bi bi-chevron-down"></i></span></span></div></div></div></div>
+                  <div class="tl-table__cell" role="gridcell" data-test="rs-inherited-date"><div class="tl-form-field tl-form-field--hidden tl-form-field--compact"><div class="tl-form-field__input tl-type-body"><span><span class="tl-field-group"><input class="tl-field tl-type-body" tabindex="-1" placeholder="17.11.2026" aria-label="Lieferdatum"><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-type-body" tabindex="-1" aria-haspopup="dialog" aria-expanded="false" aria-label="Datum auswählen" title="Datum auswählen"><i class="tl-icon-sm bi bi-calendar tl-button__icon" aria-hidden="true"></i></button></span></span></div></div></div>
+                  <div class="tl-table__cell" role="gridcell" data-test="rs-inherited-compact"><div class="tl-form-field tl-form-field--hidden tl-form-field--compact"><div class="tl-form-field__input tl-type-body"><div class="tl-stack tl-stack--row tl-stack--gap-compact tl-stack--align-center tl-stack--justify-start tl-stack--grow-first tl-compact-field tl-field" role="group" data-tl-state="edit" aria-label="Notiz"><span class="tl-text tl-type-body tl-text--truncate tl-compact-field__preview" data-tl-tone="placeholder">Rückruf vereinbart</span><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-type-body tl-compact-field__opener" tabindex="-1" aria-label="Wert bearbeiten" title="Wert bearbeiten"><i class="tl-icon-sm bi bi-pencil-square tl-button__icon" aria-hidden="true"></i></button></div></div></div></div>
+                </div>
+                <div class="tl-table__row" role="row" id="rs-own" aria-rowindex="3" aria-selected="false">
+                  <div class="tl-table__cell" role="gridcell" data-test="rs-own-text"><div class="tl-form-field tl-form-field--hidden tl-form-field--compact"><div class="tl-form-field__input tl-type-body tl-form-field__input--resettable"><span><input class="tl-field tl-type-body" tabindex="-1" value="A-1042" aria-label="Schlüssel"></span><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-type-body tl-form-field__reset" tabindex="-1" aria-label="Auf geerbten Wert zurücksetzen" title="Auf geerbten Wert zurücksetzen"><i class="tl-icon-sm fa-solid fa-rotate-left tl-button__icon" aria-hidden="true"></i></button></div></div></div>
+                  <div class="tl-table__cell" role="gridcell" data-test="rs-own-select"><div class="tl-form-field tl-form-field--hidden tl-form-field--compact"><div class="tl-form-field__input tl-type-body tl-form-field__input--resettable"><div class="tl-field tl-select tl-type-body" role="combobox" tabindex="-1" aria-expanded="false" aria-haspopup="listbox" aria-label="Status"><span class="tl-select__values"><span class="tl-select__value"><span class="tl-field-value__text">In Arbeit</span></span></span><span class="tl-select__controls"><span class="tl-select__arrow" aria-hidden="true"><i class="tl-icon-sm bi bi-chevron-down"></i></span></span></div><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-type-body tl-form-field__reset" tabindex="-1" aria-label="Auf geerbten Wert zurücksetzen" title="Auf geerbten Wert zurücksetzen"><i class="tl-icon-sm fa-solid fa-rotate-left tl-button__icon" aria-hidden="true"></i></button></div></div></div>
+                  <div class="tl-table__cell" role="gridcell" data-test="rs-own-date"><div class="tl-form-field tl-form-field--hidden tl-form-field--compact"><div class="tl-form-field__input tl-type-body tl-form-field__input--resettable"><span><span class="tl-field-group"><input class="tl-field tl-type-body" tabindex="-1" value="17.11.2026" aria-label="Lieferdatum"><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-type-body" tabindex="-1" aria-haspopup="dialog" aria-expanded="false" aria-label="Datum auswählen" title="Datum auswählen"><i class="tl-icon-sm bi bi-calendar tl-button__icon" aria-hidden="true"></i></button></span></span><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-type-body tl-form-field__reset" tabindex="-1" aria-label="Auf geerbten Wert zurücksetzen" title="Auf geerbten Wert zurücksetzen"><i class="tl-icon-sm fa-solid fa-rotate-left tl-button__icon" aria-hidden="true"></i></button></div></div></div>
+                  <div class="tl-table__cell" role="gridcell" data-test="rs-own-compact"><div class="tl-form-field tl-form-field--hidden tl-form-field--compact"><div class="tl-form-field__input tl-type-body tl-form-field__input--resettable"><div class="tl-stack tl-stack--row tl-stack--gap-compact tl-stack--align-center tl-stack--justify-start tl-stack--grow-first tl-compact-field tl-field" role="group" data-tl-state="edit" aria-label="Notiz"><span class="tl-text tl-type-body tl-text--truncate tl-compact-field__preview">Rückruf vereinbart</span><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-type-body tl-compact-field__opener" tabindex="-1" aria-label="Wert bearbeiten" title="Wert bearbeiten"><i class="tl-icon-sm bi bi-pencil-square tl-button__icon" aria-hidden="true"></i></button></div><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-type-body tl-form-field__reset" tabindex="-1" aria-label="Auf geerbten Wert zurücksetzen" title="Auf geerbten Wert zurücksetzen"><i class="tl-icon-sm fa-solid fa-rotate-left tl-button__icon" aria-hidden="true"></i></button></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <section class="specimen__panel">
     <p class="tl-type-heading-sm">Mehrere Werte in der Zelle</p>
     <p class="tl-type-body">Die gewählten Werte einer Auswahl stehen in einer Zeile, die mit Ellipse endet — als Text, als Link und als Pill.</p>
@@ -493,7 +533,8 @@
   const WIDTHS = { 7: [40, 200, 140, 140, 120, 180, 56], 5: [260, 170, 170, 170, 150], 3: [200, 140, 140], 4: [80, 200, 140, 140] };
   for (const table of document.querySelectorAll('.tl-table')) {
     const rows = table.querySelectorAll('.tl-table__header-row, .tl-table__row');
-    const widths = WIDTHS[rows[0].children.length];
+    const own = table.querySelector('.tl-table__grid').dataset.widths;
+    const widths = own ? own.split(' ').map(Number) : WIDTHS[rows[0].children.length];
     const total = widths.reduce((a, b) => a + b, 0);
     for (const row of rows) {
       let left = 0;

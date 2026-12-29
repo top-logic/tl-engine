@@ -1,5 +1,5 @@
 import {
-  React, useTLState, useTLCommand, TLChild, rootClassName, TOOLTIP_ATTR, FieldLabelContext, fieldLabel,
+  React, useTLState, useTLCommand, TLChild, rootClassName, TOOLTIP_ATTR, FieldLabelContext, FieldResetContext, fieldLabel,
   focusFieldInput, ThemeIcon, useFormLayout, usePart, FieldExplanation, explanationTooltip, CompactFieldMessages,
   useFocusAfterRemove, firstFocusable, useDiscardInput,
 } from 'tl-react-bridge';
@@ -37,7 +37,8 @@ const CMD_RESET = 'resetValue';
  *
  * A field whose value is entered here while it could inherit one (`resetLabel`) offers a button
  * beside the input that removes the entered value, so that the inherited value applies again. The
- * button serves every kind of input, also one without an empty state of its own.
+ * button serves every kind of input, also one without an empty state of its own. An input with a clear
+ * button leaves that out meanwhile, since both would do the same (useFieldOffersReset).
  *
  * A compact field (`compact`) takes no room beside or below its input: its label is hidden as for
  * the "hidden" position, and it shows neither the marks for a required and a modified field nor the
@@ -182,7 +183,9 @@ const TLFormField: React.FC<TLCellProps> = ({ controlId }) => {
         + (resetLabel !== null ? ' tl-form-field__input--resettable' : '')
         + (showInfo ? ' tl-form-field__input--explained' : '')}>
         <FieldLabelContext.Provider value={association}>
-          <TLChild control={field} />
+          <FieldResetContext.Provider value={resetLabel === null ? null : fieldControlId ?? null}>
+            <TLChild control={field} />
+          </FieldResetContext.Provider>
         </FieldLabelContext.Provider>
         {resetLabel !== null && (
           <Button label={resetLabel} image={RESET_ICON} display="icon-only" appearance="ghost" small

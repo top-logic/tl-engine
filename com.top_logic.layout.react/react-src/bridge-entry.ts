@@ -50,6 +50,7 @@ export { pushLocalStep } from './bridge/route-sync';
 export { isPageLeaving, leavePage, onPageLeave, reloadForStaleUi } from './bridge/page-leave';
 export { FieldLabelContext, fieldLabel, fieldInputId, useFieldLabelProps, useElementLabel, focusFieldInput } from './bridge/field-label';
 export type { FieldLabel, FieldLabelProps } from './bridge/field-label';
+export { FieldResetContext, useFieldOffersReset } from './bridge/field-reset';
 export { FieldExplanation, explanationTooltip, EXPLANATION_ICON } from './bridge/field-explanation';
 export type { FieldExplanationProps } from './bridge/field-explanation';
 export { CompactFieldMessages } from './bridge/field-messages';

@@ -1,5 +1,5 @@
 import {
-  React, useTLState, useTLCommand, TLChild, ThemeIcon, FieldLabelContext, fieldLabel, focusFieldInput, rootClassName,
+  React, useTLState, useTLCommand, TLChild, ThemeIcon, FieldLabelContext, FieldResetContext, fieldLabel, focusFieldInput, rootClassName,
   useFormLayout, usePart, TOOLTIP_ATTR, FieldExplanation, explanationTooltip, useFocusAfterRemove,
   firstFocusable, CompactFieldMessages, useDiscardInput,
 } from 'tl-react-bridge';
@@ -67,13 +67,24 @@ const COMPACT_INPUT_SX = {
 /** A compact field in a table cell. */
 const CELL_FIELD = '.tl-table__cell &.tl-form-field--compact';
 
+/** The states of a cell in use on every device: the focus is in it, or a list or calendar opened from it is shown. */
+const CELL_IN_USE = ':focus-within, :has('
+  + '.MuiInputBase-root [aria-expanded="true"], .MuiPickersInputBase-root [aria-expanded="true"])';
+
 /**
  * A compact field in a table cell at rest: neither the pointer nor the focus is in the cell, and no
  * list or calendar opened from it is shown. It is the state in which the design system hides the
  * tools of its own inputs (table.css).
  */
-const CELL_FIELD_AT_REST = '.tl-table__cell:not(:hover, :focus-within, :has('
-  + '.MuiInputBase-root [aria-expanded="true"], .MuiPickersInputBase-root [aria-expanded="true"])) &.tl-form-field--compact';
+const CELL_FIELD_AT_REST = `.tl-table__cell:not(:hover, ${CELL_IN_USE}) &.tl-form-field--compact`;
+
+/**
+ * The state of rest on a device that cannot hover, where a tap reports the pointer as hovering before it
+ * hits: the focus alone brings the tools, and only after the press on the input that gives it the focus.
+ * A tool appearing before would stand under the finger and take the tap from the value.
+ */
+const TOUCH_CELL_FIELD_AT_REST = `.tl-table__cell:is(:not(${CELL_IN_USE}), `
+  + ':active:not(:has(button:active))) &.tl-form-field--compact';
 
 /** The single line box in the field, a descendant of the field's root. */
 const LINE_BOX = ':is(.MuiInputBase-root, .MuiPickersInputBase-root):not(.MuiInputBase-multiline)';
@@ -108,10 +119,21 @@ function choiceMargin(frameInset: number): string {
 /** Takes the width from a tool, which Tab still reaches. */
 const NO_WIDTH = { width: 0, minWidth: 0, margin: 0, paddingInline: 0, borderWidth: 0, overflow: 'hidden' } as const;
 
+/** The input of a table cell in the given state of rest: its tools leave their room to the value. */
+function cellAtRestSx(atRest: string) {
+  return {
+    // Named like the rules giving the tools their room, which it takes precedence over.
+    [`${atRest} ${LINE_BOX}:is(.MuiInputBase-root, .MuiPickersInputBase-root)`]: { paddingInlineEnd: CELL_VALUE_INSET },
+    [`${atRest} :is(${BOX_END} .MuiIconButton-root, .MuiSelect-icon)`]: NO_WIDTH,
+    // The empty input behind several chosen values is where the next one is typed.
+    [`${atRest} .tl-select__values ~ .MuiInputBase-input`]: { width: 0, minWidth: 0, flexGrow: 0 },
+  };
+}
+
 /**
  * The inputs of a compact field in a table cell: the value has the width of the cell. A button that
  * is only a tool of the input - clear, open the list, the calendar or the editor - takes room from
- * it only while the pointer or the focus is in the cell; the value keeps its start.
+ * it only while the cell is not at rest; the value keeps its start.
  *
  * <p>The box stands in the cell as a field of the design system does, and its text has the size of
  * the text in the table. A date leaves room for a single button, no wider than its icon: the clear
@@ -161,17 +183,12 @@ const CELL_INPUT_SX = {
   [`${CELL_FIELD} .MuiRadio-root`]: { marginInlineStart: choiceMargin(12) },
   [`${CELL_FIELD} .MuiFormControlLabel-root`]: { marginInlineStart: 0 },
 
-  // Named like the rules giving the tools their room, which it takes precedence over.
-  [`${CELL_FIELD_AT_REST} ${LINE_BOX}:is(.MuiInputBase-root, .MuiPickersInputBase-root)`]: { paddingInlineEnd: CELL_VALUE_INSET },
-  [`${CELL_FIELD_AT_REST} :is(${BOX_END} .MuiIconButton-root, .MuiSelect-icon, .tl-compact-field__opener)`]: NO_WIDTH,
-  // The empty input behind several chosen values is where the next one is typed.
-  [`${CELL_FIELD_AT_REST} .tl-select__values ~ .MuiInputBase-input`]: { width: 0, minWidth: 0, flexGrow: 0 },
-  // Without hovering the focus brings the tools: the tap on a value does not hit a button appearing under it.
-  '@media (hover: none)': {
-    [`.tl-table__cell:not(:focus-within) &.tl-form-field--compact :is(${BOX_END} .MuiIconButton-root, .tl-compact-field__opener)`]: {
-      pointerEvents: 'none',
-    },
+  '@media (hover: hover)': {
+    ...cellAtRestSx(CELL_FIELD_AT_REST),
+    [`${CELL_FIELD_AT_REST} .tl-compact-field__opener`]: NO_WIDTH,
   },
+  // The opener of a compact field stays: that field takes no focus of its own which would bring it.
+  '@media (hover: none)': cellAtRestSx(TOUCH_CELL_FIELD_AT_REST),
 } as const;
 
 /**
@@ -367,7 +384,9 @@ const MuiFormFieldAdapter: React.FC<TLCellProps> = ({ controlId }) => {
         + (resetLabel !== null ? ' tl-form-field__input--resettable' : '')
         + (showInfo ? ' tl-form-field__input--explained' : '')}>
         <FieldLabelContext.Provider value={association}>
-          <TLChild control={field} />
+          <FieldResetContext.Provider value={resetLabel === null ? null : fieldControlId ?? null}>
+            <TLChild control={field} />
+          </FieldResetContext.Provider>
         </FieldLabelContext.Provider>
         {resetLabel !== null && (
           <Button label={resetLabel} image={RESET_ICON} display="icon-only" appearance="ghost" small

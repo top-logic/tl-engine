@@ -56,7 +56,8 @@ Entfernen-Knopf darin. Er ist passiv bis auf diesen Knopf — nicht der wählbar
 zugänglichen Namen `js.dropdownSelect.filterLabel` („Optionen filtern“) als `aria-label` — der
 Platzhalter ist ein Hinweis und verschwindet beim Tippen, er ist kein Name.
 
-**Knöpfe und Popup:** Wert-Chip entfernen und Leeren sind `tl-button tl-button--ghost tl-button--sm tl-button--icon`
+**Knöpfe und Popup:** Der Knopf zum Leeren entfällt, solange das Formularfeld auf einen geerbten Wert zurücksetzt
+(`resetLabel`, `form.contract.md`). Wert-Chip entfernen und Leeren sind `tl-button tl-button--ghost tl-button--sm tl-button--icon`
 mit `aria-label` (`button.contract.md`); das Popup trägt `tl-popover tl-select__popup`
 (`popover.contract.md`) — Fläche, Ebene und Lage kommen aus `tl-popover`.
 

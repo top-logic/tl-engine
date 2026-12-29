@@ -346,6 +346,13 @@ message PendingInteractionDto {
 	boolean confirmEveryCall;
 
 	/**
+	 * For an approval, what the call will send, which a card shows in addition to the {@link #payload}.
+	 * Absent when the arguments say it all, when the run that asked is no longer waiting, or for a
+	 * question.
+	 */
+	ApprovalPreviewDto preview;
+
+	/**
 	 * For a question of type "choice", whether it takes more than one answer, so a rebuilt card
 	 * offers the checkboxes the live one offered rather than silently asking a different question.
 	 * Read off the run that is still waiting; never <code>true</code> for an approval.
@@ -951,6 +958,45 @@ message ApprovalRequiredEvent {
 	 * an approval for the whole chat nor answers by itself.
 	 */
 	bool confirmEveryCall;
+
+	/**
+	 * What the call will send, which a UI shows in addition to {@link #argsJson}. Absent when the
+	 * arguments say it all.
+	 */
+	ApprovalPreviewDto preview;
+}
+
+/**
+ * What a call will send, for the card that asks to approve it. A UI shows all texts as plain text
+ * and makes invisible characters visible.
+ */
+message ApprovalPreviewDto {
+	/** The texts, in the order to show them. */
+	repeated ApprovalFieldDto fields;
+
+	/** The files the call sends along. */
+	repeated ApprovalFileDto files;
+}
+
+/** A text of an {@link ApprovalPreviewDto}. */
+message ApprovalFieldDto {
+	/** What the text is, in the language of the reader. */
+	string label;
+
+	/** The complete text, exactly as it is sent. */
+	string text;
+}
+
+/** A file of an {@link ApprovalPreviewDto}. */
+message ApprovalFileDto {
+	/**
+	 * The file. Its {@link MessageFileDto#fileId} is empty for a file that is not stored in the
+	 * conversation.
+	 */
+	MessageFileDto file;
+
+	/** What the reader has to know about the content, in the reader's language; empty for nothing. */
+	string note;
 }
 
 /** SSE event for approval resolved. */

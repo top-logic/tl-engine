@@ -34,6 +34,7 @@ and an agent definition lists the tool it carries (`<tool name="drafts.fileDraft
 - `mode` - what a call changes (`READ`, `USER_SCOPED`, `DATA_WRITE`, `STRUCTURAL`, `EXTERNAL`); it decides about approval and the turn's transaction.
 - `group` - the capability group an administrator grants. A tool without a group is denied to everyone.
 - `confirmEveryCall` - `true` for a tool that sends something in the name of the user: a person confirms each call, and where nobody can, the tool is refused, see [tools that ask at every call](doc:ai/security/tool-authorization#tools-that-ask-at-every-call).
+- `preview` - for such a tool, the name of a method with the same parameters that returns an `ApprovalPreview`: the texts and files the call sends, as the person sees them on the card. Needed where the arguments alone do not show it.
 - `types` - optionally the model types the tool works on, see [declared types](doc:ai/security/declared-types).
 
 A tool that only the clients of an endpoint of the application can use, and not its agents, is no factory of `<tool-factories>`. The endpoint creates it itself, and the module lists it in `<endpoint-tools>` of `ToolRegistryService`, so that the tool access policy can name it also while the endpoint is switched off:

@@ -9,6 +9,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 
+import com.top_logic.ai.tool.api.ApprovalPreview;
 import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.ai.core.agent.StopReason;
@@ -408,12 +409,23 @@ public sealed interface AgentEvent {
 	 * @param confirmEveryCall whether the decision holds for this one call only, see
 	 *        {@link com.top_logic.ai.core.agent.approval.ApprovalRequest#confirmEveryCall()}; a UI
 	 *        then offers no approval for the whole chat
+	 * @param preview what the call will send, which a UI shows in addition to the arguments, or
+	 *        <code>null</code>; see
+	 *        {@link com.top_logic.ai.core.agent.approval.ApprovalRequest#preview()}
 	 */
 	record ApprovalRequired(String runId, int turnNumber, Instant timestamp,
 			String toolCallId, String approvalRequestId, String toolName,
 			String argsJson, String displayReason, ToolMode toolMode, String summary, Duration timeout,
-			boolean confirmEveryCall)
+			boolean confirmEveryCall, ApprovalPreview preview)
 			implements AgentEvent {
+
+		/** Approval events without a {@link #preview()}. */
+		public ApprovalRequired(String runId, int turnNumber, Instant timestamp, String toolCallId,
+				String approvalRequestId, String toolName, String argsJson, String displayReason,
+				ToolMode toolMode, String summary, Duration timeout, boolean confirmEveryCall) {
+			this(runId, turnNumber, timestamp, toolCallId, approvalRequestId, toolName, argsJson,
+				displayReason, toolMode, summary, timeout, confirmEveryCall, null);
+		}
 
 		/** Approval events of a tool that does not demand a confirmation of every call. */
 		public ApprovalRequired(String runId, int turnNumber, Instant timestamp, String toolCallId,

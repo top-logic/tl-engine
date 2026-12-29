@@ -4,6 +4,7 @@ import { argsSummary } from './plain-text'
 import { hasTokens, keepLast, MAX_CHILD_STEPS, subagentStatus } from './types'
 import type {
   ApprovalOutcome,
+  ApprovalPreview,
   Capabilities,
   ChatMessage,
   ContextComposition,
@@ -522,16 +523,38 @@ async function turn(command: ChatCommand, name: string, args: Record<string, unk
 
 /** A list of `MessageFileDto` (chat `messages.proto`); empty for anything that is no list. */
 export function readMessageFiles(data: unknown): MessageFile[] {
-  if (!Array.isArray(data)) return []
-  return data
-    .filter((item): item is Record<string, unknown> => item != null && typeof item === 'object')
-    .map((item) => ({
-      fileId: String(item.fileId ?? ''),
-      name: String(item.name ?? ''),
-      mediaType: String(item.mediaType ?? ''),
-      size: Number(item.size ?? 0),
-    }))
+  return records(data)
+    .map(readMessageFile)
     .filter((item) => item.fileId !== '')
+}
+
+function readMessageFile(item: Record<string, unknown>) {
+  return {
+    fileId: String(item.fileId ?? ''),
+    name: String(item.name ?? ''),
+    mediaType: String(item.mediaType ?? ''),
+    size: Number(item.size ?? 0),
+  }
+}
+
+/** The objects of a decoded list; empty for anything that is no list. */
+function records(data: unknown): Record<string, unknown>[] {
+  if (!Array.isArray(data)) return []
+  return data.filter((item): item is Record<string, unknown> => item != null && typeof item === 'object')
+}
+
+/** An `ApprovalPreviewDto` (chat `messages.proto`); `undefined` when the server sent none. */
+export function readApprovalPreview(data: unknown): ApprovalPreview | undefined {
+  if (data == null || typeof data !== 'object') return undefined
+  const raw = data as { fields?: unknown; files?: unknown }
+  return {
+    fields: records(raw.fields).map((item) => ({ label: String(item.label ?? ''), text: String(item.text ?? '') })),
+    files: records(raw.files).map((item) => {
+      const { fileId, ...file } = readMessageFile((item.file ?? {}) as Record<string, unknown>)
+      // A file that is not stored in the conversation has no id, and nothing to open.
+      return { file: fileId ? { ...file, fileId } : file, note: String(item.note ?? '') }
+    }),
+  }
 }
 
 /**
@@ -650,6 +673,8 @@ export interface PendingInteraction {
    * offers no approval for the whole chat, as the live one.
    */
   confirmEveryCall: boolean
+  /** For an approval still being waited on, what the call will send; unset without such a statement. */
+  preview?: ApprovalPreview
   /**
    * For a question of type `choice`, whether it takes more than one answer. Read off the waiting
    * run, like `toolMode`: a rebuilt card that turned a multi-select question into a single-select
@@ -750,6 +775,7 @@ export function readRunState(data: unknown): RunState {
       toolMode: item.toolMode ?? '',
       summary: item.summary ?? '',
       confirmEveryCall: item.confirmEveryCall === true,
+      preview: readApprovalPreview(item.preview),
       multiSelect: item.multiSelect === true,
       options: item.options ?? [],
       signIn: readSignIn(item.signIn),

@@ -188,6 +188,14 @@ export interface Asker {
   agent: string
 }
 
+/** What a call will send, as the server states it for the card; every text is plain text. */
+export interface ApprovalPreview {
+  /** The texts with what they are, each complete and exactly as it is sent. */
+  fields: { label: string; text: string }[]
+  /** The files the call sends along; a note says what the reader has to know about the content. */
+  files: { file: MessageFile; note: string }[]
+}
+
 export interface ApprovalRequest {
   type: 'approval_request'
   id: string
@@ -221,6 +229,8 @@ export interface ApprovalRequest {
   forAnother?: boolean
   /** Whether the tool asks at every call: the card then offers no approval for the whole chat. */
   confirmEveryCall?: boolean
+  /** What the call will send; unset when the arguments say it all. */
+  preview?: ApprovalPreview
 }
 
 export interface InteractionOption {

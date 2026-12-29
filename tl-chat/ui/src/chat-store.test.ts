@@ -10,7 +10,7 @@ import { gateComposerControls, STATE_SUBJECT_FEATURES, type ConversationFeatures
 import { bundle, PROVIDER_ERROR_NO_CREDENTIALS } from './i18n'
 import { cardsForTurn } from './subagent-card'
 import { groupTurns } from './turns'
-import type { ChatMessage, SubagentRef } from './types'
+import type { ApprovalRequest, ChatMessage, SubagentRef } from './types'
 import {
   ARG_KEEP_FILES,
   FRAME_MESSAGE_SENT,
@@ -2428,6 +2428,7 @@ describe('recovering a run on boot', () => {
         type: 'approval',
         header: 'fileIssue',
         confirmEveryCall: true,
+        preview: { fields: [{ label: 'Title', text: 'Broken' }], files: [{ file: { fileId: '', name: 'log.html', mediaType: 'text/html', size: 3 }, note: 'All of it.' }] },
         sessionId: 's1',
         remainingMs: 40_000,
       },
@@ -2439,7 +2440,16 @@ describe('recovering a run on boot', () => {
 
     await show(store, 's1')
 
-    expect(store.getState().messages.find((m) => m.id === 'r10')).toMatchObject({ confirmEveryCall: true })
+    const recovered = store.getState().messages.find((m) => m.id === 'r10')
+    expect(recovered).toMatchObject({
+      confirmEveryCall: true,
+      preview: {
+        fields: [{ label: 'Title', text: 'Broken' }],
+        files: [{ file: { name: 'log.html', mediaType: 'text/html', size: 3 }, note: 'All of it.' }],
+      },
+    })
+    // Without an id there is nothing the card could offer to open.
+    expect((recovered as ApprovalRequest).preview?.files[0].file.fileId).toBeUndefined()
     release()
   })
 
@@ -4640,7 +4650,8 @@ describe('the auto-approve switch', () => {
     await show(store, 's1')
     expect(store.getState().autoApprove).toBe(true)
 
-    const own = { toolName: 'fileIssue', argsJson: '{}', confirmEveryCall: true }
+    const preview = { fields: [{ label: 'Title', text: 'Broken' }], files: [] }
+    const own = { toolName: 'fileIssue', argsJson: '{}', confirmEveryCall: true, preview }
     streams[0].emit('approval_required', { approvalRequestId: 'every-1', ...own })
     streams[0].emit('delegation_event', {
       subagentId: 'sa-1',
@@ -4652,7 +4663,9 @@ describe('the auto-approve switch', () => {
 
     expect(openApprovals(store)).toEqual(['every-1', 'every-2'])
     expect(responses().map((args) => args.requestId)).toEqual(['other'])
-    expect(store.getState().messages.find((m) => m.id === 'every-1')).toMatchObject({ confirmEveryCall: true })
+    for (const id of ['every-1', 'every-2']) {
+      expect(store.getState().messages.find((m) => m.id === id)).toMatchObject({ confirmEveryCall: true, preview })
+    }
     release()
   })
 

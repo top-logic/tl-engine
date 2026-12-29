@@ -45,6 +45,9 @@ public class ApprovalRequiredEvent extends de.haumacher.msgbuf.data.AbstractData
 	/** @see #isConfirmEveryCall() */
 	public static final String CONFIRM_EVERY_CALL__PROP = "confirmEveryCall";
 
+	/** @see #getPreview() */
+	public static final String PREVIEW__PROP = "preview";
+
 	private String _toolCallId = "";
 
 	private String _approvalRequestId = "";
@@ -64,6 +67,8 @@ public class ApprovalRequiredEvent extends de.haumacher.msgbuf.data.AbstractData
 	private boolean _forAnother = false;
 
 	private boolean _confirmEveryCall = false;
+
+	private com.top_logic.ai.chat.api.messages.ApprovalPreviewDto _preview = null;
 
 	/**
 	 * Creates a {@link ApprovalRequiredEvent} instance.
@@ -285,6 +290,34 @@ public class ApprovalRequiredEvent extends de.haumacher.msgbuf.data.AbstractData
 		_confirmEveryCall = value;
 	}
 
+	/**
+	 * What the call will send, which a UI shows in addition to {@link #getArgsJson()}. Absent when the
+	 * arguments say it all.
+	 */
+	public final com.top_logic.ai.chat.api.messages.ApprovalPreviewDto getPreview() {
+		return _preview;
+	}
+
+	/**
+	 * @see #getPreview()
+	 */
+	public com.top_logic.ai.chat.api.messages.ApprovalRequiredEvent setPreview(com.top_logic.ai.chat.api.messages.ApprovalPreviewDto value) {
+		internalSetPreview(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getPreview()} without chain call utility. */
+	protected final void internalSetPreview(com.top_logic.ai.chat.api.messages.ApprovalPreviewDto value) {
+		_preview = value;
+	}
+
+	/**
+	 * Checks, whether {@link #getPreview()} has a value.
+	 */
+	public final boolean hasPreview() {
+		return _preview != null;
+	}
+
 	@Override
 	public String jsonType() {
 		return APPROVAL_REQUIRED_EVENT__TYPE;
@@ -302,7 +335,8 @@ public class ApprovalRequiredEvent extends de.haumacher.msgbuf.data.AbstractData
 			TOOL_MODE__PROP, 
 			SUMMARY__PROP, 
 			FOR_ANOTHER__PROP, 
-			CONFIRM_EVERY_CALL__PROP);
+			CONFIRM_EVERY_CALL__PROP, 
+			PREVIEW__PROP);
 		PROPERTIES = java.util.Collections.unmodifiableList(local);
 	}
 
@@ -337,6 +371,7 @@ public class ApprovalRequiredEvent extends de.haumacher.msgbuf.data.AbstractData
 			case SUMMARY__PROP: return getSummary();
 			case FOR_ANOTHER__PROP: return isForAnother();
 			case CONFIRM_EVERY_CALL__PROP: return isConfirmEveryCall();
+			case PREVIEW__PROP: return getPreview();
 			default: return null;
 		}
 	}
@@ -354,6 +389,7 @@ public class ApprovalRequiredEvent extends de.haumacher.msgbuf.data.AbstractData
 			case SUMMARY__PROP: internalSetSummary((String) value); break;
 			case FOR_ANOTHER__PROP: internalSetForAnother((boolean) value); break;
 			case CONFIRM_EVERY_CALL__PROP: internalSetConfirmEveryCall((boolean) value); break;
+			case PREVIEW__PROP: internalSetPreview((com.top_logic.ai.chat.api.messages.ApprovalPreviewDto) value); break;
 		}
 	}
 
@@ -392,6 +428,10 @@ public class ApprovalRequiredEvent extends de.haumacher.msgbuf.data.AbstractData
 		out.value(isForAnother());
 		out.name(CONFIRM_EVERY_CALL__PROP);
 		out.value(isConfirmEveryCall());
+		if (hasPreview()) {
+			out.name(PREVIEW__PROP);
+			getPreview().writeTo(out);
+		}
 	}
 
 	@Override
@@ -407,6 +447,7 @@ public class ApprovalRequiredEvent extends de.haumacher.msgbuf.data.AbstractData
 			case SUMMARY__PROP: setSummary(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case FOR_ANOTHER__PROP: setForAnother(in.nextBoolean()); break;
 			case CONFIRM_EVERY_CALL__PROP: setConfirmEveryCall(in.nextBoolean()); break;
+			case PREVIEW__PROP: setPreview(com.top_logic.ai.chat.api.messages.ApprovalPreviewDto.readApprovalPreviewDto(in)); break;
 			default: super.readField(in, field);
 		}
 	}

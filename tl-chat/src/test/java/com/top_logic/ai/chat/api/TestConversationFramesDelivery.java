@@ -19,6 +19,9 @@ import junit.framework.TestCase;
 import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
+import com.top_logic.ai.chat.api.messages.ApprovalFieldDto;
+import com.top_logic.ai.chat.api.messages.ApprovalFileDto;
+import com.top_logic.ai.chat.api.messages.ApprovalPreviewDto;
 import com.top_logic.ai.chat.api.messages.ApprovalRequiredEvent;
 import com.top_logic.ai.chat.api.messages.MessageCompleteEvent;
 import com.top_logic.ai.chat.api.messages.MessageFileDto;
@@ -32,6 +35,7 @@ import com.top_logic.ai.chat.layout.ChatThreads;
 import com.top_logic.ai.chat.layout.ChatRuns;
 import com.top_logic.ai.chat.layout.ConversationRuntime;
 import com.top_logic.ai.chat.layout.ConversationRuntimes;
+import com.top_logic.ai.tool.api.ApprovalPreview;
 import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.thread.ThreadContext;
@@ -142,6 +146,33 @@ public class TestConversationFramesDelivery extends TestCase {
 		awaitFrame("event: approval_required");
 		assertEquals(Boolean.TRUE,
 			frameData("approval_required").get(ApprovalRequiredEvent.CONFIRM_EVERY_CALL__PROP));
+	}
+
+	/** The frame of an approval carries what the call sends, the text as it is and the labels resolved. */
+	@SuppressWarnings("unchecked")
+	public void testAnApprovalShowsWhatItsCallSends() throws InterruptedException {
+		ResKey label = com.top_logic.ai.tool.api.I18NConstants.TOOL_CALL__TOOL.fill("send");
+		String text = "<!-- hidden --> a\u202Eb";
+		Observers.find(_runtime).onEvent(new AgentEvent.ApprovalRequired("run1", 1, Instant.now(), "tc-1", "ar-1",
+			"send", "{}", "Sends data", ToolMode.EXTERNAL, null, Duration.ofMinutes(30), true,
+			new ApprovalPreview(List.of(new ApprovalPreview.Field(label, text)),
+				List.of(new ApprovalPreview.File("shot.png", 7, "image/png", "AgentFile:1", null),
+					new ApprovalPreview.File("log.html", 9, "text/html", null, label)))));
+
+		awaitFrame("event: approval_required");
+		String shownLabel = Resources.getInstance().getString(label);
+		Map<String, Object> preview =
+			(Map<String, Object>) frameData("approval_required").get(ApprovalRequiredEvent.PREVIEW__PROP);
+		assertEquals(List.of(Map.of(ApprovalFieldDto.LABEL__PROP, shownLabel, ApprovalFieldDto.TEXT__PROP, text)),
+			preview.get(ApprovalPreviewDto.FIELDS__PROP));
+		List<Map<String, Object>> files = (List<Map<String, Object>>) preview.get(ApprovalPreviewDto.FILES__PROP);
+		Map<String, Object> picture = (Map<String, Object>) files.get(0).get(ApprovalFileDto.FILE__PROP);
+		assertEquals("AgentFile:1", picture.get(MessageFileDto.FILE_ID__PROP));
+		assertEquals("", files.get(0).get(ApprovalFileDto.NOTE__PROP));
+		Map<String, Object> log = (Map<String, Object>) files.get(1).get(ApprovalFileDto.FILE__PROP);
+		assertEquals("", log.get(MessageFileDto.FILE_ID__PROP));
+		assertEquals(9, ((Number) log.get(MessageFileDto.SIZE__PROP)).intValue());
+		assertEquals(shownLabel, files.get(1).get(ApprovalFileDto.NOTE__PROP));
 	}
 
 	/**

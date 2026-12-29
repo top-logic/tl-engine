@@ -147,6 +147,27 @@ public interface Tool {
 	}
 
 	/**
+	 * What the given call will send, for the person who is asked to approve it.
+	 *
+	 * <p>
+	 * Asked right before the person is, after {@link #refusal(Map, ToolExecutionContext)} let the call
+	 * pass, and once per question. It must not change anything. A preview that fails refuses the call:
+	 * nobody approves what cannot be shown.
+	 * </p>
+	 *
+	 * @param arguments
+	 *        The call's arguments, as the model sent them.
+	 * @param context
+	 *        The context the call runs with.
+	 * @return What the card shows in addition to the arguments, or <code>null</code> if the arguments
+	 *         say it all.
+	 * @see ToolMethod#preview()
+	 */
+	default ApprovalPreview approvalPreview(Map<String, Object> arguments, ToolExecutionContext context) {
+		return null;
+	}
+
+	/**
 	 * Whether a person confirms every single call of this tool.
 	 *
 	 * <p>

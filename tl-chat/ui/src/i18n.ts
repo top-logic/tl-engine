@@ -232,6 +232,8 @@ const EN = {
   approvalNotDone: (change: string) => `Not done: ${change}`,
   /** Opens what stands behind an approval's summary: why it is asked, and the call's arguments. */
   approvalDetails: 'Details',
+  /** Over the files an approved call would send along. */
+  approvalFiles: 'Attached files',
   result: 'Result',
   error: 'Error',
   reason: 'Reason',
@@ -583,6 +585,7 @@ const DE: Bundle = {
   approvalPlanned: (change: string) => `Geplant: ${change}`,
   approvalNotDone: (change: string) => `Nicht ausgeführt: ${change}`,
   approvalDetails: 'Details',
+  approvalFiles: 'Angehängte Dateien',
   result: 'Ergebnis',
   error: 'Fehler',
   reason: 'Grund',

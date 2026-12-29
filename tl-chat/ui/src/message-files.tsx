@@ -15,6 +15,11 @@ type Labels = ReturnType<typeof bundle>
  */
 const PICTURE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
 
+/** Whether the file is stored, and shown as a thumbnail that opens in full size. */
+export function isPicture(file: MessageFile): boolean {
+  return file.fileId !== undefined && PICTURE_TYPES.has(file.mediaType)
+}
+
 /**
  * The files of a message of the user: a picture as a thumbnail that opens in full size, any other
  * file with its name and size, pressed to save it.

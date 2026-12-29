@@ -206,14 +206,24 @@
 							<de>Die eigenen Aufgaben und Dokumente des aktuellen Benutzers, beschränkt auf diesen Benutzer.</de>
 						</description>
 					</group>
+					<group name="feedback">
+						<label>
+							<en>Report feedback</en>
+							<de>Rückmeldungen senden</de>
+						</label>
+						<description>
+							<en>Search the issue tracker of the application, file issues there and comment on them, with chosen files and the log of the conversation. The acting user confirms every issue and every comment.</en>
+							<de>Im Issue-Tracker der Anwendung suchen, dort Issues anlegen und kommentieren, mit ausgewählten Dateien und dem Protokoll des Gesprächs. Der handelnde Benutzer bestätigt jedes Issue und jeden Kommentar.</de>
+						</description>
+					</group>
 					<group name="egress">
 						<label>
 							<en>Send data out</en>
 							<de>Daten nach außen senden</de>
 						</label>
 						<description>
-							<en>Reach outside the application: web fetch and search, issue trackers, remote MCP servers. This is how data leaves the application.</en>
-							<de>Über die Anwendung hinausgreifen: Web-Abruf und -Suche, Issue-Tracker, entfernte MCP-Server. Auf diesem Weg verlassen Daten die Anwendung.</de>
+							<en>Reach outside the application: web fetch and search, remote MCP servers. This is how data leaves the application.</en>
+							<de>Über die Anwendung hinausgreifen: Web-Abruf und -Suche, entfernte MCP-Server. Auf diesem Weg verlassen Daten die Anwendung.</de>
 						</description>
 					</group>
 				</tool-groups>

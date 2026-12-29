@@ -702,6 +702,11 @@
 			</dependency>
 			<dependency>
 				<groupId>com.top-logic</groupId>
+				<artifactId>tl-ai-feedback</artifactId>
+				<version>${tl.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
 				<artifactId>tl-ai-classic</artifactId>
 				<version>${tl.version}</version>
 			</dependency>

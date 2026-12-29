@@ -119,6 +119,7 @@ public final class AnnotatedTools {
 			companion(method, annotation.check(), String.class, "check", "the refusal as a String"),
 			unavailable(method, annotation.unavailable()),
 			companion(method, annotation.commitMessage(), ResKey.class, "commit message", "a ResKey"),
+			companion(method, annotation.preview(), ApprovalPreview.class, "preview", "an ApprovalPreview"),
 			annotation.confirmEveryCall());
 	}
 
@@ -150,8 +151,8 @@ public final class AnnotatedTools {
 
 	/**
 	 * The method of the tool method's class that a companion property of {@link ToolMethod} - its
-	 * {@link ToolMethod#check()} or {@link ToolMethod#commitMessage()} - names, or <code>null</code>
-	 * for an empty name.
+	 * {@link ToolMethod#check()}, {@link ToolMethod#commitMessage()} or {@link ToolMethod#preview()} -
+	 * names, or <code>null</code> for an empty name.
 	 *
 	 * <p>
 	 * Such a method takes exactly the parameters of the tool method and is invoked with the same
@@ -750,12 +751,15 @@ public final class AnnotatedTools {
 
 		private final Method _commitMessage;
 
+		private final Method _preview;
+
 		private final boolean _confirmEveryCall;
 
 		ReflectiveTool(String name, String description, ToolSchema schema,
 				ToolMode mode, boolean concurrencySafe, int truncationHint, String group,
 				List<String> types, AnswerMarking marking, Object provider, Method method, Parameter dryRun,
-				Method check, Method unavailable, Method commitMessage, boolean confirmEveryCall) {
+				Method check, Method unavailable, Method commitMessage, Method preview,
+				boolean confirmEveryCall) {
 			_name = name;
 			_description = description;
 			_schema = schema;
@@ -771,6 +775,7 @@ public final class AnnotatedTools {
 			_check = check;
 			_unavailable = unavailable;
 			_commitMessage = commitMessage;
+			_preview = preview;
 			_confirmEveryCall = confirmEveryCall;
 		}
 
@@ -830,17 +835,7 @@ public final class AnnotatedTools {
 				// The call would fail on this argument before it ran; saying so now is the same answer.
 				return ex.getMessage();
 			}
-			try {
-				return (String) _check.invoke(_provider, invokeArgs);
-			} catch (InvocationTargetException e) {
-				Throwable cause = e.getCause();
-				if (cause instanceof RuntimeException re) {
-					throw re;
-				}
-				throw new RuntimeException(cause.getMessage(), cause);
-			} catch (IllegalAccessException e) {
-				throw new RuntimeException("Cannot invoke the check of tool method: " + _method.getName(), e);
-			}
+			return (String) invokeCompanion(_check, invokeArgs, "check");
 		}
 
 		/**
@@ -859,8 +854,24 @@ public final class AnnotatedTools {
 			} catch (ToolArgumentCoercionException ex) {
 				return null;
 			}
+			return (ResKey) invokeCompanion(_commitMessage, invokeArgs, "commit message");
+		}
+
+		/**
+		 * The answer of the {@link ToolMethod#preview() preview method}, invoked with the arguments the
+		 * tool method would be invoked with. Arguments that do not coerce are reported.
+		 */
+		@Override
+		public ApprovalPreview approvalPreview(Map<String, Object> arguments, ToolExecutionContext context) {
+			if (_preview == null) {
+				return null;
+			}
+			return (ApprovalPreview) invokeCompanion(_preview, invokeArgs(arguments, context), "preview");
+		}
+
+		private Object invokeCompanion(Method companion, Object[] invokeArgs, String role) {
 			try {
-				return (ResKey) _commitMessage.invoke(_provider, invokeArgs);
+				return companion.invoke(_provider, invokeArgs);
 			} catch (InvocationTargetException e) {
 				Throwable cause = e.getCause();
 				if (cause instanceof RuntimeException re) {
@@ -868,7 +879,7 @@ public final class AnnotatedTools {
 				}
 				throw new RuntimeException(cause.getMessage(), cause);
 			} catch (IllegalAccessException e) {
-				throw new RuntimeException("Cannot invoke the commit message of tool method: " + _method.getName(), e);
+				throw new RuntimeException("Cannot invoke the " + role + " of tool method: " + _method.getName(), e);
 			}
 		}
 

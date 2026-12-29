@@ -3,11 +3,15 @@ import { SIGN_IN_CANCELLED, type InteractionAnswer, type SignInOutcome, type Sig
 import type { bundle } from './i18n'
 import { deadlineOf, type ChatAction } from './reducer'
 import { DisclosureHead } from './disclosure-head'
+import { isPicture, MessageFiles } from './message-files'
+import { sizeLabel } from './attachments'
 import { ToolId } from './tool-id'
+import { VisibleText } from './visible-text'
 import {
   SIGN_IN_METHOD_OAUTH,
   SIGN_IN_METHOD_TOKEN,
   type ApprovalOutcome,
+  type ApprovalPreview,
   type ApprovalRequest,
   type Asker,
   type InteractionEnd,
@@ -346,21 +350,26 @@ function clampArguments(text: string): string {
  * grow into the page, so the block is bounded in rendered rows and scrolls (#551); a long payload is
  * in addition cut to a head, and the expander puts the rest into the same bounded block.
  *
+ * With `whole` nothing is cut off: a call that needs a confirmation each time is judged on its
+ * complete payload, which still scrolls inside the bounded block.
+ *
  * The same block, from the same component, in the detailed trace: the trace entry for the call and
  * the card that asked about it stand one above the other, and printing the raw JSON in one of them
  * meant the reader was shown `\n` escapes where the card had shown lines.
  */
-export function ToolArguments({ args, labels }: { args: unknown; labels: Labels }) {
+export function ToolArguments({ args, labels, whole }: { args: unknown; labels: Labels; whole?: boolean }) {
   const [open, setOpen] = useState(false)
   const Button = usePart('Button')
   const text = argumentsText(args)
   if (!text) return null
-  const head = clampArguments(text)
+  const head = whole ? text : clampArguments(text)
   const long = head.length < text.length
   return (
     <div className="tool-args">
       <div className="tool-args-label">{labels.argumentsLabel}</div>
-      <pre className="tool-args-text">{!long || open ? text : `${head}\n…`}</pre>
+      <pre className="tool-args-text">
+        <VisibleText text={!long || open ? text : `${head}\n…`} />
+      </pre>
       {long ? (
         <div className="tool-args-more">
           <Button
@@ -373,6 +382,41 @@ export function ToolArguments({ args, labels }: { args: unknown; labels: Labels 
         </div>
       ) : null}
     </div>
+  )
+}
+
+/**
+ * What the call will send, as the server states it: each text complete and as plain text in the
+ * bounded block of the arguments, and each file by name and size, a picture with its thumbnail.
+ */
+function ApprovalPreviewBlock({ preview, labels }: { preview: ApprovalPreview; labels: Labels }) {
+  return (
+    <>
+      {preview.fields.map((field, index) => (
+        <div className="tool-args" key={index}>
+          <div className="tool-args-label">{field.label}</div>
+          <pre className="tool-args-text">
+            <VisibleText text={field.text} />
+          </pre>
+        </div>
+      ))}
+      {preview.files.length > 0 ? (
+        <div className="tool-args">
+          <div className="tool-args-label">{labels.approvalFiles}</div>
+          <ul className="prompt-card-files">
+            {preview.files.map(({ file, note }, index) => (
+              <li key={index}>
+                {isPicture(file) ? <MessageFiles files={[file]} labels={labels} /> : null}
+                <span className="prompt-card-file-name">
+                  <VisibleText text={file.name || labels.unnamedFile} /> ({sizeLabel(file.size)})
+                </span>
+                {note ? <p className="prompt-card-reason">{note}</p> : null}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </>
   )
 }
 
@@ -439,9 +483,27 @@ function ApprovalCard({
     >
       <NotDelivered failed={failed} labels={labels} />
       <AskedBy asker={item.askedBy} labels={labels} />
-      {item.summary ? (
+      {item.confirmEveryCall ? (
+        <>
+          {item.summary ? <p className="prompt-card-body">{approvalChange(item, labels)}</p> : null}
+          <p className={item.summary ? 'prompt-card-reason' : 'prompt-card-body'}>{approvalReason(item, labels)}</p>
+          {item.preview ? (
+            <>
+              <ApprovalPreviewBlock preview={item.preview} labels={labels} />
+              {/* The preview says what is sent; the arguments are what the model wrote for it. */}
+              <details className="prompt-card-details">
+                <summary>{labels.approvalDetails}</summary>
+                <ToolArguments args={item.argsJson} labels={labels} whole />
+              </details>
+            </>
+          ) : (
+            <ToolArguments args={item.argsJson} labels={labels} whole />
+          )}
+        </>
+      ) : item.summary ? (
         <>
           <p className="prompt-card-body">{approvalChange(item, labels)}</p>
+          {item.preview ? <ApprovalPreviewBlock preview={item.preview} labels={labels} /> : null}
           {/* The arguments name objects by their ids, which the summary has already named. */}
           <details className="prompt-card-details">
             <summary>{labels.approvalDetails}</summary>
@@ -452,6 +514,7 @@ function ApprovalCard({
       ) : (
         <>
           <p className="prompt-card-body">{approvalReason(item, labels)}</p>
+          {item.preview ? <ApprovalPreviewBlock preview={item.preview} labels={labels} /> : null}
           <ToolArguments args={item.argsJson} labels={labels} />
         </>
       )}

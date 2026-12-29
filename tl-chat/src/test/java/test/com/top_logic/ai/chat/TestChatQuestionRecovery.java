@@ -7,6 +7,7 @@ package test.com.top_logic.ai.chat;
 
 import java.time.Duration;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -20,6 +21,7 @@ import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.ai.chat.api.DtoMapper;
 import com.top_logic.ai.chat.api.RunStateFrame;
+import com.top_logic.ai.chat.api.messages.ApprovalPreviewDto;
 import com.top_logic.ai.chat.api.messages.PendingInteractionDto;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ChatProcessor.AIProcessingState;
@@ -34,6 +36,8 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
 import com.top_logic.ai.core.agent.approval.ApprovalRequest;
 import com.top_logic.ai.core.agent.approval.InteractionOption;
+import com.top_logic.ai.tool.api.ApprovalPreview;
+import com.top_logic.ai.tool.api.I18NConstants;
 import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
@@ -200,6 +204,23 @@ public class TestChatQuestionRecovery extends BasicTestCase {
 			body.contains(requestId));
 	}
 
+	/** A rebuilt approval card shows what the call sends, as the card before the reload did. */
+	public void testAnApprovalShowsWhatItsCallSends() throws Exception {
+		String shown = approval("sendReport", true, new ApprovalPreview(
+			List.of(new ApprovalPreview.Field(I18NConstants.TOOL_CALL__TOOL.fill("sendReport"), "The report.")),
+			List.of()));
+		String other = approval("editText", true);
+
+		Map<String, ApprovalPreviewDto> previews = new HashMap<>();
+		HistoryUtils.updateSessionRevision();
+		for (PendingInteractionDto item : RunStateFrame.of(_reloaded, mia).getInteractions()) {
+			previews.put(item.getRequestId(), item.getPreview());
+		}
+
+		assertEquals("The report.", previews.get(shown).getFields().get(0).getText());
+		assertNull(previews.get(other));
+	}
+
 	/** A rebuilt approval card knows whether its tool asks at every call. */
 	public void testAnApprovalSaysWhetherItsToolAsksAtEveryCall() throws Exception {
 		String everyCall = approval("sendReport", true);
@@ -216,9 +237,13 @@ public class TestChatQuestionRecovery extends BasicTestCase {
 	}
 
 	private String approval(String tool, boolean confirmEveryCall) {
+		return approval(tool, confirmEveryCall, null);
+	}
+
+	private String approval(String tool, boolean confirmEveryCall, ApprovalPreview preview) {
 		String requestId = UUID.randomUUID().toString();
 		_store.registerApproval(new ApprovalRequest(requestId, tool, "call-" + requestId, Map.of(), ToolMode.EXTERNAL,
-			"Sends data.", null, Duration.ofMinutes(30), confirmEveryCall));
+			"Sends data.", null, Duration.ofMinutes(30), confirmEveryCall, preview));
 		AgentExecutionStore.getInstance().createInteraction(execution, InteractionType.APPROVAL, requestId, tool,
 			"Sends data.", "{}");
 		return requestId;

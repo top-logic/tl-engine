@@ -1,5 +1,6 @@
 import type {
   ApprovalOutcome,
+  ApprovalPreview,
   ApprovalRequest,
   Asker,
   AssistantText,
@@ -61,6 +62,8 @@ export type ChatAction =
       forAnother?: boolean
       /** See {@link ApprovalRequest.confirmEveryCall}. */
       confirmEveryCall?: boolean
+      /** See {@link ApprovalRequest.preview}. */
+      preview?: ApprovalPreview
       /** See {@link reopened}. */
       keepEnded?: boolean
     }
@@ -304,6 +307,7 @@ export function chatReducer(messages: ChatMessage[], action: ChatAction): ChatMe
           askedBy: shown.askedBy ?? action.askedBy,
           forAnother: action.forAnother,
           confirmEveryCall: shown.confirmEveryCall ?? action.confirmEveryCall,
+          preview: shown.preview ?? action.preview,
           outcome: reopened(shown.outcome, action.keepEnded),
         }
         return messages.map((m) => (m === shown ? completed : m))
@@ -327,6 +331,7 @@ export function chatReducer(messages: ChatMessage[], action: ChatAction): ChatMe
           askedBy: action.askedBy,
           forAnother: action.forAnother,
           confirmEveryCall: action.confirmEveryCall,
+          preview: action.preview,
         },
       ]
     }

@@ -31,6 +31,7 @@ import java.util.function.Supplier;
 
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.ai.tool.api.ProgressReporter;
+import com.top_logic.ai.tool.api.ApprovalPreview;
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.ai.tool.api.ToolSchema;
@@ -2176,6 +2177,19 @@ public class AgentLoop {
 					} catch (IOException e) {
 						parsedArgs = Map.of();
 					}
+					ApprovalPreview preview;
+					try {
+						preview = tool.approvalPreview(parsedArgs, context.withToolCallId(toolCall.id()));
+					} catch (RuntimeException ex) {
+						// Nobody approves what cannot be shown, and nothing has run yet.
+						Logger.warn("Tool '" + toolCall.name()
+							+ "' failed to show what a call sends, which is therefore refused.", ex, AgentLoop.class);
+						emit(listener, new AgentEvent.ToolCallStarted(runId, turn, now(),
+							toolCall.id(), toolCall.name(), toolCall.arguments(), callMode));
+						_turnBlockedCallIds.add(toolCall.id());
+						return errorResult(toolCall, "Tool '" + toolCall.name()
+							+ "' could not show the user what this call sends, so it was not run: " + ex.getMessage());
+					}
 					String approvalRequestId = UUID.randomUUID().toString();
 					ApprovalRequest request = new ApprovalRequest(
 						approvalRequestId,
@@ -2183,7 +2197,7 @@ public class AgentLoop {
 						parsedArgs, callMode,
 						displayReason,
 						ToolCatalog.approvalSummary(tool, toolCall, context.withToolCallId(toolCall.id())),
-						InteractionTimeoutService.approvalTimeout(), confirmEveryCall);
+						InteractionTimeoutService.approvalTimeout(), confirmEveryCall, preview);
 					String interactionId;
 					ApprovalResult approvalResult;
 					// The wait is open before the request is announced: whoever hears of it may answer
@@ -2192,7 +2206,7 @@ public class AgentLoop {
 						emit(listener, new AgentEvent.ApprovalRequired(runId, turn, now(),
 							toolCall.id(), approvalRequestId, toolCall.name(),
 							toolCall.arguments(), request.displayReason(), callMode, request.summary(),
-							request.timeout(), confirmEveryCall));
+							request.timeout(), confirmEveryCall, preview));
 						// Durable record of the pending approval, carrying the tool call's actual
 						// argument JSON (not the possibly-empty parsed copy shown above).
 						interactionId = InteractionRecorder.begin(

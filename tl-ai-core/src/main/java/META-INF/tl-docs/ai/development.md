@@ -15,6 +15,7 @@ The modules follow the engine's layout. Package roots:
 | `tl-ai-core` | `com.top_logic.ai.core.*` (`agent`, `provider`, `tools`, `message`, `memory`, `mcp`, `session`, `scripting`, `security`, `citation`, `limits`, `cost`, `observe`, `access`, `activity`, ...) |
 | `tl-ai-classic` | `com.top_logic.ai.classic.*` (`agent`, `execution.layout`, `security.layout`), and the layout tools in `com.top_logic.ai.core.tools.config` |
 | `tl-ai-browser` | `com.top_logic.ai.browser.*` |
+| `tl-ai-feedback` | `com.top_logic.ai.feedback` |
 | `tl-chat` | `com.top_logic.ai.chat.*` (`api`, `layout`, `history`, `sched`) |
 | `tl-chat-classic` | `com.top_logic.ai.chat.classic` |
 | `tl-ai-mcp-server` | `com.top_logic.ai.mcp.server.*` (`tools`, `resources`, `dynamic`, `completions`, `authentication`) |

@@ -327,10 +327,10 @@ Every published tool carries a `title`, in the tool definition and again in its 
 
 | `ToolMode` | `readOnlyHint` | `destructiveHint` | `idempotentHint` | `openWorldHint` |
 |---|---|---|---|---|
-| `READ` | `true` | `false` | unset | `true` iff the tool's group is `egress` |
-| `USER_SCOPED` | `false` | `false` | unset | `true` iff the tool's group is `egress` |
-| `DATA_WRITE` | `false` | `true` | unset | `true` iff the tool's group is `egress` |
-| `STRUCTURAL` | `false` | `true` | unset | `true` iff the tool's group is `egress` |
+| `READ` | `true` | `false` | unset | `true` iff the tool's group is `egress` or `feedback` |
+| `USER_SCOPED` | `false` | `false` | unset | `true` iff the tool's group is `egress` or `feedback` |
+| `DATA_WRITE` | `false` | `true` | unset | `true` iff the tool's group is `egress` or `feedback` |
+| `STRUCTURAL` | `false` | `true` | unset | `true` iff the tool's group is `egress` or `feedback` |
 | `EXTERNAL` | `false` | `true` | unset | `true` |
 
 - **`USER_SCOPED` is published as a write, the non-destructive kind.** It changes something, but only the calling account's own workspace.

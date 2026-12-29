@@ -312,6 +312,7 @@ public class EffectiveToolAccess {
 			ToolGroups.SCRIPT,
 			ToolGroups.MODEL_STRUCTURE,
 			ToolGroups.AGENT_AUTHORING,
+			ToolGroups.FEEDBACK,
 			ToolGroups.EGRESS);
 	}
 

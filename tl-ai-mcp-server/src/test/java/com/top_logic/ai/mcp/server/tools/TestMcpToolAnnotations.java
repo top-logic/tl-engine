@@ -101,6 +101,14 @@ public class TestMcpToolAnnotations extends TestCase {
 		assertEquals(Boolean.TRUE, annotations.openWorldHint());
 	}
 
+	/** The search in the issue tracker of the application only reads, but asks another system. */
+	public void testFeedbackReadIsOpenWorld() {
+		McpSchema.ToolAnnotations annotations = publish(ToolMode.READ, ToolGroups.FEEDBACK);
+
+		assertEquals(Boolean.TRUE, annotations.readOnlyHint());
+		assertEquals(Boolean.TRUE, annotations.openWorldHint());
+	}
+
 	/** Everything that neither leaves the application nor is grouped as egress is closed-world. */
 	public void testClosedWorld() {
 		assertEquals(Boolean.FALSE, publish(ToolMode.READ, ToolGroups.DATA_READ).openWorldHint());

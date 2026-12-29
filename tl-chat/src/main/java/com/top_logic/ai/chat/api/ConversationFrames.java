@@ -976,7 +976,8 @@ public class ConversationFrames implements ChatEventHandler {
 			.setSummary(event.summary() == null ? "" : event.summary())
 			.setRemainingMs(remainingMs(event))
 			.setForAnother(forAnother)
-			.setConfirmEveryCall(event.confirmEveryCall()));
+			.setConfirmEveryCall(event.confirmEveryCall())
+			.setPreview(DtoMapper.toApprovalPreviewDto(event.preview(), Resources.getCurrentLocale())));
 	}
 
 	private void emitDelegatedEvent(AgentEvent.DelegatedEvent delegated, boolean forAnother) {

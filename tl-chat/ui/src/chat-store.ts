@@ -54,6 +54,7 @@ import {
   startPromptImprovement,
   startSignIn,
   readRunWaiting,
+  readApprovalPreview,
   readMessageFiles,
   turnsJsonToMessages,
   userMessageId,
@@ -1648,6 +1649,7 @@ export class ChatStore {
           remainingMs?: number
           forAnother?: boolean
           confirmEveryCall?: boolean
+          preview?: unknown
         }>(e.data, {})
         if (!data.approvalRequestId) return
         if (this.state.autoApprove && !data.forAnother && !data.confirmEveryCall) {
@@ -1668,6 +1670,7 @@ export class ChatStore {
           remainingMs: data.remainingMs,
           forAnother: data.forAnother || undefined,
           confirmEveryCall: data.confirmEveryCall || undefined,
+          preview: readApprovalPreview(data.preview),
         })
       })
       on('approval_resolved', (e) => {
@@ -1768,6 +1771,7 @@ export class ChatStore {
           remainingMs?: number
           forAnother?: boolean
           confirmEveryCall?: boolean
+          preview?: unknown
         }>(wrap.eventData ?? '', {})
         switch (wrap.eventType) {
           case 'approval_required':
@@ -1790,6 +1794,7 @@ export class ChatStore {
               remainingMs: data.remainingMs,
               forAnother: data.forAnother || undefined,
               confirmEveryCall: data.confirmEveryCall || undefined,
+              preview: readApprovalPreview(data.preview),
               // A background subagent asks for this approval, not the agent the user talks to.
               askedBy: asker(wrap.subagentId, undefined, this.state.subagents),
             })
@@ -2289,6 +2294,7 @@ export class ChatStore {
           toolMode: item.toolMode,
           summary: item.summary || undefined,
           confirmEveryCall: item.confirmEveryCall || undefined,
+          preview: item.preview,
           remainingMs: item.remainingMs,
           askedBy: asker(item.askedBySubagentId, item.askedByAgent, this.state.subagents),
           keepEnded: Boolean(opened),

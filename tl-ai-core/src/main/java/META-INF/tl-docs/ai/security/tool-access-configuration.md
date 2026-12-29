@@ -40,7 +40,7 @@ Or write it in the application. The policy is the configuration of the service `
 
 ## What you are granting
 
-A **tool group** is the unit you grant. Every tool declares which group it is in, so you administer eleven groups rather than eighty tools.
+A **tool group** is the unit you grant. Every tool declares which group it is in, so you administer twelve groups rather than eighty tools.
 
 | Group | What it lets the agent do |
 |---|---|
@@ -51,7 +51,8 @@ A **tool group** is the unit you grant. Every tool declares which group it is in
 | `interaction` | Ask the user a question, load a skill, delegate to a subagent. |
 | `introspection` | `listTools`: which tools and skills *this agent* carries, and which of them the acting account may use. Not what the application has elsewhere - that is `agent.meta`. |
 | `workspace` | The user's own tasks and documents. |
-| `egress` | Send data out of the application: web fetch and search, the browser, issue trackers, remote MCP servers. |
+| `feedback` | Search the issue tracker of the application, file issues and comment on them (module `tl-ai-feedback`). The user confirms every issue and comment. |
+| `egress` | Send data out of the application: web fetch and search, the browser, remote MCP servers. |
 | `script` | **Privileged.** Change data with one TL-Script (`changeData`). Alone it reaches only the dry run, which saves nothing: **making** the change requires `data.write` on top. |
 | `model.structure` | **Privileged.** Change the model, its annotations and layouts. |
 | `agent.authoring` | **Privileged.** Create and rewire agents, skills and tools. |

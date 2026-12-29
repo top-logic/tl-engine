@@ -39,6 +39,7 @@ import com.top_logic.ai.core.security.SecurityContextProxy;
 import com.top_logic.ai.core.tools.ToolCatalog;
 import com.top_logic.ai.core.tools.ToolStubs;
 import com.top_logic.ai.core.tools.introspection.ListToolsTool;
+import com.top_logic.ai.tool.api.ApprovalPreview;
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolMode;
@@ -64,6 +65,9 @@ public class TestConfirmEveryCall extends TestCase {
 	private final List<AgentEvent> _events = new ArrayList<>();
 
 	private final Conversation _conversation = new Conversation();
+
+	/** What a call of {@link #SEND} says it sends. */
+	private Function<Map<String, Object>, ApprovalPreview> _preview = arguments -> null;
 
 	/** "Allow for this chat" counts for the one call it answered. */
 	public void testAnApprovalForTheChatHoldsForOneCall() {
@@ -120,6 +124,41 @@ public class TestConfirmEveryCall extends TestCase {
 			.filter(AgentEvent.ApprovalRequired.class::isInstance)
 			.map(event -> ((AgentEvent.ApprovalRequired) event).confirmEveryCall())
 			.toList());
+	}
+
+	/** The person sees what the tool says it sends, by the arguments of the call. */
+	public void testTheRequestShowsWhatTheCallSends() {
+		_preview = arguments -> preview("Number " + arguments.get("n"));
+
+		run(new ToolContext(permitsAll(), person(request -> new ApprovalResult.Approved("chat"))),
+			ToolMode.EXTERNAL, SEND, EDIT);
+
+		assertEquals("Number 0", _asked.get(0).preview().fields().get(0).text());
+		assertNull("A tool without a preview has none.", _asked.get(1).preview());
+		assertEquals(_asked.stream().map(ApprovalRequest::preview).toList(), _events.stream()
+			.filter(AgentEvent.ApprovalRequired.class::isInstance)
+			.map(event -> ((AgentEvent.ApprovalRequired) event).preview())
+			.toList());
+	}
+
+	/** A call that cannot be shown is refused: nobody is asked, and the run goes on. */
+	public void testACallThatCannotBeShownIsRefused() {
+		_preview = arguments -> {
+			throw new IllegalStateException("No picture of it.");
+		};
+
+		run(new ToolContext(permitsAll(), person(request -> new ApprovalResult.Approved("chat"))),
+			ToolMode.EXTERNAL, SEND);
+
+		assertEquals(List.of(), _asked);
+		assertEquals(0, _sent.get());
+		assertTrue(failure(), failure().contains("No picture of it."));
+	}
+
+	private static ApprovalPreview preview(String text) {
+		return new ApprovalPreview(List.of(
+			new ApprovalPreview.Field(com.top_logic.ai.tool.api.I18NConstants.TOOL_CALL__TOOL.fill(SEND), text)),
+			List.of());
 	}
 
 	/** A rejected call does not run. */
@@ -286,7 +325,7 @@ public class TestConfirmEveryCall extends TestCase {
 		catalog.register(tool(SEND, mode).confirmEveryCall().execute((args, context) -> {
 			_sent.incrementAndGet();
 			return ToolResult.of("Sent.");
-		}).build());
+		}).preview(_preview).build());
 		catalog.register(tool(EDIT, ToolMode.EXTERNAL).build());
 		catalog.freeze();
 		return catalog;

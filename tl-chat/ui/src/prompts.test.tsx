@@ -223,6 +223,49 @@ describe('the approval card', () => {
     }
   })
 
+  /* The person answers for each call of such a tool, so its payload is in sight: complete, and beside
+     the summary rather than behind it. */
+  it('shows all arguments of a tool that asks at every call, also beside a summary', () => {
+    const text = 'weiterer Text. '.repeat(80) + 'ENDE'
+    const html = card(approval({ confirmEveryCall: true, summary: 'Sendet den Bericht', argsJson: JSON.stringify({ text }) }))
+    expect(html).toContain('Geplant: Sendet den Bericht')
+    expect(html).toContain('ENDE')
+    expect(html).not.toContain('<details')
+    expect(html).not.toContain('tool-args-more')
+  })
+
+  it('shows what the call sends as plain text, with its files', () => {
+    const body = '<!-- hidden --> [here](https://elsewhere.test)\nline 2\u202Eevil\u200B'
+    const root = document.createElement('div')
+    root.innerHTML = card(
+      approval({
+        confirmEveryCall: true,
+        argsJson: '{"title":"Broken table"}',
+        preview: {
+          fields: [
+            { label: 'Titel', text: 'Broken table' },
+            { label: 'Text', text: body },
+          ],
+          files: [
+            { file: { fileId: 'AgentFile:1', name: 'shot.png', mediaType: 'image/png', size: 2048 }, note: '' },
+            { file: { name: 'log\u202E.html', mediaType: 'text/html', size: 10 }, note: 'Enthält das Gespräch.' },
+          ],
+        },
+      }),
+    )
+    const texts = [...root.querySelectorAll('.tool-args')].map((block) => block.textContent)
+    expect(texts[0]).toBe('TitelBroken table')
+    expect(texts[1]).toBe('Text<!-- hidden --> [here](https://elsewhere.test)\nline 2U+202EevilU+200B')
+    expect(root.querySelector('a')).toBeNull()
+
+    const files = [...root.querySelectorAll('.prompt-card-files > li')]
+    expect(files.map((file) => file.querySelectorAll('img').length)).toEqual([1, 0])
+    expect(files[0].textContent).toContain('shot.png')
+    expect(files[1].textContent).toContain('logU+202E.html')
+    expect(files[1].textContent).toContain('Enthält das Gespräch.')
+    expect(root.querySelector('details .tool-args')?.textContent).toContain('title: Broken table')
+  })
+
   it('accents neither answer', () => {
     expect(card(approval())).not.toContain('data-appearance="primary"')
   })

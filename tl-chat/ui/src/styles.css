@@ -1981,6 +1981,31 @@
   margin-top: 0.25rem;
 }
 
+/* A character that has no picture of its own, named where it stands. */
+.invisible-character {
+  padding: 0 0.25em;
+  border-radius: var(--r-1);
+  background: var(--chat-link);
+  color: var(--layer);
+  font-size: 0.85em;
+  unicode-bidi: isolate;
+}
+
+/* The files a call sends along: the picture, the name in full, and what the file contains. */
+.prompt-card-files {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.prompt-card-file-name {
+  font-size: var(--chat-small);
+  overflow-wrap: anywhere;
+}
+
 /* Who asks, when a background subagent does - said before the question, so it is read first. */
 .prompt-card-asker {
   margin: 0;

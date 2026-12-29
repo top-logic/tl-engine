@@ -147,6 +147,21 @@ public interface Tool {
 	}
 
 	/**
+	 * Whether a person confirms every single call of this tool.
+	 *
+	 * <p>
+	 * Whoever runs the tool asks a person before each call and refuses the call, if there is nobody
+	 * to ask. An approval that covers further calls - for a whole conversation, or a switch that
+	 * approves automatically - does not count for such a tool.
+	 * </p>
+	 *
+	 * @see ToolMethod#confirmEveryCall()
+	 */
+	default boolean confirmEveryCall() {
+		return false;
+	}
+
+	/**
 	 * Whether this tool can safely run in parallel with other concurrency-safe tools.
 	 *
 	 * <p>Defaults to {@code true}. With locking in place, most tools are safe to

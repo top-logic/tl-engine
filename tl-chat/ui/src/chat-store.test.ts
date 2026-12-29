@@ -32,6 +32,7 @@ import {
   CMD_SET_APPROVAL_MODE,
   CMD_EDIT_SEND,
   CMD_REGENERATE,
+  CMD_RESPOND,
   CMD_REMOVE_ATTACHMENT,
   CMD_SEND,
   CMD_SET_DRAFT,
@@ -2419,6 +2420,29 @@ describe('recovering a run on boot', () => {
     release()
   })
 
+  /** A recovered card offers no more than the live one. */
+  it('recovers that the tool of an approval asks at every call', async () => {
+    waiting = [
+      {
+        requestId: 'r10',
+        type: 'approval',
+        header: 'fileIssue',
+        confirmEveryCall: true,
+        sessionId: 's1',
+        remainingMs: 40_000,
+      },
+    ]
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+
+    await show(store, 's1')
+
+    expect(store.getState().messages.find((m) => m.id === 'r10')).toMatchObject({ confirmEveryCall: true })
+    release()
+  })
+
   /** The recovered card is phrased from the tool's mode, as the live one is (#393). */
   it('recovers an approval with the mode its sentence is phrased from', async () => {
     waiting = [
@@ -4597,6 +4621,59 @@ describe('the auto-approve switch', () => {
     await store.actions.toggleAutoApprove()
 
     expect(modeBodies()).toEqual([{ [ARG_MODE]: 'AUTO_APPROVE', [ARG_SESSION_ID]: 's1' }])
+    release()
+  })
+
+  const responses = () => commands.filter((item) => item.name === CMD_RESPOND).map((item) => item.args)
+  const openApprovals = (store: ReturnType<typeof chatStore>) =>
+    store
+      .getState()
+      .messages.filter((m) => m.type === 'approval_request' && m.outcome === 'pending')
+      .map((m) => m.id)
+
+  /** The switch answers for the person, except for a tool that wants the person at every call. */
+  it('shows the card of a tool that asks at every call while auto-approve is on', async () => {
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+    await show(store, 's1')
+    expect(store.getState().autoApprove).toBe(true)
+
+    const own = { toolName: 'fileIssue', argsJson: '{}', confirmEveryCall: true }
+    streams[0].emit('approval_required', { approvalRequestId: 'every-1', ...own })
+    streams[0].emit('delegation_event', {
+      subagentId: 'sa-1',
+      eventType: 'approval_required',
+      eventData: JSON.stringify({ approvalRequestId: 'every-2', ...own }),
+    })
+    streams[0].emit('approval_required', { approvalRequestId: 'other', toolName: 'editText', argsJson: '{}' })
+    await settle()
+
+    expect(openApprovals(store)).toEqual(['every-1', 'every-2'])
+    expect(responses().map((args) => args.requestId)).toEqual(['other'])
+    expect(store.getState().messages.find((m) => m.id === 'every-1')).toMatchObject({ confirmEveryCall: true })
+    release()
+  })
+
+  it('leaves the card of a tool that asks at every call open when auto-approve is switched on', async () => {
+    storedMode = 'MANUAL'
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+    await show(store, 's1')
+    streams[0].emit('approval_required', {
+      approvalRequestId: 'every', toolName: 'fileIssue', argsJson: '{}', confirmEveryCall: true,
+    })
+    streams[0].emit('approval_required', { approvalRequestId: 'other', toolName: 'editText', argsJson: '{}' })
+    expect(openApprovals(store)).toEqual(['every', 'other'])
+
+    await store.actions.toggleAutoApprove()
+    await settle()
+
+    expect(openApprovals(store)).toEqual(['every'])
+    expect(responses().map((args) => args.requestId)).toEqual(['other'])
     release()
   })
 

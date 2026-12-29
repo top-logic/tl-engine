@@ -1,5 +1,5 @@
 ---
-description: Read before changing or reasoning about which tools an agent run may call - layer L1: the decision allowTool (role grant AND agent tool list AND execution mode), roleGrantsTool on the security root, the tool groups (model.read, data.read, data.write, script, model.structure, agent.authoring, agent.meta, interaction, introspection, workspace, egress), egress, the <background-allowlist> for unattended, detached and nested runs, the hooks ToolPermissionFilter / executeWithSecurityCheck, and why a tool cannot declare its own group.
+description: Read before changing or reasoning about which tools an agent run may call - layer L1: the decision allowTool (role grant AND agent tool list AND execution mode), roleGrantsTool on the security root, the tool groups (model.read, data.read, data.write, script, model.structure, agent.authoring, agent.meta, interaction, introspection, workspace, egress), egress, the <background-allowlist> for unattended, detached and nested runs, tools a person confirms at every call (@ToolMethod confirmEveryCall) and where they are refused, the hooks ToolPermissionFilter / executeWithSecurityCheck, and why a tool cannot declare its own group.
 order: 20
 ---
 
@@ -55,7 +55,7 @@ Eighty tools cannot be administered one by one. Every tool belongs to exactly on
 | `interaction` | `askUser`, `loadSkill`, the delegation and subagent tools, the research findings tools (`recordFinding`, `listFindings`, `readSource` - they touch only the run tree's reading list) | granted to every run implicitly |
 | `introspection` | `listTools` - what *this* agent carries, filtered for the acting user | granted to every run implicitly |
 | `workspace` | `createTask`, `updateTask`, `listTasks`, `createDocument` | grantable |
-| `egress` | `webFetch`, `webSearch`, the browser tools, `createGiteaIssue`, remote MCP tools once classified | grantable, **never** in a baseline by default |
+| `egress` | `webFetch`, `webSearch`, the browser tools, remote MCP tools once classified | grantable, **never** in a baseline by default |
 
 **Privileged** groups are the ones whose holder can escalate their own rights: `script`, `model.structure` and `agent.authoring`. `changeData` can express any data operation, `model.structure` changes the shape the security policy is written against, and `agent.authoring` rewires who gets which tools (T8). The classification is documentary, not mechanical - no group is reached except by a `<grant>` naming it - but granting one is an audited configuration change worth arguing about first.
 
@@ -88,6 +88,25 @@ An **ungrouped tool is denied to every role** except by an explicit per-tool gra
 - **Nested runs** have the rights of the run that executes the script that starts them. A run executes TL-Script that nobody watches while it runs: the script of a tool (`changeData`, or a script tool of the application), a fact of its agent, the `commit-message` expression of a script tool. Such a script cannot start a run that is wider than the run that executes it: `aiCallTool`, `aiAgentChat` and `aiChat` with tools get the `SecurityContext` of that run (`ToolContext.forCurrentUser()`), with every limit of it - the `<background-allowlist>` of a background run the application starts itself, the tool groups of the credential of an MCP or A2A client (`RunPrincipal.credential`), and each narrowing that its entry point added, for example the guard of an A2A agent with `allow-writes="false"`. `aiAgentChatAsync` started by such a script gets the same context with the background ceiling (`SecurityContext.withBackgroundCeiling()`), as a detached subagent does. The nested run has the subject of that run, or the object that the script gives as subject if that run may read it ([the read check](doc:ai/environment#the-read-check)). A refusal by the allowlist names the allowlist, a refusal by the credential the credential. `chatStart` is refused in a background run, because a chat run is attended and the allowlist does not bound it. The engine binds the context of the run to the thread for the whole run (`RunSecurityBinding`): `AgentFactory` while it builds and runs an agent, the subagent worker for a detached subagent, the tool dispatch for each tool call (`ToolExecutions`, also for an MCP request), the scheduler's `AgentTask` while it computes its `prompt-expression` and its `subject-expression`, as a background run of its `run-as` account, and an MCP resource template while it computes its content, as a tool call of the MCP request, with the credential of its client. Outside a run nothing is bound, so a script of a person or of the script console runs as before, and a nested run of a run that a person can approve is not a background run.
 
 Which delegates an agent is offered at all, and which it may spawn, is filtered separately, see [capability notices](doc:ai/security/capability-notices).
+
+## Tools that ask at every call
+
+Approval can be given for more than one call: a person allows a tool for the rest of the chat or switches the chat to automatic approval, and a run without a person approves everything. A tool that sends something in the name of the user declares `@ToolMethod(confirmEveryCall = true)`, a TL-Script tool `confirm-every-call="true"`, and none of these holds for it:
+
+- **Every call is shown to a person**, also a call of the mode `READ` and a call `SecurityContext.checkApproval` allows. Such calls never run in parallel with others.
+- **An approval holds for one call.** The card does not offer "allow for this chat", and an answer that grants it nevertheless counts for the one call (`ApprovalRequest.confirmEveryCall`). The automatic approval of the chat does not answer the card.
+- **Where nobody can confirm, the tool is refused.** The run decides it with `ToolContext.canConfirm()`: it needs a run that is attended and an `ApprovalCallback` that asks a person (`asksPerson()`, by default `false`, so a callback has to declare it). The tool is left out of the requests, `listTools` lists it as unable to act in this run, and a call that names it is answered with the reason.
+
+- **An agent cannot take it back.** `updateScriptTool` can switch the confirmation of a TL-Script tool on, but refuses to switch it off, and an update that does not mention it keeps it, also with a changed script. `deleteScriptTool` refuses to delete such a tool, and `createScriptTool` refuses a tool of the same name without the confirmation in another factory, because policies and agents can name a tool without its factory (`ScriptToolStore`). A person changes it in the configuration of the `ToolRegistryService`, for example in the service editor.
+
+| Run | A tool that asks at every call |
+|---|---|
+| Chat, also with automatic approval | the card of the chat |
+| Delegate, or background subagent of a chat | the card of the chat it was started from |
+| `HeadlessChatRequest` with the approval mode `MANUAL` | the way of the application to the person |
+| `HeadlessChatRequest` with `AUTO_APPROVE`, `aiAgentChat`, `aiAgentChatAsync`, `aiCallTool`, the scheduler | refused |
+| MCP client | not listed, a call is refused |
+| Served A2A agent | refused |
 
 ## Where it hooks in
 

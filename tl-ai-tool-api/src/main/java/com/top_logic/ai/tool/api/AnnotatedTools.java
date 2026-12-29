@@ -118,7 +118,8 @@ public final class AnnotatedTools {
 			provider, method, dryRunParameter(method, annotation.dryRun()),
 			companion(method, annotation.check(), String.class, "check", "the refusal as a String"),
 			unavailable(method, annotation.unavailable()),
-			companion(method, annotation.commitMessage(), ResKey.class, "commit message", "a ResKey"));
+			companion(method, annotation.commitMessage(), ResKey.class, "commit message", "a ResKey"),
+			annotation.confirmEveryCall());
 	}
 
 	/**
@@ -749,10 +750,12 @@ public final class AnnotatedTools {
 
 		private final Method _commitMessage;
 
+		private final boolean _confirmEveryCall;
+
 		ReflectiveTool(String name, String description, ToolSchema schema,
 				ToolMode mode, boolean concurrencySafe, int truncationHint, String group,
 				List<String> types, AnswerMarking marking, Object provider, Method method, Parameter dryRun,
-				Method check, Method unavailable, Method commitMessage) {
+				Method check, Method unavailable, Method commitMessage, boolean confirmEveryCall) {
 			_name = name;
 			_description = description;
 			_schema = schema;
@@ -768,6 +771,7 @@ public final class AnnotatedTools {
 			_check = check;
 			_unavailable = unavailable;
 			_commitMessage = commitMessage;
+			_confirmEveryCall = confirmEveryCall;
 		}
 
 		@Override
@@ -885,6 +889,11 @@ public final class AnnotatedTools {
 				throw new RuntimeException("Cannot ask tool method '" + _method.getName() + "' whether it is available.",
 					e);
 			}
+		}
+
+		@Override
+		public boolean confirmEveryCall() {
+			return _confirmEveryCall;
 		}
 
 		@Override

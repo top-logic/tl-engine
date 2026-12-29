@@ -1616,6 +1616,11 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	 * Resolves the named skills to the {@link Skill}s this run's principal can actually use.
 	 *
 	 * <p>
+	 * A skill whose condition is not met is among them, because the condition can change while the
+	 * session goes on: the {@link Skill} asks it whenever it is to be {@link Skill#offered() offered}.
+	 * </p>
+	 *
+	 * <p>
 	 * Applied to the loadable skill map as well as to the prompt catalog, and for the same reason:
 	 * {@code loadSkill} called on a name recovered from an older transcript has to refuse what the
 	 * catalog no longer offers, or the two disagree.
@@ -1630,12 +1635,13 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 		for (String skillName : skillNames) {
 			SkillDefinition sd = skills.apply(skillName);
 			if (sd != null && sd.content() != null) {
-				if (capabilities.unusableReason(sd) != null) {
+				if (capabilities.withheldTools(sd) != null) {
 					// Logged once per run where the catalog is generated - see skillCatalog.
 					continue;
 				}
 				skillMap.put(sd.name(),
-					new Skill(sd.name(), sd.description(), QueryLanguage.expand(sd.content()), sd.tools()));
+					new Skill(sd.name(), sd.description(), QueryLanguage.expand(sd.content()), sd.tools(),
+						() -> sd.withheldReason() == null));
 			} else {
 				Logger.warn("Skill not found: " + skillName, AgentFactory.class);
 			}
@@ -1692,8 +1698,10 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 				if (sd == null) {
 					continue;
 				}
-				declared.add(sd);
 				AgentCapabilities.Unusable unusable = capabilities.unusableReason(sd);
+				if (unusable == null || unusable.cause() != AgentCapabilities.Unusable.Cause.CONDITION_NOT_MET) {
+					declared.add(sd);
+				}
 				if (unusable != null) {
 					// Silent capability loss is the failure mode this filter must not have: an
 					// operator asked why the agent "forgot how to do X" must find the answer here.
@@ -1710,8 +1718,8 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 			}
 		}
 
-		// Every declared skill, not only the offered ones: the capabilities behind a skill that was
-		// dropped entirely are exactly the ones worth naming.
+		// Also the skills dropped because of their tools: the capabilities behind them are exactly the
+		// ones worth naming. No capability is behind a skill dropped by its condition.
 		String notice = capabilities.notice(agentToolNames, declared);
 		if (catalog.isEmpty()) {
 			// The notice separates itself from the skill list above it with a leading newline. With no

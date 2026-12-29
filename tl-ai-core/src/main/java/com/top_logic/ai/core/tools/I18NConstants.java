@@ -248,6 +248,18 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey APPLICATION_CONTEXT_SAVED;
 
 	/**
+	 * Why a skill that writes into the source of the application is not offered.
+	 *
+	 * @en It writes into the source of the application, so it is only offered in the development
+	 *     environment: an application started from its source with tl_operation_mode=development.
+	 * @de Er schreibt in den Quellcode der Anwendung und wird deshalb nur in der Entwicklungsumgebung
+	 *     angeboten: in einer Anwendung, die mit tl_operation_mode=development aus ihrem Quellcode
+	 *     gestartet wurde.
+	 * @see com.top_logic.ai.core.tools.context.DevelopmentSourceCondition
+	 */
+	public static ResKey SKILL_NEEDS_SOURCE;
+
+	/**
 	 * Commit message of an agent tool call: memory saved, the kind of the memory, not its text,
 	 * which is the user's private matter.
 	 *

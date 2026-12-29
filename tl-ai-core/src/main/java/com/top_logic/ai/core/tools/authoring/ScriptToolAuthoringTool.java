@@ -63,6 +63,11 @@ public class ScriptToolAuthoringTool {
 		+ " revision log; parameters are bound as $name like in the body (e.g. \"Contact \" + $name +"
 		+ " \" created\"). Without it, a call is logged with the tool's label.";
 
+	/** How the model is told what the {@code confirmEveryCall} argument of a script tool is. */
+	private static final String CONFIRM_EVERY_CALL_DESCRIPTION = "Whether the user confirms every single call,"
+		+ " whatever the mode; for a tool that sends something in the user's name. Such a tool is refused in a"
+		+ " run without a user";
+
 	private final Supplier<ToolRegistryService.Config<?>> _source;
 
 	private final Consumer<ToolRegistryService.Config<?>> _persister;
@@ -95,12 +100,12 @@ public class ScriptToolAuthoringTool {
 
 	/**
 	 * The commit message of
-	 * {@link #createScriptTool(String, String, String, List, String, String, Boolean, String, String)}.
+	 * {@link #createScriptTool(String, String, String, List, String, String, Boolean, String, String, Boolean)}.
 	 */
 	@CalledByReflection
 	ResKey createScriptToolMessage(String name, String label, String description,
 			List<ScriptToolStore.ParamSpec> parameters, String implementation, String mode,
-			Boolean concurrencySafe, String factory, String commitMessage) {
+			Boolean concurrencySafe, String factory, String commitMessage, Boolean confirmEveryCall) {
 		return I18NConstants.SCRIPT_TOOL_CREATED__NAME.fill(name);
 	}
 
@@ -126,13 +131,16 @@ public class ScriptToolAuthoringTool {
 				required = false) Boolean concurrencySafe,
 			@P(value = "Factory name to group the tool under (default 'custom'); the tool is referenced as {factory}.{name}",
 				required = false) String factory,
-			@P(value = COMMIT_MESSAGE_DESCRIPTION, required = false) String commitMessage) {
+			@P(value = COMMIT_MESSAGE_DESCRIPTION, required = false) String commitMessage,
+			@P(value = CONFIRM_EVERY_CALL_DESCRIPTION + " (default false)",
+				required = false) Boolean confirmEveryCall) {
 		String factoryName = resolveFactory(factory);
 		try {
 			ToolRegistryService.Config<?> config = copyOfSource();
 			ScriptToolStore store = new ScriptToolStore(config, factoryName);
 			store.create(name, label, description, parameters, implementation, mode,
-				concurrencySafe == null || concurrencySafe.booleanValue(), commitMessage);
+				concurrencySafe == null || concurrencySafe.booleanValue(), commitMessage,
+				confirmEveryCall != null && confirmEveryCall.booleanValue());
 			_persister.accept(config);
 			return ok("Script tool '" + factoryName + "." + name + "' created and activated.",
 				"createScriptTool()");
@@ -143,12 +151,12 @@ public class ScriptToolAuthoringTool {
 
 	/**
 	 * The commit message of
-	 * {@link #updateScriptTool(String, String, String, List, String, String, Boolean, String, String)}.
+	 * {@link #updateScriptTool(String, String, String, List, String, String, Boolean, String, String, Boolean)}.
 	 */
 	@CalledByReflection
 	ResKey updateScriptToolMessage(String name, String label, String description,
 			List<ScriptToolStore.ParamSpec> parameters, String implementation, String mode,
-			Boolean concurrencySafe, String factory, String commitMessage) {
+			Boolean concurrencySafe, String factory, String commitMessage, Boolean confirmEveryCall) {
 		return I18NConstants.SCRIPT_TOOL_UPDATED__NAME.fill(name);
 	}
 
@@ -172,13 +180,15 @@ public class ScriptToolAuthoringTool {
 				required = false) Boolean concurrencySafe,
 			@P(value = "Factory name (default 'custom')", required = false) String factory,
 			@P(value = COMMIT_MESSAGE_DESCRIPTION + " Omit to leave unchanged, empty to remove it.",
-				required = false) String commitMessage) {
+				required = false) String commitMessage,
+			@P(value = CONFIRM_EVERY_CALL_DESCRIPTION + " (omit to leave unchanged; it can be switched on, but not off)",
+				required = false) Boolean confirmEveryCall) {
 		String factoryName = resolveFactory(factory);
 		try {
 			ToolRegistryService.Config<?> config = copyOfSource();
 			ScriptToolStore store = new ScriptToolStore(config, factoryName);
 			store.update(name, label, description, parameters, implementation, mode, concurrencySafe,
-				commitMessage);
+				commitMessage, confirmEveryCall);
 			_persister.accept(config);
 			return ok("Script tool '" + factoryName + "." + name + "' updated and activated.",
 				"updateScriptTool()");
@@ -200,7 +210,8 @@ public class ScriptToolAuthoringTool {
 	 *
 	 * @return JSON-serialized {@link OperationResult}.
 	 */
-	@ToolMethod(description = "Delete a TL-Script tool. Takes effect immediately.", group = ToolGroups.AGENT_AUTHORING, marking = AnswerMarking.NONE, commitMessage = "deleteScriptToolMessage")
+	@ToolMethod(description = "Delete a TL-Script tool. Takes effect immediately. "
+		+ "A tool with confirmEveryCall is not deleted.", group = ToolGroups.AGENT_AUTHORING, marking = AnswerMarking.NONE, commitMessage = "deleteScriptToolMessage")
 	public String deleteScriptTool(
 			@P("Name of the tool to delete") String name,
 			@P(value = "Factory name (default 'custom')", required = false) String factory) {
@@ -242,6 +253,7 @@ public class ScriptToolAuthoringTool {
 				detail.setImplementation(ExprFormat.INSTANCE.getSpecification(cfg.getImplementation()));
 				detail.setMode(cfg.getMode().name());
 				detail.setConcurrencySafe(cfg.isConcurrencySafe());
+				detail.setConfirmEveryCall(cfg.getConfirmEveryCall());
 				String commitMessage = ScriptToolStore.commitMessageOf(cfg);
 				detail.setCommitMessage(commitMessage == null ? "" : commitMessage);
 				for (ScriptToolStore.ParamSpec p : ScriptToolParameters.specs(cfg.getParameters())) {

@@ -1,5 +1,5 @@
 ---
-description: Read before writing or changing a tool or a skill of the AI modules - the tool contract of tl-ai-tool-api (Tool, ToolMode, Tool.mode/refusal/unavailableReason, @ToolMethod, ToolExecutionContext.resolveObject, RunInfo, UntrustedEnvelope, ToolRegistryService), the dispatcher (AnnotatedTools, ToolCatalog, DynamicToolCatalog), the data tools (ObjectEditTool, query, present, changeData, TidResolver, QueryLanguage), the document tool createDocument (DocumentTools, PresentationPlace), skills and tool overlays (loadSkill, ToolOffer, deferred tools and tool references), and the skills tl-init and tl-deep-research.
+description: Read before writing or changing a tool or a skill of the AI modules - the tool contract of tl-ai-tool-api (Tool, ToolMode, Tool.mode/refusal/unavailableReason/confirmEveryCall, @ToolMethod, ToolExecutionContext.resolveObject, RunInfo, UntrustedEnvelope, ToolRegistryService), the dispatcher (AnnotatedTools, ToolCatalog, DynamicToolCatalog), the data tools (ObjectEditTool, query, present, changeData, TidResolver, QueryLanguage), the document tool createDocument (DocumentTools, PresentationPlace), skills and tool overlays (loadSkill, the condition <offered-if> of a skill with SkillCondition, ToolOffer, deferred tools and tool references), and the skills tl-init and tl-deep-research.
 order: 61
 ---
 
@@ -13,6 +13,7 @@ order: 61
 - `ToolMode` - `READ` (parallel-safe, no approval); `USER_SCOPED`, `DATA_WRITE`, `STRUCTURAL` (serial, need approval, enrol in the turn's transaction); `EXTERNAL` (serial, needs approval, no transaction - the change lands in another system).
 - **Per call, not only per tool.** `Tool.mode(args)` says what one call changes: a dry run of a write tool is `READ`, so it needs no approval and stays out of the turn's transaction (`@ToolMethod(dryRun = "param")`). `Tool.refusal(args, ctx)` refuses a call before anybody is asked to approve it (`@ToolMethod(check = "method")`). `ToolCatalog.callMode` is the one answer approval, transaction and log go by. A tool still refuses the same calls in `execute`, because not every caller asks first.
 - **Per run.** `Tool.unavailableReason(ctx)` says why a tool can do nothing in this run (`@ToolMethod(unavailable = "method")`) - `present` on a page that displays no channel to show on. `AgentLoop` leaves such a tool out of the schemas of every request (`ToolPermissionFilter.offeredIn`) and answers a call that names it anyway with the reason. This is no permission: nothing is withheld from the user.
+- **Confirmed at every call.** A tool with `@ToolMethod(confirmEveryCall = true)` (`Tool.confirmEveryCall()`), or a TL-Script tool configured with `confirm-every-call="true"`, asks a person before each of its calls, whatever its mode, see [tools that ask at every call](doc:ai/security/tool-authorization#tools-that-ask-at-every-call).
 - `@ToolMethod` / `@P` - the annotations from which `AnnotatedTools` creates tools by reflection. The modules are compiled with `parameters=true` for it.
 - `ToolExecutionContext` - what the framework tells a tool about the call; the concrete `ToolContext` lives in `tl-ai-core`. `resolveObject(id)` turns the `"TypeName:id"` a model wrote into the object, under the run's read rights - which is how a `TLObject` parameter of an `@ToolMethod` is coerced, so a Java tool resolves an identifier exactly as a script tool does and cannot forget the check. `resolveFile(id)` does the same for a `BinaryData` parameter: it answers the file of the object named, see [Java tools](doc:ai/extensibility).
 - `RunInfo` - which run the call belongs to (run id, conversation, agent, model, parent run), as plain strings: `ToolExecutionContext.runInfo()` for a tool, `RunInfoBinding.current()` for code beneath one. The run's persistent `AgentExecution` is not readable from a tool - the store writes it at a newer revision; the id is a token to hand back to `AgentExecutionStore`, never an object to read.
@@ -26,7 +27,7 @@ A tool has three names: the bare `Tool.name()` the model calls, the configured `
 - `AnnotatedTools` (in `tl-ai-tool-api`) scans `@ToolMethod` methods into `Tool` instances.
 - `ToolCatalog` - the frozen registry of a run, with JSON-Schema validation of the arguments; a call for an absent tool is answered with which absence it is (`ToolCatalog.absenceReason`), see [capability notices](doc:ai/security/capability-notices).
 - `DynamicToolCatalog` - the catalog with skill overlays, see below.
-- Sub-packages of `com.top_logic.ai.core.tools`: `model/` (model browser, editor, search, the object tools), `script/` (TL-Script execution), `interaction/` (delegation, `askUser`, skills), `task/` (task store), `config/` (schemas, layouts), `integration/` (Gitea), `web/` (web search, web fetch, browser), `memory/`, `registry/` (factories, TL-Script tools), `util/` (serialization, I18N).
+- Sub-packages of `com.top_logic.ai.core.tools`: `model/` (model browser, editor, search, the object tools), `script/` (TL-Script execution), `interaction/` (delegation, `askUser`, skills), `task/` (task store), `config/` (schemas, layouts), `web/` (web search, web fetch, browser), `memory/`, `registry/` (factories, TL-Script tools), `util/` (serialization, I18N).
 
 ### The data tools
 
@@ -96,6 +97,34 @@ The same holds when a conversation goes on with Claude after another model loade
 
 Which skills and tools an agent is offered depends on the acting user's rights: a skill whose every tool is denied is not offered, and `loadSkill` hands over only the permitted tools - see [capability notices](doc:ai/security/capability-notices).
 
+### A skill under a condition
+
+A skill of the configuration can state when it is offered: `<offered-if>` (`SkillCondition`), as a TL-Script without arguments or as a Java class, see [script properties](doc:tl-script-properties). It answers whether the application can do at present what the skill is for, not what the user may do.
+
+```xml
+<skill name="order-supplies"
+	description="Load when the user wants to order supplies."
+>
+	<offered-if><![CDATA[if(all(`my.module:Supplier`).size() > 0, true,
+		#("No supplier is set up."@en, "Es ist kein Lieferant eingerichtet."@de))]]></offered-if>
+	<content>...</content>
+</skill>
+
+<skill name="tl-init">
+	<offered-if class="com.top_logic.ai.core.tools.context.DevelopmentSourceCondition"/>
+	...
+</skill>
+```
+
+- **The result** is `true`, or the reason why the skill is not offered: an internationalized text (`ResKey`) or a string. Everything else - `false`, no value - keeps the skill from being offered with a general reason. A condition that fails does so too and writes a warning to the log.
+- **The account.** The condition is evaluated with the rights of the account the run acts for, for an MCP request with those of the caller. What it reads does not count as a source of the answer.
+- **When.** Each run evaluates it for the `### Available Skills` catalog, and `loadSkill` and `listTools` evaluate it anew, so a condition that changes during a chat is respected in the same chat. Keep it cheap. A skill that is loaded already stays loaded.
+- **What the agent says.** The skill is missing in the catalog. `loadSkill` and `listTools` give the reason in English, and the agent tells it in the user's language. `framework-wiring.listFrameworkSkills` and `getFrameworkSkill` report it as `notOffered` to whoever administers the agents.
+- **Rights.** The tools of a skill whose condition is met are checked as always. A skill whose condition is not met does not make a delegate usable and adds no capability to the notice.
+- **Stored skills** have no condition of their own. One that replaces a configured skill of the same name keeps the condition of that skill.
+
+`TestSkillCondition`, `TestTopLogicAgentDefinitionsFunctions` and `TestMcpSkillCondition` pin this.
+
 ### `tl-init`: the application context
 
 `tl-init` is the counterpart of `/init` in Claude Code: Albert writes the **application context**, one Markdown document saying what the application is for, who works with it and on what, what the users' terms mean, what the calculated values mean and which rules hold - what the model does not tell an agent. The skill is defined in `tl-ai-core.conf.config.xml`.
@@ -131,7 +160,7 @@ Which skills and tools an agent is offered depends on the acting user's rights: 
 
 The file is edited in place: only the entry is written, every other character stays (`XmlSpans`). The answer names the file and tells the developer to restart the service and commit the file.
 
-**Only in the development environment**: the save is offered when `tl_operation_mode=development` and the project's `src/main/webapp` exists (`DevelopmentWorkspace`); elsewhere it is not offered (`Tool.unavailableReason`) and Albert hands over the document with that reason. `readApplicationContext` works everywhere; in development it also reads the source file and returns a saved text that is not active yet, saying so.
+**Only in the development environment**: the skill is offered when `tl_operation_mode=development` and the project's `src/main/webapp` exists (`DevelopmentSourceCondition`, `DevelopmentWorkspace`); elsewhere Albert says why it is not. An agent that carries the save without the skill is not offered it there either (`Tool.unavailableReason`). `readApplicationContext` works everywhere; in development it also reads the source file and returns a saved text that is not active yet, saying so.
 
 **What the skill does**, in one run of 15-20 turns (the default turn limit is 60):
 
@@ -143,7 +172,7 @@ The file is edited in place: only the entry is written, every other character st
 
 The skill changes nothing but the context - a rule of the skill, not of the run: Albert's write tools stay offered while it is loaded, guarded by their approval.
 
-`TestInitSkill` (`tl-ai-eval`) runs the shipped Albert on a scripted model with a temporary folder as the application's source: the workflow with exactly one approval for the save, the restart after which the next prompt carries the text, a re-run that replaces the entry, the additive file keeping the rest of the service's configuration, the save not offered outside development, and a declined approval writing nothing. `TestApplicationContextSource` (`tl-ai-core`) pins the file edits against the engine's configuration reader and its layering. Whether a real model follows the workflow takes a run against a real model.
+`TestInitSkill` (`tl-ai-eval`) runs the shipped Albert on a scripted model with a temporary folder as the application's source: the workflow with exactly one approval for the save, the restart after which the next prompt carries the text, a re-run that replaces the entry, the additive file keeping the rest of the service's configuration, the skill not offered outside development, and a declined approval writing nothing. `TestApplicationContextSource` (`tl-ai-core`) pins the file edits against the engine's configuration reader and its layering. Whether a real model follows the workflow takes a run against a real model.
 
 ### `tl-deep-research`: research on the public web
 

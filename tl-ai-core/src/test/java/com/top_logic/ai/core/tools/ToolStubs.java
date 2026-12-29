@@ -98,6 +98,8 @@ public final class ToolStubs {
 
 		private ResKey _commitMessage;
 
+		private boolean _confirmEveryCall;
+
 		Builder(String name) {
 			_name = name;
 			_description = "Stub: " + name;
@@ -170,6 +172,16 @@ public final class ToolStubs {
 			return this;
 		}
 
+		/**
+		 * Lets a person confirm every call of the stub.
+		 *
+		 * @see Tool#confirmEveryCall()
+		 */
+		public Builder confirmEveryCall() {
+			_confirmEveryCall = true;
+			return this;
+		}
+
 		/** The stub. */
 		public Tool build() {
 			String name = _name;
@@ -181,6 +193,7 @@ public final class ToolStubs {
 			BiFunction<Map<String, Object>, ToolExecutionContext, ToolResult> execute = _execute;
 			Function<ToolExecutionContext, String> unavailable = _unavailable;
 			ResKey commitMessage = _commitMessage;
+			boolean confirmEveryCall = _confirmEveryCall;
 			ToolSchema schema =
 				_schema != null ? _schema : new ToolSchema(_name, _description, NO_ARGUMENTS);
 
@@ -228,6 +241,11 @@ public final class ToolStubs {
 				@Override
 				public String unavailableReason(ToolExecutionContext context) {
 					return unavailable.apply(context);
+				}
+
+				@Override
+				public boolean confirmEveryCall() {
+					return confirmEveryCall;
 				}
 
 				@Override

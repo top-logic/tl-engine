@@ -19,6 +19,7 @@ import junit.framework.TestCase;
 import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
+import com.top_logic.ai.chat.api.messages.ApprovalRequiredEvent;
 import com.top_logic.ai.chat.api.messages.MessageCompleteEvent;
 import com.top_logic.ai.chat.api.messages.MessageFileDto;
 import com.top_logic.ai.chat.api.messages.MessageSentEvent;
@@ -131,6 +132,16 @@ public class TestConversationFramesDelivery extends TestCase {
 			"event: approval_resolved");
 		assertTrue("The streamed text must reach the wire.", wire.contains("Hello"));
 		assertTrue("The tool name must reach the wire.", wire.contains("search"));
+	}
+
+	/** The frame of an approval says whether its tool asks at every call. */
+	public void testAnApprovalSaysWhetherItsToolAsksAtEveryCall() throws InterruptedException {
+		Observers.find(_runtime).onEvent(new AgentEvent.ApprovalRequired("run1", 1, Instant.now(), "tc-1", "ar-1",
+			"send", "{}", "Sends data", ToolMode.EXTERNAL, null, Duration.ofMinutes(30), true));
+
+		awaitFrame("event: approval_required");
+		assertEquals(Boolean.TRUE,
+			frameData("approval_required").get(ApprovalRequiredEvent.CONFIRM_EVERY_CALL__PROP));
 	}
 
 	/**

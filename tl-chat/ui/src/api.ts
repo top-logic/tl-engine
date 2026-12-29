@@ -646,6 +646,11 @@ export interface PendingInteraction {
    */
   summary: string
   /**
+   * For an approval still being waited on, whether its tool asks at every call: a recovered card then
+   * offers no approval for the whole chat, as the live one.
+   */
+  confirmEveryCall: boolean
+  /**
    * For a question of type `choice`, whether it takes more than one answer. Read off the waiting
    * run, like `toolMode`: a rebuilt card that turned a multi-select question into a single-select
    * one would ask something the agent did not (#466).
@@ -744,6 +749,7 @@ export function readRunState(data: unknown): RunState {
       payload: item.payload ?? '',
       toolMode: item.toolMode ?? '',
       summary: item.summary ?? '',
+      confirmEveryCall: item.confirmEveryCall === true,
       multiSelect: item.multiSelect === true,
       options: item.options ?? [],
       signIn: readSignIn(item.signIn),

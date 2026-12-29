@@ -36,6 +36,13 @@ import com.top_logic.ai.core.tools.registry.ToolDescriptions;
  * Pure in-memory operations with no I/O: callers persist the wrapped config separately. All
  * mutations validate the TL-Script body and the parameter declaration before applying.
  * </p>
+ *
+ * <p>
+ * The callers are agents, so the store never takes back that a person
+ * {@link ScriptToolConfig#getConfirmEveryCall() confirms every call} of a tool: it refuses to switch
+ * the setting off, to delete such a tool, and to create a tool of the same name without the setting in
+ * another factory. A person does that in the configuration of the {@link ToolRegistryService}.
+ * </p>
  */
 public class ScriptToolStore {
 
@@ -126,6 +133,12 @@ public class ScriptToolStore {
 			+ "an existing class can be named).";
 	}
 
+	/** Tells the model who takes back the confirmation of every call. */
+	private static final String CHANGED_BY_A_PERSON =
+		" Only a person can change that, in the configuration of the service '"
+			+ ToolRegistryService.class.getSimpleName()
+			+ "', for example in the service editor of the administration.";
+
 	private final ToolRegistryService.Config<?> _config;
 
 	private final String _factoryName;
@@ -150,17 +163,22 @@ public class ScriptToolStore {
 	 *
 	 * @throws IllegalArgumentException
 	 *         If the name is blank or already used, a parameter type does not resolve, or the
-	 *         script body does not parse/compile.
+	 *         script body does not parse/compile, or the tool demands no confirmation of every call
+	 *         while a tool of the same name in another factory does.
 	 */
 	public void create(String name, String label, String description, List<ParamSpec> parameters,
-			String implementation, String mode, boolean concurrencySafe, String commitMessage) {
+			String implementation, String mode, boolean concurrencySafe, String commitMessage,
+			boolean confirmEveryCall) {
 		requireName(name);
 		Map<String, ScriptToolConfig> tools = factoryTools();
 		if (tools.containsKey(name)) {
 			throw new IllegalArgumentException("A script tool named '" + name + "' already exists.");
 		}
+		if (!confirmEveryCall) {
+			requireNoConfirmedNamesake(name);
+		}
 		tools.put(name, buildConfig(name, label, description, ScriptToolParameters.declaration(parameters),
-			implementation, mode, concurrencySafe, commitMessage, null));
+			implementation, mode, concurrencySafe, commitMessage, confirmEveryCall, null));
 	}
 
 	/**
@@ -191,7 +209,7 @@ public class ScriptToolStore {
 	 */
 	private ScriptToolConfig buildConfig(String name, String label, String description,
 			ConfigurationDescriptorConfig parameters, String implementation, String mode, boolean concurrencySafe,
-			String commitMessage, ScriptToolConfig existing) {
+			String commitMessage, boolean confirmEveryCall, ScriptToolConfig existing) {
 		ScriptToolConfig cfg = TypedConfiguration.newConfigItem(ScriptToolConfig.class);
 		cfg.setName(name);
 		if (label != null && !label.isBlank()) {
@@ -205,6 +223,8 @@ public class ScriptToolStore {
 		cfg.update(cfg.descriptor().getProperty(ScriptToolConfig.MODE), parseMode(mode));
 		cfg.update(cfg.descriptor().getProperty(ScriptToolConfig.CONCURRENCY_SAFE),
 			Boolean.valueOf(concurrencySafe));
+		cfg.update(cfg.descriptor().getProperty(ScriptToolConfig.CONFIRM_EVERY_CALL),
+			Boolean.valueOf(confirmEveryCall));
 		if (commitMessage != null && !commitMessage.isBlank()) {
 			cfg.update(cfg.descriptor().getProperty(ScriptToolConfig.COMMIT_MESSAGE),
 				parseExpression(ScriptToolConfig.COMMIT_MESSAGE, commitMessage));
@@ -261,16 +281,22 @@ public class ScriptToolStore {
 	 * {@code commitMessage} removes the commit message expression.
 	 *
 	 * @throws IllegalArgumentException
-	 *         If no tool with the given name exists, or a new value fails validation.
+	 *         If no tool with the given name exists, a new value fails validation, or the
+	 *         confirmation of every call would be switched off.
 	 */
 	public void update(String name, String label, String description, List<ParamSpec> parameters,
-			String implementation, String mode, Boolean concurrencySafe, String commitMessage) {
+			String implementation, String mode, Boolean concurrencySafe, String commitMessage,
+			Boolean confirmEveryCall) {
 		requireName(name);
 		Map<String, ScriptToolConfig> tools = factoryTools();
 		ScriptToolConfig existing = tools.get(name);
 		if (existing == null) {
 			throw new IllegalArgumentException("No script tool named '" + name + "'. Existing: "
 				+ tools.keySet() + ".");
+		}
+		if (Boolean.FALSE.equals(confirmEveryCall) && existing.getConfirmEveryCall()) {
+			throw new IllegalArgumentException("The user confirms every call of the script tool '" + name
+				+ "', and this cannot be switched off here." + CHANGED_BY_A_PERSON);
 		}
 		ScriptToolConfig merged = buildConfig(
 			name,
@@ -282,6 +308,7 @@ public class ScriptToolStore {
 			mode != null ? mode : existing.getMode().name(),
 			concurrencySafe != null ? concurrencySafe.booleanValue() : existing.isConcurrencySafe(),
 			commitMessage != null ? commitMessage : commitMessageOf(existing),
+			confirmEveryCall != null ? confirmEveryCall.booleanValue() : existing.getConfirmEveryCall(),
 			existing);
 		tools.put(name, merged);
 	}
@@ -290,14 +317,38 @@ public class ScriptToolStore {
 	 * Removes a TL-Script tool.
 	 *
 	 * @throws IllegalArgumentException
-	 *         If no tool with the given name exists.
+	 *         If no tool with the given name exists, or a person confirms every call of it: created
+	 *         again, it would not have to demand that.
 	 */
 	public void delete(String name) {
 		requireName(name);
 		Map<String, ScriptToolConfig> tools = factoryTools();
-		if (tools.remove(name) == null) {
+		ScriptToolConfig existing = tools.get(name);
+		if (existing == null) {
 			throw new IllegalArgumentException("No script tool named '" + name + "'. Existing: "
-				+ factoryTools().keySet() + ".");
+				+ tools.keySet() + ".");
+		}
+		if (existing.getConfirmEveryCall()) {
+			throw new IllegalArgumentException("The user confirms every call of the script tool '" + name
+				+ "', so it cannot be deleted here." + CHANGED_BY_A_PERSON);
+		}
+		tools.remove(name);
+	}
+
+	/**
+	 * Refuses a name that a tool whose every call a person confirms has in another factory: agents,
+	 * skills and permissions can refer to a tool by its name without the factory.
+	 */
+	private void requireNoConfirmedNamesake(String name) {
+		for (ToolRegistryService.ToolFactoryConfig factory : _config.getToolFactories().values()) {
+			if (factory.getImplementation() instanceof ScriptToolFactory.Config scripts) {
+				ScriptToolConfig namesake = scripts.getTools().get(name);
+				if (namesake != null && namesake.getConfirmEveryCall()) {
+					throw new IllegalArgumentException("The user confirms every call of the script tool '"
+						+ factory.getName() + "." + name + "', so another tool of this name must demand it, too."
+						+ " Set confirmEveryCall or choose another name.");
+				}
+			}
 		}
 	}
 

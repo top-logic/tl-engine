@@ -45,7 +45,7 @@ There is no security mode, flag or agent setting that answers "who does this run
 | A2 | Application model and configuration | Structural change is a privilege-escalation primitive: a new type, a changed annotation or a rewired agent changes everyone's security posture |
 | A3 | Agent, skill and tool definitions | An agent's system prompt, tool set and delegation edges are security policy in disguise |
 | A4 | Conversation transcripts | Persisted per `AgentSession`; contain whatever the agent read |
-| A5 | Provider credentials and outbound network access | `webFetch`, MCP stdio servers, the Gitea integration |
+| A5 | Provider credentials and outbound network access | `webFetch`, MCP stdio servers, remote agents |
 | A6 | The LLM context window | Everything placed in it is disclosed to the model provider and, through the transcript, to whoever can read the session |
 
 ### Actors and trust boundaries

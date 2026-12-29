@@ -758,6 +758,7 @@ A TL-Script tool is a tool whose body is a single TL-Script expression. Create o
 - Parameters: each has a name (bound as `$name` in the body), a qualified TL type (e.g. `tl.core:String`, `tl.core:Integer`, `myModule:MyType`), a description, and mandatory/multiple flags. An optional parameter may also carry a `defaultValue` — a TL-Script expression evaluated when the argument is omitted (otherwise the binding is null).
 - Body: a TL-Script expression; the return value becomes the tool result. Example: `"Hello " + $name`.
 - Mode: READ (no writes), USER_SCOPED, DATA_WRITE (default), STRUCTURAL, or EXTERNAL (the body calls a system outside this application).
+- Confirmation: set `confirmEveryCall` for a tool that sends something in the name of the user (e.g. a mail). The user then confirms each call, and the tool is refused in runs without a user. You can neither switch this off again nor delete such a tool: a person does that in the service editor. Do not build another tool that does the same without the confirmation.
 - Validation is enforced at creation: unknown parameter types and unparseable scripts are rejected.
 
 Activation:
@@ -1974,12 +1975,13 @@ When a subagent finishes, its result is delivered to you automatically at the st
 					<skill name="tl-init"
 						description="Load when the user wants the application context written or revised - the document the agents are given in their system prompt: what this application is for, who works with it, its terms and its rules (like /init writing a CLAUDE.md). A development task: analyzes the model, interviews the developer, and saves the document with their approval into the application's source configuration. Does NOT create or change the model, screens or data. Reads the model with tl-model-exploration; if that skill is not available to you, relay the reason loadSkill gives and stop - a context written without reading the model states guesses as facts."
 					>
+						<offered-if class="com.top_logic.ai.core.tools.context.DevelopmentSourceCondition"/>
 						<content><![CDATA[# Writing the application context
 
 <goal>
 You write ONE Markdown document, the application context, and save it with `saveApplicationContext`. It goes into the application's source configuration, and once the agent application service is restarted the agents are given it in their system prompt - in every run, for every user. It gives those agents what the model alone does not tell them: what the application is for, who works with it and on what, what the users' terms mean, and which rules hold.
 
-This is a development task: the person you work with builds the application, and the document becomes part of its source, like the model. Saving is only possible where the application runs from its source; anywhere else you still write the document, and hand it over at the end.
+This is a development task: the person you work with builds the application, and the document becomes part of its source, like the model. This skill is only offered where the application runs from its source.
 
 Saving the context is the ONLY change you make. Do not change any model element, screen or object - not even to correct something you found wrong: you report it, and the user decides. What you learn goes into the document.
 </goal>
@@ -2050,7 +2052,7 @@ Show the complete document in ONE fenced code block, then ask with `askUser(type
 Call `saveApplicationContext` with the complete document. The user approves the save and sees the text while doing so.
 
 - Saved: tell the user in a few sentences which file it was saved into (the answer names it), that it takes effect when the agent application service is restarted - in the Service Editor, or by restarting the application - and that the file is part of the application's source and is to be committed. Nothing else is needed: there is no screen to fill in.
-- Not offered or refused - outside the development environment, or for an account that may not change the configuration: give the final document in one fenced code block and relay the reason in one sentence.
+- Not offered or refused, for an account that may not change the configuration: give the final document in one fenced code block and relay the reason in one sentence.
 - The user declined the approval: ask what to change, and continue with step 4.
 </workflow>
 ]]></content>
@@ -3465,11 +3467,6 @@ Reply: `Begrüßung`]]></system-prompt>
 						<implementation class="com.top_logic.ai.tool.api.registry.ReflectiveToolFactory"
 							tool-class="com.top_logic.ai.core.tools.context.ApplicationContextTool"
 						/>
-					</factory>
-					<factory name="gitea">
-						<implementation class="com.top_logic.ai.tool.api.registry.ReflectiveToolFactory">
-							<tool class="com.top_logic.ai.core.tools.integration.GiteaIssueTool"/>
-						</implementation>
 					</factory>
 					<factory name="web-search">
 						<implementation class="com.top_logic.ai.tool.api.registry.ReflectiveToolFactory"

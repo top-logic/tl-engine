@@ -86,6 +86,21 @@ public class SecDemoSkillAbsenceTest extends SecDemoPersonaTest {
 		"These capabilities explain only this skill. Do not present them as the reason any other tool"
 			+ " or skill is unreachable, and do not name a capability this message does not name.";
 
+	/** Offered in the development environment only, which this test does not run in. */
+	private static final String CONDITIONAL_SKILL = "tl-init";
+
+	/**
+	 * The sentence that closes the refusal of a skill whose own condition is not met.
+	 *
+	 * <p>
+	 * Spelled out for the same reason as {@link #NO_GUESSING}. No capability is behind such a refusal,
+	 * so it forbids naming any.
+	 * </p>
+	 */
+	private static final String NO_CONDITION_GUESSING =
+		"This is not a permission problem: do not name a capability as the reason, no capability grant changes"
+			+ " it. Do not present it as the reason any other tool or skill is unreachable.";
+
 	/** Every capability the fixture's policy knows, for the "names nothing else" assertions. */
 	private static final List<String> FIXTURE_CAPABILITIES = List.of(ToolGroups.MODEL_READ,
 		ToolGroups.DATA_READ, ToolGroups.DATA_WRITE, ToolGroups.SCRIPT, ToolGroups.MODEL_STRUCTURE,
@@ -235,8 +250,18 @@ public class SecDemoSkillAbsenceTest extends SecDemoPersonaTest {
 		assertFalse("Anna is granted this tool: " + named, named.contains("Permission denied"));
 		assertNamesNoCapability(named);
 
+		assertNotNull("The skill withheld by its condition is one of the answers checked here.",
+			skill(CONDITIONAL_SKILL).withheldReason());
 		for (String skillName : agent().skills()) {
 			String message = loadSkillAs(ANNA, skillName);
+			if (skillName.equals(CONDITIONAL_SKILL)) {
+				assertTrue("It must say that it is withheld: " + message,
+					message.contains("carried by this agent but withheld"));
+				assertTrue("...why: " + message, message.contains(skill(skillName).withheldReason()));
+				assertTrue("...and forbid the guess: " + message, message.contains(NO_CONDITION_GUESSING));
+				assertNamesNoCapability(message);
+				continue;
+			}
 			if (message.contains("loaded.")) {
 				continue;
 			}

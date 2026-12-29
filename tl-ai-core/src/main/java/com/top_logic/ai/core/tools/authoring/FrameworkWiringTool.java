@@ -118,7 +118,7 @@ public class FrameworkWiringTool {
 	/**
 	 * Lists all framework skills.
 	 */
-	@ToolMethod(description = "List all framework (TopLogic-provided) skills", mode = ToolMode.READ, group = ToolGroups.AGENT_META)
+	@ToolMethod(description = "List all framework (TopLogic-provided) skills. notOffered says why no agent offers a skill at present", mode = ToolMode.READ, group = ToolGroups.AGENT_META)
 	public String listFrameworkSkills() {
 		SkillListResult result = SkillListResult.create();
 		for (SkillDefinition sd : service().getAllConfigSkills().values()) {
@@ -126,6 +126,7 @@ public class FrameworkWiringTool {
 			summary.setName(sd.name());
 			summary.setDescription(sd.description());
 			summary.setTools(new ArrayList<>(sd.tools()));
+			summary.setNotOffered(sd.withheldReason());
 			result.addSkill(summary);
 		}
 		return DataClassSerializer.toJson(result, FrameworkWiringTool.class, "listFrameworkSkills()");
@@ -134,7 +135,7 @@ public class FrameworkWiringTool {
 	/**
 	 * Gets a framework skill's tools.
 	 */
-	@ToolMethod(description = "Get a framework skill's tools", mode = ToolMode.READ, group = ToolGroups.AGENT_META)
+	@ToolMethod(description = "Get a framework skill's content and tools. notOffered says why no agent offers it at present", mode = ToolMode.READ, group = ToolGroups.AGENT_META)
 	public String getFrameworkSkill(@P("Framework skill name") String skillName) {
 		SkillDetail detail = SkillDetail.create();
 		detail.setName(skillName);
@@ -146,6 +147,7 @@ public class FrameworkWiringTool {
 			detail.setDescription(sd.description());
 			detail.setContent(sd.content() != null ? sd.content() : "");
 			detail.setTools(new ArrayList<>(sd.tools()));
+			detail.setNotOffered(sd.withheldReason());
 		}
 		return DataClassSerializer.toJson(detail, FrameworkWiringTool.class, "getFrameworkSkill()");
 	}

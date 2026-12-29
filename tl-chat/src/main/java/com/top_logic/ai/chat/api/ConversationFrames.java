@@ -975,7 +975,8 @@ public class ConversationFrames implements ChatEventHandler {
 			.setToolMode(event.toolMode() == null ? "" : event.toolMode().name())
 			.setSummary(event.summary() == null ? "" : event.summary())
 			.setRemainingMs(remainingMs(event))
-			.setForAnother(forAnother));
+			.setForAnother(forAnother)
+			.setConfirmEveryCall(event.confirmEveryCall()));
 	}
 
 	private void emitDelegatedEvent(AgentEvent.DelegatedEvent delegated, boolean forAnother) {

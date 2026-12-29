@@ -219,6 +219,8 @@ export interface ApprovalRequest {
   askedBy?: Asker
   /** Whether another account decides: the transcript shows the entry, and no card offers a decision. */
   forAnother?: boolean
+  /** Whether the tool asks at every call: the card then offers no approval for the whole chat. */
+  confirmEveryCall?: boolean
 }
 
 export interface InteractionOption {

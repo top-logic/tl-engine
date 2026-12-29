@@ -1826,7 +1826,7 @@ public class AgentLoop {
 			// front of a human, and a batch is precisely the shape in which nobody is asked.
 			return false;
 		}
-		if (!tool.isConcurrencySafe()) {
+		if (!tool.isConcurrencySafe() || tool.confirmEveryCall()) {
 			return false;
 		}
 		// Session-approved tools don't need interactive approval.
@@ -2129,7 +2129,10 @@ public class AgentLoop {
 		// cannot act in this run at all was not offered; a call that names it anyway is answered the
 		// same way, with the tool's reason.
 		if (tool != null) {
-			String refusal = unavailableOf(tool, toolCall, context);
+			String refusal = ToolPermissionFilter.unconfirmableReason(tool, context);
+			if (refusal == null) {
+				refusal = unavailableOf(tool, toolCall, context);
+			}
 			if (refusal == null) {
 				refusal = refusalOf(tool, toolCall, context);
 			}
@@ -2145,8 +2148,10 @@ public class AgentLoop {
 		// Step 2: Approval (only for registered tools with metadata)
 		if (tool != null) {
 			// Approval check
-			// Check session memory first — skip approval if already approved for session
-			if (_sessionApprovedTools.contains(tool.name())) {
+			// Check session memory first — skip approval if already approved for session. A tool whose
+			// every call a person confirms never takes this way, whoever put its name into the set.
+			boolean confirmEveryCall = tool.confirmEveryCall();
+			if (!confirmEveryCall && _sessionApprovedTools.contains(tool.name())) {
 				// Auto-approved for this session: emit a resolved event so listeners
 				// still see an approval signal on repeat invocations, even though no
 				// user interaction happens.
@@ -2160,7 +2165,11 @@ public class AgentLoop {
 					emit(listener, new AgentEvent.ToolCallDenied(runId, turn, now(), toolCall.id(), toolCall.name(), reason));
 					markDenied(toolCall.id());
 					return errorResult(toolCall, reason);
-				} else if (decision instanceof PermissionDecision.NeedsApproval needsApproval) {
+				}
+				String displayReason = decision instanceof PermissionDecision.NeedsApproval needsApproval
+					? needsApproval.displayReason()
+					: confirmEveryCall ? CONFIRM_EVERY_CALL : null;
+				if (displayReason != null) {
 					Map<String, Object> parsedArgs;
 					try {
 						parsedArgs = ToolCatalog.parseJson(toolCall.arguments());
@@ -2172,9 +2181,9 @@ public class AgentLoop {
 						approvalRequestId,
 						tool.name(), toolCall.id(),
 						parsedArgs, callMode,
-						needsApproval.displayReason(),
+						displayReason,
 						ToolCatalog.approvalSummary(tool, toolCall, context.withToolCallId(toolCall.id())),
-						InteractionTimeoutService.approvalTimeout());
+						InteractionTimeoutService.approvalTimeout(), confirmEveryCall);
 					String interactionId;
 					ApprovalResult approvalResult;
 					// The wait is open before the request is announced: whoever hears of it may answer
@@ -2183,14 +2192,18 @@ public class AgentLoop {
 						emit(listener, new AgentEvent.ApprovalRequired(runId, turn, now(),
 							toolCall.id(), approvalRequestId, toolCall.name(),
 							toolCall.arguments(), request.displayReason(), callMode, request.summary(),
-							request.timeout()));
+							request.timeout(), confirmEveryCall));
 						// Durable record of the pending approval, carrying the tool call's actual
 						// argument JSON (not the possibly-empty parsed copy shown above).
 						interactionId = InteractionRecorder.begin(
 							context.executionHandle(),
 							AgentExecutionStore.InteractionType.APPROVAL, approvalRequestId,
-							tool.name(), needsApproval.displayReason(), toolCall.arguments());
+							tool.name(), displayReason, toolCall.arguments());
 						approvalResult = wait.await();
+					}
+					if (confirmEveryCall && approvalResult instanceof ApprovalResult.ApprovedForSession once) {
+						// The answer reaches no further than the question: this one call.
+						approvalResult = new ApprovalResult.Approved(once.answeredVia());
 					}
 					if (approvalResult instanceof ApprovalResult.Approved approved) {
 						InteractionRecorder.resolve(interactionId,
@@ -2250,7 +2263,7 @@ public class AgentLoop {
 						catchUpWithOtherCommits();
 					}
 				}
-				// PermissionDecision.Allowed: proceed to execution
+				// PermissionDecision.Allowed without a confirmation of every call: proceed to execution
 			}
 		}
 
@@ -2438,6 +2451,13 @@ public class AgentLoop {
 
 	/** The error of a call that did not run, or whose result was not waited for, because the run was stopped. */
 	private static final String CANCELLED_CALL = "Cancelled.";
+
+	/**
+	 * Why a call is put in front of the user that only its tool wants confirmed.
+	 *
+	 * @see Tool#confirmEveryCall()
+	 */
+	private static final String CONFIRM_EVERY_CALL = "This tool needs your confirmation for every call.";
 
 	private static ToolResultMessage errorResult(ToolCall toolCall, String error) {
 		Instant now = Instant.now();

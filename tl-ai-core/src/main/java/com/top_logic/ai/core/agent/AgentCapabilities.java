@@ -175,7 +175,10 @@ public class AgentCapabilities {
 			NO_REACHABLE_TOOL,
 
 			/** Every tool left works on model types this account may not read. */
-			TYPE_UNREADABLE;
+			TYPE_UNREADABLE,
+
+			/** The condition under which the skill is offered is not met. */
+			CONDITION_NOT_MET;
 		}
 
 		/**
@@ -234,6 +237,13 @@ public class AgentCapabilities {
 	static final String NO_CAPABILITY_GUESSING =
 		"Do not name a capability as the reason: this is a model access right, and no capability grant"
 			+ " changes it. Do not present it as the reason any other tool or skill is unreachable.";
+
+	/**
+	 * The sentence that closes the refusal of a skill whose condition is not met.
+	 */
+	static final String NO_CONDITION_GUESSING =
+		"This is not a permission problem: do not name a capability as the reason, no capability grant changes"
+			+ " it. Do not present it as the reason any other tool or skill is unreachable.";
 
 	private final Function<String, Tool> _toolResolver;
 
@@ -483,6 +493,20 @@ public class AgentCapabilities {
 	 *         usable.
 	 */
 	public Unusable unusableReason(SkillDefinition skill) {
+		String withheld = skill.withheldReason();
+		if (withheld != null) {
+			return new Unusable(Unusable.Cause.CONDITION_NOT_MET, withheld);
+		}
+		return withheldTools(skill);
+	}
+
+	/**
+	 * Why the run's principal may use no tool of the given skill, whether or not its
+	 * {@link SkillDefinition#condition() condition} is met.
+	 *
+	 * @return The deciding reason, or <code>null</code> if a tool is left or the skill has none.
+	 */
+	Unusable withheldTools(SkillDefinition skill) {
 		return unusableReason(resolve(skill.tools()), "known tools");
 	}
 
@@ -624,7 +648,8 @@ public class AgentCapabilities {
 	 * <p>
 	 * Skills contribute the tools they <em>declare</em>, not the subset a load would hand over: a
 	 * skill whose every tool is denied is dropped from the child's catalog, and its tools being denied
-	 * is exactly what the answer here has to reflect.
+	 * is exactly what the answer here has to reflect. A skill that is not offered by its
+	 * {@link SkillDefinition#withheldReason() condition} contributes nothing.
 	 * </p>
 	 *
 	 * <p>
@@ -651,7 +676,7 @@ public class AgentCapabilities {
 		addResolved(agent.tools(), reachable);
 		for (String skillName : agent.skills()) {
 			SkillDefinition skill = _graph.skill(skillName);
-			if (skill != null) {
+			if (skill != null && skill.withheldReason() == null) {
 				addResolved(skill.tools(), reachable);
 			}
 		}
@@ -884,7 +909,8 @@ public class AgentCapabilities {
 	 */
 	public Set<String> outOfReach(AgentDefinition agent) {
 		return lacking(withSkillTools(agent.tools(),
-			agent.skills().stream().map(_graph::skill).filter(Objects::nonNull).toList()));
+			agent.skills().stream().map(_graph::skill).filter(Objects::nonNull)
+				.filter(skill -> skill.withheldReason() == null).toList()));
 	}
 
 	private static List<String> withSkillTools(Collection<String> agentToolNames,
@@ -977,7 +1003,8 @@ public class AgentCapabilities {
 	 * The reason a declared skill was withheld from this run, naming the capabilities behind it.
 	 *
 	 * <p>
-	 * Three cases, because their remedies are different: the acting user's roles are short of a
+	 * Four cases, because their remedies are different: the skill's own condition is not met, which it
+	 * explains itself; the acting user's roles are short of a
 	 * capability, which an administrator grants; the run is unattended and the policy's
 	 * {@code <background-allowlist>} is the ceiling, which no role grant changes; or every tool in the
 	 * skill works on model types this user may not read, which is a Read grant on a type and no
@@ -985,6 +1012,10 @@ public class AgentCapabilities {
 	 * </p>
 	 */
 	private String withheldSkillReason(String skillId, SkillDefinition skill, Unusable unusable) {
+		if (unusable.cause() == Unusable.Cause.CONDITION_NOT_MET) {
+			return "Skill '" + skillId + "' is carried by this agent but withheld at present. "
+				+ unusable.message() + " " + NO_CONDITION_GUESSING;
+		}
 		if (unusable.cause() == Unusable.Cause.TYPE_UNREADABLE) {
 			return "Skill '" + skillId + "' is carried by this agent but withheld from the current"
 				+ " user: " + unusable.message() + ". Loading it would hand you no tools, so it is not"

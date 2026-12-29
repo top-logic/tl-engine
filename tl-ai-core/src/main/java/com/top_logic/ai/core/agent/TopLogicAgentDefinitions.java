@@ -402,6 +402,7 @@ public class TopLogicAgentDefinitions extends ConfiguredManagedClass<TopLogicAge
 	 */
 	@DisplayOrder({
 		SkillConfig.DESCRIPTION,
+		SkillConfig.OFFERED_IF,
 		SkillConfig.CONTENT,
 		SkillConfig.TOOLS,
 	})
@@ -409,6 +410,9 @@ public class TopLogicAgentDefinitions extends ConfiguredManagedClass<TopLogicAge
 
 		/** Configuration property name for {@link #getDescription()}. */
 		String DESCRIPTION = "description";
+
+		/** Configuration property name for {@link #getOfferedIf()}. */
+		String OFFERED_IF = "offered-if";
 
 		/** Configuration property name for {@link #getContent()}. */
 		String CONTENT = "content";
@@ -427,6 +431,25 @@ public class TopLogicAgentDefinitions extends ConfiguredManagedClass<TopLogicAge
 		@LabelPositioning(LabelPosition.ABOVE)
 		@MultiLine
 		String getDescription();
+
+		/**
+		 * The condition under which the skill is offered.
+		 *
+		 * <p>
+		 * A TL-Script is an expression without arguments whose result is {@code true}, if the skill is
+		 * offered, and otherwise the reason why it is not, as an internationalized text. The agent tells
+		 * the reason to a user who asks for the skill. An expression that fails keeps the skill from
+		 * being offered. A skill without a condition is always offered.
+		 * </p>
+		 *
+		 * <p>
+		 * The condition also holds for a skill of the same name stored in the application, which
+		 * replaces the description, the content and the tools of this one.
+		 * </p>
+		 */
+		@Name(OFFERED_IF)
+		@Label("Offered if")
+		PolymorphicConfiguration<? extends SkillCondition> getOfferedIf();
 
 		/**
 		 * The actual prompt text for this skill.
@@ -492,6 +515,9 @@ public class TopLogicAgentDefinitions extends ConfiguredManagedClass<TopLogicAge
 
 	private final Map<String, List<AgentFact>> _facts;
 
+	/** The conditions of the skills that have one, by the name of the skill. */
+	private final Map<String, SkillCondition> _conditions;
+
 	private Map<String, AgentDefinition> _agents;
 
 	private Map<String, SkillDefinition> _skills;
@@ -507,6 +533,14 @@ public class TopLogicAgentDefinitions extends ConfiguredManagedClass<TopLogicAge
 			facts.put(entry.getKey(), toFacts(context, entry.getValue().getFacts()));
 		}
 		_facts = facts;
+		Map<String, SkillCondition> conditions = new LinkedHashMap<>();
+		for (Map.Entry<String, SkillConfig> entry : config.getSkills().entrySet()) {
+			SkillCondition condition = context.getInstance(entry.getValue().getOfferedIf());
+			if (condition != null) {
+				conditions.put(entry.getKey(), condition);
+			}
+		}
+		_conditions = conditions;
 	}
 
 	@Override
@@ -543,7 +577,8 @@ public class TopLogicAgentDefinitions extends ConfiguredManagedClass<TopLogicAge
 				cfg.getDescription(),
 				cfg.getContent(),
 				effectiveNames(cfg.getTools(), cfg.getRemovedTools()),
-				AgentSource.CONFIG));
+				AgentSource.CONFIG,
+				_conditions.get(name)));
 		}
 		_skills = Collections.unmodifiableMap(skills);
 

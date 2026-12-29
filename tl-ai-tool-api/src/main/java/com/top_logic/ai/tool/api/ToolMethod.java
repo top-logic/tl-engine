@@ -111,6 +111,20 @@ public @interface ToolMethod {
 	String unavailable() default "";
 
 	/**
+	 * Whether a person confirms every single call of this tool.
+	 *
+	 * <p>
+	 * For a call that sends something in the name of the user. Such a call is put in front of the
+	 * user whatever its {@link #mode()} is, also a {@link #dryRun() dry run}, also when the user
+	 * switched the automatic approval on, and the approval holds for this one call only. In a run
+	 * without a person who can answer, the tool is not offered and a call is refused.
+	 * </p>
+	 *
+	 * @see Tool#confirmEveryCall()
+	 */
+	boolean confirmEveryCall() default false;
+
+	/**
 	 * Who marks this tool's answer as untrusted content.
 	 *
 	 * <p>

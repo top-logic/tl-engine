@@ -1647,9 +1647,10 @@ export class ChatStore {
           summary?: string
           remainingMs?: number
           forAnother?: boolean
+          confirmEveryCall?: boolean
         }>(e.data, {})
         if (!data.approvalRequestId) return
-        if (this.state.autoApprove && !data.forAnother) {
+        if (this.state.autoApprove && !data.forAnother && !data.confirmEveryCall) {
           void respond(this.command, { requestId: data.approvalRequestId, response: 'APPROVED' }).catch(
             () => undefined,
           )
@@ -1666,6 +1667,7 @@ export class ChatStore {
           summary: data.summary || undefined,
           remainingMs: data.remainingMs,
           forAnother: data.forAnother || undefined,
+          confirmEveryCall: data.confirmEveryCall || undefined,
         })
       })
       on('approval_resolved', (e) => {
@@ -1765,11 +1767,12 @@ export class ChatStore {
           summary?: string
           remainingMs?: number
           forAnother?: boolean
+          confirmEveryCall?: boolean
         }>(wrap.eventData ?? '', {})
         switch (wrap.eventType) {
           case 'approval_required':
             if (!data.approvalRequestId) break
-            if (this.state.autoApprove && !data.forAnother) {
+            if (this.state.autoApprove && !data.forAnother && !data.confirmEveryCall) {
               void respond(this.command, { requestId: data.approvalRequestId, response: 'APPROVED' }).catch(
                 () => undefined,
               )
@@ -1786,6 +1789,7 @@ export class ChatStore {
               summary: data.summary || undefined,
               remainingMs: data.remainingMs,
               forAnother: data.forAnother || undefined,
+              confirmEveryCall: data.confirmEveryCall || undefined,
               // A background subagent asks for this approval, not the agent the user talks to.
               askedBy: asker(wrap.subagentId, undefined, this.state.subagents),
             })
@@ -2284,6 +2288,7 @@ export class ChatStore {
           displayReason: item.prompt,
           toolMode: item.toolMode,
           summary: item.summary || undefined,
+          confirmEveryCall: item.confirmEveryCall || undefined,
           remainingMs: item.remainingMs,
           askedBy: asker(item.askedBySubagentId, item.askedByAgent, this.state.subagents),
           keepEnded: Boolean(opened),
@@ -2793,7 +2798,8 @@ export class ChatStore {
         }
         if (!next) return
         for (const message of this.state.messages) {
-          if (!isOwnOpenApproval(message)) continue
+          // A tool that asks at every call is answered by the person, not by the switch.
+          if (!isOwnOpenApproval(message) || message.confirmEveryCall) continue
           void respond(this.command, { requestId: message.approvalRequestId, response: 'APPROVED' }).catch(
             () => undefined,
           )

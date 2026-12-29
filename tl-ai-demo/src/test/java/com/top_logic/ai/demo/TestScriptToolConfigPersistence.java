@@ -54,7 +54,7 @@ public class TestScriptToolConfigPersistence extends BasicTestCase {
 		String body = "{\n  x = $name;\n  $x\n}";
 		store.create("prettyTool", "Pretty", "A tool.",
 			List.of(new ScriptToolStore.ParamSpec("name", "String", null, "the name", true, false, null, null)),
-			body, "READ", true, null);
+			body, "READ", true, null, false);
 
 		File tmp = File.createTempFile("tl-script-tool-overlay", ".config.xml");
 		tmp.deleteOnExit();
@@ -86,7 +86,7 @@ public class TestScriptToolConfigPersistence extends BasicTestCase {
 					null),
 				new ParamSpec("tags", null, null, "Keywords.", false, true, null, null)),
 			"$title + \": \" + $room.get(`demo.events:Named#name`) + \" \" + $tags.size()",
-			"READ", true, null);
+			"READ", true, null, false);
 
 		File tmp = File.createTempFile("tl-script-tool-overlay", ".config.xml");
 		tmp.deleteOnExit();
@@ -98,7 +98,7 @@ public class TestScriptToolConfigPersistence extends BasicTestCase {
 		// What the agent reads back of the stored declaration.
 		ToolRegistryService.Config<?> stored = TypedConfiguration.newConfigItem(ToolRegistryService.Config.class);
 		ScriptToolStore storedTools = new ScriptToolStore(stored);
-		storedTools.create("describe", null, "d", null, "1", "READ", true, null);
+		storedTools.create("describe", null, "d", null, "1", "READ", true, null, false);
 		storedTools.get("describe").setParameters(readBack.getParameters());
 		String detail = new ScriptToolAuthoringTool(() -> stored, c -> {
 			// Nothing to persist.

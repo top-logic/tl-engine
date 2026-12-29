@@ -405,11 +405,23 @@ public sealed interface AgentEvent {
 	 * @param timeout how long the request waits for the user's decision, counted from
 	 *        {@link #timestamp()}; a UI shows the remaining time and the request resolves as
 	 *        {@link ApprovalOutcome#TIMED_OUT} when it elapses
+	 * @param confirmEveryCall whether the decision holds for this one call only, see
+	 *        {@link com.top_logic.ai.core.agent.approval.ApprovalRequest#confirmEveryCall()}; a UI
+	 *        then offers no approval for the whole chat
 	 */
 	record ApprovalRequired(String runId, int turnNumber, Instant timestamp,
 			String toolCallId, String approvalRequestId, String toolName,
-			String argsJson, String displayReason, ToolMode toolMode, String summary, Duration timeout)
+			String argsJson, String displayReason, ToolMode toolMode, String summary, Duration timeout,
+			boolean confirmEveryCall)
 			implements AgentEvent {
+
+		/** Approval events of a tool that does not demand a confirmation of every call. */
+		public ApprovalRequired(String runId, int turnNumber, Instant timestamp, String toolCallId,
+				String approvalRequestId, String toolName, String argsJson, String displayReason,
+				ToolMode toolMode, String summary, Duration timeout) {
+			this(runId, turnNumber, timestamp, toolCallId, approvalRequestId, toolName, argsJson,
+				displayReason, toolMode, summary, timeout, false);
+		}
 
 		/** Approval events without a {@link #summary()}. */
 		public ApprovalRequired(String runId, int turnNumber, Instant timestamp, String toolCallId,

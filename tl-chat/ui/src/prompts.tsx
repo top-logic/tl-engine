@@ -412,13 +412,16 @@ function ApprovalCard({
             disabled={expired}
             onClick={() => send('REJECTED')}
           />
-          <Button
-            label={labels.allowThisChat}
-            display="label-only"
-            appearance="ghost"
-            disabled={expired}
-            onClick={() => send('APPROVED_FOR_SESSION')}
-          />
+          {/* A tool that asks at every call takes no answer for the calls to come. */}
+          {item.confirmEveryCall ? null : (
+            <Button
+              label={labels.allowThisChat}
+              display="label-only"
+              appearance="ghost"
+              disabled={expired}
+              onClick={() => send('APPROVED_FOR_SESSION')}
+            />
+          )}
           {/*
            * Outlined, not the accented primary button the question card continues with: letting a
            * tool write is a decision, not the obvious way on, and an accented button is answered by
@@ -452,7 +455,7 @@ function ApprovalCard({
           <ToolArguments args={item.argsJson} labels={labels} />
         </>
       )}
-      {item.toolName ? (
+      {item.toolName && !item.confirmEveryCall ? (
         <p className="prompt-card-note">{labels.allowThisChatHint(<ToolId id={item.toolName} />)}</p>
       ) : null}
     </OverlayCard>

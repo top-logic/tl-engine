@@ -205,6 +205,24 @@ describe('the approval card', () => {
     expect(html).not.toContain('tool-id')
   })
 
+  /* The person decides about each call of such a tool: no answer reaches past the one call. */
+  it('offers no approval for the chat when the tool asks at every call', () => {
+    for (const language of ['de', 'en'] as const) {
+      const labels = bundle(language)
+      const buttons = (html: string) => {
+        const root = document.createElement('div')
+        root.innerHTML = html
+        // Without the button that folds the card, which has no text.
+        return [...root.querySelectorAll('button')].map((button) => button.textContent).filter(Boolean)
+      }
+      const everyCall = card(approval({ confirmEveryCall: true }), language)
+      expect(buttons(everyCall)).toEqual([labels.deny, labels.allowOnce])
+      expect(everyCall).not.toContain('prompt-card-note')
+
+      expect(buttons(card(approval(), language))).toEqual([labels.deny, labels.allowThisChat, labels.allowOnce])
+    }
+  })
+
   it('accents neither answer', () => {
     expect(card(approval())).not.toContain('data-appearance="primary"')
   })

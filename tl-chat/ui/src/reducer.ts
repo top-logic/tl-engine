@@ -57,6 +57,8 @@ export type ChatAction =
       summary?: string
       remainingMs?: number
       askedBy?: Asker
+      /** See {@link ApprovalRequest.forAnother}. */
+      forAnother?: boolean
       /** See {@link reopened}. */
       keepEnded?: boolean
     }
@@ -117,6 +119,11 @@ function reopened(outcome: ApprovalOutcome, keepEnded: boolean | undefined): App
 /** How a question that a run announces as waiting ended, for the reason {@link reopened} gives. */
 function reopenedEnd(end: InteractionEnd | undefined, keepEnded: boolean | undefined): InteractionEnd | undefined {
   return !keepEnded && (end === 'TIMED_OUT' || end === 'INTERRUPTED') ? undefined : end
+}
+
+/** Whether the message is an approval that waits for the decision of this account. */
+export function isOwnOpenApproval(message: ChatMessage): message is ApprovalRequest {
+  return message.type === 'approval_request' && message.outcome === 'pending' && !message.forAnother
 }
 
 /** The id a card is answered by. */
@@ -293,6 +300,7 @@ export function chatReducer(messages: ChatMessage[], action: ChatAction): ChatMe
           remainingMs: action.remainingMs,
           receivedAt: Date.now(),
           askedBy: shown.askedBy ?? action.askedBy,
+          forAnother: action.forAnother,
           outcome: reopened(shown.outcome, action.keepEnded),
         }
         return messages.map((m) => (m === shown ? completed : m))
@@ -314,6 +322,7 @@ export function chatReducer(messages: ChatMessage[], action: ChatAction): ChatMe
           remainingMs: action.remainingMs,
           receivedAt: Date.now(),
           askedBy: action.askedBy,
+          forAnother: action.forAnother,
         },
       ]
     }

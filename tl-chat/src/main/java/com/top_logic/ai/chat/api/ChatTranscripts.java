@@ -181,6 +181,7 @@ public final class ChatTranscripts {
 		boolean ownRun = open && shown.isBusy();
 
 		ChatProcessor.AIProcessingState running = RunStateFrame.runInFlight(sessionId);
+		response.setAsksAnother(running != null && !person.equals(running.getAccount()));
 		String messagesJson = null;
 		if (running != null) {
 			ConversationLog runLog = running.getConversationLog();

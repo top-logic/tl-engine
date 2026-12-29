@@ -91,7 +91,7 @@ import { bundle, providerErrorText, toLanguage, type Language } from './i18n'
 import { effortLevelsOf, modelsFor } from './models'
 import { parseTasksJson, type AgentTask } from './progress-model'
 import { argsSummary } from './plain-text'
-import { chatReducer, deadlineOf, isOpenPrompt, keepMissing, promptId, type ChatAction, type Prompt } from './reducer'
+import { chatReducer, deadlineOf, isOpenPrompt, isOwnOpenApproval, keepMissing, promptId, type ChatAction, type Prompt } from './reducer'
 import { composeOutboundText } from './send-prefix'
 import { keepUnsent, takeUnsent } from './unsent'
 import { citedSources, latestAnswerSources, type CitedSource } from './sources'
@@ -1646,9 +1646,10 @@ export class ChatStore {
           toolMode?: string
           summary?: string
           remainingMs?: number
+          forAnother?: boolean
         }>(e.data, {})
         if (!data.approvalRequestId) return
-        if (this.state.autoApprove) {
+        if (this.state.autoApprove && !data.forAnother) {
           void respond(this.command, { requestId: data.approvalRequestId, response: 'APPROVED' }).catch(
             () => undefined,
           )
@@ -1664,6 +1665,7 @@ export class ChatStore {
           toolMode: data.toolMode,
           summary: data.summary || undefined,
           remainingMs: data.remainingMs,
+          forAnother: data.forAnother || undefined,
         })
       })
       on('approval_resolved', (e) => {
@@ -1762,11 +1764,12 @@ export class ChatStore {
           toolMode?: string
           summary?: string
           remainingMs?: number
+          forAnother?: boolean
         }>(wrap.eventData ?? '', {})
         switch (wrap.eventType) {
           case 'approval_required':
             if (!data.approvalRequestId) break
-            if (this.state.autoApprove) {
+            if (this.state.autoApprove && !data.forAnother) {
               void respond(this.command, { requestId: data.approvalRequestId, response: 'APPROVED' }).catch(
                 () => undefined,
               )
@@ -1782,6 +1785,7 @@ export class ChatStore {
               toolMode: data.toolMode,
               summary: data.summary || undefined,
               remainingMs: data.remainingMs,
+              forAnother: data.forAnother || undefined,
               // A background subagent asks for this approval, not the agent the user talks to.
               askedBy: asker(wrap.subagentId, undefined, this.state.subagents),
             })
@@ -2587,7 +2591,9 @@ export class ChatStore {
 
   /** The messages of a chat that was read. */
   private transcriptOf(detail: SessionDetail): ChatMessage[] {
-    return turnsJsonToMessages(detail.turnsJson, detail.runs, this.labels.attachmentOnly, detail.missingFiles)
+    const messages = turnsJsonToMessages(detail.turnsJson, detail.runs, this.labels.attachmentOnly, detail.missingFiles)
+    if (!detail.asksAnother) return messages
+    return messages.map((message) => (isOwnOpenApproval(message) ? { ...message, forAnother: true } : message))
   }
 
   /**
@@ -2787,7 +2793,7 @@ export class ChatStore {
         }
         if (!next) return
         for (const message of this.state.messages) {
-          if (message.type !== 'approval_request' || message.outcome !== 'pending') continue
+          if (!isOwnOpenApproval(message)) continue
           void respond(this.command, { requestId: message.approvalRequestId, response: 'APPROVED' }).catch(
             () => undefined,
           )

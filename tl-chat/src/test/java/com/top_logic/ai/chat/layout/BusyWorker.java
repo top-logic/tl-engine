@@ -18,7 +18,7 @@ import com.top_logic.ai.core.limits.RunLimitsConfig;
  * Keeps the only worker of the {@link ChatRunExecutor} busy until {@link #release()}, so that the run of a
  * message waits.
  */
-class BusyWorker implements AutoCloseable {
+public class BusyWorker implements AutoCloseable {
 
 	private final CountDownLatch _release = new CountDownLatch(1);
 
@@ -27,7 +27,7 @@ class BusyWorker implements AutoCloseable {
 	private volatile boolean _ended;
 
 	/** Creates a {@link BusyWorker} with a queue of no fixed length behind it. */
-	BusyWorker() throws Exception {
+	public BusyWorker() throws Exception {
 		this(limits(0));
 	}
 
@@ -53,7 +53,7 @@ class BusyWorker implements AutoCloseable {
 	}
 
 	/** Lets the waiting run start. */
-	void release() {
+	public void release() {
 		_release.countDown();
 	}
 

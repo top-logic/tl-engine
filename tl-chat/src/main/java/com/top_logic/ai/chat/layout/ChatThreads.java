@@ -134,10 +134,12 @@ public class ChatThreads extends ConfiguredManagedClass<ChatThreads.Config<?>> {
 	}
 
 	/**
-	 * The threads that record the end of the runs stopped while they waited for one of the
-	 * {@link #runs() workers}, so that such an end waits for no other run.
+	 * The threads for what ends beside the runs and the streams and may have to wait: they record the
+	 * end of the runs stopped while they waited for one of the {@link #runs() workers}, so that such an
+	 * end waits for no other run, and take a conversation off a window whose account may not read it
+	 * any more, so that the {@link #streams() streams} of other windows do not wait for that window.
 	 */
-	ExecutorService endings() {
+	public ExecutorService endings() {
 		return _endings;
 	}
 

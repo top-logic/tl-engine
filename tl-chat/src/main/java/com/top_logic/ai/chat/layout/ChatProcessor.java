@@ -950,9 +950,6 @@ public class ChatProcessor {
 			// (executeOrchestrator), not here: a chat control may start observing the conversation
 			// between the send and the start of the run.
 
-			// The notice is worded now, in the language of the user who sent: it is updated from the
-			// worker that takes the next run, which runs for somebody else.
-			Resources resources = Resources.getInstance();
 			// The worker is asked for before the conversation changes, because it can be refused. The
 			// run itself begins when the message is in the conversation.
 			AIBackgroundTask task = new AIBackgroundTask(origin, state, userMessage, window);
@@ -963,7 +960,7 @@ public class ChatProcessor {
 				}
 			};
 			future = ChatRunExecutor.submit(run,
-				position -> announceWaiting(runtime, state, sessionId, resources, position),
+				position -> announceWaiting(runtime, state, sessionId, position),
 				() -> prepared.thenAccept(sent -> {
 					if (sent.booleanValue()) {
 						state.closeMarkerWatch();
@@ -1140,7 +1137,20 @@ public class ChatProcessor {
 	}
 
 	/**
-	 * Tells the window of a send where its run waits for a free worker, or that it waits no longer.
+	 * The notice that a run waits at the given place of the queue; empty for {@code 0}, no place.
+	 *
+	 * @param resources
+	 *        The language of the window that shows the notice.
+	 */
+	public static String waitingText(Resources resources, int position) {
+		return position <= 0 ? "" : resources.getString(
+			com.top_logic.ai.chat.layout.I18NConstants.WAITING_FOR_WORKER__POSITION.fill(Integer.valueOf(position)));
+	}
+
+	/**
+	 * Tells the windows of the conversation where the run of a send waits for a free worker, or that it
+	 * waits no longer. Every window words the notice in its own language
+	 * ({@link #waitingText(Resources, int)}).
 	 *
 	 * <p>
 	 * Kept on the run's state as well, so that a window that connects while the run waits finds the
@@ -1151,14 +1161,10 @@ public class ChatProcessor {
 	 *        The run's place in the queue, counted from {@code 1}; {@code 0} when it no longer waits.
 	 */
 	private static void announceWaiting(ConversationRuntime runtime, AIProcessingState state, String sessionId,
-			Resources resources, int position) {
+			int position) {
 		RunWaitingEvent event = RunWaitingEvent.create()
 			.setSessionId(sessionId == null ? "" : sessionId)
-			.setPosition(position)
-			.setText(position > 0
-				? resources.getString(
-					com.top_logic.ai.chat.layout.I18NConstants.WAITING_FOR_WORKER__POSITION.fill(Integer.valueOf(position)))
-				: "");
+			.setPosition(position);
 		state.setWaiting(position > 0 ? event : null);
 		for (ChatEventHandler handler : runtime.handlers()) {
 			handler.sendRunWaiting(event);
@@ -1561,11 +1567,12 @@ public class ChatProcessor {
 				|| event instanceof AgentEvent.SubagentCancelled) {
 				subagentEndRecorded(runtime, owner, sessionId);
 			}
-			// What the run asks goes only to the account that answers it; everything else to whoever
-			// watches the conversation.
-			List<ChatEventHandler> targets = asksTheUser(event) ? runtime.handlersOf(owner) : runtime.handlers();
-			for (ChatEventHandler handler : targets) {
-				if (event instanceof AgentEvent.TextDelta delta) {
+			boolean asks = asksTheUser(event);
+			for (ChatEventHandler handler : runtime.handlers()) {
+				if (asks && !Objects.equals(owner, handler.getAccount())) {
+					// What the run asks is answered by its account only.
+					handler.onAnothersApproval(event);
+				} else if (event instanceof AgentEvent.TextDelta delta) {
 					handler.onTextDelta(delta, log.streamedChars());
 				} else if (event instanceof AgentEvent.RunStarted started) {
 					handler.onRunStarted(started, answeredTurn(log.log()));

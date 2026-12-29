@@ -50,6 +50,10 @@ function buttons(): string[] {
   return [...(container?.querySelectorAll('button') ?? [])].map((button) => button.getAttribute('aria-label') ?? '')
 }
 
+function buttonTexts(): string[] {
+  return [...(container?.querySelectorAll('button') ?? [])].map((button) => button.textContent ?? '')
+}
+
 beforeEach(() => {
   resetTLBridge()
   answerCommands(async () => ({ success: true }))
@@ -110,6 +114,33 @@ describe('a read-only conversation', () => {
     expect(buttons()).toContain(LABELS.goodAnswer)
     expect(buttons()).toContain(LABELS.regenerate)
     expect(buttons()).toContain(LABELS.editAndSendAgain)
+  })
+})
+
+describe('an approval another account decides', () => {
+  /** A run of another account that waits for the approval of a call. */
+  const waiting = (asksAnother: boolean) => {
+    const turns = JSON.parse(TRANSCRIPT)
+    turns[0].assistantParts.push({
+      id: 'ap-1',
+      type: 'approval',
+      timestamp: 1200,
+      approvalData: { toolCallId: 'c1', toolName: 'editText', argsJson: '{}', displayReason: 'Writes', decision: 'PENDING' },
+    })
+    return {
+      ...SHARED,
+      runState: { sessionId: 'shared', processing: true },
+      transcript: { ...SHARED.transcript, turnsJson: JSON.stringify(turns), inFlight: { runId: 'r1' }, asksAnother },
+    }
+  }
+
+  it.each([true, false])('offers its card only to the account that is asked (another: %s)', async (asksAnother) => {
+    // The chat may be written, so that the composer with its cards is there.
+    render({ [STATE_CONVERSATION]: waiting(asksAnother), [STATE_READ_ONLY]: false })
+
+    await eventually(() => expect(container!.querySelector('.composer')).not.toBeNull())
+    if (asksAnother) expect(buttonTexts()).not.toContain(LABELS.allowOnce)
+    else await eventually(() => expect(buttonTexts()).toContain(LABELS.allowOnce))
   })
 })
 

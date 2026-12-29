@@ -453,6 +453,12 @@ message ChatSessionDetailResponse {
 	repeated MessageFeedbackDto feedback;
 
 	/**
+	 * Whether the run in flight asks another account than the reading one, so that the approvals its
+	 * transcript shows as waiting are not the reader's to decide.
+	 */
+	bool asksAnother;
+
+	/**
 	 * Effort level last used in this session, which the composer selects when the session is opened;
 	 * empty when none was chosen, and for a conversation answered by a backend.
 	 */
@@ -926,6 +932,12 @@ message ApprovalRequiredEvent {
 	 * shows in place of {@link #argsJson}. Empty when the tool's commit message is the same for every call.
 	 */
 	string summary;
+
+	/**
+	 * Whether another account is asked than the one of the window: the window shows that the call waits
+	 * for its approval, and offers no decision.
+	 */
+	bool forAnother;
 }
 
 /** SSE event for approval resolved. */
@@ -1163,7 +1175,10 @@ message RunWaitingEvent {
 	 */
 	int position;
 
-	/** The notice line to show while the run waits; empty when {@link #position} is 0. */
+	/**
+	 * The notice line to show while the run waits, in the language of the window; empty when
+	 * {@link #position} is 0.
+	 */
 	string text;
 }
 

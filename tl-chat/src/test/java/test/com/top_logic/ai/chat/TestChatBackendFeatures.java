@@ -385,7 +385,8 @@ public class TestChatBackendFeatures extends BasicTestCase {
 		assertTrue(body, body.contains("\"regenerate\":true"));
 		assertTrue(body, body.contains("\"agentPicker\":true"));
 		assertTrue(body, body.contains("\"approvals\":true"));
-		assertFalse(body, body.contains("\":false"));
+		String features = body.substring(body.indexOf("\"features\":{"), body.indexOf("\"runs\":"));
+		assertFalse(features, features.contains("\":false"));
 	}
 
 	/**

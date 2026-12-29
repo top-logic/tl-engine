@@ -198,12 +198,22 @@ public interface ChatEventHandler extends AgentEventListener {
 	}
 
 	/**
+	 * Called in place of {@link #onEvent(AgentEvent)} for an approval the run asks another account
+	 * than the one of this chat UI for, and for its end: the UI shows it, and offers no decision.
+	 */
+	default void onAnothersApproval(AgentEvent event) {
+		// Nothing to answer here.
+	}
+
+	/**
 	 * Tells this chat UI that an approval or question of a run of its {@link #getAccount() account}
 	 * ended: answered in any window or on another way of the application, timed out, or stopped.
 	 *
 	 * <p>
 	 * A pending request belongs to the account, so every window of that account may list it and
 	 * answer it, and every one of them is told when it ends, the window of the asking run as well.
+	 * The windows of other accounts are told the end of an approval, which they show without a
+	 * decision ({@link #onAnothersApproval(AgentEvent)}).
 	 * That window may in addition hear the end of an approval from the run's own
 	 * {@link com.top_logic.ai.core.agent.event.AgentEvent.ApprovalResolved}, before or after this.
 	 * </p>

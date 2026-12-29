@@ -45,6 +45,7 @@ import com.top_logic.ai.chat.backend.ConversationBackend;
 import com.top_logic.ai.chat.backend.ConversationBackendService;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ChatProcessor;
+import com.top_logic.ai.chat.layout.ChatThreads;
 import com.top_logic.ai.chat.layout.ChatState;
 import com.top_logic.ai.chat.layout.ChatTitles;
 import com.top_logic.ai.chat.layout.PendingInteractionRegistry;
@@ -57,6 +58,7 @@ import com.top_logic.ai.chat.layout.PromptImprovements;
 import com.top_logic.ai.chat.layout.RunOrigin;
 import com.top_logic.ai.chat.layout.WelcomeName;
 import com.top_logic.base.context.TLSubSessionContext;
+import com.top_logic.layout.react.scripting.WindowAccess;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.io.binary.BinaryData;
@@ -668,6 +670,15 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	/** The observation of the conversation while the control is displayed, <code>null</code> otherwise. */
 	private ConversationFrames _frames;
 
+	/**
+	 * Whether the control is displayed: it then observes whatever conversation it shows, also one
+	 * that is chosen after none was.
+	 */
+	private boolean _displayed;
+
+	/** The sub-session of the browser window the control is in. */
+	private final TLSubSessionContext _window;
+
 	/** The snapshot written last, for a full state written where a new one cannot be read. */
 	private volatile ConversationSnapshot _lastSnapshot;
 
@@ -691,16 +702,23 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		_runtime = runtimeOf(shownSession());
 		enter(_runtime);
 		putState(STATE_CONVERSATION, new ConversationState());
-		addAttachListener(this::observe);
+		addAttachListener(() -> {
+			_displayed = true;
+			observe();
+		});
 		// A control attached again (a remount after a view switch) tells the browser the conversation
 		// as it is now: what the browser kept of it may be older.
 		addAttachListener(() -> putState(STATE_CONVERSATION, new ConversationState()));
-		addDetachListener(this::unobserve);
+		addDetachListener(() -> {
+			_displayed = false;
+			unobserve();
+		});
 		addCleanupAction(this::unobserve);
 		addCleanupAction(this::leaveShown);
 		addCleanupAction(_improvements::cancel);
 
-		TLSubSessionContext window = TLContextManager.getSubSession();
+		_window = TLContextManager.getSubSession();
+		TLSubSessionContext window = _window;
 		addAttachListener(() -> ChatWindowOffers.register(window, _offers));
 		addDetachListener(() -> ChatWindowOffers.unregister(window, _offers));
 		addCleanupAction(() -> ChatWindowOffers.unregister(window, _offers));
@@ -751,15 +769,11 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		ConversationRuntime next = runtimeOf(session);
 		if (next != _runtime) {
 			ConversationRuntime left = _runtime;
-			boolean observing;
-			synchronized (_deliveryLock) {
-				observing = _frames != null;
-			}
 			unobserve();
 			_runtime = next;
 			persistSettings(left);
 			enter(next);
-			if (observing) {
+			if (_displayed) {
 				observe();
 			}
 		}
@@ -848,6 +862,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 				observedFrames(), this::deliver);
 			_frames = frames;
 		}
+		frames.setAccessLostListener(() -> accessLost(frames));
 		configure(frames);
 		if (!frames.start()) {
 			synchronized (_deliveryLock) {
@@ -858,6 +873,41 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		} else {
 			observed(frames);
 		}
+	}
+
+	/**
+	 * Takes the conversation off the window whose account may not read it any more. The input channel
+	 * keeps the session; the control shows none, as for any other session the account may not read.
+	 *
+	 * <p>
+	 * Called on the thread of the frames, which must not wait for the window: a request of the window
+	 * may be waiting for the frames.
+	 * </p>
+	 *
+	 * @param lost
+	 *        The observation that ended. Nothing happens if the control shows something else by now.
+	 */
+	private void accessLost(ConversationFrames lost) {
+		ChatThreads threads = ChatThreads.getInstance();
+		if (threads == null) {
+			return;
+		}
+		threads.endings().execute(() -> {
+			try {
+				WindowAccess access = ChatWindowService.inWindow(_window, () -> {
+					if (frames() == lost) {
+						conversationChanged();
+					}
+				});
+				if (access != WindowAccess.DONE) {
+					Logger.info("The transcript of a chat its account may not read any more stays in a window until "
+						+ "it is rendered again: " + access, ChatControl.class);
+				}
+			} catch (RuntimeException ex) {
+				Logger.error("Could not take a chat off the window of an account that may not read it any more.", ex,
+					ChatControl.class);
+			}
+		});
 	}
 
 	/**
@@ -903,7 +953,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 * on its way, so a snapshot taken meanwhile never claims a batch the browser does not get.
 	 * </p>
 	 */
-	private boolean deliver(List<String> frames) {
+	boolean deliver(List<String> frames) {
 		synchronized (_deliveryLock) {
 			long next = _seq + 1;
 			if (!sendTransientStateAsync(STATE_FRAMES, new ConversationFrames.Batch(next, frames))) {
@@ -950,8 +1000,8 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		long seq = _seq;
 		ConversationSnapshot last = _lastSnapshot;
 		try {
-			ConversationRuntime runtime = _runtime;
 			Person person = currentPerson();
+			ConversationRuntime runtime = readable(_runtime, person);
 			ConversationSnapshot result = ConversationSnapshot.create().setSeq(seq);
 			if (runtime != null) {
 				String sessionId = runtime.sessionId();
@@ -972,6 +1022,14 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 			Logger.error("Failed to read the conversation of a chat control.", ex, ChatControl.class);
 			return last == null ? ConversationSnapshot.create().setSeq(seq) : last;
 		}
+	}
+
+	/** The given conversation, <code>null</code> when it is stored and the account may not read it (any more). */
+	private static ConversationRuntime readable(ConversationRuntime runtime, Person person) {
+		String sessionId = runtime == null ? null : runtime.sessionId();
+		return sessionId == null
+			|| ChatHistoryService.findAccessibleSession(sessionId, person, SimpleBoundCommandGroup.READ) != null
+				? runtime : null;
 	}
 
 	/**

@@ -1,6 +1,6 @@
 import { BACKGROUND_REPORT, React, rootClassName, TLChild, usePart, useTLCommand, useTLState } from 'tl-react-bridge'
 import type { TLCellProps } from 'tl-react-bridge'
-import type { ApprovalRequest, InteractionRequest } from './types'
+import type { InteractionRequest } from './types'
 import { readBootstrap, useChat } from './chat-store'
 import { STATE_CONVERSATION } from './conversation-frames'
 import { Composer, plusMenuVisible } from './composer'
@@ -9,6 +9,7 @@ import type { ComposerApi, ReferenceCandidate } from './extensions'
 import { bundle } from './i18n'
 import { ComposerNotice } from './notice'
 import { agentLabel } from './models'
+import { isOwnOpenApproval } from './reducer'
 import type { ReferenceToken } from './reference'
 import {
   registeredAnnotationRenderer,
@@ -167,6 +168,18 @@ export const STATE_NONE_CHOSEN = 'noneChosen'
 /** Whether the element shows no conversation, only the invitation to choose one. */
 export function noConversation(state: Record<string, unknown>): boolean {
   return state[STATE_NONE_CHOSEN] === true
+}
+
+/**
+ * State entry of a `<chat-conversation/>` control: the title of the stored conversation it shows,
+ * also of one that is not in the account's own list. Must match `ChatConversationControl.STATE_TITLE`.
+ */
+export const STATE_TITLE = 'conversationTitle'
+
+/** The title of the conversation the element shows; empty for a new conversation. */
+export function conversationTitle(state: Record<string, unknown>): string {
+  const title = state[STATE_TITLE]
+  return typeof title === 'string' ? title : ''
 }
 
 /**
@@ -434,10 +447,7 @@ export function TLChatConversation({ controlId }: TLCellProps) {
 
   const pendingApprovals = useMemo(
     () =>
-      chat.messages.filter(
-        (message): message is ApprovalRequest =>
-          message.type === 'approval_request' && message.outcome === 'pending',
-      ),
+      chat.messages.filter(isOwnOpenApproval),
     [chat.messages],
   )
   const totals = useMemo(() => conversationTotals(chat.messages), [chat.messages])
@@ -521,7 +531,7 @@ export function TLChatConversation({ controlId }: TLCellProps) {
           onEditSend={onEditSend}
           onRegenerate={actions.regenerate}
           onRate={actions.rate}
-          title={chat.sessionTitle}
+          title={conversationTitle(state) || chat.sessionTitle}
           canCopy={config.copy}
           canRate={config.rate && !readOnly}
           canRegenerate={config.regenerate && !readOnly}

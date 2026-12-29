@@ -6,6 +6,7 @@
 package com.top_logic.ai.chat.layout;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -43,6 +44,7 @@ import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.security.AiToolAccessService;
+import com.top_logic.util.Resources;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.util.model.ModelService;
 
@@ -113,9 +115,14 @@ public class TestChatWaitingNotice extends BasicTestCase {
 			assertEquals("The second send waits: " + second._seen, 1, waiting.size());
 			assertEquals(1, waiting.get(0).getPosition());
 			assertEquals(second._sessionId, waiting.get(0).getSessionId());
-			assertTrue(waiting.get(0).getText(), waiting.get(0).getText().contains("1"));
 			assertEquals("A window that connects now finds the notice in its run state.", 1,
 				RunStateFrame.of(second._runtime, _owner).getWaiting().getPosition());
+			assertEquals("The notice is worded for the window that shows it.",
+				ChatProcessor.waitingText(Resources.getInstance(), 1),
+				RunStateFrame.of(second._runtime, _owner).getWaiting().getText());
+			assertFalse("Every window has its own language.",
+				ChatProcessor.waitingText(Resources.getInstance(Locale.GERMAN), 1)
+					.equals(ChatProcessor.waitingText(Resources.getInstance(Locale.ENGLISH), 1)));
 			assertFalse("The waiting run has not started.", second._seen.contains(STARTED));
 
 			releaseFirst.countDown();

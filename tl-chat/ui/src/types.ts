@@ -217,6 +217,8 @@ export interface ApprovalRequest {
   remainingMs?: number
   receivedAt?: number
   askedBy?: Asker
+  /** Whether another account decides: the transcript shows the entry, and no card offers a decision. */
+  forAnother?: boolean
 }
 
 export interface InteractionOption {

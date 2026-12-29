@@ -214,6 +214,8 @@ export interface SessionDetail {
   id: string
   title: string
   turnsJson?: string
+  /** Whether the run in flight asks another account: the approvals it waits for are not this account's. */
+  asksAnother?: boolean
   /**
    * Provider usage of the last agent-loop iteration the session ran, so re-opening it restores a
    * measured context figure. Absent for a session that never ran a turn, and for one whose

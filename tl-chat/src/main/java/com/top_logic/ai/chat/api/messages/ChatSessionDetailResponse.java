@@ -43,6 +43,9 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 	/** @see #getFeedback() */
 	public static final String FEEDBACK__PROP = "feedback";
 
+	/** @see #isAsksAnother() */
+	public static final String ASKS_ANOTHER__PROP = "asksAnother";
+
 	/** @see #getLastEffort() */
 	public static final String LAST_EFFORT__PROP = "lastEffort";
 
@@ -81,6 +84,8 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 	private String _lastModel = "";
 
 	private final java.util.List<com.top_logic.ai.chat.api.messages.MessageFeedbackDto> _feedback = new java.util.ArrayList<>();
+
+	private boolean _asksAnother = false;
 
 	private String _lastEffort = "";
 
@@ -347,6 +352,27 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 	}
 
 	/**
+	 * Whether the run in flight asks another account than the reading one, so that the approvals its
+	 * transcript shows as waiting are not the reader's to decide.
+	 */
+	public final boolean isAsksAnother() {
+		return _asksAnother;
+	}
+
+	/**
+	 * @see #isAsksAnother()
+	 */
+	public com.top_logic.ai.chat.api.messages.ChatSessionDetailResponse setAsksAnother(boolean value) {
+		internalSetAsksAnother(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #isAsksAnother()} without chain call utility. */
+	protected final void internalSetAsksAnother(boolean value) {
+		_asksAnother = value;
+	}
+
+	/**
 	 * Effort level last used in this session, which the composer selects when the session is opened;
 	 * empty when none was chosen, and for a conversation answered by a backend.
 	 */
@@ -574,6 +600,7 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 			LAST_AGENT__PROP, 
 			LAST_MODEL__PROP, 
 			FEEDBACK__PROP, 
+			ASKS_ANOTHER__PROP, 
 			LAST_EFFORT__PROP, 
 			APPROVAL_MODE__PROP, 
 			LAST_COMPOSITION__PROP, 
@@ -614,6 +641,7 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 			case LAST_AGENT__PROP: return getLastAgent();
 			case LAST_MODEL__PROP: return getLastModel();
 			case FEEDBACK__PROP: return getFeedback();
+			case ASKS_ANOTHER__PROP: return isAsksAnother();
 			case LAST_EFFORT__PROP: return getLastEffort();
 			case APPROVAL_MODE__PROP: return getApprovalMode();
 			case LAST_COMPOSITION__PROP: return getLastComposition();
@@ -637,6 +665,7 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 			case LAST_AGENT__PROP: internalSetLastAgent((String) value); break;
 			case LAST_MODEL__PROP: internalSetLastModel((String) value); break;
 			case FEEDBACK__PROP: internalSetFeedback(de.haumacher.msgbuf.util.Conversions.asList(com.top_logic.ai.chat.api.messages.MessageFeedbackDto.class, value)); break;
+			case ASKS_ANOTHER__PROP: internalSetAsksAnother((boolean) value); break;
 			case LAST_EFFORT__PROP: internalSetLastEffort((String) value); break;
 			case APPROVAL_MODE__PROP: internalSetApprovalMode((String) value); break;
 			case LAST_COMPOSITION__PROP: internalSetLastComposition((com.top_logic.ai.chat.api.messages.ContextCompositionEvent) value); break;
@@ -686,6 +715,8 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 			x.writeTo(out);
 		}
 		out.endArray();
+		out.name(ASKS_ANOTHER__PROP);
+		out.value(isAsksAnother());
 		out.name(LAST_EFFORT__PROP);
 		out.value(getLastEffort());
 		out.name(APPROVAL_MODE__PROP);
@@ -737,6 +768,7 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 				setFeedback(newValue);
 			}
 			break;
+			case ASKS_ANOTHER__PROP: setAsksAnother(in.nextBoolean()); break;
 			case LAST_EFFORT__PROP: setLastEffort(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case APPROVAL_MODE__PROP: setApprovalMode(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case LAST_COMPOSITION__PROP: setLastComposition(com.top_logic.ai.chat.api.messages.ContextCompositionEvent.readContextCompositionEvent(in)); break;

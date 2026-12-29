@@ -154,6 +154,59 @@ public class TestPropertyStorageMigration extends AbstractColumnAdaptionTest {
 			+ ref(AbstractFlexDataManager.TYPE_DBNAME) + " = '" + table() + "'").size();
 	}
 
+	/** All objects still have the property. */
+	public void testMoveToGeneralization() throws Exception {
+		for (String annotation : new String[] { "", ON }) {
+			String suffix = annotation.isEmpty() ? "Flex" : "Column";
+			String text = "text" + suffix;
+			String renamed = "renamed" + suffix;
+			start(model(item(annotation), special(property(text, "String"))));
+			ObjectId sub = create("sub" + suffix, SUB, Map.of(text, "one"));
+			set(sub, text, "two");
+			long rev = lastRevision();
+			Map<String, Object> before = state(rev);
+			start(model(item(annotation, property(renamed, "String")), special()),
+				move(SUB + "#" + text, "Item#" + renamed));
+			assertEquals(before, state(rev, Map.of(text, renamed)));
+			assertComplete();
+			inTransaction(() -> object(sub, Revision.CURRENT_REV).tDelete());
+			_objects.clear();
+		}
+	}
+
+	/** Only the instances of the specialization keep their values. */
+	public void testMoveToSpecialization() throws Exception {
+		for (String annotation : new String[] { "", ON }) {
+			for (String renamed : new String[] { "text", "renamed" }) {
+				String suffix = (annotation.isEmpty() ? "Flex" : "Column") + renamed;
+				String text = "text" + suffix;
+				String newName = renamed + suffix;
+				start(model(item(annotation, property(text, "String")), special()));
+				ObjectId first = create("first" + suffix, "Item", Map.of(text, "gone"));
+				set(first, text, "gone2");
+				ObjectId sub = create("sub" + suffix, SUB, Map.of(text, "one"));
+				set(sub, text, "two");
+				_objects.put(first, List.of());
+				long rev = lastRevision();
+				Map<String, Object> before = state(rev);
+				start(model(item(annotation), special(property(newName, "String"))),
+					move("Item#" + text, SUB + "#" + newName));
+				assertEquals(before, state(rev, Map.of(text, newName)));
+				assertEquals(annotation.isEmpty() ? List.of(newName) : List.of(), flexAttributes());
+				if (hasColumn(table(), text)) {
+					assertEquals(List.of(), sql("SELECT " + column(table(), text) + " FROM " + dbTable(table())
+						+ " WHERE " + column(table(), text) + " IS NOT NULL"));
+				}
+				assertComplete();
+				inTransaction(() -> object(first, Revision.CURRENT_REV).tDelete());
+				inTransaction(() -> object(sub, Revision.CURRENT_REV).tDelete());
+				_objects.clear();
+				sql("DELETE FROM " + ref(AbstractFlexDataManager.FLEX_DATA_DB_NAME) + " WHERE "
+					+ ref(AbstractFlexDataManager.TYPE_DBNAME) + " = '" + subTable(_id) + "'");
+			}
+		}
+	}
+
 	private String special(String... properties) {
 		return type(SUB, subTable(_id), "", "<generalizations><generalization type=\"Item\"/></generalizations>",
 			properties);

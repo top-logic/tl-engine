@@ -152,6 +152,11 @@ class PropertyStorageMigration {
 	/**
 	 * Performs the given update of a property and moves its values accordingly.
 	 *
+	 * <p>
+	 * If the property is moved to another type, the values of the objects that do not have the
+	 * property anymore are deleted.
+	 * </p>
+	 *
 	 * @param part
 	 *        The updated property before the update.
 	 * @param name
@@ -172,11 +177,27 @@ class PropertyStorageMigration {
 		StorageName newStorage = storageName(context, connection, part);
 
 		String property = qualifiedName(name);
+		if (!isSameType(name, newName)) {
+			Set<TLID> newTypes =
+				util.getTransitiveSpecializations(connection, util.getTLTypeOrFail(connection, newName));
+			Set<TLID> lostTypes = new HashSet<>(types);
+			lostTypes.removeAll(newTypes);
+			types.retainAll(newTypes);
+			if (!lostTypes.isEmpty()) {
+				new PropertyStorageMigration(context, log, connection, property, lostTypes)
+					.delete(part, oldStorage, false);
+			}
+		}
+
 		if (oldStorage.explicit() == null && newStorage.explicit() == null) {
 			new PropertyStorageMigration(context, log, connection, property, types)
 				.rename(oldStorage.name(), oldStorage.column(), newStorage.name(), newStorage.column());
 		}
 		return result;
+	}
+
+	private static boolean isSameType(QualifiedPartName name, QualifiedPartName other) {
+		return name.getModuleName().equals(other.getModuleName()) && name.getTypeName().equals(other.getTypeName());
 	}
 
 	/**

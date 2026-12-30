@@ -20,13 +20,10 @@ import { getApiBase, getWindowName, isContextKnown, onMountContext } from './pag
 export const CMD_REPORT_DISPLAY_CLASS = 'reportDisplayClass';
 
 /**
- * Argument of {@link CMD_REPORT_DISPLAY_CLASS} holding the name of the display class. Must match
- * {@code ReactServlet#ARG_DISPLAY_CLASS}.
+ * Argument of {@link CMD_REPORT_DISPLAY_CLASS} holding the display class, which the Java enum {@code DisplayClass}
+ * names alike. Must match {@code ReactServlet#ARG_DISPLAY_CLASS}.
  */
 export const ARG_DISPLAY_CLASS = 'displayClass';
-
-/** The names of the display classes on the server. Must match the constants of the Java enum {@code DisplayClass}. */
-const SERVER_NAMES: Readonly<Record<DisplayClass, string>> = { compact: 'COMPACT', regular: 'REGULAR' };
 
 /** Whether the first report was sent. */
 let _started = false;
@@ -59,7 +56,7 @@ function report(): void {
     controlId: '',
     command: CMD_REPORT_DISPLAY_CLASS,
     windowName: getWindowName(),
-    arguments: { [ARG_DISPLAY_CLASS]: SERVER_NAMES[displayClass] },
+    arguments: { [ARG_DISPLAY_CLASS]: displayClass },
   }, BACKGROUND_COMMAND).then((answer) => {
     if (answer === undefined && _reported === displayClass) _reported = null;
   });

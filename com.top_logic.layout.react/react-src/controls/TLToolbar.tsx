@@ -1,17 +1,9 @@
-import { React, useTLState, TLChild, useI18N, rootClassName, createPortal, usePopupSurface, usePopupTrigger, anchoredOverlayProps, ButtonDefaults, useButtonDefaults, usePart, tokenPx, useChildStates, focusIfLost, isBehindTrap } from 'tl-react-bridge';
+import { React, useTLState, TLChild, useI18N, rootClassName, createPortal, usePopupSurface, usePopupTrigger, anchoredOverlayProps, ButtonDefaults, useButtonDefaults, ToolbarKeepsLabels, usePart, tokenPx, useChildStates, focusIfLost, isBehindTrap } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import { MenuSeparator, useRovingMenu } from 'tl-react-bridge';
 import { isOperable, useNotedFocus } from './barFocus';
 
-const { createContext, useCallback, useContext, useRef, useState, useEffect, useLayoutEffect, useMemo } = React;
-
-/**
- * Whether the toolbars inside keep the labels of their buttons when short of room: they then move
- * buttons into the overflow menu at once, without showing them as icons first. Set by a button bar
- * (the footer of a window, the button bar of a panel), whose buttons say what they do in words - a
- * row of bare icons there leaves the user guessing which one confirms and which one deletes.
- */
-export const ToolbarKeepsLabels = createContext(false);
+const { useCallback, useContext, useRef, useState, useEffect, useLayoutEffect, useMemo } = React;
 
 const I18N_KEYS = {
   'js.toolbar.label': 'Toolbar',

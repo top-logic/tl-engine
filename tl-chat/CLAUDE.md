@@ -492,7 +492,7 @@ width they need together (688 px in the demo) the row overflowed into the engine
 The list has no collapse of its own: the chat's session lists stand in a `<panel>` in the
 `<selector>` of an `<adaptive-detail>`, with "New chat" in its title bar. The panel minimizes to a
 strip, the split panel remembers this per user, and the conversation takes the room. In the display
-class `COMPACT` (a phone) the list and the conversation replace each other, with a link back to the
+class `compact` (a phone) the list and the conversation replace each other, with a link back to the
 list. The page opens with a new chat, so there it opens with the conversation.
 
 - The conversation's floor gives way by `--chat-conversation-floor-reserve` (two strips and two

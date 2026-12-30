@@ -49,6 +49,14 @@ export function useButtonDefaults(): ButtonDefaultsValue {
 }
 
 /**
+ * Whether the toolbars inside keep the labels of their buttons when short of room: they then move
+ * buttons into the overflow menu at once, without showing them as icons first. Set by a button bar
+ * (the footer of a window, the button bar of a panel), whose buttons say what they do in words - a
+ * row of bare icons there leaves the user guessing which one confirms and which one deletes.
+ */
+export const ToolbarKeepsLabels = createContext(false);
+
+/**
  * What an entry of a menu carries besides its look: the role and the roving tabindex, by which the
  * menu finds its entries for its keyboard navigation (arrows, Home, End, Escape). An entry is a
  * `menuitem`; a toggle, which always has a pressed state (`checked` true or false), is a

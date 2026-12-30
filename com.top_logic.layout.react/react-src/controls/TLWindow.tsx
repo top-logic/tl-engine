@@ -1,13 +1,12 @@
 import {
   BACKGROUND_REPORT, React, useTLState, useTLCommand, TLChild, useI18N, KeyboardScopeProvider, EscapeToClose, useFocusTrap,
-  firstFocusable, FillBarrier, startPointerDrag, rootClassName, tooltipProps, ButtonDefaults, ThemeIcon, useTokenPx,
+  firstFocusable, FillBarrier, startPointerDrag, rootClassName, tooltipProps, ButtonDefaults, ToolbarKeepsLabels, ThemeIcon, useTokenPx,
   ICON_CLOSE, ICON_MAXIMIZE, ICON_RESTORE, SurfaceProvider, useFloatingFrame, FloatingFrame, FloatingRail,
   useDisplayClass, useResizeGesture, RESIZE_EDGES, useViewportSize, viewportLength,
   useFileDrop, WHOLE_CONTROL, stateAttr,
 } from 'tl-react-bridge';
 import type { TLCellProps, WindowStateJson, Surface, ResizeAnchor, ResizeSize } from 'tl-react-bridge';
 import { buttonClassName } from './button/buttonClassName';
-import { ToolbarKeepsLabels } from './TLToolbar';
 
 const { useCallback, useEffect, useRef, useState } = React;
 

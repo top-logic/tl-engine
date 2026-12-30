@@ -1,6 +1,6 @@
 import {
   React, useTLState, useTLCommand, useI18N, TLChild, KeyboardScopeProvider, EscapeToClose, useFocusTrap,
-  FillBarrier, ButtonDefaults, rootClassName, tooltipProps, useFloatingFrame, FloatingFrame, FloatingRail,
+  FillBarrier, ButtonDefaults, ToolbarKeepsLabels, rootClassName, tooltipProps, useFloatingFrame, FloatingFrame, FloatingRail,
   useFileDrop, WHOLE_CONTROL,
 } from 'tl-react-bridge';
 import type { TLCellProps, WindowStateJson } from 'tl-react-bridge';
@@ -118,7 +118,8 @@ const HANDLE_STYLE: React.CSSProperties = { position: 'absolute' };
  *     the `DialogContent`;</li>
  * <li>footer → the `DialogActions`, rendered through {@link TLChild}: the toolbar of the actions
  *     and the button-bar commands, whose buttons take the appearance `secondary` as in TLWindow
- *     ({@link ButtonDefaults}). A footer without commands is not shown;</li>
+ *     ({@link ButtonDefaults}) and keep their labels in a narrow footer ({@link ToolbarKeepsLabels}):
+ *     what does not fit goes into its overflow menu. A footer without commands is not shown;</li>
  * <li>width, height, customWidth, customHeight → the size of the window, as in TLWindow: the size
  *     the user gave the window last replaces the configured one while it fits into the browser
  *     window;</li>
@@ -220,7 +221,9 @@ const MuiWindowAdapter: React.FC<TLCellProps> = ({ controlId }) => {
         {!!state.footer && (
           <DialogActions sx={FOOTER_SX}>
             <ButtonDefaults appearance="secondary">
-              <TLChild control={state.footer} />
+              <ToolbarKeepsLabels.Provider value>
+                <TLChild control={state.footer} />
+              </ToolbarKeepsLabels.Provider>
             </ButtonDefaults>
           </DialogActions>
         )}

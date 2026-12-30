@@ -11,13 +11,13 @@ order: 70
 
 | Viewport | `detail-display` | Presentation |
 | --- | --- | --- |
-| `REGULAR` (wide) | `split` (the default) | Selector and detail side by side in a draggable `ReactSplitPanelControl`. |
-| `REGULAR` (wide) | `drawer` | The selector keeps the full width; the detail overlays it from the right edge in a drawer of `drawer-size` pixels. |
-| `COMPACT` (narrow) | either | Drill-in: the selector full-bleed, replaced by the detail while something is selected, with a link back to the previous level. The selector stays behind the detail, hidden: back from the detail it shows as the user left it, with its expanded nodes, filters, sorting, search and scroll position. |
+| `regular` (wide) | `split` (the default) | Selector and detail side by side in a draggable `ReactSplitPanelControl`. |
+| `regular` (wide) | `drawer` | The selector keeps the full width; the detail overlays it from the right edge in a drawer of `drawer-size` pixels. |
+| `compact` (narrow) | either | Drill-in: the selector full-bleed, replaced by the detail while something is selected, with a link back to the previous level. The selector stays behind the detail, hidden: back from the detail it shows as the user left it, with its expanded nodes, filters, sorting, search and scroll position. |
 
 The detail is built once and follows the `selection` channel: selecting another object does not build it anew, in any presentation. In the split presentation, a `<panel>` with a title as content of a side can be [minimized](doc:view-layer/layout) without configuration; the drill-in does not offer it.
 
-A plain `<split-panel>` adapts as well, but only by its arrangement: on a `COMPACT` viewport its panes stand below each other, all of them visible at once (see [split panels](doc:view-layer/layout#panes-the-user-resizes-split-panel)). That suits panes that belong together, such as an input above its result. For a master and its detail, where the detail only matters once something is selected, `<adaptive-detail>` gives each side the whole screen instead.
+A plain `<split-panel>` adapts as well, but only by its arrangement: on a `compact` viewport its panes stand below each other, all of them visible at once (see [split panels](doc:view-layer/layout#panes-the-user-resizes-split-panel)). That suits panes that belong together, such as an input above its result. For a master and its detail, where the detail only matters once something is selected, `<adaptive-detail>` gives each side the whole screen instead.
 
 ```xml
 <adaptive-detail
@@ -109,7 +109,7 @@ The hiding sits on a wrapper element the stack renders itself: a frame's content
 
 ## Different arrangements per display class: `<display-switch>`
 
-`<display-switch>` (`DisplaySwitchElement`) shows its `<regular>` content while the window has the `REGULAR` display class and its `<compact>` content while it has the `COMPACT` one (a browser window up to 768 px wide), also in a window without an `<app-shell>`. Only the content of the current class is built; when the class changes - a window resized across the breakpoint, a tablet rotated - the other content is built and the shown one is disposed, together with whatever it contributed to a `<slot>`. The channels of the enclosing view keep their values, so the other arrangement shows the same selection.
+`<display-switch>` (`DisplaySwitchElement`) shows its `<regular>` content while the window has the `regular` display class and its `<compact>` content while it has the `compact` one (a browser window up to 768 px wide), also in a window without an `<app-shell>`. Only the content of the current class is built; when the class changes - a window resized across the breakpoint, a tablet rotated - the other content is built and the shown one is disposed, together with whatever it contributed to a `<slot>`. The channels of the enclosing view keep their values, so the other arrangement shows the same selection.
 
 It is meant for a page that arranges several views side by side in a wide window and needs a different navigation between them on a phone. The functional content - the list with its commands, the form with its commands, the preview - is written once, in views of its own, and each arrangement includes them with [`<view-ref>`](doc:view-layer/channels#embedding-a-view-view-ref-and-bind), connected through the channels of the enclosing view. The narrow arrangement typically is a `<tile-stack>` whose `initial` view is the list and whose frame follows its selection (`follow`, see above), so the list needs no command of its own for the narrow window:
 
@@ -149,7 +149,7 @@ It is meant for a page that arranges several views side by side in a wide window
 
 The list view declares the channel `selection` and writes its selected document there; in the wide arrangement the `<view-ref>` binds it to `document`, in the narrow one the stack binding does, and the followed frame receives the document as its parameter `document` - a parameter of the frame, which a binding named `document` would collide with. Further frames nested in the followed one (the properties and the preview of the document, pushed from tiles of a `<dashboard>`) take the document as a path parameter (`<param name="document"/>`), so the address names it once. A breadcrumb meant for a page that is also an entry point of its own stands above the stack rather than in the app bar (`<slot-content to="appbar-content">`), because without the app shell there is no app bar to receive it. The demo is `demo/pdf-demo.view.xml` in `com.top_logic.demo.react`.
 
-For one selector and one detail, `<adaptive-detail>` (see above) does all of this by itself - a split or a drawer in a wide window, a drill-in in a narrow one - and needs no `<display-switch>`. Use the switch where the arrangements differ in more than that: several detail views, a dashboard in between, or a wide arrangement of nested splits. A horizontal `<split-panel>` stacks its panes on a narrow screen anyway (see [split panels](doc:view-layer/layout#panes-the-user-resizes-split-panel)); the switch is for a page where all panes below each other would not do.
+For one selector and one detail, `<adaptive-detail>` (see above) does all of this by itself - a split or a drawer in a wide window, a drill-in in a narrow one - and needs no `<display-switch>`. Where only a value depends on the class - which entry is marked, say -, a [`<display-class-channel>`](doc:view-layer/channels#the-display-class-of-the-window-display-class-channel) supplies the class to a script, and no content is rebuilt. Use the switch where the arrangements differ in more than that: several detail views, a dashboard in between, or a wide arrangement of nested splits. A horizontal `<split-panel>` stacks its panes on a narrow screen anyway (see [split panels](doc:view-layer/layout#panes-the-user-resizes-split-panel)); the switch is for a page where all panes below each other would not do.
 
 ## Multi-step flows with `<wizard>`
 

@@ -5,6 +5,8 @@
  */
 package com.top_logic.layout.responsive;
 
+import com.top_logic.basic.config.ExternallyNamed;
+
 /**
  * Classification of the available display space of the client viewport.
  *
@@ -15,21 +17,26 @@ package com.top_logic.layout.responsive;
  * presentation that fits the device.
  * </p>
  *
+ * <p>
+ * The {@link #getExternalName() external name} is the word for the class wherever it is written: in
+ * the report of the client, in the style sheets, in a view and in its scripts.
+ * </p>
+ *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public enum DisplayClass {
+public enum DisplayClass implements ExternallyNamed {
 
 	/**
 	 * A wide viewport (e.g. a desktop browser) with enough room for side-by-side presentations such
 	 * as a master-detail split.
 	 */
-	REGULAR,
+	REGULAR("regular"),
 
 	/**
 	 * A narrow viewport (e.g. a smartphone) where side-by-side presentations do not fit and a
 	 * step-by-step drill-in is used instead.
 	 */
-	COMPACT;
+	COMPACT("compact");
 
 	/**
 	 * The {@link DisplayClass} assumed before the client has reported its actual viewport.
@@ -40,5 +47,16 @@ public enum DisplayClass {
 	 * </p>
 	 */
 	public static final DisplayClass DEFAULT = REGULAR;
+
+	private final String _externalName;
+
+	DisplayClass(String externalName) {
+		_externalName = externalName;
+	}
+
+	@Override
+	public String getExternalName() {
+		return _externalName;
+	}
 
 }

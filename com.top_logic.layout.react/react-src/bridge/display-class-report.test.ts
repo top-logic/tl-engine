@@ -78,14 +78,14 @@ describe('the report of the display class', () => {
       controlId: '',
       command: 'reportDisplayClass',
       windowName: 'w1',
-      arguments: { displayClass: 'COMPACT' },
+      arguments: { displayClass: 'compact' },
     }, { background: true }]]);
   });
 
   it('is sent for a wide window as well, since a reloaded window may have been narrow before', () => {
     mountContext('/ctx', 'w1');
 
-    expect(reported()).toEqual(['REGULAR']);
+    expect(reported()).toEqual(['regular']);
   });
 
   it('is sent exactly once for each change', async () => {
@@ -94,11 +94,11 @@ describe('the report of the display class', () => {
 
     query.set(true);
     await settle();
-    expect(reported()).toEqual(['REGULAR', 'COMPACT']);
+    expect(reported()).toEqual(['regular', 'compact']);
 
     query.set(false);
     await settle();
-    expect(reported()).toEqual(['REGULAR', 'COMPACT', 'REGULAR']);
+    expect(reported()).toEqual(['regular', 'compact', 'regular']);
   });
 
   it('is not sent again without a change: for further controls, or when the server answers again', async () => {
@@ -111,7 +111,7 @@ describe('the report of the display class', () => {
     setConnection(true);
     await settle();
 
-    expect(reported()).toEqual(['REGULAR']);
+    expect(reported()).toEqual(['regular']);
   });
 
   it('waits for a mount that names the window', () => {
@@ -120,7 +120,7 @@ describe('the report of the display class', () => {
     expect(reported()).toEqual([]);
 
     mountContext('/ctx', 'w1');
-    expect(reported()).toEqual(['REGULAR']);
+    expect(reported()).toEqual(['regular']);
   });
 
   it('is made up for once the server answers again, with the class of that moment', async () => {
@@ -131,12 +131,12 @@ describe('the report of the display class', () => {
     setConnection(false);
     query.set(true);
     await settle();
-    expect(reported()).toEqual(['REGULAR', 'COMPACT']);
+    expect(reported()).toEqual(['regular', 'compact']);
 
     answer = { success: true };
     setConnection(true);
     await settle();
-    expect(reported()).toEqual(['REGULAR', 'COMPACT', 'COMPACT']);
+    expect(reported()).toEqual(['regular', 'compact', 'compact']);
 
     setConnection(false);
     setConnection(true);

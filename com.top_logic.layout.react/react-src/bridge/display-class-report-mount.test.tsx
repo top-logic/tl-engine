@@ -52,5 +52,5 @@ it('reports once, after connecting, for a page of controls without an app shell'
   }
   await act(async () => { await new Promise<void>((resolve) => setTimeout(resolve, 0)); });
 
-  expect(log).toEqual(['connect', 'connect', 'reportDisplayClass w1 REGULAR']);
+  expect(log).toEqual(['connect', 'connect', 'reportDisplayClass w1 regular']);
 });

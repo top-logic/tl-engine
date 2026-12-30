@@ -59,7 +59,7 @@ Keine eigenen; die Kinder senden ihre.
 | Platz für das Überlaufmenü | Mindestbreite der Aktionen `--tl-size-control` |
 | Titel | Minimum `--tl-size-app-bar-title-min`, neben dem Sprung zurück, ohne Kinder, die etwas zeigen, keins |
 | Kinder (`__children`) | ihr Inhalt mindestens `--tl-size-app-bar-content-min` breit; was übersteht, schneidet die Hülle zur Seite ab, nie über die Aktionen und das Ende; ein Innenabstand von `--tl-focus-width` plus `--tl-focus-offset` hält den Fokusring eines Kinds sichtbar |
-| Ende im kompakten Bildschirm | die Labels der Knöpfe am Ende (`__trailing`) sind visuell verborgen (`--tl-size-hidden`) und bleiben deren Name |
+| Ende im kompakten Bildschirm | die Labels der Knöpfe am Ende (`__trailing`) sind visuell verborgen (`--tl-size-hidden`) und bleiben deren Name; ein Knopf ohne Bild vor dem Label behält es sichtbar |
 
 ## Attribute
 

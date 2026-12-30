@@ -162,8 +162,8 @@
 }
 
 /* Kompakt (ein Telefon): die Auslöser am Ende (Hilfe, Entwicklung, Konto) zeigen nur ihr Bild, ihr Label bleibt ihr
-   Name für Screenreader. So bleibt dem Titel und den Kindern die Breite, die das Ende sonst mit Texten belegte. */
-[data-tl-display~="compact"] .tl-app-bar__trailing:not(:where([data-tl-display~="compact"] [data-tl-display~="regular"] *)) .tl-button__label {
+   Name für Screenreader; ein Knopf ohne Bild vor dem Label behält es, sonst zeigte er nichts. So bleibt dem Titel und den Kindern die Breite, die das Ende sonst mit Texten belegte. */
+[data-tl-display~="compact"] .tl-app-bar__trailing:not(:where([data-tl-display~="compact"] [data-tl-display~="regular"] *)) .tl-button__label:not(:first-child) {
   position: absolute;
   width: var(--tl-size-hidden);
   height: var(--tl-size-hidden);

@@ -355,12 +355,12 @@ public class TestCommandReply extends BasicTestCase {
 		createWindow(WINDOW);
 		createWindow(OTHER_WINDOW);
 
-		assertAccepted(reportDisplayClass(WINDOW, Map.of("displayClass", "COMPACT")));
+		assertAccepted(reportDisplayClass(WINDOW, Map.of("displayClass", "compact")));
 		assertSame(DisplayClass.COMPACT, displayModel(WINDOW).getDisplayClass());
 		assertSame(DisplayClass.REGULAR, displayModel(OTHER_WINDOW).getDisplayClass());
 
-		assertAccepted(reportDisplayClass(OTHER_WINDOW, Map.of("displayClass", "COMPACT")));
-		assertAccepted(reportDisplayClass(WINDOW, Map.of("displayClass", "REGULAR")));
+		assertAccepted(reportDisplayClass(OTHER_WINDOW, Map.of("displayClass", "compact")));
+		assertAccepted(reportDisplayClass(WINDOW, Map.of("displayClass", "regular")));
 		assertSame(DisplayClass.REGULAR, displayModel(WINDOW).getDisplayClass());
 		assertSame(DisplayClass.COMPACT, displayModel(OTHER_WINDOW).getDisplayClass());
 	}
@@ -371,10 +371,10 @@ public class TestCommandReply extends BasicTestCase {
 	public void testReportUnknownDisplayClass() throws Exception {
 		createWindow(WINDOW);
 		_client.setExceptionsThrownOnErrorStatus(false);
-		assertAccepted(reportDisplayClass(WINDOW, Map.of("displayClass", "COMPACT")));
+		assertAccepted(reportDisplayClass(WINDOW, Map.of("displayClass", "compact")));
 
 		for (Map<String, Object> arguments : List.<Map<String, Object>> of(
-			Map.of("displayClass", "compact"), Map.of("displayClass", "HUGE"), Map.of("displayClass", 1), Map.of())) {
+			Map.of("displayClass", "COMPACT"), Map.of("displayClass", "HUGE"), Map.of("displayClass", 1), Map.of())) {
 			InvocationContext refused = reportDisplayClass(WINDOW, arguments);
 			assertEquals(HttpServletResponse.SC_BAD_REQUEST, refused.getResponse().getStatus());
 			assertErrorCode(null, refused);
@@ -389,7 +389,7 @@ public class TestCommandReply extends BasicTestCase {
 	public void testReportDisplayClassToUnknownWindow() throws Exception {
 		_client.setExceptionsThrownOnErrorStatus(false);
 
-		InvocationContext unknown = reportDisplayClass(UNKNOWN_WINDOW, Map.of("displayClass", "COMPACT"));
+		InvocationContext unknown = reportDisplayClass(UNKNOWN_WINDOW, Map.of("displayClass", "compact"));
 
 		assertEquals(HttpServletResponse.SC_BAD_REQUEST, unknown.getResponse().getStatus());
 		assertErrorCode(ReactServlet.ERROR_CODE_STALE_UI, unknown);
@@ -403,7 +403,7 @@ public class TestCommandReply extends BasicTestCase {
 		SSEUpdateQueue queue = ReactWindowRegistry.forSession(_session).getOrCreateQueue(WINDOW);
 		queue.getRecorder().start();
 
-		assertAccepted(reportDisplayClass(WINDOW, Map.of("displayClass", "COMPACT")));
+		assertAccepted(reportDisplayClass(WINDOW, Map.of("displayClass", "compact")));
 
 		assertEquals(List.of(), queue.getRecorder().steps());
 	}
@@ -418,7 +418,7 @@ public class TestCommandReply extends BasicTestCase {
 			throw new TopLogicException(ResKey.text("No presentation."));
 		});
 
-		InvocationContext failed = reportDisplayClass(WINDOW, Map.of("displayClass", "COMPACT"));
+		InvocationContext failed = reportDisplayClass(WINDOW, Map.of("displayClass", "compact"));
 
 		assertEquals(HttpServletResponse.SC_OK, failed.getResponse().getStatus());
 		assertEquals("{\"success\":false,\"error\":\"No presentation.\"}", failed.getServletResponse().getText());

@@ -1,4 +1,4 @@
-import { React, useTLState, TLChild, ButtonDefaults, rootClassName, useDisplayClass } from 'tl-react-bridge';
+import { React, useTLState, TLChild, ButtonDefaults, rootClassName, stateAttr, useBarTitleHidden, useDisplayClass } from 'tl-react-bridge';
 import type { TLCellProps, AppBarStateJson, ChildControlJson } from 'tl-react-bridge';
 import AppBar from '@mui/material/AppBar';
 import Toolbar from '@mui/material/Toolbar';
@@ -44,12 +44,17 @@ const TOOLBAR_SX: SxProps<Theme> = theme => ({
  */
 const EMPTY_SLOT = { '&:not(:has(:not(div)))': { display: 'none' } } as const;
 
-/** The slots of the bar, laid out by MUI: the actions take the room left and give way first, the title last. */
+/**
+ * The slots of the bar, laid out by MUI: the actions take the room left and give way first, down to the overflow
+ * button of their toolbar, the title last.
+ */
 const LEADING_SX: SxProps<Theme> = { display: 'flex', flex: 'none', alignItems: 'center', ...EMPTY_SLOT };
 const CHILDREN_SX: SxProps<Theme> = {
   display: 'flex', flex: '0 1 auto', alignItems: 'center', gap: 1, minWidth: 0, ...EMPTY_SLOT,
 };
-const ACTIONS_SX: SxProps<Theme> = { display: 'flex', flex: '1 1 0', justifyContent: 'flex-end', minWidth: 0, '&:empty': { display: 'none' } };
+const ACTIONS_SX: SxProps<Theme> = {
+  display: 'flex', flex: '1 1 0', justifyContent: 'flex-end', minWidth: 'var(--tl-size-control)', '&:empty': { display: 'none' },
+};
 const TRAILING_SX: SxProps<Theme> = { display: 'flex', flex: 'none', alignItems: 'center', gap: 1, ml: 'auto' };
 
 /** Hides an element visually and keeps it for assistive technology. */
@@ -60,12 +65,13 @@ const VISUALLY_HIDDEN = {
 /**
  * The end of the bar in the compact display class: a label standing beside an icon in the trigger of a menu (the
  * CSS class `tl-button__label` the view gives the text) is hidden visually and stays the accessible name;
- * the trigger is at least a touch target ({@link TOUCH_TARGET}) large. A label without an icon beside it stays.
+ * the trigger is at least a touch target ({@link TOUCH_TARGET}) large. A label without an icon before it stays, also
+ * when an arrow or a badge follows it.
  */
 const TRAILING_COMPACT_SX: SxProps<Theme> = {
   ...TRAILING_SX as object,
-  '& .tl-button__label:not(:only-child)': VISUALLY_HIDDEN,
-  '& .MuiButton-root:has(.tl-button__label:not(:only-child))': {
+  '& .tl-button__label:not(:first-child)': VISUALLY_HIDDEN,
+  '& .MuiButton-root:has(.tl-button__label:not(:first-child))': {
     minWidth: TOUCH_TARGET, minHeight: TOUCH_TARGET, padding: 0,
   },
 };
@@ -76,6 +82,9 @@ const TITLE_SX: SxProps<Theme> = { flex: '0 1 auto', minWidth: 0 };
 /** The title in the compact display class: it gives way before the children, which hold the way back. */
 const TITLE_COMPACT_SX: SxProps<Theme> = { flex: '0 1000 auto', minWidth: 0 };
 
+/** The title the bar leaves too little room to be read: gone from the layout, still the heading of the page. */
+const TITLE_HIDDEN_SX: SxProps<Theme> = VISUALLY_HIDDEN;
+
 /**
  * Renders the state of a TopLogic app bar (module name `TLAppBar`) with the MUI `AppBar`
  * (`position="static"`, color `default`) and its `Toolbar`.
@@ -85,7 +94,8 @@ const TITLE_COMPACT_SX: SxProps<Theme> = { flex: '0 1000 auto', minWidth: 0 };
  *
  * <p>Mapping from the control state:</p>
  * <ul>
- * <li>title → a `Typography` (`h6`, as heading `h1`), truncated with an ellipsis;</li>
+ * <li>title → a `Typography` (`h6`, as heading `h1`), truncated with an ellipsis; where it is too short of room to be
+ *     read, it is hidden visually as in TLAppBar ({@link useBarTitleHidden}) and gives its room away;</li>
  * <li>leading, children, actions, trailing → their slots, each control rendered through
  *     {@link TLChild}; the buttons of the actions take the appearance `ghost` as in TLAppBar
  *     ({@link ButtonDefaults});</li>
@@ -102,38 +112,44 @@ const MuiAppBarAdapter: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState<Partial<AppBarStateJson>>();
   const compact = useDisplayClass() === 'compact';
 
+  const { title, leading, children, actions, trailing } = state;
+  const { barRef, titleRef, titleHidden } = useBarTitleHidden<HTMLDivElement>(
+    [title, leading, children, actions, trailing, compact, state.hidden]);
+
   if (state.hidden === true) {
     return null;
   }
 
-  const children: ChildControlJson[] = state.children ?? [];
+  const inline: ChildControlJson[] = children ?? [];
+  const titleSx = titleHidden ? TITLE_HIDDEN_SX : compact ? TITLE_COMPACT_SX : TITLE_SX;
 
   return (
     <AppBar id={controlId} position="static" color={COLOR} className={rootClassName(state)}
       elevation={state.variant === 'elevated' ? ELEVATION : 0} sx={APP_BAR_SX}>
-      <Toolbar sx={TOOLBAR_SX}>
-        {!!state.leading && (
+      <Toolbar ref={barRef} sx={TOOLBAR_SX}>
+        {!!leading && (
           <Box data-slot="leading" sx={LEADING_SX}>
-            <TLChild control={state.leading} />
+            <TLChild control={leading} />
           </Box>
         )}
-        <Typography variant="h6" component="h1" noWrap sx={compact ? TITLE_COMPACT_SX : TITLE_SX}>{state.title ?? ''}</Typography>
-        {children.length > 0 && (
+        <Typography variant="h6" component="h1" noWrap ref={titleRef} sx={titleSx}
+          data-tl-state={stateAttr(titleHidden && 'hidden')}>{title ?? ''}</Typography>
+        {inline.length > 0 && (
           <Box data-slot="children" sx={CHILDREN_SX}>
-            {children.map(child => <TLChild key={child.controlId} control={child} />)}
+            {inline.map(child => <TLChild key={child.controlId} control={child} />)}
           </Box>
         )}
-        {state.actions != null && (
+        {actions != null && (
           <ButtonDefaults appearance="ghost">
             <Box data-slot="actions" sx={ACTIONS_SX}>
-              <TLChild control={state.actions} />
+              <TLChild control={actions} />
             </Box>
           </ButtonDefaults>
         )}
-        {!!state.trailing && (
+        {!!trailing && (
           <ButtonDefaults iconOnly={compact}>
             <Box data-slot="trailing" sx={compact ? TRAILING_COMPACT_SX : TRAILING_SX}>
-              <TLChild control={state.trailing} />
+              <TLChild control={trailing} />
             </Box>
           </ButtonDefaults>
         )}

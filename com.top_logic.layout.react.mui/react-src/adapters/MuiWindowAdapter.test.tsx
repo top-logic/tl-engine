@@ -4,8 +4,13 @@ import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { screen, cleanup, act, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
-import { register, useButtonDefaults } from 'tl-react-bridge';
+import { register, replacePart, useButtonDefaults } from 'tl-react-bridge';
 import type { TLCellProps, ChildControlJson, DisplayClass, WindowStateJson } from 'tl-react-bridge';
+import TLButton from '../../../com.top_logic.layout.react/react-src/controls/TLButton';
+import TLToolbar from '../../../com.top_logic.layout.react/react-src/controls/TLToolbar';
+import MuiButtonAdapter from './MuiButtonAdapter';
+import MuiDividerAdapter from './MuiDividerAdapter';
+import MuiMenuTriggerAdapter from './MuiMenuTriggerAdapter';
 import MuiWindowAdapter from './MuiWindowAdapter';
 import { SAFE_AREA_PROBE_ATTR } from './window-frame';
 import { CONTROL_ID, childControl, mountAdapter, settle } from './wire-test-support';
@@ -36,6 +41,26 @@ register(DEFAULTS_PROBE, ({ controlId }: TLCellProps) => <span id={controlId}>{u
 /** A control showing the appearance its container gives its buttons. */
 function defaultsProbe(controlId: string): ChildControlJson {
   return { controlId, module: DEFAULTS_PROBE, state: {} } as ChildControlJson;
+}
+
+replacePart('Button', MuiButtonAdapter);
+replacePart('Divider', MuiDividerAdapter);
+replacePart('MenuTrigger', MuiMenuTriggerAdapter);
+register('TLButton', TLButton);
+register('TLToolbar', TLToolbar);
+
+/** The toolbar of a footer with a button for each label, collapsing from its leading end. */
+function footerToolbar(...labels: string[]): ChildControlJson {
+  const items = labels.map((label, index) => ({
+    controlId: `button-${index}`,
+    module: 'TLButton',
+    state: { label, image: 'css:bi bi-star', displayMode: 'icon-label' },
+  }));
+  return {
+    controlId: 'footer',
+    module: 'TLToolbar',
+    state: { overflow: 'leading', groups: [{ name: 'actions', display: 'inline', items }] },
+  } as ChildControlJson;
 }
 
 function mountWindow(state: Partial<WindowStateJson>, outer?: () => void, displayClass?: DisplayClass) {
@@ -163,6 +188,24 @@ describe('TLWindow as MUI dialog surface', () => {
     mountWindow({ footer: defaultsProbe('footer-probe') });
 
     expect(document.getElementById('footer-probe')!.textContent).toBe('secondary');
+  });
+
+  it('keeps the labels of the buttons of a narrow footer, and moves the leading ones into the overflow menu', () => {
+    const width = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const px = this.classList.contains('tl-toolbar') ? 250
+        : this.hasAttribute('data-tlunit') ? (this.textContent ? 100 : 32) : 0;
+      return { x: 0, y: 0, top: 0, left: 0, right: px, bottom: 0, width: px, height: 0, toJSON: () => ({}) } as DOMRect;
+    });
+    vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+    try {
+      mountWindow({ footer: footerToolbar('Analysieren', 'Verdichten', 'Schließen') });
+
+      const footer = windowElement().querySelector('.MuiDialogActions-root')!;
+      const shown = Array.from(footer.querySelectorAll('[data-tlunit] button'), shownButton => shownButton.textContent);
+      expect(shown).toEqual(['Verdichten', 'Schließen']);
+    } finally {
+      width.mockRestore();
+    }
   });
 
   it('renders a Paper named by its title, with the content in DialogContent and the footer in DialogActions', () => {

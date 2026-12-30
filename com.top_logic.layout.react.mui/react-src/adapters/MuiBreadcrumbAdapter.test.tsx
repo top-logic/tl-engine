@@ -3,6 +3,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { screen, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { WAY_BACK_ATTR } from 'tl-react-bridge';
 import type { BreadcrumbStateJson, DisplayClass } from 'tl-react-bridge';
 import MuiBreadcrumbAdapter from './MuiBreadcrumbAdapter';
 import { CONTROL_ID, mountAdapter, settle } from './wire-test-support';
@@ -113,10 +114,25 @@ describe('TLBreadcrumb as MUI Breadcrumbs in the compact display class', () => {
     expect(sent.mock.calls).toEqual([[CMD_NAVIGATE, { [ARG_ITEM_ID]: 'p1' }]]);
   });
 
-  it('renders nothing where there is no way back', () => {
+  it('shows nothing where there is no way back, and marks that for the row around it', () => {
     mountTrail({ items: ITEMS.slice(0, 1) }, 'compact');
 
-    expect(document.getElementById(CONTROL_ID)).toBeNull();
+    const trail = document.getElementById(CONTROL_ID)!;
+    expect(trail.hidden).toBe(true);
+    expect(trail.childNodes).toHaveLength(0);
+    // The app bar gives a slot holding nothing but div elements no room.
+    expect(trail.tagName).toBe('DIV');
+    expect(trail.getAttribute(WAY_BACK_ATTR)).toBe('none');
+  });
+
+  it('marks the way back in every display class', () => {
+    for (const displayClass of ['compact', 'regular'] as const) {
+      mountTrail({}, displayClass);
+      expect(document.getElementById(CONTROL_ID)!.getAttribute(WAY_BACK_ATTR)).toBe('link');
+      cleanup();
+    }
+    mountTrail({ items: ITEMS.slice(0, 1) }, 'regular');
+    expect(document.getElementById(CONTROL_ID)!.getAttribute(WAY_BACK_ATTR)).toBe('none');
   });
 
   it('shows every item in the regular display class', () => {

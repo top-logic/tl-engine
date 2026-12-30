@@ -1511,7 +1511,7 @@ public class ReactServlet extends TopLogicServlet {
 			}
 			forwardPendingUpdates(window.displayContext(), rootHandler, queue, root);
 			registry.synthesizeModelEvents(windowName);
-			answer = answer(root, failure, null, null, "Switching to display class " + displayClass);
+			answer = answer(root, failure, null, null, "Switching to display class " + displayClass.getExternalName());
 		}
 		// See handleCommand(HttpServletRequest, HttpServletResponse, HttpSession).
 		response.setHeader(LAST_EVENT_HEADER, Long.toString(queue.lastSeq()));
@@ -1527,11 +1527,11 @@ public class ReactServlet extends TopLogicServlet {
 	}
 
 	/**
-	 * The {@link DisplayClass} of the given name, {@code null} if there is none.
+	 * The {@link DisplayClass} of the given {@link DisplayClass#getExternalName() name}, {@code null} if there is none.
 	 */
 	private static DisplayClass displayClass(Object name) {
 		for (DisplayClass displayClass : DisplayClass.values()) {
-			if (displayClass.name().equals(name)) {
+			if (displayClass.getExternalName().equals(name)) {
 				return displayClass;
 			}
 		}

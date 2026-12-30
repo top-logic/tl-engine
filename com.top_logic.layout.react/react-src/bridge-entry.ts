@@ -67,7 +67,7 @@ export { useScrollStrip, useWheelScroll, wheelScrollDelta, stripOverflow, reveal
 export type { StripEdge, StripGeometry, StripExtent, StripInsets, StripOverflow, ScrollStrip, ScrollStripOptions, WheelInput } from './bridge/scroll-strip';
 export { Menu, MenuItem, MenuHeader, MenuIdentity, MenuSeparator, useEscapeClose, useRovingMenu, useMenuPages, menuItemClassName } from './bridge/menu';
 export type { MenuProps, MenuPagesOptions, MenuPages } from './bridge/menu';
-export { ButtonDefaults, useButtonDefaults, menuItemProps } from './bridge/button-defaults';
+export { ButtonDefaults, useButtonDefaults, ToolbarKeepsLabels, menuItemProps } from './bridge/button-defaults';
 export type { ButtonAppearance, ButtonDefaultsValue } from './bridge/button-defaults';
 export { useMenuTarget, useMenuTargetRegion, REPORTS_CONTEXT_MENU, MENU_TARGET_STATE } from './bridge/menu-target';
 export { isContextMenuKey } from './bridge/context-menu-key';
@@ -162,6 +162,9 @@ export { usePopupSurface } from './bridge/popup-surface';
 export type { PopupSurface, PopupSurfaceOptions, PopupInitialFocus } from './bridge/popup-surface';
 export { usePopupTrigger } from './bridge/popup-trigger';
 export type { PopupTrigger, PopupKind } from './bridge/popup-trigger';
+export { useBarTitleHidden } from './bridge/bar-title';
+export type { BarTitle } from './bridge/bar-title';
+export { WAY_BACK_ATTR, wayBackProps } from './bridge/way-back';
 export { DisplayClassProvider, useDisplayClass } from './bridge/display-class';
 export type { DisplayClass } from './bridge/display-class';
 export { SurfaceProvider, useSurface, cardSurfaceClass, insetClass, paintedLevel, panelSurface } from './bridge/surface';

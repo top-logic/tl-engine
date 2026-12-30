@@ -12,7 +12,8 @@
 	While no page is selected, a wide window shows the start page and marks its entry (the channel
 	marked). A narrow window shows the tree then, where no entry is marked, so that a click on any
 	entry, also on the start page, opens it. While the search hides the entry of the shown page, no
-	entry is marked.
+	entry is marked. The tree is the same one in both, so it keeps its opened chapters, the search
+	and the hits when the window crosses the breakpoint.
 	
 	The Help command of the application shell opens this window on the page describing what the
 	user sees (the attribute help of the displayed views) by writing it into the channel doc; a
@@ -27,6 +28,7 @@
 	<channels>
 		<channel name="search"/>
 		<channel name="doc"/>
+		<display-class-channel name="display"/>
 		<derived-channel name="page"
 			expr="$doc == null ? docsHelpRoot() : $doc"
 			inputs="doc"
@@ -40,14 +42,14 @@
 			inputs="page"
 		/>
 		<derived-channel name="marked"
-			inputs="doc, search"
+			inputs="doc, search, display"
 			reverse="$value"
 		>
 			<expr><![CDATA[{
-	shown = $doc == null ? docsHelpRoot() : $doc;
+	shown = $doc == null && $display == "regular" ? docsHelpRoot() : $doc;
 	chapter = docsParent($shown);
 	listed = $chapter == null ? docsContents($shown, $search) : docsChildren($chapter, $search);
-	$listed.containsElement($shown) ? $shown : null;
+	$shown != null && $listed.containsElement($shown) ? $shown : null;
 }]]></expr>
 		</derived-channel>
 		<derived-channel name="docKey"
@@ -88,32 +90,16 @@
 						</placeholder>
 					</value-input>
 				</title-content>
-				<display-switch>
-					<regular>
-						<view-ref view="app-help-contents.view.xml">
-							<bind
-								channel="search"
-								to="search"
-							/>
-							<bind
-								channel="selection"
-								to="marked"
-							/>
-						</view-ref>
-					</regular>
-					<compact>
-						<view-ref view="app-help-contents.view.xml">
-							<bind
-								channel="search"
-								to="search"
-							/>
-							<bind
-								channel="selection"
-								to="doc"
-							/>
-						</view-ref>
-					</compact>
-				</display-switch>
+				<view-ref view="app-help-contents.view.xml">
+					<bind
+						channel="search"
+						to="search"
+					/>
+					<bind
+						channel="selection"
+						to="marked"
+					/>
+				</view-ref>
 			</panel>
 		</selector>
 		<detail>

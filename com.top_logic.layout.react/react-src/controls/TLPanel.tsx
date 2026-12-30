@@ -1,12 +1,11 @@
 import {
   React, useTLState, useTLCommand, TLChild, useI18N, useFillHost, FillProvider, FillBarrier, FlowRegion, useFlowRegion,
   rootClassName, stateAttr,
-  ThemeIcon, ButtonDefaults, useStandaloneKeyboardScope, usePart, SurfaceProvider, useSurface, panelSurface,
+  ThemeIcon, ButtonDefaults, ToolbarKeepsLabels, useStandaloneKeyboardScope, usePart, SurfaceProvider, useSurface, panelSurface,
   isInteractiveWithin, useFloatingFrame, FloatingFrame, FloatingRail, FieldExplanation, explanationTooltip, tooltipProps,
   useDisplayClass, useFileDrop, WHOLE_CONTROL,
 } from 'tl-react-bridge';
 import type { TLCellProps, Surface } from 'tl-react-bridge';
-import { ToolbarKeepsLabels } from './TLToolbar';
 
 const { useCallback, useMemo, useState } = React;
 

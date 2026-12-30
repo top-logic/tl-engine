@@ -1,5 +1,5 @@
 ---
-description: Read before composing the first page of an application in a .view.xml, and before reviewing existing pages for a phone - which element a page is built from so that it works on a phone and on a wide screen (<adaptive-detail> for a list with its detail, <split-panel> for panes that belong together, nested <adaptive-detail> with <home-label>, <display-switch>, a dialog for rarely used settings), what each element does on a phone (sidebar, panel toolbar, table with fixed-columns and hide-when-compact, form, window, split-panel, pdf, app bar, breadcrumb), where commands on the selected object belong, and how to check a page at 390 x 844.
+description: Read before composing the first page of an application in a .view.xml, and before reviewing existing pages for a phone - which element a page is built from so that it works on a phone and on a wide screen (<adaptive-detail> for a list with its detail, <split-panel> for panes that belong together, nested <adaptive-detail> with <home-label>, <display-switch>, <display-class-channel> for a script that needs the display class, a dialog for rarely used settings), what each element does on a phone (sidebar, panel toolbar, table with fixed-columns and hide-when-compact, form, window, split-panel, pdf, app bar, breadcrumb), where commands on the selected object belong, and how to check a page at 390 x 844.
 order: 12
 ---
 
@@ -9,7 +9,21 @@ A page of the view layer works on a phone and on a wide screen without a second 
 
 ## The display classes
 
-A browser window up to 768 px wide has the display class `COMPACT` (a phone), a wider one `REGULAR`. Every browser window has its own class, whether its view contains an `<app-shell>` or not: the application, the help window, a panel in a window of its own, a login page. The page reports the class to the server when it loads and whenever the window crosses the breakpoint (`display-class-report.ts`, `DisplayClass`), and the elements switch their presentation. For the style sheets, the root element of every page carries the class as `data-tl-display="compact"` or `"regular"`, so a table, a calendar or a breadcrumb looks the same in the application, in a dialog and in a window without shell. Until the first report of a new window has arrived, the server builds the wide presentation; a reload starts with the class the window had. Only the width counts: a phone held sideways (844 x 390) is `REGULAR` and shows the wide presentation, with the sidebar beside the content.
+A browser window up to 768 px wide has the display class `compact` (a phone), a wider one `regular`. Every browser window has its own class, whether its view contains an `<app-shell>` or not: the application, the help window, a panel in a window of its own, a login page. The page reports the class to the server when it loads and whenever the window crosses the breakpoint (`display-class-report.ts`, `DisplayClass`), and the elements switch their presentation. For the style sheets, the root element of every page carries the class as `data-tl-display="compact"` or `"regular"`, so a table, a calendar or a breadcrumb looks the same in the application, in a dialog and in a window without shell. Until the first report of a new window has arrived, the server builds the wide presentation; a reload starts with the class the window had. Only the width counts: a phone held sideways (844 x 390) is `regular` and shows the wide presentation, with the sidebar beside the content.
+
+A script asks for the class through a channel, `<display-class-channel name="display"/>` in the `<channels>` of the view: it holds the text `"compact"` or `"regular"`, the words of `<display-switch>` and of the style sheets, and follows the window. So a value may depend on the class while the content stays the same - its opened nodes, its cursor, the input in a field:
+
+```xml
+<channels>
+	<display-class-channel name="display"/>
+	<derived-channel name="hint"
+		expr="$display == 'compact' ? 'Tap an entry to open it.' : 'Select an entry.'"
+		inputs="display"
+	/>
+</channels>
+```
+
+See [the channel](doc:view-layer/channels#the-display-class-of-the-window-display-class-channel) for which window it names in a dialog or a panel in a window of its own.
 
 Independent of the width, a device whose only pointer is a finger (the media query `(hover: none) and (pointer: coarse)`) gets touch targets of at least 44 px: buttons, links, the cells of the selection column, menu and sidebar items, tabs, segments, calendar days, the handles of a split panel and the headings of a table can be hit with a finger, also where they are drawn smaller. A mouse and a trackpad keep the dense presentation.
 
@@ -24,6 +38,7 @@ Independent of the width, a device whose only pointer is a finger (the media que
 | A form with a preview (a PDF, a picture, a document) | A `<split-panel>` inside the `<detail>`: beside the form on a wide screen, below it on a phone. |
 | Rarely used properties of the selected object | A command in the toolbar of the list that opens a [`<window>`](doc:view-layer/layout#the-frame-of-a-dialog-window), not more fields in the form. On a phone the window takes the whole screen. |
 | Another arrangement per display class | [`<display-switch>`](doc:view-layer/navigation#different-arrangements-per-display-class-display-switch). |
+| The same content, where only a value depends on the display class (which entry is marked, a text) | [`<display-class-channel>`](doc:view-layer/channels#the-display-class-of-the-window-display-class-channel) as input of a `<derived-channel>`: the content is not built anew. |
 
 The deciding question for a page with two panes is whether the second pane matters before something is selected in the first. If not, it is a detail, and `<adaptive-detail>` gives each side the whole screen of a phone. A `<split-panel>` around a list and its detail shows both below each other on a phone: the user scrolls past the whole list to reach the detail, and the detail shows "nothing selected" until then.
 

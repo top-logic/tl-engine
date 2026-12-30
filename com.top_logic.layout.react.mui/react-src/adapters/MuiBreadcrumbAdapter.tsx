@@ -1,4 +1,4 @@
-import { React, useTLState, useTLCommand, useI18N, rootClassName, useDisplayClass, ThemeIcon } from 'tl-react-bridge';
+import { React, useTLState, useTLCommand, useI18N, rootClassName, useDisplayClass, ThemeIcon, wayBackProps } from 'tl-react-bridge';
 import type { TLCellProps, BreadcrumbStateJson } from 'tl-react-bridge';
 import Breadcrumbs from '@mui/material/Breadcrumbs';
 import Link from '@mui/material/Link';
@@ -35,7 +35,8 @@ const BACK_ICON = 'css:fa-solid fa-chevron-left';
  *
  * <p>In the compact display class ({@link useDisplayClass}, a phone) the trail shows only the way back, as
  * TLBreadcrumb does: the `Link` to the item before the last, led by a back glyph and at least a touch target
- * ({@link TOUCH_TARGET}) large. A trail of a single item has no way back and renders nothing there.</p>
+ * ({@link TOUCH_TARGET}) large. A trail of a single item has no way back: only a hidden element
+ * remains, whose mark ({@link wayBackProps}) tells the design system to leave out the row the trail stands in.</p>
  *
  * <p>The separator is the one of MUI. Like TLBreadcrumb, the trail shows every item in the regular display class:
  * MUI's collapsing of a long trail is switched off. Like TLBreadcrumb, the trail does not wrap and never
@@ -95,14 +96,15 @@ const MuiBreadcrumbAdapter: React.FC<TLCellProps> = ({ controlId }) => {
   }
 
   const items = state.items ?? [];
+  const wayBack = wayBackProps(items.length);
 
   if (compact) {
     const parent = items[items.length - 2];
     if (parent === undefined) {
-      return null;
+      return <div id={controlId} className={rootClassName(state)} {...wayBack} hidden />;
     }
     return (
-      <Breadcrumbs id={controlId} className={rootClassName(state)} sx={BACK_TRAIL} aria-label={i18n['js.breadcrumb.label']}>
+      <Breadcrumbs id={controlId} className={rootClassName(state)} sx={BACK_TRAIL} aria-label={i18n['js.breadcrumb.label']} {...wayBack}>
         <Link component="button" type="button" variant="body2" underline="hover" color="inherit" sx={BACK_LINK}
           onClick={() => navigate(parent.id)}>
           <ThemeIcon encoded={BACK_ICON} className={ICON_WITH_LABEL_CLASS} />
@@ -113,7 +115,7 @@ const MuiBreadcrumbAdapter: React.FC<TLCellProps> = ({ controlId }) => {
   }
 
   return (
-    <Breadcrumbs id={controlId} className={rootClassName(state)} maxItems={Math.max(items.length, 1)} sx={ONE_LINE_TRAIL} aria-label={i18n['js.breadcrumb.label']}>
+    <Breadcrumbs id={controlId} className={rootClassName(state)} maxItems={Math.max(items.length, 1)} sx={ONE_LINE_TRAIL} aria-label={i18n['js.breadcrumb.label']} {...wayBack}>
       {items.map((item, index) => (index === items.length - 1
         ? (
           <Typography key={item.id} variant="body2" color="textPrimary" aria-current="page" noWrap>

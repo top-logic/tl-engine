@@ -23,6 +23,7 @@ import com.top_logic.model.search.expr.config.operations.RequiresOperation;
 import com.top_logic.model.search.expr.config.operations.ScriptPrefix;
 import com.top_logic.model.search.expr.config.operations.TLScriptFunctions;
 import com.top_logic.util.Resources;
+import com.top_logic.util.TLCollator;
 
 /**
  * TL-Script functions about the application services (runtime modules): what a view administering
@@ -131,7 +132,7 @@ public class ServiceFunctions extends TLScriptFunctions {
 		if (byOrder != 0) {
 			return byOrder;
 		}
-		return Integer.signum(String.valueOf(left).compareTo(String.valueOf(right)));
+		return Integer.signum(TLCollator.current().compare(left, right));
 	}
 
 	/**

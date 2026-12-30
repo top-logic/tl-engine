@@ -5,10 +5,12 @@
  */
 package test.com.top_logic.layout.view.table;
 
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
@@ -37,7 +39,9 @@ import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLEnumeration;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.config.annotation.UnorderedEnum;
 import com.top_logic.model.impl.TLModelImpl;
+import com.top_logic.model.impl.TransientObjectFactory;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.model.util.TLModelUtil;
@@ -50,6 +54,7 @@ import com.top_logic.table.MatchCounts;
 import com.top_logic.table.NamedFilter;
 import com.top_logic.table.NamedFilterStore;
 import com.top_logic.table.Option;
+import com.top_logic.table.SortColumn;
 import com.top_logic.table.SortSpec;
 import com.top_logic.table.TableId;
 import com.top_logic.table.TableView;
@@ -113,6 +118,57 @@ public class TestObjectValueFilter extends AbstractModelAccessTest {
 
 		view.filter(PROJECTS, new ColumnFilterState(ColumnFilter.KIND_TEXT, TextFilterState.contains("other"), true));
 		assertEquals("The inverted text kind.", List.of(_project, _project), data(view));
+	}
+
+	/**
+	 * A column over objects sorts and lists them by their labels in the language of the user.
+	 */
+	public void testObjectsSortInLanguage() throws Exception {
+		List<Object> projects = new ArrayList<>();
+		for (String name : List.of("Zoo", "Öl", "Ärzte", "Bank", "Arzt", "apfel")) {
+			TLObject project = TransientObjectFactory.INSTANCE.createObject(type(PROJECT));
+			project.tUpdateByName(NAME, name);
+			projects.add(project);
+		}
+		List<Column<Object, ?>> columns = List.of(column());
+		for (Locale locale : List.of(Locale.GERMAN, Locale.ENGLISH)) {
+			executeInLocale(locale, () -> {
+				List<String> expected = List.of("apfel", "Arzt", "Ärzte", "Bank", "Öl", "Zoo");
+				ListRowSource<Object> source = new ListRowSource<>(projects, columns);
+				assertEquals(expected, names(source.matchCounts(PROJECTS, ColumnFilter.KIND_VALUES).values()));
+
+				TableView<Object> view = DefaultTableView.create(columns, source);
+				view.sort(new SortSpec(List.of(new SortColumn(PROJECTS, true))));
+				assertEquals(expected, names(data(view)));
+				view.sort(new SortSpec(List.of(new SortColumn(PROJECTS, false))));
+				assertEquals(List.of("Zoo", "Öl", "Bank", "Ärzte", "Arzt", "apfel"), names(data(view)));
+			});
+		}
+	}
+
+	/**
+	 * The values within a cell holding several are arranged in the current language, also after the
+	 * column was used in another one that places "Ä" after "Z".
+	 */
+	public void testValuesOfCellFollowLanguageChange() throws Exception {
+		TLModule module = TLModelUtil.addModule(new TLModelImpl(), "test.cellLanguage");
+		TLEnumeration places = TLModelUtil.addEnumeration(module, "Place");
+		TLModelUtil.addClassifier(places, "Zoo");
+		TLModelUtil.addClassifier(places, "Ärzte");
+		TLModelUtil.addClassifier(places, "Arzt");
+		places.setAnnotation(TypedConfiguration.newConfigItem(UnorderedEnum.class));
+		Column<Object, ?> column = ColumnProviderService.getInstance().createColumn("places", ResKey.text("Places"),
+			ColumnType.of(places, true), Function.identity());
+		Object cell = Set.copyOf(places.getClassifiers());
+
+		executeInLocale(Locale.GERMAN, () -> assertEquals("Arzt, Ärzte, Zoo", column.searchText(cell)));
+		executeInLocale(Locale.forLanguageTag("sv"),
+			() -> assertEquals("Arzt, Zoo, Ärzte", column.searchText(cell)));
+		executeInLocale(Locale.GERMAN, () -> assertEquals("Arzt, Ärzte, Zoo", column.searchText(cell)));
+	}
+
+	private static List<Object> names(List<Object> objects) {
+		return objects.stream().map(object -> ((TLObject) object).tValueByName(NAME)).toList();
 	}
 
 	/** A cell of several objects matches if one of them is selected. */

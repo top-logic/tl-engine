@@ -6,7 +6,6 @@
 package com.top_logic.layout.view.admin.monitor;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.function.Function;
 
@@ -30,6 +29,7 @@ import com.top_logic.table.impl.DefaultColumn;
 import com.top_logic.table.impl.DefaultTableView;
 import com.top_logic.table.impl.ListRowSource;
 import com.top_logic.util.Resources;
+import com.top_logic.util.TLCollator;
 
 /**
  * Read-only table of the live JVM threads (a snapshot taken at render time), one row per
@@ -122,7 +122,7 @@ public class ThreadTable implements UIElement {
 		return DefaultColumn.<Thread, String> builder(id, value)
 			.label(label)
 			.renderer(CellContent::text)
-			.sort(() -> Comparator.<String> naturalOrder())
+			.sort(TLCollator::newCachingInstance)
 			.filter(new TextColumnFilter<>(text -> text))
 			.width(width)
 			.build();

@@ -87,6 +87,7 @@ import com.top_logic.tool.boundsec.BoundRole;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.tool.boundsec.wrap.BoundedRole;
 import com.top_logic.util.Resources;
+import com.top_logic.util.TLCollator;
 
 /**
  * Table of the model based access definition, one row per analyzed type with the roles that may
@@ -1456,7 +1457,7 @@ public class SecurityCoverageTable implements UIElement {
 		return DefaultColumn.<Object, String> builder(id, value)
 			.label(label)
 			.renderer(CellContent::text)
-			.sort(() -> Comparator.<String> naturalOrder())
+			.sort(TLCollator::newCachingInstance)
 			.filter(new TextColumnFilter<>(t -> t))
 			.width(width)
 			.build();

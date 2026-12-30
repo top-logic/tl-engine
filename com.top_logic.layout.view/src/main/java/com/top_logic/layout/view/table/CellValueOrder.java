@@ -7,11 +7,13 @@ package com.top_logic.layout.view.table;
 
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.Locale;
 
 import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.react.control.select.ValueOrder;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.SelectControlProvider;
+import com.top_logic.util.TLContext;
 
 /**
  * Arranges the values of the cells of a column as the cell displays them, for everything that stands
@@ -21,7 +23,8 @@ import com.top_logic.layout.view.form.SelectControlProvider;
  * <p>
  * The order is the one of {@link FieldControlService#valueOrder(ColumnType)}, applied by
  * {@link ValueOrder#sorted(Collection, Comparator)}. It is determined when the first cell holding
- * several values is arranged.
+ * several values is arranged, and again after a change of the user's language, in which it compares
+ * labels.
  * </p>
  */
 class CellValueOrder {
@@ -32,7 +35,10 @@ class CellValueOrder {
 
 	private Comparator<?> _order;
 
-	private boolean _orderKnown;
+	/**
+	 * The language {@link #_order} was determined for, {@code null} if it is not yet determined.
+	 */
+	private Locale _orderLocale;
 
 	/**
 	 * Creates a {@link CellValueOrder}.
@@ -67,10 +73,11 @@ class CellValueOrder {
 	}
 
 	private Comparator<?> order() {
-		if (!_orderKnown) {
+		Locale locale = TLContext.getLocale();
+		if (!locale.equals(_orderLocale)) {
 			Comparator<?> order = FieldControlService.valueOrder(_type);
 			_order = _labels == null ? order : SelectControlProvider.withLabels(order, _labels);
-			_orderKnown = true;
+			_orderLocale = locale;
 		}
 		return _order;
 	}

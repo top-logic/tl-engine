@@ -38,6 +38,7 @@ import com.top_logic.table.filter.TextColumnFilter;
 import com.top_logic.table.impl.DefaultColumn;
 import com.top_logic.table.impl.DefaultTableView;
 import com.top_logic.table.impl.ListRowSource;
+import com.top_logic.util.TLCollator;
 
 /**
  * Renders a script evaluation result as a table whose columns are derived from the result and
@@ -274,7 +275,7 @@ public class ScriptResultControl extends ReactPanelControl {
 		return DefaultColumn.<R, String> builder(RESULT_COLUMN, label)
 			.label(I18NConstants.SCRIPT_RESULT_COLUMN)
 			.renderer(CellContent::text)
-			.sort(() -> Comparator.<String> naturalOrder())
+			.sort(TLCollator::newCachingInstance)
 			.filter(new TextColumnFilter<>(text -> text))
 			.build();
 	}
@@ -301,7 +302,8 @@ public class ScriptResultControl extends ReactPanelControl {
 			return new ComputedContentColumn<>(builder.build());
 		}
 		return builder
-			.sort(ColumnProviderService.cellSort(() -> Comparator.comparing(ColumnProviderService::label)))
+			.sort(ColumnProviderService.cellSort(
+				() -> Comparator.comparing(ColumnProviderService::label, TLCollator.newCachingInstance())))
 			.filter(new TextColumnFilter<>(ColumnProviderService::label))
 			.build();
 	}

@@ -24,6 +24,7 @@ import com.top_logic.element.boundsec.manager.coverage.TypeGrants.Cell;
 import com.top_logic.element.boundsec.manager.coverage.TypeGrants.Row;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.layout.view.admin.SecurityGrantFunctions;
+import com.top_logic.layout.view.channel.InputValues;
 import com.top_logic.layout.view.command.CommandCliqueService;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
@@ -76,9 +77,12 @@ public class TestSingletonGrants extends AbstractModelAccessTest {
 		assertFalse(grants.getCell(new Row(null, root(), role(ROLE_OTHER)),
 			operation(FunctionOperations.EXTERNAL_COMMUNICATION)).granted());
 
-		assertEquals(Boolean.TRUE, SecurityGrantFunctions.granted(grants, communicator,
+		assertEquals(Boolean.TRUE, SecurityGrantFunctions.granted(inputs(grants), communicator,
 			operation(FunctionOperations.EXTERNAL_COMMUNICATION)));
-		assertSame(root(), SecurityGrantFunctions.part(grants, communicator));
+		assertNull("The user must not discover the security root.",
+			SecurityGrantFunctions.part(inputs(grants), communicator));
+		becomeUser(_root);
+		assertSame(root(), SecurityGrantFunctions.part(inputs(grants), communicator));
 	}
 
 	public void testSingletonRowsAreReadOnly() throws Exception {
@@ -87,7 +91,7 @@ public class TestSingletonGrants extends AbstractModelAccessTest {
 		BoundCommandGroup communication = operation(FunctionOperations.EXTERNAL_COMMUNICATION);
 
 		assertFalse(grants.isEditable(communicator, communication));
-		assertFalse(SecurityGrantFunctions.editable(grants, communicator, communication));
+		assertFalse(SecurityGrantFunctions.editable(inputs(grants), communicator, communication));
 		try {
 			grants.setGranted(communicator, communication, false);
 			fail("The grant on a singleton must not be changed.");
@@ -103,7 +107,7 @@ public class TestSingletonGrants extends AbstractModelAccessTest {
 
 		assertFalse("An operation declared for the singleton cannot be granted on the type.",
 			grants.getCell(typeRow, operation(FunctionOperations.EXTERNAL_COMMUNICATION)).applies());
-		assertNull(SecurityGrantFunctions.granted(grants, typeRow,
+		assertNull(SecurityGrantFunctions.granted(inputs(grants), typeRow,
 			operation(FunctionOperations.EXTERNAL_COMMUNICATION)));
 	}
 
@@ -113,7 +117,7 @@ public class TestSingletonGrants extends AbstractModelAccessTest {
 		for (String id : List.of(FunctionOperations.ADMINISTRATION, FunctionOperations.EXTERNAL_COMMUNICATION)) {
 			BoundCommandGroup operation = operation(id);
 			assertTrue(id, grants.isSingletonOperation(operation));
-			ResKey label = SecurityGrantFunctions.operationLabel(grants, operation);
+			ResKey label = SecurityGrantFunctions.operationLabel(inputs(grants), operation);
 			for (Locale locale : List.of(Locale.ENGLISH, Locale.GERMAN)) {
 				Resources resources = Resources.getInstance(locale);
 				String description = resources.getString(
@@ -131,7 +135,7 @@ public class TestSingletonGrants extends AbstractModelAccessTest {
 
 		assertFalse(grants.isSingletonOperation(read));
 		Resources resources = Resources.getInstance(Locale.ENGLISH);
-		String tooltip = resources.getString(SecurityGrantFunctions.operationLabel(grants, read).tooltip());
+		String tooltip = resources.getString(SecurityGrantFunctions.operationLabel(inputs(grants), read).tooltip());
 		String description = resources.getString(
 			com.top_logic.tool.boundsec.simple.I18NConstants.COMMAND_GROUP_NAMES.key(read.getID()).tooltip());
 		assertTrue(tooltip, tooltip.startsWith(description));
@@ -144,10 +148,10 @@ public class TestSingletonGrants extends AbstractModelAccessTest {
 
 		assertFalse(description.isEmpty());
 		assertEquals(description, communicator.getDescription());
-		assertEquals(description, SecurityGrantFunctions.roleTooltip(grants, new Row(null, root(), communicator)));
-		assertEquals(description, SecurityGrantFunctions.roleTooltip(grants, new Row(null, communicator)));
+		assertEquals(description, roleTooltip(grants, new Row(null, root(), communicator)));
+		assertEquals(description, roleTooltip(grants, new Row(null, communicator)));
 		assertNull("A role without a description that can be held has no tooltip.",
-			SecurityGrantFunctions.roleTooltip(grants, new Row(null, root(), role(ROLE_OTHER))));
+			roleTooltip(grants, new Row(null, root(), role(ROLE_OTHER))));
 	}
 
 	public void testDeclaredRoleHasDeclaredDescriptionInEveryLanguage() {
@@ -162,7 +166,7 @@ public class TestSingletonGrants extends AbstractModelAccessTest {
 				ResKeyUtil.getTranslation(communicator.getDescriptionKey(), locale));
 			assertEquals(text, session.withLocale(locale, communicator::getDescription));
 			assertEquals("The tooltip is in the language of the user.", text, session.withLocale(locale,
-				() -> SecurityGrantFunctions.roleTooltip(grants, new Row(null, root(), communicator))));
+				() -> roleTooltip(grants, new Row(null, root(), communicator))));
 		}
 		assertFalse(ResKeyUtil.getTranslation(declared, Locale.ENGLISH)
 			.equals(ResKeyUtil.getTranslation(declared, Locale.GERMAN)));
@@ -198,9 +202,19 @@ public class TestSingletonGrants extends AbstractModelAccessTest {
 		throw new AssertionError("No declaration of the role '" + roleName + "'.");
 	}
 
+	/** Without a selected type, the page has no grants and reads none of them. */
+	public void testNoSelectedType() {
+		assertNull(grants(null));
+		InputValues none = inputs(null);
+		assertNull(SecurityGrantFunctions.info(none));
+		assertFalse(SecurityGrantFunctions.hasOwn(none));
+		assertEquals(List.of(), SecurityGrantFunctions.rows(none));
+		assertEquals(List.of(), SecurityGrantFunctions.operations(none));
+	}
+
 	public void testTypeWithoutSingletonRightsIsUnchanged() {
 		TLClass project = (TLClass) TLModelUtil.findType(MODULE + ":" + PROJECT);
-		TypeGrants grants = SecurityGrantFunctions.of(project);
+		TypeGrants grants = grants(project);
 
 		assertTrue(grants.getSingletons().isEmpty());
 		assertTrue(grants.getRows().stream().allMatch(row -> row.singleton() == null));
@@ -208,7 +222,19 @@ public class TestSingletonGrants extends AbstractModelAccessTest {
 	}
 
 	private static TypeGrants rootGrants() {
-		return SecurityGrantFunctions.of((TLClass) root().tType());
+		return grants((TLClass) root().tType());
+	}
+
+	private static TypeGrants grants(TLClass type) {
+		return SecurityGrantFunctions.of(InputValues.of(List.of(SecurityGrantFunctions.SELECTED_TYPE), type));
+	}
+
+	private static InputValues inputs(TypeGrants grants) {
+		return InputValues.of(List.of(SecurityGrantFunctions.GRANTS), grants);
+	}
+
+	private static String roleTooltip(TypeGrants grants, Row row) {
+		return SecurityGrantFunctions.roleTooltip(inputs(grants), row, row.role());
 	}
 
 	private static TLObject root() {

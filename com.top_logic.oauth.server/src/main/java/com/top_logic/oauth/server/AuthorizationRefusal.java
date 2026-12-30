@@ -142,6 +142,45 @@ public enum AuthorizationRefusal {
 	}
 
 	/**
+	 * The message telling the person why an authorization request is refused, from the parameters
+	 * of the refusal page.
+	 *
+	 * @param reason
+	 *        The {@link #name() reason}, from the query parameter
+	 *        {@link OAuthAuthorizationServer#REASON_PARAMETER}.
+	 * @param detail
+	 *        The value the message names, from the query parameter
+	 *        {@link OAuthAuthorizationServer#DETAIL_PARAMETER}.
+	 * @return The message naming the reason; a general message if the reason is unknown. For a
+	 *         {@link #REJECTED_CLIENT rejected client ID metadata document}, the message names why
+	 *         it was rejected, as long as the server remembers it.
+	 *
+	 * @see #message(String)
+	 * @see OAuthAuthorizationServer#refusalReason(String)
+	 */
+	public static ResKey messageFor(String reason, String detail) {
+		AuthorizationRefusal refusal = fromName(reason);
+		return refusal == null ? I18NConstants.REFUSAL_UNKNOWN_REASON : refusal.message(detail);
+	}
+
+	/**
+	 * The hint telling the person what to do about a refused authorization request, from the
+	 * parameters of the refusal page.
+	 *
+	 * @param reason
+	 *        See {@link #messageFor(String, String)}.
+	 * @param detail
+	 *        See {@link #messageFor(String, String)}.
+	 * @return The hint what to do; the hint to start the sign-in again if the reason is unknown.
+	 *
+	 * @see #hint(String)
+	 */
+	public static ResKey hintFor(String reason, String detail) {
+		AuthorizationRefusal refusal = fromName(reason);
+		return refusal == null ? I18NConstants.REFUSAL_HINT_RETRY : refusal.hint(detail);
+	}
+
+	/**
 	 * The refusal with the given {@link #name()}.
 	 *
 	 * @return The refusal, or <code>null</code> if there is none with that name.

@@ -108,7 +108,8 @@ public interface RoutingParticipant {
 	 * reads the parameters it declares and ignores the rest, because a query parameter names its
 	 * meaning itself instead of being placed by its position, and one URL carries the parameters of
 	 * everything the display shows. A parameter the URL does not carry says nothing about the value
-	 * behind it, which therefore stays what the view establishes.
+	 * behind it, which therefore stays what the view establishes - only a value an earlier URL
+	 * delivered is given up, see {@link #resetQuery(Map)}.
 	 * </p>
 	 *
 	 * <p>
@@ -120,6 +121,29 @@ public interface RoutingParticipant {
 	 */
 	default void activateQuery(Map<String, String> query) {
 		// Nothing to take up: the state of this participant is named by the path.
+	}
+
+	/**
+	 * Gives up what an earlier URL {@link #activateQuery(Map) delivered} for a query parameter the
+	 * URL being adopted does not carry.
+	 *
+	 * <p>
+	 * Called by {@link RouteManager#finishAdoption()} on every registered participant, once the
+	 * display has taken up the URL and did not refuse it. A display is kept when its window moves to
+	 * another URL of the same page, so the value of the earlier URL would otherwise be displayed
+	 * under a URL that does not name it. A value the view established itself, or the user chose, is
+	 * no value of a URL and stands.
+	 * </p>
+	 *
+	 * <p>
+	 * The default gives up nothing, which is what a participant does whose state is a path segment.
+	 * </p>
+	 *
+	 * @param query
+	 *        The query parameters of the URL adopted, decoded, empty for a URL without a query.
+	 */
+	default void resetQuery(Map<String, String> query) {
+		// Nothing to give up: the state of this participant is named by the path.
 	}
 
 	/**

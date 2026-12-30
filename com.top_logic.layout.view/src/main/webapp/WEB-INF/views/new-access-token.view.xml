@@ -15,7 +15,7 @@
 		<channel name="model"/>
 		<!-- The chosen permissions, as offered by accessTokenPermissions(). -->
 		<channel name="permissions"
-			init="accessTokenPreselectedPermissions()"
+			init="com.top_logic.layout.view.accesstoken.NewAccessTokenPage#preselectedPermissions"
 		/>
 	</channels>
 	<window

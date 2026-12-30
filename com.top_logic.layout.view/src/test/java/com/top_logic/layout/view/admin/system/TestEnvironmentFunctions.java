@@ -20,6 +20,7 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
+import com.top_logic.basic.AliasDefinition;
 import com.top_logic.basic.AliasManager;
 import com.top_logic.basic.AliasSource;
 import com.top_logic.basic.io.BinaryContent;
@@ -27,6 +28,7 @@ import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResourcesModule;
+import com.top_logic.layout.view.channel.InputValues;
 import com.top_logic.util.Resources;
 import com.top_logic.util.monitor.ProtectedNames;
 
@@ -180,13 +182,33 @@ public class TestEnvironmentFunctions extends BasicTestCase {
 	}
 
 	public void testSectionOrder() {
-		String variables = EnvironmentFunctions.section(entry(EnvironmentSection.CONFIG_VARIABLE, BASE));
-		String arguments = EnvironmentFunctions.section(entry(EnvironmentSection.VM_ARGUMENT, "-Xmx1g"));
-		assertTrue(EnvironmentFunctions.sectionCompare(variables, arguments) < 0);
-		assertTrue(EnvironmentFunctions.sectionCompare(arguments, variables) > 0);
-		assertEquals(0.0, EnvironmentFunctions.sectionCompare(arguments, arguments));
-		assertTrue("Unknown label after all sections.", EnvironmentFunctions.sectionCompare(arguments, "unknown") < 0);
-		assertNull(EnvironmentFunctions.section(null));
+		String variables = EnvironmentPage.section(InputValues.NONE, entry(EnvironmentSection.CONFIG_VARIABLE, BASE));
+		String arguments = EnvironmentPage.section(InputValues.NONE, entry(EnvironmentSection.VM_ARGUMENT, "-Xmx1g"));
+		assertTrue(EnvironmentPage.sectionCompare(InputValues.NONE, variables, arguments) < 0);
+		assertTrue(EnvironmentPage.sectionCompare(InputValues.NONE, arguments, variables) > 0);
+		assertEquals(0, EnvironmentPage.sectionCompare(InputValues.NONE, arguments, arguments));
+		assertTrue("Unknown label after all sections.", EnvironmentPage.sectionCompare(InputValues.NONE, arguments, "unknown") < 0);
+	}
+
+	/** Two entries of the same name in different sections have different keys. */
+	public void testRowKey() {
+		EnvironmentEntry variable = entry(EnvironmentSection.ENVIRONMENT_VARIABLE, BASE_NAME);
+		EnvironmentEntry jndi = entry(EnvironmentSection.JNDI, BASE_NAME);
+		assertEquals(List.of(EnvironmentPage.section(InputValues.NONE, variable), BASE_NAME),
+			EnvironmentPage.rowKey(InputValues.NONE, variable));
+		assertFalse(EnvironmentPage.rowKey(InputValues.NONE, variable)
+			.equals(EnvironmentPage.rowKey(InputValues.NONE, jndi)));
+	}
+
+	/** Editing starts with the value of the variable, the one of a protected variable is not given out. */
+	public void testEditValue() {
+		assertNotNull(editValue(EnvironmentFunctions.variable(entry(EnvironmentSection.CONFIG_VARIABLE, BASE))));
+		assertNull(editValue(EnvironmentFunctions.variable(entry(EnvironmentSection.CONFIG_VARIABLE, SECRET))));
+		assertNull(editValue(null));
+	}
+
+	private static String editValue(AliasDefinition variable) {
+		return EnvironmentPage.editValue(InputValues.of(List.of(EnvironmentPage.VARIABLE), variable));
 	}
 
 	private String value(EnvironmentSection section, String name) {

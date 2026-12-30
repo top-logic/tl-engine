@@ -7,7 +7,7 @@
 	configuration variable of the entry (environmentVariable). The value is a value of the view
 	(value-input on the channel value), initialized with the stored value or, without one, the value
 	of the running configuration before references to other variables are expanded
-	(configVariableEditValue); a protected variable and an entry that is no configuration variable
+	(EnvironmentPage#editValue); a protected variable and an entry that is no configuration variable
 	never reach this dialog, since the opener does not offer setting them. The text above the input
 	names the variable and states that the value takes effect after a restart and is stored on this
 	node only. Save runs environmentStore with the entry and the value - a value that cannot be
@@ -17,6 +17,7 @@
 	closes the dialog.
 -->
 <view help="admin/system/environment">
+	<access-control operation="Administration"/>
 	<channels>
 		<channel name="entry"/>
 		<channel name="entries"/>
@@ -25,7 +26,7 @@
 			inputs="entry"
 		/>
 		<channel name="value"
-			init="configVariableEditValue($variable)"
+			init="com.top_logic.layout.view.admin.system.EnvironmentPage#editValue"
 			inputs="variable"
 		/>
 		<derived-channel name="info"

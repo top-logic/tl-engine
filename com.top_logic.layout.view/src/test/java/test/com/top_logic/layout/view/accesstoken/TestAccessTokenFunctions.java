@@ -40,7 +40,10 @@ import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.layout.view.accesstoken.AccessTokenFunctions;
+import com.top_logic.layout.view.accesstoken.NewAccessTokenPage;
+import com.top_logic.layout.view.channel.InputValues;
 import com.top_logic.layout.view.connection.ConnectionFunctions;
+import com.top_logic.layout.view.connection.ConnectionsPage;
 import com.top_logic.layout.view.accesstoken.I18NConstants;
 import com.top_logic.model.search.expr.config.ExprFormat;
 import com.top_logic.model.search.expr.config.SearchBuilder;
@@ -137,7 +140,7 @@ public class TestAccessTokenFunctions extends BasicTestCase {
 		assertEquals(List.of(PLAIN, SESSION), names(AccessTokenFunctions.permissions(I18NConstants.PERMISSION_CATEGORY_GENERAL)));
 		assertEquals(List.of(CATEGORIZED), names(AccessTokenFunctions.permissions(category)));
 		assertEquals(List.of(PLAIN, CATEGORIZED, SESSION), names(AccessTokenFunctions.permissions(null)));
-		assertEquals(List.of(PLAIN), names(AccessTokenFunctions.preselectedPermissions()));
+		assertEquals(List.of(PLAIN), names(NewAccessTokenPage.preselectedPermissions(InputValues.NONE)));
 	}
 
 	private static List<String> names(List<PermissionConfig> permissions) {
@@ -250,13 +253,19 @@ public class TestAccessTokenFunctions extends BasicTestCase {
 		assertEquals(owner, token.getConnectionOwner());
 		assertNotNull(token.getConnectionKind());
 		assertEquals(List.of(offered.getPermission(PLAIN), offered.getPermission(CATEGORIZED)),
-			ConnectionFunctions.permissions(token));
+			ConnectionsPage.permissions(InputValues.NONE, token));
 
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
 			token.setPermissions(PLAIN + AccessTokens.PERMISSION_SEPARATOR + "test-gone");
 			tx.commit();
 		}
-		assertEquals(List.of(offered.getPermission(PLAIN), "test-gone"), ConnectionFunctions.permissions(token));
+		assertEquals(List.of(offered.getPermission(PLAIN), "test-gone"), ConnectionsPage.permissions(InputValues.NONE, token));
+
+		assertEquals(token.revokeConsequence(), revokeConsequence(token));
+		assertEquals(token.revokeConsequence(), revokeConsequence(List.of(token)));
+		assertNull("Nothing is selected.", revokeConsequence(null));
+		assertNull("An account is no connection.", revokeConsequence(owner));
+		assertEquals("An account is no connection.", List.of(), ConnectionsPage.permissions(InputValues.NONE, owner));
 
 		actAs(stranger);
 		try {
@@ -278,6 +287,11 @@ public class TestAccessTokenFunctions extends BasicTestCase {
 		} catch (TopLogicException ex) {
 			assertEquals(com.top_logic.layout.view.connection.I18NConstants.ERROR_NOT_A_CONNECTION, ex.getErrorKey());
 		}
+	}
+
+	private static ResKey revokeConsequence(Object selected) {
+		return ConnectionsPage
+			.revokeConsequence(InputValues.of(List.of(ConnectionsPage.SELECTED_CONNECTION), selected));
 	}
 
 	/**

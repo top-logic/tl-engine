@@ -6,19 +6,22 @@
 package com.top_logic.dev.tools.model;
 
 import com.top_logic.base.config.i18n.Internationalized;
-import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.element.layout.meta.TLMetaModelUtil;
+import com.top_logic.layout.view.channel.InputValues;
 import com.top_logic.model.TLNamedPart;
-import com.top_logic.model.search.expr.config.operations.ScriptPrefix;
-import com.top_logic.model.search.expr.config.operations.SideEffectFree;
-import com.top_logic.model.search.expr.config.operations.TLScriptFunctions;
 
 /**
- * TL-Script functions reading what the application resources say about a part of the application
- * model, e.g. to edit it in a {@code <config-form>} of the model editor.
+ * The function of the view <code>admin/model/part-i18n.view.xml</code> of the model editor: what the
+ * application resources say about a part of the application model, to edit it in a
+ * <code>&lt;config-form&gt;</code>.
+ *
+ * @implNote The view references the public method (<code>class#method</code>). It does not check the
+ *           rights of the current user: the model editor is offered to an administrator only.
  */
-@ScriptPrefix("modelPart")
-public class ModelPartFunctions extends TLScriptFunctions {
+public class ModelPartFunctions {
+
+	/** Name of the input holding the module, type, attribute, reference or classifier. */
+	public static final String PART = "part";
 
 	/**
 	 * The label and description of a model part as stored in the application resources.
@@ -29,15 +32,13 @@ public class ModelPartFunctions extends TLScriptFunctions {
 	 * {@link ModelEditAction} in mode {@link ModelEditAction.Mode#UPDATE_I18N}.
 	 * </p>
 	 *
-	 * @param part
-	 *        A module, type, attribute, reference or classifier.
+	 * @param inputs
+	 *        The inputs of the view, of which {@link #PART} is read.
 	 * @return A new {@link Internationalized} configuration with the label and description of the
-	 *         given part, {@code null} for anything else.
+	 *         part, <code>null</code> if there is none.
 	 */
-	@Label("Label and description of a model part")
-	@SideEffectFree
-	public static Internationalized i18n(Object part) {
-		return part instanceof TLNamedPart named ? TLMetaModelUtil.loadI18NForPart(named) : null;
+	public static Internationalized i18n(InputValues inputs) {
+		return inputs.get(PART) instanceof TLNamedPart named ? TLMetaModelUtil.loadI18NForPart(named) : null;
 	}
 
 }

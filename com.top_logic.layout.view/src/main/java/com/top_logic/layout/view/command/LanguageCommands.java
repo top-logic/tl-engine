@@ -9,7 +9,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-import com.top_logic.base.context.TLSessionContext;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.SubSessionContext;
 import com.top_logic.basic.annotation.InApp;
@@ -27,10 +26,6 @@ import com.top_logic.layout.react.control.button.SimpleCommandModel;
 import com.top_logic.layout.react.control.overlay.DialogManager;
 import com.top_logic.layout.react.control.overlay.DirtyConfirmDialogControl;
 import com.top_logic.layout.react.dirty.StateHandler;
-import com.top_logic.layout.react.protocol.PageNavigationEvent;
-import com.top_logic.layout.react.servlet.SSEUpdateQueue;
-import com.top_logic.layout.react.window.ReactWindowRegistry;
-import com.top_logic.layout.react.window.WindowEntry;
 import com.top_logic.layout.view.RenderedView;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.util.LanguageFlags;
@@ -131,7 +126,7 @@ public class LanguageCommands implements ViewCommandSource {
 	/**
 	 * Stores the given language as the current user's preference and applies it to every window of
 	 * the session the user works in, see
-	 * {@link ReactWindowRegistry#updateLanguage(TLSessionContext, Person)}.
+	 * {@link ApplyRegionalSettingsAction}. A window showing a running job waits until the job has ended.
 	 *
 	 * <p>
 	 * Activating the language the account already has does nothing in a window displaying it: there
@@ -178,26 +173,6 @@ public class LanguageCommands implements ViewCommandSource {
 			tx.commit();
 		}
 
-		// A window renders in the locale it was entered with, so each one has to be told as well.
-		TLContext current = TLContext.getContext();
-		ReactWindowRegistry registry = context.getWindowRegistry();
-		TLSessionContext session = current == null ? null : current.getSessionContext();
-		if (registry != null && session != null) {
-			registry.updateLanguage(session, account);
-		}
-
-		WindowEntry window = registry == null ? null : registry.getWindow(context.getWindowName());
-		if (window != null && window.isRebuildRequested()) {
-			return;
-		}
-		// A display embedded in a page that is no window of the session itself, or that goes with its
-		// opener.
-		if (current != null) {
-			current.setCurrentLocale(Resources.findBestLocale(account));
-		}
-		SSEUpdateQueue queue = context.getSSEQueue();
-		if (queue != null) {
-			queue.enqueue(PageNavigationEvent.create());
-		}
+		ApplyRegionalSettingsAction.applyRegionalSettings(context, account);
 	}
 }

@@ -39,6 +39,13 @@ public class DisplayPDFControl extends ConstantControl<BinaryDataSource> {
 	public static final String PDF_CONTENT_TYPE = "application/pdf";
 
 	/**
+	 * Attribute of the frame telling the viewer in it the language of the user, read by the function
+	 * <code>services.form.DisplayPDFControl.setLanguage</code>. Without it, the viewer speaks the
+	 * language of the browser.
+	 */
+	public static final String LANGUAGE_ATTR = "data-viewer-language";
+
+	/**
 	 * {@link ControlProvider} for creation of an {@link Control} to display a PDF value of a
 	 * {@link FormField}.
 	 */
@@ -179,6 +186,7 @@ public class DisplayPDFControl extends ConstantControl<BinaryDataSource> {
 			out.endAttribute();
 			String pdfURL = _display.getPdfURL(context);
 			out.writeAttribute(SRC_ATTR, displayPdfURL(context, pdfURL).getURL());
+			out.writeAttribute(LANGUAGE_ATTR, context.getResources().getLocale().toLanguageTag());
 			out.writeAttribute(WIDTH_ATTR, "100%");
 			out.writeAttribute(HEIGHT_ATTR, "100%");
 			out.endBeginTag();

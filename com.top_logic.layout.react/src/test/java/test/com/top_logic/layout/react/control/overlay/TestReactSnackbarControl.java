@@ -213,6 +213,45 @@ public class TestReactSnackbarControl extends TestCase {
 		assertEquals("third", content(snackbar));
 	}
 
+	/** What waits for the messages runs once, after the last one is gone. */
+	public void testWhenMessagesClosed() {
+		ReactSnackbarControl snackbar = snackbar();
+		snackbar.attach();
+		int[] closed = new int[1];
+
+		snackbar.asErrorSink().whenMessagesClosed(() -> closed[0]++);
+		assertEquals("Nothing is shown.", 1, closed[0]);
+
+		snackbar.showHtml("first", Variant.INFO);
+		snackbar.showHtml("second", Variant.INFO);
+		snackbar.asErrorSink().whenMessagesClosed(() -> closed[0]++);
+		dismiss(snackbar, generation(snackbar));
+		assertEquals("The second message is still to be read.", 1, closed[0]);
+
+		dismiss(snackbar, generation(snackbar));
+		assertEquals(2, closed[0]);
+
+		snackbar.showHtml("third", Variant.INFO);
+		dismiss(snackbar, generation(snackbar));
+		assertEquals("Run once.", 2, closed[0]);
+	}
+
+	/** A message nobody sees, because the page is gone, is not waited for. */
+	public void testMessagesOfClosedPage() {
+		ReactSnackbarControl snackbar = snackbar();
+		snackbar.attach();
+		int[] closed = new int[1];
+		snackbar.showHtml("first", Variant.INFO);
+		snackbar.asErrorSink().whenMessagesClosed(() -> closed[0]++);
+
+		snackbar.detach();
+		assertEquals(1, closed[0]);
+
+		snackbar.showHtml("second", Variant.INFO);
+		snackbar.asErrorSink().whenMessagesClosed(() -> closed[0]++);
+		assertEquals(2, closed[0]);
+	}
+
 	private static int displayTime(String text) {
 		return ReactSnackbarControl.DEFAULT_DURATION
 			+ text.length() * ReactSnackbarControl.READING_TIME_PER_CHARACTER;

@@ -293,6 +293,16 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey DESIGNER_ADD_CHILD;
 
 	/**
+	 * @en View Designer
+	 */
+	public static ResKey DESIGNER_TITLE;
+
+	/**
+	 * @en View Designer: {0}
+	 */
+	public static ResKey1 DESIGNER_TITLE__VIEW;
+
+	/**
 	 * @en Remove
 	 */
 	public static ResKey DESIGNER_REMOVE;

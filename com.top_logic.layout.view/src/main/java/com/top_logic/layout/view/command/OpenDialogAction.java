@@ -369,7 +369,7 @@ public class OpenDialogAction extends InterruptibleViewAction {
 			mgr.openDialog(closeOnBackdrop, dialogControl, dialogContext.getDirtyChannel(), onClose);
 
 		if (handle != null) {
-			dialogScope.setHandle(handle);
+			dialogScope.opened(dialogControl, handle);
 
 			// A dialog whose command is still running has nothing to show the work in once it is
 			// gone, and no way to stop it: it stays until the command has settled.

@@ -5,7 +5,12 @@
  */
 package com.top_logic.layout.view;
 
+import java.util.List;
 import java.util.Locale;
+import java.util.TimeZone;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -27,15 +32,18 @@ import com.top_logic.base.accesscontrol.SessionService;
 import com.top_logic.base.context.TLSessionContext;
 import com.top_logic.basic.sched.SchedulerService;
 import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.layout.ContentHandlersRegistry;
+import com.top_logic.layout.basic.fragments.Fragments;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.common.ReactTextControl;
+import com.top_logic.layout.react.control.overlay.ReactSnackbarControl;
 import com.top_logic.layout.react.dirty.DirtyChannel;
 import com.top_logic.layout.react.dirty.StateHandler;
 import com.top_logic.layout.react.resource.ClientResources;
@@ -44,7 +52,10 @@ import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.react.window.WindowEntry;
 import com.top_logic.layout.react.window.WindowName;
 import com.top_logic.layout.react.window.WindowOptions;
+import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.command.I18NConstants;
+import com.top_logic.layout.view.job.JobRunner;
+import com.top_logic.layout.view.job.JobState;
 import com.top_logic.util.CachePolicy;
 import com.top_logic.util.Resources;
 
@@ -53,7 +64,7 @@ import com.top_logic.util.Resources;
  * the language: content and title are built anew, unless the window holds unsaved changes the user
  * has not decided about.
  *
- * @see ReactWindowRegistry#updateLanguage(TLSessionContext, Person)
+ * @see ReactWindowRegistry#applyRegionalSettings(TLSessionContext, Person)
  */
 public class TestWindowLanguage extends BasicTestCase {
 
@@ -77,6 +88,12 @@ public class TestWindowLanguage extends BasicTestCase {
 
 	/** The channel of the view context the content of the window was built in last. */
 	private DirtyChannel _dirty;
+
+	/** The context the content of the window was built in last. */
+	private ViewContext _content;
+
+	/** How long a test waits for a job, in milliseconds. */
+	private static final long PATIENCE = 20_000;
 
 	@Override
 	protected void setUp() throws Exception {
@@ -204,14 +221,148 @@ public class TestWindowLanguage extends BasicTestCase {
 		assertTrue(entry(_opener.getWindowName()).isRebuildRequested());
 	}
 
+	/**
+	 * Tests that a window showing a running job keeps its page and its language, also when the user
+	 * reloads it, and is built anew once the job has ended and its message is closed.
+	 */
+	public void testWindowWithRunningJobWaits() throws Exception {
+		String window = open(new WindowOptions().setTitleKey(TITLE));
+		load(window);
+		ReactControl english = entry(window).getRootControl();
+		CountDownLatch mayEnd = new CountDownLatch(1);
+		DefaultViewChannel job = startJob(window, mayEnd);
+		int pending = entry(window).getQueue().pendingEventCount();
+
+		switchTo(Locale.GERMAN);
+
+		assertEquals("Not told to reload.", pending, entry(window).getQueue().pendingEventCount());
+		String kept = load(window);
+		assertDisplays(Locale.ENGLISH, kept);
+		assertFalse("Nothing is asked.", kept.contains(ViewServlet.REFUSED_LOAD_ATTR));
+		assertSame(english, entry(window).getRootControl());
+		assertEquals(Locale.ENGLISH.getLanguage(),
+			_session.getSubSession(window).getCurrentLocale().getLanguage());
+
+		mayEnd.countDown();
+		await(() -> !entry(window).isWorkRunning());
+		assertTrue(((JobState) job.get()).isFinished());
+		assertTrue("The message about the result is shown.", snackbar(window).scriptingVisible());
+		assertTrue(entry(window).isRebuildHeld());
+		pending = entry(window).getQueue().pendingEventCount();
+		assertEquals(Locale.ENGLISH.getLanguage(),
+			_session.getSubSession(window).getCurrentLocale().getLanguage());
+
+		snackbar(window).hide();
+		assertFalse(entry(window).isRebuildHeld());
+		assertTrue("Told to reload.", entry(window).getQueue().pendingEventCount() > pending);
+		assertDisplays(Locale.GERMAN, load(window));
+		assertTrue(english.isDisposed());
+	}
+
+	/**
+	 * Tests that a reload by the user after the end of the job builds the window anew, whether its
+	 * message was closed or not, and only once.
+	 */
+	public void testReloadAfterJob() throws Exception {
+		String window = open(new WindowOptions().setTitleKey(TITLE));
+		load(window);
+		CountDownLatch mayEnd = new CountDownLatch(1);
+		startJob(window, mayEnd);
+		switchTo(Locale.GERMAN);
+		mayEnd.countDown();
+		await(() -> !entry(window).isWorkRunning());
+
+		assertDisplays(Locale.GERMAN, load(window));
+		ReactControl german = entry(window).getRootControl();
+		assertFalse(entry(window).isRebuildRequested());
+		assertEquals("Hiding the message of the former page is the only event: the page is not loaded a second time.",
+			1, entry(window).getQueue().pendingEventCount());
+
+		load(window);
+		assertSame(german, entry(window).getRootControl());
+	}
+
+	/**
+	 * Tests that a job changes nothing for a window whose settings stay as they are.
+	 */
+	public void testJobWithoutChange() throws Exception {
+		String window = open(new WindowOptions());
+		load(window);
+		ReactControl displayed = entry(window).getRootControl();
+		CountDownLatch mayEnd = new CountDownLatch(1);
+		DefaultViewChannel job = startJob(window, mayEnd);
+		mayEnd.countDown();
+		await(() -> ((JobState) job.get()).isFinished());
+
+		load(window);
+		assertSame(displayed, entry(window).getRootControl());
+	}
+
+	/**
+	 * Tests that a window with unsaved changes and a running job asks about the changes only after the
+	 * job, and goes on with all its former settings until they are settled.
+	 */
+	public void testUnsavedChangesBesideJob() throws Exception {
+		String window = open(new WindowOptions().setTitleKey(TITLE));
+		load(window);
+		TimeZone zone = _session.getSubSession(window).getCurrentTimeZone();
+		CountDownLatch mayEnd = new CountDownLatch(1);
+		startJob(window, mayEnd);
+		_dirty.updateState(new Unsaved(), true);
+		switchTo(Locale.GERMAN);
+
+		assertFalse(load(window).contains(ViewServlet.REFUSED_LOAD_ATTR));
+
+		mayEnd.countDown();
+		await(() -> !entry(window).isWorkRunning());
+		_session.getSubSession(window).setCurrentTimeZone(TimeZone.getTimeZone("Asia/Tokyo"));
+		String asked = load(window);
+		assertTrue(asked, asked.contains(ViewServlet.REFUSED_LOAD_ATTR));
+		assertDisplays(Locale.ENGLISH, asked);
+		assertEquals("The time zone of the page.", zone, _session.getSubSession(window).getCurrentTimeZone());
+	}
+
+	/**
+	 * Starts a job in the given window that ends once it may, with a message about its result.
+	 */
+	private DefaultViewChannel startJob(String window, CountDownLatch mayEnd) {
+		DefaultViewChannel channel = new DefaultViewChannel("job");
+		ThreadContextManager.inContext(_session.getSubSession(window), () -> {
+			new JobRunner(_content, channel, List.of(), false, 0,
+				state -> _content.getErrorSink().showInfo(Fragments.message(CONTENT)))
+					.start((job, arguments) -> {
+						mayEnd.await(PATIENCE, TimeUnit.MILLISECONDS);
+						return null;
+					}, List.of());
+		});
+		return channel;
+	}
+
+	private ReactSnackbarControl snackbar(String window) {
+		return entry(window).getRootControl().displayedChildren().stream()
+			.filter(ReactSnackbarControl.class::isInstance)
+			.map(ReactSnackbarControl.class::cast)
+			.findFirst()
+			.orElseThrow();
+	}
+
+	private static void await(BooleanSupplier condition) throws InterruptedException {
+		long deadline = System.currentTimeMillis() + PATIENCE;
+		while (!condition.getAsBoolean()) {
+			assertTrue("Not reached in time.", System.currentTimeMillis() < deadline);
+			Thread.sleep(10);
+		}
+	}
+
 	private void switchTo(Locale locale) {
 		_session.setRequestLocale(locale);
-		_registry.updateLanguage(_session, _session.getOriginalUser());
+		_registry.applyRegionalSettings(_session, _session.getOriginalUser());
 	}
 
 	private String open(WindowOptions options) {
 		return _registry.openWindow(_opener, (context, model) -> {
 			ViewContext viewContext = new DefaultViewContext(context);
+			_content = viewContext;
 			_dirty = viewContext.getDirtyChannel();
 			return new ReactTextControl(viewContext, Resources.getInstance().getString(CONTENT));
 		}, null, options);

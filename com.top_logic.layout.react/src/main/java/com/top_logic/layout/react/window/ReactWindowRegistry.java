@@ -7,7 +7,6 @@ package com.top_logic.layout.react.window;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -1241,18 +1240,19 @@ public class ReactWindowRegistry implements HttpSessionBindingListener {
 	}
 
 	/**
-	 * Displays the windows of the given user in the language the user has now.
+	 * Displays the windows of the given user with the {@link RegionalSettings regional settings} the
+	 * user has now: language, formats of numbers and dates, time zone.
 	 *
 	 * <p>
-	 * A control resolves its labels when it is created, so each window is built anew: it is
+	 * A control resolves its labels and formats when it is created, so each window is built anew: it is
 	 * {@link WindowEntry#requestRebuildKeepingUnsaved() marked} and told to reload. A window holding
-	 * unsaved changes asks about them first and keeps its page and its language until the user has
-	 * decided.
+	 * unsaved changes asks about them first and keeps its page and its settings until the user has
+	 * decided. A window showing a running job waits, see {@link #holdRebuild(String)}.
 	 * </p>
 	 *
 	 * <p>
-	 * A window displayed in that language already is left alone, and so is one in which another user is
-	 * logged in. A window that {@link WindowOptions#isCloseWithOpener() goes with its opener} is left
+	 * A window displayed with these settings already is left alone, and so is one in which another user
+	 * is logged in. A window that {@link WindowOptions#isCloseWithOpener() goes with its opener} is left
 	 * alone as well: it shows a part of the page of its opener, which decides what becomes of it when
 	 * it is built anew.
 	 * </p>
@@ -1260,26 +1260,63 @@ public class ReactWindowRegistry implements HttpSessionBindingListener {
 	 * @param session
 	 *        The session of this registry.
 	 * @param user
-	 *        The user whose language has changed.
+	 *        The user whose settings have changed.
 	 */
-	public void updateLanguage(TLSessionContext session, Person user) {
-		Locale locale = session.getLocale(user);
+	public void applyRegionalSettings(TLSessionContext session, Person user) {
+		RegionalSettings settings = RegionalSettings.of(session, user);
 		for (WindowEntry entry : _windows.values()) {
 			if (entry.getOptions().isCloseWithOpener()) {
 				continue;
 			}
 			TLSubSessionContext subSession = session.getSubSession(entry.getWindowId());
 			if (subSession == null || !user.equals(subSession.getPerson())) {
-				// A window that has not displayed a page yet takes the language when it does.
+				// A window that has not displayed a page yet takes the settings when it does.
 				continue;
 			}
-			if (locale.equals(subSession.getCurrentLocale()) && !entry.isRebuildRequested()) {
-				continue;
-			}
-			subSession.setCurrentLocale(locale);
-			entry.requestRebuildKeepingUnsaved();
-			requestReload(entry.getQueue());
+			entry.requestSettings(subSession, settings, () -> requestReload(entry.getQueue()));
 		}
+	}
+
+	/**
+	 * Keeps the given window from being built anew with other
+	 * {@link #applyRegionalSettings(TLSessionContext, Person) regional settings} while it shows work
+	 * that would be lost with its page.
+	 *
+	 * <p>
+	 * A window that {@link WindowOptions#isCloseWithOpener() goes with its opener} is closed when its
+	 * opener is built anew, so its opener waits as well.
+	 * </p>
+	 *
+	 * @param windowId
+	 *        The window showing the work.
+	 * @return The hold, to be {@link RebuildHold#release() released} once nothing is lost any more.
+	 */
+	public RebuildHold holdRebuild(String windowId) {
+		return new RebuildHold(windowsSharingPage(windowId));
+	}
+
+	/**
+	 * Whether the given window will be built anew, or closed by its opener being built anew, once the
+	 * work shown no longer needs the page.
+	 *
+	 * @see #holdRebuild(String)
+	 */
+	public boolean isRebuildHeld(String windowId) {
+		return windowsSharingPage(windowId).stream().anyMatch(WindowEntry::isRebuildHeld);
+	}
+
+	/**
+	 * The given window, followed by the windows it goes away with.
+	 */
+	private List<WindowEntry> windowsSharingPage(String windowId) {
+		List<WindowEntry> result = new ArrayList<>();
+		WindowEntry window = windowId == null ? null : getWindow(windowId);
+		while (window != null && !result.contains(window)) {
+			result.add(window);
+			String opener = window.getOptions().isCloseWithOpener() ? window.getOpenerWindowId() : null;
+			window = opener == null ? null : getWindow(opener);
+		}
+		return result;
 	}
 
 	/**

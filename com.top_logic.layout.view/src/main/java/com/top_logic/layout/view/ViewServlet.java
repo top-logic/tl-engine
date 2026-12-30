@@ -64,6 +64,7 @@ import com.top_logic.layout.react.routing.RouteManager;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.Interaction;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
+import com.top_logic.layout.react.window.RegionalSettings;
 import com.top_logic.layout.react.window.WindowEntry;
 import com.top_logic.layout.react.window.WindowName;
 import com.top_logic.layout.react.window.WindowOptions;
@@ -497,24 +498,36 @@ public class ViewServlet extends TopLogicServlet {
 		// outdated, so the tree goes with it.
 		ReactControl displayed = windowEntry.getRootControl();
 		boolean rebuildRequested = windowEntry.isRebuildRequested();
-		if (rebuildRequested) {
-			adoptUserLanguage(subSession);
-		}
-
-		// Reuse is correct only for the same view in the same language for the same user.
-		Locale locale = Resources.getCurrentLocale();
-		Person user = subSession == null ? null : subSession.getPerson();
 		RenderedView rendered = RenderedView.lookup(subSession);
+		// A rebuild for other regional settings waits while the page shows running work, whose progress
+		// and result would be lost with it.
+		boolean workShown = displayed != null && rendered != null && windowEntry.isWorkRunning();
+		if (workShown) {
+			rendered.settings().applyTo(subSession);
+		} else if (rebuildRequested) {
+			adoptUserSettings(subSession, windowEntry);
+		}
+		boolean reusable = displayed != null && (workShown || !rebuildRequested);
+
+		// Reuse is correct only for the same view with the same regional settings for the same user.
+		RegionalSettings settings = currentSettings();
+		Person user = subSession == null ? null : subSession.getPerson();
 
 		// A programmatically opened window brings its own control provider instead of a view file.
 		ReactControlProvider controlProvider = windowEntry.getControlProvider();
 		if (controlProvider != null) {
 			// The provider and the model of a window never change, so there is no view to compare.
-			if (displayed != null && !rebuildRequested
-				&& (rendered == null || rendered.matches(null, null, locale, user))) {
+			if (reusable && (rendered == null || rendered.matches(null, null, settings, user))) {
+				if (workShown) {
+					windowEntry.postponeRebuild();
+				}
 				renderAgain(request, response, displayed, sseQueue, "", page.route(), false, fixedUrl,
 					address);
 				return;
+			}
+			if (workShown) {
+				adoptUserSettings(subSession, windowEntry);
+				settings = currentSettings();
 			}
 			if (keepUnsaved(request, response, subSession, windowEntry, rendered, user, address)) {
 				return;
@@ -544,7 +557,7 @@ public class ViewServlet extends TopLogicServlet {
 				new ReactStackControl(displayContext, List.of(content, snackbar, menu, dialogs));
 			windowEntry.setRootControl(rootControl);
 			sseQueue.setRootControl(rootControl);
-			RenderedView.store(subSession, new RenderedView(null, null, locale, user, dirtyChannel(content)));
+			RenderedView.store(subSession, new RenderedView(null, null, settings, user, dirtyChannel(content)));
 			renderPage(request, response, rootControl, displayContext, address, false, null);
 			return;
 		}
@@ -595,10 +608,17 @@ public class ViewServlet extends TopLogicServlet {
 			return;
 		}
 
-		if (displayed != null && !rebuildRequested && rendered != null
-			&& rendered.matches(viewPath, view, locale, user)) {
+		if (reusable && rendered != null && rendered.matches(viewPath, view, settings, user)) {
+			if (workShown) {
+				windowEntry.postponeRebuild();
+			}
 			renderAgain(request, response, displayed, sseQueue, pagePath, url, holdUrl, fixedUrl, address);
 			return;
+		}
+		if (workShown) {
+			// The page showing the work is left for another one.
+			adoptUserSettings(subSession, windowEntry);
+			settings = currentSettings();
 		}
 		if (keepUnsaved(request, response, subSession, windowEntry, rendered, user, address)) {
 			return;
@@ -629,27 +649,36 @@ public class ViewServlet extends TopLogicServlet {
 		sseQueue.setRootControl(rootControl);
 		windowEntry.setRootControl(rootControl);
 		RenderedView.store(subSession,
-			new RenderedView(viewPath, view, locale, user, viewContext.getDirtyChannel()));
+			new RenderedView(viewPath, view, settings, user, viewContext.getDirtyChannel()));
 
 		renderPage(request, response, rootControl, displayContext, address, false, null);
 	}
 
 	/**
-	 * Lets the given window speak the language its user has in this session.
+	 * Lets the given window, about to be built anew, take the {@link RegionalSettings} its user has in
+	 * this session.
 	 *
 	 * <p>
-	 * A window kept because of unsaved changes goes on in its former language, see
-	 * {@link #keepUnsaved}. It takes the current one when it is built anew.
+	 * A window kept because of unsaved changes goes on with its former settings, see
+	 * {@link #keepUnsaved}. It takes the current ones when it is built anew.
 	 * </p>
 	 *
 	 * @param subSession
 	 *        The sub-session of the window, {@code null} if there is no session.
 	 */
-	private static void adoptUserLanguage(TLSubSessionContext subSession) {
+	private static void adoptUserSettings(TLSubSessionContext subSession, WindowEntry windowEntry) {
+		windowEntry.beginRebuild();
 		if (subSession == null || subSession.getPerson() == null) {
 			return;
 		}
-		subSession.setCurrentLocale(subSession.getSessionContext().getLocale(subSession.getPerson()));
+		RegionalSettings.of(subSession.getSessionContext(), subSession.getPerson()).applyTo(subSession);
+	}
+
+	/**
+	 * The settings the current request renders with.
+	 */
+	private static RegionalSettings currentSettings() {
+		return new RegionalSettings(Resources.getCurrentLocale(), ThreadContext.getTimeZone());
 	}
 
 	/**
@@ -665,8 +694,8 @@ public class ViewServlet extends TopLogicServlet {
 	 * the user has not decided about.
 	 *
 	 * <p>
-	 * The page is rendered again in the language it was built in, and so is everything the window
-	 * displays until its tree is replaced.
+	 * The page is rendered again with the regional settings it was built with, and so is everything the
+	 * window displays until its tree is replaced.
 	 * </p>
 	 *
 	 * @param rendered
@@ -692,7 +721,7 @@ public class ViewServlet extends TopLogicServlet {
 		}
 		Logger.info("Page load refused by unsaved changes of the displayed view for url '" + address + "'.",
 			ViewServlet.class);
-		subSession.setCurrentLocale(rendered.locale());
+		rendered.settings().applyTo(subSession);
 		ChannelVetoException refusal = new ChannelVetoException(unsaved, () -> {
 			// The client loads the page again once the user has decided, see renderPage().
 		});

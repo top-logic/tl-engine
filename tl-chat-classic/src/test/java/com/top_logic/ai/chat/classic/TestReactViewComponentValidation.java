@@ -61,6 +61,7 @@ import com.top_logic.layout.react.dirty.DirtyChannel;
 import com.top_logic.layout.react.dirty.StateHandler;
 import com.top_logic.layout.react.window.Interaction;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
+import com.top_logic.layout.react.window.RebuildHold;
 import com.top_logic.layout.react.window.WindowEntry;
 import com.top_logic.layout.structure.BrowserWindowControl;
 import com.top_logic.layout.table.model.TableConfigurationFactory;
@@ -249,6 +250,32 @@ public class TestReactViewComponentValidation extends BasicTestCase {
 		window().requestRebuild();
 		validate();
 		assertNotSame("A tree whose source is gone is replaced whatever it holds.", replaced, root());
+	}
+
+	/**
+	 * A tree showing a running job is kept until the job no longer needs it, and is replaced at once
+	 * where what it was built from is gone.
+	 */
+	public void testRebuildWaitsForJob() throws Exception {
+		_agent.makeVisible();
+		validate();
+		render();
+		ReactControl kept = root();
+		RebuildHold job = ReactWindowRegistry.forSession(_session).holdRebuild(window().getWindowId());
+
+		window().requestRebuildKeepingUnsaved();
+		validate();
+		assertSame("The job is still shown.", kept, root());
+
+		job.release();
+		validate();
+		assertNotSame(kept, root());
+
+		ReactControl replaced = root();
+		ReactWindowRegistry.forSession(_session).holdRebuild(window().getWindowId());
+		window().requestRebuild();
+		validate();
+		assertNotSame(replaced, root());
 	}
 
 	/** A form with unsaved changes. */

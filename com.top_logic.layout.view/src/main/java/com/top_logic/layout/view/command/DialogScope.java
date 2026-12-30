@@ -5,6 +5,10 @@
  */
 package com.top_logic.layout.view.command;
 
+import java.util.ArrayList;
+import java.util.List;
+
+import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.overlay.DialogHandle;
 import com.top_logic.layout.view.ViewContext;
 
@@ -24,6 +28,10 @@ public class DialogScope {
 
 	private DialogHandle _handle;
 
+	private boolean _open;
+
+	private final List<Runnable> _whenClosed = new ArrayList<>();
+
 	/**
 	 * The handle of the dialog, {@code null} while it is not opened yet, or when it could not be
 	 * opened.
@@ -33,9 +41,42 @@ public class DialogScope {
 	}
 
 	/**
-	 * Records the handle of the opened dialog.
+	 * Records that the dialog has been opened.
+	 *
+	 * @param content
+	 *        The content of the dialog, disposed when the dialog is gone.
 	 */
-	synchronized void setHandle(DialogHandle handle) {
-		_handle = handle;
+	public void opened(ReactControl content, DialogHandle handle) {
+		synchronized (this) {
+			_handle = handle;
+			_open = true;
+		}
+		content.addCleanupAction(this::closed);
+	}
+
+	/**
+	 * Runs the given action once, as soon as the dialog is no longer displayed, at once if it is not.
+	 */
+	public void whenClosed(Runnable action) {
+		synchronized (this) {
+			if (_open) {
+				_whenClosed.add(action);
+				return;
+			}
+		}
+		action.run();
+	}
+
+	/**
+	 * Reports that the opened dialog is gone, whichever way it was left.
+	 */
+	private void closed() {
+		List<Runnable> actions;
+		synchronized (this) {
+			_open = false;
+			actions = List.copyOf(_whenClosed);
+			_whenClosed.clear();
+		}
+		actions.forEach(Runnable::run);
 	}
 }

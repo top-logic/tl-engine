@@ -43,6 +43,7 @@ import com.top_logic.layout.react.theme.UITheme;
 import com.top_logic.layout.react.theme.UIThemeService;
 import com.top_logic.layout.react.window.Interaction;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
+import com.top_logic.layout.react.window.RegionalSettings;
 import com.top_logic.layout.react.window.WindowEntry;
 import com.top_logic.layout.structure.ControlRepresentable;
 import com.top_logic.layout.view.DefaultViewContext;
@@ -55,7 +56,6 @@ import com.top_logic.layout.view.ViewRefFormat;
 import com.top_logic.layout.view.element.DetachedPanels;
 import com.top_logic.mig.html.HTMLConstants;
 import com.top_logic.mig.html.layout.LayoutComponent;
-import com.top_logic.util.Resources;
 import com.top_logic.util.TLContextManager;
 
 /**
@@ -314,7 +314,7 @@ public class ReactViewComponent extends LayoutComponent implements ControlRepres
 		if (_root != null) {
 			WindowEntry current = registry.getWindow(_windowName);
 			if (current != null && current.getRootControl() == _root
-				&& (!current.isRebuildRequested() || holdsUnsaved(current))) {
+				&& (!current.isRebuildRequested() || current.isRebuildHeld() || holdsUnsaved(current))) {
 				return _root;
 			}
 			// The registry closed the window or asked for it to be rebuilt, e.g. because the personal
@@ -421,7 +421,7 @@ public class ReactViewComponent extends LayoutComponent implements ControlRepres
 			String viewPath, ViewElement view, DirtyChannel dirtyChannel) {
 		registry.issuePageLoad(windowName);
 		RenderedView.store(subSession,
-			new RenderedView(viewPath, view, Resources.getCurrentLocale(), subSession.getPerson(), dirtyChannel));
+			new RenderedView(viewPath, view, RegionalSettings.of(subSession), subSession.getPerson(), dirtyChannel));
 	}
 
 	private ViewElement loadView(String viewPath) {

@@ -7,14 +7,21 @@ package com.top_logic.element.model.migration.model.refactor;
 
 import static com.top_logic.layout.scripting.recorder.ref.ApplicationObjectUtil.*;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.sql.Blob;
 import java.sql.Clob;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 
 import junit.framework.Test;
 
@@ -22,6 +29,7 @@ import test.com.top_logic.TLTestSetup;
 import test.com.top_logic.basic.CustomPropertiesDecorator;
 import test.com.top_logic.basic.CustomPropertiesSetup;
 import test.com.top_logic.basic.TestUtils;
+import test.com.top_logic.basic.module.TestModuleUtil;
 import test.com.top_logic.element.model.migration.AbstractLinkTableMigrationTest;
 import test.com.top_logic.knowledge.KBSetup;
 
@@ -33,10 +41,16 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.basic.db.schema.setup.config.SchemaConfiguration;
+import com.top_logic.basic.encryption.DummyEncryptionService;
+import com.top_logic.basic.encryption.EncryptionService;
 import com.top_logic.basic.io.FileUtilities;
+import com.top_logic.basic.io.StreamUtilities;
+import com.top_logic.basic.io.binary.BinaryData;
+import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.sql.DBHelper;
 import com.top_logic.basic.sql.PooledConnection;
 import com.top_logic.dob.MOAttribute;
+import com.top_logic.dob.attr.AbstractBinaryAttribute;
 import com.top_logic.dob.attr.BlobReferenceAttribute;
 import com.top_logic.dob.meta.BasicTypes;
 import com.top_logic.dob.meta.MOClass;
@@ -51,6 +65,8 @@ import com.top_logic.knowledge.service.db2.AbstractFlexDataManager;
 import com.top_logic.knowledge.service.db2.DBKnowledgeAssociation;
 import com.top_logic.knowledge.service.db2.KBSchemaUtil;
 import com.top_logic.knowledge.service.db2.PersistentObject;
+import com.top_logic.knowledge.service.db2.SerializingTransformer;
+import com.top_logic.knowledge.service.encryption.data.EncryptedValuesCodec;
 import com.top_logic.knowledge.service.migration.MigrationConfig;
 import com.top_logic.knowledge.service.migration.MigrationContext;
 import com.top_logic.knowledge.service.migration.MigrationProcessor;
@@ -144,6 +160,11 @@ public class TestMergeDuplicateObjectsProcessor extends AbstractLinkTableMigrati
 	private static final String REV_MAX = BasicTypes.REV_MAX_DB_NAME;
 
 	private static final String FLEX_ATTRIBUTE = AbstractFlexDataManager.ATTRIBUTE_DBNAME;
+
+	/** Keys of an {@link EncryptionService}. */
+	private static final String ENCRYPTION_KEY = "b8eb777bb2b74f111aa1d65f881a8c1d";
+
+	private static final String OTHER_ENCRYPTION_KEY = "00112233445566778899aabbccddeeff";
 
 	private static final String FLEX_VALUE = AbstractFlexDataManager.VARCHAR_DATA_DBNAME;
 
@@ -344,8 +365,7 @@ public class TestMergeDuplicateObjectsProcessor extends AbstractLinkTableMigrati
 	}
 
 	/**
-	 * A key attribute stored as large text is reported once as error and no object of the type is
-	 * touched.
+	 * A key attribute stored as large text is reported once as error and no object is touched.
 	 */
 	public void testLargeTextKey() throws Exception {
 		long item = type(ITEM);
@@ -373,7 +393,7 @@ public class TestMergeDuplicateObjectsProcessor extends AbstractLinkTableMigrati
 		assertEquals(before, snapshot());
 		assertEquals(log.getErrors().toString(), 1, log.getErrors().size());
 		assertContains("Key attribute '" + NAME + "' of type '" + ITEM + "' in table '" + OBJECTS
-			+ "' is stored as large text or binary value, which is no key. No objects of the type merged.",
+			+ "' is stored as large text or binary value, which is no key. No objects merged.",
 			log.getErrors().get(0));
 		assertFalse(log.getInfos().toString(), log.getInfos().stream().anyMatch(info -> info.contains("Merg")));
 	}
@@ -400,7 +420,7 @@ public class TestMergeDuplicateObjectsProcessor extends AbstractLinkTableMigrati
 	private static void assertBinaryKey(String table, BufferingProtocol log) {
 		assertEquals(log.getErrors().toString(), 1, log.getErrors().size());
 		assertContains("Key attribute '" + CONTENT + "' of type '" + ITEM + "' in table '" + table
-			+ "' is stored as large text or binary value, which is no key. No objects of the type merged.",
+			+ "' is stored as large text or binary value, which is no key. No objects merged.",
 			log.getErrors().get(0));
 	}
 
@@ -441,6 +461,307 @@ public class TestMergeDuplicateObjectsProcessor extends AbstractLinkTableMigrati
 			"#1 onlyDuplicate current 4 MAX",
 			"#3 both of3 1 MAX"),
 			read(FLEX_BINARY, ID, FLEX_ATTRIBUTE, content.getKeyColumn().getDBName(), REV_MIN, REV_MAX));
+	}
+
+	/**
+	 * Encrypted values are taken over by the same rule as all other values: The remaining object
+	 * gets the values it lacks from the revision on in which the duplicate got them, and keeps its
+	 * own values and its history.
+	 */
+	public void testTakeOverEncryptedValues() throws Exception {
+		long item = type(ITEM);
+
+		object(OBJECTS, id(1), item, 1, MAX);
+		object(OBJECTS, id(2), item, 2, MAX);
+		object(OBJECTS, id(3), item, 7, MAX);
+		object(OBJECTS, id(4), item, 1, MAX);
+
+		try (Encryption encryption = new Encryption(ENCRYPTION_KEY)) {
+			encrypted(id(1), 1, 4, Map.of(NAME, "a", "ended", "of1"));
+			encrypted(id(1), 5, MAX, Map.of(NAME, "a", "both", "of1"));
+
+			encrypted(id(2), 2, 2, Map.of(NAME, "a"));
+			encrypted(id(2), 3, 5, Map.of(NAME, "a", "only", 42, "both", "of2"));
+			encrypted(id(2), 6, 7, Map.of(NAME, "a", "only", 42, "ended", "of2", "former", true));
+			encrypted(id(2), 8, MAX, Map.of(NAME, "a", "only", 42, "ended", "of2", "both", "again of2"));
+
+			encrypted(id(3), 7, MAX, Map.of(NAME, "a", "only", 43, "third", 1.5d));
+			encrypted(id(4), 1, MAX, Map.of(NAME, "b", "only", 44));
+
+			BufferingProtocol log = migrate(merge(OBJECTS, ITEM, NAME, false), null);
+
+			assertEquals(List.of("#1", "#4"), read(OBJECTS, ID));
+			assertEquals(List.of(
+				"#1 1 2 {ended=of1, name=a}",
+				"#1 3 4 {ended=of1, name=a, only=42}",
+				"#1 5 5 {both=of1, name=a, only=42}",
+				"#1 6 6 {both=of1, ended=of2, name=a, only=42}",
+				"#1 7 MAX {both=of1, ended=of2, name=a, only=42, third=1.5}",
+				"#4 1 MAX {name=b, only=44}"), readEncrypted());
+
+			// The key is encrypted and must not be logged.
+			assertInfo(log, "Merging object " + id(2) + " of type '" + ITEM + "' with name (encrypted) into object "
+				+ id(1) + ".");
+		}
+	}
+
+	/**
+	 * An object may have plain values besides its encrypted ones: A value of the remaining object
+	 * wins in whichever form it is stored.
+	 */
+	public void testTakeOverEncryptedAndPlainValues() throws Exception {
+		long item = type(ITEM);
+
+		for (int n = 1; n <= 4; n++) {
+			object(OBJECTS, id(n), item, n, MAX);
+			flex(id(n), NAME, n <= 2 ? "a" : "b", n, MAX);
+		}
+		try (Encryption encryption = new Encryption(ENCRYPTION_KEY)) {
+			flex(id(1), NOTE, "note of 1", 1, MAX);
+			encrypted(id(1), 1, 6, Map.of(COMMENT, "comment of 1", VERSION, "version of 1"));
+			encrypted(id(1), 7, MAX, Map.of(COMMENT, "comment of 1"));
+			encrypted(id(2), 2, MAX, Map.of(NOTE, "note of 2"));
+			flex(id(2), COMMENT, "comment of 2", 2, MAX);
+			flex(id(2), VERSION, "version of 2", 3, MAX);
+
+			// Only the duplicate has encrypted values.
+			flex(id(3), NOTE, "former note of 3", 3, 7);
+			encrypted(id(4), 4, 5, Map.of(NOTE, "former note of 4"));
+			encrypted(id(4), 6, MAX, Map.of(NOTE, "note of 4", COMMENT, "comment of 4"));
+
+			migrate(merge(OBJECTS, ITEM, NAME, false), null);
+
+			assertEquals(List.of(
+				"#1 name a 1 MAX",
+				"#1 note note of 1 1 MAX",
+				"#1 version version of 2 7 MAX",
+				"#3 name b 3 MAX",
+				"#3 note former note of 3 3 7"), read(FLEX, ID, FLEX_ATTRIBUTE, FLEX_VALUE, REV_MIN, REV_MAX));
+			assertEquals(List.of(
+				"#1 1 6 {comment=comment of 1, version=version of 1}",
+				"#1 7 MAX {comment=comment of 1}",
+				"#3 6 7 {comment=comment of 4}",
+				"#3 8 MAX {comment=comment of 4, note=note of 4}"), readEncrypted());
+		}
+	}
+
+	/**
+	 * A key attribute is read from the encrypted values. It equals the same value stored without
+	 * encryption.
+	 */
+	public void testEncryptedKey() throws Exception {
+		long item = type(ITEM);
+
+		for (int n = 1; n <= 6; n++) {
+			object(OBJECTS, id(n), item, n, MAX);
+		}
+		try (Encryption encryption = new Encryption(ENCRYPTION_KEY)) {
+			encrypted(id(1), 1, MAX, Map.of(NAME, 7L));
+			encrypted(id(2), 2, MAX, Map.of(NAME, 7L));
+			key(id(3), AbstractFlexDataManager.LONG_TYPE, 7L, null, null);
+			encrypted(id(4), 4, MAX, Map.of(NAME, "7"));
+			// No current value.
+			encrypted(id(5), 5, 8, Map.of(NAME, 7L));
+			encrypted(id(5), 9, MAX, Map.of(NOTE, "x"));
+			encrypted(id(6), 6, MAX, Map.of(NOTE, "x"));
+
+			BufferingProtocol log = migrate(merge(OBJECTS, ITEM, NAME, false), null);
+
+			assertEquals(List.of("#1", "#4", "#5", "#6"), read(OBJECTS, ID));
+			assertInfo(log, "Merged 2 duplicate objects");
+
+			// A large text is no key, also if it is encrypted.
+			String large = "x".repeat(AbstractFlexDataManager.VARCHAR_DATA_ATTR_LEN + 1);
+			encrypted(id(3), 1, MAX, Map.of(VERSION, large));
+			object(OBJECTS, id(3), item, 3, MAX);
+			List<String> before = snapshot();
+			BufferingProtocol largeKey = run(merge(OBJECTS, ITEM, VERSION, false), null);
+			assertEquals(before, snapshot());
+			assertEquals(largeKey.getErrors().toString(), 1, largeKey.getErrors().size());
+			assertContains("which is no key", largeKey.getErrors().get(0));
+		}
+	}
+
+	/**
+	 * Without the key of the encrypted values, no object is merged, also none of another type
+	 * without encrypted values.
+	 */
+	public void testUnreadableEncryptedValues() throws Exception {
+		long item = type(ITEM);
+		long specialItem = type(SPECIAL_ITEM);
+
+		for (int n = 1; n <= 4; n++) {
+			object(OBJECTS, id(n), n <= 2 ? specialItem : item, n, MAX);
+			flex(id(n), NAME, "a", n, MAX);
+		}
+		try (Encryption encryption = new Encryption(ENCRYPTION_KEY)) {
+			encrypted(id(3), 3, MAX, Map.of(NOTE, "note of 3"));
+			encrypted(id(4), 4, MAX, Map.of(COMMENT, "comment of 4"));
+		}
+		MigrationProcessor merge = merge(OBJECTS, SPECIAL_ITEM + ", " + ITEM, NAME, false);
+		String pair = "Object " + id(4) + " of type '" + ITEM + "' in table '" + OBJECTS
+			+ "' cannot be merged into object " + id(3) + ": The encrypted attribute values of object " + id(3)
+			+ " in table '" + AbstractFlexDataManager.FLEX_BINARY_DATA_DB_NAME + "' cannot be read: ";
+
+		assertUnreadable(merge, pair);
+
+		// The objects without encrypted values can be merged.
+		migrate(merge(OBJECTS, SPECIAL_ITEM, NAME, false), null);
+		assertEquals(List.of("#1", "#3", "#4"), read(OBJECTS, ID));
+	}
+
+	/**
+	 * Without the key of the encrypted values, an object without plain value of the key attribute is
+	 * not silently ignored.
+	 */
+	public void testUnreadableEncryptedKey() throws Exception {
+		long item = type(ITEM);
+
+		for (int n = 1; n <= 3; n++) {
+			object(OBJECTS, id(n), item, n, MAX);
+		}
+		flex(id(1), NAME, "a", 1, MAX);
+		flex(id(2), NAME, "a", 2, MAX);
+		try (Encryption encryption = new Encryption(ENCRYPTION_KEY)) {
+			encrypted(id(3), 3, MAX, Map.of(NAME, "a"));
+		}
+
+		assertUnreadable(merge(OBJECTS, ITEM, NAME, false), "Key attribute '" + NAME + "' of type '" + ITEM
+			+ "' in table '" + OBJECTS + "' may be stored encrypted: The encrypted attribute values of object " + id(3)
+			+ " in table '" + AbstractFlexDataManager.FLEX_BINARY_DATA_DB_NAME + "' cannot be read: ");
+	}
+
+	/**
+	 * Asserts that the given processor reports the given error and changes nothing, if the
+	 * encryption service is not started, has no key, or has another key.
+	 */
+	private void assertUnreadable(MigrationProcessor merge, String error) throws Exception {
+		List<String> before = snapshot();
+		try (Encryption encryption = new Encryption()) {
+			assertUnreadable(merge, error + "The encryption service is not started. No objects merged.", before);
+		}
+		try (Encryption encryption = new Encryption("")) {
+			assertUnreadable(merge, error + "Encryption key not initialized. No objects merged.", before);
+		}
+		try (Encryption encryption = new Encryption(OTHER_ENCRYPTION_KEY)) {
+			assertUnreadable(merge, error
+				+ "The content cannot be decrypted with the key of the application. No objects merged.", before);
+		}
+	}
+
+	private void assertUnreadable(MigrationProcessor merge, String error, List<String> before) throws Exception {
+		BufferingProtocol log = run(merge, null);
+
+		assertEquals(before, snapshot());
+		assertEquals(log.getErrors().toString(), 1, log.getErrors().size());
+		assertContains(error, log.getErrors().get(0));
+		assertFalse(log.getInfos().toString(), log.getInfos().stream().anyMatch(info -> info.contains("Merg")));
+	}
+
+	/**
+	 * Replaces the {@link EncryptionService} until it is closed.
+	 */
+	private static final class Encryption implements AutoCloseable {
+
+		private final EncryptionService _formerService;
+
+		/**
+		 * Stops the service.
+		 */
+		Encryption() {
+			_formerService = TestModuleUtil.installNewInstance(EncryptionService.Module.INSTANCE, null);
+		}
+
+		/**
+		 * Installs a service with the given key.
+		 *
+		 * @param key
+		 *        The hexadecimal key, empty for a service without key.
+		 */
+		Encryption(String key) {
+			DummyEncryptionService.Config config = TypedConfiguration.newConfigItem(DummyEncryptionService.Config.class);
+			set(config, "algorithm", "AES");
+			set(config, "key", key);
+			set(config, "signature-digest-algorithm", "SHA1");
+			_formerService = TestModuleUtil.installNewInstance(EncryptionService.Module.INSTANCE,
+				new DummyEncryptionService(new DefaultInstantiationContext(THIS_CLASS), config));
+		}
+
+		private static void set(DummyEncryptionService.Config config, String property, String value) {
+			config.update(config.descriptor().getProperty(property), value);
+		}
+
+		@Override
+		public void close() {
+			TestModuleUtil.installNewInstance(EncryptionService.Module.INSTANCE, _formerService);
+		}
+
+	}
+
+	/**
+	 * Writes the encrypted values of an object in {@link #OBJECTS} with the key of the
+	 * {@link EncryptionService}.
+	 */
+	private void encrypted(long object, long revMin, long revMax, Map<String, Object> attributes)
+			throws SQLException, IOException {
+		byte[] content;
+		try (InputStream in = new EncryptedValuesCodec().encode(attributes).getStream()) {
+			content = StreamUtilities.readStreamContents(in);
+		}
+		AbstractBinaryAttribute contentAttribute = contentAttribute();
+		Map<String, Object> values = new LinkedHashMap<>();
+		values.put(AbstractFlexDataManager.BRANCH_DBNAME, TRUNK);
+		values.put(AbstractFlexDataManager.TYPE_DBNAME, OBJECTS);
+		values.put(AbstractFlexDataManager.IDENTIFIER_DBNAME, object);
+		values.put(BasicTypes.REV_MIN_DB_NAME, revMin);
+		values.put(BasicTypes.REV_MAX_DB_NAME, revMax);
+		values.put(AbstractFlexDataManager.ATTRIBUTE_DBNAME, SerializingTransformer.ENCODED_ATTRIBUTE);
+		values.put(contentAttribute.getSizeColumn().getDBName(), (long) content.length);
+		values.put(contentAttribute.getContentTypeColumn().getDBName(), BinaryData.CONTENT_TYPE_OCTET_STREAM);
+		values.put(contentAttribute.getDataColumn().getDBName(), content);
+		insertRow(FLEX_BINARY, values);
+	}
+
+	/**
+	 * Reads the encrypted values of the test.
+	 *
+	 * @return The object, the revision range and the values ordered by attribute name of each row.
+	 */
+	private List<String> readEncrypted() throws SQLException, IOException {
+		List<String> result = new ArrayList<>();
+		AbstractBinaryAttribute content = contentAttribute();
+		PooledConnection connection = pool().borrowReadConnection();
+		try {
+			DBHelper sqlDialect = connection.getSQLDialect();
+			String sql = "SELECT " + sqlDialect.columnRef(ID) + ", " + sqlDialect.columnRef(REV_MIN) + ", "
+				+ sqlDialect.columnRef(REV_MAX) + ", " + sqlDialect.columnRef(content.getSizeColumn().getDBName())
+				+ ", " + sqlDialect.columnRef(content.getDataColumn().getDBName()) + " FROM "
+				+ sqlDialect.tableRef(table(FLEX_BINARY).getDBMapping().getDBName()) + " WHERE "
+				+ sqlDialect.columnRef(FLEX_ATTRIBUTE) + " = ? AND " + sqlDialect.columnRef(ID) + " >= ?";
+			try (PreparedStatement statement = connection.prepareStatement(sql)) {
+				statement.setString(1, SerializingTransformer.ENCODED_ATTRIBUTE);
+				statement.setLong(2, FIRST_ID);
+				try (ResultSet rows = statement.executeQuery()) {
+					while (rows.next()) {
+						byte[] data = rows.getBytes(5);
+						assertEquals(rows.getLong(4), data.length);
+						assertFalse("Values are encrypted.",
+							new String(data, StandardCharsets.ISO_8859_1).contains(NAME));
+						result.add(label(rows.getObject(1)) + " " + label(rows.getObject(2)) + " "
+							+ label(rows.getObject(3)) + " " + new TreeMap<>(
+								new EncryptedValuesCodec().decode(BinaryDataFactory.createBinaryData(data))));
+					}
+				}
+			}
+		} finally {
+			pool().releaseReadConnection(connection);
+		}
+		result.sort(null);
+		return result;
+	}
+
+	private static AbstractBinaryAttribute contentAttribute() {
+		return (AbstractBinaryAttribute) table(FLEX_BINARY).getAttribute(AbstractFlexDataManager.CONTENT);
 	}
 
 	/**
@@ -1004,6 +1325,9 @@ public class TestMergeDuplicateObjectsProcessor extends AbstractLinkTableMigrati
 						Object value = rows.getObject(n);
 						if (value instanceof Clob clob) {
 							value = clob.getSubString(1, (int) clob.length());
+						}
+						if (value instanceof Blob blob) {
+							value = HexFormat.of().formatHex(blob.getBytes(1, (int) blob.length()));
 						}
 						row.append(n == 1 ? "" : " ").append(label(value));
 					}

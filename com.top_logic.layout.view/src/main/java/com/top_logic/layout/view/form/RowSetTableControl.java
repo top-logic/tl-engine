@@ -65,6 +65,7 @@ import com.top_logic.layout.react.control.dnd.DropVerdict;
 import com.top_logic.layout.react.control.layout.ReactPanelControl;
 import com.top_logic.layout.react.control.layout.ReactToolbarControl;
 import com.top_logic.layout.react.control.layout.ToolbarGroupDisplay;
+import com.top_logic.layout.react.control.layout.ToolbarOverflow;
 import com.top_logic.layout.react.control.overlay.ContextMenuTargetSink;
 import com.top_logic.layout.react.control.overlay.DialogManager;
 import com.top_logic.layout.react.control.select.ReactDropdownSelectControl;
@@ -529,7 +530,7 @@ public class RowSetTableControl extends ReactPanelControl {
 	 */
 	public RowSetTableControl(ViewContext context, FormModel formModel, RowSetBinding binding,
 			List<ColumnDeclaration> columns, RowEditPolicy policy) {
-		super(context, null, null, new ReactToolbarControl(context), null, false, false, false);
+		super(context, null, null, createToolbar(context), null, false, false, false);
 		_context = context;
 		_editor = new RowSetEditor(this, new Presentation(), formModel, binding);
 		_columns = columns;
@@ -563,7 +564,7 @@ public class RowSetTableControl extends ReactPanelControl {
 
 	private RowSetTableControl(ViewContext context, RowSetOwner owner, RowByRowEdit rowEdit, RowSetBinding binding,
 			List<ColumnDeclaration> columns, RowEditPolicy policy) {
-		super(context, null, null, new ReactToolbarControl(context), null, false, false, false);
+		super(context, null, null, createToolbar(context), null, false, false, false);
 		_context = context;
 		_editor = new RowSetEditor(this, new Presentation(), owner, binding);
 		_columns = columns;
@@ -636,7 +637,7 @@ public class RowSetTableControl extends ReactPanelControl {
 	 */
 	public RowSetTableControl(ViewContext context, RowSetEditSession session, List<ColumnDeclaration> columns,
 			RowEditPolicy policy) {
-		super(context, null, null, new ReactToolbarControl(context), null, false, false, false);
+		super(context, null, null, createToolbar(context), null, false, false, false);
 		_context = context;
 		_editor = new RowSetEditor(this, new Presentation(), session);
 		_columns = columns;
@@ -3153,11 +3154,22 @@ public class RowSetTableControl extends ReactPanelControl {
 			}
 		}
 		// The panel shows its toolbar while the toolbar holds a command.
-		ReactToolbarControl rowCommands = new ReactToolbarControl(_context);
+		ReactToolbarControl rowCommands = createToolbar(_context);
 		if (!buttons.isEmpty()) {
 			rowCommands.addGroup(ROW_COMMANDS_GROUP, ToolbarGroupDisplay.INLINE, null, null, buttons);
 		}
 		getToolbar().replaceGroups(rowCommands);
+	}
+
+	/**
+	 * An empty toolbar for the title bar of the table, which gives way as the toolbar of a panel does:
+	 * where the commands do not fit beside the title, they show their icons only and then move into
+	 * the overflow menu.
+	 */
+	private static ReactToolbarControl createToolbar(ViewContext context) {
+		ReactToolbarControl result = new ReactToolbarControl(context);
+		result.setOverflow(ToolbarOverflow.TRAILING);
+		return result;
 	}
 
 	/**

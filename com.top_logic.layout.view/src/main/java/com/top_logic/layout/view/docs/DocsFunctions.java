@@ -37,6 +37,12 @@ public class DocsFunctions extends TLScriptFunctions {
 	public static final char ROUTE_SEPARATOR = '~';
 
 	/**
+	 * The {@link #routeKey(Object) URL key} of the root of a documentation, whose name is empty and
+	 * would leave no segment in a URL.
+	 */
+	public static final String ROOT_ROUTE_KEY = "" + ROUTE_SEPARATOR;
+
+	/**
 	 * The root of the developer documentation.
 	 *
 	 * @return The root chapter, whose entries are the top-level chapters and articles.
@@ -74,6 +80,33 @@ public class DocsFunctions extends TLScriptFunctions {
 	@SideEffectFree
 	public static boolean hasHelp() {
 		return !HelpDocs.isEmpty(HelpDocs.load());
+	}
+
+	/**
+	 * The top level of the table of contents of a documentation: its home page, followed by its
+	 * chapters and articles.
+	 *
+	 * @param root
+	 *        The root of the documentation, whose text is the home page.
+	 * @param search
+	 *        Words that an article must all contain in its title, its description or its text,
+	 *        ignoring case; a chapter is included if its introduction or one of its articles is, the
+	 *        home page only if it contains the words itself. Empty for all entries.
+	 * @return The root, if it has a text, followed by its chapters and articles; empty for no
+	 *         documentation.
+	 */
+	@Label("Contents of a documentation")
+	@SideEffectFree
+	public static List<DocNode> contents(Object root, String search) {
+		if (!(root instanceof DocNode doc)) {
+			return List.of();
+		}
+		List<DocNode> result = new ArrayList<>();
+		if (containsAll(doc, words(search))) {
+			result.add(doc);
+		}
+		result.addAll(children(doc, search));
+		return result;
 	}
 
 	/**
@@ -170,7 +203,9 @@ public class DocsFunctions extends TLScriptFunctions {
 	 *
 	 * <p>
 	 * The key is the name with {@value #ROUTE_SEPARATOR} in place of each {@code /}, so that it is a
-	 * single segment of a URL path; an encoded slash is refused by many servlet containers.
+	 * single segment of a URL path; an encoded slash is refused by many servlet containers. The key
+	 * of the root, which has no name, is {@value #ROOT_ROUTE_KEY}. It is the key of no other entry:
+	 * no name starts with a {@code /}.
 	 * </p>
 	 *
 	 * @param node
@@ -182,7 +217,10 @@ public class DocsFunctions extends TLScriptFunctions {
 	@Label("URL key of a documentation entry")
 	@SideEffectFree
 	public static String routeKey(Object node) {
-		return node instanceof DocNode doc ? doc.getName().replace('/', ROUTE_SEPARATOR) : null;
+		if (!(node instanceof DocNode doc)) {
+			return null;
+		}
+		return doc.getParent() == null ? ROOT_ROUTE_KEY : doc.getName().replace('/', ROUTE_SEPARATOR);
 	}
 
 	/**
@@ -199,6 +237,9 @@ public class DocsFunctions extends TLScriptFunctions {
 	public static DocNode byRouteKey(String key, Object context) {
 		if (key == null || key.isEmpty()) {
 			return null;
+		}
+		if (key.equals(ROOT_ROUTE_KEY)) {
+			return context instanceof DocNode doc ? doc.getTree().getRoot() : null;
 		}
 		return get(key.replace(ROUTE_SEPARATOR, '/'), context);
 	}
@@ -263,19 +304,8 @@ public class DocsFunctions extends TLScriptFunctions {
 		if (words.isEmpty()) {
 			return true;
 		}
-		if (node.getText() != null) {
-			String content =
-				(node.getTitle() + "\n" + node.getDescription() + "\n" + node.getText()).toLowerCase(Locale.ROOT);
-			boolean all = true;
-			for (String word : words) {
-				if (!content.contains(word)) {
-					all = false;
-					break;
-				}
-			}
-			if (all) {
-				return true;
-			}
+		if (containsAll(node, words)) {
+			return true;
 		}
 		for (DocNode child : node.getChildren()) {
 			if (matches(child, words)) {
@@ -283,6 +313,24 @@ public class DocsFunctions extends TLScriptFunctions {
 			}
 		}
 		return false;
+	}
+
+	/**
+	 * Whether the given node has a text and contains all given words itself, whatever the nodes below
+	 * it contain.
+	 */
+	private static boolean containsAll(DocNode node, List<String> words) {
+		if (node.getText() == null) {
+			return false;
+		}
+		String content =
+			(node.getTitle() + "\n" + node.getDescription() + "\n" + node.getText()).toLowerCase(Locale.ROOT);
+		for (String word : words) {
+			if (!content.contains(word)) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 }

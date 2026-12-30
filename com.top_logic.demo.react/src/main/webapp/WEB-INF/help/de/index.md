@@ -23,7 +23,7 @@ Das Hilfefenster behält seine Seite, während in der Anwendung weitergearbeitet
 
 Im Hilfefenster:
 
-- Der Baum links listet die Kapitel und Seiten; ein Klick zeigt eine Seite.
+- Der Baum links listet diese Startseite, die Kapitel und die Seiten; ein Klick zeigt eine Seite.
 - Die Suche über dem Baum beschränkt ihn auf die Seiten, die jedes eingegebene Wort enthalten.
 - *Zurück* kehrt zur vorher gezeigten Seite zurück, ebenso der Zurück-Knopf des Browsers.
 

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The table of contents of the developer documentation in its window (dev-docs.view.xml): the home
+	page of the documentation (the index.md of its root), if there is one, followed on the same level
+	by the chapters and articles. The channel search narrows it to the entries containing every word
+	typed, the channel selection holds the selected entry.
+	
+	The tree is built from a fixed value, whose children are the entries of the top level: the home
+	page is the root of the documentation, and a tree does not display the object it is built from.
+-->
+<view>
+	<channels>
+		<channel name="search"/>
+		<channel name="selection"/>
+	</channels>
+	<tree selection="selection">
+		<inputs>
+			<input channel="search"/>
+		</inputs>
+		<root>"contents"</root>
+		<children><![CDATA[switch {
+	$node == "contents": docsContents(docsDevRoot(), $search);
+	docsParent($node) == null: [];
+	default: docsChildren($node, $search);
+}]]></children>
+		<parents><![CDATA[switch {
+	$node == "contents": null;
+	docsParent($node) == null || docsParent(docsParent($node)) == null: "contents";
+	default: docsParent($node);
+}]]></parents>
+	</tree>
+</view>

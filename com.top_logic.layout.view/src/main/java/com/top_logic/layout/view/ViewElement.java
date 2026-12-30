@@ -154,7 +154,8 @@ public class ViewElement implements UIElement {
 		 * </p>
 		 *
 		 * <p>
-		 * Without a page, the view leaves the help to the view it is displayed in.
+		 * Without a page, the view leaves the help to the view it is displayed in. The start page of
+		 * the help, whose name is empty, is named {@code doc:}.
 		 * </p>
 		 *
 		 * @implNote The view anchors the page at its control under {@link ViewElement#HELP_KEY}.

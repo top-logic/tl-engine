@@ -25,10 +25,12 @@ import com.top_logic.basic.docs.DocTree;
 import com.top_logic.basic.docs.HelpDocs;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.layout.react.control.html.ReactHtmlControl;
+import com.top_logic.layout.react.routing.RouteEncoding;
 import com.top_logic.layout.view.docs.DocsFunctions;
 
 /**
- * Tests for {@link DocsFunctions}: the search filter of the tree, the chapter of an entry, the URL
+ * Tests for {@link DocsFunctions}: the contents with the home page, the search filter of the tree,
+ * the chapter of an entry, the URL
  * key, the lookup of entries and files in the documentation of a given entry, and the help in the
  * user's language with the fallback to the default language.
  */
@@ -62,7 +64,7 @@ public class TestDocsFunctions extends TestCase {
 		_root = _tree.getRoot();
 
 		Path webapp = _dir.resolve("webapp");
-		write(webapp, HELP + "en/index.md", "# Help\n");
+		write(webapp, HELP + "en/index.md", "# Help\n\nWelcome.\n");
 		write(webapp, HELP + "en/start.md", "# Getting started\n\n![Screen](screen.png)\n");
 		write(webapp, HELP + "en/screen.png", "en-screen");
 		write(webapp, HELP + "en/views/index.md", "# Views\n");
@@ -94,6 +96,35 @@ public class TestDocsFunctions extends TestCase {
 	}
 
 	/**
+	 * The contents start with the home page, followed by the chapters and pages of the top level.
+	 */
+	public void testContentsStartWithHomePage() {
+		DocNode help = help(Locale.ENGLISH).getRoot();
+		assertEquals(List.of("", "start", "views"), names(DocsFunctions.contents(help, "")));
+		assertEquals(List.of("", "start", "views"), names(DocsFunctions.contents(help, null)));
+	}
+
+	/**
+	 * The search finds the home page by its own text only, not by the text of a page below it.
+	 */
+	public void testContentsSearch() {
+		DocNode help = help(Locale.ENGLISH).getRoot();
+		assertEquals("Only on the home page.", List.of(""), names(DocsFunctions.contents(help, "WELCOME help")));
+		assertEquals("Only on a page of a chapter.", List.of("views"), names(DocsFunctions.contents(help, "tables")));
+		assertEquals("Not all words on one page.", List.of(), names(DocsFunctions.contents(help, "welcome tables")));
+	}
+
+	/**
+	 * A documentation without home page has no entry for it, one that does not exist has no contents.
+	 */
+	public void testContentsWithoutHomePage() {
+		assertNull(_root.getText());
+		assertEquals(List.of("access", "views"), names(DocsFunctions.contents(_root, "")));
+		assertEquals(List.of("views"), names(DocsFunctions.contents(_root, "pinned")));
+		assertEquals(List.of(), names(DocsFunctions.contents(null, "")));
+	}
+
+	/**
 	 * The chapter of an entry.
 	 */
 	public void testParent() {
@@ -109,6 +140,28 @@ public class TestDocsFunctions extends TestCase {
 		DocNode nested = _tree.find("views/deep/nested");
 		assertEquals("views~deep~nested", DocsFunctions.routeKey(nested));
 		assertNull(DocsFunctions.routeKey(null));
+	}
+
+	/**
+	 * The home page has a URL key of its own, which tells it from no entry.
+	 */
+	public void testRouteKeyOfHomePage() {
+		String key = DocsFunctions.routeKey(_root);
+		assertEquals(DocsFunctions.ROOT_ROUTE_KEY, key);
+		assertSame(_root, DocsFunctions.byRouteKey(key, _tree.find("views/basics")));
+		for (DocNode entry : _tree.entries()) {
+			assertFalse(entry.getName(), key.equals(DocsFunctions.routeKey(entry)));
+		}
+		assertEquals("Unchanged in a URL.", key, RouteEncoding.encodeSegment(key));
+	}
+
+	/**
+	 * A link without a name, and a view naming its help page that way, lead to the home page.
+	 */
+	public void testLinkToHomePage() {
+		DocNode help = help(Locale.ENGLISH).getRoot();
+		assertSame(help, DocsFunctions.get("", help));
+		assertSame(help, DocsFunctions.get("doc:", help));
 	}
 
 	/**

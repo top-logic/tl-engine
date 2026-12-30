@@ -23,7 +23,7 @@ The help window keeps the page it shows when you go on working in the applicatio
 
 In the help window:
 
-- The tree on the left lists the chapters and pages; a click shows a page.
+- The tree on the left lists this start page, the chapters and the pages; a click shows a page.
 - The search above the tree narrows it to the pages containing every word you type.
 - *Back* returns to the page shown before, as does the back button of the browser.
 

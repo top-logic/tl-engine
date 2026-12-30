@@ -43,6 +43,10 @@
 			</field>
 			<field attribute="format"/>
 			<field attribute="sortOrder">
+				<label>
+					<en>Sort order</en>
+					<de>Reihenfolge</de>
+				</label>
 				<input-control class="com.top_logic.layout.view.form.NumberInputControlProvider">
 					<format>
 						<format-ref format-id="ungrouped-integer"/>

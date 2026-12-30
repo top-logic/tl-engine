@@ -31,7 +31,7 @@ Wählen Sie eine Währung in der Liste aus, um sie im Formular daneben zu sehen.
 | *Umrechnungsfaktor* | Der Wert der Währung, siehe [oben](#der-umrechnungsfaktor). Er muss größer als null sein und wird mit allen Nachkommastellen angezeigt und eingegeben. |
 | *Grundwährung* | Die Währung, auf die sich der Faktor bezieht: die Systemwährung. |
 | *Format* | Das Zahlenformat, in dem Beträge in dieser Währung angezeigt und eingegeben werden, z. B. `#,##0.00`: Das Komma gruppiert die Tausender, der Punkt steht für das Dezimaltrennzeichen. Geschrieben werden Beträge mit den Trennzeichen des Zahlenformats des jeweiligen Benutzers. |
-| *Sortierungsreihenfolge* | Eine Zahl, nach der eine Anwendung Währungen sortieren kann. Diese Liste und Auswahllisten sind nach dem Namen sortiert. |
+| *Reihenfolge* | Eine Zahl, nach der eine Anwendung Währungen sortieren kann. Diese Liste und Auswahllisten sind nach dem Namen sortiert. |
 
 Ein neuer Faktor gilt, sobald er gespeichert ist.
 

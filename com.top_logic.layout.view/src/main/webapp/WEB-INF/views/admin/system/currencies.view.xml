@@ -97,7 +97,7 @@
 						<column
 							attribute="baseUnit"
 							hide-when-compact="true"
-							width="130"
+							width="140"
 						>
 							<label>
 								<en>Base currency</en>
@@ -107,13 +107,17 @@
 						<column
 							attribute="format"
 							hide-when-compact="true"
-							width="160"
+							width="190"
 						/>
 						<column
 							attribute="sortOrder"
 							hide-when-compact="true"
-							width="225"
+							width="130"
 						>
+							<label>
+								<en>Sort order</en>
+								<de>Reihenfolge</de>
+							</label>
 							<annotations>
 								<format>
 									<format-ref format-id="ungrouped-integer"/>
@@ -181,6 +185,10 @@
 					</field>
 					<field attribute="format"/>
 					<field attribute="sortOrder">
+						<label>
+							<en>Sort order</en>
+							<de>Reihenfolge</de>
+						</label>
 						<input-control class="com.top_logic.layout.view.form.NumberInputControlProvider">
 							<format>
 								<format-ref format-id="ungrouped-integer"/>

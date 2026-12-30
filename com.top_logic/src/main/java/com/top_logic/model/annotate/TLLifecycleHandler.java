@@ -102,7 +102,8 @@ public interface TLLifecycleHandler {
 	 *        The object being deleted.
 	 * @param commitActions
 	 *        Registration of actions to execute after the commit of the deleting transaction.
-	 * @return The changes to make after the deletion, {@link Modification#NONE} for none.
+	 * @return The changes to make after the deletion, {@link Modification#NONE} or {@code null}
+	 *         (a script without result) for none.
 	 */
 	default Modification deleting(TLObject object, CommitActions commitActions) {
 		return Modification.NONE;

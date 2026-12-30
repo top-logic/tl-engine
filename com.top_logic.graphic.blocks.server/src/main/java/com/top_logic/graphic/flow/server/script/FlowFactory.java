@@ -78,12 +78,18 @@ import com.top_logic.graphic.flow.data.VerticalLayout;
 import com.top_logic.graphic.flow.server.ui.AWTContext;
 import com.top_logic.graphic.flow.server.ui.handler.ServerDropHandler;
 import com.top_logic.model.search.expr.SearchExpression;
+import com.top_logic.model.search.expr.SideEffect;
+import com.top_logic.model.search.expr.config.operations.Effect;
 import com.top_logic.model.search.expr.config.operations.ScriptPrefix;
 import com.top_logic.model.search.expr.config.operations.SideEffectFree;
 import com.top_logic.model.search.expr.config.operations.TLScriptFunctions;
 
 /**
  * Factory for flow chart diagram elements.
+ *
+ * @implNote The functions only build values. A function that takes elements of the diagram makes
+ *           itself their parent, which changes its arguments: It is therefore declared with
+ *           {@link Effect}, not with {@link SideEffectFree}.
  */
 @ScriptPrefix("flow")
 public class FlowFactory extends TLScriptFunctions {
@@ -105,6 +111,7 @@ public class FlowFactory extends TLScriptFunctions {
 	 *        User object of the new diagram.
 	 * @return The newly created diagram.
 	 */
+	@Effect(SideEffect.NONE)
 	@Label("Create chart")
 	public static Diagram chart(
 		Box root,
@@ -199,6 +206,7 @@ public class FlowFactory extends TLScriptFunctions {
 	 *        User object of the new aligned box.
 	 * @return The new aligned box.
 	 */
+	@Effect(SideEffect.NONE)
 	@Label("Align")
 	public static Decoration align(
 		@Mandatory Box content,
@@ -230,6 +238,7 @@ public class FlowFactory extends TLScriptFunctions {
 	 *        User object of the new stacking box.
 	 * @return The new stacking box.
 	 */
+	@Effect(SideEffect.NONE)
 	@Label("Stack elements")
 	public static Stack stack(
 			List<Box> contents,
@@ -266,6 +275,7 @@ public class FlowFactory extends TLScriptFunctions {
 	 *        User object of the new border box.
 	 * @return The new border box.
 	 */
+	@Effect(SideEffect.NONE)
 	@Label("Create borders")
 	public static Decoration border(
 		Box content,
@@ -306,6 +316,7 @@ public class FlowFactory extends TLScriptFunctions {
 	 *        User object of the new fill box.
 	 * @return The new fill box.
 	 */
+	@Effect(SideEffect.NONE)
 	@Label("Fill")
 	public static Decoration fill(
 			Box content,
@@ -351,6 +362,7 @@ public class FlowFactory extends TLScriptFunctions {
 	 *        User object of the new fill box.
 	 * @return The new positioned box.
 	 */
+	@Effect(SideEffect.NONE)
 	@Label("Explicit position")
 	public static Box position(
 			@Mandatory Box content,
@@ -424,6 +436,7 @@ public class FlowFactory extends TLScriptFunctions {
 	 *        User object of the new padding box.
 	 * @return The new padding box.
 	 */
+	@Effect(SideEffect.NONE)
 	@Label("Create padding")
 	public static Box padding(
 		@Mandatory Box content,
@@ -484,6 +497,7 @@ public class FlowFactory extends TLScriptFunctions {
 	 *        User object of the new horizontal box.
 	 * @return The new horizontal box.
 	 */
+	@Effect(SideEffect.NONE)
 	@Label("Align horizontal")
 	public static Box horizontal(
 		@Mandatory List<Box> contents,
@@ -525,6 +539,7 @@ public class FlowFactory extends TLScriptFunctions {
 	 *        User object of the new horizontal box.
 	 * @return The new horizontal box.
 	 */
+	@Effect(SideEffect.NONE)
 	@Label("Align vertical")
 	public static Box vertical(
 		@Mandatory List<Box> contents,
@@ -567,6 +582,7 @@ public class FlowFactory extends TLScriptFunctions {
 	 *        User object of the new box.
 	 * @return The new box.
 	 */
+	@Effect(SideEffect.NONE)
 	@Label("Create compass")
 	public static CompassLayout compass(
 		@Mandatory Box center,
@@ -603,6 +619,7 @@ public class FlowFactory extends TLScriptFunctions {
 	 *        User object of the new box.
 	 * @return The new box.
 	 */
+	@Effect(SideEffect.NONE)
 	@Label("Create Grid")
 	public static Box grid(
 		@Mandatory List<List<Box>> contents,
@@ -655,6 +672,7 @@ public class FlowFactory extends TLScriptFunctions {
 	 *        User object of the new box.
 	 * @return The new box.
 	 */
+	@Effect(SideEffect.NONE)
 	@Label("Create positioning box")
 	public static Box floating(
 			@Mandatory List<? extends Box> contents,
@@ -793,6 +811,7 @@ public class FlowFactory extends TLScriptFunctions {
 	 *        User object of the new box.
 	 * @return The new box.
 	 */
+	@Effect(SideEffect.NONE)
 	@Label("Make selectable")
 	public static Box selection(
 			@Mandatory Box content,
@@ -819,6 +838,7 @@ public class FlowFactory extends TLScriptFunctions {
 	 *        User object of the new box. Operations in the context menu operate on this object.
 	 * @return The new box.
 	 */
+	@Effect(SideEffect.NONE)
 	@Label("Context menu")
 	public static Box contextMenu(
 			@Mandatory Box content,
@@ -849,6 +869,7 @@ public class FlowFactory extends TLScriptFunctions {
 	 *        User object of the new box.
 	 * @return The new box.
 	 */
+	@Effect(SideEffect.NONE)
 	@Label("React on click")
 	public static Box clickTarget(
 			@Mandatory Box content,
@@ -880,6 +901,7 @@ public class FlowFactory extends TLScriptFunctions {
 	 *        User object of the new box.
 	 * @return The new box.
 	 */
+	@Effect(SideEffect.NONE)
 	@Label("Create drop region")
 	public static Box dropRegion(
 			@Mandatory Box content,
@@ -906,6 +928,7 @@ public class FlowFactory extends TLScriptFunctions {
 	 *        User object of the new box.
 	 * @return The new box.
 	 */
+	@Effect(SideEffect.NONE)
 	@Label("Add tooltip")
 	public static Box tooltip(
 			@Mandatory String text,
@@ -1014,6 +1037,7 @@ public class FlowFactory extends TLScriptFunctions {
 	 *        column. The parent of a column is not aligned with it.
 	 * @return The new box.
 	 */
+	@Effect(SideEffect.NONE)
 	@Label("Create tree")
 	public static Box tree(
 		@Mandatory List<? extends Box> nodes,
@@ -1104,6 +1128,7 @@ public class FlowFactory extends TLScriptFunctions {
 	 * 
 	 * @return the new connection.
 	 */
+	@Effect(SideEffect.NONE)
 	@Label("Create connection")
 	public static TreeConnection connection(
 		@Mandatory Object parent,
@@ -1152,6 +1177,7 @@ public class FlowFactory extends TLScriptFunctions {
 	 * 
 	 * @return The new decoration.
 	 */
+	@Effect(SideEffect.NONE)
 	@Label("Create edge decoration")
 	public static EdgeDecoration decoration(
 			Box content,
@@ -1182,6 +1208,7 @@ public class FlowFactory extends TLScriptFunctions {
 	 *        User object of the new box.
 	 * @return The new box.
 	 */
+	@Effect(SideEffect.NONE)
 	@Label("Create connector")
 	public static TreeConnector connector(
 		@Mandatory Box anchor,
@@ -1292,6 +1319,7 @@ public class FlowFactory extends TLScriptFunctions {
 	 *        User object of the new box.
 	 * @return The new box.
 	 */
+	@Effect(SideEffect.NONE)
 	@Label("Create polygon")
 	public static PolygonalChain polygon(
 			List<Point> points,
@@ -1323,6 +1351,7 @@ public class FlowFactory extends TLScriptFunctions {
 	 *        User object of the new box.
 	 * @return The new box.
 	 */
+	@Effect(SideEffect.NONE)
 	@Label("Create poly line")
 	public static PolygonalChain polyline(
 			List<Point> points,
@@ -1346,6 +1375,7 @@ public class FlowFactory extends TLScriptFunctions {
 	 *        User object of the new box.
 	 * @return The new box.
 	 */
+	@Effect(SideEffect.NONE)
 	@Label("Clip content")
 	public static ClipBox clipbox(
 			@Mandatory Box content,
@@ -1405,6 +1435,7 @@ public class FlowFactory extends TLScriptFunctions {
 	 * @return {@link BinaryData} containing the SVG document with content type
 	 *         <code>"image/svg+xml"</code>.
 	 */
+	@Effect(SideEffect.NONE)
 	@Label("Export as SVG")
 	public static BinaryData toSvg(
 			@Mandatory Diagram diagram,

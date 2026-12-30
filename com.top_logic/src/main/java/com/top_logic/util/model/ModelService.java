@@ -496,7 +496,7 @@ public class ModelService extends ConfiguredManagedClass<ModelService.Config<?>>
 		List<Modification> modifications = new ArrayList<>();
 		for (TLLifecycleHandler handler : handlers) {
 			Modification modification = handler.deleting(object, commitActions);
-			if (modification != Modification.NONE) {
+			if (modification != null && modification != Modification.NONE) {
 				modifications.add(modification);
 			}
 		}

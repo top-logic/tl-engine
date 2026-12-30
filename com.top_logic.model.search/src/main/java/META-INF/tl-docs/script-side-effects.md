@@ -95,6 +95,8 @@ if (dryRun != null) {
 }
 ```
 
+The `MailSenderService` asks itself: a mail sent from Java in a dry run is recorded as `sendMail` without its recipients and its text, and reported as sent to the caller.
+
 Pass arguments to `skip()` only if the user who started the dry run may see them.
 
 A thread started by the code does not know the dry run. Ask before starting it, or carry the bindings over with a `BindingSnapshot`.

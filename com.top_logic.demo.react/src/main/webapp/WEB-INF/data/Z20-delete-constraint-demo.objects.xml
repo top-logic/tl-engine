@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<objects>
+	<!-- An object whose type forbids its deletion by a delete constraint, and one that can be deleted. -->
+	<object id="delete-constraint-demo-protected"
+		type="test.constraints:ConstraintTestType"
+	>
+		<attribute name="name"
+			value="Protected object"
+		/>
+		<attribute name="uniqueName"
+			value="PROTECTED"
+		/>
+		<attribute name="codeInCategory"
+			value="PROTECTED"
+		/>
+		<attribute name="deletionProtected"
+			value="true"
+		/>
+		<attribute name="mandatorySizedString"
+			value="Valid text"
+		/>
+		<attribute name="sizedString"
+			value="Valid text"
+		/>
+		<attribute name="minSizedString"
+			value="Valid text"
+		/>
+		<attribute name="items">
+			<object id="delete-constraint-demo-protected-item"
+				type="test.constraints:ConstraintTestItem"
+			>
+				<attribute name="name"
+					value="Item"
+				/>
+				<attribute name="quantity"
+					value="1"
+				/>
+			</object>
+		</attribute>
+	</object>
+	<object id="delete-constraint-demo-unprotected"
+		type="test.constraints:ConstraintTestType"
+	>
+		<attribute name="name"
+			value="Unprotected object"
+		/>
+		<attribute name="uniqueName"
+			value="UNPROTECTED"
+		/>
+		<attribute name="codeInCategory"
+			value="UNPROTECTED"
+		/>
+		<attribute name="deletionProtected"
+			value="false"
+		/>
+		<attribute name="mandatorySizedString"
+			value="Valid text"
+		/>
+		<attribute name="sizedString"
+			value="Valid text"
+		/>
+		<attribute name="minSizedString"
+			value="Valid text"
+		/>
+		<attribute name="items">
+			<object id="delete-constraint-demo-unprotected-item"
+				type="test.constraints:ConstraintTestItem"
+			>
+				<attribute name="name"
+					value="Item"
+				/>
+				<attribute name="quantity"
+					value="1"
+				/>
+			</object>
+		</attribute>
+	</object>
+</objects>

@@ -85,6 +85,7 @@
 						</label>
 						<executability>
 							<null-input-disabled/>
+							<delete-veto-disabled/>
 						</executability>
 						<confirm expr="#('Delete login message {0}?'@en, 'Login-Meldung {0} löschen?'@de).fill($selectedMessage.get(`LoginMessages:LoginMessage#name`))"/>
 						<with-transaction>

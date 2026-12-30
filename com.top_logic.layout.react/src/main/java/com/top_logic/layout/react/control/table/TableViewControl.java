@@ -1774,6 +1774,36 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	}
 
 	/**
+	 * Builds the cells of the given columns again that are outdated, see {@link #rebuildCells(Map)}.
+	 *
+	 * @param columns
+	 *        The names of the columns to check.
+	 * @param outdated
+	 *        Whether the cell of the given row in the column of the given name is outdated. Only asked
+	 *        for rows that have cells, see {@link #rowsWithCells()}, and stand for an object.
+	 */
+	public void rebuildCells(Collection<String> columns, BiPredicate<? super R, String> outdated) {
+		int start = Math.max(0, _viewportStart - PREFETCH_ROWS);
+		int end = Math.min(_view.rowCount(), _viewportStart + _viewportCount + PREFETCH_ROWS);
+		if (_cellCache.isEmpty() || start >= end) {
+			return;
+		}
+		Map<Object, Set<String>> stale = new HashMap<>();
+		for (Row<R> row : _view.rows(start, end)) {
+			RowCells cells = _cellCache.get(row.key());
+			if (cells == null || row.kind() != RowKind.DATA) {
+				continue;
+			}
+			for (String column : columns) {
+				if (cells.controls().containsKey(column) && outdated.test(row.data(), column)) {
+					stale.computeIfAbsent(row.key(), x -> new HashSet<>()).add(column);
+				}
+			}
+		}
+		rebuildCells(stale);
+	}
+
+	/**
 	 * The {@link Row#key() keys} of the rows that have cells: the displayed rows and those around
 	 * them kept ready for scrolling.
 	 */

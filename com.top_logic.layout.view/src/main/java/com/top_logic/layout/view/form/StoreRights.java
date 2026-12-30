@@ -263,6 +263,15 @@ final class StoreRights {
 		return ModelAccessPolicy.onObject(SimpleBoundCommandGroup.DELETE, object, null, null);
 	}
 
+	/**
+	 * Whether the given {@link #deleteRefusal(TLObject) refusal} is the missing right, whose message
+	 * names the object already.
+	 */
+	static boolean isDeleteDenied(ResKey refusal) {
+		return com.top_logic.model.security.I18NConstants.DELETE_PERMISSION_DENIED__OBJECT
+			.equals(refusal.plain());
+	}
+
 	private static ResKey deleteDenied(TLObject object) {
 		return com.top_logic.model.security.I18NConstants.DELETE_PERMISSION_DENIED__OBJECT.fill(object);
 	}

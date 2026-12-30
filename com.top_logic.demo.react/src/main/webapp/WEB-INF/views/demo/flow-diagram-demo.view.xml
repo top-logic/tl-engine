@@ -130,6 +130,7 @@
 							<en>Delete</en>
 							<de>Löschen</de>
 						</label>
+						<confirm expr="#('Delete {0}?'@en, '{0} löschen?'@de).fill($selectedProduct)"/>
 						<delete-object/>
 						<write-channel name="selectedProduct"
 							clear="true"
@@ -344,6 +345,7 @@ if($steps.containsElement($step),
 								<en>Delete</en>
 								<de>Löschen</de>
 							</label>
+							<confirm expr="if($targets.size() == 1, #('Delete {0}?'@en, '{0} löschen?'@de).fill($targets.singleElement()), #('Delete the selected objects ({0})?'@en, 'Ausgewählte Objekte löschen ({0})?'@de).fill($targets.size()))"/>
 							<delete-object/>
 						</generic-command>
 						<!-- Needs no step the menu was opened on: a new step is created in the product the diagram draws. -->
@@ -442,6 +444,7 @@ if($steps.containsElement($step),
 							<en>Delete</en>
 							<de>Löschen</de>
 						</label>
+						<confirm expr="#('Delete {0}?'@en, '{0} löschen?'@de).fill($selectedNode)"/>
 						<delete-object/>
 						<write-channel name="selectedNode"
 							clear="true"

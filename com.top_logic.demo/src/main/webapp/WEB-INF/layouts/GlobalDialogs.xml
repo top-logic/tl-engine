@@ -20,7 +20,7 @@
 		<components>
 			<include name="com.top_logic.demo/structure/demoTypes/detail/editStructureDetail.xml"
 				buttonbar="true"
-				defaultFor="DemoTypes:DemoTypes.A,DemoTypes:DemoTypes.B,DemoTypes:DemoTypes.C.All,DemoTypes:DemoTypes.L"
+				defaultFor="DemoTypes:DemoTypes.A,DemoTypes:DemoTypes.B,DemoTypes:DemoTypes.C.All,DemoTypes:DemoTypes.L,DemoTypes:P"
 				master=""
 				namePrefix="globalDialog"
 				securityObject="model(DemoTypes:DemoTypes.All)"

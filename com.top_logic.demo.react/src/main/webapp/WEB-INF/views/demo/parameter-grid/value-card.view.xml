@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The card of a value in the grids of the parameter demo: an input field in an editable column, a text
+	in another one.
+	
+	The channel "text" holds the entered text and follows the stored one; an entered text is stored at
+	once when the field is left or Enter is pressed. The hidden label names the field by its column.
+-->
+<view>
+	<channels>
+		<channel name="parameterValue"/>
+		<channel name="text"
+			init="$parameterValue.get(`demo.parameters:ParameterValue#text`)"
+			inputs="parameterValue"
+		/>
+	</channels>
+	<switch
+		input="parameterValue"
+		observed-types="demo.parameters:ParameterColumn"
+	>
+		<case test="$parameterValue.get(`demo.parameters:ParameterValue#column`).get(`demo.parameters:ParameterColumn#editable`)">
+			<value-input
+				inputs="parameterValue"
+				label-expr="$parameterValue.get(`demo.parameters:ParameterValue#column`)"
+				label-position="hide-label"
+				observed-types="demo.parameters:ParameterColumn"
+				submit-on="change"
+				value="text"
+			>
+				<on-submit>
+					<with-transaction>
+						<execute-script function="$parameterValue.set(`demo.parameters:ParameterValue#text`, $value)">
+							<inputs>
+								<input channel="parameterValue"/>
+							</inputs>
+						</execute-script>
+					</with-transaction>
+				</on-submit>
+			</value-input>
+		</case>
+		<default>
+			<text input="text"/>
+		</default>
+	</switch>
+</view>

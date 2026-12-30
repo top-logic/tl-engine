@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Demo of a <data-grid> as a plain grid of inputs: a parameter table with a row per parameter and a
+	card per value, each card with an input field. The columns, their widths and the values are
+	objects of the model demo.parameters. Each tab embeds one view of the folder demo/parameter-grid/:
+	
+	- "With headers" (with-headers.view.xml): the headers of the columns and rows without the number of
+	cards.
+	- "Without headers" (without-headers.view.xml): the same grid without any header.
+	- "Without rows" (without-rows.view.xml): the same values in a grid without rows, one list per column.
+	- "Columns" (columns.view.xml): a table editing the names and the widths of the columns the grids
+	show.
+-->
+<view>
+	<tab-bar active-tab="with-headers">
+		<tabs>
+			<tab id="with-headers"
+				icon="css:bi bi-table"
+			>
+				<label>
+					<en>With headers</en>
+					<de>Mit Köpfen</de>
+				</label>
+				<view-ref view="demo/parameter-grid/with-headers.view.xml"/>
+			</tab>
+			<tab id="without-headers"
+				icon="css:bi bi-grid-3x3"
+			>
+				<label>
+					<en>Without headers</en>
+					<de>Ohne Köpfe</de>
+				</label>
+				<view-ref view="demo/parameter-grid/without-headers.view.xml"/>
+			</tab>
+			<tab id="without-rows"
+				icon="css:bi bi-columns"
+			>
+				<label>
+					<en>Without rows</en>
+					<de>Ohne Zeilen</de>
+				</label>
+				<view-ref view="demo/parameter-grid/without-rows.view.xml"/>
+			</tab>
+			<tab id="columns"
+				icon="css:bi bi-layout-three-columns"
+			>
+				<label>
+					<en>Columns</en>
+					<de>Spalten</de>
+				</label>
+				<view-ref view="demo/parameter-grid/columns.view.xml"/>
+			</tab>
+		</tabs>
+	</tab-bar>
+</view>

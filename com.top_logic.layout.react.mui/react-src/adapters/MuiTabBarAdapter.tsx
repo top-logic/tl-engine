@@ -1,7 +1,7 @@
 import {
   React, useTLState, useTLCommand, useFill, useWheelScroll, FillBarrier, TLChild, rootClassName, ThemeIcon, StateBadge,
 } from 'tl-react-bridge';
-import type { TLCellProps, TabBarStateJson } from 'tl-react-bridge';
+import type { ChildDescriptor, TLCellProps, TabBarStateJson } from 'tl-react-bridge';
 import Tabs from '@mui/material/Tabs';
 import Tab from '@mui/material/Tab';
 import type { SxProps, Theme } from '@mui/material/styles';
@@ -57,7 +57,8 @@ const PANEL_STYLE: React.CSSProperties = {
  * <li>activeTabId → value of the `Tabs`; an ID naming no tab, or none, selects none;</li>
  * <li>activeContent → the content region below the strip, rendered through {@link TLChild}. The
  *     server sends the content of the selected tab only, so the content of a tab is mounted when
- *     it is selected. While no tab is selected, it is what is configured for this case;</li>
+ *     it is selected, as a component instance of its own (its key is the control ID). While no tab
+ *     is selected, it is what is configured for this case;</li>
  * <li>choosing another tab (a click, or the arrow keys, Home and End on the strip, which select
  *     the tab they reach as in TLTabBar) → the command `selectTab` with the argument `tabId`.
  *     Choosing the selected tab sends nothing, and so does a tab receiving the focus without such
@@ -161,7 +162,9 @@ const MuiTabBarAdapter: React.FC<TLCellProps> = ({ controlId }) => {
         style={PANEL_STYLE}
       >
         <FillBarrier>
-          {!!state.activeContent && <TLChild control={state.activeContent} />}
+          {!!state.activeContent && (
+            <TLChild key={(state.activeContent as ChildDescriptor).controlId} control={state.activeContent} />
+          )}
         </FillBarrier>
       </div>
     </div>

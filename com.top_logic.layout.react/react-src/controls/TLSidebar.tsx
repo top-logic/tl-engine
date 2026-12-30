@@ -3,7 +3,7 @@ import {
   FillBarrier, rootClassName, tooltipProps, ThemeIcon, usePart,
   useDisplayClass, useFocusTrap, pressClosedSurface, ICON_EXPAND, StateBadge, labelWithBadge,
 } from 'tl-react-bridge';
-import type { TLCellProps } from 'tl-react-bridge';
+import type { ChildDescriptor, TLCellProps } from 'tl-react-bridge';
 import { Menu, MenuItem, MenuHeader, MenuSeparator, menuItemClassName } from 'tl-react-bridge';
 
 import { childrenOf, drawnItems, findCommandItem, flyoutEntries, groupExpansion, hasDividerBefore } from './sidebarItems';
@@ -689,7 +689,9 @@ const TLSidebar: React.FC<TLCellProps> = ({ controlId }) => {
       {/* The region stretches the active view to its own bounded height either way, which ends the fill chain here. */}
       <div className="tl-sidebar__content tl-region">
         <FillBarrier>
-          {!!state.activeContent && <TLChild control={state.activeContent} />}
+          {!!state.activeContent && (
+            <TLChild key={(state.activeContent as ChildDescriptor).controlId} control={state.activeContent} />
+          )}
         </FillBarrier>
       </div>
     </div>

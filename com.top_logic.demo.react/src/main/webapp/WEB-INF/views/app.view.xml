@@ -100,6 +100,15 @@
 							<de>Schwimmbahnen</de>
 						</label>
 					</nav-item>
+					<nav-item id="parameter-grid"
+						icon="css:bi bi-sliders"
+					>
+						<view-ref view="demo/parameter-grid-demo.view.xml"/>
+						<label>
+							<en>Parameter grid</en>
+							<de>Parameterraster</de>
+						</label>
+					</nav-item>
 					<nav-item id="keywords"
 						icon="css:bi bi-tags"
 					>

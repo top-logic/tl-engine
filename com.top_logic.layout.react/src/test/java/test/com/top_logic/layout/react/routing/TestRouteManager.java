@@ -6,8 +6,11 @@
 package test.com.top_logic.layout.react.routing;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import junit.framework.Test;
 import junit.framework.TestCase;
@@ -1813,6 +1816,306 @@ public class TestRouteManager extends TestCase {
 	}
 
 	/**
+	 * Tests that going back and forward opens the page of the address, although the address carries a
+	 * value in front of the navigation item, whichever of the two registered first.
+	 */
+	public void testValueInFrontOfItem() {
+		doTestValueInFrontOfItem(true);
+		doTestValueInFrontOfItem(false);
+	}
+
+	private void doTestValueInFrontOfItem(boolean sidebarFirst) {
+		RouteManager rm = new RouteManager();
+		List<String> urls = new ArrayList<>();
+		MockParticipant area = binding("area/:area");
+		PageParticipant sidebar = new PageParticipant(rm, "search", "dates");
+		showing(rm, area, sidebar);
+		rm.register(sidebarFirst ? sidebar : area);
+		rm.register(sidebarFirst ? area : sidebar);
+		area.simulateNavigation("area/:area", Map.of("area", "1"));
+		sidebar.simulateNavigation("dates", Map.of());
+		assertEquals("area/1/dates", rm.currentUrl());
+
+		rm.setUrlChangeHandler((url, title, replace) -> urls.add(url));
+
+		navigate(rm, "area/1/search");
+		assertEquals("Back does not open the item of the address.", "area/1/search", rm.currentUrl());
+		navigate(rm, "area/1/dates");
+		assertEquals("Forward does not open the item of the address.", "area/1/dates", rm.currentUrl());
+		navigate(rm, "area/2/search");
+		assertEquals("Value and item do not change together.", "area/2/search", rm.currentUrl());
+
+		assertEquals("An address the display reproduces needs no correction.", List.of(), urls);
+	}
+
+	/**
+	 * Tests that two nested bindings take up their own values, also where both change at once and
+	 * where the inner one registered first.
+	 */
+	public void testNestedBindings() {
+		RouteManager rm = new RouteManager();
+		MockParticipant outer = binding(":outer");
+		MockParticipant inner = binding(":inner");
+		showing(rm, outer, inner);
+		rm.register(inner);
+		rm.register(outer);
+
+		navigate(rm, "1/a");
+		assertEquals("1", outer.lastActivation().params().get("outer"));
+		assertEquals("a", inner.lastActivation().params().get("inner"));
+		assertEquals("1/a", rm.currentUrl());
+
+		navigate(rm, "2/b");
+		assertEquals("2/b", rm.currentUrl());
+	}
+
+	/**
+	 * Tests that a binding consisting of a parameter alone behind a sidebar gets its own segment and
+	 * never the one of the item, whether it is displayed already or appears with the item.
+	 */
+	public void testBareParameterBehindItem() {
+		RouteManager rm = new RouteManager();
+		MockParticipant term = binding(":term");
+		MockParticipant day = binding(":day");
+		PageParticipant sidebar = new PageParticipant(rm, "search", "dates")
+			.with("search", term)
+			.with("dates", day);
+		MockParticipant area = binding("area/:area");
+		showing(rm, area, sidebar);
+		rm.register(day);
+		rm.register(sidebar);
+		rm.register(area);
+		sidebar.simulateNavigation("dates", Map.of());
+		day.simulateNavigation(":day", Map.of("day", "monday"));
+
+		navigate(rm, "area/1/dates/friday");
+		assertEquals("The binding took up a segment of another one.", "friday",
+			day.lastActivation().params().get("day"));
+		assertEquals("area/1/dates/friday", rm.currentUrl());
+
+		navigate(rm, "area/2/search/tree");
+		assertEquals("tree", term.lastActivation().params().get("term"));
+		assertEquals("The binding of the page left was offered a segment.", "friday",
+			day.lastActivation().params().get("day"));
+		assertEquals("area/2/search/tree", rm.currentUrl());
+	}
+
+	/**
+	 * Tests that a participant an activation brings into the display is asked at its place: the ones
+	 * in front of it come first, although it registers before they are asked.
+	 */
+	public void testParticipantBroughtInIsAskedAtItsPlace() {
+		RouteManager rm = new RouteManager();
+		MockParticipant value = binding(":value");
+		PageParticipant tabs = new PageParticipant(rm, "details", "history");
+		// The item registers its content from the last participant to the first.
+		PageParticipant sidebar = new PageParticipant(rm, "start", "ticket").with("ticket", tabs, value);
+		showing(rm, sidebar);
+		rm.register(sidebar);
+		sidebar.simulateNavigation("start", Map.of());
+
+		navigate(rm, "ticket/history/7");
+
+		assertEquals("history", tabs.lastActivation().itemId());
+		assertEquals("7", value.lastActivation().params().get("value"));
+		assertEquals("ticket/history/7", rm.currentUrl());
+	}
+
+	/**
+	 * Tests that a participant an activation brings into the display in front of the one activated
+	 * is not offered a segment that follows it.
+	 */
+	public void testParticipantBroughtInFrontIsNotAsked() {
+		RouteManager rm = new RouteManager();
+		List<RoutingParticipant> displayed = new ArrayList<>();
+		MockParticipant appBar = binding(":filter");
+		MockParticipant tabs = new MockParticipant(List.of(RoutePattern.compile("details", "details")));
+		MockParticipant sidebar = new MockParticipant(List.of(RoutePattern.compile("ticket", "ticket"))) {
+			@Override
+			public void activateRoute(RouteMatch match) {
+				super.activateRoute(match);
+				rm.register(appBar);
+				displayed.add(0, appBar);
+			}
+		};
+		displayed.addAll(List.of(sidebar, tabs));
+		rm.setDisplayedParticipants(() -> new ArrayList<>(displayed));
+		rm.register(sidebar);
+		rm.register(tabs);
+
+		navigate(rm, "ticket/details");
+
+		assertNull("A segment behind the item was offered to a participant in front of it.",
+			appBar.lastActivation());
+		assertEquals("ticket/details", rm.currentUrl());
+	}
+
+	/**
+	 * Tests that a participant an activation removes from the display is not asked afterwards.
+	 */
+	public void testParticipantRemovedByActivationIsNotAsked() {
+		RouteManager rm = new RouteManager();
+		MockParticipant left = binding(":left");
+		PageParticipant sidebar = new PageParticipant(rm, "search", "dates").with("dates", left);
+		showing(rm, sidebar);
+		rm.register(sidebar);
+		rm.register(left);
+		sidebar.simulateNavigation("dates", Map.of());
+
+		navigate(rm, "search/tree");
+
+		assertNull(left.lastActivation());
+		assertEquals("search", rm.currentUrl());
+	}
+
+	/**
+	 * Tests that a drill-down path behind a sidebar takes up all its routes, and what is displayed
+	 * inside it the segment behind them, wherever the sidebar and the path registered.
+	 */
+	public void testPathBehindItem() {
+		RouteManager rm = new RouteManager();
+		SequenceParticipant path = new SequenceParticipant(List.of(
+			RoutePattern.compile("person/:person", "person"),
+			RoutePattern.compile("order/:order", "order")));
+		MockParticipant position = binding(":position");
+		PageParticipant sidebar = new PageParticipant(rm, "start", "people").with("people", path, position);
+		MockParticipant area = binding("area/:area");
+		showing(rm, area, sidebar);
+		rm.register(sidebar);
+		rm.register(area);
+		sidebar.simulateNavigation("start", Map.of());
+
+		navigate(rm, "area/1/people/person/1/order/7/3");
+
+		assertEquals(List.of("person=1", "order=7"), path.activations());
+		assertEquals("3", position.lastActivation().params().get("position"));
+	}
+
+	/**
+	 * Tests that a participant appearing because the query of the URL is taken up is offered the path
+	 * in its turn, behind the participants in front of it.
+	 */
+	public void testParticipantBroughtInByQueryIsAskedAtItsPlace() {
+		RouteManager rm = new RouteManager();
+		MockParticipant value = binding(":value");
+		MockParticipant sidebar = new MockParticipant(List.of(RoutePattern.compile("ticket", "ticket")));
+		QueryParticipant mode = new QueryParticipant("mode") {
+			@Override
+			public void activateQuery(Map<String, String> query) {
+				super.activateQuery(query);
+				rm.register(value);
+			}
+		};
+		rm.register(mode);
+		rm.register(sidebar);
+		rm.setDisplayedParticipants(() -> List.of(mode, sidebar, value));
+
+		navigate(rm, "ticket/7?mode=edit");
+
+		assertEquals("7", value.lastActivation().params().get("value"));
+		assertEquals("ticket/7?mode=edit", rm.currentUrl());
+	}
+
+	/**
+	 * Tests that a refusal in the middle of the URL ends the resolution: nothing behind it is taken
+	 * up, and the address kept is the one of the display.
+	 */
+	public void testVetoBehindActivatedValue() {
+		RouteManager rm = new RouteManager();
+		MockParticipant area = binding("area/:area");
+		VetoingParticipant sidebar = new VetoingParticipant(List.of(
+			RoutePattern.compile("search", "search"),
+			RoutePattern.compile("dates", "dates")));
+		MockParticipant value = binding(":value");
+		showing(rm, area, sidebar, value);
+		rm.register(value);
+		rm.register(sidebar);
+		rm.register(area);
+		area.simulateNavigation("area/:area", Map.of("area", "1"));
+		sidebar.simulateNavigation("dates", Map.of());
+		sidebar._veto = true;
+
+		try {
+			rm.navigateToRoute("area/1/search/7");
+			fail("The refusal must be reported.");
+		} catch (ChannelVetoException ex) {
+			assertSame(sidebar._thrown, ex);
+		}
+		rm.cancelAdoption();
+
+		assertNull("Nothing more of a refused URL is taken up.", value.lastActivation());
+		assertEquals("area/1/dates", rm.currentUrl());
+		assertEquals("The client is left with another address than the display composes.",
+			"area/1/dates", rm.shownUrl());
+
+		// The user has decided about the changes, and the move is made again.
+		sidebar._veto = false;
+		navigate(rm, "area/1/search/7");
+		assertEquals("area/1/search/7", rm.currentUrl());
+	}
+
+	/**
+	 * Tests that a display replacing its participant over every activation, without taking up a
+	 * segment, does not keep the resolution going forever.
+	 */
+	public void testEndlessDisplayChangeTerminates() {
+		RouteManager rm = new RouteManager();
+		List<RoutingParticipant> displayed = new ArrayList<>();
+		int[] activations = { 0 };
+
+		class Replacing extends MockParticipant {
+
+			Replacing() {
+				super(List.of(RoutePattern.compile("*", "any")));
+			}
+
+			@Override
+			public void activateRoute(RouteMatch match) {
+				if (++activations[0] > 10_000) {
+					throw new IllegalStateException("The resolution does not end.");
+				}
+				rm.unregister(this);
+				Replacing next = new Replacing();
+				displayed.set(0, next);
+				rm.register(next);
+			}
+		}
+
+		Replacing first = new Replacing();
+		displayed.add(first);
+		rm.setDisplayedParticipants(() -> new ArrayList<>(displayed));
+		rm.register(first);
+
+		navigate(rm, "anything");
+
+		assertTrue("The route was not activated.", activations[0] > 0);
+		assertFalse(rm.isAdopting());
+		assertEquals("", rm.currentUrl());
+	}
+
+	/** Moves to the given URL like the browser does over its back and forward buttons. */
+	private static void navigate(RouteManager rm, String url) {
+		rm.navigateToRoute(url);
+		rm.finishAdoption();
+	}
+
+	/** A participant with the given route alone, which also identifies it. */
+	private static MockParticipant binding(String route) {
+		return new MockParticipant(List.of(RoutePattern.compile(route, route)));
+	}
+
+	/** Lets the display of the given manager consist of the given participants and their content. */
+	private static void showing(RouteManager rm, MockParticipant... participants) {
+		rm.setDisplayedParticipants(() -> {
+			List<RoutingParticipant> result = new ArrayList<>();
+			for (MockParticipant participant : participants) {
+				PageParticipant.collect(result, participant);
+			}
+			return result;
+		});
+	}
+
+	/**
 	 * The page path of a page in the tests, consisting of several segments.
 	 */
 	private static final String PAGE = "demo/browse.view.xml";
@@ -1882,6 +2185,64 @@ public class TestRouteManager extends TestCase {
 		public void activateRoute(RouteMatch match) {
 			super.activateRoute(match);
 			_manager.register(_mounted);
+		}
+	}
+
+	/**
+	 * A participant displaying one of several items, each with participants of its own inside, as a
+	 * sidebar or a tab bar does: activating an item exchanges the content.
+	 */
+	static class PageParticipant extends MockParticipant {
+
+		private final RouteManager _manager;
+
+		private final Map<String, List<MockParticipant>> _content = new HashMap<>();
+
+		private String _item;
+
+		PageParticipant(RouteManager manager, String... items) {
+			super(Stream.of(items).map(item -> RoutePattern.compile(item, item)).toList());
+			_manager = manager;
+		}
+
+		/** Displays the given participants inside the given item. */
+		PageParticipant with(String item, MockParticipant... content) {
+			_content.put(item, List.of(content));
+			return this;
+		}
+
+		@Override
+		void simulateNavigation(String itemId, Map<String, String> params) {
+			_item = itemId;
+			super.simulateNavigation(itemId, params);
+		}
+
+		@Override
+		public void activateRoute(RouteMatch match) {
+			super.activateRoute(match);
+			if (match.itemId().equals(_item)) {
+				return;
+			}
+			content().forEach(_manager::unregister);
+			_item = match.itemId();
+			// Against the display order, which registering does not have to follow.
+			List<MockParticipant> entering = new ArrayList<>(content());
+			Collections.reverse(entering);
+			entering.forEach(_manager::register);
+		}
+
+		private List<MockParticipant> content() {
+			return _content.getOrDefault(_item, List.of());
+		}
+
+		/** Adds the given participant and what it displays inside, in display order. */
+		static void collect(List<RoutingParticipant> result, MockParticipant participant) {
+			result.add(participant);
+			if (participant instanceof PageParticipant page) {
+				for (MockParticipant inner : page.content()) {
+					collect(result, inner);
+				}
+			}
 		}
 	}
 

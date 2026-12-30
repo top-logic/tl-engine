@@ -19,6 +19,7 @@ import java.util.WeakHashMap;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
+import com.top_logic.basic.Logger;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.dirty.ChannelVetoException;
@@ -97,6 +98,20 @@ public final class RouteManager {
 	private static final char PATH_SEPARATOR = '/';
 
 	/**
+	 * The number of routes in a row that may be activated without taking up a segment of the URL
+	 * being resolved.
+	 *
+	 * <p>
+	 * A route matching without taking up a segment - a {@link RoutePattern#isWildcard() wildcard} -
+	 * leaves the URL as it is. A display exchanging its participants over each such activation would
+	 * have the URL offered to it forever.
+	 * </p>
+	 *
+	 * @see #resolvePending()
+	 */
+	private static final int MAX_ACTIVATIONS_WITHOUT_PROGRESS = 100;
+
+	/**
 	 * The path naming the page whose display the participants form, empty for the application's
 	 * default page.
 	 */
@@ -156,6 +171,19 @@ public final class RouteManager {
 
 	private int _activationDepth;
 
+	/**
+	 * Whether {@link #resolvePending()} is handing the pending URL to the participants of the
+	 * display. A participant registering meanwhile is offered the path in its turn, not when it
+	 * registers.
+	 */
+	private boolean _resolving;
+
+	/**
+	 * The number of routes activated in a row without taking up a segment of the pending URL, see
+	 * {@link #MAX_ACTIVATIONS_WITHOUT_PROGRESS}.
+	 */
+	private int _activationsWithoutProgress;
+
 	private final Set<RoutingParticipant> _activatedWhileAdopting =
 		Collections.newSetFromMap(new IdentityHashMap<>());
 
@@ -186,7 +214,10 @@ public final class RouteManager {
 	 * <p>
 	 * If there is a pending URL with unresolved segments, the manager attempts to match the next
 	 * unresolved segment against the new participant's declared routes. If matched, the participant
-	 * is activated, which may trigger lazy materialization of child views.
+	 * is activated, which may trigger lazy materialization of child views. A participant registering
+	 * while {@link #resolvePending()} resolves the URL - an activation brings it into the display -
+	 * is not offered a segment here: its turn comes at its place in the display, because a
+	 * participant in front of it may be the one the next segment is meant for.
 	 * </p>
 	 *
 	 * <p>
@@ -204,8 +235,9 @@ public final class RouteManager {
 	 * fail to take it up. The registration is part of attaching a display, which must not end
 	 * halfway, so the exception is recorded rather than thrown: nothing more of the URL is taken up,
 	 * and {@link #resolvePending()} reports the exception to the caller adopting the URL. A
-	 * participant registering from inside the activation of another one - a display the activation
-	 * brings in - passes the exception on to that activation, which is where the URL is taken up.
+	 * participant registering from inside the activation of another registering one - a display the
+	 * activation brings in - passes the exception on to that activation, which is where the URL is
+	 * taken up.
 	 * </p>
 	 *
 	 * @param participant
@@ -243,6 +275,11 @@ public final class RouteManager {
 		// what the display materializes into is the state the URL describes as a whole, and a query
 		// parameter belongs to whichever participant declares it, wherever in the display that is.
 		offerPendingQuery(participant);
+
+		if (_resolving) {
+			// Asked by resolvePending() at its place in the display.
+			return;
+		}
 
 		if (_pendingUrl != null && !_pendingUrl.isEmpty()) {
 			// Nothing is reported here: the display is still materializing into the URL, and what it
@@ -465,6 +502,7 @@ public final class RouteManager {
 		_adopting = true;
 		_adoptionId++;
 		_refusal = null;
+		_activationsWithoutProgress = 0;
 		_activatedWhileAdopting.clear();
 		_registeredWhileAdopting.clear();
 	}
@@ -540,22 +578,20 @@ public final class RouteManager {
 	}
 
 	/**
-	 * Resolves the pending URL against the participants that are registered now.
+	 * Resolves the pending URL against the participants the display contains.
 	 *
 	 * <p>
-	 * Registration resolves the pending URL as participants appear, which is what a display being
-	 * built up for the first time does. A display that already exists - the control tree a reloaded
-	 * page is rendered into - has its participants registered before the URL to adopt is known, so
-	 * nothing appears to consume it. This pass hands the pending segments to those participants,
-	 * whose activation in turn materializes the display below them.
+	 * The participants are asked in display order, the order {@link #currentUrl()} composes their
+	 * segments in, each of them at most once. An activation changes the display, so the order is read
+	 * anew after it, and the resolution goes on behind the participants asked already: a participant
+	 * the activation brought into the display is asked at its place, and one it removed is not asked
+	 * any more.
 	 * </p>
 	 *
 	 * <p>
-	 * A registered participant the display does not contain at the moment it is reached - one below a
-	 * frame a tile stack keeps covered - is passed over: the URL describes what the user sees, so a
-	 * route it names belongs to a participant that is shown. Checked when the participant is reached
-	 * rather than once for the pass, because an activation changes the display, and a participant
-	 * covered before it may be the one shown afterwards.
+	 * A registered participant the display does not contain - one below a frame a tile stack keeps
+	 * covered - is passed over: the URL describes what the user sees, so a route it names belongs to
+	 * a participant that is shown.
 	 * </p>
 	 *
 	 * <p>
@@ -580,30 +616,55 @@ public final class RouteManager {
 			throw _refusal;
 		}
 
-		for (RoutingParticipant participant : new ArrayList<>(_participants)) {
-			offerPendingQuery(participant);
-		}
-
-		if (_pendingUrl == null || _pendingUrl.isEmpty()) {
-			return;
-		}
-
-		boolean before = _suppressNotifications;
+		boolean suppressBefore = _suppressNotifications;
+		boolean resolvingBefore = _resolving;
 		_suppressNotifications = true;
+		_resolving = true;
 		try {
 			for (RoutingParticipant participant : new ArrayList<>(_participants)) {
-				if (_pendingUrl == null || _pendingUrl.isEmpty()) {
-					break;
+				if (_participants.contains(participant)) {
+					offerPendingQuery(participant);
 				}
-				if (!_participants.contains(participant) || !isDisplayed(participant)) {
-					// Gone from the display over an earlier activation, or not shown by it.
-					continue;
+			}
+
+			Set<RoutingParticipant> asked = Collections.newSetFromMap(new IdentityHashMap<>());
+			while (!computeUnresolvedSegment().isEmpty()) {
+				RoutingParticipant participant = nextToAsk(asked);
+				if (participant == null) {
+					return;
 				}
+				asked.add(participant);
 				tryResolvePending(participant);
 			}
 		} finally {
-			_suppressNotifications = before;
+			_resolving = resolvingBefore;
+			_suppressNotifications = suppressBefore;
 		}
+	}
+
+	/**
+	 * The first participant of the display behind all those asked already, or {@code null} if there is
+	 * none.
+	 *
+	 * <p>
+	 * A participant an activation brought into the display in front of one asked already is not asked:
+	 * its segment would stand in front of the ones taken up, so what is left of the URL is meant for
+	 * someone behind it.
+	 * </p>
+	 *
+	 * @param asked
+	 *        The participants the pending URL was offered to.
+	 */
+	private RoutingParticipant nextToAsk(Set<RoutingParticipant> asked) {
+		RoutingParticipant next = null;
+		for (RoutingParticipant participant : composingParticipants()) {
+			if (asked.contains(participant)) {
+				next = null;
+			} else if (next == null) {
+				next = participant;
+			}
+		}
+		return next;
 	}
 
 	/**
@@ -629,8 +690,8 @@ public final class RouteManager {
 	}
 
 	/**
-	 * Navigates to the given URL by setting it as pending and attempting resolution on all currently
-	 * registered participants.
+	 * Navigates to the given URL by setting it as pending and {@link #resolvePending() resolving} it
+	 * against the display.
 	 *
 	 * <p>
 	 * Begins an adoption, which the caller ends with {@link #finishAdoption()} or, where the display
@@ -1202,6 +1263,15 @@ public final class RouteManager {
 				return;
 			}
 
+			if (match.remainingPath().length() < segmentToResolve.length()) {
+				_activationsWithoutProgress = 0;
+			} else if (++_activationsWithoutProgress > MAX_ACTIVATIONS_WITHOUT_PROGRESS) {
+				Logger.warn("Giving up on '" + segmentToResolve + "': the display activates route after "
+					+ "route without taking up a segment.", RouteManager.class);
+				_pendingUrl = null;
+				return;
+			}
+
 			_pendingUrl = match.remainingPath();
 			if (_pendingUrl.isEmpty()) {
 				_pendingUrl = null;
@@ -1283,15 +1353,6 @@ public final class RouteManager {
 			}
 		}
 		return result;
-	}
-
-	/**
-	 * Whether the display contains the given participant, as far as the display is known - see
-	 * {@link #setDisplayedParticipants(Supplier)}.
-	 */
-	private boolean isDisplayed(RoutingParticipant participant) {
-		Supplier<List<RoutingParticipant>> source = _displayedParticipants;
-		return source == null || source.get().contains(participant);
 	}
 
 	private void notifyUrlChange(boolean replace) {

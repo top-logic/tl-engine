@@ -16,6 +16,7 @@ import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.form.StateHandler;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.util.TLModelUtil;
@@ -109,6 +110,21 @@ public final class ChatSubjectFactory {
 		if (_subject != null) {
 			_subject.set(subject);
 		}
+	}
+
+	/**
+	 * Empties the subject channel again, for a subject that is {@link #discard(TLObject) discarded}
+	 * after it was shown.
+	 */
+	void hide(TLObject subject) {
+		if (_subject != null && _subject.get() == subject) {
+			_subject.set(null);
+		}
+	}
+
+	/** The unsaved changes that would block {@link #show(TLObject)} now. */
+	List<StateHandler> objections() {
+		return _subject == null ? List.of() : _subject.dirtyHandlers();
 	}
 
 	private static List<BinaryData> binaryData(List<AttachmentDto> attachments) {

@@ -24,6 +24,7 @@ import {
   sendSubagentMessage,
   type SubagentMessageStatus,
   ARG_TEXT,
+  AskedError,
   BusyError,
   CMD_SET_DRAFT,
   ARG_KEY,
@@ -2536,7 +2537,7 @@ export class ChatStore {
         })
       } else if (err instanceof BusyError) {
         this.showNotice(labels.busyHint, '', { tone: 'info' })
-      } else {
+      } else if (!(err instanceof AskedError)) {
         this.showNotice(labels.sendFailed, '', { tone: 'warn' })
       }
       return false

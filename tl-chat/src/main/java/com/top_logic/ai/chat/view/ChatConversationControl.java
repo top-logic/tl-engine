@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 import com.top_logic.ai.chat.api.ChatCapabilities;
@@ -58,6 +59,7 @@ import com.top_logic.layout.view.command.ToolbarBuilder;
 import com.top_logic.layout.view.command.ViewCommand;
 import com.top_logic.layout.view.command.ViewCommandModel;
 import com.top_logic.layout.view.command.ViewCommands;
+import com.top_logic.layout.view.form.StateHandler;
 import com.top_logic.layout.view.model.RowSourceObserver;
 import com.top_logic.layout.view.model.TracedComputationObserver;
 import com.top_logic.layout.view.security.AccessChecks;
@@ -558,8 +560,28 @@ public class ChatConversationControl extends ChatControl {
 				}
 			}
 		};
+		// The question about a form on such a part comes before the conversation changes.
+		ViewChannel.VetoListener objections = new ViewChannel.VetoListener() {
+			@Override
+			public List<StateHandler> checkVeto(ViewChannel sender, Object oldValue, Object newValue) {
+				return objections(channel -> isPartOfOtherSession(channel.get(), newValue));
+			}
+
+			@Override
+			public List<StateHandler> checkDirty(ViewChannel sender) {
+				return objections(channel -> isPartOfOtherSession(channel.get(), null));
+			}
+
+			private List<StateHandler> objections(Predicate<ViewChannel> emptied) {
+				return channels.stream().filter(emptied).flatMap(channel -> channel.dirtyHandlers().stream()).toList();
+			}
+		};
 		input.addListener(leave);
-		addCleanupAction(() -> input.removeListener(leave));
+		input.addVetoListener(objections);
+		addCleanupAction(() -> {
+			input.removeListener(leave);
+			input.removeVetoListener(objections);
+		});
 	}
 
 	/**

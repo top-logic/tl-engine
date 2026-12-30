@@ -29,6 +29,8 @@ import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.button.ButtonDisplayMode;
 import com.top_logic.layout.react.control.button.CommandPlacement;
 import com.top_logic.layout.react.controlprovider.MetaResourceControlProvider;
+import com.top_logic.layout.react.dirty.ChannelVetoException;
+import com.top_logic.layout.view.form.StateHandler;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelRef;
@@ -210,6 +212,8 @@ final class PresentationPane {
 
 		private final ViewChannel.ChannelListener _openListener;
 
+		private final ViewChannel.VetoListener _openVeto;
+
 		private Runnable _refresh = () -> {
 			// Nothing to recompute: a form and a table follow their objects by themselves.
 		};
@@ -234,9 +238,22 @@ final class PresentationPane {
 			_open = open;
 			if (open == null) {
 				_openListener = null;
+				_openVeto = null;
 			} else {
 				_openListener = (sender, oldValue, newValue) -> opened(this, newValue);
 				open.addListener(_openListener);
+				_openVeto = new ViewChannel.VetoListener() {
+					@Override
+					public List<StateHandler> checkVeto(ViewChannel sender, Object oldValue, Object newValue) {
+						return objectToOpen(Step.this, newValue) == null ? List.of() : _input.dirtyHandlers();
+					}
+
+					@Override
+					public List<StateHandler> checkDirty(ViewChannel sender) {
+						return _input.dirtyHandlers();
+					}
+				};
+				open.addVetoListener(_openVeto);
 			}
 		}
 
@@ -255,6 +272,7 @@ final class PresentationPane {
 		void retire() {
 			if (_open != null) {
 				_open.removeListener(_openListener);
+				_open.removeVetoListener(_openVeto);
 			}
 			ContentControls.retire(_control);
 			if (_toolbar != null) {
@@ -295,6 +313,9 @@ final class PresentationPane {
 	private final ViewChannel.ChannelListener _inputListener;
 
 	private int _nextId;
+
+	/** The step {@link #back()} is returning to, {@code null} otherwise. */
+	private Step _returningTo;
 
 	/**
 	 * Creates a {@link PresentationPane} and shows what already stands on the channel.
@@ -348,14 +369,36 @@ final class PresentationPane {
 
 	/**
 	 * Returns to the step below the top one, or closes the pane when there is none.
+	 *
+	 * <p>
+	 * The channel is written first: where it refuses the value, the top step stays.
+	 * </p>
 	 */
 	void back() {
 		if (_history.size() < 2) {
 			close();
 			return;
 		}
-		_history.remove(_history.size() - 1).retire();
-		Step top = top();
+		Step left = top();
+		Step top = _history.get(_history.size() - 2);
+		_returningTo = top;
+		try {
+			_input.set(top.value());
+		} catch (ChannelVetoException ex) {
+			throw ex.withContinuation(() -> {
+				if (left == top()) {
+					back();
+				}
+			});
+		} finally {
+			_returningTo = null;
+		}
+		if (left != top() || !same(top.value(), _input.get())) {
+			// Another listener of the channel decided what is shown.
+			return;
+		}
+		_history.remove(left);
+		left.retire();
 		top.refresh();
 		if (top._open != null) {
 			// A row the user came from stays selected otherwise, and clicking it again would change
@@ -363,9 +406,6 @@ final class PresentationPane {
 			top._open.set(null);
 		}
 		_changed.run();
-		// The channel follows the top step; its listener sees the top step's own value and does
-		// nothing.
-		_input.set(top.value());
 	}
 
 	/**
@@ -395,7 +435,7 @@ final class PresentationPane {
 			clear();
 			return;
 		}
-		Step top = top();
+		Step top = _returningTo != null ? _returningTo : top();
 		if (top != null && same(top.value(), value)) {
 			return;
 		}
@@ -435,13 +475,26 @@ final class PresentationPane {
 
 	/** A row clicked in a table, or a point in a chart: opens that object's form on top. */
 	private void opened(Step step, Object value) {
-		if (value == null || step != top()) {
+		TLObject object = objectToOpen(step, value);
+		if (object == null) {
 			return;
 		}
-		Object object = value instanceof Collection<?> many && many.size() == 1 ? many.iterator().next() : value;
-		if (object instanceof TLObject) {
+		try {
 			_input.set(object);
+		} catch (RuntimeException ex) {
+			// Not opened, so it can be clicked again.
+			step._open.set(null);
+			throw ex;
 		}
+	}
+
+	/** The object a click in the given step opens, <code>null</code> for none. */
+	private TLObject objectToOpen(Step step, Object value) {
+		if (value == null || step != top()) {
+			return null;
+		}
+		Object object = value instanceof Collection<?> many && many.size() == 1 ? many.iterator().next() : value;
+		return object instanceof TLObject result ? result : null;
 	}
 
 	private Step top() {

@@ -152,7 +152,7 @@ h2(){
   [ -z "$DB_SCHEME" ] && DB_SCHEME=$APPNAME
   [ -z "$DB_USER" ] && DB_USER="user"
   [ -z "$DB_PASSWD" ] && DB_PASSWD="passwd"
-  [ -z "$DB_URL" ] && DB_URL="/var/lib/tomcat10/work/$APPNAME/h2"
+  [ -z "$DB_URL" ] && DB_URL="/var/lib/tomcat10/work/$CONTEXT/h2"
   sed -i -e "s|{dbLibrary}|RUN apt install libh2-java|g" $BUILD_PATH/Dockerfile
   sed -i -e "s|{dbDriver}|org.h2.Driver|g" $BUILD_PATH/context.xml
   sed -i -e "s|{dbURL}|jdbc:h2:$DB_URL|g" $BUILD_PATH/context.xml
@@ -231,6 +231,8 @@ if [[ "$SKIP_BUILD" != "true" ]] ; then
 fi
 
 mkdir -p "$BUILD_PATH"
+# A WAR of a former run may have the name of another context.
+rm -f "$BUILD_PATH"/*.war
 cp -f "$TARGET_PATH"/*app.war "$BUILD_PATH/$CONTEXT.war"
 cp -f "$ROOT_PATH/src/main/deb/data/tomcat/context.xml" "$BUILD_PATH/"
 
@@ -245,6 +247,8 @@ $DATABASE
 sed -i -e "s|{dbUser}|$DB_USER|g" "$BUILD_PATH/context.xml"
 sed -i -e "s|{dbPasswd}|$DB_PASSWD|g" "$BUILD_PATH/context.xml"
 sed -i -e "s|{contextName}|$CONTEXT|g" "$BUILD_PATH/context.xml"
+# Let Tomcat cache all static resources of the application (size in KB).
+sed -i -e 's|^<Context>|<Context>\n\t<Resources cacheMaxSize="102400" />|' "$BUILD_PATH/context.xml"
 sed -i -e "s|{JAVA_XMS}|$JAVA_XMS|g" "$BUILD_PATH/Dockerfile"
 sed -i -e "s|{JAVA_XMX}|$JAVA_XMX|g" "$BUILD_PATH/Dockerfile"
 sed -i -e "s|{timeZone}|$(cat /etc/timezone)|g" "$BUILD_PATH/Dockerfile"
@@ -267,7 +271,7 @@ if [[ "$SKIP_CONTAINER" != "true" ]] ; then
 		sudo chown :$USER /root/.docker/config.json
 		sudo chmod g+r /root/.docker/config.json
 	fi
-	$DRY_RUN $RUN pull tomcat:10.1-jre17
+	$DRY_RUN $RUN pull tomcat:10.1-jre21
 	
 	echo
 	echo "=== Building docker image ==="
@@ -337,7 +341,7 @@ trap finish EXIT 2
 $DRY_RUN $RUN run \
   -tdi -p $HTTP_PORT:8080 \
   "${dollar}{ENVIRONMENT[@]}" \
-  -v "$FILES":"/var/lib/tomcat10/work/${APPNAME}" \
+  -v "$FILES":"/var/lib/tomcat10/work/${CONTEXT}" \
   --restart=unless-stopped \
   --memory ${DOCKER_MEMORY}m \
   --name="$APPNAME" \

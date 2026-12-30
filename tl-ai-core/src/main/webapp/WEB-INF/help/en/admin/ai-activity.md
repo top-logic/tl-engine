@@ -1,5 +1,5 @@
 ---
-description: The view Activity in the section AI of the administration - what the agents are doing and have done - running and failed runs, sessions, questions waiting for an answer, tokens and cost of a period, and cancelling a run.
+description: The view Activity in the section AI of the administration - what the agents are doing and have done - running and failed runs, sessions, questions waiting for an answer, tokens and cost of a period, cancelling a run, and deleting sessions.
 order: 55
 ---
 
@@ -56,6 +56,16 @@ these tabs:
 *Request cancellation* above the table asks a running run to end, after a confirmation. The run is not stopped
 at once: it finishes what it is doing and ends as cancelled at its next turn. What it has already stored stays
 as it is. While the command cannot be used, its tooltip names the reason.
+
+## Deleting sessions
+
+*Delete* above the table of the sessions deletes the selected ones after a confirmation. Select several rows to
+delete them together. The runs, questions, tasks, screenshots and documents of a session are deleted with it,
+and a run in progress is stopped. If the session is a chat, it disappears from the chat history of its owner.
+The recorded consumption and its cost are kept. A deletion cannot be undone.
+
+The operator of the application can set after how many days without activity the sessions of background runs and
+of runs started by a script are deleted automatically. Chats are never deleted automatically.
 
 ## Questions
 

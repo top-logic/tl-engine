@@ -5,9 +5,12 @@
  */
 package test.com.top_logic.element.meta;
 
+import static com.top_logic.knowledge.search.ExpressionFactory.*;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.UnaryOperator;
@@ -19,16 +22,19 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.element.model.util.TLModelTest;
 import test.com.top_logic.knowledge.KBSetup;
 
+import com.top_logic.dob.attr.MOPrimitive;
 import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.dob.meta.MOClass;
 import com.top_logic.element.meta.AttributeOperations;
 import com.top_logic.element.meta.kbbased.storage.ColumnStorage;
+import com.top_logic.knowledge.search.ExpressionFactory;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModel;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.factory.TLFactory;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.model.ModelService;
@@ -201,6 +207,49 @@ public class TestInstancesWithValue extends TLModelTest {
 		assertTrue("Without limits, every instance is found.",
 			inRange(null, null).containsAll(List.of(before, atStart, inside, atEnd, without)));
 		assertEquals(Set.of(), inRange(end, start));
+	}
+
+	/**
+	 * A query combines conditions on several attributes, one in a column, others flex attributes, and
+	 * tests for a missing value. Only the objects it finds are loaded.
+	 */
+	public void testCombinedConditions() throws Exception {
+		Date limit = new Date(1_000_000_000_000L);
+		Date before = new Date(limit.getTime() - 1);
+		TLObject old = newDated(before);
+		TLObject withoutDate = newDated(null);
+		TLObject atLimit = newDated(limit);
+		TLObject otherName = newA("TIWV-other", null);
+		otherName.tUpdateByName("date", before);
+		commit();
+		KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
+		Set<ObjectKey> expected = Set.of(old.tId(), withoutDate.tId());
+		List<ObjectKey> others = List.of(atLimit.tId(), otherName.tId());
+		KBTestUtils.removeFromCache(kb, List.of(old.tId(), withoutDate.tId(), atLimit.tId(), otherName.tId()));
+
+		TLStructuredTypePart name = _typeA.getPartOrFail("name");
+		TLStructuredTypePart date = _typeA.getPartOrFail("date");
+		Set<ObjectKey> found = new HashSet<>();
+		AttributeOperations.typesByTableName(_typeA).forEach((tableName, types) -> {
+			MOClass table = (MOClass) kb.getMORepository().getType(tableName);
+			List<TLObject> result = kb.search(queryResolved(filter(
+				AttributeOperations.tableQuery(table, types),
+				and(
+					AttributeOperations.compareStored(table, name, ExpressionFactory::eqBinary, "TIWV-dated"),
+					or(
+						isNull(AttributeOperations.storedValue(table, date, MOPrimitive.LONG)),
+						AttributeOperations.compareStored(table, date, ExpressionFactory::lt, limit)))),
+				TLObject.class));
+			result.forEach(object -> found.add(object.tId()));
+		});
+
+		assertEquals(expected, found);
+		assertEquals("Only the matching objects are loaded.", List.of(), loaded(kb, others));
+		// The objects loaded before must not be used any longer.
+		List<TLObject> reloaded = _created.stream().map(TLObject::tId)
+			.map(key -> (TLObject) kb.resolveObjectKey(key).getWrapper()).toList();
+		_created.clear();
+		_created.addAll(reloaded);
 	}
 
 	/**

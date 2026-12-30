@@ -14,8 +14,9 @@
 	context, then the detail, then the queue an operator comes back to, and consumption last -
 	nobody opens a monitor to read a token count first.
 	
-	Everything here reads. The single write is "Abbruch anfordern" on a running run, and that goes
-	through AgentExecutionStore rather than through a UI transaction - see RequestCancelCommand.
+	Everything here reads, but for two commands: "Abbruch anfordern" on a running run (see
+	RequestCancelCommand), and deleting sessions. Both go through AgentExecutionStore rather than
+	through a UI transaction.
 -->
 <securityLayout name="aiAgentActivityView"
 	titleKey="admin.ai.agentActivity.tabber"

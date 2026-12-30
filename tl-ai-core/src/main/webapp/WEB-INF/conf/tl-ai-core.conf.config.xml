@@ -589,6 +589,7 @@
 
 		<config service-class="com.top_logic.ai.core.execution.AgentExecutionStore">
 			<instance class="com.top_logic.ai.core.execution.AgentExecutionStore"
+				run-retention-days="%AI_RUN_RETENTION_DAYS%"
 				usage-retention-days="%AI_USAGE_RETENTION_DAYS%"
 			/>
 		</config>

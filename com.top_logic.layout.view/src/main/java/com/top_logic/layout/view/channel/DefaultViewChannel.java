@@ -56,8 +56,9 @@ import com.top_logic.model.listen.ObservedObjects;
  * </p>
  *
  * <p>
- * Attaching validates the value: a deletion that happened while the channel was detached - the
- * view declaring it was off screen - is announced then.
+ * While the channel is detached - the view declaring it is off screen, or being built -, it observes
+ * nothing, but it answers no object that is deleted: what is built from {@link #get()} is never built
+ * for an object that is gone. Attaching announces the deletion to the listeners.
  * </p>
  */
 public class DefaultViewChannel implements ObservingChannel {
@@ -120,9 +121,14 @@ public class DefaultViewChannel implements ObservingChannel {
 		return _valueType;
 	}
 
+	/**
+	 * The value of the channel, without its deleted objects.
+	 *
+	 * @implNote An attached channel holds none: it drops an object with the event of its deletion.
+	 */
 	@Override
 	public Object get() {
-		return _value;
+		return _attached ? _value : DeletedObjects.withoutDeleted(_value);
 	}
 
 	@Override

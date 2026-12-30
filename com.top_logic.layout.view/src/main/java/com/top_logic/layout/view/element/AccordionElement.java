@@ -42,6 +42,7 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewUnitControl;
 import com.top_logic.layout.view.command.CommandCliqueService;
 import com.top_logic.layout.view.command.CommandScope;
+import com.top_logic.layout.view.command.SelectionCommands;
 import com.top_logic.layout.view.command.ToolbarBuilder;
 import com.top_logic.layout.view.command.ViewCommand;
 import com.top_logic.layout.view.command.ViewCommandModel;
@@ -280,6 +281,8 @@ public class AccordionElement implements UIElement {
 			ReactControl actions =
 				ToolbarBuilder.buildLive(context, scope, HEADER_PLACEMENTS, CommandCliqueService.getInstance(),
 					_commandDisplay);
+			// The header is what a section left out does not display.
+			SelectionCommands.contribute(context, scope, actions);
 
 			Boolean storedExpansion = stored.get(id);
 			AccordionSection accordionSection =

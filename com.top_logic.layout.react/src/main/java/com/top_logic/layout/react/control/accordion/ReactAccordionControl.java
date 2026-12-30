@@ -193,7 +193,7 @@ public class ReactAccordionControl extends ReactControl implements ChildRevealer
 		if (expanded && isAttached() && !isSectionHidden(sectionId)) {
 			// An accordion not yet displayed creates the content when it is attached or written.
 			ReactControl content = createContent(sectionId);
-			if (content != null) {
+			if (content != null && !isSectionHidden(sectionId)) {
 				created.add(content);
 			}
 		}
@@ -265,7 +265,7 @@ public class ReactAccordionControl extends ReactControl implements ChildRevealer
 		for (String sectionId : _sections.keySet()) {
 			if (_expanded.contains(sectionId) && !isSectionHidden(sectionId)) {
 				ReactControl content = createContent(sectionId);
-				if (content != null) {
+				if (content != null && !isSectionHidden(sectionId)) {
 					created.add(content);
 				}
 			}

@@ -11,6 +11,7 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -119,18 +120,23 @@ public class TestDialogParameterObservation extends TestCase {
 		assertSame(item, parameter.get());
 
 		item.markDeleted();
-		assertSame("Nothing is observed before the dialog is displayed.", item, parameter.get());
+		List<Object> announced = new ArrayList<>();
+		parameter.addListener((sender, oldValue, newValue) -> announced.add(oldValue));
+		assertNull("A deleted object is no value.", parameter.get());
 
 		dialog.attach();
+		assertEquals("Displaying the dialog announces the deletion.", List.of(item), announced);
 		assertNull("Displaying the dialog drops the object deleted before.", parameter.get());
 
 		dialog.detach();
 		DeletableItem other = new DeletableItem("other");
 		parameter.set(other);
 		other.markDeleted();
-		assertSame("Nothing is observed while the dialog is not displayed.", other, parameter.get());
+		announced.clear();
+		assertNull("A deleted object is no value.", parameter.get());
 
 		dialog.attach();
+		assertEquals("Displaying the dialog announces the deletion.", List.of(other), announced);
 		assertNull("Displaying the dialog again drops the object deleted meanwhile.", parameter.get());
 	}
 
@@ -147,9 +153,10 @@ public class TestDialogParameterObservation extends TestCase {
 		ReactControl dialog = _dialogs.opened();
 		assertSame(selection, channel(dialog, BOUND));
 
+		selection.addListener((sender, oldValue, newValue) -> fail(
+			"The opener's channel follows the display of the opener."));
 		item.markDeleted();
 		dialog.attach();
-		assertSame("The opener's channel follows the display of the opener.", item, selection.get());
 	}
 
 	/**

@@ -56,6 +56,22 @@
 							</with-result>
 						</create-transient>
 					</generic-command>
+					<generic-command
+						clique="delete"
+						image="css:bi bi-trash"
+						inputs="ticket"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Delete</en>
+							<de>Löschen</de>
+						</label>
+						<confirm expr="#('Delete ticket {0}?'@en, 'Ticket {0} löschen?'@de).fill($ticket.get(`demo.tickets:Ticket#name`))"/>
+						<delete-object/>
+						<write-channel name="ticket"
+							clear="true"
+						/>
+					</generic-command>
 				</commands>
 				<table
 					observed-types="demo.tickets:Ticket"
@@ -83,24 +99,6 @@
 					<en>Ticket</en>
 					<de>Ticket</de>
 				</title>
-				<commands>
-					<generic-command
-						clique="delete"
-						image="css:bi bi-trash"
-						inputs="ticket"
-						placement="TOOLBAR"
-					>
-						<label>
-							<en>Delete</en>
-							<de>Löschen</de>
-						</label>
-						<confirm expr="#('Delete ticket {0}?'@en, 'Ticket {0} löschen?'@de).fill($ticket.get(`demo.tickets:Ticket#name`))"/>
-						<delete-object/>
-						<write-channel name="ticket"
-							clear="true"
-						/>
-					</generic-command>
-				</commands>
 				<tab-bar active-tab="overview">
 					<tab id="overview">
 						<label>

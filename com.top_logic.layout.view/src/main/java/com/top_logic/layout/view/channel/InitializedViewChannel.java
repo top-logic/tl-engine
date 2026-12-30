@@ -116,6 +116,19 @@ public class InitializedViewChannel extends DefaultViewChannel {
 	}
 
 	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * The channels the initialization function reads: the channel is filled again whenever one of
+	 * them takes a new value.
+	 * </p>
+	 */
+	@Override
+	public List<ViewChannel> getInputs() {
+		return _binding == null ? List.of() : _binding.inputs();
+	}
+
+	/**
 	 * Begins observing the objects of the value and the objects the inputs hold, and fills the
 	 * channel again if the latter were changed in a way that changes the initial value.
 	 */

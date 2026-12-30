@@ -61,6 +61,24 @@
 							</execute-script>
 						</with-transaction>
 					</generic-command>
+					<generic-command
+						image="css:bi bi-trash"
+						inputs="selected"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Delete</en>
+							<de>Löschen</de>
+						</label>
+						<executability>
+							<null-input-disabled/>
+						</executability>
+						<confirm expr="#('Delete {0}?'@en, '{0} löschen?'@de).fill($selected)"/>
+						<delete-object/>
+						<write-channel name="selected"
+							clear="true"
+						/>
+					</generic-command>
 				</commands>
 				<calendar
 					day-end-hour="18"
@@ -102,26 +120,6 @@
 					<en>Selected appointment</en>
 					<de>Ausgewählter Termin</de>
 				</title>
-				<commands>
-					<generic-command
-						image="css:bi bi-trash"
-						inputs="selected"
-						placement="TOOLBAR"
-					>
-						<label>
-							<en>Delete</en>
-							<de>Löschen</de>
-						</label>
-						<executability>
-							<null-input-disabled/>
-						</executability>
-						<confirm expr="#('Delete {0}?'@en, '{0} löschen?'@de).fill($selected)"/>
-						<delete-object/>
-						<write-channel name="selected"
-							clear="true"
-						/>
-					</generic-command>
-				</commands>
 				<inset>
 					<view-ref view="demo/selectable-demo/selection.view.xml">
 						<bind

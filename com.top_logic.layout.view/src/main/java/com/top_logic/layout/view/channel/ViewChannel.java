@@ -86,6 +86,17 @@ public interface ViewChannel {
 	}
 
 	/**
+	 * The channels the value of this channel is computed from, in declaration order.
+	 *
+	 * @return Empty for a channel that only holds what was written into it.
+	 *
+	 * @see ChannelInputs#isComputedFrom(ViewChannel, ViewChannel)
+	 */
+	default List<ViewChannel> getInputs() {
+		return List.of();
+	}
+
+	/**
 	 * Whether this channel accepts a value written by {@link #set(Object)}.
 	 *
 	 * <p>
@@ -101,6 +112,24 @@ public interface ViewChannel {
 	 */
 	default boolean isWritable() {
 		return true;
+	}
+
+	/**
+	 * The channel a value given to {@link #set(Object)} is written to, if this channel hands it on
+	 * instead of holding it itself.
+	 *
+	 * <p>
+	 * Both channels then stand for the same thing: a writer of this channel changes the other one,
+	 * and this channel follows it.
+	 * </p>
+	 *
+	 * @return {@code null} for a channel that holds what is written to it, and for a channel that is
+	 *         not {@link #isWritable() writable}.
+	 *
+	 * @see ChannelInputs#writeTargets(ViewChannel)
+	 */
+	default ViewChannel getWriteTarget() {
+		return null;
 	}
 
 	/**

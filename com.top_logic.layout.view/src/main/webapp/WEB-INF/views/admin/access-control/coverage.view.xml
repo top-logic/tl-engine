@@ -16,12 +16,13 @@
 	them is written to the selectedFindings channel alone. The group itself selected (groupSelected),
 	the findings panel explains what the group collects.
 	
-	The detail side holds two panels, one above the other: the findings of the selected type, and
+	The detail side holds two panels, one above the other: the findings of the selected type, the type
+	or module named in its head since a narrow screen shows the detail without the tree, and
 	the rules in effect for it. Each is a panel of its own because the rule table is a filling
 	child and a panel bounds the height of a single one.
 	
-	The commands of the findings panel edit the definition of the selected type: "Access rights…"
-	opens a dialog editing the grants, the marks and the access parent the application sets for it.
+	The commands on the selected node stand at the tree and edit the definition of the selected type:
+	"Access rights…" opens a dialog editing the grants, the marks and the access parent the application sets for it.
 	"Module access rights…" is offered while a module is selected and opens that dialog for the
 	module. The overflow clique holds the two marks that exempt a type from the check ("Mark
 	internal") or from access control ("Without access control"), each asking for confirmation with
@@ -31,7 +32,9 @@
 	state the table does not show yet, and setting one mark drops the other, the two contradicting
 	each other. A mark the type inherits from a generalization or its module offers neither command:
 	it cannot be dropped for the type alone, and the mark channel carries the part declaring it
-	instead of true.
+	instead of true. Beside the channel each of these commands works on, it declares selectedNode, the
+	selection the master-detail follows, as an input: that makes it a command on the selected node,
+	which a narrow screen offers beside the link back while the detail covers the tree.
 	
 	The rules panel lists one entry per rule in effect and writes the picked one to the
 	selectedRuleEntry channel. It holds every command on rules, so that a rule is created where it
@@ -69,6 +72,11 @@
 		<derived-channel name="groupSelected"
 			expr="$selectedNode != null and $selection == null and $selectedModule == null and $selectedFindings == null"
 			inputs="selectedNode, selection, selectedModule, selectedFindings"
+		/>
+		<!-- The type or module the detail describes, named in the head of the findings; none for a finding of no type and for their group. -->
+		<derived-channel name="described"
+			expr="if($selectedType != null, $selectedType, $selectedModule)"
+			inputs="selectedType, selectedModule"
 		/>
 		<channel name="pending"/>
 	</channels>
@@ -133,6 +141,192 @@
 							clear="true"
 						/>
 					</generic-command>
+					<generic-command
+						image="css:bi bi-shield-check"
+						inputs="selection, selectedNode"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Access rights…</en>
+							<de>Zugriffsrechte…</de>
+						</label>
+						<tooltip>
+							<en>Edits the rights the application grants roles on the selected type, its marks and its access parent. The changes are stored in the application configuration and take effect with "Apply configuration".</en>
+							<de>Bearbeitet die Rechte, die die Anwendung Rollen am ausgewählten Typ gewährt, dessen Kennzeichnungen und dessen Zugriffselternobjekt. Die Änderungen werden in der Anwendungskonfiguration gespeichert und mit „Konfiguration anwenden“ wirksam.</de>
+						</tooltip>
+						<executability>
+							<null-input-disabled/>
+						</executability>
+						<action class="com.top_logic.layout.view.admin.SecurityDefinitionAction"
+							mode="EDIT_ACCESS_RIGHTS"
+						>
+							<with-result>
+								<open-dialog
+									bind-input-to="rights"
+									dialog-view="admin/access-control/coverage-access-rights.view.xml"
+								>
+									<bind
+										channel="pending"
+										to="pending"
+									/>
+								</open-dialog>
+							</with-result>
+						</action>
+					</generic-command>
+					<generic-command
+						image="css:bi bi-shield-shaded"
+						inputs="selectedModule, selectedNode"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Module access rights…</en>
+							<de>Zugriffsrechte des Moduls…</de>
+						</label>
+						<tooltip>
+							<en>Edits the rights the application grants roles on all types of the selected module, and the marks of the module. The changes are stored in the application configuration and take effect with "Apply configuration".</en>
+							<de>Bearbeitet die Rechte, die die Anwendung Rollen an allen Typen des ausgewählten Moduls gewährt, sowie die Kennzeichnungen des Moduls. Die Änderungen werden in der Anwendungskonfiguration gespeichert und mit „Konfiguration anwenden“ wirksam.</de>
+						</tooltip>
+						<executability>
+							<visible-if expr="$selectedModule != null"/>
+						</executability>
+						<action class="com.top_logic.layout.view.admin.SecurityDefinitionAction"
+							mode="EDIT_MODULE_ACCESS_RIGHTS"
+						>
+							<with-result>
+								<open-dialog
+									bind-input-to="rights"
+									dialog-view="admin/access-control/coverage-access-rights.view.xml"
+								>
+									<bind
+										channel="pending"
+										to="pending"
+									/>
+								</open-dialog>
+							</with-result>
+						</action>
+					</generic-command>
+					<generic-command
+						clique="more"
+						image="css:bi bi-gear"
+						inputs="selectedInternal, selectedNode"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Mark internal</en>
+							<de>Als intern kennzeichnen</de>
+						</label>
+						<tooltip>
+							<en>Marks the selected type as used by the application code alone: it is exempt from the check, and no user gets access to its objects. An exclusion from access control is dropped. The mark is stored in the application configuration and takes effect with "Apply configuration".</en>
+							<de>Kennzeichnet den ausgewählten Typ als nur vom Anwendungscode verwendet: Er ist von der Prüfung ausgenommen, und kein Benutzer erhält Zugriff auf seine Objekte. Eine Ausnahme von der Zugriffskontrolle wird aufgehoben. Die Kennzeichnung wird in der Anwendungskonfiguration gespeichert und mit „Konfiguration anwenden“ wirksam.</de>
+						</tooltip>
+						<executability>
+							<null-input-disabled/>
+							<visible-if expr="$selectedInternal == false"/>
+						</executability>
+						<confirm
+							expr="#('Mark {0} as internal? An internal type is used by the application code alone, so it is exempt from the check and no user gets access to its objects. The mark is stored and takes effect with &quot;Apply configuration&quot;.'@en, '{0} als intern kennzeichnen? Ein interner Typ wird nur vom Anwendungscode verwendet, ist deshalb von der Prüfung ausgenommen, und kein Benutzer erhält Zugriff auf seine Objekte. Die Kennzeichnung wird gespeichert und mit „Konfiguration anwenden“ wirksam.'@de).fill(label($selectedType))"
+							inputs="selectedType"
+						/>
+						<action class="com.top_logic.layout.view.admin.SecurityDefinitionAction"
+							mode="MARK_INTERNAL"
+							selection="selection"
+						>
+							<with-result>
+								<write-channel name="pending"/>
+							</with-result>
+						</action>
+					</generic-command>
+					<generic-command
+						clique="more"
+						image="css:bi bi-gear"
+						inputs="selectedInternal, selectedNode"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Unmark internal</en>
+							<de>Kennzeichnung als intern aufheben</de>
+						</label>
+						<tooltip>
+							<en>Drops the internal mark of the selected type, so that it is checked again. The change is stored in the application configuration and takes effect with "Apply configuration".</en>
+							<de>Hebt die Kennzeichnung des ausgewählten Typs als intern auf, sodass er wieder geprüft wird. Die Änderung wird in der Anwendungskonfiguration gespeichert und mit „Konfiguration anwenden“ wirksam.</de>
+						</tooltip>
+						<executability>
+							<visible-if expr="$selectedInternal == true"/>
+						</executability>
+						<confirm
+							expr="#('Drop the internal mark of {0}? The type is checked again, and its objects need a role source and a read grant. The change is stored and takes effect with &quot;Apply configuration&quot;.'@en, 'Kennzeichnung von {0} als intern aufheben? Der Typ wird wieder geprüft, und seine Objekte brauchen eine Rollenquelle und ein Leserecht. Die Änderung wird gespeichert und mit „Konfiguration anwenden“ wirksam.'@de).fill(label($selectedType))"
+							inputs="selectedType"
+						/>
+						<action class="com.top_logic.layout.view.admin.SecurityDefinitionAction"
+							mode="UNMARK_INTERNAL"
+							selection="selection"
+						>
+							<with-result>
+								<write-channel name="pending"/>
+							</with-result>
+						</action>
+					</generic-command>
+					<generic-command
+						clique="more"
+						image="css:bi bi-unlock"
+						inputs="selectedWithoutSecurity, selectedNode"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Without access control</en>
+							<de>Ohne Zugriffskontrolle</de>
+						</label>
+						<tooltip>
+							<en>Excludes the selected type from access control: every user may access its objects, no matter which roles the user holds on them, and the type is exempt from the check. An internal mark is dropped. The exclusion is stored in the application configuration and takes effect with "Apply configuration". Use it only as a temporary measure until the access rights of the type are configured.</en>
+							<de>Nimmt den ausgewählten Typ von der Zugriffskontrolle aus: Jeder Benutzer darf auf seine Objekte zugreifen, unabhängig von seinen Rollen darauf, und der Typ ist von der Prüfung ausgenommen. Eine Kennzeichnung als intern wird aufgehoben. Die Ausnahme wird in der Anwendungskonfiguration gespeichert und mit „Konfiguration anwenden“ wirksam. Nur als Übergangslösung verwenden, bis die Zugriffsrechte des Typs konfiguriert sind.</de>
+						</tooltip>
+						<executability>
+							<null-input-disabled/>
+							<visible-if expr="$selectedWithoutSecurity == false"/>
+						</executability>
+						<confirm
+							expr="#('Exclude {0} from access control? Every user may then access its objects, no matter which roles the user holds on them. This is meant as a temporary measure only, until the access rights of the type are configured. The exclusion is stored and takes effect with &quot;Apply configuration&quot;.'@en, '{0} von der Zugriffskontrolle ausnehmen? Jeder Benutzer darf dann auf seine Objekte zugreifen, gleich welche Rollen er auf ihnen hat. Das ist nur als Übergangslösung gedacht, bis die Zugriffsrechte des Typs konfiguriert sind. Die Ausnahme wird gespeichert und mit „Konfiguration anwenden“ wirksam.'@de).fill(label($selectedType))"
+							inputs="selectedType"
+						/>
+						<action class="com.top_logic.layout.view.admin.SecurityDefinitionAction"
+							mode="MARK_WITHOUT_SECURITY"
+							selection="selection"
+						>
+							<with-result>
+								<write-channel name="pending"/>
+							</with-result>
+						</action>
+					</generic-command>
+					<generic-command
+						clique="more"
+						image="css:bi bi-lock"
+						inputs="selectedWithoutSecurity, selectedNode"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>With access control</en>
+							<de>Mit Zugriffskontrolle</de>
+						</label>
+						<tooltip>
+							<en>Puts the selected type under access control again, so that a user needs a role on its objects and the type is checked. The change is stored in the application configuration and takes effect with "Apply configuration".</en>
+							<de>Unterstellt den ausgewählten Typ wieder der Zugriffskontrolle, sodass ein Benutzer eine Rolle auf seinen Objekten braucht und der Typ geprüft wird. Die Änderung wird in der Anwendungskonfiguration gespeichert und mit „Konfiguration anwenden“ wirksam.</de>
+						</tooltip>
+						<executability>
+							<visible-if expr="$selectedWithoutSecurity == true"/>
+						</executability>
+						<confirm
+							expr="#('Put {0} under access control again? A user then needs a role on its objects, and the type is checked. The change is stored and takes effect with &quot;Apply configuration&quot;.'@en, '{0} wieder der Zugriffskontrolle unterstellen? Ein Benutzer braucht dann eine Rolle auf seinen Objekten, und der Typ wird geprüft. Die Änderung wird gespeichert und mit „Konfiguration anwenden“ wirksam.'@de).fill(label($selectedType))"
+							inputs="selectedType"
+						/>
+						<action class="com.top_logic.layout.view.admin.SecurityDefinitionAction"
+							mode="UNMARK_WITHOUT_SECURITY"
+							selection="selection"
+						>
+							<with-result>
+								<write-channel name="pending"/>
+							</with-result>
+						</action>
+					</generic-command>
 				</commands>
 				<child id="coverage-table"
 					class="com.top_logic.layout.view.admin.SecurityCoverageTable"
@@ -164,194 +358,12 @@
 								<en>Findings</en>
 								<de>Befunde</de>
 							</title>
-							<commands>
-								<generic-command
-									image="css:bi bi-shield-check"
-									inputs="selection"
-									placement="TOOLBAR"
-								>
-									<label>
-										<en>Access rights…</en>
-										<de>Zugriffsrechte…</de>
-									</label>
-									<tooltip>
-										<en>Edits the rights the application grants roles on the selected type, its marks and its access parent. The changes are stored in the application configuration and take effect with "Apply configuration".</en>
-										<de>Bearbeitet die Rechte, die die Anwendung Rollen am ausgewählten Typ gewährt, dessen Kennzeichnungen und dessen Zugriffselternobjekt. Die Änderungen werden in der Anwendungskonfiguration gespeichert und mit „Konfiguration anwenden“ wirksam.</de>
-									</tooltip>
-									<executability>
-										<null-input-disabled/>
-									</executability>
-									<action class="com.top_logic.layout.view.admin.SecurityDefinitionAction"
-										mode="EDIT_ACCESS_RIGHTS"
-									>
-										<with-result>
-											<open-dialog
-												bind-input-to="rights"
-												dialog-view="admin/access-control/coverage-access-rights.view.xml"
-											>
-												<bind
-													channel="pending"
-													to="pending"
-												/>
-											</open-dialog>
-										</with-result>
-									</action>
-								</generic-command>
-								<generic-command
-									image="css:bi bi-shield-shaded"
-									inputs="selectedModule"
-									placement="TOOLBAR"
-								>
-									<label>
-										<en>Module access rights…</en>
-										<de>Zugriffsrechte des Moduls…</de>
-									</label>
-									<tooltip>
-										<en>Edits the rights the application grants roles on all types of the selected module, and the marks of the module. The changes are stored in the application configuration and take effect with "Apply configuration".</en>
-										<de>Bearbeitet die Rechte, die die Anwendung Rollen an allen Typen des ausgewählten Moduls gewährt, sowie die Kennzeichnungen des Moduls. Die Änderungen werden in der Anwendungskonfiguration gespeichert und mit „Konfiguration anwenden“ wirksam.</de>
-									</tooltip>
-									<executability>
-										<visible-if expr="$selectedModule != null"/>
-									</executability>
-									<action class="com.top_logic.layout.view.admin.SecurityDefinitionAction"
-										mode="EDIT_MODULE_ACCESS_RIGHTS"
-									>
-										<with-result>
-											<open-dialog
-												bind-input-to="rights"
-												dialog-view="admin/access-control/coverage-access-rights.view.xml"
-											>
-												<bind
-													channel="pending"
-													to="pending"
-												/>
-											</open-dialog>
-										</with-result>
-									</action>
-								</generic-command>
-								<generic-command
-									clique="more"
-									image="css:bi bi-gear"
-									inputs="selectedInternal"
-									placement="TOOLBAR"
-								>
-									<label>
-										<en>Mark internal</en>
-										<de>Als intern kennzeichnen</de>
-									</label>
-									<tooltip>
-										<en>Marks the selected type as used by the application code alone: it is exempt from the check, and no user gets access to its objects. An exclusion from access control is dropped. The mark is stored in the application configuration and takes effect with "Apply configuration".</en>
-										<de>Kennzeichnet den ausgewählten Typ als nur vom Anwendungscode verwendet: Er ist von der Prüfung ausgenommen, und kein Benutzer erhält Zugriff auf seine Objekte. Eine Ausnahme von der Zugriffskontrolle wird aufgehoben. Die Kennzeichnung wird in der Anwendungskonfiguration gespeichert und mit „Konfiguration anwenden“ wirksam.</de>
-									</tooltip>
-									<executability>
-										<null-input-disabled/>
-										<visible-if expr="$selectedInternal == false"/>
-									</executability>
-									<confirm
-										expr="#('Mark {0} as internal? An internal type is used by the application code alone, so it is exempt from the check and no user gets access to its objects. The mark is stored and takes effect with &quot;Apply configuration&quot;.'@en, '{0} als intern kennzeichnen? Ein interner Typ wird nur vom Anwendungscode verwendet, ist deshalb von der Prüfung ausgenommen, und kein Benutzer erhält Zugriff auf seine Objekte. Die Kennzeichnung wird gespeichert und mit „Konfiguration anwenden“ wirksam.'@de).fill(label($selectedType))"
-										inputs="selectedType"
-									/>
-									<action class="com.top_logic.layout.view.admin.SecurityDefinitionAction"
-										mode="MARK_INTERNAL"
-										selection="selection"
-									>
-										<with-result>
-											<write-channel name="pending"/>
-										</with-result>
-									</action>
-								</generic-command>
-								<generic-command
-									clique="more"
-									image="css:bi bi-gear"
-									inputs="selectedInternal"
-									placement="TOOLBAR"
-								>
-									<label>
-										<en>Unmark internal</en>
-										<de>Kennzeichnung als intern aufheben</de>
-									</label>
-									<tooltip>
-										<en>Drops the internal mark of the selected type, so that it is checked again. The change is stored in the application configuration and takes effect with "Apply configuration".</en>
-										<de>Hebt die Kennzeichnung des ausgewählten Typs als intern auf, sodass er wieder geprüft wird. Die Änderung wird in der Anwendungskonfiguration gespeichert und mit „Konfiguration anwenden“ wirksam.</de>
-									</tooltip>
-									<executability>
-										<visible-if expr="$selectedInternal == true"/>
-									</executability>
-									<confirm
-										expr="#('Drop the internal mark of {0}? The type is checked again, and its objects need a role source and a read grant. The change is stored and takes effect with &quot;Apply configuration&quot;.'@en, 'Kennzeichnung von {0} als intern aufheben? Der Typ wird wieder geprüft, und seine Objekte brauchen eine Rollenquelle und ein Leserecht. Die Änderung wird gespeichert und mit „Konfiguration anwenden“ wirksam.'@de).fill(label($selectedType))"
-										inputs="selectedType"
-									/>
-									<action class="com.top_logic.layout.view.admin.SecurityDefinitionAction"
-										mode="UNMARK_INTERNAL"
-										selection="selection"
-									>
-										<with-result>
-											<write-channel name="pending"/>
-										</with-result>
-									</action>
-								</generic-command>
-								<generic-command
-									clique="more"
-									image="css:bi bi-unlock"
-									inputs="selectedWithoutSecurity"
-									placement="TOOLBAR"
-								>
-									<label>
-										<en>Without access control</en>
-										<de>Ohne Zugriffskontrolle</de>
-									</label>
-									<tooltip>
-										<en>Excludes the selected type from access control: every user may access its objects, no matter which roles the user holds on them, and the type is exempt from the check. An internal mark is dropped. The exclusion is stored in the application configuration and takes effect with "Apply configuration". Use it only as a temporary measure until the access rights of the type are configured.</en>
-										<de>Nimmt den ausgewählten Typ von der Zugriffskontrolle aus: Jeder Benutzer darf auf seine Objekte zugreifen, unabhängig von seinen Rollen darauf, und der Typ ist von der Prüfung ausgenommen. Eine Kennzeichnung als intern wird aufgehoben. Die Ausnahme wird in der Anwendungskonfiguration gespeichert und mit „Konfiguration anwenden“ wirksam. Nur als Übergangslösung verwenden, bis die Zugriffsrechte des Typs konfiguriert sind.</de>
-									</tooltip>
-									<executability>
-										<null-input-disabled/>
-										<visible-if expr="$selectedWithoutSecurity == false"/>
-									</executability>
-									<confirm
-										expr="#('Exclude {0} from access control? Every user may then access its objects, no matter which roles the user holds on them. This is meant as a temporary measure only, until the access rights of the type are configured. The exclusion is stored and takes effect with &quot;Apply configuration&quot;.'@en, '{0} von der Zugriffskontrolle ausnehmen? Jeder Benutzer darf dann auf seine Objekte zugreifen, gleich welche Rollen er auf ihnen hat. Das ist nur als Übergangslösung gedacht, bis die Zugriffsrechte des Typs konfiguriert sind. Die Ausnahme wird gespeichert und mit „Konfiguration anwenden“ wirksam.'@de).fill(label($selectedType))"
-										inputs="selectedType"
-									/>
-									<action class="com.top_logic.layout.view.admin.SecurityDefinitionAction"
-										mode="MARK_WITHOUT_SECURITY"
-										selection="selection"
-									>
-										<with-result>
-											<write-channel name="pending"/>
-										</with-result>
-									</action>
-								</generic-command>
-								<generic-command
-									clique="more"
-									image="css:bi bi-lock"
-									inputs="selectedWithoutSecurity"
-									placement="TOOLBAR"
-								>
-									<label>
-										<en>With access control</en>
-										<de>Mit Zugriffskontrolle</de>
-									</label>
-									<tooltip>
-										<en>Puts the selected type under access control again, so that a user needs a role on its objects and the type is checked. The change is stored in the application configuration and takes effect with "Apply configuration".</en>
-										<de>Unterstellt den ausgewählten Typ wieder der Zugriffskontrolle, sodass ein Benutzer eine Rolle auf seinen Objekten braucht und der Typ geprüft wird. Die Änderung wird in der Anwendungskonfiguration gespeichert und mit „Konfiguration anwenden“ wirksam.</de>
-									</tooltip>
-									<executability>
-										<visible-if expr="$selectedWithoutSecurity == true"/>
-									</executability>
-									<confirm
-										expr="#('Put {0} under access control again? A user then needs a role on its objects, and the type is checked. The change is stored and takes effect with &quot;Apply configuration&quot;.'@en, '{0} wieder der Zugriffskontrolle unterstellen? Ein Benutzer braucht dann eine Rolle auf seinen Objekten, und der Typ wird geprüft. Die Änderung wird gespeichert und mit „Konfiguration anwenden“ wirksam.'@de).fill(label($selectedType))"
-										inputs="selectedType"
-									/>
-									<action class="com.top_logic.layout.view.admin.SecurityDefinitionAction"
-										mode="UNMARK_WITHOUT_SECURITY"
-										selection="selection"
-									>
-										<with-result>
-											<write-channel name="pending"/>
-										</with-result>
-									</action>
-								</generic-command>
-							</commands>
+							<title-content>
+								<text
+									input="described"
+									overflow="ellipsis"
+								/>
+							</title-content>
 							<visible-if
 								expr="$pending != null"
 								input="pending"

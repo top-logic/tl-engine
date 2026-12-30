@@ -24,6 +24,7 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.command.CommandCliqueService;
 import com.top_logic.layout.view.command.CommandScope;
 import com.top_logic.layout.view.command.ConfigFormScope;
+import com.top_logic.layout.view.command.SelectionCommands;
 import com.top_logic.layout.view.command.ToolbarBuilder;
 import com.top_logic.layout.view.command.ViewCommandModel;
 
@@ -135,6 +136,9 @@ public abstract class CommandScopeElement extends CommandCarrierElement {
 
 		// Phase 6: Lazy attach on render, cleanup on dispose.
 		registerLifecycle(context, commandModels, chrome);
+
+		// Phase 7: Make the commands known to a list this element is part of.
+		SelectionCommands.contribute(context, scope, chrome);
 
 		return chrome;
 	}

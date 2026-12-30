@@ -42,6 +42,38 @@
 							</with-result>
 						</create-transient>
 					</generic-command>
+					<generic-command
+						image="css:bi bi-pencil"
+						inputs="selectedObject"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Edit in dialog</en>
+							<de>Im Dialog bearbeiten</de>
+						</label>
+						<executability>
+							<null-input-disabled/>
+						</executability>
+						<open-dialog
+							bind-input-to="model"
+							dialog-view="demo/edit-constraint-test.view.xml"
+						/>
+					</generic-command>
+					<generic-command
+						image="css:bi bi-trash"
+						inputs="selectedObject"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Delete</en>
+							<de>Löschen</de>
+						</label>
+						<confirm expr="if($selectedObject != null, #(&quot;Delete the selected object?&quot;@en, &quot;Das ausgewählte Objekt löschen?&quot;@de), null)"/>
+						<delete-object/>
+						<write-channel name="selectedObject"
+							clear="true"
+						/>
+					</generic-command>
 				</commands>
 				<table
 					observed-types="test.constraints:ConstraintTestType"
@@ -76,40 +108,6 @@
 					<en>Constraint Test Form</en>
 					<de>Constraint-Test-Formular</de>
 				</title>
-				<commands>
-					<generic-command
-						image="css:bi bi-pencil"
-						inputs="selectedObject"
-						placement="TOOLBAR"
-					>
-						<label>
-							<en>Edit in dialog</en>
-							<de>Im Dialog bearbeiten</de>
-						</label>
-						<executability>
-							<null-input-disabled/>
-						</executability>
-						<open-dialog
-							bind-input-to="model"
-							dialog-view="demo/edit-constraint-test.view.xml"
-						/>
-					</generic-command>
-					<generic-command
-						image="css:bi bi-trash"
-						inputs="selectedObject"
-						placement="TOOLBAR"
-					>
-						<label>
-							<en>Delete</en>
-							<de>Löschen</de>
-						</label>
-						<confirm expr="if($selectedObject != null, #(&quot;Delete the selected object?&quot;@en, &quot;Das ausgewählte Objekt löschen?&quot;@de), null)"/>
-						<delete-object/>
-						<write-channel name="selectedObject"
-							clear="true"
-						/>
-					</generic-command>
-				</commands>
 				<fields>
 					<value-input
 						type="tl.core:String"

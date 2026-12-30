@@ -47,6 +47,9 @@ import com.top_logic.layout.view.routing.ParamBindingParticipant;
 import com.top_logic.layout.view.tiles.TileLabelProvider;
 import com.top_logic.layout.view.routing.QueryBindingConfig;
 import com.top_logic.layout.view.routing.QueryBindingParticipant;
+import com.top_logic.layout.view.security.AccessChecks;
+import com.top_logic.layout.view.security.UnitAccess;
+import com.top_logic.layout.view.security.WithAccessControl;
 
 /**
  * The mandatory root element of every {@code .view.xml} file.
@@ -55,6 +58,16 @@ import com.top_logic.layout.view.routing.QueryBindingParticipant;
  * Establishes the scope boundary for a view: its channel declarations, the bindings of URL
  * parameters to those channels, and the content displayed within them.
  * </p>
+ *
+ * <p>
+ * With an {@link Config#getAccessControl() access control}, the view protects itself wherever it is
+ * displayed: embedded in another view, as page, in a dialog or in a window. While the operation is
+ * refused, no control of its content exists, so nothing of it is displayed and none of its commands
+ * can be executed. A check on the security root comes before everything else: the channels of the
+ * view are not even created, so no script and no method the view uses is called. A check on an
+ * {@link com.top_logic.layout.view.security.AccessControl#getObject() object} sees the channels of
+ * the view as its inputs, and guards the content.
+ * </p>
  */
 public class ViewElement implements UIElement {
 
@@ -62,7 +75,7 @@ public class ViewElement implements UIElement {
 	 * Configuration for {@link ViewElement}.
 	 */
 	@TagName("view")
-	public interface Config extends UIElement.Config {
+	public interface Config extends UIElement.Config, WithAccessControl {
 
 		@Override
 		@ClassDefault(ViewElement.class)
@@ -187,6 +200,9 @@ public class ViewElement implements UIElement {
 
 	private final UIElement _content;
 
+	/** The access check of this view, <code>null</code> for a view without one. */
+	private final UnitAccess _access;
+
 	private String _viewRef;
 
 	private Map<UIElement, String> _elementIds = Map.of();
@@ -218,6 +234,7 @@ public class ViewElement implements UIElement {
 			_content = context.getInstance(contentConfig);
 		}
 		_windowChannelEntries = windowChannelEntries(context, _content);
+		_access = UnitAccess.create(context, config.getAccessControl());
 		_cssClass = config.getCssClass();
 		_help = StringServices.nonEmpty(config.getHelp());
 		FocusAction.checkTargets(context, config);
@@ -324,6 +341,32 @@ public class ViewElement implements UIElement {
 
 	@Override
 	public IReactControl createControl(ViewContext viewContext) {
+		if (_access == null || _access.isReactive()) {
+			return createView(viewContext);
+		}
+		return AccessChecks.guard(_access, null, AccessChecks.contentContext(_access, viewContext),
+			context -> (ReactControl) createView(context));
+	}
+
+	/**
+	 * Creates the content of this view, or the control guarding it by an access check that depends
+	 * on the channels of this view.
+	 */
+	private IReactControl createContent(ViewContext context) {
+		if (_content == null) {
+			return new ReactStackControl(context, List.of());
+		}
+		if (_access == null || !_access.isReactive()) {
+			return context.createControl(_content);
+		}
+		return AccessChecks.guard(_access, null, AccessChecks.contentContext(_access, context),
+			contentContext -> (ReactControl) contentContext.createControl(_content));
+	}
+
+	/**
+	 * Creates the channels of this view and its content.
+	 */
+	private IReactControl createView(ViewContext viewContext) {
 		// Phase 1: The elements of this view a command can move the focus to. A view embedded in
 		// another one has elements of its own; its ids address none of the enclosing view, and the
 		// ids of the enclosing view none of its elements.
@@ -361,9 +404,7 @@ public class ViewElement implements UIElement {
 		List<RoutingParticipant> participants = createBindingParticipants(context);
 
 		// Phase 3: Create the content control.
-		IReactControl rootControl = _content != null
-			? context.createControl(_content)
-			: new ReactStackControl(context, List.of());
+		IReactControl rootControl = createContent(context);
 
 		// Phase 3b: Announce this instance as what is displayed at its place, so that displaying an
 		// object here finds the channels to write. Cached content (a sidebar item, a tab visited

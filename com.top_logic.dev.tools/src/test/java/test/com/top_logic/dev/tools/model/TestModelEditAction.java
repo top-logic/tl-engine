@@ -29,6 +29,7 @@ import com.top_logic.dev.tools.model.LabelFromNameListener;
 import com.top_logic.dev.tools.model.ModelEditAction;
 import com.top_logic.dev.tools.model.ModelEditAction.Mode;
 import com.top_logic.dev.tools.model.ModelPartFunctions;
+import com.top_logic.layout.view.channel.InputValues;
 import com.top_logic.element.meta.AttributeOperations;
 import com.top_logic.html.i18n.DefaultHtmlResKey;
 import com.top_logic.knowledge.service.PersistencyLayer;
@@ -400,7 +401,7 @@ public class TestModelEditAction extends TestCase {
 			TLReference reference = createReference(owner, target, KIND_NORMAL, null);
 			TLClassifier classifier = TLModelUtil.addClassifier(enumeration, "first");
 			for (TLNamedPart part : List.of(module, owner, enumeration, property, reference, classifier)) {
-				Internationalized i18n = ModelPartFunctions.i18n(part);
+				Internationalized i18n = i18n(part);
 				i18n.setLabel(example());
 				i18n.setDescription(new DefaultHtmlResKey(description()));
 
@@ -408,7 +409,7 @@ public class TestModelEditAction extends TestCase {
 				assertLabel(part, EXAMPLE_EN, EXAMPLE_DE);
 				assertDescription(part, DESCRIPTION_EN, DESCRIPTION_DE);
 
-				Internationalized reloaded = ModelPartFunctions.i18n(part);
+				Internationalized reloaded = i18n(part);
 				assertTranslations(part.getName(), reloaded.getLabel(), EXAMPLE_EN, EXAMPLE_DE);
 				assertTranslations(part.getName(), ((DefaultHtmlResKey) reloaded.getDescription()).content(),
 					DESCRIPTION_EN, DESCRIPTION_DE);
@@ -422,6 +423,10 @@ public class TestModelEditAction extends TestCase {
 		});
 	}
 
+	private static Internationalized i18n(Object part) {
+		return ModelPartFunctions.i18n(InputValues.of(List.of(ModelPartFunctions.PART), part));
+	}
+
 	/**
 	 * The texts of a part read for its detail panel are the stored ones in each language, without
 	 * the label derived from the name in a language without a text.
@@ -430,10 +435,10 @@ public class TestModelEditAction extends TestCase {
 		inTestModule((owner, target, enumeration) -> {
 			TLType type = (TLType) execute(Mode.CREATE_TYPE, owner.getModule(),
 				input(NEW_TYPE, "PartlyLabelled", ResKey.builder().add(Locale.GERMAN, EXAMPLE_DE).build()));
-			Internationalized i18n = ModelPartFunctions.i18n(type);
+			Internationalized i18n = i18n(type);
 			assertTranslations(type.getName(), i18n.getLabel(), null, EXAMPLE_DE);
 			assertTranslations(type.getName(), ((DefaultHtmlResKey) i18n.getDescription()).content(), null, null);
-			assertNull("Not a model part.", ModelPartFunctions.i18n("no part"));
+			assertNull("Not a model part.", i18n("no part"));
 		});
 	}
 

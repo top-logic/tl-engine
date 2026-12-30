@@ -205,24 +205,6 @@ public class DocsFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Where the file of a chapter or an article of a documentation comes from, e.g. to find it in
-	 * the sources.
-	 *
-	 * @param node
-	 *        A chapter or an article.
-	 * @return Where the file is read from, e.g. the module and the path of the file on the class
-	 *         path ({@code tl-layout-view: META-INF/tl-docs/view-layer/tables.md}) or the path of
-	 *         the file in the web application ({@code /WEB-INF/help/en/start.md}); {@code null} for
-	 *         a chapter without introduction.
-	 */
-	@Label("Source of a documentation entry")
-	@SideEffectFree
-	public static String source(Object node) {
-		DocNode doc = current(node);
-		return doc == null ? null : doc.getSource();
-	}
-
-	/**
 	 * The key of a chapter or an article of a documentation in a URL.
 	 *
 	 * <p>
@@ -340,7 +322,7 @@ public class DocsFunctions extends TLScriptFunctions {
 	 * The entry the documentation has now under the name of the given one, {@code null} for no entry
 	 * and if its file is gone.
 	 */
-	private static DocNode current(Object node) {
+	static DocNode current(Object node) {
 		return node instanceof DocNode doc ? currentTree(doc).find(doc.getName()) : null;
 	}
 

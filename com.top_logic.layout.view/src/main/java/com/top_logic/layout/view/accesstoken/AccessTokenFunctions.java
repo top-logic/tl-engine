@@ -109,28 +109,9 @@ public class AccessTokenFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * The permissions of <code>accessTokenPermissions()</code> that are chosen in advance when a
-	 * token is created.
-	 *
-	 * <p>
-	 * Example: <code>accessTokenPreselectedPermissions()</code>
-	 * </p>
-	 *
-	 * @return The preselected permissions.
+	 * The permissions the application offers to the logged-in account.
 	 */
-	@Label("Preselected access token permissions")
-	@SideEffectFree
-	public static List<PermissionConfig> preselectedPermissions() {
-		List<PermissionConfig> result = new ArrayList<>();
-		for (PermissionConfig permission : offered()) {
-			if (permission.isPreselected()) {
-				result.add(permission);
-			}
-		}
-		return result;
-	}
-
-	private static List<PermissionConfig> offered() {
+	static List<PermissionConfig> offered() {
 		Person account = TLContext.currentUser();
 		if (account == null) {
 			return List.of();

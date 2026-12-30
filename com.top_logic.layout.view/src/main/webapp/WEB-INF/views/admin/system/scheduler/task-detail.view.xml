@@ -24,6 +24,7 @@
 	full message, the warnings, the stack trace of an exception, and the log file for download.
 -->
 <view>
+	<access-control operation="Administration"/>
 	<channels>
 		<channel name="task"/>
 		<channel name="navPath"/>

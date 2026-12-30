@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.function.Consumer;
 
 import junit.framework.Test;
@@ -21,7 +22,13 @@ import junit.framework.Test;
 import test.com.top_logic.layout.view.model.CommittedModelChanges;
 import test.com.top_logic.layout.view.security.AbstractModelAccessTest;
 
+import com.top_logic.model.TLReference;
+import com.top_logic.tool.boundsec.wrap.BoundedRole;
+import com.top_logic.base.locking.Lock;
+import com.top_logic.base.locking.LockService;
+import com.top_logic.base.locking.handler.DefaultLockHandler;
 import com.top_logic.base.locking.handler.NoTokenHandling;
+import com.top_logic.base.locking.token.Token;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationItem;
@@ -61,10 +68,12 @@ import com.top_logic.layout.react.protocol.SSEEvent;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
+import com.top_logic.layout.view.ViewMessages;
 import com.top_logic.layout.view.channel.DirtyChannel;
 import com.top_logic.layout.view.element.AttributeViewControl;
 import com.top_logic.layout.view.element.AttributeViewEditing;
 import com.top_logic.layout.view.element.AttributeTableElement;
+import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.form.AttributeFieldControl;
 import com.top_logic.layout.view.form.AttributeFieldModel;
 import com.top_logic.layout.view.form.AttributeModeTracker;
@@ -72,11 +81,13 @@ import com.top_logic.layout.view.form.AttributeRowSetBinding;
 import com.top_logic.layout.view.form.CompositionEditing;
 import com.top_logic.layout.view.form.DialogCellModel;
 import com.top_logic.layout.view.form.FieldControlService;
+import com.top_logic.layout.view.form.ComputedObjectSource;
 import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.layout.view.form.FormModel;
 import com.top_logic.layout.view.form.ObjectFieldsControl;
 import com.top_logic.layout.view.form.QueryRowSetBinding;
 import com.top_logic.layout.view.form.RowEditPolicy;
+import com.top_logic.layout.view.form.RowPlace;
 import com.top_logic.layout.view.form.RowSetBinding;
 import com.top_logic.layout.view.form.RowSetEditSession;
 import com.top_logic.layout.view.form.RowSetOwner;
@@ -95,11 +106,14 @@ import com.top_logic.mig.html.layout.GlobalModelEventForwarder;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.impl.TransientObjectFactory;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.config.SearchBuilder;
+import com.top_logic.model.security.ModelAccessRights;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.table.GroupSpec;
 import com.top_logic.table.SelectionMode;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
+import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -163,6 +177,15 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 
 	private static final List<String> SECTION_FALLBACKS =
 		List.of("defaultHeading", "defaultFooter", "innerDefaultSummary");
+
+	/** Composition of a single report of a task. */
+	private static final String MAIN_REPORT = "mainReport";
+
+	/** Composition of reports of a task. */
+	private static final String REPORTS = "reports";
+
+	/** Type whose objects decide for themselves, not by the task holding them. */
+	private static final String REPORT = "Report";
 
 	private static final String INHERITED = "inherited";
 
@@ -239,7 +262,7 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 
 		setRoles(_outsider, _responsible);
 		assertTrue(sponsor.isHidden());
-		assertNull(sponsor.getReferencedObject());
+		assertNull(sponsor.getDisplayedObject());
 		assertTrue("Nothing of the object is displayed.", sponsor.visibleChildren().isEmpty());
 		assertTrue("The input is kept.", _form.isDirty());
 
@@ -252,6 +275,499 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 		setRoles(_outsider, _responsible);
 		_form.executeSave();
 		assertEquals(ENTERED, _category.tValueByName(NAME));
+	}
+
+	/**
+	 * Without the right to write a computed object, only its fields are read-only.
+	 */
+	public void testComputedObjectNotWritable() {
+		editProject();
+		AttributeFieldControl projectName = field(_form, NAME);
+		setRoles(_responsible, _responsible);
+		TLObject viewed = newOwnProject("viewed");
+		set(viewed, RESPONSIBLE, null);
+		set(viewed, VIEWER, _responsible);
+		ObjectFieldsControl fields = computedFields(new DefaultViewChannel("viewed"), viewed);
+		AttributeFieldControl name = nameOf(fields);
+
+		assertFalse(fields.isHidden());
+		assertEquals("viewed", model(name).getValue());
+		assertFalse(model(name).isEditable());
+		enter(projectName, ENTERED);
+		_form.executeSave();
+		assertEquals(ENTERED, _project.tValueByName(NAME));
+		assertEquals("viewed", viewed.tValueByName(NAME));
+	}
+
+	/**
+	 * Nothing is displayed of a computed object the user may not discover, or may only discover, or
+	 * whose computation reads something the user must not read.
+	 */
+	public void testComputedObjectNotReadable() {
+		setRoles(_responsible, _responsible);
+		setReader(_category, _outsider);
+		editProject();
+		assertTrue(ModelAccessRights.getInstance().isDiscoverAllowed(_category));
+		for (TLObject object : List.of(_hiddenCategory, _category)) {
+			assertNothingShown(computedFields(new DefaultViewChannel("object"), object));
+		}
+		assertNothingShown(new ObjectFieldsControl(_reactContext, _form,
+			new ComputedObjectSource(List.of(), () -> {
+				throw ReadDenied.INSTANCE;
+			}), false, _scope));
+	}
+
+	/**
+	 * An object the user selects in the reference is shown only if the user may discover it, and
+	 * follows this right while it is shown.
+	 */
+	public void testSelectedObjectNotDiscoverable() {
+		setReader(_category, _outsider);
+		set(_project, SPONSOR, null);
+		editProject();
+		AttributeFieldControl reference = field(_form, SPONSOR);
+		ObjectFieldsControl sponsor = objectFields(_form, SPONSOR);
+		AttributeFieldControl name = nameOf(sponsor);
+		for (TLObject object : List.of(_hiddenCategory, _category)) {
+			enter(reference, object);
+			assertTrue(sponsor.isHidden());
+			assertNull(sponsor.getDisplayedObject());
+			assertNull(sponsor.getCurrentObject());
+		}
+
+		setReader(_category, _responsible);
+		assertFalse(sponsor.isHidden());
+		assertEquals("category", model(name).getValue());
+		setReader(_category, _outsider);
+		assertTrue(sponsor.isHidden());
+		assertNull(sponsor.getDisplayedObject());
+	}
+
+	/**
+	 * An object the user may discover but not read is displayed in the same way when it is selected
+	 * and when it is stored: with the attributes the user may read.
+	 */
+	public void testSelectedObjectShownAsStored() {
+		setRoles(_responsible, _responsible);
+		setReader(_category, _outsider);
+		set(_category, VALUATION_NAME, STORED);
+		set(_project, SPONSOR, null);
+		editProject();
+		assertTrue(ModelAccessRights.getInstance().isDiscoverAllowed(_category));
+		assertFalse(ModelAccessRights.getInstance().isReadAllowed(_category));
+		AttributeFieldControl reference = field(_form, SPONSOR);
+		ObjectFieldsControl sponsor = objectFields(_form, SPONSOR);
+		AttributeFieldControl name = new AttributeFieldControl(_reactContext, sponsor, _form, NAME, null, false, null);
+		AttributeFieldControl valuation =
+			new AttributeFieldControl(_reactContext, sponsor, _form, VALUATION_NAME, null, false, null);
+		sponsor.setContent(List.of(name.createChromeControl(), valuation.createChromeControl()));
+
+		enter(reference, _category);
+		assertShownPartly(sponsor);
+		_form.executeSave();
+		_scope.synthesizeModelEvents();
+		assertSame(_category, _project.tValueByName(SPONSOR));
+		assertShownPartly(sponsor);
+		assertTrue(_form.enterEditMode());
+		assertShownPartly(sponsor);
+	}
+
+	private void assertShownPartly(ObjectFieldsControl fields) {
+		assertFalse(fields.isHidden());
+		assertSame(_category, fields.getDisplayedObject());
+		assertTrue(state(fields), state(fields).contains(STORED));
+		assertFalse(state(fields), state(fields).contains("category"));
+	}
+
+	/** An object created in the form is shown to the user who created it. */
+	public void testNewObjectSelectedWithRights() {
+		editProject();
+		TLObject created = TransientObjectFactory.INSTANCE.createObject(type(CATEGORY));
+		created.tUpdateByName(NAME, "created");
+		AttributeFieldControl reference = field(_form, SPONSOR);
+		ObjectFieldsControl sponsor = objectFields(_form, SPONSOR);
+		AttributeFieldControl name = nameOf(sponsor);
+		enter(reference, created);
+		assertFalse(sponsor.isHidden());
+		assertEquals("created", model(name).getValue());
+	}
+
+	/**
+	 * Fields that only display an object edited elsewhere in the form check the rights on its
+	 * attributes: a value the user may not read is not shown, also when it is edited.
+	 */
+	public void testReadOnlyFieldsCheckRights() {
+		editProject();
+		TLObject own = newOwnProject("own");
+		ObjectFieldsControl edited = computedFields(new DefaultViewChannel("edited"), own);
+		enter(nameOf(edited), ENTERED);
+		DefaultViewChannel channel = new DefaultViewChannel("shown");
+		channel.set(own);
+		ObjectFieldsControl shown = new ObjectFieldsControl(_reactContext, _form,
+			new ComputedObjectSource(List.of(channel), channel::get), true, _scope);
+		shown.attach();
+		_controls.add(shown);
+		AttributeFieldControl name = nameOf(shown);
+		AttributeFieldControl classified =
+			new AttributeFieldControl(_reactContext, shown, _form, CLASSIFIED, null, false, null);
+		shown.setContent(List.of(name.createChromeControl(), classified.createChromeControl()));
+		assertEquals(ENTERED, model(name).getValue());
+		assertFalse(model(name).isEditable());
+
+		edited.getCurrentObject().tUpdateByName(CLASSIFIED, "concealed");
+		assertTrue(state(shown), state(shown).contains(ENTERED));
+		assertFalse(state(shown), state(shown).contains("concealed"));
+	}
+
+	private void assertNothingShown(ObjectFieldsControl fields) {
+		nameOf(fields);
+		assertTrue(fields.isHidden());
+		assertNull(fields.getDisplayedObject());
+		assertNull(fields.getCurrentObject());
+	}
+
+	/**
+	 * A computed object follows the right to read it; the input the user may still write is kept
+	 * while the object is not displayed.
+	 */
+	public void testComputedObjectReadLost() {
+		DefaultViewChannel channel = new DefaultViewChannel("object");
+		editProject();
+		ObjectFieldsControl fields = computedFields(channel, _task);
+		AttributeFieldControl name = nameOf(fields);
+		enter(name, ENTERED);
+
+		setRoles(_outsider, null);
+		assertTrue(fields.isHidden());
+		assertNull(fields.getDisplayedObject());
+		assertTrue("Nothing of the object is displayed.", fields.visibleChildren().isEmpty());
+
+		setRoles(_responsible, null);
+		assertFalse(fields.isHidden());
+		assertFalse(fields.visibleChildren().isEmpty());
+		assertTrue(model(name).isEditable());
+	}
+
+	/**
+	 * An object that is not displayed any longer is not locked, unless its fields hold input.
+	 */
+	public void testComputedObjectLockedWhileDisplayed() {
+		editProject();
+		_form.executeCancel();
+		_form.cleanupTree();
+		_form = lockingForm();
+		ObjectFieldsControl fields = computedFields(new DefaultViewChannel("object"), _task);
+		AttributeFieldControl name = nameOf(fields);
+		assertTrue(_form.enterEditMode());
+		TestFormLocking.assertLocked(_task);
+
+		// Without input.
+		setRoles(_outsider, null);
+		assertTrue(fields.isHidden());
+		assertTrue("Nothing of the object is displayed.", fields.visibleChildren().isEmpty());
+		TestFormLocking.assertNotLocked(_task);
+		setRoles(_responsible, null);
+		assertTrue(model(name).isEditable());
+		TestFormLocking.assertLocked(_task);
+	}
+
+	/** The same for fields nested in the ones of a reference that is hidden dynamically. */
+	public void testNestedObjectLockedWithInput() {
+		set(_project, APPROVED_SPONSOR, _category);
+		set(_project, APPROVED, Boolean.TRUE);
+		editProject();
+		_form.executeCancel();
+		_form.cleanupTree();
+		_form = lockingForm();
+		AttributeFieldControl approved = field(_form, APPROVED);
+		ObjectFieldsControl sponsor = objectFields(_form, APPROVED_SPONSOR);
+		DefaultViewChannel channel = new DefaultViewChannel("object");
+		channel.set(_task);
+		ObjectFieldsControl fields = new ObjectFieldsControl(_reactContext, sponsor,
+			new ComputedObjectSource(List.of(channel), channel::get), false, _scope);
+		AttributeFieldControl name = nameOf(fields);
+		sponsor.setContent(List.of(fields));
+		assertTrue(_form.enterEditMode());
+		TestFormLocking.assertLocked(_task);
+
+		enter(approved, Boolean.FALSE);
+		TestFormLocking.assertNotLocked(_task);
+		enter(approved, Boolean.TRUE);
+		TestFormLocking.assertLocked(_task);
+
+		enter(name, ENTERED);
+		TLObjectOverlay buffer = (TLObjectOverlay) fields.getCurrentObject();
+		enter(approved, Boolean.FALSE);
+		assertTrue(sponsor.isHidden());
+		TestFormLocking.assertLocked(_task);
+
+		buffer.revert(_task.tType().getPartOrFail(NAME));
+		TestFormLocking.assertNotLocked(_task);
+
+		// The save stores the input that is hidden, and releases the lock.
+		enter(approved, Boolean.TRUE);
+		enter(name, ENTERED);
+		enter(approved, Boolean.FALSE);
+		_form.executeSave();
+		assertEquals(ENTERED, _task.tValueByName(NAME));
+		TestFormLocking.assertNotLocked(_task);
+	}
+
+	/**
+	 * A computed object the user may only read is not locked, and the lock of someone else does not
+	 * keep the user from editing. When the right to write appears or disappears, the lock follows.
+	 */
+	public void testReaderDoesNotLockComputedObject() {
+		editProject();
+		_form.executeCancel();
+		_form.cleanupTree();
+		// A viewer of a project may read its open tasks.
+		TLObject viewed = newPart(_project, "openTasks", TASK);
+		setRoles(_outsider, _responsible);
+		_form = lockingForm(newOwnProject("own"));
+		ObjectFieldsControl fields = computedFields(new DefaultViewChannel("object"), viewed);
+		AttributeFieldControl name = nameOf(fields);
+
+		Lock foreign = LockService.getInstance().createLock(Token.DEFAULT_OPERATION, viewed);
+		foreign.lock();
+		assertTrue(_form.enterEditMode());
+		assertFalse(fields.isHidden());
+		assertFalse(model(name).isEditable());
+		foreign.unlock();
+		TestFormLocking.assertNotLocked(viewed);
+
+		// The lock follows the right.
+		setRoles(_responsible, null);
+		assertTrue(model(name).isEditable());
+		TestFormLocking.assertLocked(viewed);
+		enter(name, ENTERED);
+		setRoles(_outsider, _responsible);
+		assertFalse(model(name).isEditable());
+		assertFalse("The input is dropped.", _form.isDirty());
+		TestFormLocking.assertNotLocked(viewed);
+
+		// Someone else has locked the object when the right appears.
+		foreign.lock();
+		setRoles(_responsible, null);
+		assertFalse(model(name).isEditable());
+		foreign.unlock();
+		_form.executeCancel();
+		assertTrue(_form.enterEditMode());
+		TestFormLocking.assertLocked(viewed);
+		assertTrue(model(name).isEditable());
+	}
+
+	/** A computed object is locked for an attribute the user may write, also if it is not displayed. */
+	public void testAttributeNotDisplayedLocksComputedObject() {
+		editProject();
+		_form.executeCancel();
+		_form.cleanupTree();
+		TLObject viewed = newOwnProject("viewed");
+		_form = lockingForm();
+		// A viewer may write some attributes only, the name is none of them.
+		set(viewed, RESPONSIBLE, null);
+		set(viewed, VIEWER, _responsible);
+		AttributeFieldControl name = nameOf(computedFields(new DefaultViewChannel("object"), viewed));
+		assertTrue(_form.enterEditMode());
+		assertFalse(model(name).isEditable());
+		TestFormLocking.assertLocked(viewed);
+	}
+
+	/**
+	 * A user who may write no attribute of the computed object, but a part of it shown in the fields of
+	 * its composition, locks the object: the edit of another user is refused. The lock follows the
+	 * right on the part.
+	 */
+	public void testWritablePartLocksComputedObject() {
+		TLObject viewed = newViewedTask();
+		TLObject report = newMainReport(viewed);
+		ObjectFieldsControl fields = computedFields(new DefaultViewChannel("object"), viewed);
+		AttributeFieldControl name = new AttributeFieldControl(_reactContext, fields, _form, NAME, null, false, null);
+		ObjectFieldsControl nested = new ObjectFieldsControl(_reactContext, fields, MAIN_REPORT, false, _scope);
+		AttributeFieldControl reportName = nameOf(nested);
+		fields.setContent(List.of(name.createChromeControl(), nested));
+
+		// The part may only be read.
+		assignRole(report, ROLE_VIEWER);
+		assertTrue(_form.enterEditMode());
+		assertFalse(model(name).isEditable());
+		TestFormLocking.assertNotLocked(viewed);
+		_form.executeCancel();
+
+		assignRole(report, ROLE_RESPONSIBLE);
+		assertTrue(_form.enterEditMode());
+		assertFalse(model(name).isEditable());
+		assertTrue(model(reportName).isEditable());
+		TestFormLocking.assertLocked(viewed);
+
+		// The other user, who may write the object itself, edits it in a form of their own.
+		becomeUser(_outsider);
+		FormControl other = lockingForm(viewed);
+		try {
+			other.enterEditMode();
+			fail("The computed object is locked.");
+		} catch (TopLogicException ex) {
+			assertFalse(other.isEditMode());
+		} finally {
+			other.cleanupTree();
+			becomeUser(_responsible);
+		}
+
+		enter(reportName, ENTERED);
+		_form.executeSave();
+		assertEquals(ENTERED, report.tValueByName(NAME));
+		TestFormLocking.assertNotLocked(viewed);
+
+		// The other user was first.
+		Lock foreign = LockService.getInstance().createLock(Token.DEFAULT_OPERATION, viewed);
+		foreign.lock();
+		try {
+			_form.enterEditMode();
+			fail("The computed object is locked.");
+		} catch (TopLogicException ex) {
+			assertFalse(_form.isEditMode());
+		}
+		foreign.unlock();
+
+		// The right disappears during the edit.
+		assertTrue(_form.enterEditMode());
+		TestFormLocking.assertLocked(viewed);
+		revokeRole(report, ROLE_RESPONSIBLE);
+		TestFormLocking.assertNotLocked(viewed);
+		assignRole(report, ROLE_RESPONSIBLE);
+		TestFormLocking.assertLocked(viewed);
+	}
+
+	/** Writable parts that are not displayed, or displayed read-only, do not lock the object. */
+	public void testPartNotEditedDoesNotLockComputedObject() {
+		TLObject viewed = newViewedTask();
+		assignRole(newMainReport(viewed), ROLE_RESPONSIBLE);
+		ObjectFieldsControl fields = computedFields(new DefaultViewChannel("object"), viewed);
+		nameOf(fields);
+		assertTrue(_form.enterEditMode());
+		TestFormLocking.assertNotLocked(viewed);
+
+		// Content added during the edit.
+		ObjectFieldsControl readOnly = new ObjectFieldsControl(_reactContext, fields, MAIN_REPORT, true, _scope);
+		TestFormLocking.assertNotLocked(viewed);
+		ObjectFieldsControl edited = new ObjectFieldsControl(_reactContext, fields, MAIN_REPORT, false, _scope);
+		TestFormLocking.assertLocked(viewed);
+		fields.setContent(List.of(readOnly, edited));
+		assertTrue(edited.isEditMode());
+	}
+
+	/**
+	 * The same for parts in a table whose rows are computed: one that may be changed, one that may only
+	 * be deleted, and one that may be created in another part.
+	 */
+	public void testPartInTableLocksComputedObject() {
+		TLObject viewed = newViewedTask();
+		TLObject report = newPart(viewed, REPORTS, REPORT);
+		TLObject subtask = newPart(viewed, "subtasks", TASK);
+		Supplier<List<TLObject>> reports = () -> List.of(report);
+		Supplier<RowPlace> place = () -> new RowPlace(subtask, (TLReference) part(TASK, REPORTS));
+
+		assertTableLocks(viewed, report, ROLE_RESPONSIBLE,
+			new QueryRowSetBinding(reports, type(REPORT), List.of(), RowSetBinding.RemoveMode.NONE));
+		assertTableLocks(viewed, report, MODULE + ".Finisher",
+			new QueryRowSetBinding(reports, type(REPORT), List.of(), RowSetBinding.RemoveMode.DELETE));
+		assertTableLocks(viewed, subtask, ROLE_RESPONSIBLE,
+			new QueryRowSetBinding(List::of, type(REPORT), List.of(type(REPORT)), RowSetBinding.RemoveMode.NONE, place));
+	}
+
+	/** The computed object is locked once the user has the role on its part. */
+	private void assertTableLocks(TLObject viewed, TLObject part, String role, RowSetBinding rows) {
+		ObjectFieldsControl fields = computedFields(new DefaultViewChannel("object"), viewed);
+		RowSetTableControl table = new RowSetTableControl(new DefaultViewContext(_reactContext), fields, rows,
+			List.of(), RowEditPolicy.ALL);
+		table.init();
+		fields.setContent(List.of(table));
+
+		assertTrue(_form.enterEditMode());
+		TestFormLocking.assertNotLocked(viewed);
+		_form.executeCancel();
+
+		assignRole(part, role);
+		assertTrue(_form.enterEditMode());
+		TestFormLocking.assertLocked(viewed);
+		_form.executeCancel();
+		TestFormLocking.assertNotLocked(viewed);
+
+		revokeRole(part, role);
+		fields.cleanupTree();
+		_controls.remove(fields);
+	}
+
+	/** A lock conflict does not name an object the user may not see. */
+	public void testConflictNamesNoHiddenObject() {
+		becomeUser(_responsible);
+		TopLogicException conflict =
+			new TopLogicException(com.top_logic.base.locking.token.I18NConstants.ERROR_LOCK_CONFLICT);
+		assertSame(conflict, ViewMessages.namingObject(conflict, _hiddenCategory));
+		String details =
+			Resources.getInstance().getString(ViewMessages.namingObject(conflict, _category).getDetails());
+		assertTrue(details, details.contains(MetaLabelProvider.INSTANCE.getLabel(_category)));
+	}
+
+	/**
+	 * A task the user may only read, computed in a form on a project of their own.
+	 */
+	private TLObject newViewedTask() {
+		editProject();
+		_form.executeCancel();
+		_form.cleanupTree();
+		TLObject result = newPart(_project, OPEN_TASKS, TASK);
+		setRoles(_outsider, _responsible);
+		_form = lockingForm(newOwnProject("own"));
+		return result;
+	}
+
+	private TLObject newMainReport(TLObject task) {
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			TLObject result = DynamicModelService.getFactoryFor(MODULE).createObject(type(REPORT));
+			result.tUpdateByName(NAME, REPORT);
+			task.tUpdateByName(MAIN_REPORT, result);
+			tx.commit();
+			return result;
+		}
+	}
+
+	/** Gives {@link #_responsible} the role on the given object alone. */
+	private void assignRole(TLObject object, String role) {
+		changeRole(() -> BoundedRole.assignRole(object, _responsible, BoundedRole.getRoleByName(role)));
+	}
+
+	private void revokeRole(TLObject object, String role) {
+		changeRole(() -> BoundedRole.removeRoleForPerson(object, _responsible, BoundedRole.getRoleByName(role)));
+	}
+
+	private void changeRole(Runnable change) {
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			change.run();
+			tx.commit();
+		}
+		_scope.synthesizeModelEvents();
+	}
+
+	private FormControl lockingForm() {
+		return lockingForm(_project);
+	}
+
+	private FormControl lockingForm(TLObject object) {
+		FormControl result = new FormControl(_reactContext, object, "no model",
+			() -> DefaultLockHandler.newInstance(Token.DEFAULT_OPERATION));
+		result.setModelScope(_scope);
+		result.attach();
+		return result;
+	}
+
+	private ObjectFieldsControl computedFields(DefaultViewChannel channel, TLObject object) {
+		channel.set(object);
+		ObjectFieldsControl result = new ObjectFieldsControl(_reactContext, _form,
+			new ComputedObjectSource(List.of(channel), channel::get), false, _scope);
+		result.attach();
+		_controls.add(result);
+		return result;
 	}
 
 	/**
@@ -1260,7 +1776,10 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 		assertEquals("renamed", model(name).getValue());
 	}
 
-	/** The text of a rejected input is dropped when the reference points to another object. */
+	/**
+	 * A rejected input keeps the edited object when the reference points to another one. The fields of
+	 * the other object, shown when the input is corrected to the old value, have nothing of it.
+	 */
 	public void testRejectedTextOfOtherObject() {
 		TLObject other = newObject(qualified(CATEGORY), "other");
 		setReader(other, _responsible);
@@ -1272,7 +1791,11 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 
 		set(_project, SPONSOR, other);
 		_scope.synthesizeModelEvents();
-		assertSame(other, sponsor.getReferencedObject());
+		assertSame(_category, sponsor.getDisplayedObject());
+		assertRejected(name);
+
+		model(name).discardRejectedInput();
+		assertSame(other, sponsor.getDisplayedObject());
 		assertNull(model(name).getInputError());
 		assertEquals("other", model(name).getValue());
 	}

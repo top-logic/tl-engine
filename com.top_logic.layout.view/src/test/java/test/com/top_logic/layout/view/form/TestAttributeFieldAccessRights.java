@@ -409,17 +409,17 @@ public class TestAttributeFieldAccessRights extends AbstractModelAccessTest {
 		ObjectFieldsControl sponsor = new ObjectFieldsControl(_form.getReactContext(), _form, SPONSOR, false, scope);
 		sponsor.attach();
 		assertTrue(sponsor.isHidden());
-		assertNull(sponsor.getReferencedObject());
+		assertNull(sponsor.getDisplayedObject());
 
 		setRoles(_responsible, null);
 		scope.synthesizeModelEvents();
 		assertFalse(sponsor.isHidden());
-		assertEquals(_category, sponsor.getReferencedObject());
+		assertEquals(_category, sponsor.getDisplayedObject());
 
 		setRoles(_outsider, _responsible);
 		scope.synthesizeModelEvents();
 		assertTrue(sponsor.isHidden());
-		assertNull(sponsor.getReferencedObject());
+		assertNull(sponsor.getDisplayedObject());
 		sponsor.cleanupTree();
 		hideForm();
 	}

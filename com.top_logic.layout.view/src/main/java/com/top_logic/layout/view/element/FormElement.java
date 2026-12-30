@@ -466,7 +466,8 @@ public class FormElement extends ContainerElement {
 
 		// 4. Create FormControl with initial object.
 		FormControl formControl =
-			new FormControl(context, initialObject, noModelMessage, LockHandlerOptions.createLockHandler(_config));
+			new FormControl(context, initialObject, noModelMessage,
+				() -> LockHandlerOptions.createLockHandler(_config));
 		formControl.setCssClass(_config.getCssClass());
 		formControl.setLayout(_maxColumns, _labelPosition);
 		formControl.setTitle(TitleScope.titleOf(context));

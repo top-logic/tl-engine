@@ -397,11 +397,6 @@ public class AttributeModeTracker {
 		if (isNeverEditable(part)) {
 			// Also against a dynamic mode.
 			editable = false;
-			mandatory = false;
-		}
-		if (readOnly) {
-			// The user can enter no value here.
-			mandatory = false;
 		}
 		boolean editing = editMode && !readOnly;
 		if (editing && editable) {
@@ -413,8 +408,11 @@ public class AttributeModeTracker {
 			}
 			if (!writable) {
 				editable = false;
-				mandatory = false;
 			}
+		}
+		if (readOnly || !editable) {
+			// The user can enter no value here.
+			mandatory = false;
 		}
 		// A disabled attribute is presented as an inactive input only while editing; otherwise it
 		// shows its value like any other.

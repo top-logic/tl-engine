@@ -55,7 +55,7 @@ import com.top_logic.util.error.TopLogicException;
  *
  * <p>
  * The rows are edited in a {@link RowSetEditSession} of an owner without a form, see
- * {@link RowSetOwner#ofTable(Runnable, Runnable, Runnable, RightsRecheck)}. At most one row holds unsaved
+ * {@link RowSetOwner#ofTable(Runnable, Runnable, Runnable, RightsRecheck, EditLocks)}. At most one row holds unsaved
  * changes, the
  * {@link #editedRow() edited row}:
  * </p>
@@ -67,7 +67,9 @@ import com.top_logic.util.error.TopLogicException;
  * <li><b>The first input</b> in a row ({@link #onRowValueChanged(TLObject)}) locks its object
  * through the {@link LockHandler} of the table. When someone else has locked it meanwhile, the
  * input is discarded, the row becomes read-only, and the user is told who holds the lock. A
- * further input renews the lock.</li>
+ * further input renews the lock. An object edited in a dialog of the row together with it is
+ * locked when the dialog opens. It stays locked until the row is saved or discarded, or until the
+ * dialog is closed without having changed the row.</li>
  * <li><b>Leaving the row</b> ({@link #leave(TLObject)}) or {@link #saveEditedRow() saving} it
  * stores it in a transaction of its own after checking it; a row with errors is not left. The
  * lock is released afterwards.</li>
@@ -175,13 +177,19 @@ public class RowByRowEdit implements StateHandler {
 
 	private final LockHandler _lockHandler;
 
+	/**
+	 * The locks of the {@link #_editedRow}: of its object, of the objects changed with it, and of those
+	 * edited in its dialogs, which are locked when the dialog opens.
+	 */
+	private final EditLocks _locks;
+
 	private Display _display;
 
 	/**
-	 * The locks of the stored objects the {@link #_editedRow}, a new row, changes when it is saved, see
-	 * {@link #lockChangedWith(TLObject)}.
+	 * The holders of the locks of the stored objects the {@link #_editedRow}, a new row, changes when it
+	 * is saved, see {@link #lockChangedWith(TLObject)}.
 	 */
-	private final Map<TLObject, Lock> _locksOfNewRow = new LinkedHashMap<>();
+	private final Map<TLObject, Object> _changedWithNewRow = new LinkedHashMap<>();
 
 	/** The row holding unsaved changes, {@code null} for none. */
 	private TLObject _editedRow;
@@ -253,6 +261,8 @@ public class RowByRowEdit implements StateHandler {
 	public RowByRowEdit(ReactContext context, LockHandler lockHandler) {
 		_context = context;
 		_lockHandler = lockHandler;
+		_locks = new EditLocks(() -> lockHandler);
+		_locks.setDialogsClosed(this::dialogsClosed);
 		_rights = new RightsRecheck(context);
 		Resources resources = Resources.getInstance();
 		_saveCommand = SimpleCommandModel.create(COMMAND_SAVE_ROW,
@@ -453,8 +463,8 @@ public class RowByRowEdit implements StateHandler {
 			scheduleRestart();
 			return;
 		}
-		Lock lock = _lockHandler.createLock(stored);
-		LockInfo conflict = TokenService.getInstance().getConflictingLock(lock.getTokens());
+		// A dialog of the row may have locked its object or one locked together with it.
+		LockInfo conflict = TokenService.getInstance().getConflictingLock(_locks.missingTokens(stored));
 		boolean wasReadOnly = _readOnly.contains(stored);
 		if (conflict != null) {
 			_readOnly.add(stored);
@@ -577,14 +587,10 @@ public class RowByRowEdit implements StateHandler {
 		}
 		try {
 			if (stored != null) {
-				if (row == _editedRow) {
-					renewLock(stored);
-				} else {
-					_lockHandler.acquireLock(stored);
-				}
+				ensureLocked(stored);
 			} else if (row == _editedRow) {
 				// One that is lost to someone else refuses the save, the input stays.
-				_locksOfNewRow.values().forEach(Lock::renew);
+				_locks.renew();
 			}
 		} catch (TopLogicException ex) {
 			releaseLocks();
@@ -612,7 +618,7 @@ public class RowByRowEdit implements StateHandler {
 	 * A value of a row was written or a check of it ran: the commands of the edited row are
 	 * checked again.
 	 *
-	 * @see RowSetOwner#ofTable(Runnable, Runnable, Runnable, RightsRecheck)
+	 * @see RowSetOwner#ofTable(Runnable, Runnable, Runnable, RightsRecheck, EditLocks)
 	 */
 	public void rowStateChanged() {
 		_saveCommand.fireStateChanged();
@@ -710,68 +716,69 @@ public class RowByRowEdit implements StateHandler {
 	 *        Tells the user what does not happen when someone else holds a lock.
 	 */
 	private boolean lockChangedWith(TLObject newRow, ResKey refusal) {
-		Map<TLObject, Lock> acquired = new LinkedHashMap<>();
+		Map<TLObject, Object> acquired = new LinkedHashMap<>();
 		try {
 			for (TLObject changed : _display.session().changedWith(newRow)) {
-				if (_locksOfNewRow.containsKey(changed)) {
+				if (_changedWithNewRow.containsKey(changed)) {
 					continue;
 				}
-				Lock lock = _lockHandler.createLock(changed);
-				lock.lock();
-				acquired.put(changed, lock);
+				Object holder = new Object();
+				try {
+					_locks.acquire(holder, changed);
+				} catch (TopLogicException ex) {
+					// Not the row the user works on.
+					throw ViewMessages.namingObject(ex, changed);
+				}
+				acquired.put(changed, holder);
 			}
 		} catch (TopLogicException ex) {
-			acquired.values().forEach(Lock::unlock);
+			acquired.values().forEach(_locks::release);
 			ViewMessages.lockConflict(_context, refusal, ex);
 			return false;
 		}
-		_locksOfNewRow.putAll(acquired);
+		_changedWithNewRow.putAll(acquired);
 		return true;
 	}
 
 	/**
-	 * Makes sure that the locks acquired with a new row are still valid, acquiring those again that
-	 * expired.
-	 *
-	 * @throws TopLogicException
-	 *         If someone else holds one of them now.
+	 * Releases the locks of the {@link #editedRow() edited row}. What its dialogs have locked is
+	 * released when the last of them is closed, if one is open.
 	 */
-	private void renewLocksOfNewRow() {
-		for (Map.Entry<TLObject, Lock> entry : _locksOfNewRow.entrySet()) {
-			TLObject changed = entry.getKey();
-			if (!changed.tValid() || entry.getValue().renew()) {
-				continue;
-			}
-			entry.getValue().unlock();
-			Lock lock = _lockHandler.createLock(changed);
-			lock.lock();
-			entry.setValue(lock);
+	private void releaseLocks() {
+		if (_locks.hasOpenDialog()) {
+			_locks.release(this);
+			_changedWithNewRow.values().forEach(_locks::release);
+		} else {
+			_locks.releaseAll();
 		}
+		_changedWithNewRow.clear();
 	}
 
-	/** Releases all locks of the {@link #editedRow() edited row}. */
-	private void releaseLocks() {
-		_lockHandler.releaseLock();
-		_locksOfNewRow.values().forEach(Lock::unlock);
-		_locksOfNewRow.clear();
+	/** Without unsaved changes from its dialogs, no row needs what they have locked. */
+	private void dialogsClosed() {
+		if (_editedRow == null) {
+			releaseLocks();
+		}
 	}
 
 	/**
-	 * Makes sure that the held lock of the given object is still valid, acquiring it again where it
-	 * expired.
+	 * Locks the given object of the edited row, and makes sure that the locks held already are still
+	 * valid, acquiring those again that expired.
+	 *
+	 * @throws TopLogicException
+	 *         If someone else holds one of them.
 	 */
-	private void renewLock(TLObject stored) {
-		if (!_lockHandler.hasLock()) {
-			_lockHandler.acquireLock(stored);
-			return;
-		}
-		try {
-			_lockHandler.updateLock();
-		} catch (TopLogicException ex) {
-			// Expired: taken again, unless someone else holds it now.
-			_lockHandler.releaseLock();
-			_lockHandler.acquireLock(stored);
-		}
+	private void ensureLocked(TLObject stored) {
+		_locks.ensureLocked(stored);
+		_locks.acquire(this, stored);
+	}
+
+	/**
+	 * The locks of the {@link #editedRow() edited row}, which the dialogs opened from its cells lock
+	 * further objects with.
+	 */
+	EditLocks locks() {
+		return _locks;
 	}
 
 	/**
@@ -825,9 +832,9 @@ public class RowByRowEdit implements StateHandler {
 		}
 		TLObject stored = storedObject(row);
 		if (stored != null) {
-			renewLock(stored);
+			ensureLocked(stored);
 		} else {
-			renewLocksOfNewRow();
+			_locks.ensureLocked(null);
 		}
 		_display.session().saveRow(row, _commitMessage);
 		setEditedRow(null, false);
@@ -1013,7 +1020,8 @@ public class RowByRowEdit implements StateHandler {
 	 * Checks that no one else holds a lock on the object of a row to delete.
 	 *
 	 * @throws TopLogicException
-	 *         If a row is locked, naming the holder of the lock.
+	 *         If a row is locked, naming the holder of the lock, and the object of the row if there are
+	 *         several rows.
 	 */
 	private void checkDeleteLocks(List<TLObject> rows) {
 		for (TLObject row : rows) {
@@ -1023,11 +1031,17 @@ public class RowByRowEdit implements StateHandler {
 				continue;
 			}
 			LockInfo conflict =
-				TokenService.getInstance().getConflictingLock(_lockHandler.createLock(stored).getTokens());
+				TokenService.getInstance().getConflictingLock(_locks.missingTokens(stored));
 			if (conflict != null) {
-				throw TokenService.getInstance().createLockConflictError(conflict);
+				throw lockedAmong(rows, stored, TokenService.getInstance().createLockConflictError(conflict));
 			}
 		}
+	}
+
+	/** The given conflict on the object of one of the given rows, naming it if there are several. */
+	private static TopLogicException lockedAmong(List<? extends TLObject> rows, TLObject stored,
+			TopLogicException conflict) {
+		return rows.size() == 1 ? conflict : ViewMessages.namingObject(conflict, stored);
 	}
 
 	private static ResKey deleteQuestion(List<TLObject> rows) {
@@ -1197,7 +1211,11 @@ public class RowByRowEdit implements StateHandler {
 		try {
 			for (TLObject object : stored) {
 				Lock lock = _lockHandler.createLock(object);
-				lock.lock();
+				try {
+					lock.lock();
+				} catch (TopLogicException ex) {
+					throw lockedAmong(rows, object, ex);
+				}
 				locks.add(lock);
 			}
 			// The rows leave the edit before their objects are gone.
@@ -1287,7 +1305,7 @@ public class RowByRowEdit implements StateHandler {
 		_inputRegistrations.clear();
 		_inputs.clear();
 		setEditedRow(null, false);
-		releaseLocks();
+		_locks.releaseAll();
 		if (_dirtyChannel != null) {
 			_dirtyChannel.removeHandler(this);
 		}

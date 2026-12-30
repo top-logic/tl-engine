@@ -1474,9 +1474,17 @@ public class RowSetEditSession implements FormParticipant {
 	/**
 	 * Calls the {@link com.top_logic.model.annotate.AttributeValueListener}s of a written attribute. What
 	 * they write into other buffers belongs to the edit of a new row, if the value written does.
+	 *
+	 * <p>
+	 * For a buffer edited in several places, the first one calls them, see
+	 * {@link EditLevel#isFirstHolder(TLObject, EditLevel.Listener)}.
+	 * </p>
 	 */
 	private void callValueListeners(TLObjectOverlay buffer, TLStructuredTypePart part, Object oldValue,
 			Object newValue) {
+		if (!_level.isFirstHolder(buffer, _levelListener)) {
+			return;
+		}
 		Runnable listeners =
 			() -> _owner.valueListenerDispatch().valueChanged(buffer, part, oldValue, newValue);
 		TLObject newRow = newRowWritten(buffer, part);
@@ -3795,7 +3803,7 @@ public class RowSetEditSession implements FormParticipant {
 	 * <p>
 	 * This is for a session whose rows are saved one by one - those of a table editing its rows
 	 * without a form, see
-	 * {@link RowSetOwner#ofTable(Runnable, Runnable, Runnable, RightsRecheck)} -, so the row set itself
+	 * {@link RowSetOwner#ofTable(Runnable, Runnable, Runnable, RightsRecheck, EditLocks)} -, so the row set itself
 	 * is not written: a binding over a computed row set has no attribute to write it to. A new row is
 	 * created and inserted, in the same transaction, where the binding said when the row was added,
 	 * see {@link RowSetBinding#getRowPlace(TLObject)}, or into the references of other objects the row

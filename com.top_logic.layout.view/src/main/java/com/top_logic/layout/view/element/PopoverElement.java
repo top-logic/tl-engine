@@ -38,6 +38,7 @@ import com.top_logic.layout.react.state.PopoverState.Mode;
 import com.top_logic.layout.react.state.PopoverState.Placement;
 import com.top_logic.layout.view.ChildGroup;
 import com.top_logic.layout.view.UIElement;
+import com.top_logic.layout.view.ViewBuildObserver;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewUnitControl;
 import com.top_logic.layout.view.command.ClosePopoverAction;
@@ -251,7 +252,8 @@ public class PopoverElement implements UIElement {
 			.withScope(RevealPath.class, here.append(this, CONTENT_KEY));
 		PopoverContent content = new PopoverContent(_content, contentContext);
 
-		ReactPopoverControl popover = new ReactPopoverControl(context, createTrigger(context), content,
+		ReactPopoverControl popover = new ReactPopoverControl(context, createTrigger(context),
+			ViewBuildObserver.announce(contentContext, _config.location(), content),
 			_config.getPlacement(), _config.getOpenOn());
 		content.setPopover(popover);
 

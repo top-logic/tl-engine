@@ -111,6 +111,7 @@ public class ReactButtonControl extends ReactControl {
 		setCssClasses(model.getCssClasses());
 		// Fixed per command: handleModelChange() does not pull it again.
 		setTone(model.getTone());
+		setCommandId(CommandIds.idOf(model));
 		model.addStateChangeListener(_modelChangeHandler);
 	}
 
@@ -494,12 +495,22 @@ public class ReactButtonControl extends ReactControl {
 
 
 	/**
+	 * Sets the {@link CommandIds#idOf(CommandModel) ID} of the command this button runs, by which the
+	 * client recognizes the command at its other places. Set by the constructor for a button created
+	 * for a {@link CommandModel}; {@code null} for a button whose click is refused only while an
+	 * earlier click on itself is processed.
+	 */
+	public void setCommandId(String commandId) {
+		putState(ButtonState.COMMAND_ID__PROP, commandId);
+	}
+
+	/**
 	 * Rendering-only state keys, omitted from the headless projection.
 	 */
 	@Override
 	protected java.util.Set<String> scriptingPresentationKeys() {
 		return presentationKeys(super.scriptingPresentationKeys(), ButtonState.APPEARANCE__PROP,
 			ButtonState.TONE__PROP, ButtonState.SIZE__PROP, ButtonState.KEY_GESTURE__PROP, ButtonState.IMAGE__PROP,
-			ButtonState.DISPLAY_MODE__PROP, ButtonState.CSS_CLASSES__PROP);
+			ButtonState.DISPLAY_MODE__PROP, ButtonState.CSS_CLASSES__PROP, ButtonState.COMMAND_ID__PROP);
 	}
 }

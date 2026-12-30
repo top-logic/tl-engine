@@ -1,7 +1,8 @@
 /**
  * The time a message that goes by itself - a snackbar - stays on the page.
  *
- * Pointing at the message and the keyboard focus within it hold the message. Holding never shortens its time: once
+ * Pointing at the message with a mouse and the keyboard focus within it hold the message. A finger or a pen does not
+ * point: the browser reports it as entering a message that appears where it touched last, and never as leaving it. Holding never shortens its time: once
  * released, the message stays for what is left of its display time, at least for a short grace period.
  */
 import React from 'react';
@@ -11,11 +12,14 @@ export const RELEASE_GRACE_MS = 250;
 
 /** The event handlers for the element of the message, by which the user holds it. */
 export interface HoldProps {
-  onMouseEnter: () => void;
-  onMouseLeave: () => void;
+  onPointerEnter: (event: React.PointerEvent<HTMLElement>) => void;
+  onPointerLeave: (event: React.PointerEvent<HTMLElement>) => void;
   onFocus: () => void;
   onBlur: (event: React.FocusEvent<HTMLElement>) => void;
 }
+
+/** The pointer that can point at something without touching it, see {@link PointerEvent.pointerType}. */
+const MOUSE = 'mouse';
 
 /** What {@link useDisplayTime} returns. */
 export interface DisplayTime {
@@ -44,8 +48,11 @@ export function useDisplayTime(duration: number): DisplayTime {
   const holdProps = React.useMemo<HoldProps>(() => {
     const release = () => setRemaining(Math.max(RELEASE_GRACE_MS, duration - (Date.now() - shownAt)));
     return {
-      onMouseEnter: () => setHovered(true),
-      onMouseLeave: () => {
+      onPointerEnter: (event) => {
+        if (event.pointerType === MOUSE) setHovered(true);
+      },
+      onPointerLeave: (event) => {
+        if (event.pointerType !== MOUSE) return;
         setHovered(false);
         release();
       },

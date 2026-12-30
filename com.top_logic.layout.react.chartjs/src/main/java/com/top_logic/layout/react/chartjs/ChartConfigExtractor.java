@@ -39,7 +39,7 @@ public class ChartConfigExtractor {
 	private static final Set<String> DATASET_EXTRACT_KEYS =
 		Set.of("metadata", "onClick", "onLegendClick", "tooltip");
 
-	private final Map<String, ClickHandlerConfig> _configuredHandlers;
+	private final Set<String> _configuredHandlers;
 
 	private final Set<String> _configuredTooltips;
 
@@ -59,11 +59,11 @@ public class ChartConfigExtractor {
 	 * Creates a new extractor.
 	 *
 	 * @param configuredHandlers
-	 *        The click handlers declared in the view configuration.
+	 *        The names of the click handlers declared in the view configuration.
 	 * @param configuredTooltips
 	 *        The tooltip provider names declared in the view configuration.
 	 */
-	public ChartConfigExtractor(Map<String, ClickHandlerConfig> configuredHandlers,
+	public ChartConfigExtractor(Set<String> configuredHandlers,
 			Set<String> configuredTooltips) {
 		_configuredHandlers = configuredHandlers;
 		_configuredTooltips = configuredTooltips;
@@ -160,7 +160,7 @@ public class ChartConfigExtractor {
 		Object ref = dsMap.remove(key);
 		if (ref instanceof String) {
 			String name = (String) ref;
-			if (!_configuredHandlers.containsKey(name)) {
+			if (!_configuredHandlers.contains(name)) {
 				throw new TopLogicException(
 					I18NConstants.ERROR_UNKNOWN_HANDLER__NAME.fill(name));
 			}

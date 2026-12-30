@@ -18,6 +18,7 @@ import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.Location;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.DefaultContainer;
 import com.top_logic.basic.config.annotation.GlobalKey;
@@ -41,6 +42,7 @@ import com.top_logic.layout.react.control.sidebar.ReactSidebarControl;
 import com.top_logic.layout.react.control.sidebar.SidebarItem;
 import com.top_logic.layout.structure.PersonalizingExpandable;
 import com.top_logic.layout.view.UIElement;
+import com.top_logic.layout.view.ViewBuildObserver;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewUnitControl;
 import com.top_logic.layout.view.channel.ChannelCondition;
@@ -504,12 +506,15 @@ public class SidebarElement implements UIElement {
 
 		private final List<UIElement> _children;
 
+		private final Location _location;
+
 		/**
 		 * Creates a {@link NavItemElement}.
 		 */
 		@CalledByReflection
 		public NavItemElement(InstantiationContext context, NavItemConfig config) {
 			_id = config.getId();
+			_location = config.location();
 			_label = config.getLabel();
 			_icon = config.getIcon();
 			_route = config.getRoute();
@@ -541,8 +546,9 @@ public class SidebarElement implements UIElement {
 				guards.add(_access);
 			}
 			NavigationItem item = new NavigationItem(_id, label, _icon,
-				() -> ViewUnitControl.create(itemContext,
-					ctx -> createContent(_children, ctx, _id, dirtyChannel, guards, visible)),
+				ViewBuildObserver.announce(itemContext, _location,
+					() -> ViewUnitControl.create(itemContext,
+						ctx -> createContent(_children, ctx, _id, dirtyChannel, guards, visible))),
 				dirtyChannel);
 			String effectiveRoute = resolveRoute(_route, _id);
 			if (effectiveRoute != null) {

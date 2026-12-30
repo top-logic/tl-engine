@@ -22,7 +22,7 @@ export const highlighting = styleTags({
   'OrOp AndOp NotOp': t.logicOperator,
   CompareOp: t.compareOperator,
   'Plus Minus MultiplicativeOp': t.arithmeticOperator,
-  'switch default tuple': t.keyword,
+  'switch default': t.keyword,
   'HtmlStart HtmlStop': t.processingInstruction,
   'StartTag EndTag TagEnd EmptyTagEnd ScriptTagStart ScriptTagEnd': t.tagName,
   AttributeName: t.attributeName,

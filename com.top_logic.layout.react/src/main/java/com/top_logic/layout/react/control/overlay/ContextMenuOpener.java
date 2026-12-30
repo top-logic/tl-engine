@@ -17,6 +17,7 @@ import java.util.function.Supplier;
 
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.ReactImages;
+import com.top_logic.layout.react.control.button.CommandIds;
 import com.top_logic.layout.react.control.button.CommandModel;
 import com.top_logic.layout.react.control.button.CommandTrigger;
 import com.top_logic.layout.react.control.overlay.ReactMenuControl.MenuEntry;
@@ -510,7 +511,7 @@ public class ContextMenuOpener {
 				cmd.isActive(),
 				cmd.isToggle(),
 				cmd.getTone(),
-				cmd.getTooltip());
+				cmd.getTooltip()).withCommandId(CommandIds.idOf(cmd));
 			if (cmd.getDescription() != null) {
 				entry = entry.withDescription(cmd.getDescription(), cmd.getDescriptionDark());
 			}

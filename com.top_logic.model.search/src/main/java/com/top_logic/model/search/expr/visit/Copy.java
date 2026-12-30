@@ -56,8 +56,6 @@ import com.top_logic.model.search.expr.StringContains;
 import com.top_logic.model.search.expr.StringEndsWith;
 import com.top_logic.model.search.expr.StringStartsWith;
 import com.top_logic.model.search.expr.Try;
-import com.top_logic.model.search.expr.TupleExpression;
-import com.top_logic.model.search.expr.TupleExpression.Coord;
 import com.top_logic.model.search.expr.Union;
 import com.top_logic.model.search.expr.Update;
 import com.top_logic.model.search.expr.Var;
@@ -106,24 +104,6 @@ public class Copy extends DescendingVisitor<SearchExpression, Void> {
 	@Override
 	protected SearchExpression composeAll(All expr, Void arg) {
 		return all(expr.getInstanceType(), expr.usesSecurity());
-	}
-
-	@Override
-	protected SearchExpression composeTuple(TupleExpression expr, Void arg, List<SearchExpression> results) {
-		return tuple(coords(expr, results));
-	}
-
-	private Coord[] coords(TupleExpression expr, List<SearchExpression> results) {
-		Coord[] result = new Coord[expr.getCoords().length];
-		for (int n = 0, cnt = expr.getCoords().length; n < cnt; n++) {
-			Coord origCoord = expr.getCoords()[n];
-			result[n] = composeCoord(origCoord, results.get(n));
-		}
-		return result;
-	}
-
-	private Coord composeCoord(Coord origCoord, SearchExpression result) {
-		return coord(origCoord.isOptional(), origCoord.getName(), result);
 	}
 
 	@Override

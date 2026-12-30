@@ -53,8 +53,6 @@ import com.top_logic.model.search.expr.config.dom.Expr.StringLiteral;
 import com.top_logic.model.search.expr.config.dom.Expr.Sub;
 import com.top_logic.model.search.expr.config.dom.Expr.TextContent;
 import com.top_logic.model.search.expr.config.dom.Expr.True;
-import com.top_logic.model.search.expr.config.dom.Expr.Tuple;
-import com.top_logic.model.search.expr.config.dom.Expr.Tuple.Coord;
 import com.top_logic.model.search.expr.config.dom.Expr.TypeLiteral;
 import com.top_logic.model.search.expr.config.dom.Expr.Var;
 import com.top_logic.model.search.expr.config.dom.Expr.Wrapped;
@@ -75,8 +73,6 @@ import com.top_logic.model.search.expr.interpreter.DefResolver;
  * <ul>
  * <li>A function <code>x -&gt; ...</code> ({@link Define}) defines its parameter for its
  * body.</li>
- * <li>A coordinate of a {@link Tuple} defines its name for the coordinates following it, not for
- * its own value.</li>
  * <li>An assignment <code>x = ...;</code> in a {@link Block} defines its name for the rest of the
  * block, not for its own value. An assignment outside a block defines nothing.</li>
  * </ul>
@@ -170,19 +166,6 @@ public final class FreeVariables implements ExprVisitor<Void, Void, RuntimeExcep
 		enter(name);
 		descend(expr.getExpr());
 		exit(name);
-		return null;
-	}
-
-	@Override
-	public Void visit(Tuple expr, Void arg) {
-		List<Coord> coords = expr.getCoords();
-		for (Coord coord : coords) {
-			descend(coord.getExpr());
-			enter(coord.getName());
-		}
-		for (Coord coord : coords) {
-			exit(coord.getName());
-		}
 		return null;
 	}
 

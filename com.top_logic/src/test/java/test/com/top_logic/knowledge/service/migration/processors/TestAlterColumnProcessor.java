@@ -34,6 +34,7 @@ import com.top_logic.basic.sql.PooledConnection;
 import com.top_logic.dob.MOAttribute;
 import com.top_logic.dob.meta.MOClass;
 import com.top_logic.dob.schema.config.AttributeConfig;
+import com.top_logic.dob.schema.config.DBConfiguration;
 import com.top_logic.dob.schema.config.DBColumnType;
 import com.top_logic.dob.schema.config.MetaObjectConfig;
 import com.top_logic.dob.sql.DBAttribute;
@@ -249,6 +250,31 @@ public class TestAlterColumnProcessor extends AbstractDBKnowledgeBaseTest {
 	}
 
 	/**
+	 * The explicit database name of a column is part of the stored schema, until the column is
+	 * renamed without such a name.
+	 */
+	public void testExplicitDatabaseName() throws Exception {
+		assertNull(((DBConfiguration) storedColumn()).getDBName());
+		String renamed = COLUMN + "Renamed";
+		String dbName = "EXPLICIT_NAME";
+		AlterColumnProcessor.Config<?> config =
+			TypedConfiguration.newConfigItem(AlterColumnProcessor.Config.class);
+		config.setTable(ABSTRACT_TABLE);
+		config.setColumn(COLUMN);
+		config.setNewName(renamed);
+		config.setNewDbName(dbName);
+		migrate(TypedConfigUtil.createInstance(config));
+		try {
+			assertEquals(dbName, ((DBConfiguration) storedColumn(renamed)).getDBName());
+			assertNotNull(dbColumn(CONCRETE_TABLE, dbName));
+		} finally {
+			migrate(restoreColumn(renamed));
+		}
+		assertNull(((DBConfiguration) storedColumn()).getDBName());
+		assertNotNull(dbColumn(CONCRETE_TABLE));
+	}
+
+	/**
 	 * Restores the name, size and mandatory mode of the configured {@link #COLUMN}.
 	 *
 	 * <p>
@@ -314,6 +340,10 @@ public class TestAlterColumnProcessor extends AbstractDBKnowledgeBaseTest {
 	 * The definition of {@link #COLUMN} in {@link #ABSTRACT_TABLE} in the stored schema.
 	 */
 	private DBColumnType storedColumn() {
+		return storedColumn(COLUMN);
+	}
+
+	private DBColumnType storedColumn(String name) {
 		SchemaConfiguration stored;
 		PooledConnection connection = _pool.borrowReadConnection();
 		try {
@@ -324,11 +354,11 @@ public class TestAlterColumnProcessor extends AbstractDBKnowledgeBaseTest {
 		MetaObjectConfig table = (MetaObjectConfig) stored.getMetaObjects().getTypes().get(ABSTRACT_TABLE);
 		assertNotNull("No table '" + ABSTRACT_TABLE + "' in stored schema.", table);
 		for (AttributeConfig attribute : table.getAttributes()) {
-			if (attribute.getAttributeName().equals(COLUMN)) {
+			if (attribute.getAttributeName().equals(name)) {
 				return (DBColumnType) attribute;
 			}
 		}
-		fail("No column '" + COLUMN + "' in table '" + ABSTRACT_TABLE + "' of the stored schema.");
+		fail("No column '" + name + "' in table '" + ABSTRACT_TABLE + "' of the stored schema.");
 		return null;
 	}
 

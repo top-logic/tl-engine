@@ -44,6 +44,21 @@ public class TestErrorReporting extends TestCase {
 	}
 
 	/**
+	 * The summary of a problem for the user is a problem for the user, too, the one of an internal
+	 * problem is not.
+	 */
+	public void testSummary() {
+		TopLogicException refusal = new TopLogicException(I18NConstants.INTERNAL_ERROR);
+		assertEquals(ErrorSeverity.ERROR, new TopLogicException(I18NConstants.INTERNAL_ERROR, refusal).getSeverity());
+
+		TopLogicException internal =
+			new TopLogicException(I18NConstants.INTERNAL_ERROR, new IllegalStateException("internal"));
+		assertEquals(ErrorSeverity.SYSTEM_FAILURE, internal.getSeverity());
+		assertEquals(ErrorSeverity.SYSTEM_FAILURE,
+			new TopLogicException(I18NConstants.INTERNAL_ERROR, internal).getSeverity());
+	}
+
+	/**
 	 * The message of an internal problem is not reported to the user.
 	 */
 	public void testInternalError() {

@@ -127,9 +127,12 @@ public class TestConfiguredFunctionSideEffects extends AbstractSearchExpressionT
 		assertFree(CHANGING, false);
 	}
 
-	/** (h) */
-	public void testFunctionMarkedWithSideEffectIsNotFree() throws Exception {
-		assertFree(CALENDAR, false);
+	/**
+	 * (h) The compiler must not re-order the conversion to a (mutable) calendar, but it has no effect
+	 * that lasts.
+	 */
+	public void testFunctionWithoutLastingEffectIsFree() throws Exception {
+		assertFree(CALENDAR, true);
 	}
 
 	public void testUnknownFunctionIsNotFree() {

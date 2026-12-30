@@ -56,6 +56,7 @@ import com.top_logic.model.search.expr.config.dom.Expr.Tuple.Coord;
 import com.top_logic.model.search.expr.config.dom.Expr.TypeLiteral;
 import com.top_logic.model.search.expr.config.dom.Expr.Var;
 import com.top_logic.model.search.expr.config.dom.Expr.Wrapped;
+import com.top_logic.model.search.expr.config.dom.ExprFactory;
 import com.top_logic.model.search.expr.config.dom.ExprVisitor;
 import com.top_logic.model.search.expr.parser.SearchExpressionParser;
 
@@ -358,7 +359,11 @@ public class ExprPrinter implements ExprVisitor<Appendable, Appendable, IOExcept
 	public Appendable visit(Html expr, Appendable arg) throws IOException {
 		arg.append("{{{");
 		for (HtmlContent x : expr.getContents()) {
-			x.visit(this, arg);
+			if (x instanceof TextContent text) {
+				arg.append(quoteHtml(text));
+			} else {
+				x.visit(this, arg);
+			}
 		}
 		arg.append("}}}");
 		return arg;
@@ -400,8 +405,18 @@ public class ExprPrinter implements ExprVisitor<Appendable, Appendable, IOExcept
 
 	@Override
 	public Appendable visit(TextContent node, Appendable arg) throws IOException {
-		arg.append(node.getValue());
+		arg.append(quoteAttribute(node));
 		return arg;
+	}
+
+	/** The text as source between the tags of HTML. */
+	private static String quoteHtml(TextContent text) {
+		return text.getValue().replaceAll("[\\\\<{}]", "\\\\$0");
+	}
+
+	/** The text as source in the value of an HTML attribute. */
+	private static String quoteAttribute(TextContent text) {
+		return text.getValue().replaceAll("[\\\\\"{}]", "\\\\$0");
 	}
 
 	@Override
@@ -457,7 +472,7 @@ public class ExprPrinter implements ExprVisitor<Appendable, Appendable, IOExcept
 			} else {
 				out.append(", ");
 			}
-			entry.getKey();
+			out.append(entry.getKey());
 			out.append(": {");
 			appendLiteralContents(out, entry.getValue());
 			out.append("}");
@@ -626,11 +641,51 @@ public class ExprPrinter implements ExprVisitor<Appendable, Appendable, IOExcept
 
 	@Override
 	public Appendable visit(Apply expr, Appendable arg) throws IOException {
+		if (expr.getFun() instanceof Define function && ExprFactory.SWITCH_VALUE.equals(function.getName())) {
+			appendSwitch(arg, expr.getArg(), function.getExpr());
+			return arg;
+		}
 		descend(expr.getFun(), arg, APPLY);
 		arg.append("(");
 		descend(expr.getArg(), arg, NONE);
 		arg.append(")");
 		return null;
+	}
+
+	/**
+	 * Writes a <code>switch</code> with a value, see {@link ExprFactory.SwitchBuilder#toExpr()}.
+	 *
+	 * @param cases
+	 *        The nested conditions comparing {@link ExprFactory#SWITCH_VALUE} with the test of a case,
+	 *        with the default result in the innermost one.
+	 */
+	private void appendSwitch(Appendable out, Expr value, Expr cases) throws IOException {
+		out.append("switch (");
+		descend(value, out, OR);
+		out.append(") {");
+		Expr rest = cases;
+		while (isSwitchCase(rest)) {
+			List<Arg> args = ((Method) rest).getArgs();
+			descend(((Eq) args.get(0).getValue()).getOperands().get(1), out, OR);
+			out.append(": ");
+			descendDirect(args.get(1).getValue(), out);
+			out.append("; ");
+			rest = args.get(2).getValue();
+		}
+		if (!(rest instanceof Null)) {
+			out.append("default: ");
+			descendDirect(rest, out);
+			out.append("; ");
+		}
+		out.append("}");
+	}
+
+	private static boolean isSwitchCase(Expr expr) {
+		return expr instanceof Method method && ExprFactory.SWITCH_CASE.equals(method.getName())
+			&& method.getArgs().size() == 3
+			&& method.getArgs().get(0).getValue() instanceof Eq test
+			&& test.getOperands().get(0) instanceof Var variable
+			&& ExprFactory.SWITCH_VALUE.equals(variable.getName());
 	}
 
 	@Override

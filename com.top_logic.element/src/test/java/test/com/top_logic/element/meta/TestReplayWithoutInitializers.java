@@ -223,6 +223,33 @@ public class TestReplayWithoutInitializers extends TestWithModelExtension {
 		assertEquals(3, allCompanions().size());
 	}
 
+	public void testRevertDeletionAroundEarlyRun() {
+		ObjectKey key = createChangeDelete("a");
+		ChangeSet deletion = changeAt(lastRevision(0));
+
+		TLObject before;
+		try (Transaction tx = beginTX()) {
+			before = newObject(MAIN);
+			before.tUpdateByName(CODE, "b");
+			_kb.runModificationListeners();
+			assertEquals(1, INIT_CALLS);
+
+			assertEquals(List.of(), ChangeSetReverter.revertAll(List.of(deletion)));
+			_kb.runModificationListeners();
+			assertEquals(1, INIT_CALLS);
+
+			before.tUpdateByName(CODE, "c");
+			tx.commit();
+		}
+
+		assertEquals(1, INIT_CALLS);
+		assertEquals(1, companions(before).size());
+		TLObject restored = resolve(key);
+		assertEquals(CHANGED, restored.tValueByName(VALUE));
+		assertEquals(1, companions(restored).size());
+		assertEquals(2, allCompanions().size());
+	}
+
 	public void testRollbackOfRevertDeletion() {
 		ObjectKey key = createChangeDelete("a");
 		ChangeSet deletion = changeAt(lastRevision(0));

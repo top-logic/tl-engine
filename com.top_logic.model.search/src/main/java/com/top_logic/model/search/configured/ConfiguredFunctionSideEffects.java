@@ -11,47 +11,54 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
 
 import com.top_logic.model.search.expr.GenericMethod;
-import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.compile.transform.HasSideEffects;
+import com.top_logic.model.search.expr.SideEffect;
+import com.top_logic.model.search.expr.Update;
 import com.top_logic.model.search.expr.query.QueryExecutor;
+import com.top_logic.model.search.expr.visit.DefaultDescendingVisitor;
 
 /**
- * Decides which configured TL-Script functions are free of side effects, read from their compiled
- * bodies.
+ * The side effects of the configured TL-Script functions, read from their compiled bodies.
  *
  * <p>
- * A configured function has a side effect, iff its body contains a built-in function that is not
- * {@link GenericMethod#isSideEffectFree() free of side effects}, or calls a configured function
- * with a side effect. The analysis computes the least fixpoint of the property "has a side effect"
- * over the call graph of the configured functions: a function whose body directly contains an
- * effect is marked, and the mark is propagated backwards along the calls until nothing changes.
- * Functions that call each other or themselves without an effect in any of their bodies are
- * therefore free of side effects.
+ * The {@link SideEffect} of a configured function is the strongest one of the built-in functions its
+ * body contains ({@link GenericMethod#getSideEffect()}) and of the configured functions it calls. The
+ * analysis computes the least fixpoint of this property over the call graph of the configured
+ * functions: a function whose body directly contains an effect is marked, and the mark is propagated
+ * backwards along the calls until nothing changes. Functions that call each other or themselves
+ * without an effect in any of their bodies therefore have {@link SideEffect#NONE no effect}.
  * </p>
  *
  * <p>
  * A function without compiled body, or whose body calls a function that is not configured, counts
- * as having a side effect.
+ * as having an effect {@link SideEffect#OUTSIDE outside the database}.
  * </p>
  *
  * <p>
  * The analysis is an immutable snapshot of the {@link QueryExecutor executors} it was computed from.
- * It neither compiles a script nor asks a call of a configured function whether it is free of side
- * effects, so it can not recurse into itself.
+ * It neither compiles a script nor asks a call of a configured function for its effect, so it can not
+ * recurse into itself.
  * </p>
  *
- * @see ConfiguredTLScriptFunctions#isSideEffectFree(String)
+ * @see ConfiguredTLScriptFunctions#getSideEffect(String)
  */
 final class ConfiguredFunctionSideEffects {
 
 	private final Map<String, QueryExecutor> _executors;
 
-	private final Set<String> _sideEffectFree;
+	/** The functions whose effect is at least {@link SideEffect#DATABASE}. */
+	private final Set<String> _withEffect = new HashSet<>();
+
+	/**
+	 * The functions whose effect is {@link SideEffect#OUTSIDE}, with the name of a built-in function
+	 * that has this effect, or <code>null</code> if it is not known.
+	 */
+	private final Map<String, String> _outside = new HashMap<>();
 
 	/**
 	 * Analyzes the given compiled configured functions.
@@ -62,7 +69,7 @@ final class ConfiguredFunctionSideEffects {
 	 */
 	ConfiguredFunctionSideEffects(Map<String, QueryExecutor> executors) {
 		_executors = executors;
-		_sideEffectFree = analyze(executors);
+		analyze();
 	}
 
 	/**
@@ -73,79 +80,110 @@ final class ConfiguredFunctionSideEffects {
 	}
 
 	/**
-	 * Whether the configured function with the given name is free of side effects.
+	 * The effect of the configured function with the given name.
 	 *
-	 * @return <code>false</code> for a name that is not a configured function.
+	 * @return {@link SideEffect#OUTSIDE} for a name that is not a configured function.
 	 */
-	boolean isSideEffectFree(String functionName) {
-		return _sideEffectFree.contains(functionName);
+	SideEffect getSideEffect(String functionName) {
+		if (!_executors.containsKey(functionName) || _outside.containsKey(functionName)) {
+			return SideEffect.OUTSIDE;
+		}
+		return _withEffect.contains(functionName) ? SideEffect.DATABASE : SideEffect.NONE;
 	}
 
-	private static Set<String> analyze(Map<String, QueryExecutor> executors) {
-		Map<String, Set<String>> callersByCallee = new HashMap<>();
-		Set<String> withEffect = new HashSet<>();
-		Deque<String> worklist = new ArrayDeque<>();
+	/**
+	 * The name of a built-in function through which the given configured function has an effect
+	 * {@link SideEffect#OUTSIDE outside the database}, <code>null</code> if there is none or it is
+	 * not known.
+	 */
+	String getOutsideFunction(String functionName) {
+		return _outside.get(functionName);
+	}
 
-		for (Entry<String, QueryExecutor> entry : executors.entrySet()) {
+	private void analyze() {
+		Map<String, Set<String>> callersByCallee = new HashMap<>();
+		for (Entry<String, QueryExecutor> entry : _executors.entrySet()) {
 			String function = entry.getKey();
 			BodyEffects body = BodyEffects.analyze(entry.getValue());
-			boolean directEffect = body.hasDirectEffect();
 			for (String callee : body.getCallees()) {
-				if (!executors.containsKey(callee)) {
-					directEffect = true;
-				}
-				callersByCallee.computeIfAbsent(callee, x -> new HashSet<>()).add(function);
+				callersByCallee.computeIfAbsent(callee, x -> new LinkedHashSet<>()).add(function);
 			}
-			if (directEffect) {
-				withEffect.add(function);
-				worklist.add(function);
+			if (body.getSideEffect() != SideEffect.NONE) {
+				_withEffect.add(function);
+			}
+			if (body.getSideEffect() == SideEffect.OUTSIDE) {
+				_outside.put(function, body.getOutsideFunction());
+			}
+		}
+		for (Entry<String, Set<String>> entry : callersByCallee.entrySet()) {
+			if (!_executors.containsKey(entry.getKey())) {
+				for (String caller : entry.getValue()) {
+					_withEffect.add(caller);
+					_outside.putIfAbsent(caller, null);
+				}
 			}
 		}
 
+		Deque<String> worklist = new ArrayDeque<>(_withEffect);
 		while (!worklist.isEmpty()) {
-			String callee = worklist.removeFirst();
-			for (String caller : callersByCallee.getOrDefault(callee, Collections.emptySet())) {
-				if (withEffect.add(caller)) {
+			for (String caller : callersByCallee.getOrDefault(worklist.removeFirst(), Collections.emptySet())) {
+				if (_withEffect.add(caller)) {
 					worklist.add(caller);
 				}
 			}
 		}
 
-		Set<String> result = new HashSet<>(executors.keySet());
-		result.removeAll(withEffect);
-		return Collections.unmodifiableSet(result);
+		worklist.addAll(_outside.keySet());
+		while (!worklist.isEmpty()) {
+			String callee = worklist.removeFirst();
+			for (String caller : callersByCallee.getOrDefault(callee, Collections.emptySet())) {
+				if (!_outside.containsKey(caller)) {
+					_outside.put(caller, _outside.get(callee));
+					worklist.add(caller);
+				}
+			}
+		}
 	}
 
 	/**
-	 * {@link HasSideEffects} applied to every part of a configured function's body, that collects
-	 * the calls of configured functions instead of deciding on them.
+	 * Finds the effects of the built-in functions in every part of a configured function's body, and
+	 * collects the calls of configured functions instead of deciding on them.
 	 */
-	private static final class BodyEffects extends HasSideEffects {
+	private static final class BodyEffects extends DefaultDescendingVisitor<Void, Void> {
 
 		private final Set<String> _callees = new LinkedHashSet<>();
 
-		private boolean _directEffect;
+		private SideEffect _sideEffect = SideEffect.NONE;
+
+		private String _outsideFunction;
 
 		static BodyEffects analyze(QueryExecutor executor) {
 			BodyEffects result = new BodyEffects();
 			if (executor == null) {
-				result._directEffect = true;
+				result._sideEffect = SideEffect.OUTSIDE;
 				return result;
 			}
 			try {
-				SearchExpression body = executor.getSearch();
-				result._directEffect = body.visit(result, null).booleanValue();
+				executor.getSearch().visit(result, null);
 			} catch (RuntimeException ex) {
-				result._directEffect = true;
+				result._sideEffect = SideEffect.OUTSIDE;
 			}
 			return result;
 		}
 
 		/**
-		 * Whether the body contains a built-in function with a side effect.
+		 * The strongest effect of the built-in functions in the body.
 		 */
-		boolean hasDirectEffect() {
-			return _directEffect;
+		SideEffect getSideEffect() {
+			return _sideEffect;
+		}
+
+		/**
+		 * The name of a built-in function in the body with an effect outside the database, or
+		 * <code>null</code>.
+		 */
+		String getOutsideFunction() {
+			return _outsideFunction;
 		}
 
 		/**
@@ -156,15 +194,23 @@ final class ConfiguredFunctionSideEffects {
 		}
 
 		@Override
-		public Boolean visitGenericMethod(GenericMethod expr, Void arg) {
-			Boolean self;
+		protected Void composeUpdate(Update expr, Void arg, Void selfResult, Void valueResult) {
+			_sideEffect = _sideEffect.max(SideEffect.DATABASE);
+			return null;
+		}
+
+		@Override
+		protected Void composeGenericMethod(GenericMethod expr, Void arg, List<Void> argumentsResult) {
 			if (expr instanceof QueryExecutorMethod call) {
 				_callees.add(call.getName());
-				self = Boolean.FALSE;
-			} else {
-				self = super.visitGenericMethod(expr, arg);
+				return null;
 			}
-			return combine(self, combine(descendParts(expr, arg, expr.getArguments())));
+			SideEffect effect = expr.getSideEffect();
+			if (effect == SideEffect.OUTSIDE && _outsideFunction == null) {
+				_outsideFunction = expr.getName();
+			}
+			_sideEffect = _sideEffect.max(effect);
+			return null;
 		}
 
 	}

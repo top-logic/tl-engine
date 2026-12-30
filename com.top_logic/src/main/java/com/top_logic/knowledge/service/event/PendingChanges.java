@@ -19,7 +19,7 @@ import com.top_logic.knowledge.service.ReplaySection;
 import com.top_logic.knowledge.service.Revision;
 
 /**
- * The changes of the transaction being committed, as handed to
+ * The changes of the current transaction, as handed to
  * {@link ModificationListener#createModification(com.top_logic.knowledge.service.KnowledgeBase, com.top_logic.knowledge.service.CommitActions, PendingChanges)}.
  *
  * <p>
@@ -38,6 +38,13 @@ import com.top_logic.knowledge.service.Revision;
  * The answers are only valid during the call of
  * {@link ModificationListener#createModification(com.top_logic.knowledge.service.KnowledgeBase, com.top_logic.knowledge.service.CommitActions, PendingChanges)}:
  * The {@link Modification}s created by the listeners change the transaction afterwards.
+ * </p>
+ *
+ * <p>
+ * The changes are always those since the begin of the transaction, also if the listeners are called
+ * several times in it (see {@link KnowledgeBase#runModificationListeners()}).
+ * {@link #isReported(ObjectKey)} and {@link #getReportedState(ModificationListener)} tell what a
+ * listener has already seen.
  * </p>
  */
 public interface PendingChanges {
@@ -176,5 +183,36 @@ public interface PendingChanges {
 	 * @see KnowledgeBase#beginReplay()
 	 */
 	boolean isReplayed(ObjectKey key);
+
+	/**
+	 * Whether the item with the given key already existed at the end of an earlier call of the
+	 * listeners in the same transaction.
+	 *
+	 * <p>
+	 * Such an item of {@link #getCreated()} was either reported in an earlier call, or it was
+	 * created by the {@link Modification}s of that call. A listener reacting to the creation of
+	 * items must not react to it again.
+	 * </p>
+	 *
+	 * @param key
+	 *        The key of an item of {@link #getCreated()}.
+	 * @return Whether the creation of the item is no change since the last call of the listeners.
+	 *         Always <code>false</code> in the first call of a transaction.
+	 *
+	 * @see KnowledgeBase#runModificationListeners()
+	 */
+	boolean isReported(ObjectKey key);
+
+	/**
+	 * The state that the given listener has recorded after its last call in the same transaction.
+	 *
+	 * @param listener
+	 *        The listener asking for its state.
+	 * @return The result of {@link ModificationListener#recordState(KnowledgeBase, PendingChanges)}
+	 *         of the last call, <code>null</code> in the first call of a transaction.
+	 *
+	 * @see KnowledgeBase#runModificationListeners()
+	 */
+	Object getReportedState(ModificationListener listener);
 
 }

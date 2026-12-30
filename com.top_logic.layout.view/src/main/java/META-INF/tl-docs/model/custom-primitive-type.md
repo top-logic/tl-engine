@@ -308,7 +308,7 @@ Deleting part with name 'demo.temperature:DemoSensor#ToBeDeleted_…'
 Adding part 'minTemperature to type 'demo.temperature:DemoSensor'.
 ```
 
-and proposes the corresponding migration processors (`update-property` renaming the old attribute, `delete-property`, `create-property`). In the demo - a flex attribute whose stored value is a `double` before and after the change - the values survived this in both directions: the attribute replacing the deleted one found the values stored under its name, and the mapping of the target type read them. This is a consequence of how the data happens to be stored, not a guarantee: it does not hold when the database type changes (a stored string read by a mapping expecting a number), when the attribute is stored in a column of its own, or when the data must be converted.
+and proposes the corresponding migration processors (`update-property` renaming the old attribute, `create-property`, `convert-property-values`, `delete-property`). In the demo - a flex attribute whose stored value is a `double` before and after the change - the values survived this in both directions: the attribute replacing the deleted one found the values stored under its name, and the mapping of the target type read them. This is a consequence of how the data happens to be stored, not a guarantee: it does not hold when the database type changes (a stored string read by a mapping expecting a number), when the attribute is stored in a column of its own, or when the data must be converted.
 
 For production data, ship an explicit migration (a processor in a `*.migration.xml` of the application) that changes the type of the existing attribute instead of replacing it:
 
@@ -318,7 +318,7 @@ For production data, ship an explicit migration (a processor in a `*.migration.x
 />
 ```
 
-Convert the stored values in the same migration where the raw representation changes.
+Where the raw representation changes, use the proposed migration instead and convert the stored values with a rule of your own, see [changing the data type of a property](doc:persistency/migrations#changing-the-data-type-of-a-property).
 
 ## Building and testing
 

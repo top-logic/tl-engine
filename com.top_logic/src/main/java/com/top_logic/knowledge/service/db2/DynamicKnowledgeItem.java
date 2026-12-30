@@ -166,10 +166,10 @@ abstract class DynamicKnowledgeItem extends DBKnowledgeItem implements DynamicAt
 		
 		FlexData updatedData = this.getDataObjectForWrite(currentModificationContext);
 		Object oldAttributeValue = updatedData.setAttributeValue(dynamicAttributeName, newValue);
-		if (currentModificationContext == null) {
-			/* This may be the first change. Therefore the context may not be exist before. */
-			currentModificationContext = getCurrentDBContext();
-			handleAfterDynamicUpdate(currentModificationContext, dynamicAttributeName, oldValue, newValue);
+		if (!attributeInitialising) {
+			/* This may be the first change of the transaction, the context may not have existed before.
+			 * The initial values of an object are part of its creation, which is announced separately. */
+			getCurrentDBContext().notifyDynamicAttributeValueChange(this, dynamicAttributeName, oldValue, newValue);
 		}
 		return oldAttributeValue;
 	}
@@ -185,10 +185,6 @@ abstract class DynamicKnowledgeItem extends DBKnowledgeItem implements DynamicAt
 			throw new UncheckedIOException(
 				"Storing content '" + value.getName() + "' for attribute '" + dynamicAttributeName + "' failed.", ex);
 		}
-	}
-
-	private void handleAfterDynamicUpdate(DBContext context, String attributeName, Object oldValue, Object newValue) {
-		context.notifyDynamicAttributeValueChange(this, attributeName, oldValue, newValue);
 	}
 
 	/**

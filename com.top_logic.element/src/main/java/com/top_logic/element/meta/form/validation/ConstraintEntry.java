@@ -26,6 +26,12 @@ class ConstraintEntry {
 	private final ConstraintType _type;
 	private Set<Pointer> _dependencies = Collections.emptySet();
 
+	/** See {@link #isMissing()}. */
+	private boolean _missing;
+
+	/** See {@link #isDemanded()}. */
+	private boolean _demanded = true;
+
 	ConstraintEntry(ConstraintCheck check, TLObject object, TLStructuredTypePart attribute) {
 		_check = check;
 		_object = object;
@@ -55,5 +61,25 @@ class ConstraintEntry {
 
 	void setDependencies(Set<Pointer> dependencies) {
 		_dependencies = dependencies;
+	}
+
+	/**
+	 * Whether the last run of a mandatory check found no value, no matter whether the form
+	 * {@link #isDemanded() demands} one.
+	 */
+	boolean isMissing() {
+		return _missing;
+	}
+
+	/**
+	 * Whether the form demanded the value a mandatory check {@link #isMissing() missed} last.
+	 */
+	boolean isDemanded() {
+		return _demanded;
+	}
+
+	void setMissing(boolean missing, boolean demanded) {
+		_missing = missing;
+		_demanded = demanded;
 	}
 }

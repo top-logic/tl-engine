@@ -134,6 +134,12 @@
 							<container/>
 						</access-parent>
 					</class>
+					<!-- An inspection of a project is decided by the project. -->
+					<class name="TestViewModelAccess:Inspection">
+						<access-parent>
+							<container/>
+						</access-parent>
+					</class>
 					<!-- An item of a step is decided by the step. -->
 					<class name="TestViewModelAccess:Item">
 						<access-parent>
@@ -397,6 +403,24 @@
 					</part>
 					<part name="TestViewModelAccess:Task#note">
 						<!-- Only the responsible of the task may write its note. -->
+						<grant
+							operation="Write"
+							roles="TestViewModelAccess.Responsible"
+						/>
+					</part>
+					<part name="TestViewModelAccess:Inspection#result">
+						<!-- Only the viewer of the project may write the result of its inspections. -->
+						<grant
+							operation="Write"
+							roles="TestViewModelAccess.Viewer"
+						/>
+					</part>
+					<part name="TestViewModelAccess:Inspection#finding">
+						<!-- Only the viewer of the project may read the finding of its inspections. -->
+						<grant
+							operation="Read"
+							roles="TestViewModelAccess.Viewer"
+						/>
 						<grant
 							operation="Write"
 							roles="TestViewModelAccess.Responsible"

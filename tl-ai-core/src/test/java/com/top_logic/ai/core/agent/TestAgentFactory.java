@@ -41,35 +41,34 @@ public class TestAgentFactory extends TestCase {
 
 	/** */
 	public void testReplacePlaceholderOrAppend_replaces() {
-		String prompt = "Before\n<<AVAILABLE_TOOLS>>\nAfter";
-		String result = AgentFactory.replacePlaceholderOrAppend(prompt, "<<AVAILABLE_TOOLS>>", "TOOLS HERE");
-		assertEquals("Before\nTOOLS HERE\nAfter", result);
+		String prompt = "Before\n" + AgentFactory.DELEGATES_PLACEHOLDER + "\nAfter";
+		String result = AgentFactory.replacePlaceholderOrAppend(prompt, AgentFactory.DELEGATES_PLACEHOLDER, "AGENTS HERE");
+		assertEquals("Before\nAGENTS HERE\nAfter", result);
 	}
 
 	/** */
 	public void testReplacePlaceholderOrAppend_appendsWhenMissing() {
 		String prompt = "No placeholder here";
-		String result = AgentFactory.replacePlaceholderOrAppend(prompt, "<<AVAILABLE_TOOLS>>", "TOOLS HERE");
-		assertEquals("No placeholder here\n\n---\n\nTOOLS HERE", result);
+		String result = AgentFactory.replacePlaceholderOrAppend(prompt, AgentFactory.DELEGATES_PLACEHOLDER, "AGENTS HERE");
+		assertEquals("No placeholder here\n\n---\n\nAGENTS HERE", result);
 	}
 
 	/** */
 	public void testReplacePlaceholderOrAppend_removesPlaceholderWhenEmpty() {
-		String prompt = "Before\n<<AVAILABLE_TOOLS>>\nAfter";
-		String result = AgentFactory.replacePlaceholderOrAppend(prompt, "<<AVAILABLE_TOOLS>>", "");
+		String prompt = "Before\n" + AgentFactory.DELEGATES_PLACEHOLDER + "\nAfter";
+		String result = AgentFactory.replacePlaceholderOrAppend(prompt, AgentFactory.DELEGATES_PLACEHOLDER, "");
 		assertEquals("Before\n\nAfter", result);
 	}
 
 	/** */
 	public void testReplacePlaceholderOrAppend_noChangeWhenBothEmpty() {
 		String prompt = "No placeholder here";
-		String result = AgentFactory.replacePlaceholderOrAppend(prompt, "<<AVAILABLE_TOOLS>>", "");
+		String result = AgentFactory.replacePlaceholderOrAppend(prompt, AgentFactory.DELEGATES_PLACEHOLDER, "");
 		assertEquals("No placeholder here", result);
 	}
 
 	/** */
-	public void testPlaceholderConstants() {
-		assertEquals("<<AVAILABLE_TOOLS>>", AgentFactory.TOOLS_PLACEHOLDER);
+	public void testDelegatesPlaceholder() {
 		assertEquals("<<AVAILABLE_DELEGATES>>", AgentFactory.DELEGATES_PLACEHOLDER);
 	}
 

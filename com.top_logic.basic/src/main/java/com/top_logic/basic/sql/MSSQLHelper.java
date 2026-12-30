@@ -451,8 +451,28 @@ public class MSSQLHelper extends DBHelper {
 	}
 
 	@Override
+	public String getDatabaseName() {
+		return "SQL Server";
+	}
+
+	@Override
 	public int getMaxNameLength() {
 		return 128;
+	}
+
+	/**
+	 * @implNote Limit of a nonclustered index since <i>SQL Server 2016</i>, see "Maximum capacity
+	 *           specifications for SQL Server". An index with larger columns can be created, but
+	 *           storing a longer value fails.
+	 */
+	@Override
+	protected long defaultMaxIndexSize() {
+		return 1700;
+	}
+
+	@Override
+	protected int getBytesPerCharacter(boolean binary) {
+		return binary ? 1 : 2;
 	}
 
 	@Override

@@ -67,6 +67,8 @@ Domain: projects with tickets. Two capabilities to express, which between them c
 - `pm:Ticket`
   - `title`: String
   - `body`: String
+  - `closed`: Boolean
+  - `openedOn` (mandatory), `closedOn`: Date. Handlers of the model set them for a new and for a closed ticket. No role may write them.
   - `related`: reference to `pm:Ticket`, multiple. It can hold a ticket of another project, which the [object tools](doc:ai/security/object-tools) keep when an account that may not discover it changes the value.
 
 What carries the security is an ordinary business attribute, `partners`. Security is derived from the data, not maintained beside it.
@@ -215,6 +217,12 @@ Leave the second one out and the application looks like it works: the tools are 
         <grant operation="Write"  roles="projectPartner"/>
         <grant operation="Create" roles="projectPartner"/>
       </class>
+      <part name="pm:Ticket#openedOn">
+        <grant operation="Write" roles=""/>
+      </part>
+      <part name="pm:Ticket#closedOn">
+        <grant operation="Write" roles=""/>
+      </part>
       <part name="pm:Ticket#body">
         <grant operation="Read"   roles="projectPartner"/>
       </part>

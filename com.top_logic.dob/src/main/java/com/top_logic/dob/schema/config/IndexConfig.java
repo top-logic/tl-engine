@@ -76,5 +76,26 @@ public interface IndexConfig extends DBConfiguration, NamedConfigMandatory {
 	@Key(IndexPartConfig.NAME_ATTRIBUTE)
 	List<IndexPartConfig> getIndexParts();
 
+	/** The name of the property represented by {@link #isContributed()}. */
+	String CONTRIBUTED = AttributeConfig.CONTRIBUTED;
+
+	/**
+	 * Whether this index is not declared, but was added to the definition of its table by an
+	 * algorithm of the application.
+	 * 
+	 * <p>
+	 * A contributed index is created and dropped automatically, a declared index is only changed by
+	 * a migration.
+	 * </p>
+	 */
+	@Name(CONTRIBUTED)
+	@BooleanDefault(false)
+	boolean isContributed();
+
+	/**
+	 * @see #isContributed()
+	 */
+	void setContributed(boolean value);
+
 }
 

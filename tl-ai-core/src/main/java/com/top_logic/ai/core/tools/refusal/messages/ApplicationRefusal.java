@@ -205,7 +205,8 @@ public class ApplicationRefusal extends de.haumacher.msgbuf.data.AbstractDataObj
 	}
 
 	/**
-	 * The mandatory attributes of the types of the objects that were not created.
+	 * The mandatory attributes that need a value: of an object that was not created all of its type, of
+	 * another object the empty ones.
 	 */
 	public final java.util.List<com.top_logic.ai.core.tools.refusal.messages.MandatoryAttributes> getMandatory() {
 		return _mandatory;

@@ -32,6 +32,12 @@ public class MetaResourceProvider extends AbstractDispatchingResourceProvider {
 		super();
 	}
 	
+	@Override
+	public String getLabel(Object anObject) {
+		String concealed = LabelProviderService.concealedLabel(anObject);
+		return concealed != null ? concealed : super.getLabel(anObject);
+	}
+
 	/**
 	 * @implNote Without a running {@link LabelProviderService} - in a setup that does not start it,
 	 *           such as a test of a form control - the {@link DefaultResourceProvider} answers, as

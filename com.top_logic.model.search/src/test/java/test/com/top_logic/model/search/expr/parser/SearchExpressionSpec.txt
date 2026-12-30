@@ -286,3 +286,122 @@ structType(if($a, if($b, "x", "y"), "z"), if($a, if($b, "u", "v"), "w")).newStru
 switch { $a ? $b ? $c : $d : $e : 1; default: $a ? $b ? 1 : 2 : 3; }
 ===== Conditional in the middle branch in embedded HTML
 {{{<b class="{$a ? $b ? 'x' : 'y' : 'z'}">{$a ? $b ? 1 : 2 : 3}</b>}}}
+===== Empty line comment at the end
+1 //
+-----
+1.0
+===== Line comment at the end
+1 // a
+-----
+1.0
+===== Line comments between the lines
+{ // first
+  a = 1; // second
+  $a // third
+} // fourth
+-----
+{a = 1.0; $a; }
+===== Line comment in an embedded expression
+{{{<b title="{$x // a
+}">// {$x // b
+}</b>}}}
+-----
+{{{<b title="{$x}">// {$x}</b>}}}
+===== Block comments
+/* a */ 1 /* b */
+-----
+1.0
+===== Block comments in a row
+/* a *//* b */ /* c */ 1
+-----
+1.0
+===== Block comment with stars at the ends
+/** a **/ 1 /***/ + /**/ 2 /****/
+-----
+1.0 + 2.0
+===== Block comment with stars and slashes
+{ /* a * b / c ** d // e
+   ***/ a = 1; /*/ f /*/ $a }
+-----
+{a = 1.0; $a; }
+===== Comments in HTML
+{{{<b><!-- a - b -- <i> {$x --->1<!----></b><%-- a --% <i> ---%><i>2<%--%--%></i>}}}
+-----
+{{{<b>1</b><i>2</i>}}}
+===== Script tag in HTML
+{{{<p>a</p><script type="text/tlscript">x = 1; $x < 2</script><b>b</b>}}}
+===== Escapes in HTML
+{{{<b title="\"a\" \{b\} \\">\{ \} \< \\</b>}}}
+-----
+{{{<b title="\"a\" \{b\} \\">\{ \} \< \\</b>}}}
+===== Attributes in HTML
+{{{<a href="" title="{$a}{'b'} c"
+  id="{x = 1; $x}" >a</a>}}}
+===== Text block
+"""a "b" ""c"" \"\"\" 'd'
+e"""""
+===== Text block with language
+"""a "b"
+c"""@de-DE
+===== Resource key with suffixes
+#("a"@en, """b"""@de, tooltip: {"c"@en, more: {'d'@en-US}})
+-----
+#("a"@en, "b"@de, tooltip: {"c"@en, more: {"d"@en-US}})
+===== Resource key with suffixes only
+#(max: {"a"@en})
+===== Arguments with names and trailing comma
+f(1, digits: 2, x -> $x,).g().h(a: 1,)..i(b: 2)
+===== Applications and index
+$f(1, 2)(3)[4][$x -1](x -> $x)
+===== Empty blocks of a switch
+[switch { }, switch { default: 1; }, switch { $x == 1: x -> $x; $a ? $b : $c: 3; }]
+===== Switch with a value
+switch ($x + 1) { 1: "a"; $y ? 2 : 3: n -> $n; $a == $b: null; default: "b"; }
+-----
+switch ($x + 1.0) {1.0: "a"; if($y, 2.0, 3.0): n -> $n; $a == $b: null; default: "b"; }
+===== Switch with a value without default
+switch ($x) { "a": 1; }
+-----
+switch ($x) {"a": 1.0; }
+===== Switch with a value without cases
+[switch ($x) { }, switch ($x) { default: 1; }]
+-----
+list(switch ($x) {}, switch ($x) {default: 1.0; })
+===== Functions in a switch with a value
+switch ((x -> $x)) { (y -> $y): 1; }
+-----
+switch ((x -> $x)) {(y -> $y): 1.0; }
+===== Nested switches with values
+switch ($x) { switch ($a) { 1: 2; }: switch ($b) { 3: 4; }; default: switch ($c) { 5: 6; default: switch { $d: 7; }; }; }
+-----
+switch ($x) {switch ($a) {1.0: 2.0; }: switch ($b) {3.0: 4.0; }; default: switch ($c) {5.0: 6.0; default: ifElse($d, 7.0, null); }; }
+===== Use of the result of a switch with a value
+switch ($x) { 1: $a; }.size() + switch ($y) { 1: $f; }(2)[0]
+===== Block with empty statements
+{ a = 1;; $a;; }
+===== Lists
+[[], [1], [x -> $x, 2]]
+===== Dictionary with functions
+{x -> $x: y -> $y, "a": {"b": 1}}
+===== Operators
+!$a && -$b * 2 / 3 % 4 != 1 || $c >= 1 and $d <= 2 or $e > 3 && $f < -1.5
+===== Numbers with separators
+[1_000, 1_2_3, 0, 0.5, 10.25E1]
+===== Model literals with special characters
+[`my-module:Größe#a/b`, `my.module#ROOT`, `tl.model:tl.model$x`, `1:2#3`]
+===== Escapes in strings
+['\\ \' \" \t\n \u00e4', "", '', #'a\'b']
+===== Tuple with functions
+tuple(a -> 1, b? -> $a, c -> x -> y -> $x)
+===== Numbers with exponent
+[1e10, 1e-10, 1E+3, 2.5e-7, 0e0]
+-----
+list(1.0E10, 1.0E-10, 1000.0, 2.5E-7, 0.0)
+===== Small number without exponent
+0.0001
+-----
+1.0E-4
+===== Difference of a variable and a number is no exponent
+$e-1 + $e+3
+-----
+$e - 1.0 + $e + 3.0

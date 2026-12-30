@@ -579,6 +579,11 @@ object by themselves; a view configures nothing for it (`ModelAccessPolicy.onAtt
   attribute grants of a type deciding by its own roles do not restrict a draft. The locked field is
   the enforcement - it rejects values from the client -, and persisting the draft writes its values
   without a check per attribute, so that values the application prefills are kept.
+- **New rows entering a container.** A new row in no container is not restricted. When it is put into one
+  - by a drop, or by the function of a table saving its rows one by one -, its cells and the demand for
+  values follow the rights in that container. A value entered before, which the user may not write
+  there, goes back to the value before the input, with the same warning as for a lost right. The
+  values the row was created with are kept.
 - **Options.** The options of a reference field leave out the objects the user may not discover,
   like the result of every TL-Script an application executes (`AttributeOptions.readable`).
 

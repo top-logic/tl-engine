@@ -11,6 +11,8 @@
 //     silently leaving the fixture short of a ticket),
 //   * clears the "related" links of the seeded tickets, which the seed does
 //     not set,
+//   * opens the seeded tickets a scenario closed, which also removes the day of
+//     closing,
 //   * reports what it did, so the output is a verification and not a promise.
 //
 // It does NOT touch the projects themselves, the accounts, the groups or the
@@ -62,9 +64,16 @@
 
 	linkedTitles = $linkedTickets.get(`pm:Ticket#title`);
 
+	closedTickets = $tickets
+		.filter(t -> $seededTitles.containsElement($t.get(`pm:Ticket#title`)))
+		.filter(t -> $t.get(`pm:Ticket#closed`) == true);
+
+	closedTitles = $closedTickets.get(`pm:Ticket#title`);
+
 	// -- delete what the scenarios added ----------------------------------
 	$obsoleteTickets.foreach(t -> $t.delete());
 	$linkedTickets.foreach(t -> $t.set(`pm:Ticket#related`, []));
+	$closedTickets.foreach(t -> $t.set(`pm:Ticket#closed`, false));
 
 	// -- restore what a scenario removed ----------------------------------
 	// Into the project it belongs to, because a ticket outside a project has no
@@ -96,6 +105,9 @@
 		"cleared links    : " + ($linkedTitles.size() == 0
 			? "none"
 			: $linkedTitles.size() + " (" + $linkedTitles.join(separator: ", ") + ")"),
+		"opened tickets   : " + ($closedTitles.size() == 0
+			? "none"
+			: $closedTitles.size() + " (" + $closedTitles.join(separator: ", ") + ")"),
 		"projects         : " + $projects.size() + " ("
 			+ $projects.get(`pm:Project#name`).join(separator: ", ") + ") - untouched",
 		"",

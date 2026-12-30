@@ -129,6 +129,39 @@ public class TestFallbackChangeHandlers extends TestWithModelExtension {
 		assertCalls(new Call(holder, TEXT, "a", "b"), new Call(holder, CHAIN, "a", "b"));
 	}
 
+	/**
+	 * A handler is called once for a change of the value in force, also if both the explicit and the
+	 * fallback value change in the same transaction.
+	 */
+	public void testExplicitAndFallbackValueTogether() {
+		TLObject holder = create(HOLDER);
+		try (Transaction tx = beginTX()) {
+			holder.tUpdateByName(TEXT + STORAGE_SUFFIX, "b");
+			holder.tUpdateByName(TEXT + FALLBACK_SUFFIX, "a");
+			tx.commit();
+		}
+		assertCalls(new Call(holder, TEXT, null, "b"), new Call(holder, CHAIN, null, "b"));
+	}
+
+	/**
+	 * Same as {@link #testExplicitAndFallbackValueTogether()} for handlers called before the commit
+	 * and once more by the commit.
+	 */
+	public void testExplicitAndFallbackValueTogetherBeforeCommit() {
+		TLObject holder = create(HOLDER);
+		try (Transaction tx = beginTX()) {
+			holder.tUpdateByName(TEXT + STORAGE_SUFFIX, "b");
+			holder.tUpdateByName(TEXT + FALLBACK_SUFFIX, "a");
+			_kb.runModificationListeners();
+			assertCalls(new Call(holder, TEXT, null, "b"), new Call(holder, CHAIN, null, "b"));
+
+			holder.tUpdateByName(TEXT + STORAGE_SUFFIX, "d");
+			holder.tUpdateByName(TEXT + FALLBACK_SUFFIX, "c");
+			tx.commit();
+		}
+		assertCalls(new Call(holder, TEXT, "b", "d"), new Call(holder, CHAIN, "b", "d"));
+	}
+
 	public void testChain() {
 		TLObject holder = create(HOLDER);
 		update(holder, CHAIN, "own");

@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	A type whose values are stored in columns of its own table. The tables, the columns and the index
+	are derived from the annotations of this file, no *Meta.xml file declares them. The page
+	"Database columns" (demo/database-columns-demo.view.xml) edits the objects.
+-->
+<model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
+	<modules>
+		<module name="demo.library">
+			<class name="Book">
+				<annotations>
+					<table name="DemoLibraryBook"/>
+					<with-db-columns/>
+					<main-properties properties="title, shelfMark, pages, published"/>
+					<id-column value="title"/>
+					<instance-presentation icon="css:bi bi-book"/>
+				</annotations>
+				<attributes>
+					<!-- The size is small enough for an index in all supported databases. -->
+					<property name="title"
+						mandatory="true"
+						type="tl.core:String"
+					>
+						<annotations>
+							<size-constraint upper-bound="200"/>
+							<with-db-index/>
+						</annotations>
+					</property>
+					<!-- A column with the default size of a text. -->
+					<property name="subtitle"
+						type="tl.core:String"
+					/>
+					<!-- The column has another name than the property. -->
+					<property name="shelfMark"
+						type="tl.core:String"
+					>
+						<annotations>
+							<with-db-columns name="SIGNATURE"/>
+							<size-constraint upper-bound="30"/>
+						</annotations>
+					</property>
+					<property name="pages"
+						type="tl.core:Integer"
+					/>
+					<property name="published"
+						type="tl.core:Date"
+					/>
+					<property name="summary"
+						type="tl.core:Text"
+					/>
+					<!-- Stored in the common table of dynamic attributes. -->
+					<property name="remark"
+						type="tl.core:String"
+					>
+						<annotations>
+							<with-db-columns value="false"/>
+						</annotations>
+					</property>
+					<!-- A single reference in the row of the book instead of a link table. -->
+					<reference name="previousEdition"
+						kind="forwards"
+						type="Book"
+					>
+						<annotations>
+							<with-db-columns/>
+							<options>
+								<options-by-expression function="book -> all(`demo.library:Book`).filter(other -> $other != $book)"/>
+							</options>
+						</annotations>
+					</reference>
+					<!-- The rows of the chapters contain their book and their position. -->
+					<reference name="chapters"
+						composite="true"
+						kind="forwards"
+						multiple="true"
+						ordered="true"
+						type="Chapter"
+					>
+						<annotations>
+							<with-db-columns/>
+						</annotations>
+					</reference>
+				</attributes>
+			</class>
+			<class name="Chapter">
+				<annotations>
+					<table name="DemoLibraryChapter"/>
+					<with-db-columns/>
+					<main-properties properties="title, pages"/>
+					<id-column value="title"/>
+				</annotations>
+				<attributes>
+					<property name="title"
+						mandatory="true"
+						type="tl.core:String"
+					>
+						<annotations>
+							<size-constraint upper-bound="200"/>
+						</annotations>
+					</property>
+					<property name="pages"
+						type="tl.core:Integer"
+					/>
+				</attributes>
+			</class>
+		</module>
+	</modules>
+</model>

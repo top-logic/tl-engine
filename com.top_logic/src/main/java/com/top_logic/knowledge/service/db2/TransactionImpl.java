@@ -13,6 +13,7 @@ import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.KnowledgeBaseException;
 import com.top_logic.knowledge.service.Revision;
 import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.util.error.TopLogicException;
 
 /*package protected*/
 /**
@@ -40,32 +41,33 @@ class TransactionImpl extends AbstractTransaction {
 	/**
 	 * Whether the transaction has started implicitly by the first modification
 	 * operation.
-	 * 
+	 *
 	 * @see KnowledgeBase#begin()
 	 */
 	private boolean autoBegin;
 
 	/**
-	 * The failure message of an invalidated transaction.
-	 * 
+	 * The failure of an invalidated transaction.
+	 *
 	 * <p>
 	 * Since nested transactions are not fully supported, the
 	 * {@link #getOuter()} transaction is marked invalid upon a rollback of a
 	 * nested transaction.
 	 * </p>
 	 */
-	private ResKey failureMessage;
+	private TopLogicException _failure;
+
+	/** @see #isReasonKnown() */
+	private boolean _reasonKnown;
 
 	/**
 	 * @see #internalGetCommitRevision()
 	 */
 	private Revision revision;
 
-	private Exception failureStacktrace;
-
 	/**
 	 * Creates a named top-level {@link TransactionImpl}.
-	 * 
+	 *
 	 * @param anonymous
 	 *        Whether this is an anonymous transaction that is created by a call to the legacy begin
 	 *        method.
@@ -84,7 +86,7 @@ class TransactionImpl extends AbstractTransaction {
 
 	/**
 	 * Creates a named nested {@link TransactionImpl}.
-	 * 
+	 *
 	 * @param outer
 	 *        The nesting outer {@link TransactionImpl}.
 	 * @param commitMessage
@@ -100,7 +102,7 @@ class TransactionImpl extends AbstractTransaction {
 
 	/**
 	 * The outer {@link TransactionImpl} of a nested transaction.
-	 * 
+	 *
 	 * <p>
 	 * This field is <code>null</code>, if this represents the outermost
 	 * transaction.
@@ -113,7 +115,7 @@ class TransactionImpl extends AbstractTransaction {
 	/**
 	 * Whether this transaction was started by the legacy begin API that
 	 * makes nesting checks impossible.
-	 * 
+	 *
 	 * @see KnowledgeBase#begin()
 	 */
 	public boolean isAnonymous() {
@@ -165,42 +167,55 @@ class TransactionImpl extends AbstractTransaction {
 	
 	/**
 	 * Whether this transaction is invalidated.
-	 * 
+	 *
 	 * <p>
-	 * The commit of an invalidated transaction fails with {@link #getError()}.
+	 * The commit of an invalidated transaction fails with {@link #getFailure()}.
 	 * </p>
 	 */
 	public boolean hasError() {
-		return failureMessage != null;
+		return _failure != null;
 	}
 
 	/**
-	 * The error message of an invalidated transaction, or <code>null</code>, if
-	 * this transaction is still valid.
+	 * Why this transaction cannot be committed, <code>null</code> if it {@link #hasError() is not
+	 * invalidated}.
+	 *
+	 * <p>
+	 * Its message is the reason for the user, its stack trace the place that invalidated this
+	 * transaction.
+	 * </p>
 	 */
-	public ResKey getError() {
-		return failureMessage;
+	public TopLogicException getFailure() {
+		return _failure;
+	}
+
+	/**
+	 * Whether {@link #getFailure()} names the reason the caller of a rollback gave.
+	 */
+	boolean isReasonKnown() {
+		return _reasonKnown;
 	}
 
 	/**
 	 * Marks this transaction as invalid.
-	 * 
-	 * @param failureMessage
-	 *        The reason of the invalidation of this transaction.
+	 *
+	 * <p>
+	 * The first failure is kept, unless only the given one names a reason.
+	 * </p>
+	 *
+	 * @param failure
+	 *        See {@link #getFailure()}.
+	 * @param reasonKnown
+	 *        See {@link #isReasonKnown()}.
 	 */
-	public void setError(ResKey failureMessage) {
-		assert failureMessage != null;
-		this.failureMessage = failureMessage;
-		this.failureStacktrace = new Exception("Failure stack trace");
+	void setFailure(TopLogicException failure, boolean reasonKnown) {
+		assert failure != null;
+		if (_failure == null || (reasonKnown && !_reasonKnown)) {
+			_failure = failure;
+			_reasonKnown = reasonKnown;
+		}
 	}
-	
-	/**
-	 * Exception with stack trace of the caller to {@link #setError(ResKey)}.
-	 */
-	public Exception getFailureStacktrace() {
-		return failureStacktrace;
-	}
-	
+
 	@Override
 	protected void appendProperties(StringBuilder builder) {
 		super.appendProperties(builder);

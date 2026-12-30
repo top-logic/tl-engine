@@ -21,19 +21,21 @@ import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.ai.core.security.ToolChangeSet;
 import com.top_logic.ai.core.tools.refusal.messages.Reason;
 
 /**
- * What a script changed in the transaction that is open: the objects it created, the ones it changed
+ * What a tool changed in the transaction that is open: the objects it created, the ones it changed
  * - each changed attribute with its value before and after - and the ones it deleted.
  *
  * <p>
  * Read from the engine's own bookkeeping of the transaction ({@link ToolChangeSet#pending}), so the
- * report says what the script did and not what it was meant to do: that is the point of showing it
- * before the user approves a change, and of answering with it after.
+ * report says what the tool did and not what it was meant to do: that is the point of showing it
+ * before the user approves a change, and of answering with it after. Taken after the
+ * {@link ModelReactions}, it also contains what the handlers of the model changed.
  * </p>
  *
  * <p>
@@ -41,7 +43,8 @@ import com.top_logic.ai.core.tools.refusal.messages.Reason;
  * objects it created are gone with it; a report therefore holds text only. It shows what the
  * principal may see: an object it may discover is named by its identity, also when it may not read
  * it; an attribute the account may not read is named as changed without its values; and an object it
- * may not discover is counted without its identity.
+ * may not discover is counted without its identity. An object that a handler created is reported by
+ * its type only, see {@link ModelReactions#withoutCreatedByReactions(ModelSecurity, KnowledgeBase)}.
  * </p>
  */
 public final class ChangeReport {
@@ -50,7 +53,7 @@ public final class ChangeReport {
 	public static final int MAX_LISTED = 20;
 
 	/** How long a value may be before it is cut. */
-	private static final int MAX_VALUE_LENGTH = 80;
+	public static final int MAX_VALUE_LENGTH = 80;
 
 	/** What an object the principal may not discover is called in a line of the report. */
 	private static final String HIDDEN_OBJECT = "an object your account may not see";
@@ -63,9 +66,10 @@ public final class ChangeReport {
 
 	private final List<String> _lines;
 
-	private final List<Reason> _violations;
+	private final Map<TLObject, List<Reason>> _violations;
 
-	private ChangeReport(int created, int changed, int deleted, List<String> lines, List<Reason> violations) {
+	private ChangeReport(int created, int changed, int deleted, List<String> lines,
+			Map<TLObject, List<Reason>> violations) {
 		_created = created;
 		_changed = changed;
 		_deleted = deleted;
@@ -74,7 +78,7 @@ public final class ChangeReport {
 	}
 
 	/**
-	 * What a transaction already held before a script ran, so that a report names the script's own
+	 * What a transaction already held before a tool wrote, so that a report names the tool's own
 	 * changes and not those of an earlier call of the same turn.
 	 */
 	public static final class Baseline {
@@ -125,19 +129,35 @@ public final class ChangeReport {
 	 * What the transaction that is open on this thread changed since the given baseline.
 	 *
 	 * @param before
-	 *        What the transaction held before the script ran.
+	 *        What the transaction held before the tool wrote.
 	 * @param kb
 	 *        The knowledge base whose transaction to read.
-	 * @param security
+	 * @param rights
 	 *        The rights of the principal the report is written for.
 	 */
-	public static ChangeReport since(Baseline before, KnowledgeBase kb, ModelSecurity security) {
+	public static ChangeReport since(Baseline before, KnowledgeBase kb, ModelSecurity rights) {
+		return since(before, kb, rights, Map.of());
+	}
+
+	/**
+	 * What the transaction that is open on this thread changed since the given baseline, without what
+	 * the tool reports itself.
+	 *
+	 * @param own
+	 *        The objects the tool wrote, each with the attributes the tool reports itself. An object
+	 *        in it that the tool created is not reported.
+	 *
+	 * @see #since(Baseline, KnowledgeBase, ModelSecurity)
+	 */
+	static ChangeReport since(Baseline before, KnowledgeBase kb, ModelSecurity rights,
+			Map<TLObject, ? extends Collection<TLStructuredTypePart>> own) {
 		ToolChangeSet now = ToolChangeSet.pending(kb);
+		ModelSecurity security = ModelReactions.withoutCreatedByReactions(rights, kb);
 		ReadFilter filter = ReadFilter.forSecurity(security);
 		List<String> changedLines = new ArrayList<>();
 		List<String> createdLines = new ArrayList<>();
 		List<String> deletedLines = new ArrayList<>();
-		List<Reason> violations = new ArrayList<>();
+		Map<TLObject, List<Reason>> violations = new LinkedHashMap<>();
 
 		Set<TLObject> createdNow = new HashSet<>();
 		for (ToolChangeSet.Creation creation : now.created()) {
@@ -148,10 +168,16 @@ public final class ChangeReport {
 		for (Map.Entry<TLObject, Set<TLStructuredTypePart>> entry : touched(now,
 			ToolChangeSet.pendingSeparateTableChanges(kb), createdNow, deletedNow).entrySet()) {
 			TLObject object = entry.getKey();
+			// The commit checks every object the transaction touched.
+			addViolations(violations, object, security);
+			Collection<TLStructuredTypePart> reported = own.containsKey(object) ? own.get(object) : Set.of();
 			Map<TLStructuredTypePart, Object> earlier = before._values.getOrDefault(object, Map.of());
 			List<TLStructuredTypePart> differing = new ArrayList<>();
 			Map<TLStructuredTypePart, Object> olds = new LinkedHashMap<>();
 			for (TLStructuredTypePart part : entry.getValue()) {
+				if (reported.contains(part)) {
+					continue;
+				}
 				Object old = earlier.containsKey(part) ? earlier.get(part)
 					: snapshot(kb.withoutModifications(() -> object.tValue(part)));
 				if (!Objects.equals(old, snapshot(object.tValue(part)))) {
@@ -166,21 +192,22 @@ public final class ChangeReport {
 			if (changedLines.size() < MAX_LISTED) {
 				changedLines.add(changedLine(object, differing, olds, earlier, kb, security, filter));
 			}
-			violations.addAll(violations(object, security));
 		}
 
 		int created = 0;
 		for (ToolChangeSet.Creation creation : now.created()) {
 			TLObject object = creation.object();
-			if (before._created.contains(object)) {
+			addViolations(violations, object, security);
+			if (before._created.contains(object) || own.containsKey(object)) {
 				continue;
 			}
 			created++;
 			if (createdLines.size() < MAX_LISTED) {
-				// An object the transaction created is readable by everybody until it is committed.
-				createdLines.add("created " + ReadFilter.identityJson(object));
+				// An object the transaction created is readable by everybody until it is committed,
+				// except one that a reaction created.
+				createdLines.add(security.canDiscover(object) ? "created " + ReadFilter.identityJson(object)
+					: "created " + createdByRule(creation));
 			}
-			violations.addAll(violations(object, security));
 		}
 
 		int deleted = 0;
@@ -206,7 +233,7 @@ public final class ChangeReport {
 		if (all > lines.size()) {
 			lines.add("... and " + (all - lines.size()) + " more objects.");
 		}
-		return new ChangeReport(created, changed, deleted, List.copyOf(lines), List.copyOf(violations));
+		return new ChangeReport(created, changed, deleted, List.copyOf(lines), violations);
 	}
 
 	/**
@@ -243,12 +270,19 @@ public final class ChangeReport {
 		}
 	}
 
-	/** Whether the script changed nothing. */
+	/** How an object is named that a rule of the application created. */
+	private static String createdByRule(ToolChangeSet.Creation creation) {
+		String type = creation.type() == null ? "an object"
+			: "an object of type '" + TLModelUtil.qualifiedName(creation.type()) + "'";
+		return type + " by a rule of the application; whether your account may see it is decided when it is saved";
+	}
+
+	/** Whether the tool changed nothing. */
 	public boolean isEmpty() {
 		return _created + _changed + _deleted == 0;
 	}
 
-	/** What the script did, counted: e.g. {@code "changed 3 objects, created 1"}. */
+	/** What the tool did, counted: e.g. {@code "changed 3 objects, created 1"}. */
 	public String summary() {
 		if (isEmpty()) {
 			return "changed no object";
@@ -273,9 +307,17 @@ public final class ChangeReport {
 
 	/**
 	 * The model's constraints the changed and created objects violate: why the commit would refuse
-	 * the change, each naming object and attribute beside the application's message.
+	 * the change, each naming object and attribute beside the application's message. A violation at an
+	 * object or an attribute the principal may not see names neither the object nor the message.
 	 */
 	public List<Reason> violations() {
+		return _violations.values().stream().flatMap(List::stream).toList();
+	}
+
+	/**
+	 * The {@link #violations()} by the object that violates the constraint.
+	 */
+	Map<TLObject, List<Reason>> violationsByObject() {
 		return _violations;
 	}
 
@@ -327,19 +369,27 @@ public final class ChangeReport {
 		}
 	}
 
-	private static List<Reason> violations(TLObject object, ModelSecurity security) {
-		List<Reason> problems = ObjectConstraints.violations(object);
-		if (!problems.isEmpty() && security.canDiscover(object)) {
+	private static void addViolations(Map<TLObject, List<Reason>> result, TLObject object, ModelSecurity security) {
+		List<Reason> problems = ObjectConstraints.violations(object, security);
+		if (problems.isEmpty()) {
+			return;
+		}
+		if (security.canDiscover(object)) {
 			Object identity = ReadFilter.forSecurity(security).disclose(object);
 			for (Reason problem : problems) {
 				problem.setObject(identity);
 			}
 		}
-		return problems;
+		result.put(object, problems);
 	}
 
-	/** A value as the model reads it in one line: texts quoted and cut, objects as their identity. */
-	private static String text(Object value) {
+	/**
+	 * A value as the model reads it in one line: texts quoted and cut, objects as their identity.
+	 *
+	 * @param value
+	 *        The value as a {@link ReadFilter} discloses it.
+	 */
+	public static String text(Object value) {
 		if (value == null) {
 			return "(empty)";
 		}

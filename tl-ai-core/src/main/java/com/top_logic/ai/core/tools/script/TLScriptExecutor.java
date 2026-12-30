@@ -8,6 +8,8 @@ package com.top_logic.ai.core.tools.script;
 import java.util.List;
 import java.util.function.Function;
 
+import com.top_logic.ai.core.tools.model.ChangeRefused;
+import com.top_logic.ai.core.tools.model.ModelReactions;
 import com.top_logic.ai.core.tools.script.messages.ErrorType;
 import com.top_logic.ai.core.tools.script.messages.ValidationError;
 import com.top_logic.ai.core.tools.script.messages.ValidationResult;
@@ -335,8 +337,7 @@ public class TLScriptExecutor {
 	 *
 	 * <p>
 	 * The caller decides with it: a script without any effect is a read and belongs to {@code query},
-	 * and a script whose effect reaches outside the knowledge base cannot be tried in a transaction
-	 * that is rolled back afterwards.
+	 * and an effect outside the knowledge base is not part of the changes of the transaction.
 	 * </p>
 	 *
 	 * @throws IllegalArgumentException
@@ -502,6 +503,12 @@ public class TLScriptExecutor {
 	 * for it.
 	 * </p>
 	 *
+	 * <p>
+	 * The reason is passed on to the language model and to the user. The failure of a handler that the
+	 * script called with a deletion is therefore replaced, see
+	 * {@link ModelReactions#disclosed(RuntimeException, KnowledgeBase)}.
+	 * </p>
+	 *
 	 * @param executor
 	 *        The compiled change, see {@link #compileChange(String)}.
 	 * @param beforeCommit
@@ -512,10 +519,11 @@ public class TLScriptExecutor {
 	 * @return What {@code beforeCommit} returned.
 	 * @throws RuntimeException
 	 *         Whatever the script or {@code beforeCommit} throws; {@link #messageOf(RuntimeException)}
-	 *         says it.
+	 *         says it. A {@link ChangeRefused} for the failure of a handler.
 	 */
 	public static <R> R executeChange(QueryExecutor executor, Function<Object, R> beforeCommit) {
-		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction(CHANGE)) {
+		KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
+		try (Transaction tx = kb.beginTransaction(CHANGE)) {
 			R result;
 			try {
 				result = beforeCommit.apply(run(executor));
@@ -526,8 +534,9 @@ public class TLScriptExecutor {
 				// rollback was given. Rolling back without one - which is what the try-with-resources
 				// close() does - leaves the agent's later commit failing with "rolled back: " and
 				// nothing after the colon.
-				tx.rollback(failureKey(ex), ex);
-				throw ex;
+				RuntimeException disclosed = ModelReactions.disclosed(ex, kb);
+				tx.rollback(failureKey(disclosed), disclosed);
+				throw disclosed;
 			}
 			tx.commit();
 			return result;

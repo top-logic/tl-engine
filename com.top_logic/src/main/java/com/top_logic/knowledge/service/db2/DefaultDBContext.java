@@ -24,6 +24,7 @@ import java.util.Set;
 import com.top_logic.basic.ArrayUtil;
 import com.top_logic.basic.CollectionUtil;
 import com.top_logic.basic.DebugHelper;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.TLID;
 import com.top_logic.basic.annotation.FrameworkInternal;
@@ -202,6 +203,27 @@ public class DefaultDBContext extends DBContext {
 	 * @see PendingChanges#getReportedState(ModificationListener)
 	 */
 	private Map<ModificationListener, Object> _reportedStates = Collections.emptyMap();
+
+	/**
+	 * Whether a reaction to changes is being executed: the depth of the nested reactions.
+	 *
+	 * @see #beginReaction()
+	 */
+	private int _reactionDepth;
+
+	/**
+	 * Keys of the items that reactions to changes created in the current transaction.
+	 *
+	 * @see #isCreatedByReaction(ObjectKey)
+	 */
+	private Set<ObjectKey> _createdByReactions = new HashSet<>();
+
+	/**
+	 * The last failure of a reaction in the current transaction, <code>null</code> if there was none.
+	 *
+	 * @see #isReactionFailure(Throwable)
+	 */
+	private Throwable _reactionFailure;
 
 	/**
 	 * Whether a modification was started since the listeners were called last.
@@ -387,6 +409,7 @@ public class DefaultDBContext extends DBContext {
 			throw new IllegalArgumentException("Different object with same ID exists in context: " + formerlyInserted);
 		}
 		_replayed.remove(item.tId());
+		_createdByReactions.remove(item.tId());
 		_localChanges.remove(item);
 	}
     
@@ -398,6 +421,9 @@ public class DefaultDBContext extends DBContext {
         	
         	throw new IllegalArgumentException("Object with same ID already exists in context: " + anItem);
         }
+		if (_reactionDepth > 0) {
+			_createdByReactions.add(anItem.tId());
+		}
 		if (_replayDepth > 0) {
 			_replayed.add(anItem.tId());
 		}
@@ -472,6 +498,7 @@ public class DefaultDBContext extends DBContext {
 			/* Remove marker that this DBContext is the creation context.(see #isCreationContext()) */
 			newObjectsById.remove(identity);
 			_replayed.remove(identity);
+			_createdByReactions.remove(identity);
 			if (_reported != null) {
 				_reported.remove(identity);
 			}
@@ -523,15 +550,67 @@ public class DefaultDBContext extends DBContext {
 		executeDeletion(helper);
 	}
 
-	private static void executeDeletion(ReferenceDeletionHelper helper) throws DataObjectException {
+	private void executeDeletion(ReferenceDeletionHelper helper) throws DataObjectException {
 		// The reactions to the deletion see the deleted objects independent of the user's rights.
+		beginReaction();
 		try (ThreadLocalBinding<Boolean>.Handle hidden = DryRun.hideArguments()) {
 			List<Modification> modifications = helper.executeCollectedChanges();
 
 			for (Modification modification : modifications) {
 				modification.execute();
 			}
+		} catch (Throwable ex) {
+			_reactionFailure = ex;
+			throw ex;
+		} finally {
+			endReaction();
 		}
+	}
+
+	/**
+	 * Marks the start of a reaction to changes, e.g. the call of the handlers of the model.
+	 *
+	 * <p>
+	 * A reaction is passed values independent of the rights of the user who made the change. What it
+	 * creates and why it fails is therefore recorded, see {@link #isCreatedByReaction(ObjectKey)} and
+	 * {@link #isReactionFailure(Throwable)}.
+	 * </p>
+	 */
+	private void beginReaction() {
+		_reactionDepth++;
+	}
+
+	private void endReaction() {
+		_reactionDepth--;
+	}
+
+	/**
+	 * Whether the item with the given key was created in the current transaction by a reaction to
+	 * changes: a handler of the model or another {@link ModificationListener}, also one reacting to a
+	 * deletion.
+	 *
+	 * <p>
+	 * The user did not create such an object, and whether they may see it is only known after the
+	 * commit, when their roles on it are computed. Code that reports the changes of a transaction to
+	 * the user must not disclose it.
+	 * </p>
+	 */
+	public final boolean isCreatedByReaction(ObjectKey key) {
+		return _createdByReactions.contains(key);
+	}
+
+	/**
+	 * Whether the given exception, or one of its causes, is the last failure of a reaction to changes
+	 * in the current transaction.
+	 *
+	 * <p>
+	 * The message of such a failure may contain values that the user must not see, for example the
+	 * arguments of a failed script.
+	 * </p>
+	 */
+	public final boolean isReactionFailure(Throwable failure) {
+		return _reactionFailure != null
+			&& ExceptionUtil.getCauseChain(failure).stream().anyMatch(cause -> cause == _reactionFailure);
 	}
 
 	private void rollbackDeleted() {
@@ -1173,6 +1252,7 @@ public class DefaultDBContext extends DBContext {
 			return;
 		}
 		// The reactions are passed the changed values independent of the user's rights.
+		beginReaction();
 		try (ThreadLocalBinding<Boolean>.Handle hidden = DryRun.hideArguments()) {
 			List<Modification> modifications = kb.fireKBChangeEvent(this, pendingChanges());
 			if (modifications.isEmpty()) {
@@ -1186,6 +1266,11 @@ public class DefaultDBContext extends DBContext {
 			} finally {
 				_reacting = false;
 			}
+		} catch (Throwable ex) {
+			_reactionFailure = ex;
+			throw ex;
+		} finally {
+			endReaction();
 		}
 	}
 
@@ -1558,6 +1643,8 @@ public class DefaultDBContext extends DBContext {
 		this._replayed = new HashSet<>();
 		this._reported = null;
 		this._reportedStates = Collections.emptyMap();
+		this._createdByReactions = new HashSet<>();
+		this._reactionFailure = null;
 		this._modified = false;
 		this._completedTransactions++;
 		this.changedObjectsById = cleanupChangedObjectsById(this.changedObjectsById);

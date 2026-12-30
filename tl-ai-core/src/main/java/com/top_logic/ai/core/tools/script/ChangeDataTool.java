@@ -5,8 +5,11 @@
  */
 package com.top_logic.ai.core.tools.script;
 
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
@@ -29,19 +32,23 @@ import com.top_logic.basic.Logger;
 import com.top_logic.basic.SubSessionContext;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.thread.DryRun;
+import com.top_logic.basic.thread.DryRun.SkippedCall;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadContextManager;
+import com.top_logic.basic.thread.ThreadLocalBinding;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
-import com.top_logic.model.search.readonly.SideEffects;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.ai.core.tools.I18NConstants;
 import com.top_logic.ai.core.tools.model.ChangeAnswers;
+import com.top_logic.ai.core.tools.model.ChangeRefused;
 import com.top_logic.ai.core.tools.model.ChangeReport;
+import com.top_logic.ai.core.tools.model.ModelReactions;
 import com.top_logic.ai.core.tools.refusal.ApplicationRefusals;
 import com.top_logic.ai.core.tools.script.TLScriptExecutor.Change;
 import com.top_logic.util.TLContext;
@@ -76,9 +83,9 @@ import com.top_logic.util.TLContext;
  * that is always rolled back. The engine's transactions do not nest: rolling back one opened inside
  * the turn's transaction would fail the turn, and a separate interaction has a transaction context
  * of its own.</li>
- * <li>It runs only a script whose every effect is a write to the knowledge base ({@link SideEffects}),
- * because that is all a rollback takes back. A script that also sends a mail or calls another system
- * is checked and not run.</li>
+ * <li>It runs in a {@link DryRun}: a function with an effect outside the database, which a rollback
+ * does not take back, is not executed. The answer lists these calls. The script goes on with
+ * <code>null</code> as their result.</li>
  * <li>It runs with the user's rights: the engine checks them inside the script, so a dry run refuses
  * what the real run would refuse.</li>
  * </ul>
@@ -97,6 +104,12 @@ public class ChangeDataTool implements AutoCloseable {
 
 	/** What a refused change says it was trying to do. */
 	private static final String OPERATION = "changing data with changeData";
+
+	/** What the marked data of an answer is said to come from. */
+	private static final String SOURCE = "changeData";
+
+	/** How long an argument of a call that a dry run did not execute may be before it is cut. */
+	private static final int MAX_ARGUMENT_LENGTH = ChangeReport.MAX_VALUE_LENGTH;
 
 	/** What the transaction of a dry run is called. */
 	private static final ResKey DRY_RUN = ResKey.text("changeData dry run");
@@ -191,9 +204,11 @@ public class ChangeDataTool implements AutoCloseable {
 		+ " One known object with given values needs no script: use updateObject, createObject or"
 		+ " deleteObject. A script that only reads is refused: answer a question with query, show objects"
 		+ " with present. Call it with dryRun=true first: the change runs without being saved, needs no"
-		+ " approval, and the answer lists what it would change, with old and new values. Then call it"
-		+ " again without dryRun: the user approves the change, and the answer lists what was changed -"
-		+ " that is the confirmation. " + ApplicationRefusals.DESCRIPTION,
+		+ " approval, and the answer lists what it would change, with old and new values, and what the"
+		+ " application's own rules change with it. A function that acts outside the database, e.g. sends"
+		+ " a mail, is not executed in a dry run: it returns null, and the answer lists the call. Then call"
+		+ " changeData again without dryRun: the user approves the change, and the answer lists what was"
+		+ " changed - that is the confirmation. " + ApplicationRefusals.DESCRIPTION,
 		mode = ToolMode.DATA_WRITE, group = ToolGroups.SCRIPT, marking = AnswerMarking.TOOL,
 		dryRun = "dryRun", check = "refusal", commitMessage = "commitMessage")
 	public ToolResult changeData(
@@ -267,12 +282,14 @@ public class ChangeDataTool implements AutoCloseable {
 	}
 
 	/**
-	 * Runs the change in the turn's transaction and answers what it changed.
+	 * Runs the change in the turn's transaction, lets the model react to it, and answers what both
+	 * changed.
 	 *
 	 * <p>
-	 * A failure, and a change the model's constraints refuse, escapes as an exception: what the script
-	 * wrote before cannot be taken back on its own, so the turn has to be rolled back as a whole, and
-	 * the agent loop does that for a call that fails this way.
+	 * A failure, and a change the rules of the application refuse, escapes as an exception: what the
+	 * script wrote before cannot be taken back on its own, so the turn has to be rolled back as a
+	 * whole, and the agent loop does that for a call that fails this way. The exception has no cause,
+	 * because the messages of the causes are passed on, too.
 	 * </p>
 	 */
 	private static String change(Change change, ToolContext context) {
@@ -282,17 +299,19 @@ public class ChangeDataTool implements AutoCloseable {
 		Answer answer;
 		try {
 			answer = TLScriptExecutor.executeChange(change.executor(), result -> {
+				ModelReactions.run(kb);
 				ChangeReport report = ChangeReport.since(before, kb, security);
 				if (!report.violations().isEmpty()) {
-					throw new BreaksRules(report);
+					throw brokenRules(report);
 				}
-				return new Answer(report, result(result, security));
+				return new Answer(report, result(result, ModelReactions.withoutCreatedByReactions(security, kb)));
 			});
-		} catch (BreaksRules ex) {
-			throw new IllegalStateException(ex.getMessage() + "\n" + ChangeAnswers.ROLLED_BACK, ex);
+		} catch (ChangeRefused ex) {
+			throw ex;
 		} catch (RuntimeException ex) {
+			Logger.info("The script of changeData failed.", ex, ChangeDataTool.class);
 			throw new IllegalStateException("The script failed: " + TLScriptExecutor.messageOf(ex) + "\n"
-				+ ChangeAnswers.ROLLED_BACK, ex);
+				+ ChangeAnswers.ROLLED_BACK);
 		}
 		ChangeReport report = answer.report();
 		String outside = change.outsideKnowledgeBase() == null ? ""
@@ -303,19 +322,13 @@ public class ChangeDataTool implements AutoCloseable {
 				+ " already had the new values." + outside + answer.result();
 		}
 		return "Done: the script " + report.summary() + ". " + ChangeAnswers.SAVED + outside
-			+ "\n" + ReadFilter.marked("changeData", String.join("\n", report.lines()) + answer.result());
+			+ "\n" + ReadFilter.marked(SOURCE, String.join("\n", report.lines()) + answer.result());
 	}
 
 	/**
 	 * Runs the change where nothing of it can stay, and answers what it would change.
 	 */
 	private ToolResult dryRun(Change change, ToolContext context) {
-		if (change.outsideKnowledgeBase() != null) {
-			return ToolResult.of("Checked, not run: the script compiles and changes data, but it calls "
-				+ change.outsideKnowledgeBase() + ", whose effect is not in the database and would not be"
-				+ " taken back. So the dry run did not run it, and nothing was changed. To make the change, call"
-				+ " changeData without dryRun; the user is asked to approve it.");
-		}
 		SubSessionContext session = ThreadContextManager.getSubSession();
 		if (session == null) {
 			return ToolResult.of("The dry run needs the session of the user the run acts for, and this call has"
@@ -357,7 +370,8 @@ public class ChangeDataTool implements AutoCloseable {
 	}
 
 	/**
-	 * The dry run itself: the change in a transaction that is never committed.
+	 * The dry run itself: the change in a transaction that is never committed, and in a
+	 * {@link DryRun}.
 	 *
 	 * <p>
 	 * The transaction is the first one of this interaction, so leaving the block rolls it back
@@ -366,29 +380,93 @@ public class ChangeDataTool implements AutoCloseable {
 	 */
 	private static String sandbox(Change change, ModelSecurity security) {
 		KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
-		try (Transaction tx = kb.beginTransaction(DRY_RUN)) {
-			Object result;
-			try {
-				result = TLScriptExecutor.run(change.executor());
-			} catch (RuntimeException ex) {
-				return "Dry run, nothing was saved: the script failed - " + TLScriptExecutor.messageOf(ex)
-					+ " Fix the script, then run the dry run again.";
-			}
-			ChangeReport report = ChangeReport.since(ChangeReport.Baseline.NONE, kb, security);
-			String returned = result(result, security);
-			if (!report.violations().isEmpty()) {
-				return "Dry run, nothing was saved: the application's rules would refuse the change.\n"
-					+ brokenRules(report) + "\nFix the script, then run the dry run again.";
-			}
-			if (report.isEmpty()) {
-				return "Dry run, nothing was saved: run as it stands, the script would change nothing - no object"
-					+ " matches its condition, or every object already has the new values." + returned;
-			}
-			return "Dry run, nothing was saved: the script " + report.summary() + ", and that was rolled back:\n"
-				+ ReadFilter.marked("changeData", String.join("\n", report.lines()) + returned)
-				+ "\nIf that is what the user asked for, call changeData again with the same script and"
-				+ " without dryRun; the user is asked to approve it.";
+		DryRun dryRun = new DryRun();
+		try (ThreadLocalBinding<DryRun>.Handle binding = DryRun.bind(dryRun);
+				Transaction tx = kb.beginTransaction(DRY_RUN)) {
+			String answer = tried(change, kb, security, dryRun);
+			// The calls name objects of the transaction, so they are described while it is open.
+			return answer
+				+ notExecuted(dryRun.getSkippedCalls(), ModelReactions.withoutCreatedByReactions(security, kb));
 		}
+	}
+
+	/**
+	 * Runs the change and the reactions of the model to it, and answers what they would change.
+	 */
+	private static String tried(Change change, KnowledgeBase kb, ModelSecurity security, DryRun dryRun) {
+		ChangeReport report;
+		String returned;
+		try {
+			Object result = TLScriptExecutor.run(change.executor());
+			ModelReactions.run(kb);
+			report = ChangeReport.since(ChangeReport.Baseline.NONE, kb, security);
+			if (!report.violations().isEmpty()) {
+				throw brokenRules(report);
+			}
+			returned = result(result, ModelReactions.withoutCreatedByReactions(security, kb));
+		} catch (RuntimeException ex) {
+			RuntimeException disclosed = ModelReactions.disclosed(ex, kb);
+			if (disclosed instanceof ChangeRefused refused) {
+				return "Dry run, nothing was saved: the application's rules would refuse the change.\n"
+					+ refused.getRefusal() + "\nFix the script, then run the dry run again.";
+			}
+			return "Dry run, nothing was saved: the script failed - " + TLScriptExecutor.messageOf(disclosed)
+				+ " Fix the script, then run the dry run again.";
+		}
+		if (report.isEmpty()) {
+			return (dryRun.getSkippedCalls().isEmpty()
+				? "Dry run, nothing was saved: run as it stands, the script would change nothing - no object"
+					+ " matches its condition, or every object already has the new values."
+				: "Dry run, nothing was saved: run as it stands, the script would change no data.") + returned;
+		}
+		return "Dry run, nothing was saved: the script " + report.summary() + ", and that was rolled back:\n"
+			+ ReadFilter.marked(SOURCE, String.join("\n", report.lines()) + returned)
+			+ "\nIf that is what the user asked for, call changeData again with the same script and"
+			+ " without dryRun; the user is asked to approve it.";
+	}
+
+	/**
+	 * The calls a dry run did not execute, as lines to append; empty if there are none.
+	 *
+	 * <p>
+	 * Calls that read the same are listed once with their number.
+	 * </p>
+	 */
+	private static String notExecuted(List<SkippedCall> calls, ModelSecurity security) {
+		if (calls.isEmpty()) {
+			return "";
+		}
+		ReadFilter filter = ReadFilter.forSecurity(security);
+		Map<String, Integer> numbers = new LinkedHashMap<>();
+		for (SkippedCall call : calls) {
+			numbers.merge(described(call, filter), 1, Integer::sum);
+		}
+		List<String> lines = new ArrayList<>();
+		numbers.forEach((call, number) -> lines.add("  " + call + (number == 1 ? "" : " - " + number + " times")));
+		if (lines.size() > ChangeReport.MAX_LISTED) {
+			int more = lines.size() - ChangeReport.MAX_LISTED;
+			lines.subList(ChangeReport.MAX_LISTED, lines.size()).clear();
+			lines.add("  ... and " + more + " more calls.");
+		}
+		return "\nNot executed, because this is a dry run:\n" + ReadFilter.marked(SOURCE, String.join("\n", lines));
+	}
+
+	/**
+	 * One call, with its arguments as the principal may see them. For a call with values that were not
+	 * computed with the rights of the principal, the arguments are unknown.
+	 */
+	private static String described(SkippedCall call, ReadFilter filter) {
+		if (!call.hasArguments()) {
+			return call.operation() + "(...)";
+		}
+		return call.arguments().stream()
+			.map(argument -> shortened(ChangeReport.text(filter.disclose(argument))))
+			.collect(Collectors.joining(", ", call.operation() + "(", ")"));
+	}
+
+	private static String shortened(String argument) {
+		return argument.length() > MAX_ARGUMENT_LENGTH ? argument.substring(0, MAX_ARGUMENT_LENGTH) + "..."
+			: argument;
 	}
 
 	/**
@@ -430,20 +508,10 @@ public class ChangeDataTool implements AutoCloseable {
 	}
 
 	/**
-	 * A change the model's constraints refuse, found before it is committed.
-	 */
-	private static final class BreaksRules extends RuntimeException {
-
-		BreaksRules(ChangeReport report) {
-			super("The application's rules refuse the change, so it was not made.\n" + brokenRules(report));
-		}
-	}
-
-	/**
 	 * The constraints the reported change violates, as the application's refusal of it.
 	 */
-	private static String brokenRules(ChangeReport report) {
-		return ApplicationRefusals.toJson(ApplicationRefusals.refusal().setReasons(report.violations()));
+	private static ChangeRefused brokenRules(ChangeReport report) {
+		return new ChangeRefused(ApplicationRefusals.refusal().setReasons(report.violations()));
 	}
 
 	/**

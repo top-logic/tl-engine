@@ -92,9 +92,12 @@ public record ToolChangeSet(
 	 * @param containerReference
 	 *        The composition attribute of {@code container} it was created into, or
 	 *        <code>null</code> if it was not created into a composition.
+	 * @param byReaction
+	 *        Whether a reaction of the model to a change created it, for example a handler, and not the
+	 *        tool, see {@link DefaultDBContext#isCreatedByReaction(ObjectKey)}.
 	 */
 	public record Creation(TLObject object, TLClass type, TLObject container,
-			TLStructuredTypePart containerReference) {
+			TLStructuredTypePart containerReference, boolean byReaction) {
 
 		/** */
 		public Creation {
@@ -225,6 +228,17 @@ public record ToolChangeSet(
 	}
 
 	/**
+	 * Whether the given failure comes from a reaction of the model to a change in the current
+	 * transaction, for example from a handler.
+	 *
+	 * @see DefaultDBContext#isReactionFailure(Throwable)
+	 */
+	public static boolean isReactionFailure(KnowledgeBase kb, Throwable failure) {
+		return kb instanceof DBKnowledgeBase db && db.getCurrentDBContext() instanceof DefaultDBContext context
+			&& context.isReactionFailure(failure);
+	}
+
+	/**
 	 * A row the transaction created, changed or dropped that stores a value of {@link #attribute()}
 	 * of {@link #holder()}: a write of that attribute.
 	 *
@@ -313,7 +327,8 @@ public record ToolChangeSet(
 				if (object != null) {
 					TLObject container = object.tContainer();
 					_created.add(new Creation(object, asClass(object.tType()), container,
-						container == null ? null : object.tContainerReference()));
+						container == null ? null : object.tContainerReference(),
+						_context.isCreatedByReaction(item.tId())));
 				}
 				addWrites(item, Version.AFTER);
 			}

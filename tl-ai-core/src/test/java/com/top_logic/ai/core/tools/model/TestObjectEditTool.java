@@ -228,13 +228,12 @@ public class TestObjectEditTool extends BasicTestCase {
 	 * A value the model's own rules refuse - here: emptying a mandatory attribute - is undone in the
 	 * tool and reported by attribute, instead of failing the commit of the whole turn.
 	 */
-	public void testAConstraintViolationIsUndoneAndNamed() {
+	public void testAConstraintViolationFailsTheCallAndIsNamed() {
 		Agent agent = agent("kept");
 		String name = agent.getName();
 
-		ToolResult result = update(agent, values("name", null, "description", "changed"));
-
-		ApplicationRefusal refusal = refusal(result);
+		ApplicationRefusal refusal =
+			refused(() -> update(agent, values("name", null, "description", "changed"))).refusal();
 		assertEquals(ReadFilter.forSecurity(ModelSecurity.UNCHECKED).disclose(agent), refusal.getObject());
 		assertEquals(List.of("name"), attributes(refusal));
 		assertEquals("The violating value must be undone.", name, agent.getName());
@@ -247,9 +246,8 @@ public class TestObjectEditTool extends BasicTestCase {
 	 */
 	public void testAConstraintViolationIsReportedInTheUsersLanguage() {
 		Agent agent = agent("kept");
-		ToolResult result = inGerman(() -> update(agent, values("name", null)));
-
-		Reason reason = refusal(result).getReasons().get(0);
+		Reason reason =
+			inGerman(() -> refused(() -> update(agent, values("name", null)))).refusal().getReasons().get(0);
 		assertEquals("name", reason.getAttribute());
 		// The engine's message names the attribute and the object around the reason itself.
 		assertContains(Resources.getInstance(Locale.GERMAN).getString(
@@ -606,9 +604,9 @@ public class TestObjectEditTool extends BasicTestCase {
 	public void testCreateWithoutAMandatoryValueCreatesNothing() {
 		int before = memories().size();
 
-		ToolResult result = create(MEMORY_TYPE, values("kind", "FACT", "text", "Incomplete."));
+		Refused result = refused(() -> create(MEMORY_TYPE, values("kind", "FACT", "text", "Incomplete.")));
 
-		ApplicationRefusal refusal = refusal(result);
+		ApplicationRefusal refusal = result.refusal();
 		assertEquals(MEMORY_TYPE, refusal.getType());
 		assertTrue("The owner is missing: " + result.text(), attributes(refusal).contains("owner"));
 		assertTrue("The mandatory attributes are listed: " + result.text(), refusal.getMandatory().stream()
@@ -690,9 +688,9 @@ public class TestObjectEditTool extends BasicTestCase {
 	public void testAnOrderWithoutLinesIsNotCreated() {
 		int before = instances(ORDER).size();
 
-		ToolResult result = create(ORDER, values("number", "A-18"));
+		Refused result = refused(() -> create(ORDER, values("number", "A-18")));
 
-		ApplicationRefusal refusal = refusal(result);
+		ApplicationRefusal refusal = result.refusal();
 		assertEquals(ORDER, refusal.getType());
 		assertEquals(List.of("lines"), attributes(refusal));
 		assertTrue("The mandatory attributes of the order are listed: " + result.text(),
@@ -775,11 +773,11 @@ public class TestObjectEditTool extends BasicTestCase {
 		int orders = instances(ORDER).size();
 		int lines = instances(ORDER_LINE).size();
 
-		ToolResult result = create(ORDER, values("number", "A-20", "lines", List.of(
+		Refused result = refused(() -> create(ORDER, values("number", "A-20", "lines", List.of(
 			newPart(null, values("product", "Tea")),
-			newPart(null, values("quantity", 3)))));
+			newPart(null, values("quantity", 3))))));
 
-		Reason reason = refusal(result).getReasons().get(0);
+		Reason reason = result.refusal().getReasons().get(0);
 		assertEquals("product", reason.getAttribute());
 		assertEquals("'lines' object 2", reason.getPlace());
 		assertEquals(orders, instances(ORDER).size());
@@ -1243,10 +1241,12 @@ public class TestObjectEditTool extends BasicTestCase {
 		assertNull(dossier.tValueByName("contract"));
 		assertEquals(0, stored(dossier, "appendices").size());
 
-		assertEquals(List.of("document"), attributes(refusal(create(CERTIFICATE, values("document", null)))));
+		assertEquals(List.of("document"),
+			attributes(refused(() -> create(CERTIFICATE, values("document", null))).refusal()));
 		assertSucceeded(create(CERTIFICATE, values("document", idOf(file("cert.txt", "certified")))));
 		TLObject certificate = instances(CERTIFICATE).get(0);
-		assertEquals(List.of("document"), attributes(refusal(update(certificate, values("document", null)))));
+		assertEquals(List.of("document"),
+			attributes(refused(() -> update(certificate, values("document", null))).refusal()));
 		assertFile("cert.txt", "certified", certificate.tValueByName("document"));
 	}
 
@@ -1256,7 +1256,7 @@ public class TestObjectEditTool extends BasicTestCase {
 		assertSucceeded(update(dossier, values("contract", idOf(file("one.txt", "1")),
 			"appendices", List.of(idOf(file("two.txt", "2".repeat(8000))), idOf(file("three.txt", "3"))))));
 
-		refusal(update(dossier, values("name", null, "contract", idOf(file("x.txt", "x")),
+		refused(() -> update(dossier, values("name", null, "contract", idOf(file("x.txt", "x")),
 			"appendices", List.of(idOf(file("y.txt", "y"))))));
 
 		TLObject reloaded = fromDatabase(dossier);
@@ -1298,7 +1298,7 @@ public class TestObjectEditTool extends BasicTestCase {
 
 		Map<String, Object> violating = new HashMap<>(values("photos", List.of(idOf(one))));
 		violating.put("name", null);
-		refusal(update(dossier, violating));
+		refused(() -> update(dossier, violating));
 		assertEquals(Set.of("one.txt", "two.txt"), photoNames(dossier));
 
 		assertContains("Changed 1 attribute", update(dossier, values("photos", List.of(idOf(two)))).text());
@@ -1542,6 +1542,25 @@ public class TestObjectEditTool extends BasicTestCase {
 		} catch (IOException ex) {
 			throw new AssertionError("Not a structured refusal: " + result.text(), ex);
 		}
+	}
+
+	/**
+	 * The refusal of a change by the rules of the application, which fails the call, so that the
+	 * caller rolls back the whole step.
+	 */
+	private static Refused refused(Supplier<ToolResult> call) {
+		try {
+			throw new AssertionError("Expected a refusal, got: " + call.get().text());
+		} catch (ChangeRefused ex) {
+			assertContains(ChangeAnswers.ROLLED_BACK, ex.getMessage());
+			assertNull("The messages of the causes are passed on, too.", ex.getCause());
+			return new Refused(ex.getRefusal(), refusal(ToolResult.failure(ex.getRefusal())));
+		}
+	}
+
+	/** A refusal of the application, as text and read. */
+	private record Refused(String text, ApplicationRefusal refusal) {
+		// Plain record.
 	}
 
 	/** The attributes the reasons of the given refusal name, in their order. */

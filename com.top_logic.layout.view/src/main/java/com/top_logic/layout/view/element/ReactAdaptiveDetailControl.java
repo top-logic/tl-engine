@@ -20,6 +20,7 @@ import com.top_logic.layout.react.control.overlay.ReactDrawerControl;
 import com.top_logic.layout.react.control.overlay.ReactDrawerControl.Anchor;
 import com.top_logic.layout.react.control.overlay.ReactDrawerControl.Position;
 import com.top_logic.layout.react.control.overlay.ReactDrawerControl.Size;
+import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.react.reveal.ChildRevealer;
 import com.top_logic.layout.responsive.DisplayClass;
 import com.top_logic.layout.responsive.DisplayClassModel;
@@ -475,8 +476,24 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 		if (depth < 0 || depth >= _chain.size()) {
 			return;
 		}
-		for (int j = depth; j < _chain.size(); j++) {
-			_chain.get(j).selection().set(null);
+		navigateTo(depth);
+	}
+
+	/**
+	 * Clears the selections of the chain from the given depth down.
+	 *
+	 * <p>
+	 * When unsaved changes object to it, the way back is retried as a whole: the deeper selections are
+	 * cleared as well, so that none of them comes back below another object.
+	 * </p>
+	 */
+	private void navigateTo(int depth) {
+		try {
+			for (int j = depth; j < _chain.size(); j++) {
+				_chain.get(j).selection().set(null);
+			}
+		} catch (ChannelVetoException ex) {
+			throw ex.withContinuation(() -> navigateTo(depth));
 		}
 	}
 

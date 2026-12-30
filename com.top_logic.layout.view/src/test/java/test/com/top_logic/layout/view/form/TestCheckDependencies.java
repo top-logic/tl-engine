@@ -305,9 +305,8 @@ public class TestCheckDependencies extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * A value given up by another object of the form is free: it is no conflict that the other
-	 * object still has it stored. The check does not follow the other object by itself, but sees
-	 * its entered value when the form checks all values before saving.
+	 * A value given up by another object of the form is free at once: it is no conflict that the other
+	 * object still has it stored.
 	 */
 	public void testUniqueValueGivenUpInForm() {
 		TLObject part = newNumbered("moved");
@@ -318,9 +317,6 @@ public class TestCheckDependencies extends AbstractModelAccessTest {
 		assertFalse(validation(form, NUMBER).isValid());
 
 		write(form, partOverlay, NUMBER, "given-up");
-		assertFalse("Not checked again yet.", validation(form, NUMBER).isValid());
-
-		form.getValidationModel().revalidateAll();
 		assertTrue(validation(form, NUMBER).isValid());
 		assertTrue(form.getValidationModel().isValid());
 	}

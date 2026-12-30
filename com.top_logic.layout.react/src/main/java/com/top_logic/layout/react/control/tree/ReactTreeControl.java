@@ -17,6 +17,7 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
@@ -1053,33 +1054,30 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl,
 	 * {@link SelectNodeArguments#isCursorMove()}, does not contain the node.
 	 * </p>
 	 */
-	@SuppressWarnings("unchecked")
 	@ReactCommandHandler(SELECT_COMMAND)
 	void handleSelect(SelectNodeArguments args) {
-		Object node = findNodeById(args.getNodeId());
+		select(findNodeById(args.getNodeId()), args.isCtrlKey(), args.isShiftKey(), args.isCursorMove());
+	}
+
+	private void select(Object node, boolean ctrlKey, boolean shiftKey, boolean cursorMove) {
 		if (node == null) {
 			return;
 		}
 		setCursor(node);
-		boolean ctrlKey = args.isCtrlKey();
-		boolean shiftKey = args.isShiftKey();
 		boolean selectable = _selectionModel.isSelectable(node);
-		if (!selectable && !args.isCursorMove()) {
+		if (!selectable && !cursorMove) {
 			putCursor();
 			return;
 		}
 
-		Set<Object> selection = clickSelection(node, ctrlKey, shiftKey, args.isCursorMove());
-		// The whole change is applied in one step, so that a single SelectionEvent carries it to
-		// everything following the selection. A listener may refuse it.
-		_knownSelection.addAll(selection);
-		_selectionModel.setSelection(selection);
+		Set<Object> selection = clickSelection(node, ctrlKey, shiftKey, cursorMove);
+		changeSelection(selection, node, retried -> select(retried, ctrlKey, shiftKey, cursorMove));
 
 		if (multiSelection() && !(shiftKey && _selectionAnchor >= 0)) {
 			// A click without a range sets the anchor - a toggle to the side it toggled the node to.
 			_anchorAdded = !selectable || selection.contains(node);
 			_selectionAnchor = collectVisibleNodes().indexOf(node);
-		} else if (multiSelection() && args.isCursorMove()) {
+		} else if (multiSelection() && cursorMove) {
 			// The range by the cursor selects its nodes, whatever the click setting the anchor did.
 			_anchorAdded = true;
 		} else if (!multiSelection()) {
@@ -1178,22 +1176,18 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl,
 	 *
 	 * <p>
 	 * Where the selection asks about unsaved changes, the node is activated as a whole once they are
-	 * saved or discarded. The tree may have built its nodes anew then, so the node is found again by
-	 * the objects on its path.
+	 * saved or discarded.
 	 * </p>
 	 */
-	@SuppressWarnings("unchecked")
 	private void activate(Object node) {
 		if (node == null || !_selectionModel.isSelectable(node)) {
 			return;
 		}
 		setCursor(node);
-		List<Object> path = path(node);
-		try {
-			selectOnly(node);
-		} catch (ChannelVetoException ex) {
-			throw ex.withContinuation(() -> activate(findNodeById(_identities.idOfPath(path))));
-		}
+		// The node becomes the sole selection and the range anchor.
+		changeSelection(Set.of(node), node, this::activate);
+		_anchorAdded = true;
+		_selectionAnchor = collectVisibleNodes().indexOf(node);
 		buildFullState();
 
 		ActivationHandler handler = _activationHandler;
@@ -1204,22 +1198,35 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl,
 	}
 
 	/**
-	 * Makes the given node the sole selection and the range anchor.
+	 * Applies the selection a gesture on the given node results in.
 	 *
 	 * <p>
 	 * {@link SelectionModel#setSelection(Set)} replaces the selection in one step, so that a single
 	 * {@link SelectionEvent} carries the new selection. Everything following the selection - a
 	 * display, a command's executability, a channel the selection is written to - therefore moves
-	 * straight from the former selection to this node.
+	 * straight from the former selection to the new one.
 	 * </p>
+	 *
+	 * <p>
+	 * What follows the selection may refuse it to ask about unsaved changes. Once they are saved or
+	 * discarded, the gesture is repeated as a whole. The tree may have built its nodes anew then, so
+	 * the node is found again by the objects on its path.
+	 * </p>
+	 *
+	 * @param gesture
+	 *        Repeats the gesture on the given node, {@code null} if it is no longer displayed.
 	 */
 	@SuppressWarnings("unchecked")
-	private void selectOnly(Object node) {
-		_knownSelection.add(node);
-		_selectionModel.setSelection(Set.of(node));
-		_anchorAdded = true;
-		_selectionAnchor = collectVisibleNodes().indexOf(node);
+	private void changeSelection(Set<Object> selection, Object node, Consumer<Object> gesture) {
+		List<Object> path = path(node);
+		_knownSelection.addAll(selection);
+		try {
+			_selectionModel.setSelection(selection);
+		} catch (ChannelVetoException ex) {
+			throw ex.withContinuation(() -> gesture.accept(findNodeById(_identities.idOfPath(path))));
+		}
 	}
+
 
 	/**
 	 * Handles a request for a context menu on a tree node: opens the tree's

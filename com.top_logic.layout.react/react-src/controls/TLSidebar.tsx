@@ -2,6 +2,7 @@ import {
   React, useTLState, useTLCommand, TLChild, useI18N, useStandaloneKeyboardScope,
   FillBarrier, rootClassName, tooltipProps, ThemeIcon, usePart,
   useDisplayClass, useFocusTrap, pressClosedSurface, ICON_EXPAND, StateBadge, labelWithBadge,
+  asFocusTarget, useEntryFocus,
 } from 'tl-react-bridge';
 import type { ChildDescriptor, TLCellProps } from 'tl-react-bridge';
 import { Menu, MenuItem, MenuHeader, MenuSeparator, menuItemClassName } from 'tl-react-bridge';
@@ -510,6 +511,17 @@ const TLSidebar: React.FC<TLCellProps> = ({ controlId }) => {
     }
   }, [focusedId, focusTrigger.current]);
 
+  // An entry that disappears with the focus - the page it opened as well - hands it to the entry of the page shown now,
+  // else to another one. Never to a command, which the next Enter would run; then the page has the focus.
+  const rootRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const focusableEntries = collectFocusable(items, collapsed, groupStates);
+  const entryFocus = useEntryFocus(controlId, rootRef, focusableEntries.map(entry => entry.id), () => {
+    const element = (id: string | null | undefined) => (id ? itemRefs.current.get(id) : undefined);
+    return element(activeItemId) ?? element(focusableEntries.find(entry => entry.type !== 'command')?.id)
+      ?? asFocusTarget(contentRef.current);
+  });
+
   // Keyboard handler on the items container.
   const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
     // Keys from the flyout bubble up the React tree from its portal; the menu handles them, the rail does not.
@@ -664,7 +676,8 @@ const TLSidebar: React.FC<TLCellProps> = ({ controlId }) => {
   );
 
   return (
-    <div id={controlId} className={rootClassName(state, 'tl-sidebar')} data-tl-state={collapsed ? 'collapsed' : undefined}>
+    <div id={controlId} ref={rootRef} {...entryFocus} className={rootClassName(state, 'tl-sidebar')}
+      data-tl-state={collapsed ? 'collapsed' : undefined}>
       {!!state.drawerToggleContribution && (
         <TLChild control={state.drawerToggleContribution} />
       )}
@@ -687,7 +700,7 @@ const TLSidebar: React.FC<TLCellProps> = ({ controlId }) => {
       )}
 
       {/* The region stretches the active view to its own bounded height either way, which ends the fill chain here. */}
-      <div className="tl-sidebar__content tl-region">
+      <div ref={contentRef} className="tl-sidebar__content tl-region">
         <FillBarrier>
           {!!state.activeContent && (
             <TLChild key={(state.activeContent as ChildDescriptor).controlId} control={state.activeContent} />

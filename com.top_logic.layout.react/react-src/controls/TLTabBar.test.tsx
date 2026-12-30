@@ -3,11 +3,14 @@
 import { describe, it, expect, vi, afterEach, beforeAll } from 'vitest';
 import { act } from 'react';
 
+/** The listeners the controls subscribed, by control ID. */
+const listeners = vi.hoisted(() => new Map<string, (patch: Record<string, unknown>) => void>());
+
 vi.mock('../bridge/sse-client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../bridge/sse-client')>()),
   connect: () => {},
-  subscribe: () => {},
-  unsubscribe: () => {},
+  subscribe: (id: string, listener: (patch: Record<string, unknown>) => void) => { listeners.set(id, listener); },
+  unsubscribe: (id: string) => { listeners.delete(id); },
 }));
 
 // The bridge first, as the page loads it: these modules must see the mocked SSE client.
@@ -26,6 +29,7 @@ beforeAll(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   register('TLTabBar', TLTabBar);
   register('TestText', () => <p>Hint</p>);
+  register('TestInput', () => <input />);
 });
 
 afterEach(() => {
@@ -76,5 +80,47 @@ describe('TLTabBar without a selected tab', () => {
     const tabs = root.querySelectorAll('[role="tab"]');
     expect(Array.from(tabs).map(tab => tab.textContent)).toEqual(['Done']);
     expect(root.querySelector('[role="tabpanel"]')!.getAttribute('aria-labelledby')).toBe(tabs[0].id);
+  });
+});
+
+describe('the focus when a tab disappears', () => {
+  const INPUT = { controlId: 'input', module: 'TestInput', state: {} };
+  const tab = (id: string, hidden = false) => ({ id, label: id, hidden });
+
+  /** Takes over a change of the state, and waits for the hand-over of the focus. */
+  const receive = async (patch: Record<string, unknown>) => {
+    act(() => listeners.get(ROOT_ID)!(patch));
+    await act(() => new Promise<void>(resolve => setTimeout(resolve, 0)));
+  };
+
+  it('goes from the tab to the selected one, without any tab to the content', async () => {
+    const root = draw({ tabs: [tab('a'), tab('b')], activeTabId: 'a', activeContent: INPUT });
+    act(() => root.querySelector<HTMLElement>('[role="tab"]')!.focus());
+
+    await receive({ tabs: [tab('a', true), tab('b')], activeTabId: 'b', activeContent: HINT });
+    expect(document.activeElement).toBe(root.querySelector('[role="tab"][aria-selected="true"]'));
+
+    await receive({ tabs: [tab('a', true), tab('b', true)], activeTabId: null });
+    expect(document.activeElement).toBe(root.querySelector('.tl-tabs__panel'));
+  });
+
+  it('goes from the content of the tab to the selected one', async () => {
+    const root = draw({ tabs: [tab('a'), tab('b')], activeTabId: 'a', activeContent: INPUT });
+    act(() => root.querySelector('input')!.focus());
+
+    await receive({ tabs: [tab('a', true), tab('b')], activeTabId: 'b', activeContent: HINT });
+    expect(document.activeElement).toBe(root.querySelector('[role="tab"][aria-selected="true"]'));
+  });
+
+  it('stays where the user is when another tab disappears, and is not taken while all tabs stay', async () => {
+    const root = draw({ tabs: [tab('a'), tab('b')], activeTabId: 'a', activeContent: INPUT });
+    const input = root.querySelector('input')!;
+    act(() => input.focus());
+
+    await receive({ tabs: [tab('a'), tab('b', true)] });
+    expect(document.activeElement).toBe(input);
+
+    await receive({ activeContent: HINT });
+    expect(document.activeElement).toBe(document.body);
   });
 });

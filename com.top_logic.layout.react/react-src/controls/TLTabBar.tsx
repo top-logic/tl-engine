@@ -1,12 +1,13 @@
 import {
   React, useTLState, useTLCommand, TLChild, useFill, FillBarrier, rootClassName, ThemeIcon, useTabList, TabStrip, StateBadge,
+  asFocusTarget, useEntryFocus,
 } from 'tl-react-bridge';
 import type { ChildDescriptor, TLCellProps, TabBarStateJson } from 'tl-react-bridge';
 
 /** A tab as the server describes it, always with its ID and label. */
 type TabInfo = Partial<TabBarStateJson.Tab> & Required<Pick<TabBarStateJson.Tab, 'id' | 'label'>>;
 
-const { useCallback } = React;
+const { useCallback, useRef } = React;
 
 /**
  * A tab strip above the content of the selected tab (tl-tabs).
@@ -27,7 +28,8 @@ const { useCallback } = React;
  * Keyboard: roving tabindex - only the selected tab is in the tab order. The arrow keys, Home and
  * End move the focus and select the tab reached in one step, through the same command a click
  * sends; a tab holding unsaved changes may refuse to be left, and then the selection stays where
- * it was.
+ * it was. When a tab disappears while it, or something in its content, has the focus, the selected
+ * tab takes it, without any tab the content region (useEntryFocus).
  */
 const TLTabBar: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState<Partial<TabBarStateJson>>();
@@ -51,8 +53,14 @@ const TLTabBar: React.FC<TLCellProps> = ({ controlId }) => {
   const panelKey = selected ? activeTabId! : ids[0];
   const panel = panelKey === undefined ? undefined : list.panelProps(panelKey);
 
+  const rootRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const entryFocus = useEntryFocus(controlId, rootRef, ids, () => tabs.length > 0
+    ? rootRef.current?.querySelector<HTMLElement>(':scope > .tl-tabs__strip [role="tab"][tabindex="0"]') ?? null
+    : asFocusTarget(panelRef.current));
+
   return (
-    <div id={controlId} className={rootClassName(state, 'tl-tabs ' + fillClass)}>
+    <div id={controlId} ref={rootRef} className={rootClassName(state, 'tl-tabs ' + fillClass)} {...entryFocus}>
       {tabs.length > 0 && (
         <TabStrip selected={activeTabId ?? ''} onKeyDown={list.onListKeyDown}>
           {tabs.map(tab => (
@@ -70,6 +78,7 @@ const TLTabBar: React.FC<TLCellProps> = ({ controlId }) => {
         </TabStrip>
       )}
       <div
+        ref={panelRef}
         {...panel}
         aria-labelledby={selected ? panel?.['aria-labelledby'] : undefined}
         hidden={false}

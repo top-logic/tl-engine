@@ -1,7 +1,10 @@
 import {
-  React, useTLState, useTLCommand, TLChild, FillBarrier, rootClassName, ThemeIcon, StateBadge, ICON_EXPAND,
+  React, useTLState, useTLCommand, TLChild, FillBarrier, rootClassName, ThemeIcon, StateBadge, ICON_EXPAND, firstFocusable,
+  useEntryFocus,
 } from 'tl-react-bridge';
 import type { TLCellProps, SideRailSectionsStateJson } from 'tl-react-bridge';
+
+const { useRef } = React;
 
 /** Command of a click on the header of a section; the server's `ReactSideRailControl.TOGGLE_SECTION_COMMAND`. */
 export const CMD_TOGGLE_SECTION = 'toggleSection';
@@ -40,8 +43,16 @@ const TLSideRailSections: React.FC<TLCellProps> = ({ controlId }) => {
   const command = useTLCommand();
   const sections = (state.sections ?? []).filter((section) => !section.hidden);
 
+  // A section that disappears with the focus hands it to the section now at its place, else to the last one.
+  const root = useRef<HTMLDivElement | null>(null);
+  const entryFocus = useEntryFocus(controlId, root, sections.map((section) => section.name ?? ''), (index) => {
+    const shown = root.current?.querySelectorAll<HTMLElement>(':scope > .tl-side-rail__section');
+    const section = shown?.[Math.min(index, shown.length - 1)];
+    return section ? section.querySelector<HTMLElement>(':scope > .tl-side-rail__header') ?? firstFocusable(section) : null;
+  });
+
   return (
-    <div id={controlId} className={rootClassName(state, 'tl-side-rail__sections')}>
+    <div id={controlId} ref={root} {...entryFocus} className={rootClassName(state, 'tl-side-rail__sections')}>
       {sections.map((section) => {
         const headless = section.headless === true;
         const expanded = headless || section.expanded === true;

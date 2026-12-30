@@ -1,5 +1,6 @@
 import {
   React, useTLState, useTLCommand, TLChild, rootClassName, stateAttr, usePart, useI18N,
+  useEntryFocus,
 } from 'tl-react-bridge';
 import type { TLCellProps, SideRailStateJson } from 'tl-react-bridge';
 import { DrawerPlacementContext } from './TLDrawer';
@@ -242,6 +243,13 @@ const TLSideRail: React.FC<TLCellProps> = ({ controlId }) => {
     void command(CMD_SHOW_SECTION, { [ARG_NAME]: name });
   };
 
+  // The icon of a section that disappears hands the focus to the one now at its place, else to the last one.
+  const stripRef = useRef<HTMLElement | null>(null);
+  const entryFocus = useEntryFocus(controlId, stripRef, sections.map((section) => section.name ?? ''), (index) => {
+    const entries = stripRef.current?.querySelectorAll<HTMLElement>('.tl-side-rail__strip-item');
+    return entries?.[Math.min(index, entries.length - 1)] ?? null;
+  });
+
   return (
     <div
       id={controlId}
@@ -250,7 +258,7 @@ const TLSideRail: React.FC<TLCellProps> = ({ controlId }) => {
       data-tl-state={stateAttr(open && 'open', narrow && 'drawer', resizable && 'resizable')}
     >
       {strip ? (
-        <nav className="tl-side-rail__strip" aria-label={i18n['js.sideRail.strip']}>
+        <nav ref={stripRef} {...entryFocus} className="tl-side-rail__strip" aria-label={i18n['js.sideRail.strip']}>
           {sections.map((section) => {
             const shown = open && section.expanded === true;
             return (

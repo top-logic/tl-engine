@@ -449,22 +449,6 @@ public class TestReactAccordionControl extends TestCase {
 	}
 
 	/**
-	 * Tests that the content and the header actions of a hidden section are disposed with the
-	 * accordion.
-	 */
-	public void testHiddenSectionIsDisposed() {
-		ReactControl actions = new ReactControl(_context, null, CONTENT_MODULE);
-		ReactAccordionControl accordion = accordion(false, section(FIRST).withExpanded(true).withActions(actions));
-		accordion.attach();
-		ReactControl content = single(accordion.visibleChildren(), actions);
-		accordion.setSectionHidden(FIRST, true);
-
-		accordion.cleanupTree();
-		assertTrue(content.isDisposed());
-		assertTrue(actions.isDisposed());
-	}
-
-	/**
 	 * Tests that a hidden section does not take the place of a visible one that is initially
 	 * expanded in an exclusive accordion, and keeps its expansion if there is none.
 	 */

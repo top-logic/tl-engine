@@ -8,6 +8,7 @@ package com.top_logic.layout.view.model;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -19,6 +20,7 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.ModuleLicenceTestSetup;
 
 import com.top_logic.basic.reflect.TypeIndex;
+import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.layout.react.control.ReactControl;
@@ -33,13 +35,17 @@ import com.top_logic.layout.react.control.table.ActivateRowArguments;
 import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.react.control.tree.ActivateNodeArguments;
 import com.top_logic.layout.react.control.tree.ReactTreeControl;
+import com.top_logic.layout.react.control.tree.SelectNodeArguments;
 import com.top_logic.layout.tree.model.AbstractMutableTLTreeModel;
 import com.top_logic.layout.tree.model.DefaultTreeUINodeModel;
 import com.top_logic.layout.tree.model.DefaultTreeUINodeModel.DefaultTreeUINode;
 import com.top_logic.layout.tree.model.TreeBuilder;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.channel.VetoFixture;
+import com.top_logic.table.SelectionMode;
+import com.top_logic.mig.html.DefaultMultiSelectionModel;
 import com.top_logic.mig.html.DefaultSingleSelectionModel;
+import com.top_logic.mig.html.SelectionModel;
 import com.top_logic.mig.html.SelectionModelOwner;
 import com.top_logic.table.Column;
 import com.top_logic.table.impl.DefaultColumn;
@@ -70,6 +76,9 @@ public class TestActivationVeto extends TestCase {
 
 	/** The objects the tested control displays. */
 	private List<String> _objects;
+
+	/** What the last tree created displays. */
+	private DefaultTreeUINodeModel _treeModel;
 
 	/** Sends the commands of a control for one of its objects. */
 	private record Gestures(ReactControl control, String select, String open, String key,
@@ -105,6 +114,47 @@ public class TestActivationVeto extends TestCase {
 	/** Opening a node of a tree. */
 	public void testTree() {
 		check(this::tree);
+	}
+
+	/**
+	 * Selecting a range in a tree: once the input is discarded, the range is selected with the cursor
+	 * where the user has it, not as a selection of the server, which takes the cursor to its start.
+	 */
+	public void testTreeRange() throws Exception {
+		ReactTreeControl tree = treeControl(true);
+		Object revision = cursor(tree, ReactTreeControl.CURSOR_REVISION);
+
+		tree.executeCommand(ReactTreeControl.SELECT_COMMAND, Map.of(
+			SelectNodeArguments.NODE_ID, tree.objectIdentities().idOf(C),
+			SelectNodeArguments.SHIFT_KEY, Boolean.TRUE));
+		_window.dialogs.discard();
+
+		assertEquals(Set.of(A, B, C), _selection.get());
+		assertEquals(tree.objectIdentities().idOf(C), cursor(tree, ReactTreeControl.CURSOR_NODE));
+		assertEquals(revision, cursor(tree, ReactTreeControl.CURSOR_REVISION));
+	}
+
+	/**
+	 * A node whose selection the user has cancelled takes the cursor when the server selects it later.
+	 */
+	public void testTreeNodeSelectedAfterCancel() throws Exception {
+		ReactTreeControl tree = treeControl(false);
+		String id = tree.objectIdentities().idOf(B);
+		tree.executeCommand(ReactTreeControl.SELECT_COMMAND, Map.of(SelectNodeArguments.NODE_ID, id));
+		_window.dialogs.cancel();
+		assertEquals("The cursor stays where the user has it.", id, cursor(tree, ReactTreeControl.CURSOR_NODE));
+		Object revision = cursor(tree, ReactTreeControl.CURSOR_REVISION);
+
+		_window.form.executeDiscard();
+		_selection.set(B);
+
+		assertEquals(id, cursor(tree, ReactTreeControl.CURSOR_NODE));
+		assertFalse("Selected by the server.", revision.equals(cursor(tree, ReactTreeControl.CURSOR_REVISION)));
+	}
+
+	private static Object cursor(ReactTreeControl tree, String key) throws Exception {
+		Map<?, ?> state = (Map<?, ?>) JSON.fromString(tree.stateAsJSON());
+		return ((Map<?, ?>) state.get(ReactTreeControl.CURSOR)).get(key);
 	}
 
 	/** Opening an item of a list of objects. */
@@ -211,6 +261,25 @@ public class TestActivationVeto extends TestCase {
 	}
 
 	private Gestures tree() {
+		ReactTreeControl tree = treeControl(false);
+		tree.setActivationHandler(node -> opened(((DefaultTreeUINode) node).getBusinessObject()));
+		return new Gestures(tree, ReactTreeControl.SELECT_COMMAND, ReactTreeControl.ACTIVATE_COMMAND,
+			ActivateNodeArguments.NODE_ID, object -> tree.objectIdentities().idOf(object),
+			() -> {
+				DefaultTreeUINode root = _treeModel.getRoot();
+				root.getChildren().stream().filter(node -> !_objects.contains(node.getBusinessObject()))
+					.toList().forEach(node -> root.removeChild(root.getChildren().indexOf(node)));
+				tree.updateVisibleState();
+			});
+	}
+
+	/**
+	 * A tree displaying the {@link #_objects} below its root, bound to the {@link #_selection}.
+	 *
+	 * @param multi
+	 *        Whether any number of nodes can be selected.
+	 */
+	private ReactTreeControl treeControl(boolean multi) {
 		TreeBuilder<DefaultTreeUINode> builder = new TreeBuilder<>() {
 			@Override
 			public DefaultTreeUINode createNode(AbstractMutableTLTreeModel<DefaultTreeUINode> model,
@@ -236,20 +305,18 @@ public class TestActivationVeto extends TestCase {
 		};
 		DefaultTreeUINodeModel model = new DefaultTreeUINodeModel(builder, ROOT);
 		model.setExpanded(model.getRoot(), true);
-		DefaultSingleSelectionModel<Object> selected =
-			new DefaultSingleSelectionModel<>(SelectionModelOwner.NO_OWNER);
+		_treeModel = model;
+		SelectionModel<Object> selected = multi
+			? new DefaultMultiSelectionModel<>(SelectionModelOwner.NO_OWNER)
+			: new DefaultSingleSelectionModel<>(SelectionModelOwner.NO_OWNER);
 		ReactTreeControl tree = new ReactTreeControl(_window.context, model, selected,
 			(context, node) -> new ReactTextControl(context, String.valueOf(node)));
+		if (multi) {
+			tree.setSelectionMode(SelectionMode.MULTI);
+		}
 		new TreeSelectionBinding(TreeSelectionDisplay.of(tree, selected), () -> model, NodeLocator.SEARCHING,
 			_selection);
-		tree.setActivationHandler(node -> opened(((DefaultTreeUINode) node).getBusinessObject()));
-		return new Gestures(tree, ReactTreeControl.SELECT_COMMAND, ReactTreeControl.ACTIVATE_COMMAND,
-			ActivateNodeArguments.NODE_ID, object -> tree.objectIdentities().idOf(object),
-			() -> {
-				model.getRoot().getChildren().stream().filter(node -> !_objects.contains(node.getBusinessObject()))
-					.toList().forEach(node -> model.getRoot().removeChild(model.getRoot().getChildren().indexOf(node)));
-				tree.updateVisibleState();
-			});
+		return tree;
 	}
 
 	private Gestures items() {

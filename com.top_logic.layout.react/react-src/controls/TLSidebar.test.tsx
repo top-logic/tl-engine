@@ -149,6 +149,28 @@ describe('the focus', () => {
 
     expect(document.activeElement).toBe(entries[1]);
   });
+
+  it('goes to the entry shown now when the entry having it disappears, never to a command', async () => {
+    const command: SidebarItemData = { id: 'new', type: 'command', label: 'New' };
+    await mountSidebar({ compact: false, drawerOpen: false, items: [command, ...HOME_AND_REPORTS] });
+    const receive = async (patch: Record<string, unknown>) => {
+      act(() => listeners.get(SIDEBAR_ID)!(patch));
+      await settle();
+    };
+    const [home, reports] = HOME_AND_REPORTS;
+    act(() => activeEntry().focus());
+
+    await receive({ items: [command, { ...home, hidden: true }, reports], activeItemId: 'reports' });
+    expect(document.activeElement).toBe(activeEntry());
+    expect(activeEntry().textContent).toBe('Reports');
+
+    await receive({ items: [command, { ...home, hidden: true }, { ...reports, hidden: true }], activeItemId: null });
+    const content = document.querySelector<HTMLElement>('.tl-sidebar__content')!;
+    expect(document.activeElement).toBe(content);
+
+    act(() => content.blur());
+    expect(content.hasAttribute('tabindex')).toBe(false);
+  });
 });
 
 describe('the expansion of a group', () => {

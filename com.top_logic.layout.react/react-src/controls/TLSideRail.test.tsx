@@ -211,6 +211,16 @@ describe('the strip', () => {
     expect(await sentCommand(CMD_SHOW_SECTION)).toEqual({ [ARG_NAME]: 'sources' });
   });
 
+  it('gives the focus of the icon of a section that disappears to the one at its place', async () => {
+    await mountRail();
+    act(() => stripItems()[0].focus());
+
+    patch(RAIL_ID, { sections: sections(false, { tasks: { hidden: true } }) });
+
+    await vi.waitFor(() => expect(document.activeElement).toBe(stripItems()[0]));
+    expect(stripItems()).toHaveLength(1);
+  });
+
   it('is left out when it is turned off', async () => {
     await mountRail({ strip: false });
     expect(stripItems()).toEqual([]);
@@ -226,6 +236,17 @@ describe('the column', () => {
     expect(document.getElementById('content-sources')!.closest('[hidden]')).not.toBeNull();
     expect(document.getElementById('content-tasks')!.closest('[hidden]')).toBeNull();
     expect(document.getElementById('content-secret')).toBeNull();
+  });
+
+  it('gives the focus of a section that disappears to the header of the one at its place', async () => {
+    await mountRail();
+    const headers = () => [...column()!.querySelectorAll<HTMLButtonElement>('.tl-side-rail__header')];
+    act(() => headers()[0].focus());
+
+    patch(BODY_ID, { sections: sections(true, { tasks: { hidden: true } }) });
+
+    await vi.waitFor(() => expect(document.activeElement).toBe(headers()[0]));
+    expect(headers().map((header) => header.textContent!.trim())).toEqual(['Sources']);
   });
 
   it('asks the server to toggle a section on a click on its header', async () => {

@@ -1,7 +1,7 @@
 // The wire contract of TLTabBar, checked against the MUI adapter.
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { screen, cleanup, fireEvent } from '@testing-library/react';
+import { act, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { TabBarStateJson } from 'tl-react-bridge';
 import { replacePart } from 'tl-react-bridge';
@@ -204,6 +204,19 @@ describe('TLTabBar as MUI Tabs under the mouse wheel', () => {
 
     expect(fireEvent.wheel(scroller, { deltaY: 120 })).toBe(true);
     expect(scroller.scrollLeft).toBe(0);
+  });
+});
+
+describe('the focus when an MUI tab disappears', () => {
+  it('goes to the selected tab, without any tab to the content', async () => {
+    mountTabBar({ activeTabId: 'a' });
+    act(() => screen.getAllByRole('tab')[0].focus());
+
+    patchState({ tabs: TABS.map(tab => ({ ...tab, hidden: tab.id === 'a' })), activeTabId: 'b' });
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('tab', { selected: true })));
+
+    patchState({ tabs: TABS.map(tab => ({ ...tab, hidden: true })), activeTabId: undefined });
+    await waitFor(() => expect(document.activeElement?.id).toBe(CONTROL_ID + '-panel'));
   });
 });
 

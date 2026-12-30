@@ -125,6 +125,11 @@ A command, a link or a URL does not open a hidden entry. For a hidden tab, the n
 opened; a hidden sidebar item, accordion section or rail section is refused with the message that the view
 is not available, as is a tab while the user sees none. A URL refused this way leaves the display as it is.
 
+When an entry disappears while it, or something in its content, has the keyboard focus, the focus stays in the
+element: it goes to the selected tab, the entry of the page shown in the sidebar, or the header or icon now at the
+place of the section. In a tab bar without a visible tab, and in a sidebar without another entry to open, it goes to
+the content region.
+
 ### The badge of a side rail section
 
 The badge of a section tells something about its content, e.g. how many entries it lists. The badge of a

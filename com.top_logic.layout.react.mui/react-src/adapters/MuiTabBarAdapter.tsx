@@ -1,12 +1,13 @@
 import {
   React, useTLState, useTLCommand, useFill, useWheelScroll, FillBarrier, TLChild, rootClassName, ThemeIcon, StateBadge,
+  asFocusTarget, useEntryFocus,
 } from 'tl-react-bridge';
 import type { ChildDescriptor, TLCellProps, TabBarStateJson } from 'tl-react-bridge';
 import Tabs from '@mui/material/Tabs';
 import Tab from '@mui/material/Tab';
 import type { SxProps, Theme } from '@mui/material/styles';
 
-const { useCallback, useMemo, useState } = React;
+const { useCallback, useMemo, useRef, useState } = React;
 
 /** Command a tab bar sends when another tab is chosen. */
 const CMD_SELECT_TAB = 'selectTab';
@@ -66,6 +67,8 @@ const PANEL_STYLE: React.CSSProperties = {
  * <li>a strip wider than the tab bar scrolls (`variant="scrollable"`), with scroll buttons while
  *     it does; the mouse wheel scrolls it sideways then, as in TLTabBar ({@link useWheelScroll} on
  *     the scroller of the `Tabs`), and never selects a tab;</li>
+ * <li>a tab disappearing while it, or something in its content, has the focus → the selected tab takes
+ *     it, without any tab the content region, as in TLTabBar ({@link useEntryFocus});</li>
  * <li>hidden → the tab bar is not rendered and does not fill; the configured CSS class →
  *     className of the root.</li>
  * </ul>
@@ -114,6 +117,13 @@ const MuiTabBarAdapter: React.FC<TLCellProps> = ({ controlId }) => {
     selectTab(tabs[target].id);
   }, [tabs, selectTab]);
 
+  const rootRef = useRef<HTMLDivElement>(null);
+  const stripRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const entryFocus = useEntryFocus(controlId, rootRef, tabs.map(tab => tab.id), () => tabs.length > 0
+    ? stripRef.current?.querySelector<HTMLElement>('[role="tab"][tabindex="0"]') ?? null
+    : asFocusTarget(panelRef.current));
+
   if (hidden) {
     return null;
   }
@@ -123,9 +133,10 @@ const MuiTabBarAdapter: React.FC<TLCellProps> = ({ controlId }) => {
   const panelId = `${controlId}-panel`;
 
   return (
-    <div id={controlId} className={rootClassName(state, fillClass)} style={ROOT_STYLE}>
+    <div id={controlId} ref={rootRef} className={rootClassName(state, fillClass)} style={ROOT_STYLE} {...entryFocus}>
       {tabs.length > 0 && (
         <Tabs
+          ref={stripRef}
           value={selected}
           onChange={handleChange}
           variant="scrollable"
@@ -155,6 +166,7 @@ const MuiTabBarAdapter: React.FC<TLCellProps> = ({ controlId }) => {
         </Tabs>
       )}
       <div
+        ref={panelRef}
         id={panelId}
         role={tabs.length > 0 ? 'tabpanel' : undefined}
         aria-labelledby={selected === false ? undefined : tabElementId(selected)}

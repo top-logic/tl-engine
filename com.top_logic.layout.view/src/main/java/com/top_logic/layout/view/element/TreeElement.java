@@ -62,7 +62,6 @@ import com.top_logic.layout.view.dnd.DropArguments;
 import com.top_logic.layout.view.model.DisplayedInputs;
 import com.top_logic.layout.view.model.ObservableTreeModel;
 import com.top_logic.layout.view.model.ObservedTypes;
-import com.top_logic.layout.view.model.TreeNodes;
 import com.top_logic.layout.view.model.TreeSelectionBinding;
 import com.top_logic.layout.view.model.TreeSelectionDisplay;
 import com.top_logic.layout.view.table.RowFunction;
@@ -137,6 +136,9 @@ public class TreeElement implements UIElement {
 
 		/** Configuration name for {@link #getSelectable()}. */
 		String SELECTABLE = "selectable";
+
+		/** Configuration name for {@link #getFilter()}. */
+		String FILTER = "filter";
 
 		/** Configuration name for {@link #getNodeContent()}. */
 		String NODE_CONTENT = "nodeContent";
@@ -218,6 +220,35 @@ public class TreeElement implements UIElement {
 		@Name(SELECTION)
 		@Format(ChannelRefFormat.class)
 		ChannelRef getSelection();
+
+		/**
+		 * Optional reference to the input that narrows the tree to the hits of a search.
+		 *
+		 * <p>
+		 * Which nodes are hits is decided by the {@link #getChildren() children} expression, which
+		 * sees the value like that of every other input: it returns those children that match or have
+		 * a match below them. The channel must be one of the {@link #getInputs() inputs}.
+		 * </p>
+		 *
+		 * <p>
+		 * While the channel holds a value - a text that is not blank, a collection with elements, any
+		 * other value but <code>false</code> -, the tree is open completely, so that every hit is
+		 * displayed. A node the user closes meanwhile stays closed until the value changes. Once the
+		 * channel is empty again, the tree is open as it was before the search; a selected node the
+		 * user saw stays visible. A tree without a hit says so in place of its nodes.
+		 * </p>
+		 *
+		 * <p>
+		 * A tree of unbounded depth, declared by {@link #getCanExpandAll()}, is not opened by a search.
+		 * </p>
+		 *
+		 * <pre>
+		 * &lt;tree filter="search" inputs="search"&gt;
+		 * </pre>
+		 */
+		@Name(FILTER)
+		@Format(ChannelRefFormat.class)
+		ChannelRef getFilter();
 
 		/**
 		 * Whether a node can be selected: an expression over the object of the node.
@@ -443,6 +474,12 @@ public class TreeElement implements UIElement {
 
 		_functions = new TreeFunctions(context, config);
 
+		ChannelRef filter = config.getFilter();
+		if (filter != null && config.getInputs().stream().noneMatch(input -> filter.equals(input.getChannel()))) {
+			context.error("The '" + Config.FILTER + "' of a <tree> must be one of its '" + Config.INPUTS
+				+ "', but '" + filter + "' is not.");
+		}
+
 		_selectable = RowFunction.selectable(context, config, Config.SELECTABLE);
 
 		_nodeContentProvider = context.getInstance(config.getNodeContent());
@@ -496,7 +533,8 @@ public class TreeElement implements UIElement {
 		TreeBuilder<DefaultTreeUINode> builder = _functions.builder(inputChannels);
 		DefaultTreeUINodeModel treeModel = _functions.treeModel(builder, inputChannels);
 		int initialExpansionDepth = _config.getInitialExpansionDepth();
-		TreeNodes.openToDepth(treeModel.getRoot(), initialExpansionDepth, Set.of());
+		ViewChannel filter = _config.getFilter() == null ? null : context.resolveChannel(_config.getFilter());
+		ObservableTreeModel.openInitially(treeModel.getRoot(), initialExpansionDepth, valueOf(filter));
 
 		// 4. Create the selection model for the configured selection mode.
 		SelectionMode selectionMode = _config.getSelectionMode();
@@ -517,7 +555,7 @@ public class TreeElement implements UIElement {
 		//    the channel has).
 		Function<Object, Object> parentFunction = _functions.parentFunction(inputChannels);
 		Set<TLStructuredType> observedTypes = ObservedTypes.resolve(_config.getObservedTypes());
-		SelectableDisplay display = new SelectableDisplay(ObservableTreeModel.Display.of(treeControl));
+		TreeDisplay display = new TreeDisplay(treeControl, filter);
 		ObservableTreeModel observableModel = new ObservableTreeModel(
 			display,
 			treeModel,
@@ -526,7 +564,7 @@ public class TreeElement implements UIElement {
 			parentFunction,
 			observedTypes,
 			inputChannels
-		).withInitialExpansionDepth(initialExpansionDepth).withDisplayedInputs(displayedInputs);
+		).withInitialExpansionDepth(initialExpansionDepth).withFilter(filter).withDisplayedInputs(displayedInputs);
 
 		// 7. Wire the selection channel, which the tree reads as well as writes. The node of an
 		//    object read from it is looked for in the tree displayed now, which is another one after
@@ -586,20 +624,37 @@ public class TreeElement implements UIElement {
 		return selectable == null ? null : node -> selectable.test(TreeFunctions.businessObject(node));
 	}
 
+	private static Object valueOf(ViewChannel channel) {
+		return channel == null ? null : channel.get();
+	}
+
 	/**
-	 * The display of the tree, which lets the selection follow a change of its nodes: a node may be
-	 * locked or unlocked by it, see {@link Config#getSelectable()}.
+	 * The display of the tree, which lets the selection follow a change of its nodes - a node may be
+	 * locked or unlocked by it, see {@link Config#getSelectable()} - and tells the control whether the
+	 * displayed tree is narrowed by its {@link Config#getFilter() filter}.
 	 */
-	private static final class SelectableDisplay implements ObservableTreeModel.Display {
+	private static final class TreeDisplay implements ObservableTreeModel.Display {
+
+		private final ReactTreeControl _control;
 
 		private final ObservableTreeModel.Display _tree;
+
+		/** The channel of the {@link Config#getFilter() filter}, {@code null} without one. */
+		private final ViewChannel _filter;
 
 		private Runnable _selectabilityListener = () -> {
 			// Nothing depends on which nodes can be selected.
 		};
 
-		SelectableDisplay(ObservableTreeModel.Display tree) {
-			_tree = tree;
+		TreeDisplay(ReactTreeControl control, ViewChannel filter) {
+			_control = control;
+			_tree = ObservableTreeModel.Display.of(control);
+			_filter = filter;
+			updateFiltered();
+		}
+
+		private void updateFiltered() {
+			_control.setFiltered(ObservableTreeModel.isFiltering(valueOf(_filter)));
 		}
 
 		/**
@@ -629,6 +684,7 @@ public class TreeElement implements UIElement {
 		@Override
 		public void treeReplaced(DefaultTreeUINodeModel treeModel, List<DefaultTreeUINode> opened,
 				boolean rootChanged) {
+			updateFiltered();
 			_tree.treeReplaced(treeModel, opened, rootChanged);
 		}
 	}

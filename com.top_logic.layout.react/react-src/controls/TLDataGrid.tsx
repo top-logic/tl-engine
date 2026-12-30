@@ -46,6 +46,18 @@ const GRID_CARD_SELECTOR = [
 /** The word of `data-tl-state` of a card that cannot be selected. */
 const CARD_LOCKED = 'locked';
 
+/** The column sizing making a column as wide as its content (ColumnSizing.CONTENT). */
+const SIZING_CONTENT = 'content';
+
+/**
+ * The gap between two columns and the bounds of a column sharing the available width, the same as the
+ * columns of a grid without rows have in the design system (data-grid.css); the column template of a
+ * grid with rows is made of them. Kept equal to the stylesheet by a test of the package
+ * (engine-classes.test.mjs).
+ */
+const COLUMN_GAP = 'var(--tl-space-md)';
+const COLUMN_FILL = 'minmax(var(--tl-size-12), var(--tl-size-13))';
+
 /** A card as the server describes it. */
 interface CardDescriptor {
   /** Stable key of the card, kept while its object is displayed. */
@@ -71,6 +83,9 @@ interface ColumnDescriptor {
 
   /** The number of cards in the column, over all rows. */
   count: number;
+
+  /** The width of the column in pixels; absent where the column sizing of the grid decides. */
+  width?: number;
 
   /** The cards of the column, in display order; in a grid without rows only. */
   cards?: CardDescriptor[];
@@ -242,6 +257,24 @@ function keyboardDrop(
   }
 }
 
+/**
+ * The column template (`grid-template-columns`) all rows of a grid with rows share: a track per
+ * column, a track for the gap between two of them, and a last track taking the width the columns
+ * leave, so that the header of a row spans the whole width. The gaps are tracks because a gap of the
+ * grid would also stand before the last track.
+ */
+function columnTemplate(columns: readonly ColumnDescriptor[], sizing: string): string {
+  const tracks = columns.map((column) => (column.width != null
+    ? `${column.width}px`
+    : (sizing === SIZING_CONTENT ? 'max-content' : COLUMN_FILL)));
+  return [tracks.join(` ${COLUMN_GAP} `), 'minmax(0, 1fr)'].filter(Boolean).join(' ');
+}
+
+/** The place of the column with the given index in the {@link columnTemplate}. */
+function columnPlace(index: number): React.CSSProperties {
+  return { gridColumn: 2 * index + 1 };
+}
+
 /** Fills the placeholders {0}, {1}, ... of a translated text. */
 function format(template: string, ...args: string[]): string {
   return template.replace(/\{(\d+)\}/g, (placeholder, index: string) => args[Number(index)] ?? placeholder);
@@ -256,6 +289,12 @@ interface GridCellProps {
    * by the header. Otherwise it is a cell of a row, below the headers of its column and its row.
    */
   header?: React.ReactNode;
+
+  /** How wide the column of a grid without rows is: a modifier of its class, and its width. */
+  sizing?: { modifier: string; style?: React.CSSProperties };
+
+  /** The place of the cell of a grid with rows in its row. */
+  place?: React.CSSProperties;
 
   /** The IDs of the labels naming the card list. */
   labelledBy: string;
@@ -313,7 +352,7 @@ function revealFocusedCard(card: Element) {
  * among any options (useOptionSelection).
  */
 const GridCellView: React.FC<GridCellProps> = ({
-  cell, header, labelledBy, selected, multiSelect, dragEnabled, select, cellState, cardState,
+  cell, header, sizing, place, labelledBy, selected, multiSelect, dragEnabled, select, cellState, cardState,
   onCardDragStart, onCardDragEnd, onCellDragOver, onCellDrop, onMoveKey,
 }) => {
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -371,7 +410,8 @@ const GridCellView: React.FC<GridCellProps> = ({
   };
   if (header !== undefined) {
     return (
-      <section className="tl-data-grid__column" aria-labelledby={labelledBy} data-tl-state={cellState}
+      <section className={'tl-data-grid__column' + (sizing?.modifier ?? '')} style={sizing?.style}
+        aria-labelledby={labelledBy} data-tl-state={cellState}
         data-drop-cell={cell.key} {...dropHandlers}>
         {header}
         {list}
@@ -379,21 +419,45 @@ const GridCellView: React.FC<GridCellProps> = ({
     );
   }
   return (
-    <div className="tl-data-grid__cell" data-tl-state={cellState} data-drop-cell={cell.key} {...dropHandlers}>
+    <div className="tl-data-grid__cell" style={place} data-tl-state={cellState} data-drop-cell={cell.key}
+      {...dropHandlers}>
       {list}
     </div>
   );
 };
 
-/** The header of a column or a row: its label and the number of its cards. */
-const GridHeader: React.FC<{ className: string; labelId: string; label: string; count: number }> = ({
-  className, labelId, label, count,
-}) => {
+/** The header of a column or a row, see {@link GridHeader}. */
+interface GridHeaderProps {
+  className: string;
+
+  /** The ID the cells and rows refer to the label by. */
+  labelId: string;
+
+  label: string;
+
+  /** The number of cards, `null` for a header without it. */
+  count: number | null;
+
+  /** Whether the header is displayed. */
+  visible: boolean;
+
+  /** The place of the header of a column in a grid with rows. */
+  place?: React.CSSProperties;
+}
+
+/**
+ * The header of a column or a row: its label and the number of its cards. Of a header that is not
+ * displayed, the label stays in the document, visually hidden: the cells and rows are named by it.
+ */
+const GridHeader: React.FC<GridHeaderProps> = ({ className, labelId, label, count, visible, place }) => {
   const Badge = usePart('Badge');
+  if (!visible) {
+    return <span id={labelId} className="tl-visually-hidden">{label}</span>;
+  }
   return (
-    <header className={className + ' tl-type-body-strong'}>
+    <header className={className + ' tl-type-body-strong'} style={place}>
       <span id={labelId} className="tl-data-grid__label">{label}</span>
-      <Badge content={String(count)} />
+      {count !== null && <Badge content={String(count)} />}
     </header>
   );
 };
@@ -405,6 +469,10 @@ const GridHeader: React.FC<{ className: string; labelId: string; label: string; 
  * - columns: ColumnDescriptor[] - the columns, in display order
  * - rows: RowDescriptor[] - the rows, in display order; empty for a grid without rows, whose
  *   columns hold the cards
+ * - showCounts, showColumnHeaders, showRowHeaders: boolean - whether the headers show the number of
+ *   cards, and whether the headers of the columns and rows are displayed; without the state they are
+ * - columnSizing: "fill" | "content" - whether the columns without a width of their own share the
+ *   available width or are as wide as their content
  * - selected: string[] - the keys of the selected cards
  * - multiSelect: boolean - whether several cards may be selected
  * - dragEnabled: boolean, dragKind: string | null - whether cards are dragged, and the kind of such a
@@ -418,7 +486,9 @@ const GridHeader: React.FC<{ className: string; labelId: string; label: string; 
  * Without rows, the columns are placed side by side and scroll horizontally where they do not fit;
  * each column scrolls its cards vertically. With rows, the headers of the columns stand once on
  * top, and each row below them is a header across the grid above the row's cells, one per column;
- * the rows scroll as a whole. The cards of a cell - a column without rows - are the options of a
+ * the rows scroll as a whole. The headers and the cells of all rows share the columns of one grid
+ * ({@link columnTemplate}), so that they stand on top of each other also where a column is as wide as
+ * its content. The cards of a cell - a column without rows - are the options of a
  * list box with one tab stop; the arrow keys move the focus among them. A card is selected by a
  * click or by Enter / Space while it has the focus; a click on an interactive element inside the
  * card is left to that element. With `Ctrl` (or `Cmd`) the card is toggled instead, with `Shift`
@@ -462,6 +532,10 @@ const TLDataGrid: React.FC<TLCellProps> = ({ controlId }) => {
   const dropAcceptsAny = (state.dropAcceptsAny as boolean) ?? false;
   const dropAccepts = (state.dropAccepts as string[]) ?? [];
   const reorder = state.reorder === true;
+  const showCounts = state.showCounts !== false;
+  const showColumnHeaders = state.showColumnHeaders !== false;
+  const showRowHeaders = state.showRowHeaders !== false;
+  const columnSizing = (state.columnSizing as string | undefined) ?? 'fill';
   const dropVerdicts = (state.dropVerdicts as Record<string, DropVerdict>) ?? {};
 
   // The cells of the grid, by row and column; without rows, a single row of the columns.
@@ -722,7 +796,11 @@ const TLDataGrid: React.FC<TLCellProps> = ({ controlId }) => {
   }, [grid, controlId, dragEnabled, dragKind, dropAcceptsAny, dropAccepts, reorder, selected, sendCommand]);
 
   /** The cell view of the given cell. */
-  const renderCell = (cell: GridCell, labelledBy: string, header?: React.ReactNode) => {
+  const renderCell = (
+    cell: GridCell,
+    labelledBy: string,
+    layout: Pick<GridCellProps, 'header' | 'sizing' | 'place'>,
+  ) => {
     const hovered = dropState !== null && dropState.cell === cell.key ? dropState : null;
     // The cell under the drag is marked as the target whenever it takes the drop, or as refusing
     // it; where the card lands beside another one, the insertion line at that card shows it in
@@ -735,7 +813,7 @@ const TLDataGrid: React.FC<TLCellProps> = ({ controlId }) => {
       <GridCellView
         key={cell.key}
         cell={cell}
-        header={header}
+        {...layout}
         labelledBy={labelledBy}
         selected={selected}
         multiSelect={multiSelect}
@@ -759,6 +837,19 @@ const TLDataGrid: React.FC<TLCellProps> = ({ controlId }) => {
 
   const labelId = (key: string) => `${controlId}-${key}`;
 
+  const columnHeader = (column: ColumnDescriptor, place?: React.CSSProperties) => (
+    <GridHeader key={column.key} className="tl-data-grid__header" labelId={labelId(column.key)}
+      label={column.label} count={showCounts ? column.count : null} visible={showColumnHeaders} place={place} />
+  );
+
+  /** How wide the given column of a grid without rows is. */
+  const sizingOf = (column: ColumnDescriptor): GridCellProps['sizing'] => {
+    if (column.width != null) {
+      return { modifier: ' tl-data-grid__column--fixed', style: { width: column.width } };
+    }
+    return columnSizing === SIZING_CONTENT ? { modifier: ' tl-data-grid__column--content' } : undefined;
+  };
+
   return (
     <div id={controlId} ref={rootRef} className={rootClassName(state, 'tl-data-grid', fillClass)}
       data-tl-state={fileDrop.rootState}
@@ -776,27 +867,26 @@ const TLDataGrid: React.FC<TLCellProps> = ({ controlId }) => {
         <DropHint reason={dropVerdict.reason} start={hintAnchorRef.current} moveRef={hintMoveRef} />
       )}
       {hasRows ? (
-        <div className="tl-data-grid__rows">
-          <div className="tl-data-grid__heads">
-            {columns.map((column) => (
-              <GridHeader key={column.key} className="tl-data-grid__header" labelId={labelId(column.key)}
-                label={column.label} count={column.count} />
-            ))}
-          </div>
+        <div className="tl-data-grid__rows" style={{ gridTemplateColumns: columnTemplate(columns, columnSizing) }}>
+          {showColumnHeaders ? (
+            <div className="tl-data-grid__heads">
+              {columns.map((column, c) => columnHeader(column, columnPlace(c)))}
+            </div>
+          ) : columns.map((column) => columnHeader(column))}
           {rows.map((row, r) => (
             <section key={row.key} className="tl-data-grid__row" aria-labelledby={labelId(row.key)}>
               <GridHeader className="tl-data-grid__row-header" labelId={labelId(row.key)} label={row.label}
-                count={row.count} />
+                count={showCounts ? row.count : null} visible={showRowHeaders} />
               <div className="tl-data-grid__cells">
                 {grid[r].map((cell, c) => renderCell(cell,
-                  columns[c] ? labelId(columns[c].key) + ' ' + labelId(row.key) : labelId(row.key)))}
+                  columns[c] ? labelId(columns[c].key) + ' ' + labelId(row.key) : labelId(row.key),
+                  { place: columnPlace(c) }))}
               </div>
             </section>
           ))}
         </div>
       ) : columns.map((column, c) => renderCell(grid[0][c], labelId(column.key),
-        <GridHeader className="tl-data-grid__header" labelId={labelId(column.key)} label={column.label}
-          count={column.count} />))}
+        { header: columnHeader(column), sizing: sizingOf(column) }))}
       <div className="tl-data-grid__live tl-visually-hidden" role="status">{announcement}</div>
     </div>
   );

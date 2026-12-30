@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The values of the parameters in a grid without rows, one list of cards per column. The columns have
+	the same widths as in the grids with rows; the headers show no number of cards.
+-->
+<view>
+	<channels>
+		<channel name="table"
+			init="all(`demo.parameters:ParameterTable`).firstElement()"
+			type="demo.parameters:ParameterTable"
+		/>
+	</channels>
+	<panel>
+		<title>
+			<en>Values by column</en>
+			<de>Werte nach Spalten</de>
+		</title>
+		<inset>
+			<text>
+				<label>
+					<en>The values in a grid without rows: one list of cards per column, with the same widths.</en>
+					<de>Die Werte in einem Raster ohne Zeilen: je Spalte eine Liste von Karten, in denselben Breiten.</de>
+				</label>
+			</text>
+		</inset>
+		<data-grid
+			column="$value.get(`demo.parameters:ParameterValue#column`)"
+			column-sizing="content"
+			columns="$table.get(`demo.parameters:ParameterTable#columns`)"
+			element-as="value"
+			element-channel="value"
+			inputs="table"
+			items="$table.get(`demo.parameters:ParameterTable#parameters`).map(p -> $p.get(`demo.parameters:Parameter#values`)).flatten()"
+			observed-types="demo.parameters:ParameterTable, demo.parameters:ParameterColumn, demo.parameters:Parameter, demo.parameters:ParameterValue"
+			show-counts="false"
+		>
+			<column-width>$column.get(`demo.parameters:ParameterColumn#width`)</column-width>
+			<card>
+				<view-ref view="demo/parameter-grid/value-card.view.xml">
+					<bind
+						channel="parameterValue"
+						to="value"
+					/>
+				</view-ref>
+			</card>
+		</data-grid>
+	</panel>
+</view>

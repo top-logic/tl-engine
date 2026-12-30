@@ -100,7 +100,8 @@ import de.haumacher.msgbuf.data.DataObject;
  * </p>
  * <ul>
  * <li>{@link #COLUMNS}: the columns, each a map of {@link #COLUMN_KEY}, {@link #COLUMN_LABEL} and
- * {@link #COLUMN_COUNT} (the number of cards in the column, over all rows). In a grid without rows,
+ * {@link #COLUMN_COUNT} (the number of cards in the column, over all rows), and {@link #COLUMN_WIDTH}
+ * for a column with a width of its own. In a grid without rows,
  * a column also holds its cards under {@link #COLUMN_CARDS}, a list of maps of {@link #CARD_KEY} and
  * {@link #CARD_CONTENT} (the card's child control), and {@link #CARD_LOCKED} for a card that cannot
  * be selected.</li>
@@ -108,6 +109,10 @@ import de.haumacher.msgbuf.data.DataObject;
  * {@link #ROW_KEY}, {@link #ROW_LABEL}, {@link #ROW_COUNT} and {@link #ROW_CELLS}, the latter a
  * list of the row's cells in the order of the {@link #COLUMNS}, each a map of {@link #CELL_KEY} and
  * {@link #CELL_CARDS}, the cards as in a column of a grid without rows.</li>
+ * <li>{@link #SHOW_COUNTS}, {@link #SHOW_COLUMN_HEADERS}, {@link #SHOW_ROW_HEADERS}: whether the
+ * headers show the number of cards, and whether the headers of the columns and of the rows are
+ * displayed at all; {@link #COLUMN_SIZING}: how wide the columns without a {@link #COLUMN_WIDTH}
+ * are.</li>
  * <li>{@link #SELECTED}: the keys of the displayed selected cards.</li>
  * <li>{@link #MULTI_SELECT}: whether several cards may be selected.</li>
  * <li>{@link #DRAG_ENABLED}, {@link #DRAG_KIND}: whether cards are dragged, and the kind of such a
@@ -162,6 +167,21 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 	/** State key telling the client whether several cards may be selected. */
 	public static final String MULTI_SELECT = "multiSelect";
 
+	/** State key telling the client whether the headers show the number of cards. */
+	public static final String SHOW_COUNTS = "showCounts";
+
+	/** State key telling the client whether the headers of the columns are displayed. */
+	public static final String SHOW_COLUMN_HEADERS = "showColumnHeaders";
+
+	/** State key telling the client whether the headers of the rows are displayed. */
+	public static final String SHOW_ROW_HEADERS = "showRowHeaders";
+
+	/**
+	 * State key of the {@link ColumnSizing#getExternalName() name} of the {@link ColumnSizing} of the
+	 * columns without a {@link #COLUMN_WIDTH}.
+	 */
+	public static final String COLUMN_SIZING = "columnSizing";
+
 	/** Key of a column descriptor holding the column's stable key. */
 	public static final String COLUMN_KEY = "key";
 
@@ -170,6 +190,12 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 
 	/** Key of a column descriptor holding the number of cards in the column. */
 	public static final String COLUMN_COUNT = "count";
+
+	/**
+	 * Key of a column descriptor holding the width of the column in pixels, absent for a column whose
+	 * width the {@link #COLUMN_SIZING} decides.
+	 */
+	public static final String COLUMN_WIDTH = "width";
 
 	/** Key of a column descriptor holding the list of card descriptors, in a grid without rows. */
 	public static final String COLUMN_CARDS = "cards";
@@ -258,11 +284,20 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 	 *        value is displayed.
 	 * @param label
 	 *        The label displayed in the column's header.
+	 * @param width
+	 *        The width of the column in pixels, {@code null} for a column whose width the
+	 *        {@link ReactDataGridControl#setColumnSizing(ColumnSizing) column sizing} decides.
 	 * @param cards
 	 *        The cards of the column, in display order.
 	 */
-	public record Column(Object value, String label, List<Card> cards) {
-		// Pure data.
+	public record Column(Object value, String label, Double width, List<Card> cards) {
+
+		/**
+		 * Creates a {@link Column} without a width of its own.
+		 */
+		public Column(Object value, String label, List<Card> cards) {
+			this(value, label, null, cards);
+		}
 	}
 
 	/**
@@ -273,9 +308,18 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 	 *        value is displayed.
 	 * @param label
 	 *        The label displayed in the column's header.
+	 * @param width
+	 *        The width of the column in pixels, {@code null} for a column whose width the
+	 *        {@link ReactDataGridControl#setColumnSizing(ColumnSizing) column sizing} decides.
 	 */
-	public record ColumnHeader(Object value, String label) {
-		// Pure data.
+	public record ColumnHeader(Object value, String label, Double width) {
+
+		/**
+		 * Creates a {@link ColumnHeader} of a column without a width of its own.
+		 */
+		public ColumnHeader(Object value, String label) {
+			this(value, label, null);
+		}
 	}
 
 	/**
@@ -486,6 +530,10 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 		putState(ROWS, List.of());
 		putState(SELECTED, List.of());
 		putState(MULTI_SELECT, Boolean.FALSE);
+		setShowCounts(true);
+		setShowColumnHeaders(true);
+		setShowRowHeaders(true);
+		setColumnSizing(ColumnSizing.FILL);
 		putState(DRAG_ENABLED, Boolean.FALSE);
 		putState(DROP_ACCEPTS_ANY, Boolean.FALSE);
 		putState(DROP_ACCEPTS, List.of());
@@ -509,7 +557,7 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 		List<ColumnHeader> headers = new ArrayList<>(columns.size());
 		List<List<Card>> cells = new ArrayList<>(columns.size());
 		for (Column column : columns) {
-			headers.add(new ColumnHeader(column.value(), column.label()));
+			headers.add(new ColumnHeader(column.value(), column.label(), column.width()));
 			cells.add(column.cards());
 		}
 		_columns = List.copyOf(headers);
@@ -543,6 +591,46 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 		_rows = List.copyOf(rows);
 		_hasRows = true;
 		pushGrid();
+	}
+
+	/**
+	 * Sets whether the headers of the columns and rows show the number of their cards, which they do
+	 * by default.
+	 */
+	public void setShowCounts(boolean showCounts) {
+		putState(SHOW_COUNTS, Boolean.valueOf(showCounts));
+	}
+
+	/**
+	 * Sets whether the headers of the columns are displayed, which they are by default.
+	 *
+	 * <p>
+	 * The labels of the columns stay available to a screen reader, which names the cells by them.
+	 * </p>
+	 */
+	public void setShowColumnHeaders(boolean showColumnHeaders) {
+		putState(SHOW_COLUMN_HEADERS, Boolean.valueOf(showColumnHeaders));
+	}
+
+	/**
+	 * Sets whether the headers of the rows are displayed, which they are by default. Without effect in
+	 * a grid without rows.
+	 *
+	 * <p>
+	 * The labels of the rows stay available to a screen reader, which names the rows and cells by
+	 * them.
+	 * </p>
+	 */
+	public void setShowRowHeaders(boolean showRowHeaders) {
+		putState(SHOW_ROW_HEADERS, Boolean.valueOf(showRowHeaders));
+	}
+
+	/**
+	 * Sets how wide the columns are that have no {@link ColumnHeader#width() width} of their own;
+	 * {@link ColumnSizing#FILL} by default.
+	 */
+	public void setColumnSizing(ColumnSizing columnSizing) {
+		putState(COLUMN_SIZING, columnSizing.getExternalName());
 	}
 
 	/**
@@ -615,6 +703,9 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 			columnDescriptor.put(COLUMN_KEY, _columnKeys.idOf(column.value()));
 			columnDescriptor.put(COLUMN_LABEL, column.label());
 			columnDescriptor.put(COLUMN_COUNT, Integer.valueOf(columnCounts[n]));
+			if (column.width() != null) {
+				columnDescriptor.put(COLUMN_WIDTH, column.width());
+			}
 			if (!_hasRows) {
 				columnDescriptor.put(COLUMN_CARDS, columnCards.get(n));
 			}
@@ -1387,11 +1478,14 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 
 	/**
 	 * The answer to a drop probe names a card by its client key and is only of use to the client
-	 * rendering the drag, so it is left out of the headless projection.
+	 * rendering the drag, so it is left out of the headless projection. So is how the headers and the
+	 * columns are drawn: the projection names the columns and rows whether their headers are displayed
+	 * or not.
 	 */
 	@Override
 	protected Set<String> scriptingPresentationKeys() {
-		return presentationKeys(super.scriptingPresentationKeys(), DROP_VERDICTS, FILE_DROP_VERDICTS);
+		return presentationKeys(super.scriptingPresentationKeys(), DROP_VERDICTS, FILE_DROP_VERDICTS,
+			SHOW_COUNTS, SHOW_COLUMN_HEADERS, SHOW_ROW_HEADERS, COLUMN_SIZING);
 	}
 
 }

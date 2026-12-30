@@ -9,9 +9,12 @@ Bild passen will, liest die Tokens.
 
 | Schlüssel | Typ | Bedeutung |
 |---|---|---|
-| `columns[]` | Liste | je Spalte `key`, `label`, `count` (Karten über alle Zeilen); ohne Zeilen auch `cards[]` (je Karte `key`, `content`, `draggable`, `locked`) |
+| `columns[]` | Liste | je Spalte `key`, `label`, `count` (Karten über alle Zeilen), `width` (Breite in Pixeln, nur an einer Spalte mit eigener Breite); ohne Zeilen auch `cards[]` (je Karte `key`, `content`, `draggable`, `locked`) |
 | `rows[]` | Liste | je Zeile `key`, `label`, `count` und `cells[]` in der Folge der Spalten (je Zelle `key` und `cards[]`); leer ohne Zeilen |
 | `cards[].locked` | boolean | Die Karte lässt sich nicht auswählen (`<selectable>` am `<data-grid>`): `data-tl-state~="locked"`, kein `aria-selected`; fehlt an jeder anderen Karte. |
+| `showCounts` | boolean | die Köpfe zeigen die Anzahl der Karten (Standard) |
+| `showColumnHeaders`, `showRowHeaders` | boolean | die Köpfe der Spalten bzw. Zeilen stehen da (Standard); `showRowHeaders` wirkt nur mit Zeilen |
+| `columnSizing` | string | Breite der Spalten ohne `width`: `fill` (Standard) teilt die verfügbare Breite auf, `content` macht jede so breit wie ihren Inhalt |
 | `selected` | Liste | die Schlüssel der gewählten Karten: `aria-selected="true"` |
 | `multiSelect` | boolean | mehrere Karten wählbar: `aria-multiselectable="true"` an der Karten-Liste |
 | `dragEnabled`, `dragKind` | boolean, string | Karten lassen sich ziehen; die Art der Nutzlast |
@@ -55,9 +58,10 @@ fokussiert, rollt nicht: das Rollen schöbe vor dem Ziehen eine andere Karte unt
 | Spalte (ohne Zeilen) | `section` mit `tl-data-grid__column`, Name über `aria-labelledby` auf `tl-data-grid__label` |
 | Zeile | `section` mit `tl-data-grid__row`, Name über `aria-labelledby` auf das `tl-data-grid__label` ihres Kopfs |
 | Zelle | `tl-data-grid__cell`; ihre Karten-Liste heißt nach Spalte und Zeile (`aria-labelledby` auf beide Beschriftungen) |
+| Beschriftung ohne Kopf | statt des Kopfs das `span` der Beschriftung mit `tl-visually-hidden`: Spalten, Zeilen und Zellen verweisen weiter mit `aria-labelledby` darauf |
 | Karten-Liste | `tl-data-grid__cards` mit `role="listbox"`, Name über `aria-labelledby`, `aria-multiselectable` bei `multiSelect` |
 | Karte | `tl-item` mit `tl-data-grid__card`, `role="option"`, `aria-selected` (nicht an einer gesperrten Karte); gewählt mit `tl-item__check` (`aria-hidden`), Markup wie `useItems` |
-| Zähler | `tl-badge` (Part `Badge`) mit `tl-type-label-strong tl-nums` im Kopf |
+| Zähler | `tl-badge` (Part `Badge`) mit `tl-type-label-strong tl-nums` im Kopf; fehlt ohne `showCounts` |
 | Ansage | `tl-data-grid__live` mit `tl-visually-hidden`, `role="status"` |
 | Grund einer Ablehnung | `tl-popover` mit `tl-drop-hint`, `role="status"` (`DropHint`, `drag.contract.md`) |
 
@@ -69,11 +73,13 @@ nicht und beginnt kein Ziehen.
 | Klasse | Element |
 |---|---|
 | `tl-data-grid` | die Wurzel: Spalten nebeneinander, rollt waagerecht |
-| `tl-data-grid__rows` | mit Zeilen das einzige Kind der Wurzel neben der Ansage: Spaltenköpfe und Zeilen untereinander im Abstand `--tl-space-md`; rollt als Ganzes |
+| `tl-data-grid__rows` | mit Zeilen das einzige Kind der Wurzel neben der Ansage: Spaltenköpfe und Zeilen untereinander im Abstand `--tl-space-md`; rollt als Ganzes. Ihr Raster gibt allen Zeilen die Spalten vor, siehe unten |
 | `tl-data-grid__column` | eine Spalte ohne Zeilen, `section`; Breite von `--tl-size-12` bis `--tl-size-13` |
-| `tl-data-grid__heads` | mit Zeilen: die Spaltenköpfe, einmal oben; Spalten von `--tl-size-12` bis `--tl-size-13`, die sich die Breite teilen; gerollt wird erst, wenn sie in `--tl-size-12` nicht mehr passen |
+| `tl-data-grid__column--fixed` | an einer Spalte ohne Zeilen mit eigener Breite: genau `width` (inline gesetzt, ein Datenwert) |
+| `tl-data-grid__column--content` | an einer Spalte ohne Zeilen bei `content`: so breit wie ihr Inhalt |
+| `tl-data-grid__heads` | mit Zeilen: die Spaltenköpfe, einmal oben, in den Spalten des gemeinsamen Rasters (`subgrid`); fehlt ohne Spaltenköpfe |
 | `tl-data-grid__header` | der Kopf der Spalte: Beschriftung und Zähler, `tl-type-body-strong` |
-| `tl-data-grid__row` | eine Zeile, `section`: ihr Kopf und darunter ihre Zellen; so breit wie die Spaltenköpfe |
+| `tl-data-grid__row` | eine Zeile, `section`: ihr Kopf und darunter ihre Zellen, in den Spalten des gemeinsamen Rasters (`subgrid`) |
 | `tl-data-grid__cells` | die Zellen einer Zeile, in denselben Spalten wie die Spaltenköpfe |
 | `tl-data-grid__row-header` | der Kopf der Zeile über alle Spalten: Beschriftung und Zähler, `tl-type-body-strong` |
 | `tl-data-grid__cell` | eine Zelle: die Mulde der Spalte in der Zeile; leer mindestens `--tl-size-control` hoch |
@@ -81,6 +87,13 @@ nicht und beginnt kein Ziehen.
 | `tl-data-grid__cards` | die Karten-Liste; rollt ohne Zeilen senkrecht, in einer Zelle wächst sie mit |
 | `tl-data-grid__card` | die Karte, am `tl-item`: Fläche, Rand und Innenabstand der Karte |
 | `tl-data-grid__live` | der Live-Bereich der Ansage, mit `tl-visually-hidden` |
+
+**Die Spalten mit Zeilen** setzt das Control inline an `tl-data-grid__rows` (`grid-template-columns`), denn sie sind
+Datenwerte: je Spalte eine Spur — `--tl-size-12` bis `--tl-size-13`, ihre `width` in Pixeln oder bei `content`
+`max-content` —, zwischen zwei Spalten eine Spur `--tl-space-md` als Abstand und am Ende eine Spur für den Rest der
+Breite, die der Zeilenkopf mit überspannt. Kopf und Zelle einer Spalte stehen inline in ihrer Spur (`grid-column`). So
+stehen sie in allen Zeilen übereinander, auch wo der Inhalt die Breite bestimmt. Gerollt wird erst, wenn die Spalten in
+ihrer Mindestbreite nicht mehr passen.
 
 Die Schrift setzen die Typo-Klassen im TSX; `data-grid.css` setzt keine.
 

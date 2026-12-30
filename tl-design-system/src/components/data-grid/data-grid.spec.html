@@ -13,6 +13,13 @@
 <style>
   /* Das Raster füllt seinen Behälter; im Specimen begrenzt ihn die Seite. */
   .spec-data-grid { height: 26rem; }
+  /* Spalten, Plätze und Breite setzt das Control inline, denn sie sind Datenwerte (Vertrag, Klassen). */
+  .spec-columns-fill { grid-template-columns: minmax(var(--tl-size-12), var(--tl-size-13)) var(--tl-space-md) minmax(var(--tl-size-12), var(--tl-size-13)) var(--tl-space-md) minmax(var(--tl-size-12), var(--tl-size-13)) minmax(0, 1fr); }
+  .spec-columns-widths { grid-template-columns: max-content var(--tl-space-md) 160px var(--tl-space-md) 110px minmax(0, 1fr); }
+  .spec-place-1 { grid-column: 1; }
+  .spec-place-3 { grid-column: 3; }
+  .spec-place-5 { grid-column: 5; }
+  .spec-width { width: 160px; }
   /* Der Ablehnungshinweis steht in TLDataGrid am Zeiger (bridge/popover.ts, position fixed); hier im Fluss. */
   .spec-hint { position: static; display: inline-block; }
 </style>
@@ -125,17 +132,17 @@
   </section>
   <section class="specimen__panel"><p class="tl-type-heading-sm">Mit Zeilen: Spaltenköpfe einmal oben, je Zeile ein Kopf über die ganze Breite und darunter je Spalte eine Zelle; die Karten-Liste je Zelle ist ein Tab-Halt, eine leere Zelle bleibt Ablageziel (hier hervorgehoben)</p>
     <div class="tl-data-grid spec-data-grid">
-      <div class="tl-data-grid__rows">
+      <div class="tl-data-grid__rows spec-columns-fill">
         <div class="tl-data-grid__heads">
-          <header class="tl-data-grid__header tl-type-body-strong">
+          <header class="tl-data-grid__header tl-type-body-strong spec-place-1">
             <span id="r-open" class="tl-data-grid__label">Offen</span>
             <span class="tl-badge tl-type-label-strong tl-nums">2</span>
           </header>
-          <header class="tl-data-grid__header tl-type-body-strong">
+          <header class="tl-data-grid__header tl-type-body-strong spec-place-3">
             <span id="r-doing" class="tl-data-grid__label">In Bearbeitung</span>
             <span class="tl-badge tl-type-label-strong tl-nums">2</span>
           </header>
-          <header class="tl-data-grid__header tl-type-body-strong">
+          <header class="tl-data-grid__header tl-type-body-strong spec-place-5">
             <span id="r-done" class="tl-data-grid__label">Geschlossen</span>
             <span class="tl-badge tl-type-label-strong tl-nums">1</span>
           </header>
@@ -146,7 +153,7 @@
             <span class="tl-badge tl-type-label-strong tl-nums">3</span>
           </header>
           <div class="tl-data-grid__cells">
-            <div class="tl-data-grid__cell">
+            <div class="tl-data-grid__cell spec-place-1">
               <div class="tl-data-grid__cards" role="listbox" aria-labelledby="r-open r-ui">
                 <div class="tl-item tl-data-grid__card" role="option" aria-selected="true" tabindex="0" draggable="true">
                   <span class="tl-text tl-type-label">Anmeldung schlägt fehl</span>
@@ -154,14 +161,14 @@
                 </div>
               </div>
             </div>
-            <div class="tl-data-grid__cell">
+            <div class="tl-data-grid__cell spec-place-3">
               <div class="tl-data-grid__cards" role="listbox" aria-labelledby="r-doing r-ui">
                 <div class="tl-item tl-data-grid__card" role="option" aria-selected="false" tabindex="-1" draggable="true">
                   <span class="tl-text tl-type-label">Export als PDF</span>
                 </div>
               </div>
             </div>
-            <div class="tl-data-grid__cell">
+            <div class="tl-data-grid__cell spec-place-5">
               <div class="tl-data-grid__cards" role="listbox" aria-labelledby="r-done r-ui">
                 <div class="tl-item tl-data-grid__card" role="option" aria-selected="false" tabindex="-1" draggable="true">
                   <span class="tl-text tl-type-label">Dunkler Modus</span>
@@ -176,27 +183,193 @@
             <span class="tl-badge tl-type-label-strong tl-nums">2</span>
           </header>
           <div class="tl-data-grid__cells">
-            <div class="tl-data-grid__cell">
+            <div class="tl-data-grid__cell spec-place-1">
               <div class="tl-data-grid__cards" role="listbox" aria-labelledby="r-open r-api">
                 <div class="tl-item tl-data-grid__card" role="option" aria-selected="false" tabindex="-1" draggable="true">
                   <span class="tl-text tl-type-label">Zeitlimit beim Import</span>
                 </div>
               </div>
             </div>
-            <div class="tl-data-grid__cell">
+            <div class="tl-data-grid__cell spec-place-3">
               <div class="tl-data-grid__cards" role="listbox" aria-labelledby="r-doing r-api">
                 <div class="tl-item tl-data-grid__card" role="option" aria-selected="false" tabindex="0" draggable="true">
                   <span class="tl-text tl-type-label">Paginierung</span>
                 </div>
               </div>
             </div>
-            <div class="tl-data-grid__cell" data-tl-state="drop-onto">
+            <div class="tl-data-grid__cell spec-place-5" data-tl-state="drop-onto">
               <div class="tl-data-grid__cards" role="listbox" aria-labelledby="r-done r-api">
               </div>
             </div>
           </div>
         </section>
       </div>
+    </div>
+  </section>
+  <section class="specimen__panel"><p class="tl-type-heading-sm">Raster von Eingaben: Köpfe ohne Anzahl; die erste Spalte so breit wie ihr Inhalt, die anderen mit fester Breite, in allen Zeilen bündig</p>
+    <div class="tl-data-grid">
+      <div class="tl-data-grid__rows spec-columns-widths">
+        <div class="tl-data-grid__heads">
+          <header class="tl-data-grid__header tl-type-body-strong spec-place-1">
+            <span id="p1-name" class="tl-data-grid__label">Parameter</span>
+          </header>
+          <header class="tl-data-grid__header tl-type-body-strong spec-place-3">
+            <span id="p1-value" class="tl-data-grid__label">Wert</span>
+          </header>
+          <header class="tl-data-grid__header tl-type-body-strong spec-place-5">
+            <span id="p1-unit" class="tl-data-grid__label">Einheit</span>
+          </header>
+        </div>
+        <section class="tl-data-grid__row" aria-labelledby="p1-flow">
+          <header class="tl-data-grid__row-header tl-type-body-strong">
+            <span id="p1-flow" class="tl-data-grid__label">Vorlauf</span>
+          </header>
+          <div class="tl-data-grid__cells">
+            <div class="tl-data-grid__cell spec-place-1">
+              <div class="tl-data-grid__cards" role="listbox" aria-labelledby="p1-name p1-flow">
+                <div class="tl-item tl-data-grid__card" role="option" aria-selected="false" tabindex="0">
+                  <span class="tl-text tl-type-body">Vorlauftemperatur im Heizbetrieb</span>
+                </div>
+              </div>
+            </div>
+            <div class="tl-data-grid__cell spec-place-3">
+              <div class="tl-data-grid__cards" role="listbox" aria-labelledby="p1-value p1-flow">
+                <div class="tl-item tl-data-grid__card" role="option" aria-selected="false" tabindex="0">
+                  <input class="tl-field tl-type-body" type="text" value="55" aria-label="Wert">
+                </div>
+              </div>
+            </div>
+            <div class="tl-data-grid__cell spec-place-5">
+              <div class="tl-data-grid__cards" role="listbox" aria-labelledby="p1-unit p1-flow">
+                <div class="tl-item tl-data-grid__card" role="option" aria-selected="false" tabindex="0">
+                  <input class="tl-field tl-type-body" type="text" value="°C" aria-label="Einheit">
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+        <section class="tl-data-grid__row" aria-labelledby="p1-pump">
+          <header class="tl-data-grid__row-header tl-type-body-strong">
+            <span id="p1-pump" class="tl-data-grid__label">Pumpe</span>
+          </header>
+          <div class="tl-data-grid__cells">
+            <div class="tl-data-grid__cell spec-place-1">
+              <div class="tl-data-grid__cards" role="listbox" aria-labelledby="p1-name p1-pump">
+                <div class="tl-item tl-data-grid__card" role="option" aria-selected="false" tabindex="0">
+                  <span class="tl-text tl-type-body">Nachlauf</span>
+                </div>
+              </div>
+            </div>
+            <div class="tl-data-grid__cell spec-place-3">
+              <div class="tl-data-grid__cards" role="listbox" aria-labelledby="p1-value p1-pump">
+                <div class="tl-item tl-data-grid__card" role="option" aria-selected="false" tabindex="0">
+                  <input class="tl-field tl-type-body" type="text" value="10" aria-label="Wert">
+                </div>
+              </div>
+            </div>
+            <div class="tl-data-grid__cell spec-place-5">
+              <div class="tl-data-grid__cards" role="listbox" aria-labelledby="p1-unit p1-pump">
+                <div class="tl-item tl-data-grid__card" role="option" aria-selected="false" tabindex="0">
+                  <input class="tl-field tl-type-body" type="text" value="min" aria-label="Einheit">
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </section>
+  <section class="specimen__panel"><p class="tl-type-heading-sm">Dasselbe ohne Köpfe: die Beschriftungen bleiben für Vorleseprogramme im Dokument (tl-visually-hidden)</p>
+    <div class="tl-data-grid">
+      <div class="tl-data-grid__rows spec-columns-widths">
+        <span id="p2-name" class="tl-visually-hidden">Parameter</span>
+        <span id="p2-value" class="tl-visually-hidden">Wert</span>
+        <span id="p2-unit" class="tl-visually-hidden">Einheit</span>
+        <section class="tl-data-grid__row" aria-labelledby="p2-flow">
+          <span id="p2-flow" class="tl-visually-hidden">Vorlauf</span>
+          <div class="tl-data-grid__cells">
+            <div class="tl-data-grid__cell spec-place-1">
+              <div class="tl-data-grid__cards" role="listbox" aria-labelledby="p2-name p2-flow">
+                <div class="tl-item tl-data-grid__card" role="option" aria-selected="false" tabindex="0">
+                  <span class="tl-text tl-type-body">Vorlauftemperatur im Heizbetrieb</span>
+                </div>
+              </div>
+            </div>
+            <div class="tl-data-grid__cell spec-place-3">
+              <div class="tl-data-grid__cards" role="listbox" aria-labelledby="p2-value p2-flow">
+                <div class="tl-item tl-data-grid__card" role="option" aria-selected="false" tabindex="0">
+                  <input class="tl-field tl-type-body" type="text" value="55" aria-label="Wert">
+                </div>
+              </div>
+            </div>
+            <div class="tl-data-grid__cell spec-place-5">
+              <div class="tl-data-grid__cards" role="listbox" aria-labelledby="p2-unit p2-flow">
+                <div class="tl-item tl-data-grid__card" role="option" aria-selected="false" tabindex="0">
+                  <input class="tl-field tl-type-body" type="text" value="°C" aria-label="Einheit">
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+        <section class="tl-data-grid__row" aria-labelledby="p2-pump">
+          <span id="p2-pump" class="tl-visually-hidden">Pumpe</span>
+          <div class="tl-data-grid__cells">
+            <div class="tl-data-grid__cell spec-place-1">
+              <div class="tl-data-grid__cards" role="listbox" aria-labelledby="p2-name p2-pump">
+                <div class="tl-item tl-data-grid__card" role="option" aria-selected="false" tabindex="0">
+                  <span class="tl-text tl-type-body">Nachlauf</span>
+                </div>
+              </div>
+            </div>
+            <div class="tl-data-grid__cell spec-place-3">
+              <div class="tl-data-grid__cards" role="listbox" aria-labelledby="p2-value p2-pump">
+                <div class="tl-item tl-data-grid__card" role="option" aria-selected="false" tabindex="0">
+                  <input class="tl-field tl-type-body" type="text" value="10" aria-label="Wert">
+                </div>
+              </div>
+            </div>
+            <div class="tl-data-grid__cell spec-place-5">
+              <div class="tl-data-grid__cards" role="listbox" aria-labelledby="p2-unit p2-pump">
+                <div class="tl-item tl-data-grid__card" role="option" aria-selected="false" tabindex="0">
+                  <input class="tl-field tl-type-body" type="text" value="min" aria-label="Einheit">
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </section>
+  <section class="specimen__panel"><p class="tl-type-heading-sm">Ohne Zeilen: eine Spalte nach Inhalt, eine mit fester Breite, eine ohne Kopf, die sich die übrige Breite nimmt</p>
+    <div class="tl-data-grid spec-data-grid">
+      <section class="tl-data-grid__column tl-data-grid__column--content" aria-labelledby="p3-content">
+        <header class="tl-data-grid__header tl-type-body-strong">
+          <span id="p3-content" class="tl-data-grid__label">Nach Inhalt</span>
+        </header>
+        <div class="tl-data-grid__cards" role="listbox" aria-labelledby="p3-content">
+          <div class="tl-item tl-data-grid__card" role="option" aria-selected="false" tabindex="0">
+            <span class="tl-text tl-type-label">Eine Karte, deren Text in einer Zeile steht</span>
+          </div>
+        </div>
+      </section>
+      <section class="tl-data-grid__column tl-data-grid__column--fixed spec-width" aria-labelledby="p3-fixed">
+        <header class="tl-data-grid__header tl-type-body-strong">
+          <span id="p3-fixed" class="tl-data-grid__label">Fest</span>
+        </header>
+        <div class="tl-data-grid__cards" role="listbox" aria-labelledby="p3-fixed">
+          <div class="tl-item tl-data-grid__card" role="option" aria-selected="false" tabindex="0">
+            <span class="tl-text tl-type-label">160 px breit</span>
+          </div>
+        </div>
+      </section>
+      <section class="tl-data-grid__column" aria-labelledby="p3-plain">
+        <span id="p3-plain" class="tl-visually-hidden">Ohne Kopf</span>
+        <div class="tl-data-grid__cards" role="listbox" aria-labelledby="p3-plain">
+          <div class="tl-item tl-data-grid__card" role="option" aria-selected="false" tabindex="0">
+            <span class="tl-text tl-type-label">Teilt sich die übrige Breite</span>
+          </div>
+        </div>
+      </section>
     </div>
   </section>
 </main>

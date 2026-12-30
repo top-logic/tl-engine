@@ -33,12 +33,14 @@ import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.TreeProperty;
 import com.top_logic.basic.config.annotation.TypeIcon;
+import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.config.annotation.defaults.ComplexDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.react.control.IReactControl;
+import com.top_logic.layout.react.control.datagrid.ColumnSizing;
 import com.top_logic.layout.react.control.datagrid.ReactDataGridControl;
 import com.top_logic.layout.view.ChildGroup;
 import com.top_logic.layout.view.UIElement;
@@ -68,6 +70,7 @@ import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.script.ScriptEnvironment;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.table.SelectionMode;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * Declarative {@link UIElement} displaying objects as cards in the cells of a grid of columns and,
@@ -86,6 +89,14 @@ import com.top_logic.table.SelectionMode;
  * {@link Config#getRowLabel() label} and the number of cards in it. Without rows, the grid has a
  * single row without a header. Columns and rows without cards are left out with
  * {@link Config#getHideEmptyColumns()} and {@link Config#getHideEmptyRows()}.
+ * </p>
+ *
+ * <p>
+ * For a plain grid of inputs, e.g. a table of parameters with one field per cell, the headers are
+ * displayed without the {@link Config#getShowCounts() number of cards} or left out
+ * ({@link Config#getShowColumnHeaders()}, {@link Config#getShowRowHeaders()}), and the columns get a
+ * {@link Config#getColumnWidth() width} computed from the data or are as wide as
+ * {@link Config#getColumnSizing() their content}.
  * </p>
  *
  * <p>
@@ -182,6 +193,21 @@ public class DataGridElement implements UIElement {
 
 		/** Configuration name for {@link #getColumnLabel()}. */
 		String COLUMN_LABEL = "column-label";
+
+		/** Configuration name for {@link #getColumnWidth()}. */
+		String COLUMN_WIDTH = "column-width";
+
+		/** Configuration name for {@link #getColumnSizing()}. */
+		String COLUMN_SIZING = "column-sizing";
+
+		/** Configuration name for {@link #getShowCounts()}. */
+		String SHOW_COUNTS = "show-counts";
+
+		/** Configuration name for {@link #getShowColumnHeaders()}. */
+		String SHOW_COLUMN_HEADERS = "show-column-headers";
+
+		/** Configuration name for {@link #getShowRowHeaders()}. */
+		String SHOW_ROW_HEADERS = "show-row-headers";
 
 		/** Configuration name for {@link #getRows()}. */
 		String ROWS = "rows";
@@ -309,9 +335,74 @@ public class DataGridElement implements UIElement {
 		PolymorphicConfiguration<? extends ItemFunction> getColumnLabel();
 
 		/**
+		 * TL-Script expression computing the width of a column in pixels.
+		 *
+		 * <p>
+		 * The expression sees the values of the {@link #getInputs() inputs} as variables named after
+		 * their channels (or by their {@code as} names) and the column value as the variable
+		 * {@value #DEFAULT_COLUMN_AS} (or by the name given with {@value #COLUMN_AS}):
+		 * </p>
+		 *
+		 * <pre>
+		 * if($column == "unit", 80, null)
+		 * </pre>
+		 *
+		 * <p>
+		 * A column has exactly the computed width; columns that do not fit scroll horizontally. A
+		 * column the expression computes nothing for is as wide as the {@link #getColumnSizing()
+		 * column sizing} says. Any other result than a positive number is an error.
+		 * </p>
+		 */
+		@Name(COLUMN_WIDTH)
+		@Supplies(value = DEFAULT_COLUMN_AS, renamedBy = COLUMN_AS)
+		PolymorphicConfiguration<? extends ItemFunction> getColumnWidth();
+
+		/**
+		 * How wide the columns are for which no {@link #getColumnWidth() width} is computed.
+		 *
+		 * <p>
+		 * {@link ColumnSizing#FILL} (the default) shares the available width among them,
+		 * {@link ColumnSizing#CONTENT} makes each as wide as its content.
+		 * </p>
+		 */
+		@Name(COLUMN_SIZING)
+		ColumnSizing getColumnSizing();
+
+		/**
+		 * Whether the headers of the columns and rows show the number of their cards.
+		 */
+		@Name(SHOW_COUNTS)
+		@BooleanDefault(true)
+		boolean getShowCounts();
+
+		/**
+		 * Whether the headers of the columns are displayed.
+		 *
+		 * <p>
+		 * Without them, a screen reader still names the cells by the {@link #getColumnLabel() labels}
+		 * of their columns.
+		 * </p>
+		 */
+		@Name(SHOW_COLUMN_HEADERS)
+		@BooleanDefault(true)
+		boolean getShowColumnHeaders();
+
+		/**
+		 * Whether the headers of the rows are displayed, in a grid with {@link #getRows() rows}.
+		 *
+		 * <p>
+		 * Without them, a screen reader still names the rows and cells by the {@link #getRowLabel()
+		 * labels} of the rows.
+		 * </p>
+		 */
+		@Name(SHOW_ROW_HEADERS)
+		@BooleanDefault(true)
+		boolean getShowRowHeaders();
+
+		/**
 		 * The name of the variable holding the column value in the scripts evaluated for a column or
-		 * a cell: the {@link #getColumnLabel() column label} and the {@link #getOnReorder() reorder
-		 * function}.
+		 * a cell: the {@link #getColumnLabel() column label}, the {@link #getColumnWidth() column
+		 * width} and the {@link #getOnReorder() reorder function}.
 		 *
 		 * <p>
 		 * Unset, the variable is named {@value #DEFAULT_COLUMN_AS}. An input of the same name is a
@@ -650,6 +741,8 @@ public class DataGridElement implements UIElement {
 
 	private final ItemFunction _columnLabelExecutor;
 
+	private final ItemFunction _columnWidthExecutor;
+
 	private final InputFunction _rowsExecutor;
 
 	private final ItemFunction _rowExecutor;
@@ -677,6 +770,7 @@ public class DataGridElement implements UIElement {
 		_itemsExecutor = context.getInstance(config.getItems());
 		_columnExecutor = context.getInstance(config.getColumn());
 		_columnLabelExecutor = context.getInstance(config.getColumnLabel());
+		_columnWidthExecutor = context.getInstance(config.getColumnWidth());
 		_rowsExecutor = context.getInstance(config.getRows());
 		_rowExecutor = context.getInstance(config.getRow());
 		_rowLabelExecutor = context.getInstance(config.getRowLabel());
@@ -717,6 +811,10 @@ public class DataGridElement implements UIElement {
 			hasRows ? row -> label(_rowLabelExecutor, inputs, row) : null);
 		cards.setHideEmpty(_config.getHideEmptyRows(), _config.getHideEmptyColumns());
 
+		if (_columnWidthExecutor != null) {
+			cards.setColumnWidth(column -> columnWidth(inputs, column));
+		}
+
 		cards.setSelectable(RowFunction.selectable(_selectable.bind(() -> inputValues(inputs))));
 
 		List<Object> initialItems = toList(_itemsExecutor, ChannelInputs.arguments(inputs));
@@ -738,6 +836,10 @@ public class DataGridElement implements UIElement {
 
 		ReactDataGridControl grid = cards.grid();
 		grid.setCssClass(_config.getCssClass());
+		grid.setShowCounts(_config.getShowCounts());
+		grid.setShowColumnHeaders(_config.getShowColumnHeaders());
+		grid.setShowRowHeaders(_config.getShowRowHeaders());
+		grid.setColumnSizing(_config.getColumnSizing());
 		if (_config.getDrag() != null) {
 			installDragSource(context, grid);
 		}
@@ -829,6 +931,31 @@ public class DataGridElement implements UIElement {
 			return text;
 		}
 		return ValueLabel.labelOrNone(label);
+	}
+
+	/**
+	 * The width of a column in pixels, as the {@link Config#getColumnWidth() width function} computes
+	 * it.
+	 *
+	 * @param column
+	 *        The column value.
+	 * @return The width, {@code null} if the function computes none, or reads a value the user must
+	 *         not read.
+	 */
+	private Double columnWidth(List<ViewChannel> inputs, Object column) {
+		Object result = InputScript.valueOrNone(
+			() -> _columnWidthExecutor.apply(inputValues(inputs), AliveValues.aliveOrNull(column)));
+		if (result == null) {
+			return null;
+		}
+		if (result instanceof Number number) {
+			double width = number.doubleValue();
+			if (width > 0 && Double.isFinite(width)) {
+				return Double.valueOf(width);
+			}
+		}
+		throw new TopLogicException(I18NConstants.ERROR_INVALID_COLUMN_WIDTH__COLUMN_WIDTH
+			.fill(label(_columnLabelExecutor, inputs, column), result));
 	}
 
 	/**

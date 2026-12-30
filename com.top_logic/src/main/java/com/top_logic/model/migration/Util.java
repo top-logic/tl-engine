@@ -47,6 +47,7 @@ import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.copy.ConfigCopier;
+import com.top_logic.basic.db.model.util.DBSchemaUtils;
 import com.top_logic.basic.db.sql.CompiledStatement;
 import com.top_logic.basic.db.sql.SQLColumnDefinition;
 import com.top_logic.basic.db.sql.SQLExpression;
@@ -68,6 +69,7 @@ import com.top_logic.dob.meta.MOReference.ReferencePart;
 import com.top_logic.dob.schema.config.DBColumnType;
 import com.top_logic.knowledge.service.KnowledgeBaseException;
 import com.top_logic.knowledge.service.Revision;
+import com.top_logic.knowledge.service.db2.AbstractFlexDataManager;
 import com.top_logic.knowledge.service.db2.DBKnowledgeBase;
 import com.top_logic.knowledge.service.db2.DestinationReference;
 import com.top_logic.knowledge.service.db2.PersistentIdFactory;
@@ -4196,6 +4198,29 @@ public class Util {
 				parameters)).toSql(con.getSQLDialect());
 
 		sql.executeUpdate(con, arguments.toArray());
+	}
+
+	/**
+	 * The database names of the tables storing the values of dynamic attributes.
+	 *
+	 * <p>
+	 * A database that was not yet migrated may lack the
+	 * {@link AbstractFlexDataManager#FLEX_BINARY_DATA_DB_NAME table of dynamic binary values}. A
+	 * table that does not exist is not part of the result.
+	 * </p>
+	 *
+	 * @see AbstractFlexDataManager#FLEX_DATA_DB_NAME
+	 * @see AbstractFlexDataManager#FLEX_BINARY_DATA_DB_NAME
+	 */
+	public static List<String> getFlexTables(PooledConnection connection) throws SQLException {
+		List<String> result = new ArrayList<>();
+		for (String flexTable : List.of(AbstractFlexDataManager.FLEX_DATA_DB_NAME,
+			AbstractFlexDataManager.FLEX_BINARY_DATA_DB_NAME)) {
+			if (DBSchemaUtils.exists(connection, flexTable)) {
+				result.add(flexTable);
+			}
+		}
+		return result;
 	}
 
 	/**

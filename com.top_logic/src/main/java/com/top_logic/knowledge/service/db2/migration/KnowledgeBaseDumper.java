@@ -78,12 +78,16 @@ public class KnowledgeBaseDumper {
 
 	private final KnowledgeBase _kb;
 
+	/**
+	 * The tables whose content is part of the change sets and the unversioned objects of the dump.
+	 */
 	private static final Set<String> NO_DUMP_TYPES = CollectionFactory.set(
 		BasicTypes.BRANCH_TYPE_NAME,
 		BranchSupport.BRANCH_SWITCH_TYPE_NAME,
 		BasicTypes.REVISION_TYPE_NAME,
 		RevisionXref.REVISION_XREF_TYPE_NAME,
-		AbstractFlexDataManager.FLEX_DATA
+		AbstractFlexDataManager.FLEX_DATA,
+		AbstractFlexDataManager.FLEX_BINARY_DATA
 	);
 
 	private Set<String> _ignoreTypes = Collections.emptySet();

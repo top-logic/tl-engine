@@ -5,6 +5,7 @@
  */
 package test.com.top_logic.layout.react.window;
 
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -17,8 +18,11 @@ import java.util.concurrent.atomic.AtomicReference;
 import junit.framework.Test;
 import junit.framework.TestCase;
 
+import jakarta.servlet.http.HttpSession;
+
 import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
+import test.com.top_logic.layout.react.servlet.FakeAsyncRequest;
 
 import com.top_logic.base.context.DefaultSessionContext;
 import com.top_logic.base.context.TLSessionContext;
@@ -595,7 +599,166 @@ public class TestReactWindowRegistry extends TestCase {
 	}
 
 	/**
-	 * Asserts that nothing is left of a window after the end of its session.
+	 * Neither a failing close callback nor a tree that cannot be disposed keeps the remaining
+	 * resources of a closed window from being released, and the caller does not see the failures.
+	 */
+	public void testCloseReleasesWindowAfterFailure() throws Exception {
+		ReactWindowRegistry registry = new ReactWindowRegistry(SESSION_ID);
+		TLSessionContext session = DefaultSessionContext.newDefaultSessionContext();
+		TLSubSessionContext openerSubSession = createSubSession(session, "vOpener", Locale.ENGLISH);
+		ReactContext openerCtx = new DefaultReactContext("", "vOpener", registry.getOrCreateQueue("vOpener"), registry);
+		String windowId = registry.openWindow(openerCtx, (ctx, model) -> new ReactControl(ctx, model, "test-module"),
+			null, new WindowOptions(), () -> {
+				throw new AssertionError("Expected in test: callback.");
+			});
+		createSubSession(session, windowId, Locale.GERMAN);
+		ReactControl tree = displayPage(registry, registry.getWindow(windowId));
+		tree.addDetachListener(() -> {
+			throw new AssertionError("Expected in test: tree.");
+		});
+		SSEUpdateQueue queue = registry.getQueue(windowId);
+
+		List<LogEntry> errors =
+			errorsOf(() -> inRequest(session, openerSubSession, () -> registry.windowClosed(windowId)));
+
+		assertEquals(2, errors.size());
+		for (LogEntry error : errors) {
+			assertTrue(error.getMessage(), error.getMessage().contains("'" + windowId + "'"));
+		}
+		assertReleased(registry, windowId, tree, queue);
+		assertNull("The subsession must be removed.", session.getSubSession(windowId));
+	}
+
+	/**
+	 * A window is released even if the context to close it in cannot be set up.
+	 */
+	public void testCloseWithoutUsableContext() throws Exception {
+		ReactWindowRegistry registry = new ReactWindowRegistry(SESSION_ID);
+		TLSessionContext session = new DefaultSessionContext(new ContentHandlersRegistry()) {
+			@Override
+			public TLSubSessionContext getSubSession(String id) {
+				throw new IllegalStateException("Expected in test.");
+			}
+		};
+		ReactControl tree = displayPage(registry, session, "vTab");
+		SSEUpdateQueue queue = registry.getQueue("vTab");
+
+		List<LogEntry> errors = errorsOf(() -> inOtherThread(() -> registry.windowClosed("vTab")));
+
+		assertEquals(1, errors.size());
+		assertReleased(registry, "vTab", tree, queue);
+	}
+
+	/**
+	 * A thread without any context closes a window in the subsession the window displays, and in a
+	 * system context if there is none.
+	 */
+	public void testCloseProvidesContext() throws Exception {
+		ReactWindowRegistry registry = new ReactWindowRegistry(SESSION_ID);
+		TLSessionContext session = DefaultSessionContext.newDefaultSessionContext();
+		TLSubSessionContext windowSubSession = createSubSession(session, "vTab", Locale.GERMAN);
+		List<Observation> inTab = new CopyOnWriteArrayList<>();
+		List<Boolean> inGone = new CopyOnWriteArrayList<>();
+		displayPage(registry, session, "vTab").addCleanupAction(() -> inTab.add(Observation.current()));
+		displayPage(registry, session, "vGone").addCleanupAction(
+			() -> inGone.add(TLContextManager.getInteraction() != null && ThreadContext.isSystemContext()));
+
+		inOtherThread(() -> {
+			registry.windowClosed("vTab");
+			registry.windowClosed("vGone");
+			assertNull("No context must be left behind.", TLContextManager.getInteraction());
+		});
+
+		assertEquals(List.of(new Observation(windowSubSession, Locale.GERMAN)), inTab);
+		assertEquals(List.of(true), inGone);
+	}
+
+	/**
+	 * The heartbeat, whose thread has no context, tears an abandoned window without subsession down
+	 * in a system context.
+	 */
+	public void testAbandonedWindowWithoutSubSession() throws Exception {
+		ReactWindowRegistry registry = new ReactWindowRegistry(SESSION_ID);
+		TLSessionContext session = DefaultSessionContext.newDefaultSessionContext();
+		ReactControl tree = displayPage(registry, session, "vGone");
+		SSEUpdateQueue queue = registry.getQueue("vGone");
+		FakeAsyncRequest stream = new FakeAsyncRequest();
+		queue.setConnection(stream.context());
+		queue.clearConnection(stream.context());
+		List<Boolean> seen = new CopyOnWriteArrayList<>();
+		tree.addCleanupAction(
+			() -> seen.add(TLContextManager.getInteraction() != null && ThreadContext.isSystemContext()));
+
+		inOtherThread(() -> queue
+			.checkAbandoned(System.currentTimeMillis() + 2 * ReactWindowRegistry.DISCONNECT_GRACE_MILLIS));
+
+		assertEquals(List.of(true), seen);
+		assertReleased(registry, "vGone", tree, queue);
+	}
+
+	/**
+	 * A command that ends its own session tells the browser to reload, although the interaction the
+	 * command runs in holds back what it enqueues.
+	 */
+	public void testReloadDeliveredWithinOwnInteraction() throws Exception {
+		ReactWindowRegistry registry = new ReactWindowRegistry(SESSION_ID);
+		assertReloadDelivered(registry, registry);
+	}
+
+	/**
+	 * A command that ends the session of somebody else tells the browser of that session to reload.
+	 */
+	public void testReloadDeliveredWithinForeignInteraction() throws Exception {
+		assertReloadDelivered(new ReactWindowRegistry(SESSION_ID), new ReactWindowRegistry("caller"));
+	}
+
+	private static void assertReloadDelivered(ReactWindowRegistry ended, ReactWindowRegistry caller) {
+		TLSessionContext session = DefaultSessionContext.newDefaultSessionContext();
+		createSubSession(session, "vTab", Locale.GERMAN);
+		displayPage(ended, session, "vTab");
+		FakeAsyncRequest stream = new FakeAsyncRequest();
+		ended.getQueue("vTab").setConnection(stream.context());
+
+		try (Interaction interaction = caller.beginInteraction()) {
+			ended.valueUnbound(null);
+		}
+
+		assertTrue("The browser must be told to reload: " + stream.body(),
+			stream.body().contains(PageNavigationEvent.PAGE_NAVIGATION_EVENT__TYPE));
+	}
+
+	/**
+	 * A failing activity listener does not keep a request that was still busy at the end of its
+	 * session from releasing the windows.
+	 */
+	public void testFailingActivityListenerAtSessionEnd() throws Exception {
+		ReactWindowRegistry registry = new ReactWindowRegistry(SESSION_ID);
+		TLSessionContext session = DefaultSessionContext.newDefaultSessionContext();
+		ReactControl tree = displayPage(registry, session, "vTab");
+		SSEUpdateQueue queue = registry.getQueue("vTab");
+		registry.addActivityListener((accessTime, maxInactiveSeconds) -> {
+			throw new AssertionError("Expected in test.");
+		});
+		HttpSession httpSession = (HttpSession) Proxy.newProxyInstance(getClass().getClassLoader(),
+			new Class<?>[] { HttpSession.class },
+			(proxy, method, args) -> method.getReturnType() == int.class ? Integer.valueOf(60) : null);
+
+		List<LogEntry> errors = errorsOf(() -> {
+			try (Interaction interaction = registry.beginInteraction()) {
+				inOtherThread(() -> {
+					registry.noteActivity(httpSession);
+					registry.valueUnbound(null);
+				});
+				assertTrue("The request still works on the tree.", tree.isAttached());
+			}
+		});
+
+		assertEquals(1, errors.size());
+		assertReleased(registry, "vTab", tree, queue);
+	}
+
+	/**
+	 * Asserts that nothing is left of a window that was released.
 	 */
 	private static void assertReleased(ReactWindowRegistry registry, String windowId, ReactControl tree,
 			SSEUpdateQueue queue) {

@@ -152,7 +152,6 @@ public final class ViewCheck {
 		} finally {
 			if (control != null) {
 				try {
-					control.detach();
 					control.cleanupTree();
 				} catch (RuntimeException ex) {
 					// Only a throw-away tree.

@@ -1681,21 +1681,29 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	 * <p>
 	 * Idempotent: if not attached, this call is a no-op.
 	 * </p>
+	 *
+	 * <p>
+	 * A child, hook or listener that fails keeps nothing else from being detached. The first failure
+	 * is thrown when the whole tree is detached, with the others as suppressed exceptions, see
+	 * {@link TeardownScope}. The control counts as detached afterwards in any case.
+	 * </p>
 	 */
 	public final void detach() {
 		if (!_attached) {
 			return;
 		}
-		propagateDetach();
-		_attached = false;
-		onDetach();
-		for (Runnable l : _detachListeners) {
-			l.run();
-		}
-		SSEUpdateQueue queue = _sseQueue;
-		if (queue != null) {
-			queue.unregisterControl(this);
-		}
+		TeardownScope.run(() -> {
+			TeardownScope.run(this::propagateDetach);
+			_attached = false;
+			TeardownScope.run(this::onDetach);
+			for (Runnable l : _detachListeners) {
+				TeardownScope.run(l);
+			}
+			SSEUpdateQueue queue = _sseQueue;
+			if (queue != null) {
+				queue.unregisterControl(this);
+			}
+		});
 	}
 
 	/**
@@ -1942,22 +1950,33 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	 * both the children in its state and the ones it keeps in a cache without having to work out which
 	 * control appears in both.
 	 * </p>
+	 *
+	 * <p>
+	 * A failure - of a hook, a listener, a cleanup action or a child - keeps nothing else of the tree
+	 * from being disposed. The first one is thrown when the whole tree is disposed, with the others as
+	 * suppressed exceptions, see {@link TeardownScope}. The control counts as disposed in any case and
+	 * is not disposed a second time.
+	 * </p>
 	 */
 	public final void cleanupTree() {
 		if (_disposed) {
 			return;
 		}
 		_disposed = true;
-		detach();
-		cleanupChildren();
-		onCleanup();
-		if (_cleanupActions != null) {
-			_cleanupActions.forEach(Runnable::run);
+		TeardownScope.run(() -> {
+			detach();
+			TeardownScope.run(this::cleanupChildren);
+			TeardownScope.run(this::onCleanup);
+			List<Runnable> cleanupActions = _cleanupActions;
 			_cleanupActions = null;
-		}
-		_sseQueue = null;
+			if (cleanupActions != null) {
+				for (Runnable action : cleanupActions) {
+					TeardownScope.run(action);
+				}
+			}
+			_sseQueue = null;
+		});
 	}
-
 
 	/**
 	 * Serializes a map to a JSON string with context for child initialization.

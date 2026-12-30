@@ -19,6 +19,7 @@ import com.top_logic.layout.form.model.SimpleSelectFieldModel;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.TeardownScope;
 import com.top_logic.layout.react.control.layout.LabelPosition;
 import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
 import com.top_logic.layout.react.control.layout.ReactStackControl;
@@ -152,9 +153,11 @@ public class DemoSelectionPerCategoryControl extends ReactStackControl {
 		List<CategoryField> previous = new ArrayList<>(_fields);
 		_fields.clear();
 		buildFields(rows, editMode);
-		for (CategoryField field : previous) {
-			field.chrome().cleanupTree();
-		}
+		TeardownScope.run(() -> {
+			for (CategoryField field : previous) {
+				field.chrome().cleanupTree();
+			}
+		});
 	}
 
 	private void buildFields(List<? extends TLObject> rows, boolean editMode) {

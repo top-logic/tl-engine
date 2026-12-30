@@ -13,6 +13,7 @@ import com.top_logic.layout.basic.fragments.Fragments;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ErrorSink;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.TeardownScope;
 import com.top_logic.layout.react.control.layout.ReactMaximizeRootControl;
 import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.react.scripting.ReactWindowReplay;
@@ -338,8 +339,10 @@ public class ViewDetachment {
 			// Disposes the element of the window, before it is built anew in the main window.
 			registry.closeWindow(windowId);
 		}
-		disposeWindowContent();
-		restoreInMainWindow(registry);
+		TeardownScope.run(() -> {
+			disposeWindowContent();
+			restoreInMainWindow(registry);
+		});
 	}
 
 	/**
@@ -424,17 +427,19 @@ public class ViewDetachment {
 		if (windowId == null) {
 			return;
 		}
-		disposeWindowContent();
-		ReactWindowRegistry registry = _origin.getWindowRegistry();
-		if (registry == null) {
-			return;
-		}
-		try {
-			registry.closeWindow(windowId);
-		} catch (RuntimeException ex) {
-			// The element is disposed with its window, e.g. when the session ends: nothing to show.
-			Logger.warn("Failed to close the window of a detached element.", ex, ViewDetachment.class);
-		}
+		TeardownScope.run(() -> {
+			disposeWindowContent();
+			ReactWindowRegistry registry = _origin.getWindowRegistry();
+			if (registry == null) {
+				return;
+			}
+			try {
+				registry.closeWindow(windowId);
+			} catch (RuntimeException ex) {
+				// The element is disposed with its window, e.g. when the session ends: nothing to show.
+				Logger.warn("Failed to close the window of a detached element.", ex, ViewDetachment.class);
+			}
+		});
 	}
 
 	/**

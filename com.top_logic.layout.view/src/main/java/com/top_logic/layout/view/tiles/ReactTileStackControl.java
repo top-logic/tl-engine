@@ -20,6 +20,7 @@ import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ErrorSink;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.ScriptingControl;
+import com.top_logic.layout.react.control.TeardownScope;
 import com.top_logic.layout.react.reveal.ChildRevealer;
 import com.top_logic.layout.react.routing.RouteManager;
 import com.top_logic.layout.view.DefaultViewContext;
@@ -320,13 +321,15 @@ public class ReactTileStackControl extends ReactControl implements ChildRevealer
 
 		publishFrames();
 
-		dropped.forEach(ContentControls::retire);
+		TeardownScope.run(() -> {
+			dropped.forEach(ContentControls::retire);
 
-		if (_frames.size() < path.size()) {
-			// A frame could not be built. The path is shortened to the frames displayed, otherwise
-			// every later navigation would try to build the failing frame again before its own.
-			_scope.popTo(_frames.size());
-		}
+			if (_frames.size() < path.size()) {
+				// A frame could not be built. The path is shortened to the frames displayed, otherwise
+				// every later navigation would try to build the failing frame again before its own.
+				_scope.popTo(_frames.size());
+			}
+		});
 	}
 
 	/**

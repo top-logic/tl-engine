@@ -259,6 +259,13 @@ Whether a control's update reaches the client is decided by its lifecycle, not b
   holds the control within the running interaction may call `putState`; it is dropped, not an
   error.
 
+A control that fails while it is detached or disposed - in `onDetach()`, `onCleanup()`, a listener or
+a cleanup action - keeps neither its own remaining steps nor the rest of the tree from being done, and
+is not disposed a second time. The first failure is thrown when the whole tree is done, with the
+others as suppressed exceptions. A container that replaces its content outside of its own disposal
+wraps the replacement in `TeardownScope.run(…)`, so that all of the old content is disposed and the
+new content is displayed before a failure is thrown.
+
 A control that renders controls it does not own - a slot placeholder showing the controls of a
 `<slot-content>` - declares the state property with `borrowedState(name)`, so that its disposal does
 not dispose them.
@@ -272,12 +279,19 @@ registry tears the window down once its client has been gone for
 `ReactWindowRegistry.DISCONNECT_GRACE_MILLIS`. A request of a session restarts its inactivity
 timeout (`SessionActivityFilter`); a poll by token does not.
 
+`ReactWindowRegistry.windowClosed` runs the close callback, disposes the tree, shuts the queue down
+and releases the model scope and the sub-session. A step that fails is logged and does not keep the
+following ones from being done. This happens in the sub-session of the window; without one, in the
+context of the caller, or in a system context if the thread has none, as the heartbeat.
+
 The end of the session - timeout, logout, termination by an administrator - releases all its windows
 (`ReactWindowRegistry.valueUnbound`). Each tree is disposed in the sub-session of its window, or in a
 system context if the session no longer has it, so a control may read the model in `onDetach()` and
 `onCleanup()`. If a request still works on the trees after
 `ReactWindowRegistry.SESSION_END_WAIT_MILLIS`, that request releases the windows when its interaction
-closes. A control that fails is logged and does not keep the other windows from being released.
+closes. A control that fails is logged and does not keep the other windows from being released. The
+browsers are told to reload, also when the session is ended by a command: the shutdown of a queue
+delivers what the interaction still holds back.
 
 ## Classic controls in the same window
 

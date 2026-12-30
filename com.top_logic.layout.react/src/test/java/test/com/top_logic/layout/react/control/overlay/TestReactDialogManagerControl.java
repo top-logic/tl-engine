@@ -77,6 +77,29 @@ public class TestReactDialogManagerControl extends TestCase {
 		assertEquals(0, openDialogs());
 	}
 
+	/**
+	 * A dialog that fails to be disposed is closed with its result, as are the dialogs below it, and
+	 * the failure is reported to the caller.
+	 */
+	public void testAFailingDialogKeepsNoOtherOpen() {
+		open("below");
+		open("failing");
+		RuntimeException expected = new IllegalStateException("Expected in test.");
+		dialog(1).addCleanupAction(() -> {
+			throw expected;
+		});
+
+		try {
+			_manager.closeAllDialogs(DialogResult.cancelled());
+			fail("The failure must be reported.");
+		} catch (IllegalStateException ex) {
+			assertSame(expected, ex);
+		}
+
+		assertEquals(List.of("failing:cancelled", "below:cancelled"), _closed);
+		assertEquals(0, openDialogs());
+	}
+
 	/** A dialog that is not closable survives every close addressed to it. */
 	public void testASuspendedDialogStaysOpen() {
 		DialogHandle dialog = open("a");

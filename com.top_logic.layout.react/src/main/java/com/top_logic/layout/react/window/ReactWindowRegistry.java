@@ -409,9 +409,10 @@ public class ReactWindowRegistry implements HttpSessionBindingListener {
 		for (ActivityListener listener : _activityListeners) {
 			try {
 				listener.handleActivity(activity.accessTime(), activity.maxInactiveSeconds());
-			} catch (RuntimeException ex) {
-				// A listener that fails must not keep the interaction from being completed, nor
-				// the remaining listeners from being informed.
+			} catch (RuntimeException | Error ex) {
+				// A listener that fails must not keep the interaction from being completed, the
+				// windows of an ended session from being released, nor the remaining listeners from
+				// being informed.
 				Logger.error("Failed to announce the activity of session '" + _sessionId + "'.", ex,
 					ReactWindowRegistry.class);
 			}
@@ -780,7 +781,12 @@ public class ReactWindowRegistry implements HttpSessionBindingListener {
 	 * The close callback and the disposal of the tree run in the window's own subsession, whatever
 	 * window the calling request serves, so that they see the user and the locale of the window. The
 	 * caller's subsession is restored afterwards. A window whose page was never rendered has no
-	 * subsession; it is closed in the caller's context.
+	 * subsession; it is closed in the caller's context, or in a system context if the calling thread
+	 * has none.
+	 * </p>
+	 *
+	 * <p>
+	 * A failure is logged, and does not keep the remaining steps from being done.
 	 * </p>
 	 *
 	 * <p>
@@ -799,7 +805,7 @@ public class ReactWindowRegistry implements HttpSessionBindingListener {
 			if (singletonKey != null) {
 				_singletonKeys.remove(singletonKey, windowId);
 			}
-			inWindowContext(windowId, () -> disposeWindow(entry));
+			releaseWindow(entry, () -> inWindowContext(windowId, entry, () -> disposeWindow(entry)));
 		}
 	}
 
@@ -825,7 +831,9 @@ public class ReactWindowRegistry implements HttpSessionBindingListener {
 		}
 		Runnable blockedCallback = entry.getBlockedCallback();
 		if (blockedCallback != null) {
-			inWindowContext(entry.getOpenerWindowId(), () -> {
+			String openerId = entry.getOpenerWindowId();
+			WindowEntry opener = openerId == null ? null : _windows.get(openerId);
+			inWindowContext(openerId, opener, () -> {
 				try {
 					blockedCallback.run();
 				} catch (Exception ex) {
@@ -869,8 +877,9 @@ public class ReactWindowRegistry implements HttpSessionBindingListener {
 	}
 
 	/**
-	 * Runs the close callback of the given window that was just removed, then disposes its tree,
-	 * its queue, its model scope and its subsession.
+	 * Runs the close callback of the given window that was just removed, then releases its
+	 * {@link #releaseResources(WindowEntry) resources} and its subsession. A step that fails is
+	 * logged and does not keep the following ones from being done.
 	 */
 	private static void disposeWindow(WindowEntry entry) {
 		String windowId = entry.getWindowId();
@@ -878,23 +887,57 @@ public class ReactWindowRegistry implements HttpSessionBindingListener {
 		if (closeCallback != null) {
 			try {
 				closeCallback.run();
-			} catch (Exception ex) {
+			} catch (RuntimeException | Error ex) {
 				Logger.error("Error in window close callback for window '" + windowId + "'.",
 					ex, ReactWindowRegistry.class);
 			}
 		}
-		ReactControl rootControl = entry.getRootControl();
-		if (rootControl != null) {
-			rootControl.cleanupTree();
-		}
-
-		// After the tree: disposing it unregisters its controls from the queue.
-		entry.getQueue().shutdown();
-		entry.releaseModelScope();
+		releaseResources(entry);
 
 		// Last, because the close callback and the disposal of the tree need the subsession. The
 		// thread keeps the subsession installed until the caller's is restored.
-		removeSubSession(windowId);
+		releaseStep(entry, () -> removeSubSession(windowId));
+	}
+
+	/**
+	 * Releases the given window by the given action, which sets up a context and
+	 * {@link #releaseResources(WindowEntry) releases the resources} of the window in it. If the
+	 * context cannot be set up, the resources are released without it. A failure is logged.
+	 */
+	private static void releaseWindow(WindowEntry entry, Runnable releaseInContext) {
+		releaseStep(entry, releaseInContext);
+		// Does nothing for a window released above.
+		releaseResources(entry);
+	}
+
+	/**
+	 * Releases what the given window holds: its control tree, its queue and its model scope. A step
+	 * that fails is logged and does not keep the following ones from being done.
+	 *
+	 * <p>
+	 * Does nothing for a window whose resources were released before.
+	 * </p>
+	 */
+	private static void releaseResources(WindowEntry entry) {
+		ReactControl rootControl = entry.getRootControl();
+		if (rootControl != null) {
+			releaseStep(entry, rootControl::cleanupTree);
+		}
+
+		// After the tree: disposing it unregisters its controls from the queue.
+		releaseStep(entry, entry.getQueue()::shutdown);
+		releaseStep(entry, entry::releaseModelScope);
+	}
+
+	/**
+	 * Runs one step of releasing the given window, logging its failure.
+	 */
+	private static void releaseStep(WindowEntry entry, Runnable step) {
+		try {
+			step.run();
+		} catch (RuntimeException | Error ex) {
+			Logger.error("Failed to release window '" + entry.getWindowId() + "'.", ex, ReactWindowRegistry.class);
+		}
 	}
 
 	/**
@@ -921,19 +964,26 @@ public class ReactWindowRegistry implements HttpSessionBindingListener {
 	 * </p>
 	 *
 	 * <p>
-	 * A window that has no subsession - its page was never rendered - runs the action in the
-	 * caller's context.
+	 * The subsession is the one the caller's session holds for the window, or else the one the window
+	 * {@link WindowEntry#getSubSession() displays}. For a window that has neither - its page was never
+	 * rendered, or a login replaced its session - the action runs in the caller's context, or in a
+	 * system context if the calling thread has none, as the heartbeat of the window.
 	 * </p>
 	 *
 	 * @param windowId
 	 *        The window whose subsession to install.
+	 * @param entry
+	 *        The entry of the window, {@code null} if it is not known (any longer).
 	 * @param action
 	 *        What to do in that subsession. Run on the calling thread.
 	 */
-	private static void inWindowContext(String windowId, Runnable action) {
+	private static void inWindowContext(String windowId, WindowEntry entry, Runnable action) {
 		TLSubSessionContext subSession = windowSubSession(windowId);
+		if (subSession == null && entry != null) {
+			subSession = entry.getSubSession();
+		}
 		if (subSession == null) {
-			action.run();
+			ThreadContext.inContextOrSystem(ReactWindowRegistry.class, action::run);
 		} else {
 			ThreadContextManager.inContext(subSession, action::run);
 		}
@@ -1032,9 +1082,9 @@ public class ReactWindowRegistry implements HttpSessionBindingListener {
 			SSEUpdateQueue queue = entry.getQueue();
 			RouteManager routeManager = queue == null ? null : queue.getRouteManager();
 			if (routeManager == null) {
-				inWindowContext(windowId, rootControl::detach);
+				inWindowContext(windowId, entry, rootControl::detach);
 			} else {
-				inWindowContext(windowId, () -> routeManager.unreported(rootControl::detach));
+				inWindowContext(windowId, entry, () -> routeManager.unreported(rootControl::detach));
 			}
 		}
 	}
@@ -1116,7 +1166,7 @@ public class ReactWindowRegistry implements HttpSessionBindingListener {
 	 * </p>
 	 *
 	 * <p>
-	 * Called in the subsession of the window, if it has one.
+	 * Called in the subsession of the window, or in a system context if it has none.
 	 * </p>
 	 *
 	 * @param windowId
@@ -1178,8 +1228,9 @@ public class ReactWindowRegistry implements HttpSessionBindingListener {
 	public void valueUnbound(HttpSessionBindingEvent event) {
 		REGISTRIES_BY_SESSION_ID.remove(_sessionId, this);
 
-		// Before the interaction begins, which would hold the reload back until the queues are shut
-		// down.
+		// Before the interaction begins, so that the browsers reload even if a request keeps the
+		// trees busy. What an interaction of the calling thread holds back is delivered when the
+		// queue is shut down.
 		for (WindowEntry entry : _windows.values()) {
 			requestReload(entry.getQueue());
 		}
@@ -1223,7 +1274,8 @@ public class ReactWindowRegistry implements HttpSessionBindingListener {
 	 * Releases the windows of the session, if it has ended and they were not released yet.
 	 *
 	 * <p>
-	 * Does not throw, see {@link #releaseWindow(WindowEntry)}.
+	 * Does not throw, see {@link #releaseWindow(WindowEntry, Runnable)}. The subsessions are not
+	 * removed: they go with the session context itself.
 	 * </p>
 	 */
 	private void releaseWindows() {
@@ -1231,45 +1283,11 @@ public class ReactWindowRegistry implements HttpSessionBindingListener {
 			return;
 		}
 		for (WindowEntry entry : _windows.values()) {
-			releaseWindow(entry);
+			releaseWindow(entry, () -> inSessionEndContext(entry, () -> releaseResources(entry)));
 		}
 		_windows.clear();
 		_singletonKeys.clear();
 		_activityListeners.clear();
-	}
-
-	/**
-	 * Releases everything the given window of the ended session holds. Each step is done even if the
-	 * ones before it fail.
-	 *
-	 * <p>
-	 * The subsession of the window is not removed: it goes with the session context itself.
-	 * </p>
-	 */
-	private static void releaseWindow(WindowEntry entry) {
-		ReactControl rootControl = entry.getRootControl();
-		if (rootControl != null) {
-			releaseStep(entry, () -> inSessionEndContext(entry, rootControl::cleanupTree));
-			// Does nothing for a disposed tree, so this only disposes a tree whose context could not be
-			// set up.
-			releaseStep(entry, rootControl::cleanupTree);
-		}
-
-		// After the tree: disposing it unregisters its controls from the queue.
-		releaseStep(entry, entry.getQueue()::shutdown);
-		releaseStep(entry, entry::releaseModelScope);
-	}
-
-	/**
-	 * Runs one step of releasing the given window, logging its failure.
-	 */
-	private static void releaseStep(WindowEntry entry, Runnable step) {
-		try {
-			step.run();
-		} catch (RuntimeException | Error ex) {
-			Logger.error("Failed to release window '" + entry.getWindowId() + "' at the end of its session.", ex,
-				ReactWindowRegistry.class);
-		}
 	}
 
 	/**
@@ -1278,8 +1296,9 @@ public class ReactWindowRegistry implements HttpSessionBindingListener {
 	 * afterwards.
 	 *
 	 * <p>
-	 * In contrast to {@link #inWindowContext(String, Runnable)}, the subsession is not looked up in the
-	 * session of the current thread, which has none or a foreign one when a session ends.
+	 * In contrast to {@link #inWindowContext(String, WindowEntry, Runnable)}, the subsession is not
+	 * looked up in the session of the current thread, which has none or a foreign one when a session
+	 * ends.
 	 * </p>
 	 */
 	private static void inSessionEndContext(WindowEntry entry, Runnable action) {
@@ -1506,10 +1525,9 @@ public class ReactWindowRegistry implements HttpSessionBindingListener {
 	 * Reloading brings the browser back with a page that shows the state as it now is.
 	 * </p>
 	 *
-	 * @implNote A caller that also shuts the queue down enqueues first, because
-	 *           {@link SSEUpdateQueue#enqueue} writes through immediately while
-	 *           {@link SSEUpdateQueue#shutdown()} closes the connection and discards whatever is
-	 *           still pending. A window whose browser is already gone simply has no connection to
+	 * @implNote A caller that also shuts the queue down enqueues first: within an interaction the
+	 *           event is held back, and {@link SSEUpdateQueue#shutdown()} delivers it before it closes
+	 *           the connection. A window whose browser is already gone simply has no connection to
 	 *           write to.
 	 */
 	private static void requestReload(SSEUpdateQueue queue) {

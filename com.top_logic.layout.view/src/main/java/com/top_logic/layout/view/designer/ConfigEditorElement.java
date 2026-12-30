@@ -20,6 +20,7 @@ import com.top_logic.basic.listener.Registration;
 import com.top_logic.layout.configedit.ConfigEditorControl;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.TeardownScope;
 import com.top_logic.layout.react.control.layout.ReactStackControl;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
@@ -81,9 +82,11 @@ public class ConfigEditorElement implements UIElement {
 		ViewChannel.ChannelListener selectionListener = (sender, oldValue, newValue) -> {
 			List<ReactControl> previous = new ArrayList<>(wrapper.getChildren());
 			wrapper.setChildren(editors(context, newValue));
-			for (ReactControl old : previous) {
-				old.cleanupTree();
-			}
+			TeardownScope.run(() -> {
+				for (ReactControl old : previous) {
+					old.cleanupTree();
+				}
+			});
 		};
 		Registration selectionRegistration = inputChannel.addListener(selectionListener);
 		wrapper.addCleanupAction(selectionRegistration::dispose);

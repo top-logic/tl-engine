@@ -22,6 +22,7 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.ReactParam;
+import com.top_logic.layout.react.control.TeardownScope;
 import com.top_logic.layout.react.control.button.CommandModel;
 import com.top_logic.layout.react.control.upload.FileChooserDisplay;
 
@@ -422,21 +423,23 @@ public class ReactDashboardControl extends ReactControl {
 		_tiles.clear();
 		_tiles.addAll(tiles);
 
-		for (Tile dropped : current.values()) {
-			disposeContent(dropped);
-		}
+		TeardownScope.run(() -> {
+			for (Tile dropped : current.values()) {
+				disposeContent(dropped);
+			}
 
-		putState(CHILDREN, buildDescriptors());
-		if (isAttached()) {
-			// The content of a new tile, or of one that is shown again, is part of the displayed tree
-			// now, whether or not its serialization already attached it.
-			for (Tile tile : _tiles) {
-				if (isDisplayed(tile) && !displayedBefore.contains(tile)) {
-					tile._content.control().attach();
+			putState(CHILDREN, buildDescriptors());
+			if (isAttached()) {
+				// The content of a new tile, or of one that is shown again, is part of the displayed tree
+				// now, whether or not its serialization already attached it.
+				for (Tile tile : _tiles) {
+					if (isDisplayed(tile) && !displayedBefore.contains(tile)) {
+						tile._content.control().attach();
+					}
 				}
 			}
-		}
-		fireStateChange();
+			fireStateChange();
+		});
 	}
 
 	/**

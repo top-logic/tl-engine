@@ -26,6 +26,7 @@ import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.form.TracingScope;
 import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.util.error.TopLogicException;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.tool.execution.ExecutableState;
 
@@ -223,11 +224,22 @@ public class ChildRowCreation implements RowCreation {
 	}
 
 	/**
-	 * Inserts the given new row below the given parent with the configured insert function.
+	 * Inserts the given new row below the given parent with the configured insert function. A row that
+	 * could not be saved there is taken out of the session again.
+	 *
+	 * @throws TopLogicException
+	 *         If the row cannot be saved there, see {@link RowSetEditSession#checkInsertion(TLObject)}.
 	 */
 	private void insert(RowSetEditSession session, TLObject parentBuffer, TLObject row) {
 		try (TracingScope scope = TracingScope.open(null, session.overlays())) {
 			_insert.insert(_inputs, parentBuffer, row);
+		}
+		try {
+			session.checkInsertion(row);
+		} catch (TopLogicException ex) {
+			session.removeRow(row);
+			session.releaseNewRow(row);
+			throw ex;
 		}
 	}
 

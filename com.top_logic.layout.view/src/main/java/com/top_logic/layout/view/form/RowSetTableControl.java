@@ -103,6 +103,7 @@ import com.top_logic.layout.view.table.ColumnResolution;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.layout.view.table.ColumnSetup;
 import com.top_logic.model.TLClass;
+import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
@@ -2119,6 +2120,7 @@ public class RowSetTableControl extends ReactPanelControl {
 		if (_rowEdit != null) {
 			// A row left without selecting another one, the focus having moved on, say.
 			_rowEdit.saveOrShowError();
+			_rowEdit.restartIfPending();
 			_selectedBeforeAdd = List.copyOf(_selectedKeys);
 		}
 		Object origin = _selectedKeys.isEmpty() ? null : _selectedKeys.iterator().next();
@@ -2197,12 +2199,20 @@ public class RowSetTableControl extends ReactPanelControl {
 		// The copy is selected, which leaves the edited row: the copy must not be added if it
 		// cannot be selected.
 		checkLeaving(selectedRows());
+		TLObject source = rowObject;
 		if (_rowEdit != null) {
 			_rowEdit.saveOrShowError();
+			TLObject saved = session().savedObject(rowObject);
+			_rowEdit.restartIfPending();
+			// The row was read anew, if one was saved.
+			source = session().findRow(saved != null ? saved : TLFormObjectBase.editedObject(rowObject));
+			if (source == null) {
+				return null;
+			}
 			_selectedBeforeAdd = List.copyOf(_selectedKeys);
 		}
 		Object origin = _arrangement.currentKey(rowKey);
-		TLObject newRow = _creation.copyRow(session(), rowObject, origin);
+		TLObject newRow = _creation.copyRow(session(), source, origin);
 		selected(newRow, origin);
 		if (newRow != null && _rowEdit != null) {
 			// After the selection, whose channel may be one the rows depend on.
@@ -3669,7 +3679,8 @@ public class RowSetTableControl extends ReactPanelControl {
 	/**
 	 * A value written into a row of a table editing its rows itself, or into an object edited with
 	 * the row, is an input in that row, see {@link RowByRowEdit#onRowValueChanged(TLObject)} and
-	 * {@link RowSetEditSession#rowEditing(TLObject)}.
+	 * {@link RowSetEditSession#rowEditing(TLObject)}. Putting a new row into its parent is none, see
+	 * {@link RowSetEditSession#placesNewRow(TLObject, TLStructuredTypePart)}.
 	 */
 	private void valueWritten(TLObject buffer, TLStructuredTypePart part) {
 		RowSetEditSession session = session();
@@ -3677,7 +3688,7 @@ public class RowSetTableControl extends ReactPanelControl {
 			// The change of a row is announced separately.
 			valueChanged(part);
 		}
-		if (_rowEdit == null) {
+		if (_rowEdit == null || (session != null && session.placesNewRow(buffer, part))) {
 			return;
 		}
 		TLObject row = session == null ? null : session.rowEditing(buffer);

@@ -594,6 +594,7 @@ Without further configuration, a row added to a `<table>` is created without a c
 - **A single-valued reference** receives a row only while it is empty: *Add* is not offered while it holds a value. A value set by someone else since the row was added is not replaced, the save is refused. In a form, a row removed with `on-remove="DELETE"` makes room for a new one.
 - **In a form that edits the container** the row is written into the buffer of the container at once, so the constraints of the reference and the other fields of the form see it. That includes a form over an object that is not stored yet, which takes the row along.
 - **A copy of a row** goes where a new row goes.
+- **In a `<tree-table>`**, `<add-child>` decides where a new row goes; its rows are saved the same way, see [a new child without a form](doc:view-layer/tree-tables#a-new-child-without-a-form).
 - **A new row that the form [moves](doc:view-layer/forms#reacting-to-a-field-change-value-listeners)** into another composition is created there and not in the container.
 - **A table closed while its form goes on being edited** (e.g. by a `<switch>`) takes its unsaved new rows along: the form does not create them.
 - **Configuration errors**: one of the two properties without the other; both without `create-type` and `create-type-expr`; a reference that cannot hold the `create-type`, or that is computed (derived or backwards).

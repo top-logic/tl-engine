@@ -739,6 +739,7 @@ public class RowByRowEdit implements StateHandler {
 		_lockHandler.releaseLock();
 		dirtyChanged();
 		scheduleRestart();
+		releaseNewRow(row);
 	}
 
 	/**
@@ -794,6 +795,19 @@ public class RowByRowEdit implements StateHandler {
 		_lockHandler.releaseLock();
 		dirtyChanged();
 		scheduleRestart();
+		releaseNewRow(row);
+	}
+
+	/**
+	 * Takes the given row, if it is a new one, out of the buffers of the objects it was put into, see
+	 * {@link RowSetEditSession#releaseNewRow(TLObject)}: called after the rows are scheduled to be read
+	 * anew, which finds the row where it is selected.
+	 */
+	private void releaseNewRow(TLObject row) {
+		RowSetEditSession session = _display.session();
+		if (session != null && storedObject(row) == null) {
+			session.releaseNewRow(row);
+		}
 	}
 
 	/**
@@ -813,7 +827,11 @@ public class RowByRowEdit implements StateHandler {
 	 * in, was deleted, so that the input in the row cannot be saved any more.
 	 */
 	private boolean isEditedRowDeleted() {
-		return _editedRow != null && !_editedRow.tValid();
+		if (_editedRow == null) {
+			return false;
+		}
+		RowSetEditSession session = _display.session();
+		return !_editedRow.tValid() || (session != null && session.isPlaceDeleted(_editedRow));
 	}
 
 	/**
@@ -1058,8 +1076,14 @@ public class RowByRowEdit implements StateHandler {
 
 	/**
 	 * Reads the rows anew if this was asked for and no row holds unsaved changes.
+	 *
+	 * <p>
+	 * This happens by itself when the interaction has completed. A command going on with a row it has
+	 * saved calls it before, so that it finds the stored object: the child of a new row is added to the
+	 * object the row was stored as.
+	 * </p>
 	 */
-	private void restartIfPending() {
+	public void restartIfPending() {
 		if (!_restartPending || _display == null || _display.session() == null) {
 			return;
 		}

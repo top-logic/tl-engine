@@ -1689,6 +1689,17 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 		assertNull(table.getRowEdit().editedRow());
 		assertEquals(before, objects(table));
 		assertEquals(List.of(0), selectedRows(table));
+
+		// Saved, the child is in its parent and stays selected at its place.
+		interaction(() -> select(table, 4));
+		interaction(() -> table.addRowOfType(type(ITEM)));
+		interaction(() -> ((TLObject) rowData(table).get(5)).tUpdateByName(NAME, "new item"));
+		interaction(table.getRowEdit()::saveEditedRow);
+		TLObject stored = single((List<?>) stepC.tValueByName(ITEMS));
+		assertEquals("new item", stored.tValueByName(NAME));
+		assertEquals(List.of(_stepA, stepC, _itemA, _stepB, stepC, stored), objects(table));
+		assertEquals(List.of(5), selectedRows(table));
+		assertSame(stored, _selected.get());
 	}
 
 	/**
@@ -1749,6 +1760,18 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 		interaction(table.getRowEdit()::discardEditedRow);
 		assertEquals(List.of(_stepA, _substepA1, _itemA, _stepB, _itemA), objects(table));
 		assertEquals(List.of(2), selectedRows(table));
+
+		interaction(() -> table.copyRow((TLObject) rowData(table).get(2), rowKeys(table).get(2)));
+		interaction(table.getRowEdit()::saveEditedRow);
+		List<?> items = (List<?>) _stepA.tValueByName(ITEMS);
+		assertEquals(2, items.size());
+		assertEquals(_itemA, items.get(0));
+		TLObject stored = (TLObject) items.get(1);
+		assertEquals(ITEM_A, stored.tValueByName(NAME));
+		assertEquals(List.of(), _stepB.tValueByName(ITEMS));
+		assertEquals(List.of(_stepA, _substepA1, _itemA, stored, _stepB, _itemA, stored), objects(table));
+		assertEquals(List.of(3), selectedRows(table));
+		assertSame(stored, _selected.get());
 	}
 
 	/** Runs the given action as a request of the window does. */

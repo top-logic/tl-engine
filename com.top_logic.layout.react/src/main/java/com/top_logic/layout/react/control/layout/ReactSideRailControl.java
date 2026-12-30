@@ -38,9 +38,11 @@ import com.top_logic.util.error.TopLogicException;
  * <p>
  * The rail shows a strip with an icon per section and, while it is open, a column with the sections
  * stacked, each with a header that expands and collapses it. A click on a strip icon opens the rail
- * with that section expanded. Where the area of the rail is too narrow for a column, the client
- * reports it ({@link #SET_DRAWER_COMMAND}), the rail keeps only its strip, and opening it opens a
- * modal {@link ReactDrawerControl drawer} with the sections over the neighbour.
+ * with that section expanded. A click on the icon of a section shown already collapses this section
+ * and leaves the rail open; for a section without header, it closes the rail. Where the area of the
+ * rail is too narrow for a column, the client reports it ({@link #SET_DRAWER_COMMAND}), the rail
+ * keeps only its strip, and opening it opens a modal {@link ReactDrawerControl drawer} with the
+ * sections over the neighbour.
  * </p>
  *
  * <p>

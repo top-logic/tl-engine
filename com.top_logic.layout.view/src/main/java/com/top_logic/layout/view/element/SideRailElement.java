@@ -60,10 +60,12 @@ import com.top_logic.util.Resources;
  * A collapsible column beside another element, with sections: {@code <side-rail>}.
  *
  * <p>
- * The rail shows a strip with the icon (and the badge) of every section. A click on an icon opens
- * the rail on that section, a second click on the shown section closes it again. While it is open,
- * the rail shows its sections stacked in a column, each with a header that expands and collapses it.
- * A rail with a single section is the collapsible column for any element, e.g. a list.
+ * The rail shows a strip with the icon (and the badge) of every section. While it is open, it shows
+ * its sections stacked in a column, each with a header that expands and collapses it. A click on an
+ * icon opens the rail on that section. A click on the icon of a section that is shown already
+ * collapses this section, as a click on its header does, and leaves the rail open. Only for a section
+ * without {@link SectionConfig#getHeader() header}, which cannot be collapsed, it closes the rail. A
+ * rail with a single section is the collapsible column for any element, e.g. a list.
  * </p>
  *
  * <pre>

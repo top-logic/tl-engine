@@ -6,7 +6,6 @@
 package com.top_logic.layout.view.command;
 
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -22,7 +21,6 @@ import com.top_logic.layout.react.control.overlay.ContextMenuOpener.Targeted;
 import com.top_logic.layout.react.control.overlay.ContextMenuTarget;
 import com.top_logic.layout.react.control.overlay.ReactMenuControl.MenuEntry;
 import com.top_logic.layout.react.dirty.ChannelVetoException;
-import com.top_logic.layout.view.channel.DeletedObjects;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -223,8 +221,9 @@ public class MenuRegionControl extends ReactControl {
 					if (isDisposed()) {
 						return;
 					}
-					if (isDeleted(target)) {
-						throw TopLogicException.warning(I18NConstants.ERROR_OBJECT_DELETED_MEANWHILE);
+					if (target.isDeleted()) {
+						throw TopLogicException.warning(
+							com.top_logic.layout.react.I18NConstants.ERROR_OBJECT_DELETED_MEANWHILE);
 					}
 					open(target, arguments);
 				});
@@ -255,13 +254,6 @@ public class MenuRegionControl extends ReactControl {
 		if (shown) {
 			putState(MENU_OPEN, true);
 		}
-	}
-
-	/** Whether the clicked object, or all the menu acts on, is deleted. */
-	private static boolean isDeleted(ContextMenuTarget target) {
-		return DeletedObjects.isDeleted(target.clicked()) || DeletedObjects.isDeleted(target.target())
-			|| target.target() instanceof Collection<?> objects && !objects.isEmpty()
-				&& objects.stream().allMatch(DeletedObjects::isDeleted);
 	}
 
 	private static int intArg(Map<String, Object> arguments, String key) {

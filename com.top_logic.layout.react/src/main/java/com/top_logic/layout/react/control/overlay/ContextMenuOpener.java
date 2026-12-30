@@ -15,6 +15,7 @@ import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
+import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.ReactImages;
 import com.top_logic.layout.react.control.button.CommandModel;
@@ -24,6 +25,7 @@ import com.top_logic.layout.react.control.upload.FileChooserDisplay;
 import com.top_logic.layout.react.control.upload.FileRequest;
 import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.react.state.MenuState.EntryType;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * Composes a single context menu from multiple {@link ContextMenuContribution}s and dispatches
@@ -147,7 +149,21 @@ public class ContextMenuOpener {
 	 *        The concrete target value to publish into the contribution's target sink.
 	 */
 	public record Targeted(ContextMenuContribution contribution, Object target) {
-		// record
+
+		/**
+		 * Checks that the target still exists: the menu shows its entries unchanged while the object
+		 * it was opened on is deleted.
+		 *
+		 * @throws TopLogicException
+		 *         If the {@link ContextMenuTarget#isDeleted() target is deleted}.
+		 */
+		void checkTarget() {
+			ContextMenuTarget opened =
+				target instanceof ContextMenuTarget reported ? reported : ContextMenuTarget.only(target);
+			if (opened.isDeleted()) {
+				throw TopLogicException.warning(I18NConstants.ERROR_OBJECT_DELETED_MEANWHILE);
+			}
+		}
 	}
 
 	private final MenuRenderer _renderer;
@@ -536,6 +552,15 @@ public class ContextMenuOpener {
 		List<CommandModel> commands = _activeCommands.get(contributionIdx);
 		CommandModel cmd = commandIdx < commands.size() ? commands.get(commandIdx) : null;
 
+		if (cmd != null) {
+			try {
+				_active.get(contributionIdx).checkTarget();
+			} catch (TopLogicException ex) {
+				close();
+				throw ex;
+			}
+		}
+
 		if (cmd != null && keepsMenuOpen(itemId)) {
 			// A choice on a page and a switch leave the menu open, showing the new state.
 			execute(cmd, _active.get(contributionIdx), _place);
@@ -590,10 +615,12 @@ public class ContextMenuOpener {
 	 *
 	 * <p>
 	 * Where the target cannot be published before the user is asked about unsaved input, the files are
-	 * processed once the user has saved or discarded the input.
+	 * processed once the user has saved or discarded the input. Nothing is processed for a target that
+	 * is deleted by then.
 	 * </p>
 	 */
 	private void processFiles(Targeted chosen, Place place, Consumer<Runnable> processing) {
+		chosen.checkTarget();
 		try {
 			chosen.contribution().setTarget().accept(chosen.target());
 		} catch (ChannelVetoException veto) {

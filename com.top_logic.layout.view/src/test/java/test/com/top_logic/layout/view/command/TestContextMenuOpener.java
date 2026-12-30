@@ -7,6 +7,7 @@ package test.com.top_logic.layout.view.command;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -14,8 +15,12 @@ import java.util.function.Consumer;
 
 import junit.framework.TestCase;
 
+import test.com.top_logic.layout.react.control.CommandFailures;
+import test.com.top_logic.layout.view.model.DeletableItem;
+
 import com.top_logic.basic.exception.ErrorSeverity;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.button.ButtonTone;
 import com.top_logic.layout.react.control.button.CommandModel;
@@ -24,6 +29,7 @@ import com.top_logic.layout.react.control.overlay.ContextMenuContribution;
 import com.top_logic.layout.react.control.overlay.ContextMenuOpener;
 import com.top_logic.layout.react.control.overlay.ContextMenuOpener.MenuRenderer;
 import com.top_logic.layout.react.control.overlay.ContextMenuOpener.Targeted;
+import com.top_logic.layout.react.control.overlay.ContextMenuTarget;
 import com.top_logic.layout.react.control.overlay.MenuPage;
 import com.top_logic.layout.react.control.overlay.ReactMenuControl.MenuEntry;
 import com.top_logic.layout.react.state.MenuState.EntryType;
@@ -742,6 +748,56 @@ public class TestContextMenuOpener extends TestCase {
 		assertEquals(2, items.size());
 		assertEquals(ButtonTone.DEFAULT, items.get(0).tone());
 		assertEquals(ButtonTone.DANGER, items.get(1).tone());
+	}
+
+	/**
+	 * An entry chosen for an object deleted while the menu was open tells so instead of running
+	 * without an object, and the menu closes.
+	 */
+	public void testAnEntryForADeletedObjectIsRefused() {
+		DeletableItem item = new DeletableItem("item");
+		DeletableItem other = new DeletableItem("other");
+		assertRefusedOnceDeleted(item, item);
+		assertRefusedOnceDeleted(item = new DeletableItem("item"), ContextMenuTarget.only(item));
+		assertRefusedOnceDeleted(item = new DeletableItem("item"), new ContextMenuTarget(item, Set.of(item, other)));
+	}
+
+	private void assertRefusedOnceDeleted(DeletableItem item, Object target) {
+		for (boolean switching : List.of(false, true)) {
+			AtomicInteger runs = new AtomicInteger();
+			RecordingRenderer renderer = new RecordingRenderer();
+			AtomicInteger closed = new AtomicInteger();
+			new ContextMenuOpener(renderer).open(0, 0,
+				List.of(new Targeted(new ContextMenuContribution(published -> {
+					// Not relevant here.
+				}, List.of(SimpleCommandModel.create("run", "Run", ctx -> runs.incrementAndGet())
+					.setToggle(switching))), target)),
+				closed::incrementAndGet);
+			item.markDeleted();
+
+			assertEquals(I18NConstants.ERROR_OBJECT_DELETED_MEANWHILE, CommandFailures
+				.failure("The object is deleted.", () -> renderer.selectHandler.accept("0:0")).getErrorKey());
+			assertEquals(0, runs.get());
+			assertEquals("The menu is closed.", 1, closed.get());
+		}
+	}
+
+	/** An entry chosen for a selection some objects of which are deleted runs for the others. */
+	public void testAnEntryRunsForTheRestOfASelection() {
+		DeletableItem kept = new DeletableItem("kept");
+		DeletableItem deleted = new DeletableItem("deleted");
+		AtomicInteger runs = new AtomicInteger();
+		RecordingRenderer renderer = new RecordingRenderer();
+		new ContextMenuOpener(renderer).open(0, 0,
+			List.of(new Targeted(new ContextMenuContribution(published -> {
+				// Not relevant here.
+			}, List.of(SimpleCommandModel.create("run", "Run", ctx -> runs.incrementAndGet()))),
+				new ContextMenuTarget(kept, Set.of(kept, deleted)))));
+		deleted.markDeleted();
+
+		renderer.selectHandler.accept("0:0");
+
+		assertEquals(1, runs.get());
 	}
 
 	/**

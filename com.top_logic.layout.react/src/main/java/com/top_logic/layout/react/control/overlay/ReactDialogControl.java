@@ -99,6 +99,19 @@ public class ReactDialogControl extends ReactControl {
 	}
 
 	/**
+	 * Shows other content in the open dialog, and disposes the former one.
+	 *
+	 * @see #setChild(ReactControl)
+	 */
+	void replaceChild(ReactControl child) {
+		ReactControl former = _child;
+		setChild(child);
+		if (former != null) {
+			former.cleanupTree();
+		}
+	}
+
+	/**
 	 * Whether this dialog can be closed.
 	 *
 	 * @see #setClosable(boolean)

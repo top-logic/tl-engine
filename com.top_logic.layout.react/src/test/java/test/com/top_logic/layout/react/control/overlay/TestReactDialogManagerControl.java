@@ -290,6 +290,52 @@ public class TestReactDialogManagerControl extends TestCase {
 		assertEquals(2, openDialogs());
 	}
 
+	/**
+	 * The new question is shown in the dialog of the former one: a dialog of its own would stand beside
+	 * the former one while that fades out.
+	 */
+	public void testQuestionTakesOverTheDialog() {
+		_manager.attach();
+		ReactWindowControl first = window("first");
+		ReactWindowControl second = window("second");
+		DialogHandle former = _manager.openQuestion(first, report("first"));
+		ReactDialogControl dialog = dialog(0);
+
+		DialogHandle current = _manager.openQuestion(second, report("second"));
+
+		assertSame(dialog, dialog(0));
+		assertEquals(List.of(second), dialog.displayedChildren());
+		assertTrue(isOpen(dialog));
+		assertTrue(second.isAttached());
+		assertTrue("The former question is disposed.", first.isDisposed());
+
+		former.close(DialogResult.ok(null));
+		assertEquals("The former question is no longer open.", List.of("first:cancelled"), _closed);
+		current.close(DialogResult.ok(null));
+		assertEquals(List.of("first:cancelled", "second:ok"), _closed);
+		assertEquals(0, openDialogs());
+		assertTrue(second.isDisposed());
+	}
+
+	/** If cancelling the former question fails, no question stays open. */
+	public void testFailureCancellingTheFormerQuestion() {
+		RuntimeException failure = new RuntimeException("Expected failure.");
+		_manager.openQuestion(window("first"), result -> {
+			throw failure;
+		});
+		ReactDialogControl dialog = dialog(0);
+
+		try {
+			ask("second");
+			fail("The failure is reported.");
+		} catch (RuntimeException ex) {
+			assertSame(failure, ex);
+		}
+
+		assertEquals(0, openDialogs());
+		assertTrue(dialog.isDisposed());
+	}
+
 	/** A question covered by another dialog stays until it is answered. */
 	public void testCoveredQuestionStays() {
 		ask("first");

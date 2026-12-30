@@ -59,6 +59,7 @@ import com.top_logic.table.impl.DefaultColumn;
 import com.top_logic.table.impl.DefaultTableView;
 import com.top_logic.table.impl.ListRowSource;
 import com.top_logic.tool.execution.ExecutableState;
+import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -365,14 +366,14 @@ public class TestDropVeto extends TestCase {
 		assertEquals("Each file is reported.", 2, _shown.size());
 	}
 
-	/** A drop whose dragged object is deleted by the time of the answer is refused, naming the object. */
+	/** A drop whose dragged object is deleted by the time of the answer is refused. */
 	public void testDraggedObjectDeletedMeanwhile() {
 		DeletableItem dragged = new DeletableItem("the dragged one");
 		assertRefusedAsDeleted(dragged, List.of(DraggedObject.withoutTree(dragged)), DropSignature.ONTO,
 			DropReference.TARGET, new DropLocation.Onto(B));
 	}
 
-	/** A drop whose target is deleted by the time of the answer is refused, naming the target. */
+	/** A drop whose target is deleted by the time of the answer is refused. */
 	public void testTargetDeletedMeanwhile() {
 		DeletableItem target = new DeletableItem("the target");
 		assertRefusedAsDeleted(target, List.of(DraggedObject.withoutTree(A)), DropSignature.ONTO,
@@ -406,7 +407,7 @@ public class TestDropVeto extends TestCase {
 			TopLogicException failure =
 				CommandFailures.failure("The object is deleted by now.", veto.getContinuation());
 			assertTrue(CommandErrors.messages(failure).contains(
-				com.top_logic.layout.react.I18NConstants.ERROR_DROP_UNRESOLVED__OBJECTS.fill(deleted.toString())));
+				com.top_logic.layout.react.I18NConstants.ERROR_OBJECT_DELETED_MEANWHILE));
 			assertNothingHappened();
 		}
 	}
@@ -424,8 +425,10 @@ public class TestDropVeto extends TestCase {
 
 		assertNothingHappened();
 		assertEquals(2, _shown.size());
-		assertTrue(_shown.get(0), _shown.get(0).contains("one.txt") && _shown.get(0).contains("the target"));
-		assertTrue(_shown.get(1), _shown.get(1).contains("two.txt") && _shown.get(1).contains("the target"));
+		String reason = Resources.getInstance()
+			.getString(com.top_logic.layout.react.I18NConstants.ERROR_OBJECT_DELETED_MEANWHILE);
+		assertTrue(_shown.get(0), _shown.get(0).contains("one.txt") && _shown.get(0).contains(reason));
+		assertTrue(_shown.get(1), _shown.get(1).contains("two.txt") && _shown.get(1).contains(reason));
 		assertEquals(List.of("settled"), settled);
 	}
 

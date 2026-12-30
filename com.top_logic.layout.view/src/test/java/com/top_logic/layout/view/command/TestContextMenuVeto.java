@@ -177,13 +177,27 @@ public class TestContextMenuVeto extends TestCase {
 		assertEquals(Set.of(kept), DeletedObjects.withoutDeleted(_target.get()));
 	}
 
+	/** Files chosen for an entry are not processed for an object that is deleted when they arrive. */
+	public void testUploadForDeletedTarget() {
+		openedOnFirst();
+		DeletableItem item = new DeletableItem("item");
+		FileRequest request = chooseEntry(ContextMenuTarget.only(item));
+		open(SECOND);
+		item.markDeleted();
+
+		assertEquals(com.top_logic.layout.react.I18NConstants.ERROR_OBJECT_DELETED_MEANWHILE,
+			CommandFailures.failure("The object is deleted.", () -> upload(request)).getErrorKey());
+		assertEquals(List.of(), _uploaded);
+		assertPublished(SECOND);
+	}
+
 	private void assertRefusedAsDeleted(DeletableItem item, ContextMenuTarget target) {
 		openedOnFirst();
 		_window.dependOn(_target);
 		open(target);
 		item.markDeleted();
 
-		assertEquals(I18NConstants.ERROR_OBJECT_DELETED_MEANWHILE,
+		assertEquals(com.top_logic.layout.react.I18NConstants.ERROR_OBJECT_DELETED_MEANWHILE,
 			CommandFailures.failure("The object is deleted.", () -> _window.dialogs.discard()).getErrorKey());
 		assertNotOpened();
 	}

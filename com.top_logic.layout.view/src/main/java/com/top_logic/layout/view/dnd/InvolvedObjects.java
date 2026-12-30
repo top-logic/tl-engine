@@ -5,13 +5,11 @@
  */
 package com.top_logic.layout.view.dnd;
 
-import java.util.LinkedHashMap;
+import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
-import java.util.stream.Collectors;
+import java.util.Set;
 
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.control.dnd.DraggedObject;
 import com.top_logic.layout.react.control.dnd.DropLocation;
@@ -24,13 +22,12 @@ import com.top_logic.model.TLObject;
  *
  * <p>
  * A drop that waits for an answer of the user remembers them to find out whether one of them is
- * deleted meanwhile. The labels are those of the moment this is created, since a deleted object has
- * none.
+ * deleted meanwhile.
  * </p>
  */
 final class InvolvedObjects {
 
-	private final Map<TLObject, String> _labels = new LinkedHashMap<>();
+	private final Set<TLObject> _objects = new HashSet<>();
 
 	/**
 	 * Creates the {@link InvolvedObjects} of a drop.
@@ -50,8 +47,8 @@ final class InvolvedObjects {
 	}
 
 	private void add(Object value) {
-		if (value instanceof TLObject object && !_labels.containsKey(object)) {
-			_labels.put(object, MetaLabelProvider.INSTANCE.getLabel(object));
+		if (value instanceof TLObject object) {
+			_objects.add(object);
 		}
 	}
 
@@ -59,11 +56,8 @@ final class InvolvedObjects {
 	 * Why the drop cannot be made any more, {@code null} if none of the objects is deleted.
 	 */
 	ResKey deletedRefusal() {
-		String deleted = _labels.entrySet().stream()
-			.filter(entry -> DeletedObjects.isDeleted(entry.getKey()))
-			.map(Map.Entry::getValue)
-			.collect(Collectors.joining(", "));
-		return deleted.isEmpty() ? null : I18NConstants.ERROR_DROP_UNRESOLVED__OBJECTS.fill(deleted);
+		return _objects.stream().anyMatch(DeletedObjects::isDeleted) ? I18NConstants.ERROR_OBJECT_DELETED_MEANWHILE
+			: null;
 	}
 
 }

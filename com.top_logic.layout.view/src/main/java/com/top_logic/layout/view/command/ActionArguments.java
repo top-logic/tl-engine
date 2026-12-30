@@ -225,7 +225,8 @@ public final class ActionArguments {
 	public ExecutableState executability() {
 		for (Object value : _values.values()) {
 			if (DeletedObjects.withoutDeleted(value) != value) {
-				return ExecutableState.createDisabledState(I18NConstants.ERROR_OBJECT_DELETED_MEANWHILE);
+				return ExecutableState.createDisabledState(
+					com.top_logic.layout.react.I18NConstants.ERROR_OBJECT_DELETED_MEANWHILE);
 			}
 		}
 		return _rules.get();

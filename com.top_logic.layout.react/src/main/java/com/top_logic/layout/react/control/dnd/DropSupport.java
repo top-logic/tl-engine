@@ -351,7 +351,7 @@ public final class DropSupport {
 		}
 		List<DraggedObject> items = selection ? source.dragSelection() : source.dragObjects(keys);
 		if (items.isEmpty()) {
-			return Dragged.refused(I18NConstants.ERROR_DROP_UNRESOLVED__OBJECTS.fill(keys));
+			return Dragged.refused(I18NConstants.ERROR_OBJECT_DELETED_MEANWHILE);
 		}
 		ResKey refusal = dragRefusal(sourceControl, items);
 		if (refusal != null) {
@@ -519,12 +519,23 @@ public final class DropSupport {
 		}
 		DropPlace place = places.place(itemKey, zone);
 		if (place == null) {
-			return Placed.refused(I18NConstants.ERROR_DROP_UNRESOLVED__OBJECTS.fill(itemKey));
+			return Placed.refused(unresolved(itemKey));
 		}
 		return new Placed(place, point == null ? place::location : mode -> {
 			DropLocation location = place.location(mode);
 			return location == null ? null : location.at(point);
 		}, null);
+	}
+
+	/**
+	 * Why nothing can be dropped at the item of the given key, which the control does not resolve.
+	 *
+	 * @param itemKey
+	 *        The key the client names, {@code null} for a place beside the items.
+	 */
+	public static ResKey unresolved(String itemKey) {
+		return itemKey == null ? I18NConstants.ERROR_DROP_NOT_ACCEPTED
+			: I18NConstants.ERROR_OBJECT_DELETED_MEANWHILE;
 	}
 
 	/**

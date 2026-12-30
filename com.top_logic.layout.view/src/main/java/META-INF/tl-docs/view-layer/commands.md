@@ -589,6 +589,7 @@ A `<context-menu>` offers its commands of `placement="CONTEXT_MENU"` on a right 
 - `<table>`, `<tree-table>`, `<tree>`, [`<data-list>`](doc:view-layer/lists#context-menu) and `<flow-diagram>` (article `view-layer/flow-diagrams`) report their elements to the innermost `<context-menu>` around them. A control of its own does so with `ContextMenuSupport` on the server and `useMenuTarget` of the `tl-react-bridge` on the client.
 - The commands decide on their executability, label and icon anew each time the menu opens.
 - **Where a form with unsaved input depends on one of the two channels**, the user is asked before the menu opens. After *Discard* or *Save* it opens for the element it was requested on, unless that was deleted meanwhile, after *Cancel* it does not, and both channels keep their values.
+- **An entry chosen for an object that was deleted while the menu was open** is refused with a message saying so. Where only some objects of a selection were deleted, the command runs for the others.
 - Demo: *Demos → Subtree selection* (`demo/subtree-selection-demo.view.xml` in `com.top_logic.demo.react`).
 
 ## Opening a window of a view: `<open-window>`

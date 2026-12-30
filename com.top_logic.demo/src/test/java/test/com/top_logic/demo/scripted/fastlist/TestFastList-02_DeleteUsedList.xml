@@ -47,7 +47,7 @@
 					command-name="DeleteList"
 					component-implementation-comment="com.top_logic.layout.admin.component.EditListComponent"
 					component-name="com.top_logic/admin/model/lists/adminLists.layout.xml#adminListeditListComponent"
-					reason-key="class.com.top_logic.knowledge.service.db2.I18NConstants.DELETE_FAILED_REFERER_HAS_VETO__ITEM_REFERERS"
+					reason-key="class.com.top_logic.knowledge.service.db2.I18NConstants.DELETE_FAILED_REFERER_HAS_VETO__ITEMS_REFERERS"
 					user-id="root"
 				>
 					<arguments/>

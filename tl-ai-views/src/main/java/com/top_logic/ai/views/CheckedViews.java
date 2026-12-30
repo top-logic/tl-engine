@@ -22,9 +22,11 @@ import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.xml.TagUtil;
 import com.top_logic.layout.view.ViewElement;
 import com.top_logic.layout.view.ViewLoader;
+import com.top_logic.layout.view.ViewRef;
 import com.top_logic.layout.view.form.EmbeddedViewAnnotation;
 import com.top_logic.layout.view.form.TLAttributeView;
 import com.top_logic.layout.view.form.TLFormView;
+import com.top_logic.layout.view.navigation.DisplayTargetService.ShowConfig;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLClassPart;
 import com.top_logic.model.util.TLModelUtil;
@@ -146,9 +148,32 @@ final class CheckedViews {
 			}
 		}
 		for (String selfChannel : selfChannels) {
-			result.add(annotated(resource, selfChannel));
+			result.add(inForm(resource, selfChannel));
 		}
 		return result;
+	}
+
+	/**
+	 * Whether the given view shows the other one according to its configuration, be it on demand: by a
+	 * reference, as a dialog or as a frame of a tile stack.
+	 */
+	boolean refersTo(String resource, String referenced) throws ConfigurationException {
+		boolean[] result = { false };
+		new DescendingConfigurationItemVisitor() {
+			@Override
+			protected void handlePlainProperty(ConfigurationItem item, PropertyDescriptor property) {
+				// A <show-view> goes to a view where another one shows it.
+				if (!(item instanceof ShowConfig) && item.value(property) instanceof ViewRef view
+					&& referenced.equals(view.fullPath())) {
+					result[0] = true;
+				}
+			}
+
+			void visit(ConfigurationItem item) {
+				handleProperties(item);
+			}
+		}.visit(config(resource));
+		return result[0];
 	}
 
 	private static void collectAnnotations(ViewElement.Config config, String resource, Set<String> selfChannels) {
@@ -183,7 +208,7 @@ final class CheckedViews {
 	 *        The name of the {@link EmbeddedViewAnnotation#getSelfChannel() self channel}, empty for
 	 *        none.
 	 */
-	private static Page annotated(String resource, String selfChannel) {
+	static Page inForm(String resource, String selfChannel) {
 		String binding = selfChannel.isEmpty() ? ""
 			: "<bind channel='" + TagUtil.encodeXMLAttribute(selfChannel) + "' to='" + EDITED + "'/>";
 		String text = "<view><channels><channel name='" + EDITED + "'/></channels><form input='" + EDITED + "'>"

@@ -63,6 +63,13 @@ import com.top_logic.layout.view.element.WindowElement;
  * <code>&lt;visible-if&gt;</code> - may rely on that object, so what fails there is no problem. Only a
  * change that breaks another view shown there is one, see {@link #checkChange(Map, Map)}.
  * </p>
+ *
+ * <p>
+ * The same holds for a view the application shows only for an object - the entry of a list, the card of
+ * a tile, a dialog opened with a value - while no view builds it, because the list is empty, say. What is
+ * wrong whatever the object is stays a problem: the text itself, an unknown command or channel, a form
+ * missing in a dialog.
+ * </p>
  */
 public final class ViewCheck {
 
@@ -134,9 +141,92 @@ public final class ViewCheck {
 	 * value of a channel.
 	 */
 	private static Set<Finding> checkPage(CheckedViews.Page page, CheckedViews views) {
+		Set<Finding> text = new HashSet<>();
+		Set<Finding> findings = whereShown(page, false, views, text);
+		if (text.containsAll(findings)
+			|| !isShownForObjectOnly(page, views, new HashSet<>(Set.of(page.resource())))) {
+			return findings;
+		}
+
+		Set<Finding> result = new LinkedHashSet<>(findings);
+		result.retainAll(text);
+		if (page.complete()) {
+			result.addAll(missingForm(page, findings, views));
+		}
+		return result;
+	}
+
+	/**
+	 * Whether the application shows the view only for an object, which the check does not have: views
+	 * refer to it, but none of them builds it - a list without entries, a dialog - or only one that is
+	 * itself shown for an object only.
+	 *
+	 * @param visited
+	 *        The views looked at already.
+	 */
+	private static boolean isShownForObjectOnly(CheckedViews.Page page, CheckedViews views, Set<String> visited) {
+		if (page.complete() && page.element().getChannelNames().isEmpty()) {
+			// A dialog that is given nothing.
+			return false;
+		}
+		boolean result = false;
+		for (CheckedViews.Page embedding : views.embedding(page.resource())) {
+			if (embedding.resource().equals(page.resource())) {
+				// The form of an annotation shows the view for its object.
+				result = true;
+				continue;
+			}
+			if (!refersTo(views, embedding, page) || !visited.add(embedding.resource())) {
+				continue;
+			}
+			PageBuild around = new PageBuild(embedding, views, page.resource());
+			around.run();
+			if (around.showsWatched() && !isShownForObjectOnly(embedding, views, visited)) {
+				return false;
+			}
+			result = true;
+		}
+		return result;
+	}
+
+	private static boolean refersTo(CheckedViews views, CheckedViews.Page page, CheckedViews.Page referenced) {
+		try {
+			return views.refersTo(page.resource(), referenced.resource());
+		} catch (ConfigurationException ex) {
+			// Such a view shows nothing.
+			return false;
+		}
+	}
+
+	/**
+	 * Those of the given findings that a form around the page would resolve. Nothing surrounds a
+	 * dialog, so the form is missing whatever object the dialog is opened for.
+	 */
+	private static Set<Finding> missingForm(CheckedViews.Page page, Set<Finding> findings, CheckedViews views) {
+		PageBuild inForm = new PageBuild(CheckedViews.inForm(page.resource(), ""), views, page.resource());
+		inForm.run();
+		Set<Finding> result = new LinkedHashSet<>(findings);
+		inForm.findingsOfWatched(findings, false).forEach(result::removeAll);
+		return result;
+	}
+
+	/**
+	 * What is wrong with the given page where the application shows it, whether it is shown for an
+	 * object or not.
+	 *
+	 * @param withheld
+	 *        Whether to return what is wrong with the content the page withholds, instead of what it
+	 *        displays.
+	 * @param text
+	 *        Receives the findings whose cause is the text of a view, see
+	 *        {@link PageBuild#textFindings()}.
+	 */
+	private static Set<Finding> whereShown(CheckedViews.Page page, boolean withheld, CheckedViews views,
+			Set<Finding> text) {
 		PageBuild alone = new PageBuild(page, views, null);
 		alone.run();
-		return whereShown(page, alone.findings(), false, views);
+		text.addAll(alone.textFindings());
+		return whereShown(page, withheld ? alone.withheldFindings() : alone.findings(), withheld, views, text);
 	}
 
 	/**
@@ -146,7 +236,7 @@ public final class ViewCheck {
 	 *        Whether the findings are those of the content the page withholds.
 	 */
 	private static Set<Finding> whereShown(CheckedViews.Page page, Set<Finding> findings, boolean withheld,
-			CheckedViews views) {
+			CheckedViews views, Set<Finding> text) {
 		if (findings.isEmpty() || page.complete()) {
 			return findings;
 		}
@@ -167,6 +257,7 @@ public final class ViewCheck {
 					}
 					PageBuild around = new PageBuild(embedding, views, page.resource());
 					around.run();
+					text.addAll(around.textFindings());
 					for (Set<Finding> place : around.findingsOfWatched(findings, withheld)) {
 						if (!place.containsAll(findings) && (result == findings || place.size() < result.size())) {
 							result = place;
@@ -203,10 +294,10 @@ public final class ViewCheck {
 			Set<Finding> known = new HashSet<>(check(before));
 			findings.removeIf(finding -> !changed.contains(finding.view()) && known.contains(finding));
 		}
-		Set<Finding> withheld = checkWithheld(views);
+		Set<Finding> withheld = checkForObject(views);
 		withheld.removeIf(finding -> changed.contains(finding.view()));
 		if (!withheld.isEmpty()) {
-			withheld.removeAll(checkWithheld(viewsBefore));
+			withheld.removeAll(checkForObject(viewsBefore));
 			withheld.removeIf(finding -> isKnown(finding, viewsBefore));
 			findings.addAll(withheld);
 		}
@@ -214,15 +305,14 @@ public final class ViewCheck {
 	}
 
 	/**
-	 * What is wrong with the views the checked ones show only for an object. It is no defect by
-	 * itself: a view may rely on the object it is shown for.
+	 * What is wrong with the checked views and the ones they show, also where they are shown only for
+	 * an object. That is no defect by itself: a view may rely on the object it is shown for.
 	 */
-	private static Set<Finding> checkWithheld(CheckedViews views) {
+	private static Set<Finding> checkForObject(CheckedViews views) {
 		Set<Finding> findings = new LinkedHashSet<>();
 		for (CheckedViews.Page page : views.checked()) {
-			PageBuild alone = new PageBuild(page, views, null);
-			alone.run();
-			findings.addAll(whereShown(page, alone.withheldFindings(), true, views));
+			findings.addAll(whereShown(page, true, views, new HashSet<>()));
+			findings.addAll(whereShown(page, false, views, new HashSet<>()));
 		}
 		return findings;
 	}
@@ -230,7 +320,8 @@ public final class ViewCheck {
 	/** Whether the finding is one of its view in the given views, wherever they show it. */
 	private static boolean isKnown(Finding finding, CheckedViews views) {
 		try {
-			return checkPage(views.page(ViewFiles.resource(finding.view())), views).contains(finding);
+			return whereShown(views.page(ViewFiles.resource(finding.view())), false, views, new HashSet<>())
+				.contains(finding);
 		} catch (ConfigurationException ex) {
 			// The view cannot even be loaded.
 			return true;

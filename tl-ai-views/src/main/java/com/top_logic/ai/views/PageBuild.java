@@ -34,6 +34,7 @@ import com.top_logic.layout.view.ViewBuildObserver;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewElement;
 import com.top_logic.layout.view.ViewLoader;
+import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.WindowChannels;
 import com.top_logic.layout.view.command.CommandScope;
@@ -57,6 +58,9 @@ final class PageBuild implements ViewBuildObserver {
 	private static final Pattern VIEW_LOCATION =
 		Pattern.compile("(" + ViewLoader.VIEW_BASE_PATH + "[^\\s%]+\\.view\\.xml)\\S* line \\d+");
 
+	/** Name of {@link ViewContext#resolveChannel(ChannelRef)}. */
+	private static final String RESOLVE_CHANNEL = "resolveChannel";
+
 	private final CheckedViews.Page _page;
 
 	private final CheckedViews _views;
@@ -74,6 +78,9 @@ final class PageBuild implements ViewBuildObserver {
 
 	/** What is wrong with the content the page withholds. */
 	private final Set<Finding> _withheldFindings = new LinkedHashSet<>();
+
+	/** The findings whose cause is the text of a view, see {@link #textFindings()}. */
+	private final Set<Finding> _textFindings = new HashSet<>();
 
 	/** Whether withheld content is being built. */
 	private boolean _withheld;
@@ -115,6 +122,19 @@ final class PageBuild implements ViewBuildObserver {
 	 */
 	Set<Finding> withheldFindings() {
 		return _withheldFindings;
+	}
+
+	/**
+	 * What is wrong with the text of a view, whatever values its channels have: its configuration, an
+	 * unknown command or channel.
+	 */
+	Set<Finding> textFindings() {
+		return _textFindings;
+	}
+
+	/** Whether the page shows the watched view, also in content it withholds. */
+	boolean showsWatched() {
+		return !_shown.isEmpty();
 	}
 
 	/**
@@ -280,12 +300,24 @@ final class PageBuild implements ViewBuildObserver {
 	 * configuration of the view is the problem.
 	 */
 	private static boolean isDefect(Throwable problem) {
+		return isTextProblem(problem) || ErrorReporting.isInternalError(problem);
+	}
+
+	/** Whether the text of a view is the problem, not the values it is built with. */
+	private static boolean isTextProblem(Throwable problem) {
 		for (Throwable t = problem; t != null; t = t.getCause() == t ? null : t.getCause()) {
-			if (t instanceof ConfigurationError || t instanceof ConfigurationException) {
+			if (t instanceof ConfigurationError || t instanceof ConfigurationException || isUnknownChannel(t)) {
 				return true;
 			}
 		}
-		return ErrorReporting.isInternalError(problem);
+		return false;
+	}
+
+	/** Whether {@link ViewContext#resolveChannel(ChannelRef)} found no such channel. */
+	private static boolean isUnknownChannel(Throwable problem) {
+		StackTraceElement[] trace = problem.getStackTrace();
+		return problem instanceof IllegalArgumentException && trace.length > 0
+			&& RESOLVE_CHANNEL.equals(trace[0].getMethodName());
 	}
 
 	/**
@@ -307,6 +339,9 @@ final class PageBuild implements ViewBuildObserver {
 		Finding finding = new Finding(ViewFiles.relative(failing), Math.max(line, 0),
 			"The page fails when it opens: " + ViewCheck.clean(message));
 		(_withheld ? _withheldFindings : _findings).add(finding);
+		if (isTextProblem(problem)) {
+			_textFindings.add(finding);
+		}
 		return finding;
 	}
 

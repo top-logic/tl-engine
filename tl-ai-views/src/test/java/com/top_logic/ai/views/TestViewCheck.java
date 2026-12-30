@@ -386,6 +386,101 @@ public class TestViewCheck extends BasicTestCase {
 		}
 	}
 
+	/** A view built once per object may rely on it; what is wrong with its text is found. */
+	public void testAnEntryViewWithoutAnEntry() throws Exception {
+		String entry = "<view><channels><channel name='shown'/></channels>"
+			+ "<stack>%s<test-view-check-needing-value input='shown'/></stack></view>";
+		String ref = "<view-ref view='test-check/page.view.xml'><bind channel='shown' to='row'/></view-ref>";
+		String none = "all(`tl.accounts:Person`).filter(x -> false)";
+		for (String list : List.of(
+			"<object-list element-channel='row'><items>" + none + "</items><item>" + ref + "</item></object-list>",
+			"<object-list element-channel='row'><items>" + none + "</items><item><text/></item><new-element>" + ref
+				+ "</new-element></object-list>",
+			"<data-grid element-channel='row' columns='[1]' column='1' items='" + none.replace("->", "-&gt;")
+				+ "'><card>" + ref + "</card></data-grid>",
+			"<data-list><rows>" + none + "</rows><trailing element-channel='row'>" + ref + "</trailing></data-list>",
+			"<dashboard id='board'><tiles id='tiles' element-channel='row' width='\"full\"' items='" + none + "'>" + ref + "</tiles></dashboard>",
+			"<wizard current-step='step'><step id='first'><text/></step><dynamic-steps element-channel='row' steps='steps'>"
+				+ ref + "</dynamic-steps></wizard>",
+			"<tile-stack path='step' initial='start.view.xml'><frames><frame id='entry' view='test-check/page.view.xml'><param name='shown'/>"
+				+ "</frame></frames></tile-stack>")) {
+			String around = "<view><channels><channel name='step'/><channel name='steps'/></channels>" + list + "</view>";
+			String start = "<view><stack/></view>";
+			withViews(Map.of("around.view.xml", around, "start.view.xml", start), () -> {
+				assertEquals(list, List.of(), ViewCheck.check(VIEW, entry.formatted("")));
+				assertFalse(list, ViewCheck.check(VIEW,
+					entry.formatted("<visible-if input='shown' expr='$shown +'/>")).isEmpty());
+				assertFound("no.such", ViewCheck.check(VIEW, entry.formatted(
+					"<visible-if input='shown' expr='all(`no.such:Type`).size() == $shown'/>")));
+				assertFound("nowhere", ViewCheck.check(VIEW, entry.formatted("<form input='nowhere'/>")));
+			});
+			// The list and its entry view are created or changed together.
+			withViews(Map.of("start.view.xml", start), () -> assertEquals(list, List.of(), ViewCheck.check(
+				Map.of(ViewLoader.fullPath("around.view.xml"), around, VIEW, entry.formatted("")))));
+		}
+	}
+
+	/** An entry a list shows is checked with its value. */
+	public void testAnEntryViewWithAnEntry() throws Exception {
+		withViews(Map.of("around.view.xml", "<view><object-list element-channel='row'><items>['value']</items><item>"
+			+ "<view-ref view='test-check/page.view.xml'><bind channel='shown' to='row'/></view-ref>"
+			+ "</item></object-list></view>"), () -> {
+			String entry = "<view><channels><channel name='shown'/><channel name='other'/></channels>"
+				+ "<test-view-check-needing-value input='%s'/></view>";
+			assertEquals(List.of(), ViewCheck.check(VIEW, entry.formatted("shown")));
+			assertFound("No value", ViewCheck.check(VIEW, entry.formatted("other")));
+		});
+	}
+
+	/** A view an entry view shows is shown for the entry as well, a view nobody shows is not. */
+	public void testAViewWithinAnEntryView() throws Exception {
+		String page = "<view><channels><channel name='shown'/></channels>"
+			+ "<test-view-check-needing-value input='shown'/></view>";
+		String between = "<view><channels><channel name='row'/></channels><view-ref view='test-check/page.view.xml'>"
+			+ "<bind channel='shown' to='row'/></view-ref></view>";
+		withViews(Map.of("between.view.xml", between), () -> assertFound("No value", ViewCheck.check(VIEW, page)));
+		withViews(Map.of("between.view.xml", between, "around.view.xml", "<view><object-list element-channel='row'>"
+			+ "<items>[]</items><item><view-ref view='between.view.xml'><bind channel='row' to='row'/></view-ref></item>"
+			+ "</object-list></view>"), () -> assertEquals(List.of(), ViewCheck.check(VIEW, page)));
+		// Naming a view does not show it.
+		withViews(Map.of("around.view.xml", "<view><!-- test-check/page.view.xml --><stack/></view>"),
+			() -> assertFound("No value", ViewCheck.check(VIEW, page)));
+	}
+
+	/** A dialog may rely on the value it is opened with, but nothing gives it a form. */
+	public void testADialogOpenedWithAValue() throws Exception {
+		String dialog = "<view><channels>%s</channels><window><title><en>Dialog</en></title>%s</window></view>";
+		String shown = "<channel name='shown'/>";
+		String needing = "<test-view-check-needing-value input='shown'/>";
+		withViews(Map.of("around.view.xml", "<view><channels><channel name='row'/></channels><button><generic-command>"
+			+ "<open-dialog dialog-view='test-check/page.view.xml'><bind channel='shown' to='row'/></open-dialog>"
+			+ "</generic-command></button></view>"), () -> {
+			assertEquals(List.of(), ViewCheck.check(VIEW, dialog.formatted(shown, needing)));
+			assertFound("nested inside a FormElement",
+				ViewCheck.check(VIEW, dialog.formatted(shown, "<field attribute='name'/>")));
+			assertFound("nested inside a FormElement",
+				ViewCheck.check(VIEW, dialog.formatted("", "<field attribute='name'/>")));
+		});
+		assertFound("No value", ViewCheck.check(VIEW, dialog.formatted(shown, needing)));
+	}
+
+	/** Taking the form away within an entry view is found, although no entry is there. */
+	public void testAChangeRemovingTheFormWithinAnEntryViewIsFound() throws Exception {
+		String between = ViewLoader.fullPath("between.view.xml");
+		String inForm = "<view><channels><channel name='row'/></channels><form input='row'>"
+			+ "<view-ref view='test-check/page.view.xml'/></form></view>";
+		String bare = "<view><channels><channel name='row'/></channels><view-ref view='test-check/page.view.xml'/></view>";
+		withViews(Map.of("between.view.xml", inForm, "test-check/page.view.xml", FIELD, "around.view.xml",
+			"<view><object-list element-channel='row'><items>[]</items><item><view-ref view='between.view.xml'>"
+				+ "<bind channel='row' to='row'/></view-ref></item></object-list></view>"),
+			() -> assertMissingForm(ViewCheck.checkChange(Map.of(between, inForm), Map.of(between, bare))));
+	}
+
+	private static void assertFound(String expected, List<Finding> findings) {
+		assertEquals(findings.toString(), 1, findings.size());
+		assertTrue(findings.toString(), findings.get(0).message().contains(expected));
+	}
+
 	/** The view next to the checked one gives it a value, one further out the form. */
 	public void testAViewGettingWhatItNeedsFromSeveralViews() throws Exception {
 		String page = "<view><channels><channel name='shown'/></channels>"

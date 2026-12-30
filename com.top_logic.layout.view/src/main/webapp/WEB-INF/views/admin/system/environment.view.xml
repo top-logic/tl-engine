@@ -16,7 +16,7 @@
 	- Values: a protected value (protected-alias patterns of the system environment) is displayed as
 	blocked text in every section. An environment variable or JNDI value shows its value only if a
 	configuration variable reads it (one of its environment names), otherwise it is blocked as well.
-	- The table starts sorted by section in the order of the sections (environmentSectionCompare),
+	- The table starts sorted by section in the order of the sections (EnvironmentPage#sectionCompare),
 	then by name. A variable whose stored value was changed after startup, so that its value changes
 	on the next restart, is tinted as warning. The filter bar searches all sections.
 	- The text above the table states that a stored value takes effect after a restart and is stored
@@ -35,6 +35,7 @@
 	commands.
 -->
 <view help="admin/system/environment">
+	<access-control operation="Administration"/>
 	<channels>
 		<channel name="entries"/>
 		<channel name="selection"/>
@@ -135,7 +136,7 @@
 				filter-bar="true"
 				inputs="entries"
 				personalization-key="admin-environment"
-				row-key="[environmentSection($row), environmentName($row)]"
+				row-key="com.top_logic.layout.view.admin.system.EnvironmentPage#rowKey"
 				selection="selection"
 			>
 				<columns>
@@ -148,8 +149,8 @@
 							<en>Section</en>
 							<de>Abschnitt</de>
 						</label>
-						<value>environmentSection($row)</value>
-						<comparator>environmentSectionCompare($left, $right)</comparator>
+						<value>com.top_logic.layout.view.admin.system.EnvironmentPage#section</value>
+						<comparator>com.top_logic.layout.view.admin.system.EnvironmentPage#sectionCompare</comparator>
 					</computed-column>
 					<computed-column name="name"
 						sort="ASC"

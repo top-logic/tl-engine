@@ -30,7 +30,9 @@ import com.top_logic.base.discovery.catalog.CatalogEntry;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.element.accesstoken.AccessTokens;
 import com.top_logic.layout.servlet.CacheControlFilter;
+import com.top_logic.layout.view.channel.InputValues;
 import com.top_logic.service.openapi.common.authentication.apikey.APIKeyPosition;
 import com.top_logic.service.openapi.server.authentication.apikey.APIKeyAuthentication;
 import com.top_logic.service.openapi.server.authentication.conf.EndpointCredential;
@@ -256,6 +258,14 @@ public class TestMcpServerCard extends TestCase {
 
 		assertEquals("claude mcp add --transport http --scope user ehome " + APP
 			+ "/mcp --header \"Authorization: Bearer tlpat_secret\"", command);
+	}
+
+	/** While the MCP server does not run, no token connects a client, and there is no command. */
+	public void testNoConnectionWithoutServer() {
+		assertNull("Precondition: no started MCPServerService.", MCPServerService.getInstance());
+		InputValues inputs = InputValues.of(List.of(AccessTokenCreatedPage.TOKEN), AccessTokens.newToken());
+		assertFalse(AccessTokenCreatedPage.acceptsAccessToken(inputs));
+		assertNull(AccessTokenCreatedPage.claudeCommand(inputs));
 	}
 
 	/** Only an endpoint with a personal access token authentication accepts the tokens. */

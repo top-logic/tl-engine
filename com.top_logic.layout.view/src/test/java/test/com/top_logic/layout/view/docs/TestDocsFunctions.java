@@ -29,6 +29,8 @@ import com.top_logic.basic.docs.HelpDocs;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.layout.react.control.html.ReactHtmlControl;
 import com.top_logic.layout.react.routing.RouteEncoding;
+import com.top_logic.layout.view.channel.InputValues;
+import com.top_logic.layout.view.docs.DevDocsPage;
 import com.top_logic.layout.view.docs.DocsFunctions;
 
 /**
@@ -105,6 +107,22 @@ public class TestDocsFunctions extends TestCase {
 		DocNode help = help(Locale.ENGLISH).getRoot();
 		assertEquals(List.of("", "start", "views"), names(DocsFunctions.contents(help, "")));
 		assertEquals(List.of("", "start", "views"), names(DocsFunctions.contents(help, null)));
+	}
+
+	/**
+	 * The window names the file an entry is read from, none for a chapter without introduction, for
+	 * no entry and for something else.
+	 */
+	public void testSource() {
+		String source = source(_tree.find("views/basics"));
+		assertTrue(source, source.endsWith(DevDocs.DOCS_DIR + "/views/basics.md"));
+		assertNull("Without introduction.", source(_tree.find("views/deep")));
+		assertNull("No entry.", source(null));
+		assertNull("No documentation.", source("views/basics"));
+	}
+
+	private static String source(Object page) {
+		return DevDocsPage.source(InputValues.of(List.of(DevDocsPage.PAGE), page));
 	}
 
 	/**

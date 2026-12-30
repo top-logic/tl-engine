@@ -8,6 +8,7 @@ package com.top_logic.layout.view.routing;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.layout.react.routing.RouteChangeListener;
@@ -36,7 +37,8 @@ import com.top_logic.util.Resources;
  * sorting - needs, because it appears and disappears without moving anything else. A value the
  * channel does not hold leaves the parameter out of the URL, and a URL without the parameter says
  * nothing about the value: what the view establishes itself stands, and the address bar is completed
- * with it.
+ * with it. A value an earlier URL delivered is not established by the view: once the display moves to
+ * a URL without the parameter, the channel returns to the value the earlier URL replaced.
  * </p>
  *
  * <p>
@@ -53,6 +55,15 @@ public class QueryBindingParticipant implements ChannelRouteParticipant {
 	private final ViewChannel _channel;
 
 	private final List<RouteChangeListener> _listeners = new ArrayList<>();
+
+	/** Whether a URL delivered the value the channel was given last by this binding. */
+	private boolean _delivered;
+
+	/** The value the channel held after a URL {@link #_delivered delivered} one. */
+	private Object _deliveredValue;
+
+	/** The value the channel held before a URL {@link #_delivered delivered} one. */
+	private Object _replacedValue;
 
 	/**
 	 * Reports a binding of a query parameter whose name is reserved as a configuration error.
@@ -134,9 +145,51 @@ public class QueryBindingParticipant implements ChannelRouteParticipant {
 	@Override
 	public void activateQuery(Map<String, String> query) {
 		String value = query.get(_queryParamName);
-		if (value != null) {
-			_channel.set(value);
+		if (value == null) {
+			return;
 		}
+		Object before = _channel.get();
+		boolean replacesDelivered = holdsDelivered();
+		_channel.set(value);
+		Object after = _channel.get();
+		if (replacesDelivered) {
+			// A URL after the other: neither value is one of the view.
+			_deliveredValue = after;
+		} else if (!Objects.equals(before, after)) {
+			_delivered = true;
+			_deliveredValue = after;
+			_replacedValue = before;
+		}
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * The channel returns to the value it held before the earlier URL. A channel that was given
+	 * another value since - by the user, or by the view - keeps it.
+	 * </p>
+	 */
+	@Override
+	public void resetQuery(Map<String, String> query) {
+		if (query.containsKey(_queryParamName)) {
+			return;
+		}
+		boolean reset = holdsDelivered();
+		Object replaced = _replacedValue;
+		_delivered = false;
+		_deliveredValue = null;
+		_replacedValue = null;
+		if (reset) {
+			_channel.set(replaced);
+		}
+	}
+
+	/**
+	 * Whether the channel still holds the value a URL delivered.
+	 */
+	private boolean holdsDelivered() {
+		return _delivered && Objects.equals(_deliveredValue, _channel.get());
 	}
 
 	@Override

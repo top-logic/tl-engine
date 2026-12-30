@@ -36,7 +36,7 @@
 			inputs="page"
 		/>
 		<derived-channel name="docSource"
-			expr="docsSource($page)"
+			expr="com.top_logic.layout.view.docs.DevDocsPage#source"
 			inputs="page"
 		/>
 		<derived-channel name="docTitle"

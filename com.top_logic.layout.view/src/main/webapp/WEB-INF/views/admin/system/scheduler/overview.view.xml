@@ -25,7 +25,7 @@
 	- Configuration shows the scheduler service in the services administration, where the scheduler
 	and its tasks are configured: it brings the initial frame of the services drill-down
 	(services/overview.view.xml) into view and drills down from it to the frame "service" with the
-	scheduler service (schedulerService()) as its "module" parameter.
+	scheduler service (SchedulerPage#service) as its "module" parameter.
 	- Activating a row - a double-click, Enter, or the row's chevron button - pushes the detail
 	frame of its task, with the task as its "task" channel. The detail frame offers the same
 	commands on that task.
@@ -33,6 +33,7 @@
 	commands.
 -->
 <view>
+	<access-control operation="Administration"/>
 	<channels>
 		<channel name="tasks"/>
 		<channel name="selection"/>
@@ -234,7 +235,7 @@
 					<show frame="service">
 						<bind
 							channel="module"
-							expr="schedulerService()"
+							expr="com.top_logic.layout.view.admin.system.SchedulerPage#service"
 						/>
 					</show>
 				</show-views>

@@ -66,6 +66,16 @@ declare module 'tl-react-bridge' {
   /** Whether the page is navigating away and must not talk to the server any more. */
   export function isPageLeaving(): boolean
 
+  /** Loads the address into the window once every command sent so far has been answered. */
+  export function leavePageWhenAnswered(url?: string): void
+
+  /**
+   * The address of the page of the application that the browser loads into this window for the click
+   * on a link; `null` for a click on anything else, on a link to another site, to a place within the
+   * page or to a file, one that opens a window or a tab, and one already handled.
+   */
+  export function followedPageLink(event: MouseEvent): string | null
+
   /**
    * Whether the key belongs to an input method composition (for example for Japanese), including the
    * Enter that ends it, which Safari reports after the end of the composition. A key handler leaves

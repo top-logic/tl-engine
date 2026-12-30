@@ -49,6 +49,7 @@ import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.view.ViewLoader;
 import com.top_logic.layout.view.command.ActionScope;
+import com.top_logic.layout.view.command.ConfirmAction;
 import com.top_logic.layout.view.command.FocusAction;
 import com.top_logic.layout.view.command.ViewExecutabilityRule;
 import com.top_logic.layout.view.command.VisibleIf;
@@ -176,6 +177,23 @@ public abstract class AbstractChatPageRowsTest extends SecurityCheckedTestCase {
 		ChatConversationElement.Config conversation =
 			only(configs(ViewLoader.loadConfig(viewPath()), ChatConversationElement.Config.class));
 		assertEquals(conversation.getId(), focus.getElement());
+	}
+
+	/**
+	 * Every question of the page before something is deleted quotes a text of a user or of a model, so
+	 * it names the invisible characters of it.
+	 */
+	public void testQuestionsNameInvisibleCharacters() throws Exception {
+		assertQuestionsNameInvisibleCharacters(viewPath());
+	}
+
+	/** Asserts that each {@code <confirm>} of the given view names invisible characters. */
+	protected final void assertQuestionsNameInvisibleCharacters(String viewPath) throws Exception {
+		List<ConfirmAction.Config> questions = configs(ViewLoader.loadConfig(viewPath), ConfirmAction.Config.class);
+		assertFalse("The view asks before it deletes: " + viewPath, questions.isEmpty());
+		for (ConfirmAction.Config question : questions) {
+			assertTrue("Names invisible characters: " + question.location(), question.getMarkInvisible());
+		}
 	}
 
 	/** Whether the owner sees the command deleting a chat, the only command of its row under a condition. */

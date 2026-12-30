@@ -189,7 +189,7 @@
 												.isEmpty()]]></expr>
 								</visible-if>
 							</executability>
-							<confirm>
+							<confirm mark-invisible="true">
 								<cancel-label>
 									<en>Keep</en>
 									<de>Behalten</de>

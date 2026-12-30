@@ -89,10 +89,9 @@ sees the complete text on a card and confirms it.
 
 ## 4. The log of the chat
 
-The log helps only when your own answers or tool calls are part of the problem. For a problem of a page, of
-data or of another function, do not ask for it and do not mention it. If they are part of the problem, ask for
-it before you file the issue, also if the user has already told you to report the problem: the user decides
-once, with everything that is sent. If the user has already said whether to send the log, do not ask again.
+The log helps only when the problem is in this chat: in your answers, in your tool calls, or in how the chat
+behaved while you worked. For a problem of a page, of data or of another function, do not ask for it and do not
+mention it.
 
 Before you call a tool with `attachSessionLog` set to `true`, your text to the user has named all three things
 the log contains, in the language of the user, whether you asked for the log or the user offered it:
@@ -106,6 +105,10 @@ called "Protokoll des Chats".
 
 ## 5. File it
 
+- First settle the log. If the problem is in this chat and the user has not said yet whether to send the log,
+  ask for it in your answer, with what it contains, and end your turn without filing, also if the user has
+  already told you to report the problem: the user decides once, with everything that is sent. After the
+  answer of the user, file without asking for the log again.
 - `createIssue` files the issue, `commentIssue` writes a comment. The user confirms it on the card, so do
   not ask for the same confirmation in the chat before.
 - The server searches again and refuses an issue as long as it finds one you have not classified. Read each

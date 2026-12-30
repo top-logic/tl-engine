@@ -354,8 +354,8 @@ frame. `composer.test.tsx` holds that line for typing, paste, composition and th
 **Every text of a user, a model or a tool names its invisible characters** where it stands
 (`U+202E`): one that turns the writing direction changes how the rest of the line reads. In React
 that is `VisibleText`, in a `title` attribute `visibleString`, in the markup of an answer
-`renderMarkdown` does it itself (`markInvisibleText`), and in the list of chats the line sets
-`mark-invisible`. All of them are the bridge's (`visible-text.tsx`); never list the characters again.
+`renderMarkdown` does it itself (`markInvisibleText`), and in the lists of the views the `<line>`,
+in a question before deleting the `<confirm>` sets `mark-invisible`. All of them are the bridge's (`visible-text.tsx`); never list the characters again.
 
 **The focus goes into the message box** after a card is answered and after "New chat" (`<focus>` in the
 view). On a device with a finger as its only pointer (`touchOnly()`) the box around the field takes it
@@ -667,7 +667,7 @@ allowlist - they work for the user and never answer as a persona.
 | File | What it owns |
 |--|--|
 | `chat-conversation.tsx` | `<chat-conversation/>` as `TLChatConversation`: transcript plus prompt field over the chat's store, and the toolbar of its `<commands>` in the head of the transcript |
-| `chat-dock.tsx` | `<chat-dock/>` as `TLChatDock`: the floating launcher and the panel it opens over the page |
+| `chat-dock.tsx` | `<chat-dock/>` as `TLChatDock`: the floating launcher and the panel it opens over the page; on a compact display a link in the panel to a page of the application closes it (`followedPageLink` of the bridge) |
 | `presentation-pane.tsx` | `<presentation-pane/>` as `TLPresentationPane`: the history of what stands on its channel, the top step shown, with back, the step's commands (the export of a table) and close |
 | `chat-sources.tsx` | `<chat-sources/>` as `TLChatSources`: the session-wide list of cited sources, for a section of a `<side-rail>` |
 | `chat-store.ts` | The state of the conversation one chat element shows, one store per element: bootstrap, capabilities, sessions, turn settings, transcript, run, and the frames its control delivers |

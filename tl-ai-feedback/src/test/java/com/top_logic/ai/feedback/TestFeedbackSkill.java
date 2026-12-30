@@ -57,6 +57,9 @@ public class TestFeedbackSkill extends TestCase {
 		assertTrue("Names what the log contains, also when the user offers it.", log.contains("your thinking")
 			&& log.contains("the whole conversation") && log.contains("the results of all tools")
 			&& log.contains("or the user offered it"));
+		String filing = content.substring(content.indexOf("## 5."));
+		assertTrue("Settles the log before anything is filed.",
+			filing.contains("First settle the log") && filing.indexOf("First settle the log") < filing.indexOf("`createIssue`"));
 	}
 
 	private static SkillDefinition skill() {

@@ -9,6 +9,7 @@ import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
@@ -54,6 +55,9 @@ public class ConfirmAction extends ArgumentsViewAction {
 	 */
 	@TagName("confirm")
 	public interface Config extends PolymorphicConfiguration<ConfirmAction>, NamedInputs {
+
+		/** Configuration name for {@link #getMarkInvisible()}. */
+		String MARK_INVISIBLE = "mark-invisible";
 
 		@Override
 		@ClassDefault(ConfirmAction.class)
@@ -101,6 +105,18 @@ public class ConfirmAction extends ArgumentsViewAction {
 		 */
 		@Name("cancel-label")
 		ResKey getCancelLabel();
+
+		/**
+		 * Whether the message names every invisible character by its code where it stands.
+		 *
+		 * <p>
+		 * For a message quoting a text from outside the application: a character that turns the writing
+		 * direction would otherwise change how the question reads.
+		 * </p>
+		 */
+		@Name(MARK_INVISIBLE)
+		@Label("Mark invisible characters")
+		boolean getMarkInvisible();
 	}
 
 	private final ActionScript _expr;
@@ -111,6 +127,8 @@ public class ConfirmAction extends ArgumentsViewAction {
 
 	private final ResKey _cancelLabel;
 
+	private final boolean _markInvisible;
+
 	/**
 	 * Creates a new {@link ConfirmAction} from configuration.
 	 */
@@ -120,6 +138,7 @@ public class ConfirmAction extends ArgumentsViewAction {
 		_title = config.getTitle();
 		_confirmLabel = config.getConfirmLabel();
 		_cancelLabel = config.getCancelLabel();
+		_markInvisible = config.getMarkInvisible();
 	}
 
 	@Override
@@ -145,6 +164,7 @@ public class ConfirmAction extends ArgumentsViewAction {
 		ConfirmDialogControl.openDialog(context, dialogManager,
 			title,
 			resources.getString(message),
+			_markInvisible,
 			confirmLabel,
 			cancelLabel,
 			() -> continuation.resume(input),

@@ -51,7 +51,7 @@
  */
 
 import { enqueueCommand, leavePageWhenAnswered, type CommandResponse } from './command-channel';
-import { getContextPath, getWindowName, withoutWindowParam } from './page-context';
+import { getContextPath, getViewBasePath, getWindowName, withoutWindowParam } from './page-context';
 import { leavePageInHistory } from './page-leave';
 import { readTabStorage, removeTabStorage, writeTabStorage } from './tab-storage';
 
@@ -628,17 +628,4 @@ function extractRoutePath(): string {
   const path = window.location.pathname;
   const basePath = getViewBasePath();
   return path.substring(basePath.length);
-}
-
-/**
- * Get the base path for views (up to and including /view/).
- * The visible URL is /contextPath/view/routeSegments...
- */
-function getViewBasePath(): string {
-  const path = window.location.pathname;
-  const viewIdx = path.indexOf('/view/');
-  if (viewIdx >= 0) {
-    return path.substring(0, viewIdx + 6); // includes trailing /
-  }
-  return '/';
 }

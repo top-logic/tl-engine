@@ -27,6 +27,7 @@ import {
 // The resize gesture, the display class, the size of the browser window and the writing direction are the bridge's own: a test drags the
 // dock's edges and sees the size the engine's windows would take. None of them touches the page while it is loaded.
 export { useResizeGesture } from '../../../com.top_logic.layout.react/react-src/bridge/resize-gesture'
+export { followedPageLink } from '../../../com.top_logic.layout.react/react-src/bridge/page-link'
 export { useDisplayClass } from '../../../com.top_logic.layout.react/react-src/bridge/display-class'
 export { useViewportSize, viewportLength } from '../../../com.top_logic.layout.react/react-src/bridge/viewport-size'
 export { useElementHeight } from '../../../com.top_logic.layout.react/react-src/bridge/element-size'
@@ -168,6 +169,7 @@ export function resetTLBridge(): void {
   escapeHandlers.length = 0
   uploadAnswer = async () => ({ success: true })
   pageLeaving = false
+  pagesLeftFor.length = 0
   commandAnswer = async () => undefined
 }
 
@@ -177,6 +179,14 @@ let pageLeaving = false
 /** See `isPageLeaving` of the real bridge. */
 export function isPageLeaving(): boolean {
   return pageLeaving
+}
+
+/** The addresses the page was left for since the last reset, each with the commands sent before. */
+export const pagesLeftFor: { url?: string; after: string[] }[] = []
+
+/** See `leavePageWhenAnswered` of the real bridge: records the address, and loads nothing. */
+export function leavePageWhenAnswered(url?: string): void {
+  pagesLeftFor.push({ url, after: dispatched.map((command) => command.name) })
 }
 
 /** The `onClose` of every `EscapeToClose` rendered, in order: what Escape in its scope runs. */

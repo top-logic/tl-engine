@@ -327,7 +327,11 @@ initSelfCloseNotification();
 import { initRouteSync } from './bridge/route-sync';
 initRouteSync();
 
-// Report the display class of the window (compact or regular) to the server.
+// Mark the root of the page with the display class of the window (compact or regular), for the style sheets.
+import { initDisplayClassMark } from './bridge/display-class';
+initDisplayClassMark();
+
+// Report the display class of the window to the server.
 import { initDisplayClassReport } from './bridge/display-class-report';
 initDisplayClassReport();
 

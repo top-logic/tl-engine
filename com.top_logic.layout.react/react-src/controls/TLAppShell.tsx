@@ -15,8 +15,9 @@ import type { TLCellProps } from 'tl-react-bridge';
  * scrolls inside the content region rather than moving the page. That region is bounded by it (tl-region) and ends
  * the fill chain: it stretches the content to its height.
  *
- * The shell marks its root with the display class of the window (useDisplayClass) as data-tl-display, for the style
- * sheets. The components of the window read the class themselves, inside the shell and beside it (the dialogs).
+ * The shell marks its root with its display class (useDisplayClass) as data-tl-display, for the style sheets of an
+ * application. The page carries the class of the window at its root element (bridge/display-class.ts), which also
+ * holds for what stands beside the shell, such as the dialogs.
  */
 const TLAppShell: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState();

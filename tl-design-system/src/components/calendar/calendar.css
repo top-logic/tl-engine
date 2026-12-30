@@ -28,18 +28,18 @@
    einer Zeile für sich, darunter die Wahl der Ansicht. So breit wie der Kalender zeigen Titel und Wahl ihren ganzen
    Text (ein Zeitraum wie „21. Dez. – 27. Dez. 2026“), statt sich einen schmalen Rest der Leiste zu teilen (#30940). Ist
    auch die Zeile zu schmal, kürzt der Titel mit Ellipse und rollt die Wahl wie sonst (choice.css). */
-[data-tl-display~="compact"] .tl-calendar__toolbar {
+[data-tl-display~="compact"] .tl-calendar__toolbar:not(:where([data-tl-display~="compact"] [data-tl-display~="regular"] *)) {
   flex-wrap: wrap;
 }
-[data-tl-display~="compact"] .tl-calendar__toolbar > .tl-calendar__title {
+[data-tl-display~="compact"] .tl-calendar__toolbar:not(:where([data-tl-display~="compact"] [data-tl-display~="regular"] *)) > .tl-calendar__title {
   flex: 1 0 100%;
   order: 1;
 }
-[data-tl-display~="compact"] .tl-calendar__toolbar > .tl-segmented {
+[data-tl-display~="compact"] .tl-calendar__toolbar:not(:where([data-tl-display~="compact"] [data-tl-display~="regular"] *)) > .tl-segmented {
   flex: 1 0 100%;
   order: 2;
 }
-[data-tl-display~="compact"] .tl-calendar__toolbar > .tl-toolbar__group:last-child:not(:first-child) {
+[data-tl-display~="compact"] .tl-calendar__toolbar:not(:where([data-tl-display~="compact"] [data-tl-display~="regular"] *)) > .tl-toolbar__group:last-child:not(:first-child) {
   margin-inline-start: auto;
 }
 

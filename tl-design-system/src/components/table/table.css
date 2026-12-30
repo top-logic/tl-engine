@@ -141,7 +141,7 @@
 /* Im kompakten Bildschirm bricht die Gruppe unter die Filter um. Dort füllt sie ihre Zeile, und die Suche füllt, was die
    Knöpfe danach davon lassen: an das Ende gerückt stünde sie um den Rest der Zeile eingerückt neben den Filtern darüber
    (#30940). */
-[data-tl-display~="compact"] :is(.tl-table__search-group, .tl-table__search) {
+[data-tl-display~="compact"] :is(.tl-table__search-group, .tl-table__search):not(:where([data-tl-display~="compact"] [data-tl-display~="regular"] *)) {
   flex-grow: 1;
 }
 

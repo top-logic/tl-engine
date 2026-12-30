@@ -76,34 +76,34 @@
    Kompakt zeigt eine Breadcrumb nur den Eintrag vor dem letzten, den Sprung zurück (breadcrumb.css): ohne ihn zeigt
    sie nichts. Entschieden am Inhalt, nicht an einem gemessenen Maß; ohne :has() im :has(), das der Browser verwirft. */
 .tl-app-bar > :is(.tl-app-bar__leading, .tl-app-bar__children):not(:has(:not(div))),
-[data-tl-display~="compact"] .tl-app-bar > :is(.tl-app-bar__leading, .tl-app-bar__children):not(:has(:is(:not(div, .tl-breadcrumb, .tl-breadcrumb *), .tl-breadcrumb__entry:nth-last-child(2)))) {
+[data-tl-display~="compact"] .tl-app-bar:not(:where([data-tl-display~="compact"] [data-tl-display~="regular"] *)) > :is(.tl-app-bar__leading, .tl-app-bar__children):not(:has(:is(:not(div, .tl-breadcrumb, .tl-breadcrumb *), .tl-breadcrumb__entry:nth-last-child(2)))) {
   display: none;
 }
 
 /* Kompakt zeigt eine Breadcrumb nur den Sprung zurück (breadcrumb.css); er kürzt mit Ellipse und hält bei der Breite
    einer Trefffläche. So bleibt er in der Leiste eines Telefons, statt mit den Kindern verborgen zu werden: eine
    Navigation verschwindet nicht. */
-[data-tl-display~="compact"] .tl-app-bar > .tl-app-bar__children > :is(.tl-breadcrumb, :has(.tl-breadcrumb)) {
+[data-tl-display~="compact"] .tl-app-bar:not(:where([data-tl-display~="compact"] [data-tl-display~="regular"] *)) > .tl-app-bar__children > :is(.tl-breadcrumb, :has(.tl-breadcrumb)) {
   min-width: var(--tl-size-touch-target);
 }
 
 /* Den Platz dafür hält die Hülle, bevor der Titel auf sein Minimum geht: sie gibt nicht unter den Sprung zurück samt dem
    Innenabstand des Fokusrings nach, so wird er nie verborgen. */
-[data-tl-display~="compact"] .tl-app-bar > .tl-app-bar__children:has(.tl-breadcrumb) {
+[data-tl-display~="compact"] .tl-app-bar:not(:where([data-tl-display~="compact"] [data-tl-display~="regular"] *)) > .tl-app-bar__children:has(.tl-breadcrumb) {
   min-width: calc(var(--tl-size-touch-target) + 2 * (var(--tl-focus-width) + var(--tl-focus-offset)));
 }
 
 /* Der Platz kommt aus dem Anteil des Titels, nicht obendrauf: neben dem Sprung zurück gibt der Titel auch unter
    size-app-bar-title-min nach, im äußersten Fall ganz (Ellipse). Die Navigation geht dem Titel vor, und die Leiste
    bleibt so breit wie das Fenster, das Ende ganz darin. */
-[data-tl-display~="compact"] .tl-app-bar:has(> .tl-app-bar__children .tl-breadcrumb) > .tl-app-bar__title {
+[data-tl-display~="compact"] .tl-app-bar:not(:where([data-tl-display~="compact"] [data-tl-display~="regular"] *)):has(> .tl-app-bar__children .tl-breadcrumb) > .tl-app-bar__title {
   min-width: 0;
 }
 
 /* Ohne Kinder, die etwas zeigen, hält der Titel sein Minimum gegen niemanden: er kürzt mit Ellipse auf den Platz, den
    die Leiste hat, und das Ende bleibt ganz in ihr, auch neben der Navigation eines Telefons bei 320 px (#30940). */
 .tl-app-bar:not(:has(> .tl-app-bar__children :not(div))) > .tl-app-bar__title,
-[data-tl-display~="compact"] .tl-app-bar:not(:has(> .tl-app-bar__children :is(:not(div, .tl-breadcrumb, .tl-breadcrumb *), .tl-breadcrumb__entry:nth-last-child(2)))) > .tl-app-bar__title {
+[data-tl-display~="compact"] .tl-app-bar:not(:where([data-tl-display~="compact"] [data-tl-display~="regular"] *)):not(:has(> .tl-app-bar__children :is(:not(div, .tl-breadcrumb, .tl-breadcrumb *), .tl-breadcrumb__entry:nth-last-child(2)))) > .tl-app-bar__title {
   min-width: 0;
 }
 
@@ -163,7 +163,7 @@
 
 /* Kompakt (ein Telefon): die Auslöser am Ende (Hilfe, Entwicklung, Konto) zeigen nur ihr Bild, ihr Label bleibt ihr
    Name für Screenreader. So bleibt dem Titel und den Kindern die Breite, die das Ende sonst mit Texten belegte. */
-[data-tl-display~="compact"] .tl-app-bar__trailing .tl-button__label {
+[data-tl-display~="compact"] .tl-app-bar__trailing:not(:where([data-tl-display~="compact"] [data-tl-display~="regular"] *)) .tl-button__label {
   position: absolute;
   width: var(--tl-size-hidden);
   height: var(--tl-size-hidden);

@@ -425,6 +425,65 @@ public class TestCommandReply extends BasicTestCase {
 		assertSame(DisplayClass.COMPACT, displayModel(WINDOW).getDisplayClass());
 	}
 
+	/**
+	 * A window its opener has opened again is built anew by the page that loads next; the other
+	 * windows are left alone.
+	 */
+	public void testWindowReopened() throws Exception {
+		createWindow(WINDOW);
+		createWindow(OTHER_WINDOW);
+		ReactWindowRegistry registry = ReactWindowRegistry.forSession(_session);
+		registry.windowUnloaded(OTHER_WINDOW, null);
+
+		assertAccepted(reportReopened(Map.of("windowId", OTHER_WINDOW)));
+
+		assertTrue(registry.getWindow(OTHER_WINDOW).isRebuildRequested());
+		assertEquals(0, registry.getWindow(OTHER_WINDOW).getUnloadedAt());
+		assertFalse(registry.getWindow(WINDOW).isRebuildRequested());
+	}
+
+	/**
+	 * A window the session does not know cannot be opened again. The page reporting it is valid and is
+	 * not told to load itself again.
+	 */
+	public void testUnknownWindowReopened() throws Exception {
+		createWindow(WINDOW);
+		_client.setExceptionsThrownOnErrorStatus(false);
+
+		for (Map<String, Object> arguments : List.<Map<String, Object>> of(Map.of("windowId", UNKNOWN_WINDOW), Map.of())) {
+			InvocationContext refused = reportReopened(arguments);
+			assertEquals(HttpServletResponse.SC_BAD_REQUEST, refused.getResponse().getStatus());
+			assertErrorCode(null, refused);
+		}
+		assertNull("The window is not created.",
+			ReactWindowRegistry.forSession(_session).getWindow(UNKNOWN_WINDOW));
+		assertFalse(ReactWindowRegistry.forSession(_session).getWindow(WINDOW).isRebuildRequested());
+	}
+
+	/**
+	 * A window of another session is unknown to this one and stays as it is.
+	 */
+	public void testWindowOfOtherSessionReopened() throws Exception {
+		createWindow(WINDOW);
+		_client.setExceptionsThrownOnErrorStatus(false);
+		ReactWindowRegistry other = new ReactWindowRegistry("otherSession");
+		other.getOrCreateQueue(UNKNOWN_WINDOW);
+		other.windowUnloaded(UNKNOWN_WINDOW, null);
+		try {
+			InvocationContext refused = reportReopened(Map.of("windowId", UNKNOWN_WINDOW));
+
+			assertEquals(HttpServletResponse.SC_BAD_REQUEST, refused.getResponse().getStatus());
+			assertFalse(other.getWindow(UNKNOWN_WINDOW).isRebuildRequested());
+			assertTrue(other.getWindow(UNKNOWN_WINDOW).getUnloadedAt() != 0);
+		} finally {
+			other.windowClosed(UNKNOWN_WINDOW);
+		}
+	}
+
+	private InvocationContext reportReopened(Map<String, Object> arguments) throws Exception {
+		return postCommand(WINDOW, "", "windowReopened", arguments, false);
+	}
+
 	private InvocationContext reportDisplayClass(String window, Map<String, Object> arguments) throws Exception {
 		return postCommand(window, "", "reportDisplayClass", arguments, false);
 	}

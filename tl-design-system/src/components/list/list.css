@@ -61,12 +61,15 @@
 /* --- Körper und Gruppen --------------------------------------------------------- */
 
 /* Der Körper rollt in sich; ein Wischen, das das Ende erreicht, läuft nicht in die Seite weiter. Weil er rollt,
-   liegen die Ringe der Knöpfe darin innen (unten). */
+   liegen die Ringe der Knöpfe darin innen (unten). Er verankert seine Rollposition nicht an einem Eintrag
+   (overflow-anchor): wechselt der fokussierte oder der oberste sichtbare Eintrag die Gruppe, rollte der Browser ihm
+   nach, und der Nutzer verlöre die Stelle, die er liest. */
 .tl-list__body {
   flex: 1 1 auto;
   min-height: 0;
   padding: 0 var(--tl-space-2xs) var(--tl-space-xs);
   overflow-y: auto;
+  overflow-anchor: none;
   overscroll-behavior: contain;
 }
 

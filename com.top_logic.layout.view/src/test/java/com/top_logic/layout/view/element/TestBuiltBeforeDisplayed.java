@@ -22,7 +22,6 @@ import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.layout.react.control.ReactControl;
-import com.top_logic.layout.react.control.tabbar.ReactTabBarControl;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
@@ -36,13 +35,14 @@ import com.top_logic.model.TLObject;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 
 /**
- * Tests that content built while its container is not displayed shows the objects as they are when
- * it is displayed for the first time.
+ * Tests that content built before it is displayed shows the objects as they are when it is displayed
+ * for the first time.
  *
  * <p>
- * A <code>&lt;switch&gt;</code> follows its input also in a tab the user has left, so it builds the
- * content of a case there. The content begins to follow its objects only when the user returns to
- * the tab, and an object may be edited until then.
+ * The controls of a page can be created long before the page is displayed. They begin to follow their
+ * objects only when they are {@link ReactControl#attach() attached}, and an object may be edited until
+ * then. The tests create the control of an element with its object selected already, edit the object,
+ * and attach the control afterwards.
  * </p>
  */
 public class TestBuiltBeforeDisplayed extends AbstractModelAccessTest {
@@ -57,37 +57,18 @@ public class TestBuiltBeforeDisplayed extends AbstractModelAccessTest {
 
 	private static final String SELECTED = "selected";
 
-	private static final String FIRST_TAB = "first";
-
-	private static final String SECOND_TAB = "second";
-
 	private static final String OLD_NAME = "Bolt";
 
 	private static final String NEW_NAME = "Screw";
 
 	private static final String ROW_COMMAND = "Dispatch";
 
-	/** A tab bar whose second tab shows the given content for the selected object. */
-	private static final String VIEW = """
-		<view>
-			<tab-bar active-tab="second">
-				<tab id="first"/>
-				<tab id="second">
-					<switch input="selected">
-						<case test="$selected != null">
-							%s
-						</case>
-					</switch>
-				</tab>
-			</tab-bar>
-		</view>
-		""";
+	/** A view with the given content. */
+	private static final String VIEW = "<view>%s</view>";
 
 	private GlobalModelEventForwarder _scope;
 
-	private DefaultViewChannel _selected;
-
-	private ReactTabBarControl _tabs;
+	private ReactControl _control;
 
 	private TLObject _part;
 
@@ -109,9 +90,9 @@ public class TestBuiltBeforeDisplayed extends AbstractModelAccessTest {
 
 	@Override
 	protected void tearDown() throws Exception {
-		if (_tabs != null) {
-			_tabs.detach();
-			_tabs.cleanupTree();
+		if (_control != null) {
+			_control.detach();
+			_control.cleanupTree();
 		}
 		super.tearDown();
 	}
@@ -171,15 +152,15 @@ public class TestBuiltBeforeDisplayed extends AbstractModelAccessTest {
 
 	/** An input displayed again shows the label its option has now. */
 	public void testValueInputDisplayedAgain() throws Exception {
-		show(VIEW.formatted("<value-input value=\"selected\" type=\"PART\"/>".replace("PART", PART_TYPE)));
-		_selected.set(_part);
+		build(_part, "<value-input value=\"selected\" type=\"PART\"/>");
+		_control.attach();
 		assertDisplayed(OLD_NAME, NEW_NAME);
 
-		_tabs.selectTab(FIRST_TAB);
+		_control.detach();
 		commit(_part, NAME, NEW_NAME);
 		_scope.synthesizeModelEvents();
 
-		_tabs.selectTab(SECOND_TAB);
+		_control.attach();
 		assertDisplayed(NEW_NAME, OLD_NAME);
 	}
 
@@ -200,7 +181,7 @@ public class TestBuiltBeforeDisplayed extends AbstractModelAccessTest {
 	 * does not observe.
 	 */
 	public void testRowCommand() throws Exception {
-		show(VIEW.formatted("""
+		build(_part, """
 			<table types="PART" activate-as="part">
 				<inputs><input channel="selected"/></inputs>
 				<rows>[$selected]</rows>
@@ -214,32 +195,26 @@ public class TestBuiltBeforeDisplayed extends AbstractModelAccessTest {
 					</command>
 				</row-commands>
 			</table>
-			""".replace("PART", PART_TYPE).replace("ORDER", ORDER_TYPE).replace("COMMAND", ROW_COMMAND)));
-		_tabs.selectTab(FIRST_TAB);
-
-		_selected.set(_part);
+			""".replace("COMMAND", ROW_COMMAND));
 		commit(_order, NAME, "released");
 		_scope.synthesizeModelEvents();
 
-		_tabs.selectTab(SECOND_TAB);
+		_control.attach();
 		assertDisplayed(ROW_COMMAND, NEW_NAME);
 	}
 
 	/** Displays the given content first after the name of the {@link #_part} was edited. */
 	private void assertShowsEdit(TLObject selected, String content) throws Exception {
-		show(VIEW.formatted(content.replace("PART", PART_TYPE).replace("ORDER", ORDER_TYPE)));
-		_tabs.selectTab(FIRST_TAB);
-
-		_selected.set(selected);
+		build(selected, content);
 		commit(_part, NAME, NEW_NAME);
 		_scope.synthesizeModelEvents();
 
-		_tabs.selectTab(SECOND_TAB);
+		_control.attach();
 		assertDisplayed(NEW_NAME, OLD_NAME);
 	}
 
 	private void assertDisplayed(String expected, String unexpected) {
-		String state = _tabs.stateAsJSON();
+		String state = _control.stateAsJSON();
 		assertTrue(state, state.contains(expected));
 		assertFalse(state, state.contains(unexpected));
 	}
@@ -251,20 +226,20 @@ public class TestBuiltBeforeDisplayed extends AbstractModelAccessTest {
 		}
 	}
 
-	private void show(String view) throws Exception {
+	/** Creates the {@link #_control} of the given content for the selected object, without displaying it. */
+	private void build(TLObject selected, String content) throws Exception {
 		ViewContext context = new DefaultViewContext(new CommittedModelChanges.ScopedReactContext(_scope));
-		_selected = new DefaultViewChannel(SELECTED);
-		context.registerChannel(SELECTED, _selected);
+		DefaultViewChannel channel = new DefaultViewChannel(SELECTED);
+		channel.set(selected);
+		context.registerChannel(SELECTED, channel);
 
+		String view = VIEW.formatted(content.replace("PART", PART_TYPE).replace("ORDER", ORDER_TYPE));
 		ViewElement.Config config =
 			ViewLoader.parseConfig(List.of(CharacterContents.newContent(view, "built-before-displayed.view.xml")));
 		DefaultInstantiationContext instantiation = new DefaultInstantiationContext(TestBuiltBeforeDisplayed.class);
 		UIElement element = instantiation.getInstance(config.getContent());
 		instantiation.checkErrors();
-		ReactControl control = (ReactControl) element.createControl(context);
-		_tabs = (ReactTabBarControl) control;
-		_tabs.attach();
-		_tabs.stateAsJSON();
+		_control = (ReactControl) element.createControl(context);
 	}
 
 	/** The test suite. */

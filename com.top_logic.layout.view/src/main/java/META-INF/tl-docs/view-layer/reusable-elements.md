@@ -324,7 +324,7 @@ public class PickListControl extends ReactControl {
   `RowSourceObserver.withDisplayedInputs(…)`; `ObservableTreeModel` has the same method for a tree.
   The control above shows nothing but the objects and does without it. An object **edited** in between
   needs no declaration: the observers deliver the objects again if anything was stored since the control
-  was built, e.g. by a `<switch>` in a tab the user has left.
+  was built, e.g. as part of a page that was not displayed yet.
 - **`InputScript.valueOrNone`** shows no objects where the function reads a value the user must not
   read, instead of failing the display of the whole view.
 - **Row ids are stable.** The id a row is addressed by comes from the object

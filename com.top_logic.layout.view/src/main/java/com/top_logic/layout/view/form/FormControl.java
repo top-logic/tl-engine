@@ -852,7 +852,7 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	 * keeps its content for re-use) did not observe its object while it was hidden. What it displays
 	 * is therefore treated as unknown and the control reacts as to a change of its object, see
 	 * {@link #catchUp()}. The first attach is silent where the fields were just built from the object;
-	 * a form built in a tab the user has left catches up as well, if objects were
+	 * a form built before its page is displayed catches up as well, if objects were
 	 * {@link SeenRevision#isOutdated() stored} since.
 	 * This is the resume behavior of {@link RowSourceObserver} for element lists.
 	 * </p>

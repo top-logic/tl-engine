@@ -13,11 +13,10 @@ import com.top_logic.knowledge.service.PersistencyLayer;
  *
  * <p>
  * A display follows the objects it shows only while it is attached to a {@link ModelScope}. It may
- * be built long before: content that is exchanged while its container is not displayed - the branch
- * of a switch in a tab left by the user - is attached when somebody opens that container. A change
- * committed in between reaches no listener. What observes the objects of a display therefore notes
- * the {@link HistoryManager#getSessionRevision() session revision} when the display is built, and
- * asks {@link #isOutdated()} when the observation begins.
+ * be built long before: the content of a page that is not displayed yet is attached when somebody
+ * opens that page. A change committed in between reaches no listener. What observes the objects of a
+ * display therefore notes the {@link HistoryManager#getSessionRevision() session revision} when the
+ * display is built, and asks {@link #isOutdated()} when the observation begins.
  * </p>
  *
  * <p>

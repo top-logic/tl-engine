@@ -88,6 +88,9 @@ breiteste Knoten, mindestens aber so breit wie sichtbar. Jeder Knoten und die La
 Spalte, Fläche und Ablagemarken reichen so über die ganze gerollte Breite; `align-content: start` hält
 die Zeilen oben. Ziehen und Ablegen zeichnet `drag.css` (`drag.contract.md`), den Cursor-Ring `base.css`.
 
+`tl-tree` verankert seine Rollposition nicht an einem Knoten (`overflow-anchor: none`): der Browser rollte sonst dem
+obersten sichtbaren Knoten nach, wenn der einen anderen Platz bekommt.
+
 ## Attribute
 
 | Attribut | Wann |

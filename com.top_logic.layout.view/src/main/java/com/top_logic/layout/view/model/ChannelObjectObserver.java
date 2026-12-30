@@ -169,7 +169,7 @@ public class ChannelObjectObserver implements ModelListener, ViewChannel.Channel
 	 * channels itself: the objects on them were followed by nobody in the meantime, so what they
 	 * carry now is unknown and the holder reads it again. The same holds for an observation that
 	 * begins after objects were {@link SeenRevision#isOutdated() stored} since this observer was
-	 * created, e.g. that of a content built in a tab the user has left.
+	 * created, e.g. that of a content built before its page is displayed.
 	 * </p>
 	 *
 	 * @param scope

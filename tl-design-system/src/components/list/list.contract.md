@@ -71,6 +71,10 @@ sonst dahinter, sonst auf `tl-list__body`.
 Wechselt ein Eintrag die Gruppe, bleibt er dasselbe Element: deshalb stehen alle Gruppen in einem `ul`. Der Fokus
 bleibt am Eintrag, an seinem Auslöser oder im Inhalt seiner Vorlage, ohne dass der Körper rollt.
 
+`tl-list__body` verankert seine Rollposition nicht an einem Eintrag (`overflow-anchor: none`): der Browser rollte sonst
+dem fokussierten oder dem obersten sichtbaren Eintrag nach, wenn er die Gruppe wechselt oder neu gruppiert wird. Kommt
+über dem sichtbaren Ausschnitt ein Eintrag dazu oder fällt einer weg, verschiebt sich der Ausschnitt um dessen Höhe, wie in der Tabelle.
+
 ## Tokens
 
 | Teil | Token |

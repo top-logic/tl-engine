@@ -454,11 +454,24 @@ public class DBUtil {
                 if (wrapper != null) {
                     resultList.add(wrapper);
                 } else {
-                    Logger.warn("Failed to getWrapper for ID '" + theValueID + "'" + (koType == null ? "." : (" and koType '" + koType + "'.")), DBUtil.class);
+					handleUnresolved(theKeyID, theValueID);
                 }
             }
             return theResult;
         }
+
+		/**
+		 * Called for a row whose object cannot be resolved. The row is missing in the result.
+		 *
+		 * @param keyId
+		 *        The key of the row.
+		 * @param valueId
+		 *        The identifier for which no object was found.
+		 */
+		protected void handleUnresolved(TLID keyId, TLID valueId) {
+			Logger.warn("Failed to getWrapper for ID '" + valueId + "'"
+				+ (koType == null ? "." : (" and koType '" + koType + "'.")), DBUtil.class);
+		}
 
 		private T resolve(TLID id) {
 			Wrapper genericWrapper = WrapperFactory.getWrapper(id, koType);

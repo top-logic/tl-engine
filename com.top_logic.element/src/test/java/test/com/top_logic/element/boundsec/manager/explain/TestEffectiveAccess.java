@@ -19,23 +19,30 @@ import test.com.top_logic.element.boundsec.manager.TestAllOfAccessParent.AllOfRe
 import test.com.top_logic.element.util.ElementWebTestSetup;
 
 import com.top_logic.base.security.device.TLSecurityDeviceManager;
+import com.top_logic.basic.TLID;
 import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.element.boundsec.manager.StorageAccessManager;
 import com.top_logic.element.boundsec.manager.explain.AccessExplanation;
 import com.top_logic.element.boundsec.manager.explain.EffectiveAccess;
 import com.top_logic.element.boundsec.manager.explain.HeldRole;
 import com.top_logic.element.boundsec.manager.explain.OperationDecision;
 import com.top_logic.element.boundsec.manager.explain.RoleAssignment;
 import com.top_logic.element.boundsec.manager.explain.RoleSource;
+import com.top_logic.knowledge.security.SecurityStorage;
+import com.top_logic.knowledge.service.CommitHandler;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.knowledge.service.StorageException;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.security.AccessParentFunction;
+import com.top_logic.model.security.ApplicableOperations;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
+import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.tool.boundsec.wrap.BoundedRole;
 import com.top_logic.tool.boundsec.wrap.Group;
@@ -119,6 +126,9 @@ public class TestEffectiveAccess extends BasicTestCase {
 	private static final String ROLE_DOC_READER = ANY_OF_MODULE + ".DocReader";
 
 	private static final String ROLE_FOLDER_OWNER = ANY_OF_MODULE + ".FolderOwner";
+
+	/** Number no role rule has. */
+	private static final int UNKNOWN_REASON = 30000;
 
 	private BoundedRole _reader;
 
@@ -239,6 +249,20 @@ public class TestEffectiveAccess extends BasicTestCase {
 		assertSame(_assigned, source.object());
 		assertEquals(_directHolder.getRepresentativeGroup(), source.group());
 		assertFalse(explanation.isInherited(source));
+	}
+
+	/** The built-in operations are listed first, followed by the declared ones by their names. */
+	public void testOrderOfOperations() {
+		for (TLObject object : List.of(_covered, _part, _entry)) {
+			List<BoundCommandGroup> operations =
+				explain(_owner, object).operations().stream().map(OperationDecision::operation).toList();
+
+			int builtIn = ApplicableOperations.BUILT_IN.size();
+			assertEquals(List.copyOf(ApplicableOperations.BUILT_IN), operations.subList(0, builtIn));
+			List<String> declared =
+				operations.subList(builtIn, operations.size()).stream().map(BoundCommandGroup::getID).toList();
+			assertEquals(declared.stream().sorted().toList(), declared);
+		}
 	}
 
 	public void testRoleRule() {
@@ -542,6 +566,98 @@ public class TestEffectiveAccess extends BasicTestCase {
 			inInteraction(() -> analysis().assignments(_member, List.of(_direct))));
 		assertEquals("The other account holds none of the roles of the test.", List.of(),
 			inInteraction(() -> analysis().assignments(_other, List.of(_reader, _direct))));
+	}
+
+	/**
+	 * An entry whose role, object or group was deleted grants nothing and is not reported, whatever
+	 * its reason is.
+	 */
+	public void testNoAssignmentsOfDeletedObjects() {
+		List<RoleAssignment> owned = inInteraction(() -> analysis().assignments(_owner, null));
+		List<RoleAssignment> ofMember = inInteraction(() -> analysis().assignments(_member, null));
+		int ruleNumber = inInteraction(() -> accessManager().getPersitancyId(find(owned, _reader, _covered).rule()));
+
+		BoundedRole role = inTransaction(() -> BoundedRole.createBoundedRole("effectiveAccessDeletedRole"));
+		Group group = inTransaction(() -> {
+			Group result = Group.createGroup("effectiveAccessDeletedGroup");
+			result.addMember(_member);
+			return result;
+		});
+		TLObject object = inTransaction(() -> create(COVERED));
+		TLID roleId = role.tIdLocal();
+		TLID groupId = group.tIdLocal();
+		TLID objectId = object.tIdLocal();
+		inTransaction(() -> {
+			role.tDelete();
+			group.tDelete();
+			object.tDelete();
+		});
+
+		TLID ownerGroup = _owner.getRepresentativeGroup().tIdLocal();
+		inTransaction(() -> {
+			for (int reason : new int[] { ruleNumber, SecurityStorage.REASON_HAS_ROLE.intValue(), UNKNOWN_REASON }) {
+				insert(ownerGroup, _part.tIdLocal(), roleId, reason);
+				insert(ownerGroup, objectId, _reader.tIdLocal(), reason);
+				insert(groupId, _part.tIdLocal(), _reader.tIdLocal(), reason);
+			}
+		});
+		try {
+			assertEquals(owned, inInteraction(() -> analysis().assignments(_owner, null)));
+			assertEquals(ofMember, inInteraction(() -> analysis().assignments(_member, null)));
+		} finally {
+			inTransaction(() -> remove(groupId));
+		}
+	}
+
+	/**
+	 * An entry of existing objects is effective, also if its source is not known (any more): it is
+	 * reported with its object.
+	 */
+	public void testAssignmentsWithoutKnownSource() {
+		TLID ownerGroup = _owner.getRepresentativeGroup().tIdLocal();
+		inTransaction(() -> {
+			insert(ownerGroup, _assigned.tIdLocal(), _direct.tIdLocal(), UNKNOWN_REASON);
+			// A direct entry without the role assignment it was created for.
+			insert(ownerGroup, _unsecured.tIdLocal(), _direct.tIdLocal(),
+				SecurityStorage.REASON_HAS_ROLE.intValue());
+		});
+
+		List<RoleAssignment> owned = inInteraction(() -> analysis().assignments(_owner, List.of(_direct)));
+		assertEquals(2, owned.size());
+		RoleAssignment unknown = find(owned, _direct, _assigned);
+		assertNotNull("Entry with unknown reason not reported: " + owned, unknown);
+		assertEquals(RoleSource.UNKNOWN, unknown.source());
+		RoleAssignment direct = find(owned, _direct, _unsecured);
+		assertNotNull("Direct entry without role assignment not reported: " + owned, direct);
+		assertEquals(RoleSource.DIRECT, direct.source());
+	}
+
+	/** Adds an entry to the storage in the current transaction. */
+	private static void insert(TLID group, TLID object, TLID role, int reason) {
+		try {
+			assertTrue(storage().insert(new Object[] { group, object, role, Integer.valueOf(reason) }));
+		} catch (StorageException ex) {
+			throw new RuntimeException(ex);
+		}
+	}
+
+	/** Removes the entries of the given group in the current transaction. */
+	private static void remove(TLID group) {
+		try {
+			storage().remove(new Object[] { group, null, null, null });
+		} catch (StorageException ex) {
+			throw new RuntimeException(ex);
+		}
+	}
+
+	private static SecurityStorage storage() {
+		SecurityStorage result = accessManager().getSecurityStorage();
+		result.begin((CommitHandler) kb());
+		return result;
+	}
+
+	private static StorageAccessManager accessManager() {
+		return (StorageAccessManager) AccessManager.getInstance();
 	}
 
 	private static RoleAssignment find(List<RoleAssignment> assignments, BoundedRole role, TLObject object) {

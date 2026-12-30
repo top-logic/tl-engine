@@ -5,9 +5,12 @@
  */
 package com.top_logic.element.boundsec;
 
+import static com.top_logic.knowledge.search.ExpressionFactory.*;
+
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -15,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.CollectionUtil;
@@ -23,6 +27,7 @@ import com.top_logic.basic.Logger;
 import com.top_logic.basic.TLID;
 import com.top_logic.basic.col.CloseableIterator;
 import com.top_logic.basic.col.MapUtil;
+import com.top_logic.basic.col.map.MultiMaps;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
@@ -30,9 +35,15 @@ import com.top_logic.basic.util.StopWatch;
 import com.top_logic.element.boundsec.manager.ElementAccessManager;
 import com.top_logic.element.boundsec.manager.rule.RoleProvider;
 import com.top_logic.element.meta.AttributeOperations;
+import com.top_logic.knowledge.objects.KnowledgeObject;
+import com.top_logic.knowledge.search.BranchParam;
+import com.top_logic.knowledge.search.RangeParam;
 import com.top_logic.knowledge.security.SecurityStorage;
+import com.top_logic.knowledge.service.BasicTypes;
 import com.top_logic.knowledge.service.KBUtils;
+import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.StorageException;
+import com.top_logic.knowledge.service.db2.DBKnowledgeBase;
 import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
@@ -87,7 +98,7 @@ public class ElementSecurityStorage extends SecurityStorage {
 	 *
 	 * This is a optimized version. It only commits changes to the security storage, i.e. removes
 	 * only entries which will not be added again and adds only entries that are not already in the
-	 * storage.
+	 * storage. Entries of the updated rules and objects whose group no longer exists are removed, too.
 	 *
 	 * @param aChangesInformation
 	 *        A {@link Map} of {@link RoleProvider} -> {@link Collection} of {@link Wrapper}
@@ -138,12 +149,17 @@ public class ElementSecurityStorage extends SecurityStorage {
                 
                 long compEA = System.currentTimeMillis();
 				Map<TLID, List<Group>> someExisting;
+				Map<TLID, Set<TLID>> unresolvedGroups = new HashMap<>();
                 try {
-                	someExisting = this.executor.getGroupsByObject(theVector, CollectionUtil.toList(theBusinessObjects));
+					someExisting =
+						this.executor.getGroupsByObject(theVector, CollectionUtil.toList(theBusinessObjects),
+							(object, group) -> MultiMaps.add(unresolvedGroups, object, group));
                 }
                 catch (SQLException e) {
                     throw new StorageException("Error while requesting the database.", e);
                 }
+				Set<TLID> deletedGroups = deletedGroups(
+					unresolvedGroups.values().stream().flatMap(Set::stream).collect(Collectors.toSet()));
                 long compEB = System.currentTimeMillis();
                 existingTime = compEB - compEA;
                 // Iterator <Business Object>
@@ -201,6 +217,14 @@ public class ElementSecurityStorage extends SecurityStorage {
                     }
                     
 
+					for (TLID group : unresolvedGroups.getOrDefault(theBusinessObject.getID(), Collections.emptySet())) {
+						if (deletedGroups.contains(group)) {
+							theVector[0] = storageValue(group);
+							batchInsert(theVector, batchRemoves, sharedIds);
+							iCount++;
+						}
+					}
+
                 	for (Wrapper theGroup : someToAdd.get(theBusinessObject)) {
 						theVector[0] = securityId(((BoundObject) theGroup));
                         try {
@@ -228,6 +252,46 @@ public class ElementSecurityStorage extends SecurityStorage {
         finally {
             theAM.endCacheMode();
         }
+	}
+
+	/**
+	 * Those of the given groups that do not exist.
+	 *
+	 * <p>
+	 * Must only be called while the security storage is updated in a commit: Commits run one after the
+	 * other, and a commit starts by updating its view on the data to the last revision. Therefore, a
+	 * group that is not found was neither committed before nor created in the current transaction. A
+	 * group existing in another branch only is not found by its identifier, but exists.
+	 * </p>
+	 *
+	 * <p>
+	 * A group deleted in the current transaction is not reported: its entries are removed by
+	 * {@link #removeObjects(Map)}.
+	 * </p>
+	 *
+	 * @param groupIds
+	 *        The identifiers of the groups to check.
+	 */
+	static Set<TLID> deletedGroups(Set<TLID> groupIds) {
+		Set<TLID> result = new HashSet<>(groupIds);
+		result.removeIf(id -> Group.getInstance(id) != null);
+		if (result.isEmpty()) {
+			return result;
+		}
+		DBKnowledgeBase kb = (DBKnowledgeBase) PersistencyLayer.getKnowledgeBase();
+		for (List<TLID> chunk : CollectionUtil
+			.toIterable(CollectionUtil.chunk(kb.getChunkSize(), List.copyOf(result).iterator()))) {
+			for (KnowledgeObject group : kb.search(
+				queryUnresolved(BranchParam.all, RangeParam.complete, NO_QUERY_PARAMETERS,
+					filter(
+						allOf(Group.OBJECT_NAME),
+						inLiteralSet(attribute(BasicTypes.ITEM_TYPE_NAME, BasicTypes.IDENTIFIER_ATTRIBUTE_NAME),
+							chunk)),
+					NO_ORDER))) {
+				result.remove(group.tId().getObjectName());
+			}
+		}
+		return result;
 	}
 
 	/**

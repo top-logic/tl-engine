@@ -18,8 +18,7 @@ import com.top_logic.tool.boundsec.wrap.Group;
  *        The role held.
  * @param object
  *        The object the role is held on. For a role inherited from a role parent, this is the role
- *        parent. <code>null</code> when the object of the entry cannot be resolved (the storage
- *        names an object that no longer exists).
+ *        parent.
  * @param group
  *        The group holding the role: the representative group of an account, or a group the
  *        account is a member of.

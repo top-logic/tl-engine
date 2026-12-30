@@ -783,13 +783,13 @@ describe('the chosen values of a choice field that is not editable', () => {
   it('leads to a linked value on a press, a value with a color role and a text alike', async () => {
     const sent = mountValues([{ ...ALPHA, link: true }, { ...GAMMA, link: true }]);
 
-    await userEvent.click(screen.getByRole('button', { name: 'Alpha' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Gamma' }));
+    await userEvent.click(screen.getByRole('link', { name: 'Alpha' }));
+    await userEvent.click(screen.getByRole('link', { name: 'Gamma' }));
     await settle();
 
-    expect(screen.getByRole('button', { name: 'Alpha' }).classList).toContain('MuiLink-root');
+    expect(screen.getByRole('link', { name: 'Alpha' }).classList).toContain('MuiLink-root');
     // The value of a color role is a link holding the chip of its role.
-    const gamma = screen.getByRole('button', { name: 'Gamma' });
+    const gamma = screen.getByRole('link', { name: 'Gamma' });
     expect(gamma.classList).toContain('MuiLink-root');
     expectMuiChip(gamma.querySelector('.MuiChip-root')!);
     expect(sent.mock.calls).toEqual([[CMD_GOTO, { [ARG_OPTION]: 'a' }], [CMD_GOTO, { [ARG_OPTION]: 'g' }]]);

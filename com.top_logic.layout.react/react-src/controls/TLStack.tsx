@@ -8,7 +8,7 @@ import { GAPS, useItems } from './items';
  * State:
  * - direction: "column" | "row"  (default: "column")
  * - gap: "compact" | "default" | "loose"  (default: "default")
- * - align: "start" | "center" | "end" | "stretch"  (default: "stretch")
+ * - align: "start" | "center" | "end" | "stretch" | "baseline"  (default: "stretch")
  * - justify: "start" | "center" | "end" | "space-between" | "space-around" | "space-evenly"
  *   (default: "start") - how the free space along the direction is distributed
  * - wrap: boolean  (default: false)

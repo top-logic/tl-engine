@@ -5,6 +5,8 @@
  */
 package test.com.top_logic.layout.view.navigation;
 
+import java.util.List;
+
 import junit.framework.TestCase;
 
 import com.top_logic.layout.react.DefaultReactContext;
@@ -44,6 +46,18 @@ public class TestDisplayTargetNavigator extends TestCase {
 		assertNavigates(_context.withIsolatedChannels());
 		assertNavigates(_context.withScope(RevealPath.class, RevealPath.ROOT));
 		assertNavigates(new DefaultViewContext(_context));
+	}
+
+	/** A context without links offers none, and neither does a context derived from it. */
+	public void testNothingLinksWithoutObjectLinks() {
+		ViewContext plain = _context.withoutObjectLinks();
+
+		for (ReactContext derived : List.of(plain, plain.childContext("child"), plain.withIsolatedChannels(),
+			plain.withScope(RevealPath.class, RevealPath.ROOT), new DefaultViewContext(plain))) {
+			assertSame(ObjectNavigator.NONE, derived.getObjectNavigator());
+		}
+		assertFalse(ObjectNavigator.NONE.canShow("some value"));
+		assertNavigates(_context);
 	}
 
 	/** A plain rendering context displays no business objects. */

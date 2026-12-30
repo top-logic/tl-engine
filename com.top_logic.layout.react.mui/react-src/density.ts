@@ -54,7 +54,7 @@ const ICON_SM = 'var(--tl-size-icon-sm)';
 const SWITCH_TRACK_INSET = '3px';
 
 /** The padding above and below a line of body text in a control. */
-const TEXT_PAD_BLOCK = `calc((${CONTROL} - ${BODY_LINE_HEIGHT}) / 2)`;
+export const TEXT_PAD_BLOCK = `calc((${CONTROL} - ${BODY_LINE_HEIGHT}) / 2)`;
 
 /**
  * The root of a field in a single line, as a selector relative to the root, as specific as the root

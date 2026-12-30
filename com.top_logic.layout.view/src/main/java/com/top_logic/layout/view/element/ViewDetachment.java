@@ -23,6 +23,7 @@ import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewUnitControl;
 import com.top_logic.layout.view.channel.DirtyChannel;
+import com.top_logic.layout.view.command.DialogScope;
 import com.top_logic.layout.view.command.SelectionCommands;
 import com.top_logic.util.Resources;
 
@@ -354,6 +355,8 @@ public class ViewDetachment {
 			.withScope(DetachedPanels.class, null)
 			// In the window, the element is no part of the list it was taken from.
 			.withScope(SelectionCommands.class, null)
+			// Nor of the dialog, which does not cover anything in the window.
+			.withScope(DialogScope.class, null)
 			.withScope(ViewDetachment.class, this);
 		ReactControl result = ViewUnitControl.create(context, ctx -> (ReactControl) ctx.createControl(_element));
 		_windowContent = result;

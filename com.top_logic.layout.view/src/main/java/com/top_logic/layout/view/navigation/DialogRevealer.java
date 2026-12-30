@@ -5,8 +5,12 @@
  */
 package com.top_logic.layout.view.navigation;
 
+import java.util.List;
+
+import com.top_logic.layout.react.control.overlay.CoveringDialogs;
 import com.top_logic.layout.react.control.overlay.DialogHandle;
 import com.top_logic.layout.react.control.overlay.DialogManager;
+import com.top_logic.layout.react.dirty.StateHandler;
 import com.top_logic.layout.react.reveal.ChildRevealer;
 
 /**
@@ -24,6 +28,18 @@ public record DialogRevealer(DialogManager dialogs, DialogHandle dialog) impleme
 	 */
 	@Override
 	public void revealChild(String key) {
-		dialogs.closeDialogsAbove(dialog);
+		covering().close();
+	}
+
+	/**
+	 * The unsaved changes of the dialogs stacked on top of the dialog.
+	 */
+	@Override
+	public List<StateHandler> dirtyHandlers(String key) {
+		return covering().dirtyHandlers();
+	}
+
+	private CoveringDialogs covering() {
+		return CoveringDialogs.of(dialogs, dialog);
 	}
 }

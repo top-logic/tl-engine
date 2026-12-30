@@ -124,6 +124,17 @@ public interface DialogManager {
 	void closeDialogsAbove(DialogHandle dialog);
 
 	/**
+	 * The open dialogs, bottom-most first.
+	 *
+	 * @implSpec Answers with no dialogs, for a manager that does not stack them.
+	 *
+	 * @see CoveringDialogs
+	 */
+	default List<? extends DialogHandle> openDialogs() {
+		return List.of();
+	}
+
+	/**
 	 * Closes all open dialogs, top-down.
 	 *
 	 * <p>

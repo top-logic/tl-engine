@@ -72,6 +72,11 @@ public final class ConfirmedContinuation implements Continuation {
 	}
 
 	@Override
+	public void proceed(Runnable part) {
+		_chain.proceed(part);
+	}
+
+	@Override
 	public void onAbort(Runnable compensation) {
 		_chain.onAbort(compensation);
 	}

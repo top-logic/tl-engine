@@ -8,6 +8,7 @@ package test.com.top_logic.layout.react.control.table;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -27,6 +28,7 @@ import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.gui.ThemeFactory;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.react.DefaultReactContext;
+import com.top_logic.layout.react.ForwardingReactContext;
 import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
@@ -39,6 +41,8 @@ import com.top_logic.layout.react.control.form.ReactFormFieldControl;
 import com.top_logic.layout.react.control.form.ReactSelectFormFieldControl;
 import com.top_logic.layout.react.control.form.ReactTextInputControl;
 import com.top_logic.layout.react.control.layout.LabelPosition;
+import com.top_logic.layout.react.control.layout.ReactStackControl;
+import com.top_logic.layout.react.control.layout.ReactStackControl.StackAlign;
 import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
 import com.top_logic.layout.react.control.overlay.DialogHandle;
 import com.top_logic.layout.react.control.overlay.DialogManager;
@@ -50,8 +54,10 @@ import com.top_logic.layout.react.control.table.FilterFieldFactory;
 import com.top_logic.layout.react.control.table.OpenFilterArguments;
 import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.react.dirty.StateHandler;
+import com.top_logic.layout.react.navigation.ObjectNavigator;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.state.AlertState;
+import com.top_logic.layout.react.state.CheckboxState;
 import com.top_logic.layout.react.state.FieldState;
 import com.top_logic.layout.react.state.FormFieldState;
 import com.top_logic.layout.react.state.TextState;
@@ -193,6 +199,69 @@ public class TestColumnFilterDialog extends TestCase {
 
 		((FieldModel) checks.get(1).getField().getModel()).setValue(Boolean.TRUE);
 		assertEquals(new OptionsFilterState(Set.of("Hamburg")), dialog.read());
+	}
+
+	/**
+	 * A value is the label of its checkbox, so that a click on it ticks the value, and is displayed in a
+	 * context that offers no links.
+	 */
+	public void testValueIsTheLabelOfItsCheckbox() {
+		List<ReactContext> contexts = new ArrayList<>();
+		TableView<Row> view = view(10);
+		ColumnFilterEditor editor = FilterEditors.create(view.columnFilters(CITY), null,
+			kind -> view.columnMatchCounts(CITY, kind));
+		ReactContext linking = new ForwardingReactContext(context()) {
+			@Override
+			public ObjectNavigator getObjectNavigator() {
+				return new ObjectNavigator() {
+					@Override
+					public boolean canShow(Object value) {
+						return true;
+					}
+
+					@Override
+					public void show(ReactContext context, Object value) {
+						fail("Nothing is a link.");
+					}
+				};
+			}
+		};
+		ColumnFilterDialog dialog = new ColumnFilterDialog(linking, CITY, editor, new Factory() {
+			@Override
+			public ReactControl valueDisplay(ReactContext context, String column, Object value) {
+				contexts.add(context);
+				return super.valueDisplay(context, column, value);
+			}
+		});
+
+		List<List<String>> labels = new ArrayList<>();
+		for (ReactFormFieldChromeControl check : checkFields(dialog.body())) {
+			labels.add(texts((ReactControl) check.getField()));
+			assertNotNull(state((ReactControl) check.getField()).get(CheckboxState.LABEL_CONTENT__PROP));
+		}
+		assertEquals(List.of(List.of(DISPLAYED + "Bern"), List.of(DISPLAYED + "Hamburg"), List.of(noValueLabel())),
+			labels);
+
+		assertEquals(2, contexts.size());
+		for (ReactContext context : contexts) {
+			assertFalse(context.getObjectNavigator().canShow("Bern"));
+		}
+	}
+
+	/**
+	 * A flag of the filter - "Yes", "No", "Invert" - has its label beside its box, as a value of the
+	 * column has.
+	 */
+	public void testFlagIsLabelledAsAValue() {
+		ColumnFilterDialog dialog = dialog(view(10), FLAG, null);
+		List<ReactFormFieldChromeControl> flags = all(dialog.body(), ReactFormFieldChromeControl.class).stream()
+			.filter(chrome -> chrome.getField() instanceof ReactCheckboxControl).toList();
+		assertFalse(flags.isEmpty());
+		for (ReactFormFieldChromeControl flag : flags) {
+			Map<?, ?> chrome = state(flag);
+			assertEquals(LabelPosition.HIDDEN.getExternalName(), chrome.get(FormFieldState.LABEL_POSITION__PROP));
+			assertEquals(List.of(chrome.get(FormFieldState.LABEL__PROP)), texts((ReactControl) flag.getField()));
+		}
 	}
 
 	/** Switching the kind shows its form and keeps the input of each kind. */
@@ -575,12 +644,13 @@ public class TestColumnFilterDialog extends TestCase {
 		kinds.executeCommand(ReactFormFieldControl.CMD_VALUE_CHANGED, Map.of(FieldValueArguments.VALUE, List.of(id)));
 	}
 
-	/** The fields of the value rows: a checkbox named by a hidden label. */
+	/** The fields of the value rows: the box in front of the count, both at the same line of text. */
 	private static List<ReactFormFieldChromeControl> checkFields(ReactControl root) {
 		List<ReactFormFieldChromeControl> result = new ArrayList<>();
-		for (ReactFormFieldChromeControl chrome : all(root, ReactFormFieldChromeControl.class)) {
-			if (chrome.getField() instanceof ReactCheckboxControl
-				&& LabelPosition.HIDDEN.getExternalName().equals(state(chrome).get(FormFieldState.LABEL_POSITION__PROP))) {
+		for (ReactStackControl row : all(root, ReactStackControl.class)) {
+			Iterator<? extends ReactControl> parts = row.displayedChildren().iterator();
+			if (parts.hasNext() && parts.next() instanceof ReactFormFieldChromeControl chrome) {
+				assertEquals(StackAlign.BASELINE.getExternalName(), state(row).get("align"));
 				result.add(chrome);
 			}
 		}

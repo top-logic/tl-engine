@@ -407,6 +407,9 @@ public interface ViewContext extends ReactContext {
 	 */
 	ViewContext inWindow(ReactContext windowContext);
 
+	@Override
+	ViewContext withoutObjectLinks();
+
 	/**
 	 * Resolves a {@link ChannelRef} to its runtime {@link ViewChannel}.
 	 *

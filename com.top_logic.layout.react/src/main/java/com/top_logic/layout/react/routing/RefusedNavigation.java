@@ -5,16 +5,14 @@
  */
 package com.top_logic.layout.react.routing;
 
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
 
 import com.top_logic.basic.Logger;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.overlay.CoveringDialogs;
 import com.top_logic.layout.react.control.overlay.DialogHandle;
 import com.top_logic.layout.react.control.overlay.DialogManager;
-import com.top_logic.layout.react.control.overlay.DialogResult;
 import com.top_logic.layout.react.control.overlay.DirtyConfirmDialogControl;
 import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.react.dirty.StateHandler;
@@ -38,8 +36,9 @@ import com.top_logic.layout.react.servlet.SSEUpdateQueue;
  * A move of the browser {@link #leavesPage(RouteManager, String) leaves the page} together with the
  * dialogs opened on it: unsaved input in an open dialog refuses the move like a form of the page
  * does ({@link #refuseForDialogs(SSEUpdateQueue)}), and once the move is taken up, the dialogs are
- * closed ({@link #closeDialogs(SSEUpdateQueue)}). A move started by a command of the application -
- * from within a dialog, say - is no move of the browser and leaves the dialogs alone.
+ * closed ({@link #closeDialogs(SSEUpdateQueue)}). A move started by a command of the application is
+ * no move of the browser: whether it leads to a place the {@link CoveringDialogs dialogs cover}, so
+ * that they are to be closed, is up to that command.
  * </p>
  */
 public class RefusedNavigation {
@@ -137,7 +136,7 @@ public class RefusedNavigation {
 	public static void closeDialogs(SSEUpdateQueue queue) {
 		DialogManager dialogManager = queue.getDialogManager();
 		if (dialogManager != null) {
-			dialogManager.closeAllDialogs(DialogResult.cancelled());
+			CoveringDialogs.ofPage(dialogManager).close();
 		}
 	}
 
@@ -187,10 +186,10 @@ public class RefusedNavigation {
 
 		// The move would close the dialogs, so their unsaved changes are asked about as well - each
 		// handler once, also one of a dialog that is bound to the page and vetoed the move itself.
-		Set<StateHandler> handlers = new LinkedHashSet<>(dialogManager.dirtyHandlers());
-		handlers.addAll(veto.getDirtyHandlers());
+		List<StateHandler> handlers =
+			List.copyOf(CoveringDialogs.ofPage(dialogManager).dirtyHandlersWith(veto.getDirtyHandlers()));
 
-		DirtyConfirmDialogControl.openDialog(context, dialogManager, List.copyOf(handlers), () -> {
+		DirtyConfirmDialogControl.openDialog(context, dialogManager, handlers, () -> {
 			// The user decided to leave the page: a dialog whose input was saved or discarded has
 			// nothing left to show, and must not stay behind should the move be refused once more.
 			closeDialogs(queue);

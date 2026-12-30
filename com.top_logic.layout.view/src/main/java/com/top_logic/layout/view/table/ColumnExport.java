@@ -10,7 +10,9 @@ import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.layout.provider.LabelProviderService;
+import com.top_logic.layout.react.field.ReactFieldControlProvider;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.model.TLPrimitive;
 import com.top_logic.model.annotate.AnnotationLookup;
@@ -53,9 +55,10 @@ public record ColumnExport(boolean exported, ExcelCellRenderer renderer) {
 	 * <p>
 	 * The {@link #renderer() configured} one, otherwise the one the type is configured with - in
 	 * the order the generic columns of a classic table look for it: a {@link TLColumnInfo}
-	 * annotation of the attribute or type, the format a primitive value is displayed in (a date as
-	 * described at {@link DateExcelCellRenderer}, a number with an annotated format pattern), the
-	 * renderer {@link LabelProviderService#getExcelCellRendererForType(com.top_logic.model.TLType)
+	 * annotation of the attribute or type, the {@link VisibleTextExcelRenderer} for a text the column
+	 * displays with its invisible characters named, the format a primitive value is displayed in (a
+	 * date as described at {@link DateExcelCellRenderer}, a number with an annotated format pattern),
+	 * the renderer {@link LabelProviderService#getExcelCellRendererForType(com.top_logic.model.TLType)
 	 * registered for the type}.
 	 * </p>
 	 *
@@ -79,6 +82,9 @@ public record ColumnExport(boolean exported, ExcelCellRenderer renderer) {
 				}
 			}
 		}
+		if (marksInvisible(type)) {
+			return VisibleTextExcelRenderer.INSTANCE;
+		}
 		if (type.type() instanceof TLPrimitive primitive && !type.multiple()) {
 			ExcelCellRenderer formatted = formattedRenderer(primitive, type.annotations());
 			if (formatted != null) {
@@ -86,6 +92,15 @@ public record ColumnExport(boolean exported, ExcelCellRenderer renderer) {
 			}
 		}
 		return LabelProviderService.getInstance().getExcelCellRendererForType(type.type());
+	}
+
+	/**
+	 * Whether the control annotated at the given values names the invisible characters of a text.
+	 */
+	private static boolean marksInvisible(ColumnType type) {
+		ReactFieldControlProvider control =
+			TypedConfigUtil.createInstance(FieldControlService.controlOf(type.annotations()));
+		return control != null && control.marksInvisible();
 	}
 
 	/**

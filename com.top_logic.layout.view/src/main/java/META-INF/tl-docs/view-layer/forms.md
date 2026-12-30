@@ -578,8 +578,10 @@ library draws it in its own style.
 
 **A text from outside the application** — `TextInputControlProvider`, option `mark-invisible`: a text
 that is only displayed names each of its invisible characters by its code (`U+202E`), so that it
-cannot turn the writing direction or hide a part of itself. It holds in a form, in a table cell and
-in the preview of a long text there; an input being edited shows the text as it is. As a model
+cannot turn the writing direction or hide a part of itself. It holds in a form, in a table cell, in
+the preview of a long text there and in the Excel export of the table; an input being edited shows
+the text as it is. A text composed in TL-Script, such as the label of a detail or the HTML of a macro,
+does the same with the function `textNameInvisibleCharacters(text)`. As a model
 annotation it holds wherever the attribute is shown:
 
 ```xml

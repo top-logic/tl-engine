@@ -7,6 +7,7 @@ package test.com.top_logic.layout.view.table;
 
 import java.time.LocalDateTime;
 import java.util.Date;
+import java.util.List;
 
 import junit.framework.Test;
 
@@ -27,6 +28,8 @@ import com.top_logic.basic.time.TimeZones;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.config.annotation.ConfigType;
 import com.top_logic.layout.provider.LabelProviderService;
+import com.top_logic.layout.view.form.TLInputControl;
+import com.top_logic.layout.view.form.TextInputControlProvider;
 import com.top_logic.layout.view.table.ColumnBinding;
 import com.top_logic.layout.view.table.ColumnExport;
 import com.top_logic.layout.view.table.ColumnProviderService;
@@ -112,6 +115,32 @@ public class TestColumnExport extends BasicTestCase {
 		assertTrue(value.getDateFormat(), value.getDateFormat().endsWith("d. MMMM yyyy;@"));
 	}
 
+	/** A text displayed with its invisible characters named is exported the same way, any other one as it is. */
+	public void testInvisibleCharacters() throws Exception {
+		TLProperty text = TLModelUtil.addProperty(_attribute.getOwner(), "text",
+			TLModelUtil.addDatatype(_type.getModule(), _type.getModule(), "Text", Kind.STRING, null));
+		assertNull(renderer(text));
+
+		TLInputControl control = TypedConfiguration.newConfigItem(TLInputControl.class);
+		control.setImpl(TypedConfiguration.newConfigItem(TextInputControlProvider.Config.class));
+		text.setAnnotation(control);
+		assertNull(renderer(text));
+
+		control = TypedConfiguration.newConfigItem(TLInputControl.class);
+		TextInputControlProvider.Config marking =
+			TypedConfiguration.newConfigItem(TextInputControlProvider.Config.class);
+		marking.update(marking.descriptor().getProperty(TextInputControlProvider.Config.MARK_INVISIBLE), Boolean.TRUE);
+		control.setImpl(marking);
+		text.setAnnotation(control);
+		assertEquals("safeU+202Egnp.exe",
+			renderer(text).renderCell(new ValueRenderContext("safe\u202Egnp.exe")).getValue());
+		assertEquals("", renderer(text).renderCell(new ValueRenderContext(null)).getValue());
+
+		text.setMultiple(true);
+		assertEquals("a; bU+200B",
+			renderer(text).renderCell(new ValueRenderContext(List.of("a", "b\u200B"))).getValue());
+	}
+
 	/** Several values are joined by the renderer of the type or the default one. */
 	public void testMultipleValues() {
 		_attribute.setMultiple(true);
@@ -131,7 +160,11 @@ public class TestColumnExport extends BasicTestCase {
 	}
 
 	private ExcelCellRenderer renderer() {
-		ColumnType type = ColumnType.of((TLStructuredTypePart) _attribute);
+		return renderer(_attribute);
+	}
+
+	private static ExcelCellRenderer renderer(TLStructuredTypePart attribute) {
+		ColumnType type = ColumnType.of(attribute);
 		return new ColumnSetup("date", ResKey.forTest("date"), type, row -> row, null, ColumnBinding.TYPE_DERIVED, 0,
 			null, null, null, false, ColumnExport.DEFAULT).exportRenderer();
 	}

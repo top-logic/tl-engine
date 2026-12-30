@@ -204,10 +204,10 @@ public class I18NConstants extends I18NConstantsBase {
 	 * Error of a model call refused because the usage limit of the provider account is exhausted, with
 	 * the time the limit is renewed.
 	 *
-	 * @en The usage limit of the account for the AI model is exhausted until {0}. Sending again does not
-	 *     help before that. Administrators can raise the limit at the provider of the model.
-	 * @de Das Nutzungslimit des Kontos für das KI-Modell ist bis {0} ausgeschöpft. Erneutes Senden hilft
-	 *     vorher nicht. Die Administration kann das Limit beim Anbieter des Modells erhöhen.
+	 * @en The usage limit of the account for the AI model is exhausted until {0,medium-date-time}. Sending
+	 *     again does not help before that. Administrators can raise the limit at the provider of the model.
+	 * @de Das Nutzungslimit des Kontos für das KI-Modell ist bis {0,medium-date-time} ausgeschöpft.
+	 *     Erneutes Senden hilft vorher nicht. Die Administration kann das Limit beim Anbieter des Modells erhöhen.
 	 */
 	public static ResKey1 ERROR_USAGE_LIMIT_EXHAUSTED__END;
 

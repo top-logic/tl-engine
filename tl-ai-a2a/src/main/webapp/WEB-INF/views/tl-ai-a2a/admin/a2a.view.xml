@@ -34,7 +34,7 @@
 		/>
 	</channels>
 	<adaptive-detail id="main"
-		label="isEmpty($entry['remote']) ? $entry['agent'] : $entry['remote']"
+		label="textNameInvisibleCharacters(isEmpty($entry['remote']) ? $entry['agent'] : $entry['remote'])"
 		selection="conversation"
 	>
 		<home-label>
@@ -70,6 +70,13 @@
 							type="tl.core:String"
 							width="150"
 						>
+							<annotations>
+								<input-control>
+									<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+										mark-invisible="true"
+									/>
+								</input-control>
+							</annotations>
 							<label>
 								<en>Local agent</en>
 								<de>Lokaler Agent</de>
@@ -80,6 +87,13 @@
 							type="tl.core:String"
 							width="170"
 						>
+							<annotations>
+								<input-control>
+									<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+										mark-invisible="true"
+									/>
+								</input-control>
+							</annotations>
 							<label>
 								<en>Remote side</en>
 								<de>Gegenseite</de>
@@ -90,6 +104,13 @@
 							type="tl.core:String"
 							width="320"
 						>
+							<annotations>
+								<input-control>
+									<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+										mark-invisible="true"
+									/>
+								</input-control>
+							</annotations>
 							<label>
 								<en>Topic</en>
 								<de>Thema</de>
@@ -353,6 +374,13 @@
 											type="tl.core:String"
 											width="160"
 										>
+											<annotations>
+												<input-control>
+													<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+														mark-invisible="true"
+													/>
+												</input-control>
+											</annotations>
 											<label>
 												<en>From</en>
 												<de>Von</de>
@@ -363,6 +391,13 @@
 											type="tl.core:Text"
 											width="700"
 										>
+											<annotations>
+												<input-control>
+													<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+														mark-invisible="true"
+													/>
+												</input-control>
+											</annotations>
 											<label>
 												<en>Text</en>
 												<de>Text</de>
@@ -398,6 +433,13 @@
 											type="tl.core:String"
 											width="200"
 										>
+											<annotations>
+												<input-control>
+													<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+														mark-invisible="true"
+													/>
+												</input-control>
+											</annotations>
 											<label>
 												<en>Tool</en>
 												<de>Tool</de>
@@ -428,6 +470,13 @@
 											type="tl.core:Text"
 											width="300"
 										>
+											<annotations>
+												<input-control>
+													<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+														mark-invisible="true"
+													/>
+												</input-control>
+											</annotations>
 											<label>
 												<en>Arguments</en>
 												<de>Argumente</de>
@@ -438,6 +487,13 @@
 											type="tl.core:Text"
 											width="400"
 										>
+											<annotations>
+												<input-control>
+													<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+														mark-invisible="true"
+													/>
+												</input-control>
+											</annotations>
 											<label>
 												<en>Result</en>
 												<de>Ergebnis</de>

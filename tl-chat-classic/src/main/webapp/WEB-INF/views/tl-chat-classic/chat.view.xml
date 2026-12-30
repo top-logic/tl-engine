@@ -360,7 +360,10 @@
 										<input channel="chatSession"/>
 									</inputs>
 									<lines>
-										<line attribute="subject"/>
+										<line
+											attribute="subject"
+											mark-invisible="true"
+										/>
 									</lines>
 									<rows><![CDATA[session -> ifElse(isEmpty($session), list(),
 											$session.get(`tl.ai.execution:AgentSession#tasks`)

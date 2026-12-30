@@ -21,6 +21,7 @@ import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
 import com.top_logic.ai.core.session.persist.messages.PersistedTurn;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
+import com.top_logic.basic.util.InvisibleCharacters;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.mig.html.HTMLConstants;
 import com.top_logic.model.search.expr.SearchExpression;
@@ -37,6 +38,12 @@ import de.haumacher.msgbuf.json.JsonWriter;
  * <p>
  * A log has the runs of the conversation, oldest first, as far as the given rights allow reading
  * their turns, and in each run what is recorded at this moment.
+ * </p>
+ *
+ * <p>
+ * A person reads both files outside this application, so their {@link InvisibleCharacters invisible
+ * characters} are to be seen: the file for reading names them by their code, the other one has them in
+ * the escaped notation of JSON, which keeps the recorded text.
  * </p>
  */
 final class SessionLog {
@@ -152,7 +159,8 @@ final class SessionLog {
 		body.append("<body>");
 		body.append(heading(HTMLConstants.H1, title));
 		for (AgentExecution run : runs) {
-			body.append(heading(HTMLConstants.H2, (String) run.tValueByName(AgentExecution.DISPLAY_NAME_ATTR)));
+			body.append(heading(HTMLConstants.H2,
+				InvisibleCharacters.name((String) run.tValueByName(AgentExecution.DISPLAY_NAME_ATTR))));
 			body.append(MacroEvaluation.toHtml(run,
 				(SearchExpression) run.tValueByName(AgentExecution.TRANSCRIPT_HTML_ATTR)));
 		}
@@ -197,7 +205,7 @@ final class SessionLog {
 		} catch (IOException ex) {
 			throw new IllegalStateException("Writing to memory cannot fail.", ex);
 		}
-		return buffer.toString();
+		return InvisibleCharacters.escapeJson(buffer.toString());
 	}
 
 }

@@ -6,8 +6,11 @@
 package com.top_logic.basic.util;
 
 import java.util.List;
+import java.util.Map;
 
 import junit.framework.TestCase;
+
+import com.top_logic.basic.json.JSON;
 
 /**
  * Tests {@link InvisibleCharacters} with the texts of {@code visible-text.test.tsx}.
@@ -38,6 +41,20 @@ public class TestInvisibleCharacters extends TestCase {
 	public void testJoinerWithoutEmoji() {
 		assertEquals("passU+200Dword \uD83D\uDC4DU+200D", InvisibleCharacters.name("pass\u200Dword \uD83D\uDC4D\u200D"));
 		assertEquals("aU+FE0F", InvisibleCharacters.name("a\uFE0F"));
+	}
+
+	/** In a JSON document, the characters are escaped: they can be seen, and the values stay the same. */
+	public void testEscapeJson() throws Exception {
+		String text = "safe\u202Egnp.exe " + Character.toString(0xE0041) + " \uD83D\uDC4D \"\\\u200B\"";
+		String json = "{\n\t\"text\": " + JSON.toString(text) + "\n}";
+
+		String escaped = InvisibleCharacters.escapeJson(json);
+
+		assertEquals(escaped, InvisibleCharacters.name(escaped));
+		assertTrue(escaped, escaped.contains("safe\\u202Egnp.exe \\uDB40\\uDC41 "));
+		assertEquals(Map.of("text", text), JSON.fromString(escaped));
+		assertEquals("{\"a\": \"b\"}", InvisibleCharacters.escapeJson("{\"a\": \"b\"}"));
+		assertNull(InvisibleCharacters.escapeJson(null));
 	}
 
 }

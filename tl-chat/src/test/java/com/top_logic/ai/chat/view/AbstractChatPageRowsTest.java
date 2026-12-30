@@ -31,6 +31,7 @@ import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
 import com.top_logic.ai.core.execution.AgentExecutionStore.WaitingMessage;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
+import com.top_logic.ai.core.execution.model.AgentTask;
 import com.top_logic.ai.core.execution.model.UserMemory;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.session.ConversationLog;
@@ -82,6 +83,9 @@ public abstract class AbstractChatPageRowsTest extends SecurityCheckedTestCase {
 
 	/** The id of the list of chats. */
 	protected static final String CHATS = "chats";
+
+	/** The list of the steps the agent plans. */
+	private static final String TASKS = "tasks";
 
 	/** An account without administrator rights. */
 	protected Person _anna;
@@ -168,6 +172,13 @@ public abstract class AbstractChatPageRowsTest extends SecurityCheckedTestCase {
 		DataListElement.LineConfig title = only(configs(list(CHATS), DataListElement.LineConfig.class).stream()
 			.filter(line -> AgentSession.TITLE_ATTR.equals(line.getAttribute())).toList());
 		assertTrue(title.getMarkInvisible());
+	}
+
+	/** The steps of the plan, which the model writes, name their invisible characters. */
+	public void testStepsOfThePlanNameInvisibleCharacters() throws Exception {
+		DataListElement.LineConfig subject = only(configs(list(TASKS), DataListElement.LineConfig.class).stream()
+			.filter(line -> AgentTask.SUBJECT_ATTR.equals(line.getAttribute())).toList());
+		assertTrue(subject.getMarkInvisible());
 	}
 
 	/** After "New chat" the user types: the command moves the focus to the conversation. */

@@ -5,9 +5,10 @@
  */
 package com.top_logic.basic.util;
 
-import java.util.regex.MatchResult;
+import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * Characters of a text that show nothing: controls, format characters (among them those that turn
@@ -50,16 +51,36 @@ public class InvisibleCharacters {
 	 * @return The text to display, {@code null} for {@code null}.
 	 */
 	public static String name(String text) {
+		return replace(text, found -> String.format("U+%04X", found.codePointAt(0)));
+	}
+
+	/**
+	 * The given JSON document with every invisible character in the escaped notation of JSON.
+	 *
+	 * <p>
+	 * A person reading the document sees the character by its code, a program reading it gets the same
+	 * values as before.
+	 * </p>
+	 *
+	 * @param json
+	 *        A valid JSON document, may be {@code null}.
+	 * @return The same document to read, {@code null} for {@code null}.
+	 *
+	 * @implNote Outside of its strings, a JSON document has no invisible character but white space,
+	 *           and in a string none follows the start of an escape sequence.
+	 */
+	public static String escapeJson(String json) {
+		return replace(json, found -> found.chars()
+			.mapToObj(unit -> String.format("\\u%04X", unit))
+			.collect(Collectors.joining()));
+	}
+
+	private static String replace(String text, UnaryOperator<String> notation) {
 		if (text == null) {
 			return null;
 		}
-		return PATTERN.matcher(text).replaceAll(InvisibleCharacters::replacement);
-	}
-
-	private static String replacement(MatchResult match) {
-		String found = match.group();
-		String shown = match.group(1);
-		return Matcher.quoteReplacement(shown != null ? shown : String.format("U+%04X", found.codePointAt(0)));
+		return PATTERN.matcher(text).replaceAll(match -> Matcher.quoteReplacement(
+			match.group(1) != null ? match.group(1) : notation.apply(match.group())));
 	}
 
 }

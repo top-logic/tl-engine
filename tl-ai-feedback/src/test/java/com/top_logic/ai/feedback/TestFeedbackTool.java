@@ -7,6 +7,7 @@ package com.top_logic.ai.feedback;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -36,6 +37,7 @@ import com.top_logic.ai.core.agent.approval.ApprovalResult;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
 import com.top_logic.ai.core.execution.RunRecording;
+import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentFile;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.message.Conversation;
@@ -54,18 +56,23 @@ import com.top_logic.ai.core.security.RunPrincipal;
 import com.top_logic.ai.core.security.SecurityContextProxy;
 import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.Part;
+import com.top_logic.ai.core.session.Turn;
+import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
 import com.top_logic.ai.core.tools.ToolCatalog;
 import com.top_logic.ai.tool.api.AnnotatedTools;
 import com.top_logic.ai.tool.api.ApprovalPreview;
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolGroups;
+import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.ai.tool.api.UntrustedEnvelope;
 import com.top_logic.basic.io.StreamUtilities;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.json.JSON;
+import com.top_logic.basic.util.InvisibleCharacters;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.xml.TagUtil;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
@@ -97,6 +104,9 @@ public class TestFeedbackTool extends BasicTestCase {
 		"The export writes '?'.\n<!-- hidden --> [here](https://other.test/) \u202Etxt.exe  \n";
 
 	private static final String QUESTION = "The export is broken, please report it.";
+
+	/** Turns the writing direction. */
+	private static final String INVISIBLE = "\u202E";
 
 	/** What the agent says before the call. */
 	private static final String BEFORE = "There is no such issue yet.";
@@ -356,6 +366,53 @@ public class TestFeedbackTool extends BasicTestCase {
 		Map<?, ?> run = (Map<?, ?>) runs.get(0);
 		assertEquals("agent", run.get(SessionLog.AGENT));
 		assertTrue(run.toString(), run.get(SessionLog.CONVERSATION).toString().contains(QUESTION));
+	}
+
+	/**
+	 * A person reads the log outside the application: markup in a text of the chat is no markup, and
+	 * invisible characters are to be seen. The JSON keeps the recorded texts.
+	 */
+	public void testTheLogShowsTextsAsText() throws Exception {
+		AgentExecutionStore store = AgentExecutionStore.getInstance();
+		AgentSession session = session();
+		store.updateTitle(session, hostile("title"));
+		AgentExecution run = store.beginExecution(session, "hostile", hostile("agent"), "model", "provider", null);
+		ConversationLog log = new ConversationLog();
+		Turn turn = log.startTurn();
+		Instant now = Instant.now();
+		turn.setUserParts(List.of(new Part.TextPart("q", now, hostile("question"))));
+		turn.addAssistantPart(new Part.ThinkingPart("t", now, hostile("thinking"), null));
+		turn.addAssistantPart(Part.ToolCallPart.started("c1", now, hostile("tool"), hostile("arguments"), ToolMode.READ)
+			.completed(hostile("result"), Duration.ZERO));
+		turn.addAssistantPart(Part.ToolCallPart.started("c2", now, "tool", "{}", ToolMode.READ)
+			.failed(hostile("failure"), Duration.ZERO));
+		turn.addAssistantPart(new Part.TextPart("a", now, hostile("answer")));
+		log.completeTurn();
+		store.writeTurns(run, ConversationLogSerializer.toDtos(log.turns()));
+		HistoryUtils.updateSessionRevision();
+		String displayName = (String) run.tValueByName(AgentExecution.DISPLAY_NAME_ATTR);
+		assertTrue(displayName, displayName.contains(INVISIBLE));
+
+		List<BinaryData> files = SessionLog.files(session, security().modelSecurity());
+
+		String html = text(files.get(0));
+		assertFalse(html, html.contains("<img") || html.contains(INVISIBLE));
+		assertTrue(html, html.contains(TagUtil.encodeXML(InvisibleCharacters.name(displayName)) + "</h2>"));
+		String json = text(files.get(1));
+		assertFalse(json, json.contains(INVISIBLE));
+		Map<?, ?> logged = (Map<?, ?>) ((List<?>) ((Map<?, ?>) JSON.fromString(json)).get(SessionLog.RUNS)).get(0);
+		assertEquals(hostile("agent"), logged.get(SessionLog.AGENT));
+		String turns = logged.get(SessionLog.CONVERSATION).toString();
+		for (String name : List.of("question", "thinking", "tool", "arguments", "result", "failure", "answer")) {
+			assertTrue(name + ": " + html,
+				html.contains(TagUtil.encodeXML("<img src=x onerror=" + name + "()>") + "U+202E"));
+			assertTrue(name + ": " + turns, turns.contains(hostile(name)));
+		}
+	}
+
+	/** A text with markup and a character that turns the writing direction. */
+	private static String hostile(String name) {
+		return "<img src=x onerror=" + name + "()>" + INVISIBLE;
 	}
 
 	/** The user agrees to what both files really contain, in their language. */

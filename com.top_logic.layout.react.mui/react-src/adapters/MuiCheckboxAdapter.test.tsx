@@ -4,6 +4,7 @@
 import React from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { screen, cleanup, render } from '@testing-library/react';
+import Typography from '@mui/material/Typography';
 import userEvent from '@testing-library/user-event';
 import type { CheckboxPartProps } from 'tl-react-bridge';
 import { createMuiRoot, createPageThemes } from '../MuiRoot';
@@ -188,6 +189,22 @@ describe('the part Checkbox as MUI Checkbox', () => {
 
     redraw({ alignStart: false });
     expect(getComputedStyle(box().closest('.MuiCheckbox-root')!).marginLeft).not.toBe('-12px');
+  });
+
+  it('wraps a long label, also a read-only value in it, with the box at its first line', () => {
+    draw({ label: <span><Typography noWrap>Lang</Typography></span>, 'aria-label': undefined });
+
+    const label = box().closest('label')!;
+    expect(getComputedStyle(label).alignItems).toBe('flex-start');
+    const text = label.querySelector('.MuiFormControlLabel-label')!;
+    expect(getComputedStyle(text).overflowWrap).toBe('anywhere');
+    // jsdom does not weigh selectors, so the rule is looked up instead of the computed style.
+    const value = text.querySelector('.MuiTypography-noWrap')!;
+    const flat = (rules: CSSRuleList): CSSStyleRule[] => Array.from(rules).flatMap(rule =>
+      'selectorText' in rule ? [rule as CSSStyleRule] : 'cssRules' in rule ? flat(rule.cssRules as CSSRuleList) : []);
+    const rules = Array.from(document.styleSheets).flatMap(sheet => flat(sheet.cssRules));
+    expect(rules.some(rule => rule.selectorText.includes('.MuiFormControlLabel-label')
+      && value.matches(rule.selectorText) && rule.style.getPropertyValue('white-space') === 'normal')).toBe(true);
   });
 
   it('leaves the alignment of a box with a label to its form control label', () => {

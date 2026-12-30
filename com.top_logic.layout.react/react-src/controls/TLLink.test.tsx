@@ -101,6 +101,10 @@ describe('link', () => {
     expect(link.textContent).toBe('javascript:alert(1)');
   });
 
+  it('is not draggable itself, leaving a drag to the element around it', () => {
+    expect(mountLink({ address: 'https://www.top-logic.com/' }).getAttribute('draggable')).toBe('false');
+  });
+
   it('declares its tooltip', () => {
     const link = mountLink({ address: 'https://www.top-logic.com/', tooltip: 'Open' });
 

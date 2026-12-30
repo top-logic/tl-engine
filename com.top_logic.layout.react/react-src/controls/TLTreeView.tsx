@@ -1,4 +1,4 @@
-import { BACKGROUND_COMMAND, React, isCommandKeyHeld, useTLState, useTLCommand, TLChild, rootClassName, stateAttr, useTokenPx, afterDragImage, useI18N, usePart, isEditorTarget, writeDragPayload, runningDrag, onDragEnd, readDragPayload, dragKindAccepted, dragModes, treeZoneSplit, dropItemAt, dropZoneAt } from 'tl-react-bridge';
+import { BACKGROUND_COMMAND, React, isCommandKeyHeld, useTLState, useTLCommand, TLChild, rootClassName, stateAttr, useTokenPx, afterDragImage, useI18N, usePart, isEditorTarget, isLinkTarget, writeDragPayload, runningDrag, onDragEnd, readDragPayload, dragKindAccepted, dragModes, treeZoneSplit, dropItemAt, dropZoneAt } from 'tl-react-bridge';
 import type { FileDropPlace, TLCellProps, TLDropZone } from 'tl-react-bridge';
 import { DropHint, DROP_MARKER_STATE, NO_DRAG_IMAGE, useFileDrop, useFill, useChoiceReplacesSelector } from 'tl-react-bridge';
 import { isContextMenuKey, keyboardEntryProps, useMenuTarget, REPORTS_CONTEXT_MENU, MENU_TARGET_STATE } from 'tl-react-bridge';
@@ -198,6 +198,10 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
     // it does not change the node selection.
     const selection = window.getSelection();
     if (selection && !selection.isCollapsed && e.currentTarget.contains(selection.anchorNode)) {
+      return;
+    }
+    // A click on a link is the link's alone, whatever key is held.
+    if (isLinkTarget(e.target)) {
       return;
     }
     // Give the tree keyboard focus even when the mousedown default (which would
@@ -631,12 +635,17 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
               // Suppress the text selection the browser would start as a side
               // effect of node-selection gestures (shift/ctrl range or toggle,
               // double-click); plain click-and-drag still selects label text.
-              if (e.shiftKey || isCommandKeyHeld(e) || e.detail > 1) {
+              // A link keeps the press: it is followed, not selected.
+              if ((e.shiftKey || isCommandKeyHeld(e) || e.detail > 1) && !isLinkTarget(e.target)) {
                 e.preventDefault();
               }
             }}
             onClick={(e) => handleSelect(node.id, e)}
-            onDoubleClick={() => handleActivate(node)}
+            onDoubleClick={(e) => {
+              if (!isLinkTarget(e.target)) {
+                handleActivate(node);
+              }
+            }}
             onContextMenu={(e) => handleContextMenu(node.id, e)}
             onDragStart={dragEnabled && node.draggable !== false ? (e) => handleDragStart(node, e) : undefined}
             onDragEnd={dragEnabled && node.draggable !== false ? () => setDropState(null) : undefined}

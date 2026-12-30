@@ -44,6 +44,28 @@ public interface Continuation {
 	void abort();
 
 	/**
+	 * Runs a further part of the action that holds the chain, e.g. what follows the answer of the
+	 * user it waited for.
+	 *
+	 * <p>
+	 * While an action holds the chain, the command running it counts as suspended, which keeps the
+	 * dialog around it open (see {@link SuspendedCommands}). The part runs with the chain no longer
+	 * held, so it can close that dialog. The chain is held again when the part returns without having
+	 * {@link #resume(Object) resumed} or {@link #abort() aborted} it. A part that fails ends the chain
+	 * like a failing action does.
+	 * </p>
+	 *
+	 * @param part
+	 *        What to run. It may {@link #resume(Object) resume} or {@link #abort() abort}.
+	 *
+	 * @implSpec Just runs the part, for a continuation that belongs to no chain. A continuation
+	 *           wrapping the one of a chain must delegate.
+	 */
+	default void proceed(Runnable part) {
+		part.run();
+	}
+
+	/**
 	 * Registers a compensating action for the step that is executing now.
 	 *
 	 * <p>

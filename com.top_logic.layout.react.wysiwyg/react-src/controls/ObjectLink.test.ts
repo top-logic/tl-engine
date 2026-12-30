@@ -88,6 +88,14 @@ describe('FollowObjectLinks', () => {
     expect(ed.state.selection.eq(before)).toBe(true);
   });
 
+  it('follows an object link once by a double click with Ctrl held', () => {
+    const follow = vi.fn<(href: string) => void>();
+    const ed = open(follow);
+    click(ed, anchor(ed, 'a[data-mention]'), { ctrlKey: true, detail: 1 });
+    click(ed, anchor(ed, 'a[data-mention]'), { ctrlKey: true, detail: 2 });
+    expect(follow).toHaveBeenCalledTimes(1);
+  });
+
   it('follows an object link with Cmd held on an Apple platform, not with Ctrl', () => {
     // The browser reports an Apple computer (see isApplePlatform of tl-react-bridge).
     Object.defineProperty(navigator, 'platform', { value: 'MacIntel', configurable: true });

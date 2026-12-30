@@ -6,6 +6,7 @@
 package com.top_logic.layout.view.command;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -21,6 +22,8 @@ import com.top_logic.layout.react.control.overlay.ContextMenuOpener.Targeted;
 import com.top_logic.layout.react.control.overlay.ContextMenuTarget;
 import com.top_logic.layout.react.control.overlay.ReactMenuControl.MenuEntry;
 import com.top_logic.layout.react.dirty.ChannelVetoException;
+import com.top_logic.layout.view.channel.DeletedObjects;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * Chrome control produced by a menu-carrying view element.
@@ -195,7 +198,7 @@ public class MenuRegionControl extends ReactControl {
 	 * <p>
 	 * Where a form with unsaved input depends on one of the channels, the user is asked first. The
 	 * menu opens for the same target once the input is saved or discarded, unless the region is gone
-	 * by then.
+	 * or the target deleted by then.
 	 * </p>
 	 *
 	 * <p>
@@ -217,9 +220,13 @@ public class MenuRegionControl extends ReactControl {
 				_targetChannels.publish(target);
 			} catch (ChannelVetoException veto) {
 				throw veto.withContinuation(() -> {
-					if (!isDisposed()) {
-						open(target, arguments);
+					if (isDisposed()) {
+						return;
 					}
+					if (isDeleted(target)) {
+						throw TopLogicException.warning(I18NConstants.ERROR_MENU_TARGET_DELETED);
+					}
+					open(target, arguments);
 				});
 			}
 		}
@@ -248,6 +255,13 @@ public class MenuRegionControl extends ReactControl {
 		if (shown) {
 			putState(MENU_OPEN, true);
 		}
+	}
+
+	/** Whether the clicked object, or all the menu acts on, is deleted. */
+	private static boolean isDeleted(ContextMenuTarget target) {
+		return DeletedObjects.isDeleted(target.clicked()) || DeletedObjects.isDeleted(target.target())
+			|| target.target() instanceof Collection<?> objects && !objects.isEmpty()
+				&& objects.stream().allMatch(DeletedObjects::isDeleted);
 	}
 
 	private static int intArg(Map<String, Object> arguments, String key) {

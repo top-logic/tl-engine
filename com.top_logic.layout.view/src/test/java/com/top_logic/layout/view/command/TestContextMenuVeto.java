@@ -8,6 +8,7 @@ package com.top_logic.layout.view.command;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 
 import junit.framework.Test;
@@ -15,8 +16,10 @@ import junit.framework.TestCase;
 
 import test.com.top_logic.ModuleLicenceTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
+import test.com.top_logic.layout.react.control.CommandFailures;
 import test.com.top_logic.layout.react.control.TextPart;
 import test.com.top_logic.layout.view.command.FakeCommandModelBase;
+import test.com.top_logic.layout.view.model.DeletableItem;
 
 import com.top_logic.basic.mime.MimeTypesModule;
 import com.top_logic.basic.reflect.TypeIndex;
@@ -33,6 +36,7 @@ import com.top_logic.layout.react.control.overlay.ReactMenuControl.MenuEntry;
 import com.top_logic.layout.react.control.upload.FileChooserDisplay;
 import com.top_logic.layout.react.control.upload.FileRequest;
 import com.top_logic.layout.react.control.upload.UploadSupport;
+import com.top_logic.layout.view.channel.DeletedObjects;
 import com.top_logic.layout.view.channel.VetoFixture;
 import com.top_logic.layout.view.channel.ViewChannel;
 
@@ -144,6 +148,43 @@ public class TestContextMenuVeto extends TestCase {
 
 		_window.dialogs.discard();
 
+		assertNotOpened();
+	}
+
+	/** The menu does not open for an object that is deleted by the time of the answer. */
+	public void testTargetDeletedMeanwhile() {
+		DeletableItem item = new DeletableItem("item");
+		assertRefusedAsDeleted(item, ContextMenuTarget.only(item));
+	}
+
+	/** The menu does not open for a selection of which nothing is left, either. */
+	public void testSelectionDeletedMeanwhile() {
+		DeletableItem item = new DeletableItem("item");
+		assertRefusedAsDeleted(item, new ContextMenuTarget("clicked", Set.of(item)));
+	}
+
+	/** The menu opens for the rest of a selection some objects of which are deleted. */
+	public void testPartOfSelectionDeletedMeanwhile() {
+		_window.dependOn(_target);
+		DeletableItem deleted = new DeletableItem("deleted");
+		DeletableItem kept = new DeletableItem("kept");
+		open(new ContextMenuTarget(kept, Set.of(kept, deleted)));
+		deleted.markDeleted();
+
+		_window.dialogs.discard();
+
+		assertTrue(_renderer._open);
+		assertEquals(Set.of(kept), DeletedObjects.withoutDeleted(_target.get()));
+	}
+
+	private void assertRefusedAsDeleted(DeletableItem item, ContextMenuTarget target) {
+		openedOnFirst();
+		_window.dependOn(_target);
+		open(target);
+		item.markDeleted();
+
+		assertEquals(I18NConstants.ERROR_MENU_TARGET_DELETED,
+			CommandFailures.failure("The object is deleted.", () -> _window.dialogs.discard()).getErrorKey());
 		assertNotOpened();
 	}
 

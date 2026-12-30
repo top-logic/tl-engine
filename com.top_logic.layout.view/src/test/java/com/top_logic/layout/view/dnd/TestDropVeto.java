@@ -14,10 +14,11 @@ import java.util.Map;
 import junit.framework.Test;
 import junit.framework.TestCase;
 
-import test.com.top_logic.ModuleLicenceTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
+import test.com.top_logic.knowledge.KBSetup;
 import test.com.top_logic.layout.react.control.CommandFailures;
 import test.com.top_logic.layout.view.dnd.FileDrops;
+import test.com.top_logic.layout.view.model.DeletableItem;
 
 import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.basic.io.binary.BinaryData;
@@ -29,6 +30,7 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.basic.DummyDisplayContext;
+import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.layout.react.ForwardingReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.CommandErrors;
@@ -36,6 +38,7 @@ import com.top_logic.layout.react.control.ErrorSink;
 import com.top_logic.layout.react.control.dnd.AcceptedKinds;
 import com.top_logic.layout.react.control.dnd.DraggedObject;
 import com.top_logic.layout.react.control.dnd.DropArguments;
+import com.top_logic.layout.react.control.dnd.DropCell;
 import com.top_logic.layout.react.control.dnd.DropEvent;
 import com.top_logic.layout.react.control.dnd.DropLocation;
 import com.top_logic.layout.react.control.dnd.DropMode;
@@ -362,6 +365,74 @@ public class TestDropVeto extends TestCase {
 		assertEquals("Each file is reported.", 2, _shown.size());
 	}
 
+	/** A drop whose dragged object is deleted by the time of the answer is refused, naming the object. */
+	public void testDraggedObjectDeletedMeanwhile() {
+		DeletableItem dragged = new DeletableItem("the dragged one");
+		assertRefusedAsDeleted(dragged, List.of(DraggedObject.withoutTree(dragged)), DropSignature.ONTO,
+			DropReference.TARGET, new DropLocation.Onto(B));
+	}
+
+	/** A drop whose target is deleted by the time of the answer is refused, naming the target. */
+	public void testTargetDeletedMeanwhile() {
+		DeletableItem target = new DeletableItem("the target");
+		assertRefusedAsDeleted(target, List.of(DraggedObject.withoutTree(A)), DropSignature.ONTO,
+			DropReference.TARGET, new DropLocation.Onto(target));
+	}
+
+	/** An insertion before an item that is deleted by the time of the answer is refused. */
+	public void testNextItemDeletedMeanwhile() {
+		DeletableItem before = new DeletableItem("the next one");
+		assertRefusedAsDeleted(before, List.of(DraggedObject.withoutTree(A)), DropSignature.ORDERED_TREE,
+			DropReference.BEFORE, new DropLocation.Insert(null, before));
+	}
+
+	/** The cell of a grid whose row object is deleted by the time of the answer takes no drop. */
+	public void testCellDeletedMeanwhile() {
+		DeletableItem row = new DeletableItem("the row");
+		assertRefusedAsDeleted(row, List.of(DraggedObject.withoutTree(A)), DropSignature.CELL,
+			DropReference.COLUMN, new DropLocation.Onto(new DropCell("column", row)));
+	}
+
+	private void assertRefusedAsDeleted(DeletableItem deleted, List<DraggedObject> items, DropSignature signature,
+			DropReference published, DropLocation location) {
+		DropBinding binding = acceptObjects(signature, Map.of(published, _target));
+		try {
+			binding.onDrop(new DropEvent(_table, "row", items, location));
+			fail("The unsaved input is asked about.");
+		} catch (ChannelVetoException veto) {
+			_window.form.executeDiscard();
+			deleted.markDeleted();
+
+			TopLogicException failure =
+				CommandFailures.failure("The object is deleted by now.", veto.getContinuation());
+			assertTrue(CommandErrors.messages(failure).contains(
+				com.top_logic.layout.react.I18NConstants.ERROR_DROP_UNRESOLVED__OBJECTS.fill(deleted.toString())));
+			assertNothingHappened();
+		}
+	}
+
+	/** Files dropped on a target that is deleted by the time of the answer are reported, each of them. */
+	public void testFilesTargetDeletedMeanwhile() {
+		DropBinding binding = acceptFiles();
+		DeletableItem target = new DeletableItem("the target");
+		List<String> settled = new ArrayList<>();
+
+		binding.onFileDrop(new FileDropEvent(List.of(file("one.txt"), file("two.txt")),
+			Map.of(DropMode.ONTO, new DropLocation.Onto(target))), () -> settled.add("settled"));
+		target.markDeleted();
+		_window.dialogs.discard();
+
+		assertNothingHappened();
+		assertEquals(2, _shown.size());
+		assertTrue(_shown.get(0), _shown.get(0).contains("one.txt") && _shown.get(0).contains("the target"));
+		assertTrue(_shown.get(1), _shown.get(1).contains("two.txt") && _shown.get(1).contains("the target"));
+		assertEquals(List.of("settled"), settled);
+	}
+
+	private static BinaryData file(String name) {
+		return BinaryDataFactory.createBinaryData("content".getBytes(), "text/plain", name);
+	}
+
 	private void assertNothingHappened() {
 		assertEquals("The target channel has its former value.", OLD, _target.get());
 		assertEquals("No action ran.", List.of(), _applied);
@@ -434,12 +505,14 @@ public class TestDropVeto extends TestCase {
 	}
 
 	/**
-	 * Suite requiring the resources of the table and the messages, and the types of dropped files.
+	 * Suite requiring the resources of the table and the messages, the types of dropped files, and the
+	 * labels of the objects a drop is about.
 	 */
 	public static Test suite() {
-		return ModuleLicenceTestSetup.setupModule(ServiceTestSetup.createSetup(TestDropVeto.class,
-			TypeIndex.Module.INSTANCE, ThreadContextManager.Module.INSTANCE, ResourcesModule.Module.INSTANCE,
-			MimeTypesModule.Module.INSTANCE));
+		return KBSetup.getSingleKBTest(TestDropVeto.class,
+			ServiceTestSetup.createStarterFactoryForModules(TypeIndex.Module.INSTANCE,
+				ThreadContextManager.Module.INSTANCE, ResourcesModule.Module.INSTANCE,
+				MimeTypesModule.Module.INSTANCE, LabelProviderService.Module.INSTANCE));
 	}
 
 }

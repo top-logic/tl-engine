@@ -10,6 +10,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -383,8 +384,9 @@ public class DropBinding implements DropTarget {
 	 * <p>
 	 * Where a form with unsaved input depends on a channel of a reference, a
 	 * {@link ChannelVetoException} asks the user before anything of the drop happens. Once the input
-	 * is saved or discarded, the drop is checked again and applied as a whole. A drop refused by then
-	 * is answered with the reason; one on a control that is gone by then does nothing.
+	 * is saved or discarded, the drop is checked again and applied as a whole. A drop refused by then,
+	 * or whose dragged object or target is deleted by then, is answered with the reason; one on a
+	 * control that is gone by then does nothing.
 	 * </p>
 	 */
 	@Override
@@ -409,18 +411,22 @@ public class DropBinding implements DropTarget {
 			try {
 				match.drop().publish(match.location());
 			} catch (ChannelVetoException veto) {
-				throw veto.withContinuation(() -> retry(event, onApplied));
+				InvolvedObjects objects = new InvolvedObjects(event.items(), match.location());
+				throw veto.withContinuation(() -> retry(event, objects, onApplied));
 			}
 			apply(match.drop(), event.items(), match.location(), onApplied);
 		}
 	}
 
 	/** Applies a drop the user was asked about, if it is still possible. */
-	private void retry(DropEvent event, Runnable onApplied) {
+	private void retry(DropEvent event, InvolvedObjects objects, Runnable onApplied) {
 		if (isOwnerGone()) {
 			return;
 		}
-		ResKey refusal = DropSupport.dragRefusal(event.source(), event.items());
+		ResKey refusal = objects.deletedRefusal();
+		if (refusal == null) {
+			refusal = DropSupport.dragRefusal(event.source(), event.items());
+		}
 		if (refusal == null) {
 			refusal = check(DropRequest.of(event)).reason();
 		}
@@ -551,7 +557,8 @@ public class DropBinding implements DropTarget {
 	 * Where a form with unsaved input depends on a channel of a reference, the user is asked before
 	 * the file is processed. The files are kept until the answer: once the input is saved or
 	 * discarded, the decision on the file is made anew and the drop goes on; if the user cancels, the
-	 * file and those after it are given up.
+	 * file and those after it are given up. If the target is deleted or the control gone by then, each
+	 * of them is reported.
 	 * </p>
 	 *
 	 * @see UploadSequence
@@ -576,25 +583,35 @@ public class DropBinding implements DropTarget {
 		if (countRefusal != null) {
 			throw new TopLogicException(countRefusal);
 		}
-		UploadSequence.run(_context, event.files(), file -> processing(event, file),
-			() -> isOwnerGone() ? com.top_logic.layout.view.command.I18NConstants.ERROR_UPLOAD_NOT_DISPLAYED : null,
+		AtomicReference<InvolvedObjects> asked = new AtomicReference<>();
+		UploadSequence.run(_context, event.files(), file -> processing(event, file, asked),
+			() -> isOwnerGone() ? com.top_logic.layout.view.command.I18NConstants.ERROR_UPLOAD_NOT_DISPLAYED
+				: asked.get().deletedRefusal(),
 			onSettled);
 	}
 
 	/**
 	 * How the given file is processed.
 	 *
+	 * @param asked
+	 *        Receives the objects of the drop, if the user has to be asked before it is made.
 	 * @throws TopLogicException
 	 *         If no declared drop accepts the file.
 	 */
-	private UploadSequence.Processing processing(FileDropEvent event, BinaryData file) {
+	private UploadSequence.Processing processing(FileDropEvent event, BinaryData file,
+			AtomicReference<InvolvedObjects> asked) {
 		Match<FileDrop> match = match(event, file);
 		FileDrop drop = match.drop();
 		if (drop == null) {
 			throw new TopLogicException(match.refusal() != null ? match.refusal()
 				: com.top_logic.layout.react.I18NConstants.ERROR_FILE_DROP_NOT_ACCEPTED);
 		}
-		drop.publish(match.location());
+		try {
+			drop.publish(match.location());
+		} catch (ChannelVetoException veto) {
+			asked.set(new InvolvedObjects(List.of(), match.location()));
+			throw veto;
+		}
 		return new UploadSequence.Processing(drop.actions(), drop.arguments(file, match.location()), null);
 	}
 

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
+	<modules>
+		<module name="TestInlineCompositionLinks">
+			<types>
+				<class name="Whole">
+					<annotations>
+						<table name="TestInlineWhole"/>
+					</annotations>
+					<attributes>
+						<reference name="parts"
+							composite="true"
+							multiple="true"
+							ordered="true"
+							type="TestInlineCompositionLinks:Part"
+						/>
+					</attributes>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+				</class>
+				<class name="Part">
+					<annotations>
+						<table name="TestInlinePart"/>
+					</annotations>
+					<attributes>
+						<reference name="owner"
+							type="TestInlineCompositionLinks:Whole"
+						/>
+					</attributes>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+				</class>
+				<class name="SpecialPart">
+					<annotations>
+						<table name="TestInlinePart"/>
+					</annotations>
+					<generalizations>
+						<generalization type="TestInlineCompositionLinks:Part"/>
+					</generalizations>
+				</class>
+			</types>
+		</module>
+	</modules>
+</model>

@@ -204,7 +204,7 @@ The agent and the model of a `UsageRequest` are `null` while they are not known.
 
 ### The usage ledger
 
-What the accounts consume is recorded in the objects `tl.ai.execution:UsageRecord`, written by `UsageLedger` for every answered request. The budgets, the limits and the consumption shown in [the agent activity](doc:ai/recorded-conversations#evaluating-runs) read them, and an application can evaluate them. One record sums the requests of one hour that agree in account, conversation, subject of the conversation, agent, provider, model and purpose:
+What the accounts consume is recorded in the objects `tl.ai.execution:UsageRecord`, written by `UsageLedger` for every answered request, also for one whose answer is [cut off](#an-answer-that-is-cut-off). The budgets, the limits and the consumption shown in [the agent activity](doc:ai/recorded-conversations#evaluating-runs) read them, and an application can evaluate them. One record sums the requests of one hour that agree in account, conversation, subject of the conversation, agent, provider, model and purpose:
 
 | Attribute | Content |
 |---|---|
@@ -221,6 +221,16 @@ What the accounts consume is recorded in the objects `tl.ai.execution:UsageRecor
 - **They are readable for administrators only.** A script that runs with the rights of another account sees none.
 - **They are deleted after `usage-retention-days`** of `AgentExecutionStore`, by default 365, set with the environment variable `tl_ai_usage_retention_days`; `0` keeps them forever. A record that a budget or a limit still counts is kept, however short that time is, also for a calendar month and for a limit of an application.
 - **In a cluster** two nodes may write a record each for the same hour. Always sum, never expect one record.
+
+#### An answer that is cut off
+
+A run that is stopped, or whose conversation is deleted, ends the answer that is arriving, and a connection can break. The provider charges what it read and wrote until then, but states the final counts with the end of an answer only. `AgentLoop` books such a request with what is known:
+
+- the counts the provider stated before the end (`StreamEvent.UsageReported`): the Anthropic protocol states the prompt with its cached parts at the start;
+- otherwise an estimate of the prompt, as for the context display, without a cached part. The cost can be too high then, because the provider charges less for a cached prompt;
+- for the output an estimate from the text, the thinking and the tool arguments that arrived. Thinking the provider does not show is not included.
+
+A request the provider had not begun to answer is not booked. The tokens and the cost of the run contain the same figures.
 
 **An upgrade carries the past over.** An application that recorded runs before it had the ledger books them once, with the migration to the version that brings it (`CarryOverUsageProcessor`): each stored run in the hour it started, on the owner of its session, with the purpose `SCRIPT` for a session a script started and `ANSWER` for every other. What was not stored cannot be booked: the runs of conversations deleted before the upgrade, answers that had been regenerated, and the requests for titles and drafts. A run without a recorded cost adds its tokens only, and the hour of a long run is that of its start.
 

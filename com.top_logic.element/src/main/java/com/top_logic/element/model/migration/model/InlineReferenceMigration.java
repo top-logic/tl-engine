@@ -12,9 +12,9 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Map.Entry;
 import java.util.Set;
 import java.util.function.UnaryOperator;
 
@@ -170,7 +170,7 @@ class InlineReferenceMigration {
 				stored.remove(reference);
 				changed = true;
 				for (MOClass type : concreteTables(table.getObjectName())) {
-					clear(branch, type, reference, InlineReference.isStoredInTarget(reference)
+					clear(branch, type, InlineReference.attributes(reference), InlineReference.isStoredInTarget(reference)
 						? eqSQL(id(type, reference.getReferenceColumn()), literalID(definition))
 						: ofDeletedOwners(type, stored, reference.getColumn()));
 				}
@@ -208,50 +208,43 @@ class InlineReferenceMigration {
 	}
 
 	/**
-	 * Clears the columns that refer to deleted objects.
+	 * Clears all columns of the references that are stored in the given column.
 	 *
 	 * @param branch
-	 *        The branch in which the objects are deleted.
-	 * @param objectTable
-	 *        The name of the table of the deleted objects.
-	 * @param objects
-	 *        Creates the condition for a column with the identifier of a deleted object.
+	 *        The branch to change.
+	 * @param tableName
+	 *        The name of the concrete table.
+	 * @param column
+	 *        The name of the {@link InlineReference#getColumn() attribute with the referenced object}.
+	 * @param condition
+	 *        The condition on the rows to clear.
+	 * @return Whether the given column stores a reference.
 	 */
-	void deleteTargets(long branch, String objectTable, UnaryOperator<SQLExpression> objects) throws SQLException {
+	boolean clearColumn(long branch, String tableName, String column, SQLExpression condition) throws SQLException {
+		MOClass type = (MOClass) repository().getType(tableName);
+		Set<String> attributes = new LinkedHashSet<>();
 		for (MetaObjectConfig table : tables()) {
-			Map<List<String>, InlineReference> byColumns = new LinkedHashMap<>();
-			for (InlineReference reference : ContributedAttributes.references(table)) {
-				byColumns.putIfAbsent(InlineReference.attributes(reference), reference);
+			if (!type.isSubtypeOf(repository().getTypeOrNull(table.getObjectName()))) {
+				continue;
 			}
-			for (Entry<List<String>, InlineReference> entry : byColumns.entrySet()) {
-				for (MOClass type : concreteTables(table.getObjectName())) {
-					MOReference target = (MOReference) type.getAttribute(entry.getValue().getColumn());
-					DBAttribute targetType = target.getColumn(ReferencePart.type);
-					SQLExpression inTable;
-					if (targetType != null) {
-						inTable = eqSQL(column(targetType.getDBName()), literalString(objectTable));
-					} else if (isSubtype(objectTable, target.getMetaObject().getName())) {
-						inTable = literalTrueLogical();
-					} else {
-						continue;
-					}
-					clear(branch, type, entry.getValue(),
-						and(inTable, objects.apply(id(type, entry.getValue().getColumn()))));
+			for (InlineReference reference : ContributedAttributes.references(table)) {
+				if (reference.getColumn().equals(column)) {
+					attributes.addAll(InlineReference.attributes(reference));
 				}
 			}
 		}
+		if (attributes.isEmpty()) {
+			return false;
+		}
+		clear(branch, type, attributes, condition);
+		return true;
 	}
 
-	private boolean isSubtype(String table, String superTable) {
-		MetaObject type = repository().getTypeOrNull(table);
-		return type != null && type.isSubtypeOf(repository().getTypeOrNull(superTable));
-	}
-
-	private void clear(long branch, MOClass table, InlineReference reference, SQLExpression condition)
+	private void clear(long branch, MOClass table, Collection<String> attributes, SQLExpression condition)
 			throws SQLException {
 		List<String> columns = new ArrayList<>();
 		List<SQLExpression> values = new ArrayList<>();
-		for (String name : InlineReference.attributes(reference)) {
+		for (String name : attributes) {
 			MOAttribute attribute = table.getAttribute(name);
 			if (attribute instanceof MOReference target) {
 				for (ReferencePart part : ReferencePart.values()) {

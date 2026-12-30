@@ -12,6 +12,7 @@ import java.util.List;
 
 import com.top_logic.ai.core.junit.TestResources;
 import com.top_logic.ai.core.provider.FixedCredentials;
+import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.message.ToolCall;
 import com.top_logic.ai.core.provider.AbstractProviderStreamTest;
 import com.top_logic.ai.core.provider.ProviderException;
@@ -194,6 +195,8 @@ public class TestChatCompletionsStreamContract extends AbstractProviderStreamTes
 			.findFirst().orElseThrow();
 		assertEquals(11, complete.usage().inputTokens());
 		assertEquals(3, complete.usage().outputTokens());
+		assertTrue("Reported when the count arrives.",
+			events.contains(new StreamEvent.UsageReported(new TokenUsage(11, 3, 0, 0, 0))));
 	}
 
 	/**

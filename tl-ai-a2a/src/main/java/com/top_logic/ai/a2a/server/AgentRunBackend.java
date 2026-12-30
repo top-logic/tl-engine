@@ -36,7 +36,7 @@ import com.top_logic.ai.a2a.protocol.TaskState;
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.thread.ThreadContext;
-import com.top_logic.element.meta.MetaElementUtil;
+import com.top_logic.element.meta.AttributeOperations;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.provider.MetaLabelProvider;
@@ -571,11 +571,10 @@ public final class AgentRunBackend implements A2ARequestHandler.TaskBackend {
 	 */
 	private void restore(AgentExecutionStore store, Person person, Context context) {
 		context._restoreChecked = true;
-		for (ServedContext served : MetaElementUtil.getAllInstancesOf(TlAiA2aFactory.getServedContextType(),
-			ServedContext.class)) {
+		for (ServedContext served : AttributeOperations.instancesWithValue(TlAiA2aFactory.getServedContextType(),
+			ServedContext.CONTEXT_ID_ATTR, context._contextId, ServedContext.class)) {
 			AgentSession session = served.getSession();
-			if (!context._contextId.equals(served.getContextId()) || session == null
-				|| !person.equals(session.getOwner())) {
+			if (session == null || !person.equals(session.getOwner())) {
 				continue;
 			}
 			for (AgentExecution execution : store.executionsOf(session)) {
@@ -667,9 +666,9 @@ public final class AgentRunBackend implements A2ARequestHandler.TaskBackend {
 				if (person == null) {
 					return null;
 				}
-				for (ServedTask record : MetaElementUtil.getAllInstancesOf(TlAiA2aFactory.getServedTaskType(),
-					ServedTask.class)) {
-					if (!taskId.equals(record.getTaskId()) || record.getTask() == null) {
+				for (ServedTask record : AttributeOperations.instancesWithValue(TlAiA2aFactory.getServedTaskType(),
+					ServedTask.TASK_ID_ATTR, taskId, ServedTask.class)) {
+					if (record.getTask() == null) {
 						continue;
 					}
 					ServedContext served = record.getContext();

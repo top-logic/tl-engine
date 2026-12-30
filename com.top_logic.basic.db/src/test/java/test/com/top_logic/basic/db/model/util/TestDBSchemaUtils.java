@@ -187,6 +187,9 @@ public class TestDBSchemaUtils extends BasicTestCase {
 			assertFalse(context, DBSchemaUtils.exists(connection, MISSING_TABLE));
 			assertFalse(context + "Missing table must be reported.",
 				DBSchemaUtils.tryDropTable(connection, MISSING_TABLE));
+			assertTrue(context, DBSchemaUtils.existingColumns(connection, sqlDialect, TARGET_TABLE).contains(COL_ID));
+			assertFalse(context, DBSchemaUtils.existingColumns(connection, sqlDialect, TARGET_TABLE).contains(COL_REF));
+			assertTrue(context, DBSchemaUtils.existingColumns(connection, sqlDialect, MISSING_TABLE).isEmpty());
 			insertId(connection, 2);
 			assertFalse(context + "Missing table must be reported.",
 				DBSchemaUtils.dropTables(connection, missing));

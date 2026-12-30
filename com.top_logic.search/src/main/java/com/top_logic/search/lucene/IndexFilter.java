@@ -51,6 +51,12 @@ public record IndexFilter(Set<String> types, Map<String, Set<String>> keywords,
 	public static final IndexFilter NONE = new IndexFilter(Set.of(), Map.of(), Set.of());
 
 	/**
+	 * The clauses that restrict the objects: the {@link #objects()}, the {@link #excluded()} objects, and the
+	 * restriction to {@link IndexSchema#chunks()} of a filter that only excludes.
+	 */
+	private static final int OBJECT_CLAUSES = 3;
+
+	/**
 	 * Creates an {@link IndexFilter} that restricts no object to find.
 	 */
 	public IndexFilter(Set<String> types, Map<String, Set<String>> keywords,
@@ -99,7 +105,7 @@ public record IndexFilter(Set<String> types, Map<String, Set<String>> keywords,
 	 *
 	 * <p>
 	 * Such an object is found only by the texts of its allowed attributes, not by its label or the
-	 * labels of its type, see {@link HybridSearch#wordClauses(org.apache.lucene.analysis.Analyzer, String, boolean, HybridSearch.WordWeights, HybridSearch.Languages, Query)}.
+	 * labels of its type, see {@link HybridSearch#wordClauses(org.apache.lucene.analysis.Analyzer, String, boolean, HybridSearch.WordWeights, HybridSearch.Languages, IndexFilter)}.
 	 * </p>
 	 */
 	public Query restricted() {
@@ -153,6 +159,14 @@ public record IndexFilter(Set<String> types, Map<String, Set<String>> keywords,
 			result.add(query, Occur.MUST_NOT);
 		}
 		return result.build();
+	}
+
+	/**
+	 * The most clauses {@link #toQuery()} has when objects are {@link #excluding(Set) excluded} from this
+	 * filter and it is {@link #restrictedTo(Set) restricted} to objects, whatever their number.
+	 */
+	int maxClauses() {
+		return ClauseCount.of(toQuery()).total(0) + OBJECT_CLAUSES;
 	}
 
 	private static Query anyOf(String field, Collection<String> values) {

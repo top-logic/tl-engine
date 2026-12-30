@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Moves the ID a screenshot is looked up by to a column of its table, and creates the indexes of
+	this ID and of the handle of an archived web page (Ticket #30802).
+-->
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_30802_lookup_indexes"
+		module="tl-ai-core"
+	/>
+	<dependencies>
+		<dependency name="Ticket_30973_Generic_type_of_stored_layouts"
+			module="tl"
+		/>
+		<dependency name="Ticket_30712_fulltext_relevant"
+			module="tl-element"
+		/>
+		<dependency name="Ticket_30712_fulltext_relevant"
+			module="tl-model-search"
+		/>
+		<dependency name="Ticket_27736_Upgrade_layout"
+			module="tl-monitoring"
+		/>
+		<dependency name="Ticket_30712_delete_reindexing"
+			module="tl-layout-view"
+		/>
+		<dependency name="Ticket_30084_direct_script_annotations"
+			module="tl-contact"
+		/>
+		<dependency name="Ticket_30712_fulltext_relevant"
+			module="tl-security-auth-pac4j"
+		/>
+		<dependency name="Ticket_29715_binary_inline"
+			module="tl-model-wysiwyg"
+		/>
+		<dependency name="Ticket_30802_remove_session_status"
+			module="tl-ai-core"
+		/>
+	</dependencies>
+	<processors>
+		<add-mo-attribute
+			before="name"
+			table="Screenshot"
+		>
+			<mo_attribute
+				att_name="id"
+				att_type="String"
+				db_size="64"
+				mandatory="false"
+			/>
+		</add-mo-attribute>
+		<make-column-attribute
+			attribute="id"
+			table="Screenshot"
+			types="tl.ai.screenshots:Screenshot"
+		/>
+		<align-indexes tables="Screenshot, ArchivedPage"/>
+	</processors>
+</migration>

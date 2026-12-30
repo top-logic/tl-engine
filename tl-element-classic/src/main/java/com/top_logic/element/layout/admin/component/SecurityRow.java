@@ -5,25 +5,8 @@
  */
 package com.top_logic.element.layout.admin.component;
 
-import static com.top_logic.knowledge.search.ExpressionFactory.*;
-
-import java.util.List;
-
-import com.top_logic.basic.Logger;
 import com.top_logic.basic.LongID;
-import com.top_logic.basic.TLID;
-import com.top_logic.element.boundsec.manager.rule.RoleProvider;
-import com.top_logic.element.layout.admin.component.ShowSecurityResultConverter.ShowSecurityBusinessObjectResolver;
-import com.top_logic.knowledge.objects.KnowledgeItem;
-import com.top_logic.knowledge.objects.KnowledgeObject;
-import com.top_logic.knowledge.search.Expression;
-import com.top_logic.knowledge.service.KnowledgeBase;
-import com.top_logic.knowledge.service.PersistencyLayer;
-import com.top_logic.knowledge.wrap.Wrapper;
-import com.top_logic.knowledge.wrap.WrapperFactory;
-import com.top_logic.tool.boundsec.BoundRole;
-import com.top_logic.tool.boundsec.wrap.BoundedRole;
-import com.top_logic.tool.boundsec.wrap.Group;
+import com.top_logic.element.boundsec.manager.explain.RoleAssignment;
 import com.top_logic.util.Utils;
 
 /**
@@ -115,122 +98,41 @@ public interface SecurityRow {
 	 */
 	public class ComplexSecurityRow implements SecurityRow {
 
-		// Attributes
+		private final RoleAssignment _assignment;
 
-		private Group group;
-
-		private TLID boID;
-
-		private BoundRole role;
-
-		private RoleProvider provider;
-
-		private ShowSecurityBusinessObjectResolver resolver;
-
-		private Short reason;
-
-		private Object bo;
-
-		private TLID roleID;
-
-		// Constructors
+		private final Short _reason;
 
 		/**
 		 * Creates a {@link ComplexSecurityRow}.
+		 *
+		 * @param assignment
+		 *        The resolved row.
+		 * @param reason
+		 *        The reason of the row in the security storage.
 		 */
-		public ComplexSecurityRow(Group aTarget, TLID aBO, BoundRole aRole, RoleProvider aProvider, ShowSecurityBusinessObjectResolver aResolver) {
-			this.group    = aTarget;
-			this.boID     = aBO;
-			this.role     = aRole;
-			this.provider = aProvider;
-			this.resolver = aResolver;
-
-			aResolver.addID(boID);
+		public ComplexSecurityRow(RoleAssignment assignment, Short reason) {
+			_assignment = assignment;
+			_reason = reason;
 		}
-
-		/** 
-		 * Creates a {@link ComplexSecurityRow}.
-		 */
-		public ComplexSecurityRow(Group aGroup, TLID aBOID, TLID aRoleID, BoundedRole aRole, Short reason) {
-			this.group  = aGroup;
-			this.boID   = aBOID;
-			this.role   = aRole;
-			this.reason = reason;
-			this.roleID = aRoleID;
-		}
-
-		// Implementation of interface SecurityRow
 
 		@Override
 		public Object getTarget() {
-			return this.group;
+			return _assignment.group();
 		}
 
 		@Override
 		public Object getBO() {
-			if (this.resolver != null) {
-				return this.resolver.get(this.boID);
-			}
-			else if (this.bo != null) { 
-				return this.bo;
-			}
-			else {
-				this.bo = this.findBOViaHasRole(boID, roleID);
-
-				return this.bo;
-			}
+			return _assignment.object();
 		}
 
 		@Override
 		public Object getRole() {
-			return this.role;
+			return _assignment.role();
 		}
 
 		@Override
 		public Object getReason() {
-			return (this.provider != null) ? this.provider : this.reason;
-		}
-
-		// Protected methods
-
-		/**
-		 * Find a wrapper by inspecting the {@link KnowledgeItem} named
-		 * {@link BoundedRole#ROLE_ASSIGNMENT_OBJECT_NAME}.
-		 * 
-		 * @param sourceID
-		 *        The source ID of the association.
-		 * @param destID
-		 *        The destination ID of the association.
-		 * @return The requested wrapper or the given source ID (when wrapper not found).
-		 */
-		protected Object findBOViaHasRole(TLID sourceID, TLID destID) {
-			KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
-
-			Expression sourceIdAttr = identifier(
-				reference(BoundedRole.ROLE_ASSIGNMENT_OBJECT_NAME, BoundedRole.ATTRIBUTE_OBJECT));
-			Expression destIdAttr = identifier(
-				reference(BoundedRole.ROLE_ASSIGNMENT_OBJECT_NAME, BoundedRole.ATTRIBUTE_ROLE));
-			List<KnowledgeObject> search = kb.search(queryUnresolved(
-				filter(
-					allOf(BoundedRole.ROLE_ASSIGNMENT_OBJECT_NAME),
-					and(
-						eqBinary(sourceIdAttr, literal(sourceID)),
-						eqBinary(destIdAttr, literal(destID))))));
-			try {
-				for (KnowledgeItem theItem : search) {
-					Wrapper theWrapper;
-					theWrapper = WrapperFactory
-						.getWrapper((KnowledgeItem) theItem.getAttributeValue(BoundedRole.ATTRIBUTE_OBJECT));
-
-					return (theWrapper != null) ? theWrapper : sourceID;
-				}
-			}
-			catch (Exception ex) {
-				Logger.warn("Failed to resolve wrapper via 'hasRole' (" + sourceID + ", " + destID + ")!", ex,
-					ComplexSecurityRow.class);
-			}
-
-			return sourceID;
+			return _assignment.rule() != null ? _assignment.rule() : _reason;
 		}
 
 	}

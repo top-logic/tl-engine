@@ -304,6 +304,15 @@ public class ChatProcessor {
 			// Allow sub-agent approval events to bubble up to the chat UIs
 			logListener.setParentListener(listener);
 
+			if (AgentExecutionStore.Module.INSTANCE.isActive()
+				&& AgentExecutionStore.getInstance().forgetIfDeleted(state.getSessionId())) {
+				// The conversation was deleted before the run started: there is nothing to answer.
+				Logger.info("No run in chat " + state.getSessionId() + ": it is deleted.", ChatProcessor.class);
+				state.getCancellationToken().cancel();
+				discardCurrentTurn(convLog);
+				return null;
+			}
+
 			// Record the run against the session captured at send time (not the currently
 			// active one), so a completed run is never written under the wrong session.
 			AgentSession agentSession = resolveAgentSession(state.getSessionId(), account);
@@ -312,8 +321,7 @@ public class ChatProcessor {
 			if (waiting != null) {
 				AgentExecutionStore store = AgentExecutionStore.getInstance();
 				if (!store.isWaiting(waiting)) {
-					// The conversation was deleted while the message waited, or its record was closed
-					// otherwise: there is nothing to answer.
+					// Its record was closed while the message waited: there is nothing to answer.
 					state.getCancellationToken().cancel();
 					return null;
 				}
@@ -1066,6 +1074,10 @@ public class ChatProcessor {
 		boolean needsRecord = !attachments.isEmpty() || replaces && sessionId != null;
 		AgentSession session =
 			needsRecord ? writableSession(sessionId, account) : resolveAgentSession(sessionId, account);
+		if (session == null && AgentExecutionStore.Module.INSTANCE.isActive()
+			&& AgentExecutionStore.getInstance().forgetIfDeleted(sessionId)) {
+			throw new IllegalStateException("The conversation is deleted.");
+		}
 		if (session == null) {
 			message.apply(List.of());
 		} else {
@@ -2035,7 +2047,7 @@ public class ChatProcessor {
 			}
 			ExecutionHandle handle = new ExecutionHandle();
 			handle.set(waiting);
-			_markerWatch = new CancelSignalObserver(handle, _cancellationToken);
+			_markerWatch = new CancelSignalObserver(handle, _cancellationToken, null);
 			_markerWatch.watch();
 		}
 

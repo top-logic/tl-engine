@@ -144,6 +144,15 @@ public interface AgentExecutionBase extends com.top_logic.model.TLObject {
 	String INPUT_TOKENS_ATTR = "inputTokens";
 
 	/**
+	 * Part <code>interactions</code> of <code>AgentExecution</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.ai.execution:InteractionRequest</code> in configuration.
+	 * </p>
+	 */
+	String INTERACTIONS_ATTR = "interactions";
+
+	/**
 	 * Part <code>model</code> of <code>AgentExecution</code>
 	 * 
 	 * <p>
@@ -268,6 +277,15 @@ public interface AgentExecutionBase extends com.top_logic.model.TLObject {
 	 * </p>
 	 */
 	String TRANSCRIPT_HTML_ATTR = "transcriptHtml";
+
+	/**
+	 * Part <code>turns</code> of <code>AgentExecution</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.ai.execution:Turn</code> in configuration.
+	 * </p>
+	 */
+	String TURNS_ATTR = "turns";
 
 	/**
 	 * Name of the table storing {@link #AGENT_EXECUTION_TYPE} objects.
@@ -436,6 +454,49 @@ public interface AgentExecutionBase extends com.top_logic.model.TLObject {
 	}
 
 	/**
+	 * Getter for part {@link #INTERACTIONS_ATTR}.
+	 */
+	@SuppressWarnings("unchecked")
+	default java.util.Set<? extends com.top_logic.ai.core.execution.model.InteractionRequest> getInteractions() {
+		return (java.util.Set<? extends com.top_logic.ai.core.execution.model.InteractionRequest>) tValueByName(INTERACTIONS_ATTR);
+	}
+
+	/**
+	 * Live view of the {@link #INTERACTIONS_ATTR} part.
+	 * <p>
+	 * Changes to this {@link java.util.Collection} change directly the attribute value.
+	 * The caller has to take care of the transaction handling.
+	 * </p>
+	 */
+	default java.util.Set<com.top_logic.ai.core.execution.model.InteractionRequest> getInteractionsModifiable() {
+		com.top_logic.model.TLStructuredTypePart attribute = tType().getPart(INTERACTIONS_ATTR);
+		@SuppressWarnings("unchecked")
+		java.util.Set<com.top_logic.ai.core.execution.model.InteractionRequest> result = (java.util.Set<com.top_logic.ai.core.execution.model.InteractionRequest>) com.top_logic.element.meta.kbbased.WrapperMetaAttributeUtil.getLiveCollection(this, attribute);
+		return result;
+	}
+
+	/**
+	 * Setter for part {@link #INTERACTIONS_ATTR}.
+	 */
+	default void setInteractions(java.util.Set<com.top_logic.ai.core.execution.model.InteractionRequest> newValue) {
+		tUpdateByName(INTERACTIONS_ATTR, newValue);
+	}
+
+	/**
+	 * Adds a value to the {@link #INTERACTIONS_ATTR} reference.
+	 */
+	default void addInteraction(com.top_logic.ai.core.execution.model.InteractionRequest newValue) {
+		tAddByName(INTERACTIONS_ATTR, newValue);
+	}
+
+	/**
+	 * Removes the given value from the {@link #INTERACTIONS_ATTR} reference.
+	 */
+	default void removeInteraction(com.top_logic.ai.core.execution.model.InteractionRequest oldValue) {
+		tRemoveByName(INTERACTIONS_ATTR, oldValue);
+	}
+
+	/**
 	 * Getter for part {@link #MODEL_ATTR}.
 	 */
 	default String getModel() {
@@ -534,13 +595,6 @@ public interface AgentExecutionBase extends com.top_logic.model.TLObject {
 	}
 
 	/**
-	 * Setter for part {@link #SESSION_ATTR}.
-	 */
-	default void setSession(com.top_logic.ai.core.execution.model.AgentSession newValue) {
-		tUpdateByName(SESSION_ATTR, newValue);
-	}
-
-	/**
 	 * Getter for part {@link #STARTED_AT_ATTR}.
 	 */
 	default java.util.Date getStartedAt() {
@@ -608,6 +662,49 @@ public interface AgentExecutionBase extends com.top_logic.model.TLObject {
 	 */
 	default com.top_logic.model.search.expr.SearchExpression getTranscriptHtml() {
 		return (com.top_logic.model.search.expr.SearchExpression) tValueByName(TRANSCRIPT_HTML_ATTR);
+	}
+
+	/**
+	 * Getter for part {@link #TURNS_ATTR}.
+	 */
+	@SuppressWarnings("unchecked")
+	default java.util.Set<? extends com.top_logic.ai.core.execution.model.Turn> getTurns() {
+		return (java.util.Set<? extends com.top_logic.ai.core.execution.model.Turn>) tValueByName(TURNS_ATTR);
+	}
+
+	/**
+	 * Live view of the {@link #TURNS_ATTR} part.
+	 * <p>
+	 * Changes to this {@link java.util.Collection} change directly the attribute value.
+	 * The caller has to take care of the transaction handling.
+	 * </p>
+	 */
+	default java.util.Set<com.top_logic.ai.core.execution.model.Turn> getTurnsModifiable() {
+		com.top_logic.model.TLStructuredTypePart attribute = tType().getPart(TURNS_ATTR);
+		@SuppressWarnings("unchecked")
+		java.util.Set<com.top_logic.ai.core.execution.model.Turn> result = (java.util.Set<com.top_logic.ai.core.execution.model.Turn>) com.top_logic.element.meta.kbbased.WrapperMetaAttributeUtil.getLiveCollection(this, attribute);
+		return result;
+	}
+
+	/**
+	 * Setter for part {@link #TURNS_ATTR}.
+	 */
+	default void setTurns(java.util.Set<com.top_logic.ai.core.execution.model.Turn> newValue) {
+		tUpdateByName(TURNS_ATTR, newValue);
+	}
+
+	/**
+	 * Adds a value to the {@link #TURNS_ATTR} reference.
+	 */
+	default void addTurn(com.top_logic.ai.core.execution.model.Turn newValue) {
+		tAddByName(TURNS_ATTR, newValue);
+	}
+
+	/**
+	 * Removes the given value from the {@link #TURNS_ATTR} reference.
+	 */
+	default void removeTurn(com.top_logic.ai.core.execution.model.Turn oldValue) {
+		tRemoveByName(TURNS_ATTR, oldValue);
 	}
 
 }

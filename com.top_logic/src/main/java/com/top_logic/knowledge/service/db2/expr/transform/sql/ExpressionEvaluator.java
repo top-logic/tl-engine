@@ -119,6 +119,12 @@ class ExpressionEvaluator implements ExpressionVisitor<SQLExpression, Void>,
 
 	private final SymbolVisitor<SQLExpression, Symbol> _symbolMatcher;
 
+	/**
+	 * How the result of the currently visited {@link Expression} is used in the currently built
+	 * <code>SELECT</code>.
+	 */
+	private ConditionUse _use = ConditionUse.VALUE;
+
 	public ExpressionEvaluator(JoinCollector joinCollector,
 			JoinBuilder joinBuilder,
 			SymbolVisitor<SQLExpression, Symbol> symbolMatcher,
@@ -128,6 +134,30 @@ class ExpressionEvaluator implements ExpressionVisitor<SQLExpression, Void>,
 		_symbolMatcher = symbolMatcher;
 		_dereferencer = dereferencer;
 		_whereBuilder = whereBuilder;
+	}
+
+	/**
+	 * Evaluates the given filter that must be <code>true</code> for each result row.
+	 */
+	public SQLExpression evaluateCondition(Expression filter) {
+		return evaluate(filter, ConditionUse.REQUIRED);
+	}
+
+	/**
+	 * Evaluates the given expression whose result is processed further.
+	 */
+	public SQLExpression evaluateValue(Expression expr) {
+		return evaluate(expr, ConditionUse.VALUE);
+	}
+
+	private SQLExpression evaluate(Expression expr, ConditionUse use) {
+		ConditionUse before = _use;
+		_use = use;
+		try {
+			return expr.visit(this, none);
+		} finally {
+			_use = before;
+		}
 	}
 
 	@Override
@@ -173,7 +203,7 @@ class ExpressionEvaluator implements ExpressionVisitor<SQLExpression, Void>,
 
 				switch (leftType.getKind()) {
 					case NULL:
-						return isNull(right.visit(this, arg));
+						return isCondition(right) ? SQLBoolean.FALSE : isNull(evaluateValue(right));
 					case item:
 					case alternative:
 					case tuple: {
@@ -184,14 +214,10 @@ class ExpressionEvaluator implements ExpressionVisitor<SQLExpression, Void>,
 					}
 
 					case primitive: {
-						SQLExpression leftSql = left.visit(this, arg);
-						switch (right.getPolymorphicType().getKind()) {
-							case NULL:
-								return isNull(leftSql);
-							default:
-								SQLExpression rightSql = right.visit(this, arg);
-								return eq(leftSql, rightSql);
+						if (right.getPolymorphicType().getKind() == Kind.NULL) {
+							return isCondition(left) ? SQLBoolean.FALSE : isNull(evaluateValue(left));
 						}
+						return createEquality(left, right);
 
 					}
 
@@ -202,28 +228,79 @@ class ExpressionEvaluator implements ExpressionVisitor<SQLExpression, Void>,
 			}
 
 			case LT: {
-				SQLExpression leftSql = left.visit(this, arg);
-				SQLExpression rightSql = right.visit(this, arg);
+				SQLExpression leftSql = evaluateValue(left);
+				SQLExpression rightSql = evaluateValue(right);
 				return lt(leftSql, rightSql);
 			}
 			case GT: {
-				SQLExpression leftSql = left.visit(this, arg);
-				SQLExpression rightSql = right.visit(this, arg);
+				SQLExpression leftSql = evaluateValue(left);
+				SQLExpression rightSql = evaluateValue(right);
 				return gt(leftSql, rightSql);
 			}
 			case LE: {
-				SQLExpression leftSql = left.visit(this, arg);
-				SQLExpression rightSql = right.visit(this, arg);
+				SQLExpression leftSql = evaluateValue(left);
+				SQLExpression rightSql = evaluateValue(right);
 				return le(leftSql, rightSql);
 			}
 			case GE: {
-				SQLExpression leftSql = left.visit(this, arg);
-				SQLExpression rightSql = right.visit(this, arg);
+				SQLExpression leftSql = evaluateValue(left);
+				SQLExpression rightSql = evaluateValue(right);
 				return ge(leftSql, rightSql);
 			}
 
 			default:
 				throw new UnreachableAssertion("No such operator: " + symbol);
+		}
+	}
+
+	/**
+	 * Test, whether the values of the given expressions of primitive type are equal.
+	 */
+	private SQLExpression createEquality(Expression left, Expression right) {
+		SQLExpression leftSql = evaluateValue(left);
+		SQLExpression rightSql = evaluateValue(right);
+		if (isCondition(left)) {
+			return createConditionEquality(leftSql, right, rightSql);
+		} else if (isCondition(right)) {
+			return createConditionEquality(rightSql, left, leftSql);
+		} else {
+			return eq(leftSql, rightSql);
+		}
+	}
+
+	/**
+	 * Test, whether the given condition has the given boolean value.
+	 * 
+	 * <p>
+	 * Not all databases accept a condition as operand of a comparison. Therefore, the equality is
+	 * expressed with logical operators.
+	 * </p>
+	 */
+	private static SQLExpression createConditionEquality(SQLExpression condition, Expression value,
+			SQLExpression valueSql) {
+		SQLExpression isTrue;
+		SQLExpression isFalse;
+		if (isCondition(value)) {
+			isTrue = valueSql;
+			isFalse = not(copy(valueSql));
+		} else {
+			isTrue = eq(valueSql, literalBooleanValue(true));
+			isFalse = eq(copy(valueSql), literalBooleanValue(false));
+		}
+		return or(and(condition, isTrue), and(not(copy(condition)), isFalse));
+	}
+
+	/**
+	 * Whether the given expression is translated to an SQL condition instead of an SQL value.
+	 */
+	private static boolean isCondition(Expression expr) {
+		if (expr instanceof Eval eval) {
+			return isCondition(eval.getExpr());
+		} else if (expr instanceof UnaryOperation operation) {
+			return operation.getOperator() == Operator.NOT || operation.getOperator() == Operator.IS_NULL;
+		} else {
+			return expr instanceof BinaryOperation || expr instanceof InSet || expr instanceof TypeCheck
+				|| expr instanceof IsCurrent;
 		}
 	}
 
@@ -241,25 +318,64 @@ class ExpressionEvaluator implements ExpressionVisitor<SQLExpression, Void>,
 			if (literalValues.isEmpty()) {
 				return SQLBoolean.FALSE;
 			}
-			SQLExpression values = setExpr.visitSetExpr(this, arg);
-			SQLExpression condition = expr.getContext().visit(this, arg);
-			return inSet(condition, values);
+			return createInValues(expr, setExpr.visitSetExpr(this, arg));
 		} else if (setExpr instanceof SetParameter) {
-			SQLExpression values = setExpr.visitSetExpr(this, arg);
-			SQLExpression condition = expr.getContext().visit(this, arg);
-			return inSet(condition, values);
+			return createInValues(expr, setExpr.visitSetExpr(this, arg));
 		}
 		
 		Symbol setSymbol = setExpr.getSymbol();
 		
 		SQLTableReference setJoin = this._joinBuilder.createJoin(setExpr);
 		
+		if (_use != ConditionUse.REQUIRED) {
+			/* The test must be decided for the set as a whole. When joining the set, its filter would
+			 * be evaluated for each joined row separately. */
+			return _joinCollector.createExists(setJoin,
+				() -> and(createInSetCondition(expr), createMemberCondition(setExpr)));
+		}
+
+		SQLExpression condition = createInSetCondition(expr);
+
+		if (setSymbol instanceof DataSymbol) {
+			((DataSymbol) setSymbol).setPotentiallyNull(true);
+		}
+		_joinCollector.addLeftJoin(setJoin, condition);
+
+		return createMemberCondition(setExpr);
+	}
+
+	/**
+	 * Condition that the value of {@link InSet#getContext()} is one of the given values.
+	 */
+	private SQLExpression createInValues(InSet expr, SQLExpression values) {
+		Expression testExpr = expr.getContext();
+		SQLExpression test = inSet(evaluateValue(testExpr), values);
+		if (_use == ConditionUse.REQUIRED) {
+			return test;
+		}
+
+		/* For a null value, the result of the SQL test is neither true nor false. Therefore, its
+		 * negation would not be fulfilled. */
+		SQLExpression testedColumn;
+		if (testExpr.getSymbol() instanceof ItemSymbol item) {
+			testedColumn = item.createIdentifierExpr();
+		} else {
+			testedColumn = evaluateValue(testExpr);
+		}
+		return and(not(isNull(testedColumn)), test);
+	}
+
+	/**
+	 * Condition that a row of the set represents the value of {@link InSet#getContext()}.
+	 */
+	private SQLExpression createInSetCondition(InSet expr) {
+		SetExpression setExpr = expr.getSetExpr();
 		SQLExpression condition;
 		Expression testExpr = expr.getContext();
-		Symbol contextSymbol = testExpr.getSymbol();
+		Symbol contextSymbol = dataSymbol(testExpr);
 		MetaObject testType = testExpr.getPolymorphicType();
 		if (testType instanceof MOPrimitive) {
-			condition = eq(testExpr.visit(this, none), setExpr.visitSetExpr(this, none));
+			condition = eq(evaluateValue(testExpr), setExpr.visitSetExpr(this, none));
 		} else {
 			condition = and(
 				eq(
@@ -271,17 +387,29 @@ class ExpressionEvaluator implements ExpressionVisitor<SQLExpression, Void>,
 				);
 		}
 		
-		condition = _joinBuilder.prependInSetLifeperiodJoinConditio(contextSymbol, setSymbol, condition);
+		return _joinBuilder.prependInSetLifeperiodJoinConditio(contextSymbol, setExpr.getSymbol(), condition);
+	}
 
-		if (setSymbol instanceof DataSymbol) {
-			((DataSymbol) setSymbol).setPotentiallyNull(true);
+	/**
+	 * The {@link Symbol} of the data the given expression is computed from.
+	 */
+	private static Symbol dataSymbol(Expression expr) {
+		Symbol symbol = expr.getSymbol();
+		if (symbol == null && expr instanceof UnaryOperation operation) {
+			// E.g. the identifier of an object.
+			return dataSymbol(operation.getExpr());
 		}
-		_joinCollector.addLeftJoin(setJoin, condition);
+		return symbol;
+	}
 
+	/**
+	 * Condition that a row of the tables of the given set represents a member of the set.
+	 */
+	private SQLExpression createMemberCondition(SetExpression setExpr) {
 		// Descend to set expression to build the WHERE part.
-		SQLExpression innerWhere = setExpr.visitSetExpr(_whereBuilder, arg);
+		SQLExpression innerWhere = setExpr.visitSetExpr(_whereBuilder, none);
 		
-		return and(innerWhere, not(setSymbol.visit(_symbolMatcher, NullSymbol.INSTANCE)));
+		return and(innerWhere, not(setExpr.getSymbol().visit(_symbolMatcher, NullSymbol.INSTANCE)));
 	}
 
 	@Override
@@ -304,6 +432,10 @@ class ExpressionEvaluator implements ExpressionVisitor<SQLExpression, Void>,
 		SQLExpression test = SQLBoolean.FALSE;
 		for (MetaObject type : expr.getConcreteTrueTypes()) {
 			test = or(test, createTypeTest(contextSym, type));
+		}
+		if (test == SQLBoolean.TRUE) {
+			// The type is statically known, but there may be no object.
+			return not(contextSym.visit(_symbolMatcher, NullSymbol.INSTANCE));
 		}
 		return test;
 	}
@@ -397,9 +529,13 @@ class ExpressionEvaluator implements ExpressionVisitor<SQLExpression, Void>,
 	public SQLExpression visitUnaryOperation(UnaryOperation expr, Void arg) {
 		switch (expr.getOperator()) {
 			case NOT:
-				return not(expr.getExpr().visit(this, arg));
+				return not(evaluate(expr.getExpr(), _use.negate()));
 			case IS_NULL:
-				return isNull(expr.getExpr().visit(this, arg));
+				if (isCondition(expr.getExpr())) {
+					// The result of a test is either true or false.
+					return SQLBoolean.FALSE;
+				}
+				return isNull(evaluateValue(expr.getExpr()));
 			case BRANCH:
 				return ((DataSymbol) expr.getExpr().getSymbol()).createBranchExpr();
 			case REVISION:
@@ -501,7 +637,7 @@ class ExpressionEvaluator implements ExpressionVisitor<SQLExpression, Void>,
 
 	@Override
 	public SQLExpression visitMapTo(MapTo expr, Void arg) {
-		return expr.getMapping().visit(this, arg);
+		return evaluateValue(expr.getMapping());
 	}
 
 	@Override

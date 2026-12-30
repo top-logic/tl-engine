@@ -33,7 +33,7 @@
 							<div class="aiKpi">
 								<div class="aiKpiValue">{numberFormat('#,##0').format($figures['failures'])}</div>
 								<div class="aiKpiNote">
-									{#('of {0} runs'@en, 'von {0} Läufen'@de).fill($figures['runs'])}
+									{#('Runs in total: {0}'@en, 'Läufe insgesamt: {0}'@de).fill($figures['runs'])}
 								</div>
 							</div>
 						}}};

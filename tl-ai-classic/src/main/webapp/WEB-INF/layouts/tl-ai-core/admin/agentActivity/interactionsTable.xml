@@ -6,7 +6,7 @@
 	used to carry. Narrowing the list is the state and date filters' job.
 	
 	"Zugewiesen" being empty is not a formatting gap but the finding: a question raised by a
-	BACKGROUND or SCHEDULED run has no responder, so nobody is told it exists and the run stays
+	run nobody watches has no responder, so nobody is told it exists and the run stays
 	blocked until it times out. The column is in the default set for exactly that reason.
 -->
 <tableView name="aiInteractionsTable"

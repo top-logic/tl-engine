@@ -60,6 +60,7 @@ import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.tool.boundsec.manager.AccessManager;
+import com.top_logic.basic.module.BasicRuntimeModule;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.util.model.ModelService;
 
@@ -281,11 +282,16 @@ public abstract class AbstractChatFilesTest extends SecurityCheckedTestCase {
 			.filter(UserMessage.class::isInstance).map(message -> ((UserMessage) message).content()).toList();
 	}
 
-	/** The suite of the given test, on the services a chat request and its run pass through. */
-	protected static Test suite(Class<? extends AbstractChatFilesTest> test) {
+	/**
+	 * The suite of the given test, on the services a chat request and its run pass through.
+	 *
+	 * @param further
+	 *        Services the test needs in addition.
+	 */
+	protected static Test suite(Class<? extends AbstractChatFilesTest> test, BasicRuntimeModule<?>... further) {
 		return PersonManagerSetup.createPersonManagerSetup(
 			ServiceTestSetup.createSetup(
-				new TestSuite(test),
+				ServiceTestSetup.createSetup(new TestSuite(test), further),
 				ModelService.Module.INSTANCE,
 				AccessManager.Module.INSTANCE,
 				SecurityConfigurationService.Module.INSTANCE,

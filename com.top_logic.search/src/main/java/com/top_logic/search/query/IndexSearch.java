@@ -220,7 +220,7 @@ public final class IndexSearch {
 				}
 				Query words = mode == SearchMode.MEANING ? null
 					: HybridSearch.words(serving.index().analyzer(), request.query(), request.match().exact(),
-						_weights, languages(), filter.restricted());
+						_weights, languages(), filter);
 				if (words == null && vector == null) {
 					return empty(mode, "The query has no word to search for.");
 				}
@@ -338,14 +338,17 @@ public final class IndexSearch {
 
 	/**
 	 * The words and phrases an object must hold to be found: every word and every phrase when the
-	 * request {@link WordMatch#allWords() requires all words}, otherwise every phrase.
+	 * request {@link WordMatch#allWords() requires all words}, otherwise every phrase. Only words and phrases
+	 * the search evaluates are required, see
+	 * {@link HybridSearch#words(org.apache.lucene.analysis.Analyzer, String, boolean, HybridSearch.WordWeights, HybridSearch.Languages, IndexFilter)}.
 	 */
 	private List<Query> requiredClauses(IndexGeneration index, SearchRequest request, IndexFilter filter) {
 		if (request.match().allWords()) {
 			return HybridSearch.wordClauses(index.analyzer(), request.query(), request.match().exact(),
-				_weights, languages(), filter.restricted());
+				_weights, languages(), filter);
 		}
-		return HybridSearch.phraseClauses(index.analyzer(), request.query());
+		return HybridSearch.phraseClauses(index.analyzer(), request.query(), request.match().exact(), _weights,
+			languages(), filter);
 	}
 
 	/**

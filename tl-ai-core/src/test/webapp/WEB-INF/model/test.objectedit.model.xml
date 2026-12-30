@@ -3,8 +3,7 @@
 <!--
 	Objects made of parts, for TestObjectEditTool.
 
-	tl-ai-core's own model has no composition, and createObject has to be tested on the shapes one
-	takes: a mandatory one (an order does not exist without its lines), an optional one, one that
+	createObject has to be tested on the shapes a composition takes: a mandatory one (an order does not exist without its lines), an optional one, one that
 	holds a single part, one whose parts come in several kinds (an abstract target type), and one that
 	nests without end (folders in folders).
 -->
@@ -297,6 +296,20 @@
 			<attributes>
 				<property name="name"
 					type="tl.core:String"
+				/>
+			</attributes>
+		</class>
+		<!-- An application object a conversation of the agent is a part of, for TestSessionParts. -->
+		<class name="Case">
+			<attributes>
+				<property name="name"
+					type="tl.core:String"
+				/>
+				<reference name="conversation"
+					composite="true"
+					kind="forwards"
+					navigate="true"
+					type="tl.ai.execution:AgentSession"
 				/>
 			</attributes>
 		</class>

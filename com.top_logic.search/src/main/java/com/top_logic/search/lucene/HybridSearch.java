@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.Set;
 
 import org.apache.lucene.analysis.Analyzer;
+import org.apache.lucene.analysis.standard.StandardAnalyzer;
 import org.apache.lucene.index.LeafReaderContext;
 import org.apache.lucene.index.SortedDocValues;
 import org.apache.lucene.index.StoredFields;
@@ -31,7 +32,6 @@ import org.apache.lucene.search.DocIdSetIterator;
 import org.apache.lucene.search.FieldExistsQuery;
 import org.apache.lucene.search.IndexSearcher;
 import org.apache.lucene.search.KnnFloatVectorQuery;
-import org.apache.lucene.search.MultiTermQuery;
 import org.apache.lucene.search.PrefixQuery;
 import org.apache.lucene.search.Query;
 import org.apache.lucene.search.ScoreDoc;
@@ -43,6 +43,7 @@ import org.apache.lucene.search.Weight;
 import org.apache.lucene.util.Bits;
 import org.apache.lucene.util.BytesRef;
 import org.apache.lucene.util.QueryBuilder;
+import org.apache.lucene.util.automaton.Operations;
 
 /**
  * One query over words and meaning: BM25 on the German and the English field, k nearest neighbours
@@ -101,7 +102,7 @@ public final class HybridSearch {
 	 *
 	 * @param words
 	 *        The word query without filter, or <code>null</code> for no word side; see
-	 *        {@link HybridSearch#words(Analyzer, String, boolean, WordWeights, Languages, Query)}.
+	 *        {@link HybridSearch#words(Analyzer, String, boolean, WordWeights, Languages, IndexFilter)}.
 	 * @param vector
 	 *        The query vector, or <code>null</code> for no meaning side.
 	 * @param filter
@@ -163,10 +164,18 @@ public final class HybridSearch {
 	}
 
 	/**
-	 * How many words of the index a beginning of a word stands for at most; the most frequent ones
-	 * are taken, each weighed like a word of the query.
+	 * How many words of the index a beginning of a word stands for at most; the {@link MostFrequentTerms most
+	 * frequent ones} are taken, each weighed like a word of the query. Behind many words it stands for fewer, see
+	 * {@link #words(Analyzer, String, boolean, WordWeights, Languages, IndexFilter)}.
 	 */
 	private static final int PREFIX_EXPANSIONS = 50;
+
+	/**
+	 * The most characters of a word in the index: a longer word is split into words of this length. In bytes,
+	 * three per character at most, this is below the length a {@link PrefixQuery} can handle
+	 * ({@link Operations#MAX_RECURSION_LEVEL}).
+	 */
+	private static final int MAX_WORD_LENGTH = StandardAnalyzer.DEFAULT_MAX_TOKEN_LENGTH;
 
 	/**
 	 * How much a match of a query word counts in each kind of field, relative to a match in the text
@@ -224,7 +233,7 @@ public final class HybridSearch {
 	 * The word query for a text the user wrote over the texts only, the last word also matching as
 	 * the beginning of a word.
 	 *
-	 * @see #words(Analyzer, String, boolean, WordWeights, Languages, Query)
+	 * @see #words(Analyzer, String, boolean, WordWeights, Languages, IndexFilter)
 	 */
 	public static Query words(Analyzer analyzer, String text) {
 		return words(analyzer, text, false);
@@ -233,10 +242,10 @@ public final class HybridSearch {
 	/**
 	 * The word query for a text the user wrote over the texts only.
 	 *
-	 * @see #words(Analyzer, String, boolean, WordWeights, Languages, Query)
+	 * @see #words(Analyzer, String, boolean, WordWeights, Languages, IndexFilter)
 	 */
 	public static Query words(Analyzer analyzer, String text, boolean exact) {
-		return words(analyzer, text, exact, WordWeights.DEFAULT, Languages.NONE, null);
+		return words(analyzer, text, exact, WordWeights.DEFAULT, Languages.NONE, IndexFilter.NONE);
 	}
 
 	/**
@@ -245,7 +254,7 @@ public final class HybridSearch {
 	 *
 	 * <p>
 	 * Each word and each phrase is one
-	 * {@link #wordClauses(Analyzer, String, boolean, WordWeights, Languages, Query) clause}. A word
+	 * {@link #wordClauses(Analyzer, String, boolean, WordWeights, Languages, IndexFilter) clause}. A word
 	 * has its best match among the text of the chunk, the labels of the object and the labels of its
 	 * type. A match in the label counts more than one in the text, so an object named by the query
 	 * ranks above a long text that mentions the word; a label in the language of the reader counts
@@ -257,7 +266,18 @@ public final class HybridSearch {
 	 * so a search while typing finds "Ticket" from "Tick". Such a match counts {@link #PREFIX_WEIGHT}
 	 * of a match of the whole word, so a text that holds the word as a whole ranks higher. Every word
 	 * before the last and every word of a phrase matches only as a whole; a text that ends with a
-	 * phrase has no such last word.
+	 * phrase has no such last word. A word longer than the words of the index
+	 * ({@link StandardAnalyzer#DEFAULT_MAX_TOKEN_LENGTH} characters) is the beginning of none of them.
+	 * </p>
+	 *
+	 * <p>
+	 * <b>Long texts.</b> A query holds at most {@link IndexSearcher#getMaxClauseCount()} conditions, the
+	 * filter included, and a word needs one per field it is searched in. The words and phrases are taken in
+	 * the order of the text, a repeated one once, until the next one does not fit; this one and everything
+	 * behind it is not evaluated. Then the last word of the text is not evaluated either, so nothing matches
+	 * as the beginning of a word. If the last word fits, but not together with all the words of the index it
+	 * may begin, it stands for fewer of them. Of a word that the index splits into several, e.g. a text in a
+	 * script without spaces, the beginning that fits is evaluated.
 	 * </p>
 	 *
 	 * <p>
@@ -268,7 +288,9 @@ public final class HybridSearch {
 	 *
 	 * <p>
 	 * The query does not require a phrase: which objects hold every phrase decide
-	 * {@link #phraseClauses(Analyzer, String)} and {@link AllWords}.
+	 * {@link #phraseClauses(Analyzer, String, boolean, WordWeights, Languages, IndexFilter)} and
+	 * {@link AllWords}. For the same arguments, these clauses are of the words and phrases this query
+	 * evaluates.
 	 * </p>
 	 *
 	 * @param exact
@@ -277,14 +299,14 @@ public final class HybridSearch {
 	 *        How much a match in the labels of the object and of its type counts.
 	 * @param languages
 	 *        The languages of the label fields and the reader's among them.
-	 * @param textOnly
-	 *        The chunks whose labels match a word only together with their text, see
-	 *        {@link IndexFilter#restricted()}; <code>null</code> for none.
+	 * @param filter
+	 *        The filter of the request. The labels of its {@link IndexFilter#restricted()} chunks match a
+	 *        word only together with their text.
 	 * @return The query, or <code>null</code> when the text has no searchable word (only stop words).
 	 */
 	public static Query words(Analyzer analyzer, String text, boolean exact, WordWeights weights,
-			Languages languages, Query textOnly) {
-		List<Clause> clauses = clauses(analyzer, text, exact, weights, languages, textOnly);
+			Languages languages, IndexFilter filter) {
+		Collection<Clause> clauses = clauses(analyzer, text, exact, weights, languages, filter);
 		if (clauses.isEmpty()) {
 			return null;
 		}
@@ -310,28 +332,33 @@ public final class HybridSearch {
 	}
 
 	/**
-	 * The {@link #wordClauses(Analyzer, String, boolean, WordWeights, Languages, Query) clauses} of
+	 * The {@link #wordClauses(Analyzer, String, boolean, WordWeights, Languages, IndexFilter) clauses} of
 	 * the words of a text over the texts only.
 	 */
 	public static List<Query> wordClauses(Analyzer analyzer, String text, boolean exact) {
-		return wordClauses(analyzer, text, exact, WordWeights.DEFAULT, Languages.NONE, null);
+		return wordClauses(analyzer, text, exact, WordWeights.DEFAULT, Languages.NONE, IndexFilter.NONE);
 	}
 
 	/**
 	 * One query per searchable word of the text, each matching the chunks that hold this word in
 	 * their text, in a label of their object or in a label of its type; the last word, unless exact,
-	 * also as the beginning of a word. Then one query per {@link QueryText phrase}, see
-	 * {@link #phraseClauses(Analyzer, String)}.
+	 * also as the beginning of a word; and one query per {@link QueryText phrase}, see
+	 * {@link #phraseClauses(Analyzer, String, boolean, WordWeights, Languages, IndexFilter)}.
 	 *
 	 * <p>
 	 * A stop word has no clause: the texts do not hold it either. The clauses decide which objects
 	 * hold every word of a text, see {@link AllWords};
-	 * {@link #words(Analyzer, String, boolean, WordWeights, Languages, Query)} ranks them.
+	 * {@link #words(Analyzer, String, boolean, WordWeights, Languages, IndexFilter)} ranks them.
 	 * </p>
 	 *
 	 * <p>
-	 * A chunk matching the query {@code textOnly} is not found by its labels alone: it matches a word only
-	 * when its text holds the word, and then a match in the labels still counts with its weight.
+	 * A {@link IndexFilter#restricted() restricted} chunk is not found by its labels alone: it matches a word
+	 * only when its text holds the word, and then a match in the labels still counts with its weight.
+	 * </p>
+	 *
+	 * <p>
+	 * Of a long text, the clauses are of the words and phrases that
+	 * {@link #words(Analyzer, String, boolean, WordWeights, Languages, IndexFilter)} evaluates.
 	 * </p>
 	 *
 	 * @param exact
@@ -340,65 +367,13 @@ public final class HybridSearch {
 	 *        How much a match in the labels of the object and of its type counts.
 	 * @param languages
 	 *        The languages of the label fields and the reader's among them.
-	 * @param textOnly
-	 *        The chunks that a word finds by their text only, see {@link IndexFilter#restricted()};
-	 *        <code>null</code> for none.
+	 * @param filter
+	 *        The filter of the request. A word finds its {@link IndexFilter#restricted()} chunks by their
+	 *        text only.
 	 */
 	public static List<Query> wordClauses(Analyzer analyzer, String text, boolean exact, WordWeights weights,
-			Languages languages, Query textOnly) {
-		return clauses(analyzer, text, exact, weights, languages, textOnly).stream().map(Clause::query).toList();
-	}
-
-	/**
-	 * The query for a word or a phrase.
-	 *
-	 * @param splitOff
-	 *        See {@link QueryText.Word#splitOff()}.
-	 */
-	private record Clause(Query query, boolean splitOff) {
-		// A plain carrier.
-	}
-
-	private static List<Clause> clauses(Analyzer analyzer, String text, boolean exact, WordWeights weights,
-			Languages languages, Query textOnly) {
-		List<Clause> result = new ArrayList<>();
-		if (text == null) {
-			return result;
-		}
-		QueryText query = QueryText.parse(text);
-		QueryBuilder builder = new QueryBuilder(analyzer);
-		List<QueryText.Word> words = query.splitWords();
-		boolean prefixes = !exact && query.endsWithWords();
-		for (int n = 0; n < words.size(); n++) {
-			QueryText.Word word = words.get(n);
-			boolean last = n == words.size() - 1;
-			List<Query> texts = new ArrayList<>();
-			List<Query> labels = new ArrayList<>();
-			addWord(texts, labels, builder, analyzer, word.text(), prefixes && last, weights, languages);
-			if (word.joined() != null) {
-				boolean partOfLast = word.end() == words.get(words.size() - 1).end();
-				addWord(texts, labels, builder, analyzer, word.joined(), prefixes && partOfLast, weights, languages);
-			}
-			List<Query> perField = new ArrayList<>(texts);
-			if (textOnly == null) {
-				perField.addAll(labels);
-			} else {
-				Query withoutText = withoutText(textOnly, texts);
-				for (Query label : labels) {
-					perField.add(new BooleanQuery.Builder()
-						.add(label, Occur.MUST)
-						.add(withoutText, Occur.MUST_NOT)
-						.build());
-				}
-			}
-			if (!perField.isEmpty()) {
-				result.add(new Clause(new DisjunctionMaxQuery(perField, LANGUAGE_TIE_BREAKER), word.splitOff()));
-			}
-		}
-		for (Query phrase : phraseClauses(builder, query)) {
-			result.add(new Clause(phrase, false));
-		}
-		return result;
+			Languages languages, IndexFilter filter) {
+		return clauses(analyzer, text, exact, weights, languages, filter).stream().map(Clause::query).toList();
 	}
 
 	/**
@@ -409,106 +384,321 @@ public final class HybridSearch {
 	 * A phrase of stop words only has no clause. A search requires every phrase in a text of the
 	 * object, see {@link AllWords}.
 	 * </p>
+	 *
+	 * <p>
+	 * The clauses are those of the phrases among
+	 * {@link #wordClauses(Analyzer, String, boolean, WordWeights, Languages, IndexFilter)} for the same
+	 * arguments: a phrase behind more words than a query can hold has none.
+	 * </p>
 	 */
-	public static List<Query> phraseClauses(Analyzer analyzer, String text) {
-		return phraseClauses(new QueryBuilder(analyzer), QueryText.parse(text));
+	public static List<Query> phraseClauses(Analyzer analyzer, String text, boolean exact, WordWeights weights,
+			Languages languages, IndexFilter filter) {
+		return clauses(analyzer, text, exact, weights, languages, filter).stream().filter(Clause::phrase)
+			.map(Clause::query).toList();
 	}
 
-	private static List<Query> phraseClauses(QueryBuilder builder, QueryText query) {
-		List<Query> result = new ArrayList<>();
-		for (String phrase : query.phrases()) {
+	/**
+	 * The query for a word or a phrase.
+	 *
+	 * @param phrase
+	 *        Whether it is the query for a phrase.
+	 * @param splitOff
+	 *        See {@link QueryText.Word#splitOff()}.
+	 */
+	private record Clause(Query query, boolean phrase, boolean splitOff) {
+
+		/**
+		 * The clause for this one and another one with the same query, e.g. of a word that also occurs as a
+		 * phrase: a phrase if one of them is, split off if both are.
+		 */
+		Clause merge(Clause other) {
+			return new Clause(query, phrase || other.phrase(), splitOff && other.splitOff());
+		}
+	}
+
+	/**
+	 * The clauses of the words and phrases a query for the text evaluates, in the order of the text.
+	 */
+	private static Collection<Clause> clauses(Analyzer analyzer, String text, boolean exact, WordWeights weights,
+			Languages languages, IndexFilter filter) {
+		QueryText query = QueryText.parse(text);
+		WordQueries queries = new WordQueries(analyzer, weights, languages, filter.restricted());
+		Selection result = new Selection(IndexSearcher.getMaxClauseCount() - filter.maxClauses());
+		List<QueryText.Word> words = query.splitWords();
+		List<String> phrases = query.phrases();
+		boolean prefixes = !exact && query.endsWithWords();
+		int nextPhrase = 0;
+		for (int n = 0; n < words.size(); n++) {
+			QueryText.Word word = words.get(n);
+			while (nextPhrase < phrases.size() && query.phrasePositions().get(nextPhrase).intValue() < word.end()) {
+				if (!result.addPhrase(queries, phrases.get(nextPhrase++))) {
+					return result.clauses();
+				}
+			}
+			boolean last = n == words.size() - 1;
+			boolean partOfLast = word.end() == words.get(words.size() - 1).end();
+			if (!result.addWord(queries, word, prefixes && last, prefixes && partOfLast)) {
+				return result.clauses();
+			}
+		}
+		while (nextPhrase < phrases.size()) {
+			if (!result.addPhrase(queries, phrases.get(nextPhrase++))) {
+				break;
+			}
+		}
+		return result.clauses();
+	}
+
+	/**
+	 * The clauses that fit into a query, each once.
+	 */
+	private static final class Selection {
+
+		private final Map<Query, Clause> _clauses = new LinkedHashMap<>();
+
+		/** How many leaves the query may still get, see {@link ClauseCount}. */
+		private int _available;
+
+		Selection(int available) {
+			_available = available;
+		}
+
+		Collection<Clause> clauses() {
+			return _clauses.values();
+		}
+
+		/**
+		 * Adds the clause of the given phrase.
+		 *
+		 * @return Whether the phrase fits; if not, nothing behind it is evaluated.
+		 */
+		boolean addPhrase(WordQueries queries, String phrase) {
+			Query query = queries.phrase(phrase);
+			return query == null || add(new Clause(query, true, false), PREFIX_EXPANSIONS);
+		}
+
+		/**
+		 * Adds the clause of the given word.
+		 *
+		 * @param prefix
+		 *        Whether the word also matches as the beginning of a word.
+		 * @param joinedPrefix
+		 *        Whether the {@link QueryText.Word#joined() whole word} does.
+		 * @return Whether the word fits completely; if not, nothing behind it is evaluated.
+		 */
+		boolean addWord(WordQueries queries, QueryText.Word word, boolean prefix, boolean joinedPrefix) {
+			String text = word.text();
+			List<Integer> ends = null;
+			if (text.length() > _available) {
+				// A term has at least one character, so only a longer text can have too many terms for a query.
+				ends = QueryText.termEnds(text);
+				if (ends.size() > _available) {
+					addBeginning(queries, word, ends, Math.max(1, _available));
+					return false;
+				}
+			}
+			Query query = queries.word(word, text, prefix ? PREFIX_EXPANSIONS : 0, joinedPrefix ? PREFIX_EXPANSIONS : 0);
+			if (query == null || add(new Clause(query, false, word.splitOff()), PREFIX_EXPANSIONS)) {
+				return true;
+			}
+			ClauseCount count = ClauseCount.of(query);
+			if (count.prefixes() > 0) {
+				int expansions = Math.max(0, (_available - count.fixed()) / count.prefixes());
+				query = queries.word(word, text, prefix ? expansions : 0, joinedPrefix ? expansions : 0);
+				if (add(new Clause(query, false, word.splitOff()), expansions)) {
+					return true;
+				}
+			}
+			if (ends == null) {
+				ends = QueryText.termEnds(text);
+			}
+			addBeginning(queries, word, ends, ends.size());
+			return false;
+		}
+
+		/**
+		 * Adds the clause of as many terms from the beginning of the given word as fit. The first word of a
+		 * text has at least one, so that a query is never without a condition.
+		 *
+		 * @param ends
+		 *        See {@link QueryText#termEnds(String)}.
+		 * @param terms
+		 *        The most terms to try.
+		 */
+		private void addBeginning(WordQueries queries, QueryText.Word word, List<Integer> ends, int terms) {
+			int size = terms;
+			while (true) {
+				Query query = queries.word(word, word.text().substring(0, ends.get(size - 1).intValue()), 0, 0);
+				if (query == null) {
+					return;
+				}
+				Clause clause = new Clause(query, false, word.splitOff());
+				if (add(clause, 0)) {
+					return;
+				}
+				if (size == 1) {
+					if (_clauses.isEmpty()) {
+						_clauses.put(query, clause);
+					}
+					return;
+				}
+				long fitting = (long) size * Math.max(0, _available) / ClauseCount.of(query).total(0);
+				size = (int) Math.max(1, Math.min(size - 1, fitting));
+			}
+		}
+
+		private boolean add(Clause clause, int expansions) {
+			if (_clauses.containsKey(clause.query())) {
+				_clauses.merge(clause.query(), clause, Clause::merge);
+				return true;
+			}
+			int size = ClauseCount.of(clause.query()).total(expansions);
+			if (size > _available) {
+				return false;
+			}
+			_available -= size;
+			_clauses.put(clause.query(), clause);
+			return true;
+		}
+	}
+
+	/**
+	 * Builds the queries for the words and phrases of a text.
+	 *
+	 * @see #wordClauses(Analyzer, String, boolean, WordWeights, Languages, IndexFilter)
+	 */
+	private static final class WordQueries {
+
+		private final Analyzer _analyzer;
+
+		private final QueryBuilder _builder;
+
+		private final WordWeights _weights;
+
+		private final Languages _languages;
+
+		/** The chunks that a word finds by their text only, <code>null</code> for none. */
+		private final Query _textOnly;
+
+		WordQueries(Analyzer analyzer, WordWeights weights, Languages languages, Query textOnly) {
+			_analyzer = analyzer;
+			_builder = new QueryBuilder(analyzer);
+			_weights = weights;
+			_languages = languages;
+			_textOnly = textOnly;
+		}
+
+		/**
+		 * The query for a phrase, <code>null</code> for a phrase of stop words only.
+		 */
+		Query phrase(String phrase) {
 			List<Query> perField = new ArrayList<>(IndexSchema.WORD_FIELDS.length);
 			for (String field : IndexSchema.WORD_FIELDS) {
-				Query phraseQuery = builder.createPhraseQuery(field, phrase);
+				Query phraseQuery = _builder.createPhraseQuery(field, phrase);
 				if (phraseQuery != null) {
 					perField.add(phraseQuery);
 				}
 			}
-			if (!perField.isEmpty()) {
-				result.add(new DisjunctionMaxQuery(perField, LANGUAGE_TIE_BREAKER));
+			return perField.isEmpty() ? null : new DisjunctionMaxQuery(perField, LANGUAGE_TIE_BREAKER);
+		}
+
+		/**
+		 * The query for a word, <code>null</code> for a stop word.
+		 *
+		 * @param text
+		 *        The {@link QueryText.Word#text()} or its beginning.
+		 * @param expansions
+		 *        How many words of the index the text stands for as their beginning, 0 to match it only as a
+		 *        whole.
+		 * @param joinedExpansions
+		 *        The same for the {@link QueryText.Word#joined()} word.
+		 */
+		Query word(QueryText.Word word, String text, int expansions, int joinedExpansions) {
+			List<Query> texts = new ArrayList<>();
+			List<Query> labels = new ArrayList<>();
+			addWord(texts, labels, text, expansions);
+			if (word.joined() != null) {
+				addWord(texts, labels, word.joined(), joinedExpansions);
+			}
+			List<Query> perField = new ArrayList<>(texts);
+			perField.addAll(labels);
+			if (perField.isEmpty()) {
+				return null;
+			}
+			Query result = new DisjunctionMaxQuery(perField, LANGUAGE_TIE_BREAKER);
+			if (_textOnly == null || labels.isEmpty()) {
+				return result;
+			}
+			return new BooleanQuery.Builder()
+				.add(result, Occur.MUST)
+				.add(withoutText(_textOnly, texts), Occur.MUST_NOT)
+				.build();
+		}
+
+		/**
+		 * Adds the queries for the given text on the text fields and on the label fields of all languages.
+		 *
+		 * @param expansions
+		 *        How many words of the index the text stands for as their beginning, with
+		 *        {@link HybridSearch#PREFIX_WEIGHT}; 0 for none.
+		 */
+		private void addWord(List<Query> texts, List<Query> labels, String text, int expansions) {
+			for (String field : IndexSchema.WORD_FIELDS) {
+				addField(texts, field, text, expansions, 1);
+			}
+			for (String language : _languages.all()) {
+				float factor = language.equals(_languages.reader()) ? 1 : _weights.otherLanguage();
+				addField(labels, IndexSchema.labelField(language), text, expansions, _weights.label() * factor);
+				addField(labels, IndexSchema.typeLabelField(language), text, expansions, _weights.type() * factor);
 			}
 		}
-		return result;
-	}
 
-	/**
-	 * The chunks matching the given query whose text matches none of the given queries.
-	 */
-	private static Query withoutText(Query chunks, List<Query> texts) {
-		BooleanQuery.Builder result = new BooleanQuery.Builder().add(chunks, Occur.FILTER);
-		for (Query text : texts) {
-			result.add(text, Occur.MUST_NOT);
+		/**
+		 * Adds the query for the given text on the given field.
+		 *
+		 * @param weight
+		 *        How much a match on this field counts.
+		 */
+		private void addField(List<Query> result, String field, String text, int expansions, float weight) {
+			Query whole = _builder.createBooleanQuery(field, text, Occur.SHOULD);
+			if (whole == null) {
+				return;
+			}
+			Query start = prefix(field, text, expansions);
+			Query query = start == null ? whole
+				: new BooleanQuery.Builder()
+					.add(whole, Occur.SHOULD)
+					.add(new BoostQuery(start, PREFIX_WEIGHT), Occur.SHOULD)
+					.build();
+			result.add(weight == 1 ? query : new BoostQuery(query, weight));
 		}
-		return result.build();
-	}
 
-	/**
-	 * Adds the queries for the given word on the text fields and on the label fields of all languages.
-	 *
-	 * @param prefix
-	 *        Whether the word also matches as the beginning of a word, with {@link #PREFIX_WEIGHT}.
-	 */
-	private static void addWord(List<Query> texts, List<Query> labels, QueryBuilder builder, Analyzer analyzer,
-			String word, boolean prefix, WordWeights weights, Languages languages) {
-		addFields(texts, builder, analyzer, IndexSchema.WORD_FIELDS, word, prefix, 1);
-		for (String language : languages.all()) {
-			float factor = language.equals(languages.reader()) ? 1 : weights.otherLanguage();
-			addField(labels, builder, analyzer, IndexSchema.labelField(language), word, prefix,
-				weights.label() * factor);
-			addField(labels, builder, analyzer, IndexSchema.typeLabelField(language), word, prefix,
-				weights.type() * factor);
+		/**
+		 * The query for words beginning with the given text, or <code>null</code> when it can begin none: it
+		 * normalizes to nothing or is longer than the words of the index.
+		 */
+		private Query prefix(String field, String text, int expansions) {
+			if (expansions == 0 || text.length() > MAX_WORD_LENGTH) {
+				return null;
+			}
+			BytesRef prefix = _analyzer.normalize(field, text);
+			if (prefix.length == 0) {
+				return null;
+			}
+			return new PrefixQuery(new Term(field, prefix),
+				new MostFrequentTerms(expansions));
 		}
-	}
 
-	/**
-	 * Adds the queries for the given word on the given fields.
-	 *
-	 * @param prefix
-	 *        Whether the word also matches as the beginning of a word, with {@link #PREFIX_WEIGHT}.
-	 * @param weight
-	 *        How much a match on these fields counts.
-	 */
-	private static void addFields(List<Query> result, QueryBuilder builder, Analyzer analyzer, String[] fields,
-			String word, boolean prefix, float weight) {
-		for (String field : fields) {
-			addField(result, builder, analyzer, field, word, prefix, weight);
+		/**
+		 * The chunks matching the given query whose text matches none of the given queries.
+		 */
+		private static Query withoutText(Query chunks, List<Query> texts) {
+			BooleanQuery.Builder result = new BooleanQuery.Builder().add(chunks, Occur.FILTER);
+			for (Query text : texts) {
+				result.add(text, Occur.MUST_NOT);
+			}
+			return result.build();
 		}
-	}
-
-	/**
-	 * Adds the query for the given word on the given field.
-	 *
-	 * @param prefix
-	 *        Whether the word also matches as the beginning of a word, with {@link #PREFIX_WEIGHT}.
-	 * @param weight
-	 *        How much a match on this field counts.
-	 */
-	private static void addField(List<Query> result, QueryBuilder builder, Analyzer analyzer, String field,
-			String word, boolean prefix, float weight) {
-		Query whole = builder.createBooleanQuery(field, word, Occur.SHOULD);
-		if (whole == null) {
-			return;
-		}
-		Query start = prefix ? prefix(analyzer, field, word) : null;
-		Query query = start == null ? whole
-			: new BooleanQuery.Builder()
-				.add(whole, Occur.SHOULD)
-				.add(new BoostQuery(start, PREFIX_WEIGHT), Occur.SHOULD)
-				.build();
-		result.add(weight == 1 ? query : new BoostQuery(query, weight));
-	}
-
-	/**
-	 * The query for words beginning with the given word, or <code>null</code> when it normalizes to
-	 * nothing.
-	 */
-	private static Query prefix(Analyzer analyzer, String field, String word) {
-		BytesRef prefix = analyzer.normalize(field, word);
-		if (prefix.length == 0) {
-			return null;
-		}
-		return new PrefixQuery(new Term(field, prefix),
-			new MultiTermQuery.TopTermsBlendedFreqScoringRewrite(PREFIX_EXPANSIONS));
 	}
 
 	/**

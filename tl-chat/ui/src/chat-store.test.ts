@@ -1104,6 +1104,71 @@ describe('the stream', () => {
     release()
   })
 
+  /**
+   * A refused call never starts, and neither does one the run was stopped before. The recorded turn
+   * holds both as calls that ended, and the live turn has to, or its steps change with a reload.
+   */
+  it('keeps a call that ended without having started, as the recorded turn does', async () => {
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+    const stream = streams[0]
+    const call = { toolCallId: 'call-1', toolName: 'createObject' }
+    const argsJson = '{"name":"Test B"}'
+
+    stream.emit('approval_required', { ...call, approvalRequestId: 'ap-1', argsJson, displayReason: 'Creates data.' })
+    stream.emit('approval_resolved', { ...call, approvalRequestId: 'ap-1', outcome: 'REJECTED' })
+    stream.emit('tool_denied', { ...call, reason: 'User denied.' })
+    stream.emit('tool_failed', { toolCallId: 'call-2', toolName: 'query', errorMessage: 'Cancelled.', durationMs: 0 })
+
+    const steps = (messages: ChatMessage[]) =>
+      messages.flatMap((m) =>
+        m.type === 'approval_request'
+          ? [[m.type, m.toolCallId, m.toolName, m.outcome]]
+          : m.type === 'tool_call'
+            ? [[m.type, m.toolUseId, m.name, m.status, m.toolUseId === 'call-1' ? m.input : null]]
+            : m.type === 'tool_result'
+              ? [[m.type, m.toolUseId, m.output, m.isError]]
+              : [],
+      )
+    const recorded = turnsJsonToMessages(
+      JSON.stringify([
+        {
+          id: 't1',
+          turnNumber: 1,
+          timestamp: 1,
+          userParts: [{ id: 'u', type: 'text', timestamp: 1, textData: { text: 'Create it.' } }],
+          assistantParts: [
+            {
+              id: 'ap-1',
+              type: 'approval',
+              timestamp: 2,
+              approvalData: { ...call, argsJson, displayReason: 'Creates data.', decision: 'DENIED' },
+            },
+            {
+              id: 'call-1',
+              type: 'tool_call',
+              timestamp: 3,
+              toolCallData: { toolName: 'createObject', argsJson, status: 'DENIED', denyReason: 'User denied.' },
+            },
+            {
+              id: 'call-2',
+              type: 'tool_call',
+              timestamp: 4,
+              toolCallData: { toolName: 'query', argsJson: '{}', status: 'FAILED', errorMessage: 'Cancelled.' },
+            },
+          ],
+        },
+      ]),
+    )
+    expect(steps(store.getState().messages)).toEqual(steps(recorded))
+    expect(steps(recorded)).toHaveLength(5)
+
+    await settle()
+    release()
+  })
+
   /** A sign-in card is a card of its own kind: it names the service, the agent and the hint. */
   it('keeps what a sign-in card shows', async () => {
     const store = chatStore('alpha', BOOT)

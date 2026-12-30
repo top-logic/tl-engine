@@ -32,11 +32,6 @@ public final class SessionKind {
 	public static final String CHAT_CLASSIFIER = "CHAT";
 
 	/**
-	 * Name of the classifier <code>SCHEDULED</code> in enumeration {@value #TYPE_NAME}.
-	 */
-	public static final String SCHEDULED_CLASSIFIER = "SCHEDULED";
-
-	/**
 	 * Name of the classifier <code>SCRIPT</code> in enumeration {@value #TYPE_NAME}.
 	 */
 	public static final String SCRIPT_CLASSIFIER = "SCRIPT";
@@ -60,13 +55,6 @@ public final class SessionKind {
 	 */
 	public static com.top_logic.model.TLClassifier chatClassifier() {
 		return type().getClassifier(CHAT_CLASSIFIER);
-	}
-
-	/**
-	 * Lookup the classifier {@value #SCHEDULED_CLASSIFIER} of enumeration {@value #TYPE_NAME}.
-	 */
-	public static com.top_logic.model.TLClassifier scheduledClassifier() {
-		return type().getClassifier(SCHEDULED_CLASSIFIER);
 	}
 
 	/**

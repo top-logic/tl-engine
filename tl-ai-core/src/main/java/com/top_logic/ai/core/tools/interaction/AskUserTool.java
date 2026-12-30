@@ -189,7 +189,10 @@ public class AskUserTool {
 		try (RunCancellationBinding.Binding cancellation = RunCancellationBinding.bind(context.cancellationToken())) {
 			answer = store.await(request.getId(), _timeout.get());
 		}
-		switch (answer.state()) {
+		ExecutionHandle handle = currentHandle(context);
+		AgentExecutionStore.InteractionState end = handle != null && handle.isStopRequested()
+			? AgentExecutionStore.InteractionState.CANCELLED : answer.state();
+		switch (end) {
 			case RESOLVED:
 				return resolved(question, type, request.getId(), interactionId, answer);
 			case TIMED_OUT:

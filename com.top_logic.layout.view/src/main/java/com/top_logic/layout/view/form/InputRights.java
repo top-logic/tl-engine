@@ -330,6 +330,14 @@ final class InputRights {
 		return !granted && Boolean.TRUE.equals(before);
 	}
 
+	/**
+	 * Forgets the right to create the given new object, which is recorded again with the next check: it
+	 * was put into the object it is created in only now.
+	 */
+	void placed(TLObject newObject) {
+		_known.values().forEach(known -> known.remove(newObject));
+	}
+
 	private boolean isKnown(TLObject holder, Object input) {
 		Map<Object, Boolean> known = _known.get(holder);
 		return known != null && known.containsKey(input);

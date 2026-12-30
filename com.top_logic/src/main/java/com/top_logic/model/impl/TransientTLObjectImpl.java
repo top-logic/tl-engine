@@ -59,8 +59,8 @@ public class TransientTLObjectImpl extends TransientObject {
 	 *        The type of this object.
 	 * @param context
 	 *        The container this object is created in, or <code>null</code>. A given context is
-	 *        the {@link #tContainer() container} of this object for its whole life time, see
-	 *        {@link #tContainer()}.
+	 *        the {@link #tContainer() container} of this object until it is
+	 *        {@link #moveTo(TLObject) moved}.
 	 * 
 	 * @see TransientObjectFactory
 	 */
@@ -75,7 +75,29 @@ public class TransientTLObjectImpl extends TransientObject {
 	}
 
 	/**
-	 * The container this object was created in, if one was given; otherwise the object that holds
+	 * Makes the given object the {@link #tContainer() container} of this object, in place of the one
+	 * it was created in.
+	 *
+	 * <p>
+	 * This is for an edit that puts an object not stored yet into another container: from then on,
+	 * this object is {@link #tValid() valid} as long as that one is. No reference is written.
+	 * </p>
+	 *
+	 * @param container
+	 *        The object holding this object from now on, must not be a part of this object.
+	 */
+	public void moveTo(TLObject container) {
+		for (TLObject ancestor = container; ancestor != null; ancestor = ancestor.tContainer()) {
+			if (ancestor.equals(this)) {
+				throw new IllegalArgumentException("An object cannot be moved into itself: " + this);
+			}
+		}
+		_context = container;
+	}
+
+	/**
+	 * The container this object was created in or {@link #moveTo(TLObject) moved to}, if one was
+	 * given; otherwise the object that holds
 	 * this object in a {@link TLReference#isComposite() composite} reference, or <code>null</code>
 	 * if there is none.
 	 * 
@@ -98,7 +120,7 @@ public class TransientTLObjectImpl extends TransientObject {
 	/**
 	 * The {@link TLReference#isComposite() composite} reference through which the
 	 * {@link #tContainer() container} holds this object, or <code>null</code> if this object has
-	 * no container or its container is the one it was created in.
+	 * no container or its container is the one it was created in or {@link #moveTo(TLObject) moved to}.
 	 */
 	@Override
 	public TLReference tContainerReference() {

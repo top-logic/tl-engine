@@ -7,9 +7,7 @@ package com.top_logic.layout.view.element;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.view.channel.InputScript;
@@ -20,15 +18,10 @@ import com.top_logic.layout.view.form.RowSetEditSession;
 import com.top_logic.layout.view.form.TLObjectOverlay;
 import com.top_logic.layout.view.security.ModelAccessPolicy;
 import com.top_logic.model.TLClass;
-import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.form.TracingScope;
-import com.top_logic.model.util.TLModelUtil;
-import com.top_logic.util.error.TopLogicException;
-import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
-import com.top_logic.tool.execution.ExecutableState;
 
 /**
  * {@link RowCreation} of a row-editing tree table: a new row is a child of the selected row, or a
@@ -108,7 +101,7 @@ public class ChildRowCreation implements RowCreation {
 	public List<TLClass> createTypes(RowSetEditSession session, List<TLObject> selectedRows) {
 		TLObject parent = parent(selectedRows);
 		Collection<TLClass> candidates = candidates(session, parent);
-		return candidates.isEmpty() ? List.of() : creatableIn(parent, session.createTypes(candidates));
+		return candidates.isEmpty() ? List.of() : session.createTypes(candidates, parent);
 	}
 
 	/**
@@ -136,72 +129,19 @@ public class ChildRowCreation implements RowCreation {
 	}
 
 	/**
-	 * The ones of the given types that may be created in the given parent.
-	 *
-	 * <p>
-	 * Only the insertion decides which composition holds the new row. The save checks the creation in
-	 * that composition, so a type is left out when no composition of the parent that could hold it
-	 * takes a new object of it. A type that no composition of the parent holds is inserted
-	 * elsewhere, and a parent that is not stored yet refuses nothing.
-	 * </p>
-	 */
-	private static List<TLClass> creatableIn(TLObject parent, List<TLClass> types) {
-		TLObject container = TLFormObjectBase.editedObject(parent);
-		if (types.isEmpty() || container.tTransient()) {
-			return types;
-		}
-		Set<TLClass> held = new HashSet<>();
-		Set<TLClass> creatable = new HashSet<>();
-		for (TLReference composition : compositions(container)) {
-			List<TLClass> holdable = types.stream().filter(type -> holds(composition, type)).toList();
-			held.addAll(holdable);
-			creatable.addAll(ModelAccessPolicy.creatableTypes(container, composition, holdable, null));
-		}
-		return types.stream().filter(type -> creatable.contains(type) || !held.contains(type)).toList();
-	}
-
-	/**
-	 * The first refusal of a type computed for the parent: of creating the type at all, or in a
-	 * composition of the parent that could hold it.
+	 * The first refusal of a type computed for the parent, see
+	 * {@link RowSetEditSession#createRefusal(TLClass, TLObject)}.
 	 */
 	@Override
 	public ResKey createRefusal(RowSetEditSession session, List<TLObject> selectedRows) {
 		TLObject parent = parent(selectedRows);
 		for (TLClass type : candidates(session, parent)) {
-			ResKey refusal = session.createRefusal(type);
+			ResKey refusal = session.createRefusal(type, parent);
 			if (refusal != null) {
 				return refusal;
 			}
-			TLObject container = TLFormObjectBase.editedObject(parent);
-			if (container.tTransient()) {
-				continue;
-			}
-			for (TLReference composition : compositions(container)) {
-				if (!holds(composition, type)) {
-					continue;
-				}
-				ExecutableState state = ModelAccessPolicy.createIn(container, composition, type, null);
-				if (!state.isExecutable()) {
-					return state.isHidden() ? ModelAccessPolicy.deniedReason(SimpleBoundCommandGroup.CREATE)
-						: state.getI18NReasonKey();
-				}
-			}
 		}
 		return null;
-	}
-
-	private static List<TLReference> compositions(TLObject container) {
-		List<TLReference> result = new ArrayList<>();
-		for (TLStructuredTypePart part : container.tType().getAllParts()) {
-			if (part instanceof TLReference reference && reference.isComposite() && !reference.isDerived()) {
-				result.add(reference);
-			}
-		}
-		return result;
-	}
-
-	private static boolean holds(TLReference composition, TLClass type) {
-		return TLModelUtil.isCompatibleType(composition.getType(), type);
 	}
 
 	@Override
@@ -224,23 +164,15 @@ public class ChildRowCreation implements RowCreation {
 	}
 
 	/**
-	 * Inserts the given new row below the given parent with the configured insert function. A row that
-	 * could not be saved there is taken out of the session again.
-	 *
-	 * @throws TopLogicException
-	 *         If the row cannot be saved there, see {@link RowSetEditSession#checkInsertion(TLObject)}.
+	 * Inserts the given new row below the given parent with the configured insert function, see
+	 * {@link RowSetEditSession#placeNewRow(TLObject, Runnable)}.
 	 */
 	private void insert(RowSetEditSession session, TLObject parentBuffer, TLObject row) {
-		try (TracingScope scope = TracingScope.open(null, session.overlays())) {
-			_insert.insert(_inputs, parentBuffer, row);
-		}
-		try {
-			session.checkInsertion(row);
-		} catch (TopLogicException ex) {
-			session.removeRow(row);
-			session.releaseNewRow(row);
-			throw ex;
-		}
+		session.placeNewRow(row, () -> {
+			try (TracingScope scope = TracingScope.open(null, session.overlays())) {
+				_insert.insert(_inputs, parentBuffer, row);
+			}
+		});
 	}
 
 	/**
@@ -259,7 +191,8 @@ public class ChildRowCreation implements RowCreation {
 	 */
 	@Override
 	public boolean offersCopy(RowSetEditSession session, TLObject row, Object rowKey) {
-		return session.offersCopy(row, copyTypes(session, row, copyParent(session, rowKey)));
+		return copyParent(session, rowKey) instanceof TLObject parent
+			&& session.offersCopy(row, parent, copyTypes(session, row, parent));
 	}
 
 	/**
@@ -298,15 +231,15 @@ public class ChildRowCreation implements RowCreation {
 	}
 
 	/**
-	 * The type of the given row, if the given parent may get a new child of it; empty otherwise,
-	 * and for a row whose object is deleted.
+	 * The type of the given row, if it is one of those computed for a new child of the given parent;
+	 * empty otherwise, and for a row whose object is deleted.
 	 */
 	private List<TLClass> copyTypes(RowSetEditSession session, TLObject row, Object parent) {
 		if (!(parent instanceof TLObject container) || !row.tValid() || !(row.tType() instanceof TLClass type)
 			|| !candidates(session, container).contains(type)) {
 			return List.of();
 		}
-		return creatableIn(container, List.of(type));
+		return List.of(type);
 	}
 
 	/**

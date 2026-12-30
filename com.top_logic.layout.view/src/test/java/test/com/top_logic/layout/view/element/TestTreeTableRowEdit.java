@@ -1030,6 +1030,79 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * In a form, too, a new child is offered by the right to create it in the parent, and the save asks
+	 * the same: not for the right to create the type at all.
+	 */
+	public void testAddChildByRightInParent() throws Exception {
+		becomeUser(_responsible);
+		String project = "$parent.instanceOf(`" + qualified(PROJECT) + "`)";
+		String tasks = "<add-child create-type=\"if(" + project + ", `" + qualified(TASK) + "`, null)\" insert=\"$parent.add(`"
+			+ qualified(PROJECT) + "#" + TASKS + "`, $child)\"/>";
+		FormControl form = newForm();
+		RowSetTableControl table = editableTable(form, RowEditPolicy.ALL, "", tasks);
+		assertTrue(form.enterEditMode());
+		assertEquals("Allowed in the parent only.", List.of(type(TASK)), table.createTypes());
+		TLObject row = table.addRowOfType(type(TASK));
+		assertNotNull(row);
+		row.tUpdateByName(NAME, "new task");
+		form.executeSave();
+		assertEquals(2, ((List<?>) _project.tValueByName(TASKS)).size());
+
+		form = newForm();
+		table = editableTable(form, RowEditPolicy.ALL, "", ADD_CHILD);
+		assertTrue(form.enterEditMode());
+		assertEquals("Allowed everywhere.", List.of(type(STEP)), table.createTypes());
+
+		String plans = "<add-child create-type=\"if(" + project + ", `" + qualified(PLAN) + "`, null)\" insert=\"$parent.add(`"
+			+ qualified(PROJECT) + "#" + DELIVERABLES + "`, $child)\"/>";
+		form = newForm();
+		table = editableTable(form, RowEditPolicy.ALL, "", plans);
+		assertTrue(form.enterEditMode());
+		assertEquals("Allowed nowhere.", List.of(), table.createTypes());
+	}
+
+	/**
+	 * A type the user may create at all, but not in the parent, is not offered there.
+	 */
+	public void testAddChildWithoutRightInParent() throws Exception {
+		becomeUser(_responsible);
+		FormControl form = newForm();
+		String foreign = "<add-child create-type=\"`" + qualified(STEP) + "`\" insert=\"$parent.add(`" + qualified(PROJECT)
+			+ "#" + STEPS + "`, $child)\"/>";
+		((DefaultViewChannel) _context.resolveChannel(new ChannelRef(PROJECT_CHANNEL))).set(_otherProject);
+		RowSetTableControl table = editableTable(form, RowEditPolicy.ALL, "", foreign);
+		assertTrue(form.enterEditMode());
+		assertEquals(List.of(), table.createTypes());
+		assertFalse(table.getAddRowCommand().isExecutable());
+		assertNull(table.addRowOfType(type(STEP)));
+	}
+
+	/**
+	 * A new child moved to another parent in the form is stored there, also when the parent it was
+	 * added to is deleted before the save.
+	 */
+	public void testMovedChildSurvivesFormerParent() throws Exception {
+		becomeUser(_root);
+		FormControl form = newForm();
+		RowSetTableControl table = editableTable(form, RowEditPolicy.ALL, "", ADD_CHILD);
+		assertTrue(form.enterEditMode());
+		table.getTableControl().selectRow(_stepB);
+		TLObject row = table.addRowOfType(type(ITEM));
+		row.tUpdateByName(NAME, "moved");
+		table.session().findRow(_stepB).tUpdateByName(ITEMS, List.of());
+		table.session().findRow(_stepA).tUpdateByName(ITEMS, List.of(_itemA, row));
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			_stepB.tDelete();
+			tx.commit();
+		}
+		assertTrue(row.tValid());
+		form.executeSave();
+		List<?> items = (List<?>) _stepA.tValueByName(ITEMS);
+		assertEquals(2, items.size());
+		assertEquals("moved", ((TLObject) items.get(1)).tValueByName(NAME));
+	}
+
+	/**
 	 * A row whose parent refuses to create in it by an approval rule is not copied, as the parent
 	 * gets no added child. A row of another parent of the tree still is.
 	 */

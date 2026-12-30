@@ -2124,7 +2124,7 @@ public class RowSetTableControl extends ReactPanelControl {
 			_selectedBeforeAdd = List.copyOf(_selectedKeys);
 		}
 		Object origin = _selectedKeys.isEmpty() ? null : _selectedKeys.iterator().next();
-		TLObject newRow = _creation.addRow(session(), type, selectedRows());
+		TLObject newRow = locked(_creation.addRow(session(), type, selectedRows()));
 		selected(newRow, origin);
 		if (newRow != null && _rowEdit != null) {
 			// After the selection, whose channel may be one the rows depend on.
@@ -2212,7 +2212,7 @@ public class RowSetTableControl extends ReactPanelControl {
 			_selectedBeforeAdd = List.copyOf(_selectedKeys);
 		}
 		Object origin = _arrangement.currentKey(rowKey);
-		TLObject newRow = _creation.copyRow(session(), source, origin);
+		TLObject newRow = locked(_creation.copyRow(session(), source, origin));
 		selected(newRow, origin);
 		if (newRow != null && _rowEdit != null) {
 			// After the selection, whose channel may be one the rows depend on.
@@ -2220,6 +2220,19 @@ public class RowSetTableControl extends ReactPanelControl {
 		}
 		focusRow(newRow, null);
 		return newRow;
+	}
+
+	/**
+	 * The given new row, with the locks a table editing its rows itself needs to save it, see
+	 * {@link RowByRowEdit#lockChangedWith(TLObject)}; {@code null} for a row taken out again because
+	 * someone else holds one of them.
+	 */
+	private TLObject locked(TLObject newRow) {
+		if (newRow == null || _rowEdit == null || _rowEdit.lockChangedWith(newRow)) {
+			return newRow;
+		}
+		session().withdrawNewRow(newRow);
+		return null;
 	}
 
 	/**
@@ -3679,7 +3692,8 @@ public class RowSetTableControl extends ReactPanelControl {
 	/**
 	 * A value written into a row of a table editing its rows itself, or into an object edited with
 	 * the row, is an input in that row, see {@link RowByRowEdit#onRowValueChanged(TLObject)} and
-	 * {@link RowSetEditSession#rowEditing(TLObject)}. Putting a new row into its parent is none, see
+	 * {@link RowSetEditSession#rowEditing(TLObject)}. What is written to put a new row into its parent
+	 * is none, see
 	 * {@link RowSetEditSession#placesNewRow(TLObject, TLStructuredTypePart)}.
 	 */
 	private void valueWritten(TLObject buffer, TLStructuredTypePart part) {

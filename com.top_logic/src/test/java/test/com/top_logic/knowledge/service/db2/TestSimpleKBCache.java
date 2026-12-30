@@ -6,7 +6,10 @@
 package test.com.top_logic.knowledge.service.db2;
 
 import java.lang.ref.SoftReference;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.BrokenBarrierException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
@@ -20,6 +23,7 @@ import junit.framework.Test;
 import test.com.top_logic.basic.ReflectionUtils;
 
 import com.top_logic.dob.DataObjectException;
+import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.service.Transaction;
@@ -39,6 +43,8 @@ import com.top_logic.knowledge.service.db2.SimpleKBCache;
 @SuppressWarnings("javadoc")
 public class TestSimpleKBCache extends AbstractDBKnowledgeBaseTest {
 	
+	private static final String FLEX_ATTRIBUTE = "flex";
+
 	private static final long LOCK_TIMEOUT = 10_000;
 
 	private static final int READERS = 8;
@@ -66,6 +72,50 @@ public class TestSimpleKBCache extends AbstractDBKnowledgeBaseTest {
 		assertEquals(d1, _allReferencedObjects.getValue().get(REFERENCE_MONO_CUR_GLOBAL_NAME));
 		commit(tx);
 		assertEquals(d1, _allReferencedObjects.getValue().get(REFERENCE_MONO_CUR_GLOBAL_NAME));
+	}
+
+	/**
+	 * Tests that the local value of the cache follows the changes of a flexible attribute, also if
+	 * the transaction has other changes already.
+	 */
+	public void testUpdateFlexValue() throws DataObjectException {
+		List<String> notifications = new ArrayList<>();
+		PredicateBasedKBCache cache = new PredicateBasedKBCache(kb(), E_NAME,
+			item -> "match".equals(item.getAttributeValue(FLEX_ATTRIBUTE))) {
+			@Override
+			protected void handleChange(Map<ObjectKey, KnowledgeItem> cacheValue, KnowledgeItem item,
+					String attributeName, Object oldValue, Object newValue) throws InvalidCacheException {
+				notifications.add(attributeName + ": " + oldValue + " -> " + newValue);
+				super.handleChange(cacheValue, item, attributeName, oldValue, newValue);
+			}
+		};
+		assertEquals(Set.of(), cache.getValue().keySet());
+
+		Transaction tx = begin();
+		// Creates the changes of the transaction and with them the local value of the cache.
+		_e1.setAttributeValue(REFERENCE_MONO_CUR_GLOBAL_NAME, newD("d1"));
+		assertEquals(Set.of(), cache.getValue().keySet());
+
+		_e1.setAttributeValue(FLEX_ATTRIBUTE, "match");
+		assertEquals(Set.of(_e1.tId()), cache.getValue().keySet());
+
+		_e1.setAttributeValue(FLEX_ATTRIBUTE, "other");
+		assertEquals(Set.of(), cache.getValue().keySet());
+
+		_e1.setAttributeValue(FLEX_ATTRIBUTE, "match");
+		assertEquals(List.of(
+			FLEX_ATTRIBUTE + ": null -> match",
+			FLEX_ATTRIBUTE + ": match -> other",
+			FLEX_ATTRIBUTE + ": other -> match"), notifications);
+
+		// The initial values belong to the creation, they are no change.
+		KnowledgeItem created = kb().createKnowledgeItem(E_NAME,
+			Map.<String, Object> of(A1_NAME, "e2", FLEX_ATTRIBUTE, "match").entrySet(), KnowledgeItem.class);
+		assertEquals(3, notifications.size());
+		assertEquals(Set.of(_e1.tId(), created.tId()), cache.getValue().keySet());
+		commit(tx);
+
+		assertEquals(Set.of(_e1.tId(), created.tId()), cache.getValue().keySet());
 	}
 
 	public void testAccessDeletedInOldRevision() throws InterruptedException, DataObjectException, TimeoutException,

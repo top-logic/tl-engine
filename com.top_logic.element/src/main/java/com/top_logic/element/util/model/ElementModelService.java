@@ -191,13 +191,14 @@ public class ElementModelService extends ModelService {
 		}
 
 		HandledValues handledValues = (HandledValues) changes.getReportedState(this);
-		Map<ObjectKey, Set<HandledAttribute>> candidates = findCandidates(index, changes, handledValues);
+		Map<ObjectKey, Map<TLStructuredTypePart, HandledAttribute>> candidates =
+			findCandidates(index, changes, handledValues);
 		if (candidates.isEmpty()) {
 			return Modification.NONE;
 		}
 
 		List<ValueChange> valueChanges = new ArrayList<>();
-		for (Entry<ObjectKey, Set<HandledAttribute>> entry : candidates.entrySet()) {
+		for (Entry<ObjectKey, Map<TLStructuredTypePart, HandledAttribute>> entry : candidates.entrySet()) {
 			ObjectKey key = entry.getKey();
 			boolean created = changes.getCreated().containsKey(key);
 			KnowledgeItem item = resolve(kb, changes, key);
@@ -205,7 +206,7 @@ public class ElementModelService extends ModelService {
 				continue;
 			}
 			TLObject object = item.getWrapper();
-			for (HandledAttribute attribute : ownAttributes(kb, object, created, entry.getValue())) {
+			for (HandledAttribute attribute : ownAttributes(kb, object, created, entry.getValue().values())) {
 				TLStructuredTypePart part = attribute.attribute();
 				if (!part.tValid()) {
 					// The attribute is deleted in the transaction.
@@ -262,9 +263,9 @@ public class ElementModelService extends ModelService {
 
 		HandledValues result = new HandledValues();
 
-		Map<ObjectKey, Set<HandledAttribute>> candidates =
+		Map<ObjectKey, Map<TLStructuredTypePart, HandledAttribute>> candidates =
 			findCandidates(index, changes, (HandledValues) changes.getReportedState(this));
-		for (Entry<ObjectKey, Set<HandledAttribute>> entry : candidates.entrySet()) {
+		for (Entry<ObjectKey, Map<TLStructuredTypePart, HandledAttribute>> entry : candidates.entrySet()) {
 			ObjectKey key = entry.getKey();
 			if (changes.getCreated().containsKey(key)) {
 				// See below.
@@ -273,7 +274,7 @@ public class ElementModelService extends ModelService {
 			KnowledgeItem item = resolve(kb, changes, key);
 			if (item != null) {
 				TLObject object = item.getWrapper();
-				result.record(key, object, ownAttributes(kb, object, false, entry.getValue()));
+				result.record(key, object, ownAttributes(kb, object, false, entry.getValue().values()));
 			}
 		}
 
@@ -299,14 +300,20 @@ public class ElementModelService extends ModelService {
 	 * The attributes whose values may have changed since the handlers were called last, by the
 	 * object.
 	 *
+	 * <p>
+	 * An attribute is reported once for an object, also if its value is composed of several stored
+	 * values that have all changed, and is therefore found by several
+	 * {@link HandledAttribute#locator() locators}.
+	 * </p>
+	 *
 	 * @param handledValues
 	 *        The values recorded after the last call of the handlers, <code>null</code> if they were
 	 *        not called in this transaction. Their attributes are candidates, too: A value set back
 	 *        to the committed one since then is not found in the pending changes.
 	 */
-	private static Map<ObjectKey, Set<HandledAttribute>> findCandidates(ChangeHandledAttributes index,
-			PendingChanges changes, HandledValues handledValues) {
-		Map<ObjectKey, Set<HandledAttribute>> candidates = new LinkedHashMap<>();
+	private static Map<ObjectKey, Map<TLStructuredTypePart, HandledAttribute>> findCandidates(
+			ChangeHandledAttributes index, PendingChanges changes, HandledValues handledValues) {
+		Map<ObjectKey, Map<TLStructuredTypePart, HandledAttribute>> candidates = new LinkedHashMap<>();
 		for (MetaObject table : changes.getTables()) {
 			for (HandledAttribute attribute : index.getAttributes(table)) {
 				attribute.locator().findChangedObjects(changes, key -> {
@@ -316,7 +323,8 @@ public class ElementModelService extends ModelService {
 					if (changes.getCreated().containsKey(key) && !changes.isReported(key)) {
 						return;
 					}
-					candidates.computeIfAbsent(key, x -> new LinkedHashSet<>()).add(attribute);
+					candidates.computeIfAbsent(key, x -> new LinkedHashMap<>())
+						.putIfAbsent(attribute.attribute(), attribute);
 				});
 			}
 		}
@@ -340,11 +348,11 @@ public class ElementModelService extends ModelService {
 	}
 
 	/**
-	 * The {@link #ownAttributes(TLObject, Set) own attributes} according to the type of the object
-	 * in the committed model, or in the transaction for an object created in it.
+	 * The {@link #ownAttributes(TLObject, Collection) own attributes} according to the type of
+	 * the object in the committed model, or in the transaction for an object created in it.
 	 */
-	private static Set<HandledAttribute> ownAttributes(KnowledgeBase kb, TLObject object, boolean created,
-			Set<HandledAttribute> candidates) {
+	private static List<HandledAttribute> ownAttributes(KnowledgeBase kb, TLObject object, boolean created,
+			Collection<HandledAttribute> candidates) {
 		if (created) {
 			return ownAttributes(object, candidates);
 		}
@@ -359,12 +367,12 @@ public class ElementModelService extends ModelService {
 	 * the same place.
 	 * </p>
 	 */
-	private static Set<HandledAttribute> ownAttributes(TLObject object, Set<HandledAttribute> candidates) {
+	private static List<HandledAttribute> ownAttributes(TLObject object, Collection<HandledAttribute> candidates) {
 		TLStructuredType type = object.tType();
 		if (type == null) {
-			return Collections.emptySet();
+			return Collections.emptyList();
 		}
-		Set<HandledAttribute> result = new LinkedHashSet<>();
+		List<HandledAttribute> result = new ArrayList<>();
 		for (HandledAttribute attribute : candidates) {
 			TLStructuredTypePart part = attribute.attribute();
 			if (type.getPart(part.getName()) == part) {
@@ -441,19 +449,16 @@ public class ElementModelService extends ModelService {
 		 * Adds the recorded attributes of all objects that still exist to the given candidates,
 		 * unless they are already contained.
 		 */
-		void addMissing(Map<ObjectKey, Set<HandledAttribute>> candidates, PendingChanges changes) {
+		void addMissing(Map<ObjectKey, Map<TLStructuredTypePart, HandledAttribute>> candidates,
+				PendingChanges changes) {
 			for (Entry<ObjectKey, Map<TLStructuredTypePart, HandledValue>> entry : _values.entrySet()) {
 				ObjectKey key = entry.getKey();
 				if (changes.getRemoved().containsKey(key)) {
 					continue;
 				}
-				Set<HandledAttribute> attributes = candidates.computeIfAbsent(key, x -> new LinkedHashSet<>());
-				for (Entry<TLStructuredTypePart, HandledValue> value : entry.getValue().entrySet()) {
-					TLStructuredTypePart part = value.getKey();
-					if (attributes.stream().noneMatch(attribute -> attribute.attribute() == part)) {
-						attributes.add(value.getValue().attribute());
-					}
-				}
+				Map<TLStructuredTypePart, HandledAttribute> attributes =
+					candidates.computeIfAbsent(key, x -> new LinkedHashMap<>());
+				entry.getValue().forEach((part, value) -> attributes.putIfAbsent(part, value.attribute()));
 			}
 		}
 

@@ -5,16 +5,18 @@
  */
 package com.top_logic.layout.view.security;
 
+import java.util.Set;
 import java.util.function.Function;
 
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewUnitControl;
 import com.top_logic.layout.view.channel.ChannelCondition;
+import com.top_logic.layout.view.security.UnitAccess.Display;
 
 /**
  * Shared access-control enforcement for UI units (navigation items, sidebar groups, tabs, accordion
- * sections, tiles).
+ * sections, side rail sections, tiles).
  *
  * <p>
  * Every securable unit runs the same steps, each accepting {@code null} for a unit without
@@ -45,6 +47,12 @@ import com.top_logic.layout.view.channel.ChannelCondition;
  * </p>
  */
 public class AccessChecks {
+
+	/** The outcomes of a check that leave out a unit {@link DeniedUnitDisplay#HIDE hidden} while denied. */
+	private static final Set<Display> LEFT_OUT_WHEN_HIDDEN = Set.of(Display.DENIED);
+
+	/** The outcomes of a check that do not allow the content of a unit. */
+	private static final Set<Display> LEFT_OUT_UNLESS_ALLOWED = Set.of(Display.HIDDEN, Display.EMPTY, Display.DENIED);
 
 	/**
 	 * Whether the current user can currently perform the operation of the given access check on
@@ -108,10 +116,38 @@ public class AccessChecks {
 			if (visible == null) {
 				return null;
 			}
-			return new UnitHiding(visible, null, null, context);
+			return new UnitHiding(visible, null, null, LEFT_OUT_WHEN_HIDDEN, context);
 		}
 		boolean hidesDenied = access.isReactive() && access.getDenied() == DeniedUnitDisplay.HIDE;
-		return new UnitHiding(visible, access, hidesDenied ? access.bind(context) : null, context);
+		return new UnitHiding(visible, access, hidesDenied ? access.bind(context) : null, LEFT_OUT_WHEN_HIDDEN,
+			context);
+	}
+
+	/**
+	 * The state telling whether the container of a UI unit must not show anything derived from the
+	 * content of the unit, e.g. a badge counting it: always, except while the visibility condition of
+	 * the unit holds and its access check allows the content.
+	 *
+	 * <p>
+	 * In contrast to {@link #hiding(UnitAccess, ChannelCondition, ViewContext)}, the state also covers a
+	 * unit that is shown with a placeholder or without an object.
+	 * </p>
+	 *
+	 * @param access
+	 *        The access check of the unit, {@code null} when the unit is not guarded.
+	 * @param visible
+	 *        The visibility condition of the unit bound to the session, {@code null} when the unit
+	 *        has none.
+	 * @param context
+	 *        The context the unit is displayed in.
+	 * @return {@link UnitHiding#isHidden() Hidden} while nothing may be shown; {@code null} for a unit
+	 *         without access check, which has nothing to withhold.
+	 */
+	public static UnitHiding withholding(UnitAccess access, ChannelCondition visible, ViewContext context) {
+		if (access == null) {
+			return null;
+		}
+		return new UnitHiding(visible, access, access.bind(context), LEFT_OUT_UNLESS_ALLOWED, context);
 	}
 
 	/**

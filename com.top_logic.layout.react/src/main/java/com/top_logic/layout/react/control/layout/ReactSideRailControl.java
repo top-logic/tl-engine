@@ -17,6 +17,7 @@ import java.util.Set;
 
 import com.top_logic.basic.config.ExternallyNamed;
 import com.top_logic.layout.DisplayUnit;
+import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
@@ -27,6 +28,7 @@ import com.top_logic.layout.react.control.overlay.ReactDrawerControl.Anchor;
 import com.top_logic.layout.react.control.overlay.ReactDrawerControl.Position;
 import com.top_logic.layout.react.control.overlay.ReactDrawerControl.Size;
 import com.top_logic.layout.react.state.SideRailState;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * A collapsible column beside another element, with sections, the component {@code TLSideRail}.
@@ -50,6 +52,8 @@ import com.top_logic.layout.react.state.SideRailState;
  * The badge of a section counts as seen when the section is shown: the rail is open and
  * {@link #setShown(boolean) shown}, and the section expanded and not hidden. The rail reports the sum
  * of what the sections count beyond what was seen of them to {@link Listener#unseenChanged(int)}.
+ * A section whose badge is {@link #setBadgeWithheld(String, boolean) withheld} shows none and does not
+ * count.
  * </p>
  *
  * <p>
@@ -213,6 +217,9 @@ public class ReactSideRailControl extends ReactControl implements CollapsibleChi
 
 	private final Map<String, BadgeDisplay> _badges = new HashMap<>();
 
+	/** The names of the sections whose badge is neither shown nor counted. */
+	private final Set<String> _badgeWithheld = new HashSet<>();
+
 	/** What was seen of the badge of each section, as the count it showed. */
 	private final Map<String, Integer> _seen = new HashMap<>();
 
@@ -362,9 +369,13 @@ public class ReactSideRailControl extends ReactControl implements CollapsibleChi
 	 * one. Used for a section whose content appeared and asks to be seen, e.g. something an agent
 	 * presented.
 	 * </p>
+	 *
+	 * @throws TopLogicException
+	 *         With {@link I18NConstants#ERROR_NAVIGATION_NOT_AVAILABLE} for a hidden section.
 	 */
 	public void reveal(String name) {
 		checkSection(name);
+		checkNotHidden(name);
 		if (_expanded.add(name)) {
 			writeSections();
 			reportLayout();
@@ -459,9 +470,29 @@ public class ReactSideRailControl extends ReactControl implements CollapsibleChi
 	}
 
 	/**
+	 * Withholds the badge of the section with the given name, or shows it again.
+	 *
+	 * <p>
+	 * A withheld badge is neither shown nor counted, whether the section is hidden or not: for a
+	 * section whose content the user must not see, since the badge would tell something about it. What
+	 * was seen of the badge is remembered meanwhile.
+	 * </p>
+	 */
+	public void setBadgeWithheld(String name, boolean withheld) {
+		checkSection(name);
+		boolean changed = withheld ? _badgeWithheld.add(name) : _badgeWithheld.remove(name);
+		if (!changed) {
+			return;
+		}
+		writeSections();
+		updateSeen();
+	}
+
+	/**
 	 * Handles a click on a strip icon: opens the rail with the section expanded. A click on the icon
 	 * of a section that is shown already collapses it, as a click on its header does; the rail stays
-	 * open. Only a section without header, which cannot be collapsed, closes the rail instead.
+	 * open. Only a section without header, which cannot be collapsed, closes the rail instead. A
+	 * hidden section is refused, as in {@link #reveal(String)}.
 	 */
 	@ReactCommandHandler(value = SHOW_SECTION_COMMAND, params = @ReactParam(name = NAME_ARG, type = "string",
 		required = true, description = "Name of the section whose strip icon was clicked."))
@@ -470,6 +501,7 @@ public class ReactSideRailControl extends ReactControl implements CollapsibleChi
 		if (!_sections.containsKey(name)) {
 			return;
 		}
+		checkNotHidden(name);
 		if (isDisplayed(name)) {
 			if (_sections.get(name).headless()) {
 				setOpen(false);
@@ -483,12 +515,14 @@ public class ReactSideRailControl extends ReactControl implements CollapsibleChi
 	}
 
 	/**
-	 * Handles a click on the header of a section, sent by the {@link ReactSideRailSectionsControl}.
+	 * Handles a click on the header of a section, sent by the {@link ReactSideRailSectionsControl}. A
+	 * hidden section is refused, as in {@link #reveal(String)}.
 	 */
 	void handleToggleSection(String name) {
 		if (!_sections.containsKey(name)) {
 			return;
 		}
+		checkNotHidden(name);
 		setExpanded(name, !_expanded.contains(name));
 	}
 
@@ -624,7 +658,7 @@ public class ReactSideRailControl extends ReactControl implements CollapsibleChi
 				entry.put(SideRailState.Section.MAX_HEIGHT__PROP, Integer.valueOf(section.maxHeight()));
 			}
 			BadgeDisplay badge = _badges.get(name);
-			if (badge != null) {
+			if (badge != null && !_badgeWithheld.contains(name)) {
 				entry.put(SideRailState.Section.BADGE__PROP, badge.toState());
 			}
 			if (withContent) {
@@ -684,6 +718,9 @@ public class ReactSideRailControl extends ReactControl implements CollapsibleChi
 		int unseen = 0;
 		for (Section section : _sections.values()) {
 			String name = section.name();
+			if (_badgeWithheld.contains(name)) {
+				continue;
+			}
 			int count = count(_badges.get(name));
 			if (isShown(name)) {
 				_seen.put(name, Integer.valueOf(count));
@@ -732,6 +769,12 @@ public class ReactSideRailControl extends ReactControl implements CollapsibleChi
 	private void checkSection(String name) {
 		if (!_sections.containsKey(name)) {
 			throw new IllegalArgumentException("No section of this rail: " + name);
+		}
+	}
+
+	private void checkNotHidden(String name) {
+		if (_hidden.contains(name)) {
+			throw new TopLogicException(I18NConstants.ERROR_NAVIGATION_NOT_AVAILABLE);
 		}
 	}
 }

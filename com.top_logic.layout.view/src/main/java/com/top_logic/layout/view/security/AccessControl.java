@@ -19,8 +19,8 @@ import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.tool.boundsec.CommandGroupReference;
 
 /**
- * The access check of a UI unit (navigation item, sidebar group, tab, accordion section, tile):
- * which operation the user needs on which object to see the content of the unit.
+ * The access check of a UI unit (navigation item, sidebar group, tab, accordion section, side rail
+ * section, tile): which operation the user needs on which object to see the content of the unit.
  *
  * <p>
  * Authored as {@code <access-control operation="..."/>} in the unit. The grants deciding the

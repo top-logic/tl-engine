@@ -15,6 +15,7 @@ import junit.framework.TestCase;
 import com.top_logic.basic.json.JSON;
 import com.top_logic.layout.DisplayUnit;
 import com.top_logic.layout.react.DefaultReactContext;
+import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.common.BadgeDisplay;
@@ -26,6 +27,7 @@ import com.top_logic.layout.react.control.overlay.ReactDrawerControl;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.state.SideRailState;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
+import com.top_logic.util.error.TopLogicException;
 import com.top_logic.layout.structure.OrientationAware.Orientation;
 
 /**
@@ -186,6 +188,56 @@ public class TestReactSideRailControl extends TestCase {
 
 		rail.setBadge(SOURCES, count("99+"));
 		assertEquals("An overflow counts one more than the largest count with digits.", 99, _unseen);
+	}
+
+	/**
+	 * A withheld badge is neither shown nor counted, also while its section is displayed; what was seen
+	 * of it before is still seen when it is shown again.
+	 */
+	public void testWithheldBadge() {
+		ReactSideRailControl rail = rail(true, Set.of(TASKS));
+		rail.setBadge(TASKS, count("4"));
+		assertEquals(0, _unseen);
+
+		rail.setBadgeWithheld(TASKS, true);
+		rail.setBadge(TASKS, count("6"));
+		rail.setOpen(false);
+		assertEquals(0, _unseen);
+		assertFalse(state(rail).toString().contains("content=6"));
+
+		rail.setBadgeWithheld(TASKS, false);
+		assertEquals("Two more than were seen.", 2, _unseen);
+		assertTrue(state(rail).toString().contains("content=6"));
+	}
+
+	/**
+	 * A hidden section is refused by the commands of the strip and of its header, and by
+	 * {@link ReactSideRailControl#reveal(String)}.
+	 */
+	public void testHiddenSectionIsRefused() {
+		ReactSideRailControl rail = rail(false, Set.of());
+		rail.setHidden(SOURCES, true);
+
+		assertRefused(() -> show(rail, SOURCES));
+		assertRefused(() -> body(rail).executeCommand(ReactSideRailControl.TOGGLE_SECTION_COMMAND,
+			Map.of(ReactSideRailControl.NAME_ARG, SOURCES)));
+		assertRefused(() -> rail.reveal(SOURCES));
+		assertFalse(rail.isOpen());
+		assertFalse(rail.isExpanded(SOURCES));
+
+		rail.setHidden(SOURCES, false);
+		show(rail, SOURCES);
+		assertTrue(rail.isOpen());
+	}
+
+	private static void assertRefused(Runnable command) {
+		try {
+			command.run();
+		} catch (TopLogicException ex) {
+			assertEquals(I18NConstants.ERROR_NAVIGATION_NOT_AVAILABLE, ex.getErrorKey());
+			return;
+		}
+		fail("A hidden section must be refused.");
 	}
 
 	/**

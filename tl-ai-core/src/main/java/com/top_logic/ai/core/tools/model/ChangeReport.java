@@ -446,7 +446,7 @@ public final class ChangeReport {
 				}
 				values.add(part.getName() + " " + before + " -> " + after);
 			}
-			return ReadFilter.identityJson(object) + ": " + String.join("; ", values);
+			return ReadFilter.json(filter.disclose(object)) + ": " + String.join("; ", values);
 		} catch (RuntimeException ex) {
 			return "changed " + ReadFilter.idOf(object);
 		}

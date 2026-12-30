@@ -115,6 +115,20 @@ public class SecDemoObjectEditTest extends SecDemoPersonaTest {
 		}
 	}
 
+	/** The refusal to clear the title of a ticket names the ticket by the title it keeps. */
+	public void testATicketIsNamedByItsTitleWhenItsRemovalIsRefused() {
+		TLObject ticket = ticketOf(ALPHA);
+		Object title = ticket.tValue(part("pm:Ticket#title"));
+
+		Turn turn = runAs(ANNA, UPDATE, "{\"id\": \"" + ReadFilter.idOf(ticket) + "\", \"values\": {\"title\": null}}");
+
+		assertTrue(turn.answer(), turn.failed());
+		String reasons = turn.answer().substring(turn.answer().indexOf("\"reasons\":"));
+		assertTrue(turn.answer(), reasons.contains("\"_display\":\"" + title + "\""));
+		assertTrue(turn.answer(), reasons.substring(reasons.indexOf("\"text\":")).contains(String.valueOf(title)));
+		assertEquals(title, ticket.tValue(part("pm:Ticket#title")));
+	}
+
 	/** The same partner is refused the ticket of a project she does not partner on, and it stays. */
 	public void testAPartnerIsRefusedAnotherProjectsTicket() {
 		TLObject ticket = ticketOf(BETA);

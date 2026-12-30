@@ -101,6 +101,39 @@
 				</property>
 			</attributes>
 		</class>
+		<!-- For TestModelReactions: the label is the title, which may be emptied only at a note. -->
+		<class name="Note">
+			<annotations>
+				<label>
+					<label-provider without-security="true">
+						<get-label>note -&gt; $note.get(`test.reactions:Note#title`)</get-label>
+					</label-provider>
+				</label>
+			</annotations>
+			<attributes>
+				<property name="title"
+					type="tl.core:String"
+				/>
+				<property name="text"
+					type="tl.core:String"
+				/>
+			</attributes>
+		</class>
+		<class name="Memo">
+			<annotations>
+				<label>
+					<label-provider without-security="true">
+						<get-label>memo -&gt; $memo.get(`test.reactions:Memo#title`)</get-label>
+					</label-provider>
+				</label>
+			</annotations>
+			<attributes>
+				<property name="title"
+					mandatory="true"
+					type="tl.core:String"
+				/>
+			</attributes>
+		</class>
 		<class name="Letter">
 			<attributes>
 				<property name="name"

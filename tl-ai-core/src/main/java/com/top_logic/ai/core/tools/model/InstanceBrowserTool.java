@@ -27,7 +27,6 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.meta.MetaElementUtil;
-import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.model.ModelKind;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModule;
@@ -255,7 +254,7 @@ public class InstanceBrowserTool {
 			ReadFilter.shown(instance);
 			InstanceEntry entry = InstanceEntry.create()
 				.setId(ReadFilter.idOf(instance))
-				.setLabel(MetaLabelProvider.INSTANCE.getLabel(instance));
+				.setLabel(readFilter.labelOf(instance));
 			TLStructuredType instanceType = instance.tType();
 			if (instanceType != null) {
 				entry.setType(TLModelUtil.qualifiedName(instanceType));

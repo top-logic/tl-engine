@@ -33,6 +33,7 @@ import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.ai.core.tools.DiscoverScenario;
 import com.top_logic.ai.core.tools.ToolCatalog;
 import com.top_logic.ai.core.tools.script.ChangeDataTool;
+import com.top_logic.ai.core.tools.script.QueryTool;
 import com.top_logic.ai.core.tools.text.TextEditTool;
 import com.top_logic.ai.tool.api.ToolResult;
 import com.top_logic.basic.ExceptionUtil;
@@ -43,6 +44,7 @@ import com.top_logic.knowledge.service.FailedTransactionException;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.PersonManager;
+import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
@@ -72,6 +74,12 @@ public class TestModelReactions extends BasicTestCase {
 	private static final String CASE = MODULE + "Case";
 
 	private static final String SECRET = MODULE + "Secret";
+
+	/** Its label is its title, which may be empty. */
+	private static final String NOTE = MODULE + "Note";
+
+	/** Its label is its title, which is mandatory. */
+	private static final String MEMO = MODULE + "Memo";
 
 	/** The name of the object that the run may not see. */
 	private static final String SECRET_NAME = "confidential-merger";
@@ -496,6 +504,74 @@ public class TestModelReactions extends BasicTestCase {
 		}
 	}
 
+	/** The refusal to empty the attribute that is the label names the object by its stored label. */
+	public void testARefusedObjectWithoutLabelIsNamedByItsFormerLabel() {
+		TLObject memo = newObject(MEMO, "title", "former title");
+		String script = resolve(memo) + ".set(`" + MEMO + "#title`, null)";
+
+		for (String answer : List.of(
+			answer(() -> _script.changeData(script, true, all())),
+			answer(() -> _script.changeData(script, false, all())),
+			answer(() -> _objects.updateObject(id(memo), values("title", null), all())))) {
+			assertContains("\"_display\":\"former title\"", answer);
+			assertFalse(answer, answer.contains("\"_display\":\"\""));
+			String reason = answer.substring(answer.indexOf("\"text\":"));
+			assertContains("former title", reason.substring(0, reason.indexOf('}')));
+		}
+	}
+
+	/** The message of the commit names the object by its stored label, too. */
+	public void testTheCommitNamesAnObjectWithoutLabelByItsFormerLabel() {
+		TLObject memo = newObject(MEMO, "title", "former title");
+		String answer = answer(() -> {
+			memo.tUpdateByName("title", null);
+			return ToolResult.of("not refused");
+		});
+		assertContains("former title", answer);
+		assertEquals("former title", memo.tValueByName("title"));
+	}
+
+	/** An object without label is named by its former label in the report, then by type and identifier. */
+	public void testAnObjectWithoutLabelIsNamed() {
+		TLObject note = newObject(NOTE, "title", "former title");
+		String script = resolve(note) + ".set(`" + NOTE + "#title`, null)";
+		String byId = "\"_display\":\"" + NOTE + " " + id(note) + "\"";
+
+		for (boolean dry : new boolean[] { true, false }) {
+			assertContains("\"_display\":\"former title\"", answer(() -> _script.changeData(script, dry, all())));
+		}
+
+		assertContains(byId, new QueryTool().query(resolve(note), all()));
+		assertContains(byId, new InstanceBrowserTool().listInstances(MODULE.replace(":", ""), "Note", null, null, null,
+			all()));
+		assertContains(byId, answer(() -> _objects.updateObject(id(note), values("text", "changed"), all())));
+		String created = answer(() -> _script.changeData("new(`" + NOTE + "`)", false, all()));
+		assertContains("\"_display\":\"" + NOTE + " GenericObject:", created);
+	}
+
+	/** A former label is not shown to a run that could not see the object with it. */
+	public void testAFormerLabelIsShownOnlyToWhoCouldSeeIt() {
+		TLObject note = newObject(NOTE, "title", "former title");
+		ModelSecurity onlyWithoutTitle = (ModelSecurity) Proxy.newProxyInstance(TestModelReactions.class.getClassLoader(),
+			new Class<?>[] { ModelSecurity.class },
+			(proxy, method, arguments) -> {
+				if (method.getName().equals("canDiscover") && arguments[0] == note) {
+					return Boolean.valueOf(note.tValueByName("title") == null);
+				}
+				return method.getName().equals("canRead") && arguments.length == 2
+					? Boolean.FALSE
+					: method.invoke(ModelSecurity.UNCHECKED, arguments);
+			});
+
+		String answer = answer(() -> inTurn(() -> {
+			note.tUpdateByName("title", null);
+			return ToolResult.of(ReadFilter.forSecurity(onlyWithoutTitle).markedJson("test", note));
+		}));
+
+		assertContains("\"_display\":\"" + NOTE + " " + id(note) + "\"", answer);
+		assertFalse(answer, answer.contains("former title"));
+	}
+
 	private static TLStructuredTypePart part(TLObject object, String name) {
 		return object.tType().getPart(name);
 	}
@@ -616,6 +692,7 @@ public class TestModelReactions extends BasicTestCase {
 	/** The knowledge base, the model and real accounts: these tests work on real model objects. */
 	public static Test suite() {
 		return PersonManagerSetup.createPersonManagerSetup(
-			ServiceTestSetup.createSetup(new TestSuite(TestModelReactions.class), ModelService.Module.INSTANCE));
+			ServiceTestSetup.createSetup(new TestSuite(TestModelReactions.class), ModelService.Module.INSTANCE,
+				LabelProviderService.Module.INSTANCE));
 	}
 }

@@ -11,6 +11,7 @@ import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ComputationEx2;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.provider.FormerLabel;
 import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.model.TLModelPart;
@@ -150,6 +151,10 @@ public abstract class AbstractInstanceCheck implements InstanceCheck {
 
 	/**
 	 * A label for the given object.
+	 *
+	 * <p>
+	 * An object that lost its label by the checked change is named by its {@link FormerLabel}.
+	 * </p>
 	 */
 	protected Object label(TLObject object) {
 		// The LabelProviderService is not started when the system boots and the first checks
@@ -159,6 +164,10 @@ public abstract class AbstractInstanceCheck implements InstanceCheck {
 			String label = MetaLabelProvider.INSTANCE.getLabel(object);
 			if (label == null || label.isEmpty()) {
 				if (object != null) {
+					String former = FormerLabel.get(object, stored -> asUser(() -> DiscoverRight.isDiscoverable(stored)));
+					if (former != null) {
+						return former;
+					}
 					return I18NConstants.OBJECT_WITHOUT_NAME__TYPE.fill(object.tType());
 				}
 			}

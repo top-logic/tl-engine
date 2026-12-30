@@ -1,6 +1,6 @@
 import {
   React, CMD_COMMIT, useTLState, useTLCommand, useTLUpload, useTLFieldValue, useUncontrolledFieldSync,
-  rootClassName, fieldInputId, useFieldLabelProps,
+  rootClassName, fieldInputId, useFieldLabelProps, isRepeatedClick,
 } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import { useEditor, EditorContent } from '@tiptap/react';
@@ -376,6 +376,9 @@ const TLWysiwygEditor: React.FC<TLCellProps> = ({ controlId }) => {
       return;
     }
     e.preventDefault();
+    if (isRepeatedClick(e)) {
+      return;
+    }
     followLink(anchor.getAttribute('href') || '');
   }, [followLink]);
 

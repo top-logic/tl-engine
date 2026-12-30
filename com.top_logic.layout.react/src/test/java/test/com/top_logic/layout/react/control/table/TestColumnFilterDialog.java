@@ -8,6 +8,7 @@ package test.com.top_logic.layout.react.control.table;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -40,6 +41,8 @@ import com.top_logic.layout.react.control.form.ReactFormFieldControl;
 import com.top_logic.layout.react.control.form.ReactSelectFormFieldControl;
 import com.top_logic.layout.react.control.form.ReactTextInputControl;
 import com.top_logic.layout.react.control.layout.LabelPosition;
+import com.top_logic.layout.react.control.layout.ReactStackControl;
+import com.top_logic.layout.react.control.layout.ReactStackControl.StackAlign;
 import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
 import com.top_logic.layout.react.control.overlay.DialogHandle;
 import com.top_logic.layout.react.control.overlay.DialogManager;
@@ -242,6 +245,22 @@ public class TestColumnFilterDialog extends TestCase {
 		assertEquals(2, contexts.size());
 		for (ReactContext context : contexts) {
 			assertFalse(context.getObjectNavigator().canShow("Bern"));
+		}
+	}
+
+	/**
+	 * A flag of the filter - "Yes", "No", "Invert" - has its label beside its box, as a value of the
+	 * column has.
+	 */
+	public void testFlagIsLabelledAsAValue() {
+		ColumnFilterDialog dialog = dialog(view(10), FLAG, null);
+		List<ReactFormFieldChromeControl> flags = all(dialog.body(), ReactFormFieldChromeControl.class).stream()
+			.filter(chrome -> chrome.getField() instanceof ReactCheckboxControl).toList();
+		assertFalse(flags.isEmpty());
+		for (ReactFormFieldChromeControl flag : flags) {
+			Map<?, ?> chrome = state(flag);
+			assertEquals(LabelPosition.HIDDEN.getExternalName(), chrome.get(FormFieldState.LABEL_POSITION__PROP));
+			assertEquals(List.of(chrome.get(FormFieldState.LABEL__PROP)), texts((ReactControl) flag.getField()));
 		}
 	}
 
@@ -625,12 +644,13 @@ public class TestColumnFilterDialog extends TestCase {
 		kinds.executeCommand(ReactFormFieldControl.CMD_VALUE_CHANGED, Map.of(FieldValueArguments.VALUE, List.of(id)));
 	}
 
-	/** The fields of the value rows: a checkbox named by a hidden label. */
+	/** The fields of the value rows: the box in front of the count, both at the same line of text. */
 	private static List<ReactFormFieldChromeControl> checkFields(ReactControl root) {
 		List<ReactFormFieldChromeControl> result = new ArrayList<>();
-		for (ReactFormFieldChromeControl chrome : all(root, ReactFormFieldChromeControl.class)) {
-			if (chrome.getField() instanceof ReactCheckboxControl
-				&& LabelPosition.HIDDEN.getExternalName().equals(state(chrome).get(FormFieldState.LABEL_POSITION__PROP))) {
+		for (ReactStackControl row : all(root, ReactStackControl.class)) {
+			Iterator<? extends ReactControl> parts = row.displayedChildren().iterator();
+			if (parts.hasNext() && parts.next() instanceof ReactFormFieldChromeControl chrome) {
+				assertEquals(StackAlign.BASELINE.getExternalName(), state(row).get("align"));
 				result.add(chrome);
 			}
 		}

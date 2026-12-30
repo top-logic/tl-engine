@@ -378,7 +378,7 @@ describe('the TopLogic drawing of the parts', () => {
     const box = screen.getByRole('checkbox', { name: 'Name' });
     expect(box.className).toBe('tl-checkbox');
     const label = box.closest('label')!;
-    expect(label.className).toBe('tl-choice tl-type-body x');
+    expect(label.className).toBe('tl-choice tl-choice--wrap tl-type-body x');
     await userEvent.click(screen.getByText('Name'));
     expect(onChange.mock.calls).toEqual([[false]]);
   });

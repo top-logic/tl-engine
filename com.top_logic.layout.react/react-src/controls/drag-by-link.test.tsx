@@ -2,7 +2,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 
 // Grabbing a row or a card at the link of an object displayed in it drags the row or the card, and a
-// click on the link still follows it.
+// click on the link still follows it - and does nothing else, whatever key is held.
 
 vi.mock('../bridge/sse-client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../bridge/sse-client')>()),
@@ -14,10 +14,12 @@ vi.mock('../bridge/sse-client', async (importOriginal) => ({
 // The bridge first, as the page loads it, so that the modules it imports see the mocked SSE client.
 import { MOUNT_ATTRIBUTE, findMountPoint, mount, unmount } from '../bridge/tl-react-bridge';
 import { register, registerPart } from 'tl-react-bridge';
+import TLCheckbox from './TLCheckbox';
 import TLDataGrid from './TLDataGrid';
 import TLLink from './TLLink';
 import TLResourceCell from './TLResourceCell';
 import TLTableView from './TLTableView';
+import TLTreeView from './TLTreeView';
 import ButtonPart from './button/ButtonPart';
 import DisclosureTogglePart from './button/DisclosureTogglePart';
 import MenuTriggerPart from './button/MenuTriggerPart';
@@ -59,10 +61,13 @@ beforeAll(() => {
   registerPart('FieldValue', FieldValuePart);
   registerPart('TextInput', TextInputPart);
   registerPart('Skeleton', SkeletonPart);
+  registerPart('ProgressBar', () => null);
   register('TLResourceCell', TLResourceCell);
   register('TLLink', TLLink);
   register('TLTableView', TLTableView);
   register('TLDataGrid', TLDataGrid);
+  register('TLTreeView', TLTreeView);
+  register('TLCheckbox', TLCheckbox);
 });
 
 afterEach(() => {
@@ -81,7 +86,9 @@ function mountControl(module: string, state: Record<string, unknown>, parent: El
   });
   vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
     const body = JSON.parse(String(init?.body ?? '{}'));
-    sent.push({ controlId: body.controlId, command: body.command });
+    if (body.command !== undefined) {
+      sent.push({ controlId: body.controlId, command: body.command });
+    }
     return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });
   }));
   const element = document.createElement('div');
@@ -101,13 +108,22 @@ const addressLink = () => ({
 });
 
 /** A table of draggable rows with the given control in its only cell. */
-function mountTable(cell: object): void {
+function mountTable(cell: object, state: object = {}): void {
   mountControl('TLTableView', {
     columns: [{ name: 'object', label: 'Object', width: 100, sortable: false }],
     rows: [{ id: 'r0', index: 0, cells: { object: cell } }],
     totalRowCount: 1,
     viewportStart: 0,
     dragEnabled: true,
+    ...state,
+  });
+}
+
+/** A tree with the given control as the content of its only node. */
+function mountTree(content: object): void {
+  mountControl('TLTreeView', {
+    nodes: [{ id: 'n0', depth: 0, expandable: false, expanded: false, leaf: true, loading: false, selected: false, content }],
+    selectionMode: 'multi',
   });
 }
 
@@ -192,5 +208,88 @@ describe('grabbing a link in a draggable element', () => {
     });
 
     expect(sent).toContainEqual({ controlId: LINK_ID, command: CMD_GOTO });
+  });
+});
+
+/** Clicks as a browser does: focus by the press, then a click per count, then the double click. */
+async function click(element: Element, count: number, keys: MouseEventInit = {}): Promise<void> {
+  const init = { bubbles: true, cancelable: true, ...keys };
+  await act(async () => {
+    for (let detail = 1; detail <= count; detail++) {
+      element.dispatchEvent(new MouseEvent('mousedown', { ...init, detail }));
+      element.dispatchEvent(new MouseEvent('mouseup', { ...init, detail }));
+      element.dispatchEvent(new MouseEvent('click', { ...init, detail }));
+    }
+    if (count > 1) {
+      element.dispatchEvent(new MouseEvent('dblclick', { ...init, detail: count }));
+    }
+  });
+}
+
+describe('a click on a link', () => {
+  const places = [
+    ['the row of a table', () => mountTable(objectLink(), { selectionMode: 'multi' })],
+    ['the node of a tree', () => mountTree(objectLink())],
+  ] as const;
+
+  for (const [place, show] of places) {
+    it.each([['Ctrl', { ctrlKey: true }], ['Shift', { shiftKey: true }], ['no key', {}]])(
+      `in ${place} with %s held follows the link alone`, async (_key, keys) => {
+        show();
+        await click(link(), 1, keys);
+        expect(sent).toEqual([{ controlId: LINK_ID, command: CMD_GOTO }]);
+      });
+
+    it(`in ${place} is followed once by a double click`, async () => {
+      show();
+      await click(link(), 2);
+      expect(sent).toEqual([{ controlId: LINK_ID, command: CMD_GOTO }]);
+    });
+  }
+
+  it('with an address and Ctrl held is left to the browser', async () => {
+    mountTable(addressLink(), { selectionMode: 'multi' });
+    let prevented = true;
+    const observe = (event: Event) => {
+      prevented = event.defaultPrevented;
+      // jsdom follows no link.
+      event.preventDefault();
+    };
+    window.addEventListener('click', observe);
+    await click(link(), 1, { ctrlKey: true });
+    window.removeEventListener('click', observe);
+
+    expect(prevented).toBe(false);
+    expect(sent).toEqual([]);
+  });
+
+  it('selects the row of a table that selects on focus only when the link is reached by the keyboard', async () => {
+    mountTable(objectLink(), { selectOnEditorFocus: true });
+    const matches = Element.prototype.matches;
+    let keyboard = false;
+    vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, selector: string) {
+      return selector === ':focus-visible' ? keyboard : matches.call(this, selector);
+    });
+
+    act(() => link().focus());
+    expect(sent).toEqual([]);
+
+    act(() => link().blur());
+    keyboard = true;
+    await act(async () => link().focus());
+    expect(sent.map(({ command }) => command)).toEqual(['select']);
+    vi.restoreAllMocks();
+  });
+});
+
+describe('the box of a yes/no value in a cell', () => {
+  it('is named by the label of its column', () => {
+    mountTable({ controlId: LINK_ID, module: 'TLCheckbox', state: { value: true, editable: false } },
+      { columns: [{ name: 'by me', label: 'Commented by me', width: 100, sortable: true }],
+        rows: [{ id: 'r0', index: 0, cells: { 'by me': {
+          controlId: LINK_ID, module: 'TLCheckbox', state: { value: true, editable: false } } } }] });
+
+    const named = link().getAttribute('aria-labelledby')!;
+    expect(document.getElementById(named)!.textContent).toBe('Commented by me');
   });
 });

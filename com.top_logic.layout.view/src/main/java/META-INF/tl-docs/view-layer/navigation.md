@@ -241,6 +241,7 @@ The demo is the contact dialog in `com.top_logic.demo.react` (`projects/contact-
 
 - **Values offered in a column filter** are the labels of their checkboxes: a click on a name ticks the value. A control whose values have a click of their own creates them with `ReactContext.withoutObjectLinks()`, whose navigator shows nothing.
 - **Dragging**: a link is not draggable itself, so a row or card with `<drag>` is dragged also when it is grabbed at a link in it. A click follows the link. The column *Commented by* of the ticket list (`tickets.view.xml`) shows both.
+- **Selecting a row**: a click on a link in the row of a table or the node of a tree belongs to the link alone, also with Ctrl or Shift held and as a double click; it selects and opens nothing. A link to an object follows it once. It has no address of its own (`href="#"`), so Ctrl changes nothing about it: the object is shown in the same window. A link with an address (a web page, an e-mail) is left to the browser, which opens a page in a new tab. A React control asks `isLinkTarget(event.target)` of the bridge.
 
 ### Entry points
 

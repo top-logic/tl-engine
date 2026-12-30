@@ -200,7 +200,7 @@ describe('the object of a resource cell as MUI Typography', () => {
   it('follows the link of an object to the place it is displayed at', async () => {
     const sent = mountAdapter(TLResourceCell, { label: 'Projekt A', hasLink: true });
 
-    const link = screen.getByRole('button', { name: 'Projekt A' });
+    const link = screen.getByRole('link', { name: 'Projekt A' });
     expect(link).toBe(shown());
     expect(link.classList).toContain('MuiLink-root');
     await userEvent.click(link);

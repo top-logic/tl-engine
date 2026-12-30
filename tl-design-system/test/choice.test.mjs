@@ -254,6 +254,16 @@ test('die Trefferfläche ist eine Control-Höhe und folgt der Dichte', () => {
   assert.match(declarationsOf(css, '.tl-choice') ?? '', /min-height:\s*var\(--tl-size-control\)/);
 });
 
+test('eine Beschriftung mit --wrap bricht um, das Kästchen steht an ihrer ersten Zeile', () => {
+  const wrap = declarationsOf(css, '.tl-choice--wrap') ?? '';
+  assert.match(wrap, /overflow-wrap:\s*anywhere/);
+  assert.match(wrap, /max-width:\s*100%/);
+  assert.match(declarationsOf(css, '.tl-choice--wrap > :not(input)') ?? '', /min-width:\s*0/);
+  assert.match(wrap, /align-items:\s*flex-start/);
+  assert.match(declarationsOf(css, '.tl-choice--wrap:has(.tl-pill) > input') ?? '', /--tl-size-control-sm/);
+  assert.match(declarationsOf(css, '.tl-choice--wrap .tl-field-value__text') ?? '', /white-space:\s*normal/);
+});
+
 test('das Auswahl-Specimen zeigt jede Form in jedem Zustand', () => {
   const html = readComponent('choice', 'choice.spec.html');
   assert.deepEqual(specimenProblems(html), []);
@@ -274,7 +284,7 @@ test('das Auswahl-Specimen zeigt jede Form in jedem Zustand', () => {
 
 test('der Auswahl-Vertrag nennt jede Klasse und jedes Attribut', () => {
   const md = readComponent('choice', 'choice.contract.md');
-  const names = ['tl-checkbox', 'tl-checkbox--switch', 'tl-checkbox--outlined', 'tl-radio', 'tl-choice', 'tl-choice-group',
+  const names = ['tl-checkbox', 'tl-checkbox--switch', 'tl-checkbox--outlined', 'tl-radio', 'tl-choice', 'tl-choice--wrap', 'tl-choice-group',
     'tl-segmented', 'tl-segmented__label', 'tl-chip', 'tl-chip__label', 'tl-chip__toggle', 'tl-chip__remove', 'data-tl-role', 'tl-choice-group--vertical', 'aria-checked', 'aria-pressed', 'aria-invalid', 'data-tl-state', 'role="switch"', 'role="radiogroup"'];
   assert.deepEqual(missingInContract(md, names), []);
 });

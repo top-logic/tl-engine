@@ -249,6 +249,36 @@
 }
 .tl-choice[hidden] { display: none; }
 
+/* Beschriftung, die umbricht (das Kästchen mit Beschriftung): das Kästchen steht an der ersten Zeile, ein Text aus einer
+   Zeile bleibt mittig in der Control-Höhe. Die Textzeile gibt die Grundlinie, damit eine Zahl daneben an der ersten Zeile
+   steht (tl-stack--align-baseline). Ein Lesewert darin endet nicht mit Ellipse, und auch ein Wort ohne Trennstelle
+   bricht. Eine Pill bleibt einzeilig, das Kästchen steht mittig zu ihr. */
+.tl-choice--wrap {
+  box-sizing: border-box;
+  align-items: flex-start;
+  max-width: 100%;
+  padding-block: calc((var(--tl-size-control) - var(--tl-font-size-body) * var(--tl-font-line-height-body)) / 2);
+  overflow-wrap: anywhere;
+}
+.tl-choice--wrap > :not(input) {
+  align-self: baseline;
+  min-width: 0;
+}
+.tl-choice--wrap > input {
+  margin-block-start: calc((var(--tl-font-size-body) * var(--tl-font-line-height-body) - var(--tl-size-choice)) / 2);
+}
+.tl-choice--wrap:has(.tl-pill) {
+  padding-block: calc((var(--tl-size-control) - var(--tl-size-control-sm)) / 2);
+}
+.tl-choice--wrap:has(.tl-pill) > input {
+  margin-block-start: calc((var(--tl-size-control-sm) - var(--tl-size-choice)) / 2);
+}
+.tl-choice--wrap .tl-field-value { align-items: flex-start; }
+.tl-choice--wrap .tl-field-value > .tl-icon-sm {
+  margin-block-start: calc((var(--tl-font-size-body) * var(--tl-font-line-height-body) - var(--tl-size-icon-sm)) / 2);
+}
+.tl-choice--wrap .tl-field-value__text { white-space: normal; }
+
 .tl-choice:has(:disabled) {
   color: var(--tl-text-disabled);
   cursor: default;

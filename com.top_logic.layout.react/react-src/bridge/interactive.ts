@@ -47,6 +47,31 @@ export function isOperableTarget(target: EventTarget | null): boolean {
   return interactive !== null && !interactive.matches(INOPERABLE_SELECTOR);
 }
 
+/** The interactive elements that lead somewhere. */
+const LINK_SELECTOR = 'a, [role="link"]';
+
+/**
+ * Whether the given target lies on a link: the nearest {@link INTERACTIVE_SELECTOR interactive}
+ * element around the target is one.
+ *
+ * A click on a link is the link's alone, whatever key is held: with Ctrl or Shift it means a new tab
+ * or window for a link with an address, so a surrounding element does not read it as adding to a
+ * selection.
+ */
+export function isLinkTarget(target: EventTarget | null): boolean {
+  const interactive = target instanceof Element ? target.closest(INTERACTIVE_SELECTOR) : null;
+  return interactive !== null && interactive.matches(LINK_SELECTOR);
+}
+
+/**
+ * Whether the given click repeats the one before it at the same place: the second click of a
+ * double click. A link running an action follows the first one only, since the display it leads away
+ * from may be gone by then. A click by the keyboard is never a repeated one.
+ */
+export function isRepeatedClick(event: { readonly detail: number }): boolean {
+  return event.detail > 1;
+}
+
 /**
  * The states in which an interactive element accepts no input: natively disabled or read-only, or
  * marked so through ARIA - a read-only checkbox displaying a value carries `aria-readonly`, since

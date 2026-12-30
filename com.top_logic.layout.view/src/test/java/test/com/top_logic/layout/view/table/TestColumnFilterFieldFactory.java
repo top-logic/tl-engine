@@ -147,7 +147,7 @@ public class TestColumnFilterFieldFactory extends AbstractModelAccessTest {
 				stateOf(factory.valueDisplay(LINKING, PROJECTS, _project)).contains(LINK));
 
 			List<ReactControl> values = offeredValues(factory, multiple ? List.of(_project) : _project);
-			assertEquals("The project, and no value.", 2, values.size());
+			assertEquals("The project, no value, and the inversion of the filter.", 3, values.size());
 			assertTrue("Got: " + values, values.get(0) instanceof ReactDropdownSelectControl);
 			for (ReactControl value : values) {
 				assertFalse(stateOf(value), stateOf(value).contains(LINK));
@@ -167,7 +167,7 @@ public class TestColumnFilterFieldFactory extends AbstractModelAccessTest {
 		assertEquals(InputType.TEXT, ((ReactTextInputControl) display).getInputType());
 	}
 
-	/** The displays of the values the filter dialog of a column with the given cell value offers. */
+	/** The labels of the checkboxes in the filter dialog of a column with the given cell value. */
 	private static List<ReactControl> offeredValues(ColumnFilterFieldFactory factory, Object cellValue) {
 		ColumnFilter<Object> filter = OptionsColumnFilter.<Object, Object> occurring(
 			value -> value instanceof Collection<?> values ? List.copyOf(values) : List.of(value),
@@ -187,7 +187,7 @@ public class TestColumnFilterFieldFactory extends AbstractModelAccessTest {
 		return result;
 	}
 
-	/** Collects the controls labelling the checkboxes of the values. */
+	/** Collects the controls labelling the checkboxes of the dialog. */
 	private static void collectOffered(ReactControl control, List<ReactControl> result) {
 		if (control instanceof ReactCheckboxControl) {
 			result.addAll(control.displayedChildren());

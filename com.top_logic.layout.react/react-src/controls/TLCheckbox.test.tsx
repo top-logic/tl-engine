@@ -73,6 +73,11 @@ describe('a box labelled by a control', () => {
     expect(sent).toEqual([{ command: CMD_VALUE_CHANGED, args: { value: true } }]);
   });
 
+  it('has a label that wraps', () => {
+    const box = mountBox({ value: false, labelContent });
+    expect(box.closest('label')!.classList).toContain('tl-choice--wrap');
+  });
+
   it('stands alone without one', () => {
     expect(mountBox({ value: false }).closest('label')).toBeNull();
   });

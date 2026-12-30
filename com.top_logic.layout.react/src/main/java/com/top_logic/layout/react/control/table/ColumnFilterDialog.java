@@ -363,27 +363,47 @@ public class ColumnFilterDialog {
 	private void addField(ReactFormBuilder form, FilterField field) {
 		ReactControl input = fieldControl(field);
 		ReactFormFieldChromeControl chrome = form.addField(label(field.label()), input);
-		if (input instanceof ReactCheckboxControl) {
+		ReactTextControl boxLabel;
+		if (input instanceof ReactCheckboxControl box) {
 			// A checkbox reads as its own statement ("Yes", "case sensitive"), so the label belongs
-			// next to the box - above it, the two look like unrelated lines.
-			chrome.setLabelPosition(LabelPosition.AFTER);
+			// next to the box, drawn as the label of an option is.
+			boxLabel = new ReactTextControl(_context, label(field.label()));
+			labelBox(chrome, box, boxLabel);
+		} else {
+			boxLabel = null;
 		}
 		chrome.setVisible(field.isVisible());
 		FieldModel source = field.source();
 		if (source != null) {
-			follow(chrome, field, source);
+			follow(chrome, boxLabel, field, source);
 		}
+	}
+
+	/**
+	 * Displays the given control beside the given box as its label. The field around the box shows no
+	 * label of its own.
+	 */
+	private static void labelBox(ReactFormFieldChromeControl chrome, ReactCheckboxControl box, ReactControl label) {
+		box.setLabelContent(label);
+		chrome.setLabelPosition(LabelPosition.HIDDEN);
 	}
 
 	/**
 	 * Updates the label and the visibility of the given field whenever the value of the field it
 	 * {@link FilterField#source() follows} changes.
+	 *
+	 * @param boxLabel
+	 *        The label beside the box of the field, {@code null} for a field that is no box.
 	 */
-	private void follow(ReactFormFieldChromeControl chrome, FilterField field, FieldModel source) {
+	private void follow(ReactFormFieldChromeControl chrome, ReactTextControl boxLabel, FilterField field, FieldModel source) {
 		FieldModelListener listener = new FieldModelListener() {
 			@Override
 			public void onValueChanged(FieldModel model, Object oldValue, Object newValue) {
-				chrome.setLabel(label(field.label()));
+				String label = label(field.label());
+				chrome.setLabel(label);
+				if (boxLabel != null) {
+					boxLabel.setText(label);
+				}
 				chrome.setVisible(field.isVisible());
 			}
 
@@ -422,15 +442,14 @@ public class ColumnFilterDialog {
 			display = new ReactTextControl(_context, label(option.label()));
 		}
 		ReactCheckboxControl box = new ReactCheckboxControl(_context, field.model());
-		box.setLabelContent(display);
 		ReactFormFieldChromeControl check =
 			new ReactFormFieldChromeControl(_context, label(field.label()), box);
-		check.setLabelPosition(LabelPosition.HIDDEN);
+		labelBox(check, box, display);
 		List<ReactControl> parts = new ArrayList<>(List.of(check));
 		if (field.count() != null) {
 			parts.add(new ReactTextControl(_context, "(" + field.count() + ")"));
 		}
-		return new ReactStackControl(_context, StackDirection.ROW, StackGap.COMPACT, StackAlign.CENTER, false,
+		return new ReactStackControl(_context, StackDirection.ROW, StackGap.COMPACT, StackAlign.BASELINE, false,
 			parts);
 	}
 

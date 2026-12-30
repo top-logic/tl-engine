@@ -27,6 +27,7 @@ import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.DefaultContainer;
 import com.top_logic.basic.config.annotation.Format;
+import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.NonNullable;
@@ -40,11 +41,19 @@ import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelInputs;
+import com.top_logic.layout.view.channel.ChannelRef;
+import com.top_logic.layout.view.channel.ChannelRefFormat;
+import com.top_logic.layout.view.channel.InputValues;
+import com.top_logic.layout.view.channel.ItemFunction;
+import com.top_logic.layout.view.channel.Supplies;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.dnd.DeclaredDrop;
 import com.top_logic.layout.view.form.FormModel;
 import com.top_logic.layout.view.form.QueryRowSetBinding;
+import com.top_logic.layout.view.form.RowCreation;
 import com.top_logic.layout.view.form.RowEditPolicy;
+import com.top_logic.layout.view.form.RowPlace;
+import com.top_logic.layout.view.form.RowSetBinding;
 import com.top_logic.layout.view.form.RowSetTableControl;
 import com.top_logic.layout.view.model.ObservedTypes;
 import com.top_logic.layout.view.model.RowSourceObserver;
@@ -52,6 +61,7 @@ import com.top_logic.layout.view.model.TableSelectionBinding;
 import com.top_logic.layout.view.security.ModelAccessPolicy;
 import com.top_logic.layout.view.table.CellRejections;
 import com.top_logic.layout.view.table.ColumnDeclarations;
+import com.top_logic.layout.view.table.RowAsConfig;
 import com.top_logic.layout.view.table.TableDropOperationConfig;
 import com.top_logic.layout.view.table.RowClassConfig;
 import com.top_logic.layout.view.table.RowFunction;
@@ -59,11 +69,16 @@ import com.top_logic.layout.view.table.RowKeyConfig;
 import com.top_logic.layout.view.table.RowKeys;
 import com.top_logic.layout.view.table.RowRoleConfig;
 import com.top_logic.model.TLClass;
+import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredType;
+import com.top_logic.model.TLTypePart;
 import com.top_logic.model.annotate.ui.ValueColor;
+import com.top_logic.model.form.TracingScope;
 import com.top_logic.model.search.expr.SecurityFilterReport;
 import com.top_logic.model.util.TLModelPartRef;
+import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.table.GroupSpec;
 import com.top_logic.table.impl.ListRowSource;
 
@@ -115,6 +130,15 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 
 		/** Configuration name for {@link #getCreateTypeExpr()}. */
 		String CREATE_TYPE_EXPR = "create-type-expr";
+
+		/** Configuration name for {@link #getCreateContainer()}. */
+		String CREATE_CONTAINER = "create-container";
+
+		/** Configuration name for {@link #getCreateReference()}. */
+		String CREATE_REFERENCE = "create-reference";
+
+		/** Configuration name for {@link #getOnCreate()}. */
+		String ON_CREATE = "on-create";
 
 		/** Configuration name for {@link #getRowCount()}. */
 		String ROW_COUNT = "row-count";
@@ -215,6 +239,64 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 		PolymorphicConfiguration<? extends InputFunction> getCreateTypeExpr();
 
 		/**
+		 * The channel holding the object a new row is created in, together with
+		 * {@link #getCreateReference()}.
+		 *
+		 * <p>
+		 * The new row is inserted into the reference in the same transaction that stores it: when the
+		 * row is saved, or with the form the table is edited in. Adding a row is offered only while
+		 * the channel holds an object in which the user may create one. The object the channel holds
+		 * when the row is added receives the row. A row with unsaved input blocks a change of the
+		 * channel until the user has saved or discarded it.
+		 * </p>
+		 *
+		 * <p>
+		 * When unset, a new row is created without a container.
+		 * </p>
+		 */
+		@Name(CREATE_CONTAINER)
+		@Label("Container of new rows")
+		@Format(ChannelRefFormat.class)
+		ChannelRef getCreateContainer();
+
+		/**
+		 * The reference of the object in {@link #getCreateContainer()} that receives a new row, e.g.
+		 * <code>my.module:Project#tickets</code>: typically the composition the {@link #getRows()
+		 * rows} are taken from.
+		 *
+		 * <p>
+		 * An ordered reference receives the row at its end. A reference holding a single value
+		 * receives a row only while it is empty.
+		 * </p>
+		 */
+		@Name(CREATE_REFERENCE)
+		@Label("Reference for new rows")
+		TLModelPartRef getCreateReference();
+
+		/**
+		 * TL-Script expression setting initial values of a new row, before the user sees it, e.g.
+		 * <code>$row.set(`my.module:Ticket#number`, $project.get(`my.module:Project#tickets`).size() + 1)</code>.
+		 *
+		 * <p>
+		 * The table creates the object of the row, the expression only fills it: it sees the new
+		 * object, which is not stored yet, as the variable {@value RowAsConfig#DEFAULT_ROW_AS}, or by
+		 * the name the table gives it with {@value RowAsConfig#ROW_AS}, and the values of the inputs
+		 * as variables named after their channels, or by their <code>as</code> names. Other objects
+		 * are read as they are edited. The result of the expression is not used.
+		 * </p>
+		 *
+		 * <p>
+		 * The values are no input of the user: a row that is discarded loses nothing. When the
+		 * expression fails, the user is told, and no row is added. The expression runs for an added
+		 * row only; a copied row keeps the values of the row it is copied from.
+		 * </p>
+		 */
+		@Name(ON_CREATE)
+		@Label("Initialization of new rows")
+		@Supplies(value = RowAsConfig.DEFAULT_ROW_AS, renamedBy = RowAsConfig.ROW_AS)
+		PolymorphicConfiguration<? extends ItemFunction> getOnCreate();
+
+		/**
 		 * Whether the table tells below its rows how many rows it has.
 		 *
 		 * <p>
@@ -274,6 +356,12 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 	/** The compiled {@link Config#getCreateTypeExpr()}, {@code null} without one. */
 	private final InputFunction _createTypeExpr;
 
+	/** The resolved {@link Config#getCreateReference()}, {@code null} without one. */
+	private final TLReference _createReference;
+
+	/** The compiled {@link Config#getOnCreate()}, {@code null} without one. */
+	private final ItemFunction _onCreate;
+
 	/** The compiled {@link Config#getRowClass() row class function}. */
 	private final RowFunction<String> _rowClass;
 
@@ -298,11 +386,71 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 			context.error("A <table> states its create type either as a fixed type ('" + Config.CREATE_TYPE
 				+ "') or by an expression ('" + Config.CREATE_TYPE_EXPR + "'), not both.");
 		}
+		_createReference = createReference(context, config);
+		_onCreate = context.getInstance(config.getOnCreate());
+		if (_onCreate != null && config.getCreateType() == null && config.getCreateTypeExpr() == null) {
+			context.error("A <table> with '" + Config.ON_CREATE + "' creates rows only with a '" + Config.CREATE_TYPE
+				+ "' or a '" + Config.CREATE_TYPE_EXPR + "'.");
+		}
 		_rowClass = RowFunction.rowClass(context, config);
 		_rowRole = RowFunction.rowRole(context, config);
 		_rowKey = RowFunction.rowKey(context, config);
 		_drops = DeclaredDrop.compileAll(context, config.getDrops(), dropConfig -> dropConfig.getTarget().signature());
 		checkRowEdit(context, _drops);
+	}
+
+	/**
+	 * Resolves the {@link Config#getCreateReference()} and reports a configuration that cannot create
+	 * rows in it.
+	 */
+	private static TLReference createReference(InstantiationContext context, Config config) {
+		TLModelPartRef ref = config.getCreateReference();
+		if ((ref == null) != (config.getCreateContainer() == null)) {
+			context.error("A <table> creates its rows in a reference of an object only with both '"
+				+ Config.CREATE_CONTAINER + "' and '" + Config.CREATE_REFERENCE + "'.");
+			return null;
+		}
+		if (ref == null) {
+			return null;
+		}
+		if (config.getCreateType() == null && config.getCreateTypeExpr() == null) {
+			context.error("A <table> with '" + Config.CREATE_REFERENCE + "' creates rows only with a '"
+				+ Config.CREATE_TYPE + "' or a '" + Config.CREATE_TYPE_EXPR + "'.");
+			return null;
+		}
+		TLTypePart part;
+		try {
+			part = ref.resolvePart();
+		} catch (RuntimeException ex) {
+			context.error("The '" + Config.CREATE_REFERENCE + "' of a <table> does not exist: " + ref.qualifiedName(),
+				ex);
+			return null;
+		}
+		if (!(part instanceof TLReference reference)) {
+			context.error("The '" + Config.CREATE_REFERENCE + "' of a <table> is no reference: " + ref.qualifiedName());
+			return null;
+		}
+		if (reference.isDerived() || reference.isBackwards()) {
+			context.error("The '" + Config.CREATE_REFERENCE
+				+ "' of a <table> is computed and cannot receive a new row: " + ref.qualifiedName());
+			return null;
+		}
+		if (config.getCreateType() != null) {
+			TLClass createType;
+			try {
+				createType = config.getCreateType().resolveClass();
+			} catch (ConfigurationException | RuntimeException ex) {
+				context.error("The '" + Config.CREATE_TYPE + "' of a <table> cannot be resolved: "
+					+ config.getCreateType().qualifiedName(), ex);
+				return null;
+			}
+			if (!TLModelUtil.isCompatibleType(reference.getType(), createType)) {
+				context.error("The '" + Config.CREATE_REFERENCE + "' of a <table> cannot hold an object of its '"
+					+ Config.CREATE_TYPE + "' " + config.getCreateType().qualifiedName() + ": " + ref.qualifiedName());
+				return null;
+			}
+		}
+		return reference;
 	}
 
 	@Override
@@ -390,6 +538,7 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 		FormModel formModel = rowEditForm(context);
 
 		TLClass createType = createType(inputValues);
+		ViewChannel container = _createReference == null ? null : context.resolveChannel(_config.getCreateContainer());
 		List<TLStructuredType> rowTypes = resolveRowTypes(types, initialRows.rows());
 		TLStructuredType rowType = rowTypes.isEmpty() ? null : rowTypes.get(0);
 		Function<Object[], Object> rowsExecutor = _rowsExecutor;
@@ -400,7 +549,8 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 			() -> tlObjectRows(refreshRows(rowsExecutor, ChannelInputs.arguments(inputChannels), diagnosticsTarget[0])),
 			createType != null ? createType : (rowType instanceof TLClass rowClass ? rowClass : null),
 			createType == null ? List.of() : List.copyOf(ModelAccessPolicy.concreteTypes(createType)),
-			_config.getOnRemove());
+			_config.getOnRemove(),
+			() -> rowPlace(container));
 
 		RowSetTableControl control = createRowEditControl(context, formModel, binding, types, rowTypes,
 			inputChannels, _rowClass.bind(inputChannels), _rowRole.bind(inputChannels), initialGrouping());
@@ -411,6 +561,20 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 		control.setRowRefresh(args -> refreshRows(rowsExecutor, args, control),
 			ObservedTypes.resolve(_config.getObservedTypes()), inputChannels, roles.rowIndependent(),
 			roles.cellIndependent(), roles.columnOnly());
+		if (container != null) {
+			control.setCreationInputs(List.of(container));
+			if (control.getRowEdit() != null) {
+				control.getRowEdit().addInput(container);
+			}
+		}
+		if (_onCreate != null) {
+			InputValues inputs = ChannelInputs.values(_config.getInputs(), inputChannels);
+			control.setRowCreation(RowCreation.initializing((session, row) -> {
+				try (TracingScope scope = TracingScope.open(null, session.overlays())) {
+					_onCreate.apply(inputs, row);
+				}
+			}));
+		}
 		control.init();
 
 		contributeRowCommands(context, formModel, binding, control, !binding.getCreateTypes().isEmpty());
@@ -418,6 +582,30 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 			control::getExportRenderers, inputChannels);
 
 		return control;
+	}
+
+	/**
+	 * Where a row added now is created, see {@link RowSetBinding#getRowPlace(TLObject)}.
+	 *
+	 * @param containerChannel
+	 *        The channel of {@link Config#getCreateContainer()}, {@code null} for a table creating its
+	 *        rows without a container.
+	 */
+	private RowPlace rowPlace(ViewChannel containerChannel) {
+		if (containerChannel == null) {
+			return RowPlace.NONE;
+		}
+		if (!(containerChannel.get() instanceof TLObject value)) {
+			return null;
+		}
+		TLObject container = TLFormObjectBase.editedObject(value);
+		if (!container.tValid() || !TLModelUtil.isCompatibleInstance(_createReference.getOwner(), container)) {
+			return null;
+		}
+		// The type of the container may override the reference.
+		return container.tType().getPart(_createReference.getName()) instanceof TLReference reference
+			? new RowPlace(container, reference)
+			: null;
 	}
 
 	/**
@@ -431,15 +619,24 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 	 * @return The create type, {@code null} for a table offering no row creation - also where
 	 *         {@link Config#getCreateTypeExpr()} reads a value the user must not read.
 	 * @throws IllegalStateException
-	 *         If {@link Config#getCreateTypeExpr()} computes something else than a model class.
+	 *         If {@link Config#getCreateTypeExpr()} computes something else than a model class, or one
+	 *         the {@link Config#getCreateReference()} cannot hold.
 	 */
 	public TLClass createType(Object[] inputValues) {
 		if (_createTypeExpr != null) {
 			// A denied read offers no row creation (null), never another type, see
 			// InputScript.valueOrNone(...).
 			Object result = InputScript.valueOrNone(_createTypeExpr, inputValues(inputValues));
-			if (result == null || result instanceof TLClass) {
-				return (TLClass) result;
+			if (result == null) {
+				return null;
+			}
+			if (result instanceof TLClass type) {
+				if (_createReference != null && !TLModelUtil.isCompatibleType(_createReference.getType(), type)) {
+					throw new IllegalStateException("The '" + Config.CREATE_REFERENCE
+						+ "' of a <table> cannot hold an object of the type computed by its '"
+						+ Config.CREATE_TYPE_EXPR + "': " + type);
+				}
+				return type;
 			}
 			throw new IllegalStateException("The '" + Config.CREATE_TYPE_EXPR
 				+ "' of a <table> must compute a model class, got: " + result);

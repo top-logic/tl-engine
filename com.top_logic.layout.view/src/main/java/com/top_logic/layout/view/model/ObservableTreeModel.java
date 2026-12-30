@@ -1015,7 +1015,7 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 		Object newRoot = _rootFunction.apply(readChannelValues());
 		boolean rootChanged = !Objects.equals(newRoot, oldRoot.getBusinessObject());
 		TreeExpansion expansion = rootChanged ? TreeExpansion.NONE : TreeExpansion.of(oldRoot);
-		Set<Object> known = rootChanged ? Set.of() : TreeNodes.collectComputedObjects(oldRoot);
+		Set<Object> known = rootChanged ? new HashSet<>() : TreeNodes.collectComputedObjects(oldRoot);
 
 		_treeModel.removeTreeModelListener(this);
 		deregisterObjectListeners();

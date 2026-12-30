@@ -28,6 +28,10 @@ public abstract class ConfiguredTokenService<C extends ConfiguredTokenService.Co
 	public interface Config<I extends ConfiguredTokenService<?>> extends ServiceConfiguration<I> {
 		/**
 		 * Whether to report details about the lock owner in case of a lock conflict.
+		 *
+		 * <p>
+		 * A user is always told about a lock of their own.
+		 * </p>
 		 */
 		@Name("report-lock-owner-details")
 		boolean getReportLockOwnerDetails();
@@ -54,7 +58,7 @@ public abstract class ConfiguredTokenService<C extends ConfiguredTokenService.Co
 
 	@Override
 	protected TopLogicException createDetailedLockConflictError(TLObject owner, long timeout, Long nodeId) {
-		if (!getConfig().getReportLockOwnerDetails()) {
+		if (!isCurrentUser(owner) && !getConfig().getReportLockOwnerDetails()) {
 			// Ignore details.
 			return createGenericLockConflictError();
 		}

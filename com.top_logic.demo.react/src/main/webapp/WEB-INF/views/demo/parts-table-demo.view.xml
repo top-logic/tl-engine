@@ -1,0 +1,182 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The parts of an object in a <table> that edits its rows: the devices of a rack. The table names the
+	object and the reference that receive a new row with create-container and create-reference, so the
+	device added with "Add" belongs to the selected rack as soon as its row is saved: it stays in the
+	table and is selected. <on-create> presets its position with the next number of the rack.
+	
+	The table is in no form, so each row is saved on its own. The name of a device is unique in the
+	model (<unique/>): a name another device has, also one in another rack, is reported at the row, and
+	the row is not left until it is corrected or discarded.
+	
+	The table is the only editor of the devices. Below it, a form without edit mode displays the
+	selected device as it is stored, with its description in full length. The channel holds
+	a new device only once its row is saved.
+	
+	Selecting another rack while a row holds unsaved input asks whether to save or discard the row, and
+	so does the way back to the racks on a phone: list, form and table always show the same rack.
+	
+	"New rack" opens the dialog demo/create-rack.view.xml, which creates a rack together with its
+	devices.
+-->
+<view>
+	<channels>
+		<channel name="rack"
+			type="demo.racks:Rack"
+		/>
+		<channel name="device"
+			type="demo.racks:Device"
+		/>
+	</channels>
+
+	<adaptive-detail selection="rack">
+		<home-label>
+			<en>Racks</en>
+			<de>Racks</de>
+		</home-label>
+		<selector>
+			<panel>
+				<title>
+					<en>Racks</en>
+					<de>Racks</de>
+				</title>
+				<commands>
+					<generic-command
+						image="css:bi bi-plus-lg"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>New rack</en>
+							<de>Neues Rack</de>
+						</label>
+						<create-transient type="demo.racks:Rack">
+							<with-result>
+								<open-dialog
+									bind-input-to="model"
+									dialog-view="demo/create-rack.view.xml"
+								>
+									<bind
+										channel="selection"
+										to="rack"
+									/>
+								</open-dialog>
+							</with-result>
+						</create-transient>
+					</generic-command>
+				</commands>
+				<inset>
+					<text>
+						<label>
+							<en>The devices of the selected rack are edited row by row. "Add" creates a device in the rack and presets its position. The name of a device is unique: a name used twice is reported at the row.</en>
+							<de>Die Geräte des gewählten Racks werden Zeile für Zeile bearbeitet. "Hinzufügen" legt ein Gerät im Rack an und belegt seine Position vor. Der Name eines Geräts ist eindeutig: Ein doppelt vergebener Name wird an der Zeile gemeldet.</de>
+						</label>
+					</text>
+				</inset>
+				<table
+					observed-types="demo.racks:Rack"
+					personalization-key="parts-table-demo-racks"
+					selection="rack"
+					types="demo.racks:Rack"
+				>
+					<columns>
+						<column
+							attribute="name"
+							sort="ASC"
+						/>
+						<column attribute="location"/>
+					</columns>
+					<rows>all(`demo.racks:Rack`)</rows>
+				</table>
+			</panel>
+		</selector>
+		<detail>
+			<split-panel
+				orientation="vertical"
+				resizable="true"
+			>
+				<panes>
+					<pane size="25">
+						<panel>
+							<title>
+								<en>Rack</en>
+								<de>Rack</de>
+							</title>
+							<commands>
+								<generic-command
+									image="css:bi bi-trash"
+									inputs="rack"
+									placement="TOOLBAR"
+								>
+									<label>
+										<en>Delete</en>
+										<de>Löschen</de>
+									</label>
+									<confirm expr="#('Delete rack &quot;{0}&quot; with its devices?'@en, 'Rack „{0}“ mit seinen Geräten löschen?'@de).fill($rack.get(`demo.racks:Rack#name`))"/>
+									<delete-object/>
+									<write-channel name="rack"
+										clear="true"
+									/>
+								</generic-command>
+							</commands>
+							<form
+								input="rack"
+								with-inset="true"
+							>
+								<field attribute="name"/>
+								<field attribute="location"/>
+							</form>
+						</panel>
+					</pane>
+					<pane size="40">
+						<panel>
+							<title>
+								<en>Devices</en>
+								<de>Geräte</de>
+							</title>
+							<table
+								create-container="rack"
+								create-reference="demo.racks:Rack#devices"
+								create-type="demo.racks:Device"
+								inputs="rack"
+								observed-types="demo.racks:Rack,demo.racks:Device"
+								on-remove="DELETE"
+								personalization-key="parts-table-demo-devices"
+								row-edit="SELECTED"
+								selection="device"
+								types="demo.racks:Device"
+							>
+								<on-create><![CDATA[$row.set(`demo.racks:Device#position`, max(0, $rack.get(`demo.racks:Rack#devices`).map(device -> $device.get(`demo.racks:Device#position`))) + 1)]]></on-create>
+								<columns>
+									<column attribute="position"/>
+									<column attribute="name"/>
+									<column attribute="serialNumber"/>
+									<column attribute="description"/>
+								</columns>
+								<rows>if($rack == null, [], $rack.get(`demo.racks:Rack#devices`))</rows>
+							</table>
+						</panel>
+					</pane>
+					<pane size="35">
+						<panel>
+							<title>
+								<en>Selected device</en>
+								<de>Gewähltes Gerät</de>
+							</title>
+							<form
+								input="device"
+								mode-switch="false"
+								with-inset="true"
+							>
+								<field attribute="name"/>
+								<field attribute="position"/>
+								<field attribute="serialNumber"/>
+								<field attribute="description"/>
+							</form>
+						</panel>
+					</pane>
+				</panes>
+			</split-panel>
+		</detail>
+	</adaptive-detail>
+</view>

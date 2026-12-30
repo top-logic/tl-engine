@@ -5,9 +5,11 @@
  */
 package com.top_logic.layout.view.form;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -395,6 +397,11 @@ public class BufferSave {
 		completed();
 	}
 
+	/** Whether something still waits for the announced buffers, see {@link #finish()}. */
+	boolean isPending() {
+		return !_takenOut.isEmpty() || !_whenStored.isEmpty();
+	}
+
 	/** Whether every announced buffer is written. */
 	private boolean isStored() {
 		return _written.size() == _announced.size();
@@ -429,6 +436,28 @@ public class BufferSave {
 	Place place(TLObject object) {
 		readPlaces();
 		return _places.get(object);
+	}
+
+	/**
+	 * The objects holding the given one after the save, from the direct container up to the root.
+	 *
+	 * @param object
+	 *        A stored object, or the transient object of a new one.
+	 * @return The stored objects and the transient objects of new ones, no buffers. A buffer may add
+	 *         an object to one of its own parts: each container is listed once.
+	 */
+	Collection<TLObject> containers(TLObject object) {
+		Set<TLObject> result = new LinkedHashSet<>();
+		TLObject container = container(object);
+		while (container != null && result.add(container)) {
+			container = container(container);
+		}
+		return result;
+	}
+
+	private TLObject container(TLObject object) {
+		Place place = place(object);
+		return (TLObject) storedObjects(place != null ? place.container() : object.tContainer());
 	}
 
 	/**
@@ -468,6 +497,103 @@ public class BufferSave {
 			}
 		}
 		_unread.clear();
+	}
+
+	/**
+	 * The new objects a {@link #save(List) save} of the given buffers reaches, and would create.
+	 *
+	 * @param buffers
+	 *        Buffers of a root level, or originals.
+	 * @return The new objects themselves, not their buffers, compared by identity.
+	 */
+	static Set<TLObject> newObjects(List<? extends TLObject> buffers) {
+		Set<TLObject> result = Collections.newSetFromMap(new IdentityHashMap<>());
+		result.addAll(new BufferSave().reach(buffers, null, null)._newObjects);
+		return result;
+	}
+
+	/**
+	 * The new objects among the given buffers and in their compositions, at any depth: unlike
+	 * {@link #newObjects(List)}, without the ones the buffers only refer to.
+	 *
+	 * @param buffers
+	 *        Buffers of a root level, or originals.
+	 * @return The new objects themselves, not their buffers, compared by identity.
+	 */
+	static Set<TLObject> newParts(List<? extends TLObject> buffers) {
+		Set<TLObject> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+		Deque<TLObject> pending = new ArrayDeque<>(buffers);
+		while (!pending.isEmpty()) {
+			TLObject buffer = pending.pop();
+			boolean overlay = buffer instanceof TLObjectOverlay;
+			if (!(overlay || buffer.tTransient()) || !visited.add(buffer)) {
+				continue;
+			}
+			if (overlay) {
+				pending.push(((TLObjectOverlay) buffer).getBase());
+			}
+			for (TLStructuredTypePart part : EditLevel.bufferedParts(buffer)) {
+				if (part instanceof TLReference reference && reference.isComposite()) {
+					for (Object element : asCollection(buffer.tValue(part))) {
+						if (element instanceof TLObject held) {
+							pending.push(held);
+						}
+					}
+				}
+			}
+		}
+		visited.removeIf(object -> object instanceof TLObjectOverlay);
+		return visited;
+	}
+
+	/**
+	 * Makes a new object that this save does not store, and its parts, refer to the persistent objects
+	 * created by this save in place of the new objects they stand for.
+	 *
+	 * @param newObject
+	 *        The new object, which holds its values itself.
+	 * @return Gives the objects their values back, for a transaction that is not committed.
+	 */
+	Runnable referToCreated(TLObject newObject) {
+		List<Runnable> undo = new ArrayList<>();
+		if (!_created.isEmpty()) {
+			for (TLObject holder : newParts(List.of(newObject))) {
+				for (TLStructuredTypePart part : EditLevel.bufferedParts(holder)) {
+					if (!(part instanceof TLReference)) {
+						continue;
+					}
+					Object value = holder.tValue(part);
+					Object replaced = replaceCreated(value);
+					if (replaced != value) {
+						holder.tUpdate(part, replaced);
+						undo.add(() -> holder.tUpdate(part, value));
+					}
+				}
+			}
+		}
+		return () -> undo.forEach(Runnable::run);
+	}
+
+	/**
+	 * The given value with the persistent objects created by this save in place of the new ones, the
+	 * value itself if it holds none of them.
+	 */
+	private Object replaceCreated(Object value) {
+		if (value instanceof Collection<?> collection) {
+			List<Object> result = new ArrayList<>(collection.size());
+			boolean replaced = false;
+			for (Object element : collection) {
+				Object replacement = replaceCreated(element);
+				replaced |= replacement != element;
+				result.add(replacement);
+			}
+			if (!replaced) {
+				return value;
+			}
+			return collection instanceof Set<?> ? new LinkedHashSet<>(result) : result;
+		}
+		TLObject created = _created.get(value instanceof TLObjectOverlay overlay ? overlay.getBase() : value);
+		return created == null ? value : created;
 	}
 
 	/**

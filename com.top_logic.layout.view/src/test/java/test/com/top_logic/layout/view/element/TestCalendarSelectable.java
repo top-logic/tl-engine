@@ -5,6 +5,7 @@
  */
 package test.com.top_logic.layout.view.element;
 
+import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
@@ -49,8 +50,15 @@ public class TestCalendarSelectable extends AbstractSelectableTest {
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
-		register(DAY).set(new Date());
+		register(DAY).set(noon());
 		_created = register(CREATED);
+	}
+
+	/** Noon of the current day, so that an event of one hour does not reach into the next day. */
+	private static Date noon() {
+		Calendar calendar = Calendar.getInstance();
+		calendar.set(Calendar.HOUR_OF_DAY, 12);
+		return calendar.getTime();
 	}
 
 	@Override

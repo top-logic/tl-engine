@@ -416,6 +416,10 @@
 							ordered="true"
 							type="Item"
 						/>
+						<reference name="mainItem"
+							composite="true"
+							type="Item"
+						/>
 						<reference name="lockedItems"
 							composite="true"
 							multiple="true"

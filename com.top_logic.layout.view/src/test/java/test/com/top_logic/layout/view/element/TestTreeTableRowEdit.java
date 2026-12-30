@@ -28,6 +28,7 @@ import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.util.ResourcesModule;
+import com.top_logic.element.meta.MetaElementUtil;
 import com.top_logic.element.model.DynamicModelService;
 import com.top_logic.gui.ThemeFactory;
 import com.top_logic.knowledge.service.I18NConstants;
@@ -39,13 +40,16 @@ import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
 import com.top_logic.layout.react.control.table.CellControlFactory;
 import com.top_logic.layout.react.control.table.ExpandArguments;
+import com.top_logic.layout.react.control.table.SelectRowArguments;
 import com.top_logic.layout.react.control.table.SelectSubtreeArguments;
 import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.react.servlet.DeliveryScope;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.state.ChildControl;
+import com.top_logic.layout.react.window.Interaction;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
+import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.element.AbstractTableElement;
 import com.top_logic.layout.view.element.TreeStructureConfig;
@@ -58,6 +62,7 @@ import com.top_logic.layout.view.form.TLObjectOverlay;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.mig.html.layout.GlobalModelEventForwarder;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.impl.TransientObjectFactory;
 import com.top_logic.model.listen.ModelScope;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.table.CellContent;
@@ -674,6 +679,61 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 			List.of(_stepA, _substepA1, _itemA, stored, _stepB), rowKeys(table));
 		assertEquals("The saved row stays selected.", Set.of(stored), table.getTableControl().getSelectedKeys());
 		assertSame(stored, _selected.get());
+	}
+
+	/**
+	 * In a tree over an object that is not stored yet, the new rows are parts of that object at any
+	 * depth: saving the form stores none of them.
+	 */
+	public void testAddChildrenInNewObject() throws Exception {
+		becomeUser(_root);
+		TLObject draft = TransientObjectFactory.INSTANCE.createObject(type(PROJECT), null);
+		_context.resolveChannel(new ChannelRef(PROJECT_CHANNEL)).set(draft);
+		int steps = MetaElementUtil.getAllInstancesOf(type(STEP), TLObject.class).size();
+		int items = MetaElementUtil.getAllInstancesOf(type(ITEM), TLObject.class).size();
+		FormControl form = newForm(draft);
+		RowSetTableControl table = editableTable(form, RowEditPolicy.SELECTED, " on-remove='DELETE'", ADD_CHILD);
+		for (int round = 1; round <= 2; round++) {
+			assertTrue(form.enterEditMode());
+			table.getTableControl().selectRows(List.of());
+			TLObject step = table.addRowOfType(type(STEP));
+			step.tUpdateByName(NAME, "step");
+			TLObject item = table.addRowOfType(type(ITEM));
+			item.tUpdateByName(NAME, "item");
+			form.executeSave();
+
+			assertFalse(form.isEditMode());
+			List<?> draftSteps = (List<?>) draft.tValueByName(STEPS);
+			assertEquals(round, draftSteps.size());
+			for (Object draftStep : draftSteps) {
+				assertTrue(((TLObject) draftStep).tTransient());
+				TLObject draftItem = single((List<?>) ((TLObject) draftStep).tValueByName(ITEMS));
+				assertEquals("item", draftItem.tValueByName(NAME));
+			}
+			assertEquals(steps, MetaElementUtil.getAllInstancesOf(type(STEP), TLObject.class).size());
+			assertEquals(items, MetaElementUtil.getAllInstancesOf(type(ITEM), TLObject.class).size());
+		}
+	}
+
+	/**
+	 * In a tree over stored objects in a form over an object that is not stored yet, a new row, a
+	 * changed and a removed one are stored with the form.
+	 */
+	public void testStoredTreeInFormOfNewObject() throws Exception {
+		becomeUser(_root);
+		FormControl form = newForm(TransientObjectFactory.INSTANCE.createObject(type(PROJECT), null));
+		RowSetTableControl table = editableTable(form, RowEditPolicy.SELECTED, " on-remove='DELETE'", ADD_CHILD);
+		assertTrue(form.enterEditMode());
+		table.getTableControl().selectRow(_stepA);
+		table.addRowOfType(type(ITEM)).tUpdateByName(NAME, "new item");
+		table.session().findRow(_stepA).tUpdateByName(NAME, RENAMED);
+		table.removeRow(table.session().findRow(_stepB));
+		form.executeSave();
+
+		assertEquals(RENAMED, _stepA.tValueByName(NAME));
+		assertEquals(2, ((List<?>) _stepA.tValueByName(ITEMS)).size());
+		assertFalse(_stepB.tValid());
+		assertEquals(List.of(_stepA), _project.tValueByName(STEPS));
 	}
 
 	/**
@@ -1494,6 +1554,231 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 		assertEquals(List.of(), stepC.tValueByName(SUBSTEPS));
 	}
 
+	/**
+	 * In a form over an object that is not stored yet, a row moved to another parent and a removed one
+	 * are stored with the form, together with a new row.
+	 */
+	public void testMoveInFormOfNewObject() throws Exception {
+		becomeUser(_root);
+		FormControl form = newForm(TransientObjectFactory.INSTANCE.createObject(type(PROJECT), null));
+		RowSetTableControl table = sharingTable(RowEditPolicy.ALL, " on-remove='DELETE'", ADD_CHILD);
+		expand(table, _stepA);
+		expand(table, _stepB);
+		assertTrue(form.enterEditMode());
+		moveSubstep(table);
+		select(table, objects(table).indexOf(_substepA1));
+		table.addRowOfType(type(ITEM)).tUpdateByName(NAME, "new item");
+		table.removeRow(table.session().findRow(_itemA));
+		form.executeSave();
+
+		assertFalse(form.isEditMode());
+		assertTrue(_substepA1.tValid());
+		assertEquals(_stepB, _substepA1.tContainer());
+		assertEquals(List.of(), _stepA.tValueByName(SUBSTEPS));
+		assertFalse(_itemA.tValid());
+		assertEquals("new item", single((List<?>) _substepA1.tValueByName(ITEMS)).tValueByName(NAME));
+	}
+
+	/**
+	 * A new child that is removed again is not created, and one moved to another parent is created
+	 * there only.
+	 */
+	public void testNewChildRemovedOrMoved() throws Exception {
+		becomeUser(_root);
+		int count = MetaElementUtil.getAllInstancesOf(type(ITEM), TLObject.class).size();
+		FormControl form = newForm();
+		RowSetTableControl table = sharingTable(RowEditPolicy.ALL, " on-remove='DELETE'", ADD_CHILD);
+		expand(table, _stepA);
+		expand(table, _stepB);
+		assertTrue(form.enterEditMode());
+		select(table, 0);
+		TLObject removed = table.addRowOfType(type(ITEM));
+		removed.tUpdateByName(NAME, "removed");
+		select(table, 0);
+		TLObject moved = table.addRowOfType(type(ITEM));
+		moved.tUpdateByName(NAME, "moved");
+		table.removeRow(removed);
+		DeliveryScope.enter();
+		try {
+			table.session().findRow(_stepA).tUpdateByName(ITEMS, List.of(_itemA));
+			table.session().findRow(_stepB).tUpdateByName(ITEMS, List.of(moved));
+		} finally {
+			DeliveryScope.exit();
+		}
+		form.executeSave();
+
+		assertEquals(List.of(_itemA), _stepA.tValueByName(ITEMS));
+		assertEquals("moved", single((List<?>) _stepB.tValueByName(ITEMS)).tValueByName(NAME));
+		assertEquals(count + 1, MetaElementUtil.getAllInstancesOf(type(ITEM), TLObject.class).size());
+	}
+
+	/**
+	 * The parts of a row moved out of a removed one are edited further, and removing one of them
+	 * deletes it alone.
+	 */
+	public void testPartsOfMovedRow() throws Exception {
+		TLObject kept;
+		TLObject removed;
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			kept = newNamed(ITEM, "kept");
+			removed = newNamed(ITEM, "removed");
+			_substepA1.tUpdateByName(ITEMS, List.of(kept, removed));
+			tx.commit();
+		}
+		becomeUser(_root);
+		FormControl form = newForm();
+		RowSetTableControl table = sharingTable(RowEditPolicy.ALL, " on-remove='DELETE'", "");
+		expand(table, _stepA);
+		expand(table, _stepB);
+		assertTrue(form.enterEditMode());
+		moveSubstep(table);
+		table.removeRow(table.session().findRow(_stepA));
+		expand(table, _substepA1);
+		assertEquals(List.of(_stepB, _substepA1, kept, removed), objects(table));
+		table.session().findRow(kept).tUpdateByName(NAME, RENAMED);
+		table.removeRow(table.session().findRow(removed));
+		form.executeSave();
+
+		assertFalse(_stepA.tValid());
+		assertFalse(removed.tValid());
+		assertEquals(RENAMED, kept.tValueByName(NAME));
+		assertEquals(_substepA1, kept.tContainer());
+		assertEquals(_stepB, _substepA1.tContainer());
+	}
+
+	/**
+	 * Edited row by row, a child added below an object displayed at two places is selected at the
+	 * place the user works at; given up, the row selected before is selected again at its place.
+	 */
+	public void testChildAtSelectedPlaceRowByRow() throws Exception {
+		TLObject stepC;
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			stepC = newNamed(STEP, STEP_C);
+			_stepA.tUpdateByName(SUBSTEPS, List.of(stepC));
+			_stepB.tUpdateByName(PREDECESSOR, _stepA);
+			tx.commit();
+		}
+		becomeUser(_root);
+		RowSetTableControl table = tableWithChildren(childrenWithSharedSubsteps(), RowEditPolicy.SELECTED,
+			" on-remove='DELETE'", ADD_CHILD);
+		expand(table, _stepA);
+		expand(table, _stepB);
+		List<Object> before = List.of(_stepA, stepC, _itemA, _stepB, stepC);
+		assertEquals(before, objects(table));
+		interaction(() -> select(table, 4));
+		Object place = rowKeys(table).get(4);
+
+		for (boolean typed : new boolean[] { false, true }) {
+			interaction(() -> table.addRowOfType(type(ITEM)));
+			assertEquals(List.of(5), selectedRows(table));
+			TLObject added = (TLObject) rowData(table).get(5);
+			assertSame(added, table.getRowEdit().editedRow());
+			if (typed) {
+				interaction(() -> added.tUpdateByName(NAME, "given up"));
+			}
+			interaction(table.getRowEdit()::discardEditedRow);
+			assertEquals(before, objects(table));
+			assertEquals(List.of(4), selectedRows(table));
+			assertEquals(place, rowKeys(table).get(4));
+			assertSame(stepC, _selected.get());
+		}
+
+		// Another writer of the selection drops the row nothing was entered in.
+		interaction(() -> table.addRowOfType(type(ITEM)));
+		interaction(() -> _selected.set(_stepA));
+		assertNull(table.getRowEdit().editedRow());
+		assertEquals(before, objects(table));
+		assertEquals(List.of(0), selectedRows(table));
+	}
+
+	/**
+	 * Edited row by row, the edited row is not left by selecting its object at another place, neither
+	 * in the table nor through the channel; selecting another object saves it.
+	 */
+	public void testEditedRowSelectedAtOtherPlace() throws Exception {
+		shareItems();
+		becomeUser(_root);
+		RowSetTableControl table = sharingTable(RowEditPolicy.SELECTED, "", "");
+		expand(table, _stepA);
+		expand(table, _stepB);
+		assertEquals(List.of(_stepA, _substepA1, _itemA, _stepB, _itemA), objects(table));
+		interaction(() -> select(table, 4));
+		TLObject row = (TLObject) rowData(table).get(4);
+		interaction(() -> row.tUpdateByName(NAME, RENAMED));
+		assertSame(row, table.getRowEdit().editedRow());
+		interaction(() -> _selected.set(Set.of(_itemA)));
+		assertSame("Still edited.", row, table.getRowEdit().editedRow());
+		assertEquals(ITEM_A, _itemA.tValueByName(NAME));
+
+		interaction(() -> click(table, 2));
+		assertSame("Still edited.", row, table.getRowEdit().editedRow());
+		assertEquals(List.of(2), selectedRows(table));
+		assertEquals(ITEM_A, _itemA.tValueByName(NAME));
+
+		interaction(() -> _selected.set(_itemA));
+		interaction(() -> _selected.set(Set.of(_itemA)));
+		assertSame("Still edited.", row, table.getRowEdit().editedRow());
+		assertEquals(ITEM_A, _itemA.tValueByName(NAME));
+
+		interaction(() -> _selected.set(_stepB));
+		assertNull(table.getRowEdit().editedRow());
+		assertEquals(RENAMED, _itemA.tValueByName(NAME));
+		assertEquals(List.of(3), selectedRows(table));
+	}
+
+	/**
+	 * Edited row by row, a copy into the parent of the copied row is selected at the place that was
+	 * copied and counts as input; given up, the copied row is selected again at that place.
+	 */
+	public void testCopyRowByRow() throws Exception {
+		shareItems();
+		becomeUser(_root);
+		RowSetTableControl table = sharingTable(RowEditPolicy.SELECTED, "", ADD_CHILD);
+		expand(table, _stepA);
+		expand(table, _stepB);
+		// The row in A, of which the step B displays a further one.
+		interaction(() -> select(table, 2));
+		interaction(() -> table.copyRow((TLObject) rowData(table).get(2), rowKeys(table).get(2)));
+		TLObject copy = table.getRowEdit().editedRow();
+		assertNotNull(copy);
+		assertTrue("A copy is input.", table.getRowEdit().isDirty());
+		TLObject newItem = ((TLObjectOverlay) copy).getBase();
+		assertEquals(List.of(_stepA, _substepA1, _itemA, newItem, _stepB, _itemA, newItem), objects(table));
+		assertEquals(List.of(3), selectedRows(table));
+
+		interaction(table.getRowEdit()::discardEditedRow);
+		assertEquals(List.of(_stepA, _substepA1, _itemA, _stepB, _itemA), objects(table));
+		assertEquals(List.of(2), selectedRows(table));
+	}
+
+	/** Runs the given action as a request of the window does. */
+	private void interaction(Runnable action) {
+		try (Interaction interaction = _reactContext.getWindowRegistry().beginInteraction()) {
+			DeliveryScope.enter();
+			try {
+				action.run();
+			} finally {
+				DeliveryScope.exit();
+			}
+		}
+	}
+
+	/** Clicks the row with the given index. */
+	private static void click(RowSetTableControl table, int index) {
+		TableViewControl<TLObject> control = table.getTableControl();
+		control.executeClientCommand(TableViewControl.CMD_SELECT, Map.of(
+			SelectRowArguments.ROW_ID, control.rowIdAt(index),
+			SelectRowArguments.CTRL_KEY, Boolean.FALSE,
+			SelectRowArguments.SHIFT_KEY, Boolean.FALSE));
+	}
+
+	/** The {@link #CHILDREN}, with the substeps of the predecessor of a step in addition. */
+	private static String childrenWithSharedSubsteps() {
+		return CHILDREN.replace("`" + qualified(STEP) + "#" + SUBSTEPS + "`)",
+			"`" + qualified(STEP) + "#" + SUBSTEPS + "`), $node.get(`" + qualified(STEP) + "#" + PREDECESSOR
+				+ "`).get(`" + qualified(STEP) + "#" + SUBSTEPS + "`)");
+	}
+
 	/** Moves the substep of the step A below the step B, in the edited state. */
 	private void moveSubstep(RowSetTableControl table) {
 		DeliveryScope.enter();
@@ -1572,10 +1857,8 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 		}
 		becomeUser(_root);
 		FormControl form = newForm();
-		String children = CHILDREN.replace("`" + qualified(STEP) + "#" + SUBSTEPS + "`)",
-			"`" + qualified(STEP) + "#" + SUBSTEPS + "`), $node.get(`" + qualified(STEP) + "#" + PREDECESSOR
-				+ "`).get(`" + qualified(STEP) + "#" + SUBSTEPS + "`)");
-		RowSetTableControl table = tableWithChildren(children, RowEditPolicy.ALL, "", ADD_CHILD);
+		RowSetTableControl table =
+			tableWithChildren(childrenWithSharedSubsteps(), RowEditPolicy.ALL, "", ADD_CHILD);
 		assertTrue(form.enterEditMode());
 		expand(table, _stepA);
 		expand(table, _stepB);
@@ -1784,7 +2067,11 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 	}
 
 	private FormControl newForm() {
-		FormControl form = new FormControl(_reactContext, _project, "no model", NoTokenHandling.INSTANCE);
+		return newForm(_project);
+	}
+
+	private FormControl newForm(TLObject object) {
+		FormControl form = new FormControl(_reactContext, object, "no model", NoTokenHandling.INSTANCE);
 		_context.setFormModel(form);
 		return form;
 	}

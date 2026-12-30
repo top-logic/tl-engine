@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<objects>
+	<!-- Racks of the demo of a table editing the parts of an object (views/demo/parts-table-demo.view.xml): two with devices, one without. -->
+	<object id="racks-north"
+		type="demo.racks:Rack"
+	>
+		<attribute name="name"
+			value="Rack North"
+		/>
+		<attribute name="location"
+			value="Basement, room 012"
+		/>
+		<attribute name="devices">
+			<object id="racks-north-device-1"
+				type="demo.racks:Device"
+			>
+				<attribute name="position"
+					value="1"
+				/>
+				<attribute name="name"
+					value="core-switch"
+				/>
+				<attribute name="serialNumber"
+					value="SN-4711-01"
+				/>
+				<attribute name="description"
+					value="Connects all floors."
+				/>
+			</object>
+			<object id="racks-north-device-2"
+				type="demo.racks:Device"
+			>
+				<attribute name="position"
+					value="2"
+				/>
+				<attribute name="name"
+					value="mail-server"
+				/>
+				<attribute name="serialNumber"
+					value="SN-4711-02"
+				/>
+			</object>
+			<object id="racks-north-device-3"
+				type="demo.racks:Device"
+			>
+				<attribute name="position"
+					value="3"
+				/>
+				<attribute name="name"
+					value="backup-server"
+				/>
+				<attribute name="serialNumber"
+					value="SN-4711-03"
+				/>
+				<attribute name="description"
+					value="Runs every night at 2 a.m."
+				/>
+			</object>
+		</attribute>
+	</object>
+	<object id="racks-south"
+		type="demo.racks:Rack"
+	>
+		<attribute name="name"
+			value="Rack South"
+		/>
+		<attribute name="location"
+			value="Basement, room 014"
+		/>
+		<attribute name="devices">
+			<object id="racks-south-device-1"
+				type="demo.racks:Device"
+			>
+				<attribute name="position"
+					value="1"
+				/>
+				<attribute name="name"
+					value="web-server"
+				/>
+				<attribute name="serialNumber"
+					value="SN-5822-01"
+				/>
+			</object>
+			<object id="racks-south-device-2"
+				type="demo.racks:Device"
+			>
+				<attribute name="position"
+					value="2"
+				/>
+				<attribute name="name"
+					value="database-server"
+				/>
+				<attribute name="serialNumber"
+					value="SN-5822-02"
+				/>
+				<attribute name="description"
+					value="Holds the data of the web server."
+				/>
+			</object>
+		</attribute>
+	</object>
+	<object id="racks-spare"
+		type="demo.racks:Rack"
+	>
+		<attribute name="name"
+			value="Rack Spare"
+		/>
+		<attribute name="location"
+			value="Storage, room 101"
+		/>
+	</object>
+</objects>

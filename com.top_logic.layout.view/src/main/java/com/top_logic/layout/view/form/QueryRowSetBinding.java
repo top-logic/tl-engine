@@ -25,6 +25,11 @@ import com.top_logic.model.TLStructuredTypePart;
  * </p>
  *
  * <p>
+ * A new row is created without a container, unless the binding is given a {@link RowPlace} for it:
+ * then the {@link RowSetEditSession} creates it in the reference of that place.
+ * </p>
+ *
+ * <p>
  * Nothing is written back to the form object on commit; created rows are persisted and removed rows
  * deleted (with {@link com.top_logic.layout.view.form.RowSetBinding.RemoveMode#DELETE}) by the
  * {@link RowSetEditSession}'s commit, after which a re-evaluation of the query observes the
@@ -41,6 +46,18 @@ public class QueryRowSetBinding implements RowSetBinding {
 
 	private final RemoveMode _removeMode;
 
+	private final Supplier<RowPlace> _rowPlace;
+
+	/**
+	 * Creates a {@link QueryRowSetBinding} whose new rows are created without a container.
+	 *
+	 * @see #QueryRowSetBinding(Supplier, TLClass, List, RemoveMode, Supplier)
+	 */
+	public QueryRowSetBinding(Supplier<List<TLObject>> rows, TLClass rowType, List<TLClass> createTypes,
+			RemoveMode removeMode) {
+		this(rows, rowType, createTypes, removeMode, () -> RowPlace.NONE);
+	}
+
 	/**
 	 * Creates a {@link QueryRowSetBinding}.
 	 *
@@ -55,13 +72,16 @@ public class QueryRowSetBinding implements RowSetBinding {
 	 *        {@link com.top_logic.layout.view.form.RowSetBinding.RemoveMode#UNLINK} is not
 	 *        meaningful for a query (there is no membership to unlink from) and is treated like
 	 *        {@link com.top_logic.layout.view.form.RowSetBinding.RemoveMode#NONE}.
+	 * @param rowPlace
+	 *        Computes where a row added now is created, see {@link #getRowPlace(TLObject)}.
 	 */
 	public QueryRowSetBinding(Supplier<List<TLObject>> rows, TLClass rowType, List<TLClass> createTypes,
-			RemoveMode removeMode) {
+			RemoveMode removeMode, Supplier<RowPlace> rowPlace) {
 		_rows = rows;
 		_rowType = rowType;
 		_createTypes = List.copyOf(createTypes);
 		_removeMode = removeMode;
+		_rowPlace = rowPlace;
 	}
 
 	@Override
@@ -87,6 +107,11 @@ public class QueryRowSetBinding implements RowSetBinding {
 	@Override
 	public List<TLClass> getCreateTypes() {
 		return _createTypes;
+	}
+
+	@Override
+	public RowPlace getRowPlace(TLObject owner) {
+		return _rowPlace.get();
 	}
 
 	@Override

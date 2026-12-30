@@ -10,6 +10,7 @@ CONTEXT="ROOT"
 HTTP_PORT="8080"
 
 # Absolute path to data folder or a simple name to specify a Docker volume. Default: Volume '[APPNAME]'
+# Mounted at /var/lib/tomcat10/work/[CONTEXT], it holds the H2 database, the files and the in-app configuration of the application.
 FILES=""
 
 # Start the App locally.

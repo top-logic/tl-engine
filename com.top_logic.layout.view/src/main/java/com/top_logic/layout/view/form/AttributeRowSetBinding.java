@@ -193,6 +193,18 @@ public class AttributeRowSetBinding implements RowSetBinding {
 		return List.copyOf(ModelAccessPolicy.concreteTypes(rowType));
 	}
 
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * The bound reference of the owner.
+	 * </p>
+	 */
+	@Override
+	public RowPlace getRowPlace(TLObject owner) {
+		return owner != null && _part instanceof TLReference reference ? new RowPlace(owner, reference) : RowPlace.NONE;
+	}
+
 	@Override
 	public RemoveMode getRemoveMode() {
 		return isComposite() ? RemoveMode.DELETE : RemoveMode.UNLINK;

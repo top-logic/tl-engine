@@ -63,6 +63,7 @@ public class EphemeralTokenService extends ConfiguredTokenService<ConfiguredToke
 				makeSemaphore(token).add(ref);
 			}
 		}
+		notifyLocksChanged();
 	}
 
 	private String getOperation(DisplayContext context) {
@@ -137,16 +138,15 @@ public class EphemeralTokenService extends ConfiguredTokenService<ConfiguredToke
 	@Override
 	public boolean renew(Date expireDate, Collection<Token> tokens) {
 		synchronized (_monitor) {
-			if (!check(tokens)) {
-				release(tokens);
-				return false;
-			}
-
-			for (Token token : tokens) {
-				getRef(token).setTimeout(expireDate);
+			if (check(tokens)) {
+				for (Token token : tokens) {
+					getRef(token).setTimeout(expireDate);
+				}
+				return true;
 			}
 		}
-		return true;
+		release(tokens);
+		return false;
 	}
 
 	@Override
@@ -167,6 +167,7 @@ public class EphemeralTokenService extends ConfiguredTokenService<ConfiguredToke
 				}
 			}
 		}
+		notifyLocksChanged();
 	}
 
 	private TokenRef getRef(Token token) {
@@ -366,12 +367,10 @@ public class EphemeralTokenService extends ConfiguredTokenService<ConfiguredToke
 
 		public void checkLock(Token token) {
 			if (hasConflict(token)) {
-				if (getConfig().getReportLockOwnerDetails()) {
-					Iterator<TokenRef> it = _tokens.values().iterator();
-					if (it.hasNext()) {
-						TokenRef ref = it.next();
-						throw createDetailedLockConflictError(ref.getOwner(), ref.getTimeout().getTime(), null);
-					}
+				Iterator<TokenRef> it = _tokens.values().iterator();
+				if (it.hasNext()) {
+					TokenRef ref = it.next();
+					throw createDetailedLockConflictError(ref.getOwner(), ref.getTimeout().getTime(), null);
 				}
 				throw createGenericLockConflictError();
 			}

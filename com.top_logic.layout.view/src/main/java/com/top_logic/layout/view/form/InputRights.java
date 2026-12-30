@@ -187,7 +187,7 @@ final class InputRights {
 		List<TLObject> parts = objects(value);
 		List<TLObject> permitted =
 			checkMembers(overlay, composition, objects(overlay.getBaseValue(composition)), parts,
-				type -> StoreRights.createRefusal(type, stored, composition),
+				part -> StoreRights.createRefusal((TLClass) part.tType(), stored, composition),
 				true);
 		if (permitted == null) {
 			return false;
@@ -219,7 +219,7 @@ final class InputRights {
 	 * @param current
 	 *        The objects as they are edited.
 	 * @param createRefusal
-	 *        Why the user may not create an object of a type in the set, {@code null} if the user
+	 *        Why the user may not create the given new object in the set, {@code null} if the user
 	 *        may.
 	 * @param deletes
 	 *        Whether the save deletes an object removed from the set.
@@ -228,7 +228,7 @@ final class InputRights {
 	 *         meanwhile is no change either: it stays as it is, and does not come back.
 	 */
 	List<TLObject> checkMembers(TLObject holder, TLStructuredTypePart part, List<TLObject> original,
-			List<TLObject> current, Function<TLClass, ResKey> createRefusal, boolean deletes) {
+			List<TLObject> current, Function<TLObject, ResKey> createRefusal, boolean deletes) {
 		if (!TLObjectOverlay.isChange(part, existingObjects(original), existingObjects(current))) {
 			return null;
 		}
@@ -254,12 +254,12 @@ final class InputRights {
 		Set<TLObject> notCreatable = Collections.newSetFromMap(new IdentityHashMap<>());
 		for (TLObject member : current) {
 			TLObject object = TLFormObjectBase.editedObject(member);
-			if (!object.tTransient()) {
+			if (!object.tTransient() || !object.tValid()) {
 				continue;
 			}
 			TLClass type = (TLClass) object.tType();
-			if (isLost(holder, object, () -> createRefusal.apply(type) == null)) {
-				_dropped.addCreation(type, createRefusal.apply(type));
+			if (isLost(holder, object, () -> createRefusal.apply(object) == null)) {
+				_dropped.addCreation(type, createRefusal.apply(object));
 				notCreatable.add(object);
 			}
 		}

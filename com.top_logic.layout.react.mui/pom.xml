@@ -23,7 +23,7 @@
     <!--
       The JS tests mount the adapters around the real editors of these modules: they import the
       editors from the sources of the modules, and the libraries of the editors (Tiptap, Chart.js,
-      CodeMirror) resolve from the node_modules the npm install of each module fills. Depending on
+      CodeMirror) resolve from the node_modules the npm-install execution of each module fills. Depending on
       the modules builds them, and with them their node_modules, before this module.
     -->
     <dependency>
@@ -63,7 +63,7 @@
               <goal>npm</goal>
             </goals>
             <configuration>
-              <arguments>install</arguments>
+              <arguments>${tl.npm.install}</arguments>
             </configuration>
           </execution>
 

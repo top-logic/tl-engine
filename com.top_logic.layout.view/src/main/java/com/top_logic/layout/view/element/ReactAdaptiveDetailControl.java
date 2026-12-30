@@ -17,6 +17,7 @@ import java.util.function.Supplier;
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.TeardownScope;
 import com.top_logic.layout.react.control.layout.ReactPanelControl;
 import com.top_logic.layout.react.control.layout.ReactSplitPanelControl;
 import com.top_logic.layout.react.control.layout.ReactSplitPanelControl.ChildConstraint;
@@ -628,19 +629,37 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 		updateNames();
 		updateBarCommands();
 		commitUpdate(token);
-		if (oldSplit != null) {
-			ContentControls.retire(oldSplit);
-		}
-		if (oldDrawer != null) {
-			oldDrawer.setChild(null);
-			ContentControls.retire(oldDrawer);
-		}
-		if (retiredDetail != null) {
-			ContentControls.retire(retiredDetail);
-		} else if (compact && !hasSelection() && _detailControl != null) {
-			// Kept for its unsaved input only.
-			_detailControl.detach();
-		}
+		retirePresentation(oldSplit, oldDrawer, retiredDetail);
+	}
+
+	/**
+	 * Disposes what the presentation displayed now replaces.
+	 *
+	 * @param oldSplit
+	 *        The split of the presentation before, {@code null} if it had none.
+	 * @param oldDrawer
+	 *        The drawer of the presentation before, {@code null} if it had none.
+	 * @param retiredDetail
+	 *        The detail that is not needed any longer, {@code null} if it is kept.
+	 */
+	private void retirePresentation(ReactSplitPanelControl oldSplit, ReactDrawerControl oldDrawer,
+			ReactControl retiredDetail) {
+		boolean compact = _displayModel.getDisplayClass() == DisplayClass.COMPACT;
+		TeardownScope.run(() -> {
+			if (oldSplit != null) {
+				ContentControls.retire(oldSplit);
+			}
+			if (oldDrawer != null) {
+				oldDrawer.setChild(null);
+				ContentControls.retire(oldDrawer);
+			}
+			if (retiredDetail != null) {
+				ContentControls.retire(retiredDetail);
+			} else if (compact && !hasSelection() && _detailControl != null) {
+				// Kept for its unsaved input only.
+				_detailControl.detach();
+			}
+		});
 	}
 
 	/** Gives the maximized panels displayed in the given content their normal size again. */

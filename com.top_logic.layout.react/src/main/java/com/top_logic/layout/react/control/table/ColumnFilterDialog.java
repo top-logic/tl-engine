@@ -18,6 +18,7 @@ import com.top_logic.layout.form.model.SimpleSelectFieldModel;
 import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.TeardownScope;
 import com.top_logic.layout.react.control.common.ReactAlertControl;
 import com.top_logic.layout.react.control.common.ReactTextControl;
 import com.top_logic.layout.react.control.form.MappedFieldModel;
@@ -222,9 +223,7 @@ public class ColumnFilterDialog {
 		List<ReactControl> previous = new ArrayList<>(_content.displayedChildren());
 		_content.setChildren(content());
 		// The previous form is no longer displayed; the editors behind it keep what was entered.
-		for (ReactControl control : previous) {
-			control.cleanupTree();
-		}
+		TeardownScope.run(() -> previous.forEach(ReactControl::cleanupTree));
 	}
 
 	/**
@@ -269,9 +268,7 @@ public class ColumnFilterDialog {
 			public void onValueChanged(FieldModel model, Object oldValue, Object newValue) {
 				List<ReactControl> previous = new ArrayList<>(part.displayedChildren());
 				part.setChildren(controls(following(source)));
-				for (ReactControl control : previous) {
-					control.cleanupTree();
-				}
+				TeardownScope.run(() -> previous.forEach(ReactControl::cleanupTree));
 			}
 
 			@Override

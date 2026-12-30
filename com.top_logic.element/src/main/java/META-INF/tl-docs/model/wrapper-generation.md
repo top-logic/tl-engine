@@ -40,8 +40,21 @@ mvn tl:generate-java@generate-binding
 ```
 
 Further parameters: `languages` (comma separated languages of the generated resource files),
-`outputDirectory` (default: the source directory of the project), `copyrightHolder` and
-`copyrightHeader` (header of the generated files).
+`outputDirectory` (default: the source directory of the project).
+
+### The copyright header of the generated files
+
+The generated files get the `<copyright-header>` the project configures in
+`src/test/webapp/WEB-INF/conf/<projectName>.test.config.xml`, with the current year in place of
+`{year}`. The tests of the project check the same header, so there is one place to maintain it. The
+header is used for each start of the generator, also for the launch configuration *Generate*. A
+project that configures no header gets files without one.
+
+The goal has two parameters for another header; they win over the test configuration:
+
+- `copyrightHeader`: the text of the header, also with `{year}` in place of the year.
+- `copyrightHolder`: the name for the header `Copyright (c) {year} <name>. All Rights Reserved`. Use
+  it in a project that checks a `<copyright-pattern>`.
 
 ## What is generated
 

@@ -319,11 +319,9 @@ public class ReactViewComponent extends LayoutComponent implements ControlRepres
 			}
 			// The registry closed the window or asked for it to be rebuilt, e.g. because the personal
 			// configuration the tree was built from was discarded: build it anew, as a React page does.
-			if (!_root.isDisposed()) {
-				_root.detach();
-				_root.cleanupTree();
-			}
+			ReactControl outdated = _root;
 			_root = null;
+			outdated.cleanupTree();
 		}
 
 		// The classic window's name, which every React request of the tree carries: its sub-session
@@ -399,7 +397,6 @@ public class ReactViewComponent extends LayoutComponent implements ControlRepres
 	private static void releaseReplacedTree(WindowEntry windowEntry) {
 		ReactControl replaced = windowEntry.getRootControl();
 		if (replaced != null && !replaced.isDisposed()) {
-			replaced.detach();
 			replaced.cleanupTree();
 		}
 	}

@@ -5,6 +5,8 @@
  */
 package com.top_logic.basic.core.workspace;
 
+import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -17,6 +19,8 @@ import java.util.stream.Collectors;
 
 import org.apache.maven.model.Dependency;
 import org.apache.maven.model.Model;
+import org.apache.maven.model.Parent;
+import org.apache.maven.model.io.DefaultModelReader;
 
 /**
  * Algorithm creating a build path order from the dependencies of a Maven project.
@@ -26,6 +30,9 @@ import org.apache.maven.model.Model;
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
 public class DependencyResolver {
+
+	/** Name of the Maven project descriptor in the directory of a module. */
+	public static final String POM_FILE = "pom.xml";
 
 	private Map<String, List<String>> _dependenciesById = new LinkedHashMap<>();
 
@@ -109,12 +116,28 @@ public class DependencyResolver {
 		return groupId;
 	}
 
-	private String groupId(Model projectModel) {
+	/**
+	 * The Maven group of the module in the given directory.
+	 * 
+	 * @param moduleDir
+	 *        The directory with the {@link #POM_FILE} of the module.
+	 * @return <code>null</code>, if there is no POM, or it does not name a group.
+	 */
+	public static String groupId(File moduleDir) throws IOException {
+		File pomFile = new File(moduleDir, POM_FILE);
+		if (!pomFile.exists()) {
+			return null;
+		}
+		return groupId(new DefaultModelReader().read(pomFile, Collections.emptyMap()));
+	}
+
+	private static String groupId(Model projectModel) {
 		String groupId = projectModel.getGroupId();
 		if (groupId != null) {
 			return groupId;
 		}
-		return projectModel.getParent().getGroupId();
+		Parent parent = projectModel.getParent();
+		return parent == null ? null : parent.getGroupId();
 	}
 
 	private String id(String groupId, String artifactId) {

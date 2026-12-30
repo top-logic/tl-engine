@@ -20,6 +20,7 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.basic.ThemeImage;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.TeardownScope;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.control.layout.ReactStackControl;
 import com.top_logic.layout.react.control.layout.ReactStackControl.StackAlign;
@@ -117,9 +118,11 @@ public class SecondFactorChoiceElement implements UIElement {
 			}
 		}
 		stack.setChildren(buttons);
-		for (ReactControl button : previous) {
-			button.cleanupTree();
-		}
+		TeardownScope.run(() -> {
+			for (ReactControl button : previous) {
+				button.cleanupTree();
+			}
+		});
 	}
 
 	private static ReactButtonControl createButton(ViewContext context, SecondFactorStep step, Person account,

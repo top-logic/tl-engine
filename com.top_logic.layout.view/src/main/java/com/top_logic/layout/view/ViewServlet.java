@@ -535,8 +535,7 @@ public class ViewServlet extends TopLogicServlet {
 			if (displayed != null) {
 				// The old tree is never rendered again, so release the model listeners its controls
 				// hold.
-				displayed.detach();
-				displayed.cleanupTree();
+				disposeReplaced(displayed, windowName);
 			}
 
 			ReactContext baseContext = new DefaultReactContext(
@@ -627,8 +626,7 @@ public class ViewServlet extends TopLogicServlet {
 			// Another view, a view file edited in the meantime, a language or a user the tree was not
 			// built for, or a rebuild asked for because what the tree was built from is gone: the old tree is
 			// never rendered again, so release the model listeners its controls hold.
-			displayed.detach();
-			displayed.cleanupTree();
+			disposeReplaced(displayed, windowName);
 		}
 
 		ReactContext baseContext = new DefaultReactContext(
@@ -727,6 +725,19 @@ public class ViewServlet extends TopLogicServlet {
 		});
 		renderKept(request, response, displayed, sseQueue, address, refusal);
 		return true;
+	}
+
+	/**
+	 * Disposes the tree the given window displayed before. A failure is logged and does not keep the
+	 * page replacing the tree from being rendered.
+	 */
+	private static void disposeReplaced(ReactControl displayed, String windowName) {
+		try {
+			displayed.cleanupTree();
+		} catch (RuntimeException | Error ex) {
+			Logger.error("Failed to dispose the replaced content of window '" + windowName + "'.", ex,
+				ViewServlet.class);
+		}
 	}
 
 	/**

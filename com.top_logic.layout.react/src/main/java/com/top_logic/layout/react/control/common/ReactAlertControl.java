@@ -14,6 +14,7 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.ReactImages;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.TeardownScope;
 import com.top_logic.layout.react.control.button.ButtonAction;
 import com.top_logic.layout.react.control.overlay.DismissArguments;
 import com.top_logic.layout.react.control.overlay.ReactSnackbarControl.Variant;
@@ -175,11 +176,13 @@ public class ReactAlertControl extends ReactControl {
 		List<ReactControl> previous = actions();
 		List<ReactControl> current = List.copyOf(actions);
 		putState(AlertState.ACTIONS__PROP, current);
-		for (ReactControl old : previous) {
-			if (!current.contains(old)) {
-				old.cleanupTree();
+		TeardownScope.run(() -> {
+			for (ReactControl old : previous) {
+				if (!current.contains(old)) {
+					old.cleanupTree();
+				}
 			}
-		}
+		});
 	}
 
 	/**

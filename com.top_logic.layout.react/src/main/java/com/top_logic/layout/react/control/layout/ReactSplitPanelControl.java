@@ -18,6 +18,7 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactParam;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.TeardownScope;
 import com.top_logic.layout.responsive.DisplayClass;
 import com.top_logic.layout.responsive.DisplayClassModel;
 import com.top_logic.layout.responsive.DisplayClassModel.DisplayClassListener;
@@ -346,11 +347,14 @@ public class ReactSplitPanelControl extends ReactControl implements CollapsibleC
 	public void removeChild(int index) {
 		ReactControl removed = releaseChild(index);
 
-		// No longer displayed, so its contributions to the surroundings are withdrawn before disposal.
-		removed.detach();
+		TeardownScope.run(() -> {
+			// No longer displayed, so its contributions to the surroundings are withdrawn before
+			// disposal.
+			removed.detach();
 
-		// Unregister removed child and its subtree from SSE.
-		removed.cleanupTree();
+			// Unregister removed child and its subtree from SSE.
+			removed.cleanupTree();
+		});
 	}
 
 	/**

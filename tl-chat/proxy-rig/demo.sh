@@ -91,7 +91,7 @@ cmd_start() {
   while [ $# -gt 0 ]; do
     case "$1" in --mode) MODE=$2; shift 2;; --profile) profile=$2; shift 2;; *) echo "unknown: $1"; exit 1;; esac
   done
-  [ -d "$RIG/node_modules/playwright-core" ] || (cd "$RIG" && npm install --silent)
+  [ -d "$RIG/node_modules/playwright-core" ] || (cd "$RIG" && npm ci --silent)
   if [ -z "$(listening_pid $STUB_PORT)" ]; then
     setsid python3 "$RIG/stub_llm.py" "$STUB_PORT" > "$STATE/stub.log" 2>&1 < /dev/null &
   fi

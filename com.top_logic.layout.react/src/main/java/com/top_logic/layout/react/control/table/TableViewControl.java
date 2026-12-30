@@ -43,6 +43,7 @@ import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.ReactValueColor;
 import com.top_logic.layout.react.control.ScriptingItem;
+import com.top_logic.layout.react.control.TeardownScope;
 import com.top_logic.layout.react.control.dnd.DragSourceControl;
 import com.top_logic.layout.react.control.dnd.DraggedObject;
 import com.top_logic.layout.react.control.dnd.DropArguments;
@@ -1748,17 +1749,19 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 *        The {@link Row#key() keys} of the rows whose cells are stale.
 	 */
 	public void invalidateRowCells(Collection<Object> rowKeys) {
-		boolean changed = false;
-		for (Object key : rowKeys) {
-			RowCells cells = _cellCache.remove(key);
-			if (cells != null) {
-				cells.dispose();
-				changed = true;
+		TeardownScope.run(() -> {
+			boolean changed = false;
+			for (Object key : rowKeys) {
+				RowCells cells = _cellCache.remove(key);
+				if (cells != null) {
+					cells.dispose();
+					changed = true;
+				}
 			}
-		}
-		if (changed) {
-			updateViewport(_viewportStart, _viewportCount);
-		}
+			if (changed) {
+				updateViewport(_viewportStart, _viewportCount);
+			}
+		});
 	}
 
 	/**
@@ -2216,6 +2219,11 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 *        {@link #MAX_VIEWPORT_ROWS}.
 	 */
 	private void updateViewport(int start, int count) {
+		// The rows are pushed completely even if a cell that is replaced fails to be disposed.
+		TeardownScope.run(() -> replaceViewport(start, count));
+	}
+
+	private void replaceViewport(int start, int count) {
 		start = Math.max(0, start);
 		count = Math.max(1, Math.min(MAX_VIEWPORT_ROWS, count));
 		int total = _view.rowCount();

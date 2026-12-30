@@ -60,6 +60,8 @@ bundle `acme-theme.js`); replace the names by your own.
 acme.theme/
 ├── pom.xml                         dependency on tl-layout-react-mui, frontend-maven-plugin
 ├── package.json                    fonts; no Material UI, no React
+├── package-lock.json               created by the first build, committed
+├── .npmrc                          waiting time for new versions, no unapproved install scripts
 ├── tsconfig.json                   paths for the types of tl-react-bridge and tl-react-mui
 ├── vite.config.ts                  library build, Material UI and the bridge external
 ├── react-src/
@@ -100,7 +102,7 @@ dependency on `tl-layout-react-mui` (`com.top_logic.demo.react.mui/pom.xml`, abb
         <execution>
           <id>npm-install</id>
           <goals><goal>npm</goal></goals>
-          <configuration><arguments>install</arguments></configuration>
+          <configuration><arguments>${tl.npm.install}</arguments></configuration>
         </execution>
         <execution>
           <id>npm-build</id>
@@ -114,7 +116,7 @@ dependency on `tl-layout-react-mui` (`com.top_logic.demo.react.mui/pom.xml`, abb
 </build>
 ```
 
-The version and the Node version of the `frontend-maven-plugin` come from the plugin management of
+The version and the Node version of the `frontend-maven-plugin` and the property `tl.npm.install` come from
 the TopLogic parent POMs (`tl-parent-all`); the version of `tl-layout-react-mui` from its
 dependency management (`${tl.version}`). Inside the engine reactor, the demo uses the parent
 `tl-parent-core-internal`, is listed in `tl-parent-engine/pom.xml` and has a managed version in the
@@ -142,9 +144,17 @@ dependencies: they come from `tl-react-mui` and `tl-react-bridge` at run time
   "devDependencies": {
     "typescript": "^5.7.0",
     "vite": "^6.0.0"
+  },
+  "allowScripts": {
+    "esbuild": true,
+    "fsevents": false
   }
 }
 ```
+
+The `.npmrc` next to it and the first `package-lock.json` are described in
+[New React control module](doc:engine/new-react-module), step 1 and
+[Changing an NPM dependency](doc:engine/new-react-module#changing-an-npm-dependency).
 
 A module with components of its own (Part 2) adds `@types/react` and `@vitejs/plugin-react`, see
 [Building JSX](#building-jsx).

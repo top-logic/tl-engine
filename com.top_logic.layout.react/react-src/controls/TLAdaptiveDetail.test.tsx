@@ -40,9 +40,14 @@ vi.mock('../bridge/sse-client', async (importOriginal) => ({
 // The bridge first, as the page loads it: the bridge entry reaches it through modules that the SSE client imports
 // as well, and these must see the mocked SSE client.
 import { MOUNT_ATTRIBUTE, findMountPoint, mount, unmount } from '../bridge/tl-react-bridge';
-import { React, register } from 'tl-react-bridge';
+import { React, register, registerPart, TLChild, useFocusTrap, useTLState } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import TLAdaptiveDetail from './TLAdaptiveDetail';
+import TLButton from './TLButton';
+import TLToolbar from './TLToolbar';
+import ButtonPart from './button/ButtonPart';
+import DividerPart from './divider/DividerPart';
+import MenuTriggerPart from './button/MenuTriggerPart';
 
 declare global {
   // eslint-disable-next-line no-var
@@ -53,6 +58,25 @@ const DETAIL_ID = 'adaptive';
 
 /** The stand-in for the selector and the detail. */
 const Content: React.FC<TLCellProps> = ({ controlId }) => <div id={controlId} className="test-content" />;
+
+/** A list with a grid taking the focus, a search field and the button of a command. */
+const List: React.FC<TLCellProps> = ({ controlId }) => {
+  const state = useTLState();
+  return (
+    <div id={controlId}>
+      <input className="test-search" />
+      <div className="test-grid" tabIndex={0} />
+      {state.command ? <TLChild control={state.command} /> : null}
+    </div>
+  );
+};
+
+/** A modal question. */
+const Question: React.FC = () => {
+  const ref = React.useRef<HTMLDivElement>(null);
+  useFocusTrap(true, ref, 'first');
+  return <div ref={ref}><button type="button" className="test-yes">Yes</button></div>;
+};
 
 function content(controlId: string): Record<string, unknown> {
   return { controlId, module: 'AdaptiveTestContent', state: {} };
@@ -68,7 +92,14 @@ beforeAll(() => {
   if (typeof globalThis.CSS === 'undefined') {
     globalThis.CSS = { escape: (value: string) => value } as unknown as typeof CSS;
   }
+  registerPart('Button', ButtonPart);
+  registerPart('Divider', DividerPart);
+  registerPart('MenuTrigger', MenuTriggerPart);
+  register('TLButton', TLButton);
+  register('TLToolbar', TLToolbar);
   register('AdaptiveTestContent', Content);
+  register('AdaptiveTestList', List);
+  register('AdaptiveTestQuestion', Question);
   register('TLAdaptiveDetail', TLAdaptiveDetail);
 });
 
@@ -249,5 +280,161 @@ describe('the bar of the compact drill-in', () => {
     const root = await mountLevels(null);
 
     expect(root.querySelector('.tl-adaptive-detail__bar')).toBeNull();
+  });
+});
+
+/** The control of a button for the given command. */
+function button(controlId: string, label: string, state: Record<string, unknown> = {}): Record<string, unknown> {
+  return { controlId, module: 'TLButton', state: { label, ...state } };
+}
+
+/** The control of a toolbar with one group for each of the given lists of buttons. */
+function toolbar(...groups: Record<string, unknown>[][]): Record<string, unknown> {
+  return {
+    controlId: 'commands',
+    module: 'TLToolbar',
+    state: { overflow: 'trailing', groups: groups.map((items, i) => ({ name: 'g' + i, display: 'inline', items })) },
+  };
+}
+
+/** The list, with a button of its own for the command of the given key. */
+function list(keyGesture?: string): Record<string, unknown> {
+  return {
+    controlId: 'selector',
+    module: 'AdaptiveTestList',
+    state: { command: keyGesture ? button('delete-in-list', 'Delete', { keyGesture }) : null },
+  };
+}
+
+const LEVELS = [{ depth: 0, label: 'Overview' }, { depth: 1, label: 'Milestone 1' }];
+
+/** The state showing the detail of a selected object. */
+function shown(commands: unknown = toolbar([button('delete', 'Delete')])): Record<string, unknown> {
+  return { content: content('detail'), parked: list(), breadcrumb: LEVELS, toolbar: commands };
+}
+
+/** The state showing the list again. */
+const BACK = { content: list(), parked: null, breadcrumb: null, toolbar: null };
+
+describe('the commands in the bar of the compact drill-in', () => {
+  it('stand behind the link back', () => {
+    mountDetail(shown());
+
+    const bar = document.querySelector('.tl-adaptive-detail__bar')!;
+    expect([...bar.children].map(child => child.classList[child.classList.length - 1]))
+      .toEqual(['tl-adaptive-detail__back', 'tl-adaptive-detail__commands']);
+    expect(bar.querySelector('.tl-adaptive-detail__commands .tl-toolbar')!.textContent).toBe('Delete');
+  });
+
+  it('have no toolbar when there are none', () => {
+    mountDetail(shown(null));
+
+    expect(document.querySelector('.tl-adaptive-detail__bar')!.children).toHaveLength(1);
+    expect(document.querySelector('[role=toolbar]')).toBeNull();
+  });
+
+  it('have no toolbar while all of them are hidden for the shown object', () => {
+    mountDetail(shown(toolbar([button('delete', 'Delete', { hidden: true })], [button('copy', 'Copy', { hidden: true })])));
+    const commands = document.querySelector('.tl-adaptive-detail__commands')!;
+    expect(commands.childElementCount).toBe(0);
+
+    act(() => sse.deliver('copy', { hidden: false }));
+    expect(commands.textContent).toBe('Copy');
+    expect(commands.querySelector('.tl-toolbar__separator')).toBeNull();
+
+    act(() => sse.deliver('delete', { hidden: false }));
+    expect(commands.querySelectorAll('.tl-toolbar__separator')).toHaveLength(1);
+  });
+
+  it('show a disabled command as disabled', () => {
+    mountDetail(shown(toolbar([button('delete', 'Delete', { disabled: true })])));
+    const shownButton = document.querySelector('.tl-adaptive-detail__commands button')!;
+    expect(shownButton.hasAttribute('disabled') || shownButton.getAttribute('aria-disabled') === 'true').toBe(true);
+  });
+
+  it('run once by their key, although the hidden list has a button with the same key', async () => {
+    await mountLevels(null);
+    act(() => sse.deliver(DETAIL_ID, {
+      ...shown(toolbar([button('delete', 'Delete', { keyGesture: 'Ctrl+D' })])),
+      parked: list('Ctrl+D'),
+    }));
+    expect(document.getElementById('delete-in-list')).not.toBeNull();
+
+    act(() => {
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'd', ctrlKey: true, bubbles: true, cancelable: true }));
+    });
+    await sentCommand('click');
+    await settle();
+    expect(sent.filter(entry => entry.command === 'click')).toHaveLength(1);
+  });
+});
+
+describe('the focus after the way back', () => {
+  const grid = () => document.querySelector<HTMLElement>('.test-grid')!;
+
+  /** Shows the list, puts the focus into it, and shows the detail of a selected object. */
+  function drillIn(focused: string | null): void {
+    mountDetail({ content: list(), parked: null, overlay: null, breadcrumb: null });
+    if (focused) {
+      act(() => document.querySelector<HTMLElement>(focused)!.focus());
+    }
+    act(() => sse.deliver(DETAIL_ID, shown()));
+  }
+
+  it('is where it was in the list, when the button that had it is gone', () => {
+    drillIn('.test-grid');
+    act(() => document.querySelector<HTMLElement>('.tl-adaptive-detail__commands button')!.focus());
+
+    act(() => sse.deliver(DETAIL_ID, BACK));
+
+    expect(document.activeElement).toBe(grid());
+  });
+
+  it('is on the region of the list, not in an input', () => {
+    drillIn('.test-search');
+    act(() => document.querySelector<HTMLElement>('.tl-adaptive-detail__back')!.focus());
+
+    act(() => sse.deliver(DETAIL_ID, BACK));
+
+    expect(document.activeElement).toBe(paneOf('selector'));
+  });
+
+  it('stays where the user has put it meanwhile', () => {
+    const elsewhere = document.body.appendChild(document.createElement('button'));
+    drillIn('.test-grid');
+    act(() => elsewhere.focus());
+
+    act(() => sse.deliver(DETAIL_ID, BACK));
+
+    expect(document.activeElement).toBe(elsewhere);
+    elsewhere.remove();
+  });
+
+  it('waits for the question that covers the list', async () => {
+    drillIn('.test-grid');
+    act(() => document.querySelector<HTMLElement>('.tl-adaptive-detail__commands button')!.focus());
+    const element = document.createElement('div');
+    element.setAttribute(MOUNT_ATTRIBUTE, 'question');
+    document.body.appendChild(element);
+    act(() => mount('question', 'AdaptiveTestQuestion', {}, 'w', '/ctx'));
+    const inQuestion = document.activeElement;
+    expect(element.contains(inQuestion)).toBe(true);
+
+    act(() => sse.deliver(DETAIL_ID, BACK));
+    expect(document.activeElement).toBe(inQuestion);
+
+    act(() => unmount('question'));
+    element.remove();
+    await settle();
+    expect(document.activeElement).toBe(grid());
+  });
+
+  it('is left alone when the width changes', () => {
+    drillIn('.test-grid');
+    act(() => (document.activeElement as HTMLElement).blur());
+
+    act(() => sse.deliver(DETAIL_ID, { ...BACK, content: content('split') }));
+
+    expect(document.activeElement).toBe(document.body);
   });
 });

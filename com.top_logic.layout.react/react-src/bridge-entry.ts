@@ -255,7 +255,7 @@ export { useListMarking, markGestureOf } from './bridge/list-marking';
 export type { ListMarking, MarkGesture } from './bridge/list-marking';
 export { isListCursorKey, moveListCursor, listPageSize, usePointerMoved } from './bridge/list-cursor';
 export type { ListCursorKey } from './bridge/list-cursor';
-export { useFocusAfterRemove } from './bridge/focus-after-remove';
+export { useFocusAfterRemove, focusIfLost } from './bridge/focus-after-remove';
 export type { FocusAfterRemove } from './bridge/focus-after-remove';
 export * from './bridge/icons';
 export { useKeyedTransition, TRANSITION_FALLBACK_MS } from './bridge/transition';

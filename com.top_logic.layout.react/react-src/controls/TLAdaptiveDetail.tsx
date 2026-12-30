@@ -1,6 +1,8 @@
-import { React, useTLState, useTLCommand, useI18N, TLChild, rootClassName, ThemeIcon, ICON_PREVIOUS, FillGate, stateAttr } from 'tl-react-bridge';
+import { React, useTLState, useTLCommand, useI18N, TLChild, rootClassName, ThemeIcon, ICON_PREVIOUS, FillGate, stateAttr, focusIfLost, isEditorTarget } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import { buttonClassName } from './button/buttonClassName';
+
+const { useEffect, useRef } = React;
 
 const I18N_KEYS = {
   'js.adaptiveDetail.back': 'Back to {0}',
@@ -11,16 +13,31 @@ interface Crumb {
   label: string;
 }
 
+/** The ID of the given child control, empty for none. */
+function idOf(control: unknown): string {
+  return (control as { controlId?: string } | null | undefined)?.controlId ?? '';
+}
+
 /**
  * The region displaying the given child, identified by the child's control, covered while the child is parked. Only the
  * child that is displayed reports its fill to the container of the element.
+ *
+ * @param onFocus told the ID of the displayed control and the element in it that takes the focus.
  */
-function region(control: unknown, isParked: boolean): React.ReactElement {
+function region(control: unknown, isParked: boolean,
+    onFocus: (controlId: string, focused: HTMLElement) => void): React.ReactElement {
+  const controlId = idOf(control);
   return (
     <div
-      key={(control as { controlId?: string }).controlId ?? ''}
+      key={controlId}
       className="tl-adaptive-detail__pane tl-region"
       data-tl-state={stateAttr(isParked && 'covered')}
+      onFocus={event => {
+        // An event of an overlay reaches the region it is anchored in, too.
+        if (event.target !== event.currentTarget && event.currentTarget.contains(event.target)) {
+          onFocus(controlId, event.target as HTMLElement);
+        }
+      }}
     >
       <FillGate open={!isParked}><TLChild control={control} /></FillGate>
     </div>
@@ -37,7 +54,13 @@ function region(control: unknown, isParked: boolean): React.ReactElement {
  * (coordinator) control also pushes the `breadcrumb` of all nested levels. The bar above the detail
  * shows only a link back to the previous level: on a phone the full path wraps over several lines,
  * and the shown level names itself. The link sends a `navigate` command that clears the selections
- * from that level down.
+ * from that level down. At the end of the bar stands the `toolbar` with the commands of the hidden
+ * list that work on the shown object. The name in the link is cut off before the toolbar gives up a
+ * button; what does not fit beside the shortened link goes into the overflow menu of the toolbar.
+ *
+ * Going back - by the link, or by a command that deletes the shown object - removes what had the
+ * focus. The focus then returns to where it was in the selector (see {@link focusIfLost}), so that
+ * the keyboard continues in the list.
  *
  * The content area below the bar is a bounded region (tl-region) that holds a region of its own per child, both
  * in its one cell: it gives the child its height, so that a filling detail ends at the bottom of the screen and scrolls
@@ -56,6 +79,7 @@ function region(control: unknown, isParked: boolean): React.ReactElement {
  * - parked:     ChildDescriptor | null - the selector kept hidden while the compact presentation shows the detail
  * - overlay:    ChildDescriptor | null - the part overlaying the content (the detail drawer)
  * - breadcrumb: Crumb[] | null         - the levels from the first one to the shown one (compact, coordinator only)
+ * - toolbar:    ChildDescriptor | null - the commands on the shown object, present only if there are any
  */
 const TLAdaptiveDetail: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState();
@@ -65,9 +89,38 @@ const TLAdaptiveDetail: React.FC<TLCellProps> = ({ controlId }) => {
   const content = state.content as unknown;
   const parked = state.parked as unknown;
   const overlay = state.overlay as unknown;
+  const toolbar = state.toolbar as unknown;
   const crumbs = (state.breadcrumb as Crumb[] | null) ?? [];
   // The last crumb is the shown level itself.
   const previous = crumbs.length > 1 ? crumbs[crumbs.length - 2] : null;
+
+  const contentRef = useRef<HTMLDivElement>(null);
+  // The element focused last in each region, by the control the region displays.
+  const lastFocusedRef = useRef(new Map<string, HTMLElement>());
+  const noteFocus = (id: string, focused: HTMLElement) => {
+    lastFocusedRef.current.set(id, focused);
+  };
+
+  const contentId = idOf(content);
+  const parkedId = idOf(parked);
+  const wasParkedRef = useRef('');
+  useEffect(() => {
+    const isBack = wasParkedRef.current !== '' && wasParkedRef.current === contentId;
+    wasParkedRef.current = parkedId;
+    const lastFocused = lastFocusedRef.current;
+    for (const id of [...lastFocused.keys()]) {
+      if (id !== contentId && id !== parkedId) lastFocused.delete(id);
+    }
+    if (!isBack) return;
+    return focusIfLost(() => {
+      const pane = contentRef.current?.querySelector<HTMLElement>(':scope > .tl-adaptive-detail__pane') ?? null;
+      const last = lastFocused.get(contentId);
+      // Not into an input: that would open the keyboard of a phone over the list.
+      if (last?.isConnected && !isEditorTarget(last)) return last;
+      if (pane && !pane.hasAttribute('tabindex')) pane.setAttribute('tabindex', '-1');
+      return pane;
+    });
+  }, [contentId, parkedId]);
 
   return (
     <div id={controlId} className={rootClassName(state, 'tl-adaptive-detail')}>
@@ -82,13 +135,14 @@ const TLAdaptiveDetail: React.FC<TLCellProps> = ({ controlId }) => {
             <ThemeIcon encoded={ICON_PREVIOUS} className="tl-button__icon tl-icon-sm" />
             <span className="tl-button__label">{previous.label}</span>
           </button>
+          {!!toolbar && <div className="tl-adaptive-detail__commands"><TLChild control={toolbar} /></div>}
         </div>
       )}
-      <div className="tl-adaptive-detail__content tl-region">
+      <div ref={contentRef} className="tl-adaptive-detail__content tl-region">
         {/* The parked selector first: it keeps its place when it is parked and when it is shown again, since moving its
             element in the document would lose its scroll positions. */}
-        {!!parked && region(parked, true)}
-        {!!content && region(content, false)}
+        {!!parked && region(parked, true, noteFocus)}
+        {!!content && region(content, false, noteFocus)}
       </div>
       {overlay ? <TLChild control={overlay} /> : null}
     </div>

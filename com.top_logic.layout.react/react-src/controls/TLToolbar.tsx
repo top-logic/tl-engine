@@ -247,8 +247,8 @@ const MenuGroup: React.FC<{ group: CliqueGroup; align?: 'start' | 'end'; unitInd
  * menu at the collapsing end. In a button bar ({@link ToolbarKeepsLabels}) the buttons keep their
  * labels: the units that do not fit go into the overflow menu at once.
  *
- * A menu group whose entries are all hidden offers nothing: it shows no trigger and takes no place,
- * until one of its entries is shown again.
+ * A group whose entries are all hidden offers nothing: it shows no trigger, no divider and takes no
+ * place, until one of its entries is shown again. A toolbar without any other group renders nothing.
  *
  * The buttons drop their labels themselves: the toolbar tells them through ButtonDefaults
  * (`iconOnly`). The widths of both presentations are therefore read in two passes, one render
@@ -286,29 +286,25 @@ const TLToolbar: React.FC<TLCellProps> = ({ controlId }) => {
   const unitObserverRef = useRef<ResizeObserver | null>(null);
   const observedUnitsRef = useRef<Set<Element>>(new Set());
 
-  // The live states of the entries of the menu groups: a menu whose entries are all hidden offers
-  // nothing, so it shows no trigger. The entries render inside the closed dropdown only, so the
-  // toolbar reads their states itself.
-  const menuEntries = useMemo(
-    () => groups.filter(g => g.display === 'menu').flatMap(g => g.items.filter(item => item != null)),
-    [groups]);
-  const menuEntryStates = useChildStates(menuEntries);
+  // The live states of the entries: a group whose entries are all hidden offers nothing. The entries
+  // of such a group are not rendered, so the toolbar reads their states itself.
+  const entries = useMemo(() => groups.flatMap(g => g.items.filter(item => item != null)), [groups]);
+  const entryStates = useChildStates(entries);
   // Keyed by which entries are hidden, so that another change of an entry (e.g. its enablement)
   // leaves the groups shown - and with them the measurement - as they are.
-  const hiddenKey = menuEntryStates.map(entryState => (entryState.hidden === true ? '1' : '0')).join('');
+  const hiddenKey = entryStates.map(entryState => (entryState.hidden === true ? '1' : '0')).join('');
   const hiddenEntries = useMemo(() => {
     const hidden = new Set<unknown>();
-    menuEntries.forEach((entry, i) => {
+    entries.forEach((entry, i) => {
       if (hiddenKey[i] === '1') hidden.add(entry);
     });
     return hidden;
-  }, [menuEntries, hiddenKey]);
+  }, [entries, hiddenKey]);
 
   // Groups with at least one item offered, and the unit sequence they decompose into. An inline
-  // group keeps its hidden buttons, which take no width (see widthOf).
+  // group with another button shown keeps its hidden buttons, which take no width (see widthOf).
   const { visibleGroups, units } = useMemo(() => {
-    const shown = groups.filter(g => g.items.some(item => item != null
-      && !(g.display === 'menu' && hiddenEntries.has(item))));
+    const shown = groups.filter(g => g.items.some(item => item != null && !hiddenEntries.has(item)));
     const sequence: ToolbarUnit[] = [];
     shown.forEach((group, groupIndex) => {
       if (group.display === 'menu') {

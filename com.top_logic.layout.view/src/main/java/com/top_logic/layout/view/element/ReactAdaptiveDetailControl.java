@@ -7,6 +7,7 @@ package com.top_logic.layout.view.element;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -14,8 +15,10 @@ import java.util.function.Function;
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.button.CommandPlacement;
 import com.top_logic.layout.react.control.layout.ReactSplitPanelControl;
 import com.top_logic.layout.react.control.layout.ReactSplitPanelControl.ChildConstraint;
+import com.top_logic.layout.react.control.layout.ReactToolbarControl;
 import com.top_logic.layout.react.control.overlay.ReactDrawerControl;
 import com.top_logic.layout.react.control.overlay.ReactDrawerControl.Anchor;
 import com.top_logic.layout.react.control.overlay.ReactDrawerControl.Position;
@@ -31,8 +34,10 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewUnitControl;
 import com.top_logic.layout.view.channel.VetoForwarder;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.command.CommandCliqueService;
 import com.top_logic.layout.view.command.CommandScope;
 import com.top_logic.layout.view.command.SelectionCommands;
+import com.top_logic.layout.view.command.ToolbarBuilder;
 import com.top_logic.layout.view.element.AdaptiveDetailElement.Config;
 import com.top_logic.layout.view.navigation.RevealPath;
 import com.top_logic.layout.view.navigation.RevealRegistry;
@@ -76,6 +81,13 @@ import com.top_logic.layout.view.channel.ViewChannel.ChannelListener;
  * no levels of their own.
  * </p>
  *
+ * <p>
+ * Beside the link, the coordinator offers the {@link #getSelectionCommands() commands of the list}
+ * the shown object was selected in: that list is hidden behind the detail. Of several levels it is
+ * the list of the deepest one with a selection. The buttons work on the models of the hidden list,
+ * which stays attached and therefore keeps following its inputs.
+ * </p>
+ *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
 public class ReactAdaptiveDetailControl extends ReactControl implements ChildRevealer {
@@ -93,6 +105,17 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 	private static final String PARKED = "parked";
 
 	private static final String BREADCRUMB = "breadcrumb";
+
+	/**
+	 * State: the {@link ReactToolbarControl toolbar} with the commands of the list on the shown
+	 * object, beside the link back in the bar of the compact presentation. Present only while the
+	 * toolbar holds a command.
+	 */
+	public static final String TOOLBAR = "toolbar";
+
+	/** The placements of the commands shown in the bar of the compact presentation, in display order. */
+	private static final List<CommandPlacement> BAR_PLACEMENTS =
+		List.of(CommandPlacement.TOOLBAR, CommandPlacement.BUTTON_BAR);
 
 	/**
 	 * Segment appended to the personalization key of the context to form the key the
@@ -124,6 +147,20 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 
 	/** The chain of selection levels (this level first, then nested), only set for a coordinator. */
 	private final List<Level> _chain;
+
+	/**
+	 * The commands of the lists currently displayed, by the selection channel of their level. Only
+	 * filled for a coordinator, by the levels themselves.
+	 */
+	private final Map<ViewChannel, CommandScope> _levelCommands = new IdentityHashMap<>();
+
+	private final Runnable _levelCommandsListener = this::updateBarCommands;
+
+	/** The commands offered in the bar of the compact presentation, empty while there is no bar. */
+	private final CommandScope _barCommands = new CommandScope(List.of());
+
+	/** The toolbar showing the {@link #_barCommands}, {@code null} until there is a first one. */
+	private ReactToolbarControl _toolbar;
 
 	/** The text naming the object selected at this level. */
 	private final Function<Object, String> _label;
@@ -199,8 +236,10 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 		_selectorContext =
 			context.childContext(Config.SELECTOR).withScope(RevealPath.class, here.append(element, Config.SELECTOR))
 				.withScope(SelectionCommands.class, _selectionCommands);
-		_detailContext =
+		ViewContext detailContext =
 			context.childContext(Config.DETAIL).withScope(RevealPath.class, here.append(element, Config.DETAIL));
+		// The levels nested in the detail report their commands to the outermost element.
+		_detailContext = coordinator ? detailContext.withScope(ReactAdaptiveDetailControl.class, this) : detailContext;
 		_selector = selector;
 		_detail = detail;
 		_selectionChannel = selectionChannel;
@@ -213,6 +252,13 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 		_selectorConstraint = selectorConstraint;
 		_detailConstraint = detailConstraint;
 		_displayModel = context.getDisplayClassModel();
+
+		ReactAdaptiveDetailControl outermost =
+			coordinator ? this : context.getScope(ReactAdaptiveDetailControl.class);
+		if (outermost != null) {
+			outermost.addLevelCommands(selectionChannel, getSelectionCommands());
+			addCleanupAction(() -> outermost.removeLevelCommands(selectionChannel, getSelectionCommands()));
+		}
 
 		_displayListener = (sender, oldValue, newValue) -> renderPresentation();
 		_displayModel.addListener(DisplayClassModel.DISPLAY_CLASS, _displayListener);
@@ -235,11 +281,11 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 			addCleanupAction(VetoForwarder.forward(master, _selectionChannel));
 		}
 
-		// Keep the breadcrumb in sync when a deeper selection changes (the own selection is handled
+		// Keep the bar in sync when a deeper selection changes (the own selection is handled
 		// by the selection listener via renderPresentation). The coordinator control is stable, so
 		// these listeners never fire on a torn-down control.
 		if (coordinator && chain != null) {
-			ChannelListener breadcrumbListener = (sender, oldValue, newValue) -> updateBreadcrumb();
+			ChannelListener breadcrumbListener = (sender, oldValue, newValue) -> updateBar();
 			for (int i = 1; i < chain.size(); i++) {
 				ViewChannel deeper = chain.get(i).selection();
 				Registration breadcrumbRegistration = deeper.addListener(breadcrumbListener);
@@ -296,7 +342,7 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 		if (_displayModel.getDisplayClass() == DisplayClass.COMPACT) {
 			boolean detailShown = _parked != null;
 			if (detailShown && _selectionChannel.get() != null) {
-				updateBreadcrumb();
+				updateBar();
 			} else {
 				renderPresentation();
 			}
@@ -370,6 +416,7 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 		putState(PARKED, parked);
 		putState(OVERLAY, drawer);
 		putState(BREADCRUMB, buildBreadcrumb());
+		updateBarCommands();
 		commitUpdate(token);
 		retireUnless(oldContent, built, parked);
 		retireUnless(oldParked, built, parked);
@@ -402,8 +449,94 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 		}
 	}
 
-	private void updateBreadcrumb() {
+	/**
+	 * Brings the link back and the commands beside it in line with the selections.
+	 */
+	private void updateBar() {
+		Object token = beginUpdate();
 		putState(BREADCRUMB, buildBreadcrumb());
+		updateBarCommands();
+		commitUpdate(token);
+	}
+
+	private void addLevelCommands(ViewChannel selection, CommandScope commands) {
+		CommandScope former = _levelCommands.put(selection, commands);
+		if (former != null) {
+			former.removeListener(_levelCommandsListener);
+		}
+		commands.addListener(_levelCommandsListener);
+		updateBarCommands();
+	}
+
+	private void removeLevelCommands(ViewChannel selection, CommandScope commands) {
+		commands.removeListener(_levelCommandsListener);
+		// A rebuilt level has reported its new commands before the former ones are given up.
+		if (_levelCommands.remove(selection, commands)) {
+			updateBarCommands();
+		}
+	}
+
+	/**
+	 * Offers the commands of the list the shown object was selected in, none while the list itself
+	 * is displayed.
+	 */
+	private void updateBarCommands() {
+		if (isDisposed() || !_coordinator) {
+			return;
+		}
+		int shown = shownLevels();
+		CommandScope commands = shown == 0 ? null : _levelCommands.get(_chain.get(shown - 1).selection());
+		_barCommands.setCommands(commands == null ? List.of() : commands.getAllCommands());
+		if (_toolbar == null && !_barCommands.getAllCommands().isEmpty()) {
+			_toolbar = ToolbarBuilder.buildLive(_context, _barCommands, BAR_PLACEMENTS,
+				CommandCliqueService.getInstance(), null);
+			_toolbar.addListener(ReactToolbarControl.EMPTY_PROPERTY,
+				(ReactToolbarControl.EmptyListener) (toolbar, wasEmpty, empty) -> publishToolbar());
+			publishToolbar();
+		}
+	}
+
+	/**
+	 * Puts the toolbar into the state while it holds a command. Outside the state it is not
+	 * displayed, and therefore detached.
+	 */
+	private void publishToolbar() {
+		if (_toolbar.isEmpty()) {
+			putState(TOOLBAR, null);
+			_toolbar.detach();
+		} else {
+			putState(TOOLBAR, _toolbar);
+			if (isAttached()) {
+				_toolbar.attach();
+			}
+		}
+	}
+
+	/**
+	 * The number of levels of the compact presentation the user has gone down: those from the first
+	 * one on that have an object selected. Zero while the first list is displayed, and for every
+	 * control showing no bar (not a coordinator, not compact).
+	 */
+	private int shownLevels() {
+		if (!_coordinator || _chain == null || _displayModel.getDisplayClass() != DisplayClass.COMPACT) {
+			return 0;
+		}
+		int result = 0;
+		while (result < _chain.size() && _chain.get(result).selection().get() != null) {
+			result++;
+		}
+		return result;
+	}
+
+	/**
+	 * Disposes the toolbar as well, since the state holds it only while it holds a command.
+	 */
+	@Override
+	protected void cleanupChildren() {
+		super.cleanupChildren();
+		if (_toolbar != null) {
+			_toolbar.cleanupTree();
+		}
 	}
 
 	/**
@@ -413,23 +546,16 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 	 * nothing selected yet).
 	 */
 	private List<Map<String, Object>> buildBreadcrumb() {
-		if (!_coordinator || _chain == null || _displayModel.getDisplayClass() != DisplayClass.COMPACT) {
+		int shown = shownLevels();
+		if (shown == 0) {
 			return null;
 		}
 		List<Map<String, Object>> items = new ArrayList<>();
-		for (int i = 0; i < _chain.size(); i++) {
+		items.add(crumb(0, _homeLabel != null ? _homeLabel : Resources.getInstance().getString(I18NConstants.ADAPTIVE_DETAIL_HOME)));
+		for (int i = 0; i < shown; i++) {
 			Level level = _chain.get(i);
-			Object value = level.selection().get();
-			if (value == null) {
-				break;
-			}
-			items.add(crumb(i + 1, level.label().apply(value)));
+			items.add(crumb(i + 1, level.label().apply(level.selection().get())));
 		}
-		if (items.isEmpty()) {
-			// Nothing selected: showing the selector full-bleed, no breadcrumb needed.
-			return null;
-		}
-		items.add(0, crumb(0, _homeLabel != null ? _homeLabel : Resources.getInstance().getString(I18NConstants.ADAPTIVE_DETAIL_HOME)));
 		return items;
 	}
 

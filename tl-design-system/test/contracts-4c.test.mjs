@@ -30,7 +30,7 @@ const SOLL = {
   'wizard/wizard.contract.md': ['tl-wizard', 'tl-steps', 'tl-steps__disc', 'aria-current="step"',
     'data-tl-state~="done"', 'aria-hidden', 'tl-button--link', '--tl-size-wizard-progress', 'gotoStep', 'advanceStep'],
   'adaptive-detail/adaptive-detail.contract.md': ['tl-adaptive-detail', 'tl-adaptive-detail__bar', 'tl-adaptive-detail__back',
-    'js.adaptiveDetail.back', '--tl-size-8', 'tl-drawer--container', 'navigate'],
+    'tl-adaptive-detail__commands', 'js.adaptiveDetail.back', '--tl-size-8', 'tl-drawer--container', 'navigate'],
   'alert/alert.contract.md': ['ViewLoadError', 'TLHtml'],
   'table/table.contract.md': ['tabindex="0"', 'aria-valuenow', 'columnResize'],
 };

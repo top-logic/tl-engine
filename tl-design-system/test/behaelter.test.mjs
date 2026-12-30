@@ -322,6 +322,17 @@ test('AdaptiveDetail: Behälter des Drawers, Leiste auf size-bar mit Linie', () 
   assert.match(b, /border-bottom:\s*var\(--tl-border-width-sm\) solid var\(--tl-border-separator\)/);
 });
 
+// Ticket #31058: neben den Befehlen kürzt zuerst der Name im Link; die Toolbar gibt erst nach, wenn der Link so schmal
+// ist wie ein Ziel für den Finger.
+test('AdaptiveDetail: die Befehle geben erst nach dem Link nach', () => {
+  const commands = decl('adaptive-detail', '.tl-adaptive-detail__commands');
+  assert.match(commands, /flex:\s*none/);
+  assert.match(commands, /max-width:\s*calc\(100% - var\(--tl-size-touch-target\) - var\(--tl-space-xs\)\)/);
+  assert.match(decl('adaptive-detail', '.tl-adaptive-detail__bar'), /gap:\s*var\(--tl-space-xs\)/);
+  assert.match(decl('adaptive-detail', '.tl-adaptive-detail__bar .tl-adaptive-detail__back'),
+    /min-width:\s*min\(100%, var\(--tl-size-touch-target\)\)/);
+});
+
 // Ticket #30644: kompakt rollt ein Panel höher als der Bildschirm in seinem Rumpf; der Pfad bleibt in der Breite.
 test('AdaptiveDetail: der Inhalt darf unter seinen Inhalt schrumpfen, die Breadcrumb unter ihre Breite', () => {
   const c = decl('adaptive-detail', '.tl-adaptive-detail__content');

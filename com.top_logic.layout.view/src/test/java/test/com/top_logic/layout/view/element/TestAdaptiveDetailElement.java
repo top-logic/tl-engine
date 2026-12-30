@@ -5,7 +5,10 @@
  */
 package test.com.top_logic.layout.view.element;
 
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -15,6 +18,7 @@ import junit.framework.Test;
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
+import test.com.top_logic.layout.react.control.CommandFailures;
 import test.com.top_logic.layout.view.command.FakeCommandModelBase;
 import test.com.top_logic.layout.view.navigation.FixtureViews;
 
@@ -25,16 +29,23 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.BinaryContent;
 import com.top_logic.basic.io.binary.ClassRelativeBinaryContent;
+import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.xml.TagWriter;
+import com.top_logic.gui.ThemeFactory;
 import com.top_logic.layout.DisplayUnit;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.accordion.ReactAccordionControl;
 import com.top_logic.layout.react.control.button.CommandModel;
+import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.control.common.ReactTextControl;
 import com.top_logic.layout.react.control.layout.ReactPanelControl;
+import com.top_logic.layout.react.control.layout.ReactToolbarControl;
+import com.top_logic.layout.react.control.overlay.ReactDialogManagerControl;
+import com.top_logic.layout.react.control.overlay.ReactWindowControl;
 import com.top_logic.layout.react.control.tabbar.ReactTabBarControl;
+import com.top_logic.layout.react.state.ButtonState;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.responsive.DisplayClass;
 import com.top_logic.layout.responsive.DisplayClassModel;
@@ -60,6 +71,7 @@ import com.top_logic.layout.view.element.AdaptiveDetailElement.SideSize;
 import com.top_logic.layout.view.element.DetachedPanels;
 import com.top_logic.layout.view.element.DetailDisplay;
 import com.top_logic.layout.view.element.ReactAdaptiveDetailControl;
+import com.top_logic.model.search.expr.config.SearchBuilder;
 
 /**
  * Tests parsing and instantiation of {@link AdaptiveDetailElement} and its detail presentation
@@ -75,11 +87,23 @@ public class TestAdaptiveDetailElement extends BasicTestCase {
 
 	private static final String WINDOW = "test";
 
+	private static final String BAR_VIEW = "adaptive-detail-bar.view.xml";
+
+	/** The labels in the bar for an object of the first list in {@code adaptive-detail-bar.view.xml}. */
+	private static final Set<String> BAR_OF_LIST =
+		Set.of("Delete", "Delete after asking", "Depending on the object");
+
 	private ReactWindowRegistry _registry;
 
 	private ViewContext _context;
 
 	private ViewChannel _selected;
+
+	private ViewChannel _inner;
+
+	private ViewChannel _item;
+
+	private ReactDialogManagerControl _dialogs;
 
 	@Override
 	protected void setUp() throws Exception {
@@ -87,9 +111,11 @@ public class TestAdaptiveDetailElement extends BasicTestCase {
 		_registry = new ReactWindowRegistry("test-session");
 		_context = new DefaultViewContext(
 			new DefaultReactContext("", WINDOW, _registry.getOrCreateQueue(WINDOW), _registry));
+		_dialogs = new ReactDialogManagerControl(_context);
+		_registry.getOrCreateQueue(WINDOW).setDialogManager(_dialogs);
 		_selected = register(new DefaultViewChannel("selected"), "selected");
-		register(new DefaultViewChannel("inner"), "inner");
-		register(new DefaultViewChannel("item"), "item");
+		_inner = register(new DefaultViewChannel("inner"), "inner");
+		_item = register(new DefaultViewChannel("item"), "item");
 		register(new DefaultViewChannel(OTHER), OTHER);
 
 		DerivedViewChannel derived = new DerivedViewChannel("derived");
@@ -372,6 +398,192 @@ public class TestAdaptiveDetailElement extends BasicTestCase {
 	}
 
 	/**
+	 * Tests that a selection channel handing what is written to it on to another channel counts the
+	 * commands reading that channel, too, but not those reading what it is merely computed from.
+	 */
+	public void testCommandsOnWriteTargetOfSelection() {
+		ViewChannel base = new DefaultViewChannel("base");
+		ViewChannel filter = new DefaultViewChannel("filter");
+		DerivedViewChannel fromBase = new DerivedViewChannel("fromBase");
+		fromBase.bind(List.of(base), values -> values[0]);
+		CommandModel onBase = new ReadingCommand("base", List.of(base));
+		CommandModel onFromBase = new ReadingCommand("fromBase", List.of(fromBase));
+		CommandModel onFilter = new ReadingCommand("filter", List.of(filter));
+		List<CommandModel> commands = List.of(onBase, onFromBase, onFilter);
+
+		DerivedViewChannel writable = new DerivedViewChannel("writable");
+		writable.bind(List.of(base, filter), values -> values[0], value -> value);
+		assertEquals(List.of(onBase, onFromBase), commandsOn(writable, commands));
+
+		DerivedViewChannel overWritable = new DerivedViewChannel("overWritable");
+		overWritable.bind(List.of(writable), values -> values[0], value -> value);
+		assertEquals(List.of(onBase, onFromBase), commandsOn(overWritable, commands));
+
+		DerivedViewChannel readOnly = new DerivedViewChannel("readOnly");
+		readOnly.bind(List.of(base, filter), values -> values[0]);
+		assertEquals(List.of(), commandsOn(readOnly, commands));
+	}
+
+	/**
+	 * Of the given commands of a list, those counted as working on the given selection.
+	 */
+	private List<CommandModel> commandsOn(ViewChannel selection, List<CommandModel> commands) {
+		SelectionCommands list = new SelectionCommands(selection, null);
+		ViewContext context = _context.withScope(SelectionCommands.class, list);
+		ReactControl host = new ReactTextControl(context, "host");
+		SelectionCommands.contribute(context, new CommandScope(commands), host);
+		host.attach();
+		return list.getCommands().getAllCommands();
+	}
+
+	/**
+	 * Tests that the bar of the compact presentation offers the commands of the list on the selected
+	 * object while one is selected, and that there is no toolbar otherwise.
+	 */
+	public void testBarOffersCommandsWithSelection() throws Exception {
+		ReactAdaptiveDetailControl control = compact(BAR_VIEW);
+		assertNull("Nothing is selected.", bar(control));
+
+		select(control, _selected, "a");
+		assertEquals(BAR_OF_LIST, buttons(control).keySet());
+
+		select(control, _selected, null);
+		assertNull(bar(control));
+
+		select(control, _selected, "b");
+		assertEquals(BAR_OF_LIST, buttons(control).keySet());
+
+		ReactToolbarControl bar = bar(control);
+		ReactButtonControl button = buttons(control).get("Delete");
+		control.cleanupTree();
+		assertTrue("The toolbar is disposed with the element.", bar.isDisposed() && button.isDisposed());
+		assertTrue(_selected.set("c"));
+	}
+
+	/**
+	 * Tests that a selection made before the element is displayed has its commands in the bar.
+	 */
+	public void testBarOfInitialSelection() throws Exception {
+		_selected.set("a");
+		assertEquals(BAR_OF_LIST, buttons(compact(BAR_VIEW)).keySet());
+	}
+
+	/**
+	 * Tests that a command in the bar that clears the selection leads back to the list.
+	 */
+	public void testDeletingLeadsBackToTheList() throws Exception {
+		ReactAdaptiveDetailControl control = compact(BAR_VIEW);
+		ReactPanelControl list = find(control, ReactPanelControl.class);
+		select(control, _selected, "a");
+		assertNotSame(list, find(control, ReactPanelControl.class));
+
+		click(buttons(control).get("Delete"));
+		control.write(new TagWriter());
+
+		assertNull(_selected.get());
+		assertNull(bar(control));
+		assertSame("The list is displayed again.", list, find(control, ReactPanelControl.class));
+	}
+
+	/**
+	 * Tests that a command asking first works from the bar: the bar stays while the question is open,
+	 * and after a refusal.
+	 */
+	public void testConfirmationOfCommandInTheBar() throws Exception {
+		ReactAdaptiveDetailControl control = compact(BAR_VIEW);
+		select(control, _selected, "a");
+
+		click(buttons(control).get("Delete after asking"));
+		assertEquals("a", _selected.get());
+		click(answers().get(0));
+		assertNull("The question is answered.", findOrNull(_dialogs, ReactWindowControl.class));
+		assertEquals("a", _selected.get());
+		assertEquals(BAR_OF_LIST, buttons(control).keySet());
+
+		click(buttons(control).get("Delete after asking"));
+		click(answers().get(1));
+		assertNull(_selected.get());
+		assertNull(bar(control));
+	}
+
+	/**
+	 * Tests that the buttons in the bar follow the shown object, although the list is hidden: a
+	 * command may be hidden or disabled for an object.
+	 */
+	public void testBarFollowsTheShownObject() throws Exception {
+		ReactAdaptiveDetailControl control = compact(BAR_VIEW);
+		select(control, _selected, "a");
+		ReactButtonControl button = buttons(control).get("Depending on the object");
+		assertFalse(button.isHidden());
+		assertEquals(Boolean.FALSE, state(button).get(ButtonState.DISABLED__PROP));
+
+		select(control, _selected, "disabling");
+		assertFalse(button.isHidden());
+		assertEquals(Boolean.TRUE, state(button).get(ButtonState.DISABLED__PROP));
+
+		select(control, _selected, "hiding");
+		assertTrue(button.isHidden());
+
+		select(control, _selected, "a");
+		assertFalse(button.isHidden());
+		assertEquals(Boolean.FALSE, state(button).get(ButtonState.DISABLED__PROP));
+	}
+
+	/**
+	 * Tests that the bar offers the commands of the deepest level with a selection only, sent by the
+	 * outermost element.
+	 */
+	public void testBarOfNestedLevels() throws Exception {
+		ReactAdaptiveDetailControl control = compact(BAR_VIEW);
+		select(control, _selected, "a");
+		assertEquals(BAR_OF_LIST, buttons(control).keySet());
+
+		select(control, _inner, "x");
+		assertEquals(Set.of("Delete inner"), buttons(control).keySet());
+		assertNull("Only the outermost element has a bar.", bar(find(control, ReactAdaptiveDetailControl.class)));
+
+		select(control, _item, "y");
+		assertNull("The commands of the levels above are not offered.", bar(control));
+
+		select(control, _item, null);
+		click(buttons(control).get("Delete inner"));
+		control.write(new TagWriter());
+		assertNull(_inner.get());
+		assertEquals("a", _selected.get());
+		assertEquals(BAR_OF_LIST, buttons(control).keySet());
+
+		select(control, _inner, "x");
+		select(control, _selected, null);
+		assertNull(bar(control));
+	}
+
+	/**
+	 * Tests that only the compact presentation has the commands in its bar, also when the width
+	 * changes while an object is selected on two levels.
+	 */
+	public void testBarFollowsTheWidth() throws Exception {
+		_selected.set("a");
+		_inner.set("x");
+		ReactAdaptiveDetailControl control = display(BAR_VIEW);
+		control.write(new TagWriter());
+		assertNull(bar(control));
+
+		setDisplayClass(DisplayClass.COMPACT);
+		control.write(new TagWriter());
+		assertEquals(Set.of("Delete inner"), buttons(control).keySet());
+
+		setDisplayClass(DisplayClass.REGULAR);
+		control.write(new TagWriter());
+		assertNull(bar(control));
+
+		setDisplayClass(DisplayClass.COMPACT);
+		control.write(new TagWriter());
+		assertEquals(Set.of("Delete inner"), buttons(control).keySet());
+		select(control, _inner, null);
+		assertEquals(BAR_OF_LIST, buttons(control).keySet());
+	}
+
+	/**
 	 * Tests that channels computed from each other in a cycle are searched only once.
 	 */
 	public void testComputedFromInCycle() {
@@ -383,6 +595,10 @@ public class TestAdaptiveDetailElement extends BasicTestCase {
 		assertTrue(ChannelInputs.isComputedFrom(a, _selected));
 		assertFalse(ChannelInputs.isComputedFrom(a, _context.resolveChannel(new ChannelRef(OTHER))));
 		assertFalse(ChannelInputs.isComputedFrom(_selected, a));
+
+		a.bind(List.of(b), values -> null, value -> value);
+		b.bind(List.of(a), values -> null, value -> value);
+		assertEquals(Set.of(a, b), new HashSet<>(ChannelInputs.writeTargets(a)));
 	}
 
 	/**
@@ -401,6 +617,82 @@ public class TestAdaptiveDetailElement extends BasicTestCase {
 		public List<ViewChannel> getInputChannels() {
 			return _inputs;
 		}
+	}
+
+	@Override
+	protected void tearDown() throws Exception {
+		setDisplayClass(DisplayClass.REGULAR);
+		super.tearDown();
+	}
+
+	private void setDisplayClass(DisplayClass displayClass) {
+		_context.getDisplayClassModel().setDisplayClass(displayClass);
+	}
+
+	/** The rendered control of the given view on a narrow screen. */
+	private ReactAdaptiveDetailControl compact(String viewRef) throws Exception {
+		setDisplayClass(DisplayClass.COMPACT);
+		ReactAdaptiveDetailControl result = display(viewRef);
+		result.write(new TagWriter());
+		return result;
+	}
+
+	/** Changes the selection and renders the control anew. */
+	private static void select(ReactAdaptiveDetailControl control, ViewChannel channel, Object value)
+			throws Exception {
+		channel.set(value);
+		control.write(new TagWriter());
+	}
+
+	/** The toolbar in the bar of the given control, {@code null} if it sends none. */
+	private static ReactToolbarControl bar(ReactAdaptiveDetailControl control) throws Exception {
+		Object sent = state(control).get(ReactAdaptiveDetailControl.TOOLBAR);
+		for (ReactControl child : control.visibleChildren()) {
+			if (child instanceof ReactToolbarControl toolbar) {
+				assertNotNull(sent);
+				assertTrue(toolbar.isAttached());
+				return toolbar;
+			}
+		}
+		assertNull(sent);
+		return null;
+	}
+
+	/** The buttons in the bar of the given control by their label. */
+	private static Map<String, ReactButtonControl> buttons(ReactAdaptiveDetailControl control) throws Exception {
+		ReactToolbarControl bar = bar(control);
+		assertNotNull("There is a toolbar.", bar);
+		Map<String, ReactButtonControl> result = new HashMap<>();
+		for (ReactControl child : bar.visibleChildren()) {
+			// The labels of the fixture are no resource keys with a text, they read as "[label]".
+			String label = ((String) state(child).get(ButtonState.LABEL__PROP)).replaceAll("^\\[|\\]$", "");
+			assertNull(result.put(label, (ReactButtonControl) child));
+		}
+		return result;
+	}
+
+	/** The buttons answering the open question: the refusing one first. */
+	private List<ReactButtonControl> answers() {
+		List<ReactButtonControl> result = new ArrayList<>();
+		collectButtons(find(_dialogs, ReactWindowControl.class), result);
+		return result;
+	}
+
+	private static void collectButtons(ReactControl root, List<ReactButtonControl> result) {
+		for (ReactControl child : root.visibleChildren()) {
+			if (child instanceof ReactButtonControl button) {
+				result.add(button);
+			}
+			collectButtons(child, result);
+		}
+	}
+
+	private static void click(ReactButtonControl button) {
+		assertNull(CommandFailures.outcome(() -> button.executeClientCommand(ReactButtonControl.CMD_CLICK, Map.of())));
+	}
+
+	private static Map<?, ?> state(ReactControl control) throws Exception {
+		return (Map<?, ?>) JSON.fromString(control.stateAsJSON());
 	}
 
 	private ReactAdaptiveDetailControl commandsView() throws Exception {
@@ -449,6 +741,8 @@ public class TestAdaptiveDetailElement extends BasicTestCase {
 		return KBSetup.getSingleKBTest(TestAdaptiveDetailElement.class,
 			ServiceTestSetup.createStarterFactoryForModules(
 				TypeIndex.Module.INSTANCE,
+				SearchBuilder.Module.INSTANCE,
+				ThemeFactory.Module.INSTANCE,
 				CommandCliqueService.Module.INSTANCE));
 	}
 }

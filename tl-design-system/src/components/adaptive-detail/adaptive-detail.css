@@ -31,14 +31,28 @@
   flex: none;
   min-width: 0;
   align-items: center;
+  gap: var(--tl-space-xs);
 }
 
 /* Abstand, Linie und Link der Leiste teilt sie mit der Breadcrumb über einem Kachelstapel: eine Regel für jede Zeile mit
    einem Sprung zurück, in breadcrumb.css (#30940). Der Link schrumpft in der Leiste, damit ein langer Name auf einer
-   Zeile mit Auslassung endet (tl-button__label). */
+   Zeile mit Auslassung endet (tl-button__label), neben Befehlen aber nie unter die Breite eines Fingers. */
 .tl-adaptive-detail__bar .tl-adaptive-detail__back {
-  min-width: 0;
+  min-width: min(100%, var(--tl-size-touch-target));
 }
+
+/* Die Befehle zum gezeigten Objekt stehen am Ende der Leiste. Zuerst kürzt der Name im Link: die Hülle schrumpft nicht,
+   sie ist so breit wie die Toolbar, höchstens aber so breit, dass der Link ein Ziel für den Finger bleibt. Erst an
+   dieser Grenze bekommt die Toolbar weniger als ihre natürliche Breite und kollabiert (toolbar.css): Icons statt
+   Beschriftungen, dann der Überlauf. Die Hülle trägt die Grenze, damit die Toolbar beim Messen ihre natürliche Breite
+   nimmt. */
+.tl-adaptive-detail__commands {
+  display: flex;
+  flex: none;
+  max-width: calc(100% - var(--tl-size-touch-target) - var(--tl-space-xs));
+  margin-inline-start: auto;
+}
+.tl-adaptive-detail__commands:empty { display: none; }
 
 .tl-adaptive-detail__content {
   position: relative;
@@ -51,6 +65,11 @@
   grid-area: 1 / 1;
   min-height: 0;
   overflow: auto;
+}
+
+/* Zurück aus dem Detail kann die Region der Auswahl den Fokus tragen; ihr Ring liegt innen, weil der Inhalt schneidet. */
+.tl-adaptive-detail__pane:focus-visible {
+  outline-offset: calc(-1 * var(--tl-focus-offset));
 }
 
 .tl-adaptive-detail__pane[data-tl-state~="covered"] {

@@ -105,6 +105,8 @@ export function stripOverflow(g: StripGeometry): StripOverflow {
  * <p>The part of the strip the given insets cover does not count as visible: an element under an
  * overlay at an end is moved out from under it. At an end of the scroll range the element goes as
  * far as the range allows; an overlay showing that more content follows is gone there.</p>
+ *
+ * <p>The rule is the same for a box scrolling vertically, with heights in place of the widths.</p>
  */
 export function revealScrollStart(g: StripGeometry, extent: StripExtent, insets: StripInsets = NO_INSETS): number {
   const visibleStart = g.scrollStart + insets.start;

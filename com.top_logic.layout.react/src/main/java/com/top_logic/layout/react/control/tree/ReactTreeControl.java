@@ -137,6 +137,9 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl,
 	 */
 	public static final String ITEM_NODE = "node";
 
+	/** State key telling that the tree is narrowed to the hits of a search, see {@link #setFiltered(boolean)}. */
+	public static final String FILTERED = "filtered";
+
 	/** @see #setSelectionMode(SelectionMode) */
 	private static final String SELECTION_MODE = "selectionMode";
 
@@ -394,6 +397,20 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl,
 	}
 
 	/**
+	 * Sets whether the displayed tree is narrowed to the hits of a search.
+	 *
+	 * <p>
+	 * A tree without nodes then says that nothing matches, instead of that there are no entries.
+	 * </p>
+	 *
+	 * @param filtered
+	 *        Whether the tree is narrowed, {@code false} by default.
+	 */
+	public void setFiltered(boolean filtered) {
+		putState(FILTERED, Boolean.valueOf(filtered));
+	}
+
+	/**
 	 * Whether more than one node may be selected at a time.
 	 */
 	private boolean multiSelection() {
@@ -403,14 +420,74 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl,
 	/**
 	 * Replaces the tree model and rebuilds the control state.
 	 *
+	 * <p>
+	 * A node that stands for the same object at the same place as a node of the former model takes
+	 * over its id and the {@link #CURSOR}.
+	 * </p>
+	 *
 	 * @param treeModel
 	 *        The new tree model.
 	 */
 	@SuppressWarnings("unchecked")
 	public void setTreeModel(TreeUIModel<?> treeModel) {
+		TreeUIModel<Object> formerModel = _treeModel;
 		_treeModel = (TreeUIModel<Object>) treeModel;
-		_nodeControlCache.clear();
+		cleanupNodeControls();
+		Map<Object, Object> replacements = replacements(formerModel);
+		takePlaces(replacements);
 		buildFullState();
+		// The owner of the selection expresses it on the nodes of the new model afterwards, which is no
+		// selection of other nodes.
+		for (Object selected : _selectionModel.getSelection()) {
+			Object replacement = replacements.get(selected);
+			if (replacement != null) {
+				_knownSelection.add(replacement);
+			}
+		}
+	}
+
+	/**
+	 * The displayed nodes that stand for the same objects at the same places as nodes of the given
+	 * former model known to the client, by those nodes.
+	 */
+	private Map<Object, Object> replacements(TreeUIModel<Object> formerModel) {
+		Map<List<Object>, Object> nodes = new HashMap<>();
+		for (Object node : collectVisibleNodes()) {
+			nodes.putIfAbsent(place(_treeModel, node), node);
+		}
+
+		Set<Object> formerNodes = new LinkedHashSet<>(_displayedNodes);
+		formerNodes.addAll(_hiddenSelection);
+		if (_cursor != null) {
+			formerNodes.add(_cursor);
+		}
+		Map<Object, Object> result = new HashMap<>();
+		for (Object formerNode : formerNodes) {
+			Object node = nodes.remove(place(formerModel, formerNode));
+			if (node != null && !node.equals(formerNode)) {
+				result.put(formerNode, node);
+			}
+		}
+		return result;
+	}
+
+	/** The business objects of the given node and the nodes above it, up to the root. */
+	private static List<Object> place(TreeUIModel<Object> model, Object node) {
+		List<Object> result = new ArrayList<>();
+		for (Object current = node; current != null; current = model.getParent(current)) {
+			result.add(model.getBusinessObject(current));
+		}
+		return result;
+	}
+
+	/** Lets the replacing nodes take the places of the replaced ones in what is known of the display. */
+	private void takePlaces(Map<Object, Object> replacements) {
+		_nodeIds.replace(replacements);
+		_displayedNodes = new ArrayList<>(_displayedNodes);
+		_displayedNodes.replaceAll(node -> replacements.getOrDefault(node, node));
+		if (_cursor != null) {
+			_cursor = replacements.getOrDefault(_cursor, _cursor);
+		}
 	}
 
 	/**
@@ -669,6 +746,11 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl,
 	private void updateCursor(Set<Object> visibleNodes) {
 		List<Object> nodes = new ArrayList<>(visibleNodes);
 		_cursorGap = _cursor == null || visibleNodes.contains(_cursor) ? -1 : cursorGap(nodes);
+		if (_selectionAnchor >= 0) {
+			// The range starts at the same node, also when other nodes are displayed before it.
+			_selectionAnchor =
+				_selectionAnchor < _displayedNodes.size() ? nodes.indexOf(_displayedNodes.get(_selectionAnchor)) : -1;
+		}
 		_displayedNodes = nodes;
 
 		List<Object> selected = visibleNodes.stream().filter(_selectionModel::isSelected).toList();

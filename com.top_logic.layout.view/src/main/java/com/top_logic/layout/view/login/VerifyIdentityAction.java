@@ -598,6 +598,11 @@ public class VerifyIdentityAction extends InterruptibleViewAction {
 		}
 
 		@Override
+		public void proceed(Runnable part) {
+			_chain.proceed(part);
+		}
+
+		@Override
 		public void onAbort(Runnable compensation) {
 			_chain.onAbort(compensation);
 		}

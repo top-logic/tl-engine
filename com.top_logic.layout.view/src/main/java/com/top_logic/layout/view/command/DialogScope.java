@@ -24,6 +24,8 @@ public class DialogScope {
 
 	private DialogHandle _handle;
 
+	private boolean _closed;
+
 	/**
 	 * The handle of the dialog, {@code null} while it is not opened yet, or when it could not be
 	 * opened.
@@ -37,5 +39,20 @@ public class DialogScope {
 	 */
 	synchronized void setHandle(DialogHandle handle) {
 		_handle = handle;
+	}
+
+	/**
+	 * Whether the dialog was displayed and is closed by now, e.g. because a command of it led the
+	 * user to a place in the page.
+	 */
+	public synchronized boolean isClosed() {
+		return _closed;
+	}
+
+	/**
+	 * Records that the dialog is closed.
+	 */
+	synchronized void setClosed() {
+		_closed = true;
 	}
 }

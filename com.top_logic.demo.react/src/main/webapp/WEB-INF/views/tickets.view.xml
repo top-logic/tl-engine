@@ -102,6 +102,12 @@
 	ticket dropped onto one of its rows gets a comment by that person: the drop names the person
 	dropped on $person and the dragged tickets $tickets, and its scripts read them.
 	
+	The column "Commented by" of the Open list names the authors of a ticket's comments. The
+	application declares a display target for accounts, so each name is a link to the account. A
+	ticket grabbed at such a link is dragged like at any other place of its row, only a click
+	follows the link. In the filter dialog of the column, the names are the labels of the
+	checkboxes and no links: a click on a name ticks it.
+	
 	Rules restrict where a ticket may be dragged and dropped. The <executability> of both lists'
 	<drag> and <drop> admits only a logged-in user, so an anonymous session can neither pick a
 	ticket up there nor drop one. The <row-executability> of the Closed list's <drag> decides per
@@ -588,6 +594,16 @@
 						<columns>
 							<column attribute="name"/>
 							<column attribute="status"/>
+							<computed-column name="commentAuthors"
+								multiple="true"
+								type="tl.accounts:Person"
+							>
+								<label>
+									<en>Commented by</en>
+									<de>Kommentiert von</de>
+								</label>
+								<value>$row.get(`demo.tickets:Ticket#comments`).map(c -&gt; $c.get(`demo.tickets:Comment#author`)).filter(p -&gt; $p != null).toSet()</value>
+							</computed-column>
 							<column attribute="statusLabel"/>
 							<column attribute="category"/>
 							<column attribute="tags"/>

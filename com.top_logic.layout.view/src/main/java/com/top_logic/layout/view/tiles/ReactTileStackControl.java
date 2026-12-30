@@ -35,6 +35,7 @@ import com.top_logic.layout.view.channel.DirtyChannel;
 import com.top_logic.layout.view.channel.ObservingChannels;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel.VetoListener;
+import com.top_logic.layout.view.command.DialogScope;
 import com.top_logic.layout.view.command.SelectionCommands;
 import com.top_logic.layout.view.element.ContentControls;
 import com.top_logic.layout.view.form.StateHandler;
@@ -228,6 +229,14 @@ public class ReactTileStackControl extends ReactControl implements ChildRevealer
 	@Override
 	public void revealChild(String key) {
 		_scope.popTo(framePosition(key) + 1);
+	}
+
+	/**
+	 * The unsaved changes of the frames beyond the one the key addresses.
+	 */
+	@Override
+	public List<StateHandler> dirtyHandlers(String key) {
+		return _scope.dirtyHandlers(framePosition(key) + 1, List.of());
 	}
 
 	/**
@@ -426,6 +435,8 @@ public class ReactTileStackControl extends ReactControl implements ChildRevealer
 		frameContext = frameContext.withScope(TileStackScope.class, _scope)
 			.withScope(FrameRoute.class, declaration)
 			.withScope(RevealPath.class, _here.append(_element, key))
+			// A stack within a dialog displays its frames in that dialog.
+			.withScope(DialogScope.class, _parentContext.getScope(DialogScope.class))
 			// A frame is displayed in the place of the stack, so it is part of the list around it.
 			.withScope(SelectionCommands.class, _parentContext.getScope(SelectionCommands.class));
 

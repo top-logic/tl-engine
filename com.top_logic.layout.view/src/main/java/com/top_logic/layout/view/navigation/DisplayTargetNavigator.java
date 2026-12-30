@@ -55,11 +55,19 @@ public final class DisplayTargetNavigator implements ObjectNavigator {
 
 	@Override
 	public void show(ReactContext context, Object value) {
-		try {
-			ViewActionChain.run(context, List.of(SHOW_OBJECT), ActionArguments.of(DisplayTargetService.OBJECT, value), null);
-		} catch (TopLogicException problem) {
-			CommandErrors.report(context.getErrorSink(), I18NConstants.ERROR_CANNOT_SHOW_OBJECT, problem,
-				"Display of an object", DisplayTargetNavigator.class);
+		ViewActionChain.run(context, List.of(SHOW_OBJECT), ActionArguments.of(DisplayTargetService.OBJECT, value),
+			null, null, null, failure -> report(context, failure));
+	}
+
+	/**
+	 * Tells the user what stands in the way of the display, also where it shows only after the user
+	 * was asked about unsaved changes.
+	 */
+	private static void report(ReactContext context, RuntimeException failure) {
+		if (!(failure instanceof TopLogicException problem)) {
+			throw failure;
 		}
+		CommandErrors.report(context.getErrorSink(), I18NConstants.ERROR_CANNOT_SHOW_OBJECT, problem,
+			"Display of an object", DisplayTargetNavigator.class);
 	}
 }

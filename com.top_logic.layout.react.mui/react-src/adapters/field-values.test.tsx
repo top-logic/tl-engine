@@ -73,6 +73,15 @@ describe('the value of a read-only text field as MUI Typography', () => {
     expect(link.getAttribute('rel')).toBe('noopener noreferrer');
   });
 
+  it('leaves a drag at a link to the element around it', () => {
+    mountAdapter(TLTextInput, { value: 'https://example.org', inputType: 'url', editable: false });
+    expect(shown().getAttribute('draggable')).toBe('false');
+    cleanup();
+
+    mountAdapter(TLResourceCell, { label: 'Projekt A', hasLink: true });
+    expect(shown().getAttribute('draggable')).toBe('false');
+  });
+
   it('shows no link for a value the server rejected, nor for plain text', () => {
     mountAdapter(TLTextInput, { value: 'kein link', inputType: 'url', hasError: true, editable: false });
     expect(screen.queryByRole('link')).toBeNull();

@@ -99,6 +99,15 @@ describe('a boolean field as MUI checkbox', () => {
     expect(sent.mock.calls).toEqual([changedTo(true)]);
   });
 
+  it('is ticked by a click on the control displayed as its label', async () => {
+    const sent = mountCheckbox({ value: false, labelContent: childControl('name', 'Berlin') });
+
+    await userEvent.click(screen.getByText('Berlin'));
+    await settle();
+
+    expect(sent.mock.calls).toEqual([changedTo(true)]);
+  });
+
   it('shows "no value" of a tri-state field as indeterminate and cycles on click', async () => {
     const sent = mountCheckbox({ value: null, triState: true });
 

@@ -21,6 +21,23 @@ import com.top_logic.layout.react.ReactContext;
 public interface ObjectNavigator {
 
 	/**
+	 * The {@link ObjectNavigator} of a display whose values are no links: it leads nowhere.
+	 *
+	 * @see ReactContext#withoutObjectLinks()
+	 */
+	ObjectNavigator NONE = new ObjectNavigator() {
+		@Override
+		public boolean canShow(Object value) {
+			return false;
+		}
+
+		@Override
+		public void show(ReactContext context, Object value) {
+			// No value is offered as a link.
+		}
+	};
+
+	/**
 	 * Whether the given value is displayed somewhere, so that it can be offered as a link.
 	 *
 	 * @param value

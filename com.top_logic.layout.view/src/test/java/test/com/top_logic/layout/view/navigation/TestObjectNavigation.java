@@ -5,6 +5,7 @@
  */
 package test.com.top_logic.layout.view.navigation;
 
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -16,11 +17,15 @@ import junit.framework.Test;
 import test.com.top_logic.ModuleLicenceTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
+import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.thread.ThreadContextManager;
+import com.top_logic.basic.util.ResourcesModule;
+import com.top_logic.gui.ThemeFactory;
 import com.top_logic.layout.react.DefaultReactContext;
+import com.top_logic.layout.react.control.overlay.ReactDialogManagerControl;
 import com.top_logic.layout.react.control.sidebar.ReactSidebarControl;
 import com.top_logic.layout.react.control.tabbar.ReactTabBarControl;
 import com.top_logic.layout.react.routing.RouteChangeListener;
@@ -38,18 +43,23 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewElement;
 import com.top_logic.layout.view.ViewLoader;
 import com.top_logic.layout.view.channel.ChannelRef;
+import com.top_logic.layout.view.command.DialogScope;
+import com.top_logic.layout.view.command.OpenDialogAction;
 import com.top_logic.layout.view.element.PopoverElement;
 import com.top_logic.layout.view.element.SidebarElement;
 import com.top_logic.layout.view.element.TabBarElement;
 import com.top_logic.layout.view.navigation.Binding;
 import com.top_logic.layout.view.navigation.DisplayTarget;
 import com.top_logic.layout.view.navigation.DisplayTargets;
+import com.top_logic.layout.view.navigation.I18NConstants;
 import com.top_logic.layout.view.navigation.ObjectNavigation;
 import com.top_logic.layout.view.navigation.RevealPath;
 import com.top_logic.layout.view.navigation.ShowObjectAction;
 import com.top_logic.layout.view.navigation.ShowStep;
 import com.top_logic.layout.view.navigation.ViewMounts;
+import com.top_logic.layout.view.tiles.ReactTileStackControl;
 import com.top_logic.layout.view.tiles.TileFrame;
+import com.top_logic.layout.view.tiles.TileStackElement;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.TLObject;
@@ -459,10 +469,16 @@ public class TestObjectNavigation extends AbstractNavigationTest {
 		assertNull("The view behind the item was not displayed.",
 			root.getRevealRegistry().getView(ITEM_VIEW, guardedPlace));
 
+		ReactDialogManagerControl dialogs = new ReactDialogManagerControl(root);
+		OpenDialogAction.openDialog(root, ViewLoader.fullPath(ORPHAN_VIEW), true, Map.of(), List.of());
+		assertRefused(root, targets, newObject());
+		assertEquals("The dialog stays open.", 1, dialogs.displayedChildren().size());
+
 		sidebar.setItemWithheld(SIDEBAR_GUARDED, false);
 		TLObject first = newObject();
 		Recorder chain = new Recorder();
 		ObjectNavigation.show(root, targets, first, chain);
+		assertEquals(0, dialogs.displayedChildren().size());
 		assertEquals(SIDEBAR_GUARDED, sidebar.getActiveItemId());
 		ViewContext item = root.getRevealRegistry().getView(ITEM_VIEW, guardedPlace);
 		assertSame(first, itemOf(item));
@@ -525,6 +541,404 @@ public class TestObjectNavigation extends AbstractNavigationTest {
 
 		assertEquals(TAB_SECOND, activeTab());
 		assertNull(instanceOf(ITEM_VIEW, TAB_THIRD));
+	}
+
+	/**
+	 * Following a link out of a dialog closes the dialog, since it would cover the place the object is
+	 * displayed at.
+	 */
+	public void testDialogIsClosed() {
+		withDialogs();
+		ViewContext dialog = openDialog(_root, DIALOG_VIEW);
+		TLObject object = newObject();
+		Recorder chain = new Recorder();
+
+		ObjectNavigation.show(dialog, targets(showing(ITEM_VIEW)), object, chain);
+
+		assertEquals("Without unsaved input, nothing is asked.", 0, openDialogs());
+		assertEquals(List.of(DIALOG_VIEW), _closed);
+		assertShown(object, chain);
+	}
+
+	/**
+	 * Unsaved input of the dialog is asked about before anything happens, and saved on request.
+	 */
+	public void testDialogInputIsSaved() {
+		withDialogs();
+		ViewContext dialog = openDialog(_root, DIALOG_VIEW);
+		Input input = enter(dialog, "dialog");
+		TLObject object = newObject();
+		Recorder chain = new Recorder();
+
+		ObjectNavigation.show(dialog, targets(showing(ITEM_VIEW)), object, chain);
+
+		assertEquals("The question lies above the dialog.", 2, openDialogs());
+		assertEquals(List.of("dialog"), asked());
+		assertUntouched(chain);
+
+		answerSave();
+
+		assertTrue(input._saved);
+		assertEquals(0, openDialogs());
+		assertShown(object, chain);
+	}
+
+	/**
+	 * Input the user discards does not keep the dialog open.
+	 */
+	public void testDialogInputIsDiscarded() {
+		withDialogs();
+		ViewContext dialog = openDialog(_root, DIALOG_VIEW);
+		Input input = enter(dialog, "dialog");
+		TLObject object = newObject();
+		Recorder chain = new Recorder();
+
+		ObjectNavigation.show(dialog, targets(showing(ITEM_VIEW)), object, chain);
+		answerDiscard();
+
+		assertTrue(input._discarded);
+		assertEquals(0, openDialogs());
+		assertShown(object, chain);
+	}
+
+	/**
+	 * A user who cancels the question is where they were: in the dialog, with their input, above the
+	 * same page.
+	 */
+	public void testCancelLeavesEverything() {
+		withDialogs();
+		ViewContext dialog = openDialog(_root, DIALOG_VIEW);
+		Input input = enter(dialog, "dialog");
+		Recorder chain = new Recorder();
+
+		ObjectNavigation.show(dialog, targets(showing(ITEM_VIEW)), newObject(), chain);
+		answerCancel();
+
+		assertTrue("The input is kept.", input.isDirty());
+		assertEquals("The dialog stays open.", 1, openDialogs());
+		assertUntouched(chain);
+		assertTrue("The chain is given up.", chain._aborted);
+	}
+
+	/**
+	 * Input of the page and of the dialog is asked about in one question.
+	 */
+	public void testOneQuestionForPageAndDialog() {
+		withDialogs();
+		Input page = enter(firstPage(), "page");
+		ViewContext dialog = openDialog(_root, DIALOG_VIEW);
+		Input input = enter(dialog, "dialog");
+		TLObject object = newObject();
+		Recorder chain = new Recorder();
+
+		ObjectNavigation.show(dialog, targets(showing(ITEM_VIEW)), object, chain);
+
+		assertEquals(List.of("dialog", "page"), asked());
+		assertUntouched(chain);
+
+		answerDiscard();
+
+		assertTrue(page._discarded);
+		assertTrue(input._discarded);
+		assertEquals("There is no second question.", 0, openDialogs());
+		assertShown(object, chain);
+	}
+
+	/**
+	 * A dialog without input stays open as well when the user cancels the question about the page.
+	 */
+	public void testCancelForPageKeepsDialog() {
+		withDialogs();
+		Input page = enter(firstPage(), "page");
+		ViewContext dialog = openDialog(_root, DIALOG_VIEW);
+		Recorder chain = new Recorder();
+
+		ObjectNavigation.show(dialog, targets(showing(ITEM_VIEW)), newObject(), chain);
+		assertEquals(List.of("page"), asked());
+		answerCancel();
+
+		assertTrue(page.isDirty());
+		assertEquals(1, openDialogs());
+		assertUntouched(chain);
+	}
+
+	/**
+	 * Input of the page that is not given up on the way to the object is not asked about.
+	 */
+	public void testInputOfStayingPageIsNotAsked() {
+		withDialogs();
+		Input page = enter(firstPage(), "page");
+		ViewContext dialog = openDialog(_root, DIALOG_VIEW);
+		enter(dialog, "dialog");
+		TLObject object = newObject();
+
+		ObjectNavigation.show(dialog, targets(showing(OTHER_VIEW)), object, new Recorder());
+		assertEquals(List.of("dialog"), asked());
+		answerDiscard();
+
+		assertTrue("The page keeps its input.", page.isDirty());
+		assertEquals(0, openDialogs());
+		assertSame(object, itemOf(instanceOf(OTHER_VIEW, TAB_FIRST)));
+	}
+
+	/**
+	 * Input of a frame that the way to the object drops is part of the one question.
+	 */
+	public void testOneQuestionForFrameAndDialog() {
+		withDialogs();
+		DisplayTargets targets =
+			targets(target(plainShow(HOME_VIEW), frameShow(FRAME), itemFrameShow(ORPHAN_FRAME)));
+		ObjectNavigation.show(_root, targets, newObject(), new Recorder());
+		enter(registry().getView(ORPHAN_VIEW,
+			framePlaceAt(1)), "frame");
+		ViewContext dialog = openDialog(_root, DIALOG_VIEW);
+		enter(dialog, "dialog");
+		TLObject object = newObject();
+		Recorder chain = new Recorder();
+
+		ObjectNavigation.show(dialog, targets, object, chain);
+		assertEquals(List.of("dialog", "frame"), asked());
+		answerDiscard();
+
+		assertEquals(0, openDialogs());
+		assertEquals(List.of(FRAME_VIEW, ORPHAN_VIEW), pushedViews());
+		assertSame(object, itemOf(registry().getView(ORPHAN_VIEW, framePlaceAt(1))));
+		assertEquals(List.of(object), chain._resumed);
+	}
+
+	/**
+	 * All dialogs covering the page are closed, topmost first, after one question about all of them.
+	 */
+	public void testStackedDialogsAreClosed() {
+		withDialogs();
+		ViewContext lower = openDialog(_root, DIALOG_VIEW);
+		enter(lower, "lower");
+		ViewContext upper = openDialog(lower, ORPHAN_VIEW);
+		enter(upper, "upper");
+		TLObject object = newObject();
+		Recorder chain = new Recorder();
+
+		ObjectNavigation.show(upper, targets(showing(ITEM_VIEW)), object, chain);
+		assertEquals(List.of("lower", "upper"), asked());
+		answerDiscard();
+
+		assertEquals(List.of(ORPHAN_VIEW, DIALOG_VIEW), _closed);
+		assertEquals(0, openDialogs());
+		assertShown(object, chain);
+	}
+
+	/**
+	 * A target that opens as a dialog lies on top of the dialogs, which stay as they are.
+	 */
+	public void testDialogTargetClosesNothing() {
+		withDialogs();
+		ViewContext dialog = openDialog(_root, DIALOG_VIEW);
+		Input input = enter(dialog, "dialog");
+		TLObject object = newObject();
+		Recorder chain = new Recorder();
+
+		ObjectNavigation.show(dialog, targets(target(
+			new ShowStep(ORPHAN_VIEW, true, null, null, List.of(new Binding(ITEM_CHANNEL, null))))), object, chain);
+
+		assertEquals(2, openDialogs());
+		assertEquals(List.of(), _closed);
+		assertTrue(input.isDirty());
+		assertSame(object, itemOf(registry().getView(ORPHAN_VIEW, RevealPath.of(dialog).append(null, ORPHAN_VIEW))));
+		assertEquals(List.of(object), chain._resumed);
+	}
+
+	/**
+	 * An object displayed in a frame of an open dialog closes the dialogs above that one only. Input
+	 * of the frame it replaces is part of the question.
+	 */
+	public void testTargetInOpenDialogKeepsIt() {
+		withDialogs();
+		ViewContext dialog = openDialog(_root, DIALOG_VIEW);
+		ViewContext inStack = registry().getView(HOME_VIEW, dialogPlace(TileStackElement.Config.INITIAL));
+		DisplayTargets targets = targets(target(itemFrameShow(ORPHAN_FRAME)));
+		ObjectNavigation.show(inStack, targets, newObject(), new Recorder());
+		assertEquals("Nothing covers the frame.", 1, openDialogs());
+		Input frame = enter(dialogFrame(), "frame");
+		enter(openDialog(dialog, OTHER_VIEW), "above");
+		TLObject object = newObject();
+		Recorder chain = new Recorder();
+
+		ObjectNavigation.show(inStack, targets, object, chain);
+		assertEquals(List.of("above", "frame"), asked());
+		answerDiscard();
+
+		assertTrue(frame._discarded);
+		assertEquals(List.of(OTHER_VIEW), _closed);
+		assertEquals("The dialog displaying the object stays open.", 1, openDialogs());
+		assertSame(object, itemOf(dialogFrame()));
+		assertEquals(List.of(object), chain._resumed);
+	}
+
+	/**
+	 * A frame of a dialog knows the dialog it is displayed in.
+	 */
+	public void testFrameKnowsItsDialog() {
+		withDialogs();
+		openDialog(_root, DIALOG_VIEW);
+		ViewContext inStack = registry().getView(HOME_VIEW, dialogPlace(TileStackElement.Config.INITIAL));
+
+		assertNotNull(inStack.getScope(DialogScope.class));
+		assertNull("A frame of the page is in no dialog.", _root.getScope(DialogScope.class));
+	}
+
+	/**
+	 * A dialog that must stay open refuses the display, which then changes nothing.
+	 */
+	public void testUnclosableDialogRefuses() {
+		withDialogs();
+		ViewContext dialog = openDialog(_root, DIALOG_VIEW);
+		dialog.getScope(DialogScope.class).handle().setClosable(false);
+		openDialog(dialog, ORPHAN_VIEW);
+		Recorder chain = new Recorder();
+
+		try {
+			ObjectNavigation.show(dialog, targets(showing(ITEM_VIEW)), newObject(), chain);
+			fail("A dialog that is not closable covers the place.");
+		} catch (TopLogicException expected) {
+			assertEquals(com.top_logic.layout.view.command.I18NConstants.ERROR_DIALOG_COMMAND_RUNNING,
+				expected.getErrorKey());
+		}
+
+		assertEquals("Also the closable dialog above stays.", 2, openDialogs());
+		assertUntouched(chain);
+	}
+
+	/**
+	 * An object that is displayed nowhere leaves the dialog open, and nothing is asked.
+	 */
+	public void testMissingTargetKeepsDialog() {
+		withDialogs();
+		ViewContext dialog = openDialog(_root, DIALOG_VIEW);
+		enter(dialog, "dialog");
+		firstPage();
+		Recorder chain = new Recorder();
+
+		for (DisplayTargets targets : List.of(
+			targets(),
+			targets(showing(ORPHAN_VIEW)),
+			targets(target(new ShowStep(OTHER_VIEW, false, null, null, List.of(new Binding("missing", null))))),
+			targets(target(itemFrameShow(ORPHAN_FRAME))))) {
+			try {
+				ObjectNavigation.show(dialog, targets, newObject(), chain);
+				fail("The object is displayed nowhere.");
+			} catch (TopLogicException expected) {
+				// Expected.
+			}
+			assertEquals("The dialog stays open, and nothing is asked.", 1, openDialogs());
+			assertUntouched(chain);
+		}
+	}
+
+	/**
+	 * An object deleted while the user was asked is not displayed: they are told, and keep the dialog.
+	 */
+	public void testObjectDeletedWhileAsked() {
+		withDialogs();
+		ViewContext dialog = openDialog(_root, DIALOG_VIEW);
+		boolean[] valid = { true };
+		TLObject object = deletable(valid);
+		enter(dialog, "dialog")._onSave = () -> valid[0] = false;
+		Recorder chain = new Recorder();
+
+		ObjectNavigation.show(dialog, targets(showing(ITEM_VIEW)), object, chain);
+		try {
+			answerSave();
+			fail("There is no object to display any more.");
+		} catch (TopLogicException expected) {
+			assertEquals(I18NConstants.ERROR_OBJECT_DELETED_MEANWHILE, expected.getErrorKey());
+		}
+
+		assertEquals("The dialog stays open, only the question is closed.", 1, openDialogs());
+		assertUntouched(chain);
+	}
+
+	/**
+	 * The same holds for a question about the page alone.
+	 */
+	public void testObjectDeletedWhileAskedAboutPage() {
+		withDialogs();
+		boolean[] valid = { true };
+		TLObject object = deletable(valid);
+		enter(firstPage(), "page")._onSave = () -> valid[0] = false;
+		Recorder chain = new Recorder();
+
+		ObjectNavigation.show(_root, targets(showing(ITEM_VIEW)), object, chain);
+		try {
+			answerSave();
+			fail("There is no object to display any more.");
+		} catch (TopLogicException expected) {
+			assertEquals(I18NConstants.ERROR_OBJECT_DELETED_MEANWHILE, expected.getErrorKey());
+		}
+		assertUntouched(chain);
+	}
+
+	/**
+	 * An object that exists as long as the given flag says.
+	 */
+	private TLObject deletable(boolean[] valid) {
+		TLObject object = newObject();
+		return (TLObject) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] { TLObject.class },
+			(proxy, method, args) -> method.getName().equals("tValid") ? Boolean.valueOf(valid[0])
+				: method.invoke(object, args));
+	}
+
+	/**
+	 * Asserts that the page displays the given object on the tab {@link #TAB_SECOND}, and that the
+	 * chain continued.
+	 */
+	private void assertShown(TLObject object, Recorder chain) {
+		assertEquals(TAB_SECOND, activeTab());
+		assertSame(object, itemOf(TAB_SECOND));
+		assertEquals(List.of(object), chain._resumed);
+		assertFalse(chain._aborted);
+	}
+
+	/**
+	 * Asserts that no dialog was closed, the page displays what it displayed at the start, and the
+	 * chain did not continue.
+	 */
+	private void assertUntouched(Recorder chain) {
+		assertEquals(List.of(), _closed);
+		assertEquals(TAB_FIRST, activeTab());
+		assertEquals(List.of(), chain._resumed);
+	}
+
+	/**
+	 * The view of the page displayed at the start. A tab creates its content when it is drawn or
+	 * switched to, and nothing draws the page here.
+	 */
+	private ViewContext firstPage() {
+		ReactTabBarControl tabs = (ReactTabBarControl) registry().getContainer(_tabBar, RevealPath.ROOT);
+		tabs.revealChild(TAB_THIRD);
+		tabs.revealChild(TAB_FIRST);
+		return instanceOf(OTHER_VIEW, TAB_FIRST);
+	}
+
+	/** The view of the frame drilled down to in the stack of the {@link #DIALOG_VIEW}. */
+	private ViewContext dialogFrame() {
+		return registry().getView(ORPHAN_VIEW, dialogPlace(ReactTileStackControl.frameKey(0)));
+	}
+
+	/** The place the stack of the {@link #DIALOG_VIEW} opened from the page displays the given child at. */
+	private static RevealPath dialogPlace(String key) {
+		ViewElement dialogView;
+		try {
+			dialogView = ViewLoader.getOrLoadView(ViewLoader.fullPath(DIALOG_VIEW));
+		} catch (ConfigurationException ex) {
+			throw new AssertionError("The view of the dialog can be loaded.", ex);
+		}
+		UIElement stack = ((ChildGroup.Elements) dialogView.getChildGroups().get(0)).children().get(0);
+		return RevealPath.ROOT.append(null, DIALOG_VIEW).append(stack, key);
+	}
+
+	/** The place of the frame at the given position of the stack of the page. */
+	private RevealPath framePlaceAt(int position) {
+		return RevealPath.ROOT.append(_tabBar, TAB_STACK).append(_stack, ReactTileStackControl.frameKey(position));
 	}
 
 	/**
@@ -642,6 +1056,7 @@ public class TestObjectNavigation extends AbstractNavigationTest {
 	public static Test suite() {
 		return ModuleLicenceTestSetup.setupModule(
 			ServiceTestSetup.createSetup(TestObjectNavigation.class,
-				ThreadContextManager.Module.INSTANCE, TypeIndex.Module.INSTANCE, AttributeSettings.Module.INSTANCE));
+				ThreadContextManager.Module.INSTANCE, TypeIndex.Module.INSTANCE, AttributeSettings.Module.INSTANCE,
+				ResourcesModule.Module.INSTANCE, ThemeFactory.Module.INSTANCE));
 	}
 }

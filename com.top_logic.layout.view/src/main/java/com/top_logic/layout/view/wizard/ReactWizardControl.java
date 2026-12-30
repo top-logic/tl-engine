@@ -31,6 +31,7 @@ import com.top_logic.layout.view.channel.ChannelNotificationScope;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel.ChannelListener;
 import com.top_logic.layout.view.element.ContentControls;
+import com.top_logic.layout.view.form.StateHandler;
 import com.top_logic.layout.view.navigation.RevealPath;
 import com.top_logic.layout.view.navigation.RevealRegistry;
 import com.top_logic.util.Resources;
@@ -565,6 +566,15 @@ public class ReactWizardControl extends ReactControl implements ChildRevealer {
 			throw new IllegalArgumentException("A wizard has no step '" + key + "'.");
 		}
 		_scope.goTo(_keyById.get(key));
+	}
+
+	/**
+	 * The unsaved changes standing in the way of leaving the displayed step.
+	 */
+	@Override
+	public List<StateHandler> dirtyHandlers(String key) {
+		ViewChannel stepChannel = _scope.stepChannel();
+		return Objects.equals(_keyById.get(key), stepChannel.get()) ? List.of() : stepChannel.dirtyHandlers();
 	}
 
 	/**

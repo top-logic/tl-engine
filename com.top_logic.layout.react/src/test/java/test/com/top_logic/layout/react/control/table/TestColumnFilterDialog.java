@@ -27,6 +27,7 @@ import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.gui.ThemeFactory;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.react.DefaultReactContext;
+import com.top_logic.layout.react.ForwardingReactContext;
 import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
@@ -50,8 +51,10 @@ import com.top_logic.layout.react.control.table.FilterFieldFactory;
 import com.top_logic.layout.react.control.table.OpenFilterArguments;
 import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.react.dirty.StateHandler;
+import com.top_logic.layout.react.navigation.ObjectNavigator;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.state.AlertState;
+import com.top_logic.layout.react.state.CheckboxState;
 import com.top_logic.layout.react.state.FieldState;
 import com.top_logic.layout.react.state.FormFieldState;
 import com.top_logic.layout.react.state.TextState;
@@ -193,6 +196,53 @@ public class TestColumnFilterDialog extends TestCase {
 
 		((FieldModel) checks.get(1).getField().getModel()).setValue(Boolean.TRUE);
 		assertEquals(new OptionsFilterState(Set.of("Hamburg")), dialog.read());
+	}
+
+	/**
+	 * A value is the label of its checkbox, so that a click on it ticks the value, and is displayed in a
+	 * context that offers no links.
+	 */
+	public void testValueIsTheLabelOfItsCheckbox() {
+		List<ReactContext> contexts = new ArrayList<>();
+		TableView<Row> view = view(10);
+		ColumnFilterEditor editor = FilterEditors.create(view.columnFilters(CITY), null,
+			kind -> view.columnMatchCounts(CITY, kind));
+		ReactContext linking = new ForwardingReactContext(context()) {
+			@Override
+			public ObjectNavigator getObjectNavigator() {
+				return new ObjectNavigator() {
+					@Override
+					public boolean canShow(Object value) {
+						return true;
+					}
+
+					@Override
+					public void show(ReactContext context, Object value) {
+						fail("Nothing is a link.");
+					}
+				};
+			}
+		};
+		ColumnFilterDialog dialog = new ColumnFilterDialog(linking, CITY, editor, new Factory() {
+			@Override
+			public ReactControl valueDisplay(ReactContext context, String column, Object value) {
+				contexts.add(context);
+				return super.valueDisplay(context, column, value);
+			}
+		});
+
+		List<List<String>> labels = new ArrayList<>();
+		for (ReactFormFieldChromeControl check : checkFields(dialog.body())) {
+			labels.add(texts((ReactControl) check.getField()));
+			assertNotNull(state((ReactControl) check.getField()).get(CheckboxState.LABEL_CONTENT__PROP));
+		}
+		assertEquals(List.of(List.of(DISPLAYED + "Bern"), List.of(DISPLAYED + "Hamburg"), List.of(noValueLabel())),
+			labels);
+
+		assertEquals(2, contexts.size());
+		for (ReactContext context : contexts) {
+			assertFalse(context.getObjectNavigator().canShow("Bern"));
+		}
 	}
 
 	/** Switching the kind shows its form and keeps the input of each kind. */

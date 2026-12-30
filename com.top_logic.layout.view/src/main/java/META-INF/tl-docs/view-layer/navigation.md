@@ -218,6 +218,30 @@ Whether a step is an overlay is declared statically by the container on its `Chi
 
 Every control that shows one of several children implements `com.top_logic.layout.react.reveal.ChildRevealer` — `revealChild(key)` makes the child addressed by `key` the displayed one, creating it if needed, and throws `ChannelVetoException` when unsaved changes stand in the way: `ReactSidebarControl` (item id), `ReactTabBarControl` (tab id), `ReactAccordionControl` (section id, expands it), `ReactAdaptiveDetailControl` (selector/detail), `ReactTileStackControl` (`initial`, or `frame<n>` via `frameKey(n)` = pop to that frame), and a `DialogRevealer` around a `DialogHandle` (closes the dialogs above it). Every keyed container appends a `RevealStep` to the **`RevealPath`** scope when it derives a child's `ViewContext` (`context.withScope(RevealPath.class, path.append(this, key))`), and every view instance and every revealing control announces itself in the window's **`RevealRegistry`** (`ViewContext.getRevealRegistry()`, one per root context and inherited like the slot registry) under that path, unregistering when its control is cleaned up (cached hidden content stays registered while alive). Revealing a mounted view walks its `MountPath` from the root: at each step the registered container at the current prefix reveals the next key — which creates lazily built content, whose own containers and views register on the way — and the view instance found at the full path finally receives the bindings. Vetoes are handled as `<write-channel>` handles them: the dirty-confirm dialog, then the step is retried; cancelling aborts the chain.
 
+A container that vetoes also implements `ChildRevealer.dirtyHandlers(key)`: it answers the unsaved changes `revealChild(key)` would veto with, without changing the display, and throws like `revealChild` for a child that is not available. A jump out of a dialog collects them before it closes anything, see the next section.
+
+### A jump out of a dialog closes it
+
+A link in a dialog is a link like anywhere else, and following it leads out of the dialog: a place in the page is seen only without the dialogs covering it. `ObjectNavigation` therefore closes the covering dialogs before it reveals the place. This holds for every way to get there - the link of a cell, a field, a rich text or a chat message, `<show-object/>`, `<show-view>` and `<show-views>`.
+
+- **Place in the page**: all open dialogs are closed, topmost first, however deep they are stacked.
+- **Place in an open dialog** (a frame of a `<tile-stack>` in the dialog): only the dialogs above that dialog are closed.
+- **Target with `dialog="true"`**: it opens on top of what is displayed, and nothing is closed.
+- **Unsaved changes** are asked about before anything changes, in **one** question naming those of the dialogs and those the way to the place gives up (the form on the tab being left, a dropped frame). *Cancel* leaves the dialogs, their input and the page as they are and aborts the command chain. Without unsaved changes nothing is asked. If the object was deleted by the time the user answers, a message says so and the dialogs stay open.
+- **A dialog that must not be closed now**, because another command of it is still running, keeps the jump from taking place; a message tells the reason.
+- **No target**: the message is shown over the dialog, which stays open.
+
+After the jump, a command chain of the dialog goes on. A `<close-dialog/>` in it closes nothing more, because the dialog of the chain is closed already: `<store-form-state/><show-object/>` and `<store-form-state/><show-object/><close-dialog/>` have the same effect. Snackbars, menus and popovers are no dialogs and are not affected.
+
+In Java, `CoveringDialogs` (`com.top_logic.layout.react.control.overlay`) stands for the dialogs covering the page or a dialog: whether they can be closed, their unsaved changes, and closing them. The browser's back button uses it as well (`RefusedNavigation`). An action that holds the chain while the user is asked something continues its own work with `Continuation.proceed(…)`: only then the dialog of the command counts as closable again.
+
+The demo is the contact dialog in `com.top_logic.demo.react` (`projects/contact-dialog.view.xml`): the assignee of a ticket opens it on top of the page, the milestone of a ticket in it leads back to the page.
+
+### Where an object is no link
+
+- **Values offered in a column filter** are the labels of their checkboxes: a click on a name ticks the value. A control whose values have a click of their own creates them with `ReactContext.withoutObjectLinks()`, whose navigator shows nothing.
+- **Dragging**: a link is not draggable itself, so a row or card with `<drag>` is dragged also when it is grabbed at a link in it. A click follows the link. The column *Commented by* of the ticket list (`tickets.view.xml`) shows both.
+
 ### Entry points
 
 - **`<show-object/>`** (`ShowObjectAction`) in a `<generic-command>` chain shows the object it processes — the default argument, or the one `value` names (see [commands](doc:view-layer/commands#actions-processing-one-value-value)); no object does nothing, a selection of exactly one object shows that object. `<generic-command inputs="selection"><show-object/></generic-command>` is the whole configuration of a "go to" button. Java code calls `ObjectNavigation.show(context, object, continuation)`.

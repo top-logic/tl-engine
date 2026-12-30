@@ -13,13 +13,21 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import test.com.top_logic.basic.BasicTestCase;
 
 import com.top_logic.basic.DefaultFileManager;
 import com.top_logic.basic.FileManager;
 import com.top_logic.basic.io.FileUtilities;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.react.DefaultReactContext;
+import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.button.I18NConstants;
+import com.top_logic.layout.react.control.button.MessageButtonType;
+import com.top_logic.layout.react.control.button.ReactButtonControl;
+import com.top_logic.layout.react.control.common.ReactTextControl;
+import com.top_logic.layout.react.control.overlay.ReactDialogManagerControl;
 import com.top_logic.layout.react.control.tabbar.ReactTabBarControl;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
@@ -30,13 +38,17 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewElement;
 import com.top_logic.layout.view.ViewLoader;
 import com.top_logic.layout.view.channel.ChannelRef;
+import com.top_logic.layout.view.channel.DirtyChannel;
 import com.top_logic.layout.view.command.Continuation;
+import com.top_logic.layout.view.command.OpenDialogAction;
 import com.top_logic.layout.view.element.TabBarElement;
+import com.top_logic.layout.view.form.StateHandler;
 import com.top_logic.layout.view.navigation.RevealPath;
 import com.top_logic.layout.view.navigation.RevealRegistry;
 import com.top_logic.layout.view.tiles.ReactTileStackControl;
 import com.top_logic.layout.view.tiles.TileFrame;
 import com.top_logic.layout.view.tiles.TileStackElement;
+import com.top_logic.util.Resources;
 
 /**
  * A window displaying the view files next to this class, as the scenario of a display request.
@@ -57,6 +69,9 @@ import com.top_logic.layout.view.tiles.TileStackElement;
  * @implNote Runs each test within an interaction, which the TL-Script of a binding is compiled in.
  */
 public abstract class AbstractNavigationTest extends BasicTestCase {
+
+	/** What precedes the description of unsaved input in the question about it. */
+	private static final String ENTRY = "\u2022 ";
 
 	/** The view file the window displays. */
 	protected static final String ROOT_VIEW = "nav-root.view.xml";
@@ -133,10 +148,16 @@ public abstract class AbstractNavigationTest extends BasicTestCase {
 	 */
 	protected static final String OVERLAY_VIEW = "nav-overlay-root.view.xml";
 
+	/**
+	 * A view displayed as a dialog, holding a stack of drilled-down views of its own: its initial
+	 * view is the {@link #HOME_VIEW}, which the frame {@link #ORPHAN_FRAME} may follow.
+	 */
+	protected static final String DIALOG_VIEW = "nav-dialog.view.xml";
+
 	/** The view files of the scenario. */
 	private static final String[] FIXTURES = {
 		ROOT_VIEW, ITEM_VIEW, HOME_VIEW, FRAME_VIEW, DETAIL_VIEW, OTHER_VIEW, ORPHAN_VIEW, SIDEBAR_VIEW,
-		OVERLAY_VIEW };
+		OVERLAY_VIEW, DIALOG_VIEW };
 
 	private File _webapp;
 
@@ -153,6 +174,15 @@ public abstract class AbstractNavigationTest extends BasicTestCase {
 
 	/** The tab bar the {@link #FRAME_VIEW} holds. */
 	protected TabBarElement _frameTabBar;
+
+	/**
+	 * The dialogs of the window, {@code null} until {@link #withDialogs()}: a window without dialogs
+	 * is one of the scenarios.
+	 */
+	protected ReactDialogManagerControl _dialogs;
+
+	/** The views of the closed dialogs, in the order they were closed. */
+	protected final List<String> _closed = new ArrayList<>();
 
 	@Override
 	protected void setUp() throws Exception {
@@ -276,10 +306,160 @@ public abstract class AbstractNavigationTest extends BasicTestCase {
 		throw new AssertionError("The tab bar holds no tab '" + tabId + "'.");
 	}
 
+	/**
+	 * Gives the window dialogs.
+	 */
+	protected void withDialogs() {
+		_dialogs = new ReactDialogManagerControl(_root);
+	}
+
+	/**
+	 * Opens the given view as a dialog.
+	 *
+	 * @param opener
+	 *        The place the dialog is opened from.
+	 * @return The context of the view in the dialog, where a request of the dialog comes from.
+	 */
+	protected ViewContext openDialog(ViewContext opener, String viewRef) {
+		OpenDialogAction.openDialog(opener, ViewLoader.fullPath(viewRef), true, Map.of(), List.of(),
+			result -> _closed.add(viewRef));
+		ViewContext result = registry().getView(viewRef, RevealPath.of(opener).append(null, viewRef));
+		assertNotNull("The dialog displays the view.", result);
+		return result;
+	}
+
+	/**
+	 * Enters input into the given view.
+	 *
+	 * @return The unsaved input.
+	 */
+	protected static Input enter(ViewContext view, String description) {
+		Input result = new Input(view.getDirtyChannel(), description);
+		view.getDirtyChannel().updateState(result, true);
+		return result;
+	}
+
+	/** The number of dialogs displayed, a question to the user included. */
+	protected int openDialogs() {
+		return _dialogs.displayedChildren().size();
+	}
+
+	/**
+	 * The unsaved input the question displayed on top of everything names.
+	 */
+	protected List<String> asked() {
+		List<String> result = new ArrayList<>();
+		collectAsked(topDialog(), result);
+		return result;
+	}
+
+	private static void collectAsked(ReactControl control, List<String> result) {
+		if (control instanceof ReactTextControl text && text.getText().startsWith(ENTRY)) {
+			result.add(text.getText().substring(ENTRY.length()));
+		}
+		for (ReactControl child : control.displayedChildren()) {
+			collectAsked(child, result);
+		}
+	}
+
+	/** Saves the unsaved input the user is asked about. */
+	protected void answerSave() {
+		answer(I18NConstants.BUTTON_SAVE);
+	}
+
+	/** Discards the unsaved input the user is asked about. */
+	protected void answerDiscard() {
+		answer(I18NConstants.BUTTON_DISCARD);
+	}
+
+	/** Cancels the question about unsaved input. */
+	protected void answerCancel() {
+		answer(MessageButtonType.CANCEL.getButtonLabelKey());
+	}
+
+	private void answer(ResKey button) {
+		String label = Resources.getInstance().getString(button);
+		ReactButtonControl control = findButton(topDialog(), label);
+		assertNotNull("The user is asked, and offered '" + label + "'.", control);
+		control.executeCommand(ReactButtonControl.CMD_CLICK, Map.of());
+	}
+
+	private ReactControl topDialog() {
+		List<ReactControl> dialogs = _dialogs.displayedChildren();
+		return dialogs.get(dialogs.size() - 1);
+	}
+
+	private static ReactButtonControl findButton(ReactControl control, String label) {
+		if (control instanceof ReactButtonControl button && button.scriptingScalarState().containsValue(label)) {
+			return button;
+		}
+		for (ReactControl child : control.displayedChildren()) {
+			ReactButtonControl found = findButton(child, label);
+			if (found != null) {
+				return found;
+			}
+		}
+		return null;
+	}
+
 	private static void copyFixture(String name, File target) throws IOException {
 		try (InputStream in = AbstractNavigationTest.class.getResourceAsStream(name)) {
 			assertNotNull("Missing test fixture: " + name, in);
 			Files.copy(in, Path.of(target.toURI()), StandardCopyOption.REPLACE_EXISTING);
+		}
+	}
+
+	/**
+	 * Input the user entered into a view and has not saved.
+	 */
+	protected static final class Input implements StateHandler {
+
+		private final DirtyChannel _channel;
+
+		private final String _description;
+
+		/** Whether the input was saved. */
+		boolean _saved;
+
+		/** Whether the input was discarded. */
+		boolean _discarded;
+
+		/** What happens besides when the input is saved. */
+		Runnable _onSave = () -> {
+			// Nothing.
+		};
+
+		Input(DirtyChannel channel, String description) {
+			_channel = channel;
+			_description = description;
+		}
+
+		@Override
+		public boolean isDirty() {
+			return !_saved && !_discarded;
+		}
+
+		@Override
+		public boolean hasErrors() {
+			return false;
+		}
+
+		@Override
+		public void executeSave() {
+			_saved = true;
+			_channel.updateState(this, false);
+			_onSave.run();
+		}
+
+		@Override
+		public void executeDiscard() {
+			_discarded = true;
+			_channel.updateState(this, false);
+		}
+
+		@Override
+		public String getDescription() {
+			return _description;
 		}
 	}
 

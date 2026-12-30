@@ -406,17 +406,27 @@ public class ColumnFilterDialog {
 	 * a cell of the column shows it - or the label of an option that
 	 * {@link FilterField#isColumnValue() is no value of the column} -, and the number of rows
 	 * matching it.
+	 *
+	 * <p>
+	 * The value is the {@link ReactCheckboxControl#setLabelContent(ReactControl) label} of the checkbox, so
+	 * that a click on it ticks the option. It is displayed {@link ReactContext#withoutObjectLinks()
+	 * without object links}, which would lead away from the dialog instead.
+	 * </p>
 	 */
 	private ReactControl optionRow(FilterField field) {
 		Option option = field.option();
-		ReactFormFieldChromeControl check = new ReactFormFieldChromeControl(_context, label(field.label()),
-			new ReactCheckboxControl(_context, field.model()));
-		check.setLabelPosition(LabelPosition.HIDDEN);
-		ReactControl display = field.isColumnValue() ? _factory.valueDisplay(_context, _column, option.value()) : null;
+		ReactControl display = field.isColumnValue()
+			? _factory.valueDisplay(_context.withoutObjectLinks(), _column, option.value())
+			: null;
 		if (display == null) {
 			display = new ReactTextControl(_context, label(option.label()));
 		}
-		List<ReactControl> parts = new ArrayList<>(List.of(check, display));
+		ReactCheckboxControl box = new ReactCheckboxControl(_context, field.model());
+		box.setLabelContent(display);
+		ReactFormFieldChromeControl check =
+			new ReactFormFieldChromeControl(_context, label(field.label()), box);
+		check.setLabelPosition(LabelPosition.HIDDEN);
+		List<ReactControl> parts = new ArrayList<>(List.of(check));
 		if (field.count() != null) {
 			parts.add(new ReactTextControl(_context, "(" + field.count() + ")"));
 		}

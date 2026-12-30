@@ -54,6 +54,7 @@ import com.top_logic.layout.react.control.ReactCommandTarget;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.VisibleTree;
 import com.top_logic.layout.react.control.form.ReactTextInputControl;
+import com.top_logic.layout.react.control.overlay.DialogHandle;
 import com.top_logic.layout.react.control.overlay.DialogManager;
 import com.top_logic.layout.react.control.overlay.MessageDialogControl;
 import com.top_logic.layout.react.control.upload.FileRequest;
@@ -380,6 +381,8 @@ public class SSEUpdateQueue {
 
 	private DialogManager _dialogManager;
 
+	private DialogHandle _pendingQuestion;
+
 	private RouteManager _routeManager;
 
 	/**
@@ -443,6 +446,26 @@ public class SSEUpdateQueue {
 	 */
 	public void setDialogManager(DialogManager dialogManager) {
 		_dialogManager = dialogManager;
+		_pendingQuestion = null;
+	}
+
+	/**
+	 * The question about unsaved changes that a refused move of the browser asked last, or
+	 * {@code null} if none was asked in the current {@link #getDialogManager() dialog manager}.
+	 *
+	 * <p>
+	 * The question may have been answered already: closing it once more has no effect.
+	 * </p>
+	 */
+	public DialogHandle getPendingQuestion() {
+		return _pendingQuestion;
+	}
+
+	/**
+	 * @see #getPendingQuestion()
+	 */
+	public void setPendingQuestion(DialogHandle question) {
+		_pendingQuestion = question;
 	}
 
 	/**

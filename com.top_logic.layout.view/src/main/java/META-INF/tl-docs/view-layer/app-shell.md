@@ -319,6 +319,12 @@ Leaving works the other way round: `<logout-command>` swaps the session back and
 
 A user whose account has a language sees the application in it. Every other session — the anonymous one above all — uses the language the browser asks for (`Accept-Language`), matched against the `supported-locales` of the application (`TLSessionContext.getLocale`).
 
+The user changes the language in the account menu (`<language-commands/>`). It is stored on the account and applies to every window of the session the user works in: further browser tabs, the help window, each window opened with [`<open-window>`](doc:view-layer/commands#opening-a-window-of-a-view-open-window) (`ReactWindowRegistry.updateLanguage`). A control resolves its labels when it is created, so each window builds its page anew:
+
+- **The window shows the page its address names**, with what is stored for the user (column widths, sort order, folded groups). Bind what is to be found again - the selected object, the search - to the address, see [URL routing](doc:view-layer/navigation#url-routing-what-ends-up-in-the-address-bar). The title of the window follows as well. A panel [detached](doc:view-layer/layout) into a window of its own comes back to its place.
+- **Unsaved changes are asked about.** In the window the language is chosen in, the question comes before anything changes. Another window with unsaved changes asks when it is to be built anew. Until the user has saved or discarded, it keeps its page and goes on in its former language, number and date formats included; after a *Cancel* it follows with the next reload.
+- **Other sessions keep their language**: another browser of the same user, and a window of the session in which somebody else is logged in.
+
 A link can name the language instead: the query parameter `lang` (`ContentHandlersRegistry.LANG_PARAMETER`), as in `/view/unknown-account.view.xml?lang=de`, takes the place of the language the browser asks for. Use it in a link sent to somebody without an account, so that the page speaks the language of the mail.
 
 - **It applies to the session**: the browser tab the link is opened in switches to the language, also one that shows a page of the session already, and tabs opened later follow. A login keeps the session, so an account without a language continues in it; a logout starts a new session in the language of the browser.

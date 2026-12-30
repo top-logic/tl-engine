@@ -232,6 +232,29 @@ public class TestRefusedNavigation extends TestCase {
 	}
 
 	/**
+	 * Tests that a move refused while the question about an earlier one is open replaces that
+	 * question, also after a cancelled one, and keeps the other dialogs.
+	 */
+	public void testQuestionReplacesPendingOne() {
+		StubHandler form = new StubHandler("form");
+		open("edited", dirtyChannel(form));
+		ChannelVetoException veto = new ChannelVetoException(List.of(form), () -> {
+			// Not retried.
+		});
+
+		RefusedNavigation.askAndResume(_queue, veto, resume());
+		RefusedNavigation.askAndResume(_queue, veto, resume());
+		assertEquals("There is one question above the dialog.", 2, openDialogs());
+
+		click(topDialog(), Resources.getInstance().getString(MessageButtonType.CANCEL.getButtonLabelKey()));
+		assertEquals("The dialog is left.", 1, openDialogs());
+
+		RefusedNavigation.askAndResume(_queue, veto, resume());
+		assertEquals(2, openDialogs());
+		assertEquals("The dialog has never been closed.", List.of(), _closed);
+	}
+
+	/**
 	 * Displays the given URL: adopted by a participant of the display, and reported to the client.
 	 */
 	private static Navigation display(RouteManager routeManager, String pagePath, String url) {

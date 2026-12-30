@@ -22,7 +22,6 @@ import com.top_logic.base.accesscontrol.SessionService;
 import com.top_logic.base.context.TLSessionContext;
 import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.basic.Logger;
-import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.thread.ThreadContext;
@@ -31,6 +30,7 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.gui.FaviconTag;
 import com.top_logic.knowledge.service.HistoryUtils;
+import com.top_logic.layout.react.dirty.DirtyChannel;
 import com.top_logic.layout.react.dirty.StateHandler;
 import com.top_logic.layout.react.protocol.RouteResumeEvent;
 import com.top_logic.layout.react.protocol.SSEEvent;
@@ -493,24 +493,35 @@ public class ViewServlet extends TopLogicServlet {
 		// A reload renders the tree the window still holds instead of replacing it: everything the tree
 		// holds - a table's selection, its scroll position and expansion, the input of a form, the
 		// position of a pager - is state the user produced, and a rebuild throws all of it away. Only a
-		// window that asks to be rebuilt is an exception: what its tree was built from is gone, so the
-		// tree goes with it.
+		// window that asks to be rebuilt is an exception: what its tree was built from is gone or
+		// outdated, so the tree goes with it.
 		ReactControl displayed = windowEntry.getRootControl();
 		boolean rebuildRequested = windowEntry.isRebuildRequested();
+		if (rebuildRequested) {
+			adoptUserLanguage(subSession);
+		}
+
+		// Reuse is correct only for the same view in the same language for the same user.
+		Locale locale = Resources.getCurrentLocale();
+		Person user = subSession == null ? null : subSession.getPerson();
+		RenderedView rendered = RenderedView.lookup(subSession);
 
 		// A programmatically opened window brings its own control provider instead of a view file.
 		ReactControlProvider controlProvider = windowEntry.getControlProvider();
 		if (controlProvider != null) {
-			// The provider and the model of a window never change, so a tree it already has always
-			// fits - unlike a view, which has to be the same one.
-			if (displayed != null && !rebuildRequested) {
+			// The provider and the model of a window never change, so there is no view to compare.
+			if (displayed != null && !rebuildRequested
+				&& (rendered == null || rendered.matches(null, null, locale, user))) {
 				renderAgain(request, response, displayed, sseQueue, "", page.route(), false, fixedUrl,
 					address);
 				return;
 			}
+			if (keepUnsaved(request, response, subSession, windowEntry, rendered, user, address)) {
+				return;
+			}
 			if (displayed != null) {
-				// A rebuild was asked for: the old tree is never rendered again, so release the model
-				// listeners its controls hold.
+				// The old tree is never rendered again, so release the model listeners its controls
+				// hold.
 				displayed.detach();
 				displayed.cleanupTree();
 			}
@@ -533,6 +544,7 @@ public class ViewServlet extends TopLogicServlet {
 				new ReactStackControl(displayContext, List.of(content, snackbar, menu, dialogs));
 			windowEntry.setRootControl(rootControl);
 			sseQueue.setRootControl(rootControl);
+			RenderedView.store(subSession, new RenderedView(null, null, locale, user, dirtyChannel(content)));
 			renderPage(request, response, rootControl, displayContext, address, false, null);
 			return;
 		}
@@ -583,27 +595,13 @@ public class ViewServlet extends TopLogicServlet {
 			return;
 		}
 
-		// Reuse is correct only for the same view in the same language for the same user.
-		Locale locale = Resources.getCurrentLocale();
-		Person user = subSession == null ? null : subSession.getPerson();
-		RenderedView rendered = RenderedView.lookup(subSession);
 		if (displayed != null && !rebuildRequested && rendered != null
 			&& rendered.matches(viewPath, view, locale, user)) {
 			renderAgain(request, response, displayed, sseQueue, pagePath, url, holdUrl, fixedUrl, address);
 			return;
 		}
-		if (displayed != null && rendered != null) {
-			List<StateHandler> unsaved =
-				rendered.unsavedChangesLost(rebuildRequested, user, sseQueue.getDialogManager());
-			if (!unsaved.isEmpty()) {
-				Logger.info("Page load refused by unsaved changes of the displayed view for url '" + address
-					+ "'.", ViewServlet.class);
-				ChannelVetoException refusal = new ChannelVetoException(unsaved, () -> {
-					// The client loads the page again once the user has decided, see renderPage().
-				});
-				renderKept(request, response, displayed, sseQueue, address, refusal);
-				return;
-			}
+		if (keepUnsaved(request, response, subSession, windowEntry, rendered, user, address)) {
+			return;
 		}
 		if (displayed != null) {
 			// Another view, a view file edited in the meantime, a language or a user the tree was not
@@ -634,6 +632,72 @@ public class ViewServlet extends TopLogicServlet {
 			new RenderedView(viewPath, view, locale, user, viewContext.getDirtyChannel()));
 
 		renderPage(request, response, rootControl, displayContext, address, false, null);
+	}
+
+	/**
+	 * Lets the given window speak the language its user has in this session.
+	 *
+	 * <p>
+	 * A window kept because of unsaved changes goes on in its former language, see
+	 * {@link #keepUnsaved}. It takes the current one when it is built anew.
+	 * </p>
+	 *
+	 * @param subSession
+	 *        The sub-session of the window, {@code null} if there is no session.
+	 */
+	private static void adoptUserLanguage(TLSubSessionContext subSession) {
+		if (subSession == null || subSession.getPerson() == null) {
+			return;
+		}
+		subSession.setCurrentLocale(subSession.getSessionContext().getLocale(subSession.getPerson()));
+	}
+
+	/**
+	 * The channel to which the forms of the given window content report their unsaved changes,
+	 * {@code null} if the content is not built from a view.
+	 */
+	private static DirtyChannel dirtyChannel(ReactControl content) {
+		return content.getReactContext() instanceof ViewContext context ? context.getDirtyChannel() : null;
+	}
+
+	/**
+	 * Keeps the page of a window whose tree is to be replaced while the tree holds unsaved changes
+	 * the user has not decided about.
+	 *
+	 * <p>
+	 * The page is rendered again in the language it was built in, and so is everything the window
+	 * displays until its tree is replaced.
+	 * </p>
+	 *
+	 * @param rendered
+	 *        What the window displays, {@code null} for nothing.
+	 * @param user
+	 *        The user the request renders for.
+	 * @return Whether the request has been answered with the page that is kept.
+	 *
+	 * @see #renderKept(HttpServletRequest, HttpServletResponse, ReactControl, SSEUpdateQueue, String, ChannelVetoException)
+	 */
+	private boolean keepUnsaved(HttpServletRequest request, HttpServletResponse response,
+			TLSubSessionContext subSession, WindowEntry windowEntry, RenderedView rendered, Person user,
+			String address) throws IOException {
+		ReactControl displayed = windowEntry.getRootControl();
+		if (displayed == null || rendered == null) {
+			return false;
+		}
+		SSEUpdateQueue sseQueue = windowEntry.getQueue();
+		List<StateHandler> unsaved =
+			rendered.unsavedChangesLost(windowEntry.isUnsavedDiscarded(), user, sseQueue.getDialogManager());
+		if (unsaved.isEmpty()) {
+			return false;
+		}
+		Logger.info("Page load refused by unsaved changes of the displayed view for url '" + address + "'.",
+			ViewServlet.class);
+		subSession.setCurrentLocale(rendered.locale());
+		ChannelVetoException refusal = new ChannelVetoException(unsaved, () -> {
+			// The client loads the page again once the user has decided, see renderPage().
+		});
+		renderKept(request, response, displayed, sseQueue, address, refusal);
+		return true;
 	}
 
 	/**
@@ -714,18 +778,15 @@ public class ViewServlet extends TopLogicServlet {
 	 * displayed page in the title of the browser tab.
 	 *
 	 * <p>
-	 * A window opened with a {@link WindowOptions#getTitle() title} of its own - a help window, a
+	 * A window opened with a {@link WindowOptions#getTitleKey() title} of its own - a help window, a
 	 * tool side-window - is that title; any other window is the application.
 	 * </p>
 	 */
 	private static ResKey applicationTitle(ReactContext context) {
 		ReactWindowRegistry registry = context.getWindowRegistry();
 		WindowEntry window = registry == null ? null : registry.getWindow(context.getWindowName());
-		String title = window == null ? null : window.getOptions().getTitle();
-		if (StringServices.isEmpty(title)) {
-			return com.top_logic.layout.I18NConstants.APPLICATION_TITLE;
-		}
-		return ResKey.text(title);
+		ResKey title = window == null ? null : window.getOptions().getTitleKey();
+		return title == null ? com.top_logic.layout.I18NConstants.APPLICATION_TITLE : title;
 	}
 
 	/**

@@ -80,6 +80,13 @@ public class WindowEntry {
 	private volatile boolean _rebuildRequested;
 
 	/**
+	 * Whether the {@link #_rebuildRequested requested} rebuild throws away unsaved changes.
+	 *
+	 * @see #isUnsavedDiscarded()
+	 */
+	private volatile boolean _unsavedDiscarded;
+
+	/**
 	 * @see #getFocusCount()
 	 */
 	private final AtomicInteger _focusCount = new AtomicInteger();
@@ -155,6 +162,7 @@ public class WindowEntry {
 	public void setRootControl(ReactControl rootControl) {
 		_rootControl = rootControl;
 		_rebuildRequested = false;
+		_unsavedDiscarded = false;
 	}
 
 	/** The factory that creates the control tree for this window. */
@@ -386,8 +394,25 @@ public class WindowEntry {
 	 *           typically runs inside the very tree it asks to be replaced.
 	 *
 	 * @see #isRebuildRequested()
+	 * @see #requestRebuildKeepingUnsaved()
 	 */
 	public void requestRebuild() {
+		_unsavedDiscarded = true;
+		_rebuildRequested = true;
+	}
+
+	/**
+	 * Demands that the tree this entry holds is replaced, as {@link #requestRebuild()} does, but only
+	 * once the user has decided about the unsaved changes it holds.
+	 *
+	 * <p>
+	 * For a tree that is outdated but still valid, such as one displayed in the former language of
+	 * the user. Until the user has decided, the tree is rendered again and the demand stays.
+	 * </p>
+	 *
+	 * @see #isUnsavedDiscarded()
+	 */
+	public void requestRebuildKeepingUnsaved() {
 		_rebuildRequested = true;
 	}
 
@@ -399,6 +424,17 @@ public class WindowEntry {
 	 */
 	public boolean isRebuildRequested() {
 		return _rebuildRequested;
+	}
+
+	/**
+	 * Whether the {@link #isRebuildRequested() requested} rebuild replaces the tree whatever unsaved
+	 * changes it holds, without asking the user about them.
+	 *
+	 * @see #requestRebuild()
+	 * @see #requestRebuildKeepingUnsaved()
+	 */
+	public boolean isUnsavedDiscarded() {
+		return _unsavedDiscarded;
 	}
 
 	/** Whether the browser window has connected via SSE. */

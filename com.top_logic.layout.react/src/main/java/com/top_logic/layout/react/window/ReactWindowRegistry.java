@@ -7,6 +7,7 @@ package com.top_logic.layout.react.window;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -1237,6 +1238,48 @@ public class ReactWindowRegistry implements HttpSessionBindingListener {
 		}
 		entry.requestRebuild();
 		requestReload(entry.getQueue());
+	}
+
+	/**
+	 * Displays the windows of the given user in the language the user has now.
+	 *
+	 * <p>
+	 * A control resolves its labels when it is created, so each window is built anew: it is
+	 * {@link WindowEntry#requestRebuildKeepingUnsaved() marked} and told to reload. A window holding
+	 * unsaved changes asks about them first and keeps its page and its language until the user has
+	 * decided.
+	 * </p>
+	 *
+	 * <p>
+	 * A window displayed in that language already is left alone, and so is one in which another user is
+	 * logged in. A window that {@link WindowOptions#isCloseWithOpener() goes with its opener} is left
+	 * alone as well: it shows a part of the page of its opener, which decides what becomes of it when
+	 * it is built anew.
+	 * </p>
+	 *
+	 * @param session
+	 *        The session of this registry.
+	 * @param user
+	 *        The user whose language has changed.
+	 */
+	public void updateLanguage(TLSessionContext session, Person user) {
+		Locale locale = session.getLocale(user);
+		for (WindowEntry entry : _windows.values()) {
+			if (entry.getOptions().isCloseWithOpener()) {
+				continue;
+			}
+			TLSubSessionContext subSession = session.getSubSession(entry.getWindowId());
+			if (subSession == null || !user.equals(subSession.getPerson())) {
+				// A window that has not displayed a page yet takes the language when it does.
+				continue;
+			}
+			if (locale.equals(subSession.getCurrentLocale()) && !entry.isRebuildRequested()) {
+				continue;
+			}
+			subSession.setCurrentLocale(locale);
+			entry.requestRebuildKeepingUnsaved();
+			requestReload(entry.getQueue());
+		}
 	}
 
 	/**

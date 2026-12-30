@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.view.command;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -13,6 +14,8 @@ import junit.framework.Test;
 
 import test.com.top_logic.layout.view.security.AbstractModelAccessTest;
 
+import com.top_logic.base.context.TLSessionContext;
+import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.knowledge.wrap.person.Person;
@@ -49,11 +52,17 @@ public class TestLanguageCommands extends AbstractModelAccessTest {
 
 	private Locale _target;
 
+	private ReactWindowRegistry _registry;
+
+	/** The windows whose sub-session a test has created. */
+	private final List<String> _windows = new ArrayList<>();
+
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
 		_queue = new SSEUpdateQueue();
-		_context = new DefaultReactContext("", "test", _queue, new ReactWindowRegistry("test"));
+		_registry = new ReactWindowRegistry("test");
+		_context = new DefaultReactContext("", "test", _queue, _registry);
 		_dialogs = new ReactDialogManagerControl(_context);
 		_window = new DirtyChannel();
 	}
@@ -61,6 +70,10 @@ public class TestLanguageCommands extends AbstractModelAccessTest {
 	@Override
 	protected void tearDown() throws Exception {
 		_queue.shutdown();
+		for (String window : _windows) {
+			session().removeSubSession(window);
+			_registry.getQueue(window).shutdown();
+		}
 		super.tearDown();
 	}
 
@@ -123,6 +136,61 @@ public class TestLanguageCommands extends AbstractModelAccessTest {
 
 		assertEquals("The question opens above the dialog.", 2, openDialogs());
 		assertFalse(isAccountLanguage(target()));
+	}
+
+	/**
+	 * Tests that every window the user works in takes the new language and is built anew, while a
+	 * window in which another user is logged in keeps its language.
+	 */
+	public void testOtherWindowsFollow() {
+		displayWindow();
+		TLSubSessionContext other = window("other", _responsible);
+		TLSubSessionContext foreign = window("foreign", _outsider);
+		Locale before = foreign.getCurrentLocale();
+
+		LanguageCommands.applyLanguage(_context, target());
+
+		assertSwitched();
+		assertEquals("The other window has the new language.", target().getLanguage(),
+			other.getCurrentLocale().getLanguage());
+		assertTrue("The other window is built anew.", _registry.getWindow("other").isRebuildRequested());
+		assertFalse("Its unsaved changes are asked about.", _registry.getWindow("other").isUnsavedDiscarded());
+		assertEquals("The other window is told to reload.", 1,
+			_registry.getQueue("other").pendingEventCount());
+		assertEquals(before, foreign.getCurrentLocale());
+		assertFalse(_registry.getWindow("foreign").isRebuildRequested());
+	}
+
+	/**
+	 * Tests that a window left behind in the former language can be switched to the language the
+	 * account has already.
+	 */
+	public void testWindowBehindAccountSwitches() {
+		displayWindow();
+		Locale former = TLContext.getContext().getCurrentLocale();
+		LanguageCommands.applyLanguage(_context, target());
+		TLContext.getContext().setCurrentLocale(former);
+		int pending = _queue.pendingEventCount();
+
+		LanguageCommands.applyLanguage(_context, target());
+
+		assertSwitched();
+		assertEquals("The page is loaded in the language.", pending + 1, _queue.pendingEventCount());
+	}
+
+	/** Creates another window of the session, displayed to the given user. */
+	private TLSubSessionContext window(String name, Person user) {
+		_registry.getOrCreateWindow(name);
+		TLContext result = new TLContext();
+		result.setSessionContext(session());
+		result.setPerson(user);
+		session().setIfAbsent(name, result);
+		_windows.add(name);
+		return result;
+	}
+
+	private static TLSessionContext session() {
+		return TLContext.getContext().getSessionContext();
 	}
 
 	private void displayWindow() {

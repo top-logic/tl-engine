@@ -45,8 +45,22 @@ public class DirtyConfirmDialogControl {
 	 * @param rollback
 	 *        Optional action to revert optimistic UI changes on cancel (e.g. table selection
 	 *        rollback), or {@code null}.
+	 *
+	 * @see #openQuestion(ReactContext, DialogManager, List, Runnable, Runnable)
 	 */
 	public static void openDialog(ReactContext context, DialogManager dialogManager,
+			List<? extends StateHandler> dirtyHandlers, Runnable continuation, Runnable rollback) {
+		openQuestion(context, dialogManager, dirtyHandlers, continuation, rollback);
+	}
+
+	/**
+	 * Opens a dirty-check confirmation dialog that the caller can close again without an answer.
+	 *
+	 * @return The handle of the opened confirmation.
+	 *
+	 * @see #openDialog(ReactContext, DialogManager, List, Runnable, Runnable)
+	 */
+	public static DialogHandle openQuestion(ReactContext context, DialogManager dialogManager,
 			List<? extends StateHandler> dirtyHandlers, Runnable continuation, Runnable rollback) {
 		Resources resources = Resources.getInstance();
 
@@ -102,7 +116,7 @@ public class DirtyConfirmDialogControl {
 
 		// Open via DialogManager. The result handler runs rollback on cancel — this covers ALL
 		// cancel paths: Cancel button, X button, Escape key, and backdrop click.
-		dialogManager.openDialog(false, window, result -> {
+		return dialogManager.openDialog(false, window, result -> {
 			if (result.isCancelled() && rollback != null) {
 				rollback.run();
 			}

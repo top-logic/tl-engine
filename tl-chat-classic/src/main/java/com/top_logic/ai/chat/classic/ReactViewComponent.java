@@ -313,7 +313,8 @@ public class ReactViewComponent extends LayoutComponent implements ControlRepres
 	ReactControl root(String contextPath, ReactWindowRegistry registry) {
 		if (_root != null) {
 			WindowEntry current = registry.getWindow(_windowName);
-			if (current != null && current.getRootControl() == _root && !current.isRebuildRequested()) {
+			if (current != null && current.getRootControl() == _root
+				&& (!current.isRebuildRequested() || holdsUnsaved(current))) {
 				return _root;
 			}
 			// The registry closed the window or asked for it to be rebuilt, e.g. because the personal
@@ -365,6 +366,22 @@ public class ReactViewComponent extends LayoutComponent implements ControlRepres
 			root.addCleanupAction(binding.bind(this, contentContext.get())::dispose);
 		}
 		return root;
+	}
+
+	/**
+	 * Whether the tree of the given window has to wait for its rebuild, since the user has not
+	 * decided about the unsaved changes it holds.
+	 *
+	 * <p>
+	 * The tree is built anew by the first validation after the changes are saved or discarded.
+	 * </p>
+	 *
+	 * @see WindowEntry#isUnsavedDiscarded()
+	 */
+	private static boolean holdsUnsaved(WindowEntry window) {
+		return !window.isUnsavedDiscarded()
+			&& !RenderedView.unsavedChanges(TLContextManager.getSubSession(), window.getQueue().getDialogManager())
+				.isEmpty();
 	}
 
 	/**

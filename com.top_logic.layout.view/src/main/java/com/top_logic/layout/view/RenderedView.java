@@ -47,10 +47,11 @@ import com.top_logic.layout.react.window.WindowEntry;
  * </p>
  *
  * @param viewPath
- *        The path of the rendered {@code .view.xml}.
+ *        The path of the rendered {@code .view.xml}, {@code null} in a window whose content is not
+ *        named by its URL but built by its {@link WindowEntry#getControlProvider() provider}.
  * @param source
  *        The {@link ViewElement} the tree was built from, compared by identity to detect a view file
- *        that has been edited in the meantime.
+ *        that has been edited in the meantime. {@code null} in a window without {@code viewPath}.
  * @param locale
  *        The language the tree resolved its labels in.
  * <p>
@@ -105,7 +106,7 @@ public record RenderedView(String viewPath, ViewElement source, Locale locale, P
 	 */
 	public boolean matches(String requestedPath, ViewElement loaded, Locale requestedLocale,
 			Person requestedUser) {
-		return viewPath.equals(requestedPath) && source == loaded && locale.equals(requestedLocale)
+		return Objects.equals(viewPath, requestedPath) && source == loaded && locale.equals(requestedLocale)
 			&& Objects.equals(user, requestedUser);
 	}
 
@@ -121,14 +122,14 @@ public record RenderedView(String viewPath, ViewElement source, Locale locale, P
 	 * </p>
 	 *
 	 * <p>
-	 * Nothing is asked where the tree has to go whatever it holds: a rebuild is requested because
-	 * what the tree was built from is gone, or another user is logged in, for whom the changes of
-	 * the previous one are not to be kept.
+	 * Nothing is asked where the tree has to go whatever it holds: what the tree was built from is
+	 * gone, or another user is logged in, for whom the changes of the previous one are not to be
+	 * kept.
 	 * </p>
 	 *
-	 * @param rebuildRequested
-	 *        Whether the window demands its tree to be replaced, see
-	 *        {@link WindowEntry#isRebuildRequested()}.
+	 * @param unsavedDiscarded
+	 *        Whether the window demands its tree to be replaced whatever it holds, see
+	 *        {@link WindowEntry#isUnsavedDiscarded()}.
 	 * @param requestedUser
 	 *        The user the request renders for.
 	 * @param dialogs
@@ -136,9 +137,9 @@ public record RenderedView(String viewPath, ViewElement source, Locale locale, P
 	 * @return The handlers of the unsaved changes, each once; empty if the tree may be replaced
 	 *         without asking.
 	 */
-	public List<StateHandler> unsavedChangesLost(boolean rebuildRequested, Person requestedUser,
+	public List<StateHandler> unsavedChangesLost(boolean unsavedDiscarded, Person requestedUser,
 			DialogManager dialogs) {
-		if (rebuildRequested || !Objects.equals(user, requestedUser)) {
+		if (unsavedDiscarded || !Objects.equals(user, requestedUser)) {
 			return List.of();
 		}
 		return unsavedChanges(dialogs);

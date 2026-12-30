@@ -167,6 +167,12 @@ public class RefusedNavigation {
 	 * left to display, also when the resumed move is refused again by a form of the page.
 	 * </p>
 	 *
+	 * <p>
+	 * The question replaces one that is still {@link SSEUpdateQueue#getPendingQuestion() open} about
+	 * an earlier move: a reload keeps the dialogs of the page, and only the last move is the one the
+	 * user wants to make.
+	 * </p>
+	 *
 	 * @param queue
 	 *        The update queue of the window whose display refused the URL.
 	 * @param veto
@@ -190,12 +196,18 @@ public class RefusedNavigation {
 		Set<StateHandler> handlers = new LinkedHashSet<>(dialogManager.dirtyHandlers());
 		handlers.addAll(veto.getDirtyHandlers());
 
-		DirtyConfirmDialogControl.openDialog(context, dialogManager, List.copyOf(handlers), () -> {
+		DialogHandle pending = queue.getPendingQuestion();
+		if (pending != null) {
+			pending.close(DialogResult.cancelled());
+		}
+
+		DialogHandle question = DirtyConfirmDialogControl.openQuestion(context, dialogManager, List.copyOf(handlers), () -> {
 			// The user decided to leave the page: a dialog whose input was saved or discarded has
 			// nothing left to show, and must not stay behind should the move be refused once more.
 			closeDialogs(queue);
 			queue.enqueue(resume);
 		}, null);
+		queue.setPendingQuestion(question);
 	}
 
 }

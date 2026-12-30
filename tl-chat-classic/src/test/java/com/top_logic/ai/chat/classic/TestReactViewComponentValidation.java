@@ -57,11 +57,14 @@ import com.top_logic.layout.internal.WindowId;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.resource.ClientResources;
 import com.top_logic.layout.react.theme.UIThemeService;
+import com.top_logic.layout.react.dirty.DirtyChannel;
+import com.top_logic.layout.react.dirty.StateHandler;
 import com.top_logic.layout.react.window.Interaction;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.react.window.WindowEntry;
 import com.top_logic.layout.structure.BrowserWindowControl;
 import com.top_logic.layout.table.model.TableConfigurationFactory;
+import com.top_logic.layout.view.RenderedView;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ViewChannel;
@@ -216,6 +219,69 @@ public class TestReactViewComponentValidation extends BasicTestCase {
 		assertRendered(root, render());
 		assertSame(root, root());
 		assertFalse(_agent.isInvalid());
+	}
+
+	/**
+	 * A tree holding unsaved changes is kept where the rebuild is one that asks about them - the
+	 * language has changed in another window -, and is replaced once they are settled.
+	 */
+	public void testRebuildKeepsUnsavedChanges() throws Exception {
+		_agent.makeVisible();
+		validate();
+		render();
+		ReactControl kept = root();
+		DirtyChannel dirtyChannel = RenderedView.lookup(TLContextManager.getSubSession()).dirtyChannel();
+		StateHandler form = new UnsavedForm();
+		dirtyChannel.updateState(form, true);
+
+		window().requestRebuildKeepingUnsaved();
+		validate();
+		assertSame("The unsaved changes are kept.", kept, root());
+		assertFalse(kept.isDisposed());
+
+		dirtyChannel.updateState(form, false);
+		validate();
+		assertNotSame("The tree is built anew once nothing is lost.", kept, root());
+		assertTrue(kept.isDisposed());
+
+		ReactControl replaced = root();
+		RenderedView.lookup(TLContextManager.getSubSession()).dirtyChannel().updateState(form, true);
+		window().requestRebuild();
+		validate();
+		assertNotSame("A tree whose source is gone is replaced whatever it holds.", replaced, root());
+	}
+
+	/** A form with unsaved changes. */
+	private static final class UnsavedForm implements StateHandler {
+
+		UnsavedForm() {
+			super();
+		}
+
+		@Override
+		public boolean isDirty() {
+			return true;
+		}
+
+		@Override
+		public boolean hasErrors() {
+			return false;
+		}
+
+		@Override
+		public void executeSave() {
+			// Not exercised.
+		}
+
+		@Override
+		public void executeDiscard() {
+			// Not exercised.
+		}
+
+		@Override
+		public String getDescription() {
+			return "form";
+		}
 	}
 
 	/** A conversation a command shows in a tab never opened is the one the view opens with. */

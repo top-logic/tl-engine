@@ -149,6 +149,9 @@ public class OpenDesignerCommand implements ViewCommand {
 			.setResizable(true)
 			.setSingletonKey(DESIGNER_WINDOW_KEY + root.getId());
 
+		// Outside the provider: the edits of the session are not lost when the window is built anew,
+		// e.g. in another language.
+		DesignSession session = new DesignSession(root);
 		ReactControlProvider controlProvider = (windowContext, model) -> {
 			ViewElement designerView;
 			try {
@@ -160,7 +163,6 @@ public class OpenDesignerCommand implements ViewCommand {
 			// Create isolated ViewContext for the designer window.
 			ViewContext designerContext = new DefaultViewContext(windowContext, DESIGNER_VIEW_PATH);
 
-			DesignSession session = new DesignSession(root);
 			// Fail with the problem of the root view rather than with an empty designer.
 			session.getCurrentTree();
 

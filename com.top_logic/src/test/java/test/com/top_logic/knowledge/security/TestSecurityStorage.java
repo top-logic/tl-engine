@@ -15,6 +15,9 @@ import junit.framework.TestSuite;
 
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.DatabaseTestSetup;
+import test.com.top_logic.basic.DefaultTestFactory;
+import test.com.top_logic.basic.TestFactory;
+import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
 import test.com.top_logic.knowledge.KBSetup.KBType;
 
@@ -38,6 +41,8 @@ import com.top_logic.knowledge.service.SimpleCommitHandler;
 import com.top_logic.knowledge.service.StorageException;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.tool.boundsec.wrap.BoundedRole;
+import com.top_logic.tool.boundsec.wrap.Group;
+import com.top_logic.util.model.ModelService;
 
 /**
  * Test of the queries of {@link SecurityStorage}.
@@ -49,6 +54,8 @@ public class TestSecurityStorage extends BasicTestCase {
 	private static final int REASON_2 = 2;
 
 	private static final int REASON_3 = 3;
+
+	private static final int REASON_4 = 4;
 
 	private static final TLID GROUP_1 = id(11);
 
@@ -254,6 +261,75 @@ public class TestSecurityStorage extends BasicTestCase {
 	}
 
 	/**
+	 * An entry whose group was deleted yields no group, neither for its reason nor for its object and
+	 * role. The entries of existing groups are not affected.
+	 */
+	public void testGroupsWithDeletedGroup() throws Exception {
+		Group existing;
+		Group deleted;
+		Group both;
+		Group onlyDeleted;
+		BoundedRole role;
+		try (Transaction tx = KBSetup.getKnowledgeBase().beginTransaction()) {
+			existing = Group.createGroup("TestSecurityStorage.existing");
+			deleted = Group.createGroup("TestSecurityStorage.deleted");
+			// Any object may carry roles, also a group.
+			both = Group.createGroup("TestSecurityStorage.both");
+			onlyDeleted = Group.createGroup("TestSecurityStorage.onlyDeleted");
+			role = BoundedRole.createBoundedRole("TestSecurityStorage.role");
+			tx.commit();
+		}
+		TLID existingId = existing.tIdLocal();
+		TLID deletedId = deleted.tIdLocal();
+		assertTrue(_storage.insert(new Object[] { existingId, both.tIdLocal(), role.tIdLocal(), REASON_4 }));
+		assertTrue(_storage.insert(new Object[] { deletedId, both.tIdLocal(), role.tIdLocal(), REASON_4 }));
+		assertTrue(_storage.insert(new Object[] { deletedId, onlyDeleted.tIdLocal(), role.tIdLocal(), REASON_4 }));
+
+		assertGroups(Set.of(existing, deleted), both, role);
+		assertGroups(Set.of(deleted), onlyDeleted, role);
+		assertGroupsOfReason(Set.of(existing, deleted));
+
+		try (Transaction tx = KBSetup.getKnowledgeBase().beginTransaction()) {
+			deleted.tDelete();
+
+			// The deletion is not yet committed.
+			assertGroups(Set.of(existing), both, role);
+			assertGroups(Set.of(), onlyDeleted, role);
+			assertGroupsOfReason(Set.of(existing));
+			tx.commit();
+		}
+
+		assertGroups(Set.of(existing), both, role);
+		assertGroups(Set.of(), onlyDeleted, role);
+		assertGroupsOfReason(Set.of(existing));
+
+		// Reading the groups changes no entry.
+		assertEquals(
+			Set.of(
+				new StorageEntry(existingId, both.tIdLocal(), role.tIdLocal(), REASON_4),
+				new StorageEntry(deletedId, both.tIdLocal(), role.tIdLocal(), REASON_4),
+				new StorageEntry(deletedId, onlyDeleted.tIdLocal(), role.tIdLocal(), REASON_4)),
+			Set.copyOf(_storage.getEntries(null, List.of(both.tIdLocal(), onlyDeleted.tIdLocal()), null)));
+	}
+
+	/**
+	 * Checks the groups having the given role on the given object with both variants of the query.
+	 */
+	private void assertGroups(Set<Group> expected, Group object, BoundedRole role) throws StorageException {
+		assertGroups(expected, _storage.getGroups(object, role));
+		assertGroups(expected, _storage.getGroups(new Object[] { null, object.tIdLocal(), role.tIdLocal(), null }));
+	}
+
+	private void assertGroupsOfReason(Set<Group> expected) throws StorageException {
+		assertEquals(expected, Set.copyOf(_storage.getGroups(new Object[] { null, null, null, REASON_4 })));
+	}
+
+	private static void assertGroups(Set<Group> expected, List<Group> actual) {
+		assertEquals(expected, Set.copyOf(actual));
+		assertEquals("No duplicates expected.", expected.size(), actual.size());
+	}
+
+	/**
 	 * Checks the roles of the given group on the given object with both variants of the query.
 	 */
 	private void assertRoles(Set<BoundedRole> expected, TLID group, TLID object) throws StorageException {
@@ -336,9 +412,11 @@ public class TestSecurityStorage extends BasicTestCase {
 	 */
 	public static Test suite() {
 		TestSuite result = new TestSuite(TestSecurityStorage.class.getName());
-		result.addTest(KBSetup.getKBTest(TestSecurityStorage.class));
+		TestFactory withModel =
+			ServiceTestSetup.createStarterFactory(ModelService.Module.INSTANCE, DefaultTestFactory.INSTANCE);
+		result.addTest(KBSetup.getKBTest(TestSecurityStorage.class, withModel));
 		if (!DatabaseTestSetup.useOnlyDefaultDB()) {
-			result.addTest(KBSetup.getKBTest(TestSecurityStorage.class, KBType.KB_POSTGRESQL));
+			result.addTest(KBSetup.getKBTest(TestSecurityStorage.class, KBType.KB_POSTGRESQL, withModel));
 		}
 		return result;
 	}

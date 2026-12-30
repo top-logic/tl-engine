@@ -19,6 +19,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 
 import com.top_logic.base.cluster.ClusterManager;
 import com.top_logic.base.cluster.ClusterManager.PropertyType;
@@ -78,7 +79,6 @@ import com.top_logic.util.db.DBUtil.ResultAsBoolean;
 import com.top_logic.util.db.DBUtil.ResultAsIdList;
 import com.top_logic.util.db.DBUtil.ResultAsIntList;
 import com.top_logic.util.db.DBUtil.ResultAsMapFromStringToWrapperList;
-import com.top_logic.util.db.DBUtil.ResultAsWrapperList;
 import com.top_logic.util.db.ResultExtractor;
 
 /**
@@ -615,6 +615,10 @@ public class SecurityStorage implements ConfiguredInstance<SecurityStorage.Confi
      * {@link #ATTRIBUTES} field. All parameters may be <code>null</code> to indicate that
      * a result from at least on of all objects of this type is desired.
      *
+     * <p>
+     * An entry whose group was deleted is left out: a deleted group holds no role.
+     * </p>
+     *
      * @param aVector
      *        the parameter array, must be of length 4 or <code>null</code>
      * @return a (possible empty) list of groups which have the given role on
@@ -635,6 +639,10 @@ public class SecurityStorage implements ConfiguredInstance<SecurityStorage.Confi
      * Gets all groups which have the given role on the given business object. All
      * parameters may be <code>null</code> to indicate that a result from all objects of
      * this type is desired.
+     *
+     * <p>
+     * An entry whose group was deleted is left out: a deleted group holds no role.
+     * </p>
      *
      * @return a (possible empty) list of groups which have the given role on
      *         the given business object
@@ -1745,7 +1753,8 @@ public class SecurityStorage implements ConfiguredInstance<SecurityStorage.Confi
 			StringBuilder sb = new StringBuilder(1024);
             sb.append(SQL_GET_ROLES_PREFIX);
             appendWhereStatement(sb, aVector);
-			return existingRoles(query(sb.toString(), nonNullStorageValues(aVector), ResultAsIdList.INSTANCE));
+			return existing(query(sb.toString(), nonNullStorageValues(aVector), ResultAsIdList.INSTANCE),
+				BoundedRole::getInstance);
         }
 
 		/** Whether there is a row with one of the given groups, business objects and roles. */
@@ -1795,18 +1804,21 @@ public class SecurityStorage implements ConfiguredInstance<SecurityStorage.Confi
 			dbHelper.literalSet(sb, DBType.ID, aGroupIDList);
             sb.append(SQL_GET_ROLES_FROM_COLLECTION_STATEMENT_PART_2);
 			dbHelper.literalSet(sb, DBType.ID, aBusinessObjectIDList);
-			return existingRoles(query(sb.toString(), null, ResultAsIdList.INSTANCE));
+			return existing(query(sb.toString(), null, ResultAsIdList.INSTANCE), BoundedRole::getInstance);
         }
 
 		/**
-		 * The roles with the given identifiers, without those that no longer exist.
+		 * The objects with the given identifiers, without those that no longer exist.
+		 *
+		 * @param resolver
+		 *        Finds the object with an identifier, <code>null</code> if there is none.
 		 */
-		private static List<BoundedRole> existingRoles(List<TLID> roleIDs) {
-			List<BoundedRole> result = new ArrayList<>(roleIDs.size());
-			for (TLID roleID : roleIDs) {
-				BoundedRole role = BoundedRole.getInstance(roleID);
-				if (role != null) {
-					result.add(role);
+		private static <T> List<T> existing(List<TLID> ids, Function<TLID, T> resolver) {
+			List<T> result = new ArrayList<>(ids.size());
+			for (TLID id : ids) {
+				T object = resolver.apply(id);
+				if (object != null) {
+					result.add(object);
 				}
 			}
 			return result;
@@ -1963,7 +1975,7 @@ public class SecurityStorage implements ConfiguredInstance<SecurityStorage.Confi
         }
 
 		/**
-		 * The groups of all rows matching the given vector.
+		 * The groups of all rows matching the given vector, except for deleted groups.
 		 *
 		 * @param aVector
 		 *        The search vector (group, business object, role, reason), <code>null</code>
@@ -1974,8 +1986,8 @@ public class SecurityStorage implements ConfiguredInstance<SecurityStorage.Confi
 			StringBuilder sb = new StringBuilder(1024);
             sb.append(SQL_GET_GROUPS_PREFIX);
             appendWhereStatement(sb, aVector);
-			return query(sb.toString(), nonNullStorageValues(aVector),
-				new ResultAsWrapperList<>(Group.OBJECT_NAME, Group.class));
+			return existing(query(sb.toString(), nonNullStorageValues(aVector), ResultAsIdList.INSTANCE),
+				Group::getInstance);
         }
 
         /**

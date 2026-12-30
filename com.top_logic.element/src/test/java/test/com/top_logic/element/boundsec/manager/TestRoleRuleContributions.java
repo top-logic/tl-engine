@@ -47,6 +47,7 @@ import com.top_logic.element.boundsec.manager.rule.RoleProvider;
 import com.top_logic.element.boundsec.manager.rule.RoleProvider.Type;
 import com.top_logic.element.boundsec.manager.rule.RoleRule;
 import com.top_logic.element.boundsec.manager.rule.config.RoleRuleConfig;
+import com.top_logic.knowledge.security.SecurityStorage;
 import com.top_logic.knowledge.security.SecurityStorage.StorageEntry;
 import com.top_logic.knowledge.service.CommitHandler;
 import com.top_logic.knowledge.service.Committable;
@@ -727,6 +728,76 @@ public class TestRoleRuleContributions extends BasicTestCase {
 		assertRoles(Set.of(), GROUP_A);
 		assertRoles(Set.of(), GROUP_B);
 		assertRoles(Set.of(_role, _derivedRole), GROUP_C);
+	}
+
+	/**
+	 * Entries of a deleted group grant nothing and do not hinder the evaluation of the other
+	 * entries, neither when asking for the groups of an object nor when computing a rule that
+	 * derives its groups from them.
+	 */
+	public void testEntriesOfDeletedGroup() {
+		RoleRuleConfig ruleA = rule(RULE_A, GROUP_A, "a");
+		RoleRuleConfig ruleB = rule(RULE_B, GROUP_B, "b");
+		load(ruleA, ruleB);
+		int numberA = number(RULE_A);
+		int numberB = number(RULE_B);
+		_derivedRole = BoundedRole.getRoleByName(CONFIGURED_ROLE);
+		assertGroups(Set.of(_groups.get(GROUP_A), _groups.get(GROUP_B)), _role);
+
+		Group groupB = _groups.get(GROUP_B);
+		Group deletedGroup = _groups.remove(GROUP_A);
+		TLID deletedId = deletedGroup.tIdLocal();
+		inTransaction(() -> {
+			deletedGroup.tDelete();
+
+			// The entries of the group are removed in the commit.
+			assertGroups(Set.of(groupB), _role);
+		});
+		assertGroups(Set.of(groupB), _role);
+		assertEquals(entries(new RuleEntry(GROUP_B, _role.tIdLocal(), numberB)), storedEntries());
+
+		// The group was deleted without the storage being updated.
+		inTransaction(() -> {
+			for (TLObject object : _objects) {
+				insert(new StorageEntry(deletedId, object.tIdLocal(), _role.tIdLocal(), numberA));
+			}
+		});
+		assertGroups(Set.of(groupB), _role);
+
+		load(ruleA, ruleB, derivedRule());
+		assertGroups(Set.of(groupB), _role);
+		assertGroups(Set.of(groupB), _derivedRole);
+		int numberDerived = numberOfId(DERIVED_RULE + "_" + CONFIGURED_ROLE + "=" + ROLE);
+		Set<StorageEntry> ofExistingGroups = new HashSet<>(storedEntries());
+		ofExistingGroups.removeIf(entry -> entry.group().equals(deletedId));
+		assertEquals(
+			entries(
+				new RuleEntry(GROUP_B, _role.tIdLocal(), numberB),
+				new RuleEntry(GROUP_B, _derivedRole.tIdLocal(), numberDerived)),
+			ofExistingGroups);
+		assertTrue("The deleted group received a derived role.", storedEntries().stream()
+			.noneMatch(entry -> entry.group().equals(deletedId) && entry.reason() == numberDerived));
+	}
+
+	/** Checks the groups having the given role on each object of the test. */
+	private void assertGroups(Set<Group> expected, BoundedRole role) {
+		inSystemContext(() -> {
+			for (TLObject object : _objects) {
+				assertEquals(expected, new HashSet<>(accessManager().getGroups((BoundObject) object, role)));
+			}
+		});
+	}
+
+	/** Adds an entry to the storage in the current transaction. */
+	private static void insert(StorageEntry entry) {
+		try {
+			SecurityStorage storage = accessManager().getSecurityStorage();
+			storage.begin((CommitHandler) kb());
+			assertTrue(storage.insert(
+				new Object[] { entry.group(), entry.businessObject(), entry.role(), Integer.valueOf(entry.reason()) }));
+		} catch (StorageException ex) {
+			throw new RuntimeException(ex);
+		}
 	}
 
 	/** An entry a rule produces on each object of the test. */

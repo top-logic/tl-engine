@@ -11,32 +11,23 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 import com.top_logic.basic.TLID;
-import com.top_logic.basic.col.CloseableIterator;
 import com.top_logic.element.boundsec.manager.ElementAccessManager;
 import com.top_logic.element.boundsec.manager.StorageAccessManager;
-import com.top_logic.element.boundsec.manager.rule.RoleProvider;
-import com.top_logic.element.boundsec.manager.rule.RoleRule;
-import com.top_logic.knowledge.objects.KnowledgeItem;
-import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.security.SecurityStorage;
 import com.top_logic.knowledge.service.KBUtils;
-import com.top_logic.knowledge.service.KnowledgeBase;
-import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.StorageException;
-import com.top_logic.knowledge.wrap.WrapperFactory;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.security.AccessParentFunction;
 import com.top_logic.model.security.AnyOfRelation;
 import com.top_logic.model.security.ModelAccessRights;
-import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.tool.boundsec.BoundHelper;
 import com.top_logic.tool.boundsec.BoundObject;
@@ -143,7 +134,8 @@ public class EffectiveAccess {
 	 * <p>
 	 * A role inherited from a role parent is reported once, on the role parent: the entries are
 	 * those of the {@link SecurityStorage}, which keeps an inherited role on the object it is
-	 * assigned on.
+	 * assigned on. An entry whose group, object or role no longer exists grants nothing and is not
+	 * reported.
 	 * </p>
 	 *
 	 * @param person
@@ -158,15 +150,16 @@ public class EffectiveAccess {
 		if (storage == null) {
 			return Collections.emptyList();
 		}
-		Map<TLID, Group> groups = groups(person);
 		Collection<TLID> roleIDs = roles == null || roles.isEmpty() ? null : ids(roles);
-		List<SecurityStorage.StorageEntry> entries = entries(storage, groups.keySet(), null, roleIDs);
+		List<SecurityStorage.StorageEntry> entries = entries(storage, groupIDs(person), null, roleIDs);
 
-		ObjectResolver resolver = new ObjectResolver(groups);
+		StorageEntryResolver resolver = new StorageEntryResolver(elementAccessManager(), entries);
 		List<RoleAssignment> result = new ArrayList<>(entries.size());
 		for (SecurityStorage.StorageEntry entry : entries) {
-			RoleProvider rule = rule(entry);
-			result.add(assignment(entry, resolver.resolve(entry, rule), groups, rule));
+			RoleAssignment assignment = resolver.resolve(entry);
+			if (assignment != null) {
+				result.add(assignment);
+			}
 		}
 		result.sort(ASSIGNMENT_ORDER);
 		return result;
@@ -355,37 +348,16 @@ public class EffectiveAccess {
 		for (BoundObject parent : roleParents) {
 			objects.put(parent.getID(), parent);
 		}
-		Map<TLID, Group> groups = groups(person);
 
+		StorageEntryResolver resolver = new StorageEntryResolver(elementAccessManager(), objects);
 		Map<BoundedRole, List<RoleAssignment>> result = new HashMap<>();
-		for (SecurityStorage.StorageEntry entry : entries(storage, groups.keySet(), objects.keySet(), null)) {
-			RoleAssignment assignment = assignment(entry, objects.get(entry.businessObject()), groups, rule(entry));
-			if (assignment.role() != null) {
+		for (SecurityStorage.StorageEntry entry : entries(storage, groupIDs(person), objects.keySet(), null)) {
+			RoleAssignment assignment = resolver.resolve(entry);
+			if (assignment != null) {
 				result.computeIfAbsent(assignment.role(), x -> new ArrayList<>()).add(assignment);
 			}
 		}
 		return result;
-	}
-
-	private static RoleAssignment assignment(SecurityStorage.StorageEntry entry, TLObject object, Map<TLID, Group> groups,
-			RoleProvider rule) {
-		RoleSource source;
-		if (entry.isDirectAssignment()) {
-			source = RoleSource.DIRECT;
-		} else if (rule != null) {
-			source = RoleSource.RULE;
-		} else {
-			source = RoleSource.UNKNOWN;
-		}
-		return new RoleAssignment(BoundedRole.getInstance(entry.role()), object, groups.get(entry.group()), source,
-			rule);
-	}
-
-	private RoleProvider rule(SecurityStorage.StorageEntry entry) {
-		if (entry.isDirectAssignment()) {
-			return null;
-		}
-		return elementAccessManager().getRulefromPersitancyId(Integer.valueOf(entry.reason()));
 	}
 
 	private static List<SecurityStorage.StorageEntry> entries(SecurityStorage storage, Collection<TLID> groupIDs,
@@ -398,12 +370,12 @@ public class EffectiveAccess {
 	}
 
 	/**
-	 * The groups the roles of the given account are looked up for, by their identifiers.
+	 * The identifiers of the groups the roles of the given account are looked up for.
 	 */
-	private Map<TLID, Group> groups(Person person) {
-		Map<TLID, Group> result = new LinkedHashMap<>();
+	private Collection<TLID> groupIDs(Person person) {
+		Set<TLID> result = new LinkedHashSet<>();
 		for (Group group : elementAccessManager().getGroups(person)) {
-			result.put(KBUtils.getWrappedObjectName(group), group);
+			result.add(KBUtils.getWrappedObjectName(group));
 		}
 		return result;
 	}
@@ -439,82 +411,7 @@ public class EffectiveAccess {
 	 * Order of the entries: by role, then by group.
 	 */
 	private static final Comparator<RoleAssignment> ASSIGNMENT_ORDER = Comparator
-		.comparing((RoleAssignment assignment) -> name(assignment.role()))
-		.thenComparing(assignment -> assignment.group() == null ? "" : assignment.group().getName());
-
-	private static String name(BoundedRole role) {
-		return role == null ? "" : role.getName();
-	}
-
-	/**
-	 * Resolves the objects of the entries of the {@link SecurityStorage}, which knows them by their
-	 * identifiers only.
-	 *
-	 * <p>
-	 * The object of a rule's entry is of the type the rule applies to. The object of a direct role
-	 * assignment is found through the role assignments of the group.
-	 * </p>
-	 */
-	private static final class ObjectResolver {
-
-		private final Map<TLID, Group> _groups;
-
-		private final Map<TLID, Map<TLID, TLObject>> _assignedByGroup = new HashMap<>();
-
-		private final Map<RoleProvider, String[]> _tablesByRule = new HashMap<>();
-
-		private final Map<TLID, TLObject> _resolved = new HashMap<>();
-
-		private final KnowledgeBase _kb = PersistencyLayer.getKnowledgeBase();
-
-		ObjectResolver(Map<TLID, Group> groups) {
-			_groups = groups;
-		}
-
-		TLObject resolve(SecurityStorage.StorageEntry entry, RoleProvider rule) {
-			TLID id = entry.businessObject();
-			TLObject known = _resolved.get(id);
-			if (known != null) {
-				return known;
-			}
-			TLObject result;
-			if (entry.isDirectAssignment()) {
-				result = assignedObjects(entry.group()).get(id);
-			} else if (rule instanceof RoleRule roleRule) {
-				result = WrapperFactory.getWrapper(id, tables(roleRule), _kb);
-			} else {
-				result = null;
-			}
-			if (result != null) {
-				_resolved.put(id, result);
-			}
-			return result;
-		}
-
-		private String[] tables(RoleRule rule) {
-			return _tablesByRule.computeIfAbsent(rule,
-				x -> TLModelUtil.potentialTables(rule.getMetaElement(), false).keySet().toArray(new String[0]));
-		}
-
-		private Map<TLID, TLObject> assignedObjects(TLID groupID) {
-			return _assignedByGroup.computeIfAbsent(groupID, x -> {
-				Map<TLID, TLObject> result = new HashMap<>();
-				Group group = _groups.get(groupID);
-				if (group == null) {
-					return result;
-				}
-				try (CloseableIterator<KnowledgeObject> it = BoundedRole.roleAssignmentsForGroup(group.tHandle())) {
-					while (it.hasNext()) {
-						Object context = it.next().getAttributeValue(BoundedRole.ATTRIBUTE_OBJECT);
-						if (context instanceof KnowledgeItem item) {
-							TLObject object = item.getWrapper();
-							result.put(KBUtils.getWrappedObjectName(object), object);
-						}
-					}
-				}
-				return result;
-			});
-		}
-	}
+		.comparing((RoleAssignment assignment) -> assignment.role().getName())
+		.thenComparing(assignment -> assignment.group().getName());
 
 }

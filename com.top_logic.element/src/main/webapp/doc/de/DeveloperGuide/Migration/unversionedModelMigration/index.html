@@ -80,11 +80,9 @@
 <p>Der Name der Eigenschaft muß voll qualifiziert angegeben werden. In den Annotationen kann die selbe Syntax verwendet werden wie in den Modell-Dateien.</p>
 <h2>Löschen einer Eigenschaft</h2>
 <p>Soll eine <code class="hljs inlineCode">TLProperty</code> gelöscht werden, kann dies mit <code class="hljs inlineCode">&lt;delete-property .../&gt;</code> geschehen, z.B.:</p>
-<pre><code>&lt;delete-property name="test.module:TestType#prop1"
-	type-tables="MyTable1, MyTable2,..."
-/&gt;</code></pre>
+<pre><code>&lt;delete-property name="test.module:TestType#prop1"/&gt;</code></pre>
 <p>Der Name der Eigenschaft muß voll qualifiziert angegeben werden.</p>
-<p><code class="hljs inlineCode">type-tables</code> sind die Tabellen in die der Type <code class="hljs inlineCode">test.module:TestType</code> und seine Spezialisierungen ihre Daten ablegen. Sind diese Tabellen angegeben, werden die Flex-Daten die zu diesem Tabellen und dem Attribut <code class="hljs inlineCode">prop1</code> gehören mitgelöscht. <strong>Achtung:</strong> Es muß sichergestellt sein, dass es keinen anderen Typ mit einem gleichnamigen Attribut gibt der in eine der angegeben Tabellen speichert.</p>
+<p>Die Werte aller Objekte des Typs <code class="hljs inlineCode">test.module:TestType</code> und seiner Spezialisierungen werden in allen Revisionen mitgelöscht. Ein gleichnamiges Attribut eines anderen Typs behält seine Werte. Eine aus dem Modell abgeleitete Spalte wird entfernt, wenn keine andere Eigenschaft sie verwendet. Eine in der Tabellendefinition deklarierte Spalte bleibt erhalten, sie wird mit <code class="hljs inlineCode">&lt;drop-column .../&gt;</code> entfernt.</p>
 <h2>Hinzufügen einer Referenz auf einen Fachobjekt-Typ</h2>
 <p>Soll eine <code class="hljs inlineCode">TLReference</code>, also der Verweis auf einen Fachobjekt-Typ erstellt werden, kann dies <code class="hljs inlineCode">&lt;create-reference ... /&gt;</code> geschehen, z.B.:</p>
 <pre><code>&lt;create-reference name="test.module:TestType#ref1"

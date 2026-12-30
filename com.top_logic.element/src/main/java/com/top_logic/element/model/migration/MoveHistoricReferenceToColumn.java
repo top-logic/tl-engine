@@ -54,6 +54,7 @@ import com.top_logic.knowledge.service.db2.AbstractFlexDataManager.FlexDataValue
 import com.top_logic.knowledge.service.db2.ItemQuery.DirectItemResult;
 import com.top_logic.knowledge.service.migration.MigrationContext;
 import com.top_logic.knowledge.service.migration.MigrationProcessor;
+import com.top_logic.knowledge.service.migration.processors.AddMOReferenceProcessor;
 import com.top_logic.model.migration.Util;
 import com.top_logic.util.TLContext;
 
@@ -72,8 +73,8 @@ import com.top_logic.util.TLContext;
  *
  * <p>
  * The processor does <b>not</b> create any database column. The caller is responsible for ensuring
- * that the target {@link MOReference} and its aspect columns exist (e.g. by a preceding schema
- * migration).
+ * that the target {@link MOReference} and its aspect columns exist (e.g. by a preceding
+ * {@link AddMOReferenceProcessor}).
  * </p>
  *
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
@@ -85,8 +86,11 @@ public class MoveHistoricReferenceToColumn
 	/**
 	 * Configuration options for {@link MoveHistoricReferenceToColumn}.
 	 */
-	@TagName("move-historic-reference-to-column")
+	@TagName(Config.TAG_NAME)
 	public interface Config<I extends MoveHistoricReferenceToColumn> extends PolymorphicConfiguration<I> {
+
+		/** Tag name of a {@link MoveHistoricReferenceToColumn}. */
+		String TAG_NAME = "move-historic-reference-to-column";
 
 		/**
 		 * Name of the table ({@link MOStructure}) defining the target {@link #getReference()

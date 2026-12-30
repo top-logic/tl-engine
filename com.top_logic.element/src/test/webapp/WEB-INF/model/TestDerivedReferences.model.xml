@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
+	<modules>
+		<module name="TestDerivedReferences">
+			<types>
+				<interface name="AnyTarget"/>
+				<class name="Target">
+					<annotations>
+						<table name="TestDerivedReferencesTarget"/>
+					</annotations>
+					<generalizations>
+						<generalization type="AnyTarget"/>
+					</generalizations>
+				</class>
+				<class name="OtherTarget">
+					<annotations>
+						<table name="TestDerivedReferencesOther"/>
+					</annotations>
+					<generalizations>
+						<generalization type="AnyTarget"/>
+					</generalizations>
+				</class>
+				<class name="Owner">
+					<annotations>
+						<table name="TestDerivedReferencesOwner"/>
+					</annotations>
+					<attributes>
+						<reference name="mono"
+							type="Target"
+						>
+							<annotations>
+								<with-db-columns/>
+							</annotations>
+						</reference>
+						<reference name="poly"
+							type="AnyTarget"
+						>
+							<annotations>
+								<with-db-columns/>
+							</annotations>
+						</reference>
+						<reference name="named"
+							type="Target"
+						>
+							<annotations>
+								<with-db-columns name="OWNER"/>
+							</annotations>
+						</reference>
+						<reference name="delete"
+							deletion-policy="delete-referer"
+							type="Target"
+						>
+							<annotations>
+								<with-db-columns/>
+							</annotations>
+						</reference>
+						<reference name="veto"
+							deletion-policy="veto"
+							type="Target"
+						>
+							<annotations>
+								<with-db-columns/>
+							</annotations>
+						</reference>
+						<reference name="historic"
+							history-type="historic"
+							type="Target"
+						>
+							<annotations>
+								<with-db-columns/>
+							</annotations>
+						</reference>
+						<reference name="mixed"
+							history-type="mixed"
+							type="Target"
+						>
+							<annotations>
+								<with-db-columns/>
+							</annotations>
+						</reference>
+						<reference name="linked"
+							type="Target"
+						/>
+						<reference name="single"
+							composite="true"
+							type="Part"
+						>
+							<annotations>
+								<with-db-columns/>
+							</annotations>
+						</reference>
+						<reference name="set"
+							composite="true"
+							multiple="true"
+							type="Part"
+						>
+							<annotations>
+								<with-db-columns/>
+							</annotations>
+						</reference>
+						<reference name="list"
+							composite="true"
+							multiple="true"
+							ordered="true"
+							type="Part"
+						>
+							<annotations>
+								<with-db-columns/>
+							</annotations>
+						</reference>
+						<reference name="own"
+							composite="true"
+							multiple="true"
+							ordered="true"
+							type="Part"
+						>
+							<annotations>
+								<with-db-columns name="MAIN"/>
+							</annotations>
+						</reference>
+					</attributes>
+				</class>
+				<class name="SpecialOwner">
+					<annotations>
+						<table name="TestDerivedReferencesSpecial"/>
+					</annotations>
+					<generalizations>
+						<generalization type="Owner"/>
+					</generalizations>
+				</class>
+				<class name="Part">
+					<annotations>
+						<table name="TestDerivedReferencesPart"/>
+					</annotations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<reference name="children"
+							composite="true"
+							multiple="true"
+							ordered="true"
+							type="Part"
+						>
+							<annotations>
+								<with-db-columns/>
+							</annotations>
+						</reference>
+					</attributes>
+				</class>
+			</types>
+		</module>
+	</modules>
+</model>

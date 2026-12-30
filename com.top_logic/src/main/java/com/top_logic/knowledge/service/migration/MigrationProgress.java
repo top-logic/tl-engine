@@ -299,7 +299,8 @@ public final class MigrationProgress {
 					+ "': step " + started + " started after " + completed + " completed steps.");
 			}
 			String interrupted = describe(started, steps);
-			if (!context.getSQLDialect().supportsTransactionalDDL()) {
+			boolean repeatable = started <= steps.size() && steps.get(started - 1).isRepeatable();
+			if (!repeatable && !context.getSQLDialect().supportsTransactionalDDL()) {
 				throw log.fatal(interrupted + " was interrupted. The database does not roll back schema"
 					+ " changes of an interrupted transaction, its state is unknown. Restore the database"
 					+ " from a backup.");

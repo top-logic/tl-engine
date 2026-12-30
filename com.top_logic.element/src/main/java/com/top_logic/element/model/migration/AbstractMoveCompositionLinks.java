@@ -60,7 +60,7 @@ public abstract class AbstractMoveCompositionLinks<C extends AbstractMoveComposi
 	 * 
 	 * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
 	 */
-	public interface Config<I extends AbstractMoveCompositionLinks<?>> extends PolymorphicConfiguration<I> {
+	public interface Config<I extends MigrationProcessor> extends PolymorphicConfiguration<I> {
 
 		/**
 		 * Name of the composition {@link TLReference} whose values must be moved.

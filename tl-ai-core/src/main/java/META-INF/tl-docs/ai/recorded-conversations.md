@@ -1,5 +1,5 @@
 ---
-description: Read before evaluating or changing what the application records of a conversation with an agent - the turn object tl.ai.execution:Turn with the user's rating (TurnRating UP/DOWN, ratingNote, ratedAt) and a TL-Script query over the rated answers, the parts of a session and of a run as compositions (AgentSession#executions, #tasks, AgentExecution#interactions, #turns) and what deleting a session deletes, the session settings as typed attributes of tl.ai.execution:AgentSession (approvalMode, lastEffort, approvedTools, loadedSkills, newsSeen, lastTaskId), the task list of a conversation as tl.ai.execution:AgentTask objects (blockedBy, AgentTaskMirror), the functions evaluating recorded runs and the recorded consumption over a period (aiActivityRuns, aiActivityPeriodFigures, aiActivityUsage, the charts aiActivity...Chart), and where the administration of the React UI (Administration > AI > Activity) and of the classic UI show the records.
+description: Read before evaluating or changing what the application records of a conversation with an agent - the turn object tl.ai.execution:Turn with the user's rating (TurnRating UP/DOWN, ratingNote, ratedAt) and a TL-Script query over the rated answers, the parts of a session and of a run as compositions (AgentSession#executions, #tasks, AgentExecution#interactions, #turns) and what deleting a session deletes, the retention of the sessions of background and script runs (run-retention-days, tl_ai_run_retention_days), the session settings as typed attributes of tl.ai.execution:AgentSession (approvalMode, lastEffort, approvedTools, loadedSkills, newsSeen, lastTaskId), the task list of a conversation as tl.ai.execution:AgentTask objects (blockedBy, AgentTaskMirror), the functions evaluating recorded runs and the recorded consumption over a period (aiActivityRuns, aiActivityPeriodFigures, aiActivityUsage, the charts aiActivity...Chart), and where the administration of the React UI (Administration > AI > Activity) and of the classic UI show the records.
 order: 67
 ---
 
@@ -38,6 +38,18 @@ A part is created by adding it to its whole; the reference back is read-only. A 
 - The run that ends this way stops the other subagents of the conversation and drops what the process holds of it. A subagent that ends does not start a turn of its lead any more, and no other conversation is created.
 
 A deletion that is not committed yet, or is rolled back, changes nothing for the run. What a chat without a run or subagent at work holds in memory stays until the chat is dropped as idle.
+
+A session that is deleted already is no error for `deleteSession`, so two windows or two nodes of a cluster can delete the same one.
+
+## The retention of background and script runs
+
+`run-retention-days` of `AgentExecutionStore` sets how many days a session of the kind `BACKGROUND` or `SCRIPT` is kept after its last activity (`lastUpdated`, or `createdAt` where that is empty). It is set with the environment variable `tl_ai_run_retention_days` (alias `%AI_RUN_RETENTION_DAYS%`). By default it is `0`: nothing is deleted.
+
+Once a day, the first time an hour after the start, each node of the cluster deletes the sessions that are older (`SessionRetention`), each in a transaction of its own and with all its parts. The application log names their number. The usage records stay and have [a retention of their own](doc:ai/limits-and-caching#the-usage-ledger).
+
+- **A session in use is kept**: one with a run that waits or works, or with a question or approval nobody has answered. It is deleted by a later cleanup, once it is no longer in use.
+- **Chats are never deleted automatically.** A session of the kind `CHAT` belongs to its user, who deletes it in the chat. That includes the runs a [scheduled task](doc:ai/script-and-scheduled-runs) starts for an account and the research of `aiResearch`: both appear in the chat history of the account. An administrator deletes a single one [in the administration](#in-the-administration).
+- **A deleted session is still in the history of the knowledge base.** What it contained leaves the database only when the history is compacted (`CompactHistoryTask`) beyond the time of the deletion. Where contents have to be gone after a certain time, configure both.
 
 ## The turn
 
@@ -133,10 +145,10 @@ What belongs to one object is a derived attribute of it, e.g. `AgentExecution#du
 
 ## In the administration
 
-The React administration shows these records under *Administration > AI > Activity*, read-only but for the request to cancel a run that works or waits. One selection of the period applies to all tabs:
+The React administration shows these records under *Administration > AI > Activity*, read-only but for the request to cancel a run that works or waits and the deletion of sessions. One selection of the period applies to all tabs:
 
 - *Overview*: what is running and what waits for an answer now, and the failures, runs, tokens and costs of the period, each figure with the list behind it. The list behind the tokens shows the runs that are still stored, so its sum can be lower than the figure.
-- *Sessions*: the sessions of the period; the details hold the data of the session, its settings and its runs.
+- *Sessions*: the sessions of the period; the details hold the data of the session, its settings and its runs. *Delete* deletes the selected sessions of any kind after a confirmation, also several at once and also one in use, whose runs are stopped. It calls `aiSessionDelete`, which requires `Write` on each session: an administrator has it on all of them, the owner on the own ones.
 - *Runs*: the runs of the period; the details hold the data of the run with its [environment](doc:ai/environment#what-an-administrator-sees), its transcript, its turns with tokens, rating and rating note, and its sub-agents.
 - *Questions*: the questions the agents asked, with the person who is to answer and the waiting time.
 - *Consumption*: the runs, tokens and costs of the period as charts.

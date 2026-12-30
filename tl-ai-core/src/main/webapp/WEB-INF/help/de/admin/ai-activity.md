@@ -1,7 +1,7 @@
 ---
-description: Die Ansicht „Aktivität“ im Bereich „KI“ der Verwaltung – was die Agenten gerade tun und getan haben – laufende und fehlgeschlagene Durchläufe, Sitzungen, auf eine Antwort wartende Fragen, Token und Kosten eines Zeitraums sowie das Abbrechen eines Durchlaufs.
+description: Die Ansicht „Aktivität“ im Bereich „KI“ der Verwaltung – was die Agenten gerade tun und getan haben – laufende und fehlgeschlagene Durchläufe, Sitzungen, auf eine Antwort wartende Fragen, Token und Kosten eines Zeitraums sowie das Abbrechen eines Durchlaufs und das Löschen von Sitzungen.
 order: 55
-translated-from: d12c9bdea2da8c2587253ba545c3f987916c1231b4a55d0c2916d63dc9d4ecca
+translated-from: 7283ec729f2f2fc06577f57f75966be4d8833f2976f40e67fda45cd363e66f3e
 ---
 
 # Aktivität
@@ -46,6 +46,12 @@ Die Details einer Sitzung umfassen ihre Daten, ihre Einstellungen und ihre Läuf
 ## Einen Lauf abbrechen
 
 *Die Option „Abbruch anfordern“* oberhalb der Tabelle fordert einen laufenden Lauf auf, nach einer Bestätigung abzuschließen. Der Lauf wird nicht sofort gestoppt: Er schließt zunächst seine aktuelle Aufgabe ab und wird bei seinem nächsten Zug als abgebrochen beendet. Was er bereits gespeichert hat, bleibt unverändert. Wenn der Befehl nicht verwendet werden kann, wird der Grund in der Tooltip-Beschreibung angegeben.
+
+## Sitzungen löschen
+
+*„Löschen“* oberhalb der Tabelle der Sitzungen löscht die ausgewählten Sitzungen nach einer Bestätigung. Wählen Sie mehrere Zeilen aus, um sie gemeinsam zu löschen. Die Läufe, Rückfragen, Aufgaben, Screenshots und Dokumente einer Sitzung werden mitgelöscht, und ein laufender Lauf wird beendet. Ist die Sitzung ein Chat, verschwindet sie aus dem Chatverlauf ihres Eigentümers. Der erfasste Verbrauch und seine Kosten bleiben erhalten. Das Löschen kann nicht rückgängig gemacht werden.
+
+Der Betreiber der Anwendung kann einstellen, nach wie vielen Tagen ohne Aktivität die Sitzungen von Hintergrundläufen und von Läufen, die ein Skript gestartet hat, automatisch gelöscht werden. Chats werden nie automatisch gelöscht.
 
 ## Rückfragen
 

@@ -19,6 +19,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
 
 import com.top_logic.base.cluster.ClusterManager;
@@ -1999,6 +2000,21 @@ public class SecurityStorage implements ConfiguredInstance<SecurityStorage.Confi
          */
 		public Map<TLID, List<Group>> getGroupsByObject(Object[] aVector, List<? extends BoundObject> someObjects)
 				throws SQLException {
+			return getGroupsByObject(aVector, someObjects, (object, group) -> {
+				// Only the warning is logged.
+			});
+		}
+
+		/**
+		 * Variant of {@link #getGroupsByObject(Object[], List)} that also reports the rows whose group
+		 * cannot be resolved.
+		 *
+		 * @param unresolved
+		 *        Receives the identifiers of the object and of the group of each such row, after a
+		 *        warning was logged for it.
+		 */
+		public Map<TLID, List<Group>> getGroupsByObject(Object[] aVector, List<? extends BoundObject> someObjects,
+				BiConsumer<TLID, TLID> unresolved) throws SQLException {
             checkVector(aVector);
             Map<TLID, List<Group>> theResult = new HashMap<>();
 			int inSize = dbHelper.getMaxSetSize();
@@ -2020,7 +2036,13 @@ public class SecurityStorage implements ConfiguredInstance<SecurityStorage.Confi
             	sb.append(')');
 				theResult.putAll(
 					query(sb.toString(), nonNullStorageValues(aVector),
-					new ResultAsMapFromStringToWrapperList<>(Group.OBJECT_NAME, Group.class)));
+						new ResultAsMapFromStringToWrapperList<>(Group.OBJECT_NAME, Group.class) {
+							@Override
+							protected void handleUnresolved(TLID keyId, TLID valueId) {
+								super.handleUnresolved(keyId, valueId);
+								unresolved.accept(keyId, valueId);
+							}
+						}));
             	low  += inSize;
             	high += inSize;
             }

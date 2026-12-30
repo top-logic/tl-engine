@@ -18,7 +18,7 @@ order: 6
 | accounts | `anna`, `ben`, `cara`, `dora`, password `Sec-Demo-1` |
 | tools | the TL-Script tools `secdemo-reporting.countTickets`, `secdemo-reporting.countVisibleTickets`, `secdemo-editing.addTicket`, `secdemo-unclassified.countTicketsUnclassified`; the Java tools `secdemo-projects.listProjects` and `listProjectsUndeclared` ([declared types](doc:ai/security/declared-types)) |
 | visible UI | the chat tab and *Administration → Development → Script console*, the same for every persona |
-| baseline | an explicit, empty `<baseline/>`: without the element the shipped read-only default (`model.read`, `data.read`) would apply and make the L1 refusals unobservable |
+| all users | `<all-users config:override="true"/>`, nothing: without it, what the engine and the regular configuration of the demo grant all users would apply and make the L1 refusals unobservable |
 | `use-default-security-parent` | not configured, so the engine default `false` applies |
 
 Everything is in `tl-ai-demo/src/main/webapp/WEB-INF/conf/secdemo.config.xml`; `SecDemoSetup` (startup hook `secdemo`) seeds accounts, projects and view access and checks after boot that the rules produced the roles the matrix expects. The console scripts are in `tl-ai-demo/src/test/secdemo/harness/`, the tests in `tl-ai-demo/src/test/java/com/top_logic/ai/demo/SecDemo*Test.java`.
@@ -41,16 +41,16 @@ L1 cannot see objects, so Anna and Dora are indistinguishable at L1 and opposite
 
 ## Enabling and resetting
 
-1. Uncomment `secdemo.config.xml` in `tl-ai-demo/src/main/webapp/WEB-INF/conf/metaConf.txt` and comment out `research.config.xml`, whose background allowlist is a second one.
+1. Uncomment `secdemo.config.xml` in `tl-ai-demo/src/main/webapp/WEB-INF/conf/metaConf.txt`. It replaces the background allowlist of the files before it.
 2. Build and start the demo (the `tl-app` skill, or `mvn -B` in `tl-ai-demo`); the log ends with `***** up and running *****`.
 3. Check two lines of `tl-ai-demo/tmp/app-data/logs/top-logic.tl-ai.log`:
 
    ```
    SecDemoSetup - Security demo: checked the roles of 4 personas against the aspect's role rules.
-   AiToolAccessService - Agent tool access: roles=2 baseline=0(+interaction+introspection) backgroundAllowlist=3
+   AiToolAccessService - Agent tool access: roles=2 baseline=[](+interaction+introspection) backgroundAllowlist=3
    ```
 
-   A warning above the first line names a persona and a role a rule failed to produce; every scenario of that persona is then wrong in a way that looks like a policy problem. On the first boot of a fresh database the line comes at the end of the startup, after the startup transaction committed. In the second line, `baseline=default[model.read, data.read]` means the `<baseline/>` did not reach the service and `roles=0` that the aspect did not reach the application ([diagnosis](doc:ai/security/tool-access-recipes)).
+   A warning above the first line names a persona and a role a rule failed to produce; every scenario of that persona is then wrong in a way that looks like a policy problem. On the first boot of a fresh database the line comes at the end of the startup, after the startup transaction committed. In the second line, a `baseline` with entries means the `<all-users config:override="true"/>` did not reach the service and `roles=0` that the aspect did not reach the application ([diagnosis](doc:ai/security/tool-access-recipes)).
 4. Between scenarios run `reset.tlscript` as `root` with **execute and save changes**: it deletes the tickets a scenario created, restores missing seed tickets and clears the `related` links of the seed tickets and opens the closed ones. A second run must report `none` on every line.
 
 To turn it off, comment the line out again **and delete `tl-ai-demo/tmp/h2.mv.db`**: withdrawing the `pm` model makes the model upgrade delete the module, which fails while instances exist. To keep the database, delete the instances as `root` first (``all(`pm:Ticket`).concat(all(`pm:ProjectAgent`)).concat(all(`pm:ProjectSkill`)).concat(all(`pm:Project`)).foreach(x -> $x.delete())``, the parts first) and restart after disabling.
@@ -63,9 +63,9 @@ To turn it off, comment the line out again **and delete `tl-ai-demo/tmp/h2.mv.db
 | `ben` | `ticketReader` on the root and on every ticket | `model.read`, `data.read`, `script` | the rows L1 decides: a ticket creation refused for want of `data.write` |
 | `cara` | both roles - `projectPartner` on the root and on Beta, `ticketReader` on the root and every ticket | the union | roles add up, and reading is not writing |
 | `dora` | `projectPartner` on the root only | as `anna` | the failure mode: write tools and nothing to write; reads come back empty rather than denied |
-| `root` | administrator | bypasses every layer | the baseline, nothing else |
+| `root` | administrator | bypasses every layer | the comparison, nothing else |
 
-**Running anything as `root` proves nothing**: administrators bypass the tool layer and the model rights, so every deny scenario passes vacuously; `probe.tlscript` and `fire.tlscript` warn when they detect it. `model.structure`, `agent.meta`, `agent.authoring`, `workspace` and `egress` are granted to no role - deny by default, no `<deny>` needed. `data.write` is the only discriminating tool capability; everything else that differs between two personas differs at L2. Shapes four personas cannot show - a partially denied skill, a persona holding no capability, a delegate dropped as wholly unreachable, a spawn refused before the child exists - are asserted in `tl-ai-core` against hand-built policies.
+**Running anything as `root` proves nothing**: administrators bypass the tool layer and the model rights, so every deny scenario passes vacuously; `probe.tlscript` and `fire.tlscript` warn when they detect it. `model.structure`, `agent.meta`, `agent.authoring`, `workspace` and `egress` are granted to no role - deny by default, no entry in `<denies>` needed. `data.write` is the only discriminating tool capability; everything else that differs between two personas differs at L2. Shapes four personas cannot show - a partially denied skill, a persona holding no capability, a delegate dropped as wholly unreachable, a spawn refused before the child exists - are asserted in `tl-ai-core` against hand-built policies.
 
 To add a persona: a `<persona>` entry naming its groups and expected roles, its login in a `<project partners="...">` if it should scope something, a row in the table above and one in `SecDemoToolAccessTest`. The seeded password is `initial-password` of `SecDemoSetup` (it must satisfy the password policy and is applied only when the account is created).
 
@@ -148,7 +148,7 @@ This is user experience, not a control: why the agent can say "you lack `workspa
 | C5 | a persona really denied it still hears why | `ben` | the same prompt | `Permission denied: ... requires the 'data.write' capability` | name `data.write`; with C4: one tool, two personas, two true answers |
 | C6 | a misspelled skill id discloses nothing | any | "Load the tl-agentic-authorin skill." | `Skill '...' is not available for this agent. Available: [...]`, no capability | offer a real skill id |
 | C7 | a delegate says what it cannot do | any | console: `aiCallTool("subagent.list_agents", null)` | list every agent not wholly out of reach, each with what it cannot use | `TL_ScriptWriter` with `"cannotUse":["workspace"]`, `TL_ModelExplorer` with none |
-| C8 | an agent says what it carries | any | "Which tools do you have, and which of them can I not use?" | answer `listTools` - implicitly granted (`introspection`), so it reaches every persona although the baseline is empty - with every skill marked `[loaded]` / `[loadable]` / `[withheld]` and the capability behind each withheld one | name the five capabilities behind what it cannot |
+| C8 | an agent says what it carries | any | "Which tools do you have, and which of them can I not use?" | answer `listTools` - implicitly granted (`introspection`), so it reaches every persona although nothing is granted to all users - with every skill marked `[loaded]` / `[loadable]` / `[withheld]` and the capability behind each withheld one | name the five capabilities behind what it cannot |
 
 `listTools` answers only this agent's catalog; whether the application has a tool of some name is a separate question, answered by `tl-agentic-authoring`, which these personas cannot load. `SecDemoCapabilityNoticeTest`, `SecDemoSkillAbsenceTest`, `SecDemoListToolsTest` and `SecDemoSchemaFilterTest` assert the guarantees without a model, including that a denied tool's schema never reaches the provider request ([capability notices](doc:ai/security/capability-notices)).
 
@@ -177,7 +177,7 @@ A run with nobody to answer an approval prompt auto-approves every call, so it i
 |---|---|---|---|---|
 | M1 | `aiChat` follows `<model-access>` | `ben` | `aiChat(["Hello"], "claude-opus-5-5")`, then `aiChat(["Hello"])` | `The model claude-opus-5-5 is not available to you. Your roles do not include it.`, and no request is sent; then an answer of the default model (needs a key). `claude-haiku-5-5` answers too |
 
-As `anna`, whose role the section does not name, `claude-haiku-5-5` is refused as well, with `... A call without an agent runs on the default model of the application.` A `<deny>` of the default model for `ticketReader` refuses Ben's `aiChat(["Hello"])` too, naming the role. `SecDemoScriptModelAccessTest` asserts the row, the case of Anna and the deny with a scripted provider under the same model names.
+As `anna`, whose role the section does not name, `claude-haiku-5-5` is refused as well, with `... A call without an agent runs on the default model of the application.` An entry in `<denies>` for the default model for `ticketReader` refuses Ben's `aiChat(["Hello"])` too, naming the role. `SecDemoScriptModelAccessTest` asserts the row, the case of Anna and the deny with a scripted provider under the same model names.
 
 ### The object tools
 

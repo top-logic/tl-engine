@@ -165,7 +165,7 @@ public class SecDemoSchemaFilterTest extends SecDemoPersonaTest {
 	 * configuration saying so.
 	 *
 	 * <p>
-	 * The deployed policy declares an <em>empty</em> {@code <baseline/>}, so nothing in the XML grants
+	 * The deployed policy grants all users nothing, so nothing in the XML grants
 	 * this. The narrower form of the row - a persona offered <em>nothing but</em> the interaction tool -
 	 * needs a role that holds no capability at all, which this fixture deliberately does not have:
 	 * every persona is a partner or a reader. {@code TestRoleToolAccess} in {@code tl-ai-core} covers

@@ -33,13 +33,15 @@
 			</instance>
 		</config>
 
-		<!-- An overlay replaces the servers of the group, so both servers of the demo are named. -->
+		<!-- Adds the server of this file to the group, see mcp-sign-in-demo.config.xml. -->
 		<config service-class="com.top_logic.ai.core.security.AiToolAccessService">
 			<instance>
 				<tool-groups>
-					<group name="data.read"
-						servers="events-token, events-oauth"
-					/>
+					<group name="data.read">
+						<servers>
+							<server name="events-oauth"/>
+						</servers>
+					</group>
 				</tool-groups>
 			</instance>
 		</config>

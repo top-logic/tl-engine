@@ -23,7 +23,7 @@ import com.top_logic.ai.core.provider.ScriptedProvider;
 import com.top_logic.ai.core.provider.ScriptedProviderOverride;
 import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.ai.core.security.I18NConstants;
-import com.top_logic.ai.core.security.ToolAccessPolicy.ModelGrant;
+import com.top_logic.ai.core.security.ToolAccessPolicy.PolicyModelRef;
 import com.top_logic.ai.core.security.ToolAccessPolicy.ModelRoleAccess;
 import com.top_logic.util.error.TopLogicException;
 
@@ -104,8 +104,8 @@ public class SecDemoScriptModelAccessTest extends SecDemoPersonaTest {
 	 * name, with the sentence that names the role.
 	 */
 	public void testADenyOfTheDefaultModelRefusesACallWithoutAModelName() throws Exception {
-		ModelGrant deny = TypedConfiguration.newConfigItem(ModelGrant.class);
-		deny.setModels(List.of(DEFAULT_MODEL));
+		PolicyModelRef deny = TypedConfiguration.newConfigItem(PolicyModelRef.class);
+		deny.setName(DEFAULT_MODEL);
 		ticketReaderModels().getDenies().add(deny);
 		ModuleUtil.INSTANCE.restart(AiToolAccessService.Module.INSTANCE);
 		try {

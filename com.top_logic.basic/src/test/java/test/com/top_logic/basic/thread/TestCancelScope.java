@@ -402,6 +402,40 @@ public class TestCancelScope extends TestCase {
 		}
 	}
 
+	public void testNoDeadlineByDefault() {
+		CancelScope scope = new CancelScope();
+		assertEquals(Long.MAX_VALUE, scope.getDeadline());
+		assertEquals(Long.MAX_VALUE, scope.getRemainingMillis());
+	}
+
+	public void testRemainingMillis() {
+		CancelScope scope = new CancelScope();
+		scope.setDeadline(System.currentTimeMillis() + 60000);
+		long remaining = scope.getRemainingMillis();
+		assertTrue(remaining > 50000);
+		assertTrue(remaining <= 60000);
+
+		scope.setDeadline(System.currentTimeMillis() - 1000);
+		assertEquals("A passed deadline leaves no time.", 0, scope.getRemainingMillis());
+		assertFalse("A scope does not cancel itself at its deadline.", scope.isCancelled());
+	}
+
+	public void testCheckCancelledWithCause() {
+		CancelScope scope = new CancelScope();
+		Exception cause = new Exception("Failure of the blocking work.");
+		// Not cancelled: the failure is the work's own.
+		scope.checkCancelled(cause);
+
+		scope.cancel("Stopped.");
+		try {
+			scope.checkCancelled(cause);
+			fail("A cancelled scope must report the cancellation.");
+		} catch (AbortExecutionException ex) {
+			assertEquals("Stopped.", ex.getMessage());
+			assertSame(cause, ex.getCause());
+		}
+	}
+
 	private static String cancellationMessage(CancelScope scope) {
 		try {
 			scope.checkCancelled();

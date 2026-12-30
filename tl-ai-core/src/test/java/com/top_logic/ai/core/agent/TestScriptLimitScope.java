@@ -17,8 +17,8 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import com.top_logic.basic.AbortExecutionException;
 import com.top_logic.basic.sched.SchedulerService;
 import com.top_logic.basic.thread.CancelScope;
+import com.top_logic.basic.thread.EvalCancelScope;
 import com.top_logic.basic.thread.ThreadLocalBinding;
-import com.top_logic.model.search.expr.EvalCancelScope;
 
 /**
  * Tests for {@link ScriptLimitScope}.
@@ -76,6 +76,20 @@ public class TestScriptLimitScope extends TestCase {
 			} catch (AbortExecutionException ex) {
 				assertTrue(ex.getMessage(), ex.getMessage().contains("ran longer than the limit"));
 			}
+		}
+	}
+
+	/** The time limit is the deadline of the scope; without a time limit there is none. */
+	public void testDeadline() {
+		long before = System.currentTimeMillis();
+		try (ScriptLimitScope limits =
+			ScriptLimitScope.open(null, new ScriptLimitScope.Limits(Duration.ofSeconds(60), 0, 0, 0))) {
+			long deadline = limits.scope().getDeadline();
+			assertTrue(deadline >= before + 60000);
+			assertTrue(deadline <= System.currentTimeMillis() + 60000);
+		}
+		try (ScriptLimitScope limits = ScriptLimitScope.open(null, ScriptLimitScope.Limits.NONE)) {
+			assertEquals(Long.MAX_VALUE, limits.scope().getDeadline());
 		}
 	}
 

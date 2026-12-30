@@ -13,6 +13,7 @@ import java.util.Map.Entry;
 import com.top_logic.basic.NamedConstant;
 import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.thread.CancelScope;
+import com.top_logic.basic.thread.EvalCancelScope;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.layout.DisplayContext;
@@ -87,8 +88,9 @@ public final class EvalContext {
 	 *
 	 * <p>
 	 * Called before each expression is evaluated, and matched by {@link #leaveNested()} unless it
-	 * throws. The check is cooperative: a single long call of a function, e.g. a database query, is
-	 * not interrupted.
+	 * throws. The check is cooperative: a single long call of a Java function is not interrupted. A
+	 * database query is stopped by the database layer instead, see
+	 * {@link com.top_logic.basic.db.sql.QueryCancellation}.
 	 * </p>
 	 *
 	 * @throws RuntimeException

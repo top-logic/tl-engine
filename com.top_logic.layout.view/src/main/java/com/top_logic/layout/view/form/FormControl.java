@@ -8,6 +8,7 @@ package com.top_logic.layout.view.form;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.function.Consumer;
 
 import com.top_logic.base.locking.handler.LockHandler;
 import com.top_logic.basic.StringServices;
@@ -364,8 +365,18 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 		}
 		if (_rowLevel == null) {
 			_rowLevel = new EditLevel();
+			connect(_rowLevel, _validationModel);
 		}
 		return _rowLevel;
+	}
+
+	/**
+	 * Lets the checks of the form see what is edited on the given level, and the checks of a dialog
+	 * on top of the level what is edited in the form.
+	 */
+	private static void connect(EditLevel level, FormValidationModel validationModel) {
+		level.setValidation(validationModel);
+		validationModel.addEdits(level);
 	}
 
 	/**
@@ -1261,6 +1272,11 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 		/** Whether the method storing the overlay has completed. */
 		private boolean _returned;
 
+		/** Takes {@link #referToCreated(TLObject)} back. */
+		private Runnable _undoReferences = () -> {
+			// Nothing changed yet.
+		};
+
 		Store(TLObjectOverlay stored) {
 			_stored = stored;
 		}
@@ -1294,6 +1310,19 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 		}
 
 		/**
+		 * Makes the given new object of the form refer to the persistent objects this store created,
+		 * until the outermost transaction ends without commit.
+		 */
+		void referToCreated(TLObject newObject) {
+			Runnable undoBefore = _undoReferences;
+			Runnable undo = _save.referToCreated(newObject);
+			_undoReferences = () -> {
+				undo.run();
+				undoBefore.run();
+			};
+		}
+
+		/**
 		 * Called when the outermost transaction is committed.
 		 */
 		@Override
@@ -1316,6 +1345,7 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 		public boolean rollback(CommitContext context) {
 			if (_uncommittedStore == this) {
 				_uncommittedStore = null;
+				_undoReferences.run();
 				updateDirtyState();
 			}
 			return true;
@@ -1482,6 +1512,7 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 					// The transient base buffers the changes as well; it is made persistent as a
 					// whole.
 					overlay.apply();
+					store.referToCreated(base);
 					return null;
 				});
 			} else {
@@ -1620,10 +1651,27 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 			buffer.apply();
 			return;
 		}
-		Transaction tx = base.tKnowledgeBase().beginTransaction(ViewCommitMessage.forEdit(_commitMessage, base));
-		try {
+		storeAlong(base, tx -> {
 			bufferSave().store(buffer);
 			tx.afterCommit(changes -> buffer.reset());
+		});
+	}
+
+	/**
+	 * Stores into persistent objects along with the object of the form, for a participant during
+	 * {@link FormParticipant#applyState()}, in a transaction of its own that
+	 * {@link #joinStore(Transaction) joins} the store of the form.
+	 *
+	 * @param named
+	 *        The object the commit message names.
+	 * @param store
+	 *        Stores through the {@link #bufferSave() save of the form}.
+	 */
+	void storeAlong(TLObject named, Consumer<Transaction> store) {
+		Transaction tx = PersistencyLayer.getKnowledgeBase()
+			.beginTransaction(ViewCommitMessage.forEdit(_commitMessage, named));
+		try {
+			store.accept(tx);
 			// Also a form over a transient object, which stores in no transaction of its own,
 			// continues its edit session when this one is committed.
 			joinStore(tx);
@@ -1640,6 +1688,21 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 		for (FormParticipant participant : _participants) {
 			participant.applyState();
 		}
+	}
+
+	/**
+	 * Whether the form stores its changes itself.
+	 *
+	 * <p>
+	 * A form editing an object that is not stored yet - the draft of a create dialog - does not: its
+	 * input reaches the draft only, which the command creating the object stores. Leaving the form
+	 * without that command drops the draft together with the input, so there is nothing a save could
+	 * keep. A form editing on top of another level hands its input to that level.
+	 * </p>
+	 */
+	@Override
+	public boolean canSave() {
+		return _currentObject == null || _parentLevel != null || !_currentObject.tTransient();
 	}
 
 	/**
@@ -1903,6 +1966,9 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 			putState(VALID, Boolean.valueOf(_validationModel.isValid()));
 		};
 		_validationModel = new FormValidationModel();
+		if (_level != null) {
+			connect(_level, _validationModel);
+		}
 		_validationModel.addOverlay(_overlay, _currentObject);
 		_validationModel.addConstraintValidationListener(_validityListener);
 		putState(VALID, Boolean.valueOf(_validationModel.isValid()));

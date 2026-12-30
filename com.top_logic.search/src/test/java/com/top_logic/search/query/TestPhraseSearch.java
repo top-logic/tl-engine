@@ -50,6 +50,12 @@ public class TestPhraseSearch extends BasicTestCase {
 
 	private static TLObject split;
 
+	/** Texts with the French article before the last word, one per kind of apostrophe. */
+	private static List<TLObject> schedules;
+
+	/** A text with the words of {@link #schedules}, but another one between them. */
+	private static TLObject otherSchedule;
+
 	private static List<TLObject> all;
 
 	private Path _dir;
@@ -67,9 +73,13 @@ public class TestPhraseSearch extends BasicTestCase {
 				longer = create(STATEMENT, Map.of("title", "Notes",
 					"text", "The garden of the Kiwano Brombeere grows near the wall."));
 				split = create(STATEMENT, Map.of("title", "Kiwano", "text", "Brombeere"));
+				schedules = List.of(
+					create(STATEMENT, Map.of("title", "voir l'échéancier")),
+					create(STATEMENT, Map.of("title", "voir l\u2019échéancier")));
+				otherSchedule = create(STATEMENT, Map.of("title", "voir votre échéancier"));
 				return null;
 			});
-			all = List.of(inOrder, reversed, longer, split);
+			all = List.of(inOrder, reversed, longer, split, schedules.get(0), schedules.get(1), otherSchedule);
 		}
 		_dir = IndexFixture.tempDir("tl-search-phrase");
 		_index = SearchFixture.start(CONFIG, _dir);
@@ -148,6 +158,18 @@ public class TestPhraseSearch extends BasicTestCase {
 	public void testUnclosedQuoteSearchesWords() {
 		assertEquals(Set.of(id(inOrder), id(reversed), id(longer), id(split)),
 			found(SearchRequest.of("\"Brombeere Kiw").withMatch(WordMatch.ALL_WORDS)));
+	}
+
+	/**
+	 * A phrase finds its words with either apostrophe, and with and without the article.
+	 */
+	public void testPhraseWithApostrophe() {
+		Set<String> expected = Set.of(id(schedules.get(0)), id(schedules.get(1)));
+		for (String phrase : List.of("voir l'échéancier", "voir l\u2019échéancier", "voir échéancier")) {
+			assertEquals(phrase, expected, found(SearchRequest.of('"' + phrase + '"')));
+			assertEquals(phrase, expected,
+				found(SearchRequest.of('"' + phrase + '"').withMatch(WordMatch.ALL_WORDS)));
+		}
 	}
 
 	private Set<String> found(SearchRequest request) {

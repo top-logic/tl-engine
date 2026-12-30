@@ -28,6 +28,7 @@ import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.util.ResourcesModule;
+import com.top_logic.element.meta.MetaElementUtil;
 import com.top_logic.element.model.DynamicModelService;
 import com.top_logic.gui.ThemeFactory;
 import com.top_logic.knowledge.service.I18NConstants;
@@ -44,6 +45,7 @@ import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
+import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.element.AbstractTableElement;
 import com.top_logic.layout.view.element.TreeStructureConfig;
@@ -56,6 +58,7 @@ import com.top_logic.layout.view.form.TLObjectOverlay;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.mig.html.layout.GlobalModelEventForwarder;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.impl.TransientObjectFactory;
 import com.top_logic.model.listen.ModelScope;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.table.CellContent;
@@ -672,6 +675,61 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 			List.of(_stepA, _substepA1, _itemA, stored, _stepB), rowKeys(table));
 		assertEquals("The saved row stays selected.", Set.of(stored), table.getTableControl().getSelectedKeys());
 		assertSame(stored, _selected.get());
+	}
+
+	/**
+	 * In a tree over an object that is not stored yet, the new rows are parts of that object at any
+	 * depth: saving the form stores none of them.
+	 */
+	public void testAddChildrenInNewObject() throws Exception {
+		becomeUser(_root);
+		TLObject draft = TransientObjectFactory.INSTANCE.createObject(type(PROJECT), null);
+		_context.resolveChannel(new ChannelRef(PROJECT_CHANNEL)).set(draft);
+		int steps = MetaElementUtil.getAllInstancesOf(type(STEP), TLObject.class).size();
+		int items = MetaElementUtil.getAllInstancesOf(type(ITEM), TLObject.class).size();
+		FormControl form = newForm(draft);
+		RowSetTableControl table = editableTable(form, RowEditPolicy.SELECTED, " on-remove='DELETE'", ADD_CHILD);
+		for (int round = 1; round <= 2; round++) {
+			assertTrue(form.enterEditMode());
+			table.getTableControl().selectRows(List.of());
+			TLObject step = table.addRowOfType(type(STEP));
+			step.tUpdateByName(NAME, "step");
+			TLObject item = table.addRowOfType(type(ITEM));
+			item.tUpdateByName(NAME, "item");
+			form.executeSave();
+
+			assertFalse(form.isEditMode());
+			List<?> draftSteps = (List<?>) draft.tValueByName(STEPS);
+			assertEquals(round, draftSteps.size());
+			for (Object draftStep : draftSteps) {
+				assertTrue(((TLObject) draftStep).tTransient());
+				TLObject draftItem = single((List<?>) ((TLObject) draftStep).tValueByName(ITEMS));
+				assertEquals("item", draftItem.tValueByName(NAME));
+			}
+			assertEquals(steps, MetaElementUtil.getAllInstancesOf(type(STEP), TLObject.class).size());
+			assertEquals(items, MetaElementUtil.getAllInstancesOf(type(ITEM), TLObject.class).size());
+		}
+	}
+
+	/**
+	 * In a tree over stored objects in a form over an object that is not stored yet, a new row, a
+	 * changed and a removed one are stored with the form.
+	 */
+	public void testStoredTreeInFormOfNewObject() throws Exception {
+		becomeUser(_root);
+		FormControl form = newForm(TransientObjectFactory.INSTANCE.createObject(type(PROJECT), null));
+		RowSetTableControl table = editableTable(form, RowEditPolicy.SELECTED, " on-remove='DELETE'", ADD_CHILD);
+		assertTrue(form.enterEditMode());
+		table.getTableControl().selectRow(_stepA);
+		table.addRowOfType(type(ITEM)).tUpdateByName(NAME, "new item");
+		table.session().findRow(_stepA).tUpdateByName(NAME, RENAMED);
+		table.removeRow(table.session().findRow(_stepB));
+		form.executeSave();
+
+		assertEquals(RENAMED, _stepA.tValueByName(NAME));
+		assertEquals(2, ((List<?>) _stepA.tValueByName(ITEMS)).size());
+		assertFalse(_stepB.tValid());
+		assertEquals(List.of(_stepA), _project.tValueByName(STEPS));
 	}
 
 	/**
@@ -1453,7 +1511,11 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 	}
 
 	private FormControl newForm() {
-		FormControl form = new FormControl(_reactContext, _project, "no model", NoTokenHandling.INSTANCE);
+		return newForm(_project);
+	}
+
+	private FormControl newForm(TLObject object) {
+		FormControl form = new FormControl(_reactContext, object, "no model", NoTokenHandling.INSTANCE);
 		_context.setFormModel(form);
 		return form;
 	}

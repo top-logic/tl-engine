@@ -143,7 +143,7 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey ERROR_EDIT_HAS_VALIDATION_ERRORS;
 
 	/**
-	 * @en Please fix the errors of the row before selecting another row.
+	 * @en Please fix the errors of the row first.
 	 */
 	public static ResKey ERROR_ROW_HAS_VALIDATION_ERRORS;
 

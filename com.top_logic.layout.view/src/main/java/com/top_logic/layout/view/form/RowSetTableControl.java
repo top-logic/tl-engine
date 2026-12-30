@@ -366,6 +366,18 @@ public class RowSetTableControl extends ReactPanelControl {
 	/** Observes the objects on the {@link #_rowInputs}, {@code null} without inputs. */
 	private ChannelObjectObserver _rowInputObserver;
 
+	/** @see #setCreationInputs(List) */
+	private List<ViewChannel> _creationInputs = List.of();
+
+	/** The registration on the {@link #_creationInputs}, while displayed. */
+	private Registration _creationInputRegistration = Registration.NONE;
+
+	/** Observes the objects on the {@link #_creationInputs}, {@code null} without inputs. */
+	private ChannelObjectObserver _creationInputObserver;
+
+	/** Whether the current {@link #_tableControl} has a {@link #COLUMN_COPY copy column}. */
+	private boolean _hasCopyColumn;
+
 	/** @see #setSubtreeSelection(SubtreeSelection) */
 	private SubtreeSelection<TLObject> _subtreeSelection;
 
@@ -485,6 +497,15 @@ public class RowSetTableControl extends ReactPanelControl {
 	 */
 	private final RowByRowEdit _rowEdit;
 
+	/** The keys of the rows selected when the last new row was added in a table with a {@link #_rowEdit}. */
+	private List<Object> _selectedBeforeAdd = List.of();
+
+	/**
+	 * The key of the selected new row that was dropped, in whose place the {@link #_selectedBeforeAdd}
+	 * are selected when the rows are read anew; {@code null} for none.
+	 */
+	private Object _droppedKey;
+
 	/**
 	 * Creates a new {@link RowSetTableControl}.
 	 *
@@ -560,8 +581,30 @@ public class RowSetTableControl extends ReactPanelControl {
 			}
 
 			@Override
+			public Collection<TLObject> selectedRows() {
+				return RowSetTableControl.this.selectedRows();
+			}
+
+			@Override
+			public boolean offersEditing() {
+				return isEditing() && (offersRowCreation() || hasRows());
+			}
+
+			@Override
+			public void newRowDropped(TLObject row) {
+				if (_selectedKeys.contains(_arrangement.key(row))) {
+					_droppedKey = _arrangement.key(row);
+				}
+			}
+
+			@Override
+			public void focusError(TLObject row) {
+				RowSetTableControl.this.focusError(row);
+			}
+
+			@Override
 			public String description() {
-				return _fallbackTitle != null ? _fallbackTitle : getID();
+				return _fallbackTitle;
 			}
 		});
 		AnyChangeObserver.bind(this, context, rowEdit.rights()::recheck);
@@ -739,6 +782,7 @@ public class RowSetTableControl extends ReactPanelControl {
 			.setPlacement(CommandPlacement.TOOLBAR)
 			.setToggle(true)
 			.setActive(() -> _valueTransfer)
+			.setExecutable(() -> _valueTransfer || hasRows())
 			.setVisible(this::offersValueTransfer);
 
 		// Row-set tables should span the full form row.
@@ -752,8 +796,12 @@ public class RowSetTableControl extends ReactPanelControl {
 		super.onAttach();
 		_arrangement.attach(_context.getModelScope());
 		observeRowInputs();
+		observeCreationInputs();
 		if (formControl() != null) {
 			formControl().addFieldChangeListener(_formListener);
+		}
+		if (_rowEdit != null) {
+			_rowEdit.observeLocks();
 		}
 		// Catches up with what changed while the table was not displayed.
 		allValuesChanged();
@@ -766,8 +814,12 @@ public class RowSetTableControl extends ReactPanelControl {
 		// table rebuild and for disposal, where a new observation begins (or none at all).
 		_arrangement.detach();
 		stopObservingRowInputs();
+		stopObservingCreationInputs();
 		if (formControl() != null) {
 			formControl().removeFieldChangeListener(_formListener);
+		}
+		if (_rowEdit != null) {
+			_rowEdit.ignoreLocks();
 		}
 		super.onDetach();
 	}
@@ -1020,6 +1072,24 @@ public class RowSetTableControl extends ReactPanelControl {
 	 */
 	public void setSelectionChannel(ViewChannel selectionChannel) {
 		_selectionChannel = selectionChannel;
+		if (_rowEdit != null && selectionChannel != null) {
+			_rowEdit.setSelection(selectionChannel, this::keepsEditedRow);
+		}
+	}
+
+	/**
+	 * Whether writing the given value to the {@link #setSelectionChannel(ViewChannel) selection
+	 * channel} leaves the edited row selected. A selection the table displays already is its own,
+	 * the row left with it was saved.
+	 */
+	private boolean keepsEditedRow(Object selection) {
+		TLObject row = _rowEdit.editedRow();
+		if (row == null || _tableControl == null) {
+			return true;
+		}
+		ChannelObjects channelObjects = _arrangement.channelObjects();
+		return channelObjects.isDisplayed(_tableControl.getSelectedKeys(), selection)
+			|| channelObjects.toKeys(selection).contains(_arrangement.key(row));
 	}
 
 	/**
@@ -1305,6 +1375,72 @@ public class RowSetTableControl extends ReactPanelControl {
 		}
 	}
 
+	/**
+	 * Names the channels that decide where a new row is created, see
+	 * {@link RowSetBinding#getRowPlace(TLObject)}.
+	 *
+	 * <p>
+	 * A change of such a channel, or of an object it holds, decides again whether adding and copying
+	 * a row is offered. The rows and their cells stay.
+	 * </p>
+	 *
+	 * @param inputs
+	 *        The channels, empty (the default) where no channel decides about it.
+	 */
+	public void setCreationInputs(List<ViewChannel> inputs) {
+		stopObservingCreationInputs();
+		_creationInputs = inputs;
+		_creationInputObserver =
+			inputs.isEmpty() ? null : new ChannelObjectObserver(inputs, Set.of(), this::creationInputChanged);
+		if (isAttached()) {
+			observeCreationInputs();
+		}
+	}
+
+	private void observeCreationInputs() {
+		if (_creationInputObserver != null) {
+			_creationInputRegistration = ChannelInputs.observe(_creationInputs, this::creationInputChanged);
+			_creationInputObserver.attach(_context.getModelScope());
+			// The channels may have changed while the table was not displayed.
+			creationInputChanged();
+		}
+	}
+
+	private void stopObservingCreationInputs() {
+		_creationInputRegistration.dispose();
+		_creationInputRegistration = Registration.NONE;
+		if (_creationInputObserver != null) {
+			_creationInputObserver.detach();
+		}
+	}
+
+	private void creationInputChanged() {
+		_addRowCommand.fireStateChanged();
+		if (_rowEdit != null) {
+			_rowEdit.rowStateChanged();
+		}
+		if (isEditing()) {
+			// Which rows are copied is decided with their cells.
+			allValuesChanged();
+			DeliveryScope.afterInteraction(this::updateCopyColumn);
+		}
+	}
+
+	/**
+	 * Builds the table again, if copying a row is offered now and was not before, or the other way
+	 * round.
+	 */
+	private void updateCopyColumn() {
+		if (_tableControl == null || !isEditing() || !session().isEditable() || _hasCopyColumn == offersRowCopy()) {
+			return;
+		}
+		if (_rowEdit != null) {
+			_rowEdit.rowsOutdated();
+		} else {
+			buildContent(session().currentRows(), true);
+		}
+	}
+
 	private void rowInputChanged() {
 		if (isEditing() && _tableControl != null) {
 			repaintForInputs();
@@ -1449,6 +1585,13 @@ public class RowSetTableControl extends ReactPanelControl {
 	}
 
 	/**
+	 * Whether the table has rows, displayed or not.
+	 */
+	private boolean hasRows() {
+		return isEditing() && !session().currentRows().isEmpty();
+	}
+
+	/**
 	 * The types the user may choose from for a new row, for the rows selected now, see
 	 * {@link RowCreation#createTypes(RowSetEditSession, List)}; empty while no edit session is
 	 * running.
@@ -1546,6 +1689,14 @@ public class RowSetTableControl extends ReactPanelControl {
 	 */
 	private void restartRows(RowByRowEdit.Focus focus) {
 		List<Object> selectedBefore = new ArrayList<>(_selectedKeys);
+		if (_droppedKey != null) {
+			// A deleted new row has left the selection already.
+			selectedBefore.remove(_droppedKey);
+			if (selectedBefore.isEmpty()) {
+				selectedBefore.addAll(_selectedBeforeAdd);
+			}
+			_droppedKey = null;
+		}
 		_editor.restartSession();
 		RowSetEditSession session = session();
 		if (_tableControl == null || session == null) {
@@ -1572,6 +1723,23 @@ public class RowSetTableControl extends ReactPanelControl {
 			return;
 		}
 		_tableControl.focusRow(row, isEditable() && isRowEditable(row), column);
+	}
+
+	/**
+	 * Moves the keyboard focus into the first cell of the given row showing an error.
+	 */
+	private void focusError(TLObject row) {
+		RowSetEditSession session = session();
+		if (session == null) {
+			return;
+		}
+		for (ColumnSetup setup : _dataSetups) {
+			BoundFieldModel cell = session.cellModel(row, setup);
+			if (cell != null && cell.hasError()) {
+				focusRow(row, setup.name());
+				return;
+			}
+		}
 	}
 
 	/**
@@ -1925,13 +2093,15 @@ public class RowSetTableControl extends ReactPanelControl {
 		checkLeaving(_selectedKeys);
 		if (_rowEdit != null) {
 			// A row left without selecting another one, the focus having moved on, say.
-			_rowEdit.saveEditedRow();
+			_rowEdit.saveOrShowError();
+			_selectedBeforeAdd = List.copyOf(_selectedKeys);
 		}
 		TLObject newRow = _creation.addRow(session(), type, selectedRows());
-		if (newRow != null && _rowEdit != null) {
-			_rowEdit.added(newRow);
-		}
 		selected(newRow);
+		if (newRow != null && _rowEdit != null) {
+			// After the selection, whose channel may be one the rows depend on.
+			_rowEdit.added(newRow, false);
+		}
 		// The user goes on with the new row: typing right away enters its first value.
 		focusRow(newRow, null);
 		return newRow;
@@ -1970,13 +2140,15 @@ public class RowSetTableControl extends ReactPanelControl {
 		// cannot be selected.
 		checkLeaving(_selectedKeys);
 		if (_rowEdit != null) {
-			_rowEdit.saveEditedRow();
+			_rowEdit.saveOrShowError();
+			_selectedBeforeAdd = List.copyOf(_selectedKeys);
 		}
 		TLObject newRow = _creation.copyRow(session(), rowObject);
-		if (newRow != null && _rowEdit != null) {
-			_rowEdit.added(newRow);
-		}
 		selected(newRow);
+		if (newRow != null && _rowEdit != null) {
+			// After the selection, whose channel may be one the rows depend on.
+			_rowEdit.added(newRow, true);
+		}
 		focusRow(newRow, null);
 		return newRow;
 	}
@@ -2071,7 +2243,8 @@ public class RowSetTableControl extends ReactPanelControl {
 		// Copy action column (edit mode only, when rows are copied, no header label - see detail
 		// column). Like every per-row command column it is pinned to the end of the table: it keeps
 		// its width, and the last data column takes the room the columns leave.
-		if (editMode && offersRowCopy()) {
+		_hasCopyColumn = editMode && offersRowCopy();
+		if (_hasCopyColumn) {
 			columns.add(DefaultColumn.<TLObject, TLObject> builder(COLUMN_COPY, row -> row)
 				.label(ResKey.text(""))
 				.renderer(row -> decide(row, COLUMN_COPY, () -> isCopyable(row))
@@ -2289,6 +2462,9 @@ public class RowSetTableControl extends ReactPanelControl {
 		_addRowCommand.fireStateChanged();
 		_removeSelectedRowsCommand.fireStateChanged();
 		_transferValuesCommand.fireStateChanged();
+		if (_rowEdit != null) {
+			_rowEdit.rowStateChanged();
+		}
 	}
 
 	/**
@@ -2574,6 +2750,10 @@ public class RowSetTableControl extends ReactPanelControl {
 		_addRowCommand.fireStateChanged();
 		updateRowChoice();
 		_removeSelectedRowsCommand.fireStateChanged();
+		_transferValuesCommand.fireStateChanged();
+		if (_rowEdit != null) {
+			_rowEdit.rowStateChanged();
+		}
 		if (_valueTransfer) {
 			dropRemovedBeforeTransfer();
 		} else {
@@ -2653,10 +2833,17 @@ public class RowSetTableControl extends ReactPanelControl {
 			Set<Object> left = new java.util.LinkedHashSet<>(_selectedKeys);
 			left.removeAll(selectedKeys);
 			checkLeaving(left);
+		} else if (_rowEdit != null && _rowEdit.editedRow() != null
+			&& !selectedKeys.contains(_arrangement.key(_rowEdit.editedRow()))) {
+			// Another writer of the selection left the row; one with input was saved before.
+			_rowEdit.dropUntouched();
 		}
 		if (_rowEdit != null && isEditing()) {
+			// Clicking the selected row again asks again who holds the lock on it.
+			boolean again = _tableControl != null && _tableControl.isUserSelectionChange()
+				&& _selectedKeys.equals(selectedKeys);
 			for (Object key : selectedKeys) {
-				if (!_selectedKeys.contains(key)) {
+				if (again || !_selectedKeys.contains(key)) {
 					TLObject row = _arrangement.row(key);
 					if (row != null) {
 						_rowEdit.enter(row);
@@ -3671,6 +3858,7 @@ public class RowSetTableControl extends ReactPanelControl {
 	protected void onCleanup() {
 		_arrangement.release();
 		stopObservingRowInputs();
+		stopObservingCreationInputs();
 		disposeExistence();
 		disposeHeaders();
 		disposeFilterBinding();

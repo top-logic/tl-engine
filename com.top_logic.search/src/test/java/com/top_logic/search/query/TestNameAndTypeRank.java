@@ -94,6 +94,9 @@ public class TestNameAndTypeRank extends BasicTestCase {
 	/** A material whose short extracted text holds the word "pulsar" often, but not its name. */
 	private static TLObject skyNotes;
 
+	/** Materials whose name joins an article or a name to a word with an apostrophe. */
+	private static List<TLObject> joinedNames;
+
 	private Path _dir;
 
 	private SearchIndex _index;
@@ -151,6 +154,11 @@ public class TestNameAndTypeRank extends BasicTestCase {
 				all.add(quasarAtlas);
 				all.add(pulsarGuide);
 				all.add(skyNotes);
+				joinedNames = List.of(
+					create(MATERIAL, Map.of("name", "L'échéancier", "extractedText", "First page.")),
+					create(MATERIAL, Map.of("name", "L\u2019échéancier", "extractedText", "Second page.")),
+					create(MATERIAL, Map.of("name", "O'Neill", "extractedText", "Third page.")));
+				all.addAll(joinedNames);
 
 				all.addAll(pages);
 				all.add(summit);
@@ -290,6 +298,16 @@ public class TestNameAndTypeRank extends BasicTestCase {
 				.withMode(SearchMode.WORDS).withMatch(match).withAttributes(textOnly)));
 			assertEquals(match.toString(), List.of(ObjectIds.idOf(pulsarGuide), ObjectIds.idOf(skyNotes)), found);
 		}
+	}
+
+	/** The word behind an apostrophe in a label finds the object. */
+	public void testNameWithApostrophe() {
+		Set<String> schedules = Set.copyOf(ids(joinedNames.subList(0, 2)));
+		for (String query : List.of("échéancier", "l'échéancier", "l\u2019échéancier", "d'éch")) {
+			assertEquals(query, schedules,
+				Set.copyOf(ids(search(query, SearchMode.WORDS, Set.of(MATERIAL)))));
+		}
+		assertEquals(ids(joinedNames.subList(2, 3)), ids(search("Neill", SearchMode.WORDS, Set.of(MATERIAL))));
 	}
 
 	private static void assertOrder(List<String> found, List<TLObject> first, List<TLObject> second) {

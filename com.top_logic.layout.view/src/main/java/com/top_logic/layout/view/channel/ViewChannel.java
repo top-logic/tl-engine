@@ -115,6 +115,24 @@ public interface ViewChannel {
 	}
 
 	/**
+	 * The channel a value given to {@link #set(Object)} is written to, if this channel hands it on
+	 * instead of holding it itself.
+	 *
+	 * <p>
+	 * Both channels then stand for the same thing: a writer of this channel changes the other one,
+	 * and this channel follows it.
+	 * </p>
+	 *
+	 * @return {@code null} for a channel that holds what is written to it, and for a channel that is
+	 *         not {@link #isWritable() writable}.
+	 *
+	 * @see ChannelInputs#writeTargets(ViewChannel)
+	 */
+	default ViewChannel getWriteTarget() {
+		return null;
+	}
+
+	/**
 	 * Adds a listener that is notified when this channel's value changes.
 	 *
 	 * <p>

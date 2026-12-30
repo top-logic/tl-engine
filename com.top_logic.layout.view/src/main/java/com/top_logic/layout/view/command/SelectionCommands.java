@@ -27,7 +27,11 @@ import com.top_logic.layout.view.channel.ViewChannel;
  * reports} here while it is displayed. Of the commands in these scopes, {@link #getCommands()} holds
  * those that read the selection channel: a {@link ChannelCommandModel} with an
  * {@link ChannelCommandModel#getInputChannels() input} that is the selection channel, or is
- * {@link ChannelInputs#isComputedFrom(ViewChannel, ViewChannel) computed from it}.
+ * {@link ChannelInputs#isComputedFrom(ViewChannel, ViewChannel) computed from it}. A selection
+ * channel that hands what is written to it on to {@link ChannelInputs#writeTargets(ViewChannel)
+ * another channel} - the one object of a multiple selection, say - stands for the same selection as
+ * that channel, so a command reading the latter counts as well. A channel the selection is merely
+ * computed from does not: a command reading a filter does not work on the selected object.
  * </p>
  *
  * <p>
@@ -145,9 +149,11 @@ public class SelectionCommands {
 		if (!(command instanceof ChannelCommandModel reading)) {
 			return false;
 		}
-		for (ViewChannel input : reading.getInputChannels()) {
-			if (input == _selection || ChannelInputs.isComputedFrom(input, _selection)) {
-				return true;
+		for (ViewChannel selection : ChannelInputs.writeTargets(_selection)) {
+			for (ViewChannel input : reading.getInputChannels()) {
+				if (input == selection || ChannelInputs.isComputedFrom(input, selection)) {
+					return true;
+				}
 			}
 		}
 		return false;

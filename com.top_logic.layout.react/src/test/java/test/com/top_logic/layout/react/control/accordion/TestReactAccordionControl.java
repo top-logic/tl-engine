@@ -117,6 +117,25 @@ public class TestReactAccordionControl extends TestCase {
 	}
 
 	/**
+	 * Tests that header actions and content of a section left out are disposed with the accordion.
+	 */
+	public void testHiddenSectionIsDisposed() {
+		ReactControl actions = new ReactControl(_context, null, CONTENT_MODULE);
+		ReactControl content = new ReactControl(_context, null, CONTENT_MODULE);
+		AccordionSection section = new AccordionSection(FIRST, "First", () -> content)
+			.withActions(actions).withExpanded(true);
+		ReactAccordionControl accordion = accordion(false, section);
+		accordion.attach();
+		accordion.setSectionHidden(FIRST, true);
+		assertFalse("A section left out is kept.", actions.isDisposed() || content.isDisposed());
+
+		accordion.cleanupTree();
+
+		assertTrue(actions.isDisposed());
+		assertTrue(content.isDisposed());
+	}
+
+	/**
 	 * Tests that only the content of an initially expanded section is created on attach, and that
 	 * nothing is created before.
 	 */

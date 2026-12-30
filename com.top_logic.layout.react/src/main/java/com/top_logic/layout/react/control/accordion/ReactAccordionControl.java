@@ -321,6 +321,28 @@ public class ReactAccordionControl extends ReactControl implements ChildRevealer
 	}
 
 	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * Includes the header actions and the content of a {@link #setSectionHidden(String, boolean)
+	 * hidden} section, which are not part of the state.
+	 * </p>
+	 */
+	@Override
+	protected void cleanupChildren() {
+		super.cleanupChildren();
+		for (AccordionSection section : _sections.values()) {
+			ReactControl actions = section.getActions();
+			if (actions != null) {
+				actions.cleanupTree();
+			}
+		}
+		for (ReactControl content : _contents.values()) {
+			content.cleanupTree();
+		}
+	}
+
+	/**
 	 * Attaches or detaches the given part of a section, {@code null} for a part that does not exist.
 	 */
 	private static void setDisplayed(ReactControl part, boolean displayed) {

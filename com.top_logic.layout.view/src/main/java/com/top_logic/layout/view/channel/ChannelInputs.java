@@ -132,6 +132,22 @@ public class ChannelInputs {
 	}
 
 	/**
+	 * The channels a value written to the given channel arrives in: the channel itself, followed by
+	 * the {@link ViewChannel#getWriteTarget() channel it hands the value on to}, and so on.
+	 *
+	 * @param channel
+	 *        The channel written to.
+	 */
+	public static Set<ViewChannel> writeTargets(ViewChannel channel) {
+		// Ends also for channels handing on to each other in a cycle.
+		Set<ViewChannel> result = Collections.newSetFromMap(new IdentityHashMap<>());
+		for (ViewChannel target = channel; target != null && result.add(target);) {
+			target = target.getWriteTarget();
+		}
+		return result;
+	}
+
+	/**
 	 * Follows the given channels: runs the given action whenever one of them takes a new value,
 	 * once per change, however often a channel occurs among them.
 	 *

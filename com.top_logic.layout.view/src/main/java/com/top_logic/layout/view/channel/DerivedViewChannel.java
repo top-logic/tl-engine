@@ -230,7 +230,15 @@ public class DerivedViewChannel implements ObservingChannel {
 			throw new UnsupportedOperationException("Derived channel '" + _name + "' is read-only.");
 		}
 		Object sourceValue = _reverseFunction.apply(newValue);
-		return _binding.inputs().get(0).set(sourceValue);
+		return getWriteTarget().set(sourceValue);
+	}
+
+	/**
+	 * The first input for a {@link #isWritable() writable} channel.
+	 */
+	@Override
+	public ViewChannel getWriteTarget() {
+		return _reverseFunction == null ? null : _binding.inputs().get(0);
 	}
 
 	@Override

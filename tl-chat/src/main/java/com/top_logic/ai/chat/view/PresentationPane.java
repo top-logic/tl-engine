@@ -26,6 +26,7 @@ import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.chartjs.ChartElement;
 import com.top_logic.layout.react.chartjs.ClickHandlerConfig;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.TeardownScope;
 import com.top_logic.layout.react.control.button.ButtonDisplayMode;
 import com.top_logic.layout.react.control.button.CommandPlacement;
 import com.top_logic.layout.react.controlprovider.MetaResourceControlProvider;
@@ -256,10 +257,12 @@ final class PresentationPane {
 			if (_open != null) {
 				_open.removeListener(_openListener);
 			}
-			ContentControls.retire(_control);
-			if (_toolbar != null) {
-				ContentControls.retire(_toolbar);
-			}
+			TeardownScope.run(() -> {
+				ContentControls.retire(_control);
+				if (_toolbar != null) {
+					ContentControls.retire(_toolbar);
+				}
+			});
 		}
 
 		void attach() {
@@ -354,18 +357,20 @@ final class PresentationPane {
 			close();
 			return;
 		}
-		_history.remove(_history.size() - 1).retire();
-		Step top = top();
-		top.refresh();
-		if (top._open != null) {
-			// A row the user came from stays selected otherwise, and clicking it again would change
-			// nothing - so the step could not be opened a second time.
-			top._open.set(null);
-		}
-		_changed.run();
-		// The channel follows the top step; its listener sees the top step's own value and does
-		// nothing.
-		_input.set(top.value());
+		TeardownScope.run(() -> {
+			_history.remove(_history.size() - 1).retire();
+			Step top = top();
+			top.refresh();
+			if (top._open != null) {
+				// A row the user came from stays selected otherwise, and clicking it again would change
+				// nothing - so the step could not be opened a second time.
+				top._open.set(null);
+			}
+			_changed.run();
+			// The channel follows the top step; its listener sees the top step's own value and does
+			// nothing.
+			_input.set(top.value());
+		});
 	}
 
 	/**
@@ -384,10 +389,12 @@ final class PresentationPane {
 	 */
 	void dispose() {
 		_input.removeListener(_inputListener);
-		for (Step step : _history) {
-			step.retire();
-		}
-		_history.clear();
+		TeardownScope.run(() -> {
+			for (Step step : _history) {
+				step.retire();
+			}
+			_history.clear();
+		});
 	}
 
 	private void show(Object value) {
@@ -413,24 +420,28 @@ final class PresentationPane {
 			return;
 		}
 		_history.add(step);
-		while (_history.size() > MAX_DEPTH) {
-			_history.remove(0).retire();
-		}
-		if (_owner.isAttached()) {
-			step.attach();
-		}
-		_changed.run();
+		TeardownScope.run(() -> {
+			while (_history.size() > MAX_DEPTH) {
+				_history.remove(0).retire();
+			}
+			if (_owner.isAttached()) {
+				step.attach();
+			}
+			_changed.run();
+		});
 	}
 
 	private void clear() {
 		if (_history.isEmpty()) {
 			return;
 		}
-		for (Step step : _history) {
-			step.retire();
-		}
-		_history.clear();
-		_changed.run();
+		TeardownScope.run(() -> {
+			for (Step step : _history) {
+				step.retire();
+			}
+			_history.clear();
+			_changed.run();
+		});
 	}
 
 	/** A row clicked in a table, or a point in a chart: opens that object's form on top. */

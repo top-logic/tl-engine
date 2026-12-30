@@ -233,7 +233,6 @@ final class PageBuild implements ViewBuildObserver {
 			return;
 		}
 		try {
-			control.detach();
 			control.cleanupTree();
 		} catch (RuntimeException ex) {
 			// Only a throw-away tree.

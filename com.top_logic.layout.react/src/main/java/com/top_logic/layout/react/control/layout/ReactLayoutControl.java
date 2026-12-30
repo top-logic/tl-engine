@@ -19,6 +19,7 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.ScriptingModelKey;
+import com.top_logic.layout.react.control.TeardownScope;
 import com.top_logic.layout.react.control.identity.DisplayedObjectId;
 import com.top_logic.layout.react.control.identity.ObjectIdentities;
 import com.top_logic.layout.react.control.identity.ProjectionMode;
@@ -243,14 +244,16 @@ public abstract class ReactLayoutControl extends ReactControl implements ItemSel
 
 		// Hand over the display: everything keyed on the display state - e.g. the commands a form
 		// contributes to the enclosing toolbar while displayed - follows the exchange.
-		for (ReactControl child : removed) {
-			child.detach();
-		}
-		if (isAttached()) {
-			for (ReactControl child : _children) {
-				child.attach();
+		TeardownScope.run(() -> {
+			for (ReactControl child : removed) {
+				child.detach();
 			}
-		}
+			if (isAttached()) {
+				for (ReactControl child : _children) {
+					child.attach();
+				}
+			}
+		});
 	}
 
 	/**

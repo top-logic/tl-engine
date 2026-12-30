@@ -14,6 +14,7 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactCompositeControl;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.TeardownScope;
 import com.top_logic.layout.react.control.common.ReactTextControl;
 import com.top_logic.tool.execution.ExecutableState;
 
@@ -160,11 +161,13 @@ public class ReactFormGroupControl extends ReactCompositeControl {
 	 *        The new header control, or {@code null} to clear.
 	 */
 	public void setHeader(ReactControl headerControl) {
-		if (_headerControl != null) {
-			_headerControl.cleanupTree();
-		}
-		_headerControl = headerControl;
-		putState(HEADER_CONTROL, headerControl);
+		TeardownScope.run(() -> {
+			if (_headerControl != null) {
+				_headerControl.cleanupTree();
+			}
+			_headerControl = headerControl;
+			putState(HEADER_CONTROL, headerControl);
+		});
 	}
 
 	/**
@@ -178,14 +181,16 @@ public class ReactFormGroupControl extends ReactCompositeControl {
 	 *        The new actions, empty for none.
 	 */
 	public void setHeaderActions(List<? extends ReactControl> headerActions) {
-		for (ReactControl action : _headerActions) {
-			if (!headerActions.contains(action)) {
-				action.cleanupTree();
+		TeardownScope.run(() -> {
+			for (ReactControl action : _headerActions) {
+				if (!headerActions.contains(action)) {
+					action.cleanupTree();
+				}
 			}
-		}
-		_headerActions.clear();
-		_headerActions.addAll(headerActions);
-		putState(HEADER_ACTIONS, _headerActions);
+			_headerActions.clear();
+			_headerActions.addAll(headerActions);
+			putState(HEADER_ACTIONS, _headerActions);
+		});
 	}
 
 	/**

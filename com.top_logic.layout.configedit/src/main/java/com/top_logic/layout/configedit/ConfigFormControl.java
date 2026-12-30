@@ -25,6 +25,7 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.CorrectableInput;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.TeardownScope;
 import com.top_logic.layout.react.control.button.CommandModel;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.control.layout.ReactFormLayoutControl;
@@ -630,6 +631,11 @@ public class ConfigFormControl extends ReactFormLayoutControl implements Correct
 	 * </p>
 	 */
 	private void rebuild() {
+		// The content is built anew completely even if the one before fails to be disposed.
+		TeardownScope.run(this::replaceContent);
+	}
+
+	private void replaceContent() {
 		_onFieldChange.disarmed();
 		corrected();
 

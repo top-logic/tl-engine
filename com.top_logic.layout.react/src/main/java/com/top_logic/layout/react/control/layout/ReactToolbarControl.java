@@ -18,6 +18,7 @@ import com.top_logic.basic.listener.PropertyListeners;
 import com.top_logic.basic.listener.PropertyObservable;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.TeardownScope;
 
 /**
  * A {@link ReactControl} that renders a toolbar with clique-grouped child controls.
@@ -274,23 +275,25 @@ public class ReactToolbarControl extends ReactControl implements PropertyObserva
 	 *        The newly built toolbar whose groups should replace the current ones.
 	 */
 	public void replaceGroups(ReactToolbarControl newToolbar) {
-		// Clean up the children of the groups being replaced.
-		for (ReactControl child : _allChildren) {
-			child.cleanupTree();
-		}
-		_allChildren.clear();
-		_groups.clear();
+		TeardownScope.run(() -> {
+			// Clean up the children of the groups being replaced.
+			for (ReactControl child : _allChildren) {
+				child.cleanupTree();
+			}
+			_allChildren.clear();
+			_groups.clear();
 
-		// Adopt new groups from the rebuilt toolbar.
-		_allChildren.addAll(newToolbar._allChildren);
-		_groups.addAll(newToolbar._groups);
+			// Adopt new groups from the rebuilt toolbar.
+			_allChildren.addAll(newToolbar._allChildren);
+			_groups.addAll(newToolbar._groups);
 
-		// Push full groups state to client.
-		publishGroups();
+			// Push full groups state to client.
+			publishGroups();
 
-		// The rebuilt toolbar was built for the same placement, so it carries the collapsing
-		// behavior this one must keep displaying with.
-		setOverflow(newToolbar._overflow);
+			// The rebuilt toolbar was built for the same placement, so it carries the collapsing
+			// behavior this one must keep displaying with.
+			setOverflow(newToolbar._overflow);
+		});
 	}
 
 	private static Map<String, Object> group(String name, ToolbarGroupDisplay display, String label, String icon,

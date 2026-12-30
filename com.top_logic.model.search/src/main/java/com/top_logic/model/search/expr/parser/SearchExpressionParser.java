@@ -37,7 +37,7 @@ public class SearchExpressionParser implements SearchExpressionParserConstants {
   Args a;
     if (jj_2_1(2147483647)) {
       t = jj_consume_token(NAME);
-      jj_consume_token(64);
+      jj_consume_token(63);
       v = expr();
 expr=_f.lambda(t.image, v);
     } else {
@@ -45,7 +45,6 @@ expr=_f.lambda(t.image, v);
       case TRUE:
       case FALSE:
       case NULL:
-      case TUPLE:
       case SWITCH:
       case NAME:
       case VAR:
@@ -60,11 +59,11 @@ expr=_f.lambda(t.image, v);
       case SINGLETON:
       case BLOCK_START:
       case HTML_START:
-      case 74:
+      case 73:
+      case 77:
       case 78:
-      case 79:
-      case 82:
-      case 86:{
+      case 81:
+      case 85:{
         expr = defineExpr();
         break;
         }
@@ -83,10 +82,10 @@ expr=_f.lambda(t.image, v);
   Expr elseExpr;
     expr = booleanExpr();
     switch ((jj_ntk==-1)?jj_ntk_f():jj_ntk) {
-    case 65:{
-      jj_consume_token(65);
+    case 64:{
+      jj_consume_token(64);
       thenExpr = defineExpr();
-      jj_consume_token(66);
+      jj_consume_token(65);
       elseExpr = defineExpr();
 expr = _f.ifExpr(expr, thenExpr, elseExpr);
       break;
@@ -147,45 +146,45 @@ expr=_f.and(expr, right);
   Expr right;
     expr = aditiveExpr();
     switch ((jj_ntk==-1)?jj_ntk_f():jj_ntk) {
+    case 66:
     case 67:
     case 68:
     case 69:
     case 70:
-    case 71:
-    case 72:{
+    case 71:{
       switch ((jj_ntk==-1)?jj_ntk_f():jj_ntk) {
+      case 66:{
+        jj_consume_token(66);
+        right = aditiveExpr();
+expr=_f.eq(expr, right);
+        break;
+        }
       case 67:{
         jj_consume_token(67);
         right = aditiveExpr();
-expr=_f.eq(expr, right);
+expr=_f.neq(expr, right);
         break;
         }
       case 68:{
         jj_consume_token(68);
         right = aditiveExpr();
-expr=_f.neq(expr, right);
+expr=_f.ge(expr, right);
         break;
         }
       case 69:{
         jj_consume_token(69);
         right = aditiveExpr();
-expr=_f.ge(expr, right);
+expr=_f.gt(expr, right);
         break;
         }
       case 70:{
         jj_consume_token(70);
         right = aditiveExpr();
-expr=_f.gt(expr, right);
+expr=_f.le(expr, right);
         break;
         }
       case 71:{
         jj_consume_token(71);
-        right = aditiveExpr();
-expr=_f.le(expr, right);
-        break;
-        }
-      case 72:{
-        jj_consume_token(72);
         right = aditiveExpr();
 expr=_f.lt(expr, right);
         break;
@@ -211,8 +210,8 @@ expr=_f.lt(expr, right);
     label_3:
     while (true) {
       switch ((jj_ntk==-1)?jj_ntk_f():jj_ntk) {
-      case 73:
-      case 74:{
+      case 72:
+      case 73:{
         ;
         break;
         }
@@ -221,14 +220,14 @@ expr=_f.lt(expr, right);
         break label_3;
       }
       switch ((jj_ntk==-1)?jj_ntk_f():jj_ntk) {
-      case 73:{
-        jj_consume_token(73);
+      case 72:{
+        jj_consume_token(72);
         right = multiplicativeExpr();
 expr=_f.add(expr, right);
         break;
         }
-      case 74:{
-        jj_consume_token(74);
+      case 73:{
+        jj_consume_token(73);
         right = multiplicativeExpr();
 expr=_f.sub(expr, right);
         break;
@@ -249,9 +248,9 @@ expr=_f.sub(expr, right);
     label_4:
     while (true) {
       switch ((jj_ntk==-1)?jj_ntk_f():jj_ntk) {
+      case 74:
       case 75:
-      case 76:
-      case 77:{
+      case 76:{
         ;
         break;
         }
@@ -260,20 +259,20 @@ expr=_f.sub(expr, right);
         break label_4;
       }
       switch ((jj_ntk==-1)?jj_ntk_f():jj_ntk) {
-      case 75:{
-        jj_consume_token(75);
+      case 74:{
+        jj_consume_token(74);
         right = negatedExpr();
 expr=_f.mul(expr, right);
         break;
         }
-      case 76:{
-        jj_consume_token(76);
+      case 75:{
+        jj_consume_token(75);
         right = negatedExpr();
 expr=_f.div(expr, right);
         break;
         }
-      case 77:{
-        jj_consume_token(77);
+      case 76:{
+        jj_consume_token(76);
         right = negatedExpr();
 expr=_f.mod(expr, right);
         break;
@@ -292,14 +291,14 @@ expr=_f.mod(expr, right);
   Token n;
   Args a;
     switch ((jj_ntk==-1)?jj_ntk_f():jj_ntk) {
-    case 78:{
-      jj_consume_token(78);
+    case 77:{
+      jj_consume_token(77);
       expr = accessExpr();
 expr = _f.not(expr);
       break;
       }
-    case 74:{
-      jj_consume_token(74);
+    case 73:{
+      jj_consume_token(73);
       expr = accessExpr();
 expr = _f.neg(expr);
       break;
@@ -307,7 +306,6 @@ expr = _f.neg(expr);
     case TRUE:
     case FALSE:
     case NULL:
-    case TUPLE:
     case SWITCH:
     case NAME:
     case VAR:
@@ -322,9 +320,9 @@ expr = _f.neg(expr);
     case SINGLETON:
     case BLOCK_START:
     case HTML_START:
-    case 79:
-    case 82:
-    case 86:{
+    case 78:
+    case 81:
+    case 85:{
       expr = accessExpr();
       break;
       }
@@ -346,8 +344,8 @@ expr = _f.neg(expr);
       switch ((jj_ntk==-1)?jj_ntk_f():jj_ntk) {
       case CHAIN:
       case ACCESS:
-      case 79:
-      case 82:{
+      case 78:
+      case 81:{
         ;
         break;
         }
@@ -359,29 +357,29 @@ expr = _f.neg(expr);
       case ACCESS:{
         jj_consume_token(ACCESS);
         n = jj_consume_token(NAME);
-        jj_consume_token(79);
+        jj_consume_token(78);
         a = args();
-        jj_consume_token(80);
+        jj_consume_token(79);
 expr=_f.access(expr, _f.method(n.image, a));
         break;
         }
       case CHAIN:{
         jj_consume_token(CHAIN);
         n = jj_consume_token(NAME);
-        jj_consume_token(79);
+        jj_consume_token(78);
         a = args();
-        jj_consume_token(80);
+        jj_consume_token(79);
 expr=_f.chain(expr, _f.method(n.image, a));
         break;
         }
-      case 79:{
-        jj_consume_token(79);
+      case 78:{
+        jj_consume_token(78);
         arg = expr();
 expr=_f.apply(expr, arg);
         label_6:
         while (true) {
           switch ((jj_ntk==-1)?jj_ntk_f():jj_ntk) {
-          case 81:{
+          case 80:{
             ;
             break;
             }
@@ -389,17 +387,17 @@ expr=_f.apply(expr, arg);
             jj_la1[12] = jj_gen;
             break label_6;
           }
-          jj_consume_token(81);
+          jj_consume_token(80);
           arg = expr();
 expr=_f.apply(expr, arg);
         }
-        jj_consume_token(80);
+        jj_consume_token(79);
         break;
         }
-      case 82:{
-        jj_consume_token(82);
+      case 81:{
+        jj_consume_token(81);
         index = expr();
-        jj_consume_token(83);
+        jj_consume_token(82);
 expr=_f.at(expr, index);
         break;
         }
@@ -417,8 +415,6 @@ expr=_f.at(expr, index);
   SwitchBuilder sw;
   DictBuilder dict;
   List<Expr> exprs;
-  Expr.Tuple.Coord coord;
-  List<Expr.Tuple.Coord> coords;
   Token t, l = null;
   Args a;
     switch ((jj_ntk==-1)?jj_ntk_f():jj_ntk) {
@@ -492,72 +488,46 @@ expr=_f.var(t.image);
       expr = modelLiteral();
       break;
       }
-    case TUPLE:{
-      t = jj_consume_token(TUPLE);
-coords=_f.coords();
-      jj_consume_token(79);
-      coord = coord();
-coords.add(coord);
-      label_7:
-      while (true) {
-        switch ((jj_ntk==-1)?jj_ntk_f():jj_ntk) {
-        case 81:{
-          ;
-          break;
-          }
-        default:
-          jj_la1[16] = jj_gen;
-          break label_7;
-        }
-        jj_consume_token(81);
-        coord = coord();
-coords.add(coord);
-      }
-      jj_consume_token(80);
-expr=_f.tuple(coords);
-      break;
-      }
     case NAME:{
       t = jj_consume_token(NAME);
-      jj_consume_token(79);
+      jj_consume_token(78);
       a = args();
-      jj_consume_token(80);
+      jj_consume_token(79);
 expr=_f.staticMethod(t.image, a);
       break;
       }
-    case 86:{
+    case 85:{
       expr = i18n();
       break;
       }
-    case 79:{
-      jj_consume_token(79);
+    case 78:{
+      jj_consume_token(78);
       expr = expr();
-      jj_consume_token(80);
+      jj_consume_token(79);
       break;
       }
     case SWITCH:{
       jj_consume_token(SWITCH);
 sw = _f.switchBlock();
       switch ((jj_ntk==-1)?jj_ntk_f():jj_ntk) {
-      case 79:{
-        jj_consume_token(79);
+      case 78:{
+        jj_consume_token(78);
         value = defineExpr();
-        jj_consume_token(80);
+        jj_consume_token(79);
 sw.setValue(value);
         break;
         }
       default:
-        jj_la1[17] = jj_gen;
+        jj_la1[16] = jj_gen;
         ;
       }
       jj_consume_token(BLOCK_START);
-      label_8:
+      label_7:
       while (true) {
         switch ((jj_ntk==-1)?jj_ntk_f():jj_ntk) {
         case TRUE:
         case FALSE:
         case NULL:
-        case TUPLE:
         case SWITCH:
         case NAME:
         case VAR:
@@ -572,49 +542,48 @@ sw.setValue(value);
         case SINGLETON:
         case BLOCK_START:
         case HTML_START:
-        case 74:
+        case 73:
+        case 77:
         case 78:
-        case 79:
-        case 82:
-        case 86:{
+        case 81:
+        case 85:{
           ;
           break;
           }
         default:
-          jj_la1[18] = jj_gen;
-          break label_8;
+          jj_la1[17] = jj_gen;
+          break label_7;
         }
         test = defineExpr();
-        jj_consume_token(66);
+        jj_consume_token(65);
         expr = expr();
-        jj_consume_token(84);
+        jj_consume_token(83);
 sw.addCase(test, expr);
       }
       switch ((jj_ntk==-1)?jj_ntk_f():jj_ntk) {
       case DEFAULT_KEYWORRD:{
         jj_consume_token(DEFAULT_KEYWORRD);
-        jj_consume_token(66);
+        jj_consume_token(65);
         expr = expr();
-        jj_consume_token(84);
+        jj_consume_token(83);
 sw.setDefault(expr);
         break;
         }
       default:
-        jj_la1[19] = jj_gen;
+        jj_la1[18] = jj_gen;
         ;
       }
       jj_consume_token(BLOCK_END);
 expr = sw.toExpr();
       break;
       }
-    case 82:{
-      jj_consume_token(82);
+    case 81:{
+      jj_consume_token(81);
 exprs=_f.list();
       switch ((jj_ntk==-1)?jj_ntk_f():jj_ntk) {
       case TRUE:
       case FALSE:
       case NULL:
-      case TUPLE:
       case SWITCH:
       case NAME:
       case VAR:
@@ -629,35 +598,35 @@ exprs=_f.list();
       case SINGLETON:
       case BLOCK_START:
       case HTML_START:
-      case 74:
+      case 73:
+      case 77:
       case 78:
-      case 79:
-      case 82:
-      case 86:{
+      case 81:
+      case 85:{
         expr = expr();
 exprs.add(expr);
-        label_9:
+        label_8:
         while (true) {
           switch ((jj_ntk==-1)?jj_ntk_f():jj_ntk) {
-          case 81:{
+          case 80:{
             ;
             break;
             }
           default:
-            jj_la1[20] = jj_gen;
-            break label_9;
+            jj_la1[19] = jj_gen;
+            break label_8;
           }
-          jj_consume_token(81);
+          jj_consume_token(80);
           expr = expr();
 exprs.add(expr);
         }
         break;
         }
       default:
-        jj_la1[21] = jj_gen;
+        jj_la1[20] = jj_gen;
         ;
       }
-      jj_consume_token(83);
+      jj_consume_token(82);
 expr = _f.listConstructor(exprs);
       break;
       }
@@ -666,7 +635,7 @@ expr = _f.listConstructor(exprs);
       if (jj_2_2(2147483647)) {
         /* Block starting with a variable assignment. */
               t = jj_consume_token(NAME);
-        jj_consume_token(85);
+        jj_consume_token(84);
         first = expr();
 exprs = _f.list(); exprs.add(_f.assign(t.image, first));
         blockTail(exprs);
@@ -677,7 +646,6 @@ expr = _f.block(exprs);
         case TRUE:
         case FALSE:
         case NULL:
-        case TUPLE:
         case SWITCH:
         case NAME:
         case VAR:
@@ -692,31 +660,31 @@ expr = _f.block(exprs);
         case SINGLETON:
         case BLOCK_START:
         case HTML_START:
-        case 74:
+        case 73:
+        case 77:
         case 78:
-        case 79:
-        case 82:
-        case 86:{
+        case 81:
+        case 85:{
           first = expr();
           switch ((jj_ntk==-1)?jj_ntk_f():jj_ntk) {
-          case 66:{
-            jj_consume_token(66);
+          case 65:{
+            jj_consume_token(65);
             value = expr();
 dict = _f.dictBuilder(); dict.put(first, value);
-            label_10:
+            label_9:
             while (true) {
               switch ((jj_ntk==-1)?jj_ntk_f():jj_ntk) {
-              case 81:{
+              case 80:{
                 ;
                 break;
                 }
               default:
-                jj_la1[22] = jj_gen;
-                break label_10;
+                jj_la1[21] = jj_gen;
+                break label_9;
               }
-              jj_consume_token(81);
+              jj_consume_token(80);
               key = defineExpr();
-              jj_consume_token(66);
+              jj_consume_token(65);
               value = expr();
 dict.put(key, value);
             }
@@ -725,7 +693,7 @@ expr = dict.toExpr();
             break;
             }
           case BLOCK_END:
-          case 84:{
+          case 83:{
 exprs = _f.list(); exprs.add(first);
             blockTail(exprs);
             jj_consume_token(BLOCK_END);
@@ -733,14 +701,14 @@ expr = _f.block(exprs);
             break;
             }
           default:
-            jj_la1[23] = jj_gen;
+            jj_la1[22] = jj_gen;
             jj_consume_token(-1);
             throw new ParseException();
           }
           break;
           }
         default:
-          jj_la1[24] = jj_gen;
+          jj_la1[23] = jj_gen;
           jj_consume_token(-1);
           throw new ParseException();
         }
@@ -754,7 +722,7 @@ expr = _f.block(exprs);
       break;
       }
     default:
-      jj_la1[25] = jj_gen;
+      jj_la1[24] = jj_gen;
       jj_consume_token(-1);
       throw new ParseException();
     }
@@ -766,7 +734,7 @@ expr = _f.block(exprs);
   Token t;
     if (jj_2_3(2147483647)) {
       t = jj_consume_token(NAME);
-      jj_consume_token(85);
+      jj_consume_token(84);
       expr = expr();
 {if ("" != null) return _f.assign(t.image, expr);}
     } else {
@@ -774,7 +742,6 @@ expr = _f.block(exprs);
       case TRUE:
       case FALSE:
       case NULL:
-      case TUPLE:
       case SWITCH:
       case NAME:
       case VAR:
@@ -789,17 +756,17 @@ expr = _f.block(exprs);
       case SINGLETON:
       case BLOCK_START:
       case HTML_START:
-      case 74:
+      case 73:
+      case 77:
       case 78:
-      case 79:
-      case 82:
-      case 86:{
+      case 81:
+      case 85:{
         expr = expr();
 {if ("" != null) return expr;}
         break;
         }
       default:
-        jj_la1[26] = jj_gen;
+        jj_la1[25] = jj_gen;
         jj_consume_token(-1);
         throw new ParseException();
       }
@@ -809,7 +776,7 @@ expr = _f.block(exprs);
 
   final public Html html() throws ParseException {Html result = _f.html();
   HtmlContent content;
-    label_11:
+    label_10:
     while (true) {
       switch ((jj_ntk==-1)?jj_ntk_f():jj_ntk) {
       case EMBEDD:
@@ -821,8 +788,8 @@ expr = _f.block(exprs);
         break;
         }
       default:
-        jj_la1[27] = jj_gen;
-        break label_11;
+        jj_la1[26] = jj_gen;
+        break label_10;
       }
       content = htmlContent();
 result.getContents().add(content);
@@ -865,7 +832,7 @@ result = _f.endTag(t.image);
       break;
       }
     default:
-      jj_la1[28] = jj_gen;
+      jj_la1[27] = jj_gen;
       jj_consume_token(-1);
       throw new ParseException();
     }
@@ -883,7 +850,7 @@ result = _f.endTag(t.image);
   final public Expr textWithEmbeddedExpressions() throws ParseException {Token t;
   Expr expr;
   List<Expr> parts = new ArrayList<>();
-    label_12:
+    label_11:
     while (true) {
       switch ((jj_ntk==-1)?jj_ntk_f():jj_ntk) {
       case TEXT_EMBEDD:
@@ -892,8 +859,8 @@ result = _f.endTag(t.image);
         break;
         }
       default:
-        jj_la1[29] = jj_gen;
-        break label_12;
+        jj_la1[28] = jj_gen;
+        break label_11;
       }
       switch ((jj_ntk==-1)?jj_ntk_f():jj_ntk) {
       case PLAIN_TEXT:{
@@ -909,7 +876,7 @@ parts.add(expr); token_source.SwitchTo(TEXT);
         break;
         }
       default:
-        jj_la1[30] = jj_gen;
+        jj_la1[29] = jj_gen;
         jj_consume_token(-1);
         throw new ParseException();
       }
@@ -924,7 +891,7 @@ parts.add(expr); token_source.SwitchTo(TEXT);
   StartTag result;
     t = jj_consume_token(TAG_START);
 result = _f.startTag(t.image);
-    label_13:
+    label_12:
     while (true) {
       switch ((jj_ntk==-1)?jj_ntk_f():jj_ntk) {
       case ATTRIBUTE_NAME:{
@@ -932,8 +899,8 @@ result = _f.startTag(t.image);
         break;
         }
       default:
-        jj_la1[31] = jj_gen;
-        break label_13;
+        jj_la1[30] = jj_gen;
+        break label_12;
       }
       attribute = attribute();
 result.getAttributes().add(attribute);
@@ -949,7 +916,7 @@ result.setEmpty(true);
       break;
       }
     default:
-      jj_la1[32] = jj_gen;
+      jj_la1[31] = jj_gen;
       jj_consume_token(-1);
       throw new ParseException();
     }
@@ -983,7 +950,7 @@ concat = _f.concat();
         concat.getValues().add(result);
         concat.getValues().add(content);
         result = concat;
-        label_14:
+        label_13:
         while (true) {
           switch ((jj_ntk==-1)?jj_ntk_f():jj_ntk) {
           case EMBEDD_ATTR:
@@ -992,8 +959,8 @@ concat = _f.concat();
             break;
             }
           default:
-            jj_la1[33] = jj_gen;
-            break label_14;
+            jj_la1[32] = jj_gen;
+            break label_13;
           }
           content = attributeContent();
 concat.getValues().add(content);
@@ -1001,13 +968,13 @@ concat.getValues().add(content);
         break;
         }
       default:
-        jj_la1[34] = jj_gen;
+        jj_la1[33] = jj_gen;
         ;
       }
       break;
       }
     default:
-      jj_la1[35] = jj_gen;
+      jj_la1[34] = jj_gen;
       ;
     }
 {if ("" != null) return result==null ? _f.textContent("") : result;}
@@ -1031,7 +998,7 @@ result = _f.embeddedExpr(expr); token_source.SwitchTo(ATTR_CONTENT);
       break;
       }
     default:
-      jj_la1[36] = jj_gen;
+      jj_la1[35] = jj_gen;
       jj_consume_token(-1);
       throw new ParseException();
     }
@@ -1056,23 +1023,22 @@ expr = _f.block(exprs);
  * to the given list.
  */
   final public void blockTail(List<Expr> exprs) throws ParseException {Expr expr;
-    label_15:
+    label_14:
     while (true) {
       switch ((jj_ntk==-1)?jj_ntk_f():jj_ntk) {
-      case 84:{
+      case 83:{
         ;
         break;
         }
       default:
-        jj_la1[37] = jj_gen;
-        break label_15;
+        jj_la1[36] = jj_gen;
+        break label_14;
       }
-      jj_consume_token(84);
+      jj_consume_token(83);
       switch ((jj_ntk==-1)?jj_ntk_f():jj_ntk) {
       case TRUE:
       case FALSE:
       case NULL:
-      case TUPLE:
       case SWITCH:
       case NAME:
       case VAR:
@@ -1087,64 +1053,44 @@ expr = _f.block(exprs);
       case SINGLETON:
       case BLOCK_START:
       case HTML_START:
-      case 74:
+      case 73:
+      case 77:
       case 78:
-      case 79:
-      case 82:
-      case 86:{
+      case 81:
+      case 85:{
         expr = statement();
 exprs.add(expr);
         break;
         }
       default:
-        jj_la1[38] = jj_gen;
+        jj_la1[37] = jj_gen;
         ;
       }
     }
 }
 
-  final public Expr.Tuple.Coord coord() throws ParseException {Token t;
-  boolean optional = false;
-  Expr expr;
-    t = jj_consume_token(NAME);
-    switch ((jj_ntk==-1)?jj_ntk_f():jj_ntk) {
-    case 65:{
-      jj_consume_token(65);
-optional = true;
-      break;
-      }
-    default:
-      jj_la1[39] = jj_gen;
-      ;
-    }
-    jj_consume_token(64);
-    expr = expr();
-{if ("" != null) return _f.coord(t.image, optional, expr);}
-    throw new Error("Missing return statement in function");
-}
-
   final public Expr i18n() throws ParseException {I18NBuilder result = _f.i18nBuilder();
-    jj_consume_token(86);
+    jj_consume_token(85);
     i18nContents(result);
-    jj_consume_token(80);
+    jj_consume_token(79);
 {if ("" != null) return result.build();}
     throw new Error("Missing return statement in function");
 }
 
   final public void i18nContents(I18NBuilder result) throws ParseException {Token s, l;
     i18nEntry(result);
-    label_16:
+    label_15:
     while (true) {
       switch ((jj_ntk==-1)?jj_ntk_f():jj_ntk) {
-      case 81:{
+      case 80:{
         ;
         break;
         }
       default:
-        jj_la1[40] = jj_gen;
-        break label_16;
+        jj_la1[38] = jj_gen;
+        break label_15;
       }
-      jj_consume_token(81);
+      jj_consume_token(80);
       i18nEntry(result);
     }
 }
@@ -1165,14 +1111,14 @@ result.addText(s.image, l.image);
       }
     case NAME:{
       s = jj_consume_token(NAME);
-      jj_consume_token(66);
+      jj_consume_token(65);
       jj_consume_token(BLOCK_START);
       i18nContents(result.suffix(s.image));
       jj_consume_token(BLOCK_END);
       break;
       }
     default:
-      jj_la1[41] = jj_gen;
+      jj_la1[39] = jj_gen;
       jj_consume_token(-1);
       throw new ParseException();
     }
@@ -1183,7 +1129,6 @@ result.addText(s.image, l.image);
     case TRUE:
     case FALSE:
     case NULL:
-    case TUPLE:
     case SWITCH:
     case NAME:
     case VAR:
@@ -1198,29 +1143,28 @@ result.addText(s.image, l.image);
     case SINGLETON:
     case BLOCK_START:
     case HTML_START:
-    case 74:
+    case 73:
+    case 77:
     case 78:
-    case 79:
-    case 82:
-    case 86:{
+    case 81:
+    case 85:{
       arg(result);
-      label_17:
+      label_16:
       while (true) {
         switch ((jj_ntk==-1)?jj_ntk_f():jj_ntk) {
-        case 81:{
+        case 80:{
           ;
           break;
           }
         default:
-          jj_la1[42] = jj_gen;
-          break label_17;
+          jj_la1[40] = jj_gen;
+          break label_16;
         }
-        jj_consume_token(81);
+        jj_consume_token(80);
         switch ((jj_ntk==-1)?jj_ntk_f():jj_ntk) {
         case TRUE:
         case FALSE:
         case NULL:
-        case TUPLE:
         case SWITCH:
         case NAME:
         case VAR:
@@ -1235,23 +1179,23 @@ result.addText(s.image, l.image);
         case SINGLETON:
         case BLOCK_START:
         case HTML_START:
-        case 74:
+        case 73:
+        case 77:
         case 78:
-        case 79:
-        case 82:
-        case 86:{
+        case 81:
+        case 85:{
           arg(result);
           break;
           }
         default:
-          jj_la1[43] = jj_gen;
+          jj_la1[41] = jj_gen;
 {if ("" != null) return result;}
         }
       }
       break;
       }
     default:
-      jj_la1[44] = jj_gen;
+      jj_la1[42] = jj_gen;
       ;
     }
 {if ("" != null) return result;}
@@ -1263,7 +1207,7 @@ result.addText(s.image, l.image);
   String name = null;
     if (jj_2_4(2147483647)) {
       t = jj_consume_token(NAME);
-      jj_consume_token(66);
+      jj_consume_token(65);
 name = t.image;
     } else {
       ;
@@ -1296,7 +1240,7 @@ result=_f.singletonLiteral(n.image);
       break;
       }
     default:
-      jj_la1[45] = jj_gen;
+      jj_la1[43] = jj_gen;
       jj_consume_token(-1);
       throw new ParseException();
     }
@@ -1339,28 +1283,28 @@ result=_f.singletonLiteral(n.image);
   private boolean jj_3_4()
  {
     if (jj_scan_token(NAME)) return true;
-    if (jj_scan_token(66)) return true;
+    if (jj_scan_token(65)) return true;
     return false;
   }
 
   private boolean jj_3_1()
  {
     if (jj_scan_token(NAME)) return true;
-    if (jj_scan_token(64)) return true;
+    if (jj_scan_token(63)) return true;
     return false;
   }
 
   private boolean jj_3_3()
  {
     if (jj_scan_token(NAME)) return true;
-    if (jj_scan_token(85)) return true;
+    if (jj_scan_token(84)) return true;
     return false;
   }
 
   private boolean jj_3_2()
  {
     if (jj_scan_token(NAME)) return true;
-    if (jj_scan_token(85)) return true;
+    if (jj_scan_token(84)) return true;
     return false;
   }
 
@@ -1375,7 +1319,7 @@ result=_f.singletonLiteral(n.image);
   private Token jj_scanpos, jj_lastpos;
   private int jj_la;
   private int jj_gen;
-  final private int[] jj_la1 = new int[46];
+  final private int[] jj_la1 = new int[44];
   static private int[] jj_la1_0;
   static private int[] jj_la1_1;
   static private int[] jj_la1_2;
@@ -1385,13 +1329,13 @@ result=_f.singletonLiteral(n.image);
 	   jj_la1_init_2();
 	}
 	private static void jj_la1_init_0() {
-	   jj_la1_0 = new int[] {0xea796380,0x0,0x800,0x400,0x0,0x0,0x0,0x0,0x0,0x0,0xea796380,0x60000,0x0,0x60000,0x800000,0x800000,0x0,0x0,0xea796380,0x8000,0x0,0xea796380,0x0,0x0,0xea796380,0xea796380,0xea796380,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0xea796380,0x0,0x0,0x310000,0x0,0xea796380,0xea796380,0xe0000000,};
+	   jj_la1_0 = new int[] {0xf53ca380,0x0,0x800,0x400,0x0,0x0,0x0,0x0,0x0,0x0,0xf53ca380,0x30000,0x0,0x30000,0x400000,0x400000,0x0,0xf53ca380,0x4000,0x0,0xf53ca380,0x0,0x0,0xf53ca380,0xf53ca380,0xf53ca380,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0xf53ca380,0x0,0x188000,0x0,0xf53ca380,0xf53ca380,0xf0000000,};
 	}
 	private static void jj_la1_init_1() {
-	   jj_la1_1 = new int[] {0x13,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x13,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x13,0x0,0x0,0x13,0x0,0x4,0x13,0x13,0x13,0x9e00,0x9e00,0xc0000,0xc0000,0x1000000,0x18000000,0xa0000000,0xa0000000,0xa0000000,0xa0000000,0x0,0x13,0x0,0x0,0x0,0x0,0x13,0x13,0x1,};
+	   jj_la1_1 = new int[] {0x9,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x9,0x0,0x0,0x0,0x0,0x0,0x0,0x9,0x0,0x0,0x9,0x0,0x2,0x9,0x9,0x9,0x4f00,0x4f00,0x60000,0x60000,0x800000,0xc000000,0x50000000,0x50000000,0x50000000,0x50000000,0x0,0x9,0x0,0x0,0x0,0x9,0x9,0x0,};
 	}
 	private static void jj_la1_init_2() {
-	   jj_la1_2 = new int[] {0x44c400,0x2,0x0,0x0,0x1f8,0x1f8,0x600,0x600,0x3800,0x3800,0x44c400,0x48000,0x20000,0x48000,0x0,0x0,0x20000,0x8000,0x44c400,0x0,0x20000,0x44c400,0x20000,0x100004,0x44c400,0x448000,0x44c400,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x100000,0x44c400,0x2,0x20000,0x0,0x20000,0x44c400,0x44c400,0x0,};
+	   jj_la1_2 = new int[] {0x226200,0x1,0x0,0x0,0xfc,0xfc,0x300,0x300,0x1c00,0x1c00,0x226200,0x24000,0x10000,0x24000,0x0,0x0,0x4000,0x226200,0x0,0x10000,0x226200,0x10000,0x80002,0x226200,0x224000,0x226200,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x80000,0x226200,0x10000,0x0,0x10000,0x226200,0x226200,0x0,};
 	}
   final private JJCalls[] jj_2_rtns = new JJCalls[4];
   private boolean jj_rescan = false;
@@ -1408,7 +1352,7 @@ result=_f.singletonLiteral(n.image);
 	 token = new Token();
 	 jj_ntk = -1;
 	 jj_gen = 0;
-	 for (int i = 0; i < 46; i++) jj_la1[i] = -1;
+	 for (int i = 0; i < 44; i++) jj_la1[i] = -1;
 	 for (int i = 0; i < jj_2_rtns.length; i++) jj_2_rtns[i] = new JJCalls();
   }
 
@@ -1423,7 +1367,7 @@ result=_f.singletonLiteral(n.image);
 	 token = new Token();
 	 jj_ntk = -1;
 	 jj_gen = 0;
-	 for (int i = 0; i < 46; i++) jj_la1[i] = -1;
+	 for (int i = 0; i < 44; i++) jj_la1[i] = -1;
 	 for (int i = 0; i < jj_2_rtns.length; i++) jj_2_rtns[i] = new JJCalls();
   }
 
@@ -1434,7 +1378,7 @@ result=_f.singletonLiteral(n.image);
 	 token = new Token();
 	 jj_ntk = -1;
 	 jj_gen = 0;
-	 for (int i = 0; i < 46; i++) jj_la1[i] = -1;
+	 for (int i = 0; i < 44; i++) jj_la1[i] = -1;
 	 for (int i = 0; i < jj_2_rtns.length; i++) jj_2_rtns[i] = new JJCalls();
   }
 
@@ -1453,7 +1397,7 @@ result=_f.singletonLiteral(n.image);
 	 token = new Token();
 	 jj_ntk = -1;
 	 jj_gen = 0;
-	 for (int i = 0; i < 46; i++) jj_la1[i] = -1;
+	 for (int i = 0; i < 44; i++) jj_la1[i] = -1;
 	 for (int i = 0; i < jj_2_rtns.length; i++) jj_2_rtns[i] = new JJCalls();
   }
 
@@ -1463,7 +1407,7 @@ result=_f.singletonLiteral(n.image);
 	 token = new Token();
 	 jj_ntk = -1;
 	 jj_gen = 0;
-	 for (int i = 0; i < 46; i++) jj_la1[i] = -1;
+	 for (int i = 0; i < 44; i++) jj_la1[i] = -1;
 	 for (int i = 0; i < jj_2_rtns.length; i++) jj_2_rtns[i] = new JJCalls();
   }
 
@@ -1473,7 +1417,7 @@ result=_f.singletonLiteral(n.image);
 	 token = new Token();
 	 jj_ntk = -1;
 	 jj_gen = 0;
-	 for (int i = 0; i < 46; i++) jj_la1[i] = -1;
+	 for (int i = 0; i < 44; i++) jj_la1[i] = -1;
 	 for (int i = 0; i < jj_2_rtns.length; i++) jj_2_rtns[i] = new JJCalls();
   }
 
@@ -1604,12 +1548,12 @@ result=_f.singletonLiteral(n.image);
   /** Generate ParseException. */
   public ParseException generateParseException() {
 	 jj_expentries.clear();
-	 boolean[] la1tokens = new boolean[87];
+	 boolean[] la1tokens = new boolean[86];
 	 if (jj_kind >= 0) {
 	   la1tokens[jj_kind] = true;
 	   jj_kind = -1;
 	 }
-	 for (int i = 0; i < 46; i++) {
+	 for (int i = 0; i < 44; i++) {
 	   if (jj_la1[i] == jj_gen) {
 		 for (int j = 0; j < 32; j++) {
 		   if ((jj_la1_0[i] & (1<<j)) != 0) {
@@ -1624,7 +1568,7 @@ result=_f.singletonLiteral(n.image);
 		 }
 	   }
 	 }
-	 for (int i = 0; i < 87; i++) {
+	 for (int i = 0; i < 86; i++) {
 	   if (la1tokens[i]) {
 		 jj_expentry = new int[1];
 		 jj_expentry[0] = i;

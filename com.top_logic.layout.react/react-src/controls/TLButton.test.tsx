@@ -11,11 +11,13 @@ vi.mock('../bridge/sse-client', async (importOriginal) => ({
 // The bridge first, as the page loads it: the bridge entry reaches it through modules that the SSE client imports
 // as well, and these must see the mocked SSE client.
 import { MOUNT_ATTRIBUTE, findMountPoint, mount, unmount } from '../bridge/tl-react-bridge';
-import { activeShortcuts, pageScope } from '../bridge/keyboard-dispatcher';
+import { activeShortcuts, initKeyboardDispatcher, pageScope } from '../bridge/keyboard-dispatcher';
 import { React, ButtonDefaults, register, registerPart } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import TLButton from './TLButton';
 import TLAudioPlayer from './TLAudioPlayer';
+import TLMenu from './TLMenu';
+import TLUploadButton from './TLUploadButton';
 import ButtonPart from './button/ButtonPart';
 import MenuTriggerPart from './button/MenuTriggerPart';
 import BadgePart from './chip/BadgePart';
@@ -43,6 +45,8 @@ beforeAll(() => {
   registerPart('Button', ButtonPart);
   registerPart('Badge', BadgePart);
   register('TLButton', TLButton);
+  register('TLMenu', TLMenu);
+  register('TLUploadButton', TLUploadButton);
   register('RowTrigger', ({ controlId }: TLCellProps) => (
     <ButtonDefaults small><MenuTriggerPart id={controlId} appearance="ghost" expanded={false} label={LABEL} icon={ICON} /></ButtonDefaults>
   ));
@@ -114,6 +118,121 @@ describe('TLButton', () => {
     expect(sent).toEqual(['click']);
 
     act(() => button().click());
+    await settle();
+    expect(sent).toEqual(['click', 'click']);
+  });
+});
+
+/** The control offering the command of the button at a second place. */
+const SECOND_ID = 'second';
+
+/** The ID both places publish for the one command. */
+const COMMAND_ID = 'command-1';
+
+/** Mounts the control offering a command at a second place, beside the one of {@link mountButton}. */
+function mountSecond(state: Record<string, unknown>, component = 'TLButton'): void {
+  const element = document.createElement('div');
+  element.setAttribute(MOUNT_ATTRIBUTE, SECOND_ID);
+  document.body.appendChild(element);
+  act(() => mount(SECOND_ID, component, state, 'w', '/ctx'));
+}
+
+function press(key: string): void {
+  act(() => {
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+  });
+}
+
+describe('a command offered at two places', () => {
+  afterEach(() => {
+    act(() => unmount(SECOND_ID));
+    findMountPoint(SECOND_ID)?.remove();
+  });
+
+  it('runs once when both buttons are pressed, and again after it has finished', async () => {
+    mountButton({ commandId: COMMAND_ID });
+    mountSecond({ label: 'Second', commandId: COMMAND_ID });
+    const second = document.getElementById(SECOND_ID) as HTMLButtonElement;
+
+    act(() => button().click());
+    act(() => second.click());
+    await settle();
+    answers[0]();
+    await settle();
+    expect(sent).toEqual(['click']);
+
+    act(() => second.click());
+    await settle();
+    expect(sent).toEqual(['click', 'click']);
+  });
+
+  it('runs once when a button is pressed and then the key of the other', async () => {
+    initKeyboardDispatcher();
+    mountButton({ commandId: COMMAND_ID });
+    mountSecond({ label: 'Second', commandId: COMMAND_ID, keyGesture: 'F4' });
+
+    act(() => button().click());
+    press('F4');
+    await settle();
+    answers[0]();
+    await settle();
+    expect(sent).toEqual(['click']);
+
+    press('F4');
+    await settle();
+    expect(sent).toEqual(['click', 'click']);
+  });
+
+  it('runs once when a button is pressed and then its entry in a menu', async () => {
+    mountButton({ commandId: COMMAND_ID });
+    mountSecond({
+      open: true, anchorX: 0, anchorY: 0,
+      items: [
+        { type: 'item', id: '0:0', label: 'Same', commandId: COMMAND_ID },
+        { type: 'item', id: '0:1', label: 'Other', commandId: 'command-2' },
+      ],
+    }, 'TLMenu');
+    const entry = (label: string) => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+      .find(element => element.textContent!.includes(label))!;
+
+    act(() => button().click());
+    act(() => entry('Same').click());
+    await settle();
+    answers[0]();
+    await settle();
+    expect(sent).toEqual(['click']);
+
+    act(() => entry('Other').click());
+    await settle();
+    expect(sent).toEqual(['click', 'selectItem']);
+  });
+
+  it('opens no file chooser while it runs from the other button', async () => {
+    mountButton({ commandId: COMMAND_ID });
+    mountSecond({ label: 'Upload', commandId: COMMAND_ID }, 'TLUploadButton');
+    const opened = vi.fn();
+    const root = findMountPoint(SECOND_ID)!;
+    root.querySelector<HTMLInputElement>('input[type="file"]')!.click = opened;
+
+    act(() => button().click());
+    act(() => root.querySelector('button')!.click());
+    await settle();
+    expect(opened).not.toHaveBeenCalled();
+
+    answers[0]();
+    await settle();
+    act(() => root.querySelector('button')!.click());
+    expect(opened).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves other commands alone', async () => {
+    mountButton({ commandId: COMMAND_ID });
+    mountSecond({ label: 'Other', commandId: 'command-2' });
+
+    act(() => button().click());
+    act(() => (document.getElementById(SECOND_ID) as HTMLButtonElement).click());
+    await settle();
+    answers[0]();
     await settle();
     expect(sent).toEqual(['click', 'click']);
   });

@@ -1,4 +1,4 @@
-import { React, useTLState, useTLUpload, rootClassName, usePart, useFileDrop, filesFormData, useKeyboardBinding, useKeyNames, WHOLE_CONTROL } from 'tl-react-bridge';
+import { React, useTLState, useTLUpload, rootClassName, usePart, useFileDrop, filesFormData, useKeyboardBinding, useKeyNames, WHOLE_CONTROL, isCommandRunning, runCommandOnce } from 'tl-react-bridge';
 import type { TLCellProps, ButtonStateJson } from 'tl-react-bridge';
 import { useButtonPresentation } from './button/useButtonPresentation';
 
@@ -26,7 +26,8 @@ interface UploadButtonState extends Partial<ButtonStateJson> {
  * {@code <input type="file">} beside the button and POSTs the chosen files as repeated
  * {@code file} parts to the upload endpoint, where the server-side
  * {@code ReactUploadButtonControl} processes them. While the upload runs, the button is busy: it
- * ignores presses but keeps the focus.</p>
+ * ignores presses but keeps the focus. A press is ignored as well while another control offering the
+ * same command ({@code state.commandId}) runs it.</p>
  *
  * <p>Where nothing around the button takes files dropped for its command, the button does
  * ({@link useFileDrop}).</p>
@@ -45,6 +46,7 @@ const TLUploadButton: React.FC<TLCellProps> = ({ controlId }) => {
   const disabled = state.disabled === true;
   const accept = state.accept;
   const multiple = state.multiple === true;
+  const commandId = state.commandId;
   const { appearance, display } = useButtonPresentation({
     image,
     displayMode: state.displayMode,
@@ -52,9 +54,9 @@ const TLUploadButton: React.FC<TLCellProps> = ({ controlId }) => {
   });
 
   const handleClick = React.useCallback(() => {
-    if (disabled || uploading || dropping) return;
+    if (disabled || uploading || dropping || isCommandRunning(commandId)) return;
     fileInputRef.current?.click();
-  }, [disabled, uploading, dropping]);
+  }, [disabled, uploading, dropping, commandId]);
 
   const handleChange = React.useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
@@ -64,11 +66,11 @@ const TLUploadButton: React.FC<TLCellProps> = ({ controlId }) => {
     e.target.value = '';
     setUploading(true);
     try {
-      await upload(formData);
+      await runCommandOnce(commandId, () => upload(formData));
     } finally {
       setUploading(false);
     }
-  }, [upload]);
+  }, [upload, commandId]);
 
   // The keyboard gesture of the command opens the file chooser, as it presses any other button.
   useKeyboardBinding(state.keyGesture, () => {

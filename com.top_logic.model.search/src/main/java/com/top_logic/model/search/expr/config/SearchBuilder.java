@@ -74,7 +74,6 @@ import com.top_logic.model.search.expr.Recursion;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.SearchExpressionFactory;
 import com.top_logic.model.search.expr.SearchExpressions;
-import com.top_logic.model.search.expr.TupleExpression.Coord;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.config.dom.Expr.Access;
 import com.top_logic.model.search.expr.config.dom.Expr.Add;
@@ -116,7 +115,6 @@ import com.top_logic.model.search.expr.config.dom.Expr.StringLiteral;
 import com.top_logic.model.search.expr.config.dom.Expr.Sub;
 import com.top_logic.model.search.expr.config.dom.Expr.TextContent;
 import com.top_logic.model.search.expr.config.dom.Expr.True;
-import com.top_logic.model.search.expr.config.dom.Expr.Tuple;
 import com.top_logic.model.search.expr.config.dom.Expr.TypeLiteral;
 import com.top_logic.model.search.expr.config.dom.Expr.Var;
 import com.top_logic.model.search.expr.config.dom.Expr.Wrapped;
@@ -948,22 +946,6 @@ public class SearchBuilder<C extends SearchBuilder.Config<?>> extends Configured
 	@Override
 	public SearchExpression visit(Assign expr, TLModel arg) throws ConfigurationException {
 		return descend(expr.getExpr(), arg);
-	}
-
-	@Override
-	public SearchExpression visit(Tuple expr, TLModel arg) throws ConfigurationException {
-		return tuple(coords(expr.getCoords(), arg));
-	}
-
-	private Coord[] coords(List<com.top_logic.model.search.expr.config.dom.Expr.Tuple.Coord> coords, TLModel arg)
-			throws ConfigurationException {
-		int size = coords.size();
-		Coord[] result = new Coord[size];
-		for (int n = 0; n < size; n++) {
-			com.top_logic.model.search.expr.config.dom.Expr.Tuple.Coord coord = coords.get(n);
-			result[n] = coord(coord.isOptional(), coord.getName(), coord.getExpr().visit(this, arg));
-		}
-		return result;
 	}
 
 	@Override

@@ -340,6 +340,13 @@ message ButtonState extends ControlState {
 	 * uploads files. Absent: a click opens none.
 	 */
 	FileChooser fileChooser;
+
+	/**
+	 * The ID of the command the button runs, the same at every button and {@link MenuState.Entry menu
+	 * entry} offering that command. While the command is processed, its activation at any of them is
+	 * ignored. Absent for a button without a command of its own.
+	 */
+	string commandId;
 }
 
 /**
@@ -1575,6 +1582,11 @@ message MenuState extends ControlState {
 		 * Absent: choosing the item opens none.
 		 */
 		FileChooser fileChooser;
+
+		/**
+		 * The ID of the command the item runs, see {@link ButtonState#commandId}.
+		 */
+		string commandId;
 	}
 
 	/**

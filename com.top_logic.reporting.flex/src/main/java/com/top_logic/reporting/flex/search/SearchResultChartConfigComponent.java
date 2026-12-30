@@ -104,6 +104,15 @@ public class SearchResultChartConfigComponent extends ChartConfigComponent {
 		super.afterModelSet(oldModel, newModel);
 	}
 
+	/**
+	 * A search result without a type, for example an empty one, has no attributes to create a chart
+	 * from.
+	 */
+	@Override
+	protected boolean hasData() {
+		return !types(getModel()).isEmpty() && super.hasData();
+	}
+
 	private boolean metaElementChange(Object oldModel, Object newModel) {
 		return !types(oldModel).equals(types(newModel));
 	}
@@ -134,17 +143,16 @@ public class SearchResultChartConfigComponent extends ChartConfigComponent {
 	 * 
 	 * @param string
 	 *        the serialized {@link ChartConfig} to initialize the config-GUI with.
+	 * @throws ConfigurationException
+	 *         If the given XML cannot be read.
 	 */
-	public void loadConfig(String string) {
+	public void loadConfig(String string) throws ConfigurationException {
 		Map<String, ConfigurationDescriptor> map = Collections.singletonMap("chart", TypedConfiguration.getConfigurationDescriptor(ChartConfig.class));
 		Content content = CharacterContents.newContent(string);
-		try {
-			ConfigurationReader reader = new ConfigurationReader(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, map);
-			ChartConfig config = (ChartConfig) reader.setSource(content).read();
-			loadConfig(config);
-		} catch (ConfigurationException ex) {
-			throw new RuntimeException(ex);
-		}
+		ConfigurationReader reader =
+			new ConfigurationReader(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, map);
+		ChartConfig config = (ChartConfig) reader.setSource(content).read();
+		loadConfig(config);
 	}
 
 	/**

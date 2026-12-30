@@ -50,7 +50,6 @@ import com.top_logic.model.search.expr.StringContains;
 import com.top_logic.model.search.expr.StringEndsWith;
 import com.top_logic.model.search.expr.StringStartsWith;
 import com.top_logic.model.search.expr.Try;
-import com.top_logic.model.search.expr.TupleExpression;
 import com.top_logic.model.search.expr.Union;
 import com.top_logic.model.search.expr.Update;
 import com.top_logic.model.search.expr.Var;
@@ -94,11 +93,6 @@ public interface Visitor<R, A> {
 	 * Visit case for {@link All}.
 	 */
 	R visitAll(All expr, A arg);
-
-	/**
-	 * Visit case for {@link TupleExpression}.
-	 */
-	R visitTuple(TupleExpression expr, A arg);
 
 	/**
 	 * Visit case for {@link KBQuery}.

@@ -1,5 +1,5 @@
 ---
-description: Read before writing commands, drops or other action chains in a .view.xml - the named arguments of a chain (command inputs with as, the value names of triggers such as activate-as, submit-as, link-as), actions with a result and their follow-up actions in <with-result> (result, as), transactions with <with-transaction>, telling the user what model-level code (a ModificationListener) changed in a commit once it succeeded (CommitActions.afterCommit, AfterCommitAction receiving the UpdateEvent of the commit, InfoService), value= on single-value actions, scripts using the arguments as variables, <write-channel clear>, branching with <if> / <switch>, <notify>, uploading files with <upload-command> (accept, multiple, drop, as entry of a menu or on a row), writing a binary value back into a file of the development checkout with <write-resource>, opening a web address with <open-url>, copying a text to the clipboard with <copy-to-clipboard> (confirm, the text a browser refuses to copy), opening a window of a view with <open-window> (singleton-key, channel-values, the popup blocker), context menus with <context-menu> (target-channel, clicked-channel: what the menu was opened on), toolbar groups (command cliques), the key of a command (key: shown in the tooltip and the menu entry, keyHint, aria-keyshortcuts, Ctrl as the command key on the Mac, the Option key, the Shift rule for punctuation, keys typed into text fields) and the overview of the keyboard shortcuts (?, <show-shortcuts/>, ShowShortcutsEvent, the global scope, useKeyboardBinding with a description, KeyboardScopeProvider label, activeShortcuts), floating action buttons and speed dials with <floating-action>, the access a command declares (<access> with <operation> and <create>), <create-transient>, <persist-transient>, <delete-object>, moving the keyboard focus to an element of the view with <focus element> (its target, its scope, a request waiting for the element to be built, the load check of the id), intrinsic rules following further objects with TypeObservingRule, reverting a commit with <revert-change-set>, long-running jobs with <start-job> / <job-status> (the follow-up actions of a completed job in <with-result> and of a cancelled one in <on-cancel>, a point of no return with jobUncancelable / JobMonitor.uncancelable, closing the display of an ended job, closing a dialog from the follow-up of its job), and a command written in Java (ViewCommand) and how it fails or refuses with a TopLogicException.
+description: Read before writing commands, drops or other action chains in a .view.xml - the named arguments of a chain (command inputs with as, the value names of triggers such as activate-as, submit-as, link-as), actions with a result and their follow-up actions in <with-result> (result, as), transactions with <with-transaction>, telling the user what model-level code (a ModificationListener) changed in a commit once it succeeded (CommitActions.afterCommit, AfterCommitAction receiving the UpdateEvent of the commit, InfoService), value= on single-value actions, scripts using the arguments as variables, <write-channel clear>, branching with <if> / <switch>, <notify>, uploading files with <upload-command> (accept, multiple, drop, as entry of a menu or on a row), writing a binary value back into a file of the development checkout with <write-resource>, opening a web address with <open-url>, copying a text to the clipboard with <copy-to-clipboard> (confirm, the text a browser refuses to copy), opening a window of a view with <open-window> (singleton-key, channel-values, the popup blocker), context menus with <context-menu> (target-channel, clicked-channel: what the menu was opened on), toolbar groups (command cliques), the key of a command (key: shown in the tooltip and the menu entry, keyHint, aria-keyshortcuts, Ctrl as the command key on the Mac, the Option key, the Shift rule for punctuation, keys typed into text fields) and the overview of the keyboard shortcuts (?, <show-shortcuts/>, ShowShortcutsEvent, the global scope, useKeyboardBinding with a description, KeyboardScopeProvider label, activeShortcuts), offering a command of an enclosing element at a second place with <command-ref> (empty state, context menu, placement NONE), floating action buttons and speed dials with <floating-action>, the access a command declares (<access> with <operation> and <create>), <create-transient>, <persist-transient>, <delete-object>, moving the keyboard focus to an element of the view with <focus element> (its target, its scope, a request waiting for the element to be built, the load check of the id), intrinsic rules following further objects with TypeObservingRule, reverting a commit with <revert-change-set>, long-running jobs with <start-job> / <job-status> (the follow-up actions of a completed job in <with-result> and of a cancelled one in <on-cancel>, a point of no return with jobUncancelable / JobMonitor.uncancelable, closing the display of an ended job, closing a dialog from the follow-up of its job), and a command written in Java (ViewCommand) and how it fails or refuses with a TopLogicException.
 order: 50
 ---
 
@@ -278,18 +278,57 @@ The tone a command takes from its configuration is resolved in one place, `Comma
 
 Whether a button shows the command's icon, its label or both is the command's `display="icon-only|icon-label|label-only"` (on any view command, `ViewCommand.Config#getDisplay`). An icon-only button shows its label as tooltip. `icon-only` on a command without an `image` is refused with a warning, and the button shows its label; a command with an image that requests nothing shows icon and label. A command scope sets the default for every button it renders whose command requests no mode: `command-display` on `<panel>`, `<window>` and `<full-page>` (`CommandScopeElement`) applies to the configured commands and to those contributed by child elements (e.g. a form's edit and save buttons), and `command-display` on `<accordion>` (default `icon-only`) to the buttons of its section headers; the command's own `display` always wins.
 
-A `<button>` (`ButtonElement`) shows its one command the same way, so its mode is set on its `<action>`:
+A `<button>` (`ButtonElement`) shows its one command the same way, so its mode is set on its command:
 
 ```xml
 <button appearance="ghost" size="small">
-	<action class="com.top_logic.layout.view.command.GenericViewCommand"
+	<generic-command
 		display="icon-only"
 		image="css:bi bi-x"
 	>
 		<label><en>Close</en><de>Schließen</de></label>
-	</action>
+	</generic-command>
 </button>
 ```
+
+The command of a `<button>` and of a `<command-item>` in the sidebar is written directly in it with its tag. The form `<action class="...">` names the implementation class instead, for a command without a tag.
+
+## The same command at a second place: `<command-ref>`
+
+`<command-ref name="...">` (`CommandReference`) offers a command of an enclosing element once more: the toolbar command *Create* again as *Create first ticket* where the list is empty, or in a context menu. The original gets a `name`, the reference names it:
+
+```xml
+<panel>
+	<commands>
+		<generic-command name="createTicket"
+			image="css:bi bi-plus-lg"
+			key="F4"
+			placement="TOOLBAR"
+		>
+			<label><en>Create</en><de>Anlegen</de></label>
+			...
+		</generic-command>
+	</commands>
+	<visible-if expr="$tickets.isEmpty()" input="tickets">
+		<button>
+			<command-ref name="createTicket">
+				<label><en>Create first ticket</en><de>Erstes Ticket anlegen</de></label>
+			</command-ref>
+		</button>
+	</visible-if>
+	...
+</panel>
+```
+
+- **Both offers are the same command.** The second one runs in the context of the original, with its inputs, rules, access checks and dirty check, and shows its label, icon and executability as they are at any time. A referenced `<upload-command>` opens the file chooser. The default message of a commit names the label of the original, so the history reads the same whichever of the two was used. While the command is processed, a second activation is ignored, whichever of its places it comes from.
+- **A reference stands wherever a command does**: in a `<button>`, a `<command-item>`, in `<commands>` of an element further inside, a menu, a `<form>`, an `<alert>`, the `<handler>` of a `<chart>` (the object of the clicked element then takes the place of the first input), as `<on-activate>` of a table (the activated row then takes the place of the first input of the command).
+- **What can be set at the reference**: `label`, `image`, `tooltip`, `display`, `placement` and `clique`. A value set there replaces the one of the original, also one computed by `label-expr`, `image-expr` or `tooltip-expr`. Any other property is refused when the view is loaded.
+- **`placement`** says where the second offer appears; without it, the one of the original applies. So a toolbar command gets into a `<context-menu>` by `placement="CONTEXT_MENU"` at the reference. A command with `placement="NONE"` has no button of its own and is offered by its references only; in the `<commands>` of a panel, such a reference needs a `placement` to be seen. A `<button>` shows its command whatever the placement is.
+- **`clique`** says which group of a toolbar or menu the second offer stands in; without it, the one of the original applies. A command of the folded clique `more` becomes a button of its own by another clique at the reference. The tone does not change with it: a deleting command stays destructive in every clique.
+- **The `key` stays with the original.** The second offer neither triggers on it nor shows it.
+- **What can be referenced**: the commands declared in the `<commands>` of an element around the reference - `<panel>`, `<window>`, `<full-page>`, a section of an `<accordion>`, and the `<app-bar>` for the content of the `<app-shell>`. The innermost element declaring the name wins. A command of the same `<commands>` list is not around the reference. A dialog starts anew: its content does not see the commands behind it. Commands that a form or a table contributes to the toolbar around it (*Edit*, *Save*, the `<commands>` of a `<form>`) come and go with their element and have to be offered there.
+- An unknown name fails when the element is displayed; the message gives the name, the place in the view file and the names available there.
+- Demo: *Commands at two places* (`demo/command-ref-demo.view.xml` in `com.top_logic.demo.react`).
 
 ## A badge at the button
 

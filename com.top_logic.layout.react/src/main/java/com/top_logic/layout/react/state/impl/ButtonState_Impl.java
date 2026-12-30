@@ -39,6 +39,8 @@ public class ButtonState_Impl extends com.top_logic.layout.react.state.impl.Cont
 
 	private com.top_logic.layout.react.state.FileChooser _fileChooser = null;
 
+	private String _commandId = "";
+
 	/**
 	 * Creates a {@link ButtonState_Impl} instance.
 	 *
@@ -335,6 +337,22 @@ public class ButtonState_Impl extends com.top_logic.layout.react.state.impl.Cont
 	}
 
 	@Override
+	public final String getCommandId() {
+		return _commandId;
+	}
+
+	@Override
+	public com.top_logic.layout.react.state.ButtonState setCommandId(String value) {
+		internalSetCommandId(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getCommandId()} without chain call utility. */
+	protected final void internalSetCommandId(String value) {
+		_commandId = value;
+	}
+
+	@Override
 	public com.top_logic.layout.react.state.ButtonState setHidden(boolean value) {
 		internalSetHidden(value);
 		return this;
@@ -398,6 +416,8 @@ public class ButtonState_Impl extends com.top_logic.layout.react.state.impl.Cont
 			out.name(FILE_CHOOSER__PROP);
 			getFileChooser().writeTo(out);
 		}
+		out.name(COMMAND_ID__PROP);
+		out.value(getCommandId());
 	}
 
 	@Override
@@ -420,6 +440,7 @@ public class ButtonState_Impl extends com.top_logic.layout.react.state.impl.Cont
 			case KEY_HINT__PROP: setKeyHint(in.nextBoolean()); break;
 			case BADGE__PROP: setBadge(com.top_logic.layout.react.state.Badge.readBadge(in)); break;
 			case FILE_CHOOSER__PROP: setFileChooser(com.top_logic.layout.react.state.FileChooser.readFileChooser(in)); break;
+			case COMMAND_ID__PROP: setCommandId(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			default: super.readField(in, field);
 		}
 	}

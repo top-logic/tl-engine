@@ -8,6 +8,8 @@ package com.top_logic.layout.react.control.sidebar;
 import java.util.Map;
 
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.control.button.CommandIds;
+import com.top_logic.layout.react.control.button.CommandModel;
 import com.top_logic.layout.react.control.upload.FileChooserDisplay;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.error.TopLogicException;
@@ -25,6 +27,9 @@ public class CommandItem extends SidebarItem {
 	 * {@link #getFileChooser() file chooser}.
 	 */
 	public static final String FILE_CHOOSER = "fileChooser";
+
+	/** State key holding the {@link #getCommandId() ID of the command}. */
+	public static final String COMMAND_ID = "commandId";
 
 	private String _label;
 
@@ -45,6 +50,8 @@ public class CommandItem extends SidebarItem {
 	private String _tooltip;
 
 	private FileChooserDisplay _fileChooser;
+
+	private String _commandId;
 
 	/**
 	 * Functional interface for the server-side command action.
@@ -262,6 +269,21 @@ public class CommandItem extends SidebarItem {
 		_fileChooser = fileChooser;
 	}
 
+	/**
+	 * The {@link CommandIds#idOf(CommandModel) ID} of the command the item runs, by which the client
+	 * recognizes it at its other places, or {@code null} for an item that is none.
+	 */
+	public String getCommandId() {
+		return _commandId;
+	}
+
+	/**
+	 * @see #getCommandId()
+	 */
+	public void setCommandId(String commandId) {
+		_commandId = commandId;
+	}
+
 	@Override
 	public String getType() {
 		return TYPE_COMMAND;
@@ -271,8 +293,8 @@ public class CommandItem extends SidebarItem {
 	 * {@inheritDoc}
 	 *
 	 * <p>
-	 * {@link #HIDDEN}, {@link #DISABLED}, {@link #TOOLTIP} and {@link #FILE_CHOOSER} are written only while set, so an item
-	 * in its ordinary state costs no extra field on the wire.
+	 * {@link #HIDDEN}, {@link #DISABLED}, {@link #TOOLTIP}, {@link #FILE_CHOOSER} and
+	 * {@link #COMMAND_ID} are written only while set, so an item in its ordinary state costs no extra field on the wire.
 	 * </p>
 	 */
 	@Override
@@ -293,6 +315,9 @@ public class CommandItem extends SidebarItem {
 		}
 		if (_fileChooser != null) {
 			map.put(FILE_CHOOSER, _fileChooser.toState());
+		}
+		if (_commandId != null) {
+			map.put(COMMAND_ID, _commandId);
 		}
 		return map;
 	}

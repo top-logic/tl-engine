@@ -190,6 +190,9 @@ public class TestControlStateSchema extends TestCase {
 		return new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test"));
 	}
 
+	/** The ID of the command of a button and a menu entry. */
+	private static final String COMMAND_ID = "command-1";
+
 	/**
 	 * Every key a {@link ReactButtonControl} puts is a property of {@link ButtonState}, and every
 	 * property of {@link ButtonState} is put by some setter of the control.
@@ -215,6 +218,7 @@ public class TestControlStateSchema extends TestCase {
 		button.setCssClass("css");
 		button.setBadge(new BadgeDisplay("3", false, BadgeRole.ERROR, "3 new"));
 		button.setFileChooser(FileChooserDisplay.of(".pdf", true));
+		button.setCommandId(COMMAND_ID);
 
 		assertEquals(properties(ButtonState.class), KEYS);
 	}
@@ -649,7 +653,8 @@ public class TestControlStateSchema extends TestCase {
 			MenuEntry.header("Header"),
 			MenuEntry.item("a", "A", "css:fas fa-home", ExecutableState.NOT_EXEC_DISABLED, "css", true, ButtonTone.DANGER),
 			MenuEntry.item("t", "T", null, ExecutableState.EXECUTABLE, null, true, true, ButtonTone.DEFAULT),
-			MenuEntry.item("u", "Upload").withFileChooser(FileChooserDisplay.of(".pdf", true)),
+			MenuEntry.item("u", "Upload").withFileChooser(FileChooserDisplay.of(".pdf", true))
+				.withCommandId(COMMAND_ID),
 			MenuEntry.separator()),
 			id -> {}, () -> {
 				// Never closed.

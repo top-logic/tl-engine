@@ -39,6 +39,8 @@ public class MenuState_Impl extends com.top_logic.layout.react.state.impl.Contro
 
 		private com.top_logic.layout.react.state.FileChooser _fileChooser = null;
 
+		private String _commandId = "";
+
 		/**
 		 * Creates a {@link Entry_Impl} instance.
 		 *
@@ -296,6 +298,22 @@ public class MenuState_Impl extends com.top_logic.layout.react.state.impl.Contro
 		}
 
 		@Override
+		public final String getCommandId() {
+			return _commandId;
+		}
+
+		@Override
+		public com.top_logic.layout.react.state.MenuState.Entry setCommandId(String value) {
+			internalSetCommandId(value);
+			return this;
+		}
+
+		/** Internal setter for {@link #getCommandId()} without chain call utility. */
+		protected final void internalSetCommandId(String value) {
+			_commandId = value;
+		}
+
+		@Override
 		public final void writeTo(de.haumacher.msgbuf.json.JsonWriter out) throws java.io.IOException {
 			writeContent(out);
 		}
@@ -335,6 +353,8 @@ public class MenuState_Impl extends com.top_logic.layout.react.state.impl.Contro
 				out.name(FILE_CHOOSER__PROP);
 				getFileChooser().writeTo(out);
 			}
+			out.name(COMMAND_ID__PROP);
+			out.value(getCommandId());
 		}
 
 		@Override
@@ -355,6 +375,7 @@ public class MenuState_Impl extends com.top_logic.layout.react.state.impl.Contro
 				case DESCRIPTION__PROP: setDescription(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 				case DESCRIPTION_DARK__PROP: setDescriptionDark(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 				case FILE_CHOOSER__PROP: setFileChooser(com.top_logic.layout.react.state.FileChooser.readFileChooser(in)); break;
+				case COMMAND_ID__PROP: setCommandId(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 				default: super.readField(in, field);
 			}
 		}

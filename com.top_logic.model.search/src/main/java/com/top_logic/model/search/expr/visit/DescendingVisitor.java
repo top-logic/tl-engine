@@ -52,8 +52,6 @@ import com.top_logic.model.search.expr.StringContains;
 import com.top_logic.model.search.expr.StringEndsWith;
 import com.top_logic.model.search.expr.StringStartsWith;
 import com.top_logic.model.search.expr.Try;
-import com.top_logic.model.search.expr.TupleExpression;
-import com.top_logic.model.search.expr.TupleExpression.Coord;
 import com.top_logic.model.search.expr.Union;
 import com.top_logic.model.search.expr.Update;
 import com.top_logic.model.search.expr.Var;
@@ -357,24 +355,6 @@ public abstract class DescendingVisitor<R, A> extends AbstractDescendingVisitor<
 	 * Combines the visit results of {@link All} contents.
 	 */
 	protected abstract R composeAll(All expr, A arg);
-
-	@Override
-	public R visitTuple(TupleExpression expr, A arg) {
-		return composeTuple(expr, arg, descendParts(expr, arg, extract(expr.getCoords())));
-	}
-
-	private SearchExpression[] extract(Coord[] coords) {
-		SearchExpression[] result = new SearchExpression[coords.length];
-		for (int n = 0, cnt = coords.length; n < cnt; n++) {
-			result[n] = coords[n].getExpr();
-		}
-		return result;
-	}
-
-	/**
-	 * Combines the visit results of {@link TupleExpression} contents.
-	 */
-	protected abstract R composeTuple(TupleExpression expr, A arg, List<R> results);
 
 	@Override
 	public R visitKBQuery(KBQuery expr, A arg) {

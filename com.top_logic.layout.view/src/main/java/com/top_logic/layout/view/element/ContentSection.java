@@ -10,6 +10,7 @@ import java.util.stream.Collectors;
 
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.Location;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.view.UIElement;
@@ -47,14 +48,17 @@ public final class ContentSection {
 
 	private final List<UIElement> _children;
 
+	private final Location _location;
+
 	private ContentSection(String id, ResKey label, String icon, UnitAccess access, UnitVisibility visibility,
-			List<UIElement> children) {
+			List<UIElement> children, Location location) {
 		_id = id;
 		_label = label;
 		_icon = icon;
 		_access = access;
 		_visibility = visibility;
 		_children = children;
+		_location = location;
 	}
 
 	/**
@@ -72,7 +76,8 @@ public final class ContentSection {
 			UnitVisibility.create(context, config.getVisibility()),
 			config.getChildren().stream()
 				.map(context::getInstance)
-				.collect(Collectors.toList()));
+				.collect(Collectors.toList()),
+			config.location());
 	}
 
 	/**
@@ -94,6 +99,13 @@ public final class ContentSection {
 	 */
 	public List<UIElement> getChildren() {
 		return _children;
+	}
+
+	/**
+	 * Where this part is configured.
+	 */
+	public Location getLocation() {
+		return _location;
 	}
 
 	/**

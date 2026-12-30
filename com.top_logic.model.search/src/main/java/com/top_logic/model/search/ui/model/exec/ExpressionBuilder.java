@@ -13,14 +13,10 @@ import java.util.List;
 
 import com.top_logic.model.search.expr.And;
 import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.TupleExpression.Coord;
 import com.top_logic.model.search.ui.model.AbstractTypeSearch;
 import com.top_logic.model.search.ui.model.FilterContainer;
 import com.top_logic.model.search.ui.model.Search;
 import com.top_logic.model.search.ui.model.SubSearch;
-import com.top_logic.model.search.ui.model.TupleSearch;
-import com.top_logic.model.search.ui.model.TupleSearch.CoordDef;
-import com.top_logic.model.search.ui.model.TupleSearch.NullableSpec;
 import com.top_logic.model.search.ui.model.UnionSearch;
 import com.top_logic.model.search.ui.model.UnionSearchPart;
 import com.top_logic.model.search.ui.model.combinator.AllSearchExpressionCombinator;
@@ -112,18 +108,6 @@ public class ExpressionBuilder implements SubSearch.SubSearchVisitor<SearchExpre
 	@Override
 	public SearchExpression visit(AbstractTypeSearch search, Void args) {
 		return filter(all(search.getType()), filterFunction(search));
-	}
-
-	@Override
-	public SearchExpression visit(TupleSearch search, Void args) {
-		List<CoordDef> coordDefs = search.getCoords();
-		Coord[] coords = new Coord[coordDefs.size()];
-		for (int cnt = coords.length, n = 0; n < cnt; n++) {
-			CoordDef coordDef = coordDefs.get(n);
-			SearchExpression expr = coordDef.getExpr().visitSubSearch(this, args);
-			coords[n] = coord(coordDef.getNullable() == NullableSpec.NULLABLE, coordDef.getName(), expr);
-		}
-		return tuple(coords);
 	}
 
 	/**

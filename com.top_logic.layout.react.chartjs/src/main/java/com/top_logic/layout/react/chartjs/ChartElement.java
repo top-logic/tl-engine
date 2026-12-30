@@ -9,6 +9,7 @@ import com.top_logic.layout.view.channel.InputValues;
 import com.top_logic.layout.view.channel.ItemFunction;
 import com.top_logic.layout.view.channel.InputFunction;
 import com.top_logic.basic.config.PolymorphicConfiguration;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -34,6 +35,9 @@ import com.top_logic.layout.view.channel.ChannelInputs;
 import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.layout.view.channel.Inputs;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.command.ViewCommand;
+import com.top_logic.layout.view.command.ViewCommandModel;
+import com.top_logic.layout.view.command.ViewCommands;
 import com.top_logic.model.annotate.ui.ValueColor;
 
 /**
@@ -138,9 +142,28 @@ public class ChartElement implements UIElement {
 		ResKey getNoDataMessage();
 	}
 
+	/**
+	 * The command of a {@link ClickHandlerConfig}.
+	 *
+	 * @param name
+	 *        The {@link ClickHandlerConfig#getName() name} the datasets refer to.
+	 * @param command
+	 *        The command to run.
+	 * @param config
+	 *        The configuration of the command.
+	 * @param as
+	 *        The {@link ClickHandlerConfig#getAs() name} of the object of the clicked element.
+	 */
+	private record ClickHandler(String name, ViewCommand command, ViewCommand.Config config, String as) {
+
+		ViewCommandModel createModel(ViewContext context) {
+			return ViewCommandModel.forCommand(context, command, config, as);
+		}
+	}
+
 	private final InputFunction _dataFun;
 
-	private final Map<String, ClickHandlerConfig> _handlers;
+	private final List<ClickHandler> _handlers;
 
 	private final Map<String, ItemFunction> _tooltips;
 
@@ -163,9 +186,19 @@ public class ChartElement implements UIElement {
 		_cssClass = config.getCssClass();
 		_noDataMessage = config.getNoDataMessage();
 
-		_handlers = new HashMap<>();
+		_handlers = new ArrayList<>();
 		for (ClickHandlerConfig handler : config.getHandlers()) {
-			_handlers.put(handler.getName(), handler);
+			ViewCommand command = ViewCommands.instantiate(context, handler.getAction(), handler.getAs());
+			if (command == null) {
+				// The problem is reported.
+				continue;
+			}
+			if (handler.getAction() instanceof ViewCommand.Config commandConfig) {
+				_handlers.add(new ClickHandler(handler.getName(), command, commandConfig, handler.getAs()));
+			} else {
+				context.error("The configuration of the command of the click handler '" + handler.getName()
+					+ "' must extend " + ViewCommand.Config.class.getName() + ".");
+			}
 		}
 
 		_tooltips = new HashMap<>();
@@ -180,10 +213,16 @@ public class ChartElement implements UIElement {
 
 		InputValues inputValues = ChannelInputs.values(_inputs, channels);
 
+		Map<String, ViewCommandModel> commands = new HashMap<>();
+		for (ClickHandler handler : _handlers) {
+			commands.put(handler.name(), handler.createModel(context));
+		}
+
 		ReactChartJsControl control = new ReactChartJsControl(
-			context, _dataFun, _handlers, _tooltips,
+			context, _dataFun, commands, _tooltips,
 			_zoomEnabled, _cssClass, _noDataMessage,
 			inputValues);
+		ViewCommands.registerLifecycle(context, List.copyOf(commands.values()), control);
 
 		// Re-evaluate on channel changes.
 		for (ViewChannel channel : channels) {

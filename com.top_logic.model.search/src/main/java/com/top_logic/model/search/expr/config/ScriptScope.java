@@ -38,8 +38,6 @@ import com.top_logic.model.search.expr.parser.TokenMgrError;
  * entry around the function.</li>
  * <li>An assignment <code>name = expression;</code>: the variable is visible in the following
  * statements of the block, but not in its own expression.</li>
- * <li>A coordinate <code>name -&gt; expression</code> or <code>name? -&gt; expression</code> of a
- * tuple: it is visible in the following coordinates, but not in its own expression.</li>
  * </ul>
  */
 public final class ScriptScope {
@@ -90,7 +88,7 @@ public final class ScriptScope {
 	 *        The names of the variables that are defined outside the script.
 	 */
 	ScriptScope(Collection<String> variables) {
-		Level script = new Level(null, null, false);
+		Level script = new Level(null, null);
 		script._variables.addAll(variables);
 		_levels.push(script);
 	}
@@ -242,16 +240,11 @@ public final class ScriptScope {
 
 		String closing = closing(token);
 		if (closing != null) {
-			_levels.push(new Level(token, closing,
-				previous != null && previous.kind == SearchExpressionParserConstants.TUPLE));
+			_levels.push(new Level(token, closing));
 			return null;
 		}
 		if (isClosing(token)) {
 			return close(literal(token));
-		}
-		if (token.kind == SearchExpressionParserConstants.NAME) {
-			innermost().name(token.image);
-			return null;
 		}
 		innermost().separator(literal(token), previous);
 		return null;
@@ -322,18 +315,10 @@ public final class ScriptScope {
 		/** The text of the matching closing bracket, <code>null</code> for the script itself. */
 		final String _closing;
 
-		private final boolean _tuple;
-
 		/** The variables visible up to the end of this level. */
 		private final Set<String> _variables = new LinkedHashSet<>();
 
-		/** The name a coordinate of a tuple starts with, until its arrow. */
-		private String _coordinate;
-
-		/** Whether the next name starts a coordinate. */
-		private boolean _coordinateStart;
-
-		/** An assigned variable or coordinate, not visible before its expression ends. */
+		/** An assigned variable, not visible before its expression ends. */
 		private String _pending;
 
 		/** The parameters of the functions whose body is being read, innermost first. */
@@ -342,11 +327,9 @@ public final class ScriptScope {
 		/** Number of conditions waiting for their <code>:</code>, outside of functions. */
 		private int _conditions;
 
-		Level(Token open, String closing, boolean tuple) {
+		Level(Token open, String closing) {
 			_open = open;
 			_closing = closing;
-			_tuple = tuple;
-			_coordinateStart = tuple;
 		}
 
 		/** Whether this is a block, a dictionary, or an expression in HTML or text. */
@@ -383,13 +366,6 @@ public final class ScriptScope {
 			};
 		}
 
-		private void name(String name) {
-			if (_coordinateStart) {
-				_coordinate = name;
-				_coordinateStart = false;
-			}
-		}
-
 		private void separator(String literal, Token previous) {
 			if (literal == null) {
 				return;
@@ -397,10 +373,7 @@ public final class ScriptScope {
 			boolean afterName = previous != null && previous.kind == SearchExpressionParserConstants.NAME;
 			switch (literal) {
 				case ARROW:
-					if (_coordinate != null) {
-						_pending = _coordinate;
-						_coordinate = null;
-					} else if (afterName) {
+					if (afterName) {
 						_parameters.push(new Parameter(previous.image));
 					}
 					break;
@@ -410,10 +383,6 @@ public final class ScriptScope {
 					}
 					break;
 				case QUESTION_MARK:
-					if (_coordinate != null) {
-						// Marks an optional coordinate.
-						break;
-					}
 					if (_parameters.isEmpty()) {
 						_conditions++;
 					} else {
@@ -433,11 +402,6 @@ public final class ScriptScope {
 					break;
 				case COMMA:
 					endExpression();
-					if (_tuple) {
-						define();
-						_coordinate = null;
-						_coordinateStart = true;
-					}
 					break;
 				case SEMICOLON:
 					endExpression();

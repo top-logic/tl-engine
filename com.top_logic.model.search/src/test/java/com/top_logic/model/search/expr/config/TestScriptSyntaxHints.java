@@ -35,7 +35,6 @@ public class TestScriptSyntaxHints extends AbstractSearchExpressionTest {
 		assertVariable("x ->\r\n  $x > 1\n    ? x\n    : 2", "x", 3, 7);
 		assertVariable("{ a = 1; a == 1 ? 2 : 3 }", "a", 1, 10);
 		assertVariable("{ a = 1; $b ? a : 3 }", "a", 1, 15);
-		assertVariable("tuple(a -> [1], b -> a.size())", "a", 1, 22);
 		assertVariable("x -> switch { $x == 1: x.size(); }", "x", 1, 24);
 	}
 
@@ -52,7 +51,6 @@ public class TestScriptSyntaxHints extends AbstractSearchExpressionTest {
 		assertNoHint("{ { a = 1; $a }; a.foo() }");
 		assertNoHint("{ a.foo(); a = 1 }");
 		assertNoHint("{ a = a.foo(); $a }");
-		assertNoHint("tuple(a -> a.size())");
 		assertNoHint("switch { true: n -> $n ? 1 : 2; default: n.foo(); }");
 		assertNoHint("{ n -> $n : n.foo() }");
 	}
@@ -82,8 +80,6 @@ public class TestScriptSyntaxHints extends AbstractSearchExpressionTest {
 		assertNoHint("{ name = 1; f(name = 2) }");
 		assertNoHint("{ i = 0; i += 1 }");
 		assertNoHint("{ i = 0; i++ }");
-		assertNoHint("{ a = 1; tuple(a, 1) }");
-		assertNoHint("{ a = 1; tuple(a -> 1, a) }");
 		assertNoHint("{ en = 1; #(en 'x') }");
 	}
 

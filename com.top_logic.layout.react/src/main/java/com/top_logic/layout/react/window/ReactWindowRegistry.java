@@ -781,6 +781,56 @@ public class ReactWindowRegistry implements HttpSessionBindingListener {
 	}
 
 	/**
+	 * Called when the opener of a window has found it closed by the user.
+	 *
+	 * <p>
+	 * {@link #windowClosed(String) Closes} the window, unless the opener has yet to handle a request
+	 * to {@link #focusWindow(String) focus} it: the opener opens the window again when that request
+	 * arrives, and reports so, see {@link #windowReopened(String)}.
+	 * </p>
+	 *
+	 * @param windowId
+	 *        The window found closed; an unknown window is ignored.
+	 * @param handledFocusCount
+	 *        The {@link WindowEntry#getFocusCount() number} of the last request to focus the window
+	 *        the opener has handled, {@code 0} for none.
+	 */
+	public void windowClosed(String windowId, int handledFocusCount) {
+		if (windowId == null) {
+			return;
+		}
+		WindowEntry entry = _windows.get(windowId);
+		if (entry == null || handledFocusCount < entry.getFocusCount()) {
+			return;
+		}
+		windowClosed(windowId);
+	}
+
+	/**
+	 * Called when the opener of a window was asked to {@link #focusWindow(String) focus} it, found it
+	 * closed by the user and has opened it again, before it loads the page of the window.
+	 *
+	 * <p>
+	 * The window starts anew, as one opened for the first time: its content is
+	 * {@link WindowEntry#requestRebuild() built again} instead of coming back as after a reload.
+	 * </p>
+	 *
+	 * @param windowId
+	 *        The window opened again.
+	 * @return Whether the window is known. The page of an unknown window must not be loaded.
+	 */
+	public boolean windowReopened(String windowId) {
+		WindowEntry entry = windowId == null ? null : _windows.get(windowId);
+		if (entry == null) {
+			return false;
+		}
+		// The page is on its way: the window is not collected as one whose page was unloaded.
+		entry.markDisplayed();
+		entry.requestRebuild();
+		return true;
+	}
+
+	/**
 	 * Called when the browser refused to open a window, e.g. because of a pop-up blocker.
 	 *
 	 * <p>
@@ -1380,17 +1430,42 @@ public class ReactWindowRegistry implements HttpSessionBindingListener {
 	 * If the given options specify a singleton key and a window with that key is already open,
 	 * sends a {@link WindowFocusEvent} to the opener and returns the existing window ID.
 	 *
+	 * <p>
+	 * A window whose opener is another window that displays no page cannot be focused, since only the
+	 * opener holds the handle to it. It is not reused.
+	 * </p>
+	 *
 	 * @return The existing window ID if focused, or {@code null} if no singleton match was found.
 	 */
 	private String focusSingletonIfOpen(ReactContext openerContext, WindowOptions options) {
 		String singletonKey = options.getSingletonKey();
 		if (singletonKey != null) {
 			String existingWindowId = _singletonKeys.get(singletonKey);
-			if (existingWindowId != null && focusWindow(existingWindowId)) {
+			if (existingWindowId != null && isOpenerDisplayed(existingWindowId, openerContext.getWindowName())
+				&& focusWindow(existingWindowId)) {
 				return existingWindowId;
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * Whether the opener of the given window displays a page that can focus the window.
+	 *
+	 * @param requestingWindow
+	 *        The window the current request comes from, which displays a page.
+	 */
+	private boolean isOpenerDisplayed(String windowId, String requestingWindow) {
+		WindowEntry entry = _windows.get(windowId);
+		if (entry == null) {
+			return false;
+		}
+		String openerWindowId = entry.getOpenerWindowId();
+		if (openerWindowId == null || openerWindowId.equals(requestingWindow)) {
+			return true;
+		}
+		WindowEntry opener = _windows.get(openerWindowId);
+		return opener != null && opener.getUnloadedAt() == 0;
 	}
 
 	/**
@@ -1425,7 +1500,8 @@ public class ReactWindowRegistry implements HttpSessionBindingListener {
 	 *
 	 * <p>
 	 * A window is focused through its opener, which holds the handle to it, so the request is sent to
-	 * the opener's update queue.
+	 * the opener's update queue. If the user has closed the window and the server does not know yet,
+	 * the opener opens it again, see {@link #windowReopened(String)}.
 	 * </p>
 	 *
 	 * @param windowId
@@ -1442,9 +1518,14 @@ public class ReactWindowRegistry implements HttpSessionBindingListener {
 		if (openerQueue == null) {
 			return false;
 		}
+		WindowOptions options = entry.getOptions();
 		openerQueue.enqueue(WindowFocusEvent.create()
 			.setTargetWindowId(entry.getOpenerWindowId())
-			.setWindowId(windowId));
+			.setWindowId(windowId)
+			.setFocusCount(entry.nextFocus())
+			.setWidth(options.getWidth())
+			.setHeight(options.getHeight())
+			.setResizable(options.isResizable()));
 		return true;
 	}
 

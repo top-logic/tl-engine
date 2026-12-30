@@ -68,6 +68,8 @@ import com.top_logic.layout.react.servlet.ReactServlet;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.react.window.WindowModelEventService;
+import com.top_logic.layout.responsive.DisplayClass;
+import com.top_logic.layout.responsive.DisplayClassModel;
 import com.top_logic.util.CachePolicy;
 import com.top_logic.util.TLContext;
 import com.top_logic.util.error.TopLogicException;
@@ -79,8 +81,8 @@ import de.haumacher.msgbuf.data.DataObject;
  * {@link ReactServlet} writes for the command, how a failure of the command is answered, see
  * {@link ReactCommandAnswer}, the answer to a command whose control is not displayed, with and
  * without {@link ReactServlet#FIELD_IGNORE_STALE_UI}, the answer to a command without a window
- * name or with an empty window name, and the answer to a report of a closed window without its
- * window.
+ * name or with an empty window name, the answer to a report of a closed window without its
+ * window, and the report of the display class of a window.
  */
 public class TestCommandReply extends BasicTestCase {
 
@@ -89,6 +91,8 @@ public class TestCommandReply extends BasicTestCase {
 	private static final String REACT_SERVLET = "react";
 
 	private static final String WINDOW = "vReply";
+
+	private static final String OTHER_WINDOW = "vOther";
 
 	private static final String UNKNOWN_WINDOW = "vUnknown";
 
@@ -118,10 +122,12 @@ public class TestCommandReply extends BasicTestCase {
 
 	@Override
 	protected void tearDown() throws Exception {
-		TLSubSessionContext subSession = sessionContext().getSubSession(WINDOW);
 		ReactWindowRegistry registry = ReactWindowRegistry.forSession(_session);
-		if (subSession != null) {
-			ThreadContextManager.inContext(subSession, () -> registry.windowClosed(WINDOW));
+		for (String window : List.of(WINDOW, OTHER_WINDOW)) {
+			TLSubSessionContext subSession = sessionContext().getSubSession(window);
+			if (subSession != null) {
+				ThreadContextManager.inContext(subSession, () -> registry.windowClosed(window));
+			}
 		}
 		ThreadContext.inSystemContext(TestCommandReply.class,
 			() -> SessionService.getInstance().terminateSession(_session.getId()));
@@ -191,7 +197,7 @@ public class TestCommandReply extends BasicTestCase {
 	 * no page, and the window is not reported as stale.
 	 */
 	public void testTidyUpToWindowWithoutPage() throws Exception {
-		createWindow();
+		createWindow(WINDOW);
 		CollectingLogListener log = new CollectingLogListener(Set.of(Level.INFO), true);
 		InvocationContext invocation;
 		try {
@@ -210,7 +216,7 @@ public class TestCommandReply extends BasicTestCase {
 	 * {@link ReactServlet#ERROR_CODE_STALE_UI}, and the window is reported as stale.
 	 */
 	public void testCommandToWindowWithoutPage() throws Exception {
-		createWindow();
+		createWindow(WINDOW);
 		_client.setExceptionsThrownOnErrorStatus(false);
 		CollectingLogListener log = new CollectingLogListener(Set.of(Level.INFO), true);
 		InvocationContext invocation;
@@ -343,6 +349,96 @@ public class TestCommandReply extends BasicTestCase {
 	}
 
 	/**
+	 * The report of the display class changes the window it names and no other one of the session.
+	 */
+	public void testReportDisplayClass() throws Exception {
+		createWindow(WINDOW);
+		createWindow(OTHER_WINDOW);
+
+		assertAccepted(reportDisplayClass(WINDOW, Map.of("displayClass", "COMPACT")));
+		assertSame(DisplayClass.COMPACT, displayModel(WINDOW).getDisplayClass());
+		assertSame(DisplayClass.REGULAR, displayModel(OTHER_WINDOW).getDisplayClass());
+
+		assertAccepted(reportDisplayClass(OTHER_WINDOW, Map.of("displayClass", "COMPACT")));
+		assertAccepted(reportDisplayClass(WINDOW, Map.of("displayClass", "REGULAR")));
+		assertSame(DisplayClass.REGULAR, displayModel(WINDOW).getDisplayClass());
+		assertSame(DisplayClass.COMPACT, displayModel(OTHER_WINDOW).getDisplayClass());
+	}
+
+	/**
+	 * An unknown or missing display class is refused and leaves the one of the window as it is.
+	 */
+	public void testReportUnknownDisplayClass() throws Exception {
+		createWindow(WINDOW);
+		_client.setExceptionsThrownOnErrorStatus(false);
+		assertAccepted(reportDisplayClass(WINDOW, Map.of("displayClass", "COMPACT")));
+
+		for (Map<String, Object> arguments : List.<Map<String, Object>> of(
+			Map.of("displayClass", "compact"), Map.of("displayClass", "HUGE"), Map.of("displayClass", 1), Map.of())) {
+			InvocationContext refused = reportDisplayClass(WINDOW, arguments);
+			assertEquals(HttpServletResponse.SC_BAD_REQUEST, refused.getResponse().getStatus());
+			assertErrorCode(null, refused);
+			assertSame(DisplayClass.COMPACT, displayModel(WINDOW).getDisplayClass());
+		}
+	}
+
+	/**
+	 * A page whose window the session does not know, because the session was replaced, is told to load
+	 * itself again, after which it reports its display class to the new session.
+	 */
+	public void testReportDisplayClassToUnknownWindow() throws Exception {
+		_client.setExceptionsThrownOnErrorStatus(false);
+
+		InvocationContext unknown = reportDisplayClass(UNKNOWN_WINDOW, Map.of("displayClass", "COMPACT"));
+
+		assertEquals(HttpServletResponse.SC_BAD_REQUEST, unknown.getResponse().getStatus());
+		assertErrorCode(ReactServlet.ERROR_CODE_STALE_UI, unknown);
+	}
+
+	/**
+	 * The report of the display class is no step of a recorded script.
+	 */
+	public void testReportDisplayClassIsNotRecorded() throws Exception {
+		createWindow(WINDOW);
+		SSEUpdateQueue queue = ReactWindowRegistry.forSession(_session).getOrCreateQueue(WINDOW);
+		queue.getRecorder().start();
+
+		assertAccepted(reportDisplayClass(WINDOW, Map.of("displayClass", "COMPACT")));
+
+		assertEquals(List.of(), queue.getRecorder().steps());
+	}
+
+	/**
+	 * A control failing to follow the display class does not keep the window from having it; the
+	 * failure is in the answer, without error status.
+	 */
+	public void testFailureFollowingDisplayClass() throws Exception {
+		createWindow(WINDOW);
+		displayModel(WINDOW).addListener(DisplayClassModel.DISPLAY_CLASS, (sender, oldValue, newValue) -> {
+			throw new TopLogicException(ResKey.text("No presentation."));
+		});
+
+		InvocationContext failed = reportDisplayClass(WINDOW, Map.of("displayClass", "COMPACT"));
+
+		assertEquals(HttpServletResponse.SC_OK, failed.getResponse().getStatus());
+		assertEquals("{\"success\":false,\"error\":\"No presentation.\"}", failed.getServletResponse().getText());
+		assertSame(DisplayClass.COMPACT, displayModel(WINDOW).getDisplayClass());
+	}
+
+	private InvocationContext reportDisplayClass(String window, Map<String, Object> arguments) throws Exception {
+		return postCommand(window, "", "reportDisplayClass", arguments, false);
+	}
+
+	private static void assertAccepted(InvocationContext invocation) throws Exception {
+		assertEquals(HttpServletResponse.SC_OK, invocation.getResponse().getStatus());
+		assertEquals("{\"success\":true}", invocation.getServletResponse().getText());
+	}
+
+	private DisplayClassModel displayModel(String window) {
+		return DisplayClassModel.forSubSession(sessionContext().getSubSession(window));
+	}
+
+	/**
 	 * A command that fails is answered without error status, with the message the window shows.
 	 */
 	public void testFailureInAnswer() throws Exception {
@@ -394,7 +490,7 @@ public class TestCommandReply extends BasicTestCase {
 	 * server refuses for its size is not recorded.
 	 */
 	public void testUploadIsRecorded() throws Exception {
-		createWindow();
+		createWindow(WINDOW);
 		SSEUpdateQueue queue = ReactWindowRegistry.forSession(_session).getOrCreateQueue(WINDOW);
 		FieldModel files = new AbstractFieldModel(List.of());
 		ReactFileChipsControl field = new ReactFileChipsControl(
@@ -502,7 +598,7 @@ public class TestCommandReply extends BasicTestCase {
 	 * displays a control in it whose commands are answered by the given handler.
 	 */
 	private void displayWindow(Function<Map<String, Object>, DataObject> handler) {
-		createWindow();
+		createWindow(WINDOW);
 		ReactCommandTarget control = new ReactCommandTarget() {
 			@Override
 			public String getID() {
@@ -521,17 +617,17 @@ public class TestCommandReply extends BasicTestCase {
 	 * Creates the window with its subsession and model scope, as rendering its page does, without
 	 * displaying a control in it.
 	 */
-	private void createWindow() {
+	private void createWindow(String window) {
 		TLSessionContext sessionContext = sessionContext();
 		ReactWindowRegistry registry = ReactWindowRegistry.forSession(_session);
 		KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
 		TLContext subSession = new TLContext();
 		subSession.setSessionContext(sessionContext);
-		sessionContext.setIfAbsent(WINDOW, subSession);
+		sessionContext.setIfAbsent(window, subSession);
 		subSession.updateSessionRevision(kb.getHistoryManager(), ((UpdateChainView) kb.getUpdateChain()).current());
-		registry.getOrCreateQueue(WINDOW).setWindowContext(WINDOW, sessionContext, registry);
-		ThreadContextManager.inContext(sessionContext.getSubSession(WINDOW),
-			() -> registry.getOrCreateModelScope(WINDOW));
+		registry.getOrCreateQueue(window).setWindowContext(window, sessionContext, registry);
+		ThreadContextManager.inContext(sessionContext.getSubSession(window),
+			() -> registry.getOrCreateModelScope(window));
 	}
 
 	private TLSessionContext sessionContext() {

@@ -1,7 +1,7 @@
 # Vertrag: AppShell
 
-Der Rahmen einer Anwendung: Kopf, systemweite Hinweise, Inhalt, Fuß, Snackbar. Er misst als einziger, ob der
-Bildschirm schmal ist. TopLogic garantiert Landmarken und Verhalten, nicht das Aussehen.
+Der Rahmen einer Anwendung: Kopf, systemweite Hinweise, Inhalt, Fuß, Snackbar. TopLogic garantiert Landmarken
+und Verhalten, nicht das Aussehen.
 
 ## Zustand
 
@@ -15,17 +15,12 @@ Das Control ist `TLAppShell` (`ReactAppShellControl`).
 | `footer` | Kind, optional | Fuß, meist die BottomBar |
 | `snackbar` | Kind | Meldungsdienst |
 
-## Aktionen
-
-| Aktion | Wann |
-|---|---|
-| `reportDisplayClass` | beim Start und bei jedem Wechsel über den Breakpoint: `COMPACT` oder `REGULAR` |
-
 ## Verhalten
 
 - Der Breakpoint (768 px Fensterbreite) steht an einer Stelle der Brücke (`useDisplayClass`). Die Darstellungsklasse
   ist eine Eigenschaft des Browserfensters: Shell, Dialoge neben der Shell, Portale und Tooltips sehen dieselbe. Die
-  Shell meldet sie dem Server und setzt `data-tl-display` an ihrer Wurzel.
+  Brücke meldet sie dem Server für jedes Fenster, auch ohne Shell; die Shell setzt nur `data-tl-display` an ihrer
+  Wurzel.
 - Der Inhalt ist das Landmark `<main>`.
 
 ## Tokens

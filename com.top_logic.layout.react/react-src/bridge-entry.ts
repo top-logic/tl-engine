@@ -327,6 +327,10 @@ initSelfCloseNotification();
 import { initRouteSync } from './bridge/route-sync';
 initRouteSync();
 
+// Report the display class of the window (compact or regular) to the server.
+import { initDisplayClassReport } from './bridge/display-class-report';
+initDisplayClassReport();
+
 // Initialize per-window tooltip host (delegate handler + popover portal root).
 import { initTooltipHost } from './bridge/tooltip-host';
 if (document.readyState === 'loading') {

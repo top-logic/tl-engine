@@ -5,8 +5,8 @@ import React, { createContext, useContext, useSyncExternalStore } from 'react';
  *
  * <p>It is a property of the browser window, not of a component: every component of the window sees the same
  * class - the controls in the app shell, the dialogs the dialog manager shows beside the shell, and the content of
- * a portal or of the tooltip host. This module is the one place the breakpoint stands; the app shell reports the
- * class to the server and marks its root with it (data-tl-display).</p>
+ * a portal or of the tooltip host. This module is the one place the breakpoint stands; the page reports the class
+ * to the server (display-class-report.ts), and the app shell marks its root with it (data-tl-display).</p>
  */
 export type DisplayClass = 'compact' | 'regular';
 
@@ -30,7 +30,11 @@ function query(): MediaQueryList | null {
   return typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia(QUERY) : null;
 }
 
-function subscribe(onChange: () => void): () => void {
+/**
+ * Calls the given listener whenever the browser window crosses the breakpoint, until the returned function is
+ * called.
+ */
+export function subscribeWindowDisplayClass(onChange: () => void): () => void {
   const list = query();
   if (list == null) {
     return () => {};
@@ -40,7 +44,7 @@ function subscribe(onChange: () => void): () => void {
 }
 
 /** The display class of the browser window, as it is now. */
-function windowDisplayClass(): DisplayClass {
+export function windowDisplayClass(): DisplayClass {
   return query()?.matches ? 'compact' : 'regular';
 }
 
@@ -50,6 +54,7 @@ function windowDisplayClass(): DisplayClass {
  */
 export function useDisplayClass(): DisplayClass {
   const fixed = useContext(DisplayClassContext);
-  const measured = useSyncExternalStore(subscribe, windowDisplayClass, () => 'regular' as DisplayClass);
+  const measured = useSyncExternalStore(subscribeWindowDisplayClass, windowDisplayClass,
+    () => 'regular' as DisplayClass);
   return fixed ?? measured;
 }

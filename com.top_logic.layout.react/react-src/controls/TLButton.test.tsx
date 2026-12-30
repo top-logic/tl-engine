@@ -75,7 +75,12 @@ function mountButton(state: Record<string, unknown> = {}, component = 'TLButton'
       // Translations requested before the mount are sent once the mount makes the context path known.
       return Promise.resolve(new Response('{}', { status: 200 }));
     }
-    sent.push(JSON.parse(String(init?.body ?? '{}')).command);
+    const { controlId, command } = JSON.parse(String(init?.body ?? '{}'));
+    if (controlId === '') {
+      // The page reports its display class with the first mount.
+      return Promise.resolve(new Response('{"success":true}', { status: 200 }));
+    }
+    sent.push(command);
     return new Promise<Response>((resolve) => {
       answers.push(() => resolve(new Response('{"success":true}', { status: 200 })));
     });

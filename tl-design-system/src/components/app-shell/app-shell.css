@@ -1,5 +1,5 @@
 /* AppShell — Spec 2026-10-16 Welle 4b §3. Der Rahmen der Anwendung: Kopf, Hinweise, Inhalt (main), Fuß. Den Breakpoint
-   misst nur TLAppShell (matchMedia) und setzt data-tl-display="compact" | "regular" an dieser Wurzel; keine
+   misst nur die Brücke (useDisplayClass); TLAppShell setzt data-tl-display="compact" | "regular" an dieser Wurzel. Keine
    Komponentendatei enthält eine Breiten-Media-Query (navigation.test.mjs). Eine Regel für schmale Bildschirme liest
    [data-tl-display~="compact"]. */
 

@@ -15,6 +15,7 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.layout.view.ViewContext;
+import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.Supplies;
 import com.top_logic.layout.view.security.CommandAccess;
@@ -142,7 +143,19 @@ public class ViewExecutabilityRules {
 	 *        The build-time context of the command.
 	 */
 	public static ViewExecutabilityRule build(ViewCommand.Config config, String trigger, ViewContext context) {
-		ActionScope triggerScope = trigger == null ? ActionScope.NONE : ActionScope.single(trigger);
+		return build(config, ActionScope.ofTrigger(trigger), context);
+	}
+
+	/**
+	 * Builds the combined rule of a command run by a trigger that may supply several values, see
+	 * {@link #build(ViewCommand.Config, String, ViewContext)}.
+	 *
+	 * @param triggerScope
+	 *        The scope the trigger supplies, see
+	 *        {@link CommandArguments#of(ViewCommand.Config, ActionScope)}.
+	 */
+	public static ViewExecutabilityRule build(ViewCommand.Config config, ActionScope triggerScope,
+			ViewContext context) {
 		ActionScope scope = config.ruleScope(triggerScope);
 		ViewExecutabilityRule access = CommandAccess.create(config, scope, context);
 		ViewExecutabilityRule configured = build(config.getExecutability(), context, scope);
@@ -189,7 +202,8 @@ public class ViewExecutabilityRules {
 	 * The property declares the supplied value with {@link Supplies}: its default name, and the
 	 * property of the element renaming it, looked up like for an {@link InputScript} (see
 	 * {@link InputScript#suppliedName(ConfigurationItem, Supplies)}). The supplied value is the
-	 * default argument.
+	 * default argument. The rules of an {@link InputExecutabilityConfig} see its
+	 * {@link InputExecutabilityConfig#getInputs() inputs} before it.
 	 * </p>
 	 *
 	 * @param holder
@@ -208,7 +222,10 @@ public class ViewExecutabilityRules {
 		if (supplies.isEmpty()) {
 			return ActionScope.NONE;
 		}
-		List<String> names = new ArrayList<>(supplies.size());
+		List<String> names = new ArrayList<>();
+		if (holder instanceof InputExecutabilityConfig config) {
+			names.addAll(InputRef.names(config.getInputs()));
+		}
 		for (Supplies supplied : supplies) {
 			names.add(InputScript.suppliedName(holder, supplied));
 		}

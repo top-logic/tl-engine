@@ -1134,6 +1134,8 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		TableExportCommand.Config export = config.getExport();
 		_export = export == null ? null : TableExportCommand.forTable(context, export);
 
+		DragSourceBinding.check(context, config.getDrag(), TableDragConfig.ROW_EXECUTABILITY);
+
 		_rowEditable = RowFunction.compile(context, config, Config.ROW_EDITABLE, SearchExpression::isTrue);
 		_selectable = RowFunction.selectable(context, config, Config.SELECTABLE);
 

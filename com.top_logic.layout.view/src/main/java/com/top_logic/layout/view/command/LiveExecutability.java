@@ -6,6 +6,7 @@
 package com.top_logic.layout.view.command;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -13,7 +14,7 @@ import java.util.Set;
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.view.ViewContext;
-import com.top_logic.layout.view.channel.InputRef;
+import com.top_logic.layout.view.channel.ChannelInputs;
 import com.top_logic.layout.view.channel.DeletedObjects;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.model.ChannelObjectObserver;
@@ -132,29 +133,48 @@ public class LiveExecutability {
 	/**
 	 * Creates the {@link LiveExecutability} an {@link InputExecutabilityConfig} declares: its rules
 	 * {@link ViewExecutabilityRules#build(List, ViewContext, ActionScope) built} for the given
-	 * context, applied to the value of its input under the input's name, followed together with its
+	 * context, applied to the values of its inputs under their names, followed together with its
 	 * observed types.
 	 *
 	 * @param config
-	 *        The declaration of the rules, their input and their observed types.
+	 *        The declaration of the rules, their inputs and their observed types.
 	 * @param context
-	 *        The build-time context the rules are bound to and the input channel is resolved in.
+	 *        The build-time context the rules are bound to and the input channels are resolved in.
 	 * @param onChange
 	 *        Run while attached whenever the rules may answer differently than before.
 	 */
 	public static LiveExecutability create(InputExecutabilityConfig config, ViewContext context,
 			Runnable onChange) {
 		CommandArguments arguments = InputExecutabilityConfig.arguments(config);
-		List<ViewChannel> channels = new ArrayList<>();
-		for (InputRef input : arguments.getInputs()) {
-			channels.add(context.resolveChannel(input.getChannel()));
-		}
-		return new LiveExecutability(
-			ViewExecutabilityRules.build(config.getExecutability(), context, arguments.scope()),
-			arguments,
-			channels,
-			ObservedTypes.resolve(config.getObservedTypes()),
-			onChange);
+		return create(config, ViewExecutabilityRules.build(config.getExecutability(), context, arguments.scope()),
+			arguments, context, onChange);
+	}
+
+	/**
+	 * Creates the {@link LiveExecutability} of the rules an {@link InputExecutabilityConfig} declares
+	 * for a single item - a row to drag, a node to drop onto: {@link #getState(Object)} decides for
+	 * the given item, beside the current values of the inputs.
+	 *
+	 * @param config
+	 *        See {@link #create(InputExecutabilityConfig, ViewContext, Runnable)}.
+	 * @param property
+	 *        The name of the property holding the rules, which declares the name of the item, see
+	 *        {@link ViewExecutabilityRules#scope(com.top_logic.basic.config.ConfigurationItem, String)}.
+	 * @param context
+	 *        See {@link #create(InputExecutabilityConfig, ViewContext, Runnable)}.
+	 * @param onChange
+	 *        Run while attached whenever the rules may answer differently for any item.
+	 */
+	public static LiveExecutability createForItems(InputExecutabilityConfig config, String property,
+			ViewContext context, Runnable onChange) {
+		return create(config, ViewExecutabilityRules.build(config, property, context),
+			InputExecutabilityConfig.itemArguments(config, property), context, onChange);
+	}
+
+	private static LiveExecutability create(InputExecutabilityConfig config, ViewExecutabilityRule rule,
+			CommandArguments arguments, ViewContext context, Runnable onChange) {
+		return new LiveExecutability(rule, arguments, ChannelInputs.resolve(context, config.getInputs()),
+			ObservedTypes.resolve(config.getObservedTypes()), onChange);
 	}
 
 	/**
@@ -282,10 +302,13 @@ public class LiveExecutability {
 	 * @param main
 	 *        See {@link #getState(Object)}.
 	 * @param parameterValues
-	 *        The values of the {@link CommandArguments#getParameters() parameters} by name.
+	 *        The values of the {@link CommandArguments#getParameters() parameters} by name; the rule
+	 *        sees them without the objects deleted meanwhile, too.
 	 */
 	public ExecutableState getState(Object main, Map<String, ?> parameterValues) {
-		return _rule.isExecutableFor(arguments(DeletedObjects.withoutDeleted(main), parameterValues));
+		Map<String, Object> existing = new HashMap<>();
+		parameterValues.forEach((name, value) -> existing.put(name, DeletedObjects.withoutDeleted(value)));
+		return _rule.isExecutableFor(arguments(DeletedObjects.withoutDeleted(main), existing));
 	}
 
 	/**

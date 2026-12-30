@@ -236,6 +236,21 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 ERROR_WRITE_RESOURCE_FAILED__PATH;
 
 	/**
+	 * @en The arguments for "{0}" must be a map from the names of parameters to values, but are: {1}
+	 *
+	 * @see ElementArguments
+	 */
+	public static ResKey2 ERROR_ARGUMENTS_NOT_A_MAP__HANDLERS_VALUE;
+
+	/**
+	 * @en The argument "{0}" is no parameter of "{1}". Declared parameters: {2}. Declare the missing
+	 *     name with the attribute "parameters".
+	 *
+	 * @see ElementArguments
+	 */
+	public static ResKey3 ERROR_UNKNOWN_ARGUMENT__NAME_HANDLERS_PARAMETERS;
+
+	/**
 	 * @en Conflicting changes
 	 */
 	public static ResKey REVERT_CONFLICTS_TITLE;

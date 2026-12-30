@@ -12,6 +12,8 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.config.container.ConfigPart;
 import com.top_logic.layout.view.channel.Supplies;
+import com.top_logic.layout.view.channel.WithParameters;
+import com.top_logic.layout.view.command.ClickHandlerConfig;
 
 /**
  * Configuration for a named tooltip provider.
@@ -22,7 +24,7 @@ import com.top_logic.layout.view.channel.Supplies;
  * is evaluated for the metadata object of the data point and returns an HTML string.
  * </p>
  */
-public interface TooltipProviderConfig extends ConfigPart {
+public interface TooltipProviderConfig extends ConfigPart, WithParameters {
 
 	/** Configuration name for {@link #getName()}. */
 	String NAME = "name";
@@ -49,7 +51,9 @@ public interface TooltipProviderConfig extends ConfigPart {
 	 * <p>
 	 * The expression sees the values of the {@link ChartElement.Config#getInputs() inputs} of the
 	 * chart as variables named after their channels, or by their {@code as} names, and the metadata
-	 * object of the data point as the variable named by {@link #getAs() as}:
+	 * object of the data point as the variable named by {@link #getAs() as}. The
+	 * {@link #getParameters() parameters} are variables holding the further values the chart script
+	 * attaches to the data point in the {@value ChartConfigExtractor#ARGUMENTS} of its dataset:
 	 * </p>
 	 *
 	 * <pre>

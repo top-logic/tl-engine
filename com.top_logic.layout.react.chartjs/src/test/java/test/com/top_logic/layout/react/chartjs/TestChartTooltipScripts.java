@@ -18,6 +18,8 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
 
+import com.top_logic.basic.BufferingProtocol;
+import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.ConfigurationReader;
@@ -82,6 +84,55 @@ public class TestChartTooltipScripts extends BasicTestCase {
 
 		factor.set("y");
 		assertEquals("The tooltip sees the current value of the input.", "y/n", tooltip(control, 1));
+	}
+
+	/**
+	 * Tests that a tooltip script sees the values attached to the data point as variables named by
+	 * its parameters, in the editor and at runtime.
+	 */
+	public void testTooltipParameters() throws Exception {
+		ChartElement.Config chart = parse("<chart inputs='factor as f' data=\"{'type': 'bar', 'data': {"
+			+ "'labels': ['a', 'b'], 'datasets': [{'data': [1, 2], 'metadata': ['m', 'n'],"
+			+ " 'arguments': [{'month': 'May'}], 'tooltip': 'named'}]}}\">"
+			+ "<tooltips><tooltip name='named' parameters='month' expr=\"$f + ':' + $month + ':' + $element\"/>"
+			+ "</tooltips></chart>");
+		assertScope(List.of("f", "month", TooltipProviderConfig.DEFAULT_AS), chart.getTooltips().get(0),
+			TooltipProviderConfig.EXPR);
+
+		ViewContext context = new DefaultViewContext(
+			new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test")));
+		DefaultViewChannel factor = new DefaultViewChannel("factor");
+		context.registerChannel("factor", factor);
+		factor.set("x");
+		DefaultInstantiationContext instantiation = new DefaultInstantiationContext(TestChartTooltipScripts.class);
+		ChartElement element = (ChartElement) instantiation.getInstance(chart);
+		instantiation.checkErrors();
+
+		assertEquals("x:May:m", tooltip((ReactChartJsControl) element.createControl(context), 0));
+	}
+
+	/**
+	 * Tests that a parameter named like another variable of the tooltip script is refused.
+	 */
+	public void testTooltipNameClash() throws Exception {
+		assertTooltipError("parameters='f'", "f");
+		assertTooltipError("parameters='element'", "element");
+		assertTooltipError("as='point' parameters='point'", "point");
+		assertTooltipError("parameters='month, month'", "month");
+	}
+
+	private static void assertTooltipError(String attributes, String name) throws Exception {
+		ChartElement.Config chart = parse("<chart inputs='factor as f' data=\"null\"><tooltips>"
+			+ "<tooltip name='named' " + attributes + " expr=\"'x'\"/></tooltips></chart>");
+		BufferingProtocol log = new BufferingProtocol();
+		try {
+			new DefaultInstantiationContext(log).getInstance(chart);
+		} catch (ConfigurationError ex) {
+			assertTrue(ex.getMessage(), ex.getMessage().contains(name));
+			return;
+		}
+		assertFalse("The name is used twice: " + attributes, log.getErrors().isEmpty());
+		assertTrue(log.getErrors().toString(), log.getErrors().get(0).contains(name));
 	}
 
 	private static Object tooltip(ReactChartJsControl control, int datasetIndex) {

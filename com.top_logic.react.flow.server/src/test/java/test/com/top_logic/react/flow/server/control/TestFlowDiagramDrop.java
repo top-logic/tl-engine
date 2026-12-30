@@ -166,7 +166,7 @@ public class TestFlowDiagramDrop extends TestCase {
 		names.set(0, FILE);
 		return new DropBinding.FileDrop(".pdf", true, signature, Map.of(), List.of(action),
 			() -> ExecutableState.EXECUTABLE, ViewExecutabilityRule.ALWAYS_EXECUTABLE,
-			arguments -> refused.test(arguments) ? REASON : null, names, null);
+			arguments -> refused.test(arguments) ? REASON : null, names, List::of);
 	}
 
 	/**

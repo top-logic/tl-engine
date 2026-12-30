@@ -15,9 +15,9 @@ import com.top_logic.layout.view.command.InputExecutabilityConfig;
  *
  * <p>
  * The {@link #getExecutability() executability} rules decide for the element as a whole over the
- * value of the {@link #getInput() input} channel, and are followed live: while they refuse, no item
- * can be dragged. Which single item may be dragged is decided by rules the element declares for its
- * kind of item.
+ * values of the {@link #getInputs() inputs}, and are followed live: while they refuse, no item can
+ * be dragged. Which single item may be dragged is decided by rules the element declares for its
+ * kind of item, which see the inputs as well.
  * </p>
  *
  * @see DragSourceBinding

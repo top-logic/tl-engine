@@ -5,7 +5,7 @@
  */
 package com.top_logic.layout.view.command;
 
-import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
@@ -57,7 +57,8 @@ public class ViewUploadCommandModel extends ViewCommandModel implements UploadCo
 	 */
 	public ViewUploadCommandModel(ViewContext context, UploadCommand command, UploadCommand.Config config,
 			ViewChannel inputChannel, ViewExecutabilityRule rule) {
-		this(context, command, config, inputChannel == null ? List.of() : List.of(inputChannel), null, rule);
+		this(context, command, config, inputChannel == null ? List.of() : List.of(inputChannel), ActionScope.NONE,
+			rule);
 	}
 
 	/**
@@ -73,19 +74,19 @@ public class ViewUploadCommandModel extends ViewCommandModel implements UploadCo
 	 * @param inputChannels
 	 *        The channels of the {@link UploadCommand.Config#getInputs() inputs}, in their order.
 	 * @param trigger
-	 *        The name of the value the trigger of the command supplies in addition to the file,
-	 *        {@code null} for a trigger supplying none.
+	 *        The scope the trigger of the command supplies in addition to the file,
+	 *        {@link ActionScope#NONE} for a trigger supplying nothing.
 	 * @param rule
 	 *        The rule of the command, built by
-	 *        {@link ViewExecutabilityRules#build(ViewCommand.Config, String, ViewContext)}, so that
+	 *        {@link ViewExecutabilityRules#build(ViewCommand.Config, ActionScope, ViewContext)}, so that
 	 *        its configured rules decide over the {@link UploadCommand.Config#ruleScope(ActionScope)
 	 *        inputs and the value of the trigger}.
 	 */
 	public ViewUploadCommandModel(ViewContext context, UploadCommand command, UploadCommand.Config config,
-			List<ViewChannel> inputChannels, String trigger, ViewExecutabilityRule rule) {
+			List<ViewChannel> inputChannels, ActionScope trigger, ViewExecutabilityRule rule) {
 		super(context, command, config, inputChannels, trigger, rule, null);
 		_uploadCommand = command;
-		_triggered = trigger != null;
+		_triggered = trigger.defaultName() != null;
 	}
 
 	@Override
@@ -104,7 +105,7 @@ public class ViewUploadCommandModel extends ViewCommandModel implements UploadCo
 	}
 
 	/**
-	 * Asks the user for the files, and processes those picked for the given value of the trigger.
+	 * Asks the user for the files, and processes those picked for the given values of the trigger.
 	 */
 	@Override
 	protected void runCommand(Object input, Map<String, ?> parameterValues) {
@@ -114,7 +115,7 @@ public class ViewUploadCommandModel extends ViewCommandModel implements UploadCo
 			if (displayed && !isAttached()) {
 				throw new TopLogicException(I18NConstants.ERROR_UPLOAD_NOT_DISPLAYED);
 			}
-			processFiles(main, files, onSettled);
+			processFiles(main, parameterValues, files, onSettled);
 		});
 	}
 
@@ -148,7 +149,7 @@ public class ViewUploadCommandModel extends ViewCommandModel implements UploadCo
 	 */
 	@Override
 	public void uploadFiles(ReactContext context, List<BinaryData> files, Runnable onSettled) {
-		processFiles(this::resolveInput, files, onSettled);
+		processFiles(this::resolveInput, Map.of(), files, onSettled);
 	}
 
 	/**
@@ -157,14 +158,24 @@ public class ViewUploadCommandModel extends ViewCommandModel implements UploadCo
 	 * @param main
 	 *        The value of the trigger, the first input without one; asked for the rules and for each
 	 *        file.
+	 * @param parameterValues
+	 *        The further values the trigger supplies, by name.
 	 */
-	private void processFiles(Supplier<Object> main, List<BinaryData> files, Runnable onSettled) {
-		ExecutableState state = executability(main.get());
+	private void processFiles(Supplier<Object> main, Map<String, ?> parameterValues, List<BinaryData> files,
+			Runnable onSettled) {
+		ExecutableState state = executability(main.get(), parameterValues);
 		if (!state.isExecutable()) {
 			throw CommandErrors.notExecutable(state);
 		}
 		String fileArgument = _uploadCommand.getArguments().mainName();
 		_uploadCommand.processFiles(getContext(), files,
-			file -> arguments(main.get(), Collections.singletonMap(fileArgument, file)), onSettled);
+			file -> arguments(main.get(), withFile(parameterValues, fileArgument, file)), onSettled);
+	}
+
+	private static Map<String, Object> withFile(Map<String, ?> parameterValues, String fileArgument,
+			BinaryData file) {
+		Map<String, Object> result = new HashMap<>(parameterValues);
+		result.put(fileArgument, file);
+		return result;
 	}
 }

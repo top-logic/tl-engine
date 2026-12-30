@@ -521,7 +521,7 @@ $nodes.isEmpty()
 												<drop
 													accept="modelType"
 													as="dropped"
-													input="diagramTypes as shown"
+													inputs="diagramTypes as shown"
 													target="diagram"
 												>
 													<refuse-if><![CDATA[{

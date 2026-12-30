@@ -134,15 +134,16 @@ public class CommandReference implements ViewCommand {
 	 *        The context of the element hosting the reference, in whose {@link CommandScope} the
 	 *        command is looked up.
 	 * @param trigger
-	 *        The name of the value the trigger at the place of the reference supplies, {@code null}
-	 *        for a trigger supplying none. The value is the main argument of the command, under the
-	 *        name the command itself gives its main argument.
+	 *        The scope the trigger at the place of the reference supplies, {@link ActionScope#NONE}
+	 *        for a trigger supplying nothing. The value of the trigger is the main argument of the
+	 *        command, under the name the command itself gives its main argument; the command knows
+	 *        nothing of further values.
 	 */
-	ViewCommandModel createModel(ViewContext context, String trigger) {
+	ViewCommandModel createModel(ViewContext context, ActionScope trigger) {
 		ViewCommandModel original = resolve(context);
 		ViewCommand.Config config = original.getConfig();
 		String mainArgument =
-			trigger == null ? null : new CommandArguments(config.getInputs(), null).mainName();
+			trigger.defaultName() == null ? null : new CommandArguments(config.getInputs(), null).mainName();
 		ViewCommandModel result = ViewCommandModel.forCommand(original.getContext(), original.getCommand(),
 			offered(original), mainArgument);
 		result.initOriginal(original);

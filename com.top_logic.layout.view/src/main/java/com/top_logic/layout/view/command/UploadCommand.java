@@ -183,11 +183,12 @@ public class UploadCommand implements ViewCommand {
 		/**
 		 * The configured rules decide over the {@link #getInputs() inputs} and the value of the
 		 * trigger alone: they decide whether files may be uploaded at all, before any file exists.
-		 * Their default argument is the value of the trigger, the first input without one.
+		 * Their default argument is the value of the trigger, the first input without one. Further
+		 * values the trigger supplies are arguments as well.
 		 */
 		@Override
 		default ActionScope ruleScope(ActionScope trigger) {
-			CommandArguments arguments = new CommandArguments(getInputs(), trigger.defaultName());
+			CommandArguments arguments = new CommandArguments(getInputs(), trigger, List.of(), null);
 			return arguments.getTrigger() == null ? arguments.inputScope() : arguments.scope();
 		}
 	}

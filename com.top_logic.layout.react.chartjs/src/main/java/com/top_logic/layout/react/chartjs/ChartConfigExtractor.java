@@ -6,11 +6,14 @@
 package com.top_logic.layout.react.chartjs;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import com.top_logic.layout.view.command.ElementArguments;
 import com.top_logic.model.TLObject;
 import com.top_logic.util.error.TopLogicException;
 
@@ -23,6 +26,8 @@ import com.top_logic.util.error.TopLogicException;
  * </p>
  * <ul>
  *   <li>{@code metadata} — array of arbitrary objects parallel to the data array</li>
+ *   <li>{@code arguments} — array of maps parallel to the data array, with further values for the
+ *   parameters of the handlers and the tooltip</li>
  *   <li>{@code onClick} — string referencing a configured click handler name</li>
  *   <li>{@code onLegendClick} — string referencing a configured click handler name</li>
  *   <li>{@code tooltip} — string referencing a configured tooltip provider name</li>
@@ -30,21 +35,35 @@ import com.top_logic.util.error.TopLogicException;
  *
  * <p>
  * After extraction, these keys are removed from the config. Any TLObject found
- * outside of {@code datasets[].metadata} causes a {@link TopLogicException}.
+ * outside of {@code datasets[].metadata} and {@code datasets[].arguments} causes a {@link TopLogicException}.
  * </p>
  */
 public class ChartConfigExtractor {
 
-	/** Keys extracted from datasets and removed before sending to client. */
-	private static final Set<String> DATASET_EXTRACT_KEYS =
-		Set.of("metadata", "onClick", "onLegendClick", "tooltip");
+	/** Key of a dataset: the objects of its data points. */
+	public static final String METADATA = "metadata";
 
-	private final Set<String> _configuredHandlers;
+	/** Key of a dataset: the further values of its data points, a map for each. */
+	public static final String ARGUMENTS = "arguments";
 
-	private final Set<String> _configuredTooltips;
+	/** Key of a dataset: the name of the handler of a click on a data point. */
+	public static final String ON_CLICK = "onClick";
+
+	/** Key of a dataset: the name of the handler of a click on the entry in the legend. */
+	public static final String ON_LEGEND_CLICK = "onLegendClick";
+
+	/** Key of a dataset: the name of the provider of its tooltips. */
+	public static final String TOOLTIP = "tooltip";
+
+	private final Map<String, List<String>> _configuredHandlers;
+
+	private final Map<String, List<String>> _configuredTooltips;
 
 	/** Extracted metadata: metadata[datasetIndex][dataIndex] -> arbitrary object. */
 	private final List<List<Object>> _metadata = new ArrayList<>();
+
+	/** Extracted arguments: arguments[datasetIndex][dataIndex] -> values by parameter name. */
+	private final List<List<Map<String, Object>>> _arguments = new ArrayList<>();
 
 	/** Extracted handler mapping: handlerMap[datasetIndex] -> { onClick, onLegendClick }. */
 	private final List<Map<String, String>> _handlerRefs = new ArrayList<>();
@@ -59,12 +78,13 @@ public class ChartConfigExtractor {
 	 * Creates a new extractor.
 	 *
 	 * @param configuredHandlers
-	 *        The names of the click handlers declared in the view configuration.
+	 *        The names of the click handlers declared in the view configuration, with their
+	 *        parameters.
 	 * @param configuredTooltips
-	 *        The tooltip provider names declared in the view configuration.
+	 *        The tooltip provider names declared in the view configuration, with their parameters.
 	 */
-	public ChartConfigExtractor(Set<String> configuredHandlers,
-			Set<String> configuredTooltips) {
+	public ChartConfigExtractor(Map<String, List<String>> configuredHandlers,
+			Map<String, List<String>> configuredTooltips) {
 		_configuredHandlers = configuredHandlers;
 		_configuredTooltips = configuredTooltips;
 	}
@@ -127,7 +147,7 @@ public class ChartConfigExtractor {
 
 		// Extract metadata.
 		List<Object> metadataList = new ArrayList<>();
-		Object metadata = dsMap.remove("metadata");
+		Object metadata = dsMap.remove(METADATA);
 		if (metadata instanceof List) {
 			for (Object item : (List<?>) metadata) {
 				metadataList.add(item);
@@ -137,30 +157,60 @@ public class ChartConfigExtractor {
 
 		// Extract handler references.
 		Map<String, String> handlers = new HashMap<>();
-		extractHandlerRef(dsMap, "onClick", handlers);
-		extractHandlerRef(dsMap, "onLegendClick", handlers);
+		extractHandlerRef(dsMap, ON_CLICK, handlers);
+		extractHandlerRef(dsMap, ON_LEGEND_CLICK, handlers);
 		_handlerRefs.add(handlers);
 
 		// Extract tooltip reference.
 		String tooltipRef = null;
-		Object tooltip = dsMap.remove("tooltip");
+		Object tooltip = dsMap.remove(TOOLTIP);
 		if (tooltip instanceof String) {
 			tooltipRef = (String) tooltip;
-			if (!_configuredTooltips.contains(tooltipRef)) {
+			if (!_configuredTooltips.containsKey(tooltipRef)) {
 				throw new TopLogicException(
 					I18NConstants.ERROR_UNKNOWN_TOOLTIP__NAME.fill(tooltipRef));
 			}
 		}
 		_tooltipRefs.add(tooltipRef);
 
+		_arguments.add(extractArguments(dsMap.remove(ARGUMENTS), handlers.values(), tooltipRef));
+
 		return dsMap;
+	}
+
+	/**
+	 * The arguments of the data points of a dataset, checked against the parameters of the handlers
+	 * and the tooltip the dataset refers to.
+	 */
+	private List<Map<String, Object>> extractArguments(Object arguments, Collection<String> handlerRefs,
+			String tooltipRef) {
+		if (arguments == null) {
+			return List.of();
+		}
+		if (!(arguments instanceof List<?> list)) {
+			throw new TopLogicException(I18NConstants.ERROR_ARGUMENTS_NOT_A_LIST__VALUE.fill(arguments));
+		}
+		Set<String> names = new LinkedHashSet<>(handlerRefs);
+		Set<String> parameters = new LinkedHashSet<>();
+		for (String handler : handlerRefs) {
+			parameters.addAll(_configuredHandlers.get(handler));
+		}
+		if (tooltipRef != null) {
+			names.add(tooltipRef);
+			parameters.addAll(_configuredTooltips.get(tooltipRef));
+		}
+		List<Map<String, Object>> result = new ArrayList<>(list.size());
+		for (Object entry : list) {
+			result.add(ElementArguments.check(entry, names, parameters));
+		}
+		return result;
 	}
 
 	private void extractHandlerRef(Map<String, Object> dsMap, String key, Map<String, String> handlers) {
 		Object ref = dsMap.remove(key);
 		if (ref instanceof String) {
 			String name = (String) ref;
-			if (!_configuredHandlers.contains(name)) {
+			if (!_configuredHandlers.containsKey(name)) {
 				throw new TopLogicException(
 					I18NConstants.ERROR_UNKNOWN_HANDLER__NAME.fill(name));
 			}
@@ -198,6 +248,14 @@ public class ChartConfigExtractor {
 		return _metadata;
 	}
 
+	/**
+	 * Arguments lookup: {@code arguments[datasetIndex][dataIndex]}, the values by the names of the
+	 * parameters. A dataset may have fewer entries than data points.
+	 */
+	public List<List<Map<String, Object>>> getArguments() {
+		return _arguments;
+	}
+
 	/** Handler references per dataset. */
 	public List<Map<String, String>> getHandlerRefs() {
 		return _handlerRefs;
@@ -217,8 +275,8 @@ public class ChartConfigExtractor {
 			Map<String, String> handlers = _handlerRefs.get(i);
 			String tooltip = i < _tooltipRefs.size() ? _tooltipRefs.get(i) : null;
 			dsInteractions.add(Map.of(
-				"clickable", handlers.containsKey("onClick"),
-				"legendClickable", handlers.containsKey("onLegendClick"),
+				"clickable", handlers.containsKey(ON_CLICK),
+				"legendClickable", handlers.containsKey(ON_LEGEND_CLICK),
 				"hasTooltip", tooltip != null
 			));
 		}

@@ -118,10 +118,10 @@ Every script of the view layer sees the values of its inputs (the `inputs` or `i
 | `<dynamic-steps>` `label`, `icon`, `auto-advance` | `step` | `step-as` on the dynamic steps |
 | `<html>` `<resource>` | `key` (the key of the requested resource) | — |
 | `<frame>` `<param>` `expr` / `reverse` | the parameter value, named like the parameter (`param` without a `name`) / `value` (the text of the URL) | `name` of the param |
-| chart `<tooltips>` `expr` | `element` (the data point) | `as` on the tooltip |
+| chart `<tooltips>` `expr` | `element` (the data point), and the `parameters` of the tooltip | `as` on the tooltip |
 | `<flow-diagram>` `createChart` | one variable per entry of `handlers`, named by its key | — |
 | display target `<bind expr>`, `label-expr` | `object` (the shown object) | — |
-| scripts of an action chain (`<execute-script>`, `<if>`, `<switch>`, `<confirm>`, `<notify>`, `<download>`, `<show-view>` binds, …) and the `refuse-if` of a `<drop>` | the arguments of the chain: the command's inputs or the value its trigger supplies (`row`, `node`, `value`, `link`, `element`, `file`, `objects` and `paths` with `target` / `parent` / `before` and the value of the drop's `input`), and inside follow-up actions `result` | see [named arguments](doc:view-layer/commands#a-command-is-a-chain-of-actions-over-named-arguments); `as` on the `<with-result>` of the action with the result, or on the `<on-cancel>` of a `<start-job>` |
+| scripts of an action chain (`<execute-script>`, `<if>`, `<switch>`, `<confirm>`, `<notify>`, `<download>`, `<show-view>` binds, …) and the `refuse-if` of a `<drop>` | the arguments of the chain: the command's inputs or the value its trigger supplies (`row`, `node`, `value`, `link`, `element`, `file`, `objects` and `paths` with `target` / `parent` / `before` and the values of the drop's `inputs`), and inside follow-up actions `result` | see [named arguments](doc:view-layer/commands#a-command-is-a-chain-of-actions-over-named-arguments); `as` on the `<with-result>` of the action with the result, or on the `<on-cancel>` of a `<start-job>` |
 | `<case>` `match` / `test` of a `<switch>` action | `value` (the switch value) | `as` on the switch |
 | `<start-job>` `function`; `ChunkedScriptJobBody` `init` / `elements`, `finish` / `<step>` | `job` beside the arguments / `job`, `state` / `job`, `state`, `chunk` | — |
 | executability rules (`<visible-if>`, `<disabled-if>`) of a command | the arguments of the command, as the chain sees them | as for the chain |

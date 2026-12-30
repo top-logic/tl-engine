@@ -8,7 +8,7 @@ package com.top_logic.layout.react.chartjs;
 import com.top_logic.layout.view.channel.InputValues;
 import com.top_logic.layout.view.channel.ItemFunction;
 import com.top_logic.layout.view.channel.InputFunction;
-import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -53,30 +53,57 @@ public class ReactChartJsControl extends ReactControl {
 
 	private final InputFunction _dataFun;
 
-	private final Map<String, ViewCommandModel> _handlers;
+	private final Map<String, Handler> _handlers;
 
-	private final Map<String, ItemFunction> _tooltips;
+	private final Map<String, Tooltip> _tooltips;
 
 	private final ResKey _noDataMessage;
 
 	/** The values of the inputs the chart was last evaluated with. */
 	private InputValues _inputValues = InputValues.NONE;
 
-	/** Atomic snapshot of per-render metadata, handler and tooltip references. */
+	/**
+	 * What a click on an element of the chart runs.
+	 *
+	 * @param command
+	 *        The command to run. Its main argument is the metadata object of the clicked element.
+	 * @param parameters
+	 *        The names of the further values of the data point the command uses.
+	 */
+	public record Handler(ViewCommandModel command, List<String> parameters) {
+		// Pure data.
+	}
+
+	/**
+	 * What computes the tooltips of data points.
+	 *
+	 * @param expr
+	 *        The function computing the tooltip from the metadata object of the data point.
+	 * @param parameters
+	 *        The names of the further values of the data point the function uses beside the inputs.
+	 */
+	public record Tooltip(ItemFunction expr, List<String> parameters) {
+		// Pure data.
+	}
+
+	/** Atomic snapshot of per-render metadata, arguments, handler and tooltip references. */
 	private volatile ChartDataSnapshot _snapshot = ChartDataSnapshot.EMPTY;
 
 	private static final class ChartDataSnapshot {
 		static final ChartDataSnapshot EMPTY = new ChartDataSnapshot(
-			Collections.emptyList(), Collections.emptyList(), Collections.emptyList());
+			List.of(), List.of(), List.of(), List.of());
 
 		final List<List<Object>> _metadata;
+		final List<List<Map<String, Object>>> _arguments;
 		final List<Map<String, String>> _handlerRefs;
 		final List<String> _tooltipRefs;
 
 		ChartDataSnapshot(List<List<Object>> metadata,
+				List<List<Map<String, Object>>> arguments,
 				List<Map<String, String>> handlerRefs,
 				List<String> tooltipRefs) {
 			_metadata = metadata;
+			_arguments = arguments;
 			_handlerRefs = handlerRefs;
 			_tooltipRefs = tooltipRefs;
 		}
@@ -90,11 +117,9 @@ public class ReactChartJsControl extends ReactControl {
 	 * @param dataFun
 	 *        Compiled TL-Script expression producing the chart configuration.
 	 * @param handlers
-	 *        The commands run by a click, keyed by the name of their handler. The main argument is the
-	 *        metadata object of the clicked element.
+	 *        The commands run by a click, keyed by the name of their handler.
 	 * @param tooltips
-	 *        Named tooltip expressions keyed by name, each taking the input values followed by the
-	 *        metadata object of the data point.
+	 *        The functions computing tooltips, keyed by name.
 	 * @param zoomEnabled
 	 *        Whether zoom/pan interaction is enabled.
 	 * @param cssClass
@@ -105,7 +130,7 @@ public class ReactChartJsControl extends ReactControl {
 	 *        The initial input channel values to evaluate the data function with.
 	 */
 	public ReactChartJsControl(ReactContext context, InputFunction dataFun,
-			Map<String, ViewCommandModel> handlers, Map<String, ItemFunction> tooltips,
+			Map<String, Handler> handlers, Map<String, Tooltip> tooltips,
 			boolean zoomEnabled, String cssClass, ResKey noDataMessage,
 			InputValues initialInputValues) {
 		super(context, null, "TLChart");
@@ -138,12 +163,16 @@ public class ReactChartJsControl extends ReactControl {
 		try {
 			Object rawConfig = _dataFun.compute(inputValues);
 
-			ChartConfigExtractor extractor =
-				new ChartConfigExtractor(_handlers.keySet(), _tooltips.keySet());
+			Map<String, List<String>> handlers = new HashMap<>();
+			_handlers.forEach((name, handler) -> handlers.put(name, handler.parameters()));
+			Map<String, List<String>> tooltips = new HashMap<>();
+			_tooltips.forEach((name, tooltip) -> tooltips.put(name, tooltip.parameters()));
+			ChartConfigExtractor extractor = new ChartConfigExtractor(handlers, tooltips);
 			extractor.extract(rawConfig);
 
 			_snapshot = new ChartDataSnapshot(
 				extractor.getMetadata(),
+				extractor.getArguments(),
 				extractor.getHandlerRefs(),
 				extractor.getTooltipRefs());
 
@@ -165,7 +194,8 @@ public class ReactChartJsControl extends ReactControl {
 	 *
 	 * <p>
 	 * A click asks for the command explicitly: a command its rules reject is refused with the reason,
-	 * see {@link ViewCommandModel#execute(Object)}.
+	 * see {@link ViewCommandModel#execute(Object, Map)}. The command receives the metadata object of the
+	 * clicked element, and the arguments the chart script attached to it as values of its parameters.
 	 * </p>
 	 *
 	 * @param arguments
@@ -178,7 +208,7 @@ public class ReactChartJsControl extends ReactControl {
 		int index = ((Number) arguments.get("index")).intValue();
 		String zone = (String) arguments.get("zone");
 
-		String handlerKey = "legend".equals(zone) ? "onLegendClick" : "onClick";
+		String handlerKey = "legend".equals(zone) ? ChartConfigExtractor.ON_LEGEND_CLICK : ChartConfigExtractor.ON_CLICK;
 
 		ChartDataSnapshot snapshot = _snapshot;
 		if (datasetIndex < 0 || datasetIndex >= snapshot._handlerRefs.size()) {
@@ -191,12 +221,13 @@ public class ReactChartJsControl extends ReactControl {
 			return;
 		}
 
-		ViewCommandModel command = _handlers.get(handlerName);
-		if (command == null) {
+		Handler handler = _handlers.get(handlerName);
+		if (handler == null) {
 			return;
 		}
 
-		command.execute(resolveMetadata(snapshot, datasetIndex, index));
+		handler.command().execute(resolveMetadata(snapshot, datasetIndex, index),
+			resolveArguments(snapshot, datasetIndex, index));
 	}
 
 	/**
@@ -225,15 +256,18 @@ public class ReactChartJsControl extends ReactControl {
 			return;
 		}
 
-		ItemFunction tooltipExpr = _tooltips.get(tooltipName);
-		if (tooltipExpr == null) {
+		Tooltip tooltip = _tooltips.get(tooltipName);
+		if (tooltip == null) {
 			return;
 		}
 
 		Object targetObject = resolveMetadata(snapshot, datasetIndex, index);
 
+		InputValues values =
+			_inputValues.with(tooltip.parameters(), resolveArguments(snapshot, datasetIndex, index));
+
 		Object html =
-			ReadDenied.orElseGet(() -> tooltipExpr.apply(_inputValues, targetObject), MaskedValues::placeholder);
+			ReadDenied.orElseGet(() -> tooltip.expr().apply(values, targetObject), MaskedValues::placeholder);
 		if (html != null) {
 			putState(TOOLTIP_CONTENT, Map.of(
 				"html", html.toString(),
@@ -241,6 +275,11 @@ public class ReactChartJsControl extends ReactControl {
 				"index", index
 			));
 		}
+	}
+
+	private static Map<String, Object> resolveArguments(ChartDataSnapshot snapshot, int datasetIndex, int dataIndex) {
+		List<Map<String, Object>> arguments = snapshot._arguments.get(datasetIndex);
+		return dataIndex < 0 || dataIndex >= arguments.size() ? Map.of() : arguments.get(dataIndex);
 	}
 
 	private Object resolveMetadata(ChartDataSnapshot snapshot, int datasetIndex, int dataIndex) {

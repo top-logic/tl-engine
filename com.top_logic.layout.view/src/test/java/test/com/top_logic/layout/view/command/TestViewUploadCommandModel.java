@@ -52,10 +52,12 @@ import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.ActionArguments;
+import com.top_logic.layout.view.command.ActionScope;
 import com.top_logic.layout.view.command.DisabledIf;
 import com.top_logic.layout.view.command.UploadCommand;
 import com.top_logic.layout.view.command.ViewAction;
 import com.top_logic.layout.view.command.ViewCommandModel;
+import com.top_logic.layout.view.command.ViewCommands;
 import com.top_logic.layout.view.command.ViewExecutabilityRule;
 import com.top_logic.layout.view.command.ViewExecutabilityRules;
 import com.top_logic.layout.view.command.ViewUploadCommandModel;
@@ -354,6 +356,37 @@ public class TestViewUploadCommandModel extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * Tests that the further values a trigger supplies are arguments of the rules, when the files are
+	 * requested and when they arrive, and of the actions beside the file.
+	 */
+	public void testTriggerParameters() throws Exception {
+		DefaultViewContext context = new DefaultViewContext(reactContext(sink()));
+		ViewUploadCommandModel model = model(context,
+			"<upload-command>"
+				+ "<executability><disabled-if expr=\"$month != 'May'\"/></executability>"
+				+ PROBE
+				+ "</upload-command>",
+			ActionScope.of(List.of("row", "month"), "row"));
+
+		assertFalse(model.executability("r").isExecutable());
+		assertTrue(model.executability("r", Map.of("month", "May")).isExecutable());
+
+		FileRequest request;
+		try (FileRequest.Collector collector = new FileRequest.Collector()) {
+			model.execute("r", Map.of("month", "May"));
+			request = collector.getRequest();
+		}
+		request.handleUpload(new DummyDisplayContext(),
+			List.of(new TextPart(UploadSupport.FILE_PART, OTHER_FILE, "content")));
+
+		assertEquals(1, ArgumentsProbe.SEEN.size());
+		ActionArguments seen = ArgumentsProbe.SEEN.get(0);
+		assertEquals("r", seen.get("row"));
+		assertEquals("May", seen.get("month"));
+		assertEquals(OTHER_FILE, ((BinaryData) seen.value()).getName());
+	}
+
+	/**
 	 * Tests that executing the command where no browser can open a file chooser fails.
 	 */
 	public void testExecutionWithoutUser() throws Exception {
@@ -413,15 +446,21 @@ public class TestViewUploadCommandModel extends AbstractModelAccessTest {
 	 */
 	private static ViewUploadCommandModel model(DefaultViewContext context, String xml)
 			throws ConfigurationException {
-		return model(context, xml, null);
+		return model(context, xml, ActionScope.NONE);
 	}
 
 	/** The model of the given command, run by a trigger supplying a value of the given name. */
 	private static ViewUploadCommandModel model(DefaultViewContext context, String xml, String trigger)
 			throws ConfigurationException {
+		return model(context, xml, ActionScope.single(trigger));
+	}
+
+	/** The model of the given command, run by a trigger supplying the given scope. */
+	private static ViewUploadCommandModel model(DefaultViewContext context, String xml, ActionScope trigger)
+			throws ConfigurationException {
 		DefaultInstantiationContext instantiation = new DefaultInstantiationContext(TestViewUploadCommandModel.class);
 		UploadCommand.Config config = parse(instantiation, xml);
-		UploadCommand command = (UploadCommand) instantiation.getInstance(config);
+		UploadCommand command = (UploadCommand) ViewCommands.instantiate(instantiation, config, trigger);
 		instantiation.checkErrors();
 		ViewCommandModel model = ViewCommandModel.forCommand(context, command, config, trigger);
 		assertTrue(model instanceof ViewUploadCommandModel);

@@ -27,6 +27,8 @@ import com.top_logic.model.search.script.ScriptEnvironment;
  * {@value CommaSeparatedInputRefs#AS} name. A configuration without inputs of its own, a part of an
  * element, sees the inputs of the element containing it, see
  * {@link InputScript#inputs(ConfigurationItem, PropertyDescriptor)} and {@link InputsOf},</li>
+ * <li>the {@link WithParameters#getParameters() parameters} of the configuration holding the
+ * function, if it has some,</li>
  * <li>the values the element supplies on each call, the other arguments of the function. Each is
  * named like its parameter, or as the {@link Supplies} annotations of the property declare, which
  * name the arguments in their order.</li>
@@ -45,7 +47,9 @@ public class InputEnvironment implements EnvironmentBinding {
 
 	@Override
 	public List<String> environmentNames(ConfigurationItem holder, PropertyDescriptor property) {
-		return InputRef.names(InputScript.inputs(holder, property));
+		List<String> result = InputRef.names(InputScript.inputs(holder, property));
+		result.addAll(InputScript.parameters(holder));
+		return result;
 	}
 
 	@Override
@@ -53,10 +57,12 @@ public class InputEnvironment implements EnvironmentBinding {
 			List<String> declaredNames) {
 		if (InputScript.supplies(property).isEmpty()) {
 			InputScript.checkInputNames(InputScript.inputs(holder, property), declaredNames);
+			InputScript.checkParameterNames(holder, property, declaredNames);
 			return declaredNames;
 		}
 		List<String> result = InputScript.suppliedNames(holder, property, declaredNames);
 		InputScript.checkNames(holder, property);
+		InputScript.checkParameterNames(holder, property, result);
 		return result;
 	}
 

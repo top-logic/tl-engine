@@ -75,10 +75,10 @@ public interface DropOperation<T> {
 	List<String> names();
 
 	/**
-	 * The current value of the {@link DropOperationConfig#getInput() input} of the drop,
-	 * {@code null} for a drop without input.
+	 * The current values of the {@link DropOperationConfig#getInputs() inputs} of the drop, in their
+	 * order, asked anew on every use.
 	 */
-	Supplier<?> input();
+	Supplier<? extends List<?>> inputs();
 
 	/**
 	 * The value of the main argument for what is dropped.
@@ -133,13 +133,11 @@ public interface DropOperation<T> {
 	/**
 	 * The arguments the refusal function and the action chain see for the given drop at the given
 	 * location: those of {@link DropArguments#values(DropSignature, Object, List, DropLocation)},
-	 * followed by the value of the {@link #input() input}, if there is one.
+	 * followed by the values of the {@link #inputs() inputs}.
 	 */
 	default ActionArguments arguments(T dropped, DropLocation location) {
 		List<Object> values = DropArguments.values(signature(), mainArgument(dropped), items(dropped), location);
-		if (input() != null) {
-			values.add(input().get());
-		}
+		values.addAll(inputs().get());
 		return ActionArguments.of(names(), values, names().get(0));
 	}
 

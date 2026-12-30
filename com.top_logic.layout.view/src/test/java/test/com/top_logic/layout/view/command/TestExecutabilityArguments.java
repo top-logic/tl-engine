@@ -8,8 +8,10 @@ package test.com.top_logic.layout.view.command;
 import com.top_logic.layout.basic.ThemeImage;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodHandles.Lookup;
+import com.top_logic.basic.BufferingProtocol;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
+import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.Resources;
 import static test.com.top_logic.layout.view.command.TestConfiguredActionArguments.*;
 
@@ -38,6 +40,10 @@ import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.layout.form.values.edit.DefaultValueModel;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.channel.ChannelRef;
+import com.top_logic.layout.view.command.ClickHandlerConfig;
+import com.top_logic.layout.view.command.CommandReference;
+import com.top_logic.layout.view.command.DeclaredClickHandler;
+import com.top_logic.layout.view.command.ElementArguments;
 import com.top_logic.layout.view.command.ActionArguments;
 import com.top_logic.layout.view.command.ActionScope;
 import com.top_logic.layout.view.command.CommandArguments;
@@ -310,16 +316,108 @@ public class TestExecutabilityArguments extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * Tests that the parameters of a click handler are arguments of its command beside the command's
+	 * own ones: for the rules, the expressions and the actions, in the script editor as at runtime.
+	 */
+	public void testClickHandlerParameters() throws Exception {
+		DefaultViewContext context = context(Map.of(OTHER, "o"));
+		DefaultInstantiationContext instantiation = new DefaultInstantiationContext(TestExecutabilityArguments.class);
+		ClickHandlerConfig config = read(instantiation, "handler", ClickHandlerConfig.class,
+			"<handler name='open' as='bar' parameters='month, category'>"
+				+ "<action class='" + ParameterizedCommand.class.getName() + "' inputs='" + OTHER + "' tooltip-expr='$month'>"
+				+ "<executability><disabled-if expr=\"$month == 'locked'\"/></executability>"
+				+ PROBE
+				+ "</action></handler>");
+		ViewCommand.Config commandConfig = (ViewCommand.Config) config.getAction();
+		List<String> names = List.of(OTHER, "bar", "month", "category", ParameterizedCommand.PARAMETER);
+		assertEquals(names, editorVariables(commandConfig.getExecutability().get(0), DisabledIf.Config.EXPR));
+		assertEquals(names, editorVariables(commandConfig, ViewCommand.Config.TOOLTIP_EXPR));
+
+		DeclaredClickHandler handler = DeclaredClickHandler.compile(instantiation, config);
+		instantiation.checkErrors();
+		ViewCommandModel model = handler.createModel(context);
+		assertFalse(model.executability("x", Map.of("month", "locked")).isExecutable());
+
+		model.execute("x", Map.of("month", "May", ParameterizedCommand.PARAMETER, "t"));
+		ActionArguments seen = ArgumentsProbe.SEEN.get(0);
+		assertEquals(names, seen.names());
+		assertEquals("x", seen.value());
+		assertEquals("o", seen.get(OTHER));
+		assertEquals("May", seen.get("month"));
+		assertNull("A missing value is null.", seen.get("category"));
+		assertEquals("t", seen.get(ParameterizedCommand.PARAMETER));
+	}
+
+	/**
+	 * Tests that two values of the same name are a configuration error of a click handler, and so
+	 * are parameters for a command declared elsewhere.
+	 */
+	public void testClickHandlerErrors() throws Exception {
+		String command = "<action class='" + GenericViewCommand.class.getName() + "'/>";
+		assertHandlerErrors(0, "parameters='month'", command);
+		assertHandlerErrors(1, "parameters='element'", command);
+		assertHandlerErrors(1, "parameters='month, month'", command);
+		assertHandlerErrors(1, "as='month' parameters='month'", command);
+		assertHandlerErrors(1, "parameters='month'",
+			"<action class='" + GenericViewCommand.class.getName() + "' inputs='" + OTHER + " as month'/>");
+		assertHandlerErrors(1, "",
+			"<action class='" + GenericViewCommand.class.getName() + "' inputs='" + OTHER + " as element'/>");
+		assertHandlerErrors(1, "parameters='" + ParameterizedCommand.PARAMETER + "'",
+			"<action class='" + ParameterizedCommand.class.getName() + "'/>");
+
+		String reference = "<action class='" + CommandReference.class.getName() + "' name='open'/>";
+		assertHandlerErrors(0, "", reference);
+		assertHandlerErrors(1, "parameters='month'", reference);
+	}
+
+	private static void assertHandlerErrors(int expected, String attributes, String action)
+			throws ConfigurationException {
+		ClickHandlerConfig config = read(new DefaultInstantiationContext(TestExecutabilityArguments.class), "handler",
+			ClickHandlerConfig.class, "<handler name='open' " + attributes + ">" + action + "</handler>");
+		BufferingProtocol log = new BufferingProtocol();
+		DeclaredClickHandler.compile(new DefaultInstantiationContext(log), config);
+		assertEquals(attributes + ": " + log.getErrors(), expected, log.getErrors().size());
+		for (String error : log.getErrors()) {
+			assertTrue(error, error.contains("'open'"));
+		}
+	}
+
+	/**
+	 * Tests the arguments a script attaches to a part: a name no handler declares and a value that is
+	 * no map are refused, naming the handler.
+	 */
+	public void testElementArguments() {
+		assertEquals(Map.of(), ElementArguments.check(null, List.of("open"), List.of("month")));
+		Map<String, Object> month = Collections.singletonMap("month", null);
+		assertEquals(month, ElementArguments.check(month, List.of("open"), List.of("month", "category")));
+
+		assertArgumentsRefused(Map.of("year", 1), "open", "year", "month");
+		assertArgumentsRefused("May", "open", "May");
+	}
+
+	private static void assertArgumentsRefused(Object arguments, String... parts) {
+		try {
+			ElementArguments.check(arguments, List.of("open"), List.of("month"));
+			fail("The arguments are refused: " + arguments);
+		} catch (TopLogicException ex) {
+			String message = Resources.getInstance().getString(ex.getErrorKey());
+			for (String part : parts) {
+				assertTrue(message, message.contains(part));
+			}
+		}
+	}
+
+	/**
 	 * Tests that the rules of a drag see the dragged row under the name the table gives it, and the
-	 * rules of the drag as a whole the value of its input, in the script editor as at runtime.
+	 * rules of the drag as a whole the values of its inputs, in the script editor as at runtime.
 	 */
 	public void testDragRuleScope() throws Exception {
 		DefaultInstantiationContext instantiation = new DefaultInstantiationContext(TestExecutabilityArguments.class);
 		TableElement.Config table = read(instantiation, "table", TableElement.Config.class,
 			"<table row-as='ticket'>"
-				+ "<drag input='" + SELECTION + " as allowed'>"
+				+ "<drag inputs='" + SELECTION + " as allowed, " + OTHER + "'>"
 				+ "<executability><visible-if expr='$allowed'/></executability>"
-				+ "<row-executability><disabled-if expr=\"$ticket == 'locked'\"/></row-executability>"
+				+ "<row-executability><disabled-if expr=\"$ticket == 'locked' || $ticket == $" + OTHER + "\"/></row-executability>"
 				+ "</drag>"
 				+ "<drop target='row' target-as='goal'>"
 				+ "<target-executability><disabled-if expr=\"$goal == 'locked'\"/></target-executability>"
@@ -329,11 +427,11 @@ public class TestExecutabilityArguments extends AbstractModelAccessTest {
 		TableDragConfig drag = table.getDrag();
 
 		ActionScope rowScope = ViewExecutabilityRules.scope(drag, TableDragConfig.ROW_EXECUTABILITY);
-		assertEquals(List.of("ticket"), rowScope.names());
+		assertEquals(List.of("allowed", OTHER, "ticket"), rowScope.names());
 		assertEquals(rowScope.names(), editorVariables(drag.getRowExecutability().get(0), DisabledIf.Config.EXPR));
 
 		List<String> dragNames = InputExecutabilityConfig.arguments(drag).scope().names();
-		assertEquals(List.of("allowed"), dragNames);
+		assertEquals(List.of("allowed", OTHER), dragNames);
 		assertEquals(dragNames, editorVariables(drag.getExecutability().get(0), VisibleIf.Config.EXPR));
 
 		ViewExecutabilityRule rowRule =

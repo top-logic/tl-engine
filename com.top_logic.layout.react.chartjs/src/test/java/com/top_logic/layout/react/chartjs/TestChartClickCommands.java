@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.react.chartjs;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
@@ -102,6 +103,82 @@ public class TestChartClickCommands extends BasicTestCase {
 		}
 	}
 
+	/** The command, its rules and its other values see the values attached to the clicked data point. */
+	public void testParameters() throws Exception {
+		_factor.set("x");
+		String write = write("[$element, $" + FACTOR + ", $month, $category]");
+		click(chart(chartWith("parameters='month, category'", "[{'month': 'May'}]",
+			action("inputs='" + FACTOR + "'", "", write))));
+		assertEquals("A missing value is null.", Arrays.asList(POINT, "x", "May", null), _clicked.get());
+
+		for (String arguments : List.of("[]", "[null]", "null")) {
+			_clicked.set(null);
+			click(chart(chartWith("parameters='month, category'", arguments,
+				action("inputs='" + FACTOR + "'", "", write))));
+			assertEquals(arguments, Arrays.asList(POINT, "x", null, null), _clicked.get());
+		}
+	}
+
+	/** Each data point has its own arguments, and an object among them is not sent to the client. */
+	public void testArgumentsStayOnServer() throws Exception {
+		ReactChartJsControl chart = chart(chartWith("parameters='month'", "[{'month': 'secret'}]",
+			action("", "", write("$month"))));
+
+		assertFalse(chart.stateAsJSON(), chart.stateAsJSON().contains("secret"));
+		click(chart);
+		assertEquals("secret", _clicked.get());
+	}
+
+	/** A rule rejecting a value attached to the data point keeps the command from running. */
+	public void testRefusingRuleOverParameter() throws Exception {
+		String action = action("", "<executability><disabled-if expr=\"$month == 'May'\"/></executability>",
+			write("$month"));
+		ReactChartJsControl refusing = chart(chartWith("parameters='month'", "[{'month': 'May'}]", action));
+		try {
+			click(refusing);
+			fail("The rule rejects the month.");
+		} catch (TopLogicException ex) {
+			assertNull(_clicked.get());
+		}
+
+		click(chart(chartWith("parameters='month'", "[{'month': 'June'}]", action)));
+		assertEquals("June", _clicked.get());
+	}
+
+	/** The command continued after discarding unsaved changes sees the same parameters. */
+	public void testUnsavedChangesKeepParameters() throws Exception {
+		Unsaved form = new Unsaved();
+		_context.getDirtyChannel().updateState(form, true);
+		ReactChartJsControl chart = chart(chartWith("parameters='month'", "[{'month': 'May'}]",
+			action("check-dirty='SELF'", "", write("$month"))));
+		try {
+			click(chart);
+			fail("There are unsaved changes.");
+		} catch (ChannelVetoException ex) {
+			assertNull(_clicked.get());
+
+			_context.getDirtyChannel().updateState(form, false);
+			ex.getContinuation().run();
+			assertEquals("May", _clicked.get());
+		}
+	}
+
+	/** An argument no handler of the dataset declares is an error naming both. */
+	public void testUnknownArgument() throws Exception {
+		assertChartError(chartWith("parameters='month'", "[{'year': 1}]", action("", "", "")), "click", "year");
+		assertChartError(chartWith("", "[{'month': 1}]", action("", "", "")), "click", "month");
+		assertChartError(chartWith("parameters='month'", "[1]", action("", "", "")), "click");
+		assertChartError(chartWith("parameters='month'", "{'month': 1}", action("", "", "")), "month");
+	}
+
+	private void assertChartError(String xml, String... parts) throws Exception {
+		Object error = chart(xml).scriptingScalarState().get("error");
+		assertNotNull(xml, error);
+		for (String part : parts) {
+			assertTrue(error.toString(), error.toString().contains(part));
+		}
+	}
+
 	/** A command checking for unsaved changes does not run over them, but once they are discarded. */
 	public void testUnsavedChanges() throws Exception {
 		Unsaved form = new Unsaved();
@@ -137,8 +214,21 @@ public class TestChartClickCommands extends BasicTestCase {
 	}
 
 	private static String chartWith(String action) {
+		return chartWith("", "null", action);
+	}
+
+	/**
+	 * A chart with a single data point.
+	 *
+	 * @param attributes
+	 *        Further attributes of its click handler.
+	 * @param arguments
+	 *        The script computing the arguments of the dataset.
+	 */
+	private static String chartWith(String attributes, String arguments, String action) {
 		return "<chart data=\"{'type': 'bar', 'data': {'labels': ['a'], 'datasets': [{'data': [1], 'metadata': ['"
-			+ POINT + "'], 'onClick': 'click'}]}}\"><handlers><handler name='click'>" + action
+			+ POINT + "'], 'arguments': " + arguments + ", 'onClick': 'click'}]}}\"><handlers><handler name='click' "
+			+ attributes + ">" + action
 			+ "</handler></handlers></chart>";
 	}
 

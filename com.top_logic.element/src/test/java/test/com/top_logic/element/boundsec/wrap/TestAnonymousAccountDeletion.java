@@ -16,6 +16,7 @@ import test.com.top_logic.element.util.ElementWebTestSetup;
 
 import com.top_logic.base.security.device.TLSecurityDeviceManager;
 import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
@@ -33,7 +34,8 @@ public class TestAnonymousAccountDeletion extends BasicTestCase {
 
 	/**
 	 * Deleting the anonymous account is refused at commit with
-	 * {@link I18NConstants#ERROR_ANONYMOUS_ACCOUNT_CANNOT_BE_DELETED}.
+	 * {@link I18NConstants#ERROR_ANONYMOUS_ACCOUNT_CANNOT_BE_DELETED}. The refusal names the account,
+	 * since its representative group is deleted with it.
 	 */
 	public void testDeleteAnonymousAccountRefused() {
 		Person anonymous = PersonManager.getManager().getAnonymous();
@@ -46,7 +48,7 @@ public class TestAnonymousAccountDeletion extends BasicTestCase {
 				tx.commit();
 				fail("Deleting the anonymous account must be refused.");
 			} catch (RuntimeException ex) {
-				assertVeto(ex);
+				assertVeto(anonymous, ex);
 			}
 		});
 
@@ -79,10 +81,11 @@ public class TestAnonymousAccountDeletion extends BasicTestCase {
 		assertNull(Person.byName(name));
 	}
 
-	private static void assertVeto(Throwable ex) {
+	private static void assertVeto(Person account, Throwable ex) {
+		ResKey expected = com.top_logic.tool.execution.I18NConstants.ERROR_DELETE_REFUSED__OBJECT_REASON.fill(account,
+			I18NConstants.ERROR_ANONYMOUS_ACCOUNT_CANNOT_BE_DELETED);
 		for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
-			if (cause instanceof TopLogicException tlEx
-				&& I18NConstants.ERROR_ANONYMOUS_ACCOUNT_CANNOT_BE_DELETED.equals(tlEx.getErrorKey())) {
+			if (cause instanceof TopLogicException tlEx && expected.equals(tlEx.getErrorKey())) {
 				return;
 			}
 		}

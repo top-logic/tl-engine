@@ -592,6 +592,21 @@ annotation it holds wherever the attribute is shown:
 </property>
 ```
 
+The label of an object named by such a text does the same with `VisibleNameResourceProvider`,
+registered for the type of the object in the `LabelProviderService`. It holds wherever the object is
+displayed: in a reference, a selection, a title or a tooltip.
+
+```xml
+<config service-class="com.top_logic.layout.provider.LabelProviderService">
+	<instance>
+		<label-providers>
+			<provider kind="MODEL" type="my.module:Message"
+				implementation="com.top_logic.knowledge.gui.VisibleNameResourceProvider"/>
+		</label-providers>
+	</instance>
+</config>
+```
+
 **Mentions in a formatted text** — `WysiwygControlProvider`, option `<mentions>`: each `<mention>`
 refers to objects by a `trigger` character of its own, such as `@` or `#`. Typing the trigger at the
 start of a word starts the mention, the text typed after it is the query; the TL-Script function

@@ -286,6 +286,25 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 		@Label("Retention of usage records (days)")
 		@IntDefault(365)
 		int getUsageRetentionDays();
+
+		/** Configuration property name for {@link #getRunRetentionDays()}. */
+		String RUN_RETENTION_DAYS = "run-retention-days";
+
+		/**
+		 * How many days the session of a background run or of a run started by a script is kept after
+		 * its last activity.
+		 *
+		 * <p>
+		 * Older sessions are deleted once a day, with their runs, questions, tasks, screenshots and
+		 * documents. A session with a run that has not ended or with an open question is kept. The
+		 * chats of the users are never deleted automatically. The usage records of a deleted session
+		 * are kept. With {@code 0}, no session is deleted.
+		 * </p>
+		 */
+		@Name(RUN_RETENTION_DAYS)
+		@Label("Retention of background and script runs (days)")
+		@IntDefault(0)
+		int getRunRetentionDays();
 	}
 
 	/**
@@ -377,12 +396,13 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 		"The process ended before this run finished; no agent loop survives a restart.";
 
 	/**
-	 * How long after the start the expired usage records are deleted for the first time: late enough
-	 * for the service that configures the budgets, whose window extends the retention time, to run.
+	 * How long after the start expired usage records and sessions are deleted for the first time: late
+	 * enough for the service that configures the budgets, whose window extends the retention time of
+	 * the usage records, to run.
 	 */
-	private static final long USAGE_CLEANUP_DELAY_HOURS = 1;
+	private static final long CLEANUP_DELAY_HOURS = 1;
 
-	private static final long USAGE_CLEANUP_PERIOD_HOURS = 24;
+	private static final long CLEANUP_PERIOD_HOURS = 24;
 
 	/**
 	 * The id of a session as {@link TLID#toString()} writes it, around its
@@ -392,7 +412,10 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 
 	private final UsageLedger _usageLedger;
 
-	private ScheduledFuture<?> _usageCleanup;
+	private final SessionRetention _sessionRetention;
+
+	/** The periodic deletions of what has expired. */
+	private final List<ScheduledFuture<?>> _cleanups = new ArrayList<>();
 
 	private ThreadPoolExecutor _writer;
 
@@ -406,6 +429,7 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	public AgentExecutionStore(InstantiationContext context, Config<?> config) {
 		super(context, config);
 		_usageLedger = new UsageLedger(this, config.getUsageRetentionDays());
+		_sessionRetention = new SessionRetention(this, config.getRunRetentionDays());
 	}
 
 	/**
@@ -430,8 +454,13 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 			});
 		cancelOrphanedPendingInteractions();
 		failOrphanedRunningExecutions(bootTime);
-		_usageCleanup = SchedulerService.getInstance().scheduleWithFixedDelay(_usageLedger::deleteExpiredQuietly,
-			USAGE_CLEANUP_DELAY_HOURS, USAGE_CLEANUP_PERIOD_HOURS, TimeUnit.HOURS);
+		scheduleCleanup(_usageLedger::deleteExpiredQuietly);
+		scheduleCleanup(_sessionRetention::deleteExpiredQuietly);
+	}
+
+	private void scheduleCleanup(Runnable cleanup) {
+		_cleanups.add(SchedulerService.getInstance().scheduleWithFixedDelay(cleanup, CLEANUP_DELAY_HOURS,
+			CLEANUP_PERIOD_HOURS, TimeUnit.HOURS));
 	}
 
 	/**
@@ -613,7 +642,7 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 				if (current == null) {
 					return;
 				}
-				unlessDeleted(execution, () -> {
+				ExpiredObjects.unlessDeleted(execution, () -> {
 					if (execution.getEndedAt() != null) {
 						return null;
 					}
@@ -719,10 +748,10 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 
 	@Override
 	protected void shutDown() {
-		if (_usageCleanup != null) {
-			_usageCleanup.cancel(false);
-			_usageCleanup = null;
+		for (ScheduledFuture<?> cleanup : _cleanups) {
+			cleanup.cancel(false);
 		}
+		_cleanups.clear();
 		if (_writer != null) {
 			ExecutorShutdown.stop(_writer, "agent data");
 			_writer = null;
@@ -764,30 +793,7 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * @return What {@code mutation} returned; <code>null</code> when there is no {@code whole} (any more).
 	 */
 	private <T> T record(TLObject whole, Supplier<T> mutation) {
-		return write(() -> unlessDeleted(whole, mutation));
-	}
-
-	/**
-	 * Does what {@link #record(TLObject, Supplier)} describes; must run on the writer thread.
-	 *
-	 * <p>
-	 * The object can also be deleted by another thread while {@code mutation} runs, which then fails to
-	 * commit. That is the same case.
-	 * </p>
-	 */
-	private static <T> T unlessDeleted(TLObject whole, Supplier<T> mutation) {
-		if (whole == null || !whole.tValid()) {
-			return null;
-		}
-		try {
-			return mutation.get();
-		} catch (RuntimeException ex) {
-			HistoryUtils.updateSessionRevision();
-			if (!whole.tValid()) {
-				return null;
-			}
-			throw ex;
-		}
+		return write(() -> ExpiredObjects.unlessDeleted(whole, mutation));
 	}
 
 	/**
@@ -835,6 +841,12 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 			}
 			throw new RuntimeException("Failed to write agent execution data: " + cause.getMessage(), cause);
 		}
+	}
+
+	/** Whether this service accepts writes; <code>false</code> as soon as it shuts down. */
+	boolean isAcceptingWrites() {
+		ThreadPoolExecutor writer = _writer;
+		return writer != null && !writer.isShutdown();
 	}
 
 	/**
@@ -2137,26 +2149,87 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * (see {@link #isCancelRequested(AgentExecution)}) and stops. When the session is deleted without
 	 * this method, that run does the rest, see {@link #forgetDeletedSession(AgentSession)}.
 	 * </p>
+	 *
+	 * <p>
+	 * A session that is deleted already, also by another node of the cluster at the same time, is no
+	 * error.
+	 * </p>
 	 */
 	public void deleteSession(AgentSession session) {
-		if (session == null) {
-			return;
+		if (session != null) {
+			deleteSession(session, current -> true);
 		}
+	}
+
+	/**
+	 * {@link #deleteSession(AgentSession) Deletes} the given session if it fulfills a condition.
+	 *
+	 * @param session
+	 *        The session; must not be <code>null</code>.
+	 * @param condition
+	 *        Decides on the session at the current revision, on the writer thread directly before the
+	 *        deletion, so that no run of this process records anything in between.
+	 * @return Whether the session was deleted; <code>false</code> if it did not fulfill the condition or
+	 *         was deleted already before this call.
+	 */
+	boolean deleteSession(AgentSession session, Predicate<AgentSession> condition) {
 		// Read before the delete: afterwards the wrapper has no id to report any more, and a
 		// listener that still holds this session needs to hear which one it was. The external form
 		// is the id the browser and the chat's commands use, which is what such a listener keys its state on.
 		TLID deletedId = session.tHandle().getObjectName();
-		Person deletedOwner = write(() -> {
-		try (Transaction tx = beginTx("Delete agent session")) {
-			// Read before the delete: afterwards the wrapper has no owner to report any more.
-			Person owner = session.getOwner();
-			session.tDelete();
-			tx.commit();
-			return owner;
-		}
+		SessionDeletion deletion = record(session, () -> {
+			if (!condition.test(session)) {
+				return new SessionDeletion(false, null);
+			}
+			try (Transaction tx = beginTx("Delete agent session")) {
+				// Read before the delete: afterwards the wrapper has no owner to report any more.
+				Person owner = session.getOwner();
+				session.tDelete();
+				tx.commit();
+				return new SessionDeletion(true, owner);
+			}
 		});
-		forgetSession(deletedOwner, deletedId);
-		notifyChanged(deletedOwner);
+		if (deletion == null) {
+			// Deleted by somebody else, who may have done so without telling this process.
+			forgetSession(null, deletedId);
+			return false;
+		}
+		if (!deletion.done()) {
+			return false;
+		}
+		forgetSession(deletion.owner(), deletedId);
+		notifyChanged(deletion.owner());
+		return true;
+	}
+
+	/**
+	 * The outcome of {@link #deleteSession(AgentSession, Predicate)} for a session that existed.
+	 *
+	 * @param done
+	 *        Whether the session fulfilled the condition and was deleted.
+	 * @param owner
+	 *        The owner of the deleted session, may be <code>null</code>.
+	 */
+	private record SessionDeletion(boolean done, Person owner) {
+		// Pure data.
+	}
+
+	/**
+	 * Whether something still happens in the given session: one of its runs waits or works, or one of
+	 * their requests waits for a person (read in the current interaction).
+	 */
+	boolean isInUse(AgentSession session) {
+		for (AgentExecution execution : session.getExecutions()) {
+			if (!isTerminal(execution) || execution.getInteractions().stream().anyMatch(AgentExecutionStore::isPending)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** Whether the given request waits for an answer (read in the current interaction). */
+	private static boolean isPending(InteractionRequest request) {
+		return interactionStateClassifier(InteractionState.PENDING).equals(request.getState());
 	}
 
 	/**
@@ -2738,10 +2811,9 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * inside the caller's transaction.
 	 */
 	private void cancelPendingInteractions(AgentExecution execution) {
-		TLClassifier pending = interactionStateClassifier(InteractionState.PENDING);
 		Date now = new Date();
 		for (InteractionRequest request : execution.getInteractions()) {
-			if (pending.equals(request.getState())) {
+			if (isPending(request)) {
 				request.setState(interactionStateClassifier(InteractionState.CANCELLED));
 				request.setResolvedAt(now);
 			}
@@ -3061,7 +3133,7 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 		return value != null ? value.intValue() : 0;
 	}
 
-	private static TLClassifier kindClassifier(SessionKind kind) {
+	static TLClassifier kindClassifier(SessionKind kind) {
 		switch (kind) {
 			case CHAT:
 				return TlAiExecutionFactory.getCHATSessionKindClassifier();

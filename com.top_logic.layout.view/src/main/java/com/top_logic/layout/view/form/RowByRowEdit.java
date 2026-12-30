@@ -43,7 +43,9 @@ import com.top_logic.layout.view.ViewMessages;
 import com.top_logic.layout.view.channel.DirtyChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel.VetoListener;
+import com.top_logic.layout.view.command.DeleteVetoCheck;
 import com.top_logic.model.TLObject;
+import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
 
@@ -237,6 +239,8 @@ public class RowByRowEdit implements StateHandler {
 
 	/** See {@link #setCommitMessage(WithCommitMessage)}. */
 	private WithCommitMessage _commitMessage;
+
+	private final DeleteVetoCheck _deleteVeto = new DeleteVetoCheck();
 
 	/** See {@link #rights()}. */
 	private final RightsRecheck _rights;
@@ -984,7 +988,8 @@ public class RowByRowEdit implements StateHandler {
 	 * </p>
 	 *
 	 * <p>
-	 * A row someone else has locked is refused before the user is asked.
+	 * A row someone else has locked, and one whose object {@link #deleteVeto(Object) refuses} its
+	 * deletion, is refused before the user is asked.
 	 * </p>
 	 *
 	 * @param rows
@@ -995,6 +1000,7 @@ public class RowByRowEdit implements StateHandler {
 			return;
 		}
 		List<TLObject> toDelete = new ArrayList<>(rows);
+		checkDeleteVeto(toDelete);
 		checkDeleteLocks(toDelete);
 		DialogManager dialogs = _context.getDialogManager();
 		boolean nothingToLose = _untouched && toDelete.equals(List.of(_editedRow));
@@ -1105,11 +1111,78 @@ public class RowByRowEdit implements StateHandler {
 	}
 
 	/**
+	 * Why the stored object of the given row must not be deleted, independent of the rights of the
+	 * user: it refuses its deletion itself, or a delete constraint of the model forbids it.
+	 *
+	 * <p>
+	 * The stored values decide, since a deletion discards the changes of the row.
+	 * </p>
+	 *
+	 * @return The reason, {@code null} if the object can be deleted, or if the row is new.
+	 *
+	 * @see DeleteVetoCheck#deletability(Object)
+	 */
+	public ResKey deleteVeto(Object row) {
+		if (!(row instanceof TLObject rowObject)) {
+			return null;
+		}
+		TLObject object = storedObject(rowObject);
+		if (object == null) {
+			return null;
+		}
+		ExecutableState state = _deleteVeto.deletability(object);
+		return state.isExecutable() ? null : state.getI18NReasonKey();
+	}
+
+	/**
+	 * Lets the next {@link #deleteVeto(Object)} see changes of the model made meanwhile.
+	 */
+	void modelChanged() {
+		_deleteVeto.modelChanged();
+	}
+
+	/**
+	 * Checks that the objects of the given rows do not {@link #deleteVeto(Object) refuse} their
+	 * deletion.
+	 *
+	 * @throws TopLogicException
+	 *         If one is refused, see {@link #rowRefusal(TLObject, ResKey, int)}.
+	 */
+	private void checkDeleteVeto(List<? extends TLObject> rows) {
+		for (TLObject row : rows) {
+			ResKey veto = deleteVeto(row);
+			if (veto != null) {
+				throw new TopLogicException(rowRefusal(row, veto, rows.size()));
+			}
+		}
+	}
+
+	/**
+	 * The reason telling the user why the given row cannot be deleted together with other ones: among
+	 * several rows, it names the row.
+	 *
+	 * @param row
+	 *        The row that is refused.
+	 * @param refusal
+	 *        Why it is refused, {@code null} if there is no reason to tell.
+	 * @param rowCount
+	 *        The number of rows to delete.
+	 */
+	static ResKey rowRefusal(TLObject row, ResKey refusal, int rowCount) {
+		if (refusal == null || rowCount == 1 || StoreRights.isDeleteDenied(refusal)) {
+			return refusal;
+		}
+		return com.top_logic.tool.execution.I18NConstants.ERROR_DELETE_REFUSED__OBJECT_REASON.fill(rowLabel(row),
+			refusal);
+	}
+
+	/**
 	 * Deletes the given rows without asking, see {@link #delete(Collection)}.
 	 *
 	 * <p>
 	 * Before anything changes, it is checked that the user may delete the stored object of each
-	 * row, see {@link StoreRights#checkDelete(TLObject)}: if one is refused, no row is deleted.
+	 * row, see {@link StoreRights#checkDelete(TLObject)}, and that no object
+	 * {@link #deleteVeto(Object) refuses} its deletion: if one is refused, no row is deleted.
 	 * </p>
 	 */
 	public void deleteNow(List<? extends TLObject> rows) {
@@ -1119,6 +1192,7 @@ public class RowByRowEdit implements StateHandler {
 				StoreRights.checkDelete(object);
 			}
 		}
+		checkDeleteVeto(rows);
 		if (_editedRow != null) {
 			if (rows.contains(_editedRow)) {
 				discardEditedRow();

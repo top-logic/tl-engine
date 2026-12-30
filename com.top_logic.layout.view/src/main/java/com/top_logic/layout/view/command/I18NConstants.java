@@ -245,6 +245,13 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey ERROR_UPLOAD_NOT_DISPLAYED;
 
+	/**
+	 * @en The object has been deleted in the meantime.
+	 *
+	 * @see ActionArguments#executability()
+	 */
+	public static ResKey ERROR_OBJECT_DELETED_MEANWHILE;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

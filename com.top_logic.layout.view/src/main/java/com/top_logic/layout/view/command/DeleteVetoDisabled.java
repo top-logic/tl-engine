@@ -5,28 +5,39 @@
  */
 package com.top_logic.layout.view.command;
 
-import java.util.Collection;
-import java.util.Optional;
-
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
-import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.listener.Registration;
+import com.top_logic.layout.view.ViewContext;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.annotate.persistency.TLDeleteConstraints;
+import com.top_logic.model.listen.ModelScope;
+import com.top_logic.tool.execution.DeleteVetoDisabledRule;
 import com.top_logic.tool.execution.ExecutableState;
 
 /**
- * {@link ViewExecutabilityRule} disabling a command whose input is an object that refuses its
- * deletion.
+ * {@link ViewExecutabilityRule} disabling a command whose input is an object that must not be
+ * deleted.
  *
  * <p>
- * An object vetoing its deletion (see {@link TLObject}) cannot be deleted, independent of the access
- * rights of the user: the deletion would be rejected at commit. The command is disabled and gives
- * the veto as its reason. For a collection input, each object in it is checked, the first veto
- * decides. An input that is no object is nothing to check: the rule answers
- * executable, so that it composes with a rule like {@link NullInputDisabled} that decides about a
- * missing input.
+ * An object vetoing its deletion (see {@link TLObject}), and an object whose deletion is forbidden by
+ * the {@link TLDeleteConstraints} of the model, cannot be deleted, independent of the access rights
+ * of the user: the deletion would be rejected at commit. The command is disabled and gives the veto
+ * as its reason. For a collection input, each object in it is checked, the first veto decides. An
+ * input that is no object is nothing to check: the rule answers executable, so that it composes with
+ * a rule like {@link NullInputDisabled} that decides about a missing input. If a constraint cannot
+ * be evaluated, the problem is logged and the command is disabled.
+ * </p>
+ *
+ * <p>
+ * The constraints of the parts deleted together with the input are checked at commit only.
+ * </p>
+ *
+ * <p>
+ * A constraint may read any object, e.g. those referring to the one to be deleted. The rule therefore
+ * decides again after each change of any object, for as long as the command is displayed.
  * </p>
  *
  * <p>
@@ -41,9 +52,9 @@ import com.top_logic.tool.execution.ExecutableState;
  * &lt;/executability&gt;
  * </pre>
  *
- * @implNote The veto is {@link TLObject#tDeleteVeto()}.
+ * @implNote The decision is {@link DeleteVetoDisabledRule#deletability(Object)}.
  */
-public class DeleteVetoDisabled implements ViewExecutabilityRule {
+public class DeleteVetoDisabled implements ViewExecutabilityRule, ContextDependentRule, ObservableRule {
 
 	/**
 	 * Configuration for {@link DeleteVetoDisabled}.
@@ -59,11 +70,15 @@ public class DeleteVetoDisabled implements ViewExecutabilityRule {
 		Class<? extends ViewExecutabilityRule> getImplementationClass();
 	}
 
-	/** Singleton instance. */
-	public static final DeleteVetoDisabled INSTANCE = new DeleteVetoDisabled();
+	private final DeleteVetoCheck _check = new DeleteVetoCheck();
 
-	private DeleteVetoDisabled() {
-		// Singleton.
+	private ViewContext _context;
+
+	/**
+	 * Creates a {@link DeleteVetoDisabled}.
+	 */
+	public DeleteVetoDisabled() {
+		// No configuration.
 	}
 
 	/**
@@ -71,30 +86,27 @@ public class DeleteVetoDisabled implements ViewExecutabilityRule {
 	 */
 	@CalledByReflection
 	public DeleteVetoDisabled(InstantiationContext context, Config config) {
-		// No configuration.
+		this();
+	}
+
+	@Override
+	public void bind(ViewContext context) {
+		_context = context;
+	}
+
+	@Override
+	public Runnable observe(Runnable revalidate) {
+		ModelScope scope = _context == null ? null : _context.getModelScope();
+		Registration registration =
+			scope == null ? Registration.NONE : scope.addModelListener(change -> {
+				_check.modelChanged();
+				revalidate.run();
+			});
+		return registration::dispose;
 	}
 
 	@Override
 	public ExecutableState isExecutable(Object input) {
-		if (input instanceof Collection<?> collection) {
-			for (Object element : collection) {
-				ExecutableState state = check(element);
-				if (!state.isExecutable()) {
-					return state;
-				}
-			}
-			return ExecutableState.EXECUTABLE;
-		}
-		return check(input);
-	}
-
-	private static ExecutableState check(Object input) {
-		if (input instanceof TLObject object) {
-			Optional<ResKey> veto = object.tDeleteVeto();
-			if (veto.isPresent()) {
-				return ExecutableState.createDisabledState(veto.get());
-			}
-		}
-		return ExecutableState.EXECUTABLE;
+		return _check.deletability(input);
 	}
 }

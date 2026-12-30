@@ -27,9 +27,12 @@ import org.commonmark.ext.gfm.tables.TablesExtension;
 import org.commonmark.ext.heading.anchor.HeadingAnchorExtension;
 import org.commonmark.node.AbstractVisitor;
 import org.commonmark.node.Code;
+import org.commonmark.node.Document;
 import org.commonmark.node.Image;
 import org.commonmark.node.Link;
+import org.commonmark.node.SourceSpan;
 import org.commonmark.node.Text;
+import org.commonmark.parser.IncludeSourceSpans;
 import org.commonmark.parser.Parser;
 import org.commonmark.renderer.html.HtmlRenderer;
 
@@ -140,6 +143,10 @@ public final class DocTree {
 		List.of(TablesExtension.create(), HeadingAnchorExtension.create());
 
 	private static final Parser PARSER = Parser.builder().extensions(EXTENSIONS).build();
+
+	/** Parses a text as a single paragraph, telling where in the text each inline element stands. */
+	private static final Parser INLINE_PARSER = Parser.builder().enabledBlockTypes(Set.of())
+		.includeSourceSpans(IncludeSourceSpans.BLOCKS_AND_INLINES).build();
 
 	private final List<DocSource> _sources;
 
@@ -483,6 +490,43 @@ public final class DocTree {
 	}
 
 	/**
+	 * Renders the {@link DocNode#getDescription() description} of the given chapter or article as
+	 * HTML.
+	 *
+	 * <p>
+	 * Inline code is rendered as code. Everything else is displayed as it is written, since a
+	 * description names file patterns and tags whose characters have a meaning in Markdown
+	 * ({@code messages_*.properties}).
+	 * </p>
+	 */
+	public static String descriptionHtml(DocNode node) {
+		String description = node.getDescription();
+		StringBuilder html = new StringBuilder();
+		INLINE_PARSER.parse(description).accept(new AbstractVisitor() {
+			private int _done = 0;
+
+			@Override
+			public void visit(Code code) {
+				SourceSpan span = code.getSourceSpans().get(0);
+				text(span.getInputIndex());
+				html.append("<code>").append(TagUtil.encodeXML(code.getLiteral())).append("</code>");
+				_done = span.getInputIndex() + span.getLength();
+			}
+
+			@Override
+			public void visit(Document document) {
+				super.visit(document);
+				text(description.length());
+			}
+
+			private void text(int end) {
+				html.append(TagUtil.encodeXML(description.substring(_done, end)));
+			}
+		});
+		return html.toString();
+	}
+
+	/**
 	 * Renders a chapter or an article as HTML without resources.
 	 *
 	 * @see #toHtml(DocNode, String, String)
@@ -522,7 +566,7 @@ public final class DocTree {
 					.append(TagUtil.encodeXML(entry.getName())).append("\">")
 					.append(TagUtil.encodeXML(entry.getNumber() + " " + entry.getTitle())).append("</a>");
 				if (!entry.getDescription().isEmpty()) {
-					html.append(" - ").append(TagUtil.encodeXML(entry.getDescription()));
+					html.append(" - ").append(descriptionHtml(entry));
 				}
 				html.append("</li>");
 			}

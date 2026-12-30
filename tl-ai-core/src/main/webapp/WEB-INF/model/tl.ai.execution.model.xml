@@ -106,6 +106,11 @@
 						type="tl.core:String"
 					>
 						<annotations>
+							<input-control>
+								<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+									mark-invisible="true"
+								/>
+							</input-control>
 							<storage-algorithm>
 								<query>
 									<expr><![CDATA[
@@ -153,7 +158,15 @@
 					/>
 					<property name="title"
 						type="tl.core:String"
-					/>
+					>
+						<annotations>
+							<input-control>
+								<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+									mark-invisible="true"
+								/>
+							</input-control>
+						</annotations>
+					</property>
 					<property name="createdAt"
 						mandatory="true"
 						type="tl.core:DateTime"
@@ -397,6 +410,11 @@
 						type="tl.core:String"
 					>
 						<annotations>
+							<input-control>
+								<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+									mark-invisible="true"
+								/>
+							</input-control>
 							<storage-algorithm>
 								<query>
 									<expr><![CDATA[
@@ -465,7 +483,15 @@
 					<property name="agentName"
 						mandatory="true"
 						type="tl.core:String"
-					/>
+					>
+						<annotations>
+							<input-control>
+								<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+									mark-invisible="true"
+								/>
+							</input-control>
+						</annotations>
+					</property>
 					<property name="model"
 						type="tl.core:String"
 					/>
@@ -481,7 +507,15 @@
 					/>
 					<property name="errorMessage"
 						type="tl.core:Text"
-					/>
+					>
+						<annotations>
+							<input-control>
+								<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+									mark-invisible="true"
+								/>
+							</input-control>
+						</annotations>
+					</property>
 					<!--
 						What this run told the model about the situation it happened in: the
 						instructions by subject type and the filled <environment> block, written as
@@ -933,6 +967,11 @@
 						type="tl.core:String"
 					>
 						<annotations>
+							<input-control>
+								<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+									mark-invisible="true"
+								/>
+							</input-control>
 							<storage-algorithm>
 								<query>
 									<expr><![CDATA[
@@ -971,19 +1010,51 @@
 					/>
 					<property name="header"
 						type="tl.core:String"
-					/>
+					>
+						<annotations>
+							<input-control>
+								<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+									mark-invisible="true"
+								/>
+							</input-control>
+						</annotations>
+					</property>
 					<property name="prompt"
 						type="tl.core:Text"
-					/>
+					>
+						<annotations>
+							<input-control>
+								<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+									mark-invisible="true"
+								/>
+							</input-control>
+						</annotations>
+					</property>
 					<property name="payload"
 						type="tl.core:Text"
-					/>
+					>
+						<annotations>
+							<input-control>
+								<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+									mark-invisible="true"
+								/>
+							</input-control>
+						</annotations>
+					</property>
 					<reference name="responder"
 						type="tl.accounts:Person"
 					/>
 					<property name="resolution"
 						type="tl.core:Text"
-					/>
+					>
+						<annotations>
+							<input-control>
+								<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+									mark-invisible="true"
+								/>
+							</input-control>
+						</annotations>
+					</property>
 					<property name="createdAt"
 						mandatory="true"
 						type="tl.core:DateTime"
@@ -1051,6 +1122,11 @@
 						type="tl.core:String"
 					>
 						<annotations>
+							<input-control>
+								<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+									mark-invisible="true"
+								/>
+							</input-control>
 							<storage-algorithm>
 								<query>
 									<expr><![CDATA[
@@ -1106,11 +1182,27 @@
 					<!-- The text the user wrote in this turn. -->
 					<property name="question"
 						type="tl.core:Text"
-					/>
+					>
+						<annotations>
+							<input-control>
+								<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+									mark-invisible="true"
+								/>
+							</input-control>
+						</annotations>
+					</property>
 					<!-- The text the agent answered in this turn. -->
 					<property name="answer"
 						type="tl.core:Text"
-					/>
+					>
+						<annotations>
+							<input-control>
+								<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+									mark-invisible="true"
+								/>
+							</input-control>
+						</annotations>
+					</property>
 					<!-- What the user thought of the answer; empty when the user did not rate it. -->
 					<reference name="rating"
 						type="tl.ai.execution:TurnRating"

@@ -32,6 +32,109 @@
 			</instance>
 		</config>
 
+		<!--
+			The objects of the conversations are named by texts of users, models and web pages: wherever one
+			is displayed, its label names the invisible characters.
+		-->
+		<config service-class="com.top_logic.layout.provider.LabelProviderService">
+			<instance>
+				<label-providers>
+					<provider
+						implementation="com.top_logic.knowledge.gui.VisibleNameResourceProvider"
+						kind="MODEL"
+						type="tl.ai.execution:AgentSession"
+					/>
+					<provider
+						implementation="com.top_logic.knowledge.gui.VisibleNameResourceProvider"
+						kind="MODEL"
+						type="tl.ai.execution:AgentExecution"
+					/>
+					<provider
+						implementation="com.top_logic.knowledge.gui.VisibleNameResourceProvider"
+						kind="MODEL"
+						type="tl.ai.execution:InteractionRequest"
+					/>
+					<provider
+						implementation="com.top_logic.knowledge.gui.VisibleNameResourceProvider"
+						kind="MODEL"
+						type="tl.ai.execution:Turn"
+					/>
+					<provider
+						implementation="com.top_logic.knowledge.gui.VisibleNameResourceProvider"
+						kind="MODEL"
+						type="tl.ai.execution:AgentTask"
+					/>
+					<provider
+						implementation="com.top_logic.knowledge.gui.VisibleNameResourceProvider"
+						kind="MODEL"
+						type="tl.ai.execution:GeneratedDocument"
+					/>
+					<provider
+						implementation="com.top_logic.knowledge.gui.VisibleNameResourceProvider"
+						kind="MODEL"
+						type="tl.ai.execution:AgentFile"
+					/>
+					<provider
+						implementation="com.top_logic.knowledge.gui.VisibleNameResourceProvider"
+						kind="MODEL"
+						type="tl.ai.execution:ArchivedPage"
+					/>
+					<provider
+						implementation="com.top_logic.knowledge.gui.VisibleNameResourceProvider"
+						kind="MODEL"
+						type="tl.ai.execution:UserMemory"
+					/>
+				</label-providers>
+				<resource-providers>
+					<provider
+						implementation="com.top_logic.knowledge.gui.VisibleNameResourceProvider"
+						kind="MODEL"
+						type="tl.ai.execution:AgentSession"
+					/>
+					<provider
+						implementation="com.top_logic.knowledge.gui.VisibleNameResourceProvider"
+						kind="MODEL"
+						type="tl.ai.execution:AgentExecution"
+					/>
+					<provider
+						implementation="com.top_logic.knowledge.gui.VisibleNameResourceProvider"
+						kind="MODEL"
+						type="tl.ai.execution:InteractionRequest"
+					/>
+					<provider
+						implementation="com.top_logic.knowledge.gui.VisibleNameResourceProvider"
+						kind="MODEL"
+						type="tl.ai.execution:Turn"
+					/>
+					<provider
+						implementation="com.top_logic.knowledge.gui.VisibleNameResourceProvider"
+						kind="MODEL"
+						type="tl.ai.execution:AgentTask"
+					/>
+					<provider
+						implementation="com.top_logic.knowledge.gui.VisibleNameResourceProvider"
+						kind="MODEL"
+						type="tl.ai.execution:GeneratedDocument"
+					/>
+					<provider
+						implementation="com.top_logic.knowledge.gui.VisibleNameResourceProvider"
+						kind="MODEL"
+						type="tl.ai.execution:AgentFile"
+					/>
+					<provider
+						implementation="com.top_logic.knowledge.gui.VisibleNameResourceProvider"
+						kind="MODEL"
+						type="tl.ai.execution:ArchivedPage"
+					/>
+					<provider
+						implementation="com.top_logic.knowledge.gui.VisibleNameResourceProvider"
+						kind="MODEL"
+						type="tl.ai.execution:UserMemory"
+					/>
+				</resource-providers>
+			</instance>
+		</config>
+
 		<config service-class="com.top_logic.basic.module.ModuleSystem">
 			<instance>
 				<modules>
@@ -599,6 +702,7 @@
 
 		<config service-class="com.top_logic.ai.core.execution.AgentExecutionStore">
 			<instance class="com.top_logic.ai.core.execution.AgentExecutionStore"
+				run-retention-days="%AI_RUN_RETENTION_DAYS%"
 				usage-retention-days="%AI_USAGE_RETENTION_DAYS%"
 			/>
 		</config>

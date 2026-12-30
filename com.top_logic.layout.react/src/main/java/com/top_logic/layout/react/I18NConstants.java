@@ -956,6 +956,18 @@ public class I18NConstants extends I18NConstantsBase {
 	@CustomKey("js.tree.loading")
 	public static ResKey JS_TREE_LOADING;
 
+	/**
+	 * @en No entries
+	 */
+	@CustomKey("js.tree.empty")
+	public static ResKey JS_TREE_EMPTY;
+
+	/**
+	 * @en No matching entries.
+	 */
+	@CustomKey("js.tree.noMatch")
+	public static ResKey JS_TREE_NO_MATCH;
+
 	// -- Form group client-side i18n keys --
 
 	/**

@@ -20,12 +20,24 @@
 				<table name="GenericObject"/>
 				<instance-presentation icon="css:bi bi-check-circle"/>
 				<id-column value="name"/>
+
+				<!-- An object protected from deletion cannot be deleted: its delete command is disabled, giving the message as reason. -->
+				<delete-constraints>
+					<delete-constraint>
+						<expr>object -> if ($object.get(`test.constraints:ConstraintTestType#deletionProtected`), #("The object is protected from deletion."@en, "Das Objekt ist vor dem Löschen geschützt."@de), null)</expr>
+					</delete-constraint>
+				</delete-constraints>
 			</annotations>
 			<attributes>
 				<!-- The object's name: mandatory, and used as its label -->
 				<property name="name"
 					mandatory="true"
 					type="tl.core:String"
+				/>
+
+				<!-- Decided by the delete constraint of the type -->
+				<property name="deletionProtected"
+					type="tl.core:Boolean"
 				/>
 
 				<!-- Globally unique value: the check excludes the edited object from the objects it compares against, so editing an object without changing this value stays valid -->

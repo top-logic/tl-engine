@@ -355,7 +355,9 @@ frame. `composer.test.tsx` holds that line for typing, paste, composition and th
 (`U+202E`): one that turns the writing direction changes how the rest of the line reads. In React
 that is `VisibleText`, in a `title` attribute `visibleString`, in the markup of an answer
 `renderMarkdown` does it itself (`markInvisibleText`), and in the lists of the views the `<line>`,
-in a question before deleting the `<confirm>` sets `mark-invisible`. All of them are the bridge's (`visible-text.tsx`); never list the characters again.
+in a question before deleting the `<confirm>` sets `mark-invisible`. All of them are the bridge's (`visible-text.tsx`).
+On the server, `VisibleNameResourceProvider` does it in the labels of the objects of a conversation (`InvisibleCharacters`), and the
+attributes of the model have an `<input-control>` with `mark-invisible`. Never list the characters again.
 
 **The focus goes into the message box** after a card is answered and after "New chat" (`<focus>` in the
 view). On a device with a finger as its only pointer (`touchOnly()`) the box around the field takes it

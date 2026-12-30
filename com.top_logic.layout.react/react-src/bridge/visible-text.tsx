@@ -4,7 +4,8 @@ import React from 'react';
  * Characters without a picture of their own: controls, format characters (among them those that turn
  * the writing direction and those of zero width), separators of lines and paragraphs, private and
  * unassigned characters, blank letters and variation selectors. The line break and the tab show
- * themselves in a `<pre>`; a line break written as CR LF is one.
+ * themselves in a `<pre>`; a line break written as CR LF is one. `InvisibleCharacters` lists the same
+ * characters for the labels the server writes.
  */
 const INVISIBLE =
   /\r\n|(?![\n\t])[\p{Cc}\p{Cf}\p{Cn}\p{Co}\p{Cs}\p{Zl}\p{Zp}\u034F\u115F\u1160\u17B4\u17B5\u2800\u3164\uFFA0\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/gu;

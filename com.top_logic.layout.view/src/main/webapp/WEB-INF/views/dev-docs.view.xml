@@ -6,13 +6,20 @@
 	narrows the tree to the articles containing every word typed; the selected entry is displayed
 	beside the tree, titled with the file it comes from (module and class path), by which it is
 	found in the sources; the title of the entry is the heading of its text, its images are files of
-	the documentation. A link of an article to another one selects that one.
+	the documentation. A link of an article to another one selects that one. If the documentation has
+	a home page (the index.md of its root), it is the first entry of the tree, see
+	dev-docs-contents.view.xml.
 	
 	The selected entry is part of the address of the window, so each change of it is a step in the
 	history of the window: the Back command (or the back button of a browser window) returns to the
 	entry shown before, and a reload shows the same entry again. The browser tab names the entry in
-	front of the title of the window. While no entry is selected, the root of the documentation is
-	shown, the list of its chapters.
+	front of the title of the window.
+	
+	While no entry is selected, a wide window shows the root of the documentation - its home page and
+	the list of its chapters - and marks the entry of the home page, if there is one (the channel
+	marked). A narrow window shows the tree then, where no entry is marked, so that a click on any
+	entry, also on the home page, opens it. While the search hides the shown entry, no entry is
+	marked.
 -->
 <view>
 	<channels>
@@ -34,6 +41,17 @@
 			expr="docsTitle($page)"
 			inputs="page"
 		/>
+		<derived-channel name="marked"
+			inputs="doc, search"
+			reverse="$value"
+		>
+			<expr><![CDATA[{
+	shown = $doc == null ? docsDevRoot() : $doc;
+	chapter = docsParent($shown);
+	listed = $chapter == null ? docsContents($shown, $search) : docsChildren($chapter, $search);
+	$listed.containsElement($shown) ? $shown : null;
+}]]></expr>
+		</derived-channel>
 		<derived-channel name="docKey"
 			expr="docsRouteKey($doc)"
 			inputs="doc"
@@ -72,14 +90,32 @@
 						</placeholder>
 					</value-input>
 				</title-content>
-				<tree selection="doc">
-					<inputs>
-						<input channel="search"/>
-					</inputs>
-					<root>docsDevRoot()</root>
-					<children>docsChildren($node, $search)</children>
-					<parents>docsParent($node)</parents>
-				</tree>
+				<display-switch>
+					<regular>
+						<view-ref view="dev-docs-contents.view.xml">
+							<bind
+								channel="search"
+								to="search"
+							/>
+							<bind
+								channel="selection"
+								to="marked"
+							/>
+						</view-ref>
+					</regular>
+					<compact>
+						<view-ref view="dev-docs-contents.view.xml">
+							<bind
+								channel="search"
+								to="search"
+							/>
+							<bind
+								channel="selection"
+								to="doc"
+							/>
+						</view-ref>
+					</compact>
+				</display-switch>
 			</panel>
 		</selector>
 		<detail>

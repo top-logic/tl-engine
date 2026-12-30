@@ -97,6 +97,7 @@ import com.top_logic.layout.view.table.FilterStateTemplate;
 import com.top_logic.layout.view.table.OfferColumnsConfig;
 import com.top_logic.layout.view.table.RowAsConfig;
 import com.top_logic.layout.view.table.RowCommandColumn;
+import com.top_logic.layout.view.table.RowCommands;
 import com.top_logic.layout.view.table.RowFunction;
 import com.top_logic.layout.view.table.TableDragConfig;
 import com.top_logic.layout.view.table.TableExportCommand;
@@ -1271,9 +1272,10 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		control.setSelectionChannel(selectionChannel);
 		control.setSelectionMode(_config.getSelectionMode());
 		control.setActivationHandler(activationHandler(activation));
-		List<Column<TLObject, TLObject>> rowCommands = rowCommandColumns(context, activation, control::activate);
-		control.setTrailingColumns(rowCommands);
-		control.setActivationColumns(activationColumns(activation, rowCommands));
+		RowCommands<TLObject> rowCommands = rowCommands(context, activation, control::activate);
+		control.setTrailingColumns(rowCommands.columns());
+		control.setActivationColumns(activationColumns(activation, rowCommands.columns()));
+		rowCommands.follow(control, control::getTableControl, control::computeAsEdited);
 		control.setRowCssClass(rowCssClass);
 		control.setRowColor(rowColor);
 		control.setRowEditable(rowEditable(inputChannels));
@@ -1526,8 +1528,8 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 			columns.add(lockHandler != null ? setup.buildInPlaceColumn(activate::rowWritten, lockHandler, _config, rejections)
 				: setup.buildColumn());
 		}
-		List<Column<Object, Object>> rowCommands = rowCommandColumns(context, activation, activate);
-		columns.addAll(rowCommands);
+		RowCommands<Object> rowCommands = rowCommands(context, activation, activate);
+		columns.addAll(rowCommands.columns());
 		S source = sourceFactory.apply(columns);
 		Set<String> hiddenByDefault = ColumnDeclarations.hiddenByDefault(setups);
 		TableViewState initialState = DefaultTableView.initialState(columns, defaultSort(), hiddenByDefault);
@@ -1570,7 +1572,8 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		}
 
 		// Before the selection is bound, which applies the value of the channel.
-		control.setActivationColumns(activationColumns(activation, rowCommands));
+		control.setActivationColumns(activationColumns(activation, rowCommands.columns()));
+		rowCommands.follow(control, () -> control, Supplier::get);
 		control.setSelectable(RowFunction.selectable(_selectable.bind(inputChannels)));
 
 		ChannelRef selectionRef = _config.getSelection();
@@ -2060,7 +2063,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	 *        Activates a row in the table control displaying it - the selection, then the
 	 *        {@link #activationHandler(ViewCommandModel) activation handler}.
 	 */
-	protected final <R> List<Column<R, R>> rowCommandColumns(ViewContext context, ViewCommandModel activation,
+	protected final <R> RowCommands<R> rowCommands(ViewContext context, ViewCommandModel activation,
 			Consumer<? super R> activate) {
 		List<RowCommandColumn.RowCommand<R>> commands = new ArrayList<>(_rowCommands.size() + 1);
 		for (int n = 0, cnt = _rowCommands.size(); n < cnt; n++) {
@@ -2073,11 +2076,11 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 			commands.add(new RowCommandColumn.RowCommand<>(activation, activate, Icons.TABLE_ACTIVATE_ROW,
 				I18NConstants.TABLE_ACTIVATE_ROW));
 		}
-		return RowCommandColumn.columns(commands);
+		return new RowCommands<>(commands);
 	}
 
 	/**
-	 * The names of those of the given {@link #rowCommandColumns(ViewContext, ViewCommandModel, Consumer)
+	 * The names of those of the given {@link #rowCommands(ViewContext, ViewCommandModel, Consumer)
 	 * row command columns} that hold the activation button, which a row that cannot be selected does
 	 * not show.
 	 */

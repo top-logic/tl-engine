@@ -36,7 +36,9 @@ import com.top_logic.util.Resources;
  *
  * <p>
  * On confirm the chain {@link Continuation#resume(Object) resumes}; on decline it {@link Continuation#abort() aborts}, running the compensations of any
- * already-executed actions.
+ * already-executed actions. The command may have become impossible while the question was open: the
+ * object is deleted, or a rule of the command forbids it now. The chain is aborted then as well, and
+ * the user is told the reason, see {@link ConfirmedContinuation}.
  * </p>
  *
  * <p>
@@ -157,6 +159,7 @@ public class ConfirmAction extends ArgumentsViewAction {
 			return;
 		}
 
+		Continuation confirmed = new ConfirmedContinuation(arguments, continuation);
 		Resources resources = Resources.getInstance();
 		String title = resources.getString(_title != null ? _title : I18NConstants.CONFIRM_TITLE);
 		String confirmLabel = _confirmLabel == null ? null : resources.getString(_confirmLabel);
@@ -167,8 +170,8 @@ public class ConfirmAction extends ArgumentsViewAction {
 			_markInvisible,
 			confirmLabel,
 			cancelLabel,
-			() -> continuation.resume(input),
-			() -> continuation.abort(),
+			() -> confirmed.resume(input),
+			() -> confirmed.abort(),
 			continuation.tone());
 	}
 

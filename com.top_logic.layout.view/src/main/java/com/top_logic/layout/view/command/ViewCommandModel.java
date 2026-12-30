@@ -17,6 +17,7 @@ import java.util.function.Supplier;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.react.control.CommandErrors;
+import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.util.Resources;
 import com.top_logic.layout.basic.ThemeImage;
@@ -365,6 +366,20 @@ public class ViewCommandModel implements ChannelCommandModel {
 	 */
 	protected List<Object> inputValues() {
 		return _executability.inputValues();
+	}
+
+	/**
+	 * Follows what the {@link #executability(Object) executability} for the rows of a table depends
+	 * on besides the rows themselves, while the given control is displayed.
+	 *
+	 * @param display
+	 *        The control displaying the rows.
+	 * @param onChange
+	 *        Run while the control is displayed whenever the executability for a row may have
+	 *        changed.
+	 */
+	public void followForRows(ReactControl display, Runnable onChange) {
+		_executability.forRows(onChange).followWhileDisplayed(_context, display, onChange);
 	}
 
 	/**
@@ -751,7 +766,8 @@ public class ViewCommandModel implements ChannelCommandModel {
 	 * A gesture activating an object is no explicit request for the command: the user may just pick
 	 * the object. An input the rules hide or disable the command for therefore activates nothing,
 	 * without a refusal. An input the rules accept runs the command as {@link #execute(Object)}
-	 * does, including the check for unsaved changes.
+	 * does, including the check for unsaved changes. A user who has answered the question about them
+	 * has decided to go on, and is told the reason if the command is refused then.
 	 * </p>
 	 *
 	 * @param input
@@ -764,7 +780,7 @@ public class ViewCommandModel implements ChannelCommandModel {
 			return;
 		}
 
-		run(input, Map.of(), () -> activate(input));
+		run(input, Map.of(), () -> execute(input));
 	}
 
 	/**
@@ -787,7 +803,9 @@ public class ViewCommandModel implements ChannelCommandModel {
 	}
 
 	/**
-	 * Runs the command with arguments its rules accepted.
+	 * Runs the command with arguments its rules accepted. The arguments carry the rules, so that a
+	 * chain asking the user can check them again after the answer, see
+	 * {@link ActionArguments#executability()}.
 	 *
 	 * @param input
 	 *        See {@link #execute(Object, Map)}.
@@ -795,7 +813,8 @@ public class ViewCommandModel implements ChannelCommandModel {
 	 *        See {@link #execute(Object, Map)}.
 	 */
 	protected void runCommand(Object input, Map<String, ?> parameterValues) {
-		_command.execute(_context, arguments(input, parameterValues));
+		ActionArguments arguments = arguments(input, parameterValues);
+		_command.execute(_context, arguments.withRules(() -> _executability.getRule().isExecutableFor(arguments)));
 	}
 
 	/**

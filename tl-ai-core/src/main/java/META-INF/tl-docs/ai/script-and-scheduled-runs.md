@@ -42,7 +42,7 @@ A call is recorded as a run with the agent name `ai.chat`, in a session of its o
 
 The record is also written when the call fails or its answer is cut off. An attachment is recorded by its name and content type, never with its content; the same holds for `aiAgentChat` and `aiAgentChatAsync`. A call that is refused before the model is asked records nothing.
 
-An administrator reads the record under *Administration > AI > Activity > Runs*. The owner of the session has the rights of [the shipped access policy](doc:ai/security/administration#the-shipped-access-policy-for-conversations). The record is kept until its session is deleted (`aiSessionDelete`); no time limit applies, as for the runs of agents.
+An administrator reads the record under *Administration > AI > Activity > Runs*. The owner of the session has the rights of [the shipped access policy](doc:ai/security/administration#the-shipped-access-policy-for-conversations). The record is kept until its session is deleted: with `aiSessionDelete`, by an administrator, or after [the retention of background and script runs](doc:ai/recorded-conversations#the-retention-of-background-and-script-runs), which is switched off by default.
 
 ### Attachments in a message
 

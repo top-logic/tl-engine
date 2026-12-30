@@ -53,6 +53,7 @@ import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLType;
 import com.top_logic.model.cache.SimpleLabelProvider;
+import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.export.DefaultExcelCellRenderer;
 import com.top_logic.tool.export.ExcelCellRenderer;
@@ -451,12 +452,29 @@ public class LabelProviderService extends ManagedClass implements UpdateListener
 			return "----";
 		}
 
+		String concealed = concealedLabel(object);
+		if (concealed != null) {
+			return concealed;
+		}
+
 		Module instance = LabelProviderService.Module.INSTANCE;
 		if (instance.isActive()) {
 			return instance.getImplementationInstance().getLabelProvider(object).getLabel(object);
 		} else {
 			return object.toString();
 		}
+	}
+
+	/**
+	 * The {@link SimpleLabelProvider#placeholder(TLType) placeholder} for an object whose label the
+	 * current user must not see before the commit, <code>null</code> for every other object.
+	 *
+	 * @see SecurityConfigurationService#isLabelConcealed(TLObject)
+	 */
+	static String concealedLabel(Object object) {
+		return object instanceof TLObject model && SecurityConfigurationService.isLabelConcealed(model)
+			? SimpleLabelProvider.placeholder(model.tType())
+			: null;
 	}
 
 	/**

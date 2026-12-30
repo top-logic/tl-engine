@@ -141,9 +141,9 @@ public class ViewDocumentTool {
 			return ToolResult.of("Error: cannot resolve TID '" + tid + "': " + ex.getMessage());
 		}
 
-		List<TLStructuredTypePart> binaries = binaryAttributes(object);
+		List<TLStructuredTypePart> binaries = binaryAttributes(object, security);
 		if (binaries.isEmpty()) {
-			return ToolResult.of("Error: " + tid + " stores no binary content.");
+			return ToolResult.of("Error: " + tid + " stores no binary content that you can read.");
 		}
 
 		TLStructuredTypePart part = select(binaries, attribute);
@@ -214,16 +214,17 @@ public class ViewDocumentTool {
 	}
 
 	/**
-	 * All attributes of the object's type declared as {@code tl.core:Binary}.
+	 * All attributes of the object's type declared as {@code tl.core:Binary} that the run may read.
 	 */
-	private static List<TLStructuredTypePart> binaryAttributes(TLObject object) {
+	private static List<TLStructuredTypePart> binaryAttributes(TLObject object, ModelSecurity security) {
 		TLStructuredType type = object.tType();
 		if (type == null) {
 			return List.of();
 		}
 		List<TLStructuredTypePart> result = new ArrayList<>();
 		for (TLStructuredTypePart part : type.getAllParts()) {
-			if (part.getType() != null && BINARY_TYPE.equals(TLModelUtil.qualifiedName(part.getType()))) {
+			if (part.getType() != null && BINARY_TYPE.equals(TLModelUtil.qualifiedName(part.getType()))
+				&& security.canRead(object, part)) {
 				result.add(part);
 			}
 		}

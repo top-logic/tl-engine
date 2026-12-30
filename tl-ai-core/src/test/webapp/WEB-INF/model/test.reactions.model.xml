@@ -102,8 +102,9 @@
 						<created>case -&gt; testReact($case, $case.get(`test.reactions:Case#step`))</created>
 						<deleting>
 							case -&gt; commitActions -&gt; {
-							testReact($case, if($case.get(`test.reactions:Case#step`) == "fail in deletion", "fail"));
-							null;
+							step = $case.get(`test.reactions:Case#step`);
+							testReact($case, if($step == "fail in deletion", "fail"));
+							if($step == "create in deletion", x -&gt; testReact(all(`test.reactions:Case`).filter(other -&gt; $other.get(`test.reactions:Case#name`) == "receiver").firstElement(), "create"));
 							}
 						</deleting>
 					</handler>
@@ -124,6 +125,27 @@
 						</change-handlers>
 					</annotations>
 				</property>
+				<property name="copy"
+					type="tl.core:String"
+				>
+					<annotations>
+						<constraints>
+							<constraint check="case -> attribute -> if($case.get($attribute) == 'forbidden', toString(all(`test.reactions:Secret`).firstElement().get(`test.reactions:Secret#name`)))"/>
+						</constraints>
+					</annotations>
+				</property>
+				<property name="summary"
+					type="tl.core:String"
+				>
+					<annotations>
+						<storage-algorithm>
+							<query expr="case -> toString('summary: ', $case.get(`test.reactions:Case#step`))"/>
+						</storage-algorithm>
+					</annotations>
+				</property>
+				<property name="file"
+					type="tl.core:Binary"
+				/>
 				<reference name="found"
 					kind="forwards"
 					navigate="true"

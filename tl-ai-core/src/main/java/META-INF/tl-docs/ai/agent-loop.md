@@ -67,6 +67,10 @@ What an answer may say about the handlers and the constraints, which work with v
 | A constraint is violated at another object or attribute | A fixed sentence with the name of the attribute, without the object. |
 | A handler changed an existing object | The report shows it by the rights of the user, like a change of the tool. |
 | A handler created an object, or set a value at a new object | The type of the object, or the name of the attribute. Whether the user may read it is known only after the commit. |
+| A function without security checks created an object in the script of the user | The type of the object, as for a handler. |
+| A handler changed an object that an earlier call of the turn created | The report names it like the change of any other object. For a value the handler set, it gives the name of the attribute only. |
+
+A later call of the turn cannot get around this. The tools conceal what the handlers do until the commit (`KnowledgeBase.concealReactions()`): in the open transaction, an object that a handler created is accessible only without security checks, and so is a value that a handler set at a new object, the derived values of this object and its label. After the commit, the roles decide.
 
 | | |
 |---|---|

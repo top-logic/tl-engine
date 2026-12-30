@@ -152,6 +152,8 @@ The commit, and each further call, only reacts to what was changed since the las
 - An `AfterCommitAction` registered by a handler is executed once, after the commit, and dropped with a rollback.
 - What the handlers have seen belongs to the outermost transaction, also if the call is made in a nested one.
 
+Everybody may access an object that is not yet committed, because its roles are computed in the commit. If the user goes on working in the transaction after the call, e.g. with a further script, the user could therefore read what a handler created without security checks. Code that allows this calls `KnowledgeBase.concealReactions()` first. Until the commit, an object that a handler created, and a value that a handler set at a new object with `tUpdate()` or a script, are then accessible only without security checks. The handlers and the commit are not affected. A handler that writes to the row of an object directly (`KnowledgeItem.setAttributeValue()`) is not noticed.
+
 If a handler fails, the exception is passed to the caller, and the transaction can no longer be committed. A call made by a handler does nothing, since changes made by handlers are not reported to handlers.
 
 ## Reporting to the user

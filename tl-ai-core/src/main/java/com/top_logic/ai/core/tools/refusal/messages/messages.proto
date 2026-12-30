@@ -89,7 +89,7 @@ message MandatoryAttributes {
 	string type;
 
 	/**
-	 * The names of its mandatory attributes.
+	 * The names of its mandatory attributes that the caller has to give: not the ones a rule of the application sets.
 	 */
 	repeated string attributes;
 }

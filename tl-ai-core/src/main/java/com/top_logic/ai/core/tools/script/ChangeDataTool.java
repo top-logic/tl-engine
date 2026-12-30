@@ -304,7 +304,7 @@ public class ChangeDataTool implements AutoCloseable {
 				if (!report.violations().isEmpty()) {
 					throw brokenRules(report);
 				}
-				return new Answer(report, result(result, ModelReactions.withoutCreatedByReactions(security, kb)));
+				return new Answer(report, result(result, ModelReactions.answerRights(security, kb)));
 			});
 		} catch (ChangeRefused ex) {
 			throw ex;
@@ -383,10 +383,11 @@ public class ChangeDataTool implements AutoCloseable {
 		DryRun dryRun = new DryRun();
 		try (ThreadLocalBinding<DryRun>.Handle binding = DryRun.bind(dryRun);
 				Transaction tx = kb.beginTransaction(DRY_RUN)) {
+			ModelReactions.conceal(kb);
 			String answer = tried(change, kb, security, dryRun);
 			// The calls name objects of the transaction, so they are described while it is open.
 			return answer
-				+ notExecuted(dryRun.getSkippedCalls(), ModelReactions.withoutCreatedByReactions(security, kb));
+				+ notExecuted(dryRun.getSkippedCalls(), ModelReactions.answerRights(security, kb));
 		}
 	}
 
@@ -403,7 +404,7 @@ public class ChangeDataTool implements AutoCloseable {
 			if (!report.violations().isEmpty()) {
 				throw brokenRules(report);
 			}
-			returned = result(result, ModelReactions.withoutCreatedByReactions(security, kb));
+			returned = result(result, ModelReactions.answerRights(security, kb));
 		} catch (RuntimeException ex) {
 			RuntimeException disclosed = ModelReactions.disclosed(ex, kb);
 			if (disclosed instanceof ChangeRefused refused) {

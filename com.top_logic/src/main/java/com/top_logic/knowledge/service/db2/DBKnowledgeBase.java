@@ -2937,6 +2937,33 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 	}
 
 	@Override
+	public void concealReactions() {
+		DBContext context = lookupDBContext();
+		if (context == null) {
+			throw new IllegalStateException("No transaction active whose reactions could be concealed.");
+		}
+		context.concealReactions();
+	}
+
+	@Override
+	public boolean isConcealed(KnowledgeItem item) {
+		return lookupDBContext() instanceof DefaultDBContext context && context.isConcealed(item.tId());
+	}
+
+	@Override
+	public Set<String> getConcealedValues(KnowledgeItem item) {
+		return lookupDBContext() instanceof DefaultDBContext context ? context.getConcealedValues(item.tId())
+			: Set.of();
+	}
+
+	@Override
+	public void notifyValueChange(KnowledgeItem item, String attribute, boolean replaced) {
+		if (lookupDBContext() instanceof DefaultDBContext context) {
+			context.notifyValueChange(item.tId(), attribute, replaced);
+		}
+	}
+
+	@Override
 	public boolean isCreationReported(KnowledgeItem item) {
 		DBContext context = lookupDBContext();
 		return context != null && context.isReported(item.tId());

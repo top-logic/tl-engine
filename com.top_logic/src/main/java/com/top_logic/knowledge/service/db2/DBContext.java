@@ -96,6 +96,16 @@ public abstract class DBContext extends AbstractCommitContext implements CommitA
 	abstract void runModificationListeners();
 
 	/**
+	 * Conceals the results of reactions from the user.
+	 * 
+	 * @throws IllegalStateException
+	 *         If there is no current transaction.
+	 * 
+	 * @see KnowledgeBase#concealReactions()
+	 */
+	abstract void concealReactions();
+
+	/**
 	 * Whether the item with the given key was created in the current transaction before the last
 	 * call of {@link #runModificationListeners()} ended.
 	 * 

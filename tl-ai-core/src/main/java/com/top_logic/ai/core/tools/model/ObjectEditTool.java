@@ -181,7 +181,7 @@ public class ObjectEditTool {
 	 * What the answer shows for a value of a new object that a handler of the model replaced, see
 	 * {@link #shownValue(TLObject, TLStructuredTypePart, Object, ReadFilter)}.
 	 */
-	private static final String CHANGED_BY_RULE = "(changed by a rule of the application)";
+	static final String CHANGED_BY_RULE = "(changed by a rule of the application)";
 
 	/** What the answer shows for a new object that a handler of the model deleted again. */
 	private static final String DELETED_BY_RULE = "(deleted again by a rule of the application)";
@@ -289,6 +289,7 @@ public class ObjectEditTool {
 		ReadFilter filter = ReadFilter.forSecurity(security);
 		Map<TLStructuredTypePart, Object> before = new LinkedHashMap<>();
 		Map<TLStructuredTypePart, Object> written = new LinkedHashMap<>();
+		Set<TLStructuredTypePart> readableBefore = new HashSet<>();
 		boolean differs = false;
 		for (Map.Entry<TLStructuredTypePart, Object> entry : converted.entrySet()) {
 			TLStructuredTypePart part = entry.getKey();
@@ -296,6 +297,9 @@ public class ObjectEditTool {
 			boolean readable = security.canRead(target, part);
 			Predicate<Object> seen = readable ? element -> AttributeValues.shown(element, filter) : element -> false;
 			before.put(part, stored);
+			if (readable) {
+				readableBefore.add(part);
+			}
 			written.put(part, withUnseen(part, stored, entry.getValue(), readable, seen));
 			// The call is compared with the value that the run can read, not with the stored value.
 			// A comparison with the stored value tells the model that elements exist that it cannot
@@ -341,7 +345,7 @@ public class ObjectEditTool {
 				.setReasons(violations));
 		}
 
-		ReadFilter after = ReadFilter.forSecurity(ModelReactions.withoutCreatedByReactions(security, kb));
+		ReadFilter after = ReadFilter.forSecurity(ModelReactions.answerRights(security, kb));
 		Map<String, Object> changes = new LinkedHashMap<>();
 		for (TLStructuredTypePart part : converted.keySet()) {
 			if (!target.tValid()) {
@@ -350,7 +354,10 @@ public class ObjectEditTool {
 			}
 			Map<String, Object> change = new LinkedHashMap<>();
 			if (security.canRead(target, part)) {
-				change.put("from", AttributeValues.echo(part, before.get(part), filter));
+				// The value that a handler set at a new object is not readable, but the one that replaces
+				// it is.
+				change.put("from", readableBefore.contains(part)
+					? AttributeValues.echo(part, before.get(part), filter) : CHANGED_BY_RULE);
 				change.put("to", shownValue(target, part, outcome.stored().get(part), after));
 			} else if (part instanceof TLReference && part.isMultiple()) {
 				change.put("to", WRITTEN_UNREADABLE_ELEMENTS);
@@ -358,11 +365,6 @@ public class ObjectEditTool {
 				change.put("to", WRITTEN_UNREADABLE);
 			}
 			changes.put(part.getName(), change);
-		}
-		if (target.tValid()) {
-			for (TLStructuredTypePart part : changedByRule(target, outcome.stored(), converted.keySet())) {
-				changes.put(part.getName(), CHANGED_BY_RULE);
-			}
 		}
 		Map<String, Object> answer = new LinkedHashMap<>();
 		answer.put("object", target.tValid() ? after.disclose(target) : identity);
@@ -376,9 +378,8 @@ public class ObjectEditTool {
 	 * The current value of an attribute the call wrote.
 	 *
 	 * <p>
-	 * On an object that is not yet committed, every attribute counts as readable. If a handler replaced
-	 * the value there, it is therefore not shown: whether the user may read it is only known after the
-	 * commit.
+	 * If a handler replaced the value on an object that is not yet committed, it is not shown, whatever
+	 * account the run has: which roles the user gets on the object is only known after the commit.
 	 * </p>
 	 *
 	 * @param stored
@@ -575,7 +576,7 @@ public class ObjectEditTool {
 		});
 		created.requireNoViolation(report);
 
-		ReadFilter filter = ReadFilter.forSecurity(ModelReactions.withoutCreatedByReactions(security, kb));
+		ReadFilter filter = ReadFilter.forSecurity(ModelReactions.answerRights(security, kb));
 		Map<String, Object> in = null;
 		if (container != null) {
 			in = new LinkedHashMap<>();
@@ -716,13 +717,37 @@ public class ObjectEditTool {
 				}
 			});
 			List<MandatoryAttributes> mandatory = broken.stream()
-				.map(ObjectEditTool::mandatory)
+				.map(type -> mandatory(type, setByRule(type)))
 				.filter(attributes -> !attributes.getAttributes().isEmpty())
 				.toList();
 			throw new ChangeRefused(ApplicationRefusals.refusal()
 				.setType(qualified(_order.get(0).type()))
 				.setReasons(violations)
 				.setMandatory(mandatory));
+		}
+
+		/** The attributes that the handlers of the model set on each new object of the given type. */
+		private Set<TLStructuredTypePart> setByRule(TLClass type) {
+			Set<TLStructuredTypePart> result = null;
+			for (NewObject planned : _order) {
+				if (planned.type() != type) {
+					continue;
+				}
+				List<TLStructuredTypePart> changed = changedByRule(planned);
+				if (result == null) {
+					result = new HashSet<>(changed);
+				} else {
+					result.retainAll(changed);
+				}
+			}
+			return result == null ? Set.of() : result;
+		}
+
+		/** The attributes of the new object that the handlers of the model changed and the call does not give. */
+		private List<TLStructuredTypePart> changedByRule(NewObject planned) {
+			Set<TLStructuredTypePart> given = new HashSet<>(planned.values().keySet());
+			given.addAll(planned.parts().keySet());
+			return ObjectEditTool.changedByRule(of(planned), _stored.get(planned), given);
 		}
 
 		private void create(NewObject planned, TLObject container, TLReference place, ModelSecurity security) {
@@ -802,9 +827,7 @@ public class ObjectEditTool {
 				values.put(parts.getKey().getName(), parts.getKey().isMultiple() ? shownParts
 					: shownParts.isEmpty() ? null : shownParts.get(0));
 			}
-			Set<TLStructuredTypePart> given = new HashSet<>(planned.values().keySet());
-			given.addAll(planned.parts().keySet());
-			for (TLStructuredTypePart part : changedByRule(object, _stored.get(planned), given)) {
+			for (TLStructuredTypePart part : changedByRule(planned)) {
 				values.put(part.getName(), CHANGED_BY_RULE);
 			}
 			Map<String, Object> answer = new LinkedHashMap<>();
@@ -1044,11 +1067,12 @@ public class ObjectEditTool {
 		return place;
 	}
 
-	private static MandatoryAttributes mandatory(TLClass type) {
+	/** The mandatory attributes of the given type that the caller has to give, without the given ones. */
+	private static MandatoryAttributes mandatory(TLClass type, Set<TLStructuredTypePart> setByRule) {
 		return MandatoryAttributes.create()
 			.setType(qualified(type))
 			.setAttributes(type.getAllParts().stream()
-				.filter(part -> part.isMandatory() && !part.isDerived())
+				.filter(part -> part.isMandatory() && !part.isDerived() && !setByRule.contains(part))
 				.map(TLStructuredTypePart::getName)
 				.toList());
 	}
@@ -1233,6 +1257,7 @@ public class ObjectEditTool {
 	 * </p>
 	 */
 	private static <T> T writing(String call, KnowledgeBase kb, Supplier<T> write) {
+		ModelReactions.conceal(kb);
 		try {
 			return write.get();
 		} catch (RuntimeException ex) {

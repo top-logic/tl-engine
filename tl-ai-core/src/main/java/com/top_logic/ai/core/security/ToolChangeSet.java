@@ -92,12 +92,15 @@ public record ToolChangeSet(
 	 * @param containerReference
 	 *        The composition attribute of {@code container} it was created into, or
 	 *        <code>null</code> if it was not created into a composition.
-	 * @param byReaction
-	 *        Whether a reaction of the model to a change created it, for example a handler, and not the
-	 *        tool, see {@link DefaultDBContext#isCreatedByReaction(ObjectKey)}.
+	 * @param byRule
+	 *        Whether a rule of the application created it without the rights of the user, and not the
+	 *        tool: a reaction of the model to a change, for example a handler, see
+	 *        {@link DefaultDBContext#isCreatedByReaction(ObjectKey)}, or a function without security
+	 *        checks that a script called, see
+	 *        {@link DefaultDBContext#isCreatedWithoutSecurity(ObjectKey)}.
 	 */
 	public record Creation(TLObject object, TLClass type, TLObject container,
-			TLStructuredTypePart containerReference, boolean byReaction) {
+			TLStructuredTypePart containerReference, boolean byRule) {
 
 		/** */
 		public Creation {
@@ -328,7 +331,7 @@ public record ToolChangeSet(
 					TLObject container = object.tContainer();
 					_created.add(new Creation(object, asClass(object.tType()), container,
 						container == null ? null : object.tContainerReference(),
-						_context.isCreatedByReaction(item.tId())));
+						_context.isCreatedByReaction(item.tId()) || _context.isCreatedWithoutSecurity(item.tId())));
 				}
 				addWrites(item, Version.AFTER);
 			}

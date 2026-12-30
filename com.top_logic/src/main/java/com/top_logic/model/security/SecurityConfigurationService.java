@@ -95,6 +95,7 @@ import com.top_logic.tool.boundsec.simple.CommandGroupRegistry;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.tool.boundsec.wrap.BoundedRole;
 import com.top_logic.util.Resources;
+import com.top_logic.util.TLContext;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -2027,6 +2028,9 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 	@Override
 	public boolean isAllowedInitial(Person person, TLObject draft, TLStructuredTypePart attribute,
 			BoundCommandGroup commandGroup) {
+		if (isPersistent(draft) && !isCommitted(draft) && isConcealed(draft)) {
+			return isBypassed(person, commandGroup);
+		}
 		if (!(draft.tType() instanceof TLClass type) || isWithoutSecurity(type)) {
 			// Objects of a type without security are not access controlled, neither on the object,
 			// nor on its attribute values.
@@ -2122,13 +2126,59 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 		if (!isCommitted(instance)) {
 			// Roles are computed at commit time; an object created in the current transaction has no
 			// computed roles yet, so an instance-level check against it is not meaningful.
-			return true;
+			return !isConcealed(instance) || isBypassed(person, commandGroup);
 		}
 		Boolean allowedBypass = BoundChecker.isAllowedBypass(person, commandGroup);
 		if (allowedBypass != null) {
 			return allowedBypass;
 		}
 		return decide(decisionCache(), person, instance, commandGroup);
+	}
+
+	/**
+	 * Whether the given uncommitted object was created by a reaction to a change of the user, and must
+	 * therefore not be accessible to the user before the commit.
+	 *
+	 * @see KnowledgeBase#concealReactions()
+	 */
+	private static boolean isConcealed(TLObject uncommitted) {
+		return uncommitted.tKnowledgeBase().isConcealed(uncommitted.tHandle());
+	}
+
+	/**
+	 * Whether the value of the given attribute of the given uncommitted object was set by a reaction to
+	 * a change of the user, or may be computed from such a value.
+	 *
+	 * @see KnowledgeBase#concealReactions()
+	 */
+	private static boolean isConcealedValue(TLObject uncommitted, TLStructuredTypePart attribute,
+			BoundCommandGroup commandGroup) {
+		if (!SimpleBoundCommandGroup.READ.equals(commandGroup)) {
+			return false;
+		}
+		Set<String> concealed = uncommitted.tKnowledgeBase().getConcealedValues(uncommitted.tHandle());
+		return !concealed.isEmpty() && (attribute.isDerived() || concealed.contains(attribute.getName()));
+	}
+
+	/**
+	 * Whether the label of the given object may be computed from a value that the current user must not
+	 * see before the commit, because a reaction to a change of the user created the object, or set a
+	 * value of the uncommitted object.
+	 *
+	 * @see KnowledgeBase#concealReactions()
+	 */
+	public static boolean isLabelConcealed(TLObject object) {
+		KnowledgeItem handle = object.tTransient() ? null : object.tHandle();
+		if (handle == null || handle.getState() != KnowledgeItem.State.NEW || handle.getWrapper() != object) {
+			return false;
+		}
+		KnowledgeBase kb = object.tKnowledgeBase();
+		return (isConcealed(object) || !kb.getConcealedValues(handle).isEmpty())
+			&& !isBypassed(TLContext.currentUser(), SimpleBoundCommandGroup.READ);
+	}
+
+	private static boolean isBypassed(Person person, BoundCommandGroup commandGroup) {
+		return Boolean.TRUE.equals(BoundChecker.isAllowedBypass(person, commandGroup));
 	}
 
 	/**
@@ -2595,7 +2645,8 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 		}
 		if (!isCommitted(instance)) {
 			// See isAllowed(Person, TLObject, BoundCommandGroup): no check on not-yet-committed objects.
-			return true;
+			return !(isConcealed(instance) || isConcealedValue(instance, attribute, commandGroup))
+				|| isBypassed(person, commandGroup);
 		}
 		Boolean allowedBypass = BoundChecker.isAllowedBypass(person, commandGroup);
 		if (allowedBypass != null) {
@@ -2700,7 +2751,7 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 		if (context != null && !isCommitted(context)) {
 			// The context is being built in the current transaction (no computed roles yet); its own
 			// creation was already authorized, so creating into it is not checked here.
-			return true;
+			return !isConcealed(context);
 		}
 		AccessParentFunction accessParent = getAccessParent(type);
 		if (accessParent != null && accessParent.delegatesCreation()) {

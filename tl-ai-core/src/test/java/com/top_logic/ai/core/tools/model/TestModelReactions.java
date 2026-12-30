@@ -5,6 +5,7 @@
  */
 package com.top_logic.ai.core.tools.model;
 
+import java.lang.reflect.Proxy;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -34,6 +35,7 @@ import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.Resources;
 import com.top_logic.util.TLContextManager;
@@ -211,6 +213,28 @@ public class TestModelReactions extends BasicTestCase {
 		}
 	}
 
+	/** The message of a rule at an attribute that the run may not read is not reported, also if it may read the object. */
+	public void testViolationAtHiddenAttributeOfVisibleObject() {
+		hidden();
+		String violated =
+			Resources.getInstance().getString(com.top_logic.ai.core.tools.I18NConstants.ERROR_HIDDEN_RULE_VIOLATED);
+		ToolContext context = DiscoverScenario.context(withoutAttribute("copy"));
+		for (boolean dry : new boolean[] { true, false }) {
+			String script = setStep(newObject(CASE), "violate");
+
+			String hidden = answer(() -> _script.changeData(script, dry, context));
+			assertContains(violated, hidden);
+			assertFalse(hidden, hidden.contains(SECRET_NAME));
+			assertFalse(hidden, hidden.contains("forbidden"));
+
+			assertContains(SECRET_NAME, answer(() -> _script.changeData(script, dry, all())));
+		}
+		TLObject updated = newObject(CASE);
+		String hidden = answer(() -> _objects.updateObject(id(updated), values("step", "violate"), context));
+		assertContains(violated, hidden);
+		assertFalse(hidden, hidden.contains(SECRET_NAME));
+	}
+
 	/** The arguments of a call that a handler makes are unknown to the dry run. */
 	public void testACallOfAHandlerIsListedByItsName() {
 		String dry = answersOf("log").get(0);
@@ -281,6 +305,16 @@ public class TestModelReactions extends BasicTestCase {
 
 	private ToolContext restricted() {
 		return DiscoverScenario.context(ModelSecurity.withoutObjects(ModelSecurity.UNCHECKED, Set.of(_hidden)));
+	}
+
+	/** All rights except to read the values of the attribute with the given name. */
+	private static ModelSecurity withoutAttribute(String attribute) {
+		return (ModelSecurity) Proxy.newProxyInstance(TestModelReactions.class.getClassLoader(),
+			new Class<?>[] { ModelSecurity.class },
+			(proxy, method, arguments) -> method.getName().equals("canRead") && arguments.length == 2
+				&& ((TLStructuredTypePart) arguments[1]).getName().equals(attribute)
+					? Boolean.FALSE
+					: method.invoke(ModelSecurity.UNCHECKED, arguments));
 	}
 
 	private static ToolContext all() {

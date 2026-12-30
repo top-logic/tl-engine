@@ -36,6 +36,7 @@ import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.sql.CommitContext;
 import com.top_logic.basic.sql.PooledConnection;
 import com.top_logic.basic.thread.DryRun;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadLocalBinding;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.dob.DataObjectException;
@@ -83,6 +84,7 @@ import com.top_logic.knowledge.service.merge.ReferenceToDeleted;
 import com.top_logic.knowledge.wrap.WrapperFactory;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.security.DiscoverRight;
 import com.top_logic.model.cs.TLObjectChangeSet;
 import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.util.TLContext;
@@ -217,6 +219,28 @@ public class DefaultDBContext extends DBContext {
 	 * @see #isCreatedByReaction(ObjectKey)
 	 */
 	private Set<ObjectKey> _createdByReactions = new HashSet<>();
+
+	/**
+	 * Keys of the items that code without security checks created on behalf of the user, while the
+	 * results of reactions are concealed.
+	 *
+	 * @see #isCreatedWithoutSecurity(ObjectKey)
+	 */
+	private Set<ObjectKey> _createdWithoutSecurity = new HashSet<>();
+
+	/**
+	 * Whether the results of reactions are concealed from the user.
+	 *
+	 * @see #concealReactions()
+	 */
+	private boolean _concealing;
+
+	/**
+	 * Names of the attributes that reactions set, by the uncommitted object, while they are concealed.
+	 *
+	 * @see #getConcealedValues(ObjectKey)
+	 */
+	private Map<ObjectKey, Set<String>> _valuesByReactions = new HashMap<>();
 
 	/**
 	 * The last failure of a reaction in the current transaction, <code>null</code> if there was none.
@@ -409,7 +433,7 @@ public class DefaultDBContext extends DBContext {
 			throw new IllegalArgumentException("Different object with same ID exists in context: " + formerlyInserted);
 		}
 		_replayed.remove(item.tId());
-		_createdByReactions.remove(item.tId());
+		forgetReactions(item.tId());
 		_localChanges.remove(item);
 	}
     
@@ -423,6 +447,8 @@ public class DefaultDBContext extends DBContext {
         }
 		if (_reactionDepth > 0) {
 			_createdByReactions.add(anItem.tId());
+		} else if (_concealing && (!DiscoverRight.isComputedForUser() || ThreadContext.isSecurityBypassed())) {
+			_createdWithoutSecurity.add(anItem.tId());
 		}
 		if (_replayDepth > 0) {
 			_replayed.add(anItem.tId());
@@ -498,7 +524,7 @@ public class DefaultDBContext extends DBContext {
 			/* Remove marker that this DBContext is the creation context.(see #isCreationContext()) */
 			newObjectsById.remove(identity);
 			_replayed.remove(identity);
-			_createdByReactions.remove(identity);
+			forgetReactions(identity);
 			if (_reported != null) {
 				_reported.remove(identity);
 			}
@@ -597,6 +623,67 @@ public class DefaultDBContext extends DBContext {
 	 */
 	public final boolean isCreatedByReaction(ObjectKey key) {
 		return _createdByReactions.contains(key);
+	}
+
+	/**
+	 * Whether the item with the given key was created in the current transaction by code without
+	 * security checks that the user called, e.g. by a privileged function of TL-Script. Only known since
+	 * the call of {@link #concealReactions()}.
+	 */
+	public final boolean isCreatedWithoutSecurity(ObjectKey key) {
+		return _createdWithoutSecurity.contains(key);
+	}
+
+	private void forgetReactions(ObjectKey key) {
+		_createdByReactions.remove(key);
+		_createdWithoutSecurity.remove(key);
+		_valuesByReactions.remove(key);
+	}
+
+	@Override
+	void concealReactions() {
+		if (innermostTransaction == null) {
+			throw new IllegalStateException("No transaction active whose reactions could be concealed.");
+		}
+		_concealing = true;
+	}
+
+	/**
+	 * Whether results of reactions are currently concealed: not from another reaction.
+	 */
+	private boolean isConcealing() {
+		return _concealing && _reactionDepth == 0;
+	}
+
+	/**
+	 * @see KnowledgeBase#isConcealed(KnowledgeItem)
+	 */
+	final boolean isConcealed(ObjectKey key) {
+		return isConcealing() && isCreatedByReaction(key);
+	}
+
+	/**
+	 * @see KnowledgeBase#getConcealedValues(KnowledgeItem)
+	 */
+	final Set<String> getConcealedValues(ObjectKey key) {
+		return isConcealing() ? _valuesByReactions.getOrDefault(key, Collections.emptySet()) : Collections.emptySet();
+	}
+
+	/**
+	 * @see KnowledgeBase#notifyValueChange(KnowledgeItem, String, boolean)
+	 */
+	final void notifyValueChange(ObjectKey key, String attribute, boolean replaced) {
+		if (!_concealing || !isNew(key)) {
+			return;
+		}
+		if (_reactionDepth > 0) {
+			_valuesByReactions.computeIfAbsent(key, any -> new HashSet<>()).add(attribute);
+		} else if (replaced) {
+			Set<String> values = _valuesByReactions.get(key);
+			if (values != null) {
+				values.remove(attribute);
+			}
+		}
 	}
 
 	/**
@@ -914,6 +1001,9 @@ public class DefaultDBContext extends DBContext {
 	        	return null;
 	        }
 	        
+			// The commit works as usual: afterwards, the roles of the user decide.
+			_concealing = false;
+
 			boolean alreadyReported = _reported != null;
 			if (alreadyReported) {
 				// The listeners must also see that reported changes have been undone completely.
@@ -1644,6 +1734,9 @@ public class DefaultDBContext extends DBContext {
 		this._reported = null;
 		this._reportedStates = Collections.emptyMap();
 		this._createdByReactions = new HashSet<>();
+		this._createdWithoutSecurity = new HashSet<>();
+		this._concealing = false;
+		this._valuesByReactions = new HashMap<>();
 		this._reactionFailure = null;
 		this._modified = false;
 		this._completedTransactions++;

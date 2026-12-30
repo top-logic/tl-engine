@@ -105,6 +105,52 @@ public class TestRunModificationListeners extends AbstractDBKnowledgeBaseTest {
 		assertCall(1, set(b1.tId(), implicit.get(0).tId()), set(b1.tId(), implicit.get(0).tId()), 1);
 	}
 
+	/**
+	 * After {@link KnowledgeBase#concealReactions()}, the object and the value of a reaction are concealed
+	 * until the commit, but neither from the reactions, nor from the listeners of the commit.
+	 */
+	public void testConcealReactions() throws Throwable {
+		List<KnowledgeObject> implicit = new ArrayList<>();
+		List<Object> seenByReaction = new ArrayList<>();
+
+		Transaction tx = begin();
+		kb().concealReactions();
+		KnowledgeObject b1 = newB("b1");
+		_listener._reaction = actions -> {
+			if (implicit.isEmpty()) {
+				implicit.add(newB("implicit"));
+				kb().notifyValueChange(b1, "a2", true);
+			}
+			seenByReaction.add(kb().isConcealed(implicit.get(0)));
+			seenByReaction.add(kb().getConcealedValues(b1));
+		};
+		kb().runModificationListeners();
+
+		assertTrue(kb().isConcealed(implicit.get(0)));
+		assertFalse(kb().isConcealed(b1));
+		assertEquals(Set.of("a2"), kb().getConcealedValues(b1));
+
+		// Something of the value is left.
+		kb().notifyValueChange(b1, "a2", false);
+		assertEquals(Set.of("a2"), kb().getConcealedValues(b1));
+		kb().notifyValueChange(b1, "a2", true);
+		assertEquals(Set.of(), kb().getConcealedValues(b1));
+
+		setA2(b1, "a2");
+		commit(tx);
+		assertEquals(list(false, Set.of(), false, Set.of()), seenByReaction);
+		assertFalse(kb().isConcealed(implicit.get(0)));
+
+		// The next transaction conceals nothing.
+		implicit.clear();
+		Transaction tx2 = begin();
+		newB("b2");
+		kb().runModificationListeners();
+		assertFalse(kb().isConcealed(implicit.get(0)));
+		assertEquals(Set.of(), kb().getConcealedValues(b1));
+		rollback(tx2);
+	}
+
 	public void testAfterCommitActionExecutedOnce() throws Throwable {
 		List<String> executions = new ArrayList<>();
 		_listener._reaction = actions -> actions.afterCommit(changes -> executions.add("x"));

@@ -36,6 +36,15 @@
 						</parameters>
 						<implementation>new(`test.reactions:Area`)..set(`test.reactions:Area#name`, $name)</implementation>
 					</configured-script>
+					<privileged-script name="testCreateSecret"
+						command-group="Read"
+						security-object="$case"
+					>
+						<parameters>
+							<parameter name="case"/>
+						</parameters>
+						<implementation>new(`test.reactions:Secret`)..set(`test.reactions:Secret#name`, all(`test.reactions:Secret`).firstElement().get(`test.reactions:Secret#name`))</implementation>
+					</privileged-script>
 					<configured-script name="testReact">
 						<parameters>
 							<parameter name="case"/>
@@ -49,6 +58,10 @@
 								$step == "break": $secret.set(`test.reactions:Secret#broken`, true);
 								$step == "log": log($secret.get(`test.reactions:Secret#name`));
 								$step == "create": $case.set(`test.reactions:Case#found`, new(`test.reactions:Secret`)..set(`test.reactions:Secret#name`, $secret.get(`test.reactions:Secret#name`)));
+								$step == "file": $case.set(`test.reactions:Case#file`, binary("secret.txt", $secret.get(`test.reactions:Secret#name`), "text/plain"));
+								$step == "violate": $case.set(`test.reactions:Case#copy`, "forbidden");
+								$step == "copy to name": $case.set(`test.reactions:Case#name`, $secret.get(`test.reactions:Secret#name`));
+								$step == "copy to copy": $case.set(`test.reactions:Case#copy`, $secret.get(`test.reactions:Secret#name`));
 								$step == "copy": $case.set(`test.reactions:Case#step`, $secret.get(`test.reactions:Secret#name`));
 								default: null;
 							}
@@ -128,6 +141,10 @@
 							roles="TestFileCreator"
 						/>
 					</class>
+					<!-- For TestConcealedReactions: everybody may use the cases, nobody the secrets. -->
+					<class name="test.reactions:Case"
+						without-security="true"
+					/>
 					<class name="tl.ai.execution:UserMemory">
 						<grant
 							operation="Read"

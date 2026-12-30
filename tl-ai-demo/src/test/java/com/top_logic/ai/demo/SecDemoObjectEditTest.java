@@ -15,6 +15,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import junit.framework.Test;
 
 import com.top_logic.ai.tool.api.Tool;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Revision;
 import com.top_logic.knowledge.service.Transaction;
@@ -221,6 +222,66 @@ public class SecDemoObjectEditTest extends SecDemoPersonaTest {
 		} finally {
 			deleteTicketsBeyond(before);
 		}
+	}
+
+	/**
+	 * The commit checks a new ticket after the rules of the model: the mandatory day of opening, which
+	 * nobody gives and no role may write, is set by a rule, and the answer names it.
+	 */
+	public void testARuleSetsAMandatoryValueOfANewTicket() {
+		List<TLObject> before = new ArrayList<>(tickets());
+		try {
+			Turn refused = runAs(ANNA, CREATE, "{\"type\": \"pm:Ticket\", \"values\": {\"body\": \"No title\"},"
+				+ " \"container\": \"" + ReadFilter.idOf(project(ALPHA)) + "\"}");
+			assertTrue(refused.answer(), refused.failed());
+			assertTrue("Only what the caller has to give is listed: " + refused.answer(),
+				refused.answer().contains("\"attributes\":[\"title\"]"));
+
+			Turn created = runAs(ANNA, CREATE, "{\"type\": \"pm:Ticket\", \"values\": {\"title\": \"Opened by a rule\"},"
+				+ " \"container\": \"" + ReadFilter.idOf(project(ALPHA)) + "\"}");
+
+			assertFalse(created.answer(), created.failed());
+			assertTrue(created.answer(), created.answer().contains("openedOn"));
+			List<TLObject> added = new ArrayList<>(tickets());
+			added.removeAll(before);
+			assertNotNull(added.get(0).tValue(part("pm:Ticket#openedOn")));
+		} finally {
+			deleteTicketsBeyond(before);
+		}
+	}
+
+	/** Closing a ticket sets the day of closing by a rule, and the answer names this change. */
+	public void testTheAnswerNamesTheChangeOfARule() {
+		TLObject ticket = ticketOf(ALPHA);
+		TLStructuredTypePart closedOn = part("pm:Ticket#closedOn");
+		try {
+			Turn closed =
+				runAs(ANNA, UPDATE, "{\"id\": \"" + ReadFilter.idOf(ticket) + "\", \"values\": {\"closed\": true}}");
+
+			assertFalse(closed.answer(), closed.failed());
+			assertTrue(closed.answer(), closed.answer().contains("closedOn"));
+			assertNotNull(ticket.tValue(closedOn));
+
+			Turn direct = runAs(ANNA, UPDATE,
+				"{\"id\": \"" + ReadFilter.idOf(ticket) + "\", \"values\": {\"closedOn\": null}}");
+			assertTrue("Only the rule writes the day: " + direct.answer(), direct.failed());
+		} finally {
+			setAsAdministrator(ticket, part("pm:Ticket#closed"), null);
+		}
+		assertNull(ticket.tValue(closedOn));
+	}
+
+	/** A ticket from the time before the model had the day of opening gets it when the test bed is set up. */
+	public void testTheSetupCompletesOldTickets() {
+		TLObject ticket = ticketOf(ALPHA);
+		TLStructuredTypePart openedOn = part("pm:Ticket#openedOn");
+		ThreadContext.inSystemContext(SecDemoObjectEditTest.class, () -> {
+			try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+				ticket.tUpdate(openedOn, null);
+				secDemoSetup().perform();
+				assertNotNull(ticket.tValue(openedOn));
+			}
+		});
 	}
 
 	/** Deleting is a right of its own, and the fixture grants it to nobody: the ticket stays. */

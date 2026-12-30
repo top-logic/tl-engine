@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import com.top_logic.knowledge.objects.KnowledgeAssociation;
 import com.top_logic.knowledge.service.KnowledgeBase;
@@ -44,7 +45,7 @@ import com.top_logic.ai.core.tools.refusal.messages.Reason;
  * principal may see: an object it may discover is named by its identity, also when it may not read
  * it; an attribute the account may not read is named as changed without its values; and an object it
  * may not discover is counted without its identity. An object that a handler created is reported by
- * its type only, see {@link ModelReactions#withoutCreatedByReactions(ModelSecurity, KnowledgeBase)}.
+ * its type only, see {@link ModelReactions#answerRights(ModelSecurity, KnowledgeBase)}.
  * </p>
  */
 public final class ChangeReport {
@@ -84,18 +85,23 @@ public final class ChangeReport {
 	public static final class Baseline {
 
 		/** A transaction that held nothing - the dry run's own. */
-		public static final Baseline NONE = new Baseline(Set.of(), Map.of(), Set.of());
+		public static final Baseline NONE = new Baseline(Map.of(), Map.of(), Map.of(), Set.of());
 
-		final Set<TLObject> _created;
+		/** The created objects, each with its identifier, or <code>null</code> if a rule created it. */
+		final Map<TLObject, String> _created;
 
 		final Map<TLObject, Map<TLStructuredTypePart, Object>> _values;
 
+		/** Of the created objects, the attributes whose value a reaction set. */
+		final Map<TLObject, Set<String>> _concealed;
+
 		final Set<TLObject> _deleted;
 
-		Baseline(Set<TLObject> created, Map<TLObject, Map<TLStructuredTypePart, Object>> values,
-				Set<TLObject> deleted) {
+		Baseline(Map<TLObject, String> created, Map<TLObject, Map<TLStructuredTypePart, Object>> values,
+				Map<TLObject, Set<String>> concealed, Set<TLObject> deleted) {
 			_created = created;
 			_values = values;
+			_concealed = concealed;
 			_deleted = deleted;
 		}
 	}
@@ -109,20 +115,25 @@ public final class ChangeReport {
 		if (pending.isEmpty() && separate.isEmpty()) {
 			return Baseline.NONE;
 		}
-		Set<TLObject> created = new HashSet<>();
+		Map<TLObject, String> created = new LinkedHashMap<>();
+		Map<TLObject, Set<String>> concealed = new HashMap<>();
 		for (ToolChangeSet.Creation creation : pending.created()) {
-			created.add(creation.object());
+			TLObject object = creation.object();
+			created.put(object, creation.byRule() ? null : ReadFilter.idOf(object));
+			concealed.put(object, Set.copyOf(kb.getConcealedValues(object.tHandle())));
 		}
 		Set<TLObject> deleted = new HashSet<>(pending.deleted());
 		Map<TLObject, Map<TLStructuredTypePart, Object>> values = new HashMap<>();
-		touched(pending, separate, created, deleted).forEach((object, parts) -> {
+		Map<TLObject, Set<TLStructuredTypePart>> touched = touched(pending, separate, created.keySet(), deleted);
+		created.keySet().forEach(object -> touched.put(object, storedParts(object)));
+		touched.forEach((object, parts) -> {
 			Map<TLStructuredTypePart, Object> snapshot = new HashMap<>();
 			for (TLStructuredTypePart part : parts) {
 				snapshot.put(part, snapshot(object.tValue(part)));
 			}
 			values.put(object, snapshot);
 		});
-		return new Baseline(created, values, deleted);
+		return new Baseline(created, values, concealed, deleted);
 	}
 
 	/**
@@ -152,7 +163,7 @@ public final class ChangeReport {
 	static ChangeReport since(Baseline before, KnowledgeBase kb, ModelSecurity rights,
 			Map<TLObject, ? extends Collection<TLStructuredTypePart>> own) {
 		ToolChangeSet now = ToolChangeSet.pending(kb);
-		ModelSecurity security = ModelReactions.withoutCreatedByReactions(rights, kb);
+		ModelSecurity security = ModelReactions.answerRights(rights, kb);
 		ReadFilter filter = ReadFilter.forSecurity(security);
 		List<String> changedLines = new ArrayList<>();
 		List<String> createdLines = new ArrayList<>();
@@ -164,9 +175,16 @@ public final class ChangeReport {
 			createdNow.add(creation.object());
 		}
 		Set<TLObject> deletedNow = new HashSet<>(now.deleted());
+		Map<TLObject, Set<TLStructuredTypePart>> touched = touched(now,
+			ToolChangeSet.pendingSeparateTableChanges(kb), createdNow, deletedNow);
+		// Of an object that an earlier call created, the transaction knows no changes, only the values.
+		for (TLObject object : createdNow) {
+			if (before._created.containsKey(object)) {
+				touched.put(object, storedParts(object));
+			}
+		}
 		int changed = 0;
-		for (Map.Entry<TLObject, Set<TLStructuredTypePart>> entry : touched(now,
-			ToolChangeSet.pendingSeparateTableChanges(kb), createdNow, deletedNow).entrySet()) {
+		for (Map.Entry<TLObject, Set<TLStructuredTypePart>> entry : touched.entrySet()) {
 			TLObject object = entry.getKey();
 			// The commit checks every object the transaction touched.
 			addViolations(violations, object, security);
@@ -190,27 +208,41 @@ public final class ChangeReport {
 			}
 			changed++;
 			if (changedLines.size() < MAX_LISTED) {
-				changedLines.add(changedLine(object, differing, olds, earlier, kb, security, filter));
+				changedLines.add(changedLine(object, differing, olds, before, kb, security, filter));
 			}
 		}
 
 		int created = 0;
 		for (ToolChangeSet.Creation creation : now.created()) {
 			TLObject object = creation.object();
+			if (before._created.containsKey(object)) {
+				continue;
+			}
 			addViolations(violations, object, security);
-			if (before._created.contains(object) || own.containsKey(object)) {
+			if (own.containsKey(object)) {
 				continue;
 			}
 			created++;
 			if (createdLines.size() < MAX_LISTED) {
 				// An object the transaction created is readable by everybody until it is committed,
-				// except one that a reaction created.
-				createdLines.add(security.canDiscover(object) ? "created " + ReadFilter.identityJson(object)
+				// except one that a rule of the application created.
+				createdLines.add(!creation.byRule() && security.canDiscover(object)
+					? "created " + ReadFilter.identityJson(object)
 					: "created " + createdByRule(creation));
 			}
 		}
 
 		int deleted = 0;
+		for (Map.Entry<TLObject, String> earlier : before._created.entrySet()) {
+			TLObject object = earlier.getKey();
+			if (createdNow.contains(object) || own.containsKey(object)) {
+				continue;
+			}
+			deleted++;
+			if (deletedLines.size() < MAX_LISTED) {
+				deletedLines.add("deleted " + (earlier.getValue() == null ? HIDDEN_OBJECT : earlier.getValue()));
+			}
+		}
 		for (TLObject object : now.deleted()) {
 			if (before._deleted.contains(object) || !isApplicationObject(object, kb)) {
 				continue;
@@ -252,6 +284,13 @@ public final class ChangeReport {
 			}
 		});
 		return result;
+	}
+
+	/** The attributes of the given object that are stored, and not computed. */
+	private static Set<TLStructuredTypePart> storedParts(TLObject object) {
+		return object.tType().getAllParts().stream()
+			.filter(part -> !part.isDerived())
+			.collect(Collectors.toCollection(LinkedHashSet::new));
 	}
 
 	/**
@@ -335,14 +374,21 @@ public final class ChangeReport {
 	 * </p>
 	 */
 	private static String changedLine(TLObject object, List<TLStructuredTypePart> differing,
-			Map<TLStructuredTypePart, Object> olds, Map<TLStructuredTypePart, Object> earlier, KnowledgeBase kb,
+			Map<TLStructuredTypePart, Object> olds, Baseline baseline, KnowledgeBase kb,
 			ModelSecurity security, ReadFilter filter) {
+		Map<TLStructuredTypePart, Object> earlier = baseline._values.getOrDefault(object, Map.of());
+		Set<String> concealedBefore = baseline._concealed.getOrDefault(object, Set.of());
+		Set<String> concealed = kb.getConcealedValues(object.tHandle());
 		try {
 			if (!security.canDiscover(object)) {
 				return "changed " + HIDDEN_OBJECT;
 			}
 			List<String> values = new ArrayList<>();
 			for (TLStructuredTypePart part : differing) {
+				if (concealed.contains(part.getName())) {
+					values.add(part.getName() + " " + ObjectEditTool.CHANGED_BY_RULE);
+					continue;
+				}
 				if (!security.canRead(object, part)) {
 					values.add(part.getName() + " (your account may not read it)");
 					continue;
@@ -350,7 +396,7 @@ public final class ChangeReport {
 				Object old = olds.get(part);
 				String before;
 				try {
-					before = earlier.containsKey(part) ? text(AttributeValues.echo(part, old, filter))
+					before = concealedBefore.contains(part.getName()) ? "(not shown)" : earlier.containsKey(part) ? text(AttributeValues.echo(part, old, filter))
 						: kb.withoutModifications(() -> text(AttributeValues.echo(part, old, filter)));
 				} catch (RuntimeException ex) {
 					before = "(not shown)";

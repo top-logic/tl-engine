@@ -25,6 +25,21 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey2 ERROR_EVALUATION_FAILED_IN_DRY_RUN__EXPR_FUNCTIONS;
 
+	/**
+	 * @en Evaluation of "{0}" failed: {1}
+	 */
+	public static ResKey2 ERROR_EVALUATION_WITHOUT_SECURITY_FAILED__EXPR_REASON;
+
+	/**
+	 * @en A script that runs without security checks failed. The reason is in the log.
+	 */
+	public static ResKey ERROR_REASON_IN_LOG;
+
+	/**
+	 * @en (not shown)
+	 */
+	public static ResKey VALUE_NOT_SHOWN;
+
 	public static ResKey2 ERROR_NOT_A_DATE__VAL_EXPR;
 
 	public static ResKey2 ERROR_NOT_A_CALENDAR__VAL_EXPR;

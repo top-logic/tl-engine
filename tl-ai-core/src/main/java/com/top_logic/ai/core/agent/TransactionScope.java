@@ -30,6 +30,7 @@ import com.top_logic.model.TLModelPart;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.ai.core.tools.model.LockHolderLookup;
+import com.top_logic.ai.core.tools.model.ModelReactions;
 import com.top_logic.util.Resources;
 
 /**
@@ -235,6 +236,7 @@ public class TransactionScope implements AutoCloseable {
 		}
 		KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
 		_transaction = kb.beginTransaction(I18NConstants.AGENT_CHANGE);
+		ModelReactions.conceal(kb);
 	}
 
 	/**

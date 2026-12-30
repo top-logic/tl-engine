@@ -104,6 +104,11 @@ public class ImmutableDBContext extends DBContext {
 	}
 
 	@Override
+	void concealReactions() {
+		throw uncomittable();
+	}
+
+	@Override
 	boolean isReported(ObjectKey key) {
 		return false;
 	}

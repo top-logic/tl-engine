@@ -44,9 +44,9 @@ import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.config.operations.ConversionSite;
 import com.top_logic.model.search.expr.config.operations.ScriptConversions;
 import com.top_logic.model.search.expr.query.QueryExecutor;
+import com.top_logic.model.search.expr.query.ScriptSecurity;
 import com.top_logic.model.search.script.ImplicitVariables.Environment;
 import com.top_logic.model.search.script.ImplicitVariables.Variables;
-import com.top_logic.model.security.DiscoverRight;
 
 /**
  * Implementation of a Java interface by TL-Script expressions, one per method.
@@ -602,7 +602,7 @@ public final class ScriptImplementation {
 		ScriptCall call = arguments -> {
 			EvalContext context = script.context();
 			Args args = arguments.length == 0 ? Args.some((Object) null) : Args.some(arguments);
-			Object result = DiscoverRight.computeForUser(securityEnabled, () -> function.evalWith(context, args));
+			Object result = ScriptSecurity.evaluate(securityEnabled, () -> function.evalWith(context, args));
 			return filtered ? SearchExpression.filterSecurity(result, context.getSecurityReport()) : result;
 		};
 		MethodImplementation implementation = new MethodImplementation(method, function.toString(), call, null,

@@ -43,11 +43,22 @@ public final class ModelReactions {
 	 *         If a reaction fails. The transaction can no longer be committed.
 	 */
 	public static void run(KnowledgeBase kb) throws ChangeRefused {
+		conceal(kb);
 		try {
 			kb.runModificationListeners();
 		} catch (RuntimeException ex) {
 			throw refusal(ex);
 		}
+	}
+
+	/**
+	 * Conceals from the user what the reactions do in the open transaction, until it is committed. Called
+	 * before the first change of a tool, since a deletion calls its handlers at once.
+	 *
+	 * @see KnowledgeBase#concealReactions()
+	 */
+	public static void conceal(KnowledgeBase kb) {
+		kb.concealReactions();
 	}
 
 	/**
@@ -75,18 +86,22 @@ public final class ModelReactions {
 	}
 
 	/**
-	 * The given rights without the objects that reactions created in the open transaction.
+	 * The rights an answer about the open transaction is written with: the given ones without the
+	 * objects that a {@link com.top_logic.ai.core.security.ToolChangeSet.Creation#byRule() rule of the
+	 * application} created.
 	 *
 	 * <p>
 	 * An object that is not yet committed is visible to everybody, because the roles on it are
-	 * computed in the commit. This is right for an object the user created, but not for one a
-	 * reaction created with values that the user may not see.
+	 * computed in the commit. This is right for an object the user created. An object that a reaction
+	 * created is {@link #conceal(KnowledgeBase) concealed} from the user anyway. For an account that sees
+	 * everything, and for the object of a function without security checks, which the calling script
+	 * goes on working with, the answer leaves it out: it is named by its type only.
 	 * </p>
 	 */
-	public static ModelSecurity withoutCreatedByReactions(ModelSecurity security, KnowledgeBase kb) {
+	public static ModelSecurity answerRights(ModelSecurity security, KnowledgeBase kb) {
 		Set<TLObject> created = new HashSet<>();
 		for (ToolChangeSet.Creation creation : ToolChangeSet.pending(kb).created()) {
-			if (creation.byReaction()) {
+			if (creation.byRule()) {
 				created.add(creation.object());
 			}
 		}

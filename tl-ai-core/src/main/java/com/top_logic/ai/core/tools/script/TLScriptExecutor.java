@@ -524,6 +524,7 @@ public class TLScriptExecutor {
 	public static <R> R executeChange(QueryExecutor executor, Function<Object, R> beforeCommit) {
 		KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
 		try (Transaction tx = kb.beginTransaction(CHANGE)) {
+			ModelReactions.conceal(kb);
 			R result;
 			try {
 				result = beforeCommit.apply(run(executor));

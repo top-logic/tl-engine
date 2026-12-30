@@ -5,10 +5,15 @@
  */
 package com.top_logic.layout.view.command;
 
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 
 import junit.framework.Test;
@@ -20,8 +25,11 @@ import test.com.top_logic.layout.react.control.TextPart;
 import test.com.top_logic.layout.view.command.ArgumentsProbe;
 
 import com.top_logic.basic.ConfigurationError;
+import com.top_logic.basic.DefaultFileManager;
+import com.top_logic.basic.FileManager;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.DefaultInstantiationContext;
+import com.top_logic.basic.io.FileUtilities;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.json.JSON;
@@ -51,6 +59,7 @@ import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewElement;
 import com.top_logic.layout.view.ViewLoader;
+import com.top_logic.layout.view.ViewUnitControl;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.element.ButtonElement;
@@ -459,6 +468,51 @@ public class TestCommandReference extends TestCase {
 		assertEquals(1, ArgumentsProbe.SEEN.size());
 		assertNull("Runs in the context of the panel, not in the form.",
 			((ViewContext) ArgumentsProbe.CONTEXTS.get(0)).getFormModel());
+	}
+
+	/** A page offering a command of the app bar takes the changed command when the view of the bar changes. */
+	public void testReloadOfViewDeclaringCommand() throws Exception {
+		File webapp = Files.createTempDirectory("tl-command-reference").toFile();
+		FileManager fileManagerBefore = FileManager.getInstanceOrNull();
+		FileManager.setInstance(new DefaultFileManager(webapp));
+		try {
+			write(webapp, "bar.view.xml", appBar("Create"));
+			write(webapp, "page.view.xml", panel("", button("<command-ref name='create'/>")));
+			write(webapp, "other.view.xml", button(command("other", "Other", "", "")));
+			write(webapp, "shell.view.xml", "<app-shell><header><view-ref view='bar.view.xml'/></header>"
+				+ "<content><stack><view-ref view='page.view.xml'/><view-ref view='other.view.xml'/></stack></content></app-shell>");
+			String shell = ViewLoader.fullPath("shell.view.xml");
+			ReactControl view = ViewUnitControl.forView(_context, shell, ViewLoader.loadView(shell));
+			attach(view);
+			List<ReactButtonControl> before = buttons(view);
+			assertEquals(List.of("Create", "Other", "Create"), labels(before));
+
+			write(webapp, "bar.view.xml", appBar("Add"));
+			_context.fireViewChanged(Set.of(ViewLoader.fullPath("bar.view.xml")));
+			attach(view);
+
+			List<ReactButtonControl> after = buttons(view);
+			assertEquals(List.of("Add", "Other", "Add"), labels(after));
+			assertSame("A view without a reference to the changed one is kept.", before.get(1), after.get(1));
+			click(after.get(0));
+			assertEquals(1, ArgumentsProbe.SEEN.size());
+
+			_context.fireViewChanged(Set.of(shell));
+			assertEquals("Each view is built once.", List.of("Add", "Other", "Add"), labels(buttons(view)));
+		} finally {
+			FileManager.setInstance(fileManagerBefore);
+			FileUtilities.deleteR(webapp);
+		}
+	}
+
+	private static String appBar(String label) {
+		return "<app-bar><commands>" + command("create", label, "", "") + "</commands></app-bar>";
+	}
+
+	private static void write(File webapp, String view, String content) throws IOException {
+		Path file = new File(webapp, ViewLoader.fullPath(view).substring(1)).toPath();
+		Files.createDirectories(file.getParent());
+		Files.writeString(file, "<view>" + content + "</view>");
 	}
 
 	/** An alert shows the icon of a referenced command beside its label, as for a command of its own. */

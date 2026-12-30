@@ -118,6 +118,54 @@ public class TestViewCheck extends BasicTestCase {
 		assertTrue(findings.toString(), findings.get(0).message().contains("nowhere"));
 	}
 
+	/** A command of the view embedding the checked one cannot be known, so its reference is no defect. */
+	public void testAReferenceToACommandOfTheEmbeddingViewPasses() {
+		List<Finding> findings = ViewCheck.check(VIEW, """
+			<view>
+				<panel>
+					<button>
+						<command-ref name="of-embedding-view"/>
+					</button>
+				</panel>
+			</view>
+			""");
+
+		assertEquals(List.of(), findings);
+	}
+
+	/** What follows a reference to a command of the embedding view is still checked. */
+	public void testAReferenceDoesNotHideOtherProblems() {
+		List<Finding> findings = ViewCheck.check(VIEW, """
+			<view>
+				<panel>
+					<button>
+						<command-ref name="of-embedding-view"/>
+					</button>
+					<form input="nowhere"/>
+				</panel>
+			</view>
+			""");
+
+		assertEquals(findings.toString(), 1, findings.size());
+		assertTrue(findings.toString(), findings.get(0).message().contains("nowhere"));
+	}
+
+	/** Nothing surrounds the shell of the application or a dialog, so an unknown name in it is a defect. */
+	public void testAnUnknownCommandInACompleteViewIsFound() {
+		for (String root : List.of("app-shell><content", "window")) {
+			String end = root.contains("content") ? "content></app-shell" : root;
+			List<Finding> findings = ViewCheck.check(VIEW, "<view><" + root + ">\n"
+				+ "<panel><commands><generic-command name='create'><label><en>Create</en></label></generic-command>"
+				+ "</commands>\n"
+				+ "<button><command-ref name='craete'/></button></panel>\n"
+				+ "</" + end + "></view>");
+
+			assertEquals(findings.toString(), 1, findings.size());
+			assertEquals(3, findings.get(0).line());
+			assertTrue(findings.toString(), findings.get(0).message().contains("craete"));
+		}
+	}
+
 	/** Text that is not XML is reported with its line before the engine is asked. */
 	public void testBrokenXmlNamesItsLine() {
 		List<Finding> findings = ViewCheck.check(VIEW, "<view>\n\t<panel>\n</view>\n");

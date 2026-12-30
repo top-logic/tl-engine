@@ -20,17 +20,26 @@ import com.top_logic.basic.BufferingProtocol;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.ConfigurationReader;
 import com.top_logic.basic.config.DefaultInstantiationContext;
+import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.constraint.check.ConstraintChecker;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.button.CommandModel;
 import com.top_logic.layout.react.control.overlay.ContextMenuOpener;
 import com.top_logic.layout.react.control.overlay.ReactMenuControl.MenuEntry;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.UIElement;
+import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewElement;
+import com.top_logic.layout.view.command.CommandScope;
+import com.top_logic.layout.view.command.GenericViewCommand;
+import com.top_logic.layout.view.command.ViewCommandModel;
+import com.top_logic.layout.view.element.AppShellElement;
+import com.top_logic.layout.view.element.FullPageElement;
+import com.top_logic.layout.view.element.WindowElement;
 
 /**
  * Whether a view text works, asked before it is written.
@@ -41,6 +50,11 @@ import com.top_logic.layout.view.ViewElement;
  * its TL-Script against the model; then built, attached and rendered once headlessly with the real
  * data, which finds what only shows when the page opens: a channel nobody declared, a view
  * reference that leads nowhere, a script failing on the data.
+ * </p>
+ *
+ * <p>
+ * A command reference that finds no command is a problem only where nothing can surround the view:
+ * another view embedding the checked one may declare the command.
  * </p>
  */
 public final class ViewCheck {
@@ -138,7 +152,11 @@ public final class ViewCheck {
 		ReactControl control = null;
 		try {
 			DefaultReactContext react = new HeadlessContext();
-			control = (ReactControl) new DefaultViewContext(react, resource).createControl(element);
+			ViewContext page = new DefaultViewContext(react, resource);
+			if (!isComplete(config)) {
+				page = page.withScope(CommandScope.class, new EmbeddingCommands(page));
+			}
+			control = (ReactControl) page.createControl(element);
 			control.attach();
 			control.stateAsJSON();
 		} catch (RuntimeException | LinkageError | AssertionError ex) {
@@ -187,6 +205,38 @@ public final class ViewCheck {
 		@Override
 		public ContextMenuOpener getContextMenuOpener() {
 			return _menus;
+		}
+	}
+
+	/**
+	 * Whether nothing surrounds the given view where it is displayed: the shell of an application, a
+	 * page filling the window, or a dialog. Any other view may be embedded in another one.
+	 */
+	private static boolean isComplete(ViewElement.Config view) {
+		return view.getContent() instanceof AppShellElement.Config
+			|| view.getContent() instanceof FullPageElement.Config
+			|| view.getContent() instanceof WindowElement.Config;
+	}
+
+	/**
+	 * Stands for the commands of the view embedding the checked one, which are unknown: it has a
+	 * command of every name, so that a reference to one is no problem of the checked view and does not
+	 * keep what follows it from being checked.
+	 */
+	private static final class EmbeddingCommands extends CommandScope {
+
+		private final ViewContext _context;
+
+		EmbeddingCommands(ViewContext context) {
+			super(List.of());
+			_context = context;
+		}
+
+		@Override
+		public CommandModel resolveCommand(String name) {
+			GenericViewCommand.Config config = TypedConfiguration.newConfigItem(GenericViewCommand.Config.class);
+			return ViewCommandModel.forCommand(_context,
+				SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(config), config);
 		}
 	}
 

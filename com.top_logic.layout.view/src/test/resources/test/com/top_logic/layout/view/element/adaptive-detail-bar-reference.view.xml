@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	A list whose inner panel offers commands of the outer one a second time: one with a button of its
+	own, and one that is only offered by its reference. The channels are registered by the test.
+-->
+<view>
+	<adaptive-detail selection="selected">
+		<selector>
+			<panel title="List">
+				<commands>
+					<generic-command name="delete"
+						inputs="selected"
+						label="Delete"
+						placement="TOOLBAR"
+					/>
+					<generic-command name="hidden"
+						inputs="selected"
+						label="Hidden"
+						placement="NONE"
+					/>
+				</commands>
+				<panel title="Inner panel">
+					<commands>
+						<command-ref name="delete"
+							label="Delete again"
+						/>
+						<command-ref name="hidden"
+							label="Offered"
+							placement="TOOLBAR"
+						/>
+					</commands>
+				</panel>
+			</panel>
+		</selector>
+		<detail>
+			<panel title="Detail"/>
+		</detail>
+	</adaptive-detail>
+</view>

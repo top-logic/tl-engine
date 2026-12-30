@@ -5,7 +5,9 @@
  */
 package com.top_logic.layout.view.element;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 
 import com.top_logic.layout.react.control.ReactControl;
@@ -16,6 +18,7 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.command.CommandCliqueService;
 import com.top_logic.layout.view.command.CommandScope;
 import com.top_logic.layout.view.command.ToolbarBuilder;
+import com.top_logic.layout.view.command.ViewCommandModel;
 
 /**
  * The commands of a list on its selected object, offered a second time in the head of the detail that
@@ -61,17 +64,42 @@ class SelectionToolbar {
 
 	/**
 	 * Offers the given commands instead of the former ones; none after the host is disposed.
+	 *
+	 * <p>
+	 * A command that is among them several times, since a panel of the list offers it by a
+	 * {@link com.top_logic.layout.view.command.CommandReference}, is offered once.
+	 * </p>
 	 */
 	void setCommands(List<CommandModel> commands) {
 		if (_host.isDisposed()) {
 			return;
 		}
-		_commands.setCommands(commands);
+		_commands.setCommands(distinct(commands));
 		if (!_built && !_commands.getAllCommands().isEmpty()) {
 			_built = true;
 			ToolbarBuilder.buildLive(_context, _commands, PLACEMENTS, CommandCliqueService.getInstance(), null)
 				.displayWhileFilled(_host, _display);
 		}
+	}
+
+	/**
+	 * The commands the toolbar shows, each {@link ViewCommandModel#getOriginal() original} once: by
+	 * itself where it is shown, otherwise by its first reference.
+	 */
+	private static List<CommandModel> distinct(List<CommandModel> commands) {
+		Map<CommandModel, CommandModel> result = new LinkedHashMap<>();
+		for (CommandModel command : commands) {
+			if (!PLACEMENTS.contains(command.getPlacement())) {
+				continue;
+			}
+			CommandModel original = command instanceof ViewCommandModel model ? model.getOriginal() : command;
+			if (command == original) {
+				result.put(original, command);
+			} else {
+				result.putIfAbsent(original, command);
+			}
+		}
+		return List.copyOf(result.values());
 	}
 
 }

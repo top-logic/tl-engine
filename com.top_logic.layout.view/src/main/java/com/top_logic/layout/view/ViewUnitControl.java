@@ -6,7 +6,9 @@
 package com.top_logic.layout.view;
 
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -46,8 +48,9 @@ import com.top_logic.util.error.ErrorReporting;
  * A unit showing a view file (see {@link #forView(ViewContext, String, ViewElement)}) also
  * implements {@link ViewReloadListener}: it is notified by {@link ViewContext#fireViewChanged(Set)}
  * after the View Designer saves modified files, and rebuilds itself from the re-parsed file when
- * its view path is among the changed paths. A view file that can no longer be loaded is shown as
- * the {@link ViewLoadError#createControl load error placeholder}.
+ * its view path is among the changed paths. So does a unit whose content offers a command of the
+ * changed view (see {@link #registerDependency(ViewContext, ViewContext)}). A view file that can no
+ * longer be loaded is shown as the {@link ViewLoadError#createControl load error placeholder}.
  * </p>
  *
  * <p>
@@ -90,6 +93,12 @@ public class ViewUnitControl extends ReactStackControl implements ViewReloadList
 
 	private final Content _content;
 
+	/**
+	 * The paths of the other view files the content takes something from, see
+	 * {@link #registerDependency(ViewContext, ViewContext)}.
+	 */
+	private final Set<String> _dependencies = new HashSet<>();
+
 	/** @see #setCollapseContainer(CollapsibleChild.CollapseContainer) */
 	private CollapseContainer _collapseContainer;
 
@@ -130,7 +139,7 @@ public class ViewUnitControl extends ReactStackControl implements ViewReloadList
 	private ViewUnitControl(ViewContext viewContext, String viewPath, Content content, Exception failure) {
 		super(viewContext, List.of());
 		_viewPath = viewPath;
-		_viewContext = viewContext;
+		_viewContext = viewPath == null ? viewContext : viewContext.withScope(ViewUnitControl.class, this);
 		_content = content;
 		if (viewPath != null) {
 			viewContext.addViewReloadListener(this);
@@ -217,9 +226,30 @@ public class ViewUnitControl extends ReactStackControl implements ViewReloadList
 		return new ViewUnitControl(viewContext, viewPath, new ViewFileContent(viewPath, view, boundChannels));
 	}
 
+	/**
+	 * Remembers that a content built in the first context keeps something of the content built in the
+	 * second one, so that the unit of the first is built anew when the view file of the second changes.
+	 *
+	 * @param dependent
+	 *        The context of the content to build anew.
+	 * @param source
+	 *        The context of the content that is built from the view file to follow.
+	 */
+	public static void registerDependency(ViewContext dependent, ViewContext source) {
+		ViewUnitControl unit = dependent.getScope(ViewUnitControl.class);
+		ViewUnitControl sourceUnit = source.getScope(ViewUnitControl.class);
+		if (unit != null && sourceUnit != null && unit != sourceUnit) {
+			unit._dependencies.add(sourceUnit._viewPath);
+		}
+	}
+
 	@Override
 	public void viewChanged(Set<String> changedPaths) {
-		if (!changedPaths.contains(_viewPath)) {
+		if (isDisposed()) {
+			// Replaced when the unit around this one was built anew for the same change.
+			return;
+		}
+		if (!changedPaths.contains(_viewPath) && Collections.disjoint(changedPaths, _dependencies)) {
 			return;
 		}
 		Logger.debug(() -> "Reloading view " + _viewPath + ".", ViewUnitControl.class);
@@ -265,6 +295,7 @@ public class ViewUnitControl extends ReactStackControl implements ViewReloadList
 	 * Builds the content, or the placeholder reporting why that failed.
 	 */
 	private ReactControl build() {
+		_dependencies.clear();
 		try {
 			return _content.build(_viewContext);
 		} catch (ConfigurationException | RuntimeException ex) {

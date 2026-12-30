@@ -177,14 +177,12 @@ public class CommandScope {
 	 * @return The command model, or {@code null} if not found.
 	 */
 	public CommandModel resolveCommand(String name) {
-		for (CommandScope scope = this; scope != null; scope = scope._enclosing) {
-			for (CommandModel model : scope._declared) {
-				if (name.equals(model.getName())) {
-					return model;
-				}
+		for (CommandModel model : _declared) {
+			if (name.equals(model.getName())) {
+				return model;
 			}
 		}
-		return null;
+		return _enclosing == null ? null : _enclosing.resolveCommand(name);
 	}
 
 	/**

@@ -24,6 +24,7 @@ import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.view.ViewContext;
+import com.top_logic.layout.view.ViewUnitControl;
 
 /**
  * A {@link ViewCommand} that offers a command of an enclosing element at a second place.
@@ -142,8 +143,11 @@ public class CommandReference implements ViewCommand {
 		ViewCommand.Config config = original.getConfig();
 		String mainArgument =
 			trigger == null ? null : new CommandArguments(config.getInputs(), null).mainName();
-		return ViewCommandModel.forCommand(original.getContext(), original.getCommand(), offered(original),
-			mainArgument);
+		ViewCommandModel result = ViewCommandModel.forCommand(original.getContext(), original.getCommand(),
+			offered(original), mainArgument);
+		result.initOriginal(original);
+		ViewUnitControl.registerDependency(context, original.getContext());
+		return result;
 	}
 
 	private ViewCommandModel resolve(ViewContext context) {

@@ -97,6 +97,9 @@ public class ViewCommandModel implements ChannelCommandModel {
 
 	private final ViewCommand.Config _config;
 
+	/** The model of the declared command this one offers a second time, {@code null} for none. */
+	private ViewCommandModel _original;
+
 	/**
 	 * The command's rule applied to its arguments, followed while this model is attached.
 	 */
@@ -659,6 +662,21 @@ public class ViewCommandModel implements ChannelCommandModel {
 	 */
 	ViewCommand getCommand() {
 		return _command;
+	}
+
+	/**
+	 * The model of the command where it is declared: this one, or for a model created for a
+	 * {@link CommandReference}, the one of the referenced command.
+	 */
+	public ViewCommandModel getOriginal() {
+		return _original == null ? this : _original;
+	}
+
+	/**
+	 * Marks this model as a further offer of the given one, see {@link #getOriginal()}.
+	 */
+	void initOriginal(ViewCommandModel original) {
+		_original = original.getOriginal();
 	}
 
 	/**

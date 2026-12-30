@@ -193,6 +193,23 @@ public class RowSetEditSession implements FormParticipant {
 		}
 
 		/**
+		 * Called after code running while a new row is edited - an
+		 * {@link com.top_logic.model.annotate.AttributeValueListener} of the row, say - has changed
+		 * values of other objects that are stored with the row, see
+		 * {@link RowSetEditSession#changedWith(TLObject)}.
+		 *
+		 * @param session
+		 *        The session the row belongs to.
+		 * @param row
+		 *        The new row.
+		 * @return Whether the values can be edited, because nobody else edits these objects. Otherwise,
+		 *         the user was told, and the session takes the values back.
+		 */
+		default boolean onChangedWithRow(RowSetEditSession session, TLObject row) {
+			return true;
+		}
+
+		/**
 		 * Called after a commit that may have changed the rights of the user, when the inputs the
 		 * user may not save any longer were dropped: whether a row can be removed, a cell of it
 		 * edited, or a row added may have a different answer.
@@ -308,16 +325,26 @@ public class RowSetEditSession implements FormParticipant {
 	private final Map<TLObject, Set<Insertion>> _insertions = new IdentityHashMap<>();
 
 	/**
-	 * The values written into other buffers together with putting a new row there, by the new object of
-	 * the row, see {@link #placeNewRow(TLObject, Runnable)}: stored with the row.
+	 * The values written into other buffers together with putting a new row there, or later by code
+	 * running while the row is edited, by the new object of the row, see
+	 * {@link #placeNewRow(TLObject, Runnable)} and
+	 * {@link #writeWithNewRow(TLObject, Map, Runnable)}: stored with the row.
 	 */
 	private final Map<TLObject, List<ChangeWithRow>> _changesWithRow = new IdentityHashMap<>();
 
 	/**
-	 * The values written while a new row is {@link #placeNewRow(TLObject, Runnable) put} into other
-	 * buffers, {@code null} while none is.
+	 * The attributes written while a new row is {@link #placeNewRow(TLObject, Runnable) put} into other
+	 * buffers, or while {@link #writeWithNewRow(TLObject, Map, Runnable) code of the row} runs, with
+	 * the values they had before; {@code null} while neither is the case.
 	 */
-	private Map<TLObjectOverlay, Set<TLStructuredTypePart>> _writtenWithRow;
+	private Map<TLObjectOverlay, Map<TLStructuredTypePart, Object>> _writtenWithRow;
+
+	/**
+	 * The objects stored in each multiple reference of a buffer when the buffer got a value of its own
+	 * for it, which the later values of the buffer derive from: what others have added since is not
+	 * taken out by a value without it.
+	 */
+	private final Map<Insertion, List<Object>> _storedBefore = new HashMap<>();
 
 	/** Whether the values written with a new row are taken back, see {@link #releaseNewRow(TLObject)}. */
 	private boolean _releasingRow;
@@ -348,7 +375,7 @@ public class RowSetEditSession implements FormParticipant {
 	 * @param changes
 	 *        A buffer over the same object holding nothing but these values.
 	 * @param siblings
-	 *        The changes of the other objects in the references holding the row.
+	 *        The changes of the multiple references, without the row itself.
 	 */
 	private record ChangeWithRow(TLObjectOverlay buffer, TLObjectOverlay changes, List<SiblingChange> siblings) {
 
@@ -1264,6 +1291,7 @@ public class RowSetEditSession implements FormParticipant {
 		_places.clear();
 		_insertions.clear();
 		_changesWithRow.clear();
+		_storedBefore.clear();
 		_copySources.clear();
 		_placeOrders.clear();
 		_createdWithin.clear();
@@ -1293,7 +1321,7 @@ public class RowSetEditSession implements FormParticipant {
 	 */
 	private void onRowValueWritten(TLObjectOverlay row, TLStructuredTypePart part, Object oldValue,
 			Object newValue) {
-		recordWritten(row, part);
+		recordWritten(row, part, oldValue);
 		recordInsertion(row, part, oldValue, newValue);
 		followPlaces(row, part, oldValue, newValue);
 		if (!displays(row, part)) {
@@ -1307,8 +1335,12 @@ public class RowSetEditSession implements FormParticipant {
 			}
 			announceToForm(row, part);
 		}
-		_owner.valueListenerDispatch().valueChanged(row, part, oldValue, newValue);
-		fireValueWritten(row, part);
+		try {
+			callValueListeners(row, part, oldValue, newValue);
+		} finally {
+			// The value stays an input in the row when a listener fails.
+			fireValueWritten(row, part);
+		}
 	}
 
 	/**
@@ -1324,7 +1356,7 @@ public class RowSetEditSession implements FormParticipant {
 	 */
 	private void onEditedValueWritten(TLObjectOverlay buffer, TLStructuredTypePart part, Object oldValue,
 			Object newValue) {
-		recordWritten(buffer, part);
+		recordWritten(buffer, part, oldValue);
 		recordInsertion(buffer, part, oldValue, newValue);
 		followPlaces(buffer, part, oldValue, newValue);
 		if (isOwnEditedObject(buffer)) {
@@ -1334,11 +1366,55 @@ public class RowSetEditSession implements FormParticipant {
 				validationModel.onValueChanged(buffer, part);
 			}
 			announceToForm(buffer, part);
-			_owner.valueListenerDispatch().valueChanged(buffer, part, oldValue, newValue);
+			callValueListeners(buffer, part, oldValue, newValue);
 		} else if (buffer == _observedOwner && !_publishing && isBoundPart(part)) {
 			followOwnerRows();
 		}
 		fireValueWritten(buffer, part);
+	}
+
+	/**
+	 * Calls the {@link com.top_logic.model.annotate.AttributeValueListener}s of a written attribute. What
+	 * they write into other buffers belongs to the edit of a new row, if the value written does.
+	 */
+	private void callValueListeners(TLObjectOverlay buffer, TLStructuredTypePart part, Object oldValue,
+			Object newValue) {
+		Runnable listeners =
+			() -> _owner.valueListenerDispatch().valueChanged(buffer, part, oldValue, newValue);
+		TLObject newRow = newRowWritten(buffer, part);
+		if (newRow == null) {
+			listeners.run();
+		} else {
+			Map<TLObjectOverlay, Map<TLStructuredTypePart, Object>> written = new LinkedHashMap<>();
+			written.computeIfAbsent(buffer, x -> new LinkedHashMap<>()).put(part, oldValue);
+			writeWithNewRow(newRow, written, listeners);
+		}
+	}
+
+	/**
+	 * The new row whose edit a value written into the given buffer belongs to, in a session saving its
+	 * rows one by one: the row itself, or the one the written reference holds or has held.
+	 *
+	 * @return {@code null} for a value of no new row, and for one that is recorded already or taken back.
+	 */
+	private TLObject newRowWritten(TLObjectOverlay buffer, TLStructuredTypePart part) {
+		if (!savesRowsAlone() || _writtenWithRow != null || _releasingRow || _inputRights.isRechecking()) {
+			return null;
+		}
+		TLObject row = rowEditing(buffer);
+		if (row != null && EditLevel.isNew(row)) {
+			return row;
+		}
+		if (part instanceof TLReference reference) {
+			Insertion insertion = new Insertion(buffer, reference);
+			for (Map.Entry<TLObject, Set<Insertion>> entry : _insertions.entrySet()) {
+				TLObject placed = entry.getValue().contains(insertion) ? findRow(entry.getKey()) : null;
+				if (placed != null) {
+					return placed;
+				}
+			}
+		}
+		return null;
 	}
 
 	/**
@@ -2195,6 +2271,7 @@ public class RowSetEditSession implements FormParticipant {
 			return;
 		}
 		Insertion insertion = new Insertion(buffer, reference);
+		recordStored(insertion);
 		for (TLObject taken : newRows(buffer, oldValue)) {
 			_insertions.computeIfAbsent(taken, object -> new LinkedHashSet<>()).add(insertion);
 		}
@@ -2205,13 +2282,31 @@ public class RowSetEditSession implements FormParticipant {
 		}
 	}
 
+	/** Remembers what the value of the buffer derives from, see {@link #_storedBefore}. */
+	private void recordStored(Insertion insertion) {
+		TLReference reference = insertion.reference();
+		TLObjectOverlay buffer = insertion.buffer();
+		if (!reference.isMultiple()) {
+			return;
+		}
+		if (!buffer.tValid() || !buffer.isChanged(reference)) {
+			_storedBefore.remove(insertion);
+		} else if (!_storedBefore.containsKey(insertion)) {
+			_storedBefore.put(insertion, new ArrayList<>(SearchExpression.asList(buffer.getBaseValue(reference))));
+		}
+	}
+
 	/**
 	 * Remembers a value written while a new row is {@link #placeNewRow(TLObject, Runnable) put} into
-	 * other buffers.
+	 * other buffers, or while {@link #writeWithNewRow(TLObject, Map, Runnable) code of the row} runs.
 	 */
-	private void recordWritten(TLObjectOverlay buffer, TLStructuredTypePart part) {
+	private void recordWritten(TLObjectOverlay buffer, TLStructuredTypePart part, Object oldValue) {
 		if (_writtenWithRow != null) {
-			_writtenWithRow.computeIfAbsent(buffer, x -> new LinkedHashSet<>()).add(part);
+			Map<TLStructuredTypePart, Object> before =
+				_writtenWithRow.computeIfAbsent(buffer, x -> new LinkedHashMap<>());
+			if (!before.containsKey(part)) {
+				before.put(part, oldValue);
+			}
 		}
 	}
 
@@ -2248,14 +2343,7 @@ public class RowSetEditSession implements FormParticipant {
 				}
 				checkInsertion(row);
 				checkCreate(row);
-				List<TLObject> changes = changesWith(row);
-				if (!changes.isEmpty()) {
-					BufferSave check = new BufferSave();
-					// The row may have received a part taken out of another object.
-					check.add(List.of(row), null, null);
-					check.add(changes, null, null);
-					check.checkApply(changes);
-				}
+				checkChangesWith(row);
 			} else {
 				insertion.run();
 			}
@@ -2269,6 +2357,94 @@ public class RowSetEditSession implements FormParticipant {
 	}
 
 	/**
+	 * Checks that the current user may write the values {@link #changedWith(TLObject) stored} with the
+	 * given new row.
+	 */
+	private void checkChangesWith(TLObject row) {
+		List<TLObject> changes = changesWith(row);
+		if (!changes.isEmpty()) {
+			BufferSave check = new BufferSave();
+			// The row may have received a part taken out of another object.
+			check.add(List.of(row), null, null);
+			check.add(changes, null, null);
+			check.checkApply(changes);
+		}
+	}
+
+	/**
+	 * Runs code that is a part of the edit of the given new row after it was
+	 * {@link #placeNewRow(TLObject, Runnable) put} into its place - its value listeners, say.
+	 *
+	 * <p>
+	 * What the code changes in other buffers is stored with the row, like the values written when the row
+	 * was put there, see {@link #changedWith(TLObject)}. If the user may not write one of these values, or
+	 * someone else edits one of the objects, see {@link Listener#onChangedWithRow}, all values the code
+	 * has written into other buffers are taken back; the row and its own values stay.
+	 * </p>
+	 *
+	 * @param written
+	 *        The attributes written already, with the values they had before.
+	 */
+	private void writeWithNewRow(TLObject row, Map<TLObjectOverlay, Map<TLStructuredTypePart, Object>> written,
+			Runnable code) {
+		TLObject newObject = baseObject(row);
+		List<ChangeWithRow> before = _changesWithRow.get(newObject);
+		boolean accepted = false;
+		_writtenWithRow = written;
+		try {
+			code.run();
+			// The row and the objects edited with it are stored as they are.
+			written.keySet().removeIf(buffer -> rowEditing(buffer) == row);
+			accepted = written.isEmpty() || acceptChangesWith(row, written);
+		} finally {
+			_writtenWithRow = null;
+			if (!accepted) {
+				written.keySet().removeIf(buffer -> rowEditing(buffer) == row);
+				if (before == null) {
+					_changesWithRow.remove(newObject);
+				} else {
+					_changesWithRow.put(newObject, before);
+				}
+				takeBack(written);
+			}
+		}
+	}
+
+	private boolean acceptChangesWith(TLObject row,
+			Map<TLObjectOverlay, Map<TLStructuredTypePart, Object>> written) {
+		recordChangesWith(baseObject(row), written);
+		if (changedWith(row).isEmpty()) {
+			return true;
+		}
+		checkChangesWith(row);
+		boolean accepted = true;
+		for (Listener listener : new ArrayList<>(_listeners)) {
+			accepted &= listener.onChangedWithRow(this, row);
+		}
+		return accepted;
+	}
+
+	/** Gives the given attributes the values back they had before. */
+	private void takeBack(Map<TLObjectOverlay, Map<TLStructuredTypePart, Object>> written) {
+		boolean before = _releasingRow;
+		_releasingRow = true;
+		try {
+			_owner.valueListenerDispatch().suspended(() -> {
+				written.forEach((buffer, values) -> values.forEach((part, value) -> {
+					if (buffer.tValid() && !TLObjectOverlay.isChange(part, value, buffer.getBaseValue(part))) {
+						buffer.revert(part);
+					} else {
+						buffer.tUpdate(part, value);
+					}
+				}));
+				return null;
+			});
+		} finally {
+			_releasingRow = before;
+		}
+	}
+
+	/**
 	 * Takes a new row out of the session as if it had not been added, with all values written with it.
 	 */
 	public void withdrawNewRow(TLObject row) {
@@ -2276,53 +2452,107 @@ public class RowSetEditSession implements FormParticipant {
 		releaseNewRow(row);
 	}
 
-	private void recordChangesWith(TLObject newObject, Map<TLObjectOverlay, Set<TLStructuredTypePart>> written) {
-		List<ChangeWithRow> result = new ArrayList<>();
-		for (Map.Entry<TLObjectOverlay, Set<TLStructuredTypePart>> entry : written.entrySet()) {
+	/**
+	 * Adds the given written attributes to the values {@link #changedWith(TLObject) stored} with the given
+	 * new object, or takes those out that read their stored value again.
+	 */
+	private void recordChangesWith(TLObject newObject,
+			Map<TLObjectOverlay, Map<TLStructuredTypePart, Object>> written) {
+		Map<TLObjectOverlay, ChangeWithRow> result = new LinkedHashMap<>();
+		for (ChangeWithRow change : _changesWithRow.getOrDefault(newObject, List.of())) {
+			result.put(change.buffer(), change);
+		}
+		for (Map.Entry<TLObjectOverlay, Map<TLStructuredTypePart, Object>> entry : written.entrySet()) {
 			TLObjectOverlay buffer = entry.getKey();
 			if (buffer.getBase() == newObject) {
 				continue;
 			}
-			TLObjectOverlay changes = TLObjectOverlay.newOverlay(buffer.getBase());
-			List<SiblingChange> siblings = new ArrayList<>();
-			for (TLStructuredTypePart part : entry.getValue()) {
-				if (part instanceof TLReference reference
-					&& indexIn(new Insertion(buffer, reference), newObject) >= 0) {
-					SiblingChange change = siblingChange(new Insertion(buffer, reference), newObject);
-					if (change != null) {
-						siblings.add(change);
-					}
-				} else if (buffer.isModified(part)) {
-					changes.tUpdate(part, buffer.tValue(part));
-				}
-			}
-			if (!siblings.isEmpty() || !changes.getChangedParts().isEmpty()) {
-				result.add(new ChangeWithRow(buffer, changes, siblings));
+			ChangeWithRow change = changeWith(newObject, buffer, entry.getValue().keySet(), result.get(buffer));
+			if (change.siblings().isEmpty() && change.changes().getChangedParts().isEmpty()) {
+				result.remove(buffer);
+			} else {
+				result.put(buffer, change);
 			}
 		}
-		if (!result.isEmpty()) {
-			_changesWithRow.put(newObject, result);
+		if (result.isEmpty()) {
+			_changesWithRow.remove(newObject);
+		} else {
+			_changesWithRow.put(newObject, new ArrayList<>(result.values()));
 		}
 	}
 
 	/**
-	 * What the reference holding the given new object changes beside it, {@code null} for nothing. A
-	 * single-valued reference takes a row only while it is empty, see {@link #checkInsertion(TLObject)}.
+	 * The changes of the given buffer to store with the given new object.
+	 *
+	 * @param written
+	 *        The attributes written now.
+	 * @param before
+	 *        The changes recorded before, {@code null} for none.
+	 */
+	private ChangeWithRow changeWith(TLObject newObject, TLObjectOverlay buffer, Set<TLStructuredTypePart> written,
+			ChangeWithRow before) {
+		TLObjectOverlay changes = TLObjectOverlay.newOverlay(buffer.getBase());
+		List<SiblingChange> siblings = new ArrayList<>();
+		Set<TLStructuredTypePart> replaced = new HashSet<>();
+		written.forEach(part -> replaced.add(part.getDefinition()));
+		if (before != null) {
+			for (SiblingChange change : before.siblings()) {
+				if (replaced.add(change.reference().getDefinition())) {
+					siblings.add(change);
+				}
+			}
+			for (TLStructuredTypePart part : before.changes().getChangedParts()) {
+				if (!replaced.contains(part.getDefinition())) {
+					changes.tUpdate(part, before.changes().tValue(part));
+				}
+			}
+		}
+		for (TLStructuredTypePart part : written) {
+			if (part instanceof TLReference reference && reference.isMultiple()) {
+				SiblingChange change = siblingChange(new Insertion(buffer, reference), newObject);
+				if (change != null) {
+					siblings.add(change);
+				}
+			} else if (buffer.isModified(part) && !holds(buffer, part, newObject)) {
+				changes.tUpdate(part, buffer.tValue(part));
+			}
+		}
+		return new ChangeWithRow(buffer, changes, siblings);
+	}
+
+	/**
+	 * Whether the given attribute is a reference holding the given new object, which the save enters
+	 * there. A single-valued one takes a row only while it is empty, see
+	 * {@link #checkInsertion(TLObject)}.
+	 */
+	private boolean holds(TLObjectOverlay buffer, TLStructuredTypePart part, TLObject newObject) {
+		return part instanceof TLReference reference && indexIn(new Insertion(buffer, reference), newObject) >= 0;
+	}
+
+	/**
+	 * What the given multiple reference changes beside holding the given new object, {@code null} for
+	 * nothing.
 	 */
 	private SiblingChange siblingChange(Insertion insertion, TLObject newObject) {
 		TLReference reference = insertion.reference();
-		if (!reference.isMultiple()) {
-			return null;
-		}
-		List<Object> edited = bufferedObjects(insertion);
-		edited.removeIf(object -> object == newObject);
-		return SiblingChange.between(reference, SearchExpression.asList(insertion.buffer().getBaseValue(reference)),
-			edited);
+		List<Object> stored = _storedBefore.get(insertion);
+		return SiblingChange.between(reference,
+			stored != null ? stored : SearchExpression.asList(insertion.buffer().getBaseValue(reference)),
+			siblings(insertion, newObject));
+	}
+
+	/** The objects the reference holds as it is edited, without the given new one. */
+	private List<Object> siblings(Insertion insertion, TLObject newObject) {
+		List<Object> result = bufferedObjects(insertion);
+		result.removeIf(object -> object == newObject);
+		return result;
 	}
 
 	/**
 	 * The stored objects whose values the save of the given new row changes beside entering the row
-	 * into them, see {@link #placeNewRow(TLObject, Runnable)}: whoever edits the row needs their locks.
+	 * into them: those written when the row was {@link #placeNewRow(TLObject, Runnable) put} there, and
+	 * those written by the code of the row since, see {@link Listener#onChangedWithRow}. Whoever edits the
+	 * row needs their locks.
 	 */
 	public List<TLObject> changedWith(TLObject row) {
 		return changesWith(row).stream().map(changes -> ((TLObjectOverlay) changes).getBase()).toList();
@@ -2533,6 +2763,11 @@ public class RowSetEditSession implements FormParticipant {
 			if (!buffer.tValid()) {
 				buffer.reset();
 				continue;
+			}
+			for (SiblingChange sibling : change.siblings()) {
+				if (siblings(new Insertion(buffer, sibling.reference()), newObject).equals(sibling.after())) {
+					buffer.revert(sibling.reference());
+				}
 			}
 			for (TLStructuredTypePart part : change.changes().getChangedParts()) {
 				TLStructuredTypePart own = buffer.getOwnPart(part);

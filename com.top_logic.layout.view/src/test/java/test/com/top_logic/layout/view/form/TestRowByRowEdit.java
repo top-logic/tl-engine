@@ -3871,6 +3871,204 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 		_log.assertNoErrorLogged("");
 	}
 
+	/**
+	 * What a value listener of the new child changes in the parent after the child was added is stored with
+	 * the child, under the lock of the parent: a sibling taken out, a new order, another value. What others
+	 * have added since stays, also when the listener writes a second time.
+	 */
+	public void testTreeListenerChangesParent() throws Exception {
+		Window w1 = new Window(childTable(ITEMS), projectChannel(_project));
+		int steps = names(_project, STEPS).size();
+		w1.click(_step);
+		TLObject child = w1.add();
+		w1.type(child, "child");
+		TestFormLocking.assertNotLocked(_step);
+		insert(_step, ITEMS, 1, "early");
+		act(w1, child, "change");
+		assertSame("The child stays edited.", child, w1.edit().editedRow());
+		TestFormLocking.assertLocked(_step);
+		insert(_step, ITEMS, 0, "late");
+		act(w1, child, "note");
+		assertSame(child, w1.edit().editedRow());
+		assertEquals("noted", w1.row(_step).tValueByName(NOTE));
+		assertNull("Stored with the child.", _step.tValueByName(NOTE));
+		assertEquals(List.of("late", "x", "early", "y", "z"), names(_step, ITEMS));
+
+		w1.commit(child);
+		assertEquals(List.of("late", "child", "z", "early", "x"), names(_step, ITEMS));
+		assertFalse("Taken out of a composition.", _y.tValid());
+		assertEquals("noted", _step.tValueByName(NOTE));
+		assertEquals(steps, names(_project, STEPS).size());
+		TestFormLocking.assertNotLocked(_step);
+		assertNull(w1.edit().editedRow());
+		assertEquals(List.of(), w1._messages.shown());
+		_log.assertNoErrorLogged("");
+	}
+
+	/**
+	 * Siblings put back into their stored order are no change of the parent any more: the new child is
+	 * entered, and an order others have stored meanwhile stays.
+	 */
+	public void testTreeListenerRestoresSiblings() throws Exception {
+		Window w1 = new Window(childTable(ITEMS), projectChannel(_project));
+		w1.click(_step);
+		TLObject child = w1.add();
+		w1.type(child, "child");
+		act(w1, child, "restore");
+		w1.interaction(() -> child.tUpdateByName(ACTION, null));
+		act(w1, child, "restore");
+		set(_step, ITEMS, List.of(_y, _x, _z));
+		w1.commit(child);
+		assertEquals(List.of("y", "x", "z", "child"), names(_step, ITEMS));
+	}
+
+	/** Discarding the child takes back what its value listener has changed in the parent. */
+	public void testTreeListenerDiscarded() throws Exception {
+		Window w1 = new Window(childTable(ITEMS), projectChannel(_project));
+		w1.click(_step);
+		TLObject child = w1.add();
+		act(w1, child, "change");
+		act(w1, child, "note");
+		FieldModel cell = w1.nameCell(w1.row(_step));
+		w1.interaction(() -> {
+			w1.edit().discardEditedRow();
+			TestFormLocking.assertNotLocked(_step);
+			assertNull(w1.row(_step).tValueByName(NOTE));
+			assertEquals(List.of(_x, _y, _z), w1.row(_step).tValueByName(ITEMS));
+			cell.setValue("step 1");
+		});
+		w1.commit(_step);
+		assertEquals("step 1", name(_step));
+		assertNull(_step.tValueByName(NOTE));
+		assertEquals(List.of(_x, _y, _z), _step.tValueByName(ITEMS));
+		_log.assertNoErrorLogged("");
+	}
+
+	/**
+	 * While someone else holds the lock of the parent, a change of the parent by a value listener of the
+	 * child is taken back and the user is told; the child, its input and its position stay. A listener that
+	 * merely moves the child needs no lock.
+	 */
+	public void testTreeListenerInLockedParent() throws Exception {
+		Window w1 = new Window(childTable(ITEMS), projectChannel(_project));
+		w1.click(_step);
+		TLObject child = w1.add();
+		w1.type(child, "child");
+		Window w2 = new Window(childTable(ITEMS), projectChannel(_project));
+		w2.click(_step);
+		w2.type(_step, "renamed");
+
+		String locked = TestFormLocking.lockConflictInfo(
+			com.top_logic.layout.view.I18NConstants.CELL_VALUE_NOT_SAVED, _step);
+		act(w1, child, "change");
+		assertEquals(List.of(locked), w1._messages.shown());
+		assertEquals(List.of("x", "y", "z", "child"), names(w1.row(_step), ITEMS));
+		act(w1, child, "note");
+		assertEquals(List.of(locked, locked), w1._messages.shown());
+		assertNull(w1.row(_step).tValueByName(NOTE));
+		assertSame(child, w1.edit().editedRow());
+		assertEquals("child", child.tValueByName(NAME));
+		assertEquals("note", child.tValueByName(ACTION));
+
+		act(w1, child, "first");
+		assertEquals(2, w1._messages.shown().size());
+		w1.commit(child);
+		assertEquals(List.of("child", "x", "y", "z"), names(_step, ITEMS));
+		assertNull(_step.tValueByName(NOTE));
+		w2.commit(_step);
+		assertEquals("renamed", name(_step));
+		_log.assertNoErrorLogged("");
+	}
+
+	/**
+	 * A value listener that writes a value of the parent the user may not write changes nothing there; the
+	 * child stays edited, with its input. A value violating a constraint refuses the save.
+	 */
+	public void testTreeListenerRefused() throws Exception {
+		set(_step, "state", "mandatory");
+		set(_step, "remark", "remark");
+		becomeUser(_responsible);
+		Window w1 = new Window(childTable(ITEMS), projectChannel(_project));
+		w1.click(_step);
+		TLObject child = w1.add();
+		try {
+			act(w1, child, "secret");
+			fail("The user may not write the value.");
+		} catch (TopLogicException expected) {
+			// The missing right.
+		}
+		assertNull(w1.row(_step).tValueByName(SECRET));
+		TestFormLocking.assertNotLocked(_step);
+		assertSame(child, w1.edit().editedRow());
+		assertTrue("The input is not lost silently.", w1.edit().isDirty());
+		w1.type(child, "child");
+
+		act(w1, child, "no remark");
+		try {
+			w1.interaction(() -> w1.edit().saveEditedRow());
+			fail("The remark is mandatory.");
+		} catch (TopLogicException expected) {
+			assertEquals("remark", _step.tValueByName("remark"));
+			assertEquals(List.of("x", "y", "z"), names(_step, ITEMS));
+			assertSame(child, w1.edit().editedRow());
+		}
+	}
+
+	/**
+	 * Code writing the reference that holds the new child changes the siblings like a value listener of the
+	 * child does.
+	 */
+	public void testTreeSiblingsChangedByCode() throws Exception {
+		Window w1 = new Window(childTable(ITEMS), projectChannel(_project));
+		w1.click(_step);
+		TLObject child = w1.add();
+		w1.type(child, "child");
+		insert(_step, ITEMS, 1, "other");
+		w1.interaction(() -> w1.row(_step).tUpdateByName(ITEMS, List.of(_z, child, _x)));
+		TestFormLocking.assertLocked(_step);
+		assertSame(child, w1.edit().editedRow());
+		w1.commit(child);
+		assertEquals(List.of("z", "child", "other", "x"), names(_step, ITEMS));
+		assertFalse(_y.tValid());
+
+		// Refused by a foreign lock.
+		Window w2 = new Window(childTable(ITEMS), projectChannel(_project));
+		w2.click(_step);
+		w1.click(_step);
+		TLObject second = w1.add();
+		w1.type(second, "second");
+		w2.type(_step, "renamed");
+		w1.interaction(() -> w1.row(_step).tUpdateByName(ITEMS, List.of(second)));
+		assertEquals(1, w1._messages.shown().size());
+		assertEquals(List.of("z", "child", "other", "x", "second"), names(w1.row(_step), ITEMS));
+		w1.commit(second);
+		assertEquals(List.of("z", "child", "other", "x", "second"), names(_step, ITEMS));
+	}
+
+	/**
+	 * A value listener of a new top-level child changes the object the tree is built from the same way.
+	 */
+	public void testTreeListenerChangesRoot() throws Exception {
+		Window w1 = new Window(insertingTable(ITEMS, "$parent.add(" + step(ITEMS) + ", $child)"), stepRoot());
+		TLObject child = w1.add();
+		w1.type(child, "child");
+		act(w1, child, "note");
+		act(w1, child, "change");
+		TestFormLocking.assertLocked(_step);
+		w1.commit(child);
+		assertEquals("noted", _step.tValueByName(NOTE));
+		assertEquals(List.of("child", "z", "x"), names(_step, ITEMS));
+		TestFormLocking.assertNotLocked(_step);
+	}
+
+	/** Lets the value listener of the given new item do what the given value stands for. */
+	private static void act(Window window, TLObject child, String action) {
+		window.interaction(() -> child.tUpdateByName(ACTION, action));
+	}
+
+	/** Name of an attribute of an {@link #ITEM}, whose value listener changes the container of the item. */
+	private static final String ACTION = "action";
+
 	/** Takes the object named "removed" out of the reference and reverses the others, behind the child. */
 	private static final String CHANGE_SIBLINGS =
 		"$parent.set(%1$s, concat($child, $parent.get(%1$s).filter(i -> $i.get(`" + qualified(ITEM) + "#" + NAME

@@ -19,8 +19,9 @@ import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.security.DiscoverRight;
 
 /**
- * A change of the other objects in a reference that a new row is put into: the function putting the
- * row there has taken some of them out, has put others in, or has changed their order.
+ * A change of the objects in a multiple reference that is stored with a new row: the code putting the
+ * row somewhere, or running while the row is edited, has taken some of them out, has put others in, or
+ * has changed their order. The new row itself is no part of the change.
  *
  * <p>
  * The change is {@link #applyTo(Object) applied} to the value stored when the row is saved, so that
@@ -28,11 +29,11 @@ import com.top_logic.model.security.DiscoverRight;
  * </p>
  *
  * @param reference
- *        The reference holding the new row.
+ *        The changed reference.
  * @param before
- *        The stored objects the function has found in the reference.
+ *        The stored objects the code has found in the reference.
  * @param after
- *        The objects the function has left there, without the new row.
+ *        The objects the code has left there, without the new row.
  */
 record SiblingChange(TLReference reference, List<Object> before, List<Object> after) {
 
@@ -45,7 +46,7 @@ record SiblingChange(TLReference reference, List<Object> before, List<Object> af
 	 * </p>
 	 *
 	 * @param stored
-	 *        The stored objects of the reference.
+	 *        The stored objects the edited value derives from.
 	 * @param edited
 	 *        The objects of the reference as it is edited, without the new row.
 	 */
@@ -64,7 +65,7 @@ record SiblingChange(TLReference reference, List<Object> before, List<Object> af
 	 * The given stored value of the reference with this change.
 	 *
 	 * @param stored
-	 *        The value stored now. An object in it that the function has not seen stays, in an ordered
+	 *        The value stored now. An object in it that the code has not seen stays, in an ordered
 	 *        reference at its position.
 	 */
 	Object applyTo(Object stored) {

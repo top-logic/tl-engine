@@ -4226,6 +4226,11 @@ public class RowSetTableControl extends ReactPanelControl {
 		}
 
 		@Override
+		public boolean changedWithRow(TLObject row) {
+			return _rowEdit == null || _rowEdit.lockFurtherChangedWith(row);
+		}
+
+		@Override
 		public void inputRejected(TLObject row) {
 			RowSetTableControl.this.inputRejected(row);
 		}

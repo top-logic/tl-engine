@@ -685,17 +685,43 @@ public class RowByRowEdit implements StateHandler {
 	 */
 	public boolean lockChangedWith(TLObject newRow) {
 		releaseLocks();
+		return lockChangedWith(newRow, I18NConstants.ROW_NOT_ADDED);
+	}
+
+	/**
+	 * Locks those stored objects in addition that code running while the given new row is edited has
+	 * changed, see {@link RowSetEditSession.Listener#onChangedWithRow(RowSetEditSession, TLObject)}.
+	 *
+	 * @return Whether the locks are held. Otherwise, the user was told who holds one of them, the locks
+	 *         held before are kept, and the change must be taken back.
+	 */
+	public boolean lockFurtherChangedWith(TLObject newRow) {
+		return lockChangedWith(newRow, I18NConstants.CELL_VALUE_NOT_SAVED);
+	}
+
+	/**
+	 * Locks the objects changed with the given new row that are not locked with it yet.
+	 *
+	 * @param refusal
+	 *        Tells the user what does not happen when someone else holds a lock.
+	 */
+	private boolean lockChangedWith(TLObject newRow, ResKey refusal) {
+		Map<TLObject, Lock> acquired = new LinkedHashMap<>();
 		try {
 			for (TLObject changed : _display.session().changedWith(newRow)) {
+				if (_locksOfNewRow.containsKey(changed)) {
+					continue;
+				}
 				Lock lock = _lockHandler.createLock(changed);
 				lock.lock();
-				_locksOfNewRow.put(changed, lock);
+				acquired.put(changed, lock);
 			}
 		} catch (TopLogicException ex) {
-			releaseLocks();
-			ViewMessages.lockConflict(_context, I18NConstants.ROW_NOT_ADDED, ex);
+			acquired.values().forEach(Lock::unlock);
+			ViewMessages.lockConflict(_context, refusal, ex);
 			return false;
 		}
+		_locksOfNewRow.putAll(acquired);
 		return true;
 	}
 

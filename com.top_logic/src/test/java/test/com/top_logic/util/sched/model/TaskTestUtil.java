@@ -13,11 +13,13 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.util.sched.Scheduler;
 import com.top_logic.util.sched.task.Task;
 import com.top_logic.util.sched.task.composite.CompositeTask;
 import com.top_logic.util.sched.task.composite.CompositeTaskImpl;
 import com.top_logic.util.sched.task.impl.TaskImpl;
+import com.top_logic.util.sched.task.log.TaskLogWrapper;
 import com.top_logic.util.sched.task.log.TransientTaskLog;
 import com.top_logic.util.sched.task.schedule.AlwaysSchedule;
 import com.top_logic.util.sched.task.schedule.SchedulingAlgorithm;
@@ -52,6 +54,18 @@ public class TaskTestUtil {
 				initTaskLog(child);
 			}
 		}
+		return task;
+	}
+
+	/**
+	 * Initializes the {@link TaskImpl#getLog() log} of a {@link Task#isPersistent() persistent}
+	 * task as {@link #initTaskLog(Task)} does, but with the log stored in the {@link KnowledgeBase}.
+	 */
+	public static <T extends TaskImpl<?>> T initPersistentTaskLog(T task) {
+		if (!task.isPersistent()) {
+			throw new IllegalArgumentException("Task '" + task.getName() + "' has no persistent log.");
+		}
+		ReflectionUtils.setValue(task, "_log", TaskLogWrapper.getLogForTask(task));
 		return task;
 	}
 

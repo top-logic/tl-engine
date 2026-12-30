@@ -130,9 +130,23 @@ public class TestExecutionEngine extends BasicTestCase {
 			dryRun.getSkippedCalls());
 	}
 
+	/**
+	 * The timer events are processed by one node of the cluster. Otherwise, each node would send the
+	 * mails of the process steps.
+	 */
+	public void testTimeoutTaskRunsOnceInCluster() {
+		BPETimeoutTask task = createTimeoutTask();
+		assertFalse(task.isNodeLocal());
+		assertTrue(task.isPersistent());
+	}
+
+	private static BPETimeoutTask createTimeoutTask() {
+		return (BPETimeoutTask) TaskTestUtil
+			.createInstance(TaskTestUtil.createTaskImplConfig("BPETimeoutTask", BPETimeoutTask.class));
+	}
+
 	private static ResultType runTimeoutTask() {
-		TaskImpl<?> task = TaskTestUtil.initTaskLog(
-			TaskTestUtil.createInstance(TaskTestUtil.createTaskImplConfig("BPETimeoutTask", BPETimeoutTask.class)));
+		TaskImpl<?> task = TaskTestUtil.initPersistentTaskLog(createTimeoutTask());
 		task.run();
 		return task.getLog().getLastResult().getResultType();
 	}

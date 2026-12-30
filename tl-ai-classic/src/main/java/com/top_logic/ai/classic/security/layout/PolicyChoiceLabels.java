@@ -8,23 +8,12 @@ package com.top_logic.ai.classic.security.layout;
 import com.top_logic.basic.util.ResKey;
 
 /**
- * The names of the states a {@link PolicyDraft} offers for the baseline and the background limit.
+ * The names of the states a {@link PolicyDraft} offers for the background limit.
  */
 public class PolicyChoiceLabels {
 
 	private PolicyChoiceLabels() {
 		// Static utility.
-	}
-
-	/**
-	 * The name of one of the two baseline states.
-	 *
-	 * @param choice
-	 *        The state to name. Never <code>null</code>.
-	 */
-	public static ResKey baselineChoice(PolicyDraft.BaselineChoice choice) {
-		return choice == PolicyDraft.BaselineChoice.NOTHING ? I18NConstants.BASELINE_NOTHING
-			: I18NConstants.BASELINE_CUSTOM;
 	}
 
 	/**

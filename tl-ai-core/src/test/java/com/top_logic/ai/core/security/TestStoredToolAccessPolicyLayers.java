@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -26,6 +27,8 @@ import com.top_logic.ai.tool.api.ToolGroups;
 import com.top_logic.basic.BufferingProtocol;
 import com.top_logic.basic.XMLProperties;
 import com.top_logic.basic.config.ApplicationConfig;
+import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.basic.config.ConfigurationSchemaConstants;
 import com.top_logic.basic.config.copy.ConfigCopier;
 import com.top_logic.basic.io.FileUtilities;
 import com.top_logic.basic.logging.Level;
@@ -37,7 +40,9 @@ import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.layout.admin.component.TLServiceUtils;
+import com.top_logic.layout.configedit.ConfigCollectionValue;
 import com.top_logic.tool.boundsec.wrap.BoundedRole;
+import com.top_logic.util.autoconf.InAppServiceConfigStore;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -55,6 +60,10 @@ public class TestStoredToolAccessPolicyLayers extends BasicTestCase {
 
 	/** Sorted, and therefore read, before the stored file of the service. */
 	private static final String DELIVERED_FILE = "a-delivered.config.xml";
+
+	/** An entry of a stored configuration with its operation and its name. */
+	private static final Pattern ENTRY =
+		Pattern.compile("<\\w+ name=\"([^\"]+)\"\\s+config:operation=\"(\\w+)\"");
 
 	private static final AiToolAccessService.Module MODULE = AiToolAccessService.Module.INSTANCE;
 
@@ -177,6 +186,58 @@ public class TestStoredToolAccessPolicyLayers extends BasicTestCase {
 		assertEquals(List.of(ToolGroups.WORKSPACE), baselineGroups());
 	}
 
+	/**
+	 * What is taken away and granted again is no change, and an entry added meanwhile is stored on its
+	 * own: the entries have no order, so nothing is stored about it.
+	 */
+	public void testStoredEntriesStateNoPosition() throws Exception {
+		deliver(groups("data.read", "script", "workspace"), servers("a", "b"));
+
+		AiToolAccessService.Config<?> edited = edit();
+		ToolAccessPolicy.ToolPermissions grants = grants(edited);
+		grants.getGroups().removeIf(entry -> ToolGroups.DATA_READ.equals(entry.getName()));
+		grants.getGroups().addAll(PolicyItems.refs(ToolGroupRef.class, List.of("egress", "data.read")));
+		TLServiceUtils.storeServiceConfiguration(MODULE, edited);
+
+		assertStored("update " + ROLE, "addOrUpdate egress");
+		assertEffective(List.of("data.read", "egress", "script", "workspace"), List.of("a", "b"));
+	}
+
+	/**
+	 * The same through the collection the form of the service edits: adding an entry, removing one and
+	 * adding it again, and an entry put in the place of another.
+	 */
+	public void testEntriesOfTheFormStateNoPosition() throws Exception {
+		deliver(groups("data.read", "script", "workspace"), servers("a", "b"));
+
+		AiToolAccessService.Config<?> edited = edit();
+		ConfigCollectionValue groups = formValue(grants(edited), ToolAccessPolicy.ToolPermissions.GROUPS);
+		assertFalse("The form offers no way to reorder the entries.", groups.isReorderable());
+		groups.remove(0);
+		groups.add(PolicyItems.refs(ToolGroupRef.class, List.of("egress")).get(0));
+		groups.add(PolicyItems.refs(ToolGroupRef.class, List.of("data.read")).get(0));
+		groups.replace(0, PolicyItems.refs(ToolGroupRef.class, List.of("model.read")).get(0));
+		TLServiceUtils.storeServiceConfiguration(MODULE, edited);
+
+		assertStored("update " + ROLE, "remove script", "addOrUpdate model.read", "addOrUpdate egress");
+		assertEffective(List.of("data.read", "egress", "model.read", "workspace"), List.of("a", "b"));
+	}
+
+	/** A server added to a delivered group in the form is the only thing that is stored. */
+	public void testServerAddedToADeliveredGroup() throws Exception {
+		deliver(groups("data.read"), servers("a"));
+
+		AiToolAccessService.Config<?> edited = edit();
+		formValue(edited.getToolGroups().get(ToolGroups.DATA_READ), ToolAccessPolicy.GroupMembership.SERVERS)
+			.add(PolicyItems.refs(PolicyServerRef.class, List.of("mail")).get(0));
+		TLServiceUtils.storeServiceConfiguration(MODULE, edited);
+
+		assertStored("update data.read", "addOrUpdate mail");
+		restart();
+		assertEquals(ToolGroups.DATA_READ, AiToolAccessService.getInstance().getAccess()
+			.groupOf(new ToolIdentity("mcp__mail__list", "mcp__mail__list", null, "mail")));
+	}
+
 	/** The start warns about a tool two groups list, and names the groups and the one that applies. */
 	public void testStartWarnsAboutAmbiguousAssignment() throws Exception {
 		deliver(groups("data.read"), servers("a"), """
@@ -223,6 +284,23 @@ public class TestStoredToolAccessPolicyLayers extends BasicTestCase {
 		assertEquals(groups, sorted(TopLogicAgentDefinitions.toNames(role.getGrants().getGroups())));
 		assertEquals(servers,
 			sorted(TopLogicAgentDefinitions.toNames(policy.getMcpAccess().getRoles().get(ROLE).getGrants())));
+	}
+
+	private static ConfigCollectionValue formValue(ConfigurationItem item, String property) {
+		return new ConfigCollectionValue(item, item.descriptor().getProperty(property));
+	}
+
+	/**
+	 * Checks that the stored configuration has exactly the given entries, each given as its operation
+	 * and name, and none of them with a position.
+	 */
+	private void assertStored(String... expected) throws IOException {
+		String xml = Files.readString(InAppServiceConfigStore.fileFor(MODULE).toPath());
+		List<String> entries = ENTRY.matcher(xml).results()
+			.map(match -> match.group(2) + " " + match.group(1)).toList();
+		assertEquals(xml, List.of(expected), entries);
+		assertFalse(xml, xml.contains(ConfigurationSchemaConstants.LIST_POSITION + "="));
+		assertFalse(xml, xml.contains(ConfigurationSchemaConstants.LIST_REFERENCE_ATTR_NAME + "="));
 	}
 
 	private static List<String> baselineGroups() {

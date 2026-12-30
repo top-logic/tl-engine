@@ -50,7 +50,7 @@ import com.top_logic.ai.core.security.ToolAccessRule;
 /*
  * The draft is a copy of the service configuration itself rather than a parallel object graph, and that
  * is the load-bearing decision of this editor. The controls do not resemble the stored format at all -
- * a tri-state per capability, three named baseline states - and the honest way to build that without a
+ * a tri-state per capability, three named states of the background limit - and the honest way to build that without a
  * second format is to make every control a *question about* and an *edit of* the real configuration
  * item. A parallel model would need a converter in each direction, and the round-trip test would then
  * be testing the converter rather than the policy.
@@ -68,30 +68,11 @@ import com.top_logic.ai.core.security.ToolAccessRule;
 public class PolicyDraft {
 
 	/**
-	 * What every account gets in addition to what its roles grant.
-	 */
-	/*
-	 * The choice is held here rather than derived from the element on every read, because CUSTOM with
-	 * nothing chosen yet and NOTHING are the same element. Deriving it made the "own list" button
-	 * unclickable: it wrote an empty element, the next read called that NOTHING, and the form came back
-	 * in the state the user had just left.
-	 */
-	public enum BaselineChoice {
-
-		/** Nothing. Only what a role grants, plus the two capabilities no policy can withhold. */
-		NOTHING,
-
-		/** Exactly the chosen capabilities. */
-		CUSTOM;
-	}
-
-	/**
 	 * The upper limit for runs that have nobody to confirm a tool call.
 	 */
 	/*
-	 * The same three states, plus the difference that the absent one is invalid here rather than a
-	 * default: the allowlist is the compensating control for the approval prompt an unattended run cannot
-	 * show, so silence must not be the permissive answer.
+	 * The absent state is invalid rather than a default: the allowlist is the compensating control for
+	 * the approval prompt an unattended run cannot show, so silence must not be the permissive answer.
 	 */
 	public enum BackgroundChoice {
 
@@ -109,10 +90,6 @@ public class PolicyDraft {
 
 	private final AiToolAccessService.Config<?> _saved;
 
-	private BaselineChoice _baselineChoice;
-
-	private BackgroundChoice _backgroundChoice;
-
 	/**
 	 * Creates a draft of the given policy.
 	 *
@@ -123,15 +100,11 @@ public class PolicyDraft {
 	public PolicyDraft(AiToolAccessService.Config<?> saved) {
 		_saved = saved;
 		_config = TypedConfiguration.copy(saved);
-		_baselineChoice = readBaselineChoice();
-		_backgroundChoice = readBackgroundChoice();
 	}
 
 	private PolicyDraft(PolicyDraft original) {
 		_saved = original._saved;
 		_config = TypedConfiguration.copy(original._config);
-		_baselineChoice = original._baselineChoice;
-		_backgroundChoice = original._backgroundChoice;
 	}
 
 	/**
@@ -159,8 +132,7 @@ public class PolicyDraft {
 	 * </p>
 	 */
 	public boolean sameAs(PolicyDraft other) {
-		return _baselineChoice == other._baselineChoice && _backgroundChoice == other._backgroundChoice
-			&& ConfigEquality.INSTANCE_ALL_BUT_DERIVED.equals(_config, other._config);
+		return ConfigEquality.INSTANCE_ALL_BUT_DERIVED.equals(_config, other._config);
 	}
 
 	/** Whether the draft differs from the policy it was created from. */
@@ -614,7 +586,7 @@ public class PolicyDraft {
 	 * @param group
 	 *        The technical group name.
 	 * @return The rule that grants it, or <code>null</code> if nothing in the policy does. The rule's
-	 *         kind tells the baseline from another role, and its role name says which one.
+	 *         kind tells the permissions of all users from another role, and its role name says which one.
 	 */
 	public ToolAccessRule grantedElsewhere(String roleName, String group) {
 		List<String> others = roleNames();
@@ -702,49 +674,23 @@ public class PolicyDraft {
 
 	// ------------------------------------------------------- basic permissions
 
-	/** Which of the two baseline states the draft is in. */
-	public BaselineChoice baselineChoice() {
-		return _baselineChoice;
-	}
-
-	/**
-	 * Puts the baseline into the given state.
-	 *
-	 * <p>
-	 * {@link BaselineChoice#NOTHING} takes back every permission of all users. An own list with nothing
-	 * chosen grants nothing either.
-	 * </p>
-	 *
-	 * @param choice
-	 *        The state to reach. Never <code>null</code>.
-	 */
-	public void setBaselineChoice(BaselineChoice choice) {
-		_baselineChoice = choice;
-		if (choice == BaselineChoice.NOTHING) {
-			_config.getAllUsers().getGroups().clear();
-			_config.getAllUsers().getTools().clear();
-		}
-	}
-
-	/** The capability groups the baseline grants. */
-	public Set<String> baselineGroups() {
+	/** The capability groups the policy grants all users. */
+	public Set<String> allUsersGroups() {
 		return groupsOf(_config.getAllUsers());
 	}
 
-	/** The single tools the baseline grants. */
-	public Set<String> baselineTools() {
+	/** The single tools the policy grants all users. */
+	public Set<String> allUsersTools() {
 		return toolsOf(_config.getAllUsers());
 	}
 
-	/** Makes the baseline grant exactly the given capability groups. */
-	public void setBaselineGroups(List<String> groups) {
-		setBaselineChoice(BaselineChoice.CUSTOM);
+	/** Makes the policy grant all users exactly the given capability groups. */
+	public void setAllUsersGroups(List<String> groups) {
 		setGroups(_config.getAllUsers(), groups);
 	}
 
-	/** Makes the baseline grant exactly the given single tools. */
-	public void setBaselineTools(List<String> tools) {
-		setBaselineChoice(BaselineChoice.CUSTOM);
+	/** Makes the policy grant all users exactly the given single tools. */
+	public void setAllUsersTools(List<String> tools) {
 		setTools(_config.getAllUsers(), tools);
 	}
 
@@ -752,7 +698,11 @@ public class PolicyDraft {
 
 	/** Which of the three states the background limit is in. */
 	public BackgroundChoice backgroundChoice() {
-		return _backgroundChoice;
+		BackgroundAllowlist allowlist = _config.getBackgroundAllowlist();
+		if (allowlist == null) {
+			return BackgroundChoice.UNDECLARED;
+		}
+		return allowlist.isAll() ? BackgroundChoice.ALL : BackgroundChoice.CUSTOM;
 	}
 
 	/**
@@ -762,7 +712,6 @@ public class PolicyDraft {
 	 *        The state to reach. Never <code>null</code>.
 	 */
 	public void setBackgroundChoice(BackgroundChoice choice) {
-		_backgroundChoice = choice;
 		if (choice == BackgroundChoice.UNDECLARED) {
 			_config.setBackgroundAllowlist(null);
 			return;
@@ -962,7 +911,7 @@ public class PolicyDraft {
 			groups.addAll(groupsOf(role.getGrants()));
 			groups.addAll(groupsOf(role.getDenies()));
 		}
-		groups.addAll(baselineGroups());
+		groups.addAll(allUsersGroups());
 		groups.addAll(backgroundGroups());
 		groups.removeAll(RoleToolAccess.IMPLICIT_BASELINE);
 		return new ArrayList<>(groups);
@@ -974,18 +923,6 @@ public class PolicyDraft {
 	}
 
 	// ----------------------------------------------------------------- helpers
-
-	private BaselineChoice readBaselineChoice() {
-		return isEmpty(_config.getAllUsers()) ? BaselineChoice.NOTHING : BaselineChoice.CUSTOM;
-	}
-
-	private BackgroundChoice readBackgroundChoice() {
-		BackgroundAllowlist allowlist = _config.getBackgroundAllowlist();
-		if (allowlist == null) {
-			return BackgroundChoice.UNDECLARED;
-		}
-		return allowlist.isAll() ? BackgroundChoice.ALL : BackgroundChoice.CUSTOM;
-	}
 
 	private static <R extends NameRef> R newEntry(Class<R> type, String name) {
 		R entry = TypedConfiguration.newConfigItem(type);
@@ -1001,7 +938,7 @@ public class PolicyDraft {
 	 * the policy stored for the application holds nothing but the change.
 	 * </p>
 	 */
-	private static <R extends NameRef> void setNames(List<R> entries, Class<R> type, Collection<String> names) {
+	private static <R extends NameRef> void setNames(Collection<R> entries, Class<R> type, Collection<String> names) {
 		Set<String> wanted = new LinkedHashSet<>(names);
 		entries.removeIf(entry -> !wanted.contains(entry.getName()));
 		Set<String> present = new LinkedHashSet<>(TopLogicAgentDefinitions.toNames(entries));
@@ -1042,10 +979,6 @@ public class PolicyDraft {
 
 	private static void removeGroup(ToolPermissions permissions, String group) {
 		permissions.getGroups().removeIf(entry -> group.equals(entry.getName()));
-	}
-
-	private static boolean isEmpty(ToolPermissions permissions) {
-		return permissions.getGroups().isEmpty() && permissions.getTools().isEmpty();
 	}
 
 	private static boolean isBlank(String value) {

@@ -16,25 +16,6 @@ import com.top_logic.basic.util.ResKey2;
 public class I18NConstants extends I18NConstantsBase {
 
 	/**
-	 * Baseline state: nothing is granted to everyone.
-	 *
-	 * @en Nothing
-	 * @de Nichts
-	 * @tooltip Without a role nobody gets anything, apart from the two capabilities no policy can
-	 *     withhold.
-	 */
-	public static ResKey BASELINE_NOTHING;
-
-	/**
-	 * Baseline state: an own list of capabilities.
-	 *
-	 * @en Own list
-	 * @de Eigene Liste
-	 * @tooltip Exactly what is chosen in this row. An empty list is the same as Nothing.
-	 */
-	public static ResKey BASELINE_CUSTOM;
-
-	/**
 	 * Background limit state: nothing is stated, which no policy naming a role may leave.
 	 *
 	 * @en Not stated
@@ -423,14 +404,6 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey CELL_BACKGROUND_LOCKED;
 
 	/**
-	 * Tooltip of a cell of the baseline row that cannot be clicked.
-	 *
-	 * @en Choose "Own list" in this row to pick the basic permissions yourself.
-	 * @de Für eine eigene Auswahl in dieser Zeile „Eigene Liste“ wählen.
-	 */
-	public static ResKey CELL_BASELINE_LOCKED;
-
-	/**
 	 * Name of the command a click on a cell of the policy matrix executes.
 	 *
 	 * @en Change cell
@@ -637,7 +610,7 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey FIELD_ROW_FILTER;
 
 	/**
-	 * Label of the single tools the baseline or the background limit names.
+	 * Label of the single tools that all users or the background limit are given.
 	 *
 	 * @en Tools
 	 * @de Tools
@@ -680,8 +653,8 @@ public class I18NConstants extends I18NConstantsBase {
 	/**
 	 * Legend above the capability matrix.
 	 *
-	 * @en ✓ grants · ✕ forbids, beats every other role and the basic permissions (context menu or "Edit selection …") · the first two rows are the basic permissions of every account and the limit of unattended runs.
-	 * @de ✓ gewährt · ✕ verbietet, gewinnt gegen jede andere Rolle und die Grundberechtigung (Kontextmenü oder „Auswahl bearbeiten …“) · die ersten beiden Zeilen sind die Grundberechtigung jedes Kontos und die Obergrenze für unbeaufsichtigte Läufe.
+	 * @en ✓ grants · ✕ forbids, beats every other role and the permissions of all users (context menu or "Edit selection …") · the first two rows are what all users may use without a role and the limit of unattended runs.
+	 * @de ✓ gewährt · ✕ verbietet, gewinnt gegen jede andere Rolle und die Berechtigungen aller Benutzer (Kontextmenü oder „Auswahl bearbeiten …“) · Die ersten beiden Zeilen zeigen, was alle Benutzer auch ohne Rolle verwenden dürfen, und die Obergrenze für unbeaufsichtigte Läufe.
 	 */
 	public static ResKey MATRIX_LEGEND_CAPABILITIES;
 
@@ -727,13 +700,13 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey ROW_BACKGROUND;
 
 	/**
-	 * Label of the row of the basic permissions.
+	 * Label of the row of what all users may use.
 	 *
-	 * @en Basic permissions (all accounts)
-	 * @de Grundberechtigung (alle Konten)
+	 * @en All users
+	 * @de Alle Benutzer
 	 * @tooltip What every account may use without holding a role.
 	 */
-	public static ResKey ROW_BASELINE;
+	public static ResKey ROW_ALL_USERS;
 
 	/**
 	 * Row filter option showing every role.
@@ -819,7 +792,7 @@ public class I18NConstants extends I18NConstantsBase {
 	 * Note at the top of the single-tools dialog.
 	 *
 	 * @en Entries naming single tools instead of a whole capability. A prohibition beats every permission.
-	 * @de Einträge, die einzelne Tools statt einer ganzen Fähigkeit nennen. Ein Verbot gewinnt gegen jede Erlaubnis.
+	 * @de Einträge, die einzelne Tools statt einer ganzen Tool-Gruppe nennen. Ein Verbot gewinnt gegen jede Erlaubnis.
 	 */
 	public static ResKey TOOL_ENTRIES_NOTE;
 

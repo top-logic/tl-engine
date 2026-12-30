@@ -8,6 +8,7 @@ package com.top_logic.basic.config;
 import java.io.StringWriter;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -53,6 +54,8 @@ public class TestConfigurationOverlay extends AbstractTypedConfigurationTestCase
 
 		String ENTRIES = "entries";
 
+		String UNORDERED_ENTRIES = "unordered-entries";
+
 		String ENTRY_MAP = "entry-map";
 
 		String VALUES = "values";
@@ -76,6 +79,11 @@ public class TestConfigurationOverlay extends AbstractTypedConfigurationTestCase
 		@Key(Entry.NAME)
 		@EntryTag("entry")
 		List<Entry> getEntries();
+
+		@Name(UNORDERED_ENTRIES)
+		@Key(Entry.NAME)
+		@EntryTag("entry")
+		Collection<Entry> getUnorderedEntries();
 
 		@Name(ENTRY_MAP)
 		@Key(Entry.NAME)
@@ -298,6 +306,42 @@ public class TestConfigurationOverlay extends AbstractTypedConfigurationTestCase
 		assertTrue(xml, xml.contains("config:position=\"after\""));
 		assertRoundTrip(base, edited, xml);
 		assertEquals(Arrays.asList("e0", "e3", "e1", "e4", "e2"), names(apply(base, xml).getEntries()));
+	}
+
+	/**
+	 * The entries of a property without order are added and updated without a position, wherever they
+	 * are in the edited configuration, and another order alone is no change.
+	 */
+	public void testUnorderedEntriesHaveNoPosition() throws Exception {
+		Root base = read("<root><unordered-entries>"
+			+ "<entry name='e1' a='a1'/><entry name='e2' a='a2'/><entry name='e3' a='a3'/>"
+			+ "</unordered-entries></root>");
+		Root edited = ConfigCopier.copy(base);
+		List<Entry> entries = new ArrayList<>(edited.getUnorderedEntries());
+		Entry e1 = entries.remove(0);
+		entries.add(e1);
+		edited.getUnorderedEntries().clear();
+		edited.getUnorderedEntries().addAll(entries);
+		assertEquals(Arrays.asList("e2", "e3", "e1"), names(edited.getUnorderedEntries()));
+		assertTrue(ConfigurationOverlay.create(base, edited).isEmpty());
+
+		e1.setA("a1-edited");
+		entries.add(0, newEntry("e0", "a0"));
+		entries.add(2, newEntry("e4", "a4"));
+		edited.getUnorderedEntries().clear();
+		edited.getUnorderedEntries().addAll(entries);
+
+		String xml = overlayXml(base, edited);
+		assertFalse(xml, xml.contains("config:position"));
+		assertFalse(xml, xml.contains("config:reference"));
+		assertElement(xml, "entry", OPERATION, "addOrUpdate", Entry.NAME, "e0", Entry.A, "a0");
+		assertElement(xml, "entry", OPERATION, "addOrUpdate", Entry.NAME, "e4", Entry.A, "a4");
+		assertElement(xml, "entry", OPERATION, "update", Entry.NAME, "e1", Entry.A, "a1-edited");
+		assertFalse(xml, xml.contains("e2"));
+
+		Root effective = apply(base, xml);
+		assertEquals(Arrays.asList("e1", "e2", "e3", "e0", "e4"), names(effective.getUnorderedEntries()));
+		assertEquals("a1-edited", entry(effective.getUnorderedEntries(), "e1").getA());
 	}
 
 	public void testMap() throws Exception {
@@ -534,7 +578,7 @@ public class TestConfigurationOverlay extends AbstractTypedConfigurationTestCase
 		return result;
 	}
 
-	private static Entry entry(List<Entry> entries, String name) {
+	private static Entry entry(Collection<Entry> entries, String name) {
 		for (Entry entry : entries) {
 			if (name.equals(entry.getName())) {
 				return entry;
@@ -543,7 +587,7 @@ public class TestConfigurationOverlay extends AbstractTypedConfigurationTestCase
 		throw new AssertionError("No entry '" + name + "'.");
 	}
 
-	private static List<String> names(List<Entry> entries) {
+	private static List<String> names(Collection<Entry> entries) {
 		List<String> result = new ArrayList<>();
 		for (Entry entry : entries) {
 			result.add(entry.getName());

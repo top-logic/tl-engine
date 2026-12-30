@@ -5,7 +5,7 @@
  */
 package com.top_logic.ai.core.security;
 
-import java.util.List;
+import java.util.Collection;
 import java.util.Map;
 
 import com.top_logic.ai.core.agent.NameRef;
@@ -208,6 +208,9 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 	/*
 	 * The one shape of every list of tools in this policy: what all users may use, what a role may and
 	 * may never use, and what a run without a person may reach.
+	 *
+	 * All lists of entries in this policy are declared as Collection: their order means nothing, so an
+	 * editor offers no way to change it, and a stored policy states no positions.
 	 */
 	interface ToolPermissions extends ConfigurationItem {
 
@@ -233,7 +236,7 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		@Name(GROUPS)
 		@Key(ToolGroupRef.NAME_ATTRIBUTE)
 		@EntryTag("group")
-		List<ToolGroupRef> getGroups();
+		Collection<ToolGroupRef> getGroups();
 
 		/**
 		 * The single tools, by their qualified name.
@@ -241,7 +244,7 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		@Name(TOOLS)
 		@Key(PolicyToolRef.NAME_ATTRIBUTE)
 		@EntryTag("tool")
-		List<PolicyToolRef> getTools();
+		Collection<PolicyToolRef> getTools();
 	}
 
 	/**
@@ -508,7 +511,7 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		@Name(TOOLS)
 		@Key(PolicyToolRef.NAME_ATTRIBUTE)
 		@EntryTag("tool")
-		List<PolicyToolRef> getTools();
+		Collection<PolicyToolRef> getTools();
 
 		/**
 		 * The MCP servers whose tools all belong to this group, by name.
@@ -521,7 +524,7 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		@Name(SERVERS)
 		@Key(PolicyServerRef.NAME_ATTRIBUTE)
 		@EntryTag("server")
-		List<PolicyServerRef> getServers();
+		Collection<PolicyServerRef> getServers();
 
 		/**
 		 * The name of this group in front of a person, in the person's language.
@@ -786,7 +789,7 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		@Name(GRANTS)
 		@Key(PolicyAgentRef.NAME_ATTRIBUTE)
 		@EntryTag("agent")
-		List<PolicyAgentRef> getGrants();
+		Collection<PolicyAgentRef> getGrants();
 
 		/**
 		 * The agents this role may never run.
@@ -799,7 +802,7 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		@Name(DENIES)
 		@Key(PolicyAgentRef.NAME_ATTRIBUTE)
 		@EntryTag("agent")
-		List<PolicyAgentRef> getDenies();
+		Collection<PolicyAgentRef> getDenies();
 	}
 
 	/**
@@ -916,7 +919,7 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		@Name(GRANTS)
 		@Key(PolicyModelRef.NAME_ATTRIBUTE)
 		@EntryTag("model")
-		List<PolicyModelRef> getGrants();
+		Collection<PolicyModelRef> getGrants();
 
 		/**
 		 * The models this role may never choose.
@@ -929,7 +932,7 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		@Name(DENIES)
 		@Key(PolicyModelRef.NAME_ATTRIBUTE)
 		@EntryTag("model")
-		List<PolicyModelRef> getDenies();
+		Collection<PolicyModelRef> getDenies();
 	}
 
 	/**
@@ -1047,7 +1050,7 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		@Name(GRANTS)
 		@Key(PolicyServerRef.NAME_ATTRIBUTE)
 		@EntryTag("server")
-		List<PolicyServerRef> getGrants();
+		Collection<PolicyServerRef> getGrants();
 
 		/**
 		 * The MCP servers this role may never attach.
@@ -1060,6 +1063,6 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		@Name(DENIES)
 		@Key(PolicyServerRef.NAME_ATTRIBUTE)
 		@EntryTag("server")
-		List<PolicyServerRef> getDenies();
+		Collection<PolicyServerRef> getDenies();
 	}
 }

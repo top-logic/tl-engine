@@ -31,7 +31,7 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @en A chat cannot be started from a background run. Nobody watches a background run, and the
 	 *     background allowlist does not bound a chat.
 	 * @de Aus einem Hintergrundlauf kann kein Chat gestartet werden. Niemand beobachtet einen
-	 *     Hintergrundlauf, und die Hintergrund-Zulassungsliste begrenzt einen Chat nicht.
+	 *     Hintergrundlauf, und die Obergrenze für unbeaufsichtigte Läufe begrenzt einen Chat nicht.
 	 */
 	public static ResKey ERROR_STARTED_IN_BACKGROUND_RUN;
 

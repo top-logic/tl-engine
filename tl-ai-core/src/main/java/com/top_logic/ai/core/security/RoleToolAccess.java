@@ -191,7 +191,7 @@ public class RoleToolAccess {
 	 * @see #ambiguousAssignments(Collection)
 	 */
 	private static Map<String, String> indexConfiguredGroups(ToolAccessPolicy policy,
-			Function<GroupMembership, List<? extends NameRef>> members) {
+			Function<GroupMembership, Collection<? extends NameRef>> members) {
 		Map<String, String> result = new HashMap<>();
 		for (Map.Entry<String, Set<String>> entry : allConfiguredGroups(policy, members).entrySet()) {
 			for (String group : entry.getValue()) {
@@ -203,7 +203,7 @@ public class RoleToolAccess {
 
 	/** All groups the policy assigns each member to, in the order of the policy. */
 	private static Map<String, Set<String>> allConfiguredGroups(ToolAccessPolicy policy,
-			Function<GroupMembership, List<? extends NameRef>> members) {
+			Function<GroupMembership, Collection<? extends NameRef>> members) {
 		Map<String, Set<String>> result = new TreeMap<>();
 		for (Map.Entry<String, GroupMembership> entry : policy.getToolGroups().entrySet()) {
 			for (String member : TopLogicAgentDefinitions.toNames(members.apply(entry.getValue()))) {

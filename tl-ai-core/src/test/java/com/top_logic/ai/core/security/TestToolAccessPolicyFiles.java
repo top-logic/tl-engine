@@ -8,6 +8,7 @@ package com.top_logic.ai.core.security;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collection;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -373,11 +374,11 @@ public class TestToolAccessPolicyFiles extends TestCase {
 			message.contains(part));
 	}
 
-	private static void assertNames(List<? extends NameRef> entries, String... expected) {
+	private static void assertNames(Collection<? extends NameRef> entries, String... expected) {
 		assertNames(null, entries, expected);
 	}
 
-	private static void assertNames(String message, List<? extends NameRef> entries, String... expected) {
+	private static void assertNames(String message, Collection<? extends NameRef> entries, String... expected) {
 		assertEquals(message, List.of(expected), TopLogicAgentDefinitions.toNames(entries));
 	}
 

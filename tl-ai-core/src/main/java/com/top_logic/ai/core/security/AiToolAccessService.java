@@ -589,7 +589,7 @@ public class AiToolAccessService extends ConfiguredManagedClass<AiToolAccessServ
 	 * @param where
 	 *        Names the list, so that the message can say which of several the entry is in.
 	 */
-	private static void collectMalformed(List<? extends NameRef> entries, ResKey where, List<ResKey> problems) {
+	private static void collectMalformed(Collection<? extends NameRef> entries, ResKey where, List<ResKey> problems) {
 		for (NameRef entry : entries) {
 			String name = entry.getName();
 			if (name == null || name.isBlank()) {

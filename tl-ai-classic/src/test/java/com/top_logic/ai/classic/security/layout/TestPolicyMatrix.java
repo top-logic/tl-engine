@@ -26,7 +26,6 @@ import com.top_logic.ai.core.security.ToolAccessPolicy.ModelDefault;
 import com.top_logic.ai.core.security.ToolAccessPolicy.PolicyModelRef;
 import com.top_logic.ai.core.security.ToolAccessPolicy.ModelRoleAccess;
 import com.top_logic.ai.classic.security.layout.PolicyDraft.BackgroundChoice;
-import com.top_logic.ai.classic.security.layout.PolicyDraft.BaselineChoice;
 import com.top_logic.ai.classic.security.layout.PolicyDraft.CellState;
 import com.top_logic.ai.classic.security.layout.PolicyMatrix.RowState;
 
@@ -210,15 +209,35 @@ public class TestPolicyMatrix extends TestCase {
 		assertFalse("The implicit groups are no decision.", columns.contains(ToolGroups.INTERACTION));
 	}
 
-	/** The rows no role owns take a click only while they are an own list. */
-	public void testBaselineAndBackgroundCellsNeedAnOwnList() {
+	/** The row of all users is edited like that of a role: every cell takes a click at any time. */
+	public void testAllUsersCells() {
 		PolicyMatrix capabilities = new PolicyMatrix(draft(), MatrixDimension.CAPABILITIES);
+		assertFalse(capabilities.allUsersCell(ToolGroups.SCRIPT));
 
-		assertFalse(capabilities.setBaselineCell(ToolGroups.SCRIPT, true));
+		capabilities.setAllUsersCell(ToolGroups.SCRIPT, true);
+		capabilities.setAllUsersCell(ToolGroups.DATA_READ, true);
+		assertTrue(capabilities.allUsersCell(ToolGroups.SCRIPT));
 
-		capabilities.draft().setBaselineChoice(BaselineChoice.CUSTOM);
-		assertTrue(capabilities.setBaselineCell(ToolGroups.SCRIPT, true));
-		assertTrue(capabilities.baselineCell(ToolGroups.SCRIPT));
+		capabilities.setAllUsersCell(ToolGroups.SCRIPT, false);
+		assertFalse(capabilities.allUsersCell(ToolGroups.SCRIPT));
+		assertEquals(Set.of(ToolGroups.DATA_READ), capabilities.draft().allUsersGroups());
+	}
+
+	/** Taking back the last permission of all users grants nothing, and the row can still be edited. */
+	public void testAnEmptiedRowOfAllUsersCanBeFilledAgain() {
+		PolicyMatrix capabilities = new PolicyMatrix(draft(), MatrixDimension.CAPABILITIES);
+		capabilities.setAllUsersCell(ToolGroups.DATA_READ, true);
+		capabilities.setAllUsersCell(ToolGroups.DATA_READ, false);
+		assertEquals(Set.of(), capabilities.draft().allUsersGroups());
+		assertFalse(capabilities.draft().isModified());
+
+		capabilities.setAllUsersCell(ToolGroups.MODEL_READ, true);
+		assertEquals(Set.of(ToolGroups.MODEL_READ), capabilities.draft().allUsersGroups());
+	}
+
+	/** The row of the background limit takes a click only while it is an own list. */
+	public void testBackgroundCellsNeedAnOwnList() {
+		PolicyMatrix capabilities = new PolicyMatrix(draft(), MatrixDimension.CAPABILITIES);
 
 		assertFalse(capabilities.setBackgroundCell(ToolGroups.SCRIPT, true));
 		capabilities.draft().setBackgroundChoice(BackgroundChoice.ALL);

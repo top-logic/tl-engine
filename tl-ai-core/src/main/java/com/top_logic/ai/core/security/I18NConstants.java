@@ -267,7 +267,7 @@ public class I18NConstants extends I18NConstantsBase {
 	 * Names the background limit inside a message about one of its entries.
 	 *
 	 * @en Background allow list
-	 * @de Hintergrund-Zulassungsliste
+	 * @de Obergrenze für unbeaufsichtigte Läufe
 	 */
 	public static ResKey WHERE_BACKGROUND_ALLOWLIST;
 

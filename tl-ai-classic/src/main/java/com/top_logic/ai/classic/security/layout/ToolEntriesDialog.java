@@ -67,8 +67,8 @@ final class ToolEntriesDialog extends AbstractTemplateDialog {
 
 	private static String rowName(MatrixRow row) {
 		switch (row.kind()) {
-			case BASELINE:
-				return Resources.getInstance().getString(I18NConstants.ROW_BASELINE);
+			case ALL_USERS:
+				return Resources.getInstance().getString(I18NConstants.ROW_ALL_USERS);
 			case BACKGROUND:
 				return Resources.getInstance().getString(I18NConstants.ROW_BACKGROUND);
 			default:
@@ -82,8 +82,8 @@ final class ToolEntriesDialog extends AbstractTemplateDialog {
 		List<String> granted;
 		List<String> denied;
 		switch (_row.kind()) {
-			case BASELINE:
-				granted = new ArrayList<>(draft.baselineTools());
+			case ALL_USERS:
+				granted = new ArrayList<>(draft.allUsersTools());
 				denied = List.of();
 				break;
 			case BACKGROUND:

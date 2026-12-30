@@ -19,16 +19,16 @@ public class I18NConstants extends I18NConstantsBase {
 	/**
 	 * Provenance: the capability is granted to everyone without being configured.
 	 *
-	 * @en Granted implicitly, not withholdable
-	 * @de Implizit gewährt, nicht entziehbar
+	 * @en Always granted, cannot be withheld
+	 * @de Immer erlaubt, nicht entziehbar
 	 */
 	public static ResKey RULE_IMPLICIT_BASELINE;
 
 	/**
 	 * Provenance: an entry of the policy's declared baseline, which reaches every account.
 	 *
-	 * @en Basic permissions, granted to every account
-	 * @de Grundberechtigung, für jedes Konto gewährt
+	 * @en Granted to all users
+	 * @de Allen Benutzern erlaubt
 	 */
 	public static ResKey RULE_BASELINE;
 
@@ -60,7 +60,7 @@ public class I18NConstants extends I18NConstantsBase {
 	 * Provenance: the background allowlist caps the run.
 	 *
 	 * @en Capped by the background allowlist
-	 * @de Durch die Hintergrund-Zulassungsliste begrenzt
+	 * @de Durch die Obergrenze für unbeaufsichtigte Läufe begrenzt
 	 */
 	public static ResKey RULE_BACKGROUND_CEILING;
 
@@ -91,16 +91,16 @@ public class I18NConstants extends I18NConstantsBase {
 	/**
 	 * Names the implicit baseline inside a sentence about another rule.
 	 *
-	 * @en The implicit basic permissions
-	 * @de Die implizite Grundberechtigung
+	 * @en What is always granted
+	 * @de Die immer geltende Berechtigung
 	 */
 	public static ResKey SUBJECT_IMPLICIT_BASELINE;
 
 	/**
 	 * Names the declared baseline inside a sentence about another rule.
 	 *
-	 * @en The basic permissions
-	 * @de Die Grundberechtigung
+	 * @en The permissions of all users
+	 * @de Die Berechtigung aller Benutzer
 	 */
 	public static ResKey SUBJECT_BASELINE;
 
@@ -235,8 +235,8 @@ public class I18NConstants extends I18NConstantsBase {
 	/**
 	 * Reachability of a tool that every account reaches through the baseline.
 	 *
-	 * @en everyone (baseline)
-	 * @de alle (Grundberechtigung)
+	 * @en all users
+	 * @de alle Benutzer
 	 */
 	public static ResKey REACHABLE_EVERYONE;
 
@@ -283,8 +283,8 @@ public class I18NConstants extends I18NConstantsBase {
 	/**
 	 * Shown for an account that holds no role at all beyond what every account holds.
 	 *
-	 * @en No role on the security root. Only the basic permissions apply.
-	 * @de Keine Rolle auf der Sicherheits-Wurzel. Es gilt nur die Grundberechtigung.
+	 * @en No role on the security root. Only what all users may use applies.
+	 * @de Keine Rolle auf der Sicherheits-Wurzel. Es gilt nur, was alle Benutzer dürfen.
 	 */
 	public static ResKey HELD_ROLES_NONE;
 
@@ -314,7 +314,7 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @en An unattended run has nobody to answer an approval prompt, so every call counts as approved. The
 	 *     background allowlist is what caps it, administrators included.
 	 * @de Ein unbeaufsichtigter Lauf hat niemanden, der eine Bestätigung beantworten kann, daher gilt
-	 *     jeder Aufruf als genehmigt. Begrenzt wird er durch die Hintergrund-Zulassungsliste, auch für
+	 *     jeder Aufruf als genehmigt. Begrenzt wird er durch die Obergrenze für unbeaufsichtigte Läufe, auch für
 	 *     Administratoren.
 	 */
 	public static ResKey BACKGROUND_MODE_NOTE;

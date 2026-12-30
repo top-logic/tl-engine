@@ -6,6 +6,7 @@
 package com.top_logic.ai.core.agent;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -640,7 +641,7 @@ public class TopLogicAgentDefinitions extends ConfiguredManagedClass<TopLogicAge
 	 *        The references, may be <code>null</code>.
 	 * @return The names, never <code>null</code>.
 	 */
-	public static List<String> toNames(List<? extends NameRef> refs) {
+	public static List<String> toNames(Collection<? extends NameRef> refs) {
 		if (refs == null || refs.isEmpty()) {
 			return List.of();
 		}

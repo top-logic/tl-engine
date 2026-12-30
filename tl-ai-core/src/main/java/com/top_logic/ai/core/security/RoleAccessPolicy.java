@@ -316,7 +316,7 @@ public final class RoleAccessPolicy {
 		}
 	}
 
-	private static Set<String> names(List<? extends NameRef> entries) {
+	private static Set<String> names(Collection<? extends NameRef> entries) {
 		Set<String> result = new LinkedHashSet<>();
 		for (String name : TopLogicAgentDefinitions.toNames(entries)) {
 			if (name != null && !name.isBlank()) {

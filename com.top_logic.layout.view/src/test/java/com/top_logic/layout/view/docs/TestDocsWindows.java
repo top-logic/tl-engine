@@ -307,6 +307,26 @@ public class TestDocsWindows extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * A window that becomes narrow and wide again during a search keeps showing the hits, and the
+	 * page the user has opened.
+	 */
+	public void testWidthChangeDuringSearch() throws Exception {
+		writeApproval();
+		open(HELP_VIEW, "");
+		channel(SEARCH).set("amount");
+
+		_display.setDisplayClass(DisplayClass.COMPACT);
+		assertEquals(List.of(ORDERS, APPROVAL, LIMITS), entries());
+		click(LIMITS);
+
+		_display.setDisplayClass(DisplayClass.REGULAR);
+		assertEquals(List.of(ORDERS, APPROVAL, LIMITS), entries());
+		assertEquals(List.of(LIMITS), marked());
+		channel(SEARCH).set("");
+		assertEquals(List.of(HOME, ORDERS, APPROVAL, LIMITS, "1.2 Editing", SETTINGS), entries());
+	}
+
+	/**
 	 * The tooltip of an entry shows the inline code of its description as code, and a tag it names as
 	 * text.
 	 */

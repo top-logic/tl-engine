@@ -428,7 +428,7 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
   // Moves the keyboard cursor onto the node at the given index, with the selection following it:
   // in single selection the node the cursor lands on becomes the selection (a locked node leaves
   // nothing selected, as the server decides), in multi selection a
-  // plain move leaves the selection untouched and Shift grows the range from its anchor.
+  // plain move leaves the selection untouched and Shift selects the range from its anchor up to the node.
   const moveCursor = React.useCallback((index: number, extend: boolean) => {
     const node = nodes[index];
     if (node == null) {

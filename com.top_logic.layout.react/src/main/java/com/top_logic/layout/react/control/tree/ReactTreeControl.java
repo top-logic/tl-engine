@@ -981,11 +981,14 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl,
 			return;
 		}
 
-		Set<Object> selection = clickSelection(node, ctrlKey, shiftKey);
+		Set<Object> selection = clickSelection(node, ctrlKey, shiftKey, args.isCursorMove());
 		if (multiSelection() && !(shiftKey && _selectionAnchor >= 0)) {
 			// A click without a range sets the anchor - a toggle to the side it toggled the node to.
 			_anchorAdded = !selectable || selection.contains(node);
 			_selectionAnchor = collectVisibleNodes().indexOf(node);
+		} else if (multiSelection() && args.isCursorMove()) {
+			// The range by the cursor selects its nodes, whatever the click setting the anchor did.
+			_anchorAdded = true;
 		} else if (!multiSelection()) {
 			_anchorAdded = true;
 			_selectionAnchor = collectVisibleNodes().indexOf(node);
@@ -1008,15 +1011,24 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl,
 	 * and a plain click selects the clicked node only. In {@link SelectionMode#SINGLE}, a click
 	 * selects the clicked node only. A node that cannot be selected is never part of the result.
 	 * </p>
+	 *
+	 * <p>
+	 * The range following the keyboard cursor moved with {@code Shift} is the whole selection: it
+	 * grows and shrinks with the cursor.
+	 * </p>
+	 *
+	 * @param cursorMove
+	 *        Whether the keyboard cursor moved to the node, see
+	 *        {@link SelectNodeArguments#isCursorMove()}.
 	 */
 	@SuppressWarnings("unchecked")
-	private Set<Object> clickSelection(Object node, boolean ctrlKey, boolean shiftKey) {
+	private Set<Object> clickSelection(Object node, boolean ctrlKey, boolean shiftKey, boolean cursorMove) {
 		Set<Object> nodeOnly = _selectionModel.isSelectable(node) ? Set.of(node) : Set.of();
 		if (!multiSelection()) {
 			return nodeOnly;
 		}
 		if (shiftKey && _selectionAnchor >= 0) {
-			Set<Object> result = new LinkedHashSet<>(_selectionModel.getSelection());
+			Set<Object> result = cursorMove ? new LinkedHashSet<>() : new LinkedHashSet<>(_selectionModel.getSelection());
 			List<Object> visibleNodes = collectVisibleNodes();
 			int clickedIndex = visibleNodes.indexOf(node);
 			if (clickedIndex >= 0) {
@@ -1025,7 +1037,7 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl,
 				for (int i = from; i <= to; i++) {
 					Object rangeNode = visibleNodes.get(i);
 					if (_selectionModel.isSelectable(rangeNode)) {
-						if (_anchorAdded) {
+						if (cursorMove || _anchorAdded) {
 							result.add(rangeNode);
 						} else {
 							result.remove(rangeNode);

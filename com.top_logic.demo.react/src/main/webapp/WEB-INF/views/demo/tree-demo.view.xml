@@ -59,7 +59,8 @@
 	
 	A command works on the selection through a derived channel naming what it can process: the
 	selection while it is a single object, and that object while it is a scope, a milestone or a
-	ticket. With <null-input-disabled/> that is the whole of "enabled for such a selection".
+	ticket. While there is no such object, the command is disabled and its first rule names what to
+	select, since something else may be selected.
 	
 	On top of that, the model access rights of the user decide: <create-transient> and
 	<delete-object> bring the rule for the creation and the deletion they perform, and the command
@@ -134,7 +135,7 @@
 				<commands>
 					<generic-command
 						image="css:bi bi-plus-lg"
-						inputs="selectedScope"
+						inputs="selectedScope as scope"
 						placement="TOOLBAR"
 					>
 						<label>
@@ -142,7 +143,7 @@
 							<de>Neuer Meilenstein</de>
 						</label>
 						<executability>
-							<null-input-disabled/>
+							<disabled-if expr="if($scope == null, #('Select a single project.'@en, 'Ein einzelnes Projekt auswählen.'@de), null)"/>
 						</executability>
 						<create-transient
 							container="selectedScope"
@@ -190,7 +191,7 @@
 							/>
 						</access>
 						<executability>
-							<null-input-disabled/>
+							<disabled-if expr="if($milestone == null, #('Select a single milestone.'@en, 'Einen einzelnen Meilenstein auswählen.'@de), null)"/>
 						</executability>
 						<with-transaction>
 							<commitMessage>
@@ -213,7 +214,7 @@
 							<de>Von Meilenstein lösen</de>
 						</label>
 						<executability>
-							<null-input-disabled/>
+							<disabled-if expr="if($ticket == null, #('Select a single ticket.'@en, 'Ein einzelnes Ticket auswählen.'@de), null)"/>
 						</executability>
 						<with-transaction>
 							<execute-script function="{ $ticket.set(`tl.demo.projectManagement:Ticket#milestone`, null); null; }"/>
@@ -237,7 +238,7 @@
 							<de>Freies Ticket anhängen</de>
 						</label>
 						<executability>
-							<null-input-disabled/>
+							<disabled-if expr="if($milestone == null, #('Select a single milestone.'@en, 'Einen einzelnen Meilenstein auswählen.'@de), null)"/>
 							<disabled-if expr="if($milestone.container().get(`tl.demo.projectManagement:ProjectScope#tickets`).filter(t -> $t.get(`tl.demo.projectManagement:Ticket#milestone`) == null).isEmpty(), #('The project has no ticket without a milestone.'@en, 'Das Projekt hat kein Ticket ohne Meilenstein.'@de), null)"/>
 						</executability>
 						<with-transaction>
@@ -276,7 +277,7 @@
 							/>
 						</access>
 						<executability>
-							<null-input-disabled/>
+							<disabled-if expr="if($milestones == null, #('Select one or more milestones and nothing else.'@en, 'Einen oder mehrere Meilensteine auswählen und nichts anderes.'@de), null)"/>
 							<disabled-if expr="if($milestones.filter(m -> !$m.get(`tl.demo.projectManagement:Milestone#approved`)).isEmpty(), #('The selected milestones are approved already.'@en, 'Die ausgewählten Meilensteine sind schon freigegeben.'@de), null)"/>
 						</executability>
 						<with-transaction>
@@ -391,10 +392,7 @@
 										<computed-column name="approved"
 											type="tl.core:Boolean"
 										>
-											<label>
-												<en>Approved</en>
-												<de>Genehmigt</de>
-											</label>
+											<label key="model.tl.demo.projectManagement.Milestone.approved"/>
 											<value>if($row.instanceOf(`tl.demo.projectManagement:Milestone`), $row.get(`tl.demo.projectManagement:Milestone#approved`), null)</value>
 										</computed-column>
 									</columns>

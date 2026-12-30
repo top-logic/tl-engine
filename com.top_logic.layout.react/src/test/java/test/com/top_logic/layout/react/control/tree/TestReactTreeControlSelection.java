@@ -281,6 +281,54 @@ public class TestReactTreeControlSelection extends TestCase {
 	}
 
 	/**
+	 * Tests that the range follows the cursor moved with {@code Shift} in both directions: a node the
+	 * cursor leaves on its way back to the start of the range is no longer selected, and beyond the
+	 * start the range grows to the other side. Each step is one event.
+	 */
+	public void testRangeByCursorShrinks() {
+		build(true);
+		click(B);
+		_selections.clear();
+
+		moveCursor(C, true);
+		moveCursor(D, true);
+		moveCursor(C, true);
+		moveCursor(B, true);
+		moveCursor(A, true);
+
+		assertEquals(List.of(
+			Set.of(node(B), node(C)),
+			Set.of(node(B), node(C), node(D)),
+			Set.of(node(B), node(C)),
+			Set.of(node(B)),
+			Set.of(node(A), node(B))), _selections);
+	}
+
+	/**
+	 * Tests that the range by the cursor is the whole selection, whatever was selected before, also
+	 * when it starts at a node a {@code Ctrl} click took out, while a {@code Shift} click adds its
+	 * range.
+	 */
+	public void testRangeByCursorReplacesSelection() {
+		build(true);
+		click(A);
+		ctrlClick(C);
+		moveCursor(D, true);
+		assertEquals(Set.of(node(C), node(D)), _selectionModel.getSelection());
+
+		click(A);
+		ctrlClick(C);
+		shiftClick(D);
+		assertEquals(Set.of(node(A), node(C), node(D)), _selectionModel.getSelection());
+
+		ctrlClick(C);
+		moveCursor(D, true);
+		assertEquals(Set.of(node(C), node(D)), _selectionModel.getSelection());
+		shiftClick(B);
+		assertEquals(Set.of(node(B), node(C), node(D)), _selectionModel.getSelection());
+	}
+
+	/**
 	 * Tests that the state names the locked nodes only, for the client and for an agent.
 	 */
 	public void testLockedState() {

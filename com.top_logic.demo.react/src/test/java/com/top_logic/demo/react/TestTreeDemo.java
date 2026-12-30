@@ -9,6 +9,7 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.xpath.XPathFactory;
@@ -20,14 +21,19 @@ import org.w3c.dom.Document;
 import test.com.top_logic.model.search.expr.AbstractSearchExpressionTest;
 
 import com.top_logic.basic.FileManager;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.I18NConstants;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.layout.view.ViewLoader;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.util.TLModelNamingConvention;
+import com.top_logic.util.Resources;
 
 /**
  * Test of the view <code>demo/tree-demo.view.xml</code>: the order of the tickets of a milestone, the
- * name of a created ticket, and the place of the command showing the displayed rows.
+ * name of a created ticket, the place of the command showing the displayed rows, the reasons of the
+ * disabled commands, and the label of the column with the approval.
  */
 @SuppressWarnings("javadoc")
 public class TestTreeDemo extends AbstractSearchExpressionTest {
@@ -125,6 +131,35 @@ public class TestTreeDemo extends AbstractSearchExpressionTest {
 	 */
 	public void testWidthOfNames() throws Exception {
 		assertEquals("320", script("//tree-table/columns/computed-column[@name='name']/@width"));
+	}
+
+	/** A command that lacks its object names the object to select. */
+	public void testReasonOfMissingSelection() throws Exception {
+		assertReason("selectedScope", "scope", "Select a single project.", "Ein einzelnes Projekt auswählen.");
+		assertReason("selectedMilestone", "milestone", "Select a single milestone.",
+			"Einen einzelnen Meilenstein auswählen.");
+		assertReason("selectedTicket", "ticket", "Select a single ticket.", "Ein einzelnes Ticket auswählen.");
+		assertReason("selectedMilestones", "milestones", "Select one or more milestones and nothing else.",
+			"Einen oder mehrere Meilensteine auswählen und nichts anderes.");
+	}
+
+	private void assertReason(String channel, String argument, String english, String german) throws Exception {
+		String commands = "//generic-command[@inputs='" + channel + " as " + argument + "']";
+		int count = Integer.parseInt(script("count(" + commands + ")"));
+		assertTrue("No command for: " + channel, count > 0);
+		for (int n = 1; n <= count; n++) {
+			String rule = argument + " -> " + script("(" + commands + ")[" + n + "]/executability/*[1]/@expr");
+			ResKey reason = (ResKey) execute(search(rule), new Object[] { null });
+			assertEquals(english, Resources.getInstance(Locale.ENGLISH).getString(reason));
+			assertEquals(german, Resources.getInstance(Locale.GERMAN).getString(reason));
+		}
+	}
+
+	/** The column with the approval has the label of the attribute it shows. */
+	public void testLabelOfApproval() throws Exception {
+		TLStructuredTypePart approved = _milestone.tType().getPart("approved");
+		assertEquals(TLModelNamingConvention.resourceKey(approved).getKey(),
+			script("//tree-table/columns/computed-column[@name='approved']/label/@key"));
 	}
 
 	private List<String> titles() {

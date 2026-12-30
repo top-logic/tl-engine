@@ -13,6 +13,7 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -78,6 +79,7 @@ import com.top_logic.tracker.IssueChange;
 import com.top_logic.tracker.IssueState;
 import com.top_logic.tracker.TrackerService;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
+import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
 
@@ -344,6 +346,32 @@ public class TestFeedbackTool extends BasicTestCase {
 		Map<?, ?> run = (Map<?, ?>) runs.get(0);
 		assertEquals("agent", run.get(SessionLog.AGENT));
 		assertTrue(run.toString(), run.get(SessionLog.CONVERSATION).toString().contains(QUESTION));
+	}
+
+	/** The user agrees to what both files really contain, in their language. */
+	public void testTheNotesOnTheLogNameTheThinking() {
+		for (ResKey note : List.of(I18NConstants.LOG_NOTE_HTML, I18NConstants.LOG_NOTE_JSON)) {
+			String english = Resources.getInstance(Locale.ENGLISH).getString(note);
+			assertTrue(english, english.contains("thinking") && english.contains("results of the tools"));
+			String german = Resources.getInstance(Locale.GERMAN).getString(note);
+			assertTrue(german, german.contains("Überlegungen") && german.contains("Ergebnisse der Tools"));
+		}
+	}
+
+	/** The card is headed by what the call does, not by the name of the tool. */
+	public void testTheCardHasAReadableHeading() {
+		call("createIssue", create());
+		call("commentIssue", comment(1));
+
+		assertEquals(List.of(I18NConstants.CREATE_ISSUE, I18NConstants.COMMENT_ISSUE),
+			_asked.stream().map(request -> request.preview().title()).toList());
+	}
+
+	/** The agent must not announce a confirmation the user has already given. */
+	public void testTheAnswerSaysThatNothingWaitsForAConfirmation() {
+		for (String answer : List.of(call("createIssue", create()), call("commentIssue", comment(1)))) {
+			assertTrue(answer, answer.contains("the user has confirmed it on the card"));
+		}
 	}
 
 	public void testNoLogWithoutBeingAskedFor() {

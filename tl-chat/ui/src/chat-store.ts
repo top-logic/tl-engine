@@ -871,6 +871,9 @@ export class ChatStore {
   /** Whether the strip says that the send waits for a free worker, see {@link FRAME_RUN_WAITING}. */
   private waitingNotice = false
 
+  /** Whether the strip says that a send was refused because the chat's run is still working. */
+  private busyNotice = false
+
   /**
    * Counts the switches to another conversation. Reading a conversation again waits for its
    * transcript, which must not land on the conversation switched to meanwhile.
@@ -1429,6 +1432,7 @@ export class ChatStore {
 
     const finish = () => {
       this.clearRetryNotice()
+      this.clearBusyNotice()
       this.endPromptsOfEndedRun()
       if (this.assistantId) {
         this.dispatch({ type: 'FINALIZE_TEXT', id: this.assistantId })
@@ -2002,6 +2006,18 @@ export class ChatStore {
     this.noticeSticky = text !== '' && options.sticky === true
     // Whatever the strip says now, it is no longer the waiting line; applyRunWaiting marks it again.
     this.waitingNotice = false
+    this.busyNotice = false
+  }
+
+  /** Says that the chat's run still works, until that run ends. */
+  private showBusyNotice(): void {
+    this.showNotice(this.labels.busyHint, '', { tone: 'info' })
+    this.busyNotice = true
+  }
+
+  /** Takes the hint to wait for the end of the run down: the run has ended. */
+  private clearBusyNotice(): void {
+    if (this.busyNotice) this.showNotice('')
   }
 
   /** Takes the waiting line down: the model answered, or the run is over. */
@@ -2263,6 +2279,7 @@ export class ChatStore {
     // The chat a first send creates is shown before the run of the message is known to the server. A
     // run that waits for a worker sends no start that would make up for it.
     this.patch({ busy: run.processing || Boolean(opened?.beforeSend), tasks: parseTasksJson(run.tasksJson) })
+    if (!this.state.busy) this.clearBusyNotice()
     if (run.waiting) this.applyRunWaiting(run.waiting)
     if (run.processing) {
       // The last answer of a restored transcript is the paragraph the agent is still writing, not
@@ -2517,7 +2534,7 @@ export class ChatStore {
           sticky: !(err instanceof RefusedError),
         })
       } else if (err instanceof BusyError) {
-        this.showNotice(labels.busyHint, '', { tone: 'info' })
+        this.showBusyNotice()
       } else {
         this.showNotice(labels.sendFailed, '', { tone: 'warn' })
       }
@@ -2681,7 +2698,7 @@ export class ChatStore {
         } catch (err) {
           this.sentAwaitingRun = false
           if (err instanceof BusyError) {
-            this.showNotice(labels.busyHint, '', { tone: 'info' })
+            this.showBusyNotice()
           } else if (err instanceof ForbiddenError) {
             this.showNotice(err.reason || labels.notAllowed, '', { tone: 'info', sticky: true })
           } else {

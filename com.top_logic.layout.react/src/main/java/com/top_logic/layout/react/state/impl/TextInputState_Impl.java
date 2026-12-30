@@ -15,6 +15,8 @@ public class TextInputState_Impl extends com.top_logic.layout.react.state.impl.C
 
 	private boolean _preformatted = false;
 
+	private boolean _markInvisible = false;
+
 	private boolean _offersSuggestions = false;
 
 	private final java.util.List<com.top_logic.layout.react.state.SuggestionEntry> _suggestions = new java.util.ArrayList<>();
@@ -111,6 +113,22 @@ public class TextInputState_Impl extends com.top_logic.layout.react.state.impl.C
 	/** Internal setter for {@link #isPreformatted()} without chain call utility. */
 	protected final void internalSetPreformatted(boolean value) {
 		_preformatted = value;
+	}
+
+	@Override
+	public final boolean isMarkInvisible() {
+		return _markInvisible;
+	}
+
+	@Override
+	public com.top_logic.layout.react.state.TextInputState setMarkInvisible(boolean value) {
+		internalSetMarkInvisible(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #isMarkInvisible()} without chain call utility. */
+	protected final void internalSetMarkInvisible(boolean value) {
+		_markInvisible = value;
 	}
 
 	@Override
@@ -333,6 +351,8 @@ public class TextInputState_Impl extends com.top_logic.layout.react.state.impl.C
 		out.value(getRows());
 		out.name(PREFORMATTED__PROP);
 		out.value(isPreformatted());
+		out.name(MARK_INVISIBLE__PROP);
+		out.value(isMarkInvisible());
 		out.name(OFFERS_SUGGESTIONS__PROP);
 		out.value(isOffersSuggestions());
 		out.name(SUGGESTIONS__PROP);
@@ -355,6 +375,7 @@ public class TextInputState_Impl extends com.top_logic.layout.react.state.impl.C
 			case MULTILINE__PROP: setMultiline(in.nextBoolean()); break;
 			case ROWS__PROP: setRows(in.nextInt()); break;
 			case PREFORMATTED__PROP: setPreformatted(in.nextBoolean()); break;
+			case MARK_INVISIBLE__PROP: setMarkInvisible(in.nextBoolean()); break;
 			case OFFERS_SUGGESTIONS__PROP: setOffersSuggestions(in.nextBoolean()); break;
 			case SUGGESTIONS__PROP: {
 				java.util.List<com.top_logic.layout.react.state.SuggestionEntry> newValue = new java.util.ArrayList<>();

@@ -22,6 +22,18 @@
    (unten) und die Tabellenzelle bleiben einzeilig. */
 .tl-text { white-space: pre-line; }
 
+/* Ein unsichtbares Zeichen, das dort beim Namen genannt wird (U+202E), wo es steht (VisibleText): auf
+   der Fläche einer neutralen Pill mit Linie, damit es nicht für Text des Werts gehalten wird, und isoliert,
+   damit es die Schreibrichtung nicht beeinflusst. */
+.tl-invisible-character {
+  padding: 0 var(--tl-space-2xs);
+  border: var(--tl-border-width-sm) solid var(--tl-border-control);
+  border-radius: var(--tl-radius-sm);
+  background: var(--tl-surface-interactive-strong);
+  color: var(--tl-text-primary);
+  unicode-bidi: isolate;
+}
+
 /* Eine Zeile, die mit Ellipse endet: als Block, sonst schneidet ein Inline-Element nicht ab. Den vollen
    Text als Tooltip bietet der Tooltip-Host der Engine von selbst an (text-overflow: ellipsis, master
    #29752) — keine Deklaration nötig. */

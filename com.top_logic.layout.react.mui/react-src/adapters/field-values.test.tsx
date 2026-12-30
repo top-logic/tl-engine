@@ -91,6 +91,19 @@ describe('the value of a read-only text field as MUI Typography', () => {
     expect(Array.from(shown().children).map(line => line.textContent)).toEqual(['eins', ' ', 'drei']);
   });
 
+  it('names the invisible characters of the text where the field asks for it, and never in the input', () => {
+    mountAdapter(TLTextInput, { value: 'a\u202Eb', markInvisible: true, editable: false });
+    expect(shown().textContent).toBe('aU+202Eb');
+    cleanup();
+
+    mountAdapter(TLTextInput, { value: 'a\u202Eb', editable: false });
+    expect(shown().textContent).toBe('a\u202Eb');
+    cleanup();
+
+    mountAdapter(TLTextInput, { value: 'a\u202Eb', markInvisible: true });
+    expect((screen.getByRole('textbox') as HTMLInputElement).value).toBe('a\u202Eb');
+  });
+
   it('offers to copy a preformatted multi-line text, and only that', () => {
     mountAdapter(TLTextInput, { value: 'eins\n\tzwei', multiline: true, preformatted: true, editable: false });
 

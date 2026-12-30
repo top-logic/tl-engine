@@ -16,11 +16,16 @@ public class ApprovalPreviewDto extends de.haumacher.msgbuf.data.AbstractDataObj
 	/** Identifier for the {@link com.top_logic.ai.chat.api.messages.ApprovalPreviewDto} type in JSON format. */
 	public static final String APPROVAL_PREVIEW_DTO__TYPE = "ApprovalPreviewDto";
 
+	/** @see #getTitle() */
+	public static final String TITLE__PROP = "title";
+
 	/** @see #getFields() */
 	public static final String FIELDS__PROP = "fields";
 
 	/** @see #getFiles() */
 	public static final String FILES__PROP = "files";
+
+	private String _title = "";
 
 	private final java.util.List<com.top_logic.ai.chat.api.messages.ApprovalFieldDto> _fields = new java.util.ArrayList<>();
 
@@ -33,6 +38,27 @@ public class ApprovalPreviewDto extends de.haumacher.msgbuf.data.AbstractDataObj
 	 */
 	protected ApprovalPreviewDto() {
 		super();
+	}
+
+	/**
+	 * What the call does, in the language of the reader, which a UI shows in place of the name of the
+	 * tool; empty for a tool without such a name.
+	 */
+	public final String getTitle() {
+		return _title;
+	}
+
+	/**
+	 * @see #getTitle()
+	 */
+	public com.top_logic.ai.chat.api.messages.ApprovalPreviewDto setTitle(String value) {
+		internalSetTitle(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getTitle()} without chain call utility. */
+	protected final void internalSetTitle(String value) {
+		_title = value;
 	}
 
 	/**
@@ -127,6 +153,7 @@ public class ApprovalPreviewDto extends de.haumacher.msgbuf.data.AbstractDataObj
 	static final java.util.List<String> PROPERTIES;
 	static {
 		java.util.List<String> local = java.util.Arrays.asList(
+			TITLE__PROP, 
 			FIELDS__PROP, 
 			FILES__PROP);
 		PROPERTIES = java.util.Collections.unmodifiableList(local);
@@ -153,6 +180,7 @@ public class ApprovalPreviewDto extends de.haumacher.msgbuf.data.AbstractDataObj
 	@Override
 	public Object get(String field) {
 		switch (field) {
+			case TITLE__PROP: return getTitle();
 			case FIELDS__PROP: return getFields();
 			case FILES__PROP: return getFiles();
 			default: return null;
@@ -162,6 +190,7 @@ public class ApprovalPreviewDto extends de.haumacher.msgbuf.data.AbstractDataObj
 	@Override
 	public void set(String field, Object value) {
 		switch (field) {
+			case TITLE__PROP: internalSetTitle((String) value); break;
 			case FIELDS__PROP: internalSetFields(de.haumacher.msgbuf.util.Conversions.asList(com.top_logic.ai.chat.api.messages.ApprovalFieldDto.class, value)); break;
 			case FILES__PROP: internalSetFiles(de.haumacher.msgbuf.util.Conversions.asList(com.top_logic.ai.chat.api.messages.ApprovalFileDto.class, value)); break;
 		}
@@ -182,6 +211,8 @@ public class ApprovalPreviewDto extends de.haumacher.msgbuf.data.AbstractDataObj
 	@Override
 	protected void writeFields(de.haumacher.msgbuf.json.JsonWriter out) throws java.io.IOException {
 		super.writeFields(out);
+		out.name(TITLE__PROP);
+		out.value(getTitle());
 		out.name(FIELDS__PROP);
 		out.beginArray();
 		for (com.top_logic.ai.chat.api.messages.ApprovalFieldDto x : getFields()) {
@@ -199,6 +230,7 @@ public class ApprovalPreviewDto extends de.haumacher.msgbuf.data.AbstractDataObj
 	@Override
 	protected void readField(de.haumacher.msgbuf.json.JsonReader in, String field) throws java.io.IOException {
 		switch (field) {
+			case TITLE__PROP: setTitle(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case FIELDS__PROP: {
 				java.util.List<com.top_logic.ai.chat.api.messages.ApprovalFieldDto> newValue = new java.util.ArrayList<>();
 				in.beginArray();

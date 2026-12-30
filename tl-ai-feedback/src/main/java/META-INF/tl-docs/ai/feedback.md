@@ -54,9 +54,10 @@ The skill `tl-feedback` belongs to `TL_SingleAgent`. An agent of the application
 
 ## What the user sees and what is sent
 
-- `createIssue` and `commentIssue` [ask at every call](doc:ai/security/tool-authorization#tools-that-ask-at-every-call). The card shows the server and the place, the title or the issue commented on, the complete text, and each file with name and size. The text is shown as plain text, not rendered.
+- `createIssue` and `commentIssue` [ask at every call](doc:ai/security/tool-authorization#tools-that-ask-at-every-call). The card is headed by what the call does ("File an issue", "Write a comment") in the language of the user, and shows the server and the place, the title or the issue commented on, the complete text, and each file with name and size. The text is shown as plain text, not rendered, with its invisible characters named by their code.
 - The text ends with a line naming the user, because the issue tracker knows only the account of the application. It is part of the text on the card.
 - Exactly what the card shows is sent. Files are copied when the card is made, so a change of a file in between has no effect.
+- The answers of the tools say that the call is done and that nothing waits for a confirmation any more, so that the agent does not announce a card that is already answered.
 - Everybody who may use the skill can read all issues of the place through `searchIssues`. Use a place whose issues all users may see.
 
 ## Duplicates
@@ -66,7 +67,8 @@ The skill `tl-feedback` belongs to `TL_SingleAgent`. An agent of the application
 ## Files and the log of the chat
 
 - Only files of the running chat are attached that the user may read, at most ten. A call has to state both the files and whether the log is sent, also if there are none: a file the agent only mentions in the text would otherwise be missing unnoticed. The answer of the tool names what is attached.
-- `attachSessionLog` attaches the log of the chat as HTML for reading and as JSON with everything recorded, including the runs of subagents and the results of tools. It is read with the rights of the user: without the right to read the turns of a run (`tl.ai.execution:AgentExecution#transcriptHtml`), that run is missing. The card says what the log contains. If answers or tool calls of the agent are part of the problem, the skill asks for consent before the issue is filed.
+- `attachSessionLog` attaches the log of the chat as HTML for reading and as JSON with everything recorded, including the thinking of the agent, the runs of subagents and the results of tools. It is read with the rights of the user: without the right to read the turns of a run (`tl.ai.execution:AgentExecution#transcriptHtml`), that run is missing. The card says so for both files, and so does the skill when it asks for consent, before the issue is filed. It asks only if answers or tool calls of the agent are part of the problem.
+- The skill asks for a screenshot in the answer that ends the run, never with `askUser`: the answer to a question is text only, and while the question waits, the message box sends nothing. The user attaches the picture to the next message.
 - If a file cannot be attached, the issue stays and the answer names the file and the reason. If the issue tracker did not confirm a file, the agent asks the user to look at the issue instead of sending it again.
 - A kind of issue tracker without attachments (GitHub) refuses the call before the user is asked; the agent offers to send the text alone.
 

@@ -98,7 +98,7 @@ public final class DtoMapper {
 	}
 
 	/**
-	 * What a call will send, with its labels in the given language of the reader.
+	 * What a call will send, with its title and labels in the given language of the reader.
 	 *
 	 * @param preview
 	 *        The preview, <code>null</code> for a call whose arguments say it all.
@@ -109,7 +109,8 @@ public final class DtoMapper {
 			return null;
 		}
 		Resources resources = Resources.getInstance(locale);
-		ApprovalPreviewDto result = ApprovalPreviewDto.create();
+		ApprovalPreviewDto result = ApprovalPreviewDto.create()
+			.setTitle(preview.title() == null ? "" : resources.getString(preview.title()));
 		for (ApprovalPreview.Field field : preview.fields()) {
 			result.addField(ApprovalFieldDto.create()
 				.setLabel(resources.getString(field.label()))

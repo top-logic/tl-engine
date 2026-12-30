@@ -5,6 +5,9 @@
 	agent files problems and wishes of the users in as long as no other tracker is configured
 	(variables tl_feedback_*). The page "Issues" shows them. The tracker writes them with an account
 	of its own; nobody else creates or changes them.
+	
+	Titles and texts come from the reports of the users, so the invisible characters in them are named
+	where they stand (mark-invisible).
 -->
 <model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
 	<module name="demo.issues">
@@ -28,10 +31,27 @@
 				<property name="title"
 					mandatory="true"
 					type="tl.core:String"
-				/>
+				>
+					<annotations>
+						<input-control>
+							<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+								mark-invisible="true"
+							/>
+						</input-control>
+						<multi-line rows="1"/>
+					</annotations>
+				</property>
 				<property name="text"
 					type="tl.core:Text"
-				/>
+				>
+					<annotations>
+						<input-control>
+							<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+								mark-invisible="true"
+							/>
+						</input-control>
+					</annotations>
+				</property>
 				<reference name="state"
 					kind="forwards"
 					mandatory="true"
@@ -75,7 +95,15 @@
 				<property name="text"
 					mandatory="true"
 					type="tl.core:Text"
-				/>
+				>
+					<annotations>
+						<input-control>
+							<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+								mark-invisible="true"
+							/>
+						</input-control>
+					</annotations>
+				</property>
 				<property name="author"
 					type="tl.core:String"
 				/>

@@ -21,6 +21,7 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
+import com.top_logic.ai.chat.api.ApprovalChoice;
 import com.top_logic.ai.chat.backend.BackendFeatures;
 import com.top_logic.ai.chat.backend.BackendTurn;
 import com.top_logic.ai.chat.backend.ConversationBackend;
@@ -47,6 +48,7 @@ import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
+import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.agent.event.AgentEvent;
 import com.top_logic.ai.core.agent.event.AgentEventListener;
 import com.top_logic.ai.core.cost.Money;
@@ -166,6 +168,22 @@ public class TestChatStart extends BasicTestCase {
 		List<String> texts =
 			runtime.chatState(_owner).chat().getMessages().stream().map(ChatMessage::getText).toList();
 		assertTrue("Messages: " + texts, texts.contains("Started."));
+	}
+
+	/** A conversation started on the server starts with the person's last choice of the auto-approve switch. */
+	public void testChatStartTakesThePersonsChoice() throws Exception {
+		ScriptedBackend.install(about -> backend(turn -> "Started."));
+		ApprovalChoice.save(ApprovalMode.AUTO_APPROVE);
+		try {
+			AgentSession session = ChatScriptFunctions.start(persistedObject("the object of the chosen mode"), "Begin.");
+
+			ConversationRuntime runtime = ConversationRuntimes.of(session);
+			awaitIdle(runtime);
+			assertEquals(ApprovalMode.AUTO_APPROVE, runtime.chatState(_owner).approvalMode());
+			assertEquals(ApprovalMode.AUTO_APPROVE, AgentExecutionStore.approvalModeOf(session));
+		} finally {
+			ApprovalChoice.save(ApprovalMode.MANUAL);
+		}
 	}
 
 	/** An empty order starts nothing. */

@@ -22,6 +22,13 @@ test('tl-text: Ton als data-tl-tone, ohne Ton erbt der Text; Ellipse ist --trunc
   assert.match(declarationsOf(css, '.tl-text:empty:not([role])') ?? '', /display:\s*none/);
 });
 
+test('tl-invisible-character: abgesetzt, mit eigener Schreibrichtung', () => {
+  const d = declarationsOf(readGenerated('text', 'text.css'), '.tl-invisible-character') ?? '';
+  assert.match(d, /background:\s*var\(--tl-surface-interactive-strong\)/);
+  assert.match(d, /color:\s*var\(--tl-text-primary\)/);
+  assert.match(d, /unicode-bidi:\s*isolate/);
+});
+
 // Fix-Welle 3b (1): Stark ist die -strong-Klasse als css-class neben der Varianten-Klasse, die der Text
 // selbst setzt (tl-type-body). Beide haben dieselbe Spezifität; -strong gewinnt nur, weil es in base.css
 // hinter seiner Grundklasse steht. Die Gruppenzeile der Tabelle verlässt sich darauf.

@@ -31,6 +31,14 @@ Folgen von Leerzeichen fallen zusammen, und der Text bricht an der verfügbaren 
 Abgeschnittener Text (`--truncate`) zeigt seinen vollen Text als Tooltip über den Tooltip-Host, ohne
 Deklaration (master #29752).
 
+## Unsichtbare Zeichen
+
+Text aus fremder Hand kann Zeichen enthalten, die nichts zeigen oder die Schreibrichtung umdrehen. Wo er
+gelesen oder bestätigt wird, zeichnet ihn `VisibleText` (Brücke `tl-react-bridge`): jedes solche Zeichen
+steht als sein Code (`U+202E`) in einem `span.tl-invisible-character`: Innenabstand `--tl-space-2xs`, Linie `--tl-border-width-sm`
+`--tl-border-control`, Ecke `--tl-radius-sm`, Fläche `--tl-surface-interactive-strong`, Text
+`--tl-text-primary`.
+
 ## Aktionen
 
 Keine. Text ist Anzeige.

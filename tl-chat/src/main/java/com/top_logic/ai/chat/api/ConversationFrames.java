@@ -965,7 +965,7 @@ public class ConversationFrames implements ChatEventHandler {
 		return event.setTotalCost(shown.amount()).setCurrency(shown.currency());
 	}
 
-	private static String approvalRequired(AgentEvent.ApprovalRequired event, boolean forAnother) {
+	private String approvalRequired(AgentEvent.ApprovalRequired event, boolean forAnother) {
 		return DtoMapper.toJson(ApprovalRequiredEvent.create()
 			.setToolCallId(event.toolCallId())
 			.setApprovalRequestId(event.approvalRequestId())
@@ -977,7 +977,7 @@ public class ConversationFrames implements ChatEventHandler {
 			.setRemainingMs(remainingMs(event))
 			.setForAnother(forAnother)
 			.setConfirmEveryCall(event.confirmEveryCall())
-			.setPreview(DtoMapper.toApprovalPreviewDto(event.preview(), Resources.getCurrentLocale())));
+			.setPreview(DtoMapper.toApprovalPreviewDto(event.preview(), _locale)));
 	}
 
 	private void emitDelegatedEvent(AgentEvent.DelegatedEvent delegated, boolean forAnother) {

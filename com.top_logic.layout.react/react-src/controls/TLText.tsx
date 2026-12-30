@@ -1,4 +1,4 @@
-import { React, useTLState, rootClassName, usePart } from 'tl-react-bridge';
+import { React, VisibleText, useTLState, rootClassName, usePart } from 'tl-react-bridge';
 import type { TLCellProps, TextStateJson, ColorRole } from 'tl-react-bridge';
 
 /** The type class of a typographic role (design system, base.css): `tl-type-<role>`. */
@@ -80,7 +80,7 @@ const TLText: React.FC<TLCellProps> = ({ controlId }) => {
       data-tl-tone={TONE_ATTR[tone]}
       role={role}
       data-tooltip={tooltip}
-    >{text}</span>
+    >{state.markInvisible ? <VisibleText text={text} /> : text}</span>
   );
 };
 

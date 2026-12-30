@@ -190,6 +190,8 @@ export interface Asker {
 
 /** What a call will send, as the server states it for the card; every text is plain text. */
 export interface ApprovalPreview {
+  /** What the call does, in the reader's language; empty where only the name of the tool says it. */
+  title: string
   /** The texts with what they are, each complete and exactly as it is sent. */
   fields: { label: string; text: string }[]
   /** The files the call sends along; a note says what the reader has to know about the content. */

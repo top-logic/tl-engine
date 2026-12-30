@@ -721,6 +721,31 @@ describe('sending', () => {
     release()
   })
 
+  /** The hint asks to wait for the end of the run, so the end of the run takes it down. */
+  it('takes the hint to wait down when the run has ended', async () => {
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+    streams[0].emit('run_started', { runId: 'r1' })
+    turnAnswer = async () => ({ success: true, [FIELD_STATUS]: STATUS_BUSY })
+    expect(await store.actions.send('Zu früh')).toBe(false)
+    expect(store.getState().notice).toBe(bundle('de').busyHint)
+
+    streams[0].emit('run_completed', { runId: 'r1' })
+    expect(store.getState().busy).toBe(false)
+    expect(store.getState().notice).toBe('')
+
+    // Another line said since is not the hint, and stays.
+    streams[0].emit('run_started', { runId: 'r2' })
+    expect(await store.actions.send('Zu früh')).toBe(false)
+    store.actions.showNotice('Etwas anderes')
+    streams[0].emit('run_completed', { runId: 'r2' })
+    expect(store.getState().notice).toBe('Etwas anderes')
+
+    await settle()
+    release()
+  })
   it('keeps showing the run that made the chat refuse a send as busy', async () => {
     const store = chatStore('alpha', BOOT)
     const release = store.subscribe(() => undefined, control(), DATA_URL)
@@ -4648,7 +4673,7 @@ describe('the auto-approve switch', () => {
     await show(store, 's1')
     expect(store.getState().autoApprove).toBe(true)
 
-    const preview = { fields: [{ label: 'Title', text: 'Broken' }], files: [] }
+    const preview = { title: 'File an issue', fields: [{ label: 'Title', text: 'Broken' }], files: [] }
     const own = { toolName: 'fileIssue', argsJson: '{}', confirmEveryCall: true, preview }
     streams[0].emit('approval_required', { approvalRequestId: 'every-1', ...own })
     streams[0].emit('delegation_event', {

@@ -58,6 +58,22 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 REPORTED_BY__USER;
 
 	/**
+	 * What the user is asked to confirm, as heading.
+	 *
+	 * @en File an issue
+	 * @de Issue anlegen
+	 */
+	public static ResKey CREATE_ISSUE;
+
+	/**
+	 * What the user is asked to confirm, as heading.
+	 *
+	 * @en Write a comment
+	 * @de Kommentar schreiben
+	 */
+	public static ResKey COMMENT_ISSUE;
+
+	/**
 	 * @en Create the issue "{0}"
 	 * @de Issue „{0}“ anlegen
 	 */
@@ -106,14 +122,14 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey PREVIEW_TEXT;
 
 	/**
-	 * @en Log of this chat for reading. It contains the whole conversation, also the results of the tools, which may be confidential.
-	 * @de Protokoll dieses Chats zum Lesen. Es enthält das ganze Gespräch und auch die Ergebnisse der Tools, die vertraulich sein können.
+	 * @en Log of this chat for reading. It contains the whole conversation, also the thinking of the assistant and the results of the tools, which may be confidential.
+	 * @de Protokoll dieses Chats zum Lesen. Es enthält das ganze Gespräch, auch die Überlegungen des Assistenten und die Ergebnisse der Tools, die vertraulich sein können.
 	 */
 	public static ResKey LOG_NOTE_HTML;
 
 	/**
-	 * @en Complete log of this chat for evaluation. It contains the whole conversation, also the results of the tools, which may be confidential.
-	 * @de Vollständiges Protokoll dieses Chats zur Auswertung. Es enthält das ganze Gespräch und auch die Ergebnisse der Tools, die vertraulich sein können.
+	 * @en Complete log of this chat for evaluation. It contains the whole conversation, also the thinking of the assistant and the results of the tools, which may be confidential.
+	 * @de Vollständiges Protokoll dieses Chats zur Auswertung. Es enthält das ganze Gespräch, auch die Überlegungen des Assistenten und die Ergebnisse der Tools, die vertraulich sein können.
 	 */
 	public static ResKey LOG_NOTE_JSON;
 

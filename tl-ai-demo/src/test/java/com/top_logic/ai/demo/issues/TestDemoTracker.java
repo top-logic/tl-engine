@@ -24,8 +24,13 @@ import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
+import com.top_logic.layout.view.form.TLInputControl;
+import com.top_logic.layout.view.form.TextInputControlProvider;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.TLTypePart;
+import com.top_logic.model.annotate.ui.MultiLine;
 import com.top_logic.model.security.ModelAccessRights;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
@@ -152,6 +157,19 @@ public class TestDemoTracker extends SecDemoPersonaTest {
 			}
 		}
 		assertFalse(rights.isAllowedCreate(account(BEN), (TLClass) TLModelUtil.findType(DemoTracker.ISSUE), (TLObject) null));
+	}
+
+	/** What users reported is shown with its invisible characters named, and a title with all its lines. */
+	public void testReportedTextsShowTheirInvisibleCharacters() {
+		TLClass issue = (TLClass) TLModelUtil.findType(DemoTracker.ISSUE);
+		TLClass comment = (TLClass) ((TLStructuredTypePart) issue.getPart("comments")).getType();
+		for (TLTypePart part : List.of(issue.getPart("title"), issue.getPart("text"), comment.getPart("text"))) {
+			TLInputControl input = part.getAnnotation(TLInputControl.class);
+			assertNotNull("No control for " + part, input);
+			assertTrue("Marks " + part,
+				((TextInputControlProvider.Config) input.getImpl()).getMarkInvisible());
+		}
+		assertEquals(1, issue.getPart("title").getAnnotation(MultiLine.class).getRows());
 	}
 
 	private static IssueTracker issues() {

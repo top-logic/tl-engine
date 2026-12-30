@@ -599,6 +599,21 @@ describe('the TopLogic drawing of the parts', () => {
     expect(Array.from(value.children).map(line => line.textContent)).toEqual(['a', '\tb']);
   });
 
+  it('names the invisible characters of a field value on request', async () => {
+    const { FieldValuePart } = await defaults();
+
+    render(<>
+      <FieldValuePart id="v1" text={'a\u202Eb'} markInvisible />
+      <FieldValuePart id="v2" text={'a\u200B\nb'} multiline markInvisible />
+      <FieldValuePart id="v3" text={'a\u202Eb'} />
+    </>);
+
+    expect(document.getElementById('v1')!.textContent).toBe('aU+202Eb');
+    expect(document.querySelector('#v1 .tl-invisible-character')!.textContent).toBe('U+202E');
+    expect(Array.from(document.getElementById('v2')!.children).map(line => line.textContent)).toEqual(['aU+200B', 'b']);
+    expect(document.getElementById('v3')!.textContent).toBe('a\u202Eb');
+  });
+
   it('draws a multi-line field value with an action beside it, in a group carrying the class', async () => {
     const { FieldValuePart } = await defaults();
 

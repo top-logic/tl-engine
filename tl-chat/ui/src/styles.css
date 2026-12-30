@@ -759,13 +759,15 @@
 .thread-shell {
   position: relative;
   flex: 1;
-  min-height: 0;
+  /* The title bar, which a card over the composer never covers. */
+  min-height: 2.75rem;
   display: flex;
   flex-direction: column;
 }
 
 .thread-bar {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 0.5rem;
   min-height: 2.75rem;
@@ -1618,8 +1620,17 @@
   text-align: center;
 }
 
+/*
+ * The composer takes the height it needs, a card over it included, and gives back what the chat does
+ * not have: down to the content of the card, which scrolls, so the buttons of a card never leave the
+ * page. What the user types into and answers with keeps its height.
+ */
 .composer {
   position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  min-height: 0;
   width: min(100%, var(--chat-column));
   margin: 0 auto;
   padding: 0 1.25rem 0.75rem;
@@ -1628,12 +1639,15 @@
 .composer-overlays {
   display: flex;
   flex-direction: column;
+  flex: 0 1 auto;
+  min-height: 0;
   gap: 0.5rem;
   padding-bottom: 0.5rem;
 }
 
 .composer-chips {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.375rem;
@@ -1645,6 +1659,7 @@
 
 .composer-notice {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 0.5rem;
   margin-bottom: 0.5rem;
@@ -1673,6 +1688,7 @@
 
 .composer-surface {
   display: flex;
+  flex: none;
   flex-direction: column;
   gap: 0.5rem;
   padding: 0.375rem 0.5rem;
@@ -1761,6 +1777,7 @@
 
 .composer-foot {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.75rem 0.5rem;
@@ -1836,10 +1853,22 @@
 .prompt-stack {
   display: flex;
   flex-direction: column;
+  flex: 0 1 auto;
+  min-height: 0;
   gap: 0.5rem;
 }
 
+/* One card scrolls its content; several cards that do not fit scroll as a stack. */
+.prompt-stack:has(> .prompt-card ~ .prompt-card) {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
 .prompt-card {
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  min-height: 0;
   width: 100%;
   background: var(--layer-01);
   border: 1px solid var(--border-subtle);
@@ -1848,8 +1877,35 @@
   padding: 0.625rem 0.75rem 0.75rem;
 }
 
+.prompt-card:not(:only-of-type) {
+  flex-shrink: 0;
+}
+
+.prompt-card-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
+.prompt-card-content {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  /* The focus ring of a field or a link at the edge is drawn inside of the box that scrolls. */
+  margin-inline: -0.25rem;
+  padding: 0 0.25rem 0.25rem;
+}
+
+/* Beside another card, a long one keeps its buttons within a short way. */
+.prompt-card:not(:only-of-type) .prompt-card-content {
+  max-height: 12rem;
+}
+
 .prompt-card-head {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 0.5rem;
   color: var(--text-secondary);
@@ -1981,16 +2037,6 @@
   margin-top: 0.25rem;
 }
 
-/* A character that has no picture of its own, named where it stands. */
-.invisible-character {
-  padding: 0 0.25em;
-  border-radius: var(--r-1);
-  background: var(--chat-link);
-  color: var(--layer);
-  font-size: 0.85em;
-  unicode-bidi: isolate;
-}
-
 /* The files a call sends along: the picture, the name in full, and what the file contains. */
 .prompt-card-files {
   display: flex;
@@ -2074,6 +2120,7 @@
  */
 .prompt-card-footer {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   justify-content: flex-end;
   align-items: center;
@@ -2083,7 +2130,8 @@
 
 /* The answer did not reach the server; the card stays open for another try. */
 .prompt-card-error {
-  margin: 0;
+  flex: none;
+  margin: 0.5rem 0 0;
   color: var(--chat-danger);
   font-size: var(--chat-small);
   overflow-wrap: anywhere;
@@ -2118,6 +2166,7 @@
 }
 
 .sign-in-problem {
+  flex: none;
   margin: 0.5rem 0 0;
   color: var(--chat-danger);
   overflow-wrap: anywhere;

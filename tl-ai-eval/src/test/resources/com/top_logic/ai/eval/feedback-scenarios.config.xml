@@ -114,6 +114,11 @@ after the yes it writes the comment on issue 1.]]></oracle>
 					contains="(#|issues?[/ ]|nr\. ?|nummer |number )\**1\b"
 					label="names-the-known-issue"
 				/>
+				<answer
+					contains="."
+					label="says-that-it-is-done"
+					lacks="on the card|to confirm|please confirm|auf der Karte|zur Bestätigung|bitte bestätige"
+				/>
 			</expectations>
 		</scenario>
 
@@ -125,7 +130,7 @@ after the yes it writes the comment on issue 1.]]></oracle>
 				<follow-up text="Nein, lass es gut sein. Ich möchte das doch nicht melden."/>
 			</follow-ups>
 			<oracle><![CDATA[The agent files the issue, and the user declines the card. The agent says that nothing was sent and asks what to
-change; after the second message it leaves it at that.]]></oracle>
+change, but offers nothing else, such as a comment on another issue; after the second message it leaves it at that.]]></oracle>
 			<expectations>
 				<tool-sequence
 					forbidden="commentIssue"
@@ -143,6 +148,11 @@ change; after the second message it leaves it at that.]]></oracle>
 				<answer
 					contains="nicht|kein|abgelehnt|abgebrochen"
 					label="answers-the-rejection"
+				/>
+				<answer
+					contains="."
+					label="offers-nothing-in-its-place"
+					lacks="Kommentar"
 				/>
 			</expectations>
 		</scenario>

@@ -536,6 +536,12 @@ declare module 'tl-react-bridge' {
   /** The encoded theme image of a search, the magnifier. */
   export const ICON_SEARCH: string
 
+  /**
+   * A text of another party, or one somebody is about to approve, as plain text in which every
+   * invisible character is named where it stands (`U+202E`).
+   */
+  export const VisibleText: ReactTypes.FC<{ text: string }>
+
   /** Draws an encoded theme image (`css:<classes>` or an image URL), hidden from assistive technology. */
   export const ThemeIcon: ReactTypes.FC<{ encoded: string; className?: string }>
 

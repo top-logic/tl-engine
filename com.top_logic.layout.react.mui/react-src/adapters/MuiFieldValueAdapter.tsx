@@ -1,4 +1,4 @@
-import { React, ThemeIcon, opensPage, usePart } from 'tl-react-bridge';
+import { React, ThemeIcon, VisibleText, opensPage, usePart } from 'tl-react-bridge';
 import type { ColorRole, FieldValuePartProps } from 'tl-react-bridge';
 import Link from '@mui/material/Link';
 import Typography from '@mui/material/Typography';
@@ -54,20 +54,22 @@ function RolePill({ colorRole, icon, text }: { colorRole: ColorRole; icon?: stri
  * own, or in the window of the page with sameWindow; onClick → a `Link` drawn as a button that runs
  * it; icon → the icon ahead of the text; role (with a text) → the part `Chip` of that role holding
  * icon and text; multiline → a `div` with one block per line; preformatted → that `div` in the code
- * font of the design system, its lines not wrapped; action (of a multi-line value) → beside the
+ * font of the design system, its lines not wrapped; markInvisible → the text drawn by `VisibleText`,
+ * which names each invisible character; action (of a multi-line value) → beside the
  * value at its top end, in a grid that gives it a column of its own, className then on the grid;
  * suffix (of a single-line value with a text) → after the text, separated by a non-breaking space.
  * id, className and the passed-through attributes → the drawn element.</p>
  */
 const MuiFieldValueAdapter: React.FC<FieldValuePartProps> = ({
-  id, text, href, sameWindow, multiline, preformatted, icon, onClick, colorRole, action, suffix, className, ...attributes
+  id, text, href, sameWindow, multiline, preformatted, markInvisible, icon, onClick, colorRole, action, suffix, className, ...attributes
 }) => {
+  const shown = (part: string) => (markInvisible ? <VisibleText text={part} /> : part);
   if (multiline) {
     const value = (
       <Typography id={id} component="div" variant="body2" sx={preformatted ? PREFORMATTED_SX : undefined}
         className={action ? undefined : className} {...attributes}>
         {text.split('\n').map((line, index) => (
-          <span key={index} style={LINE_STYLE}>{line === '' ? EMPTY_LINE : line}</span>
+          <span key={index} style={LINE_STYLE}>{line === '' ? EMPTY_LINE : shown(line)}</span>
         ))}
       </Typography>
     );
@@ -86,7 +88,7 @@ const MuiFieldValueAdapter: React.FC<FieldValuePartProps> = ({
     : (
       <>
         {icon && <ThemeIcon encoded={icon} className={ICON_CLASS} />}
-        {text}
+        {shown(text)}
       </>
     );
   const withSuffix = suffix && text !== '' ? <>{content}{SUFFIX_SEPARATOR}{suffix}</> : content;

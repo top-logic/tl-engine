@@ -48,7 +48,12 @@
 							attribute="number"
 							sort="DESC"
 						/>
-						<column attribute="title"/>
+						<!-- One line in the list; the issue itself shows the whole title. -->
+						<column attribute="title">
+							<annotations>
+								<multi-line value="false"/>
+							</annotations>
+						</column>
 						<column attribute="state"/>
 						<column attribute="updatedAt"/>
 					</columns>

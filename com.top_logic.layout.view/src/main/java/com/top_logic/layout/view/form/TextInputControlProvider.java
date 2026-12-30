@@ -73,6 +73,9 @@ public class TextInputControlProvider implements ReactFieldControlProvider {
 		/** Configuration name for {@link #getSuggestions()}. */
 		String SUGGESTIONS = "suggestions";
 
+		/** Configuration name for {@link #getMarkInvisible()}. */
+		String MARK_INVISIBLE = "mark-invisible";
+
 		@Override
 		@ClassDefault(TextInputControlProvider.class)
 		Class<? extends TextInputControlProvider> getImplementationClass();
@@ -110,6 +113,21 @@ public class TextInputControlProvider implements ReactFieldControlProvider {
 		PolymorphicConfiguration<? extends SuggestionFunction> getSuggestions();
 
 		/**
+		 * Whether the text names its invisible characters while it is only displayed, in a form as well
+		 * as in a table.
+		 *
+		 * <p>
+		 * Suitable for text that comes from outside the application: a character that turns the
+		 * writing direction or has no width shows as its code, for example <code>U+202E</code>, so
+		 * that the text cannot pretend to be another one. In a field being edited, the text is shown
+		 * as it is.
+		 * </p>
+		 */
+		@Name(MARK_INVISIBLE)
+		@Label("Mark invisible characters")
+		boolean getMarkInvisible();
+
+		/**
 		 * Computation of the suggestions a text field offers while the user types.
 		 *
 		 * @see Config#getSuggestions()
@@ -143,6 +161,8 @@ public class TextInputControlProvider implements ReactFieldControlProvider {
 
 	private final Config.SuggestionFunction _suggestions;
 
+	private final boolean _markInvisible;
+
 	/**
 	 * Creates a configured {@link TextInputControlProvider}.
 	 */
@@ -150,6 +170,7 @@ public class TextInputControlProvider implements ReactFieldControlProvider {
 	public TextInputControlProvider(InstantiationContext context, Config config) {
 		_inputType = config.getInputType();
 		_suggestions = context.getInstance(config.getSuggestions());
+		_markInvisible = config.getMarkInvisible();
 	}
 
 	/**
@@ -170,12 +191,20 @@ public class TextInputControlProvider implements ReactFieldControlProvider {
 		if (_suggestions != null) {
 			control.setSuggestionSource(new ScriptSuggestionSource(_suggestions, model));
 		}
+		if (_markInvisible) {
+			control.setMarkInvisible(true);
+		}
 		int rows = field.getMultilineRows();
 		if (rows > 0) {
 			control.setMultiline(rows);
 			control.setPreformatted(field.isPreformatted());
 		}
 		return control;
+	}
+
+	@Override
+	public boolean marksInvisible() {
+		return _markInvisible;
 	}
 
 	@Override

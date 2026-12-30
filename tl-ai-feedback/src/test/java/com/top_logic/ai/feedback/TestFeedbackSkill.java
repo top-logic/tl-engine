@@ -49,6 +49,13 @@ public class TestFeedbackSkill extends TestCase {
 		}
 	}
 
+	/** What a chat cannot do otherwise: a question takes no file, and the log holds more than the messages. */
+	public void testTheSkillNamesWhatTheUserCannotGuess() {
+		String content = skill().content();
+		assertTrue("Asks for a screenshot in the answer.", content.contains("Never ask for it with `askUser`"));
+		assertTrue("Names what the log contains.", content.contains("your thinking"));
+	}
+
 	private static SkillDefinition skill() {
 		return TopLogicAgentDefinitions.getInstance().getConfigSkill(SKILL);
 	}

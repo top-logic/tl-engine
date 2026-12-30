@@ -5,6 +5,7 @@ import {
   ICON_REGENERATE,
   ICON_SCROLL_TO_END,
   React,
+  VisibleText,
   isCompositionKey,
   tooltipProps,
   useElementHeight,
@@ -618,7 +619,11 @@ function TraceEntry({
         onToggle={() => setOpen((value) => !value)}
       >
         <span className="trace-name">{title}</span>
-        {preview && !open ? <span className="trace-preview">{preview}</span> : null}
+        {preview && !open ? (
+          <span className="trace-preview">
+            <VisibleText text={preview} />
+          </span>
+        ) : null}
         {meta ? <span className="trace-meta">{meta}</span> : null}
       </DisclosureHead>
       {open ? <div id={bodyId} className="trace-entry-body">{children}</div> : null}
@@ -665,7 +670,9 @@ function TraceBlock({
   return (
     <div className={`trace-block${danger ? ' is-error' : ''}`}>
       <div className="trace-block-label">{label}</div>
-      <pre>{shown}</pre>
+      <pre>
+        <VisibleText text={shown} />
+      </pre>
       {long ? (
         <div className="trace-more">
           <Button

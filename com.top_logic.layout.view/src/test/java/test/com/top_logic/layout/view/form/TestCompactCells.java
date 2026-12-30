@@ -34,10 +34,13 @@ import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.common.ReactTextControl;
 import com.top_logic.layout.react.control.form.ReactCompactFieldControl;
 import com.top_logic.layout.react.control.form.ReactTextInputControl;
+import com.top_logic.layout.react.field.FieldControlRegistry;
 import com.top_logic.layout.react.field.FieldSpec;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
+import com.top_logic.layout.react.state.TextState;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.form.FieldControlService;
+import com.top_logic.layout.view.form.TextInputControlProvider;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.layout.view.table.ColumnType;
 import com.top_logic.model.TLClass;
@@ -149,6 +152,22 @@ public class TestCompactCells extends TestCase {
 
 		assertEquals(ReactCompactFieldControl.class, control.getClass());
 		assertEquals("first, second", ((ReactCompactFieldControl) control).getPreviewText());
+	}
+
+	/** A text of several lines stands in a cell with its first line, which names its invisible characters, too. */
+	public void testMarkInvisibleReachesThePreviewInACell() {
+		for (boolean mark : new boolean[] { true, false }) {
+			TextInputControlProvider.Config config =
+				TypedConfiguration.newConfigItem(TextInputControlProvider.Config.class);
+			config.update(config.descriptor().getProperty(TextInputControlProvider.Config.MARK_INVISIBLE), mark);
+			ReactControl cell = FieldControlRegistry.getInstance().createControl(_context,
+				FieldSpec.of(String.class, "Text").setMultilineRows(3).setCompact(true),
+				new AbstractFieldModel("a\nb"),
+				SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(config));
+
+			assertEquals(ReactCompactFieldControl.class, cell.getClass());
+			assertEquals(mark, cell.stateAsJSON().contains(TextState.MARK_INVISIBLE__PROP));
+		}
 	}
 
 	/** A single-line text fits into a cell and is edited there. */

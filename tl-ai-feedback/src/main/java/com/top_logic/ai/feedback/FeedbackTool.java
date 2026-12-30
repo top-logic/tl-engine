@@ -88,6 +88,9 @@ public class FeedbackTool {
 	private static final String SINGLE_WORDS = "The issue tracker may have searched for the words next to each other. "
 		+ "Search for one word at a time before you conclude that there is no such issue.";
 
+	private static final String DONE = "\nThis is done: the user has confirmed it on the card, and nothing waits for a "
+		+ "confirmation any more.";
+
 	private static final String TITLE_DESCRIPTION = "The title: one line, naming the problem or wish itself.";
 
 	private static final String TEXT_DESCRIPTION = "The complete text in the language of the user, as plain "
@@ -98,7 +101,7 @@ public class FeedbackTool {
 			+ "is sent only if it is listed here; naming it in the text attaches nothing. An empty list for none.";
 
 	private static final String LOG_DESCRIPTION = "Whether to attach the log of this chat. It contains the whole "
-		+ "conversation and all tool results, possibly confidential: true only if the user agreed to exactly this.";
+		+ "conversation, your thinking and all tool results, possibly confidential: true only if the user agreed to exactly this.";
 
 	private final Supplier<FeedbackService> _service;
 
@@ -225,7 +228,7 @@ public class FeedbackTool {
 				+ "again, it may have been filed. " + failure(ex));
 		}
 		return ToolResult.of("Issue " + created.number() + " was filed: " + created.webUrl()
-			+ attach(issues, created.number(), submission.files()));
+			+ attach(issues, created.number(), submission.files()) + DONE);
 	}
 
 	/**
@@ -267,7 +270,7 @@ public class FeedbackTool {
 	public ApprovalPreview previewCreate(String title, String text, List<String> searchTexts,
 			List<Integer> otherSubjects, List<AgentFile> files, Boolean attachSessionLog,
 			ToolExecutionContext context) {
-		return prepare(List.of(
+		return prepare(I18NConstants.CREATE_ISSUE, List.of(
 			new ApprovalPreview.Field(I18NConstants.PREVIEW_TARGET, _service.get().target()),
 			new ApprovalPreview.Field(I18NConstants.PREVIEW_TITLE, title.strip())),
 			text, files, attachSessionLog, context);
@@ -312,7 +315,7 @@ public class FeedbackTool {
 				+ "before you try again, it may have been written. " + failure(ex));
 		}
 		return ToolResult.of("The comment on issue " + number + " was written."
-			+ attach(issues, number, submission.files()));
+			+ attach(issues, number, submission.files()) + DONE);
 	}
 
 	/**
@@ -349,7 +352,7 @@ public class FeedbackTool {
 		Issue issue = _service.get().issues().get(number);
 		String state = Resources.getInstance().getString(
 			issue.state() == IssueState.CLOSED ? I18NConstants.STATE_CLOSED : I18NConstants.STATE_OPEN);
-		return prepare(List.of(
+		return prepare(I18NConstants.COMMENT_ISSUE, List.of(
 			new ApprovalPreview.Field(I18NConstants.PREVIEW_TARGET, _service.get().target()),
 			new ApprovalPreview.Field(I18NConstants.PREVIEW_ISSUE,
 				issue.number() + ": " + issue.title() + " (" + state + ")\n" + issue.webUrl())),
@@ -427,8 +430,8 @@ public class FeedbackTool {
 				open.stream().map(FeedbackTool::describe).collect(Collectors.joining("\n\n")));
 	}
 
-	private ApprovalPreview prepare(List<ApprovalPreview.Field> target, String text, List<AgentFile> files,
-			Boolean attachSessionLog, ToolExecutionContext context) {
+	private ApprovalPreview prepare(ResKey title, List<ApprovalPreview.Field> target, String text,
+			List<AgentFile> files, Boolean attachSessionLog, ToolExecutionContext context) {
 		ToolContext toolContext = (ToolContext) context;
 		String complete = text + "\n\n"
 			+ Resources.getInstance().getString(
@@ -458,7 +461,7 @@ public class FeedbackTool {
 		}
 		List<ApprovalPreview.Field> fields = new ArrayList<>(target);
 		fields.add(new ApprovalPreview.Field(I18NConstants.PREVIEW_TEXT, complete));
-		return new ApprovalPreview(fields, shown);
+		return new ApprovalPreview(title, fields, shown);
 	}
 
 	/** What the user was shown for exactly this call. */

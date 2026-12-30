@@ -19,6 +19,9 @@ import com.top_logic.basic.util.ResKey;
  * names as they are: nothing is rendered, and invisible characters are made visible.
  * </p>
  *
+ * @param title
+ *        What the call does, e.g. "File an issue": the heading of the card in place of the name of the
+ *        tool. <code>null</code> to show the name.
  * @param fields
  *        The texts, in the order they are shown.
  * @param files
@@ -26,7 +29,7 @@ import com.top_logic.basic.util.ResKey;
  *
  * @see Tool#approvalPreview(java.util.Map, ToolExecutionContext)
  */
-public record ApprovalPreview(List<Field> fields, List<File> files) {
+public record ApprovalPreview(ResKey title, List<Field> fields, List<File> files) {
 
 	/**
 	 * Creates an {@link ApprovalPreview}.
@@ -34,6 +37,13 @@ public record ApprovalPreview(List<Field> fields, List<File> files) {
 	public ApprovalPreview {
 		fields = List.copyOf(fields);
 		files = List.copyOf(files);
+	}
+
+	/**
+	 * Creates an {@link ApprovalPreview} without a title.
+	 */
+	public ApprovalPreview(List<Field> fields, List<File> files) {
+		this(null, fields, files);
 	}
 
 	/**

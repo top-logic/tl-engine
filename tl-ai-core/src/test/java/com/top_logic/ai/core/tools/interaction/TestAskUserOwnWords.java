@@ -6,9 +6,12 @@
 package com.top_logic.ai.core.tools.interaction;
 
 import java.time.Duration;
+import java.util.Arrays;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.stream.Collectors;
 
 import junit.framework.TestCase;
 
@@ -17,6 +20,7 @@ import com.top_logic.ai.core.agent.approval.InteractionAnswer;
 import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.agent.approval.UserInteractionStoreBinding;
+import com.top_logic.ai.tool.api.ToolMethod;
 
 /**
  * That a choice question of {@code askUser} takes an answer in the user's own words, and that the
@@ -51,6 +55,20 @@ public class TestAskUserOwnWords extends TestCase {
 	/** A picked option alone is answered exactly as before. */
 	public void testPickedOptionIsUnchanged() throws Exception {
 		assertEquals("Quarterly", askAndAnswer(Boolean.FALSE, "Quarterly", null));
+	}
+
+	/**
+	 * The agent is told that an answer carries no file, so that it does not ask for a screenshot in a
+	 * question that has no place for one.
+	 */
+	public void testTheAgentKnowsThatAnAnswerCarriesNoFile() {
+		String description = Arrays.stream(AskUserTool.class.getMethods())
+			.map(method -> method.getAnnotation(ToolMethod.class))
+			.filter(Objects::nonNull)
+			.flatMap(tool -> Arrays.stream(tool.description()))
+			.collect(Collectors.joining("\n"));
+		assertTrue(description, description.contains("The answer is text only"));
+		assertTrue(description, description.contains("ask for it in your final answer"));
 	}
 
 	/**

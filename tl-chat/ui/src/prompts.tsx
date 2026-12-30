@@ -1,4 +1,4 @@
-import { React, isCompositionKey, usePart } from 'tl-react-bridge'
+import { React, VisibleText, isCompositionKey, usePart } from 'tl-react-bridge'
 import { SIGN_IN_CANCELLED, type InteractionAnswer, type SignInOutcome, type SignInStart } from './api'
 import type { bundle } from './i18n'
 import { deadlineOf, type ChatAction } from './reducer'
@@ -6,7 +6,6 @@ import { DisclosureHead } from './disclosure-head'
 import { isPicture, MessageFiles } from './message-files'
 import { sizeLabel } from './attachments'
 import { ToolId } from './tool-id'
-import { VisibleText } from './visible-text'
 import {
   SIGN_IN_METHOD_OAUTH,
   SIGN_IN_METHOD_TOKEN,
@@ -149,6 +148,11 @@ function NotDelivered({ failed, labels }: { failed: boolean; labels: Labels }) {
   ) : null
 }
 
+/**
+ * A card over the composer: its head, its content and its buttons. A card taller than the chat
+ * scrolls its content only, so its buttons and the line saying what went wrong with one of them
+ * always stay in view.
+ */
 function OverlayCard({
   kind,
   title,
@@ -156,6 +160,7 @@ function OverlayCard({
   countdown,
   labels,
   children,
+  problem,
   footer,
 }: {
   kind: string
@@ -164,6 +169,8 @@ function OverlayCard({
   countdown: React.ReactNode
   labels: Labels
   children: React.ReactNode
+  /** What went wrong with the user's last answer, beside the buttons. */
+  problem?: React.ReactNode
   footer: React.ReactNode
 }) {
   const [open, setOpen] = useState(true)
@@ -182,11 +189,14 @@ function OverlayCard({
         {countdown}
       </DisclosureHead>
       {open ? (
-        <div id={bodyId}>
-          <h3 className="prompt-card-title" title={titleTooltip}>
-            {title}
-          </h3>
-          {children}
+        <div id={bodyId} className="prompt-card-panel">
+          <div className="prompt-card-content">
+            <h3 className="prompt-card-title" title={titleTooltip}>
+              {title}
+            </h3>
+            {children}
+          </div>
+          {problem}
           <footer className="prompt-card-footer">{footer}</footer>
         </div>
       ) : null}
@@ -394,7 +404,9 @@ function ApprovalPreviewBlock({ preview, labels }: { preview: ApprovalPreview; l
     <>
       {preview.fields.map((field, index) => (
         <div className="tool-args" key={index}>
-          <div className="tool-args-label">{field.label}</div>
+          <div className="tool-args-label">
+            <VisibleText text={field.label} />
+          </div>
           <pre className="tool-args-text">
             <VisibleText text={field.text} />
           </pre>
@@ -410,7 +422,11 @@ function ApprovalPreviewBlock({ preview, labels }: { preview: ApprovalPreview; l
                 <span className="prompt-card-file-name">
                   <VisibleText text={file.name || labels.unnamedFile} /> ({sizeLabel(file.size)})
                 </span>
-                {note ? <p className="prompt-card-reason">{note}</p> : null}
+                {note ? (
+                  <p className="prompt-card-reason">
+                    <VisibleText text={note} />
+                  </p>
+                ) : null}
               </li>
             ))}
           </ul>
@@ -442,10 +458,17 @@ function ApprovalCard({
   return (
     <OverlayCard
       kind={labels.approval}
-      title={item.toolName ? <ToolId id={item.toolName} /> : null}
+      title={
+        item.preview?.title ? (
+          <VisibleText text={item.preview.title} />
+        ) : item.toolName ? (
+          <ToolId id={item.toolName} />
+        ) : null
+      }
       titleTooltip={item.toolName}
       labels={labels}
       countdown={<Countdown left={left} labels={labels} />}
+      problem={<NotDelivered failed={failed} labels={labels} />}
       footer={
         <>
           <Button
@@ -481,11 +504,10 @@ function ApprovalCard({
         </>
       }
     >
-      <NotDelivered failed={failed} labels={labels} />
       <AskedBy asker={item.askedBy} labels={labels} />
       {item.confirmEveryCall ? (
         <>
-          {item.summary ? <p className="prompt-card-body">{approvalChange(item, labels)}</p> : null}
+          <PlannedChange item={item} labels={labels} />
           <p className={item.summary ? 'prompt-card-reason' : 'prompt-card-body'}>{approvalReason(item, labels)}</p>
           {item.preview ? (
             <>
@@ -502,7 +524,7 @@ function ApprovalCard({
         </>
       ) : item.summary ? (
         <>
-          <p className="prompt-card-body">{approvalChange(item, labels)}</p>
+          <PlannedChange item={item} labels={labels} />
           {item.preview ? <ApprovalPreviewBlock preview={item.preview} labels={labels} /> : null}
           {/* The arguments name objects by their ids, which the summary has already named. */}
           <details className="prompt-card-details">
@@ -525,13 +547,27 @@ function ApprovalCard({
   )
 }
 
+/** The line that says what the call changes, which quotes texts of the call; nothing for a call that does not say it. */
+function PlannedChange({ item, labels }: { item: ApprovalRequest; labels: Labels }) {
+  const change = approvalChange(item, labels)
+  return change ? (
+    <p className="prompt-card-body">
+      <VisibleText text={change} />
+    </p>
+  ) : null
+}
+
 /**
  * The line that names the background subagent asking, so that the user does not answer a worker
  * believing the agent they talk to asked. Nothing when that agent asks itself.
  */
 function AskedBy({ asker, labels }: { asker?: Asker; labels: Labels }) {
   if (!asker) return null
-  return <p className="prompt-card-asker">{labels.askedBySubagent(asker.subagentId, asker.agent)}</p>
+  return (
+    <p className="prompt-card-asker">
+      <VisibleText text={labels.askedBySubagent(asker.subagentId, asker.agent)} />
+    </p>
+  )
 }
 
 /**
@@ -563,8 +599,12 @@ function ChoiceOption({
     <>
       <span className="prompt-letter">{letter}</span>
       <span>
-        {text}
-        {description ? <em>{description}</em> : null}
+        <VisibleText text={text} />
+        {description ? (
+          <em>
+            <VisibleText text={description} />
+          </em>
+        ) : null}
       </span>
     </>
   )
@@ -597,7 +637,7 @@ function QuestionCard({
   const [own, setOwn] = useState(false)
   const Button = usePart('Button')
   const optionGroup = React.useId()
-  const choice = item.interactionType === 'choice' && item.options ? item.options : null
+  const choice = item.interactionType === 'choice' && item.options?.length ? item.options : null
   const left = useTimeLeft(item)
   const expired = left !== null && left <= 0
   const { failed, answer } = useAnswer(onRespond)
@@ -631,9 +671,10 @@ function QuestionCard({
   return (
     <OverlayCard
       kind={labels.question}
-      title={item.header || item.question}
+      title={<VisibleText text={item.header || item.question} />}
       labels={labels}
       countdown={<Countdown left={left} labels={labels} />}
+      problem={<NotDelivered failed={failed} labels={labels} />}
       footer={
         <>
           <Button
@@ -653,9 +694,12 @@ function QuestionCard({
         </>
       }
     >
-      <NotDelivered failed={failed} labels={labels} />
       <AskedBy asker={item.askedBy} labels={labels} />
-      {item.header && item.question !== item.header ? <p className="prompt-card-body">{item.question}</p> : null}
+      {item.header && item.question !== item.header ? (
+        <p className="prompt-card-body">
+          <VisibleText text={item.question} />
+        </p>
+      ) : null}
       {choice ? (
         <>
           <div className="prompt-options" role={item.multiSelect ? 'group' : 'radiogroup'}>
@@ -801,9 +845,16 @@ function SignInCard({
     <>
       <OverlayCard
         kind={labels.signInKind}
-        title={labels.signInRequest(signIn.agent, signIn.label)}
+        title={<VisibleText text={labels.signInRequest(signIn.agent, signIn.label)} />}
         labels={labels}
         countdown={<Countdown left={left} labels={labels} />}
+        problem={
+          problem ? (
+            <p className="sign-in-problem" role="alert">
+              {problem}
+            </p>
+          ) : null
+        }
         footer={
           <>
             <Button label={labels.cancel} display="label-only" appearance="ghost" onClick={() => void cancel()} />
@@ -828,15 +879,14 @@ function SignInCard({
         }
       >
         <AskedBy asker={item.askedBy} labels={labels} />
-        {signIn.hint ? <p className="prompt-card-body">{signIn.hint}</p> : null}
+        {signIn.hint ? (
+          <p className="prompt-card-body">
+            <VisibleText text={signIn.hint} />
+          </p>
+        ) : null}
         {opened ? (
           <p className="prompt-card-body" role="status">
             {labels.signInOpened(signIn.label)}
-          </p>
-        ) : null}
-        {problem ? (
-          <p className="sign-in-problem" role="alert">
-            {problem}
           </p>
         ) : null}
       </OverlayCard>
@@ -959,7 +1009,11 @@ function TokenDialog({
         <h3 id={titleId} className="sign-in-title">
           {labels.signInDialogTitle(signIn.label)}
         </h3>
-        {signIn.hint ? <p className="prompt-card-body">{signIn.hint}</p> : null}
+        {signIn.hint ? (
+          <p className="prompt-card-body">
+            <VisibleText text={signIn.hint} />
+          </p>
+        ) : null}
         <label className="sign-in-field">
           <span>{labels.signInToken}</span>
           <input

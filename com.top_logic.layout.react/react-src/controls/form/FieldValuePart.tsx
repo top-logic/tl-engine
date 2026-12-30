@@ -1,4 +1,4 @@
-import { React, ThemeIcon, opensPage, usePart } from 'tl-react-bridge';
+import { React, ThemeIcon, VisibleText, opensPage, usePart } from 'tl-react-bridge';
 import type { ColorRole, FieldValuePartProps } from 'tl-react-bridge';
 
 /** What stands in an empty line, so that the line keeps its height. */
@@ -75,19 +75,23 @@ function RolePill({ colorRole, icon, text }: { colorRole: ColorRole; icon?: stri
  * <p>A value of a color role is the part `Chip` of that role inside the value, icon and label side by
  * side within it; a value without a text shows no empty tinted box.</p>
  *
+ * <p>With markInvisible, the text is drawn by `VisibleText`, which names each invisible character in a
+ * `tl-invisible-character`.</p>
+ *
  * <p>A suffix of a single-line value stands after its text in a `tl-field-value__suffix`; a value
  * without a text shows no suffix either.</p>
  */
 const FieldValuePart: React.FC<FieldValuePartProps> = ({
-  id, text, href, sameWindow, multiline, preformatted, icon, onClick, colorRole, action, suffix, className, ...attributes
+  id, text, href, sameWindow, multiline, preformatted, markInvisible, icon, onClick, colorRole, action, suffix, className, ...attributes
 }) => {
+  const shown = (part: string) => (markInvisible ? <VisibleText text={part} /> : part);
   if (multiline) {
     const value = (
       <div id={id}
         className={classes(VALUE_CLASS, MULTILINE_CLASS, preformatted && PREFORMATTED_CLASS, !action && className)}
         {...attributes}>
         {text.split('\n').map((line, index) => (
-          <span key={index} className={TEXT_CLASS}>{line === '' ? EMPTY_LINE : line}</span>
+          <span key={index} className={TEXT_CLASS}>{line === '' ? EMPTY_LINE : shown(line)}</span>
         ))}
       </div>
     );
@@ -105,7 +109,7 @@ const FieldValuePart: React.FC<FieldValuePartProps> = ({
     : (
       <>
         {icon && <ThemeIcon encoded={icon} className={ICON_CLASS} />}
-        {text !== '' && <span className={TEXT_CLASS}>{text}</span>}
+        {text !== '' && <span className={TEXT_CLASS}>{shown(text)}</span>}
       </>
     );
   const withSuffix = suffix && text !== ''

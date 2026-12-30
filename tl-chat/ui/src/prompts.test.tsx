@@ -242,6 +242,7 @@ describe('the approval card', () => {
         confirmEveryCall: true,
         argsJson: '{"title":"Broken table"}',
         preview: {
+          title: 'Issue anlegen',
           fields: [
             { label: 'Titel', text: 'Broken table' },
             { label: 'Text', text: body },
@@ -264,6 +265,48 @@ describe('the approval card', () => {
     expect(files[1].textContent).toContain('logU+202E.html')
     expect(files[1].textContent).toContain('Enthält das Gespräch.')
     expect(root.querySelector('details .tool-args')?.textContent).toContain('title: Broken table')
+  })
+
+  /** The name of a tool is for the model: a call that says what it does is headed by that. */
+  it('is headed by what the call does where the call says it', () => {
+    const titled = document.createElement('div')
+    titled.innerHTML = card(
+      approval({ toolName: 'createIssue', confirmEveryCall: true, preview: { title: 'Issue anlegen', fields: [], files: [] } }),
+    )
+    const heading = titled.querySelector('.prompt-card-title')!
+    expect(heading.textContent).toBe('Issue anlegen')
+    expect(heading.querySelector('.tool-id')).toBeNull()
+    expect(heading.getAttribute('title')).toBe('createIssue')
+
+    const untitled = document.createElement('div')
+    untitled.innerHTML = card(
+      approval({ toolName: 'createIssue', preview: { title: '', fields: [], files: [] } }),
+    )
+    expect(untitled.querySelector('.prompt-card-title .tool-id')!.textContent).toBe('createIssue')
+  })
+
+  /** The line that says what is planned holds a text of the model, too: a character must not turn the sentence. */
+  it('names the invisible characters of the summary and of the labels', () => {
+    for (const over of [{}, { confirmEveryCall: true }]) {
+      const root = document.createElement('div')
+      root.innerHTML = card(
+        approval({
+          ...over,
+          summary: 'Issue "a\u202Eb"',
+          askedBy: { subagentId: 's1', agent: 'Hel\u200Bfer' },
+          preview: {
+            title: '',
+            fields: [{ label: 'T\u200Bitel', text: 'x' }],
+            files: [{ file: { name: 'a.png', mediaType: 'text/plain', size: 1 }, note: 'No\u202Ete' }],
+          },
+        }),
+      )
+      expect(root.textContent).toContain('Geplant: Issue "aU+202Eb"')
+      expect(root.textContent).toContain('TU+200Bitel')
+      expect(root.textContent).toContain('NoU+202Ete')
+      expect(root.textContent).toContain('HelU+200Bfer')
+      expect(root.innerHTML).not.toMatch(/[\u202E\u200B]/)
+    }
   })
 
   it('accents neither answer', () => {
@@ -473,6 +516,39 @@ describe('the question card', () => {
     choice(container, 'Eigene Antwort…').click()
     await eventually(() => expect(container.querySelector('.prompt-input')).not.toBeNull())
   }
+
+  /** Without an option to choose there is nothing to choose: the text field is the answer. */
+  it('shows the text field at once when a question offers no options', async () => {
+    for (const options of [[], undefined]) {
+      const body = await answer(question({ options }), async (container) => {
+        expect(container.querySelectorAll('input[type="radio"], input[type="checkbox"]')).toHaveLength(0)
+        await type(container, 'Alle zwei Wochen')
+        button(container, 'Weiter').click()
+      })
+      expect(body).toEqual({ requestId: 'interaction-1', response: 'Alle zwei Wochen' })
+    }
+  })
+
+  it('names the invisible characters of the question and its options', async () => {
+    await answer(
+      question({
+        header: 'Kopf\u200B',
+        question: 'Wie\u202E oft?',
+        options: [{ label: 'Mo\u200Bnthly', description: 'je\u202Eden' }],
+      }),
+      async (container) => {
+        expect(container.textContent).toContain('KopfU+200B')
+        expect(container.textContent).toContain('WieU+202E oft?')
+        expect(container.textContent).toContain('MoU+200Bnthly')
+        expect(container.textContent).toContain('jeU+202Eden')
+        expect(container.innerHTML).not.toMatch(/[\u202E\u200B]/)
+        // The answer is the label as the agent wrote it.
+        choice(container, 'MoU+200Bnthly').click()
+        await eventually(() => expect(button(container, 'Weiter').disabled).toBe(false))
+        button(container, 'Weiter').click()
+      },
+    )
+  })
 
   it('offers an own answer and sends it apart from the options', async () => {
     const body = await answer(question(), async (container) => {
@@ -1047,6 +1123,36 @@ describe('the sign-in card for a sign-in at the page of the service', () => {
       )
     } finally {
       page.unmount()
+    }
+  })
+})
+
+describe('an answer that did not arrive', () => {
+  /** The line saying that the answer was lost is where the user has just clicked, not scrolled away. */
+  it('says beside the buttons that an answer did not arrive', async () => {
+    const container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    root.render(
+      React.createElement(PromptStack, {
+        approvals: [approval()],
+        questions: [],
+        onRespond: async () => {
+          throw new Error('lost')
+        },
+        onSignIn: async () => 'signed_in' as const,
+        onStartSignIn: async () => ({ kind: 'gone' }) as const,
+        labels: bundle('de'),
+        dispatch: () => undefined,
+      }),
+    )
+    try {
+      await eventually(() => expect(container.querySelector('[data-appearance="secondary"]')).not.toBeNull())
+      container.querySelector<HTMLButtonElement>('[data-appearance="secondary"]')!.click()
+      await eventually(() => expect(container.querySelector('.prompt-card-panel > .prompt-card-error')).not.toBeNull())
+    } finally {
+      root.unmount()
+      container.remove()
     }
   })
 })

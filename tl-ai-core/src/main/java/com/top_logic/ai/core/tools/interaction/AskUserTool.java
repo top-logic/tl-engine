@@ -134,7 +134,9 @@ public class AskUserTool {
 		+ "For a 'choice' question the user can always answer in their own words instead of picking "
 		+ "an option, or in addition to the options they picked; such an answer is marked as written "
 		+ "in the user's own words. Act on what the user wrote, even if it matches none of your "
-		+ "options.",
+		+ "options. The answer is text only: the user cannot attach a file to it, nor send one while the "
+		+ "question waits. If you need a file or a screenshot, ask for it in your final answer instead and "
+		+ "end the turn; the user attaches it to the next message.",
 		mode = ToolMode.READ, group = ToolGroups.INTERACTION,
 		// The answer comes from the principal this run serves, and is meant to be acted on.
 		marking = AnswerMarking.NONE)

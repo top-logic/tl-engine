@@ -971,6 +971,12 @@ message ApprovalRequiredEvent {
  * and makes invisible characters visible.
  */
 message ApprovalPreviewDto {
+	/**
+	 * What the call does, in the language of the reader, which a UI shows in place of the name of the
+	 * tool; empty for a tool without such a name.
+	 */
+	string title;
+
 	/** The texts, in the order to show them. */
 	repeated ApprovalFieldDto fields;
 

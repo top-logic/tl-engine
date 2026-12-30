@@ -652,6 +652,13 @@ export interface FieldValuePartProps extends PartAttributes {
   preformatted?: boolean;
 
   /**
+   * Whether every invisible character of the text is named where it stands (`VisibleText`), so that
+   * a text from outside the application cannot hide anything. A value of a {@link colorRole} is
+   * shown as it is.
+   */
+  markInvisible?: boolean;
+
+  /**
    * The icon shown ahead of the text, a theme image in its encoded form (see `ThemeIcon`), e.g. the
    * image of a chosen option; absent: none. Ignored for a multi-line value.
    */

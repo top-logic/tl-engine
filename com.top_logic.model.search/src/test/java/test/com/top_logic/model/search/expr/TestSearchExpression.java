@@ -35,6 +35,7 @@ import test.com.top_logic.model.search.model.testJavaBinding.Primitives;
 import test.com.top_logic.model.search.model.testJavaBinding.ReferencesDerived;
 
 import com.top_logic.basic.AliasManager;
+import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.col.MapBuilder;
 import com.top_logic.basic.config.Location;
 import com.top_logic.basic.config.XmlDateTimeFormat;
@@ -596,6 +597,96 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 				testRefereres(scenario);
 				testNameBinding(scenario);
 			});
+	}
+
+	/**
+	 * Combinations of the objects of two searches, where the second one depends on the object found by
+	 * the first one, are built with nested <code>map</code> calls.
+	 */
+	public void testCombinationsOfSearches() {
+		with("TestSearchExpression-testSimpleSearch.scenario.xml",
+			scenario -> {
+				Object pairs = combinations("""
+					all(`TestSearchExpression:A`).map(a ->
+						all(`TestSearchExpression:A`).filter(x -> $x.get(`TestSearchExpression:A#other`) == $a)
+							.map(b -> {"a": $a, "b": $b})
+					).flatten()
+					""");
+
+				TLObject a0 = scenario.getObject("a0");
+				TLObject otherA1 = scenario.getObject("otherA1");
+				assertEquals(
+					set(
+						list(a0, scenario.getObject("a4")),
+						list(otherA1, scenario.getObject("a5")),
+						list(otherA1, scenario.getObject("a6"))),
+					pairs);
+			});
+	}
+
+	/**
+	 * Like {@link #testCombinationsOfSearches()}, but an object of the first search without a match in
+	 * the second one is combined with <code>null</code>.
+	 */
+	public void testCombinationsOfSearchesWithOptionalPart() {
+		with("TestSearchExpression-testSimpleSearch.scenario.xml",
+			scenario -> {
+				Object pairs = combinations("""
+					all(`TestSearchExpression:A`).map(a -> {
+						bs = all(`TestSearchExpression:A`).filter(x -> $x.get(`TestSearchExpression:A#other`) == $a);
+						if($bs.isEmpty(), list(null), $bs).map(b -> {"a": $a, "b": $b})
+					}).flatten()
+					""");
+
+				TLObject a0 = scenario.getObject("a0");
+				TLObject otherA1 = scenario.getObject("otherA1");
+				assertEquals(
+					set(
+						list(a0, scenario.getObject("a4")),
+						list(otherA1, scenario.getObject("a5")),
+						list(otherA1, scenario.getObject("a6")),
+						list(scenario.getObject("a1"), null),
+						list(scenario.getObject("a2"), null),
+						list(scenario.getObject("a3"), null),
+						list(scenario.getObject("a4"), null),
+						list(scenario.getObject("a5"), null),
+						list(scenario.getObject("a6"), null)),
+					pairs);
+			});
+	}
+
+	/** The values of the keys <code>a</code> and <code>b</code> of the maps the given script delivers. */
+	private Set<?> combinations(String script) throws ParseException {
+		List<?> result = (List<?>) execute(search("(" + script + ").map(t -> [$t[\"a\"], $t[\"b\"]])"));
+		Set<?> interpreted = evalAsSet("(" + script + ").map(t -> [$t[\"a\"], $t[\"b\"]])");
+		assertEquals("Each combination is delivered once.", interpreted.size(), result.size());
+		return interpreted;
+	}
+
+	/** The name <code>tuple</code> has no special meaning. */
+	public void testTupleIsAnOrdinaryName() throws ParseException {
+		assertEquals(3.0, eval("{ tuple = 1; $tuple + 2 }"));
+		assertEquals(list(2.0, 3.0), eval("[1, 2].map(tuple -> $tuple + 1)"));
+
+		assertUnknownFunction("tuple(1)");
+		assertUnknownFunction("tuple(a -> [1], b -> [2])");
+		try {
+			search("tuple(a? -> [1])");
+			fail("There is no special syntax for the arguments of a function.");
+		} catch (ParseException ex) {
+			// Expected.
+		}
+	}
+
+	private static void assertUnknownFunction(String script) throws ParseException {
+		try {
+			search(script);
+			fail("Expected an unknown function: " + script);
+		} catch (ConfigurationError ex) {
+			assertEquals(
+				com.top_logic.model.search.expr.config.I18NConstants.ERROR_UNKNOWN_METHOD__NAME_EXPR,
+				ex.getErrorKey().plain());
+		}
 	}
 
 	private void testNameBinding(XMLInstanceImporter scenario) throws ParseException {

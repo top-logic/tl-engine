@@ -9,11 +9,13 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.basic.col.TypedAnnotatable;
 import com.top_logic.basic.col.TypedAnnotatable.Property;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
+import com.top_logic.layout.view.ViewContext;
 import com.top_logic.util.TLContextManager;
 
 /**
@@ -58,8 +60,80 @@ public final class WindowChannels {
 
 	private final Map<String, ViewChannel> _channels = new HashMap<>();
 
-	private WindowChannels() {
-		// Created by register(TypedAnnotatable) only.
+	private final Function<String, ViewChannel> _missing;
+
+	private WindowChannels(Function<String, ViewChannel> missing) {
+		_missing = missing;
+	}
+
+	/**
+	 * Window channels of a page that is built without being displayed in a browser window, to check
+	 * it, say.
+	 *
+	 * <p>
+	 * Established as {@link ViewContext#withScope(Class, Object) scope} of the page, they take the
+	 * place of the ones of the browser window the current thread works for, which the page then
+	 * neither reads nor changes.
+	 * </p>
+	 *
+	 * @param missing
+	 *        Creates the channel for a name nothing in the page declares, {@code null} for a name no
+	 *        channel exists for.
+	 */
+	public static WindowChannels undisplayed(Function<String, ViewChannel> missing) {
+		return new WindowChannels(missing);
+	}
+
+	/**
+	 * The window channels views built in the given context reach and declare.
+	 *
+	 * @return {@code null} without a browser window.
+	 */
+	public static WindowChannels of(ViewContext context) {
+		WindowChannels own = context.getScope(WindowChannels.class);
+		if (own != null) {
+			return own;
+		}
+		TypedAnnotatable window = TLContextManager.getSubSession();
+		return window == null ? null : register(windowScope(window));
+	}
+
+	/**
+	 * The channel of the given name.
+	 *
+	 * @return {@code null} when there is no window channel of that name.
+	 */
+	public synchronized ViewChannel get(String name) {
+		ViewChannel channel = _channels.get(name);
+		if (channel == null) {
+			channel = _missing.apply(name);
+			if (channel != null) {
+				_channels.put(name, channel);
+			}
+		}
+		return channel;
+	}
+
+	/**
+	 * The names of the channels.
+	 */
+	public synchronized List<String> getNames() {
+		return new ArrayList<>(_channels.keySet());
+	}
+
+	/**
+	 * Makes a channel reachable under the given name, in place of one registered before.
+	 */
+	public synchronized void put(String name, ViewChannel channel) {
+		_channels.put(name, channel);
+	}
+
+	/**
+	 * Undoes {@link #put(String, ViewChannel)}. Nothing is removed when the name holds another channel
+	 * by now.
+	 */
+	public synchronized void remove(String name, ViewChannel channel) {
+		_channels.remove(name, channel);
 	}
 
 	/**
@@ -77,12 +151,7 @@ public final class WindowChannels {
 	 */
 	public static ViewChannel channel(String name) {
 		WindowChannels register = currentRegister();
-		if (register == null || name == null) {
-			return null;
-		}
-		synchronized (register) {
-			return register._channels.get(name);
-		}
+		return register == null || name == null ? null : register.get(name);
 	}
 
 	/**
@@ -90,12 +159,7 @@ public final class WindowChannels {
 	 */
 	public static List<String> names() {
 		WindowChannels register = currentRegister();
-		if (register == null) {
-			return List.of();
-		}
-		synchronized (register) {
-			return new ArrayList<>(register._channels.keySet());
-		}
+		return register == null ? List.of() : register.getNames();
 	}
 
 	/**
@@ -109,10 +173,7 @@ public final class WindowChannels {
 	 *        The sub-session of the browser window, or one derived from it.
 	 */
 	public static void register(TypedAnnotatable window, String name, ViewChannel channel) {
-		WindowChannels register = register(windowScope(window));
-		synchronized (register) {
-			register._channels.put(name, channel);
-		}
+		register(windowScope(window)).put(name, channel);
 	}
 
 	/**
@@ -125,11 +186,8 @@ public final class WindowChannels {
 	 */
 	public static void withdraw(TypedAnnotatable window, String name, ViewChannel channel) {
 		WindowChannels register = windowScope(window).get(REGISTER);
-		if (register == null) {
-			return;
-		}
-		synchronized (register) {
-			register._channels.remove(name, channel);
+		if (register != null) {
+			register.remove(name, channel);
 		}
 	}
 
@@ -151,7 +209,7 @@ public final class WindowChannels {
 	private static synchronized WindowChannels register(TypedAnnotatable window) {
 		WindowChannels register = window.get(REGISTER);
 		if (register == null) {
-			register = new WindowChannels();
+			register = new WindowChannels(name -> null);
 			window.set(REGISTER, register);
 		}
 		return register;

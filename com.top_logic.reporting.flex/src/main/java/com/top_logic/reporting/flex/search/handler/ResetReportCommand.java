@@ -63,10 +63,9 @@ public class ResetReportCommand extends AJAXCommandHandler {
 		FlexReport report = selector.getCurrentSelection();
 		if (report == null) {
 			selector.getTarget().resetGUI();
-		} else {
-			selector.loadReport(report);
+			return HandlerResult.DEFAULT_RESULT;
 		}
-		return HandlerResult.DEFAULT_RESULT;
+		return selector.loadReport(report);
 	}
 
 	@Override

@@ -131,7 +131,10 @@ is enqueued.
 **A second press is ignored while the first is processed.** A button and a menu entry send their
 command through `useGuardedCommand`, which ignores every call while a command it sent still awaits
 its answer, before the delay has passed as well. A control with an action of its own that must not
-run twice sends it the same way.
+run twice sends it the same way. A command offered at several places - a `<command-ref>`, a context
+menu beside the toolbar - is one command: button and menu entry carry the same `commandId`
+(`CommandIds`), and while the command is processed, its activation at any of these places is ignored.
+This holds for the page; another browser window or another user is not affected.
 
 **The answer comes before the events.** An interaction opens a `DeliveryScope`: events enqueued
 within it are only queued, and delivered when the outermost interaction closes. Before delivery,

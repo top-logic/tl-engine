@@ -10,8 +10,6 @@ import java.util.Map;
 
 import com.top_logic.model.search.expr.Definition;
 import com.top_logic.model.search.expr.Lambda;
-import com.top_logic.model.search.expr.TupleExpression;
-import com.top_logic.model.search.expr.TupleExpression.Coord;
 import com.top_logic.model.search.expr.Var;
 import com.top_logic.model.search.expr.visit.DefaultDescendingVisitor;
 import com.top_logic.util.error.TopLogicException;
@@ -66,25 +64,6 @@ public class DefResolver extends DefaultDescendingVisitor<Void, Void> {
 		exit(expr.getName(), before);
 
 		return result;
-	}
-
-	@Override
-	public Void visitTuple(TupleExpression expr, Void arg) {
-		Coord[] coords = expr.getCoords();
-		int length = coords.length;
-		Definition[] oldDefs = new Definition[length];
-		for (int n = 0; n < length; n++) {
-			Coord coord = coords[n];
-			descendPart(expr, arg, coord.getExpr());
-
-			Definition oldDef = enter(coord.getName(), coord);
-			oldDefs[n] = oldDef;
-		}
-		for (int n = length - 1; n >= 0; n--) {
-			Coord coord = coords[n];
-			exit(coord.getName(), oldDefs[n]);
-		}
-		return compose(expr, arg, none());
 	}
 
 	@Override

@@ -419,7 +419,7 @@ public interface ViewContext extends ReactContext {
 	 * @param ref
 	 *        The channel reference to resolve.
 	 * @return The channel instance.
-	 * @throws IllegalArgumentException
+	 * @throws UnknownChannelException
 	 *         if no channel with the referenced name exists.
 	 */
 	ViewChannel resolveChannel(ChannelRef ref);

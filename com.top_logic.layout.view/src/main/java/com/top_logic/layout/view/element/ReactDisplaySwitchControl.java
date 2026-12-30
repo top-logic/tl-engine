@@ -6,11 +6,15 @@
 package com.top_logic.layout.view.element;
 
 import java.util.List;
+import java.util.function.Supplier;
 
+import com.top_logic.basic.config.Location;
 import com.top_logic.layout.responsive.DisplayClass;
 import com.top_logic.layout.responsive.DisplayClassModel;
 import com.top_logic.layout.responsive.DisplayClassModel.DisplayClassListener;
+import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.view.UIElement;
+import com.top_logic.layout.view.ViewBuildObserver;
 import com.top_logic.layout.view.ViewContext;
 
 /**
@@ -54,6 +58,12 @@ public class ReactDisplaySwitchControl extends ReactContentSwapControl {
 
 	private final List<UIElement> _compact;
 
+	/** Builds the content of {@link DisplayClass#REGULAR}. */
+	private final Supplier<ReactControl> _regularContent;
+
+	/** Builds the content of {@link DisplayClass#COMPACT}. */
+	private final Supplier<ReactControl> _compactContent;
+
 	private final DisplayClassModel _displayModel;
 
 	/** The display class whose content is shown, {@code null} before the first build. */
@@ -64,15 +74,21 @@ public class ReactDisplaySwitchControl extends ReactContentSwapControl {
 	 *
 	 * @param context
 	 *        The context used to build the content.
+	 * @param location
+	 *        Where the element is configured.
 	 * @param regular
 	 *        The content shown for {@link DisplayClass#REGULAR} (may be empty).
 	 * @param compact
 	 *        The content shown for {@link DisplayClass#COMPACT} (may be empty).
 	 */
-	ReactDisplaySwitchControl(ViewContext context, List<UIElement> regular, List<UIElement> compact) {
+	ReactDisplaySwitchControl(ViewContext context, Location location, List<UIElement> regular,
+			List<UIElement> compact) {
 		super(context);
 		_regular = regular;
 		_compact = compact;
+		// Both, so that an observer learns of the one not shown.
+		_regularContent = announce(location, regular, REGULAR_SEGMENT);
+		_compactContent = announce(location, compact, COMPACT_SEGMENT);
 		_displayModel = context.getDisplayClassModel();
 
 		DisplayClassListener displayListener = (sender, oldValue, newValue) -> {
@@ -84,6 +100,15 @@ public class ReactDisplaySwitchControl extends ReactContentSwapControl {
 		addCleanupAction(() -> _displayModel.removeListener(DisplayClassModel.DISPLAY_CLASS, displayListener));
 
 		renderActive();
+	}
+
+	private Supplier<ReactControl> announce(Location location, List<UIElement> elements, String segment) {
+		return ViewBuildObserver.announce(contentContext(segment), location,
+			() -> createContent(elements, contentContext(segment), null));
+	}
+
+	private ViewContext contentContext(String segment) {
+		return getViewContext().childContext(DISPLAY_SWITCH_SEGMENT).childContext(segment).withChildSlotPath(segment);
 	}
 
 	/**
@@ -106,10 +131,7 @@ public class ReactDisplaySwitchControl extends ReactContentSwapControl {
 		_shownClass = displayClass;
 
 		boolean compact = displayClass == DisplayClass.COMPACT;
-		String segment = compact ? COMPACT_SEGMENT : REGULAR_SEGMENT;
-		ViewContext contentContext = getViewContext().childContext(DISPLAY_SWITCH_SEGMENT).childContext(segment)
-			.withChildSlotPath(segment);
-		showContent(compact ? _compact : _regular, contentContext, null);
+		exchangeContent((compact ? _compactContent : _regularContent).get(), (compact ? _compact : _regular).isEmpty());
 	}
 
 }

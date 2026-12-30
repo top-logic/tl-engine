@@ -540,7 +540,7 @@
 			</value>
 		</action>
 		<action class="com.top_logic.layout.scripting.runtime.action.ExpectedFailureActionOp"
-			expected-failure-message="Die gespeicherte Abfrage konnte nicht geladen werden."
+			expected-failure-message="Der gespeicherte Eintrag &quot;testLoadInvalidStoredQueryNormal&quot; lässt sich nicht mehr öffnen."
 		>
 			<failure-action class="com.top_logic.layout.scripting.runtime.action.CommandActionOp"
 				command-implementation-comment="com.top_logic.model.search.ui.selector.ResetSearchCommand"

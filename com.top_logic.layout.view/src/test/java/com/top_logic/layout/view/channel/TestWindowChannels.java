@@ -42,6 +42,7 @@ import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.ReferenceElement;
+import com.top_logic.layout.view.UnknownChannelException;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewElement;
 import com.top_logic.layout.view.ViewLoader;
@@ -345,7 +346,7 @@ public class TestWindowChannels extends BasicTestCase {
 		try {
 			context.resolveChannel(ref);
 			fail("Must be unknown: " + ref);
-		} catch (IllegalArgumentException ex) {
+		} catch (UnknownChannelException ex) {
 			assertTrue(ex.getMessage(), ex.getMessage().startsWith("Unknown channel: '" + ref + "'"));
 		}
 	}

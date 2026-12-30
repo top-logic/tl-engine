@@ -66,7 +66,7 @@ const TLMenu: React.FC<TLCellProps> = ({ controlId }) => {
           </>} />
       : <MenuItem key={item.id} icon={item.icon} label={item.label} description={systemDark ? item.descriptionDark ?? item.description : item.description} disabled={item.disabled} current={item.toggle ? undefined : item.active}
           checked={item.toggle ? item.active === true : undefined}
-          danger={item.tone === 'danger'} className={item.cssClasses} tooltip={item.tooltip} onSelect={() => selectItem(CMD_SELECT_ITEM, { [ARG_ITEM_ID]: item.id }, { fileChooser: item.fileChooser })} />);
+          danger={item.tone === 'danger'} className={item.cssClasses} tooltip={item.tooltip} onSelect={() => selectItem(CMD_SELECT_ITEM, { [ARG_ITEM_ID]: item.id }, { fileChooser: item.fileChooser, commandId: item.commandId })} />);
 
   return (
     <Menu className={rootClassName(state)} open={open} anchor={anchor} onClose={close} {...pages.menuProps}>

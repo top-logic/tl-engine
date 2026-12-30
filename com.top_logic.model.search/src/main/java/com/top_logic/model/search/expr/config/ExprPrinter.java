@@ -51,8 +51,6 @@ import com.top_logic.model.search.expr.config.dom.Expr.StringLiteral;
 import com.top_logic.model.search.expr.config.dom.Expr.Sub;
 import com.top_logic.model.search.expr.config.dom.Expr.TextContent;
 import com.top_logic.model.search.expr.config.dom.Expr.True;
-import com.top_logic.model.search.expr.config.dom.Expr.Tuple;
-import com.top_logic.model.search.expr.config.dom.Expr.Tuple.Coord;
 import com.top_logic.model.search.expr.config.dom.Expr.TypeLiteral;
 import com.top_logic.model.search.expr.config.dom.Expr.Var;
 import com.top_logic.model.search.expr.config.dom.Expr.Wrapped;
@@ -188,11 +186,6 @@ public class ExprPrinter implements ExprVisitor<Appendable, Appendable, IOExcept
 
 			@Override
 			public Boolean visit(PartLiteral expr, Integer arg) throws RuntimeException {
-				return false;
-			}
-
-			@Override
-			public Boolean visit(Tuple expr, Integer arg) throws RuntimeException {
 				return false;
 			}
 
@@ -703,27 +696,6 @@ public class ExprPrinter implements ExprVisitor<Appendable, Appendable, IOExcept
 		descend(expr.getIndex(), arg, APPLY);
 		arg.append("]");
 		return null;
-	}
-
-	@Override
-	public Appendable visit(Tuple expr, Appendable arg) throws IOException {
-		arg.append("tuple(");
-		boolean first = true;
-		for (Coord coord : expr.getCoords()) {
-			if (first) {
-				first = false;
-			} else {
-				arg.append(", ");
-			}
-			arg.append(coord.getName());
-			if (coord.isOptional()) {
-				arg.append("?");
-			}
-			arg.append(" -> ");
-			descend(coord.getExpr(), arg, DEFINE);
-		}
-		arg.append(")");
-		return arg;
 	}
 
 	@Override

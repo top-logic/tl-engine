@@ -31,6 +31,8 @@ export interface CommandItemInfo extends SidebarItemBase {
   tooltip?: string;
   /** The file chooser choosing the item opens, for a command that uploads files. */
   fileChooser?: Partial<FileChooserJson>;
+  /** The ID of the command, the same at every place offering it (see {@link runCommandOnce}). */
+  commandId?: string;
 }
 
 export interface GroupItemInfo extends SidebarItemBase {

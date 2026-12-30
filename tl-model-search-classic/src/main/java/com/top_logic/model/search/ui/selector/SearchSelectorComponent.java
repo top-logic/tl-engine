@@ -24,6 +24,7 @@ import com.top_logic.basic.config.annotation.InstanceFormat;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.defaults.InstanceDefault;
+import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.util.Utils;
 import com.top_logic.element.layout.meta.expression.ExpressionSelectorComponent;
 import com.top_logic.element.layout.meta.search.AttributedSearchResultSet;
@@ -192,6 +193,15 @@ public class SearchSelectorComponent extends ExpressionSelectorComponent<SearchE
 		}
 	}
 
+	@Override
+	protected void clearDisplay(SearchExpressionImpl unreadable) {
+		resetActiveSearchExpressionEditor();
+		// The editor belongs to the selected search: Changing the editor and back selects it again.
+		getActiveSearchExpressionEditor().setLoadedPersistentSearchExpression(unreadable);
+		resetResultChannel();
+		resetReportComponent();
+	}
+
 	private void resetReportComponent() {
 		SearchResultChartConfigComponent reportComponent = getReportComponent();
 
@@ -219,7 +229,8 @@ public class SearchSelectorComponent extends ExpressionSelectorComponent<SearchE
 	}
 
 	private void loadExistentExpression(SearchExpressionImpl expressionWrapper) throws ConfigurationException {
-		SearchAndReportConfig searchAndReport = getSearchAndReportConfig(expressionWrapper);
+		StoredSearch storedSearch = StoredSearch.parse(expressionWrapper.getExpression());
+		SearchAndReportConfig searchAndReport = storedSearch.getConfig();
 		SearchComponent searchComponent = getSearchComponent();
 		TabComponent tabbar = searchComponent.getSearchExpressionEditorsTabbar();
 		List<LayoutComponent> children = tabbar.getChildList();
@@ -229,16 +240,16 @@ public class SearchSelectorComponent extends ExpressionSelectorComponent<SearchE
 				if (((SearchExpressionEditor) child).getType().equals(searchAndReport.getSearchType())) {
 					tabbar.makeVisible(child);
 					((SearchExpressionEditor) child).setFormModel(expressionWrapper, searchAndReport);
+					if (storedSearch.getUnreadableScript() != null
+						&& child instanceof ExpertSearchExpressionEditor expertEditor) {
+						expertEditor.setUnreadableScript(storedSearch.getUnreadableScript());
+					}
 
-					HandlerResult result = ((SearchExpressionEditor) child).search((expr, src) -> {
-						if (expr != null) {
-							return searchComponent.execute(expr, false, src);
-						}
-						return HandlerResult.DEFAULT_RESULT;
-					});
+					HandlerResult result = execute((SearchExpressionEditor) child);
 					if (!result.isSuccess()) {
+						resetResultChannel();
 						result.setErrorTitle(I18NConstants.EXECUTING_STORED_QUERY_FAILED);
-						ErrorHandlingHelper.transformHandlerResult(child.getWindowScope(), result);
+						ErrorHandlingHelper.transformHandlerResult(getWindowScope(), result);
 					}
 
 					break;
@@ -250,11 +261,19 @@ public class SearchSelectorComponent extends ExpressionSelectorComponent<SearchE
 		getReportComponent().loadConfig(report);
 	}
 
-	private SearchAndReportConfig getSearchAndReportConfig(SearchExpressionImpl expressionWrapper)
-			throws ConfigurationException {
-		String expressionString = expressionWrapper.getExpression();
-
-		return parseExpression(expressionString);
+	private HandlerResult execute(SearchExpressionEditor editor) {
+		try {
+			return editor.search((expr, src) -> {
+				if (expr != null) {
+					return getSearchComponent().execute(expr, false, src);
+				}
+				return HandlerResult.DEFAULT_RESULT;
+			});
+		} catch (I18NRuntimeException ex) {
+			// The search is displayed, but cannot be executed, e.g. since its script calls a function
+			// that does not exist.
+			return HandlerResult.error(ex);
+		}
 	}
 
 	/**
@@ -266,10 +285,6 @@ public class SearchSelectorComponent extends ExpressionSelectorComponent<SearchE
 
 	private SearchComponent getSearchComponent() {
 		return (SearchComponent) getParent();
-	}
-
-	private SearchAndReportConfig parseExpression(String expression) throws ConfigurationException {
-		return (SearchAndReportConfig) TypedConfiguration.fromString(expression);
 	}
 
 	@Override

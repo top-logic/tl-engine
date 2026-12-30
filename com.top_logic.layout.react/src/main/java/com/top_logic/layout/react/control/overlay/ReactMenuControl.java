@@ -17,6 +17,8 @@ import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.button.ButtonTone;
+import com.top_logic.layout.react.control.button.CommandIds;
+import com.top_logic.layout.react.control.button.CommandModel;
 import com.top_logic.layout.react.control.upload.FileChooserDisplay;
 import com.top_logic.layout.react.state.MenuState;
 import com.top_logic.layout.react.state.MenuState.EntryType;
@@ -115,6 +117,9 @@ public class ReactMenuControl extends ReactControl {
 				}
 				if (entry.fileChooser() != null) {
 					map.put(MenuState.Entry.FILE_CHOOSER__PROP, entry.fileChooser().toState());
+				}
+				if (entry.commandId() != null) {
+					map.put(MenuState.Entry.COMMAND_ID__PROP, entry.commandId());
 				}
 				if (entry.cssClasses() != null) {
 					map.put(MenuState.Entry.CSS_CLASSES__PROP, entry.cssClasses());
@@ -236,10 +241,14 @@ public class ReactMenuControl extends ReactControl {
 	 * @param fileChooser
 	 *        The file chooser opened when the entry is chosen, for an entry whose command uploads
 	 *        files, or {@code null} for none.
+	 * @param commandId
+	 *        The {@link CommandIds#idOf(CommandModel) ID} of the command the entry runs, by which the
+	 *        client recognizes it at its other places, or {@code null} for an entry that is none.
 	 */
 	public record MenuEntry(EntryType type, String id, String label, String icon, ExecutableState state,
 			String cssClasses, boolean active, boolean toggle, ButtonTone tone, String tooltip, String page,
-			String value, String description, String descriptionDark, FileChooserDisplay fileChooser) {
+			String value, String description, String descriptionDark, FileChooserDisplay fileChooser,
+			String commandId) {
 
 		/**
 		 * Creates a {@link MenuEntry}.
@@ -255,7 +264,7 @@ public class ReactMenuControl extends ReactControl {
 				String cssClasses, boolean active, boolean toggle, ButtonTone tone, String tooltip, String page,
 				String value) {
 			this(type, id, label, icon, state, cssClasses, active, toggle, tone, tooltip, page, value, null, null,
-				null);
+				null, null);
 		}
 
 		/**
@@ -389,7 +398,7 @@ public class ReactMenuControl extends ReactControl {
 		 */
 		public MenuEntry onPage(String pageId) {
 			return new MenuEntry(type, id, label, icon, state, cssClasses, active, toggle, tone, tooltip, pageId,
-				value, description, descriptionDark, fileChooser);
+				value, description, descriptionDark, fileChooser, commandId);
 		}
 
 		/**
@@ -397,7 +406,7 @@ public class ReactMenuControl extends ReactControl {
 		 */
 		public MenuEntry withFileChooser(FileChooserDisplay chooser) {
 			return new MenuEntry(type, id, label, icon, state, cssClasses, active, toggle, tone, tooltip, page,
-				value, description, descriptionDark, chooser);
+				value, description, descriptionDark, chooser, commandId);
 		}
 
 		/**
@@ -410,7 +419,15 @@ public class ReactMenuControl extends ReactControl {
 		 */
 		public MenuEntry withDescription(String light, String dark) {
 			return new MenuEntry(type, id, label, icon, state, cssClasses, active, toggle, tone, tooltip, page,
-				value, light, dark, fileChooser);
+				value, light, dark, fileChooser, commandId);
+		}
+
+		/**
+		 * A copy of this entry that runs the command with the given {@link #commandId() ID}.
+		 */
+		public MenuEntry withCommandId(String id) {
+			return new MenuEntry(type, this.id, label, icon, state, cssClasses, active, toggle, tone, tooltip, page,
+				value, description, descriptionDark, fileChooser, id);
 		}
 
 		/**

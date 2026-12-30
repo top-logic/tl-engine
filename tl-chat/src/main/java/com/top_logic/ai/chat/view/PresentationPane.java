@@ -578,7 +578,7 @@ final class PresentationPane {
 		set(table, Inputs.INPUTS, inputs);
 
 		String heading = title(title, type, rows.size());
-		CommandScope commands = new CommandScope(List.of());
+		CommandScope commands = new CommandScope(context.getScope(CommandScope.class), List.of());
 		context = exported(table, heading, context, commands);
 		ReactControl control = control(table, context);
 		return new Step(id, value, PresentAs.TABLE, heading, control, toolbar(context, commands), open);
@@ -634,7 +634,7 @@ final class PresentationPane {
 		set(table, Inputs.INPUTS, inputs);
 
 		String heading = title(presentation.title(), type, rows.size());
-		CommandScope commands = new CommandScope(List.of());
+		CommandScope commands = new CommandScope(context.getScope(CommandScope.class), List.of());
 		context = exported(table, heading, context, commands);
 		ReactControl control = control(table, context);
 		return new Step(id, value, PresentAs.TREE_TABLE, heading, control, toolbar(context, commands), open);
@@ -808,7 +808,7 @@ final class PresentationPane {
 		set(table, TableElement.Config.COLUMNS, columnsConfig);
 
 		String heading = dataTitle(presentation.title());
-		CommandScope commands = new CommandScope(List.of());
+		CommandScope commands = new CommandScope(context.getScope(CommandScope.class), List.of());
 		context = exported(table, heading, context, commands);
 		ReactControl control = control(table, context);
 		return new Step(id, value, PresentAs.TABLE, heading, control, toolbar(context, commands), null);

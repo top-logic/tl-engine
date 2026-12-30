@@ -40,7 +40,6 @@ import com.top_logic.model.search.expr.config.dom.Expr.StringLiteral;
 import com.top_logic.model.search.expr.config.dom.Expr.Sub;
 import com.top_logic.model.search.expr.config.dom.Expr.TextContent;
 import com.top_logic.model.search.expr.config.dom.Expr.True;
-import com.top_logic.model.search.expr.config.dom.Expr.Tuple;
 import com.top_logic.model.search.expr.config.dom.Expr.TypeLiteral;
 import com.top_logic.model.search.expr.config.dom.Expr.Var;
 import com.top_logic.model.search.expr.config.dom.Expr.Wrapped;
@@ -172,9 +171,6 @@ public interface ExprVisitor<R, A, E extends Throwable> {
 
 	/** Visits {@link Assign}. */
 	R visit(Assign expr, A arg) throws E;
-
-	/** Visits {@link Tuple}. */
-	R visit(Tuple expr, A arg) throws E;
 
 	/** Visits {@link Var}. */
 	R visit(Var expr, A arg) throws E;

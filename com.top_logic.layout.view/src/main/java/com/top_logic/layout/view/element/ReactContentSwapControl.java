@@ -81,8 +81,7 @@ public abstract class ReactContentSwapControl extends ReactDeckPaneControl {
 	 *        the branch, {@code null} for a branch without id.
 	 */
 	protected final void showContent(List<UIElement> elements, ViewContext contentContext, String partId) {
-		ReactControl built =
-			ViewUnitControl.create(contentContext, ctx -> ContentControls.toControl(elements, ctx, partId));
+		ReactControl built = createContent(elements, contentContext, partId);
 		ReactControl old = _current;
 		_current = built;
 		_withheld = false;
@@ -97,6 +96,13 @@ public abstract class ReactContentSwapControl extends ReactDeckPaneControl {
 		if (old != null && old != built) {
 			ContentControls.retire(old);
 		}
+	}
+
+	/**
+	 * Builds the content of a branch, see {@link #showContent(List, ViewContext, String)}.
+	 */
+	protected static ReactControl createContent(List<UIElement> elements, ViewContext contentContext, String partId) {
+		return ViewUnitControl.create(contentContext, ctx -> ContentControls.toControl(elements, ctx, partId));
 	}
 
 	/**

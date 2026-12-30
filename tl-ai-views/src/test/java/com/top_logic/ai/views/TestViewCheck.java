@@ -8,8 +8,10 @@ package com.top_logic.ai.views;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -24,13 +26,18 @@ import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.DefaultFileManager;
 import com.top_logic.basic.FileManager;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.annotation.Format;
+import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.io.FileUtilities;
 import com.top_logic.layout.react.control.IReactControl;
+import com.top_logic.layout.react.control.layout.ReactStackControl;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewLoader;
+import com.top_logic.layout.view.channel.ChannelRef;
+import com.top_logic.layout.view.channel.ChannelRefFormat;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.channel.WindowChannels;
@@ -46,6 +53,9 @@ import com.top_logic.util.model.ModelService;
 public class TestViewCheck extends BasicTestCase {
 
 	private static final String VIEW = ViewFiles.resource("test-check/page.view.xml");
+
+	/** A view that needs a form around it. */
+	private static final String FIELD = "<view><field attribute='name'/></view>";
 
 	/** A view the engine reads, builds and renders passes. */
 	public void testAWorkingViewPasses() {
@@ -272,6 +282,156 @@ public class TestViewCheck extends BasicTestCase {
 		}
 	}
 
+	/** The fields of a view are checked in the form around it, however far out that is. */
+	public void testAViewShownInAForm() throws Exception {
+		String form = "<view><channels><channel name='edited'/></channels><form input='edited'>%s</form></view>";
+		String page = "<view-ref view='test-check/page.view.xml'/>";
+		String tabbed = "<tab-bar><tabs><tab id='a'/><tab id='b'>" + page + "</tab></tabs></tab-bar>";
+		for (Map<String, String> around : List.of(
+			Map.of("around.view.xml", form.formatted(page)),
+			Map.of("around.view.xml", form.formatted(tabbed)),
+			Map.of("around.view.xml", form.formatted("<view-ref view='between.view.xml'/>"), "between.view.xml",
+				"<view>" + page + "</view>"),
+			Map.of("around.view.xml", form.formatted(page), "other.view.xml", "<view>" + page + "</view>"),
+			Map.of("around.view.xml", form.formatted("<stack/>" + page).replace("</form>", "</form>" + page)
+				.replace("<form", "<stack><form").replace("</view>", "</stack></view>")))) {
+			withViews(around, () -> {
+				assertEquals(List.of(), ViewCheck.check(VIEW, FIELD));
+
+				List<Finding> findings = ViewCheck.check(VIEW, "<view><stack><field attribute='name'/><tab-bar><tabs>\n"
+					+ "<tab id='a'><form input='nowhere'/></tab></tabs></tab-bar></stack></view>");
+				assertEquals(findings.toString(), 1, findings.size());
+				assertEquals(2, findings.get(0).line());
+				assertTrue(findings.toString(), findings.get(0).message().contains("nowhere"));
+			});
+		}
+	}
+
+	/** A field no form surrounds is found, whether the view is shown somewhere or not. */
+	public void testAFieldWithoutAForm() throws Exception {
+		assertMissingForm(ViewCheck.check(VIEW, FIELD));
+		withViews(Map.of("around.view.xml", "<view><view-ref view='test-check/page.view.xml'/></view>",
+			"naming.view.xml", "<view><!-- test-check/page.view.xml --><stack/></view>"),
+			() -> assertMissingForm(ViewCheck.check(VIEW, FIELD)));
+	}
+
+	/** Taking the form away from around a view is a defect of that change. */
+	public void testAChangeRemovingTheFormAroundAViewIsFound() throws Exception {
+		String around = ViewLoader.fullPath("around.view.xml");
+		String inForm = "<view><channels><channel name='edited'/></channels><form input='edited'>"
+			+ "<view-ref view='test-check/page.view.xml'/></form></view>";
+		String bare = "<view><view-ref view='test-check/page.view.xml'/></view>";
+		withViews(Map.of("around.view.xml", inForm, "test-check/page.view.xml", FIELD), () -> {
+			assertEquals(List.of(), ViewCheck.checkChange(Map.of(around, inForm), Map.of(around, inForm)));
+			assertMissingForm(ViewCheck.checkChange(Map.of(around, inForm), Map.of(around, bare)));
+			// Also when the view is changed with it.
+			assertMissingForm(ViewCheck.checkChange(Map.of(around, inForm, VIEW, FIELD),
+				Map.of(around, bare, VIEW, FIELD.replace("name", "email"))));
+		});
+		// A view and the form around it are created together.
+		withViews(Map.of(), () -> assertEquals(List.of(), ViewCheck.check(Map.of(around, inForm, VIEW, FIELD))));
+	}
+
+	/** Deleting a view another one shows is found in the view of the change that still shows it. */
+	public void testADeletedViewIsFoundWhereItIsShown() throws Exception {
+		String around = ViewLoader.fullPath("around.view.xml");
+		String text = "<view><view-ref view='test-check/page.view.xml'/></view>";
+		Map<String, String> change = new HashMap<>();
+		change.put(around, text);
+		change.put(VIEW, null);
+		withViews(Map.of("around.view.xml", text, "test-check/page.view.xml", "<view><stack/></view>"),
+			() -> assertEquals(1, ViewCheck.check(change).size()));
+	}
+
+	/** The value a view gets for its channel is not missing where the view is shown. */
+	public void testAViewShownWithAValue() throws Exception {
+		String page = "<view><channels><channel name='shown'/>"
+			+ "</channels><test-view-check-needing-value input='shown'/></view>";
+		assertEquals(1, ViewCheck.check(VIEW, page).size());
+		withViews(Map.of("around.view.xml", "<view><channels><derived-channel name='given' expr=\"'text'\"/></channels>"
+			+ "<view-ref view='test-check/page.view.xml'><bind channel='shown' to='given'/></view-ref></view>"),
+			() -> assertEquals(List.of(), ViewCheck.check(VIEW, page)));
+	}
+
+	/** The form around content that is displayed for an object only counts like any other. */
+	public void testAViewShownForAnObjectOnly() throws Exception {
+		String around = ViewLoader.fullPath("around.view.xml");
+		for (String only : List.of(
+			"<visible-if input='edited' expr='$edited != null'>%s</visible-if>",
+			"<switch input='edited'><case test='$edited == null'/><default>%s</default></switch>",
+			"<tab-bar><tabs><tab id='a'><access-control inputs='edited' object='$edited' operation='Read'"
+				+ " type='tl.accounts:Person'/>%s</tab></tabs></tab-bar>")) {
+			String shown = only.formatted("<view-ref view='test-check/page.view.xml'/>");
+			String inForm = "<view><channels><channel name='edited'/></channels><form input='edited'>" + shown
+				+ "</form></view>";
+			String bare = "<view><channels><channel name='edited'/></channels>" + shown + "</view>";
+			withViews(Map.of("around.view.xml", inForm, "test-check/page.view.xml", FIELD), () -> {
+				assertEquals(only, List.of(), ViewCheck.check(VIEW, FIELD));
+				assertMissingForm(ViewCheck.checkChange(Map.of(around, inForm), Map.of(around, bare)));
+				// The view is not shown anymore.
+				assertEquals(only, List.of(),
+					ViewCheck.checkChange(Map.of(around, inForm), Map.of(around, "<view><stack/></view>")));
+			});
+
+			// What the content relies on the object for is not missing.
+			String needing = "<view><channels><channel name='edited'/></channels>"
+				+ only.formatted("<test-view-check-needing-value input='edited'/>") + "</view>";
+			withViews(Map.of("around.view.xml", inForm), () -> {
+				assertEquals(only, List.of(), ViewCheck.check(VIEW, needing));
+				assertEquals(only, List.of(), ViewCheck.checkChange(Map.of(VIEW, needing), Map.of(VIEW, needing)));
+				assertEquals(only, List.of(), ViewCheck.check(VIEW,
+					needing.replace("</channels>", "</channels><stack><field attribute='name'/>")
+						.replace("</view>", "</stack></view>")));
+			});
+		}
+	}
+
+	/** The view next to the checked one gives it a value, one further out the form. */
+	public void testAViewGettingWhatItNeedsFromSeveralViews() throws Exception {
+		String page = "<view><channels><channel name='shown'/></channels>"
+			+ "<stack><test-view-check-needing-value input='shown'/><field attribute='name'/></stack></view>";
+		String between = "<view><channels><derived-channel name='given' expr=\"'text'\"/></channels>"
+			+ "<view-ref view='test-check/page.view.xml'><bind channel='shown' to='given'/></view-ref></view>";
+		withViews(Map.of("between.view.xml", between),
+			() -> assertMissingForm(ViewCheck.check(VIEW, page)));
+		withViews(Map.of("between.view.xml", between, "around.view.xml", "<view><channels><channel name='edited'/>"
+			+ "</channels><form input='edited'><view-ref view='between.view.xml'/></form></view>"),
+			() -> assertEquals(List.of(), ViewCheck.check(VIEW, page)));
+	}
+
+	/** An annotation of a view shows a view in a form, whose object it hands on. */
+	public void testAViewShownByAnAnnotation() throws Exception {
+		withViews(Map.of("around.view.xml", """
+			<view>
+				<channels>
+					<channel name="selected"/>
+				</channels>
+				<table selection="selected" types="tl.accounts:Person">
+					<columns>
+						<column attribute="name">
+							<annotations>
+								<attribute-view self-channel="self" view="test-check/page.view.xml"/>
+							</annotations>
+						</column>
+					</columns>
+					<rows>all(`tl.accounts:Person`)</rows>
+				</table>
+			</view>
+			"""), () -> {
+			assertEquals(List.of(), ViewCheck.check(VIEW,
+				"<view><channels><channel name='self'/></channels><field attribute='name'/></view>"));
+			List<Finding> findings = ViewCheck.check(VIEW, FIELD);
+			assertEquals(findings.toString(), 1, findings.size());
+			assertTrue(findings.toString(), findings.get(0).message().contains("self"));
+		});
+	}
+
+	private static void assertMissingForm(List<Finding> findings) {
+		assertEquals(findings.toString(), 1, findings.size());
+		assertEquals("test-check/page.view.xml", findings.get(0).view());
+		assertTrue(findings.toString(), findings.get(0).message().contains("nested inside a FormElement"));
+	}
+
 	/** Any failure of a tab is found in a page checked on its own, at the line of the tab when it names none. */
 	public void testAnUndeclaredChannelInATabIsFound() {
 		List<Finding> findings = ViewCheck.check(VIEW,
@@ -324,6 +484,41 @@ public class TestViewCheck extends BasicTestCase {
 		@Override
 		public IReactControl createControl(ViewContext context) {
 			throw ReadDenied.INSTANCE;
+		}
+	}
+
+	/** Element that cannot be built while its channel has no value. */
+	public static class NeedingValue implements UIElement {
+
+		/** Configuration of a {@link NeedingValue}. */
+		@TagName("test-view-check-needing-value")
+		public interface Config extends UIElement.Config {
+
+			/** Configuration name for {@link #getInput()}. */
+			String INPUT = "input";
+
+			@Override
+			@ClassDefault(NeedingValue.class)
+			Class<? extends UIElement> getImplementationClass();
+
+			/** The channel holding the value. */
+			@Name(INPUT)
+			@Format(ChannelRefFormat.class)
+			ChannelRef getInput();
+		}
+
+		private final ChannelRef _input;
+
+		/** Creates a {@link NeedingValue}. */
+		@CalledByReflection
+		public NeedingValue(InstantiationContext context, Config config) {
+			_input = config.getInput();
+		}
+
+		@Override
+		public IReactControl createControl(ViewContext context) {
+			Objects.requireNonNull(context.resolveChannel(_input).get(), "No value.");
+			return new ReactStackControl(context, List.of());
 		}
 	}
 

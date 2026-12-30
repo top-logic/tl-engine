@@ -13,6 +13,9 @@ import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 
 import com.top_logic.basic.FileManager;
 import com.top_logic.basic.StringServices;
@@ -152,6 +155,33 @@ public final class ViewFiles {
 		// The file manager answers the most derived copy first; the loader wants the base first.
 		Collections.reverse(sources);
 		return sources;
+	}
+
+	/**
+	 * The sources the engine assembles the view from, base first.
+	 */
+	static List<Content> sources(String resource) {
+		List<Content> sources = new ArrayList<>(copies(resource));
+		Collections.reverse(sources);
+		return sources;
+	}
+
+	/**
+	 * The views whose text contains the given one, in any module's copy.
+	 *
+	 * @param texts
+	 *        Resource path to the text to look at in place of the workspace copy; <code>null</code> for
+	 *        a view to leave out.
+	 * @return The resource paths, sorted.
+	 */
+	static List<String> mentioning(String searched, Map<String, String> texts) {
+		Set<String> resources = new TreeSet<>(texts.keySet());
+		list().forEach(view -> resources.add(resource(view)));
+		return resources.stream()
+			.filter(resource -> texts.containsKey(resource)
+				? texts.get(resource) != null && texts.get(resource).contains(searched)
+				: copies(resource).stream().anyMatch(copy -> text(copy).contains(searched)))
+			.toList();
 	}
 
 	/**

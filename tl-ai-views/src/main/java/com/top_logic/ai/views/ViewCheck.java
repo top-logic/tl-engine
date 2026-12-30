@@ -8,48 +8,26 @@ package com.top_logic.ai.views;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Consumer;
-import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import com.top_logic.ai.views.source.ViewSource;
 import com.top_logic.basic.BufferingProtocol;
-import com.top_logic.basic.ConfigurationError;
-import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationReader;
 import com.top_logic.basic.config.DefaultInstantiationContext;
-import com.top_logic.basic.config.Location;
-import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.constraint.check.ConstraintChecker;
-import com.top_logic.layout.react.DefaultReactContext;
-import com.top_logic.layout.react.control.ReactControl;
-import com.top_logic.layout.react.control.button.CommandModel;
-import com.top_logic.layout.react.control.overlay.ContextMenuOpener;
-import com.top_logic.layout.react.control.overlay.ReactMenuControl.MenuEntry;
-import com.top_logic.layout.react.servlet.SSEUpdateQueue;
-import com.top_logic.layout.react.window.ReactWindowRegistry;
-import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.UIElement;
-import com.top_logic.layout.view.ViewBuildObserver;
-import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewElement;
-import com.top_logic.layout.view.ViewLoader;
-import com.top_logic.layout.view.channel.DefaultViewChannel;
-import com.top_logic.layout.view.channel.WindowChannels;
-import com.top_logic.layout.view.command.CommandScope;
-import com.top_logic.layout.view.command.GenericViewCommand;
-import com.top_logic.layout.view.command.ViewCommandModel;
 import com.top_logic.layout.view.element.AppShellElement;
 import com.top_logic.layout.view.element.FullPageElement;
 import com.top_logic.layout.view.element.WindowElement;
-import com.top_logic.util.error.ErrorReporting;
 
 /**
  * Whether a view text works, asked before it is written.
@@ -73,6 +51,18 @@ import com.top_logic.util.error.ErrorReporting;
  * surround the view: another view embedding the checked one may declare it. The window channels of the
  * browser window the check is asked from stay untouched.
  * </p>
+ *
+ * <p>
+ * A view that does not work by itself is checked where the application shows it: in the views
+ * embedding it, directly or through further ones, and in the form an annotation of the model shows it
+ * in. What it gets there - a form for its fields, the value of a channel - is not missing.
+ * </p>
+ *
+ * <p>
+ * Content a view withholds for want of an object - by an access check, a <code>&lt;switch&gt;</code> or a
+ * <code>&lt;visible-if&gt;</code> - may rely on that object, so what fails there is no problem. Only a
+ * change that breaks another view shown there is one, see {@link #checkChange(Map, Map)}.
+ * </p>
  */
 public final class ViewCheck {
 
@@ -81,10 +71,6 @@ public final class ViewCheck {
 	private static final Pattern LOCATION = Pattern.compile("\\S+ line \\d+ column \\d+: ");
 
 	private static final Pattern LOCATION_SUFFIX = Pattern.compile(" at \\S+ line \\d+ column \\d+\\.?");
-
-	/** The place of a problem in a view file, however the file was reached. */
-	private static final Pattern VIEW_LOCATION =
-		Pattern.compile("(" + ViewLoader.VIEW_BASE_PATH + "[^\\s%]+\\.view\\.xml)\\S* line \\d+");
 
 	private ViewCheck() {
 		// Static utility.
@@ -116,12 +102,84 @@ public final class ViewCheck {
 	 */
 	public static List<Finding> check(Map<String, String> candidates) {
 		List<Finding> findings = new ArrayList<>();
+		CheckedViews views = parse(candidates, findings);
+		return check(views, findings);
+	}
+
+	/**
+	 * The given texts as views; what is wrong with a text itself is added to the given findings.
+	 */
+	private static CheckedViews parse(Map<String, String> candidates, List<Finding> findings) {
+		CheckedViews views = new CheckedViews(candidates);
 		for (Map.Entry<String, String> entry : candidates.entrySet()) {
 			if (entry.getValue() != null) {
-				check(entry.getKey(), entry.getValue(), candidates.keySet(), findings);
+				parse(entry.getKey(), entry.getValue(), views, findings);
 			}
 		}
-		return findings;
+		return views;
+	}
+
+	private static List<Finding> check(CheckedViews views, List<Finding> parsed) {
+		// A view shown by several of the checked ones fails in each of them.
+		Set<Finding> findings = new LinkedHashSet<>(parsed);
+		for (CheckedViews.Page page : views.checked()) {
+			findings.addAll(checkPage(page, views));
+		}
+		return new ArrayList<>(findings);
+	}
+
+	/**
+	 * Checks a page on its own and, if something is wrong with it, where the application shows it: a
+	 * view gets from the ones around it what it does not have by itself, a form for its fields or a
+	 * value of a channel.
+	 */
+	private static Set<Finding> checkPage(CheckedViews.Page page, CheckedViews views) {
+		PageBuild alone = new PageBuild(page, views, null);
+		alone.run();
+		return whereShown(page, alone.findings(), false, views);
+	}
+
+	/**
+	 * What remains of the given findings of a page on its own where the application shows it.
+	 *
+	 * @param withheld
+	 *        Whether the findings are those of the content the page withholds.
+	 */
+	private static Set<Finding> whereShown(CheckedViews.Page page, Set<Finding> findings, boolean withheld,
+			CheckedViews views) {
+		if (findings.isEmpty() || page.complete()) {
+			return findings;
+		}
+
+		// The nearest place that explains something may not explain all: the view next to it binds a
+		// channel, one further out has the form.
+		Set<Finding> result = findings;
+		Set<String> visited = new HashSet<>(Set.of(page.resource()));
+		List<String> shown = List.of(page.resource());
+		while (!shown.isEmpty() && !result.isEmpty()) {
+			List<String> outer = new ArrayList<>();
+			for (String view : shown) {
+				for (CheckedViews.Page embedding : views.embedding(view)) {
+					// The page standing for an annotation is named by the view it shows.
+					boolean generated = embedding.resource().equals(view);
+					if (!generated && !visited.add(embedding.resource())) {
+						continue;
+					}
+					PageBuild around = new PageBuild(embedding, views, page.resource());
+					around.run();
+					for (Set<Finding> place : around.findingsOfWatched(findings, withheld)) {
+						if (!place.containsAll(findings) && (result == findings || place.size() < result.size())) {
+							result = place;
+						}
+					}
+					if (!generated && !embedding.complete()) {
+						outer.add(embedding.resource());
+					}
+				}
+			}
+			shown = outer;
+		}
+		return result;
 	}
 
 	/**
@@ -136,14 +194,47 @@ public final class ViewCheck {
 	 */
 	public static List<Finding> checkChange(Map<String, String> before, Map<String, String> after) {
 		Set<String> changed = after.keySet().stream().map(ViewFiles::relative).collect(Collectors.toSet());
-		List<Finding> findings = check(after);
-		if (changed.containsAll(findings.stream().map(Finding::view).toList())) {
-			return findings;
+		List<Finding> parsed = new ArrayList<>();
+		CheckedViews views = parse(after, parsed);
+		CheckedViews viewsBefore = parse(before, new ArrayList<>());
+
+		Set<Finding> findings = new LinkedHashSet<>(check(views, parsed));
+		if (!changed.containsAll(findings.stream().map(Finding::view).toList())) {
+			Set<Finding> known = new HashSet<>(check(before));
+			findings.removeIf(finding -> !changed.contains(finding.view()) && known.contains(finding));
 		}
-		Set<Finding> known = new HashSet<>(check(before));
-		return findings.stream()
-			.filter(finding -> changed.contains(finding.view()) || !known.contains(finding))
-			.toList();
+		Set<Finding> withheld = checkWithheld(views);
+		withheld.removeIf(finding -> changed.contains(finding.view()));
+		if (!withheld.isEmpty()) {
+			withheld.removeAll(checkWithheld(viewsBefore));
+			withheld.removeIf(finding -> isKnown(finding, viewsBefore));
+			findings.addAll(withheld);
+		}
+		return new ArrayList<>(findings);
+	}
+
+	/**
+	 * What is wrong with the views the checked ones show only for an object. It is no defect by
+	 * itself: a view may rely on the object it is shown for.
+	 */
+	private static Set<Finding> checkWithheld(CheckedViews views) {
+		Set<Finding> findings = new LinkedHashSet<>();
+		for (CheckedViews.Page page : views.checked()) {
+			PageBuild alone = new PageBuild(page, views, null);
+			alone.run();
+			findings.addAll(whereShown(page, alone.withheldFindings(), true, views));
+		}
+		return findings;
+	}
+
+	/** Whether the finding is one of its view in the given views, wherever they show it. */
+	private static boolean isKnown(Finding finding, CheckedViews views) {
+		try {
+			return checkPage(views.page(ViewFiles.resource(finding.view())), views).contains(finding);
+		} catch (ConfigurationException ex) {
+			// The view cannot even be loaded.
+			return true;
+		}
 	}
 
 	/**
@@ -153,7 +244,11 @@ public final class ViewCheck {
 		return check(Collections.singletonMap(resource, text));
 	}
 
-	private static void check(String resource, String text, Set<String> together, List<Finding> findings) {
+	/**
+	 * Reads and instantiates the given view text and makes it known to the given views, unless
+	 * something is wrong with it.
+	 */
+	private static void parse(String resource, String text, CheckedViews views, List<Finding> findings) {
 		String view = ViewFiles.relative(resource);
 		try {
 			ViewSource.parse(text);
@@ -192,256 +287,17 @@ public final class ViewCheck {
 			return;
 		}
 
-		new PageBuild(resource, together, findings).run(element, isComplete(config));
-	}
-
-	/**
-	 * Builds, attaches and renders a page nobody sees, with all its tabs, navigation items, sections
-	 * and popovers, and collects what fails on the way.
-	 */
-	private static final class PageBuild implements ViewBuildObserver {
-
-		private final String _resource;
-
-		private final Set<String> _together;
-
-		private final List<Finding> _findings;
-
-		/** The failures collected already: a view shown at several places fails at each of them. */
-		private final Set<Finding> _reported = new HashSet<>();
-
-		/** The units announced by the content being built. */
-		private List<Unit> _announced = new ArrayList<>();
-
-		/** The unit whose content is being built, <code>null</code> for the page itself. */
-		private Unit _current;
-
-		PageBuild(String resource, Set<String> together, List<Finding> findings) {
-			_resource = resource;
-			_together = together;
-			_findings = findings;
-		}
-
-		void run(UIElement element, boolean complete) {
-			buildAll(() -> {
-				ViewContext context = new DefaultViewContext(new HeadlessContext(), _resource)
-					.withScope(ViewBuildObserver.class, this)
-					.withScope(WindowChannels.class, WindowChannels.undisplayed(
-						name -> complete ? null : new DefaultViewChannel(name)));
-				if (!complete) {
-					context = context.withScope(CommandScope.class, new EmbeddingCommands(context));
-				}
-				return (ReactControl) context.createControl(element);
-			});
-		}
-
-		/**
-		 * Builds the given content and, while it is alive, the units it announces.
-		 */
-		private void buildAll(Supplier<ReactControl> content) {
-			List<Unit> outer = _announced;
-			_announced = new ArrayList<>();
-			ReactControl control = build(content);
-			List<Unit> units = _announced;
-			for (Unit unit : units) {
-				if (!unit._built) {
-					buildAll(unit);
-				}
-			}
-			_announced = outer;
-			dispose(control);
-		}
-
-		private ReactControl build(Supplier<ReactControl> content) {
-			ReactControl control = null;
-			try {
-				control = content.get();
-				control.attach();
-				control.stateAsJSON();
-			} catch (RuntimeException | LinkageError | AssertionError ex) {
-				report(null, content instanceof Unit unit ? unit : null, ex);
-			}
-			return control;
-		}
-
-		private static void dispose(ReactControl control) {
-			if (control == null) {
-				return;
-			}
-			try {
-				control.detach();
-				control.cleanupTree();
-			} catch (RuntimeException ex) {
-				// Only a throw-away tree.
-			}
-		}
-
-		@Override
-		public Supplier<ReactControl> deferred(Location location, Supplier<ReactControl> content) {
-			Unit unit = new Unit(location, content, _current);
-			if (!unit.isRepeated()) {
-				_announced.add(unit);
-			}
-			return unit;
-		}
-
-		@Override
-		public void unitFailed(String viewPath, Throwable problem) {
-			if (isDefect(problem)) {
-				report(viewPath, _current, problem);
-			}
-		}
-
-		/**
-		 * Whether the failure of a unit is a defect of the view. A problem the user is told about -
-		 * a script reading a value the user must not read, say - is none, unless the
-		 * configuration of the view is the problem.
-		 */
-		private static boolean isDefect(Throwable problem) {
-			for (Throwable t = problem; t != null; t = t.getCause() == t ? null : t.getCause()) {
-				if (t instanceof ConfigurationError || t instanceof ConfigurationException) {
-					return true;
-				}
-			}
-			return ErrorReporting.isInternalError(problem);
-		}
-
-		private void report(String viewPath, Unit unit, Throwable problem) {
-			String message = message(problem);
-			String failing = viewOf(message, viewPath != null ? viewPath : _resource);
-			Logger.info("Rendering " + ViewFiles.relative(_resource) + " failed in " + failing + ": " + message,
-				ViewCheck.class);
-			if (_together.stream().anyMatch(other -> !other.equals(_resource)
-				&& (other.equals(failing) || message.contains(ViewFiles.relative(other))))) {
-				// It shows another view of the same change, which is only written with it.
-				return;
-			}
-			int line = lineOf(message);
-			if (line == 0 && unit != null && failing.equals(viewOf(String.valueOf(unit._location), null))) {
-				line = unit._location.getLine();
-			}
-			Finding finding = new Finding(ViewFiles.relative(failing), Math.max(line, 0),
-				"The page fails when it opens: " + clean(message));
-			if (_reported.add(finding)) {
-				_findings.add(finding);
-			}
-		}
-
-		/** The last view file the given text names the place of, the given default if it names none. */
-		private static String viewOf(String text, String defaultView) {
-			Matcher matcher = VIEW_LOCATION.matcher(text);
-			String result = defaultView;
-			while (matcher.find()) {
-				result = matcher.group(1);
-			}
-			return result;
-		}
-
-		/**
-		 * The content of a tab or another unit the page builds on demand.
-		 */
-		private final class Unit implements Supplier<ReactControl> {
-
-			final Location _location;
-
-			private final Supplier<ReactControl> _content;
-
-			private final Unit _parent;
-
-			boolean _built;
-
-			Unit(Location location, Supplier<ReactControl> content, Unit parent) {
-				_location = location;
-				_content = content;
-				_parent = parent;
-			}
-
-			/**
-			 * Whether this unit lies within its own content, since a view shows itself in it.
-			 */
-			boolean isRepeated() {
-				String place = String.valueOf(_location);
-				for (Unit unit = _parent; unit != null; unit = unit._parent) {
-					if (place.equals(String.valueOf(unit._location))) {
-						return true;
-					}
-				}
-				return false;
-			}
-
-			@Override
-			public ReactControl get() {
-				_built = true;
-				Unit before = _current;
-				_current = this;
-				try {
-					return _content.get();
-				} finally {
-					_current = before;
-				}
-			}
-		}
-	}
-
-	/**
-	 * A window for a page nobody sees: what the view servlet's window frame provides, without a
-	 * browser behind it. An app bar's menu needs the frame's context-menu opener to be built at all.
-	 */
-	private static final class HeadlessContext extends DefaultReactContext {
-
-		private final ContextMenuOpener _menus = new ContextMenuOpener(new ContextMenuOpener.MenuRenderer() {
-			@Override
-			public void show(int x, int y, List<MenuEntry> items, Consumer<String> selectHandler,
-					Runnable closeHandler) {
-				// Nobody sees the page.
-			}
-
-			@Override
-			public void hide() {
-				// Nobody sees the page.
-			}
-		});
-
-		HeadlessContext() {
-			super("", "view-check", new SSEUpdateQueue(), new ReactWindowRegistry("view-check"));
-		}
-
-		@Override
-		public ContextMenuOpener getContextMenuOpener() {
-			return _menus;
-		}
+		views.use(new CheckedViews.Page(resource, (ViewElement) element, isComplete(config)));
 	}
 
 	/**
 	 * Whether nothing surrounds the given view where it is displayed: the shell of an application, a
 	 * page filling the window, or a dialog. Any other view may be embedded in another one.
 	 */
-	private static boolean isComplete(ViewElement.Config view) {
+	static boolean isComplete(ViewElement.Config view) {
 		return view.getContent() instanceof AppShellElement.Config
 			|| view.getContent() instanceof FullPageElement.Config
 			|| view.getContent() instanceof WindowElement.Config;
-	}
-
-	/**
-	 * Stands for the commands of the view embedding the checked one, which are unknown: it has a
-	 * command of every name, so that a reference to one is no problem of the checked view and does not
-	 * keep what follows it from being checked.
-	 */
-	private static final class EmbeddingCommands extends CommandScope {
-
-		private final ViewContext _context;
-
-		EmbeddingCommands(ViewContext context) {
-			super(List.of());
-			_context = context;
-		}
-
-		@Override
-		public CommandModel resolveCommand(String name) {
-			GenericViewCommand.Config config = TypedConfiguration.newConfigItem(GenericViewCommand.Config.class);
-			return ViewCommandModel.forCommand(_context,
-				SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(config), config);
-		}
 	}
 
 	private static boolean addErrors(String view, BufferingProtocol log, List<Finding> findings) {
@@ -456,7 +312,7 @@ public final class ViewCheck {
 		return log.hasErrors();
 	}
 
-	private static int lineOf(String message) {
+	static int lineOf(String message) {
 		Matcher matcher = LINE.matcher(message == null ? "" : message);
 		int line = 0;
 		while (matcher.find()) {
@@ -466,7 +322,7 @@ public final class ViewCheck {
 	}
 
 	/** The engine's message without the location prefix it repeats and without a stack trace. */
-	private static String clean(String message) {
+	static String clean(String message) {
 		String text = message.strip();
 		Matcher matcher = LOCATION.matcher(text);
 		int located = -1;
@@ -485,7 +341,7 @@ public final class ViewCheck {
 	}
 
 	/** Every message of a cause chain, once. */
-	private static String message(Throwable ex) {
+	static String message(Throwable ex) {
 		StringBuilder out = new StringBuilder();
 		for (Throwable t = ex; t != null; t = t.getCause() == t ? null : t.getCause()) {
 			String message = t.getMessage();

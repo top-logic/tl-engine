@@ -139,7 +139,8 @@ public class ViewUnitControl extends ReactStackControl implements ViewReloadList
 	private ViewUnitControl(ViewContext viewContext, String viewPath, Content content, Exception failure) {
 		super(viewContext, List.of());
 		_viewPath = viewPath;
-		_viewContext = viewPath == null ? viewContext : viewContext.withScope(ViewUnitControl.class, this);
+		_viewContext = viewPath == null ? viewContext
+			: ViewBuildObserver.enter(viewContext.withScope(ViewUnitControl.class, this), viewPath);
 		_content = content;
 		if (viewPath != null) {
 			viewContext.addViewReloadListener(this);

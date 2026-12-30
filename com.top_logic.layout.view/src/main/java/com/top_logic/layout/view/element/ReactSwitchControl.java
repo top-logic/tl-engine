@@ -11,6 +11,7 @@ import java.util.Set;
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.layout.view.ContainerElement;
 import com.top_logic.layout.view.UIElement;
+import com.top_logic.layout.view.ViewBuildObserver;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.element.SwitchElement.SwitchCase;
@@ -116,6 +117,19 @@ public class ReactSwitchControl extends ReactContentSwapControl {
 		addDetachListener(_inputObserver::detach);
 
 		renderActive();
+		announceWithheld();
+	}
+
+	private void announceWithheld() {
+		for (int i = 0; i <= _cases.size(); i++) {
+			List<UIElement> content = content(i);
+			if (i != _activeIndex && !content.isEmpty()) {
+				ViewContext contentContext = contentContext(i);
+				String caseId = caseId(i);
+				ViewBuildObserver.announceWithheld(contentContext,
+					() -> createContent(content, contentContext, caseId));
+			}
+		}
 	}
 
 	private void renderActive() {

@@ -183,6 +183,18 @@ public class TestBuiltBeforeDisplayed extends AbstractModelAccessTest {
 		assertDisplayed(NEW_NAME, OLD_NAME);
 	}
 
+	/** The fields of a computed object within a form show an attribute of that object. */
+	public void testComputedObjectFields() throws Exception {
+		assertShowsEdit(_order, """
+			<form input="selected">
+				<object-fields object="$selected.get(`ORDER#mainPart`)">
+					<inputs><input channel="selected"/></inputs>
+					<field attribute="name"/>
+				</object-fields>
+			</form>
+			""");
+	}
+
 	/**
 	 * A command of a row is offered by a rule reading another object than the row, which the table
 	 * does not observe.

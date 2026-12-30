@@ -95,7 +95,7 @@ const MODIFIERS = {
   'tl-field-value': new Set(['multiline', 'preformatted']),
   'tl-checkbox': new Set(['switch', 'outlined']), // Umrandet: angekreuzt und gemischt ohne Fläche (#30811).
   'tl-radio': new Set([]),
-  'tl-choice': new Set([]),
+  'tl-choice': new Set(['wrap']), // Lange Beschriftung bricht um, das Kästchen an der ersten Zeile (#31040).
   'tl-choice-group': new Set(['vertical']), // Untereinander (TLChoiceGroup, #29654).
   'tl-segmented': new Set([]),
   'tl-chip-group': new Set([]),
@@ -146,7 +146,7 @@ const MODIFIERS = {
   'tl-card': new Set(['nested', 'overlay']), // Die Stufe folgt der Verschachtelung (Weg B), keine Erscheinung.
   'tl-accordion': new Set([]), // Offen: aria-expanded am Auslöser.
   'tl-stack': new Set(['row', 'column', 'gap-compact', 'gap-default', 'gap-loose', 'align-start', 'align-center',
-    'align-end', 'align-stretch', 'justify-start', 'justify-center', 'justify-end', 'justify-space-between',
+    'align-end', 'align-stretch', 'align-baseline', 'justify-start', 'justify-center', 'justify-end', 'justify-space-between',
     'justify-space-around', 'justify-space-evenly', 'wrap', 'grow-first', 'full-line']),
   'tl-grid': new Set(['gap-compact', 'gap-default', 'gap-loose']),
   'tl-inset': new Set(['panel', 'compact']), // Ohne Modifier: die Seite.

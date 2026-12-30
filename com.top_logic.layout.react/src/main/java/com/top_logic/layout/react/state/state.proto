@@ -414,6 +414,12 @@ message CheckboxState extends FieldState {
 	 * The shape of the field. Absent means {@link Display#CHECKBOX}, a box that is ticked.
 	 */
 	Display display;
+
+	/**
+	 * The content displayed beside the box as its label: a click on it changes the value like a
+	 * click on the box. Absent for a box standing alone.
+	 */
+	ChildControl labelContent;
 }
 
 /**

@@ -25,6 +25,7 @@
 .tl-stack--align-start { align-items: start; }
 .tl-stack--align-center { align-items: center; }
 .tl-stack--align-end { align-items: end; }
+.tl-stack--align-baseline { align-items: baseline; }
 .tl-stack--align-stretch { align-items: stretch; }
 
 /* Wie der freie Platz entlang der Richtung verteilt wird. */

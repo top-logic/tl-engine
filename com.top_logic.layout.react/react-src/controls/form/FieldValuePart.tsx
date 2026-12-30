@@ -1,4 +1,4 @@
-import { LINK_REL, LINK_TARGET, React, ThemeIcon, VisibleText, opensPage, usePart } from 'tl-react-bridge';
+import { LINK_REL, LINK_TARGET, React, ThemeIcon, VisibleText, isRepeatedClick, opensPage, usePart } from 'tl-react-bridge';
 import type { ColorRole, FieldValuePartProps } from 'tl-react-bridge';
 
 /** What stands in an empty line, so that the line keeps its height. */
@@ -58,7 +58,9 @@ function RolePill({ colorRole, icon, text }: { colorRole: ColorRole; icon?: stri
  * <p>The value is a `span`, or an `a` where it points somewhere or runs an action, with the icon
  * ahead of the text in a `tl-field-value__text` that ends with an ellipsis. A link opens its
  * address in a window of its own (`target="_blank"`), one in the same window has neither target nor
- * relation. A link running an action has the address `#`, which it does not follow. A multi-line
+ * relation. A link running an action has the address `#`, which it does not follow; a double click runs
+ * the action once. A link is not
+ * draggable itself, so that grabbing it drags the row or card around it. A multi-line
  * value is a `div` with the class `tl-field-value--multiline` and one `tl-field-value__text` per
  * line, so that its line breaks show without a white-space rule. A preformatted multi-line value
  * also has the classes `tl-field-value--preformatted` and `tl-type-code`. A multi-line value with
@@ -114,7 +116,7 @@ const FieldValuePart: React.FC<FieldValuePartProps> = ({
     // application, and a window opened for it would stay empty.
     const ownWindow = !sameWindow && opensPage(href);
     return (
-      <a id={id} className={classes(VALUE_CLASS, className)} href={href}
+      <a id={id} className={classes(VALUE_CLASS, className)} href={href} draggable={false}
         target={ownWindow ? LINK_TARGET : undefined} rel={ownWindow ? LINK_REL : undefined} {...attributes}>
         {withSuffix}
       </a>
@@ -123,10 +125,13 @@ const FieldValuePart: React.FC<FieldValuePartProps> = ({
   if (onClick !== undefined) {
     const handleClick = (event: React.MouseEvent<HTMLElement>) => {
       event.preventDefault();
-      onClick(event);
+      if (!isRepeatedClick(event)) {
+        onClick(event);
+      }
     };
     return (
-      <a id={id} className={classes(VALUE_CLASS, className)} href={ACTION_HREF} onClick={handleClick} {...attributes}>
+      <a id={id} className={classes(VALUE_CLASS, className)} href={ACTION_HREF} draggable={false} onClick={handleClick}
+        {...attributes}>
         {withSuffix}
       </a>
     );

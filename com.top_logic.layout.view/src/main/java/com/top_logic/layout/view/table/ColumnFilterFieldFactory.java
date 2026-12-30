@@ -13,6 +13,8 @@ import java.util.Map;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.form.InputType;
+import com.top_logic.layout.react.control.form.ReactTextInputControl;
 import com.top_logic.layout.react.control.table.FilterFieldFactory;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.model.TLReference;
@@ -76,7 +78,13 @@ public class ColumnFilterFieldFactory implements FilterFieldFactory {
 		// An option is a single value, also of a column whose cells hold several of them, and no
 		// single object owns it.
 		ColumnType single = new ColumnType(type.type(), false, type.annotations(), type.part(), null);
-		return FieldControlService.getInstance().createDisplayControl(context, single, value);
+		ReactControl display = FieldControlService.getInstance().createDisplayControl(context, single, value);
+		if (display instanceof ReactTextInputControl text) {
+			// An address - a web address, an e-mail address, a phone number - is a link in a cell,
+			// where a click here selects the value.
+			text.setInputType(InputType.TEXT);
+		}
+		return display;
 	}
 
 	private static boolean isComposition(ColumnType type) {

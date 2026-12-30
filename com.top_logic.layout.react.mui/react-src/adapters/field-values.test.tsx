@@ -73,6 +73,15 @@ describe('the value of a read-only text field as MUI Typography', () => {
     expect(link.getAttribute('rel')).toBe('noopener noreferrer');
   });
 
+  it('leaves a drag at a link to the element around it', () => {
+    mountAdapter(TLTextInput, { value: 'https://example.org', inputType: 'url', editable: false });
+    expect(shown().getAttribute('draggable')).toBe('false');
+    cleanup();
+
+    mountAdapter(TLResourceCell, { label: 'Projekt A', hasLink: true });
+    expect(shown().getAttribute('draggable')).toBe('false');
+  });
+
   it('shows no link for a value the server rejected, nor for plain text', () => {
     mountAdapter(TLTextInput, { value: 'kein link', inputType: 'url', hasError: true, editable: false });
     expect(screen.queryByRole('link')).toBeNull();
@@ -204,7 +213,7 @@ describe('the object of a resource cell as MUI Typography', () => {
   it('follows the link of an object to the place it is displayed at', async () => {
     const sent = mountAdapter(TLResourceCell, { label: 'Projekt A', hasLink: true });
 
-    const link = screen.getByRole('button', { name: 'Projekt A' });
+    const link = screen.getByRole('link', { name: 'Projekt A' });
     expect(link).toBe(shown());
     expect(link.classList).toContain('MuiLink-root');
     await userEvent.click(link);

@@ -1,4 +1,4 @@
-import { React, useTLState, useTLFieldValue, rootClassName, useFieldLabelProps, usePart, TOOLTIP_ATTR } from 'tl-react-bridge';
+import { React, useTLState, useTLFieldValue, rootClassName, useFieldLabelProps, usePart, TLChild, TOOLTIP_ATTR } from 'tl-react-bridge';
 import type { TLCellProps, CheckboxStateJson, CheckboxDisplay } from 'tl-react-bridge';
 import { showsValueOnly, validationOf } from './form/fieldState';
 
@@ -23,6 +23,9 @@ const PART_SWITCH: CheckboxDisplay = 'switch';
  * or disabled - the part is drawn inactive (see showsValueOnly). A read-only field shows no
  * validation state. The input carries the control ID, and the label of the surrounding form field
  * refers to it.
+ *
+ * With `state.labelContent`, a control is displayed beside the box as its label: a click on it changes the
+ * value like a click on the box.
  */
 const TLCheckbox: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState<Partial<CheckboxStateJson>>();
@@ -63,6 +66,7 @@ const TLCheckbox: React.FC<TLCellProps> = ({ controlId }) => {
       checked={value === true}
       indeterminate={indeterminate}
       display={state.display === DISPLAY_SWITCH ? PART_SWITCH : undefined}
+      label={state.labelContent ? <TLChild control={state.labelContent} /> : undefined}
       alignStart
       onChange={handleChange}
       disabled={state.disabled === true}

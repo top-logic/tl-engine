@@ -54,6 +54,13 @@ public interface FilterFieldFactory {
 	 * The display of a value of the given column as a cell of the column shows it, or {@code null}
 	 * for its label.
 	 *
+	 * <p>
+	 * A click on the display selects the value, so it contains no link.
+	 * </p>
+	 *
+	 * @param context
+	 *        The context to create the display in, one
+	 *        {@link ReactContext#withoutObjectLinks() without object links}.
 	 * @param column
 	 *        The name of the filtered column.
 	 * @param value

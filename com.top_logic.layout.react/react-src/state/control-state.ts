@@ -385,6 +385,12 @@ export interface CheckboxStateJson extends FieldStateJson {
 	 * The shape of the field. Absent means `'checkbox'`, a box that is ticked.
 	 */
 	display: CheckboxStateJson.Display;
+
+	/**
+	 * The content displayed beside the box as its label: a click on it changes the value like a
+	 * click on the box. Absent for a box standing alone.
+	 */
+	labelContent?: ChildControlJson;
 }
 
 export namespace CheckboxStateJson {

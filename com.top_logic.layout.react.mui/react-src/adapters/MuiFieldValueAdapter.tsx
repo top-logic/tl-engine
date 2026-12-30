@@ -1,4 +1,4 @@
-import { LINK_REL, LINK_TARGET, React, ThemeIcon, VisibleText, opensPage, usePart } from 'tl-react-bridge';
+import { LINK_REL, LINK_TARGET, React, ThemeIcon, VisibleText, isRepeatedClick, opensPage, usePart } from 'tl-react-bridge';
 import type { ColorRole, FieldValuePartProps } from 'tl-react-bridge';
 import Link from '@mui/material/Link';
 import Typography from '@mui/material/Typography';
@@ -30,6 +30,9 @@ const WITH_ICON_SX = { display: 'inline-flex', alignItems: 'center', gap: 0.5 } 
 /** What stands between a value and its suffix: a non-breaking space keeps them on one line. */
 const SUFFIX_SEPARATOR = '\u00A0';
 
+/** The address of a link that runs an action instead of leading to an address. */
+const ACTION_HREF = '#';
+
 /**
  * The value of a color role: the part `Chip` of that role, holding icon and text. The chip is looked
  * up only for a value that has a role.
@@ -45,8 +48,9 @@ function RolePill({ colorRole, icon, text }: { colorRole: ColorRole; icon?: stri
  *
  * <p>Mapping from the props: a single-line value → a `span` that does not wrap and ends with an
  * ellipsis (`noWrap`); href → a `Link` of the same variant opening the address in a window of its
- * own, or in the window of the page with sameWindow; onClick → a `Link` drawn as a button that runs
- * it; icon → the icon ahead of the text; role (with a text) → the part `Chip` of that role holding
+ * own, or in the window of the page with sameWindow; onClick → a `Link` with the address `#`, which it
+ * does not follow, running the action once also for a double click; both links are not draggable themselves, so that grabbing one drags the row or card around it;
+ * icon → the icon ahead of the text; role (with a text) → the part `Chip` of that role holding
  * icon and text; multiline → a `div` with one block per line; preformatted → that `div` in the code
  * font of the design system, its lines not wrapped; markInvisible → the text drawn by `VisibleText`,
  * which names each invisible character; action (of a multi-line value) → beside the
@@ -91,16 +95,22 @@ const MuiFieldValueAdapter: React.FC<FieldValuePartProps> = ({
     // application, and a window opened for it would stay empty.
     const ownWindow = !sameWindow && opensPage(href);
     return (
-      <Link id={id} variant="body2" sx={sx} className={className} href={href}
+      <Link id={id} variant="body2" sx={sx} className={className} href={href} draggable={false}
         target={ownWindow ? LINK_TARGET : undefined} rel={ownWindow ? LINK_REL : undefined} {...attributes}>
         {withSuffix}
       </Link>
     );
   }
   if (onClick !== undefined) {
+    const handleClick = (event: React.MouseEvent<HTMLElement>) => {
+      event.preventDefault();
+      if (!isRepeatedClick(event)) {
+        onClick(event);
+      }
+    };
     return (
-      <Link id={id} component="button" type="button" variant="body2" sx={sx} className={className} onClick={onClick}
-        {...attributes}>
+      <Link id={id} variant="body2" sx={sx} className={className} href={ACTION_HREF} draggable={false}
+        onClick={handleClick} {...attributes}>
         {withSuffix}
       </Link>
     );

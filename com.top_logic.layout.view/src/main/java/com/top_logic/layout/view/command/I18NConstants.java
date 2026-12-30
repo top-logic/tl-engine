@@ -113,9 +113,16 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 ERROR_SUSPEND_NOT_ALLOWED_IN_TRANSACTION__ACTION;
 
 	/**
-	 * @en Unknown command reference: ''{0}''
+	 * @en The command ''{0}'' referenced at {1} is not declared by any enclosing element. Declared
+	 *     there: {2}.
 	 */
-	public static ResKey1 ERROR_UNKNOWN_COMMAND_REF__NAME;
+	public static ResKey3 ERROR_UNKNOWN_COMMAND_REF__NAME_LOCATION_AVAILABLE;
+
+	/**
+	 * @en The command ''{0}'' referenced at {1} is not declared: no enclosing element declares a
+	 *     command with a name.
+	 */
+	public static ResKey2 ERROR_NO_COMMAND_TO_REFERENCE__NAME_LOCATION;
 
 	/**
 	 * @en System

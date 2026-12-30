@@ -1,0 +1,182 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Offering a command at a second place: a <command-ref name="..."/> names a command of an enclosing
+	element. The second offer has the label, the icon, the executability and the effect of the original.
+	
+	The panel "Tickets" declares four commands:
+	- "New ticket" (toolbar, key F4) is offered again in the context menu of the table, and as "Create
+	the missing ticket" while the search finds no ticket. The key belongs to the button of the toolbar
+	alone.
+	- "Close" (toolbar) needs an open ticket: without a selection and for a closed ticket, it is disabled.
+	Its second button "Done, close it" in the panel "Selected ticket" follows it at any time.
+	- "Attach files" (toolbar) is an upload command: its second button opens the file chooser as well, and
+	the name of each file is shown in a snackbar.
+	- "Count open tickets" has the placement NONE and thus no button of its own. The panel "Selected
+	ticket" offers it in its toolbar, with placement="TOOLBAR" at the reference.
+	
+	What to try: type "xyz" into the search field, so that no ticket is left. Select an open ticket and
+	close it with either button, both are disabled then.
+-->
+<view>
+	<channels>
+		<channel name="ticket"
+			type="demo.tickets:Ticket"
+		/>
+		<channel name="searched"/>
+	</channels>
+	<panel with-inset="true">
+		<title>
+			<en>Tickets</en>
+			<de>Tickets</de>
+		</title>
+		<commands>
+			<generic-command key="F4"
+				image="css:bi bi-plus-lg"
+				name="createTicket"
+				placement="TOOLBAR"
+			>
+				<label>
+					<en>New ticket</en>
+					<de>Neues Ticket</de>
+				</label>
+				<create-transient type="demo.tickets:Ticket">
+					<with-result>
+						<open-dialog
+							bind-input-to="model"
+							dialog-view="tickets-create.view.xml"
+						>
+							<bind
+								channel="selection"
+								to="ticket"
+							/>
+						</open-dialog>
+					</with-result>
+				</create-transient>
+			</generic-command>
+			<generic-command name="closeTicket"
+				image="css:bi bi-check2-circle"
+				inputs="ticket"
+				placement="TOOLBAR"
+			>
+				<label>
+					<en>Close</en>
+					<de>Schließen</de>
+				</label>
+				<executability>
+					<null-input-disabled/>
+					<disabled-if expr="if($ticket.get(`demo.tickets:Ticket#status`) == `demo.tickets:TicketStatus#closed`, #('The ticket is closed already.'@en, 'Das Ticket ist bereits geschlossen.'@de), null)"/>
+				</executability>
+				<with-transaction>
+					<commitMessage>
+						<en>Closed ticket {0}.</en>
+						<de>Ticket {0} geschlossen.</de>
+					</commitMessage>
+					<execute-script function="$ticket.set(`demo.tickets:Ticket#status`, `demo.tickets:TicketStatus#closed`)"/>
+				</with-transaction>
+			</generic-command>
+			<upload-command name="attachFiles"
+				image="css:bi bi-paperclip"
+				inputs="ticket"
+				placement="TOOLBAR"
+			>
+				<label>
+					<en>Attach files</en>
+					<de>Dateien anhängen</de>
+				</label>
+				<executability>
+					<null-input-disabled/>
+				</executability>
+				<notify expr="#('Received &quot;{0}&quot; for {1}.'@en, '„{0}“ für {1} erhalten.'@de).fill($file, $ticket)"/>
+			</upload-command>
+			<generic-command name="countOpen"
+				image="css:bi bi-123"
+				placement="NONE"
+			>
+				<label>
+					<en>Count open tickets</en>
+					<de>Offene Tickets zählen</de>
+				</label>
+				<notify expr="#('Tickets not closed: {0}'@en, 'Nicht geschlossene Tickets: {0}'@de).fill(all(`demo.tickets:Ticket`).filter(t -> $t.get(`demo.tickets:Ticket#status`) != `demo.tickets:TicketStatus#closed`).size())"/>
+			</generic-command>
+		</commands>
+
+		<value-input
+			type="tl.core:String"
+			value="searched"
+		>
+			<label>
+				<en>Search by name</en>
+				<de>Suche nach Name</de>
+			</label>
+		</value-input>
+		<visible-if
+			expr="all(`demo.tickets:Ticket`).filter(t -> $searched == null || $t.get(`demo.tickets:Ticket#name`).toLowerCase().stringContains($searched.toLowerCase())).isEmpty()"
+			input="searched"
+			observed-types="demo.tickets:Ticket"
+		>
+			<stack align="start">
+				<text>
+					<label>
+						<en>There is no such ticket yet.</en>
+						<de>Ein solches Ticket gibt es noch nicht.</de>
+					</label>
+				</text>
+				<button>
+					<command-ref name="createTicket">
+						<label>
+							<en>Create the missing ticket</en>
+							<de>Fehlendes Ticket anlegen</de>
+						</label>
+					</command-ref>
+				</button>
+			</stack>
+		</visible-if>
+		<context-menu>
+			<commands>
+				<command-ref name="createTicket"
+					placement="CONTEXT_MENU"
+				/>
+			</commands>
+			<table
+				observed-types="demo.tickets:Ticket"
+				selection="ticket"
+				types="demo.tickets:Ticket"
+			>
+				<columns>
+					<column attribute="name"/>
+					<column attribute="status"/>
+				</columns>
+				<inputs>
+					<input channel="searched"/>
+				</inputs>
+				<rows>all(`demo.tickets:Ticket`).filter(t -&gt; $searched == null || $t.get(`demo.tickets:Ticket#name`).toLowerCase().stringContains($searched.toLowerCase()))</rows>
+			</table>
+		</context-menu>
+		<panel with-inset="true">
+			<title>
+				<en>Selected ticket</en>
+				<de>Ausgewähltes Ticket</de>
+			</title>
+			<commands>
+				<command-ref name="countOpen"
+					placement="TOOLBAR"
+				/>
+			</commands>
+			<text input="ticket"/>
+			<stack direction="row">
+				<button>
+					<command-ref name="closeTicket">
+						<label>
+							<en>Done, close it</en>
+							<de>Erledigt, schließen</de>
+						</label>
+					</command-ref>
+				</button>
+				<button>
+					<command-ref name="attachFiles"/>
+				</button>
+			</stack>
+		</panel>
+	</panel>
+</view>

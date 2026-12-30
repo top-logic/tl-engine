@@ -276,7 +276,7 @@ public class AccordionElement implements UIElement {
 			List<ViewCommandModel> models =
 				ViewCommands.buildCommandModels(sectionContext, entry._commands(), entry._commandConfigs());
 			commandModels.addAll(models);
-			CommandScope scope = new CommandScope(models);
+			CommandScope scope = new CommandScope(sectionContext.getScope(CommandScope.class), models);
 			ViewContext contentContext = sectionContext.withScope(CommandScope.class, scope);
 			ReactControl actions =
 				ToolbarBuilder.buildLive(context, scope, HEADER_PLACEMENTS, CommandCliqueService.getInstance(),

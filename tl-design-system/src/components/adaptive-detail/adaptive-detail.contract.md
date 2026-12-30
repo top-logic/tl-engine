@@ -17,7 +17,9 @@ schon trägt, behält ihn. Nie steht der Fokus nach dem Öffnen auf einem Befehl
 
 Mit dem Weg zurück verschwindet, was den Fokus trug: der Link, oder der Knopf des Befehls, der das Objekt gelöscht hat.
 Der Fokus geht dann an das Element der Auswahl, das ihn zuletzt hatte (nicht in ein Eingabefeld, das die Tastatur des
-Telefons öffnete), sonst an die Region der Auswahl. Einen Fokus, den der Benutzer inzwischen woanders hat, lässt die
+Telefons öffnete), sonst an ihre Tabelle oder ihren Baum, sonst an das erste, was ihn nimmt und weder Befehl noch
+Eingabefeld ist, und nur ohne all das an die Region der Auswahl. Ebenso, wenn sich der Detail-Drawer über der Auswahl
+schließt und das, wovon er aufging, fehlt oder die Seite schon mit offenem Drawer gezeigt wurde. Einen Fokus, den der Benutzer inzwischen woanders hat, lässt die
 Anzeige dort. Bleibt der Link stehen, weil darüber noch eine Ebene liegt, gilt dasselbe für den Weg zurück in die
 verschachtelte Auswahl. Über einem offenen Dialog wartet sie, bis er geschlossen ist.
 
@@ -38,7 +40,8 @@ verschachtelte Auswahl. Über einem offenen Dialog wartet sie, bis er geschlosse
 Die Leiste gibt es nur in der kompakten Anzeige. Dort ist sie so hoch wie der Link: `--tl-size-8` und die Linie unten.
 
 Den Fokusring liefert `base.css` über `:focus-visible`; am Link zurück liegt er innen (`outline-offset`
-−`--tl-focus-offset`), weil der Link bis an den oberen Rand des Behälters reicht und der Behälter schneidet.
+−`--tl-focus-offset`), weil der Link bis an den oberen Rand des Behälters reicht und der Behälter schneidet. Trägt die
+Region der Auswahl den Fokus, liegt ihr Ring innen am `::after` von `tl-adaptive-detail__content`, über ihrem Inhalt (`--tl-layer-sticky`).
 
 ## Attribute
 

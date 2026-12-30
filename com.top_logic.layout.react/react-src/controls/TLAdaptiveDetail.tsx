@@ -1,4 +1,4 @@
-import { React, useTLState, useTLCommand, useI18N, TLChild, rootClassName, ThemeIcon, ICON_PREVIOUS, FillGate, stateAttr, focusIfLost, isEditorTarget } from 'tl-react-bridge';
+import { React, useTLState, useTLCommand, useI18N, TLChild, rootClassName, ThemeIcon, ICON_PREVIOUS, FillGate, stateAttr, focusIfLost, isEditorTarget, tabStops } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import { buttonClassName } from './button/buttonClassName';
 import { focusPressedInBar } from './barFocus';
@@ -20,6 +20,19 @@ interface Crumb {
  * own.
  */
 const BackLinkContext = createContext<() => HTMLElement | null>(() => null);
+
+/** The elements showing the objects of a list, which the arrow keys work in: a table, a tree, a card grid. */
+const LIST_SELECTOR = ['grid', 'treegrid', 'tree', 'listbox'].map(role => `[role="${role}"]`).join(',');
+
+/**
+ * The element in the region of a list where the keyboard continues: its table or tree, otherwise the first stop of the
+ * Tab key that is neither a command of a toolbar nor an input, which would open the keyboard of a phone over the list;
+ * `null` for none.
+ */
+function focusInList(pane: HTMLElement): HTMLElement | null {
+  const stops = tabStops(pane).filter(stop => !isEditorTarget(stop) && !stop.closest('[role="toolbar"]'));
+  return stops.find(stop => stop.closest(LIST_SELECTOR)) ?? stops[0] ?? null;
+}
 
 /** The ID of the given child control, empty for none. */
 function idOf(control: unknown): string {
@@ -124,12 +137,17 @@ const TLAdaptiveDetail: React.FC<TLCellProps> = ({ controlId }) => {
   const contentId = idOf(content);
   const parkedId = idOf(parked);
 
-  /** The element in the displayed list taking the focus, the region of the list if none had it. */
+  /**
+   * The element in the displayed list taking the focus: the one that had it last, otherwise the table or tree (see
+   * {@link focusInList}), and the region of the list if it has nothing that takes the focus.
+   */
   const focusInContent = useCallback((): HTMLElement | null => {
     const pane = contentRef.current?.querySelector<HTMLElement>(':scope > .tl-adaptive-detail__pane') ?? null;
     const last = lastFocusedRef.current.get(contentId);
     // Not into an input: that would open the keyboard of a phone over the list.
     if (last?.isConnected && !isEditorTarget(last)) return last;
+    const target = pane && focusInList(pane);
+    if (target) return target;
     if (pane && !pane.hasAttribute('tabindex')) pane.setAttribute('tabindex', '-1');
     return pane;
   }, [contentId]);

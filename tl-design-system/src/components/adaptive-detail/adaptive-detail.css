@@ -67,9 +67,19 @@
   overflow: auto;
 }
 
-/* Zurück aus dem Detail kann die Region der Auswahl den Fokus tragen; ihr Ring liegt innen, weil der Inhalt schneidet. */
+/* Zurück aus dem Detail trägt die Region der Auswahl den Fokus, wenn nichts in ihr ihn nehmen kann. Ihr Ring liegt innen,
+   weil der Inhalt schneidet, und am ::after des Inhalts, einer Fläche über der Region (die Regel steht in base.css): den
+   eigenen Umriss der Region decken positionierte Teile darin, etwa die haftenden Zellen einer Tabelle. */
 .tl-adaptive-detail__pane:focus-visible {
   outline-offset: calc(-1 * var(--tl-focus-offset));
+}
+.tl-adaptive-detail__content:has(> .tl-adaptive-detail__pane:focus-visible)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: var(--tl-layer-sticky);
+  outline-offset: calc(-1 * var(--tl-focus-offset));
+  pointer-events: none;
 }
 
 .tl-adaptive-detail__pane[data-tl-state~="covered"] {

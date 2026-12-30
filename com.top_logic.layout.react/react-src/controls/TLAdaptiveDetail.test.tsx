@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 
 /**
@@ -65,9 +65,10 @@ const List: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState();
   return (
     <div id={controlId}>
-      <input className="test-search" />
-      <div className="test-grid" tabIndex={0} />
       {state.command ? <TLChild control={state.command} /> : null}
+      <input className="test-search" />
+      {state.link ? <a className="test-link" href="#x">Link</a> : null}
+      {state.grid === false ? null : <div className="test-grid" role={(state.role as string) ?? 'grid'} tabIndex={0} />}
     </div>
   );
 };
@@ -387,6 +388,14 @@ describe('the commands in the bar of the compact drill-in', () => {
 });
 
 describe('the focus after the way back', () => {
+  beforeEach(() => {
+    // jsdom lays nothing out, so that no element would be visible.
+    vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([new DOMRect()] as unknown as DOMRectList);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   const grid = () => document.querySelector<HTMLElement>('.test-grid')!;
 
   /** Shows the list, puts the focus into it, and shows the detail of a selected object. */
@@ -407,14 +416,43 @@ describe('the focus after the way back', () => {
     expect(document.activeElement).toBe(grid());
   });
 
-  it('is on the region of the list, not in an input', () => {
+  it('is in the grid of the list, not in an input', () => {
     drillIn('.test-search');
     act(() => document.querySelector<HTMLElement>('.tl-adaptive-detail__back')!.focus());
 
     act(() => sse.deliver(DETAIL_ID, BACK));
 
+    expect(document.activeElement).toBe(grid());
+  });
+
+  it.each(['grid', 'treegrid', 'tree'])('is in the %s of the list when the page was shown with the drawer open', (role) => {
+    closeDrawerShownOpen({ role, link: true, command: toolbar([button('new', 'New')]) });
+
+    expect(document.activeElement).toBe(grid());
+  });
+
+  it('is on what else takes it in a list without a grid, neither a command nor an input', () => {
+    closeDrawerShownOpen({ grid: false, link: true, command: toolbar([button('new', 'New')]) });
+
+    expect(document.activeElement).toBe(document.querySelector('.test-link'));
+  });
+
+  it('is on the region of a list that has nothing to take it', () => {
+    closeDrawerShownOpen({ grid: false, command: toolbar([button('new', 'New')]) });
+
     expect(document.activeElement).toBe(paneOf('selector'));
   });
+
+  /** Shows the page with the drawer open over a list of the given state, and closes the drawer. */
+  function closeDrawerShownOpen(listState: Record<string, unknown>): void {
+    mountDetail({
+      content: { controlId: 'selector', module: 'AdaptiveTestList', state: listState },
+      parked: null,
+      overlay: { controlId: 'drawer', module: 'TLDrawer', state: { open: true, title: 'Ticket 1', anchor: 'container' } },
+      breadcrumb: null,
+    });
+    act(() => sse.deliver('drawer', { open: false }));
+  }
 
   it('stays where the user has put it meanwhile', () => {
     const elsewhere = document.body.appendChild(document.createElement('button'));
@@ -457,7 +495,7 @@ describe('the focus after the way back', () => {
     row.remove();
     act(() => sse.deliver('drawer', { open: false, toolbar: null }));
 
-    expect(document.activeElement).toBe(paneOf('selector'));
+    expect(document.activeElement).toBe(grid());
   });
 
   it('is in the list of the level before, when the link back stays for the levels above', () => {

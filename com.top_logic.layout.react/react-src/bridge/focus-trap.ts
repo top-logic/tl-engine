@@ -117,7 +117,7 @@ function sameRadioGroup(a: Element | null, b: Element): boolean {
  * order. Of the items sharing a roving tab stop only the one holding it is a stop, and so is the
  * checked button of a radio group.
  */
-function tabStops(root: ParentNode): HTMLElement[] {
+export function tabStops(root: ParentNode): HTMLElement[] {
   const stops = Array.from(root.querySelectorAll<HTMLElement>(TAB_STOP_CANDIDATE)).filter(el =>
     (el.tabIndex >= 0 || (!el.hasAttribute('tabindex') && el.matches(EDITING_HOST)))
     && el.getClientRects().length > 0

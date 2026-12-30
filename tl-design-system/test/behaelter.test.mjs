@@ -348,6 +348,10 @@ test('AdaptiveDetail: der Inhalt darf unter seinen Inhalt schrumpfen, die Breadc
   assert.match(parked, /position:\s*absolute/);
   assert.match(decl('adaptive-detail', '.tl-adaptive-detail__content'), /position:\s*relative/);
   assert.doesNotMatch(parked, /display:\s*none/);
+  // Der Ring der Region liegt über ihrem Inhalt: positionierte Zellen einer Tabelle deckten einen eigenen Umriss.
+  const ring = '.tl-adaptive-detail__content:has(> .tl-adaptive-detail__pane:focus-visible)::after';
+  assert.match(decl('adaptive-detail', ring), /z-index:\s*var\(--tl-layer-sticky\)/);
+  assert.match(decl('adaptive-detail', ring), /pointer-events:\s*none/);
   assert.match(decl('breadcrumb', '.tl-breadcrumb'), /min-width:\s*0/);
   assert.match(decl('breadcrumb', '.tl-breadcrumb__list'), /min-width:\s*0/);
   assert.doesNotMatch(decl('breadcrumb', '.tl-breadcrumb__list'), /flex-wrap:\s*wrap/);

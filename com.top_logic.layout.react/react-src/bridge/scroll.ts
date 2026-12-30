@@ -56,16 +56,14 @@ export function scrollToAnchor(key: string): void {
   });
 }
 
-/**
- * The nearest ancestor of the given element that scrolls its content vertically, null if none does.
- *
- * An ancestor counts while it is a scroll container (overflow `auto` or `scroll`) whose content is
- * taller than its box; a box that could scroll but currently has nothing to scroll is passed over.
- */
-export function scrollingAncestor(element: HTMLElement): HTMLElement | null {
+/** An axis content is scrolled along: `y` vertically, `x` sideways. */
+export type ScrollAxis = 'x' | 'y';
+
+/** The nearest ancestor of the given element for which the condition on its vertical overflow holds. */
+function verticalScroller(element: HTMLElement, accepts: (parent: HTMLElement) => boolean): HTMLElement | null {
   for (let parent = element.parentElement; parent; parent = parent.parentElement) {
     const overflow = getComputedStyle(parent).overflowY;
-    if ((overflow === 'auto' || overflow === 'scroll') && parent.scrollHeight > parent.clientHeight) {
+    if ((overflow === 'auto' || overflow === 'scroll') && accepts(parent)) {
       return parent;
     }
   }
@@ -73,17 +71,55 @@ export function scrollingAncestor(element: HTMLElement): HTMLElement | null {
 }
 
 /**
- * Scrolls the given box vertically so that the element inside is visible, by as little as needed.
+ * The nearest ancestor of the given element that scrolls its content vertically, null if none does.
+ *
+ * An ancestor counts while it is a scroll container (overflow `auto` or `scroll`) whose content is
+ * taller than its box; a box that could scroll but currently has nothing to scroll is passed over.
+ */
+export function scrollingAncestor(element: HTMLElement): HTMLElement | null {
+  return verticalScroller(element, parent => parent.scrollHeight > parent.clientHeight);
+}
+
+/**
+ * The nearest ancestor of the given element that scrolls its content vertically when it does not fit, whether or not it
+ * fits at the moment; null if there is none.
+ */
+export function scrollBox(element: HTMLElement): HTMLElement | null {
+  return verticalScroller(element, () => true);
+}
+
+/** Whether the element cuts off what does not fit along the axis, without letting the user scroll there. */
+export function isOverflowHidden(element: Element, axis: ScrollAxis): boolean {
+  const style = getComputedStyle(element);
+  const overflow = axis === 'y' ? style.overflowY : style.overflowX;
+  return overflow === 'hidden' || overflow === 'clip';
+}
+
+/**
+ * Scrolls the given box so that the element inside is visible, by as little as needed, keeping the scroll padding of
+ * the box.
  *
  * Only the box itself is scrolled, where `Element.scrollIntoView` would scroll every box around it as well.
  */
-export function revealInBox(box: HTMLElement, element: Element): void {
+export function revealInBox(box: HTMLElement, element: Element, axis: ScrollAxis = 'y'): void {
   const place = element.getBoundingClientRect();
-  const origin = box.getBoundingClientRect().top + box.clientTop - box.scrollTop;
+  const boxPlace = box.getBoundingClientRect();
+  const style = getComputedStyle(box);
+  const [start, end, origin, scrollStart, clientWidth, scrollWidth, before, after] = axis === 'y'
+    ? [place.top, place.bottom, boxPlace.top + box.clientTop, box.scrollTop, box.clientHeight, box.scrollHeight,
+      style.scrollPaddingTop, style.scrollPaddingBottom]
+    : [place.left, place.right, boxPlace.left + box.clientLeft, box.scrollLeft, box.clientWidth, box.scrollWidth,
+      style.scrollPaddingLeft, style.scrollPaddingRight];
   const offset = revealScrollStart(
-    { scrollStart: box.scrollTop, clientWidth: box.clientHeight, scrollWidth: box.scrollHeight },
-    { start: place.top - origin, end: place.bottom - origin });
-  if (offset !== box.scrollTop) {
+    { scrollStart, clientWidth, scrollWidth },
+    { start: start - origin + scrollStart, end: end - origin + scrollStart },
+    { start: parseFloat(before) || 0, end: parseFloat(after) || 0 });
+  if (offset === scrollStart) {
+    return;
+  }
+  if (axis === 'y') {
     box.scrollTop = offset;
+  } else {
+    box.scrollLeft = offset;
   }
 }

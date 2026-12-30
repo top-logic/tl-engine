@@ -9,7 +9,7 @@ sie hat keine eigene Knopfregel. Trenner sind `tl-divider--vertical`.
 
 Leser auch: `TLCalendar` — die Leiste des Kalenders ist ein `tl-toolbar` mit `tl-calendar__toolbar`; darin
 Heute, zurück, vor als Part `Button`, der Titel `tl-calendar__title` und die Ansichtswahl `tl-segmented`
-(`calendar.contract.md`, `choice.contract.md`).
+in `tl-calendar__actions` (`calendar.contract.md`, `choice.contract.md`).
 
 ## Zustand
 
@@ -32,7 +32,13 @@ Die Toolbar hat keine eigene Tastenbelegung: jeder Knopf liegt in der Tab-Reihen
 des Dokuments; der Überlauf-Trigger ist der letzte (oder erste) Knopf. Das Überlauf-Menü
 folgt `menu.contract.md`. Sperrt oder entfernt sich der fokussierte Befehl selbst, nimmt die Toolbar den Fokus
 (`tabindex="-1"`, bis neben die Knöpfe gedrückt wird, ohne dass sie ihn hat), nie ein Nachbar: `Tab` geht
-dort weiter, und ein Dialog gibt ihn ihr zurück. Wer den Fokus sonst bewegt, hat Vorrang.
+dort weiter, und ein Dialog gibt ihn ihr zurück. Wer den Fokus sonst bewegt, hat Vorrang. Geht mit dem letzten Befehl
+die Toolbar selbst, nimmt ihn auf dieselbe Weise die Leiste um sie: die App-Bar, die Titel- oder Knopfleiste eines
+Panels oder Fensters, die Kopfzeile eines Accordion-Abschnitts, die Toolbar des Texteditors; in der Leiste des
+AdaptiveDetail ist es der Link zurück, im Kopf des Drawers der Schließen-Knopf (`useBarFocus`). Ist die Leiste mit
+verschwunden, nimmt ihn ihr Panel oder Fenster. Das gilt auch für den Auslöser eines offenen Menüs, der mit dem letzten
+Eintrag verschwindet (`useBarFocusOfTrigger`). Das Element trägt dabei `data-tl-takes-focus`, und sein Fokusring liegt
+innen (`outline-offset` −`--tl-focus-offset`), weil eine Leiste bis an den Rand reicht.
 
 | Taste | Wirkung |
 |---|---|

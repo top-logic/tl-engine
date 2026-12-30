@@ -51,7 +51,7 @@
               <goal>npm</goal>
             </goals>
             <configuration>
-              <arguments>install</arguments>
+              <arguments>${tl.npm.install}</arguments>
             </configuration>
           </execution>
 

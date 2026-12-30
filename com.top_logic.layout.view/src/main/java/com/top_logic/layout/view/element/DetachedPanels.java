@@ -6,7 +6,9 @@
 package com.top_logic.layout.view.element;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.basic.ThemeImage;
@@ -34,7 +36,8 @@ import com.top_logic.util.Resources;
  * {@link PanelElement.Config#getDetachable() detachable} panel offers to open in a window of its
  * own only where it finds one. While panels are detached, the shell's app bar offers
  * a button with their number, whose menu lists them: an entry brings the window of a panel to the
- * front, or the panel back to its place.
+ * front, or the panel back to its place. An entry vanishes from the open menu when its panel is back,
+ * and the menu closes with the last one.
  * </p>
  *
  * <p>
@@ -110,6 +113,16 @@ public class DetachedPanels {
 			_commandScope.removeCommand(_command);
 		}
 		_command.fireStateChanged();
+		_command.updateMenu();
+	}
+
+	/**
+	 * Shows the new title of the given panel in the open menu.
+	 */
+	void titleChanged(ViewDetachment panel) {
+		if (_detached.contains(panel)) {
+			_command.updateMenu();
+		}
 	}
 
 	/**
@@ -123,6 +136,9 @@ public class DetachedPanels {
 		 * The ID of the button last created for this command, at which the menu opens.
 		 */
 		private String _anchorId;
+
+		/** The commands of the open menu, each with the panel it acts on; empty while none is open. */
+		private Map<SimpleCommandModel, ViewDetachment> _entries = Map.of();
 
 		@Override
 		public String getName() {
@@ -187,15 +203,23 @@ public class DetachedPanels {
 			if (opener == null || _detached.isEmpty()) {
 				return;
 			}
-			List<CommandModel> focus = new ArrayList<>();
-			List<CommandModel> dock = new ArrayList<>();
+			List<SimpleCommandModel> focus = new ArrayList<>();
+			List<SimpleCommandModel> dock = new ArrayList<>();
+			Map<SimpleCommandModel, ViewDetachment> entries = new LinkedHashMap<>();
 			int n = 0;
 			for (ViewDetachment panel : _detached) {
 				String title = panel.getTitle();
-				focus.add(SimpleCommandModel.create("focus" + n, title, ctx -> panel.focus())
-					.setImage(FOCUS_ICON));
-				dock.add(SimpleCommandModel.create("dock" + n, title, ctx -> panel.dock())
-					.setImage(DOCK_ICON));
+				SimpleCommandModel focusEntry =
+					SimpleCommandModel.create("focus" + n, title, ctx -> panel.focus())
+						.setVisible(() -> _detached.contains(panel))
+						.setImage(FOCUS_ICON);
+				SimpleCommandModel dockEntry = SimpleCommandModel.create("dock" + n, title, ctx -> panel.dock())
+					.setVisible(() -> _detached.contains(panel))
+					.setImage(DOCK_ICON);
+				focus.add(focusEntry);
+				dock.add(dockEntry);
+				entries.put(focusEntry, panel);
+				entries.put(dockEntry, panel);
 				n++;
 			}
 			List<ContextMenuOpener.Targeted> contributions = List.of(
@@ -205,7 +229,22 @@ public class DetachedPanels {
 				new ContextMenuOpener.Targeted(new ContextMenuContribution(target -> {
 					// The entries act on their panel, not on a target.
 				}, dock, label(I18NConstants.DETACHED_PANELS_DOCK)), null));
-			opener.open(_anchorId, contributions, null);
+			if (opener.open(_anchorId, contributions, () -> _entries = Map.of())) {
+				_entries = entries;
+			}
+		}
+
+		/**
+		 * Brings the open menu in line with the panels: an entry shows the current title of its panel,
+		 * the entries of a panel that is back in its place vanish.
+		 */
+		void updateMenu() {
+			_entries.forEach((entry, panel) -> {
+				if (_detached.contains(panel)) {
+					entry.setLabel(panel.getTitle());
+				}
+				entry.fireStateChanged();
+			});
 		}
 
 		private String label(ResKey key) {

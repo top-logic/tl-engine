@@ -1,4 +1,4 @@
-import { React, useTLState, useTLCommand, useI18N, rootClassName, ThemeIcon } from 'tl-react-bridge';
+import { React, useTLState, useTLCommand, useI18N, rootClassName, ThemeIcon, wayBackProps } from 'tl-react-bridge';
 import type { TLCellProps, BreadcrumbStateJson } from 'tl-react-bridge';
 import { buttonClassName } from './button/buttonClassName';
 
@@ -32,7 +32,8 @@ interface BreadcrumbEntry {
  *
  * In compact display (a phone) the trail shows only the way back: the link to the parent entry, led by a back glyph
  * inside it and at least a touch target large (breadcrumb.css). The glyph is rendered in every display and shown only
- * there.
+ * there. Without a parent entry the trail shows nothing then, which the design system reads from the mark of
+ * {@link wayBackProps}.
  */
 const Breadcrumb: React.FC<{
   id?: string;
@@ -41,7 +42,7 @@ const Breadcrumb: React.FC<{
   items: BreadcrumbEntry[];
   onNavigate: (id: string) => void;
 }> = ({ id, className, label, items, onNavigate }) => (
-  <nav id={id} className={className} aria-label={label}>
+  <nav id={id} className={className} aria-label={label} {...wayBackProps(items.length)}>
     <ol className="tl-breadcrumb__list">
       {items.map((item, index) => {
         const isLast = index === items.length - 1;

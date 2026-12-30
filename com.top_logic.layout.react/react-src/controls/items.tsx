@@ -1,8 +1,9 @@
-import { React, TLChild, useTLCommand, activationProps, stateAttr, ActivationButton, ActivationOpenButton } from 'tl-react-bridge';
+import { React, TLChild, useTLCommand, activationProps, stateAttr, ActivationButton, ActivationOpenButton, KEYBOARD_ENTRY_ATTR, keyboardEntryProps } from 'tl-react-bridge';
 import type { ActivationAction, ActivationProps } from 'tl-react-bridge';
 import { useRovingFocus } from './useRovingFocus';
 import { useOptionSelection } from './option-selection';
 import type { OptionProps } from './option-selection';
+import { ownScrollBox, useRevealSelected } from './revealSelected';
 
 /**
  * Rendering of the children of a container that repeats them, and the selection among them.
@@ -105,6 +106,12 @@ const ARG_RANGE = 'range';
 /** Selects the item wrappers of a selectable container, evaluated on the container. */
 const OPTION_SELECTOR = ':scope > [role="option"]';
 
+/** Selects the selected items of a selectable container, evaluated on the container. */
+const SELECTED_OPTION = OPTION_SELECTOR + '[aria-selected="true"]';
+
+/** The element whose selection is shown, in a container without one. */
+const NO_SELECTION: React.RefObject<HTMLElement | null> = { current: null };
+
 /**
  * The wrapper a container puts around each child for a layout of its own, independent of the
  * configured item class - e.g. a column of a column layout.
@@ -120,6 +127,7 @@ export interface ItemWrapper {
 /** Attributes and handlers a container spreads onto its root element. */
 export interface ItemsContainerProps {
   ref: React.RefObject<HTMLDivElement | null>;
+  [KEYBOARD_ENTRY_ATTR]?: '';
   role?: string;
   'aria-multiselectable'?: boolean;
   onKeyDown?: (event: React.KeyboardEvent) => void;
@@ -172,6 +180,10 @@ export function useItems(state: Record<string, unknown>, wrapper?: ItemWrapper):
 
   const selection = useOptionSelection(containerRef, select, selectable && multiSelect);
 
+  // The container does not scroll its items: the box around it does, where it holds nothing else.
+  const revealed = React.useMemo(() => ({}), [state.children, selectedKeys]);
+  useRevealSelected(selectable ? containerRef : NO_SELECTION, revealed, { selected: SELECTED_OPTION, outermost: ownScrollBox });
+
   const itemActions = state[STATE_ITEM_ACTIONS] as (ActivationAction | null)[] | undefined;
   const activationButton = state[STATE_ACTIVATION_BUTTON] !== false;
   const activate = React.useCallback(
@@ -199,7 +211,7 @@ export function useItems(state: Record<string, unknown>, wrapper?: ItemWrapper):
         </div>
       );
     });
-    return { containerProps: { ref: containerRef }, content };
+    return { containerProps: { ref: containerRef, ...keyboardEntryProps() }, content };
   }
 
   if (!selectable) {
@@ -246,6 +258,7 @@ export function useItems(state: Record<string, unknown>, wrapper?: ItemWrapper):
   return {
     containerProps: {
       ref: containerRef,
+      ...keyboardEntryProps(),
       role: 'listbox',
       'aria-multiselectable': multiSelect || undefined,
       onKeyDown: roving.onKeyDown,

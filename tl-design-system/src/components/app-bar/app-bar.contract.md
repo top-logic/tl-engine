@@ -39,8 +39,9 @@ Keine eigenen; die Kinder senden ihre.
   ohne Beitrag oder der Platz des Menüknopfs auf einem breiten Bildschirm; kompakt auch eine Breadcrumb ohne Stufe vor
   der aktuellen Seite. Ohne Kinder, die etwas zeigen, hält der Titel sein Minimum gegen niemanden und kürzt mit
   Ellipse auf den Platz, den die Leiste hat: das Ende steht ganz in der Leiste, innerhalb ihres Innenabstands.
-- Der Titel ist lesbar oder nicht zu sehen: bleibt ihm weniger als `--tl-size-app-bar-title-readable` und wird er
-  gekürzt, verbirgt das Control ihn visuell (`data-tl-state="hidden"` am `h1`, er bleibt die Überschrift für
+- Der Titel ist lesbar oder nicht zu sehen: lesbar ist er, wenn sein erstes Wort ganz dasteht, mindestens aber
+  `--tl-size-app-bar-title-readable` breit; bei einem langen Wort genügt `--tl-size-app-bar-title-min`. Bleibt ihm weniger
+  und wird er gekürzt, verbirgt das Control ihn visuell (`data-tl-state="hidden"` am `h1`, er bleibt die Überschrift für
   Screenreader) und gibt seinen Platz ganz ab. Es zeigt ihn wieder, sobald der Platz neben den übrigen Bereichen
   reicht, gemessen an deren Minimum (Kinder mit ihrer Basis), nicht an dem, was sie im frei gewordenen Platz
   einnehmen.
@@ -59,7 +60,7 @@ Keine eigenen; die Kinder senden ihre.
 | Platz für das Überlaufmenü | Mindestbreite der Aktionen `--tl-size-control` |
 | Titel | Minimum `--tl-size-app-bar-title-min`, neben dem Sprung zurück, ohne Kinder, die etwas zeigen, keins |
 | Kinder (`__children`) | ihr Inhalt mindestens `--tl-size-app-bar-content-min` breit; was übersteht, schneidet die Hülle zur Seite ab, nie über die Aktionen und das Ende; ein Innenabstand von `--tl-focus-width` plus `--tl-focus-offset` hält den Fokusring eines Kinds sichtbar |
-| Ende im kompakten Bildschirm | die Labels der Knöpfe am Ende (`__trailing`) sind visuell verborgen (`--tl-size-hidden`) und bleiben deren Name |
+| Ende im kompakten Bildschirm | die Labels der Knöpfe am Ende (`__trailing`) sind visuell verborgen (`--tl-size-hidden`) und bleiben deren Name; ein Knopf ohne Bild vor dem Label behält es sichtbar |
 
 ## Attribute
 
@@ -70,7 +71,7 @@ Keine eigenen; die Kinder senden ihre.
 | `tl-app-bar__leading`, `tl-app-bar__children`, `tl-app-bar__trailing` | um die Kinder |
 | `tl-app-bar__title` | am `h1`, mit `tl-type-heading-sm` |
 | `tl-app-bar__actions` | um die Toolbar; mit `data-tl-overflow` an der Toolbar gibt sie zuerst nach |
-| `data-tl-state="hidden"` | am Titel, wenn der Platz für `--tl-size-app-bar-title-readable` fehlt: visuell verborgen, ohne Platz |
+| `data-tl-state="hidden"` | am Titel, wenn der Platz fehlt, ihn lesbar zu zeigen (siehe oben): visuell verborgen, ohne Platz |
 | `data-tl-state="clipped"` (mit `inert`) | an `__children`, wenn ihr Inhalt nicht mehr hineinpasst: verborgen, behält seinen Platz zum Messen |
 
 ## Konformität

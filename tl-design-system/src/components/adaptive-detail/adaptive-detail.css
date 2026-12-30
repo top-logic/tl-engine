@@ -1,5 +1,5 @@
 /* Responsives Master-Detail — Spec 2026-10-16 Welle 4c §7 (Q18). Den Wechsel zwischen Split, Auswahl mit Drawer und
-   Auswahl/Detail entscheidet der Server (DisplayClass der AppShell). Kompakt steht über dem Detail eine Leiste mit
+   Auswahl/Detail entscheidet der Server (DisplayClass des Fensters). Kompakt steht über dem Detail eine Leiste mit
    einem Link zurück zur vorigen Ebene; der ganze Pfad bräche auf einem Telefon um. Der Behälter ist der Anker des
    Detail-Drawers (tl-drawer--container) und beschneidet ihn mit clip: der geparkte Drawer lässt sich nie in Sicht
    scrollen, auch nicht durch Fokus. Der Inhalt ist eine begrenzte Region (tl-region): kompakt ist ein füllendes

@@ -10,6 +10,8 @@
   flex-direction: column;
   height: 100%;
   min-height: 0;
+  /* Die Leiste richtet sich nach der Breite des Kalenders. */
+  container: tl-calendar / inline-size;
   color: var(--tl-text-primary);
   background: var(--tl-surface-layer);
 }
@@ -24,32 +26,59 @@
   border-block-end: var(--tl-border-width-sm) solid var(--tl-border-separator);
 }
 
-/* Kompakt (ein Telefon) bricht die Leiste um: Heute, Zurück, Vor und das Anlegen in der ersten Zeile, der Titel in
-   einer Zeile für sich, darunter die Wahl der Ansicht. So breit wie der Kalender zeigen Titel und Wahl ihren ganzen
-   Text (ein Zeitraum wie „21. Dez. – 27. Dez. 2026“), statt sich einen schmalen Rest der Leiste zu teilen (#30940). Ist
-   auch die Zeile zu schmal, kürzt der Titel mit Ellipse und rollt die Wahl wie sonst (choice.css). */
-[data-tl-display~="compact"] .tl-calendar__toolbar {
+/* Die Leiste bricht nach der Breite des Kalenders um, nicht nach der des Fensters: ein Kalender neben einer anderen
+   Fläche ist auch in einem breiten Fenster schmal. Titel und Wahl der Ansicht zeigen ihren ganzen Text (ein Zeitraum
+   wie „21. Dez. – 27. Dez. 2026“), statt sich einen Rest der Leiste zu teilen (#30940): reicht eine Zeile nicht, gehen
+   die Wahl und das Anlegen zusammen in die nächste. */
+.tl-calendar__toolbar {
   flex-wrap: wrap;
-}
-[data-tl-display~="compact"] .tl-calendar__toolbar > .tl-calendar__title {
-  flex: 1 0 100%;
-  order: 1;
-}
-[data-tl-display~="compact"] .tl-calendar__toolbar > .tl-segmented {
-  flex: 1 0 100%;
-  order: 2;
-}
-[data-tl-display~="compact"] .tl-calendar__toolbar > .tl-toolbar__group:last-child:not(:first-child) {
-  margin-inline-start: auto;
 }
 
 .tl-calendar__title {
-  flex: 1;
-  min-width: 0;
+  flex: 1 0 auto;
+  max-width: 100%;
   text-align: center;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* Die Wahl der Ansicht und das Anlegen: eine Einheit beim Umbruch. In einer Zeile für sich steht das Anlegen am Ende. */
+.tl-calendar__actions {
+  flex: 0 1 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--tl-space-xs);
+  max-width: 100%;
+  margin-inline-start: auto;
+}
+.tl-calendar__actions[hidden] { display: none; }
+
+/* Ist auch eine Zeile für sich zu schmal, bricht die Wahl zwischen den Ansichten um: jede behält ihren Namen. */
+.tl-calendar__toolbar .tl-segmented {
+  flex-wrap: wrap;
+}
+
+/* So schmal wie ein Telefon passt das Anlegen nicht neben die Wahl: es steht bei Heute, Zurück und Vor in der ersten
+   Zeile, der Titel und die Wahl darunter je in einer Zeile für sich, so breit wie der Kalender. */
+@container tl-calendar (max-width: 26rem) {
+  .tl-calendar__actions {
+    display: contents;
+  }
+
+  .tl-calendar__title {
+    flex: 1 0 100%;
+    order: 1;
+  }
+
+  .tl-calendar__toolbar .tl-segmented {
+    flex: 1 0 100%;
+    order: 2;
+  }
+
+  .tl-calendar__actions > .tl-toolbar__group {
+    margin-inline-start: auto;
+  }
 }
 
 .tl-calendar__body {

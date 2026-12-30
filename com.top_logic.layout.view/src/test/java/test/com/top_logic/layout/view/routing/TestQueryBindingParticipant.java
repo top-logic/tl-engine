@@ -92,6 +92,53 @@ public class TestQueryBindingParticipant extends TestCase {
 	}
 
 	/**
+	 * Tests that a URL without the parameter takes back the value an earlier URL delivered, and
+	 * returns to the one the first of them replaced.
+	 */
+	public void testDeliveredValueIsGivenUp() {
+		ViewChannel channel = new DefaultViewChannel("filter");
+		channel.set("established");
+		QueryBindingParticipant participant = new QueryBindingParticipant("q", channel);
+
+		adopt(participant, Map.of("q", "first"));
+		assertEquals("first", channel.get());
+		adopt(participant, Map.of("q", "second"));
+		assertEquals("second", channel.get());
+		adopt(participant, Map.of("q", "second"));
+		assertEquals("A reload changes nothing.", "second", channel.get());
+
+		adopt(participant, Map.of("sort", "name"));
+		assertEquals("established", channel.get());
+
+		adopt(participant, Map.of("q", "third"));
+		adopt(participant, Map.of());
+		assertEquals("established", channel.get());
+	}
+
+	/**
+	 * Tests that a value the user chose after opening a URL is no value of that URL, and stands when
+	 * a URL without the parameter follows.
+	 */
+	public void testChosenValueStands() {
+		ViewChannel channel = new DefaultViewChannel("filter");
+		QueryBindingParticipant participant = new QueryBindingParticipant("q", channel);
+
+		adopt(participant, Map.of("q", "delivered"));
+		channel.set("chosen");
+		adopt(participant, Map.of("q", "chosen"));
+		adopt(participant, Map.of());
+		assertEquals("chosen", channel.get());
+	}
+
+	/** What the route manager does for a URL with the given query. */
+	private static void adopt(QueryBindingParticipant participant, Map<String, String> query) {
+		if (!query.isEmpty()) {
+			participant.activateQuery(query);
+		}
+		participant.resetQuery(query);
+	}
+
+	/**
 	 * Tests that a change of the bound channel is reported to the listeners of the participant, so
 	 * that the address bar follows the value.
 	 */

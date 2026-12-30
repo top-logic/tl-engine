@@ -12,6 +12,7 @@ import java.util.function.Supplier;
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.common.ReactAlertControl;
+import com.top_logic.layout.react.control.layout.CollapsibleChild;
 import com.top_logic.layout.react.control.overlay.ReactSnackbarControl.Variant;
 import com.top_logic.layout.view.ViewBuildObserver;
 import com.top_logic.layout.view.ViewContext;
@@ -60,7 +61,7 @@ import com.top_logic.util.Resources;
  * is built when the guard is displayed again.
  * </p>
  */
-public class AccessGuardControl extends ReactContentSwapControl {
+public class AccessGuardControl extends ReactContentSwapControl implements CollapsibleChild {
 
 	private final UnitAccess _access;
 
@@ -73,6 +74,9 @@ public class AccessGuardControl extends ReactContentSwapControl {
 	private final ChannelObjectObserver _observer;
 
 	private Display _display;
+
+	/** @see #setCollapseContainer(CollapsibleChild.CollapseContainer) */
+	private CollapseContainer _collapseContainer;
 
 	/**
 	 * Creates a {@link AccessGuardControl}.
@@ -147,7 +151,27 @@ public class AccessGuardControl extends ReactContentSwapControl {
 			return;
 		}
 
+		if (_collapseContainer != null) {
+			// The new content starts in its place, not in a window of its own.
+			_collapseContainer.hidden(false);
+		}
 		exchangeContent(build(display), isHidden());
+		forwardCollapseContainer();
+	}
+
+	/**
+	 * Hands the given container on to the content.
+	 */
+	@Override
+	public void setCollapseContainer(CollapseContainer container) {
+		_collapseContainer = container;
+		forwardCollapseContainer();
+	}
+
+	private void forwardCollapseContainer() {
+		if (getContent() instanceof CollapsibleChild collapsible) {
+			collapsible.setCollapseContainer(_collapseContainer);
+		}
 	}
 
 	private Display decide() {

@@ -12,7 +12,7 @@ PROFILES="${RIG_PROFILES:-direct pass buffer-full buffer-16k gzip idle-30s deny-
 PROJECT="tlchat-sse-rig-$RIG_PROXY_PORT"
 mkdir -p "$OUT"
 
-[ -d "$RIG/node_modules/playwright-core" ] || (cd "$RIG" && npm install --silent)
+[ -d "$RIG/node_modules/playwright-core" ] || (cd "$RIG" && npm ci --silent)
 
 app_up() { curl -s -o /dev/null -m 5 "http://127.0.0.1:$RIG_APP_PORT/tl-ai-demo/"; }
 

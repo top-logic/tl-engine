@@ -6,10 +6,10 @@
 	of the person, in the same way as the card of the chat.
 	
 	The form edits a transient tl.ai.mcp:TokenEntry. It offers the servers at which the person has no
-	usable sign-in (mcpSignInServers, by what the person calls them, mcpSignInLabel) and preselects the
-	only one. Until a server is chosen, the form shows only this choice. The hint of the chosen server
-	(the derived attribute hint) shows only when the server has one, and the token field only for a
-	server whose sign-in takes a token (the dynamic visibility of both attributes).
+	usable sign-in (mcpSignInServers, by what the person calls them) and preselects the only one. Until
+	a server is chosen, the form shows only this choice. The hint of the chosen server (the derived
+	attribute hint) shows only when the server has one, and the token field only for a server whose
+	sign-in takes a token (the dynamic visibility of both attributes).
 	
 	For a server whose sign-in takes a token (mcpSignInTakesToken), the form takes the token in a
 	masked input that only the browser of the person fills (McpTokenInputControlProvider). Sign in
@@ -53,11 +53,9 @@
 				</label>
 			</text>
 			<field attribute="server">
-				<input-control class="com.top_logic.layout.view.form.SelectControlProvider">
-					<option-labels class="com.top_logic.model.search.providers.LabelProviderByExpression"
-						label="server -> mcpSignInLabel($server)"
-					/>
-				</input-control>
+				<input-control class="com.top_logic.layout.view.form.SelectControlProvider"
+					option-labels="com.top_logic.ai.core.mcp.McpSignInPage#label"
+				/>
 			</field>
 			<field
 				attribute="hint"

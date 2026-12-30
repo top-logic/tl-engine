@@ -111,7 +111,8 @@ function show({ controlId, module, state }: Child): void {
   });
   vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
     const body = JSON.parse(String(init?.body ?? '{}'));
-    if (body.command !== undefined) {
+    // A command without a control is one of the page: the report of its display class.
+    if (body.command !== undefined && body.controlId !== '') {
       sent.push({ controlId: body.controlId, command: body.command, args: body.arguments });
     }
     return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });

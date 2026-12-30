@@ -163,7 +163,7 @@ public class DeletePartsWithoutContainerProcessor
 			ModelDataCleanup cleanup = new ModelDataCleanup(context, log, connection);
 			int cnt = 0;
 			for (Entry<Long, List<TLID>> entry : toDelete.entrySet()) {
-				cleanup.deleteObjects(entry.getKey().longValue(), table, entry.getValue());
+				cleanup.deleteObjects(entry.getKey().longValue(), table.getName(), entry.getValue());
 				cnt += entry.getValue().size();
 			}
 			log.info("Deleted " + cnt + " parts of type '" + typeName + "' without a container from table '"

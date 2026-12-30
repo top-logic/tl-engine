@@ -212,15 +212,16 @@ class InlineReferenceMigration {
 	 *
 	 * @param branch
 	 *        The branch to change.
-	 * @param type
-	 *        The concrete table.
+	 * @param tableName
+	 *        The name of the concrete table.
 	 * @param column
 	 *        The name of the {@link InlineReference#getColumn() attribute with the referenced object}.
 	 * @param condition
 	 *        The condition on the rows to clear.
 	 * @return Whether the given column stores a reference.
 	 */
-	boolean clearColumn(long branch, MOClass type, String column, SQLExpression condition) throws SQLException {
+	boolean clearColumn(long branch, String tableName, String column, SQLExpression condition) throws SQLException {
+		MOClass type = (MOClass) repository().getType(tableName);
 		Set<String> attributes = new LinkedHashSet<>();
 		for (MetaObjectConfig table : tables()) {
 			if (!type.isSubtypeOf(repository().getTypeOrNull(table.getObjectName()))) {

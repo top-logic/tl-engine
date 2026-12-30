@@ -1,5 +1,5 @@
 ---
-description: Read before writing a data migration (*.migration.xml) of a module, making a module a migration module (<module> in the modules of MigrationService, WEB-INF/kbase/migration/<module>/), moving persistent types (tables, model classes) from one module to another or handing them over to an optional module, removing a module with persistent types from an application (<if-tables-undeclared> around <delete-class>, <delete-table>, <delete-module>), switching a table between versioned and unversioned, renaming a property or a reference or moving it to another type without losing its values (<update-property new-name>, <update-reference new-name>, the startup warning about a possible rename), deleting a property with its values (<delete-property>), changing the data type of a property with values (<convert-property-values>, PropertyValueConversion, ToBeDeleted_), replacing <historic-storage> by columns (<move-historic-reference-to-column>), deleting a reference or type whose values are stored in columns, making an attribute unique in an existing database (<merge-duplicate-objects> before the unique <mo_index> and <align-indexes>; <remove-duplicates> for duplicate links, <delete-objects>), or turning a reference from a part to its whole into a composition stored in a column of the part (<add-mo-reference>, <inline-composition-links part-reference>, <delete-parts-without-container>). Also explains the migration lock (migration.lock), the progress record (migration.progress), how an interrupted migration is resumed, and when the startup-actions of a migration run.
+description: Read before writing a data migration (*.migration.xml) of a module, making a module a migration module (<module> in the modules of MigrationService, WEB-INF/kbase/migration/<module>/), moving persistent types (tables, model classes) from one module to another or handing them over to an optional module, removing a module with persistent types from an application (<if-tables-undeclared> around <delete-class>, <delete-table>, <delete-module>), deleting the attribute values that an earlier migration left behind without their objects in FLEX_DATA and FLEX_BINARY (<delete-orphaned-attribute-values>), switching a table between versioned and unversioned, renaming a property or a reference or moving it to another type without losing its values (<update-property new-name>, <update-reference new-name>, the startup warning about a possible rename), deleting a property with its values (<delete-property>), changing the data type of a property with values (<convert-property-values>, PropertyValueConversion, ToBeDeleted_), replacing <historic-storage> by columns (<move-historic-reference-to-column>), deleting a reference or type whose values are stored in columns, making an attribute unique in an existing database (<merge-duplicate-objects> before the unique <mo_index> and <align-indexes>; <remove-duplicates> for duplicate links, <delete-objects>), or turning a reference from a part to its whole into a composition stored in a column of the part (<add-mo-reference>, <inline-composition-links part-reference>, <delete-parts-without-container>). Also explains the migration lock (migration.lock), the progress record (migration.progress), how an interrupted migration is resumed, and when the startup-actions of a migration run.
 order: 15
 ---
 
@@ -122,13 +122,30 @@ The engine does not remove the data of a module that an application no longer co
 
 Table, classes and model module are deleted in one migration, so that neither the recovery of the table nor the model upgrade reacts to the removed declarations:
 
-- `<delete-class>` with `type-table` deletes the instances of the class in that table together with their generic attribute values (`FLEX_DATA`) and all links from or to them. It must run **before** the `<delete-table>` of the same table: it selects the instances through the table, and the generic attribute values and links are stored outside of it. Without `type-table`, they stay behind in the database. `<delete-class>` also deletes the values of the class's own references.
+- `<delete-class>` with `type-table` deletes the instances of the class in that table together with their generic attribute values (`FLEX_DATA` and, for binary values, `FLEX_BINARY`) and all links from or to them. It must run **before** the `<delete-table>` of the same table: it selects the instances through the table, and the generic attribute values and links are stored outside of it. Without `type-table`, they stay behind in the database. `<delete-class>` also deletes the values of the class's own references. Content that a deleted binary value kept in a blob store is removed by the next blob garbage collection, since no row references it any more.
 - `<delete-table>` removes the type from the stored schema and drops its table. The revision cross reference (`RevisionXref`) of the dropped table is cleared at the end of the migration phase.
 - `<delete-module>` with `fail-on-existing-types="true"` deletes the model module and fails if it still contains a type, i.e. a type the migration does not delete.
 
-The processors delete only what exists, so the migration also runs on a database that lacks some of it: a missing class or model module is skipped, and `<delete-table>` leaves a type alone that the stored schema does not know. If the stored schema no longer knows the table, e.g. because an earlier migration dropped it, `<delete-class>` with `type-table` deletes the generic attribute values and links left behind by the objects of that table: all `FLEX_DATA` rows stored for the table and all links whose polymorphic end points to it.
+The processors delete only what exists, so the migration also runs on a database that lacks some of it: a missing class or model module is skipped, and `<delete-table>` leaves a type alone that the stored schema does not know. If the stored schema no longer knows the table, e.g. because an earlier migration dropped it, `<delete-class>` with `type-table` deletes the generic attribute values and links left behind by the objects of that table: all `FLEX_DATA` and `FLEX_BINARY` rows stored for the table and all links whose polymorphic end points to it.
 
 Each class of the module gets its own `<delete-class>`; `<delete-module>` alternatively deletes the instances of all its classes through `type-tables`. The processors run in their order with the connection and log of the migration, as processors on the top level of a migration do.
+
+### Values left behind by deleted objects
+
+A migration that deletes the rows of objects without their generic attribute values, e.g. `<delete-table>` without a preceding `<delete-class>` with `type-table`, leaves rows in `FLEX_DATA` and `FLEX_BINARY` that no object refers to. They are not visible in the application, but the data stays in the database, and content of such a binary value in a blob store is never removed. `<delete-orphaned-attribute-values>` deletes these rows:
+
+```xml
+<processors>
+	<delete-orphaned-attribute-values/>
+</processors>
+```
+
+- A row is deleted, if the table of its object (column `TYPE`) contains no row with the same branch and identifier in any revision. The values of an object that was deleted in the application stay, as long as its history exists.
+- If the table of the objects does not exist any more, all rows stored for it are deleted.
+- The log contains the number of deleted values for each table.
+- The next blob garbage collection removes the content of the deleted binary values from the blob store.
+
+The step only runs, if a migration names it. In a migration that also deletes objects or tables, it comes last. The generic attribute tables are read completely, which takes time in a large database.
 
 ## Moving persistent types to another module
 
@@ -316,23 +333,25 @@ With a unique index (`<mo_index unique="true">` in its `<metaobject>`), a table 
 `<merge-duplicate-objects>` groups the living objects of each type in `types` that are stored in `table` by the current values of the `key-attributes`. Of the objects with the same key, the oldest remains (lowest creation revision, then lowest identifier). For each of the others:
 
 - All references to it are redirected to the remaining object in all revisions, in the link tables of references as well as in foreign key columns of other tables. An owner that referenced the remaining object and the duplicate in the same reference references the remaining object once.
-- Its values that the remaining object lacks are taken over: generic attribute values (`FLEX_DATA`), the rows of tables storing attribute values such as multilingual texts, and the links of its references. The remaining object keeps all values of its own.
+- Its values that the remaining object lacks are taken over: generic attribute values (`FLEX_DATA` and, for binary values, `FLEX_BINARY`), the rows of tables storing attribute values such as multilingual texts, and the links of its references. The remaining object keeps all values of its own. It has a value it takes over from the revision on in which the duplicate got it, at the earliest after the last revision in which it had a value of its own.
 - It is deleted with all its revisions, its generic attribute values and its links.
 
 Each merge is written to the migration log. A database without duplicates is not changed, and a type that the stored model does not contain is skipped with a warning.
 
 The options decide what counts as a duplicate:
 
-- `key-attributes` lists one or more attributes whose values together form the key, e.g. `key-attributes="name, version"`. Each attribute is read from the column of that name of the table or, if the table has no such column, from the generic attribute values. The values are compared as they are stored, in the column or in a typed data column of the generic attribute values; values of different types are different keys. An object that lacks the value of one of the attributes is not merged. An attribute stored as large text or as binary value is no key: the processor reports it as error with its table and type and merges no objects of that type.
+- `key-attributes` lists one or more attributes whose values together form the key, e.g. `key-attributes="name, version"`. Each attribute is read from the column of that name of the table or, if the table has no such column, from the generic attribute values. The values are compared as they are stored, in the column or in a typed data column of the generic attribute values; values of different types are different keys. An object that lacks the value of one of the attributes is not merged. An attribute stored as large text or as binary value is no key: the processor reports it as error with its table and type and merges no objects.
 - `include-subtypes` (default `false`) decides about subtypes: without it, each type in `types` has its own keys and objects of its subtypes are not touched; with it, a type and all its subtypes share their keys.
 - Objects of different branches are never merged.
+
+An application with encrypted attribute values (`EncryptedFlexDataManagerFactory`) stores all generic attribute values of an object that are not binary together in one encrypted binary value, the attribute `_` in `FLEX_BINARY`. The processor decrypts it with the key of the application, reads key attributes from it and takes over each of its values by the rule above, history included. The log does not show an encrypted key value. The key must be available when the migration runs: the `MigrationService` must depend on the `EncryptionService`, as `top-logic.encrypted.config.xml` configures it. If the processor needs encrypted values it cannot decrypt, it reports an error naming the table, the objects and the reason and merges nothing.
 
 The processor compares the values as they are stored. If the unique index is declared over a column, the attribute must already be stored in that column when `<align-indexes>` runs: an attribute that was a generic attribute so far is merged first (the processor reads it from the generic attribute values), then moved to its column (`<make-column-attribute>`), and the index is aligned last.
 
 Two related processors do not replace it:
 
 - `<remove-duplicates>` removes duplicate *links* of a link table, i.e. the same value assigned more than once to the same owner in a reference. It prepares a unique index of a link table and does not touch objects.
-- `<delete-objects>` deletes the rows of the objects of a type and nothing else: their generic attribute values and the links from or to them stay behind, and no reference is redirected. It is no way to drop duplicates that are still referenced.
+- `<delete-objects>` deletes the rows of the objects of a type and their generic attribute values (`FLEX_DATA` and `FLEX_BINARY`). The links from or to them stay behind, and no reference is redirected. It is no way to drop duplicates that are still referenced.
 
 ## Turning a reference to the whole into a composition
 

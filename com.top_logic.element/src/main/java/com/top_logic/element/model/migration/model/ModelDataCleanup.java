@@ -11,6 +11,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -38,6 +39,7 @@ import com.top_logic.dob.meta.MOReference;
 import com.top_logic.dob.meta.MOReference.DeletionPolicy;
 import com.top_logic.dob.meta.MOReference.ReferencePart;
 import com.top_logic.dob.meta.MORepository;
+import com.top_logic.dob.meta.MOStructure;
 import com.top_logic.dob.sql.DBAttribute;
 import com.top_logic.knowledge.service.db2.AbstractFlexDataManager;
 import com.top_logic.knowledge.service.db2.DBKnowledgeAssociation;
@@ -79,6 +81,8 @@ public class ModelDataCleanup {
 	private List<MOClass> _linkTables;
 
 	private ItemTables _itemTables;
+
+	private final Map<String, Set<String>> _existingColumns = new HashMap<>();
 
 	/**
 	 * Creates a {@link ModelDataCleanup}.
@@ -144,21 +148,21 @@ public class ModelDataCleanup {
 		_repository = null;
 		_linkTables = null;
 		_itemTables = null;
+		_existingColumns.clear();
 	}
 
 	/**
-	 * Deletes the objects of the given types stored in the given table, together with their
-	 * {@link AbstractFlexDataManager#FLEX_DATA flex attributes} and all links from or to these
-	 * objects. The columns of other tables that refer to them are treated as described at
-	 * {@link #deleteObjects(long, MOClass, Collection)}.
+	 * Deletes the objects of the given types stored in the given table, together with the values of
+	 * their dynamic attributes in all {@link Util#getFlexTables(PooledConnection) tables storing such
+	 * values} and all links from or to these objects. The columns that refer to them are treated as
+	 * described at {@link #deleteObjects(long, String, Collection)}.
 	 *
 	 * <p>
 	 * If the {@link MigrationContext#getPersistentRepository() stored schema} has no table with the
-	 * given name, no object of this table exists. Then all
-	 * {@link AbstractFlexDataManager#FLEX_DATA flex attributes} stored for this table and all links
-	 * whose polymorphic end points to this table are deleted, because they belong to no existing
-	 * object. The polymorphic columns of other tables that point to this table are treated in the
-	 * same way as those pointing to deleted objects.
+	 * given name, no object of this table exists. Then all values of dynamic attributes stored for
+	 * this table and all links whose polymorphic end points to this table are deleted, because they
+	 * belong to no existing object. The polymorphic columns of other tables that point to this table
+	 * are treated in the same way as those pointing to deleted objects.
 	 * </p>
 	 *
 	 * @param branch
@@ -182,20 +186,20 @@ public class ModelDataCleanup {
 		MOReference typeRef = (MOReference) typeTable.getAttribute(PersistentObject.TYPE_REF);
 		String typeColumn = typeRef.getColumn(ReferencePart.name).getDBName();
 		String typeTableDBName = typeTable.getDBMapping().getDBName();
-		// The derived table allows to update the table of the objects itself.
+		SQLExpression objects = inSet(column(typeColumn), setLiteral(types, DBType.ID));
+		// The derived table allows to update the table of the objects itself. MySQL requires that it
+		// is not merged into the statement, therefore its rows are distinct.
 		Function<String, SQLExpression> objectMatch = idColumn -> inSetSelect(
 			column(idColumn),
-			selectDistinct(columns(columnDef(BasicTypes.IDENTIFIER_DB_NAME)),
-				subQuery(selectInstances(branch, typeTableDBName, typeColumn, types), OBJECTS_ALIAS)));
+			select(columns(columnDef(BasicTypes.IDENTIFIER_DB_NAME)),
+				subQuery(selectObjects(branch, typeTableDBName, objects), OBJECTS_ALIAS)));
 
-		return deleteObjects(branch, typeTable, objectMatch,
-			inSet(column(typeColumn), setLiteral(types, DBType.ID)));
+		return deleteObjects(branch, typeTable, objectMatch, objects);
 	}
 
 	/**
 	 * Deletes the objects with the given identifiers from the given table in all their revisions,
-	 * together with their {@link AbstractFlexDataManager#FLEX_DATA flex attributes} and all links
-	 * from or to these objects.
+	 * together with the values of their dynamic attributes and all links from or to these objects.
 	 *
 	 * <p>
 	 * A column that refers to a deleted object is cleared, together with the other columns that store
@@ -212,13 +216,18 @@ public class ModelDataCleanup {
 	 *
 	 * @param branch
 	 *        The branch in which the objects are deleted.
-	 * @param table
-	 *        The table in which the objects are stored.
+	 * @param tableName
+	 *        The name of the table in which the objects are stored. If the
+	 *        {@link MigrationContext#getPersistentRepository() stored schema} has no such table,
+	 *        only the values, links and references left behind by the objects are deleted.
 	 * @param ids
 	 *        Identifiers of the objects to delete.
 	 * @return The number of deleted rows in the given table.
+	 *
+	 * @see #deleteInstances(long, String, Collection)
 	 */
-	public int deleteObjects(long branch, MOClass table, Collection<TLID> ids) throws SQLException {
+	public int deleteObjects(long branch, String tableName, Collection<TLID> ids) throws SQLException {
+		MOClass table = repository().getTypeOrNull(tableName) instanceof MOClass type ? type : null;
 		int result = 0;
 		Iterator<List<TLID>> chunks =
 			CollectionUtil.chunk(_connection.getSQLDialect().getMaxSetSize(), ids.iterator());
@@ -226,13 +235,19 @@ public class ModelDataCleanup {
 			List<TLID> chunk = chunks.next();
 			Function<String, SQLExpression> objectMatch =
 				idColumn -> inSet(column(idColumn), setLiteral(chunk, DBType.ID));
-			result += deleteObjects(branch, table, objectMatch, objectMatch.apply(BasicTypes.IDENTIFIER_DB_NAME));
+			if (table == null) {
+				deleteFlexData(branch, tableName, objectMatch);
+				deleteLinks(branch, null, tableName, objectMatch);
+				deleteReferers(branch, tableName, clearReferences(branch, null, tableName, objectMatch));
+			} else {
+				result += deleteObjects(branch, table, objectMatch, objectMatch.apply(BasicTypes.IDENTIFIER_DB_NAME));
+			}
 		}
 		return result;
 	}
 
 	/**
-	 * Deletes objects with their flex attributes and links.
+	 * Deletes objects with the values of their dynamic attributes and links.
 	 *
 	 * @param objectMatch
 	 *        Function creating the condition selecting the objects, given the name of a column with
@@ -270,7 +285,7 @@ public class ModelDataCleanup {
 			MOClass refererTable = entry.getKey();
 			_log.info("Deleting " + entry.getValue().size() + " objects of table '" + refererTable.getName()
 				+ "' that refer to a deleted object of table '" + typeTableName + "'.");
-			deleteObjects(branch, refererTable, entry.getValue());
+			deleteObjects(branch, refererTable.getName(), entry.getValue());
 		}
 	}
 
@@ -278,7 +293,9 @@ public class ModelDataCleanup {
 	 * Clears the columns that refer to objects that are about to be deleted.
 	 *
 	 * <p>
-	 * The {@link #linkTables() link tables} are not considered.
+	 * The {@link #linkTables() link tables} are not considered. A reference of the stored schema is
+	 * skipped, if the database does not have its columns: The stored schema of an old database may
+	 * differ from its tables until a migration corrects it.
 	 * </p>
 	 *
 	 * @param typeTable
@@ -298,7 +315,7 @@ public class ModelDataCleanup {
 			}
 			for (ItemTables.Reference reference : table.getReferences()) {
 				SQLExpression typeMatch = typeMatch(reference.getReference(), typeTable, typeTableName);
-				if (typeMatch == null) {
+				if (typeMatch == null || !hasColumns(table, reference)) {
 					continue;
 				}
 				SQLExpression rowMatch = and(
@@ -327,12 +344,26 @@ public class ModelDataCleanup {
 						+ referers.size() + " objects.");
 					continue;
 				}
-				if (!inlineReferences.clearColumn(branch, table.getType(), reference.getName(), rowMatch)) {
+				if (!inlineReferences.clearColumn(branch, table.getType().getName(), reference.getName(), rowMatch)) {
 					clearColumn(table, reference, typeTableName, rowMatch);
 				}
 			}
 		}
 		return result;
+	}
+
+	private boolean hasColumns(ItemTables.Table table, ItemTables.Reference reference) throws SQLException {
+		Set<String> existing = _existingColumns.get(table.getDBName());
+		if (existing == null) {
+			existing = DBSchemaUtils.existingColumns(_connection, _connection.getSQLDialect(), table.getDBName());
+			_existingColumns.put(table.getDBName(), existing);
+		}
+		for (DBAttribute column : reference.getReference().getDbMapping()) {
+			if (!existing.contains(column.getDBName())) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/**
@@ -400,8 +431,34 @@ public class ModelDataCleanup {
 	}
 
 	/**
-	 * Deletes the {@link AbstractFlexDataManager#FLEX_DATA flex attributes} and links left behind
-	 * by the objects of a table that is not part of the stored schema.
+	 * Deletes the values of the dynamic attributes of objects in all branches.
+	 *
+	 * @param table
+	 *        The table of the objects.
+	 * @param objects
+	 *        The condition on the rows of the given table selecting the objects.
+	 */
+	public void deleteValues(MOStructure table, SQLExpression objects) throws SQLException {
+		String tableDBName = table.getDBMapping().getDBName();
+		List<Long> branches = new ArrayList<>();
+		CompiledStatement selectBranches = query(
+			selectDistinct(columns(_util.branchColumnDef()), table(tableDBName), objects))
+				.toSql(_connection.getSQLDialect());
+		try (ResultSet rows = selectBranches.executeQuery(_connection)) {
+			while (rows.next()) {
+				branches.add(Long.valueOf(rows.getLong(1)));
+			}
+		}
+		for (Long branch : branches) {
+			deleteFlexData(branch.longValue(), table.getName(), idColumn -> inSetSelect(
+				column(idColumn),
+				selectObjects(branch.longValue(), tableDBName, objects)));
+		}
+	}
+
+	/**
+	 * Deletes the values of dynamic attributes and links left behind by the objects of a table that
+	 * is not part of the stored schema.
 	 */
 	private void deleteDataOfMissingTable(long branch, String typeTableName) throws SQLException {
 		Function<String, SQLExpression> anyObject = idColumn -> literalTrueLogical();
@@ -413,8 +470,8 @@ public class ModelDataCleanup {
 	}
 
 	/**
-	 * Deletes the {@link AbstractFlexDataManager#FLEX_DATA flex attributes} of objects in the given
-	 * table.
+	 * Deletes the values of dynamic attributes of objects in the given table from all
+	 * {@link Util#getFlexTables(PooledConnection) tables storing such values}.
 	 *
 	 * @param objectMatch
 	 *        Function creating the condition selecting the objects whose values are deleted, given
@@ -423,30 +480,23 @@ public class ModelDataCleanup {
 	 */
 	private int deleteFlexData(long branch, String typeTableName, Function<String, SQLExpression> objectMatch)
 			throws SQLException {
-		int deletedFlexData =
-			deleteFlexData(branch, AbstractFlexDataManager.FLEX_DATA_DB_NAME, typeTableName, objectMatch);
-		if (DBSchemaUtils.exists(_connection, AbstractFlexDataManager.FLEX_BINARY_DATA_DB_NAME)) {
-			deletedFlexData +=
-				deleteFlexData(branch, AbstractFlexDataManager.FLEX_BINARY_DATA_DB_NAME, typeTableName, objectMatch);
+		int deletedFlexData = 0;
+		for (String flexTable : Util.getFlexTables(_connection)) {
+			CompiledStatement deleteFlexData = query(
+				delete(
+					table(flexTable),
+					and(
+						eqBranch(AbstractFlexDataManager.BRANCH_DBNAME, branch),
+						eqSQL(
+							column(AbstractFlexDataManager.TYPE_DBNAME),
+							literal(DBType.STRING, typeTableName)),
+						objectMatch.apply(AbstractFlexDataManager.IDENTIFIER_DBNAME))))
+							.toSql(_connection.getSQLDialect());
+			deletedFlexData += deleteFlexData.executeUpdate(_connection);
 		}
 		_log.info("Deleted " + deletedFlexData + " flex attribute values of objects in table '" + typeTableName
 			+ "'.");
 		return deletedFlexData;
-	}
-
-	private int deleteFlexData(long branch, String flexTable, String typeTableName,
-			Function<String, SQLExpression> objectMatch) throws SQLException {
-		CompiledStatement deleteFlexData = query(
-			delete(
-				table(flexTable),
-				and(
-					eqBranch(AbstractFlexDataManager.BRANCH_DBNAME, branch),
-					eqSQL(
-						column(AbstractFlexDataManager.TYPE_DBNAME),
-						literal(DBType.STRING, typeTableName)),
-					objectMatch.apply(AbstractFlexDataManager.IDENTIFIER_DBNAME))))
-						.toSql(_connection.getSQLDialect());
-		return deleteFlexData.executeUpdate(_connection);
 	}
 
 	/**
@@ -517,16 +567,13 @@ public class ModelDataCleanup {
 			literal(DBType.STRING, typeTableName));
 	}
 
-	private SQLSelect selectInstances(long branch, String typeTableDBName, String typeColumn,
-			Collection<TLID> types) {
-		return select(
+	private SQLSelect selectObjects(long branch, String tableDBName, SQLExpression objects) {
+		return selectDistinct(
 			columns(columnDef(BasicTypes.IDENTIFIER_DB_NAME)),
-			table(typeTableDBName),
+			table(tableDBName),
 			and(
 				eqBranch(branch),
-				inSet(
-					column(typeColumn),
-					setLiteral(types, DBType.ID))));
+				objects));
 	}
 
 	private SQLExpression eqBranch(long branch) {

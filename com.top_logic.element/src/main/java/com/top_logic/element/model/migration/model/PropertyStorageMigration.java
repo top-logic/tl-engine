@@ -363,9 +363,8 @@ class PropertyStorageMigration {
 
 		PropertyStorageMigration deletion =
 			withoutTypes(otherTypes(part.getBranch(), storage.dynamicName(), Set.of(part.getID())));
-		deletion.deleteFlexAttribute(AbstractFlexDataManager.FLEX_DATA_DB_NAME, storage.dynamicName());
-		if (DBSchemaUtils.exists(_connection, AbstractFlexDataManager.FLEX_BINARY_DATA_DB_NAME)) {
-			deletion.deleteFlexAttribute(AbstractFlexDataManager.FLEX_BINARY_DATA_DB_NAME, storage.dynamicName());
+		for (String flexTable : Util.getFlexTables(_connection)) {
+			deletion.deleteFlexAttribute(flexTable, storage.dynamicName());
 		}
 	}
 
@@ -461,9 +460,8 @@ class PropertyStorageMigration {
 			}
 		}
 		if (!oldName.equals(newName)) {
-			renameFlexAttribute(AbstractFlexDataManager.FLEX_DATA_DB_NAME, oldName, newName);
-			if (DBSchemaUtils.exists(_connection, AbstractFlexDataManager.FLEX_BINARY_DATA_DB_NAME)) {
-				renameFlexAttribute(AbstractFlexDataManager.FLEX_BINARY_DATA_DB_NAME, oldName, newName);
+			for (String flexTable : Util.getFlexTables(_connection)) {
+				renameFlexAttribute(flexTable, oldName, newName);
 			}
 		}
 	}

@@ -39,7 +39,6 @@ import com.top_logic.dob.MetaObject;
 import com.top_logic.dob.meta.BasicTypes;
 import com.top_logic.dob.meta.MORepository;
 import com.top_logic.dob.meta.MOStructure;
-import com.top_logic.knowledge.objects.meta.DefaultMOFactory;
 import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.KnowledgeBaseConfiguration;
@@ -50,6 +49,7 @@ import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Revision;
 import com.top_logic.knowledge.service.db2.DBKnowledgeTypeFactory;
 import com.top_logic.knowledge.service.db2.KBSchemaUtil;
+import com.top_logic.knowledge.service.db2.MOKnowledgeItem;
 import com.top_logic.knowledge.service.db2.RevisionXref;
 import com.top_logic.model.migration.Util;
 
@@ -166,12 +166,17 @@ public class MigrationContext extends TypedAnnotationContainer {
 	 * another one. A processor therefore fetches the repository once and uses it for all its type
 	 * comparisons.
 	 * </p>
+	 *
+	 * <p>
+	 * The tables are {@link MOKnowledgeItem}s, as in the {@link #getSchemaRepository() repository of
+	 * the application}.
+	 * </p>
 	 */
 	public MORepository getPersistentRepository() {
 		SchemaConfiguration persistentSchema = getPersistentSchema();
 		SchemaSetup setup =
 			new SchemaSetup(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, persistentSchema);
-		return setup.createMORepository(_sqlDialect, DefaultMOFactory.INSTANCE);
+		return setup.createMORepository(_sqlDialect, new DBKnowledgeTypeFactory());
 	}
 
 	/**

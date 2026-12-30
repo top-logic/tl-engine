@@ -19,6 +19,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 import com.top_logic.basic.BufferingProtocol;
@@ -177,6 +179,41 @@ public class DBSchemaUtils {
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * The names of the columns the given table has in the database.
+	 * 
+	 * <p>
+	 * The lookup uses the {@link DatabaseMetaData}, see
+	 * {@link #existingTableName(Connection, DBHelper, String)}.
+	 * </p>
+	 * 
+	 * @param connection
+	 *        Connection of the database to look in.
+	 * @param sqlDialect
+	 *        The SQL dialect of the database.
+	 * @param tableName
+	 *        Database table name as used in statements created by the given dialect.
+	 * @return The column names as reported by the catalog, in a set that ignores the case. Empty, if
+	 *         no such table exists.
+	 * @throws SQLException
+	 *         If access to the database fails.
+	 */
+	public static Set<String> existingColumns(Connection connection, DBHelper sqlDialect, String tableName)
+			throws SQLException {
+		Set<String> result = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+		String metaDataName = sqlDialect.tablePattern(tableName);
+		try (ResultSet columns = connection.getMetaData().getColumns(connection.getCatalog(),
+			sqlDialect.getCurrentSchema(connection), metaDataName, "%")) {
+			while (columns.next()) {
+				// Note: The table name argument is a pattern in which '_' matches any character.
+				if (metaDataName.equalsIgnoreCase(columns.getString("TABLE_NAME"))) {
+					result.add(columns.getString("COLUMN_NAME"));
+				}
+			}
+		}
+		return result;
 	}
 
 	/**

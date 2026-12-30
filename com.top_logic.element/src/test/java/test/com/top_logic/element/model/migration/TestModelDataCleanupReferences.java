@@ -5,6 +5,8 @@
  */
 package test.com.top_logic.element.model.migration;
 
+import static com.top_logic.basic.db.sql.SQLFactory.*;
+
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -24,6 +26,7 @@ import test.com.top_logic.knowledge.KBSetup;
 
 import com.top_logic.basic.BufferingProtocol;
 import com.top_logic.basic.LongID;
+import com.top_logic.basic.db.sql.SQLFactory;
 import com.top_logic.basic.io.FileUtilities;
 import com.top_logic.basic.sql.DBHelper;
 import com.top_logic.basic.sql.PooledConnection;
@@ -190,6 +193,52 @@ public class TestModelDataCleanupReferences extends AbstractLinkTableMigrationTe
 		assertEquals(List.of(), rows(PART));
 	}
 
+	/** The columns referring to an object of a missing table are treated like the ones of other objects. */
+	public void testDeleteObjectOfMissingTable() throws Exception {
+		referer(OPTIONAL, TRUNK, P, 1, MAX, ANY_REF, MISSING, A);
+		referer(OPTIONAL, TRUNK, Q, 1, MAX, ANY_REF, MISSING, B);
+		referer(PART, TRUNK, P, 1, MAX, WHOLE_REF, MISSING, A);
+		referer(PART, TRUNK, Q, 1, MAX, WHOLE_REF, MISSING, B);
+		insertFlexData(MISSING, A);
+		insertFlexData(MISSING, B);
+
+		assertEquals(0, delete(MISSING, A).deleted());
+
+		assertEquals(List.of("11:[1, MAX] - -", "12:[1, MAX] " + MISSING + ":2 -"),
+			columns(OPTIONAL, ANY_REF, TARGET_REF));
+		assertEquals(List.of("12:[1, MAX] " + MISSING + ":2"), columns(PART, WHOLE_REF));
+		assertEquals(List.of(row(B, 1, MAX)), rows(AbstractFlexDataManager.FLEX_DATA));
+	}
+
+	/** A column that only the stored schema declares is skipped, the other ones are cleared. */
+	public void testMissingColumn() throws Exception {
+		DBAttribute column = reference(OPTIONAL, TARGET_REF).getColumn(ReferencePart.name);
+		String renamed = column.getDBName() + "_X";
+		referer(OPTIONAL, TRUNK, P, 1, MAX, ANY_REF, TARGET, A);
+
+		renameColumn(OPTIONAL, column, column.getDBName(), renamed);
+		try {
+			assertEquals(1, delete().deleted());
+		} finally {
+			renameColumn(OPTIONAL, column, renamed, column.getDBName());
+		}
+
+		assertEquals(List.of("11:[1, MAX] - -"), columns(OPTIONAL, ANY_REF, TARGET_REF));
+	}
+
+	private static void renameColumn(String typeName, DBAttribute column, String oldName, String newName)
+			throws SQLException {
+		PooledConnection connection = pool().borrowWriteConnection();
+		try {
+			query(modifyColumnName(SQLFactory.table(table(typeName).getDBMapping().getDBName()), oldName, newName,
+				column.getSQLType(), column.isSQLNotNull(), column.isBinary(), column.getSQLSize(),
+				column.getSQLPrecision())).toSql(connection.getSQLDialect()).executeUpdate(connection);
+			connection.commit();
+		} finally {
+			pool().releaseWriteConnection(connection);
+		}
+	}
+
 	private Result delete() throws Exception {
 		Result result = delete(TARGET, A);
 		assertFalse("Errors: " + result.log().getErrors(), result.log().hasErrors());
@@ -201,7 +250,7 @@ public class TestModelDataCleanupReferences extends AbstractLinkTableMigrationTe
 		BufferingProtocol result = run((context, log, connection) -> {
 			try {
 				deleted[0] = new ModelDataCleanup(context, log, connection)
-					.deleteObjects(TRUNK, table(table), List.of(LongID.valueOf(id)));
+					.deleteObjects(TRUNK, table, List.of(LongID.valueOf(id)));
 				context.revalidateXRef(log, connection);
 			} catch (SQLException ex) {
 				throw new RuntimeException(ex);

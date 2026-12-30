@@ -6,6 +6,11 @@
 
 package com.top_logic.model.search.expr.compile.eval;
 
+import java.util.Collection;
+
+import com.top_logic.dob.meta.MOReference.HistoryType;
+import com.top_logic.model.TLClass;
+import com.top_logic.model.TLReference;
 import com.top_logic.dob.MOAttribute;
 import com.top_logic.dob.meta.MOReference;
 import com.top_logic.knowledge.search.Expression;
@@ -66,6 +71,69 @@ public class CompiledAttributeAccess extends CompiledExpression {
 			return null;
 		}
 		return self.tValue(_part);
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * For a reference, this includes that the user may discover all of its targets, since its value may
+	 * be tested or navigated.
+	 * </p>
+	 */
+	@Override
+	public boolean isReadable(QueryRights rights, EvalContext context) {
+		return isAttributeReadable(rights, context)
+			&& !(_part instanceof TLReference reference && !rights.canDiscoverTargets(reference));
+	}
+
+	/**
+	 * Whether the user may read the accessed attribute on each object it is read from, regardless of
+	 * the targets of a reference.
+	 */
+	boolean isAttributeReadable(QueryRights rights, EvalContext context) {
+		if (_base instanceof CompiledContext) {
+			return rights.canReadOnHits(_part);
+		}
+		return _base instanceof CompiledAttributeAccess access
+			&& access._part instanceof TLReference reference
+			&& access.isReadable(rights, context)
+			&& rights.canRead(QueryRights.targetTypes(reference), _part);
+	}
+
+	@Override
+	public boolean isExact(Collection<TLClass> types) {
+		return isExact(types, true);
+	}
+
+	@Override
+	boolean isExactOperand(Collection<TLClass> types) {
+		return isExact(types, false);
+	}
+
+	private boolean isExact(Collection<TLClass> types, boolean nullIsFalse) {
+		if (_base instanceof CompiledContext) {
+			return ColumnValues.isExact(types, _part, _attribute, nullIsFalse);
+		}
+		return _base instanceof CompiledAttributeAccess access
+			&& access._part instanceof TLReference reference
+			&& access.isExactOperand(types)
+			&& ColumnValues.isExact(QueryRights.targetTypes(reference), _part, _attribute, nullIsFalse);
+	}
+
+	/**
+	 * The reference of the hit whose target is the value of this access, <code>null</code>, if this is
+	 * no such access.
+	 */
+	TLReference referenceOfHit() {
+		return _base instanceof CompiledContext && _part instanceof TLReference reference ? reference : null;
+	}
+
+	/**
+	 * Whether this is the access to a reference to current objects.
+	 */
+	boolean isCurrentReference() {
+		return _part instanceof TLReference reference && reference.getHistoryType() == HistoryType.CURRENT;
 	}
 
 }

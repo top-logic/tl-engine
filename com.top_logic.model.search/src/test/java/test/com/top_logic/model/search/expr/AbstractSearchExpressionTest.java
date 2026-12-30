@@ -44,8 +44,10 @@ import com.top_logic.model.TLModel;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.instance.importer.XMLInstanceImporter;
 import com.top_logic.model.instance.importer.schema.ObjectsConf;
+import com.top_logic.model.search.expr.EvalContext;
 import com.top_logic.model.search.expr.Filter;
 import com.top_logic.model.search.expr.KBQuery;
+import com.top_logic.model.search.expr.Lambda;
 import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.SearchBuilder;
@@ -384,6 +386,24 @@ public abstract class AbstractSearchExpressionTest extends BasicTestCase {
 				filterFunction(script), recheck.toString());
 		}
 		return condition;
+	}
+
+	/**
+	 * How the compiled form of the given script, a filtered <code>all(...)</code>, is executed for the
+	 * current user.
+	 *
+	 * @param args
+	 *        The arguments of the script, if it is a function delivering the query.
+	 */
+	protected static KBQuery.Execution executionOf(String script, Object... args) throws ParseException {
+		EvalContext context = new EvalContext(kb(), model(), null, null);
+		SearchExpression expr = QueryExecutor.compileExpr(kb(), model(), search(script));
+		for (Object arg : args) {
+			Lambda function = (Lambda) expr;
+			context.defineVar(function.getKey(), arg);
+			expr = function.getBody();
+		}
+		return ((KBQuery) expr).getExecution(context);
 	}
 
 	/**

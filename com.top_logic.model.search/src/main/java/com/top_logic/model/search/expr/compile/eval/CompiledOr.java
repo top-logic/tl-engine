@@ -6,8 +6,11 @@
 
 package com.top_logic.model.search.expr.compile.eval;
 
+import java.util.Collection;
+
 import static com.top_logic.knowledge.search.ExpressionFactory.*;
 
+import com.top_logic.model.TLClass;
 import com.top_logic.knowledge.search.Expression;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.search.expr.EvalContext;
@@ -53,5 +56,14 @@ public class CompiledOr extends CompiledPredicate {
 		return _left.needsEvalContext() || _right.needsEvalContext();
 	}
 
-}
+	@Override
+	public boolean isReadable(QueryRights rights, EvalContext context) {
+		return _left.isReadable(rights, context) && _right.isReadable(rights, context);
+	}
 
+	@Override
+	public boolean isExact(Collection<TLClass> types) {
+		return _left.isExact(types) && _right.isExact(types);
+	}
+
+}

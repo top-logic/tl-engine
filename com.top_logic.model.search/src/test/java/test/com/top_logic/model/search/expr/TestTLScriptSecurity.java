@@ -1105,6 +1105,51 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 	}
 
 	/**
+	 * A query is only evaluated by the database alone, if the user has the same rights on all hits; the
+	 * result is that of the evaluation in memory for each user.
+	 */
+	public void testExecutionByRights() throws Exception {
+		try (Transaction tx = beginTx()) {
+			newObject("UnsecuredData").tUpdateByName("data", "x");
+			newObject("UnsecuredDataSub").tUpdateByName("data", "x");
+			newObject("UnsecuredData").tUpdateByName("data", "y");
+			tx.commit();
+		}
+		String expensive = filterProjects(BUDGET + " > 150");
+		String confidential = filterProjects(CONFIDENTIAL + " == null");
+		String unsecured =
+			"all(`TestTLScriptSecurity:UnsecuredData`).filter(x -> $x.get(`TestTLScriptSecurity:UnsecuredData#data`) == 'x')";
+
+		for (Person person : List.of(_user, _reader, _other, _specResponsible, _auditor, _viewer)) {
+			// Whoever may create an employee discovers the employees. The responsible has this role on
+			// projects only, which is not known without looking at the employees.
+			boolean responsible = person == _user || person == _specResponsible;
+			assertExecution(responsible ? KBQuery.Execution.MEMORY : KBQuery.Execution.NONE, 0, person,
+				ALL_EMPLOYEES);
+			assertExecution(KBQuery.Execution.DATABASE, 3, person, "all(`TestTLScriptSecurity:UnsecuredData`)");
+			// A database compares texts with the collation of the column.
+			assertExecution(KBQuery.Execution.MEMORY, 2, person, unsecured);
+		}
+
+		// The roles on a project depend on its attributes.
+		assertExecution(KBQuery.Execution.MEMORY, 1, _user, expensive);
+		assertExecution(KBQuery.Execution.MEMORY, 0, _user, confidential);
+		assertExecution(KBQuery.Execution.MEMORY, 0, _reader, expensive);
+
+		assertExecution(KBQuery.Execution.DATABASE, 1, _root, expensive);
+		assertExecution(KBQuery.Execution.MEMORY, 3, _root, confidential);
+		assertExecution(KBQuery.Execution.DATABASE, 3, _root, ALL_EMPLOYEES);
+	}
+
+	private void assertExecution(KBQuery.Execution expected, int size, Person person, String script)
+			throws Exception {
+		becomeUser(person);
+		String message = person.getName() + ": " + script;
+		assertEquals(message, size, evalAsSet(script).size());
+		assertEquals(message, expected, executionOf(script));
+	}
+
+	/**
 	 * The optimization of a secured script keeps the short-circuit evaluation of <code>and</code>
 	 * and <code>or</code>: in {@code (b and c) or a} with {@code b == false}, the denied {@code c}
 	 * is never read, and {@code a == true} decides.

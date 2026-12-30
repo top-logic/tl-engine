@@ -1,5 +1,5 @@
 ---
-description: Read before checking access rights in Java or TL-Script code - the ModelAccessRights API (isAllowed, isAllowedCreate, isAllowedInitial, getAllowedRoles, getAccessibleTypes), the two conditions of creating an object, the objects exempt from checks (transient, not yet committed, deleted), the TL-Script functions canRead, canWrite, canDelete, canCreate, canReadAttribute, canWriteAttribute, canExecute and filterSecurity, and secured script evaluation in own code (QueryExecutor.disableSecurity, GenericMethodWithSecurity, WithSecurityCheck, UpdateSecurityVisitor).
+description: Read before checking access rights in Java or TL-Script code - the ModelAccessRights API (isAllowed, isAllowedCreate, isAllowedInitial, getAllowedRoles, getAccessibleTypes, getAccessScope), the two conditions of creating an object, the objects exempt from checks (transient, not yet committed, deleted), the TL-Script functions canRead, canWrite, canDelete, canCreate, canReadAttribute, canWriteAttribute, canExecute and filterSecurity, secured script evaluation in own code (QueryExecutor.disableSecurity, GenericMethodWithSecurity, WithSecurityCheck, UpdateSecurityVisitor), and when the database alone answers a secured all(...).filter(...).
 order: 23
 ---
 
@@ -27,6 +27,7 @@ endpoints, batch jobs - asks the same definition.
 | `getAllowedRoles(type, operation)` | the roles granted the operation on the type, including those holding it through an implying operation; meaningless for a type `isWithoutSecurity` |
 | `getAllowedRoles(type, attribute, operation)`, `hasGrant(type, attribute, operation)` | the attribute-level grant in effect on objects of the type, see [Attribute rights](doc:access-configuration#attribute-rights-which-types-a-part-applies-to); without one the result is empty and the decision on the object applies |
 | `getAllowedRoles(attribute, operation)`, `hasGrant(attribute, operation)` | the same for the owner of the attribute; `hasGrant` is conservative and is also true when only a specialization of the owner has an attribute-level grant |
+| `getAccessScope(person, type, operation, context)` and `getAccessScope(person, type, attribute, operation, context)` | whether the person may perform the operation on `ALL` or on `NONE` of the stored objects of exactly this type; `DIFFERS` when this is not known without looking at the single objects, see [Queries with equal rights on all hits](#queries-with-equal-rights-on-all-hits) |
 | `getAccessibleTypes(person, operation)` | the types the person holds the operation on, on the security root; a person bypassing security gets all types, a restricted person none. The objects still need their own check. |
 
 An answer of `getAllowedRoles` combined with `AccessManager.getRoles(person, object)` explains a
@@ -153,3 +154,28 @@ this:
 Running code with other rights than those of the current user - a system context, a job keeping
 the person but bypassing the checks, a job for another person - is listed in step 1 of [the access
 check](doc:access-configuration#the-access-check-in-one-sentence).
+
+### Queries with equal rights on all hits
+
+A secured `all(...)` with its filters is answered by the database alone, without checking the single
+hits, when `getAccessScope` answers `ALL` for each concrete type: for `Discover` on the type and for
+`Read` on each attribute a filter reads. A type with the answer `NONE` is not queried. With the
+answer `DIFFERS`, each hit is checked in memory. The result is the same in all cases.
+
+The answer is `ALL` in these cases:
+
+- The security is bypassed (an administrator, the system context), or the type is `without-security`.
+- The user has a role granted the operation through a role rule whose only step is a
+  `<group-with-name>`, or through an inheritance rule or a role parent whose only step is a
+  `<singleton>`.
+- The filter requires a single-valued reference to be equal to a certain object
+  (`$x.get(#project) == $project`, combined with other conditions by `and`), and the access parent
+  (`<target>`), the role parent or the inheritance rule of the type follows exactly this reference.
+  The right on that object decides.
+
+Everything else is `DIFFERS`, in particular a role assigned to single objects, a rule navigating over
+the data of the object, and a type with a singleton that has rights of its own. The hits are also
+checked in memory while the transaction has uncommitted changes, while the security storage is being
+rebuilt, on a branch, and when a part of the filter cannot be evaluated by the database exactly like
+in a script. The latter holds for the comparison of a text, since the collation of the column decides
+about upper and lower case.

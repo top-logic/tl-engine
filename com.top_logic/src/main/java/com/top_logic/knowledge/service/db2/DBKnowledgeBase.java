@@ -208,6 +208,8 @@ import com.top_logic.knowledge.service.merge.MergeConflictException;
 import com.top_logic.knowledge.wrap.ImplementationFactory;
 import com.top_logic.knowledge.wrap.WrapperLifecycle;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLType;
+import com.top_logic.model.annotate.util.TLAnnotations;
 import com.top_logic.util.TLContext;
 import com.top_logic.util.TLContextManager;
 
@@ -4554,6 +4556,19 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 
 	ImplementationFactory getImplementationFactory() {
 		return implementationFactory;
+	}
+
+	/**
+	 * The implementation class of all stored objects of exactly the given type.
+	 *
+	 * @param type
+	 *        The type of the objects, not one of its generalizations.
+	 * @return <code>null</code>, if the implementation class is unknown or depends on the single
+	 *         object.
+	 */
+	public Class<? extends TLObject> getImplementationClass(TLType type) {
+		MetaObject table = getMORepository().getTypeOrNull(TLAnnotations.getTable(type));
+		return table == null ? null : getImplementationFactory().getImplementationClass(table, type);
 	}
 
 	/**

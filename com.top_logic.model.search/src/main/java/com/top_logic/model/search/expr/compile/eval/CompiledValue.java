@@ -6,10 +6,14 @@
 
 package com.top_logic.model.search.expr.compile.eval;
 
+import java.util.Collection;
+
+import com.top_logic.model.security.ReferenceContext;
 import com.top_logic.dob.MetaObject;
 import com.top_logic.dob.attr.MOPrimitive;
 import com.top_logic.knowledge.search.Expression;
 import com.top_logic.knowledge.search.ExpressionFactory;
+import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.search.expr.EvalContext;
 import com.top_logic.model.search.expr.SearchExpression;
@@ -196,5 +200,65 @@ public abstract class CompiledValue extends Value {
 		return value instanceof TLObject object && object.tTransient();
 	}
 
-}
+	/**
+	 * Whether the user may read everything the database reads to evaluate this condition on the hits of
+	 * a query.
+	 *
+	 * <p>
+	 * The database checks no rights. The result is only the same as that of the evaluation in memory, if
+	 * no read is denied on any hit, and if each reference whose value matters leads to objects the user
+	 * may discover: in memory, a reference to any other object has no value.
+	 * </p>
+	 *
+	 * @param rights
+	 *        The rights of the user on the hits.
+	 * @param context
+	 *        The context to resolve variables.
+	 * @return <code>false</code>, if the single hits must be evaluated in memory.
+	 */
+	public abstract boolean isReadable(QueryRights rights, EvalContext context);
 
+	/**
+	 * Whether each column this condition reads holds the value a script reads from the hits of a query.
+	 *
+	 * <p>
+	 * This is not the case for a value converted by its storage, and for a type overriding an attribute
+	 * with a value that is computed or stored elsewhere. The condition then only pre-selects hits.
+	 * </p>
+	 *
+	 * @param types
+	 *        The concrete types of the hits.
+	 */
+	public abstract boolean isExact(Collection<TLClass> types);
+
+	/**
+	 * Same as {@link #isExact(Collection)}, if this value is not used as condition, but as an operand,
+	 * so that <code>null</code> and <code>false</code> are different.
+	 */
+	boolean isExactOperand(Collection<TLClass> types) {
+		return isExact(types);
+	}
+
+	/**
+	 * The references with a known target on each object fulfilling this condition.
+	 *
+	 * @param references
+	 *        The references already known.
+	 * @param context
+	 *        The context to resolve variables.
+	 * @return The given references, extended by the ones this condition requires to be equal to a
+	 *         certain object.
+	 */
+	public ReferenceContext addFixedReferences(ReferenceContext references, EvalContext context) {
+		return references;
+	}
+
+	/**
+	 * Whether this value is the same for all hits, so that it can be
+	 * {@link #eval(TLObject, EvalContext) evaluated} without a hit.
+	 */
+	boolean isConstant() {
+		return false;
+	}
+
+}

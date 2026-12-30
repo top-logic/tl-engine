@@ -140,7 +140,8 @@ public class FilterCompiler extends Rewriter<Void> {
 		Object varName = function.getName();
 
 		Compilation compilation = compileFunction(function, varName, tableType, ReadChecks::withReadChecks);
-		if (compilation.readChecks().prevented() || query.getUnrestricted() != null) {
+		if (compilation.readChecks().prevented() || compilation.readChecks().compiledSecuredAccess()
+			|| query.getUnrestricted() != null) {
 			return compileVariants(base, varName, tableType, compilation, function);
 		}
 
@@ -166,8 +167,8 @@ public class FilterCompiler extends Rewriter<Void> {
 	}
 
 	/**
-	 * Compiles a filter whose result differs, if no read checks apply, into a {@link KBQuery} with
-	 * an {@link KBQuery#getUnrestricted() unrestricted variant}.
+	 * Compiles a filter with read checks into a {@link KBQuery} with an
+	 * {@link KBQuery#getUnrestricted() unrestricted variant}.
 	 *
 	 * <p>
 	 * The parts of the filter function that cannot be evaluated by the database become
@@ -377,8 +378,11 @@ public class FilterCompiler extends Rewriter<Void> {
 				newDynamicFilters = extendedDynamicFilters;
 			}
 
-			return SearchExpressionFactory.query(expr.getClassType(), newQuery, newDynamicFilters, expr.getFilters(),
-				expr.getUnrestricted(), expr.usesSecurity());
+			List<CompiledValue> conditions = new ArrayList<>(expr.getConditions());
+			conditions.add(arg);
+
+			return SearchExpressionFactory.query(expr.getInstances(), newQuery, conditions, newDynamicFilters,
+				expr.getFilters(), expr.getUnrestricted(), expr.usesSecurity());
 		}
 
 		/**

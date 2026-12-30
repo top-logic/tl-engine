@@ -6,8 +6,11 @@
 
 package com.top_logic.model.search.expr.compile.eval;
 
+import java.util.Collection;
+
 import static com.top_logic.knowledge.search.ExpressionFactory.*;
 
+import com.top_logic.model.TLClass;
 import com.top_logic.basic.UnreachableAssertion;
 import com.top_logic.dob.MetaObject;
 import com.top_logic.dob.attr.MOPrimitive;
@@ -161,5 +164,14 @@ public class CompiledCompareOp extends CompiledPredicate {
 		return _left.needsEvalContext() || _right.needsEvalContext();
 	}
 
-}
+	@Override
+	public boolean isReadable(QueryRights rights, EvalContext context) {
+		return _left.isReadable(rights, context) && _right.isReadable(rights, context);
+	}
 
+	@Override
+	public boolean isExact(Collection<TLClass> types) {
+		return _left.isExactOperand(types) && _right.isExactOperand(types);
+	}
+
+}

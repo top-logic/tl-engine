@@ -59,6 +59,7 @@ import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.export.PreloadContext;
 import com.top_logic.model.cs.TLObjectChangeSet;
+import com.top_logic.model.security.ReferenceContext;
 import com.top_logic.tool.boundsec.BoundHelper;
 import com.top_logic.tool.boundsec.BoundObject;
 import com.top_logic.tool.boundsec.BoundRole;
@@ -574,6 +575,38 @@ public class StorageAccessManager extends ElementAccessManager {
 			}
 		}
 		return result.booleanValue();
+	}
+
+	/**
+	 * Decides from the rules, if the {@link SecurityStorage} holds the entries of these rules.
+	 *
+	 * <p>
+	 * The roles on a single object are answered from the storage. It is only known to agree with the
+	 * rules while it is updated with each commit and its generation is that of the loaded rules.
+	 * </p>
+	 */
+	@Override
+	protected boolean internalHasRoleOnAllObjects(Person person, TLClass type, Collection<? extends BoundRole> roles,
+			ReferenceContext context) {
+		return super.internalHasRoleOnAllObjects(person, type, roles, context) && isStorageUpToDate();
+	}
+
+	/**
+	 * Whether the {@link SecurityStorage} holds the entries of the loaded rules for all committed
+	 * objects.
+	 *
+	 * <p>
+	 * The state stored in the database is read for each answer: another cluster node may rebuild the
+	 * storage or change its generation without a commit of the {@link KnowledgeBase}.
+	 * </p>
+	 */
+	private boolean isStorageUpToDate() {
+		if (securityStorage.isRebuilding() || !securityStorage.isAutoUpdate() || dirty) {
+			return false;
+		}
+		long generation = getLoadedRules().getGeneration();
+		return generation != LoadedRules.NO_GENERATION && readGeneration() == generation
+			&& !securityStorage.isDirty();
 	}
 
 	private boolean lookupRoleOnAnyObject(Person person, Collection<TLID> roleIDs) {

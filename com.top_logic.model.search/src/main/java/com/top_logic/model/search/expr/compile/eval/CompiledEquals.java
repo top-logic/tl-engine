@@ -6,6 +6,12 @@
 
 package com.top_logic.model.search.expr.compile.eval;
 
+import java.util.Collection;
+
+import com.top_logic.model.TLClass;
+import com.top_logic.knowledge.objects.KnowledgeItem;
+import com.top_logic.model.security.ReferenceContext;
+import com.top_logic.model.TLReference;
 import static com.top_logic.knowledge.search.ExpressionFactory.*;
 
 import com.top_logic.knowledge.search.Expression;
@@ -78,6 +84,63 @@ public class CompiledEquals extends CompiledPredicate {
 
 	private static boolean isEqual(Object leftVal, Object rightVal) {
 		return IsEqual.equals(leftVal, rightVal);
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * A reference compared with a certain object tells nothing about its other targets: it is
+	 * sufficient that the user may discover this object.
+	 * </p>
+	 */
+	@Override
+	public boolean isReadable(QueryRights rights, EvalContext context) {
+		if (_left instanceof CompiledAttributeAccess access && access.isCurrentReference() && _right.isConstant()) {
+			return isComparisonReadable(rights, context, access, _right);
+		}
+		if (_right instanceof CompiledAttributeAccess access && access.isCurrentReference() && _left.isConstant()) {
+			return isComparisonReadable(rights, context, access, _left);
+		}
+		return _left.isReadable(rights, context) && _right.isReadable(rights, context);
+	}
+
+	private static boolean isComparisonReadable(QueryRights rights, EvalContext context,
+			CompiledAttributeAccess access, CompiledValue constant) {
+		Object value = constant.eval(null, context);
+		if (value == null) {
+			return access.isReadable(rights, context);
+		}
+		return isObject(value) && rights.canDiscover((TLObject) value) && access.isAttributeReadable(rights, context);
+	}
+
+	@Override
+	public ReferenceContext addFixedReferences(ReferenceContext references, EvalContext context) {
+		return addFixedReference(addFixedReference(references, context, _left, _right), context, _right, _left);
+	}
+
+	private static ReferenceContext addFixedReference(ReferenceContext references, EvalContext context,
+			CompiledValue access, CompiledValue constant) {
+		if (access instanceof CompiledAttributeAccess attribute && constant.isConstant()) {
+			TLReference reference = attribute.referenceOfHit();
+			if (reference != null && constant.eval(null, context) instanceof TLObject object && isObject(object)) {
+				return references.with(reference, object);
+			}
+		}
+		return references;
+	}
+
+	/**
+	 * Whether the given value is an object of the model, and not the {@link KnowledgeItem} storing it,
+	 * for which no rights are defined.
+	 */
+	private static boolean isObject(Object value) {
+		return value instanceof TLObject && !(value instanceof KnowledgeItem);
+	}
+
+	@Override
+	public boolean isExact(Collection<TLClass> types) {
+		return _left.isExactOperand(types) && _right.isExactOperand(types);
 	}
 
 }

@@ -1,0 +1,105 @@
+/*
+ * SPDX-FileCopyrightText: 2026 (c) Business Operation Systems GmbH <info@top-logic.com>
+ * 
+ * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
+ */
+package com.top_logic.model.security;
+
+import java.util.HashMap;
+import java.util.Map;
+
+import com.top_logic.dob.meta.MOReference.HistoryType;
+import com.top_logic.knowledge.wrap.WrapperHistoryUtils;
+import com.top_logic.model.TLClass;
+import com.top_logic.model.TLObject;
+import com.top_logic.model.TLReference;
+import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.util.TLModelUtil;
+
+/**
+ * References that have the same known target on all objects a question is about.
+ *
+ * <p>
+ * An example are the objects matching a filter that requires a reference to be equal to a certain
+ * object. A role or an access parent that leads over such a reference leads all these objects to the
+ * same target.
+ * </p>
+ *
+ * @see ModelAccessRights#getAccessScope(com.top_logic.knowledge.wrap.person.Person, TLClass,
+ *      com.top_logic.tool.boundsec.BoundCommandGroup, ReferenceContext)
+ */
+public final class ReferenceContext {
+
+	/** {@link ReferenceContext} without known targets. */
+	public static final ReferenceContext NONE = new ReferenceContext(Map.of());
+
+	private final Map<TLReference, TLObject> _targets;
+
+	private ReferenceContext(Map<TLReference, TLObject> targets) {
+		_targets = targets;
+	}
+
+	/**
+	 * This {@link ReferenceContext}, in which additionally the given reference leads to the given
+	 * target.
+	 *
+	 * <p>
+	 * Only a single-valued reference to a current object is accepted. Any other reference is not
+	 * recorded: its target remains unknown.
+	 * </p>
+	 *
+	 * @param reference
+	 *        The reference with a known target.
+	 * @param target
+	 *        The committed current object the reference points to on all objects.
+	 */
+	public ReferenceContext with(TLReference reference, TLObject target) {
+		if (reference.isMultiple() || reference.getHistoryType() != HistoryType.CURRENT) {
+			return this;
+		}
+		if (!SecurityConfigurationService.isCommitted(target) || !target.tValid()
+			|| !WrapperHistoryUtils.isCurrent(target)) {
+			return this;
+		}
+		Map<TLReference, TLObject> targets = new HashMap<>(_targets);
+		targets.putIfAbsent(reference, target);
+		return new ReferenceContext(targets);
+	}
+
+	/**
+	 * The target of the given reference on all objects of the given type.
+	 *
+	 * @param type
+	 *        The concrete type of the objects.
+	 * @param reference
+	 *        The reference, as defined or overridden in the type or one of its generalizations.
+	 * @return <code>null</code>, if the target is not known.
+	 */
+	public TLObject getTarget(TLClass type, TLReference reference) {
+		if (_targets.isEmpty()) {
+			return null;
+		}
+		TLStructuredTypePart part = partOf(type, reference);
+		if (part == null) {
+			return null;
+		}
+		for (Map.Entry<TLReference, TLObject> entry : _targets.entrySet()) {
+			if (part.equals(partOf(type, entry.getKey()))) {
+				return entry.getValue();
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * The part holding the value of the given reference on the objects of the given type,
+	 * <code>null</code>, if these objects do not have the reference.
+	 */
+	private static TLStructuredTypePart partOf(TLClass type, TLReference reference) {
+		if (!TLModelUtil.isGeneralization(reference.getOwner(), type)) {
+			return null;
+		}
+		return type.getPart(reference.getName());
+	}
+
+}

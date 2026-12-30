@@ -7,19 +7,32 @@ package com.top_logic.model.search.expr;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
+import com.top_logic.basic.UnreachableAssertion;
 import com.top_logic.basic.col.CloseableIterator;
 import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.element.meta.AttributeOperations;
 import com.top_logic.knowledge.search.Expression;
 import com.top_logic.knowledge.search.ExpressionFactory;
 import com.top_logic.knowledge.search.SetExpression;
-import com.top_logic.knowledge.service.KnowledgeBase;
+import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.knowledge.service.db2.DBKnowledgeBase;
+import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.search.expr.compile.eval.CompiledValue;
+import com.top_logic.model.search.expr.compile.eval.QueryRights;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.visit.Visitor;
+import com.top_logic.model.security.AccessScope;
+import com.top_logic.model.security.ModelAccessRights;
+import com.top_logic.model.security.ReferenceContext;
+import com.top_logic.model.security.SecurityConfigurationService;
+import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
+import com.top_logic.util.TLContext;
 
 /**
  * Execution of a pre-compiled knowledge base query.
@@ -37,19 +50,58 @@ import com.top_logic.model.search.expr.visit.Visitor;
  * Whether an attribute access can be evaluated by the database may depend on the read checks of
  * the interpreted evaluation. If a read check prevents the compilation of an access, the query
  * carries an {@link #getUnrestricted() unrestricted variant} that is compiled without read checks.
- * The variant is executed where no read can be denied: without security and in a context with
- * {@link ThreadContext#isAdmin() administrative rights}.
+ * The variant is executed where no read can be denied: without security, in a context with
+ * {@link ThreadContext#isAdmin() administrative rights}, and if the user has the same rights on all
+ * hits, see {@link #getExecution(EvalContext)}.
  * </p>
  * 
- * @see SearchExpressionFactory#query(TLClass, SetExpression, List, List, KBQuery, boolean)
+ * @see SearchExpressionFactory#query(TableInstances, SetExpression, List, List, List, KBQuery, boolean)
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
 public class KBQuery extends SearchExpressionWithSecurity {
 
-	private final TLClass _classType;
+	/**
+	 * How a {@link KBQuery} using security is executed for a user.
+	 */
+	public enum Execution {
+
+		/**
+		 * The database decides alone: the user may see each hit, and everything the filters read.
+		 */
+		DATABASE,
+
+		/**
+		 * Nothing is queried: the user may see no object of the queried types.
+		 */
+		NONE,
+
+		/**
+		 * The rights are checked in memory for each hit of the database.
+		 */
+		MEMORY;
+
+	}
+
+	/**
+	 * Decision about an execution.
+	 *
+	 * @param kind
+	 *        How to execute the query.
+	 * @param types
+	 *        The concrete types to query. Types the user cannot see are left out.
+	 * @param query
+	 *        The complete query for {@link Execution#DATABASE}, otherwise <code>null</code>.
+	 */
+	private record Plan(Execution kind, Set<TLClass> types, SetExpression query) {
+		// Pure data.
+	}
+
+	private final TableInstances _instances;
 
 	private final SetExpression _query;
+
+	private final List<CompiledValue> _conditions;
 
 	private final List<CompiledValue> _dynamic;
 
@@ -57,11 +109,13 @@ public class KBQuery extends SearchExpressionWithSecurity {
 
 	private KBQuery _unrestricted;
 
-	KBQuery(TLClass classType, SetExpression query, List<CompiledValue> dynamicFilters,
-			List<SearchExpression> filters, KBQuery unrestricted, boolean usesSecurity) {
+	KBQuery(TableInstances instances, SetExpression query, List<CompiledValue> conditions,
+			List<CompiledValue> dynamicFilters, List<SearchExpression> filters, KBQuery unrestricted,
+			boolean usesSecurity) {
 		super(usesSecurity);
-		_classType = classType;
+		_instances = instances;
 		_query = query;
+		_conditions = conditions;
 		_dynamic = dynamicFilters;
 		_filters = filters;
 		_unrestricted = unrestricted;
@@ -71,7 +125,14 @@ public class KBQuery extends SearchExpressionWithSecurity {
 	 * The {@link TLClass} type all results are compatible with.
 	 */
 	public TLClass getClassType() {
-		return _classType;
+		return _instances.classType();
+	}
+
+	/**
+	 * The instances the {@link #getQuery() query} selects from.
+	 */
+	public TableInstances getInstances() {
+		return _instances;
 	}
 
 	/**
@@ -79,6 +140,18 @@ public class KBQuery extends SearchExpressionWithSecurity {
 	 */
 	public SetExpression getQuery() {
 		return _query;
+	}
+
+	/**
+	 * All conditions of the filters the database evaluates. An object must fulfill each of them.
+	 *
+	 * <p>
+	 * The conditions are part of the {@link #getQuery() query}, except for the
+	 * {@link #getDynamicFilters() dynamic} ones, which are added at evaluation time.
+	 * </p>
+	 */
+	public List<CompiledValue> getConditions() {
+		return _conditions;
 	}
 
 	/**
@@ -114,9 +187,12 @@ public class KBQuery extends SearchExpressionWithSecurity {
 	 *
 	 * <p>
 	 * The variant is executed instead of this query, if this query does not
-	 * {@link #usesSecurity() use security} or if the current context has
-	 * {@link ThreadContext#isAdmin() administrative rights}. In both cases, no read can be denied,
-	 * so that attribute accesses can be evaluated by the database without bypassing a read check.
+	 * {@link #usesSecurity() use security}, if the current context has
+	 * {@link ThreadContext#isAdmin() administrative rights}, or if the current user has the same rights
+	 * on all hits ({@link Execution#DATABASE}). In these cases, no read can be denied, so that attribute
+	 * accesses can be evaluated by the database without bypassing a read check. The variant is only
+	 * executed, if the database evaluates each condition exactly like a script, see
+	 * {@link CompiledValue#isExact(java.util.Collection)}.
 	 * </p>
 	 */
 	public KBQuery getUnrestricted() {
@@ -132,33 +208,49 @@ public class KBQuery extends SearchExpressionWithSecurity {
 
 	@Override
 	public Object internalEval(EvalContext definitions, Args args) {
-		if (_unrestricted != null && (!usesSecurity() || ThreadContext.isAdmin())) {
+		if (_unrestricted != null && (!usesSecurity() || ThreadContext.isAdmin())
+			&& _unrestricted.isExact(_instances.types())) {
 			return _unrestricted.evalWith(definitions, args);
 		}
 
-		KnowledgeBase kb = definitions.getKnowledgeBase();
+		if (!usesSecurity()) {
+			return search(definitions, getQuery());
+		}
 
-		List<CompiledValue> deferredFilterParts = Collections.emptyList();
+		Plan plan = plan(definitions);
+		switch (plan.kind()) {
+			case NONE:
+				return applyFilters(new ArrayList<>(), definitions);
+			case DATABASE:
+				return load(definitions, plan.query(), Collections.emptyList());
+			case MEMORY:
+				return search(definitions, restrict(plan.types()));
+		}
+		throw new UnreachableAssertion("No such execution: " + plan.kind());
+	}
 
-		SetExpression query = getQuery();
+	private List<TLObject> search(EvalContext definitions, SetExpression query) {
+		List<CompiledValue> deferredFilterParts = new ArrayList<>();
 		for (CompiledValue part : _dynamic) {
 			try {
-				Expression expression = part.buildExpression(definitions);
-				query = ExpressionFactory.filter(query, expression);
+				query = ExpressionFactory.filter(query, part.buildExpression(definitions));
 			} catch (CompiledValue.IncompatibleTypes ex) {
 				// Could not be resolved to valid expression. Store for later in memory evaluation.
-				if (deferredFilterParts.size() == 0) {
-					deferredFilterParts = new ArrayList<>();
-				}
 				deferredFilterParts.add(part);
 			}
 		}
 
 		// The result is filtered for discoverable objects at the end, if the expression uses
-		// security. The deferred filter parts below are the query's own (non-security) predicates.
+		// security. The deferred filter parts are the query's own (non-security) predicates.
+		List<TLObject> result = load(definitions, query, deferredFilterParts);
+		return applyFilters(usesSecurity() ? All.filterDiscoverable(result) : result, definitions);
+	}
+
+	private static List<TLObject> load(EvalContext definitions, SetExpression query,
+			List<CompiledValue> deferredFilterParts) {
 		List<TLObject> result = new ArrayList<>();
 		try (CloseableIterator<TLObject> dbResult =
-			kb.searchStream(ExpressionFactory.queryResolved(query, TLObject.class))) {
+			definitions.getKnowledgeBase().searchStream(ExpressionFactory.queryResolved(query, TLObject.class))) {
 			dbResult:
 			while (dbResult.hasNext()) {
 				TLObject match = dbResult.next();
@@ -170,9 +262,105 @@ public class KBQuery extends SearchExpressionWithSecurity {
 				result.add(match);
 			}
 		}
+		return result;
+	}
 
-		List<TLObject> secured = usesSecurity() ? All.filterDiscoverable(result) : result;
-		return applyFilters(secured, definitions);
+	/**
+	 * How this query is executed for the current user, if it {@link #usesSecurity() uses security}.
+	 *
+	 * <p>
+	 * The database decides alone, if the user may discover all objects of the queried types that fulfill
+	 * the conditions, and may read everything the conditions read. The rights are asked for each concrete
+	 * type, since the rights of a specialization may differ. They are determined for each execution,
+	 * since any commit may change them.
+	 * </p>
+	 *
+	 * <p>
+	 * The rights are defined for committed data. In a transaction with uncommitted changes, and on
+	 * another branch than the trunk, the hits are checked in memory.
+	 * </p>
+	 *
+	 * @param definitions
+	 *        The context of the execution, with the values of the variables used by the conditions.
+	 */
+	public Execution getExecution(EvalContext definitions) {
+		return plan(definitions).kind();
+	}
+
+	private Plan plan(EvalContext definitions) {
+		Set<TLClass> allTypes = _instances.types();
+		if (!(definitions.getKnowledgeBase() instanceof DBKnowledgeBase kb)
+			|| kb != PersistencyLayer.getKnowledgeBase()
+			|| kb.hasUncommittedChanges()
+			|| !kb.getTrunk().equals(kb.getContextBranch())
+			|| !(ThreadContext.isSecurityBypassed() || SecurityConfigurationService.Module.INSTANCE.isActive())) {
+			return new Plan(Execution.MEMORY, allTypes, null);
+		}
+
+		Person user = TLContext.currentUser();
+		ModelAccessRights rights = ModelAccessRights.getInstance();
+		KBQuery variant = _unrestricted == null ? this : _unrestricted;
+		ReferenceContext references = ReferenceContext.NONE;
+		for (CompiledValue condition : variant.getConditions()) {
+			references = condition.addFixedReferences(references, definitions);
+		}
+
+		Set<TLClass> visibleTypes = new LinkedHashSet<>();
+		boolean allVisible = true;
+		for (TLClass type : allTypes) {
+			AccessScope scope = rights.getAccessScope(user, type, SimpleBoundCommandGroup.DISCOVER, references);
+			if (scope != AccessScope.NONE) {
+				visibleTypes.add(type);
+				allVisible &= scope == AccessScope.ALL;
+			}
+		}
+		if (visibleTypes.isEmpty()) {
+			return new Plan(Execution.NONE, visibleTypes, null);
+		}
+		if (allVisible && variant.getFilters().isEmpty() && variant.isExact(visibleTypes)) {
+			QueryRights queryRights = new QueryRights(user, rights, references, visibleTypes);
+			if (variant.getConditions().stream().allMatch(c -> c.isReadable(queryRights, definitions))) {
+				SetExpression query = variant.completeQuery(definitions, visibleTypes);
+				if (query != null) {
+					return new Plan(Execution.DATABASE, visibleTypes, query);
+				}
+			}
+		}
+		return new Plan(Execution.MEMORY, visibleTypes, null);
+	}
+
+	/**
+	 * Whether the database evaluates all conditions on objects of the given types with the same result as
+	 * a script, if no right is checked.
+	 */
+	private boolean isExact(Set<TLClass> types) {
+		return _conditions.stream().allMatch(condition -> condition.isExact(types));
+	}
+
+	/**
+	 * The query with all conditions for the instances of the given types, <code>null</code>, if the
+	 * database cannot evaluate a condition with the current values of the variables.
+	 */
+	private SetExpression completeQuery(EvalContext definitions, Set<TLClass> types) {
+		SetExpression query = restrict(types);
+		for (CompiledValue part : _dynamic) {
+			try {
+				query = ExpressionFactory.filter(query, part.buildExpression(definitions));
+			} catch (CompiledValue.IncompatibleTypes ex) {
+				return null;
+			}
+		}
+		return query;
+	}
+
+	/**
+	 * The {@link #getQuery() query} for the instances of the given types only.
+	 */
+	private SetExpression restrict(Set<TLClass> types) {
+		if (types.size() == _instances.types().size()) {
+			return getQuery();
+		}
+		return ExpressionFactory.filter(getQuery(), AttributeOperations.instancesFilter(_instances.table(), types));
 	}
 
 	private List<TLObject> applyFilters(List<TLObject> objects, EvalContext definitions) {

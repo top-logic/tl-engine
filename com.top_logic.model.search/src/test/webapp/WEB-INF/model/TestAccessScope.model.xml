@@ -1,0 +1,346 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
+	<modules>
+		<module name="TestAccessScope">
+			<annotations>
+				<singletons>
+					<singleton name="ROOT"
+						type="Root"
+					/>
+					<singleton name="SINGLE"
+						type="SingleItem"
+					/>
+					<singleton name="SINGLE_OPERATION"
+						type="SingleOperationItem"
+					/>
+					<singleton name="SINGLE_RULE"
+						type="SingletonRuleItem"
+					/>
+				</singletons>
+			</annotations>
+			<types>
+				<class name="Item"
+					abstract="true"
+				>
+					<annotations>
+						<table name="TLScopeItem"/>
+					</annotations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<property name="amount"
+							type="tl.core:Integer"
+						/>
+						<property name="flag"
+							type="tl.core:Boolean"
+						/>
+						<property name="secret"
+							type="tl.core:String"
+						/>
+						<property name="hidden"
+							type="tl.core:String"
+						/>
+						<reference name="area"
+							type="Area"
+						>
+							<annotations>
+								<storage-algorithm>
+									<foreign-key-storage
+										storage-attribute="area"
+										storage-type="TLScopeItem"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</reference>
+						<reference name="hiddenArea"
+							type="Area"
+						>
+							<annotations>
+								<storage-algorithm>
+									<foreign-key-storage
+										storage-attribute="hiddenArea"
+										storage-type="TLScopeItem"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</reference>
+						<reference name="partner"
+							type="Item"
+						>
+							<annotations>
+								<storage-algorithm>
+									<foreign-key-storage
+										storage-attribute="partner"
+										storage-type="TLScopeItem"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</reference>
+						<reference name="version"
+							history-type="historic"
+							type="Item"
+						/>
+						<reference name="owner"
+							type="tl.accounts:Person"
+						>
+							<annotations>
+								<storage-algorithm>
+									<foreign-key-storage
+										storage-attribute="owner"
+										storage-type="TLScopeItem"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</reference>
+					</attributes>
+				</class>
+				<!-- The object of the singletons ROOT; roles are assigned directly to it. -->
+				<class name="Root">
+					<annotations>
+						<table name="TLScopeItem"/>
+					</annotations>
+					<generalizations>
+						<generalization type="Item"/>
+					</generalizations>
+				</class>
+				<!-- The target of the references that lead all objects matching a filter to the same object. -->
+				<class name="Area">
+					<annotations>
+						<table name="TLScopeItem"/>
+					</annotations>
+					<generalizations>
+						<generalization type="Item"/>
+					</generalizations>
+				</class>
+				<!-- Read by a group, independent of the object. -->
+				<class name="GroupItem">
+					<annotations>
+						<table name="TLScopeItem"/>
+					</annotations>
+					<generalizations>
+						<generalization type="Item"/>
+					</generalizations>
+				</class>
+				<!-- A specialization of GroupItem nobody reads. -->
+				<class name="RevokedItem">
+					<annotations>
+						<table name="TLScopeItem"/>
+					</annotations>
+					<generalizations>
+						<generalization type="GroupItem"/>
+					</generalizations>
+				</class>
+				<!-- A specialization of GroupItem read with a role of the single object. -->
+				<class name="AssignedItem">
+					<annotations>
+						<table name="TLScopeItem"/>
+					</annotations>
+					<generalizations>
+						<generalization type="GroupItem"/>
+					</generalizations>
+				</class>
+				<class name="MissingGroupItem">
+					<annotations>
+						<table name="TLScopeItem"/>
+					</annotations>
+					<generalizations>
+						<generalization type="Item"/>
+					</generalizations>
+				</class>
+				<class name="SingletonItem">
+					<annotations>
+						<table name="TLScopeItem"/>
+					</annotations>
+					<generalizations>
+						<generalization type="Item"/>
+					</generalizations>
+				</class>
+				<class name="SourceTypeItem">
+					<annotations>
+						<table name="TLScopeItem"/>
+					</annotations>
+					<generalizations>
+						<generalization type="Item"/>
+					</generalizations>
+				</class>
+				<class name="RoleParentItem">
+					<annotations>
+						<table name="TLScopeItem"/>
+					</annotations>
+					<generalizations>
+						<generalization type="Item"/>
+					</generalizations>
+				</class>
+				<class name="AreaRoleParentItem">
+					<annotations>
+						<table name="TLScopeItem"/>
+					</annotations>
+					<generalizations>
+						<generalization type="Item"/>
+					</generalizations>
+				</class>
+				<class name="AreaRoleItem">
+					<annotations>
+						<table name="TLScopeItem"/>
+					</annotations>
+					<generalizations>
+						<generalization type="Item"/>
+					</generalizations>
+				</class>
+				<class name="OwnerItem">
+					<annotations>
+						<table name="TLScopeItem"/>
+					</annotations>
+					<generalizations>
+						<generalization type="Item"/>
+					</generalizations>
+				</class>
+				<class name="LongPathItem">
+					<annotations>
+						<table name="TLScopeItem"/>
+					</annotations>
+					<generalizations>
+						<generalization type="Item"/>
+					</generalizations>
+				</class>
+				<class name="AreaParentItem">
+					<annotations>
+						<table name="TLScopeItem"/>
+					</annotations>
+					<generalizations>
+						<generalization type="Item"/>
+					</generalizations>
+				</class>
+				<class name="AreaAndGroupItem">
+					<annotations>
+						<table name="TLScopeItem"/>
+					</annotations>
+					<generalizations>
+						<generalization type="Item"/>
+					</generalizations>
+				</class>
+				<class name="ScriptParentItem">
+					<annotations>
+						<table name="TLScopeItem"/>
+					</annotations>
+					<generalizations>
+						<generalization type="Item"/>
+					</generalizations>
+				</class>
+				<class name="AnchoredItem">
+					<annotations>
+						<table name="TLScopeItem"/>
+					</annotations>
+					<generalizations>
+						<generalization type="Item"/>
+					</generalizations>
+				</class>
+				<class name="AnchoredParentItem">
+					<annotations>
+						<table name="TLScopeItem"/>
+					</annotations>
+					<generalizations>
+						<generalization type="Item"/>
+					</generalizations>
+				</class>
+				<class name="SingleItem">
+					<annotations>
+						<table name="TLScopeItem"/>
+					</annotations>
+					<generalizations>
+						<generalization type="Item"/>
+					</generalizations>
+				</class>
+				<class name="SingleOperationItem">
+					<annotations>
+						<table name="TLScopeItem"/>
+					</annotations>
+					<generalizations>
+						<generalization type="Item"/>
+					</generalizations>
+				</class>
+				<class name="SingletonRuleItem">
+					<annotations>
+						<table name="TLScopeItem"/>
+					</annotations>
+					<generalizations>
+						<generalization type="Item"/>
+					</generalizations>
+				</class>
+				<class name="OpenItem">
+					<annotations>
+						<table name="TLScopeItem"/>
+					</annotations>
+					<generalizations>
+						<generalization type="Item"/>
+					</generalizations>
+				</class>
+				<!-- Nobody reads it. -->
+				<class name="PlainItem">
+					<annotations>
+						<table name="TLScopeItem"/>
+					</annotations>
+					<generalizations>
+						<generalization type="Item"/>
+					</generalizations>
+				</class>
+				<class name="DiscoverItem">
+					<annotations>
+						<table name="TLScopeItem"/>
+					</annotations>
+					<generalizations>
+						<generalization type="Item"/>
+					</generalizations>
+				</class>
+				<!-- The implementation class has role parents of its own. -->
+				<!-- Follows the area for Write only. -->
+				<class name="WriteParentItem">
+					<annotations>
+						<table name="TLScopeItem"/>
+					</annotations>
+					<generalizations>
+						<generalization type="Item"/>
+					</generalizations>
+				</class>
+				<!-- Follows the area and the partner. -->
+				<class name="AnyParentItem">
+					<annotations>
+						<table name="TLScopeItem"/>
+					</annotations>
+					<generalizations>
+						<generalization type="Item"/>
+					</generalizations>
+				</class>
+				<!-- Inherits the role from the partner of its area. -->
+				<class name="LongRolePathItem">
+					<annotations>
+						<table name="TLScopeItem"/>
+					</annotations>
+					<generalizations>
+						<generalization type="Item"/>
+					</generalizations>
+				</class>
+				<!-- Inherits the role from the objects referring to it. -->
+				<class name="InverseItem">
+					<annotations>
+						<table name="TLScopeItem"/>
+					</annotations>
+					<generalizations>
+						<generalization type="Item"/>
+					</generalizations>
+				</class>
+				<class name="ClassItem">
+					<annotations>
+						<table name="TLScopeItem"/>
+						<implementation-binding class-name="test.com.top_logic.model.search.security.OwnRoleParents"/>
+					</annotations>
+					<generalizations>
+						<generalization type="Item"/>
+					</generalizations>
+				</class>
+			</types>
+		</module>
+	</modules>
+</model>

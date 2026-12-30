@@ -38,7 +38,7 @@ import com.top_logic.knowledge.service.db2.expr.transform.ExpressionCompileProto
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class TypeBinding extends DefaultDescendingQueryVisitor<Void, Void, Void, Void, Void, Map<String, MetaObject>> {
+public class TypeBinding extends DefaultDescendingQueryVisitor<Void, Void, Void, Void, Map<String, MetaObject>> {
 	
 	private static final Void none = null;
 	

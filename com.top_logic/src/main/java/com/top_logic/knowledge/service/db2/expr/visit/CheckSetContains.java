@@ -19,7 +19,6 @@ import com.top_logic.knowledge.search.Filter;
 import com.top_logic.knowledge.search.Intersection;
 import com.top_logic.knowledge.search.MapTo;
 import com.top_logic.knowledge.search.None;
-import com.top_logic.knowledge.search.Partition;
 import com.top_logic.knowledge.search.SetExpression;
 import com.top_logic.knowledge.search.SetExpressionVisitor;
 import com.top_logic.knowledge.search.SetLiteral;
@@ -147,11 +146,6 @@ class CheckSetContains implements SetExpressionVisitor<Boolean, ObjectExpression
 	@Override
 	public Boolean visitMapTo(MapTo expr, ExpressionContext arg) {
 		throw new UnsupportedOperationException("Can not find sources which maps to the given context object.");
-	}
-
-	@Override
-	public Boolean visitPartition(Partition expr, ExpressionContext arg) {
-		throw new UnsupportedOperationException("To be implemented.");
 	}
 
 }

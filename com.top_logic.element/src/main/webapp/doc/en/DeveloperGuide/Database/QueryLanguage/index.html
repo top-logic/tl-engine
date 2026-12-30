@@ -1,5 +1,5 @@
 <p>The top-logic query language is a set algebra used internally to issue search queries to the abstract database schema. This type of query is only available for code plugins. In configurations and in-app development, onlyTL script is used.</p>
-<p>An expression in the query language describes a set of objects via initial sets, set operations, cross product, filter, projection, and partitioning.</p>
+<p>An expression in the query language describes a set of objects via initial sets, set operations, cross product, filter, and projection.</p>
 <h3>Set expressions</h3>
 <p>A set expression is evaluated without context and returns a set of values.</p>
 <table cellpadding="1" cellspacing="1">
@@ -43,10 +43,6 @@
   <tr>
    <th><code class="hljs inlineCode">crossproduct(a1: set_1, a2: set_2, ..., an: set_n)</code></th>
    <td>The cross product of the sets <code class="hljs inlineCode">set_1</code>, <code class="hljs inlineCode">set_2</code>,... <code class="hljs inlineCode">set_n</code>. An entry of the result set is an N-tuple, with names of the entries (a1, a2, ..., an).</td>
-  </tr>
-  <tr>
-   <th><code class="hljs inlineCode">partition(set, expr, fun)</code></th>
-   <td>The set of representatives of an equivalence on the set <code class="hljs inlineCode">set</code>. Here, elements <code class="hljs inlineCode">a</code> and <code class="hljs inlineCode">b</code> from <code class="hljs inlineCode">set</code> are equivalent if <code class="hljs inlineCode">expr</code> evaluates to the same value in the context of <code class="hljs inlineCode">a</code> and <code class="hljs inlineCode">b</code>. The function <code class="hljs inlineCode">fun</code> returns the representative of the equivalence class by evaluating in the context of the set of all elements of <code class="hljs inlineCode">set</code> belonging to an equivalence class.</td>
   </tr>
  </tbody>
 </table>
@@ -134,28 +130,6 @@
   <tr>
    <th><code class="hljs inlineCode">tuple(expr_1, ..., expr_n)</code></th>
    <td>The tuple of values from <code class="hljs inlineCode">expr_1</code> to <code class="hljs inlineCode">expr_n</code>.</td>
-  </tr>
- </tbody>
-</table>
-<h3>Functions</h3>
-<p>A function maps a set of values to a scalar value.</p>
-<table cellpadding="1" cellspacing="1">
- <tbody>
-  <tr>
-   <th><code class="hljs inlineCode">count()</code></th>
-   <td>Number of elements in the context set.</td>
-  </tr>
-  <tr>
-   <th><code class="hljs inlineCode">sum(expr)</code></th>
-   <td>Sum of the evaluation results of <code class="hljs inlineCode">expr</code> on all elements in the context set.</td>
-  </tr>
-  <tr>
-   <th><code class="hljs inlineCode">min(expr)</code></th>
-   <td>Minimum of the evaluation results of <code class="hljs inlineCode">expr</code> on all elements of the context set.</td>
-  </tr>
-  <tr>
-   <th><code class="hljs inlineCode">max(expr)</code></th>
-   <td>Maximum of the evaluation results of <code class="hljs inlineCode">expr</code> on all elements of the context set.</td>
   </tr>
  </tbody>
 </table>

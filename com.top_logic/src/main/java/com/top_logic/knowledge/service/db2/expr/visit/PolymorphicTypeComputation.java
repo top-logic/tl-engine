@@ -29,7 +29,6 @@ import com.top_logic.knowledge.search.Attribute;
 import com.top_logic.knowledge.search.BinaryOperation;
 import com.top_logic.knowledge.search.ContextAccess;
 import com.top_logic.knowledge.search.ContextExpression;
-import com.top_logic.knowledge.search.CountFunction;
 import com.top_logic.knowledge.search.CrossProduct;
 import com.top_logic.knowledge.search.Eval;
 import com.top_logic.knowledge.search.Expression;
@@ -46,15 +45,12 @@ import com.top_logic.knowledge.search.IsCurrent;
 import com.top_logic.knowledge.search.Literal;
 import com.top_logic.knowledge.search.MapTo;
 import com.top_logic.knowledge.search.Matches;
-import com.top_logic.knowledge.search.MaxFunction;
-import com.top_logic.knowledge.search.MinFunction;
 import com.top_logic.knowledge.search.None;
 import com.top_logic.knowledge.search.Order;
 import com.top_logic.knowledge.search.OrderSpec;
 import com.top_logic.knowledge.search.OrderTuple;
 import com.top_logic.knowledge.search.Parameter;
 import com.top_logic.knowledge.search.ParameterDeclaration;
-import com.top_logic.knowledge.search.Partition;
 import com.top_logic.knowledge.search.QueryPart;
 import com.top_logic.knowledge.search.QueryVisitor;
 import com.top_logic.knowledge.search.Reference;
@@ -64,7 +60,6 @@ import com.top_logic.knowledge.search.SetExpression;
 import com.top_logic.knowledge.search.SetLiteral;
 import com.top_logic.knowledge.search.SetParameter;
 import com.top_logic.knowledge.search.Substraction;
-import com.top_logic.knowledge.search.SumFunction;
 import com.top_logic.knowledge.search.UnaryOperation;
 import com.top_logic.knowledge.search.Union;
 import com.top_logic.knowledge.service.db2.expr.transform.ExpressionCompileProtocol;
@@ -90,7 +85,7 @@ import com.top_logic.knowledge.service.db2.expr.transform.ExpressionCompileProto
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class PolymorphicTypeComputation implements QueryVisitor<MetaObject, MetaObject, MetaObject, MetaObject, MetaObject, MetaObject> {
+public class PolymorphicTypeComputation implements QueryVisitor<MetaObject, MetaObject, MetaObject, MetaObject, MetaObject> {
 
 	private final TypeSystem typeSystem;
 	private final ExpressionCompileProtocol log;
@@ -561,14 +556,6 @@ public class PolymorphicTypeComputation implements QueryVisitor<MetaObject, Meta
 	}
 	
 	@Override
-	public MetaObject visitPartition(Partition expr, MetaObject noContextType) {
-		MetaObject contextType = expr.getSource().visitSetExpr(this, null);
-		expr.getEquivalence().visit(this, contextType);
-		MetaObject representativeType = expr.getRepresentative().visitFunction(this, contextType);
-		return assign(expr, representativeType);
-	}
-
-	@Override
 	public MetaObject visitMapTo(MapTo expr, MetaObject noContextType) {
 		MetaObject contextType = expr.getSource().visitSetExpr(this, null);
 		MetaObject projectionType = descend(expr.getMapping(), contextType);
@@ -629,29 +616,6 @@ public class PolymorphicTypeComputation implements QueryVisitor<MetaObject, Meta
 		return null;
 	}
 	
-	
-	@Override
-	public MetaObject visitCount(CountFunction fun, MetaObject arg) {
-		return MOPrimitive.LONG;
-	}
-	
-	@Override
-	public MetaObject visitSum(SumFunction fun, MetaObject arg) {
-		MetaObject exprType = descend(fun.getExpr(), arg);
-		return assign(fun, exprType);
-	}
-
-	@Override
-	public MetaObject visitMax(MaxFunction fun, MetaObject arg) {
-		MetaObject exprType = descend(fun.getExpr(), arg);
-		return assign(fun, exprType);
-	}
-	
-	@Override
-	public MetaObject visitMin(MinFunction fun, MetaObject arg) {
-		MetaObject exprType = descend(fun.getExpr(), arg);
-		return assign(fun, exprType);
-	}
 	
 	private void check(QueryPart expr, MetaObject expectedType, MetaObject computedType) {
 		if (! typeSystem.isAssignmentCompatible(expectedType, computedType)) {

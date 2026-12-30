@@ -24,7 +24,6 @@ import com.top_logic.knowledge.search.BinaryOperation;
 import com.top_logic.knowledge.search.BinarySetExpression;
 import com.top_logic.knowledge.search.ContextAccess;
 import com.top_logic.knowledge.search.ContextExpression;
-import com.top_logic.knowledge.search.CountFunction;
 import com.top_logic.knowledge.search.CrossProduct;
 import com.top_logic.knowledge.search.Eval;
 import com.top_logic.knowledge.search.Expression;
@@ -40,10 +39,7 @@ import com.top_logic.knowledge.search.Intersection;
 import com.top_logic.knowledge.search.IsCurrent;
 import com.top_logic.knowledge.search.Literal;
 import com.top_logic.knowledge.search.MapTo;
-import com.top_logic.knowledge.search.MappingFunction;
 import com.top_logic.knowledge.search.Matches;
-import com.top_logic.knowledge.search.MaxFunction;
-import com.top_logic.knowledge.search.MinFunction;
 import com.top_logic.knowledge.search.None;
 import com.top_logic.knowledge.search.Operator;
 import com.top_logic.knowledge.search.Order;
@@ -51,7 +47,6 @@ import com.top_logic.knowledge.search.OrderSpec;
 import com.top_logic.knowledge.search.OrderTuple;
 import com.top_logic.knowledge.search.Parameter;
 import com.top_logic.knowledge.search.ParameterDeclaration;
-import com.top_logic.knowledge.search.Partition;
 import com.top_logic.knowledge.search.QueryParameter;
 import com.top_logic.knowledge.search.QueryPart;
 import com.top_logic.knowledge.search.QueryVisitor;
@@ -62,7 +57,6 @@ import com.top_logic.knowledge.search.SetExpression;
 import com.top_logic.knowledge.search.SetLiteral;
 import com.top_logic.knowledge.search.SetParameter;
 import com.top_logic.knowledge.search.Substraction;
-import com.top_logic.knowledge.search.SumFunction;
 import com.top_logic.knowledge.search.UnaryOperation;
 import com.top_logic.knowledge.search.Union;
 import com.top_logic.knowledge.service.Revision;
@@ -73,7 +67,7 @@ import com.top_logic.knowledge.service.Revision;
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class ExpressionPrinter implements QueryVisitor<Void, Void, Void, Void, Void, StringBuffer> {
+public class ExpressionPrinter implements QueryVisitor<Void, Void, Void, Void, StringBuffer> {
 
 	/**
 	 * Constructor of {@link HistoryQuery}.
@@ -84,26 +78,6 @@ public class ExpressionPrinter implements QueryVisitor<Void, Void, Void, Void, V
 	 * Constructor of {@link RevisionQuery}.
 	 */
 	private static final String CONSTR_QUERY = "query";
-
-	/**
-	 * Constructor of {@link SumFunction}.
-	 */
-	private static final String CONSTR_SUM = "sum";
-
-	/**
-	 * Constructor of {@link MinFunction}.
-	 */
-	private static final String CONSTR_MIN = "min";
-
-	/**
-	 * Constructor of {@link MaxFunction}.
-	 */
-	private static final String CONSTR_MAX = "max";
-
-	/**
-	 * Constructor of {@link CountFunction}.
-	 */
-	private static final String CONSTR_COUNT = "count";
 
 	/**
 	 * Constructor of {@link Union}.
@@ -124,11 +98,6 @@ public class ExpressionPrinter implements QueryVisitor<Void, Void, Void, Void, V
 	 * Constructor of {@link MapTo}.
 	 */
 	private static final String CONSTR_MAP = "map";
-
-	/**
-	 * Constructor of {@link Partition}.
-	 */
-	private static final String CONSTR_PARTITION = "partition";
 
 	/**
 	 * Constructor of {@link Filter}.
@@ -685,19 +654,6 @@ public class ExpressionPrinter implements QueryVisitor<Void, Void, Void, Void, V
 	}
 
 	@Override
-	public Void visitPartition(Partition expr, StringBuffer buffer) {
-		buffer.append(CONSTR_PARTITION);
-		buffer.append('(');
-		expr.getSource().visitQuery(this, buffer);
-		buffer.append(", ");
-		expr.getEquivalence().visit(this, buffer);
-		buffer.append(", ");
-		expr.getRepresentative().visitFunction(this, buffer);
-		buffer.append(')');
-		return none;
-	}
-
-	@Override
 	public Void visitMapTo(MapTo expr, StringBuffer buffer) {
 		buffer.append(CONSTR_MAP);
 		buffer.append('(');
@@ -734,40 +690,6 @@ public class ExpressionPrinter implements QueryVisitor<Void, Void, Void, Void, V
 		expr.getRightExpr().visitQuery(this, buffer);
 		buffer.append(')');
 	}
-
-	@Override
-	public Void visitCount(CountFunction fun, StringBuffer buffer) {
-		buffer.append(CONSTR_COUNT);
-		buffer.append('(');
-		buffer.append(')');
-		return none;
-	}
-
-	@Override
-	public Void visitMax(MaxFunction fun, StringBuffer buffer) {
-		appendProjectionFunction(buffer, CONSTR_MAX, fun);
-		return none;
-	}
-
-	@Override
-	public Void visitMin(MinFunction fun, StringBuffer buffer) {
-		appendProjectionFunction(buffer, CONSTR_MIN, fun);
-		return none;
-	}
-
-	@Override
-	public Void visitSum(SumFunction fun, StringBuffer buffer) {
-		appendProjectionFunction(buffer, CONSTR_SUM, fun);
-		return none;
-	}
-	
-	private void appendProjectionFunction(StringBuffer buffer, String name, MappingFunction fun) {
-		buffer.append(name);
-		buffer.append('(');
-		fun.getExpr().visit(this, buffer);
-		buffer.append(')');
-	}
-	
 
 	@Override
 	public Void visitRevisionQuery(RevisionQuery<?> expr, StringBuffer buffer) {

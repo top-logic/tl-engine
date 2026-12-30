@@ -64,3 +64,12 @@ $test ? $then : $else
 </pre>
 <p><span style="color:#3498db"><strong>Output:</strong></span> No alcohol for kids!</p>
 <p>Since x is less than 18, the result of <code class="hljs inlineCode">else</code> is returned.</p>
+<h3>Chained conditions</h3>
+<p>A shortened notation in the <code class="hljs inlineCode">else</code> part needs no parentheses: <code class="hljs inlineCode">a ? b : c ? d : e</code> means <code class="hljs inlineCode">a ? b : (c ? d : e)</code>. The same holds for the <code class="hljs inlineCode">then</code> part: <code class="hljs inlineCode">a ? b ? c : d : e</code> means <code class="hljs inlineCode">a ? (b ? c : d) : e</code>.</p>
+<pre>	<code>{
+  x = 16;
+  $x &gt; 100 ? "large" : $x &gt; 10 ? "medium" : "small";
+}</code>
+</pre>
+<p><span style="color:#3498db"><strong>Output:</strong></span> medium</p>
+<p>Since x is not greater than 100, the condition in the <code class="hljs inlineCode">else</code> part decides.</p>

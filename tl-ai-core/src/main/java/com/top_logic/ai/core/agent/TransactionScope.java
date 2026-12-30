@@ -335,7 +335,7 @@ public class TransactionScope implements AutoCloseable {
 	 * @return The reasons, each a text of the application or the database in its own right, never
 	 *         wrapped in a sentence of this class; empty if the failure gave none.
 	 */
-	static List<String> commitFailureReasons(RuntimeException failure) {
+	public static List<String> commitFailureReasons(RuntimeException failure) {
 		if (failure instanceof I18NRuntimeException veto) {
 			return describeVeto(veto);
 		}

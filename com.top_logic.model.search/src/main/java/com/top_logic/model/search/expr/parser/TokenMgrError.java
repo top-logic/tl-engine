@@ -7,6 +7,8 @@
  */
 package com.top_logic.model.search.expr.parser;
 
+import com.top_logic.basic.config.Location;
+
 /** Token Manager Error. */
 public class TokenMgrError extends Error
 {
@@ -47,6 +49,24 @@ public class TokenMgrError extends Error
    * one of the above 4 values.
    */
   int errorCode;
+
+  private int _line = Location.NO_LINE;
+
+  private int _column = Location.NO_COLUMN;
+
+  /**
+   * The line of the lexical error, starting at 1; {@link Location#NO_LINE} for other errors.
+   */
+  public int getLine() {
+    return _line;
+  }
+
+  /**
+   * The column of the lexical error, starting at 1; {@link Location#NO_COLUMN} for other errors.
+   */
+  public int getColumn() {
+    return _column;
+  }
 
   /**
    * Replaces unprintable characters by their escaped (or unicode escaped)
@@ -111,8 +131,8 @@ public class TokenMgrError extends Error
     return("Lexical error at line " + //
           errorLine + ", column " + //
           errorColumn + ".  Encountered: " + //
-          (EOFSeen ? "<EOF>" : ("'" + addEscapes(String.valueOf(curChar)) + "' (" + curChar + "),")) + //
-          (errorAfter == null || errorAfter.length() == 0 ? "" : " after prefix \"" + addEscapes(errorAfter) + "\"")) + //
+          (EOFSeen ? "<EOF>" : ("'" + addEscapes(String.valueOf((char) curChar)) + "' (" + curChar + ")")) + //
+          (errorAfter == null || errorAfter.length() == 0 ? "" : ", after prefix \"" + addEscapes(errorAfter) + "\"")) + //
           (lexState == 0 ? "" : " (in lexical state " + lexState + ")");
   }
 
@@ -146,7 +166,25 @@ public class TokenMgrError extends Error
 
   /** Full Constructor. */
   public TokenMgrError(boolean EOFSeen, int lexState, int errorLine, int errorColumn, String errorAfter, int curChar, int reason) {
-    this(LexicalErr(EOFSeen, lexState, errorLine, errorColumn, errorAfter, curChar), reason);
+    this(LexicalErr(EOFSeen && !isLastCharacter(errorAfter, curChar), lexState, errorLine,
+      column(EOFSeen, errorColumn, errorAfter, curChar), errorAfter, curChar), reason);
+    _line = errorLine;
+    _column = column(EOFSeen, errorColumn, errorAfter, curChar);
+  }
+
+  /**
+   * The place of an unknown last character. The token manager reports the end of the input after it.
+   */
+  private static int column(boolean EOFSeen, int errorColumn, String errorAfter, int curChar) {
+    return EOFSeen && isLastCharacter(errorAfter, curChar) ? errorColumn - 1 : errorColumn;
+  }
+
+  /**
+   * Whether an error at the end of the input is caused by the last character itself, and not by an
+   * incomplete token before the end.
+   */
+  private static boolean isLastCharacter(String errorAfter, int curChar) {
+    return (errorAfter == null || errorAfter.isEmpty()) && curChar != '\n' && curChar != '\r';
   }
 }
 /* JavaCC - OriginalChecksum=36f886943a7de51b03e3158cbe737889 (do not edit this line) */

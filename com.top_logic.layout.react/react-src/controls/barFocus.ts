@@ -1,4 +1,6 @@
-import type { React } from 'tl-react-bridge';
+import { React, focusIfLost, isBehindTrap } from 'tl-react-bridge';
+
+const { useCallback, useEffect, useRef } = React;
 
 /**
  * Handler for a press on the commands in a bar that has other elements as well - the link back, the
@@ -15,4 +17,91 @@ export function focusPressedInBar(event: React.MouseEvent<HTMLElement>): void {
   if (pressed && commands.contains(pressed) && commands.parentElement?.contains(document.activeElement)) {
     pressed.focus({ preventScroll: true });
   }
+}
+
+/** The element inside a container that has the focus, or had it before a modal surface took it. */
+interface NotedFocus {
+  /** The control showing the element: a component is reused for the control of another page. */
+  controlId: string;
+
+  element: HTMLElement;
+}
+
+/** Whether the element is on the page and not disabled. */
+export function isOperable(element: HTMLElement): boolean {
+  return element.isConnected && !element.matches(':disabled');
+}
+
+/**
+ * Notes which element inside a container has the focus. The note stays when the element is disabled
+ * or removed and while a modal surface covers the container, and goes when the focus goes elsewhere.
+ *
+ * @param controlId The control the container belongs to.
+ * @param containerRef The container, whose own focus is not noted.
+ * @returns The note, `null` for none, and the handlers for the container.
+ */
+export function useNotedFocus(controlId: string, containerRef: React.RefObject<HTMLElement | null>) {
+  const notedRef = useRef<NotedFocus | null>(null);
+
+  // The focus has gone elsewhere: what becomes of the element does not matter any more. A modal surface
+  // gives the focus back.
+  useEffect(() => {
+    const onFocusIn = (e: FocusEvent) => {
+      const container = containerRef.current;
+      if (notedRef.current && container && !container.contains(e.target as Node) && !isBehindTrap(container)) {
+        notedRef.current = null;
+      }
+    };
+    document.addEventListener('focusin', onFocusIn);
+    return () => document.removeEventListener('focusin', onFocusIn);
+  }, [containerRef]);
+
+  const onFocus = useCallback((e: React.FocusEvent) => {
+    const element = e.target as HTMLElement;
+    const container = containerRef.current;
+    // The entries of a menu are children in React, but not in the document.
+    if (container?.contains(element)) {
+      notedRef.current = element === container ? null : { controlId, element };
+    }
+  }, [controlId, containerRef]);
+
+  const onBlur = useCallback((e: React.FocusEvent) => {
+    const container = containerRef.current;
+    if (!container || document.activeElement === e.target) return;
+    if (e.target === notedRef.current?.element && isOperable(notedRef.current.element) && !isBehindTrap(container)) {
+      notedRef.current = null;
+    }
+  }, [containerRef]);
+
+  return { notedRef, onFocus, onBlur };
+}
+
+/**
+ * Takes the focus off the commands of a bar when they begin to work on another object, so that the
+ * next Enter does not run the command there. The same holds when all of them disappear.
+ *
+ * <p>A focus that has gone elsewhere stays there. While a modal surface is open - the question of the
+ * command - the hand-over waits until it is closed (see {@link focusIfLost}).</p>
+ *
+ * @param controlId The control showing the bar.
+ * @param subject Changes whenever the commands begin to work on another object.
+ * @param isShown Whether there are commands.
+ * @param target The element of the bar taking the focus, `null` for none.
+ * @returns The properties of the element around the commands.
+ */
+export function useCommandFocus(
+  controlId: string, subject: unknown, isShown: boolean, target: () => HTMLElement | null) {
+  const ref = useRef<HTMLDivElement>(null);
+  const { notedRef, onFocus, onBlur } = useNotedFocus(controlId, ref);
+  const formerRef = useRef({ controlId, subject });
+
+  useEffect(() => {
+    const former = formerRef.current;
+    formerRef.current = { controlId, subject };
+    if (former.controlId !== controlId) return;
+    if (notedRef.current?.controlId !== controlId || (former.subject === subject && isShown)) return;
+    return focusIfLost(target, active => !!ref.current?.contains(active));
+  }, [controlId, subject, isShown, target, notedRef]);
+
+  return { ref, onFocus, onBlur, onMouseDown: focusPressedInBar };
 }

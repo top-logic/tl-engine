@@ -8,12 +8,19 @@ TopLogic garantiert Navigation und Fokus, nicht das Aussehen.
 `content`, `parked` (die Auswahl, die kompakt hinter dem Detail erhalten bleibt), `overlay`, `breadcrumb[{depth,label}]`: die Ebenen von der ersten bis zur gezeigten. Der erste Eintrag heißt ohne
 Konfiguration „Übersicht“. Die Leiste zeigt nur die vorletzte Ebene als Link zurück; die gezeigte Ebene nennt sich selbst.
 `toolbar`: die Befehle der verdeckten Auswahl zum gezeigten Objekt; fehlt, wenn es keine gibt.
+`subject`: eine Zahl, die sich ändert, sobald die Befehle in der Leiste oder im Kopf des Drawers für ein anderes Objekt
+gelten; fehlt vor der ersten Änderung. Sie bleibt, wenn sich das Objekt selbst ändert.
 
 ## Fokus
 
 Öffnet sich kompakt das Detail anstelle der Auswahl, geht der Fokus an den Link zurück, gleich wodurch es sich geöffnet
 hat; bei verschachtelten Elementen ist das der Link in der Leiste des äußersten. Nur ein Eingabefeld des Details, das ihn
 schon trägt, behält ihn. Nie steht der Fokus nach dem Öffnen auf einem Befehl.
+
+Gelten die Befehle danach für ein anderes Objekt (`subject`: der Baum wählt nach dem Löschen den Elternknoten), verlässt der
+Fokus den Befehl, damit das nächste Enter ihn nicht dort ausführt: Er geht an den Link zurück, im Drawer an den
+Schließen-Knopf. Das gilt auch, wenn erst ein Dialog des Befehls den Fokus genommen hat, und wenn der letzte Befehl
+verschwindet. Bleibt das Objekt dasselbe, gilt die Regel der Toolbar (`toolbar.contract.md`).
 
 Mit dem Weg zurück verschwindet, was den Fokus trug: der Link, oder der Knopf des Befehls, der das Objekt gelöscht hat.
 Der Fokus geht dann an das Element der Auswahl, das ihn zuletzt hatte (nicht in ein Eingabefeld, das die Tastatur des

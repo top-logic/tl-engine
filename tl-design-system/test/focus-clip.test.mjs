@@ -95,3 +95,32 @@ test('kein Vorfahr schneidet einen Fokusring ab — jede Specimen-Seite, beide D
   assert.ok(rings > 100, `nur ${rings} Ringe gemessen`);
   assert.deepEqual(findings, []);
 });
+
+// Das Raster ohne Cursor (die leere Tabelle) zeigt den Ring selbst. Kopfzellen, fixierte Zellen und die Spaltenwahl
+// deckten seinen Umriss; darum trägt ihn eine Fläche über allem, was im Rahmen liegt (#31058).
+test('der Ring einer Tabelle ohne Cursor liegt vollständig über Kopf und Spaltenwahl', async () => {
+  await browser.goto(origin + '/src/components/table/table.spec.html');
+  const tables = await browser.evaluate(`[...document.querySelectorAll('.tl-table__frame > .tl-table__grid[tabindex="0"]')].map((grid) => {
+    const frame = grid.parentElement;
+    grid.focus({ focusVisible: true });
+    const s = getComputedStyle(frame, '::after');
+    const layers = [...frame.querySelectorAll('.tl-table__header-cell, .tl-table__columns')]
+      .map((e) => parseInt(getComputedStyle(e).zIndex) || 0);
+    const box = frame.getBoundingClientRect();
+    const result = {
+      name: grid.getAttribute('aria-label'),
+      hasCursor: grid.hasAttribute('aria-activedescendant'),
+      hasRing: s.content !== 'none' && s.outlineStyle === 'solid',
+      isAbove: parseInt(s.zIndex) >= Math.max(0, ...layers),
+      isWhole: Math.abs(parseFloat(s.width) - box.width) < 1 && Math.abs(parseFloat(s.height) - box.height) < 1,
+      isInside: parseFloat(s.outlineOffset) + parseFloat(s.outlineWidth) <= 0,
+    };
+    grid.blur();
+    return result;
+  })`);
+  assert.ok(tables.some((t) => t.hasCursor) && tables.some((t) => !t.hasCursor), 'mit und ohne Cursor');
+  for (const t of tables) {
+    assert.equal(t.hasRing, !t.hasCursor, t.name);
+    if (!t.hasCursor) assert.deepEqual([t.isAbove, t.isWhole, t.isInside], [true, true, true], t.name);
+  }
+});

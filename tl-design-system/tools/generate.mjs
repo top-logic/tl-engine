@@ -356,6 +356,8 @@ ${touchTarget('.tl-touch-target')}
    ihr ::after trägt den Ring, innen, wie das Cursor-Element — kein zweiter Ring in der Komponente.
    Der Körper einer Tabelle, solange er scrollt und selbst den Tastaturfokus hat: seine positionierten Zeilen decken
    seinen eigenen Ring, darum trägt ihn das ::after seiner Hülle (tl-table__viewport), eine Fläche über den Zeilen.
+   Ebenso das Raster einer Tabelle ohne Cursor, der leeren zumal: Kopfzellen, fixierte Zellen und die Spaltenwahl
+   deckten seinen Ring, darum trägt ihn das ::after des Rahmens (tl-table__frame), eine Fläche über allem darin.
    Ebenso die Region einer Auswahl (tl-adaptive-detail__pane), deren Inhalt sie ganz bedeckt: der Ring liegt am ::after
    der Hülle tl-adaptive-detail__content. */
 :where(a, button, input, select, textarea, summary, [tabindex], [contenteditable]):where(:not(:not(input, textarea, [role="combobox"])[aria-activedescendant])):focus-visible,
@@ -363,6 +365,7 @@ ${touchTarget('.tl-touch-target')}
 .tl-activatable:has(> .tl-activatable__action:focus-visible),
 .tl-image-field__drop:has(> input:focus-visible),
 .tl-table__viewport:has(> .tl-table__body:focus-visible)::after,
+.tl-table__frame:has(> .tl-table__grid:not([aria-activedescendant]):focus-visible)::after,
 .tl-adaptive-detail__content:has(> .tl-adaptive-detail__pane:focus-visible)::after,
 .tl-select__option[data-tl-state~="highlighted"]::after {
   outline: var(--tl-focus-width) solid var(--tl-focus-ring);

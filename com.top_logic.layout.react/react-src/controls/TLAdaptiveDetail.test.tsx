@@ -557,6 +557,163 @@ function openInner(focused: string): void {
   });
 }
 
+describe('the focus of a command when the detail shows another object', () => {
+  beforeEach(() => {
+    vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([new DOMRect()] as unknown as DOMRectList);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const link = () => document.querySelector<HTMLElement>('.tl-adaptive-detail__back')!;
+  const command = () => document.querySelector<HTMLElement>('.tl-adaptive-detail__commands button')!;
+  const bar = () => document.querySelector<HTMLElement>('.tl-adaptive-detail__commands .tl-toolbar')!;
+
+  /** Shows the detail of an object, with the focus on its command. */
+  function showFocused(): void {
+    mountDetail(shown());
+    act(() => command().focus());
+  }
+
+  /** Opens a question over the page, and answers how it is closed. */
+  function ask(): () => void {
+    const element = document.createElement('div');
+    element.setAttribute(MOUNT_ATTRIBUTE, 'question');
+    document.body.appendChild(element);
+    act(() => mount('question', 'AdaptiveTestQuestion', {}, 'w', '/ctx'));
+    expect(element.contains(document.activeElement)).toBe(true);
+    return () => {
+      act(() => unmount('question'));
+      element.remove();
+    };
+  }
+
+  it('goes to the link back', async () => {
+    showFocused();
+
+    act(() => sse.deliver(DETAIL_ID, { subject: 1 }));
+    await act(settle);
+    expect(document.activeElement).toBe(link());
+
+    act(() => command().focus());
+    act(() => sse.deliver(DETAIL_ID, { subject: 2 }));
+    await act(settle);
+    expect(document.activeElement).toBe(link());
+  });
+
+  it.each([
+    ['before', true],
+    ['after', false],
+  ])('goes to the link back when the object changes %s the question of the command closes', async (_name, isChangeFirst) => {
+    showFocused();
+    const close = ask();
+
+    if (isChangeFirst) {
+      const inQuestion = document.activeElement;
+      act(() => sse.deliver(DETAIL_ID, { subject: 1 }));
+      await act(settle);
+      expect(document.activeElement).toBe(inQuestion);
+      close();
+    } else {
+      close();
+      await act(settle);
+      expect(document.activeElement).toBe(command());
+      act(() => sse.deliver(DETAIL_ID, { subject: 1 }));
+    }
+    await act(settle);
+
+    expect(document.activeElement).toBe(link());
+  });
+
+  it('goes to the link back when the command is disabled for the other object, or all of them are gone', async () => {
+    showFocused();
+    act(() => {
+      sse.deliver('delete', { disabled: true });
+      sse.deliver(DETAIL_ID, { subject: 1 });
+    });
+    await act(settle);
+    expect(document.activeElement).toBe(link());
+
+    act(() => sse.deliver('delete', { disabled: false }));
+    act(() => command().focus());
+    act(() => sse.deliver('delete', { disabled: true }));
+    await act(settle);
+    expect(document.activeElement).toBe(bar());
+    act(() => sse.deliver(DETAIL_ID, { subject: 2 }));
+    await act(settle);
+    expect(document.activeElement).toBe(link());
+
+    act(() => sse.deliver('delete', { disabled: false }));
+    act(() => command().focus());
+    act(() => sse.deliver(DETAIL_ID, { subject: 3, toolbar: null }));
+    await act(settle);
+    expect(document.activeElement).toBe(link());
+  });
+
+  it('stays at the toolbar while the object is the same', async () => {
+    showFocused();
+    act(() => sse.deliver(DETAIL_ID, { breadcrumb: [LEVELS[0], { depth: 1, label: 'Renamed' }] }));
+    await act(settle);
+    expect(document.activeElement).toBe(command());
+
+    act(() => sse.deliver('delete', { disabled: true }));
+    await act(settle);
+    expect(document.activeElement).toBe(bar());
+  });
+
+  it('goes to the link back when the last command disappears for the same object', async () => {
+    showFocused();
+
+    act(() => sse.deliver(DETAIL_ID, { toolbar: null }));
+    await act(settle);
+
+    expect(document.activeElement).toBe(link());
+  });
+
+  it('stays where the user or the command has put it', async () => {
+    mountDetail({ ...shown(), content: { controlId: 'form', module: 'AdaptiveTestForm', state: {} } });
+    const field = document.querySelector<HTMLElement>('.test-field')!;
+    act(() => command().focus());
+    act(() => field.focus());
+    act(() => sse.deliver(DETAIL_ID, { subject: 1 }));
+    await act(settle);
+    expect(document.activeElement).toBe(field);
+
+    act(() => command().focus());
+    act(() => command().blur());
+    act(() => sse.deliver(DETAIL_ID, { subject: 2 }));
+    await act(settle);
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('goes to the close button in the head of the drawer', async () => {
+    const drawer = {
+      controlId: 'drawer', module: 'TLDrawer',
+      state: { open: true, anchor: 'container', title: 'Milestone 1', toolbar: toolbar([button('delete', 'Delete')]) },
+    };
+    mountDetail({ content: list(), parked: null, overlay: drawer, breadcrumb: null });
+    const inHead = () => document.querySelector<HTMLElement>('.tl-titlebar__actions button')!;
+    const closeButton = () => document.querySelector<HTMLElement>('.tl-titlebar')!.lastElementChild;
+    act(() => inHead().focus());
+    act(() => sse.deliver(DETAIL_ID, { subject: 1 }));
+    await act(settle);
+    expect(document.activeElement).toBe(closeButton());
+
+    act(() => inHead().focus());
+    const close = ask();
+    act(() => sse.deliver(DETAIL_ID, { subject: 2 }));
+    close();
+    await act(settle);
+    expect(document.activeElement).toBe(closeButton());
+
+    const grid = document.querySelector<HTMLElement>('.test-grid')!;
+    act(() => grid.focus());
+    act(() => sse.deliver(DETAIL_ID, { subject: 3 }));
+    await act(settle);
+    expect(document.activeElement).toBe(grid);
+  });
+});
+
 describe('the focus when the detail opens', () => {
   const link = () => document.querySelector<HTMLElement>('.tl-adaptive-detail__back');
 

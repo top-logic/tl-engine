@@ -805,6 +805,58 @@ public class TestAdaptiveDetailElement extends BasicTestCase {
 		assertEquals("New name", levelName(control, 1));
 	}
 
+	/**
+	 * Tests that the client is told when the bar belongs to another object: neither when the same
+	 * object changes nor when another level is shown.
+	 */
+	public void testSubjectOfTheBar() throws Exception {
+		NamedObject object = new NamedObject("Old name");
+		ReactAdaptiveDetailControl control = compact(BAR_VIEW);
+		select(control, _selected, object);
+		assertNull(subject(control));
+
+		object.rename("New name");
+		_scope.reportUpdate(object);
+		assertNull(subject(control));
+
+		select(control, _selected, "b");
+		Object second = subject(control);
+		assertNotNull(second);
+
+		select(control, _inner, "x");
+		assertEquals(second, subject(control));
+		assertNull("Only the outermost element has a bar.",
+			subject(find(control, ReactAdaptiveDetailControl.class)));
+		select(control, _inner, "y");
+		Object inner = subject(control);
+		assertFalse(second.equals(inner));
+		select(control, _inner, null);
+		assertEquals(inner, subject(control));
+
+		select(control, _selected, null);
+		assertEquals(inner, subject(control));
+	}
+
+	/**
+	 * Tests that the client is told when the head of the drawer belongs to another object, but not
+	 * for a selection inside the drawer.
+	 */
+	public void testSubjectOfTheDrawer() throws Exception {
+		ReactAdaptiveDetailControl control = drawer();
+		select(control, _selected, "a");
+		assertNull(subject(control));
+		select(control, _inner, "x");
+		select(control, _inner, "y");
+		assertNull(subject(control));
+
+		select(control, _selected, "b");
+		assertNotNull(subject(control));
+	}
+
+	private static Object subject(ReactControl control) throws Exception {
+		return state(control).get(ReactAdaptiveDetailControl.SUBJECT);
+	}
+
 	private static Object levelName(ReactControl control, int level) throws Exception {
 		return ((Map<?, ?>) ((List<?>) state(control).get("breadcrumb")).get(level)).get("label");
 	}

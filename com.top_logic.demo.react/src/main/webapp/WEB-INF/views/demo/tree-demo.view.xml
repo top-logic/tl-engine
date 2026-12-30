@@ -371,6 +371,7 @@
 									<columns>
 										<computed-column name="name"
 											type="tl.core:String"
+											width="320"
 										>
 											<label>
 												<en>Name</en>

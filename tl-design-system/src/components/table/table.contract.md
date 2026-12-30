@@ -148,7 +148,8 @@ mit dieser Id gerendert und im sichtbaren Bereich des Körpers ist und `data-tl-
 Ohne Cursor (`cursorIndex` −1), in der leeren Tabelle oder solange die Cursorzeile nicht sichtbar ist
 (gerollt oder noch nicht geschickt), fehlt das Attribut — dann
 zeigt das Raster selbst den Ring aus `base.css`, nach innen: `tl-table` schneidet an seiner Kante, ein Ring
-außen wäre weg. Ebenso innen: der Körper und die Spaltenwahl in der Ecke (`focus-clip.test.mjs`). Mit dem Attribut gibt das Raster den Ring an die
+außen wäre weg. Er liegt am `::after` von `tl-table__frame` (`--tl-layer-sticky`), über Kopfzellen, fixierten Zellen und
+der Spaltenwahl, die den Umriss des Rasters selbst deckten. Ebenso innen: der Körper und die Spaltenwahl in der Ecke (`focus-clip.test.mjs`). Mit dem Attribut gibt das Raster den Ring an die
 Cursorzeile ab: `base.css` zeichnet ihn innen auf ihrem `::after`. Ein `aria-activedescendant` auf eine
 Id, die es nicht gibt, ließe den Fokus unsichtbar.
 
@@ -312,7 +313,7 @@ Klassen:
 | `tl-table__search` | die `tl-field-group` der Suche, am Anfang von `tl-table__search-group`; im kompakten Bildschirm (`data-tl-display~="compact"`) füllt sie, was die Knöpfe danach von der Gruppe lassen |
 | `tl-table__search-group` | die Suche mit den Knöpfen danach (Speichern), am rechten Ende; bricht nur als Ganzes um; im kompakten Bildschirm füllt sie ihre Zeile |
 | `tl-table__save` | Speichern der Kriterien (Name, Speichern, Abbrechen) |
-| `tl-table__frame` | der Rahmen um Raster, Spaltenwahl und Fixiergrenze |
+| `tl-table__frame` | der Rahmen um Raster, Spaltenwahl und Fixiergrenze; hat das Raster den Tastaturfokus und keinen Cursor, trägt sein `::after` den Ring (Regel in `base.css`) |
 | `tl-table__grid` | das Raster (`role="grid"` / `"treegrid"`), Fokus |
 | `tl-table__header` | der Kopf (`role="rowgroup"`) |
 | `tl-table__header-row` | die Kopfzeile |

@@ -119,6 +119,14 @@ public class TestTreeDemo extends AbstractSearchExpressionTest {
 		assertEquals("displayedRows", script(table));
 	}
 
+	/**
+	 * The column with the names is wider than a text column is by itself: it holds the indentation of
+	 * the tree as well.
+	 */
+	public void testWidthOfNames() throws Exception {
+		assertEquals("320", script("//tree-table/columns/computed-column[@name='name']/@width"));
+	}
+
 	private List<String> titles() {
 		List<String> result = new ArrayList<>();
 		for (Object ticket : (Collection<?>) _milestone.tValueByName(TICKETS)) {

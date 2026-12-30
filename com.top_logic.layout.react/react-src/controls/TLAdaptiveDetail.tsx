@@ -1,8 +1,8 @@
 import { React, useTLState, useTLCommand, useI18N, TLChild, rootClassName, ThemeIcon, ICON_PREVIOUS, FillGate, stateAttr, focusIfLost, isEditorTarget, tabStops } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import { buttonClassName } from './button/buttonClassName';
-import { focusPressedInBar } from './barFocus';
-import { DrawerFocusFallbackContext } from './TLDrawer';
+import { useCommandFocus } from './barFocus';
+import { DrawerFocusFallbackContext, DrawerSubjectContext } from './TLDrawer';
 
 const { createContext, useCallback, useContext, useEffect, useRef } = React;
 
@@ -82,7 +82,8 @@ function region(control: unknown, isParked: boolean,
  *
  * When the detail opens in place of the list, the focus goes to the link back, whatever opened it:
  * what had it is hidden with the list, or gone. Only a field in the detail that has taken the focus
- * keeps it. The focus never lands on a command.
+ * keeps it. The focus never lands on a command, and it leaves the command it is on when the commands
+ * begin to work on another object: it goes to the link back, in a drawer to the close button.
  *
  * Going back - by the link, or by a command that deletes the shown object - removes what had the
  * focus. The focus then returns to where it was in the selector (see {@link focusIfLost}), so that
@@ -108,6 +109,8 @@ function region(control: unknown, isParked: boolean,
  * - overlay:    ChildDescriptor | null - the part overlaying the content (the detail drawer)
  * - breadcrumb: Crumb[] | null         - the levels from the first one to the shown one (compact, coordinator only)
  * - toolbar:    ChildDescriptor | null - the commands on the shown object, present only if there are any
+ * - subject:    number                 - changes whenever the commands, also those of the overlay, begin to work on another
+ *                                        object; absent before the first change
  */
 const TLAdaptiveDetail: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState();
@@ -128,6 +131,7 @@ const TLAdaptiveDetail: React.FC<TLCellProps> = ({ controlId }) => {
   const outerLink = useContext(BackLinkContext);
   /** The link leading back from this level. */
   const backLink = useCallback((): HTMLElement | null => ownLinkRef.current ?? outerLink(), [outerLink]);
+  const commandFocus = useCommandFocus(controlId, state.subject, !!toolbar, backLink);
   // The element focused last in each region, by the control the region displays.
   const lastFocusedRef = useRef(new Map<string, HTMLElement>());
   const noteFocus = (id: string, focused: HTMLElement) => {
@@ -197,7 +201,7 @@ const TLAdaptiveDetail: React.FC<TLCellProps> = ({ controlId }) => {
               <span className="tl-button__label">{previous.label}</span>
             </button>
             {!!toolbar && (
-              <div className="tl-adaptive-detail__commands" onMouseDown={focusPressedInBar}>
+              <div className="tl-adaptive-detail__commands" {...commandFocus}>
                 <TLChild control={toolbar} />
               </div>
             )}
@@ -211,7 +215,9 @@ const TLAdaptiveDetail: React.FC<TLCellProps> = ({ controlId }) => {
         </div>
         {overlay ? (
           <DrawerFocusFallbackContext.Provider value={focusInContent}>
-            <TLChild control={overlay} />
+            <DrawerSubjectContext.Provider value={state.subject}>
+              <TLChild control={overlay} />
+            </DrawerSubjectContext.Provider>
           </DrawerFocusFallbackContext.Provider>
         ) : null}
       </div>

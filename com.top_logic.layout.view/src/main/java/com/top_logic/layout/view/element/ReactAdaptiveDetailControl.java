@@ -96,6 +96,12 @@ import com.top_logic.layout.view.channel.ViewChannel.ChannelListener;
  * </p>
  *
  * <p>
+ * The same buttons may work on another object from one moment to the next, for example when a command
+ * deletes the shown object and the list selects the one above. The {@link #SUBJECT} tells the client,
+ * which then takes the focus off the command.
+ * </p>
+ *
+ * <p>
  * The title of the drawer and the names in the bar follow the objects they name: an object that is
  * edited shows under its present name at once.
  * </p>
@@ -130,6 +136,13 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 	 * toolbar holds a command.
 	 */
 	public static final String TOOLBAR = "toolbar";
+
+	/**
+	 * State: a number that changes whenever the commands offered at the detail - in the bar or in the
+	 * head of the drawer - begin to work on another object. It stays when the object itself changes,
+	 * and when another level is shown, which has commands of its own.
+	 */
+	public static final String SUBJECT = "subject";
 
 	/**
 	 * Segment appended to the personalization key of the context to form the key the
@@ -207,6 +220,15 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 
 	/** Whether the display class changed while this control was {@link #_covered}. */
 	private boolean _outdated;
+
+	/** The value of {@link #SUBJECT}, sent from the first change on. */
+	private int _subject;
+
+	/** The object the commands at the detail worked on last, {@code null} before the first one. */
+	private Object _subjectObject;
+
+	/** The level the {@link #_subjectObject} is selected at, counted from one. */
+	private int _subjectLevel;
 
 	/** The selected objects named in the head of the drawer or in the bar. */
 	private final ObservedObjects _named = new ObservedObjects(event -> updateNames());
@@ -382,7 +404,28 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 			named.addAll(ObservedObjects.objects(selected(_chain.get(n).selection())));
 		}
 		putStateIfChanged(BREADCRUMB, buildBreadcrumb());
+		updateSubject();
 		_named.observeValue(named);
+	}
+
+	/**
+	 * Notes the object the commands at the detail work on, and tells the client when it is another one.
+	 */
+	private void updateSubject() {
+		int level = _drawer != null ? 1 : shownLevels();
+		if (level == 0) {
+			return;
+		}
+		Object object = selected(_drawer != null ? _selectionChannel : _chain.get(level - 1).selection());
+		if (object == null) {
+			return;
+		}
+		if (level == _subjectLevel && !object.equals(_subjectObject)) {
+			_subject++;
+			putState(SUBJECT, Integer.valueOf(_subject));
+		}
+		_subjectLevel = level;
+		_subjectObject = object;
 	}
 
 	/**

@@ -4,7 +4,7 @@ import {
 } from 'tl-react-bridge';
 import type { TLCellProps, Surface } from 'tl-react-bridge';
 
-import { focusPressedInBar } from './barFocus';
+import { useCommandFocus } from './barFocus';
 
 const { createContext, useCallback, useContext, useRef } = React;
 
@@ -39,6 +39,12 @@ export const DrawerPlacementContext = createContext<DrawerPlacement | null>(null
 export const DrawerFocusFallbackContext = createContext<(() => HTMLElement | null) | null>(null);
 
 /**
+ * A value that changes whenever the commands in the head of the drawer rendered inside begin to work on
+ * another object. The focus then leaves them for the close button.
+ */
+export const DrawerSubjectContext = createContext<unknown>(undefined);
+
+/**
  * A slide-in panel from the edge of the viewport or of the container it is rendered in.
  *
  * Without `modal`, the content the drawer overlays stays scrollable and clickable, so focus is moved
@@ -65,9 +71,9 @@ const TLDrawer: React.FC<TLCellProps> = ({ controlId }) => {
   const sendCommand = useTLCommand();
   const i18n = useI18N(I18N_KEYS);
   const rootRef = useRef<HTMLElement | null>(null);
-  const actionsRef = useRef<HTMLDivElement | null>(null);
   const placement = useContext(DrawerPlacementContext);
   const focusFallback = useContext(DrawerFocusFallbackContext);
+  const subject = useContext(DrawerSubjectContext);
 
   const open = state.open === true;
   const position = (state.position as string) ?? 'right';
@@ -79,6 +85,12 @@ const TLDrawer: React.FC<TLCellProps> = ({ controlId }) => {
   const toolbar = open ? state.toolbar : null;
   const modal = state.modal === true;
   const label = typeof state.label === 'string' && state.label ? state.label : undefined;
+
+  /** The element of the header that takes the focus, none of its commands: the close button. */
+  const closeButton = useCallback(
+    () => open && rootRef.current ? firstFocusable(rootRef.current, false, actionsRef.current) : null, [open]);
+  const commandFocus = useCommandFocus(controlId, subject, !!toolbar, closeButton);
+  const actionsRef = commandFocus.ref;
 
   const handleClose = useCallback(() => {
     sendCommand('close');
@@ -160,7 +172,7 @@ const TLDrawer: React.FC<TLCellProps> = ({ controlId }) => {
         <div className="tl-titlebar">
           {title !== null && <h2 className="tl-titlebar__title tl-type-heading-sm" id={titleId}>{title}</h2>}
           {!!toolbar && (
-            <div ref={actionsRef} className="tl-titlebar__actions" onMouseDown={focusPressedInBar}>
+            <div className="tl-titlebar__actions" {...commandFocus}>
               <TLChild control={toolbar} />
             </div>
           )}
@@ -178,9 +190,11 @@ const TLDrawer: React.FC<TLCellProps> = ({ controlId }) => {
         <SurfaceProvider value={OVERLAY_SURFACE}>
           <DrawerPlacementContext.Provider value={null}>
             <DrawerFocusFallbackContext.Provider value={null}>
-              <FillBarrier>
-                {!!child && <TLChild control={child} />}
-              </FillBarrier>
+              <DrawerSubjectContext.Provider value={undefined}>
+                <FillBarrier>
+                  {!!child && <TLChild control={child} />}
+                </FillBarrier>
+              </DrawerSubjectContext.Provider>
             </DrawerFocusFallbackContext.Provider>
           </DrawerPlacementContext.Provider>
         </SurfaceProvider>

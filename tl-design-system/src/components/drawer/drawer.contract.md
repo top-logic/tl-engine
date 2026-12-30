@@ -35,6 +35,8 @@ Das Control ist `TLDrawer` (`ReactDrawerControl`).
   zurück. Am Viewport deckt der Scrim (`tl-drawer__scrim--viewport`) die Seite, im Behälter nur den Behälter. Leser
   ist `TLSideRail` (`side-rail.contract.md`).
 - Beim Öffnen geht der Fokus nie auf einen Befehl im Kopf, sondern auf das nächste Element, den Schließen-Knopf.
+  Dorthin geht er auch von einem Befehl, sobald die Befehle für ein anderes Objekt gelten (`adaptive-detail.contract.md`)
+  oder der letzte von ihnen verschwindet.
 - **Rückkehr des Fokus:** an das Element, das ihn vor dem Öffnen hatte. Gibt es das nicht mehr (die gelöschte Zeile), an
   die Liste, über der die Schublade liegt (`adaptive-detail.contract.md`). Über einem offenen Dialog wartet die Rückkehr,
   bis er geschlossen ist.

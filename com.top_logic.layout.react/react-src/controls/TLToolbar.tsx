@@ -1,6 +1,7 @@
 import { React, useTLState, TLChild, useI18N, rootClassName, createPortal, usePopupSurface, usePopupTrigger, anchoredOverlayProps, ButtonDefaults, useButtonDefaults, usePart, tokenPx, useChildStates, focusIfLost, isBehindTrap } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import { MenuSeparator, useRovingMenu } from 'tl-react-bridge';
+import { isOperable, useNotedFocus } from './barFocus';
 
 const { createContext, useCallback, useContext, useRef, useState, useEffect, useLayoutEffect, useMemo } = React;
 
@@ -126,14 +127,6 @@ function itemKey(item: unknown, index: number): string {
   return (item as { controlId?: string } | null | undefined)?.controlId ?? String(index);
 }
 
-/** The command of a toolbar that has the focus, or had it before a modal surface took it. */
-interface FocusedCommand {
-  /** The toolbar showing the command: a component is reused for the toolbar of another page. */
-  controlId: string;
-
-  element: HTMLElement;
-}
-
 /**
  * Keeps the focus at the toolbar when the command having it disables or removes itself: the toolbar element
  * takes it, so that Tab continues there. Never a command beside it, which the next Enter would run.
@@ -145,20 +138,7 @@ interface FocusedCommand {
  * @returns The handlers for the toolbar element.
  */
 function useKeepFocus(controlId: string, rootRef: React.RefObject<HTMLDivElement | null>) {
-  const focusedRef = useRef<FocusedCommand | null>(null);
-
-  // The focus has gone elsewhere: what becomes of the command does not matter any more. A modal surface
-  // gives the focus back.
-  useEffect(() => {
-    const onFocusIn = (e: FocusEvent) => {
-      const root = rootRef.current;
-      if (focusedRef.current && root && !root.contains(e.target as Node) && !isBehindTrap(root)) {
-        focusedRef.current = null;
-      }
-    };
-    document.addEventListener('focusin', onFocusIn);
-    return () => document.removeEventListener('focusin', onFocusIn);
-  }, [rootRef]);
+  const { notedRef: focusedRef, onFocus, onBlur } = useNotedFocus(controlId, rootRef);
 
   // After each render, since a command changes with the state of its own, which the toolbar follows.
   useEffect(() => {
@@ -184,23 +164,6 @@ function useKeepFocus(controlId: string, rootRef: React.RefObject<HTMLDivElement
     };
   });
 
-  const onFocus = useCallback((e: React.FocusEvent) => {
-    const element = e.target as HTMLElement;
-    const root = rootRef.current;
-    // The entries of a menu are children in React, but not in the document.
-    if (root?.contains(element)) {
-      focusedRef.current = element === root ? null : { controlId, element };
-    }
-  }, [controlId, rootRef]);
-
-  const onBlur = useCallback((e: React.FocusEvent) => {
-    const root = rootRef.current;
-    if (!root || document.activeElement === e.target) return;
-    if (e.target === focusedRef.current?.element && isOperable(focusedRef.current.element) && !isBehindTrap(root)) {
-      focusedRef.current = null;
-    }
-  }, [rootRef]);
-
   // Once the focus has gone on, a press beside the commands does not focus the toolbar. Until then it stays
   // focusable, so that a dialog can give the focus back to it.
   const onMouseDown = useCallback((e: React.MouseEvent) => {
@@ -211,11 +174,6 @@ function useKeepFocus(controlId: string, rootRef: React.RefObject<HTMLDivElement
   }, [rootRef]);
 
   return { onFocus, onBlur, onMouseDown };
-}
-
-/** Whether the element is on the page and not disabled. */
-function isOperable(element: HTMLElement): boolean {
-  return element.isConnected && !element.matches(':disabled');
 }
 
 /**

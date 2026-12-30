@@ -27,8 +27,6 @@ import com.top_logic.service.openapi.server.authentication.Authenticator;
  */
 public class AccessTokenAuthenticator implements Authenticator {
 
-	private static final String BEARER = AccessTokenAuthentication.BEARER_SCHEME + ' ';
-
 	private final AccessTokenCheck _check;
 
 	/**
@@ -43,11 +41,10 @@ public class AccessTokenAuthenticator implements Authenticator {
 
 	@Override
 	public Person authenticate(HttpServletRequest req, HttpServletResponse resp) throws AuthenticationFailure {
-		String header = AuthorizationUtil.getAuthorizationHeader(req);
-		if (header == null || !header.regionMatches(true, 0, BEARER, 0, BEARER.length())) {
+		String presented = AuthorizationUtil.getBearerToken(AuthorizationUtil.getAuthorizationHeader(req));
+		if (presented == null) {
 			throw failure(I18NConstants.ERROR_NO_BEARER_TOKEN, null);
 		}
-		String presented = header.substring(BEARER.length()).strip();
 		return _check.admit(req, presented, null,
 			message -> failure(message, AuthorizationUtil.BEARER_ERROR_INVALID_TOKEN));
 	}

@@ -12,6 +12,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import com.top_logic.base.accesscontrol.AuthorizationUtil;
+import com.top_logic.base.accesscontrol.UnreadableCredentialsException;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.service.openapi.server.authentication.AuthenticationFailure;
@@ -40,8 +41,12 @@ public abstract class BasicAuthenticator implements Authenticator {
 		if (!AuthorizationUtil.isBasicAuthentiation(authenticationHeader)) {
 			throw authenticationFailure(I18NConstants.AUTH_FAILED_NO_BASIC_AUTH);
 		}
-		Entry<String, char[]> sentCredentials =
-			AuthorizationUtil.retrieveBasicAuthCredentials(authenticationHeader, Map::entry);
+		Entry<String, char[]> sentCredentials;
+		try {
+			sentCredentials = AuthorizationUtil.retrieveBasicAuthCredentials(authenticationHeader, Map::entry);
+		} catch (UnreadableCredentialsException ex) {
+			throw authenticationFailure(I18NConstants.AUTH_FAILED_WRONG_AUTHENTICATION_DATA);
+		}
 		return authenticateUser(req, sentCredentials.getKey(), sentCredentials.getValue());
 	}
 

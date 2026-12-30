@@ -208,7 +208,7 @@ public final class EndpointAuthentication {
 				try {
 					Login.checkNotLocked(account);
 				} catch (AccountLockedException ex) {
-					throw new AuthenticationFailure(ex.getReason(), ex);
+					throw new AuthenticationFailure(ex.getReason());
 				}
 				return new Caller(account, account.getName(), withImplied(GrantedScopes.reported(req)));
 			});

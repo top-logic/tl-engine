@@ -198,6 +198,13 @@ public abstract class SQLTransformation<A> implements SQLVisitor<SQLPart, A> {
 	}
 
 	@Override
+	public SQLPart visitSQLExists(SQLExists sql, A arg) {
+		SQLSelect select = transform(sql.getSelect(), arg);
+
+		return composeSQLExists(sql, select, arg);
+	}
+
+	@Override
 	public SQLPart visitSQLTuple(SQLTuple sql, A arg) {
 		List<SQLExpression> expressions = transformList(sql.getExpressions(), arg);
 
@@ -333,6 +340,9 @@ public abstract class SQLTransformation<A> implements SQLVisitor<SQLPart, A> {
 
 	/** @see #composeSQLQuery(SQLQuery, SQLStatement, Object) */
 	protected abstract SQLPart composeSQLInSetSelect(SQLInSetSelect sql, SQLExpression expr, SQLSelect select, A arg);
+
+	/** @see #composeSQLQuery(SQLQuery, SQLStatement, Object) */
+	protected abstract SQLPart composeSQLExists(SQLExists sql, SQLSelect select, A arg);
 
 	/** @see #composeSQLQuery(SQLQuery, SQLStatement, Object) */
 	protected abstract SQLPart composeSQLTuple(SQLTuple sql, List<SQLExpression> expressions, A arg);

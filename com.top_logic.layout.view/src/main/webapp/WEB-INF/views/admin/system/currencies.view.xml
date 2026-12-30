@@ -67,6 +67,21 @@
 							</with-result>
 						</create-transient>
 					</generic-command>
+					<generic-command
+						image="css:bi bi-trash"
+						inputs="currency"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Delete</en>
+							<de>Löschen</de>
+						</label>
+						<confirm expr="#('Delete currency &quot;{0}&quot;?'@en, 'Währung „{0}“ löschen?'@de).fill($currency.get(`tl.units:AbstractUnit#name`))"/>
+						<delete-object/>
+						<write-channel name="currency"
+							clear="true"
+						/>
+					</generic-command>
 				</commands>
 				<table
 					observed-types="tl.units:Currency"
@@ -138,23 +153,6 @@
 					<en>Currency</en>
 					<de>Währung</de>
 				</title>
-				<commands>
-					<generic-command
-						image="css:bi bi-trash"
-						inputs="currency"
-						placement="TOOLBAR"
-					>
-						<label>
-							<en>Delete</en>
-							<de>Löschen</de>
-						</label>
-						<confirm expr="#('Delete currency &quot;{0}&quot;?'@en, 'Währung „{0}“ löschen?'@de).fill($currency.get(`tl.units:AbstractUnit#name`))"/>
-						<delete-object/>
-						<write-channel name="currency"
-							clear="true"
-						/>
-					</generic-command>
-				</commands>
 				<form
 					input="currency"
 					with-inset="true"

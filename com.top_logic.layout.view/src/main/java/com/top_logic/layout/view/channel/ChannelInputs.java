@@ -5,9 +5,11 @@
  */
 package com.top_logic.layout.view.channel;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
@@ -100,6 +102,49 @@ public class ChannelInputs {
 	public static Function<Object[], Object> evaluator(List<InputRef> refs, InputFunction function) {
 		List<String> names = InputRef.names(refs);
 		return values -> function.compute(InputValues.of(names, values));
+	}
+
+	/**
+	 * Whether the value of the given channel is computed from the given source, directly or over
+	 * further channels in between.
+	 *
+	 * @param channel
+	 *        The channel to test.
+	 * @param source
+	 *        The channel searched among the {@link ViewChannel#getInputs() inputs}.
+	 * @return {@code false} for the source itself, unless it is computed from its own value in a
+	 *         cycle.
+	 */
+	public static boolean isComputedFrom(ViewChannel channel, ViewChannel source) {
+		// Channels may be computed from each other in a cycle.
+		Set<ViewChannel> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+		Deque<ViewChannel> pending = new ArrayDeque<>(channel.getInputs());
+		while (!pending.isEmpty()) {
+			ViewChannel input = pending.pop();
+			if (input == source) {
+				return true;
+			}
+			if (visited.add(input)) {
+				pending.addAll(input.getInputs());
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * The channels a value written to the given channel arrives in: the channel itself, followed by
+	 * the {@link ViewChannel#getWriteTarget() channel it hands the value on to}, and so on.
+	 *
+	 * @param channel
+	 *        The channel written to.
+	 */
+	public static Set<ViewChannel> writeTargets(ViewChannel channel) {
+		// Ends also for channels handing on to each other in a cycle.
+		Set<ViewChannel> result = Collections.newSetFromMap(new IdentityHashMap<>());
+		for (ViewChannel target = channel; target != null && result.add(target);) {
+			target = target.getWriteTarget();
+		}
+		return result;
 	}
 
 	/**

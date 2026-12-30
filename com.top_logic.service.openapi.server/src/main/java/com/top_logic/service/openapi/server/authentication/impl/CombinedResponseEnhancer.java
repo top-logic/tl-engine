@@ -51,7 +51,7 @@ public class CombinedResponseEnhancer implements ResponseEnhancer {
 			failure.enhanceResponse(collector, requestedPath);
 		}
 
-		String message = "Authentication failure for '" + requestedPath + "': " + ex.getMessage();
+		String message = DefaultResponseEnhancer.message(ex, requestedPath);
 		Logger.info(message, CombinedResponseEnhancer.class);
 		response.sendError(collector.status(), message);
 	}

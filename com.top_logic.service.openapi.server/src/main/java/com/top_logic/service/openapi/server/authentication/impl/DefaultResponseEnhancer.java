@@ -6,6 +6,7 @@
 package com.top_logic.service.openapi.server.authentication.impl;
 
 import java.io.IOException;
+import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -21,13 +22,34 @@ import com.top_logic.service.openapi.server.authentication.ResponseEnhancer;
  */
 public class DefaultResponseEnhancer implements ResponseEnhancer {
 
+	/** Control characters, and the line and paragraph separators of Unicode. */
+	private static final Pattern LINE_BREAKS = Pattern.compile("[\\p{Cc}\\x{2028}\\x{2029}]+");
+
 	@Override
 	public void enhanceResponse(HttpServletResponse response, AuthenticationFailure ex, String requestedPath)
 			throws IOException {
-		String message = "Authentication failure for '" + requestedPath + "': " + ex.getMessage();
-		Logger.info(message, ex, DefaultResponseEnhancer.class);
+		String message = message(ex, requestedPath);
+		Throwable cause = ex.getCause();
+		if (cause == null) {
+			Logger.info(message, DefaultResponseEnhancer.class);
+		} else {
+			Logger.info(message, cause, DefaultResponseEnhancer.class);
+		}
 
 		response.sendError(HttpServletResponse.SC_UNAUTHORIZED, message);
+	}
+
+	/**
+	 * The text telling that access to the given path was refused.
+	 *
+	 * <p>
+	 * It is a single line: the message of the failure may quote the answer of another server, whose
+	 * line breaks must not forge a log entry.
+	 * </p>
+	 */
+	static String message(AuthenticationFailure ex, String requestedPath) {
+		String message = "Authentication failure for '" + requestedPath + "': " + ex.getMessage();
+		return LINE_BREAKS.matcher(message).replaceAll(" ");
 	}
 
 }

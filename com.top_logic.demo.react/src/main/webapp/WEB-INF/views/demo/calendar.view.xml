@@ -27,6 +27,23 @@
 					<en>Calendar</en>
 					<de>Kalender</de>
 				</title>
+				<commands>
+					<generic-command
+						image="css:bi bi-trash"
+						inputs="appointment"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Delete</en>
+							<de>Löschen</de>
+						</label>
+						<confirm expr="#('Delete {0}?'@en, '{0} löschen?'@de).fill($appointment)"/>
+						<delete-object/>
+						<write-channel name="appointment"
+							clear="true"
+						/>
+					</generic-command>
+				</commands>
 				<calendar
 					day-end-hour="18"
 					day-start-hour="8"
@@ -66,22 +83,6 @@
 					<en>Appointment</en>
 					<de>Termin</de>
 				</title>
-				<commands>
-					<generic-command
-						image="css:bi bi-trash"
-						inputs="appointment"
-						placement="TOOLBAR"
-					>
-						<label>
-							<en>Delete</en>
-							<de>Löschen</de>
-						</label>
-						<delete-object/>
-						<write-channel name="appointment"
-							clear="true"
-						/>
-					</generic-command>
-				</commands>
 				<form input="appointment">
 					<field attribute="name"/>
 					<field attribute="start"/>

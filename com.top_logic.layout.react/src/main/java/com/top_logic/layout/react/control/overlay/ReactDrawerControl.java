@@ -10,6 +10,7 @@ import java.util.Locale;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.layout.ReactToolbarControl;
 
 /**
  * Slide-in panel from the edge of the viewport or of an enclosing container.
@@ -57,6 +58,9 @@ public class ReactDrawerControl extends ReactControl {
 	private static final String CHILD = "child";
 
 	private static final String MODAL = "modal";
+
+	/** State: the commands in the header of the drawer, see {@link #setToolbar(ReactToolbarControl)}. */
+	public static final String TOOLBAR = "toolbar";
 
 	/** State: the accessible name of a drawer without title, see {@link #setLabel(String)}. */
 	public static final String LABEL = "label";
@@ -245,7 +249,23 @@ public class ReactDrawerControl extends ReactControl {
 	 *        The new title, or {@code null} to remove the header.
 	 */
 	public void setTitle(String title) {
-		putState(TITLE, title);
+		putStateIfChanged(TITLE, title);
+	}
+
+	/**
+	 * Sets the toolbar displayed in the header, between the title and the close button.
+	 *
+	 * <p>
+	 * The client displays it only while the drawer is open.
+	 * </p>
+	 *
+	 * @param toolbar
+	 *        The toolbar, or {@code null} for none. An empty one is still drawn, see
+	 *        {@link ReactToolbarControl#displayWhileFilled(ReactControl, java.util.function.Consumer)}
+	 *        for one whose commands change.
+	 */
+	public void setToolbar(ReactToolbarControl toolbar) {
+		putState(TOOLBAR, toolbar);
 	}
 
 	/**

@@ -22,7 +22,7 @@ Independent of the width, a device whose only pointer is a finger (the media que
 | A tree, a list of the selected node, the detail of the selected entry | Nested `<adaptive-detail>`: the `<detail>` of the outer one holds the inner one, which names the outer selection in `reset-on`. `detail-display="drawer"` on the inner one keeps the list wide when its detail is a short form. |
 | Levels that are pages of their own, with an address of their own, or a depth not known in advance | [`<tile-stack>`](doc:view-layer/navigation#drill-down-navigation-with-tile-stack). |
 | A form with a preview (a PDF, a picture, a document) | A `<split-panel>` inside the `<detail>`: beside the form on a wide screen, below it on a phone. |
-| Rarely used properties of the selected object | A command in the toolbar that opens a [`<window>`](doc:view-layer/layout#the-frame-of-a-dialog-window), not more fields in the form. On a phone the window takes the whole screen. |
+| Rarely used properties of the selected object | A command in the toolbar of the list that opens a [`<window>`](doc:view-layer/layout#the-frame-of-a-dialog-window), not more fields in the form. On a phone the window takes the whole screen. |
 | Another arrangement per display class | [`<display-switch>`](doc:view-layer/navigation#different-arrangements-per-display-class-display-switch). |
 
 The deciding question for a page with two panes is whether the second pane matters before something is selected in the first. If not, it is a detail, and `<adaptive-detail>` gives each side the whole screen of a phone. A `<split-panel>` around a list and its detail shows both below each other on a phone: the user scrolls past the whole list to reach the detail, and the detail shows "nothing selected" until then.
@@ -41,17 +41,46 @@ Nothing is configured for any of this; it follows the display class.
 - **Split panel.** A horizontal split panel places its panes below each other, a vertical one keeps its arrangement. A `<job-status>` in a pane of its own therefore stands below the content it reports on.
 - **Low screen.** In the landscape view of a phone, filling content below form rows (a PDF viewer, a document, a diagram, a table) keeps a usable height, and the panel body or page region scrolls instead ([filling content keeps a usable height](doc:view-layer/basics#filling-the-available-height-the-fill-contract)).
 - **PDF viewer.** On a touch screen, every control of the toolbars of `<pdf>` is 44 px, also with the annotation tools (`editable`); its panels stay inside the frame at any height; a toolbar that does not fit into one row wraps into a second one, and PDF.js moves the paging, print and download buttons into its menu "Tools" ([PDF documents](doc:view-layer/display#pdf-documents-pdf)).
-- **`<adaptive-detail>`.** The selector fills the screen; selecting an object replaces it by the detail, with a link back to the previous level above it ([the back link](doc:view-layer/navigation#master-detail-that-adapts-to-the-viewport-adaptive-detail)).
+- **`<adaptive-detail>`.** The selector fills the screen; selecting an object replaces it by the detail, with a link back to the previous level above it ([the back link](doc:view-layer/navigation#master-detail-that-adapts-to-the-viewport-adaptive-detail)) and, right of the link, the commands of the list on the selected object, see [below](#commands-on-the-selected-object-belong-to-the-list). Commands that do not fit show their icons only. A name of the link that still does not fit is cut, and the icons take at most half of the bar; what exceeds that is in the overflow menu. The list and the detail are the same controls as on a wide screen: turning a tablet or resizing the window loses no input in a form.
 
-## Commands on the selected object belong in the detail
+## Commands on the selected object belong to the list
 
-On a phone, `<adaptive-detail>` shows the detail while its selection channel holds an object, and the link back to the list clears that channel. While the list is shown, nothing is selected. A command in the toolbar of the list that acts on the selected object - Delete, Edit in a dialog, Close, Reset - is therefore never enabled on a phone.
+A command that acts on the selected object - Delete, Edit in a dialog, Close, Reset - stands in the `<commands>` of the list's panel. On a wide screen it is in the toolbar above the list, beside *New*. Where the detail covers the list, `<adaptive-detail>` offers the same command at the detail:
 
-- A command that acts on the selected object goes into the toolbar of the detail's panel. There it works on both screen sizes: beside the list on a wide screen, in the drill-in on a phone.
-- A command that needs no selection - New, Generate samples, a command over all rows - stays in the toolbar of the list.
-- A command that uses the selection of the level above (New milestone in the milestones of the selected scope) stays in the list as well: while that list is shown, the level above is selected.
-- A command over several selected rows (`selection-mode="multi"`) goes into the detail too. On a wide screen, the detail with its toolbar stands beside the list and acts on all selected rows; on a phone, where a tap opens the detail of one row, it acts on that row.
-- A delete in the detail ends by clearing the selection (`<write-channel name="…" clear="true"/>`); on a phone the user then sees the list again, without the deleted row.
+- On a phone, in the bar above the detail, right of the link back.
+- In a drawer (`detail-display="drawer"`), beside the title of the drawer; the command stays in the toolbar of the list as well, which is still visible.
+
+It is one command in both places, with its label, icon, tone, confirmation, executability and shortcut, and nothing is configured for it:
+
+```xml
+<adaptive-detail selection="currency">
+	<selector>
+		<panel>
+			<title>…</title>
+			<commands>
+				<!-- "New currency": needs no selection, stays at the list -->
+				<generic-command image="css:bi bi-trash" inputs="currency" placement="TOOLBAR">
+					<label><en>Delete</en><de>Löschen</de></label>
+					<confirm expr="…"/>
+					<delete-object/>
+					<write-channel name="currency" clear="true"/>
+				</generic-command>
+			</commands>
+			<table selection="currency" types="…">…</table>
+		</panel>
+	</selector>
+	<detail><panel>…<form input="currency">…</form></panel></detail>
+</adaptive-detail>
+```
+
+- **Which commands are offered at the detail.** Those with the placement `TOOLBAR` or `BUTTON_BAR` in the `<commands>` of the list's panel (also of a form, an accordion section or the shown tab in it) that declare the selection as an input of their own: the channel named by `selection`, or a `<derived-channel>` computed from it, such as "the selection while it is a milestone". An input written only at an action inside the command does not count. A value the list writes beside the selection to a channel of its own is not computed from the selection either; name the selection as a further input then (`inputs="selectedType, selectedNode"`).
+- **A button in the content of the list is not one of them** - a `<button>`, a `<menu>`, a `<floating-action>`, the commands of a row or of a context menu. On a phone, it is out of reach while an object is selected.
+- **A command that needs no selection** - New, Generate samples, a command over all rows - stays at the list alone, and so does one using the selection of the level above ("New milestone" in the milestones of the selected scope).
+- **Several levels.** On a phone, the bar offers the commands of the deepest level with a selection: while a milestone is shown, those of the milestones, not those of its scope. A drawer inside a drawer offers those of its own list.
+- **What belongs to the content of the detail stays there:** Edit, Save and Cancel of its form, "Edit diagram", "New step" above the steps of the selected plan.
+- **Declare a command once.** One that stands both at the list and at the detail is shown twice, on a phone in the bar and right below it.
+- **Several selected rows** (`selection-mode="multi"`): on a wide screen the command acts on all of them; on a phone, where a tap opens the detail of one row, on that row.
+- **A delete ends by clearing the selection** (`<write-channel name="…" clear="true"/>`); on a phone the user then sees the list again, without the deleted row. A tree as the list selects the parent of a deleted node unless the command clears the selection, so a phone shows the detail of the parent.
 
 ## Content of the app bar on a phone
 
@@ -100,7 +129,14 @@ Only the content of the current class is built; crossing the breakpoint builds t
 			<selector min-size="200" size="28">
 				<panel>
 					<title>…</title>
-					<commands><!-- "New milestone": uses the selected scope --></commands>
+					<commands>
+						<!-- "New milestone": uses the selected scope -->
+						<!-- "Display settings": acts on the selected milestone, opens demo/milestone-settings.view.xml -->
+						<generic-command inputs="selectedMilestone" placement="TOOLBAR">
+							…
+							<open-dialog bind-input-to="model" dialog-view="demo/milestone-settings.view.xml"/>
+						</generic-command>
+					</commands>
 					<table selection="selectedMilestone" types="tl.demo.projectManagement:Milestone">…</table>
 				</panel>
 			</selector>
@@ -110,13 +146,6 @@ Only the content of the current class is built; crossing the breakpoint builds t
 						<pane min-size="360" size="60" unit="%">
 							<panel>
 								<title>…</title>
-								<commands>
-									<!-- "Display settings": opens demo/milestone-settings.view.xml -->
-									<generic-command inputs="selectedMilestone" placement="TOOLBAR">
-										…
-										<open-dialog bind-input-to="model" dialog-view="demo/milestone-settings.view.xml"/>
-									</generic-command>
-								</commands>
 								<form input="selectedMilestone" label-position="side" max-columns="1" with-inset="true">
 									<field attribute="name"/>
 									<field attribute="dueDate"/>
@@ -142,13 +171,14 @@ Only the content of the current class is built; crossing the breakpoint builds t
 - **`reset-on`** clears the milestone when another scope is selected, so the detail never shows a milestone of the previous scope.
 - **The sizes** give the room to the form: the list of scope names is narrow, the milestones take 28 % of the rest, the form 60 % of the third column. Form and preview stand side by side while the third column holds their `min-size`s (360 and 240 px plus the handle), in a window from about 1350 px on; a narrower window, and every phone, shows the preview below the form.
 - **The preview fills** its pane, so on a phone it is as high as the visible area below the form.
-- **The display settings** of a milestone are rarely changed and stay out of the form: a command in the toolbar of the form's panel opens them in a `<window>`, which takes the whole screen on a phone.
+- **The display settings** of a milestone are rarely changed and stay out of the form: a command in the toolbar of the milestone list opens them in a `<window>`, which takes the whole screen on a phone. There the command stands beside the link back while a milestone is shown.
 
 ## Typical mistakes
 
 - **A list and its detail in a `<split-panel>`.** On a phone both stand below each other; the detail is reached by scrolling past the list and is empty until a row is selected. Use `<adaptive-detail>`.
 - **Everything visible at once.** A tree, its list, the form of the entry and a preview in nested split panels are five panes side by side on a wide screen and a long column on a phone. Nest `<adaptive-detail>` per level, and keep only what belongs together (form and preview) in a split panel.
-- **A command on the selection in the list's toolbar.** It is never enabled on a phone, see [above](#commands-on-the-selected-object-belong-in-the-detail).
+- **A command on the selected object that a phone does not show.** It is a button in the content of the list, or it names the selection only at an action: declare it in the `<commands>` of the list's panel with the selection as its own input, see [above](#commands-on-the-selected-object-belong-to-the-list).
+- **A command on the selected object at the detail.** It works, but stands away from the *New* of the list, and beside the form's own commands. A copy at the list shows it twice on a phone.
 - **A detail that does not fill.** A form as the whole detail is as high as its content; the title bar of its panel scrolls out of view on a long form. Put content that fills (a table, a preview) into the detail where its title and toolbar must stay in view, see [the drill-in](doc:view-layer/navigation#master-detail-that-adapts-to-the-viewport-adaptive-detail).
 - **An input only in the app bar.** On a phone the bar may have no room for it; place it with `<display-switch>`.
 
@@ -156,11 +186,11 @@ Only the content of the current class is built; crossing the breakpoint builds t
 
 - **In a desktop browser,** switch on the device mode of the developer tools with a phone (Chrome: "iPhone 12 Pro", 390 x 844). The page switches to the compact presentation at once. Touch targets appear only with touch emulation (the device mode turns it on).
 - **In an automated check,** set the window to at most 768 px width (390 x 844 with touch emulation) and look at every changed page there and at 1600 x 900.
-- On the phone, go through each page: select in each list, open the detail, use each command of the detail, go back. Nothing may be cut off or reachable only by scrolling the whole page sideways, every command that matters must be enabled somewhere, and a delete must lead back to the list.
+- On the phone, go through each page: select in each list, open the detail, use each command beside the link back and each command of the detail, go back. Nothing may be cut off or reachable only by scrolling the whole page sideways, every command that matters must be enabled somewhere, and a delete must lead back to the list.
 
 ## Reviewing an existing user interface
 
 1. **Find the candidates.** Every view with a `<split-panel>` whose panes hold a table or tree with a `selection` and something bound to that selection: `grep -rlE '<split-panel' WEB-INF/views | xargs grep -l 'selection="'`. Decide per view: a selection and its detail becomes an `<adaptive-detail>`; panes that belong together stay a `<split-panel>`.
 2. **Convert a page.** Replace the `<split-panel>` by `<adaptive-detail selection="…">`, the pane of the list by `<selector>`, the pane of the detail by `<detail>`; `size`, `unit` and `min-size` of the panes move onto them. Keep the `id`s of panels, tables and forms: overlays of the view and the stored personalization of tables refer to them. Name the first level with `<home-label>`.
-3. **Move the commands** that act on the selected object from the list's toolbar into the detail's, see [above](#commands-on-the-selected-object-belong-in-the-detail).
+3. **Move the commands** that act on the selected object from the detail into the `<commands>` of the list's panel, if they are not there already, see [above](#commands-on-the-selected-object-belong-to-the-list). The commands of the detail's form and content stay.
 4. **Check** each converted page at 1600 x 900 (list and detail side by side, selecting shows the detail, the commands work as before) and at 390 x 844 (the list, after a tap the detail with the link back, back shows the list).

@@ -25,6 +25,9 @@
 	nothing while there is none. An activation names one node, so the "activated" channel always
 	holds the single node the gesture opened.
 	
+	The tickets of a milestone are the back references of the tickets naming it, which have no order of
+	their own, so "children" sorts them by their number.
+	
 	The tree follows the objects it displays. The "parents" expression says what holds an object in
 	the tree - the milestone of a ticket, the scope of a milestone, the type the tree is built from
 	for a scope. An object of one of the observed-types that is created or changed while the tree
@@ -33,11 +36,10 @@
 	opened stay open. The node of an object written to "selected" is found the same way, by walking
 	up from it instead of searching the whole tree.
 	
-	The five commands in the toolbar of the details show that in the five shapes a model change
-	takes; a sixth one there, "Approve", approves all selected milestones at once, see its comment.
-	The toolbar of the details is shown beside the tree also while several nodes are selected, so
-	it offers "Approve" and "Delete" for all of them; on a phone, where a tap opens the details of
-	one node, they act on that node:
+	Five commands in the toolbar of the tree show that in the five shapes a model change takes; a
+	sixth one there, "Approve", approves all selected milestones at once, see its comment. "Approve"
+	and "Delete" act on all selected nodes. On a phone, a tap opens the details of one node in place
+	of the tree, and the commands are offered beside the link back, for that node:
 	- "New milestone" creates a milestone in the selected scope through a dialog and writes it to
 	"selected". The tree has no node for it while the dialog closes, and reveals and selects it
 	as soon as the create arrives.
@@ -57,7 +59,8 @@
 	
 	A command works on the selection through a derived channel naming what it can process: the
 	selection while it is a single object, and that object while it is a scope, a milestone or a
-	ticket. With <null-input-disabled/> that is the whole of "enabled for such a selection".
+	ticket. While there is no such object, the command is disabled and its first rule names what to
+	select, since something else may be selected.
 	
 	On top of that, the model access rights of the user decide: <create-transient> and
 	<delete-object> bring the rule for the creation and the deletion they perform, and the command
@@ -130,131 +133,9 @@
 					<de>Baum-Demo</de>
 				</title>
 				<commands>
-					<!--
-						The rows the tree table displays, in display order, and the selection in that order: the
-						displayed rows filtered by the selection. The rows are those of the "Tree table" tab.
-					-->
-					<generic-command
-						image="css:bi bi-list-ol"
-						inputs="displayedRows as rows, selected as selection"
-						placement="TOOLBAR"
-					>
-						<label>
-							<en>Displayed rows</en>
-							<de>Angezeigte Zeilen</de>
-						</label>
-						<notify
-							display="dialog"
-							expr="#('Displayed: {0}\nSelected, in display order: {1}'@en, 'Angezeigt: {0}\nAusgewählt, in Anzeigereihenfolge: {1}'@de).fill($rows.map(r -> label($r)).join(', '), $rows.filter(r -> $selection.containsElement($r)).map(r -> label($r)).join(', '))"
-						/>
-					</generic-command>
-				</commands>
-				<tab-bar active-tab="tree">
-					<tabs>
-						<tab id="tree"
-							icon="css:bi bi-diagram-2"
-						>
-							<label>
-								<en>Tree</en>
-								<de>Baum</de>
-							</label>
-							<tree
-								observed-types="tl.demo.projectManagement:ProjectScope,tl.demo.projectManagement:Milestone,tl.demo.projectManagement:Ticket"
-								selection="selected"
-								selection-mode="multi"
-							>
-								<root>`tl.demo.projectManagement:ProjectScope`</root>
-								<children>if($node == `tl.demo.projectManagement:ProjectScope`, all(`tl.demo.projectManagement:ProjectScope`), if($node.instanceOf(`tl.demo.projectManagement:ProjectScope`), $node.get(`tl.demo.projectManagement:ProjectScope#milestones`), if($node.instanceOf(`tl.demo.projectManagement:Milestone`), $node.get(`tl.demo.projectManagement:Milestone#tickets`), [])))</children>
-								<parents>if($node.instanceOf(`tl.demo.projectManagement:Ticket`), $node.get(`tl.demo.projectManagement:Ticket#milestone`), if($node.instanceOf(`tl.demo.projectManagement:Milestone`), $node.container(), if($node.instanceOf(`tl.demo.projectManagement:ProjectScope`), `tl.demo.projectManagement:ProjectScope`, null)))</parents>
-								<on-activate class="com.top_logic.layout.view.command.GenericViewCommand">
-									<write-channel name="activated"/>
-								</on-activate>
-							</tree>
-						</tab>
-						<tab id="tree-table"
-							icon="css:bi bi-list-nested"
-						>
-							<label>
-								<en>Tree table</en>
-								<de>Baumtabelle</de>
-							</label>
-							<tree-table
-								displayed-rows="displayedRows"
-								observed-types="tl.demo.projectManagement:ProjectScope,tl.demo.projectManagement:Milestone,tl.demo.projectManagement:Ticket"
-								personalization-key="tree-demo-tree-table"
-								selection="selected"
-								selection-mode="multi"
-							>
-								<root>`tl.demo.projectManagement:ProjectScope`</root>
-								<children>if($node == `tl.demo.projectManagement:ProjectScope`, all(`tl.demo.projectManagement:ProjectScope`), if($node.instanceOf(`tl.demo.projectManagement:ProjectScope`), $node.get(`tl.demo.projectManagement:ProjectScope#milestones`), if($node.instanceOf(`tl.demo.projectManagement:Milestone`), $node.get(`tl.demo.projectManagement:Milestone#tickets`), [])))</children>
-								<parents>if($node.instanceOf(`tl.demo.projectManagement:Ticket`), $node.get(`tl.demo.projectManagement:Ticket#milestone`), if($node.instanceOf(`tl.demo.projectManagement:Milestone`), $node.container(), if($node.instanceOf(`tl.demo.projectManagement:ProjectScope`), `tl.demo.projectManagement:ProjectScope`, null)))</parents>
-								<columns>
-									<computed-column name="name"
-										type="tl.core:String"
-									>
-										<label>
-											<en>Name</en>
-											<de>Name</de>
-										</label>
-										<value>if($row.instanceOf(`tl.demo.projectManagement:Ticket`), $row.get(`tl.demo.projectManagement:Ticket#title`), if($row.instanceOf(`tl.demo.projectManagement:Milestone`), $row.get(`tl.demo.projectManagement:Milestone#name`), $row.get(`tl.demo.projectManagement:ProjectScope#name`)))</value>
-									</computed-column>
-									<computed-column name="dueDate"
-										type="tl.core:Date"
-									>
-										<label>
-											<en>Due date</en>
-											<de>Fälligkeitsdatum</de>
-										</label>
-										<value>if($row.instanceOf(`tl.demo.projectManagement:Milestone`), $row.get(`tl.demo.projectManagement:Milestone#dueDate`), null)</value>
-									</computed-column>
-									<computed-column name="approved"
-										type="tl.core:Boolean"
-									>
-										<label>
-											<en>Approved</en>
-											<de>Genehmigt</de>
-										</label>
-										<value>if($row.instanceOf(`tl.demo.projectManagement:Milestone`), $row.get(`tl.demo.projectManagement:Milestone#approved`), null)</value>
-									</computed-column>
-								</columns>
-								<on-activate class="com.top_logic.layout.view.command.GenericViewCommand">
-									<write-channel name="activated"/>
-								</on-activate>
-							</tree-table>
-						</tab>
-					</tabs>
-				</tab-bar>
-				<inset>
-					<text>
-						<label>
-							<en>Selected node</en>
-							<de>Ausgewählter Knoten</de>
-						</label>
-					</text>
-					<text input="selected"/>
-					<text>
-						<label>
-							<en>Activated node</en>
-							<de>Aktivierter Knoten</de>
-						</label>
-					</text>
-					<text input="activated"/>
-				</inset>
-			</panel>
-		</selector>
-		<detail
-			size="40"
-			unit="%"
-		>
-			<panel>
-				<title>
-					<en>Details</en>
-					<de>Details</de>
-				</title>
-				<commands>
 					<generic-command
 						image="css:bi bi-plus-lg"
-						inputs="selectedScope"
+						inputs="selectedScope as scope"
 						placement="TOOLBAR"
 					>
 						<label>
@@ -262,7 +143,7 @@
 							<de>Neuer Meilenstein</de>
 						</label>
 						<executability>
-							<null-input-disabled/>
+							<disabled-if expr="if($scope == null, #('Select a single project.'@en, 'Ein einzelnes Projekt auswählen.'@de), null)"/>
 						</executability>
 						<create-transient
 							container="selectedScope"
@@ -289,9 +170,10 @@
 					<!--
 						The ticket is created without a dialog, so the script gets the milestone as the
 						command's input. The ticket is created in the context of its scope, which numbers the
-						tickets of a project continuously. A ticket hangs in the scope's composition and names
-						its milestone; the milestone's ticket list is the backwards side of that reference and
-						is not written to.
+						tickets of a project continuously. Its title is the first free one of the form "Ticket n",
+						counted from the number of tickets on, since tickets may have been deleted. A ticket hangs
+						in the scope's composition and names its milestone; the milestone's ticket list is the
+						backwards side of that reference and is not written to.
 					-->
 					<generic-command
 						image="css:bi bi-ticket-perforated"
@@ -309,14 +191,14 @@
 							/>
 						</access>
 						<executability>
-							<null-input-disabled/>
+							<disabled-if expr="if($milestone == null, #('Select a single milestone.'@en, 'Einen einzelnen Meilenstein auswählen.'@de), null)"/>
 						</executability>
 						<with-transaction>
 							<commitMessage>
 								<en>Created a ticket in milestone {0}.</en>
 								<de>Ticket in Meilenstein {0} angelegt.</de>
 							</commitMessage>
-							<execute-script function="{ scope = $milestone.container(); ticket = new(`tl.demo.projectManagement:Ticket`, context: $scope, transient: false); $ticket.set(`tl.demo.projectManagement:Ticket#title`, 'Ticket ' + ($scope.get(`tl.demo.projectManagement:ProjectScope#tickets`).size() + 1)); $scope.add(`tl.demo.projectManagement:ProjectScope#tickets`, $ticket); $ticket.set(`tl.demo.projectManagement:Ticket#milestone`, $milestone); $ticket; }"/>
+							<execute-script function="{ scope = $milestone.container(); titles = $scope.get(`tl.demo.projectManagement:ProjectScope#tickets`).map(t -> $t.get(`tl.demo.projectManagement:Ticket#title`)); count = $titles.size(); title = count($count + 1, 2 * $count + 2).map(n -> 'Ticket ' + $n).filter(t -> !$titles.containsElement($t)).firstElement(); ticket = new(`tl.demo.projectManagement:Ticket`, context: $scope, transient: false); $ticket.set(`tl.demo.projectManagement:Ticket#title`, $title); $scope.add(`tl.demo.projectManagement:ProjectScope#tickets`, $ticket); $ticket.set(`tl.demo.projectManagement:Ticket#milestone`, $milestone); $ticket; }"/>
 							<with-result>
 								<write-channel name="selected"/>
 							</with-result>
@@ -332,7 +214,7 @@
 							<de>Von Meilenstein lösen</de>
 						</label>
 						<executability>
-							<null-input-disabled/>
+							<disabled-if expr="if($ticket == null, #('Select a single ticket.'@en, 'Ein einzelnes Ticket auswählen.'@de), null)"/>
 						</executability>
 						<with-transaction>
 							<execute-script function="{ $ticket.set(`tl.demo.projectManagement:Ticket#milestone`, null); null; }"/>
@@ -356,7 +238,7 @@
 							<de>Freies Ticket anhängen</de>
 						</label>
 						<executability>
-							<null-input-disabled/>
+							<disabled-if expr="if($milestone == null, #('Select a single milestone.'@en, 'Einen einzelnen Meilenstein auswählen.'@de), null)"/>
 							<disabled-if expr="if($milestone.container().get(`tl.demo.projectManagement:ProjectScope#tickets`).filter(t -> $t.get(`tl.demo.projectManagement:Ticket#milestone`) == null).isEmpty(), #('The project has no ticket without a milestone.'@en, 'Das Projekt hat kein Ticket ohne Meilenstein.'@de), null)"/>
 						</executability>
 						<with-transaction>
@@ -395,7 +277,7 @@
 							/>
 						</access>
 						<executability>
-							<null-input-disabled/>
+							<disabled-if expr="if($milestones == null, #('Select one or more milestones and nothing else.'@en, 'Einen oder mehrere Meilensteine auswählen und nichts anderes.'@de), null)"/>
 							<disabled-if expr="if($milestones.filter(m -> !$m.get(`tl.demo.projectManagement:Milestone#approved`)).isEmpty(), #('The selected milestones are approved already.'@en, 'Die ausgewählten Meilensteine sind schon freigegeben.'@de), null)"/>
 						</executability>
 						<with-transaction>
@@ -422,6 +304,133 @@
 						/>
 					</generic-command>
 				</commands>
+				<tab-bar active-tab="tree">
+					<tabs>
+						<tab id="tree"
+							icon="css:bi bi-diagram-2"
+						>
+							<label>
+								<en>Tree</en>
+								<de>Baum</de>
+							</label>
+							<tree
+								observed-types="tl.demo.projectManagement:ProjectScope,tl.demo.projectManagement:Milestone,tl.demo.projectManagement:Ticket"
+								selection="selected"
+								selection-mode="multi"
+							>
+								<root>`tl.demo.projectManagement:ProjectScope`</root>
+								<children>if($node == `tl.demo.projectManagement:ProjectScope`, all(`tl.demo.projectManagement:ProjectScope`), if($node.instanceOf(`tl.demo.projectManagement:ProjectScope`), $node.get(`tl.demo.projectManagement:ProjectScope#milestones`), if($node.instanceOf(`tl.demo.projectManagement:Milestone`), $node.get(`tl.demo.projectManagement:Milestone#tickets`).sort(x -&gt; y -&gt; { byNumber = compare($x.get(`tl.demo.projectManagement:Ticket#number`), $y.get(`tl.demo.projectManagement:Ticket#number`)); if($byNumber != 0, $byNumber, compare($x.get(`tl.demo.projectManagement:Ticket#title`), $y.get(`tl.demo.projectManagement:Ticket#title`))); }), [])))</children>
+								<parents>if($node.instanceOf(`tl.demo.projectManagement:Ticket`), $node.get(`tl.demo.projectManagement:Ticket#milestone`), if($node.instanceOf(`tl.demo.projectManagement:Milestone`), $node.container(), if($node.instanceOf(`tl.demo.projectManagement:ProjectScope`), `tl.demo.projectManagement:ProjectScope`, null)))</parents>
+								<on-activate class="com.top_logic.layout.view.command.GenericViewCommand">
+									<write-channel name="activated"/>
+								</on-activate>
+							</tree>
+						</tab>
+						<tab id="tree-table"
+							icon="css:bi bi-list-nested"
+						>
+							<label>
+								<en>Tree table</en>
+								<de>Baumtabelle</de>
+							</label>
+							<panel>
+								<title>
+									<en>Projects, milestones and tickets</en>
+									<de>Projekte, Meilensteine und Tickets</de>
+								</title>
+								<commands>
+									<!--
+										The rows the tree table displays, in display order, and the selection in that
+										order: the displayed rows filtered by the selection. The command stands in the tab
+										of the table, since the table publishes its rows once it is displayed.
+									-->
+									<generic-command
+										image="css:bi bi-list-ol"
+										inputs="displayedRows as rows, selected as selection"
+										placement="TOOLBAR"
+									>
+										<label>
+											<en>Displayed rows</en>
+											<de>Angezeigte Zeilen</de>
+										</label>
+										<notify
+											display="dialog"
+											expr="#('Displayed: {0}\nSelected, in display order: {1}'@en, 'Angezeigt: {0}\nAusgewählt, in Anzeigereihenfolge: {1}'@de).fill($rows.map(r -> label($r)).join(', '), $rows.filter(r -> $selection.containsElement($r)).map(r -> label($r)).join(', '))"
+										/>
+									</generic-command>
+								</commands>
+								<tree-table
+									displayed-rows="displayedRows"
+									observed-types="tl.demo.projectManagement:ProjectScope,tl.demo.projectManagement:Milestone,tl.demo.projectManagement:Ticket"
+									personalization-key="tree-demo-tree-table"
+									selection="selected"
+									selection-mode="multi"
+								>
+									<root>`tl.demo.projectManagement:ProjectScope`</root>
+									<children>if($node == `tl.demo.projectManagement:ProjectScope`, all(`tl.demo.projectManagement:ProjectScope`), if($node.instanceOf(`tl.demo.projectManagement:ProjectScope`), $node.get(`tl.demo.projectManagement:ProjectScope#milestones`), if($node.instanceOf(`tl.demo.projectManagement:Milestone`), $node.get(`tl.demo.projectManagement:Milestone#tickets`).sort(x -&gt; y -&gt; { byNumber = compare($x.get(`tl.demo.projectManagement:Ticket#number`), $y.get(`tl.demo.projectManagement:Ticket#number`)); if($byNumber != 0, $byNumber, compare($x.get(`tl.demo.projectManagement:Ticket#title`), $y.get(`tl.demo.projectManagement:Ticket#title`))); }), [])))</children>
+									<parents>if($node.instanceOf(`tl.demo.projectManagement:Ticket`), $node.get(`tl.demo.projectManagement:Ticket#milestone`), if($node.instanceOf(`tl.demo.projectManagement:Milestone`), $node.container(), if($node.instanceOf(`tl.demo.projectManagement:ProjectScope`), `tl.demo.projectManagement:ProjectScope`, null)))</parents>
+									<columns>
+										<computed-column name="name"
+											type="tl.core:String"
+											width="320"
+										>
+											<label>
+												<en>Name</en>
+												<de>Name</de>
+											</label>
+											<value>if($row.instanceOf(`tl.demo.projectManagement:Ticket`), $row.get(`tl.demo.projectManagement:Ticket#title`), if($row.instanceOf(`tl.demo.projectManagement:Milestone`), $row.get(`tl.demo.projectManagement:Milestone#name`), $row.get(`tl.demo.projectManagement:ProjectScope#name`)))</value>
+										</computed-column>
+										<computed-column name="dueDate"
+											type="tl.core:Date"
+										>
+											<label>
+												<en>Due date</en>
+												<de>Fälligkeitsdatum</de>
+											</label>
+											<value>if($row.instanceOf(`tl.demo.projectManagement:Milestone`), $row.get(`tl.demo.projectManagement:Milestone#dueDate`), null)</value>
+										</computed-column>
+										<computed-column name="approved"
+											type="tl.core:Boolean"
+										>
+											<label key="model.tl.demo.projectManagement.Milestone.approved"/>
+											<value>if($row.instanceOf(`tl.demo.projectManagement:Milestone`), $row.get(`tl.demo.projectManagement:Milestone#approved`), null)</value>
+										</computed-column>
+									</columns>
+									<on-activate class="com.top_logic.layout.view.command.GenericViewCommand">
+										<write-channel name="activated"/>
+									</on-activate>
+								</tree-table>
+							</panel>
+						</tab>
+					</tabs>
+				</tab-bar>
+				<inset>
+					<text>
+						<label>
+							<en>Selected node</en>
+							<de>Ausgewählter Knoten</de>
+						</label>
+					</text>
+					<text input="selected"/>
+					<text>
+						<label>
+							<en>Activated node</en>
+							<de>Aktivierter Knoten</de>
+						</label>
+					</text>
+					<text input="activated"/>
+				</inset>
+			</panel>
+		</selector>
+		<detail
+			size="40"
+			unit="%"
+		>
+			<panel>
+				<title>
+					<en>Details</en>
+					<de>Details</de>
+				</title>
 				<tab-bar active-tab="details">
 					<tabs>
 						<tab id="details"
@@ -496,7 +505,7 @@
 									<column attribute="number"/>
 									<column attribute="title"/>
 								</columns>
-								<rows>$selectedMilestone.get(`tl.demo.projectManagement:Milestone#tickets`)</rows>
+								<rows>$selectedMilestone.get(`tl.demo.projectManagement:Milestone#tickets`).sort(x -&gt; y -&gt; { byNumber = compare($x.get(`tl.demo.projectManagement:Ticket#number`), $y.get(`tl.demo.projectManagement:Ticket#number`)); if($byNumber != 0, $byNumber, compare($x.get(`tl.demo.projectManagement:Ticket#title`), $y.get(`tl.demo.projectManagement:Ticket#title`))); })</rows>
 							</table>
 						</tab>
 					</tabs>

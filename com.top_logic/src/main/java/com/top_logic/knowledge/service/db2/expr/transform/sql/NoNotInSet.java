@@ -5,6 +5,7 @@
  */
 package com.top_logic.knowledge.service.db2.expr.transform.sql;
 
+import com.top_logic.knowledge.search.BinaryOperation;
 import com.top_logic.knowledge.search.InSet;
 import com.top_logic.knowledge.search.Operator;
 import com.top_logic.knowledge.search.SetExpression;
@@ -16,34 +17,50 @@ import com.top_logic.knowledge.service.db2.expr.visit.DefaultDescendingQueryVisi
 /**
  * Checks that no search for a thing that is not {@link InSet} of another set is given.
  * 
+ * <p>
+ * An {@link InSet} test whose result is compared with another value is rejected as well, since this
+ * comparison may be fulfilled by a thing that is not in the set.
+ * </p>
+ * 
  * @since 5.8.0
  * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */
 class NoNotInSet {
 
-	private static final SetExpressionVisitor<Void, Boolean> CHECK_NOT_INSET =
+	private static final SetExpressionVisitor<Void, ConditionUse> CHECK_NOT_INSET =
 		new DefaultDescendingQueryVisitor<>() {
 
 			@Override
-			public Void visitSubstraction(Substraction expr, Boolean arg) {
+			public Void visitSubstraction(Substraction expr, ConditionUse arg) {
 				Void left = descendSet(expr, expr.getLeftExpr(), arg);
-				Void right = descendSet(expr, expr.getRightExpr(), !arg);
+				Void right = descendSet(expr, expr.getRightExpr(), arg.negate());
 				return process(expr, left, right);
 			}
 
 			@Override
-			public Void visitUnaryOperation(UnaryOperation expr, Boolean arg) {
+			public Void visitUnaryOperation(UnaryOperation expr, ConditionUse arg) {
 				if (expr.getOperator() == Operator.NOT) {
-					return super.visitUnaryOperation(expr, !arg);
+					return super.visitUnaryOperation(expr, arg.negate());
 				} else {
-					return super.visitUnaryOperation(expr, arg);
+					return super.visitUnaryOperation(expr, ConditionUse.VALUE);
 				}
 			}
 
 			@Override
-			public Void visitInSet(InSet expr, Boolean arg) {
-				if (!arg) {
+			public Void visitBinaryOperation(BinaryOperation expr, ConditionUse arg) {
+				switch (expr.getOperator()) {
+					case AND:
+					case OR:
+						return super.visitBinaryOperation(expr, arg);
+					default:
+						return super.visitBinaryOperation(expr, ConditionUse.VALUE);
+				}
+			}
+
+			@Override
+			public Void visitInSet(InSet expr, ConditionUse arg) {
+				if (arg != ConditionUse.REQUIRED) {
 					throw new IllegalArgumentException(
 						"Can not process queries which searches for things that are not in an inSet expression.");
 				}
@@ -57,7 +74,7 @@ class NoNotInSet {
 	 * Query.
 	 */
 	public static void checkNoNotInSet(SetExpression expr) {
-		expr.visitSetExpr(CHECK_NOT_INSET, Boolean.TRUE);
+		expr.visitSetExpr(CHECK_NOT_INSET, ConditionUse.REQUIRED);
 	}
 
 }

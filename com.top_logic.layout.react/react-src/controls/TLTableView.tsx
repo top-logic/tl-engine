@@ -1785,7 +1785,24 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
       scroller.scrollTop += top + rowHeight - scroller.clientHeight;
     }
   }, [cursorIndex, rowHeight]);
-  React.useEffect(revealCursorRow, [revealCursorRow]);
+
+  // The table scrolls when the user is at another row, not when their row is at another place - after
+  // sorting, say, or when it is displayed again after a filter was removed. A server giving the row the
+  // focus has it shown wherever it is.
+  const focusRequestId = focusRequest?.id;
+  const revealedRef = React.useRef({ cursorId: '', rowHeight, focusRequestId });
+  React.useEffect(() => {
+    if (cursorIndex < 0) {
+      return;
+    }
+    const last = revealedRef.current;
+    revealedRef.current = { cursorId, rowHeight, focusRequestId };
+    if (cursorId && cursorId === last.cursorId && rowHeight === last.rowHeight
+        && focusRequestId === last.focusRequestId) {
+      return;
+    }
+    revealCursorRow();
+  }, [revealCursorRow, cursorIndex, cursorId, rowHeight, focusRequestId]);
 
   // Once a row has re-rendered as editable (selected via cell-click or reached via Tab-wrap), move
   // the caret into the intended cell. Runs on every server state update; a no-op until the target

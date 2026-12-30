@@ -9,12 +9,11 @@ import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
 import java.nio.charset.Charset;
 import java.util.Arrays;
+import java.util.Base64;
 import java.util.function.BiFunction;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-
-import org.apache.commons.codec.binary.Base64;
 
 import com.top_logic.basic.ArrayUtil;
 import com.top_logic.basic.StringServices;
@@ -49,31 +48,58 @@ public class AuthorizationUtil {
 	/**
 	 * Fetches the login credentials from a <code>BasicAuth</code> header value.
 	 * 
+	 * <p>
+	 * The value must be valid Base64 data containing a <code>:</code>; the first one separates the
+	 * user name from the password. Blanks around the value, a missing padding, and the URL-safe
+	 * alphabet are accepted.
+	 * </p>
+	 * 
 	 * @param basicAuthHeader
 	 *        Basic authentication header value.
 	 * @param credentialFactory
 	 *        Function creating the actual login credentials from the user name and password.
+	 * @throws UnreadableCredentialsException
+	 *         If no user name and password can be read from the header.
 	 * 
 	 * @see #isBasicAuthentiation(String)
 	 * @see #createBasicAuthAuthorizationHeader(String, String)
 	 */
 	public static <T> T retrieveBasicAuthCredentials(String basicAuthHeader,
-			BiFunction<String, char[], T> credentialFactory) {
-		String userPassCode = basicAuthHeader.substring(BASIC_AUTH_HEADER_PREFIX.length());
-		byte[] userPass = Base64.decodeBase64(userPassCode);
-		String user = getUser(userPass);
-		char[] password = getPassword(userPass);
-		// clear user and password
-		Arrays.fill(userPass, (byte) 0);
+			BiFunction<String, char[], T> credentialFactory) throws UnreadableCredentialsException {
+		String user;
+		char[] password;
+		byte[] userPass = decodeUserPass(basicAuthHeader.substring(BASIC_AUTH_HEADER_PREFIX.length()));
+		try {
+			int separatorIndex = ArrayUtil.indexOf(USERNAME_PASSWORD_SEPARATOR, userPass);
+			if (separatorIndex == -1) {
+				throw new UnreadableCredentialsException(
+					"Expected user password has format <user>:<password>, but found no ':'.");
+			}
+			user = getUser(userPass, separatorIndex);
+			password = getPassword(userPass, separatorIndex);
+		} finally {
+			// clear user and password
+			Arrays.fill(userPass, (byte) 0);
+		}
 		return credentialFactory.apply(user, password);
 	}
 
-	private static String getUser(byte[] userPass) {
-		return new String(userPass, 0, getSeparatorIndex(userPass), AuthorizationUtil.UTF8);
+	private static byte[] decodeUserPass(String userPassCode) throws UnreadableCredentialsException {
+		String standardAlphabet = userPassCode.strip().replace('-', '+').replace('_', '/');
+		try {
+			return Base64.getDecoder().decode(standardAlphabet);
+		} catch (IllegalArgumentException ex) {
+			// The exception is not passed on as cause, since its message quotes the data.
+			throw new UnreadableCredentialsException("The user name and password are no valid Base64 data.");
+		}
 	}
 
-	private static char[] getPassword(byte[] userPass) {
-		int firstPassCharIndex = getSeparatorIndex(userPass) + 1;
+	private static String getUser(byte[] userPass, int separatorIndex) {
+		return new String(userPass, 0, separatorIndex, AuthorizationUtil.UTF8);
+	}
+
+	private static char[] getPassword(byte[] userPass, int separatorIndex) {
+		int firstPassCharIndex = separatorIndex + 1;
 		ByteBuffer wrapped = ByteBuffer.wrap(userPass, firstPassCharIndex, userPass.length - firstPassCharIndex);
 		CharBuffer decoded = AuthorizationUtil.UTF8.decode(wrapped);
 		char[] result = decoded.array();
@@ -84,17 +110,13 @@ public class AuthorizationUtil {
 		return result;
 	}
 
-	private static int getSeparatorIndex(byte[] userPass) {
-		int indexOf = ArrayUtil.indexOf(USERNAME_PASSWORD_SEPARATOR, userPass);
-		if (indexOf == -1) {
-			throw new RuntimeException("Expected user password has format <user>:<password>, but found no ':'.");
-		}
-		return indexOf;
-	}
-
 	/**
 	 * Whether the {@link #getAuthorizationHeader(HttpServletRequest) authorisation header} is a
 	 * <code>BasicAuth</code> authentication header
+	 * 
+	 * <p>
+	 * The name of the scheme is case-insensitive (RFC 7235, section 2.1).
+	 * </p>
 	 * 
 	 * @param authorizationHeader
 	 *        Authorisation header.
@@ -102,7 +124,33 @@ public class AuthorizationUtil {
 	 * @see #getAuthorizationHeader(HttpServletRequest)
 	 */
 	public static boolean isBasicAuthentiation(String authorizationHeader) {
-		return authorizationHeader.startsWith(BASIC_AUTH_HEADER_PREFIX);
+		return hasScheme(authorizationHeader, BASIC_AUTH_HEADER_PREFIX);
+	}
+
+	/**
+	 * The token of a <code>Bearer</code> {@link #getAuthorizationHeader(HttpServletRequest)
+	 * authorisation header}.
+	 * 
+	 * <p>
+	 * The name of the scheme is case-insensitive (RFC 7235, section 2.1).
+	 * </p>
+	 * 
+	 * @param authorizationHeader
+	 *        Authorisation header, <code>null</code> if none was sent.
+	 * @return The token without surrounding blanks, empty if the header names only the scheme.
+	 *         <code>null</code> if there is no header, or one of another scheme.
+	 * 
+	 * @see #toBearerAuthenticationHeader(String)
+	 */
+	public static String getBearerToken(String authorizationHeader) {
+		if (authorizationHeader == null || !hasScheme(authorizationHeader, BEARER_HEADER_PREFIX)) {
+			return null;
+		}
+		return authorizationHeader.substring(BEARER_HEADER_PREFIX.length()).strip();
+	}
+
+	private static boolean hasScheme(String authorizationHeader, String schemePrefix) {
+		return authorizationHeader.regionMatches(true, 0, schemePrefix, 0, schemePrefix.length());
 	}
 
 	/**
@@ -132,7 +180,7 @@ public class AuthorizationUtil {
 	 */
 	public static String createBasicAuthAuthorizationHeader(String user, String pwd) {
 		byte[] userPass = (user + ":" + pwd).getBytes(UTF8);
-		return BASIC_AUTH_HEADER_PREFIX + Base64.encodeBase64String(userPass);
+		return BASIC_AUTH_HEADER_PREFIX + Base64.getEncoder().encodeToString(userPass);
 	}
 
 	/**

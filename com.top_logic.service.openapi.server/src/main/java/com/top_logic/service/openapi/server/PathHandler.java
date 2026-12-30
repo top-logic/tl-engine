@@ -73,7 +73,7 @@ class PathHandler {
 			try {
 				Login.checkNotLocked(localAccount);
 			} catch (AccountLockedException ex) {
-				throw new AuthenticationFailure(ex.getReason(), ex);
+				throw new AuthenticationFailure(ex.getReason());
 			}
 		}
 		HashMap<String, Object> parameters = new HashMap<>();

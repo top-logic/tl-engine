@@ -12,7 +12,7 @@ vi.mock('../bridge/sse-client', async (importOriginal) => ({
 import { MOUNT_ATTRIBUTE, findMountPoint, mount, unmount } from '../bridge/tl-react-bridge';
 import { React, register, registerPart, TLChild, useTLState } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
-import TLToolbar, { ToolbarKeepsLabels } from './TLToolbar';
+import TLToolbar, { COMPACT_WIDTH_PROPERTY, ToolbarKeepsLabels } from './TLToolbar';
 import TLButton from './TLButton';
 import ButtonPart from './button/ButtonPart';
 import DividerPart from './divider/DividerPart';
@@ -137,5 +137,16 @@ describe('TLToolbar in a button bar', () => {
     mountFooter(250, false);
     expect(shownLabels()).toEqual([null, null, null]);
     expect(document.querySelector('.tl-toolbar')!.hasAttribute('data-tl-compact')).toBe(true);
+  });
+
+  it('tells its host the width of its icons, whatever it shows', () => {
+    const host = () => document.querySelector<HTMLElement>('.tl-button-bar')!;
+    mountFooter(1000, false);
+    expect(host().style.getPropertyValue(COMPACT_WIDTH_PROPERTY)).toBe(`${3 * ICON_ONLY}px`);
+    act(() => unmount(ROOT_ID));
+    findMountPoint(ROOT_ID)?.remove();
+
+    mountFooter(ICON_ONLY, false);
+    expect(host().style.getPropertyValue(COMPACT_WIDTH_PROPERTY)).toBe(`${3 * ICON_ONLY}px`);
   });
 });

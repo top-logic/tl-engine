@@ -1,7 +1,7 @@
 import {
   React, useTLState, useTLCommand, TLChild, useFill, FillBarrier, rootClassName, ThemeIcon, useTabList, TabStrip, StateBadge,
 } from 'tl-react-bridge';
-import type { TLCellProps, TabBarStateJson } from 'tl-react-bridge';
+import type { ChildDescriptor, TLCellProps, TabBarStateJson } from 'tl-react-bridge';
 
 /** A tab as the server describes it, always with its ID and label. */
 type TabInfo = Partial<TabBarStateJson.Tab> & Required<Pick<TabBarStateJson.Tab, 'id' | 'label'>>;
@@ -15,7 +15,8 @@ const { useCallback } = React;
  * than the strip scroll inside it (TabStrip), keeping the selected tab in view. The content region is
  * bounded by that (tl-region) and ends the fill chain: it stretches a content of its own size to its
  * height, and a filling control inside a tab resolves its height against the region and scrolls
- * internally.
+ * internally. The content of each tab is a component instance of its own (its key is the control ID), so
+ * that a tab never shows the scroll position or an inner state of the tab left.
  *
  * The badge of a tab is drawn through the part `Badge` after its label, as text of the tab read with
  * the label; a dot is an image named by the label of the badge.
@@ -68,7 +69,9 @@ const TLTabBar: React.FC<TLCellProps> = ({ controlId }) => {
         role="tabpanel"
       >
         <FillBarrier>
-          {!!state.activeContent && <TLChild control={state.activeContent} />}
+          {!!state.activeContent && (
+            <TLChild key={(state.activeContent as ChildDescriptor).controlId} control={state.activeContent} />
+          )}
         </FillBarrier>
       </div>
     </div>

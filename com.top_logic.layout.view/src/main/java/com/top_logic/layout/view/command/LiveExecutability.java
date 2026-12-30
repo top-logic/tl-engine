@@ -183,6 +183,13 @@ public class LiveExecutability {
 	}
 
 	/**
+	 * The input channels, in their order.
+	 */
+	public List<ViewChannel> getInputChannels() {
+		return _inputChannels;
+	}
+
+	/**
 	 * The current values of the input channels, in their order, without the objects deleted
 	 * meanwhile (see {@link DeletedObjects#withoutDeleted(Object)}).
 	 */

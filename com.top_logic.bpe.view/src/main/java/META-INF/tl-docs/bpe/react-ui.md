@@ -162,7 +162,7 @@ and binds two channels the step view declares:
 </view>
 ```
 
-**Designing it.** The command *Design step view* of the properties pane, shown for a manual task,
+**Designing it.** The command *Design step view* in the toolbar of the diagram, shown for a selected manual task,
 opens the View Designer on the attribute (`<open-view-designer attribute="tl.bpe.bpml:ManualTask#view"/>`).
 For a task without a step view, it first stores an initial one, `bpeDefaultStepView(task)`
 (`StepViewFunctions`): the two channels and a form on `process` with the fields of the model type of

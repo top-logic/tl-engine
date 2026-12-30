@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
+	<modules>
+		<module name="demo.parameters">
+			<class name="ParameterTable">
+				<annotations>
+					<instance-presentation icon="css:bi bi-sliders"/>
+					<main-properties properties="name"/>
+				</annotations>
+				<attributes>
+					<property name="name"
+						mandatory="true"
+						type="tl.core:String"
+					/>
+					<reference name="columns"
+						composite="true"
+						kind="forwards"
+						multiple="true"
+						ordered="true"
+						type="ParameterColumn"
+					/>
+					<reference name="parameters"
+						composite="true"
+						kind="forwards"
+						multiple="true"
+						ordered="true"
+						type="Parameter"
+					/>
+				</attributes>
+			</class>
+			<class name="ParameterColumn">
+				<annotations>
+					<instance-presentation icon="css:bi bi-layout-three-columns"/>
+					<main-properties properties="name, width, editable"/>
+				</annotations>
+				<attributes>
+					<property name="name"
+						mandatory="true"
+						type="tl.core:String"
+					/>
+					<!-- In pixels. Without a value, the column is as wide as its content. -->
+					<property name="width"
+						type="tl.core:Integer"
+					>
+						<annotations>
+							<value-range min="1.0"/>
+						</annotations>
+					</property>
+					<!-- Whether the values of the column are shown in input fields instead of as text. -->
+					<property name="editable"
+						type="tl.core:Boolean"
+					/>
+				</attributes>
+			</class>
+			<class name="Parameter">
+				<annotations>
+					<instance-presentation icon="css:bi bi-toggles"/>
+					<main-properties properties="name"/>
+				</annotations>
+				<attributes>
+					<property name="name"
+						mandatory="true"
+						type="tl.core:String"
+					/>
+					<!-- At most one value per column; a column without a value is an empty cell. -->
+					<reference name="values"
+						composite="true"
+						kind="forwards"
+						multiple="true"
+						ordered="true"
+						type="ParameterValue"
+					/>
+				</attributes>
+			</class>
+			<class name="ParameterValue">
+				<annotations>
+					<instance-presentation icon="css:bi bi-input-cursor-text"/>
+					<main-properties properties="text"/>
+				</annotations>
+				<attributes>
+					<property name="text"
+						type="tl.core:String"
+					/>
+					<reference name="column"
+						kind="forwards"
+						type="ParameterColumn"
+					/>
+				</attributes>
+			</class>
+		</module>
+	</modules>
+</model>

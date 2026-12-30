@@ -323,7 +323,25 @@ public class TestValueInputElement extends TestCase {
 	private static final int UNORDERED_CHOICE = 27;
 
 	/** The number of inputs in the test view. */
-	private static final int INPUT_COUNT = 33;
+	private static final int INPUT_COUNT = 36;
+
+	/**
+	 * Position of the input of the test view whose label is computed from the channel {@link #TERM},
+	 * with {@link #SEARCH_TERM} as its fixed label.
+	 */
+	private static final int COMPUTED_LABEL = 33;
+
+	/**
+	 * Position of the input of the test view whose label is computed from the channel {@link #TERM}
+	 * and shown as placeholder, without a fixed label.
+	 */
+	private static final int COMPUTED_LABEL_AS_PLACEHOLDER = 34;
+
+	/**
+	 * Position of the input of the test view whose label is computed from the modules of the model,
+	 * observing the module type.
+	 */
+	private static final int COMPUTED_LABEL_OBSERVED = 35;
 
 	/** Position of the mandatory text input whose command, run on Enter, empties the channel. */
 	private static final int CLEARED_TEXT_ON_ENTER = 30;
@@ -1073,6 +1091,56 @@ public class TestValueInputElement extends TestCase {
 		assertEquals("Words", field(chrome).scriptingScalarState().get(FieldState.PLACEHOLDER__PROP));
 	}
 
+	/**
+	 * A computed label follows the values of the inputs while the input is displayed; where the
+	 * expression yields nothing, the fixed label is shown.
+	 */
+	public void testComputedLabelFollowsItsInputs() throws Exception {
+		_term.set("Unit");
+		ReactFormFieldChromeControl chrome = chrome(COMPUTED_LABEL);
+		assertEquals("Unit", label(chrome));
+
+		chrome.attach();
+		_term.set("Width");
+		assertEquals("The label follows the input.", "Width", label(chrome));
+		_term.set("");
+		assertEquals("Without a computed label, the fixed one is shown.", SEARCH_TERM, label(chrome));
+	}
+
+	/** A computed label that is shown in the empty input changes there as well. */
+	public void testComputedLabelAsPlaceholder() throws Exception {
+		_term.set("Unit");
+		ReactFormFieldChromeControl chrome = chrome(COMPUTED_LABEL_AS_PLACEHOLDER);
+		assertEquals("Unit", label(chrome));
+		assertEquals("Unit", field(chrome).scriptingScalarState().get(FieldState.PLACEHOLDER__PROP));
+
+		chrome.attach();
+		_term.set("Width");
+		assertEquals("Width", label(chrome));
+		assertEquals("Width", field(chrome).scriptingScalarState().get(FieldState.PLACEHOLDER__PROP));
+	}
+
+	/** A computed label is computed again when an object of an observed type changes. */
+	public void testComputedLabelFollowsTheObservedTypes() throws Exception {
+		GlobalModelEventForwarder scope = CommittedModelChanges.modelScope();
+		ReactFormFieldChromeControl chrome =
+			(ReactFormFieldChromeControl) observedElement(scope, COMPUTED_LABEL_OBSERVED);
+		chrome.attach();
+		assertEquals("none", label(chrome));
+
+		TLModule module = CommittedModelChanges.createModule(scope, CREATED_MODULE);
+		try {
+			assertEquals("created", label(chrome));
+		} finally {
+			CommittedModelChanges.deleteModule(scope, module);
+		}
+		assertEquals("none", label(chrome));
+	}
+
+	private static Object label(ReactFormFieldChromeControl chrome) {
+		return chrome.scriptingScalarState().get(FormFieldState.LABEL__PROP);
+	}
+
 	/** A label without a tooltip explains nothing. */
 	public void testALabelWithoutTooltipExplainsNothing() throws Exception {
 		assertExplained(chrome(OPTIONAL_CHOICE), null);
@@ -1715,17 +1783,24 @@ public class TestValueInputElement extends TestCase {
 	 * in a window observing the model in the given scope.
 	 */
 	private ReactFormFieldControl observedInput(ModelScope scope, int index) throws Exception {
+		IReactControl control = observedElement(scope, index);
+		assertTrue("An input without a label is the field control itself, but is " + control,
+			control instanceof ReactFormFieldControl);
+		return (ReactFormFieldControl) control;
+	}
+
+	/**
+	 * The control built by the {@code <value-input>} at the given position of the test view in a
+	 * window observing the model in the given scope.
+	 */
+	private IReactControl observedElement(ModelScope scope, int index) throws Exception {
 		ViewContext context = new DefaultViewContext(new ScopedReactContext(scope));
 		context.registerChannel(TERM, new DefaultViewChannel(TERM));
 		ValueInputElement.Config config = config(parseInputs(), index);
 		DefaultInstantiationContext instantiation = new DefaultInstantiationContext(TestValueInputElement.class);
 		UIElement element = instantiation.getInstance(config);
 		instantiation.checkErrors();
-
-		IReactControl control = element.createControl(context);
-		assertTrue("An input without a label is the field control itself, but is " + control,
-			control instanceof ReactFormFieldControl);
-		return (ReactFormFieldControl) control;
+		return element.createControl(context);
 	}
 
 	/**

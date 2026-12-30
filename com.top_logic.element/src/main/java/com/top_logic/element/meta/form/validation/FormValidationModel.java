@@ -21,6 +21,7 @@ import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.shared.collection.CollectionUtilShared;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.meta.AttributeOperations;
+import com.top_logic.element.meta.form.constraint.ColumnSizeCheck;
 import com.top_logic.element.meta.form.constraint.DynamicMandatoryConstraintCheck;
 import com.top_logic.element.meta.form.constraint.MandatoryConstraintCheck;
 import com.top_logic.element.meta.form.constraint.RangeConstraintCheck;
@@ -370,6 +371,11 @@ public class FormValidationModel implements OverlayLookup {
 				if (lower > 0 || upper < Integer.MAX_VALUE) {
 					entries.add(new ConstraintEntry(new SizeConstraintCheck(lower, upper), overlay, part));
 				}
+			}
+
+			// Size of the database column requested by @WithDBColumns.
+			if (ColumnSizeCheck.getMaxLength(type, part) < Integer.MAX_VALUE) {
+				entries.add(new ConstraintEntry(ColumnSizeCheck.INSTANCE, overlay, part));
 			}
 
 			// Range check from @TLRange.

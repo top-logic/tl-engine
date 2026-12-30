@@ -841,7 +841,7 @@ public class AttributeOperations {
 		}
 
 		private String storageAttribute() {
-			return ((ColumnStorage) part.getStorageImplementation()).getStorageAttribute();
+			return ((ColumnStorage) part.getStorageImplementation()).getStorageAttribute(table);
 		}
 	}
 

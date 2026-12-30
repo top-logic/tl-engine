@@ -98,7 +98,6 @@ public class TestInlineCompositionLinks extends AbstractLinkTableMigrationTest {
 		for (boolean toContainer : new boolean[] { false, true }) {
 			_toContainer = toContainer;
 			check.run();
-			assertEquals("The links are gone.", List.of(), rows(linkTable()));
 			// Remove the rows of the first direction.
 			tearDown();
 			setUp();
@@ -174,7 +173,10 @@ public class TestInlineCompositionLinks extends AbstractLinkTableMigrationTest {
 		});
 	}
 
-	/** A link without its part, or outliving it, does not keep the other links from being inlined. */
+	/**
+	 * A link without its part, or outliving it, does not keep the other links from being inlined. A
+	 * link without its part stays in its table.
+	 */
 	public void testInconsistentLinks() throws Exception {
 		inBothDirections(() -> {
 			whole(TRUNK, A, 1, MAX);
@@ -182,12 +184,10 @@ public class TestInlineCompositionLinks extends AbstractLinkTableMigrationTest {
 			link(TRUNK, 10, MAX, A, P);
 			part(TRUNK, R, 10, MAX);
 			link(TRUNK, 10, MAX, A, R);
-			if (!_toContainer) {
-				// The part does not exist.
-				link(TRUNK, 10, MAX, A, Q);
-			}
+			long withoutPart = _nextLink;
+			link(TRUNK, 10, MAX, A, Q);
 
-			inline();
+			inline(row(withoutPart, 10, MAX));
 
 			assertParts(state(P, 10, 19, A), state(R, 10, MAX, A));
 		});
@@ -319,8 +319,15 @@ public class TestInlineCompositionLinks extends AbstractLinkTableMigrationTest {
 			+ "'/>";
 	}
 
-	private void inline() throws Exception {
+	/**
+	 * Inlines the links.
+	 *
+	 * @param remainingLinks
+	 *        The expected {@link #rows(String) rows} of the link table afterwards.
+	 */
+	private void inline(String... remainingLinks) throws Exception {
 		migrate(processors(migration(inlineXML(""))), null);
+		assertEquals(List.of(remainingLinks), rows(linkTable()));
 	}
 
 	private String inlineXML(String options) {

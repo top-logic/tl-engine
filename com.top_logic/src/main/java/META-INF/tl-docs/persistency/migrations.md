@@ -1,5 +1,5 @@
 ---
-description: Read before writing a data migration (*.migration.xml) of a module, making a module a migration module (<module> in the modules of MigrationService, WEB-INF/kbase/migration/<module>/), moving persistent types (tables, model classes) from one module to another or handing them over to an optional module, removing a module with persistent types from an application (<if-tables-undeclared> around <delete-class>, <delete-table>, <delete-module>), switching a table between versioned and unversioned, or making an attribute unique in an existing database (<merge-duplicate-objects> before the unique <mo_index> and <align-indexes>; <remove-duplicates> for duplicate links, <delete-objects>), or turning a reference from a part to its whole into a composition stored in a column of the part (<add-mo-reference>, <inline-composition-links part-reference>, <delete-parts-without-container>). Also explains the migration lock (migration.lock), the progress record (migration.progress), how an interrupted migration is resumed, and when the startup-actions of a migration run.
+description: Read before writing a data migration (*.migration.xml) of a module, making a module a migration module (<module> in the modules of MigrationService, WEB-INF/kbase/migration/<module>/), moving persistent types (tables, model classes) from one module to another or handing them over to an optional module, removing a module with persistent types from an application (<if-tables-undeclared> around <delete-class>, <delete-table>, <delete-module>), switching a table between versioned and unversioned, renaming a property or a reference or moving it to another type without losing its values (<update-property new-name>, <update-reference new-name>, the startup warning about a possible rename), deleting a property with its values (<delete-property>), changing the data type of a property with values (<convert-property-values>, PropertyValueConversion, ToBeDeleted_), replacing <historic-storage> by columns (<move-historic-reference-to-column>), deleting a reference or type whose values are stored in columns, making an attribute unique in an existing database (<merge-duplicate-objects> before the unique <mo_index> and <align-indexes>; <remove-duplicates> for duplicate links, <delete-objects>), or turning a reference from a part to its whole into a composition stored in a column of the part (<add-mo-reference>, <inline-composition-links part-reference>, <delete-parts-without-container>). Also explains the migration lock (migration.lock), the progress record (migration.progress), how an interrupted migration is resumed, and when the startup-actions of a migration run.
 order: 15
 ---
 
@@ -80,9 +80,9 @@ The migration of `my-base` also runs on databases of applications without `my-fe
 
 A start whose database needs changes (pending migrations, automatic schema changes, missing versions) takes the *migration lock*, the global property `migration.lock` in `TL_PROPERTIES` holding the JVM name (`pid@host`) and start time of the node. Nodes of a cluster that start at the same time wait for it in `MigrationService.startUp()`, before they acquire the cluster startup token, and find the database migrated afterwards. A start without pending changes neither takes nor waits for the lock.
 
-A migration is executed as a sequence of steps: the pre-processors and processors one by one, the rebuild of the revision cross reference together with the automatic schema adaption, the replay (if the migration has one), storing the new versions with the schema baseline, the post-processors of all migrations in one knowledge base transaction, and finally each startup action. Each step is committed together with the *progress* of the migration, the global property `migration.progress`, which names the migrations being applied and the number of completed steps. The last step deletes it.
+A migration is executed as a sequence of steps: the pre-processors and processors one by one, the check whether the tables can be adapted to the model, the rebuild of the revision cross reference together with the automatic schema adaption, the adaption of the tables to the [columns derived from the model](doc:persistency/type-systems#derived-columns-in-an-existing-database), the replay (if the migration has one), storing the new versions with the schema baseline, the post-processors of all migrations in one knowledge base transaction, and finally each startup action. Each step is committed together with the *progress* of the migration, the global property `migration.progress`, which names the migrations being applied and the number of completed steps. The last step deletes it.
 
-A start that finds a progress resumes the interrupted migration after its last completed step. A step whose transaction was interrupted is repeated only on a database with transactional DDL; on any other database the start fails, and the database must be restored from a backup. The post-processors and the startup actions write no DDL and are always repeated if their transaction was not committed. A lock left behind by a terminated run of the same node (same JVM name, other start time, e.g. after a container restart) is taken over. A lock of another node is waited for; after checking that this node no longer runs, the property `migration.lock` can be deleted manually, and the next start resumes the migration.
+A start that finds a progress resumes the interrupted migration after its last completed step. A step whose transaction was interrupted is repeated only on a database with transactional DDL; on any other database the start fails, and the database must be restored from a backup. The post-processors and the startup actions write no DDL and are always repeated if their transaction was not committed. The adaption to the derived columns compares with the real tables and can be repeated on every database. A lock left behind by a terminated run of the same node (same JVM name, other start time, e.g. after a container restart) is taken over. A lock of another node is waited for; after checking that this node no longer runs, the property `migration.lock` can be deleted manually, and the next start resumes the migration.
 
 ### When startup actions run
 
@@ -145,6 +145,158 @@ If the receiving module is optional, i.e. not every application that contained t
 Switching a table between versioned and unversioned (`versioned` of its `<metaobject>`) needs no migration: both kinds of table have the same columns. The knowledge base reads the flag from the stored schema. At the first start with the changed configuration, the `MigrationService` writes the changed definition of the type to the stored schema, so the table is handled with the new flag from this start on (see [changing the schema of an existing database](doc:persistency/type-systems#changing-the-schema-of-an-existing-database)).
 
 A table that was versioned keeps the rows of its former states after the switch. The knowledge base removes them through the regular cleanup of unversioned types (`HistoryCleanup`, interval `cleanup-unversioned-types-interval` of the knowledge base configuration).
+
+## Renaming a property
+
+The values of a property are stored under its name, in a column or in `FLEX_DATA`. If only the model file changes, the automatic model upgrade removes the property and adds another one, whose values are empty. A migration declares the rename:
+
+```xml
+<processors>
+	<update-property name="my.module:MyType#title" new-name="my.module:MyType#name"/>
+</processors>
+```
+
+`<update-property>` changes the model and moves the values of all objects that have the property, including those of subtypes in other tables:
+
+- A column [derived from the model](doc:persistency/type-systems#columns-derived-from-the-model) gets the name that belongs to the new name of the property. If properties of other types use the column, too, the values move to a new column instead.
+- In `FLEX_DATA` and `FLEX_BINARY`, the values get the new name. The migration fails, if the objects already have values of this name.
+- With an explicit column name (`<with-db-columns name="…"/>`) or an explicit `storage-attribute` in the storage of the property, the values stay where they are.
+- A column declared in a `*Meta.xml` file is not renamed. Change the declaration and add `<alter-column>` with `new-name`, or bind the property to the column with `storage-attribute`.
+
+The processors `<add-annotations>`, `<update-annotations>` and `<remove-annotations>` rename the derived column in the same way, if they change the `name` of `<with-db-columns>`.
+
+The values of a reference are independent of its name, in a link table as well as in [columns](doc:persistency/type-systems#references-in-columns). `<update-reference>` with `new-name` keeps them, and `<update-class>` with `new-name` keeps those of all references of the type. Columns without an explicit name are renamed at the end of the migration. `<delete-reference>`, `<delete-class>` and `<delete-module>` clear the columns of the deleted references and of the references to deleted objects.
+
+### Moving a property to another type
+
+If `new-name` of `<update-property>` names another type, all objects that still have the property keep their values, under the new name if it changes. Objects that do not have the property anymore lose their values, as if the property had been [deleted](#deleting-a-property) for them; the migration log contains the number of these values. Moving a property to a generalization therefore keeps all values. Moving it to a specialization keeps only the values of the instances of this specialization.
+
+### Warning about a possible rename
+
+If the model upgrade removes a property and adds one with the same type to the same class, it logs a warning with the matching `<update-property>`. The warning can be ignored, if the properties have nothing to do with each other.
+
+## Deleting a property
+
+```xml
+<processors>
+	<delete-property name="my.module:MyType#title"/>
+</processors>
+```
+
+`<delete-property>` removes the property from the model and deletes its values of all instances of the owner and its specializations in all revisions:
+
+- The values are deleted from `FLEX_DATA` and `FLEX_BINARY`. A property of the same name in an unrelated type keeps its values, also if both types use the same table.
+- A column [derived from the model](doc:persistency/type-systems#columns-derived-from-the-model) is dropped. If another property uses the column, too, only the values of the deleted property are cleared.
+- A column declared in a `*Meta.xml` file stays with its values. Remove the declaration and drop the column with `<drop-column>`.
+- Deleting an override keeps the values, since they belong to the overridden property.
+
+The name of the deleted property is available for another one afterwards, e.g. for an `<update-property>` with this `new-name` in the same migration.
+
+## Changing the data type of a property
+
+If the old and the new data type have different database types, the property cannot be changed in place: it is created again with the new type. A migration keeps the values with these steps:
+
+```xml
+<processors>
+	<update-property name="my.module:MyType#size" new-name="my.module:MyType#ToBeDeleted_size"/>
+	<create-property name="my.module:MyType#size" type="tl.core:Integer"/>
+	<convert-property-values
+		source="my.module:MyType#ToBeDeleted_size"
+		target="my.module:MyType#size"
+	/>
+	<delete-property name="my.module:MyType#ToBeDeleted_size"/>
+</processors>
+```
+
+The model comparison proposes this migration, with a random name after `ToBeDeleted_`. `<convert-property-values>` must be executed before `<delete-property>`, which deletes the old values.
+
+`<convert-property-values>` converts the values of all objects in all revisions, regardless of whether they are stored in `FLEX_DATA` or in a column. The elements of a property with multiple values are converted one by one. A property that overrides another one has no values of its own and cannot be converted. By default, the values are converted between text, number, date and boolean, if the result represents the same value:
+
+| Value | Conversion |
+| --- | --- |
+| Number | As text with a decimal point and without thousands separator, e.g. `-3.5`. A number with a fraction is no integer. The precision of a floating point number may change. |
+| Date | As text `2026-01-15T14:30:00.000Z`, a day as `2026-01-15`, a time as `14:30:00`. As number, the milliseconds since 1970-01-01 UTC. |
+| Boolean | As text `true` or `false`, as number `1` or `0`. |
+| Empty text | No value of the other data types. |
+
+If a value cannot be converted, the migration fails. The error message in the log names the property, the number of these values and some examples. There is no option to ignore them, but the migration can specify its own rule, a Java class that implements `PropertyValueConversion`:
+
+```java
+public class SizeConversion implements PropertyValueConversion {
+	@Override
+	public Object convert(TLPrimitive sourceType, TLPrimitive targetType, Object value) {
+		return switch ((String) value) {
+			case "small" -> 1;
+			case "large" -> 2;
+			default -> null;
+		};
+	}
+}
+```
+
+```xml
+<convert-property-values
+	source="my.module:MyType#ToBeDeleted_size"
+	target="my.module:MyType#size"
+>
+	<conversion class="my.module.SizeConversion"/>
+</convert-property-values>
+```
+
+The rule gets the application value and returns the one of the target property, or `null` for no value. An exception marks a value that cannot be converted. The rule cannot access the knowledge base, since the processors of a migration run before it is started. A `<migration-script>` is no alternative: it runs as startup action, when the old values are already deleted.
+
+## Replacing `<historic-storage>`
+
+`<historic-storage>` stores a reference to a certain version of an object in four rows of `FLEX_DATA` with the suffixes `_BRC`, `_REV`, `_ID` and `_TYPE`. It is deprecated: a reference with `history-type="historic"` and [`<with-db-columns/>`](doc:persistency/type-systems#references-in-columns) stores the same information in columns of the table.
+
+```xml
+<reference name="version"
+	history-type="historic"
+	type="Document"
+>
+	<annotations>
+		<with-db-columns/>
+	</annotations>
+</reference>
+```
+
+The values are not moved automatically. If only the model file changes, the start stops with an error that names the reference and the processor `<move-historic-reference-to-column>`. This processor fills existing columns only, so the migration creates the columns first:
+
+```xml
+<processors>
+	<add-mo-reference table="MyTable">
+		<reference
+			att_name="version"
+			history-type="historic"
+			monomorphic="true"
+			target-type="Document"
+		/>
+	</add-mo-reference>
+	<move-historic-reference-to-column
+		reference="version"
+		source-attribute="version"
+		table="MyTable"
+	/>
+	<update-reference name="my.module:MyType#version"
+		history-type="historic"
+	/>
+	<remove-annotations name="my.module:MyType#version">
+		<annotation class="com.top_logic.element.config.annotation.TLStorage"/>
+	</remove-annotations>
+	<add-annotations name="my.module:MyType#version">
+		<annotations>
+			<with-db-columns/>
+		</annotations>
+	</add-annotations>
+</processors>
+```
+
+- `att_name` is the name of the reference, or the `name` in `<with-db-columns>`.
+- `target-type` is the table of the possible targets, with `monomorphic="true"`. If the targets can be in several tables, use `monomorphic="false"` and `target-type="Object"`.
+- `<add-mo-reference>` creates the columns in the given table and all its subtables. `<move-historic-reference-to-column>` moves the values of the objects in a single table. Add one for each table with instances of the type.
+- `<update-reference>` is required only if the reference did not have the `history-type` `historic` before.
+
+At the end of the migration, the columns are those requested by the model. A complete example is the migration `Ticket_30982_historic_reference_columns.migration.xml` of `tl-demo`.
 
 ## Making an attribute unique
 

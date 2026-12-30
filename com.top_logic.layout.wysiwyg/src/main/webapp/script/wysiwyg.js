@@ -267,8 +267,17 @@ services.wysiwyg = {
 		highlightCodePart: function(code) {
 			code.classList.add('hljs');
 			
-			var highlightedContent = hljs.highlightAuto(code.textContent);
+			var highlightedContent = services.wysiwyg.StructuredText.highlight(code);
 			code.innerHTML = highlightedContent.value;
+		},
+		
+		/** Highlights in the language named by a class "language-*" of the element, otherwise in a guessed one. */
+		highlight: function(code) {
+			var named = /(?:^|\s)language-(\S+)/.exec(code.className);
+			if (named && hljs.getLanguage(named[1])) {
+				return hljs.highlight(code.textContent, {language: named[1], ignoreIllegals: true});
+			}
+			return hljs.highlightAuto(code.textContent);
 		},
 		
 		highlightInlineCode: function(code) {

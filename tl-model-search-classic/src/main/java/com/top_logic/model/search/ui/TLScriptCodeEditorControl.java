@@ -75,13 +75,21 @@ public class TLScriptCodeEditorControl extends CodeEditorControl implements TLSc
 
 	/**
 	 * Trigger a callback which show the corresponding completions in a popup window.
+	 * 
+	 * @param completions
+	 *        The completions in JSON format.
+	 * @param textToCursor
+	 *        The text before the cursor the completions were computed for. The client ignores them, if
+	 *        the text or the cursor has changed since.
 	 */
-	public void sendCompletions(String completions) {
+	public void sendCompletions(String completions, String textToCursor) {
 		addUpdate(new JSSnipplet(new DynamicText() {
 			@Override
 			public void append(DisplayContext context, Appendable out) throws IOException {
 				out.append("services.tlscriptsearch.showCompletions(");
 				TagUtil.writeJsString(out, completions);
+				out.append(", ");
+				TagUtil.writeJsString(out, textToCursor);
 				out.append(")");
 			}
 		}));

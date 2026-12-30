@@ -45,6 +45,7 @@ import com.top_logic.knowledge.service.db2.ItemTables;
 import com.top_logic.knowledge.service.db2.NullReference;
 import com.top_logic.knowledge.service.db2.PersistentObject;
 import com.top_logic.knowledge.service.migration.MigrationContext;
+import com.top_logic.knowledge.service.xml.annotation.InlineReferences;
 import com.top_logic.layout.scripting.recorder.ref.ApplicationObjectUtil;
 import com.top_logic.model.migration.Util;
 import com.top_logic.model.migration.data.BranchIdType;
@@ -57,10 +58,13 @@ import com.top_logic.model.migration.data.TypePart;
  * The values of references are stored in the link tables, the tables derived from
  * {@link ApplicationObjectUtil#WRAPPER_ATTRIBUTE_ASSOCIATION_BASE}. A migration does not know, in
  * which of these tables a reference stores its values. Therefore, all link tables of the
- * {@link MigrationContext#getPersistentRepository() stored schema} are cleaned.
+ * {@link MigrationContext#getPersistentRepository() stored schema} are cleaned. Values of references
+ * that are {@link InlineReferences stored in columns} of the objects are cleared.
  * </p>
  */
 public class ModelDataCleanup {
+
+	private static final String OBJECTS_ALIAS = "obj";
 
 	private final MigrationContext _context;
 
@@ -134,6 +138,12 @@ public class ModelDataCleanup {
 					+ linkTable.getName() + "'.");
 			}
 		}
+		new InlineReferenceMigration(_context, _log, _connection).deleteReferences(branch,
+			parts.stream().filter(part -> references.contains(part.getID())).toList());
+		// The stored schema was updated.
+		_repository = null;
+		_linkTables = null;
+		_itemTables = null;
 	}
 
 	/**
@@ -172,9 +182,11 @@ public class ModelDataCleanup {
 		MOReference typeRef = (MOReference) typeTable.getAttribute(PersistentObject.TYPE_REF);
 		String typeColumn = typeRef.getColumn(ReferencePart.name).getDBName();
 		String typeTableDBName = typeTable.getDBMapping().getDBName();
+		// The derived table allows to update the table of the objects itself.
 		Function<String, SQLExpression> objectMatch = idColumn -> inSetSelect(
 			column(idColumn),
-			selectInstances(branch, typeTableDBName, typeColumn, types));
+			selectDistinct(columns(columnDef(BasicTypes.IDENTIFIER_DB_NAME)),
+				subQuery(selectInstances(branch, typeTableDBName, typeColumn, types), OBJECTS_ALIAS)));
 
 		return deleteObjects(branch, typeTable, objectMatch,
 			inSet(column(typeColumn), setLiteral(types, DBType.ID)));
@@ -186,7 +198,8 @@ public class ModelDataCleanup {
 	 * from or to these objects.
 	 *
 	 * <p>
-	 * A column of another table that refers to a deleted object is cleared. If the column has the
+	 * A column that refers to a deleted object is cleared, together with the other columns that store
+	 * the same {@link InlineReferences reference}. If the column has the
 	 * {@link DeletionPolicy#DELETE_REFERER deletion policy "delete-referer"}, the referring object is
 	 * deleted as well, provided that its last state refers to the deleted object. If only former states
 	 * do, the object stays: In these states, the column is cleared, or the state is deleted, if the
@@ -278,6 +291,7 @@ public class ModelDataCleanup {
 	private Map<MOClass, Set<TLID>> clearReferences(long branch, MOClass typeTable, String typeTableName,
 			Function<String, SQLExpression> objectMatch) throws SQLException {
 		Map<MOClass, Set<TLID>> result = new LinkedHashMap<>();
+		InlineReferenceMigration inlineReferences = new InlineReferenceMigration(_context, _log, _connection);
 		for (ItemTables.Table table : itemTables().getItemTables()) {
 			if (linkTables().contains(table.getType())) {
 				continue;
@@ -313,7 +327,9 @@ public class ModelDataCleanup {
 						+ referers.size() + " objects.");
 					continue;
 				}
-				clearColumn(table, reference, typeTableName, rowMatch);
+				if (!inlineReferences.clearColumn(branch, table.getType(), reference.getName(), rowMatch)) {
+					clearColumn(table, reference, typeTableName, rowMatch);
+				}
 			}
 		}
 		return result;

@@ -116,7 +116,7 @@ public class TestChartData extends TestCase {
 	/** A value that is not a number is refused, naming the label it belongs to. */
 	public void testANonNumericValueIsRefused() {
 		assertRefused("The value for 'Planned' is the text 'many', not a number", dict("Draft", 1, "Planned", "many"));
-		assertRefused("Compute the number in the query, e.g. groupBy(x -> ..., g -> $g.size())",
+		assertRefused("Compute it in the query, e.g. ``$rows.groupBy(x -> $x, g -> $g.size())``",
 			dict("Draft", List.of("a", "b")));
 		assertRefused("record 'Feb': 'orders' is the text 'nine', which is not a number",
 			List.of(dict("month", "Jan", "orders", 7), dict("month", "Feb", "orders", "nine")));

@@ -22,6 +22,7 @@ import com.top_logic.element.model.migration.model.ModelDataCleanup;
 import com.top_logic.knowledge.service.db2.AbstractFlexDataManager;
 import com.top_logic.knowledge.service.migration.MigrationContext;
 import com.top_logic.model.migration.data.BranchIdType;
+import com.top_logic.model.migration.data.Module;
 import com.top_logic.model.migration.data.Type;
 import com.top_logic.model.migration.data.TypePart;
 
@@ -51,6 +52,11 @@ public class TestModelDataCleanup extends AbstractLinkTableMigrationTest {
 		insertLink(WRAPPER_ATTRIBUTE_BAG_ASSOCIATION, FIRST_ID + 5, 1, MAX, 1, reference, 100, 0);
 
 		Type owner = BranchIdType.newInstance(Type.class, TRUNK, LongID.valueOf(FIRST_ID + 200), META_ELEMENT_OBJECT_TYPE);
+		owner.setTypeName("Owner");
+		Module module =
+			BranchIdType.newInstance(Module.class, TRUNK, LongID.valueOf(FIRST_ID + 201), MODULE_OBJECT_TYPE);
+		module.setModuleName("test.cleanup");
+		owner.setModule(module);
 		List<TypePart> parts = List.of(
 			part(owner, reference, TypePart.Kind.REFERENCE, reference),
 			// Values of an override are stored with the identifier of its definition.

@@ -135,7 +135,7 @@ public class LayoutTemplateTool {
 	 *        The name of the template, or its schema URI as {@link #getLayout(String)} reports it.
 	 * @return The JSON Schema as a string, or an error message if there is no such template.
 	 */
-	@ToolMethod(description = "Get the JSON Schema for the parameters of a layout template. Accepts the template name or its schema URI (toplogic://schema/layout-template/{name}). Returns the schema with $ref URIs for nested types that can be resolved with getConfigSchema.", mode = ToolMode.READ, group = ToolGroups.MODEL_READ, marking = AnswerMarking.NONE)
+	@ToolMethod(description = "Get the JSON Schema for the parameters of a layout template. Accepts the template name or its schema URI (toplogic://schema/layout-template/{name}). Returns the schema with `$ref` URIs for nested types, resolved with getConfigSchema.", mode = ToolMode.READ, group = ToolGroups.MODEL_READ, marking = AnswerMarking.NONE)
 	public String getLayoutTemplateSchema(
 			@P("Template name or schema URI (toplogic://schema/layout-template/{name})") String template) {
 		try {

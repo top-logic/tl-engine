@@ -75,7 +75,7 @@ public class ConfigSchemaResource {
 
 	/** Resource description. */
 	private static final String DESCRIPTION =
-		"JSON Schema for a TopLogic configuration type. Accepts configuration interfaces or implementation classes. Nested types are referenced via $ref URIs that can be resolved through this same resource.";
+		"JSON Schema for a TopLogic configuration type. Accepts configuration interfaces or implementation classes. Nested types are referenced by `$ref` URIs that can be resolved through this same resource.";
 
 	/** MIME type for JSON content. */
 	private static final String MIME_TYPE = "application/schema+json";

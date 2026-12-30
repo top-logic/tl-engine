@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Stores the historic reference DemoTypes:DemoTypes.A#historicWrapper in columns of the table
+	DemoTypes. The columns are created first, since the processor moving the values fills existing
+	columns only. At the end of the migration, they are the columns that the model requests with
+	<with-db-columns/>.
+-->
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_30982_historic_reference_columns"
+		module="tl-demo"
+	/>
+	<dependencies>
+		<dependency name="Ticket_30973_Generic_type_of_stored_layouts"
+			module="tl"
+		/>
+		<dependency name="Ticket_30712_fulltext_relevant"
+			module="tl-element"
+		/>
+		<dependency name="Ticket_30712_fulltext_relevant"
+			module="tl-model-search"
+		/>
+		<dependency name="Ticket_30084_direct_script_annotations"
+			module="tl-contact"
+		/>
+		<dependency name="Ticket_30712_fulltext_relevant"
+			module="tl-security-selfservice"
+		/>
+		<dependency name="Ticket_30084_direct_script_annotations"
+			module="tl-layout-formeditor"
+		/>
+		<dependency name="Ticket_30712_fulltext_relevant"
+			module="tl-security-auth-pac4j"
+		/>
+		<dependency name="Ticket_29715_binary_inline"
+			module="tl-model-wysiwyg"
+		/>
+		<dependency name="Ticket_29715_mail_url"
+			module="tl-mail"
+		/>
+		<dependency name="Ticket_30973_default_form_implementation"
+			module="tl-bpe"
+		/>
+		<dependency name="Ticket_27736_Upgrade_layout"
+			module="tl-monitoring"
+		/>
+		<dependency name="Ticket_30712_remove_search_lucene"
+			module="tl-bpe-app"
+		/>
+		<dependency name="Ticket_30712_remove_search_lucene"
+			module="tl-doc"
+		/>
+		<dependency name="Ticket_30712_remove_search_lucene"
+			module="tl-demo"
+		/>
+	</dependencies>
+	<processors>
+		<add-mo-reference table="DemoTypes">
+			<reference
+				att_name="historicWrapper"
+				history-type="historic"
+				monomorphic="false"
+				target-type="Object"
+			/>
+		</add-mo-reference>
+		<move-historic-reference-to-column
+			reference="historicWrapper"
+			source-attribute="historicWrapper"
+			table="DemoTypes"
+		/>
+		<update-reference name="DemoTypes:DemoTypes.A#historicWrapper"
+			history-type="historic"
+		/>
+		<remove-annotations name="DemoTypes:DemoTypes.A#historicWrapper">
+			<annotation class="com.top_logic.element.config.annotation.TLStorage"/>
+		</remove-annotations>
+		<add-annotations name="DemoTypes:DemoTypes.A#historicWrapper">
+			<annotations>
+				<with-db-columns/>
+			</annotations>
+		</add-annotations>
+	</processors>
+	<post-processors/>
+</migration>

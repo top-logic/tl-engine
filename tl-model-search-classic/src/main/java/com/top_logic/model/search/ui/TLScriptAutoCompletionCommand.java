@@ -56,15 +56,16 @@ public class TLScriptAutoCompletionCommand extends ControlCommand implements TLS
 				scriptCodeControl.getContextVariableNames(), _completeCaseSensitive);
 
 		if (!completions.isEmpty()) {
-			sendCompletions(scriptCodeControl, completions);
+			sendCompletions(scriptCodeControl, completions, textToCursor);
 		}
 
 		return HandlerResult.DEFAULT_RESULT;
 	}
 
-	private void sendCompletions(TLScriptCodeEditorControl control, List<CodeCompletion> completions) {
+	private void sendCompletions(TLScriptCodeEditorControl control, List<CodeCompletion> completions,
+			String textToCursor) {
 		List<Map<String, ?>> jsonCompletions = createCompletionsPropertiesMap(completions);
-		control.sendCompletions(JSON.toString(jsonCompletions));
+		control.sendCompletions(JSON.toString(jsonCompletions), textToCursor);
 	}
 
 	private List<Map<String, ?>> createCompletionsPropertiesMap(Collection<CodeCompletion> completions) {

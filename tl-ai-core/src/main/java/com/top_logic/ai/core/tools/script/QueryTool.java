@@ -77,10 +77,10 @@ public class QueryTool {
 			+ "evaluated on the server with the user's rights. Put selecting, sorting, max/min, "
 			+ "top-n, counting, summing and filtering INTO the expression and read only the result - "
 			+ "never list instances to evaluate rows yourself. E.g. "
-			+ "all(`crm:Customer`).size(), "
-			+ "all(`crm:Customer`).sort((c -> $c.get(`crm:Customer#revenue`)).comparator().desc()).firstElement() "
-			+ "(sort takes a comparator, not a key), or "
-			+ "all(`crm:Customer`).map(c -> $c.get(`crm:Customer#revenue`)).sum(). "
+			+ "``all(`crm:Customer`).size()``, "
+			+ "``all(`crm:Customer`).sort((c -> $c.get(`crm:Customer#revenue`)).comparator().desc()).firstElement()`` "
+			+ "(sort takes a comparator, not a key), "
+			+ "``all(`crm:Customer`).map(c -> $c.get(`crm:Customer#revenue`)).sum()``. "
 			+ "The result is JSON; an object in it comes back as {\"" + ReadFilter.TID + "\": ..., \""
 			+ ReadFilter.TYPE + "\": ..., \"" + ReadFilter.DISPLAY + "\": ...} - pass its " + ReadFilter.TID
 			+ " to other tools. The result holds only the objects you may see: an object you may not see is"
@@ -88,7 +88,7 @@ public class QueryTool {
 			+ " - unlike getInstance, which shows such an object as {\"" + ReadFilter.HIDDEN + "\": true} at"
 			+ " its place. A list longer than " + MAX_ROWS + " entries comes back as {\"" + ReadFilter.ITEMS
 			+ "\": [the first " + MAX_ROWS + "], \"" + ReadFilter.TOTAL + "\": n}. "
-			+ "The expression must not change data. To SHOW objects to the user, call present "
+			+ "It must not change data. To SHOW objects to the user, call present "
 			+ "with the query instead where you have it.",
 		mode = ToolMode.READ, group = ToolGroups.DATA_READ,
 		marking = AnswerMarking.TOOL)
@@ -98,7 +98,7 @@ public class QueryTool {
 			ToolContext context) {
 		String source = expression == null ? "" : expression.trim();
 		if (source.isEmpty()) {
-			return "Error: no expression. Pass a TL-Script expression, e.g. all(`crm:Customer`).size().";
+			return "Error: no expression. Pass a TL-Script, e.g. ``all(`crm:Customer`).size()``.";
 		}
 		TLScriptExecutor.ExecutionResult result = TLScriptExecutor.executeReadOnly(expression);
 		if (!result.isSuccess()) {

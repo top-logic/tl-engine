@@ -14,6 +14,7 @@ import java.io.Reader;
 import java.io.StringReader;
 import java.math.BigDecimal;
 import java.nio.CharBuffer;
+import java.nio.charset.StandardCharsets;
 import java.sql.Blob;
 import java.sql.Clob;
 import java.sql.Connection;
@@ -35,6 +36,8 @@ import java.text.SimpleDateFormat;
 import java.util.Calendar;
 import java.util.Iterator;
 import java.util.List;
+import java.util.OptionalLong;
+import java.util.zip.CRC32;
 
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.IdentifierUtil;
@@ -112,6 +115,11 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
 		String NVARCHAR_LIMIT = "nvarchar-limit";
 
 		/**
+		 * @see #getMaxIndexSize()
+		 */
+		String MAX_INDEX_SIZE = "max-index-size";
+
+		/**
 		 * Whether to adjust settings by querying the database.
 		 * 
 		 * <p>
@@ -162,6 +170,22 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
 		 * @see #getNVarcharLimit()
 		 */
 		void setNVarcharLimit(long value);
+
+		/**
+		 * The maximum size of the key of an index in bytes.
+		 * 
+		 * <p>
+		 * Without a value, the limit of the database with its default page size is used. A database
+		 * with another page size may have another limit.
+		 * </p>
+		 */
+		@Name(MAX_INDEX_SIZE)
+		Long getMaxIndexSize();
+
+		/**
+		 * @see #getMaxIndexSize()
+		 */
+		void setMaxIndexSize(Long value);
 
 	}
 
@@ -247,6 +271,27 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
                     DBHelper.class);
 		return DBHelper.class; // fall back to generic case
     }
+
+	/**
+	 * The {@link DBHelper} implementations for the current versions of the supported databases, with
+	 * all configuration set to its default values.
+	 *
+	 * <p>
+	 * The instances are not connected to a database. They answer questions about the capabilities and
+	 * limits of a database that the application does not use.
+	 * </p>
+	 *
+	 * @see #inspectDialect(Connection)
+	 */
+	public static List<DBHelper> supportedDialects() {
+		return List.of(
+			createDefaultInstance(DB2Helper.class),
+			createDefaultInstance(H2Helper.class),
+			createDefaultInstance(MSSQLHelper.class),
+			createDefaultInstance(MySQLHelper.class),
+			createDefaultInstance(Oracle12Helper.class),
+			createDefaultInstance(PostgreSQLHelper.class));
+	}
 
 	/**
 	 * Creates {@link DBHelper} implementation with all configuration set to its default values.
@@ -413,6 +458,14 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
 	public boolean supportsColumnCollation() {
 		return true;
 	}
+
+	/**
+	 * Result of {@link #getMaxIndexSize()}, if there is no limit.
+	 */
+	public static final long UNLIMITED_INDEX_SIZE = Long.MAX_VALUE;
+
+	/** Maximum number of bytes of a date or time value. */
+	private static final int MAX_DATE_SIZE = 16;
 
 	private final Config _config;
 
@@ -1664,7 +1717,7 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
 				setTimestampFromJava(pstm, val, col);
 				break;
 			case SHORT:
-				pstm.setShort(col, ((Short) val).shortValue());
+				pstm.setShort(col, ((Number) val).shortValue());
 				break;
 			case CHAR:
 				setCharFromJava(pstm, val, col);
@@ -3044,11 +3097,94 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
         return "";
     }
 
+	/**
+	 * The name of the database system for messages to the administrator.
+	 */
+	public String getDatabaseName() {
+		return getClass().getSimpleName();
+	}
+
     /**
      * The maximum length of table and column names.
      */
 	public int getMaxNameLength() {
 		return 1024;
+	}
+
+	/**
+	 * The maximum size in bytes that all columns of an index may have together.
+	 *
+	 * @return {@link #UNLIMITED_INDEX_SIZE}, if the size is not limited.
+	 *
+	 * @see #getIndexSize(DBType, long, int, boolean)
+	 * @see Config#getMaxIndexSize()
+	 */
+	public final long getMaxIndexSize() {
+		Long configured = _config.getMaxIndexSize();
+		return configured == null ? defaultMaxIndexSize() : configured.longValue();
+	}
+
+	/**
+	 * The {@link #getMaxIndexSize()} of a database with the default page size.
+	 */
+	protected long defaultMaxIndexSize() {
+		return UNLIMITED_INDEX_SIZE;
+	}
+
+	/**
+	 * The maximum number of bytes a value of a column needs in an index.
+	 *
+	 * @param dbType
+	 *        The database-independent type specification.
+	 * @param size
+	 *        The size modifier, or <code>0</code> if the size modifier is not applicable.
+	 * @param precision
+	 *        The precision modifier, or <code>-1</code>, if the precision modifier is not
+	 *        applicable.
+	 * @param binary
+	 *        The binary modifier.
+	 * @return The empty result, if the database cannot index a column of the given type.
+	 *
+	 * @see #getMaxIndexSize()
+	 */
+	public OptionalLong getIndexSize(DBType dbType, long size, int precision, boolean binary) {
+		switch (adjustType(dbType, size, precision, false, binary)) {
+			case CLOB:
+			case BLOB:
+				return OptionalLong.empty();
+			case STRING:
+				return OptionalLong.of(size * getBytesPerCharacter(binary));
+			case CHAR:
+				return OptionalLong.of(getBytesPerCharacter(binary));
+			case ID:
+				return OptionalLong.of(IdentifierUtil.SHORT_IDS ? Long.BYTES : IdentifierUtil.REFERENCE_DB_SIZE);
+			case BOOLEAN:
+			case BYTE:
+			case SHORT:
+			case INT:
+			case LONG:
+			case FLOAT:
+			case DOUBLE:
+				return OptionalLong.of(Long.BYTES);
+			case DATE:
+			case TIME:
+			case DATETIME:
+				return OptionalLong.of(MAX_DATE_SIZE);
+			case DECIMAL:
+				// At most one byte for each digit, and the sign and the scale.
+				return OptionalLong.of(size + Long.BYTES);
+		}
+		throw new IllegalArgumentException("Undefined DB type '" + dbType + "'.");
+	}
+
+	/**
+	 * The maximum number of bytes that a character of a text needs in the database.
+	 *
+	 * @param binary
+	 *        Whether the column is binary.
+	 */
+	protected int getBytesPerCharacter(boolean binary) {
+		return binary ? 1 : 4;
 	}
 
 	/**
@@ -3339,9 +3475,29 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
 
 	/**
 	 * Creates a qualified name for a table part.
+	 *
+	 * <p>
+	 * A name longer than {@link #getMaxNameLength()} is shortened. The result ends with a checksum of
+	 * the complete name.
+	 * </p>
 	 */
 	public String qualifiedName(String tableName, String partName) {
-		return tableName + '_' + partName;
+		String result = tableName + '_' + partName;
+		int maxLength = getMaxNameLength();
+		if (result.length() <= maxLength) {
+			return result;
+		}
+		String suffix = '_' + checksum(result);
+		return result.substring(0, maxLength - suffix.length()) + suffix;
+	}
+
+	/**
+	 * A short checksum of the given name, consisting of letters and digits.
+	 */
+	public static String checksum(String name) {
+		CRC32 crc32 = new CRC32();
+		crc32.update(name.getBytes(StandardCharsets.UTF_8));
+		return Long.toHexString(crc32.getValue());
 	}
 
 	/**

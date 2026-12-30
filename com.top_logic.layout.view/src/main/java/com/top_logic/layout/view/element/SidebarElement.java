@@ -83,6 +83,9 @@ public class SidebarElement implements UIElement {
 		/** Configuration name for {@link #getActiveItem()}. */
 		String ACTIVE_ITEM = "active-item";
 
+		/** Configuration name for {@link #getEmpty()}. */
+		String EMPTY = "empty";
+
 		/** Configuration name for {@link #getCollapsed()}. */
 		String COLLAPSED = "collapsed";
 
@@ -124,12 +127,33 @@ public class SidebarElement implements UIElement {
 		 * the user can never pass is not built, and an item whose {@code <visibility>} condition does
 		 * not hold when the sidebar is built is not drawn (nor is one in a group or section that is
 		 * not drawn). For such a user, the sidebar opens the first navigation item the user sees
-		 * instead, in the order the items are listed, as it does without this setting. An item that
-		 * is open when its entry is left out later stays open.
+		 * instead, in the order the items are listed, as it does without this setting. For a user who
+		 * sees no navigation item at all, it opens none and shows its {@link #getEmpty() empty
+		 * content}. An item that is open when its entry is left out later stays open.
 		 * </p>
 		 */
 		@Name(ACTIVE_ITEM)
 		String getActiveItem();
+
+		/**
+		 * What the sidebar shows beside its items while the user sees no navigation item, e.g. a hint
+		 * whom to ask for access.
+		 *
+		 * <p>
+		 * As soon as a navigation item is shown, the sidebar opens it in place of this content: the
+		 * {@link #getActiveItem() initially active item} if the user sees it, otherwise the first
+		 * navigation item the user sees. Left empty, the area beside the items stays empty while the
+		 * user sees no navigation item.
+		 * </p>
+		 *
+		 * @implNote Created when it is displayed, and disposed when an item is opened. Keyed by
+		 *           {@link UIElement.Config#ID} so that a same-path overlay can address an element.
+		 */
+		@Key(UIElement.Config.ID)
+		@Name(EMPTY)
+		@TreeProperty
+		@Options(fun = AllInAppImplementations.class)
+		List<UIElement.Config> getEmpty();
 
 		/**
 		 * Whether the sidebar starts collapsed.
@@ -652,6 +676,12 @@ public class SidebarElement implements UIElement {
 	private static final String FOOTER_COLLAPSED_SEGMENT = "sidebar-footer-collapsed";
 
 	/**
+	 * Segment naming the {@link Config#getEmpty() empty content} of the sidebar in the context it is
+	 * built in.
+	 */
+	private static final String EMPTY_SEGMENT = "sidebar-empty";
+
+	/**
 	 * Segment naming the content of a navigation item in the context it is built in, followed by
 	 * the {@link SidebarItemConfig#getId() id} of the item.
 	 */
@@ -660,6 +690,8 @@ public class SidebarElement implements UIElement {
 	private final List<SidebarItemElement> _items;
 
 	private final String _activeItem;
+
+	private final List<UIElement> _empty;
 
 	private final boolean _collapsed;
 
@@ -691,6 +723,7 @@ public class SidebarElement implements UIElement {
 			_items.add(context.getInstance(itemConfig));
 		}
 		_activeItem = config.getActiveItem();
+		_empty = createElements(context, config.getEmpty());
 		_collapsed = config.getCollapsed();
 		_drawerOpenSlotName = config.getDrawerOpenSlotName();
 		_drawerToggleSource = "'" + Config.DRAWER_OPEN_SLOT_NAME + "' of the sidebar at " + config.location();
@@ -721,6 +754,8 @@ public class SidebarElement implements UIElement {
 		for (SidebarItemElement item : _items) {
 			result.addAll(item.getChildGroups());
 		}
+		// Shown while no item is open, so there is no key that would open it.
+		addChrome(result, _empty);
 		addChrome(result, _footer);
 		addChrome(result, _footerCollapsed);
 		return result;
@@ -796,6 +831,14 @@ public class SidebarElement implements UIElement {
 			createChrome(_headerCollapsed, context, HEADER_COLLAPSED_SEGMENT),
 			createChrome(_footer, context, FOOTER_SEGMENT),
 			createChrome(_footerCollapsed, context, FOOTER_COLLAPSED_SEGMENT));
+
+		if (!_empty.isEmpty()) {
+			DirtyChannel emptyDirtyChannel = new DirtyChannel(context.getDirtyChannel());
+			ViewContext emptyContext = context.withChildSlotPath(EMPTY_SEGMENT);
+			sidebar.setEmptyContent(
+				() -> ViewUnitControl.create(emptyContext, ctx -> createEmptyContent(ctx, emptyDirtyChannel)),
+				emptyDirtyChannel);
+		}
 
 		for (Consumer<ReactSidebarControl> binding : bindings) {
 			binding.accept(sidebar);
@@ -882,6 +925,17 @@ public class SidebarElement implements UIElement {
 			return null;
 		}
 		return ContentControls.toControl(elements, context.childContext(segment).withChildSlotPath(segment));
+	}
+
+	/**
+	 * Creates what is shown while no navigation item is open, laid out like the
+	 * {@link #createContent(List, ViewContext, String, DirtyChannel, List, ChannelCondition) content
+	 * of an item}.
+	 */
+	private ReactControl createEmptyContent(ViewContext context, DirtyChannel dirtyChannel) {
+		ViewContext emptyContext = context.childContext(EMPTY_SEGMENT);
+		emptyContext.setDirtyChannel(dirtyChannel);
+		return MaximizeArea.create(emptyContext, areaContext -> ContentControls.toControl(_empty, areaContext));
 	}
 
 	/**

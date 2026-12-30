@@ -117,6 +117,20 @@ describe('a click on the active entry', () => {
   });
 });
 
+describe('a sidebar without an open entry', () => {
+  it('marks no entry, draws no content without an empty content, and follows the entry the server opens', async () => {
+    await mountSidebar({ compact: false, drawerOpen: false });
+    const receive = (patch: Record<string, unknown>) => act(() => listeners.get(SIDEBAR_ID)!(patch));
+
+    receive({ items: HOME_AND_REPORTS.map(item => ({ ...item, hidden: true })), activeItemId: null, activeContent: null });
+    expect(document.querySelectorAll(`#${SIDEBAR_ID} .tl-sidebar__item`).length).toBe(0);
+    expect(activeEntry()).toBeNull();
+
+    receive({ items: HOME_AND_REPORTS, activeItemId: 'reports' });
+    expect(activeEntry().textContent).toContain('Reports');
+  });
+});
+
 describe('the focus', () => {
   it('stays where it is when the sidebar mounts: a page load does not move it to the first entry', async () => {
     await mountSidebar({ compact: false, drawerOpen: false });

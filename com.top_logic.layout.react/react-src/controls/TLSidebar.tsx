@@ -66,7 +66,7 @@ const SidebarIcon: React.FC<{ icon?: string }> = ({ icon }) => {
 };
 
 /** Whether the page the user is on lies in the given group or section, at any depth. */
-function containsCurrent(item: SidebarItemData, activeItemId: string): boolean {
+function containsCurrent(item: SidebarItemData, activeItemId: string | null): boolean {
   return childrenOf(item).some(child => (child.type === 'nav' && child.id === activeItemId)
     || containsCurrent(child, activeItemId));
 }
@@ -164,7 +164,7 @@ const SidebarSectionHeading: React.FC<{
 /** The entries of a group in its flyout: the menu at the group's button, right of the collapsed rail. */
 const SidebarGroupFlyout: React.FC<{
   item: GroupItemInfo;
-  activeItemId: string;
+  activeItemId: string | null;
   anchor: HTMLElement | null;
   onSelect: (id: string) => void;
   onExecute: (id: string) => void;
@@ -220,7 +220,7 @@ const SidebarGroupFlyout: React.FC<{
 const SidebarGroup: React.FC<{
   item: GroupItemInfo;
   expanded: boolean;
-  activeItemId: string;
+  activeItemId: string | null;
   collapsed: boolean;
   onSelect: (id: string) => void;
   onExecute: (id: string) => void;
@@ -311,7 +311,7 @@ const SidebarGroup: React.FC<{
 
 /** What the entries of the rail are drawn with, wherever they stand. */
 interface SidebarEntryContext {
-  activeItemId: string;
+  activeItemId: string | null;
   collapsed: boolean;
   onSelect: (id: string) => void;
   onExecute: (id: string) => void;
@@ -384,7 +384,8 @@ const TLSidebar: React.FC<TLCellProps> = ({ controlId }) => {
   const compact = useDisplayClass() === 'compact';
 
   const items = useMemo(() => drawnItems((state.items as SidebarItemData[]) ?? []), [state.items]);
-  const activeItemId = state.activeItemId as string;
+  // Null while no entry is open: the user sees none, and activeContent is what the sidebar shows instead.
+  const activeItemId = (state.activeItemId as string | null) ?? null;
   const persistedCollapsed = state.collapsed as boolean;
   const drawerOpen = state.drawerOpen as boolean;
 

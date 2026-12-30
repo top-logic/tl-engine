@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<view>
+	<channels>
+		<channel name="count"/>
+	</channels>
+
+	<sidebar active-item="start">
+		<empty>
+			<view-ref view="sidebar-item-content.view.xml"/>
+		</empty>
+		<group id="group"
+			label="Group"
+		>
+			<visibility
+				expr="$count != null"
+				inputs="count"
+			/>
+			<nav-item id="other"
+				label="Other"
+			>
+				<panel/>
+			</nav-item>
+		</group>
+		<nav-item id="start"
+			label="Start"
+		>
+			<visibility
+				expr="$count == 2"
+				inputs="count"
+			/>
+			<panel/>
+		</nav-item>
+	</sidebar>
+</view>

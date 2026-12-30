@@ -826,6 +826,32 @@ public final class RouteManager {
 	}
 
 	/**
+	 * Applies a change of the display that nobody navigated to.
+	 *
+	 * <p>
+	 * Like {@link #navigate(Runnable)}, but the URL the display composes afterwards replaces the one
+	 * the client shows instead of becoming a history entry: the display settles into what it shows by
+	 * itself - a sidebar without an open item opens one as soon as the user sees it -, and the back
+	 * button leads to the page before. Applied as a step of an open
+	 * {@link #beginNavigation() navigation}, the change is reported with that navigation.
+	 * </p>
+	 *
+	 * @param displayChange
+	 *        The change to apply.
+	 */
+	public void settle(Runnable displayChange) {
+		_navigationDepth++;
+		try {
+			displayChange.run();
+		} finally {
+			_navigationDepth--;
+			if (!_adopting) {
+				notifyUrlChange(true);
+			}
+		}
+	}
+
+	/**
 	 * Begins a change of the display that navigates and may take several steps to apply.
 	 *
 	 * <p>

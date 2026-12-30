@@ -114,6 +114,7 @@ import com.top_logic.table.CellContent;
 import com.top_logic.table.Row;
 import com.top_logic.table.SelectionMode;
 import com.top_logic.table.TableView;
+import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
 
@@ -590,7 +591,9 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 		w1._table.setSelectionMode(SelectionMode.MULTI);
 		CommandModel command = w1._table.getRemoveSelectedRowsCommand();
 		assertFalse(command.isExecutable());
-		assertNull("Nothing selected.", command.getTooltip());
+		assertEquals("Nothing selected.",
+			Resources.getInstance().getString(ExecutableState.NO_EXEC_NO_MODEL.getI18NReasonKey()),
+			command.getTooltip());
 
 		w1.click(_x);
 		assertTrue(command.isExecutable());
@@ -603,6 +606,10 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 		assertTrue(command.isVisible());
 		assertFalse(command.isExecutable());
 		assertEquals(STEP_IS_LOCKED, command.getTooltip());
+
+		w1.interaction(() -> w1._table.getTableControl().selectRows(List.of(w1.row(_x), w1.row(_y))));
+		assertTrue("Among several rows, the refused one is named: " + command.getTooltip(),
+			command.getTooltip().endsWith(": " + STEP_IS_LOCKED));
 	}
 
 	private Window displayed(AbstractTableElement<?> element) {

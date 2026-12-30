@@ -436,9 +436,12 @@ public class TestIntrinsicAccessRules extends AbstractModelAccessTest {
 		assertSame(ExecutableState.EXECUTABLE, rule.isExecutable(_roleless));
 		assertSame("Nothing to check.", ExecutableState.EXECUTABLE, rule.isExecutable(null));
 
-		assertDisabled("Each object of a collection is checked.",
-			com.top_logic.knowledge.wrap.person.I18NConstants.ERROR_ANONYMOUS_ACCOUNT_CANNOT_BE_DELETED,
-			rule.isExecutable(List.of(_project, anonymous, _roleless)));
+		ExecutableState refused = rule.isExecutable(List.of(_project, anonymous, _roleless));
+		assertTrue("Each object of a collection is checked.", refused.isDisabled());
+		assertEquals("The reason names the refusing object.",
+			com.top_logic.tool.execution.I18NConstants.ERROR_DELETE_REFUSED__OBJECT_REASON.fill(anonymous,
+				com.top_logic.knowledge.wrap.person.I18NConstants.ERROR_ANONYMOUS_ACCOUNT_CANNOT_BE_DELETED),
+			refused.getI18NReasonKey());
 		assertSame(ExecutableState.EXECUTABLE, rule.isExecutable(List.of(_project, _roleless)));
 		assertSame(ExecutableState.EXECUTABLE, rule.isExecutable(List.of()));
 	}

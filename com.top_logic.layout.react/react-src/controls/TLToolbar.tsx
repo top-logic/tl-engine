@@ -1,7 +1,7 @@
-import { React, useTLState, TLChild, useI18N, rootClassName, createPortal, usePopupSurface, usePopupTrigger, anchoredOverlayProps, ButtonDefaults, useButtonDefaults, ToolbarKeepsLabels, usePart, tokenPx, useChildStates, focusIfLost, useBarFocus, barFocusAround, focusBarIfLost, useBarFocusOfTrigger } from 'tl-react-bridge';
+import { React, useTLState, TLChild, useI18N, rootClassName, createPortal, usePopupSurface, usePopupTrigger, anchoredOverlayProps, ButtonDefaults, useButtonDefaults, ToolbarKeepsLabels, usePart, tokenPx, useChildStates, useBarFocus, barFocusAround, asFocusTarget, useBarFocusOfTrigger } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import { MenuSeparator, useRovingMenu } from 'tl-react-bridge';
-import { isOperable, useNotedFocus } from './barFocus';
+import { useKeepFocus } from './barFocus';
 
 const { useCallback, useContext, useRef, useState, useEffect, useLayoutEffect, useMemo } = React;
 
@@ -120,59 +120,23 @@ function itemKey(item: unknown, index: number): string {
 }
 
 /**
- * Keeps the focus at the toolbar when the command having it disables or removes itself: the toolbar element
- * takes it, so that Tab continues there. Never a command beside it, which the next Enter would run.
- *
- * <p>Whoever else moves the focus wins: the hand-over runs after the updates arriving together have rendered,
- * and only takes a focus that has no other place. While a modal surface is open it waits (see
- * {@link focusIfLost}). With its last command the toolbar itself is gone; then the bar around it takes the focus
- * (see {@link useBarFocus}).</p>
+ * Keeps the focus at the toolbar when the command having it disables or removes itself (see
+ * {@link useKeepFocus}): the toolbar element takes it, so that Tab continues there. Never a command
+ * beside it, which the next Enter would run. With its last command the toolbar itself is gone; then the bar
+ * around it takes the focus (see {@link useBarFocus}).
  *
  * @returns The properties of the toolbar element.
  */
-function useKeepFocus(controlId: string, rootRef: React.RefObject<HTMLDivElement | null>) {
-  const { notedRef: focusedRef, onFocus: noteFocus, onBlur } = useNotedFocus(controlId, rootRef);
+function useKeepToolbarFocus(controlId: string, rootRef: React.RefObject<HTMLDivElement | null>) {
   const setBar = useBarFocus(controlId);
-  // The bars around the focused command, looked up while it is on the page; the toolbar is the innermost.
-  const aroundRef = useRef<() => HTMLElement | null>(() => null);
-  const onFocus = useCallback((e: React.FocusEvent) => {
-    noteFocus(e);
-    if (focusedRef.current?.element === e.target) {
-      aroundRef.current = barFocusAround(e.target);
-    }
-  }, [noteFocus, focusedRef]);
   const setRoot = useCallback((element: HTMLDivElement | null) => {
     rootRef.current = element;
     setBar(element);
   }, [rootRef, setBar]);
+  const keepFocus = useKeepFocus(
+    controlId, rootRef, () => rootRef.current && asFocusTarget(rootRef.current), barFocusAround);
 
-  // After each render, since a command changes with the state of its own, which the toolbar follows.
-  useEffect(() => {
-    const focused = focusedRef.current;
-    if (!focused) return;
-    if (!rootRef.current || focused.controlId !== controlId) {
-      focusedRef.current = null;
-      focusBarIfLost(aroundRef.current);
-      return;
-    }
-    if (isOperable(focused.element)) return;
-
-    let stop = () => {};
-    const timer = setTimeout(() => {
-      stop = focusIfLost(aroundRef.current, active => active === focused.element);
-    }, 0);
-    return () => {
-      clearTimeout(timer);
-      stop();
-    };
-  });
-
-  // The toolbar leaves the page while the bar around it stays.
-  useEffect(() => () => {
-    if (focusedRef.current) focusBarIfLost(aroundRef.current);
-  }, [focusedRef]);
-
-  return { ref: setRoot, onFocus, onBlur };
+  return { ref: setRoot, ...keepFocus };
 }
 
 /**
@@ -344,7 +308,7 @@ const TLToolbar: React.FC<TLCellProps> = ({ controlId }) => {
   const keepLabels = useContext(ToolbarKeepsLabels);
 
   const rootRef = useRef<HTMLDivElement>(null);
-  const keepFocus = useKeepFocus(controlId, rootRef);
+  const keepFocus = useKeepToolbarFocus(controlId, rootRef);
   const metricsRef = useRef<Metrics | null>(null);
   const measuredRef = useRef<CliqueGroup[] | null>(null);
   const fullRef = useRef<FullWidths | null>(null);

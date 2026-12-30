@@ -176,6 +176,7 @@
 										<en>Delete</en>
 										<de>Löschen</de>
 									</label>
+									<confirm expr="#('Delete {0}?'@en, '{0} löschen?'@de).fill($ticket)"/>
 									<delete-object/>
 									<write-channel name="ticket"
 										clear="true"

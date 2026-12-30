@@ -21,6 +21,7 @@ import test.com.top_logic.layout.view.security.AbstractModelAccessTest;
 import com.top_logic.basic.FileManager;
 import com.top_logic.basic.MultiFileManager;
 import com.top_logic.basic.docs.DocNode;
+import com.top_logic.basic.docs.DocTreeCache;
 import com.top_logic.basic.docs.HelpDocs;
 import com.top_logic.basic.io.FileUtilities;
 import com.top_logic.basic.json.JSON;
@@ -69,6 +70,8 @@ public class TestDocsWindows extends AbstractModelAccessTest {
 
 	private static final ChannelRef PAGE_TITLE = new ChannelRef("pageTitle");
 
+	private static final ChannelRef PAGE_HTML = new ChannelRef("pageHtml");
+
 	/** The address of the home page. */
 	private static final String HOME_URL = "doc/" + DocsFunctions.ROOT_ROUTE_KEY;
 
@@ -81,6 +84,9 @@ public class TestDocsWindows extends AbstractModelAccessTest {
 	private static final String SETTINGS = "2 Settings";
 
 	private File _webapp;
+
+	/** The folder of the help pages. */
+	private Path _help;
 
 	private FileManager _fileManagerBefore;
 
@@ -99,11 +105,11 @@ public class TestDocsWindows extends AbstractModelAccessTest {
 		super.setUp();
 		_webapp = Files.createTempDirectory("docs-windows").toFile();
 		for (String language : HelpDocs.languages(ResourcesModule.getInstance().getDefaultLocale())) {
-			Path help = _webapp.toPath().resolve(HelpDocs.HELP_DIR.substring(1)).resolve(language);
-			write(help, "index.md", "# Home\n\nWelcome. See [orders](doc:orders).\n");
-			write(help, "orders/index.md", "---\norder: 1\n---\n\n# Orders\n\nBack to [the start](doc:).\n");
-			write(help, "orders/editing.md", "# Editing\n\nPositions.\n");
-			write(help, "settings.md", "---\norder: 2\n---\n\n# Settings\n");
+			_help = _webapp.toPath().resolve(HelpDocs.HELP_DIR.substring(1)).resolve(language);
+			write(_help, "index.md", "# Home\n\nWelcome. See [orders](doc:orders).\n");
+			write(_help, "orders/index.md", "---\norder: 1\n---\n\n# Orders\n\nBack to [the start](doc:).\n");
+			write(_help, "orders/editing.md", "# Editing\n\nPositions.\n");
+			write(_help, "settings.md", "---\norder: 2\n---\n\n# Settings\n");
 		}
 		// Only the views of the module, not the help pages it ships.
 		Path views = _webapp.toPath().resolve(ViewLoader.VIEW_BASE_PATH.substring(1));
@@ -222,8 +228,7 @@ public class TestDocsWindows extends AbstractModelAccessTest {
 		String html = DocsFunctions.html(orders);
 		assertTrue(html, html.contains(ReactHtmlControl.LINK_ATTRIBUTE + "=\"\""));
 
-		find(_window, ReactHtmlControl.class).executeClientCommand(ReactHtmlControl.FOLLOW_LINK_COMMAND,
-			Map.of(FollowLinkArguments.LINK, ""));
+		followLink("");
 		assertEquals("", pageName());
 		assertEquals(List.of(HOME), marked());
 		assertEquals(HOME_URL, _routeManager.currentUrl());
@@ -268,6 +273,71 @@ public class TestDocsWindows extends AbstractModelAccessTest {
 		moveTo("");
 		assertEquals(HOME, value(PAGE_TITLE));
 		assertEquals(List.of(), marked());
+	}
+
+	/**
+	 * Following a link to a page the search hides shows that page and leaves no other entry marked;
+	 * its entry is marked once the search shows it again.
+	 */
+	public void testLinkToHiddenPage() throws Exception {
+		open(HELP_VIEW, "doc/orders~editing");
+		channel(SEARCH).set("positions");
+		assertEquals(List.of(EDITING), marked());
+
+		followLink("settings");
+		assertEquals("settings", pageName());
+		assertEquals(List.of(ORDERS, EDITING), entries());
+		assertEquals(List.of(), marked());
+
+		channel(SEARCH).set("");
+		assertEquals("settings", pageName());
+		assertEquals(List.of(SETTINGS), marked());
+
+		channel(SEARCH).set("positions");
+		assertEquals("settings", pageName());
+		assertEquals(List.of(), marked());
+
+		followLink("");
+		assertEquals("", pageName());
+		assertEquals(List.of(), marked());
+
+		channel(SEARCH).set("");
+		assertEquals("", pageName());
+		assertEquals(List.of(HOME), marked());
+	}
+
+	/**
+	 * An edited page shows its current text when it is selected again, and when the window is
+	 * loaded again.
+	 */
+	public void testEditedPage() throws Exception {
+		open(HELP_VIEW, "doc/settings");
+		click(EDITING);
+		edit("# Settings\n\nEdited once.\n");
+		click(SETTINGS);
+		assertTrue(html(), html().contains("Edited once."));
+
+		edit("# Preferences\n\nEdited once more.\n");
+		_window.detach();
+		_window.attach();
+		assertTrue(html(), html().contains("Edited once more."));
+		assertEquals("Preferences", value(PAGE_TITLE));
+		assertEquals("doc/settings", _routeManager.currentUrl());
+	}
+
+	/**
+	 * A page with the separator of the URL keys in its name is addressed like any other page.
+	 */
+	public void testPageNameWithSeparator() throws Exception {
+		write(_help, "a~b.md", "# Tilde\n");
+		open(HELP_VIEW, "");
+		click("3 Tilde");
+		String url = _routeManager.currentUrl();
+
+		open(HELP_VIEW, url);
+		assertEquals("a~b", pageName());
+		assertEquals(List.of("3 Tilde"), marked());
+		assertEquals(url, _routeManager.currentUrl());
 	}
 
 	/**
@@ -343,6 +413,21 @@ public class TestDocsWindows extends AbstractModelAccessTest {
 	/** The name of the chosen page, empty for the home page. */
 	private String pageName() {
 		return ((DocNode) value(DOC)).getName();
+	}
+
+	private void followLink(String link) {
+		find(_window, ReactHtmlControl.class).executeClientCommand(ReactHtmlControl.FOLLOW_LINK_COMMAND,
+			Map.of(FollowLinkArguments.LINK, link));
+	}
+
+	/** Writes the page "settings" anew and waits until the change is noticed. */
+	private void edit(String content) throws Exception {
+		write(_help, "settings.md", "---\norder: 2\n---\n\n" + content);
+		Thread.sleep(DocTreeCache.DEFAULT_CHECK_INTERVAL + 100);
+	}
+
+	private String html() {
+		return (String) value(PAGE_HTML);
 	}
 
 	private void click(String entry) throws Exception {

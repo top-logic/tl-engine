@@ -18,7 +18,8 @@
 	While no entry is selected, a wide window shows the root of the documentation - its home page and
 	the list of its chapters - and marks the entry of the home page, if there is one (the channel
 	marked). A narrow window shows the tree then, where no entry is marked, so that a click on any
-	entry, also on the home page, opens it.
+	entry, also on the home page, opens it. While the search hides the shown entry, no entry is
+	marked.
 -->
 <view>
 	<channels>
@@ -41,10 +42,16 @@
 			inputs="page"
 		/>
 		<derived-channel name="marked"
-			expr="docsParent($doc) != null ? $doc : docsContents(docsDevRoot(), $search).filter(entry -> docsParent($entry) == null).firstElement()"
 			inputs="doc, search"
 			reverse="$value"
-		/>
+		>
+			<expr><![CDATA[{
+	shown = $doc == null ? docsDevRoot() : $doc;
+	chapter = docsParent($shown);
+	listed = $chapter == null ? docsContents($shown, $search) : docsChildren($chapter, $search);
+	$listed.containsElement($shown) ? $shown : null;
+}]]></expr>
+		</derived-channel>
 		<derived-channel name="docKey"
 			expr="docsRouteKey($doc)"
 			inputs="doc"

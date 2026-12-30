@@ -11,7 +11,8 @@
 	
 	While no page is selected, a wide window shows the start page and marks its entry (the channel
 	marked). A narrow window shows the tree then, where no entry is marked, so that a click on any
-	entry, also on the start page, opens it.
+	entry, also on the start page, opens it. While the search hides the entry of the shown page, no
+	entry is marked.
 	
 	The Help command of the application shell opens this window on the page describing what the
 	user sees (the attribute help of the displayed views) by writing it into the channel doc; a
@@ -39,10 +40,16 @@
 			inputs="page"
 		/>
 		<derived-channel name="marked"
-			expr="docsParent($doc) != null ? $doc : docsContents(docsHelpRoot(), $search).filter(entry -> docsParent($entry) == null).firstElement()"
 			inputs="doc, search"
 			reverse="$value"
-		/>
+		>
+			<expr><![CDATA[{
+	shown = $doc == null ? docsHelpRoot() : $doc;
+	chapter = docsParent($shown);
+	listed = $chapter == null ? docsContents($shown, $search) : docsChildren($chapter, $search);
+	$listed.containsElement($shown) ? $shown : null;
+}]]></expr>
+		</derived-channel>
 		<derived-channel name="docKey"
 			expr="docsRouteKey($doc)"
 			inputs="doc"

@@ -12,8 +12,10 @@ import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 import junit.framework.TestCase;
 
@@ -22,6 +24,7 @@ import com.top_logic.basic.MultiFileManager;
 import com.top_logic.basic.docs.DevDocs;
 import com.top_logic.basic.docs.DocNode;
 import com.top_logic.basic.docs.DocTree;
+import com.top_logic.basic.docs.DocTreeCache;
 import com.top_logic.basic.docs.HelpDocs;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.layout.react.control.html.ReactHtmlControl;
@@ -60,7 +63,7 @@ public class TestDocsFunctions extends TestCase {
 		write(classes, DevDocs.DOCS_DIR + "/views/deep/nested.md", "# Nested\n\nPinned columns.\n");
 		write(classes, DevDocs.DOCS_DIR + "/access.md", "# Access\n");
 		_loader = new URLClassLoader(new URL[] { classes.toUri().toURL() }, null);
-		_tree = DevDocs.load(_loader);
+		_tree = devDocs();
 		_root = _tree.getRoot();
 
 		Path webapp = _dir.resolve("webapp");
@@ -156,6 +159,57 @@ public class TestDocsFunctions extends TestCase {
 	}
 
 	/**
+	 * The URL key of each name leads back to the name, whatever separators the name contains
+	 * itself, and no two names share a key.
+	 */
+	public void testRouteKeyOfNameWithSeparator() throws Exception {
+		List<String> names = List.of("~", "~~", "~0", "~~0", "a~b", "a/b", "a~", "~a", "a~/b", "a/~b", "a~/~b", "a/0",
+			"a~0", "a/~0", "a~~/0/~~");
+		Path webapp = _dir.resolve("separators");
+		for (String name : names) {
+			write(webapp, HELP + "en/" + name + ".md", "# Page\n");
+		}
+		DocNode help = HelpDocs
+			.load(MultiFileManager.createMultiFileManager(webapp), HelpDocs.languages(Locale.ENGLISH)).getRoot();
+		Set<String> keys = new HashSet<>(Set.of(DocsFunctions.ROOT_ROUTE_KEY));
+		for (String name : names) {
+			DocNode page = DocsFunctions.get(name, help);
+			String key = DocsFunctions.routeKey(page);
+			assertTrue("Key of its own: " + name + " -> " + key, keys.add(key));
+			assertSame(name, page, DocsFunctions.byRouteKey(key, help));
+			assertFalse("A single segment: " + key, key.contains("/"));
+			assertEquals("Unchanged in a URL.", key, RouteEncoding.encodeSegment(key));
+		}
+	}
+
+	/**
+	 * An entry read before its file was edited shows the current text, in the help and in the
+	 * developer documentation; an entry whose file is gone shows none.
+	 */
+	public void testEditedEntry() throws Exception {
+		DocNode start = DocsFunctions.get("start", help(Locale.ENGLISH).getRoot());
+		DocNode access = _tree.find("access");
+		DocNode nested = _tree.find("views/deep/nested");
+
+		write(_dir.resolve("webapp"), HELP + "en/start.md", "# First steps\n\nEdited help.\n");
+		write(_dir.resolve("classes"), DevDocs.DOCS_DIR + "/access.md", "# Access control\n\nEdited article.\n");
+		write(_dir.resolve("classes"), DevDocs.DOCS_DIR + "/added.md", "# Added\n");
+		Files.delete(_dir.resolve("classes").resolve(DevDocs.DOCS_DIR + "/views/deep/nested.md"));
+		Thread.sleep(DocTreeCache.DEFAULT_CHECK_INTERVAL + 100);
+
+		assertEquals("First steps", DocsFunctions.title(start));
+		assertTrue(DocsFunctions.html(start).contains("Edited help."));
+		assertEquals("Access control", DocsFunctions.title(access));
+		assertTrue(DocsFunctions.html(access).contains("Edited article."));
+		assertEquals(List.of("access", "added", "views"), names(DocsFunctions.contents(_root, "")));
+		assertNotNull(DocsFunctions.get("added", access));
+
+		assertNull(DocsFunctions.html(nested));
+		assertNull(DocsFunctions.title(nested));
+		assertEquals(List.of(), names(DocsFunctions.children(nested, "")));
+	}
+
+	/**
 	 * A link without a name, and a view naming its help page that way, lead to the home page.
 	 */
 	public void testLinkToHomePage() {
@@ -248,6 +302,10 @@ public class TestDocsFunctions extends TestCase {
 
 	private DocTree help(Locale... locales) {
 		return HelpDocs.load(_fileManager, HelpDocs.languages(locales));
+	}
+
+	private DocTree devDocs() {
+		return DocTreeCache.INSTANCE.get(List.of(DevDocs.source(_loader)));
 	}
 
 	private static List<String> names(List<DocNode> docs) {

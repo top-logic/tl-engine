@@ -105,7 +105,9 @@ above them; the start page stays only if it contains the words itself.
 
 The opened page is part of the address of the window (`view/doc/orders~editing`, the start page is
 `view/doc/~`), so Back, forward and a reload lead to it. An address without a page (`view/doc/`)
-chooses none: a wide window then shows the start page and marks its entry.
+chooses none: a wide window then shows the start page and marks its entry. In the address, `~` stands
+for the `/` of a page name, `~~0` for a `~` of the name itself. While the search hides the entry of
+the opened page, the page stays open and no entry is marked.
 
 An application showing such a tree in a view of its own gets its top level with
 `docsContents(root, search)` and the entries of a chapter with `docsChildren(chapter, search)`.
@@ -225,8 +227,9 @@ public class TestMyAppHelp {
 
 In the running application, press the help button on the page in question. The help reads the
 files again when one of them changed, at most every two seconds, so an edited page of an
-application started from its workspace shows without a restart: edit, wait a moment, select the
-page again in the help window. A view's new `help` attribute shows after logging in again, like
+application started from its workspace shows without a restart: edit, wait a moment, then reload
+the help window, or select another page and the edited one again. The titles in the tree follow with
+the next search or when the help window is opened anew. A view's new `help` attribute shows after logging in again, like
 any change to a `.view.xml`.
 
 The React demo `com.top_logic.demo.react` ships a small help in English and German

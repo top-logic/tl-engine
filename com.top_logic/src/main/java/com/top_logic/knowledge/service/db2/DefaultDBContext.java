@@ -25,6 +25,7 @@ import java.util.Set;
 import com.top_logic.basic.ArrayUtil;
 import com.top_logic.basic.CollectionUtil;
 import com.top_logic.basic.DebugHelper;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.TLID;
 import com.top_logic.basic.annotation.FrameworkInternal;
@@ -33,9 +34,12 @@ import com.top_logic.basic.col.IdentityHashSet;
 import com.top_logic.basic.col.InlineList;
 import com.top_logic.basic.col.InlineSet;
 import com.top_logic.basic.db.sql.QueryCancellation;
+import com.top_logic.basic.exception.ErrorSeverity;
 import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.sql.CommitContext;
 import com.top_logic.basic.sql.PooledConnection;
+import com.top_logic.basic.thread.DryRun;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadLocalBinding;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.dob.DataObjectException;
@@ -58,6 +62,7 @@ import com.top_logic.knowledge.objects.KnowledgeAssociation;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.service.AfterCommitAction;
 import com.top_logic.knowledge.service.Committable;
+import com.top_logic.knowledge.service.FailedTransactionException;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.KnowledgeBaseException;
@@ -71,6 +76,7 @@ import com.top_logic.knowledge.service.UpdateEvent;
 import com.top_logic.knowledge.service.UpdateListener;
 import com.top_logic.knowledge.service.event.CommitVetoException;
 import com.top_logic.knowledge.service.event.Modification;
+import com.top_logic.knowledge.service.event.ModificationListener;
 import com.top_logic.knowledge.service.event.PendingChanges;
 import com.top_logic.knowledge.service.merge.ChangedDeleted;
 import com.top_logic.knowledge.service.merge.ConcurrentChange;
@@ -85,9 +91,11 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.annotate.util.ToConstraintMessage;
 import com.top_logic.model.cs.TLObjectChangeSet;
+import com.top_logic.model.security.DiscoverRight;
 import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.util.TLContext;
+import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -190,6 +198,85 @@ public class DefaultDBContext extends DBContext {
 	 * @see PendingChanges#isReplayed(ObjectKey)
 	 */
 	private Set<ObjectKey> _replayed = new HashSet<>();
+
+	/**
+	 * Keys of the created items that existed when the listeners were called last before the commit.
+	 *
+	 * <p>
+	 * <code>null</code>, as long as the listeners were not called in the current transaction. The
+	 * state belongs to the outermost transaction, since all (pseudo) nested transactions share this
+	 * context.
+	 * </p>
+	 *
+	 * @see #runModificationListeners()
+	 * @see PendingChanges#isReported(ObjectKey)
+	 */
+	private Set<ObjectKey> _reported;
+
+	/**
+	 * The states recorded by the listeners when they were called last before the commit.
+	 *
+	 * @see PendingChanges#getReportedState(ModificationListener)
+	 */
+	private Map<ModificationListener, Object> _reportedStates = Collections.emptyMap();
+
+	/**
+	 * Whether a reaction to changes is being executed: the depth of the nested reactions.
+	 *
+	 * @see #beginReaction()
+	 */
+	private int _reactionDepth;
+
+	/**
+	 * Keys of the items that reactions to changes created in the current transaction.
+	 *
+	 * @see #isCreatedByReaction(ObjectKey)
+	 */
+	private Set<ObjectKey> _createdByReactions = new HashSet<>();
+
+	/**
+	 * Keys of the items that code without security checks created on behalf of the user, while the
+	 * results of reactions are concealed.
+	 *
+	 * @see #isCreatedWithoutSecurity(ObjectKey)
+	 */
+	private Set<ObjectKey> _createdWithoutSecurity = new HashSet<>();
+
+	/**
+	 * Whether the results of reactions are concealed from the user.
+	 *
+	 * @see #concealReactions()
+	 */
+	private boolean _concealing;
+
+	/**
+	 * Names of the attributes that reactions set, by the uncommitted object, while they are concealed.
+	 *
+	 * @see #getConcealedValues(ObjectKey)
+	 */
+	private Map<ObjectKey, Set<String>> _valuesByReactions = new HashMap<>();
+
+	/**
+	 * The last failure of a reaction in the current transaction, <code>null</code> if there was none.
+	 *
+	 * @see #isReactionFailure(Throwable)
+	 */
+	private Throwable _reactionFailure;
+
+	/**
+	 * Whether a modification was started since the listeners were called last.
+	 *
+	 * <p>
+	 * Set by each modification in {@link #checkLocked()}, no matter whether it finally changes
+	 * something.
+	 * </p>
+	 */
+	private boolean _modified;
+
+	/**
+	 * Whether the reactions of the listeners are currently executed.
+	 */
+	private boolean _reacting;
 
 	/**
 	 * Counts the transactions completed in this context.
@@ -360,6 +447,7 @@ public class DefaultDBContext extends DBContext {
 			throw new IllegalArgumentException("Different object with same ID exists in context: " + formerlyInserted);
 		}
 		_replayed.remove(item.tId());
+		forgetReactions(item.tId());
 		_localChanges.remove(item);
 	}
     
@@ -371,6 +459,11 @@ public class DefaultDBContext extends DBContext {
         	
         	throw new IllegalArgumentException("Object with same ID already exists in context: " + anItem);
         }
+		if (_reactionDepth > 0) {
+			_createdByReactions.add(anItem.tId());
+		} else if (_concealing && (!DiscoverRight.isComputedForUser() || ThreadContext.isSecurityBypassed())) {
+			_createdWithoutSecurity.add(anItem.tId());
+		}
 		if (_replayDepth > 0) {
 			_replayed.add(anItem.tId());
 		}
@@ -445,6 +538,10 @@ public class DefaultDBContext extends DBContext {
 			/* Remove marker that this DBContext is the creation context.(see #isCreationContext()) */
 			newObjectsById.remove(identity);
 			_replayed.remove(identity);
+			forgetReactions(identity);
+			if (_reported != null) {
+				_reported.remove(identity);
+			}
 			anObject.invalidateNew();
 			/* remove local change as this is the indicator whether the object is alive in this
 			 * context. */
@@ -478,11 +575,7 @@ public class DefaultDBContext extends DBContext {
 
 		beginAuto();
 
-		List<Modification> modifications = helper.executeCollectedChanges();
-
-		for (Modification modification : modifications) {
-			modification.execute();
-		}
+		executeDeletion(helper);
 	}
 
 	@Override
@@ -494,11 +587,131 @@ public class DefaultDBContext extends DBContext {
 
 		beginAuto();
 
-		List<Modification> modifications = helper.executeCollectedChanges();
+		executeDeletion(helper);
+	}
 
-		for (Modification modification : modifications) {
-			modification.execute();
+	private void executeDeletion(ReferenceDeletionHelper helper) throws DataObjectException {
+		// The reactions to the deletion see the deleted objects independent of the user's rights.
+		beginReaction();
+		try (ThreadLocalBinding<Boolean>.Handle hidden = DryRun.hideArguments()) {
+			List<Modification> modifications = helper.executeCollectedChanges();
+
+			for (Modification modification : modifications) {
+				modification.execute();
+			}
+		} catch (Throwable ex) {
+			_reactionFailure = ex;
+			throw ex;
+		} finally {
+			endReaction();
 		}
+	}
+
+	/**
+	 * Marks the start of a reaction to changes, e.g. the call of the handlers of the model.
+	 *
+	 * <p>
+	 * A reaction is passed values independent of the rights of the user who made the change. What it
+	 * creates and why it fails is therefore recorded, see {@link #isCreatedByReaction(ObjectKey)} and
+	 * {@link #isReactionFailure(Throwable)}.
+	 * </p>
+	 */
+	private void beginReaction() {
+		_reactionDepth++;
+	}
+
+	private void endReaction() {
+		_reactionDepth--;
+	}
+
+	/**
+	 * Whether the item with the given key was created in the current transaction by a reaction to
+	 * changes: a handler of the model or another {@link ModificationListener}, also one reacting to a
+	 * deletion.
+	 *
+	 * <p>
+	 * The user did not create such an object, and whether they may see it is only known after the
+	 * commit, when their roles on it are computed. Code that reports the changes of a transaction to
+	 * the user must not disclose it.
+	 * </p>
+	 */
+	public final boolean isCreatedByReaction(ObjectKey key) {
+		return _createdByReactions.contains(key);
+	}
+
+	/**
+	 * Whether the item with the given key was created in the current transaction by code without
+	 * security checks that the user called, e.g. by a privileged function of TL-Script. Only known since
+	 * the call of {@link #concealReactions()}.
+	 */
+	public final boolean isCreatedWithoutSecurity(ObjectKey key) {
+		return _createdWithoutSecurity.contains(key);
+	}
+
+	private void forgetReactions(ObjectKey key) {
+		_createdByReactions.remove(key);
+		_createdWithoutSecurity.remove(key);
+		_valuesByReactions.remove(key);
+	}
+
+	@Override
+	void concealReactions() {
+		if (innermostTransaction == null) {
+			throw new IllegalStateException("No transaction active whose reactions could be concealed.");
+		}
+		_concealing = true;
+	}
+
+	/**
+	 * Whether results of reactions are currently concealed: not from another reaction.
+	 */
+	private boolean isConcealing() {
+		return _concealing && _reactionDepth == 0;
+	}
+
+	/**
+	 * @see KnowledgeBase#isConcealed(KnowledgeItem)
+	 */
+	final boolean isConcealed(ObjectKey key) {
+		return isConcealing() && isCreatedByReaction(key);
+	}
+
+	/**
+	 * @see KnowledgeBase#getConcealedValues(KnowledgeItem)
+	 */
+	final Set<String> getConcealedValues(ObjectKey key) {
+		return isConcealing() ? _valuesByReactions.getOrDefault(key, Collections.emptySet()) : Collections.emptySet();
+	}
+
+	/**
+	 * @see KnowledgeBase#notifyValueChange(KnowledgeItem, String, boolean)
+	 */
+	final void notifyValueChange(ObjectKey key, String attribute, boolean replaced) {
+		if (!_concealing || !isNew(key)) {
+			return;
+		}
+		if (_reactionDepth > 0) {
+			_valuesByReactions.computeIfAbsent(key, any -> new HashSet<>()).add(attribute);
+		} else if (replaced) {
+			Set<String> values = _valuesByReactions.get(key);
+			if (values != null) {
+				values.remove(attribute);
+			}
+		}
+	}
+
+	/**
+	 * Whether the given exception, or one of its causes, is the last failure of a reaction to changes
+	 * in the current transaction.
+	 *
+	 * <p>
+	 * The message of such a failure may contain values that the user must not see, for example the
+	 * arguments of a failed script.
+	 * </p>
+	 */
+	public final boolean isReactionFailure(Throwable failure) {
+		return _reactionFailure != null
+			&& ExceptionUtil.getCauseChain(failure).stream().anyMatch(cause -> cause == _reactionFailure);
 	}
 
 	private void rollbackDeleted() {
@@ -548,16 +761,44 @@ public class DefaultDBContext extends DBContext {
 				+ ResKey.encode(rollbackMessage), cause, DefaultDBContext.class);
 			
         	// Mark parent transaction as failed since nested transaction are not supported.
-			ResKey canceledMessage = canceledTransaction.getCommitMessage();
-			if (! remainingTransaction.hasError()) {
-				remainingTransaction.setError(
-					I18NConstants.NESTED_TRANSACTION_ROLLED_BACK__COMMIT_REASON.fill(canceledMessage, rollbackMessage));
-			}
+			invalidate(remainingTransaction, canceledTransaction, rollbackMessage, cause);
 			
         	this.innermostTransaction = remainingTransaction;
         } else {
         	rollbackComplete(true);
         }
+	}
+
+	/**
+	 * Marks the given transaction as failed, because the given one nested in it was rolled back.
+	 *
+	 * <p>
+	 * The commit of the transaction reports the reason of the rollback: the given one, otherwise the
+	 * one the nested transaction has failed for itself. A rollback without any reason is an internal
+	 * error.
+	 * </p>
+	 */
+	private static void invalidate(TransactionImpl transaction, TransactionImpl nested, ResKey rollbackMessage,
+			Throwable cause) {
+		ResKey reason = rollbackMessage != null || cause == null ? rollbackMessage : ExceptionUtil.reasonKey(cause);
+		if (reason == null && nested.hasError()) {
+			transaction.setFailure(nested.getFailure(), nested.isReasonKnown());
+			return;
+		}
+		ResKey nestedMessage = nested.getCommitMessage();
+		if (reason != null) {
+			transaction.setFailure(new TopLogicException(
+				I18NConstants.NESTED_TRANSACTION_ROLLED_BACK__COMMIT_REASON.fill(nestedMessage, reason), cause), true);
+		} else {
+			transaction.setFailure(internalError(
+				I18NConstants.NESTED_TRANSACTION_ROLLED_BACK__COMMIT.fill(nestedMessage)), false);
+		}
+	}
+
+	private static TopLogicException internalError(ResKey message) {
+		TopLogicException result = new TopLogicException(message);
+		result.initSeverity(ErrorSeverity.SYSTEM_FAILURE);
+		return result;
 	}
 
     @Override
@@ -790,9 +1031,7 @@ public class DefaultDBContext extends DBContext {
 		List<AfterCommitAction> afterCommitActions;
 		try {
 			if (commitTransaction.hasError()) {
-				ResKey error = commitTransaction.getError();
-				String messageString = "msg:" + ResKey.encode(error);
-				throw new KnowledgeBaseException(messageString, commitTransaction.getFailureStacktrace());
+				throw new FailedTransactionException(commitTransaction.getFailure());
 			}
 	    	
 			TransactionImpl remainingTransaction = commitTransaction.getOuter();
@@ -802,8 +1041,19 @@ public class DefaultDBContext extends DBContext {
 	        	return null;
 	        }
 	        
-	        if (hasChanges()) {
+			// The commit works as usual: afterwards, the roles of the user decide.
+			_concealing = false;
+
+			boolean alreadyReported = _reported != null;
+			if (alreadyReported) {
+				// The listeners must also see that reported changes have been undone completely.
 				executeCallbackModifications();
+			}
+
+	        if (hasChanges()) {
+				if (!alreadyReported) {
+					executeCallbackModifications();
+				}
 		        PooledConnection commitConnection = internalGetConnection();
 		        
 				result = internalStartCommit(commitConnection);
@@ -1140,19 +1390,80 @@ public class DefaultDBContext extends DBContext {
 		}
 	}
 
+	@Override
+	void runModificationListeners() {
+		if (innermostTransaction == null) {
+			throw new IllegalStateException("No transaction active whose changes could be reported.");
+		}
+		if (_reacting) {
+			// Changes made by the reaction of a listener are not reported.
+			return;
+		}
+		if (locked) {
+			throw new IllegalStateException("Context is currently locked. Listeners cannot react to its changes.");
+		}
+		if (_reported == null && !hasChanges()) {
+			return;
+		}
+
+		TransactionImpl transaction = getOutermostTransaction();
+		boolean success = false;
+		try {
+			executeCallbackModifications();
+
+			_reported = new HashSet<>(newObjectsById.keySet());
+			_reportedStates = kb.recordListenerStates(this, pendingChanges());
+			_modified = false;
+			success = true;
+		} finally {
+			if (!success) {
+				// Some of the reactions are missing, and the others would be executed again.
+				transaction.setFailure(internalError(I18NConstants.REACTION_TO_CHANGES_FAILED), false);
+			}
+		}
+	}
+
+	@Override
+	boolean isReported(ObjectKey key) {
+		return _reported != null && _reported.contains(key);
+	}
+
 	private void executeCallbackModifications() throws KnowledgeBaseException {
-		PendingChanges changes = new DBPendingChanges(
+		if (_reported != null && !_modified) {
+			// Everything has been reported.
+			return;
+		}
+		// The reactions are passed the changed values independent of the user's rights.
+		beginReaction();
+		try (ThreadLocalBinding<Boolean>.Handle hidden = DryRun.hideArguments()) {
+			List<Modification> modifications = kb.fireKBChangeEvent(this, pendingChanges());
+			if (modifications.isEmpty()) {
+				return;
+			}
+			_reacting = true;
+			try {
+				for (Modification modification : modifications) {
+					modification.execute();
+				}
+			} finally {
+				_reacting = false;
+			}
+		} catch (Throwable ex) {
+			_reactionFailure = ex;
+			throw ex;
+		} finally {
+			endReaction();
+		}
+	}
+
+	private PendingChanges pendingChanges() {
+		return new DBPendingChanges(
 			unmodifyableCopy(newObjectsById),
 			unmodifyableCopy(changedObjectsById),
 			unmodifyableCopy(removedObjectsById),
-			_replayed.isEmpty() ? Collections.emptySet() : Collections.unmodifiableSet(new HashSet<>(_replayed)));
-		List<Modification> modifications = kb.fireKBChangeEvent(this, changes);
-		if (modifications.isEmpty()) {
-			return;
-		}
-		for (Modification modification : modifications) {
-			modification.execute();
-		}
+			_replayed.isEmpty() ? Collections.emptySet() : Collections.unmodifiableSet(new HashSet<>(_replayed)),
+			_reported == null ? Collections.emptySet() : Collections.unmodifiableSet(new HashSet<>(_reported)),
+			_reportedStates);
 	}
 
 	protected long getCommitStartTime() {
@@ -1512,6 +1823,14 @@ public class DefaultDBContext extends DBContext {
 		this._afterCommitActions = new ArrayList<>();
 		this._replayDepth = 0;
 		this._replayed = new HashSet<>();
+		this._reported = null;
+		this._reportedStates = Collections.emptyMap();
+		this._createdByReactions = new HashSet<>();
+		this._createdWithoutSecurity = new HashSet<>();
+		this._concealing = false;
+		this._valuesByReactions = new HashMap<>();
+		this._reactionFailure = null;
+		this._modified = false;
 		this._completedTransactions++;
 		this.changedObjectsById = cleanupChangedObjectsById(this.changedObjectsById);
 		this.newObjectsById = cleanupNewObjectsById(this.newObjectsById);
@@ -1945,10 +2264,14 @@ public class DefaultDBContext extends DBContext {
 		checkLocked();
 	}
 
+	/**
+	 * Called before each modification of this context or of an item in it.
+	 */
 	private void checkLocked() {
 		if (locked) {
 			throw new IllegalStateException("Context is currently locked. No modification allowed.");
 		}
+		_modified = true;
 	}
     
 	@Override

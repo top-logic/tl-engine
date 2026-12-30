@@ -48,6 +48,11 @@ public class ToUserCalendar extends AbstractDateMethod {
 		return false;
 	}
 
+	@Override
+	public SideEffect getSideEffect() {
+		return SideEffect.NONE;
+	}
+
 	/**
 	 * The timezone of the server may change, so the expression must not be evaluated at compile
 	 * time.

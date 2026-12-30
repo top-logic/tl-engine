@@ -10,6 +10,7 @@ import com.top_logic.basic.config.script.ScriptHidden;
 import com.top_logic.basic.i18n.log.I18NLog;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
+import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.instance.importer.XMLInstanceImporter;
 import com.top_logic.model.instance.importer.schema.GlobalRefConf;
 
@@ -66,6 +67,23 @@ public interface InstanceResolver {
 	@ScriptHidden
 	default void initType(TLStructuredType type) {
 		// Hook for implementations.
+	}
+
+	/**
+	 * The attribute whose value is the {@link #buildId(TLObject) identifier} of an object.
+	 * 
+	 * <p>
+	 * Whoever may not read this attribute must not receive the identifier either.
+	 * </p>
+	 * 
+	 * @param type
+	 *        The type of the object to identify.
+	 * @return The attribute, or <code>null</code>, if the identifier is not the value of a single
+	 *         attribute. The resolver itself then decides what the identifier tells.
+	 */
+	@ScriptHidden
+	default TLStructuredTypePart getIdAttribute(TLStructuredType type) {
+		return null;
 	}
 
 }

@@ -8,6 +8,7 @@ package test.com.top_logic.model.search.configured;
 import java.lang.reflect.Proxy;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import junit.framework.Test;
@@ -17,6 +18,9 @@ import test.com.top_logic.model.search.expr.AbstractSearchExpressionTest;
 
 import com.top_logic.base.security.device.TLSecurityDeviceManager;
 import com.top_logic.base.services.InitialRolesManager;
+import com.top_logic.basic.thread.DryRun;
+import com.top_logic.basic.thread.DryRun.SkippedCall;
+import com.top_logic.basic.thread.ThreadLocalBinding;
 import com.top_logic.basic.util.ResKeyTemplate;
 import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.element.model.DynamicModelService;
@@ -155,6 +159,22 @@ public class TestPrivilegedScript extends AbstractSearchExpressionTest {
 		becomeUser(_approver);
 		inTransaction("p -> testPrivilegedRename($p, 'renamed')", _p1);
 		assertEquals("renamed", _p1.tValueByName("name"));
+	}
+
+	/**
+	 * A {@link DryRun} does not tell the values a privileged function computes without the rights of
+	 * the user, but those of a call in the script of the user.
+	 */
+	public void testDryRunDoesNotTellArguments() throws Exception {
+		becomeUser(_approver);
+		DryRun dryRun = new DryRun();
+		try (ThreadLocalBinding<DryRun>.Handle handle = DryRun.bind(dryRun)) {
+			assertNull(execute(search("p -> testPrivilegedSend($p)"), _p1));
+			assertNull(execute(search("testDryRunSend('own')")));
+		}
+		assertEquals(List.of(
+			new SkippedCall("testDryRunSend", false, List.of()),
+			new SkippedCall("testDryRunSend", true, List.of("own"))), dryRun.getSkippedCalls());
 	}
 
 	public void testDeniedCallWithoutOnDeniedThrows() throws Exception {

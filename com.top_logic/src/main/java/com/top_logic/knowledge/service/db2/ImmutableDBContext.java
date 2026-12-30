@@ -99,6 +99,21 @@ public class ImmutableDBContext extends DBContext {
 	}
 
 	@Override
+	void runModificationListeners() {
+		throw uncomittable();
+	}
+
+	@Override
+	void concealReactions() {
+		throw uncomittable();
+	}
+
+	@Override
+	boolean isReported(ObjectKey key) {
+		return false;
+	}
+
+	@Override
 	protected void startCommit() {
 		throw uncomittable();
 	}

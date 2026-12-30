@@ -9,19 +9,11 @@ import java.util.List;
 
 import com.top_logic.model.search.configured.ConfiguredTLScriptFunctions;
 import com.top_logic.model.search.configured.QueryExecutorMethod;
-import com.top_logic.model.search.expr.AbstractObjectCreation;
-import com.top_logic.model.search.expr.Add;
-import com.top_logic.model.search.expr.DeleteObject;
-import com.top_logic.model.search.expr.DynamicSet;
 import com.top_logic.model.search.expr.GenericMethod;
-import com.top_logic.model.search.expr.Remove;
 import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.Throw;
-import com.top_logic.model.search.expr.ToSystemCalendar;
-import com.top_logic.model.search.expr.ToUserCalendar;
+import com.top_logic.model.search.expr.SideEffect;
 import com.top_logic.model.search.expr.Update;
 import com.top_logic.model.search.expr.compile.transform.HasSideEffects;
-import com.top_logic.model.search.expr.config.operations.Copy;
 import com.top_logic.model.search.expr.visit.DefaultDescendingVisitor;
 
 /**
@@ -29,9 +21,10 @@ import com.top_logic.model.search.expr.visit.DefaultDescendingVisitor;
  *
  * <p>
  * Who runs a script written at run time is split by this answer: a reader such as
- * {@link ReadOnlyScripts#compileReadOnly(String)} takes a script without an effect, and a dry run
- * executes a script only when every effect is a write to the knowledge base, which rolling the dry
- * run back takes back.
+ * {@link ReadOnlyScripts#compileReadOnly(String)} takes a script without an effect, and who rolls
+ * back what a script did has to know whether every effect is a write to the knowledge base, which is
+ * all a rollback takes back. The effect of a single function is its
+ * {@link GenericMethod#getSideEffect()}.
  * </p>
  *
  * <p>
@@ -78,60 +71,62 @@ public final class SideEffects {
 	}
 
 	/**
-	 * The name of a function in the expression that acts outside the knowledge base, or
-	 * <code>null</code> if every effect it has is a write to the knowledge base.
+	 * A function in the expression that acts outside the knowledge base, or <code>null</code> if
+	 * every effect it has is a write to the knowledge base.
 	 *
 	 * <p>
 	 * A rolled-back transaction takes back what such a script wrote, and nothing else: a sent mail, a
-	 * call to another system, a sequence number drawn - and every function this class cannot vouch
-	 * for, which is any function not known to write the knowledge base.
+	 * call to another system - and every function that does not declare to write only to the
+	 * knowledge base, see {@link GenericMethod#getSideEffect()}.
 	 * </p>
+	 *
+	 * <p>
+	 * A configured TL-Script function acts outside the knowledge base, if a function in its body
+	 * does, also through further configured functions.
+	 * </p>
+	 *
+	 * @return The name of the built-in function with the effect. If it is reached through a configured
+	 *         function, the text also names the configured function called in the expression.
 	 */
 	public static String outsideKnowledgeBase(SearchExpression expression) {
 		return expression.visit(OutsideKnowledgeBase.INSTANCE, null);
 	}
 
 	/**
-	 * Whether calling the given function has an effect at all.
-	 *
-	 * <p>
-	 * The engine marks a few functions as not free of side effects that have none that lasts: a
-	 * calendar conversion returns a new object (the mark keeps the compiler from sharing it), and
-	 * {@code throw} ends the evaluation. A date question needs the conversions, and treating them as
-	 * effects would refuse it.
-	 * </p>
+	 * What calling the given function does.
 	 *
 	 * <p>
 	 * For a call of a configured TL-Script function, the answer is read from the current bodies of
-	 * the configured functions, see {@link ConfiguredTLScriptFunctions#isSideEffectFree(String)}:
-	 * the compiled call itself counts as having an effect, see
-	 * {@link QueryExecutorMethod#isSideEffectFree()}.
+	 * the configured functions, see {@link ConfiguredTLScriptFunctions#getSideEffect(String)}: the
+	 * compiled call itself does not know it, see {@link QueryExecutorMethod#getSideEffect()}.
 	 * </p>
 	 */
-	private static boolean hasEffect(GenericMethod function) {
+	private static SideEffect effectOf(GenericMethod function) {
 		if (function instanceof QueryExecutorMethod) {
-			return !isConfiguredFunctionSideEffectFree(function.getName());
+			ConfiguredTLScriptFunctions<?> functions = configuredFunctions();
+			return functions == null ? SideEffect.OUTSIDE : functions.getSideEffect(function.getName());
 		}
-		if (function.isSideEffectFree()) {
-			return false;
-		}
-		return !(function instanceof ToUserCalendar || function instanceof ToSystemCalendar
-			|| function instanceof Throw);
+		return function.getSideEffect();
 	}
 
-	private static boolean isConfiguredFunctionSideEffectFree(String name) {
+	private static ConfiguredTLScriptFunctions<?> configuredFunctions() {
 		ConfiguredTLScriptFunctions.Module module = ConfiguredTLScriptFunctions.Module.INSTANCE;
-		return module.isActive() && module.getImplementationInstance().isSideEffectFree(name);
+		return module.isActive() ? module.getImplementationInstance() : null;
 	}
 
 	/**
-	 * Whether the given function's effect is a write to the knowledge base: creating, setting,
-	 * adding, removing, deleting or copying objects.
+	 * The text naming the given function with an effect outside the knowledge base.
 	 */
-	private static boolean writesKnowledgeBase(GenericMethod function) {
-		return function instanceof Add || function instanceof Remove || function instanceof DynamicSet
-			|| function instanceof DeleteObject || function instanceof AbstractObjectCreation
-			|| function instanceof Copy;
+	private static String outsideName(GenericMethod function) {
+		String name = function.getName();
+		if (function instanceof QueryExecutorMethod) {
+			ConfiguredTLScriptFunctions<?> functions = configuredFunctions();
+			String builtIn = functions == null ? null : functions.getOutsideFunction(name);
+			if (builtIn != null) {
+				return builtIn + " (through the configured function " + name + ")";
+			}
+		}
+		return name;
 	}
 
 	/** The first function in the expression that has an effect. */
@@ -146,7 +141,7 @@ public final class SideEffects {
 
 		@Override
 		protected String composeGenericMethod(GenericMethod expr, Void arg, List<String> argumentsResult) {
-			if (hasEffect(expr)) {
+			if (effectOf(expr) != SideEffect.NONE) {
 				return expr.getName();
 			}
 			return combine(argumentsResult);
@@ -165,8 +160,8 @@ public final class SideEffects {
 
 		@Override
 		protected String composeGenericMethod(GenericMethod expr, Void arg, List<String> argumentsResult) {
-			if (hasEffect(expr) && !writesKnowledgeBase(expr)) {
-				return expr.getName();
+			if (effectOf(expr) == SideEffect.OUTSIDE) {
+				return outsideName(expr);
 			}
 			return combine(argumentsResult);
 		}

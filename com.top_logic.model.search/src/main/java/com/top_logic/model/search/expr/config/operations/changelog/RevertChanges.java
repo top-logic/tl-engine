@@ -20,6 +20,7 @@ import com.top_logic.model.search.expr.EvalContext;
 import com.top_logic.model.search.expr.GenericMethod;
 import com.top_logic.model.search.expr.GenericMethodWithSecurity;
 import com.top_logic.model.search.expr.SearchExpression;
+import com.top_logic.model.search.expr.SideEffect;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.config.operations.AbstractSimpleMethodBuilder;
 import com.top_logic.model.search.expr.config.operations.ArgumentDescriptor;
@@ -73,6 +74,11 @@ public class RevertChanges extends GenericMethodWithSecurity {
 	@Override
 	public boolean isSideEffectFree() {
 		return false;
+	}
+
+	@Override
+	public SideEffect getSideEffect() {
+		return SideEffect.DATABASE;
 	}
 
 	/**

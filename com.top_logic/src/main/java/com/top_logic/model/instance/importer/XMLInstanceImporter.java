@@ -33,6 +33,7 @@ import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationReader;
 import com.top_logic.basic.config.ConfigurationValueProvider;
 import com.top_logic.basic.config.DefaultInstantiationContext;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.XmlDateTimeFormat;
 import com.top_logic.basic.config.annotation.Format;
@@ -169,6 +170,25 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 	 * @see #deleteRemovedChildren()
 	 */
 	private final Set<TLObject> _removedChildren = new LinkedHashSet<>();
+
+	/**
+	 * The refusals to delete one of the {@link #_removedChildren}.
+	 * 
+	 * @see #checkDelete(TLObject, TLStructuredTypePart, TLObject)
+	 */
+	private final Map<TLObject, RefusedDeletion> _refusedDeletions = new LinkedHashMap<>();
+
+	/**
+	 * The objects this import has created.
+	 */
+	private final Set<TLObject> _created = new HashSet<>();
+
+	/**
+	 * The values stored to {@link #_created created} objects.
+	 * 
+	 * @see #checkInitialValues()
+	 */
+	private final List<InitialValue> _initialValues = new ArrayList<>();
 
 	/**
 	 * Creates a {@link XMLInstanceImporter}.
@@ -370,12 +390,19 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 	 */
 	public List<TLObject> importInstances(ObjectsConf objects) {
 		for (ResolverDef def : objects.getResolvers().values()) {
-			InstanceResolver resolver = TypedConfigUtil.createInstance(def.getImpl());
+			InstanceResolver resolver = createResolver(def.getImpl());
 			addResolver(def.getType().qualifiedName(), resolver);
 		}
 
 		List<ValueConf> configs = objects.getObjects();
 		return importInstances(configs);
+	}
+
+	/**
+	 * Creates a resolver that the import description itself defines, see {@link ObjectsConf#getResolvers()}.
+	 */
+	protected InstanceResolver createResolver(PolymorphicConfiguration<? extends InstanceResolver> config) {
+		return TypedConfigUtil.createInstance(config);
 	}
 
 	/**
@@ -417,14 +444,17 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 			}
 		}
 
+		checkInitialValues();
 		checkUniqueKeys();
 		if (checkContainers()) {
 			deleteRemovedChildren();
 		} else {
 			// The import has failed, the container of an object is not well-defined.
 			_removedChildren.clear();
+			_refusedDeletions.clear();
 		}
 		_locationsByPart.clear();
+		_created.clear();
 
 		return result;
 	}
@@ -457,7 +487,7 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 			}
 			ObjectConf config = part.config();
 			_log.error(I18NConstants.KEY_OF_PART_NOT_UNIQUE__TYPE_ID_LOC_OWNER.fill(config.getType(),
-				config.getGlobalId(), config.location(), MetaLabelProvider.INSTANCE.getLabel(container)));
+				config.getGlobalId(), config.location(), getLabel(container)));
 		}
 		_additionalParts.clear();
 	}
@@ -493,9 +523,9 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 			for (PartLocation location : locations) {
 				if (location != current && location.ref() != null) {
 					_log.error(I18NConstants.PART_HAS_OTHER_CONTAINER__OBJ_TYPE_LOC_OWNER_CURRENT.fill(
-						MetaLabelProvider.INSTANCE.getLabel(part), TLModelUtil.qualifiedName(part.tType()),
-						location.ref().location(), MetaLabelProvider.INSTANCE.getLabel(location.owner()),
-						MetaLabelProvider.INSTANCE.getLabel(current.owner())));
+						getLabel(part), TLModelUtil.qualifiedName(part.tType()),
+						location.ref().location(), getLabel(location.owner()),
+						getLabel(current.owner())));
 				}
 			}
 		}
@@ -569,8 +599,173 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 	 * </p>
 	 */
 	private void deleteRemovedChildren() {
+		for (Entry<TLObject, RefusedDeletion> entry : _refusedDeletions.entrySet()) {
+			TLObject child = entry.getKey();
+			if (_removedChildren.contains(child) && child.tContainer() == null) {
+				_removedChildren.remove(child);
+				entry.getValue().storage().reportFailure(null, entry.getValue().reason());
+			}
+		}
+		_refusedDeletions.clear();
 		KBUtils.deleteAll(_removedChildren.iterator(), child -> child.tContainer() == null);
 		_removedChildren.clear();
+	}
+
+	/**
+	 * Checks the values stored to the objects the import has created.
+	 * 
+	 * <p>
+	 * This happens after all values are assigned: which values an object may receive can depend on the
+	 * container it is put into, and its own values are stored before it is added there.
+	 * </p>
+	 */
+	private void checkInitialValues() {
+		for (InitialValue initial : _initialValues) {
+			Storage storage = initial.storage();
+			try {
+				checkWrite(storage.getOwner(), storage.getPart());
+			} catch (Exception ex) {
+				storage.reportFailure(initial.value(), ex);
+			}
+		}
+		_initialValues.clear();
+	}
+
+	/**
+	 * Checks that the import may create an object.
+	 * 
+	 * <p>
+	 * An import is not restricted, unless a subclass overrides this and the other
+	 * <code>check</code> methods. A refusal is reported as error to the {@link #getLog() log}.
+	 * </p>
+	 * 
+	 * @param type
+	 *        The type of the object to create.
+	 * @param container
+	 *        The object to create the new one in, <code>null</code> for a top-level object.
+	 * @throws RuntimeException
+	 *         If the object must not be created.
+	 */
+	protected void checkCreate(TLClass type, TLObject container) {
+		// Not restricted.
+	}
+
+	/**
+	 * Checks that the import may store a value to an attribute.
+	 * 
+	 * <p>
+	 * For an existing object, this is called before the value is stored. For an object that the import
+	 * has created, it is called when all values are stored, so that the object is in its container.
+	 * </p>
+	 * 
+	 * @param object
+	 *        The object to modify.
+	 * @param part
+	 *        The attribute to modify.
+	 * @throws RuntimeException
+	 *         If the attribute must not be modified.
+	 * @see #checkCreate(TLClass, TLObject)
+	 */
+	protected void checkWrite(TLObject object, TLStructuredTypePart part) {
+		// Not restricted.
+	}
+
+	/**
+	 * Checks that the import may let the given attribute refer to the objects in the given value. Called
+	 * before the value is stored.
+	 * 
+	 * @param object
+	 *        The object to modify.
+	 * @param part
+	 *        The attribute to modify.
+	 * @param value
+	 *        The value to store.
+	 * @throws RuntimeException
+	 *         If the value must not be stored.
+	 * @see #checkCreate(TLClass, TLObject)
+	 */
+	protected void checkTargets(TLObject object, TLStructuredTypePart part, Object value) {
+		// Not restricted.
+	}
+
+	/**
+	 * Checks that the import may delete an object that it takes out of a composition. Called while the
+	 * object is still there. A refusal has no effect, if the import adds the object to another
+	 * composition.
+	 * 
+	 * @param container
+	 *        The object that contains the one to delete.
+	 * @param part
+	 *        The composite reference of the container.
+	 * @param child
+	 *        The object to delete.
+	 * @throws RuntimeException
+	 *         If the object must not be deleted.
+	 * @see #checkCreate(TLClass, TLObject)
+	 */
+	protected void checkDelete(TLObject container, TLStructuredTypePart part, TLObject child) {
+		// Not restricted.
+	}
+
+	/**
+	 * Checks that the import may delete an object that it takes out of a composition, although the
+	 * import description may describe the same object: The description does not identify it, so that a
+	 * new object replaces it. Called in addition to
+	 * {@link #checkDelete(TLObject, TLStructuredTypePart, TLObject)}, and with the same effect.
+	 * 
+	 * @param child
+	 *        The object to delete.
+	 * @throws RuntimeException
+	 *         If the object must not be replaced.
+	 */
+	protected void checkReplace(TLObject child) {
+		// Not restricted.
+	}
+
+	/**
+	 * Whether the import may take notice of the given element of a composition. Another element is not
+	 * associated with a description.
+	 * 
+	 * @see #withInvisible(TLObject, TLStructuredTypePart, Object)
+	 */
+	protected boolean isVisible(TLObject child) {
+		return true;
+	}
+
+	/**
+	 * The global ID of the given element of a composition, <code>null</code>, if the import must not
+	 * identify the element.
+	 */
+	protected String buildId(InstanceResolver resolver, TLObject child) {
+		return resolver.buildId(child);
+	}
+
+	/**
+	 * Completes a value to store to an existing object with the objects that are currently stored there
+	 * and that the import description cannot contain.
+	 * 
+	 * @param object
+	 *        The object to modify.
+	 * @param part
+	 *        The attribute to modify.
+	 * @param value
+	 *        The value from the import description.
+	 * @return The value to store.
+	 */
+	protected Object withInvisible(TLObject object, TLStructuredTypePart part, Object value) {
+		return value;
+	}
+
+	/**
+	 * What a message of this import shows for the given value of an attribute, or for the given existing
+	 * object.
+	 */
+	protected Object displayed(Object value) {
+		return value;
+	}
+
+	private String getLabel(TLObject object) {
+		return MetaLabelProvider.INSTANCE.getLabel(displayed(object));
 	}
 
 	/**
@@ -589,7 +784,11 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 	 */
 	private TLObject createObject(ObjectConf config) {
 		TLClass type = (TLClass) TLModelUtil.findType(_model, config.getType());
-		return _factory.createObject(type, inComposition() ? _storage.getOwner() : null);
+		TLObject container = inComposition() ? _storage.getOwner() : null;
+		checkCreate(type, container);
+		TLObject result = _factory.createObject(type, container);
+		_created.add(result);
+		return result;
 	}
 
 	/**
@@ -945,6 +1144,9 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 		Map<ChildKey, List<TLObject>> childrenByKey = new LinkedHashMap<>();
 		for (Object element : asCollection(owner.tValue(part))) {
 			TLObject child = (TLObject) element;
+			if (!isVisible(child)) {
+				continue;
+			}
 			String kind = TLModelUtil.qualifiedName(child.tType());
 			if (!kinds.contains(kind)) {
 				continue;
@@ -953,7 +1155,11 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 			if (resolver == NoInstanceResolver.INSTANCE) {
 				continue;
 			}
-			ChildKey key = new ChildKey(kind, resolver.buildId(child));
+			String globalId = buildId(resolver, child);
+			if (globalId == null) {
+				continue;
+			}
+			ChildKey key = new ChildKey(kind, globalId);
 			childrenByKey.computeIfAbsent(key, x -> new ArrayList<>()).add(child);
 		}
 
@@ -1345,6 +1551,20 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 	}
 
 	/**
+	 * A value stored to an object that the import has created.
+	 */
+	private record InitialValue(Storage storage, Object value) {
+		// Pure value.
+	}
+
+	/**
+	 * The reason why an object must not be deleted that the import takes out of the given composition.
+	 */
+	private record RefusedDeletion(Storage storage, RuntimeException reason) {
+		// Pure value.
+	}
+
+	/**
 	 * An object description whose content is not imported, because it describes an existing object
 	 * that is not updated, or is part of the description of such an object.
 	 */
@@ -1468,6 +1688,11 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 		private Map<ObjectConf, TLObject> _existingChildren;
 
 		/**
+		 * Whether a global ID in the value is not unique, so that new objects replace existing ones.
+		 */
+		private boolean _ambiguous;
+
+		/**
 		 * Creates a {@link Storage}.
 		 * 
 		 * @param owner
@@ -1526,8 +1751,9 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 		}
 
 		private void warnAmbiguous(ChildKey key) {
+			_ambiguous = true;
 			_log.log(Level.WARN, I18NConstants.AMBIGUOUS_CHILD__OWNER_ATTR_TYPE_ID_LOC.fill(
-				MetaLabelProvider.INSTANCE.getLabel(_owner), TLModelUtil.qualifiedName(_part), key.kind(), key.id(),
+				getLabel(_owner), TLModelUtil.qualifiedName(_part), key.kind(), key.id(),
 				_valueConf.location()));
 		}
 
@@ -1555,10 +1781,24 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 			}
 
 			try {
+				boolean created = _created.contains(_owner);
+				if (!created) {
+					checkWrite(_owner, _part);
+				}
+				checkTargets(_owner, _part, storageValue);
+				if (created) {
+					_initialValues.add(new InitialValue(this, value));
+				} else {
+					storageValue = withInvisible(_owner, _part, storageValue);
+				}
+
 				if (_updateExisting && isComposite()) {
 					List<Object> removed = new ArrayList<>(asCollection(_owner.tValue(_part)));
-					_owner.tUpdate(_part, storageValue);
 					removed.removeAll(new HashSet<>(asCollection(storageValue)));
+					for (Object child : removed) {
+						checkRemoved((TLObject) child);
+					}
+					_owner.tUpdate(_part, storageValue);
 					for (Object child : removed) {
 						_removedChildren.add((TLObject) child);
 					}
@@ -1566,11 +1806,40 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 					_owner.tUpdate(_part, storageValue);
 				}
 			} catch (Exception ex) {
-				_log.error(
-					I18NConstants.FAILED_SETTING_VALUE__VAL_ATTR_LOC_MSG.fill(value, _part, _valueConf.location(),
-						ExceptionUtil.reasonKey(ex)),
-					ex);
+				reportFailure(value, ex);
 			}
+		}
+
+		private void checkRemoved(TLObject child) {
+			try {
+				checkDelete(_owner, _part, child);
+				if (_ambiguous || isDescribedWithoutId(child)) {
+					checkReplace(child);
+				}
+			} catch (RuntimeException ex) {
+				_refusedDeletions.put(child, new RefusedDeletion(this, ex));
+			}
+		}
+
+		/**
+		 * Whether the value describes objects of the type of the given one that cannot be associated
+		 * with existing objects.
+		 */
+		private boolean isDescribedWithoutId(TLObject child) {
+			String kind = TLModelUtil.qualifiedName(child.tType());
+			return _valueConf.getCollectionValue().stream().anyMatch(element -> element instanceof ObjectConf config
+				&& kind.equals(config.getType())
+				&& (config.getGlobalId() == null || resolver(kind) == NoInstanceResolver.INSTANCE));
+		}
+
+		/**
+		 * Reports that the given value must not or cannot be stored here.
+		 */
+		void reportFailure(Object value, Exception reason) {
+			_log.error(
+				I18NConstants.FAILED_SETTING_VALUE__VAL_ATTR_LOC_MSG.fill(displayed(value), _part, _valueConf.location(),
+					ExceptionUtil.reasonKey(reason)),
+				reason);
 		}
 	}
 

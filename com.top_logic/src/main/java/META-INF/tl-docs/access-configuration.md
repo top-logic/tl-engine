@@ -48,7 +48,8 @@ cannot (a plain knowledge item standing for itself) grants no role, so only the 
    `ThreadContext.withoutSecurityChecks(job)`, which keeps the person of the current context, e.g. as
    author of the changes the job commits. `TLContextManager.inPersonContext(person, job)` runs a job
    for the given person with checked security; without a person, every access is denied. An object that is not yet committed is not checked (its
-   roles are computed at commit time). A check in a transaction with uncommitted changes decides in
+   roles are computed at commit time), unless a handler of the model created it in a transaction that
+   conceals this (`KnowledgeBase.concealReactions()`). A check in a transaction with uncommitted changes decides in
    the committed state, see [Checks in a running transaction](#checks-in-a-running-transaction).
 2. The decision for the person, object and operation is answered from the memo of the current
    interaction, if it was made before (see [Caching](#caching-of-decisions)).

@@ -6,6 +6,7 @@
 package com.top_logic.ai.core.security;
 
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -159,6 +160,13 @@ public interface ModelSecurity {
 	@FrameworkInternal
 	static ModelSecurity forAccount(Person account) {
 		return new ModelAccessRightsSecurity(account);
+	}
+
+	/**
+	 * The given rights without any right on the given objects.
+	 */
+	static ModelSecurity withoutObjects(ModelSecurity security, Set<TLObject> objects) {
+		return objects.isEmpty() ? security : new ModelSecurityWithoutObjects(security, new HashSet<>(objects));
 	}
 
 	/**

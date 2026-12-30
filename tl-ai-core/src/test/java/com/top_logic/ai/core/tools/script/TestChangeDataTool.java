@@ -29,6 +29,7 @@ import com.top_logic.ai.tool.api.ToolResult;
 import com.top_logic.basic.thread.LiveThreads;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.element.meta.MetaElementUtil;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
@@ -203,25 +204,72 @@ public class TestChangeDataTool extends BasicTestCase {
 	}
 
 	/**
-	 * A script whose effect is not a write to the database is checked and not run: a rollback would
-	 * not take that effect back. Run for real, the answer names that effect, which the report of the
-	 * changed data cannot show.
+	 * A function with an effect outside the database is not executed in a dry run, and the answer
+	 * lists the call with its arguments. The rest of the script runs. Run for real, the answer names
+	 * that effect, which the report of the changed data cannot show.
 	 */
-	public void testTheDryRunDoesNotRunAnEffectOutsideTheDatabase() {
+	public void testTheDryRunListsTheCallsItDidNotExecute() {
 		Agent agent = agent("before");
-		String script = "{ log('change data'); " + set(agent, "after") + " }";
+		String script = "{ log('change data'); log('change data'); log('" + "x".repeat(500) + "'); "
+			+ set(agent, "after") + " }";
 
 		ToolResult dry = _tool.changeData(script, true, context());
 
 		assertFalse(dry.text(), dry.failed());
-		assertContains("Checked, not run", dry.text());
-		assertContains("log", dry.text());
+		assertContains("description \"before\" -> \"after\"", dry.text());
+		assertContains("Not executed, because this is a dry run:", dry.text());
+		assertContains("  log(\"info\", \"change data\") - 2 times", dry.text());
+		assertContains("  log(\"info\", \"xxx", dry.text());
+		assertFalse("A long argument is cut: " + dry.text(), dry.text().contains("x".repeat(100)));
 		assertEquals("before", agent.getDescription());
 
 		ToolResult real = inTurn(() -> _tool.changeData(script, false, context()));
 
 		assertContains("description \"before\" -> \"after\"", real.text());
 		assertContains("It also called log", real.text());
+		assertFalse(real.text(), real.text().contains("Not executed"));
+	}
+
+	/** An argument that the run may not see is not in the list of the calls. */
+	public void testTheListedCallsHideAnUndiscoverableObject() {
+		DiscoverScenario s = new DiscoverScenario();
+		Agent agent = agent("before");
+
+		ToolResult result = _tool.changeData("{ log(" + resolve(s._hidden) + "); " + set(agent, "after") + " }", true,
+			s.context());
+
+		assertContains("  log(", result.text());
+		assertFalse(result.text(), result.text().contains(DiscoverScenario.SECRET));
+		assertFalse(result.text(), result.text().contains(ReadFilter.idOf(s._hidden)));
+	}
+
+	/** The calls are listed also if the script fails afterwards. */
+	public void testAFailedDryRunListsTheCallsItDidNotExecute() {
+		ToolResult result = _tool.changeData("{ log('change data'); all(`tl.ai.core:Agent`).filter(a -> false)"
+			+ ".singleElement().set(" + DESCRIPTION + ", 'x') }", true, context());
+
+		assertContains("the script failed", result.text());
+		assertContains("Not executed, because this is a dry run:", result.text());
+		assertContains("  log(\"info\", \"change data\")", result.text());
+	}
+
+	/** A function of the application that creates an object is run by a dry run like by the change. */
+	public void testTheDryRunExecutesAConfiguredFunction() {
+		TLClass area = (TLClass) TLModelUtil.findType("test.reactions:Area");
+		int before = MetaElementUtil.getAllInstancesOf(area, TLObject.class).size();
+
+		ToolResult dry = _tool.changeData("myCreate('A')", true, context());
+
+		assertFalse(dry.text(), dry.failed());
+		assertContains("nothing was saved", dry.text());
+		assertContains("created 1 object", dry.text());
+		assertContains("test.reactions:Area", dry.text());
+		assertEquals(before, MetaElementUtil.getAllInstancesOf(area, TLObject.class).size());
+
+		ToolResult real = inTurn(() -> _tool.changeData("myCreate('A')", false, context()));
+
+		assertContains("created 1 object", real.text());
+		assertEquals(before + 1, MetaElementUtil.getAllInstancesOf(area, TLObject.class).size());
 	}
 
 	/** A reference stored as a link is reported on the object that holds it, with both values. */

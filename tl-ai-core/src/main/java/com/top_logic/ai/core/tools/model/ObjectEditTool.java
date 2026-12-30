@@ -6,8 +6,11 @@
 package com.top_logic.ai.core.tools.model;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -32,6 +35,9 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.knowledge.objects.KnowledgeItem;
+import com.top_logic.knowledge.service.KnowledgeBase;
+import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.db2.DeleteChecker;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLNamed;
@@ -59,6 +65,7 @@ import com.top_logic.ai.core.tools.refusal.messages.Reason;
 import com.top_logic.ai.core.tools.script.TLScriptExecutor;
 import com.top_logic.util.Resources;
 import com.top_logic.util.TLContext;
+import com.top_logic.util.error.ErrorReporting;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
 
@@ -83,11 +90,18 @@ import de.haumacher.msgbuf.json.JsonWriter;
  * objects of its compositions, nested up to {@value #MAX_DEPTH} levels - in its values, and creates
  * the whole tree in one call (#630). That is one approval instead of one per object, and it is the
  * only way an object with a <em>mandatory</em> composition can be created here at all: the model's
- * constraints are asked once, after the whole tree exists, and a violation anywhere in it undoes all
- * of it. Every part is asked for the right to be created in its container, the question a
+ * constraints are asked once, after the whole tree exists. Every part is asked for the right to be created in its container, the question a
  * {@code createObject} call naming that container asks. For a container created in the same call
  * the engine answers that by the container's own creation, which was asked - the same answer one
  * call per part got, since the turn's calls share one transaction.
+ * </p>
+ *
+ * <p>
+ * <b>The rules of the application.</b> After the write of {@code updateObject} and
+ * {@code createObject}, the handlers of the model react ({@link ModelReactions}), then the
+ * constraints are asked, as in the commit. The answer also names what the handlers changed. A failed
+ * handler or a violated constraint fails the call ({@link ChangeRefused}), and the caller rolls back
+ * the whole step.
  * </p>
  *
  * <p>
@@ -164,6 +178,15 @@ public class ObjectEditTool {
 	private static final String WRITTEN_UNREADABLE_ELEMENTS =
 		"(written; your account may not read it. Its stored elements stay, and the given ones are added.)";
 
+	/**
+	 * What the answer shows for a value of a new object that a handler of the model replaced, see
+	 * {@link #shownValue(TLObject, TLStructuredTypePart, Object, ReadFilter)}.
+	 */
+	static final String CHANGED_BY_RULE = "(changed by a rule of the application)";
+
+	/** What the answer shows for a new object that a handler of the model deleted again. */
+	private static final String DELETED_BY_RULE = "(deleted again by a rule of the application)";
+
 	/** How many levels of parts one {@code createObject} call creates below the object it names. */
 	private static final int MAX_DEPTH = 3;
 
@@ -206,7 +229,8 @@ public class ObjectEditTool {
 		+ " its value name, a reference by the identifier of the object it points to, a file by the"
 		+ " identifier of the object that carries it (never its content), a list for an"
 		+ " attribute that holds several values (the list replaces them), null to clear. The answer"
-		+ " shows the old and the new values - that IS the confirmation, do not read the object again."
+		+ " shows the old and the new values, and what the application's own rules changed with them -"
+		+ " that IS the confirmation, do not read the object again."
 		+ " For objects chosen by a condition, or values calculated from other data, use changeData."
 		+ " The file of a document made by a script follows its script: change the script, never the file. "
 		+ ApplicationRefusals.DESCRIPTION,
@@ -217,7 +241,8 @@ public class ObjectEditTool {
 			@P("Attribute name -> new value, e.g. {\"price\": 12.5, \"status\": \"ACTIVE\", \"dueDate\":"
 				+ " \"2027-05-14\", \"owner\": \"Person:42\"}") Map<String, Object> values,
 			ToolContext context) {
-		return run("updateObject(" + id + ")", context, security -> doUpdate(id, values, security, context));
+		return run("updateObject(" + id + ")", context,
+			security -> doUpdate(id, values, updateMessage(id, values, context), security, context));
 	}
 
 	/**
@@ -228,8 +253,8 @@ public class ObjectEditTool {
 		return I18NConstants.OBJECT_UPDATED__OBJECT.fill(TidResolver.labelOrId(id, context.modelSecurity()));
 	}
 
-	private ToolResult doUpdate(String id, Map<String, Object> values, ModelSecurity security,
-			ToolContext context) throws IOException {
+	private ToolResult doUpdate(String id, Map<String, Object> values, ResKey message, ModelSecurity security,
+			ToolContext context) {
 		requireValues(values);
 		TLObject target = TidResolver.resolve(id, security);
 		TLStructuredType type = target.tType();
@@ -266,6 +291,7 @@ public class ObjectEditTool {
 		ReadFilter filter = ReadFilter.forSecurity(security);
 		Map<TLStructuredTypePart, Object> before = new LinkedHashMap<>();
 		Map<TLStructuredTypePart, Object> written = new LinkedHashMap<>();
+		Set<TLStructuredTypePart> readableBefore = new HashSet<>();
 		boolean differs = false;
 		for (Map.Entry<TLStructuredTypePart, Object> entry : converted.entrySet()) {
 			TLStructuredTypePart part = entry.getKey();
@@ -273,6 +299,9 @@ public class ObjectEditTool {
 			boolean readable = security.canRead(target, part);
 			Predicate<Object> seen = readable ? element -> AttributeValues.shown(element, filter) : element -> false;
 			before.put(part, stored);
+			if (readable) {
+				readableBefore.add(part);
+			}
 			written.put(part, withUnseen(part, stored, entry.getValue(), readable, seen));
 			// The call is compared with the value that the run can read, not with the stored value.
 			// A comparison with the stored value tells the model that elements exist that it cannot
@@ -290,50 +319,122 @@ public class ObjectEditTool {
 		}
 
 		lock(context, target);
-		Written outcome = writing("updateObject", () -> {
+		KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
+		ChangeReport.Baseline baseline = ChangeReport.baseline(kb);
+		Object identity = filter.disclose(target);
+		return writing("updateObject", message, kb, () -> {
 			written.forEach(target::tUpdate);
 			if (writesSource) {
 				String failure = throughWriteRule(document);
 				if (failure != null) {
 					before.forEach(target::tUpdate);
-					return new Written(List.of(), failure);
+					return refusal("The script of " + nameOf(target) + " failed, so nothing was changed: "
+						+ failure);
 				}
 			}
-			List<Reason> problems = ObjectConstraints.violations(target);
-			if (!problems.isEmpty()) {
-				before.forEach(target::tUpdate);
+			Map<TLStructuredTypePart, Object> stored = snapshots(target);
+			ModelReactions.run(kb);
+			ChangeReport report = ChangeReport.since(baseline, kb, security, Map.of(target, converted.keySet()));
+			List<Reason> violations = report.violations();
+			if (!violations.isEmpty()) {
+				throw new ChangeRefused(ApplicationRefusals.refusal()
+					.setObject(identity)
+					.setReasons(violations)
+					.setMandatory(report.mandatory()));
 			}
-			return new Written(problems, null);
-		});
-		if (outcome.failure() != null) {
-			return refusal("The script of " + nameOf(target) + " failed, so nothing was changed: "
-				+ outcome.failure());
-		}
-		List<Reason> violations = outcome.violations();
-		if (!violations.isEmpty()) {
-			return refusal(ApplicationRefusals.toJson(ApplicationRefusals.refusal()
-				.setObject(filter.disclose(target))
-				.setReasons(violations)));
-		}
 
-		Map<String, Object> changes = new LinkedHashMap<>();
-		for (TLStructuredTypePart part : converted.keySet()) {
-			Map<String, Object> change = new LinkedHashMap<>();
-			if (security.canRead(target, part)) {
-				change.put("from", AttributeValues.echo(part, before.get(part), filter));
-				change.put("to", AttributeValues.echo(part, target.tValue(part), filter));
-			} else if (part instanceof TLReference && part.isMultiple()) {
-				change.put("to", WRITTEN_UNREADABLE_ELEMENTS);
-			} else {
-				change.put("to", WRITTEN_UNREADABLE);
+			ReadFilter after = ReadFilter.forSecurity(ModelReactions.answerRights(security, kb));
+			Map<String, Object> changes = new LinkedHashMap<>();
+			for (TLStructuredTypePart part : converted.keySet()) {
+				if (!target.tValid()) {
+					// A handler deleted the object, which the report of the other changes says.
+					break;
+				}
+				Map<String, Object> change = new LinkedHashMap<>();
+				if (security.canRead(target, part)) {
+					// The value that a handler set at a new object is not readable, but the one that replaces
+					// it is.
+					change.put("from", readableBefore.contains(part)
+						? AttributeValues.echo(part, before.get(part), filter) : CHANGED_BY_RULE);
+					change.put("to", shownValue(target, part, stored.get(part), after));
+				} else if (part instanceof TLReference && part.isMultiple()) {
+					change.put("to", WRITTEN_UNREADABLE_ELEMENTS);
+				} else {
+					change.put("to", WRITTEN_UNREADABLE);
+				}
+				changes.put(part.getName(), change);
 			}
-			changes.put(part.getName(), change);
+			Map<String, Object> answer = new LinkedHashMap<>();
+			answer.put("object", target.tValid() ? after.disclose(target) : identity);
+			answer.put("changed", changes);
+			return ToolResult.of("Changed " + converted.size() + (converted.size() == 1 ? " attribute" : " attributes")
+				+ ". " + ChangeAnswers.SAVED + "\n"
+				+ ReadFilter.marked(ReadFilter.idOf(target), json(answer) + changedByRules(report)));
+		});
+	}
+
+	/**
+	 * The current value of an attribute the call wrote.
+	 *
+	 * <p>
+	 * If a handler replaced the value on an object that is not yet committed, it is not shown, whatever
+	 * account the run has: which roles the user gets on the object is only known after the commit.
+	 * </p>
+	 *
+	 * @param stored
+	 *        The value before the handlers were called.
+	 */
+	private static Object shownValue(TLObject object, TLStructuredTypePart part, Object stored, ReadFilter filter) {
+		Object value = object.tValue(part);
+		if (isNew(object) && !sameValue(stored, snapshot(value))) {
+			return CHANGED_BY_RULE;
 		}
-		Map<String, Object> answer = new LinkedHashMap<>();
-		answer.put("object", filter.disclose(target));
-		answer.put("changed", changes);
-		return ToolResult.of("Changed " + converted.size() + (converted.size() == 1 ? " attribute" : " attributes")
-			+ ". " + ChangeAnswers.SAVED + "\n" + ReadFilter.marked(ReadFilter.idOf(target), json(answer)));
+		return AttributeValues.echo(part, value, filter);
+	}
+
+	/**
+	 * The attributes of a new object that the handlers of the model changed besides the ones the call
+	 * wrote. Of an object that existed before, the {@link ChangeReport} names them.
+	 *
+	 * @param stored
+	 *        The values before the handlers were called.
+	 * @param written
+	 *        The attributes the call wrote.
+	 */
+	private static List<TLStructuredTypePart> changedByRule(TLObject object,
+			Map<TLStructuredTypePart, Object> stored, Collection<? extends TLStructuredTypePart> written) {
+		if (!isNew(object)) {
+			return List.of();
+		}
+		return stored.entrySet().stream()
+			.filter(entry -> !written.contains(entry.getKey()))
+			.filter(entry -> !sameValue(entry.getValue(), snapshot(object.tValue(entry.getKey()))))
+			.map(Map.Entry::getKey)
+			.toList();
+	}
+
+	private static boolean isNew(TLObject object) {
+		return object.tHandle().getState() == KnowledgeItem.State.NEW;
+	}
+
+	/** The stored values of the given object, detached from it. */
+	private static Map<TLStructuredTypePart, Object> snapshots(TLObject object) {
+		Map<TLStructuredTypePart, Object> result = new LinkedHashMap<>();
+		for (TLStructuredTypePart part : object.tType().getAllParts()) {
+			if (!part.isDerived()) {
+				result.put(part, snapshot(object.tValue(part)));
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * What the handlers of the model changed besides the call, as lines to append; empty if they
+	 * changed nothing.
+	 */
+	private static String changedByRules(ChangeReport report) {
+		return report.isEmpty() ? ""
+			: "\nRules of the application also made these changes:\n" + String.join("\n", report.lines());
 	}
 
 	// -- create --
@@ -364,7 +465,8 @@ public class ObjectEditTool {
 		+ " \"sessions\": [{\"values\": {\"name\": \"Keynote\"}}, {\"values\": {\"name\": \"Panel\"}}]}."
 		+ " Parts nest up to " + MAX_DEPTH + " levels; the whole tree is one call and one approval."
 		+ " To add a part to an object that exists, name that object as 'container'. The answer gives the"
-		+ " identifiers and values of everything created - that IS the confirmation. For values"
+		+ " identifiers and values of everything created, and what the application's own rules changed"
+		+ " with it - that IS the confirmation. For values"
 		+ " calculated from other data, use changeData. A document is created with createDocument, not"
 		+ " here. " + ApplicationRefusals.DESCRIPTION
 		+ " A refusal of the application's rules lists the mandatory attributes of the types concerned"
@@ -381,7 +483,8 @@ public class ObjectEditTool {
 				+ " has several that fit", required = false) String containerReference,
 			ToolContext context) {
 		return run("createObject(" + type + ")", context,
-			security -> doCreate(type, values, container, containerReference, security, context));
+			security -> doCreate(type, values, container, containerReference,
+				createMessage(type, values, container, containerReference, context), security, context));
 	}
 
 	/**
@@ -431,7 +534,7 @@ public class ObjectEditTool {
 	}
 
 	private ToolResult doCreate(String typeName, Map<String, Object> values, String containerId,
-			String containerReference, ModelSecurity security, ToolContext context) throws IOException {
+			String containerReference, ResKey message, ModelSecurity security, ToolContext context) {
 		TLClass type = concreteClass(typeName);
 		Map<String, Object> given = values == null ? Map.of() : values;
 		Map<TLStructuredTypePart, Object> parts = writableParts(type, given.keySet(), true);
@@ -461,35 +564,31 @@ public class ObjectEditTool {
 		TLObject parent = container;
 		TLReference composition = place;
 		Created created = new Created();
-		String refused = writing("createObject", () -> created.build(tree, parent, composition, security));
-		if (refused != null) {
-			return refusal(refused);
-		}
+		KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
+		ChangeReport.Baseline baseline = ChangeReport.baseline(kb);
+		return writing("createObject", message, kb, () -> {
+			String refused = created.build(tree, parent, composition, security);
+			if (refused != null) {
+				return refusal(refused);
+			}
+			ModelReactions.run(kb);
+			ChangeReport report = ChangeReport.since(baseline, kb, security, created.own(parent, composition));
+			created.requireNoViolation(report);
 
-		ReadFilter filter = ReadFilter.forSecurity(security);
-		Map<String, Object> in = null;
-		if (container != null) {
-			in = new LinkedHashMap<>();
-			in.put(IN_OBJECT, filter.disclose(container));
-			in.put(IN_REFERENCE, place.getName());
-		}
-		TLObject root = created.of(tree);
-		int count = created.count();
-		return ToolResult.of((count == 1 ? "Created 1 object; use its id to change it further. "
-			: "Created " + count + " objects; use their ids to change them further. ") + ChangeAnswers.SAVED + "\n"
-			+ ReadFilter.marked(ReadFilter.idOf(root), json(created.shown(tree, filter, in))));
-	}
-
-	/**
-	 * What the write of {@code updateObject} ended with.
-	 *
-	 * @param violations
-	 *        The constraints the written object breaks.
-	 * @param failure
-	 *        Why the write rule of a document refused its source, or <code>null</code>.
-	 */
-	private record Written(List<Reason> violations, String failure) {
-		// Plain record.
+			ReadFilter filter = ReadFilter.forSecurity(ModelReactions.answerRights(security, kb));
+			Map<String, Object> in = null;
+			if (parent != null) {
+				in = new LinkedHashMap<>();
+				in.put(IN_OBJECT, filter.disclose(parent));
+				in.put(IN_REFERENCE, composition.getName());
+			}
+			TLObject root = created.of(tree);
+			int count = created.count();
+			return ToolResult.of((count == 1 ? "Created 1 object; use its id to change it further. "
+				: "Created " + count + " objects; use their ids to change them further. ") + ChangeAnswers.SAVED + "\n"
+				+ ReadFilter.marked(ReadFilter.idOf(root),
+					json(created.shown(tree, filter, in)) + changedByRules(report)));
+		});
 	}
 
 	/**
@@ -542,9 +641,11 @@ public class ObjectEditTool {
 
 		private final List<NewObject> _order = new ArrayList<>();
 
+		/** The values of the new objects as they were stored before the handlers of the model were called. */
+		private final Map<NewObject, Map<TLStructuredTypePart, Object>> _stored = new IdentityHashMap<>();
+
 		/**
-		 * Creates the planned tree, asks the model's constraints once it is complete, and takes all of
-		 * it back if a part may not be created or a constraint is broken.
+		 * Creates the planned tree, and takes all of it back if a part may not be created.
 		 *
 		 * @return Why nothing was created, or <code>null</code> if everything was.
 		 */
@@ -555,29 +656,84 @@ public class ObjectEditTool {
 				undo();
 				return ex.getMessage();
 			}
+			for (NewObject planned : _order) {
+				_stored.put(planned, snapshots(of(planned)));
+			}
+			return null;
+		}
+
+		/**
+		 * What the answer says itself: the created objects, and the reference of the container.
+		 */
+		Map<TLObject, Collection<TLStructuredTypePart>> own(TLObject container, TLReference place) {
+			Map<TLObject, Collection<TLStructuredTypePart>> result = new HashMap<>();
+			for (TLObject object : _objects.values()) {
+				result.put(object, List.of());
+			}
+			if (container != null) {
+				result.put(container, List.of(place));
+			}
+			return result;
+		}
+
+		/**
+		 * Refuses the creation if a constraint of the model is violated. A violation at a new object
+		 * names its place in the call, since the object does not exist after the refusal.
+		 */
+		void requireNoViolation(ChangeReport report) throws ChangeRefused {
+			if (report.violations().isEmpty()) {
+				return;
+			}
+			Map<TLObject, NewObject> plans = new HashMap<>();
+			_objects.forEach((planned, object) -> plans.put(object, planned));
 			List<Reason> violations = new ArrayList<>();
 			Set<TLClass> broken = new LinkedHashSet<>();
-			for (NewObject planned : _order) {
-				for (Reason violation : ObjectConstraints.violations(of(planned))) {
-					if (!planned.place().isEmpty()) {
-						violation.setPlace(planned.place());
+			report.violationsByObject().forEach((object, reasons) -> {
+				NewObject planned = plans.get(object);
+				for (Reason reason : reasons) {
+					if (planned != null) {
+						reason.setObject(null);
+						if (!planned.place().isEmpty()) {
+							reason.setPlace(planned.place());
+						}
+						broken.add(planned.type());
 					}
-					violations.add(violation);
-					broken.add(planned.type());
+					violations.add(reason);
 				}
-			}
-			if (violations.isEmpty()) {
-				return null;
-			}
-			undo();
-			List<MandatoryAttributes> mandatory = broken.stream()
-				.map(ObjectEditTool::mandatory)
+			});
+			List<MandatoryAttributes> mandatory = new ArrayList<>(broken.stream()
+				.map(type -> mandatory(type, setByRule(type)))
 				.filter(attributes -> !attributes.getAttributes().isEmpty())
-				.toList();
-			return ApplicationRefusals.toJson(ApplicationRefusals.refusal()
+				.toList());
+			mandatory.addAll(report.mandatory(object -> !plans.containsKey(object)));
+			throw new ChangeRefused(ApplicationRefusals.refusal()
 				.setType(qualified(_order.get(0).type()))
 				.setReasons(violations)
 				.setMandatory(mandatory));
+		}
+
+		/** The attributes that the handlers of the model set on each new object of the given type. */
+		private Set<TLStructuredTypePart> setByRule(TLClass type) {
+			Set<TLStructuredTypePart> result = null;
+			for (NewObject planned : _order) {
+				if (planned.type() != type) {
+					continue;
+				}
+				List<TLStructuredTypePart> changed = changedByRule(planned);
+				if (result == null) {
+					result = new HashSet<>(changed);
+				} else {
+					result.retainAll(changed);
+				}
+			}
+			return result == null ? Set.of() : result;
+		}
+
+		/** The attributes of the new object that the handlers of the model changed and the call does not give. */
+		private List<TLStructuredTypePart> changedByRule(NewObject planned) {
+			Set<TLStructuredTypePart> given = new HashSet<>(planned.values().keySet());
+			given.addAll(planned.parts().keySet());
+			return ObjectEditTool.changedByRule(of(planned), _stored.get(planned), given);
 		}
 
 		private void create(NewObject planned, TLObject container, TLReference place, ModelSecurity security) {
@@ -640,9 +796,15 @@ public class ObjectEditTool {
 		/** What the answer shows of a created object: its id, its type, its values and its parts. */
 		Map<String, Object> shown(NewObject planned, ReadFilter filter, Map<String, Object> in) {
 			TLObject object = of(planned);
+			if (!object.tValid()) {
+				Map<String, Object> answer = new LinkedHashMap<>();
+				answer.put("type", qualified(planned.type()));
+				answer.put("deleted", DELETED_BY_RULE);
+				return answer;
+			}
 			Map<String, Object> values = new LinkedHashMap<>();
 			for (TLStructuredTypePart part : planned.values().keySet()) {
-				values.put(part.getName(), AttributeValues.echo(part, object.tValue(part), filter));
+				values.put(part.getName(), shownValue(object, part, _stored.get(planned).get(part), filter));
 			}
 			for (Map.Entry<TLReference, List<NewObject>> parts : planned.parts().entrySet()) {
 				List<Map<String, Object>> shownParts = parts.getValue().stream()
@@ -650,6 +812,9 @@ public class ObjectEditTool {
 					.toList();
 				values.put(parts.getKey().getName(), parts.getKey().isMultiple() ? shownParts
 					: shownParts.isEmpty() ? null : shownParts.get(0));
+			}
+			for (TLStructuredTypePart part : changedByRule(planned)) {
+				values.put(part.getName(), CHANGED_BY_RULE);
 			}
 			Map<String, Object> answer = new LinkedHashMap<>();
 			answer.put("created", filter.disclose(object));
@@ -888,11 +1053,12 @@ public class ObjectEditTool {
 		return place;
 	}
 
-	private static MandatoryAttributes mandatory(TLClass type) {
+	/** The mandatory attributes of the given type that the caller has to give, without the given ones. */
+	private static MandatoryAttributes mandatory(TLClass type, Set<TLStructuredTypePart> setByRule) {
 		return MandatoryAttributes.create()
 			.setType(qualified(type))
 			.setAttributes(type.getAllParts().stream()
-				.filter(part -> part.isMandatory() && !part.isDerived())
+				.filter(part -> part.isMandatory() && !part.isDerived() && !setByRule.contains(part))
 				.map(TLStructuredTypePart::getName)
 				.toList());
 	}
@@ -917,7 +1083,8 @@ public class ObjectEditTool {
 	public ToolResult deleteObject(
 			@P("Identifier of the object, as the context or a tool answer gives it: 'TypeName:id'") String id,
 			ToolContext context) {
-		return run("deleteObject(" + id + ")", context, security -> doDelete(id, security, context));
+		return run("deleteObject(" + id + ")", context,
+			security -> doDelete(id, deleteMessage(id, context), security, context));
 	}
 
 	/**
@@ -929,7 +1096,7 @@ public class ObjectEditTool {
 		return I18NConstants.OBJECT_DELETED__OBJECT.fill(TidResolver.labelOrId(id, context.modelSecurity()));
 	}
 
-	private ToolResult doDelete(String id, ModelSecurity security, ToolContext context) throws IOException {
+	private ToolResult doDelete(String id, ResKey message, ModelSecurity security, ToolContext context) {
 		TLObject target = TidResolver.resolve(id, security);
 		if (!security.canDelete(target)) {
 			throw denied("delete", target);
@@ -965,7 +1132,7 @@ public class ObjectEditTool {
 		Object deleted = ReadFilter.forSecurity(security).disclose(target);
 		String typeName = qualified(target.tType());
 		lock(context, target);
-		writing("deleteObject", () -> {
+		writing("deleteObject", message, PersistencyLayer.getKnowledgeBase(), () -> {
 			target.tDelete();
 			return List.of();
 		});
@@ -1002,17 +1169,19 @@ public class ObjectEditTool {
 	/** One write operation, given the rights of the run it acts for. */
 	@FunctionalInterface
 	private interface Operation {
-		ToolResult apply(ModelSecurity security) throws IOException;
+		ToolResult apply(ModelSecurity security);
 	}
 
 	/**
 	 * Runs one operation, turning every refusal into a failed result.
 	 *
 	 * <p>
-	 * A refusal is raised before the first write, or the operation undid its own write before
-	 * refusing, so a failed result here has nothing for the turn to roll back. Anything else escapes:
-	 * a failure in the middle of a write leaves the transaction in a state only the turn's rollback
-	 * can repair, and the agent loop rolls the turn back for exactly that kind of failure.
+	 * A refusal is raised before the first write, or the operation undid its own write before the
+	 * handlers of the model were called, so a failed result here has nothing for the turn to roll
+	 * back. Anything else escapes: a failure in the middle of a write and a change that the
+	 * {@link ChangeRefused rules of the application refuse} leave the transaction in a state only the
+	 * turn's rollback can repair, and the agent loop rolls the turn back for exactly that kind of
+	 * failure.
 	 * </p>
 	 */
 	private static ToolResult run(String call, ToolContext context, Operation operation) {
@@ -1030,8 +1199,6 @@ public class ObjectEditTool {
 			return refusal(ex.getMessage());
 		} catch (IllegalArgumentException ex) {
 			return refusal(ex.getMessage());
-		} catch (IOException ex) {
-			throw new IllegalStateException("Could not render the answer of " + call + ".", ex);
 		}
 	}
 
@@ -1064,20 +1231,30 @@ public class ObjectEditTool {
 	}
 
 	/**
-	 * Runs the part of an operation that writes.
+	 * Runs the part of an operation that writes, and describes what it did, see
+	 * {@link ModelReactions#change(KnowledgeBase, ResKey, Supplier)}.
 	 *
 	 * <p>
 	 * A failure in here may leave part of the call written, and a failed tool call that reports a
 	 * refusal is one the turn commits around. So whatever escapes is re-thrown as a failure the
-	 * agent loop rolls the whole turn back for, never as a refusal.
+	 * agent loop rolls the whole turn back for, never as a refusal. It has no cause, since the messages
+	 * of the causes are passed on, too, and the one of a failed handler may contain values that the
+	 * user must not see.
 	 * </p>
 	 */
-	private static <T> T writing(String call, Supplier<T> write) {
+	private static <T> T writing(String call, ResKey message, KnowledgeBase kb, Supplier<T> write) {
 		try {
-			return write.get();
+			return ModelReactions.change(kb, message, write);
+		} catch (ChangeRefused ex) {
+			throw ex;
 		} catch (RuntimeException ex) {
-			throw new IllegalStateException(call + " failed while writing: " + TLScriptExecutor.messageOf(ex) + "\n"
-				+ ChangeAnswers.ROLLED_BACK, ex);
+			Logger.error(call + " failed while writing.", ex, ObjectEditTool.class);
+			// The message of an internal error is not written for the user, and may contain any value.
+			String reason = ErrorReporting.isInternalError(ex)
+				? "an internal error, which an administrator finds in the log of the application."
+				: TLScriptExecutor.messageOf(ex);
+			throw new IllegalStateException(call + " failed while writing: " + reason + "\n"
+				+ ChangeAnswers.ROLLED_BACK);
 		}
 	}
 
@@ -1333,10 +1510,12 @@ public class ObjectEditTool {
 		return names.stream().map(name -> "'" + name + "'").collect(Collectors.joining(", "));
 	}
 
-	private static String json(Object value) throws IOException {
+	private static String json(Object value) {
 		StringW buffer = new StringW();
 		try (JsonWriter json = new JsonWriter(buffer)) {
 			write(json, value);
+		} catch (IOException ex) {
+			throw new UncheckedIOException("Writing to a string buffer failed.", ex);
 		}
 		return buffer.toString();
 	}

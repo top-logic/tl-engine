@@ -44,6 +44,7 @@ import { React, register, registerPart, TLChild, useFocusTrap, useTLState } from
 import type { TLCellProps } from 'tl-react-bridge';
 import TLAdaptiveDetail from './TLAdaptiveDetail';
 import TLButton from './TLButton';
+import TLDrawer from './TLDrawer';
 import TLToolbar from './TLToolbar';
 import ButtonPart from './button/ButtonPart';
 import DividerPart from './divider/DividerPart';
@@ -97,6 +98,7 @@ beforeAll(() => {
   registerPart('MenuTrigger', MenuTriggerPart);
   register('TLButton', TLButton);
   register('TLToolbar', TLToolbar);
+  register('TLDrawer', TLDrawer);
   register('AdaptiveTestContent', Content);
   register('AdaptiveTestList', List);
   register('AdaptiveTestQuestion', Question);
@@ -427,6 +429,20 @@ describe('the focus after the way back', () => {
     element.remove();
     await settle();
     expect(document.activeElement).toBe(grid());
+  });
+
+  it('is in the list when the drawer over it closes and the element it was opened from is gone', () => {
+    const drawer = { controlId: 'drawer', module: 'TLDrawer', state: { open: false, anchor: 'container' } };
+    mountDetail({ content: list(), parked: null, overlay: drawer, breadcrumb: null });
+    const row = grid().parentElement!.appendChild(document.createElement('button'));
+    act(() => row.focus());
+    act(() => sse.deliver('drawer', { open: true, title: 'Milestone 1', toolbar: toolbar([button('delete', 'Delete')]) }));
+    act(() => document.querySelector<HTMLElement>('.tl-titlebar__actions button')!.focus());
+
+    row.remove();
+    act(() => sse.deliver('drawer', { open: false, toolbar: null }));
+
+    expect(document.activeElement).toBe(paneOf('selector'));
   });
 
   it('is left alone when the width changes', () => {

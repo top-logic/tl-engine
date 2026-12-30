@@ -51,6 +51,9 @@
   min-width: 0;
 }
 
+/* Eine Toolbar, deren Befehle alle verborgen sind, rendert nichts: der Kopf sieht aus wie ohne Toolbar. */
+.tl-titlebar__actions:empty { display: none; }
+
 /* Eine Toolbar im Kopf bringt keine eigene Leistenhöhe mit: der Kopf misst size-bar (Control plus space-2xs oben und
    unten), ob er eine Toolbar trägt oder nicht — Köpfe nebeneinander stehen auf einer Linie. */
 .tl-titlebar__actions > .tl-toolbar {

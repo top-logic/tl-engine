@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Drawers on two levels, each with commands of its list on the selected object, and a third level in a
+	drawer without commands. The channels are registered by the test.
+-->
+<view>
+	<adaptive-detail
+		detail-display="drawer"
+		selection="selected"
+	>
+		<selector>
+			<panel title="List">
+				<commands>
+					<generic-command name="new"
+						label="New"
+						placement="TOOLBAR"
+					/>
+					<generic-command key="Ctrl+D"
+						inputs="selected"
+						label="Delete"
+						name="delete"
+						placement="TOOLBAR"
+					>
+						<write-channel name="selected"
+							clear="true"
+						/>
+					</generic-command>
+					<generic-command name="ask"
+						inputs="selected"
+						label="Delete after asking"
+						placement="BUTTON_BAR"
+					>
+						<confirm expr="'Really?'"/>
+						<write-channel name="selected"
+							clear="true"
+						/>
+					</generic-command>
+					<generic-command name="depending"
+						inputs="selected"
+						label="Depending on the object"
+						placement="TOOLBAR"
+					>
+						<executability>
+							<visible-if expr="$selected != 'hiding'"/>
+							<disabled-if expr="if($selected == 'disabling', 'Not for this object.', null)"/>
+						</executability>
+					</generic-command>
+				</commands>
+			</panel>
+		</selector>
+		<detail>
+			<adaptive-detail
+				detail-display="drawer"
+				reset-on="selected"
+				selection="inner"
+			>
+				<selector>
+					<panel title="Inner list">
+						<commands>
+							<generic-command name="inner-delete"
+								inputs="inner"
+								label="Delete inner"
+								placement="TOOLBAR"
+							>
+								<write-channel name="inner"
+									clear="true"
+								/>
+							</generic-command>
+						</commands>
+					</panel>
+				</selector>
+				<detail>
+					<adaptive-detail
+						detail-display="drawer"
+						selection="item"
+					>
+						<selector>
+							<panel title="List without commands"/>
+						</selector>
+						<detail>
+							<panel title="Detail"/>
+						</detail>
+					</adaptive-detail>
+				</detail>
+			</adaptive-detail>
+		</detail>
+	</adaptive-detail>
+</view>

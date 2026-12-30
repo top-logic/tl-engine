@@ -43,6 +43,7 @@ import com.top_logic.layout.react.control.common.ReactTextControl;
 import com.top_logic.layout.react.control.layout.ReactPanelControl;
 import com.top_logic.layout.react.control.layout.ReactToolbarControl;
 import com.top_logic.layout.react.control.overlay.ReactDialogManagerControl;
+import com.top_logic.layout.react.control.overlay.ReactDrawerControl;
 import com.top_logic.layout.react.control.overlay.ReactWindowControl;
 import com.top_logic.layout.react.control.tabbar.ReactTabBarControl;
 import com.top_logic.layout.react.state.ButtonState;
@@ -71,6 +72,7 @@ import com.top_logic.layout.view.element.AdaptiveDetailElement.SideSize;
 import com.top_logic.layout.view.element.DetachedPanels;
 import com.top_logic.layout.view.element.DetailDisplay;
 import com.top_logic.layout.view.element.ReactAdaptiveDetailControl;
+import com.top_logic.layout.view.form.StateHandler;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 
 /**
@@ -88,6 +90,8 @@ public class TestAdaptiveDetailElement extends BasicTestCase {
 	private static final String WINDOW = "test";
 
 	private static final String BAR_VIEW = "adaptive-detail-bar.view.xml";
+
+	private static final String DRAWER_VIEW = "adaptive-detail-drawer.view.xml";
 
 	/** The labels in the bar for an object of the first list in {@code adaptive-detail-bar.view.xml}. */
 	private static final Set<String> BAR_OF_LIST =
@@ -584,6 +588,201 @@ public class TestAdaptiveDetailElement extends BasicTestCase {
 	}
 
 	/**
+	 * Tests that the head of the drawer offers the commands of the list on the selected object, and
+	 * nothing while the drawer is closed.
+	 */
+	public void testDrawerOffersCommandsWhileOpen() throws Exception {
+		ReactAdaptiveDetailControl control = drawer();
+		ReactDrawerControl drawer = find(control, ReactDrawerControl.class);
+		assertFalse(drawer.isOpen());
+		assertNull("Nothing is selected.", bar(drawer));
+
+		select(control, _selected, "a");
+		assertTrue(drawer.isOpen());
+		assertEquals(BAR_OF_LIST, buttons(drawer).keySet());
+		assertNull("The wide presentation has no bar.", bar(control));
+
+		ReactButtonControl button = buttons(drawer).get("Delete");
+		select(control, _selected, null);
+		assertFalse(drawer.isOpen());
+		assertNull(bar(drawer));
+		assertTrue("The buttons of a closed drawer are gone.", button.isDisposed());
+
+		select(control, _selected, "b");
+		ReactToolbarControl bar = bar(drawer);
+		assertEquals(BAR_OF_LIST, buttons(drawer).keySet());
+		control.cleanupTree();
+		assertTrue("The toolbar is disposed with the element.", bar.isDisposed());
+		assertTrue(_selected.set("c"));
+	}
+
+	/**
+	 * Tests that an object selected before the element is displayed has its commands in the drawer.
+	 */
+	public void testDrawerOfInitialSelection() throws Exception {
+		_selected.set("a");
+		assertEquals(BAR_OF_LIST, buttons(find(drawer(), ReactDrawerControl.class)).keySet());
+	}
+
+	/**
+	 * Tests that the head of the drawer follows the shown object: a command may be hidden or disabled
+	 * for it.
+	 */
+	public void testDrawerFollowsTheShownObject() throws Exception {
+		ReactAdaptiveDetailControl control = drawer();
+		select(control, _selected, "a");
+		ReactButtonControl button =
+			buttons(find(control, ReactDrawerControl.class)).get("Depending on the object");
+		assertFalse(button.isHidden());
+
+		select(control, _selected, "disabling");
+		assertEquals(Boolean.TRUE, state(button).get(ButtonState.DISABLED__PROP));
+		select(control, _selected, "hiding");
+		assertTrue(button.isHidden());
+	}
+
+	/**
+	 * Tests that a command in the head of the drawer that clears the selection closes the drawer, also
+	 * when it asks first.
+	 */
+	public void testDeletingClosesTheDrawer() throws Exception {
+		ReactAdaptiveDetailControl control = drawer();
+		ReactDrawerControl drawer = find(control, ReactDrawerControl.class);
+		select(control, _selected, "a");
+		click(buttons(drawer).get("Delete"));
+		assertNull(_selected.get());
+		assertFalse(drawer.isOpen());
+
+		select(control, _selected, "b");
+		click(buttons(drawer).get("Delete after asking"));
+		click(answers().get(0));
+		assertTrue(drawer.isOpen());
+		assertEquals(BAR_OF_LIST, buttons(drawer).keySet());
+
+		click(buttons(drawer).get("Delete after asking"));
+		click(answers().get(1));
+		assertFalse(drawer.isOpen());
+		assertNull(bar(drawer));
+	}
+
+	/**
+	 * Tests that a drawer with unsaved changes stays open with its commands until the question about
+	 * them is answered, whether it is to be closed or its object deleted.
+	 */
+	public void testDrawerWithUnsavedChanges() throws Exception {
+		ReactAdaptiveDetailControl control = drawer();
+		ReactDrawerControl drawer = find(control, ReactDrawerControl.class);
+		UnsavedChanges changes = new UnsavedChanges();
+		_selected.addVetoListener(
+			(sender, oldValue, newValue) -> changes.isDirty() ? List.of(changes) : List.of());
+
+		List<Runnable> waysOut = List.of(
+			() -> drawer.executeCommand(ReactDrawerControl.CMD_CLOSE, Map.of()),
+			() -> click(deleteButton(drawer)));
+		for (Runnable wayOut : waysOut) {
+			select(control, _selected, "a");
+			changes._dirty = true;
+
+			wayOut.run();
+			click(answers().get(0));
+			assertTrue("The changes are kept.", drawer.isOpen());
+			assertEquals(BAR_OF_LIST, buttons(drawer).keySet());
+
+			wayOut.run();
+			click(answers().get(1));
+			assertFalse("The changes are discarded.", drawer.isOpen());
+			assertNull(bar(drawer));
+		}
+	}
+
+	private static ReactButtonControl deleteButton(ReactDrawerControl drawer) {
+		try {
+			return buttons(drawer).get("Delete");
+		} catch (Exception ex) {
+			throw new AssertionError(ex);
+		}
+	}
+
+	/**
+	 * Tests that each of two drawers inside each other offers the commands of the list it lies over,
+	 * and that a drawer over a list without commands has no toolbar.
+	 */
+	public void testDrawerInDrawer() throws Exception {
+		ReactAdaptiveDetailControl control = drawer();
+		ReactDrawerControl outer = find(control, ReactDrawerControl.class);
+		ReactDrawerControl inner = find(outer, ReactDrawerControl.class);
+		ReactDrawerControl innermost = find(inner, ReactDrawerControl.class);
+		select(control, _selected, "a");
+		assertNull(bar(inner));
+
+		select(control, _inner, "x");
+		assertEquals(BAR_OF_LIST, buttons(outer).keySet());
+		assertEquals(Set.of("Delete inner"), buttons(inner).keySet());
+
+		select(control, _item, "y");
+		assertTrue(innermost.isOpen());
+		assertNull("The list has no commands.", bar(innermost));
+		assertEquals(Set.of("Delete inner"), buttons(inner).keySet());
+
+		click(buttons(inner).get("Delete inner"));
+		assertFalse(inner.isOpen());
+		assertTrue(outer.isOpen());
+		assertEquals(BAR_OF_LIST, buttons(outer).keySet());
+	}
+
+	/**
+	 * Tests that the commands change between the head of the drawer and the bar with the width.
+	 */
+	public void testDrawerFollowsTheWidth() throws Exception {
+		_selected.set("a");
+		ReactAdaptiveDetailControl control = drawer();
+		ReactToolbarControl inDrawer = bar(find(control, ReactDrawerControl.class));
+		assertNull(bar(control));
+
+		setDisplayClass(DisplayClass.COMPACT);
+		control.write(new TagWriter());
+		assertTrue(inDrawer.isDisposed());
+		assertNull(findOrNull(control, ReactDrawerControl.class));
+		assertEquals(BAR_OF_LIST, buttons(control).keySet());
+
+		setDisplayClass(DisplayClass.REGULAR);
+		control.write(new TagWriter());
+		assertNull(bar(control));
+		assertEquals(BAR_OF_LIST, buttons(find(control, ReactDrawerControl.class)).keySet());
+	}
+
+	/** Unsaved changes of a form. */
+	private static final class UnsavedChanges implements StateHandler {
+
+		boolean _dirty;
+
+		@Override
+		public boolean isDirty() {
+			return _dirty;
+		}
+
+		@Override
+		public boolean hasErrors() {
+			return false;
+		}
+
+		@Override
+		public void executeSave() {
+			_dirty = false;
+		}
+
+		@Override
+		public void executeDiscard() {
+			_dirty = false;
+		}
+
+		@Override
+		public String getDescription() {
+			return "dirty";
+		}
+	}
+
+	/**
 	 * Tests that channels computed from each other in a cycle are searched only once.
 	 */
 	public void testComputedFromInCycle() {
@@ -637,6 +836,13 @@ public class TestAdaptiveDetailElement extends BasicTestCase {
 		return result;
 	}
 
+	/** The rendered control of {@link #DRAWER_VIEW} on a wide screen. */
+	private ReactAdaptiveDetailControl drawer() throws Exception {
+		ReactAdaptiveDetailControl result = display(DRAWER_VIEW);
+		result.write(new TagWriter());
+		return result;
+	}
+
 	/** Changes the selection and renders the control anew. */
 	private static void select(ReactAdaptiveDetailControl control, ViewChannel channel, Object value)
 			throws Exception {
@@ -644,8 +850,8 @@ public class TestAdaptiveDetailElement extends BasicTestCase {
 		control.write(new TagWriter());
 	}
 
-	/** The toolbar in the bar of the given control, {@code null} if it sends none. */
-	private static ReactToolbarControl bar(ReactAdaptiveDetailControl control) throws Exception {
+	/** The toolbar in the bar or drawer head given, {@code null} if it sends none. */
+	private static ReactToolbarControl bar(ReactControl control) throws Exception {
 		Object sent = state(control).get(ReactAdaptiveDetailControl.TOOLBAR);
 		for (ReactControl child : control.visibleChildren()) {
 			if (child instanceof ReactToolbarControl toolbar) {
@@ -658,8 +864,8 @@ public class TestAdaptiveDetailElement extends BasicTestCase {
 		return null;
 	}
 
-	/** The buttons in the bar of the given control by their label. */
-	private static Map<String, ReactButtonControl> buttons(ReactAdaptiveDetailControl control) throws Exception {
+	/** The buttons in the bar or drawer head given by their label. */
+	private static Map<String, ReactButtonControl> buttons(ReactControl control) throws Exception {
 		ReactToolbarControl bar = bar(control);
 		assertNotNull("There is a toolbar.", bar);
 		Map<String, ReactButtonControl> result = new HashMap<>();

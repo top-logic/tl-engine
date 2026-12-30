@@ -13,10 +13,10 @@
 						label="New"
 						placement="TOOLBAR"
 					/>
-					<generic-command name="delete"
+					<generic-command key="Ctrl+D"
 						inputs="selected"
-						key="Ctrl+D"
 						label="Delete"
+						name="delete"
 						placement="TOOLBAR"
 					>
 						<write-channel name="selected"

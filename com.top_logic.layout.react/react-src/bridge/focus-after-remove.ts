@@ -7,8 +7,8 @@ import { useCallback, useEffect, useRef } from 'react';
 import { isBehindTrap, onTrapReleased } from './focus-trap';
 
 /**
- * Hands the focus to the given element if what had it has left the page, without scrolling there. A
- * focus that is still on an element stays.
+ * Hands the focus to the given element if what had it has left the page or became inert,
+ * without scrolling there. A focus that is still on another element stays.
  *
  * <p>While a modal surface covers the element - the question a command asked before it removed what
  * had the focus - the hand-over waits until the surface is closed and has given its focus back.</p>
@@ -28,7 +28,7 @@ export function focusIfLost(target: () => HTMLElement | null): () => void {
       return false;
     }
     const active = document.activeElement;
-    if (!active || active === document.body) {
+    if (!active || active === document.body || active.closest('[inert]')) {
       element.focus({ preventScroll: true });
     }
     return true;

@@ -15,7 +15,6 @@ import java.util.function.Function;
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
-import com.top_logic.layout.react.control.button.CommandPlacement;
 import com.top_logic.layout.react.control.layout.ReactSplitPanelControl;
 import com.top_logic.layout.react.control.layout.ReactSplitPanelControl.ChildConstraint;
 import com.top_logic.layout.react.control.layout.ReactToolbarControl;
@@ -34,10 +33,8 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewUnitControl;
 import com.top_logic.layout.view.channel.VetoForwarder;
 import com.top_logic.layout.view.channel.ViewChannel;
-import com.top_logic.layout.view.command.CommandCliqueService;
 import com.top_logic.layout.view.command.CommandScope;
 import com.top_logic.layout.view.command.SelectionCommands;
-import com.top_logic.layout.view.command.ToolbarBuilder;
 import com.top_logic.layout.view.element.AdaptiveDetailElement.Config;
 import com.top_logic.layout.view.navigation.RevealPath;
 import com.top_logic.layout.view.navigation.RevealRegistry;
@@ -88,6 +85,13 @@ import com.top_logic.layout.view.channel.ViewChannel.ChannelListener;
  * which stays attached and therefore keeps following its inputs.
  * </p>
  *
+ * <p>
+ * An open drawer offers the commands of the list it lies over beside its title in the same way. Each
+ * element has a drawer of its own, which stays displayed when an object is selected further down. Its
+ * head therefore always offers the commands on the object it is titled with; those on an object
+ * selected inside the drawer are in the drawer: at their list, and in the head of its own drawer.
+ * </p>
+ *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
 public class ReactAdaptiveDetailControl extends ReactControl implements ChildRevealer {
@@ -112,10 +116,6 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 	 * toolbar holds a command.
 	 */
 	public static final String TOOLBAR = "toolbar";
-
-	/** The placements of the commands shown in the bar of the compact presentation, in display order. */
-	private static final List<CommandPlacement> BAR_PLACEMENTS =
-		List.of(CommandPlacement.TOOLBAR, CommandPlacement.BUTTON_BAR);
 
 	/**
 	 * Segment appended to the personalization key of the context to form the key the
@@ -156,11 +156,8 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 
 	private final Runnable _levelCommandsListener = this::updateBarCommands;
 
-	/** The commands offered in the bar of the compact presentation, empty while there is no bar. */
-	private final CommandScope _barCommands = new CommandScope(List.of());
-
-	/** The toolbar showing the {@link #_barCommands}, {@code null} until there is a first one. */
-	private ReactToolbarControl _toolbar;
+	/** The commands offered in the bar of the compact presentation, none while there is no bar. */
+	private final SelectionToolbar _barCommands;
 
 	/** The text naming the object selected at this level. */
 	private final Function<Object, String> _label;
@@ -185,6 +182,9 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 
 	/** The drawer holding the detail, while the drawer presentation is displayed. */
 	private ReactDrawerControl _drawer;
+
+	/** The commands offered in the head of the {@link #_drawer}, none while it is closed. */
+	private SelectionToolbar _drawerCommands;
 
 	private boolean _disposed;
 
@@ -252,6 +252,8 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 		_selectorConstraint = selectorConstraint;
 		_detailConstraint = detailConstraint;
 		_displayModel = context.getDisplayClassModel();
+		_barCommands = new SelectionToolbar(context, this, toolbar -> putState(TOOLBAR, toolbar));
+		getSelectionCommands().addListener(this::updateDrawerCommands);
 
 		ReactAdaptiveDetailControl outermost =
 			coordinator ? this : context.getScope(ReactAdaptiveDetailControl.class);
@@ -347,29 +349,38 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 				renderPresentation();
 			}
 		} else if (_drawer != null) {
-			updateDrawer(_drawer);
+			updateDrawer();
 		}
 	}
 
 	/**
-	 * Opens the given drawer on the object now selected (titled with its label) and closes it when
-	 * the selection is dropped.
+	 * Opens the drawer on the object now selected (titled with its label) and closes it when the
+	 * selection is dropped.
 	 *
 	 * <p>
 	 * The title of a closing drawer is left untouched: it stays readable while the panel slides
 	 * out, and the next opening replaces it.
 	 * </p>
-	 *
-	 * @param drawer
-	 *        The drawer to bring in line with the selection.
 	 */
-	private void updateDrawer(ReactDrawerControl drawer) {
+	private void updateDrawer() {
 		Object selection = _selectionChannel.get();
 		if (selection == null) {
-			drawer.close();
+			_drawer.close();
+			updateDrawerCommands();
 		} else {
-			drawer.setTitle(_label.apply(selection));
-			drawer.open();
+			_drawer.setTitle(_label.apply(selection));
+			updateDrawerCommands();
+			_drawer.open();
+		}
+	}
+
+	/**
+	 * Offers the commands of the list this drawer lies over in its head, none while it is closed.
+	 */
+	private void updateDrawerCommands() {
+		if (_drawer != null) {
+			_drawerCommands.setCommands(
+				_selectionChannel.get() == null ? List.of() : getSelectionCommands().getAllCommands());
 		}
 	}
 
@@ -411,6 +422,12 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 		_parked = parked;
 		_compactSelector = compactSelector;
 		_drawer = drawer;
+		if (drawer == null) {
+			_drawerCommands = null;
+		} else {
+			_drawerCommands = new SelectionToolbar(_context, drawer, drawer::setToolbar);
+			updateDrawer();
+		}
 		Object token = beginUpdate();
 		putState(CONTENT, built);
 		putState(PARKED, parked);
@@ -487,29 +504,6 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 		int shown = shownLevels();
 		CommandScope commands = shown == 0 ? null : _levelCommands.get(_chain.get(shown - 1).selection());
 		_barCommands.setCommands(commands == null ? List.of() : commands.getAllCommands());
-		if (_toolbar == null && !_barCommands.getAllCommands().isEmpty()) {
-			_toolbar = ToolbarBuilder.buildLive(_context, _barCommands, BAR_PLACEMENTS,
-				CommandCliqueService.getInstance(), null);
-			_toolbar.addListener(ReactToolbarControl.EMPTY_PROPERTY,
-				(ReactToolbarControl.EmptyListener) (toolbar, wasEmpty, empty) -> publishToolbar());
-			publishToolbar();
-		}
-	}
-
-	/**
-	 * Puts the toolbar into the state while it holds a command. Outside the state it is not
-	 * displayed, and therefore detached.
-	 */
-	private void publishToolbar() {
-		if (_toolbar.isEmpty()) {
-			putState(TOOLBAR, null);
-			_toolbar.detach();
-		} else {
-			putState(TOOLBAR, _toolbar);
-			if (isAttached()) {
-				_toolbar.attach();
-			}
-		}
 	}
 
 	/**
@@ -526,17 +520,6 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 			result++;
 		}
 		return result;
-	}
-
-	/**
-	 * Disposes the toolbar as well, since the state holds it only while it holds a command.
-	 */
-	@Override
-	protected void cleanupChildren() {
-		super.cleanupChildren();
-		if (_toolbar != null) {
-			_toolbar.cleanupTree();
-		}
 	}
 
 	/**
@@ -577,7 +560,7 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 	}
 
 	/**
-	 * Builds the drawer the detail is displayed in, showing the object currently selected.
+	 * Builds the drawer the detail is displayed in, closed.
 	 *
 	 * <p>
 	 * Dismissing the drawer drops the selection, which is what closes it - and what lets the same
@@ -590,7 +573,6 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 			Anchor.CONTAINER, () -> _selectionChannel.set(null));
 		drawer.setWidth(_drawerSize);
 		drawer.setChild(buildDetail());
-		updateDrawer(drawer);
 		return drawer;
 	}
 

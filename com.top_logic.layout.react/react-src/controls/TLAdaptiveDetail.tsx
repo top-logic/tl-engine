@@ -1,8 +1,9 @@
 import { React, useTLState, useTLCommand, useI18N, TLChild, rootClassName, ThemeIcon, ICON_PREVIOUS, FillGate, stateAttr, focusIfLost, isEditorTarget } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import { buttonClassName } from './button/buttonClassName';
+import { DrawerFocusFallbackContext } from './TLDrawer';
 
-const { useEffect, useRef } = React;
+const { useCallback, useEffect, useRef } = React;
 
 const I18N_KEYS = {
   'js.adaptiveDetail.back': 'Back to {0}',
@@ -60,7 +61,8 @@ function region(control: unknown, isParked: boolean,
  *
  * Going back - by the link, or by a command that deletes the shown object - removes what had the
  * focus. The focus then returns to where it was in the selector (see {@link focusIfLost}), so that
- * the keyboard continues in the list.
+ * the keyboard continues in the list. It returns there as well when a drawer closes and the element it was opened from
+ * is gone.
  *
  * The content area below the bar is a bounded region (tl-region) that holds a region of its own per child, both
  * in its one cell: it gives the child its height, so that a filling detail ends at the bottom of the screen and scrolls
@@ -103,6 +105,17 @@ const TLAdaptiveDetail: React.FC<TLCellProps> = ({ controlId }) => {
 
   const contentId = idOf(content);
   const parkedId = idOf(parked);
+
+  /** The element in the displayed list taking the focus, the region of the list if none had it. */
+  const focusInContent = useCallback((): HTMLElement | null => {
+    const pane = contentRef.current?.querySelector<HTMLElement>(':scope > .tl-adaptive-detail__pane') ?? null;
+    const last = lastFocusedRef.current.get(contentId);
+    // Not into an input: that would open the keyboard of a phone over the list.
+    if (last?.isConnected && !isEditorTarget(last)) return last;
+    if (pane && !pane.hasAttribute('tabindex')) pane.setAttribute('tabindex', '-1');
+    return pane;
+  }, [contentId]);
+
   const wasParkedRef = useRef('');
   useEffect(() => {
     const isBack = wasParkedRef.current !== '' && wasParkedRef.current === contentId;
@@ -112,15 +125,8 @@ const TLAdaptiveDetail: React.FC<TLCellProps> = ({ controlId }) => {
       if (id !== contentId && id !== parkedId) lastFocused.delete(id);
     }
     if (!isBack) return;
-    return focusIfLost(() => {
-      const pane = contentRef.current?.querySelector<HTMLElement>(':scope > .tl-adaptive-detail__pane') ?? null;
-      const last = lastFocused.get(contentId);
-      // Not into an input: that would open the keyboard of a phone over the list.
-      if (last?.isConnected && !isEditorTarget(last)) return last;
-      if (pane && !pane.hasAttribute('tabindex')) pane.setAttribute('tabindex', '-1');
-      return pane;
-    });
-  }, [contentId, parkedId]);
+    return focusIfLost(focusInContent);
+  }, [contentId, parkedId, focusInContent]);
 
   return (
     <div id={controlId} className={rootClassName(state, 'tl-adaptive-detail')}>
@@ -144,7 +150,11 @@ const TLAdaptiveDetail: React.FC<TLCellProps> = ({ controlId }) => {
         {!!parked && region(parked, true, noteFocus)}
         {!!content && region(content, false, noteFocus)}
       </div>
-      {overlay ? <TLChild control={overlay} /> : null}
+      {overlay ? (
+        <DrawerFocusFallbackContext.Provider value={focusInContent}>
+          <TLChild control={overlay} />
+        </DrawerFocusFallbackContext.Provider>
+      ) : null}
     </div>
   );
 };

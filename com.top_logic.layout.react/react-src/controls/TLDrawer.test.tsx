@@ -13,10 +13,14 @@ vi.mock('../bridge/sse-client', async (importOriginal) => ({
 
 // The bridge first, as the page loads it.
 import { MOUNT_ATTRIBUTE, findMountPoint, mount, unmount } from '../bridge/tl-react-bridge';
-import { React, register, registerPart, TLChild, KeyboardScopeProvider, EscapeToClose } from 'tl-react-bridge';
+import { React, register, registerPart, TLChild, KeyboardScopeProvider, EscapeToClose, useFocusTrap } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
-import TLDrawer from './TLDrawer';
+import TLDrawer, { DrawerFocusFallbackContext } from './TLDrawer';
+import TLButton from './TLButton';
+import TLToolbar from './TLToolbar';
 import ButtonPart from './button/ButtonPart';
+import DividerPart from './divider/DividerPart';
+import MenuTriggerPart from './button/MenuTriggerPart';
 
 declare global {
   // eslint-disable-next-line no-var
@@ -37,6 +41,9 @@ const Content: React.FC<TLCellProps> = ({ controlId }) => (
   </div>
 );
 
+/** The IDs of the buttons that were pressed. */
+let clicked: string[] = [];
+
 /** The drawer the host renders, set per test. */
 let drawerControl: Record<string, unknown> = {};
 
@@ -47,6 +54,43 @@ const Host: React.FC<TLCellProps> = () => (
     <TLChild control={drawerControl} />
   </div>
 );
+
+/** A list with a button of its own for the command of the drawer, and the drawer over it. */
+const ListHost: React.FC<TLCellProps> = () => {
+  const listRef = React.useRef<HTMLDivElement>(null);
+  return (
+    <div>
+      <div ref={listRef} className="list" tabIndex={-1}>
+        <button type="button" className="opener">Row</button>
+        <TLChild control={command('delete-in-list')} />
+      </div>
+      <DrawerFocusFallbackContext.Provider value={() => listRef.current}>
+        <TLChild control={drawerControl} />
+      </DrawerFocusFallbackContext.Provider>
+    </div>
+  );
+};
+
+/** A modal question. */
+const Question: React.FC = () => {
+  const ref = React.useRef<HTMLDivElement>(null);
+  useFocusTrap(true, ref, 'container');
+  return <div ref={ref}><button type="button">Yes</button></div>;
+};
+
+/** The control of a button deleting the shown object. */
+function command(controlId: string, state: Record<string, unknown> = {}): Record<string, unknown> {
+  return { controlId, module: 'TLButton', state: { label: 'Delete', keyGesture: 'Ctrl+D', ...state } };
+}
+
+/** The toolbar the server puts into the header of an open drawer. */
+function toolbar(state: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    controlId: 'commands',
+    module: 'TLToolbar',
+    state: { overflow: 'trailing', groups: [{ name: 'g', display: 'inline', items: [command('delete', state)] }] },
+  };
+}
 
 /** How often the Escape of the frame around the drawer closed that frame. */
 let frameClosed = 0;
@@ -69,26 +113,36 @@ beforeAll(() => {
     globalThis.CSS = { escape: (value: string) => value } as unknown as typeof CSS;
   }
   registerPart('Button', ButtonPart);
+  registerPart('Divider', DividerPart);
+  registerPart('MenuTrigger', MenuTriggerPart);
+  register('TLButton', TLButton);
+  register('TLToolbar', TLToolbar);
   register('TLDrawer', TLDrawer);
   register('TestContent', Content);
   register('TestHost', Host);
   register('TestFrame', Frame);
+  register('TestListHost', ListHost);
+  register('TestQuestion', Question);
 });
 
 afterEach(() => {
   act(() => unmount(HOST_ID));
   findMountPoint(HOST_ID)?.remove();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   document.body.replaceChildren();
 });
 
 /** Mounts a container-anchored drawer into a host, closed. */
 function mountDrawer(modal: boolean, host = 'TestHost'): void {
   sent = [];
+  clicked = [];
   vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
     const body = JSON.parse(String(init?.body ?? '{}'));
     if (body.controlId === DRAWER_ID) {
       sent.push(body.command);
+    } else if (body.command === 'click') {
+      clicked.push(body.controlId);
     }
     return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });
   }));
@@ -223,5 +277,119 @@ describe('a modal drawer in a frame that closes on Escape', () => {
     key(opener(), 'Escape');
     expect(frameClosed).toBe(1);
     expect(sent).toEqual([]);
+  });
+});
+
+/** Waits until the DOM observer of the bridge and the hand-overs of the focus have run. */
+async function settle(): Promise<void> {
+  for (let round = 0; round < 5; round++) {
+    await act(async () => { await new Promise<void>(resolve => setTimeout(resolve, 0)); });
+  }
+}
+
+describe('the commands in the header of a drawer', () => {
+  const update = (state: Record<string, unknown>) => act(() => updates.get(DRAWER_ID)!(state));
+  const titlebar = () => aside().querySelector<HTMLElement>('.tl-titlebar')!;
+  const deleteButton = () => titlebar().querySelector<HTMLButtonElement>('.tl-titlebar__actions button')!;
+  const classes = () => [...titlebar().children].map(child => child.classList[0]);
+
+  it('stand between the title and the close button', () => {
+    mountDrawer(false);
+    update({ open: true, title: 'Ticket', toolbar: toolbar() });
+
+    expect(classes()).toEqual(['tl-titlebar__title', 'tl-titlebar__actions', 'tl-button']);
+    expect(titlebar().querySelector('.tl-titlebar__actions')!.textContent).toBe('Delete');
+  });
+
+  it('leave the header as it is when there are none', () => {
+    mountDrawer(false);
+    update({ open: true, title: 'Ticket', toolbar: null });
+    expect(classes()).toEqual(['tl-titlebar__title', 'tl-button']);
+
+    update({ title: null });
+    expect(aside().querySelector('.tl-titlebar')).toBeNull();
+  });
+
+  it('take no room while all of them are hidden for the shown object', () => {
+    mountDrawer(false);
+    update({ open: true, title: 'Ticket', toolbar: toolbar({ hidden: true }) });
+    expect(titlebar().querySelector('.tl-titlebar__actions')!.childNodes).toHaveLength(0);
+  });
+
+  it('are not reachable while the drawer is closed, neither by pointer nor by key', async () => {
+    mountDrawer(false);
+    update({ open: false, title: 'Ticket', toolbar: toolbar() });
+    expect(document.getElementById('delete')).toBeNull();
+
+    act(() => {
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'd', ctrlKey: true, bubbles: true, cancelable: true }));
+    });
+    await settle();
+    expect(clicked).toEqual([]);
+  });
+
+  it('run once by their key, although the list beside the drawer has a button with the same key', async () => {
+    mountDrawer(false, 'TestListHost');
+    update({ open: true, title: 'Ticket', toolbar: toolbar() });
+    expect(document.getElementById('delete-in-list')).not.toBeNull();
+
+    act(() => {
+      opener().dispatchEvent(new KeyboardEvent('keydown', { key: 'd', ctrlKey: true, bubbles: true, cancelable: true }));
+    });
+    await settle();
+    expect(clicked).toHaveLength(1);
+  });
+
+  it('do not take the focus when the drawer opens: the close button does', () => {
+    // jsdom lays nothing out, and an element without a box takes no focus.
+    vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue([{}] as unknown as DOMRectList);
+    mountDrawer(false);
+    update({ open: true, title: 'Ticket', toolbar: toolbar() });
+
+    expect(document.activeElement).toBe(titlebar().lastElementChild);
+  });
+
+  it('give the focus back to the list when they close the drawer', () => {
+    mountDrawer(false, 'TestListHost');
+    opener().focus();
+    update({ open: true, title: 'Ticket', toolbar: toolbar() });
+    act(() => deleteButton().focus());
+
+    update({ open: false, toolbar: null });
+    expect(document.activeElement).toBe(opener());
+  });
+
+  it('give the focus to the list when the row the drawer was opened from is deleted', () => {
+    mountDrawer(false, 'TestListHost');
+    const row = document.querySelector('.list')!.appendChild(document.createElement('button'));
+    row.focus();
+    update({ open: true, title: 'Ticket', toolbar: toolbar() });
+    act(() => deleteButton().focus());
+
+    row.remove();
+    update({ open: false, toolbar: null });
+    expect(document.activeElement).toBe(document.querySelector('.list'));
+  });
+
+  it.each([
+    ['the button of the command, which is gone', () => deleteButton()],
+    ['the close button of the closed drawer', () => titlebar().lastElementChild as HTMLElement],
+  ])('give the focus back to the list after a question asked from %s', async (_name, asking) => {
+    mountDrawer(false, 'TestListHost');
+    opener().focus();
+    update({ open: true, title: 'Ticket', toolbar: toolbar() });
+    act(() => asking().focus());
+    const element = document.createElement('div');
+    element.setAttribute(MOUNT_ATTRIBUTE, 'question');
+    document.body.appendChild(element);
+    act(() => mount('question', 'TestQuestion', {}, 'w', '/ctx'));
+
+    update({ open: false, toolbar: null });
+    expect(element.contains(document.activeElement)).toBe(true);
+
+    act(() => unmount('question'));
+    element.remove();
+    await settle();
+    expect(document.activeElement).toBe(opener());
   });
 });

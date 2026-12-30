@@ -244,12 +244,6 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 	private Consumer<String> _titleListener;
 
 	/**
-	 * Publishes the {@link #getToolbar() toolbar} or {@link #getButtonBar() button bar} while it
-	 * holds a command, so that a panel with nothing to show in its header draws none.
-	 */
-	private final ReactToolbarControl.EmptyListener _barListener = (bar, wasEmpty, empty) -> publishBar(bar);
-
-	/**
 	 * Creates a new {@link ReactPanelControl}.
 	 *
 	 * @param title
@@ -286,51 +280,12 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 		putState(SHOW_POP_OUT, Boolean.valueOf(showPopOut));
 		putState(SHOW_DOCK, Boolean.FALSE);
 		if (toolbar != null) {
-			toolbar.addListener(ReactToolbarControl.EMPTY_PROPERTY, _barListener);
-			publishBar(toolbar);
+			toolbar.displayWhileFilled(this, bar -> putState(TOOLBAR, bar));
 		}
 		if (buttonBar != null) {
-			buttonBar.addListener(ReactToolbarControl.EMPTY_PROPERTY, _barListener);
-			publishBar(buttonBar);
+			buttonBar.displayWhileFilled(this, bar -> putState(BUTTON_BAR, bar));
 		}
 		putState(CHILD, child);
-	}
-
-	/**
-	 * Puts the given bar into the state while it holds a command and removes it from the state
-	 * while it is empty.
-	 *
-	 * <p>
-	 * A bar outside the state is not displayed, so it is detached while it is empty; it is attached
-	 * again together with the panel's state once it holds a command.
-	 * </p>
-	 */
-	private void publishBar(ReactToolbarControl bar) {
-		String key = bar == _toolbar ? TOOLBAR : BUTTON_BAR;
-		if (bar.isEmpty()) {
-			putState(key, null);
-			bar.detach();
-		} else {
-			putState(key, bar);
-			if (isAttached()) {
-				bar.attach();
-			}
-		}
-	}
-
-	/**
-	 * Disposes the {@link #getToolbar() toolbar} and the {@link #getButtonBar() button bar} as
-	 * well, since the state holds them only while they hold a command.
-	 */
-	@Override
-	protected void cleanupChildren() {
-		super.cleanupChildren();
-		if (_toolbar != null) {
-			_toolbar.cleanupTree();
-		}
-		if (_buttonBar != null) {
-			_buttonBar.cleanupTree();
-		}
 	}
 
 	/**
@@ -343,12 +298,6 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 		super.onCleanup();
 		if (_maximizeRoot != null && _maximizeRoot.getMaximizedPanel() == this) {
 			_maximizeRoot.normalize();
-		}
-		if (_toolbar != null) {
-			_toolbar.removeListener(ReactToolbarControl.EMPTY_PROPERTY, _barListener);
-		}
-		if (_buttonBar != null) {
-			_buttonBar.removeListener(ReactToolbarControl.EMPTY_PROPERTY, _barListener);
 		}
 	}
 

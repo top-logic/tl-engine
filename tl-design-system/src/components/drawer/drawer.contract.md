@@ -15,6 +15,7 @@ Das Control ist `TLDrawer` (`ReactDrawerControl`).
 | `anchor` | `viewport` \| `container` | Am Viewport oder im Behälter (`tl-drawer--container`). |
 | `width` | number, optional | Ausdehnung in px statt des Maßes (Breite, unten Höhe). |
 | `title` | string, optional | Mit Titel steht ein `tl-titlebar` mit Schließen-Knopf. |
+| `toolbar` | Toolbar, optional | Befehle zum gezeigten Objekt im Kopf zwischen Titel und Schließen-Knopf (`tl-titlebar__actions`), nur solange die Schublade offen ist. |
 | `modal` | boolean, optional | Modal: mit Scrim, Fokus gefangen (`ReactDrawerControl.setModal`). |
 | `label` | string, optional | Zugänglicher Name einer Schublade ohne Titel (`aria-label`). |
 
@@ -33,6 +34,10 @@ Das Control ist `TLDrawer` (`ReactDrawerControl`).
   und `aria-modal="true"`, der Fokus ist gefangen, ein Klick auf den Scrim schließt, beim Schließen kehrt der Fokus
   zurück. Am Viewport deckt der Scrim (`tl-drawer__scrim--viewport`) die Seite, im Behälter nur den Behälter. Leser
   ist `TLSideRail` (`side-rail.contract.md`).
+- Beim Öffnen geht der Fokus nie auf einen Befehl im Kopf, sondern auf das nächste Element, den Schließen-Knopf.
+- **Rückkehr des Fokus:** an das Element, das ihn vor dem Öffnen hatte. Gibt es das nicht mehr (die gelöschte Zeile), an
+  die Liste, über der die Schublade liegt (`adaptive-detail.contract.md`). Über einem offenen Dialog wartet die Rückkehr,
+  bis er geschlossen ist.
 - Escape schließt.
 - **Im Behälter** hat die geschlossene Schublade keine Box (`display: none`, gesetzt am Ende des Schließens): aus dem
   Rand geschoben, vergrößerte sie den rollbaren Bereich ihres Ankers, und ein Fokus rollte ihn seitwärts.
@@ -47,7 +52,7 @@ Das Control ist `TLDrawer` (`ReactDrawerControl`).
 | Scrim am Viewport | `--tl-surface-scrim`, Ebene `--tl-layer-overlay` |
 | Maße | `--tl-size-drawer-narrow`, `--tl-size-drawer-medium`, `--tl-size-drawer-wide` |
 | Bewegung | `transform` über `--tl-duration-base`, kommend `--tl-easing-entrance`, gehend `--tl-easing-exit` |
-| Kopf | `tl-titlebar` |
+| Kopf | `tl-titlebar`; eine überlaufende Toolbar gibt vor dem Titel nach (`titlebar.contract.md`) |
 | Körper | Innenabstand `--tl-space-md` |
 | Sicherer Bereich am Viewport | Die Fläche reicht bis an den Rand; der Innenabstand der Schublade ist der sichere Bereich (`safe-area-inset-*`) ihrer Ränder. Seitliche Schublade: oben, unten und ihr Rand; untere Schublade: links, rechts und unten. Die Breite bleibt. Im Behälter nichts. |
 | Ring im Behälter | innen, um `--tl-focus-offset` eingerückt |
@@ -62,6 +67,7 @@ Das Control ist `TLDrawer` (`ReactDrawerControl`).
 | `inert` | geschlossen |
 | `aria-labelledby` | mit Titel, auf `tl-titlebar__title` |
 | `role="dialog"` + `aria-modal="true"` | nur mit Scrim |
+| `tl-titlebar__actions` | im Kopf, um die `tl-toolbar`; nur offen und mit `toolbar`, ohne Platz, wenn alle Befehle verborgen sind |
 | `tl-drawer__body` | Inhalt |
 | `tl-drawer__scrim` | Scrim einer modalen Schublade, vor ihr im DOM |
 | `tl-drawer__scrim--viewport` | der Scrim einer am Viewport verankerten modalen Schublade |

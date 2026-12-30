@@ -265,6 +265,71 @@ public class TestLongQuery extends TestCase {
 			IndexSearcher.getMaxClauseCount());
 	}
 
+	/**
+	 * A text of any structure is split into words in a time that grows with its length only: 100000 characters
+	 * take some hundredths of a second. The limit is far above that, but far below a quadratic time.
+	 */
+	public void testLongTextIsSplitFast() {
+		for (String unit : List.of("x", " ", "'", "1", "1'", "_", "l'", "l' ", "a'", "ab'", "O'Neill ", "x.", "\"",
+			"\"a\" ", "e\u0301", "\u4E00", "\uD840\uDC00")) {
+			String text = unit.repeat(100_000 / unit.length()) + "z";
+			long start = System.nanoTime();
+			QueryText.parse(text).splitWords();
+			Apostrophes.withoutSplitOffLetters(text);
+			long seconds = (System.nanoTime() - start) / 1_000_000_000;
+			assertTrue("Repeated " + unit + ": " + seconds + " s", seconds < 10);
+		}
+	}
+
+	/** A chain of any number of articles is dropped, one of other words is split into all of them. */
+	public void testLongChainOfApostrophes() {
+		int length = 50_000;
+		assertEquals(List.of("avion"), split("l'".repeat(length) + "avion"));
+		assertEquals(List.of("avion"), split("lorsqu\u2019".repeat(length) + "avion"));
+		assertEquals(length + 1, split("a'".repeat(length) + "avion").size());
+		assertEquals(length + 1, split("ab'".repeat(length) + "avion").size());
+	}
+
+	private static List<String> split(String text) {
+		return QueryText.parse(text).splitWords().stream().map(QueryText.Word::text).toList();
+	}
+
+	/** A text with such a chain is indexed, found by its words and compared with others. */
+	public void testChainOfApostrophesInIndex() throws IOException {
+		String articles = "l'".repeat(20_000) + "avion";
+		String letters = "a'".repeat(20_000) + "pump";
+		put("Articles:1", articles);
+		put("Letters:1", letters);
+
+		assertEquals(Set.of("Articles:1"), found("avion", true, TWO, IndexFilter.NONE));
+		assertEquals(Set.of("Articles:1"), found(articles, true, TWO, IndexFilter.NONE));
+		assertEquals(Set.of("Letters:1"), found("pump", true, TWO, IndexFilter.NONE));
+		assertEquals(Set.of("Letters:1"), found(letters, true, TWO, IndexFilter.NONE));
+		assertEquals(Set.of("Letters:1"), _index.search(searcher -> objects(HybridSearch.search(searcher,
+			request(HybridSearch.like(searcher, _index.analyzer(), List.of(letters)), IndexFilter.NONE)))));
+	}
+
+	/**
+	 * The last word stands for the most frequent words it begins, not for the first ones in the alphabet;
+	 * equally frequent ones are taken in the order of the alphabet.
+	 */
+	public void testLastWordBeginsMostFrequentWords() throws IOException {
+		for (int n = 0; n < 60; n++) {
+			put("Rare:" + n, "press" + letters(n) + "q");
+		}
+		for (int n = 0; n < 3; n++) {
+			put("Frequent:" + n, "pressurex");
+		}
+
+		Set<String> expected = IntStream.range(0, 49).mapToObj(n -> "Rare:" + n).collect(Collectors.toSet());
+		expected.addAll(Set.of("Frequent:0", "Frequent:1", "Frequent:2"));
+		Query words =
+			HybridSearch.words(_index.analyzer(), "press", false, WordWeights.DEFAULT, TWO, IndexFilter.NONE);
+		HybridSearch.Request request =
+			new HybridSearch.Request(words, null, IndexFilter.NONE, 200, 2_000, 4, Rrf.DEFAULT, 0f);
+		assertEquals(expected, _index.search(searcher -> objects(HybridSearch.search(searcher, request))));
+	}
+
 	/** Characteristic words of long texts, also of a very long word. */
 	public void testLikeLongTexts() throws IOException {
 		put("First:1", words(0, 20));

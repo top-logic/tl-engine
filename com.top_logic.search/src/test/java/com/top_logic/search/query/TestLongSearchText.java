@@ -52,6 +52,9 @@ public class TestLongSearchText extends BasicTestCase {
 	/** Holds a word of 5000 characters. */
 	private static TLObject longWord;
 
+	/** Holds a word behind a long chain of articles with an apostrophe in its text, behind a short one in its title. */
+	private static TLObject articles;
+
 	private static List<TLObject> all;
 
 	private Path _dir;
@@ -67,9 +70,10 @@ public class TestLongSearchText extends BasicTestCase {
 				first = create(STATEMENT, Map.of("title", "Item", "text", words(1)));
 				most = create(STATEMENT, Map.of("title", "Item", "text", words(550)));
 				longWord = create(STATEMENT, Map.of("title", "Item", "text", longWord()));
+				articles = create(STATEMENT, Map.of("title", "l'".repeat(100) + "helicopter", "text", chain() + "avion"));
 				return null;
 			});
-			all = List.of(first, most, longWord);
+			all = List.of(first, most, longWord, articles);
 		}
 		_dir = IndexFixture.tempDir("tl-search-long-text");
 		_index = SearchFixture.start(CONFIG, _dir);
@@ -120,6 +124,17 @@ public class TestLongSearchText extends BasicTestCase {
 			assertEquals(Set.of(id(longWord)),
 				found(SearchRequest.of(longWord()).withMode(SearchMode.WORDS).withMatch(match)));
 		}
+	}
+
+	/** An object with a long chain of apostrophes is in the index and found by a text with such a chain. */
+	public void testChainOfApostrophes() {
+		for (String text : List.of("avion", chain() + "avion", "helicopter")) {
+			assertEquals(Set.of(id(articles)), found(SearchRequest.of(text).withMode(SearchMode.WORDS)));
+		}
+	}
+
+	private static String chain() {
+		return "l'".repeat(20_000);
 	}
 
 	private static String longWord() {

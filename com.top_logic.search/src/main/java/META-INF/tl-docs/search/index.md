@@ -130,7 +130,9 @@ object of type ...") does not find it.
 - **Prefix search.** The last word of a query also matches as the beginning of a word, so a field that
   searches while the user types finds "Ticket" for "Tick" and "Dat" finds "Data Summit". Such a match
   counts half of a match of the whole word, so a text with the whole word ranks higher; a word before
-  the last matches only whole, and the middle of a word never matches.
+  the last matches only whole, and the middle of a word never matches. When many words of the index begin
+  with it, the 50 most frequent ones are searched, per text analysis and per label field; so a single
+  letter finds the objects with the common words it begins, not every object.
 - **Phrases.** A part of the query in double quotes is a phrase: an object is found only when one of
   its texts holds the words of the phrase one after the other, in this order, each as a whole word -
   `"pump housing"` finds "the pump housing leaks" but neither "housing of the pump" nor
@@ -149,7 +151,8 @@ object of type ...") does not find it.
   - Words and phrases count from the start of the query, a repeated word once. What lies behind the limit
     finds nothing and is not required either, also when all words must occur.
   - In a query that is cut off this way, no word matches as the beginning of a word: its last word is not
-    evaluated. Shortly before the limit, the last word finds only some of the words it begins.
+    evaluated. Shortly before the limit, the last word stands for fewer than 50 of the words
+    it begins, again the most frequent ones.
   - A word of more than 255 characters does not match as the beginning of a word: the index holds no longer
     words, it splits them into pieces of this length. The pieces still find a text that holds the word.
   - The meaning side is given the whole query.

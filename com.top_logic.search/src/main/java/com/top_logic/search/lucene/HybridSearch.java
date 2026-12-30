@@ -32,7 +32,6 @@ import org.apache.lucene.search.DocIdSetIterator;
 import org.apache.lucene.search.FieldExistsQuery;
 import org.apache.lucene.search.IndexSearcher;
 import org.apache.lucene.search.KnnFloatVectorQuery;
-import org.apache.lucene.search.MultiTermQuery;
 import org.apache.lucene.search.PrefixQuery;
 import org.apache.lucene.search.Query;
 import org.apache.lucene.search.ScoreDoc;
@@ -165,8 +164,8 @@ public final class HybridSearch {
 	}
 
 	/**
-	 * How many words of the index a beginning of a word stands for at most, each weighed like a word of the
-	 * query. Behind many words it stands for fewer, see
+	 * How many words of the index a beginning of a word stands for at most; the {@link MostFrequentTerms most
+	 * frequent ones} are taken, each weighed like a word of the query. Behind many words it stands for fewer, see
 	 * {@link #words(Analyzer, String, boolean, WordWeights, Languages, IndexFilter)}.
 	 */
 	private static final int PREFIX_EXPANSIONS = 50;
@@ -687,7 +686,7 @@ public final class HybridSearch {
 				return null;
 			}
 			return new PrefixQuery(new Term(field, prefix),
-				new MultiTermQuery.TopTermsBlendedFreqScoringRewrite(expansions));
+				new MostFrequentTerms(expansions));
 		}
 
 		/**

@@ -87,8 +87,8 @@ import com.top_logic.util.error.TopLogicException;
  * object changes during the edit, the new one is locked before the lock of the old one is released.
  * If the next object is locked by someone else, it is displayed read-only until the next edit, and
  * the user is told. The same happens in a form editing on top of another level, whose edit then holds
- * the lock, see {@link FormControl#setParentLevel(EditLevel, RowSetOwner)}. An object none of whose
- * attributes the user may write is not locked.
+ * the lock, see {@link FormControl#setParentLevel(EditLevel, RowSetOwner)}. An object is not locked
+ * if the user may change neither its attributes nor one of its parts displayed in the fields.
  * </p>
  */
 public class ObjectFieldsControl extends ReactFormGroupControl
@@ -226,6 +226,9 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 		try {
 			update();
 			created = true;
+			if (parent instanceof ObjectFieldsControl outer) {
+				outer.contentAdded();
+			}
 		} finally {
 			if (!created) {
 				// Nobody disposes a control that was not created.
@@ -412,7 +415,7 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 			|| resolved.mode() == FormVisibility.READ_ONLY) {
 			return;
 		}
-		if (needsLock(target)) {
+		if (needsLock(target, true)) {
 			result.put(this, TLFormObjectBase.editedObject(target));
 		}
 		for (FormModelListener listener : new ArrayList<>(_listeners)) {
@@ -424,19 +427,89 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 
 	/**
 	 * Whether the given object must be locked to be edited: a transient object is visible to no other
-	 * session, and an object none of whose attributes the user may write is displayed only.
+	 * session, and an object of which the user may change nothing is displayed only.
 	 *
 	 * <p>
-	 * All attributes of the type count, whether they are displayed or not.
+	 * All attributes of the type count, whether they are displayed or not. If the user may write none
+	 * of them, the object is locked for its parts: those edited in the content of this control, in the
+	 * fields of a reference or in a table.
 	 * </p>
+	 *
+	 * @param starting
+	 *        See {@link #editsPart(TLObject, TLObject, boolean)}.
 	 */
-	private boolean needsLock(TLObject target) {
+	private boolean needsLock(TLObject target, boolean starting) {
 		if (!_source.isLocked()) {
 			return false;
 		}
 		TLObject object = TLFormObjectBase.editedObject(target);
-		return !object.tTransient() && object.tType().getAllParts().stream()
-			.anyMatch(part -> AttributeModeTracker.isWritable(object, part));
+		if (object.tTransient()) {
+			return false;
+		}
+		TLObject owner = target == _base ? getCurrentObject() : target;
+		return StoreRights.mayWriteAny(object) || editsPart(object, owner, starting);
+	}
+
+	/**
+	 * Whether the user may change a part of the given object in the content of this control.
+	 *
+	 * @param object
+	 *        The stored object whose parts are looked for.
+	 * @param owner
+	 *        The current object of this control.
+	 * @param starting
+	 *        Whether the edit of the owner is about to start, so that the content does not display it
+	 *        yet.
+	 */
+	private boolean editsPart(TLObject object, TLObject owner, boolean starting) {
+		for (FormModelListener listener : new ArrayList<>(_listeners)) {
+			if (listener instanceof ObjectFieldsControl nested) {
+				if (nested.editsPartOf(object, owner, starting)) {
+					return true;
+				}
+			} else if (listener instanceof RowSetEditor rows && rows.mayChangePartOf(object, owner)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Whether the user may change a part of the given object in the fields of this control, which is
+	 * nested in the ones of that object. An object this control locks itself does not count.
+	 */
+	private boolean editsPartOf(TLObject object, TLObject owner, boolean starting) {
+		if (_source.isLocked()) {
+			return false;
+		}
+		TLObject target;
+		if (starting) {
+			ObjectFieldsSource.Target resolved = _source.resolve(owner, true);
+			target = _readOnly || resolved.mode() == FormVisibility.HIDDEN
+				|| resolved.mode() == FormVisibility.READ_ONLY ? null : resolved.object();
+		} else {
+			target = _editMode ? getCurrentObject() : null;
+		}
+		if (target == null || !target.tValid()) {
+			return false;
+		}
+		TLObject edited = TLFormObjectBase.editedObject(target);
+		return (StoreRights.isPartOf(edited, object) && StoreRights.mayWriteAny(edited))
+			|| editsPart(object, target, starting);
+	}
+
+	/**
+	 * Lets the lock follow content created while the object is edited, e.g. in a tab opened then: it
+	 * may edit parts of the object.
+	 */
+	void contentAdded() {
+		if (!_source.isLocked()) {
+			if (_parent instanceof ObjectFieldsControl outer) {
+				outer.contentAdded();
+			}
+		} else if (isLockOutdated()) {
+			onInput();
+		}
 	}
 
 	/**
@@ -448,7 +521,7 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 			return false;
 		}
 		boolean locked = _form.locks().lockedBy(this) != null;
-		return needsLock(_base) ? !locked : locked && !contentHoldsInput();
+		return needsLock(_base, false) ? !locked : locked && !contentHoldsInput();
 	}
 
 	/**
@@ -477,7 +550,7 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 		if (object != _refused || !_parent.isEditMode()) {
 			_refused = null;
 		}
-		if (!editing || !needsLock(target)) {
+		if (!editing || !needsLock(target, true)) {
 			boolean storesInput = _level != null && (!editing || contentHoldsInput());
 			if (locks.lockedBy(this) != object || !storesInput) {
 				locks.release(this);
@@ -492,7 +565,8 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 			return true;
 		} catch (TopLogicException ex) {
 			_refused = object;
-			ViewMessages.lockConflict(getReactContext(), I18NConstants.FORM_SHOWN_READ_ONLY, ex);
+			ViewMessages.lockConflict(getReactContext(), I18NConstants.FORM_SHOWN_READ_ONLY,
+				ViewMessages.namingObject(ex, object));
 			return false;
 		}
 	}

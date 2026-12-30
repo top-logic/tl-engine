@@ -1237,12 +1237,19 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	 * Acquires all given locks, or none of them.
 	 *
 	 * @param locked
-	 *        The objects to lock by their holder.
+	 *        The objects to lock by their holder. If there are several, the conflict names the one it
+	 *        is about.
 	 */
 	private void acquireLocks(Map<Object, TLObject> locked) {
 		boolean success = false;
 		try {
-			locked.forEach(_locks::acquire);
+			locked.forEach((holder, object) -> {
+				try {
+					_locks.acquire(holder, object);
+				} catch (TopLogicException ex) {
+					throw locked.size() == 1 ? ex : ViewMessages.namingObject(ex, object);
+				}
+			});
 			success = true;
 		} finally {
 			if (!success) {

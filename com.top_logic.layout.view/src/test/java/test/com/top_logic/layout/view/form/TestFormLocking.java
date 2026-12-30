@@ -32,6 +32,7 @@ import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.button.CommandModel;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
+import com.top_logic.layout.view.ViewMessages;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
@@ -321,9 +322,22 @@ public class TestFormLocking extends AbstractModelAccessTest {
 	 * because someone else has locked it.
 	 */
 	public static String lockConflictInfo(ResKey title, TLObject object) {
+		return info(title, lockConflict(object));
+	}
+
+	/**
+	 * Like {@link #shownReadOnly(TLObject)}, with a message naming the object, in a form editing
+	 * several ones.
+	 */
+	public static String namedReadOnly(TLObject object) {
+		return info(com.top_logic.layout.view.I18NConstants.FORM_SHOWN_READ_ONLY,
+			ViewMessages.namingObject(lockConflict(object), object));
+	}
+
+	private static String info(ResKey title, TopLogicException conflict) {
 		// Rendered like the shown message, in the language of the display.
 		return "info: " + RecordingErrorSink.text(Fragments.message(title))
-			+ " " + RecordingErrorSink.text(Fragments.message(lockConflict(object).getDetails()));
+			+ " " + RecordingErrorSink.text(Fragments.message(conflict.getDetails()));
 	}
 
 	/**

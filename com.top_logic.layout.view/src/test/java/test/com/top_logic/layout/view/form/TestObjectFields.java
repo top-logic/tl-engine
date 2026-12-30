@@ -5,6 +5,8 @@
  */
 package test.com.top_logic.layout.view.form;
 
+import java.util.Date;
+import java.util.Locale;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -16,6 +18,12 @@ import junit.framework.Test;
 import test.com.top_logic.layout.view.model.CommittedModelChanges;
 import test.com.top_logic.layout.view.security.AbstractModelAccessTest;
 
+import com.top_logic.basic.util.ResKey;
+import com.top_logic.model.util.TLModelNamingConvention;
+import com.top_logic.layout.view.ViewMessages;
+import com.top_logic.basic.exception.ErrorSeverity;
+import com.top_logic.layout.provider.MetaLabelProvider;
+import com.top_logic.util.Resources;
 import com.top_logic.base.locking.Lock;
 import com.top_logic.base.locking.LockService;
 import com.top_logic.base.locking.handler.NoTokenHandling;
@@ -1222,7 +1230,8 @@ public class TestObjectFields extends AbstractModelAccessTest {
 			form.enterEditMode();
 			fail("The computed object is locked.");
 		} catch (TopLogicException ex) {
-			assertEquals(TestFormLocking.lockConflict(_other).getDetails().getKey(), ex.getDetails().getKey());
+			assertEquals(com.top_logic.layout.view.I18NConstants.ERROR_LOCK_CONFLICT__TYPE_OBJECT.getKey(), ex.getErrorKey().getKey());
+			assertNamed(ex, _other);
 		}
 		assertFalse(form.isEditMode());
 		assertFalse(find(form, ObjectFieldsControl.class).isEditMode());
@@ -1230,7 +1239,7 @@ public class TestObjectFields extends AbstractModelAccessTest {
 
 		// The form starting the edit by itself shows its object read-only.
 		assertFalse(form.enterEditModeByItself());
-		assertEquals(List.of(TestFormLocking.shownReadOnly(_other)), _messages.shown());
+		assertEquals(List.of(TestFormLocking.namedReadOnly(_other)), _messages.shown());
 		TestFormLocking.assertNotLocked(_holder);
 
 		foreign.unlock();
@@ -1238,13 +1247,57 @@ public class TestObjectFields extends AbstractModelAccessTest {
 		TestFormLocking.assertLocked(_other);
 	}
 
-	/** Someone else edits the object of the form: the computed one is not locked. */
+	/** Someone else edits the object of the form: it is named, and the computed one is not locked. */
 	public void testFormObjectLockedByOther() throws ConfigurationException {
 		Lock foreign = lock(_holder);
 		FormControl form = displayForm("", SELECTED_FIELDS);
 		assertFalse(form.enterEditModeByItself());
+		assertEquals(List.of(TestFormLocking.namedReadOnly(_holder)), _messages.shown());
 		TestFormLocking.assertNotLocked(_other);
+
+		// Without a further object, there is nothing to tell apart.
+		_selection.set(null);
+		assertFalse(form.enterEditModeByItself());
+		assertEquals(TestFormLocking.shownReadOnly(_holder), _messages.shown().get(1));
 		foreign.unlock();
+	}
+
+	/** Every message of the token service about a conflict gets a counterpart naming the object. */
+	public void testConflictNamesObject() {
+		TLObject owner = _detail;
+		for (ResKey conflict : List.of(
+			com.top_logic.base.locking.token.I18NConstants.ERROR_LOCK_CONFLICT,
+			com.top_logic.base.locking.token.I18NConstants.ERROR_LOCK_CONFLICT_OWN,
+			com.top_logic.base.locking.token.I18NConstants.ERROR_LOCK_CONFLICT__OWNER_TIMEOUT_NODE.fill(owner,
+				new Date(), Long.valueOf(1)))) {
+			TopLogicException original = new TopLogicException(conflict);
+			original.initSeverity(ErrorSeverity.INFO);
+			TopLogicException named = ViewMessages.namingObject(original, _other);
+			assertNamed(named, _other);
+			assertEquals(ErrorSeverity.INFO, named.getSeverity());
+			assertNull("Would be listed as well.", named.getCause());
+			for (Locale locale : List.of(Locale.ENGLISH, Locale.GERMAN)) {
+				assertEquals(Resources.getInstance(locale).getString(conflict),
+					Resources.getInstance(locale).getString(named.getErrorKey()));
+				if (conflict.arguments().length > 0) {
+					String details = Resources.getInstance(locale).getString(named.getDetails());
+					assertTrue(details, details.contains(MetaLabelProvider.INSTANCE.getLabel(owner)));
+				}
+			}
+		}
+
+		TopLogicException own = new TopLogicException(com.top_logic.layout.view.I18NConstants.FORM_SHOWN_READ_ONLY);
+		assertSame("A message of the application stays.", own, ViewMessages.namingObject(own, _other));
+	}
+
+	/** The details name the type and the label of the object, in each language. */
+	private static void assertNamed(TopLogicException conflict, TLObject object) {
+		for (Locale locale : List.of(Locale.ENGLISH, Locale.GERMAN)) {
+			String details = Resources.getInstance(locale).getString(conflict.getDetails());
+			assertTrue(details, details.contains((String) object.tValueByName(NAME)));
+			assertTrue(details,
+				details.contains(Resources.getInstance(locale).getString(TLModelNamingConvention.getTypeLabelKey(object.tType()))));
+		}
 	}
 
 	/** The lock follows the computed object during the edit. */
@@ -1280,7 +1333,7 @@ public class TestObjectFields extends AbstractModelAccessTest {
 		assertSame(_detail, fields.getDisplayedObject());
 		assertFalse(fieldOf(fields, NAME).isEditable());
 		TestFormLocking.assertNotLocked(_other);
-		assertEquals(List.of(TestFormLocking.shownReadOnly(_detail)), _messages.shown());
+		assertEquals(List.of(TestFormLocking.namedReadOnly(_detail)), _messages.shown());
 
 		// Told once, also in the next edit session.
 		fieldOf(form, NAME).setValue("applied");

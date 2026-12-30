@@ -119,6 +119,10 @@
 								<en>Contact of the trainer</en>
 								<de>Kontakt der Kursleitung</de>
 							</label>
+							<field
+								attribute="name"
+								readonly="true"
+							/>
 							<field attribute="phone"/>
 							<field attribute="email"/>
 						</group>

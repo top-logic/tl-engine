@@ -676,7 +676,7 @@ public class TestAttributeViewCell extends AbstractModelAccessTest {
 		Map<String, ReactFormFieldChromeControl> fields = fields(dialogForm());
 		assertTrue(dialogForm().isEditMode());
 		assertFalse(fieldModel(fields.get(NOTE)).isEditable());
-		assertEquals(List.of(TestFormLocking.shownReadOnly(_contact)), _messages.shown());
+		assertEquals(List.of(TestFormLocking.namedReadOnly(_contact)), _messages.shown());
 		setValue(fields.get(NAME), "renamed");
 		press(dialogActions().get(1));
 		assertTrue(_dialogs._open.isEmpty());

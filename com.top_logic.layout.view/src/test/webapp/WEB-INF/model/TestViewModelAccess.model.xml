@@ -375,6 +375,10 @@
 							ordered="true"
 							type="Report"
 						/>
+						<reference name="mainReport"
+							composite="true"
+							type="Report"
+						/>
 						<reference name="subtasks"
 							composite="true"
 							multiple="true"

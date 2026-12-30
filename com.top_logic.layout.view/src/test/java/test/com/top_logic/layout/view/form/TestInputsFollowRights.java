@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.function.Consumer;
 
 import junit.framework.Test;
@@ -21,6 +22,8 @@ import junit.framework.Test;
 import test.com.top_logic.layout.view.model.CommittedModelChanges;
 import test.com.top_logic.layout.view.security.AbstractModelAccessTest;
 
+import com.top_logic.model.TLReference;
+import com.top_logic.tool.boundsec.wrap.BoundedRole;
 import com.top_logic.base.locking.Lock;
 import com.top_logic.base.locking.LockService;
 import com.top_logic.base.locking.handler.DefaultLockHandler;
@@ -65,6 +68,7 @@ import com.top_logic.layout.react.protocol.SSEEvent;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
+import com.top_logic.layout.view.ViewMessages;
 import com.top_logic.layout.view.channel.DirtyChannel;
 import com.top_logic.layout.view.element.AttributeViewControl;
 import com.top_logic.layout.view.element.AttributeViewEditing;
@@ -83,6 +87,7 @@ import com.top_logic.layout.view.form.FormModel;
 import com.top_logic.layout.view.form.ObjectFieldsControl;
 import com.top_logic.layout.view.form.QueryRowSetBinding;
 import com.top_logic.layout.view.form.RowEditPolicy;
+import com.top_logic.layout.view.form.RowPlace;
 import com.top_logic.layout.view.form.RowSetBinding;
 import com.top_logic.layout.view.form.RowSetEditSession;
 import com.top_logic.layout.view.form.RowSetOwner;
@@ -108,6 +113,7 @@ import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.table.GroupSpec;
 import com.top_logic.table.SelectionMode;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
+import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -171,6 +177,15 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 
 	private static final List<String> SECTION_FALLBACKS =
 		List.of("defaultHeading", "defaultFooter", "innerDefaultSummary");
+
+	/** Composition of a single report of a task. */
+	private static final String MAIN_REPORT = "mainReport";
+
+	/** Composition of reports of a task. */
+	private static final String REPORTS = "reports";
+
+	/** Type whose objects decide for themselves, not by the task holding them. */
+	private static final String REPORT = "Report";
 
 	private static final String INHERITED = "inherited";
 
@@ -556,6 +571,182 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 		assertTrue(_form.enterEditMode());
 		assertFalse(model(name).isEditable());
 		TestFormLocking.assertLocked(viewed);
+	}
+
+	/**
+	 * A user who may write no attribute of the computed object, but a part of it shown in the fields of
+	 * its composition, locks the object: the edit of another user is refused. The lock follows the
+	 * right on the part.
+	 */
+	public void testWritablePartLocksComputedObject() {
+		TLObject viewed = newViewedTask();
+		TLObject report = newMainReport(viewed);
+		ObjectFieldsControl fields = computedFields(new DefaultViewChannel("object"), viewed);
+		AttributeFieldControl name = new AttributeFieldControl(_reactContext, fields, _form, NAME, null, false, null);
+		ObjectFieldsControl nested = new ObjectFieldsControl(_reactContext, fields, MAIN_REPORT, false, _scope);
+		AttributeFieldControl reportName = nameOf(nested);
+		fields.setContent(List.of(name.createChromeControl(), nested));
+
+		// The part may only be read.
+		assignRole(report, ROLE_VIEWER);
+		assertTrue(_form.enterEditMode());
+		assertFalse(model(name).isEditable());
+		TestFormLocking.assertNotLocked(viewed);
+		_form.executeCancel();
+
+		assignRole(report, ROLE_RESPONSIBLE);
+		assertTrue(_form.enterEditMode());
+		assertFalse(model(name).isEditable());
+		assertTrue(model(reportName).isEditable());
+		TestFormLocking.assertLocked(viewed);
+
+		// The other user, who may write the object itself, edits it in a form of their own.
+		becomeUser(_outsider);
+		FormControl other = lockingForm(viewed);
+		try {
+			other.enterEditMode();
+			fail("The computed object is locked.");
+		} catch (TopLogicException ex) {
+			assertFalse(other.isEditMode());
+		} finally {
+			other.cleanupTree();
+			becomeUser(_responsible);
+		}
+
+		enter(reportName, ENTERED);
+		_form.executeSave();
+		assertEquals(ENTERED, report.tValueByName(NAME));
+		TestFormLocking.assertNotLocked(viewed);
+
+		// The other user was first.
+		Lock foreign = LockService.getInstance().createLock(Token.DEFAULT_OPERATION, viewed);
+		foreign.lock();
+		try {
+			_form.enterEditMode();
+			fail("The computed object is locked.");
+		} catch (TopLogicException ex) {
+			assertFalse(_form.isEditMode());
+		}
+		foreign.unlock();
+
+		// The right disappears during the edit.
+		assertTrue(_form.enterEditMode());
+		TestFormLocking.assertLocked(viewed);
+		revokeRole(report, ROLE_RESPONSIBLE);
+		TestFormLocking.assertNotLocked(viewed);
+		assignRole(report, ROLE_RESPONSIBLE);
+		TestFormLocking.assertLocked(viewed);
+	}
+
+	/** Writable parts that are not displayed, or displayed read-only, do not lock the object. */
+	public void testPartNotEditedDoesNotLockComputedObject() {
+		TLObject viewed = newViewedTask();
+		assignRole(newMainReport(viewed), ROLE_RESPONSIBLE);
+		ObjectFieldsControl fields = computedFields(new DefaultViewChannel("object"), viewed);
+		nameOf(fields);
+		assertTrue(_form.enterEditMode());
+		TestFormLocking.assertNotLocked(viewed);
+
+		// Content added during the edit.
+		ObjectFieldsControl readOnly = new ObjectFieldsControl(_reactContext, fields, MAIN_REPORT, true, _scope);
+		TestFormLocking.assertNotLocked(viewed);
+		ObjectFieldsControl edited = new ObjectFieldsControl(_reactContext, fields, MAIN_REPORT, false, _scope);
+		TestFormLocking.assertLocked(viewed);
+		fields.setContent(List.of(readOnly, edited));
+		assertTrue(edited.isEditMode());
+	}
+
+	/**
+	 * The same for parts in a table whose rows are computed: one that may be changed, one that may only
+	 * be deleted, and one that may be created in another part.
+	 */
+	public void testPartInTableLocksComputedObject() {
+		TLObject viewed = newViewedTask();
+		TLObject report = newPart(viewed, REPORTS, REPORT);
+		TLObject subtask = newPart(viewed, "subtasks", TASK);
+		Supplier<List<TLObject>> reports = () -> List.of(report);
+		Supplier<RowPlace> place = () -> new RowPlace(subtask, (TLReference) part(TASK, REPORTS));
+
+		assertTableLocks(viewed, report, ROLE_RESPONSIBLE,
+			new QueryRowSetBinding(reports, type(REPORT), List.of(), RowSetBinding.RemoveMode.NONE));
+		assertTableLocks(viewed, report, MODULE + ".Finisher",
+			new QueryRowSetBinding(reports, type(REPORT), List.of(), RowSetBinding.RemoveMode.DELETE));
+		assertTableLocks(viewed, subtask, ROLE_RESPONSIBLE,
+			new QueryRowSetBinding(List::of, type(REPORT), List.of(type(REPORT)), RowSetBinding.RemoveMode.NONE, place));
+	}
+
+	/** The computed object is locked once the user has the role on its part. */
+	private void assertTableLocks(TLObject viewed, TLObject part, String role, RowSetBinding rows) {
+		ObjectFieldsControl fields = computedFields(new DefaultViewChannel("object"), viewed);
+		RowSetTableControl table = new RowSetTableControl(new DefaultViewContext(_reactContext), fields, rows,
+			List.of(), RowEditPolicy.ALL);
+		table.init();
+		fields.setContent(List.of(table));
+
+		assertTrue(_form.enterEditMode());
+		TestFormLocking.assertNotLocked(viewed);
+		_form.executeCancel();
+
+		assignRole(part, role);
+		assertTrue(_form.enterEditMode());
+		TestFormLocking.assertLocked(viewed);
+		_form.executeCancel();
+		TestFormLocking.assertNotLocked(viewed);
+
+		revokeRole(part, role);
+		fields.cleanupTree();
+		_controls.remove(fields);
+	}
+
+	/** A lock conflict does not name an object the user may not see. */
+	public void testConflictNamesNoHiddenObject() {
+		becomeUser(_responsible);
+		TopLogicException conflict =
+			new TopLogicException(com.top_logic.base.locking.token.I18NConstants.ERROR_LOCK_CONFLICT);
+		assertSame(conflict, ViewMessages.namingObject(conflict, _hiddenCategory));
+		String details =
+			Resources.getInstance().getString(ViewMessages.namingObject(conflict, _category).getDetails());
+		assertTrue(details, details.contains(MetaLabelProvider.INSTANCE.getLabel(_category)));
+	}
+
+	/**
+	 * A task the user may only read, computed in a form on a project of their own.
+	 */
+	private TLObject newViewedTask() {
+		editProject();
+		_form.executeCancel();
+		_form.cleanupTree();
+		TLObject result = newPart(_project, OPEN_TASKS, TASK);
+		setRoles(_outsider, _responsible);
+		_form = lockingForm(newOwnProject("own"));
+		return result;
+	}
+
+	private TLObject newMainReport(TLObject task) {
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			TLObject result = DynamicModelService.getFactoryFor(MODULE).createObject(type(REPORT));
+			result.tUpdateByName(NAME, REPORT);
+			task.tUpdateByName(MAIN_REPORT, result);
+			tx.commit();
+			return result;
+		}
+	}
+
+	/** Gives {@link #_responsible} the role on the given object alone. */
+	private void assignRole(TLObject object, String role) {
+		changeRole(() -> BoundedRole.assignRole(object, _responsible, BoundedRole.getRoleByName(role)));
+	}
+
+	private void revokeRole(TLObject object, String role) {
+		changeRole(() -> BoundedRole.removeRoleForPerson(object, _responsible, BoundedRole.getRoleByName(role)));
+	}
+
+	private void changeRole(Runnable change) {
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			change.run();
+			tx.commit();
+		}
+		_scope.synthesizeModelEvents();
 	}
 
 	private FormControl lockingForm() {

@@ -121,43 +121,5 @@ if (!leaked.isEmpty()) {
 	throw new AssertionError("Classic UI modules " + leaked + " in the dependencies of the React-only application " + project + ".");
 }
 
-// The license of the POM, the header of the source files and the header checked by the tests fit the edition.
-def normalize = { it.readLines()*.trim().findAll { line -> !line.isEmpty() } };
-def license = text(child(child(pom, "licenses"), "license"), "name");
-if (license != "AGPL-3.0-only") {
-	throw new AssertionError("Expected license AGPL-3.0-only, found '" + license + "' in " + project + "/pom.xml.");
-}
-def year = java.time.Year.now().toString();
-def testApp = new File(project, "src/test/java/com/foo/bar/myapp/TestApp.java").getText("UTF-8");
-def sourceHeader = normalize(testApp.substring(testApp.indexOf("/*") + 2, testApp.indexOf("*/")))
-	.collect { it.replaceFirst(/^\*\s*/, "") }.findAll { !it.isEmpty() };
-def expectedHeader = [
-	"SPDX-FileCopyrightText: {year} (c) My Company",
-	"SPDX-License-Identifier: AGPL-3.0-only"
-];
-if (sourceHeader != expectedHeader.collect { it.replace("{year}", year) }) {
-	throw new AssertionError("Unexpected copyright header " + sourceHeader + " in TestApp.java of " + project + ".");
-}
-def testConfig = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder()
-	.parse(new File(project, "src/test/webapp/WEB-INF/conf/myapp.test.config.xml")).documentElement;
-def headers = testConfig.getElementsByTagName("copyright-header");
-if (headers.length != 1 || normalize(headers.item(0).textContent) != expectedHeader) {
-	throw new AssertionError("Unexpected copyright-header in the test configuration of " + project + ".");
-}
-if (testConfig.getElementsByTagName("copyright-pattern").length != 0) {
-	throw new AssertionError("Unexpected copyright-pattern in the test configuration of " + project + ".");
-}
-
-// No generated file reserves all rights in an application under an open source license.
-["src", "deploy", "bin", ".settings", ".mvn"].collect { new File(project, it) }.findAll { it.isDirectory() }.each { dir ->
-	dir.eachFileRecurse(groovy.io.FileType.FILES) { file ->
-		if (file.getText("ISO-8859-1").toLowerCase().contains("all rights reserved")) {
-			throw new AssertionError("Unexpected 'All Rights Reserved' in " + file + ".");
-		}
-	}
-}
-project.eachFile(groovy.io.FileType.FILES) { file ->
-	if (file.getText("ISO-8859-1").toLowerCase().contains("all rights reserved")) {
-		throw new AssertionError("Unexpected 'All Rights Reserved' in " + file + ".");
-	}
-}
+// The license and the copyright header fit the edition.
+evaluate(new File(basedir.parentFile, "verifyLicense.groovy")).call(project, "com/foo/bar/myapp", "myapp", false);

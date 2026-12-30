@@ -12,6 +12,7 @@ import java.io.FileFilter;
 import java.io.FileReader;
 import java.io.IOException;
 import java.io.LineNumberReader;
+import java.io.UncheckedIOException;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -40,6 +41,7 @@ import com.top_logic.basic.config.annotation.ListBinding;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.format.RegExpValueProvider;
+import com.top_logic.basic.generate.CopyrightHeader;
 import com.top_logic.basic.time.CalendarUtil;
 import com.top_logic.basic.tooling.ModuleLayoutConstants;
 
@@ -78,7 +80,7 @@ public class TestComment extends TestCase {
 		List<String> getIgnore();
 
 		/** Property name of {@link #getCopyrightHeader()}. */
-		String COPYRIGHT_HEADER = "copyright-header";
+		String COPYRIGHT_HEADER = CopyrightHeader.CONFIG_ELEMENT;
 
 		/** Property name of {@link #getCopyrightPattern()}. */
 		String COPYRIGHT_PATTERN = "copyright-pattern";
@@ -89,7 +91,9 @@ public class TestComment extends TestCase {
 		 * 
 		 * <p>
 		 * Both the check and the repair of a file are derived from this text, see
-		 * {@link CopyrightHeader}.
+		 * {@link CopyrightHeader}. If not set, a module of the engine has the
+		 * {@link CopyrightHeader#defaultHeader(File)}. In any other module, a file needs only some
+		 * comment, and the repair reports the missing setting.
 		 * </p>
 		 */
 		@Nullable
@@ -104,10 +108,6 @@ public class TestComment extends TestCase {
 		 * header can be derived from an expression: A file that does not match is always reported,
 		 * never repaired. Therefore, prefer {@link #getCopyrightHeader()}.
 		 * </p>
-		 * 
-		 * @implNote The expression takes precedence, because the test configuration of an application
-		 *           is stacked on the one of the engine, which defines a
-		 *           {@link #getCopyrightHeader()}.
 		 */
 		@Format(RegExpValueProvider.class)
 		@Name(COPYRIGHT_PATTERN)
@@ -124,6 +124,14 @@ public class TestComment extends TestCase {
 	private static final String ERR_COPYRIGHT_COMMENT = "The copyright comment is wrong. ";
 
 	private static final String ERR_NO_COPYRIGHT = "The copyright comment is missing. ";
+
+	private static final String ERR_NO_REPAIR =
+		"To repair it, configure the header of the module as <" + CopyrightHeader.CONFIG_ELEMENT
+			+ "> instead of a pattern in its test configuration.";
+
+	private static final String ERR_NO_HEADER_CONFIGURED =
+		"No file can be repaired: Configure the header of the module as <" + CopyrightHeader.CONFIG_ELEMENT
+			+ "> in its test configuration.";
 
 	private static final String ERR_SVN_PROPERTIES = "Legacy SVN properties found. ";
 
@@ -223,6 +231,7 @@ public class TestComment extends TestCase {
 	 */
 	public void testSourceFiles() {
 		_failures = new ArrayList<>();
+		checkRepairPossible();
 		handleDirectory(
 			new File(AbstractBasicTestAll.MODULE_LAYOUT.getModuleDir(), ModuleLayoutConstants.SRC_MAIN_DIR), "");
 		handleDirectory(AbstractBasicTestAll.MODULE_LAYOUT.getTestSourceDir(), "");
@@ -341,7 +350,8 @@ public class TestComment extends TestCase {
 			headerMatcher.lookingAt() && PACKAGE_PATTERN.matcher(contents).find(headerMatcher.end());
 
 		if (!_repair || _copyrightPattern != null || _copyrightHeader == null) {
-			reportFailure(file, hasHeader ? ERR_COPYRIGHT_COMMENT : ERR_NO_COPYRIGHT);
+			String message = hasHeader ? ERR_COPYRIGHT_COMMENT : ERR_NO_COPYRIGHT;
+			reportFailure(file, _repair && _copyrightPattern != null ? message + ERR_NO_REPAIR : message);
 		} else if (hasHeader) {
 			Matcher yearMatcher = COPYRIGHT_YEAR_PATTERN.matcher(headerMatcher.group());
 			String year = yearMatcher.find() ? yearMatcher.group() : currentYear();
@@ -477,32 +487,47 @@ public class TestComment extends TestCase {
 	 */
 	@Override
 	public void run(TestResult aResult) {
-		init(ApplicationConfig.getInstance().getConfig(Config.class), Boolean.getBoolean(DO_REPAIR_PROPERTY));
+		init(AbstractBasicTestAll.MODULE_LAYOUT.getModuleDir(),
+			ApplicationConfig.getInstance().getConfig(Config.class), Boolean.getBoolean(DO_REPAIR_PROPERTY));
 		
 		super.run(aResult);
 	}
 
-	private void init(Config config, boolean repair) {
+	private void init(File moduleDir, Config config, boolean repair) {
 		_ignoreSet = new HashSet<>(config.getIgnore());
-		_copyrightHeader = CopyrightHeader.parse(config.getCopyrightHeader());
+		CopyrightHeader configured = CopyrightHeader.parse(config.getCopyrightHeader());
+		try {
+			_copyrightHeader = configured != null ? configured : CopyrightHeader.defaultHeader(moduleDir);
+		} catch (IOException ex) {
+			throw new UncheckedIOException("Cannot read the POM of the module '" + moduleDir + "'.", ex);
+		}
 		_copyrightPattern = config.getCopyrightPattern();
 		_repair = repair;
+	}
+
+	private void checkRepairPossible() {
+		if (_repair && _copyrightPattern == null && _copyrightHeader == null) {
+			_failures.add(ERR_NO_HEADER_CONFIGURED);
+		}
 	}
 
 	/**
 	 * Checks all files of the given source directory.
 	 * 
+	 * @param moduleDir
+	 *        The directory with the POM of the module.
 	 * @param sourceDir
 	 *        The directory containing the top-level packages.
 	 * @param config
 	 *        The options of the check.
 	 * @param repair
-	 *        Whether to write the {@link Config#getCopyrightHeader()} into files without it.
+	 *        Whether to write the header of the module into files without it.
 	 * @return The problems found (and not repaired).
 	 */
-	static List<String> check(File sourceDir, Config config, boolean repair) {
+	static List<String> check(File moduleDir, File sourceDir, Config config, boolean repair) {
 		TestComment test = new TestComment();
-		test.init(config, repair);
+		test.init(moduleDir, config, repair);
+		test.checkRepairPossible();
 		test.handleDirectory(sourceDir, "");
 		return test._failures;
 	}

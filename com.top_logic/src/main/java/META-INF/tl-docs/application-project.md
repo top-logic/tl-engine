@@ -111,6 +111,8 @@ of the project. The header is configured in
 </config>
 ```
 
+The Java binding generated for the model gets this header, too.
+
 Each line must occur literally in the file; `{year}` stands for a year or a range of years
 (`2021-2026`). The following command writes the header into all files without it. It keeps the year of
 an existing header and otherwise inserts the current one:
@@ -125,7 +127,9 @@ command. It replaces the first comment of each file without the configured heade
 sources in `<ignore>` (`<entry value="..."/>` with the name of a class or package) before.
 
 A regular expression in `<copyright-pattern>` is checked instead of a `<copyright-header>`. No header
-can be derived from it, so files that do not match are reported, but not repaired.
+can be derived from it, so files that do not match are reported, but not repaired. A project that
+configures neither of them only needs some comment in each file; the repair then changes nothing and
+asks for a `<copyright-header>`.
 
 ## The project POM
 

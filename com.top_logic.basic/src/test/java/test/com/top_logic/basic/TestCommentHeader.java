@@ -22,6 +22,7 @@ import test.com.top_logic.basic.config.AbstractTypedConfigurationTestCase;
 import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.io.FileUtilities;
 
 /**
  * Test for the check and the repair of the copyright header in {@link TestComment}.
@@ -52,6 +53,16 @@ public class TestCommentHeader extends AbstractTypedConfigurationTestCase {
 		<config>
 			<copyright-pattern>\\W*Copyright \\(c\\) \\d{4} \\QMy Company\\E\\. All Rights Reserved</copyright-pattern>
 		</config>
+		""";
+
+	private static final String EMPTY = "<config/>";
+
+	private static final String ENGINE_HEADER = """
+		/*
+		 * SPDX-FileCopyrightText: 2021 (c) Business Operation Systems GmbH <info@top-logic.com>
+		 *
+		 * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
+		 */
 		""";
 
 	private static final String OPEN_SOURCE_HEADER = """
@@ -87,22 +98,24 @@ public class TestCommentHeader extends AbstractTypedConfigurationTestCase {
 
 	private File _dir;
 
+	private File _sourceDir;
+
 	private File _file;
 
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
 		_dir = Files.createTempDirectory("TestCommentHeader").toFile();
-		File packageDir = new File(_dir, "foo");
-		assertTrue(packageDir.mkdir());
+		_sourceDir = new File(_dir, "src");
+		File packageDir = new File(_sourceDir, "foo");
+		assertTrue(packageDir.mkdirs());
+		writePom("<groupId>com.example</groupId>");
 		_file = new File(packageDir, "Foo.java");
 	}
 
 	@Override
 	protected void tearDown() throws Exception {
-		_file.delete();
-		_file.getParentFile().delete();
-		_dir.delete();
+		FileUtilities.deleteR(_dir);
 		super.tearDown();
 	}
 
@@ -181,27 +194,60 @@ public class TestCommentHeader extends AbstractTypedConfigurationTestCase {
 		}
 	}
 
-	/**
-	 * An application that defines a pattern inherits the header of the engine from the test
-	 * configuration of <code>tl-basic</code>.
-	 */
-	public void testPatternWithInheritedHeader() throws Exception {
+	public void testPatternWinsOverHeader() throws Exception {
 		TestComment.Config config = read(
-			"<config><copyright-header>Copyright (c) {year} Engine</copyright-header></config>", PATTERN);
+			"<config><copyright-header>Copyright (c) {year} Other</copyright-header></config>", PATTERN);
 		assertNotNull(config.getCopyrightHeader());
 
 		write(PROPRIETARY_HEADER + SOURCE);
-		assertEquals(List.of(), TestComment.check(_dir, config, true));
+		assertEquals(List.of(), TestComment.check(_dir, _sourceDir, config, true));
 
-		String engineSource = "/* Copyright (c) 2021 Engine */\n" + SOURCE;
-		write(engineSource);
-		assertProblem(WRONG, TestComment.check(_dir, config, true));
-		assertEquals(engineSource, readSource());
+		String otherSource = "/* Copyright (c) 2021 Other */\n" + SOURCE;
+		write(otherSource);
+		assertProblem(WRONG, TestComment.check(_dir, _sourceDir, config, true));
+		assertEquals(otherSource, readSource());
 	}
 
+	/**
+	 * An application without own setting does not get the header of the engine.
+	 */
 	public void testNothingConfigured() throws Exception {
-		assertAccepted("<config/>", "/* Some comment. */\n" + SOURCE);
-		assertUnchanged("<config/>", "package foo;\nclass Foo {}\n", MISSING, true);
+		assertAccepted(EMPTY, "/* Some comment. */\n" + SOURCE);
+		assertAccepted(EMPTY, SOURCE);
+		assertRejected(EMPTY, "package foo;\nclass Foo {}\n", MISSING);
+
+		for (String source : List.of(SOURCE, PROPRIETARY_HEADER + SOURCE, "package foo;\nclass Foo {}\n")) {
+			assertUnchanged(EMPTY, source, "Configure the header of the module as <copyright-header>", true);
+		}
+	}
+
+	public void testGroupInheritedFromParent() throws Exception {
+		writePom("<parent><groupId>com.example</groupId><artifactId>p</artifactId><version>1</version></parent>");
+		assertAccepted(EMPTY, SOURCE);
+
+		writePom("<parent><groupId>com.top-logic</groupId><artifactId>p</artifactId><version>1</version></parent>");
+		assertRejected(EMPTY, SOURCE, MISSING);
+
+		writePom("<parent><groupId>com.top-logic</groupId><artifactId>p</artifactId><version>1</version></parent>"
+			+ "<groupId>com.example</groupId>");
+		assertAccepted(EMPTY, SOURCE);
+	}
+
+	public void testModuleOfEngine() throws Exception {
+		writePom("<groupId>com.top-logic</groupId>");
+		assertAccepted(EMPTY, ENGINE_HEADER + SOURCE);
+		assertRejected(EMPTY, PROPRIETARY_HEADER + SOURCE, WRONG);
+		assertRepaired(EMPTY, PROPRIETARY_HEADER + SOURCE, ENGINE_HEADER + SOURCE);
+
+		// An own setting wins.
+		assertRejected(PROPRIETARY, ENGINE_HEADER + SOURCE, WRONG);
+		assertRepaired(PROPRIETARY, ENGINE_HEADER + SOURCE, PROPRIETARY_HEADER + SOURCE);
+	}
+
+	private void writePom(String coordinates) throws IOException {
+		Files.writeString(new File(_dir, "pom.xml").toPath(),
+			"<project><modelVersion>4.0.0</modelVersion>" + coordinates + "<artifactId>a</artifactId></project>",
+			StandardCharsets.UTF_8);
 	}
 
 	private void assertAccepted(String config, String source) throws Exception {
@@ -236,7 +282,7 @@ public class TestCommentHeader extends AbstractTypedConfigurationTestCase {
 
 	private List<String> check(String config, boolean repair) throws ConfigurationException {
 		TestComment.Config options = read(config);
-		return TestComment.check(_dir, options, repair);
+		return TestComment.check(_dir, _sourceDir, options, repair);
 	}
 
 	private void write(String source) throws IOException {

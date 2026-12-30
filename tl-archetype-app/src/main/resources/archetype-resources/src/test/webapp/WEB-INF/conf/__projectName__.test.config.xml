@@ -15,7 +15,8 @@
 #set ($holder = $CopyrightHolder.replace("&", "&amp;").replace("<", "&lt;"))
 			<!--
 				The copyright header each Java file must have, with {year} in place of the year. Running the
-				tests with -DTestComment.doRepair=true writes it into the files without it.
+				tests with -DTestComment.doRepair=true writes it into the files without it. The Java binding
+				generated for the model gets the same header.
 			-->
 #if ($ProfessionalEdition == "false")
 			<copyright-header>

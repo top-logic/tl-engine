@@ -25,6 +25,7 @@ import com.top_logic.basic.StringServices;
 import com.top_logic.basic.SyserrProtocol;
 import com.top_logic.basic.XMLProperties;
 import com.top_logic.basic.core.workspace.ModuleLayoutConstants;
+import com.top_logic.basic.generate.CopyrightHeader;
 import com.top_logic.basic.generate.FileGenerator;
 import com.top_logic.basic.generate.JavaGenerator;
 import com.top_logic.basic.html.SafeHTML;
@@ -53,8 +54,8 @@ import com.top_logic.util.model.CompatibilityService;
  * Generator for Java bindings for {@link TLModule}s.
  * 
  * <p>
- * Note: The copyright of generated file header can be adjusted using the system property
- * {@value FileGenerator#COPYRIGHT_HOLDER_PROPERTY}.
+ * The generated files get the copyright header of the module they are generated into, see
+ * {@link CopyrightHeader#forGeneratedFile(File)}.
  * </p>
  * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>

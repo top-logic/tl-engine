@@ -54,6 +54,16 @@ public class GenerateJavaBinding extends AbstractMojo {
 	 */
 	private static final String GENERATOR_METHOD = "generate";
 
+	/**
+	 * System property passing {@link #copyrightHolder} to the generator.
+	 */
+	private static final String COPYRIGHT_HOLDER_PROPERTY = "tl_copyright_holder";
+
+	/**
+	 * System property passing {@link #copyrightHeader} to the generator.
+	 */
+	private static final String COPYRIGHT_HEADER_PROPERTY = "tl_copyright_header";
+
 	@Parameter(defaultValue = "${project}", readonly = true)
 	private MavenProject project;
 
@@ -97,17 +107,20 @@ public class GenerateJavaBinding extends AbstractMojo {
 	private String languages;
 
 	/**
-	 * The copyright header that is used for generated files.
+	 * The copyright header that is used for generated files, with <code>{year}</code> in place of the
+	 * year.
 	 * 
 	 * <p>
-	 * If this configuration is set, the configuration {@link #copyrightHolder} is ignored.
+	 * If this configuration is set, the configuration {@link #copyrightHolder} is ignored. If neither
+	 * is set, the files get the <code>copyright-header</code> of the test configuration of the
+	 * project.
 	 * </p>
 	 */
 	@Parameter
 	private String copyrightHeader;
 
 	/**
-	 * The copyright holder for the generated classes.
+	 * The copyright holder for the generated classes, whose header reserves all rights.
 	 */
 	@Parameter
 	private String copyrightHolder;
@@ -118,13 +131,11 @@ public class GenerateJavaBinding extends AbstractMojo {
 			new ResolveHelper(session, repositorySystem, pomRemoteRepositories, artifactResolver,
 				artifactHandlerManager);
 
+		String holderBefore = System.getProperty(COPYRIGHT_HOLDER_PROPERTY);
+		String headerBefore = System.getProperty(COPYRIGHT_HEADER_PROPERTY);
 		try {
-			if (copyrightHolder != null) {
-				System.setProperty("tl_copyright_holder", copyrightHolder);
-			}
-			if (copyrightHeader != null) {
-				System.setProperty("tl_copyright_header", copyrightHeader);
-			}
+			setProperty(COPYRIGHT_HOLDER_PROPERTY, copyrightHolder);
+			setProperty(COPYRIGHT_HEADER_PROPERTY, copyrightHeader);
 			List<URL> cp = new ArrayList<>();
 			File classesDir = new File(project.getBuild().getOutputDirectory());
 			if (classesDir.isDirectory()) {
@@ -166,6 +177,24 @@ public class GenerateJavaBinding extends AbstractMojo {
 		} catch (IOException | ClassNotFoundException | NoSuchMethodException | SecurityException
 				| IllegalAccessException | IllegalArgumentException | InvocationTargetException ex) {
 			throw new MojoFailureException("Generation for modules '" + modules + "' failed.", ex);
+		} finally {
+			// The settings must not reach the other projects of the same build.
+			restoreProperty(COPYRIGHT_HOLDER_PROPERTY, holderBefore);
+			restoreProperty(COPYRIGHT_HEADER_PROPERTY, headerBefore);
+		}
+	}
+
+	private static void setProperty(String name, String value) {
+		if (value != null) {
+			System.setProperty(name, value);
+		}
+	}
+
+	private static void restoreProperty(String name, String value) {
+		if (value == null) {
+			System.clearProperty(name);
+		} else {
+			System.setProperty(name, value);
 		}
 	}
 

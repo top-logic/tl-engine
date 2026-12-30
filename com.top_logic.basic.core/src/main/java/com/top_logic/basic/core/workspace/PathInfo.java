@@ -181,7 +181,7 @@ public class PathInfo {
 	}
 
 	void addProject(File projectPath, boolean isTest) throws IOException {
-		File pomFile = new File(projectPath, "pom.xml");
+		File pomFile = new File(projectPath, DependencyResolver.POM_FILE);
 		if (pomFile.exists()) {
 			Model projectModel = _analyzer.read(pomFile, Collections.emptyMap());
 			String id = addPart(projectModel, isTest, () -> doAddProject(projectPath, projectModel, isTest));
@@ -265,7 +265,7 @@ public class PathInfo {
 		File[] candidates = workspaceRoot.listFiles(File::isDirectory);
 		if (candidates != null) {
 			for (File dir : candidates) {
-				File pom = new File(dir, "pom.xml");
+				File pom = new File(dir, DependencyResolver.POM_FILE);
 				if (pom.exists()) {
 					try {
 						Model model = _analyzer.read(pom, Collections.emptyMap());
@@ -289,7 +289,7 @@ public class PathInfo {
 			if (Files.exists(base)) {
 				Optional<Path> pomPath;
 				try (Stream<Path> entries = Files.walk(base)) {
-					pomPath = entries.filter(p -> p.getFileName().toString().equals("pom.xml")).findFirst();
+					pomPath = entries.filter(p -> p.getFileName().toString().equals(DependencyResolver.POM_FILE)).findFirst();
 				}
 				if (pomPath.isPresent()) {
 					Model projectModel;

@@ -11,7 +11,7 @@ A green local `mvn install` does **not** prove a branch will pass CI. Tests are 
 
 Every new `.java` file needs an SPDX copyright header **and** a class-level `/** … */` doc comment, or `test.com.top_logic.basic.TestComment.testSourceFiles` fails with *"Could not find class comment."* Its `classPattern` matches `class` / `interface` / `enum` / `record` / `@interface`.
 
-The expected header is the `<copyright-header>` of `TestComment$Config`: `tl_basic-testSettings.config.xml` (test configuration of `com.top_logic.basic`) defines it for the dual licensed modules, `test-proprietary-license.config.xml` for a module that is not dual licensed. Running the `TestAll` with `-DTestComment.doRepair=true` writes the header into the files without it, with the year of the existing header or the current one.
+The modules of the engine (Maven group `com.top-logic`) have the header defined in `CopyrightHeader` (`com.top_logic.basic.generate`), which the generators of Java sources write as well. A module with another header sets `<copyright-header>` of `TestComment$Config` in its test configuration; `test-proprietary-license.config.xml` contains the one for a module that is not dual licensed. Running the `TestAll` with `-DTestComment.doRepair=true` writes the header into the files without it, with the year of the existing header or the current one.
 
 ## New / edited layouts: must be normalized
 

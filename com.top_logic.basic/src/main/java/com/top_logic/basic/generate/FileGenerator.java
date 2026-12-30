@@ -13,17 +13,14 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.io.PrintWriter;
+import java.io.UncheckedIOException;
 import java.io.Writer;
 import java.nio.charset.Charset;
-import java.util.Calendar;
 import java.util.Collections;
-import java.util.GregorianCalendar;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-
-import com.top_logic.basic.Environment;
 
 /**
  * Generator that constructs a new file.
@@ -35,6 +32,8 @@ public abstract class FileGenerator {
 	/**
 	 * System property / environment variable name to customize the copyright holder in generated
 	 * files.
+	 * 
+	 * @see CopyrightHeader#forGeneratedFile(File)
 	 */
 	public static final String COPYRIGHT_HOLDER_PROPERTY = "tl_copyright_holder";
 
@@ -42,8 +41,10 @@ public abstract class FileGenerator {
 	 * System property / environment variable name to set copyright header in generated files.
 	 * 
 	 * <p>
-	 * The string <code>${year}</code> is replaced by the current year.
+	 * The string {@value CopyrightHeader#YEAR} is replaced by the current year.
 	 * </p>
+	 * 
+	 * @see CopyrightHeader#forGeneratedFile(File)
 	 */
 	public static final String COPYRIGHT_HEADER_PROPERTY = "tl_copyright_header";
 
@@ -55,6 +56,9 @@ public abstract class FileGenerator {
 
 	/** name value pairs eventually extracted form a previous file */
 	private Map<String, String> tags = Collections.emptyMap();
+
+	/** The header to write, <code>null</code> to write none. */
+	private CopyrightHeader _copyrightHeader;
 
 	private final StringBuilder _nextLine = new StringBuilder();
 
@@ -97,8 +101,10 @@ public abstract class FileGenerator {
 			}
 		}
 		
+		// Note: Must not fail after the file is opened for writing.
+		CopyrightHeader copyrightHeader = CopyrightHeader.forGeneratedFile(sourceFile);
 		try (Writer fileOut = new OutputStreamWriter(new FileOutputStream(sourceFile), getEncoding())) {
-			generate(fileOut);
+			doGenerate(fileOut, copyrightHeader);
 		}
 		
 		this.tags = before;
@@ -115,6 +121,15 @@ public abstract class FileGenerator {
 	 * Starts generation writing to the given {@link Writer}.
 	 */
 	public void generate(Writer writer) {
+		try {
+			doGenerate(writer, CopyrightHeader.forGeneratedFile(null));
+		} catch (IOException ex) {
+			throw new UncheckedIOException(ex);
+		}
+	}
+
+	private void doGenerate(Writer writer, CopyrightHeader copyrightHeader) {
+		_copyrightHeader = copyrightHeader;
 		this.out = new PrintWriter(writer);
 		try {
 			writeFile();
@@ -146,43 +161,15 @@ public abstract class FileGenerator {
 	protected abstract void writeContents();
 
 	/**
-	 * Writes the copyright header of the file.
+	 * Writes the copyright header of the file, if one is known for its module.
+	 * 
+	 * @see CopyrightHeader#forGeneratedFile(File)
 	 */
 	protected void writeFileHeader() {
-		fileType.commentStart(out);
-
-		String copyrightHeader =
-			Environment.getSystemPropertyOrEnvironmentVariable(COPYRIGHT_HEADER_PROPERTY, null);
-		if (copyrightHeader != null) {
-			int year = new GregorianCalendar().get(Calendar.YEAR);
-			copyrightHeader = copyrightHeader.replace("${year}", Integer.toString(year));
-			{
-				Matcher matcher = Pattern.compile("\\R").matcher(copyrightHeader);
-				int startIDX = 0;
-				while (matcher.find()) {
-					fileType.commentLine(out, copyrightHeader.substring(startIDX, matcher.start()));
-					startIDX = matcher.end();
-				}
-				fileType.commentLine(out, copyrightHeader.substring(startIDX, copyrightHeader.length()));
-			}
-		} else {
-			String businessOperationSystems = "Business Operation Systems GmbH";
-			String copyrightHolder =
-				Environment.getSystemPropertyOrEnvironmentVariable(COPYRIGHT_HOLDER_PROPERTY, businessOperationSystems);
-			int year = new GregorianCalendar().get(Calendar.YEAR);
-			if (businessOperationSystems.equals(copyrightHolder)) {
-				fileType.commentLine(out,
-					"SPDX-FileCopyrightText: " + year + " (c) Business Operation Systems GmbH <info@top-logic.com>");
-				fileType.commentLine(out, "");
-				fileType.commentLine(out, "SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0");
-			} else {
-				fileType.commentLine(out, "Copyright (c) " + year + " " + copyrightHolder + ". All Rights Reserved");
-			}
+		if (_copyrightHeader != null) {
+			_copyrightHeader.write(out, fileType);
 		}
-
-		fileType.commentStop(out);
 	}
-	
 
 	/**
 	 * Writes an indented line.

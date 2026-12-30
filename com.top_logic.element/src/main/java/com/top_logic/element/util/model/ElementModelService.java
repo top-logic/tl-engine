@@ -8,6 +8,7 @@ package com.top_logic.element.util.model;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -154,15 +155,19 @@ public class ElementModelService extends ModelService {
 	}
 
 	/**
-	 * Calls the {@link TLChangeHandler}s of the attributes whose values are changed in the
-	 * transaction being committed.
+	 * Calls the {@link TLChangeHandler}s of the attributes whose values have changed in the current
+	 * transaction since the handlers were called last.
 	 *
 	 * <p>
 	 * The candidates are found through the {@link ChangeHandledAttributes} index of the
 	 * {@link ElementModelCacheService#getApplicationModelTables() model tables}: Only tables of the
-	 * pending changes that store values of attributes with handlers are inspected. Objects created
-	 * or removed in the transaction are skipped. A handler is only called, if the committed value
-	 * differs from the value in the transaction.
+	 * pending changes that store values of attributes with handlers are inspected. Objects removed
+	 * in the transaction are skipped, and objects created in it, unless their creation was
+	 * {@link PendingChanges#isReported(ObjectKey) reported before}. A handler is only called, if the
+	 * old value differs from the value in the transaction. The old value is the one
+	 * {@link #recordState(KnowledgeBase, PendingChanges) recorded} after the last call of the
+	 * handlers in this transaction, or the committed value, if the attribute was not changed until
+	 * then.
 	 * </p>
 	 *
 	 * <p>
@@ -180,43 +185,43 @@ public class ElementModelService extends ModelService {
 			// The model itself is being created, no attribute values exist yet.
 			return Modification.NONE;
 		}
-		ChangeHandledAttributes index =
-			kb.withoutModifications(() -> ElementModelCacheService.getApplicationModelTables().getChangeHandledAttributes());
+		ChangeHandledAttributes index = changeHandledAttributes(kb);
 		if (index.isEmpty()) {
 			return Modification.NONE;
 		}
 
-		Map<ObjectKey, Set<HandledAttribute>> candidates = new LinkedHashMap<>();
-		for (MetaObject table : changes.getTables()) {
-			for (HandledAttribute attribute : index.getAttributes(table)) {
-				attribute.locator().findChangedObjects(changes, key -> {
-					if (changes.getCreated().containsKey(key) || changes.getRemoved().containsKey(key)) {
-						return;
-					}
-					candidates.computeIfAbsent(key, x -> new LinkedHashSet<>()).add(attribute);
-				});
-			}
-		}
+		HandledValues handledValues = (HandledValues) changes.getReportedState(this);
+		Map<ObjectKey, Map<TLStructuredTypePart, HandledAttribute>> candidates =
+			findCandidates(index, changes, handledValues);
 		if (candidates.isEmpty()) {
 			return Modification.NONE;
 		}
 
 		List<ValueChange> valueChanges = new ArrayList<>();
-		for (Entry<ObjectKey, Set<HandledAttribute>> entry : candidates.entrySet()) {
-			KnowledgeItem item = kb.resolveObjectKey(entry.getKey());
-			if (item == null || !item.isAlive()) {
+		for (Entry<ObjectKey, Map<TLStructuredTypePart, HandledAttribute>> entry : candidates.entrySet()) {
+			ObjectKey key = entry.getKey();
+			boolean created = changes.getCreated().containsKey(key);
+			KnowledgeItem item = resolve(kb, changes, key);
+			if (item == null) {
 				continue;
 			}
 			TLObject object = item.getWrapper();
-			Set<HandledAttribute> attributes = kb.withoutModifications(() -> ownAttributes(object, entry.getValue()));
-			for (HandledAttribute attribute : attributes) {
+			for (HandledAttribute attribute : ownAttributes(kb, object, created, entry.getValue().values())) {
 				TLStructuredTypePart part = attribute.attribute();
 				if (!part.tValid()) {
 					// The attribute is deleted in the transaction.
 					continue;
 				}
+				Object oldValue;
+				if (handledValues != null && handledValues.contains(key, part)) {
+					oldValue = handledValues.getValue(key, part);
+				} else if (created) {
+					// There is no old value to compare with.
+					continue;
+				} else {
+					oldValue = kb.withoutModifications(() -> valueSnapshot(part, object.tValue(part)));
+				}
 				Object newValue = valueSnapshot(part, object.tValue(part));
-				Object oldValue = kb.withoutModifications(() -> valueSnapshot(part, object.tValue(part)));
 				if (Objects.equals(oldValue, newValue)) {
 					continue;
 				}
@@ -237,6 +242,124 @@ public class ElementModelService extends ModelService {
 	}
 
 	/**
+	 * Records the values of all attributes with {@link TLChangeHandler}s that differ from their
+	 * committed values, and those of the created objects.
+	 *
+	 * <p>
+	 * The values include the changes the handlers made, so that these do not call handlers later in
+	 * the transaction. They are the old values in the next call of
+	 * {@link #createChangeHandling(KnowledgeBase, CommitActions, PendingChanges)}.
+	 * </p>
+	 */
+	@Override
+	public Object recordState(KnowledgeBase kb, PendingChanges changes) {
+		if (getModel() == null) {
+			return null;
+		}
+		ChangeHandledAttributes index = changeHandledAttributes(kb);
+		if (index.isEmpty()) {
+			return null;
+		}
+
+		HandledValues result = new HandledValues();
+
+		Map<ObjectKey, Map<TLStructuredTypePart, HandledAttribute>> candidates =
+			findCandidates(index, changes, (HandledValues) changes.getReportedState(this));
+		for (Entry<ObjectKey, Map<TLStructuredTypePart, HandledAttribute>> entry : candidates.entrySet()) {
+			ObjectKey key = entry.getKey();
+			if (changes.getCreated().containsKey(key)) {
+				// See below.
+				continue;
+			}
+			KnowledgeItem item = resolve(kb, changes, key);
+			if (item != null) {
+				TLObject object = item.getWrapper();
+				result.record(key, object, ownAttributes(kb, object, false, entry.getValue().values()));
+			}
+		}
+
+		// A created object has no committed values to compare with later. Therefore, the values of
+		// all its attributes are recorded, also those that are still empty.
+		Map<TLStructuredType, List<HandledAttribute>> attributesByType = new HashMap<>();
+		for (Entry<ObjectKey, ? extends KnowledgeItem> entry : changes.getCreated().entrySet()) {
+			TLObject object = entry.getValue().getWrapper();
+			TLStructuredType type = object.tType();
+			if (type != null) {
+				result.record(entry.getKey(), object, attributesByType.computeIfAbsent(type, index::getAttributes));
+			}
+		}
+		return result;
+	}
+
+	private static ChangeHandledAttributes changeHandledAttributes(KnowledgeBase kb) {
+		return kb.withoutModifications(
+			() -> ElementModelCacheService.getApplicationModelTables().getChangeHandledAttributes());
+	}
+
+	/**
+	 * The attributes whose values may have changed since the handlers were called last, by the
+	 * object.
+	 *
+	 * <p>
+	 * An attribute is reported once for an object, also if its value is composed of several stored
+	 * values that have all changed, and is therefore found by several
+	 * {@link HandledAttribute#locator() locators}.
+	 * </p>
+	 *
+	 * @param handledValues
+	 *        The values recorded after the last call of the handlers, <code>null</code> if they were
+	 *        not called in this transaction. Their attributes are candidates, too: A value set back
+	 *        to the committed one since then is not found in the pending changes.
+	 */
+	private static Map<ObjectKey, Map<TLStructuredTypePart, HandledAttribute>> findCandidates(
+			ChangeHandledAttributes index, PendingChanges changes, HandledValues handledValues) {
+		Map<ObjectKey, Map<TLStructuredTypePart, HandledAttribute>> candidates = new LinkedHashMap<>();
+		for (MetaObject table : changes.getTables()) {
+			for (HandledAttribute attribute : index.getAttributes(table)) {
+				attribute.locator().findChangedObjects(changes, key -> {
+					if (changes.getRemoved().containsKey(key)) {
+						return;
+					}
+					if (changes.getCreated().containsKey(key) && !changes.isReported(key)) {
+						return;
+					}
+					candidates.computeIfAbsent(key, x -> new LinkedHashMap<>())
+						.putIfAbsent(attribute.attribute(), attribute);
+				});
+			}
+		}
+		if (handledValues != null) {
+			handledValues.addMissing(candidates, changes);
+		}
+		return candidates;
+	}
+
+	/**
+	 * The item with the given key, <code>null</code> if it does not exist (any longer) in the
+	 * transaction.
+	 */
+	private static KnowledgeItem resolve(KnowledgeBase kb, PendingChanges changes, ObjectKey key) {
+		KnowledgeItem created = changes.getCreated().get(key);
+		if (created != null) {
+			return created;
+		}
+		KnowledgeItem item = kb.resolveObjectKey(key);
+		return item == null || !item.isAlive() ? null : item;
+	}
+
+	/**
+	 * The {@link #ownAttributes(TLObject, Collection) own attributes} according to the type of
+	 * the object in the committed model, or in the transaction for an object created in it.
+	 */
+	private static List<HandledAttribute> ownAttributes(KnowledgeBase kb, TLObject object, boolean created,
+			Collection<HandledAttribute> candidates) {
+		if (created) {
+			return ownAttributes(object, candidates);
+		}
+		return kb.withoutModifications(() -> ownAttributes(object, candidates));
+	}
+
+	/**
 	 * The attributes of the given candidates that are attributes of the type of the given object.
 	 *
 	 * <p>
@@ -244,12 +367,12 @@ public class ElementModelService extends ModelService {
 	 * the same place.
 	 * </p>
 	 */
-	private static Set<HandledAttribute> ownAttributes(TLObject object, Set<HandledAttribute> candidates) {
+	private static List<HandledAttribute> ownAttributes(TLObject object, Collection<HandledAttribute> candidates) {
 		TLStructuredType type = object.tType();
 		if (type == null) {
-			return Collections.emptySet();
+			return Collections.emptyList();
 		}
-		Set<HandledAttribute> result = new LinkedHashSet<>();
+		List<HandledAttribute> result = new ArrayList<>();
 		for (HandledAttribute attribute : candidates) {
 			TLStructuredTypePart part = attribute.attribute();
 			if (type.getPart(part.getName()) == part) {
@@ -277,6 +400,75 @@ public class ElementModelService extends ModelService {
 			}
 		}
 		return value;
+	}
+
+	/**
+	 * The values of the attributes with {@link TLChangeHandler}s after the handlers were called
+	 * before the commit.
+	 */
+	private static final class HandledValues {
+
+		private final Map<ObjectKey, Map<TLStructuredTypePart, HandledValue>> _values = new LinkedHashMap<>();
+
+		HandledValues() {
+			super();
+		}
+
+		/**
+		 * Records the current values of the given attributes of the given object.
+		 */
+		void record(ObjectKey key, TLObject object, Collection<HandledAttribute> attributes) {
+			for (HandledAttribute attribute : attributes) {
+				TLStructuredTypePart part = attribute.attribute();
+				if (!part.tValid()) {
+					// The attribute is deleted in the transaction.
+					continue;
+				}
+				_values.computeIfAbsent(key, x -> new LinkedHashMap<>())
+					.put(part, new HandledValue(attribute, valueSnapshot(part, object.tValue(part))));
+			}
+		}
+
+		/**
+		 * Whether a value (maybe <code>null</code>) is recorded for the given attribute.
+		 */
+		boolean contains(ObjectKey key, TLStructuredTypePart part) {
+			return _values.getOrDefault(key, Collections.emptyMap()).containsKey(part);
+		}
+
+		/**
+		 * The recorded value of the given attribute.
+		 *
+		 * @see #contains(ObjectKey, TLStructuredTypePart)
+		 */
+		Object getValue(ObjectKey key, TLStructuredTypePart part) {
+			return _values.get(key).get(part).value();
+		}
+
+		/**
+		 * Adds the recorded attributes of all objects that still exist to the given candidates,
+		 * unless they are already contained.
+		 */
+		void addMissing(Map<ObjectKey, Map<TLStructuredTypePart, HandledAttribute>> candidates,
+				PendingChanges changes) {
+			for (Entry<ObjectKey, Map<TLStructuredTypePart, HandledValue>> entry : _values.entrySet()) {
+				ObjectKey key = entry.getKey();
+				if (changes.getRemoved().containsKey(key)) {
+					continue;
+				}
+				Map<TLStructuredTypePart, HandledAttribute> attributes =
+					candidates.computeIfAbsent(key, x -> new LinkedHashMap<>());
+				entry.getValue().forEach((part, value) -> attributes.putIfAbsent(part, value.attribute()));
+			}
+		}
+
+	}
+
+	/**
+	 * The value of an attribute after its handlers were called before the commit.
+	 */
+	private record HandledValue(HandledAttribute attribute, Object value) {
+		// Pure data.
 	}
 
 	/**

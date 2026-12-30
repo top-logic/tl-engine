@@ -11,6 +11,7 @@ import java.util.function.BiFunction;
 
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.layout.ReactFormGroupControl;
@@ -29,6 +30,7 @@ import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.layout.view.form.FormModel;
 import com.top_logic.layout.view.form.FormModelListener;
+import com.top_logic.layout.view.form.FormParticipant;
 import com.top_logic.layout.view.form.RowSetEditor;
 import com.top_logic.layout.view.form.SelectControlProvider;
 import com.top_logic.layout.view.form.TLAttributeView;
@@ -88,7 +90,7 @@ import com.top_logic.util.Resources;
  * use, it is a table {@link AttributeTableElement.Config#getReadonly() displaying its rows only}.
  * </p>
  */
-public class AttributeViewControl extends ReactContentSwapControl implements FormModelListener {
+public class AttributeViewControl extends ReactContentSwapControl implements FormModelListener, FormParticipant {
 
 	/**
 	 * Segment of the {@link ViewContext#getPersonalizationKey() personalization key} under which
@@ -262,7 +264,60 @@ public class AttributeViewControl extends ReactContentSwapControl implements For
 	private void dispose() {
 		_formModel.removeFormModelListener(this);
 		_modeTracker.detach();
+		_shownKind = null;
+		_formModel.getFormControl().unregisterParticipant(this);
+		displayChanged(_shownPart);
 	}
+
+	// -- FormParticipant --
+
+	/**
+	 * Read-only where the view of the attribute displays the values only. What the fields of a view
+	 * that is edited accept, they tell themselves.
+	 */
+	@Override
+	public Display display(TLObject object, TLStructuredTypePart part) {
+		boolean viewOnly = _shownKind == Kind.VIEW && _shownViewOnly && object == _formModel.getCurrentObject()
+			&& _shownPart.getDefinition() == part.getDefinition();
+		return viewOnly ? Display.READ_ONLY : Display.NONE;
+	}
+
+	/** Tells the form that the given attribute may be displayed in another way. */
+	private void displayChanged(TLStructuredTypePart part) {
+		FormControl form = _formModel.getFormControl();
+		TLObject object = _formModel.getCurrentObject();
+		if (part != null && object != null && form.isEditMode()) {
+			form.inputsChanged(object, part);
+		}
+	}
+
+	@Override
+	public boolean validate() {
+		// The content validates its input itself.
+		return true;
+	}
+
+	@Override
+	public void persist(Transaction tx) {
+		// The content stores its input itself.
+	}
+
+	@Override
+	public void cancel() {
+		// Nothing entered here.
+	}
+
+	@Override
+	public void revealAll() {
+		// No errors of its own.
+	}
+
+	@Override
+	public boolean isDirty() {
+		return false;
+	}
+
+	// -- Following the form --
 
 	@Override
 	public void onFormStateChanged(FormModel source) {
@@ -334,6 +389,12 @@ public class AttributeViewControl extends ReactContentSwapControl implements For
 			show(kind, part, viewPath, List.of(content), viewContext);
 		}
 		setHidden(!mode.visible());
+		FormControl form = _formModel.getFormControl();
+		if (form.isEditMode()) {
+			// The form forgets its participants with every new edit session.
+			form.registerParticipant(this);
+			displayChanged(part);
+		}
 	}
 
 	private void setViewOnly(boolean viewOnly, boolean formChanged) {

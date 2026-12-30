@@ -226,6 +226,9 @@ by `canCall`:
 
 ## Consequences
 
+- The error message of a failed privileged function contains no arguments and no variables, since the
+  caller may not be allowed to see them. The complete error is in the log. A text the function passes
+  to `throw()` reaches the caller as it is.
 - **The implementation is trusted.** Inside a privileged function nothing is checked. A privileged
   function must do only what the command group justifies, and must not take objects or attribute
   names from its arguments that let a caller steer it to arbitrary data (e.g. a generic

@@ -10,10 +10,12 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.Set;
 
 import com.top_logic.basic.CollectionUtil;
 import com.top_logic.basic.Protocol;
 import com.top_logic.basic.TLID;
+import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.col.CloseableIterator;
 import com.top_logic.basic.col.LongRange;
 import com.top_logic.basic.db.schema.setup.SchemaSetup;
@@ -309,6 +311,125 @@ public interface KnowledgeBase extends KABasedCacheManager, ObjectNameSource {
 	 */
 	default ReplaySection beginReplay() {
 		return ReplaySection.NONE;
+	}
+
+	/**
+	 * Lets the {@link ModificationListener}s react to the changes of the current transaction before
+	 * it is committed.
+	 *
+	 * <p>
+	 * Afterwards, the transaction has the state the commit would check if it happened now: it
+	 * includes the changes made by the object initializers and by the lifecycle and change handlers
+	 * of the model.
+	 * </p>
+	 *
+	 * <p>
+	 * The operation can be called any number of times. Each further call and the commit only report
+	 * what was changed since the last call. An {@link AfterCommitAction} registered by a listener is
+	 * executed once after the commit and dropped with a rollback. What the listeners have seen
+	 * belongs to the outermost transaction, also if the operation is called in a nested one.
+	 * </p>
+	 *
+	 * <p>
+	 * If a listener fails, its reaction is incomplete. The failure is passed to the caller and the
+	 * current transaction can no longer be committed.
+	 * </p>
+	 *
+	 * <p>
+	 * Nothing happens, if the operation is called by a reaction of a listener: Changes made by a
+	 * reaction are not reported to the listeners.
+	 * </p>
+	 *
+	 * <p>
+	 * A {@link KnowledgeBase} that does not inform {@link ModificationListener}s about its commits
+	 * does nothing.
+	 * </p>
+	 *
+	 * @throws IllegalStateException
+	 *         If there is no current transaction.
+	 *
+	 * @see PendingChanges#isReported(ObjectKey)
+	 */
+	default void runModificationListeners() {
+		// No listeners to inform.
+	}
+
+	/**
+	 * Conceals from the user what the reactions to changes do in the current transaction, until it is
+	 * committed.
+	 *
+	 * <p>
+	 * An object that is not yet committed has no roles, so everybody may access it. That is right for
+	 * an object the user creates, but a reaction (e.g. a handler of the model) works independent of the
+	 * rights of the user. In the commit, nobody can see the result before the roles are computed. A
+	 * caller that lets the reactions happen before the commit, and lets the user continue in the
+	 * transaction afterwards, must call this method first. Then, an {@link #isConcealed(KnowledgeItem)
+	 * object that a reaction creates} and a {@link #getConcealedValues(KnowledgeItem) value that a
+	 * reaction sets} on an uncommitted object are accessible only without security checks, and the label
+	 * of such an object is replaced by a placeholder.
+	 * </p>
+	 *
+	 * <p>
+	 * The reactions themselves, and the commit with all its checks, are not affected. The effect ends
+	 * with the outermost transaction.
+	 * </p>
+	 *
+	 * @throws IllegalStateException
+	 *         If there is no current transaction.
+	 *
+	 * @see #runModificationListeners()
+	 */
+	default void concealReactions() {
+		// No listeners that react.
+	}
+
+	/**
+	 * Whether the given item was created by a reaction whose results are {@link #concealReactions()
+	 * concealed} from the user.
+	 */
+	default boolean isConcealed(KnowledgeItem item) {
+		return false;
+	}
+
+	/**
+	 * The names of the attributes of the given uncommitted object whose values were set by a reaction
+	 * whose results are {@link #concealReactions() concealed} from the user.
+	 *
+	 * @see #notifyValueChange(KnowledgeItem, String, boolean)
+	 */
+	default Set<String> getConcealedValues(KnowledgeItem item) {
+		return Set.of();
+	}
+
+	/**
+	 * Informs about a change of the value of an attribute, see
+	 * {@link #getConcealedValues(KnowledgeItem)}.
+	 *
+	 * @param item
+	 *        The object that was changed.
+	 * @param attribute
+	 *        The name of the changed attribute.
+	 * @param replaced
+	 *        Whether the value was replaced as a whole, so that nothing of the former value is left.
+	 */
+	@FrameworkInternal
+	default void notifyValueChange(KnowledgeItem item, String attribute, boolean replaced) {
+		// Nothing is concealed.
+	}
+
+	/**
+	 * Whether the creation of the given item in the current transaction has already been reported to
+	 * the {@link ModificationListener}s.
+	 *
+	 * @param item
+	 *        An item created in the current transaction.
+	 * @return Whether the item existed at the end of the last call of
+	 *         {@link #runModificationListeners()} in the current transaction.
+	 *
+	 * @see PendingChanges#isReported(ObjectKey)
+	 */
+	default boolean isCreationReported(KnowledgeItem item) {
+		return false;
 	}
 
     /**

@@ -10,6 +10,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 
 import junit.framework.Test;
 
@@ -19,6 +20,9 @@ import test.com.top_logic.basic.ExpectedFailureProtocol;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.io.binary.ClassRelativeBinaryContent;
+import com.top_logic.element.changelog.ChangeLogBuilder;
+import com.top_logic.element.changelog.ChangeSetReverter;
+import com.top_logic.element.changelog.model.ChangeSet;
 import com.top_logic.element.meta.kbbased.storage.AbstractDerivedStorage;
 import com.top_logic.element.model.DynamicModelService;
 import com.top_logic.element.model.ModelFactory;
@@ -77,6 +81,11 @@ public class TestChangeHandlers extends TestWithModelExtension {
 	 */
 	static final List<Call> CALLS = new ArrayList<>();
 
+	/**
+	 * Additional action of the {@link Recorder} for a changed attribute, <code>null</code> for none.
+	 */
+	static Consumer<Call> ACTION;
+
 	private ModelFactory _factory;
 
 	private TLModule _module;
@@ -87,6 +96,13 @@ public class TestChangeHandlers extends TestWithModelExtension {
 		_module = TLModelUtil.findModule(MODULE);
 		_factory = DynamicModelService.getFactoryFor(MODULE);
 		CALLS.clear();
+		ACTION = null;
+	}
+
+	@Override
+	protected void tearDown() throws Exception {
+		ACTION = null;
+		super.tearDown();
 	}
 
 	public void testColumnAttribute() {
@@ -377,6 +393,263 @@ public class TestChangeHandlers extends TestWithModelExtension {
 		}
 	}
 
+	public void testEarlyRun() {
+		TLObject holder = create(HOLDER);
+		TLObject item = create(ITEM);
+		try {
+			try (Transaction tx = beginTX()) {
+				updateAll(holder, item);
+				_kb.runModificationListeners();
+				assertCalls(
+					new Call(holder, NAME, null, "a"),
+					new Call(holder, COUNT, null, 1),
+					new Call(holder, SINGLE, null, item),
+					new Call(item, SINGLE_HOLDERS, Set.of(), Set.of(holder)),
+					new Call(holder, OTHERS, Set.of(), Set.of(item)),
+					new Call(item, OTHER_HOLDERS, Set.of(), Set.of(holder)));
+				assertNotNull("Handlers have changed the object.", holder.tValueByName(LOG));
+
+				_kb.runModificationListeners();
+				// Changing something else calls the listeners again, but no handler.
+				holder.tUpdateByName(PLAIN, "x");
+				_kb.runModificationListeners();
+				holder.tUpdateByName(PLAIN, "y");
+				tx.commit();
+			}
+			assertCalls();
+			assertEquals("a", holder.tValueByName(NAME));
+			assertNotNull(holder.tValueByName(LOG));
+		} finally {
+			delete(holder, item);
+		}
+	}
+
+	public void testChangeAfterEarlyRun() {
+		TLObject holder = create(HOLDER);
+		TLObject item1 = create(ITEM);
+		TLObject item2 = create(ITEM);
+		try {
+			try (Transaction tx = beginTX()) {
+				updateAll(holder, item1);
+				_kb.runModificationListeners();
+				CALLS.clear();
+
+				holder.tUpdateByName(NAME, "b");
+				holder.tUpdateByName(COUNT, 2);
+				holder.tUpdateByName(SINGLE, item2);
+				holder.tUpdateByName(OTHERS, Set.of(item1, item2));
+				// Not changed before.
+				holder.tUpdateByName(OWNED, item1);
+				tx.commit();
+			}
+			assertCalls(
+				new Call(holder, NAME, "a", "b"),
+				new Call(holder, COUNT, 1, 2),
+				new Call(holder, SINGLE, item1, item2),
+				new Call(item1, SINGLE_HOLDERS, Set.of(holder), Set.of()),
+				new Call(item2, SINGLE_HOLDERS, Set.of(), Set.of(holder)),
+				new Call(holder, OTHERS, Set.of(item1), Set.of(item1, item2)),
+				new Call(item2, OTHER_HOLDERS, Set.of(), Set.of(holder)),
+				new Call(holder, OWNED, null, item1));
+		} finally {
+			delete(holder, item1, item2);
+		}
+	}
+
+	/**
+	 * The commit finds no difference to the committed values, but the handlers have reacted to the
+	 * values in between.
+	 */
+	public void testValueSetBackAfterEarlyRun() {
+		TLObject holder = create(HOLDER);
+		TLObject item = create(ITEM);
+		try {
+			update(holder, NAME, "old");
+			CALLS.clear();
+
+			try (Transaction tx = beginTX()) {
+				holder.tUpdateByName(NAME, "a");
+				holder.tUpdateByName(OTHERS, Set.of(item));
+				_kb.runModificationListeners();
+				CALLS.clear();
+
+				holder.tUpdateByName(NAME, "old");
+				holder.tUpdateByName(OTHERS, Set.of());
+				tx.commit();
+			}
+			assertCalls(
+				new Call(holder, NAME, "a", "old"),
+				new Call(holder, OTHERS, Set.of(item), Set.of()),
+				new Call(item, OTHER_HOLDERS, Set.of(holder), Set.of()));
+		} finally {
+			delete(holder, item);
+		}
+	}
+
+	public void testValueSetBackBetweenEarlyRuns() {
+		TLObject holder = create(HOLDER);
+		try {
+			try (Transaction tx = beginTX()) {
+				holder.tUpdateByName(NAME, "a");
+				_kb.runModificationListeners();
+				CALLS.clear();
+
+				holder.tUpdateByName(NAME, "b");
+				holder.tUpdateByName(NAME, "a");
+				tx.commit();
+			}
+			assertCalls();
+		} finally {
+			delete(holder);
+		}
+	}
+
+	/**
+	 * A value changed by a handler calls no handler, but a later change of the same attribute does.
+	 */
+	public void testValueOfHandlerChangedAfterEarlyRun() {
+		TLObject holder = create(HOLDER);
+		try {
+			ACTION = call -> {
+				if (NAME.equals(call.attribute().getName())) {
+					call.object().tUpdateByName(COUNT, 5);
+				}
+			};
+			try (Transaction tx = beginTX()) {
+				holder.tUpdateByName(NAME, "a");
+				_kb.runModificationListeners();
+				assertCalls(new Call(holder, NAME, null, "a"));
+				assertEquals(5, holder.tValueByName(COUNT));
+
+				holder.tUpdateByName(PLAIN, "x");
+				_kb.runModificationListeners();
+				assertCalls();
+
+				holder.tUpdateByName(COUNT, 6);
+				tx.commit();
+			}
+			assertCalls(new Call(holder, COUNT, 5, 6));
+		} finally {
+			delete(holder);
+		}
+	}
+
+	/**
+	 * After its creation has been reported, an object created in the transaction is treated like an
+	 * existing one.
+	 */
+	public void testCreatedObjectChangedAfterEarlyRun() {
+		TLObject holder;
+		try (Transaction tx = beginTX()) {
+			holder = newObject(HOLDER);
+			holder.tUpdateByName(NAME, "a");
+			_kb.runModificationListeners();
+			assertCalls();
+
+			holder.tUpdateByName(NAME, "b");
+			holder.tUpdateByName(COUNT, 1);
+			tx.commit();
+		}
+		try {
+			assertCalls(new Call(holder, NAME, "a", "b"), new Call(holder, COUNT, null, 1));
+		} finally {
+			delete(holder);
+		}
+	}
+
+	public void testCreatedObjectDeletedAfterEarlyRun() {
+		TLObject item = create(ITEM);
+		try {
+			TLObject holder;
+			try (Transaction tx = beginTX()) {
+				holder = newObject(HOLDER);
+				holder.tUpdateByName(NAME, "a");
+				holder.tUpdateByName(SINGLE, item);
+				_kb.runModificationListeners();
+				assertCalls(new Call(item, SINGLE_HOLDERS, Set.of(), Set.of(holder)));
+
+				holder.tDelete();
+				tx.commit();
+			}
+			assertEquals(1, CALLS.size());
+			Call call = CALLS.get(0);
+			assertEquals(item, call.object());
+			assertEquals(SINGLE_HOLDERS, call.attribute().getName());
+			assertEquals(1, ((Set<?>) call.oldValue()).size());
+			assertSame(holder, ((Set<?>) call.oldValue()).iterator().next());
+			assertEquals(Set.of(), call.newValue());
+		} finally {
+			delete(item);
+		}
+	}
+
+	public void testDeletedAfterEarlyRun() {
+		TLObject holder = create(HOLDER);
+		try (Transaction tx = beginTX()) {
+			holder.tUpdateByName(NAME, "a");
+			_kb.runModificationListeners();
+			assertCalls(new Call(holder, NAME, null, "a"));
+			holder.tDelete();
+			tx.commit();
+		}
+		assertCalls();
+	}
+
+	public void testRollbackAfterEarlyRun() {
+		TLObject holder = create(HOLDER);
+		try {
+			try (Transaction tx = beginTX()) {
+				holder.tUpdateByName(NAME, "a");
+				_kb.runModificationListeners();
+				tx.rollback();
+			}
+			assertNull(holder.tValueByName(NAME));
+			assertNull("Change of the handler must be rolled back.", holder.tValueByName(LOG));
+			CALLS.clear();
+
+			update(holder, NAME, "b");
+			assertCalls(new Call(holder, NAME, null, "b"));
+		} finally {
+			delete(holder);
+		}
+	}
+
+	/**
+	 * A recorded change is reverted within the transaction in which the handlers have already
+	 * reacted to another change of the same value.
+	 */
+	public void testRevertChangesAfterEarlyRun() {
+		TLObject holder = create(HOLDER);
+		try {
+			update(holder, NAME, "old");
+			update(holder, NAME, "recorded");
+			long revision = _kb.getHistoryManager().getLastRevision();
+			ChangeSet recorded = new ChangeLogBuilder(_kb, ModelService.getApplicationModel()).build().stream()
+				.filter(cs -> cs.getRevision().getCommitNumber() == revision).findFirst().get();
+			CALLS.clear();
+
+			try (Transaction tx = beginTX()) {
+				holder.tUpdateByName(NAME, "a");
+				_kb.runModificationListeners();
+				assertCalls(new Call(holder, NAME, "recorded", "a"));
+
+				ChangeSetReverter.revertAll(List.of(recorded));
+				assertEquals("old", holder.tValueByName(NAME));
+				tx.commit();
+			}
+			assertCalls(new Call(holder, NAME, "a", "old"));
+		} finally {
+			delete(holder);
+		}
+	}
+
+	private static void updateAll(TLObject holder, TLObject item) {
+		holder.tUpdateByName(NAME, "a");
+		holder.tUpdateByName(COUNT, 1);
+		holder.tUpdateByName(SINGLE, item);
+		holder.tUpdateByName(OTHERS, Set.of(item));
+	}
+
 	/**
 	 * Checks the {@link #CALLS} made since the last check.
 	 */
@@ -462,8 +735,12 @@ public class TestChangeHandlers extends TestWithModelExtension {
 		@Override
 		public void changed(TLObject object, TLStructuredTypePart attribute, Object oldValue, Object newValue,
 				CommitActions commitActions) {
-			CALLS.add(new Call(object, attribute, oldValue, newValue));
+			Call call = new Call(object, attribute, oldValue, newValue);
+			CALLS.add(call);
 			object.tUpdateByName(LOG, attribute.getName());
+			if (ACTION != null) {
+				ACTION.accept(call);
+			}
 		}
 
 	}

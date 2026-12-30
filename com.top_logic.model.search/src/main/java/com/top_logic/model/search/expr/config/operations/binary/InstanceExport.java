@@ -17,6 +17,7 @@ import com.top_logic.model.TLType;
 import com.top_logic.model.instance.exporter.XMLInstanceExporter;
 import com.top_logic.model.search.expr.EvalContext;
 import com.top_logic.model.search.expr.GenericMethod;
+import com.top_logic.model.search.expr.GenericMethodWithSecurity;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.config.operations.AbstractSimpleMethodBuilder;
@@ -26,20 +27,25 @@ import com.top_logic.model.search.expr.config.operations.MethodBuilder;
 /**
  * Serializes a set of objects to XML for later re-import.
  * 
+ * <p>
+ * Evaluated {@link #usesSecurity() with security}, the export contains only what the current user may
+ * read, see {@link SecuredInstanceExporter}.
+ * </p>
+ * 
  * @see XMLInstanceExporter
  */
-public class InstanceExport extends GenericMethod {
+public class InstanceExport extends GenericMethodWithSecurity {
 
 	/**
 	 * Creates a {@link InstanceExport}.
 	 */
-	protected InstanceExport(String name, SearchExpression[] arguments) {
-		super(name, arguments);
+	protected InstanceExport(String name, SearchExpression[] arguments, boolean usesSecurity) {
+		super(name, arguments, usesSecurity);
 	}
 
 	@Override
 	public GenericMethod copy(SearchExpression[] arguments) {
-		return new InstanceExport(getName(), arguments);
+		return new InstanceExport(getName(), arguments, usesSecurity());
 	}
 
 	@Override
@@ -49,12 +55,12 @@ public class InstanceExport extends GenericMethod {
 
 	@Override
 	protected Object eval(Object[] arguments, EvalContext definitions) {
-		Collection<?> objects = asCollection(arguments[0]);
+		Collection<?> objects = asCollection(discoverable(arguments[0], usesSecurity()));
 		String downloadName = asString(arguments[1], null);
 		Collection<?> excludes = asCollection(arguments[2]);
 		Collection<?> includes = asCollection(arguments[3]);
 
-		XMLInstanceExporter exporter = new XMLInstanceExporter();
+		XMLInstanceExporter exporter = usesSecurity() ? new SecuredInstanceExporter() : new XMLInstanceExporter();
 		for (Object modelPart : excludes) {
 			exporter.addExclude((TLModelPart) modelPart);
 		}
@@ -62,6 +68,14 @@ public class InstanceExport extends GenericMethod {
 			exporter.addInclude((TLModelPart) modelPart);
 		}
 		return exporter.exportInstances(downloadName, CollectionUtil.dynamicCastView(TLObject.class, objects));
+	}
+
+	/**
+	 * The result depends on the data and the current user.
+	 */
+	@Override
+	public boolean canEvaluateAtCompileTime(Object[] arguments) {
+		return false;
 	}
 
 	/**
@@ -90,7 +104,7 @@ public class InstanceExport extends GenericMethod {
 
 		@Override
 		public InstanceExport build(Expr expr, SearchExpression[] args) throws ConfigurationException {
-			return new InstanceExport(getConfig().getName(), args);
+			return new InstanceExport(getConfig().getName(), args, true);
 		}
 	}
 

@@ -21,6 +21,7 @@ import com.top_logic.element.meta.ChangeLocator;
 import com.top_logic.element.meta.StorageImplementation;
 import com.top_logic.knowledge.service.event.PendingChanges;
 import com.top_logic.model.TLClass;
+import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.TLChangeHandler;
 import com.top_logic.model.annotate.TLChangeHandlers;
@@ -51,6 +52,8 @@ public class ChangeHandledAttributes {
 
 	private final Map<MetaObject, List<HandledAttribute>> _attributesByTable;
 
+	private final Map<TLStructuredTypePart, HandledAttribute> _byAttribute;
+
 	/**
 	 * Creates a {@link ChangeHandledAttributes} index.
 	 *
@@ -80,6 +83,14 @@ public class ChangeHandledAttributes {
 			}
 		}
 		_attributesByTable = attributesByTable;
+
+		Map<TLStructuredTypePart, HandledAttribute> byAttribute = new HashMap<>();
+		for (List<HandledAttribute> attributes : attributesByTable.values()) {
+			for (HandledAttribute attribute : attributes) {
+				byAttribute.putIfAbsent(attribute.attribute(), attribute);
+			}
+		}
+		_byAttribute = byAttribute;
 	}
 
 	private static void index(Map<MetaObject, List<HandledAttribute>> attributesByTable, TLStructuredTypePart part) {
@@ -111,6 +122,25 @@ public class ChangeHandledAttributes {
 	 */
 	public List<HandledAttribute> getAttributes(MetaObject table) {
 		return _attributesByTable.getOrDefault(table, Collections.emptyList());
+	}
+
+	/**
+	 * The attributes of the given type that have {@link TLChangeHandler}s.
+	 *
+	 * @param type
+	 *        The type of an object.
+	 * @return The attributes with handlers, each with one of its {@link HandledAttribute#locator()
+	 *         locators}. Empty if there are none.
+	 */
+	public List<HandledAttribute> getAttributes(TLStructuredType type) {
+		List<HandledAttribute> result = new ArrayList<>();
+		for (TLStructuredTypePart part : type.getAllParts()) {
+			HandledAttribute attribute = _byAttribute.get(part);
+			if (attribute != null) {
+				result.add(attribute);
+			}
+		}
+		return result;
 	}
 
 	/**

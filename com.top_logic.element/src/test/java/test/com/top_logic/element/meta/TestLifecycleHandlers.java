@@ -329,6 +329,88 @@ public class TestLifecycleHandlers extends TestWithModelExtension {
 		assertEquals(3, RECORDS.size());
 	}
 
+	public void testEarlyRun() {
+		TLObject sub;
+		try (Transaction tx = beginTX()) {
+			sub = newObject(SUB);
+			_kb.runModificationListeners();
+			assertCalls(new Call(CREATED, BASE_TAG, sub), new Call(CREATED, SUB_TAG, sub));
+			assertEquals(INIT_TAG + "," + BASE_TAG + "," + SUB_TAG, sub.tValueByName(LOG));
+
+			sub.tUpdateByName(WATCHED, "x");
+			tx.commit();
+		}
+		try {
+			// Neither initialized nor reported as created again, but as changed.
+			assertCalls(new Call(CHANGED_TAG, WATCHED, sub));
+			assertEquals(INIT_TAG + "," + BASE_TAG + "," + SUB_TAG, sub.tValueByName(LOG));
+		} finally {
+			delete(sub);
+		}
+	}
+
+	public void testCreatedAfterEarlyRun() {
+		TLObject first;
+		TLObject second;
+		try (Transaction tx = beginTX()) {
+			first = newObject(BASE);
+			_kb.runModificationListeners();
+			assertCalls(new Call(CREATED, BASE_TAG, first));
+
+			second = newObject(BASE);
+			tx.commit();
+		}
+		try {
+			assertCalls(new Call(CREATED, BASE_TAG, second));
+			assertEquals(INIT_TAG + "," + BASE_TAG, first.tValueByName(LOG));
+			assertEquals(INIT_TAG + "," + BASE_TAG, second.tValueByName(LOG));
+		} finally {
+			delete(first, second);
+		}
+	}
+
+	/**
+	 * The handlers were informed about the creation, therefore they must also be informed about the
+	 * deletion.
+	 */
+	public void testDeletingAfterEarlyRun() {
+		TLObject base;
+		try (Transaction tx = beginTX()) {
+			base = newObject(BASE);
+			_kb.runModificationListeners();
+			assertCalls(new Call(CREATED, BASE_TAG, base));
+
+			base.tDelete();
+			assertCalls(new Call(DELETING, BASE_TAG, base));
+			tx.commit();
+		}
+		assertCalls();
+		assertFalse(base.tValid());
+		assertEquals(1, RECORDS.size());
+		assertEquals(DELETED + ":" + BASE_TAG + ":" + INIT_TAG + "," + BASE_TAG, RECORDS.get(0).tValueByName(LOG));
+	}
+
+	public void testObjectsCreatedByHandlerNotReportedAfterEarlyRun() {
+		List<TLObject> created = new ArrayList<>();
+		ACTION = object -> created.add(newObject(BASE));
+		TLObject base;
+		try (Transaction tx = beginTX()) {
+			base = newObject(BASE);
+			_kb.runModificationListeners();
+			// Let the commit call the listeners again.
+			base.tUpdateByName(LOG, "x");
+			tx.commit();
+		}
+		ACTION = null;
+		try {
+			assertCalls(new Call(CREATED, BASE_TAG, base));
+			assertEquals(1, created.size());
+			assertNull(created.get(0).tValueByName(LOG));
+		} finally {
+			delete(base, created.get(0));
+		}
+	}
+
 	public void testDeleteInModificationReportedAgain() {
 		TLObject first = create(BASE);
 		TLObject second = create(BASE);

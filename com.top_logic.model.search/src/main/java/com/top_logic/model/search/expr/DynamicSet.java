@@ -49,6 +49,11 @@ public class DynamicSet extends GenericMethodWithSecurity {
 	}
 
 	@Override
+	public SideEffect getSideEffect() {
+		return SideEffect.DATABASE;
+	}
+
+	@Override
 	protected Object eval(Object[] arguments, EvalContext definitions) {
 		TLObject obj = asTLObjectNonNull(arguments[0]);
 		TLStructuredTypePart part = asTypePart(getArguments()[1], arguments[1]);

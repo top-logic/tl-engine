@@ -1168,6 +1168,27 @@ public class TestAdaptiveDetailElement extends BasicTestCase {
 	}
 
 	/**
+	 * Tests that a detail disposed while its page is being displayed again - the list drops the
+	 * selection on being attached - does not come back.
+	 */
+	public void testSelectionDroppedWhileDisplayedAgain() throws Exception {
+		Coverable page = new Coverable(DetailDisplay.SPLIT, DisplayClass.COMPACT);
+		page._selection.set("a");
+		ReactControl detail = page._control.visibleChildren().get(0);
+
+		page._control.detach();
+		// Runs only now, since a list that is displayed already tells a listener at once.
+		page._list.addAttachListener(() -> page._selection.set(null));
+		page._control.attach();
+
+		assertSame(page._list, page._control.visibleChildren().get(0));
+		assertTrue(detail.isDisposed());
+		assertFalse("A disposed detail is not displayed again.", detail.isAttached());
+		assertTrue(page._list.isAttached());
+		page._control.cleanupTree();
+	}
+
+	/**
 	 * Tests that the detail of an object that a channel selects at the moment the page is displayed is
 	 * built after all channels of the view have their current value.
 	 */

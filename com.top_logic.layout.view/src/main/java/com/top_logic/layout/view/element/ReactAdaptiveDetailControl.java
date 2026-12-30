@@ -35,7 +35,6 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewUnitControl;
 import com.top_logic.layout.view.channel.DeletedObjects;
 import com.top_logic.layout.view.channel.DirtyChannel;
-import com.top_logic.layout.view.channel.ObservingChannels;
 import com.top_logic.layout.view.channel.VetoForwarder;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.CommandScope;
@@ -238,14 +237,6 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 	/** The display class the current presentation was built for, {@code null} before the first one. */
 	private DisplayClass _shownClass;
 
-	/**
-	 * Whether this control waits for its display to catch up with the display class and the selection:
-	 * from the moment it is hidden until it is displayed again and the channels have their current
-	 * values. Not set before the first display: whoever reveals an object in a page not rendered yet
-	 * finds its detail.
-	 */
-	private boolean _suspended;
-
 	/** The value of {@link #SUBJECT}, sent from the first change on. */
 	private int _subject;
 
@@ -335,7 +326,7 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 		}
 
 		_displayListener = (sender, oldValue, newValue) -> {
-			if (isAttached() && !_suspended) {
+			if (isAttached() && !isDisplayPending()) {
 				renderPresentation();
 			}
 		};
@@ -379,23 +370,13 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 		renderPresentation();
 	}
 
-	@Override
-	protected void onAttach() {
-		_suspended = true;
-		super.onAttach();
-	}
-
 	/**
 	 * Catches up with what happened while this control was not displayed, before its content is
 	 * displayed.
-	 *
-	 * @implNote Not in {@link #onAttach()}: where this control is the outermost one of a view, the
-	 *           channels of the view get their current values in attach listeners of this control, see
-	 *           {@link ObservingChannels}.
 	 */
 	@Override
-	protected void propagateAttach() {
-		_suspended = false;
+	protected void beforeContentDisplayed() {
+		super.beforeContentDisplayed();
 		if (isOutdated()) {
 			renderPresentation();
 		} else {
@@ -405,12 +386,10 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 			updateBar();
 		}
 		_named.attach(_context.getModelScope());
-		super.propagateAttach();
 	}
 
 	@Override
 	protected void onDetach() {
-		_suspended = true;
 		_named.detach();
 		super.onDetach();
 	}
@@ -513,7 +492,7 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 	}
 
 	private void onSelectionChanged() {
-		if (_suspended) {
+		if (isDisplayPending()) {
 			return;
 		}
 		// A displayed detail reacts to the channel itself. Only COMPACT toggles selector vs. detail,

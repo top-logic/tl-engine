@@ -12,7 +12,6 @@ import com.top_logic.layout.responsive.DisplayClassModel;
 import com.top_logic.layout.responsive.DisplayClassModel.DisplayClassListener;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
-import com.top_logic.layout.view.channel.ObservingChannels;
 
 /**
  * Server-side control of {@link DisplaySwitchElement}: shows the content of the window's current
@@ -60,9 +59,6 @@ public class ReactDisplaySwitchControl extends ReactContentSwapControl {
 	/** The display class whose content is shown, {@code null} before the first build. */
 	private DisplayClass _shownClass;
 
-	/** Whether this control is displayed and the channels of its view have their current values. */
-	private boolean _displayed;
-
 	/**
 	 * Creates a new {@link ReactDisplaySwitchControl}.
 	 *
@@ -80,7 +76,7 @@ public class ReactDisplaySwitchControl extends ReactContentSwapControl {
 		_displayModel = context.getDisplayClassModel();
 
 		DisplayClassListener displayListener = (sender, oldValue, newValue) -> {
-			if (_displayed) {
+			if (isAttached() && !isDisplayPending()) {
 				renderActive();
 			}
 		};
@@ -91,24 +87,12 @@ public class ReactDisplaySwitchControl extends ReactContentSwapControl {
 	}
 
 	/**
-	 * Swaps the content if the display class changed while this control was not displayed, before the
-	 * content is displayed.
-	 *
-	 * @implNote Not in {@link #onAttach()}: where this control is the outermost one of a view, the
-	 *           channels of the view get their current values in attach listeners of this control, see
-	 *           {@link ObservingChannels}.
+	 * Swaps the content if the display class changed while this control was not displayed.
 	 */
 	@Override
-	protected void propagateAttach() {
-		_displayed = true;
+	protected void beforeContentDisplayed() {
+		super.beforeContentDisplayed();
 		renderActive();
-		super.propagateAttach();
-	}
-
-	@Override
-	protected void onDetach() {
-		_displayed = false;
-		super.onDetach();
 	}
 
 	private void renderActive() {

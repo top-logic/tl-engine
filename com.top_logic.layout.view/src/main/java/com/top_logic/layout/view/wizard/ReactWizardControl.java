@@ -56,6 +56,12 @@ import com.top_logic.util.Resources;
  * </p>
  *
  * <p>
+ * While the page of the wizard is covered by another one, no step is built. The sequence follows its
+ * channels nevertheless, so that whoever moves the wizard finds the steps there are; the content of
+ * the step it arrives at is built when the wizard is displayed again.
+ * </p>
+ *
+ * <p>
  * The client addresses a step by a string, because a step key is any object. The control assigns
  * each key such an identifier once and keeps both directions of the mapping, so that the identifier
  * a step is published under is the one a click on it comes back with. An identifier stays assigned
@@ -350,6 +356,10 @@ public class ReactWizardControl extends ReactControl implements ChildRevealer {
 			// and updates itself.
 			return;
 		}
+		if (!sameStep && isDisplayPending()) {
+			dropContent();
+			return;
+		}
 		int previousIndex = _activeIndex;
 		_activeIndex = index;
 		_activeKey = key;
@@ -382,6 +392,21 @@ public class ReactWizardControl extends ReactControl implements ChildRevealer {
 		if (previous != null && previous != content) {
 			ContentControls.retire(previous);
 		}
+	}
+
+	/**
+	 * Disposes the content of the step displayed last, which the wizard has left while it is not
+	 * displayed: the content does not hear of a step it does not belong to.
+	 */
+	private void dropContent() {
+		if (_content == null) {
+			return;
+		}
+		ReactControl previous = _content;
+		_content = null;
+		_activeKey = null;
+		putState(ACTIVE_CHILD, null);
+		ContentControls.retire(previous);
 	}
 
 	/**
@@ -447,8 +472,10 @@ public class ReactWizardControl extends ReactControl implements ChildRevealer {
 	 * </p>
 	 */
 	private void updatePassage() {
-		boolean passing = !_disposed && isAttached() && _activeIndex >= 0 && _activeIndex < _steps.size()
-			&& _steps.get(_activeIndex).passThrough();
+		// A step the wizard moved to while it was covered is displayed in a moment.
+		int index = isDisplayPending() ? _scope.currentIndex() : _activeIndex;
+		boolean passing = !_disposed && isAttached() && index >= 0 && index < _steps.size()
+			&& _steps.get(index).passThrough();
 		if (passing) {
 			if (_passage == null && _routes != null) {
 				_passage = _routes.beginNavigation();
@@ -632,6 +659,15 @@ public class ReactWizardControl extends ReactControl implements ChildRevealer {
 	protected void onAttach() {
 		super.onAttach();
 		updatePassage();
+	}
+
+	/**
+	 * Displays the step the wizard moved to while it was not displayed.
+	 */
+	@Override
+	protected void beforeContentDisplayed() {
+		super.beforeContentDisplayed();
+		displayCurrentStep();
 	}
 
 	@Override

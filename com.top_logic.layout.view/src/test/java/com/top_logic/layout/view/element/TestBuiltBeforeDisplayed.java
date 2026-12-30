@@ -65,6 +65,8 @@ public class TestBuiltBeforeDisplayed extends AbstractModelAccessTest {
 
 	private static final String NEW_NAME = "Screw";
 
+	private static final String ROW_COMMAND = "Dispatch";
+
 	/** A tab bar whose second tab shows the given content for the selected object. */
 	private static final String VIEW = """
 		<view>
@@ -179,6 +181,36 @@ public class TestBuiltBeforeDisplayed extends AbstractModelAccessTest {
 
 		_tabs.selectTab(SECOND_TAB);
 		assertDisplayed(NEW_NAME, OLD_NAME);
+	}
+
+	/**
+	 * A command of a row is offered by a rule reading another object than the row, which the table
+	 * does not observe.
+	 */
+	public void testRowCommand() throws Exception {
+		show(VIEW.formatted("""
+			<table types="PART" activate-as="part">
+				<inputs><input channel="selected"/></inputs>
+				<rows>[$selected]</rows>
+				<columns><column attribute="name"/></columns>
+				<row-commands>
+					<command class="com.top_logic.layout.view.command.GenericViewCommand">
+						<label><en>COMMAND</en></label>
+						<executability>
+							<visible-if expr="$part.referers(`ORDER#mainPart`).filter(o -&gt; $o.get(`ORDER#name`) == 'released').size() &gt; 0"/>
+						</executability>
+					</command>
+				</row-commands>
+			</table>
+			""".replace("PART", PART_TYPE).replace("ORDER", ORDER_TYPE).replace("COMMAND", ROW_COMMAND)));
+		_tabs.selectTab(FIRST_TAB);
+
+		_selected.set(_part);
+		commit(_order, NAME, "released");
+		_scope.synthesizeModelEvents();
+
+		_tabs.selectTab(SECOND_TAB);
+		assertDisplayed(ROW_COMMAND, NEW_NAME);
 	}
 
 	/** Displays the given content first after the name of the {@link #_part} was edited. */

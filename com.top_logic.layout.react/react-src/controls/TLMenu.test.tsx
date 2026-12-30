@@ -483,3 +483,36 @@ describe('the description of an entry', () => {
     expect(row('System').querySelector('.tl-menu__description')!.textContent).toBe('Follows the system · Light');
   });
 });
+
+describe('closing the menu', () => {
+  /** Opens the menu from a focused trigger, which `focus` is observed on. */
+  async function openFromTrigger() {
+    const trigger = document.createElement('button');
+    document.body.appendChild(trigger);
+    trigger.focus();
+    await mountMenu();
+    expect(surface()!.contains(document.activeElement)).toBe(true);
+    return { trigger, focus: vi.spyOn(trigger, 'focus') };
+  }
+
+  // The command chosen may have moved the trigger, e.g. with its list entry to another group: what the user sees stays.
+  it('gives the focus back to the trigger without scrolling after a choice', async () => {
+    const { trigger, focus } = await openFromTrigger();
+    click(row('Log out'));
+    await vi.waitFor(() => expect(commands()).toEqual(['selectItem']));
+    patch({ open: false });
+    await act(async () => {});
+    expect(document.activeElement).toBe(trigger);
+    expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
+  });
+
+  it('gives the focus back to the trigger without scrolling after Escape', async () => {
+    const { trigger, focus } = await openFromTrigger();
+    key('Escape');
+    await vi.waitFor(() => expect(commands()).toEqual(['close']));
+    patch({ open: false });
+    await act(async () => {});
+    expect(document.activeElement).toBe(trigger);
+    expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
+  });
+});

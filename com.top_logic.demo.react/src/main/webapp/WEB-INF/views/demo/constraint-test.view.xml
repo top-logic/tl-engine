@@ -94,6 +94,7 @@
 						<column
 							attribute="name"
 							sort="ASC"
+							width="200"
 						/>
 						<column attribute="deletionProtected"/>
 						<column attribute="uniqueName"/>

@@ -267,6 +267,7 @@ A `<table>` and a `<tree>` open a row / node on a **double-click**, and on **Ent
 - The button shows the command's `<image>`, else a neutral icon (`Icons.TABLE_ROW_COMMAND`), and the command's label as tooltip.
 - The columns stand in the order of the configuration, in front of the activation button, which is always the last column. The row commands are offered with `activation-button="false"` and without `<on-activate>` as well.
 - The columns are no data: they are neither offered by the column selection nor [exported](#exporting-a-table-to-excel-export).
+- When a command removes its row, the focus goes to the table, whose arrow keys continue among the remaining rows. After a question answered with "No", it is back on the button, and the table keeps its scroll position.
 - A menu of commands opened from the row is what `<data-list>` offers with its own `<row-commands>`; a table offers one button per command.
 - Demo in `com.top_logic.demo.react`: *Attributes → Table* (`attributes.view.xml`) counts an active object up (disabled with a reason for an inactive one) and resets the amount after a confirmation (hidden for an amount of zero).
 

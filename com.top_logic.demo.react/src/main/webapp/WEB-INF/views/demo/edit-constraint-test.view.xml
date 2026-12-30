@@ -31,7 +31,7 @@
 					<tab id="items">
 						<label>
 							<en>Items</en>
-							<de>Positionen</de>
+							<de>Einträge</de>
 						</label>
 						<attribute-table attribute="items">
 							<columns>

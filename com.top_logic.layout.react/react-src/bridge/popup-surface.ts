@@ -208,7 +208,7 @@ function useFocusToAnchor(open: boolean, anchor: PopoverAnchor | null, surfaceRe
         const focused = document.activeElement;
         const lost = focused === null || focused === document.body || surfaceRef.current?.contains(focused) === true;
         if (element.isConnected && lost) {
-          element.focus();
+          element.focus({ preventScroll: true });
         }
       });
     };

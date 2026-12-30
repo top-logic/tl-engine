@@ -766,7 +766,8 @@ public class ViewCommandModel implements ChannelCommandModel {
 	 * A gesture activating an object is no explicit request for the command: the user may just pick
 	 * the object. An input the rules hide or disable the command for therefore activates nothing,
 	 * without a refusal. An input the rules accept runs the command as {@link #execute(Object)}
-	 * does, including the check for unsaved changes.
+	 * does, including the check for unsaved changes. A user who has answered the question about them
+	 * has decided to go on, and is told the reason if the command is refused then.
 	 * </p>
 	 *
 	 * @param input
@@ -779,7 +780,7 @@ public class ViewCommandModel implements ChannelCommandModel {
 			return;
 		}
 
-		run(input, Map.of(), () -> activate(input));
+		run(input, Map.of(), () -> execute(input));
 	}
 
 	/**
@@ -802,7 +803,9 @@ public class ViewCommandModel implements ChannelCommandModel {
 	}
 
 	/**
-	 * Runs the command with arguments its rules accepted.
+	 * Runs the command with arguments its rules accepted. The arguments carry the rules, so that a
+	 * chain asking the user can check them again after the answer, see
+	 * {@link ActionArguments#executability()}.
 	 *
 	 * @param input
 	 *        See {@link #execute(Object, Map)}.
@@ -810,7 +813,8 @@ public class ViewCommandModel implements ChannelCommandModel {
 	 *        See {@link #execute(Object, Map)}.
 	 */
 	protected void runCommand(Object input, Map<String, ?> parameterValues) {
-		_command.execute(_context, arguments(input, parameterValues));
+		ActionArguments arguments = arguments(input, parameterValues);
+		_command.execute(_context, arguments.withRules(() -> _executability.getRule().isExecutableFor(arguments)));
 	}
 
 	/**

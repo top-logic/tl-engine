@@ -124,6 +124,7 @@
 								<en>Delete</en>
 								<de>Löschen</de>
 							</label>
+							<confirm expr="if($selected.size() == 1, #('Delete {0}?'@en, '{0} löschen?'@de).fill($selected.singleElement()), #('Delete the selected objects ({0})?'@en, 'Ausgewählte Objekte löschen ({0})?'@de).fill($selected.size()))"/>
 							<delete-object/>
 							<write-channel name="selected"
 								clear="true"
@@ -585,6 +586,7 @@
 											<en>Delete</en>
 											<de>Löschen</de>
 										</label>
+										<confirm expr="#('Delete {0}?'@en, '{0} löschen?'@de).fill($selectedSingle)"/>
 										<delete-object/>
 										<write-channel name="selected"
 											clear="true"

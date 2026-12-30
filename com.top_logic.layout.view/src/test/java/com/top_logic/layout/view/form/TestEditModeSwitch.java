@@ -275,6 +275,50 @@ public class TestEditModeSwitch extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * Leaving the page of an edited form without input ends the edit session, and displaying the page
+	 * again begins another one: only the content for the new session is built.
+	 */
+	public void testPageCoveredWhileEditing() throws Exception {
+		display();
+		assertTrue(_form.enterEditMode());
+		BUILT.clear();
+
+		_form.detach();
+		assertFalse(_form.isEditMode());
+		assertBuilt();
+
+		_form.attach();
+		assertTrue(_form.isEditMode());
+		assertBuilt(new Built(true, _plan, true));
+		assertEditContent("plan", "alpha", "beta");
+		enter("renamed", "changed");
+		_form.executeSave();
+		assertViewContent("renamed", "changed", "beta");
+		assertNoErrorLogged();
+	}
+
+	/**
+	 * Unsaved input is kept with its content while the page is covered, and is saved afterwards.
+	 */
+	public void testPageCoveredWithUnsavedInput() throws Exception {
+		display();
+		assertTrue(_form.enterEditMode());
+		enter("renamed", "changed");
+		BUILT.clear();
+
+		_form.detach();
+		assertTrue(_form.isDirty());
+		_form.attach();
+
+		assertBuilt();
+		assertEditContent("renamed", "changed", "beta");
+		_form.executeSave();
+		assertViewContent("renamed", "changed", "beta");
+		assertEquals(List.of("changed", "beta"), storedTrips());
+		assertNoErrorLogged();
+	}
+
+	/**
 	 * Another object arriving during the edit ends the edit; the content for viewing is built for
 	 * that object only.
 	 */
@@ -338,10 +382,15 @@ public class TestEditModeSwitch extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * The object is deleted during the edit, and the form is hidden before the event arrives.
+	 * The object is deleted during the edit, and the form is hidden before the event arrives. The
+	 * content for viewing is built when the form is displayed again.
 	 */
 	public void testObjectDeletedBeforeDetach() throws Exception {
-		assertDeleted(() -> _form.detach());
+		assertDeleted(() -> {
+			_form.detach();
+			assertBuilt();
+			_form.attach();
+		});
 	}
 
 	/**

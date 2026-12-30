@@ -98,6 +98,9 @@ die Zeilen oben. Der Baum füllt (`tl-fill`, `layout.css`): er ist so hoch wie d
 rollt in sich, so steht der waagerechte Rollbalken am unteren Rand des sichtbaren Bereichs; in einem Fließbereich ist
 er so hoch wie seine Knoten. Ziehen und Ablegen zeichnet `drag.css` (`drag.contract.md`), den Cursor-Ring `base.css`.
 
+`tl-tree` verankert seine Rollposition nicht an einem Knoten (`overflow-anchor: none`): der Browser rollte sonst dem
+obersten sichtbaren Knoten nach, wenn der einen anderen Platz bekommt.
+
 ## Attribute
 
 | Attribut | Wann |

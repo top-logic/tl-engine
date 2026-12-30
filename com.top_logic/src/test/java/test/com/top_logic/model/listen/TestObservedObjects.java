@@ -400,6 +400,40 @@ public class TestObservedObjects extends AbstractDBKnowledgeBaseTest {
 	}
 
 	/**
+	 * Tests that a display computing itself anew does so for a change nobody reported: one stored
+	 * before the observation begins, and one stored while it is suspended. Where nothing was stored
+	 * since the display was computed, attaching computes nothing.
+	 */
+	public void testMissedChangeRefreshesTheDisplay() throws Exception {
+		BObj b1 = create("b1");
+		int[] refreshed = { 0 };
+		ObservedObjects observed = new ObservedObjects(() -> refreshed[0]++);
+		observed.observe(List.of(b1));
+		observed.attach(_scope);
+		assertEquals("The display was just computed.", 0, refreshed[0]);
+
+		change(b1, "reported");
+		assertEquals(1, refreshed[0]);
+
+		observed.detach();
+		observed.attach(_scope);
+		assertEquals("Nothing was stored while the observation was suspended.", 1, refreshed[0]);
+
+		observed.detach();
+		change(b1, "while suspended");
+		assertEquals("A suspended observation reports nothing.", 1, refreshed[0]);
+		observed.attach(_scope);
+		assertEquals(2, refreshed[0]);
+
+		ObservedObjects late = new ObservedObjects(() -> refreshed[0]++);
+		late.observe(List.of(b1));
+		change(b1, "before the first attach");
+		assertEquals("Only the attached observation hears it.", 3, refreshed[0]);
+		late.attach(_scope);
+		assertEquals(4, refreshed[0]);
+	}
+
+	/**
 	 * Creates a committed {@link BObj} with the given name, and delivers the pending events, so
 	 * that the creation itself is not among the changes a later observation reports.
 	 */

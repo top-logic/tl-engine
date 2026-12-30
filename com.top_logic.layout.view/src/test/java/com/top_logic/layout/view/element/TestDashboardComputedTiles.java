@@ -184,6 +184,34 @@ public class TestDashboardComputedTiles extends BasicTestCase {
 	}
 
 	/**
+	 * The width, the row span and the name of a tile follow an input written between building and
+	 * displaying the dashboard, though the objects are the same.
+	 */
+	public void testInputChangedBeforeDisplay() throws Exception {
+		_names.set(null);
+		ReactDashboardControl dashboard = createView(_context, """
+			<view>
+				<dashboard id="%s">
+					<tiles id="%s" inputs="%s" items='["a"]'
+						label='if($%s == null, "before", "after")'
+						row-span="if($%s == null, 1, 2)"
+						width='if($%s == null, "quarter", "full")'
+					>
+						<text input="element"/>
+					</tiles>
+				</dashboard>
+			</view>
+			""".formatted(DASHBOARD, OBJECTS, NAMES, NAMES, NAMES, NAMES));
+		_names.set("changed");
+		dashboard.attach();
+
+		Map<?, ?> tile = tile(dashboard, tileId("a"));
+		assertEquals("after", tile.get(TILE_LABEL));
+		assertEquals(2, ((Number) tile.get(TILE_ROW_SPAN)).intValue());
+		assertEquals(TileWidth.FULL.getExternalName(), tile.get(TILE_WIDTH));
+	}
+
+	/**
 	 * The stored order of the user comes first, stored ids without a tile are skipped, the other
 	 * tiles follow in the order of their declaration, and a tile of a new object is placed behind
 	 * the stored ones.
@@ -437,7 +465,7 @@ public class TestDashboardComputedTiles extends BasicTestCase {
 	 */
 	private static ReactDashboardControl createDashboard(ViewContext context, String tilesAttributes,
 			String commandAttributes) {
-		String view = """
+		return createView(context, """
 			<view>
 				<dashboard id="%s">
 					<tile id="%s" label="class.com.top_logic.layout.view.element.I18NConstants.UNNAMED_TILE" width="half">
@@ -468,7 +496,13 @@ public class TestDashboardComputedTiles extends BasicTestCase {
 			ELEMENT_AS, BIG, ELEMENT_AS, BIG, tilesAttributes,
 			GenericViewCommand.class.getName(), commandAttributes,
 			DisabledIf.Config.TAG_NAME, ELEMENT_AS, LOCKED, LOCKED_REASON,
-			ArgumentsProbe.class.getName(), LAST);
+			ArgumentsProbe.class.getName(), LAST));
+	}
+
+	/**
+	 * Creates the dashboard of the given view.
+	 */
+	private static ReactDashboardControl createView(ViewContext context, String view) {
 		try {
 			ViewElement.Config config =
 				ViewLoader.parseConfig(List.of(CharacterContents.newContent(view, INLINE_VIEW)));

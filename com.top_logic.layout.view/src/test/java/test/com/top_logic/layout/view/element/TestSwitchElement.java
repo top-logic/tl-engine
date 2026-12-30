@@ -143,6 +143,32 @@ public class TestSwitchElement extends BasicTestCase {
 			first, discarded.getCurrentObject());
 	}
 
+	/**
+	 * Tests that a form in a switch whose page is covered does not hear a value it is not built for -
+	 * one that is no object at all, here -, and that the form needed is built when the page is
+	 * displayed again.
+	 */
+	public void testCoveredContentMissesTheNewValue() throws Exception {
+		DefaultViewChannel value = new DefaultViewChannel("value");
+		TLObject first = TLModelUtil.findType("tl.model:TLClass");
+		TLObject second = TLModelUtil.findType("tl.model:TLEnumeration");
+		value.set(first);
+		ReactControl control = createSwitch("test-switch-rebuild-form.xml", value);
+		control.attach();
+		FormControl covered = shownForm(control);
+
+		control.detach();
+		value.set("no object");
+		assertSame(first, covered.getCurrentObject());
+		assertTrue("The form is given up.", covered.isDisposed());
+		value.set(second);
+		assertEquals("Nothing is built while the page is covered.", List.of(), control.visibleChildren());
+
+		control.attach();
+		assertSame(second, shownForm(control).getCurrentObject());
+		control.cleanupTree();
+	}
+
 	private static FormControl shownForm(ReactControl switchControl) {
 		List<ReactControl> shown = switchControl.visibleChildren();
 		assertEquals("The switch shows exactly its content.", 1, shown.size());

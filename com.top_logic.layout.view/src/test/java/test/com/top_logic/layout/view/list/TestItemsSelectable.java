@@ -216,6 +216,39 @@ public class TestItemsSelectable extends AbstractSelectableTest {
 		}
 	}
 
+	/** An input written between building and displaying the element locks an item of the same objects. */
+	public void testInputChangedBeforeDisplay() throws Exception {
+		ReactLayoutControl list = (ReactLayoutControl) createdControl(LIST.formatted(BOUND, ""));
+		ReactControl grid = createdControl(GRID.formatted(BOUND));
+		for (Items items : List.of(new Items(list, (ReactLayoutControl) list.getChildren().get(0)),
+			new Items(grid, grid))) {
+			_locked.set(null);
+			_selected.set(B);
+			assertEquals(List.of(1), items.selected());
+			_locked.set(B);
+			items.control().attach();
+			assertNull(_selected.get());
+			assertEquals(List.of(), items.selected());
+			assertEquals(List.of(1), items.locked());
+			items.control().detach();
+		}
+	}
+
+	/** The columns of a grid follow an input written between building and displaying it. */
+	public void testColumnsFollowInputChangedBeforeDisplay() throws Exception {
+		ReactControl grid = createdControl("""
+			<view>
+				<data-grid column='"x"' columns='["x", $locked]' inputs="locked" items='["a"]'>
+					<card><text input="element"/></card>
+				</data-grid>
+			</view>
+			""");
+		_locked.set("y");
+		grid.attach();
+		List<?> columns = (List<?>) new Items(grid, grid).state().get(ReactDataGridControl.COLUMNS);
+		assertEquals("y", ((Map<?, ?>) columns.get(1)).get(ReactDataGridControl.COLUMN_LABEL));
+	}
+
 	/** An input change takes only the locked item out of several, and keeps foreign objects. */
 	public void testInputChangeMulti() throws Exception {
 		for (Factory view : bound(MULTI)) {

@@ -451,6 +451,7 @@
 			</fields>
 		</inset>
 		<table id="table"
+			row-key="$row.get(`tl.changelog:ChangeSet#revision`).get(`tl.core:Revision#revision`)"
 			types="tl.changelog:ChangeSet"
 		>
 			<inputs>

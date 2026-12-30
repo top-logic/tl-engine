@@ -5,6 +5,9 @@
  */
 package com.top_logic.ai.chat.layout;
 
+import java.util.EnumSet;
+import java.util.List;
+
 import junit.framework.Test;
 import junit.framework.TestSuite;
 
@@ -14,10 +17,14 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.ai.chat.history.ChatHistoryService;
+import com.top_logic.basic.Logger.LogEntry;
+import com.top_logic.basic.logging.Level;
+import com.top_logic.basic.tools.CollectingLogListener;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
+import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -35,6 +42,10 @@ public class TestForgetDeletedSession extends BasicTestCase {
 
 	/** Made once: no test here changes the account. */
 	private static Person owner;
+
+	private static final String EFFORT = "high";
+
+	private TLObject _open;
 
 	@Override
 	protected void setUp() throws Exception {
@@ -75,6 +86,58 @@ public class TestForgetDeletedSession extends BasicTestCase {
 		ConversationRuntimes.deleted(idOf(other));
 
 		assertSame("The open chat keeps its runtime.", runtime, ConversationRuntimes.find(idOf(open)));
+	}
+
+	/** A window that is left after its chat was deleted, e.g. in another one, stores nothing and reports nothing. */
+	public void testTheSettingsOfTheDeletedChatAreDropped() throws Exception {
+		ConversationRuntime runtime = openChatWithSettings();
+		TLObject session = _open;
+		ChatHistoryService.deleteSession(session);
+		HistoryUtils.updateSessionRevision();
+		assertFalse(session.tValid());
+
+		assertPersistsSilently(runtime);
+	}
+
+	/** The same while the interaction of the window still sees the chat. */
+	public void testTheSettingsOfAChatDeletedMeanwhileAreDropped() throws Exception {
+		ConversationRuntime runtime = openChatWithSettings();
+		TLObject session = _open;
+		ChatHistoryService.deleteSession(session);
+		assertTrue("Precondition: the deletion is not visible yet.", session.tValid());
+
+		assertPersistsSilently(runtime);
+	}
+
+	/** The counter check: the settings of an existing chat are stored. */
+	public void testTheSettingsOfAnExistingChatAreStored() throws Exception {
+		ConversationRuntime runtime = openChatWithSettings();
+
+		assertPersistsSilently(runtime);
+		HistoryUtils.updateSessionRevision();
+
+		assertEquals(EFFORT, ((AgentSession) _open).getLastEffort());
+	}
+
+	/** Opens a new chat as a window does, and changes a setting that is not stored yet. */
+	private ConversationRuntime openChatWithSettings() {
+		_open = ChatHistoryService.createSession("Offener Chat", owner);
+		HistoryUtils.updateSessionRevision();
+		ConversationRuntime runtime = ConversationRuntimes.of(idOf(_open));
+		runtime.chatState(owner).setEffort(EFFORT);
+		return runtime;
+	}
+
+	private static void assertPersistsSilently(ConversationRuntime runtime) {
+		assertNotNull("Precondition: there are settings to store.", runtime.loadedChatState());
+		CollectingLogListener log =
+			new CollectingLogListener(EnumSet.of(Level.WARN, Level.ERROR, Level.FATAL), true);
+		try {
+			runtime.persistSettings(owner);
+		} finally {
+			log.deactivate();
+		}
+		assertEquals(List.of(), log.getLogEntries().stream().map(LogEntry::getMessage).toList());
 	}
 
 	private static String idOf(TLObject session) {

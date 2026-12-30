@@ -39,6 +39,12 @@ import com.top_logic.model.TLObject;
  * </p>
  *
  * <p>
+ * A change that happens while detached reaches no listener. A display that computes itself anew from
+ * the observed objects hands over {@link #ObservedObjects(Runnable) what does so}: it also runs when
+ * the observation begins after such a change may have happened.
+ * </p>
+ *
+ * <p>
  * Objects are held by their identity ({@link TLObject#tId()}), so that a set listing the same object
  * twice registers a single listener. An object without an identity is named by no
  * {@link ModelChangeEvent} and therefore skipped.
@@ -49,6 +55,12 @@ import com.top_logic.model.TLObject;
 public class ObservedObjects {
 
 	private final ModelListener _listener;
+
+	/** Computes the display anew, {@code null} for a listener that is handed the changes only. */
+	private final Runnable _refresh;
+
+	/** The state of the objects the display was computed from. */
+	private final SeenRevision _displayed = new SeenRevision();
 
 	/**
 	 * The observed objects by their identity, in the order they were given.
@@ -73,6 +85,26 @@ public class ObservedObjects {
 	 */
 	public ObservedObjects(ModelListener listener) {
 		_listener = listener;
+		_refresh = null;
+	}
+
+	/**
+	 * Creates an {@link ObservedObjects} for a display that needs no details about a change.
+	 *
+	 * @param refresh
+	 *        Computes the display anew from the observed objects. Runs after each change of one of
+	 *        them, and when {@link #attach(ModelScope) attaching} if objects were
+	 *        {@link SeenRevision#isOutdated() stored} since the display was computed last, that is
+	 *        since the last call or since {@link #observe(Collection)}.
+	 */
+	public ObservedObjects(Runnable refresh) {
+		_listener = event -> refresh();
+		_refresh = refresh;
+	}
+
+	private void refresh() {
+		_displayed.update();
+		_refresh.run();
 	}
 
 	/**
@@ -81,6 +113,11 @@ public class ObservedObjects {
 	 *
 	 * <p>
 	 * Idempotent: attaching again while attached changes nothing.
+	 * </p>
+	 *
+	 * <p>
+	 * Computes the display anew if the observed objects may have changed unseen, see
+	 * {@link #ObservedObjects(Runnable)}.
 	 * </p>
 	 *
 	 * @param scope
@@ -98,6 +135,9 @@ public class ObservedObjects {
 			for (Map.Entry<ObjectKey, TLObject> entry : _observed.entrySet()) {
 				register(entry.getKey(), entry.getValue());
 			}
+		}
+		if (_refresh != null && _displayed.isOutdated()) {
+			refresh();
 		}
 	}
 
@@ -166,6 +206,7 @@ public class ObservedObjects {
 
 		_observed.clear();
 		_observed.putAll(observed);
+		_displayed.update();
 	}
 
 	private void register(ObjectKey key, TLObject object) {

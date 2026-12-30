@@ -55,6 +55,7 @@ import com.top_logic.layout.view.form.RowEditPolicy;
 import com.top_logic.layout.view.form.RowPlace;
 import com.top_logic.layout.view.form.RowSetBinding;
 import com.top_logic.layout.view.form.RowSetTableControl;
+import com.top_logic.layout.view.model.DisplayedInputs;
 import com.top_logic.layout.view.model.ObservedTypes;
 import com.top_logic.layout.view.model.RowSourceObserver;
 import com.top_logic.layout.view.model.TableSelectionBinding;
@@ -456,13 +457,15 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 	@Override
 	public IReactControl createControl(ViewContext context) {
 		List<ViewChannel> inputChannels = ChannelInputs.resolve(context, _config.getInputs());
+		InputRoles roles = inputRoles(context, inputChannels);
+		DisplayedInputs displayedInputs = DisplayedInputs.of(inputChannels, roles.columnOnly());
 		Object[] inputValues = ChannelInputs.arguments(inputChannels);
 		RowsResult initialRows = executeRows(_rowsExecutor, inputValues);
 		Collection<?> rows = initialRows.rows();
 		RowTypes types = types(inputValues);
 
 		if (_config.getRowEdit() != RowEditPolicy.NONE) {
-			return createEditableControl(context, inputChannels, inputValues, types, initialRows);
+			return createEditableControl(context, inputChannels, roles, inputValues, types, initialRows);
 		}
 
 		Function<Object, String> rowCssClass = _rowClass.bind(inputChannels);
@@ -481,11 +484,15 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 		// Refresh the rows when observed objects change or an input channel changes.
 		Function<Object[], Object> rowsExecutor = _rowsExecutor;
 		ViewChannel selection =
-			rowKey != null && _config.getSelection() != null ? context.resolveChannel(_config.getSelection()) : null;
+			_config.getSelection() == null ? null : context.resolveChannel(_config.getSelection());
 		Runnable refresh = () -> {
 			refreshColumnsAndPresets(table, ChannelInputs.arguments(inputChannels));
-			if (selection != null) {
-				RowKeys.follow(selection, table.source().elements(), rowKey);
+			if (rowKey != null) {
+				if (selection != null) {
+					RowKeys.follow(selection, table.source().elements(), rowKey);
+				} else {
+					RowKeys.follow(control, table.source().elements(), rowKey);
+				}
 			}
 			CellRejections rejections = table.rejections();
 			rejections.retainRows(
@@ -498,7 +505,6 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 		// An input change leaving the rows as they are - a change of the table's own selection
 		// above all - keeps the cells where no column reads that input, and only refreshes what is
 		// computed from the inputs apart from the rows, and which columns exist.
-		InputRoles roles = inputRoles(context, inputChannels);
 		Runnable inputsChanged = () -> {
 			repaintForInputs(control, refreshColumnsAndPresets(table, ChannelInputs.arguments(inputChannels)),
 				rowCssClass != null || rowColor != null);
@@ -514,7 +520,8 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 			refresh)
 				.withRowIndependentInputs(roles.rowIndependent())
 				.withCellInputs(roles.columnOnly())
-				.onInputsChanged(roles.cellIndependent(), inputsChanged);
+				.onInputsChanged(roles.cellIndependent(), inputsChanged)
+				.withDisplayedInputs(displayedInputs);
 		// Observe the model only while the table is displayed: a table that is not attached - the
 		// inactive child of a tab bar, a page nobody looks at - must not react to model changes.
 		control.addAttachListener(() -> observer.attach(context.getModelScope()));
@@ -528,13 +535,15 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 	 * runs), cells become editable according to {@link Config#getRowEdit()}, and membership
 	 * changes follow {@link Config#getCreateType()} / {@link Config#getOnRemove()}.
 	 *
+	 * @param roles
+	 *        What a change of each of the input channels has to refresh.
 	 * @param inputValues
 	 *        The values of the input channels the table is built with.
 	 * @param types
 	 *        The types of the rows for this build of the table.
 	 */
 	private IReactControl createEditableControl(ViewContext context, List<ViewChannel> inputChannels,
-			Object[] inputValues, RowTypes types, RowsResult initialRows) {
+			InputRoles roles, Object[] inputValues, RowTypes types, RowsResult initialRows) {
 		FormModel formModel = rowEditForm(context);
 
 		TLClass createType = createType(inputValues);
@@ -557,7 +566,6 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 		diagnosticsTarget[0] = control;
 		applyRowDiagnostics(control, initialRows.securityReport());
 		control.setRowCount(_config.getRowCount());
-		InputRoles roles = inputRoles(context, inputChannels);
 		control.setRowRefresh(args -> refreshRows(rowsExecutor, args, control),
 			ObservedTypes.resolve(_config.getObservedTypes()), inputChannels, roles.rowIndependent(),
 			roles.cellIndependent(), roles.columnOnly());

@@ -5,7 +5,6 @@
  */
 package com.top_logic.layout.view.table;
 
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -15,6 +14,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 
+import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.view.channel.ViewChannel;
 
 /**
@@ -51,9 +51,50 @@ public final class RowKeys {
 			return;
 		}
 		Collection<?> selected = value instanceof Collection<?> several ? several : List.of(value);
+		Collection<Object> followed = followed(selected, rows, rowKey);
+		if (followed == null) {
+			return;
+		}
+		if (value instanceof Collection<?>) {
+			selection.set(followed);
+		} else {
+			selection.set(followed.iterator().next());
+		}
+	}
+
+	/**
+	 * Same as {@link #follow(ViewChannel, Collection, Function)} for a table without a selection
+	 * channel, whose selection is known to the table alone.
+	 *
+	 * @param table
+	 *        The table, whose {@link TableViewControl#getSelectedKeys() selected keys} are the row
+	 *        objects.
+	 * @param rows
+	 *        The new rows of the table.
+	 * @param rowKey
+	 *        The function computing the key of a row.
+	 */
+	public static void follow(TableViewControl<?> table, Collection<?> rows, Function<Object, Object> rowKey) {
+		Collection<Object> followed = followed(table.getSelectedKeys(), rows, rowKey);
+		if (followed != null) {
+			table.selectRows(followed);
+		}
+	}
+
+	/**
+	 * The given selected rows, each one that is not among the given rows replaced by the row of the
+	 * same key, if there is one.
+	 *
+	 * @return The rows to select in place of the given ones, or {@code null} if none is replaced.
+	 */
+	private static Collection<Object> followed(Collection<?> selected, Collection<?> rows,
+			Function<Object, Object> rowKey) {
+		if (selected.isEmpty()) {
+			return null;
+		}
 		Set<Object> current = new HashSet<>(rows);
 		Map<Object, Object> byKey = null;
-		List<Object> result = new ArrayList<>(selected.size());
+		Set<Object> result = new LinkedHashSet<>();
 		boolean replaced = false;
 		for (Object row : selected) {
 			if (current.contains(row)) {
@@ -78,14 +119,7 @@ public final class RowKeys {
 				result.add(row);
 			}
 		}
-		if (!replaced) {
-			return;
-		}
-		if (value instanceof Collection<?>) {
-			selection.set(new LinkedHashSet<>(result));
-		} else {
-			selection.set(result.get(0));
-		}
+		return replaced ? result : null;
 	}
 
 }

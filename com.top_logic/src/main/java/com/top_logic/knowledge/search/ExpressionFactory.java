@@ -841,11 +841,6 @@ public class ExpressionFactory {
 				filter);
 	}
 		
-	/** Creates a {@link Partition} of the given source set. */
-	public static SetExpression partition(SetExpression source, Expression equivalence, Function representative) {
-		return new Partition(source, equivalence, representative);
-	}
-
 	/** Creates a set expression evaluating the given projection on all objects of the given set. */
 	public static SetExpression map(SetExpression source, Expression projection) {
 		return new MapTo(source, projection);
@@ -1306,28 +1301,6 @@ public class ExpressionFactory {
 			throw new IllegalArgumentException("No empty tuples.");
 		}
 		return new ExpressionTuple(expressions);
-	}
-
-	/**
-	 * Creates a {@link CountFunction}.
-	 */
-	public static Function count() {
-		return new CountFunction();
-	}
-
-	/** Creates a {@link MaxFunction}. */
-	public static Function max(Expression expr) {
-		return new MaxFunction(expr);
-	}
-
-	/** Creates a {@link MinFunction}. */
-	public static Function min(Expression expr) {
-		return new MinFunction(expr);
-	}
-
-	/** Creates a {@link SumFunction}. */
-	public static Function sum(Expression expr) {
-		return new SumFunction(expr);
 	}
 
 	/**

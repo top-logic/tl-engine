@@ -37,8 +37,10 @@ public interface RowKeyConfig extends ConfigurationItem {
 	 * <p>
 	 * A row is the same row as before when it has the same key. When the table updates its rows,
 	 * a selected row that is no longer among them is replaced in the selection by the new row of
-	 * the same key, so the selection channel receives the new row object and the selection stays
-	 * where it was. A selected row whose key no row has any more leaves the selection.
+	 * the same key, so the selection stays where it was, and the selection channel, if there is one,
+	 * receives the new row object. A selected row whose key no row has any more leaves the selection.
+	 * A table also updates its rows each time it is displayed again, e.g. when the user returns to
+	 * its page or tab.
 	 * </p>
 	 *
 	 * <p>

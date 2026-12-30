@@ -66,7 +66,9 @@
   white-space: nowrap;
 }
 
-/* Die Karten-Liste rollt senkrecht; ihr Innenabstand hält den Fokusring der Karten in der Liste. */
+/* Die Karten-Liste rollt senkrecht; ihr Innenabstand hält den Fokusring der Karten in der Liste. Sie verankert ihre
+   Rollposition nicht an einer Karte (overflow-anchor): bekommt die fokussierte Karte einen anderen Platz, rollte der
+   Browser ihr nach. */
 .tl-data-grid__cards {
   display: flex;
   flex-direction: column;
@@ -76,6 +78,7 @@
   padding: var(--tl-space-sm);
   scroll-padding: var(--tl-space-xs);
   overflow-y: auto;
+  overflow-anchor: none;
 }
 .tl-data-grid__cards[hidden] { display: none; }
 
@@ -103,7 +106,8 @@
    Die Spalten setzt das Control inline (TLDataGrid, columnTemplate), denn sie sind Datenwerte: je Spalte eine Spur —
    size-12 bis size-13, eine feste Breite oder max-content —, dazwischen eine Spur space-md als Abstand und am Ende eine
    Spur für den Rest, damit der Zeilenkopf über die ganze Breite läuft. Gerollt wird erst, wenn die Spalten in ihrer
-   Mindestbreite nicht mehr passen. Die Zellen wachsen mit ihren Karten. */
+   Mindestbreite nicht mehr passen. Die Zellen wachsen mit ihren Karten. Wie die Karten-Liste verankert das Raster seine
+   Rollposition nicht an einer Karte. */
 .tl-data-grid__rows {
   position: relative; /* Verborgene Beschriftungen (tl-visually-hidden) rollen mit, statt die Seite zu verlängern. */
   display: grid;
@@ -114,6 +118,7 @@
   min-height: 0;
   scroll-padding: var(--tl-space-xs);
   overflow: auto;
+  overflow-anchor: none;
 }
 .tl-data-grid__rows[hidden] { display: none; }
 

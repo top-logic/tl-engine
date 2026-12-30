@@ -20,6 +20,8 @@ import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.exception.ErrorSeverity;
+import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.element.layout.meta.search.QueryUtils;
 import com.top_logic.knowledge.wrap.Wrapper;
@@ -40,6 +42,7 @@ import com.top_logic.mig.html.layout.ComponentName;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.model.TLObject;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
+import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.tool.boundsec.simple.CommandGroupRegistry;
 import com.top_logic.tool.boundsec.wrap.Group;
 import com.top_logic.util.TLContext;
@@ -148,9 +151,7 @@ public abstract class ExpressionSelectorComponent<W extends Wrapper> extends For
 					Person currentUser = TLContext.getContext().getCurrentPersonWrapper();
 
 					// root or owner can modify published queries
-					if (WrapperHistoryUtils.getUnversionedIdentity(currentUser).equals(
-						WrapperHistoryUtils.getUnversionedIdentity(creator))
-						|| ThreadContext.isAdmin()) {
+					if (ThreadContext.isAdmin() || isSamePerson(currentUser, creator)) {
 						boolean isPublished;
 						if (groupAssociations.isEmpty()) {
 							isPublished = false;
@@ -175,6 +176,17 @@ public abstract class ExpressionSelectorComponent<W extends Wrapper> extends For
 				publishGroup.setDisabled(true);
 			}
 		}
+	}
+
+	/**
+	 * Whether both are the same account.
+	 * 
+	 * @param creator
+	 *        <code>null</code> if the creator is unknown, for example since the account was deleted.
+	 */
+	private static boolean isSamePerson(Person currentUser, Person creator) {
+		return creator != null && WrapperHistoryUtils.getUnversionedIdentity(currentUser)
+			.equals(WrapperHistoryUtils.getUnversionedIdentity(creator));
 	}
 
 	private FormGroup getPublishingFormGroup() {
@@ -336,12 +348,62 @@ public abstract class ExpressionSelectorComponent<W extends Wrapper> extends For
 	}
 
 	/**
+	 * {@link #loadExpression(Wrapper) Loads} the given expression.
+	 * 
+	 * <p>
+	 * If its stored content cannot be read, for example since it uses a search option that does not
+	 * exist anymore, the display is {@link #clearDisplay(Wrapper) reset}. The expression stays
+	 * selected, so that it can be deleted.
+	 * </p>
+	 * 
+	 * @param expression
+	 *        The expression to display, <code>null</code> for none.
+	 * @return The error to report, if the expression cannot be read.
+	 */
+	public final HandlerResult showExpression(W expression) {
+		try {
+			loadExpression(expression);
+			return HandlerResult.DEFAULT_RESULT;
+		} catch (ConfigurationException | I18NRuntimeException ex) {
+			if (expression == null) {
+				throw new IllegalStateException("Resetting the display failed.", ex);
+			}
+			clearDisplay(expression);
+			HandlerResult result = HandlerResult
+				.error(I18NConstants.ERROR_STORED_EXPRESSION_UNREADABLE__NAME.fill(expression.getName()), ex);
+			result.setErrorSeverity(ErrorSeverity.WARNING);
+			return result;
+		}
+	}
+
+	/**
+	 * Resets the display of the {@link #getTarget()} component, since the selected expression cannot
+	 * be read.
+	 * 
+	 * <p>
+	 * Nothing of the expression selected before must stay visible.
+	 * </p>
+	 * 
+	 * @param unreadable
+	 *        The selected expression that cannot be read. Never null.
+	 */
+	protected void clearDisplay(W unreadable) {
+		try {
+			loadExpression(null);
+		} catch (ConfigurationException ex) {
+			throw new IllegalStateException("Resetting the display failed.", ex);
+		}
+	}
+
+	/**
 	 * The given expression has been selected. Inform the {@link #getTarget()} component.
 	 * 
 	 * @param expression
-	 *        Never null.
+	 *        The selected expression, <code>null</code> if the selection was cleared.
 	 * @throws ConfigurationException
 	 *         When loading expression failed.
+	 * 
+	 * @see #showExpression(Wrapper)
 	 */
 	protected abstract void loadExpression(W expression) throws ConfigurationException;
 

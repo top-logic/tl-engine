@@ -23,6 +23,7 @@ import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.ReactParam;
 import com.top_logic.layout.react.control.TeardownScope;
+import com.top_logic.layout.react.control.button.CommandIds;
 import com.top_logic.layout.react.control.button.CommandModel;
 import com.top_logic.layout.react.control.upload.FileChooserDisplay;
 
@@ -349,7 +350,7 @@ public class ReactDashboardControl extends ReactControl {
 		}
 		String label = model.getLabel();
 		return new ItemAction(label == null || label.isEmpty() ? action.label() : label, !model.isExecutable(),
-			model.getTooltip(), FileChooserDisplay.of(model)).toState();
+			model.getTooltip(), FileChooserDisplay.of(model), CommandIds.idOf(model)).toState();
 	}
 
 	/**

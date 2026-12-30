@@ -25,10 +25,11 @@ import com.top_logic.layout.react.reveal.ChildRevealer;
 import com.top_logic.layout.react.routing.RouteManager;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.I18NConstants;
-import com.top_logic.layout.view.ViewUnitControl;
+import com.top_logic.layout.view.ViewBuildObserver;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewElement;
 import com.top_logic.layout.view.ViewLoader;
+import com.top_logic.layout.view.ViewUnitControl;
 import com.top_logic.layout.view.ViewMessages;
 import com.top_logic.layout.view.ViewRef;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
@@ -415,7 +416,7 @@ public class ReactTileStackControl extends ReactControl implements ChildRevealer
 			DirtyChannel dirty) {
 		ViewElement frameView;
 		try {
-			frameView = ViewLoader.getOrLoadView(viewPath);
+			frameView = ViewBuildObserver.loadView(_parentContext, viewPath);
 		} catch (ConfigurationException ex) {
 			throw new RuntimeException("Failed to load tile frame view: " + viewPath, ex);
 		}

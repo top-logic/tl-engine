@@ -1,5 +1,5 @@
 import {
-  React, useTLState, useTLCommand, TLChild, useI18N, useStandaloneKeyboardScope,
+  React, useTLState, useTLCommand, runCommandOnce, TLChild, useI18N, useStandaloneKeyboardScope,
   FillBarrier, rootClassName, tooltipProps, ThemeIcon, usePart,
   useDisplayClass, useFocusTrap, pressClosedSurface, ICON_EXPAND, StateBadge, labelWithBadge,
 } from 'tl-react-bridge';
@@ -431,7 +431,8 @@ const TLSidebar: React.FC<TLCellProps> = ({ controlId }) => {
   }, [sendCommand, activeItemId, drawerVisible]);
 
   const handleExecute = useCallback((itemId: string) => {
-    sendCommand('executeCommand', { itemId }, { fileChooser: findCommandItem(items, itemId)?.fileChooser });
+    const item = findCommandItem(items, itemId);
+    runCommandOnce(item?.commandId, () => sendCommand('executeCommand', { itemId }, { fileChooser: item?.fileChooser }));
   }, [sendCommand, items]);
 
   const handleToggleCollapse = useCallback(() => {

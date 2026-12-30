@@ -55,7 +55,6 @@ import com.top_logic.model.search.expr.StringEndsWith;
 import com.top_logic.model.search.expr.StringOperation;
 import com.top_logic.model.search.expr.StringStartsWith;
 import com.top_logic.model.search.expr.Try;
-import com.top_logic.model.search.expr.TupleExpression;
 import com.top_logic.model.search.expr.UnaryOperation;
 import com.top_logic.model.search.expr.Union;
 import com.top_logic.model.search.expr.Update;
@@ -110,11 +109,6 @@ public class DefaultDescendingVisitor<R, A> extends DescendingVisitor<R, A> {
 	@Override
 	protected R composeAll(All expr, A arg) {
 		return compose(expr, arg, none());
-	}
-
-	@Override
-	protected R composeTuple(TupleExpression expr, A arg, List<R> results) {
-		return compose(expr, arg, combine(results));
 	}
 
 	@Override

@@ -22,7 +22,6 @@ import com.top_logic.model.search.ui.model.NamedDefinition;
 import com.top_logic.model.search.ui.model.NavigationValue;
 import com.top_logic.model.search.ui.model.ReferenceValue;
 import com.top_logic.model.search.ui.model.Search;
-import com.top_logic.model.search.ui.model.TupleSearch;
 import com.top_logic.model.search.ui.model.parameters.PredefinedSearchParameter;
 import com.top_logic.model.search.ui.model.structure.SearchPart;
 
@@ -45,32 +44,15 @@ public class DefinitionsInScope extends Function2<List<ReferenceValue>, TLType, 
 		}
 		List<ReferenceValue> result = list();
 		SearchPart ancestor = parent;
-		SearchPart current = null;
 		while (ancestor != null) {
 			if (ancestor instanceof NamedDefinition) {
 				result.add(referenceValue((NamedDefinition) ancestor));
-			}
-			else if (ancestor instanceof TupleSearch) {
-				result.addAll(collectTupleDefinitions(current, (TupleSearch) ancestor));
 			} else if (ancestor instanceof Search) {
 				result.addAll(predefinedReferenceValues(getMatchingParameters(expectedType, (Search) ancestor)));
 			}
-			current = ancestor;
 			ancestor = ancestor.getContext();
 		}
 		return result;
-	}
-
-	/** Collect all coordinate definitions before the current one. */
-	private List<ReferenceValue> collectTupleDefinitions(SearchPart current, TupleSearch tupleSearch) {
-		List<ReferenceValue> coordinateDefinitions = list();
-		for (TupleSearch.CoordDef coord : tupleSearch.getCoords()) {
-			if (coord == current) {
-				break;
-			}
-			coordinateDefinitions.add(referenceValue(coord));
-		}
-		return coordinateDefinitions;
 	}
 
 	private List<PredefinedSearchParameter> getMatchingParameters(TLType expectedType, Search search) {

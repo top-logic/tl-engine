@@ -98,6 +98,9 @@ public class ViewCommandModel implements ChannelCommandModel {
 
 	private final ViewCommand.Config _config;
 
+	/** The model of the declared command this one offers a second time, {@code null} for none. */
+	private ViewCommandModel _original;
+
 	/**
 	 * The command's rule applied to its arguments, followed while this model is attached.
 	 */
@@ -306,10 +309,8 @@ public class ViewCommandModel implements ChannelCommandModel {
 	 *
 	 * <p>
 	 * This is the one construction path for a configured command, shared by every element that
-	 * hosts commands. An element that has to interfere with the rule - the form, which additionally
-	 * disables the commands its validation would reject - builds the model from
-	 * {@link #create(ViewContext, ViewCommand, ViewCommand.Config, String, ViewExecutabilityRule)}
-	 * with the rule it composed.
+	 * hosts commands. For a {@link CommandReference}, the model offers the command of the enclosing
+	 * element it names, which runs in the context of that element.
 	 * </p>
 	 *
 	 * @param context
@@ -336,6 +337,9 @@ public class ViewCommandModel implements ChannelCommandModel {
 	 */
 	public static ViewCommandModel forCommand(ViewContext context, ViewCommand command,
 			ViewCommand.Config config, String trigger) {
+		if (command instanceof CommandReference reference) {
+			return reference.createModel(context, trigger);
+		}
 		ViewExecutabilityRule rule = ViewExecutabilityRules.build(config, trigger, context);
 		return create(context, command, config, trigger, rule);
 	}
@@ -666,6 +670,40 @@ public class ViewCommandModel implements ChannelCommandModel {
 	 */
 	public ViewContext getContext() {
 		return _context;
+	}
+
+	/**
+	 * The command this model runs.
+	 */
+	ViewCommand getCommand() {
+		return _command;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * For a model created for a {@link CommandReference}, the one of the referenced command.
+	 * </p>
+	 */
+	@Override
+	public ViewCommandModel getOriginal() {
+		return _original == null ? this : _original;
+	}
+
+	/**
+	 * Marks this model as a further offer of the given one, see {@link #getOriginal()}.
+	 */
+	void initOriginal(ViewCommandModel original) {
+		_original = original.getOriginal();
+	}
+
+	/**
+	 * The configuration of the command as this model offers it. For a {@link CommandReference}, the
+	 * one of the referenced command with the appearance of the reference.
+	 */
+	public ViewCommand.Config getConfig() {
+		return _config;
 	}
 
 	/**

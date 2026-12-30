@@ -191,7 +191,10 @@ public class ChartConfigComponent extends FormComponent implements Selectable {
 		return !hasData();
 	}
 
-	private boolean hasData() {
+	/**
+	 * Whether a chart can be created for the current model.
+	 */
+	protected boolean hasData() {
 		if (_baseConfig == null) {
 			return false;
 		}

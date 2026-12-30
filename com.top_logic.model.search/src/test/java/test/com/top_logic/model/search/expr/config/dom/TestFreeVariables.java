@@ -67,22 +67,6 @@ public class TestFreeVariables extends AbstractSearchExpressionTest {
 		assertFree("list((x -> $x)(1), $x)", "x");
 	}
 
-	public void testTupleEarlierCoord() throws Exception {
-		assertFree("tuple(a -> 1, b -> $a)");
-	}
-
-	public void testTupleLaterCoord() throws Exception {
-		assertFree("tuple(a -> $b, b -> 1)", "b");
-	}
-
-	public void testTupleOwnCoord() throws Exception {
-		assertFree("tuple(a -> $a)", "a");
-	}
-
-	public void testTupleCoordOutsideTuple() throws Exception {
-		assertFree("list(tuple(a -> 1), $a)", "a");
-	}
-
 	public void testBlockAssignBeforeUse() throws Exception {
 		assertFree("{x = 1; $x + 1;}");
 	}

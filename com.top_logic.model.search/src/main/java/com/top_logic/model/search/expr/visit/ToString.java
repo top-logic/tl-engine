@@ -56,8 +56,6 @@ import com.top_logic.model.search.expr.StringContains;
 import com.top_logic.model.search.expr.StringEndsWith;
 import com.top_logic.model.search.expr.StringStartsWith;
 import com.top_logic.model.search.expr.Try;
-import com.top_logic.model.search.expr.TupleExpression;
-import com.top_logic.model.search.expr.TupleExpression.Coord;
 import com.top_logic.model.search.expr.UnaryOperation;
 import com.top_logic.model.search.expr.Union;
 import com.top_logic.model.search.expr.Update;
@@ -146,26 +144,6 @@ public class ToString implements Visitor<Void, StringBuilder> {
 	public Void visitAll(All expr, StringBuilder out) {
 		out.append("all(");
 		out.append(TLModelUtil.qualifiedName(expr.getInstanceType()));
-		out.append(")");
-		return none();
-	}
-
-	@Override
-	public Void visitTuple(TupleExpression expr, StringBuilder out) {
-		out.append("tuple(");
-		Coord[] coords = expr.getCoords();
-		for (int cnt = coords.length, n = 0; n < cnt; n++) {
-			if (n > 0) {
-				out.append(", ");
-			}
-			Coord coord = coords[n];
-			out.append(coord.getName());
-			if (coord.isOptional()) {
-				out.append("?");
-			}
-			out.append(" -> ");
-			coord.getExpr().visit(this, out);
-		}
 		out.append(")");
 		return none();
 	}

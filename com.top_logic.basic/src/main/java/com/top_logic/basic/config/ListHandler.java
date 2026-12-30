@@ -6,6 +6,7 @@
 package com.top_logic.basic.config;
 
 import java.util.List;
+import java.util.Set;
 
 import com.top_logic.basic.CollectionUtil;
 
@@ -29,10 +30,19 @@ class ListHandler {
 	/**
 	 * Removes the entry with the given key value.
 	 *
+	 * @return Whether there was such an entry.
+	 *
 	 * @see AbstractListStorage#remove(Object)
 	 */
-	public void remove(Object reference) {
-		_storage.remove(reference);
+	public boolean remove(Object reference) {
+		return _storage.remove(reference);
+	}
+
+	/**
+	 * The key values of all entries that have one.
+	 */
+	public Set<Object> keys() {
+		return _storage.keys();
 	}
 
 	/**

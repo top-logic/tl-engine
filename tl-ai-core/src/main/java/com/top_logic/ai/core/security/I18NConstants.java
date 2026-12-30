@@ -9,6 +9,7 @@ import com.top_logic.basic.i18n.I18NConstantsBase;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResKey1;
 import com.top_logic.basic.util.ResKey2;
+import com.top_logic.basic.util.ResKey3;
 import com.top_logic.ai.core.security.RoleAccessPolicy.Cause;
 import com.top_logic.ai.core.security.RoleAccessPolicy.Dimension;
 
@@ -285,6 +286,26 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @de Rolle {0}, Verbote
 	 */
 	public static ResKey1 WHERE_ROLE_DENIES__ROLE;
+
+	/**
+	 * Warning: a tool is listed in more than one tool group.
+	 *
+	 * @en The tool "{0}" is assigned to several tool groups: {1}. A tool is in one group only, "{2}"
+	 *     applies.
+	 * @de Das Tool "{0}" ist mehreren Tool-Gruppen zugeordnet: {1}. Ein Tool gehört nur zu einer
+	 *     Gruppe, es gilt "{2}".
+	 */
+	public static ResKey3 WARN_TOOL_IN_SEVERAL_GROUPS__TOOL_GROUPS_EFFECTIVE;
+
+	/**
+	 * Warning: an MCP server is listed in more than one tool group.
+	 *
+	 * @en The MCP server "{0}" is assigned to several tool groups: {1}. The tools of a server are in
+	 *     one group only, "{2}" applies.
+	 * @de Der MCP-Server "{0}" ist mehreren Tool-Gruppen zugeordnet: {1}. Die Tools eines Servers
+	 *     gehören nur zu einer Gruppe, es gilt "{2}".
+	 */
+	public static ResKey3 WARN_SERVER_IN_SEVERAL_GROUPS__SERVER_GROUPS_EFFECTIVE;
 
 	/**
 	 * The refusal of one decision, in the acting user's language.

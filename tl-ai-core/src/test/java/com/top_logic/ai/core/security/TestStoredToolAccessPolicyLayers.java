@@ -9,6 +9,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.util.List;
+import java.util.Set;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -20,13 +21,18 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
 import com.top_logic.ai.core.security.ToolAccessPolicy.PolicyServerRef;
 import com.top_logic.ai.core.security.ToolAccessPolicy.RoleAccess;
+import com.top_logic.ai.core.security.ToolAccessPolicy.ToolGroupRef;
 import com.top_logic.ai.tool.api.ToolGroups;
 import com.top_logic.basic.BufferingProtocol;
 import com.top_logic.basic.XMLProperties;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.copy.ConfigCopier;
 import com.top_logic.basic.io.FileUtilities;
+import com.top_logic.basic.logging.Level;
 import com.top_logic.basic.module.ModuleUtil;
+import com.top_logic.basic.tools.CollectingLogListener;
+import com.top_logic.basic.util.ResKeyUtil;
+import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
@@ -134,6 +140,48 @@ public class TestStoredToolAccessPolicyLayers extends BasicTestCase {
 		assertEffective(List.of("data.read"), List.of("a"));
 	}
 
+	/**
+	 * The next version delivers what the application has added itself: the start works, and every entry
+	 * exists once.
+	 */
+	public void testDeliveryCatchesUpWithStoredAddition() throws Exception {
+		deliver(groups("data.read"), servers("a"));
+		AiToolAccessService.Config<?> edited = edit();
+		grants(edited).getGroups().addAll(PolicyItems.refs(ToolGroupRef.class, List.of("workspace")));
+		edited.getMcpAccess().getRoles().get(ROLE).getGrants()
+			.addAll(PolicyItems.refs(PolicyServerRef.class, List.of("b")));
+		TLServiceUtils.storeServiceConfiguration(MODULE, edited);
+		assertEffective(List.of("data.read", "workspace"), List.of("a", "b"));
+
+		deliver(groups("workspace", "data.read"), servers("a", "b"));
+
+		assertEffective(List.of("data.read", "workspace"), List.of("a", "b"));
+	}
+
+	/** The start warns about a tool two groups list, and names the groups and the one that applies. */
+	public void testStartWarnsAboutAmbiguousAssignment() throws Exception {
+		deliver(groups("data.read"), servers("a"), """
+			<tool-groups>
+				<group name="egress"><tools><tool name="mcp__a__one"/></tools></group>
+				<group name="my.group"><tools><tool name="mcp__a__one"/></tools></group>
+			</tool-groups>
+			""");
+
+		CollectingLogListener log = new CollectingLogListener(Set.of(Level.WARN), true);
+		try {
+			restart();
+		} finally {
+			log.deactivate();
+		}
+
+		String warning = ResKeyUtil.getTranslation(I18NConstants.WARN_TOOL_IN_SEVERAL_GROUPS__TOOL_GROUPS_EFFECTIVE
+			.fill("mcp__a__one", "egress, my.group", "my.group"), ResourcesModule.getLogLocale());
+		assertEquals(1,
+			log.getLogEntries().stream().filter(entry -> entry.getMessage().contains(warning)).count());
+		assertEquals("The tool is in the group the warning names.", "my.group",
+			AiToolAccessService.getInstance().getAccess().groupOf("mcp__a__one"));
+	}
+
 	/** A file in an unknown format that appears at runtime changes nothing, the former policy stays. */
 	public void testUnknownFormatAtRuntimeKeepsThePolicy() throws Exception {
 		deliver(groups("data.read"), servers("a"));
@@ -175,6 +223,10 @@ public class TestStoredToolAccessPolicyLayers extends BasicTestCase {
 	}
 
 	private void deliver(String groups, String servers) throws IOException {
+		deliver(groups, servers, "");
+	}
+
+	private void deliver(String groups, String servers, String furtherSettings) throws IOException {
 		Files.writeString(new File(_autoconf, DELIVERED_FILE).toPath(), policyFile("""
 			<tool-access>
 				<role name="%1$s"><grants><groups>%2$s</groups></grants></role>
@@ -183,7 +235,8 @@ public class TestStoredToolAccessPolicyLayers extends BasicTestCase {
 			<mcp-access>
 				<role name="%1$s"><grants>%3$s</grants></role>
 			</mcp-access>
-			""".formatted(ROLE, groups, servers)));
+			%4$s
+			""".formatted(ROLE, groups, servers, furtherSettings)));
 		XMLProperties.Module.INSTANCE.config().resolve();
 		BufferingProtocol log = new BufferingProtocol();
 		ApplicationConfig.getInstance().reloadConfiguration(log);

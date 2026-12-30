@@ -20,6 +20,7 @@ import com.top_logic.ai.tool.api.ToolGroups;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.ai.core.mcp.McpSignInTool;
 import com.top_logic.ai.core.mcp.McpTool;
+import com.top_logic.ai.core.security.RoleToolAccess.AmbiguousAssignment;
 import com.top_logic.ai.core.security.RoleToolAccess.Decision;
 import com.top_logic.ai.core.security.RoleToolAccess.DeclaredGroups;
 import com.top_logic.ai.core.security.ToolAccessPolicy.BackgroundAllowlist;
@@ -726,6 +727,61 @@ public class TestRoleToolAccess extends TestCase {
 			access.groupSourceOf(identity("instance-browser.listInstances")));
 		assertEquals(RoleToolAccess.GroupSource.NONE,
 			access.groupSourceOf(identity("nowhere.nothing")));
+	}
+
+	/** A tool and a server in two groups are reported with both groups and the one that decides. */
+	public void testAmbiguousAssignments() {
+		ToolAccessPolicy policy = policy();
+		assign(policy, ToolGroups.EGRESS, List.of("mcp__a__one", "mcp__a__two"), List.of("a", "b"));
+		assign(policy, ToolGroups.DATA_READ, List.of("mcp__a__one"), List.of("b"));
+
+		RoleToolAccess access = access(policy);
+
+		assertEquals(List.of(
+			new AmbiguousAssignment("mcp__a__one", false, List.of(ToolGroups.EGRESS, ToolGroups.DATA_READ),
+				ToolGroups.DATA_READ),
+			new AmbiguousAssignment("b", true, List.of(ToolGroups.EGRESS, ToolGroups.DATA_READ),
+				ToolGroups.DATA_READ)),
+			access.ambiguousAssignments(List.of()));
+		assertEquals("The reported group is the one that decides.", ToolGroups.DATA_READ,
+			access.groupOf(mcpTool("a", "one")));
+		assertEquals(ToolGroups.DATA_READ, access.groupOf(mcpTool("b", "any")));
+	}
+
+	/**
+	 * Two groups naming the same tool by different ones of its names are in conflict, too; one group
+	 * using both names is not.
+	 */
+	public void testAmbiguousAssignmentByOtherName() {
+		ToolIdentity tool = new ToolIdentity("webFetch", "web.webFetch", null);
+		ToolIdentity other = new ToolIdentity("webSearch", "web.webSearch", null);
+		ToolAccessPolicy policy = policy();
+		assign(policy, ToolGroups.EGRESS, List.of("webFetch", "webSearch", "web.webSearch"), List.of());
+		assign(policy, ToolGroups.DATA_READ, List.of("web.webFetch"), List.of());
+
+		RoleToolAccess access = access(policy);
+
+		assertEquals(List.of(new AmbiguousAssignment("webFetch", false,
+			List.of(ToolGroups.EGRESS, ToolGroups.DATA_READ), ToolGroups.EGRESS)),
+			access.ambiguousAssignments(List.of(tool, other)));
+		assertEquals(ToolGroups.EGRESS, access.groupOf(tool));
+	}
+
+	/** Taking a tool of a server into another group by its name is no conflict. */
+	public void testToolOutsideTheGroupOfItsServerIsNotAmbiguous() {
+		ToolAccessPolicy policy = policy();
+		assign(policy, ToolGroups.EGRESS, List.of(), List.of("a"));
+		assign(policy, ToolGroups.DATA_READ, List.of("mcp__a__one"), List.of());
+
+		RoleToolAccess access = access(policy);
+
+		assertEquals(List.of(), access.ambiguousAssignments(List.of(mcpTool("a", "one"))));
+		assertEquals(ToolGroups.DATA_READ, access.groupOf(mcpTool("a", "one")));
+	}
+
+	private static void assign(ToolAccessPolicy policy, String group, List<String> tools, List<String> servers) {
+		classify(policy, group, tools.toArray(String[]::new));
+		policy.getToolGroups().get(group).getServers().addAll(PolicyItems.refs(PolicyServerRef.class, servers));
 	}
 
 	/** The explanation of a capability reads the group entries, and knows the baseline states. */

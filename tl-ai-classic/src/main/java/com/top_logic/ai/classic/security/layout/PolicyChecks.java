@@ -65,6 +65,7 @@ public class PolicyChecks {
 			warnAboutRole(configured.getKey(), configured.getValue(), rolesWithModelRights,
 				partsWithoutSecurity, result);
 		}
+		result.addAll(AiToolAccessService.ambiguousAssignments(policy));
 		warnAboutBackgroundLimit(policy, result);
 		return result;
 	}

@@ -11,6 +11,7 @@ import java.io.IOException;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -26,6 +27,7 @@ import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
 
 import com.top_logic.basic.AliasManager;
+import com.top_logic.basic.Log;
 import com.top_logic.basic.Protocol;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.UnreachableAssertion;
@@ -742,7 +744,9 @@ public class ConfigurationReader extends AbstractConfigurationReader {
 			StringBuilder error = new StringBuilder();
 			error.append("Inline configuration ");
 			appendForProperty(error, property);
-			error.append(" without specified format.");
+			error.append(" without specified format");
+			appendAtLocation(error, reader);
+			error.append(".");
 			context.error(error.toString());
 		}
 
@@ -1064,7 +1068,9 @@ public class ConfigurationReader extends AbstractConfigurationReader {
 					}
 					case REMOVE: {
 						mapKey = readKeyProperty(reader, owningProperty, keyProperty, elementDescriptor);
-						mapValue.remove(mapKey);
+						if (mapValue.remove(mapKey) == null) {
+							warnNothingToRemove(owningProperty, mapKey, mapValue.keySet());
+						}
 
 						/* May removed to insert at a different position */
 						checkDuplicateKey(reader, mapKeys, keyProperty, mapKey);
@@ -1090,6 +1096,28 @@ public class ConfigurationReader extends AbstractConfigurationReader {
 			} catch (RuntimeException ex) {
 				errorInvalidMapEntry(reader, owningProperty, ex);
 			}
+		}
+
+		/**
+		 * Reports the removal of an entry that does not exist.
+		 *
+		 * <p>
+		 * This is no error: a configuration layer may remove an entry that the underlying layers do
+		 * not define in every composition of an application. But it may as well be a misspelled key,
+		 * which leaves the entry in effect that was meant to be removed.
+		 * </p>
+		 */
+		private void warnNothingToRemove(PropertyDescriptor property, Object key, Collection<?> existingKeys) {
+			StringBuilder warning = new StringBuilder();
+			warning.append("Ignored removal of entry '");
+			warning.append(key);
+			warning.append("'");
+			appendForProperty(warning, property);
+			warning.append(", there is no such entry (existing entries: ");
+			warning.append(existingKeys.stream().map(String::valueOf).sorted().collect(Collectors.joining(", ")));
+			// The context adds the location.
+			warning.append(").");
+			context.info(warning.toString(), Log.WARN);
 		}
 
 		private void checkDuplicateKey(XMLStreamReader reader, Set<Object> allKeys, PropertyDescriptor keyProperty,
@@ -1155,7 +1183,9 @@ public class ConfigurationReader extends AbstractConfigurationReader {
 						case REMOVE: {
 							listKey = readListEntryKey(reader, owningProperty, keyProperty, elementDescriptor,
 								listOperation);
-							handler.remove(listKey);
+							if (!handler.remove(listKey)) {
+								warnNothingToRemove(owningProperty, listKey, handler.keys());
+							}
 
 							/* May removed to insert at a different position */
 							checkDuplicateKey(reader, listKeys, keyProperty, listKey);

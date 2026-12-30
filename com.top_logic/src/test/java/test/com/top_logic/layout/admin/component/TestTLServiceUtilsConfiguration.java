@@ -607,7 +607,7 @@ public class TestTLServiceUtilsConfiguration extends BasicTestCase {
 
 			String stored = FileUtilities.readFileToString(storedFile(module));
 			assertTrue("The entry is not in the base configuration, it is added: " + stored,
-				Pattern.compile("name=\"d\"\\s+config:operation=\"add\"").matcher(stored).find());
+				Pattern.compile("name=\"d\"\\s+config:operation=\"addOrUpdate\"").matcher(stored).find());
 			assertEquals(Arrays.asList("a", "d"), names(listConfig(module)));
 			assertEquals("d2", entry(listConfig(module).getEntries(), "d").getValue());
 		});
@@ -649,7 +649,7 @@ public class TestTLServiceUtilsConfiguration extends BasicTestCase {
 
 		String stored = FileUtilities.readFileToString(storedFile(module));
 		assertTrue(stored, stored.contains("value=\"a2\""));
-		assertFalse("The base entry is changed, not added: " + stored, stored.contains("operation=\"add\""));
+		assertFalse("The base entry is changed, not added: " + stored, stored.contains("operation=\"add"));
 		assertEquals("a2", entry(listConfig(module).getEntries(), "a").getValue());
 	}
 

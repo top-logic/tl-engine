@@ -178,6 +178,9 @@ public class AiToolAccessService extends ConfiguredManagedClass<AiToolAccessServ
 			_context.error("Agent tool access policy: " + refusal);
 		}
 		warnAboutUnknownGroups(policy);
+		for (String warning : logTexts(ambiguousAssignments(policy))) {
+			Logger.warn("Agent tool access policy: " + warning, AiToolAccessService.class);
+		}
 		warnAboutRolesNobodyHoldsOnTheRoot(policy);
 		warnAboutDataRolesWithoutModelRights(policy);
 
@@ -615,6 +618,33 @@ public class AiToolAccessService extends ConfiguredManagedClass<AiToolAccessServ
 				problems.add(I18NConstants.REFUSE_ENTRY_NOT_ONE_NAME__WHERE_NAME.fill(where, name));
 			}
 		}
+	}
+
+	/**
+	 * One message about each tool and each MCP server the given policy assigns to more than one group,
+	 * naming the groups and the one that applies.
+	 *
+	 * <p>
+	 * A warning rather than a refusal: the assignments may come from the files of two modules that do
+	 * not know each other, and the decision about the tool is well-defined.
+	 * </p>
+	 *
+	 * @see RoleToolAccess#ambiguousAssignments(java.util.Collection)
+	 */
+	public static List<ResKey> ambiguousAssignments(ToolAccessPolicy policy) {
+		ToolAuthorization.Identities identities = identities();
+		List<ToolIdentity> tools = PolicyTools.getTools().stream().map(identities::identify).toList();
+		List<ResKey> result = new ArrayList<>();
+		for (RoleToolAccess.AmbiguousAssignment assignment : new RoleToolAccess(policy,
+			AiToolAccessService::declaredGroupOf).ambiguousAssignments(tools)) {
+			String groups = String.join(", ", assignment.groups());
+			result.add(assignment.server()
+				? I18NConstants.WARN_SERVER_IN_SEVERAL_GROUPS__SERVER_GROUPS_EFFECTIVE.fill(assignment.name(),
+					groups, assignment.effectiveGroup())
+				: I18NConstants.WARN_TOOL_IN_SEVERAL_GROUPS__TOOL_GROUPS_EFFECTIVE.fill(assignment.name(),
+					groups, assignment.effectiveGroup()));
+		}
+		return result;
 	}
 
 	/**

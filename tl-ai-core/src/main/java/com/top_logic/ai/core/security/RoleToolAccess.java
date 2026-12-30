@@ -8,9 +8,11 @@ package com.top_logic.ai.core.security;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Function;
 
@@ -242,15 +244,93 @@ public class RoleToolAccess {
 		return result;
 	}
 
+	/**
+	 * The one group each member is in: the last one, if the policy assigns it to several.
+	 *
+	 * @see #ambiguousAssignments(Collection)
+	 */
 	private static Map<String, String> indexConfiguredGroups(ToolAccessPolicy policy,
 			Function<GroupMembership, List<? extends NameRef>> members) {
 		Map<String, String> result = new HashMap<>();
-		for (Map.Entry<String, GroupMembership> entry : policy.getToolGroups().entrySet()) {
-			for (String member : TopLogicAgentDefinitions.toNames(members.apply(entry.getValue()))) {
-				result.put(member, entry.getKey());
+		for (Map.Entry<String, Set<String>> entry : allConfiguredGroups(policy, members).entrySet()) {
+			for (String group : entry.getValue()) {
+				result.put(entry.getKey(), group);
 			}
 		}
 		return result;
+	}
+
+	/** All groups the policy assigns each member to, in the order of the policy. */
+	private static Map<String, Set<String>> allConfiguredGroups(ToolAccessPolicy policy,
+			Function<GroupMembership, List<? extends NameRef>> members) {
+		Map<String, Set<String>> result = new TreeMap<>();
+		for (Map.Entry<String, GroupMembership> entry : policy.getToolGroups().entrySet()) {
+			for (String member : TopLogicAgentDefinitions.toNames(members.apply(entry.getValue()))) {
+				result.computeIfAbsent(member, name -> new LinkedHashSet<>()).add(entry.getKey());
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * A tool or an MCP server that the policy assigns to more than one group.
+	 *
+	 * @param name
+	 *        The name of the tool or server as the policy writes it.
+	 * @param server
+	 *        Whether it is an MCP server.
+	 * @param groups
+	 *        All groups it is assigned to, in the order of the policy.
+	 * @param effectiveGroup
+	 *        The one of these groups that decides about it.
+	 */
+	public record AmbiguousAssignment(String name, boolean server, List<String> groups, String effectiveGroup) {
+		// Pure data.
+	}
+
+	/**
+	 * The tools and MCP servers the policy assigns to more than one group.
+	 *
+	 * <p>
+	 * A tool is in one group only, so all but one of these assignments are without effect. A tool
+	 * assigned by its name and by its server is not among them: the assignment by name is the way to
+	 * take one tool of a server into another group.
+	 * </p>
+	 *
+	 * @param tools
+	 *        The tools the application has. A tool has {@link ToolIdentity#names() several names}, and
+	 *        only a tool given here is recognized if two groups list it under different ones.
+	 * @return The findings, tools first, each sorted by name.
+	 */
+	public List<AmbiguousAssignment> ambiguousAssignments(Collection<ToolIdentity> tools) {
+		Map<String, Set<String>> byTool = allConfiguredGroups(_policy, GroupMembership::getTools);
+		Map<String, AmbiguousAssignment> ambiguous = new TreeMap<>();
+		byTool.forEach((name, groups) -> collectAmbiguous(name, false, groups, _configuredGroups.get(name), ambiguous));
+		for (ToolIdentity tool : tools) {
+			List<String> assignedNames = tool.names().stream().filter(byTool::containsKey).toList();
+			if (assignedNames.size() > 1) {
+				Set<String> groups = new LinkedHashSet<>();
+				for (String name : assignedNames) {
+					groups.addAll(byTool.get(name));
+					ambiguous.remove(name);
+				}
+				collectAmbiguous(assignedNames.get(0), false, groups, configuredGroupOf(tool), ambiguous);
+			}
+		}
+		List<AmbiguousAssignment> result = new ArrayList<>(ambiguous.values());
+
+		Map<String, AmbiguousAssignment> ambiguousServers = new TreeMap<>();
+		allConfiguredGroups(_policy, GroupMembership::getServers).forEach(
+			(name, groups) -> collectAmbiguous(name, true, groups, _serverGroups.get(name), ambiguousServers));
+		result.addAll(ambiguousServers.values());
+		return result;
+	}
+
+	private static void collectAmbiguous(String name, boolean server, Set<String> groups, String effectiveGroup,
+			Map<String, AmbiguousAssignment> result) {
+		if (groups.size() > 1) {
+			result.put(name, new AmbiguousAssignment(name, server, List.copyOf(groups), effectiveGroup));
+		}
 	}
 
 	/**

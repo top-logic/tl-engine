@@ -7,6 +7,7 @@ package test.com.top_logic.layout.view.form;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import junit.framework.Test;
@@ -20,8 +21,11 @@ import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.reflect.TypeIndex;
+import com.top_logic.basic.thread.InContext;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResourcesModule;
+import com.top_logic.element.meta.form.constraint.UniqueConstraint;
 import com.top_logic.element.meta.form.validation.FormValidationModel;
 import com.top_logic.element.model.DynamicModelService;
 import com.top_logic.gui.ThemeFactory;
@@ -32,6 +36,7 @@ import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.form.ReactFormFieldControl;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
@@ -59,6 +64,9 @@ import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.mig.html.layout.GlobalModelEventForwarder;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.annotate.TLAttributeAnnotation;
+import com.top_logic.model.annotate.TLConstraints;
+import com.top_logic.model.annotate.TLSize;
 import com.top_logic.model.impl.TransientObjectFactory;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.util.TLModelI18N;
@@ -106,6 +114,9 @@ public class TestFormDemandsEnterableValues extends AbstractModelAccessTest {
 
 	private FormControl _form;
 
+	/** The length the {@link #FINDING} must have in {@link #violating(TLObject)}. */
+	private static final int MIN_LENGTH = 471;
+
 	private final List<ReactControl> _controls = new ArrayList<>();
 
 	@Override
@@ -132,6 +143,8 @@ public class TestFormDemandsEnterableValues extends AbstractModelAccessTest {
 			_form = null;
 			_scope = null;
 			_context = null;
+			removeAnnotation(FINDING, TLSize.class);
+			removeAnnotation(NAME, TLConstraints.class);
 			super.tearDown();
 		}
 	}
@@ -447,6 +460,16 @@ public class TestFormDemandsEnterableValues extends AbstractModelAccessTest {
 
 	private void assertDialogErrors(RowSetTableControl table, TLObject stored, List<String> expected,
 			ColumnDeclaration... columns) {
+		List<String> errors =
+			dialogErrors(table, stored, columns).stream().map(Resources.getInstance()::getString).toList();
+		assertEquals(errors.toString(), expected.size(), errors.size());
+		for (int n = 0; n < expected.size(); n++) {
+			assertNames(expected.get(n), errors.get(n));
+		}
+	}
+
+	/** The errors that keep the dialog of the {@link #CHECKS} of the given row from being confirmed. */
+	private List<ResKey> dialogErrors(RowSetTableControl table, TLObject stored, ColumnDeclaration... columns) {
 		TLObject row = table.session().findRow(stored);
 		AttributeRowSetBinding binding = new AttributeRowSetBinding(CHECKS);
 		binding.resolve(row);
@@ -457,14 +480,268 @@ public class TestFormDemandsEnterableValues extends AbstractModelAccessTest {
 		RowSetTableControl dialog =
 			new RowSetTableControl(new DefaultViewContext(_context), session, List.of(columns), RowEditPolicy.ALL);
 		dialog.init();
-		List<String> errors = session.checkErrors().stream().map(Resources.getInstance()::getString).toList();
+		List<ResKey> errors = session.checkErrors();
 		dialog.cleanupTree();
 		session.end();
+		return errors;
+	}
 
-		assertEquals(errors.toString(), expected.size(), errors.size());
-		for (int n = 0; n < expected.size(); n++) {
-			assertNames(expected.get(n), errors.get(n));
+	/** A part moved into another composition is demanded where it is displayed now, as is one it leaves. */
+	public void testMovedPart() {
+		TLObject stored = inspection(VERDICT, RESULT, FINDING);
+		TLObject check = inspectionOf(stored, CHECKS, FINDING);
+		for (boolean readOnly : new boolean[] { true, false }) {
+			edit(_project);
+			RowSetTableControl table = table(column(NAME), readOnly ? readOnlyColumn(VERDICT) : column(VERDICT));
+			TLObject row = table.session().findRow(stored);
+			assertFalse(_form.hasErrors());
+
+			row.tUpdateByName(CHECKS, List.of());
+			write(List.of(row, check));
+			TLObject moved = table.session().findRow(check);
+			assertNotNull(moved);
+			assertEquals(readOnly, valid(table, moved, VERDICT));
+			assertTrue("Without right, in no place.", valid(table, moved, RESULT));
+			assertEquals(!readOnly, _form.hasErrors());
+			assertEquals(readOnly, table.session().checkRowErrors(moved).isEmpty());
+
+			write(List.of(row));
+			row.tUpdateByName(CHECKS, List.of(check));
+			assertFalse("Moved back, the part is displayed nowhere.", _form.hasErrors());
+			_form.executeCancel();
 		}
+	}
+
+	/** An object created by a script, as of a drop, that writes it into the edited list. */
+	public void testDroppedRow() {
+		TLObject stored = inspection(VERDICT, RESULT, FINDING);
+		for (boolean readOnly : new boolean[] { true, false }) {
+			edit(_project);
+			RowSetTableControl table = table(column(NAME), readOnly ? readOnlyColumn(VERDICT) : column(VERDICT));
+			TLObject created = TransientObjectFactory.INSTANCE.createObject(type(INSPECTION), _project);
+			write(List.of(table.session().findRow(stored), created));
+
+			TLObject row = table.session().currentRows().get(1);
+			assertEquals(readOnly, valid(table, row, VERDICT));
+			assertTrue(valid(table, row, RESULT));
+			assertEquals(!readOnly, _form.hasErrors());
+
+			row.tUpdateByName(VERDICT, VALUE);
+			assertFalse(_form.hasErrors());
+			_form.executeCancel();
+		}
+	}
+
+	/** A table editing its rows one by one demands of a stored and of a new row what its columns accept. */
+	public void testRowByRow() {
+		TLObject stored = inspection(FINDING);
+		becomeUser(_responsible);
+		for (boolean readOnly : new boolean[] { true, false }) {
+			RowSetTableControl table = RowSetTableControl.forTable(new DefaultViewContext(_context),
+				NoTokenHandling.INSTANCE, new QueryRowSetBinding(() -> List.of(stored), type(INSPECTION),
+					List.of(type(INSPECTION)), RowSetBinding.RemoveMode.DELETE),
+				List.of(column(NAME), readOnly ? readOnlyColumn(VERDICT) : column(VERDICT)), RowEditPolicy.ALL);
+			table.init();
+			_controls.add(table);
+			TLObject edited = table.session().findRow(stored);
+			TLObject created = table.session().addRow(null);
+			assertTrue("Without right.", valid(table, edited, RESULT));
+			assertFalse("Nothing restricts an object without container.", valid(table, created, RESULT));
+			for (TLObject row : List.of(edited, created)) {
+				assertEquals(readOnly, valid(table, row, VERDICT));
+				assertEquals(readOnly, table.session().checkRowErrors(row).isEmpty());
+			}
+		}
+	}
+
+	/** Writes the given rows into the edited list, as a move or a drop does. */
+	private void write(List<TLObject> rows) {
+		_form.getOverlay().tUpdateByName(INSPECTIONS, rows);
+	}
+
+	private static boolean valid(RowSetTableControl table, TLObject row, String attribute) {
+		return table.session().owner().validationModel().getValidation(row, part(INSPECTION, attribute)).isValid();
+	}
+
+	// -- Violations at a value the user may not read --
+
+	/** The field of a value the user may write but not read tells nothing about the check it violates. */
+	public void testHiddenViolationInForm() {
+		edit(violating(inspection(VERDICT, RESULT, FINDING)));
+		AttributeFieldControl finding = field(FINDING);
+		_form.revealAllValidation();
+
+		assertNotDisclosed(_form.visibleErrorDetails());
+		assertNotDisclosed(List.of(_form.visibleErrorMessage()));
+		ResKey error = model(finding).getError();
+		assertNotDisclosed(error == null ? List.of() : List.of(error));
+		assertTrue("The object cannot be saved.", _form.hasErrors());
+		try {
+			_form.validateOrThrow();
+		} catch (TopLogicException ex) {
+			assertHidden(CommandErrors.messages(ex));
+		}
+
+		setViewer(_responsible);
+		_form.revealAllValidation();
+		assertDisclosed(_form.visibleErrorDetails());
+
+		setViewer(null);
+		assertNotDisclosed(_form.visibleErrorDetails());
+	}
+
+	/** The refusal of the commit, as the message of a failed save shows it. */
+	public void testHiddenViolationAtCommit() {
+		TLObject stored = violating(inspection(VERDICT, RESULT, FINDING));
+		edit(stored);
+		model(field(NAME)).setValue(VALUE);
+		assertHidden(refusal(_form::executeSave));
+		assertEquals(INSPECTION, stored.tValueByName(NAME));
+
+		setViewer(_responsible);
+		assertDisclosed(refusal(() -> store(stored)));
+
+		// Neither do switched off access checks disclose it to the user.
+		setViewer(null);
+		assertHidden(refusal(() -> ThreadContext.withoutSecurityChecks(() -> store(stored))));
+		becomeUser(_root);
+		assertDisclosed(refusal(() -> store(stored)));
+	}
+
+	/** An object created in the transaction holds no roles yet, its container decides. */
+	public void testHiddenViolationOfNewObject() {
+		violating(null);
+		becomeUser(_responsible);
+		InContext create = () -> {
+			try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+				TLObject created = DynamicModelService.getFactoryFor(MODULE).createObject(type(INSPECTION));
+				for (String attribute : List.of(NAME, VERDICT, RESULT, FINDING)) {
+					created.tUpdateByName(attribute, VALUE);
+				}
+				_project.tUpdateByName(INSPECTIONS, List.of(created));
+				tx.commit();
+			}
+		};
+		assertHidden(refusal(create));
+
+		setViewer(_responsible);
+		assertDisclosed(refusal(create));
+	}
+
+	/** The rows of a table in a form, and of the dialog of a cell. */
+	public void testHiddenViolationInRows() {
+		TLObject stored = inspection(VERDICT, RESULT, FINDING);
+		inspectionOf(stored, CHECKS, VERDICT, RESULT, FINDING);
+		violating(stored);
+		edit(_project);
+		RowSetTableControl table = table(column(NAME), column(FINDING));
+		_form.revealAllValidation();
+		assertNotDisclosed(_form.visibleErrorDetails());
+		assertHidden(table.session().checkErrors());
+		assertNotDisclosed(table.session().checkRowErrors(table.session().findRow(stored)));
+		assertHidden(dialogErrors(table, stored, column(NAME)));
+		assertHidden(dialogErrors(table, stored, column(NAME), column(FINDING)));
+
+		setViewer(_responsible);
+		assertDisclosed(dialogErrors(table, stored, column(NAME)));
+	}
+
+	/** An object the user may not discover is not named by the violation at a readable value. */
+	public void testHiddenConflict() {
+		TLObject stored = inspection(VERDICT, RESULT, FINDING);
+		inspectionOf(_otherProject, INSPECTIONS, VERDICT, RESULT, FINDING);
+		TLConstraints unique = TypedConfiguration.newConfigItem(TLConstraints.class);
+		unique.getConstraints().add(TypedConfiguration.newConfigItem(UniqueConstraint.Config.class));
+		annotate(NAME, unique);
+		String masked = Resources.getInstance()
+			.getString(com.top_logic.model.annotate.util.I18NConstants.MASKED_OBJECT);
+		edit(stored);
+		model(field(VERDICT)).setValue(INSPECTION);
+		field(NAME);
+		_form.revealAllValidation();
+		String error = text(_form.visibleErrorDetails());
+		assertTrue(error, error.contains(masked));
+
+		InContext change = () -> {
+			try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+				stored.tUpdateByName(VERDICT, INSPECTION);
+				tx.commit();
+			}
+		};
+		String refused = text(refusal(change));
+		assertTrue(refused, refused.contains(masked));
+
+		becomeUser(_root);
+		String complete = text(refusal(change));
+		assertFalse(complete, complete.contains(masked));
+	}
+
+	/** Changes the given object. */
+	private void store(TLObject object) {
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			object.tUpdateByName(NAME, VALUE);
+			tx.commit();
+		}
+	}
+
+	/** What the user is told when the given job is refused. */
+	private static List<ResKey> refusal(InContext job) {
+		try {
+			job.inContext();
+		} catch (RuntimeException ex) {
+			return CommandErrors.messages(ex);
+		}
+		fail("Refused expected.");
+		return null;
+	}
+
+	/** Lets the {@link #FINDING} of all inspections violate a check that the given object fulfilled when it was stored. */
+	private TLObject violating(TLObject stored) {
+		TLSize size = TypedConfiguration.newConfigItem(TLSize.class);
+		size.setLowerBound(MIN_LENGTH);
+		annotate(FINDING, size);
+		return stored;
+	}
+
+	private static void removeAnnotation(String attribute, Class<? extends TLAttributeAnnotation> annotation) {
+		if (part(INSPECTION, attribute).getAnnotationLocal(annotation) != null) {
+			try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+				part(INSPECTION, attribute).removeAnnotation(annotation);
+				tx.commit();
+			}
+		}
+	}
+
+	private static void annotate(String attribute, TLAttributeAnnotation annotation) {
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			part(INSPECTION, attribute).setAnnotation(annotation);
+			tx.commit();
+		}
+	}
+
+	private static void assertHidden(List<ResKey> errors) {
+		assertNotDisclosed(errors);
+		String hidden = Resources.getInstance()
+			.getString(com.top_logic.util.model.I18NConstants.ERROR_HIDDEN_RULE_VIOLATED);
+		assertTrue(text(errors), text(errors).contains(hidden));
+	}
+
+	private static void assertNotDisclosed(List<ResKey> errors) {
+		assertFalse(text(errors), text(errors).contains(findingLabel()));
+		assertFalse(text(errors), text(errors).contains(String.valueOf(MIN_LENGTH)));
+	}
+
+	private static void assertDisclosed(List<ResKey> errors) {
+		assertTrue(text(errors), text(errors).contains(findingLabel()));
+		assertTrue(text(errors), text(errors).contains(String.valueOf(MIN_LENGTH)));
+	}
+
+	private static String findingLabel() {
+		return Resources.getInstance().getString(TLModelI18N.getI18NKey(type(INSPECTION).getPartOrFail(FINDING)));
+	}
+
+	private static String text(List<ResKey> errors) {
+		return errors.stream().map(Resources.getInstance()::getString).collect(Collectors.joining("\n"));
 	}
 
 	// -- Helpers --

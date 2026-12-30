@@ -90,17 +90,6 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey ERROR_REACTION_FAILED;
 
 	/**
-	 * Why a change is refused, if it violates a constraint whose message the user must not see.
-	 *
-	 * @en The change violates a rule of the application at an object or a value that you are not
-	 *     allowed to see.
-	 * @de Die Änderung verletzt eine Regel der Anwendung an einem Objekt oder einem Wert, den Sie
-	 *     nicht sehen dürfen.
-	 * @see com.top_logic.ai.core.tools.model.ChangeReport#violations()
-	 */
-	public static ResKey ERROR_HIDDEN_RULE_VIOLATED;
-
-	/**
 	 * Commit message of an agent tool call: skill created.
 	 *
 	 * @en Skill ''{0}'' created

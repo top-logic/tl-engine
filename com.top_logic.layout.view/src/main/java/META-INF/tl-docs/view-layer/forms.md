@@ -924,6 +924,8 @@ The rule counts only errors on display: an error the user cannot see yet leaves 
 
 An attribute that the form does not display at all, but that the user may write, stays demanded. An attribute with `<visibility value="mandatory"/>` needs a value although the model does not require one. The same holds for the rows of a table, with or without a form, and for the dialog of a cell. The check of the model at commit stays in every case: such a mandatory attribute must be set otherwise, for example by a [change handler](doc:model/change-handlers), or saving the object is refused with a message naming the attribute.
 
+**An error at a value the user may not read is not described.** If such a value violates a check - a size, a range, a constraint of the application -, the change is refused all the same, by the dialog of a cell and by the commit. The message only tells that a rule is violated at an object or a value the user is not allowed to see; it names neither the attribute, nor its value or limits. The complete message of the commit is in the log. An object that the user may not discover, such as the other object of a `<unique>` conflict, is masked in the message.
+
 A control of its own that displays attributes in a form tells the form so with `FormParticipant.display(...)`, a presentation of edited rows with `RowSetEditor.Presentation.display(...)`.
 
 ### The maximum number of values

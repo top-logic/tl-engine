@@ -20,9 +20,9 @@ import com.top_logic.model.annotate.TLRange;
 import com.top_logic.model.annotate.TLSize;
 import com.top_logic.model.annotate.TLValueCount;
 import com.top_logic.ai.core.security.ModelSecurity;
-import com.top_logic.ai.core.tools.I18NConstants;
 import com.top_logic.ai.core.tools.refusal.ApplicationRefusals;
 import com.top_logic.ai.core.tools.refusal.messages.Reason;
+import com.top_logic.util.model.I18NConstants;
 import com.top_logic.util.model.ModelService;
 import com.top_logic.util.model.check.InstanceCheck;
 

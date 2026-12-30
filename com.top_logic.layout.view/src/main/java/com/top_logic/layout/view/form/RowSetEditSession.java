@@ -1951,8 +1951,8 @@ public class RowSetEditSession implements FormParticipant {
 	 * The errors of the rows, as {@link #visibleErrors()}.
 	 *
 	 * @param attributes
-	 *        Whether to add the errors of attributes of a row that no cell shows, each named by its
-	 *        row and the attribute.
+	 *        Whether to add the errors of attributes of a row that no cell shows, see
+	 *        {@link #attributeError(Object, TLObject, TLStructuredTypePart, ValidationResult)}.
 	 */
 	private List<ResKey> errors(boolean attributes) {
 		List<ResKey> result = new ArrayList<>();
@@ -1982,12 +1982,25 @@ public class RowSetEditSession implements FormParticipant {
 						continue;
 					}
 					rowLabel = rowLabel != null ? rowLabel : rowLabel(row, n);
-					result.add(I18NConstants.ERROR_FORM_CELL__ROW_COLUMN_MESSAGE.fill(rowLabel,
-						MetaLabelProvider.INSTANCE.getLabel(part), validation.getErrors().get(0)));
+					result.add(attributeError(rowLabel, row, part, validation));
 				}
 			}
 		}
 		return result;
+	}
+
+	/**
+	 * The error of an attribute that no cell shows, named by the object and the attribute. For an
+	 * attribute the user may not read, it only tells that there is an error at the object.
+	 */
+	private static ResKey attributeError(Object objectLabel, TLObject object, TLStructuredTypePart part,
+			ValidationResult validation) {
+		if (!AttributeModeTracker.isReadable(object, part)) {
+			return I18NConstants.ERROR_FORM_FIELD__LABEL_MESSAGE.fill(objectLabel,
+				com.top_logic.util.model.I18NConstants.ERROR_HIDDEN_RULE_VIOLATED);
+		}
+		return I18NConstants.ERROR_FORM_CELL__ROW_COLUMN_MESSAGE.fill(objectLabel,
+			MetaLabelProvider.INSTANCE.getLabel(part), validation.getErrors().get(0));
 	}
 
 	/**
@@ -2689,9 +2702,8 @@ public class RowSetEditSession implements FormParticipant {
 				_validationModel.onValueChanged(change.buffer(), own);
 				ValidationResult validation = _validationModel.getValidation(change.buffer(), own);
 				if (!validation.isValid()) {
-					result.add(I18NConstants.ERROR_FORM_CELL__ROW_COLUMN_MESSAGE.fill(
-						MetaLabelProvider.INSTANCE.getLabel(change.buffer()), MetaLabelProvider.INSTANCE.getLabel(own),
-						validation.getErrors().get(0)));
+					result.add(attributeError(MetaLabelProvider.INSTANCE.getLabel(change.buffer()), change.buffer(), own,
+						validation));
 				}
 			}
 		}

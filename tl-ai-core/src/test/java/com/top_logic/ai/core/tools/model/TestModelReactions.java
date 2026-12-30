@@ -213,7 +213,7 @@ public class TestModelReactions extends BasicTestCase {
 
 	/** A handler breaks a rule at an object the run may not see: the refusal does not describe it. */
 	public void testAViolationAtAHiddenObjectDisclosesNothing() {
-		ResKey hidden = com.top_logic.ai.core.tools.I18NConstants.ERROR_HIDDEN_RULE_VIOLATED;
+		ResKey hidden = com.top_logic.util.model.I18NConstants.ERROR_HIDDEN_RULE_VIOLATED;
 		for (String answer : answersOf("break")) {
 			assertContains(Resources.getInstance().getString(hidden), answer);
 		}
@@ -223,7 +223,7 @@ public class TestModelReactions extends BasicTestCase {
 	public void testViolationAtHiddenAttributeOfVisibleObject() {
 		hidden();
 		String violated =
-			Resources.getInstance().getString(com.top_logic.ai.core.tools.I18NConstants.ERROR_HIDDEN_RULE_VIOLATED);
+			Resources.getInstance().getString(com.top_logic.util.model.I18NConstants.ERROR_HIDDEN_RULE_VIOLATED);
 		ToolContext context = DiscoverScenario.context(withoutAttribute("copy"));
 		for (boolean dry : new boolean[] { true, false }) {
 			String script = setStep(newObject(CASE), "violate");

@@ -27,6 +27,7 @@ import com.top_logic.layout.react.control.tabbar.ReactTabBarControl;
 import com.top_logic.layout.react.control.tabbar.TabDefinition;
 import com.top_logic.layout.view.ChildGroup;
 import com.top_logic.layout.view.UIElement;
+import com.top_logic.layout.view.ViewBuildObserver;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewUnitControl;
 import com.top_logic.layout.view.channel.DirtyChannel;
@@ -153,7 +154,8 @@ public class TabBarElement implements UIElement {
 			// context must already say where that content will sit.
 			ViewContext tabContext = context.withScope(RevealPath.class, here.append(this, section.getId()));
 			TabDefinition tabDef = new TabDefinition(section.getId(), section.label(),
-				() -> ViewUnitControl.create(tabContext, ctx -> createContent(section, ctx, dirtyChannel)),
+				ViewBuildObserver.announce(tabContext, section.getLocation(),
+					() -> ViewUnitControl.create(tabContext, ctx -> createContent(section, ctx, dirtyChannel))),
 				dirtyChannel);
 			if (section.getIcon() != null) {
 				tabDef.withIcon(section.getIcon());

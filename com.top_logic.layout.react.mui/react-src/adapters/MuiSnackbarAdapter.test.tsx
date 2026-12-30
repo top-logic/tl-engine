@@ -20,6 +20,9 @@ const LABEL_DISMISS = 'js.snackbar.dismiss';
 /** The name of a scrolling message: the key, as {@link LABEL_DISMISS}. */
 const LABEL_MESSAGE = 'js.snackbar.message';
 
+/** The pointer that holds a message by pointing at it. */
+const MOUSE = { pointerType: 'mouse' };
+
 /** The display time of the messages of the tests. */
 const DURATION_MS = 3000;
 
@@ -136,10 +139,10 @@ describe('TLSnackbar as MUI Snackbar', () => {
     const close = screen.getByRole('button', { name: LABEL_DISMISS });
 
     act(() => vi.advanceTimersByTime(1000));
-    fireEvent.mouseEnter(root);
+    fireEvent.pointerEnter(root, MOUSE);
     act(() => close.focus());
     act(() => vi.advanceTimersByTime(1000));
-    fireEvent.mouseLeave(root);
+    fireEvent.pointerLeave(root, MOUSE);
     act(() => vi.advanceTimersByTime(60_000));
     await settle();
     expect(sent).not.toHaveBeenCalled();
@@ -153,14 +156,24 @@ describe('TLSnackbar as MUI Snackbar', () => {
     expect(sent.mock.calls).toEqual([dismissed(3)]);
   });
 
+  it('goes on under a finger, which does not leave the message', async () => {
+    fakeDebounceTimers();
+    const sent = mountSnackbar({});
+
+    fireEvent.pointerEnter(document.getElementById(CONTROL_ID)!, { pointerType: 'touch' });
+    act(() => vi.advanceTimersByTime(DURATION_MS));
+    await settle();
+    expect(sent.mock.calls).toEqual([dismissed(3)]);
+  });
+
   it('is not shortened by a pointer passing over it', async () => {
     fakeDebounceTimers();
     const sent = mountSnackbar({});
     const root = document.getElementById(CONTROL_ID)!;
 
-    fireEvent.mouseEnter(root);
+    fireEvent.pointerEnter(root, MOUSE);
     act(() => vi.advanceTimersByTime(100));
-    fireEvent.mouseLeave(root);
+    fireEvent.pointerLeave(root, MOUSE);
     act(() => vi.advanceTimersByTime(DURATION_MS - 101));
     await settle();
     expect(sent).not.toHaveBeenCalled();
@@ -173,7 +186,7 @@ describe('TLSnackbar as MUI Snackbar', () => {
     fakeDebounceTimers();
     const sent = mountSnackbar({});
 
-    fireEvent.mouseEnter(document.getElementById(CONTROL_ID)!);
+    fireEvent.pointerEnter(document.getElementById(CONTROL_ID)!, MOUSE);
     fireEvent.click(screen.getByRole('button', { name: LABEL_DISMISS }));
     patchState({ visible: false });
     act(() => vi.advanceTimersByTime(1000));

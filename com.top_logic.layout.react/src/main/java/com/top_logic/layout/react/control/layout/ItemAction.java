@@ -8,6 +8,8 @@ package com.top_logic.layout.react.control.layout;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import com.top_logic.layout.react.control.button.CommandIds;
+import com.top_logic.layout.react.control.button.CommandModel;
 import com.top_logic.layout.react.control.upload.FileChooserDisplay;
 
 /**
@@ -31,8 +33,13 @@ import com.top_logic.layout.react.control.upload.FileChooserDisplay;
  * @param fileChooser
  *        The file chooser the activation opens, for a command that uploads files; {@code null} for
  *        none.
+ * @param commandId
+ *        The {@link CommandIds#idOf(CommandModel) ID} of the command the activation runs, by which
+ *        the client recognizes it at its other places; {@code null} for an activation that runs its
+ *        command with the object of the element.
  */
-public record ItemAction(String label, boolean disabled, String tooltip, FileChooserDisplay fileChooser) {
+public record ItemAction(String label, boolean disabled, String tooltip, FileChooserDisplay fileChooser,
+		String commandId) {
 
 	/** State key holding the {@link #label()}. */
 	public static final String LABEL = "label";
@@ -48,6 +55,16 @@ public record ItemAction(String label, boolean disabled, String tooltip, FileCho
 	 * absent for none.
 	 */
 	public static final String FILE_CHOOSER = "fileChooser";
+
+	/** State key holding the {@link #commandId()}, absent for none. */
+	public static final String COMMAND_ID = "commandId";
+
+	/**
+	 * Creates an {@link ItemAction} for the object of an element.
+	 */
+	public ItemAction(String label, boolean disabled, String tooltip, FileChooserDisplay fileChooser) {
+		this(label, disabled, tooltip, fileChooser, null);
+	}
 
 	/**
 	 * Creates an {@link ItemAction} that uploads no files.
@@ -66,6 +83,9 @@ public record ItemAction(String label, boolean disabled, String tooltip, FileCho
 		result.put(TOOLTIP, tooltip);
 		if (fileChooser != null) {
 			result.put(FILE_CHOOSER, fileChooser.toState());
+		}
+		if (commandId != null) {
+			result.put(COMMAND_ID, commandId);
 		}
 		return result;
 	}

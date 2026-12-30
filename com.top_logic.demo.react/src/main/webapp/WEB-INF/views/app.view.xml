@@ -482,6 +482,15 @@
 							<de>Tastenkürzel</de>
 						</label>
 					</nav-item>
+					<nav-item id="command-ref-demo"
+						icon="css:bi bi-signpost-split"
+					>
+						<view-ref view="demo/command-ref-demo.view.xml"/>
+						<label>
+							<en>Commands at two places</en>
+							<de>Befehle an zwei Stellen</de>
+						</label>
+					</nav-item>
 					<nav-item id="popover-demo"
 						icon="css:bi bi-chat-square-text"
 					>

@@ -89,7 +89,7 @@ public final class ViewChanges {
 	public static TLObject write(String title, String author, List<Change> changes) {
 		Map<String, String> before = currentTexts(changes);
 		Map<String, String> after = after(changes);
-		List<Finding> findings = ViewCheck.check(after);
+		List<Finding> findings = ViewCheck.checkChange(before, after);
 		if (!findings.isEmpty()) {
 			throw new RefusedException("Nothing was written, because the view would not work:\n" + lines(findings));
 		}

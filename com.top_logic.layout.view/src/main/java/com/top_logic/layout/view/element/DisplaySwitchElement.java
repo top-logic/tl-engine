@@ -11,6 +11,7 @@ import java.util.stream.Collectors;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.Location;
 import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
@@ -91,6 +92,8 @@ public class DisplaySwitchElement implements UIElement {
 
 	private final String _cssClass;
 
+	private final Location _location;
+
 	/**
 	 * Creates a new {@link DisplaySwitchElement} from configuration.
 	 */
@@ -99,6 +102,7 @@ public class DisplaySwitchElement implements UIElement {
 		_regular = config.getRegular().stream().map(context::getInstance).collect(Collectors.toList());
 		_compact = config.getCompact().stream().map(context::getInstance).collect(Collectors.toList());
 		_cssClass = config.getCssClass();
+		_location = config.location();
 	}
 
 	@Override
@@ -108,7 +112,7 @@ public class DisplaySwitchElement implements UIElement {
 
 	@Override
 	public IReactControl createControl(ViewContext context) {
-		ReactDisplaySwitchControl result = new ReactDisplaySwitchControl(context, _regular, _compact);
+		ReactDisplaySwitchControl result = new ReactDisplaySwitchControl(context, _location, _regular, _compact);
 		result.setCssClass(_cssClass);
 		return result;
 	}

@@ -146,7 +146,7 @@ public class ReferenceElement implements UIElement {
 
 		ViewElement referencedView;
 		try {
-			referencedView = ViewLoader.getOrLoadView(fullPath);
+			referencedView = ViewBuildObserver.loadView(parentContext, fullPath);
 		} catch (ConfigurationException ex) {
 			// A defective view replaces only itself: the enclosing application keeps rendering, so its
 			// navigation and app bar stay usable and the View Designer can still be opened to repair

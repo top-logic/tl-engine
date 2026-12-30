@@ -4,7 +4,7 @@
 	Grants: which role holds which operation on the objects of a type and on their attributes. The
 	master is the type tree of the security coverage (SecurityCoverageTable), which writes the
 	selected type to the selectedType channel and the selected node - module or type - to the
-	selectedNode channel; the grants channel derives the grants of that type (securityGrantsOf),
+	selectedNode channel; the grants channel derives the grants of that type (SecurityGrantFunctions#of),
 	again when "Apply configuration" replaces the rows of the tree. The detail beside the tree (on a
 	narrow screen in place of it, while a node is selected, with a breadcrumb back that clears the
 	selection) asks for a type while none is selected, a module having no grants of its own.
@@ -39,11 +39,11 @@
 		<channel name="selectedType"/>
 		<channel name="pending"/>
 		<derived-channel name="grants"
-			expr="securityGrantsOf($selectedType)"
+			expr="com.top_logic.layout.view.admin.SecurityGrantFunctions#of"
 			inputs="selectedType, rows"
 		/>
 		<derived-channel name="grantsInfo"
-			expr="securityGrantsInfo($grants)"
+			expr="com.top_logic.layout.view.admin.SecurityGrantFunctions#info"
 			inputs="grants"
 		/>
 	</channels>
@@ -135,13 +135,13 @@
 					rebuild="true"
 				>
 					<case id="with-grants"
-						test="securityGrantsHasOwn($grants)"
+						test="com.top_logic.layout.view.admin.SecurityGrantFunctions#hasOwn"
 					>
 						<table id="grants-table"
 							edit-in-place="true"
 							group-by="part"
 							personalization-key="security-grants"
-							row-role="securityGrantsRowRole($grants, $row)"
+							row-role="com.top_logic.layout.view.admin.SecurityGrantFunctions#rowRole"
 						>
 							<inputs>
 								<input channel="grants"/>
@@ -163,7 +163,7 @@
 									<inputs>
 										<input channel="grants"/>
 									</inputs>
-									<value><![CDATA[securityGrantsPart($grants, $row)]]></value>
+									<value>com.top_logic.layout.view.admin.SecurityGrantFunctions#part</value>
 								</computed-column>
 								<computed-column name="role"
 									type="tl.accounts:Role"
@@ -180,8 +180,8 @@
 									<inputs>
 										<input channel="grants"/>
 									</inputs>
-									<value><![CDATA[securityGrantsRole($row)]]></value>
-									<tooltip><![CDATA[securityGrantsRoleTooltip($grants, $row)]]></tooltip>
+									<value>com.top_logic.layout.view.admin.SecurityGrantFunctions#role</value>
+									<tooltip>com.top_logic.layout.view.admin.SecurityGrantFunctions#roleTooltip</tooltip>
 								</computed-column>
 								<dynamic-columns name="operations"
 									column-as="operation"
@@ -192,17 +192,17 @@
 									<inputs>
 										<input channel="grants"/>
 									</inputs>
-									<columns><![CDATA[securityGrantsOperations($grants)]]></columns>
-									<column-name><![CDATA[securityGrantsOperationName($operation)]]></column-name>
-									<column-label><![CDATA[securityGrantsOperationLabel($grants, $operation)]]></column-label>
-									<value><![CDATA[securityGrantsGranted($grants, $row, $operation)]]></value>
-									<update><![CDATA[securityGrantsSet($grants, $row, $operation, $value)]]></update>
-									<can-update><![CDATA[securityGrantsEditable($grants, $row, $operation)]]></can-update>
-									<tooltip><![CDATA[securityGrantsTooltip($grants, $row, $operation)]]></tooltip>
-									<cell-role><![CDATA[securityGrantsCellRole($grants, $row, $operation)]]></cell-role>
+									<columns>com.top_logic.layout.view.admin.SecurityGrantFunctions#operations</columns>
+									<column-name>com.top_logic.layout.view.admin.SecurityGrantFunctions#operationName</column-name>
+									<column-label>com.top_logic.layout.view.admin.SecurityGrantFunctions#operationLabel</column-label>
+									<value>com.top_logic.layout.view.admin.SecurityGrantFunctions#granted</value>
+									<update>com.top_logic.layout.view.admin.SecurityGrantFunctions#set</update>
+									<can-update>com.top_logic.layout.view.admin.SecurityGrantFunctions#editable</can-update>
+									<tooltip>com.top_logic.layout.view.admin.SecurityGrantFunctions#tooltip</tooltip>
+									<cell-role>com.top_logic.layout.view.admin.SecurityGrantFunctions#cellRole</cell-role>
 								</dynamic-columns>
 							</columns>
-							<rows><![CDATA[securityGrantsRows($grants)]]></rows>
+							<rows>com.top_logic.layout.view.admin.SecurityGrantFunctions#rows</rows>
 						</table>
 					</case>
 				</switch>

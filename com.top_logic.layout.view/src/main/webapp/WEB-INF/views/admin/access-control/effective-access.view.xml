@@ -13,7 +13,7 @@
 	the account channel.
 	
 	The explanation channel derives the analysis of the account's access to the object
-	(effectiveAccessExplain), again when "Refresh" writes the current time to the reload channel, so
+	(EffectiveAccessFunctions#explain), again when "Refresh" writes the current time to the reload channel, so
 	that role changes made elsewhere are shown. The info channel derives the paragraphs shown below
 	the account field: the bypasses that apply to the account (administrator, restricted user) and to
 	the type of the object (without access control, internal), the object deciding for an object
@@ -47,11 +47,11 @@
 		<channel name="account"/>
 		<channel name="reload"/>
 		<derived-channel name="explanation"
-			expr="effectiveAccessExplain($account, $object)"
+			expr="com.top_logic.layout.view.admin.EffectiveAccessFunctions#explain"
 			inputs="account, object, reload"
 		/>
 		<derived-channel name="info"
-			expr="effectiveAccessInfo($account, $explanation, $selection)"
+			expr="com.top_logic.layout.view.admin.EffectiveAccessFunctions#info"
 			inputs="account, explanation, selection"
 		/>
 	</channels>
@@ -284,7 +284,7 @@
 												</title>
 												<table id="operations-table"
 													personalization-key="effective-access-operations"
-													row-role="if(effectiveAccessAllowed($row), null, 'error')"
+													row-role="com.top_logic.layout.view.admin.EffectiveAccessFunctions#decisionRole"
 												>
 													<inputs>
 														<input channel="explanation"/>
@@ -297,7 +297,7 @@
 																<en>Operation</en>
 																<de>Operation</de>
 															</label>
-															<value><![CDATA[effectiveAccessOperationLabel($row)]]></value>
+															<value>com.top_logic.layout.view.admin.EffectiveAccessFunctions#operationLabel</value>
 														</computed-column>
 														<computed-column name="allowed"
 															type="tl.core:Boolean"
@@ -311,7 +311,7 @@
 																	<de>Die Entscheidung der Zugriffsprüfung, getroffen für das Konto.</de>
 																</tooltip>
 															</label>
-															<value><![CDATA[effectiveAccessAllowed($row)]]></value>
+															<value>com.top_logic.layout.view.admin.EffectiveAccessFunctions#allowed</value>
 														</computed-column>
 														<computed-column name="grantingRoles"
 															multiple="true"
@@ -326,7 +326,7 @@
 																	<de>Die zulassenden Rollen, die das Konto am entscheidenden Objekt hat.</de>
 																</tooltip>
 															</label>
-															<value><![CDATA[effectiveAccessGrantingRoles($row)]]></value>
+															<value>com.top_logic.layout.view.admin.EffectiveAccessFunctions#grantingRoles</value>
 														</computed-column>
 														<computed-column name="admittingRoles"
 															multiple="true"
@@ -341,7 +341,7 @@
 																	<de>Die Rollen, denen die Operation am entscheidenden Objekt gewährt ist.</de>
 																</tooltip>
 															</label>
-															<value><![CDATA[effectiveAccessAdmittingRoles($row)]]></value>
+															<value>com.top_logic.layout.view.admin.EffectiveAccessFunctions#admittingRoles</value>
 														</computed-column>
 														<computed-column name="restricted"
 															type="tl.core:Boolean"
@@ -355,7 +355,7 @@
 																	<de>Das Konto ist ein eingeschränkter Benutzer und die Operation ändert oder löscht, daher ist sie unabhängig von den Rollen des Kontos verboten.</de>
 																</tooltip>
 															</label>
-															<value><![CDATA[effectiveAccessRestricted($row)]]></value>
+															<value>com.top_logic.layout.view.admin.EffectiveAccessFunctions#restricted</value>
 														</computed-column>
 														<computed-column name="reason"
 															type="tl.core:String"
@@ -368,10 +368,10 @@
 															<inputs>
 																<input channel="explanation"/>
 															</inputs>
-															<value><![CDATA[effectiveAccessReason($explanation, $row)]]></value>
+															<value>com.top_logic.layout.view.admin.EffectiveAccessFunctions#reason</value>
 														</computed-column>
 													</columns>
-													<rows><![CDATA[effectiveAccessOperations($explanation)]]></rows>
+													<rows>com.top_logic.layout.view.admin.EffectiveAccessFunctions#operations</rows>
 												</table>
 											</panel>
 										</pane>
@@ -401,7 +401,7 @@
 																<en>Role</en>
 																<de>Rolle</de>
 															</label>
-															<value><![CDATA[effectiveAccessRole($row)]]></value>
+															<value>com.top_logic.layout.view.admin.EffectiveAccessFunctions#role</value>
 														</computed-column>
 														<computed-column name="source"
 															width="80"
@@ -414,7 +414,7 @@
 																	<de>Warum das Konto die Rolle hat: direkt zugewiesen oder von einer Rollenregel vergeben. Leer, wenn die Quellen nicht verfügbar sind.</de>
 																</tooltip>
 															</label>
-															<value><![CDATA[effectiveAccessSource($row)]]></value>
+															<value>com.top_logic.layout.view.admin.EffectiveAccessFunctions#source</value>
 														</computed-column>
 														<computed-column name="rule"
 															type="tl.core:String"
@@ -424,7 +424,7 @@
 																<en>Rule</en>
 																<de>Regel</de>
 															</label>
-															<value><![CDATA[effectiveAccessRuleId($row)]]></value>
+															<value>com.top_logic.layout.view.admin.EffectiveAccessFunctions#ruleId</value>
 														</computed-column>
 														<computed-column name="heldOn"
 															width="170"
@@ -440,8 +440,8 @@
 															<inputs>
 																<input channel="explanation"/>
 															</inputs>
-															<value><![CDATA[effectiveAccessObject($row)]]></value>
-															<tooltip><![CDATA[effectiveAccessObjectTooltip($explanation, $row)]]></tooltip>
+															<value>com.top_logic.layout.view.admin.EffectiveAccessFunctions#object</value>
+															<tooltip>com.top_logic.layout.view.admin.EffectiveAccessFunctions#objectTooltip</tooltip>
 														</computed-column>
 														<computed-column name="inherited"
 															type="tl.core:Boolean"
@@ -458,7 +458,7 @@
 															<inputs>
 																<input channel="explanation"/>
 															</inputs>
-															<value><![CDATA[effectiveAccessInherited($explanation, $row)]]></value>
+															<value>com.top_logic.layout.view.admin.EffectiveAccessFunctions#inherited</value>
 														</computed-column>
 														<computed-column name="group"
 															type="tl.accounts:Group"
@@ -472,10 +472,10 @@
 																	<de>Die Gruppe, die die Rolle hat: die Stellvertretergruppe des Kontos oder eine Gruppe, in der das Konto Mitglied ist.</de>
 																</tooltip>
 															</label>
-															<value><![CDATA[effectiveAccessGroup($row)]]></value>
+															<value>com.top_logic.layout.view.admin.EffectiveAccessFunctions#group</value>
 														</computed-column>
 													</columns>
-													<rows><![CDATA[effectiveAccessRoleRows($explanation)]]></rows>
+													<rows>com.top_logic.layout.view.admin.EffectiveAccessFunctions#roleRows</rows>
 												</table>
 											</panel>
 										</pane>
@@ -499,7 +499,7 @@
 												<en>Object</en>
 												<de>Objekt</de>
 											</label>
-											<value><![CDATA[effectiveAccessObject($row)]]></value>
+											<value>com.top_logic.layout.view.admin.EffectiveAccessFunctions#object</value>
 										</computed-column>
 										<computed-column name="role"
 											type="tl.accounts:Role"
@@ -509,7 +509,7 @@
 												<en>Role</en>
 												<de>Rolle</de>
 											</label>
-											<value><![CDATA[effectiveAccessRole($row)]]></value>
+											<value>com.top_logic.layout.view.admin.EffectiveAccessFunctions#role</value>
 										</computed-column>
 										<computed-column name="source"
 											width="80"
@@ -518,7 +518,7 @@
 												<en>Source</en>
 												<de>Quelle</de>
 											</label>
-											<value><![CDATA[effectiveAccessSource($row)]]></value>
+											<value>com.top_logic.layout.view.admin.EffectiveAccessFunctions#source</value>
 										</computed-column>
 										<computed-column name="rule"
 											type="tl.core:String"
@@ -528,7 +528,7 @@
 												<en>Rule</en>
 												<de>Regel</de>
 											</label>
-											<value><![CDATA[effectiveAccessRuleId($row)]]></value>
+											<value>com.top_logic.layout.view.admin.EffectiveAccessFunctions#ruleId</value>
 										</computed-column>
 										<computed-column name="group"
 											type="tl.accounts:Group"
@@ -538,11 +538,10 @@
 												<en>Group</en>
 												<de>Gruppe</de>
 											</label>
-											<value><![CDATA[effectiveAccessGroup($row)]]></value>
+											<value>com.top_logic.layout.view.admin.EffectiveAccessFunctions#group</value>
 										</computed-column>
 									</columns>
-									<rows><![CDATA[effectiveAccessAssignments($account, list())
-	.filter(a -> $selectedType == null || effectiveAccessObject($a).instanceOf($selectedType))]]></rows>
+									<rows>com.top_logic.layout.view.admin.EffectiveAccessFunctions#assignments</rows>
 								</table>
 							</default>
 						</switch>

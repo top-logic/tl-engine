@@ -7,6 +7,7 @@ package com.top_logic.layout.view.list;
 
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResKey1;
+import com.top_logic.basic.util.ResKey2;
 import com.top_logic.layout.I18NConstantsBase;
 
 /**
@@ -33,6 +34,11 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @en The new element cannot be attached: an input of the list holds no value.
 	 */
 	public static ResKey ERROR_MISSING_INPUT_VALUE;
+
+	/**
+	 * @en The width of the column "{0}" must be a positive number of pixels, but is: {1}
+	 */
+	public static ResKey2 ERROR_INVALID_COLUMN_WIDTH__COLUMN_WIDTH;
 
 	/**
 	 * @en Added list element: {0}

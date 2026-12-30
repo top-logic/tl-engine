@@ -21,6 +21,7 @@
    auf surface-base, die Karte liegt darauf in surface-layer — in beiden Modi heller als die Spalte (layer-nested wäre
    hell gleich der Karte und dunkel heller als sie: die Karte läge versenkt). */
 .tl-data-grid__column {
+  position: relative; /* Ohne Kopf liegt die Beschriftung verborgen in der Spalte (tl-visually-hidden) und rollt mit ihr. */
   display: flex;
   flex-direction: column;
   flex: 1 0 var(--tl-size-12);
@@ -32,6 +33,20 @@
   border-radius: var(--tl-radius-md);
 }
 .tl-data-grid__column[hidden] { display: none; }
+
+/* Eine Spalte mit eigener Breite (inline, ein Datenwert) hat genau diese; eine Spalte nach Inhalt ist so breit wie ihre
+   breiteste Karte oder ihr Kopf. Ihre Karten-Liste hält den Platz des Rollbalkens frei: er zählt sonst nicht zur Breite
+   des Inhalts und nähme ihn der Karte weg. An beiden Rändern, damit die Karte auch ohne Rollbalken mittig steht. */
+.tl-data-grid__column--fixed,
+.tl-data-grid__column--content {
+  flex: none;
+  min-width: 0;
+  max-width: none;
+}
+
+.tl-data-grid__column--content > .tl-data-grid__cards {
+  scrollbar-gutter: stable both-edges;
+}
 
 .tl-data-grid__header {
   display: flex;
@@ -83,15 +98,17 @@
 }
 
 /* Raster mit Zeilen: tl-data-grid__rows füllt die Wurzel und rollt als Ganzes. Die Spaltenköpfe stehen einmal oben,
-   jede Zeile darunter ist ein Kopf über die ganze Breite und darunter je Spalte eine Zelle. Spaltenköpfe und Zellen
-   einer Zeile sind Raster mit Spalten fester Grenzen (size-12 bis size-13) und gleich breit: so stehen sie
-   übereinander. fit-content teilt die Breite des Rollbereichs unter die Spalten auf, wie die Spalten ohne Zeilen;
-   gerollt wird erst, wenn die Spalten in ihrer Mindestbreite nicht mehr passen (max-content setzte jede Spalte auf
-   size-13 und rollte schon, wo die Spalten schmaler passten). Die Zellen wachsen mit ihren Karten. */
+   jede Zeile darunter ist ein Kopf über die ganze Breite und darunter je Spalte eine Zelle. Alle teilen sich die Spalten
+   eines Rasters (subgrid): so stehen Köpfe und Zellen übereinander, auch wo eine Spalte so breit ist wie ihr Inhalt.
+   Die Spalten setzt das Control inline (TLDataGrid, columnTemplate), denn sie sind Datenwerte: je Spalte eine Spur —
+   size-12 bis size-13, eine feste Breite oder max-content —, dazwischen eine Spur space-md als Abstand und am Ende eine
+   Spur für den Rest, damit der Zeilenkopf über die ganze Breite läuft. Gerollt wird erst, wenn die Spalten in ihrer
+   Mindestbreite nicht mehr passen. Die Zellen wachsen mit ihren Karten. */
 .tl-data-grid__rows {
-  display: flex;
-  flex-direction: column;
-  gap: var(--tl-space-md);
+  position: relative; /* Verborgene Beschriftungen (tl-visually-hidden) rollen mit, statt die Seite zu verlängern. */
+  display: grid;
+  align-content: start;
+  row-gap: var(--tl-space-md);
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
@@ -101,26 +118,17 @@
 .tl-data-grid__rows[hidden] { display: none; }
 
 .tl-data-grid__heads,
-.tl-data-grid__row {
-  flex: none;
-  width: fit-content;
-  min-width: 100%;
-}
-
-.tl-data-grid__heads,
+.tl-data-grid__row,
 .tl-data-grid__cells {
   display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(var(--tl-size-12), var(--tl-size-13));
-  column-gap: var(--tl-space-md);
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
 }
 .tl-data-grid__heads[hidden],
 .tl-data-grid__cells[hidden] { display: none; }
 
 .tl-data-grid__row {
-  display: flex;
-  flex-direction: column;
-  gap: var(--tl-space-sm);
+  row-gap: var(--tl-space-sm);
 }
 .tl-data-grid__row[hidden] { display: none; }
 
@@ -134,15 +142,26 @@
 
 /* Der Zeilenkopf läuft über alle Spalten; die Linie unten trennt ihn von seinen Zellen. */
 .tl-data-grid__row-header {
+  grid-column: 1 / -1;
   display: flex;
-  align-items: center;
   justify-content: flex-start;
-  gap: var(--tl-space-sm);
   padding: var(--tl-space-xs) var(--tl-space-sm);
   border-bottom: var(--tl-border-width-sm) solid var(--tl-border-separator);
   color: var(--tl-text-primary);
 }
 .tl-data-grid__row-header[hidden] { display: none; }
+
+/* Beschriftung und Zähler der Zeile bleiben beim waagerechten Rollen am linken Rand stehen, im Abstand, den der
+   Innenabstand des Kopfs ihnen gibt: so steht bei jeder Karte, zu welcher Zeile sie gehört. Der Kopf selbst rollt mit
+   seiner Linie. Eine Beschriftung, die breiter ist als das Sichtfeld, endet am Ende ihres Kopfs: Rollen zeigt sie ganz. */
+.tl-data-grid__row-title {
+  position: sticky;
+  inset-inline-start: var(--tl-space-sm);
+  display: flex;
+  align-items: center;
+  gap: var(--tl-space-sm);
+  min-width: 0;
+}
 
 /* Die Zelle ist die Mulde der Spalte in ihrer Zeile; auch leer bleibt sie so hoch wie eine Karte, damit sie Ziel
    eines Ablegens ist. Ihre Karten-Liste rollt nicht, die Zelle wächst mit ihr. */

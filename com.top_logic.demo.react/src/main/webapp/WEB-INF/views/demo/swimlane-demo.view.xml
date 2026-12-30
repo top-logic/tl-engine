@@ -23,6 +23,11 @@
 	Clicking a card selects its ticket, and the form beside the grid edits it: saving another status
 	or category moves the card into the cell of these values.
 	
+	Several tickets are selected at once, as on the board: a click with Ctrl adds a ticket or takes it
+	out again, a click with Shift adds the tickets up to the clicked one, and on a touch screen a long
+	press toggles a ticket. Dragging a selected card takes all selected ones along, from every row. The
+	form shows a ticket only while exactly one is selected.
+	
 	The tickets of the demo data (WEB-INF/data/Z11-swimlane-demo.objects.xml) fall into three
 	categories with tickets in several statuses; "Generate samples" on the object list page adds
 	more.
@@ -30,6 +35,10 @@
 <view>
 	<channels>
 		<channel name="selected"/>
+		<derived-channel name="ticket"
+			expr="if($selected.size() == 1, $selected.singleElement(), null)"
+			inputs="selected"
+		/>
 	</channels>
 	<adaptive-detail selection="selected">
 		<home-label>
@@ -57,6 +66,7 @@
 					row="$ticket.get(`demo.tickets:Ticket#category`)"
 					rows="concat(['Bug', 'Feature', 'Question'], all(`demo.tickets:Ticket`).map(t -> $t.get(`demo.tickets:Ticket#category`))).filter(c -> $c != null).toSet().sort()"
 					selection="selected"
+					selection-mode="multi"
 				>
 					<card>
 						<view-ref view="board/ticket-card.view.xml">
@@ -88,9 +98,13 @@
 					<de>Ticket</de>
 				</title>
 				<form
-					input="selected"
+					input="ticket"
 					with-inset="true"
 				>
+					<noModelMessage>
+						<en>Select a single ticket to edit it.</en>
+						<de>Wählen Sie ein einzelnes Ticket, um es zu bearbeiten.</de>
+					</noModelMessage>
 					<field attribute="name"/>
 					<field attribute="status"/>
 					<field attribute="category"/>

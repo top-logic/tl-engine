@@ -1,0 +1,201 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<objects>
+	<!--
+		The parameters of the demo of a grid of inputs (views/demo/parameter-grid-demo.view.xml): a column as
+		wide as its content and two columns with different widths. The last parameter has no unit.
+	-->
+	<object id="parameters-heating"
+		type="demo.parameters:ParameterTable"
+	>
+		<attribute name="name"
+			value="Heating system"
+		/>
+		<attribute name="columns">
+			<object id="parameters-column-description"
+				type="demo.parameters:ParameterColumn"
+			>
+				<attribute name="name"
+					value="Description"
+				/>
+				<attribute name="editable"
+					value="false"
+				/>
+			</object>
+			<object id="parameters-column-value"
+				type="demo.parameters:ParameterColumn"
+			>
+				<attribute name="name"
+					value="Value"
+				/>
+				<attribute name="width"
+					value="240"
+				/>
+				<attribute name="editable"
+					value="true"
+				/>
+			</object>
+			<object id="parameters-column-unit"
+				type="demo.parameters:ParameterColumn"
+			>
+				<attribute name="name"
+					value="Unit"
+				/>
+				<attribute name="width"
+					value="150"
+				/>
+				<attribute name="editable"
+					value="true"
+				/>
+			</object>
+		</attribute>
+		<attribute name="parameters">
+			<object id="parameters-parameter-1"
+				type="demo.parameters:Parameter"
+			>
+				<attribute name="name"
+					value="Flow temperature"
+				/>
+				<attribute name="values">
+					<object id="parameters-parameter-1-description"
+						type="demo.parameters:ParameterValue"
+					>
+						<attribute name="text"
+							value="Temperature of the water leaving the boiler"
+						/>
+						<attribute name="column">
+							<ref id="parameters-column-description"/>
+						</attribute>
+					</object>
+					<object id="parameters-parameter-1-value"
+						type="demo.parameters:ParameterValue"
+					>
+						<attribute name="text"
+							value="55"
+						/>
+						<attribute name="column">
+							<ref id="parameters-column-value"/>
+						</attribute>
+					</object>
+					<object id="parameters-parameter-1-unit"
+						type="demo.parameters:ParameterValue"
+					>
+						<attribute name="text"
+							value="°C"
+						/>
+						<attribute name="column">
+							<ref id="parameters-column-unit"/>
+						</attribute>
+					</object>
+				</attribute>
+			</object>
+			<object id="parameters-parameter-2"
+				type="demo.parameters:Parameter"
+			>
+				<attribute name="name"
+					value="Night setback"
+				/>
+				<attribute name="values">
+					<object id="parameters-parameter-2-description"
+						type="demo.parameters:ParameterValue"
+					>
+						<attribute name="text"
+							value="Lowered at night by"
+						/>
+						<attribute name="column">
+							<ref id="parameters-column-description"/>
+						</attribute>
+					</object>
+					<object id="parameters-parameter-2-value"
+						type="demo.parameters:ParameterValue"
+					>
+						<attribute name="text"
+							value="4"
+						/>
+						<attribute name="column">
+							<ref id="parameters-column-value"/>
+						</attribute>
+					</object>
+					<object id="parameters-parameter-2-unit"
+						type="demo.parameters:ParameterValue"
+					>
+						<attribute name="text"
+							value="K"
+						/>
+						<attribute name="column">
+							<ref id="parameters-column-unit"/>
+						</attribute>
+					</object>
+				</attribute>
+			</object>
+			<object id="parameters-parameter-3"
+				type="demo.parameters:Parameter"
+			>
+				<attribute name="name"
+					value="Pump overrun"
+				/>
+				<attribute name="values">
+					<object id="parameters-parameter-3-description"
+						type="demo.parameters:ParameterValue"
+					>
+						<attribute name="text"
+							value="The pump keeps running after the burner stops"
+						/>
+						<attribute name="column">
+							<ref id="parameters-column-description"/>
+						</attribute>
+					</object>
+					<object id="parameters-parameter-3-value"
+						type="demo.parameters:ParameterValue"
+					>
+						<attribute name="text"
+							value="10"
+						/>
+						<attribute name="column">
+							<ref id="parameters-column-value"/>
+						</attribute>
+					</object>
+					<object id="parameters-parameter-3-unit"
+						type="demo.parameters:ParameterValue"
+					>
+						<attribute name="text"
+							value="min"
+						/>
+						<attribute name="column">
+							<ref id="parameters-column-unit"/>
+						</attribute>
+					</object>
+				</attribute>
+			</object>
+			<object id="parameters-parameter-4"
+				type="demo.parameters:Parameter"
+			>
+				<attribute name="name"
+					value="Operating mode"
+				/>
+				<attribute name="values">
+					<object id="parameters-parameter-4-description"
+						type="demo.parameters:ParameterValue"
+					>
+						<attribute name="text"
+							value="Mode after a restart"
+						/>
+						<attribute name="column">
+							<ref id="parameters-column-description"/>
+						</attribute>
+					</object>
+					<object id="parameters-parameter-4-value"
+						type="demo.parameters:ParameterValue"
+					>
+						<attribute name="text"
+							value="Automatic"
+						/>
+						<attribute name="column">
+							<ref id="parameters-column-value"/>
+						</attribute>
+					</object>
+				</attribute>
+			</object>
+		</attribute>
+	</object>
+</objects>

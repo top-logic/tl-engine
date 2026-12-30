@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<view>
+	<channels>
+		<channel name="area"/>
+	</channels>
+	<param-bindings>
+		<bind
+			channel="area"
+			prefix="area"
+			route-param="area"
+		/>
+	</param-bindings>
+	<stack>
+		<sidebar active-item="dates">
+			<items>
+				<nav-item id="dates">
+					<view-ref view="route-order-dates.view.xml"/>
+					<label>
+						<en>Dates</en>
+					</label>
+				</nav-item>
+				<nav-item id="search">
+					<view-ref view="route-order-search.view.xml"/>
+					<label>
+						<en>Search</en>
+					</label>
+				</nav-item>
+				<nav-item id="people">
+					<view-ref view="route-order-people.view.xml"/>
+					<label>
+						<en>People</en>
+					</label>
+				</nav-item>
+			</items>
+		</sidebar>
+		<view-ref view="route-order-note.view.xml"/>
+	</stack>
+</view>

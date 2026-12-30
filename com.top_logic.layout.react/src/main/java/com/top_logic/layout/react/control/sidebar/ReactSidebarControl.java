@@ -246,13 +246,28 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 	@Override
 	protected void onBeforeWrite() {
 		super.onBeforeWrite();
-		if (getState(ACTIVE_CONTENT) == null && _activeItemId != null) {
-			ReactControl activeContent = getOrCreateContent(_activeItemId);
-			putState(ACTIVE_CONTENT, activeContent);
-			if (isAttached()) {
-				activeContent.attach();
-			}
+		createDisplayedContent();
+	}
+
+	/**
+	 * Creates the content of the selected item, unless a URL being adopted may still name another
+	 * item.
+	 */
+	@Override
+	public boolean createDisplayedContent() {
+		if (getState(ACTIVE_CONTENT) != null || _activeItemId == null) {
+			return false;
 		}
+		RouteManager routeManager = getReactContext().getRouteManager();
+		if (routeManager != null && routeManager.postponeContent(this, this::createDisplayedContent)) {
+			return false;
+		}
+		ReactControl activeContent = getOrCreateContent(_activeItemId);
+		putState(ACTIVE_CONTENT, activeContent);
+		if (isAttached()) {
+			activeContent.attach();
+		}
+		return true;
 	}
 
 	/**

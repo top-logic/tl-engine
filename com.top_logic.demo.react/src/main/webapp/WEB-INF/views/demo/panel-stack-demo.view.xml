@@ -9,90 +9,111 @@
 	
 	The tab "Single panel" holds one panel with a form of its own size; it spans the whole tab region.
 	The form shows the object selected in the table of the first tab.
+	
+	The page is also the demo of an address with a value in front of a tab: <param-bindings> puts the
+	identifier of the selected object behind the prefix "object", and the tab bar inside the <stack> adds
+	its tab behind that, as in /view/panel-stack-demo/object/<id>/single. The browser's back and forward
+	buttons, a reload and opening the address in a new window lead to the object and the tab it names.
+	The <stack> around the tab bar matters: with the tab bar as the content of the <view> itself, the
+	tab would stand in front of the object.
 -->
 <view>
 	<channels>
 		<channel name="selectedDemo"/>
+		<derived-channel name="selectedDemoId"
+			expr="objectId($selectedDemo)"
+			inputs="selectedDemo"
+			reverse="$value.objectResolve(`demo.react:Demo`)"
+		/>
 	</channels>
-	<tab-bar active-tab="stacked">
-		<tab id="stacked"
-			icon="css:bi bi-view-stacked"
-		>
-			<label>
-				<en>Stacked panels</en>
-				<de>Gestapelte Panels</de>
-			</label>
-			<stack
-				direction="column"
-				gap="default"
+	<param-bindings>
+		<bind
+			channel="selectedDemoId"
+			prefix="object"
+			route-param="object"
+		/>
+	</param-bindings>
+	<stack>
+		<tab-bar active-tab="stacked">
+			<tab id="stacked"
+				icon="css:bi bi-view-stacked"
 			>
-				<panel>
-					<title>
-						<en>Summary</en>
-						<de>Übersicht</de>
-					</title>
-					<inset>
+				<label>
+					<en>Stacked panels</en>
+					<de>Gestapelte Panels</de>
+				</label>
+				<stack
+					direction="column"
+					gap="default"
+				>
+					<panel>
+						<title>
+							<en>Summary</en>
+							<de>Übersicht</de>
+						</title>
+						<inset>
+							<text>
+								<label>
+									<en>This panel is as high as its text. The panel below holds a table, which fills the rest of the tab and scrolls its rows itself. The address of the page names the object selected in the table and, behind it, the tab, so the back button returns to both.</en>
+									<de>Dieses Panel ist so hoch wie sein Text. Das Panel darunter enthält eine Tabelle, die den Rest des Reiters füllt und ihre Zeilen selbst scrollt. Die Adresse der Seite nennt das in der Tabelle gewählte Objekt und dahinter den Reiter; „Zurück“ im Browser führt daher zu beiden zurück.</de>
+								</label>
+							</text>
+						</inset>
+					</panel>
+					<panel with-inset="true">
 						<text>
 							<label>
-								<en>This panel is as high as its text. The panel below holds a table, which fills the rest of the tab and scrolls its rows itself.</en>
-								<de>Dieses Panel ist so hoch wie sein Text. Das Panel darunter enthält eine Tabelle, die den Rest des Reiters füllt und ihre Zeilen selbst scrollt.</de>
+								<en>This panel has neither a title nor commands, so it draws no title bar.</en>
+								<de>Dieses Panel hat weder einen Titel noch Befehle, daher zeichnet es keine Titelleiste.</de>
 							</label>
 						</text>
-					</inset>
-				</panel>
+					</panel>
+					<panel>
+						<title>
+							<en>Objects</en>
+							<de>Objekte</de>
+						</title>
+						<table
+							observed-types="demo.react:Demo"
+							selection="selectedDemo"
+							types="demo.react:Demo"
+						>
+							<columns>
+								<column
+									attribute="name"
+									sort="ASC"
+								/>
+								<column attribute="priority"/>
+							</columns>
+							<rows>all(`demo.react:Demo`)</rows>
+						</table>
+					</panel>
+				</stack>
+			</tab>
+			<tab id="single"
+				icon="css:bi bi-window"
+			>
+				<label>
+					<en>Single panel</en>
+					<de>Einzelnes Panel</de>
+				</label>
 				<panel with-inset="true">
+					<title>
+						<en>Selected object</en>
+						<de>Gewähltes Objekt</de>
+					</title>
 					<text>
 						<label>
-							<en>This panel has neither a title nor commands, so it draws no title bar.</en>
-							<de>Dieses Panel hat weder einen Titel noch Befehle, daher zeichnet es keine Titelleiste.</de>
+							<en>A panel of its own size spans the whole tab. The form shows the object selected in the table of the first tab.</en>
+							<de>Ein Panel eigener Größe nimmt den ganzen Reiter ein. Das Formular zeigt das in der Tabelle des ersten Reiters gewählte Objekt.</de>
 						</label>
 					</text>
+					<form input="selectedDemo">
+						<field attribute="name"/>
+						<field attribute="priority"/>
+					</form>
 				</panel>
-				<panel>
-					<title>
-						<en>Objects</en>
-						<de>Objekte</de>
-					</title>
-					<table
-						observed-types="demo.react:Demo"
-						selection="selectedDemo"
-						types="demo.react:Demo"
-					>
-						<columns>
-							<column
-								attribute="name"
-								sort="ASC"
-							/>
-							<column attribute="priority"/>
-						</columns>
-						<rows>all(`demo.react:Demo`)</rows>
-					</table>
-				</panel>
-			</stack>
-		</tab>
-		<tab id="single"
-			icon="css:bi bi-window"
-		>
-			<label>
-				<en>Single panel</en>
-				<de>Einzelnes Panel</de>
-			</label>
-			<panel with-inset="true">
-				<title>
-					<en>Selected object</en>
-					<de>Gewähltes Objekt</de>
-				</title>
-				<text>
-					<label>
-						<en>A panel of its own size spans the whole tab. The form shows the object selected in the table of the first tab.</en>
-						<de>Ein Panel eigener Größe nimmt den ganzen Reiter ein. Das Formular zeigt das in der Tabelle des ersten Reiters gewählte Objekt.</de>
-					</label>
-				</text>
-				<form input="selectedDemo">
-					<field attribute="name"/>
-					<field attribute="priority"/>
-				</form>
-			</panel>
-		</tab>
-	</tab-bar>
+			</tab>
+		</tab-bar>
+	</stack>
 </view>

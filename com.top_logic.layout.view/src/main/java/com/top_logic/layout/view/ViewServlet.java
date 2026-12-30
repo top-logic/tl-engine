@@ -1468,10 +1468,9 @@ public class ViewServlet extends TopLogicServlet {
 		// page it replaces no longer applies to the tree.
 		String pageLoad = context.getWindowRegistry().issuePageLoad(context.getWindowName());
 
-		// The display exists now, so the URL the request carries can be adopted: a page rendered into
-		// a control tree that is still attached registers no participants while attaching, and nothing
-		// else would hand them the requested route. A participant that did register while attaching
-		// has taken up its segment already, and a refusal of it is reported here.
+		// The display exists now, so it takes up the URL the request carries, in the order in which it
+		// composes one. A refusal - unsaved changes in a display the window holds already - is
+		// reported here.
 		RouteManager routeManager = context.getRouteManager();
 		ChannelVetoException veto = unsaved;
 		boolean refused = unsaved != null;

@@ -142,8 +142,8 @@ public interface RoutingParticipant {
 	 * participant.
 	 *
 	 * <p>
-	 * Called by {@link RouteManager#finishAdoption()} on a participant which the display contains,
-	 * whose {@link #activeRouteSegment()} is not empty, and which the adopted URL neither activated
+	 * Called by {@link RouteManager#resolvePending()} or {@link RouteManager#finishAdoption()} on a
+	 * participant which the display contains, whose {@link #activeRouteSegment()} is not empty, and which the adopted URL neither activated
 	 * nor brought into the display by one of its activations: it shows a state the URL does not
 	 * describe, and a back navigation to a shorter URL would otherwise leave that state standing. A
 	 * participant an activation of the URL brought into the display is never reset - its segment is

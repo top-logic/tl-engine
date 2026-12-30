@@ -151,7 +151,7 @@ public class TestRouteManager extends TestCase {
 	}
 
 	/**
-	 * Tests that a pending URL is resolved when a matching participant registers.
+	 * Tests that a URL is resolved by a participant registering while the display is built for it.
 	 */
 	public void testPendingUrlResolution() {
 		RouteManager rm = new RouteManager();
@@ -160,6 +160,9 @@ public class TestRouteManager extends TestCase {
 			RoutePattern.compile("/explore", "explore"),
 			RoutePattern.compile("/listings", "listings")));
 		rm.register(sidebar);
+		assertNull("The URL is read once the display is built.", sidebar.lastActivation());
+
+		rm.resolvePending();
 		assertNotNull(sidebar.lastActivation());
 		assertEquals("explore", sidebar.lastActivation().itemId());
 	}
@@ -173,6 +176,9 @@ public class TestRouteManager extends TestCase {
 		MockParticipant sidebar = new MockParticipant(List.of(
 			RoutePattern.compile("/property/:id", "detail")));
 		rm.register(sidebar);
+		assertNull("The URL is read once the display is built.", sidebar.lastActivation());
+
+		rm.resolvePending();
 		assertNotNull(sidebar.lastActivation());
 		assertEquals("42", sidebar.lastActivation().params().get("id"));
 	}
@@ -947,11 +953,11 @@ public class TestRouteManager extends TestCase {
 	}
 
 	/**
-	 * Tests that a participant refusing the URL while it registers - a display re-attached for a page
-	 * loaded into it, holding unsaved input - does not throw from the registration, takes up nothing
-	 * more of the URL, and that {@link RouteManager#resolvePending()} reports the refusal.
+	 * Tests that a display re-attached for a page loaded into it, which holds unsaved input, does not
+	 * refuse the URL while it attaches, but when {@link RouteManager#resolvePending()} reads it, and
+	 * takes up nothing more of the URL then.
 	 */
-	public void testVetoWhileRegisteringIsReportedByResolvePending() {
+	public void testVetoOfReattachedDisplayIsReportedByResolvePending() {
 		RouteManager rm = new RouteManager();
 		VetoingParticipant sidebar = new VetoingParticipant(List.of(
 			RoutePattern.compile("/a", "a"),
@@ -978,13 +984,14 @@ public class TestRouteManager extends TestCase {
 		rm.register(sidebar);
 		rm.register(other);
 
-		assertNull("Nothing more of a refused URL is taken up.", other.lastActivation());
+		assertNull("Nothing is asked while the display attaches.", sidebar._thrown);
 		try {
 			rm.resolvePending();
 			fail("The refusal must be reported.");
 		} catch (ChannelVetoException ex) {
 			assertSame(sidebar._thrown, ex);
 		}
+		assertNull("Nothing more of a refused URL is taken up.", other.lastActivation());
 
 		rm.refuseAdoption();
 		assertEquals("a", rm.currentUrl());
@@ -993,10 +1000,10 @@ public class TestRouteManager extends TestCase {
 	}
 
 	/**
-	 * Tests that a participant failing to take up the URL while it registers does not throw from the
-	 * registration, and that {@link RouteManager#resolvePending()} reports the failure.
+	 * Tests that a failure of a re-attached display to take up the URL is reported by
+	 * {@link RouteManager#resolvePending()}, not by attaching the display.
 	 */
-	public void testFailureWhileRegisteringIsReportedByResolvePending() {
+	public void testFailureOfReattachedDisplayIsReportedByResolvePending() {
 		RouteManager rm = new RouteManager();
 		VetoingParticipant sidebar = new VetoingParticipant(List.of(
 			RoutePattern.compile("/a", "a"),
@@ -1030,9 +1037,9 @@ public class TestRouteManager extends TestCase {
 	}
 
 	/**
-	 * Tests that a participant taking up the URL while it registers reports no refusal.
+	 * Tests that a re-attached display holding no unsaved input takes up the URL.
 	 */
-	public void testRegisteringWithoutVetoResolves() {
+	public void testReattachedDisplayWithoutVetoResolves() {
 		RouteManager rm = new RouteManager();
 		VetoingParticipant sidebar = new VetoingParticipant(List.of(
 			RoutePattern.compile("/a", "a"),
@@ -1054,10 +1061,10 @@ public class TestRouteManager extends TestCase {
 	}
 
 	/**
-	 * Tests that a participant refusing the URL while it registers from inside the activation of
-	 * another one passes the refusal on to the resolution, which throws it.
+	 * Tests that a participant that enters the display with the activation of another one and refuses
+	 * the URL ends the resolution with its refusal.
 	 */
-	public void testVetoWhileRegisteringFromActivationIsThrown() {
+	public void testVetoOfParticipantBroughtInIsThrown() {
 		RouteManager rm = new RouteManager();
 		VetoingParticipant detail = new VetoingParticipant(List.of(
 			RoutePattern.compile("/detail", "detail")));
@@ -2091,6 +2098,123 @@ public class TestRouteManager extends TestCase {
 		assertTrue("The route was not activated.", activations[0] > 0);
 		assertFalse(rm.isAdopting());
 		assertEquals("", rm.currentUrl());
+	}
+
+	/**
+	 * Tests that a page built for a URL reads it in display order, whatever the order is in which its
+	 * participants register.
+	 */
+	public void testPageLoadReadsInDisplayOrder() {
+		doTestPageLoad(List.of(0, 1, 2));
+		doTestPageLoad(List.of(2, 1, 0));
+		doTestPageLoad(List.of(1, 2, 0));
+	}
+
+	private void doTestPageLoad(List<Integer> registrationOrder) {
+		RouteManager rm = new RouteManager();
+		List<String> urls = new ArrayList<>();
+		rm.setUrlChangeHandler((url, title, replace) -> urls.add(url));
+		MockParticipant area = binding("area/:area");
+		PageParticipant sidebar = new PageParticipant(rm, "search", "dates");
+		MockParticipant value = binding(":value");
+		MockParticipant[] display = { area, sidebar, value };
+		showing(rm, display);
+
+		rm.adoptUrl("area/1/search/7");
+		registrationOrder.forEach(n -> rm.register(display[n]));
+		rm.resolvePending();
+		rm.finishAdoption();
+
+		assertEquals("area/1/search/7", rm.currentUrl());
+		assertEquals("7", value.lastActivation().params().get("value"));
+		assertEquals(List.of(), urls);
+	}
+
+	/**
+	 * Tests that participants appearing only while the page is written take up what is left of the URL
+	 * in display order, not in the order in which they register, and that one the user does not see
+	 * takes up nothing.
+	 */
+	public void testParticipantsOfWrittenPage() {
+		RouteManager rm = new RouteManager();
+		PageParticipant sidebar = new PageParticipant(rm, "start", "ticket");
+		MockParticipant hidden = binding(":hidden");
+		MockParticipant value = binding(":value");
+		PageParticipant tabs = new PageParticipant(rm, "details", "history");
+		List<RoutingParticipant> displayed = new ArrayList<>(List.of(sidebar));
+		rm.setDisplayedParticipants(() -> new ArrayList<>(displayed));
+
+		rm.adoptUrl("ticket/history/7");
+		rm.register(sidebar);
+		rm.resolvePending();
+
+		// The page is written.
+		displayed.addAll(List.of(tabs, value));
+		rm.register(hidden);
+		rm.register(value);
+		rm.register(tabs);
+		rm.finishAdoption();
+
+		assertNull(hidden.lastActivation());
+		assertEquals("ticket/history/7", rm.currentUrl());
+	}
+
+	/**
+	 * Tests that a failure of a participant appearing while the page is written does not break the
+	 * page, and that the address is corrected to what it displays.
+	 */
+	public void testFailureOfWrittenPage() {
+		RouteManager rm = new RouteManager();
+		List<String> urls = new ArrayList<>();
+		rm.setUrlChangeHandler((url, title, replace) -> urls.add(url));
+		MockParticipant sidebar = binding("ticket");
+		VetoingParticipant tabs = new VetoingParticipant(List.of(RoutePattern.compile("history", "history")));
+		tabs._failure = new IllegalStateException("Cannot show history.");
+
+		rm.adoptUrl("ticket/history");
+		rm.register(sidebar);
+		rm.resolvePending();
+		rm.register(tabs);
+		rm.finishAdoption();
+
+		assertEquals(List.of("ticket"), urls);
+		assertFalse(rm.isAdopting());
+	}
+
+	/**
+	 * Tests that content is postponed until its participant was asked, and created at the latest when
+	 * the URL was read or refused.
+	 */
+	public void testPostponedContent() {
+		RouteManager rm = new RouteManager();
+		MockParticipant sidebar = binding("ticket");
+		MockParticipant tabs = binding("history");
+		int[] created = { 0 };
+		Runnable create = () -> created[0]++;
+		rm.register(sidebar);
+		rm.register(tabs);
+		assertFalse("No URL is adopted.", rm.postponeContent(tabs, create));
+
+		rm.adoptUrl("ticket/history");
+		assertTrue(rm.postponeContent(tabs, create));
+		assertFalse("A participant outside the page is not asked.",
+			rm.postponeContent(binding("other"), create));
+		assertEquals(0, created[0]);
+		rm.resolvePending();
+		assertEquals(1, created[0]);
+		assertFalse("The URL was read.", rm.postponeContent(tabs, create));
+		rm.finishAdoption();
+		assertEquals(1, created[0]);
+
+		// Refused before it was read, by unsaved changes in a dialog.
+		rm.adoptUrl("ticket/history");
+		assertTrue(rm.postponeContent(tabs, create));
+		rm.refuseAdoption();
+		assertEquals(2, created[0]);
+
+		rm.adoptUrl("");
+		assertFalse("The URL names nothing.", rm.postponeContent(tabs, create));
+		rm.finishAdoption();
 	}
 
 	/** Moves to the given URL like the browser does over its back and forward buttons. */

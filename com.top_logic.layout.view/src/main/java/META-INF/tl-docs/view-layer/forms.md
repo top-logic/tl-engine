@@ -909,6 +909,8 @@ The rule counts only errors on display: an error the user cannot see yet leaves 
 
 **A new object shows its create visibility.** While the form displays a new object that is not stored yet - the transient draft of a create dialog (`<create-transient>`) or an edit overlay of it - a field follows the `<create-visibility>` of its attribute instead of its `<visibility>` (hidden, read-only, editable, mandatory; without a create visibility the visibility applies), as in the classic user interface: an attribute that is `read-only` but `<create-visibility value="editable"/>` is entered in the create dialog and read-only once stored. A `<dynamic-visibility>` of the attribute takes precedence over both (`AttributeFieldControl`).
 
+**A form demands only values the user can enter.** The mandatory check of the form (`FormValidationModel`) follows the same visibility as the field (`DynamicVisibility.isMandatory`): a mandatory attribute that is displayed `read-only` or `hidden` on the object does not keep the form from being saved, and an attribute with `<visibility value="mandatory"/>` needs a value although the model does not require one. The check of the model at commit stays: a mandatory attribute displayed read-only must be set otherwise, for example by a [change handler](doc:model/change-handlers), or saving the object is refused with a message naming the attribute.
+
 ### The maximum number of values
 
 The model annotation `<value-count max="3"/>` (`TLValueCount`) limits the number of values of a

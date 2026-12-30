@@ -16,6 +16,7 @@ import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.model.ModelKind;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLPrimitive;
@@ -31,6 +32,8 @@ import com.top_logic.ai.core.security.ToolSecurityException;
 import com.top_logic.ai.core.text.TextEdits;
 import com.top_logic.ai.core.tools.I18NConstants;
 import com.top_logic.ai.core.tools.model.ChangeAnswers;
+import com.top_logic.ai.core.tools.model.ChangeRefused;
+import com.top_logic.ai.core.tools.model.ModelReactions;
 import com.top_logic.ai.core.tools.model.TidResolver;
 import com.top_logic.ai.core.tools.script.TLScriptExecutor;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
@@ -255,7 +258,10 @@ public class TextEditTool {
 		// Outside the try, for the reason readText gives.
 		ModelSecurity security = context.modelSecurity();
 		try {
-			return doEditText(objectId, attribute, oldText, newText, replaceAll, security, context);
+			return doEditText(objectId, attribute, oldText, newText, replaceAll,
+				editMessage(objectId, attribute, oldText, newText, replaceAll, context), security, context);
+		} catch (ChangeRefused ex) {
+			return ERROR + ex.getMessage();
 		} catch (ToolSecurityException ex) {
 			return ERROR + ex.getMessage();
 		} catch (IllegalArgumentException ex) {
@@ -286,7 +292,7 @@ public class TextEditTool {
 	}
 
 	private String doEditText(String objectId, String attribute, String oldText, String newText,
-			Boolean replaceAll, ModelSecurity security, ToolContext context) {
+			Boolean replaceAll, ResKey message, ModelSecurity security, ToolContext context) {
 		// An omitted argument and an empty one mean opposite things here - "you forgot" against
 		// "delete the passage" - and a model that omits a required field would otherwise have its
 		// passage silently deleted.
@@ -331,15 +337,26 @@ public class TextEditTool {
 		// DATA_WRITE tool runs and committed after the turn, which is where a constraint that refuses
 		// the new value is reported back.
 		context.transaction().acquireLock("editValues", target);
-		if (document != null) {
-			// The write rule of documents: the source of a script is run, and its file stored with it.
+		RuntimeException failure = ModelReactions.change(PersistencyLayer.getKnowledgeBase(), message, () -> {
 			try {
-				GeneratedDocuments.writeSource(document, edit.text());
-			} catch (TopLogicException ex) {
-				return ERROR + "nothing was changed. " + TLScriptExecutor.messageOf(ex);
+				if (document != null) {
+					// The write rule of documents: the source of a script is run, and its file stored
+					// with it.
+					GeneratedDocuments.writeSource(document, edit.text());
+				} else {
+					target.tUpdate(part, edit.text());
+				}
+			} catch (RuntimeException ex) {
+				// Nothing was written, so the changes of earlier calls can still be stored.
+				return ex;
 			}
-		} else {
-			target.tUpdate(part, edit.text());
+			return null;
+		});
+		if (failure instanceof TopLogicException refused && document != null) {
+			return ERROR + "nothing was changed. " + TLScriptExecutor.messageOf(refused);
+		}
+		if (failure != null) {
+			throw failure;
 		}
 
 		// The region as it now reads, so the change can be verified without reading the value again.

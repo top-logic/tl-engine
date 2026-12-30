@@ -55,7 +55,12 @@ A commit can be refused by the application: a model constraint, a mandatory attr
 3. The constraints of all objects changed since the start of the call are checked, also of the ones that only a handler changed (`ChangeReport.violations()`), without security checks like in the commit.
 4. The answer names the changes, also those of the handlers.
 
-A failed handler or a violated constraint fails the call with a `ChangeRefused`, and the turn is rolled back as a whole: the handlers have already reacted to the change, so the write of the one call cannot be taken back on its own. `deleteObject` and `editText` check nothing before the commit.
+A failed handler or a violated constraint fails the call with a `ChangeRefused`, and the turn is rolled back as a whole: the handlers have already reacted to the change, so the write of the one call cannot be taken back on its own. The refusal lists under `mandatory` which mandatory attributes need a value: for a new object all of its type, for a stored object the empty ones that the account may read. `deleteObject` and `editText` check nothing before the commit.
+
+Each of these tools writes in a transaction of its own (`ModelReactions.change`):
+
+- **Within the transaction of the turn**, or another one of the caller, it is nested and stored with the outer one. If the tool refuses the change and the caller commits nevertheless, the commit fails with a `FailedTransactionException` whose message contains the reason of the refusal. A refusal is no internal error, so it is logged as info.
+- **Without an outer transaction**, for example for an `aiCallTool` in a script that runs in none, the tool commits its change itself, after the handlers of the model. A refusal of the commit is a `ChangeRefused`, too.
 
 What an answer may say about the handlers and the constraints, which work with values that the user may not see:
 

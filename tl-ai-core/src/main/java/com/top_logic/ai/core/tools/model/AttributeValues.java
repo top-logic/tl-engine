@@ -31,10 +31,13 @@ import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.io.blob.BlobUpload;
 import com.top_logic.basic.sql.DBType;
 import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.basic.time.TimeZones;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.form.values.edit.editor.AcceptedTypesChecker;
+import com.top_logic.layout.react.control.form.ReactDatePickerControl;
 import com.top_logic.layout.react.control.upload.UploadConfig;
 import com.top_logic.layout.react.control.upload.UploadSupport;
+import com.top_logic.layout.view.form.DatePickerControlProvider;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLEnumeration;
@@ -213,9 +216,10 @@ final class AttributeValues {
 			case DECIMAL:
 				return Double.valueOf(decimal(part, value));
 			case DATE:
-				return dayStart(part, value);
+				return dayStart(part, value, ZoneId.systemDefault());
 			case DATETIME:
-				return instant(part, value);
+				return isDay(part) ? dayStart(part, value, TimeZones.systemTimeZone().toZoneId())
+					: instant(part, value);
 			case TIME:
 				return timeOfDay(part, value);
 			case STRING:
@@ -302,17 +306,25 @@ final class AttributeValues {
 	}
 
 	/**
-	 * A day, as the start of that day in the server's zone.
+	 * A day, as the start of that day in the given zone.
 	 *
 	 * <p>
-	 * That is how a day survives the trip through a {@code DATE} column, which keeps the date the JVM
-	 * sees and drops the time: any other zone moves a day near midnight into its neighbour on some
-	 * server.
+	 * That is the server's zone for a {@code DATE} column, which keeps the date the JVM sees and drops
+	 * the time: any other zone moves a day near midnight into its neighbour on some server. In a column
+	 * for a point in time, the application keeps a day as its start in the
+	 * {@link TimeZones#systemTimeZone() system time zone}, whatever the zone of the user is.
 	 * </p>
 	 */
-	private static Date dayStart(TLStructuredTypePart part, Object value) {
-		LocalDate day = day(part, value);
-		return Date.from(day.atStartOfDay(ZoneId.systemDefault()).toInstant());
+	private static Date dayStart(TLStructuredTypePart part, Object value, ZoneId zone) {
+		return Date.from(day(part, value).atStartOfDay(zone).toInstant());
+	}
+
+	/**
+	 * Whether the given attribute with a column for a point in time holds a day only, as the forms of
+	 * the application present it.
+	 */
+	private static boolean isDay(TLStructuredTypePart part) {
+		return DatePickerControlProvider.kind(part) == ReactDatePickerControl.Kind.DATE;
 	}
 
 	private static LocalDate day(TLStructuredTypePart part, Object value) {
@@ -620,6 +632,9 @@ final class AttributeValues {
 		}
 		if (dbType == DBType.TIME) {
 			return date.toInstant().atZone(userZone()).toLocalTime().toString();
+		}
+		if (isDay(part)) {
+			return date.toInstant().atZone(TimeZones.systemTimeZone().toZoneId()).toLocalDate().toString();
 		}
 		return date.toInstant().atZone(userZone()).toOffsetDateTime().toString();
 	}

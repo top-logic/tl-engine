@@ -7,16 +7,22 @@ package com.top_logic.ai.core.tools.model;
 
 import java.util.HashSet;
 import java.util.Set;
+import java.util.function.Supplier;
 
+import com.top_logic.ai.core.agent.TransactionScope;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.ToolChangeSet;
 import com.top_logic.ai.core.tools.I18NConstants;
 import com.top_logic.ai.core.tools.refusal.ApplicationRefusals;
+import com.top_logic.ai.core.tools.refusal.messages.ApplicationRefusal;
 import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.KnowledgeBase;
+import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.search.expr.ScriptAbort;
+import com.top_logic.util.error.ErrorReporting;
 
 /**
  * The reactions of the model to a change - initializers, handlers of attributes and types, and other
@@ -48,6 +54,61 @@ public final class ModelReactions {
 			kb.runModificationListeners();
 		} catch (RuntimeException ex) {
 			throw refusal(ex);
+		}
+	}
+
+	/**
+	 * Performs a change of a tool in a transaction of its own.
+	 *
+	 * <p>
+	 * Within the transaction of an agent's turn, the transaction is nested: the engine's transactions do
+	 * not really nest, so the change is stored with the turn, and a failure ends the whole turn. The
+	 * reason given to the rollback is what the commit of the outer transaction reports to a caller that
+	 * commits anyway. Without an outer transaction, for example for a call from a script, the change is
+	 * committed here, after the reactions of the model.
+	 * </p>
+	 *
+	 * @param message
+	 *        The commit message.
+	 * @param change
+	 *        The change. It is refused by throwing. Its result is what the tool answers: after the
+	 *        commit, it can no longer be told what the reactions did.
+	 * @return The result of the change.
+	 * @throws ChangeRefused
+	 *         If a reaction fails, or if the application refuses the commit.
+	 * @throws RuntimeException
+	 *         Whatever else the change throws.
+	 */
+	public static <R> R change(KnowledgeBase kb, ResKey message, Supplier<R> change) {
+		try (Transaction tx = kb.beginTransaction(message)) {
+			R result;
+			try {
+				conceal(kb);
+				result = change.get();
+				if (!tx.isNested()) {
+					run(kb);
+				}
+			} catch (RuntimeException ex) {
+				RuntimeException disclosed = disclosed(ex, kb);
+				if (disclosed instanceof ChangeRefused refused) {
+					tx.rollback(refused.getReason(), null);
+				} else {
+					tx.rollback(ExceptionUtil.reasonKey(disclosed), disclosed);
+				}
+				throw disclosed;
+			}
+			try {
+				tx.commit();
+			} catch (RuntimeException ex) {
+				if (ErrorReporting.isInternalError(ex)) {
+					throw ex;
+				}
+				ApplicationRefusal refusal = ApplicationRefusals.refusal();
+				TransactionScope.commitFailureReasons(ex)
+					.forEach(reason -> refusal.addReason(ApplicationRefusals.reason(reason)));
+				throw new ChangeRefused(refusal);
+			}
+			return result;
 		}
 	}
 

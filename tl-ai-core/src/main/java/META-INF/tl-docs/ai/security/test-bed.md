@@ -190,7 +190,7 @@ A write is checked by the tool that makes it, and the turn commits what its tool
 | `anna` | set `related` of an Alpha ticket that `root` linked to a Beta ticket first, with *execute and save changes*: ``all(`pm:Ticket`).filter(t -> $t.get(`pm:Ticket#title`) == "Alpha: cut the release branch").firstElement().add(`pm:Ticket#related`, all(`pm:Ticket`).filter(t -> $t.get(`pm:Ticket#title`) == "Beta: import the customer list").firstElement())``. Anna sends the list she reads plus the other Alpha ticket / the list she reads | the Beta ticket stays, and the answer does not name it / `No change` |
 | `anna`, in a run that may not discover the other Alpha ticket (test only) | set `related` of an Alpha ticket linked to it to `[]` | `No change`, and the link stays: the run sees less than Anna - the ticket only as a placeholder -, and it keeps what it does not see |
 | `anna` | create a ticket in Alpha / in Beta | created / refused |
-| `anna` | create a ticket without `openedOn`, close a ticket (`closed`) | done: rules of the model set `openedOn` and `closedOn`, which no role may write, and the answer names what they set ([what a turn answers](doc:ai/agent-loop)) |
+| `anna` | create a ticket without `openedOn`, close a ticket (`closed`) | done: rules of the model set `openedOn` and `closedOn`, which no role may write and a form displays read-only, and the answer names what they set ([what a turn answers](doc:ai/agent-loop)) |
 | `anna` | delete an Alpha ticket | refused: `pm:Ticket` has no Delete grant |
 | `ben` | any of the three | not offered (no `data.write`), refused by the model rights when handed the tool anyway |
 | `anna`, unattended | any of the three | not offered: the background allowlist holds no `data.write` |

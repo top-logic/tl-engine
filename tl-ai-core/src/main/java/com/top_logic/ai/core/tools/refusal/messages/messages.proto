@@ -45,7 +45,8 @@ message ApplicationRefusal {
 	repeated Reason reasons;
 
 	/**
-	 * The mandatory attributes of the types of the objects that were not created.
+	 * The mandatory attributes that need a value: of an object that was not created all of its type, of
+	 * another object the empty ones.
 	 */
 	repeated MandatoryAttributes mandatory;
 }

@@ -19,7 +19,6 @@ import com.top_logic.basic.util.ComputationEx2;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
-import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.service.db2.I18NConstants;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.parser.SearchExpressionParser;
@@ -522,26 +521,8 @@ public class TLScriptExecutor {
 	 *         says it. A {@link ChangeRefused} for the failure of a handler.
 	 */
 	public static <R> R executeChange(QueryExecutor executor, Function<Object, R> beforeCommit) {
-		KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
-		try (Transaction tx = kb.beginTransaction(CHANGE)) {
-			ModelReactions.conceal(kb);
-			R result;
-			try {
-				result = beforeCommit.apply(run(executor));
-			} catch (RuntimeException ex) {
-				// Name the reason on the rollback. This transaction is nested inside the agent turn's
-				// transaction, and the engine poisons the outer one with
-				// NESTED_TRANSACTION_ROLLED_BACK__COMMIT_REASON, filling in whatever reason the
-				// rollback was given. Rolling back without one - which is what the try-with-resources
-				// close() does - leaves the agent's later commit failing with "rolled back: " and
-				// nothing after the colon.
-				RuntimeException disclosed = ModelReactions.disclosed(ex, kb);
-				tx.rollback(failureKey(disclosed), disclosed);
-				throw disclosed;
-			}
-			tx.commit();
-			return result;
-		}
+		return ModelReactions.change(PersistencyLayer.getKnowledgeBase(), CHANGE,
+			() -> beforeCommit.apply(run(executor)));
 	}
 
 	/**
@@ -575,19 +556,6 @@ public class TLScriptExecutor {
 	 */
 	public static String messageOf(RuntimeException failure) {
 		return ReadOnlyScripts.messageOf(failure);
-	}
-
-	/**
-	 * The failure of a script execution, as a {@link ResKey} the engine can embed in the message of
-	 * the transaction it poisons.
-	 *
-	 * <p>
-	 * A veto - a denied create, a failed constraint - arrives as an {@link I18NRuntimeException} and
-	 * already carries a translated sentence, see {@link ExceptionUtil#reasonKey(Throwable)}.
-	 * </p>
-	 */
-	private static ResKey failureKey(RuntimeException failure) {
-		return ExceptionUtil.reasonKey(failure);
 	}
 
 	/**

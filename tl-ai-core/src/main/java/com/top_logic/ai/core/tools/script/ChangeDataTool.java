@@ -512,7 +512,9 @@ public class ChangeDataTool implements AutoCloseable {
 	 * The constraints the reported change violates, as the application's refusal of it.
 	 */
 	private static ChangeRefused brokenRules(ChangeReport report) {
-		return new ChangeRefused(ApplicationRefusals.refusal().setReasons(report.violations()));
+		return new ChangeRefused(ApplicationRefusals.refusal()
+			.setReasons(report.violations())
+			.setMandatory(report.mandatory()));
 	}
 
 	/**

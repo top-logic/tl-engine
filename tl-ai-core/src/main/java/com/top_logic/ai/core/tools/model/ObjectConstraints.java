@@ -11,6 +11,7 @@ import java.util.List;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.element.meta.form.constraint.MandatoryConstraintCheck;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
@@ -91,6 +92,21 @@ final class ObjectConstraints {
 			}
 		}
 		return result;
+	}
+
+	/**
+	 * The mandatory attributes of the given object that are empty, without those that the user may not
+	 * read.
+	 */
+	static List<TLStructuredTypePart> missing(TLObject object, ModelSecurity security) {
+		if (object.tType() == null || !security.canDiscover(object)) {
+			return List.of();
+		}
+		return object.tType().getAllParts().stream()
+			.map(TLStructuredTypePart.class::cast)
+			.filter(part -> part.isMandatory() && !part.isDerived() && security.canRead(object, part))
+			.filter(part -> MandatoryConstraintCheck.INSTANCE.checkValue(object.tValue(part)) != null)
+			.toList();
 	}
 
 	/**

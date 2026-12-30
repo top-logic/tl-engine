@@ -15,17 +15,20 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import com.top_logic.knowledge.objects.KnowledgeAssociation;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.ai.core.security.ToolChangeSet;
+import com.top_logic.ai.core.tools.refusal.messages.MandatoryAttributes;
 import com.top_logic.ai.core.tools.refusal.messages.Reason;
 
 /**
@@ -69,13 +72,16 @@ public final class ChangeReport {
 
 	private final Map<TLObject, List<Reason>> _violations;
 
+	private final Map<TLObject, List<TLStructuredTypePart>> _missing;
+
 	private ChangeReport(int created, int changed, int deleted, List<String> lines,
-			Map<TLObject, List<Reason>> violations) {
+			Map<TLObject, List<Reason>> violations, Map<TLObject, List<TLStructuredTypePart>> missing) {
 		_created = created;
 		_changed = changed;
 		_deleted = deleted;
 		_lines = lines;
 		_violations = violations;
+		_missing = missing;
 	}
 
 	/**
@@ -265,7 +271,11 @@ public final class ChangeReport {
 		if (all > lines.size()) {
 			lines.add("... and " + (all - lines.size()) + " more objects.");
 		}
-		return new ChangeReport(created, changed, deleted, List.copyOf(lines), violations);
+		Map<TLObject, List<TLStructuredTypePart>> missing = new LinkedHashMap<>();
+		for (TLObject object : violations.keySet()) {
+			missing.put(object, ObjectConstraints.missing(object, security));
+		}
+		return new ChangeReport(created, changed, deleted, List.copyOf(lines), violations, missing);
 	}
 
 	/**
@@ -358,6 +368,33 @@ public final class ChangeReport {
 	 */
 	Map<TLObject, List<Reason>> violationsByObject() {
 		return _violations;
+	}
+
+	/**
+	 * The mandatory attributes that are empty at an object that violates a constraint, by the type of the
+	 * object. An attribute that the principal may not read is not listed.
+	 */
+	public List<MandatoryAttributes> mandatory() {
+		return mandatory(object -> true);
+	}
+
+	/**
+	 * The {@link #mandatory()} attributes of the objects the given filter accepts.
+	 */
+	List<MandatoryAttributes> mandatory(Predicate<TLObject> filter) {
+		Map<TLStructuredType, Set<String>> missing = new LinkedHashMap<>();
+		_missing.forEach((object, parts) -> {
+			if (filter.test(object)) {
+				for (TLStructuredTypePart part : parts) {
+					missing.computeIfAbsent(object.tType(), key -> new LinkedHashSet<>()).add(part.getName());
+				}
+			}
+		});
+		return missing.entrySet().stream()
+			.map(entry -> MandatoryAttributes.create()
+				.setType(TLModelUtil.qualifiedName(entry.getKey()))
+				.setAttributes(List.copyOf(entry.getValue())))
+			.toList();
 	}
 
 	private static String objects(int count) {

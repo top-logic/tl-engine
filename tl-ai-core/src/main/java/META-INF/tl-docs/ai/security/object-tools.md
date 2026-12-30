@@ -23,6 +23,10 @@ order: 32
 
 **Never with the security checks bypassed.** `ModelAccessRights` grants every right while the security checks of the thread are bypassed (`ThreadContext.isSecurityBypassed()`) - in a system context and within `ThreadContext.withoutSecurityChecks` -, whatever account the run names, and in a system context the knowledge base records the context's id as the author of the commit. So the tools refuse to run there, and without a user, instead of writing something nobody checked and nobody authored. In a chat the tools run in the user's sub-session, and the revision names the user (`SecDemoObjectEditTest` asserts the author). A scheduled `AgentTask` binds its configured account to its sub-session, so it acts - and is recorded - as that account, bounded by the `<background-allowlist>`.
 
+## Days and points in time
+
+An attribute that holds a day (`tl.core:Date` and every type that is displayed as a day) is written and answered as `yyyy-MM-dd`, as the reading tools write it, so a model can send the value back unchanged. The day does not depend on the time zone of the user. An attribute that holds a point in time is answered with its time and offset; a value without an offset is a time in the time zone of the user.
+
 ## A value that the account reads only in part
 
 The read tools show each element of a reference that the account may discover with its identity, also when it may not read the element, and each other element as the placeholder `{"_hidden": true}`, which names nothing; `TidResolver` refuses the identifier of such an element. So a model can never send it back. `updateObject` therefore applies the new value to the value as the account reads it, and it never removes what the account does not see. What the account sees is decided by the Discover check of the run, as in `getInstance`; a security context factory can make it narrower than the rights of the person:

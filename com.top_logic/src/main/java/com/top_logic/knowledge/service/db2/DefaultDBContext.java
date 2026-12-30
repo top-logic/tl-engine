@@ -33,6 +33,7 @@ import com.top_logic.basic.col.IdentityHashSet;
 import com.top_logic.basic.col.InlineList;
 import com.top_logic.basic.col.InlineSet;
 import com.top_logic.basic.db.sql.QueryCancellation;
+import com.top_logic.basic.exception.ErrorSeverity;
 import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.sql.CommitContext;
 import com.top_logic.basic.sql.PooledConnection;
@@ -59,6 +60,7 @@ import com.top_logic.knowledge.journal.Journallable;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.service.AfterCommitAction;
 import com.top_logic.knowledge.service.Committable;
+import com.top_logic.knowledge.service.FailedTransactionException;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.KnowledgeBaseException;
@@ -89,6 +91,7 @@ import com.top_logic.model.security.DiscoverRight;
 import com.top_logic.model.cs.TLObjectChangeSet;
 import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.util.TLContext;
+import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -748,16 +751,44 @@ public class DefaultDBContext extends DBContext {
 				+ ResKey.encode(rollbackMessage), cause, DefaultDBContext.class);
 			
         	// Mark parent transaction as failed since nested transaction are not supported.
-			ResKey canceledMessage = canceledTransaction.getCommitMessage();
-			if (! remainingTransaction.hasError()) {
-				remainingTransaction.setError(
-					I18NConstants.NESTED_TRANSACTION_ROLLED_BACK__COMMIT_REASON.fill(canceledMessage, rollbackMessage));
-			}
+			invalidate(remainingTransaction, canceledTransaction, rollbackMessage, cause);
 			
         	this.innermostTransaction = remainingTransaction;
         } else {
         	rollbackComplete(true);
         }
+	}
+
+	/**
+	 * Marks the given transaction as failed, because the given one nested in it was rolled back.
+	 *
+	 * <p>
+	 * The commit of the transaction reports the reason of the rollback: the given one, otherwise the
+	 * one the nested transaction has failed for itself. A rollback without any reason is an internal
+	 * error.
+	 * </p>
+	 */
+	private static void invalidate(TransactionImpl transaction, TransactionImpl nested, ResKey rollbackMessage,
+			Throwable cause) {
+		ResKey reason = rollbackMessage != null || cause == null ? rollbackMessage : ExceptionUtil.reasonKey(cause);
+		if (reason == null && nested.hasError()) {
+			transaction.setFailure(nested.getFailure(), nested.isReasonKnown());
+			return;
+		}
+		ResKey nestedMessage = nested.getCommitMessage();
+		if (reason != null) {
+			transaction.setFailure(new TopLogicException(
+				I18NConstants.NESTED_TRANSACTION_ROLLED_BACK__COMMIT_REASON.fill(nestedMessage, reason), cause), true);
+		} else {
+			transaction.setFailure(internalError(
+				I18NConstants.NESTED_TRANSACTION_ROLLED_BACK__COMMIT.fill(nestedMessage)), false);
+		}
+	}
+
+	private static TopLogicException internalError(ResKey message) {
+		TopLogicException result = new TopLogicException(message);
+		result.initSeverity(ErrorSeverity.SYSTEM_FAILURE);
+		return result;
 	}
 
     @Override
@@ -990,9 +1021,7 @@ public class DefaultDBContext extends DBContext {
 		List<AfterCommitAction> afterCommitActions;
 		try {
 			if (commitTransaction.hasError()) {
-				ResKey error = commitTransaction.getError();
-				String messageString = "msg:" + ResKey.encode(error);
-				throw new KnowledgeBaseException(messageString, commitTransaction.getFailureStacktrace());
+				throw new FailedTransactionException(commitTransaction.getFailure());
 			}
 	    	
 			TransactionImpl remainingTransaction = commitTransaction.getOuter();
@@ -1329,9 +1358,9 @@ public class DefaultDBContext extends DBContext {
 			_modified = false;
 			success = true;
 		} finally {
-			if (!success && !transaction.hasError()) {
+			if (!success) {
 				// Some of the reactions are missing, and the others would be executed again.
-				transaction.setError(I18NConstants.REACTION_TO_CHANGES_FAILED);
+				transaction.setFailure(internalError(I18NConstants.REACTION_TO_CHANGES_FAILED), false);
 			}
 		}
 	}

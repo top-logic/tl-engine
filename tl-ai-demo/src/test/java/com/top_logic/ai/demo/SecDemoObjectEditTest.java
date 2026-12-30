@@ -5,22 +5,38 @@
  */
 package com.top_logic.ai.demo;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Date;
 import java.util.List;
+import java.util.Locale;
+import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import junit.framework.Test;
 
 import com.top_logic.ai.tool.api.Tool;
+import com.top_logic.basic.ExceptionUtil;
+import com.top_logic.basic.FileManager;
 import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.element.meta.form.validation.FormValidationModel;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Revision;
 import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.layout.provider.MetaLabelProvider;
+import com.top_logic.model.TLClass;
+import com.top_logic.model.TLModule;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.impl.TransientObjectFactory;
+import com.top_logic.model.util.TLModelI18N;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.ai.core.agent.AgentLoop;
 import com.top_logic.ai.core.agent.AgentParams;
@@ -46,7 +62,11 @@ import com.top_logic.ai.core.security.ModelAccessRightsSecurity;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.ai.core.tools.ToolCatalog;
+import com.top_logic.util.Resources;
 import com.top_logic.util.TLContext;
+import com.top_logic.util.error.ErrorReporting;
+import com.top_logic.util.error.TopLogicException;
+import com.top_logic.util.model.ModelService;
 
 /**
  * The object tools of Albert ({@code object-edit.*}, Gitea #625) against the test bed's real accounts
@@ -250,6 +270,99 @@ public class SecDemoObjectEditTest extends SecDemoPersonaTest {
 		}
 	}
 
+	/**
+	 * The form of a new ticket needs the title only. The day of opening is mandatory, too, but it is
+	 * displayed read-only and set by a rule when the ticket is saved.
+	 */
+	public void testTheFormOfANewTicketNeedsTheTitleOnly() {
+		TLClass type = (TLClass) TLModelUtil.findType("pm:Ticket");
+		TLStructuredTypePart title = part("pm:Ticket#title");
+		TLStructuredTypePart openedOn = part("pm:Ticket#openedOn");
+		TLObject draft = TransientObjectFactory.INSTANCE.createObject(type);
+		FormValidationModel form = new FormValidationModel();
+		form.addOverlay(draft, null);
+		assertFalse(form.isValid());
+		assertFalse(form.getValidation(draft, title).isValid());
+		assertTrue(form.getValidation(draft, openedOn).isValid());
+
+		draft.tUpdate(title, "Entered in the form");
+		form.onValueChanged(draft, title);
+		assertTrue(form.isValid());
+
+		List<TLObject> before = new ArrayList<>(tickets());
+		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+			TLObject ticket = ModelService.getInstance().getFactory().createObject(type, null);
+			ticket.tUpdate(title, draft.tValue(title));
+			tx.commit();
+			assertNotNull(ticket.tValue(openedOn));
+		} finally {
+			deleteTicketsBeyond(before);
+		}
+	}
+
+	/**
+	 * If no rule sets a mandatory attribute that the form displays read-only, the commit is refused with a
+	 * message naming the attribute.
+	 */
+	public void testAMandatoryValueNobodySetsIsRefusedAtCommit() {
+		TLObject ticket = ticketOf(ALPHA);
+		TLStructuredTypePart openedOn = part("pm:Ticket#openedOn");
+		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+			ticket.tUpdate(openedOn, null);
+			tx.commit();
+			fail("The day of opening is mandatory.");
+		} catch (TopLogicException ex) {
+			String message = Resources.getInstance().getString(ExceptionUtil.reasonsKey(ex));
+			String label = Resources.getInstance().getString(TLModelI18N.getI18NKey(openedOn));
+			assertTrue(message, message.contains(label));
+			assertFalse("A refusal is no internal error.", ErrorReporting.isInternalError(ex));
+		}
+		assertNotNull(ticket.tValue(openedOn));
+	}
+
+	/**
+	 * The types and attributes of the model have a label in the bundle of each language: a lookup would
+	 * fall back to another language.
+	 */
+	public void testTheModelIsLabelled() throws IOException {
+		TLModule module = ModelService.getApplicationModel().getModule("pm");
+		for (Locale locale : List.of(Locale.ENGLISH, Locale.GERMAN)) {
+			Properties labels = new Properties();
+			try (InputStream in = FileManager.getInstance().getStream(
+				"/WEB-INF/conf/resources/model.pm.messages_" + locale.getLanguage() + ".properties")) {
+				labels.load(new InputStreamReader(in, StandardCharsets.UTF_8));
+			}
+			for (TLClass type : module.getClasses()) {
+				String key = "model.pm." + type.getName();
+				assertLabel(locale, labels, key);
+				for (TLStructuredTypePart part : type.getLocalParts()) {
+					assertLabel(locale, labels, key + "." + part.getName());
+				}
+			}
+		}
+	}
+
+	private static void assertLabel(Locale locale, Properties labels, String key) {
+		assertNotNull("No label in language '" + locale + "' for " + key, labels.getProperty(key));
+	}
+
+	/** An object of each type of the model is named by its title or name, also in the answer of a tool. */
+	public void testObjectsAreNamed() {
+		for (String[] naming : new String[][] {
+			{ "Project", "name" }, { "Ticket", "title" }, { "ProjectAgent", "name" }, { "ProjectSkill", "name" } }) {
+			TLObject object =
+				TransientObjectFactory.INSTANCE.createObject((TLClass) TLModelUtil.findType("pm:" + naming[0]));
+			object.tUpdateByName(naming[1], "Given name");
+			assertEquals(naming[0], "Given name", MetaLabelProvider.INSTANCE.getLabel(object));
+		}
+
+		TLObject ticket = ticketOf(ALPHA);
+		Turn turn = runAs(ANNA, "model-query.query",
+			"{\"expression\": \"\\\"" + ReadFilter.idOf(ticket) + "\\\".objectResolveKey()\"}");
+		String title = (String) ticket.tValue(part("pm:Ticket#title"));
+		assertTrue(turn.answer(), turn.answer().contains("\"_display\":\"" + title + "\""));
+	}
+
 	/** Closing a ticket sets the day of closing by a rule, and the answer names this change. */
 	public void testTheAnswerNamesTheChangeOfARule() {
 		TLObject ticket = ticketOf(ALPHA);
@@ -260,7 +373,11 @@ public class SecDemoObjectEditTest extends SecDemoPersonaTest {
 
 			assertFalse(closed.answer(), closed.failed());
 			assertTrue(closed.answer(), closed.answer().contains("closedOn"));
-			assertNotNull(ticket.tValue(closedOn));
+			Date day = (Date) ticket.tValue(closedOn);
+			assertNotNull(day);
+			assertTrue("A day is reported without a time: " + closed.answer(),
+				closed.answer().contains("closedOn (empty) -> \"" + ReadFilter.isoDate(day) + "\""));
+			assertEquals(LocalDate.now(), LocalDate.parse(ReadFilter.isoDate(day)));
 
 			Turn direct = runAs(ANNA, UPDATE,
 				"{\"id\": \"" + ReadFilter.idOf(ticket) + "\", \"values\": {\"closedOn\": null}}");

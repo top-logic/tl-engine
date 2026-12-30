@@ -24,7 +24,12 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey2 DELETE_FAILED_REFERER_HAS_VETO__ITEMS_REFERERS;
 
 	/**
-	 * @en Nested transaction {1} rolled back: {2}
+	 * @en Nothing was saved, because the step "{0}" was rolled back.
+	 */
+	public static ResKey1 NESTED_TRANSACTION_ROLLED_BACK__COMMIT;
+
+	/**
+	 * @en Nothing was saved, because the step "{0}" was rolled back: {1}
 	 */
 	public static ResKey2 NESTED_TRANSACTION_ROLLED_BACK__COMMIT_REASON;
 

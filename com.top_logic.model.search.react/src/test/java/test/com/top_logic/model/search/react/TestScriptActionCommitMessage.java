@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Supplier;
 
 import junit.framework.Test;
 
@@ -28,13 +29,16 @@ import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.HistoryManager;
+import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
+import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.command.ActionArguments;
 import com.top_logic.layout.view.command.ActionScope;
 import com.top_logic.layout.view.command.CommandArguments;
+import com.top_logic.layout.view.command.Continuation;
 import com.top_logic.layout.view.command.GenericViewCommand;
 import com.top_logic.layout.view.command.ViewAction;
 import com.top_logic.layout.view.command.ViewActionChain;
@@ -43,10 +47,12 @@ import com.top_logic.model.search.react.EvaluateDynamicScriptAction;
 import com.top_logic.model.search.react.EvaluateScriptAction;
 import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.util.Resources;
+import com.top_logic.util.error.ErrorReporting;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * Tests the commit messages of the changes {@link EvaluateScriptAction} and
- * {@link EvaluateDynamicScriptAction} perform.
+ * {@link EvaluateDynamicScriptAction} perform, and what they report if a change is refused.
  *
  * <p>
  * Each test asserts the message stored with the revision the change is committed in. The tests use
@@ -153,6 +159,66 @@ public class TestScriptActionCommitMessage extends AbstractSearchExpressionTest 
 
 		assertEquals("renamed", _item.tValueByName("name"));
 		assertLastMessage("Executed custom script: " + source);
+	}
+
+	/**
+	 * If a step of the script was rolled back, the user is told its reason, and the failure is no internal
+	 * error.
+	 */
+	public void testReasonOfARolledBackStep() throws Exception {
+		TopLogicException refusal = failure(() -> {
+			try (Transaction step = kb().beginTransaction(ResKey.text("Step"))) {
+				_item.tUpdateByName("name", "changed");
+				step.rollback(ResKey.text("The name is reserved."), null);
+			}
+			return null;
+		});
+
+		String message = Resources.getInstance(Locale.ENGLISH).getString(refusal.getErrorKey());
+		assertContains("The name is reserved.", message);
+		assertFalse(message, message.contains("Failure stack trace"));
+		assertFalse(ErrorReporting.isInternalError(refusal));
+		assertEquals(ORIGINAL, _item.tValueByName("name"));
+	}
+
+	/** A script that fails for an internal reason is an internal error. */
+	public void testInternalFailure() throws Exception {
+		assertTrue(ErrorReporting.isInternalError(failure(() -> {
+			throw new IllegalStateException("Broken invariant.");
+		})));
+	}
+
+	/** The failure of the console if a script does the given in the transaction of the console. */
+	private TopLogicException failure(Supplier<Object> script) {
+		EvaluateDynamicScriptAction console = new EvaluateDynamicScriptAction(
+			new DefaultInstantiationContext(TestScriptActionCommitMessage.class),
+			TypedConfiguration.newConfigItem(EvaluateDynamicScriptAction.Config.class)) {
+			@Override
+			public void execute(ReactContext context, ActionArguments arguments, Continuation continuation) {
+				continuation.resume(evaluate(script, "script"));
+			}
+		};
+		try {
+			console.execute(_context, ActionArguments.of("source", "script"), new Continuation() {
+				@Override
+				public void resume(Object value) {
+					fail("The script must fail.");
+				}
+
+				@Override
+				public void abort() {
+					fail("The script must fail.");
+				}
+
+				@Override
+				public void onAbort(Runnable compensation) {
+					// Nothing to compensate.
+				}
+			});
+		} catch (TopLogicException ex) {
+			return ex;
+		}
+		throw new AssertionError("The script must fail.");
 	}
 
 	private static Object instantiate(String rootTag, Class<?> rootConfig, String xml) throws ConfigurationException {

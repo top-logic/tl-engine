@@ -71,6 +71,7 @@ import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
+import com.top_logic.model.TransientObject;
 import com.top_logic.model.annotate.AccessRightsConfig;
 import com.top_logic.model.annotate.security.AccessRevoke;
 import com.top_logic.model.annotate.security.AccessRule;
@@ -2168,7 +2169,8 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 	 * @see KnowledgeBase#concealReactions()
 	 */
 	public static boolean isLabelConcealed(TLObject object) {
-		KnowledgeItem handle = object.tTransient() ? null : object.tHandle();
+		// An object without persistency has no handle, also if it has an identifier.
+		KnowledgeItem handle = object.tTransient() || object instanceof TransientObject ? null : object.tHandle();
 		if (handle == null || handle.getState() != KnowledgeItem.State.NEW || handle.getWrapper() != object) {
 			return false;
 		}

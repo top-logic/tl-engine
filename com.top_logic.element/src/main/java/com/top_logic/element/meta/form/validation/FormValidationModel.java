@@ -40,6 +40,7 @@ import com.top_logic.model.form.ConstraintValidationListener;
 import com.top_logic.model.form.OverlayLookup;
 import com.top_logic.model.form.TracingScope;
 import com.top_logic.model.form.ValidationResult;
+import com.top_logic.model.form.definition.FormVisibility;
 import com.top_logic.model.util.Pointer;
 
 /**
@@ -303,12 +304,13 @@ public class FormValidationModel implements OverlayLookup {
 		for (TLStructuredTypePart part : type.getAllParts()) {
 			List<ConstraintEntry> entries = new ArrayList<>();
 
-			// Mandatory check: as the mode of the attribute requires, where a mode selector
-			// computes it.
+			// Mandatory check: follows the same rule as the field of the attribute. An attribute
+			// displayed read-only or hidden requires no value here, since the user cannot enter one;
+			// the check at commit reports it, if nothing else sets it.
 			ModeSelector modeSelector = DynamicVisibility.modeSelector(part);
 			if (modeSelector != null) {
 				entries.add(new ConstraintEntry(new DynamicMandatoryConstraintCheck(modeSelector), overlay, part));
-			} else if (part.isMandatory()) {
+			} else if (DynamicVisibility.isMandatory(FormVisibility.DEFAULT, overlay, part)) {
 				entries.add(new ConstraintEntry(MandatoryConstraintCheck.INSTANCE, overlay, part));
 			}
 

@@ -7,10 +7,12 @@ package com.top_logic.ai.core.tools.model;
 
 import java.lang.reflect.Proxy;
 import java.util.Collection;
+import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TimeZone;
 import java.util.function.Supplier;
 
 import junit.framework.Test;
@@ -26,10 +28,12 @@ import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.ai.core.tools.DiscoverScenario;
 import com.top_logic.ai.core.tools.script.ChangeDataTool;
+import com.top_logic.ai.core.tools.text.TextEditTool;
 import com.top_logic.ai.tool.api.ToolResult;
 import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.meta.MetaElementUtil;
+import com.top_logic.knowledge.service.FailedTransactionException;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.PersonManager;
@@ -38,7 +42,9 @@ import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.Resources;
+import com.top_logic.util.TLContext;
 import com.top_logic.util.TLContextManager;
+import com.top_logic.util.error.ErrorReporting;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -301,6 +307,160 @@ public class TestModelReactions extends BasicTestCase {
 			_hidden = newObject(SECRET, "name", SECRET_NAME);
 		}
 		return _hidden;
+	}
+
+	/** Without a transaction of the caller, each tool stores its change itself, after the handlers. */
+	public void testCallsWithoutTransaction() {
+		TLObject from = newObject(AREA, "name", "from");
+		TLObject to = newObject(AREA, "name", "to");
+		TLObject paper = paperWithTag(from);
+		int papers = instances(PAPER).size();
+
+		String updated = _objects.updateObject(id(paper), values("area", id(to)), all()).text();
+		assertContains("Rules of the application also made these changes:", updated);
+		assertMoved(paper, to);
+		assertContains("Created 1 object",
+			_objects.createObject(PAPER, values("name", "new"), null, null, all()).text());
+		assertEquals(papers + 1, instances(PAPER).size());
+		assertContains("Replaced 1 occurrence",
+			new TextEditTool().editText(id(paper), "name", "paper", "edited", null, all()));
+		assertEquals("edited", paper.tValueByName("name"));
+		assertContains("Deleted 1 object", _objects.deleteObject(id(paper), all()).text());
+		assertEquals(papers, instances(PAPER).size());
+
+		assertNoTransaction();
+	}
+
+	/** Without a transaction of the caller, a refused change stores nothing and says why. */
+	public void testRefusedCallsWithoutTransaction() {
+		TLObject paper = paperWithTag(newObject(AREA, "name", "here"));
+		TLObject undeletable = newObject(CASE, "name", "kept", "step", "fail in deletion");
+		int cases = instances(CASE).size();
+		String failed =
+			Resources.getInstance().getString(com.top_logic.ai.core.tools.I18NConstants.ERROR_REACTION_FAILED);
+
+		assertContains("\"attribute\":\"number\"",
+			refusal(() -> _objects.updateObject(id(paper), values("number", null), all())).getMessage());
+		assertEquals("P-1", paper.tValueByName("number"));
+		assertContains(failed,
+			refusal(() -> _objects.createObject(CASE, values("step", "fail"), null, null, all())).getMessage());
+		assertContains(failed, refusal(() -> _objects.deleteObject(id(undeletable), all())).getMessage());
+		assertEquals(cases, instances(CASE).size());
+
+		String edited = new TextEditTool().editText(id(paper), "number", "P-1", "", null, all());
+		assertContains("error: ", edited);
+		assertContains("\"reasons\":[{", edited);
+		assertEquals("P-1", paper.tValueByName("number"));
+		assertNoTransaction();
+	}
+
+	/**
+	 * A caller that commits its transaction although the tool refused the change is told the reason of
+	 * the refusal, as a message for the user and not as an internal error.
+	 */
+	public void testCommitAfterRefusalReportsTheReason() {
+		TLObject area = newObject(AREA, "name", "here");
+		TLObject foreign = newObject(TAG, "name", "foreign", "area", newObject(AREA, "name", "there"));
+		TLObject paper = paperWithTag(area);
+		String message = Resources.getInstance().getString(I18NConstants.TAG_OF_ANOTHER_AREA);
+		String script = resolve(paper) + ".set(`" + PAPER + "#tags`, [" + resolve(foreign) + "])";
+
+		for (Supplier<ToolResult> call : List.<Supplier<ToolResult>> of(
+			() -> _script.changeData(script, false, all()),
+			() -> _objects.updateObject(id(paper), values("tags", List.of(id(foreign))), all()),
+			() -> _objects.createObject(PAPER,
+				values("name", "new", "area", id(area), "tags", List.of(id(foreign))), null, null, all()))) {
+			assertReported(message, call);
+		}
+		assertReported(
+			Resources.getInstance().getString(com.top_logic.ai.core.tools.I18NConstants.ERROR_REACTION_FAILED),
+			() -> _objects.createObject(CASE, values("step", "fail"), null, null, all()));
+	}
+
+	private void assertReported(String message, Supplier<ToolResult> call) {
+		try {
+			inTurn(() -> refusal(call));
+			fail("The commit must fail after a refused change.");
+		} catch (FailedTransactionException ex) {
+			String reason = ExceptionUtil.reason(ex);
+			assertContains(message, reason);
+			assertFalse("The answer to the language model is no message for the user: " + reason,
+				reason.contains("{"));
+			assertFalse("A refusal is no internal error.", ErrorReporting.isInternalError(ex));
+		}
+	}
+
+	/** An empty mandatory attribute of an existing object is listed, unless the user may not read it. */
+	public void testAnEmptyMandatoryAttributeIsListed() {
+		String listed = "\"mandatory\":[{\"type\":\"" + PAPER + "\",\"attributes\":[\"number\"]}]";
+		TLObject paper = paperWithTag(newObject(AREA, "name", "here"));
+		String script = resolve(paper) + ".set(`" + PAPER + "#number`, null)";
+
+		for (ToolContext context : List.of(all(), DiscoverScenario.context(withoutAttribute("number")))) {
+			for (String answer : List.of(
+				answer(() -> _script.changeData(script, true, context)),
+				answer(() -> _script.changeData(script, false, context)))) {
+				assertContains("\"attribute\":\"number\"", answer);
+				assertEquals(answer, context.modelSecurity().canRead(paper, part(paper, "number")),
+					answer.contains(listed));
+			}
+		}
+		assertContains(listed, answer(() -> _objects.updateObject(id(paper), values("number", null), all())));
+
+		// Another rule: nothing is missing.
+		TLObject foreign = newObject(TAG, "name", "foreign", "area", newObject(AREA, "name", "there"));
+		assertContains("\"mandatory\":[]",
+			answer(() -> _objects.updateObject(id(paper), values("tags", List.of(id(foreign))), all())));
+	}
+
+	/**
+	 * A day is written and read as that day in each time zone of the user, and stored as the application
+	 * stores a day. A point in time keeps its time.
+	 */
+	public void testADayIsReportedAsADay() {
+		TLContext context = TLContext.getContext();
+		TimeZone before = context.getCurrentTimeZone();
+		try {
+			for (String zone : List.of("Europe/Berlin", "Pacific/Auckland", "America/Los_Angeles")) {
+				context.setCurrentTimeZone(TimeZone.getTimeZone(zone));
+				TLObject paper = paperWithTag(newObject(AREA, "name", "here"));
+
+				String answer = answer(() -> _objects.updateObject(id(paper),
+					values("due", "2026-12-30", "sentAt", "2026-12-30T09:30:00Z"), all()));
+				assertContains("\"due\":{\"from\":null,\"to\":\"2026-12-30\"}", answer);
+				assertFalse(answer, answer.contains("\"to\":\"2026-12-30\"}}"));
+				Date stored = (Date) paper.tValueByName("due");
+				assertEquals("As the reading tools write it.", "2026-12-30", ReadFilter.isoDate(stored));
+
+				assertContains("No change", answer(() -> _objects.updateObject(id(paper),
+					values("due", "2026-12-30"), all())));
+				String script = resolve(paper) + ".set(`" + PAPER + "#due`, null)";
+				assertContains("due 2026-12-30 -> (empty)",
+					answer(() -> _script.changeData(script, true, all())).replace("\"", ""));
+			}
+		} finally {
+			context.setCurrentTimeZone(before);
+		}
+	}
+
+	private static TLStructuredTypePart part(TLObject object, String name) {
+		return object.tType().getPart(name);
+	}
+
+	/** What the calls did is stored: no transaction is open that could take it back. */
+	private static void assertNoTransaction() {
+		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+			assertFalse(tx.isNested());
+		}
+	}
+
+	/** The refusal of the given call. */
+	private static ChangeRefused refusal(Supplier<ToolResult> call) {
+		try {
+			throw new AssertionError("Expected a refusal, got: " + call.get().text());
+		} catch (ChangeRefused ex) {
+			return ex;
+		}
 	}
 
 	private ToolContext restricted() {

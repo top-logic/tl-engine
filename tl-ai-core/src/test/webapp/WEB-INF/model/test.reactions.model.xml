@@ -47,6 +47,12 @@
 				<property name="moves"
 					type="tl.core:String"
 				/>
+				<property name="due"
+					type="tl.core:Date"
+				/>
+				<property name="sentAt"
+					type="tl.core:DateTime"
+				/>
 				<reference name="area"
 					kind="forwards"
 					navigate="true"

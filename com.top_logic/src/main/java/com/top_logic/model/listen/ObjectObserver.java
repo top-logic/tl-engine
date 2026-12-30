@@ -5,12 +5,10 @@
  */
 package com.top_logic.model.listen;
 
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
-import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
@@ -57,19 +55,27 @@ public class ObjectObserver implements AutoCloseable {
 	/**
 	 * The changes that happened since they were taken last.
 	 *
-	 * @param objects
+	 * @param commitNumbers
 	 *        The created and changed objects of the observed types that exist in the revision of the
-	 *        current session.
+	 *        current session, with the commit number of their last change.
 	 * @param deleted
 	 *        The keys of the deleted objects. The type of a deleted object without history that was
 	 *        not in the cache is unknown. The key of such an object is included, whatever type the
 	 *        object had.
 	 */
-	public record Changes(Collection<TLObject> objects, Set<ObjectKey> deleted) {
+	public record Changes(Map<TLObject, Long> commitNumbers, Set<ObjectKey> deleted) {
+
+		/** No changes. */
+		public static final Changes NONE = new Changes(Map.of(), Set.of());
+
+		/** The created and changed objects. */
+		public Set<TLObject> objects() {
+			return commitNumbers.keySet();
+		}
 
 		/** Whether nothing has changed. */
 		public boolean isEmpty() {
-			return objects.isEmpty() && deleted.isEmpty();
+			return commitNumbers.isEmpty() && deleted.isEmpty();
 		}
 
 	}
@@ -152,7 +158,7 @@ public class ObjectObserver implements AutoCloseable {
 		KnowledgeBase kb = _settings.kb();
 		Map<ObjectKey, Long> changes = takePending(kb.getHistoryManager().getSessionRevision());
 		if (changes.isEmpty()) {
-			return new Changes(List.of(), Set.of());
+			return Changes.NONE;
 		}
 		try {
 			return resolve(changes);
@@ -174,7 +180,7 @@ public class ObjectObserver implements AutoCloseable {
 			}
 		}
 
-		List<TLObject> objects = new ArrayList<>();
+		Map<TLObject, Long> objects = new HashMap<>();
 		Set<ObjectKey> deleted = new HashSet<>();
 		for (Entry<ObjectKey, Long> change : changes.entrySet()) {
 			ObjectKey key = change.getKey();
@@ -184,7 +190,7 @@ public class ObjectObserver implements AutoCloseable {
 					deleted.add(key);
 				}
 			} else if (isObserved(item)) {
-				objects.add(item.getWrapper());
+				objects.put(item.getWrapper(), change.getValue());
 			}
 		}
 		return new Changes(objects, deleted);

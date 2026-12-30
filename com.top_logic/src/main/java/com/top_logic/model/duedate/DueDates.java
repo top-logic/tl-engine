@@ -67,6 +67,13 @@ import com.top_logic.util.error.TopLogicException;
  * revision of the position, counts as processed up to the time of the position.
  * </p>
  *
+ * <p>
+ * An object that is due in a run, is given a later date before the run reaches it, and gets back its
+ * former date after the run, is not processed: It was due at the time of the position, and everything
+ * up to that time is done. To have it processed, give it a date after the position, or set the
+ * position back to a time before its date.
+ * </p>
+ *
  * <h2>Context</h2>
  *
  * <p>
@@ -145,6 +152,28 @@ public class DueDates<T extends TLObject> {
 		}
 		processedFailures.removeAll(failures);
 		return new NextDueDate<>(first, failures, processedFailures);
+	}
+
+	/**
+	 * The dates of the given objects that are left after a run without a position.
+	 *
+	 * @param objects
+	 *        The objects to consider.
+	 * @param runTime
+	 *        The time of the run. The run has processed the objects whose date was reached at this
+	 *        time.
+	 */
+	public RemainingDates<T> getRemaining(Collection<? extends T> objects, long runTime) {
+		Date next = null;
+		List<DueObject<T>> reached = new ArrayList<>();
+		for (DueObject<T> object : calculate(byKey(objects)).values()) {
+			if (object.isFailed() || object.date().getTime() <= runTime) {
+				reached.add(object);
+			} else if (next == null || object.date().before(next)) {
+				next = object.date();
+			}
+		}
+		return new RemainingDates<>(next, reached);
 	}
 
 	/**

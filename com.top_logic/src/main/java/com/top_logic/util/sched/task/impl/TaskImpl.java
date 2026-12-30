@@ -558,7 +558,7 @@ public abstract class TaskImpl<C extends TaskImpl.Config<?>> extends BatchImpl i
 	 * run is not run again by a change of the clock.
 	 * </p>
 	 */
-	private long nextScheduleAfterLastRun(long notBefore) {
+	protected long nextScheduleAfterLastRun(long notBefore) {
 		SchedulingAlgorithm algorithm = getSchedulingAlgorithm();
 		long lastRun = getLastSchedule();
 		long next = algorithm.nextSchedule(notBefore, lastRun);

@@ -106,6 +106,7 @@ import com.top_logic.util.sched.entry.comparator.SchedulerEntryByTaskComparator;
 import com.top_logic.util.sched.entry.filter.BrokenSchedulerEntryFilter;
 import com.top_logic.util.sched.entry.filter.SchedulerEntryStateFilter;
 import com.top_logic.util.sched.entry.filter.TopLevelSchedulerEntryFilter;
+import com.top_logic.util.sched.task.DataDrivenTask;
 import com.top_logic.util.sched.task.Task;
 import com.top_logic.util.sched.task.TaskComparator;
 import com.top_logic.util.sched.task.TaskListenerNotification;
@@ -632,6 +633,41 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 	}
 
 	/**
+	 * Lets all {@link DataDrivenTask}s calculate their next date.
+	 */
+	private void requestSchedules() {
+		for (Task task : getAllKnownTasks()) {
+			if (task instanceof DataDrivenTask) {
+				((DataDrivenTask) task).requestSchedule();
+			}
+		}
+	}
+
+	/**
+	 * Whether the given {@link Task} is started by this {@link Scheduler}, and not by a
+	 * {@link CompositeTask}.
+	 */
+	public boolean isTopLevel(Task task) {
+		Maybe<SchedulerEntry> entry = getEntries().get(task);
+		return entry.hasValue() && !entry.get().isChild();
+	}
+
+	/**
+	 * Called by a {@link DataDrivenTask}, when it has calculated its next date.
+	 *
+	 * <p>
+	 * Has no effect during a run of the {@link Task}. Its next date is considered at the end of the
+	 * run.
+	 * </p>
+	 */
+	public void scheduleChanged(Task task) {
+		Maybe<SchedulerEntry> entry = getEntries().get(task);
+		if (entry.hasValue()) {
+			rescheduleTopLevel(entry.get());
+		}
+	}
+
+	/**
 	 * Returns a new {@link List} containing all top-level tasks known to the {@link Scheduler}.
 	 * 
 	 * @see #getAllKnownTasks()
@@ -862,6 +898,10 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 				}
 				nextShed = task.getNextShed();
 				forced = task.isForcedRun();
+				if (nextShed == SchedulingAlgorithm.NO_SCHEDULE && task instanceof DataDrivenTask) {
+					// The task reports, when there is a date.
+					continue;
+				}
 				if (nextShed == SchedulingAlgorithm.NO_SCHEDULE) {
 					// Implicitly remove the task from 'tasks' by not re-adding it.
 					entry.setState(SchedulerEntry.State.DONE);
@@ -881,7 +921,7 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 					count++;
 					break;
 				case RESCHEDULE_DELAYED:
-					waitForNextStart(entry, forced);
+					waitForNextStart(entry, forced, nextShed);
 					break;
 				case BLOCKED:
 					entry.setState(SchedulerEntry.State.WAITING);
@@ -898,19 +938,22 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 	 * 
 	 * @param wasForced
 	 *        Whether the start that did not happen was a {@link Task#isForcedRun() forced} one.
+	 * @param dueDate
+	 *        The date of the start that did not happen.
 	 * 
 	 * @see TaskStartResponse#RESCHEDULE_DELAYED
 	 */
-	private synchronized void waitForNextStart(SchedulerEntry entry, boolean wasForced) {
+	private synchronized void waitForNextStart(SchedulerEntry entry, boolean wasForced, long dueDate) {
 		Task task = entry.getTask();
 		long nextShed = task.getNextShed();
-		if (nextShed == SchedulingAlgorithm.NO_SCHEDULE) {
+		boolean dataDriven = task instanceof DataDrivenTask;
+		if (nextShed == SchedulingAlgorithm.NO_SCHEDULE && !dataDriven) {
 			entry.setState(SchedulerEntry.State.DONE);
 			logNoNextSchedule(task);
 			return;
 		}
 		entry.setState(SchedulerEntry.State.WAITING);
-		boolean requestedMeanwhile = task.isForcedRun() && !wasForced;
+		boolean requestedMeanwhile = task.isForcedRun() && !wasForced || dataDriven && nextShed != dueDate;
 		setDate(entry, requestedMeanwhile ? nextShed : Math.max(nextShed, retryDate()));
 	}
 
@@ -1009,6 +1052,9 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 			// activated: An administrator who wants the task to run directly after activating it
 			// starts it manually.
 			task.markAsRun(now);
+			if (task instanceof DataDrivenTask) {
+				((DataDrivenTask) task).skipInactive();
+			}
 			task.calcNextShed(now);
 			logDebug("Execution of task '" + task.getName() + "' has been skipped, as it is inactive.");
 			return TaskStartResponse.RESCHEDULE_DELAYED;
@@ -1125,7 +1171,7 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 		try {
 			TaskLogWrapper logWrapper = (TaskLogWrapper) task.getLog();
 			logWrapper.tTouch();
-			if (isTaskLocked(logWrapper) || runRecently(task)) {
+			if (isTaskLocked(logWrapper) || isDueRunObsolete(task)) {
 				return false;
 			}
 			logWrapper.markAsRunning();
@@ -1154,6 +1200,21 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 
 	private boolean isTaskLocked(TaskLogWrapper logWrapper) {
 		return logWrapper.isClusterLockSet() && !logWrapper.hasClusterLock();
+	}
+
+	/**
+	 * Whether there is no reason any more for the run, for which the given {@link Task} is due.
+	 */
+	private boolean isDueRunObsolete(Task task) {
+		if (task instanceof DataDrivenTask) {
+			DataDrivenTask dataDriven = (DataDrivenTask) task;
+			if (task.isForcedRun() || !dataDriven.isScheduleOutdated()) {
+				return false;
+			}
+			dataDriven.requestSchedule();
+			return true;
+		}
+		return runRecently(task);
 	}
 
 	/**
@@ -1430,7 +1491,7 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 				return;
 			}
 			long nextShed = task.getNextShed();
-			if (nextShed != SchedulingAlgorithm.NO_SCHEDULE) {
+			if (nextShed != SchedulingAlgorithm.NO_SCHEDULE || task instanceof DataDrivenTask) {
 				schedulerEntry.setState(SchedulerEntry.State.WAITING);
 			} else {
 				logNoNextSchedule(task);
@@ -1651,9 +1712,12 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 	 */
 	public final void resetActive(Task task) {
 		SchedulerEntry entry = getRegisteredEntry(task);
+		if (entry.isConfiguredActive()) {
+			prepareActivation(entry);
+		}
 		storeActiveOverride(task, null);
 		if (entry.isConfiguredActive()) {
-			rescheduleTopLevel(entry);
+			rescheduleActivated(entry);
 			wakeUp();
 		}
 		notifyUpdate(task);
@@ -1670,15 +1734,36 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 		} else {
 			newValue = encodeActiveOverride(active, configuredActive);
 		}
+		if (active) {
+			prepareActivation(entry);
+		}
 		storeActiveOverride(task, newValue);
 		if (active) {
-			rescheduleTopLevel(entry);
+			rescheduleActivated(entry);
 			wakeUp();
 		}
 		notifyUpdate(task);
 		Logger.info("Task '" + task.getName() + "' is " + (active ? "activated" : "deactivated")
 			+ (newValue == null ? " (configured state)." : " (overriding its configured state)."),
 			Scheduler.class);
+	}
+
+	/**
+	 * Informs a {@link DataDrivenTask} that is currently inactive, before it becomes active. From then
+	 * on, each cluster node can start it.
+	 */
+	private void prepareActivation(SchedulerEntry entry) {
+		Task task = entry.getTask();
+		if (task instanceof DataDrivenTask && !isActive(entry)) {
+			((DataDrivenTask) task).beforeActivation();
+		}
+	}
+
+	private void rescheduleActivated(SchedulerEntry entry) {
+		rescheduleTopLevel(entry);
+		if (entry.getTask() instanceof DataDrivenTask) {
+			((DataDrivenTask) entry.getTask()).requestSchedule();
+		}
 	}
 
 	private SchedulerEntry getRegisteredEntry(Task task) {
@@ -2155,6 +2240,7 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 	private void checkPlan() {
 		long now = now();
 		_timetable.recalculate(entry -> recalculateDate(entry, now));
+		requestSchedules();
 	}
 
 	private synchronized long recalculateDate(SchedulerEntry entry, long now) {
@@ -2481,6 +2567,7 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 			}
 		}
 		entry.completeAttach(this);
+		requestSchedules();
 	}
 
     /** Handle the shutting down */
@@ -2673,7 +2760,8 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 		for (SchedulerEntry entry : getEntries().getTopLevelEntries()) {
 			Task task = entry.getTask();
 			long now = now();
-			if (task.getNextShed() < now) {
+			long nextShed = task.getNextShed();
+			if (nextShed != SchedulingAlgorithm.NO_SCHEDULE && nextShed < now) {
 				task.markAsRun(now);
 				if (entry.getState() == SchedulerEntry.State.WAITING) {
 					reschedule(entry, now);

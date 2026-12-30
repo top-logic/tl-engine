@@ -98,6 +98,32 @@
 </attributes>
 </metaobject>
 
+<metaobject object_type="MOKnowledgeObject" object_name="DueTest" super_class="KnowledgeObject">
+<annotations>
+	<annotation config:interface="com.top_logic.knowledge.service.xml.annotation.ImplementationBindingAnnotation">
+		<binding application-type="com.top_logic.util.sched.task.duedate.DueTestObject"/>
+	</annotation>
+</annotations>
+<attributes>
+      <mo_attribute att_name="name"  att_type="String"  mandatory="false"/> 
+      <mo_attribute att_name="due"   att_type="String"  mandatory="false"/>  
+      <mo_attribute att_name="note"  att_type="String"  mandatory="false"/>  
+</attributes>
+</metaobject>
+
+<metaobject object_type="MOKnowledgeObject" object_name="DueTestUnversioned" super_class="KnowledgeObject" versioned="false">
+<annotations>
+	<annotation config:interface="com.top_logic.knowledge.service.xml.annotation.ImplementationBindingAnnotation">
+		<binding application-type="com.top_logic.util.sched.task.duedate.DueTestObject"/>
+	</annotation>
+</annotations>
+<attributes>
+      <mo_attribute att_name="name"  att_type="String"  mandatory="false"/> 
+      <mo_attribute att_name="due"   att_type="String"  mandatory="false"/>  
+      <mo_attribute att_name="note"  att_type="String"  mandatory="false"/>  
+</attributes>
+</metaobject>
+
 <association super_class="Association" object_name="hasTestAssocA" />
 
 <association super_class="Association" object_name="hasTestAssocB">

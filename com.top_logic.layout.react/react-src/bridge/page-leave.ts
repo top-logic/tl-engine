@@ -31,6 +31,7 @@
 
 import { reloadWhenReachable } from './connection';
 import { withoutWindowParam } from './page-context';
+import { readTabStorage, writeTabStorage } from './tab-storage';
 
 /**
  * Session-storage key holding the time (ms since the epoch) of the last reload for a page the
@@ -118,6 +119,18 @@ export function leavePage(url?: string): void {
 }
 
 /**
+ * Leaves the page for another entry of the browser history, which was not written by this page: the
+ * browser loads the page of that entry.
+ *
+ * <p>The page stops talking to the server at once, as for {@link leavePage}.</p>
+ *
+ * @param delta the distance to the entry, as for {@code history.go}; not `0`.
+ */
+export function leavePageInHistory(delta: number): void {
+  leave(() => window.history.go(delta));
+}
+
+/**
  * How long a page that goes away with its opener ({@link closesWithOpener}) waits before it takes a
  * lost connection for a fault: the server ends such a page as soon as it is brought back, and the
  * opener closes it only once it hears of that, a moment later.
@@ -168,7 +181,7 @@ export function closesWithOpener(): boolean {
  */
 export function reloadForStaleUi(options?: { waitForGuard?: boolean }): boolean {
   if (_leaving) return false;
-  const stored = readStorage(STALE_UI_RELOAD_TIME_KEY);
+  const stored = readTabStorage(STALE_UI_RELOAD_TIME_KEY);
   // Without storage, the page cannot remember its last reload: it counts as just reloaded, so that
   // the guard delays the reload - a page the server never knows reloads in the guard's rhythm
   // instead of a loop - but never prevents it.
@@ -225,7 +238,7 @@ function reloadStale(): void {
     leave(() => window.close());
     return;
   }
-  writeStorage(STALE_UI_RELOAD_TIME_KEY, String(Date.now()));
+  writeTabStorage(STALE_UI_RELOAD_TIME_KEY, String(Date.now()));
   const url = reentryUrl();
   leave(() => window.location.replace(url));
 }
@@ -246,23 +259,5 @@ function markLeaving(): void {
     } catch (e) {
       console.error('[TLReact] Failed to stop for leaving the page:', e);
     }
-  }
-}
-
-/** A value of the tab's session storage, `null` where there is none, `undefined` without storage. */
-function readStorage(key: string): string | null | undefined {
-  try {
-    return window.sessionStorage.getItem(key);
-  } catch {
-    return undefined;
-  }
-}
-
-/** Writes to the tab's session storage, where there is one. */
-function writeStorage(key: string, value: string): void {
-  try {
-    window.sessionStorage.setItem(key, value);
-  } catch {
-    // Storage refused the write: the next reload is not guarded.
   }
 }

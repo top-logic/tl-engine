@@ -63,7 +63,7 @@ import com.top_logic.util.error.TopLogicException;
  * whether the state of the button is computed, a single row of a table is checked, or the command
  * is about to run; before a trigger supplied its value, its argument is {@code null}. The configured
  * rules see the default argument their {@link ViewCommand.Config#ruleScope(ActionScope) rule
- * scope} names - the first input for an {@link UploadCommand}.
+ * scope} names - the value of the trigger or the first input for an {@link UploadCommand}, not the file.
  * </p>
  *
  * <p>
@@ -233,7 +233,8 @@ public class ViewCommandModel implements CommandModel {
 		_config = config;
 		_scopeDirty = scopeDirty;
 		_executableState = ExecutableState.EXECUTABLE;
-		CommandArguments arguments = new CommandArguments(config.getInputs(), trigger, config.parameterNames());
+		CommandArguments arguments = new CommandArguments(config.getInputs(), trigger, config.parameterNames(),
+			config.mainParameter());
 		_executability = new LiveExecutability(rule, arguments,
 			inputChannels, ObservedTypes.resolve(config.getObservedTypes()), this::updateExecutableState);
 		InstantiationContext scoped =
@@ -265,7 +266,7 @@ public class ViewCommandModel implements CommandModel {
 	/**
 	 * Creates the {@link ViewCommandModel} matching the given command, choosing a specialized model
 	 * for commands that need one (e.g. a {@link ViewUploadCommandModel} for an {@link UploadCommand},
-	 * whose button uploads files instead of dispatching a click command).
+	 * which asks the user for files).
 	 *
 	 * <p>
 	 * Every model is built here, so that the rule a command
@@ -292,7 +293,7 @@ public class ViewCommandModel implements CommandModel {
 		}
 		if (config instanceof UploadCommand.Config uploadConfig) {
 			return new ViewUploadCommandModel(context, (UploadCommand) command, uploadConfig, inputChannels,
-				deciding);
+				trigger, deciding);
 		}
 		return new ViewCommandModel(context, command, config, inputChannels, trigger, deciding,
 			context.getDirtyChannel());
@@ -360,6 +361,14 @@ public class ViewCommandModel implements CommandModel {
 	 */
 	protected ActionArguments arguments(Object main) {
 		return _executability.arguments(main);
+	}
+
+	/**
+	 * The arguments of a run of the command for the given main argument and values of its
+	 * {@link ViewCommand.Config#parameterNames() parameters}.
+	 */
+	protected ActionArguments arguments(Object main, Map<String, ?> parameterValues) {
+		return _executability.arguments(main, parameterValues);
 	}
 
 	/**
@@ -763,7 +772,26 @@ public class ViewCommandModel implements CommandModel {
 		// Confirmation is a chain concern: place a <confirm> guard in the command's action chain
 		// (see ConfirmAction), which can suspend/resume the chain and inspect already-stored form
 		// state - rather than gating the whole command here.
-		_command.execute(_context, _executability.arguments(input, parameterValues));
+		runCommand(input, parameterValues);
+	}
+
+	/**
+	 * Runs the command with arguments its rules accepted.
+	 *
+	 * @param input
+	 *        See {@link #execute(Object, Map)}.
+	 * @param parameterValues
+	 *        See {@link #execute(Object, Map)}.
+	 */
+	protected void runCommand(Object input, Map<String, ?> parameterValues) {
+		_command.execute(_context, arguments(input, parameterValues));
+	}
+
+	/**
+	 * Whether the model follows its inputs, see {@link #attach(ModelScope)}.
+	 */
+	protected final boolean isAttached() {
+		return _executability.isAttached();
 	}
 
 	/**

@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The tab "Board" of the file drop demo (demo/file-drop-demo.view.xml): the documents of all folders in
+	a row for their folder and a column for their status.
+	
+	A cell takes files with <file-drop>, which sees the folder as $folder (row-as) and the status as
+	$status (column-as): the file becomes a document of this folder and this status. The refuse-if decides
+	over the cell while the files are dragged: a locked folder takes none, and a document is not released
+	by uploading it. The cards are dragged between the cells with <drag> and <drop>.
+-->
+<view>
+	<panel>
+		<title>
+			<en>Documents by status</en>
+			<de>Dokumente nach Status</de>
+		</title>
+		<inset>
+			<text>
+				<label>
+					<en>Drop files on a cell to create documents of this folder in this status.</en>
+					<de>Legen Sie Dateien in einer Zelle ab, um Dokumente dieses Ordners mit diesem Status anzulegen.</de>
+				</label>
+			</text>
+		</inset>
+		<data-grid
+			column="$document.get(`demo.files:Document#status`)"
+			columns="all(`demo.files:DocumentStatus`)"
+			element-as="document"
+			element-channel="document"
+			items="all(`demo.files:Document`).sort(comparator(d -> $d.get(`demo.files:Document#name`)))"
+			observed-types="demo.files:Document,demo.files:Folder"
+			row="$document.container()"
+			rows="all(`demo.files:Folder`).sort(comparator(f -> $f.get(`demo.files:Folder#name`)))"
+		>
+			<card>
+				<view-ref view="demo/file-drop-demo/document-card.view.xml">
+					<bind
+						channel="document"
+						to="document"
+					/>
+				</view-ref>
+			</card>
+			<drag kind="document"/>
+			<drop
+				accept="document"
+				as="documents"
+				column-as="status"
+				row-as="folder"
+			>
+				<refuse-if><![CDATA[{
+	locked = concat([$folder], $documents.map(d -> $d.container())).filter(f -> $f.get(`demo.files:Folder#locked`) == true).firstElement();
+	if($locked == null, null, #"demo.fileDrop.folderLocked".fill($locked.get(`demo.files:Folder#name`)))
+}]]></refuse-if>
+				<with-transaction>
+					<execute-script>
+						<function><![CDATA[$documents.foreach(d -> { $d.set(`demo.files:Document#status`, $status); if($d.container() != $folder, { $d.container().remove(`demo.files:Folder#documents`, $d); $folder.add(`demo.files:Folder#documents`, $d); }, null); })]]></function>
+					</execute-script>
+				</with-transaction>
+			</drop>
+			<file-drop
+				column-as="status"
+				row-as="folder"
+			>
+				<refuse-if><![CDATA[if($folder.get(`demo.files:Folder#locked`) == true, #"demo.fileDrop.folderLocked".fill($folder.get(`demo.files:Folder#name`)), if($status == `demo.files:DocumentStatus#released`, #"demo.fileDrop.notReviewed", null))]]></refuse-if>
+				<with-transaction>
+					<commitMessage>
+						<en>Uploaded document {0}.</en>
+						<de>Dokument {0} hochgeladen.</de>
+					</commitMessage>
+					<execute-script>
+						<function><![CDATA[{ document = new(`demo.files:Document`, $folder); $document.set(`demo.files:Document#name`, label($file)); $document.set(`demo.files:Document#data`, $file); $document.set(`demo.files:Document#status`, $status); $folder.add(`demo.files:Folder#documents`, $document); $document; }]]></function>
+					</execute-script>
+				</with-transaction>
+			</file-drop>
+		</data-grid>
+	</panel>
+</view>

@@ -25,13 +25,13 @@ import com.top_logic.layout.react.control.ReactControl;
  * @param kind
  *        The {@link DragSourceControl#dragKind() kind} of the drag, {@code null} for a drag without
  *        a kind.
- * @param objects
- *        The dragged business objects. Never empty.
+ * @param items
+ *        The dragged items. Never empty.
  * @param locations
  *        The location of the drop for a mode, {@code null} where the place yields none for it.
  *        Must not modify anything.
  */
-public record DropRequest(ReactControl source, String kind, List<?> objects,
+public record DropRequest(ReactControl source, String kind, List<DraggedObject> items,
 		Function<DropMode, DropLocation> locations) {
 
 	/**
@@ -42,8 +42,8 @@ public record DropRequest(ReactControl source, String kind, List<?> objects,
 	 * applied.
 	 * </p>
 	 */
-	public static DropRequest at(ReactControl source, String kind, List<?> objects, DropLocation location) {
-		return new DropRequest(source, kind, objects, mode -> mode == location.mode() ? location : null);
+	public static DropRequest at(ReactControl source, String kind, List<DraggedObject> items, DropLocation location) {
+		return new DropRequest(source, kind, items, mode -> mode == location.mode() ? location : null);
 	}
 
 	/**
@@ -52,7 +52,22 @@ public record DropRequest(ReactControl source, String kind, List<?> objects,
 	 * @see #at(ReactControl, String, List, DropLocation)
 	 */
 	public static DropRequest of(DropEvent event) {
-		return at(event.source(), event.kind(), event.objects(), event.location());
+		return at(event.source(), event.kind(), event.items(), event.location());
+	}
+
+	/**
+	 * The dragged business objects.
+	 */
+	public List<?> objects() {
+		return DraggedObject.objects(items);
+	}
+
+	/**
+	 * For each of the {@link #objects() dragged objects}, in the same order, the
+	 * {@link DraggedObject#path() path} it was dragged from.
+	 */
+	public List<List<?>> paths() {
+		return DraggedObject.paths(items);
 	}
 
 	/**
@@ -67,7 +82,7 @@ public record DropRequest(ReactControl source, String kind, List<?> objects,
 	 * The event announcing this drop for application at the given location.
 	 */
 	public DropEvent event(DropLocation location) {
-		return new DropEvent(source, kind, objects, location);
+		return new DropEvent(source, kind, items, location);
 	}
 
 }

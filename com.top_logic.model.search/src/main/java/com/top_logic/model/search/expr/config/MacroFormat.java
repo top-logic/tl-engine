@@ -5,19 +5,12 @@
  */
 package com.top_logic.model.search.expr.config;
 
-import java.io.StringReader;
-
 import com.top_logic.basic.config.AbstractConfigurationValueProvider;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationValueProvider;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.config.dom.Expr.Html;
 import com.top_logic.model.search.expr.config.dom.Expr.Wrapped;
-import com.top_logic.model.search.expr.parser.ParseException;
-import com.top_logic.model.search.expr.parser.SearchExpressionParser;
-import com.top_logic.model.search.expr.parser.SearchExpressionParserConstants;
-import com.top_logic.model.search.expr.parser.TokenMgrError;
 
 /**
  * {@link ConfigurationValueProvider} that allows configuring {@link Expr TL-Script} expressions
@@ -61,20 +54,12 @@ public class MacroFormat extends AbstractConfigurationValueProvider<Expr> {
 			throws ConfigurationException {
 		String value = propertyValue.toString();
 
-		SearchExpressionParser parser = new SearchExpressionParser(new StringReader(value));
-		parser.token_source.SwitchTo(SearchExpressionParserConstants.HTML);
-
-		Html html;
+		Expr expr;
 		try {
-			html = parser.html();
-			ExprFormat.checkFullyRead(propertyName, propertyValue, parser);
-		} catch (ParseException ex) {
-			throw ExprFormat.handleParseException(propertyName, propertyValue, ex);
-		} catch (TokenMgrError ex) {
-			throw ExprFormat.handleSyntaxError(propertyName, propertyValue, ex);
+			expr = ScriptParser.parseHtmlFunction(value, _parameter);
+		} catch (ScriptSyntaxException ex) {
+			throw new ConfigurationException(ex.getErrorKey(), propertyName, propertyValue, ex);
 		}
-
-		Expr expr = parser.getFactory().lambda(_parameter, html);
 
 		Wrapped wrapped = TypedConfiguration.newConfigItem(Wrapped.class);
 		wrapped.setSrc(value);

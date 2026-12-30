@@ -11,6 +11,7 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.react.control.layout.ItemAction;
 import com.top_logic.layout.react.control.layout.ItemActivation;
 import com.top_logic.layout.react.control.layout.ReactLayoutControl;
+import com.top_logic.layout.react.control.upload.FileChooserDisplay;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.command.ViewCommandModel;
 import com.top_logic.layout.view.element.I18NConstants;
@@ -98,7 +99,7 @@ public class CommandItemActivation implements ItemActivation {
 			return null;
 		}
 		String tooltip = state.isExecutable() ? _model.tooltip(item) : reason(state, item);
-		return new ItemAction(label(item), !state.isExecutable(), tooltip);
+		return new ItemAction(label(item), !state.isExecutable(), tooltip, FileChooserDisplay.of(_model));
 	}
 
 	/**

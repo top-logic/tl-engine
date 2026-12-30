@@ -85,6 +85,7 @@ import com.top_logic.layout.react.control.select.SelectDisplay;
 import com.top_logic.layout.react.control.tabbar.ReactTabBarControl;
 import com.top_logic.layout.react.control.tabbar.TabDefinition;
 import com.top_logic.layout.react.control.toggle.ReactToggleButtonControl;
+import com.top_logic.layout.react.control.upload.FileChooserDisplay;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.state.AccordionState;
 import com.top_logic.layout.react.state.AlertState;
@@ -213,6 +214,7 @@ public class TestControlStateSchema extends TestCase {
 		button.requestFocus();
 		button.setCssClass("css");
 		button.setBadge(new BadgeDisplay("3", false, BadgeRole.ERROR, "3 new"));
+		button.setFileChooser(FileChooserDisplay.of(".pdf", true));
 
 		assertEquals(properties(ButtonState.class), KEYS);
 	}
@@ -647,6 +649,7 @@ public class TestControlStateSchema extends TestCase {
 			MenuEntry.header("Header"),
 			MenuEntry.item("a", "A", "css:fas fa-home", ExecutableState.NOT_EXEC_DISABLED, "css", true, ButtonTone.DANGER),
 			MenuEntry.item("t", "T", null, ExecutableState.EXECUTABLE, null, true, true, ButtonTone.DEFAULT),
+			MenuEntry.item("u", "Upload").withFileChooser(FileChooserDisplay.of(".pdf", true)),
 			MenuEntry.separator()),
 			id -> {}, () -> {
 				// Never closed.
@@ -656,7 +659,7 @@ public class TestControlStateSchema extends TestCase {
 		Map<?, ?> state = state(control);
 		assertDeclared(state, MenuState.class);
 		assertEachDeclared(state.get(MenuState.ITEMS__PROP), MenuState.Entry.class);
-		assertEquals(List.of("header", "item", "item", "separator"),
+		assertEquals(List.of("header", "item", "item", "item", "separator"),
 			((List<?>) state.get(MenuState.ITEMS__PROP)).stream()
 				.map(entry -> ((Map<?, ?>) entry).get(MenuState.Entry.TYPE__PROP)).toList());
 	}

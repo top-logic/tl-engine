@@ -18,13 +18,28 @@ import com.top_logic.layout.react.control.ReactControl;
  * @param kind
  *        The {@link DragSourceControl#dragKind() kind} of the drag, {@code null} for a drag without
  *        a kind.
- * @param objects
- *        The dragged business objects, as resolved by the {@link DragSourceControl}. Never empty.
+ * @param items
+ *        The dragged items, as resolved by the {@link DragSourceControl}. Never empty.
  * @param location
  *        Where the drop is applied, the location the {@link DropTarget#check(DropRequest) check}
  *        accepted the drop at.
  */
-public record DropEvent(ReactControl source, String kind, List<?> objects, DropLocation location) {
+public record DropEvent(ReactControl source, String kind, List<DraggedObject> items, DropLocation location) {
+
+	/**
+	 * The dragged business objects.
+	 */
+	public List<?> objects() {
+		return DraggedObject.objects(items);
+	}
+
+	/**
+	 * For each of the {@link #objects() dragged objects}, in the same order, the
+	 * {@link DraggedObject#path() path} it was dragged from.
+	 */
+	public List<List<?>> paths() {
+		return DraggedObject.paths(items);
+	}
 
 	/**
 	 * The business object of the item the drop is made {@link DropLocation.Onto onto},

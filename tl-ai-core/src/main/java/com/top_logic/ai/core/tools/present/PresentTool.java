@@ -227,7 +227,7 @@ public abstract class PresentTool {
 				}
 			}
 		} else {
-			TLScriptExecutor.ExecutionResult result = TLScriptExecutor.executeTransient(expression);
+			TLScriptExecutor.ExecutionResult result = TLScriptExecutor.executeTransient(query);
 			if (!result.isSuccess()) {
 				return "Nothing was presented: the query failed: " + (result.isRefusal()
 					? result.getErrorMessage()
@@ -276,7 +276,7 @@ public abstract class PresentTool {
 					points = presentation.points();
 					break;
 				case TREE_TABLE:
-					presentation = Presentation.tree(objects, childFunction, typeNames, readFilter, heading, source,
+					presentation = Presentation.tree(objects, children, typeNames, readFilter, heading, source,
 						context.readingHelp());
 					// Tried on every top-level object before anything is shown, as a chart's functions
 					// are: the page opens these rows at once, and a function failing there is the

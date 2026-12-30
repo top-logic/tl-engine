@@ -8,14 +8,22 @@ package com.top_logic.layout.view.form;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.function.Predicate;
 
 import com.top_logic.base.locking.Lock;
 import com.top_logic.base.locking.handler.LockHandler;
 import com.top_logic.base.locking.token.LockInfo;
 import com.top_logic.base.locking.token.TokenService;
 import com.top_logic.basic.StringServices;
+import com.top_logic.basic.SubSessionContext;
+import com.top_logic.basic.listener.Registration;
+import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
@@ -29,9 +37,12 @@ import com.top_logic.layout.react.control.button.SimpleCommandModel;
 import com.top_logic.layout.react.control.overlay.ConfirmDialogControl;
 import com.top_logic.layout.react.control.overlay.DialogManager;
 import com.top_logic.layout.react.servlet.DeliveryScope;
+import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.I18NConstants;
 import com.top_logic.layout.view.ViewMessages;
 import com.top_logic.layout.view.channel.DirtyChannel;
+import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.channel.ViewChannel.VetoListener;
 import com.top_logic.model.TLObject;
 import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
@@ -49,7 +60,8 @@ import com.top_logic.util.error.TopLogicException;
  * <ul>
  * <li><b>Entering a row</b> ({@link #enter(TLObject)}) only asks whether someone else holds a lock
  * standing in the way of editing it. Then the row is {@link #isReadOnly(TLObject) read-only}, and
- * the user is told who holds the lock.</li>
+ * the user is told who holds the lock. The entered row follows the locks other editors of the same
+ * session acquire and release, see {@link #observeLocks()}.</li>
  * <li><b>The first input</b> in a row ({@link #onRowValueChanged(TLObject)}) locks its object
  * through the {@link LockHandler} of the table. When someone else has locked it meanwhile, the
  * input is discarded, the row becomes read-only, and the user is told who holds the lock. A
@@ -77,7 +89,9 @@ import com.top_logic.util.error.TopLogicException;
  *
  * <p>
  * The edit takes part in the {@link DirtyChannel} of its scope like a form: a container asking to
- * leave the table while a row holds unsaved changes asks the user first, see {@link StateHandler}.
+ * leave the table while a row holds unsaved changes asks the user first, see {@link StateHandler}. So
+ * does the write of a channel the rows depend on, see {@link #addInput(ViewChannel)}. A new row the
+ * user has entered nothing in holds no unsaved changes: it is dropped without asking.
  * </p>
  */
 public class RowByRowEdit implements StateHandler {
@@ -113,7 +127,29 @@ public class RowByRowEdit implements StateHandler {
 		void restart(Focus focus);
 
 		/**
-		 * The name of the table in a question to the user.
+		 * The row objects of the selected rows.
+		 */
+		Collection<TLObject> selectedRows();
+
+		/**
+		 * Whether the table offers anything to edit: it has a row, or a new one can be added.
+		 */
+		boolean offersEditing();
+
+		/**
+		 * The user keeps nothing of the given new row: when the rows are read anew, the rows selected
+		 * before it was added are selected again.
+		 */
+		void newRowDropped(TLObject row);
+
+		/**
+		 * Moves the keyboard focus to the first cell of the given row showing an error.
+		 */
+		void focusError(TLObject row);
+
+		/**
+		 * The name of the table in a question to the user, where it has no
+		 * {@link RowByRowEdit#setTitle(ResKey) title}. May be {@code null}.
 		 */
 		String description();
 	}
@@ -139,12 +175,42 @@ public class RowByRowEdit implements StateHandler {
 
 	private Display _display;
 
+	/**
+	 * The locks of the stored objects the {@link #_editedRow}, a new row, changes when it is saved, see
+	 * {@link #lockChangedWith(TLObject)}.
+	 */
+	private final Map<TLObject, Lock> _locksOfNewRow = new LinkedHashMap<>();
+
 	/** The row holding unsaved changes, {@code null} for none. */
 	private TLObject _editedRow;
 
+	/** Whether the {@link #_editedRow} is a new row the user has entered nothing in. */
+	private boolean _untouched;
+
+	/** See {@link #addInput(ViewChannel)}. */
+	private final Set<ViewChannel> _inputs = new LinkedHashSet<>();
+
+	/** Ends the observation of the channels. */
+	private final List<Registration> _inputRegistrations = new ArrayList<>();
+
+	private Registration _lockObservation = Registration.NONE;
+
+	/**
+	 * The sub-session of the window displaying the table, while it {@link #observeLocks() observes
+	 * the locks}; {@code null} without one.
+	 */
+	private SubSessionContext _window;
+
+	/** Whether the locks of the entered rows are checked once the interaction has completed. */
+	private boolean _lockCheckScheduled;
+
+	/** See {@link #setTitle(ResKey)}. */
+	private ResKey _title;
+
 	/**
 	 * The stored objects of the rows someone else holds a lock on, shown read-only; kept by the
-	 * stored object, so that a new session shows them read-only as well.
+	 * stored object, so that a new session shows them read-only as well. Also the object of a row
+	 * whose input was given up, until the rows are read anew.
 	 */
 	private final Set<TLObject> _readOnly = new HashSet<>();
 
@@ -189,11 +255,13 @@ public class RowByRowEdit implements StateHandler {
 			resources.getString(I18NConstants.TABLE_SAVE_ROW), ctx -> saveEditedRow(null))
 			.setImage(Icons.FORM_SAVE)
 			.setPlacement(CommandPlacement.TOOLBAR)
+			.setVisible(this::offersEditing)
 			.setExecutable(this::isRowEdited);
 		_discardCommand = SimpleCommandModel.create(COMMAND_DISCARD_ROW,
 			resources.getString(I18NConstants.TABLE_DISCARD_ROW), ctx -> discardEditedRow(null))
 			.setImage(Icons.FORM_CANCEL)
 			.setPlacement(CommandPlacement.TOOLBAR)
+			.setVisible(this::offersEditing)
 			.setExecutable(this::isRowEdited);
 	}
 
@@ -213,6 +281,98 @@ public class RowByRowEdit implements StateHandler {
 	}
 
 	/**
+	 * Sets the title of the window or panel displaying the table, used in its
+	 * {@link #getDescription() description}.
+	 *
+	 * @param title
+	 *        The title, {@code null} for a table displayed without one.
+	 */
+	public void setTitle(ResKey title) {
+		_title = title;
+	}
+
+	/**
+	 * Names a channel the rows depend on: one they are computed from, or one deciding where a new row
+	 * is created.
+	 *
+	 * <p>
+	 * While a row holds unsaved changes, this edit objects to a write of the channel, as a form does
+	 * for its input: the user is asked to save or discard the row first. A new row the user has
+	 * entered nothing in is dropped when the channel changes.
+	 * </p>
+	 *
+	 * @param input
+	 *        The channel, observed until this edit is {@link #dispose() disposed}. A channel named
+	 *        already is not observed twice.
+	 */
+	public void addInput(ViewChannel input) {
+		if (!_inputs.add(input)) {
+			return;
+		}
+		addVeto(input, this::askToLeave);
+		_inputRegistrations.add(input.addListener((sender, oldValue, newValue) -> dropUntouched()));
+	}
+
+	/**
+	 * Names the channel holding the selected rows.
+	 *
+	 * <p>
+	 * Another writer of the channel - a command, say - that takes the selection off the row holding
+	 * unsaved changes acts like the user selecting another row: the row is saved before the channel
+	 * changes. If it cannot be saved, the write fails with the reason and the channel keeps its value.
+	 * </p>
+	 *
+	 * @param selection
+	 *        The channel, observed until this edit is {@link #dispose() disposed}.
+	 * @param keepsRow
+	 *        Whether a value about to be written leaves the {@link #editedRow() edited row} selected,
+	 *        or is written by the table itself, which has saved the row before.
+	 */
+	public void setSelection(ViewChannel selection, Predicate<Object> keepsRow) {
+		addVeto(selection, newValue -> {
+			if (isDirty() && !keepsRow.test(newValue)) {
+				leave(_editedRow);
+			}
+			return List.of();
+		});
+	}
+
+	/**
+	 * Drops the {@link #editedRow() edited row}, if it is a new one the user has entered nothing in.
+	 */
+	public void dropUntouched() {
+		if (_untouched) {
+			discardEditedRow();
+		}
+	}
+
+	private List<StateHandler> askToLeave(Object newValue) {
+		return isDirty() ? List.of(this) : List.of();
+	}
+
+	/**
+	 * Observes the writes of the given channel.
+	 *
+	 * @param check
+	 *        Computes the edits objecting to the value about to be written.
+	 */
+	private void addVeto(ViewChannel channel, Function<Object, List<StateHandler>> check) {
+		VetoListener veto = new VetoListener() {
+			@Override
+			public List<StateHandler> checkVeto(ViewChannel sender, Object oldValue, Object newValue) {
+				return check.apply(newValue);
+			}
+
+			@Override
+			public List<StateHandler> checkDirty(ViewChannel sender) {
+				return askToLeave(null);
+			}
+		};
+		channel.addVetoListener(veto);
+		_inputRegistrations.add(Registration.onDispose(() -> channel.removeVetoListener(veto)));
+	}
+
+	/**
 	 * Sets the message annotated to the change when a row is {@link #saveEditedRow() saved}.
 	 *
 	 * @param commitMessage
@@ -226,23 +386,25 @@ public class RowByRowEdit implements StateHandler {
 	}
 
 	/**
-	 * The command saving the {@link #editedRow() edited row}, executable while a row holds unsaved
-	 * changes.
+	 * The command saving the {@link #editedRow() edited row}, executable while there is one. It is
+	 * displayed while the table {@link Display#offersEditing() offers anything to edit}.
 	 */
 	public CommandModel getSaveCommand() {
 		return _saveCommand;
 	}
 
 	/**
-	 * The command discarding the changes of the {@link #editedRow() edited row}, executable while a
-	 * row holds unsaved changes.
+	 * The command discarding the changes of the {@link #editedRow() edited row}, executable while
+	 * there is one. It is displayed while the table {@link Display#offersEditing() offers anything to
+	 * edit}.
 	 */
 	public CommandModel getDiscardCommand() {
 		return _discardCommand;
 	}
 
 	/**
-	 * The row holding unsaved changes, {@code null} for none.
+	 * The row holding unsaved changes, or the new row the user has entered nothing in yet,
+	 * {@code null} for none.
 	 */
 	public TLObject editedRow() {
 		return _editedRow;
@@ -252,13 +414,12 @@ public class RowByRowEdit implements StateHandler {
 	 * Whether the given row is shown read-only because someone else holds a lock on its object.
 	 */
 	public boolean isReadOnly(TLObject row) {
-		TLObject stored = storedObject(row);
-		return stored != null && _readOnly.contains(stored);
+		return _readOnly.contains(baseObject(row));
 	}
 
 	/**
 	 * The user entered the given row: checks whether someone else holds a lock standing in the way
-	 * of editing it, and shows it read-only if so.
+	 * of editing it. If so, the row is shown read-only, and the user is told who holds the lock.
 	 *
 	 * <p>
 	 * Nothing is locked: the row is locked with the first input, see
@@ -266,6 +427,16 @@ public class RowByRowEdit implements StateHandler {
 	 * </p>
 	 */
 	public void enter(TLObject row) {
+		checkLock(row, true);
+	}
+
+	/**
+	 * Lets the row of the given object follow the lock someone else holds on it or has released.
+	 *
+	 * @param tell
+	 *        Whether the user is told who holds the lock.
+	 */
+	private void checkLock(TLObject row, boolean tell) {
 		if (row == _editedRow) {
 			return;
 		}
@@ -283,7 +454,7 @@ public class RowByRowEdit implements StateHandler {
 		boolean wasReadOnly = _readOnly.contains(stored);
 		if (conflict != null) {
 			_readOnly.add(stored);
-			if (!wasReadOnly) {
+			if (tell) {
 				ViewMessages.lockConflict(_context, I18NConstants.FORM_SHOWN_READ_ONLY,
 					TokenService.getInstance().createLockConflictError(conflict));
 			}
@@ -292,6 +463,85 @@ public class RowByRowEdit implements StateHandler {
 		}
 		if (wasReadOnly != (conflict != null) && _display != null) {
 			_display.rowsChanged(List.of(row));
+		}
+	}
+
+	/**
+	 * Lets the rows the user has entered follow the locks other editors in the windows of this
+	 * session acquire and release - a form on the same object, say -, until {@link #ignoreLocks()}.
+	 *
+	 * <p>
+	 * The lock of another session is noticed when the user enters the row or makes an input in it.
+	 * </p>
+	 */
+	public void observeLocks() {
+		if (_lockObservation.isActive() || !TokenService.Module.INSTANCE.isActive()) {
+			return;
+		}
+		SubSessionContext subSession = ThreadContextManager.getSubSession();
+		_window = subSession == null ? null : subSession.getOrigin();
+		_lockObservation = TokenService.getInstance().addLockListener(this::locksChanged);
+		// What changed while nothing was observed.
+		scheduleLockCheck();
+	}
+
+	/**
+	 * Ends {@link #observeLocks()}.
+	 */
+	public void ignoreLocks() {
+		_lockObservation.dispose();
+		_lockObservation = Registration.NONE;
+		_window = null;
+	}
+
+	private void locksChanged() {
+		ReactWindowRegistry windows = _context.getWindowRegistry();
+		if (windows == null || !windows.isInteracting()) {
+			// The thread of another session, which must not touch the display.
+			return;
+		}
+		scheduleLockCheck();
+	}
+
+	private void scheduleLockCheck() {
+		if (_lockCheckScheduled) {
+			return;
+		}
+		_lockCheckScheduled = true;
+		// The edits of the interaction may acquire and release further locks.
+		DeliveryScope.afterInteraction(() -> {
+			_lockCheckScheduled = false;
+			SubSessionContext window = _window;
+			if (window == null) {
+				checkLocks();
+			} else {
+				// The lock may have changed in a request of another window: the cells are built in the
+				// language of the window displaying them.
+				ThreadContextManager.inContext(window, this::checkLocks);
+			}
+		});
+	}
+
+	/**
+	 * Checks the locks on the selected rows and on the ones shown read-only.
+	 */
+	private void checkLocks() {
+		RowSetEditSession session = _display == null ? null : _display.session();
+		if (session == null || !_lockObservation.isActive()) {
+			return;
+		}
+		Set<TLObject> rows = new LinkedHashSet<>(_display.selectedRows());
+		for (TLObject object : _readOnly) {
+			TLObject row = object.tValid() ? session.findRow(object) : null;
+			if (row != null) {
+				rows.add(row);
+			}
+		}
+		for (TLObject row : rows) {
+			TLObject stored = storedObject(row);
+			if (stored != null && stored.tValid()) {
+				checkLock(row, false);
+			}
 		}
 	}
 
@@ -317,8 +567,8 @@ public class RowByRowEdit implements StateHandler {
 			saveEditedRow();
 		}
 		TLObject stored = storedObject(row);
-		if (stored != null && !stored.tValid()) {
-			inputLost(stored);
+		if (!row.tValid()) {
+			inputLost(row);
 			return;
 		}
 		try {
@@ -328,10 +578,13 @@ public class RowByRowEdit implements StateHandler {
 				} else {
 					_lockHandler.acquireLock(stored);
 				}
+			} else if (row == _editedRow) {
+				// One that is lost to someone else refuses the save, the input stays.
+				_locksOfNewRow.values().forEach(Lock::renew);
 			}
 		} catch (TopLogicException ex) {
-			_lockHandler.releaseLock();
-			_editedRow = null;
+			releaseLocks();
+			setEditedRow(null, false);
 			if (stored != null) {
 				_readOnly.add(stored);
 			}
@@ -340,10 +593,15 @@ public class RowByRowEdit implements StateHandler {
 			dirtyChanged();
 			return;
 		}
-		if (_editedRow != row) {
-			_editedRow = row;
+		if (_editedRow != row || _untouched) {
+			setEditedRow(row, false);
 			dirtyChanged();
 		}
+	}
+
+	private void setEditedRow(TLObject row, boolean untouched) {
+		_editedRow = row;
+		_untouched = untouched;
 	}
 
 	/**
@@ -382,9 +640,11 @@ public class RowByRowEdit implements StateHandler {
 		if (_editedRow == null || _display.session().isRowDirty(_editedRow)) {
 			return;
 		}
-		_editedRow = null;
-		_lockHandler.releaseLock();
+		TLObject row = _editedRow;
+		setEditedRow(null, false);
+		releaseLocks();
 		dirtyChanged();
+		releaseNewRow(row);
 	}
 
 	/**
@@ -402,11 +662,94 @@ public class RowByRowEdit implements StateHandler {
 	}
 
 	/**
-	 * A new row was added, which holds unsaved changes until it is saved.
+	 * A new row was added, which is the {@link #editedRow() edited row} until it is saved or
+	 * discarded.
+	 *
+	 * @param input
+	 *        Whether the row holds values the user wants to keep, as the copy of a row does. A row
+	 *        with nothing but its initial values holds no unsaved changes before the user enters
+	 *        something in it.
 	 */
-	public void added(TLObject row) {
-		_editedRow = row;
+	public void added(TLObject row, boolean input) {
+		setEditedRow(row, !input);
 		dirtyChanged();
+	}
+
+	/**
+	 * Locks the stored objects whose values the save of the given new row changes along with creating
+	 * it, see {@link RowSetEditSession#changedWith(TLObject)}, until the row is saved or discarded. An
+	 * object the row is merely entered into is not among them.
+	 *
+	 * @return Whether the locks are held. Otherwise, the user was told who holds one of them, and the
+	 *         row must not be added.
+	 */
+	public boolean lockChangedWith(TLObject newRow) {
+		releaseLocks();
+		return lockChangedWith(newRow, I18NConstants.ROW_NOT_ADDED);
+	}
+
+	/**
+	 * Locks those stored objects in addition that code running while the given new row is edited has
+	 * changed, see {@link RowSetEditSession.Listener#onChangedWithRow(RowSetEditSession, TLObject)}.
+	 *
+	 * @return Whether the locks are held. Otherwise, the user was told who holds one of them, the locks
+	 *         held before are kept, and the change must be taken back.
+	 */
+	public boolean lockFurtherChangedWith(TLObject newRow) {
+		return lockChangedWith(newRow, I18NConstants.CELL_VALUE_NOT_SAVED);
+	}
+
+	/**
+	 * Locks the objects changed with the given new row that are not locked with it yet.
+	 *
+	 * @param refusal
+	 *        Tells the user what does not happen when someone else holds a lock.
+	 */
+	private boolean lockChangedWith(TLObject newRow, ResKey refusal) {
+		Map<TLObject, Lock> acquired = new LinkedHashMap<>();
+		try {
+			for (TLObject changed : _display.session().changedWith(newRow)) {
+				if (_locksOfNewRow.containsKey(changed)) {
+					continue;
+				}
+				Lock lock = _lockHandler.createLock(changed);
+				lock.lock();
+				acquired.put(changed, lock);
+			}
+		} catch (TopLogicException ex) {
+			acquired.values().forEach(Lock::unlock);
+			ViewMessages.lockConflict(_context, refusal, ex);
+			return false;
+		}
+		_locksOfNewRow.putAll(acquired);
+		return true;
+	}
+
+	/**
+	 * Makes sure that the locks acquired with a new row are still valid, acquiring those again that
+	 * expired.
+	 *
+	 * @throws TopLogicException
+	 *         If someone else holds one of them now.
+	 */
+	private void renewLocksOfNewRow() {
+		for (Map.Entry<TLObject, Lock> entry : _locksOfNewRow.entrySet()) {
+			TLObject changed = entry.getKey();
+			if (!changed.tValid() || entry.getValue().renew()) {
+				continue;
+			}
+			entry.getValue().unlock();
+			Lock lock = _lockHandler.createLock(changed);
+			lock.lock();
+			entry.setValue(lock);
+		}
+	}
+
+	/** Releases all locks of the {@link #editedRow() edited row}. */
+	private void releaseLocks() {
+		_lockHandler.releaseLock();
+		_locksOfNewRow.values().forEach(Lock::unlock);
+		_locksOfNewRow.clear();
 	}
 
 	/**
@@ -435,9 +778,25 @@ public class RowByRowEdit implements StateHandler {
 	 */
 	public void leave(TLObject row) {
 		if (row == _editedRow) {
-			saveEditedRow();
+			saveOrShowError();
 			// The user went on to another row, which takes the focus.
 			_focus = Focus.SELECTION;
+		}
+	}
+
+	/**
+	 * Saves the {@link #editedRow() edited row} as {@link #saveEditedRow()} does, on behalf of a user
+	 * working in the table: when the save is refused, the focus goes to the first cell with an error.
+	 */
+	public void saveOrShowError() {
+		TLObject row = _editedRow;
+		try {
+			saveEditedRow();
+		} catch (TopLogicException ex) {
+			if (row == _editedRow) {
+				_display.focusError(row);
+			}
+			throw ex;
 		}
 	}
 
@@ -463,13 +822,16 @@ public class RowByRowEdit implements StateHandler {
 		TLObject stored = storedObject(row);
 		if (stored != null) {
 			renewLock(stored);
+		} else {
+			renewLocksOfNewRow();
 		}
 		_display.session().saveRow(row, _commitMessage);
-		_editedRow = null;
+		setEditedRow(null, false);
 		_focus = null;
-		_lockHandler.releaseLock();
+		releaseLocks();
 		dirtyChanged();
 		scheduleRestart();
+		releaseNewRow(row);
 	}
 
 	/**
@@ -485,7 +847,7 @@ public class RowByRowEdit implements StateHandler {
 			return;
 		}
 		TLObject stored = storedObject(row);
-		saveEditedRow();
+		saveOrShowError();
 		TLObject saved = stored != null ? stored : _display.session().savedObject(row);
 		_focus = new Focus(saved, column);
 	}
@@ -513,14 +875,31 @@ public class RowByRowEdit implements StateHandler {
 	 * is dropped.
 	 */
 	public void discardEditedRow() {
-		if (_editedRow == null) {
+		TLObject row = _editedRow;
+		if (row == null) {
 			return;
 		}
-		_editedRow = null;
+		if (storedObject(row) == null) {
+			_display.newRowDropped(row);
+		}
+		setEditedRow(null, false);
 		_focus = null;
-		_lockHandler.releaseLock();
+		releaseLocks();
 		dirtyChanged();
 		scheduleRestart();
+		releaseNewRow(row);
+	}
+
+	/**
+	 * Takes the given row, if it is a new one, out of the buffers of the objects it was put into, see
+	 * {@link RowSetEditSession#releaseNewRow(TLObject)}: called after the rows are scheduled to be read
+	 * anew, which finds the row where it is selected.
+	 */
+	private void releaseNewRow(TLObject row) {
+		RowSetEditSession session = _display.session();
+		if (session != null && storedObject(row) == null) {
+			session.releaseNewRow(row);
+		}
 	}
 
 	/**
@@ -531,13 +910,20 @@ public class RowByRowEdit implements StateHandler {
 		return _editedRow != null;
 	}
 
+	private boolean offersEditing() {
+		return isRowEdited() || (_display != null && _display.offersEditing());
+	}
+
 	/**
-	 * Whether the stored object of the {@link #editedRow() edited row} was deleted, so that the
-	 * input in the row cannot be saved any more.
+	 * Whether the object of the {@link #editedRow() edited row}, or the one a new row is to be created
+	 * in, was deleted, so that the input in the row cannot be saved any more.
 	 */
 	private boolean isEditedRowDeleted() {
-		TLObject stored = _editedRow == null ? null : storedObject(_editedRow);
-		return stored != null && !stored.tValid();
+		if (_editedRow == null) {
+			return false;
+		}
+		RowSetEditSession session = _display.session();
+		return !_editedRow.tValid() || (session != null && session.isPlaceDeleted(_editedRow));
 	}
 
 	/**
@@ -545,7 +931,7 @@ public class RowByRowEdit implements StateHandler {
 	 */
 	private void dropDeletedRow() {
 		if (isEditedRowDeleted()) {
-			inputLost(storedObject(_editedRow));
+			inputLost(_editedRow);
 		}
 	}
 
@@ -568,11 +954,11 @@ public class RowByRowEdit implements StateHandler {
 	}
 
 	/**
-	 * Drops the input in the row of the given deleted object, and tells the user.
+	 * Drops the input in the given row, whose object was deleted, and tells the user.
 	 */
-	private void inputLost(TLObject deleted) {
+	private void inputLost(TLObject deletedRow) {
 		// Further values written by the same input are no input of their own.
-		_readOnly.add(deleted);
+		_readOnly.add(baseObject(deletedRow));
 		if (_editedRow != null) {
 			discardEditedRow();
 		} else {
@@ -586,8 +972,12 @@ public class RowByRowEdit implements StateHandler {
 	 *
 	 * <p>
 	 * The rows are locked and deleted in a transaction of their own; the locks are released
-	 * afterwards. A new row among them is dropped. The edited row is saved first, unless it is
-	 * deleted.
+	 * afterwards. A new row among them is dropped; one the user has entered nothing in is dropped
+	 * without asking. The edited row is saved first, unless it is deleted.
+	 * </p>
+	 *
+	 * <p>
+	 * A row someone else has locked is refused before the user is asked.
 	 * </p>
 	 *
 	 * @param rows
@@ -598,21 +988,81 @@ public class RowByRowEdit implements StateHandler {
 			return;
 		}
 		List<TLObject> toDelete = new ArrayList<>(rows);
+		checkDeleteLocks(toDelete);
 		DialogManager dialogs = _context.getDialogManager();
-		if (dialogs == null) {
-			// No dialog possible (e.g. headless).
+		boolean nothingToLose = _untouched && toDelete.equals(List.of(_editedRow));
+		if (dialogs == null || nothingToLose) {
+			// No dialog possible (e.g. headless) or necessary.
 			deleteNow(toDelete);
 			return;
-		}
-		List<String> labels = new ArrayList<>();
-		for (TLObject row : toDelete) {
-			labels.add(MetaLabelProvider.INSTANCE.getLabel(row));
 		}
 		Resources resources = Resources.getInstance();
 		ConfirmDialogControl.openDialog(_context, dialogs,
 			resources.getString(com.top_logic.layout.view.command.I18NConstants.CONFIRM_TITLE),
-			resources.getString(I18NConstants.TABLE_DELETE_ROWS__ROWS.fill(StringServices.join(labels, ", "))),
+			resources.getString(deleteQuestion(toDelete)),
 			null, null, () -> deleteNow(toDelete), null, ButtonTone.DANGER);
+	}
+
+	/**
+	 * Checks that no one else holds a lock on the object of a row to delete.
+	 *
+	 * @throws TopLogicException
+	 *         If a row is locked, naming the holder of the lock.
+	 */
+	private void checkDeleteLocks(List<TLObject> rows) {
+		for (TLObject row : rows) {
+			TLObject stored = storedObject(row);
+			if (row == _editedRow || stored == null || !stored.tValid()) {
+				// The lock of the edited row is the one of this edit.
+				continue;
+			}
+			LockInfo conflict =
+				TokenService.getInstance().getConflictingLock(_lockHandler.createLock(stored).getTokens());
+			if (conflict != null) {
+				throw TokenService.getInstance().createLockConflictError(conflict);
+			}
+		}
+	}
+
+	private static ResKey deleteQuestion(List<TLObject> rows) {
+		if (rows.size() == 1) {
+			TLObject row = rows.get(0);
+			String name = rowName(row);
+			if (!StringServices.isEmpty(name)) {
+				return I18NConstants.TABLE_DELETE_ROW__ROW.fill(name);
+			}
+			return storedObject(row) == null ? I18NConstants.TABLE_DELETE_NEW_ROW
+				: I18NConstants.TABLE_DELETE_UNNAMED_ROW;
+		}
+		List<String> labels = new ArrayList<>();
+		for (TLObject row : rows) {
+			labels.add(rowLabel(row));
+		}
+		return I18NConstants.TABLE_DELETE_ROWS__ROWS.fill(StringServices.join(labels, ", "));
+	}
+
+	/**
+	 * The label of the given row, the one of its stored object where the edit has emptied it.
+	 */
+	private static String rowName(TLObject row) {
+		String label = MetaLabelProvider.INSTANCE.getLabel(row);
+		TLObject stored = storedObject(row);
+		if (StringServices.isEmpty(label) && stored != null && stored.tValid()) {
+			return MetaLabelProvider.INSTANCE.getLabel(stored);
+		}
+		return label;
+	}
+
+	/**
+	 * The text naming the given row to the user on its own, also where its object has no label.
+	 */
+	private static String rowLabel(TLObject row) {
+		String label = rowName(row);
+		if (!StringServices.isEmpty(label)) {
+			return label;
+		}
+		return Resources.getInstance().getString(
+			storedObject(row) == null ? I18NConstants.TABLE_NEW_ROW : I18NConstants.TABLE_UNNAMED_ROW);
 	}
 
 	/**
@@ -718,8 +1168,14 @@ public class RowByRowEdit implements StateHandler {
 
 	/**
 	 * Reads the rows anew if this was asked for and no row holds unsaved changes.
+	 *
+	 * <p>
+	 * This happens by itself when the interaction has completed. A command going on with a row it has
+	 * saved calls it before, so that it finds the stored object: the child of a new row is added to the
+	 * object the row was stored as.
+	 * </p>
 	 */
-	private void restartIfPending() {
+	public void restartIfPending() {
 		if (!_restartPending || _display == null || _display.session() == null) {
 			return;
 		}
@@ -728,7 +1184,7 @@ public class RowByRowEdit implements StateHandler {
 			return;
 		}
 		_restartPending = false;
-		_readOnly.removeIf(object -> !object.tValid());
+		_readOnly.removeIf(object -> !object.tValid() || object.tTransient());
 		Focus focus = _focus;
 		_focus = null;
 		_display.restart(focus);
@@ -752,8 +1208,12 @@ public class RowByRowEdit implements StateHandler {
 	 * disposed.
 	 */
 	public void dispose() {
-		_editedRow = null;
-		_lockHandler.releaseLock();
+		ignoreLocks();
+		_inputRegistrations.forEach(Registration::dispose);
+		_inputRegistrations.clear();
+		_inputs.clear();
+		setEditedRow(null, false);
+		releaseLocks();
 		if (_dirtyChannel != null) {
 			_dirtyChannel.removeHandler(this);
 		}
@@ -763,11 +1223,11 @@ public class RowByRowEdit implements StateHandler {
 
 	/**
 	 * Whether a row holds changes that can still be saved: the input in a row whose object was
-	 * deleted cannot be kept.
+	 * deleted cannot be kept, and a new row the user has entered nothing in holds nothing to keep.
 	 */
 	@Override
 	public boolean isDirty() {
-		return _editedRow != null && !isEditedRowDeleted();
+		return _editedRow != null && !_untouched && !isEditedRowDeleted();
 	}
 
 	@Override
@@ -798,17 +1258,33 @@ public class RowByRowEdit implements StateHandler {
 		discardEditedRow();
 	}
 
+	/**
+	 * The title of the enclosing window or panel, followed by the name of the edited row.
+	 */
 	@Override
 	public String getDescription() {
-		return _display == null ? "" : _display.description();
+		String title = _title != null ? Resources.getInstance().getString(_title)
+			: _display == null ? null : _display.description();
+		if (_editedRow == null || !_editedRow.tValid()) {
+			return StringServices.nonNull(title);
+		}
+		String row = rowLabel(_editedRow);
+		return StringServices.isEmpty(title) ? row : title + ": " + row;
 	}
 
 	/**
 	 * The stored object the given row edits, {@code null} for a new row.
 	 */
 	private static TLObject storedObject(TLObject row) {
-		TLObject base = row instanceof TLObjectOverlay overlay ? overlay.getBase() : row;
+		TLObject base = baseObject(row);
 		return base == null || base.tTransient() ? null : base;
+	}
+
+	/**
+	 * The object the given row edits: the stored one, or the new object of a new row.
+	 */
+	private static TLObject baseObject(TLObject row) {
+		return row instanceof TLObjectOverlay overlay ? overlay.getBase() : row;
 	}
 
 }

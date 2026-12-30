@@ -531,7 +531,7 @@
 						What the run cost in the currency the agent activity monitor shows: cost
 						converted into the application's system currency at the exchange rate of the
 						currency USD for the day the run started - a dated rate, else the currency's
-						conversion factor (Administration > Basisadministration > Währungen) unless it
+						conversion factor (Administration > System > Currencies) unless it
 						is 1 - or cost itself, in US dollars, while there is no such rate. Computed,
 						not stored, so a run is shown in the system currency as soon as a rate is
 						entered. See CostConversion.

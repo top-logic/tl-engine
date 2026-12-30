@@ -155,9 +155,23 @@ public class TileFrameRouteParticipant implements RoutingParticipant {
 	 * {@inheritDoc}
 	 *
 	 * <p>
+	 * Drops the frames held from an earlier navigation above the ones the URL named.
+	 * </p>
+	 */
+	@Override
+	public void endRouteSequence() {
+		_scope.endRestore(_routeManager.adoptionId());
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
 	 * Puts the frame the route names above the ones the URL has established so far, which for the
 	 * first route of an adoption is nothing: the URL describes the path from its first frame, so
-	 * what the display holds from an earlier navigation is replaced rather than extended.
+	 * what the display holds from an earlier navigation is replaced rather than extended. A frame
+	 * the display holds at that place already stays as it is, with the state of what it displays,
+	 * and so do the frames above it until {@link #endRouteSequence()}.
 	 * </p>
 	 *
 	 * <p>

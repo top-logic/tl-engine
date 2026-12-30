@@ -6,7 +6,7 @@ import { missingInContract, specimenProblems } from './lib/component.mjs';
 const datei = (d, f) => readFileSync(new URL(`../src/components/${d}/${f}`, import.meta.url), 'utf8');
 const SOLL = {
   'status/status.contract.md': ['tl-status', 'role="alert"', 'tl-progress', 'aria-busy', '--tl-size-row', '--tl-text-secondary', '--tl-status-error-text'],
-  'drag/drag.contract.md': ['drop-before', 'drop-after', 'drop-onto', 'drop-refused', 'dragging', 'data-tl-axis', 'dropPositionAt', 'useListReorder'],
+  'drag/drag.contract.md': ['drop-before', 'drop-after', 'drop-onto', 'drop-possible', 'drop-refused', 'dragging', 'data-tl-axis', 'dropPositionAt', 'useListReorder'],
   'reorder-list/reorder-list.contract.md': ['tl-reorder-list', 'tl-reorder-list__item', 'tl-reorder-list__handle', 'tl-reorder-list__search', 'aria-describedby', 'role="status"', 'js.reorder.moved',
     'tl-reorder-list__actions', 'tl-reorder-list__lock', 'tl-reorder-list__visibility', 'tl-reorder-list__section', 'data-tl-state="off"', 'locked', 'columnLock', 'js.table.columnLastVisible'],
   'text/text.contract.md': ['tl-text', 'data-tl-tone', 'ellipsis', 'tl-text--truncate', 'tl-type-body-strong', 'placeholder', 'on-brand', 'tl-pill', 'data-tl-role'],

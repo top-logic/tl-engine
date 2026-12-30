@@ -6,10 +6,12 @@
 package com.top_logic.layout.view.form;
 
 import java.util.List;
+import java.util.function.BiConsumer;
 
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
+import com.top_logic.table.Row;
 
 /**
  * How the {@link RowSetTableControl#getAddRowCommand() add command} of a row-editing table creates
@@ -28,37 +30,56 @@ public interface RowCreation {
 	 * Offers the {@link RowSetEditSession#createTypes() create types} of the session and adds a
 	 * row of the chosen type to the row set, independent of the selection.
 	 */
-	RowCreation BINDING = new RowCreation() {
-		@Override
-		public boolean offersCreation(RowSetEditSession session) {
-			return !session.createTypes().isEmpty();
-		}
+	RowCreation BINDING = initializing((session, row) -> {
+		// The new row starts with the defaults of its type.
+	});
 
-		@Override
-		public List<TLClass> createTypes(RowSetEditSession session, List<TLObject> selectedRows) {
-			return session.createTypes();
-		}
+	/**
+	 * Creates rows as {@link #BINDING} does and sets initial values of an added row.
+	 *
+	 * <p>
+	 * A copied row keeps the values of the row it is copied from, the initializer is not called for
+	 * it.
+	 * </p>
+	 *
+	 * @param initializer
+	 *        Called with the session and the new object of the row, before the row is part of the
+	 *        session: what it writes are values of the new object, no input of the user. When it fails,
+	 *        no row is added.
+	 */
+	static RowCreation initializing(BiConsumer<RowSetEditSession, TLObject> initializer) {
+		return new RowCreation() {
+			@Override
+			public boolean offersCreation(RowSetEditSession session) {
+				return !session.createTypes().isEmpty();
+			}
 
-		@Override
-		public TLObject addRow(RowSetEditSession session, TLClass type, List<TLObject> selectedRows) {
-			return session.addRow(type, null);
-		}
+			@Override
+			public List<TLClass> createTypes(RowSetEditSession session, List<TLObject> selectedRows) {
+				return session.createTypes();
+			}
 
-		@Override
-		public boolean offersCopy(RowSetEditSession session) {
-			return session.offersCopy();
-		}
+			@Override
+			public TLObject addRow(RowSetEditSession session, TLClass type, List<TLObject> selectedRows) {
+				return session.addRow(type, row -> initializer.accept(session, row));
+			}
 
-		@Override
-		public boolean offersCopy(RowSetEditSession session, TLObject row) {
-			return session.offersCopy(row);
-		}
+			@Override
+			public boolean offersCopy(RowSetEditSession session) {
+				return session.offersCopy();
+			}
 
-		@Override
-		public TLObject copyRow(RowSetEditSession session, TLObject row) {
-			return session.copyRow(row);
-		}
-	};
+			@Override
+			public boolean offersCopy(RowSetEditSession session, TLObject row, Object rowKey) {
+				return session.offersCopy(row);
+			}
+
+			@Override
+			public TLObject copyRow(RowSetEditSession session, TLObject row, Object rowKey) {
+				return session.copyRow(row);
+			}
+		};
+	}
 
 	/**
 	 * Whether the table offers to create rows at all while the given session runs: whether the add
@@ -124,8 +145,11 @@ public interface RowCreation {
 	 *        The running edit session.
 	 * @param row
 	 *        The row object to copy, a row the session edits.
+	 * @param rowKey
+	 *        The {@link Row#key() key} of the row the user copies: one of several rows displaying the
+	 *        same row object.
 	 */
-	boolean offersCopy(RowSetEditSession session, TLObject row);
+	boolean offersCopy(RowSetEditSession session, TLObject row, Object rowKey);
 
 	/**
 	 * Adds a copy of the given row, created and placed as a new row of its type goes where the row
@@ -135,9 +159,12 @@ public interface RowCreation {
 	 *        The running edit session.
 	 * @param row
 	 *        The row object to copy, a row the session edits.
+	 * @param rowKey
+	 *        The {@link Row#key() key} of the row the user copies: one of several rows displaying the
+	 *        same row object.
 	 * @return The copy, the buffer the session edits it through; {@code null} if the row is not
-	 *         {@link #offersCopy(RowSetEditSession, TLObject) copied}.
+	 *         {@link #offersCopy(RowSetEditSession, TLObject, Object) copied}.
 	 */
-	TLObject copyRow(RowSetEditSession session, TLObject row);
+	TLObject copyRow(RowSetEditSession session, TLObject row, Object rowKey);
 
 }

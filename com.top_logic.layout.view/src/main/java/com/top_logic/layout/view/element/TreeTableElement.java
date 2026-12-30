@@ -59,7 +59,7 @@ import com.top_logic.layout.view.table.RowClassConfig;
 import com.top_logic.layout.view.table.RowAsConfig;
 import com.top_logic.layout.view.table.RowFunction;
 import com.top_logic.layout.view.table.RowRoleConfig;
-import com.top_logic.layout.view.table.TableDropConfig;
+import com.top_logic.layout.view.table.TableDropOperationConfig;
 import com.top_logic.model.annotate.ui.ValueColor;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.script.ScriptEnvironment;
@@ -150,22 +150,25 @@ public class TreeTableElement extends AbstractTableElement<TreeTableElement.Conf
 		 * The expression sees the values of the inputs as variables named after their channels, or
 		 * by their <code>as</code> names, and the object as the variable
 		 * {@value NodeAsConfig#DEFAULT_NODE_AS}, or by the name given with
-		 * {@value NodeAsConfig#NODE_AS}. It returns the object whose child list holds it - nothing
+		 * {@value NodeAsConfig#NODE_AS}. It returns the object whose child list holds it, or
+		 * the collection of all these objects where an object is displayed at several places - nothing
 		 * for the object the tree is built from, and for an object belonging to no tree at all.
 		 * </p>
 		 *
 		 * <p>
 		 * It is how the node of an object written to the selection channel is found: the tree walks
 		 * from the object up to the one it is built from and descends along that chain, computing only
-		 * the child lists on the way. Without it the node is searched for, which computes the child list
-		 * of every node passed on the way - affordable for a tree of small extent, not for a large or an
+		 * the child lists on the way. Of several objects holding it, the first one leading to a place
+		 * in the tree is taken. Without it the node is searched for, which computes the child list of
+		 * every node passed on the way - affordable for a tree of small extent, not for a large or an
 		 * unbounded one.
 		 * </p>
 		 *
 		 * <p>
 		 * It is also where the tree table places a created or changed object of the
 		 * {@link #getObservedTypes() observed types} it has no row for, so it is required while
-		 * {@link #getObservedTypes()} names a type.
+		 * {@link #getObservedTypes()} names a type. Such an object appears below each object holding
+		 * it, so the expression names all of them.
 		 * </p>
 		 */
 		@Override
@@ -198,14 +201,15 @@ public class TreeTableElement extends AbstractTableElement<TreeTableElement.Conf
 		 * <p>
 		 * A drop is applied by the first declared entry that accepts it. A drop on the table as a
 		 * whole and one onto a row are those of a table; an insertion among the rows is made under
-		 * a row - or among the top-level rows - before one of its children, and publishes both. Empty
-		 * (default) leaves the tree table accepting no drop.
+		 * a row - or among the top-level rows - before one of its children, and publishes both. Beside a
+		 * {@code <drop>} taking objects dragged out of another element, the entries may be a
+		 * {@code <file-drop>} taking files dragged from outside the browser. Empty (default) leaves the tree table accepting no drop.
 		 * </p>
 		 */
 		@Name(DROPS)
 		@DefaultContainer
 		@TreeProperty
-		List<TableDropConfig> getDrops();
+		List<TableDropOperationConfig> getDrops();
 
 		/**
 		 * How a row is added while the tree table edits its {@link #getRowEdit() rows}: the type of
@@ -447,7 +451,7 @@ public class TreeTableElement extends AbstractTableElement<TreeTableElement.Conf
 	public TreeTableElement(InstantiationContext context, Config config) {
 		super(context, config);
 		_functions = new TreeFunctions(context, config);
-		_drops = compileDrops(context, config.getDrops(), dropConfig -> dropConfig.getTarget().treeSignature());
+		_drops = DeclaredDrop.compileAll(context, config.getDrops(), dropConfig -> dropConfig.getTarget().treeSignature());
 		_rowClass = RowFunction.rowClass(context, config);
 		_rowRole = RowFunction.rowRole(context, config);
 		_subtreeFilter =

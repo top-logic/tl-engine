@@ -100,6 +100,13 @@ public final class ContextMenuContribution {
 	}
 
 	/**
+	 * A contribution of the same commands publishing its target to the given sink.
+	 */
+	public ContextMenuContribution withSetTarget(Consumer<Object> setTarget) {
+		return new ContextMenuContribution(setTarget, _commands, _label, _page);
+	}
+
+	/**
 	 * Sink for publishing the target object for this contribution's commands.
 	 */
 	public Consumer<Object> setTarget() {

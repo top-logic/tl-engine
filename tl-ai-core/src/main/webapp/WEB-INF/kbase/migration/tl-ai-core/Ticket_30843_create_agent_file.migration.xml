@@ -14,7 +14,7 @@
 		module="tl-ai-core"
 	/>
 	<dependencies>
-		<dependency name="Ticket_29715_drop_physical_resource"
+		<dependency name="Ticket_29721_widen_flex_varchar"
 			module="tl"
 		/>
 		<dependency name="Ticket_29715_binary_attribute_values"

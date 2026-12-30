@@ -15,6 +15,7 @@ import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.io.binary.BinaryDataValue;
 import com.top_logic.layout.DisplayContext;
+import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.UploadHandler;
 import com.top_logic.layout.react.control.ReactControl;
@@ -62,10 +63,6 @@ public class ReactAudioRecorderControl extends ReactControl implements UploadHan
 		putState(STATUS, status);
 	}
 
-	private void setError(String error) {
-		putState(UploadSupport.ERROR, error);
-	}
-
 	@Override
 	public DataObject handleUpload(DisplayContext context, Collection<Part> parts) {
 		setStatus("received");
@@ -76,7 +73,7 @@ public class ReactAudioRecorderControl extends ReactControl implements UploadHan
 				.orElse(null);
 
 			if (audioPart == null) {
-				setError("No audio data received.");
+				UploadSupport.showFailure(this::putState, I18NConstants.ERROR_NO_FILE_DATA_RECEIVED);
 				setStatus("idle");
 				return null;
 			}
@@ -95,11 +92,11 @@ public class ReactAudioRecorderControl extends ReactControl implements UploadHan
 			BinaryData data = BinaryDataFactory.createBinaryData(audioData, contentType, fileName);
 			_model.setData(data);
 
-			setError(null);
+			putState(UploadSupport.ERROR, null);
 			setStatus("idle");
 		} catch (IOException ex) {
 			Logger.error("Failed to process audio upload.", ex, ReactAudioRecorderControl.class);
-			setError(ex.getMessage());
+			UploadSupport.showFailure(this::putState, I18NConstants.FILE_UPLOAD_FAILED);
 			setStatus("idle");
 		}
 		return null;

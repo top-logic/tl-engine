@@ -7,7 +7,6 @@ package com.top_logic.layout.view.element;
 
 import java.lang.invoke.MethodHandles.Lookup;
 import java.lang.invoke.MethodHandles;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Function;
@@ -160,22 +159,25 @@ public class TreeElement implements UIElement {
 		 * The expression sees the values of the inputs as variables named after their channels, or
 		 * by their <code>as</code> names, and the object as the variable
 		 * {@value NodeAsConfig#DEFAULT_NODE_AS}, or by the name given with
-		 * {@value NodeAsConfig#NODE_AS}. It returns the object whose child list holds it - nothing
+		 * {@value NodeAsConfig#NODE_AS}. It returns the object whose child list holds it, or
+		 * the collection of all these objects where an object is displayed at several places - nothing
 		 * for the object the tree is built from, and for an object belonging to no tree at all.
 		 * </p>
 		 *
 		 * <p>
 		 * It is how the node of an object written to the selection channel is found: the tree walks
 		 * from the object up to the one it is built from and descends along that chain, computing only
-		 * the child lists on the way. Without it the node is searched for, which computes the child list
-		 * of every node passed on the way - affordable for a tree of small extent, not for a large or an
+		 * the child lists on the way. Of several objects holding it, the first one leading to a place
+		 * in the tree is taken. Without it the node is searched for, which computes the child list of
+		 * every node passed on the way - affordable for a tree of small extent, not for a large or an
 		 * unbounded one.
 		 * </p>
 		 *
 		 * <p>
 		 * It is also where the tree places a created or changed object of the
 		 * {@link #getObservedTypes() observed types} it has no node for, so it is required while
-		 * {@link #getObservedTypes()} names a type.
+		 * {@link #getObservedTypes()} names a type. Such an object appears below each object holding
+		 * it, so the expression names all of them.
 		 * </p>
 		 */
 		@Override
@@ -372,13 +374,15 @@ public class TreeElement implements UIElement {
 		 * <p>
 		 * A drop is applied by the first declared entry that accepts it, so a tree can accept
 		 * several kinds of object - and insert one of them among its nodes while dropping another
-		 * onto a node. Empty (default) leaves the tree accepting no drop.
+		 * onto a node. Beside a {@code <drop>} taking objects dragged out of another element, the
+		 * entries may be a {@code <file-drop>} taking files dragged from outside the browser. Empty
+		 * (default) leaves the tree accepting no drop.
 		 * </p>
 		 */
 		@Name(DROPS)
 		@DefaultContainer
 		@TreeProperty
-		List<TreeDropConfig> getDrops();
+		List<TreeDropOperationConfig> getDrops();
 	}
 
 	/**
@@ -446,19 +450,7 @@ public class TreeElement implements UIElement {
 		_onActivateConfig = onActivate instanceof ViewCommand.Config activateConfig ? activateConfig : null;
 		_onActivate = ViewCommands.instantiate(context, onActivate, config.getOnActivateAs());
 
-		_drops = compileDrops(context, config.getDrops());
-	}
-
-	/**
-	 * Instantiates the action chains of the declared drops, so that applying one only has to run
-	 * them.
-	 */
-	private static List<DeclaredDrop> compileDrops(InstantiationContext context, List<TreeDropConfig> dropConfigs) {
-		List<DeclaredDrop> result = new ArrayList<>(dropConfigs.size());
-		for (TreeDropConfig dropConfig : dropConfigs) {
-			result.add(DeclaredDrop.compile(context, dropConfig, dropConfig.getTarget().signature()));
-		}
-		return result;
+		_drops = DeclaredDrop.compileAll(context, config.getDrops(), drop -> drop.getTarget().signature());
 	}
 
 	/**

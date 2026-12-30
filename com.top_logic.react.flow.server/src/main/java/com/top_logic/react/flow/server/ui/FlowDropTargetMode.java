@@ -16,13 +16,13 @@ import com.top_logic.layout.view.dnd.DropSignature;
  *
  * <p>
  * A node is the innermost box under the pointer that is a drop region or has a user object; its user
- * object is the object the drop is made onto. Beside the dropped objects, the drop's
+ * object is the object the drop is made onto. Beside what is dropped, the drop's
  * {@value DropConfig#REFUSE_IF} and action chain see the point the drop is made at as
  * {@value DropArguments#X} and {@value DropArguments#Y} (renamed with {@value DropConfig#X_AS} and
  * {@value DropConfig#Y_AS}), in diagram units, independent of zoom and scrolling.
  * </p>
  *
- * @see FlowDropConfig
+ * @see FlowDropOperationConfig
  * @see DropBinding
  */
 public enum FlowDropTargetMode implements ExternallyNamed {

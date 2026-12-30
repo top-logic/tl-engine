@@ -298,6 +298,7 @@ public class PersistentTokenService extends ConfiguredTokenService<ConfiguredTok
 		} catch (SQLException ex) {
 			throw new TopLogicException(I18NConstants.ERROR_DATABASE_ACCESS__PROBLEM.fill(ExceptionUtil.reasonKey(ex)));
 		}
+		notifyLocksChanged();
 
 		try {
 			// Make sure that reads after a successful token acquisition get up
@@ -426,15 +427,13 @@ public class PersistentTokenService extends ConfiguredTokenService<ConfiguredTok
 	}
 
 	private TopLogicException reportLockConflict(PooledConnection connection, long lockId) throws SQLException {
-		if (getConfig().getReportLockOwnerDetails()) {
-			try (ResultSet resultSet = _getTokens.executeQuery(connection, lockId)) {
-				// IGNORE FindBugs(RCN_REDUNDANT_NULLCHECK_WOULD_HAVE_BEEN_A_NPE): Seems to be a bug in spotbugs.
-				if (resultSet.next()) {
-					TLObject owner = getOwner(resultSet);
-					long timeout = getTimeout(resultSet);
-					Long nodeId = getClusterNodeId(resultSet);
-					return createDetailedLockConflictError(owner, timeout, nodeId);
-				}
+		try (ResultSet resultSet = _getTokens.executeQuery(connection, lockId)) {
+			// IGNORE FindBugs(RCN_REDUNDANT_NULLCHECK_WOULD_HAVE_BEEN_A_NPE): Seems to be a bug in spotbugs.
+			if (resultSet.next()) {
+				TLObject owner = getOwner(resultSet);
+				long timeout = getTimeout(resultSet);
+				Long nodeId = getClusterNodeId(resultSet);
+				return createDetailedLockConflictError(owner, timeout, nodeId);
 			}
 		}
 
@@ -539,6 +538,7 @@ public class PersistentTokenService extends ConfiguredTokenService<ConfiguredTok
 		} catch (SQLException ex) {
 			throw new RuntimeException("Error releasing lock.", ex);
 		}
+		notifyLocksChanged();
 	}
 
 	private void tryRelease(PooledConnection connection, Collection<Token> tokens) throws SQLException {

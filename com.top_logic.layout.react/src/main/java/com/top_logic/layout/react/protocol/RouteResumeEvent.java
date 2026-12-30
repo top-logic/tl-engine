@@ -19,6 +19,9 @@ public interface RouteResumeEvent extends com.top_logic.layout.react.protocol.SS
 	/** @see #getUrl() */
 	String URL__PROP = "url";
 
+	/** @see #isLoad() */
+	String LOAD__PROP = "load";
+
 	/**
 	 * The URL of the refused move (relative to view base).
 	 */
@@ -28,6 +31,17 @@ public interface RouteResumeEvent extends com.top_logic.layout.react.protocol.SS
 	 * @see #getUrl()
 	 */
 	com.top_logic.layout.react.protocol.RouteResumeEvent setUrl(String value);
+
+	/**
+	 * Whether the URL belongs to a page that replaces the display, another view file for instance: the
+	 * client loads that page instead of reporting the URL to the display.
+	 */
+	boolean isLoad();
+
+	/**
+	 * @see #isLoad()
+	 */
+	com.top_logic.layout.react.protocol.RouteResumeEvent setLoad(boolean value);
 
 	/** Reads a new instance from the given reader. */
 	static com.top_logic.layout.react.protocol.RouteResumeEvent readRouteResumeEvent(de.haumacher.msgbuf.json.JsonReader in) throws java.io.IOException {

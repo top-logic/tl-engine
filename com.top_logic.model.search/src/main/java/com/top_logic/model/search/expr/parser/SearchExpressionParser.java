@@ -85,9 +85,9 @@ expr=_f.lambda(t.image, v);
     switch ((jj_ntk==-1)?jj_ntk_f():jj_ntk) {
     case 65:{
       jj_consume_token(65);
-      thenExpr = booleanExpr();
+      thenExpr = defineExpr();
       jj_consume_token(66);
-      elseExpr = booleanExpr();
+      elseExpr = defineExpr();
 expr = _f.ifExpr(expr, thenExpr, elseExpr);
       break;
       }

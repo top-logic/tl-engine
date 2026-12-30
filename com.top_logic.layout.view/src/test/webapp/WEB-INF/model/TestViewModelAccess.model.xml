@@ -416,6 +416,15 @@
 							ordered="true"
 							type="Item"
 						/>
+						<reference name="mainItem"
+							composite="true"
+							type="Item"
+						/>
+						<reference name="focusItems"
+							multiple="true"
+							ordered="true"
+							type="Item"
+						/>
 						<reference name="lockedItems"
 							composite="true"
 							multiple="true"
@@ -487,6 +496,28 @@
 							mandatory="true"
 							type="tl.core:String"
 						/>
+						<!-- Changes the container of the item, see TestRowByRowEdit. -->
+						<property name="action"
+							type="tl.core:String"
+						>
+							<annotations>
+								<value-listeners>
+									<script>
+										<operation><![CDATA[item -> newValue -> oldValue -> {
+	items = `TestViewModelAccess:Step#items`;
+	step = $item.container();
+	name = i -> $i.get(`TestViewModelAccess:Item#name`);
+	if($newValue == 'note', $step.set(`TestViewModelAccess:Step#note`, 'noted'));
+	if($newValue == 'secret', $step.set(`TestViewModelAccess:Step#secret`, 'changed'));
+	if($newValue == 'no remark', $step.set(`TestViewModelAccess:Step#remark`, null));
+	if($newValue == 'change', $step.set($items, $step.get($items).filter(i -> $name($i) != 'y').reverse()));
+	if($newValue == 'restore', $step.set($items, $step.get($items).reverse()));
+	if($newValue == 'first', $step.set($items, concat($item, $step.get($items).filter(i -> $i != $item))));
+}]]></operation>
+									</script>
+								</value-listeners>
+							</annotations>
+						</property>
 					</attributes>
 				</class>
 

@@ -12,6 +12,7 @@ import org.jsoup.nodes.Entities;
 
 import com.top_logic.ai.core.execution.model.DocumentKind;
 import com.top_logic.ai.core.execution.model.GeneratedDocument;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.layout.form.format.CommonMark;
@@ -134,7 +135,7 @@ public final class GeneratedDocuments {
 			throw new TopLogicException(I18NConstants.ERROR_SCRIPT_CHANGES_DATA__FUNCTION.fill(ex.getFunction()), ex);
 		} catch (RuntimeException ex) {
 			throw new TopLogicException(
-				I18NConstants.ERROR_SCRIPT_FAILED__REASON.fill(ReadOnlyScripts.messageOf(ex)), ex);
+				I18NConstants.ERROR_SCRIPT_FAILED__REASON.fill(ExceptionUtil.reasonKey(ex)), ex);
 		}
 		if (result == null) {
 			throw new TopLogicException(I18NConstants.ERROR_SCRIPT_RETURNED_NOTHING);

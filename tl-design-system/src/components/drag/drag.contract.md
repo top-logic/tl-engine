@@ -9,13 +9,14 @@ garantiert Funktion und Zugänglichkeit, nicht das Aussehen; wer ins Bild passen
 
 Ein Rechner: `dropPositionAt` (Drittel: davor, darauf, danach) für Ablageziele — Tabellenzeile,
 Baumknoten; `useListReorder` (Hälften) für Reihenfolgen — Spaltenwahl, Spaltenköpfe, Select-Chips,
-`TLValueList`. Der Rechner setzt am Ziel bzw. an der Quelle einen der sechs Zustände:
+`TLValueList`. Der Rechner setzt am Ziel bzw. an der Quelle einen der sieben Zustände:
 
 | `data-tl-state~=` | Wort | Bild | Token |
 |---|---|---|---|
 | `drop-before` | landet davor | Linie innen oben (waagerecht: links) | `--tl-border-width-accent` in `--tl-border-interactive` |
 | `drop-after` | landet danach | Linie innen unten (waagerecht: rechts) | `--tl-border-width-accent` in `--tl-border-interactive` |
 | `drop-onto` | landet darauf | Fläche und innerer Rahmen | Fläche `--tl-surface-interactive-strong`, Rahmen `--tl-border-width-md` in `--tl-border-interactive` |
+| `drop-possible` | nimmt es an | leiser gestrichelter Rahmen am Ziel als Ganzem, solange etwas gezogen wird, das es annimmt, wo immer der Zeiger steht (Dateien von außerhalb des Browsers über dem Fenster); weicht `drop-onto` und `drop-refused` am selben Element | `--tl-border-width-sm` gestrichelt in `--tl-border-interactive` |
 | `drop-target` | Zielabschnitt | Fläche an Überschrift, Zeilen und Platzhalter eines Abschnitts (Spaltenwahl: „Ausgeblendet“ oder ein leerer), Kopfzellen des Zielblocks (Tabelle) — kein Rahmen je Element | Fläche `--tl-surface-interactive-strong` |
 | `drop-refused` | hier nicht | innerer Rahmen | `--tl-border-width-md` in `--tl-status-error-border` |
 | `dragging` | wird gezogen | die Quelle wird blass | `opacity: 0.4` — ein Anteil, kein Maß; steht einmal hier statt in jedem Block |
@@ -25,6 +26,11 @@ Ablegen auf die ganze Tabelle trägt dieselben Zustände an ihrer Wurzel.
 Leser auch: `TLDataGrid` (`data-grid.contract.md`): die Karte trägt `drop-before`/`drop-after`, die Zelle (ohne Zeilen die
 Spalte) `drop-onto` (ans Ende) bzw. `drop-refused`, die gezogene Karte `dragging`. `TLDashboard` (`dashboard.contract.md`): das Raster trägt
 `data-tl-axis="horizontal"`, die Kachel `drop-before`/`drop-after` und `dragging`.
+
+Leser auch, für Dateien von außerhalb des Browsers: `TLPanel` und `TLWindow` (die Wurzel: Kopf und Inhalt, auch minimiert oder
+maximiert), `TLDataList` (die Wurzel; ein Eintrag trägt `drop-onto` bzw. `drop-refused`) und `TLUploadButton` (die Hülle
+`tl-upload`, wenn nichts um den Knopf die Dateien annimmt). Ihre Wurzel rollt nicht, der Rahmen liegt fest auf `::before`. Liegen
+mögliche Ziele ineinander, zeigt jedes seinen leisen Rahmen; `drop-onto` oder `drop-refused` trägt nur das Ziel unter dem Zeiger.
 
 Leser auch: `TLCalendar` (`calendar.contract.md`). Der gezogene Termin trägt `dragging`; im Monat trägt die
 Tageszelle `drop-onto`, solange ein Termin darüber gezogen wird. Die Vorschau am Zielort im Zeitraster ist kein
@@ -39,7 +45,8 @@ Spezifität, eine Lage, die der Block setzt (absolute Zeile, haftende Kopfzelle)
 `drop-onto` steht am Ziel selbst; ein Block, dessen eigene Fläche sie übermalen würde, stellt diese in
 `:where`.
 
-Ein Drop-Ziel ist kein Fokus: kein `outline`, kein `--tl-focus-ring`. Fokus und Ziel können zugleich
+Ein Drop-Ziel ist kein Fokus: kein `outline`, kein `--tl-focus-ring`. Die eine Ausnahme ist `drop-possible` an Baum und Raster: sie rollen
+selbst, `::before` rollte mit, darum ist ihr Rahmen ein gestrichelter `outline`, um `--tl-focus-offset` nach innen gerückt, der dem Fokusring weicht. Fokus und Ziel können zugleich
 an einem Element stehen und bleiben unterscheidbar.
 
 ## Ablehnungshinweis

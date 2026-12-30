@@ -10,6 +10,7 @@ import java.util.List;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.thread.CancelScope;
+import com.top_logic.basic.thread.EvalCancelScope;
 import com.top_logic.model.TLType;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.config.operations.AbstractSimpleMethodBuilder;
@@ -21,7 +22,8 @@ import com.top_logic.model.search.expr.config.operations.MethodBuilder;
  * <p>
  * The sleep is an interruptible section of the {@link CancelScope#current() current}
  * {@link CancelScope}: cancelling the scope ends the sleep at once with the scope's cancellation (an
- * {@link com.top_logic.basic.AbortExecutionException} for a job), which ends the script. Outside any
+ * {@link com.top_logic.basic.AbortExecutionException} for a job), which ends the script. Where an
+ * {@link EvalCancelScope} is bound, the sleep is a section of that scope instead. Outside any
  * scope, an interrupt of the sleeping thread ends the sleep early and stays set.
  * </p>
  * 
@@ -50,7 +52,15 @@ public class Sleep extends GenericMethod {
 	protected Object eval(Object[] arguments, EvalContext definitions) {
 		long sleepTime = asLong(arguments[0]);
 		try {
-			CancelScope.sleep(sleepTime);
+			CancelScope scope = definitions.getCancelScope();
+			if (scope == null) {
+				CancelScope.sleep(sleepTime);
+			} else {
+				scope.interruptibly(() -> {
+					Thread.sleep(sleepTime);
+					return null;
+				});
+			}
 		} catch (InterruptedException ex) {
 			// An interrupt the scope did not send is not this function's to swallow.
 			Thread.currentThread().interrupt();

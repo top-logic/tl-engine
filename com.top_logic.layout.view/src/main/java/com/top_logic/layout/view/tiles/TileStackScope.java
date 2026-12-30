@@ -135,7 +135,13 @@ public class TileStackScope {
 
 	private long _restoredAdoption;
 
+	/** The frames the adoption {@link #_restoredAdoption} has established, the lowest of the path. */
 	private List<TileFrame> _restoredPath = List.of();
+
+	/**
+	 * Whether the path holds frames above the {@link #_restoredPath} that an earlier navigation left.
+	 */
+	private boolean _restoreKeepsRest;
 
 	/**
 	 * Supplies the scope the objects frame labels are computed from are observed in, {@code null}
@@ -663,7 +669,14 @@ public class TileStackScope {
 
 	/**
 	 * Puts the frame a URL names at the given position of the path, dropping whatever the path held
-	 * from there on.
+	 * from there on - unless the path holds {@link TileFrame#showsSame(TileFrame) that frame} there
+	 * already.
+	 *
+	 * <p>
+	 * Then the path is not written: the frame stays with everything it displays, and the frames above
+	 * it, which the URL may name next, stay until {@link #endRestore(long)}. A URL naming the frames
+	 * displayed changes nothing.
+	 * </p>
 	 *
 	 * <p>
 	 * The path is written in one step, so that the frame the URL names replaces the one displayed
@@ -683,15 +696,37 @@ public class TileStackScope {
 	 *        adoption before.
 	 */
 	public void restore(int base, FrameRoute declaration, Map<String, Object> params, long adoptionId) {
-		List<TileFrame> path =
-			pathFrom(base, List.of(new TileFrame(declaration.id(), declaration.viewRef(), null, params)));
+		TileFrame frame = new TileFrame(declaration.id(), declaration.viewRef(), null, params);
+		List<TileFrame> current = readPath();
+		if (base < current.size() && current.get(base).showsSame(frame)) {
+			_restoredAdoption = adoptionId;
+			_restoredPath = List.copyOf(current.subList(0, base + 1));
+			_restoreKeepsRest = current.size() > base + 1;
+			return;
+		}
+
+		List<TileFrame> path = pathFrom(base, List.of(frame));
 
 		// Recorded before the write: writing the path mounts the frame, and the participant of that
 		// frame asks for its base while the write is still in progress.
 		_restoredAdoption = adoptionId;
 		_restoredPath = path;
+		_restoreKeepsRest = false;
 
 		_pathChannel.set(path);
+	}
+
+	/**
+	 * Drops the frames an earlier navigation left above the ones the given URL adoption established.
+	 *
+	 * @param adoptionId
+	 *        Identifies the URL adoption, whose URL names no further frame.
+	 */
+	public void endRestore(long adoptionId) {
+		if (_restoredAdoption == adoptionId && _restoreKeepsRest) {
+			_restoreKeepsRest = false;
+			popTo(restoreBase(adoptionId));
+		}
 	}
 
 	/**
@@ -709,10 +744,16 @@ public class TileStackScope {
 	 */
 	public int restoreBase(long adoptionId) {
 		List<TileFrame> current = readPath();
-		if (_restoredAdoption != adoptionId || !_restoredPath.equals(current)) {
+		int size = _restoredPath.size();
+		if (_restoredAdoption != adoptionId || size > current.size()) {
 			return 0;
 		}
-		return current.size();
+		for (int n = 0; n < size; n++) {
+			if (!_restoredPath.get(n).showsSame(current.get(n))) {
+				return 0;
+			}
+		}
+		return size;
 	}
 
 	/**

@@ -50,7 +50,7 @@ import com.top_logic.layout.view.command.ViewCommands;
 import com.top_logic.layout.view.command.ViewExecutabilityRule;
 import com.top_logic.layout.view.command.ViewExecutabilityRules;
 import com.top_logic.layout.view.command.VisibleIf;
-import com.top_logic.layout.view.dnd.DropConfig;
+import com.top_logic.layout.view.dnd.DropOperationConfig;
 import com.top_logic.layout.view.element.FormElement;
 import com.top_logic.layout.view.element.HtmlElement;
 import com.top_logic.layout.view.element.TableElement;
@@ -341,13 +341,13 @@ public class TestExecutabilityArguments extends AbstractModelAccessTest {
 		assertFalse(rowRule.isExecutableFor(rowScope.arguments("locked")).isExecutable());
 		assertTrue(rowRule.isExecutableFor(rowScope.arguments("free")).isExecutable());
 
-		DropConfig drop = table.getDrops().get(0);
-		ActionScope targetScope = ViewExecutabilityRules.scope(drop, DropConfig.TARGET_EXECUTABILITY);
+		DropOperationConfig drop = table.getDrops().get(0);
+		ActionScope targetScope = ViewExecutabilityRules.scope(drop, DropOperationConfig.TARGET_EXECUTABILITY);
 		assertEquals(List.of("goal"), targetScope.names());
 		assertEquals(targetScope.names(),
 			editorVariables(drop.getTargetExecutability().get(0), DisabledIf.Config.EXPR));
 		ViewExecutabilityRule targetRule =
-			ViewExecutabilityRules.build(drop, DropConfig.TARGET_EXECUTABILITY, new DefaultViewContext(null));
+			ViewExecutabilityRules.build(drop, DropOperationConfig.TARGET_EXECUTABILITY, new DefaultViewContext(null));
 		assertFalse(targetRule.isExecutable("locked").isExecutable());
 	}
 

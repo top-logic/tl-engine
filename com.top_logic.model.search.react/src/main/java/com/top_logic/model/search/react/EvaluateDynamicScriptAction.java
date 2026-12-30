@@ -5,12 +5,10 @@
  */
 package com.top_logic.model.search.react;
 
-import java.io.StringReader;
 import java.util.Collections;
 import java.util.List;
 
 import com.top_logic.basic.CalledByReflection;
-import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Ref;
@@ -24,10 +22,9 @@ import com.top_logic.layout.view.command.WithResultActions;
 import com.top_logic.layout.view.command.ActionArguments;
 import com.top_logic.layout.view.command.Continuation;
 import com.top_logic.layout.view.command.ViewAction;
+import com.top_logic.model.search.expr.config.ScriptParser;
+import com.top_logic.model.search.expr.config.ScriptSyntaxException;
 import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.parser.ParseException;
-import com.top_logic.model.search.expr.parser.SearchExpressionParser;
-import com.top_logic.model.search.expr.parser.TokenMgrError;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.search.providers.WithTransaction;
 import com.top_logic.util.error.TopLogicException;
@@ -54,7 +51,7 @@ import com.top_logic.util.error.TopLogicException;
  * the executed script.
  * </p>
  *
- * @implNote The source is parsed per invocation by a {@link SearchExpressionParser}, since it
+ * @implNote The source is parsed per invocation by the {@link ScriptParser}, since it
  *           changes with every entry; syntax errors are reported to the developer entering them.
  */
 public class EvaluateDynamicScriptAction extends AbstractScriptAction {
@@ -109,9 +106,9 @@ public class EvaluateDynamicScriptAction extends AbstractScriptAction {
 
 	private Expr parse(String source) {
 		try {
-			return new SearchExpressionParser(new StringReader(source)).expr();
-		} catch (ParseException | TokenMgrError ex) {
-			throw new TopLogicException(I18NConstants.ERROR_SCRIPT_PARSE__MSG.fill(ExceptionUtil.reasonKey(ex)), ex);
+			return ScriptParser.parseExpression(source);
+		} catch (ScriptSyntaxException ex) {
+			throw new TopLogicException(I18NConstants.ERROR_SCRIPT_PARSE__MSG.fill(ex.getErrorKey()), ex);
 		}
 	}
 

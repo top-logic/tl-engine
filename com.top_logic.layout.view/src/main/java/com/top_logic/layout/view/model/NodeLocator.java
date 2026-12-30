@@ -5,11 +5,7 @@
  */
 package com.top_logic.layout.view.model;
 
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Objects;
-import java.util.Set;
+import java.util.Collection;
 import java.util.function.Function;
 
 import com.top_logic.layout.tree.model.DefaultTreeUINodeModel;
@@ -64,59 +60,21 @@ public interface NodeLocator {
 	 * </p>
 	 *
 	 * <p>
-	 * An object whose chain does not reach the object the tree is built from is not in this tree,
-	 * and so is one whose chain reaches it but which no child list on the way holds.
+	 * An object with several holders has a place below each of them. The holders are tried in their
+	 * order, and the first one leading to a place in the tree is taken. A holder leads to no place
+	 * where no chain goes from it to the object the tree is built from - the objects above it may
+	 * hold each other -, or where its child list does not hold the object. An object none of whose
+	 * holders leads to a place is not in this tree.
 	 * </p>
 	 *
 	 * @param parentFunction
-	 *        What holds the given object in the tree, {@code null} for the object the tree is built
-	 *        from and for an object belonging to no tree at all.
+	 *        What holds the given object in the tree: a single object or a {@link Collection} of all
+	 *        holders. {@code null} or an empty collection for the object the tree is built from and
+	 *        for an object belonging to no tree at all.
 	 * @return The locator over that function.
 	 */
 	static NodeLocator byParents(Function<Object, Object> parentFunction) {
-		return (root, businessObject) -> {
-			Object rootObject = root.getBusinessObject();
-
-			// The objects from the given one up to, but not including, the one the tree is built
-			// from.
-			List<Object> path = new ArrayList<>();
-			Set<Object> seen = new HashSet<>();
-			Object current = businessObject;
-			while (current != null && !Objects.equals(current, rootObject)) {
-				if (!seen.add(current)) {
-					// A chain biting its own tail reaches no root.
-					return null;
-				}
-				path.add(current);
-				current = parentFunction.apply(current);
-			}
-			if (current == null) {
-				return null;
-			}
-
-			DefaultTreeUINode node = root;
-			for (int n = path.size() - 1; n >= 0; n--) {
-				node = childFor(node, path.get(n));
-				if (node == null) {
-					// The child list does not hold what the chain says it holds.
-					return null;
-				}
-			}
-			return node;
-		};
-	}
-
-	/**
-	 * The child of the given node standing for the given business object, {@code null} where the
-	 * child list computed for the node holds no such object.
-	 */
-	private static DefaultTreeUINode childFor(DefaultTreeUINode node, Object businessObject) {
-		for (DefaultTreeUINode child : node.getChildren()) {
-			if (Objects.equals(child.getBusinessObject(), businessObject)) {
-				return child;
-			}
-		}
-		return null;
+		return new HolderLocator(parentFunction);
 	}
 
 }

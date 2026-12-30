@@ -924,7 +924,13 @@
 					<property name="name"
 						mandatory="true"
 						type="tl.core:String"
-					/>
+					>
+						<annotations>
+							<default-value>
+								<default-by-expression value="context -> #('New trip'@en, 'Neue Reise'@de).localize()"/>
+							</default-value>
+						</annotations>
+					</property>
 					<reference name="stops"
 						composite="true"
 						kind="forwards"
@@ -1023,6 +1029,51 @@
 								copyable="false"
 								sortable="false"
 							/>
+						</annotations>
+					</reference>
+					<!--
+						Two inputs that carry out an action and hold no value: the chosen trip moves from one of
+						the compositions above to the other one, and the input is empty again. The trip is not
+						deleted on "Save", since the plan still holds it.
+					-->
+					<reference name="toAlternatives"
+						kind="forwards"
+						type="Trip"
+					>
+						<annotations>
+							<dynamic-visibility mode-selector="plan -> attribute -> editMode -> if($editMode, &quot;editable&quot;, &quot;hidden&quot;)"/>
+							<options>
+								<options-by-expression function="plan -> $plan.get(`demo.react:TravelPlan#trips`)"/>
+							</options>
+							<value-listeners>
+								<listener>
+									<value-changed><![CDATA[plan -> attribute -> oldValue -> trip -> if($trip != null, {
+	$plan.set(`demo.react:TravelPlan#trips`, $plan.get(`demo.react:TravelPlan#trips`).filter(t -> $t != $trip));
+	$plan.set(`demo.react:TravelPlan#alternatives`, concat($plan.get(`demo.react:TravelPlan#alternatives`), $trip));
+	$plan.set(`demo.react:TravelPlan#toAlternatives`, null);
+})]]></value-changed>
+								</listener>
+							</value-listeners>
+						</annotations>
+					</reference>
+					<reference name="toTrips"
+						kind="forwards"
+						type="Trip"
+					>
+						<annotations>
+							<dynamic-visibility mode-selector="plan -> attribute -> editMode -> if($editMode, &quot;editable&quot;, &quot;hidden&quot;)"/>
+							<options>
+								<options-by-expression function="plan -> $plan.get(`demo.react:TravelPlan#alternatives`)"/>
+							</options>
+							<value-listeners>
+								<listener>
+									<value-changed><![CDATA[plan -> attribute -> oldValue -> trip -> if($trip != null, {
+	$plan.set(`demo.react:TravelPlan#alternatives`, $plan.get(`demo.react:TravelPlan#alternatives`).filter(t -> $t != $trip));
+	$plan.set(`demo.react:TravelPlan#trips`, concat($plan.get(`demo.react:TravelPlan#trips`), $trip));
+	$plan.set(`demo.react:TravelPlan#toTrips`, null);
+})]]></value-changed>
+								</listener>
+							</value-listeners>
 						</annotations>
 					</reference>
 				</attributes>

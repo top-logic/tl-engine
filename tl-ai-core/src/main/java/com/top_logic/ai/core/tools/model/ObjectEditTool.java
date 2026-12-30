@@ -1076,7 +1076,7 @@ public class ObjectEditTool {
 		try {
 			return write.get();
 		} catch (RuntimeException ex) {
-			throw new IllegalStateException(call + " failed while writing: " + ex.getMessage() + "\n"
+			throw new IllegalStateException(call + " failed while writing: " + TLScriptExecutor.messageOf(ex) + "\n"
 				+ ChangeAnswers.ROLLED_BACK, ex);
 		}
 	}

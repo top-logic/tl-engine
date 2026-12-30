@@ -130,6 +130,69 @@
 						</property>
 					</attributes>
 				</class>
+				<class name="Rack">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<reference name="slots"
+							composite="true"
+							kind="forwards"
+							multiple="true"
+							navigate="true"
+							ordered="true"
+							type="Slot"
+						/>
+						<reference name="racks"
+							composite="true"
+							kind="forwards"
+							multiple="true"
+							navigate="true"
+							ordered="true"
+							type="Rack"
+						/>
+					</attributes>
+				</class>
+				<class name="Slot">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+					<attributes>
+						<property name="name"
+							mandatory="true"
+							type="tl.core:String"
+						>
+							<annotations>
+								<constraints>
+									<unique class="test.com.top_logic.layout.view.form.CountingUniqueConstraint"/>
+								</constraints>
+							</annotations>
+						</property>
+						<property name="label"
+							type="tl.core:String"
+						>
+							<annotations>
+								<constraints>
+									<unique additional-attributes="rack"/>
+								</constraints>
+							</annotations>
+						</property>
+						<reference name="rack"
+							inverse-reference="slots"
+							kind="backwards"
+							type="Rack"
+						/>
+					</attributes>
+				</class>
 			</types>
 		</module>
 	</modules>

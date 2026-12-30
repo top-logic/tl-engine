@@ -19,6 +19,7 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.layout.basic.fragments.Fragments;
 import com.top_logic.layout.react.I18NConstants;
+import com.top_logic.layout.react.ReactContext;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.Resources;
 import com.top_logic.util.error.ErrorReporting;
@@ -179,6 +180,15 @@ public final class CommandErrors {
 	}
 
 	/**
+	 * The {@link ErrorSink} of the window the given command target lives in, <code>null</code> if the
+	 * target {@link ReactCommandTarget#getReactContext() belongs to no window}.
+	 */
+	public static ErrorSink errorSink(ReactCommandTarget target) {
+		ReactContext context = target == null ? null : target.getReactContext();
+		return context == null ? null : context.getErrorSink();
+	}
+
+	/**
 	 * Logs an exception thrown by application code and shows it in the given window.
 	 *
 	 * @param sink
@@ -213,7 +223,17 @@ public final class CommandErrors {
 	 */
 	public static void report(ErrorSink sink, ResKey title, Throwable ex, String description, Class<?> caller) {
 		log(ex, description, caller);
-		show(sink, error(title, reasons(ex, Resources.getInstance())));
+		show(sink, error(title, ex));
+	}
+
+	/**
+	 * The failure with the given summary, whose details are what the given exception gives as
+	 * {@link #reason(Throwable) reason}.
+	 *
+	 * @see #error(ResKey, List)
+	 */
+	public static TopLogicException error(ResKey title, Throwable ex) {
+		return error(title, reasons(ex, Resources.getInstance()));
 	}
 
 	/**

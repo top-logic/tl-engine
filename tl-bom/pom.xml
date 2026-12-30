@@ -1574,7 +1574,7 @@
 				<!-- Hugging Face tokenizers of DJL for tl-ai-index-onnx (Apache-2.0). -->
 				<groupId>ai.djl.huggingface</groupId>
 				<artifactId>tokenizers</artifactId>
-				<version>0.41.0</version>
+				<version>0.42.0</version>
 			</dependency>
 			<dependency>
 			    <!-- Note: Replaces the version range requested by the webjar of chart.js by the version its script bundles. -->

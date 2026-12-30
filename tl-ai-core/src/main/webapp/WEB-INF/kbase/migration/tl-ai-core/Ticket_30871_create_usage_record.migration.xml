@@ -18,7 +18,7 @@
 		module="tl-ai-core"
 	/>
 	<dependencies>
-		<dependency name="Ticket_29721_widen_flex_varchar"
+		<dependency name="Ticket_30973_Generic_type_of_stored_layouts"
 			module="tl"
 		/>
 		<dependency name="Ticket_30712_fulltext_relevant"

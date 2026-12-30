@@ -21,8 +21,8 @@ import com.top_logic.layout.view.channel.NamedInputs;
  *
  * <p>
  * Each {@link NamedInputs input} of the command is an argument named after its channel or its
- * {@code as} name. A trigger supplying a value of its own - the row of a table activation, the
- * uploaded file - adds it as the <em>main argument</em> under the name the trigger gives it.
+ * {@code as} name. A trigger supplying a value of its own - the row of a table activation - adds
+ * it as the <em>main argument</em> under the name the trigger gives it.
  * Without such a trigger, the first input is the main argument, and a command with neither has the
  * single argument {@link #DEFAULT_ARGUMENT}. The main argument is the default argument of the
  * actions.
@@ -33,7 +33,8 @@ import com.top_logic.layout.view.channel.NamedInputs;
  * each of them, after all others. Their values are passed by the caller running the command (see
  * {@link ViewCommandModel#execute(Object, Map)}); where none are passed - a click on the button,
  * the state displayed on it - they are {@code null}. A parameter of the same name as an input
- * shadows it.
+ * shadows it. One of the parameters may be the {@link ViewCommand.Config#mainParameter() main argument}
+ * instead of the trigger's value or the first input: the uploaded file of an {@link UploadCommand}.
  * </p>
  *
  * <p>
@@ -42,8 +43,8 @@ import com.top_logic.layout.view.channel.NamedInputs;
  * deciding over a single value seeing the main argument, a script rule all of them (see
  * {@link ScriptedRule}). Where the state of the command is displayed before its trigger supplied a
  * value - the row of a table activation, say - the trigger's argument is {@code null}. The rules of
- * an {@link UploadCommand} decide over the {@link #inputScope() inputs} alone, since the uploaded
- * file exists only while the actions run.
+ * an {@link UploadCommand} decide over the {@link #inputScope() inputs} and the value of the
+ * trigger, since the uploaded file exists only while the actions run.
  * </p>
  */
 public final class CommandArguments {
@@ -58,6 +59,9 @@ public final class CommandArguments {
 	private final String _trigger;
 
 	private final List<String> _parameters;
+
+	/** The parameter that is the main argument, {@code null} if none is. */
+	private final String _mainParameter;
 
 	/**
 	 * Creates {@link CommandArguments} without parameters.
@@ -84,9 +88,28 @@ public final class CommandArguments {
 	 *        The names of the {@link ViewCommand.Config#parameterNames() parameters} of the command.
 	 */
 	public CommandArguments(List<InputRef> inputs, String trigger, List<String> parameters) {
+		this(inputs, trigger, parameters, null);
+	}
+
+	/**
+	 * Creates {@link CommandArguments} with a parameter as main argument.
+	 *
+	 * @param inputs
+	 *        The inputs of the command.
+	 * @param trigger
+	 *        The name of the value the trigger of the command supplies, {@code null} for a trigger
+	 *        supplying none (e.g. a button).
+	 * @param parameters
+	 *        The names of the {@link ViewCommand.Config#parameterNames() parameters} of the command.
+	 * @param mainParameter
+	 *        The {@link ViewCommand.Config#mainParameter() parameter that is the main argument},
+	 *        {@code null} for none.
+	 */
+	public CommandArguments(List<InputRef> inputs, String trigger, List<String> parameters, String mainParameter) {
 		_inputs = List.copyOf(inputs);
 		_trigger = trigger == null || trigger.isBlank() ? null : trigger.trim();
 		_parameters = List.copyOf(parameters);
+		_mainParameter = mainParameter;
 	}
 
 	/**
@@ -99,7 +122,8 @@ public final class CommandArguments {
 	 *        trigger's value; {@link ActionScope#NONE} for a trigger supplying none.
 	 */
 	public static CommandArguments of(ViewCommand.Config config, ActionScope trigger) {
-		return new CommandArguments(config.getInputs(), config.triggerName(trigger), config.parameterNames());
+		return new CommandArguments(config.getInputs(), trigger.defaultName(), config.parameterNames(),
+			config.mainParameter());
 	}
 
 	/**
@@ -136,9 +160,20 @@ public final class CommandArguments {
 	}
 
 	/**
+	 * The parameter that is the main argument, {@code null} if none is, see
+	 * {@link ViewCommand.Config#mainParameter()}.
+	 */
+	public String getMainParameter() {
+		return _mainParameter;
+	}
+
+	/**
 	 * The name of the main argument.
 	 */
 	public String mainName() {
+		if (_mainParameter != null) {
+			return _mainParameter;
+		}
 		if (_trigger != null) {
 			return _trigger;
 		}
@@ -166,10 +201,17 @@ public final class CommandArguments {
 		return ActionScope.of(names, names.isEmpty() ? null : names.get(0));
 	}
 
+	/** Whether the command has nothing but the {@link #DEFAULT_ARGUMENT} for its main argument. */
+	private boolean hasDefaultArgument() {
+		return _trigger == null && _inputs.isEmpty() && _mainParameter == null;
+	}
+
 	private List<String> names() {
 		List<String> names = InputRef.names(_inputs);
-		if (_trigger != null || _inputs.isEmpty()) {
-			names.add(mainName());
+		if (_trigger != null) {
+			names.add(_trigger);
+		} else if (hasDefaultArgument()) {
+			names.add(DEFAULT_ARGUMENT);
 		}
 		names.addAll(_parameters);
 		return names;
@@ -179,8 +221,8 @@ public final class CommandArguments {
 	 * The arguments of a run of the command.
 	 *
 	 * @param main
-	 *        The value of the main argument: the value the trigger supplies, otherwise the value of
-	 *        the first input.
+	 *        The value the trigger supplies, otherwise the value of the first input. It is the main
+	 *        argument, unless that is a {@link #getMainParameter() parameter}.
 	 * @param inputValues
 	 *        The values of the inputs, in their order; a missing value is {@code null}. Without a
 	 *        trigger supplying a value, the value of the first input is taken from {@code main}.
@@ -209,7 +251,7 @@ public final class CommandArguments {
 				values.add(n < inputValues.size() ? inputValues.get(n) : null);
 			}
 		}
-		if (_trigger != null || _inputs.isEmpty()) {
+		if (_trigger != null || hasDefaultArgument()) {
 			values.add(main);
 		}
 		for (String parameter : _parameters) {

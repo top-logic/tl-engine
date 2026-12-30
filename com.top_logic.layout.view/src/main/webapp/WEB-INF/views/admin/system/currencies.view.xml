@@ -1,0 +1,202 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The currencies of the application with a form of the selected currency.
+	
+	The view has no access rules of its own: the model access rights on the module tl.units decide.
+	Currencies inherit the roles held on the security root (role parent rule of the module). Without
+	the right to create, to change or to delete a currency, the command "New currency", the editing
+	of the form or the command "Delete" is not offered; without the right to read them, the list is
+	empty.
+	
+	On a phone the list shows the names of the currencies only, so that it fits the narrow screen
+	without scrolling sideways: every other column is declared with hide-when-compact="true". The
+	form of the selected currency shows these details as well.
+	
+	The factor is displayed and entered with all its decimal places: a rate such as 0.0062 would be
+	unusable with the two places of the default format. Labels and format are those of this page, the
+	model keeps its own. The widths of the columns "Conversion factor" and "Sort order" show their
+	headings and a computed factor completely.
+	
+	"Edit" of the form puts the keyboard focus into the conversion factor, the value an edit usually
+	changes, instead of the first field: its <edit-action> starts the edit session and names the
+	field in a <focus>.
+-->
+<view help="admin/system/currencies">
+	<channels>
+		<channel name="currency"
+			type="tl.units:Currency"
+		/>
+	</channels>
+
+	<adaptive-detail selection="currency">
+		<home-label>
+			<en>Currencies</en>
+			<de>Währungen</de>
+		</home-label>
+		<selector
+			min-size="220"
+			size="60"
+			unit="%"
+		>
+			<panel>
+				<title>
+					<en>Currencies</en>
+					<de>Währungen</de>
+				</title>
+				<commands>
+					<generic-command
+						image="css:bi bi-plus-lg"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>New currency</en>
+							<de>Neue Währung</de>
+						</label>
+						<create-transient type="tl.units:Currency">
+							<with-result>
+								<open-dialog
+									bind-input-to="model"
+									dialog-view="admin/system/create-currency.view.xml"
+								>
+									<bind
+										channel="selection"
+										to="currency"
+									/>
+								</open-dialog>
+							</with-result>
+						</create-transient>
+					</generic-command>
+				</commands>
+				<table
+					observed-types="tl.units:Currency"
+					selection="currency"
+					types="tl.units:Currency"
+				>
+					<columns>
+						<column
+							attribute="name"
+							sort="ASC"
+							width="110"
+						/>
+						<column
+							attribute="factor"
+							hide-when-compact="true"
+							width="190"
+						>
+							<label>
+								<en>Conversion factor</en>
+								<de>Umrechnungsfaktor</de>
+							</label>
+							<annotations>
+								<format>
+									<format-ref format-id="all-decimals"/>
+								</format>
+							</annotations>
+						</column>
+						<column
+							attribute="baseUnit"
+							hide-when-compact="true"
+							width="140"
+						>
+							<label>
+								<en>Base currency</en>
+								<de>Grundwährung</de>
+							</label>
+						</column>
+						<column
+							attribute="format"
+							hide-when-compact="true"
+							width="190"
+						/>
+						<column
+							attribute="sortOrder"
+							hide-when-compact="true"
+							width="130"
+						>
+							<label>
+								<en>Sort order</en>
+								<de>Reihenfolge</de>
+							</label>
+							<annotations>
+								<format>
+									<format-ref format-id="ungrouped-integer"/>
+								</format>
+							</annotations>
+						</column>
+					</columns>
+					<rows>all(`tl.units:Currency`)</rows>
+				</table>
+			</panel>
+		</selector>
+		<detail
+			size="40"
+			unit="%"
+		>
+			<panel>
+				<title>
+					<en>Currency</en>
+					<de>Währung</de>
+				</title>
+				<commands>
+					<generic-command
+						image="css:bi bi-trash"
+						inputs="currency"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Delete</en>
+							<de>Löschen</de>
+						</label>
+						<confirm expr="#('Delete currency &quot;{0}&quot;?'@en, 'Währung „{0}“ löschen?'@de).fill($currency.get(`tl.units:AbstractUnit#name`))"/>
+						<delete-object/>
+						<write-channel name="currency"
+							clear="true"
+						/>
+					</generic-command>
+				</commands>
+				<form
+					input="currency"
+					with-inset="true"
+				>
+					<edit-action>
+						<enter-edit-mode/>
+						<focus element="currencyFactor"/>
+					</edit-action>
+					<field attribute="name"/>
+					<field id="currencyFactor"
+						attribute="factor"
+					>
+						<label>
+							<en>Conversion factor</en>
+							<de>Umrechnungsfaktor</de>
+						</label>
+						<input-control class="com.top_logic.layout.view.form.NumberInputControlProvider">
+							<format>
+								<format-ref format-id="all-decimals"/>
+							</format>
+						</input-control>
+					</field>
+					<field attribute="baseUnit">
+						<label>
+							<en>Base currency</en>
+							<de>Grundwährung</de>
+						</label>
+					</field>
+					<field attribute="format"/>
+					<field attribute="sortOrder">
+						<label>
+							<en>Sort order</en>
+							<de>Reihenfolge</de>
+						</label>
+						<input-control class="com.top_logic.layout.view.form.NumberInputControlProvider">
+							<format>
+								<format-ref format-id="ungrouped-integer"/>
+							</format>
+						</input-control>
+					</field>
+				</form>
+			</panel>
+		</detail>
+	</adaptive-detail>
+</view>

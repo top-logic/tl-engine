@@ -23,7 +23,6 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
 
-import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.io.binary.ClassRelativeBinaryContent;
 import com.top_logic.basic.module.BasicRuntimeModule;
@@ -49,13 +48,12 @@ import com.top_logic.model.search.expr.Filter;
 import com.top_logic.model.search.expr.KBQuery;
 import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.config.ExprFormat;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.interpreter.ConstantFolding;
 import com.top_logic.model.search.expr.parser.ParseException;
 import com.top_logic.model.search.expr.parser.SearchExpressionParser;
-import com.top_logic.model.search.expr.parser.SearchExpressionParserTokenManager;
+import com.top_logic.model.search.expr.parser.SearchExpressionParserConstants;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.search.expr.visit.Copy;
@@ -263,12 +261,7 @@ public abstract class AbstractSearchExpressionTest extends BasicTestCase {
 	protected static Expr parse(String expr) throws ParseException {
 		SearchExpressionParser parser = new SearchExpressionParser(new StringReader(expr));
 		Expr result = parser.expr();
-
-		try {
-			ExprFormat.checkFullyRead("", expr, parser);
-		} catch (ConfigurationException ex) {
-			throw new ConfigurationError(ex);
-		}
+		assertFullyRead(expr, parser);
 		return result;
 	}
 
@@ -278,14 +271,15 @@ public abstract class AbstractSearchExpressionTest extends BasicTestCase {
 
 	protected static Expr parseTextWithEmbeddedExpressions(String expr) throws ParseException {
 		SearchExpressionParser parser = new SearchExpressionParser(new StringReader(expr));
-		parser.token_source.SwitchTo(SearchExpressionParserTokenManager.TEXT);
+		parser.token_source.SwitchTo(SearchExpressionParserConstants.TEXT);
 		Expr result = parser.textWithEmbeddedExpressions();
-		try {
-			ExprFormat.checkFullyRead("", expr, parser);
-		} catch (ConfigurationException ex) {
-			throw new ConfigurationError(ex);
-		}
+		assertFullyRead(expr, parser);
 		return result;
+	}
+
+	private static void assertFullyRead(String expr, SearchExpressionParser parser) {
+		assertEquals("Content after the end of: " + expr, SearchExpressionParserConstants.EOF,
+			parser.getNextToken().kind);
 	}
 
 	/**

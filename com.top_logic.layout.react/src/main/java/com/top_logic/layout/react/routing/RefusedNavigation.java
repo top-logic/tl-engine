@@ -18,7 +18,6 @@ import com.top_logic.layout.react.control.overlay.DialogResult;
 import com.top_logic.layout.react.control.overlay.DirtyConfirmDialogControl;
 import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.react.dirty.StateHandler;
-import com.top_logic.layout.react.protocol.PageNavigationEvent;
 import com.top_logic.layout.react.protocol.RouteResumeEvent;
 import com.top_logic.layout.react.protocol.SSEEvent;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
@@ -150,10 +149,10 @@ public class RefusedNavigation {
 	 * The move belongs to the browser: the client knows whether the URL is an entry of its history
 	 * to travel to or an address to move to, and the display then takes it up like any other move of
 	 * the user. Reaching the URL from the server instead would leave a second history entry for a page
-	 * the history already holds. The client is told how to make the move by the given event: a
-	 * {@link RouteResumeEvent} for a URL the displayed tree takes up, a {@link PageNavigationEvent}
-	 * for a URL that loads a page of its own - another view file, for instance, which replaces the
-	 * tree once nothing in it is left unsaved.
+	 * the history already holds. The client is told how to make the move by the given
+	 * {@link RouteResumeEvent}: the displayed tree takes up the URL, or the URL
+	 * {@link RouteResumeEvent#isLoad() loads} a page of its own - another view file, for instance,
+	 * which replaces the tree once nothing in it is left unsaved.
 	 * </p>
 	 *
 	 * <p>

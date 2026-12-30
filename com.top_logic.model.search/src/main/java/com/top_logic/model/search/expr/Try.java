@@ -83,6 +83,10 @@ public class Try extends SearchExpression {
 			// Execute the try block
 			return _tryBlock.eval(definitions);
 		} catch (Exception e) {
+			if (definitions.isCancelled()) {
+				// The cancellation is not for the script to handle.
+				throw e;
+			}
 			// If no catch function provided, return null
 			if (_catchBlock == null) {
 				return null;

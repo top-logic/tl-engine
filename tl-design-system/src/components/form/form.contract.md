@@ -143,7 +143,7 @@ Klassen:
 |---|---|
 | `tl-form-field` | Wurzel des Feldrahmens; `--side`, `--top`, `--after`, `--hidden`, `--full`, `--compact` (dazu immer `--hidden`; Bezugsrahmen der Marke) |
 | `tl-form-field__label` | `div` um Beschriftung, Stern, Punkt und Hilfeknopf; kein `label`, denn ein `button` darf nicht in einem `label` stehen und fließt sonst in den Namen der Eingabe |
-| `tl-form-field__label-text` | das `label for="…"` mit dem Beschriftungstext, endet mit Ellipse |
+| `tl-form-field__label-text` | das `label for="…"` mit dem Beschriftungstext, bricht um; ein Wort, das breiter ist als die Spalte, wird getrennt |
 | `tl-form-field__required` | der Pflichtstern, `aria-hidden="true"`, im `tl-form-field__label` neben dem Text |
 | `tl-form-field__dirty` | der Geändert-Punkt, `aria-hidden="true"`, nur sichtbar unter `data-tl-state="dirty"` |
 | `tl-form-field__input` | der Platz der Eingabe; trägt `tl-type-body`, die Schrift, die ein Lesewert darin erbt (`field.contract.md`) |

@@ -12,6 +12,8 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedList;
+import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -22,21 +24,27 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 
+import jakarta.servlet.http.Part;
+
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.DisplayDimension;
 import com.top_logic.layout.react.control.identity.ObjectIdIndex;
 import com.top_logic.layout.react.control.identity.ObjectIdentities;
+import com.top_logic.layout.react.control.identity.PathIdentities;
 import com.top_logic.layout.react.control.identity.ProjectionMode;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.LabelDescription;
+import com.top_logic.layout.react.UploadHandler;
 import com.top_logic.layout.react.control.ScriptingModelKey;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.ReactValueColor;
 import com.top_logic.layout.react.control.ScriptingItem;
 import com.top_logic.layout.react.control.dnd.DragSourceControl;
+import com.top_logic.layout.react.control.dnd.DraggedObject;
 import com.top_logic.layout.react.control.dnd.DropArguments;
 import com.top_logic.layout.react.control.dnd.DropLocation;
 import com.top_logic.layout.react.control.dnd.DropMarker;
@@ -48,15 +56,18 @@ import com.top_logic.layout.react.control.dnd.DropSupport;
 import com.top_logic.layout.react.control.dnd.DropTarget;
 import com.top_logic.layout.react.control.dnd.DropTreeNavigation;
 import com.top_logic.layout.react.control.dnd.DropZone;
+import com.top_logic.layout.react.control.dnd.FileDropProbeArguments;
 import com.top_logic.layout.react.control.dnd.TreeDropPlace;
 import com.top_logic.layout.react.control.button.MessageButtons;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
+import com.top_logic.layout.react.control.dnd.DropUploadArguments;
 import com.top_logic.layout.react.control.layout.ReactInsetControl;
 import com.top_logic.layout.react.control.overlay.ContextMenuSupport;
 import com.top_logic.layout.react.control.overlay.ContextMenuTarget;
 import com.top_logic.layout.react.control.overlay.DialogManager;
 import com.top_logic.layout.react.control.overlay.DialogResult;
 import com.top_logic.layout.react.control.overlay.ReactWindowControl;
+import com.top_logic.layout.react.control.upload.UploadArguments;
 import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.model.annotate.ui.ValueColor;
 import com.top_logic.table.CellContent;
@@ -86,6 +97,8 @@ import com.top_logic.table.filter.TextFilterState;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
+
+import de.haumacher.msgbuf.data.DataObject;
 
 /**
  * Server-side React control rendering a green-field {@link TableView} with virtual
@@ -143,7 +156,7 @@ import com.top_logic.util.error.TopLogicException;
  * @param <R>
  *        The row business object type.
  */
-public class TableViewControl<R> extends ReactControl implements DragSourceControl {
+public class TableViewControl<R> extends ReactControl implements DragSourceControl, UploadHandler {
 
 	/**
 	 * Notified when the set of selected row keys changes.
@@ -723,6 +736,9 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	/** @see DropSupport#DROP_VERDICTS */
 	private static final String DROP_VERDICTS = DropSupport.DROP_VERDICTS;
 
+	/** @see DropSupport#FILE_DROP_VERDICTS */
+	private static final String FILE_DROP_VERDICTS = DropSupport.FILE_DROP_VERDICTS;
+
 	// Command names.
 	/** The command opening the filter dialog of a column, see {@link OpenFilterArguments}. */
 	public static final String CMD_OPEN_FILTER = "openFilter";
@@ -874,6 +890,9 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 
 	/** @see DropSupport#CMD_DROP_PROBE */
 	private static final String CMD_DROP_PROBE = DropSupport.CMD_DROP_PROBE;
+
+	/** @see #handleFileDropProbe(FileDropProbeArguments) */
+	private static final String CMD_FILE_DROP_PROBE = DropSupport.CMD_FILE_DROP_PROBE;
 
 	// Navigation direction argument values.
 	private static final String DIR_UP = "up";
@@ -1199,7 +1218,8 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * <p>
 	 * This is for an action that changed the rows on behalf of the user - a saved or added row, say
 	 * - so that the user continues where the row is. The keyboard cursor goes to the row as well.
-	 * An object the table displays in no row moves nothing.
+	 * Of several rows displaying the object, the selected one gets the focus. An object the table
+	 * displays in no row moves nothing.
 	 * </p>
 	 *
 	 * @param row
@@ -1399,8 +1419,9 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	}
 
 	/**
-	 * Announces the {@link DropTarget#acceptedKinds() accepted kinds} and the
-	 * {@link DropTarget#dropModes() modes} of the drop operations to the client again, after the
+	 * Announces the {@link DropTarget#acceptedKinds() accepted kinds}, the
+	 * {@link DropTarget#dropModes() modes} of the drop operations and the
+	 * {@link DropTarget#fileDrops() file drops} to the client again, after the
 	 * {@link #setDropTarget(DropTarget) drop target's} answers changed.
 	 */
 	public void refreshDropTarget() {
@@ -3506,16 +3527,22 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 
 	/**
 	 * The index of the row whose business object is the given one, or {@code -1} when no row
-	 * displays it.
+	 * displays it. Of several rows displaying the object, the selected one is preferred.
 	 */
 	private int rowIndexOfData(Object target) {
 		List<Row<R>> rows = _view.rows(0, _view.rowCount());
+		int result = -1;
 		for (int i = 0; i < rows.size(); i++) {
 			if (target.equals(rows.get(i).data())) {
-				return i;
+				if (_selectedKeys.contains(rows.get(i).key())) {
+					return i;
+				}
+				if (result < 0) {
+					result = i;
+				}
 			}
 		}
-		return -1;
+		return result;
 	}
 
 	/**
@@ -4003,41 +4030,88 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	}
 
 	@Override
-	public List<?> dragObjects(List<String> keys) {
+	public List<DraggedObject> dragObjects(List<String> keys) {
 		if (keys == null) {
 			return List.of();
 		}
-		List<Object> result = new ArrayList<>(keys.size());
+		List<DraggedObject> result = new ArrayList<>(keys.size());
 		for (String key : keys) {
-			Row<R> row = rowById(key);
-			if (row != null && row.kind() == RowKind.DATA && row.data() != null) {
-				result.add(row.data());
+			int rowIndex = rowIndexOfId(key);
+			if (isDataRow(rowAt(rowIndex))) {
+				result.add(new DraggedObject(path(rowIndex)));
 			}
 		}
 		return result;
 	}
 
 	@Override
-	public List<?> dragSelection() {
-		List<Object> result = new ArrayList<>(_selectedKeys.size());
-		for (Row<R> row : _view.rows(0, _view.rowCount())) {
-			if (row.kind() == RowKind.DATA && row.data() != null && _selectedKeys.contains(row.key())) {
-				result.add(row.data());
+	public List<DraggedObject> dragSelection() {
+		List<DraggedObject> result = new ArrayList<>(_selectedKeys.size());
+		visitPaths((row, path) -> {
+			if (_selectedKeys.contains(row.key())) {
+				result.add(new DraggedObject(path));
+			}
+			return true;
+		});
+		return result;
+	}
+
+	/**
+	 * The business objects from the top-level data row holding the row at the given index down to
+	 * that row itself.
+	 *
+	 * <p>
+	 * A row is held by the closest row above it that is less deep. Group headers stand for no object
+	 * and are not part of the path, so the path of a row of a flat or grouped table is its own object
+	 * alone.
+	 * </p>
+	 *
+	 * @param rowIndex
+	 *        The index of a displayed data row.
+	 */
+	private List<Object> path(int rowIndex) {
+		Row<R> row = rowAt(rowIndex);
+		LinkedList<Object> result = new LinkedList<>();
+		result.add(row.data());
+		int depth = row.depth();
+		for (int n = rowIndex - 1; n >= 0 && depth > 0; n--) {
+			Row<R> above = rowAt(n);
+			if (above.depth() < depth) {
+				depth = above.depth();
+				if (isDataRow(above)) {
+					result.addFirst(above.data());
+				}
 			}
 		}
 		return result;
 	}
 
 	/**
-	 * Applies a drop the client made on this table.
+	 * Visits the displayed data rows in display order with the {@link #path(int) path} of each,
+	 * going through the rows once.
 	 *
-	 * <p>
-	 * The row the drop names is resolved into the place the drop was made at (see
-	 * {@link #dropPlace(String, DropZone)}), everything else is
-	 * {@link DropSupport#drop(DropArguments, DropPlace.Resolver) shared} with every control accepting
-	 * drops.
-	 * </p>
+	 * @param visitor
+	 *        Receives a row and its path, valid during the call only, and tells whether to go on.
 	 */
+	private void visitPaths(BiPredicate<Row<R>, List<Object>> visitor) {
+		List<Row<R>> holders = new ArrayList<>();
+		List<Object> path = new ArrayList<>();
+		for (Row<R> row : _view.rows(0, _view.rowCount())) {
+			while (!holders.isEmpty() && holders.get(holders.size() - 1).depth() >= row.depth()) {
+				if (isDataRow(holders.remove(holders.size() - 1))) {
+					path.remove(path.size() - 1);
+				}
+			}
+			holders.add(row);
+			if (isDataRow(row)) {
+				path.add(row.data());
+				if (!visitor.test(row, path)) {
+					return;
+				}
+			}
+		}
+	}
+
 	/**
 	 * Moves the cursor row before the row above it or behind the row below it - the keyboard
 	 * alternative to dragging it there.
@@ -4066,6 +4140,16 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		focusRow(row.data(), false, null);
 	}
 
+	/**
+	 * Applies a drop the client made on this table.
+	 *
+	 * <p>
+	 * The row the drop names is resolved into the place the drop was made at (see
+	 * {@link #dropPlace(String, DropZone)}), everything else is
+	 * {@link DropSupport#drop(DropArguments, DropPlace.Resolver) shared} with every control accepting
+	 * drops.
+	 * </p>
+	 */
 	@ReactCommandHandler(CMD_DROP)
 	void handleDrop(DropArguments args) {
 		_dropSupport.drop(args, this::dropPlace);
@@ -4084,6 +4168,34 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	@ReactCommandHandler(value = CMD_DROP_PROBE, technical = true)
 	void handleDropProbe(DropProbeArguments args) {
 		putState(DROP_VERDICTS, _dropSupport.probe(args, this::dropPlace));
+	}
+
+	/**
+	 * Answers whether files hovering this table from outside the browser would be accepted, see
+	 * {@link DropSupport#probeFiles(FileDropProbeArguments, DropPlace.Resolver)}.
+	 */
+	@ReactCommandHandler(value = CMD_FILE_DROP_PROBE, technical = true)
+	void handleFileDropProbe(FileDropProbeArguments args) {
+		putState(FILE_DROP_VERDICTS, _dropSupport.probeFiles(args, this::dropPlace));
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * The upload is a drop of files on this table, see
+	 * {@link DropSupport#upload(Collection, DropPlace.Resolver)}.
+	 * </p>
+	 */
+	@Override
+	public DataObject handleUpload(DisplayContext context, Collection<Part> parts) {
+		_dropSupport.upload(parts, this::dropPlace);
+		return null;
+	}
+
+	@Override
+	public Class<? extends UploadArguments> uploadArgumentsType() {
+		return DropUploadArguments.class;
 	}
 
 	/**
@@ -4418,8 +4530,9 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * The rows are those of the current view - sorted and filtered, with the expanded groups and
 	 * tree rows open -, also the ones outside the client's viewport, but not the rows inside a
 	 * collapsed group or tree row and not the rows the filter hides. An id names a row, not its
-	 * object: an object the table displays in two rows has two ids. A key names the object, so it
-	 * resolves to the first row of that object in display order. Resolving a key neither expands,
+	 * object: an object the table displays in two rows has two ids. A key naming the object
+	 * resolves to the first row of that object in display order; another row of the object in a tree
+	 * is named by the list of the objects on its path, see {@link PathIdentities}. Resolving a key neither expands,
 	 * scrolls nor loads rows. A group header stands for no object and has no key.
 	 * </p>
 	 *
@@ -4434,7 +4547,7 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * {@link ObjectIdentities} of the displayed rows over {@link TableViewControl#_rowIds}, see
 	 * {@link TableViewControl#objectIdentities()}.
 	 */
-	private final class RowIdentities implements ObjectIdentities {
+	private final class RowIdentities extends PathIdentities {
 
 		/**
 		 * The business object of the displayed data row with the given id.
@@ -4460,6 +4573,23 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 				}
 			}
 			return null;
+		}
+
+		@Override
+		protected List<?> pathOf(String id) {
+			return path(rowIndexOfId(id));
+		}
+
+		@Override
+		protected String idOfPath(List<?> path) {
+			String[] result = { null };
+			visitPaths((row, rowPath) -> {
+				if (path.equals(rowPath)) {
+					result[0] = rowId(row);
+				}
+				return result[0] == null;
+			});
+			return result[0];
 		}
 
 	}
@@ -4550,6 +4680,9 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 */
 	@Override
 	public ExecutableState scriptingCommandState(String command) {
+		if (UploadArguments.COMMAND_NAME.equals(command)) {
+			return _dropSupport.uploadState();
+		}
 		if (CMD_EXPAND.equals(command) && !treeMode()) {
 			return ExecutableState.NOT_EXEC_HIDDEN;
 		}
@@ -4568,7 +4701,8 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 */
 	@Override
 	protected Set<String> scriptingPresentationKeys() {
-		return presentationKeys(super.scriptingPresentationKeys(), DROP_VERDICTS, CURSOR_INDEX, CURSOR_ID,
+		return presentationKeys(super.scriptingPresentationKeys(), DROP_VERDICTS, FILE_DROP_VERDICTS,
+			CURSOR_INDEX, CURSOR_ID,
 			NATURAL_HEIGHT, REPORTS_CONTEXT_MENU);
 	}
 

@@ -40,8 +40,8 @@ import com.top_logic.ai.core.limits.RunLimitSettings;
  * <p>
  * <b>Which rate.</b> A dated exchange rate of the currency "USD" that is valid on the day wins, as
  * the engine's {@code Currency.getConversionFactor(Date)} decides it. Without one the currency's own
- * conversion factor counts - the "Umrechnungsfaktor" an administrator edits under Administration
- * &gt; Basisadministration &gt; Currencies, which is the one rate the engine's screens can enter -
+ * conversion factor counts - the one an administrator edits under Administration &gt; System &gt;
+ * Currencies, which is the one rate the engine's screens can enter -
  * unless it is exactly 1: {@link CurrencySystem} creates every currency with the factor 1, so that
  * value says nothing, and taking it would make a dollar worth a euro.
  * </p>
@@ -324,7 +324,7 @@ public final class CostConversion {
 		}
 		Logger.warn("No exchange rate from USD to " + systemCurrency() + " is valid today: costs are shown in USD"
 			+ " and " + consequence + ". Set the conversion factor of the currency USD under Administration >"
-			+ " Basisadministration > Currencies (how many units of the system currency one US dollar is worth).",
+			+ " System > Currencies (how many units of the system currency one US dollar is worth).",
 			CostConversion.class);
 		return true;
 	}

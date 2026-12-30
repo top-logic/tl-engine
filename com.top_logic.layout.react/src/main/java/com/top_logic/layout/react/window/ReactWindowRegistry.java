@@ -567,6 +567,14 @@ public class ReactWindowRegistry implements HttpSessionBindingListener {
 	}
 
 	/**
+	 * Whether the current thread has an {@link Interaction} with the control trees of this session
+	 * open, so that it may change the display.
+	 */
+	public boolean isInteracting() {
+		return _requestLock.isHeldByCurrentThread();
+	}
+
+	/**
 	 * Begins an {@link Interaction} with the control trees of this session, unless another thread
 	 * keeps one open for longer than the given time.
 	 *

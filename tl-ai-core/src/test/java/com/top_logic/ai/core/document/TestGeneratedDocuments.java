@@ -35,6 +35,7 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.model.search.expr.query.Args;
+import com.top_logic.util.Resources;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
@@ -279,6 +280,19 @@ public class TestGeneratedDocuments extends BasicTestCase {
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
 			GeneratedDocuments.writeSource(document, source);
 			tx.commit();
+		}
+	}
+
+	/** The reason of a failed script is given in the language the message is read in. */
+	public void testReasonOfAFailedScriptIsTranslated() throws Exception {
+		try {
+			write(script("Report"), "x -> x.size()");
+			fail("Expected a refusal.");
+		} catch (TopLogicException ex) {
+			assertContains("is a variable: write it as $x",
+				Resources.getInstance(Locale.ENGLISH).getString(ex.getErrorKey()));
+			assertContains("ist eine Variable: Schreiben Sie $x",
+				Resources.getInstance(Locale.GERMAN).getString(ex.getErrorKey()));
 		}
 	}
 

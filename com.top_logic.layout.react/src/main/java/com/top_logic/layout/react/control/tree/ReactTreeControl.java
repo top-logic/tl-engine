@@ -6,24 +6,31 @@
 package com.top_logic.layout.react.control.tree;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
+import jakarta.servlet.http.Part;
+
+import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.component.model.SelectionEvent;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.UploadHandler;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.ScriptingItem;
 import com.top_logic.layout.react.control.ScriptingModelKey;
 import com.top_logic.layout.react.control.dnd.DragSourceControl;
+import com.top_logic.layout.react.control.dnd.DraggedObject;
 import com.top_logic.layout.react.control.dnd.DropArguments;
 import com.top_logic.layout.react.control.dnd.DropLocation;
 import com.top_logic.layout.react.control.dnd.DropMode;
@@ -32,19 +39,25 @@ import com.top_logic.layout.react.control.dnd.DropProbeArguments;
 import com.top_logic.layout.react.control.dnd.DropSupport;
 import com.top_logic.layout.react.control.dnd.DropTarget;
 import com.top_logic.layout.react.control.dnd.DropTreeNavigation;
+import com.top_logic.layout.react.control.dnd.DropUploadArguments;
 import com.top_logic.layout.react.control.dnd.DropZone;
+import com.top_logic.layout.react.control.dnd.FileDropProbeArguments;
 import com.top_logic.layout.react.control.dnd.TreeDropPlace;
 import com.top_logic.layout.react.control.identity.ObjectIdIndex;
 import com.top_logic.layout.react.control.identity.ObjectIdentities;
+import com.top_logic.layout.react.control.identity.PathIdentities;
 import com.top_logic.layout.react.control.identity.ProjectionMode;
 import com.top_logic.layout.react.control.overlay.ContextMenuSupport;
 import com.top_logic.layout.react.control.overlay.ContextMenuTarget;
+import com.top_logic.layout.react.control.upload.UploadArguments;
 import com.top_logic.layout.react.controlprovider.ReactControlProvider;
 import com.top_logic.layout.tree.model.TreeUIModel;
 import com.top_logic.mig.html.SelectionModel;
 import com.top_logic.table.SelectionMode;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.error.TopLogicException;
+
+import de.haumacher.msgbuf.data.DataObject;
 
 /**
  * Server-side React control that renders a tree with lazy-loaded children.
@@ -73,7 +86,7 @@ import com.top_logic.util.error.TopLogicException;
  * displaying a tree.
  * </p>
  */
-public class ReactTreeControl extends ReactControl implements DragSourceControl {
+public class ReactTreeControl extends ReactControl implements DragSourceControl, UploadHandler {
 
 	// -- Command names --
 
@@ -99,6 +112,9 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl 
 
 	/** @see #handleDropProbe(DropProbeArguments) */
 	private static final String CMD_DROP_PROBE = DropSupport.CMD_DROP_PROBE;
+
+	/** @see #handleFileDropProbe(FileDropProbeArguments) */
+	private static final String CMD_FILE_DROP_PROBE = DropSupport.CMD_FILE_DROP_PROBE;
 
 	// -- State keys --
 
@@ -132,6 +148,9 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl 
 
 	/** @see DropSupport#DROP_VERDICTS */
 	private static final String DROP_VERDICTS = DropSupport.DROP_VERDICTS;
+
+	/** @see DropSupport#FILE_DROP_VERDICTS */
+	private static final String FILE_DROP_VERDICTS = DropSupport.FILE_DROP_VERDICTS;
 
 	// -- Node state keys (used in {@link #addNodeState}) --
 
@@ -414,8 +433,9 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl 
 	}
 
 	/**
-	 * Announces the {@link DropTarget#acceptedKinds() accepted kinds} and the
-	 * {@link DropTarget#dropModes() modes} of the drop operations to the client again, after the
+	 * Announces the {@link DropTarget#acceptedKinds() accepted kinds}, the
+	 * {@link DropTarget#dropModes() modes} of the drop operations and the
+	 * {@link DropTarget#fileDrops() file drops} to the client again, after the
 	 * {@link #setDropTarget(DropTarget) drop target's} answers changed.
 	 */
 	public void refreshDropTarget() {
@@ -725,8 +745,9 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl 
 	 *
 	 * <p>
 	 * An id names a node, not its object: an object the tree displays at two places has two ids.
-	 * A key names the object, so it resolves to the first displayed node of that object in display
-	 * order - the topmost one. A key resolves only to a displayed node, one whose ancestors are all
+	 * A key naming the object resolves to the first displayed node of that object in display
+	 * order - the topmost one; any other node of the object is named by the list of the objects on
+	 * its path, see {@link PathIdentities}. A key resolves only to a displayed node, one whose ancestors are all
 	 * expanded; resolving it expands nothing.
 	 * </p>
 	 *
@@ -741,7 +762,7 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl 
 	 * {@link ObjectIdentities} of the displayed nodes over {@link ReactTreeControl#_nodeIds}, see
 	 * {@link ReactTreeControl#objectIdentities()}.
 	 */
-	private final class NodeIdentities implements ObjectIdentities {
+	private final class NodeIdentities extends PathIdentities {
 
 		/**
 		 * The business object of the displayed node with the given id.
@@ -763,6 +784,21 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl 
 			}
 			for (Object node : collectVisibleNodes()) {
 				if (object.equals(_treeModel.getBusinessObject(node))) {
+					return nodeId(node);
+				}
+			}
+			return null;
+		}
+
+		@Override
+		protected List<?> pathOf(String id) {
+			return path(findNodeById(id));
+		}
+
+		@Override
+		protected String idOfPath(List<?> path) {
+			for (Object node : collectVisibleNodes()) {
+				if (path.equals(path(node))) {
 					return nodeId(node);
 				}
 			}
@@ -1012,6 +1048,9 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl 
 	 */
 	@Override
 	public ExecutableState scriptingCommandState(String command) {
+		if (UploadArguments.COMMAND_NAME.equals(command)) {
+			return _dropSupport.uploadState();
+		}
 		if (CONTEXT_MENU_COMMAND.equals(command) && _contextMenuProvider == null && !_contextMenuSupport.isEnclosed()) {
 			return ExecutableState.NOT_EXEC_HIDDEN;
 		}
@@ -1036,26 +1075,26 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl 
 	}
 
 	@Override
-	public List<?> dragObjects(List<String> keys) {
+	public List<DraggedObject> dragObjects(List<String> keys) {
 		if (keys == null) {
 			return List.of();
 		}
-		List<Object> result = new ArrayList<>(keys.size());
+		List<DraggedObject> result = new ArrayList<>(keys.size());
 		for (String key : keys) {
 			Object node = findNodeById(key);
 			if (node != null) {
-				result.add(_treeModel.getBusinessObject(node));
+				result.add(new DraggedObject(path(node)));
 			}
 		}
 		return result;
 	}
 
 	/**
-	 * The business objects of the selected nodes: the displayed ones in display order, followed by
-	 * those of selected nodes that are currently hidden in a collapsed subtree.
+	 * The selected nodes: the displayed ones in display order, followed by those that are currently
+	 * hidden in a collapsed subtree.
 	 */
 	@Override
-	public List<?> dragSelection() {
+	public List<DraggedObject> dragSelection() {
 		Set<?> selection = _selectionModel.getSelection();
 		Set<Object> nodes = new LinkedHashSet<>();
 		for (Object node : collectVisibleNodes()) {
@@ -1064,9 +1103,21 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl 
 			}
 		}
 		nodes.addAll(selection);
-		List<Object> result = new ArrayList<>(nodes.size());
+		List<DraggedObject> result = new ArrayList<>(nodes.size());
 		for (Object node : nodes) {
-			result.add(_treeModel.getBusinessObject(node));
+			result.add(new DraggedObject(path(node)));
+		}
+		return result;
+	}
+
+	/**
+	 * The business objects from the top-level node holding the given one down to the node itself. A
+	 * hidden root is no top-level node and not part of the path.
+	 */
+	private List<Object> path(Object node) {
+		LinkedList<Object> result = new LinkedList<>();
+		for (Object current = node; current != null; current = _navigation.parent(current)) {
+			result.addFirst(_treeModel.getBusinessObject(current));
 		}
 		return result;
 	}
@@ -1099,6 +1150,34 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl 
 	@ReactCommandHandler(value = CMD_DROP_PROBE, technical = true)
 	void handleDropProbe(DropProbeArguments args) {
 		putState(DROP_VERDICTS, _dropSupport.probe(args, this::dropPlace));
+	}
+
+	/**
+	 * Answers whether files hovering this tree from outside the browser would be accepted, see
+	 * {@link DropSupport#probeFiles(FileDropProbeArguments, DropPlace.Resolver)}.
+	 */
+	@ReactCommandHandler(value = CMD_FILE_DROP_PROBE, technical = true)
+	void handleFileDropProbe(FileDropProbeArguments args) {
+		putState(FILE_DROP_VERDICTS, _dropSupport.probeFiles(args, this::dropPlace));
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * The upload is a drop of files on this tree, see
+	 * {@link DropSupport#upload(Collection, DropPlace.Resolver)}.
+	 * </p>
+	 */
+	@Override
+	public DataObject handleUpload(DisplayContext context, Collection<Part> parts) {
+		_dropSupport.upload(parts, this::dropPlace);
+		return null;
+	}
+
+	@Override
+	public Class<? extends UploadArguments> uploadArgumentsType() {
+		return DropUploadArguments.class;
 	}
 
 	/**
@@ -1170,7 +1249,8 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl 
 	 */
 	@Override
 	protected Set<String> scriptingPresentationKeys() {
-		return presentationKeys(super.scriptingPresentationKeys(), DROP_VERDICTS, REPORTS_CONTEXT_MENU,
+		return presentationKeys(super.scriptingPresentationKeys(), DROP_VERDICTS, FILE_DROP_VERDICTS,
+			REPORTS_CONTEXT_MENU,
 			OWN_CONTEXT_MENU);
 	}
 

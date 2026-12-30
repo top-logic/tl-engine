@@ -156,6 +156,28 @@ public interface RowSetBinding {
 	List<TLClass> getCreateTypes();
 
 	/**
+	 * Where a row added now is created.
+	 *
+	 * <p>
+	 * A row keeps the place it was added at until it is saved, whatever the binding answers later.
+	 * </p>
+	 *
+	 * <p>
+	 * The rows of a binding with a {@link #getBoundPart() bound attribute} become part of the owner
+	 * through {@link #updateMembership(TLObject, List)}. A row of any other binding is inserted into
+	 * the reference of its place when it is saved.
+	 * </p>
+	 *
+	 * @param owner
+	 *        The object holding the rows (no editing buffer), {@code null} if there is none.
+	 * @return {@link RowPlace#NONE} for a row created without a container, {@code null} while no row
+	 *         can be created, because the object to create it in is missing.
+	 */
+	default RowPlace getRowPlace(TLObject owner) {
+		return RowPlace.NONE;
+	}
+
+	/**
 	 * The remove semantics of this binding.
 	 */
 	RemoveMode getRemoveMode();
@@ -242,6 +264,11 @@ public interface RowSetBinding {
 	 * semantics of this binding to the objects taken out of the row set during the edit session.
 	 *
 	 * <p>
+	 * Called when all buffers of the save are stored: an object taken out of the row set no longer
+	 * holds a part that the save moves elsewhere, so deleting it keeps that part.
+	 * </p>
+	 *
+	 * <p>
 	 * The editing buffer of the owner is left as it is. It holds the rows of the edit session (see
 	 * {@link #updateMembership(TLObject, List)}), which the save of the owner writes to the
 	 * {@link #getBoundPart() bound attribute} as their persistent objects.
@@ -253,7 +280,8 @@ public interface RowSetBinding {
 	 *        The current rows with overlays and transient creations replaced by their persistent
 	 *        objects.
 	 * @param originalRows
-	 *        The persistent rows at edit-session start.
+	 *        The persistent rows at edit-session start, without those that the save moves to another
+	 *        composition.
 	 */
 	void commit(TLObject owner, List<TLObject> persistedRows, List<TLObject> originalRows);
 

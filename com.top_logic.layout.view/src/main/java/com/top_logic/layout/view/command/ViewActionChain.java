@@ -7,7 +7,9 @@ package com.top_logic.layout.view.command;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -87,8 +89,24 @@ public class ViewActionChain {
 	 */
 	public static void run(ReactContext context, List<ViewAction> actions, ActionArguments arguments,
 			ButtonTone tone, Consumer<Object> onComplete, HoldObserver holds) {
+		run(context, actions, arguments, tone, onComplete, holds, null);
+	}
+
+	/**
+	 * Runs {@code actions} for a caller that handles the failure of an action itself.
+	 *
+	 * @param onFailure
+	 *        Receives the exception an action fails with, after the compensations ran and in place of
+	 *        the caller of this method, or of whoever continued a chain an action held (the dialog
+	 *        whose answer the action waited for). May be {@code null}: the exception propagates to
+	 *        them then.
+	 *
+	 * @see #run(ReactContext, List, ActionArguments, ButtonTone, Consumer, HoldObserver)
+	 */
+	public static void run(ReactContext context, List<ViewAction> actions, ActionArguments arguments,
+			ButtonTone tone, Consumer<Object> onComplete, HoldObserver holds, Consumer<RuntimeException> onFailure) {
 		ActionArguments args = nonNull(arguments);
-		Activity activity = new Activity(holds, tone);
+		Activity activity = new Activity(holds, tone, onFailure);
 		Deque<Runnable> compensations = new ArrayDeque<>();
 		activity.run(() -> runFrom(context, actions, 0, args, args.value(), ButtonTone.DEFAULT, compensations,
 			activity,
@@ -210,7 +228,7 @@ public class ViewActionChain {
 		if (continuation instanceof ChainedContinuation chained) {
 			return chained.activity();
 		}
-		return new Activity(null, null);
+		return new Activity(null, null, null);
 	}
 
 	private static ActionArguments nonNull(ActionArguments arguments) {
@@ -472,6 +490,12 @@ public class ViewActionChain {
 		/** The tone of the whole chain, {@code null} when it follows what the actions do. */
 		private final ButtonTone _tone;
 
+		/** Receives a failure of the chain, {@code null} to let it propagate. */
+		private final Consumer<RuntimeException> _onFailure;
+
+		/** The threads that are inside a call into the chain. */
+		private final Set<Thread> _threads = new HashSet<>();
+
 		/** Number of calls into the chain that have not returned yet. */
 		private int _active;
 
@@ -487,9 +511,10 @@ public class ViewActionChain {
 		/** Whether a thread is delivering transitions to the {@link #_observer}. */
 		private boolean _reporting;
 
-		Activity(HoldObserver observer, ButtonTone tone) {
+		Activity(HoldObserver observer, ButtonTone tone, Consumer<RuntimeException> onFailure) {
 			_observer = observer;
 			_tone = tone;
+			_onFailure = onFailure;
 		}
 
 		/**
@@ -506,20 +531,36 @@ public class ViewActionChain {
 		/**
 		 * Runs a part of the chain: its start, the continuation after an action handed it back, or
 		 * a nested chain.
+		 *
+		 * <p>
+		 * A failure unwinds all calls into the chain the current thread is in, so that each action
+		 * on the way can clean up, before the outermost one hands it to the failure handler.
+		 * </p>
 		 */
 		void run(Runnable body) {
+			boolean outermost;
 			synchronized (this) {
+				outermost = _threads.add(Thread.currentThread());
 				_active++;
 				_held = false;
 			}
 			report();
 
 			boolean returned = false;
+			RuntimeException handled = null;
 			try {
 				body.run();
 				returned = true;
+			} catch (RuntimeException failure) {
+				if (_onFailure == null || !outermost) {
+					throw failure;
+				}
+				handled = failure;
 			} finally {
 				synchronized (this) {
+					if (outermost) {
+						_threads.remove(Thread.currentThread());
+					}
 					_active--;
 					if (!returned) {
 						_settled = true;
@@ -527,6 +568,10 @@ public class ViewActionChain {
 					_held = _active == 0 && !_settled;
 				}
 				report();
+			}
+
+			if (handled != null) {
+				_onFailure.accept(handled);
 			}
 		}
 

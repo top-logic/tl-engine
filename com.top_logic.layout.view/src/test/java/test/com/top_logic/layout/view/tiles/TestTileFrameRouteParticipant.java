@@ -5,6 +5,7 @@
  */
 package test.com.top_logic.layout.view.tiles;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -219,6 +220,58 @@ public class TestTileFrameRouteParticipant extends TestCase {
 
 		assertEquals("The URL describes the path from its first frame.",
 			List.of(frame(PERSON_VIEW, "2")), scope.getPath());
+	}
+
+	/**
+	 * Tests that a URL naming the frames displayed - the one a page is reloaded with - does not write
+	 * the path, which would build the frames again and lose what they display.
+	 */
+	public void testUrlOfHeldPathChangesNothing() {
+		ViewChannel path = path(frame(PERSON_VIEW, "1"), frame(ORDER_VIEW, "7"));
+		List<Object> written = writes(path);
+
+		navigate(path, "person/p-1/order/o-7");
+
+		assertEquals(List.of(), written);
+	}
+
+	/**
+	 * Tests that a URL naming the lower frames of the path drops the ones above in one step, so that
+	 * the frames kept are not built again.
+	 */
+	public void testShorterUrlDropsUpperFrames() {
+		ViewChannel path = path(frame(PERSON_VIEW, "1"), frame(ORDER_VIEW, "7"));
+		List<Object> written = writes(path);
+
+		navigate(path, "person/p-1");
+
+		assertEquals(List.of(List.of(frame(PERSON_VIEW, "1"))), written);
+	}
+
+	/**
+	 * Tests that a URL naming another upper frame replaces that one alone.
+	 */
+	public void testUrlReplacesUpperFrame() {
+		ViewChannel path = path(frame(PERSON_VIEW, "1"), frame(ORDER_VIEW, "7"));
+		List<Object> written = writes(path);
+
+		navigate(path, "person/p-1/order/o-8");
+
+		assertEquals(List.of(List.of(frame(PERSON_VIEW, "1"), frame(ORDER_VIEW, "8"))), written);
+	}
+
+	private static List<Object> writes(ViewChannel path) {
+		List<Object> result = new ArrayList<>();
+		path.addListener((sender, oldValue, newValue) -> result.add(newValue));
+		return result;
+	}
+
+	/** Moves to the given URL in the browser history. */
+	private void navigate(ViewChannel path, String url) {
+		RouteManager routeManager = new RouteManager();
+		routeManager.register(new TileFrameRouteParticipant(scope(path), routeManager));
+		routeManager.navigateToRoute(url);
+		routeManager.finishAdoption();
 	}
 
 	/**

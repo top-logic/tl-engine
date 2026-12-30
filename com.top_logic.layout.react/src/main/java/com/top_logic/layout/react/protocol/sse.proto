@@ -240,6 +240,12 @@ message PageNavigationEvent extends SSEEvent {
 message RouteResumeEvent extends SSEEvent {
 	/** The URL of the refused move (relative to view base). */
 	string url;
+
+	/**
+	 * Whether the URL belongs to a page that replaces the display, another view file for instance: the
+	 * client loads that page instead of reporting the URL to the display.
+	 */
+	bool load;
 }
 
 /**

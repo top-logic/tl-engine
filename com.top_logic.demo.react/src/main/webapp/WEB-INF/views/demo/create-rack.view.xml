@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Create dialog for a rack of the parts table demo, together with its devices.
+	
+	The opening command creates a transient rack with <create-transient> and binds it to "model". The
+	table edits the devices of this rack, which is not stored yet: a row added belongs to the rack,
+	and <on-create> sees the rows added before. "Create" stores the input of the form with
+	<store-form-state/> and the rack with <persist-transient> in one transaction, so neither is stored
+	without the other, and writes the created rack to "selection" (bound to the selected rack).
+-->
+<view>
+	<channels>
+		<channel name="model"/>
+		<channel name="selection"/>
+	</channels>
+	<window width="720px">
+		<title>
+			<en>New rack</en>
+			<de>Neues Rack</de>
+		</title>
+		<form
+			initial-edit-mode="true"
+			input="model"
+			mode-switch="false"
+			with-inset="true"
+		>
+			<field attribute="name"/>
+			<field attribute="location"/>
+			<panel appearance="card">
+				<title>
+					<en>Devices</en>
+					<de>Geräte</de>
+				</title>
+				<table
+					create-container="model"
+					create-reference="demo.racks:Rack#devices"
+					create-type="demo.racks:Device"
+					inputs="model as rack"
+					on-remove="DELETE"
+					personalization-key="parts-table-demo-new-rack"
+					row-edit="ALL"
+					types="demo.racks:Device"
+				>
+					<on-create><![CDATA[$row.set(`demo.racks:Device#position`, max(0, $rack.get(`demo.racks:Rack#devices`).map(device -> $device.get(`demo.racks:Device#position`))) + 1)]]></on-create>
+					<columns>
+						<column attribute="position"/>
+						<column attribute="name"/>
+						<column attribute="serialNumber"/>
+					</columns>
+					<rows>if($rack == null, [], $rack.get(`demo.racks:Rack#devices`))</rows>
+				</table>
+			</panel>
+			<commands>
+				<generic-command
+					image="css:bi bi-check-lg"
+					inputs="model"
+					placement="BUTTON_BAR"
+				>
+					<label>
+						<en>Create</en>
+						<de>Erstellen</de>
+					</label>
+					<with-transaction>
+						<commitMessage>
+							<en>Created rack {0}.</en>
+							<de>Rack {0} angelegt.</de>
+						</commitMessage>
+						<store-form-state/>
+						<persist-transient/>
+						<with-result>
+							<write-channel name="selection"/>
+						</with-result>
+					</with-transaction>
+					<close-dialog/>
+				</generic-command>
+			</commands>
+		</form>
+		<actions>
+			<button>
+				<action class="com.top_logic.layout.view.command.CancelDialogCommand"
+					image="css:bi bi-x-lg"
+				>
+					<label>
+						<en>Cancel</en>
+						<de>Abbrechen</de>
+					</label>
+				</action>
+			</button>
+		</actions>
+	</window>
+</view>

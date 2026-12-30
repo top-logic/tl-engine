@@ -46,6 +46,11 @@ public class Throw extends GenericMethod {
 	}
 
 	@Override
+	public SideEffect getSideEffect() {
+		return SideEffect.NONE;
+	}
+
+	@Override
 	protected Object eval(Object[] arguments, EvalContext definitions) {
 		ResKey message = toResKey(arguments[0]);
 		if (message != null) {

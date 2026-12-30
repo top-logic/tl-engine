@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.stream.Collectors;
 
 import com.top_logic.basic.BufferingProtocol;
 import com.top_logic.basic.CalledByReflection;
@@ -43,6 +44,7 @@ import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.sql.PooledConnection;
 import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.dob.meta.MORepository;
 import com.top_logic.element.config.DefinitionReader;
 import com.top_logic.element.config.ExtendsConfig;
 import com.top_logic.element.config.ModelConfig;
@@ -55,6 +57,7 @@ import com.top_logic.element.meta.kbbased.storage.PrimitiveStorage;
 import com.top_logic.element.model.diff.apply.ApplyModelPatch;
 import com.top_logic.element.model.diff.compare.CreateModelPatch;
 import com.top_logic.element.model.diff.config.DiffElement;
+import com.top_logic.element.model.migration.model.UpdateTLPropertyProcessor;
 import com.top_logic.element.structured.wrap.StructuredElementWrapperFactory;
 import com.top_logic.element.util.model.ElementModelService;
 import com.top_logic.knowledge.service.KBUtils;
@@ -64,6 +67,7 @@ import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.service.migration.MigrationProcessor;
 import com.top_logic.knowledge.wrap.ValueProvider;
 import com.top_logic.layout.scripting.recorder.ref.ApplicationObjectUtil;
+import com.top_logic.model.ModelKind;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModel;
 import com.top_logic.model.TLModule;
@@ -72,6 +76,7 @@ import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
 import com.top_logic.model.annotate.AnnotatedConfig;
+import com.top_logic.model.annotate.util.DBColumnRequests;
 import com.top_logic.model.config.TLModuleAnnotation;
 import com.top_logic.model.config.TypeConfig;
 import com.top_logic.model.factory.TLFactory;
@@ -80,6 +85,7 @@ import com.top_logic.model.impl.TLModelImpl;
 import com.top_logic.model.impl.TLOverlayModel;
 import com.top_logic.model.impl.generated.TLObjectBase;
 import com.top_logic.model.impl.generated.TlModelFactory;
+import com.top_logic.model.migration.data.QualifiedPartName;
 import com.top_logic.model.security.ModelAccessRights;
 import com.top_logic.model.util.TLModelNamingConvention;
 import com.top_logic.model.util.TLModelUtil;
@@ -341,6 +347,7 @@ public class DynamicModelService extends ElementModelService implements TLFactor
 			startModules(context);
 			logSystemColumnProperties(log(), getModel());
 			logAttributesWithoutInheritance(log(), getModel());
+			logFlexProperties(log(), getModel(), kb().getMORepository());
 			context.checkErrors();
 
 			tx.commit();
@@ -450,6 +457,7 @@ public class DynamicModelService extends ElementModelService implements TLFactor
 
 		List<DiffElement> patch = patchCreator.getPatch();
 		if (!patch.isEmpty()) {
+			logPossibleRenames(log, oldModel, newModel);
 			if (autoUpgrade == UpgradeStrategy.PREVENT) {
 				MigrationProcessors processors;
 				try {
@@ -492,6 +500,69 @@ public class DynamicModelService extends ElementModelService implements TLFactor
 		} else {
 			Logger.info("Model baseline matches static model, no upgrade required.", DynamicModelService.class);
 		}
+	}
+
+	/**
+	 * Reports a warning for each property of the new model that may be a renamed property of the old
+	 * one.
+	 *
+	 * <p>
+	 * The upgrade cannot distinguish a new name from the replacement of a property: The values of the
+	 * removed property are not found under the new name. The warning contains the migration that
+	 * preserves them.
+	 * </p>
+	 */
+	static void logPossibleRenames(Protocol log, TLModel oldModel, TLModel newModel) {
+		for (TLModule newModule : newModel.getModules()) {
+			TLModule oldModule = oldModel.getModule(newModule.getName());
+			if (oldModule == null) {
+				continue;
+			}
+			for (TLClass newType : newModule.getClasses()) {
+				if (!(oldModule.getType(newType.getName()) instanceof TLClass oldType)) {
+					continue;
+				}
+				for (TLStructuredTypePart removed : propertiesMissingIn(oldType, newType)) {
+					for (TLStructuredTypePart added : propertiesMissingIn(newType, oldType)) {
+						if (isPossibleRename(removed, added)) {
+							logPossibleRename(log, removed, added);
+						}
+					}
+				}
+			}
+		}
+	}
+
+	private static List<TLStructuredTypePart> propertiesMissingIn(TLClass type, TLClass other) {
+		return type.getLocalParts().stream()
+			.filter(part -> part.getModelKind() == ModelKind.PROPERTY && other.getPart(part.getName()) == null)
+			.collect(Collectors.toList());
+	}
+
+	private static boolean isPossibleRename(TLStructuredTypePart removed, TLStructuredTypePart added) {
+		String column = DBColumnRequests.getColumnName(removed);
+		return TLModelUtil.qualifiedName(removed.getType()).equals(TLModelUtil.qualifiedName(added.getType()))
+			&& removed.isMultiple() == added.isMultiple()
+			// With the same column, the values are found under the new name.
+			&& (column == null || !column.equals(DBColumnRequests.getColumnName(added)));
+	}
+
+	private static void logPossibleRename(Protocol log, TLStructuredTypePart removed, TLStructuredTypePart added) {
+		UpdateTLPropertyProcessor.Config rename =
+			TypedConfiguration.newConfigItem(UpdateTLPropertyProcessor.Config.class);
+		rename.setName(partName(removed));
+		rename.setNewName(partName(added));
+		MigrationProcessors processors = TypedConfiguration.newConfigItem(MigrationProcessors.class);
+		processors.getProcessors().add(rename);
+		log.info("The property '" + TLModelUtil.qualifiedName(removed) + "' is removed, and '"
+			+ TLModelUtil.qualifiedName(added) + "' of the same type is added. If this is a new name of the property,"
+			+ " its values are only preserved with the following migration: " + processors, Log.WARN);
+	}
+
+	private static QualifiedPartName partName(TLStructuredTypePart part) {
+		QualifiedPartName result = TypedConfiguration.newConfigItem(QualifiedPartName.class);
+		result.setName(TLModelUtil.qualifiedName(part));
+		return result;
 	}
 
 	/**
@@ -644,6 +715,23 @@ public class DynamicModelService extends ElementModelService implements TLFactor
 						+ " Use a storage attribute that can be empty, for a boolean attribute one of type '"
 						+ TypeSpec.TRISTATE_TYPE + "'.", Log.WARN);
 				}
+			}
+		}
+	}
+
+	/**
+	 * Reports for each table with objects of the given model the properties whose values are not
+	 * stored in a column of the table, see {@link FlexStorageAnalysis}.
+	 *
+	 * <p>
+	 * This is a regular state: a property needs no column. The values of a property with a column are
+	 * faster to load and to search.
+	 * </p>
+	 */
+	static void logFlexProperties(Protocol log, TLModel model, MORepository repository) {
+		for (FlexStorageAnalysis.TableUsage usage : FlexStorageAnalysis.analyze(model, repository)) {
+			if (usage.hasFlexProperties()) {
+				log.info(usage.describe());
 			}
 		}
 	}

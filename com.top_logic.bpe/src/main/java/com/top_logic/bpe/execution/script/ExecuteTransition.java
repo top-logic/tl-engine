@@ -62,6 +62,11 @@ public class ExecuteTransition extends GenericMethodWithSecurity {
 		return TLModelUtil.findType(TypeSpec.BOOLEAN_TYPE);
 	}
 
+	@Override
+	public boolean isSideEffectFree() {
+		return false;
+	}
+
 	/**
 	 * Attempts transition from a given {@link Token} to a specified {@link Node}.
 	 * 

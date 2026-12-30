@@ -10,11 +10,13 @@ import java.util.Objects;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 
+import com.top_logic.basic.thread.DryRun;
 import com.top_logic.model.TLType;
 import com.top_logic.model.search.expr.EvalContext;
 import com.top_logic.model.search.expr.GenericMethod;
 import com.top_logic.model.search.expr.GenericMethodWithSecurity;
 import com.top_logic.model.search.expr.SearchExpression;
+import com.top_logic.model.search.expr.SideEffect;
 import com.top_logic.model.search.expr.compile.SearchExpressionCompiler;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 
@@ -122,6 +124,20 @@ public class QueryExecutorMethod extends GenericMethodWithSecurity {
 	@Override
 	public boolean isSideEffectFree() {
 		return false;
+	}
+
+	/**
+	 * The call itself does nothing but executing the body of the configured function.
+	 *
+	 * <p>
+	 * Each function called in the body decides for itself, so the body is also executed in a
+	 * {@link DryRun}. What the body does is answered by
+	 * {@link ConfiguredTLScriptFunctions#getSideEffect(String)}.
+	 * </p>
+	 */
+	@Override
+	public SideEffect getSideEffect() {
+		return SideEffect.NONE;
 	}
 
 	/**

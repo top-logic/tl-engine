@@ -377,6 +377,10 @@ A function a script returns as the [result of a method](#function-results) runs 
 context of that script. If the single method of the returned interface is annotated
 `@ScriptWithoutSecurity`, the script producing the function runs without access checks, too.
 
+### Error messages
+
+If a script without security checks fails, its error message contains no arguments and no variables, since the user may not be allowed to see them: it names the expression and the reason, and objects the user must not discover are masked. The complete error is in the log of the application. This holds for each way out of such a script, for example also for `try(..., msg -> $msg)` in a script of the user that calls a privileged function. A text that a script passes to `throw()` is shown as it is.
+
 ### Intermediate results
 
 A method that computes a step of a larger operation - a value the caller navigates through, sends

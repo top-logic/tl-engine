@@ -86,6 +86,7 @@ import com.top_logic.element.model.migration.model.AbstractCreateTypePartProcess
 import com.top_logic.element.model.migration.model.AbstractEndAspectProcessor;
 import com.top_logic.element.model.migration.model.AddTLAnnotations;
 import com.top_logic.element.model.migration.model.AddTLClassGeneralization;
+import com.top_logic.element.model.migration.model.ConvertPropertyValuesProcessor;
 import com.top_logic.element.model.migration.model.CreateInverseTLReferenceProcessor;
 import com.top_logic.element.model.migration.model.CreateTLAssociationEndProcessor;
 import com.top_logic.element.model.migration.model.CreateTLAssociationProcessor;
@@ -1366,7 +1367,20 @@ public class ApplyModelPatch extends ModelResolver implements DiffVisitor<Void, 
 				case PROPERTY: {
 					DeleteTLPropertyProcessor.Config config = newConfigItem(DeleteTLPropertyProcessor.Config.class);
 					config.setName(qTypePartName(diff.getName()));
-					addProcessor(config);
+					String replacement = diff.getReplacement();
+					if (replacement == null) {
+						addProcessor(config);
+					} else {
+						// The values can only be converted, when the replacement exists.
+						schedule().cleanup(() -> {
+							ConvertPropertyValuesProcessor.Config<?> conversion =
+								newConfigItem(ConvertPropertyValuesProcessor.Config.class);
+							conversion.setSource(qTypePartName(diff.getName()));
+							conversion.setTarget(qTypePartName(replacement));
+							addProcessor(conversion);
+							addProcessor(config);
+						});
+					}
 					break;
 				}
 				case REFERENCE: {

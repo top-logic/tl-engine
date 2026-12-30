@@ -14,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiPredicate;
 import java.util.function.Function;
 
 import com.top_logic.basic.col.Sink;
@@ -21,6 +22,7 @@ import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.shared.collection.CollectionUtilShared;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.meta.AttributeOperations;
+import com.top_logic.element.meta.form.constraint.ColumnSizeCheck;
 import com.top_logic.element.meta.form.constraint.DynamicMandatoryConstraintCheck;
 import com.top_logic.element.meta.form.constraint.MandatoryConstraintCheck;
 import com.top_logic.element.meta.form.constraint.RangeConstraintCheck;
@@ -43,6 +45,7 @@ import com.top_logic.model.form.ConstraintValidationListener;
 import com.top_logic.model.form.OverlayLookup;
 import com.top_logic.model.form.TracingScope;
 import com.top_logic.model.form.ValidationResult;
+import com.top_logic.model.form.definition.FormVisibility;
 import com.top_logic.model.util.Pointer;
 
 /**
@@ -66,6 +69,12 @@ import com.top_logic.model.util.Pointer;
  * a dialog that was confirmed and closed. Only registered overlays are checked and
  * {@link #getExistingOverlay(TLObject) found} from outside.
  * </p>
+ *
+ * <p>
+ * A value is demanded for a mandatory attribute only where the user can enter one: not if the user has
+ * no right to do so, and not if all {@link #addInputs(AttributeInputs) displays} of the attribute are
+ * read-only. The check at commit reports such a value, if nothing else sets it.
+ * </p>
  */
 public class FormValidationModel implements OverlayLookup {
 
@@ -88,6 +97,12 @@ public class FormValidationModel implements OverlayLookup {
 	/** See {@link #addEdits(OverlayLookup)}. */
 	private final List<OverlayLookup> _edits = new ArrayList<>();
 
+	/** See {@link #FormValidationModel(BiPredicate)}. */
+	private final BiPredicate<TLObject, TLStructuredTypePart> _permitted;
+
+	/** See {@link #addInputs(AttributeInputs)}. */
+	private final List<AttributeInputs> _inputs = new ArrayList<>();
+
 	/** All constraint entries, grouped by owning (object, attribute). */
 	private final Map<PointerKey, List<ConstraintEntry>> _constraintsByOwner = new HashMap<>();
 
@@ -105,6 +120,24 @@ public class FormValidationModel implements OverlayLookup {
 
 	/** Validation results per (object, attribute). */
 	private final Map<PointerKey, ValidationResult> _validationResults = new HashMap<>();
+
+	/**
+	 * Creates a {@link FormValidationModel} for a user who may enter every value.
+	 */
+	public FormValidationModel() {
+		this((object, part) -> true);
+	}
+
+	/**
+	 * Creates a {@link FormValidationModel}.
+	 *
+	 * @param permitted
+	 *        Whether the user has the right to enter a value for the given attribute of the given
+	 *        overlay. When the answers may have changed, {@link #inputsChanged()} must be called.
+	 */
+	public FormValidationModel(BiPredicate<TLObject, TLStructuredTypePart> permitted) {
+		_permitted = permitted;
+	}
 
 	/**
 	 * Registers an overlay and derives constraints from its type.
@@ -243,6 +276,88 @@ public class FormValidationModel implements OverlayLookup {
 	}
 
 	/**
+	 * Adds something displaying attributes of the registered overlays.
+	 *
+	 * <p>
+	 * No value is demanded for a mandatory attribute that is displayed, but nowhere
+	 * {@link AttributeInputs.Display#EDITABLE editable}. An attribute without any display stays
+	 * demanded.
+	 * </p>
+	 *
+	 * @param inputs
+	 *        The display to ask. When its answers change, {@link #inputsChanged()} must be called.
+	 *
+	 * @see #removeInputs(AttributeInputs)
+	 */
+	public void addInputs(AttributeInputs inputs) {
+		_inputs.add(inputs);
+	}
+
+	/**
+	 * Removes a display added by {@link #addInputs(AttributeInputs)}.
+	 */
+	public void removeInputs(AttributeInputs inputs) {
+		_inputs.remove(inputs);
+	}
+
+	/**
+	 * Decides again which of the missing values are demanded, after the rights of the user or the
+	 * displays of attributes changed.
+	 */
+	public void inputsChanged() {
+		Set<ConstraintEntry> changed = new HashSet<>();
+		for (List<ConstraintEntry> entries : _constraintsByOwner.values()) {
+			addDemandChanged(changed, entries);
+		}
+		revalidateChanged(changed);
+	}
+
+	/**
+	 * Like {@link #inputsChanged()} for a single attribute.
+	 *
+	 * @param overlay
+	 *        The overlay whose attribute is displayed in another way.
+	 * @param attribute
+	 *        The attribute of the type of the overlay, or one it overrides.
+	 */
+	public void inputsChanged(TLObject overlay, TLStructuredTypePart attribute) {
+		Set<ConstraintEntry> changed = new HashSet<>();
+		addDemandChanged(changed, _constraintsByOwner.getOrDefault(new PointerKey(overlay, attribute), List.of()));
+		revalidateChanged(changed);
+	}
+
+	private void addDemandChanged(Set<ConstraintEntry> result, List<ConstraintEntry> entries) {
+		for (ConstraintEntry entry : entries) {
+			if (entry.isMissing() && entry.getObject().tValid() && isDemanded(entry) != entry.isDemanded()) {
+				result.add(entry);
+			}
+		}
+	}
+
+	private void revalidateChanged(Set<ConstraintEntry> changed) {
+		if (!changed.isEmpty()) {
+			revalidate(changed);
+		}
+	}
+
+	/**
+	 * Whether the user can enter the value the given mandatory check misses.
+	 *
+	 * @implNote The rights are decided for the stored values, and what they are computed from is no
+	 *           dependency of a computation asking for a validation result.
+	 */
+	private boolean isDemanded(ConstraintEntry entry) {
+		TLObject object = entry.getObject();
+		TLStructuredTypePart attribute = entry.getAttribute();
+		if (AttributeInputs.display(_inputs, object, attribute) == AttributeInputs.Display.READ_ONLY) {
+			return false;
+		}
+		try (TracingScope scope = TracingScope.open(null, null)) {
+			return _permitted.test(object, attribute);
+		}
+	}
+
+	/**
 	 * Returns the validation result for the given overlay and attribute.
 	 *
 	 * @param attribute
@@ -353,12 +468,13 @@ public class FormValidationModel implements OverlayLookup {
 		for (TLStructuredTypePart part : type.getAllParts()) {
 			List<ConstraintEntry> entries = new ArrayList<>();
 
-			// Mandatory check: as the mode of the attribute requires, where a mode selector
-			// computes it.
+			// Mandatory check: follows the same rule as the field of the attribute. An attribute
+			// displayed read-only or hidden requires no value here, since the user cannot enter one;
+			// the check at commit reports it, if nothing else sets it.
 			ModeSelector modeSelector = DynamicVisibility.modeSelector(part);
 			if (modeSelector != null) {
 				entries.add(new ConstraintEntry(new DynamicMandatoryConstraintCheck(modeSelector), overlay, part));
-			} else if (part.isMandatory()) {
+			} else if (DynamicVisibility.isMandatory(FormVisibility.DEFAULT, overlay, part)) {
 				entries.add(new ConstraintEntry(MandatoryConstraintCheck.INSTANCE, overlay, part));
 			}
 
@@ -370,6 +486,11 @@ public class FormValidationModel implements OverlayLookup {
 				if (lower > 0 || upper < Integer.MAX_VALUE) {
 					entries.add(new ConstraintEntry(new SizeConstraintCheck(lower, upper), overlay, part));
 				}
+			}
+
+			// Size of the database column requested by @WithDBColumns.
+			if (ColumnSizeCheck.getMaxLength(type, part) < Integer.MAX_VALUE) {
+				entries.add(new ConstraintEntry(ColumnSizeCheck.INSTANCE, overlay, part));
 			}
 
 			// Range check from @TLRange.
@@ -549,6 +670,16 @@ public class FormValidationModel implements OverlayLookup {
 
 			// Execute check.
 			ResKey result = check(entry, edits);
+			if (entry.getCheck() instanceof MandatoryConstraintCheck) {
+				boolean missing = result != null;
+				boolean demanded = !missing || isDemanded(entry);
+				entry.setMissing(missing, demanded);
+				if (!demanded) {
+					// Nor do the further checks ask for a value, e.g. for a minimum length.
+					mandatoryFailed = true;
+					result = null;
+				}
+			}
 
 			// Trace dependencies.
 			Set<Pointer> newDeps = traceDependencies(entry, edits);

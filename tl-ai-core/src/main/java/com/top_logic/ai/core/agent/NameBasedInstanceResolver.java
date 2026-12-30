@@ -14,6 +14,8 @@ import com.top_logic.basic.i18n.log.I18NLog;
 import com.top_logic.element.meta.MetaElementUtil;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLStructuredType;
+import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.instance.importer.resolver.InstanceResolver;
 
 /**
@@ -52,6 +54,11 @@ public class NameBasedInstanceResolver implements InstanceResolver {
 	@Override
 	public String buildId(TLObject object) {
 		return (String) object.tValueByName(NAME_ATTRIBUTE);
+	}
+
+	@Override
+	public TLStructuredTypePart getIdAttribute(TLStructuredType type) {
+		return type.getPart(NAME_ATTRIBUTE);
 	}
 
 	@Override

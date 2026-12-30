@@ -300,10 +300,23 @@ public class DataMigration {
 	public void createInsertSQL(Log log, KnowledgeBaseConfiguration kbConfig, ConnectionPool pool, long nextId,
 			InputStream in, InsertWriter out)
 			throws Exception {
+		createInsertSQL(log, kbConfig, KBUtils.getSchemaConfigResolved(kbConfig), pool, nextId, in, out);
+	}
+
+	/**
+	 * Transforms the dumped data like
+	 * {@link #createInsertSQL(Log, KnowledgeBaseConfiguration, ConnectionPool, long, InputStream, InsertWriter)}
+	 * for tables with the given schema.
+	 *
+	 * @param targetSchema
+	 *        The resolved schema of the tables to load the data to.
+	 */
+	public void createInsertSQL(Log log, KnowledgeBaseConfiguration kbConfig, SchemaSetup targetSchema,
+			ConnectionPool pool, long nextId, InputStream in, InsertWriter out) throws Exception {
 		MORepository typeRepository;
 		DBHelper sqlDialect = pool.getSQLDialect();
 		try {
-			typeRepository = new MigrationRepository(sqlDialect, kbConfig);
+			typeRepository = new MigrationRepository(sqlDialect, targetSchema, !kbConfig.getDisableVersioning());
 		} catch (ConfigurationException | DataObjectException ex) {
 			log.error("Unable to get MORepository.", ex);
 			return;
@@ -467,7 +480,20 @@ public class DataMigration {
 	public static void dropAndRecreateDatabase(PooledConnection connection, KnowledgeBaseConfiguration kbConfig,
 			Reader in, Set<String> keepTables)
 			throws SQLException, ConfigurationException, DataObjectException, IOException {
-		SchemaSetup schemaSetup = KBUtils.getSchemaConfigResolved(kbConfig);
+		dropAndRecreateDatabase(connection, kbConfig, KBUtils.getSchemaConfigResolved(kbConfig), in, keepTables);
+	}
+
+	/**
+	 * Loads the transformed data like
+	 * {@link #dropAndRecreateDatabase(PooledConnection, KnowledgeBaseConfiguration, Reader, Set)} to
+	 * tables with the given schema.
+	 *
+	 * @param schemaSetup
+	 *        The resolved schema of the tables to create.
+	 */
+	public static void dropAndRecreateDatabase(PooledConnection connection, KnowledgeBaseConfiguration kbConfig,
+			SchemaSetup schemaSetup, Reader in, Set<String> keepTables)
+			throws SQLException, ConfigurationException, DataObjectException, IOException {
 		DBHelper dbHelper = connection.getSQLDialect();
 		DBTypeRepository newRepository = DBTypeRepository.newRepository(dbHelper, schemaSetup,
 			!kbConfig.getDisableVersioning());

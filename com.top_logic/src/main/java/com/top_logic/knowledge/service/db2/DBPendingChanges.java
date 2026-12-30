@@ -16,10 +16,11 @@ import com.top_logic.dob.MetaObject;
 import com.top_logic.dob.ex.NoSuchAttributeException;
 import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.knowledge.objects.KnowledgeItem;
+import com.top_logic.knowledge.service.event.ModificationListener;
 import com.top_logic.knowledge.service.event.PendingChanges;
 
 /**
- * {@link PendingChanges} of a commit of a {@link DefaultDBContext}.
+ * {@link PendingChanges} of the current transaction of a {@link DefaultDBContext}.
  *
  * <p>
  * The index by table and the changed attributes of an item are computed on first request.
@@ -34,6 +35,10 @@ final class DBPendingChanges implements PendingChanges {
 	private final Map<ObjectKey, DBKnowledgeItem> _removed;
 
 	private final Set<ObjectKey> _replayed;
+
+	private final Set<ObjectKey> _reported;
+
+	private final Map<ModificationListener, Object> _reportedStates;
 
 	/**
 	 * The changed items grouped by their table, <code>null</code> until requested.
@@ -56,13 +61,30 @@ final class DBPendingChanges implements PendingChanges {
 	 *        See {@link #getRemoved()}.
 	 * @param replayed
 	 *        See {@link #isReplayed(ObjectKey)}.
+	 * @param reported
+	 *        See {@link #isReported(ObjectKey)}.
+	 * @param reportedStates
+	 *        See {@link #getReportedState(ModificationListener)}.
 	 */
 	DBPendingChanges(Map<ObjectKey, DBKnowledgeItem> created, Map<ObjectKey, DBKnowledgeItem> updated,
-			Map<ObjectKey, DBKnowledgeItem> removed, Set<ObjectKey> replayed) {
+			Map<ObjectKey, DBKnowledgeItem> removed, Set<ObjectKey> replayed, Set<ObjectKey> reported,
+			Map<ModificationListener, Object> reportedStates) {
 		_created = created;
 		_updated = updated;
 		_removed = removed;
 		_replayed = replayed;
+		_reported = reported;
+		_reportedStates = reportedStates;
+	}
+
+	@Override
+	public boolean isReported(ObjectKey key) {
+		return _reported.contains(key);
+	}
+
+	@Override
+	public Object getReportedState(ModificationListener listener) {
+		return _reportedStates.get(listener);
 	}
 
 	@Override

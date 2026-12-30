@@ -48,6 +48,35 @@ READ tools run in parallel and need no approval; `USER_SCOPED`, `DATA_WRITE` and
 
 A commit can be refused by the application: a model constraint, a mandatory attribute nobody filled, a `CommitChecker` of its own. That ends the turn through `rollbackTurn` like a failed tool call. What makes it reachable is that **`TransactionScope.commit()` wraps every failure the engine can raise into a `TransactionException`** - the engine throws a `KnowledgeBaseException` for a poisoned or failed transaction, but rethrows the `TopLogicException` of a veto (`ModelService.checkCommit`) unwrapped.
 
+`changeData`, `updateObject` and `createObject` ask the rules of the application before the commit, in the order of the commit:
+
+1. The tool writes.
+2. The [handlers of the model](doc:model/change-handlers) react to all changes of the turn that they were not yet called for (`ModelReactions`, `KnowledgeBase.runModificationListeners()`). The commit does not call them again for these changes, and two calls in one turn call a handler once for each change.
+3. The constraints of all objects changed since the start of the call are checked, also of the ones that only a handler changed (`ChangeReport.violations()`), without security checks like in the commit.
+4. The answer names the changes, also those of the handlers.
+
+A failed handler or a violated constraint fails the call with a `ChangeRefused`, and the turn is rolled back as a whole: the handlers have already reacted to the change, so the write of the one call cannot be taken back on its own. The refusal lists under `mandatory` which mandatory attributes need a value: for a new object all of its type, for a stored object the empty ones that the account may read. `deleteObject` and `editText` check nothing before the commit.
+
+Each of these tools writes in a transaction of its own (`ModelReactions.change`):
+
+- **Within the transaction of the turn**, or another one of the caller, it is nested and stored with the outer one. If the tool refuses the change and the caller commits nevertheless, the commit fails with a `FailedTransactionException` whose message contains the reason of the refusal. A refusal is no internal error, so it is logged as info.
+- **Without an outer transaction**, for example for an `aiCallTool` in a script that runs in none, the tool commits its change itself, after the handlers of the model. A refusal of the commit is a `ChangeRefused`, too.
+
+What an answer may say about the handlers and the constraints, which work with values that the user may not see:
+
+| | |
+|---|---|
+| A handler refuses the change with the TL-Script function `throw()` | The text is passed on. The application has written it for the user. |
+| A handler fails in any other way, also in a deletion | A fixed sentence. The failure is in the log only. |
+| A constraint is violated at an attribute that the user may read | The message as the constraint gives it with the rights of the user. |
+| A constraint is violated at another object or attribute | A fixed sentence with the name of the attribute, without the object. |
+| A handler changed an existing object | The report shows it by the rights of the user, like a change of the tool. |
+| A handler created an object, or set a value at a new object | The type of the object, or the name of the attribute. Whether the user may read it is known only after the commit. |
+| A function without security checks created an object in the script of the user | The type of the object, as for a handler. |
+| A handler changed an object that an earlier call of the turn created | The report names it like the change of any other object. For a value the handler set, it gives the name of the attribute only. |
+
+A later call of the turn cannot get around this. The tools conceal what the handlers do until the commit (`KnowledgeBase.concealReactions()`): in the open transaction, an object that a handler created is accessible only without security checks, and so is a value that a handler set at a new object, the derived values of this object and its label. After the commit, the roles decide.
+
 | | |
 |---|---|
 | **Log** | `AgentLoop.commitTransaction` writes one ERROR line naming run, turn and cause. |

@@ -53,6 +53,7 @@ import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.TLConstraints;
 import com.top_logic.model.annotate.util.ConstraintCheck;
+import com.top_logic.model.annotate.util.ToConstraintMessage;
 import com.top_logic.model.form.OverlayLookup;
 import com.top_logic.model.form.TracingScope;
 import com.top_logic.model.util.Pointer;
@@ -167,7 +168,7 @@ public class UniqueConstraint extends AbstractConfiguredInstance<UniqueConstrain
 		if (conflict == null) {
 			return null;
 		}
-		return I18NConstants.ERROR_VALUE_NOT_UNIQUE__CONFLICT.fill(conflict);
+		return ToConstraintMessage.maskUndiscoverable(I18NConstants.ERROR_VALUE_NOT_UNIQUE__CONFLICT.fill(conflict));
 	}
 
 	@Override
@@ -334,7 +335,7 @@ public class UniqueConstraint extends AbstractConfiguredInstance<UniqueConstrain
 		if (anchorValue == null) {
 			return literal(Boolean.TRUE);
 		}
-		String storageAttribute = storageAttribute(attribute.getStorageImplementation());
+		String storageAttribute = storageAttribute(table, attribute.getStorageImplementation());
 		if (storageAttribute == null) {
 			return literal(Boolean.TRUE);
 		}
@@ -359,12 +360,12 @@ public class UniqueConstraint extends AbstractConfiguredInstance<UniqueConstrain
 	}
 
 	/**
-	 * The name of the storage column of the given storage implementation, or <code>null</code> if
-	 * the value is not stored in a single column of its owner's table.
+	 * The name of the storage column of the given storage implementation in the given table, or
+	 * <code>null</code> if the value is not stored in a single column of its owner's table.
 	 */
-	private static String storageAttribute(StorageDetail storage) {
+	private static String storageAttribute(MOClass table, StorageDetail storage) {
 		if (storage instanceof ColumnStorage) {
-			return ((ColumnStorage) storage).getStorageAttribute();
+			return ((ColumnStorage) storage).getStorageAttribute(table);
 		}
 		if (storage instanceof ForeignKeyStorage<?>) {
 			return ((ForeignKeyStorage<?>) storage).getStorageAttribute();

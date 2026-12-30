@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
+import java.util.function.UnaryOperator;
 
 import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.col.TupleFactory;
@@ -76,6 +77,23 @@ public final class ToConstraintMessage implements ValueConverter {
 	 */
 	@FrameworkInternal
 	public static ResKey maskUndiscoverable(ResKey message) {
+		return maskUndiscoverable(message, UnaryOperator.identity());
+	}
+
+	/**
+	 * Like {@link #maskUndiscoverable(ResKey)}, for a message whose other values are not known to be
+	 * visible to the current user either.
+	 * 
+	 * @param message
+	 *        The message to mask, may be <code>null</code>.
+	 * @param values
+	 *        Delivers the replacement of each argument that is neither an object, nor a nested
+	 *        message with a key, nor a collection of arguments - or the argument itself to keep it.
+	 * @return The given message, if nothing had to be masked, otherwise a copy with masked
+	 *         arguments.
+	 */
+	@FrameworkInternal
+	public static ResKey maskUndiscoverable(ResKey message, UnaryOperator<Object> values) {
 		if (message == null) {
 			return null;
 		}
@@ -87,7 +105,7 @@ public final class ToConstraintMessage implements ValueConverter {
 		boolean changed = false;
 		for (int n = 0; n < arguments.length; n++) {
 			Object argument = arguments[n];
-			masked[n] = maskArgument(argument);
+			masked[n] = maskArgument(argument, values);
 			changed |= masked[n] != argument;
 		}
 		return changed ? message.plain().asResKeyN().fill(masked) : message;
@@ -102,36 +120,37 @@ public final class ToConstraintMessage implements ValueConverter {
 	 */
 	@FrameworkInternal
 	public static List<?> maskUndiscoverable(List<?> objects) {
-		return (List<?>) maskElements(objects, objects);
+		return (List<?>) maskElements(objects, objects, UnaryOperator.identity());
 	}
 
-	private static Object maskArgument(Object argument) {
+	private static Object maskArgument(Object argument, UnaryOperator<Object> values) {
 		if (argument instanceof TLObject object) {
 			return DiscoverRight.isDiscoverable(object) ? argument : I18NConstants.MASKED_OBJECT;
 		} else if (argument instanceof ResKey nested) {
-			return maskUndiscoverable(nested);
+			return nested.hasKey() ? maskUndiscoverable(nested, values) : values.apply(nested);
 		} else if (argument instanceof Collection<?> collection) {
-			return maskElements(argument, collection);
+			return maskElements(argument, collection, values);
 		} else if (argument instanceof TupleFactory.Tuple tuple) {
 			// Rendered element-wise like a collection.
-			return maskElements(argument, Arrays.asList(TupleFactory.toArray(tuple)));
+			return maskElements(argument, Arrays.asList(TupleFactory.toArray(tuple)), values);
 		} else if (argument instanceof Object[] array) {
 			Object[] result = new Object[array.length];
 			boolean changed = false;
 			for (int n = 0; n < array.length; n++) {
-				result[n] = maskArgument(array[n]);
+				result[n] = maskArgument(array[n], values);
 				changed |= result[n] != array[n];
 			}
 			return changed ? result : argument;
 		}
-		return argument;
+		return values.apply(argument);
 	}
 
-	private static Object maskElements(Object original, Collection<?> elements) {
+	private static Object maskElements(Object original, Collection<?> elements,
+			UnaryOperator<Object> values) {
 		List<Object> result = new ArrayList<>(elements.size());
 		boolean changed = false;
 		for (Object element : elements) {
-			Object maskedElement = maskArgument(element);
+			Object maskedElement = maskArgument(element, values);
 			changed |= maskedElement != element;
 			result.add(maskedElement);
 		}

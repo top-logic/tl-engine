@@ -125,7 +125,7 @@ public class Internationalize extends GenericMethod {
 
 	@Override
 	public boolean isSideEffectFree() {
-		SearchExpression translateArg = getArguments()[1];
+		SearchExpression translateArg = getArguments()[2];
 		return translateArg instanceof Literal && !isTrue(((Literal) translateArg).getValue());
 	}
 

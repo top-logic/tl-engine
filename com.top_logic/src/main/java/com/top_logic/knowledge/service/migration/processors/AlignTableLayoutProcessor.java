@@ -255,7 +255,7 @@ public class AlignTableLayoutProcessor extends AbstractConfiguredInstance<AlignT
 	 * @param versioning
 	 *        Whether the knowledge base uses versioning.
 	 */
-	static MORepository createRepository(PooledConnection connection, SchemaConfiguration schema,
+	public static MORepository createRepository(PooledConnection connection, SchemaConfiguration schema,
 			boolean versioning) throws SQLException, ConfigurationException, DataObjectException {
 		SchemaSetup setup = SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(schema);
 		return DBTypeRepository.newRepository(connection.getSQLDialect(), setup, versioning);
@@ -264,7 +264,7 @@ public class AlignTableLayoutProcessor extends AbstractConfiguredInstance<AlignT
 	/**
 	 * The given type, if it is stored in a table of its own.
 	 */
-	static MOClass tableType(MetaObject type) {
+	public static MOClass tableType(MetaObject type) {
 		if (type == null || type.getKind() != MetaObject.Kind.item) {
 			return null;
 		}

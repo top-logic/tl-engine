@@ -6,6 +6,8 @@
 package test.com.top_logic.bpe.execution.engine;
 
 import java.util.Collection;
+import java.util.List;
+import java.util.Set;
 
 import junit.framework.Test;
 
@@ -15,12 +17,18 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
 import test.com.top_logic.util.sched.model.TaskTestUtil;
 
+import com.top_logic.base.mail.MailSenderService;
 import com.top_logic.basic.module.ModuleUtil;
+import com.top_logic.basic.thread.DryRun;
+import com.top_logic.basic.thread.DryRun.SkippedCall;
+import com.top_logic.basic.thread.ThreadLocalBinding;
+import com.top_logic.bpe.bpml.model.TlBpeBpmlFactory;
 import com.top_logic.bpe.execution.engine.BPETimeoutTask;
 import com.top_logic.bpe.execution.engine.ExecutionEngine;
 import com.top_logic.bpe.execution.model.ExecutionState;
 import com.top_logic.bpe.execution.model.ProcessExecution;
 import com.top_logic.bpe.execution.model.TlBpeExecutionFactory;
+import com.top_logic.bpe.execution.model.Token;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
@@ -97,6 +105,29 @@ public class TestExecutionEngine extends BasicTestCase {
 		} finally {
 			ModuleUtil.INSTANCE.startUp(ExecutionEngine.Module.INSTANCE);
 		}
+	}
+
+	/**
+	 * In a dry run, the process goes on, but the mail of a send task is only recorded.
+	 */
+	public void testSendTaskInDryRun() {
+		DryRun dryRun = new DryRun();
+		KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
+		try (ThreadLocalBinding<DryRun>.Handle handle = DryRun.bind(dryRun);
+				Transaction tx = kb.beginTransaction()) {
+			Token token = TlBpeExecutionFactory.getInstance().createToken();
+			token.setNode(TlBpeBpmlFactory.getInstance().createSendTask());
+			ProcessExecution execution = TlBpeExecutionFactory.getInstance().createProcessExecution();
+			execution.setExecutionState(ExecutionState.runningClassifier());
+			execution.addAllToken(token);
+			execution.setActiveTokens(Set.of(token));
+
+			ExecutionEngine.getInstance().update(execution);
+
+			assertEquals("The send task is completed.", Set.of(), Set.copyOf(execution.getActiveTokens()));
+		}
+		assertEquals(List.of(new SkippedCall(MailSenderService.SEND_OPERATION, false, List.of())),
+			dryRun.getSkippedCalls());
 	}
 
 	private static ResultType runTimeoutTask() {

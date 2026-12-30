@@ -5,15 +5,20 @@
  */
 package com.top_logic.element.meta.kbbased.storage;
 
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Label;
-import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.Ref;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.order.DisplayOrder;
@@ -21,6 +26,7 @@ import com.top_logic.dob.MOAttribute;
 import com.top_logic.dob.MetaObject;
 import com.top_logic.dob.ex.NoSuchAttributeException;
 import com.top_logic.dob.meta.MOReference;
+import com.top_logic.dob.meta.MORepository;
 import com.top_logic.dob.meta.MOStructure;
 import com.top_logic.element.config.annotation.TLStorage;
 import com.top_logic.element.meta.AttributeException;
@@ -32,17 +38,20 @@ import com.top_logic.knowledge.service.AssociationQuery;
 import com.top_logic.knowledge.service.db2.AssociationSetQuery;
 import com.top_logic.knowledge.wrap.AbstractWrapper;
 import com.top_logic.layout.form.values.edit.annotation.Options;
+import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLReference;
+import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.access.WithStorageAttribute;
 import com.top_logic.model.annotate.persistency.AllReferenceColumns;
+import com.top_logic.model.annotate.util.TLAnnotations;
 import com.top_logic.model.composite.CompositeStorage;
 import com.top_logic.model.composite.ContainerStorage;
 import com.top_logic.model.composite.SourceTable;
 import com.top_logic.model.config.annotation.TableName;
 import com.top_logic.model.export.PreloadContribution;
-import com.top_logic.model.export.SinglePreloadContribution;
+import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.model.v5.AssociationCachePreload;
 import com.top_logic.model.v5.ReferencePreload;
 import com.top_logic.util.error.TopLogicException;
@@ -72,12 +81,13 @@ public class ForeignKeyStorage<C extends ForeignKeyStorage.Config<?>> extends TL
 		/**
 		 * Table type name that defines the {@link #getStorageAttribute()}.
 		 * 
-		 * @deprecated TODO: Remove since it must be clear from the final mapping of the concrete
-		 *             types to the persistency layer.
+		 * <p>
+		 * Without a value, all tables with this column are used that store objects with the
+		 * reference.
+		 * </p>
 		 */
 		@Name(STORAGE_TYPE)
-		@Mandatory
-		@Deprecated
+		@Nullable
 		@Options(fun = TableName.AllTLObjectTables.class)
 		String getStorageType();
 
@@ -101,7 +111,12 @@ public class ForeignKeyStorage<C extends ForeignKeyStorage.Config<?>> extends TL
 
 	private String _storageAttributeName;
 
-	private AssociationSetQuery<TLObject> _incomingQuery;
+	/**
+	 * The queries for the owners of a referenced object, one for each table.
+	 * 
+	 * @see #incomingQueries()
+	 */
+	private volatile List<AssociationSetQuery<TLObject>> _incomingQueries;
 
 	/**
 	 * Creates a {@link ForeignKeyStorage} from configuration.
@@ -120,13 +135,48 @@ public class ForeignKeyStorage<C extends ForeignKeyStorage.Config<?>> extends TL
 	public void init(TLStructuredTypePart attribute) {
 		super.init(attribute);
 		_storageAttributeName = getStorageAttributeName(attribute, getConfig().getStorageAttribute());
-		_incomingQuery =
-			AssociationQuery.createQuery(attribute.getName() + "References", TLObject.class,
-				getConfig().getStorageType(), getStorageAttribute());
 	}
 
-	private String getTable() {
-		return _incomingQuery.getAssociationTypeName();
+	/**
+	 * The {@link AssociationQuery}s delivering the objects that reference a given one.
+	 * 
+	 * @implNote The queries are created on demand, because all specializations of the owner must be
+	 *           part of the model.
+	 */
+	private List<AssociationSetQuery<TLObject>> incomingQueries() {
+		List<AssociationSetQuery<TLObject>> result = _incomingQueries;
+		if (result == null) {
+			result = tables().stream().map(table -> AssociationQuery.createQuery(
+				getAttribute().getName() + "References", TLObject.class, table, getStorageAttribute())).toList();
+			_incomingQueries = result;
+		}
+		return result;
+	}
+
+	/**
+	 * The tables storing objects with a value.
+	 */
+	private Collection<String> tables() {
+		String configuredTable = getConfig().getStorageType();
+		if (configuredTable != null) {
+			return List.of(configuredTable);
+		}
+		TLStructuredType owner = getAttribute().getDefinition().getOwner();
+		if (!(owner instanceof TLClass ownerClass)) {
+			return List.of(TLAnnotations.getTable(owner));
+		}
+		MORepository repository = owner.tKnowledgeBase().getMORepository();
+		Map<String, MOStructure> tables = new TreeMap<>();
+		for (TLClass type : TLModelUtil.getReflexiveTransitiveSpecializations(List.of(ownerClass))) {
+			if (!type.isAbstract() && repository.getTypeOrNull(TLAnnotations.getTable(type)) instanceof MOStructure table
+				&& table.getAttributeOrNull(getStorageAttribute()) instanceof MOReference) {
+				tables.put(table.getName(), table);
+			}
+		}
+		// The query for a table also delivers the objects in its sub tables.
+		return tables.values().stream()
+			.filter(table -> tables.values().stream().noneMatch(other -> other != table && table.isSubtypeOf(other)))
+			.map(MOStructure::getName).toList();
 	}
 
 	private String getStorageAttributeName(TLStructuredTypePart attribute, String configuredStorageAttribute) {
@@ -228,7 +278,17 @@ public class ForeignKeyStorage<C extends ForeignKeyStorage.Config<?>> extends TL
 
 	@Override
 	public Set<? extends TLObject> getReferers(TLObject self, TLReference reference) {
-		return AbstractWrapper.resolveLinks(self, _incomingQuery);
+		TLStructuredType owner = reference.getDefinition().getOwner();
+		Set<TLObject> result = new HashSet<>();
+		for (AssociationSetQuery<TLObject> query : incomingQueries()) {
+			for (TLObject referer : AbstractWrapper.resolveLinks(self, query)) {
+				// The column may be shared with a reference of another type in the same table.
+				if (TLModelUtil.isCompatibleInstance(owner, referer)) {
+					result.add(referer);
+				}
+			}
+		}
+		return result;
 	}
 
 	/**
@@ -241,17 +301,21 @@ public class ForeignKeyStorage<C extends ForeignKeyStorage.Config<?>> extends TL
 
 	@Override
 	public ContainerStorage getContainerStorage(TLReference reference) {
-		return new SourceTable(getTable(), getStorageAttribute(), reference);
+		String table = getConfig().getStorageType();
+		return new SourceTable(table == null ? TLAnnotations.getTable(reference.getOwner()) : table,
+			getStorageAttribute(), reference);
 	}
 
 	@Override
 	public PreloadContribution getPreload() {
-		return new ReferencePreload(getTable(), getStorageAttribute());
+		return builder -> tables()
+			.forEach(table -> builder.addPreload(new ReferencePreload(table, getStorageAttribute())));
 	}
 
 	@Override
 	public PreloadContribution getReversePreload() {
-		return new SinglePreloadContribution(new AssociationCachePreload(_incomingQuery));
+		return builder -> incomingQueries()
+			.forEach(query -> builder.addPreload(new AssociationCachePreload(query)));
 	}
 
 }

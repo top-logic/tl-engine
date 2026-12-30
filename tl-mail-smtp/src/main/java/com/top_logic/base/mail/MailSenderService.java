@@ -69,6 +69,7 @@ import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.module.category.InterfacesCategory;
+import com.top_logic.basic.thread.DryRun;
 import com.top_logic.basic.time.CalendarUtil;
 import com.top_logic.basic.version.Version;
 import com.top_logic.layout.form.format.MailAddressFormat;
@@ -88,6 +89,11 @@ import com.top_logic.util.error.TopLogicException;
 @Label("Mail sender (SMTP)")
 @ServiceCategory.Of(InterfacesCategory.class)
 public final class MailSenderService extends ConfiguredManagedClass<MailSenderService.Config> implements Reloadable {
+
+	/**
+	 * Name under which a mail that is not sent in a {@link DryRun} is recorded.
+	 */
+	public static final String SEND_OPERATION = "sendMail";
 
 	private Config _config;
 
@@ -617,6 +623,12 @@ public final class MailSenderService extends ConfiguredManagedClass<MailSenderSe
      * Send a Message on the actual transport. Before sending the message 
      * {@link Message#saveChanges()} will be called.
      * 
+     * <p>
+     * In a {@link DryRun}, the message is not sent, but recorded as {@link #SEND_OPERATION} and
+     * reported as sent. The record contains neither the recipients nor the text, since the caller
+     * may have computed them without the rights of the user who sees the record.
+     * </p>
+     *
      * @param aMessage to be send
      * @param invalidAddresses 
      *        will contain all {@link Address} to which this message was not send.
@@ -627,6 +639,12 @@ public final class MailSenderService extends ConfiguredManagedClass<MailSenderSe
         if ( ! this.isActivated()) {
             throw new IllegalStateException("Mail transport is not activated! Check your configuration.");
         }
+
+		DryRun dryRun = DryRun.current();
+		if (dryRun != null) {
+			dryRun.skip(SEND_OPERATION);
+			return true;
+		}
 
         aMessage.saveChanges();  // throws MessagingException, cannot be handled with retry
 

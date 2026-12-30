@@ -8,6 +8,8 @@ package com.top_logic.ai.demo.data;
 import com.top_logic.basic.i18n.log.I18NLog;
 import com.top_logic.knowledge.wrap.currency.Currency;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLStructuredType;
+import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.instance.importer.resolver.InstanceResolver;
 
 /**
@@ -30,6 +32,11 @@ public class CurrencyResolver implements InstanceResolver {
 	@Override
 	public String buildId(TLObject obj) {
 		return ((Currency) obj).getName();
+	}
+
+	@Override
+	public TLStructuredTypePart getIdAttribute(TLStructuredType type) {
+		return type.getPart(Currency.NAME_ATTRIBUTE);
 	}
 
 }

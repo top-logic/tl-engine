@@ -147,6 +147,11 @@ public class Add extends GenericMethodWithSecurity {
 		return false;
 	}
 
+	@Override
+	public SideEffect getSideEffect() {
+		return SideEffect.DATABASE;
+	}
+
 	/**
 	 * {@link MethodBuilder} creating {@link Add}.
 	 */

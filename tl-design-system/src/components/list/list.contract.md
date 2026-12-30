@@ -82,6 +82,7 @@ bleibt am Eintrag, an seinem Auslöser oder im Inhalt seiner Vorlage, ohne dass 
 | Zwischenüberschrift, Meldung | innen `--tl-space-xs`, `--tl-space-2xs` und `--tl-space-control-x`; Abstand der Gruppen `--tl-space-xs` |
 | Eintrag | Form `--tl-radius-sm`, Lücke `--tl-space-2xs`; gezeigt `--tl-surface-interactive-hover`, gewählt `--tl-surface-selected`, gewählt und gezeigt `--tl-surface-selected-hover`, dazu die Kante (innerer Schatten `--tl-border-width-accent` an der Anfangsseite in `--tl-border-selected`) |
 | Knopf des Eintrags | mindestens `--tl-size-row` hoch, innen `--tl-space-2xs` und `--tl-space-control-x`, Lücke zwischen Avatar, Text und Metadaten `--tl-space-sm`; Ring innen (`--tl-focus-offset` nach innen) |
+| Trefffläche des Auslösers auf Finger-Geräten | `--tl-size-touch-target` (Vertrag des Buttons), am Ende der Zeile bis an den Rand des Körpers (2 × `--tl-space-2xs`), damit er nicht zur Seite rollt |
 | Eingeklappt | so breit wie ein Icon-Knopf mit Rand: `--tl-size-control` + 2 × `--tl-space-2xs`; die Beschriftung eines Befehls ist nur noch sein Name (`--tl-size-hidden`) |
 
 Typo, von außen gesetzt: Titel `.tl-type-heading-sm`, primäre Zeile `.tl-type-body`, sekundäre Zeile, Metadaten und

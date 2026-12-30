@@ -126,6 +126,10 @@
   margin-inline-end: var(--tl-space-2xs);
 }
 
+/* Auf reinen Finger-Geräten reicht die Trefffläche des Auslösers am Ende der Zeile nur bis an den Rand des Körpers: über
+   seinen eigenen Abstand und den Innenabstand des Körpers. Darüber hinaus rollte der Körper zur Seite. */
+/* @tl-touch-target: .tl-list__item > .tl-button within none calc(2 * var(--tl-space-2xs)) none none */
+
 /* Reset ohne Spezifität: die Typo-Klasse am Knopf gewinnt. */
 :where(.tl-list__main) { font: inherit; }
 

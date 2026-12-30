@@ -160,8 +160,17 @@ A change of the row object recomputes the text, its color and the tooltip togeth
 ## Groups, search, a collapsible list
 
 - `group-by` is a function of the row computing the heading of its group. The groups stand in the
-  order of their first row, so `rows` sorted by the same key gives sorted groups. Without it the
-  list is flat.
+  order of their first row, so `rows` decides their order: sort by the group first, then within the
+  group. Sorted by a name alone, the groups change places whenever another object comes first.
+  Without `group-by` the list is flat.
+
+  ```xml
+  <rows><![CDATA[all(`my.module:Task`).sort(comparator(t -> [$t.get(`my.module:Task#priority`), $t.get(`my.module:Task#name`)]))]]></rows>
+  <group-by>t -&gt; $t.get(`my.module:Task#priority`)</group-by>
+  ```
+
+  An enumeration that is not ordered sorts by its labels; for an order of your own, sort by the
+  position in a list of the classifiers (`elementIndex`), as *Status list* of the demo does.
 - `search` (default on) shows a search field filtering the entries by the text of their lines, in
   the browser.
 - `title` and `empty-text` name the list and its empty state.

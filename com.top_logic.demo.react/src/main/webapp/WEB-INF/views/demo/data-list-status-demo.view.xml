@@ -12,7 +12,9 @@
 	The switch "Group by category" above the list is an input of the list, which its functions get
 	after the row: while it is off, the tickets are grouped by their status and the second line shows
 	the category; while it is on, they are grouped by their category and the second line shows the
-	key. The rows are the same in both modes, so the selected ticket stays selected. The search finds
+	key. The groups stand in the order of their first rows, so the rows are sorted by the group before
+	the name: by the course of the status, or by the category with the tickets without one at the end.
+	The tickets are the same in both modes, so the selected ticket stays selected. The search finds
 	what the lines show at the moment: "bug" while the switch is off, "dark-mode" while it is on.
 	
 	The list is the selector of an <adaptive-detail>. Its detail is the selected ticket: the same pill on
@@ -75,8 +77,15 @@
 						</inputs>
 						<rows><![CDATA[byCategory -> all(`demo.tickets:Ticket`)
 		.sort(comparator(t -> {
-			name = $t.get(`demo.tickets:Ticket#name`);
-			if(isEmpty($name), '', $name.toLowerCase())
+			lower = text -> if(isEmpty($text), '', $text.toLowerCase());
+			name = $lower($t.get(`demo.tickets:Ticket#name`));
+			if($byCategory == true, {
+				category = $t.get(`demo.tickets:Ticket#category`);
+				[if(isEmpty($category), 1, 0), $lower($category), $name]
+			}, {
+				order = [`demo.tickets:TicketStatus#open`, `demo.tickets:TicketStatus#inProgress`, `demo.tickets:TicketStatus#closed`];
+				[$order.elementIndex($t.get(`demo.tickets:Ticket#status`)), $name]
+			})
 		}))]]></rows>
 						<group-by><![CDATA[t -> byCategory -> if($byCategory == true, {
 		category = $t.get(`demo.tickets:Ticket#category`);

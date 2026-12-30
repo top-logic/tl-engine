@@ -1,4 +1,4 @@
-// Die Höhe der Liste (`<data-list>`): sie füllt (tl-fill), was ihr Behälter übrig lässt, und rollt in sich; Kopf,
+// Höhe und Rollen der Liste (`<data-list>`): sie füllt (tl-fill), was ihr Behälter übrig lässt, und rollt in sich; Kopf,
 // Befehle und Suche bleiben stehen. Gemessen im Browser an list.spec.html, dessen erste Liste vielfach verlängert in
 // den geprüften Behälter gestellt wird.
 import { test, before, after } from 'node:test';
@@ -79,4 +79,26 @@ test('ohne tl-fill, in einem Fließbereich, ist die Liste so hoch wie ihre Eintr
   const m = await messen('<div class="tl-stack tl-stack--column" id="umgebung"><div id="hier"></div></div>', { fuellt: false });
   assert.equal(m.koerperRollt, false);
   assert.ok(m.liste > 1000, String(m.liste));
+});
+
+test('auf Finger-Geräten rollt die Liste nicht zur Seite: die Trefffläche des Auslösers bleibt im Körper', async () => {
+  await browser.emulateTouch(true);
+  try {
+    for (const density of ['normal', 'compact']) {
+      for (const dir of ['ltr', 'rtl']) {
+        await browser.goto(origin + '/src/components/list/list.spec.html');
+        const koerper = await browser.evaluate(`(() => {
+          document.documentElement.dataset.tlDensity = '${density}';
+          document.documentElement.dir = '${dir}';
+          return [...document.querySelectorAll('.tl-list__body')]
+            .filter((e) => e.clientWidth > 0 && e.querySelector('.tl-list__item > .tl-button'))
+            .map((e) => ({ inhalt: e.scrollWidth, sichtbar: e.clientWidth }));
+        })()`);
+        assert.ok(koerper.length > 0, 'das Specimen zeigt Listen mit Auslöser');
+        assert.deepEqual(koerper.filter((k) => k.inhalt > k.sichtbar), [], `${density}, ${dir}`);
+      }
+    }
+  } finally {
+    await browser.emulateTouch(false);
+  }
 });

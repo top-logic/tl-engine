@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<view>
+	<channels>
+		<channel name="navPath"/>
+	</channels>
+	<tile-stack
+		initial="route-order-frame.view.xml"
+		path="navPath"
+	>
+		<frame id="person"
+			route="person/:person"
+			view="route-order-frame.view.xml"
+		>
+			<frame-ref frame="person"/>
+		</frame>
+	</tile-stack>
+</view>

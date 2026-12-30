@@ -53,6 +53,21 @@ export function childrenOf(item: SidebarItemData): SidebarItemData[] {
   return item.type === 'group' || item.type === 'section' ? item.children : [];
 }
 
+/** The expansion state of every group in the given items, at any depth, by the ID of the group. */
+export function groupExpansion(items: SidebarItemData[]): Map<string, boolean> {
+  const result = new Map<string, boolean>();
+  const collect = (list: SidebarItemData[]) => {
+    for (const item of list) {
+      if (item.type === 'group') {
+        result.set(item.id, item.expanded);
+      }
+      collect(childrenOf(item));
+    }
+  };
+  collect(items);
+  return result;
+}
+
 /** The command item with the given ID, wherever it stands in the given items. */
 export function findCommandItem(items: SidebarItemData[], id: string): CommandItemInfo | undefined {
   for (const item of items) {

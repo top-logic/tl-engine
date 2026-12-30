@@ -1031,6 +1031,22 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	}
 
 	/**
+	 * Creates the content this control displays, where it creates it lazily and has not done so yet.
+	 *
+	 * <p>
+	 * A container that creates its content no earlier than when it is written implements this and
+	 * calls it from {@link #onBeforeWrite()}. The {@link RouteManager} needs the content before: a URL
+	 * is read in display order, and what the content displays stands in front of whatever follows
+	 * the container, see {@link RouteManager#setContentCreator(java.util.function.Predicate)}.
+	 * </p>
+	 *
+	 * @return Whether the display of this control has changed.
+	 */
+	public boolean createDisplayedContent() {
+		return false;
+	}
+
+	/**
 	 * Hook called before the control is rendered.
 	 *
 	 * <p>

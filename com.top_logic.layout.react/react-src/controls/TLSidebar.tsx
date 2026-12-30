@@ -6,7 +6,7 @@ import {
 import type { TLCellProps } from 'tl-react-bridge';
 import { Menu, MenuItem, MenuHeader, MenuSeparator, menuItemClassName } from 'tl-react-bridge';
 
-import { childrenOf, drawnItems, findCommandItem, flyoutEntries, hasDividerBefore } from './sidebarItems';
+import { childrenOf, drawnItems, findCommandItem, flyoutEntries, groupExpansion, hasDividerBefore } from './sidebarItems';
 import type {
   NavItem, CommandItemInfo, GroupItemInfo, SectionItemInfo, SidebarItemData,
 } from './sidebarItems';
@@ -398,20 +398,19 @@ const TLSidebar: React.FC<TLCellProps> = ({ controlId }) => {
   // back to the hamburger it came from.
   useFocusTrap(drawerVisible, drawerRef, 'first');
 
-  // Lift group expanded state into parent.
-  const [groupStates, setGroupStates] = useState<Map<string, boolean>>(() => {
-    const map = new Map<string, boolean>();
-    const init = (list: SidebarItemData[]) => {
-      for (const item of list) {
-        if (item.type === 'group') {
-          map.set(item.id, item.expanded);
-        }
-        init(childrenOf(item));
-      }
-    };
-    init(items);
-    return map;
-  });
+  // The expansion of the groups: a click applies at once, and a change the server sends - it expands the groups around
+  // the entry it selects - is taken over. Only a change: items sent for another reason, e.g. a badge, while a click is
+  // on its way to the server do not undo that click.
+  const receivedStates = useMemo(() => groupExpansion(items), [items]);
+  const [knownStates, setKnownStates] = useState(receivedStates);
+  const [groupStates, setGroupStates] = useState(receivedStates);
+  if (receivedStates !== knownStates) {
+    const changed = [...receivedStates].filter(([id, expanded]) => knownStates.get(id) !== expanded);
+    setKnownStates(receivedStates);
+    if (changed.length > 0) {
+      setGroupStates(prev => new Map([...prev, ...changed]));
+    }
+  }
 
   const handleToggleGroup = useCallback((itemId: string) => {
     setGroupStates(prev => {

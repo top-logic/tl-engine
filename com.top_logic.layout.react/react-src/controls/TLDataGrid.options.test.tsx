@@ -190,6 +190,13 @@ describe('a grid with rows', () => {
     expect(all('.tl-data-grid__row-header')).toHaveLength(0);
   });
 
+  it('holds the label and the count of a row together in the title that stays in view', () => {
+    withRows();
+    expect(all('.tl-data-grid__row-header').map((header) => header.children.length)).toEqual([1, 1]);
+    expect(all('.tl-data-grid__row-header > .tl-data-grid__row-title').map((title) =>
+      Array.from(title.children).map((child) => child.textContent))).toEqual([['R', '2'], ['S', '2']]);
+  });
+
   it('has only the track of the rest without a column', () => {
     mountGrid({ columns: [], rows: [{ key: 'r', label: 'R', count: 0, cells: [] }] });
     expect(template()).toBe(REST);

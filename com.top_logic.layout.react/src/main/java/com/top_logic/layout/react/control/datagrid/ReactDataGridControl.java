@@ -141,7 +141,8 @@ import de.haumacher.msgbuf.data.DataObject;
  * object. Where the grid has a {@link #setReorder(Reorder) reorder function}, it then receives the
  * cell's objects in their new order, the dropped objects placed where they were dropped; a drop
  * within the cell the objects are already in is applied by the reorder function alone, and is not
- * accepted without one.
+ * accepted without one. The client moves a card by Alt and an arrow key as well, with the same command
+ * a drop sends: up and down also into the cell of the previous or next row.
  * </p>
  *
  * <p>

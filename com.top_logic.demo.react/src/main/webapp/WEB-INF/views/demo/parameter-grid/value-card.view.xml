@@ -5,7 +5,7 @@
 	in another one.
 	
 	The channel "text" holds the entered text and follows the stored one; an entered text is stored at
-	once when the field is left or Enter is pressed.
+	once when the field is left or Enter is pressed. The hidden label names the field by its column.
 -->
 <view>
 	<channels>
@@ -21,14 +21,13 @@
 	>
 		<case test="$parameterValue.get(`demo.parameters:ParameterValue#column`).get(`demo.parameters:ParameterColumn#editable`)">
 			<value-input
+				inputs="parameterValue"
+				label-expr="$parameterValue.get(`demo.parameters:ParameterValue#column`)"
 				label-position="hide-label"
+				observed-types="demo.parameters:ParameterColumn"
 				submit-on="change"
 				value="text"
 			>
-				<label>
-					<en>Value</en>
-					<de>Wert</de>
-				</label>
 				<on-submit>
 					<with-transaction>
 						<execute-script function="$parameterValue.set(`demo.parameters:ParameterValue#text`, $value)">

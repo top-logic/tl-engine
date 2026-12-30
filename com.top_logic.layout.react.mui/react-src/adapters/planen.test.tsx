@@ -1497,6 +1497,156 @@ describe('the data grid (spec §5: tl-data-grid)', () => {
       expect(live().textContent).toBe('Moved to Spalte B, Zeile R1, position 1 of 1.');
     });
 
+    it('moves a card at the end of its cell into the next row by Alt + arrow down, before its first card', async () => {
+      const sent = mountAdapter(TLDataGrid, rowState({ R1: [['a1', 'a2'], ['b1']], R2: [['c1', 'c2'], []] }));
+      await settle();
+
+      await altArrow('a1', 'ArrowDown');
+      await altArrow('a2', 'ArrowDown');
+      await altArrow('b1', 'ArrowDown');
+
+      expect(sentOf(sent, CMD_DROP)).toEqual([
+        // Among the cards of a cell first.
+        [CMD_DROP, { source: CONTROL_ID, keys: ['a1'], selection: false, targetKey: 'a2', zone: 'lower' }],
+        [CMD_DROP, { source: CONTROL_ID, keys: ['a2'], selection: false, targetKey: 'c1', zone: 'upper' }],
+        [CMD_DROP, { source: CONTROL_ID, keys: ['b1'], selection: false, targetKey: 'R2-B', zone: 'none' }],
+      ]);
+    });
+
+    it('moves a card at the start of its cell into the previous row by Alt + arrow up, to its end', async () => {
+      const sent = mountAdapter(TLDataGrid, rowState({ R1: [['a1', 'a2'], []], R2: [['c1', 'c2'], ['d1']] }));
+      await settle();
+
+      await altArrow('c2', 'ArrowUp');
+      await altArrow('c1', 'ArrowUp');
+      await altArrow('d1', 'ArrowUp');
+
+      expect(sentOf(sent, CMD_DROP)).toEqual([
+        [CMD_DROP, { source: CONTROL_ID, keys: ['c2'], selection: false, targetKey: 'c1', zone: 'upper' }],
+        [CMD_DROP, { source: CONTROL_ID, keys: ['c1'], selection: false, targetKey: 'R1-A', zone: 'none' }],
+        [CMD_DROP, { source: CONTROL_ID, keys: ['d1'], selection: false, targetKey: 'R1-B', zone: 'none' }],
+      ]);
+    });
+
+    it('moves a card always into the other row by Alt + arrow up and down where its cell does not reorder', async () => {
+      const sent = mountAdapter(TLDataGrid,
+        rowState({ R1: [['a1', 'a2'], []], R2: [['c1', 'c2'], []] }, { reorder: false }));
+      await settle();
+
+      await altArrow('a1', 'ArrowDown');
+      await altArrow('c2', 'ArrowUp');
+
+      expect(sentOf(sent, CMD_DROP)).toEqual([
+        [CMD_DROP, { source: CONTROL_ID, keys: ['a1'], selection: false, targetKey: 'R2-A', zone: 'none' }],
+        [CMD_DROP, { source: CONTROL_ID, keys: ['c2'], selection: false, targetKey: 'R1-A', zone: 'none' }],
+      ]);
+    });
+
+    it('moves no card past the first and the last row, and keeps its focus', async () => {
+      const sent = mountAdapter(TLDataGrid, rowState({ R1: [['a1'], []], R2: [['c1'], []] }));
+      await settle();
+
+      await altArrow('a1', 'ArrowUp');
+      expect(document.activeElement).toBe(cardOf('a1'));
+      await altArrow('c1', 'ArrowDown');
+      expect(document.activeElement).toBe(cardOf('c1'));
+
+      expect(sentOf(sent, CMD_DROP)).toEqual([]);
+    });
+
+    it('takes the selected cards of the cell along into the next row', async () => {
+      const sent = mountAdapter(TLDataGrid, rowState({ R1: [['a1', 'a2', 'a3'], ['b1']], R2: [['c1'], []] },
+        { multiSelect: true, selected: ['a2', 'a3', 'b1'] }));
+      await settle();
+
+      await altArrow('a2', 'ArrowDown');
+
+      expect(sentOf(sent, CMD_DROP)).toEqual([
+        [CMD_DROP, { source: CONTROL_ID, keys: ['a2', 'a3'], selection: false, targetKey: 'c1', zone: 'upper' }],
+      ]);
+    });
+
+    it('gives a card moved into another row the focus and announces its place', async () => {
+      clearI18NCache();
+      mountAdapter(TLDataGrid, rowState({ R1: [['a1'], []], R2: [['c1'], []] }));
+      englishTexts({ 'js.dataGrid.moved': MOVED });
+      await settle();
+
+      await altArrow('a1', 'ArrowDown');
+      patchState({ rows: rowState({ R1: [[], []], R2: [['a1', 'c1'], []] }).rows });
+      await settle();
+
+      expect(cardOf('a1').closest('.tl-data-grid__cell')).toBe(cellElements(rowElements()[1])[0]);
+      expect(document.activeElement).toBe(cardOf('a1'));
+      expect(live().textContent).toBe('Moved to Spalte A, Zeile R2, position 1 of 2.');
+    });
+
+    /** Drags the card a1 from the first cell onto the cell below and shows it there. */
+    async function dropBelow() {
+      const data = await startDrag('a1');
+      const target = listOf(cellElements(rowElements()[1])[0]);
+      dragAt('dragOver', target, 10, data);
+      dragAt('drop', target, 10, data);
+      await settle();
+    }
+
+    const showBelow = async () => {
+      patchState({ rows: rowState({ R1: [[], []], R2: [['a1'], ['b1']] }).rows });
+      await settle();
+    };
+
+    it.each([
+      ['the card', () => cardOf('a1')],
+      ['an element in the card', () => screen.getByRole('button', { name: 'Details a1' })],
+    ])('gives a dropped card the focus where %s had it, and announces nothing', async (_name, focused) => {
+      clearI18NCache();
+      mountAdapter(TLDataGrid, rowState({ R1: [['a1'], []], R2: [[], ['b1']] }));
+      englishTexts({ 'js.dataGrid.moved': MOVED });
+      await settle();
+      focused().focus();
+
+      await dropBelow();
+      await showBelow();
+
+      expect(cardOf('a1').closest('.tl-data-grid__cell')).toBe(cellElements(rowElements()[1])[0]);
+      expect(document.activeElement).toBe(cardOf('a1'));
+      expect(live().textContent).toBe('');
+    });
+
+    it('leaves the focus on another card, also where the user goes there after the drop', async () => {
+      mountAdapter(TLDataGrid, rowState({ R1: [['a1'], []], R2: [[], ['b1']] }));
+      await settle();
+      cardOf('b1').focus();
+      await dropBelow();
+      await showBelow();
+      expect(document.activeElement).toBe(cardOf('b1'));
+
+      patchState({ rows: rowState({ R1: [['a1'], []], R2: [[], ['b1']] }).rows });
+      await settle();
+      cardOf('a1').focus();
+      await dropBelow();
+      cardOf('b1').focus();
+      await showBelow();
+      expect(document.activeElement).toBe(cardOf('b1'));
+    });
+
+    it('keeps the focus on an element in a card dropped at another place of its cell', async () => {
+      mountAdapter(TLDataGrid, rowState({ R1: [['a1', 'a2'], []], R2: [[], []] }));
+      await settle();
+      layOut(['a1', 'a2']);
+      const button = screen.getByRole('button', { name: 'Details a1' });
+      button.focus();
+      const data = await startDrag('a1');
+      dragAt('dragOver', cardOf('a2'), 88, data);
+      dragAt('drop', cardOf('a2'), 88, data);
+      await settle();
+
+      patchState({ rows: rowState({ R1: [['a2', 'a1'], []], R2: [[], []] }).rows });
+      await settle();
+
+      expect(document.activeElement).toBe(button);
+    });
+
     it('drags the selected cards of all cells in display order: the rows from top to bottom', async () => {
       mountAdapter(TLDataGrid,
         rowState({ R1: [[], ['a1']], R2: [['b1'], []] }, { multiSelect: true, selected: ['a1', 'b1'] }));

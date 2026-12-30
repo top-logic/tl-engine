@@ -39,12 +39,12 @@ Bild passen will, liest die Tokens.
 | `Tab` | je Zelle ein Halt: die Karten-Liste (`useRovingFocus`) |
 | Pfeil hoch, runter | vorige, nächste Karte der Zelle |
 | `Enter`, Leertaste | wählt die Karte wie ein Klick (`selectCard`); mit Strg/Cmd bzw. Umschalt wie beim Klick; an einer gesperrten nichts |
-| Alt+Pfeil hoch, runter | verschiebt die Karte (mit den gewählten der Zelle, wenn sie gewählt ist) eine Stelle früher bzw. später; nur mit `dragEnabled` und `reorder` |
+| Alt+Pfeil hoch, runter | verschiebt die Karte (mit den gewählten der Zelle, wenn sie gewählt ist) mit `reorder` eine Stelle früher bzw. später; an der ersten bzw. letzten Stelle, ohne `reorder` von jeder, in die Zelle derselben Spalte in der vorigen Zeile (ans Ende) bzw. der nächsten (an den Anfang; ohne `reorder` auf die Zelle als Ganzes); nur mit `dragEnabled` |
 | Alt+Pfeil links, rechts | verschiebt sie in die Nachbarzelle ihrer Zeile an dieselbe Stelle, gibt es sie dort nicht, ans Ende; nur mit `dragEnabled` |
 
 Nach dem Verschieben hat die Karte den Fokus, und `tl-data-grid__live` sagt ihre neue Lage an (Spalte, mit Zeilen auch
-die Zeile, Position). Lehnt
-der Server ab, kommt seine Warnung wie beim Ziehen, und der Fokus bleibt.
+die Zeile, Position). Lehnt der Server ab, kommt seine Warnung wie beim Ziehen, und der Fokus bleibt. Auch eine mit dem
+Zeiger abgelegte Karte hat an ihrem neuen Platz den Fokus, wenn er vorher auf ihr oder in ihr lag; angesagt wird das nicht.
 
 Eine Karte, die den Tastaturfokus bekommt (Pfeiltasten, `Tab`, nach dem Verschieben), rollt an den nächsten Rand
 jedes Rollbereichs um sie (`scrollIntoView`, `nearest`); `scroll-padding` `--tl-space-xs` an `tl-data-grid`,
@@ -76,12 +76,13 @@ nicht und beginnt kein Ziehen.
 | `tl-data-grid__rows` | mit Zeilen das einzige Kind der Wurzel neben der Ansage: Spaltenköpfe und Zeilen untereinander im Abstand `--tl-space-md`; rollt als Ganzes. Ihr Raster gibt allen Zeilen die Spalten vor, siehe unten |
 | `tl-data-grid__column` | eine Spalte ohne Zeilen, `section`; Breite von `--tl-size-12` bis `--tl-size-13` |
 | `tl-data-grid__column--fixed` | an einer Spalte ohne Zeilen mit eigener Breite: genau `width` (inline gesetzt, ein Datenwert) |
-| `tl-data-grid__column--content` | an einer Spalte ohne Zeilen bei `content`: so breit wie ihr Inhalt |
+| `tl-data-grid__column--content` | an einer Spalte ohne Zeilen bei `content`: so breit wie ihr Inhalt; ihre Karten-Liste hält links und rechts den Platz des Rollbalkens frei (`scrollbar-gutter: stable both-edges`) |
 | `tl-data-grid__heads` | mit Zeilen: die Spaltenköpfe, einmal oben, in den Spalten des gemeinsamen Rasters (`subgrid`); fehlt ohne Spaltenköpfe |
 | `tl-data-grid__header` | der Kopf der Spalte: Beschriftung und Zähler, `tl-type-body-strong` |
 | `tl-data-grid__row` | eine Zeile, `section`: ihr Kopf und darunter ihre Zellen, in den Spalten des gemeinsamen Rasters (`subgrid`) |
 | `tl-data-grid__cells` | die Zellen einer Zeile, in denselben Spalten wie die Spaltenköpfe |
-| `tl-data-grid__row-header` | der Kopf der Zeile über alle Spalten: Beschriftung und Zähler, `tl-type-body-strong` |
+| `tl-data-grid__row-header` | der Kopf der Zeile über alle Spalten mit der Linie unten, `tl-type-body-strong`; sein einziges Kind ist `tl-data-grid__row-title` |
+| `tl-data-grid__row-title` | Beschriftung und Zähler der Zeile; bleiben beim waagerechten Rollen am linken Rand stehen (`position: sticky`), während Kopf und Linie mit der Zeile rollen. Die Köpfe der Spalten rollen mit ihren Spalten |
 | `tl-data-grid__cell` | eine Zelle: die Mulde der Spalte in der Zeile; leer mindestens `--tl-size-control` hoch |
 | `tl-data-grid__label` | die Beschriftung; endet mit Ellipse |
 | `tl-data-grid__cards` | die Karten-Liste; rollt ohne Zeilen senkrecht, in einer Zelle wächst sie mit |

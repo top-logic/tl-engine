@@ -620,6 +620,13 @@ public class DataGridElement implements UIElement {
 		 * display that accepts the drag's kind.
 		 *
 		 * <p>
+		 * Alt and an arrow key move the focused card in the same way: left and right into the
+		 * neighbouring cell of its row; up and down among the cards of its cell, if the grid
+		 * {@link #getOnReorder() reorders} them, and from there into the cell of the previous or next
+		 * row.
+		 * </p>
+		 *
+		 * <p>
 		 * Unset (default) leaves the cards undraggable.
 		 * </p>
 		 */

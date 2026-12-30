@@ -8,8 +8,8 @@
 	content (column-sizing="content"): "Description" in the demo data. The columns stand on top of each
 	other in all rows.
 	
-	The card of a value can be dragged into an empty cell of its column, or moved there with Alt and an
-	arrow key: the value then belongs to the parameter of that row.
+	The card of a value can be dragged into an empty cell of its column, or moved to the row above or
+	below with Alt and the up or down key: the value then belongs to the parameter of that row.
 -->
 <view>
 	<channels>

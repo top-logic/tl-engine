@@ -353,9 +353,9 @@ The demo is `com.top_logic.demo.react`'s `WEB-INF/views/demo/repeater-demo.view.
 	<column-width>$column.get(`demo.parameters:ParameterColumn#width`)</column-width>
 ```
 
-The widths are computed again whenever the grid is: when an input takes a new value, and when an object of the `observed-types` changes - name the type a width is read from there. In a grid with rows, the columns stand on top of each other in all rows, whatever decides their width. Columns that do not fit scroll horizontally. A card dragged or moved with the keyboard, a dropped file and the [headless projection](doc:view-layer/headless-interface), which names the columns and rows and counts their cards, are the same with and without headers.
+The widths are computed again whenever the grid is: when an input takes a new value, and when an object of the `observed-types` changes - name the type a width is read from there. In a grid with rows, the columns stand on top of each other in all rows, whatever decides their width. Columns that do not fit scroll horizontally; the label of a row stays at the left edge then, so it is always visible which row a card belongs to. A card dragged or moved with the keyboard, a dropped file and the [headless projection](doc:view-layer/headless-interface), which names the columns and rows and counts their cards, are the same with and without headers.
 
-A card with an input stores the value itself: a `<value-input submit-on="change">` whose `on-submit` sets the attribute, bound to a channel [initialized](doc:view-layer/channels#a-writable-channel-initialized-from-other-channels-init) from the object. The demo is `com.top_logic.demo.react`'s `WEB-INF/views/demo/parameter-grid-demo.view.xml` (nav item "Parameter grid") with its views in `demo/parameter-grid/`.
+A card with an input stores the value itself: a `<value-input submit-on="change">` whose `on-submit` sets the attribute, bound to a channel [initialized](doc:view-layer/channels#a-writable-channel-initialized-from-other-channels-init) from the object. Its hidden label (`label-position="hide-label"`) names the input for a screen reader; `label-expr` computes it from the object, e.g. as the name of the column. The demo is `com.top_logic.demo.react`'s `WEB-INF/views/demo/parameter-grid-demo.view.xml` (nav item "Parameter grid") with its views in `demo/parameter-grid/`.
 
 A row or column the grid does not show - one `rows` / `columns` does not compute, or an empty one left out - has no cell to drop into. In a grid whose drops set the row and column value of an object, compute the rows and columns as the values an object can take, not only the values the objects already have, and do not leave out empty ones: otherwise no object can be moved to a value no object has yet. The rows of tickets by their category, a free-text attribute, are the categories offered for new tickets plus any other category a ticket has:
 
@@ -381,6 +381,15 @@ The `<card>` content is instantiated per object with the object on `element-chan
 - a drop on another cell (or from another control) runs the matching `<drop>` chain first and, once that chain has run to its end (not after an abort), `on-reorder` with the new order of the target cell - so the card lands where it was dropped.
 
 With `on-reorder`, the client draws an insertion line before or after the card under the pointer, or at the end of the cell; without it, a drop is made on the cell as a whole.
+
+**Moving a card by the keyboard.** Alt + arrow on the focused card makes the drop a drag would make, with the same rules, the same refusal and the same order of execution; it needs a `<drag>` whose kind the grid accepts itself. A selected card takes the other selected cards of its cell along.
+
+| Keys | Moves the card |
+|---|---|
+| Alt + Left / Right | into the neighbouring cell of its row, to the same place or the end |
+| Alt + Up / Down | with `on-reorder` one place up or down in its cell; from the first or last place, and without `on-reorder` from any, into the cell of its column in the previous row (at its end) or the next row (at its start). Without `on-reorder`, the drop is made on the cell as a whole |
+
+The moved card has the focus at its new place, and its column, row and position are announced. The arrow keys without Alt move the focus among the cards of one cell; `Tab` leads to the next cell.
 
 The shared server half of the drop protocol (wire names, resolving the dragged objects, probe verdicts, recording) is `com.top_logic.layout.react.control.dnd.DropSupport`, used by `TableViewControl` and `ReactDataGridControl` alike; the refusal hint of both clients is `react-src/controls/DropHint.tsx`.
 

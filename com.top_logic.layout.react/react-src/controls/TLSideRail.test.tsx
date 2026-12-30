@@ -13,7 +13,7 @@ vi.mock('../bridge/sse-client', async (importOriginal) => ({
 
 // The bridge first, as the page loads it.
 import { MOUNT_ATTRIBUTE, findMountPoint, mount, unmount } from '../bridge/tl-react-bridge';
-import { React, register, registerPart } from 'tl-react-bridge';
+import { React, keyboardEntryProps, register, registerPart } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import TLSideRail, { ARG_DRAWER, ARG_NAME, ARG_WIDTH, CMD_SET_DRAWER, CMD_SET_WIDTH, CMD_SHOW_SECTION } from './TLSideRail';
 import TLSideRailSections, { CMD_TOGGLE_SECTION } from './TLSideRailSections';
@@ -75,6 +75,9 @@ beforeAll(() => {
   register('TLSideRailSections', TLSideRailSections);
   register('TLDrawer', TLDrawer);
   register('TestContent', Content);
+  register('TestList', ({ controlId }) => (
+    <div id={controlId}><button type="button">New</button><ul tabIndex={0} {...keyboardEntryProps()} /></div>
+  ));
 });
 
 afterEach(() => {
@@ -255,6 +258,17 @@ describe('the column', () => {
 
     await vi.waitFor(() => expect(document.activeElement).toBe(headers()[0]));
     expect(headers().map((header) => header.textContent!.trim())).toEqual(['Sources']);
+  });
+
+  it('gives the focus to the list of a section without a header where the keyboard enters it', async () => {
+    await mountRail();
+    act(() => column()!.querySelector<HTMLButtonElement>('.tl-side-rail__header')!.focus());
+
+    const shown = sections(true, { tasks: { hidden: true }, sources: { headless: true, expanded: true } });
+    shown[1].content = { controlId: 'list', module: 'TestList', state: {} };
+    patch(BODY_ID, { sections: shown });
+
+    await vi.waitFor(() => expect(document.activeElement).toBe(document.querySelector('#list ul')));
   });
 
   it('asks the server to toggle a section on a click on its header', async () => {

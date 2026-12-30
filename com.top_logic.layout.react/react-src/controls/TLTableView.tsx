@@ -1,5 +1,5 @@
-import { BACKGROUND_COMMAND, BACKGROUND_REPORT, React, isCommandKeyHeld, useTLState, useTLCommand, registerPendingFlush, unregisterPendingFlush, TLChild, useI18N, KeyboardScopeProvider, useKeyboardBinding, writeDragPayload, runningDrag, onDragEnd, afterDragImage, readDragPayload, dragKindAccepted, dragModes, DROP_MODE_ORDERED, flatZoneSplit, treeZoneSplit, dropItemAt, dropZoneAt, startPointerDrag, useFill, useFlowRegion, rootClassName, stateAttr, tokenPx, useTokenPx, useListReorder, reorderState, usePendingValue, usePopover, ThemeIcon, tooltipProps, TOOLTIP_WHEN_CLIPPED, createPortal, isEditorTarget, useFocusAfterRemove, usePart, StateBadge, ICON_SORT_ASC, ICON_SORT_DESC, ICON_FILTER, ICON_GROUP, ICON_SAVE, ICON_CONFIRM, ICON_CANCEL, ICON_TRANSFER, useDisplayClass, separatorMove, separatorStep, movedSize, isInteractiveTarget, isOperableTarget, useTableViewPreferences, isCompositionKey, scrollingAncestor, useFocusEntry, useChoiceReplacesSelector, answeredEventsDelivered, nextFocusable } from 'tl-react-bridge';
-import { ButtonDefaults, TLControlContext, isContextMenuKey, useMenuTarget, REPORTS_CONTEXT_MENU, MENU_TARGET_STATE } from 'tl-react-bridge';
+import { BACKGROUND_COMMAND, BACKGROUND_REPORT, React, isCommandKeyHeld, useTLState, useTLCommand, registerPendingFlush, unregisterPendingFlush, TLChild, useI18N, KeyboardScopeProvider, useKeyboardBinding, writeDragPayload, runningDrag, onDragEnd, afterDragImage, readDragPayload, dragKindAccepted, dragModes, DROP_MODE_ORDERED, flatZoneSplit, treeZoneSplit, dropItemAt, dropZoneAt, startPointerDrag, useFill, useFlowRegion, rootClassName, stateAttr, tokenPx, useTokenPx, useListReorder, reorderState, usePendingValue, usePopover, ThemeIcon, tooltipProps, TOOLTIP_WHEN_CLIPPED, createPortal, isEditorTarget, useFocusAfterRemove, usePart, StateBadge, ICON_SORT_ASC, ICON_SORT_DESC, ICON_FILTER, ICON_GROUP, ICON_SAVE, ICON_CONFIRM, ICON_CANCEL, ICON_TRANSFER, useDisplayClass, separatorMove, separatorStep, movedSize, isInteractiveTarget, isLinkTarget, isOperableTarget, FieldLabelContext, useTableViewPreferences, isCompositionKey, scrollingAncestor, useFocusEntry, useChoiceReplacesSelector, answeredEventsDelivered, nextFocusable } from 'tl-react-bridge';
+import { ButtonDefaults, TLControlContext, isContextMenuKey, keyboardEntryProps, useMenuTarget, REPORTS_CONTEXT_MENU, MENU_TARGET_STATE } from 'tl-react-bridge';
 import { FOCUSABLE_SELECTOR, editableInRow, focusTargetInRow, tabStopsInRow } from './tableRowFocus';
 import type { FileDropPlace, TLCellProps, TLDropZone, TLRunningDrag } from 'tl-react-bridge';
 import { DropHint, DROP_MARKER_STATE, NO_DRAG_IMAGE, useFileDrop } from 'tl-react-bridge';
@@ -9,6 +9,7 @@ import type { HintAnchor, DropVerdict } from 'tl-react-bridge';
 import { Menu, MenuItem } from 'tl-react-bridge';
 import { SearchField } from './SearchField';
 import { useKeepFocus } from './barFocus';
+import { useRevealOnDisplay } from './revealSelected';
 import { chipFocusTargets } from './chip/chipFocus';
 import { TableViewButton } from './table/TableViewOptions';
 import { FilterPresets } from './table/FilterPresets';
@@ -764,6 +765,34 @@ const measureColumnContentWidth = (root: HTMLElement, columnName: string): numbe
  */
 const FILTER_CHIP_ATTR = 'data-tl-filter-chip';
 
+/** The id of the element holding the label of the given column of the table with the given id. */
+function columnLabelId(tableId: string, column: string): string {
+  return `${tableId}-column-${encodeURIComponent(column)}`;
+}
+
+/** A label association that has no `label` element to connect to the input. */
+const NO_LABEL_ELEMENT = () => {};
+
+/**
+ * The content of a cell, or nothing for a column the row has no control for yet. An input that is the
+ * content - e.g. the read-only box of a yes/no value, which has no text of its own - is named by the
+ * label of the column.
+ */
+function CellContent({ control, labelId }: { control: unknown; labelId: string }) {
+  const contentId = (control as { controlId?: string } | undefined)?.controlId;
+  const label = React.useMemo(
+    () => (contentId === undefined ? null : { controlId: contentId, labelId, setInputId: NO_LABEL_ELEMENT }),
+    [contentId, labelId]);
+  if (!control) {
+    return null;
+  }
+  return (
+    <FieldLabelContext.Provider value={label}>
+      <TLChild control={control} />
+    </FieldLabelContext.Provider>
+  );
+}
+
 /**
  * React table component with virtual scrolling, server-driven cell controls,
  * multi-selection with checkbox column, and column resize.
@@ -827,6 +856,8 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   const rows = (state.rows as RowState[]) ?? [];
   /** The first row of the window the body showed last, unlike the start of the rows sent. */
   const scrollStart = (state.scrollStart as number) ?? 0;
+  // The rows the body showed last, when this body is displayed.
+  const shownRowsRef = React.useRef({ start: scrollStart, count: (state.scrollRows as number) ?? 0 });
   // The client measures what the design system says (3b §3): a row is size-row high, so the table
   // follows the density (36 px normal, 24 px compact). The server knows no height. The grid is
   // rendered from the first layout on, so the token is read where the rows inherit it.
@@ -1712,6 +1743,11 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
     if (selection && !selection.isCollapsed && event.currentTarget.contains(selection.anchorNode)) {
       return;
     }
+    // A click on a link is the link's alone, whatever key is held: an address opens as the browser
+    // opens it, and an object link leads away, maybe to a display without this table.
+    if (isLinkTarget(event.target)) {
+      return;
+    }
     // Give the grid keyboard focus so the table's keyboard scope becomes active - except when
     // the click landed in an interactive cell element (e.g. a text input of an editable cell),
     // which must keep the focus to stay editable.
@@ -1745,13 +1781,17 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   // Where every row is edited at once, the row the user works in is the row the row commands act on:
   // a control of a cell taking the focus - by a click or by Tab - selects its row. The selection
   // touches neither the focus nor the control, whose pending value the command channel sends ahead of
-  // the selection. Only the cells count; the box of the selection cell toggles the row on its own.
+  // the selection. Only the cells count; the box of the selection cell toggles the row on its own. A link
+  // focused by a press is about to be followed, so only one reached by Tab selects its row.
   const handleRowFocus = React.useCallback((row: RowState, event: React.FocusEvent) => {
     if (!selectOnEditorFocus || selectedIndexes.has(row.index)) {
       return;
     }
     const target = event.target;
     if (!isOperableTarget(target) || !(target instanceof Element) || !target.closest('[data-col]')) {
+      return;
+    }
+    if (isLinkTarget(target) && !target.matches(':focus-visible')) {
       return;
     }
     sendCommand(CMD_SELECT, { [ARG_ROW_ID]: row.id, [ARG_CTRL_KEY]: false, [ARG_SHIFT_KEY]: false });
@@ -1858,10 +1898,17 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
 
   // The table scrolls when the user is at another row, not when their row is at another place - after
   // sorting, say, or when it is displayed again after a filter was removed. A server giving the row the
-  // focus has it shown wherever it is.
+  // focus has it shown wherever it is. The first display is the matter of revealSelectedRow below, which
+  // leaves the page around the table where it is.
   const focusRequestId = focusRequest?.id;
   const revealedRef = React.useRef({ cursorId: '', rowHeight, focusRequestId });
+  const isDisplayedRef = React.useRef(false);
   React.useEffect(() => {
+    // The display begins once the row height is the token's, see the density switch above.
+    const isFirst = !isDisplayedRef.current;
+    if (rowHeight === tokenPx(gridRef.current, '--tl-size-row', 36)) {
+      isDisplayedRef.current = true;
+    }
     if (cursorIndex < 0) {
       return;
     }
@@ -1869,6 +1916,9 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
     revealedRef.current = { cursorId, rowHeight, focusRequestId };
     if (cursorId && cursorId === last.cursorId && rowHeight === last.rowHeight
         && focusRequestId === last.focusRequestId) {
+      return;
+    }
+    if (isFirst && focusRequestId === undefined) {
       return;
     }
     revealCursorRow();
@@ -2557,6 +2607,21 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   const scrollRestoredRef = React.useRef(false);
   const restoreTimedOutRef = React.useRef(false);
   const restoreScrollRef = React.useRef<() => void>(() => {});
+
+  // The window kept by the server begins with a whole row, and this body may be lower than the one before: the
+  // selected row that was in view is shown again. One the user had scrolled away from stays out of view.
+  const revealSelectedRow = () => {
+    const body = scrollContainerRef.current;
+    const { start, count } = shownRowsRef.current;
+    const wasShown = (index: number) => index >= start && index < start + count;
+    const index = selectedIndexes.has(cursorIndex) && wasShown(cursorIndex) ? cursorIndex : selectedRows.find(wasShown);
+    if (body && scrollRestoredRef.current && isBoundedBody(body) && index !== undefined) {
+      revealRow(index);
+    }
+  };
+  const entries = React.useMemo(() => ({}), [rows, selectedRows]);
+  const showSelectedRow = useRevealOnDisplay(scrollContainerRef, entries, revealSelectedRow);
+
   restoreScrollRef.current = () => {
     const body = scrollContainerRef.current;
     if (scrollRestoredRef.current) {
@@ -2577,6 +2642,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
     if (target > 0) {
       body.scrollTop = Math.min(target, Math.max(0, range));
     }
+    showSelectedRow();
     measureWindow();
     const viewport = viewportOf(body);
     if (viewport) {
@@ -2812,6 +2878,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
         aria-busy={missing.length > 0 || undefined}
         aria-activedescendant={cursorRendered ? rowId(cursorIndex) : undefined}
         tabIndex={0}
+        {...keyboardEntryProps()}
         onKeyDown={handleContextKey}
         onKeyDownCapture={stopTabbing}
         onPointerDownCapture={stopTabbing}
@@ -2859,7 +2926,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
             // #29752); only a tooltip the column declares is set here.
             const label = (
               <>
-                <span className="tl-table__label tl-type-overline" {...tooltipProps(col.tooltip)}>{col.label}</span>
+                <span id={columnLabelId(controlId, col.name)} className="tl-table__label tl-type-overline" {...tooltipProps(col.tooltip)}>{col.label}</span>
                 {col.required && <span className="tl-table__required" aria-hidden="true">*</span>}
               </>
             );
@@ -3175,7 +3242,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
                         {/* A row that predates the current columns has no control for a newly shown
                             column yet - leave that cell empty rather than tearing down the table. */}
                         <span className="tl-table__value" {...cellTooltipProps}>
-                          {!!row.cells[col.name] && <TLChild control={row.cells[col.name]} />}
+                          <CellContent control={row.cells[col.name]} labelId={columnLabelId(controlId, col.name)} />
                         </span>
                         {transferButton(row, col.name)}
                         {row.groupCount != null && (
@@ -3184,7 +3251,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
                       </div>
                     ) : (
                       <>
-                        {!!row.cells[col.name] && <TLChild control={row.cells[col.name]} />}
+                        <CellContent control={row.cells[col.name]} labelId={columnLabelId(controlId, col.name)} />
                         {transferButton(row, col.name)}
                       </>
                     )}

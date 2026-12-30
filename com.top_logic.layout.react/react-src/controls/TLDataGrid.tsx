@@ -1,10 +1,12 @@
 import { BACKGROUND_COMMAND, React, useTLState, useTLCommand, useI18N, usePart, TLChild, FillBarrier, useFill, rootClassName, stateAttr, writeDragPayload, runningDrag, onDragEnd, afterDragImage, readDragPayload, dragKindAccepted, boundaryAt, flatZoneSplit, dropItemAt, isInteractiveWithin, kindAccepted } from 'tl-react-bridge';
 import type { FileDropPlace, TLCellProps, TLDropZone } from 'tl-react-bridge';
-import { DropHint, NO_DRAG_IMAGE, useFileDrop } from 'tl-react-bridge';
+import { DropHint, NO_DRAG_IMAGE, keyboardEntryProps, useFileDrop } from 'tl-react-bridge';
 import type { DropVerdict, HintAnchor } from 'tl-react-bridge';
 import { useOptionSelection, ATTR_OPTION_KEY } from './option-selection';
 import { useRovingFocus } from './useRovingFocus';
 import { useInputCardNames } from './cardName';
+import { useEntryKey } from './entryKey';
+import { useRevealSelected } from './revealSelected';
 
 const { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } = React;
 
@@ -38,11 +40,15 @@ const CARD_SELECTOR = ':scope > [role="option"]';
 const CELL_CARD_SELECTOR = ':scope > .tl-data-grid__cards > [role="option"]';
 
 /** Selects the cards of the grid, evaluated on the grid - not those of a grid inside a card. */
-const GRID_CARD_SELECTOR = [
+const GRID_CARD_SELECTORS = [
   ':scope > .tl-data-grid__column > .tl-data-grid__cards > [role="option"]',
   ':scope > .tl-data-grid__rows > .tl-data-grid__row > .tl-data-grid__cells > .tl-data-grid__cell'
     + ' > .tl-data-grid__cards > [role="option"]',
-].join(', ');
+];
+const GRID_CARD_SELECTOR = GRID_CARD_SELECTORS.join(', ');
+
+/** Selects the selected cards of the grid, evaluated on the grid. */
+const SELECTED_CARD = GRID_CARD_SELECTORS.map((selector) => selector + '[aria-selected="true"]').join(', ');
 
 /** The word of `data-tl-state` of a card that cannot be selected. */
 const CARD_LOCKED = 'locked';
@@ -313,6 +319,9 @@ interface GridCellProps {
   /** The IDs of the labels naming the card list. */
   labelledBy: string;
 
+  /** Whether the keyboard enters the grid in this cell. */
+  isEntry: boolean;
+
   /** The keys of the selected cards. */
   selected: ReadonlySet<string>;
 
@@ -372,7 +381,7 @@ function cardElements(root: Element | null): HTMLElement[] {
  * by their labels and values and by the row (useInputCardNames).
  */
 const GridCellView: React.FC<GridCellProps> = ({
-  cell, header, sizing, place, labelledBy, selected, multiSelect, dragEnabled, select, cellState, cardState,
+  cell, header, sizing, place, labelledBy, isEntry, selected, multiSelect, dragEnabled, select, cellState, cardState,
   onCardDragStart, onCardDragEnd, onCellDragOver, onCellDrop, onMoveKey,
 }) => {
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -399,7 +408,8 @@ const GridCellView: React.FC<GridCellProps> = ({
 
   const list = (
     <FillBarrier>
-      <div ref={listRef} className="tl-data-grid__cards" role="listbox" aria-labelledby={labelledBy}
+      <div ref={listRef} className="tl-data-grid__cards" role="listbox" {...keyboardEntryProps(isEntry)}
+        aria-labelledby={labelledBy}
         aria-multiselectable={multiSelect || undefined}
         onKeyDown={handleKeyDown} onFocus={handleFocus}>
         {cards.map((card, index) => {
@@ -586,6 +596,11 @@ const TLDataGrid: React.FC<TLCellProps> = ({ controlId }) => {
     : [columns.map((column) => ({ key: column.key, label: column.label, rowLabel: null, cards: column.cards ?? [] }))]),
   [columns, rows, hasRows]);
 
+  // The keyboard enters the grid in the cell of the selected card, or of the one selected last.
+  const cellOf = (key: string) => grid.flat().find((cell) => cell.cards.some((card) => card.key === key));
+  const entryCard = useEntryKey([...selected].find((key) => cellOf(key)), (key) => cellOf(key) !== undefined);
+  const entryCell = entryCard === undefined ? undefined : cellOf(entryCard)?.key;
+
   const select = useCallback(
     (card: string, toggle: boolean, range: boolean) => {
       void sendCommand(CMD_SELECT_CARD, { [ARG_CARD]: card, [ARG_TOGGLE]: toggle, [ARG_RANGE]: range });
@@ -624,7 +639,7 @@ const TLDataGrid: React.FC<TLCellProps> = ({ controlId }) => {
 
   const handleCardDragStart = useCallback((card: CardDescriptor, event: React.DragEvent) => {
     if (isInteractiveWithin(event.target, event.currentTarget)) {
-      // A drag begun on an input or a link inside the card belongs to that element. The card itself,
+      // A drag begun on an input inside the card belongs to that element. The card itself,
       // an option, counts as interactive by its role, but it is what is dragged.
       event.preventDefault();
       return;
@@ -779,6 +794,10 @@ const TLDataGrid: React.FC<TLCellProps> = ({ controlId }) => {
     }
   }, []);
 
+  // Without rows each column scrolls its cards and the grid the columns; with rows a box in the grid scrolls both.
+  const revealed = useMemo(() => ({}), [grid, selected]);
+  useRevealSelected(rootRef, revealed, { selected: SELECTED_CARD, sideways: true });
+
   // Files dragged from outside the browser, by operations of their own.
   const fileDrop = useFileDrop(filePlaceAt);
 
@@ -885,6 +904,7 @@ const TLDataGrid: React.FC<TLCellProps> = ({ controlId }) => {
         cell={cell}
         {...layout}
         labelledBy={labelledBy}
+        isEntry={entryCell === undefined || entryCell === cell.key}
         selected={selected}
         multiSelect={multiSelect}
         dragEnabled={dragEnabled}

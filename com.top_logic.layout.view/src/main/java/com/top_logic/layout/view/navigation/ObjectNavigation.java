@@ -6,16 +6,22 @@
 package com.top_logic.layout.view.navigation;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
 
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.control.overlay.CoveringDialogs;
+import com.top_logic.layout.react.control.overlay.DialogHandle;
 import com.top_logic.layout.react.control.overlay.DialogManager;
 import com.top_logic.layout.react.control.overlay.DirtyConfirmDialogControl;
 import com.top_logic.layout.react.dirty.ChannelVetoException;
+import com.top_logic.layout.react.dirty.StateHandler;
 import com.top_logic.layout.react.reveal.ChildRevealer;
 import com.top_logic.layout.react.routing.RouteManager;
 import com.top_logic.layout.view.ViewContext;
@@ -24,6 +30,7 @@ import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.ActionArguments;
 import com.top_logic.layout.view.command.Continuation;
+import com.top_logic.layout.view.command.DialogScope;
 import com.top_logic.layout.view.command.OpenDialogAction;
 import com.top_logic.layout.view.tiles.FrameRoute;
 import com.top_logic.layout.view.tiles.TileFrame;
@@ -59,6 +66,16 @@ import com.top_logic.util.error.TopLogicException;
  * {@link MountStep#overlay()}. What is displayed on the way may hold unsaved changes and veto: the
  * user is then asked how to proceed, and the display continues once they answered - which is why
  * the caller hands over a {@link Continuation} rather than being returned to.
+ * </p>
+ *
+ * <p>
+ * A place in the page is seen only without the dialogs covering it, and a place in a dialog only
+ * without the ones stacked above that dialog: they are closed before the place is revealed, see
+ * {@link CoveringDialogs}. Their unsaved changes and the ones the way to the place gives up are asked
+ * about in one question before anything changes, so that a user who cancels it, and a request that
+ * finds no place, leave everything as it is. A dialog that is not closable, because a command of it
+ * is still running, keeps the request from being carried out. A target that opens as a dialog itself
+ * lies on top of whatever is displayed and closes nothing.
  * </p>
  *
  * <p>
@@ -234,6 +251,18 @@ public final class ObjectNavigation {
 		 */
 		private RouteManager.Navigation _navigation;
 
+		/**
+		 * The handlers of unsaved changes found so far, while this display is a {@link #preview(int)
+		 * preview} that changes nothing; {@code null} for a display that is carried out.
+		 */
+		private Set<StateHandler> _preview;
+
+		/**
+		 * Whether a {@link #_preview preview} passed a step that changes what is displayed, so that
+		 * what the display lacks from there on may come into being by that step.
+		 */
+		private boolean _previewChanges;
+
 		Display(ViewContext origin, MountPath hint, Supplier<ViewMounts> declaredMounts, List<ShowStep> shows,
 				ActionArguments arguments, Continuation continuation) {
 			_origin = origin;
@@ -244,6 +273,28 @@ public final class ObjectNavigation {
 			_continuation = continuation;
 			_current = origin;
 			_registry = origin.getRevealRegistry();
+		}
+
+		/**
+		 * The handlers of the unsaved changes that displaying the views from the given position on
+		 * would ask about, as far as what is displayed now tells.
+		 *
+		 * <p>
+		 * Walks the way of the display without revealing or writing anything, up to the first place
+		 * that is not displayed yet.
+		 * </p>
+		 *
+		 * @throws TopLogicException
+		 *         If the views cannot be displayed.
+		 */
+		private Set<StateHandler> preview(int index) {
+			Display preview = new Display(_origin, _hint, this::mounts, _shows, _arguments, _continuation);
+			preview._current = _current;
+			preview._currentView = _currentView;
+			preview._frames.addAll(_frames);
+			preview._preview = new LinkedHashSet<>();
+			preview.step(index);
+			return preview._preview;
 		}
 
 		void start() {
@@ -284,6 +335,9 @@ public final class ObjectNavigation {
 		 */
 		private void step(int index) {
 			if (index >= _shows.size()) {
+				if (_preview != null) {
+					return;
+				}
 				// The display is complete before whatever the caller continues with: that is no part of
 				// the place the object is displayed at.
 				endNavigation();
@@ -293,14 +347,16 @@ public final class ObjectNavigation {
 
 			ShowStep show = _shows.get(index);
 			if (show.frame() != null) {
-				drillDown(show, index);
+				uncover(dialogOf(_current), index, () -> drillDown(show, index));
 				return;
 			}
 			if (show.dialog()) {
 				if (index != _shows.size() - 1) {
 					throw new TopLogicException(I18NConstants.ERROR_DIALOG_IS_NOT_LAST__VIEW.fill(show.viewRef()));
 				}
-				openDialog(show);
+				if (_preview == null) {
+					openDialog(show);
+				}
 				step(index + 1);
 				return;
 			}
@@ -310,7 +366,104 @@ public final class ObjectNavigation {
 				throw new TopLogicException(I18NConstants.ERROR_VIEW_NOT_DISPLAYED__VIEW.fill(show.viewRef()));
 			}
 			Place place = nearest(places);
-			reveal(show, place.steps(), 0, place.start(), () -> display(show, place, index));
+			// A view located in the window as a whole is displayed in the page.
+			DialogHandle dialog = place.start().isRoot() ? null : dialogOf(_current);
+			uncover(dialog, index,
+				() -> reveal(show, place.steps(), 0, place.start(), () -> display(show, place, index)));
+		}
+
+		/**
+		 * The dialog the given view is displayed in, {@code null} for a view of the page.
+		 */
+		private static DialogHandle dialogOf(ViewContext view) {
+			DialogScope dialog = view.getScope(DialogScope.class);
+			return dialog == null ? null : dialog.handle();
+		}
+
+		/**
+		 * Closes the dialogs covering the place the view of the given position is displayed at, then
+		 * continues.
+		 *
+		 * <p>
+		 * What the closed dialogs and the way to the place hold in unsaved changes is asked about
+		 * before, all at once.
+		 * </p>
+		 *
+		 * @param dialog
+		 *        The dialog the place belongs to, {@code null} for the page.
+		 */
+		private void uncover(DialogHandle dialog, int index, Runnable onDone) {
+			DialogManager manager = _origin.getDialogManager();
+			CoveringDialogs covering = manager == null ? null : CoveringDialogs.of(manager, dialog);
+			if (_preview != null || covering == null || covering.isEmpty()) {
+				onDone.run();
+				return;
+			}
+			checkClosable(covering);
+			Set<StateHandler> dirtyHandlers = covering.dirtyHandlersWith(preview(index));
+			if (dirtyHandlers.isEmpty()) {
+				covering.close();
+				onDone.run();
+				return;
+			}
+			ask(manager, dirtyHandlers, () -> {
+				checkClosable(covering);
+				covering.close();
+				onDone.run();
+			}, null);
+		}
+
+		/**
+		 * Refuses a display covered by a dialog that must stay open.
+		 */
+		private static void checkClosable(CoveringDialogs covering) {
+			if (!covering.isClosable()) {
+				throw new TopLogicException(
+					com.top_logic.layout.view.command.I18NConstants.ERROR_DIALOG_COMMAND_RUNNING);
+			}
+		}
+
+		/**
+		 * Asks the user about unsaved changes, and continues the display once they are saved or
+		 * discarded.
+		 *
+		 * <p>
+		 * The object to display may be gone when the user answers - deleted by somebody else, or by
+		 * what was saved. The display then ends where it is.
+		 * </p>
+		 *
+		 * @param dialogs
+		 *        Opens the question.
+		 * @param dirtyHandlers
+		 *        The handlers of the unsaved changes given up.
+		 * @param onDecided
+		 *        How the display continues.
+		 * @param rollback
+		 *        Run when the user cancels, {@code null} for nothing.
+		 */
+		private void ask(DialogManager dialogs, Collection<? extends StateHandler> dirtyHandlers,
+				Runnable onDecided, Runnable rollback) {
+			boolean existed = !_arguments.hasDeleted();
+			DirtyConfirmDialogControl.openDialog(_origin, dialogs, List.copyOf(dirtyHandlers),
+				() -> _continuation.proceed(() -> proceed(() -> {
+					if (existed && _arguments.hasDeleted()) {
+						throw new TopLogicException(
+							com.top_logic.layout.react.I18NConstants.ERROR_OBJECT_DELETED_MEANWHILE);
+					}
+					onDecided.run();
+				})),
+				() -> {
+					try {
+						if (rollback != null) {
+							rollback.run();
+						}
+					} finally {
+						// The display stops where the user declined to go on, and what earlier
+						// steps displayed is where the user is now.
+						endNavigation();
+					}
+					_continuation.abort();
+				});
 		}
 
 		/**
@@ -351,10 +504,13 @@ public final class ObjectNavigation {
 			MountStep step = steps.get(index);
 			ChildRevealer container = _registry == null ? null : _registry.getContainer(step.container(), here);
 			if (container == null) {
+				if (_previewChanges) {
+					return;
+				}
 				throw new TopLogicException(I18NConstants.ERROR_CONTAINER_NOT_DISPLAYED__CONTAINER_VIEW
 					.fill(step.toString(), show.viewRef()));
 			}
-			guarded(() -> container.revealChild(step.key()),
+			guarded(() -> container.revealChild(step.key()), () -> container.dirtyHandlers(step.key()),
 				() -> reveal(show, steps, index + 1, here.append(step.container(), step.key()), onDone));
 		}
 
@@ -365,6 +521,9 @@ public final class ObjectNavigation {
 		private void display(ShowStep show, Place place, int index) {
 			ViewContext instance = _registry == null ? null : _registry.getView(show.viewRef(), place.path());
 			if (instance == null) {
+				if (_previewChanges) {
+					return;
+				}
 				throw new TopLogicException(I18NConstants.ERROR_VIEW_NOT_DISPLAYED__VIEW.fill(show.viewRef()));
 			}
 			bind(show, instance, 0, () -> {
@@ -399,7 +558,9 @@ public final class ObjectNavigation {
 			}
 			ViewChannel channel = instance.resolveChannel(ref);
 			Object value = binding.evaluate(_arguments);
-			guarded(() -> channel.set(value), () -> bind(show, instance, index + 1, onDone));
+			guarded(() -> channel.set(value),
+				() -> Objects.equals(channel.get(), value) ? List.of() : channel.dirtyHandlers(),
+				() -> bind(show, instance, index + 1, onDone));
 		}
 
 		/**
@@ -472,10 +633,16 @@ public final class ObjectNavigation {
 				enterFrame(stack, channels, index);
 				return;
 			}
+			if (_preview != null) {
+				// The frame is not displayed yet, so nothing is known about what follows it.
+				int common = sharedFrames(current, _frames);
+				_preview.addAll(stack.dirtyHandlers(common, _frames.subList(common, _frames.size())));
+				return;
+			}
 			guarded(() -> {
 				int common = sharedFrames(stack.getPath(), _frames);
 				stack.replaceFrom(common, _frames.subList(common, _frames.size()));
-			}, () -> enterFrame(stack, channels, index));
+			}, List::of, () -> enterFrame(stack, channels, index));
 		}
 
 		/**
@@ -525,10 +692,20 @@ public final class ObjectNavigation {
 		 * @param step
 		 *        The step to carry out. Retried once the unsaved changes are saved or discarded, so
 		 *        it must be able to run twice.
+		 * @param dirtyHandlers
+		 *        The unsaved changes the step would ask about, what a {@link #preview(int) preview}
+		 *        collects instead of carrying out the step.
 		 * @param onDone
 		 *        What follows the step.
 		 */
-		private void guarded(Runnable step, Runnable onDone) {
+		private void guarded(Runnable step, Supplier<? extends Collection<? extends StateHandler>> dirtyHandlers,
+				Runnable onDone) {
+			if (_preview != null) {
+				_preview.addAll(dirtyHandlers.get());
+				_previewChanges = true;
+				onDone.run();
+				return;
+			}
 			try {
 				step.run();
 			} catch (ChannelVetoException veto) {
@@ -540,21 +717,7 @@ public final class ObjectNavigation {
 					_continuation.abort();
 					return;
 				}
-				DirtyConfirmDialogControl.openDialog(_origin, dialogs, veto.getDirtyHandlers(),
-					() -> proceed(() -> guarded(step, onDone)),
-					() -> {
-						try {
-							Runnable rollback = veto.getRollback();
-							if (rollback != null) {
-								rollback.run();
-							}
-						} finally {
-							// The display stops where the user declined to go on, and what earlier
-							// steps displayed is where the user is now.
-							endNavigation();
-						}
-						_continuation.abort();
-					});
+				ask(dialogs, veto.getDirtyHandlers(), () -> guarded(step, dirtyHandlers, onDone), veto.getRollback());
 				return;
 			}
 			onDone.run();

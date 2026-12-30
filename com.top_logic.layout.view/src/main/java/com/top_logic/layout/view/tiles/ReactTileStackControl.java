@@ -24,10 +24,11 @@ import com.top_logic.layout.react.reveal.ChildRevealer;
 import com.top_logic.layout.react.routing.RouteManager;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.I18NConstants;
-import com.top_logic.layout.view.ViewUnitControl;
+import com.top_logic.layout.view.ViewBuildObserver;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewElement;
 import com.top_logic.layout.view.ViewLoader;
+import com.top_logic.layout.view.ViewUnitControl;
 import com.top_logic.layout.view.ViewMessages;
 import com.top_logic.layout.view.ViewRef;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
@@ -35,6 +36,7 @@ import com.top_logic.layout.view.channel.DirtyChannel;
 import com.top_logic.layout.view.channel.ObservingChannels;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel.VetoListener;
+import com.top_logic.layout.view.command.DialogScope;
 import com.top_logic.layout.view.command.SelectionCommands;
 import com.top_logic.layout.view.element.ContentControls;
 import com.top_logic.layout.view.form.StateHandler;
@@ -238,6 +240,14 @@ public class ReactTileStackControl extends ReactControl implements ChildRevealer
 	}
 
 	/**
+	 * The unsaved changes of the frames beyond the one the key addresses.
+	 */
+	@Override
+	public List<StateHandler> dirtyHandlers(String key) {
+		return _scope.dirtyHandlers(framePosition(key) + 1, List.of());
+	}
+
+	/**
 	 * The position the given key addresses in the path, {@code -1} for the initial view.
 	 */
 	private static int framePosition(String key) {
@@ -438,7 +448,7 @@ public class ReactTileStackControl extends ReactControl implements ChildRevealer
 			DirtyChannel dirty) {
 		ViewElement frameView;
 		try {
-			frameView = ViewLoader.getOrLoadView(viewPath);
+			frameView = ViewBuildObserver.loadView(_parentContext, viewPath);
 		} catch (ConfigurationException ex) {
 			throw new RuntimeException("Failed to load tile frame view: " + viewPath, ex);
 		}
@@ -452,6 +462,8 @@ public class ReactTileStackControl extends ReactControl implements ChildRevealer
 		frameContext = frameContext.withScope(TileStackScope.class, _scope)
 			.withScope(FrameRoute.class, declaration)
 			.withScope(RevealPath.class, _here.append(_element, key))
+			// A stack within a dialog displays its frames in that dialog.
+			.withScope(DialogScope.class, _parentContext.getScope(DialogScope.class))
 			// A frame is displayed in the place of the stack, so it is part of the list around it.
 			.withScope(SelectionCommands.class, _parentContext.getScope(SelectionCommands.class));
 

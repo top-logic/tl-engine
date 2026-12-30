@@ -43,6 +43,9 @@ export interface ActivationAction {
 
   /** The file chooser opening the element shows, for a command that uploads files. */
   fileChooser?: Partial<FileChooserJson>;
+
+  /** The ID of the command, the same at every place offering it (see {@link runCommandOnce}); absent where the command runs with the object of the element. */
+  commandId?: string;
 }
 
 /** How an element is opened, see the description of this module. */

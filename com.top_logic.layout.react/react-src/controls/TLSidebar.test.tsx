@@ -131,6 +131,26 @@ describe('a sidebar without an open entry', () => {
   });
 });
 
+describe('a command item', () => {
+  it('runs its command once when it is chosen again before the answer', async () => {
+    await mountSidebar({ compact: false, drawerOpen: false, items: [
+      ...HOME_AND_REPORTS,
+      { id: 'create', type: 'command', label: 'Create', commandId: 'command-1' },
+    ] });
+    const entry = [...document.querySelectorAll<HTMLElement>(`#${SIDEBAR_ID} .tl-sidebar__item`)]
+      .find(element => element.textContent === 'Create')!;
+
+    act(() => entry.click());
+    act(() => entry.click());
+    await settle();
+    expect(sent).toEqual([{ command: 'executeCommand', args: { itemId: 'create' } }]);
+
+    act(() => entry.click());
+    await settle();
+    expect(sent).toHaveLength(2);
+  });
+});
+
 describe('the focus', () => {
   it('stays where it is when the sidebar mounts: a page load does not move it to the first entry', async () => {
     await mountSidebar({ compact: false, drawerOpen: false });

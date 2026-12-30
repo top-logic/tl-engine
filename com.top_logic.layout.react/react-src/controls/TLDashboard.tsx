@@ -1,4 +1,5 @@
-import { React, useTLState, useTLCommand, useI18N, TLChild, FillBarrier, rootClassName, stateAttr, usePart, ICON_CLOSE, useListReorder, reorderState, usePendingValue, moveItem, useTokenPx, activationProps, ActivationButton } from 'tl-react-bridge';
+import { React, useTLState, useTLCommand, runCommandOnce, useI18N, TLChild, FillBarrier, rootClassName, stateAttr, usePart, ICON_CLOSE, useListReorder, reorderState, usePendingValue, moveItem, useTokenPx, activationProps, ActivationButton } from 'tl-react-bridge';
+import { keyboardEntryProps } from 'tl-react-bridge';
 import type { ActivationAction } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 
@@ -239,8 +240,9 @@ const TLDashboard: React.FC<TLCellProps> = ({ controlId }) => {
   // --- Activation ---
 
   const activateTile = useCallback((tileId: string) => {
-    const fileChooser = tiles.find(tile => tile.id === tileId)?.action?.fileChooser;
-    sendCommand(ACTIVATE_COMMAND, { [TILE_ID_ARG]: tileId }, { fileChooser });
+    const action = tiles.find(tile => tile.id === tileId)?.action;
+    runCommandOnce(action?.commandId,
+      () => sendCommand(ACTIVATE_COMMAND, { [TILE_ID_ARG]: tileId }, { fileChooser: action?.fileChooser }));
   }, [sendCommand, tiles]);
 
   // --- Hiding ---
@@ -273,7 +275,8 @@ const TLDashboard: React.FC<TLCellProps> = ({ controlId }) => {
       className={rootClassName(state, 'tl-dashboard', 'tl-inset')}
       data-tl-state={stateAttr(editMode && 'edit')}
     >
-      <div className="tl-dashboard__grid" data-tl-axis="horizontal" style={gridStyle} {...reorder.containerProps}>
+      <div className="tl-dashboard__grid" data-tl-axis="horizontal" style={gridStyle}
+        {...keyboardEntryProps(!editMode && tiles.some((tile) => tile.action))} {...reorder.containerProps}>
         {tiles.map((tile, index) => {
           const p = placementById[tile.id];
           if (!p) return null;

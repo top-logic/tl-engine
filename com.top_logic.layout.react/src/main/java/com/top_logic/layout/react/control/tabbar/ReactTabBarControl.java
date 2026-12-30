@@ -23,6 +23,7 @@ import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.common.BadgeDisplay;
 import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.react.dirty.DirtyChannel;
+import com.top_logic.layout.react.dirty.StateHandler;
 import com.top_logic.layout.react.routing.RouteChangeListener;
 import com.top_logic.layout.react.routing.RouteManager;
 import com.top_logic.layout.react.routing.RouteMatch;
@@ -644,20 +645,42 @@ public class ReactTabBarControl extends ReactControl implements RoutingParticipa
 	 */
 	@Override
 	public void revealChild(String requestedKey) {
+		String key = displayedTab(requestedKey);
+		List<StateHandler> dirtyHandlers = dirtyHandlers(requestedKey);
+		if (!dirtyHandlers.isEmpty()) {
+			throw new ChannelVetoException(dirtyHandlers, () -> selectTab(key));
+		}
+
+		selectTab(key);
+	}
+
+	/**
+	 * The unsaved changes of the tab being left, or of the content displayed without a tab; none while the tab activated for the given key is
+	 * the one displayed.
+	 */
+	@Override
+	public List<StateHandler> dirtyHandlers(String requestedKey) {
+		if (displayedTab(requestedKey).equals(_activeTabId)) {
+			return List.of();
+		}
+		TabDefinition currentTab = activeTab();
+		DirtyChannel dirtyChannel =
+			currentTab == null ? _emptyContent.getDirtyChannel() : currentTab.getDirtyChannel();
+		return dirtyChannel == null ? List.of() : dirtyChannel.getDirtyHandlers();
+	}
+
+	/**
+	 * The tab activated when the given one is asked for: the nearest visible one for a hidden tab.
+	 *
+	 * @throws TopLogicException
+	 *         With {@link I18NConstants#ERROR_NAVIGATION_NOT_AVAILABLE} if no tab is visible.
+	 */
+	private String displayedTab(String requestedKey) {
 		String key = nearestVisible(requestedKey);
 		if (key == null) {
 			throw new TopLogicException(I18NConstants.ERROR_NAVIGATION_NOT_AVAILABLE);
 		}
-		if (!key.equals(_activeTabId)) {
-			TabDefinition currentTab = activeTab();
-			DirtyChannel dirtyChannel =
-				currentTab == null ? _emptyContent.getDirtyChannel() : currentTab.getDirtyChannel();
-			if (dirtyChannel != null && dirtyChannel.hasDirtyHandlers()) {
-				throw new ChannelVetoException(dirtyChannel.getDirtyHandlers(), () -> selectTab(key));
-			}
-		}
-
-		selectTab(key);
+		return key;
 	}
 
 	/**

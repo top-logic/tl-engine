@@ -42,7 +42,6 @@ import com.top_logic.layout.react.control.accordion.ReactAccordionControl;
 import com.top_logic.layout.react.control.button.CommandModel;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.control.common.ReactTextControl;
-import com.top_logic.layout.react.control.layout.ReactPanelControl;
 import com.top_logic.layout.react.control.layout.ReactMaximizeRootControl;
 import com.top_logic.layout.react.control.layout.ReactPanelControl;
 import com.top_logic.layout.react.control.layout.ReactSplitPanelControl;
@@ -489,6 +488,16 @@ public class TestAdaptiveDetailElement extends BasicTestCase {
 	}
 
 	/**
+	 * Tests that the bar offers a command once although a panel of the list references it, by the
+	 * reference only where the original has no button of its own.
+	 */
+	public void testBarWithReferencedCommands() throws Exception {
+		_selected.set("a");
+		assertEquals(Set.of("Delete", "Offered"),
+			buttons(compact("adaptive-detail-bar-reference.view.xml")).keySet());
+	}
+
+	/**
 	 * Tests that a command in the bar that clears the selection leads back to the list.
 	 */
 	public void testDeletingLeadsBackToTheList() throws Exception {
@@ -709,6 +718,27 @@ public class TestAdaptiveDetailElement extends BasicTestCase {
 			assertFalse("The changes are discarded.", drawer.isOpen());
 			assertNull(bar(drawer));
 		}
+	}
+
+	/**
+	 * Tests that the way back to the list names the unsaved changes that dropping the selection asks
+	 * about, where it drops the selection.
+	 */
+	public void testUnsavedChangesInTheWayOfTheList() throws Exception {
+		_selected.set("a");
+		ReactAdaptiveDetailControl control = drawer();
+		UnsavedChanges changes = new UnsavedChanges();
+		changes._dirty = true;
+		_selected.addVetoListener(
+			(sender, oldValue, newValue) -> changes.isDirty() ? List.of(changes) : List.of());
+
+		assertEquals("The list is displayed beside the detail.", List.of(),
+			control.dirtyHandlers(AdaptiveDetailElement.Config.SELECTOR));
+
+		setDisplayClass(DisplayClass.COMPACT);
+		assertEquals(List.of(changes), control.dirtyHandlers(AdaptiveDetailElement.Config.SELECTOR));
+		assertEquals(List.of(), control.dirtyHandlers(AdaptiveDetailElement.Config.DETAIL));
+		assertEquals("a", _selected.get());
 	}
 
 	private static ReactButtonControl deleteButton(ReactDrawerControl drawer) {

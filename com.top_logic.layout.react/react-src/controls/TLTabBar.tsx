@@ -1,6 +1,6 @@
 import {
   React, useTLState, useTLCommand, TLChild, useFill, FillBarrier, rootClassName, ThemeIcon, useTabList, TabStrip, StateBadge,
-  asFocusTarget, useEntryFocus,
+  contentFocusTarget, useEntryFocus,
 } from 'tl-react-bridge';
 import type { ChildDescriptor, TLCellProps, TabBarStateJson } from 'tl-react-bridge';
 
@@ -29,7 +29,8 @@ const { useCallback, useRef } = React;
  * End move the focus and select the tab reached in one step, through the same command a click
  * sends; a tab holding unsaved changes may refuse to be left, and then the selection stays where
  * it was. When a tab disappears while it, or something in its content, has the focus, the selected
- * tab takes it, without any tab the content region (useEntryFocus).
+ * tab takes it, without any tab the display in the content region or the region
+ * itself (useEntryFocus).
  */
 const TLTabBar: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState<Partial<TabBarStateJson>>();
@@ -57,7 +58,7 @@ const TLTabBar: React.FC<TLCellProps> = ({ controlId }) => {
   const panelRef = useRef<HTMLDivElement>(null);
   const entryFocus = useEntryFocus(controlId, rootRef, ids, () => tabs.length > 0
     ? rootRef.current?.querySelector<HTMLElement>(':scope > .tl-tabs__strip [role="tab"][tabindex="0"]') ?? null
-    : panelRef.current && asFocusTarget(panelRef.current));
+    : contentFocusTarget(panelRef.current));
 
   return (
     <div id={controlId} ref={rootRef} className={rootClassName(state, 'tl-tabs ' + fillClass)} {...entryFocus}>

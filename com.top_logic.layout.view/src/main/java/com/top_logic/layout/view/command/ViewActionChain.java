@@ -333,6 +333,18 @@ public class ViewActionChain {
 		}
 
 		@Override
+		public void proceed(Runnable part) {
+			_activity.run(() -> {
+				try {
+					part.run();
+				} catch (RuntimeException failure) {
+					runCompensations(_compensations);
+					throw failure;
+				}
+			});
+		}
+
+		@Override
 		public void onAbort(Runnable compensation) {
 			if (_spent) {
 				throw new IllegalStateException("onAbort() after the action already continued.");
@@ -411,6 +423,11 @@ public class ViewActionChain {
 		}
 
 		@Override
+		public void proceed(Runnable part) {
+			_step.proceed(part);
+		}
+
+		@Override
 		public void onAbort(Runnable compensation) {
 			if (_spent) {
 				throw new IllegalStateException("onAbort() after the action already continued.");
@@ -440,7 +457,8 @@ public class ViewActionChain {
 	 * aborting} it, e.g. while a job runs in the background or a question waits for its answer - and
 	 * nothing of the chain runs any more. It hands the chain back when it resumes or aborts it, or
 	 * runs follow-up actions over its result (see
-	 * {@link ViewActionChain#followUp(ReactContext, List, ActionArguments, Object, Continuation)}).
+	 * {@link ViewActionChain#followUp(ReactContext, List, ActionArguments, Object, Continuation)}) or
+	 * a {@link Continuation#proceed(Runnable) further part of its own}.
 	 * The chain is handed back <em>before</em> what continues it runs: the actions that follow see
 	 * the chain not held. Once the continuation returns while an action holds the chain again, the
 	 * chain is reported held again.

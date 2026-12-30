@@ -143,6 +143,8 @@ oder Kästchen im Raster gehören sie dem Bedienelement.
 | `tl-table__cell` | `role="gridcell"` |
 | `tl-table__footer` | `role="status"`, `aria-live="polite"`: ein Screenreader hört die Zahl, die ein Filter übrig lässt |
 
+**Auswahl im Blick.** Wird die Tabelle neu aufgebaut (andere Anzeigeklasse), zeigt sie die Zeilen von vorher (`scrollStart`) und rollt so wenig wie nötig, bis die gewählte Zeile ganz zu sehen ist, wenn diese unter den zuletzt gezeigten war (`scrollRows`). Hatte der Benutzer von ihr weggerollt, bleibt es dabei. Die Seite um eine Tabelle, die so hoch ist wie ihre Zeilen, bewegt sie nicht.
+
 **Cursor und Fokus (WCAG 2.4.7).** Das Raster setzt `aria-activedescendant` nur, solange eine Zeile
 mit dieser Id gerendert und im sichtbaren Bereich des Körpers ist und `data-tl-state~="cursor"` trägt.
 Ohne Cursor (`cursorIndex` −1), in der leeren Tabelle oder solange die Cursorzeile nicht sichtbar ist

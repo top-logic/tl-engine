@@ -38,6 +38,7 @@ import com.top_logic.layout.react.control.button.ButtonDisplayMode;
 import com.top_logic.layout.react.control.button.CommandPlacement;
 import com.top_logic.layout.view.ChildGroup;
 import com.top_logic.layout.view.UIElement;
+import com.top_logic.layout.view.ViewBuildObserver;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewUnitControl;
 import com.top_logic.layout.view.command.CommandCliqueService;
@@ -276,7 +277,7 @@ public class AccordionElement implements UIElement {
 			List<ViewCommandModel> models =
 				ViewCommands.buildCommandModels(sectionContext, entry._commands(), entry._commandConfigs());
 			commandModels.addAll(models);
-			CommandScope scope = new CommandScope(models);
+			CommandScope scope = new CommandScope(sectionContext.getScope(CommandScope.class), models);
 			ViewContext contentContext = sectionContext.withScope(CommandScope.class, scope);
 			ReactControl actions =
 				ToolbarBuilder.buildLive(context, scope, HEADER_PLACEMENTS, CommandCliqueService.getInstance(),
@@ -287,7 +288,8 @@ public class AccordionElement implements UIElement {
 			Boolean storedExpansion = stored.get(id);
 			AccordionSection accordionSection =
 				new AccordionSection(id, section.label(),
-					() -> ViewUnitControl.create(contentContext, ctx -> section.createContent(ctx, false)))
+					ViewBuildObserver.announce(contentContext, section.getLocation(),
+						() -> ViewUnitControl.create(contentContext, ctx -> section.createContent(ctx, false))))
 					.withExpanded(storedExpansion != null ? storedExpansion.booleanValue() : entry._expanded())
 					.withIcon(section.getIcon())
 					.withActions(actions);

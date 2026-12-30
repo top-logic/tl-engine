@@ -949,10 +949,7 @@ public class ReactFormFieldControl extends ReactControl implements InheritedValu
 		try {
 			applyInput(args.getValue());
 		} catch (ChannelVetoException ex) {
-			throw ex.withContinuation(() -> {
-				ex.getContinuation().run();
-				reportSubmit();
-			});
+			throw ex.followedBy(this::reportSubmit);
 		}
 		reportSubmit();
 	}
@@ -1016,17 +1013,7 @@ public class ReactFormFieldControl extends ReactControl implements InheritedValu
 				_fieldModel.rejectInput(error, rawValue);
 			}
 		} catch (ChannelVetoException ex) {
-			RefusedEdit refused = new RefusedEdit();
-			_refusedEdit = refused;
-			ChannelVetoException veto = ex.withContinuation(() -> {
-				dropRefusedEdit(refused);
-				ex.getContinuation().run();
-				if (refused._finished) {
-					finishEdit();
-				}
-			});
-			veto.addRollback(() -> dropRefusedEdit(refused));
-			throw veto;
+			throw refuseEdit(new RefusedEdit(), ex);
 		} catch (RuntimeException ex) {
 			_refusedEdit = new RefusedEdit();
 			throw ex;
@@ -1035,6 +1022,28 @@ public class ReactFormFieldControl extends ReactControl implements InheritedValu
 			updateStateSilently(this::followRejectedInput);
 		}
 		sendRewrittenText(rawValue);
+	}
+
+	/**
+	 * Holds back the end of the edit until the user has answered the given question about its value.
+	 *
+	 * @return The question to ask.
+	 */
+	private ChannelVetoException refuseEdit(RefusedEdit refused, ChannelVetoException ex) {
+		_refusedEdit = refused;
+		ChannelVetoException veto = ex.withContinuation(() -> {
+			dropRefusedEdit(refused);
+			try {
+				ex.getContinuation().run();
+			} catch (ChannelVetoException again) {
+				throw refuseEdit(refused, again);
+			}
+			if (refused._finished) {
+				finishEdit();
+			}
+		});
+		veto.addRollback(() -> dropRefusedEdit(refused));
+		return veto;
 	}
 
 	private void dropRefusedEdit(RefusedEdit refused) {

@@ -1,8 +1,8 @@
 import {
-  React, useTLState, useTLCommand, TLChild, useI18N, useStandaloneKeyboardScope,
+  React, useTLState, useTLCommand, runCommandOnce, TLChild, useI18N, useStandaloneKeyboardScope,
   FillBarrier, rootClassName, tooltipProps, ThemeIcon, usePart,
   useDisplayClass, useFocusTrap, pressClosedSurface, ICON_EXPAND, StateBadge, labelWithBadge,
-  asFocusTarget, useEntryFocus,
+  contentFocusTarget, useEntryFocus,
 } from 'tl-react-bridge';
 import type { ChildDescriptor, TLCellProps } from 'tl-react-bridge';
 import { Menu, MenuItem, MenuHeader, MenuSeparator, menuItemClassName } from 'tl-react-bridge';
@@ -433,7 +433,8 @@ const TLSidebar: React.FC<TLCellProps> = ({ controlId }) => {
   }, [sendCommand, activeItemId, drawerVisible]);
 
   const handleExecute = useCallback((itemId: string) => {
-    sendCommand('executeCommand', { itemId }, { fileChooser: findCommandItem(items, itemId)?.fileChooser });
+    const item = findCommandItem(items, itemId);
+    runCommandOnce(item?.commandId, () => sendCommand('executeCommand', { itemId }, { fileChooser: item?.fileChooser }));
   }, [sendCommand, items]);
 
   const handleToggleCollapse = useCallback(() => {
@@ -512,14 +513,15 @@ const TLSidebar: React.FC<TLCellProps> = ({ controlId }) => {
   }, [focusedId, focusTrigger.current]);
 
   // An entry that disappears with the focus - the page it opened as well - hands it to the entry of the page shown now,
-  // else to another one. Never to a command, which the next Enter would run; then the page has the focus.
+  // else to another one. Never to a command, which the next Enter would run; then the page has the focus,
+  // at the place its display names.
   const rootRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const focusableEntries = collectFocusable(items, collapsed, groupStates);
   const entryFocus = useEntryFocus(controlId, rootRef, focusableEntries.map(entry => entry.id), () => {
     const element = (id: string | null | undefined) => (id ? itemRefs.current.get(id) : undefined);
     return element(activeItemId) ?? element(focusableEntries.find(entry => entry.type !== 'command')?.id)
-      ?? (contentRef.current && asFocusTarget(contentRef.current));
+      ?? contentFocusTarget(contentRef.current);
   });
 
   // Keyboard handler on the items container.

@@ -99,17 +99,26 @@ function closeButton(): HTMLButtonElement {
   return snackbar()!.querySelector('button')!;
 }
 
-/** The pointer enters the given element from outside: React derives its enter event from this. */
-function pointAt(element: Element): void {
+/**
+ * The pointer enters the given element from outside, or leaves it: React derives its enter and leave events from
+ * these. A browser reports a tap by the mouse events of the same names as well, after those of the pointer.
+ */
+function movePointer(kind: 'over' | 'out', element: Element, pointerType: string): void {
+  const init = { bubbles: true, relatedTarget: document.body };
+  const pointer = new MouseEvent(`pointer${kind}`, init);
+  Object.defineProperty(pointer, 'pointerType', { value: pointerType });
   act(() => {
-    element.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: document.body }));
+    element.dispatchEvent(pointer);
+    element.dispatchEvent(new MouseEvent(`mouse${kind}`, init));
   });
 }
 
-function pointAway(element: Element): void {
-  act(() => {
-    element.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body }));
-  });
+function pointAt(element: Element, pointerType = 'mouse'): void {
+  movePointer('over', element, pointerType);
+}
+
+function pointAway(element: Element, pointerType = 'mouse'): void {
+  movePointer('out', element, pointerType);
 }
 
 describe('the display time', () => {
@@ -138,6 +147,13 @@ describe('the display time', () => {
     expect(dismissed).toEqual([]);
     pointAway(text());
     await pass(RELEASE_GRACE_MS + FADEOUT_MS);
+    expect(dismissed).toEqual([1]);
+  });
+
+  it.each(['touch', 'pen'])('goes on under a %s, which does not leave the message', async (pointerType) => {
+    show();
+    pointAt(text(), pointerType);
+    await pass(DURATION_MS + FADEOUT_MS);
     expect(dismissed).toEqual([1]);
   });
 

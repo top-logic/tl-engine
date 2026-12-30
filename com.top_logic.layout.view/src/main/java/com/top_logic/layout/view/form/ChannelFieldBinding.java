@@ -234,10 +234,7 @@ public class ChannelFieldBinding {
 			write(value);
 		} catch (ChannelVetoException ex) {
 			toField(_channel.get());
-			throw ex.withContinuation(() -> {
-				ex.getContinuation().run();
-				reportCommit(value);
-			});
+			throw ex.followedBy(() -> reportCommit(value));
 		} catch (RuntimeException ex) {
 			toField(_channel.get());
 			throw ex;

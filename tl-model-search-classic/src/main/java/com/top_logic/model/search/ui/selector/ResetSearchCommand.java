@@ -9,7 +9,6 @@ import java.util.Map;
 
 import com.top_logic.base.services.simpleajax.AJAXCommandHandler;
 import com.top_logic.basic.CalledByReflection;
-import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
@@ -55,14 +54,7 @@ public class ResetSearchCommand extends AJAXCommandHandler {
 	public HandlerResult handleCommand(DisplayContext displayContext, LayoutComponent untypedComponent,
 			Object model, Map<String, Object> arguments) {
 		SearchSelectorComponent component = (SearchSelectorComponent) untypedComponent;
-		SearchExpressionImpl searchExpression = component.getSelected();
-		try {
-			component.loadExpression(searchExpression);
-		} catch (ConfigurationException ex) {
-			return HandlerResult.error(com.top_logic.element.layout.meta.expression.I18NConstants.ERROR_LOADING_QUERY,
-				ex);
-		}
-		return HandlerResult.DEFAULT_RESULT;
+		return component.showExpression(component.getSelected());
 	}
 
 }

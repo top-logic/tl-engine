@@ -103,9 +103,7 @@ public abstract class ReactContentSwapControl extends ReactDeckPaneControl {
 	protected final void showContent(List<UIElement> elements, ViewContext contentContext, String partId) {
 		// With nothing to show, the control takes no place among its siblings - no gap of the
 		// enclosing container on either side of it.
-		exchangeContent(
-			ViewUnitControl.create(contentContext, ctx -> ContentControls.toControl(elements, ctx, partId)),
-			elements.isEmpty());
+		exchangeContent(createContent(elements, contentContext, partId), elements.isEmpty());
 	}
 
 	/**
@@ -130,6 +128,13 @@ public abstract class ReactContentSwapControl extends ReactDeckPaneControl {
 		if (old != null && old != built) {
 			ContentControls.retire(old);
 		}
+	}
+
+	/**
+	 * Builds the content of a branch, see {@link #showContent(List, ViewContext, String)}.
+	 */
+	protected static ReactControl createContent(List<UIElement> elements, ViewContext contentContext, String partId) {
+		return ViewUnitControl.create(contentContext, ctx -> ContentControls.toControl(elements, ctx, partId));
 	}
 
 	/**

@@ -84,7 +84,7 @@ const I18N_KEYS = {
  *     `error` is announced at once (`alert`), all others politely (`status`). The `Snackbar` around
  *     it has no live role (MUI gives it `presentation`), so a message is announced once;</li>
  * <li>duration → `autoHideDuration`; zero keeps the message until it is dismissed. Pointing at the
- *     message and the keyboard focus within it hold it, as with TLSnackbar (useDisplayTime);</li>
+ *     message with a mouse and the keyboard focus within it hold it, as with TLSnackbar (useDisplayTime);</li>
  * <li>the timeout, and the close button of the `Alert` → the command `dismiss` with the argument
  *     `generation` naming the message dismissed;</li>
  * <li>generation → the key of the MuiMessage: the server shows the next message of a series under

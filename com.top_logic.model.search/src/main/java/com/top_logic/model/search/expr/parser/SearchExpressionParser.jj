@@ -66,7 +66,6 @@ TOKEN :
 | < AND : "and" | "&&" >
 | < OR : "or" | "||" >
 | < THIS : "this" >
-| < TUPLE : "tuple" >
 | < SWITCH : "switch" >
 | < DEFAULT_KEYWORRD : "default" >
 | < NAME : [ "A"-"Z", "a"-"z", "_" ] ([ "A"-"Z", "a"-"z", "_", "0"-"9"])* >
@@ -336,8 +335,6 @@ Expr atomicExpr() :
   SwitchBuilder sw;
   DictBuilder dict;
   List<Expr> exprs;
-  Expr.Tuple.Coord coord;
-  List<Expr.Tuple.Coord> coords;
   Token t, l = null;
   Args a;
 }
@@ -361,14 +358,6 @@ Expr atomicExpr() :
   | t=< VAR > 
     { expr=_f.var(t.image); }
   | expr=modelLiteral()
-  | t=< TUPLE > { coords=_f.coords(); }
-  	"(" coord=coord() { coords.add(coord); }
-  	(
-  	  ","
-  	  coord=coord() { coords.add(coord); }
-  	)*
-  	")"
-  	{ expr=_f.tuple(coords); }
   | t=< NAME > "(" a=args() ")"
     { expr=_f.staticMethod(t.image, a); }
   | expr=i18n()
@@ -615,17 +604,6 @@ void blockTail(List<Expr> exprs) :
       { exprs.add(expr); }
     )?
   )*
-}
-
-Expr.Tuple.Coord coord() :
-{
-  Token t;
-  boolean optional = false;
-  Expr expr;
-}
-{
-	t=< NAME > ("?" { optional = true; } )? "->" expr=expr()
-	{ return _f.coord(t.image, optional, expr); }
 }
 
 Expr i18n() :

@@ -25,6 +25,7 @@ import com.top_logic.layout.react.control.sidebar.ReactSidebarControl;
 import com.top_logic.layout.react.control.tabbar.ReactTabBarControl;
 import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.react.dirty.StateHandler;
+import com.top_logic.layout.react.reveal.ChildRevealer;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.ChildGroup;
@@ -177,6 +178,31 @@ public class TestFormEditWhileDisplayed extends AbstractModelAccessTest {
 		assertFalse(first.isEditMode());
 		assertTrue(second.isEditMode());
 		assertLocked(_project);
+	}
+
+	/**
+	 * Tabs and a sidebar name the unsaved changes they would ask about without switching, and none for
+	 * what they display already.
+	 */
+	public void testUnsavedChangesInTheWay() throws Exception {
+		for (String view : List.of(TABS, SIDEBAR)) {
+			ReactControl container = display(view);
+			ChildRevealer revealer = (ChildRevealer) container;
+			assertEquals(List.of(), revealer.dirtyHandlers(SECOND));
+
+			FormControl form = shownForm();
+			form.getOverlay().tUpdateByName(NAME, "Changed");
+			form.updateDirtyState();
+
+			assertEquals(List.of(), revealer.dirtyHandlers(FIRST));
+			List<? extends StateHandler> dirtyHandlers = revealer.dirtyHandlers(SECOND);
+			assertFalse(dirtyHandlers.isEmpty());
+			assertSame("Nothing was switched.", form, shownForm());
+			assertEquals(List.copyOf(vetoOf(() -> revealer.revealChild(SECOND)).getDirtyHandlers()), dirtyHandlers);
+
+			dirtyHandlers.forEach(StateHandler::executeDiscard);
+			container.detach();
+		}
 	}
 
 	/** A form no longer displayed at all holds no lock. */

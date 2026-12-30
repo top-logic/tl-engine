@@ -358,7 +358,7 @@ const MuiMenuAdapter: React.FC<TLCellProps> = ({ controlId }) => {
               aria-checked={toggle ? item.active === true : undefined}
               className={item.cssClasses}
               sx={item.tone === 'danger' ? DANGER_SX : undefined}
-              onClick={() => selectItem(CMD_SELECT_ITEM, { [ARG_ITEM_ID]: item.id }, { fileChooser: item.fileChooser })}
+              onClick={() => selectItem(CMD_SELECT_ITEM, { [ARG_ITEM_ID]: item.id }, { fileChooser: item.fileChooser, commandId: item.commandId })}
             >
               {item.icon && (
                 <ListItemIcon><ThemeIcon encoded={item.icon} className={ICON_CLASS} /></ListItemIcon>

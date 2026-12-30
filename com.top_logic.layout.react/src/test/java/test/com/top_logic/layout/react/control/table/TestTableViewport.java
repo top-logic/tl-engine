@@ -61,6 +61,9 @@ public class TestTableViewport extends TestCase {
 	/** State key of the first row of the viewport. */
 	private static final String SCROLL_START = "scrollStart";
 
+	/** Client state key of the number of rows in the window the body showed last. */
+	private static final String SCROLL_ROWS = "scrollRows";
+
 	/** The client's command reporting the rows the viewport shows. */
 	private static final String CMD_SCROLL = "scroll";
 
@@ -132,6 +135,15 @@ public class TestTableViewport extends TestCase {
 
 		_table.executeClientCommand(TableViewControl.CMD_SEARCH, Map.of(SearchArguments.TERM, "row"));
 		assertTrue(rows().size() <= TableViewControl.MAX_VIEWPORT_ROWS + 2 * PREFETCH_ROWS);
+	}
+
+	/**
+	 * Tests that the state names the window the body showed last, for a body mounted again.
+	 */
+	public void testNamesShownWindow() {
+		scroll(40, 12);
+		assertEquals(40, _table.clientState(SCROLL_START));
+		assertEquals(12, _table.clientState(SCROLL_ROWS));
 	}
 
 	/**

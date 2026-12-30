@@ -53,30 +53,6 @@ public class SearchExpressionFactory {
 	}
 
 	/**
-	 * Creates a {@link TupleExpression}.
-	 * 
-	 * @param coords
-	 *        See {@link TupleExpression#getCoords()}.
-	 */
-	public static TupleExpression tuple(TupleExpression.Coord... coords) {
-		return new TupleExpression(coords);
-	}
-
-	/**
-	 * Creates a {@link TupleExpression.Coord}.
-	 *
-	 * @param optional
-	 *        See {@link TupleExpression.Coord#isOptional()}.
-	 * @param name
-	 *        See {@link TupleExpression.Coord#getName()}.
-	 * @param expr
-	 *        See {@link TupleExpression.Coord#getExpr()}.
-	 */
-	public static TupleExpression.Coord coord(boolean optional, Object name, SearchExpression expr) {
-		return new TupleExpression.Coord(optional, name, expr);
-	}
-
-	/**
 	 * Sets the {@link GenericMethodWithSecurity#usesSecurity() security flag} of the given method
 	 * call.
 	 *

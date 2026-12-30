@@ -4,8 +4,10 @@
  */
 import type React from 'react';
 import { useCallback, useEffect, useRef } from 'react';
+import { asFocusTarget } from './bar-focus';
 import { focusIfLostAfterUpdate, isInert } from './focus-after-remove';
-import { isBehindTrap } from './focus-trap';
+import { firstFocusable, isBehindTrap } from './focus-trap';
+import { keyboardEntry } from './keyboard-entry';
 
 /** The element inside a container that has the focus, or had it before a modal surface took it. */
 interface NotedFocus {
@@ -62,6 +64,22 @@ export function useNotedFocus(controlId: string, containerRef: React.RefObject<H
   }, [containerRef]);
 
   return { notedRef, onFocus, onBlur };
+}
+
+/**
+ * The element taking the focus in the content region of a navigation element that shows no entry: the
+ * place its first display names (see {@link keyboardEntry}), otherwise the region itself.
+ */
+export function contentFocusTarget(region: HTMLElement | null): HTMLElement | null {
+  return region && (keyboardEntry(region) ?? asFocusTarget(region));
+}
+
+/**
+ * The element taking the focus in a section without a header: the place its first display names (see
+ * {@link keyboardEntry}), otherwise its first focusable element, `null` for none.
+ */
+export function sectionFocusTarget(section: HTMLElement): HTMLElement | null {
+  return keyboardEntry(section) ?? firstFocusable(section);
 }
 
 /**

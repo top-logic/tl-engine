@@ -72,8 +72,6 @@ import com.top_logic.model.search.expr.config.dom.Expr.StringLiteral;
 import com.top_logic.model.search.expr.config.dom.Expr.Sub;
 import com.top_logic.model.search.expr.config.dom.Expr.TextContent;
 import com.top_logic.model.search.expr.config.dom.Expr.True;
-import com.top_logic.model.search.expr.config.dom.Expr.Tuple;
-import com.top_logic.model.search.expr.config.dom.Expr.Tuple.Coord;
 import com.top_logic.model.search.expr.config.dom.Expr.TypeLiteral;
 import com.top_logic.model.search.expr.config.dom.Expr.Var;
 import com.top_logic.model.search.expr.parser.SearchExpressionParser;
@@ -682,22 +680,6 @@ public class ExprFactory {
 		return result;
 	}
 
-	/** @see Tuple */
-	public Expr tuple(List<Coord> coords) {
-		Tuple result = node(Tuple.class);
-		result.getCoords().addAll(coords);
-		return result;
-	}
-
-	/** @see Coord */
-	public Coord coord(String name, boolean optional, Expr expr) {
-		Coord result = node(Coord.class);
-		result.setName(name);
-		result.setOptional(optional);
-		result.setExpr(expr);
-		return result;
-	}
-
 	/** @see Method */
 	public Method method(String name, List<Arg> args) {
 		Method result = node(Method.class);
@@ -886,13 +868,6 @@ public class ExprFactory {
 	 * Creates a list buffer for parsing multiple {@link Expr}s.
 	 */
 	public List<Expr> list() {
-		return new ArrayList<>();
-	}
-
-	/**
-	 * Creates a list buffer for parsing multiple {@link Coord}s.
-	 */
-	public List<Expr.Tuple.Coord> coords() {
 		return new ArrayList<>();
 	}
 

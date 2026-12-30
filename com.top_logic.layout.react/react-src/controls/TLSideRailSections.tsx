@@ -1,5 +1,5 @@
 import {
-  React, useTLState, useTLCommand, TLChild, FillBarrier, rootClassName, ThemeIcon, StateBadge, ICON_EXPAND, firstFocusable,
+  React, useTLState, useTLCommand, TLChild, FillBarrier, rootClassName, ThemeIcon, StateBadge, ICON_EXPAND, sectionFocusTarget,
   useEntryFocus,
 } from 'tl-react-bridge';
 import type { TLCellProps, SideRailSectionsStateJson } from 'tl-react-bridge';
@@ -48,7 +48,7 @@ const TLSideRailSections: React.FC<TLCellProps> = ({ controlId }) => {
   const entryFocus = useEntryFocus(controlId, root, sections.map((section) => section.name ?? ''), (index) => {
     const shown = root.current?.querySelectorAll<HTMLElement>(':scope > .tl-side-rail__section');
     const section = shown?.[Math.min(index, shown.length - 1)];
-    return section ? section.querySelector<HTMLElement>(':scope > .tl-side-rail__header') ?? firstFocusable(section) : null;
+    return section ? section.querySelector<HTMLElement>(':scope > .tl-side-rail__header') ?? sectionFocusTarget(section) : null;
   });
 
   return (

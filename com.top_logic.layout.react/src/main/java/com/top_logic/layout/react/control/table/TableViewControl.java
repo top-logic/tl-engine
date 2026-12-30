@@ -295,6 +295,12 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	private static final String SCROLL_START = "scrollStart";
 
 	/**
+	 * The number of rows in the window the client body showed last, from {@link #SCROLL_START} on: a
+	 * body mounted again keeps the selected row in view if it was among them.
+	 */
+	private static final String SCROLL_ROWS = "scrollRows";
+
+	/**
 	 * State key of the rows the client renders: the window of the rows around the displayed ones,
 	 * starting at {@link #VIEWPORT_START}, each with its cell controls.
 	 *
@@ -2316,6 +2322,7 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 
 		putState(VIEWPORT_START, Integer.valueOf(bufferedStart));
 		putState(SCROLL_START, Integer.valueOf(start));
+		putState(SCROLL_ROWS, Integer.valueOf(count));
 		putState(ROWS, rowStates);
 		pushSelectionState();
 	}

@@ -15,7 +15,7 @@ vi.mock('../bridge/sse-client', async (importOriginal) => ({
 
 // The bridge first, as the page loads it: these modules must see the mocked SSE client.
 import { MOUNT_ATTRIBUTE, findMountPoint, mount, unmount } from '../bridge/tl-react-bridge';
-import { React, register } from 'tl-react-bridge';
+import { React, keyboardEntryProps, register } from 'tl-react-bridge';
 import TLTabBar from './TLTabBar';
 
 declare global {
@@ -30,6 +30,7 @@ beforeAll(() => {
   register('TLTabBar', TLTabBar);
   register('TestText', () => <p>Hint</p>);
   register('TestInput', () => <input />);
+  register('TestList', () => <div><button>New</button><ul tabIndex={0} {...keyboardEntryProps()} /></div>);
 });
 
 afterEach(() => {
@@ -44,6 +45,9 @@ function draw(state: Record<string, unknown>): HTMLElement {
   act(() => mount(ROOT_ID, 'TLTabBar', state, 'w', '/ctx'));
   return element;
 }
+
+/** Displays objects below a command, and marks where the keyboard enters. */
+const LIST = { controlId: 'list', module: 'TestList', state: {} };
 
 const HINT = { controlId: 'hint', module: 'TestText', state: {} };
 
@@ -102,6 +106,14 @@ describe('the focus when a tab disappears', () => {
 
     await receive({ tabs: [tab('a', true), tab('b', true)], activeTabId: null });
     expect(document.activeElement).toBe(root.querySelector('.tl-tabs__panel'));
+  });
+
+  it('goes to the list in the content where the keyboard enters it, without any tab', async () => {
+    const root = draw({ tabs: [tab('a')], activeTabId: 'a', activeContent: INPUT });
+    act(() => root.querySelector<HTMLElement>('[role="tab"]')!.focus());
+
+    await receive({ tabs: [tab('a', true)], activeTabId: null, activeContent: LIST });
+    expect(document.activeElement).toBe(root.querySelector('ul'));
   });
 
   it('goes from the content of the tab to the selected one', async () => {

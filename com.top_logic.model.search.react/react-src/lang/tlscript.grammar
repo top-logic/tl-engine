@@ -41,7 +41,6 @@ AtomicExpr {
   ModelConstant |
   ResourceKey |
   I18NLiteral |
-  TupleExpr |
   SwitchExpr |
   List |
   Dictionary |
@@ -68,9 +67,6 @@ Statement { (Identifier "=")? expression }
 SwitchExpr { kw<"switch"> ("(" conditional ")")? "{" SwitchCase* SwitchDefault? "}" }
 SwitchCase { conditional ":" expression ";" }
 SwitchDefault { kw<"default"> ":" expression ";" }
-
-TupleExpr { kw<"tuple"> "(" commaSep<TupleEntry> ")" }
-TupleEntry { Identifier "?"? Arrow expression }
 
 TranslatedString { String LanguageTag }
 I18NLiteral { "#(" commaSep<I18NEntry> ")" }

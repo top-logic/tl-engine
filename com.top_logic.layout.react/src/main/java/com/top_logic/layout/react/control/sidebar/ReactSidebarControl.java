@@ -26,6 +26,7 @@ import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.common.BadgeDisplay;
 import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.react.dirty.DirtyChannel;
+import com.top_logic.layout.react.dirty.StateHandler;
 import com.top_logic.layout.react.routing.RouteChangeListener;
 import com.top_logic.layout.react.routing.RouteManager;
 import com.top_logic.layout.react.routing.RouteMatch;
@@ -910,7 +911,10 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 			|| initialActiveItemId(_items, _startItemId) != null) {
 			return;
 		}
-		checkUnsavedChanges(this::closeItem);
+		List<StateHandler> dirtyHandlers = displayedChanges();
+		if (!dirtyHandlers.isEmpty()) {
+			throw new ChannelVetoException(dirtyHandlers, this::closeItem);
+		}
 		closeItem();
 	}
 
@@ -996,31 +1000,40 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 	 */
 	@Override
 	public void revealChild(String key) {
-		if (!key.equals(_activeItemId) && isWithheld(key)) {
-			throw new TopLogicException(I18NConstants.ERROR_NAVIGATION_NOT_AVAILABLE);
-		}
-		if (!key.equals(_activeItemId)) {
-			checkUnsavedChanges(() -> selectItem(key));
+		List<StateHandler> dirtyHandlers = dirtyHandlers(key);
+		if (!dirtyHandlers.isEmpty()) {
+			throw new ChannelVetoException(dirtyHandlers, () -> selectItem(key));
 		}
 
 		selectItem(key);
 	}
 
 	/**
-	 * Refuses to leave what is displayed while it holds unsaved changes.
+	 * The unsaved changes of the item being left, none for the item displayed already.
 	 *
-	 * @param continuation
-	 *        Leaves it, once the user has decided about the changes.
-	 * @throws ChannelVetoException
-	 *         If there are unsaved changes.
+	 * @throws TopLogicException
+	 *         With {@link I18NConstants#ERROR_NAVIGATION_NOT_AVAILABLE} for a withheld item.
 	 */
-	private void checkUnsavedChanges(Runnable continuation) {
+	@Override
+	public List<StateHandler> dirtyHandlers(String key) {
+		if (key.equals(_activeItemId)) {
+			return List.of();
+		}
+		if (isWithheld(key)) {
+			throw new TopLogicException(I18NConstants.ERROR_NAVIGATION_NOT_AVAILABLE);
+		}
+		return displayedChanges();
+	}
+
+	/**
+	 * The unsaved changes in what is displayed: the content of the open item, or the
+	 * {@link #setEmptyContent(EmptyContent) empty content} without one.
+	 */
+	private List<StateHandler> displayedChanges() {
 		NavigationItem currentItem = findNavItem(_activeItemId, _items);
 		DirtyChannel dirtyChannel =
 			currentItem == null ? _emptyContent.getDirtyChannel() : currentItem.getDirtyChannel();
-		if (dirtyChannel != null && dirtyChannel.hasDirtyHandlers()) {
-			throw new ChannelVetoException(dirtyChannel.getDirtyHandlers(), continuation);
-		}
+		return dirtyChannel == null ? List.of() : dirtyChannel.getDirtyHandlers();
 	}
 
 	/**

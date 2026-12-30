@@ -1,6 +1,6 @@
 import {
   React, useTLState, useTLCommand, TLChild, rootClassName, stateAttr, usePart, useI18N,
-  useEntryFocus, firstFocusable,
+  useEntryFocus, sectionFocusTarget,
 } from 'tl-react-bridge';
 import type { TLCellProps, SideRailStateJson } from 'tl-react-bridge';
 import { DrawerFocusTargetContext, DrawerPlacementContext } from './TLDrawer';
@@ -259,7 +259,7 @@ const TLSideRail: React.FC<TLCellProps> = ({ controlId }) => {
     const index = openedSection.current === null ? -1 : sectionNames.indexOf(openedSection.current);
     const section = drawer.querySelector('.tl-side-rail__sections')?.children[index];
     if (!(section instanceof HTMLElement)) return null;
-    return section.querySelector<HTMLElement>(':scope > .tl-side-rail__header') ?? firstFocusable(section);
+    return section.querySelector<HTMLElement>(':scope > .tl-side-rail__header') ?? sectionFocusTarget(section);
   };
 
   const showSection = (name: string) => {

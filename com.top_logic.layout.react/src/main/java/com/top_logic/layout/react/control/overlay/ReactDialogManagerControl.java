@@ -6,9 +6,7 @@
 package com.top_logic.layout.react.control.overlay;
 
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.stream.Collectors;
 
 import com.top_logic.layout.react.ReactContext;
@@ -193,14 +191,12 @@ public class ReactDialogManagerControl extends ReactControl implements DialogMan
 
 	@Override
 	public List<StateHandler> dirtyHandlers() {
-		Set<StateHandler> result = new LinkedHashSet<>();
-		for (DialogEntry entry : _stack) {
-			DirtyChannel channel = entry.dirtyChannel();
-			if (channel != null) {
-				result.addAll(channel.getDirtyHandlers());
-			}
-		}
-		return List.copyOf(result);
+		return CoveringDialogs.ofPage(this).dirtyHandlers();
+	}
+
+	@Override
+	public List<? extends DialogHandle> openDialogs() {
+		return List.copyOf(_stack);
 	}
 
 	/**
@@ -351,6 +347,11 @@ public class ReactDialogManagerControl extends ReactControl implements DialogMan
 		@Override
 		public boolean isClosable() {
 			return _dialog.isClosable();
+		}
+
+		@Override
+		public List<StateHandler> dirtyHandlers() {
+			return _dirtyChannel == null ? List.of() : List.copyOf(_dirtyChannel.getDirtyHandlers());
 		}
 	}
 

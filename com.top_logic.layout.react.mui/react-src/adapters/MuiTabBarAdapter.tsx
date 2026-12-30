@@ -1,6 +1,6 @@
 import {
   React, useTLState, useTLCommand, useFill, useWheelScroll, FillBarrier, TLChild, rootClassName, ThemeIcon, StateBadge,
-  asFocusTarget, useEntryFocus,
+  contentFocusTarget, useEntryFocus,
 } from 'tl-react-bridge';
 import type { ChildDescriptor, TLCellProps, TabBarStateJson } from 'tl-react-bridge';
 import Tabs from '@mui/material/Tabs';
@@ -68,7 +68,7 @@ const PANEL_STYLE: React.CSSProperties = {
  *     it does; the mouse wheel scrolls it sideways then, as in TLTabBar ({@link useWheelScroll} on
  *     the scroller of the `Tabs`), and never selects a tab;</li>
  * <li>a tab disappearing while it, or something in its content, has the focus → the selected tab takes
- *     it, without any tab the content region, as in TLTabBar ({@link useEntryFocus});</li>
+ *     it, without any tab the display in the content region or the region itself, as in TLTabBar ({@link useEntryFocus});</li>
  * <li>hidden → the tab bar is not rendered and does not fill; the configured CSS class →
  *     className of the root.</li>
  * </ul>
@@ -122,7 +122,7 @@ const MuiTabBarAdapter: React.FC<TLCellProps> = ({ controlId }) => {
   const panelRef = useRef<HTMLDivElement>(null);
   const entryFocus = useEntryFocus(controlId, rootRef, tabs.map(tab => tab.id), () => tabs.length > 0
     ? stripRef.current?.querySelector<HTMLElement>('[role="tab"][tabindex="0"]') ?? null
-    : panelRef.current && asFocusTarget(panelRef.current));
+    : contentFocusTarget(panelRef.current));
 
   if (hidden) {
     return null;

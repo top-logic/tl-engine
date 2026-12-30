@@ -14,6 +14,7 @@ import java.util.stream.Collectors;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.Location;
 import com.top_logic.basic.config.annotation.DefaultContainer;
 import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Label;
@@ -30,6 +31,7 @@ import com.top_logic.layout.react.control.tabbar.ReactTabBarControl;
 import com.top_logic.layout.react.control.tabbar.TabDefinition;
 import com.top_logic.layout.view.ChildGroup;
 import com.top_logic.layout.view.UIElement;
+import com.top_logic.layout.view.ViewBuildObserver;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewUnitControl;
 import com.top_logic.layout.view.channel.DirtyChannel;
@@ -155,6 +157,8 @@ public class TabBarElement implements UIElement {
 
 	private final List<UIElement> _empty;
 
+	private final Location _location;
+
 	private final String _cssClass;
 
 	/**
@@ -169,6 +173,7 @@ public class TabBarElement implements UIElement {
 		}
 		_activeTab = config.getActiveTab();
 		_empty = config.getEmpty().stream().map(context::getInstance).collect(Collectors.toList());
+		_location = config.location();
 		_cssClass = config.getCssClass();
 	}
 
@@ -200,7 +205,8 @@ public class TabBarElement implements UIElement {
 			// context must already say where that content will sit.
 			ViewContext tabContext = context.withScope(RevealPath.class, here.append(this, section.getId()));
 			TabDefinition tabDef = new TabDefinition(section.getId(), section.label(),
-				() -> ViewUnitControl.create(tabContext, ctx -> createContent(section, ctx, dirtyChannel)),
+				ViewBuildObserver.announce(tabContext, section.getLocation(),
+					() -> ViewUnitControl.create(tabContext, ctx -> createContent(section, ctx, dirtyChannel))),
 				dirtyChannel);
 			if (section.getIcon() != null) {
 				tabDef.withIcon(section.getIcon());
@@ -225,7 +231,7 @@ public class TabBarElement implements UIElement {
 		String activeTab = _activeTab != null && !_activeTab.isEmpty() ? _activeTab : null;
 		ReactTabBarControl tabBar = new ReactTabBarControl(context, null, tabDefs, activeTab);
 		tabBar.setCssClass(_cssClass);
-		tabBar.setEmptyContent(ContentControls.emptyContent(_empty, context, EMPTY_SEGMENT,
+		tabBar.setEmptyContent(ContentControls.emptyContent(_empty, context, EMPTY_SEGMENT, _location,
 			emptyContext -> ContentControls.toControl(_empty, emptyContext)));
 		hidings.forEach((id, hiding) -> hiding.bind(tabBar, hidden -> tabBar.setTabHidden(id, hidden)));
 		badges.forEach((id, badge) -> badge.bind(tabBar, display -> tabBar.setTabBadge(id, display)));

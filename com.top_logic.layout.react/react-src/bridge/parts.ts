@@ -659,8 +659,8 @@ export interface FieldValuePartProps extends PartAttributes {
 
   /**
    * Called when the value is pressed; the value is then a link that leads somewhere within the
-   * application, e.g. to the place the chosen object is displayed at. Ignored for a value with an
-   * {@link href} and for a multi-line value.
+   * application, e.g. to the place the chosen object is displayed at. A double click calls it once.
+   * Ignored for a value with an {@link href} and for a multi-line value.
    */
   onClick?: (event: React.MouseEvent<HTMLElement>) => void;
 

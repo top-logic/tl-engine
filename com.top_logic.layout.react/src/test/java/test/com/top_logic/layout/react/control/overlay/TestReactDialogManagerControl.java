@@ -24,6 +24,7 @@ import com.top_logic.layout.DisplayDimension;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.overlay.CoveringDialogs;
 import com.top_logic.layout.react.control.overlay.DialogHandle;
 import com.top_logic.layout.react.control.overlay.DialogResult;
 import com.top_logic.layout.react.control.overlay.DialogResultHandler;
@@ -114,6 +115,32 @@ public class TestReactDialogManagerControl extends TestCase {
 
 		assertEquals("Closing gives up at the dialog that must stay open.", List.of("top:cancelled"), _closed);
 		assertEquals(2, openDialogs());
+	}
+
+	/** The dialogs covering the page are all open ones, those covering a dialog the ones above it. */
+	public void testCoveringDialogs() {
+		assertTrue(CoveringDialogs.ofPage(_manager).isEmpty());
+		DialogHandle bottom = open("bottom");
+		DialogHandle middle = open("middle");
+		DialogHandle top = open("top");
+		assertEquals(List.of(bottom, middle, top), _manager.openDialogs());
+
+		assertTrue("Nothing lies above the topmost dialog.", CoveringDialogs.of(_manager, top).isEmpty());
+		CoveringDialogs covering = CoveringDialogs.of(_manager, bottom);
+		assertFalse(covering.isEmpty());
+
+		bottom.setClosable(false);
+		assertTrue("The covered dialog itself is not to be closed.", covering.isClosable());
+		assertFalse(CoveringDialogs.ofPage(_manager).isClosable());
+		middle.setClosable(false);
+		assertFalse(covering.isClosable());
+		middle.setClosable(true);
+
+		covering.close();
+		assertEquals(List.of("top:cancelled", "middle:cancelled"), _closed);
+		assertTrue(covering.isEmpty());
+
+		assertTrue("A dialog no longer open is covered by nothing.", CoveringDialogs.of(_manager, top).isEmpty());
 	}
 
 	/** A dialog closes as usual once its opener allows that again. */

@@ -28,6 +28,8 @@ import com.top_logic.basic.io.binary.SimpleBinaryDataValue;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.layout.form.model.AbstractFieldModel;
+import com.top_logic.layout.form.model.FieldModel;
+import com.top_logic.layout.form.model.FieldModelListener;
 import com.top_logic.layout.form.model.SimpleSelectFieldModel;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.control.ReactControl;
@@ -194,6 +196,106 @@ public class TestChannelFieldBindingVeto extends TestCase {
 
 		finish(input);
 		assertEquals("The next finished edit is reported at once.", List.of(NEW, NEW), _committed);
+	}
+
+	/**
+	 * The user enters something else before the value is written: the second question keeps the channel
+	 * and the input as they are as well, and the value is reported once after the last answer.
+	 */
+	public void testValueIsReportedAfterASecondQuestion() {
+		ReactTextInputControl input = textInput();
+		VetoFixture.UnsavedInput other = askAgainAfterTheFirstAnswer();
+		List<Object> submitted = new ArrayList<>();
+		input.setCommitListener(_committed::add);
+		input.setSubmitListener(submitted::add);
+
+		submit(input, NEW);
+		finish(input);
+		_window.dialogs.discard();
+		assertEquals("The retry asks about the other input.", 2, _window.dialogs.opened());
+		assertShown(input, OLD);
+		assertEquals(List.of(), _committed);
+		assertEquals(List.of(), submitted);
+
+		_window.dialogs.discard();
+		assertFalse(other.isDirty());
+		assertShown(input, NEW);
+		assertEquals(List.of(NEW), _committed);
+		assertEquals(List.of(NEW), submitted);
+	}
+
+	/**
+	 * A picked value is reported after a second question, too.
+	 */
+	public void testPickedValueIsReportedAfterASecondQuestion() {
+		_channel = _window.channel("flag", Boolean.FALSE);
+		_field = new AbstractFieldModel(null);
+		ChannelFieldBinding.bind(_channel, _field, false, false).setCommitListener(_committed::add);
+		ReactCheckboxControl input = new ReactCheckboxControl(_window.context, _field);
+		askAgainAfterTheFirstAnswer();
+
+		enter(input, Boolean.TRUE);
+		_window.dialogs.discard();
+		assertEquals(2, _window.dialogs.opened());
+		assertShown(input, Boolean.FALSE);
+		assertEquals(List.of(), _committed);
+
+		_window.dialogs.discard();
+		assertShown(input, Boolean.TRUE);
+		assertEquals(List.of(Boolean.TRUE), _committed);
+	}
+
+	/** Unsaved input the channel asks about only when the one of the form is given up. */
+	private VetoFixture.UnsavedInput askAgainAfterTheFirstAnswer() {
+		VetoFixture.UnsavedInput other = new VetoFixture.UnsavedInput();
+		_channel.addVetoListener((sender, oldValue, newValue) -> !_window.form.isDirty() && other.isDirty()
+			? List.<StateHandler> of(other) : List.<StateHandler> of());
+		return other;
+	}
+
+	/**
+	 * An input for several values shows all values of the channel after "Cancel", and all chosen ones
+	 * after "Discard".
+	 */
+	public void testSeveralValues() {
+		ViewChannel channel = _window.channel("several", List.of(OLD));
+		SimpleSelectFieldModel field = new SimpleSelectFieldModel(null, List.of(OLD, NEW), true);
+		ChannelFieldBinding.bind(channel, field, true, true).setCommitListener(_committed::add);
+		List<Object> seen = new ArrayList<>();
+		field.addListener(new FieldModelListener() {
+			@Override
+			public void onValueChanged(FieldModel source, Object oldValue, Object newValue) {
+				seen.add(source.getValue());
+			}
+
+			@Override
+			public void onEditabilityChanged(FieldModel source, boolean editable) {
+				// Not of interest.
+			}
+
+			@Override
+			public void onValidationChanged(FieldModel source) {
+				// Not of interest.
+			}
+		});
+		ReactDropdownSelectControl input =
+			new ReactDropdownSelectControl(_window.context, field, MetaLabelProvider.INSTANCE, null, false);
+		input.executeCommand(ReactDropdownSelectControl.CMD_LOAD_OPTIONS, Map.of());
+		List<String> both = List.of(input.objectIdentities().idOf(OLD), input.objectIdentities().idOf(NEW));
+
+		enter(input, both);
+		assertEquals(List.of(OLD), field.getValue());
+		_window.dialogs.cancel();
+		assertEquals(List.of(OLD), field.getValue());
+		assertEquals(List.of(OLD), channel.get());
+		assertEquals(List.of(), _committed);
+
+		enter(input, both);
+		_window.dialogs.discard();
+		assertEquals(List.of(OLD, NEW), field.getValue());
+		assertEquals(List.of(OLD, NEW), channel.get());
+		assertEquals(1, _committed.size());
+		assertEquals("Another listener ends with the written value.", List.of(OLD, NEW), seen.get(seen.size() - 1));
 	}
 
 	/**

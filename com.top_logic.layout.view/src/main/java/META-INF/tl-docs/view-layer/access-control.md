@@ -133,7 +133,8 @@ is not available, as is a tab while the user sees none. A URL refused this way l
 When an entry disappears while it, or something in its content, has the keyboard focus, the focus stays in the
 element: it goes to the selected tab, the entry of the page shown in the sidebar, or the header or icon now at the
 place of the section. In a tab bar without a visible tab, and in a sidebar without another entry to open, it goes to
-the content region.
+the content region or, where its content marks the place the keyboard enters it, such as the selected row of a list,
+to this place.
 
 ### The badge of a side rail section
 

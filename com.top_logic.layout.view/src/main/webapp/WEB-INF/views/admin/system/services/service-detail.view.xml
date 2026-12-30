@@ -10,7 +10,7 @@
 	reading the state of the service (active, changed, stored) take services as input, so they are
 	computed again as well.
 	- The config channel is filled with an editable copy of the configuration of the service when
-	the frame is built (serviceConfiguration). The config-form edits it; Save runs the
+	the frame is built (ServicesPage#configuration). The config-form edits it; Save runs the
 	ServiceConfigurationAction, which stores the working copy in the application. The form then
 	shows the stored copy.
 	- The service counts as changed (serviceConfigurationChanged) while the configuration stored in
@@ -24,7 +24,7 @@
 	the application's configuration files applies from the next start of the service on.
 	- Discard and Remove write the configuration that is stored afterwards to the config channel.
 	- A service without settings - no configuration, or none with a property a configuration form
-	displays (serviceHasSettings) - shows a message instead of an empty form. A service whose
+	displays (ServicesPage#hasSettings) - shows a message instead of an empty form. A service whose
 	implementation refuses a configuration changed in the application shows its settings in a form
 	that does not offer Edit.
 	- Commands for one kind of service: the toolbar also offers commands acting on what a certain
@@ -58,11 +58,11 @@
 			inputs="module"
 		/>
 		<derived-channel name="settings"
-			expr="serviceHasSettings($module)"
+			expr="com.top_logic.layout.view.admin.system.ServicesPage#hasSettings"
 			inputs="module"
 		/>
 		<derived-channel name="editable"
-			expr="serviceConfigurationEditable($module)"
+			expr="com.top_logic.layout.view.admin.system.ServicesPage#configurationEditable"
 			inputs="module"
 		/>
 		<derived-channel name="readOnly"
@@ -82,7 +82,7 @@
 			inputs="module, services"
 		/>
 		<channel name="config"
-			init="serviceConfiguration($module)"
+			init="com.top_logic.layout.view.admin.system.ServicesPage#configuration"
 			inputs="module"
 		/>
 		<channel name="job"/>
@@ -194,7 +194,7 @@
 						<write-channel name="services"/>
 					</with-result>
 				</action>
-				<execute-script function="serviceConfiguration($module)">
+				<execute-script function="com.top_logic.layout.view.admin.system.ServicesPage#storedConfiguration">
 					<with-result>
 						<write-channel name="config"/>
 					</with-result>
@@ -252,12 +252,12 @@
 							<then>
 								<notify
 									display="dialog"
-									expr="reloadableReport($outcome)"
+									expr="com.top_logic.layout.view.admin.system.ServicesPage#report"
 									kind="error"
 								/>
 							</then>
 							<else>
-								<notify expr="reloadableReport($outcome)"/>
+								<notify expr="com.top_logic.layout.view.admin.system.ServicesPage#report"/>
 							</else>
 						</if>
 					</with-result>
@@ -294,7 +294,7 @@
 						<write-channel name="services"/>
 					</with-result>
 				</action>
-				<execute-script function="serviceConfiguration($module)">
+				<execute-script function="com.top_logic.layout.view.admin.system.ServicesPage#storedConfiguration">
 					<with-result>
 						<write-channel name="config"/>
 					</with-result>

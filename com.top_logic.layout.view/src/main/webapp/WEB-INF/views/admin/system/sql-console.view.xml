@@ -2,8 +2,9 @@
 
 <!--
 	SQL console: runs an SQL statement entered by the administrator against the database of the
-	application (SqlFunctions). The statement and the maximum number of rows to read are values of
-	the view (value-input on the channels statement and maxRows); no model object is involved.
+	application (SqlFunctions; what only this page displays is in SqlConsolePage). The statement
+	and the maximum number of rows to read are values of the view (value-input on the channels
+	statement and maxRows); no model object is involved.
 	The view is split into the input (the statement, beside the history) above and the result
 	below, which gets the remaining height of the view. The explanation that a statement bypasses
 	the access control and the knowledge base is the tooltip of the statement input, so that the
@@ -14,15 +15,15 @@
 	how many rows were read and whether the query delivers more than the maximum.
 	- Execute update asks for confirmation and runs sqlUpdate, which commits the update; Simulate
 	update runs sqlSimulate, which rolls it back. The message says how many rows were affected.
-	- Each command first puts the statement in front of the history channel (sqlRemember) and
-	clears the result, so that a statement the database rejects is kept in the history and no
-	result of an earlier statement stays on display. The rejection is shown as the message of the
-	failed command.
+	- Each command first puts the statement in front of the history channel
+	(SqlConsolePage#remember) and clears the result, so that a statement the database rejects is
+	kept in the history and no result of an earlier statement stays on display. The rejection is
+	shown as the message of the failed command.
 	- Ctrl+Enter in the statement runs it as query. After FROM or JOIN, the statement input
-	suggests the names of the tables of the database (sqlTableSuggestions).
+	suggests the names of the tables of the database (SqlConsolePage#tableSuggestions).
 	- The result table offers a search over its columns and an export of the displayed rows. Its
-	cells show whole numbers without grouping (sqlText), since they are keys, revisions and time
-	stamps as often as amounts.
+	cells show whole numbers without grouping (SqlConsolePage#text), since they are keys,
+	revisions and time stamps as often as amounts.
 	- The history on the right lists the statements of this view, the newest first, each once: a
 	statement run again moves to the front. Activating one
 	puts it back into the input, the tooltip of a statement shows it in full. Clear history
@@ -85,7 +86,7 @@
 											<de>Führt die Anweisung als Abfrage aus und zeigt die gelieferten Zeilen an, höchstens das angegebene Maximum (Strg+Enter).</de>
 										</tooltip>
 										<execute-script
-											function="sqlRemember($history, $statement, 'QUERY')"
+											function="com.top_logic.layout.view.admin.system.SqlConsolePage#rememberQuery"
 											inputs="history, statement"
 										>
 											<with-result>
@@ -118,7 +119,7 @@
 										</tooltip>
 										<confirm expr="#('The statement is run and committed irrevocably. The running application does not see changed rows of its tables until the persistency layer is restarted.\nRun the update?'@en, 'Die Anweisung wird ausgeführt und unwiderruflich festgeschrieben. Die laufende Anwendung sieht geänderte Zeilen ihrer Tabellen erst nach einem Neustart der Persistenzschicht.\nÄnderung ausführen?'@de)"/>
 										<execute-script
-											function="sqlRemember($history, $statement, 'UPDATE')"
+											function="com.top_logic.layout.view.admin.system.SqlConsolePage#rememberUpdate"
 											inputs="history, statement"
 										>
 											<with-result>
@@ -150,7 +151,7 @@
 											<de>Führt die Anweisung als Änderung aus und nimmt sie wieder zurück, um zu sehen, wie viele Zeilen sie betrifft. Eine Anweisung, die die Datenbank implizit festschreibt, z. B. eine Änderung des Schemas oder TRUNCATE TABLE in vielen Datenbanken, kann nicht zurückgenommen werden.</de>
 										</tooltip>
 										<execute-script
-											function="sqlRemember($history, $statement, 'SIMULATION')"
+											function="com.top_logic.layout.view.admin.system.SqlConsolePage#rememberSimulation"
 											inputs="history, statement"
 										>
 											<with-result>
@@ -183,7 +184,7 @@
 											<multi-line rows="5"/>
 										</annotations>
 										<input-control class="com.top_logic.layout.view.form.TextInputControlProvider">
-											<suggestions><![CDATA[self -> text -> caret -> sqlTableSuggestions($text, $caret)]]></suggestions>
+											<suggestions>com.top_logic.layout.view.admin.system.SqlConsolePage#tableSuggestions</suggestions>
 										</input-control>
 										<label>
 											<en>Statement</en>
@@ -246,7 +247,7 @@
 												<en>No.</en>
 												<de>Nr.</de>
 											</label>
-											<value><![CDATA[sqlHistoryNumber($row)]]></value>
+											<value>com.top_logic.layout.view.admin.system.SqlConsolePage#historyNumber</value>
 										</computed-column>
 										<computed-column name="kind"
 											width="120"
@@ -255,7 +256,7 @@
 												<en>Kind</en>
 												<de>Art</de>
 											</label>
-											<value><![CDATA[sqlHistoryKind($row)]]></value>
+											<value>com.top_logic.layout.view.admin.system.SqlConsolePage#historyKind</value>
 										</computed-column>
 										<computed-column name="statement"
 											type="tl.core:String"
@@ -265,8 +266,8 @@
 												<en>Statement</en>
 												<de>Anweisung</de>
 											</label>
-											<value><![CDATA[sqlHistoryStatement($row)]]></value>
-											<tooltip><![CDATA[sqlHistoryStatement($row)]]></tooltip>
+											<value>com.top_logic.layout.view.admin.system.SqlConsolePage#historyStatement</value>
+											<tooltip>$value</tooltip>
 										</computed-column>
 									</columns>
 									<rows><![CDATA[$history]]></rows>
@@ -277,7 +278,7 @@
 											<en>Use statement</en>
 											<de>Anweisung übernehmen</de>
 										</label>
-										<execute-script function="sqlHistoryStatement($row)">
+										<execute-script function="com.top_logic.layout.view.admin.system.SqlConsolePage#activatedStatement">
 											<with-result>
 												<write-channel name="statement"/>
 											</with-result>
@@ -332,11 +333,11 @@
 										</inputs>
 										<columns><![CDATA[sqlColumns($result)]]></columns>
 										<column-name><![CDATA[sqlColumnName($column)]]></column-name>
-										<column-label><![CDATA[sqlColumnLabel($column)]]></column-label>
+										<column-label>com.top_logic.layout.view.admin.system.SqlConsolePage#columnLabel</column-label>
 										<column-type><![CDATA[sqlColumnType($column)]]></column-type>
 										<value><![CDATA[sqlValue($row, $column)]]></value>
 										<display class="com.top_logic.layout.view.element.ResourceDisplayByExpression">
-											<label><![CDATA[sqlText($value)]]></label>
+											<label>com.top_logic.layout.view.admin.system.SqlConsolePage#text</label>
 										</display>
 									</dynamic-columns>
 								</columns>

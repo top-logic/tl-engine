@@ -10,14 +10,11 @@ import java.util.stream.Collectors;
 
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.module.BasicRuntimeModule;
-import com.top_logic.basic.module.ManagedClass;
-import com.top_logic.basic.module.ManagedClass.ServiceConfiguration;
 import com.top_logic.basic.module.ModuleUtil;
 import com.top_logic.basic.module.ServiceCategory;
-import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.version.SoftwareModule;
 import com.top_logic.layout.admin.component.TLServiceUtils;
-import com.top_logic.layout.configedit.ConfigEditorControl;
+import com.top_logic.layout.view.channel.InputValues;
 import com.top_logic.model.search.expr.config.operations.FunctionOperations;
 import com.top_logic.model.search.expr.config.operations.RequiresOperation;
 import com.top_logic.model.search.expr.config.operations.ScriptPrefix;
@@ -42,10 +39,10 @@ import com.top_logic.util.Resources;
  *
  * @implNote Every public static method here is a TL-Script function named by the
  *           {@link ScriptPrefix} of this class followed by the capitalized method name, so
- *           {@link #configuration(BasicRuntimeModule)} is called
- *           <code>serviceConfiguration</code>. The functions read the state of the services, which
- *           requires the operation {@link FunctionOperations#ADMINISTRATION} in a script evaluated
- *           with the access rights of the current user.
+ *           {@link #module(BasicRuntimeModule)} is called <code>serviceModule</code>. The functions
+ *           read the state of the services, which requires the operation
+ *           {@link FunctionOperations#ADMINISTRATION} in a script evaluated with the access rights
+ *           of the current user.
  */
 @ScriptPrefix(ServiceFunctions.PREFIX)
 @RequiresOperation(FunctionOperations.ADMINISTRATION)
@@ -100,7 +97,7 @@ public class ServiceFunctions extends TLScriptFunctions {
 	 *         <code>null</code> without a module.
 	 *
 	 * @see ServiceCategory
-	 * @see #categoryCompare(String, String)
+	 * @see ServicesPage#categoryCompare(InputValues, Object, Object)
 	 */
 	@Label("Category of a service")
 	public static String category(BasicRuntimeModule<?> module) {
@@ -111,73 +108,9 @@ public class ServiceFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Compares two service categories given by their labels, in the order the categories declare.
-	 *
-	 * <p>
-	 * Categories of the same position are ordered by their labels. A label that names no category is
-	 * ordered like a category without a declared position.
-	 * </p>
-	 *
-	 * @param left
-	 *        The label of the first category, see {@link #category(BasicRuntimeModule)}.
-	 * @param right
-	 *        The label of the second category.
-	 * @return A negative number, zero, or a positive number, if the first category comes before, at
-	 *         the same position, or after the second.
+	 * The label of the given category in the language of the user.
 	 */
-	@Label("Compare service categories")
-	public static double categoryCompare(String left, String right) {
-		int byOrder = Integer.compare(categoryOrder(left), categoryOrder(right));
-		if (byOrder != 0) {
-			return byOrder;
-		}
-		return Integer.signum(String.valueOf(left).compareTo(String.valueOf(right)));
-	}
-
-	/**
-	 * The tooltip of a service category given by its label.
-	 *
-	 * @param label
-	 *        The label of the category, see {@link #category(BasicRuntimeModule)}.
-	 * @return The description of the category, <code>null</code> if the label names no category or
-	 *         the category has no description.
-	 */
-	@Label("Tooltip of a service category")
-	public static String categoryTooltip(String label) {
-		Class<? extends ServiceCategory> category = categoryOf(label);
-		if (category == null) {
-			return null;
-		}
-		return Resources.getInstance().getString(ServiceCategory.label(category).tooltipOptional());
-	}
-
-	/**
-	 * The position of the category with the given label in the current language.
-	 */
-	private static int categoryOrder(String label) {
-		Class<? extends ServiceCategory> category = categoryOf(label);
-		return category == null ? ServiceCategory.DEFAULT_ORDER : ServiceCategory.order(category);
-	}
-
-	/**
-	 * The category with the given label in the current language, <code>null</code> if there is
-	 * none.
-	 */
-	private static Class<? extends ServiceCategory> categoryOf(String label) {
-		if (label == null) {
-			return null;
-		}
-		for (Class<?> type : TypeIndex.getInstance().getSpecializations(ServiceCategory.class, true, true, true)) {
-			@SuppressWarnings("unchecked")
-			Class<? extends ServiceCategory> category = (Class<? extends ServiceCategory>) type;
-			if (label.equals(categoryLabel(category))) {
-				return category;
-			}
-		}
-		return null;
-	}
-
-	private static String categoryLabel(Class<? extends ServiceCategory> category) {
+	static String categoryLabel(Class<? extends ServiceCategory> category) {
 		return Resources.getInstance().getString(ServiceCategory.label(category));
 	}
 
@@ -331,56 +264,6 @@ public class ServiceFunctions extends TLScriptFunctions {
 		return labels.stream()
 			.map(label -> LIST_ITEM + label)
 			.collect(Collectors.joining("\n"));
-	}
-
-	/**
-	 * An editable copy of the configuration of the given service.
-	 *
-	 * @param module
-	 *        The module of the service.
-	 * @return A copy of the configuration that becomes effective with the next start of the
-	 *         service, <code>null</code> if the service has no configuration, and without a module.
-	 *
-	 * @see TLServiceUtils#getServiceConfiguration(BasicRuntimeModule)
-	 */
-	@Label("Configuration of a service")
-	public static ServiceConfiguration<? extends ManagedClass> configuration(BasicRuntimeModule<?> module) {
-		return module == null ? null : TLServiceUtils.getServiceConfiguration(module);
-	}
-
-	/**
-	 * Whether the configuration of the given service may be changed in the application.
-	 *
-	 * @param module
-	 *        The module of the service.
-	 * @return Whether the service {@link #hasSettings(BasicRuntimeModule) has settings} and its
-	 *         implementation does not refuse a configuration changed in the application,
-	 *         <code>false</code> without a module.
-	 *
-	 * @see TLServiceUtils#isInAppEditable(BasicRuntimeModule)
-	 */
-	@Label("Whether the configuration of a service can be edited")
-	public static boolean configurationEditable(BasicRuntimeModule<?> module) {
-		return module != null && TLServiceUtils.isInAppEditable(module) && hasSettings(module);
-	}
-
-	/**
-	 * Whether the given service has settings a configuration form displays.
-	 *
-	 * @param module
-	 *        The module of the service.
-	 * @return Whether the service has a configuration with a property a configuration form
-	 *         displays, <code>false</code> without a module.
-	 *
-	 * @see ConfigEditorControl#hasDisplayedProperty(com.top_logic.basic.config.ConfigurationItem)
-	 */
-	@Label("Whether a service has settings")
-	public static boolean hasSettings(BasicRuntimeModule<?> module) {
-		if (module == null) {
-			return false;
-		}
-		ServiceConfiguration<?> config = TLServiceUtils.getServiceConfiguration(module);
-		return config != null && ConfigEditorControl.hasDisplayedProperty(config);
 	}
 
 	/**

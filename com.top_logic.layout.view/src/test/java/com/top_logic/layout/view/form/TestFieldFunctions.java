@@ -103,7 +103,7 @@ public class TestFieldFunctions extends AbstractConfiguredFunctionTest {
 		assertEquals(1, entries.size());
 		assertTrue(String.valueOf(entries), entries.get(0) instanceof Map<?, ?>);
 
-		String sqlScript = "self -> text -> caret -> sqlTableSuggestions($text, $caret)";
+		String sqlScript = "self -> text -> caret -> sqlTables()";
 		TextInputControlProvider.Config sql =
 			readTextInput(attribute(TextInputControlProvider.Config.SUGGESTIONS, sqlScript), "");
 		assertAttribute(toXML(SUGGESTIONS_TAG, TextInputControlProvider.Config.class, sql),

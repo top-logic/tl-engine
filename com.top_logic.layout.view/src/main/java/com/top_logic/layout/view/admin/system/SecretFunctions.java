@@ -146,20 +146,6 @@ public class SecretFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Whether the given secret was available when it was read.
-	 *
-	 * @param reference
-	 *        The reference to the secret.
-	 * @return What the user reads for the status, <code>null</code> without a reference.
-	 *
-	 * @see SecretReference#getStatus()
-	 */
-	@Label("Status of a secret")
-	public static String status(SecretReference reference) {
-		return reference == null ? null : text(ResKey.forEnum(reference.getStatus()));
-	}
-
-	/**
 	 * Why the given secret is not available.
 	 *
 	 * @param reference

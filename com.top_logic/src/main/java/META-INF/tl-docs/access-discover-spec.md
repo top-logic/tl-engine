@@ -461,7 +461,9 @@ Rules for the individual kinds:
 - **Constraint messages name only discoverable objects.** A constraint is evaluated unsecured (a
   uniqueness check must see every object), but its message is shown to the user: an object the user
   does not hold `Discover` on is not named ("name already in use", not "name already used by
-  *Project X*"). This holds for the veto message of a delete constraint as well.
+  *Project X*"). This holds for the veto message of a delete constraint as well, and for the
+  message refusing the deletion of an object others refer to (reference with the deletion policy
+  `veto`), which names the deleted and the referring objects.
 - **Derived attributes are computed unsecured.** Their value may contain data derived from objects
   the user may not read (e.g. a sum of budgets). Objects in the value are filtered (R4), computed
   values are not. The modeler decides with the derived attribute what it discloses; reading it is

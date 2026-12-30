@@ -91,6 +91,10 @@ public abstract class SimpleKBCache<T> extends KBCache<T> {
 
 	@Override
 	protected final T internalNewGlobalCacheValue(T cacheValue, UpdateEvent event) {
+		if (cacheValue == invalidCacheValue()) {
+			// An invalid value stays invalid, null announces that nothing has changed.
+			return null;
+		}
 		try {
 			return handleEvent(cacheValue, event, true);
 		} catch (InvalidCacheException ex) {

@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Restricts the values of a currency (Ticket #30978): its name is unique, its conversion factor is
+	mandatory and greater than zero, and its format is a number pattern. Only the model changes: a
+	stored currency violating a rule stays readable and has to be corrected when it is changed.
+-->
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_30978_currency_constraints"
+		module="tl-element"
+	/>
+	<dependencies>
+		<dependency name="Ticket_30973_Generic_type_of_stored_layouts"
+			module="tl"
+		/>
+		<dependency name="Ticket_30712_fulltext_relevant"
+			module="tl-element"
+		/>
+	</dependencies>
+	<processors>
+		<create-property name="tl.units:Currency#name"
+			mandatory="true"
+			type="tl.core:String"
+		>
+			<annotations>
+				<constraints>
+					<unique/>
+				</constraints>
+			</annotations>
+		</create-property>
+		<mark-override name="tl.units:Currency#name"
+			definition="tl.units:AbstractUnit#name"
+		/>
+		<reorder-part name="tl.units:Currency#name"
+			before="baseUnit"
+		/>
+		<update-property name="tl.units:Currency#factor"
+			mandatory="true"
+		/>
+		<add-annotations name="tl.units:Currency#factor">
+			<annotations>
+				<constraints>
+					<greater-than bound="0.0"/>
+				</constraints>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="tl.units:Currency#format">
+			<annotations>
+				<constraints>
+					<number-pattern/>
+				</constraints>
+			</annotations>
+		</add-annotations>
+	</processors>
+</migration>

@@ -32,11 +32,12 @@ public class ResourcedLabelProvider implements LabelProvider {
     }
 
     /**
-     * Fetch label via base {@link LabelProvider} then translate via Resources.
+     * Fetch label via base {@link LabelProvider} then translate via Resources. A label without
+     * translation, e.g. the code of a currency created by a user, is used as it is.
      */
 	@Override
 	public String getLabel(Object object) {
 	    String baseLabel = this.base.getLabel(object);
-		return Resources.getInstance().getString(this.prefix.key(baseLabel));
+		return Resources.getInstance().getString(this.prefix.key(baseLabel), baseLabel);
 	}
 }

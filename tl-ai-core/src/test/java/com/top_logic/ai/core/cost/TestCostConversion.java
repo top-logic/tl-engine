@@ -21,8 +21,13 @@ import test.com.top_logic.PersonManagerSetup;
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
+import com.top_logic.ai.core.agent.AgentPolicyService;
+import com.top_logic.ai.core.agent.MoneyBudgetRateCheck;
+import com.top_logic.ai.core.agent.ServiceConfigFixture;
 import com.top_logic.base.services.CurrencySystem;
 import com.top_logic.basic.Logger.LogEntry;
+import com.top_logic.basic.config.DefaultInstantiationContext;
+import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.logging.Level;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.tools.CollectingLogListener;
@@ -203,6 +208,57 @@ public class TestCostConversion extends BasicTestCase {
 	}
 
 	/**
+	 * The start of the application warns about a money budget while the currency USD has the factor it
+	 * is created with, naming the page to set it on, and no longer once the factor is set.
+	 */
+	public void testTheConversionFactorEndsTheWarningOfTheStart() throws Exception {
+		Currency usd = usd();
+		Policy policy = new Policy(new DefaultInstantiationContext(TestCostConversion.class),
+			ServiceConfigFixture.read(AgentPolicyService.class,
+				ServiceConfigFixture.file(AgentPolicyService.class.getName(),
+					"<instance class='" + AgentPolicyService.class.getName() + "'><budget money-budget='15'/></instance>")));
+		policy.startUp();
+		try {
+			List<LogEntry> withoutFactor = warningsOfTheStart();
+			assertEquals(1, withoutFactor.size());
+			String message = withoutFactor.get(0).getMessage();
+			assertTrue(message, message.contains("No exchange rate from USD to EUR"));
+			assertTrue(message, message.contains("Administration > System > Currencies"));
+
+			commitFactor(usd, 0.92);
+			assertEquals(List.of(), warningsOfTheStart());
+		} finally {
+			commitFactor(usd, 1.0);
+			policy.shutDown();
+		}
+	}
+
+	/** The {@link AgentPolicyService}, which a test starts and stops itself. */
+	private static class Policy extends AgentPolicyService {
+
+		Policy(InstantiationContext context, Config<?> config) {
+			super(context, config);
+		}
+
+		@Override
+		protected void startUp() {
+			super.startUp();
+		}
+
+		@Override
+		protected void shutDown() {
+			super.shutDown();
+		}
+	}
+
+	/** The warnings {@link MoneyBudgetRateCheck} logs, whatever was logged within the interval before. */
+	private static List<LogEntry> warningsOfTheStart() {
+		// Closing a substitute forgets when the log was last told.
+		CostConversion.override("EUR", day -> OptionalDouble.empty()).close();
+		return logged(Set.of(Level.WARN, Level.ERROR, Level.FATAL), () -> new MoneyBudgetRateCheck().perform());
+	}
+
+	/**
 	 * A rate that cannot be read is no rate: nothing that needs a cost fails over it, and the log
 	 * gets the failure as an error with its exception.
 	 */
@@ -230,7 +286,11 @@ public class TestCostConversion extends BasicTestCase {
 
 	/** The errors the log gets while the given job runs. */
 	private static List<LogEntry> errorsOf(Runnable job) {
-		CollectingLogListener log = new CollectingLogListener(Set.of(Level.ERROR, Level.FATAL), true);
+		return logged(Set.of(Level.ERROR, Level.FATAL), job);
+	}
+
+	private static List<LogEntry> logged(Set<Level> levels, Runnable job) {
+		CollectingLogListener log = new CollectingLogListener(levels, true);
 		try {
 			job.run();
 		} finally {

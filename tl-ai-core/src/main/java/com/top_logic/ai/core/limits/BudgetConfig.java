@@ -117,7 +117,7 @@ public interface BudgetConfig extends ConfigPart {
 	 * The cost is recorded in US dollars, the currency of the prices. It is converted into the
 	 * system currency at the exchange rate of the currency "USD" for the day of the request: a dated
 	 * rate valid on that day, else the conversion factor of the currency "USD" under Administration
-	 * &gt; Basisadministration &gt; Currencies, unless it is the 1 every currency is created with.
+	 * &gt; System &gt; Currencies, unless it is the 1 every currency is created with.
 	 * While there is no rate for today this budget is not enforced, and the log and the agent
 	 * activity monitor say so; the token budget still is. A system currency that is US dollars needs
 	 * no rate.

@@ -27,13 +27,16 @@ import test.com.top_logic.knowledge.KBSetup;
 
 import com.top_logic.base.services.CurrencySystem;
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.objects.KnowledgeAssociation;
 import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
+import com.top_logic.knowledge.service.KnowledgeBaseRuntimeException;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.currency.Currency;
 import com.top_logic.knowledge.wrap.currency.CurrencyComparator;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * Testcase for {@link Currency}.
@@ -281,6 +284,74 @@ public class TestCurrency extends BasicTestCase {
 		assertFalse("The sole exchange was deleted.", outgoingAssociations.hasNext());
 		assertEquals("Ticket #9174: Exchange was deleted but cache not updated.", 0, currency.getExchangeRateKAs()
 			.size());
+	}
+
+	/**
+	 * Only the system currency refuses its deletion.
+	 */
+	public void testDeleteVeto() {
+		assertEquals(com.top_logic.knowledge.wrap.currency.I18NConstants.ERROR_SYSTEM_CURRENCY_CANNOT_BE_DELETED__CODE.fill("EUR"),
+			Currency.getSystemCurrency().tDeleteVeto().get());
+		assertFalse(Currency.getCurrencyInstance("DEM").tDeleteVeto().isPresent());
+	}
+
+	/**
+	 * The name of the system currency is not changed, but its other values are.
+	 */
+	public void testChangeSystemCurrency() {
+		Currency system = Currency.getSystemCurrency();
+		String code = system.getName();
+		try (Transaction tx = KBSetup.getKnowledgeBase().beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE)) {
+			system.setName("XTS");
+			tx.commit();
+			fail("The system currency must not be renamed.");
+		} catch (KnowledgeBaseRuntimeException | TopLogicException ex) {
+			assertRefusal(com.top_logic.base.services.I18NConstants.ERROR_SYSTEM_CURRENCY_CANNOT_BE_RENAMED__CODE.fill(code), ex);
+		}
+		assertEquals(code, system.getName());
+
+		Double factor = system.tGetDataDouble(Currency.FACTOR);
+		setFactor(system, Double.valueOf(2));
+		assertEquals(2.0, system.getConversionFactor(), EPSILON);
+		setFactor(system, factor);
+	}
+
+	private static void setFactor(Currency currency, Double factor) {
+		try (Transaction tx = KBSetup.getKnowledgeBase().beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE)) {
+			currency.tSetData(Currency.FACTOR, factor);
+			tx.commit();
+		}
+	}
+
+	/**
+	 * A currency that is not the system currency is renamed and deleted.
+	 */
+	public void testRenameAndDeleteOtherCurrency() {
+		Currency currency;
+		try (Transaction tx = KBSetup.getKnowledgeBase().beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE)) {
+			currency = Currency.createCurrency("XTS", 1);
+			tx.commit();
+		}
+		try (Transaction tx = KBSetup.getKnowledgeBase().beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE)) {
+			currency.setName("XXX");
+			tx.commit();
+		}
+		assertSame(currency, Currency.getCurrencyInstance("XXX"));
+		assertFalse(currency.tDeleteVeto().isPresent());
+		try (Transaction tx = KBSetup.getKnowledgeBase().beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE)) {
+			currency.tDelete();
+			tx.commit();
+		}
+		assertNull(Currency.getCurrencyInstance("XXX"));
+	}
+
+	private static void assertRefusal(ResKey expected, Throwable failure) {
+		for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+			if (cause instanceof TopLogicException refusal && expected.equals(refusal.getErrorKey())) {
+				return;
+			}
+		}
+		throw new AssertionError("Refused without the reason " + expected, failure);
 	}
 
     /** Test all currencies, must be called first to commit the initial Currencies */

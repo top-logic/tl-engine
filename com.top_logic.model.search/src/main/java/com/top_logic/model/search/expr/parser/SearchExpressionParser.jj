@@ -195,8 +195,8 @@ Expr defineExpr() :
 {
   expr=booleanExpr()
   (
-    "?" thenExpr=booleanExpr()
-    ":" elseExpr=booleanExpr()
+    "?" thenExpr=defineExpr()
+    ":" elseExpr=defineExpr()
     { expr = _f.ifExpr(expr, thenExpr, elseExpr); }
   )?
   { return expr; }

@@ -334,6 +334,11 @@ public class TestPasswordReset extends TestCase {
 		}
 
 		@Override
+		public boolean tValid() {
+			return true;
+		}
+
+		@Override
 		public String getName() {
 			return "account";
 		}

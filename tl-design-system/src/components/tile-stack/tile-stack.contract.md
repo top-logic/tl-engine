@@ -6,6 +6,16 @@ und Fokus, nicht das Aussehen.
 ## Zustand
 
 `frames[]` und `activeIndex`.
+`replaced[]`: je Rahmen, ob eine Auswahl darin den nächsten Rahmen über ihn legt. Baum und Tabelle bewegen mit den
+Pfeiltasten dann nur den Cursor; Enter, Leertaste oder ein Klick wählt (`ChoiceReplacesSelector`).
+
+## Fokus
+
+Öffnet sich ein Rahmen, geht der Fokus an den Link zurück der nächstgelegenen Breadcrumb (`data-tl-way-back="link"`),
+ohne eine solche in den Rahmen; ein Eingabefeld des Rahmens, das ihn schon trägt, behält ihn. Auf dem Weg zurück geht er
+dorthin, wo er in dem wieder aufgedeckten Rahmen war, sonst an den Einstieg der Tastatur in dessen Darstellung (`data-tl-keyboard-entry`,
+`adaptive-detail.contract.md`). Einen Fokus, den der Benutzer
+inzwischen woanders hat, lässt der Stapel dort.
 
 ## Attribute
 

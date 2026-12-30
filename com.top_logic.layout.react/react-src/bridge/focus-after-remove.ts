@@ -60,6 +60,24 @@ export function focusIfLost(
 }
 
 /**
+ * Hands a lost focus on like {@link focusIfLost}, once the updates arriving together have rendered: whoever else moves
+ * the focus meanwhile wins.
+ *
+ * @returns A function giving the hand-over up.
+ */
+export function focusIfLostAfterUpdate(
+  target: () => HTMLElement | null, isLost?: (active: Element) => boolean): () => void {
+  let stop = () => {};
+  const timer = setTimeout(() => {
+    stop = focusIfLost(target, isLost);
+  }, 0);
+  return () => {
+    clearTimeout(timer);
+    stop();
+  };
+}
+
+/**
  * Notes a removal: the position of the removed item among the remaining targets' list as it stood,
  * and the element that triggered it (its remove button), which vanishes with the item.
  */

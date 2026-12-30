@@ -20,6 +20,7 @@
 	sessions, this one included.
 -->
 <view help="admin/system/database">
+	<access-control operation="Administration"/>
 	<channels>
 		<channel name="dump"/>
 		<derived-channel name="info"

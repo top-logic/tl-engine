@@ -105,18 +105,6 @@ public class DatabaseFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * The point in time a compaction of the history is offered for.
-	 *
-	 * @return The point in time one year ago.
-	 *
-	 * @see HistoryCompactionOperation#defaultBeforeDate()
-	 */
-	@Label("Default date of a history compaction")
-	public static Date defaultCompactionDate() {
-		return HistoryCompactionOperation.defaultBeforeDate();
-	}
-
-	/**
 	 * Fails unless an operation rewriting the stored data may run now: a compaction of the history
 	 * or the replacement of all data by an imported dump.
 	 *
@@ -156,34 +144,6 @@ public class DatabaseFunctions extends TLScriptFunctions {
 		}
 		long revision = resolveCompactionRevision(before);
 		return revision > 0 ? SearchExpression.toNumber(revision) : null;
-	}
-
-	/**
-	 * Describes what a compaction of the history before the given bound discards: the revision the
-	 * history is collapsed into, the time it was committed at and the number of revisions before
-	 * it.
-	 *
-	 * @param before
-	 *        The bound before which the history is discarded, see {@link #compactionRevision(Object)}.
-	 * @return The description, <code>null</code> without a bound.
-	 */
-	@SideEffectFree
-	@Label("Description of a compaction of the history")
-	public static String compactionInfo(Object before) {
-		if (before == null) {
-			return null;
-		}
-		long upper = resolveCompactionRevision(before);
-		int discarded = HistoryCompactionOperation.discardedRevisions(upper);
-		ResKey info;
-		if (discarded == 0) {
-			info = I18NConstants.DATABASE_COMPACTION_NOTHING;
-		} else {
-			Date date = new Date(PersistencyLayer.getKnowledgeBase().getHistoryManager().getRevision(upper).getDate());
-			info = I18NConstants.DATABASE_COMPACTION_TARGET__REVISION_DATE_DISCARDED.fill(Long.valueOf(upper), date,
-				Integer.valueOf(discarded));
-		}
-		return Resources.getInstance().getString(info);
 	}
 
 	/**
@@ -237,7 +197,7 @@ public class DatabaseFunctions extends TLScriptFunctions {
 	 * The commit number of the revision a compaction before the given bound collapses into,
 	 * {@code 0} for none.
 	 */
-	private static long resolveCompactionRevision(Object before) {
+	static long resolveCompactionRevision(Object before) {
 		if (before instanceof Date date) {
 			return HistoryCompactionOperation.compactionRevision(date.getTime());
 		}

@@ -50,7 +50,9 @@ import com.top_logic.basic.tools.CollectingLogListener;
 import com.top_logic.basic.util.ComputationEx2;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.view.channel.InputValues;
 import com.top_logic.layout.view.connection.ConnectionFunctions;
+import com.top_logic.layout.view.connection.ConnectionsPage;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.annotate.DynamicVisibility;
@@ -149,7 +151,8 @@ public class TestMcpSignInSettings extends BasicTestCase {
 	public void testSignInWithAcceptedToken() throws Exception {
 		assertTrue(McpSignInFunctions.available());
 		assertEquals(List.of(SERVER), as(_anna, McpSignInFunctions::servers));
-		assertEquals(LABEL, text(McpSignInFunctions.label(SERVER)));
+		assertEquals(LABEL, McpSignInPage.label(SERVER));
+		assertNull("No server is chosen.", McpSignInPage.label(null));
 		assertNotNull(McpSignInFunctions.hint(SERVER));
 
 		TLObject entry = tokenEntry(SERVER, _annaToken);
@@ -251,7 +254,7 @@ public class TestMcpSignInSettings extends BasicTestCase {
 		String session = lastSession();
 		assertNotNull("Anna has a connection.", session);
 		McpSignInConnection signIn = McpSignInService.getInstance().getSignIn(_anna, SERVER);
-		assertTrue(as(_anna, () -> text(ConnectionFunctions.revokeConsequence(signIn))).contains(LABEL));
+		assertTrue(as(_anna, () -> text(ConnectionsPage.revokeConsequence(InputValues.of(List.of(ConnectionsPage.SELECTED_CONNECTION), signIn)))).contains(LABEL));
 
 		assertTrue(as(_anna, () -> ConnectionFunctions.revoke(signIn)));
 

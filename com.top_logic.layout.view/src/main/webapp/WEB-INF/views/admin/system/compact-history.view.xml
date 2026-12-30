@@ -12,7 +12,7 @@
 	selection defaults to the first one. Switching converts the bound: a date into the revision it
 	collapses into, a revision into the time that revision was committed at. The input of the bound
 	not selected is hidden and ignored; the channel bound holds the one in effect. Below the input,
-	info (databaseCompactionInfo) names the revision the history is collapsed into, its date and the
+	info (CompactHistoryPage#info) names the revision the history is collapsed into, its date and the
 	number of revisions discarded, so that the effect of a bound is visible before anything runs.
 	Both commands run as a
 	background job on the job channel, which is bound to the job channel of the database view, and the
@@ -27,6 +27,7 @@
 	ends all sessions, this one included. The maintenance window stays active.
 -->
 <view help="admin/system/database">
+	<access-control operation="Administration"/>
 	<channels>
 		<derived-channel name="modes">
 			<expr><![CDATA[list(#("Date"@en, "Datum"@de), #("Revision"@en, "Revision"@de))]]></expr>
@@ -42,17 +43,17 @@
 			inputs="mode, modes"
 		/>
 		<channel name="before"
-			init="databaseDefaultCompactionDate()"
+			init="com.top_logic.layout.view.admin.system.CompactHistoryPage#defaultDate"
 		/>
 		<channel name="beforeRevision"
-			init="databaseCompactionRevision(databaseDefaultCompactionDate())"
+			init="com.top_logic.layout.view.admin.system.CompactHistoryPage#defaultRevision"
 		/>
 		<derived-channel name="bound"
 			expr="if($byRevision, $beforeRevision, $before)"
 			inputs="byRevision, before, beforeRevision"
 		/>
 		<derived-channel name="info"
-			expr="databaseCompactionInfo($bound)"
+			expr="com.top_logic.layout.view.admin.system.CompactHistoryPage#info"
 			inputs="bound"
 		/>
 		<channel name="job"/>
@@ -186,7 +187,7 @@
 			<button>
 				<action class="com.top_logic.layout.view.command.GenericViewCommand"
 					image="css:bi bi-scissors"
-					inputs="bound, job as jobState"
+					inputs="bound, job as jobState, info"
 				>
 					<label>
 						<en>Compact</en>
@@ -200,7 +201,7 @@
 						<disabled-if expr="if(jobIsRunning($jobState), #('A job is already running.'@en, 'Es läuft bereits ein Auftrag.'@de), null)"/>
 					</executability>
 					<execute-script function="databaseCheckMaintenance()"/>
-					<confirm expr="#('{0}\nDiscard this history irrevocably?\n\nWhen the compaction has completed, the persistency layer is restarted and all sessions are ended, this one included.'@en, '{0}\nDiese Historie unwiderruflich verwerfen?\n\nNach Abschluss der Verdichtung wird die Persistenzschicht neu gestartet, und alle Sitzungen werden beendet, auch diese.'@de).fill(databaseCompactionInfo($bound))"/>
+					<confirm expr="#('{0}\nDiscard this history irrevocably?\n\nWhen the compaction has completed, the persistency layer is restarted and all sessions are ended, this one included.'@en, '{0}\nDiese Historie unwiderruflich verwerfen?\n\nNach Abschluss der Verdichtung wird die Persistenzschicht neu gestartet, und alle Sitzungen werden beendet, auch diese.'@de).fill($info)"/>
 					<start-job job="job">
 						<function><![CDATA[{
 	$job.jobIndeterminate();

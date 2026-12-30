@@ -79,7 +79,7 @@ rechnet sie aus `--tl-size-row` (`useTokenPx`).
 | `contextMenu` | Rechtsklick auf eine Datenzeile, `Shift+F10` und Kontextmenü-Taste am Cursor; nur mit `reportsContextMenu`. Die Auswahl bleibt; das umgebende Menü öffnet danach selbst |
 | `select` | Klick auf eine Zeile oder ihr Kästchen, Leertaste am Cursor |
 | `selectAll` | Kopf-Kästchen, Strg + A |
-| `moveSelection` | Pfeile, Pos1/Ende, Bild auf/ab — mit Richtung, Umschalt (erweitern), Strg (nur Cursor) |
+| `moveSelection` | Pfeile, Pos1/Ende, Bild auf/ab — mit Richtung, Umschalt (erweitern), Strg (nur Cursor). Wo die gewählte Zeile an die Stelle der Tabelle tritt (`useChoiceReplacesSelector`: `tl-adaptive-detail` kompakt, ein Rahmen von `tl-tile-stack`), bewegt jede dieser Tasten nur den Cursor; Enter und Leertaste wählen |
 | `activate` | Doppelklick, Enter |
 | `expand` | Toggle, Pfeil rechts/links an einer Baum- oder Gruppenzeile |
 | `sort` | Sortierknopf; mit Umschalt eine Stufe dazu. Das Kontextmenü einer sortierten Kopfzelle („Sortierung nach dieser Spalte aufheben“) sendet `sort` mit `mode` `remove`: die Spalte verlässt die Sortierung, die übrigen Stufen bleiben; ohne Stufe stehen die Zeilen in der Ordnung, mit der die Tabelle definiert ist. Der Klick auf die Überschrift wechselt weiter nur die Richtung |
@@ -142,6 +142,8 @@ oder Kästchen im Raster gehören sie dem Bedienelement.
 | `tl-table__row` | `role="row"` mit `id="<controlId>-row-<index>"`, `aria-rowindex`, `aria-selected`; im Baum `aria-level` und an aufklappbaren Zeilen `aria-expanded` |
 | `tl-table__cell` | `role="gridcell"` |
 | `tl-table__footer` | `role="status"`, `aria-live="polite"`: ein Screenreader hört die Zahl, die ein Filter übrig lässt |
+
+**Auswahl im Blick.** Wird die Tabelle neu aufgebaut (andere Anzeigeklasse), zeigt sie die Zeilen von vorher (`scrollStart`) und rollt so wenig wie nötig, bis die gewählte Zeile ganz zu sehen ist, wenn diese unter den zuletzt gezeigten war (`scrollRows`). Hatte der Benutzer von ihr weggerollt, bleibt es dabei. Die Seite um eine Tabelle, die so hoch ist wie ihre Zeilen, bewegt sie nicht.
 
 **Cursor und Fokus (WCAG 2.4.7).** Das Raster setzt `aria-activedescendant` nur, solange eine Zeile
 mit dieser Id gerendert und im sichtbaren Bereich des Körpers ist und `data-tl-state~="cursor"` trägt.

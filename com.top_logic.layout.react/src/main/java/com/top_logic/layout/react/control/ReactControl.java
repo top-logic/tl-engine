@@ -740,7 +740,7 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 
 	/**
 	 * The names of commands this control handles that are UI chrome rather than meaningful agent
-	 * actions (e.g. {@code toggleCollapse}, {@code reportDisplayClass}), and which the headless
+	 * actions (e.g. {@code toggleCollapse}), and which the headless
 	 * projection omits from a node's advertised actions.
 	 *
 	 * <p>

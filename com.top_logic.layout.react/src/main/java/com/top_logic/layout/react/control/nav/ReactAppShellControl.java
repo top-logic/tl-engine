@@ -5,15 +5,11 @@
  */
 package com.top_logic.layout.react.control.nav;
 
-import com.top_logic.basic.Logger;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ErrorSink;
-import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.overlay.ReactSnackbarControl;
 import com.top_logic.layout.react.control.overlay.ReactSnackbarControl.Variant;
-import com.top_logic.layout.responsive.DisplayClass;
-import com.top_logic.layout.responsive.DisplayClassModel;
 
 /**
  * Application shell that provides the standard page layout (header, content, footer) and a built-in
@@ -57,9 +53,6 @@ public class ReactAppShellControl extends ReactControl {
 	private static final String FOOTER = "footer";
 
 	private static final String SNACKBAR = "snackbar";
-
-	/** The {@link ReactCommandHandler} that records the client's responsive display class. */
-	public static final String REPORT_DISPLAY_CLASS_COMMAND = "reportDisplayClass";
 
 	private final ReactSnackbarControl _snackbar;
 
@@ -129,32 +122,6 @@ public class ReactAppShellControl extends ReactControl {
 	 */
 	public void showSnackbar(String htmlContent, ReactSnackbarControl.Variant variant) {
 		_snackbar.showHtml(htmlContent, variant);
-	}
-
-	/**
-	 * Records the {@link DisplayClass} reported by the client for the current browser tab.
-	 *
-	 * <p>
-	 * Fired by the shell's React component whenever the viewport crosses the responsive breakpoint
-	 * (and once on mount). The value is stored on the subsession's {@link DisplayClassModel}, from
-	 * where adaptive controls observe it.
-	 * </p>
-	 *
-	 * @param args
-	 *        The reported {@link DisplayClass} name.
-	 */
-	@ReactCommandHandler(value = REPORT_DISPLAY_CLASS_COMMAND, technical = true)
-	void handleReportDisplayClass(ReportDisplayClassArguments args) {
-		String reported = args.getDisplayClass();
-		DisplayClass displayClass = DisplayClass.DEFAULT;
-		if (reported != null) {
-			try {
-				displayClass = DisplayClass.valueOf(reported);
-			} catch (IllegalArgumentException ex) {
-				Logger.warn("Ignoring unknown display class '" + reported + "'.", ReactAppShellControl.class);
-			}
-		}
-		DisplayClassModel.forCurrentSubSession().setDisplayClass(displayClass);
 	}
 
 }

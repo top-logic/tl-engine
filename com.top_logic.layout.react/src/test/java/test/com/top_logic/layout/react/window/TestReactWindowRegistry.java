@@ -81,6 +81,67 @@ public class TestReactWindowRegistry extends TestCase {
 		assertFalse(entry.isConnected());
 	}
 
+	/**
+	 * A window found closed while its opener has a request to focus it still to handle is kept: the
+	 * opener opens it again.
+	 */
+	public void testClosedWithFocusRequestOnItsWay() {
+		ReactWindowRegistry registry = new ReactWindowRegistry(SESSION_ID);
+		ReactContext opener = window(registry, "vOpener");
+		WindowOptions options = new WindowOptions().setSingletonKey("help");
+		String windowId = registry.openWindow(opener, options);
+
+		assertEquals("The open window is reused.", windowId, registry.openWindow(opener, options));
+		registry.windowClosed(windowId, 0);
+		assertNotNull("The opener has not handled the request yet.", registry.getWindow(windowId));
+
+		registry.windowClosed(windowId, 1);
+		assertNull(registry.getWindow(windowId));
+		assertFalse("A closed window is opened anew.", windowId.equals(registry.openWindow(opener, options)));
+	}
+
+	/**
+	 * A window opened again builds its content anew, and is not collected as one whose page was
+	 * unloaded.
+	 */
+	public void testReopened() {
+		ReactWindowRegistry registry = new ReactWindowRegistry(SESSION_ID);
+		String windowId = registry.openWindow(window(registry, "vOpener"), new WindowOptions());
+		WindowEntry entry = registry.getWindow(windowId);
+		registry.windowUnloaded(windowId, null);
+		assertFalse("A reload keeps the content.", entry.isRebuildRequested());
+
+		assertTrue(registry.windowReopened(windowId));
+
+		assertTrue(entry.isRebuildRequested());
+		assertEquals(0, entry.getUnloadedAt());
+		assertFalse("Unknown window.", registry.windowReopened("vUnknown"));
+		assertFalse(registry.windowReopened(null));
+	}
+
+	/**
+	 * A window whose opener is gone cannot be focused, so another window gets one of its own. One
+	 * that is reloading itself is reused.
+	 */
+	public void testSingletonOfClosedOpener() {
+		ReactWindowRegistry registry = new ReactWindowRegistry(SESSION_ID);
+		ReactContext opener = window(registry, "vOpener");
+		ReactContext other = window(registry, "vOther");
+		WindowOptions options = new WindowOptions().setSingletonKey("help");
+		String windowId = registry.openWindow(opener, options);
+
+		registry.windowUnloaded(windowId, null);
+		assertEquals("The window is reloading.", windowId, registry.openWindow(other, options));
+
+		registry.windowUnloaded("vOpener", null);
+		assertFalse("Nobody can focus the window.", windowId.equals(registry.openWindow(other, options)));
+	}
+
+	/** The context of a window displaying a page. */
+	private static ReactContext window(ReactWindowRegistry registry, String windowName) {
+		return new DefaultReactContext("", windowName, registry.getOrCreateQueue(windowName), registry);
+	}
+
 	public void testWindowIdsAreUnique() {
 		ReactWindowRegistry registry = new ReactWindowRegistry(SESSION_ID);
 		SSEUpdateQueue openerQueue = registry.getOrCreateQueue("vOpener");

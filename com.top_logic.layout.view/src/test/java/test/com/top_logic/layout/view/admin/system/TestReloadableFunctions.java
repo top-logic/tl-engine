@@ -6,6 +6,7 @@
 package test.com.top_logic.layout.view.admin.system;
 
 import java.util.List;
+import java.util.Map;
 
 import junit.framework.Test;
 import junit.framework.TestCase;
@@ -16,11 +17,17 @@ import com.top_logic.basic.Reloadable;
 import com.top_logic.basic.ReloadableManager;
 import com.top_logic.basic.ReloadableManager.ReloadFailure;
 import com.top_logic.basic.util.ResourcesModule;
+import com.top_logic.layout.view.admin.system.I18NConstants;
 import com.top_logic.layout.view.admin.system.ReloadOutcome;
 import com.top_logic.layout.view.admin.system.ReloadableFunctions;
+import com.top_logic.layout.view.admin.system.ServicesPage;
+import com.top_logic.layout.view.command.ActionArguments;
+import com.top_logic.layout.view.command.ActionValues;
+import com.top_logic.util.Resources;
 
 /**
- * Test of {@link ReloadableFunctions}.
+ * Test of {@link ReloadableFunctions} and of the {@link ServicesPage#report(ActionValues) report}
+ * of a reload.
  */
 @SuppressWarnings("javadoc")
 public class TestReloadableFunctions extends TestCase {
@@ -70,18 +77,12 @@ public class TestReloadableFunctions extends TestCase {
 		assertNull(ReloadableFunctions.ofService(null));
 	}
 
-	public void testDescribe() {
-		assertEquals(CountingReloadable.class.getSimpleName(), ReloadableFunctions.label(COUNTING));
-		assertNull(ReloadableFunctions.label(UNKNOWN));
-		assertNull(ReloadableFunctions.label(null));
-	}
-
+	/** A reloadable is named by its label and its key, an unknown one by its key alone. */
 	public void testLabels() {
-		assertEquals(
-			CountingReloadable.class.getSimpleName() + " (" + COUNTING + ")" + ReloadableFunctions.LABEL_SEPARATOR
-				+ UNKNOWN,
-			ReloadableFunctions.labels(List.of(COUNTING, UNKNOWN)));
-		assertEquals("", ReloadableFunctions.labels(null));
+		String known = CountingReloadable.class.getSimpleName() + " (" + COUNTING + ")";
+		String done = report(new ReloadOutcome(List.of(COUNTING, UNKNOWN), Map.of()));
+		assertEquals(Resources.getInstance().getString(I18NConstants.RELOAD_DONE__NAMES.fill(known + ", " + UNKNOWN)),
+			done);
 	}
 
 	public void testReload() {
@@ -93,7 +94,7 @@ public class TestReloadableFunctions extends TestCase {
 		assertFalse(ReloadableFunctions.failed(ReloadableFunctions.reload(List.of(COUNTING))));
 		assertEquals(2, _counting.getCount());
 
-		String report = ReloadableFunctions.report(outcome);
+		String report = report(outcome);
 		assertTrue(report, report.contains(COUNTING));
 	}
 
@@ -112,7 +113,7 @@ public class TestReloadableFunctions extends TestCase {
 		assertNull(outcome.failures().get(REFUSING).cause());
 		assertNull(outcome.failures().get(UNKNOWN).cause());
 
-		String report = ReloadableFunctions.report(outcome);
+		String report = report(outcome);
 		assertTrue(report, report.contains(failureMessage(FAILING)));
 		assertTrue(report, report.contains(REFUSING));
 		assertTrue(report, report.contains(UNKNOWN));
@@ -123,8 +124,12 @@ public class TestReloadableFunctions extends TestCase {
 		assertEquals(List.of(), ReloadableFunctions.reload(null).reloaded());
 		assertFalse(ReloadableFunctions.failed(ReloadableFunctions.reload(List.of())));
 		assertFalse(ReloadableFunctions.failed(null));
-		assertNull(ReloadableFunctions.report(null));
+		assertNull(report(null));
 		assertEquals(0, _counting.getCount());
+	}
+
+	private static String report(ReloadOutcome outcome) {
+		return ServicesPage.report(ActionValues.of(null, ActionArguments.of(ServicesPage.OUTCOME, outcome), List.of()));
 	}
 
 	static String failureMessage(String name) {

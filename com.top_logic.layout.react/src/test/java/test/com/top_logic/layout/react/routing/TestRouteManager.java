@@ -1313,6 +1313,40 @@ public class TestRouteManager extends TestCase {
 	}
 
 	/**
+	 * Tests that the participants are told which parameters the URL carries once it is taken up, also
+	 * for a URL without a query, and not for a URL the display refused.
+	 */
+	public void testParametersNotNamedAreReset() {
+		RouteManager rm = new RouteManager();
+		QueryParticipant filter = new QueryParticipant("q");
+		rm.register(filter);
+
+		rm.adoptUrl("?q=first");
+		rm.resolvePending();
+		assertNull("Only once the URL is taken up.", filter.resetQuery());
+		rm.finishAdoption();
+		assertEquals(Map.of("q", "first"), filter.resetQuery());
+
+		rm.navigateToRoute("");
+		rm.cancelAdoption();
+		assertEquals("A refused URL resets nothing.", Map.of("q", "first"), filter.resetQuery());
+
+		List<String> reported = new ArrayList<>();
+		rm.setUrlChangeHandler((url, title, replace) -> reported.add(url));
+		rm.navigateToRoute("");
+		rm.finishAdoption();
+		assertEquals(Map.of(), filter.resetQuery());
+		assertEquals("Reported once, if at all.", 1, reported.size());
+
+		rm.navigateToRoute("");
+		filter.clearOnReset();
+		reported.clear();
+		rm.finishAdoption();
+		assertEquals("", rm.currentUrl());
+		assertEquals("The client shows this URL already.", List.of(), reported);
+	}
+
+	/**
 	 * Tests that a change of the query alone is no history entry, although the participant reported it
 	 * as a navigation: refining what the page shows stays on that page.
 	 */
@@ -2381,6 +2415,10 @@ public class TestRouteManager extends TestCase {
 
 		private Map<String, String> _activatedQuery;
 
+		private Map<String, String> _resetQuery;
+
+		private boolean _clearOnReset;
+
 		QueryParticipant(String name) {
 			super(List.of());
 			_name = name;
@@ -2398,6 +2436,28 @@ public class TestRouteManager extends TestCase {
 		@Override
 		public RouteSegment activeRouteSegment() {
 			return _value == null ? null : new RouteSegment("", Map.of(_name, _value));
+		}
+
+		@Override
+		public void resetQuery(Map<String, String> query) {
+			_resetQuery = query;
+			if (_clearOnReset && !query.containsKey(_name)) {
+				setValue(null);
+			}
+		}
+
+		/**
+		 * The query of the URL taken up last, or {@code null} while there was none.
+		 */
+		Map<String, String> resetQuery() {
+			return _resetQuery;
+		}
+
+		/**
+		 * Gives up the value for a URL without the parameter.
+		 */
+		void clearOnReset() {
+			_clearOnReset = true;
 		}
 
 		/**

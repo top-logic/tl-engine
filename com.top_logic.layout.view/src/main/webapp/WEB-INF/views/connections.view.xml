@@ -9,17 +9,20 @@
 	nothing here.
 	
 	Each row shows the name, the kind of the connection, when it was made, and what it was granted,
-	the permissions by their labels (connectionPermissions). New token creates an access token and is
-	shown only where a module offers a permission for one. Revoke ends the selected connection of any
-	kind through connectionRevoke, which refuses a connection of somebody else even when a channel
-	happens to hold one; its question ends with what revoking means for the kind
-	(connectionRevokeConsequence).
+	the permissions by their labels. New token creates an access token and is shown only where a module
+	offers a permission for one. Revoke ends the selected connection of any kind through
+	connectionRevoke, which refuses a connection of somebody else even when a channel happens to hold
+	one; its question ends with what revoking means for the kind (the channel revokeConsequence).
 	
 	The panel and the commands have ids, so that a module adds commands of its own by an overlay.
 -->
 <view>
 	<channels>
 		<channel name="selectedConnection"/>
+		<derived-channel name="revokeConsequence"
+			expr="com.top_logic.layout.view.connection.ConnectionsPage#revokeConsequence"
+			inputs="selectedConnection"
+		/>
 	</channels>
 	<panel id="connections">
 		<title>
@@ -49,7 +52,7 @@
 			</generic-command>
 			<generic-command name="revoke"
 				image="css:bi bi-x-circle"
-				inputs="selectedConnection as connection"
+				inputs="selectedConnection as connection, revokeConsequence"
 				placement="TOOLBAR"
 			>
 				<label>
@@ -59,7 +62,7 @@
 				<executability>
 					<null-input-disabled/>
 				</executability>
-				<confirm expr="#('Revoke {0}? {1}'@en, '{0} widerrufen? {1}'@de).fill($connection.get(`tl.accounts:Connection#connectionName`), connectionRevokeConsequence($connection))"/>
+				<confirm expr="#('Revoke {0}? {1}'@en, '{0} widerrufen? {1}'@de).fill($connection.get(`tl.accounts:Connection#connectionName`), $revokeConsequence)"/>
 				<with-transaction>
 					<execute-script function="connectionRevoke($connection)"/>
 					<with-result>
@@ -84,7 +87,7 @@
 						<en>Permissions</en>
 						<de>Berechtigungen</de>
 					</label>
-					<value>connectionPermissions($row)</value>
+					<value>com.top_logic.layout.view.connection.ConnectionsPage#permissions</value>
 				</computed-column>
 			</columns>
 			<rows><![CDATA[all(`tl.accounts:Connection`)

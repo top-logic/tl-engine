@@ -40,7 +40,6 @@ import com.top_logic.oauth.server.I18NConstants;
 import com.top_logic.oauth.server.OAuthAuthorizationServer;
 import com.top_logic.oauth.server.OAuthClientInfo;
 import com.top_logic.oauth.server.OAuthException;
-import com.top_logic.oauth.server.OAuthFunctions;
 import com.top_logic.oauth.server.ValidatedAuthorization;
 
 /**
@@ -192,7 +191,7 @@ public class TestClaudeAiClient extends AbstractOAuthServerTest {
 		assertEquals(I18NConstants.ERROR_UNSUPPORTED_GRANT_TYPES__TYPES
 			.fill(Set.of(GrantType.REFRESH_TOKEN).toString()), reason.arguments()[1]);
 		assertEquals(I18NConstants.REFUSAL_HINT_REJECTED_CLIENT,
-			OAuthFunctions.refusalHint(AuthorizationRefusal.REJECTED_CLIENT.name(), CLAUDE_CLIENT_ID));
+			AuthorizationRefusal.hintFor(AuthorizationRefusal.REJECTED_CLIENT.name(), CLAUDE_CLIENT_ID));
 	}
 
 	/**
@@ -249,9 +248,9 @@ public class TestClaudeAiClient extends AbstractOAuthServerTest {
 			assertEquals(clientId,
 				assertRefusalPage(authorizationRequest(clientId, new State()), AuthorizationRefusal.UNKNOWN_CLIENT));
 			assertEquals(I18NConstants.REFUSAL_UNKNOWN_CLIENT__CLIENT.fill(clientId),
-				OAuthFunctions.refusalMessage(AuthorizationRefusal.UNKNOWN_CLIENT.name(), clientId));
+				AuthorizationRefusal.messageFor(AuthorizationRefusal.UNKNOWN_CLIENT.name(), clientId));
 			assertEquals(I18NConstants.REFUSAL_HINT_RETRY,
-				OAuthFunctions.refusalHint(AuthorizationRefusal.UNKNOWN_CLIENT.name(), clientId));
+				AuthorizationRefusal.hintFor(AuthorizationRefusal.UNKNOWN_CLIENT.name(), clientId));
 		}
 	}
 
@@ -271,7 +270,7 @@ public class TestClaudeAiClient extends AbstractOAuthServerTest {
 				AuthorizationRefusal.REJECTED_CLIENT));
 			assertNull(server().refusalReason(CLAUDE_CLIENT_ID));
 			assertEquals(I18NConstants.REFUSAL_REJECTED_CLIENT__CLIENT.fill(CLAUDE_CLIENT_ID),
-				OAuthFunctions.refusalMessage(AuthorizationRefusal.REJECTED_CLIENT.name(), CLAUDE_CLIENT_ID));
+				AuthorizationRefusal.messageFor(AuthorizationRefusal.REJECTED_CLIENT.name(), CLAUDE_CLIENT_ID));
 		} finally {
 			config.update(property, lifetime);
 		}
@@ -309,7 +308,7 @@ public class TestClaudeAiClient extends AbstractOAuthServerTest {
 		ResKey reason = server().refusalReason(CLAUDE_CLIENT_ID);
 		assertNotNull(reason);
 		assertEquals(I18NConstants.REFUSAL_REJECTED_CLIENT__CLIENT_REASON.fill(CLAUDE_CLIENT_ID, reason),
-			OAuthFunctions.refusalMessage(AuthorizationRefusal.REJECTED_CLIENT.name(), detail));
+			AuthorizationRefusal.messageFor(AuthorizationRefusal.REJECTED_CLIENT.name(), detail));
 		return reason;
 	}
 

@@ -1,9 +1,10 @@
 // The wire contract of TLMenu, checked against the MUI adapter.
 
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { screen, cleanup, waitFor, act } from '@testing-library/react';
+import React from 'react';
+import { render, screen, cleanup, waitFor, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { ANCHORED_OVERLAY_ATTR, pressClosedSurface, registerPart, runCommandOnce } from 'tl-react-bridge';
+import { ANCHORED_OVERLAY_ATTR, pressClosedSurface, registerPart, runCommandOnce, useBarFocus } from 'tl-react-bridge';
 import type { MenuStateJson } from 'tl-react-bridge';
 import MuiMenuAdapter from './MuiMenuAdapter';
 import MuiAvatarAdapter from './MuiAvatarAdapter';
@@ -571,6 +572,27 @@ describe('TLMenu identity as MUI Menu', () => {
     expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Löschen' }));
     await userEvent.keyboard('{ArrowDown}');
     expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Kopieren' }));
+  });
+});
+
+describe('TLMenu as MUI Menu whose trigger leaves with its last command', () => {
+  const BAR_ID = 'bar';
+
+  const Bar: React.FC = () => <header id={BAR_ID} ref={useBarFocus(BAR_ID)} />;
+
+  it('hands the focus to the bar around the trigger', async () => {
+    render(<Bar />);
+    mountMenu({ open: false });
+    const bar = document.getElementById(BAR_ID)!;
+    bar.appendChild(document.getElementById(ANCHOR_ID)!);
+    patchState({ open: true });
+    await settle();
+    expect(document.activeElement?.closest('[role="menu"]')).not.toBeNull();
+
+    document.getElementById(ANCHOR_ID)!.remove();
+    patchState({ open: false, items: [] });
+
+    await waitFor(() => expect(document.activeElement).toBe(bar));
   });
 });
 

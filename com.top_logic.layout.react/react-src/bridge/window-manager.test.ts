@@ -43,6 +43,191 @@ describe('a window opened by the server', () => {
   });
 });
 
+describe('a window the server asks to focus', () => {
+  /** The page asking for the window. */
+  const OPENER = 'v00000000000000ff';
+
+  /** The time the browser is asked whether a window is closed after, in milliseconds. */
+  const POLL_MILLIS = 2000;
+
+  /** The commands sent. */
+  let sent: Array<{ command: string; arguments: Record<string, unknown> }>;
+
+  /** Whether the server knows the window opened again. */
+  let known: boolean;
+
+  /** The parts of a browser window the page uses. */
+  interface FakeWindow {
+    closed: boolean;
+    focus: ReturnType<typeof vi.fn>;
+    close: () => void;
+    location: { href: string; replace: ReturnType<typeof vi.fn> };
+  }
+
+  function fakeWindow(href: string): FakeWindow {
+    const result: FakeWindow = {
+      closed: false,
+      focus: vi.fn(),
+      close: () => { result.closed = true; },
+      location: { href, replace: vi.fn() },
+    };
+    return result;
+  }
+
+  /** Lets the browser answer the given window from now on. */
+  function answerWindow(answer: FakeWindow | null) {
+    return vi.spyOn(window, 'open').mockReturnValue(answer as unknown as Window | null);
+  }
+
+  const features = { targetWindowId: OPENER, windowId: WINDOW_ID, width: 400, height: 300, resizable: true };
+
+  const commands = () => sent.map(({ command }) => command);
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    sent = [];
+    known = true;
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body ?? '{}'));
+      if (body.command !== undefined) {
+        sent.push({ command: body.command, arguments: body.arguments });
+      }
+      return new Response(JSON.stringify({ success: known }), { status: known ? 200 : 400 });
+    }));
+    document.body.dataset.windowName = OPENER;
+  });
+
+  afterEach(() => {
+    delete document.body.dataset.windowName;
+    delete document.body.dataset.contextPath;
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  /** A page that has opened the window. */
+  async function loadWithWindow() {
+    const manager = await load();
+    const opened = fakeWindow('http://localhost/ctx/view/');
+    answerWindow(opened);
+    manager.handleWindowOpen({ ...features, title: 'T' });
+    return { ...manager, opened };
+  }
+
+  it('comes to the front, without the browser being asked for it', async () => {
+    const { handleWindowFocus, opened } = await loadWithWindow();
+    const open = answerWindow(null);
+    open.mockClear();
+
+    handleWindowFocus({ ...features, focusCount: 1 });
+    await vi.advanceTimersByTimeAsync(POLL_MILLIS);
+
+    expect(opened.focus).toHaveBeenCalledOnce();
+    expect(open).not.toHaveBeenCalled();
+    expect(sent).toEqual([]);
+  });
+
+  it('is opened again if the user has closed it before the poll has found out', async () => {
+    const { handleWindowFocus, windowUrl, opened } = await loadWithWindow();
+    opened.closed = true;
+    const again = fakeWindow('about:blank');
+    const open = answerWindow(again);
+    open.mockClear();
+
+    handleWindowFocus({ ...features, focusCount: 1 });
+    // The browser opens one window for a click, so it is asked once.
+    expect(open).toHaveBeenCalledOnce();
+    expect(open).toHaveBeenCalledWith('', WINDOW_ID, 'width=400,height=300,resizable=yes');
+    expect(again.location.replace).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(POLL_MILLIS);
+
+    expect(commands()).toEqual(['windowReopened']);
+    expect(again.location.replace).toHaveBeenCalledWith(windowUrl(WINDOW_ID));
+
+    // Closed once more, the window is reported with the request that has opened it again.
+    again.closed = true;
+    await vi.advanceTimersByTimeAsync(POLL_MILLIS);
+    expect(sent[1]).toEqual({ command: 'windowClosed', arguments: { windowId: WINDOW_ID, focusCount: 1 } });
+  });
+
+  it('is opened again if the poll has reported it closed while the request was on its way', async () => {
+    const { handleWindowFocus, opened } = await loadWithWindow();
+    opened.closed = true;
+    await vi.advanceTimersByTimeAsync(POLL_MILLIS);
+    // The number tells the server that this page has not handled its request yet.
+    expect(sent).toEqual([{ command: 'windowClosed', arguments: { windowId: WINDOW_ID, focusCount: 0 } }]);
+
+    const again = fakeWindow('about:blank');
+    answerWindow(again);
+    handleWindowFocus({ ...features, focusCount: 1 });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(commands()).toEqual(['windowClosed', 'windowReopened']);
+    expect(again.location.replace).toHaveBeenCalledOnce();
+  });
+
+  it('comes to the front if an earlier load of the page has opened it', async () => {
+    const { handleWindowFocus } = await load();
+    const opened = fakeWindow('http://localhost/ctx/view/');
+    answerWindow(opened);
+
+    handleWindowFocus({ ...features, focusCount: 3 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(opened.focus).toHaveBeenCalledOnce();
+    expect(sent).toEqual([]);
+
+    // It is watched from now on.
+    opened.closed = true;
+    await vi.advanceTimersByTimeAsync(POLL_MILLIS);
+    expect(sent).toEqual([{ command: 'windowClosed', arguments: { windowId: WINDOW_ID, focusCount: 3 } }]);
+  });
+
+  it('is opened again if an earlier load of the page has opened it and the user has closed it', async () => {
+    const { handleWindowFocus } = await load();
+    const again = fakeWindow('about:blank');
+    answerWindow(again);
+
+    handleWindowFocus({ ...features, focusCount: 1 });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(commands()).toEqual(['windowReopened']);
+    expect(again.location.replace).toHaveBeenCalledOnce();
+  });
+
+  it('is reported if the browser refuses to open it again', async () => {
+    const { handleWindowFocus, opened } = await loadWithWindow();
+    opened.closed = true;
+    answerWindow(null);
+
+    handleWindowFocus({ ...features, focusCount: 1 });
+    await vi.advanceTimersByTimeAsync(POLL_MILLIS);
+
+    expect(commands()).toEqual(['windowBlocked']);
+  });
+
+  it('is closed again if the server does not know it any more', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { handleWindowFocus } = await load();
+    known = false;
+    const again = fakeWindow('about:blank');
+    answerWindow(again);
+
+    handleWindowFocus({ ...features, focusCount: 1 });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(again.closed).toBe(true);
+    expect(again.location.replace).not.toHaveBeenCalled();
+  });
+
+  it('is not reported as closed while it reloads', async () => {
+    await loadWithWindow();
+
+    await vi.advanceTimersByTimeAsync(3 * POLL_MILLIS);
+
+    expect(sent).toEqual([]);
+  });
+});
+
 describe('the notification of an unloaded page', () => {
   /** The beacons the page sent. */
   let sendBeacon: ReturnType<typeof vi.fn>;

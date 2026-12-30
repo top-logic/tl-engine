@@ -224,24 +224,6 @@ public class ConfigVariableFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * The value to start editing the given variable with: the stored value, otherwise the value of
-	 * the running configuration before references to other variables are expanded.
-	 *
-	 * @param variable
-	 *        The description of the variable.
-	 * @return The value, <code>null</code> for a protected variable and without a variable.
-	 */
-	@Label("Value to edit of a configuration variable")
-	@SideEffectFree
-	public static String editValue(AliasDefinition variable) {
-		if (variable == null || isProtected(variable)) {
-			return null;
-		}
-		String stored = variable.getStoredValue();
-		return stored != null ? stored : variable.getValue();
-	}
-
-	/**
 	 * Whether the value of the given variable changes after a restart, because its stored value
 	 * was changed.
 	 *
@@ -416,7 +398,11 @@ public class ConfigVariableFunctions extends TLScriptFunctions {
 		}
 	}
 
-	private static boolean isProtected(AliasDefinition variable) {
+	/**
+	 * Whether the value of the given variable must not be displayed, see
+	 * {@link ProtectedNames#protectedNames()}.
+	 */
+	static boolean isProtected(AliasDefinition variable) {
 		return ProtectedNames.protectedNames().test(variable.getName());
 	}
 

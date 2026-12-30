@@ -79,6 +79,21 @@
 							</with-result>
 						</create-transient>
 					</generic-command>
+					<generic-command
+						clique="more"
+						image="css:bi bi-trash"
+						inputs="item"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Delete</en>
+							<de>Löschen</de>
+						</label>
+						<delete-object/>
+						<write-channel name="item"
+							clear="true"
+						/>
+					</generic-command>
 				</commands>
 				<table
 					observed-types="demo.react:CatalogItem"
@@ -102,23 +117,6 @@
 					<en>Catalog item</en>
 					<de>Katalogeintrag</de>
 				</title>
-				<commands>
-					<generic-command
-						clique="more"
-						image="css:bi bi-trash"
-						inputs="item"
-						placement="TOOLBAR"
-					>
-						<label>
-							<en>Delete</en>
-							<de>Löschen</de>
-						</label>
-						<delete-object/>
-						<write-channel name="item"
-							clear="true"
-						/>
-					</generic-command>
-				</commands>
 				<inset>
 					<text>
 						<label>

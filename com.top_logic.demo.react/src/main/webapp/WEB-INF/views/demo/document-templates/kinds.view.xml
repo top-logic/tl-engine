@@ -50,6 +50,24 @@
 							</with-result>
 						</create-transient>
 					</generic-command>
+					<generic-command
+						image="css:bi bi-trash"
+						inputs="kind"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Delete</en>
+							<de>Löschen</de>
+						</label>
+						<executability>
+							<null-input-disabled/>
+						</executability>
+						<confirm expr="#('Delete kind &quot;{0}&quot; with its templates? Its documents are kept without a kind.'@en, 'Art „{0}“ mit ihren Vorlagen löschen? Ihre Dokumente bleiben ohne Art erhalten.'@de).fill($kind.get(`demo.templates:DocumentKind#name`))"/>
+						<delete-object/>
+						<write-channel name="kind"
+							clear="true"
+						/>
+					</generic-command>
 				</commands>
 				<table
 					observed-types="demo.templates:DocumentKind"
@@ -80,26 +98,6 @@
 					<en>Kind</en>
 					<de>Art</de>
 				</title>
-				<commands>
-					<generic-command
-						image="css:bi bi-trash"
-						inputs="kind"
-						placement="TOOLBAR"
-					>
-						<label>
-							<en>Delete</en>
-							<de>Löschen</de>
-						</label>
-						<executability>
-							<null-input-disabled/>
-						</executability>
-						<confirm expr="#('Delete kind &quot;{0}&quot; with its templates? Its documents are kept without a kind.'@en, 'Art „{0}“ mit ihren Vorlagen löschen? Ihre Dokumente bleiben ohne Art erhalten.'@de).fill($kind.get(`demo.templates:DocumentKind#name`))"/>
-						<delete-object/>
-						<write-channel name="kind"
-							clear="true"
-						/>
-					</generic-command>
-				</commands>
 				<form
 					input="kind"
 					with-inset="true"

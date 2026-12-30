@@ -316,6 +316,115 @@
 						</label>
 						<open-dialog dialog-view="tickets/ticket-browser-dialog-fixed.view.xml"/>
 					</generic-command>
+					<generic-command
+						image="css:bi bi-trash"
+						inputs="ticket"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Delete</en>
+							<de>Löschen</de>
+						</label>
+						<executability>
+							<disabled-if expr="if($ticket.get(`demo.tickets:Ticket#status`) == `demo.tickets:TicketStatus#closed`, #('Closed tickets cannot be deleted.'@en, 'Geschlossene Tickets können nicht gelöscht werden.'@de), null)"/>
+						</executability>
+						<delete-object/>
+						<write-channel name="ticket"
+							clear="true"
+						/>
+					</generic-command>
+					<generic-command
+						clique="delete"
+						image="css:bi bi-terminal-x"
+						inputs="ticket"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Delete by script</en>
+							<de>Per Script löschen</de>
+						</label>
+						<access>
+							<operation name="Delete"
+								object="$ticket"
+								type="demo.tickets:Ticket"
+							/>
+						</access>
+						<executability>
+							<visible-if expr="$ticket != null"/>
+						</executability>
+						<confirm expr="#('Delete ticket {0}?'@en, 'Ticket {0} löschen?'@de).fill($ticket.get(`demo.tickets:Ticket#name`))"/>
+						<with-transaction>
+							<execute-script function="$ticket.delete()"/>
+						</with-transaction>
+						<write-channel name="ticket"
+							clear="true"
+						/>
+					</generic-command>
+					<generic-command name="closeTicket"
+						image="css:bi bi-check2-circle"
+						inputs="ticket"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Close</en>
+							<de>Schließen</de>
+						</label>
+						<executability>
+							<visible-if expr="$ticket != null &amp;&amp; $ticket.get(`demo.tickets:Ticket#status`) != `demo.tickets:TicketStatus#closed`"/>
+						</executability>
+						<with-transaction>
+							<execute-script function="$ticket.set(`demo.tickets:Ticket#status`, `demo.tickets:TicketStatus#closed`)"/>
+						</with-transaction>
+					</generic-command>
+					<generic-command name="reopenTicket"
+						image="css:bi bi-arrow-counterclockwise"
+						inputs="ticket"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Reopen</en>
+							<de>Wiedereröffnen</de>
+						</label>
+						<executability>
+							<visible-if expr="$ticket != null &amp;&amp; $ticket.get(`demo.tickets:Ticket#status`) == `demo.tickets:TicketStatus#closed`"/>
+						</executability>
+						<with-transaction>
+							<execute-script function="$ticket.set(`demo.tickets:Ticket#status`, `demo.tickets:TicketStatus#open`)"/>
+						</with-transaction>
+					</generic-command>
+					<generic-command name="toggleTicket"
+						image="css:bi bi-toggles"
+						inputs="ticket"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Toggle</en>
+							<de>Umschalten</de>
+						</label>
+						<executability>
+							<null-input-disabled/>
+						</executability>
+						<switch value="$ticket.get(`demo.tickets:Ticket#status`)">
+							<case match="`demo.tickets:TicketStatus#closed`">
+								<with-transaction>
+									<commitMessage>
+										<en>Reopened ticket {0}.</en>
+										<de>Ticket {0} wiedereröffnet.</de>
+									</commitMessage>
+									<execute-script function="$ticket.set(`demo.tickets:Ticket#status`, `demo.tickets:TicketStatus#open`)"/>
+								</with-transaction>
+							</case>
+							<default>
+								<with-transaction>
+									<commitMessage>
+										<en>Closed ticket {0}.</en>
+										<de>Ticket {0} geschlossen.</de>
+									</commitMessage>
+									<execute-script function="$ticket.set(`demo.tickets:Ticket#status`, `demo.tickets:TicketStatus#closed`)"/>
+								</with-transaction>
+							</default>
+						</switch>
+					</generic-command>
 				</commands>
 				<inset>
 					<display-switch>
@@ -600,117 +709,6 @@
 					<en>Conversation</en>
 					<de>Verlauf</de>
 				</title>
-				<commands>
-					<generic-command
-						image="css:bi bi-trash"
-						inputs="ticket"
-						placement="TOOLBAR"
-					>
-						<label>
-							<en>Delete</en>
-							<de>Löschen</de>
-						</label>
-						<executability>
-							<disabled-if expr="if($ticket.get(`demo.tickets:Ticket#status`) == `demo.tickets:TicketStatus#closed`, #('Closed tickets cannot be deleted.'@en, 'Geschlossene Tickets können nicht gelöscht werden.'@de), null)"/>
-						</executability>
-						<delete-object/>
-						<write-channel name="ticket"
-							clear="true"
-						/>
-					</generic-command>
-					<generic-command
-						clique="delete"
-						image="css:bi bi-terminal-x"
-						inputs="ticket"
-						placement="TOOLBAR"
-					>
-						<label>
-							<en>Delete by script</en>
-							<de>Per Script löschen</de>
-						</label>
-						<access>
-							<operation name="Delete"
-								object="$ticket"
-								type="demo.tickets:Ticket"
-							/>
-						</access>
-						<executability>
-							<visible-if expr="$ticket != null"/>
-						</executability>
-						<confirm expr="#('Delete ticket {0}?'@en, 'Ticket {0} löschen?'@de).fill($ticket.get(`demo.tickets:Ticket#name`))"/>
-						<with-transaction>
-							<execute-script function="$ticket.delete()"/>
-						</with-transaction>
-						<write-channel name="ticket"
-							clear="true"
-						/>
-					</generic-command>
-					<generic-command name="closeTicket"
-						image="css:bi bi-check2-circle"
-						inputs="ticket"
-						placement="TOOLBAR"
-					>
-						<label>
-							<en>Close</en>
-							<de>Schließen</de>
-						</label>
-						<executability>
-							<visible-if expr="$ticket != null &amp;&amp; $ticket.get(`demo.tickets:Ticket#status`) != `demo.tickets:TicketStatus#closed`"/>
-						</executability>
-						<with-transaction>
-							<execute-script function="$ticket.set(`demo.tickets:Ticket#status`, `demo.tickets:TicketStatus#closed`)"/>
-						</with-transaction>
-					</generic-command>
-					<generic-command name="reopenTicket"
-						image="css:bi bi-arrow-counterclockwise"
-						inputs="ticket"
-						placement="TOOLBAR"
-					>
-						<label>
-							<en>Reopen</en>
-							<de>Wiedereröffnen</de>
-						</label>
-						<executability>
-							<visible-if expr="$ticket != null &amp;&amp; $ticket.get(`demo.tickets:Ticket#status`) == `demo.tickets:TicketStatus#closed`"/>
-						</executability>
-						<with-transaction>
-							<execute-script function="$ticket.set(`demo.tickets:Ticket#status`, `demo.tickets:TicketStatus#open`)"/>
-						</with-transaction>
-					</generic-command>
-					<generic-command name="toggleTicket"
-						image="css:bi bi-toggles"
-						inputs="ticket"
-						placement="TOOLBAR"
-					>
-						<label>
-							<en>Toggle</en>
-							<de>Umschalten</de>
-						</label>
-						<executability>
-							<null-input-disabled/>
-						</executability>
-						<switch value="$ticket.get(`demo.tickets:Ticket#status`)">
-							<case match="`demo.tickets:TicketStatus#closed`">
-								<with-transaction>
-									<commitMessage>
-										<en>Reopened ticket {0}.</en>
-										<de>Ticket {0} wiedereröffnet.</de>
-									</commitMessage>
-									<execute-script function="$ticket.set(`demo.tickets:Ticket#status`, `demo.tickets:TicketStatus#open`)"/>
-								</with-transaction>
-							</case>
-							<default>
-								<with-transaction>
-									<commitMessage>
-										<en>Closed ticket {0}.</en>
-										<de>Ticket {0} geschlossen.</de>
-									</commitMessage>
-									<execute-script function="$ticket.set(`demo.tickets:Ticket#status`, `demo.tickets:TicketStatus#closed`)"/>
-								</with-transaction>
-							</default>
-						</switch>
-					</generic-command>
-				</commands>
 				<!-- The catalog belongs to the keywords field of the form: shown only with a ticket. -->
 				<visible-if
 					expr="$ticket != null"

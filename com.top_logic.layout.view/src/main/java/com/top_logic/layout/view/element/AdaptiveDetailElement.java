@@ -44,6 +44,7 @@ import com.top_logic.layout.view.channel.CommaSeparatedChannelRefs;
 import com.top_logic.layout.view.channel.InputsOf;
 import com.top_logic.layout.view.channel.Supplies;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.command.ViewCommand;
 import com.top_logic.layout.view.element.ReactAdaptiveDetailControl.Level;
 import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
@@ -68,6 +69,16 @@ import com.top_logic.util.Resources;
  * full-bleed and is replaced by the detail once something is selected (with a back affordance to
  * clear the selection).</li>
  * </ul>
+ *
+ * <p>
+ * A command on the selected object is declared at the selector, in the {@code <commands>} of the
+ * panel around the table or tree, with the {@link Config#SELECTION selection} channel or a channel
+ * derived from it as one of its {@link ViewCommand.Config#getInputs() inputs}. Where the detail
+ * covers the selector, the element offers these commands at the detail as well: in the title of the
+ * drawer, and beside the back affordance on a narrow viewport, there those of the deepest level
+ * with a selection. An input declared only at an action of the command does not count, and a button
+ * placed in the content of the selector is not offered at the detail.
+ * </p>
  *
  * <p>
  * Because a {@code <detail>} may itself contain another {@code <adaptive-detail>}, multi-step

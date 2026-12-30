@@ -66,6 +66,21 @@
 							</with-result>
 						</create-transient>
 					</generic-command>
+					<generic-command
+						clique="more"
+						image="css:bi bi-trash"
+						inputs="plan"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Delete</en>
+							<de>Löschen</de>
+						</label>
+						<delete-object/>
+						<write-channel name="plan"
+							clear="true"
+						/>
+					</generic-command>
 				</commands>
 				<table
 					observed-types="demo.react:TravelPlan"
@@ -88,23 +103,6 @@
 					<en>Trips of the plan</en>
 					<de>Reisen des Plans</de>
 				</title>
-				<commands>
-					<generic-command
-						clique="more"
-						image="css:bi bi-trash"
-						inputs="plan"
-						placement="TOOLBAR"
-					>
-						<label>
-							<en>Delete</en>
-							<de>Löschen</de>
-						</label>
-						<delete-object/>
-						<write-channel name="plan"
-							clear="true"
-						/>
-					</generic-command>
-				</commands>
 				<inset>
 					<text>
 						<label>

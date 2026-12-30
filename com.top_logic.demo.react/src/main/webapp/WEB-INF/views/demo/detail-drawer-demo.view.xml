@@ -12,6 +12,12 @@
 	
 	The drawer follows the selection: closing it (close button or Escape) clears the selection,
 	which lets the same row open it again; selecting another row swaps the content while open.
+	
+	The commands on the selected ticket, "Detach from milestone" and "Delete", are declared once, in
+	the toolbar of the ticket list, with the selection as their input. The drawer offers them beside
+	its title too, and on a narrow screen they stand beside the link back. "Detach from milestone"
+	is disabled, with the reason, for a ticket without a milestone; "Delete", also on the key F8, asks
+	first and clears the selection, which closes the drawer.
 -->
 <view>
 	<channels>
@@ -34,19 +40,69 @@
 				<de>Tickets</de>
 			</home-label>
 			<selector>
-				<table
-					observed-types="tl.demo.projectManagement:Ticket"
-					selection="selectedTicket"
-					types="tl.demo.projectManagement:Ticket"
-				>
-					<columns>
-						<column attribute="title"/>
-						<column attribute="description"/>
-						<column attribute="milestone"/>
-						<column attribute="assignee"/>
-					</columns>
-					<rows>all(`tl.demo.projectManagement:Ticket`)</rows>
-				</table>
+				<panel>
+					<title>
+						<en>Tickets</en>
+						<de>Tickets</de>
+					</title>
+					<commands>
+						<generic-command
+							image="css:bi bi-box-arrow-up"
+							inputs="selectedTicket as ticket"
+							placement="TOOLBAR"
+						>
+							<label>
+								<en>Detach from milestone</en>
+								<de>Von Meilenstein lösen</de>
+							</label>
+							<access>
+								<operation name="Write"
+									object="$ticket"
+									type="tl.demo.projectManagement:Ticket"
+								/>
+							</access>
+							<executability>
+								<null-input-disabled/>
+								<disabled-if expr="if($ticket.get(`tl.demo.projectManagement:Ticket#milestone`) == null, #('The ticket belongs to no milestone.'@en, 'Das Ticket gehört zu keinem Meilenstein.'@de), null)"/>
+							</executability>
+							<with-transaction>
+								<commitMessage>
+									<en>Detached ticket {0} from its milestone.</en>
+									<de>Ticket {0} von seinem Meilenstein gelöst.</de>
+								</commitMessage>
+								<execute-script function="{ $ticket.set(`tl.demo.projectManagement:Ticket#milestone`, null); null; }"/>
+							</with-transaction>
+						</generic-command>
+						<generic-command key="F8"
+							image="css:bi bi-trash"
+							inputs="selectedTicket"
+							placement="TOOLBAR"
+						>
+							<label>
+								<en>Delete</en>
+								<de>Löschen</de>
+							</label>
+							<confirm expr="#('Delete {0}?'@en, '{0} löschen?'@de).fill($selectedTicket)"/>
+							<delete-object/>
+							<write-channel name="selectedTicket"
+								clear="true"
+							/>
+						</generic-command>
+					</commands>
+					<table
+						observed-types="tl.demo.projectManagement:Ticket"
+						selection="selectedTicket"
+						types="tl.demo.projectManagement:Ticket"
+					>
+						<columns>
+							<column attribute="title"/>
+							<column attribute="description"/>
+							<column attribute="milestone"/>
+							<column attribute="assignee"/>
+						</columns>
+						<rows>all(`tl.demo.projectManagement:Ticket`)</rows>
+					</table>
+				</panel>
 			</selector>
 			<detail>
 				<form

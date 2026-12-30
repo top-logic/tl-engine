@@ -31,7 +31,8 @@ definition, restarts the access services and analyzes anew (after a confirmation
 ## Findings
 
 Select a type to see its findings on the right, each with the ways to solve it - "No role source",
-"No read grant", "Dead grant" and friends. Most solutions name the command that applies them:
+"No read grant", "Dead grant" and friends. Most solutions name the command that applies them. The commands stand above the table; on a phone,
+beside the link back while a type is shown:
 
 - *Access rights…* - edits the grants, the marks and the access parent the application sets for the
   selected type. *Module access rights…* does the same for all types of a selected module.

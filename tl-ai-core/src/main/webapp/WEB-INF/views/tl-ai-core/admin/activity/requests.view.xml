@@ -45,6 +45,27 @@
 					<en>Questions</en>
 					<de>Rückfragen</de>
 				</title>
+				<commands>
+					<generic-command name="show-run"
+						image="css:bi bi-play-circle"
+						inputs="request"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Show run</en>
+							<de>Lauf anzeigen</de>
+						</label>
+						<executability>
+							<visible-if expr="$request != null &amp;&amp; $request.get(`tl.ai.execution:InteractionRequest#execution`) != null"/>
+						</executability>
+						<show-view view="tl-ai-core/admin/activity/runs.view.xml">
+							<bind
+								channel="run"
+								expr="$request.get(`tl.ai.execution:InteractionRequest#execution`)"
+							/>
+						</show-view>
+					</generic-command>
+				</commands>
 				<table id="table"
 					filter-bar="true"
 					fixed-columns="1"
@@ -117,27 +138,6 @@
 					<en>Question details</en>
 					<de>Details der Rückfrage</de>
 				</title>
-				<commands>
-					<generic-command name="show-run"
-						image="css:bi bi-play-circle"
-						inputs="request"
-						placement="TOOLBAR"
-					>
-						<label>
-							<en>Show run</en>
-							<de>Lauf anzeigen</de>
-						</label>
-						<executability>
-							<visible-if expr="$request != null &amp;&amp; $request.get(`tl.ai.execution:InteractionRequest#execution`) != null"/>
-						</executability>
-						<show-view view="tl-ai-core/admin/activity/runs.view.xml">
-							<bind
-								channel="run"
-								expr="$request.get(`tl.ai.execution:InteractionRequest#execution`)"
-							/>
-						</show-view>
-					</generic-command>
-				</commands>
 				<form id="form"
 					input="request"
 					with-inset="true"

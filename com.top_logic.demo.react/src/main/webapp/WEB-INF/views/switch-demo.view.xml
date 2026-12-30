@@ -85,30 +85,6 @@
 							<execute-script function="count(6).foreach(i -> { o = new(`demo.react:Demo`, transient: false); $o.set(`demo.react:Demo#name`, 'Sample ' + ($i + 1)); $o.set(`demo.react:Demo#string`, 'Value ' + ($i + 1)); $o.set(`demo.react:Demo#active`, $i % 2 == 0); $o.set(`demo.react:Demo#amount`, ($i + 1) * 12.5); $o.set(`demo.react:Demo#date`, date(2026, ($i % 12) + 1, ($i % 28) + 1)); $o.set(`demo.react:Demo#priority`, if($i % 3 == 0, `demo.react:Priority#low`, if($i % 3 == 1, `demo.react:Priority#medium`, `demo.react:Priority#high`))); $o; })"/>
 						</with-transaction>
 					</generic-command>
-				</commands>
-				<table
-					observed-types="demo.react:Demo"
-					selection="selectedDemo"
-					types="demo.react:Demo"
-				>
-					<columns>
-						<column attribute="name"/>
-						<column attribute="priority"/>
-					</columns>
-					<rows>all(`demo.react:Demo`)</rows>
-				</table>
-			</panel>
-		</selector>
-		<detail
-			size="65"
-			unit="%"
-		>
-			<panel>
-				<title>
-					<en>Detail (input-dependent)</en>
-					<de>Detail (eingabeabhängig)</de>
-				</title>
-				<commands>
 					<generic-command
 						clique="more"
 						image="css:bi bi-trash"
@@ -150,6 +126,28 @@
 						</with-transaction>
 					</generic-command>
 				</commands>
+				<table
+					observed-types="demo.react:Demo"
+					selection="selectedDemo"
+					types="demo.react:Demo"
+				>
+					<columns>
+						<column attribute="name"/>
+						<column attribute="priority"/>
+					</columns>
+					<rows>all(`demo.react:Demo`)</rows>
+				</table>
+			</panel>
+		</selector>
+		<detail
+			size="65"
+			unit="%"
+		>
+			<panel>
+				<title>
+					<en>Detail (input-dependent)</en>
+					<de>Detail (eingabeabhängig)</de>
+				</title>
 				<inset>
 					<text>
 						<label>

@@ -112,6 +112,21 @@ object of type ...") does not find it.
   match in the labels counts as well.
 - **Punctuation inside a word.** The index keeps `8.0.12`, `9,137,531` or `report.pdf` as one word. A
   query finds it as it is written; its parts (`report`, `pdf`) also find texts that hold them alone.
+- **Apostrophes.** The texts, the labels and the query, including its phrases, are treated alike before
+  they are split into words:
+  - A French or Italian article or pronoun before an apostrophe is dropped, so `échéancier`,
+    `l'échéancier` and `d'échéancier` all find "voir l'échéancier" and "un échéancier". An article at
+    the end of the query (`voir l'`) is not searched when there is something else to search.
+  - The `'s` at the end of a word is dropped: `company` and `company's` find the same texts.
+  - Any other apostrophe between letters separates two words: `Neill` and `O'Neill` find "O'Neill".
+    A single letter split off a longer part (the `O` here, the `t` of `don't`) raises the rank but finds
+    no text on its own, so `O'Neill` does not find "O'Brien"; a search that requires all words requires
+    the letter as well.
+  - An apostrophe between digits belongs to the number (`1'000`), and one around a word is a
+    quotation mark.
+
+  The typographic apostrophe `’` equals `'`, and so do the characters typed in its place (`‘`, `ʼ`, `＇`,
+  and next to a letter also the accent `´` and the backtick).
 - **Prefix search.** The last word of a query also matches as the beginning of a word, so a field that
   searches while the user types finds "Ticket" for "Tick" and "Dat" finds "Data Summit". Such a match
   counts half of a match of the whole word, so a text with the whole word ranks higher; a word before

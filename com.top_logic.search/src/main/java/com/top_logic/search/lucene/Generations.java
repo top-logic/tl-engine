@@ -106,7 +106,7 @@ public final class Generations {
 	public static String fingerprint(String... parts) {
 		try {
 			MessageDigest digest = MessageDigest.getInstance("SHA-256");
-			digest.update(("schema=" + IndexSchema.SCHEMA_VERSION + "\nlucene=" + IndexSchema.luceneMajor())
+			digest.update(("schema=" + IndexSchema.schemaVersion() + "\nlucene=" + IndexSchema.luceneMajor())
 				.getBytes(StandardCharsets.UTF_8));
 			for (String part : parts) {
 				digest.update((byte) '\n');

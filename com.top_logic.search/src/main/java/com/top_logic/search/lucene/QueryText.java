@@ -10,6 +10,7 @@ import java.io.StringReader;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -25,8 +26,15 @@ import org.apache.lucene.analysis.tokenattributes.OffsetAttribute;
  * quotes nothing, so a text the user is still typing searches its words until the quote is closed.
  * </p>
  *
+ * <p>
+ * The apostrophes of the words are prepared like those of the texts in the index, see
+ * {@link Apostrophes}: <code>l'échéancier</code> is the word <code>échéancier</code>. A phrase stays as
+ * written, the {@link IndexSchema#analyzer() analyzer} prepares it.
+ * </p>
+ *
  * @param words
- *        The text outside the phrases.
+ *        The text outside the phrases, its apostrophes prepared. An article or pronoun with an
+ *        apostrophe at the end, whose word is not typed yet, is left out unless it is all there is.
  * @param phrases
  *        The phrases, in the order of the text, each without its quotes; a phrase without a word is
  *        left out.
@@ -58,16 +66,24 @@ public record QueryText(String words, List<String> phrases, boolean endsWithWord
 			if (close < 0) {
 				break;
 			}
-			words.append(text, pos, open).append(' ');
+			words.append(Apostrophes.withoutOpenArticle(Apostrophes.prepare(text.substring(pos, open)))).append(' ');
 			String phrase = text.substring(open + 1, close);
-			if (WORD.matcher(phrase).find()) {
+			if (hasWord(phrase)) {
 				phrases.add(phrase);
 			}
 			pos = close + 1;
 		}
-		String rest = text.substring(pos);
+		String rest = Apostrophes.prepare(text.substring(pos));
+		String complete = Apostrophes.withoutOpenArticle(rest);
+		if (!phrases.isEmpty() || hasWord(words) || hasWord(complete)) {
+			rest = complete;
+		}
 		words.append(rest);
-		return new QueryText(words.toString(), List.copyOf(phrases), WORD.matcher(rest).find());
+		return new QueryText(words.toString(), List.copyOf(phrases), hasWord(rest));
+	}
+
+	private static boolean hasWord(CharSequence text) {
+		return WORD.matcher(text).find();
 	}
 
 	/**
@@ -80,8 +96,12 @@ public record QueryText(String words, List<String> phrases, boolean endsWithWord
 	 *        numbers; <code>null</code> when the index holds the word on its own.
 	 * @param end
 	 *        The position in the text where the word, or the longer word it is a part of, ends.
+	 * @param splitOff
+	 *        Whether the word is a single letter that an apostrophe separates from a longer part of the
+	 *        same written word, e.g. the <code>O</code> of <code>O'Neill</code>. Such a word is no
+	 *        reason to find a text where one word suffices.
 	 */
-	record Word(String text, String joined, int end) {
+	record Word(String text, String joined, int end, boolean splitOff) {
 		// Pure data.
 	}
 
@@ -97,6 +117,7 @@ public record QueryText(String words, List<String> phrases, boolean endsWithWord
 	List<Word> splitWords() {
 		List<Word> result = new ArrayList<>();
 		Matcher parts = WORD.matcher(words);
+		Set<Integer> splitOff = Apostrophes.splitOffLetters(words);
 		boolean found = parts.find();
 		try (StandardTokenizer tokens = new StandardTokenizer()) {
 			tokens.setReader(new StringReader(words));
@@ -108,8 +129,9 @@ public record QueryText(String words, List<String> phrases, boolean endsWithWord
 				while (found && parts.start() < end) {
 					boolean inside = start <= parts.start() && parts.end() <= end;
 					boolean whole = !inside || parts.end() - parts.start() == end - start;
-					result.add(whole ? new Word(parts.group(), null, parts.end())
-						: new Word(parts.group(), words.substring(start, end), end));
+					boolean letter = splitOff.contains(Integer.valueOf(parts.start()));
+					result.add(whole ? new Word(parts.group(), null, parts.end(), letter)
+						: new Word(parts.group(), words.substring(start, end), end, letter));
 					found = parts.find();
 				}
 			}
@@ -117,7 +139,8 @@ public record QueryText(String words, List<String> phrases, boolean endsWithWord
 			throw new UncheckedIOException(ex);
 		}
 		while (found) {
-			result.add(new Word(parts.group(), null, parts.end()));
+			result.add(new Word(parts.group(), null, parts.end(),
+				splitOff.contains(Integer.valueOf(parts.start()))));
 			found = parts.find();
 		}
 		return result;

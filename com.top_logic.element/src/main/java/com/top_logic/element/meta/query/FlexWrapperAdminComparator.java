@@ -11,11 +11,12 @@ import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.LabelComparator;
 import com.top_logic.layout.provider.MetaLabelProvider;
+import com.top_logic.util.TLCollator;
 import com.top_logic.util.TLContext;
 
 /**
  * Compares two {@link Wrapper}s. They are sorted first by creator (current user comes first) and
- * then by name.
+ * then by name, both in the language of the current user.
  * 
  * @author <a href="mailto:tbe@top-logic.com">tbe</a>
  */
@@ -48,7 +49,7 @@ public class FlexWrapperAdminComparator implements Comparator {
 				String n1 = creator1.getFullName();
 				String n2 = creator2.getFullName();
 			    
-		        int res = n1.compareTo(n2);
+		        int res = TLCollator.current().compare(n1, n2);
 		        if (res == 0) {
 		            return compareByLabel(sq1, sq2);
 		        }

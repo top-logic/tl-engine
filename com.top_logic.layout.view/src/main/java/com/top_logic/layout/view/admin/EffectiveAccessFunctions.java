@@ -523,7 +523,10 @@ public class EffectiveAccessFunctions extends TLScriptFunctions {
 			operation, holders, text));
 	}
 
-	private static String roles(Set<BoundedRole> roles) {
+	/**
+	 * The labels of the given roles as a text listing them.
+	 */
+	static String roles(Set<BoundedRole> roles) {
 		return roles.stream()
 			.map(MetaLabelProvider.INSTANCE::getLabel)
 			.sorted(new TLCollator())

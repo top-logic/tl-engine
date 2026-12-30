@@ -1084,7 +1084,7 @@ public class SecurityCoverageTable implements UIElement {
 	/**
 	 * The roles that may read the type, ordered by name.
 	 */
-	private static List<BoundedRole> readRoles(TypeCoverage coverage) {
+	static List<BoundedRole> readRoles(TypeCoverage coverage) {
 		return coverage.readRoles().stream()
 			.sorted(Comparator.comparing(BoundedRole::getName, new TLCollator()))
 			.toList();
@@ -1323,7 +1323,7 @@ public class SecurityCoverageTable implements UIElement {
 	/**
 	 * The names of the roles the given finding is about, as a text listing them.
 	 */
-	private static String roleNames(CoverageFinding finding) {
+	static String roleNames(CoverageFinding finding) {
 		return finding.getRoles().stream()
 			.map(BoundedRole::getName)
 			.sorted(new TLCollator())

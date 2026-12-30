@@ -5,7 +5,9 @@
  */
 package com.top_logic.model.search.expr;
 
+import java.util.Collection;
 import java.util.Comparator;
+import java.util.Date;
 import java.util.List;
 
 import com.top_logic.basic.col.NumberComparator;
@@ -58,6 +60,20 @@ public class Compare extends BinaryOperation implements BooleanExpression {
 		return toNumber(Cmp.NULL_LARGEST.compare(left, right));
 	}
 
+	/**
+	 * Whether comparing the given value may have another result for a user with another language.
+	 * 
+	 * <p>
+	 * A comparison of such values must not be computed before the script is executed.
+	 * </p>
+	 */
+	public static boolean isLanguageDependent(Object value) {
+		if (value instanceof Collection<?> values) {
+			return values.stream().anyMatch(Compare::isLanguageDependent);
+		}
+		return !(value == null || value instanceof Number || value instanceof Boolean || value instanceof Date);
+	}
+
 	@Override
 	public <R, A> R visit(Visitor<R, A> visitor, A arg) {
 		return visitor.visitCompare(this, arg);
@@ -73,13 +89,21 @@ public class Compare extends BinaryOperation implements BooleanExpression {
 	 * compared by their labels (see {@link MetaLabelProvider}) in the language of the current user.
 	 * Objects with equal labels are considered equal.
 	 * </p>
+	 * 
+	 * <p>
+	 * Two texts are compared in the language of the current user, too, except by {@link #NULL_SMALLEST},
+	 * which compares their character codes.
+	 * </p>
 	 */
 	public static abstract class Cmp implements Comparator<Object> {
 
+		private final TextOrder _textOrder;
+
 		/**
-		 * Singleton {@link Compare.Cmp} instance.
+		 * The {@link Compare.Cmp} deciding the conditions of {@link CompareOp}: <code>null</code> is
+		 * the smallest value and texts are compared by their character codes.
 		 */
-		public static final Cmp NULL_SMALLEST = new Cmp() {
+		public static final Cmp NULL_SMALLEST = new Cmp(TextOrder.CODE) {
 			@Override
 			protected int nullCompareValue() {
 				return -1;
@@ -87,9 +111,10 @@ public class Compare extends BinaryOperation implements BooleanExpression {
 		};
 
 		/**
-		 * Singleton {@link Compare.Cmp} instance.
+		 * The {@link Compare.Cmp} for sorting: <code>null</code> is the largest value and texts are
+		 * compared in the language of the current user.
 		 */
-		public static final Cmp NULL_LARGEST = new Cmp() {
+		public static final Cmp NULL_LARGEST = new Cmp(TextOrder.LANGUAGE) {
 			@Override
 			protected int nullCompareValue() {
 				return 1;
@@ -98,9 +123,12 @@ public class Compare extends BinaryOperation implements BooleanExpression {
 
 		/**
 		 * Creates a {@link Cmp}.
+		 * 
+		 * @param textOrder
+		 *        How two texts are compared.
 		 */
-		protected Cmp() {
-			// Singleton constructor.
+		Cmp(TextOrder textOrder) {
+			_textOrder = textOrder;
 		}
 
 		@Override
@@ -163,12 +191,18 @@ public class Compare extends BinaryOperation implements BooleanExpression {
 		}
 
 		@SuppressWarnings({ "rawtypes", "unchecked" })
-		private static int compareDirect(Object key1, Object key2) {
+		private int compareDirect(Object key1, Object key2) {
+			if (key1 instanceof String text1 && key2 instanceof String text2) {
+				return _textOrder.compare(text1, text2);
+			}
+			if (key1 instanceof Desc.Descending descending1 && key2 instanceof Desc.Descending descending2) {
+				return descending1.compareTo(descending2, _textOrder);
+			}
 			if (key1 instanceof Number && key2 instanceof Number) {
 				return NumberComparator.INSTANCE.compare((Number) key1, (Number) key2);
 			}
 			if (key1 instanceof TLClassifier classifier1 && key2 instanceof TLClassifier classifier2) {
-				return new FastListElementComparator(new TLCollator()).compare(classifier1, classifier2);
+				return new FastListElementComparator(TLCollator.current()).compare(classifier1, classifier2);
 			}
 			if (key1 instanceof TLObject && key2 instanceof TLObject) {
 				return LabelComparator.newInstance(MetaLabelProvider.INSTANCE).compare(key1, key2);

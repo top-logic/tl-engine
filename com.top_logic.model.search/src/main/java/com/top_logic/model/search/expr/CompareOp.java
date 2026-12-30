@@ -68,6 +68,13 @@ public class CompareOp extends BinaryOperation implements BooleanExpression {
 
 	/**
 	 * Actually computes the comparison based on the given concrete values and compare kind.
+	 * 
+	 * <p>
+	 * Texts are compared by their character codes, so that a condition has the same result for every
+	 * user.
+	 * </p>
+	 * 
+	 * @see Compare.Cmp#NULL_SMALLEST
 	 */
 	public static Boolean compare(Object left, Object right, CompareKind kind) {
 		if ((left == null) || (right == null)) {

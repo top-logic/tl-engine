@@ -70,7 +70,7 @@ public class Sort extends SearchExpression {
 		List<?> result = asList(_list.evalWith(definitions, args));
 		if (result.size() > 1) {
 			ArrayList<?> list = new ArrayList<>(result);
-			list.sort(cmp(definitions));
+			TextOrder.sort(list, cmp(definitions));
 			return list;
 		} else {
 			return result;

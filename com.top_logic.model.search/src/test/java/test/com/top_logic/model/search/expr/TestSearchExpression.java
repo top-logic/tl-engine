@@ -24,6 +24,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TimeZone;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -46,6 +49,7 @@ import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.mime.MimeTypesModule;
 import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.time.CalendarUtil;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResKeyTemplate;
@@ -1489,6 +1493,112 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 	public void testDescendingSort() throws ParseException {
 		assertEquals(list("C", "B", "A"), execute(search("list('A','B','C').sort(desc(comparator(x -> $x)))")));
 		assertEquals(list("A", "B", "C"), execute(search("list('A','B','C').sort(desc(desc(comparator(x -> $x))))")));
+	}
+
+	/** Texts in German order that is no order by character code. */
+	private static final List<?> GERMAN_ORDER = list("apfel", "Arzt", "Ärzte", "Bank", "Öl", "Zoo");
+
+	/** The {@link #GERMAN_ORDER} in a language that places "Ä" after "Z". */
+	private static final List<?> SWEDISH_ORDER = list("apfel", "Arzt", "Bank", "Zoo", "Ärzte", "Öl");
+
+	private static final Locale SWEDISH = Locale.forLanguageTag("sv");
+
+	/** Texts are sorted by the rules of the user's language. */
+	public void testSortTextsInLanguage() throws ParseException {
+		List<?> reversed = reversed(GERMAN_ORDER);
+		for (String sort : list("x -> $x.sort()", "x -> $x.sort(comparator(y -> $y))",
+			"x -> $x.sort((y -> $y).comparator())", "x -> $x.sort(comparator(y -> [$y, 1]))",
+			"x -> $x.sort(desc(desc(comparator(y -> $y))))", "x -> $x.sort(comparator(y -> desc(desc($y))))",
+			"x -> $x.sort(a -> b -> compare($a, $b))")) {
+			assertSorted(sort, GERMAN_ORDER, Locale.GERMAN);
+			assertSorted(sort, GERMAN_ORDER, Locale.ENGLISH);
+			assertSorted(sort, SWEDISH_ORDER, SWEDISH);
+		}
+		for (String sort : list("x -> $x.sort(desc(comparator(y -> $y)))", "x -> $x.sort(comparator(y -> desc($y)))",
+			"x -> $x.sort(comparator(y -> [1, desc($y)]))")) {
+			assertSorted(sort, reversed, Locale.GERMAN);
+			assertSorted(sort, reversed(SWEDISH_ORDER), SWEDISH);
+		}
+		assertSorted("x -> $x.sort(x -> y -> if($x < $y, -1, if($x > $y, 1, 0)))",
+			list("Arzt", "Bank", "Zoo", "apfel", "Ärzte", "Öl"), Locale.GERMAN);
+	}
+
+	/** A compiled script uses the language of the session executing it, also for constants. */
+	public void testSortOfConstantsUsesSessionLocale() throws ParseException {
+		QueryExecutor sort = compile(kb(), model(), search("['Zoo', 'Ärzte', 'Arzt'].sort()"));
+		assertEquals(list("Arzt", "Ärzte", "Zoo"), executeIn(Locale.GERMAN, sort));
+		assertEquals(list("Arzt", "Zoo", "Ärzte"), executeIn(SWEDISH, sort));
+
+		for (String script : list("compare('Ärzte', 'Zoo')", "compare(['Ärzte'], ['Zoo'])")) {
+			QueryExecutor compare = compile(kb(), model(), search(script));
+			assertTrue(script, ((Number) executeIn(Locale.GERMAN, compare)).intValue() < 0);
+			assertTrue(script, ((Number) executeIn(SWEDISH, compare)).intValue() > 0);
+		}
+	}
+
+	/** Threads sorting for users of different languages do not influence each other. */
+	public void testSortForConcurrentUsers() throws Exception {
+		QueryExecutor sort = compile(kb(), model(), search("x -> $x.sort(comparator(y -> [$y, 1]))"));
+		ExecutorService threads = Executors.newFixedThreadPool(4);
+		try {
+			List<Future<?>> jobs = new ArrayList<>();
+			for (int n = 0; n < 200; n++) {
+				boolean german = n % 2 == 0;
+				jobs.add(threads.submit(() -> {
+					ThreadContext user = ThreadContextManager.getManager().newSubSessionContext();
+					user.setCurrentLocale(german ? Locale.GERMAN : SWEDISH);
+					ThreadContextManager.inContext(user, () -> assertEquals(german ? GERMAN_ORDER : SWEDISH_ORDER,
+						sort.executeWith(null, null, Args.some(reversed(GERMAN_ORDER)))));
+				}));
+			}
+			for (Future<?> job : jobs) {
+				job.get();
+			}
+		} finally {
+			threads.shutdownNow();
+		}
+	}
+
+	/** Conditions compare texts by character code, <code>compare</code> in the user's language. */
+	public void testTextConditionsCompareByCode() throws ParseException {
+		for (Locale locale : list(Locale.GERMAN, SWEDISH)) {
+			assertIn(locale, false, "x -> y -> $x < $y", "Ä", "Z");
+			assertIn(locale, false, "x -> y -> $x <= $y", "Ä", "Z");
+			assertIn(locale, true, "x -> y -> $x > $y", "Ä", "Z");
+			assertIn(locale, true, "x -> y -> $x >= $y", "Ä", "Z");
+			assertIn(locale, true, "x -> y -> [$x] > [$y]", "Ä", "Z");
+			assertIn(locale, true, "x -> y -> desc($x) < desc($y)", "Ä", "Z");
+			assertIn(locale, true, "x -> y -> $x > $y", "a", "B");
+			assertIn(locale, false, "x -> y -> $x == $y", "a", "A");
+			assertIn(locale, false, "x -> y -> compare($x, $y) == 0", "a", "A");
+			assertIn(locale, false, "x -> y -> compare($x, $y) == 0", "a", "a\u0001");
+			assertIn(locale, true, "x -> y -> compare($x, $y) == 0", "a", "a");
+		}
+		assertIn(Locale.GERMAN, true, "x -> y -> compare($x, $y) < 0", "Ä", "Z");
+		assertIn(Locale.GERMAN, true, "x -> y -> compare(desc($x), desc($y)) > 0", "Ä", "Z");
+		assertIn(SWEDISH, true, "x -> y -> compare($x, $y) > 0", "Ä", "Z");
+		assertEquals(false, execute(search("'Ä' < 'Z'")));
+	}
+
+	private void assertSorted(String sort, List<?> expected, Locale locale) throws ParseException {
+		assertIn(locale, expected, sort, reversed(GERMAN_ORDER));
+	}
+
+	/** Evaluates the script interpreted and compiled in the given language. */
+	private void assertIn(Locale locale, Object expected, String script, Object... args) throws ParseException {
+		SearchExpression expr = search(script);
+		QueryExecutor compiled = compile(kb(), model(), search(script));
+		TLContextManager.getSubSession().withLocale(locale, () -> {
+			assertEquals(script + " in " + locale, expected, execute(expr, args));
+			assertEquals(script + " in " + locale, expected, compiled.executeWith(null, null, Args.some(args)));
+			return null;
+		});
+	}
+
+	private static List<?> reversed(List<?> list) {
+		List<?> result = new ArrayList<>(list);
+		Collections.reverse(result);
+		return result;
 	}
 
 	/**

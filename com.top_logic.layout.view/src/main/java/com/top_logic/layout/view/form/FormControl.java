@@ -7,8 +7,11 @@ package com.top_logic.layout.view.form;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import com.top_logic.base.locking.handler.LockHandler;
 import com.top_logic.basic.StringServices;
@@ -135,11 +138,28 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	/** See {@link #rowLevel()}, {@code null} until asked for in the current edit session. */
 	private EditLevel _rowLevel;
 
+	/** Tells the editors in this form that the form edits, checks and stores its {@link #_overlay}. */
+	private final EditLevel.Listener _overlayHolder = new EditLevel.Listener() {
+		@Override
+		public void onBufferChanged(TLObject buffer, Collection<TLStructuredTypePart> parts) {
+			// The fields follow the values of the overlay.
+		}
+
+		@Override
+		public boolean holds(TLObject buffer) {
+			return buffer == _overlay;
+		}
+	};
+
+	/** See {@link #addInputListener(Runnable)}. */
+	private final List<Runnable> _inputListeners = new ArrayList<>();
+
 	private boolean _editMode;
 
 	private boolean _autoEditMode;
 
-	private final LockHandler _lockHandler;
+	/** The locks of the objects edited in the current edit session. */
+	private EditLocks _locks;
 
 	private ViewChannel _inputChannel;
 
@@ -269,13 +289,35 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	 *        The message to display when no object is available.
 	 * @param lockHandler
 	 *        The {@link LockHandler} for acquiring/releasing locks during editing, owned by this
-	 *        control alone (a handler holds the lock it acquired).
+	 *        control alone. A handler that holds the lock it acquired serves a form that locks a
+	 *        single object only.
+	 *
+	 * @see #FormControl(ReactContext, TLObject, String, Supplier)
 	 */
 	public FormControl(ReactContext context, TLObject initialObject, String noModelMessage, LockHandler lockHandler) {
+		this(context, initialObject, noModelMessage, () -> lockHandler);
+	}
+
+	/**
+	 * Creates a {@link FormControl}.
+	 *
+	 * @param context
+	 *        The React context for ID allocation and SSE registration.
+	 * @param initialObject
+	 *        The initial object to display, may be {@code null}.
+	 * @param noModelMessage
+	 *        The message to display when no object is available.
+	 * @param lockHandlers
+	 *        Creates the {@link LockHandler} of each lock acquired during editing: of the object of the
+	 *        form, and of each further object edited in an {@link ObjectFieldsControl} that is not
+	 *        protected by that lock.
+	 */
+	public FormControl(ReactContext context, TLObject initialObject, String noModelMessage,
+			Supplier<? extends LockHandler> lockHandlers) {
 		super(context, initialObject, List.of());
 		_currentObject = initialObject;
 		_noModelMessage = noModelMessage;
-		_lockHandler = lockHandler;
+		_locks = new EditLocks(lockHandlers);
 		_editMode = false;
 		showEditMode(false);
 		putState(DIRTY, Boolean.FALSE);
@@ -323,7 +365,7 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	 * {@link #executeSave()}, {@link #executeStoreState()} - validates it and
 	 * {@link EditLevel#commit(TLObjectOverlay, Collection) confirms} that level into the given one,
 	 * with the {@link FormParticipant#levelBuffers() buffers its participants edit along}: nothing is
-	 * written to the knowledge base, no lock is acquired, and the write rights are checked when the
+	 * written to the knowledge base, the object is not locked, and the write rights are checked when the
 	 * root level is stored. Cancelling drops the level.
 	 * </p>
 	 *
@@ -333,6 +375,27 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	 */
 	public void setParentLevel(EditLevel parentLevel) {
 		_parentLevel = parentLevel;
+	}
+
+	/**
+	 * As {@link #setParentLevel(EditLevel)}, for an object that is a row of the given owner.
+	 *
+	 * <p>
+	 * The further objects this form edits in an {@link ObjectFieldsControl} are locked with the edit
+	 * of the row: from the start of the edit session until the edit of the owner ends, also if this
+	 * form is cancelled. An object someone else has locked is displayed read-only, while the rest of
+	 * the form is edited.
+	 * </p>
+	 *
+	 * @param rowOwner
+	 *        The owner of the row set the object of the form is a row of, {@code null} if there is none.
+	 */
+	public void setParentLevel(EditLevel parentLevel, RowSetOwner rowOwner) {
+		setParentLevel(parentLevel);
+		EditLocks outer = rowOwner == null ? null : rowOwner.locks();
+		if (outer != null) {
+			_locks = new EditLocks(outer);
+		}
 	}
 
 	/**
@@ -355,7 +418,8 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	 * one is a row of the other. For a form editing on top of the level of its object, this is the
 	 * {@link #editLevel()}. For a form that stores its object itself, it is a root level created
 	 * for the edit session when first asked for, whose buffers the participants store through the
-	 * {@link #bufferSave() save of the form}; the next edit session gets a new one.
+	 * {@link #bufferSave() save of the form}; the next edit session gets a new one. Either way, the
+	 * {@link #getOverlay() overlay} is the buffer of the object of the form.
 	 * </p>
 	 *
 	 * @return {@code null} outside edit mode.
@@ -369,6 +433,7 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 		}
 		if (_rowLevel == null) {
 			_rowLevel = new EditLevel();
+			_rowLevel.adopt(_overlay);
 			connect(_rowLevel, _validationModel);
 		}
 		return _rowLevel;
@@ -378,7 +443,8 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	 * Lets the checks of the form see what is edited on the given level, and the checks of a dialog
 	 * on top of the level what is edited in the form.
 	 */
-	private static void connect(EditLevel level, FormValidationModel validationModel) {
+	private void connect(EditLevel level, FormValidationModel validationModel) {
+		level.addListener(_overlayHolder);
 		level.setValidation(validationModel);
 		validationModel.addEdits(level);
 	}
@@ -1044,7 +1110,8 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	 *
 	 * @return Whether this call started an edit session.
 	 * @throws TopLogicException
-	 *         If someone else holds the lock of the displayed object. The form stays in view mode.
+	 *         If someone else holds the lock of the displayed object, or of another object edited in
+	 *         the form. The form holds no lock then and stays in view mode.
 	 *
 	 * @see #enterEditModeByItself()
 	 */
@@ -1064,7 +1131,8 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	 *
 	 * @return Whether this call started an edit session.
 	 * @throws TopLogicException
-	 *         If someone else holds the lock of the displayed object. The form stays in view mode.
+	 *         If someone else holds the lock of the displayed object, or of another object edited in
+	 *         the form. The form holds no lock then and stays in view mode.
 	 */
 	public boolean executeEdit() {
 		boolean entered = enterEditMode();
@@ -1122,19 +1190,26 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 
 		// Acquire lock first -- if this fails, no overlay is created. A transient object (e.g. the
 		// draft of a create dialog) is invisible to other sessions and needs no lock, nor does an
-		// object edited on top of another level, whose edit holds the lock.
-		if (!_currentObject.tTransient() && _parentLevel == null) {
-			try {
-				_lockHandler.acquireLock(_currentObject);
-			} catch (TopLogicException ex) {
-				if (!yieldToLock) {
-					throw ex;
-				}
-				ChannelNotificationScope.current().afterNotification(this::updateEditModeChannel);
-				ViewMessages.lockConflict(getReactContext(),
-					com.top_logic.layout.view.I18NConstants.FORM_SHOWN_READ_ONLY, ex);
-				return false;
+		// object edited on top of another level, whose edit holds the lock. There, the further objects
+		// are locked one by one when they are displayed: a conflict does not keep the object of the
+		// form from being edited.
+		Map<Object, TLObject> locked = new LinkedHashMap<>();
+		if (_parentLevel == null) {
+			if (!_currentObject.tTransient()) {
+				locked.put(this, _currentObject);
 			}
+			locked.putAll(lockedObjectFields());
+		}
+		try {
+			acquireLocks(locked);
+		} catch (TopLogicException ex) {
+			if (!yieldToLock) {
+				throw ex;
+			}
+			ChannelNotificationScope.current().afterNotification(this::updateEditModeChannel);
+			ViewMessages.lockConflict(getReactContext(),
+				com.top_logic.layout.view.I18NConstants.FORM_SHOWN_READ_ONLY, ex);
+			return false;
 		}
 
 		_editMode = true;
@@ -1161,6 +1236,53 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 		// Content built in reaction to the channel edits the overlay of the session.
 		updateEditModeChannel();
 		return true;
+	}
+
+	/** The further objects to lock for an edit of the form, by the control editing them. */
+	private Map<ObjectFieldsControl, TLObject> lockedObjectFields() {
+		Map<ObjectFieldsControl, TLObject> result = new LinkedHashMap<>();
+		for (FormModelListener listener : new ArrayList<>(_formModelListeners)) {
+			if (listener instanceof ObjectFieldsControl fields) {
+				fields.collectLocked(_currentObject, result);
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * Acquires all given locks, or none of them.
+	 *
+	 * @param locked
+	 *        The objects to lock by their holder. If there are several, the conflict names the one it
+	 *        is about.
+	 */
+	private void acquireLocks(Map<Object, TLObject> locked) {
+		boolean success = false;
+		try {
+			locked.forEach((holder, object) -> {
+				try {
+					_locks.acquire(holder, object);
+				} catch (TopLogicException ex) {
+					throw locked.size() == 1 ? ex : ViewMessages.namingObject(ex, object);
+				}
+			});
+			success = true;
+		} finally {
+			if (!success) {
+				_locks.releaseAll();
+				// The fields have prepared themselves for the edit.
+				for (FormModelListener listener : new ArrayList<>(_formModelListeners)) {
+					if (listener instanceof ObjectFieldsControl fields) {
+						fields.onFormStateChanged(this);
+					}
+				}
+			}
+		}
+	}
+
+	/** The locks of the objects edited in the current edit session. */
+	EditLocks locks() {
+		return _locks;
 	}
 
 	/**
@@ -2017,6 +2139,24 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	 * </p>
 	 */
 	public void updateDirtyState() {
+		showDirtyState();
+		for (Runnable listener : new ArrayList<>(_inputListeners)) {
+			listener.run();
+		}
+	}
+
+	/**
+	 * Adds a listener called whenever the input in this form may have changed, wherever it was made or
+	 * taken back: in a field, in a table, or by code writing a value.
+	 *
+	 * @return Removes the listener.
+	 */
+	Runnable addInputListener(Runnable listener) {
+		_inputListeners.add(listener);
+		return () -> _inputListeners.remove(listener);
+	}
+
+	private void showDirtyState() {
 		boolean dirty = hasUnsavedChanges();
 		putState(DIRTY, Boolean.valueOf(dirty));
 		if (_dirtyChannel != null) {
@@ -2210,7 +2350,7 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 		// What the session stored in an open transaction is no unsaved input of the form anymore.
 		_uncommittedStore = null;
 
-		releaseLock();
+		_locks.releaseAll();
 
 		showEditMode(false);
 		updateDirtyState();
@@ -2222,10 +2362,6 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 		_validationModel = null;
 		_participants.clear();
 		putState(VALID, Boolean.TRUE);
-	}
-
-	private void releaseLock() {
-		_lockHandler.releaseLock();
 	}
 
 	private void fireFormStateChanged() {

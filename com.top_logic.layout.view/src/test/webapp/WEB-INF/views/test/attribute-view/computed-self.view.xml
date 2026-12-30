@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!-- The view of Owner#itself: the fields of the owner itself as computed object. -->
+<view>
+	<channels>
+		<channel name="self"/>
+	</channels>
+	<fields>
+		<field attribute="name"/>
+		<object-fields
+			inputs="self"
+			object="$self"
+		>
+			<field attribute="plain"/>
+		</object-fields>
+	</fields>
+</view>

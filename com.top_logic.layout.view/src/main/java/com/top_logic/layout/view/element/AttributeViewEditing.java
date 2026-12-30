@@ -193,7 +193,7 @@ public class AttributeViewEditing implements ReactCompactFieldControl.Editing {
 		// The dialog is no part of the region of a context menu around the place it is opened from.
 		ViewContext dialogContext =
 			new DefaultViewContext(context).withScope(ContextMenuTargetSink.class, null);
-		// The edit of the dialog is held by the level it edits on, it locks nothing itself.
+		// The edit of the dialog is held by the level it edits on: what it locks is locked there.
 		FormControl form = new FormControl(dialogContext, object, null, NoTokenHandling.INSTANCE);
 		form.setLayout(FORM_COLUMNS, LabelPosition.AUTO);
 		form.setModelScope(dialogContext.getModelScope());
@@ -225,7 +225,7 @@ public class AttributeViewEditing implements ReactCompactFieldControl.Editing {
 			DialogCellModel model = model();
 			_form = createForm(context, (TLObject) model.getObject(), model.getPart(), _attributeView, form -> {
 				if (isEditable()) {
-					form.setParentLevel(model.getLevel());
+					form.setParentLevel(model.getLevel(), model.getOwner());
 					// The cell offers the edit to a user who may write the attribute.
 					form.setEditedAttribute(model.getPart());
 				}

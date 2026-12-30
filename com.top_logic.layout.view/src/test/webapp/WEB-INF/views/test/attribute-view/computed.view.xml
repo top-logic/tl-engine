@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!-- The view of Owner#settings: the fields of an object computed from the owner, not of its reference. -->
+<view>
+	<channels>
+		<channel name="self"/>
+	</channels>
+	<fields>
+		<field attribute="name"/>
+		<object-fields
+			inputs="self"
+			object="$self.get(`TestViewAttributeView:Owner#contact`)"
+		>
+			<field attribute="note"/>
+		</object-fields>
+	</fields>
+</view>

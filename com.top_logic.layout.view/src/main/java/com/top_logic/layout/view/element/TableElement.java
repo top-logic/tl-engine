@@ -481,11 +481,15 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 		// Refresh the rows when observed objects change or an input channel changes.
 		Function<Object[], Object> rowsExecutor = _rowsExecutor;
 		ViewChannel selection =
-			rowKey != null && _config.getSelection() != null ? context.resolveChannel(_config.getSelection()) : null;
+			_config.getSelection() == null ? null : context.resolveChannel(_config.getSelection());
 		Runnable refresh = () -> {
 			refreshColumnsAndPresets(table, ChannelInputs.arguments(inputChannels));
-			if (selection != null) {
-				RowKeys.follow(selection, table.source().elements(), rowKey);
+			if (rowKey != null) {
+				if (selection != null) {
+					RowKeys.follow(selection, table.source().elements(), rowKey);
+				} else {
+					RowKeys.follow(control, table.source().elements(), rowKey);
+				}
 			}
 			CellRejections rejections = table.rejections();
 			rejections.retainRows(

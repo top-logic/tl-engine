@@ -24,7 +24,9 @@ import com.top_logic.layout.react.control.common.ReactProgressControl;
 import com.top_logic.layout.react.control.identity.ProjectionMode;
 import com.top_logic.layout.react.reveal.ChildRevealer;
 import com.top_logic.layout.react.routing.RouteManager;
-import com.top_logic.layout.react.routing.RouteManager.Navigation;
+import com.top_logic.layout.react.routing.RouteManager.Passage;
+import com.top_logic.layout.react.routing.RouteSegment;
+import com.top_logic.layout.react.routing.RoutingParticipant;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewUnitControl;
 import com.top_logic.layout.view.channel.ChannelNotificationScope;
@@ -33,6 +35,7 @@ import com.top_logic.layout.view.channel.ViewChannel.ChannelListener;
 import com.top_logic.layout.view.element.ContentControls;
 import com.top_logic.layout.view.navigation.RevealPath;
 import com.top_logic.layout.view.navigation.RevealRegistry;
+import com.top_logic.layout.view.routing.ChannelRouteParticipant;
 import com.top_logic.util.Resources;
 
 /**
@@ -80,9 +83,11 @@ import com.top_logic.util.Resources;
  * A step with a time of its own is a {@link WizardStep#passThrough() pass-through step}: the flow
  * leads through it, and the user never returns to it. Its time runs on every entry, whichever way
  * the display moved. The indicator offers no jump to it ({@link #STEP_TRANSIT}), and it is no
- * address: while it is displayed, the control holds a {@link RouteManager#beginNavigation()
- * navigation} open, so that the address bar keeps naming the step the flow came from, and the step
- * the flow arrives at afterwards becomes the next history entry. An address that names a
+ * address: while it is displayed, the control holds a
+ * {@link RouteManager#beginPassage(java.util.function.Function) passage} open, so that the address
+ * bar keeps naming the step the flow came from, and the step the flow arrives at afterwards becomes
+ * the next history entry. A page displayed again during such a step reports the address of the step
+ * a move back from it reaches. An address that names a
  * pass-through step nevertheless - a bookmark, a typed URL - displays the step a
  * {@link WizardScope#back() move back} from it reaches, and the address bar is corrected to that
  * step; a pass-through step that no step to return to precedes simply runs.
@@ -183,10 +188,19 @@ public class ReactWizardControl extends ReactControl implements ChildRevealer {
 	private final RouteManager _routes;
 
 	/**
-	 * The navigation held open while a {@link WizardStep#passThrough() pass-through step} is
+	 * The passage held open while a {@link WizardStep#passThrough() pass-through step} is
 	 * displayed, {@code null} while none is.
 	 */
-	private Navigation _passage;
+	private Passage _passage;
+
+	/** The key of the step the address names during the {@link #_passage}. */
+	private Object _addressKey;
+
+	/**
+	 * Whether the address of the step displayed during the {@link #_passage} was reported, there being
+	 * no other step to name.
+	 */
+	private boolean _ownAddress;
 
 	/** The element this control displays, the container a step is addressed through. */
 	private final WizardElement _element;
@@ -334,8 +348,9 @@ public class ReactWizardControl extends ReactControl implements ChildRevealer {
 		if (_disposed) {
 			return;
 		}
+		Object previousKey = _activeKey;
 		showCurrentStep();
-		updatePassage();
+		updatePassage(previousKey);
 	}
 
 	/**
@@ -454,37 +469,69 @@ public class ReactWizardControl extends ReactControl implements ChildRevealer {
 	}
 
 	/**
-	 * Holds a navigation open while a pass-through step is displayed, and ends it otherwise.
+	 * Holds a {@link RouteManager#beginPassage(java.util.function.Function) passage} open while a
+	 * pass-through step is displayed, and ends it otherwise.
 	 *
 	 * <p>
-	 * While the navigation is open, the address bar is not told about the display, and keeps naming
-	 * the step the flow came from. Ending it reports the address of the step the flow arrived at as
-	 * the next history entry - or nothing, where the flow returned to the step the address bar names.
-	 * A wizard that leaves the display, or is disposed, while it shows a pass-through step ends the
-	 * navigation as well: an open navigation keeps every later change of the display from the
-	 * address bar.
+	 * While the passage is open, the address bar is not told about the display, and keeps naming
+	 * the step the flow came from. A wizard that comes into view with a pass-through step did not come
+	 * from a step the address bar names: it reports the address of the step a
+	 * {@link WizardScope#back() move back} reaches, see {@link #beforeContentDisplayed()}, or its own
+	 * where there is none. The same holds for a step an adopted URL leads to. Ending the passage
+	 * reports the address of the step the flow arrived at as the next history entry - or nothing,
+	 * where the flow returned to the step the address bar names. A wizard that leaves the display, or
+	 * is disposed, while it shows a pass-through step ends the passage as well: an open passage keeps
+	 * every later change of the display from the address bar.
 	 * </p>
 	 *
 	 * <p>
-	 * The navigation is opened from inside the notification of the step channel, after a binding of
+	 * The passage is opened from inside the notification of the step channel, after a binding of
 	 * that channel to the address may have heard of the move already. That the binding reports
 	 * nothing of it is owed to the {@link WizardScope}, whose every move is a navigation of its own.
 	 * </p>
+	 *
+	 * @param previousKey
+	 *        The key of the step displayed until now, {@code null} for none.
 	 */
-	private void updatePassage() {
+	private void updatePassage(Object previousKey) {
 		// A step the wizard moved to while it was covered is displayed in a moment.
 		int index = isDisplayPending() ? _scope.currentIndex() : _activeIndex;
 		boolean passing = !_disposed && isAttached() && index >= 0 && index < _steps.size()
 			&& _steps.get(index).passThrough();
 		if (passing) {
-			if (_passage == null && _routes != null) {
-				_passage = _routes.beginNavigation();
+			if (_routes == null) {
+				return;
+			}
+			if (isDisplayPending() || _routes.isAdopting()) {
+				int back = _scope.backIndex(index);
+				_addressKey = _steps.get(back < 0 ? index : back).key();
+			} else if (_passage == null) {
+				_addressKey = previousKey == null ? _steps.get(index).key() : previousKey;
+			}
+			if (_passage == null) {
+				_ownAddress = false;
+				_passage = _routes.beginPassage(this::passageSegment);
 			}
 		} else if (_passage != null) {
-			Navigation passage = _passage;
+			Passage passage = _passage;
 			_passage = null;
-			passage.end();
+			if (_ownAddress && isAttached()) {
+				passage.endReplacing();
+			} else {
+				passage.end();
+			}
 		}
+	}
+
+	/**
+	 * The segment of a participant bound to the step channel while a pass-through step is displayed:
+	 * the one of the step the address names instead.
+	 */
+	private RouteSegment passageSegment(RoutingParticipant participant) {
+		if (participant instanceof ChannelRouteParticipant binding && binding.getChannel() == _stepChannel) {
+			return binding.segment(_addressKey);
+		}
+		return null;
 	}
 
 	/**
@@ -658,28 +705,33 @@ public class ReactWizardControl extends ReactControl implements ChildRevealer {
 	@Override
 	protected void onAttach() {
 		super.onAttach();
-		updatePassage();
+		updatePassage(null);
 	}
 
 	/**
-	 * Displays the step the wizard moved to while it was not displayed.
+	 * Displays the step the wizard moved to while it was not displayed, and reports the address of the
+	 * page for a pass-through step, which reports none of its own.
 	 */
 	@Override
 	protected void beforeContentDisplayed() {
 		super.beforeContentDisplayed();
 		displayCurrentStep();
+		if (_passage != null) {
+			_ownAddress = isPassThrough(_addressKey) && !_routes.isAdopting();
+			_passage.announce();
+		}
 	}
 
 	@Override
 	protected void onDetach() {
 		super.onDetach();
-		updatePassage();
+		updatePassage(null);
 	}
 
 	@Override
 	protected void onCleanup() {
 		_disposed = true;
-		updatePassage();
+		updatePassage(null);
 		super.onCleanup();
 	}
 

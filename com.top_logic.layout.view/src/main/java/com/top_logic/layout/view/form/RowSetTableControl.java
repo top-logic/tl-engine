@@ -47,6 +47,7 @@ import com.top_logic.layout.react.LabelDescription;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.TeardownScope;
 import com.top_logic.layout.react.control.button.ButtonAppearance;
 import com.top_logic.layout.react.control.button.ButtonDisplayMode;
 import com.top_logic.layout.react.control.button.ButtonSize;
@@ -2358,6 +2359,11 @@ public class RowSetTableControl extends ReactPanelControl {
 	// -- Table Building --
 
 	private void buildContent(List<? extends TLObject> rowObjects, boolean editMode) {
+		// The table is replaced completely even if the one before fails to be disposed.
+		TeardownScope.run(() -> replaceContent(rowObjects, editMode));
+	}
+
+	private void replaceContent(List<? extends TLObject> rowObjects, boolean editMode) {
 		updateTitle(editMode);
 		if (_valueTransfer && !(editMode && offersValueTransfer())) {
 			// The rows are no longer edited all at once, e.g. the form left edit mode.
@@ -2503,6 +2509,7 @@ public class RowSetTableControl extends ReactPanelControl {
 		// Where all rows are edited, the row of the focused editor is the row the commands act on.
 		// While values are transferred, the selected rows are the rows they are transferred to.
 		_tableControl.setSelectOnEditorFocus(_policy == RowEditPolicy.ALL && editMode && !_valueTransfer);
+		_tableControl.setEditOnSelect(_policy == RowEditPolicy.SELECTED && editMode && ownsRows());
 		if (_rowEdit != null && editMode) {
 			// Enter saves the row edited, Escape discards its changes.
 			_tableControl.setRowEditHandler(new TableViewControl.RowEditHandler<>() {

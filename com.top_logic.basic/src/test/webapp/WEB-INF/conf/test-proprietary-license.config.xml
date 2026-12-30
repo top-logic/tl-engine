@@ -10,7 +10,11 @@
 
 	<configs>
 		<config config:interface="test.com.top_logic.basic.TestComment$Config">
-			<copyright-pattern>\W*SPDX-FileCopyrightText: \d{4} \(c\) Business Operation Systems GmbH &lt;info@top-logic\.com&gt;\W+SPDX-License-Identifier: LicenseRef-BOS-TopLogic-1.0</copyright-pattern>
+			<copyright-header>
+				SPDX-FileCopyrightText: {year} (c) Business Operation Systems GmbH &lt;info@top-logic.com&gt;
+
+				SPDX-License-Identifier: LicenseRef-BOS-TopLogic-1.0
+			</copyright-header>
 		</config>
 	</configs>
 

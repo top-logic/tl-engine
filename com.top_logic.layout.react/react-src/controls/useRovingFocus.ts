@@ -76,9 +76,16 @@ export function useRovingFocus(
     }
   }, [preferred]);
 
-  const tabStop = focused >= 0 && count > 0
-    ? Math.min(focused, count - 1)
-    : (preferred >= 0 && preferred < count ? preferred : 0);
+  // Where the preferred item was last.
+  const lastPreferredRef = React.useRef(0);
+  React.useEffect(() => {
+    if (preferred >= 0) {
+      lastPreferredRef.current = preferred;
+    }
+  }, [preferred]);
+
+  const position = focused >= 0 ? focused : preferred >= 0 ? preferred : lastPreferredRef.current;
+  const tabStop = Math.max(0, Math.min(position, count - 1));
 
   const items = React.useCallback((): HTMLElement[] => {
     const container = containerRef.current;

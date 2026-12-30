@@ -4,9 +4,10 @@
 // The behaviour is the one of TLWindow, for a window drawn with other components: a window is
 // centered by the backdrop around it until the user moves or resizes it, then stands at a position
 // of its own; the server keeps no position, only the size the user gave the window last (command
-// `resize`, forgotten again with `resetSize`).
+// `resize`, forgotten again with `resetSize`). In the compact display class (a phone) every window
+// fills the browser window and can be neither moved nor resized.
 
-import { BACKGROUND_REPORT, React, startPointerDrag } from 'tl-react-bridge';
+import { BACKGROUND_REPORT, React, startPointerDrag, useDisplayClass } from 'tl-react-bridge';
 import type { CommandOptions, WindowStateJson } from 'tl-react-bridge';
 
 const { useCallback, useEffect, useRef, useState } = React;
@@ -171,8 +172,17 @@ export interface WindowFrame {
   /** The position and size of the window, as inline style of its element. */
   style: React.CSSProperties;
 
-  /** Whether the window covers the browser window. */
+  /** Whether the user has maximized the window. */
   maximized: boolean;
+
+  /**
+   * Whether the window fills the browser window, so that it can be neither moved nor resized: maximized, or in the
+   * compact display class.
+   */
+  fullscreen: boolean;
+
+  /** Whether the user can maximize the window and restore it: not in the compact display class, which it fills anyway. */
+  maximizable: boolean;
 
   /** Starts moving the window; for the `pointerdown` of the title bar. */
   onTitlePointerDown: (event: React.PointerEvent) => void;
@@ -201,6 +211,7 @@ export function useWindowFrame(
   const serverHeight = state.height ?? null;
   const customWidth = state.customWidth ?? null;
   const customHeight = state.customHeight ?? null;
+  const compact = useDisplayClass() === 'compact';
   const viewport = useViewportSize();
   const windowRef = useRef<HTMLDivElement | null>(null);
   const customFits = customWidth != null && customHeight != null
@@ -371,10 +382,14 @@ export function useWindowFrame(
     }
   }, [maximized, localWidth, localHeight]);
 
-  const style: React.CSSProperties = maximized
+  // The bounds the user gave the window are kept while it fills a small browser window, for when that grows again.
+  const fullscreen = maximized || compact;
+
+  // Filling the backdrop, not the viewport units: on a phone 100vh reaches behind the bars of the browser.
+  const style: React.CSSProperties = fullscreen
     ? {
-        position: 'absolute', top: 0, left: 0,
-        width: '100vw', maxWidth: '100vw', height: '100vh', maxHeight: '100vh', borderRadius: 0,
+        position: 'absolute', top: 0, right: 0, bottom: 0, left: 0,
+        maxWidth: 'none', maxHeight: 'none', borderRadius: 0,
       }
     : {
         width: localWidth != null ? localWidth + 'px' : customFits ? customWidth + 'px' : serverWidth,
@@ -392,5 +407,5 @@ export function useWindowFrame(
         ...(position ? { position: 'absolute', left: position.x + 'px', top: position.y + 'px' } : {}),
       };
 
-  return { windowRef, style, maximized, onTitlePointerDown, toggleMaximize, onResizePointerDown, resetSize };
+  return { windowRef, style, maximized, fullscreen, maximizable: !compact, onTitlePointerDown, toggleMaximize, onResizePointerDown, resetSize };
 }

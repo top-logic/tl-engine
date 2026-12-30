@@ -59,7 +59,7 @@ beforeAll(() => {
   };
   // The room a surface is placed in.
   Object.defineProperty(document.documentElement, 'clientWidth', { configurable: true, value: 1024 });
-  Object.defineProperty(document.documentElement, 'clientHeight', { configurable: true, value: 768 });
+  Object.defineProperty(document.documentElement, 'clientHeight', { configurable: true, value: 900 });
   registerPart('Button', ButtonPart);
   registerPart('Chip', ChipPart);
   registerPart('Divider', DividerPart);

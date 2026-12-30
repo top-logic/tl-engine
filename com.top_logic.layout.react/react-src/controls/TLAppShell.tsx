@@ -1,4 +1,4 @@
-import { BACKGROUND_COMMAND, React, useTLState, useTLCommand, TLChild, useFill, FillBarrier, rootClassName, useDisplayClass } from 'tl-react-bridge';
+import { React, useTLState, TLChild, useFill, FillBarrier, rootClassName, useDisplayClass } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 
 /**
@@ -15,21 +15,14 @@ import type { TLCellProps } from 'tl-react-bridge';
  * scrolls inside the content region rather than moving the page. That region is bounded by it (tl-region) and ends
  * the fill chain: it stretches the content to its height.
  *
- * The shell reports the display class of the window (useDisplayClass) to the server, so adaptive controls can switch
- * presentation, and marks its root with it (data-tl-display). The components of the window read it themselves,
- * inside the shell and beside it (the dialogs).
+ * The shell marks its root with its display class (useDisplayClass) as data-tl-display, for the style sheets of an
+ * application. The page carries the class of the window at its root element (bridge/display-class.ts), which also
+ * holds for what stands beside the shell, such as the dialogs.
  */
 const TLAppShell: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState();
-  const sendCommand = useTLCommand();
   const fillClass = useFill(true);
   const displayClass = useDisplayClass();
-
-  // Report the display class to the server once on mount and whenever the breakpoint is crossed.
-  React.useEffect(() => {
-    sendCommand('reportDisplayClass', { displayClass: displayClass === 'compact' ? 'COMPACT' : 'REGULAR' },
-      BACKGROUND_COMMAND);
-  }, [displayClass, sendCommand]);
 
   const header = state.header as unknown;
   const notices = state.notices as unknown;

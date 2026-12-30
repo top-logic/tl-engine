@@ -60,6 +60,8 @@ bundle `acme-theme.js`); replace the names by your own.
 acme.theme/
 ├── pom.xml                         dependency on tl-layout-react-mui, frontend-maven-plugin
 ├── package.json                    fonts; no Material UI, no React
+├── package-lock.json               created by the first build, committed
+├── .npmrc                          waiting time for new versions, no unapproved install scripts
 ├── tsconfig.json                   paths for the types of tl-react-bridge and tl-react-mui
 ├── vite.config.ts                  library build, Material UI and the bridge external
 ├── react-src/
@@ -100,7 +102,7 @@ dependency on `tl-layout-react-mui` (`com.top_logic.demo.react.mui/pom.xml`, abb
         <execution>
           <id>npm-install</id>
           <goals><goal>npm</goal></goals>
-          <configuration><arguments>install</arguments></configuration>
+          <configuration><arguments>${tl.npm.install}</arguments></configuration>
         </execution>
         <execution>
           <id>npm-build</id>
@@ -114,7 +116,7 @@ dependency on `tl-layout-react-mui` (`com.top_logic.demo.react.mui/pom.xml`, abb
 </build>
 ```
 
-The version and the Node version of the `frontend-maven-plugin` come from the plugin management of
+The version and the Node version of the `frontend-maven-plugin` and the property `tl.npm.install` come from
 the TopLogic parent POMs (`tl-parent-all`); the version of `tl-layout-react-mui` from its
 dependency management (`${tl.version}`). Inside the engine reactor, the demo uses the parent
 `tl-parent-core-internal`, is listed in `tl-parent-engine/pom.xml` and has a managed version in the
@@ -142,9 +144,17 @@ dependencies: they come from `tl-react-mui` and `tl-react-bridge` at run time
   "devDependencies": {
     "typescript": "^5.7.0",
     "vite": "^6.0.0"
+  },
+  "allowScripts": {
+    "esbuild": true,
+    "fsevents": false
   }
 }
 ```
+
+The `.npmrc` next to it and the first `package-lock.json` are described in
+[New React control module](doc:engine/new-react-module), step 1 and
+[Changing an NPM dependency](doc:engine/new-react-module#changing-an-npm-dependency).
 
 A module with components of its own (Part 2) adds `@types/react` and `@vitejs/plugin-react`, see
 [Building JSX](#building-jsx).
@@ -444,6 +454,26 @@ in [The replaceable components](doc:view-layer/customer-component-library#the-re
 call: the installation is made once per page and cannot be changed afterwards. `COMPONENT_NAMES`
 is exported, so a selection can also be written as "all but":
 `COMPONENT_NAMES.filter(name => name !== 'TLDatePicker')`.
+
+On a phone ([the display class](doc:view-layer/mobile#the-display-classes) `compact`) the MUI
+components take the same form as the TopLogic ones. `useDisplayClass` of `tl-react-bridge` decides it,
+not a breakpoint of the MUI theme:
+
+- `TLBreadcrumb` shows only the way back, the link to the item before the last. Alone in an `<inset>`
+  it becomes a row with a line below it, and the row disappears where there is no way back. The design
+  system recognizes the breadcrumb by the attribute `data-tl-way-back`, which a component of your own
+  sets with `{...wayBackProps(items.length)}` on its root element.
+- `TLAppBar` shows the buttons and menu triggers at its end by their icon alone, with the label as
+  accessible name; one without an icon keeps its label. In the trigger of a `<menu>`, the text
+  counting as the label is the one with `css-class="tl-button__label"`.
+- `TLWindow` fills the browser window and is neither moved nor resized.
+
+In every display class, the title of the app bar is readable or not shown: where the bar would cut it
+within its first word or below `--tl-size-app-bar-title-readable` (for a long word, below
+`--tl-size-app-bar-title-min`), `MuiAppBarAdapter` hides it visually and it stays the heading of the
+page. An app bar of your own gets the same decision from `useBarTitleHidden`. The buttons in the footer
+of a window keep their labels: what does not fit goes into the overflow menu of the footer
+(`ToolbarKeepsLabels`).
 
 ### What of the theme reaches the TopLogic components
 

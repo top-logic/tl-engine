@@ -1,5 +1,5 @@
 ---
-description: Read before creating or restructuring the Maven project of a TopLogic application or fragment module - generating it with the archetype tl-archetype-app (properties ui, moduleType, useAI, useBPE, ... and their defaults), the POM without parent (property tl.version, import of the BOM tl-bom, packaging tl-app / tl-fragment of tl-maven-plugin with extensions), depending on a preview version of the engine instead of a snapshot (tag PREVIEW/TL_<version>, change list, Renovate configuration), a company parent POM, the feature starters tl-starter-react / -classic / -ai / -ai-search and the single feature modules, the generic OpenID Connect login of useSSO (variables tl_pac_discovery_uri, tl_pac_client_id, tl_pac_secret, tl_pac_label, ...) and entering the application directly through the provider (pac4j-direct-login.config.xml), an application depending on a fragment, the start in development mode (properties tl.port, tl.contextPath, variable tl_host), the tl.deb.* properties of the Debian package, switching an existing project from the parent tl-parent-app to the packaging, and inheriting tl-parent-app instead.
+description: Read before creating or restructuring the Maven project of a TopLogic application or fragment module - generating it with the archetype tl-archetype-app (the choice of the license, which the user decides: properties ProfessionalEdition and CopyrightHolder; ui, moduleType, useAI, useBPE, ... and their defaults), the copyright header of the Java files, its check and repair (copyright-header, TestComment.doRepair), the POM without parent (property tl.version, import of the BOM tl-bom, packaging tl-app / tl-fragment of tl-maven-plugin with extensions), depending on a preview version of the engine instead of a snapshot (tag PREVIEW/TL_<version>, change list, Renovate configuration), a company parent POM, the feature starters tl-starter-react / -classic / -ai / -ai-search and the single feature modules, the generic OpenID Connect login of useSSO (variables tl_pac_discovery_uri, tl_pac_client_id, tl_pac_secret, tl_pac_label, ...) and entering the application directly through the provider (pac4j-direct-login.config.xml), an application depending on a fragment, the start in development mode (properties tl.port, tl.contextPath, variable tl_host), the tl.deb.* properties of the Debian package, switching an existing project from the parent tl-parent-app to the packaging, and inheriting tl-parent-app instead.
 order: 10
 ---
 
@@ -24,6 +24,20 @@ The archetype `tl-archetype-app` generates a ready-to-build project. Use a 3.x v
 property combination and removes the files not belonging to the chosen kind of project and user
 interface.
 
+**Whoever generates the project on behalf of a user asks the user for the license and the copyright
+holder first, and does not decide this for them.** The property `ProfessionalEdition` selects the
+license:
+
+- `true`, the *Professional Edition*: the project is proprietary and uses TopLogic under the license
+  `BOS-TopLogic-1.0`. Developing and testing is free of charge, running the application in production
+  requires a license key, which is subject to a fee.
+- `false`, the *OpenSource Edition*: the project uses TopLogic under the `AGPL-3.0-only` and is itself
+  licensed under it, so whoever receives the application or uses it over a network has a right to
+  its source code.
+
+The property `CopyrightHolder` names the company or person owning the code of the project. The script
+prints both at the end.
+
 ```bash
 mvn org.apache.maven.plugins:maven-archetype-plugin:3.4.1:generate \
     -DarchetypeGroupId=com.top-logic \
@@ -32,6 +46,8 @@ mvn org.apache.maven.plugins:maven-archetype-plugin:3.4.1:generate \
     -DgroupId=com.example \
     -DartifactId=my-app \
     -Dversion=1.0-SNAPSHOT \
+    -DProfessionalEdition=false \
+    -DCopyrightHolder="My Company" \
     -Dui=react \
     -DuseAI=true \
     -DinteractiveMode=false
@@ -51,19 +67,20 @@ Without `-DinteractiveMode=false`, Maven asks for every property, proposing its 
 | `useAI` | `false` | The AI agents: `tl-starter-ai`, with `ui=classic` or `ui=both` also the chat tab `tl-chat-classic`. |
 | `useAISearch` | `false` | The hybrid (full-text and semantic) search: `tl-starter-ai-search`. Requires `useAI=true`. |
 | `useSSO` | `false` | Single sign-on through pac4j (OpenID Connect, SAML, ...): `tl-security-auth-pac4j`. An application also gets the login through any OpenID Connect provider configured by environment variables, see [the generic OpenID Connect login](#the-generic-openid-connect-login). |
-| `ProfessionalEdition` | `true` | `true`: license `BOS-TopLogic-1.0` and the dependency `tl-license-professional`. `false`: license AGPL-3.0, the dependency commented out. Applies to applications only. |
+| `ProfessionalEdition` | `true` | `true`: license `BOS-TopLogic-1.0` in the POM and a copyright header with "All Rights Reserved". `false`: license `AGPL-3.0-only` in the POM and a copyright header naming this license. The header is written into the generated Java file and [checked in every Java file](#the-copyright-header-of-the-java-files). Applies to applications and fragments. An application also gets the dependency `tl-license-professional` (`true`), or the same dependency commented out (`false`). |
 | `tlVersion` | the archetype version | The TopLogic version, written to the property `tl.version`. |
 | `package` | `groupId` (`-` as `_`) + `.` + `artifactId` (`-` as `.`) | The Java package of the module. |
 | `module` | `artifactId` (`-` as `.`) | The name of the model module (`WEB-INF/model/<module>.model.xml`). |
 | `projectName` | `artifactId` without `-` | Prefix of the configuration and resource files (`WEB-INF/conf/<projectName>.conf.xml`). |
 | `DisplayName` | the words of `artifactId`, capitalized | Name of the application and of the launch configurations. |
-| `CopyrightHolder` | `My Company` | Holder in the copyright headers. |
+| `CopyrightHolder` | `My Company` | Holder in the copyright header of the Java files and in its check. |
 
 The archetype rejects these combinations:
 
 - a `ui` other than `react`, `classic` or `both`, and a `moduleType` other than `app` or
   `fragment`;
-- `useAISearch=true` without `useAI=true`.
+- `useAISearch=true` without `useAI=true`;
+- a `ProfessionalEdition` other than `true` or `false`.
 
 The generated application contains the model (`WEB-INF/model`), the knowledge base declarations
 (`WEB-INF/kbase`), the configuration (`WEB-INF/conf`), the shell `WEB-INF/views/app.view.xml`
@@ -77,6 +94,42 @@ A fragment has no deployment, no start configuration and no shell of its own: `w
 `app.view.xml`, `deploy`, `src/main/deb`, `src/main/docker`, `local.conf.xml.template`,
 `.mvn/jvm.config` and the *Start* / *Setup* launch configurations are left out; instead it has a
 `META-INF/web-fragment.xml`, and its `metaConf.txt` lists only its own configuration.
+
+### The copyright header of the Java files
+
+The tests of the project (`test.TestAll`) check that every Java file starts with the copyright header
+of the project. The header is configured in
+`src/test/webapp/WEB-INF/conf/<projectName>.test.config.xml`, without the comment characters and with
+`{year}` in place of the year:
+
+```xml
+<config config:interface="test.com.top_logic.basic.TestComment$Config">
+	<copyright-header>
+		SPDX-FileCopyrightText: {year} (c) My Company
+		SPDX-License-Identifier: AGPL-3.0-only
+	</copyright-header>
+</config>
+```
+
+The Java binding generated for the model gets this header, too.
+
+Each line must occur literally in the file; `{year}` stands for a year or a range of years
+(`2021-2026`). The following command writes the header into all files without it. It keeps the year of
+an existing header and otherwise inserts the current one:
+
+```bash
+mvn test -DskipTests=false -DTestComment.doRepair=true
+```
+
+To change the license or the copyright holder of a project, adapt `<licenses>` in the POM (in an
+application also the dependency `tl-license-professional`) and `<copyright-header>`, then run this
+command. It replaces the first comment of each file without the configured header, so list foreign
+sources in `<ignore>` (`<entry value="..."/>` with the name of a class or package) before.
+
+A regular expression in `<copyright-pattern>` is checked instead of a `<copyright-header>`. No header
+can be derived from it, so files that do not match are reported, but not repaired. A project that
+configures neither of them only needs some comment in each file; the repair then changes nothing and
+asks for a `<copyright-header>`.
 
 ## The project POM
 

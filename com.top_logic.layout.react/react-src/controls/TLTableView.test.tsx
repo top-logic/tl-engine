@@ -75,6 +75,9 @@ const ARG_SHIFT_KEY = 'shiftKey';
 /** The state key switching on the selection of a row by the focus of a control in its cells. */
 const SELECT_ON_EDITOR_FOCUS = 'selectOnEditorFocus';
 
+/** The state key telling that a row is edited by selecting it (TableViewControl.EDIT_ON_SELECT). */
+const EDIT_ON_SELECT = 'editOnSelect';
+
 /** The column holding an editor in every row. */
 const COL_NAME = 'name';
 
@@ -86,6 +89,9 @@ const EditorCell: React.FC<TLCellProps> = ({ controlId }) => <input id={controlI
 
 /** The stand-in for a value displayed in a cell. */
 const TextCell: React.FC<TLCellProps> = ({ controlId }) => <span id={controlId} tabIndex={-1}>text</span>;
+
+/** The stand-in for a command on a row. */
+const ButtonCell: React.FC<TLCellProps> = ({ controlId }) => <button id={controlId}>Run</button>;
 
 function row(index: number): Record<string, unknown> {
   return {
@@ -132,6 +138,7 @@ beforeAll(() => {
   registerPart('Badge', BadgePart);
   register('TableTestEditor', EditorCell);
   register('TableTestText', TextCell);
+  register('TableTestButton', ButtonCell);
   register('TLTableView', TLTableView);
   registerPart('MonthGrid', MonthGridPart);
   registerPart('TimeBands', TimeBandsPart);
@@ -877,7 +884,7 @@ describe('a table that edits only the selected row', () => {
   }
 
   it('brings the cell into view that Tab over the end of the row reaches in the next row', async () => {
-    mountTable({ rows: editRows(0), cursorIndex: 0, selectedRows: [0] });
+    mountTable({ [EDIT_ON_SELECT]: true, rows: editRows(0), cursorIndex: 0, selectedRows: [0] });
     await settle();
     focus(editorId(0));
 
@@ -912,6 +919,216 @@ describe('a table that edits only the selected row', () => {
 
     expect(document.activeElement).toBe(document.getElementById(editorId(1)));
     expect(revealed).toEqual([]);
+  });
+});
+
+describe('Tab at the end of a row', () => {
+  function buttonId(index: number): string {
+    return 'button-' + index;
+  }
+
+  /** A row with a button, an editor in front of it when it is edited; without a button if `bare`. */
+  function buttonRow(index: number, { edited = false, bare = false, ...more }: Record<string, unknown> = {}): Record<string, unknown> {
+    return {
+      id: 'r' + index,
+      index,
+      cells: {
+        [COL_NAME]: edited
+          ? { controlId: editorId(index), module: 'TableTestEditor', state: {} }
+          : { controlId: 'value-' + index, module: 'TableTestText', state: {} },
+        [COL_INFO]: bare
+          ? { controlId: 'bare-' + index, module: 'TableTestText', state: {} }
+          : { controlId: buttonId(index), module: 'TableTestButton', state: {} },
+      },
+      ...more,
+    };
+  }
+
+  /** Presses Tab on the element having the focus; answers whether the browser is left to move the focus. */
+  function tab(shiftKey = false): boolean {
+    let native = true;
+    act(() => {
+      native = document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true }));
+    });
+    return native;
+  }
+
+  /** The commands sent that change the selection or the cursor. */
+  function moves(): Sent[] {
+    return sent.filter(({ command }) => command === CMD_SELECT || command === CMD_MOVE_SELECTION);
+  }
+
+  describe('of a table that is not edited', () => {
+    const three = [buttonRow(0), buttonRow(1), buttonRow(2)];
+
+    for (const [direction, shiftKey] of [['forward', false], ['backward', true]] as const) {
+      it(`goes on ${direction} by the browser from every row, out of the first and the last one, too`, async () => {
+        mountTable({ rows: three, cursorIndex: 1, selectedRows: [1] });
+        await settle();
+        for (const index of [0, 1, 2]) {
+          focus(buttonId(index));
+          expect(tab(shiftKey)).toBe(true);
+        }
+        await settle();
+        expect(moves()).toEqual([]);
+      });
+    }
+
+    describe('with rows the server has not sent', () => {
+      const ROWS = 60;
+      let restore: () => void;
+
+      /** Mounts the table with the given rows of 60 and a body showing five of them, scrolled by the given offset. */
+      async function mountScrolling(rows: Record<string, unknown>[], scrollTop = 0): Promise<HTMLElement> {
+        const size = (prop: 'clientHeight' | 'scrollHeight', value: number) =>
+          vi.spyOn(Element.prototype, prop, 'get').mockImplementation(function (this: Element) {
+            return this.classList.contains('tl-table__body') ? value : 0;
+          });
+        const spies = [size('clientHeight', 5 * ROW_HEIGHT), size('scrollHeight', ROWS * ROW_HEIGHT),
+          vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([{}] as unknown as DOMRectList)];
+        restore = () => spies.forEach(spy => spy.mockRestore());
+        mountTable({ rows, totalRowCount: ROWS });
+        await settle();
+        const body = document.querySelector<HTMLElement>(`#${TABLE_ID} .tl-table__body`)!;
+        scrollable(body);
+        body.scrollTop = scrollTop;
+        return body;
+      }
+
+      afterEach(() => restore());
+
+      it('scrolls to the next row and focuses its button once it is there', async () => {
+        const body = await mountScrolling([0, 1, 2, 3, 4].map(index => buttonRow(index)));
+        focus(buttonId(4));
+        expect(tab()).toBe(false);
+        expect(body.scrollTop).toBe(ROW_HEIGHT);
+
+        update({ rows: [1, 2, 3, 4, 5, 6].map(index => buttonRow(index)) });
+        await settle();
+        expect(document.activeElement?.id).toBe(buttonId(5));
+        expect(moves()).toEqual([]);
+      });
+
+      it('scrolls to the row before and focuses its button once it is there', async () => {
+        const body = await mountScrolling([20, 21, 22, 23, 24].map(index => buttonRow(index)), 20 * ROW_HEIGHT);
+        focus(buttonId(20));
+        expect(tab(true)).toBe(false);
+        expect(body.scrollTop).toBe(19 * ROW_HEIGHT);
+
+        update({ rows: [18, 19, 20, 21, 22].map(index => buttonRow(index)) });
+        await settle();
+        expect(document.activeElement?.id).toBe(buttonId(19));
+      });
+
+      it('passes rows without a button, and leaves the table behind the last one', async () => {
+        const behind = document.createElement('button');
+        document.body.appendChild(behind);
+        try {
+          await mountScrolling([50, 51, 52, 53, 54].map(index => buttonRow(index)), 50 * ROW_HEIGHT);
+          document.body.appendChild(behind);
+          focus(buttonId(54));
+          expect(tab()).toBe(false);
+          update({ rows: [53, 54, 55, 56].map(index => buttonRow(index, { bare: index > 54 })) });
+          await settle();
+          expect(document.activeElement?.id).toBe(buttonId(54));
+          update({ rows: [53, 54, 55, 56, 57, 58, 59].map(index => buttonRow(index, { bare: index > 54 })) });
+          await settle();
+          expect(document.activeElement).toBe(behind);
+        } finally {
+          behind.remove();
+        }
+      });
+    });
+  });
+
+  describe('of a table that edits the selected row', () => {
+    /** Three rows of which the given ones show an editor. */
+    const editing = (...edited: number[]) => [0, 1, 2].map(index => buttonRow(index, { edited: edited.includes(index) }));
+
+    function mountEdited(rows: Record<string, unknown>[], selected: number, more: Record<string, unknown> = {}): void {
+      mountTable({ [EDIT_ON_SELECT]: true, rows, cursorIndex: selected, selectedRows: [selected], ...more });
+    }
+
+    it('selects the next row and goes to its editor', async () => {
+      mountEdited(editing(0), 0);
+      await settle();
+      focus(buttonId(0));
+      expect(tab()).toBe(false);
+      await settle();
+      expect(moves()).toEqual([{ command: CMD_MOVE_SELECTION, args: { direction: 'down', extend: false, move: false } }]);
+      update({ rows: editing(1), cursorIndex: 1, selectedRows: [1] });
+      await settle();
+      expect(document.activeElement?.id).toBe(editorId(1));
+    });
+
+    it('selects the row before and goes to its last stop', async () => {
+      mountEdited(editing(1), 1);
+      await settle();
+      focus(editorId(1));
+      expect(tab(true)).toBe(false);
+      await settle();
+      update({ rows: editing(0), cursorIndex: 0, selectedRows: [0] });
+      await settle();
+      expect(document.activeElement?.id).toBe(buttonId(0));
+    });
+
+    it('leaves the table at its end and its start by the browser', async () => {
+      mountEdited(editing(2), 2);
+      await settle();
+      focus(buttonId(2));
+      expect(tab()).toBe(true);
+      update({ rows: editing(0), cursorIndex: 0, selectedRows: [0] });
+      focus(editorId(0));
+      expect(tab(true)).toBe(true);
+      await settle();
+      expect(moves()).toEqual([]);
+    });
+
+    it('goes to the button of a row that is not edited when it is selected, and on from there', async () => {
+      mountEdited(editing(0), 0);
+      await settle();
+      focus(buttonId(0));
+      tab();
+      await settle();
+      // The selection arrives before the rows: the row may still become editable.
+      update({ cursorIndex: 1, selectedRows: [1] });
+      update({ rows: editing() });
+      await settle();
+      expect(document.activeElement?.id).toBe(buttonId(1));
+
+      expect(tab()).toBe(false);
+      await settle();
+      update({ rows: editing(2), cursorIndex: 2, selectedRows: [2] });
+      await settle();
+      expect(document.activeElement?.id).toBe(editorId(2));
+    });
+
+    it('passes a row that is not edited and has nothing to stop at', async () => {
+      const rows = (edited: number) => [buttonRow(0, { edited: edited === 0 }), buttonRow(1, { bare: true }),
+        buttonRow(2, { edited: edited === 2 })];
+      mountEdited(rows(0), 0);
+      await settle();
+      focus(buttonId(0));
+      tab();
+      await settle();
+      update({ rows: rows(1), cursorIndex: 1, selectedRows: [1] });
+      await settle();
+      expect(moves()).toHaveLength(2);
+      update({ rows: rows(2), cursorIndex: 2, selectedRows: [2] });
+      await settle();
+      expect(document.activeElement?.id).toBe(editorId(2));
+    });
+
+    it('does not select a group or a locked row', async () => {
+      const rows = [buttonRow(0, { edited: true }), buttonRow(1, { bare: true, groupCount: 1 }), buttonRow(2, { locked: true })];
+      mountEdited(rows, 0);
+      await settle();
+      focus(buttonId(0));
+      expect(tab()).toBe(true);
+      await settle();
+      expect(moves()).toEqual([]);
+    });
   });
 });
 

@@ -467,6 +467,20 @@ it generic and parameterized by configuration, not tailored to one view.
 
 ## Behaviour details and limits
 
+- **A selector of your own** (a component for a tree or a table whose selection follows the cursor) asks
+  `useChoiceReplacesSelector()` of `tl-react-bridge` before it selects at an arrow key. It answers `true` where
+  choosing an entry replaces the selector by the detail: in an `<adaptive-detail>` on a phone, and in the
+  frame of a `<tile-stack>` whose selection opens the next frame. The arrow keys then only move the cursor,
+  and Enter or Space selects. A container of your own that exchanges a selector for its detail says so with
+  the provider `<ChoiceReplacesSelector value={true}>` around the selector.
+- **A menu of your own** keeps the keyboard with `useMenuFocusKept(ref, open)`: the entries of an open menu
+  follow their commands, and when the focused entry vanishes, the first one takes the focus. `Menu` of the
+  bridge does this itself. `useBarFocusOfTrigger(open, () => trigger)` covers the trigger that leaves the
+  page with the last command of the menu.
+- **A bar of your own** (an app bar, a title bar, a button bar) takes the `ref` returned by
+  `useBarFocus(controlId)`: when the toolbar in it leaves with its last command, the bar takes the keyboard
+  focus of that command, and Tab continues there. Without it the focus falls to the page body.
+
 - **Wrapper order.** The wrapper with the lowest `order` is the outermost one; wrappers of equal
   order nest in registration order, the first registered outermost (default order
   `DEFAULT_ROOT_WRAPPER_ORDER` = 0).

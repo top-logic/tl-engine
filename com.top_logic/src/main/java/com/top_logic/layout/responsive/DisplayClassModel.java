@@ -19,8 +19,8 @@ import com.top_logic.util.TLContextManager;
  * Per-subsession (per browser tab) holder of the current {@link DisplayClass}.
  *
  * <p>
- * The value is updated when the client reports a viewport breakpoint change (via the app shell's
- * {@code reportDisplayClass} command) and observed by adaptive UI controls so that they switch
+ * The value is updated when the client reports the class of its window, on loading its page and on
+ * each viewport breakpoint change, and observed by adaptive UI controls so that they switch
  * presentation when the available space changes (e.g. a desktop window resized across the
  * breakpoint, a tablet rotated). Controls subscribe to {@link #DISPLAY_CLASS} on attach and
  * unsubscribe on detach.

@@ -52,8 +52,7 @@ import com.top_logic.layout.react.servlet.DeliveryScope;
  *
  * <p>
  * Outside an {@link DeliveryScope#isOpen() interaction}, nothing is checked: there the display has
- * no point at which it is complete - a session that ends disposes its trees without one, and its
- * slots leave the display before the contributions routed to them.
+ * no point at which it is complete.
  * </p>
  */
 public class SlotRegistry {

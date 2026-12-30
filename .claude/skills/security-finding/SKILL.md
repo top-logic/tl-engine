@@ -78,6 +78,8 @@ ticket, the advisory's real scope and its source.
   Check with `dependency:tree` that the managed version wins.
 - Direct dependency or webjar: update its version where it is declared, and the paths of its files
   where they changed.
+- NPM package of a frontend build: follow the article `engine/new-react-module`, section "Changing an
+  NPM dependency", and for a fixed version younger than seven days its section "Urgent security update".
 - Vendored copy (listed in `META-INF/tl-libraries/*.cdx.json`): replace the files and update the
   list, see `third-party-libraries`.
 - Files that the engine ships without using them (samples, demos, tests of a vendored library):

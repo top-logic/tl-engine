@@ -7,6 +7,7 @@ package test.com.top_logic.layout.react.window;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -37,6 +38,8 @@ import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.service.db2.UpdateChainView;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
+import com.top_logic.layout.react.DefaultReactContext;
+import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.react.window.SessionIdChangeListener;
 import com.top_logic.layout.react.window.WindowEntry;
@@ -160,6 +163,47 @@ public class TestWindowModelEventsOfEndedSession extends BasicTestCase {
 		createPerson();
 		entry.synthesizeModelEvents();
 
+		assertTrue("A window of an ended session must not receive model events.", events.isEmpty());
+		session.invalidate();
+	}
+
+	/**
+	 * A control may read the model when the container ends the session in a thread without context.
+	 * The window observes the model no longer, even if disposing its tree fails afterwards.
+	 */
+	public void testTreeReadsModelAtSessionEnd() throws Exception {
+		Person displayed = createPerson();
+		String name = displayed.getName();
+		HttpSession session = login(createPerson());
+		ReactWindowRegistry registry = ReactWindowRegistry.forSession(session);
+		List<ModelChangeEvent> events = observe(registry);
+		WindowEntry entry = registry.getWindow(WINDOW);
+		assertFollowsModel(entry, events);
+		ReactControl tree =
+			new ReactControl(new DefaultReactContext("", WINDOW, entry.getQueue(), registry), null, "Demo");
+		entry.setRootControl(tree);
+		tree.attach();
+		List<Person> read = new ArrayList<>();
+		tree.addDetachListener(() -> {
+			read.add(Person.byName(name));
+			throw new IllegalStateException("Expected in test.");
+		});
+
+		AtomicReference<Throwable> problem = new AtomicReference<>();
+		Thread container = new Thread(() -> {
+			try {
+				registry.valueUnbound(new HttpSessionBindingEvent(session, ReactWindowRegistry.class.getName()));
+			} catch (Throwable ex) {
+				problem.set(ex);
+			}
+		});
+		container.start();
+		container.join();
+
+		assertEquals("The control must be able to read the model.", List.of(displayed), read);
+		assertNull("The end of a session must not fail.", problem.get());
+		assertNull(registry.getWindow(WINDOW));
+		assertNoEventsAfterTeardown(entry);
 		assertTrue("A window of an ended session must not receive model events.", events.isEmpty());
 		session.invalidate();
 	}

@@ -31,6 +31,7 @@ import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.FileUtilities;
 import com.top_logic.basic.io.character.CharacterContents;
+import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.sched.SchedulerService;
 import com.top_logic.basic.thread.ThreadContextManager;
@@ -371,6 +372,22 @@ public class TestTileStackFollow extends TestCase {
 		_root.cleanupTree();
 		document.set("B");
 		assertEquals("A disposed stack opens nothing.", 2, ContextProbe.CONTEXTS.size());
+	}
+
+	/**
+	 * A frame that a selection covers with the next one is declared to the client as replaced by it, a
+	 * frame at the end of the path is not.
+	 */
+	public void testFramesReplacedBySelection() throws Exception {
+		ViewContext outer = display(STACK_VIEW, FRAME_VIEW);
+		assertEquals(List.of(Boolean.TRUE), replaced());
+
+		outer.resolveChannel(new ChannelRef(DOCUMENT)).set("A");
+		assertEquals(List.of(Boolean.TRUE, Boolean.FALSE), replaced());
+	}
+
+	private Object replaced() throws Exception {
+		return ((Map<?, ?>) JSON.fromString(stackControl().stateAsJSON())).get(ReactTileStackControl.REPLACED);
 	}
 
 	/**

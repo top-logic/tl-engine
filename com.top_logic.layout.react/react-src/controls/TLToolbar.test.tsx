@@ -10,9 +10,9 @@ vi.mock('../bridge/sse-client', async (importOriginal) => ({
 
 // The bridge first, as the page loads it.
 import { MOUNT_ATTRIBUTE, findMountPoint, mount, unmount } from '../bridge/tl-react-bridge';
-import { React, register, registerPart, TLChild, useTLState } from 'tl-react-bridge';
+import { React, register, registerPart, TLChild, ToolbarKeepsLabels, useTLState } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
-import TLToolbar, { COMPACT_WIDTH_PROPERTY, ToolbarKeepsLabels } from './TLToolbar';
+import TLToolbar, { COMPACT_WIDTH_PROPERTY } from './TLToolbar';
 import TLButton from './TLButton';
 import ButtonPart from './button/ButtonPart';
 import DividerPart from './divider/DividerPart';

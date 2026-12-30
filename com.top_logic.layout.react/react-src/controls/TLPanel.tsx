@@ -1,12 +1,12 @@
 import {
   React, useTLState, useTLCommand, TLChild, useI18N, useFillHost, FillProvider, FillBarrier, FlowRegion, useFlowRegion,
   rootClassName, stateAttr,
-  ThemeIcon, ButtonDefaults, useStandaloneKeyboardScope, usePart, SurfaceProvider, useSurface, panelSurface,
+  ThemeIcon, ButtonDefaults, ToolbarKeepsLabels, useStandaloneKeyboardScope, usePart, SurfaceProvider, useSurface, panelSurface,
   isInteractiveWithin, useFloatingFrame, FloatingFrame, FloatingRail, FieldExplanation, explanationTooltip, tooltipProps,
   useDisplayClass, useFileDrop, WHOLE_CONTROL,
+  useBarFocus,
 } from 'tl-react-bridge';
 import type { TLCellProps, Surface } from 'tl-react-bridge';
-import { ToolbarKeepsLabels } from './TLToolbar';
 
 const { useCallback, useMemo, useState } = React;
 
@@ -93,6 +93,7 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
   const sendCommand = useTLCommand();
   const i18n = useI18N(I18N_KEYS);
   const surface = useSurface();
+  const barFocus = useBarFocus(controlId);
 
   const title = state.title as string;
   const expansionState = (state.expansionState as string) ?? 'NORMALIZED';
@@ -248,7 +249,7 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
     <>
       {fileDrop.overlay}
       {hasHeader && (
-        <div className="tl-titlebar" onDoubleClick={handleHeadDoubleClick} onClick={handleHeadClick}>
+        <div ref={barFocus} className="tl-titlebar" onDoubleClick={handleHeadDoubleClick} onClick={handleHeadClick}>
           {hasTitle && <h2 className="tl-titlebar__title tl-type-heading-sm" {...tooltipProps(explanation)}>{title}</h2>}
           {((hasTitle && explanationHelp) || headInfo) && (
             <span className="tl-titlebar__explanation">{explanationIcon('tl-titlebar__help')}</span>
@@ -338,7 +339,7 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
       {!isMinimized && !!state.buttonBar && (
         <ButtonDefaults appearance="secondary">
           <ToolbarKeepsLabels.Provider value>
-            <div className="tl-button-bar">
+            <div ref={barFocus} className="tl-button-bar">
               <TLChild control={state.buttonBar} />
             </div>
           </ToolbarKeepsLabels.Provider>

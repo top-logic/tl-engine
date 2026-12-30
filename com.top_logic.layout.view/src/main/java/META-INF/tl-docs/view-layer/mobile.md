@@ -1,5 +1,5 @@
 ---
-description: Read before composing the first page of an application in a .view.xml, and before reviewing existing pages for a phone - which element a page is built from so that it works on a phone and on a wide screen (<adaptive-detail> for a list with its detail, <split-panel> for panes that belong together, nested <adaptive-detail> with <home-label>, <display-switch>, a dialog for rarely used settings), what each element does on a phone (sidebar, panel toolbar, table with fixed-columns and hide-when-compact, form, window, split-panel, pdf, app bar, breadcrumb), where commands on the selected object belong, and how to check a page at 390 x 844.
+description: Read before composing the first page of an application in a .view.xml, and before reviewing existing pages for a phone - which element a page is built from so that it works on a phone and on a wide screen (<adaptive-detail> for a list with its detail, <split-panel> for panes that belong together, nested <adaptive-detail> with <home-label>, <display-switch>, <display-class-channel> for a script that needs the display class, a dialog for rarely used settings), what each element does on a phone (sidebar, panel toolbar, table with fixed-columns and hide-when-compact, form, window, split-panel, pdf, app bar, breadcrumb), where commands on the selected object belong, and how to check a page at 390 x 844.
 order: 12
 ---
 
@@ -9,7 +9,21 @@ A page of the view layer works on a phone and on a wide screen without a second 
 
 ## The display classes
 
-A browser window up to 768 px wide has the display class `COMPACT` (a phone), a wider one `REGULAR`. The application shell reports the class to the server when the page loads and whenever the window crosses the breakpoint (`useDisplayClass`, `DisplayClass`), and the elements switch their presentation. Only the width counts: a phone held sideways (844 x 390) is `REGULAR` and shows the wide presentation, with the sidebar beside the content.
+A browser window up to 768 px wide has the display class `compact` (a phone), a wider one `regular`. Every browser window has its own class, whether its view contains an `<app-shell>` or not: the application, the help window, a panel in a window of its own, a login page. The page reports the class to the server when it loads and whenever the window crosses the breakpoint (`display-class-report.ts`, `DisplayClass`), and the elements switch their presentation. For the style sheets, the root element of every page carries the class as `data-tl-display="compact"` or `"regular"`, so a table or a breadcrumb looks the same in the application, in a dialog and in a window without shell. Until the first report of a new window has arrived, the server builds the wide presentation; a reload starts with the class the window had. Only the width counts: a phone held sideways (844 x 390) is `regular` and shows the wide presentation, with the sidebar beside the content.
+
+A script asks for the class through a channel, `<display-class-channel name="display"/>` in the `<channels>` of the view: it holds the text `"compact"` or `"regular"`, the words of `<display-switch>` and of the style sheets, and follows the window. So a value may depend on the class while the content stays the same - its opened nodes, its cursor, the input in a field:
+
+```xml
+<channels>
+	<display-class-channel name="display"/>
+	<derived-channel name="hint"
+		expr="$display == 'compact' ? 'Tap an entry to open it.' : 'Select an entry.'"
+		inputs="display"
+	/>
+</channels>
+```
+
+See [the channel](doc:view-layer/channels#the-display-class-of-the-window-display-class-channel) for which window it names in a dialog or a panel in a window of its own.
 
 Independent of the width, a device whose only pointer is a finger (the media query `(hover: none) and (pointer: coarse)`) gets touch targets of at least 44 px: buttons, links, the cells of the selection column, menu and sidebar items, tabs, segments, calendar days, the handles of a split panel and the headings of a table can be hit with a finger, also where they are drawn smaller. A mouse and a trackpad keep the dense presentation.
 
@@ -24,6 +38,7 @@ Independent of the width, a device whose only pointer is a finger (the media que
 | A form with a preview (a PDF, a picture, a document) | A `<split-panel>` inside the `<detail>`: beside the form on a wide screen, below it on a phone. |
 | Rarely used properties of the selected object | A command in the toolbar of the list that opens a [`<window>`](doc:view-layer/layout#the-frame-of-a-dialog-window), not more fields in the form. On a phone the window takes the whole screen. |
 | Another arrangement per display class | [`<display-switch>`](doc:view-layer/navigation#different-arrangements-per-display-class-display-switch). |
+| The same content, where only a value depends on the display class (which entry is marked, a text) | [`<display-class-channel>`](doc:view-layer/channels#the-display-class-of-the-window-display-class-channel) as input of a `<derived-channel>`: the content is not built anew. |
 
 The deciding question for a page with two panes is whether the second pane matters before something is selected in the first. If not, it is a detail, and `<adaptive-detail>` gives each side the whole screen of a phone. A `<split-panel>` around a list and its detail shows both below each other on a phone: the user scrolls past the whole list to reach the detail, and the detail shows "nothing selected" until then.
 
@@ -37,12 +52,14 @@ Nothing is configured for any of this; it follows the display class.
 - **Panel.** The title bar keeps its toolbar. When the commands do not fit, the toolbar first drops their labels and shows the icons, then moves commands into its overflow menu. The button to maximize a panel is not offered. The buttons at the foot of a window and a panel keep their labels and move into the overflow menu instead.
 - **Table in a form.** The title bar of an `<attribute-table>` gives way like that of a panel: the title and the help icon stay free, the commands show their icons only and then move into the overflow menu ([the table of an attribute](doc:view-layer/tables#the-table-of-an-attribute-attribute-table)).
 - **Table.** Columns marked `hide-when-compact="true"` are left out ([columns left out on a phone](doc:view-layer/tables#column-declarations)). The other columns keep their widths, and the table scrolls sideways. `fixed-columns="1"` keeps the column naming the row in view while the others are swiped; fixed columns together take at most half of the table's width, beyond that they scroll with the others ([fixed columns in a narrow table](doc:view-layer/tables#fixed-columns-in-a-narrow-table)). The filter bar wraps its search and chips. A finger changes the width of a column at its grip, 44 px wide, as a mouse does; the grip straddles the border to the next column, so a heading gives up only part of that width to it.
+- **Calendar.** The bar above the days follows the width of the `<calendar>` itself, not the display class: with less room, the choice of the view and *New* move into a row below the title, and in a narrow calendar the title and the choice of the view each get a row of their own. The same holds in a narrow pane of a wide window and in a dialog.
 - **Form.** The fields share as many columns as the width holds, on a phone mostly one. A label of `label-position="auto"` moves from beside its input to above it when the column is narrower than 400 px.
+- **Formatted text.** A table or a code block of a displayed text (a help page, an `<html>`) that is wider than the text scrolls sideways in itself; the text keeps the width of the screen.
 - **Window.** A `<window>` fills the screen without margin, whatever its `width` and `height`; the title bar and the button bar stay, the body scrolls ([the frame of a dialog](doc:view-layer/layout#the-frame-of-a-dialog-window)).
 - **Split panel.** A horizontal split panel places its panes below each other, a vertical one keeps its arrangement. A `<job-status>` in a pane of its own therefore stands below the content it reports on.
 - **Low screen.** In the landscape view of a phone, filling content below form rows (a PDF viewer, a document, a diagram, a table) keeps a usable height, and the panel body or page region scrolls instead ([filling content keeps a usable height](doc:view-layer/basics#filling-the-available-height-the-fill-contract)).
 - **PDF viewer.** On a touch screen, every control of the toolbars of `<pdf>` is 44 px, also with the annotation tools (`editable`); its panels stay inside the frame at any height; a toolbar that does not fit into one row wraps into a second one, and PDF.js moves the paging, print and download buttons into its menu "Tools" ([PDF documents](doc:view-layer/display#pdf-documents-pdf)).
-- **`<adaptive-detail>`.** The selector fills the screen; selecting an object replaces it by the detail, with a link back to the previous level above it ([the back link](doc:view-layer/navigation#master-detail-that-adapts-to-the-viewport-adaptive-detail)) and, right of the link, the commands of the list on the selected object, see [below](#commands-on-the-selected-object-belong-to-the-list). Commands that do not fit show their icons only. A name of the link that still does not fit is cut, and the icons take at most half of the bar; what exceeds that is in the overflow menu. The list and the detail are the same controls as on a wide screen: turning a tablet or resizing the window loses no input in a form.
+- **`<adaptive-detail>`.** The selector fills the screen; selecting an object replaces it by the detail (with a keyboard, the arrow keys only move the cursor through the list; Enter or Space opens the detail), with a link back to the previous level above it ([the back link](doc:view-layer/navigation#master-detail-that-adapts-to-the-viewport-adaptive-detail)) and, right of the link, the commands of the list on the selected object, see [below](#commands-on-the-selected-object-belong-to-the-list). Commands that do not fit show their icons only. A name of the link that still does not fit is cut, and the icons take at most half of the bar; what exceeds that is in the overflow menu. The list and the detail are the same controls as on a wide screen: turning a tablet or resizing the window loses no input in a form.
 
 ## Commands on the selected object belong to the list
 

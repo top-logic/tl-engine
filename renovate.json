@@ -5,7 +5,11 @@
     "npm"
   ],
   "lockFileMaintenance": {
-    "enabled": true
+    "description": "All of Monday: the default ends at 4 am UTC, but Renovate runs shortly after that in winter.",
+    "enabled": true,
+    "schedule": [
+      "* * * * 1"
+    ]
   },
   "constraints": {
     "npm": "11.19.0"
@@ -13,7 +17,24 @@
   "postUpdateOptions": [
     "npmDedupe"
   ],
+  "vulnerabilityAlerts": {
+    "description": "Raise the range in the package.json to the fixed version. There is a pull request even if npm refuses the version because it is younger than seven days, and lock file maintenance cannot go back behind the fix.",
+    "rangeStrategy": "bump"
+  },
   "packageRules": [
+    {
+      "description": "Updates wait until the version has been public for seven days. Only these update types have a publication date, any other type would be held back forever. For lock file maintenance, npm applies the waiting time itself (min-release-age in the .npmrc next to each package-lock.json). Security updates are not held back.",
+      "matchDatasources": [
+        "maven",
+        "npm"
+      ],
+      "matchUpdateTypes": [
+        "major",
+        "minor",
+        "patch"
+      ],
+      "minimumReleaseAge": "7 days"
+    },
     {
       "matchPackageNames": [
         "@tiptap/**"

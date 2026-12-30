@@ -3,7 +3,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { DisplayClassProvider, useDisplayClass } from './display-class';
+import { DISPLAY_CLASS_ATTR, DisplayClassProvider, initDisplayClassMark, useDisplayClass } from './display-class';
 
 declare global {
   // eslint-disable-next-line no-var
@@ -77,5 +77,24 @@ describe('useDisplayClass', () => {
 
     expect(text('inside')).toBe('compact');
     expect(text('beside')).toBe('regular');
+  });
+
+  it('tells the style sheets the class: the one of the window at the root of the page, a fixed one around the components', () => {
+    fake.matches = true;
+    initDisplayClassMark();
+    act(() => root.render(
+      <>
+        <DisplayClassProvider value="regular"><Probe id="inside" /></DisplayClassProvider>
+        <Probe id="beside" />
+      </>));
+    const marked = (id: string) =>
+      container.querySelector('#' + id)!.closest(`[${DISPLAY_CLASS_ATTR}]`)!.getAttribute(DISPLAY_CLASS_ATTR);
+
+    expect(marked('beside')).toBe('compact');
+    expect(marked('inside')).toBe('regular');
+
+    act(() => fake.set(false));
+    expect(marked('beside')).toBe('regular');
+    document.documentElement.removeAttribute(DISPLAY_CLASS_ATTR);
   });
 });

@@ -35,6 +35,7 @@ import com.top_logic.layout.view.channel.DirtyChannel;
 import com.top_logic.layout.view.channel.ObservingChannels;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel.VetoListener;
+import com.top_logic.layout.view.command.SelectionCommands;
 import com.top_logic.layout.view.element.ContentControls;
 import com.top_logic.layout.view.form.StateHandler;
 import com.top_logic.layout.view.navigation.RevealPath;
@@ -424,7 +425,9 @@ public class ReactTileStackControl extends ReactControl implements ChildRevealer
 		frameContext.setDirtyChannel(dirty);
 		frameContext = frameContext.withScope(TileStackScope.class, _scope)
 			.withScope(FrameRoute.class, declaration)
-			.withScope(RevealPath.class, _here.append(_element, key));
+			.withScope(RevealPath.class, _here.append(_element, key))
+			// A frame is displayed in the place of the stack, so it is part of the list around it.
+			.withScope(SelectionCommands.class, _parentContext.getScope(SelectionCommands.class));
 
 		for (Map.Entry<String, ViewChannel> shared : _sharedChannels.entrySet()) {
 			// The enclosing view's own channel, so the frame sees it change - e.g. the path it sits on.

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	A list containing another list with a detail of its own. The channels are registered by the test.
+-->
+<view>
+	<adaptive-detail selection="selected">
+		<selector>
+			<adaptive-detail selection="inner">
+				<selector>
+					<panel title="Inner list">
+						<commands>
+							<generic-command name="on-selected"
+								inputs="selected"
+								label="On the outer selection"
+								placement="TOOLBAR"
+							/>
+							<generic-command name="on-inner"
+								inputs="inner"
+								label="On the inner selection"
+								placement="TOOLBAR"
+							/>
+						</commands>
+					</panel>
+				</selector>
+				<detail>
+					<panel title="Inner detail"/>
+				</detail>
+			</adaptive-detail>
+		</selector>
+		<detail>
+			<panel title="Detail"/>
+		</detail>
+	</adaptive-detail>
+</view>

@@ -79,6 +79,22 @@ public class CommandScope {
 	}
 
 	/**
+	 * Replaces all commands of this scope, reporting a single change - none if the scope holds
+	 * exactly the given commands already.
+	 *
+	 * @param commands
+	 *        The commands to hold, in their order.
+	 */
+	public void setCommands(List<? extends CommandModel> commands) {
+		if (_commands.equals(commands)) {
+			return;
+		}
+		_commands.clear();
+		_commands.addAll(commands);
+		fireChanged();
+	}
+
+	/**
 	 * All commands in this scope.
 	 *
 	 * @return Unmodifiable snapshot of all commands.

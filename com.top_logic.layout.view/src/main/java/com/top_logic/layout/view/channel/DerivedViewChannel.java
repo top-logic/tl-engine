@@ -99,6 +99,11 @@ public class DerivedViewChannel implements ObservingChannel {
 		return _valueType;
 	}
 
+	@Override
+	public List<ViewChannel> getInputs() {
+		return _binding == null ? List.of() : _binding.inputs();
+	}
+
 	/**
 	 * Wires this channel to its input channels, computes the initial value, and attaches change
 	 * listeners for automatic recomputation.

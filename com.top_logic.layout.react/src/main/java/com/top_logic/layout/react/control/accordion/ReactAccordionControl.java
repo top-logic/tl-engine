@@ -159,7 +159,7 @@ public class ReactAccordionControl extends ReactControl implements ChildRevealer
 		if (expanded && isAttached()) {
 			// An accordion not yet displayed creates the content when it is attached or written.
 			ReactControl content = createContent(sectionId);
-			if (content != null) {
+			if (content != null && !isSectionHidden(sectionId)) {
 				created.add(content);
 			}
 		}
@@ -223,14 +223,15 @@ public class ReactAccordionControl extends ReactControl implements ChildRevealer
 	}
 
 	/**
-	 * Creates the content of each expanded section that has none yet, and displays it.
+	 * Creates the content of each expanded section that has none yet, and displays it unless the
+	 * section is left out.
 	 */
 	private void materializeExpandedContents() {
 		List<ReactControl> created = new ArrayList<>();
 		for (String sectionId : _sections.keySet()) {
 			if (_expanded.contains(sectionId)) {
 				ReactControl content = createContent(sectionId);
-				if (content != null) {
+				if (content != null && !isSectionHidden(sectionId)) {
 					created.add(content);
 				}
 			}
@@ -297,7 +298,8 @@ public class ReactAccordionControl extends ReactControl implements ChildRevealer
 	 *
 	 * <p>
 	 * The section keeps its content and its expansion; neither its header actions nor its content
-	 * are sent to the client while it is left out.
+	 * are sent to the client while it is left out. Being not displayed, both are detached until the
+	 * section is shown again.
 	 * </p>
 	 *
 	 * @param sectionId
@@ -312,6 +314,24 @@ public class ReactAccordionControl extends ReactControl implements ChildRevealer
 		}
 		section.withHidden(hidden);
 		writeSections();
+		if (isAttached()) {
+			setDisplayed(section.getActions(), !hidden);
+			setDisplayed(_contents.get(sectionId), !hidden);
+		}
+	}
+
+	/**
+	 * Attaches or detaches the given part of a section, {@code null} for a part that does not exist.
+	 */
+	private static void setDisplayed(ReactControl part, boolean displayed) {
+		if (part == null) {
+			return;
+		}
+		if (displayed) {
+			part.attach();
+		} else {
+			part.detach();
+		}
 	}
 
 	/**

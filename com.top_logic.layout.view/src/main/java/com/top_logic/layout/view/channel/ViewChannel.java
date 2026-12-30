@@ -86,6 +86,17 @@ public interface ViewChannel {
 	}
 
 	/**
+	 * The channels the value of this channel is computed from, in declaration order.
+	 *
+	 * @return Empty for a channel that only holds what was written into it.
+	 *
+	 * @see ChannelInputs#isComputedFrom(ViewChannel, ViewChannel)
+	 */
+	default List<ViewChannel> getInputs() {
+		return List.of();
+	}
+
+	/**
 	 * Whether this channel accepts a value written by {@link #set(Object)}.
 	 *
 	 * <p>

@@ -31,6 +31,8 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewUnitControl;
 import com.top_logic.layout.view.channel.VetoForwarder;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.command.CommandScope;
+import com.top_logic.layout.view.command.SelectionCommands;
 import com.top_logic.layout.view.element.AdaptiveDetailElement.Config;
 import com.top_logic.layout.view.navigation.RevealPath;
 import com.top_logic.layout.view.navigation.RevealRegistry;
@@ -103,6 +105,9 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 	private final ViewContext _selectorContext;
 
 	private final ViewContext _detailContext;
+
+	/** The commands of the selector that work on the selected object. */
+	private final SelectionCommands _selectionCommands;
 
 	private final List<UIElement> _selector;
 
@@ -188,10 +193,12 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 		super(context, null, REACT_MODULE);
 		_context = context;
 		RevealPath here = RevealPath.of(context);
+		_selectionCommands = new SelectionCommands(selectionChannel, context.getScope(SelectionCommands.class));
 		// Descend the personalization path per side, so that an element nested in the detail gets a
 		// personalization key of its own.
 		_selectorContext =
-			context.childContext(Config.SELECTOR).withScope(RevealPath.class, here.append(element, Config.SELECTOR));
+			context.childContext(Config.SELECTOR).withScope(RevealPath.class, here.append(element, Config.SELECTOR))
+				.withScope(SelectionCommands.class, _selectionCommands);
 		_detailContext =
 			context.childContext(Config.DETAIL).withScope(RevealPath.class, here.append(element, Config.DETAIL));
 		_selector = selector;
@@ -267,6 +274,19 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 		} else if (!Config.DETAIL.equals(key)) {
 			throw new IllegalArgumentException("A master-detail element has no side '" + key + "'.");
 		}
+	}
+
+	/**
+	 * The commands displayed in the selector that work on the selected object, see
+	 * {@link SelectionCommands}.
+	 *
+	 * <p>
+	 * They are available as long as the selector is displayed, also while the compact presentation
+	 * keeps it hidden behind the detail.
+	 * </p>
+	 */
+	public CommandScope getSelectionCommands() {
+		return _selectionCommands.getCommands();
 	}
 
 	private void onSelectionChanged() {

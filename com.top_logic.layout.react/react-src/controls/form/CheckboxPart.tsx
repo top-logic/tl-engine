@@ -14,7 +14,7 @@ const SWITCH_CLASS = 'tl-checkbox--switch';
 const OUTLINED_CLASS = 'tl-checkbox--outlined';
 
 /** The classes of the label around a box with a label of its own. */
-const LABEL_CLASS = 'tl-choice tl-type-body';
+const LABEL_CLASS = 'tl-choice tl-choice--wrap tl-type-body';
 
 /** The classes, without the empty ones, joined. */
 function classes(...names: (string | false | undefined)[]): string {
@@ -26,7 +26,7 @@ function classes(...names: (string | false | undefined)[]): string {
  * the design system (tl-checkbox), a switch with `tl-checkbox--switch` and the role `switch`, an
  * outlined box with `tl-checkbox--outlined`. A box with a label stands in the label of the design
  * system (tl-choice), the label after it: a text in a `span` of its own, other content as it is
- * given. The design system has a single size of the box,
+ * given. A long label wraps, the box standing at its first line. The design system has a single size of the box,
  * which a small box keeps. The native box has no padded touch area, so it starts at the start edge
  * of its space whether it is aligned there or not.
  *

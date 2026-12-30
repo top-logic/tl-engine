@@ -27,6 +27,9 @@ public interface SearchAndReportConfig extends SearchPart {
 	/** Property name of {@link #getSearch()}. */
 	String SEARCH = "search";
 
+	/** Property name of {@link #getExpertSearch()}. */
+	String EXPERT_SEARCH = "expert-search";
+
 	/** Property name of {@link #getReport()}. */
 	String CHART = "chart";
 
@@ -43,6 +46,7 @@ public interface SearchAndReportConfig extends SearchPart {
 	/**
 	 * TL-Script search expression.
 	 */
+	@Name(EXPERT_SEARCH)
 	Expr getExpertSearch();
 
 	/**

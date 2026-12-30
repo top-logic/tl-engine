@@ -13,6 +13,7 @@ import { pushTrap, firstFocusable, isBehindTrap } from './focus-trap';
 import { focusIfLost } from './focus-after-remove';
 import { FOCUS_STATE, useFocusRequest } from './focus-request';
 import { CMD_COMMIT, CMD_SUBMIT, CMD_UPLOAD_REJECTED, CMD_VALUE_CHANGED, enqueueCommand, registerPendingFlush, unregisterPendingFlush } from './command-channel';
+import { runCommandOnce } from './command-guard';
 import type { CommandArguments, CommandOptions, CommandResponse } from './command-channel';
 import { ARG_FILE_NAMES, ARG_REASON, sendUpload } from './upload-request';
 import type { ChildControlJson } from '../state/control-state';
@@ -610,6 +611,15 @@ export function useTLCommand(): (
   );
 }
 
+/** Options of a command sent through {@link useGuardedCommand}. */
+export interface GuardedCommandOptions extends CommandOptions {
+  /**
+   * The ID of the command the control offers, `commandId` of the state of a button and of a menu
+   * entry: the same at every place offering the command. Absent: the command is offered here only.
+   */
+  commandId?: string;
+}
+
 /**
  * Returns a function sending a command to the server for the enclosing control, like the one of
  * {@link useTLCommand}, that ignores every call while a command it sent before still awaits its
@@ -619,23 +629,30 @@ export function useTLCommand(): (
  * it, so a second press while the first one is processed - before the page is locked by the busy
  * overlay, or while its answer is on its way - does not execute the command a second time. An
  * ignored call resolves with {@code undefined} at once.</p>
+ *
+ * <p>A control offering a command that other controls offer as well passes its
+ * {@link GuardedCommandOptions.commandId}: the places count as one, and a call is ignored while the
+ * command runs from any of them.</p>
  */
 export function useGuardedCommand(): (
   command: string,
   args?: Record<string, unknown>,
-  options?: CommandOptions,
+  options?: GuardedCommandOptions,
 ) => Promise<CommandResponse | undefined> {
   const sendCommand = useTLCommand();
   const pending = useRef(false);
 
   return useCallback(
-    (command: string, args?: Record<string, unknown>, options?: CommandOptions) => {
+    (command: string, args?: Record<string, unknown>, options?: GuardedCommandOptions) => {
       if (pending.current) {
         return Promise.resolve(undefined);
       }
-      pending.current = true;
-      return sendCommand(command, args, options).finally(() => {
-        pending.current = false;
+      const { commandId, ...commandOptions } = options ?? {};
+      return runCommandOnce(commandId, () => {
+        pending.current = true;
+        return sendCommand(command, args, commandOptions).finally(() => {
+          pending.current = false;
+        });
       });
     },
     [sendCommand]

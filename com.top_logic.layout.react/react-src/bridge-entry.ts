@@ -27,7 +27,8 @@ export {
   EscapeToClose,
   VALUE_DEBOUNCE_MS,
 } from './bridge/tl-react-bridge';
-export type { TLTypingField, TLTypingFieldOptions } from './bridge/tl-react-bridge';
+export type { TLTypingField, TLTypingFieldOptions, GuardedCommandOptions } from './bridge/tl-react-bridge';
+export { isCommandRunning, runCommandOnce } from './bridge/command-guard';
 // Whether a key belongs to an input method composition, including the Enter that ends it, which
 // Safari reports after the end of the composition: a control's own key handler leaves such a key alone.
 export { isCompositionKey } from './bridge/keyboard-dispatcher';
@@ -146,7 +147,7 @@ export {
 export type {
   ActivationAction, ActivationButtonProps, ActivationMode, ActivationOpenButtonProps, ActivationProps,
 } from './bridge/activatable';
-export { INTERACTIVE_SELECTOR, isInteractiveWithin, isInteractiveTarget, isOperableTarget, operableSelector } from './bridge/interactive';
+export { INTERACTIVE_SELECTOR, isInteractiveWithin, isInteractiveTarget, isOperableTarget, isLinkTarget, isRepeatedClick, operableSelector } from './bridge/interactive';
 export { ATTR_LONG_PRESS, LONG_PRESS_EVENT } from './bridge/touch-drag';
 export type { PointerDragOptions } from './bridge/pointer-drag';
 export { useResizeGesture, RESIZE_EDGES, RESIZE_EDGE_ATTR, RESIZE_CURSORS } from './bridge/resize-gesture';

@@ -105,15 +105,16 @@ describe('the part FieldValue as MUI Typography', () => {
     expect(value.textContent).toBe('');
   });
 
-  it('draws a value running an action as a link that is a button', async () => {
+  it('draws a value running an action as a link running it once', async () => {
     const onClick = vi.fn();
     const value = draw({ text: 'Alpha', onClick });
 
-    expect(screen.getByRole('button', { name: 'Alpha' })).toBe(value);
+    expect(screen.getByRole('link', { name: 'Alpha' })).toBe(value);
     expect(value.classList).toContain('MuiLink-root');
-    expect(value.hasAttribute('href')).toBe(false);
-    await userEvent.click(value);
+    expect(value.getAttribute('href')).toBe('#');
+    await userEvent.dblClick(value);
     expect(onClick).toHaveBeenCalledTimes(1);
+    expect(onClick.mock.calls[0][0].defaultPrevented).toBe(true);
   });
 
   it('draws the icon ahead of the text', () => {

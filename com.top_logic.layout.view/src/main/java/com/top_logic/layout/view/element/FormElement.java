@@ -58,6 +58,7 @@ import com.top_logic.layout.view.command.ViewActionChain;
 import com.top_logic.layout.view.command.ViewActions;
 import com.top_logic.layout.view.command.ViewCommand;
 import com.top_logic.layout.view.command.ViewCommandModel;
+import com.top_logic.layout.view.command.ViewCommands;
 import com.top_logic.layout.view.command.ViewExecutabilityRule;
 import com.top_logic.layout.view.form.FormCommandModel;
 import com.top_logic.layout.view.form.FormModel;
@@ -573,17 +574,9 @@ public class FormElement extends ContainerElement {
 			return;
 		}
 
-		List<ViewCommandModel> models = new ArrayList<>();
-		for (int i = 0; i < _formCommands.size() && i < _formCommandConfigs.size(); i++) {
-			ViewCommand cmd = _formCommands.get(i);
-			ViewCommand.Config cmdConfig = _formCommandConfigs.get(i);
-
-			String trigger = null;
-			ViewExecutabilityRule rule = ViewExecutabilityRules.build(cmdConfig, trigger, formContext);
-
-			// Created in the form context, the command runs there wherever the panel shows it.
-			models.add(ViewCommandModel.create(formContext, cmd, cmdConfig, trigger, rule));
-		}
+		// Created in the form context, the commands run there wherever the panel shows them.
+		List<ViewCommandModel> models =
+			ViewCommands.buildCommandModels(formContext, _formCommands, _formCommandConfigs);
 
 		FormModelListener validityListener = new FormModelListener() {
 			@Override

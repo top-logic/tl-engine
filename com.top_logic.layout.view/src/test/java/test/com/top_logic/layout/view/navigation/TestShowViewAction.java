@@ -23,9 +23,19 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.reflect.TypeIndex;
+import com.top_logic.gui.ThemeFactory;
+import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.command.ActionArguments;
 import com.top_logic.layout.view.command.ActionScope;
-import com.top_logic.layout.view.ViewContext;
+import com.top_logic.layout.view.command.CloseDialogAction;
+import com.top_logic.layout.view.command.ConfirmAction;
+import com.top_logic.layout.view.command.ConfirmedContinuation;
+import com.top_logic.layout.view.command.Continuation;
+import com.top_logic.layout.view.command.DialogScope;
+import com.top_logic.layout.view.command.GenericViewCommand;
+import com.top_logic.layout.view.command.I18NConstants;
+import com.top_logic.layout.view.command.InterruptibleViewAction;
 import com.top_logic.layout.view.command.ViewAction;
 import com.top_logic.layout.view.command.ViewActionChain;
 import com.top_logic.layout.view.navigation.DisplayTargets;
@@ -52,6 +62,13 @@ public class TestShowViewAction extends AbstractNavigationTest {
 
 	/** The value the command chain carries. */
 	private static final String INPUT = "alpha";
+
+	/** Displays the {@link #ITEM_VIEW} with the value of the chain. */
+	private static final String SHOW_ITEM = """
+		<show-view view="nav-item.view.xml">
+			<bind channel="item"/>
+		</show-view>
+		""";
 
 	/** The values the chains of this test settled with. */
 	private final List<Object> _completions = new ArrayList<>();
@@ -127,6 +144,204 @@ public class TestShowViewAction extends AbstractNavigationTest {
 	}
 
 	/**
+	 * A command of a dialog showing a view of the page closes the dialog, and an explicit close after
+	 * it closes no further one.
+	 */
+	public void testCloseDialogAfterShowViewClosesNoOther() throws ConfigurationException {
+		withDialogs();
+		ViewContext dialog = openDialog(_root, DIALOG_VIEW);
+		int[] seen = new int[1];
+		ViewAction openNext = (context, value) -> {
+			seen[0] = openDialogs();
+			openDialog(_root, ORPHAN_VIEW);
+			return value;
+		};
+
+		command(action(SHOW_ITEM), openNext, action("<close-dialog/>")).execute(dialog, args(INPUT));
+
+		assertEquals("The show closed the dialog.", 0, seen[0]);
+		assertEquals(INPUT, itemOf(TAB_SECOND));
+		assertEquals("Only the dialog of the command is closed.", List.of(DIALOG_VIEW), _closed);
+		assertEquals(1, openDialogs());
+	}
+
+	/**
+	 * Without a show before it, an explicit close closes the dialog of the command.
+	 */
+	public void testCloseDialogClosesItsDialog() throws ConfigurationException {
+		withDialogs();
+		ViewContext dialog = openDialog(_root, DIALOG_VIEW);
+
+		command(action("<close-dialog/>")).execute(dialog, args(INPUT));
+
+		assertEquals(List.of(DIALOG_VIEW), _closed);
+	}
+
+	/**
+	 * The command of a dialog waits while the user is asked about the input of the dialog, which
+	 * keeps the dialog open. The answer hands the command back, so that the dialog can be closed and
+	 * the command goes on.
+	 */
+	public void testCommandOfDialogAsksAndCloses() throws ConfigurationException {
+		assertAsksAndCloses(action(SHOW_ITEM));
+	}
+
+	/**
+	 * The same holds for a show within another action, a branch for instance.
+	 */
+	public void testNestedShowAsksAndCloses() throws ConfigurationException {
+		ViewAction show = action(SHOW_ITEM);
+		assertAsksAndCloses(new InterruptibleViewAction() {
+			@Override
+			public void execute(ReactContext context, Object input, Continuation continuation) {
+				ViewActionChain.nest(context, List.of(show), args(input), continuation);
+			}
+		});
+	}
+
+	/**
+	 * The same holds for an action that asked the user something else before, whose continuation checks
+	 * the command again after the answer.
+	 */
+	public void testConfirmedContinuationAsksAndCloses() throws ConfigurationException {
+		ViewAction show = action(SHOW_ITEM);
+		assertAsksAndCloses(new InterruptibleViewAction() {
+			@Override
+			public void execute(ReactContext context, Object input, Continuation continuation) {
+				ActionArguments arguments = args(input);
+				show.execute(context, arguments, new ConfirmedContinuation(arguments, continuation));
+			}
+		});
+	}
+
+	/**
+	 * A command of a dialog that is confirmed first asks about the input of the dialog after that, and
+	 * then leaves the dialog.
+	 */
+	public void testConfirmedCommandOfDialogAsksAndCloses() throws ConfigurationException {
+		withDialogs();
+		ViewContext dialog = openDialog(_root, DIALOG_VIEW);
+		Input input = enter(dialog, "dialog");
+
+		command(action("<confirm expr=\"'Really?'\"/>"), action(SHOW_ITEM), complete()).execute(dialog, args(INPUT));
+		assertEquals("The first question is not about the input.", List.of(), asked());
+		assertEquals(TAB_FIRST, activeTab());
+
+		answerYes();
+		assertEquals(List.of("dialog"), asked());
+		assertEquals(TAB_FIRST, activeTab());
+
+		answerDiscard();
+		assertTrue(input._discarded);
+		assertEquals(0, openDialogs());
+		assertEquals(INPUT, itemOf(TAB_SECOND));
+		assertEquals("The command went on.", List.of(INPUT), _completions);
+	}
+
+	private void assertAsksAndCloses(ViewAction show) {
+		withDialogs();
+		ViewContext dialog = openDialog(_root, DIALOG_VIEW);
+		Input input = enter(dialog, "dialog");
+
+		command(show, complete()).execute(dialog, args(INPUT));
+
+		assertEquals(List.of("dialog"), asked());
+		assertFalse("The command waits.", dialog.getScope(DialogScope.class).handle().isClosable());
+		assertEquals(List.of(), _completions);
+
+		answerSave();
+
+		assertTrue(input._saved);
+		assertEquals(0, openDialogs());
+		assertEquals(TAB_SECOND, activeTab());
+		assertEquals(INPUT, itemOf(TAB_SECOND));
+		assertEquals("The command went on.", List.of(INPUT), _completions);
+	}
+
+	/**
+	 * Cancelling the question ends the command, and the dialog can be used and closed as before.
+	 */
+	public void testCommandOfDialogCancelled() throws ConfigurationException {
+		withDialogs();
+		ViewContext dialog = openDialog(_root, DIALOG_VIEW);
+		Input input = enter(dialog, "dialog");
+
+		command(action(SHOW_ITEM), complete()).execute(dialog, args(INPUT));
+		answerCancel();
+
+		assertEquals(TAB_FIRST, activeTab());
+		assertTrue(input.isDirty());
+		assertEquals(List.of(), _closed);
+		assertTrue(dialog.getScope(DialogScope.class).handle().isClosable());
+		assertEquals(List.of(), _completions);
+	}
+
+	/**
+	 * While another command of the dialog is running, the dialog must stay, so the view is not shown.
+	 */
+	public void testRunningCommandOfDialogRefuses() throws ConfigurationException {
+		withDialogs();
+		ViewContext dialog = openDialog(_root, DIALOG_VIEW);
+		Continuation[] held = new Continuation[1];
+		command(new InterruptibleViewAction() {
+			@Override
+			public void execute(ReactContext context, Object input, Continuation continuation) {
+				held[0] = continuation;
+			}
+		}).execute(dialog, args(INPUT));
+
+		GenericViewCommand show = command(action(SHOW_ITEM), complete());
+		try {
+			show.execute(dialog, args(INPUT));
+			fail("The dialog runs a command.");
+		} catch (TopLogicException expected) {
+			assertEquals(I18NConstants.ERROR_DIALOG_COMMAND_RUNNING, expected.getErrorKey());
+		}
+		assertEquals(TAB_FIRST, activeTab());
+		assertEquals(1, openDialogs());
+		assertEquals(List.of(), _completions);
+
+		held[0].resume(INPUT);
+		show.execute(dialog, args(INPUT));
+		assertEquals(0, openDialogs());
+		assertEquals(List.of(INPUT), _completions);
+	}
+
+	/**
+	 * A view shown as a dialog lies on top of the dialog the command belongs to.
+	 */
+	public void testShowViewAsDialogClosesNothing() throws ConfigurationException {
+		withDialogs();
+		ViewContext dialog = openDialog(_root, DIALOG_VIEW);
+		enter(dialog, "dialog");
+
+		command(action("""
+			<show-view dialog="true"
+				view="nav-orphan.view.xml"
+			>
+				<bind channel="item"/>
+			</show-view>
+			"""), complete()).execute(dialog, args(INPUT));
+
+		assertEquals(2, openDialogs());
+		assertEquals(List.of(), _closed);
+		assertEquals(List.of(INPUT), _completions);
+	}
+
+	/** An action recording that the command got that far. */
+	private ViewAction complete() {
+		return (context, value) -> {
+			_completions.add(value);
+			return value;
+		};
+	}
+
+	/** A command running the given actions, as the button of a dialog does. */
+	private static GenericViewCommand command(ViewAction... actions) {
+		return new GenericViewCommand(List.of(actions));
+	}
+
+	/**
 	 * Displaying views needs a view to display.
 	 */
 	public void testShowViewsNeedsAView() {
@@ -198,6 +413,10 @@ public class TestShowViewAction extends AbstractNavigationTest {
 			TypedConfiguration.getConfigurationDescriptor(ShowViewAction.Config.class));
 		descriptors.put(ShowViewsAction.Config.TAG_NAME,
 			TypedConfiguration.getConfigurationDescriptor(ShowViewsAction.Config.class));
+		descriptors.put("confirm",
+			TypedConfiguration.getConfigurationDescriptor(ConfirmAction.Config.class));
+		descriptors.put("close-dialog",
+			TypedConfiguration.getConfigurationDescriptor(CloseDialogAction.Config.class));
 
 		DefaultInstantiationContext context = new DefaultInstantiationContext(TestShowViewAction.class);
 		ConfigurationReader reader = new ConfigurationReader(context, descriptors);
@@ -217,7 +436,8 @@ public class TestShowViewAction extends AbstractNavigationTest {
 	public static Test suite() {
 		return KBSetup.getSingleKBTest(TestShowViewAction.class,
 			ServiceTestSetup.createStarterFactoryForModules(
-				TypeIndex.Module.INSTANCE, SearchBuilder.Module.INSTANCE, ModelService.Module.INSTANCE));
+				TypeIndex.Module.INSTANCE, SearchBuilder.Module.INSTANCE, ModelService.Module.INSTANCE,
+				ThemeFactory.Module.INSTANCE));
 	}
 
 	/** The given value as the single argument of a chain. */

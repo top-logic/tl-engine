@@ -12,6 +12,7 @@ import java.util.List;
 import junit.framework.Test;
 
 import test.com.top_logic.layout.view.security.AbstractModelAccessTest;
+import test.com.top_logic.layout.view.command.ContributedCommands;
 
 import com.top_logic.base.locking.handler.NoTokenHandling;
 import com.top_logic.base.services.simpleajax.HTMLFragment;
@@ -584,7 +585,7 @@ public class TestFormErrorMessage extends AbstractModelAccessTest {
 			"<" + FORM + " input='" + INPUT + "'><commands>" + command + "</commands></" + FORM + ">");
 		((ReactControl) element.createControl(panel)).attach();
 
-		CommandModel result = scope.resolveCommand(name);
+		CommandModel result = ContributedCommands.find(scope, name);
 		assertNotNull("The displayed form offers its command.", result);
 		return result;
 	}

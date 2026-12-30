@@ -144,6 +144,27 @@ public interface ReactContext {
 	}
 
 	/**
+	 * This context for controls whose business objects are no links.
+	 *
+	 * <p>
+	 * For a place where a click on a value has a meaning of its own - an option ticked by a click on
+	 * its name -, which a link would take away. Everything but the {@link #getObjectNavigator()
+	 * navigator} is the one of this context.
+	 * </p>
+	 *
+	 * @return A context with the navigator {@link ObjectNavigator#NONE}, also in every context
+	 *         derived from it.
+	 */
+	default ReactContext withoutObjectLinks() {
+		return new ForwardingReactContext(this) {
+			@Override
+			public ObjectNavigator getObjectNavigator() {
+				return ObjectNavigator.NONE;
+			}
+		};
+	}
+
+	/**
 	 * The {@link DisplayClassModel} holding the {@link DisplayClass} of the browser window this
 	 * context renders into.
 	 *

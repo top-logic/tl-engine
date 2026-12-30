@@ -407,7 +407,7 @@ public class AlertElement implements UIElement {
 		List<ReactButtonControl> buttons = new ArrayList<>(models.size());
 		for (int n = 0; n < models.size(); n++) {
 			ReactButtonControl button = models.get(n).createButton(context);
-			ViewCommand.Config commandConfig = _commandConfigs.get(n);
+			ViewCommand.Config commandConfig = models.get(n).getConfig();
 			if (commandConfig.getImage() != null || commandConfig.getImageExpr() != null) {
 				button.setDisplayMode(ButtonDisplayMode.ICON_LABEL);
 			}

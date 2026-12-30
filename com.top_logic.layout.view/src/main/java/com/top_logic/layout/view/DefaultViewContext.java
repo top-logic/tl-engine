@@ -16,6 +16,7 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ErrorSink;
 import com.top_logic.layout.react.control.overlay.ContextMenuOpener;
 import com.top_logic.layout.react.control.overlay.ContextMenuTargetSink;
+import com.top_logic.layout.react.navigation.ObjectNavigator;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.responsive.DisplayClassModel;
@@ -103,7 +104,24 @@ public class DefaultViewContext implements ViewContext {
 		this(reactContext, "view", new HashMap<>(), null, null, resolveDirtyChannel(reactContext),
 			resolveReloadListeners(reactContext), null,
 			SlotPath.ROOT, resolveSlotRegistry(reactContext), resolveRevealRegistry(reactContext, rootView),
-			Map.of());
+			resolveScopes(reactContext));
+	}
+
+	/**
+	 * A root context starts without the scopes of the context it is created within, except for those
+	 * that are the same for everything built within the page.
+	 */
+	private static Map<Class<?>, Object> resolveScopes(ReactContext reactContext) {
+		Map<Class<?>, Object> result = new HashMap<>();
+		if (reactContext instanceof ViewContext enclosing) {
+			for (Class<?> pageScope : List.of(ViewBuildObserver.class, WindowChannels.class)) {
+				Object scope = enclosing.getScope(pageScope);
+				if (scope != null) {
+					result.put(pageScope, scope);
+				}
+			}
+		}
+		return result;
 	}
 
 	private static DirtyChannel resolveDirtyChannel(ReactContext reactContext) {
@@ -323,17 +341,23 @@ public class DefaultViewContext implements ViewContext {
 		ViewChannel channel = lookupChannel(ref);
 		if (channel == null) {
 			Collection<String> available = ref.isWindow()
-				? WindowChannels.names().stream().map(name -> ChannelRef.window(name).toString()).toList()
+				? windowChannelNames().stream().map(name -> ChannelRef.window(name).toString()).toList()
 				: _channels.keySet();
-			throw new IllegalArgumentException(
+			throw new UnknownChannelException(
 				"Unknown channel: '" + ref + "'. " + "Available channels: " + available);
 		}
 		return channel;
 	}
 
+	private List<String> windowChannelNames() {
+		WindowChannels window = WindowChannels.of(this);
+		return window == null ? List.of() : window.getNames();
+	}
+
 	private ViewChannel lookupChannel(ChannelRef ref) {
 		if (ref.isWindow()) {
-			return WindowChannels.channel(ref.getChannelName());
+			WindowChannels window = WindowChannels.of(this);
+			return window == null ? null : window.get(ref.getChannelName());
 		}
 		return _channels.get(ref.getChannelName());
 	}
@@ -382,14 +406,24 @@ public class DefaultViewContext implements ViewContext {
 	 * {@inheritDoc}
 	 *
 	 * <p>
-	 * Answered here rather than delegated: a view displays the application's business objects, so
-	 * every context derived from a view context leads to them, whatever plain
-	 * {@link ReactContext} it was built on.
+	 * A view displays the application's business objects, so every context derived from a view
+	 * context leads to them, whatever plain {@link ReactContext} it was built on - unless it is
+	 * derived from a context {@link #withoutObjectLinks() without object links}.
 	 * </p>
 	 */
 	@Override
-	public com.top_logic.layout.react.navigation.ObjectNavigator getObjectNavigator() {
-		return DisplayTargetNavigator.INSTANCE;
+	public ObjectNavigator getObjectNavigator() {
+		ObjectNavigator own = getScope(ObjectNavigator.class);
+		if (own != null) {
+			return own;
+		}
+		ObjectNavigator inherited = _reactContext == null ? null : _reactContext.getObjectNavigator();
+		return inherited != null ? inherited : DisplayTargetNavigator.INSTANCE;
+	}
+
+	@Override
+	public ViewContext withoutObjectLinks() {
+		return withScope(ObjectNavigator.class, ObjectNavigator.NONE);
 	}
 
 	@Override

@@ -248,7 +248,7 @@ describe('TLDropdownSelect as MUI Autocomplete', () => {
     const sent = mountDropdown({ value: [{ ...ALPHA, link: true }, BETA], editable: false });
 
     expect(screen.queryByRole('combobox')).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'Alpha' }));
+    await userEvent.click(screen.getByRole('link', { name: 'Alpha' }));
     await settle();
 
     expect(sent.mock.calls).toEqual([[CMD_GOTO, { [ARG_OPTION]: 'a' }]]);

@@ -108,7 +108,10 @@ public class ReactStackControl extends ReactLayoutControl {
 		CENTER("center"),
 
 		/** Align to end. */
-		END("end");
+		END("end"),
+
+		/** Align the first lines of text, in a row. */
+		BASELINE("baseline");
 
 		private final String _externalName;
 

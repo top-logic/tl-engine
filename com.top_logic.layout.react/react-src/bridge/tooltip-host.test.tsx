@@ -231,6 +231,22 @@ describe('tooltip of a cut-off element', () => {
     expect(body()).toBe(DESCRIPTION);
   });
 
+  it('a tooltip closes when the pointer leaves the window to the document, as Firefox reports it', async () => {
+    const element = label(LABEL, 'text:' + DESCRIPTION, false);
+    hover(element);
+    await rest();
+    const failed = vi.fn((event: ErrorEvent) => event.preventDefault());
+    window.addEventListener('error', failed);
+    element.dispatchEvent(new MouseEvent('pointerout', { bubbles: true, relatedTarget: document }));
+    window.removeEventListener('error', failed);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+
+    expect(failed).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="tooltip"]')).toBeNull();
+  });
+
   it('an element that is not cut off shows only its own tooltip', async () => {
     hover(label(LABEL, 'text:' + DESCRIPTION, false));
     await rest();

@@ -12,6 +12,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.layout.react.control.ReactCommandHandler;
@@ -31,6 +32,7 @@ import com.top_logic.layout.responsive.DisplayClassModel;
 import com.top_logic.layout.responsive.DisplayClassModel.DisplayClassListener;
 import com.top_logic.layout.structure.OrientationAware.Orientation;
 import com.top_logic.layout.view.UIElement;
+import com.top_logic.layout.view.ViewBuildObserver;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewUnitControl;
 import com.top_logic.layout.view.channel.DeletedObjects;
@@ -40,6 +42,7 @@ import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.CommandScope;
 import com.top_logic.layout.view.command.SelectionCommands;
 import com.top_logic.layout.view.element.AdaptiveDetailElement.Config;
+import com.top_logic.layout.view.form.StateHandler;
 import com.top_logic.layout.view.navigation.RevealPath;
 import com.top_logic.layout.view.navigation.RevealRegistry;
 import com.top_logic.model.listen.ObservedObjects;
@@ -175,6 +178,9 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 
 	private final List<UIElement> _detail;
 
+	/** Builds the {@link #_detail}. */
+	private final Supplier<ReactControl> _detailContent;
+
 	private final ViewChannel _selectionChannel;
 
 	private final DisplayClassModel _displayModel;
@@ -305,6 +311,8 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 		_detailContext.setDirtyChannel(_unsaved);
 		_selector = selector;
 		_detail = detail;
+		// The compact presentation builds the detail only when an object is selected.
+		_detailContent = ViewBuildObserver.announce(_detailContext, element.getLocation(), this::buildDetail);
 		_selectionChannel = selectionChannel;
 		_coordinator = coordinator;
 		_chain = chain;
@@ -479,6 +487,17 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 	}
 
 	/**
+	 * The unsaved changes standing in the way of dropping the selection, where returning to the
+	 * selector does so.
+	 */
+	@Override
+	public List<StateHandler> dirtyHandlers(String key) {
+		boolean dropsSelection = Config.SELECTOR.equals(key)
+			&& _displayModel.getDisplayClass() == DisplayClass.COMPACT && _selectionChannel.get() != null;
+		return dropsSelection ? _selectionChannel.dirtyHandlers() : List.of();
+	}
+
+	/**
 	 * The commands displayed in the selector that work on the selected object, see
 	 * {@link SelectionCommands}.
 	 *
@@ -568,7 +587,7 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 				_detailControl = null;
 			}
 		} else if (_detailControl == null) {
-			_detailControl = buildDetail();
+			_detailControl = _detailContent.get();
 		}
 
 		ReactControl built;

@@ -56,6 +56,9 @@ public class I18NConstants extends I18NConstantsBase {
 	/** @en The comment opened in line {0,number,#} column {1,number,#} is not closed. */
 	public static ResKey2 HINT_COMMENT_NOT_CLOSED__LINE_COLUMN;
 
+	/** @en The function "{0}" in line {1,number,#} column {2,number,#} does not exist. */
+	public static ResKey3 HINT_UNKNOWN_FUNCTION__NAME_LINE_COLUMN;
+
 	/** @en Unknown method "{0}" in {1}. */
 	public static ResKey2 ERROR_UNKNOWN_METHOD__NAME_EXPR;
 

@@ -245,7 +245,7 @@ public class AppBarElement implements UIElement {
 		ViewContext derivedContext;
 		if (parentScope != null) {
 			for (ViewCommandModel model : commandModels) {
-				parentScope.addCommand(model);
+				parentScope.declareCommand(model);
 			}
 			scope = parentScope;
 			derivedContext = context;

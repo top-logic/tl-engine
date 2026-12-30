@@ -24,6 +24,6 @@ public class TestDirectControlCreation extends TestCase {
 	 * directly.
 	 */
 	public void testNoDirectCalls() throws IOException {
-		ControlCreationCalls.assertNoDirectCalls(ViewCheck.class);
+		ControlCreationCalls.assertNoDirectCalls(PageBuild.class);
 	}
 }

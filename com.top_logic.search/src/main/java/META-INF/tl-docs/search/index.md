@@ -1,5 +1,5 @@
 ---
-description: Read before searching the objects of an application by their text with tl-search - which objects and attributes the search index holds (decided by the model through <fulltext-relevant> at attribute, class and module, and the access configuration's internal), the filters every enumeration, reference and truth-value attribute offers automatically, derived attributes as computed texts and filter values, which texts are embedded and found by meaning, object and type labels in every language in the word search, the label in the language of the reader, prefix search on the last word, phrases in double quotes (QueryText), the TL-Script functions searchIndex / searchSimilar / searchStatus and their arguments (types, filters, mode, limit; no limit answers every object found), the quick search, full-text filter and similar documents of the classic UI (IndexSearchEngine, IndexAnalyzeService), the configuration of SearchIndexService (location, the named embedders and the one selected by tl_search_embedder, the entries remote and onnx, the variables tl_search_embed_url, tl_search_embed_model, tl_search_embed_dimensions, tl_search_min_similarity, tl_search_embed_api_key, tl_search_model_dir, tl_search_model_download, chunking, label-boost, type-boost, other-language-factor, fusion-depth, the min-similarity of an embedder, OpenAiCompatibleEmbedder, the in-process OnnxEmbedder, its model files and their download by ModelDownloader), generations and rebuild (also after a change of the model), and the status, the rebuild and the model download in the React administration (tl-search-view, RebuildSearchIndexJob, ModelDownloadJob, the rule model-files-missing).
+description: Read before searching the objects of an application by their text with tl-search - which objects and attributes the search index holds (decided by the model through <fulltext-relevant> at attribute, class and module, and the access configuration's internal), the filters every enumeration, reference and truth-value attribute offers automatically, derived attributes as computed texts and filter values, which texts are embedded and found by meaning, object and type labels in every language in the word search, the label in the language of the reader, prefix search on the last word, phrases in double quotes (QueryText), how much of a long query is evaluated, the TL-Script functions searchIndex / searchSimilar / searchStatus and their arguments (types, filters, mode, limit; no limit answers every object found), the quick search, full-text filter and similar documents of the classic UI (IndexSearchEngine, IndexAnalyzeService), the configuration of SearchIndexService (location, the named embedders and the one selected by tl_search_embedder, the entries remote and onnx, the variables tl_search_embed_url, tl_search_embed_model, tl_search_embed_dimensions, tl_search_min_similarity, tl_search_embed_api_key, tl_search_model_dir, tl_search_model_download, chunking, label-boost, type-boost, other-language-factor, fusion-depth, the min-similarity of an embedder, OpenAiCompatibleEmbedder, the in-process OnnxEmbedder, its model files and their download by ModelDownloader), generations and rebuild (also after a change of the model), and the status, the rebuild and the model download in the React administration (tl-search-view, RebuildSearchIndexJob, ModelDownloadJob, the rule model-files-missing).
 ---
 
 # The search index
@@ -140,6 +140,19 @@ object of type ...") does not find it.
   than a text); a phrase matches in the texts of the object, not in its labels. A quote without a
   closing quote is ignored, so a field that searches while the user types finds the words of a phrase
   that is not closed yet. In Java, `QueryText` splits a query into its phrases and words.
+- **Long queries.** A query may be of any length, e.g. a pasted paragraph, but the word search evaluates
+  only as much of it as the search library allows: 1024 conditions per search (`getMaxClauseCount()` of
+  Lucene, which applies to the whole JVM and is not changed). A word needs one condition for the German and
+  one for the English analysis of the texts, and two for each language of the application (the label of the
+  object and of its class). With two languages that is about 170 different words, with five about 85, and
+  fewer when the search is restricted to some attributes.
+  - Words and phrases count from the start of the query, a repeated word once. What lies behind the limit
+    finds nothing and is not required either, also when all words must occur.
+  - In a query that is cut off this way, no word matches as the beginning of a word: its last word is not
+    evaluated. Shortly before the limit, the last word finds only some of the words it begins.
+  - A word of more than 255 characters does not match as the beginning of a word: the index holds no longer
+    words, it splits them into pieces of this length. The pieces still find a text that holds the word.
+  - The meaning side is given the whole query.
 - **Languages.** Every text is analyzed as German and as English, and both analyses remove the stop
   words of both languages. A word that is a stop word in the other language ("die", "war", "hat",
   "Not") is therefore found by meaning only. German compounds are not split; the meaning side covers

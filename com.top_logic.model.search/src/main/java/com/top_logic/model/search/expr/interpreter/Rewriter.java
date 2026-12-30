@@ -53,7 +53,6 @@ import com.top_logic.model.search.expr.StringContains;
 import com.top_logic.model.search.expr.StringEndsWith;
 import com.top_logic.model.search.expr.StringStartsWith;
 import com.top_logic.model.search.expr.Try;
-import com.top_logic.model.search.expr.TupleExpression;
 import com.top_logic.model.search.expr.UnaryOperation;
 import com.top_logic.model.search.expr.Union;
 import com.top_logic.model.search.expr.Update;
@@ -130,14 +129,6 @@ public abstract class Rewriter<A> extends DescendingVisitor<SearchExpression, A>
 
 	@Override
 	protected SearchExpression composeAll(All expr, A arg) {
-		return compose(expr, arg);
-	}
-
-	@Override
-	protected SearchExpression composeTuple(TupleExpression expr, A arg, List<SearchExpression> results) {
-		for (int cnt = expr.getCoords().length, n = 0; n < cnt; n++) {
-			expr.getCoords()[n].setExpr(results.get(n));
-		}
 		return compose(expr, arg);
 	}
 

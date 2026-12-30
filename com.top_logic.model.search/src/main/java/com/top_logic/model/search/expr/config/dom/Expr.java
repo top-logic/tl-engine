@@ -404,28 +404,6 @@ import com.top_logic.model.search.expr.query.QueryExecutor;
  * </p>
  * </dd>
  * 
- * <dt>tuple(coord1 -> [expr1], coord2 -> [expr2],..., coordn -> [exprn])</dt>
- * <dd>
- * <p>
- * Correlation constructor. The expression evaluates to a collection of transient tuple objects with
- * the properties <code>coord1</code> to <code>coordn</code>.
- * </p>
- * <p>
- * The objects are constructed as follows: The expression <code>expr1</code> is evaluated and for
- * each element of the result collection, the expression <code>expr2</code> is evaluated with the
- * variable <code>coord1</code> assigned to the current element of the result of the evaluation of
- * <code>expr1</code>. The process continues with all expressions up to <code>exprn</code>. From
- * each complete set of variable assignments <code>coord1</code> to <code>coordn</code>, a transient
- * tuple object is created and returned as result of the expression.
- * </p>
- * <p>
- * Note: The <code>tuple(...)</code> constructor can currently only be used as direct result, since
- * the resulting transient tuple objects cannot be further accessed with the expression language,
- * since their properties have no qualified name and the <code>get(...)</code> function requires a
- * fully qualified type part literal to work.
- * </p>
- * </dd>
- * 
  * <dt>[fun]([a0], [a1], ..., [an])</dt>
  * <dd>Evaluates the function <code>[fun]</code> passing the result of the evaluations of the
  * expressions <code>[a1]</code>, ..., <code>[an]</code> as arguments. The function
@@ -1323,70 +1301,6 @@ public interface Expr extends ConfigurationItem {
 
 		/** @see #getArg() */
 		void setArg(Expr value);
-
-	}
-
-	/**
-	 * Cross product of set expressions creating tuple lists.
-	 */
-	@TagName("tuple")
-	public interface Tuple extends Expr {
-
-		/**
-		 * The coordinates the resulting tuples are composed of.
-		 */
-		@DefaultContainer
-		List<Coord> getCoords();
-
-		/**
-		 * A single coordinate producing values in a {@link Tuple}.
-		 */
-		public interface Coord extends ConfigurationItem {
-
-			/**
-			 * The name of the coordinate.
-			 */
-			String getName();
-
-			/**
-			 * @see #getName()
-			 */
-			void setName(String value);
-
-			/**
-			 * Whether the <code>null</code> value is produced, if {@link #getExpr()} generates the
-			 * empty list.
-			 * 
-			 * <p>
-			 * If a {@link Tuple} has a non-optional coordinate whose {@link #getExpr()} generates
-			 * the empty list, the result of the {@link Tuple} expression is empty.
-			 * </p>
-			 */
-			boolean isOptional();
-
-			/**
-			 * @see #isOptional()
-			 */
-			void setOptional(boolean value);
-
-			/**
-			 * The {@link Expr} producing the set of values for this coordinate.
-			 * 
-			 * <p>
-			 * The expression may contain {@link Var free variables} referring to the
-			 * {@link #getName() names} of {@link Tuple#getCoords() preceding coordinates} of the
-			 * surrounding {@link Tuple}. During execution, these variables are bound to the actual
-			 * values of the preceding coordinates to the produce concrete tuple value.
-			 * </p>
-			 */
-			@DefaultContainer
-			Expr getExpr();
-
-			/**
-			 * @see #getExpr()
-			 */
-			void setExpr(Expr value);
-		}
 
 	}
 

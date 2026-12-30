@@ -5,7 +5,7 @@ hljs.registerLanguage('tlscript', function(hljs) {
 	var NAME = '[A-Za-z_][A-Za-z0-9_]*';
 	
 	var KEYWORDS = {
-		keyword: 'switch default tuple this and or',
+		keyword: 'switch default this and or',
 		literal: 'true false null'
 	};
 	
@@ -28,7 +28,7 @@ hljs.registerLanguage('tlscript', function(hljs) {
 		{scope: 'variable', begin: '\\$' + NAME},
 		{scope: 'number', begin: '\\b[0-9][0-9_]*(\\.[0-9]+)?([eE][+-]?[0-9]+)?'},
 		{scope: 'params', begin: NAME + '(?=\\s*->)'},
-		{scope: 'title.function', begin: '(?!(switch|tuple|and|or)\\b)\\b' + NAME + '(?=\\s*\\()'}
+		{scope: 'title.function', begin: '(?!(switch|and|or)\\b)\\b' + NAME + '(?=\\s*\\()'}
 	];
 	
 	// Code in the braces of HTML, or a block or dictionary in code.

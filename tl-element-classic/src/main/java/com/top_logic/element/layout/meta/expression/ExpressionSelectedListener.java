@@ -6,13 +6,15 @@
 package com.top_logic.element.layout.meta.expression;
 
 import com.top_logic.basic.CollectionUtil;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
-import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.util.Utils;
 import com.top_logic.event.infoservice.InfoService;
 import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.layout.form.FormField;
 import com.top_logic.layout.form.ValueListener;
+import com.top_logic.tool.boundsec.HandlerResult;
 
 /**
  * {@link ValueListener} for the {@link ExpressionSelectorComponent}: When the selected expression
@@ -42,10 +44,11 @@ final class ExpressionSelectedListener<W extends Wrapper> implements ValueListen
 		if (!_component.isActive()) {
 			return;
 		}
-		try {
-			_component.loadExpression(expression);
-		} catch (ConfigurationException ex) {
-			InfoService.showError(I18NConstants.ERROR_LOADING_QUERY, ex.getErrorKey());
+		HandlerResult result = _component.showExpression(expression);
+		if (!result.isSuccess()) {
+			result.logError();
+			I18NRuntimeException problem = result.getException();
+			InfoService.showWarning(problem.getErrorKey(), ExceptionUtil.reasonKey(problem.getCause()));
 		}
 	}
 

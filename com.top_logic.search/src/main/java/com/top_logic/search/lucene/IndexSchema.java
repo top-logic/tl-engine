@@ -5,10 +5,11 @@
  */
 package com.top_logic.search.lucene;
 
+import java.io.Reader;
 
 import org.apache.lucene.analysis.Analyzer;
+import org.apache.lucene.analysis.AnalyzerWrapper;
 import org.apache.lucene.analysis.CharArraySet;
-import org.apache.lucene.analysis.DelegatingAnalyzerWrapper;
 import org.apache.lucene.analysis.core.KeywordAnalyzer;
 import org.apache.lucene.analysis.de.GermanAnalyzer;
 import org.apache.lucene.analysis.en.EnglishAnalyzer;
@@ -44,7 +45,7 @@ public final class IndexSchema {
 	 * must raise it, so that the index is built again rather than read with a layout it was not written with.
 	 * </p>
 	 */
-	public static final int SCHEMA_VERSION = 6;
+	public static final int SCHEMA_VERSION = 7;
 
 	/** The object a chunk belongs to, as {@code ObjectKey.asString()}. Term of replace and delete. */
 	public static final String OBJECT = "object";
@@ -170,12 +171,18 @@ public final class IndexSchema {
 	 * function word. The price: the English words "die", "war", "man", "hat", "den", "bin", "nun" and
 	 * the German "Not" are not found by words; the meaning side still finds them.
 	 * </p>
+	 *
+	 * <p>
+	 * Before a text is split into words, {@link Apostrophes} drops the articles that an apostrophe joins
+	 * to a word and separates the words that one joins. {@link QueryText} prepares a search text the same
+	 * way.
+	 * </p>
 	 */
 	public static Analyzer analyzer() {
 		Analyzer german = new GermanAnalyzer(STOP_WORDS);
 		Analyzer english = new EnglishAnalyzer(STOP_WORDS);
 		Analyzer keyword = new KeywordAnalyzer();
-		return new DelegatingAnalyzerWrapper(Analyzer.PER_FIELD_REUSE_STRATEGY) {
+		return new AnalyzerWrapper(Analyzer.PER_FIELD_REUSE_STRATEGY) {
 			@Override
 			protected Analyzer getWrappedAnalyzer(String fieldName) {
 				if (fieldName.equals(TEXT_DE)) {
@@ -189,6 +196,11 @@ public final class IndexSchema {
 					return keyword;
 				}
 				return language.equals(GERMAN) ? german : english;
+			}
+
+			@Override
+			protected Reader wrapReader(String fieldName, Reader reader) {
+				return getWrappedAnalyzer(fieldName) == keyword ? reader : Apostrophes.filter(reader);
 			}
 		};
 	}
@@ -213,6 +225,18 @@ public final class IndexSchema {
 		CharArraySet stopWords = new CharArraySet(GermanAnalyzer.getDefaultStopSet(), true);
 		stopWords.addAll(EnglishAnalyzer.ENGLISH_STOP_WORDS_SET);
 		STOP_WORDS = CharArraySet.unmodifiableSet(stopWords);
+	}
+
+	/**
+	 * The {@link #SCHEMA_VERSION}; part of the fingerprint.
+	 *
+	 * <p>
+	 * The compiler copies the value of the constant into each class that uses it. Read through this
+	 * method, a raised version takes effect also when an incremental build compiles only this class.
+	 * </p>
+	 */
+	public static int schemaVersion() {
+		return SCHEMA_VERSION;
 	}
 
 	/**

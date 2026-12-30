@@ -272,6 +272,13 @@ registry tears the window down once its client has been gone for
 `ReactWindowRegistry.DISCONNECT_GRACE_MILLIS`. A request of a session restarts its inactivity
 timeout (`SessionActivityFilter`); a poll by token does not.
 
+The end of the session - timeout, logout, termination by an administrator - releases all its windows
+(`ReactWindowRegistry.valueUnbound`). Each tree is disposed in the sub-session of its window, or in a
+system context if the session no longer has it, so a control may read the model in `onDetach()` and
+`onCleanup()`. If a request still works on the trees after
+`ReactWindowRegistry.SESSION_END_WAIT_MILLIS`, that request releases the windows when its interaction
+closes. A control that fails is logged and does not keep the other windows from being released.
+
 ## Classic controls in the same window
 
 `ReactServlet` runs a command inside the window's classic layout engine as well, when the window has

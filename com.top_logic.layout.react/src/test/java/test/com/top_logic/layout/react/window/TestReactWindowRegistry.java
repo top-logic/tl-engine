@@ -9,6 +9,10 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import junit.framework.Test;
 import junit.framework.TestCase;
@@ -24,13 +28,17 @@ import com.top_logic.basic.Logger.LogEntry;
 import com.top_logic.basic.SubSessionContext;
 import com.top_logic.basic.logging.Level;
 import com.top_logic.basic.reflect.TypeIndex;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.tools.CollectingLogListener;
 import com.top_logic.basic.util.ResourcesModule;
+import com.top_logic.layout.ContentHandlersRegistry;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.protocol.PageNavigationEvent;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
+import com.top_logic.layout.react.window.Interaction;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.react.window.WindowEntry;
 import com.top_logic.layout.react.window.WindowOptions;
@@ -45,6 +53,9 @@ public class TestReactWindowRegistry extends TestCase {
 
 	/** Session ID for the registries under test; they are never looked up by it here. */
 	private static final String SESSION_ID = "testSession";
+
+	/** Time in milliseconds a helper thread is given to do its part. */
+	private static final long THREAD_TIMEOUT_MILLIS = 30_000;
 
 	public void testOpenWindowCreatesEntry() {
 		ReactWindowRegistry registry = new ReactWindowRegistry(SESSION_ID);
@@ -397,6 +408,243 @@ public class TestReactWindowRegistry extends TestCase {
 	}
 
 	/**
+	 * The container ends a session in a thread without any context: the tree of a window is disposed
+	 * in the subsession of that window, if the session still has it, and in a system context
+	 * otherwise.
+	 */
+	public void testSessionEndProvidesContext() throws Exception {
+		ReactWindowRegistry registry = new ReactWindowRegistry(SESSION_ID);
+		TLSessionContext session = DefaultSessionContext.newDefaultSessionContext();
+		TLSubSessionContext windowSubSession = createSubSession(session, "vTab", Locale.GERMAN);
+		ReactControl tab = displayPage(registry, session, "vTab");
+		ReactControl gone = displayPage(registry, session, "vGone");
+		List<Observation> inTab = new CopyOnWriteArrayList<>();
+		List<Boolean> inGone = new CopyOnWriteArrayList<>();
+		tab.addDetachListener(() -> inTab.add(Observation.current()));
+		gone.addDetachListener(
+			() -> inGone.add(TLContextManager.getInteraction() != null && ThreadContext.isSystemContext()));
+		SSEUpdateQueue tabQueue = registry.getQueue("vTab");
+		SSEUpdateQueue goneQueue = registry.getQueue("vGone");
+
+		List<LogEntry> errors = errorsOf(() -> inOtherThread(() -> {
+			registry.valueUnbound(null);
+			assertNull("No context must be left behind.", TLContextManager.getInteraction());
+		}));
+
+		assertEquals(List.of(), errors);
+		assertEquals(List.of(new Observation(windowSubSession, Locale.GERMAN)), inTab);
+		assertEquals("Without subsession, a system context is used.", List.of(true), inGone);
+		assertReleased(registry, "vTab", tab, tabQueue);
+		assertReleased(registry, "vGone", gone, goneQueue);
+	}
+
+	/**
+	 * A window whose tree cannot be disposed keeps neither its own queue nor the other window from
+	 * being released, and the failure is logged with the name of the window.
+	 */
+	public void testSessionEndReleasesWindowsAfterFailure() throws Exception {
+		ReactWindowRegistry registry = new ReactWindowRegistry(SESSION_ID);
+		TLSessionContext session = DefaultSessionContext.newDefaultSessionContext();
+		List<String> detached = new CopyOnWriteArrayList<>();
+		List<String> names = List.of("vOne", "vTwo");
+		List<ReactControl> trees = new ArrayList<>();
+		List<SSEUpdateQueue> queues = new ArrayList<>();
+		for (String name : names) {
+			createSubSession(session, name, Locale.GERMAN);
+			ReactControl tree = displayPage(registry, session, name);
+			tree.addDetachListener(() -> {
+				detached.add(name);
+				if (detached.size() == 1) {
+					// Whichever window comes first.
+					throw new IllegalStateException("Expected in test.");
+				}
+			});
+			trees.add(tree);
+			queues.add(registry.getQueue(name));
+		}
+
+		List<LogEntry> errors = errorsOf(() -> inOtherThread(() -> registry.valueUnbound(null)));
+
+		assertEquals("Both trees are disposed.", 2, detached.size());
+		assertEquals(1, errors.size());
+		assertTrue(errors.get(0).getMessage(), errors.get(0).getMessage().contains("'" + detached.get(0) + "'"));
+		for (int n = 0; n < names.size(); n++) {
+			assertReleased(registry, names.get(n), trees.get(n), queues.get(n));
+		}
+	}
+
+	/**
+	 * The windows are released even if the context to dispose their trees in cannot be set up.
+	 */
+	public void testSessionEndWithoutUsableContext() throws Exception {
+		ReactWindowRegistry registry = new ReactWindowRegistry(SESSION_ID);
+		TLSessionContext session = new DefaultSessionContext(new ContentHandlersRegistry()) {
+			@Override
+			public TLSubSessionContext getSubSession(String id) {
+				throw new IllegalStateException("Expected in test.");
+			}
+		};
+		ReactControl tree = displayPage(registry, session, "vTab");
+		SSEUpdateQueue queue = registry.getQueue("vTab");
+
+		List<LogEntry> errors = errorsOf(() -> inOtherThread(() -> registry.valueUnbound(null)));
+
+		assertEquals(1, errors.size());
+		assertTrue(errors.get(0).getMessage(), errors.get(0).getMessage().contains("'vTab'"));
+		assertReleased(registry, "vTab", tree, queue);
+	}
+
+	/**
+	 * A request that ends a session - its own by a logout, or the one of somebody else - has the same
+	 * context afterwards, whether the ended windows have a subsession or not.
+	 */
+	public void testSessionEndRestoresContext() {
+		ReactWindowRegistry registry = new ReactWindowRegistry(SESSION_ID);
+		TLSessionContext session = DefaultSessionContext.newDefaultSessionContext();
+		createSubSession(session, "vTab", Locale.GERMAN);
+		ReactControl tab = displayPage(registry, session, "vTab");
+		ReactControl gone = displayPage(registry, session, "vGone");
+		SSEUpdateQueue tabQueue = registry.getQueue("vTab");
+		SSEUpdateQueue goneQueue = registry.getQueue("vGone");
+		TLSessionContext callerSession = DefaultSessionContext.newDefaultSessionContext();
+		TLSubSessionContext caller = createSubSession(callerSession, "vCaller", Locale.ENGLISH);
+		caller.setContextId("caller");
+
+		inRequest(callerSession, caller, () -> {
+			InteractionContext interaction = TLContextManager.getInteraction();
+
+			registry.valueUnbound(null);
+
+			assertSame(interaction, TLContextManager.getInteraction());
+			assertSame(callerSession, TLContextManager.getSession());
+			assertSame(caller, TLContextManager.getSubSession());
+			assertEquals("caller", caller.getContextId());
+			assertEquals(Locale.ENGLISH, Resources.getCurrentLocale());
+			assertFalse(ThreadContext.isSecurityBypassed());
+		});
+
+		assertReleased(registry, "vTab", tab, tabQueue);
+		assertReleased(registry, "vGone", gone, goneQueue);
+	}
+
+	/**
+	 * A request still working on the trees holds up the end of its session only for the time limit.
+	 * The trees stay untouched until the request completes, whose thread then releases the windows.
+	 */
+	public void testSessionEndDoesNotWaitForBusyRequest() throws Exception {
+		ReactWindowRegistry registry = new ReactWindowRegistry(SESSION_ID);
+		TLSessionContext session = DefaultSessionContext.newDefaultSessionContext();
+		TLSubSessionContext windowSubSession = createSubSession(session, "vTab", Locale.GERMAN);
+		ReactControl tree = displayPage(registry, session, "vTab");
+		SSEUpdateQueue queue = registry.getQueue("vTab");
+		List<Thread> disposedBy = new CopyOnWriteArrayList<>();
+		List<Observation> seen = new CopyOnWriteArrayList<>();
+		tree.addDetachListener(() -> {
+			disposedBy.add(Thread.currentThread());
+			seen.add(Observation.current());
+		});
+
+		CountDownLatch held = new CountDownLatch(1);
+		CountDownLatch complete = new CountDownLatch(1);
+		AtomicReference<Throwable> problem = new AtomicReference<>();
+		Thread request = new Thread(() -> {
+			try (Interaction interaction = registry.beginInteraction()) {
+				held.countDown();
+				assertTrue(complete.await(2 * THREAD_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS));
+			} catch (Throwable ex) {
+				problem.set(ex);
+			}
+		});
+		request.start();
+		try {
+			assertTrue(held.await(THREAD_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS));
+
+			// Fails if the end of the session does not return while the request is running.
+			inOtherThread(() -> registry.valueUnbound(null));
+
+			assertTrue("The request still works on the tree.", tree.isAttached());
+			assertEquals(List.of(), disposedBy);
+		} finally {
+			complete.countDown();
+			request.join(THREAD_TIMEOUT_MILLIS);
+		}
+
+		assertNull(problem.get());
+		assertEquals("The request releases the windows.", List.of(request), disposedBy);
+		assertEquals(List.of(new Observation(windowSubSession, Locale.GERMAN)), seen);
+		assertReleased(registry, "vTab", tree, queue);
+	}
+
+	/**
+	 * An interrupted thread cannot wait for the trees, but releases the windows if nobody works on
+	 * them.
+	 */
+	public void testSessionEndInInterruptedThread() throws Exception {
+		ReactWindowRegistry registry = new ReactWindowRegistry(SESSION_ID);
+		TLSessionContext session = DefaultSessionContext.newDefaultSessionContext();
+		ReactControl tree = displayPage(registry, session, "vTab");
+		SSEUpdateQueue queue = registry.getQueue("vTab");
+
+		inOtherThread(() -> {
+			Thread.currentThread().interrupt();
+			registry.valueUnbound(null);
+			assertTrue("The interrupt flag must stay set.", Thread.interrupted());
+		});
+
+		assertReleased(registry, "vTab", tree, queue);
+	}
+
+	/**
+	 * Asserts that nothing is left of a window after the end of its session.
+	 */
+	private static void assertReleased(ReactWindowRegistry registry, String windowId, ReactControl tree,
+			SSEUpdateQueue queue) {
+		assertNull(registry.getWindow(windowId));
+		assertFalse("The tree must be detached.", tree.isAttached());
+		queue.enqueue(PageNavigationEvent.create());
+		assertEquals("A queue that is shut down takes no events.", 0, queue.pendingEventCount());
+	}
+
+	/** An action of a test that may fail with any exception. */
+	private interface TestAction {
+		void run() throws Exception;
+	}
+
+	/**
+	 * The errors logged while the given action runs.
+	 */
+	private static List<LogEntry> errorsOf(TestAction action) throws Exception {
+		CollectingLogListener log = new CollectingLogListener(EnumSet.of(Level.ERROR, Level.FATAL), true);
+		try {
+			action.run();
+			return log.getLogEntries();
+		} finally {
+			log.deactivate();
+		}
+	}
+
+	/**
+	 * Runs the given action in a thread of its own, which has no context, waits for it to complete,
+	 * and fails with what it failed with.
+	 */
+	private static void inOtherThread(Runnable action) throws Exception {
+		AtomicReference<Throwable> problem = new AtomicReference<>();
+		Thread thread = new Thread(() -> {
+			try {
+				action.run();
+			} catch (Throwable ex) {
+				problem.set(ex);
+			}
+		});
+		thread.start();
+		thread.join(THREAD_TIMEOUT_MILLIS);
+		assertFalse("The action must complete.", thread.isAlive());
+		if (problem.get() != null) {
+			throw new AssertionError("The action failed.", problem.get());
+		}
+	}
+
+	/**
 	 * What a control saw of its thread's context.
 	 *
 	 * @param subSession
@@ -493,6 +741,17 @@ public class TestReactWindowRegistry extends TestCase {
 			}
 		}
 		return result;
+	}
+
+	/**
+	 * {@link #displayPage(ReactWindowRegistry, WindowEntry) Displays a page} in the given window of the
+	 * given session.
+	 */
+	private static ReactControl displayPage(ReactWindowRegistry registry, TLSessionContext session,
+			String windowId) {
+		ReactControl tree = displayPage(registry, registry.getOrCreateWindow(windowId));
+		registry.getQueue(windowId).setWindowContext(windowId, session, registry);
+		return tree;
 	}
 
 	/**

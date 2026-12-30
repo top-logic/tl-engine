@@ -1,7 +1,7 @@
 import {
   React, useI18N, TLChild, usePart, ButtonDefaults, useButtonDefaults, Menu, usePopover,
   useCloseOnOutsidePress, useFocusTrap, useStandaloneKeyboardScope, pressClosedSurface, createPortal,
-  anchoredOverlayProps, isCompositionKey,
+  anchoredOverlayProps, isCompositionKey, useBarFocus,
   ICON_BOLD, ICON_ITALIC, ICON_UNDERLINE, ICON_STRIKETHROUGH, ICON_PARAGRAPH, ICON_HEADING, ICON_BULLET_LIST,
   ICON_NUMBERED_LIST, ICON_QUOTE, ICON_CODE_BLOCK, ICON_LINK, ICON_IMAGE, ICON_TABLE, ICON_UNDO, ICON_REDO, ICON_SOURCE,
 } from 'tl-react-bridge';
@@ -15,6 +15,9 @@ const { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } = Rea
 // ---------------------------------------------------------------------------
 
 interface ToolbarProps {
+  /** The control showing the editor. */
+  controlId: string;
+
   editor: Editor | null;
 
   /** Starts uploading an image, undefined where the editor offers no image upload. */
@@ -521,11 +524,16 @@ function useBreakDividers(): React.RefObject<HTMLDivElement | null> {
  * HTML source in place of the formatted text; while it is shown, the toggle is the only button. A
  * divider at which the toolbar breaks into the next row is hidden ({@link useBreakDividers}).
  */
-const WysiwygToolbar: React.FC<ToolbarProps> = ({ editor, onImageUpload, sourceMode, onToggleSource, toolbar }) => {
+const WysiwygToolbar: React.FC<ToolbarProps> = ({ editor, onImageUpload, sourceMode, onToggleSource, toolbar, controlId }) => {
   const labels = useI18N(I18N_KEYS);
   const state = useEditorState({ editor, selector: selectToolbarState });
   const Divider = usePart('Divider');
   const toolbarRef = useBreakDividers();
+  const barFocus = useBarFocus(controlId);
+  const setToolbar = useCallback((element: HTMLDivElement | null) => {
+    toolbarRef.current = element;
+    barFocus(element);
+  }, [toolbarRef, barFocus]);
 
   if (!editor || !state) return null;
 
@@ -639,7 +647,7 @@ const WysiwygToolbar: React.FC<ToolbarProps> = ({ editor, onImageUpload, sourceM
 
   return (
     <ButtonDefaults appearance="ghost" iconOnly>
-      <div ref={toolbarRef} className="tl-toolbar tl-toolbar--wrap" role="toolbar" aria-label={t(labels, 'toolbar')}>
+      <div ref={setToolbar} className="tl-toolbar tl-toolbar--wrap" role="toolbar" aria-label={t(labels, 'toolbar')}>
         {groups.map((group, index) => (
           <React.Fragment key={index}>
             {index > 0 && <Divider orientation="vertical" />}

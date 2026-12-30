@@ -2502,6 +2502,7 @@ public class RowSetTableControl extends ReactPanelControl {
 		// Where all rows are edited, the row of the focused editor is the row the commands act on.
 		// While values are transferred, the selected rows are the rows they are transferred to.
 		_tableControl.setSelectOnEditorFocus(_policy == RowEditPolicy.ALL && editMode && !_valueTransfer);
+		_tableControl.setEditOnSelect(_policy == RowEditPolicy.SELECTED && editMode && ownsRows());
 		if (_rowEdit != null && editMode) {
 			// Enter saves the row edited, Escape discards its changes.
 			_tableControl.setRowEditHandler(new TableViewControl.RowEditHandler<>() {

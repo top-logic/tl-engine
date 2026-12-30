@@ -47,8 +47,8 @@ public interface MoveSelectionArguments extends ReactCommand {
 	boolean isExtend();
 
 	/**
-	 * Whether to move the focus cursor without changing the selection (multi-select), as
-	 * {@code Ctrl} does.
+	 * Whether to move the cursor without changing the selection, as {@code Ctrl} does in a multiple
+	 * selection, and as every key does where choosing a row replaces the table by what the row shows.
 	 */
 	@Name(MOVE)
 	boolean isMove();

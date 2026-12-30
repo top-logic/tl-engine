@@ -50,6 +50,8 @@ Jeder Eintrag ist ein Knopf und liegt in der Tab-Folge, dahinter sein Auslöser.
 einem gesperrten Eintrag tun sie nichts. `Shift+F10` und die Kontextmenü-Taste öffnen ein umgebendes Kontextmenü
 am fokussierten Eintrag.
 
+**Auswahl im Blick.** Wie der Baum (`tree.contract.md`): beim ersten Anzeigen und nach dem Leeren der Suche rollt die Liste in sich zum ersten gewählten Eintrag, so wenig wie nötig, ohne den Fokus zu nehmen und ohne die Seite um sich zu bewegen. Ab der nächsten Eingabe des Benutzers bleibt sie, wo sie ist.
+
 ## Semantik
 
 | Element | Rolle und Attribute |

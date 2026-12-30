@@ -1,7 +1,7 @@
 import {
   React, useTLState, useTLCommand, useGuardedCommand, useCloseOnOutsidePress, useFocusTrap, usePopover, createPortal,
   rootClassName, ThemeIcon, anchoredOverlayProps, useEscapeClose, ICON_NEXT, ICON_PREVIOUS, usePart,
-  useSystemPrefersDark,
+  useSystemPrefersDark, useMenuFocusKept, useBarFocusOfTrigger,
 } from 'tl-react-bridge';
 import type { TLCellProps, MenuStateJson, PopoverAnchor } from 'tl-react-bridge';
 import Paper from '@mui/material/Paper';
@@ -131,7 +131,9 @@ function availableHeight(anchor: PopoverAnchor): number {
  *     which keeps the key from the keyboard scopes around it (a window). The focus then goes to the
  *     anchor element, the trigger of the menu; a menu at a point gives it back to where it was;</li>
  * <li>the `MenuList` moves the focus with the arrow keys, Home, End and the first letters of a
- *     label; Enter and Space choose the focused item.</li>
+ *     label; Enter and Space choose the focused item. When the focused item vanishes from the open menu, the first
+ *     one that can be chosen takes the focus ({@link useMenuFocusKept}). When the trigger leaves the page with the
+ *     last command of the menu, the bar around it takes the focus ({@link useBarFocusOfTrigger}).</li>
  * </ul>
  *
  * <p>Mapping from the control state to the MUI props:</p>
@@ -212,6 +214,7 @@ const MuiMenuAdapter: React.FC<TLCellProps> = ({ controlId }) => {
   // focus back to where it was.
   const anchorElement = anchor instanceof HTMLElement ? anchor : null;
   const trigger = useCallback(() => anchorElement, [anchorElement]);
+  useBarFocusOfTrigger(open, trigger);
   const { onKeyDown: handleCloseKey, restoreTo } = useEscapeClose(open, close, trigger);
 
   const rowId = (item: MenuEntry) => controlId + '-' + item.id;
@@ -267,6 +270,7 @@ const MuiMenuAdapter: React.FC<TLCellProps> = ({ controlId }) => {
     }
   }, [open, pageId]);
   useFocusTrap(open, surfaceRef, 'first', { restoreTo });
+  useMenuFocusKept(surfaceRef, open);
 
   // The focus trap moves the focus to the first item only if the item is laid out when the menu
   // opens; a menu at the pointer is placed in a later frame. Once placed, the focus moves to the

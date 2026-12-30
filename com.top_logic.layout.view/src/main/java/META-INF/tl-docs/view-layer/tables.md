@@ -437,6 +437,8 @@ Inside a `<form>`, the rows are editable while the form is in edit mode. The edi
 
 Edit of the form puts the cursor into its first input field. Where that field lies in the table - a form showing nothing but the table, or the table before its other fields - the first editor of the selected row takes the focus, also under `row-edit="ALL"`, where every row shows editors; without a selected row, the first editor shown. A field in front of the table keeps the focus, and an `<edit-action>` of the form names another element (see [forms](doc:view-layer/forms#saving-with-an-action-chain)).
 
+**Tab goes on over the end of a row.** Under `row-edit="SELECTED"`, Tab behind the last control of a row selects the next row and goes to its first editor, Shift+Tab in front of the first control selects the row before and goes to its last control. A row that shows no editors when it is selected - another user holds the lock, or `row-editable` refuses it - has the focus on its buttons, or is passed if it has none. In every other table, Tab leaves the selection alone and goes to the next control in the rows, also to one in a row that has to be scrolled into view first. Behind the last row, Tab leaves the table.
+
 The aspect `values` is the one the default lock strategy uses for editing an object, so this form and a form editing one of the items on its own - beside the table, or in another session - exclude each other.
 
 ### Without a form: row by row

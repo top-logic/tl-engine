@@ -58,12 +58,13 @@ aktueller Seite. Das Breadcrumb hat keine eigene Schrift und keine eigene Fokusr
 | Attribut | Wann |
 |---|---|
 | `tl-breadcrumb` | am `<nav>`, mit `aria-label` aus dem Schlüssel `js.breadcrumb.label` |
+| `data-tl-way-back` | am Wurzelelement, in jeder Anzeigeklasse, auch von einer eigenen Darstellung der Breadcrumb: `link`, wenn es vor der aktuellen Seite eine Stufe gibt, sonst `none` |
 | `tl-breadcrumb__list` | an der `<ol>` |
 | `tl-breadcrumb__entry` | an jedem `<li>`: Stufe samt ihrem Trenner |
 | `tl-button tl-button--link tl-type-body` | an der Stufe, ein `<button type="button">` |
 | `tl-breadcrumb__separator` | am Trenner, zusammen mit `tl-icon-sm`; `aria-hidden="true"` |
 | `tl-breadcrumb__back` | am Pfeil zurück im Knopf der Stufe vor der aktuellen Seite, vor dem Label, zusammen mit `tl-button__icon tl-icon-sm`; `aria-hidden="true"`; nur kompakt sichtbar |
-| `tl-inset` um die Breadcrumb allein | kompakt eine Zeile mit dem Sprung zurück wie die Leiste von `<adaptive-detail>` (dieselbe Regel): zur Seite `--tl-space-md`, oben und unten nichts, der Link `--tl-size-touch-target` hoch mit innen liegendem Ring, eine Linie darunter; den Abstand eines umgebenden Stacks nimmt sie zurück, der Inhalt folgt ohne Abstand |
+| `tl-inset` um die Breadcrumb allein (erkannt an `data-tl-way-back`) | kompakt mit `none` nicht da, mit `link` eine Zeile mit dem Sprung zurück wie die Leiste von `<adaptive-detail>` (dieselbe Regel): zur Seite `--tl-space-md`, oben und unten nichts, der Link `--tl-size-touch-target` hoch mit innen liegendem Ring, eine Linie darunter; den Abstand eines umgebenden Stacks nimmt sie zurück, der Inhalt folgt ohne Abstand |
 | `tl-breadcrumb__current tl-type-body` | an der aktuellen Seite, ein `<span>` mit `aria-current="page"` |
 
 ## Konformität

@@ -16,6 +16,13 @@ if (useAISearch == "true" && useAI != "true") {
 	throw new IllegalArgumentException("The AI search is a part of the AI support, use useAI=true (or useAISearch=false).");
 }
 
+def copyrightHolder = properties.getProperty("CopyrightHolder");
+def professional = properties.getProperty("ProfessionalEdition");
+def editions = ["true", "false"];
+if (!editions.contains(professional)) {
+	throw new IllegalArgumentException("Invalid value ProfessionalEdition=" + professional + ", expected one of " + editions.join(", ") + ".");
+}
+
 def projectDir = new File(request.outputDirectory, request.getArtifactId());
 
 def remove = { path ->
@@ -76,3 +83,11 @@ def createDocker = new File(projectDir, "src/main/docker/createDocker.sh");
 if (createDocker.isFile()) {
 	createDocker.setExecutable(true, false);
 }
+
+// The templates know no date: the year of the copyright header is filled in here.
+def testApp = new File(projectDir, "src/test/java/" + properties.getProperty("packagePath") + "/TestApp.java");
+testApp.setText(testApp.getText("UTF-8").replace("{year}", java.time.Year.now().toString()), "UTF-8");
+
+def license = professional == "true" ? "BOS-TopLogic-1.0 (TopLogic Professional Edition)" : "AGPL-3.0-only (TopLogic OpenSource Edition)";
+println "License of the project: " + license + ", copyright holder: " + copyrightHolder + ".";
+println "For the other edition, generate the project with -DProfessionalEdition=" + (professional != "true") + ", for another holder with -DCopyrightHolder=...";

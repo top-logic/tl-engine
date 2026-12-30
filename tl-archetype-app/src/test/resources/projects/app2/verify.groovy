@@ -102,3 +102,6 @@ def missing = classicModules.findAll { !resolved.contains(it) };
 if (!missing.isEmpty()) {
 	throw new AssertionError("Classic UI modules " + missing + " missing in the dependencies of " + project + ".");
 }
+
+// The license and the copyright header fit the edition.
+evaluate(new File(basedir.parentFile, "verifyLicense.groovy")).call(project, "com/foo/bar/classicapp", "classicapp", false);

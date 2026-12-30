@@ -1,5 +1,10 @@
 /*
- * Copyright (c) 2021 ${CopyrightHolder}. All Rights Reserved
+#if ($ProfessionalEdition == "false")
+ * SPDX-FileCopyrightText: {year} (c) ${CopyrightHolder}
+ * SPDX-License-Identifier: AGPL-3.0-only
+#else
+ * Copyright (c) {year} ${CopyrightHolder}. All Rights Reserved
+#end
  */
 package ${package};
 

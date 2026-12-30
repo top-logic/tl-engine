@@ -100,7 +100,7 @@ public class QueryTool {
 		if (source.isEmpty()) {
 			return "Error: no expression. Pass a TL-Script expression, e.g. all(`crm:Customer`).size().";
 		}
-		TLScriptExecutor.ExecutionResult result = TLScriptExecutor.executeReadOnly(source);
+		TLScriptExecutor.ExecutionResult result = TLScriptExecutor.executeReadOnly(expression);
 		if (!result.isSuccess()) {
 			// Help on demand: the language's functions go with a query that failed for how it is
 			// written, and with nothing else - a sheet in this tool's description would be paid for in

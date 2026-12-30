@@ -64,3 +64,12 @@ $test ? $then : $else
 </pre>
 <p><span style="color:#3498db"><strong>Ausgabe:</strong></span> No alcohol for kids!</p>
 <p>Da x kleiner als 18 ist, wird das Ergebnis von <code class="hljs inlineCode">else</code> zurückgegeben.</p>
+<h3>Verkettete Bedingungen</h3>
+<p>Eine verkürzte Schreibweise im <code class="hljs inlineCode">else</code>-Teil braucht keine Klammern: <code class="hljs inlineCode">a ? b : c ? d : e</code> bedeutet <code class="hljs inlineCode">a ? b : (c ? d : e)</code>. Das gilt auch für den <code class="hljs inlineCode">then</code>-Teil: <code class="hljs inlineCode">a ? b ? c : d : e</code> bedeutet <code class="hljs inlineCode">a ? (b ? c : d) : e</code>.</p>
+<pre>	<code>{
+  x = 16;
+  $x &gt; 100 ? "groß" : $x &gt; 10 ? "mittel" : "klein";
+}</code>
+</pre>
+<p><span style="color:#3498db"><strong>Ausgabe:</strong></span> mittel</p>
+<p>Da x nicht größer als 100 ist, entscheidet die Bedingung im <code class="hljs inlineCode">else</code>-Teil.</p>

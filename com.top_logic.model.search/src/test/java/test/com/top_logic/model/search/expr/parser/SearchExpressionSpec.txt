@@ -242,3 +242,47 @@ $outer.set(`my:Type#others`,
 		val -> {other = new(`my:Other`); $other.set(`my:Other#val`, $val); $other; } ))
 -----
 $outer.set(`my:Type#others`, $values.map(val -> {other = new(`my:Other`); $other.set(`my:Other#val`, $val); $other; }))
+===== Chained conditional
+$x > 1 ? "a" : $x > 0 ? "b" : "c"
+-----
+if($x > 1.0, "a", if($x > 0.0, "b", "c"))
+===== Chained conditional with parentheses
+$x > 1 ? "a" : ($x > 0 ? "b" : "c")
+-----
+if($x > 1.0, "a", if($x > 0.0, "b", "c"))
+===== Chained conditional with three conditions
+$a ? 1 : $b ? 2 : $c or $d ? 3 : 4
+-----
+if($a, 1.0, if($b, 2.0, if($c or $d, 3.0, 4.0)))
+===== Conditional as condition stays parenthesized
+($a ? $b : $c) ? 1 : 2
+-----
+if(if($a, $b, $c), 1.0, 2.0)
+===== Chained conditional as dictionary key and value
+{$a ? "x" : $b ? "y" : "z" : $c ? 1 : $d ? 2 : 3, $a ? "u" : $b ? "v" : "w" : 4}
+-----
+structType(if($a, "x", if($b, "y", "z")), if($a, "u", if($b, "v", "w"))).newStruct(if($c, 1.0, if($d, 2.0, 3.0)), 4.0)
+===== Chained conditional in a switch
+switch { $a ? $b : $c ? $d : $e : 1; default: $a ? 1 : $b ? 2 : 3; }
+===== Chained conditional in embedded HTML
+{{{<b class="{$a ? 'x' : $b ? 'y' : 'z'}">{$a ? 1 : $b ? 2 : 3}</b>}}}
+===== Conditional in the middle branch
+$a ? $b ? 1 : 2 : 3
+-----
+if($a, if($b, 1.0, 2.0), 3.0)
+===== Conditional in the middle branch with parentheses
+$a ? ($b ? 1 : 2) : 3
+-----
+if($a, if($b, 1.0, 2.0), 3.0)
+===== Conditional in both branches
+$a ? $b ? 1 : 2 : $c ? 3 : 4
+-----
+if($a, if($b, 1.0, 2.0), if($c, 3.0, 4.0))
+===== Conditional in the middle branch as dictionary key and value
+{$a ? $b ? "x" : "y" : "z" : $c ? $d ? 1 : 2 : 3, $a ? $b ? "u" : "v" : "w" : 4}
+-----
+structType(if($a, if($b, "x", "y"), "z"), if($a, if($b, "u", "v"), "w")).newStruct(if($c, if($d, 1.0, 2.0), 3.0), 4.0)
+===== Conditional in the middle branch in a switch
+switch { $a ? $b ? $c : $d : $e : 1; default: $a ? $b ? 1 : 2 : 3; }
+===== Conditional in the middle branch in embedded HTML
+{{{<b class="{$a ? $b ? 'x' : 'y' : 'z'}">{$a ? $b ? 1 : 2 : 3}</b>}}}

@@ -21,7 +21,6 @@ import com.top_logic.ai.tool.api.ToolMethod;
 import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
 import com.top_logic.basic.CalledByReflection;
-import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
@@ -31,18 +30,20 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.WrapperFactory;
+import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
-import com.top_logic.util.Resources;
 import com.top_logic.util.TLContext;
 import com.top_logic.ai.core.agent.AgentDefinitionQuery;
 import com.top_logic.ai.core.agent.ToolContext;
+import com.top_logic.ai.core.agent.TransactionScope;
 import com.top_logic.ai.core.model.Agent;
 import com.top_logic.ai.core.model.Skill;
 import com.top_logic.ai.core.model.TlAiCoreFactory;
 import com.top_logic.ai.core.security.ModelSecurity;
+import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.ai.core.security.ToolSecurityException;
 import com.top_logic.ai.core.tools.I18NConstants;
 import com.top_logic.ai.core.tools.authoring.messages.AgentDetail;
@@ -54,6 +55,8 @@ import com.top_logic.ai.core.tools.authoring.messages.SkillListResult;
 import com.top_logic.ai.core.tools.authoring.messages.SkillSummary;
 import com.top_logic.ai.core.tools.authoring.messages.ToolListResult;
 import com.top_logic.ai.core.tools.authoring.messages.ToolSummary;
+import com.top_logic.ai.core.tools.refusal.ApplicationRefusals;
+import com.top_logic.ai.core.tools.refusal.messages.ApplicationRefusal;
 import com.top_logic.ai.core.tools.util.DataClassSerializer;
 
 /**
@@ -123,7 +126,8 @@ public class AgentAuthoringTool {
 	 *        The run, whose model rights decide.
 	 * @return JSON-serialized {@link OperationResult} describing the outcome.
 	 */
-	@ToolMethod(description = "Create a new skill (instruction text + optional tools) in the application", group = ToolGroups.AGENT_AUTHORING, marking = AnswerMarking.NONE, commitMessage = "createSkillMessage")
+	@ToolMethod(description = "Create a new skill (instruction text + optional tools) in the application. "
+		+ ApplicationRefusals.DESCRIPTION, group = ToolGroups.AGENT_AUTHORING, marking = AnswerMarking.NONE, commitMessage = "createSkillMessage")
 	public String createSkill(
 			@P("Unique skill name in the Agent Skills form: lower-case words joined by hyphens, e.g. ingredient-costs. Do NOT use the prefix tl- (reserved for the skills shipped with TopLogic)") String name,
 			@P("Short description that tells the agent WHEN to load this skill, not what it does internally") String description,
@@ -132,6 +136,7 @@ public class AgentAuthoringTool {
 				required = false) List<String> tools,
 			ToolContext context) {
 		return perform("createSkill()", "Failed to create skill: ",
+			() -> refusedCreation(TlAiCoreFactory.getSkillType()),
 			() -> doCreateSkill(name, description, content, tools, context.modelSecurity()));
 	}
 
@@ -184,7 +189,8 @@ public class AgentAuthoringTool {
 	 *        The run, whose model rights decide.
 	 * @return JSON-serialized {@link OperationResult} describing the outcome.
 	 */
-	@ToolMethod(description = "Update an existing application skill. Omitted fields are left unchanged.", group = ToolGroups.AGENT_AUTHORING, marking = AnswerMarking.NONE, commitMessage = "updateSkillMessage")
+	@ToolMethod(description = "Update an existing application skill. Omitted fields are left unchanged. "
+		+ ApplicationRefusals.DESCRIPTION, group = ToolGroups.AGENT_AUTHORING, marking = AnswerMarking.NONE, commitMessage = "updateSkillMessage")
 	public String updateSkill(
 			@P("Name of the skill to update") String name,
 			@P(value = "New description — tells the agent WHEN to load (omit to leave unchanged)", required = false) String description,
@@ -193,6 +199,7 @@ public class AgentAuthoringTool {
 				required = false) List<String> tools,
 			ToolContext context) {
 		return perform("updateSkill()", "Failed to update skill: ",
+			() -> refusedChange(findSkill(name, context.modelSecurity()), context.modelSecurity()),
 			() -> doUpdateSkill(name, description, content, tools, context.modelSecurity()));
 	}
 
@@ -242,9 +249,11 @@ public class AgentAuthoringTool {
 	 *        The run, whose model rights decide.
 	 * @return JSON-serialized {@link OperationResult} describing the outcome.
 	 */
-	@ToolMethod(description = "Delete a application skill by name", group = ToolGroups.AGENT_AUTHORING, marking = AnswerMarking.NONE, commitMessage = "deleteSkillMessage")
+	@ToolMethod(description = "Delete an application skill by name. "
+		+ ApplicationRefusals.DESCRIPTION, group = ToolGroups.AGENT_AUTHORING, marking = AnswerMarking.NONE, commitMessage = "deleteSkillMessage")
 	public String deleteSkill(@P("Name of the skill to delete") String name, ToolContext context) {
 		return perform("deleteSkill()", "Failed to delete skill: ",
+			() -> refusedChange(findSkill(name, context.modelSecurity()), context.modelSecurity()),
 			() -> doDeleteSkill(name, context.modelSecurity()));
 	}
 
@@ -357,7 +366,8 @@ public class AgentAuthoringTool {
 	 *        The run, whose model rights decide.
 	 * @return JSON-serialized {@link OperationResult} describing the outcome.
 	 */
-	@ToolMethod(description = "Create a new agent in the application", group = ToolGroups.AGENT_AUTHORING, marking = AnswerMarking.NONE, commitMessage = "createAgentMessage")
+	@ToolMethod(description = "Create a new agent in the application. "
+		+ ApplicationRefusals.DESCRIPTION, group = ToolGroups.AGENT_AUTHORING, marking = AnswerMarking.NONE, commitMessage = "createAgentMessage")
 	public String createAgent(
 			@P("Unique agent name in camelCase. Do NOT use the prefix TL_ (reserved for the agents shipped with TopLogic)") String name,
 			@P("Short description of the agent") String description,
@@ -369,7 +379,9 @@ public class AgentAuthoringTool {
 			@P(value = "Names of agents this agent may delegate to; omit for none",
 				required = false) List<String> delegations,
 			ToolContext context) {
-		return perform("createAgent()", "Failed to create agent: ", () -> doCreateAgent(name, description,
+		return perform("createAgent()", "Failed to create agent: ",
+			() -> refusedCreation(TlAiCoreFactory.getAgentType()),
+			() -> doCreateAgent(name, description,
 			systemPrompt, tools, mcpServers, skills, delegations, context.modelSecurity()));
 	}
 
@@ -438,7 +450,8 @@ public class AgentAuthoringTool {
 	 *        The run, whose model rights decide.
 	 * @return JSON-serialized {@link OperationResult} describing the outcome.
 	 */
-	@ToolMethod(description = "Update an existing application agent. Omitted fields are left unchanged.", group = ToolGroups.AGENT_AUTHORING, marking = AnswerMarking.NONE, commitMessage = "updateAgentMessage")
+	@ToolMethod(description = "Update an existing application agent. Omitted fields are left unchanged. "
+		+ ApplicationRefusals.DESCRIPTION, group = ToolGroups.AGENT_AUTHORING, marking = AnswerMarking.NONE, commitMessage = "updateAgentMessage")
 	public String updateAgent(
 			@P("Name of the agent to update") String name,
 			@P(value = "New description (omit to leave unchanged)", required = false) String description,
@@ -452,7 +465,9 @@ public class AgentAuthoringTool {
 			@P(value = "New delegation list (omit to leave unchanged; empty replaces with none)",
 				required = false) List<String> delegations,
 			ToolContext context) {
-		return perform("updateAgent()", "Failed to update agent: ", () -> doUpdateAgent(name, description,
+		return perform("updateAgent()", "Failed to update agent: ",
+			() -> refusedChange(findAgent(name, context.modelSecurity()), context.modelSecurity()),
+			() -> doUpdateAgent(name, description,
 			systemPrompt, tools, mcpServers, skills, delegations, context.modelSecurity()));
 	}
 
@@ -513,9 +528,11 @@ public class AgentAuthoringTool {
 	 *        The run, whose model rights decide.
 	 * @return JSON-serialized {@link OperationResult} describing the outcome.
 	 */
-	@ToolMethod(description = "Delete a application agent by name", group = ToolGroups.AGENT_AUTHORING, marking = AnswerMarking.NONE, commitMessage = "deleteAgentMessage")
+	@ToolMethod(description = "Delete an application agent by name. "
+		+ ApplicationRefusals.DESCRIPTION, group = ToolGroups.AGENT_AUTHORING, marking = AnswerMarking.NONE, commitMessage = "deleteAgentMessage")
 	public String deleteAgent(@P("Name of the agent to delete") String name, ToolContext context) {
 		return perform("deleteAgent()", "Failed to delete agent: ",
+			() -> refusedChange(findAgent(name, context.modelSecurity()), context.modelSecurity()),
 			() -> doDeleteAgent(name, context.modelSecurity()));
 	}
 
@@ -630,6 +647,12 @@ public class AgentAuthoringTool {
 	 * Runs the given operation and answers its result, or the reason it failed, as JSON.
 	 *
 	 * <p>
+	 * A commit the application refuses, for example for a name that is taken, is answered with its
+	 * reasons as {@link ApplicationRefusal}. Every other failure is answered with an error in
+	 * English.
+	 * </p>
+	 *
+	 * <p>
 	 * A refusal by the model rights is logged at INFO and not as an error: an account without a
 	 * right is a configured state, not a failure of the application.
 	 * </p>
@@ -638,8 +661,14 @@ public class AgentAuthoringTool {
 	 * A call without a user account, or in a system context, is refused before anything: there the
 	 * application checks no rights and records no author, as for the object tools.
 	 * </p>
+	 *
+	 * @param failure
+	 *        How the error of a failed operation starts.
+	 * @param refusal
+	 *        Creates the refusal that tells what the application refused, without its reasons.
 	 */
-	private static String perform(String operationName, String failure, Supplier<OperationResult> operation) {
+	private static String perform(String operationName, String failure, Supplier<ApplicationRefusal> refusal,
+			Supplier<OperationResult> operation) {
 		if (ThreadContext.isSecurityBypassed() || TLContext.currentUser() == null) {
 			return DataClassSerializer.errorToJson(failure + "This call runs without a user account, in a system"
 				+ " context where the application checks no rights and records no author. Agents and skills are"
@@ -653,11 +682,13 @@ public class AgentAuthoringTool {
 			return DataClassSerializer.errorToJson(failure + ex.getMessage(), AgentAuthoringTool.class,
 				operationName);
 		} catch (I18NRuntimeException ex) {
-			// A commit the model refused, for example a name that is taken: the sentences of the
-			// engine say why, and the run can correct the call.
-			Logger.info(operationName + " refused: " + sentences(ex), AgentAuthoringTool.class);
-			return DataClassSerializer.errorToJson(failure + sentences(ex), AgentAuthoringTool.class,
-				operationName);
+			// A commit the model refused, for example a name that is taken: the reasons of the
+			// application say why, and the run can correct the call.
+			Logger.info(operationName + " refused: " + ex.getMessage(), AgentAuthoringTool.class);
+			return ApplicationRefusals.toJson(refusal.get()
+				.setReasons(TransactionScope.commitFailureReasons(ex).stream()
+					.map(ApplicationRefusals::reason)
+					.toList()));
 		} catch (Exception ex) {
 			Logger.error(operationName + " error: " + ex.getMessage(), ex, AgentAuthoringTool.class);
 			return DataClassSerializer.errorToJson(failure + ex.getMessage(), AgentAuthoringTool.class,
@@ -665,9 +696,14 @@ public class AgentAuthoringTool {
 		}
 	}
 
-	/** The translated messages of the given failure and of its causes, outermost first. */
-	private static String sentences(Throwable failure) {
-		return Resources.getInstance().getString(ExceptionUtil.reasonsKey(failure));
+	/** The refusal to create a record of the given type, without its reasons. */
+	private static ApplicationRefusal refusedCreation(TLClass type) {
+		return ApplicationRefusals.refusal().setType(TLModelUtil.qualifiedName(type));
+	}
+
+	/** The refusal to change or delete the given record, without its reasons. */
+	private static ApplicationRefusal refusedChange(TLObject record, ModelSecurity rights) {
+		return ApplicationRefusals.refusal().setObject(ReadFilter.forSecurity(rights).disclose(record));
 	}
 
 	/** Refuses unless the run may change the given record. */

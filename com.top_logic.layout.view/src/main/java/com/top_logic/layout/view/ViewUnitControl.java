@@ -243,6 +243,15 @@ public class ViewUnitControl extends ReactStackControl implements ViewReloadList
 		}
 	}
 
+	/**
+	 * The full path of the view file the content built in the given context belongs to, {@code null}
+	 * if no unit showing a view file encloses it.
+	 */
+	static String enclosingView(ViewContext context) {
+		ViewUnitControl unit = context.getScope(ViewUnitControl.class);
+		return unit == null ? null : unit._viewPath;
+	}
+
 	@Override
 	public void viewChanged(Set<String> changedPaths) {
 		if (isDisposed()) {
@@ -312,10 +321,12 @@ public class ViewUnitControl extends ReactStackControl implements ViewReloadList
 	 */
 	private ReactControl placeholder(Exception failure) {
 		if (failure instanceof ConfigurationException) {
+			// Reported to an observer by the placeholder.
 			Logger.error("Rendering a placeholder for the view that could not be loaded: " + _viewPath, failure,
 				ViewUnitControl.class);
 			return ViewLoadError.createControl(_viewContext, _viewPath, failure);
 		}
+		ViewBuildObserver.reportFailure(_viewContext, _viewPath, failure);
 		if (!ErrorReporting.isInternalError(failure)) {
 			// A problem the user is told about, e.g. a script reading a value the user must not
 			// read: no malfunction worth an error log entry.

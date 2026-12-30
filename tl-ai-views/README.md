@@ -7,7 +7,9 @@ and see the page the user has open.
 
 - **Check before write** (`ViewCheck`): the engine reads the view with every other module's overlay,
   instantiates it (TL-Script compiles against the model) and renders it once headlessly with the real
-  data. Nothing is written while a finding remains; each names its line.
+  data, with every tab, navigation item, section and popover and the views it references. Nothing is
+  written while a finding remains; each names its line. A problem another view had before the change
+  does not refuse it.
 - **Edits that keep the file** (`source/ViewEdit`): set an attribute, replace, insert or remove one
   element, addressed by its path (`/view/split-panel/panes/pane[2]/form`, `nav-item[id=events]`).
   Every other character - comments, indentation - stays.

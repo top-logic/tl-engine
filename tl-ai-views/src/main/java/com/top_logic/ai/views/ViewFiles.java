@@ -133,10 +133,11 @@ public final class ViewFiles {
 	public static List<Content> sourcesWith(String resource, String text) {
 		List<BinaryData> copies = copies(resource);
 		File file = FileManager.getInstance().getIDEFileOrNull(resource);
-		String own = file == null ? null : readFile(file);
+		// A view only modules hold is checked with the text of one of its copies.
+		String own = file == null ? text : readFile(file);
 		List<Content> sources = new ArrayList<>(copies);
 		int replaced = -1;
-		for (int n = 0; n < copies.size() && own != null; n++) {
+		for (int n = 0; n < copies.size(); n++) {
 			if (own.equals(text(copies.get(n)))) {
 				replaced = n;
 				break;

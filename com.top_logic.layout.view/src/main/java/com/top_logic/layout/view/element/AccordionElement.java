@@ -38,6 +38,7 @@ import com.top_logic.layout.react.control.button.ButtonDisplayMode;
 import com.top_logic.layout.react.control.button.CommandPlacement;
 import com.top_logic.layout.view.ChildGroup;
 import com.top_logic.layout.view.UIElement;
+import com.top_logic.layout.view.ViewBuildObserver;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewUnitControl;
 import com.top_logic.layout.view.command.CommandCliqueService;
@@ -287,7 +288,8 @@ public class AccordionElement implements UIElement {
 			Boolean storedExpansion = stored.get(id);
 			AccordionSection accordionSection =
 				new AccordionSection(id, section.label(),
-					() -> ViewUnitControl.create(contentContext, section::createContent))
+					ViewBuildObserver.announce(contentContext, section.getLocation(),
+						() -> ViewUnitControl.create(contentContext, section::createContent)))
 					.withExpanded(storedExpansion != null ? storedExpansion.booleanValue() : entry._expanded())
 					.withIcon(section.getIcon())
 					.withActions(actions);

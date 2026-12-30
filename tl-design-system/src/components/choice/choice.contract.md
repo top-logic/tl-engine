@@ -58,6 +58,7 @@ Feldes (`field.contract.md`, Abschnitt Zustand) und gelten hier unverändert. Zu
 | Angekreuzt und gemischt, umrandet (`tl-checkbox--outlined`) | keine Fläche: Fläche `--tl-surface-field`, Rand `--tl-surface-brand`; Haken und Strich `--tl-surface-brand`. Deaktiviert: Fläche `--tl-surface-disabled`, Haken und Strich `--tl-text-disabled`. Schreibgeschützt wie ohne den Modifier |
 | Schalter | Spur `--tl-size-switch` × `--tl-size-choice`, Ecke `--tl-radius-full`; Knopf `--tl-size-switch-knob`, rund `--tl-radius-round`, aus `--tl-icon-secondary`, an `--tl-text-on-brand`; Bewegung `--tl-duration-fast`, `--tl-easing-standard` (Reduced Motion über den globalen Schalter) |
 | Trefferfläche `tl-choice` | Höhe `--tl-size-control` (folgt der Dichte), als `min-height`; Abstand zum Label `--tl-space-xs`; Text `--tl-text-primary` |
+| Umbrechende Beschriftung `tl-choice--wrap` | die Zeile `--tl-font-size-body` × `--tl-font-line-height-body`; Innenabstand oben und unten die halbe Differenz zu `--tl-size-control`, Kästchen und Bild (`--tl-size-icon-sm`) mittig zur ersten Zeile; mit einer `tl-pill` ist deren Höhe `--tl-size-control-sm` die Zeile |
 | Gruppe `tl-choice-group` | Abstand `--tl-space-control-gap` |
 | Gruppierte Optionen `tl-option-groups` | Blöcke untereinander mit Abstand `--tl-space-sm`, waagerecht nebeneinander mit Spaltenabstand `--tl-space-lg`; Überschrift `--tl-text-secondary`, vor Chips und Segmenten Abstand `--tl-space-2xs` |
 | Segmente | Rahmen `--tl-border-control`, `--tl-radius-sm`, `--tl-surface-field`; Segment `--tl-size-control` abzüglich 2 × `--tl-border-width-sm`, Innenabstand `--tl-space-control-x`, Text `--tl-text-primary`; auf der Feldfläche eine Stufe vor wie die Knöpfe im Feld: beim Zeigen `--tl-surface-interactive-strong`, beim Drücken `--tl-surface-interactive-active` (12.10.) |
@@ -124,6 +125,7 @@ Klassen:
 | `tl-checkbox--outlined` | dasselbe `input`, angekreuzt oder gemischt ohne Fläche gezeichnet: Haken oder Strich und Rand in der Markenfarbe. Ein Kästchen trägt so zwei Aussagen: die Marke die eine, die Fläche die andere (etwa die Zeile eines Baums, die selbst gewählt ist, und ob ihr ganzer Teilbaum gewählt ist). Nie am Schalter |
 | `tl-radio` | das `input type="radio"` |
 | `tl-choice` | das `label` um `input` und Text — Trefferfläche |
+| `tl-choice--wrap` | dasselbe `label` mit einer Beschriftung, die umbricht (`TLCheckbox` mit `labelContent`, das Kästchen mit Text): das Kästchen steht an der ersten Zeile, ein Lesewert darin bricht um statt mit Ellipse zu enden, auch ein Wort ohne Trennstelle bricht. Aus einer Zeile sieht es aus wie ohne den Modifier. Eine `tl-pill` bleibt einzeilig |
 | `tl-choice-group` | die Gruppe mehrerer `tl-choice`; bei Radios mit `role="radiogroup"` |
 | `tl-segmented` | die Leiste der Segmente, `role="radiogroup"` oder `role="group"` |
 | `tl-segmented__segment` | `button type="button"` je Option |

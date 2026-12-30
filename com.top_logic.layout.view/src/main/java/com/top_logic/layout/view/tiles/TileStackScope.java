@@ -668,6 +668,21 @@ public class TileStackScope {
 	}
 
 	/**
+	 * The handlers of the unsaved changes that stand in the way of
+	 * {@link #replaceFrom(int, List) replacing} the frames from the given position on.
+	 *
+	 * @param position
+	 *        Number of frames of the current path to keep.
+	 * @param frames
+	 *        The frames to put above the kept ones, lowest first.
+	 * @return The handlers of the frames that would be dropped, none while no control displays the
+	 *         stack.
+	 */
+	public List<StateHandler> dirtyHandlers(int position, List<TileFrame> frames) {
+		return _dropCheck == null ? List.of() : _dropCheck.apply(pathFrom(position, frames));
+	}
+
+	/**
 	 * Puts the frame a URL names at the given position of the path, dropping whatever the path held
 	 * from there on - unless the path holds {@link TileFrame#showsSame(TileFrame) that frame} there
 	 * already.

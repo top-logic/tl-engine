@@ -421,7 +421,8 @@ function tooltipOf(spec: Spec, target: Element): Found | null {
 function onPointerOut(e: PointerEvent): void {
   // A lifted finger leaves the element it tapped: that does not end the tooltip of the tap.
   if (isTouch(e)) return;
-  const related = e.relatedTarget as Element | null;
+  // A pointer leaving the window goes to no element; Firefox names the document then.
+  const related = e.relatedTarget instanceof Element ? e.relatedTarget : null;
   if (_suppressed && !(related && _suppressed.contains(related))) _suppressed = null;
   if (related && _hostDiv && _hostDiv.contains(related)) return;
   if (related && findSpec(related)) return;

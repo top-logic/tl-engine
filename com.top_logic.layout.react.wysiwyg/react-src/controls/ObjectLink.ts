@@ -17,7 +17,7 @@ import Link from '@tiptap/extension-link';
 import type { DOMOutputSpec } from '@tiptap/pm/model';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
-import { isCommandKeyHeld } from 'tl-react-bridge';
+import { isCommandKeyHeld, isRepeatedClick } from 'tl-react-bridge';
 
 /** CSS class marking an anchor as a link to an application object. Must match {@code TLObjectLinkUtil#TL_OBJECT}. */
 export const TL_OBJECT = 'tlObject';
@@ -180,7 +180,9 @@ export const FollowObjectLinks = Extension.create<FollowObjectLinksOptions>({
               return false;
             }
             event.preventDefault();
-            options.follow(anchor.getAttribute('href') || '');
+            if (!isRepeatedClick(event)) {
+              options.follow(anchor.getAttribute('href') || '');
+            }
             return true;
           },
         },

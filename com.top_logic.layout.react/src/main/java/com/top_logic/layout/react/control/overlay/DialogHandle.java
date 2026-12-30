@@ -5,6 +5,10 @@
  */
 package com.top_logic.layout.react.control.overlay;
 
+import java.util.List;
+
+import com.top_logic.layout.react.dirty.StateHandler;
+
 /**
  * Handle for closing a specific dialog in the dialog stack.
  *
@@ -48,5 +52,17 @@ public interface DialogHandle {
 	 * @see #setClosable(boolean)
 	 */
 	boolean isClosable();
+
+	/**
+	 * The handlers of the unsaved changes in this dialog.
+	 *
+	 * @return The dirty handlers reported to the channel the dialog was
+	 *         {@link DialogManager#openDialog(boolean, com.top_logic.layout.react.control.ReactControl,
+	 *         com.top_logic.layout.react.dirty.DirtyChannel, DialogResultHandler) opened with}. By
+	 *         default none, for a dialog without such a channel.
+	 */
+	default List<StateHandler> dirtyHandlers() {
+		return List.of();
+	}
 
 }

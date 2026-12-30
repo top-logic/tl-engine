@@ -25,6 +25,7 @@ import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.common.BadgeDisplay;
 import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.react.dirty.DirtyChannel;
+import com.top_logic.layout.react.dirty.StateHandler;
 import com.top_logic.layout.react.routing.RouteChangeListener;
 import com.top_logic.layout.react.routing.RouteManager;
 import com.top_logic.layout.react.routing.RouteMatch;
@@ -851,20 +852,31 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 	 */
 	@Override
 	public void revealChild(String key) {
-		if (!key.equals(_activeItemId) && isWithheld(key)) {
-			throw new TopLogicException(I18NConstants.ERROR_NAVIGATION_NOT_AVAILABLE);
-		}
-		if (!key.equals(_activeItemId)) {
-			NavigationItem currentItem = findNavItem(_activeItemId, _items);
-			if (currentItem != null) {
-				DirtyChannel dirtyChannel = currentItem.getDirtyChannel();
-				if (dirtyChannel != null && dirtyChannel.hasDirtyHandlers()) {
-					throw new ChannelVetoException(dirtyChannel.getDirtyHandlers(), () -> selectItem(key));
-				}
-			}
+		List<StateHandler> dirtyHandlers = dirtyHandlers(key);
+		if (!dirtyHandlers.isEmpty()) {
+			throw new ChannelVetoException(dirtyHandlers, () -> selectItem(key));
 		}
 
 		selectItem(key);
+	}
+
+	/**
+	 * The unsaved changes of the item being left, none for the item displayed already.
+	 *
+	 * @throws TopLogicException
+	 *         With {@link I18NConstants#ERROR_NAVIGATION_NOT_AVAILABLE} for a withheld item.
+	 */
+	@Override
+	public List<StateHandler> dirtyHandlers(String key) {
+		if (key.equals(_activeItemId)) {
+			return List.of();
+		}
+		if (isWithheld(key)) {
+			throw new TopLogicException(I18NConstants.ERROR_NAVIGATION_NOT_AVAILABLE);
+		}
+		NavigationItem currentItem = findNavItem(_activeItemId, _items);
+		DirtyChannel dirtyChannel = currentItem == null ? null : currentItem.getDirtyChannel();
+		return dirtyChannel == null ? List.of() : dirtyChannel.getDirtyHandlers();
 	}
 
 	/**

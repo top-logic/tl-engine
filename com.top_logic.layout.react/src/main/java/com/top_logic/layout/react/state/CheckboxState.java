@@ -98,6 +98,9 @@ public interface CheckboxState extends com.top_logic.layout.react.state.FieldSta
 	/** @see #getDisplay() */
 	String DISPLAY__PROP = "display";
 
+	/** @see #getLabelContent() */
+	String LABEL_CONTENT__PROP = "labelContent";
+
 	/**
 	 * Whether the field has a third state for "no value". The component then shows an unset
 	 * field as indeterminate and cycles through the states on click: checked, unchecked, unset.
@@ -118,6 +121,22 @@ public interface CheckboxState extends com.top_logic.layout.react.state.FieldSta
 	 * @see #getDisplay()
 	 */
 	com.top_logic.layout.react.state.CheckboxState setDisplay(com.top_logic.layout.react.state.CheckboxState.Display value);
+
+	/**
+	 * The content displayed beside the box as its label: a click on it changes the value like a
+	 * click on the box. Absent for a box standing alone.
+	 */
+	com.top_logic.layout.react.state.ChildControl getLabelContent();
+
+	/**
+	 * @see #getLabelContent()
+	 */
+	com.top_logic.layout.react.state.CheckboxState setLabelContent(com.top_logic.layout.react.state.ChildControl value);
+
+	/**
+	 * Checks, whether {@link #getLabelContent()} has a value.
+	 */
+	boolean hasLabelContent();
 
 	@Override
 	com.top_logic.layout.react.state.CheckboxState setValue(Object value);

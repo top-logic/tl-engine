@@ -105,6 +105,18 @@ public class ForwardingReactContext implements ReactContext {
 		return _delegate.getObjectNavigator();
 	}
 
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * Derived from this context instead of its delegate, so that what this context augments stays.
+	 * </p>
+	 */
+	@Override
+	public ReactContext withoutObjectLinks() {
+		return ReactContext.super.withoutObjectLinks();
+	}
+
 	@Override
 	public DisplayClassModel getDisplayClassModel() {
 		return _delegate.getDisplayClassModel();

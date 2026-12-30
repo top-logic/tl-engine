@@ -243,6 +243,25 @@ public class TestPassThroughSteps extends TestCase {
 	}
 
 	/**
+	 * Tests that the wizard names the unsaved changes vetoing the move to a step without moving, and
+	 * none for the step displayed.
+	 */
+	public void testUnsavedChangesInTheWayOfAStep() throws Exception {
+		_currentStep.set("profile");
+		ReactWizardControl wizard = control(_wizards.get(0));
+		UnsavedInput unsaved = new UnsavedInput();
+		_currentStep.addVetoListener(
+			(sender, oldValue, newValue) -> unsaved.isDirty() ? List.of(unsaved) : List.of());
+
+		assertEquals(List.of(unsaved), wizard.dirtyHandlers("role"));
+		assertEquals(List.of(), wizard.dirtyHandlers("profile"));
+		assertEquals("profile", _currentStep.get());
+
+		unsaved.executeDiscard();
+		assertEquals(List.of(), wizard.dirtyHandlers("role"));
+	}
+
+	/**
 	 * Tests that a veto forwarded by a move keeps the rollback of the veto it forwards.
 	 */
 	public void testForwardedVetoKeepsRollback() {

@@ -42,6 +42,7 @@ import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.CommandScope;
 import com.top_logic.layout.view.command.SelectionCommands;
 import com.top_logic.layout.view.element.AdaptiveDetailElement.Config;
+import com.top_logic.layout.view.form.StateHandler;
 import com.top_logic.layout.view.navigation.RevealPath;
 import com.top_logic.layout.view.navigation.RevealRegistry;
 import com.top_logic.model.listen.ObservedObjects;
@@ -483,6 +484,17 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 		} else if (!Config.DETAIL.equals(key)) {
 			throw new IllegalArgumentException("A master-detail element has no side '" + key + "'.");
 		}
+	}
+
+	/**
+	 * The unsaved changes standing in the way of dropping the selection, where returning to the
+	 * selector does so.
+	 */
+	@Override
+	public List<StateHandler> dirtyHandlers(String key) {
+		boolean dropsSelection = Config.SELECTOR.equals(key)
+			&& _displayModel.getDisplayClass() == DisplayClass.COMPACT && _selectionChannel.get() != null;
+		return dropsSelection ? _selectionChannel.dirtyHandlers() : List.of();
 	}
 
 	/**

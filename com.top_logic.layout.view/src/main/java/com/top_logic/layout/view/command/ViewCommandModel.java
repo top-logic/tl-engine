@@ -680,9 +680,13 @@ public class ViewCommandModel implements ChannelCommandModel {
 	}
 
 	/**
-	 * The model of the command where it is declared: this one, or for a model created for a
-	 * {@link CommandReference}, the one of the referenced command.
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * For a model created for a {@link CommandReference}, the one of the referenced command.
+	 * </p>
 	 */
+	@Override
 	public ViewCommandModel getOriginal() {
 		return _original == null ? this : _original;
 	}

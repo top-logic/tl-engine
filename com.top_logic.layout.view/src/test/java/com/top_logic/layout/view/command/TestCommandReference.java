@@ -334,6 +334,40 @@ public class TestCommandReference extends TestCase {
 		assertEquals("The original stays in its toolbar.", List.of("Create"), labels(buttons(view)));
 	}
 
+	/**
+	 * The client recognizes the command at every place offering it, so that it runs once when it is
+	 * activated at two of them.
+	 */
+	public void testPlacesAreOneCommand() throws Exception {
+		ReactControl view = display(panel(
+			command("create", "Create", "", "") + command("reset", "Reset", "", ""),
+			button("<command-ref name='create'/>")
+				+ "<context-menu><commands>"
+				+ "<command-ref name='create' placement='" + CommandPlacement.CONTEXT_MENU.name() + "'/>"
+				+ "</commands><text/></context-menu>"));
+
+		Map<Object, Object> ids = new HashMap<>();
+		for (ReactButtonControl button : buttons(view)) {
+			Object id = state(button).get(ButtonState.COMMAND_ID__PROP);
+			assertNotNull(id);
+			Object other = ids.put(state(button).get(ButtonState.LABEL__PROP), id);
+			assertTrue("One command, one ID.", other == null || other.equals(id));
+		}
+		assertEquals(Set.of("Create", "Reset"), ids.keySet());
+		assertFalse("Another command has another ID.", ids.get("Create").equals(ids.get("Reset")));
+
+		find(view, MenuRegionControl.class).get(0).executeClientCommand(MenuRegionControl.CMD_OPEN_MENU, Map.of());
+		assertEquals(List.of(ids.get("Create")), _menu.stream().map(MenuEntry::commandId).toList());
+	}
+
+	/** Each user and window has a command of its own: the views are built for each of them. */
+	public void testViewsHaveCommandsOfTheirOwn() throws Exception {
+		String content = panel(command("create", "Create", "", ""), "<text/>");
+		Object first = state(buttons(display(content)).get(0)).get(ButtonState.COMMAND_ID__PROP);
+		Object second = state(buttons(display(content)).get(0)).get(ButtonState.COMMAND_ID__PROP);
+		assertFalse(first.equals(second));
+	}
+
 	/** A command without a button of its own is offered in the toolbar of a panel. */
 	public void testPlacementOfHiddenOriginal() throws Exception {
 		List<ReactButtonControl> buttons = buttons(display(panel(

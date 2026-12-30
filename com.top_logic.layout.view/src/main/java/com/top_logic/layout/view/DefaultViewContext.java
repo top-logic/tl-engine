@@ -342,7 +342,7 @@ public class DefaultViewContext implements ViewContext {
 			Collection<String> available = ref.isWindow()
 				? windowChannelNames().stream().map(name -> ChannelRef.window(name).toString()).toList()
 				: _channels.keySet();
-			throw new IllegalArgumentException(
+			throw new UnknownChannelException(
 				"Unknown channel: '" + ref + "'. " + "Available channels: " + available);
 		}
 		return channel;

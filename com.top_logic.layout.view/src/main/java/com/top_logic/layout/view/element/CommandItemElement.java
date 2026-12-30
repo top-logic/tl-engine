@@ -21,6 +21,7 @@ import com.top_logic.layout.basic.ThemeImage;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.react.ReactImages;
+import com.top_logic.layout.react.control.button.CommandIds;
 import com.top_logic.layout.react.control.common.BadgeDisplay;
 import com.top_logic.layout.react.control.sidebar.CommandItem;
 import com.top_logic.layout.react.control.sidebar.SidebarItem;
@@ -119,6 +120,7 @@ public class CommandItemElement implements SidebarItemElement {
 		item.setTooltip(model.getTooltip());
 		item.setBadge(model.getBadge());
 		item.setFileChooser(FileChooserDisplay.of(model));
+		item.setCommandId(CommandIds.idOf(model));
 
 		site.addBinding(sidebar -> {
 			sidebar.addAttachListener(() -> model.attach(context.getModelScope()));

@@ -308,6 +308,9 @@ public interface ButtonState extends com.top_logic.layout.react.state.ControlSta
 	/** @see #getFileChooser() */
 	String FILE_CHOOSER__PROP = "fileChooser";
 
+	/** @see #getCommandId() */
+	String COMMAND_ID__PROP = "commandId";
+
 	/**
 	 * The label of the button.
 	 */
@@ -500,6 +503,18 @@ public interface ButtonState extends com.top_logic.layout.react.state.ControlSta
 	 * Checks, whether {@link #getFileChooser()} has a value.
 	 */
 	boolean hasFileChooser();
+
+	/**
+	 * The ID of the command the button runs, the same at every button and {@link MenuState.Entry menu
+	 * entry} offering that command. While the command is processed, its activation at any of them is
+	 * ignored. Absent for a button without a command of its own.
+	 */
+	String getCommandId();
+
+	/**
+	 * @see #getCommandId()
+	 */
+	com.top_logic.layout.react.state.ButtonState setCommandId(String value);
 
 	@Override
 	com.top_logic.layout.react.state.ButtonState setHidden(boolean value);

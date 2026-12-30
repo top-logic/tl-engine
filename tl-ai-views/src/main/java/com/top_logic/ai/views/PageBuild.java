@@ -30,11 +30,11 @@ import com.top_logic.layout.react.control.overlay.ReactMenuControl.MenuEntry;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
+import com.top_logic.layout.view.UnknownChannelException;
 import com.top_logic.layout.view.ViewBuildObserver;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewElement;
 import com.top_logic.layout.view.ViewLoader;
-import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.WindowChannels;
 import com.top_logic.layout.view.command.CommandScope;
@@ -57,9 +57,6 @@ final class PageBuild implements ViewBuildObserver {
 	/** The place of a problem in a view file, however the file was reached. */
 	private static final Pattern VIEW_LOCATION =
 		Pattern.compile("(" + ViewLoader.VIEW_BASE_PATH + "[^\\s%]+\\.view\\.xml)\\S* line \\d+");
-
-	/** Name of {@link ViewContext#resolveChannel(ChannelRef)}. */
-	private static final String RESOLVE_CHANNEL = "resolveChannel";
 
 	private final CheckedViews.Page _page;
 
@@ -306,18 +303,12 @@ final class PageBuild implements ViewBuildObserver {
 	/** Whether the text of a view is the problem, not the values it is built with. */
 	private static boolean isTextProblem(Throwable problem) {
 		for (Throwable t = problem; t != null; t = t.getCause() == t ? null : t.getCause()) {
-			if (t instanceof ConfigurationError || t instanceof ConfigurationException || isUnknownChannel(t)) {
+			if (t instanceof ConfigurationError || t instanceof ConfigurationException
+				|| t instanceof UnknownChannelException) {
 				return true;
 			}
 		}
 		return false;
-	}
-
-	/** Whether {@link ViewContext#resolveChannel(ChannelRef)} found no such channel. */
-	private static boolean isUnknownChannel(Throwable problem) {
-		StackTraceElement[] trace = problem.getStackTrace();
-		return problem instanceof IllegalArgumentException && trace.length > 0
-			&& RESOLVE_CHANNEL.equals(trace[0].getMethodName());
 	}
 
 	/**

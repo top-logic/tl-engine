@@ -208,6 +208,7 @@ public class ReactFormGroupControl extends ReactCompositeControl {
 	public void toggleCollapsed() {
 		_collapsed = !_collapsed;
 		putState(COLLAPSED, _collapsed);
+		visibleChildrenChanged();
 	}
 
 	/**

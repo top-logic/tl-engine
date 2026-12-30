@@ -275,11 +275,35 @@ public class I18NConstants extends I18NConstantsBase {
 	 * Commit message of an agent tool call: memory saved, the kind of the memory, not its text,
 	 * which is the user's private matter.
 	 *
-	 * @en Memory of kind {0} kept
-	 * @de Erinnerung der Art {0} gespeichert
+	 * @en Memory kept ({0})
+	 * @de Erinnerung gespeichert ({0})
 	 * @see com.top_logic.ai.core.tools.memory.UserMemoryTool#remember
 	 */
 	public static ResKey1 MEMORY_SAVED__KIND;
+
+	/**
+	 * Commit message of an agent tool call: memory saved, whose kind is unknown.
+	 *
+	 * @en Memory kept
+	 * @de Erinnerung gespeichert
+	 */
+	public static ResKey MEMORY_SAVED;
+
+	/**
+	 * Title of the question whether something about the user may be kept.
+	 *
+	 * @en Remember something about you
+	 * @de Etwas über dich merken
+	 */
+	public static ResKey MEMORY_PREVIEW;
+
+	/**
+	 * Label of the text that is kept about the user, on the card that asks for it.
+	 *
+	 * @en What is remembered
+	 * @de Was gemerkt wird
+	 */
+	public static ResKey MEMORY_PREVIEW_TEXT;
 
 	/**
 	 * Commit message of an agent tool call: annotation added.

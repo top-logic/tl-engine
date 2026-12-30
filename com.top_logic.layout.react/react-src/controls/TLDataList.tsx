@@ -1,6 +1,6 @@
 import {
   React, useTLState, useTLCommand, useI18N, usePart, TLChild, rootClassName, ThemeIcon, ICON_ROW_MENU,
-  isInteractiveTarget, VisibleText, isContextMenuKey, stateAttr, useMenuTarget, MENU_TARGET_STATE, REPORTS_CONTEXT_MENU,
+  isInteractiveTarget, VisibleText, visibleString, isContextMenuKey, stateAttr, useMenuTarget, MENU_TARGET_STATE, REPORTS_CONTEXT_MENU,
   useFileDrop, dropItemAt, DROP_MODE_ONTO,
 } from 'tl-react-bridge';
 import type { TLCellProps, DataListStateJson, ChildControlJson, FileDropPlace } from 'tl-react-bridge';
@@ -60,9 +60,14 @@ function groupRows(rows: Row[]): RowGroup[] {
   return order.map((label) => ({ label, rows: groups.get(label)! }));
 }
 
-/** The text of the first line of a row, its name in tooltips and in the name of its trigger. */
+/**
+ * The text of the first line of a row, its name in tooltips and in the name of its trigger, with its
+ * invisible characters named where the line names them.
+ */
 function firstText(row: Row): string {
-  return row.lines?.[0]?.text ?? '';
+  const line = row.lines?.[0];
+  const text = line?.text ?? '';
+  return line?.markInvisible ? visibleString(text) : text;
 }
 
 /**

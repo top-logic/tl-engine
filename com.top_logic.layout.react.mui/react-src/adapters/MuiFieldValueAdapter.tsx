@@ -1,4 +1,4 @@
-import { React, ThemeIcon, VisibleText, opensPage, usePart } from 'tl-react-bridge';
+import { LINK_REL, LINK_TARGET, React, ThemeIcon, VisibleText, opensPage, usePart } from 'tl-react-bridge';
 import type { ColorRole, FieldValuePartProps } from 'tl-react-bridge';
 import Link from '@mui/material/Link';
 import Typography from '@mui/material/Typography';
@@ -29,12 +29,6 @@ const WITH_ICON_SX = { display: 'inline-flex', alignItems: 'center', gap: 0.5 } 
 
 /** What stands between a value and its suffix: a non-breaking space keeps them on one line. */
 const SUFFIX_SEPARATOR = '\u00A0';
-
-/** The browsing context a link to a page opens its address in: a window of its own. */
-const LINK_TARGET = '_blank';
-
-/** The relation of the page opened by a link to the page it is opened from: none. */
-const LINK_REL = 'noopener noreferrer';
 
 /**
  * The value of a color role: the part `Chip` of that role, holding icon and text. The chip is looked

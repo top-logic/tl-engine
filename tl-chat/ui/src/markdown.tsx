@@ -4,7 +4,10 @@ import {
   createPortal,
   firstFocusable,
   getContextPath,
+  LINK_REL,
+  LINK_TARGET,
   markInvisibleText,
+  openOutsideInOwnTab,
   unmarkedText,
   usePart,
   usePopover,
@@ -166,6 +169,9 @@ export function applicationHref(contextPath: string, target: string): string | n
  * reference or to the reference of an archived copy (`/archived-page/<handle>`, `archivedPageHref`),
  * which the model may write as well. Without `dataUrl` both are left as written.
  *
+ * A link that leads out of the application opens in a tab of its own (`openOutsideInOwnTab`); the
+ * filter drops a target the text brings.
+ *
  * Every invisible character of the text is named where it stands, in links and code as well
  * (`markInvisibleText`): one that turns the writing direction would change how the answer reads.
  */
@@ -183,6 +189,7 @@ export function renderMarkdown(text: string, labels: Labels, citations?: Citatio
       const target = node.getAttribute('href') ?? ''
       const href = screenshotHref(dataUrl, target) ?? archivedPageHref(dataUrl, target) ?? applicationHref(getContextPath(), target)
       if (href) node.setAttribute('href', href)
+      openOutsideInOwnTab(node)
     }
     const tooltip = node.getAttribute('title')
     if (tooltip) node.setAttribute('title', visibleString(tooltip))
@@ -953,8 +960,8 @@ export function SourcePopover({
             <a
               className="cite-popover-archive"
               href={archive}
-              target="_blank"
-              rel="noopener noreferrer"
+              target={LINK_TARGET}
+              rel={LINK_REL}
             >
               {labels.archivedCopy(citation.archivedAt ?? '')}
             </a>

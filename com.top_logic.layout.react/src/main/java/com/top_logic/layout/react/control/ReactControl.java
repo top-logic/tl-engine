@@ -525,9 +525,31 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	 * {@link com.top_logic.layout.react.routing.RoutingParticipant participants} below the visible
 	 * children only, and only those take up a route of a URL that is adopted.
 	 * </p>
+	 *
+	 * <p>
+	 * A control that covers or uncovers a child without detaching or attaching it calls
+	 * {@link #visibleChildrenChanged()}.
+	 * </p>
 	 */
 	public List<ReactControl> visibleChildren() {
 		return displayedChildren();
+	}
+
+	/**
+	 * Brings the address of the page in line with the {@link #visibleChildren() visible children},
+	 * after a child that stays attached was covered or uncovered.
+	 *
+	 * @see RouteManager#displayedParticipantsChanged()
+	 */
+	protected final void visibleChildrenChanged() {
+		if (!isAttached()) {
+			// Reported when the participants register.
+			return;
+		}
+		RouteManager routeManager = getReactContext().getRouteManager();
+		if (routeManager != null) {
+			routeManager.displayedParticipantsChanged();
+		}
 	}
 
 	/**

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { React } from 'tl-react-bridge'
 import { createRoot, type Root } from 'react-dom/client'
 import { bundle } from './i18n'
@@ -206,6 +206,43 @@ describe('a link to a page of this application', () => {
   it('completes nothing in an application at the root of its server', () => {
     document.body.dataset.contextPath = ''
     expect(render('[1](view/issues/4)')).toContain('href="view/issues/4"')
+  })
+})
+
+describe('where a link of an answer opens', () => {
+  beforeEach(() => {
+    document.body.dataset.contextPath = '/my-app'
+    window.history.replaceState(null, '', '/my-app/view/issues')
+  })
+
+  afterEach(() => {
+    delete document.body.dataset.contextPath
+    window.history.replaceState(null, '', '/')
+  })
+
+  const link = (href: string) => {
+    const holder = document.createElement('div')
+    holder.innerHTML = render(`[1](${href})`)
+    return holder.querySelector('a')!
+  }
+
+  it('is a tab of its own for another site', () => {
+    expect(link('https://example.com').getAttribute('target')).toBe('_blank')
+    expect(link('https://example.com').getAttribute('rel')).toBe('noopener noreferrer')
+  })
+
+  it('is the window for a page of this application, also without its first slash', () => {
+    expect(link('/my-app/view/issues/4').hasAttribute('target')).toBe(false)
+    expect(link('my-app/view/issues/4').hasAttribute('target')).toBe(false)
+  })
+
+  it('is no empty tab for an e-mail or a call', () => {
+    expect(link('mailto:somebody@example.com').hasAttribute('target')).toBe(false)
+    expect(link('tel:+4970311234').hasAttribute('target')).toBe(false)
+  })
+
+  it('is not what the text says in HTML', () => {
+    expect(render('<a href="/my-app/view/issues" target="_blank">x</a>')).not.toContain('target')
   })
 })
 

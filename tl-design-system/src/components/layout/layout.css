@@ -223,6 +223,12 @@
 }
 .tl-region[hidden] { display: none; }
 
+/* Ein Inset mit Inhalt eigener Größe ist in der Region mindestens so hoch wie Inhalt und Abstand: ans Ende gescrollt
+   steht der Abstand unter der letzten Zeile. Ein füllender Inset bleibt so hoch wie die Region. */
+:is(.tl-region, .tl-region > .tl-deck) > .tl-inset:not(.tl-fill) {
+  min-height: min-content;
+}
+
 /* Füllen (Spec 5d §3): ein Kind mit tl-fill nimmt die Höhe, die sein Behälter in der Hauptachse übrig lässt, und darf
    unter seinen Inhalt schrumpfen, damit es selbst scrollt. Ob ein Kind füllt, entscheidet der Control-Baum (useFill /
    useFillHost der Bridge): ein Behälter mit füllendem Kind füllt seinerseits, bis zur ersten Box, die ohnehin begrenzt

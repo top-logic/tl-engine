@@ -417,10 +417,38 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 * @return A React control for the cell input widget.
 	 */
 	public ReactControl createCellControl(ReactContext context, TLStructuredTypePart part, FieldModel model) {
+		return createCellControl(context, part, model, null);
+	}
+
+	/**
+	 * Creates the input control editing the given attribute in a table cell like
+	 * {@link #createCellControl(ReactContext, TLStructuredTypePart, FieldModel)}, with the column
+	 * deciding which control that is.
+	 *
+	 * @param control
+	 *        The control the column asks for, see {@link #controlOf(AnnotationLookup)}, or
+	 *        {@code null} to let the model decide.
+	 */
+	public ReactControl createCellControl(ReactContext context, TLStructuredTypePart part, FieldModel model,
+			PolymorphicConfiguration<? extends ReactFieldControlProvider> control) {
+		ReactFieldControlProvider cellControl = instance(control);
 		// The description names the object of the row as owner: the dialog of a compact cell edits a
 		// copy of the value, which knows nothing of the row.
-		FieldSpec field = cellSpec(fieldSpec(part, model));
-		return createFieldControl(context, part, field, model, null);
+		FieldSpec field = cellSpec(fieldSpec(part, part, part.isMultiple(), model, cellControl));
+		return createFieldControl(context, part, field, model, cellControl);
+	}
+
+	/**
+	 * The control the {@link TLInputControl} annotation among the given ones names, {@code null} for
+	 * none.
+	 *
+	 * @param annotations
+	 *        The annotations of a column or of a value, may be {@code null}.
+	 */
+	public static PolymorphicConfiguration<? extends ReactFieldControlProvider> controlOf(
+			AnnotationLookup annotations) {
+		TLInputControl annotation = annotations == null ? null : annotations.getAnnotation(TLInputControl.class);
+		return annotation == null ? null : annotation.getImpl();
 	}
 
 	/**
@@ -748,13 +776,6 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	private static ReactControl createControl(ReactContext context, FieldSpec field, FieldModel model,
 			ReactFieldControlProvider provider) {
 		return FieldControlRegistry.getInstance().createControl(context, field, model, provider);
-	}
-
-	/**
-	 * Describes the given attribute for the control that edits it.
-	 */
-	private FieldSpec fieldSpec(TLStructuredTypePart part, FieldModel model) {
-		return fieldSpec(part, part.isMultiple(), model);
 	}
 
 	/**
@@ -1377,7 +1398,7 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 		if (ColumnProviderService.hasUnreadable(value)) {
 			return unreadableControl(context, value);
 		}
-		AbstractFieldModel model = displayModel(part, part.isMultiple(), value);
+		AbstractFieldModel model = displayModel(part, part.isMultiple(), value, null);
 		return createFieldControl(context, part, fieldSpec(part, part.isMultiple(), model), model, null);
 	}
 
@@ -1467,20 +1488,21 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 		TLStructuredTypePart part = columnType.part();
 		boolean multiple = columnType.multiple();
 		if (part != null) {
+			ReactFieldControlProvider control = instance(controlOf(columnType.annotations()));
 			TLAttributeView attributeView = AttributeViewEditing.attributeView(columnType.annotations());
 			if (owner instanceof TLObject object && attributeView != null) {
 				// The view of the attribute displays the object holding the value, in a dialog.
 				return AttributeViewEditing.createDisplayControl(context, part, columnType.annotations(), multiple,
 					attributeView, object, value);
 			}
-			if (displaysPartsAsSelection(part)) {
+			if (displaysPartsAsSelection(part, control)) {
 				// The parts of a composition are viewed in a dialog, with their own attributes.
 				return CompositionEditing.createDisplayControl(context, part, value);
 			}
-			AbstractFieldModel model = displayModel(part, multiple, value);
-			FieldSpec field = ownedBy(cellSpec(fieldSpec(part, columnType.annotations(), multiple, model)),
-				columnType, owner);
-			return createFieldControl(context, part, field, model, null);
+			AbstractFieldModel model = displayModel(part, multiple, value, control);
+			FieldSpec field =
+				ownedBy(cellSpec(fieldSpec(part, columnType.annotations(), multiple, model, control)), columnType, owner);
+			return createFieldControl(context, part, field, model, control);
 		}
 		TLType type = columnType.type();
 		if (type == null) {
@@ -1489,7 +1511,7 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 		AbstractFieldModel model = displayModel(type, multiple, value);
 		FieldSpec field =
 			ownedBy(cellSpec(fieldSpec(type, columnType.annotations(), null, multiple, model)), columnType, owner);
-		return createFieldControl(context, type, field, model);
+		return createFieldControl(context, type, columnType.annotations(), field, model, null);
 	}
 
 	/**
@@ -1522,10 +1544,11 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 		if (ColumnProviderService.hasUnreadable(value)) {
 			return ColumnProviderService.label(value);
 		}
-		AbstractFieldModel model = displayModel(part, multiple, value);
-		FieldSpec field = ownedBy(cellSpec(fieldSpec(part, annotations, multiple, model)), annotations,
+		ReactFieldControlProvider control = instance(controlOf(annotations));
+		AbstractFieldModel model = displayModel(part, multiple, value, control);
+		FieldSpec field = ownedBy(cellSpec(fieldSpec(part, annotations, multiple, model, control)), annotations,
 			part.getType(), owner);
-		ReactFieldControlProvider provider = resolveProvider(part.getType(), part, field, model, null);
+		ReactFieldControlProvider provider = resolveProvider(part.getType(), part, field, model, control);
 		return FieldControlRegistry.previewText(field, provider, value);
 	}
 
@@ -1594,18 +1617,25 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 * @param multiple
 	 *        Whether the field holds a collection of the attribute's values rather than a single
 	 *        one.
+	 * @param control
+	 *        The control the display names, {@code null} for none.
 	 */
-	private AbstractFieldModel displayModel(TLStructuredTypePart part, boolean multiple, Object value) {
-		boolean select = selectOptionSource(part, null) != null || displaysPartsAsSelection(part);
+	private AbstractFieldModel displayModel(TLStructuredTypePart part, boolean multiple, Object value,
+			ReactFieldControlProvider control) {
+		boolean select = selectOptionSource(part, control) != null || displaysPartsAsSelection(part, control);
 		return displayModel(select, multiple, value);
 	}
 
 	/**
 	 * Whether the given attribute is a composition whose parts are displayed as objects, by their
 	 * labels and icons, rather than by a control annotated at the composition itself.
+	 *
+	 * @param control
+	 *        The control the display names, {@code null} for none.
 	 */
-	private boolean displaysPartsAsSelection(TLStructuredTypePart part) {
+	private boolean displaysPartsAsSelection(TLStructuredTypePart part, ReactFieldControlProvider control) {
 		return AttributeOptions.isComposition(part)
+			&& control == null
 			&& part.getAnnotation(TLInputControl.class) == null
 			&& isSelectType(part.getType(), shapeOf(part));
 	}
@@ -1929,20 +1959,22 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 		if (part.isOrdered()) {
 			return null;
 		}
-		if (part.getAnnotation(TLInputControl.class) == null
+		PolymorphicConfiguration<? extends ReactFieldControlProvider> control = controlOf(columnType.annotations());
+		if (control == null
 			&& (part.getType() instanceof TLPrimitive || AttributeOptions.isComposition(part))) {
 			// Without a control of their own, neither the values of a primitive type nor the parts of
 			// a composition are arranged by the control configured for their type.
 			return AttributeOptions.valueOrderFor(part);
 		}
-		return getInstance().controlOrder(part);
+		FieldControlService service = getInstance();
+		return service.controlOrder(part, service.instance(control));
 	}
 
 	/** The order the control displaying the given attribute in a cell shows its values in. */
-	private Comparator<?> controlOrder(TLStructuredTypePart part) {
-		Comparator<?> order = valueOrder(part, null);
-		if (configuredProvider(part, null) instanceof SelectControlProvider select) {
-			return select.valueOrder(order, optionOrder(part, null), optionLabels(part, null));
+	private Comparator<?> controlOrder(TLStructuredTypePart part, ReactFieldControlProvider control) {
+		Comparator<?> order = valueOrder(part, control);
+		if (configuredProvider(part, control) instanceof SelectControlProvider select) {
+			return select.valueOrder(order, optionOrder(part, control), optionLabels(part, control));
 		}
 		return order;
 	}

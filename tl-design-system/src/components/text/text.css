@@ -24,8 +24,12 @@
 
 /* Ein unsichtbares Zeichen, das dort beim Namen genannt wird (U+202E), wo es steht (VisibleText): auf
    der Fläche einer neutralen Pill mit Linie, damit es nicht für Text des Werts gehalten wird, und isoliert,
-   damit es die Schreibrichtung nicht beeinflusst. */
+   damit es die Schreibrichtung nicht beeinflusst. Ein Kasten in der Zeile: Eine Ellipse lässt ihn ganz
+   stehen oder ganz weg und schneidet den Namen nicht durch. */
 .tl-invisible-character {
+  display: inline-block;
+  margin-block: calc(-1 * var(--tl-border-width-sm));
+  white-space: nowrap;
   padding: 0 var(--tl-space-2xs);
   border: var(--tl-border-width-sm) solid var(--tl-border-control);
   border-radius: var(--tl-radius-sm);
@@ -33,6 +37,7 @@
   color: var(--tl-text-primary);
   unicode-bidi: isolate;
 }
+.tl-invisible-character[hidden] { display: none; }
 
 /* Eine Zeile, die mit Ellipse endet: als Block, sonst schneidet ein Inline-Element nicht ab. Den vollen
    Text als Tooltip bietet der Tooltip-Host der Engine von selbst an (text-overflow: ellipsis, master

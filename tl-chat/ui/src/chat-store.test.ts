@@ -33,6 +33,9 @@ import {
   CMD_EDIT_SEND,
   CMD_REGENERATE,
   CMD_RESPOND,
+  CMD_SIGN_IN,
+  CMD_START_SIGN_IN,
+  STATUS_IGNORED,
   CMD_REMOVE_ATTACHMENT,
   CMD_SEND,
   CMD_SET_DRAFT,
@@ -4775,6 +4778,70 @@ describe('the auto-approve switch', () => {
 
     expect(openApprovals(store)).toEqual(['every'])
     expect(responses().map((args) => args.requestId)).toEqual(['other'])
+    release()
+  })
+
+  /** A control answering the given status to an answer of a card. */
+  const answering = (status: string): ChatCommand => {
+    const plain = control()
+    return async (name, args, options) => {
+      const reply = await plain(name, args, options)
+      return name === CMD_RESPOND || name === CMD_SIGN_IN || name === CMD_START_SIGN_IN
+        ? { success: true, [FIELD_STATUS]: status }
+        : reply
+    }
+  }
+
+  /** Shows a chat whose run waits for a card, which has been answered elsewhere since. */
+  const staleCard = async (status: string) => {
+    storedMode = 'MANUAL'
+    runStateFrame = () => ({ sessionId: 's1', processing: true })
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, answering(status), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+    await show(store, 's1')
+    streams[0].emit('approval_required', { approvalRequestId: 'late', toolName: 'editText', argsJson: '{}' })
+    expect(openApprovals(store)).toEqual(['late'])
+    expect(store.getState().busy).toBe(true)
+    runStateFrame = () => ({ sessionId: 's1', processing: false })
+    return { store, release }
+  }
+
+  it('reads the conversation again when nothing waits for the answer of a card any more', async () => {
+    const { store, release } = await staleCard(STATUS_IGNORED)
+
+    await store.actions.respond({ requestId: 'late', response: 'APPROVED' })
+    await settle()
+
+    expect(openApprovals(store)).toEqual([])
+    expect(store.getState().busy).toBe(false)
+    release()
+  })
+
+  it('reads the conversation again when nothing waits for a sign-in any more', async () => {
+    for (const ask of [
+      (store: ReturnType<typeof chatStore>) => store.actions.signIn('late', 'token'),
+      (store: ReturnType<typeof chatStore>) => store.actions.startSignIn('late'),
+    ]) {
+      const { store, release } = await staleCard(STATUS_IGNORED)
+      await ask(store)
+      await settle()
+      expect(store.getState().busy).toBe(false)
+      release()
+      streams = []
+    }
+  })
+
+  it('leaves the conversation as it is when the run took the answer', async () => {
+    const { store, release } = await staleCard(STATUS_OK)
+    const before = requested.length
+
+    await store.actions.respond({ requestId: 'late', response: 'APPROVED' })
+    await settle()
+
+    expect(requested.length).toBe(before)
+    expect(store.getState().busy).toBe(true)
     release()
   })
 

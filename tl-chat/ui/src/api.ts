@@ -920,11 +920,13 @@ export interface InteractionAnswer {
 
 /**
  * Answers an approval or a question a run of the account waits for, whichever window started it.
- * An answer nothing waits for any more is no failure.
+ * An answer nothing waits for any more is no failure: the request was answered in another place, or
+ * its run has ended.
  *
+ * @returns whether a run took the answer.
  * @throws when the answer did not reach the server.
  */
-export async function respond(command: ChatCommand, answer: InteractionAnswer): Promise<void> {
+export async function respond(command: ChatCommand, answer: InteractionAnswer): Promise<boolean> {
   const reply = await command(CMD_RESPOND, {
     [ARG_REQUEST_ID]: answer.requestId,
     [ARG_RESPONSE]: answer.response,
@@ -933,6 +935,7 @@ export async function respond(command: ChatCommand, answer: InteractionAnswer): 
   })
   const status = statusOf(reply)
   if (status !== STATUS_OK && status !== STATUS_IGNORED) throw new Error('respond failed')
+  return status === STATUS_OK
 }
 
 /**

@@ -83,8 +83,13 @@ describe('a card taller than the chat', () => {
     for (const selector of ['.composer-surface', '.composer-foot', '.composer-notice', '.composer-chips', '.prompt-card-head', '.thread-bar']) {
       expect(rule(selector), selector).toMatch(/flex:\s*none/)
     }
-    // The conversation gives way to the card, down to its title bar.
-    expect(rule('.thread-shell')).toMatch(/min-height:\s*2\.75rem/)
+    // The conversation gives way to the card down to its title bar, which may be higher than its least
+    // height: the transcript asks for no height, so the bar is what is left of the content.
+    expect(rule('.thread-shell')).toMatch(/min-height:\s*auto/)
+    expect(rule('.thread-shell')).not.toMatch(/overflow/)
+    expect(rule('.thread-room')).toMatch(/(^|[;\s])height:\s*0/)
+    expect(rule('.thread-room')).toMatch(/flex:\s*1 1 auto/)
+    expect(rule('.stage.is-empty .thread-room')).toMatch(/height:\s*auto/)
   })
 
   it('shows a text in full: only the content of the card scrolls', () => {

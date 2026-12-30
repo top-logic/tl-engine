@@ -81,6 +81,18 @@ declare module 'tl-react-bridge' {
    * page or to a file, one that opens a window or a tab, and one already handled.
    */
   export function followedPageLink(event: MouseEvent): string | null
+  /** The value the tab keeps under the key, `null` where there is none, `undefined` without storage. */
+  export function readTabStorage(key: string): string | null | undefined
+  /** Keeps the value in the tab, for the pages loaded after this one. */
+  export function writeTabStorage(key: string, value: string): void
+  /** Forgets the value the tab keeps under the key. */
+  export function removeTabStorage(key: string): void
+  /** Lets a link of a text that leads out of the application open in a tab of its own. */
+  export function openOutsideInOwnTab(link: Element): void
+  /** The browsing context of a link that opens in a window or a tab of its own. */
+  export const LINK_TARGET: string
+  /** The relation of a page opened by such a link to the page it is opened from. */
+  export const LINK_REL: string
 
   /**
    * Whether the key belongs to an input method composition (for example for Japanese), including the

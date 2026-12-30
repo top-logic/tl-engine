@@ -166,7 +166,6 @@ function NotDelivered({ failed, labels }: { failed: boolean; labels: Labels }) {
 function OverlayCard({
   kind,
   title,
-  titleTooltip,
   countdown,
   labels,
   children,
@@ -175,7 +174,6 @@ function OverlayCard({
 }: {
   kind: string
   title: React.ReactNode
-  titleTooltip?: string
   countdown: React.ReactNode
   labels: Labels
   children: React.ReactNode
@@ -202,9 +200,7 @@ function OverlayCard({
       {open ? (
         <div id={bodyId} className="prompt-card-panel">
           <div ref={scrollArea} className="prompt-card-content tl-scroll-area">
-            <h3 className="prompt-card-title" title={titleTooltip}>
-              {title}
-            </h3>
+            <h3 className="prompt-card-title">{title}</h3>
             {children}
           </div>
           {problem}
@@ -449,6 +445,13 @@ function ApprovalPreviewBlock({ preview, labels }: { preview: ApprovalPreview; l
   )
 }
 
+/**
+ * The question whether a call may run.
+ *
+ * Its heading says what the call does: the title the tool gives it, otherwise the change it announces,
+ * otherwise the kind of its effect. The name of the tool is an identifier made for the model, so it
+ * stands beside the arguments, as code, and never in the heading.
+ */
 function ApprovalCard({
   item,
   onRespond,
@@ -464,6 +467,23 @@ function ApprovalCard({
   const left = useTimeLeft(item)
   const expired = left !== null && left <= 0
   const { failed, answer } = useAnswer(onRespond)
+  const title = item.preview?.title
+  const change = approvalChange(item, labels)
+  const reason = approvalReason(item, labels)
+  /* What the heading says is not said again below it. */
+  const changeLine = title && change ? (
+    <p className="prompt-card-body">
+      <VisibleText text={change} />
+    </p>
+  ) : null
+  const reasonLine = title || change ? (
+    <p className={change ? 'prompt-card-reason' : 'prompt-card-body'}>{reason}</p>
+  ) : null
+  const toolLine = item.toolName ? (
+    <p className="prompt-card-reason">
+      {labels.tool}: <ToolId id={item.toolName} />
+    </p>
+  ) : null
   const send = (response: 'APPROVED' | 'APPROVED_FOR_SESSION' | 'REJECTED') =>
     void answer({ requestId: item.approvalRequestId, response }, () =>
       dispatch({ type: 'RESOLVE_APPROVAL', approvalRequestId: item.approvalRequestId, outcome: response }),
@@ -471,14 +491,7 @@ function ApprovalCard({
   return (
     <OverlayCard
       kind={labels.approval}
-      title={
-        item.preview?.title ? (
-          <VisibleText text={item.preview.title} />
-        ) : item.toolName ? (
-          <ToolId id={item.toolName} />
-        ) : null
-      }
-      titleTooltip={item.toolName}
+      title={<VisibleText text={title || change || reason} />}
       labels={labels}
       countdown={<Countdown left={left} labels={labels} />}
       problem={<NotDelivered failed={failed} labels={labels} />}
@@ -520,54 +533,50 @@ function ApprovalCard({
       <AskedBy asker={item.askedBy} labels={labels} />
       {item.confirmEveryCall ? (
         <>
-          <PlannedChange item={item} labels={labels} />
-          <p className={item.summary ? 'prompt-card-reason' : 'prompt-card-body'}>{approvalReason(item, labels)}</p>
+          {changeLine}
+          {reasonLine}
           {item.preview ? (
             <>
               <ApprovalPreviewBlock preview={item.preview} labels={labels} />
               {/* The preview says what is sent; the arguments are what the model wrote for it. */}
               <details className="prompt-card-details">
                 <summary>{labels.approvalDetails}</summary>
+                {toolLine}
                 <ToolArguments args={item.argsJson} labels={labels} whole />
               </details>
             </>
           ) : (
-            <ToolArguments args={item.argsJson} labels={labels} whole />
+            <>
+              {toolLine}
+              <ToolArguments args={item.argsJson} labels={labels} whole />
+            </>
           )}
         </>
       ) : item.summary ? (
         <>
-          <PlannedChange item={item} labels={labels} />
+          {changeLine}
           {item.preview ? <ApprovalPreviewBlock preview={item.preview} labels={labels} /> : null}
           {/* The arguments name objects by their ids, which the summary has already named. */}
           <details className="prompt-card-details">
             <summary>{labels.approvalDetails}</summary>
-            <p className="prompt-card-reason">{approvalReason(item, labels)}</p>
+            {reasonLine}
+            {toolLine}
             <ToolArguments args={item.argsJson} labels={labels} />
           </details>
         </>
       ) : (
         <>
-          <p className="prompt-card-body">{approvalReason(item, labels)}</p>
+          {reasonLine}
+          {toolLine}
           {item.preview ? <ApprovalPreviewBlock preview={item.preview} labels={labels} /> : null}
           <ToolArguments args={item.argsJson} labels={labels} />
         </>
       )}
       {item.toolName && !item.confirmEveryCall ? (
-        <p className="prompt-card-note">{labels.allowThisChatHint(<ToolId id={item.toolName} />)}</p>
+        <p className="prompt-card-note">{labels.allowThisChatHint}</p>
       ) : null}
     </OverlayCard>
   )
-}
-
-/** The line that says what the call changes, which quotes texts of the call; nothing for a call that does not say it. */
-function PlannedChange({ item, labels }: { item: ApprovalRequest; labels: Labels }) {
-  const change = approvalChange(item, labels)
-  return change ? (
-    <p className="prompt-card-body">
-      <VisibleText text={change} />
-    </p>
-  ) : null
 }
 
 /**

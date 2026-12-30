@@ -336,6 +336,30 @@ public final class RouteManager {
 	}
 
 	/**
+	 * Reports the URL the display composes after registered participants entered or left what the
+	 * user sees.
+	 *
+	 * <p>
+	 * A control may cover content it keeps attached - a form shows a message in place of its fields
+	 * while it has no object. The participants in it stay registered, but they contribute only while
+	 * they are {@link #setDisplayedParticipants(Supplier) displayed}. Like a participant that
+	 * {@link #register(RoutingParticipant) registers}, one that is uncovered completes the address bar
+	 * as a replacement rather than a history entry.
+	 * </p>
+	 *
+	 * <p>
+	 * While a URL is adopted, nothing is reported: {@link #finishAdoption()} reports the URL the
+	 * display arrives at.
+	 * </p>
+	 */
+	public void displayedParticipantsChanged() {
+		if (_adopting) {
+			return;
+		}
+		notifyUrlChange(true);
+	}
+
+	/**
 	 * Installs the source of the participants the display currently contains, in display order.
 	 *
 	 * <p>

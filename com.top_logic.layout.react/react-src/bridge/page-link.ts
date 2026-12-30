@@ -1,8 +1,10 @@
 /**
- * Links in the content of the page that lead to another page of the application: a link of a text,
- * which the browser follows by loading the address, not by a command.
+ * Links in the content of the page: a link of a text, which the browser follows by loading the
+ * address, not by a command. One that leads to a page of the application replaces the page
+ * displayed, any other opens beside the application.
  */
 
+import { LINK_REL, LINK_TARGET, opensPage } from './address';
 import { getApiBase, getContextPath, getViewBasePath } from './page-context';
 
 /** Whether the path is that of a page of the application: its start address, or one of its views. */
@@ -37,10 +39,47 @@ export function followedPageLink(event: MouseEvent): string | null {
   } catch {
     return null;
   }
-  const page = window.location;
-  if (address.origin !== page.origin || !isPagePath(address.pathname)) {
+  if (address.origin !== window.location.origin || !isPagePath(address.pathname)) {
     return null;
   }
-  const withinPage = address.href.includes('#') && address.pathname === page.pathname && address.search === page.search;
-  return withinPage ? null : address.href;
+  return isWithinPage(address) ? null : address.href;
+}
+
+/** Whether the address is a place within the page displayed. */
+function isWithinPage(address: URL): boolean {
+  const page = window.location;
+  return address.origin === page.origin && address.pathname === page.pathname && address.search === page.search
+    && address.href.includes('#');
+}
+
+/** Attribute of a link whose target the server follows (`ReactHtmlControl.LINK_ATTRIBUTE`). */
+const SERVER_LINK_ATTRIBUTE = 'data-tl-link';
+
+/**
+ * Lets a link of a text open its address in a tab of its own where following it would replace the
+ * application: with a page of another site, a file or data. A link to a page of the application, to a
+ * place within the page displayed, or to another program (an e-mail to write, a number to call)
+ * stays as it is, and so does one that says itself where it opens.
+ */
+export function openOutsideInOwnTab(link: Element): void {
+  const href = link.getAttribute('href');
+  if (href === null || link.hasAttribute('target') || link.hasAttribute('download')
+      || link.hasAttribute(SERVER_LINK_ATTRIBUTE) || !opensPage(href)) {
+    return;
+  }
+  const address = new URL(href, document.baseURI);
+  if (isWithinPage(address) || (address.origin === window.location.origin && isPagePath(address.pathname))) {
+    return;
+  }
+  link.setAttribute('target', LINK_TARGET);
+  link.setAttribute('rel', LINK_REL);
+}
+
+/** The given markup with its links treated as {@link openOutsideInOwnTab} does. */
+export function outsideLinksInOwnTab(html: string): string {
+  if (!/<a\s/i.test(html)) return html;
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  template.content.querySelectorAll('a[href]').forEach(openOutsideInOwnTab);
+  return template.innerHTML;
 }

@@ -27,7 +27,9 @@ import {
 // The resize gesture, the display class, the size of the browser window and the writing direction are the bridge's own: a test drags the
 // dock's edges and sees the size the engine's windows would take. None of them touches the page while it is loaded.
 export { useResizeGesture } from '../../../com.top_logic.layout.react/react-src/bridge/resize-gesture'
-export { followedPageLink } from '../../../com.top_logic.layout.react/react-src/bridge/page-link'
+export { followedPageLink, openOutsideInOwnTab } from '../../../com.top_logic.layout.react/react-src/bridge/page-link'
+export { readTabStorage, removeTabStorage, writeTabStorage } from '../../../com.top_logic.layout.react/react-src/bridge/tab-storage'
+export { LINK_REL, LINK_TARGET } from '../../../com.top_logic.layout.react/react-src/bridge/address'
 export { useScrollArea } from '../../../com.top_logic.layout.react/react-src/bridge/scroll-area'
 export { useDisplayClass } from '../../../com.top_logic.layout.react/react-src/bridge/display-class'
 export { useViewportSize, viewportLength } from '../../../com.top_logic.layout.react/react-src/bridge/viewport-size'

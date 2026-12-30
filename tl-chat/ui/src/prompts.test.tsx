@@ -87,7 +87,7 @@ describe('the approval card', () => {
     const html = card(approval({ argsJson: '{"id":"GenericObject:4711"}', summary: 'Löscht den Beleg "RE-42".' }))
     const details = html.indexOf('<details class="prompt-card-details">')
     expect(html.indexOf('Löscht den Beleg &quot;RE-42&quot;.')).toBeGreaterThan(-1)
-    expect(html).toContain('<p class="prompt-card-body">Geplant: Löscht')
+    expect(html).toContain('<h3 class="prompt-card-title">Geplant: Löscht')
     expect(html.indexOf('Löscht den Beleg &quot;RE-42&quot;.')).toBeLessThan(details)
     expect(html.indexOf('GenericObject:4711')).toBeGreaterThan(details)
     expect(html.indexOf('Ändert gemeinsame Anwendungsdaten.')).toBeGreaterThan(details)
@@ -162,24 +162,50 @@ describe('the approval card', () => {
   it('says which tool approving for the chat will cover', () => {
     const html = card(approval())
     expect(html).toContain('jeden weiteren Aufruf')
-    expect(html).toContain('<code class="tool-id">notes.recordStatement</code>')
   })
 
   /*
    * #550: the tool is named by its technical id, set as code - never by an English phrase made up
-   * from it ("Edit text"), which the German card showed as if it were German.
+   * from it ("Edit text"), which the German card showed as if it were German. The id is for whoever
+   * looks into the arguments: neither the heading nor the scope sentence shows it.
    */
-  it('names the tool by its id, as code, in the title and in the scope sentence', () => {
+  it('names the tool by its id, as code, beside the arguments only', () => {
+    for (const language of ['de', 'en'] as const) {
+      for (const over of [
+        {},
+        { confirmEveryCall: true },
+        { summary: 'x' },
+        { confirmEveryCall: true, preview: { title: '', fields: [], files: [] } },
+      ]) {
+        const root = document.createElement('div')
+        root.innerHTML = card(approval({ toolName: 'editText', ...over }), language)
+        const names = [...root.querySelectorAll('code.tool-id')]
+        expect(names.map((name) => name.textContent)).toEqual(['editText'])
+        expect(names[0].parentElement!.textContent).toBe('Tool: editText')
+        expect(names[0].closest('.prompt-card-title, .prompt-card-note')).toBeNull()
+        expect(root.innerHTML.split('editText')).toHaveLength(2)
+        expect(root.textContent).not.toContain('Edit text')
+      }
+    }
+  })
+
+  /** Without a title and without a summary, the heading says what kind of effect the call has. */
+  it('is headed by the kind of its effect where the call does not say what it does', () => {
     for (const language of ['de', 'en'] as const) {
       const root = document.createElement('div')
-      root.innerHTML = card(approval({ toolName: 'editText' }), language)
-      const title = root.querySelector('.prompt-card-title')!
-      expect(title.getAttribute('title')).toBe('editText')
-      expect(title.querySelector('code.tool-id')?.textContent).toBe('editText')
-      expect(title.textContent).toBe('editText')
-      const note = root.querySelector('.prompt-card-note')!
-      expect(note.querySelector('code.tool-id')?.textContent).toBe('editText')
-      expect(root.textContent).not.toContain('Edit text')
+      root.innerHTML = card(approval({ toolMode: 'EXTERNAL' }), language)
+      const reason = bundle(language).approvalExternal
+      expect(root.querySelector('.prompt-card-title')!.textContent).toBe(reason)
+      expect(root.textContent!.split(reason)).toHaveLength(2)
+    }
+  })
+
+  it('is headed by the planned change, and says it once', () => {
+    for (const over of [{}, { confirmEveryCall: true }]) {
+      const root = document.createElement('div')
+      root.innerHTML = card(approval({ summary: 'Rechnung 7 angelegt', ...over }))
+      expect(root.querySelector('.prompt-card-title')!.textContent).toBe('Geplant: Rechnung 7 angelegt')
+      expect(root.textContent!.split('Rechnung 7 angelegt')).toHaveLength(2)
     }
   })
 
@@ -190,10 +216,10 @@ describe('the approval card', () => {
       return root.querySelector('.prompt-card-note')!.textContent
     }
     expect(note('de')).toBe(
-      'Gilt in diesem Chat für jeden weiteren Aufruf des Tools editText - für kein anderes Tool dieser Runde.',
+      'Gilt in diesem Chat für jeden weiteren Aufruf dieses Tools - für kein anderes Tool dieser Runde.',
     )
     expect(note('en')).toBe(
-      'Covers every further call of the tool editText in this chat - no other tool of this turn.',
+      'Covers every further call of this tool in this chat - no other tool of this turn.',
     )
   })
 
@@ -276,13 +302,6 @@ describe('the approval card', () => {
     const heading = titled.querySelector('.prompt-card-title')!
     expect(heading.textContent).toBe('Issue anlegen')
     expect(heading.querySelector('.tool-id')).toBeNull()
-    expect(heading.getAttribute('title')).toBe('createIssue')
-
-    const untitled = document.createElement('div')
-    untitled.innerHTML = card(
-      approval({ toolName: 'createIssue', preview: { title: '', fields: [], files: [] } }),
-    )
-    expect(untitled.querySelector('.prompt-card-title .tool-id')!.textContent).toBe('createIssue')
   })
 
   /** The line that says what is planned holds a text of the model, too: a character must not turn the sentence. */

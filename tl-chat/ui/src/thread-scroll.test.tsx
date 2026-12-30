@@ -9,6 +9,7 @@ import {
 } from '../../../com.top_logic.layout.react/react-src/bridge/resize-observer-testing'
 import { Thread } from './thread'
 import { bundle } from './i18n'
+import { resetReadingPositions } from './reading-position'
 import type { ChatMessage } from './types'
 import { buttonName } from '../test/buttons'
 
@@ -24,6 +25,8 @@ let root: Root
 let container: HTMLElement
 
 beforeEach(() => {
+  window.sessionStorage.clear()
+  resetReadingPositions()
   roomHeight = VISIBLE
   vi.stubGlobal('ResizeObserver', FakeResizeObserver)
   vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(() => Math.max(contentHeight, roomHeight))
@@ -152,6 +155,7 @@ describe('the button to the latest message', () => {
 
   it('comes when the content grows below who reads, without an answer', () => {
     show('long', 2000)
+    scroller().firstElementChild!.dispatchEvent(new Event('pointerdown', { bubbles: true }))
     contentHeight = 2400
     flushSync(() => reportResize(container.querySelector<HTMLElement>('.thread-column')!))
     expect(offersJump()).toBe(true)
@@ -181,11 +185,109 @@ describe('the button to the latest message', () => {
     expect(scroller().scrollTop).toBe(0)
   })
 
+  /*
+   * What stands below an answer comes in after the messages, and a line over the composer may take room
+   * at the same moment: the end of a conversation just opened stays in view all the same.
+   */
+  it('keeps the end of a conversation just opened, whatever comes in after its messages', async () => {
+    show('long', 2000)
+    contentHeight = 2045
+    // The browser reports the scroll to the end only now.
+    scroller().dispatchEvent(new Event('scroll'))
+    roomHeight = VISIBLE - 24
+    flushSync(() => {
+      reportResize(scroller())
+      reportResize(container.querySelector<HTMLElement>('.thread-column')!)
+    })
+
+    expect(scroller().scrollTop).toBe(2045 - (VISIBLE - 24))
+    expect(offersJump()).toBe(false)
+  })
+
   it('opens another long conversation at its end', async () => {
     show('long', 2000)
     await scrollToTop()
     show('other', 3000)
     expect(offersJump()).toBe(false)
     expect(scroller().scrollTop).toBe(2500)
+  })
+})
+
+describe('the position in a conversation', () => {
+  /** Leaves the page and loads the next one, whose thread is not displayed yet. */
+  function loadNextPage(): void {
+    window.dispatchEvent(new Event('pagehide'))
+    flushSync(() => root.unmount())
+    resetReadingPositions()
+    root = createRoot(container)
+    roomHeight = 0
+  }
+
+  /** Displays the thread, as opening the dock does. */
+  function open(conversationId: string, height: number): void {
+    roomHeight = VISIBLE
+    show(conversationId, height)
+  }
+
+  it('is the one the page before was left at', async () => {
+    show('chat', 2000)
+    await scrollToTop()
+    scroller().scrollTop = 700
+    scroller().dispatchEvent(new Event('scroll'))
+
+    loadNextPage()
+    show('chat', 0)
+    open('chat', 2000)
+
+    expect(scroller().scrollTop).toBe(700)
+    expect(offersJump()).toBe(true)
+  })
+
+  it('is not lost when the dock closes before the page is left', async () => {
+    show('chat', 2000)
+    await scrollToTop()
+    scroller().scrollTop = 700
+    scroller().dispatchEvent(new Event('scroll'))
+    roomHeight = 0
+    scroller().dispatchEvent(new Event('scroll'))
+
+    loadNextPage()
+    show('chat', 0)
+    open('chat', 2000)
+
+    expect(scroller().scrollTop).toBe(700)
+  })
+
+  it('is the end where the page before showed the end', () => {
+    show('chat', 2000)
+    loadNextPage()
+    show('chat', 0)
+    open('chat', 2400)
+
+    expect(scroller().scrollTop).toBe(1900)
+    expect(offersJump()).toBe(false)
+  })
+
+  it('is the end for another conversation than the one left', async () => {
+    show('chat', 2000)
+    await scrollToTop()
+    loadNextPage()
+    show('other', 0)
+    open('other', 2000)
+
+    expect(scroller().scrollTop).toBe(1500)
+  })
+
+  it('is restored once only', async () => {
+    show('chat', 2000)
+    await scrollToTop()
+    loadNextPage()
+    show('chat', 0)
+    open('chat', 2000)
+    expect(scroller().scrollTop).toBe(0)
+
+    show('other', 2000)
+    show('chat', 2000)
+    expect(scroller().scrollTop).toBe(1500)
   })
 })

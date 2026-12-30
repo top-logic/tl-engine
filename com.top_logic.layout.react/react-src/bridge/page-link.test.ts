@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { followedPageLink } from './page-link';
+import { followedPageLink, outsideLinksInOwnTab } from './page-link';
 
 const ORIGIN = window.location.origin;
 
@@ -78,5 +78,43 @@ describe('followedPageLink', () => {
   it('takes no address for a view while the page is outside the views', () => {
     window.history.replaceState(null, '', '/demo/start');
     expect(click({ href: '/demo/react-api/data' })).toBeNull();
+  });
+});
+
+describe('outsideLinksInOwnTab', () => {
+  /** The link the given markup of a link becomes. */
+  function shown(html: string): HTMLAnchorElement {
+    const holder = document.createElement('div');
+    holder.innerHTML = outsideLinksInOwnTab('<p>' + html + '</p>');
+    return holder.querySelector('a')!;
+  }
+
+  it('opens another site, a file and data in a tab of its own', () => {
+    for (const href of ['https://example.com', '//example.com/a', '/other/view/customers', '/demo/react-api/data?key=image']) {
+      const link = shown(`<a href="${href}">x</a>`);
+      expect(link.getAttribute('target'), href).toBe('_blank');
+      expect(link.getAttribute('rel'), href).toBe('noopener noreferrer');
+    }
+  });
+
+  it('leaves a link to a page of the application and within the page alone', () => {
+    for (const href of ['/demo/view/customers/7', ORIGIN + '/demo/view/customers', '/demo/', '#notes']) {
+      const link = shown(`<a href="${href}">x</a>`);
+      expect(link.hasAttribute('target'), href).toBe(false);
+      expect(link.hasAttribute('rel'), href).toBe(false);
+    }
+  });
+
+  it('opens no empty tab for an address another program takes', () => {
+    for (const href of ['mailto:somebody@example.com', 'tel:+4970311234']) {
+      expect(shown(`<a href="${href}">x</a>`).hasAttribute('target'), href).toBe(false);
+    }
+  });
+
+  it('leaves a link alone that says where it opens, downloads or is followed by the server', () => {
+    expect(shown('<a href="https://example.com" target="_self">x</a>').target).toBe('_self');
+    expect(shown('<a href="/demo/react-api/data" download>x</a>').hasAttribute('target')).toBe(false);
+    expect(shown('<a href="https://example.com" data-tl-link="7">x</a>').hasAttribute('target')).toBe(false);
+    expect(shown('<a name="here">x</a>').hasAttribute('target')).toBe(false);
   });
 });

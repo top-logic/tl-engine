@@ -19,6 +19,7 @@ import com.top_logic.ai.chat.view.ChatDockElement.Config;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.DisplayDimension;
 import com.top_logic.layout.react.control.ReactCommandHandler;
+import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.ReactParam;
 import com.top_logic.layout.react.control.overlay.ResizeArguments;
 import com.top_logic.layout.react.personalization.SizePersonalization;
@@ -157,6 +158,12 @@ public class ChatDockControl extends ChatControl {
 	/** The channel following whether the panel is open, {@code null} for none. */
 	private final ViewChannel _openChannel;
 
+	/**
+	 * What the panel shows, {@code null} for a dock that opens onto nothing. It is part of the state
+	 * except while the dock stands down.
+	 */
+	private final ReactControl _content;
+
 	/** The browser window of the dock, in which a conversation outside it makes it stand down. */
 	private final Object _window;
 
@@ -215,11 +222,22 @@ public class ChatDockControl extends ChatControl {
 			badge.bind(this, this::writeBadge);
 		}
 
-		if (!content.isEmpty()) {
+		if (content.isEmpty()) {
+			_content = null;
+		} else {
 			// Scoped, so a <chat-conversation/> in here knows it is the dock's own: it does not make the
 			// dock stand down for itself, and it offers the agent something only while the dock is open.
-			putState(STATE_CONTENT,
-				ContentControls.toControl(content, contentContext.withScope(ChatDockScope.class, _scope)));
+			_content = ContentControls.toControl(content, contentContext.withScope(ChatDockScope.class, _scope));
+			putState(STATE_CONTENT, _content);
+		}
+	}
+
+	@Override
+	protected void cleanupChildren() {
+		super.cleanupChildren();
+		if (_content != null) {
+			// Not in the state while the dock stands down.
+			_content.cleanupTree();
 		}
 	}
 
@@ -263,7 +281,34 @@ public class ChatDockControl extends ChatControl {
 			}
 		}
 		if (!Boolean.valueOf(outside).equals(getState(STATE_SHOWN_OUTSIDE)) && !isDisposed()) {
-			putState(STATE_SHOWN_OUTSIDE, Boolean.valueOf(outside));
+			standDown(outside);
+		}
+	}
+
+	/**
+	 * Takes the content of the panel out of the display, or shows it again.
+	 *
+	 * <p>
+	 * A dock that stands down displays nothing. Its content, displayed again, tells the browser the
+	 * conversation as it is then: what the browser was told when it was displayed before misses
+	 * whatever happened on the page meanwhile.
+	 * </p>
+	 */
+	private void standDown(boolean outside) {
+		Object update = beginUpdate();
+		putState(STATE_SHOWN_OUTSIDE, Boolean.valueOf(outside));
+		if (_content != null) {
+			putState(STATE_CONTENT, outside ? null : _content);
+		}
+		commitUpdate(update);
+		if (_content == null) {
+			return;
+		}
+		// The conversation inside starts or stops observing with it, which asks this dock again.
+		if (outside) {
+			_content.detach();
+		} else if (isAttached()) {
+			_content.attach();
 		}
 	}
 

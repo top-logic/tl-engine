@@ -759,8 +759,11 @@
 .thread-shell {
   position: relative;
   flex: 1;
-  /* The title bar, which a card over the composer never covers. */
-  min-height: 2.75rem;
+  /*
+   * Its least height is its content, which is the title bar: the transcript asks for none (see
+   * .thread-room). So a card over the composer never covers the bar, however high its buttons are.
+   */
+  min-height: auto;
   display: flex;
   flex-direction: column;
 }
@@ -1596,10 +1599,16 @@
 .thread-room {
   position: relative;
   display: flex;
-  flex: 1;
+  flex: 1 1 auto;
   flex-direction: column;
+  height: 0;
   min-height: 0;
   overflow: hidden;
+}
+
+/* The greeting stands in a row of its own, which is as high as the greeting. */
+.stage.is-empty .thread-room {
+  height: auto;
 }
 
 /* The design system's small floating action (tl-fab__action), centred over the end of the transcript. */

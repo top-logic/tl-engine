@@ -1250,6 +1250,15 @@ export class ChatStore {
   }
 
   /**
+   * Answers a request of the run. When nothing waits for the answer any more, the card on screen is
+   * out of date - it was answered in another place, or its run ended - and so may be everything after
+   * it, so the conversation is read again.
+   */
+  private async answer(answer: InteractionAnswer): Promise<void> {
+    if (!(await respond(this.command, answer))) void this.resync()
+  }
+
+  /**
    * Takes what a new conversation offers, when an element's control state states it - the
    * `<chat-conversation>`, for the subject now in its channel. A chat that shows no conversation
    * offers it at once; an open one keeps what its own conversation offers.
@@ -2815,9 +2824,7 @@ export class ChatStore {
         for (const message of this.state.messages) {
           // A tool that asks at every call is answered by the person, not by the switch.
           if (!isOwnOpenApproval(message) || message.confirmEveryCall) continue
-          void respond(this.command, { requestId: message.approvalRequestId, response: 'APPROVED' }).catch(
-            () => undefined,
-          )
+          void this.answer({ requestId: message.approvalRequestId, response: 'APPROVED' }).catch(() => undefined)
           this.dispatch({
             type: 'RESOLVE_APPROVAL',
             approvalRequestId: message.approvalRequestId,
@@ -2826,11 +2833,19 @@ export class ChatStore {
         }
       },
 
-      respond: (answer: InteractionAnswer) => respond(this.command, answer),
+      respond: (answer: InteractionAnswer) => this.answer(answer),
 
-      signIn: (requestId: string, token: string) => signIn(this.command, requestId, token),
+      signIn: async (requestId: string, token: string) => {
+        const outcome = await signIn(this.command, requestId, token)
+        if (outcome === 'gone') void this.resync()
+        return outcome
+      },
 
-      startSignIn: (requestId: string) => startSignIn(this.command, requestId),
+      startSignIn: async (requestId: string) => {
+        const start = await startSignIn(this.command, requestId)
+        if (start.kind === 'gone') void this.resync()
+        return start
+      },
 
       improvePrompt: (draft: string, requestId: string) =>
         new Promise<PromptImproved>((resolve, reject) => {

@@ -56,10 +56,19 @@
 					types="tl.ai.execution:AgentSession"
 				>
 					<columns>
+						<!-- Name and title are the text of a user or of a model, so they name their invisible characters. -->
 						<column
 							attribute="displayName"
 							width="190"
-						/>
+						>
+							<annotations>
+								<input-control>
+									<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+										mark-invisible="true"
+									/>
+								</input-control>
+							</annotations>
+						</column>
 						<column
 							attribute="kind"
 							width="125"
@@ -97,7 +106,15 @@
 							attribute="title"
 							visible="false"
 							width="190"
-						/>
+						>
+							<annotations>
+								<input-control>
+									<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+										mark-invisible="true"
+									/>
+								</input-control>
+							</annotations>
+						</column>
 						<column
 							attribute="subject"
 							visible="false"
@@ -170,7 +187,11 @@
 										<en>Session</en>
 										<de>Sitzung</de>
 									</label>
-									<field attribute="displayName"/>
+									<field attribute="displayName">
+										<input-control class="com.top_logic.layout.view.form.TextInputControlProvider"
+											mark-invisible="true"
+										/>
+									</field>
 									<field attribute="kind"/>
 									<field attribute="owner"/>
 									<field attribute="createdAt"/>

@@ -1,4 +1,4 @@
-import { React, ThemeIcon, VisibleText, opensPage, usePart } from 'tl-react-bridge';
+import { LINK_REL, LINK_TARGET, React, ThemeIcon, VisibleText, opensPage, usePart } from 'tl-react-bridge';
 import type { ColorRole, FieldValuePartProps } from 'tl-react-bridge';
 
 /** What stands in an empty line, so that the line keeps its height. */
@@ -30,12 +30,6 @@ const TEXT_CLASS = 'tl-field-value__text';
 
 /** The class of the text after the value, e.g. a unit. */
 const SUFFIX_CLASS = 'tl-field-value__suffix';
-
-/** The browsing context a link to a page opens its address in: a window of its own. */
-const LINK_TARGET = '_blank';
-
-/** The relation of the page opened by a link to the page it is opened from: none. */
-const LINK_REL = 'noopener noreferrer';
 
 /** The address of a link that runs an action instead of leading to an address. */
 const ACTION_HREF = '#';

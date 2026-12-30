@@ -6,14 +6,7 @@
  * Anything the framework renders is already localized by the framework; only the strings this
  * bundle owns live here.
  */
-import { React } from 'tl-react-bridge'
-
 export type Language = 'en' | 'de'
-
-/** Text around a rendered node - a tool id set as code, say - as one node, without keys. */
-function sentence(...parts: React.ReactNode[]): React.ReactNode {
-  return React.createElement(React.Fragment, null, ...parts)
-}
 
 const EN = {
   chats: 'Chats',
@@ -178,16 +171,11 @@ const EN = {
   /**
    * What approving for the chat actually covers.
    *
-   * Named on the card rather than left to be found out: the decision is remembered per tool name,
+   * Said on the card rather than left to be found out: the decision is remembered per tool name,
    * so a turn that calls two writing tools stops twice and this button answers for only one of
    * them (#511).
    */
-  allowThisChatHint: (tool: React.ReactNode): React.ReactNode =>
-    sentence(
-      'Covers every further call of the tool ',
-      tool,
-      ' in this chat - no other tool of this turn.',
-    ),
+  allowThisChatHint: 'Covers every further call of this tool in this chat - no other tool of this turn.',
   allowOnce: 'Allow once',
   skip: 'Skip',
   continueLabel: 'Continue',
@@ -543,12 +531,7 @@ const DE: Bundle = {
   approvalGeneric: 'Braucht deine Freigabe, bevor es ausgeführt wird.',
   deny: 'Ablehnen',
   allowThisChat: 'In diesem Chat erlauben',
-  allowThisChatHint: (tool: React.ReactNode): React.ReactNode =>
-    sentence(
-      'Gilt in diesem Chat für jeden weiteren Aufruf des Tools ',
-      tool,
-      ' - für kein anderes Tool dieser Runde.',
-    ),
+  allowThisChatHint: 'Gilt in diesem Chat für jeden weiteren Aufruf dieses Tools - für kein anderes Tool dieser Runde.',
   allowOnce: 'Einmal erlauben',
   skip: 'Überspringen',
   continueLabel: 'Weiter',

@@ -600,6 +600,8 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 			// Kept for its unsaved input only.
 			_detailControl.detach();
 		}
+		// The parked selector stays attached.
+		visibleChildrenChanged();
 	}
 
 	/** Gives the maximized panels displayed in the given content their normal size again. */

@@ -47,7 +47,8 @@ export { TOOLTIP_ATTR, TOOLTIP_WHEN_ATTR, WHEN_TRUNCATED, TOOLTIP_WHEN_CLIPPED, 
 export { BACKGROUND_COMMAND, BACKGROUND_REPORT, CMD_COMMIT, CMD_SUBMIT, CMD_VALUE_CHANGED, leavePageWhenAnswered, registerPendingFlush, unregisterPendingFlush } from './bridge/command-channel';
 export type { CommandArguments, CommandOptions, CommandResponse } from './bridge/command-channel';
 export { pushLocalStep } from './bridge/route-sync';
-export { followedPageLink } from './bridge/page-link';
+export { readTabStorage, removeTabStorage, writeTabStorage } from './bridge/tab-storage';
+export { followedPageLink, openOutsideInOwnTab, outsideLinksInOwnTab } from './bridge/page-link';
 export { isPageLeaving, leavePage, onPageLeave, reloadForStaleUi } from './bridge/page-leave';
 export { FieldLabelContext, fieldLabel, fieldInputId, useFieldLabelProps, useElementLabel, focusFieldInput } from './bridge/field-label';
 export type { FieldLabel, FieldLabelProps } from './bridge/field-label';
@@ -244,7 +245,7 @@ export { useI18N } from './bridge/i18n';
 export { useCopyToClipboard, COPIED_DISPLAY_MS } from './bridge/clipboard';
 export type { CopyToClipboard, CopyOutcome } from './bridge/clipboard';
 export { scrollToAnchor, scrollingAncestor } from './bridge/scroll';
-export { resolveAddress, isScriptAddress, opensPage } from './bridge/address';
+export { resolveAddress, isScriptAddress, opensPage, LINK_REL, LINK_TARGET } from './bridge/address';
 export { useSystemPrefersDark } from './bridge/system-appearance';
 export { lockMode, THEME_CLIENT_API, LOCK_MODE_FUNCTION } from './bridge/theme-mode';
 export type { ThemeMode } from './bridge/theme-mode';

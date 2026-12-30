@@ -171,6 +171,7 @@ public class ReactAccordionControl extends ReactControl implements ChildRevealer
 		for (ReactControl content : created) {
 			content.attach();
 		}
+		visibleChildrenChanged();
 
 		for (String other : collapsed) {
 			notifyExpansionChanged(other, false);

@@ -27,6 +27,9 @@ test('tl-invisible-character: abgesetzt, mit eigener Schreibrichtung', () => {
   assert.match(d, /background:\s*var\(--tl-surface-interactive-strong\)/);
   assert.match(d, /color:\s*var\(--tl-text-primary\)/);
   assert.match(d, /unicode-bidi:\s*isolate/);
+  // Eine Ellipse schneidet nur einen Kasten in der Zeile nicht durch, und er macht die Zeile nicht höher.
+  assert.match(d, /display:\s*inline-block/);
+  assert.match(d, /margin-block:\s*calc\(-1 \* var\(--tl-border-width-sm\)\)/);
 });
 
 // Fix-Welle 3b (1): Stark ist die -strong-Klasse als css-class neben der Varianten-Klasse, die der Text

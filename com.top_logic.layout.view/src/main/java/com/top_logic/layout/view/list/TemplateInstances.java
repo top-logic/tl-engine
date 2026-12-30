@@ -12,6 +12,7 @@ import java.util.Map;
 
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.TeardownScope;
 import com.top_logic.layout.react.control.layout.ReactStackControl;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
@@ -92,13 +93,15 @@ public class TemplateInstances {
 			retained.put(element, control);
 			result.add(control);
 		}
-		for (ReactControl dropped : _instances.values()) {
-			// The update may run inside the notification of a channel the dropped instance listens
-			// to: disposed there, it would still be notified as a torn-down control.
-			ChannelNotificationScope.current().afterNotification(dropped::cleanupTree);
-		}
-		_instances.clear();
-		_instances.putAll(retained);
+		TeardownScope.run(() -> {
+			for (ReactControl dropped : _instances.values()) {
+				// The update may run inside the notification of a channel the dropped instance listens
+				// to: disposed there, it would still be notified as a torn-down control.
+				ChannelNotificationScope.current().afterNotification(dropped::cleanupTree);
+			}
+			_instances.clear();
+			_instances.putAll(retained);
+		});
 		return result;
 	}
 

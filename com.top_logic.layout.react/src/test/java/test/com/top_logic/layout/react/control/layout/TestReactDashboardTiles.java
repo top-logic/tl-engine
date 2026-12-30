@@ -95,6 +95,30 @@ public class TestReactDashboardTiles extends TestCase {
 		_visibilityChanges = new ArrayList<>();
 	}
 
+	/**
+	 * A dropped tile that fails to be disposed keeps neither the other dropped tile from being
+	 * disposed nor the arrangement given from being displayed.
+	 */
+	public void testFailingDroppedTile() {
+		DashboardProbe dashboard = dashboard(tile("a"), tile("b"), tile("c"));
+		ReactControl a = onlyControl("a");
+		ReactControl b = onlyControl("b");
+		a.addCleanupAction(() -> {
+			throw new IllegalStateException("Expected in test.");
+		});
+
+		try {
+			dashboard.setTiles(List.of(tile("c"), tile("d")));
+			fail("The failure must be reported.");
+		} catch (IllegalStateException ex) {
+			assertEquals("Expected in test.", ex.getMessage());
+		}
+
+		assertTrue(a.isDisposed());
+		assertTrue(b.isDisposed());
+		assertEquals(List.of("c", "d"), ids(dashboard));
+	}
+
 	private Tile tile(String id) {
 		return tile(id, TileWidth.QUARTER, 1, true);
 	}

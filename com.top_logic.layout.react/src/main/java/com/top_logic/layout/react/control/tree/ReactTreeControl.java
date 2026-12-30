@@ -32,6 +32,7 @@ import com.top_logic.layout.react.control.ReactParam;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.ScriptingItem;
 import com.top_logic.layout.react.control.ScriptingModelKey;
+import com.top_logic.layout.react.control.TeardownScope;
 import com.top_logic.layout.react.control.dnd.DragSourceControl;
 import com.top_logic.layout.react.control.dnd.DraggedObject;
 import com.top_logic.layout.react.control.dnd.DropArguments;
@@ -695,7 +696,15 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl,
 
 	// -- State building --
 
+	/**
+	 * Builds the state of the visible nodes and disposes the controls of the others. The state is
+	 * complete even if one of them fails to be disposed.
+	 */
 	private void buildFullState() {
+		TeardownScope.run(this::replaceFullState);
+	}
+
+	private void replaceFullState() {
 		// Collect the new set of visible nodes and build their state.
 		List<Map<String, Object>> nodeStates = new ArrayList<>();
 		Set<Object> newVisibleNodes = new LinkedHashSet<>();

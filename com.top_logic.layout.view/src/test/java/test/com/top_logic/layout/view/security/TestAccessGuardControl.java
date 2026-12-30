@@ -244,6 +244,31 @@ public class TestAccessGuardControl extends AbstractModelAccessTest {
 		assertNotSame(Display.CONTENT, _guard.getDisplay());
 	}
 
+	/** Refused content that fails to be disposed does not leave the guard believing it is displayed. */
+	public void testRefusedContentFailsToBeDisposed() throws Exception {
+		ReactControl content = displayed(OBJECT, "$object");
+		RuntimeException failure = new RuntimeException("Expected in test.");
+		content.addCleanupAction(() -> {
+			throw failure;
+		});
+
+		try {
+			_object.set(_otherProject);
+			fail("The failure is reported.");
+		} catch (RuntimeException ex) {
+			assertSame(failure, ex);
+		}
+		assertTrue(content.isDisposed());
+		assertEquals(List.of(), _heard);
+		assertNotSame(Display.CONTENT, _guard.getDisplay());
+
+		_object.set(_project);
+		_guard.detach();
+		_guard.attach();
+		assertEquals(Display.CONTENT, _guard.getDisplay());
+		assertSame("The content is built anew.", _built.get(1), _guard.getActive());
+	}
+
 	private void loseRight() {
 		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
 			_project.tUpdateByName(RESPONSIBLE, null);

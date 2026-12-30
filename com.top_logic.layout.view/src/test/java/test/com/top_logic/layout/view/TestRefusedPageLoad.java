@@ -28,6 +28,7 @@ import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.layout.ContentHandlersRegistry;
 import com.top_logic.layout.DisplayDimension;
+import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.overlay.DialogManager;
 import com.top_logic.layout.react.control.overlay.ReactWindowControl;
 import com.top_logic.layout.react.dirty.DirtyChannel;
@@ -121,6 +122,25 @@ public class TestRefusedPageLoad extends BasicTestCase {
 		// One of both is not the language displayed.
 		assertRefused(first.contains(ViewServlet.REFUSED_LOAD_ATTR) ? german : english,
 			first.contains(ViewServlet.REFUSED_LOAD_ATTR) ? first : load(english));
+	}
+
+	/**
+	 * Tests that a page replaces the one displayed before, even if that one fails to be disposed.
+	 */
+	public void testReplacedPageFailsToBeDisposed() throws Exception {
+		SSEUpdateQueue queue = ReactWindowRegistry.forSession(_client.getSession(false)).getQueue(_window);
+		ReactControl replaced = queue.getRootControl();
+		replaced.addCleanupAction(() -> {
+			throw new IllegalStateException("Expected in test.");
+		});
+
+		// One of both is not the language displayed.
+		assertNotRefused(load(SHOWN + "&" + ContentHandlersRegistry.LANG_PARAMETER + "=de"));
+		assertNotRefused(load(SHOWN + "&" + ContentHandlersRegistry.LANG_PARAMETER + "=en"));
+
+		assertTrue(replaced.isDisposed());
+		assertNotSame(replaced, queue.getRootControl());
+		assertFalse(queue.getRootControl().isDisposed());
 	}
 
 	private void openDirtyDialog() {

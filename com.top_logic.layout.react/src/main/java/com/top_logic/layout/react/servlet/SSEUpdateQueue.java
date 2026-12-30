@@ -45,6 +45,7 @@ import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.sched.SchedulerService;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.layout.basic.fragments.Fragments;
 import com.top_logic.layout.form.model.AbstractFieldModel;
@@ -2376,6 +2377,12 @@ public class SSEUpdateQueue {
 	 * all state.
 	 *
 	 * <p>
+	 * The events still held back by an interaction are delivered first, as at its end: the interaction
+	 * a session ends in - a command terminating it - would otherwise never tell the browser to reload.
+	 * Without a client they are discarded.
+	 * </p>
+	 *
+	 * <p>
 	 * The queue lets go of everything of its window: the controls, the
 	 * {@link #getRootControl() root control}, the {@link #getDialogManager() dialog manager}, the
 	 * {@link #getRouteManager() route manager} and the window context the heartbeat synthesizes
@@ -2385,6 +2392,18 @@ public class SSEUpdateQueue {
 	 * </p>
 	 */
 	public void shutdown() {
+		if (_shutdown) {
+			return;
+		}
+		try {
+			settle();
+		} finally {
+			release();
+		}
+	}
+
+	/** Closes the connection and lets go of everything of the window, see {@link #shutdown()}. */
+	private void release() {
 		_shutdown = true;
 		synchronized (_syncLock) {
 			if (_syncTask != null) {
@@ -2620,9 +2639,9 @@ public class SSEUpdateQueue {
 	 * <p>
 	 * Called by the heartbeat, which runs on a thread without a session context. The registry is
 	 * therefore asked in the window's own sub-session, which is what the teardown of the window
-	 * disposes its controls in; a window without a sub-session - its page was never rendered - is
-	 * torn down without context. Tearing the window down {@link #shutdown() shuts} this queue down,
-	 * which stops the heartbeat.
+	 * disposes its controls in; a window without a sub-session - its page was never rendered, or a
+	 * login replaced the session context holding it - is torn down in a system context. Tearing the
+	 * window down {@link #shutdown() shuts} this queue down, which stops the heartbeat.
 	 * </p>
 	 *
 	 * <p>
@@ -2649,7 +2668,8 @@ public class SSEUpdateQueue {
 		boolean gone;
 		TLSubSessionContext subSession = sessionCtx.getSubSession(windowName);
 		if (subSession == null) {
-			gone = registry.tearDownIfAbandoned(windowName, now);
+			gone = ThreadContext.inContextOrSystem(SSEUpdateQueue.class,
+				() -> registry.tearDownIfAbandoned(windowName, now));
 		} else {
 			gone = ThreadContextManager.inContext(subSession, () -> registry.tearDownIfAbandoned(windowName, now));
 		}

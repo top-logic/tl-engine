@@ -16,6 +16,7 @@ import java.util.function.Supplier;
 
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.TeardownScope;
 import com.top_logic.layout.react.control.layout.ReactDeckPaneControl;
 import com.top_logic.layout.react.control.layout.ReactInsetControl;
 import com.top_logic.layout.react.control.common.ReactAlertControl;
@@ -199,9 +200,7 @@ public class AccessGuardControl extends ReactDeckPaneControl {
 		if (isDisposed() || _content == null || mayLearnUpcomingObject()) {
 			return;
 		}
-		boolean displayed = _current == _content;
-		retireContent();
-		if (displayed) {
+		if (_current == _content) {
 			_display = Display.EMPTY;
 			_current = null;
 			_pending = true;
@@ -213,6 +212,7 @@ public class AccessGuardControl extends ReactDeckPaneControl {
 				}
 			});
 		}
+		retireContent();
 	}
 
 	private boolean mayLearnUpcomingObject() {
@@ -236,9 +236,19 @@ public class AccessGuardControl extends ReactDeckPaneControl {
 		}
 		boolean visible = isVisible();
 		if (_content != null && (!visible || _current != _content) && !isObjectUnchanged()) {
-			retireContent();
+			try {
+				retireContent();
+			} finally {
+				// Not in the teardown of the content: a failure of the content created is reported where it
+				// is created.
+				decide(visible);
+			}
+		} else {
+			decide(visible);
 		}
+	}
 
+	private void decide(boolean visible) {
 		Object[] checked = new Object[1];
 		Display display = visible ? check(() -> checked[0] = _secured.getValue()) : Display.EMPTY;
 		if (display == Display.CONTENT) {
@@ -266,12 +276,14 @@ public class AccessGuardControl extends ReactDeckPaneControl {
 		_current = shown;
 		showContent(shown);
 
-		if (visible && display != Display.CONTENT && _content != null) {
-			retireContent();
-		}
-		if (old != null && old != shown && old != _content) {
-			ContentControls.retire(old);
-		}
+		TeardownScope.run(() -> {
+			if (visible && display != Display.CONTENT && _content != null) {
+				retireContent();
+			}
+			if (old != null && old != shown && old != _content) {
+				ContentControls.retire(old);
+			}
+		});
 	}
 
 	/**
@@ -287,12 +299,14 @@ public class AccessGuardControl extends ReactDeckPaneControl {
 		ReactControl old = _current;
 		_current = null;
 		showContent(null);
-		if (old != null && old != _content) {
-			ContentControls.retire(old);
-		}
-		if (refused && _content != null) {
-			retireContent();
-		}
+		TeardownScope.run(() -> {
+			if (old != null && old != _content) {
+				ContentControls.retire(old);
+			}
+			if (refused && _content != null) {
+				retireContent();
+			}
+		});
 	}
 
 	private boolean isVisible() {

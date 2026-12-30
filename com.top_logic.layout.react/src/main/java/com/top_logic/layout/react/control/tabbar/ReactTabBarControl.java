@@ -20,6 +20,7 @@ import com.top_logic.layout.react.control.EmptyContent;
 import com.top_logic.layout.react.control.ScriptingControl;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.TeardownScope;
 import com.top_logic.layout.react.control.common.BadgeDisplay;
 import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.react.dirty.DirtyChannel;
@@ -395,10 +396,12 @@ public class ReactTabBarControl extends ReactControl implements RoutingParticipa
 		if (Objects.equals(tabId, _activeTabId)) {
 			return;
 		}
-		leaveTab();
-		_activeTabId = tabId;
-		putState(TabBarState.ACTIVE_TAB_ID__PROP, _activeTabId);
-		putState(TabBarState.ACTIVE_CONTENT__PROP, null);
+		TeardownScope.run(() -> {
+			leaveTab();
+			_activeTabId = tabId;
+			putState(TabBarState.ACTIVE_TAB_ID__PROP, _activeTabId);
+			putState(TabBarState.ACTIVE_CONTENT__PROP, null);
+		});
 	}
 
 	/**
@@ -429,7 +432,16 @@ public class ReactTabBarControl extends ReactControl implements RoutingParticipa
 		// The tab being left goes first, before the content of the new one is created and displayed:
 		// what the old content holds while it is displayed - the lock of an object its form edits,
 		// above all - is given up before the new content asks for it.
-		leaveTab();
+		try {
+			leaveTab();
+		} finally {
+			// Not in the teardown of the content left: a failure of the content created here is reported
+			// where it is created.
+			showTab(tabId);
+		}
+	}
+
+	private void showTab(String tabId) {
 		_activeTabId = tabId;
 
 		ReactControl content = getOrCreateContent(tabId);
@@ -452,10 +464,12 @@ public class ReactTabBarControl extends ReactControl implements RoutingParticipa
 	 */
 	private void leaveTab() {
 		ReactControl content = _contentCache.get(_activeTabId);
-		if (content != null) {
-			content.detach();
-		}
-		_emptyContent.dispose();
+		TeardownScope.run(() -> {
+			if (content != null) {
+				content.detach();
+			}
+			_emptyContent.dispose();
+		});
 	}
 
 	/**

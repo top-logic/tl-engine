@@ -23,6 +23,7 @@ import com.top_logic.layout.react.control.ScriptingControl;
 import com.top_logic.layout.react.control.EmptyContent;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.TeardownScope;
 import com.top_logic.layout.react.control.common.BadgeDisplay;
 import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.react.dirty.DirtyChannel;
@@ -354,11 +355,13 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 			// Nothing is rendered yet, so the selection is applied by dropping the content of the item
 			// left behind: onBeforeWrite() then mounts the content of the selected one, instead of
 			// writing the display of the item the highlight no longer names.
-			leaveItem(previousContent);
-			_activeItemId = itemId;
-			putState(ACTIVE_ITEM_ID, _activeItemId);
-			expandGroupsOf(itemId);
-			putState(ACTIVE_CONTENT, null);
+			TeardownScope.run(() -> {
+				leaveItem(previousContent);
+				_activeItemId = itemId;
+				putState(ACTIVE_ITEM_ID, _activeItemId);
+				expandGroupsOf(itemId);
+				putState(ACTIVE_CONTENT, null);
+			});
 			return;
 		}
 
@@ -384,7 +387,16 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 	 *        The content displayed until now, or {@code null} if there was none.
 	 */
 	private void displayItem(String itemId, ReactControl previousContent) {
-		leaveItem(previousContent);
+		try {
+			leaveItem(previousContent);
+		} finally {
+			// Not in the teardown of the content left: a failure of the content created here is reported
+			// where it is created.
+			showItem(itemId);
+		}
+	}
+
+	private void showItem(String itemId) {
 		_activeItemId = itemId;
 
 		ReactControl content = getOrCreateContent(itemId);
@@ -424,10 +436,12 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 	 *        The content of the active item, or {@code null} if there is none.
 	 */
 	private void leaveItem(ReactControl content) {
-		if (content != null) {
-			content.detach();
-		}
-		_emptyContent.dispose();
+		TeardownScope.run(() -> {
+			if (content != null) {
+				content.detach();
+			}
+			_emptyContent.dispose();
+		});
 	}
 
 	/**
@@ -454,11 +468,13 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 		}
 		if (!isAttached()) {
 			// Not displayed: the content of the item is created when the sidebar is.
-			_emptyContent.dispose();
-			_activeItemId = itemId;
-			putState(ACTIVE_ITEM_ID, _activeItemId);
-			expandGroupsOf(itemId);
-			putState(ACTIVE_CONTENT, null);
+			TeardownScope.run(() -> {
+				_emptyContent.dispose();
+				_activeItemId = itemId;
+				putState(ACTIVE_ITEM_ID, _activeItemId);
+				expandGroupsOf(itemId);
+				putState(ACTIVE_CONTENT, null);
+			});
 			return;
 		}
 		RouteManager routeManager = getReactContext().getRouteManager();

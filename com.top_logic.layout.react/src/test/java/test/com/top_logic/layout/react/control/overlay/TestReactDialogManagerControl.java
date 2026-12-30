@@ -79,6 +79,29 @@ public class TestReactDialogManagerControl extends TestCase {
 		assertEquals(0, openDialogs());
 	}
 
+	/**
+	 * A dialog that fails to be disposed is closed with its result, as are the dialogs below it, and
+	 * the failure is reported to the caller.
+	 */
+	public void testAFailingDialogKeepsNoOtherOpen() {
+		open("below");
+		open("failing");
+		RuntimeException expected = new IllegalStateException("Expected in test.");
+		dialog(1).addCleanupAction(() -> {
+			throw expected;
+		});
+
+		try {
+			_manager.closeAllDialogs(DialogResult.cancelled());
+			fail("The failure must be reported.");
+		} catch (IllegalStateException ex) {
+			assertSame(expected, ex);
+		}
+
+		assertEquals(List.of("failing:cancelled", "below:cancelled"), _closed);
+		assertEquals(0, openDialogs());
+	}
+
 	/** A dialog that is not closable survives every close addressed to it. */
 	public void testASuspendedDialogStaysOpen() {
 		DialogHandle dialog = open("a");
@@ -342,6 +365,31 @@ public class TestReactDialogManagerControl extends TestCase {
 		assertEquals(List.of("first:cancelled", "second:ok"), _closed);
 		assertEquals(0, openDialogs());
 		assertTrue(second.isDisposed());
+	}
+
+	/** A former question that fails to be disposed gives way to the new one all the same. */
+	public void testFormerQuestionFailsToBeDisposed() {
+		_manager.attach();
+		RuntimeException failure = new RuntimeException("Expected failure.");
+		ReactWindowControl first = window("first");
+		first.addCleanupAction(() -> {
+			throw failure;
+		});
+		_manager.openQuestion(first, report("first"));
+		ReactWindowControl second = window("second");
+
+		try {
+			_manager.openQuestion(second, report("second"));
+			fail("The failure is reported.");
+		} catch (RuntimeException ex) {
+			assertSame(failure, ex);
+		}
+
+		assertEquals(1, openDialogs());
+		assertEquals(List.of(second), dialog(0).displayedChildren());
+		assertTrue(second.isAttached());
+		_manager.closeTopDialog(DialogResult.ok(null));
+		assertEquals(List.of("first:cancelled", "second:ok"), _closed);
 	}
 
 	/** If cancelling the former question fails, no question stays open. */

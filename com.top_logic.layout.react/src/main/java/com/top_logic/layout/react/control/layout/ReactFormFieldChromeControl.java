@@ -17,6 +17,7 @@ import com.top_logic.layout.react.TooltipContent;
 import com.top_logic.layout.react.TooltipProvider;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.TeardownScope;
 import com.top_logic.layout.react.control.form.ReactFormFieldControl;
 import com.top_logic.layout.react.state.FormFieldState;
 import com.top_logic.tool.execution.ExecutableState;
@@ -556,12 +557,14 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 	 *        The new child field control.
 	 */
 	public void setField(ReactControl field) {
-		if (_field != null) {
-			_field.cleanupTree();
-		}
-		_field = field;
-		putState(FormFieldState.FIELD__PROP, field);
-		followField();
+		TeardownScope.run(() -> {
+			if (_field != null) {
+				_field.cleanupTree();
+			}
+			_field = field;
+			putState(FormFieldState.FIELD__PROP, field);
+			followField();
+		});
 	}
 
 	/**

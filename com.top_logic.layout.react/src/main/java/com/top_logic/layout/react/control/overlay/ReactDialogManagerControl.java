@@ -11,6 +11,7 @@ import java.util.stream.Collectors;
 
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.TeardownScope;
 import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.react.dirty.DirtyChannel;
 import com.top_logic.layout.react.dirty.StateHandler;
@@ -110,8 +111,11 @@ public class ReactDialogManagerControl extends ReactControl implements DialogMan
 		DialogEntry former = _question;
 		boolean replace = former != null && former.isClosable() && !_stack.isEmpty()
 			&& _stack.get(_stack.size() - 1) == former;
-		_question = replace ? replaceQuestion(former, child, handler) : open(false, child, null, handler);
-		return _question;
+		if (!replace) {
+			_question = open(false, child, null, handler);
+			return _question;
+		}
+		return replaceQuestion(former, child, handler);
 	}
 
 	/**
@@ -127,14 +131,19 @@ public class ReactDialogManagerControl extends ReactControl implements DialogMan
 			cancelled = true;
 		} finally {
 			if (!cancelled) {
-				dialog.cleanupTree();
-				patchDialogsState();
+				TeardownScope.run(() -> {
+					dialog.cleanupTree();
+					patchDialogsState();
+				});
 			}
 		}
-		dialog.replaceChild(child);
 		DialogEntry result = new DialogEntry(dialog, null, handler);
-		_stack.add(result);
-		patchDialogsState();
+		TeardownScope.run(() -> {
+			dialog.replaceChild(child);
+			_stack.add(result);
+			_question = result;
+			patchDialogsState();
+		});
 		return result;
 	}
 
@@ -177,16 +186,18 @@ public class ReactDialogManagerControl extends ReactControl implements DialogMan
 		if (index < 0) {
 			return;
 		}
-		while (_stack.size() > index + 1) {
-			DialogEntry top = _stack.get(_stack.size() - 1);
-			if (!top.isClosable()) {
-				break;
+		TeardownScope.run(() -> {
+			while (_stack.size() > index + 1) {
+				DialogEntry top = _stack.get(_stack.size() - 1);
+				if (!top.isClosable()) {
+					break;
+				}
+				_stack.remove(_stack.size() - 1);
+				top.dialog().cleanupTree();
+				top.handler().onResult(DialogResult.cancelled());
 			}
-			_stack.remove(_stack.size() - 1);
-			top.dialog().cleanupTree();
-			top.handler().onResult(DialogResult.cancelled());
-		}
-		patchDialogsState();
+			patchDialogsState();
+		});
 	}
 
 	@Override
@@ -209,20 +220,22 @@ public class ReactDialogManagerControl extends ReactControl implements DialogMan
 	 */
 	@Override
 	public void closeAllDialogs(DialogResult<Void> result) {
-		boolean closed = false;
-		while (!_stack.isEmpty()) {
-			DialogEntry top = _stack.get(_stack.size() - 1);
-			if (!top.isClosable()) {
-				break;
+		TeardownScope.run(() -> {
+			boolean closed = false;
+			while (!_stack.isEmpty()) {
+				DialogEntry top = _stack.get(_stack.size() - 1);
+				if (!top.isClosable()) {
+					break;
+				}
+				_stack.remove(_stack.size() - 1);
+				top.dialog().cleanupTree();
+				top.handler().onResult(result);
+				closed = true;
 			}
-			_stack.remove(_stack.size() - 1);
-			top.dialog().cleanupTree();
-			top.handler().onResult(result);
-			closed = true;
-		}
-		if (closed) {
-			patchDialogsState();
-		}
+			if (closed) {
+				patchDialogsState();
+			}
+		});
 	}
 
 	/**
@@ -249,18 +262,20 @@ public class ReactDialogManagerControl extends ReactControl implements DialogMan
 			return;
 		}
 
-		// Cascade: close all dialogs above the target (top-down).
-		while (_stack.size() > index + 1) {
-			DialogEntry top = _stack.remove(_stack.size() - 1);
-			top.dialog().cleanupTree();
-			top.handler().onResult(DialogResult.cancelled());
-		}
+		TeardownScope.run(() -> {
+			// Cascade: close all dialogs above the target (top-down).
+			while (_stack.size() > index + 1) {
+				DialogEntry top = _stack.remove(_stack.size() - 1);
+				top.dialog().cleanupTree();
+				top.handler().onResult(DialogResult.cancelled());
+			}
 
-		// Close the target dialog.
-		_stack.remove(index);
-		entry.dialog().cleanupTree();
-		patchDialogsState();
-		entry.handler().onResult(result);
+			// Close the target dialog.
+			_stack.remove(index);
+			entry.dialog().cleanupTree();
+			patchDialogsState();
+			entry.handler().onResult(result);
+		});
 	}
 
 	/**

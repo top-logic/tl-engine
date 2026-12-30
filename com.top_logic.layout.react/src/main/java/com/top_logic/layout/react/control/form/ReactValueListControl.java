@@ -32,6 +32,7 @@ import com.top_logic.layout.react.UploadHandler;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.RecordedCommand;
+import com.top_logic.layout.react.control.TeardownScope;
 import com.top_logic.layout.react.control.upload.UploadArguments;
 import com.top_logic.layout.react.control.upload.UploadSupport;
 import com.top_logic.layout.react.field.FieldControlRegistry;
@@ -412,10 +413,12 @@ public class ReactValueListControl extends ReactFormFieldControl implements Uplo
 		dropped.removeAll(elements);
 		_elements = elements;
 		putState(ELEMENTS, elements.stream().map(Element::control).collect(Collectors.toList()));
-		for (Element element : dropped) {
-			element.control().cleanupTree();
-		}
-		updateInputError();
+		TeardownScope.run(() -> {
+			for (Element element : dropped) {
+				element.control().cleanupTree();
+			}
+			updateInputError();
+		});
 	}
 
 	/**

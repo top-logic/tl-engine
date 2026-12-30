@@ -257,6 +257,27 @@ public class TestSidebarWithheldItem extends TestCase {
 		assertEquals(1, _emptyContents.size());
 	}
 
+	/** An item shown is opened also if the empty content it replaces fails to be disposed. */
+	public void testEmptyContentFailsToBeDisposed() {
+		withoutShownItem();
+		display();
+		RuntimeException failure = new RuntimeException("Expected in test.");
+		_emptyContents.get(0).addCleanupAction(() -> {
+			throw failure;
+		});
+
+		try {
+			_sidebar.setItemWithheld(SHOWN, false);
+			fail("The failure is reported.");
+		} catch (RuntimeException ex) {
+			assertSame(failure, ex);
+		}
+
+		assertEquals(SHOWN, _sidebar.getActiveItemId());
+		assertEquals(1, _sidebar.displayedChildren().size());
+		assertTrue(_sidebar.displayedChildren().get(0).isAttached());
+	}
+
 	/** Moving through the history works after an item was opened in place of the empty content. */
 	public void testHistoryAfterItemShown() {
 		withoutShownItem();

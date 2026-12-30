@@ -8,6 +8,7 @@ package com.top_logic.layout.react.control.overlay;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.TeardownScope;
 import com.top_logic.layout.react.state.DialogState;
 
 /**
@@ -105,10 +106,12 @@ public class ReactDialogControl extends ReactControl {
 	 */
 	void replaceChild(ReactControl child) {
 		ReactControl former = _child;
-		setChild(child);
-		if (former != null) {
-			former.cleanupTree();
-		}
+		TeardownScope.run(() -> {
+			setChild(child);
+			if (former != null) {
+				former.cleanupTree();
+			}
+		});
 	}
 
 	/**

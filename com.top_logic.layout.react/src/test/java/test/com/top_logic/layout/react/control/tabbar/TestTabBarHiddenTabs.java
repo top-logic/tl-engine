@@ -236,6 +236,25 @@ public class TestTabBarHiddenTabs extends TestCase {
 		assertEquals(List.of(), _created);
 	}
 
+	/** A tab shown is opened also if the empty content it replaces fails to be disposed. */
+	public void testEmptyContentFailsToBeDisposed() {
+		display();
+		RuntimeException failure = new RuntimeException("Expected in test.");
+		_emptyContents.get(0).addCleanupAction(() -> {
+			throw failure;
+		});
+
+		try {
+			_tabs.setTabHidden(FIRST, false);
+			fail("The failure is reported.");
+		} catch (RuntimeException ex) {
+			assertSame(failure, ex);
+		}
+
+		assertShown(FIRST);
+		assertEquals(List.of(FIRST), _created);
+	}
+
 	/** Tabs hidden and shown again within one interaction leave the selection alone. */
 	public void testHiddenAndShownWithinOneInteraction() {
 		_tabs = tabBar(false);

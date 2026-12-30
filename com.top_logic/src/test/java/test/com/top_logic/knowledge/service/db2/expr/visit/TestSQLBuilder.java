@@ -8,6 +8,7 @@ package test.com.top_logic.knowledge.service.db2.expr.visit;
 import static com.top_logic.knowledge.search.ExpressionFactory.*;
 
 import java.sql.SQLException;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -38,6 +39,7 @@ import com.top_logic.dob.meta.TypeSystem;
 import com.top_logic.dob.sql.DBAttribute;
 import com.top_logic.dob.sql.SQLFactory;
 import com.top_logic.knowledge.objects.KnowledgeObject;
+import com.top_logic.knowledge.search.Expression;
 import com.top_logic.knowledge.search.RevisionQuery;
 import com.top_logic.knowledge.search.SetExpression;
 import com.top_logic.knowledge.service.Revision;
@@ -151,6 +153,60 @@ public class TestSQLBuilder extends AbstractDBKnowledgeBaseTest {
 
 		CompiledStatement stmt = compile(select, Collections.<String, Integer> emptyMap());
 		executeQuery(stmt);
+	}
+
+	/**
+	 * Tests that a set is joined, but a negated set is excluded with a sub-query.
+	 */
+	public void testInSet() throws SQLException {
+		SetExpression set =
+			map(filter(allOf(AB_NAME), eqBinary(attribute(AB_NAME, AB1_NAME), literal("ab1"))), source());
+
+		CompiledStatement in = compile(filter(allOf(B_NAME), inSet(deepClone(set))));
+		assertContains(" LEFT JOIN ", in.toString());
+		assertFalse(in.toString(), in.toString().contains("EXISTS"));
+		executeQuery(in);
+
+		CompiledStatement notIn = compile(filter(allOf(B_NAME), not(inSet(deepClone(set)))));
+		assertContains(" AND NOT (EXISTS (SELECT ", notIn.toString());
+		assertFalse(notIn.toString(), notIn.toString().contains("JOIN"));
+		executeQuery(notIn);
+	}
+
+	/**
+	 * Tests that the result of a set test is not used as operand of an SQL comparison, which is not
+	 * possible in all databases.
+	 */
+	public void testComparedInSet() throws SQLException {
+		SetExpression set = map(allOf(AB_NAME), source());
+
+		CompiledStatement isFalse =
+			compile(filter(allOf(B_NAME), eqBinary(inSet(deepClone(set)), literal(false))));
+		assertContains(" AND NOT (EXISTS (SELECT ", isFalse.toString());
+		assertFalse(isFalse.toString(), isFalse.toString().contains("JOIN"));
+		executeQuery(isFalse);
+
+		CompiledStatement equal = compile(
+			filter(allOf(B_NAME), eqBinary(inSet(deepClone(set)), inSet(filter(allOf(B_NAME), hasType(B_NAME))))));
+		assertContains("(NOT (EXISTS (SELECT ", equal.toString());
+		executeQuery(equal);
+	}
+
+	/**
+	 * Tests that a null value is considered only, if it makes a difference.
+	 */
+	public void testLiteralSet() throws SQLException {
+		CompiledStatement in = compile(filter(allOf(B_NAME), inLiterals(A2_NAME)));
+		assertFalse(in.toString(), in.toString().contains("NULL"));
+		executeQuery(in);
+
+		CompiledStatement notIn = compile(filter(allOf(B_NAME), not(inLiterals(A2_NAME))));
+		assertContains(" IS NULL", notIn.toString());
+		executeQuery(notIn);
+	}
+
+	private static Expression inLiterals(String attribute) {
+		return inSet(attribute(A_NAME, attribute), setLiteral(Arrays.asList("v", "w")));
 	}
 
 	private CompiledStatement compile(SetExpression expr) throws SQLException {

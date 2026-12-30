@@ -113,6 +113,14 @@ public class TestSQLCopy extends TestCase {
 		assertCopy(inSet(column("col", "t1"), setParameter("foo", DBType.STRING)));
 	}
 
+	public void testExists() {
+		assertCopy(not(exists(
+			select(
+				columns(columnDef(column("t2", "id"))),
+				table("table2", "t2"),
+				eqSQL(column("t2", "id"), column("t1", "id"))))));
+	}
+
 	public void testSetLiteral() {
 		assertCopy(setLiteral(Arrays.asList("a", "b"), DBType.STRING));
 	}

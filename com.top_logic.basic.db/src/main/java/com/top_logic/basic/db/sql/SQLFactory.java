@@ -830,6 +830,17 @@ public class SQLFactory {
 	}
 
 	/**
+	 * Creates a test whether the given sub-query has at least one result row.
+	 * 
+	 * @param select
+	 *        The sub-query. Its condition may refer to the tables of the surrounding statement. Only
+	 *        the existence of a row is relevant, not the values of the selected columns.
+	 */
+	public static SQLExpression exists(SQLSelect select) {
+		return new SQLExists(select);
+	}
+
+	/**
 	 * Creates a greater-or-equal comparison.
 	 */
 	public static SQLExpression ge(SQLExpression leftExpr, SQLExpression rightExpr) {

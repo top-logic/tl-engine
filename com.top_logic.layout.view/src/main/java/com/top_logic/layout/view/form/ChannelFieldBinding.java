@@ -14,8 +14,10 @@ import com.top_logic.basic.listener.Registration;
 import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.form.model.FieldModelListener;
+import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.model.TLType;
+import com.top_logic.model.annotate.util.ValueNormalizer;
 
 /**
  * Two-way binding between a {@link ViewChannel} and the {@link FieldModel} of an input control.
@@ -31,6 +33,13 @@ import com.top_logic.model.TLType;
  * A value chosen from options is represented as a list by the control editing it, whatever the
  * channel holds: a single-valued selection is unwrapped on its way to the channel and wrapped again
  * on its way back, so the channel holds the value itself and not a list of one.
+ * </p>
+ *
+ * <p>
+ * The field and the channel always agree: a value the channel refuses - because a form with unsaved
+ * changes depends on it, or for good - does not stay in the field, which shows the value of the
+ * channel again. If the user gives the unsaved changes up, the entered value is written and appears
+ * in the field with it.
  * </p>
  */
 public class ChannelFieldBinding {
@@ -185,6 +194,11 @@ public class ChannelFieldBinding {
 
 	/**
 	 * Hands a value the channel received to the field.
+	 *
+	 * <p>
+	 * The field shows the value as the channel holds it: only a value the user enters is
+	 * {@link AbstractFieldModel#getNormalizer() normalized}.
+	 * </p>
 	 */
 	private void toField(Object channelValue) {
 		if (_transferring) {
@@ -192,21 +206,46 @@ public class ChannelFieldBinding {
 		}
 		_transferring = true;
 		_channelValue = true;
+		ValueNormalizer normalizer = _field.getNormalizer();
+		_field.setNormalizer(null);
 		try {
 			_field.setValue(fieldValue(channelValue));
 		} finally {
+			_field.setNormalizer(normalizer);
 			_transferring = false;
 		}
 	}
 
 	/**
 	 * Hands a value the user entered to the channel.
+	 *
+	 * <p>
+	 * If the channel refuses the value, the field takes back the value the channel holds, before
+	 * the refusal is passed on. A refusal that asks about unsaved changes is retried as a whole, so
+	 * that the value is reported as committed once it is written.
+	 * </p>
 	 */
 	private void toChannel(Object fieldValue) {
 		if (_transferring) {
 			return;
 		}
 		Object value = channelValue(fieldValue);
+		try {
+			write(value);
+		} catch (ChannelVetoException ex) {
+			toField(_channel.get());
+			throw ex.withContinuation(() -> {
+				ex.getContinuation().run();
+				reportCommit(value);
+			});
+		} catch (RuntimeException ex) {
+			toField(_channel.get());
+			throw ex;
+		}
+		reportCommit(value);
+	}
+
+	private void write(Object value) {
 		_transferring = true;
 		_channelValue = false;
 		try {
@@ -214,6 +253,9 @@ public class ChannelFieldBinding {
 		} finally {
 			_transferring = false;
 		}
+	}
+
+	private void reportCommit(Object value) {
 		Consumer<Object> listener = _commitListener;
 		if (listener != null) {
 			listener.accept(value);

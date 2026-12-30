@@ -98,6 +98,11 @@ the first time; a channel only this content writes holds no value before.
 The section that is open when it is hidden disappears, the rail stays open, and the section is open again
 when it is shown again. A hidden section is not opened by a command.
 
+An agent observing the page gets what the user sees: from a closed rail the names of its sections, from an
+open one also the content of the expanded sections, addressed as `section[<name>]`, and nothing of a
+hidden section. The command `showSection` of the rail opens a section. For the same reason the content of
+a closed rail or a collapsed section contributes nothing to the address of the page.
+
 ## Channels
 
 - `open-channel` - follows whether the rail is open (its column, or its drawer where it is one), and

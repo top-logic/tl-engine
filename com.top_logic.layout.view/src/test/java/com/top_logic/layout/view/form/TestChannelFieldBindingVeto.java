@@ -1,0 +1,361 @@
+/*
+ * SPDX-FileCopyrightText: 2026 (c) Business Operation Systems GmbH <info@top-logic.com>
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
+ */
+package com.top_logic.layout.view.form;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+import junit.framework.Test;
+import junit.framework.TestCase;
+
+import test.com.top_logic.ModuleLicenceTestSetup;
+import test.com.top_logic.basic.module.ServiceTestSetup;
+import test.com.top_logic.layout.react.control.TextPart;
+
+import com.top_logic.basic.io.binary.BinaryData;
+import com.top_logic.basic.io.binary.BinaryDataValue;
+import com.top_logic.basic.io.binary.SimpleBinaryDataValue;
+import com.top_logic.basic.reflect.TypeIndex;
+import com.top_logic.basic.thread.ThreadContextManager;
+import com.top_logic.layout.form.model.AbstractFieldModel;
+import com.top_logic.layout.form.model.SimpleSelectFieldModel;
+import com.top_logic.layout.provider.MetaLabelProvider;
+import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.audio.ReactAudioRecorderControl;
+import com.top_logic.layout.react.control.form.FieldValueArguments;
+import com.top_logic.layout.react.control.form.MoveElementArguments;
+import com.top_logic.layout.react.control.form.ReactBinaryFieldControl;
+import com.top_logic.layout.react.control.form.ReactCheckboxControl;
+import com.top_logic.layout.react.control.form.ReactFormFieldControl;
+import com.top_logic.layout.react.control.form.ReactTextInputControl;
+import com.top_logic.layout.react.control.form.ReactValueListControl;
+import com.top_logic.layout.react.control.identity.ProjectionMode;
+import com.top_logic.layout.react.control.select.ReactDropdownSelectControl;
+import com.top_logic.layout.react.control.upload.UploadSupport;
+import com.top_logic.layout.react.state.DropdownSelectState;
+import com.top_logic.layout.react.state.FieldState;
+import com.top_logic.layout.react.field.FieldSpec;
+import com.top_logic.layout.view.channel.VetoFixture;
+import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.element.BinaryChannelBinding;
+
+/**
+ * Tests that an input bound to a channel by a {@link ChannelFieldBinding} always shows what the
+ * channel holds, also when a write of the user is refused or needs an answer first.
+ */
+public class TestChannelFieldBindingVeto extends TestCase {
+
+	private static final String OLD = "old";
+
+	private static final String NEW = "new";
+
+	private VetoFixture _window;
+
+	private ViewChannel _channel;
+
+	private AbstractFieldModel _field;
+
+	/** The values the input reported as finished. */
+	private List<Object> _committed;
+
+	@Override
+	protected void setUp() throws Exception {
+		super.setUp();
+		_window = new VetoFixture();
+		_channel = _window.channel("value", OLD);
+		_committed = new ArrayList<>();
+	}
+
+	/**
+	 * While the question is open and after "Cancel", the input shows the value the channel holds;
+	 * entering the same value again asks again.
+	 */
+	public void testCancelKeepsTheValueAndAsksAgain() {
+		ReactTextInputControl input = textInput();
+
+		enter(input, NEW);
+		assertTrue("The user is asked.", _window.dialogs.isOpen());
+		assertShown(input, OLD);
+
+		_window.dialogs.cancel();
+		assertShown(input, OLD);
+		assertTrue("The unsaved input is kept.", _window.form.isDirty());
+
+		enter(input, NEW);
+		assertEquals("The same value asks again.", 2, _window.dialogs.opened());
+	}
+
+	/**
+	 * After "Discard", the input shows the value the user entered, which the channel holds now.
+	 */
+	public void testDiscardShowsTheEnteredValue() {
+		ReactTextInputControl input = textInput();
+
+		enter(input, NEW);
+		_window.dialogs.discard();
+
+		assertShown(input, NEW);
+		assertEquals(1, _window.dialogs.opened());
+	}
+
+	/**
+	 * A write that is refused for good leaves no question, and the input shows the value of the
+	 * channel.
+	 */
+	public void testFinalRefusalShowsTheValueOfTheChannel() {
+		ReactTextInputControl input = textInput();
+		_window.refuseFinally = true;
+
+		try {
+			enter(input, NEW);
+			fail("The refusal is the failure of the command.");
+		} catch (VetoFixture.Refused ex) {
+			// Expected.
+		}
+
+		assertFalse(_window.dialogs.isOpen());
+		assertShown(input, OLD);
+
+		_window.refuseFinally = false;
+		_window.form.executeDiscard();
+		enter(input, NEW);
+		assertShown(input, NEW);
+	}
+
+	/**
+	 * The value picked in a field without a submit gesture is reported once it is written, not while
+	 * the user is asked.
+	 */
+	public void testPickedValueIsReportedAfterTheAnswer() {
+		_channel = _window.channel("flag", Boolean.FALSE);
+		_field = new AbstractFieldModel(null);
+		ChannelFieldBinding.bind(_channel, _field, false, false).setCommitListener(_committed::add);
+		ReactCheckboxControl input = new ReactCheckboxControl(_window.context, _field);
+
+		enter(input, Boolean.TRUE);
+		assertEquals(List.of(), _committed);
+		_window.dialogs.cancel();
+		assertEquals(List.of(), _committed);
+		assertShown(input, Boolean.FALSE);
+
+		enter(input, Boolean.TRUE);
+		_window.dialogs.discard();
+		assertEquals(List.of(Boolean.TRUE), _committed);
+		assertShown(input, Boolean.TRUE);
+	}
+
+	/**
+	 * Enter in a text input reports the entered value once it is written, and nothing if the user
+	 * keeps the unsaved input.
+	 */
+	public void testSubmitIsReportedAfterTheAnswer() {
+		ReactTextInputControl input = textInput();
+		input.setSubmitListener(_committed::add);
+
+		submit(input, NEW);
+		assertEquals(List.of(), _committed);
+		_window.dialogs.cancel();
+		assertEquals(List.of(), _committed);
+
+		submit(input, NEW);
+		_window.dialogs.discard();
+		assertEquals(List.of(NEW), _committed);
+		assertShown(input, NEW);
+	}
+
+	/**
+	 * The client reports a finished edit right after its value: while the user is asked about the
+	 * value, the edit is not finished, and never with the former value.
+	 */
+	public void testFinishedEditIsReportedAfterTheAnswer() {
+		ReactTextInputControl input = textInput();
+		input.setCommitListener(_committed::add);
+
+		enter(input, NEW);
+		finish(input);
+		assertEquals(List.of(), _committed);
+		_window.dialogs.cancel();
+		assertEquals(List.of(), _committed);
+
+		enter(input, NEW);
+		finish(input);
+		_window.dialogs.discard();
+		assertEquals(List.of(NEW), _committed);
+
+		finish(input);
+		assertEquals("The next finished edit is reported at once.", List.of(NEW, NEW), _committed);
+	}
+
+	/**
+	 * A finished edit whose value was refused for good reports nothing.
+	 */
+	public void testFinishedEditOfARefusedValueIsNotReported() {
+		ReactTextInputControl input = textInput();
+		input.setCommitListener(_committed::add);
+		_window.refuseFinally = true;
+		try {
+			enter(input, NEW);
+			fail("The refusal is the failure of the command.");
+		} catch (VetoFixture.Refused ex) {
+			// Expected.
+		}
+
+		finish(input);
+		assertEquals(List.of(), _committed);
+
+		finish(input);
+		assertEquals(List.of(OLD), _committed);
+	}
+
+	/**
+	 * A select shows the option of the channel, although its client has shown the chosen one
+	 * already.
+	 */
+	public void testSelectShowsTheOptionOfTheChannel() {
+		SimpleSelectFieldModel field = new SimpleSelectFieldModel(null, List.of(OLD, NEW), false);
+		_field = field;
+		ChannelFieldBinding.bind(_channel, field, true, false);
+		ReactDropdownSelectControl input =
+			new ReactDropdownSelectControl(_window.context, field, MetaLabelProvider.INSTANCE, null, false);
+		input.executeCommand(ReactDropdownSelectControl.CMD_LOAD_OPTIONS, Map.of());
+		String id = input.objectIdentities().idOf(NEW);
+
+		enter(input, List.of(id));
+		assertChosen(input, OLD);
+		_window.dialogs.cancel();
+		assertChosen(input, OLD);
+
+		enter(input, List.of(id));
+		assertEquals(2, _window.dialogs.opened());
+		_window.dialogs.discard();
+		assertChosen(input, NEW);
+	}
+
+	/**
+	 * An uploaded file asks about the unsaved input like a value that is entered, and is stored
+	 * after "Discard".
+	 */
+	public void testUploadAsks() {
+		_channel = _window.channel("file", null);
+		_field = new AbstractFieldModel(null);
+		ChannelFieldBinding.bind(_channel, _field, false, false);
+		ReactBinaryFieldControl input = new ReactBinaryFieldControl(_window.context, _field);
+
+		upload(input);
+		assertNull(_field.getValue());
+		assertEquals("The upload is over.", "idle", input.scriptingScalarState().get("status"));
+		_window.dialogs.cancel();
+		assertNull(_channel.get());
+		assertNull(_field.getValue());
+
+		upload(input);
+		_window.dialogs.discard();
+		assertEquals("a.txt", ((BinaryData) _channel.get()).getName());
+		assertSame(_channel.get(), _field.getValue());
+	}
+
+	/**
+	 * A recording asks about the unsaved input as well, and the recorder keeps what the channel
+	 * holds.
+	 */
+	public void testRecordingAsks() {
+		_channel = _window.channel("recording", null);
+		BinaryDataValue recording = new SimpleBinaryDataValue();
+		BinaryChannelBinding.bind(_channel, recording);
+		ReactAudioRecorderControl recorder = new ReactAudioRecorderControl(_window.context, recording);
+		Runnable record = () -> UploadSupport.handleUpload(recorder, null,
+			List.of(new TextPart("audio", "a.webm", "content")));
+
+		record.run();
+		assertNull(recording.getData());
+		_window.dialogs.cancel();
+		assertNull(recording.getData());
+		assertNull(_channel.get());
+
+		record.run();
+		_window.dialogs.discard();
+		assertNotNull(_channel.get());
+		assertSame(_channel.get(), recording.getData());
+	}
+
+	/**
+	 * The values of a list field keep their places if moving one of them is refused.
+	 */
+	public void testRefusedMoveKeepsThePlaces() {
+		_channel = _window.channel("files", List.of("a", "b", "c"));
+		_field = new AbstractFieldModel(null);
+		ChannelFieldBinding.bind(_channel, _field, false, true);
+		FieldSpec spec = FieldSpec.of(String.class, "Texts").setOrdered(true);
+		ReactValueListControl input = new ReactValueListControl(_window.context, _field, spec,
+			(context, element, model) -> new ReactTextInputControl(context, model));
+		List<String> before = shownValues(input);
+		List<ReactControl> elements = List.copyOf(input.displayedChildren());
+
+		Runnable move = () -> input.executeCommand(ReactValueListControl.CMD_MOVE_ELEMENT,
+			Map.of(MoveElementArguments.KEY, elements.get(0).getID(), MoveElementArguments.TARGET_INDEX, 2));
+		move.run();
+		assertEquals(before, shownValues(input));
+		assertEquals("Every value keeps its input.", elements, List.copyOf(input.displayedChildren()));
+		_window.dialogs.cancel();
+		assertEquals(List.of("a", "b", "c"), _field.getValue());
+
+		move.run();
+		_window.dialogs.discard();
+		assertEquals(List.of("b", "c", "a"), _channel.get());
+		assertEquals(List.of("b", "c", "a"), shownValues(input));
+	}
+
+	private static List<String> shownValues(ReactControl list) {
+		return list.displayedChildren().stream()
+			.map(child -> (String) child.scriptingScalarState().get(FieldState.VALUE__PROP)).toList();
+	}
+
+	private static void upload(ReactControl input) {
+		UploadSupport.handleUpload(input, null, List.of(new TextPart(UploadSupport.FILE_PART, "a.txt", "content")));
+	}
+
+	private void assertChosen(ReactDropdownSelectControl input, String option) {
+		assertEquals(option, _channel.get());
+		assertEquals(List.of(option), _field.getValue());
+		List<?> shown = (List<?>) input.scriptingScalarState(ProjectionMode.AGENT).get(DropdownSelectState.VALUE__PROP);
+		assertEquals("The one value the client is told: " + shown, 1, shown.size());
+		assertEquals(option, ((Map<?, ?>) shown.get(0)).get(DropdownSelectState.Option.LABEL__PROP));
+	}
+
+	private void assertShown(ReactFormFieldControl input, Object value) {
+		assertEquals("The channel.", value, _channel.get());
+		assertEquals("The field.", value, _field.getValue());
+		assertEquals("What the client is told.", value, input.scriptingScalarState().get(FieldState.VALUE__PROP));
+	}
+
+	private ReactTextInputControl textInput() {
+		_field = new AbstractFieldModel(null);
+		ChannelFieldBinding.bind(_channel, _field, false, false);
+		return new ReactTextInputControl(_window.context, _field);
+	}
+
+	private static void enter(ReactFormFieldControl input, Object value) {
+		input.executeCommand(ReactFormFieldControl.CMD_VALUE_CHANGED,
+			Map.of(FieldValueArguments.VALUE, value));
+	}
+
+	private static void submit(ReactFormFieldControl input, Object value) {
+		input.executeCommand(ReactFormFieldControl.SUBMIT_COMMAND, Map.of(FieldValueArguments.VALUE, value));
+	}
+
+	private static void finish(ReactFormFieldControl input) {
+		input.executeCommand(ReactFormFieldControl.COMMIT_COMMAND, Map.of());
+	}
+
+	/** Suite requiring the labels of the dialog and the types of the command arguments. */
+	public static Test suite() {
+		return ModuleLicenceTestSetup.setupModule(
+			ServiceTestSetup.createSetup(TestChannelFieldBindingVeto.class,
+				ThreadContextManager.Module.INSTANCE, TypeIndex.Module.INSTANCE));
+	}
+
+}

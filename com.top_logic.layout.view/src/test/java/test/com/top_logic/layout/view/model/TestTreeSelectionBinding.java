@@ -6,6 +6,7 @@
 package test.com.top_logic.layout.view.model;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -669,6 +670,95 @@ public class TestTreeSelectionBinding extends TestCase {
 		click(nodeIds, B, false);
 
 		assertEquals("Each click writes the object of the node it hit, once.", List.of(A, B), written);
+	}
+
+	/**
+	 * Tests that a click the channel refuses leaves the tree selecting what the channel holds, that
+	 * the same click asks again, and that the click is performed once nothing refuses it.
+	 */
+	public void testRefusedClickKeepsTheSelection() {
+		bind(false, NodeLocator.SEARCHING);
+		Map<Object, String> nodeIds = nodeIds();
+		click(nodeIds, A, false);
+		List<Object> asked = new ArrayList<>();
+		boolean[] refusing = { true };
+		_channel.addVetoListener((sender, oldValue, newValue) -> {
+			asked.add(newValue);
+			if (refusing[0]) {
+				throw new IllegalStateException("Refused.");
+			}
+			return List.of();
+		});
+
+		for (int n = 1; n <= 2; n++) {
+			try {
+				click(nodeIds, B, false);
+				fail("The refusal is passed on.");
+			} catch (IllegalStateException ex) {
+				// Expected.
+			}
+			assertEquals("The restored selection is not written.", Collections.nCopies(n, B), asked);
+			assertEquals(Set.of(node(A)), _selectionModel.getSelection());
+			assertEquals(Set.of(A), selectedInClient(nodeIds));
+			assertEquals(A, _channel.get());
+		}
+
+		refusing[0] = false;
+		click(nodeIds, B, false);
+		assertEquals(Set.of(node(B)), _selectionModel.getSelection());
+		assertEquals(B, _channel.get());
+	}
+
+	/**
+	 * Tests that a refused click leaves an object on the channel that the tree has no node for.
+	 */
+	public void testRefusedClickKeepsAnObjectWithoutNode() {
+		bind(false, NodeLocator.SEARCHING);
+		Map<Object, String> nodeIds = nodeIds();
+		_channel.set("elsewhere");
+		_channel.addVetoListener((sender, oldValue, newValue) -> {
+			throw new IllegalStateException("Refused.");
+		});
+
+		try {
+			click(nodeIds, B, false);
+			fail("The refusal is passed on.");
+		} catch (IllegalStateException ex) {
+			assertEquals("Refused.", ex.getMessage());
+			assertEquals(0, ex.getSuppressed().length);
+		}
+		assertEquals(Set.of(), _selectionModel.getSelection());
+		assertEquals("elsewhere", _channel.get());
+	}
+
+	/**
+	 * The objects of the nodes the client is told to show as selected.
+	 */
+	private Set<Object> selectedInClient(Map<Object, String> nodeIds) {
+		Set<Object> result = new LinkedHashSet<>();
+		for (Map<?, ?> nodeState : nodeStates()) {
+			if (Boolean.TRUE.equals(nodeState.get(ReactTreeControl.NODE_SELECTED))) {
+				nodeIds.forEach((object, id) -> {
+					if (id.equals(nodeState.get(ReactTreeControl.NODE_ID))) {
+						result.add(object);
+					}
+				});
+			}
+		}
+		return result;
+	}
+
+	private List<Map<?, ?>> nodeStates() {
+		try {
+			List<Map<?, ?>> result = new ArrayList<>();
+			for (Object node : (List<?>) ((Map<?, ?>) JSON.fromString(_treeControl.stateAsJSON()))
+				.get(ReactTreeControl.NODES)) {
+				result.add((Map<?, ?>) node);
+			}
+			return result;
+		} catch (JSON.ParseException ex) {
+			throw new AssertionError("The state sent to the client is not JSON.", ex);
+		}
 	}
 
 	/**

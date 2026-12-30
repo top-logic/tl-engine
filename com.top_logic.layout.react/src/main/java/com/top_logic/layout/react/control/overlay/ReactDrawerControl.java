@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.react.control.overlay;
 
+import java.util.List;
 import java.util.Locale;
 
 import com.top_logic.layout.react.ReactContext;
@@ -305,6 +306,14 @@ public class ReactDrawerControl extends ReactControl {
 	 */
 	public void setChild(ReactControl child) {
 		putState(CHILD, child);
+	}
+
+	/**
+	 * The content is seen only while the drawer {@link #isOpen() is open}.
+	 */
+	@Override
+	public List<ReactControl> visibleChildren() {
+		return _open ? super.visibleChildren() : List.of();
 	}
 
 	/**

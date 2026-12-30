@@ -1245,7 +1245,7 @@ public class ReactServlet extends TopLogicServlet {
 				}
 				// Captured before the upload is handled, like a command, see executeCommand(...).
 				parts = queue.getRecorder().captureUpload(queue.getRootControl(), control, parts);
-				reply = ((UploadHandler) control).handleUpload(displayContext, parts);
+				reply = UploadSupport.handleUpload(control, displayContext, parts);
 			} catch (Throwable ex) {
 				failure = ex;
 			} finally {

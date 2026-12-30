@@ -15,6 +15,7 @@ import java.util.function.Predicate;
 
 import com.top_logic.basic.col.filter.FilterFactory;
 import com.top_logic.basic.listener.Registration;
+import com.top_logic.layout.component.model.SelectionEvent;
 import com.top_logic.layout.component.model.SelectionListener;
 import com.top_logic.layout.react.control.overlay.ContextMenuTarget;
 import com.top_logic.layout.react.control.table.TableViewControl;
@@ -131,6 +132,11 @@ public interface TreeSelectionDisplay {
 	/**
 	 * Registers a listener for every change of the selection.
 	 *
+	 * <p>
+	 * A listener refuses a selection with an exception. The display then shows the former selection
+	 * again, without telling the listener, and passes the exception on.
+	 * </p>
+	 *
 	 * @return The registration that drops the listener again.
 	 */
 	Registration addSelectionListener(Listener listener);
@@ -197,8 +203,32 @@ public interface TreeSelectionDisplay {
 
 			@Override
 			public Registration addSelectionListener(Listener listener) {
-				SelectionListener<Object> selectionListener =
-					(model, event) -> listener.selectionChanged(nodes(event.getNewSelection()));
+				SelectionListener<Object> selectionListener = new SelectionListener<>() {
+					private boolean _restoring;
+
+					@Override
+					public void notifySelectionChanged(SelectionModel<Object> model, SelectionEvent<Object> event) {
+						if (_restoring) {
+							return;
+						}
+						try {
+							listener.selectionChanged(nodes(event.getNewSelection()));
+						} catch (RuntimeException ex) {
+							restore(event.getOldSelection());
+							throw ex;
+						}
+					}
+
+					private void restore(Set<? extends Object> selection) {
+						_restoring = true;
+						try {
+							selectionModel.setSelection(selection);
+						} finally {
+							_restoring = false;
+						}
+						tree.updateVisibleState();
+					}
+				};
 				selectionModel.addSelectionListener(selectionListener);
 				return Registration.onDispose(() -> selectionModel.removeSelectionListener(selectionListener));
 			}

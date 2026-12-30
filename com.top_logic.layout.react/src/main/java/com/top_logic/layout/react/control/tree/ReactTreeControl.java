@@ -179,7 +179,7 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl,
 	private static final String NODE_LOADING = "loading";
 
 	/** Whether the node is selected. */
-	private static final String NODE_SELECTED = "selected";
+	public static final String NODE_SELECTED = "selected";
 
 	/** The child {@link ReactControl} rendering the node content. */
 	private static final String NODE_CONTENT = "content";
@@ -914,6 +914,10 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl,
 		}
 
 		Set<Object> selection = clickSelection(node, ctrlKey, shiftKey);
+		// The whole change is applied in one step, so that a single SelectionEvent carries it to
+		// everything following the selection. A listener may refuse it.
+		_selectionModel.setSelection(selection);
+
 		if (multiSelection() && !(shiftKey && _selectionAnchor >= 0)) {
 			// A click without a range sets the anchor - a toggle to the side it toggled the node to.
 			_anchorAdded = !selectable || selection.contains(node);
@@ -922,9 +926,6 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl,
 			_anchorAdded = true;
 			_selectionAnchor = collectVisibleNodes().indexOf(node);
 		}
-		// The whole change is applied in one step, so that a single SelectionEvent carries it to
-		// everything following the selection.
-		_selectionModel.setSelection(selection);
 
 		buildFullState();
 	}

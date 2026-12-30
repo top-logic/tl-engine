@@ -923,6 +923,11 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	 * itself.
 	 * </p>
 	 *
+	 * <p>
+	 * A {@link #isHiddenEntry(Object) hidden entry} of a list is left out as well: the client is told
+	 * of a hidden tab, section or sidebar item, the user does not see it.
+	 * </p>
+	 *
 	 * @return The value itself where it holds neither, a copy otherwise;
 	 *         {@link #NO_VALUE} for a value with nothing left.
 	 */
@@ -949,6 +954,9 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 			}
 			List<Object> result = new ArrayList<>();
 			for (Object element : elements) {
+				if (isHiddenEntry(element)) {
+					continue;
+				}
 				Object scalar = projected(element);
 				if (scalar != NO_VALUE) {
 					result.add(scalar);
@@ -957,6 +965,14 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 			return result.isEmpty() ? NO_VALUE : result;
 		}
 		return visible(value);
+	}
+
+	/**
+	 * Whether the given element of a list describes an entry the control does not show: a tab, a
+	 * section or an item marked {@link ControlState#HIDDEN__PROP hidden}.
+	 */
+	private static boolean isHiddenEntry(Object element) {
+		return element instanceof Map<?, ?> entry && Boolean.TRUE.equals(entry.get(ControlState.HIDDEN__PROP));
 	}
 
 	/**
@@ -984,7 +1000,7 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 		}
 		if (value instanceof Iterable<?> elements) {
 			for (Object element : elements) {
-				if (isProjectedDifferently(element)) {
+				if (isHiddenEntry(element) || isProjectedDifferently(element)) {
 					return true;
 				}
 			}

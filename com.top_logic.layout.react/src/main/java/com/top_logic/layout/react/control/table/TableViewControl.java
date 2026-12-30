@@ -875,16 +875,20 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 */
 	public static final String CMD_RESET_VIEW = "resetView";
 
-	private static final String CMD_APPLY_NAMED_FILTER = "applyNamedFilter";
+	/** The command the client sends to filter the table by a named filter, see {@link ApplyNamedFilterArguments}. */
+	public static final String CMD_APPLY_NAMED_FILTER = "applyNamedFilter";
 
-	private static final String CMD_CLEAR_FILTER = "clearFilter";
+	/** The command the client sends to clear every filter and the search. */
+	public static final String CMD_CLEAR_FILTER = "clearFilter";
 
 	/** The command the client sends to search the displayed columns for a text. */
 	public static final String CMD_SEARCH = "search";
 
-	private static final String CMD_SAVE_NAMED_FILTER = "saveNamedFilter";
+	/** The command the client sends to keep the criteria under a name, see {@link SaveNamedFilterArguments}. */
+	public static final String CMD_SAVE_NAMED_FILTER = "saveNamedFilter";
 
-	private static final String CMD_DELETE_NAMED_FILTER = "deleteNamedFilter";
+	/** The command the client sends to delete a filter the user saved, see {@link DeleteNamedFilterArguments}. */
+	public static final String CMD_DELETE_NAMED_FILTER = "deleteNamedFilter";
 
 	private static final String CMD_DROP = DropSupport.CMD_DROP;
 
@@ -2885,16 +2889,19 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		// Apply is the dialog's default action: primary-styled and Enter-bound, matching the legacy
 		// filter popup (Enter applies from anywhere in the form).
 		ReactButtonControl applyButton = MessageButtons.ok(context, ctx -> {
-			_view.filter(column, readState.get());
-			rebuildAfterRowChange();
-			dialogs.closeTopDialog(DialogResult.ok(null));
+			FilterState state = readState.get();
+			changeFilter(() -> {
+				_view.filter(column, state);
+				dialogs.closeTopDialog(DialogResult.ok(null));
+			});
 		});
 		applyButton.markAsDefault();
 		window.setActions(List.of(
 			new ReactButtonControl(context, resources.getString(I18NConstants.JS_TABLE_CLEAR), ctx -> {
-				_view.filter(column, null);
-				rebuildAfterRowChange();
-				dialogs.closeTopDialog(DialogResult.ok(null));
+				changeFilter(() -> {
+					_view.filter(column, null);
+					dialogs.closeTopDialog(DialogResult.ok(null));
+				});
 			}),
 			MessageButtons.cancel(context, ctx -> {
 				dialogs.closeTopDialog(DialogResult.cancelled());
@@ -3895,8 +3902,27 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 			clearFilter();
 			return;
 		}
-		_view.applyNamedFilter(id);
-		rebuildAfterRowChange();
+		changeFilter(() -> _view.applyNamedFilter(id));
+	}
+
+	/**
+	 * Performs a change of what the table is filtered by, and re-renders the table.
+	 *
+	 * <p>
+	 * The change may be refused, because a value elsewhere follows the filtering of the table. The
+	 * {@link TableView} has gone back to its former filters then, and the table shows them in place of
+	 * what the user has chosen. If the refusal asks about unsaved changes, the change is performed as a
+	 * whole once the user has given them up.
+	 * </p>
+	 */
+	private void changeFilter(Runnable change) {
+		try {
+			change.run();
+		} catch (ChannelVetoException ex) {
+			throw ex.withContinuation(() -> changeFilter(change));
+		} finally {
+			rebuildAfterRowChange();
+		}
 	}
 
 	/**
@@ -3927,11 +3953,7 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * </p>
 	 */
 	public void clearFilter() {
-		for (String column : new ArrayList<>(_view.state().getFilters().keySet())) {
-			_view.filter(column, null);
-		}
-		_view.search(null);
-		rebuildAfterRowChange();
+		changeFilter(_view::clearFilter);
 	}
 
 	@ReactCommandHandler(CMD_SEARCH)
@@ -3959,8 +3981,7 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 *        The text to search for, {@code null} or empty to search for nothing.
 	 */
 	public void search(String term) {
-		_view.search(term == null || term.isEmpty() ? null : TextFilterState.contains(term));
-		rebuildAfterRowChange();
+		changeFilter(() -> _view.search(term == null || term.isEmpty() ? null : TextFilterState.contains(term)));
 	}
 
 	/**
@@ -3973,8 +3994,7 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		if (name.isEmpty()) {
 			return;
 		}
-		_view.saveNamedFilter(name);
-		refreshFilterBar();
+		changeFilter(() -> _view.saveNamedFilter(name));
 	}
 
 	/**
@@ -3983,8 +4003,8 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 */
 	@ReactCommandHandler(CMD_DELETE_NAMED_FILTER)
 	void handleDeleteNamedFilter(DeleteNamedFilterArguments args) {
-		_view.deleteNamedFilter(args.getId());
-		refreshFilterBar();
+		String id = args.getId();
+		changeFilter(() -> _view.deleteNamedFilter(id));
 	}
 
 	/**

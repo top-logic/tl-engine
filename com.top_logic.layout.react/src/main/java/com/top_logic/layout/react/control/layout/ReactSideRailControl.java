@@ -283,7 +283,16 @@ public class ReactSideRailControl extends ReactControl implements CollapsibleChi
 
 		_body = new ReactSideRailSectionsControl(context, this);
 		_drawer = new ReactDrawerControl(context, null, side._drawer, Size.NARROW, Anchor.CONTAINER,
-			() -> setOpen(false));
+			() -> setOpen(false)) {
+			/**
+			 * The only drawer of the rail, addressed by its role: its label lists the sections it
+			 * shows, so it changes with them.
+			 */
+			@Override
+			public String scriptingName() {
+				return "";
+			}
+		};
 		_drawer.setModal(true);
 		_drawer.setChild(_body);
 
@@ -667,6 +676,44 @@ public class ReactSideRailControl extends ReactControl implements CollapsibleChi
 			result.add(entry);
 		}
 		return result;
+	}
+
+	/**
+	 * The column is seen while the rail is open, in the {@link #getDrawer() drawer} while the rail
+	 * {@link #isDrawer() is one}.
+	 */
+	@Override
+	public List<ReactControl> visibleChildren() {
+		if (!isOpen()) {
+			return List.of();
+		}
+		return List.of(_drawerMode ? _drawer : _body);
+	}
+
+	/**
+	 * The contents of the sections the open rail shows, in display order: those expanded and not
+	 * hidden.
+	 */
+	List<ReactControl> displayedContents() {
+		List<ReactControl> result = new ArrayList<>();
+		for (Section section : _sections.values()) {
+			if (isDisplayed(section.name())) {
+				result.add(section.content());
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * The name of the section with the given content, {@code null} if there is none.
+	 */
+	String sectionOf(ReactControl content) {
+		for (Section section : _sections.values()) {
+			if (section.content() == content) {
+				return section.name();
+			}
+		}
+		return null;
 	}
 
 	private void writeSections() {

@@ -133,6 +133,30 @@ public class TestDiagramSelectionVeto extends TestCase {
 	}
 
 	/**
+	 * Tests that a click the channel refuses for good, without a question, is taken back as well.
+	 */
+	public void testFinallyRefusedSelectionIsRestored() throws IOException {
+		display(diagram(false, NODE_A, NODE_B), NODE_A);
+		_unsavedChanges.resolve();
+		_channel.addVetoListener((sender, oldValue, newValue) -> {
+			throw new IllegalStateException("Refused.");
+		});
+
+		_client.selectOnly(NODE_B);
+		try {
+			_client.sendUpdate().run();
+			fail("The refusal is passed on.");
+		} catch (IllegalStateException ex) {
+			// Expected.
+		}
+
+		assertEquals(Set.of(NODE_A), _control.getSelectedUserObjects());
+		assertEquals(NODE_A, _channel.get());
+		_client.applyServerPatches();
+		assertEquals(Set.of(NODE_A), _client.marked());
+	}
+
+	/**
 	 * Tests that a click the channel accepts selects the clicked element and writes it.
 	 */
 	public void testAcceptedSelectionIsWritten() throws IOException {

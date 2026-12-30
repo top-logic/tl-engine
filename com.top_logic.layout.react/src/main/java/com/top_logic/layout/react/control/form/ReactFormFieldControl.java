@@ -23,6 +23,7 @@ import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.RecordedCommand;
+import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.react.state.ClearableFieldState;
 import com.top_logic.layout.react.state.FieldState;
 import com.top_logic.layout.react.state.TextInputState;
@@ -113,6 +114,9 @@ public class ReactFormFieldControl extends ReactControl implements InheritedValu
 
 	/** Whether the client was told the value of the field while its input was being applied. */
 	private boolean _valueSent;
+
+	/** The last input, if it was refused and the client has not finished it, {@code null} otherwise. */
+	private RefusedEdit _refusedEdit;
 
 	/** See {@link #setScriptingName(String)}, {@code null} for none. */
 	private String _scriptingName;
@@ -899,6 +903,12 @@ public class ReactFormFieldControl extends ReactControl implements InheritedValu
 	 * sends a value still held back before the commit. A failure of the listener is the failure of
 	 * the commit, so that a refusal is shown to the user.
 	 * </p>
+	 *
+	 * <p>
+	 * Nothing is finished by the commit of an edit whose value was refused: the field holds its former
+	 * value. If the refusal asks about unsaved changes, the edit is finished once the user has given
+	 * them up and the value is stored.
+	 * </p>
 	 */
 	@ReactCommandHandler(COMMIT_COMMAND)
 	final void handleCommit() {
@@ -906,6 +916,16 @@ public class ReactFormFieldControl extends ReactControl implements InheritedValu
 			refuseInput();
 			return;
 		}
+		RefusedEdit refused = _refusedEdit;
+		if (refused != null) {
+			refused._finished = true;
+			_refusedEdit = null;
+			return;
+		}
+		finishEdit();
+	}
+
+	private void finishEdit() {
 		onCommit();
 		Consumer<Object> listener = _commitListener;
 		if (listener == null) {
@@ -918,7 +938,7 @@ public class ReactFormFieldControl extends ReactControl implements InheritedValu
 	 * Handles the submit the client sends when the user has finished entering a value: stores the
 	 * value like a {@link #CMD_VALUE_CHANGED}, then reports it to the
 	 * {@link #setSubmitListener(Consumer) submit listener}, whose failure is the failure of the
-	 * submit.
+	 * submit. If storing the value asks about unsaved changes, the value is reported once it is stored.
 	 */
 	@ReactCommandHandler(SUBMIT_COMMAND)
 	final void handleSubmit(FieldSubmitArguments args) {
@@ -926,7 +946,18 @@ public class ReactFormFieldControl extends ReactControl implements InheritedValu
 			refuseInput();
 			return;
 		}
-		applyInput(args.getValue());
+		try {
+			applyInput(args.getValue());
+		} catch (ChannelVetoException ex) {
+			throw ex.withContinuation(() -> {
+				ex.getContinuation().run();
+				reportSubmit();
+			});
+		}
+		reportSubmit();
+	}
+
+	private void reportSubmit() {
 		Consumer<Object> listener = _submitListener;
 		if (listener == null) {
 			return;
@@ -976,6 +1007,7 @@ public class ReactFormFieldControl extends ReactControl implements InheritedValu
 		_valueSent = false;
 		ResKey formerError = _fieldModel.getRejectedInput() == null ? _fieldModel.getInputError() : null;
 		_applyingInput = true;
+		_refusedEdit = null;
 		try {
 			applyRawClientValue(rawValue);
 
@@ -983,11 +1015,32 @@ public class ReactFormFieldControl extends ReactControl implements InheritedValu
 			if (error != null && !error.equals(formerError) && _fieldModel.getRejectedInput() == null) {
 				_fieldModel.rejectInput(error, rawValue);
 			}
+		} catch (ChannelVetoException ex) {
+			RefusedEdit refused = new RefusedEdit();
+			_refusedEdit = refused;
+			ChannelVetoException veto = ex.withContinuation(() -> {
+				dropRefusedEdit(refused);
+				ex.getContinuation().run();
+				if (refused._finished) {
+					finishEdit();
+				}
+			});
+			veto.addRollback(() -> dropRefusedEdit(refused));
+			throw veto;
+		} catch (RuntimeException ex) {
+			_refusedEdit = new RefusedEdit();
+			throw ex;
 		} finally {
 			_applyingInput = before;
 			updateStateSilently(this::followRejectedInput);
 		}
 		sendRewrittenText(rawValue);
+	}
+
+	private void dropRefusedEdit(RefusedEdit refused) {
+		if (_refusedEdit == refused) {
+			_refusedEdit = null;
+		}
 	}
 
 	/**
@@ -1172,6 +1225,15 @@ public class ReactFormFieldControl extends ReactControl implements InheritedValu
 	 */
 	protected Object parseClientValue(Object rawValue) {
 		return rawValue;
+	}
+
+	/**
+	 * An input of the client whose value was refused.
+	 */
+	private static final class RefusedEdit {
+
+		/** Whether the client has {@link ReactFormFieldControl#COMMIT_COMMAND finished} the edit. */
+		boolean _finished;
 	}
 
 }

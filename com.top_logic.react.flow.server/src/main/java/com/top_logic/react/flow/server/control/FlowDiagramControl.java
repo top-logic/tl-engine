@@ -134,11 +134,11 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 		 * Called after the selection changed, with the user objects of the elements now selected.
 		 *
 		 * <p>
-		 * A listener refuses the change by throwing a {@link ChannelVetoException} - the unsaved
-		 * changes of a form the selection would replace block it. The refusal unwinds through
+		 * A listener refuses the change with an exception, a {@link ChannelVetoException} if the
+		 * unsaved changes of a form the selection would replace block it. The refusal unwinds through
 		 * whoever changed the selection. A selection the user made in the diagram is restored to the
 		 * one displayed before, both in the control and in the client, without telling the
-		 * listeners again, and the veto is rethrown; clicking the same element again asks again.
+		 * listeners again, and the exception is rethrown; clicking the same element again asks again.
 		 * A listener notified before the refusing one keeps what it was told.
 		 * </p>
 		 *
@@ -831,9 +831,9 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 	 * Applies the changes the client made to the diagram, among them the selection it displays.
 	 *
 	 * <p>
-	 * A selection change the {@link SelectionListener}s refuse with a {@link ChannelVetoException}
-	 * is taken back: the diagram selects what it selected before the update, sends that to the
-	 * client, which still marks the refused selection, and rethrows the veto.
+	 * A selection change the {@link SelectionListener}s refuse with an exception is taken back: the
+	 * diagram selects what it selected before the update, sends that to the client, which still marks
+	 * the refused selection, and rethrows the exception.
 	 * </p>
 	 */
 	void processUpdate(String patch) throws IOException {
@@ -868,7 +868,7 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 
 		try {
 			notifySelectionChanged(replacing[0]);
-		} catch (ChannelVetoException ex) {
+		} catch (RuntimeException ex) {
 			selectExactly(selectionBefore);
 			pushDiagramChanges();
 			throw ex;

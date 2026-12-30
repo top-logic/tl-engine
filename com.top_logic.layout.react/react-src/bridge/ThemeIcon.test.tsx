@@ -48,6 +48,10 @@ describe('ThemeIcon', () => {
     expect(icon?.getAttribute('class')).toBe('tl-icon-sm');
   });
 
+  it('is not draggable itself, leaving a drag to the element around it', () => {
+    expect(render(DATA_URI)?.getAttribute('draggable')).toBe('false');
+  });
+
   it('renders the URL of an image file as image', () => {
     const icon = render('/app/themes/core/icons/edit.png');
 

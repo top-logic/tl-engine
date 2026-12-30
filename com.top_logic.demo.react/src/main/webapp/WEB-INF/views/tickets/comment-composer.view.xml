@@ -40,11 +40,14 @@
 								<executability>
 									<null-input-disabled/>
 								</executability>
-								<open-dialog dialog-view="tickets/reference-ticket.view.xml">
-									<bind
-										channel="context"
-										to="ticket"
-									/>
+								<!--
+									The dialog only names the ticket, so it receives it as a value. Sharing the
+									channel the draft depends on would ask what to do with the text typed so far.
+								-->
+								<open-dialog
+									bind-input-to="context"
+									dialog-view="tickets/reference-ticket.view.xml"
+								>
 									<bind
 										channel="result"
 										to="insert"
@@ -70,22 +73,24 @@
 							<de>Kommentar hinzufügen</de>
 						</label>
 						<store-form-state>
-							<with-result>
-								<link-element>
-									<with-result as="comment">
-										<with-transaction>
-											<execute-script
-												function="demoTicketsStoreAttachments($comment, $files)"
-												inputs="files"
-											/>
-										</with-transaction>
+							<with-result as="draft">
+								<!--
+									The draft takes the files before the list links it, so that the comment and its
+									attachments are stored in one transaction.
+								-->
+								<execute-script
+									function="{ $draft.set(`demo.tickets:Comment#attachments`, $files.map(f -> new(`demo.tickets:Attachment`, transient: true)..set(`demo.tickets:Attachment#data`, $f))); $draft; }"
+									inputs="files"
+								>
+									<with-result>
+										<link-element/>
 										<execute-script function="[]">
 											<with-result>
 												<write-channel name="files"/>
 											</with-result>
 										</execute-script>
 									</with-result>
-								</link-element>
+								</execute-script>
 							</with-result>
 						</store-form-state>
 					</generic-command>

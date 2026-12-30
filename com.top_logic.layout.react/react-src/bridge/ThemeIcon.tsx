@@ -13,7 +13,8 @@ const DATA_URI_PREFIX = 'data:';
  *
  * <p>The glyph is decorative and hidden from assistive technology; whoever needs a name puts it on
  * the element around the icon. The size is a class ({@code tl-icon-sm} etc., design system), never an
- * inline width - an {@code <img>} carrying a size class is a square of that size.</p>
+ * inline width - an {@code <img>} carrying a size class is a square of that size. The image is not
+ * draggable itself, so that grabbing the icon drags the row or card around it.</p>
  *
  * <p>Supported encoded formats:</p>
  * <ul>
@@ -41,7 +42,7 @@ export function ThemeIcon({ encoded, className }: { encoded?: string; className?
     return <i className={cssClass + (className ? ' ' + className : '')} aria-hidden="true" />;
   }
   if (encoded.startsWith('/') || encoded.startsWith(DATA_URI_PREFIX)) {
-    return <img src={encoded} alt="" className={className} />;
+    return <img src={encoded} alt="" className={className} draggable={false} />;
   }
   // Fallback: try as CSS class
   return <i className={encoded + (className ? ' ' + className : '')} aria-hidden="true" />;

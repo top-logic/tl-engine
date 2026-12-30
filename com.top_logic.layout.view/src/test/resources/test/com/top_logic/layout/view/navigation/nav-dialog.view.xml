@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<view>
+	<channels>
+		<channel name="dialogPath"/>
+	</channels>
+
+	<tile-stack
+		initial="nav-home.view.xml"
+		path="dialogPath"
+	>
+		<frame id="orphan"
+			view="nav-orphan.view.xml"
+		>
+			<param name="item"/>
+		</frame>
+	</tile-stack>
+</view>

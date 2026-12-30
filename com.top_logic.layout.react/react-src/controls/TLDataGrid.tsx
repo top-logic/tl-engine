@@ -624,7 +624,7 @@ const TLDataGrid: React.FC<TLCellProps> = ({ controlId }) => {
 
   const handleCardDragStart = useCallback((card: CardDescriptor, event: React.DragEvent) => {
     if (isInteractiveWithin(event.target, event.currentTarget)) {
-      // A drag begun on an input or a link inside the card belongs to that element. The card itself,
+      // A drag begun on an input inside the card belongs to that element. The card itself,
       // an option, counts as interactive by its role, but it is what is dragged.
       event.preventDefault();
       return;

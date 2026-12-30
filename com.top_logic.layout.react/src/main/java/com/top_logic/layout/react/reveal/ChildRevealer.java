@@ -5,7 +5,10 @@
  */
 package com.top_logic.layout.react.reveal;
 
+import java.util.List;
+
 import com.top_logic.layout.react.dirty.ChannelVetoException;
+import com.top_logic.layout.react.dirty.StateHandler;
 
 /**
  * A control that addresses parts of its content by a key and can bring one of them into view.
@@ -36,4 +39,26 @@ public interface ChildRevealer {
 	 *         item whose entry is not drawn; the message tells the user. Nothing is displayed then.
 	 */
 	void revealChild(String key) throws ChannelVetoException;
+
+	/**
+	 * The handlers of the unsaved changes that stand in the way of {@link #revealChild(String)
+	 * revealing} the child addressed by the given key.
+	 *
+	 * <p>
+	 * Answers without changing the display, so that whoever has to give up something else before the
+	 * child can be revealed - a dialog covering this container - asks the user about everything at
+	 * once.
+	 * </p>
+	 *
+	 * @param key
+	 *        The key the container addresses the child by.
+	 * @return The handlers {@link #revealChild(String)} would refuse with, by default none for a
+	 *         container that refuses for no unsaved changes.
+	 * @throws com.top_logic.util.error.TopLogicException
+	 *         If the container does not offer the child to the current user now, as
+	 *         {@link #revealChild(String)} does.
+	 */
+	default List<? extends StateHandler> dirtyHandlers(String key) {
+		return List.of();
+	}
 }

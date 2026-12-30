@@ -20,6 +20,7 @@ import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.common.BadgeDisplay;
 import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.react.dirty.DirtyChannel;
+import com.top_logic.layout.react.dirty.StateHandler;
 import com.top_logic.layout.react.routing.RouteChangeListener;
 import com.top_logic.layout.react.routing.RouteManager;
 import com.top_logic.layout.react.routing.RouteMatch;
@@ -467,16 +468,33 @@ public class ReactTabBarControl extends ReactControl implements RoutingParticipa
 	 */
 	@Override
 	public void revealChild(String requestedKey) {
-		String key = findTab(requestedKey).isHidden() ? nearestVisible(requestedKey) : requestedKey;
-		if (!key.equals(_activeTabId)) {
-			TabDefinition currentTab = findTab(_activeTabId);
-			DirtyChannel dirtyChannel = currentTab.getDirtyChannel();
-			if (dirtyChannel != null && dirtyChannel.hasDirtyHandlers()) {
-				throw new ChannelVetoException(dirtyChannel.getDirtyHandlers(), () -> selectTab(key));
-			}
+		String key = displayedTab(requestedKey);
+		List<StateHandler> dirtyHandlers = dirtyHandlers(requestedKey);
+		if (!dirtyHandlers.isEmpty()) {
+			throw new ChannelVetoException(dirtyHandlers, () -> selectTab(key));
 		}
 
 		selectTab(key);
+	}
+
+	/**
+	 * The unsaved changes of the tab being left, none while the tab activated for the given key is
+	 * the one displayed.
+	 */
+	@Override
+	public List<StateHandler> dirtyHandlers(String requestedKey) {
+		if (displayedTab(requestedKey).equals(_activeTabId)) {
+			return List.of();
+		}
+		DirtyChannel dirtyChannel = findTab(_activeTabId).getDirtyChannel();
+		return dirtyChannel == null ? List.of() : dirtyChannel.getDirtyHandlers();
+	}
+
+	/**
+	 * The tab activated when the given one is asked for: the nearest visible one for a hidden tab.
+	 */
+	private String displayedTab(String requestedKey) {
+		return findTab(requestedKey).isHidden() ? nearestVisible(requestedKey) : requestedKey;
 	}
 
 	/**

@@ -51,11 +51,13 @@ public class LegacySchedulesCommon {
 			return false;
 		}
 
+		// Without a pause, the next time would be the last one again.
+		long pause = Math.max(1, interval);
 		int curDay = next.get(Calendar.DAY_OF_YEAR);
-		next.setTimeInMillis(next.getTimeInMillis() + interval);
+		next.setTimeInMillis(next.getTimeInMillis() + pause);
 		if (curDay != next.get(Calendar.DAY_OF_YEAR)) { // went into next day
 			// roll back to previous day to avoid roll over to after tomorrow
-			next.setTimeInMillis(next.getTimeInMillis() - interval);
+			next.setTimeInMillis(next.getTimeInMillis() - pause);
 			return false;
 		}
 

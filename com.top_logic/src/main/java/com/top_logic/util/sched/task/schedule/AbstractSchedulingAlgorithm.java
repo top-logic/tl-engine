@@ -44,8 +44,17 @@ public abstract class AbstractSchedulingAlgorithm<C extends PolymorphicConfigura
 
 	@Override
 	public long nextSchedule(long notBefore, long lastSchedule) {
-		return Compatibility
-			.unwrap(nextScheduleImpl(Compatibility.wrap(notBefore), Compatibility.wrapOptional(lastSchedule)));
+		return Compatibility.unwrap(nextScheduleImpl(
+			Compatibility.wrap(afterLastSchedule(notBefore, lastSchedule)), Compatibility.wrapOptional(lastSchedule)));
+	}
+
+	/**
+	 * Util: The earliest time allowed as result of {@link #nextSchedule(long, long)}.
+	 * 
+	 * @return The given <code>notBefore</code>, but at least <code>lastSchedule + 1ms</code>.
+	 */
+	protected static long afterLastSchedule(long notBefore, long lastSchedule) {
+		return lastSchedule == NO_SCHEDULE ? notBefore : Math.max(notBefore, lastSchedule + 1);
 	}
 
 	/**

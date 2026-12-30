@@ -8,6 +8,7 @@ package com.top_logic.util.sched.task.schedule;
 import java.util.Calendar;
 
 import com.top_logic.basic.col.Maybe;
+import com.top_logic.basic.sched.Timetable;
 import com.top_logic.util.sched.task.Task;
 
 /**
@@ -20,7 +21,7 @@ public interface SchedulingAlgorithm {
 	/**
 	 * Special time value that stands for "no value".
 	 */
-	long NO_SCHEDULE = 0;
+	long NO_SCHEDULE = Timetable.NO_DATE;
 
 	/**
 	 * Calculates the next point in time for a task to run.
@@ -31,7 +32,8 @@ public interface SchedulingAlgorithm {
 	 * @param lastSchedule
 	 *        The last run time, or {@link #NO_SCHEDULE}, if this is the first run.
 	 * @return The next time to run, or {@link #NO_SCHEDULE} to indicate, that there is no next
-	 *         schedule.
+	 *         schedule. The next time to run is always after the given last run time: A run that
+	 *         starts exactly on time and ends in the same millisecond must not be repeated.
 	 */
 	long nextSchedule(long notBefore, long lastSchedule);
 

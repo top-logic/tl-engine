@@ -1017,25 +1017,33 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 		return logWrapper.isClusterLockSet() && !logWrapper.hasClusterLock();
 	}
 
+	/**
+	 * Whether another cluster node has already executed the run, for which the given {@link Task} is
+	 * due.
+	 * 
+	 * <p>
+	 * A run that started before the due date, e.g. one started manually, does not replace the due
+	 * run.
+	 * </p>
+	 */
 	private boolean runRecently(Task task) {
 		TaskLogWrapper logWrapper = (TaskLogWrapper) task.getLog();
 		TaskResultWrapper currentResult = logWrapper.getCurrentResult();
 		if (currentResult == null) {
 			return false;
 		}
+		long dueDate = task.getNextShed();
 		long lastRun = currentResult.getStartDate().getTime();
 		boolean update = task.markAsRun(lastRun);
 		if (update) {
-			long now = now();
-
-			long nextSchedule = task.calcNextShed(Math.max(task.getLastSchedule() + 1, now - pollingInterval));
+			long nextSchedule = task.calcNextShed(Math.max(task.getLastSchedule() + 1, dueDate));
 			if (nextSchedule == SchedulingAlgorithm.NO_SCHEDULE) {
 				// If the task does not want to run any more, something changed,
 				// as this method is only called to run the task.
 				return true;
 			}
 
-			return nextSchedule > now;
+			return nextSchedule > now();
 		}
 		return false;
 	}

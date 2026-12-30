@@ -11,6 +11,7 @@ import java.lang.Thread.State;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Calendar;
+import java.util.GregorianCalendar;
 import java.util.concurrent.BrokenBarrierException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
@@ -50,6 +51,8 @@ import com.top_logic.util.sched.task.Task;
 import com.top_logic.util.sched.task.impl.InstructableTestTask;
 import com.top_logic.util.sched.task.impl.TaskImpl;
 import com.top_logic.util.sched.task.log.TaskLogWrapper;
+import com.top_logic.util.sched.task.result.TaskResult.ResultType;
+import com.top_logic.util.sched.task.schedule.DailyPeriodicallySchedule;
 import com.top_logic.util.sched.task.schedule.legacy.LegacyOnceSchedule;
 import com.top_logic.util.sched.task.schedule.legacy.LegacySchedulesCommon;
 
@@ -1108,6 +1111,88 @@ public class TestScheduler extends BasicTestCase {
 		}
 	}
 
+	/**
+	 * A due {@link Task} running once in the cluster is not started, if another node has executed it
+	 * for the same due date.
+	 */
+	public void testRunOfOtherNodeForSameDate() {
+		assertClusterRun(calendar(11, 0), calendar(11, 0), false);
+		assertClusterRun(calendar(11, 0), calendar(11, 5), false);
+	}
+
+	/**
+	 * A run before the due date, e.g. one started manually, does not prevent the due run, no matter
+	 * how late the due {@link Task} is started.
+	 */
+	public void testEarlierRunDoesNotReplaceDueRun() {
+		assertClusterRun(calendar(10, 30), calendar(11, 0), true);
+		assertClusterRun(calendar(10, 30), calendar(11, 5), true);
+	}
+
+	/**
+	 * Checks a {@link Task} scheduled for each full hour that is due at 11:00.
+	 *
+	 * @param otherRun
+	 *        Start of the last run that is recorded in the log of the task.
+	 * @param now
+	 *        The time of the round, in which the task is due.
+	 * @param expectStart
+	 *        Whether the task must be started in this round.
+	 */
+	private void assertClusterRun(Calendar otherRun, Calendar now, boolean expectStart) {
+		String name = getName() + "-" + otherRun.getTimeInMillis() + "-" + now.getTimeInMillis();
+		CyclicBarrier schedulerBarrier = new CyclicBarrier(2);
+		createSchedulerWaitingOnBarrier(name, schedulerBarrier);
+		try {
+			waitUntilThreadsWaiting(schedulerBarrier, 1);
+
+			scheduler.accelCal = calendar(10, 45);
+			BarrierTestTask task = createHourlyClusterGlobalTask(name);
+			scheduler.addTask(task);
+			assertEquals(calendar(11, 0).getTimeInMillis(), task.getNextShed());
+
+			Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction();
+			try {
+				((TaskLogWrapper) task.getLog()).createTaskResult(ResultType.SUCCESS,
+					ResultType.SUCCESS.getMessageI18N(), otherRun.getTime(), otherRun.getTime(), null);
+				tx.commit();
+			} finally {
+				tx.rollback();
+			}
+
+			scheduler.accelCal = now;
+			// Scheduler starts dispatching:
+			waitOnBarrier(schedulerBarrier);
+			if (expectStart) {
+				waitForTaskTerminated(task);
+			}
+			// Scheduler has finished dispatching:
+			waitUntilThreadsWaiting(schedulerBarrier, 1);
+
+			assertEquals(expectStart ? 1 : 0, scheduler.getStartedTasks());
+			if (!expectStart) {
+				assertEquals(calendar(12, 0).getTimeInMillis(), task.getNextShed());
+			}
+		} finally {
+			stopBarrierScheduler();
+		}
+	}
+
+	private static Calendar calendar(int hour, int minute) {
+		return CalendarUtil.createCalendar(
+			new GregorianCalendar(2000, Calendar.JANUARY, 1, hour, minute).getTimeInMillis());
+	}
+
+	private static BarrierTestTask createHourlyClusterGlobalTask(String name) {
+		BarrierTestTaskConfig taskConfig = newClusterGlobalTaskConfig(name, BarrierTestTask.class);
+		DailyPeriodicallySchedule.Config<?> schedule =
+			TypedConfiguration.newConfigItem(DailyPeriodicallySchedule.Config.class);
+		schedule.update(schedule.descriptor().getProperty(DailyPeriodicallySchedule.Config.PROPERTY_NAME_INTERVAL),
+			Integer.valueOf(60 * 60 * 1000));
+		TaskTestUtil.setSchedulingAlgorithm(taskConfig, schedule);
+		return getInstantiationContext().getInstance(taskConfig);
+	}
+
 	private ResKey assertReleaseClusterLockRefused(Task task) {
 		assertFalse(scheduler.canReleaseClusterLock(task));
 		ResKey problem = scheduler.getClusterLockReleaseProblem(task);
@@ -1200,26 +1285,23 @@ public class TestScheduler extends BasicTestCase {
 	}
 
 	private static <T extends BarrierTestTask> T createClusterGlobalTask(String name, Class<T> type) {
-		BarrierTestTask.BarrierTestTaskConfig taskConfig =
-			TypedConfiguration.newConfigItem(BarrierTestTask.BarrierTestTaskConfig.class);
+		return type.cast(getInstantiationContext().getInstance(newClusterGlobalTaskConfig(name, type)));
+	}
+
+	private static BarrierTestTask createNeverClusterGlobalTask(String name) {
+		return createClusterGlobalTask(name, BarrierTestTask.class);
+	}
+
+	private static BarrierTestTaskConfig newClusterGlobalTaskConfig(String name,
+			Class<? extends BarrierTestTask> type) {
+		BarrierTestTaskConfig taskConfig = TypedConfiguration.newConfigItem(BarrierTestTaskConfig.class);
 		taskConfig.setImplementationClass(type);
 		taskConfig.setName(name);
 		taskConfig.setFirstBarrierTimeout(BARRIER_TIMEOUT);
 		taskConfig.setSecondBarrierTimeout(BARRIER_TIMEOUT);
 		taskConfig.setPersistent(true);
 		taskConfig.setNodeLocal(false);
-		return type.cast(getInstantiationContext().getInstance(taskConfig));
-	}
-
-	private static BarrierTestTask createNeverClusterGlobalTask(String name) {
-		BarrierTestTaskConfig taskConfig = TypedConfiguration.newConfigItem(BarrierTestTaskConfig.class);
-		taskConfig.setImplementationClass(BarrierTestTask.class);
-		taskConfig.setName(name);
-		taskConfig.setFirstBarrierTimeout(BARRIER_TIMEOUT);
-		taskConfig.setSecondBarrierTimeout(BARRIER_TIMEOUT);
-		taskConfig.setPersistent(true);
-		taskConfig.setNodeLocal(false);
-		return getInstantiationContext().getInstance(taskConfig);
+		return taskConfig;
 	}
 
 	private static AttachHookTestTask createAttachHookTestTask(String name) {

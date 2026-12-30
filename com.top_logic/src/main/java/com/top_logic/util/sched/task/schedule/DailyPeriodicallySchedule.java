@@ -125,7 +125,7 @@ public class DailyPeriodicallySchedule<C extends DailyPeriodicallySchedule.Confi
 
 	@Override
 	public long nextSchedule(long notBefore, long lastSchedule) {
-		Calendar now = CalendarUtil.createCalendar(notBefore);
+		Calendar now = CalendarUtil.createCalendar(afterLastSchedule(notBefore, lastSchedule));
 		if (hasPassed(getStopTime(), now)) {
 			Calendar calendar = calcStartTimeTomorrow(now);
 			return calendar.getTimeInMillis();
